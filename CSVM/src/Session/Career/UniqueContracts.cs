@@ -83,57 +83,20 @@ public static class UniqueContracts
             return 5;
         }
 
-        int value = Flights(preset, tunes).Sum(f => f.Value) + (JobOf(preset) == JobType.ZeppelinAssault ? tunes.ZeppelinHullValue : 0);
+        int value = ScenarioMission.Flights(ScenarioOf(preset), tunes).Sum(f => f.Value) + (JobOf(preset) == JobType.ZeppelinAssault ? tunes.ZeppelinHullValue : 0);
         return Math.Clamp((int)Math.Ceiling((double)value / tunes.BudgetPerSkull), 1, 5);
     }
 
     /// <summary>The career faction flying <paramref name="militia"/>'s livery, null for the player's own.</summary>
     public static string? FactionOf(string militia) => Factions.Shipped.All.FirstOrDefault(f => f.Livery == militia)?.Id;
 
-    /// <summary><paramref name="spec"/>, generated for <paramref name="contract"/>'s job, with its preset's waves as the enemies. A
-    /// contract of no preset, and an ace's duel, which names no wave, keep the spec as generated. The first
-    /// wave rings the centre, or the enemy hull; every later wave is the reserve, in once half the first is down. A squadron's every wave
-    /// is a primary, an exhibition's first until <see cref="WithZones"/> gives it its zones. A zeppelin assault keeps its objectives.</summary>
+    /// <summary><paramref name="spec"/>, generated for <paramref name="contract"/>'s job, flying its preset's scenario (<see cref="ScenarioOf"/>,
+    /// <see cref="ScenarioMission.Fly"/>). A contract of no preset, and an ace's duel, which names no wave, keep the spec as generated.</summary>
     public static MissionSpec Fly(MissionSpec spec, Contract contract, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(contract);
-        ArgumentNullException.ThrowIfNull(tunes);
-        if (PresetOf(contract) is not { Waves.Length: > 0 } preset)
-        {
-            return spec;
-        }
-
-        var hub = spec.EnemyZeppelin?.Position ?? spec.Centre;
-        float bearing = MathF.Atan2(spec.PlayerStart.X - spec.Centre.X, spec.PlayerStart.Z - spec.Centre.Z);
-        var flights = Flights(preset, tunes).ToList();
-        int first = flights.Count(f => f.Wave == EnemyWave.Initial);
-        var enemies = flights.Select((f, i) =>
-        {
-            if (f.Wave != EnemyWave.Initial)
-            {
-                return MissionGenerator.Reserve(f.Airframe, f.Skill, f.Value, spec.Centre, bearing, tunes) with { Faction = f.Faction, Livery = f.Militia };
-            }
-
-            float angle = (float)(Math.Tau * i / first);
-            var at = hub + new Vector3(tunes.DefenderRing * MathF.Sin(angle), 0f, tunes.DefenderRing * MathF.Cos(angle));
-            at.Y = Mathf.Max(hub.Y, tunes.MinStartAltitude);
-            return new EnemyFlight(f.Airframe, f.Skill, at, Mathf.RadToDeg(angle) + 90f, null, EnemyWave.Initial, f.Value, Faction: f.Faction, Livery: f.Militia);
-        }).ToList();
-        bool reserve = enemies.Any(e => e.Wave == EnemyWave.Reserve);
-        var objectives = contract.Job switch
-        {
-            JobType.ZeppelinAssault => spec.Objectives,
-            JobType.Patrol when reserve => new[] { new MissionObjective(ObjectiveKind.DestroyWave, true), new MissionObjective(ObjectiveKind.DestroyWave, true, EnemyWave.Reserve) },
-            _ => new[] { new MissionObjective(ObjectiveKind.DestroyWave, true) },
-        };
-        return spec with
-        {
-            Enemies = enemies,
-            Objectives = objectives,
-            ReserveTrigger = ReserveTrigger.HalfFirstWaveDown,
-            Spent = enemies.Sum(e => e.Value) + (spec.EnemyZeppelin != null ? tunes.ZeppelinHullValue : 0),
-        };
+        return PresetOf(contract) is { } preset ? ScenarioMission.Fly(spec, ScenarioOf(preset), tunes) : spec;
     }
 
     /// <summary><paramref name="spec"/>, an exhibition, with the studio's two camera autogyros (<see cref="MissionGenerator.WithCameraPlane"/>),
@@ -161,7 +124,7 @@ public static class UniqueContracts
     /// <summary><paramref name="preset"/> as a scenario as the career flies it: its chapter's world, placed by the generator, the job
     /// <see cref="JobOf"/>. Each wave is a flight of its own wave number at <see cref="SkillOf"/>'s tier. The duel's ace and the
     /// assault's hull are the generator's. Every seat is the player's pick, the wingman seats capped at <see cref="MissionGenerator.MaxWingmen"/>.
-    /// The preset's own planes are dropped, since the career flies none of them. Nothing flies this yet; <see cref="Fly"/> reads the preset.</summary>
+    /// The preset's own planes are dropped, since the career flies none of them. <see cref="Fly"/> and <see cref="ThreatOf"/> read the preset through it.</summary>
     public static Scenario ScenarioOf(InstantActionPreset preset)
     {
         ArgumentNullException.ThrowIfNull(preset);
@@ -179,15 +142,4 @@ public static class UniqueContracts
         "ace" => SkillTier.Ace,
         _ => SkillTier.Veteran,
     };
-
-    // Every plane of the preset's waves in order: the first wave is the initial one, every later the reserve. A plane's airframe is
-    // its name's stock id, its value the generator's, its paint its militia's and its faction the livery's.
-    private static IEnumerable<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave, string? Faction, string Militia)> Flights(InstantActionPreset preset, CareerTunes tunes) =>
-        preset.Waves.SelectMany((w, k) => Enumerable.Repeat(w, w.Count).Select(_ =>
-        {
-            int airframe = Enumerable.Range(0, Mech3.InstantAction.Airframes.Count).First(i => Mech3.InstantAction.Airframes[i].Name == w.Aircraft);
-            var skill = SkillOf(w.Skill);
-            return (airframe, skill, (int)Math.Round(MissionGenerator.PlaneValue(airframe) * tunes.SkillFactors[(int)skill]),
-                k == 0 ? EnemyWave.Initial : EnemyWave.Reserve, FactionOf(w.Militia), w.Militia);
-        }));
 }

@@ -202,18 +202,18 @@ public static class CareerSorties
     /// (<see cref="MissionGenerator.WithSites"/>), a patrol fly waypoints (<see cref="MissionGenerator.WithWaypoints"/>). A sortie <see cref="NearMooring"/>
     /// the world's mooring, never a duel, has the gang's zeppelin there, bought from no budget. A bounty's or a duel's ace is roster ace
     /// <paramref name="ace"/> (B12), else rolled and named from <paramref name="aces"/>. A base defence's attackers are
-    /// <paramref name="defence"/>'s, a hunt's ace <paramref name="ace"/> (B15).</summary>
+    /// <paramref name="defence"/>'s, a hunt's ace <paramref name="ace"/> (B15), and a <paramref name="scenario"/> flies over the generated spec (B11).</summary>
     public static MissionSpec? Generate(string chapter, Contract contract, SiteCatalogue catalogue, int wingmen, AceNames? aces = null, CareerAceSpec? ace = null,
-        DefenceKind defence = DefenceKind.Ambush)
+        DefenceKind defence = DefenceKind.Ambush, Scenario? scenario = null)
     {
         if (!CanFly(chapter, JobType.Strike))
         {
             catalogue = catalogue.WithGround(_ => false);
         }
 
-        // A unique contract flies its preset's waves as placed, never spread over waypoints.
-        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, CareerTunes.Default, aces, ace == null ? null : RolledAce.Of(ace, CareerTunes.Default), defence) is { } one
-            ? contract.Preset != null ? one : MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, CareerTunes.Default), catalogue, CareerTunes.Default), CareerTunes.Default)
+        // A unique contract or a scenario flies its waves as placed, never spread over waypoints or further sites.
+        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, CareerTunes.Default, aces, ace == null ? null : RolledAce.Of(ace, CareerTunes.Default), defence, scenario) is { } one
+            ? contract.Preset != null || scenario != null ? one : MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, CareerTunes.Default), catalogue, CareerTunes.Default), CareerTunes.Default)
             : null;
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground. A near sortie drops the gang
         // from the hull towards the flight's start, so the first wave is cleared of that launch too. A crossing or overland ambush is met on the way.

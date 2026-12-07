@@ -154,7 +154,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, scenario to mission
 
-11. ☐ The scenario-to-`MissionSpec` builder
+11. ☑ The scenario-to-`MissionSpec` builder
 12. ☐ Waves 3 and 4 with their own join triggers
 13. ☐ Per-flight pilot skill, militia livery and named aces
 14. ☐ Gang seats and loaned planes
@@ -178,7 +178,12 @@ B11's builder and `MissionSpec` and all touch `MissionSpec.cs`, so run them one 
 independent of B11 to B15 (it is `GeneratedMap` work) and can run beside them. C21 needs B11 and
 B14. C22 needs A2 and B11. D31 needs A1, A2 and C21; it is the largest item and touches only UI
 files, so it can start against A1's record while wave B runs. D32 comes last.
-<TODO: name the file-ownership boundaries once B11's module is placed.>
+File ownership: B11's builder is `CSVM/src/Session/Career/ScenarioMission.cs`. B12 owns the
+wave mapping in `ScenarioMission.Flights` and the new waves and triggers in `MissionSpec.cs`; B13
+owns the skill and ace reading in `ScenarioMission.Flights`/`Fly` and the AI skill path; B14 owns
+seats (`SortieOrder.cs`, the flight check) and reads `Scenario.CaptainPlane`/`WingmanSeats`; B15 owns
+`ScenarioMission.Placed` and `GroundPlacer`/`SiteCatalogue`. `Scenario.cs` is A1's and A2's;
+`UniqueContracts.cs` is the preset side and only calls the builder.
 
 ---
 
@@ -310,22 +315,70 @@ stay one reserve until B12, and an empty duel must leave the generator's rolled 
 
 # Wave B, scenario to mission
 
-## B11 ☐ The scenario-to-`MissionSpec` builder
+## B11 ☑ The scenario-to-`MissionSpec` builder
 
 **Goal.** A scenario becomes a `MissionSpec` the career's sortie flies: authored markers where
 placed, the generator's placement when the scenario says `generated`.
 
-**Evidence (confidence: lead-only).** `MissionSpec` is at `MissionSpec.cs:149`; the generator is
-`MissionGenerator`. <TODO: read how `UniqueContracts` builds a preset's spec today; the builder
-should extend that path, not fork it.>
+**Evidence (confidence: traced-to-code).** `MissionSpec` is at `MissionSpec.cs:149`; the generator is
+`MissionGenerator`. A preset's spec was built in one place: `MissionGenerator.Generate` generates the
+contract's job, then calls `UniqueContracts.Fly(spec, contract, tunes)`, which swapped the generated
+enemies for the preset's waves, then `ClearSpawns`. `CareerSorties.Generate` wraps it and skips
+`WithSites`, `WithWaypoints` and `WithCrate` for a preset. That swap is the builder; it now reads a
+`Scenario` instead of the preset.
 
-**Approach.** <TODO>
+**Approach.** `CSVM/src/Session/Career/ScenarioMission.cs`. `ScenarioMission.Fly(spec, scenario,
+tunes)` is the old preset swap generalised: a `here` scenario is placed first (`Placed`), then its
+enemy flights replace the generated enemies (a generated ace's flight is kept), wave 1 ringing the
+centre or the enemy hull and waves 2 and up the one reserve, released by `LaterWavesJoinWhen` and
+`DelaySeconds`. A patrol's and an exhibition's objectives are set as before; every other job keeps
+the generator's (a strike keeps `DestroyTargets`). A scenario with no flight keeps the generated
+enemies. `Placed` reads two marker kinds: the first `start` (at the generated start's height, nosed
+at the centre) and the `target` markers (each a `TargetPrefabs[0]` dump at site 0, replacing every
+generated target, pad and settlement; their middle is the centre). `ScenarioMission.Flights` values
+every plane. `MissionGenerator.Generate` and `CareerSorties.Generate` take an optional
+`Scenario? scenario`, refused when its job is not the contract's, and a scenario skips the further
+sites, waypoints and crate as a preset does; `ClearSpawns` now clears the flown spec's start.
+Presets reroute: `UniqueContracts.Fly` is `ScenarioMission.Fly(spec, ScenarioOf(preset), tunes)` and
+`ThreatOf` sums `ScenarioMission.Flights(ScenarioOf(preset))`; the preset's private `Flights` is gone.
 
-**Model recommendation.** <TODO>
+The seams the later items extend, each in `ScenarioMission.cs` unless named:
+- **B12**: `Flights` maps wave 1 to `EnemyWave.Initial` and every later wave to `Reserve`; `Fly`
+  sets one `ReserveTrigger`/`ReserveDelaySeconds`. Waves 3 and 4 need their own `EnemyWave` values
+  and triggers in `MissionSpec.cs`, and the mapping changes in `Flights` alone.
+- **B13**: `Flights` takes `f.Skill ?? SkillTier.Regular` (a stats-only flight flies and is valued
+  as a Regular, a `shortcut:` comment); `EnemyFlight` carries the tier only. Livery already rides
+  `EnemyFlight.Livery` from the flight's militia. `Fly` keeps the generator's ace flight; a named
+  ace (`ScenarioFlight.Ace`/`AceName`) is unread.
+- **B14**: the builder reads no seat. `wingmen` is the caller's, as the sortie order seats it today,
+  and `MissionSpec.WingmanSeats` is the generator's; `Scenario.CaptainPlane`/`WingmanSeats` are unread.
+- **B15**: `Placed` is the one place markers are read; entry, asset, waypoint, checkpoint and drop
+  markers, target ids, headings, heights and ground checks extend it. Targets reach `GroundPlacer`
+  at launch as any strike's do.
+- **C21/C22**: the world (map, biome seed) is the launch's, not the builder's; the caller hands
+  `CareerSorties.Generate` a contract of the scenario's job and chapter and the scenario.
 
-**Verify.** <TODO: one engine suite that flies a placed strike headless.>
+**Model recommendation.** Opus; the work is reading the preset path and keeping it equal.
 
-**⚠ Traps.** <TODO>
+**Verify.** `CSVM.Tests/ScenarioMissionTests.cs` (quick tier).
+`EveryPreset_FliesTheSameSpec_ThroughItsScenario`: for all 19 presets at three career seeds, the
+rerouted `UniqueContracts.Fly` gives the same enemies, objectives and every other field as a frozen
+copy of the pre-B11 `Fly` over the same generated spec. `APlacedStrike_StandsAtItsMarkers_WithItsFlights`:
+a `here` strike has its targets at the target markers, its centre their middle, its start at the
+start marker nosed at the centre, wave 1 on the defender ring, waves 2 and 3 one reserve, the
+scenario's trigger and delay, and `DestroyTargets` kept; the same scenario `generated` keeps the
+generator's targets and start; a contract of another job is refused. The engine suite that flies a
+placed strike headless is not built here: no launch path carries a scenario before C21's
+`--scenario=`, and adding one to `CareerSortieSpec` is C21's work, so C21's headless run per
+scenario includes a placed strike.
+
+**⚠ Traps.** A here-placed scenario with no flights keeps the generated enemies where the generator
+put them, around the generated centre, not the placed targets (B15). The centre keeps the
+generated centre's height, so the defender ring's height is the generated site's, not the placed
+targets' ground (B15's heights). Raid jobs (defence, escort) ring wave 1 at the centre like a
+patrol; a scenario of those jobs flies raiders already at the hull until B15 reads `entry`.
+
+**Verified.** <pending orchestrator run>
 
 ## B12 ☐ Waves 3 and 4 with their own join triggers
 

@@ -158,11 +158,17 @@ public static class MissionGenerator
 
     /// <summary>The spec for <paramref name="contract"/>, or null when the catalogue cannot host it. A bounty's or a
     /// duel's ace is <paramref name="ace"/>, a rival's roster ace (B12), else rolled and named from <paramref name="aces"/>.
-    /// A base defence's attackers are <paramref name="defence"/>'s; a hunt's law ace is <paramref name="ace"/> (B15).</summary>
+    /// A base defence's attackers are <paramref name="defence"/>'s; a hunt's law ace is <paramref name="ace"/> (B15). A <paramref name="scenario"/>
+    /// of the contract's job flies over the spec (<see cref="ScenarioMission.Fly"/>), else the contract's preset does.</summary>
     public static MissionSpec? Generate(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes? tunes = null, AceNames? aces = null, RolledAce? ace = null,
-        DefenceKind defence = DefenceKind.Ambush)
+        DefenceKind defence = DefenceKind.Ambush, Scenario? scenario = null)
     {
         tunes ??= CareerTunes.Default;
+        if (scenario != null && scenario.Job != contract.Job)
+        {
+            throw new ArgumentException($"scenario {scenario.Name} flies a {scenario.Job}, its contract a {contract.Job}", nameof(scenario));
+        }
+
         var draw = new Draws(CareerDice.For(contract.Seed, "mission"));
         if (contract.Event is EventSortieKind.PilotDuel or EventSortieKind.Mutiny)
         {
@@ -192,7 +198,10 @@ public static class MissionGenerator
             JobType.AirRace => null,
             JobType.Rescue => Rescue(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
-        }) is { } spec ? ClearSpawns(UniqueContracts.Fly(spec, contract, tunes) with { Event = contract.Event, Preset = contract.Preset }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes) : null;
+        }) is { } spec ? Cleared((scenario != null ? ScenarioMission.Fly(spec, scenario, tunes) : UniqueContracts.Fly(spec, contract, tunes)) with { Event = contract.Event, Preset = contract.Preset }) : null;
+
+        // A placed scenario moves the start, so the flown spec's launch is the one cleared.
+        MissionSpec Cleared(MissionSpec flown) => ClearSpawns(flown, flown.PlayerStart, flown.PlayerHeadingDeg, tunes);
     }
 
     /// <summary><paramref name="spec"/> with every first-wave enemy, the planes live at the start, moved clear of a launch at
