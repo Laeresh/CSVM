@@ -82,7 +82,10 @@ wrong type, an empty string or a name outside the stock list skips the mod.
 
 The mod plane's stats are its parent's, loaded as the parent's are, then each override sets one
 field to its literal value in the units `vehicle.json` authors. Every name is spelt as in
-`vehicle.json`, matched with case.
+`vehicle.json`, matched with case. A value must stay finite as a 32-bit float (`1e39` fails), and
+`veh_weight`, `fd_speed` and `ref_area` must be above 0, since the flight model divides by the
+first two and scales lift and thrust by the third; a value that breaks either rule skips the mod
+with the field named.
 
 | Name | Where it lives in the def |
 |---|---|

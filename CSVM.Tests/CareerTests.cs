@@ -274,6 +274,18 @@ public class CareerTests
     }
 
     [Fact]
+    public void Store_AWriteTheDiskRefusesDoesNotThrow()
+    {
+        var dir = TestData.TempDir();
+        var store = new CareerStore(dir);
+        Directory.CreateDirectory(store.PathFor("Test Gang"));
+
+        store.Save(NewCareer());
+
+        Assert.True(Directory.Exists(store.PathFor("Test Gang")));
+    }
+
+    [Fact]
     public void Store_RefusesAnotherVersionAndMalformedText()
     {
         // Only the career's own version: each plane build nests a version of its own.

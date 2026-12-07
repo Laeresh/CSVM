@@ -204,8 +204,7 @@ public static class SoundDefs
     {
         try
         {
-            int bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
-            using var doc = System.Text.Json.JsonDocument.Parse(bytes.AsMemory(bom), new System.Text.Json.JsonDocumentOptions
+            using var doc = System.Text.Json.JsonDocument.Parse(bytes.AsMemory(CSVM.Utils.JsonRead.BomLength(bytes)), new System.Text.Json.JsonDocumentOptions
             {
                 CommentHandling = System.Text.Json.JsonCommentHandling.Skip,
                 AllowTrailingCommas = true,

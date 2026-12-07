@@ -33,9 +33,7 @@ public static class AtomicFile
             return;
         }
 
-        string temp = path + ".tmp";
-        File.WriteAllText(temp, text, Utf8);
-        File.Move(temp, path, overwrite: true);
+        WriteThenMove(path, Utf8.GetBytes(text));
     }
 
     /// <summary>Writes <paramref name="bytes"/> to <paramref name="path"/> through <c>path.tmp</c>, as
@@ -48,9 +46,7 @@ public static class AtomicFile
             return;
         }
 
-        string temp = path + ".tmp";
-        File.WriteAllBytes(temp, bytes);
-        File.Move(temp, path, overwrite: true);
+        WriteThenMove(path, bytes);
     }
 
     /// <summary>The text of <paramref name="path"/>, or null when there is no such file. A read that
@@ -96,6 +92,20 @@ public static class AtomicFile
             MarkUnread(path, true);
             Log.Warn("core", $"player file {path}: unreadable ({reason}) and not movable to {bad} ({e.Message}); it will not be saved over this session");
         }
+    }
+
+    // Flush to disk before the rename. NTFS can persist a rename ahead of its data, and a power cut
+    // then leaves a zero-filled file.
+    private static void WriteThenMove(string path, byte[] bytes)
+    {
+        string temp = path + ".tmp";
+        using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            stream.Write(bytes);
+            stream.Flush(flushToDisk: true);
+        }
+
+        File.Move(temp, path, overwrite: true);
     }
 
     private static bool IsUnread(string path)

@@ -94,6 +94,14 @@ public class CustomPlaneStoreTests
         Assert.Null(store.Load("Blue Streak"));
     }
 
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("\"x\"")]
+    public void Deserialize_RootNotAnObject_ReturnsNull(string json)
+    {
+        Assert.Null(CustomPlaneStore.Deserialize(json));
+    }
+
     [Fact]
     public void Load_WrongVersion_ReturnsNull()
     {

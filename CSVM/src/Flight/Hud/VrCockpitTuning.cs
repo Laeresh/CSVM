@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using CSVM.Utils;
 
 namespace CSVM.Flight.Hud;
 
@@ -158,7 +159,7 @@ public static class VrCockpitTuning
     public static bool TryRewrite(byte[] file, string plane, VrCockpit entry, out byte[] rewritten, out string why)
     {
         rewritten = file;
-        bool bom = file.Length >= 3 && file[0] == 0xEF && file[1] == 0xBB && file[2] == 0xBF;
+        bool bom = JsonRead.BomLength(file) > 0;
         var body = bom ? file.AsSpan(3).ToArray() : file;
         List<(int Start, int End, string Text)> edits;
         try

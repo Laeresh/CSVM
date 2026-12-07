@@ -65,8 +65,7 @@ public sealed class PlaneEngines
     public static PlaneEngines Parse(byte[] json)
     {
         ArgumentNullException.ThrowIfNull(json);
-        int bom = json.Length >= 3 && json[0] == 0xEF && json[1] == 0xBB && json[2] == 0xBF ? 3 : 0;
-        using var doc = JsonDocument.Parse(json.AsMemory(bom));
+        using var doc = JsonDocument.Parse(json.AsMemory(JsonRead.BomLength(json)));
         if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("planes", out var planes)
             || planes.ValueKind != JsonValueKind.Object)
         {

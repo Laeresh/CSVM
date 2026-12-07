@@ -372,10 +372,7 @@ public sealed partial class XrCockpitTuner : Node
                 return false;
             }
 
-            // A whole new file moved over the old, so a failed write never leaves half of one.
-            string temp = _filePath + ".tmp";
-            File.WriteAllBytes(temp, after);
-            File.Move(temp, _filePath, overwrite: true);
+            AtomicFile.WriteAllBytes(_filePath, after);
             _file = VrCockpits.Parse(after, new List<string>());
             _working.Remove(plane);
             return true;
