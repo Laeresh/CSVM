@@ -300,15 +300,17 @@ vec4 ship_wake(vec2 p, vec2 fade, float footprint, out float glass) {
                 float sec = sqrt(sec2);
                 float kn = k0 * sec2;
                 float wave = 6.2831853 / kn;
-                float keep = smoothstep(fade.x, fade.y, wave);
+                float keep = smoothstep(fade.x, fade.y, wave / 1.2);
                 if (keep * shares[f] <= 0.0) {
                     continue;
                 }
                 // A thin crest between flat troughs; it eases toward a sine where the pixel cannot hold it.
-                float sharp = mix(1.0, 5.0, smoothstep(fade.x, fade.y, wave / 5.0));
-                float ph = k0 * x * sec * (1.0 + tn * ta);
+                float sharp = mix(1.0, 2.0, smoothstep(fade.x, fade.y, wave / 2.0));
+                float ph = k0 * x * sec * (1.0 + tn * ta) + 1.2 * jit.x;
+                // Each crest breaks into short runs along its length, as in the photos; regular lines beat with the pixels.
+                float run = sea_noise(vec2(ph * 0.159155, x / max(30.0 * scale, 6.0)) + vec2(13.0 * float(f), 5.0)).y;
                 float crest = exp(sharp * (cos(ph) - 1.0));
-                float amp = height * edge * shares[f] * keep * unbroken;
+                float amp = height * edge * shares[f] * keep * unbroken * smoothstep(-0.5, 0.5, run + 0.5);
                 sum.x += amp * crest;
                 // The phase's slope is the wavenumber vector, along the track and to the side.
                 grad -= amp * sharp * sin(ph) * crest * kn * vec2(1.0, tn * sy) / sec;
@@ -321,7 +323,7 @@ vec4 ship_wake(vec2 p, vec2 fade, float footprint, out float glass) {
         }
         // Inside the V the hull's waves have flattened the ripples: near-mirror water the crests read on.
         glass = max(glass, 0.95 * drive * smoothstep(0.0, 0.3, life)
-            * smoothstep(0.0, 0.25, disc) * exp(-x / max(6.0 * hull, 150.0)));
+            * smoothstep(0.0, 0.25, disc) * exp(-x / max(15.0 * hull, 300.0)));
         vec2 across = vec2(-back.y, back.x);
         sum.yz += grad.x * back + grad.y * across;
         if (footprint > 0.0) {
@@ -465,7 +467,9 @@ void fragment() {
         float f = amp * fade * 0.08 * clamp(1.0 + dot(DETAIL_G[i], group), 0.2, 1.8) * (1.0 - glass);
         n.xz -= (l.xy * nd.y + side * nd.z) * f;
     }
-    n.xz -= wake.yz * 7.0;
+    // The wake tilts the normal by at most WakeTiltMax, so crest and trough stay a gentle swing about the sea's shade.
+    vec2 wake_tilt = wake.yz * 6.0;
+    n.xz -= wake_tilt * min(1.0, 0.2 / max(length(wake_tilt), 1e-4));
     float fog_amt = csky_fog_amount(world, CAMERA_POSITION_WORLD);
     // How calm and smooth this fragment shades: flat normals, no foam, the sheet's roughness. The
     // sea's look ramp fades the waves' look in from the shore. The fog hands the far sea back to a
@@ -479,6 +483,8 @@ void fragment() {
     // texture reads as a lattice from the air. The last mip is the mean the GPU samples.
     vec3 tex_mean = textureLod(albedo_tex, vec2(0.5), 16.0).rgb;
     vec3 col = tex_mean * tint;
+    // The calm water inside the V reads a shade lighter, so the wedge shows where its crests have faded out.
+    col *= 1.0 + 0.35 * glass;
     // Foam forms where the swell bunches the surface, its Jacobian below 1, which rides each crest.
     // A drifting patch field decides where whitecaps can form and moves each crest's threshold.
     float bunch = (1.0 - ((1.0 - bx.x) * (1.0 - bz.y) - bz.x * bx.y)) / FOAM_JAC_SIGMA;
@@ -513,7 +519,7 @@ void fragment() {
     SPECULAR = 0.5;
     // Lost slope detail turns into roughness, so the far sea keeps a glossy sheen, not a mirror.
     // Foam is matte where it covers the water.
-    ROUGHNESS = mix(mix(mix(rough_near, rough_far, smoothstep(150.0, 4000.0, dist)) * (1.0 - 0.6 * glass), 0.25, sheet), 0.6, foam_mix);
+    ROUGHNESS = mix(mix(mix(rough_near, rough_far, smoothstep(150.0, 4000.0, dist)) * (1.0 - 0.8 * glass), 0.25, sheet), 0.6, foam_mix);
     FOG = vec4(csky_fog_color_at(CAMERA_POSITION_WORLD), fog_amt);
     // SDFGI's floor, as on the terrain (SceneBuilder's giFloor): GI alone leaves the sea dark.
     AO = csky_cloud_ao(v_shade);

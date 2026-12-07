@@ -52,7 +52,19 @@ public static class OceanShader
     // Remake-only rule: set by the look. A crest's profile is exp(WakeCrestSharp * (cos phase - 1)). That is a
     // thin bright line between flat troughs, as on calm water; a sine read as rows of humps. It eases to
     // a sine where the pixel can no longer hold the crest's width.
-    private const float WakeCrestSharp = 5f;
+    private const float WakeCrestSharp = 2f;
+
+    // Remake-only rule: set by the look. The crests fade out at WakeCrestFade times the footprint fade's
+    // wavelength, before they alias. They wander by WakePhaseJitter radians and break into runs about
+    // WakeRunLength hull-scaled metres long (at least WakeRunMin), WakeRunKeep of them kept. The wake's
+    // normal tilt is capped at WakeTiltMax.
+    private const float WakeCrestFade = 1.2f;
+    private const float WakePhaseJitter = 1.2f;
+    private const float WakeRunLength = 30f;
+    private const float WakeRunMin = 6f;
+    private const float WakeRunKeep = 0.5f;
+    private const float WakeTiltMax = 0.2f;
+    private const float WakeTint = 0.35f;
 
     // Remake-only rule: set by the look. The diverging waves stand tallest at an angle off the track. Up to
     // a Froude number of WakeMachFroude it is 17.8 degrees, just inside the cusp where the edge has faded
@@ -68,10 +80,10 @@ public static class OceanShader
     // the sea's waves under WakeGlassLength metres, its whitecaps, and WakeGlassSmooth of its roughness.
     private const float WakeGlass = 0.95f;
     private const float WakeGlassEdge = 0.25f;
-    private const float WakeGlassHulls = 6f;
-    private const float WakeGlassMin = 150f;
+    private const float WakeGlassHulls = 15f;
+    private const float WakeGlassMin = 300f;
     private const float WakeGlassLength = 16f;
-    private const float WakeGlassSmooth = 0.6f;
+    private const float WakeGlassSmooth = 0.8f;
 
     // Remake-only rule: set by the look. The diverging crests beside the hull break white where their
     // profile passes WakeBowFoamCrest, dying away over WakeBowFoamHulls hull lengths.
@@ -79,7 +91,7 @@ public static class OceanShader
     private const float WakeBowFoamHulls = 0.6f;
 
     // Remake-only rule: set by the look. The wake's slope in the shading runs this many times its height's.
-    private const float WakeSlopeGain = 7f;
+    private const float WakeSlopeGain = 6f;
 
     // Remake-only rule: a hull under WakeMinSpeed m/s draws no wake; it grows in over three times that.
     private const float WakeMinSpeed = OceanWakeTrack.HeadingSpeed;
@@ -989,15 +1001,17 @@ vec4 ship_wake(vec2 p, vec2 fade, float footprint, out float glass) {
                 float sec = sqrt(sec2);
                 float kn = k0 * sec2;
                 float wave = 6.2831853 / kn;
-                float keep = smoothstep(fade.x, fade.y, wave);
+                float keep = smoothstep(fade.x, fade.y, wave / " + Literal(WakeCrestFade) + @");
                 if (keep * shares[f] <= 0.0) {
                     continue;
                 }
                 // A thin crest between flat troughs; it eases toward a sine where the pixel cannot hold it.
                 float sharp = mix(1.0, " + Literal(WakeCrestSharp) + @", smoothstep(fade.x, fade.y, wave / " + Literal(WakeCrestSharp) + @"));
-                float ph = k0 * x * sec * (1.0 + tn * ta);
+                float ph = k0 * x * sec * (1.0 + tn * ta) + " + Literal(WakePhaseJitter) + @" * jit.x;
+                // Each crest breaks into short runs along its length, as in the photos; regular lines beat with the pixels.
+                float run = sea_noise(vec2(ph * 0.159155, x / max(" + Literal(WakeRunLength) + @" * scale, " + Literal(WakeRunMin) + @")) + vec2(13.0 * float(f), 5.0)).y;
                 float crest = exp(sharp * (cos(ph) - 1.0));
-                float amp = height * edge * shares[f] * keep * unbroken;
+                float amp = height * edge * shares[f] * keep * unbroken * smoothstep(-0.5, 0.5, run + " + Literal(WakeRunKeep) + @");
                 sum.x += amp * crest;
                 // The phase's slope is the wavenumber vector, along the track and to the side.
                 grad -= amp * sharp * sin(ph) * crest * kn * vec2(1.0, tn * sy) / sec;
@@ -1154,7 +1168,9 @@ void fragment() {
         float f = amp * fade * " + Literal(sea.DetailSlope) + @" * clamp(1.0 + dot(DETAIL_G[i], group), 0.2, 1.8) * (1.0 - glass);
         n.xz -= (l.xy * nd.y + side * nd.z) * f;
     }
-    n.xz -= wake.yz * " + Literal(WakeSlopeGain) + @";
+    // The wake tilts the normal by at most WakeTiltMax, so crest and trough stay a gentle swing about the sea's shade.
+    vec2 wake_tilt = wake.yz * " + Literal(WakeSlopeGain) + @";
+    n.xz -= wake_tilt * min(1.0, " + Literal(WakeTiltMax) + @" / max(length(wake_tilt), 1e-4));
     float fog_amt = csky_fog_amount(world, CAMERA_POSITION_WORLD);
     // How calm and smooth this fragment shades: flat normals, no foam, the sheet's roughness. The
     // sea's look ramp fades the waves' look in from the shore. The fog hands the far sea back to a
@@ -1168,6 +1184,8 @@ void fragment() {
     // texture reads as a lattice from the air. The last mip is the mean the GPU samples.
     vec3 tex_mean = " + OpenSeaColour(sea) + @";
     vec3 col = tex_mean * tint;
+    // The calm water inside the V reads a shade lighter, so the wedge shows where its crests have faded out.
+    col *= 1.0 + " + Literal(WakeTint) + @" * glass;
     // Foam forms where the swell bunches the surface, its Jacobian below 1, which rides each crest.
     // A drifting patch field decides where whitecaps can form and moves each crest's threshold.
     float bunch = (1.0 - ((1.0 - bx.x) * (1.0 - bz.y) - bz.x * bx.y)) / FOAM_JAC_SIGMA;
