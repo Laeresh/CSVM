@@ -1102,6 +1102,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Factions.cs`, the committed faction table (kind, livery, enemies, jobs offered) and the employer and target faction every contract draws from its seed.
 - `src/Session/Career/Scenario.cs`, an authored scenario as a record and its `format: 1` file: the reader that refuses an untrusted file field by field, and the writer.
 - `src/Session/Career/ScenarioLibrary.cs`, shipped and player scenario discovery: what loaded with its content hash, and what was skipped with its reason; the player's save, import and removal.
+- `src/Session/Career/ScenarioTestFlight.cs`, a scenario's test flight with no career: the flight check's seats, every one a loan, and the launch spec that writes nothing.
 - `src/Session/Career/ScenarioMission.cs`, a scenario flown as a career sortie: its flights as the enemies over the generated spec, and its markers (start, entries, targets, assets, waypoints, checkpoints, drop) where it is placed by hand.
 - `src/Session/Career/UniqueContracts.cs`, the Instant Action presets and then the loaded scenarios as unique board contracts from a fame line, each flown once and paid by a threat computed from its opposition, a stunt preset as an exhibition paid by the danger zones flown.
 - `src/Session/Career/Standing.cs`, the gang's standing with each faction, what a contract moves, and the tiers that set board terms, negotiation points, port prices and stock, and mooring.

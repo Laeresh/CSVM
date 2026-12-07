@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using CSVM.Display;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
@@ -15,11 +16,12 @@ using Godot;
 
 namespace CSVM.UI.Menu.Original;
 
-/// <summary>The scenario editor's two views: the scenario list, and one scenario's order sheet.</summary>
+/// <summary>The scenario editor's views: the scenario list, one scenario's order sheet, and a scenario's flight check.</summary>
 public enum ScenarioEditorView
 {
     List,
     Orders,
+    FlightCheck,
 }
 
 /// <summary>
@@ -39,6 +41,23 @@ public sealed partial class ScenarioEditorScreen : Control
     private const float RingRadius = 17f;
     private const int RingSegments = 16;
 
+    // The table art's compass square in authored pixels, the file being at twice. Its side, where it moves along its plank,
+    // and the file x of plain wood on that plank that covers it.
+    private const float CompassSize = 90f;
+    private const float CompassTo = 530f;
+    private const float CompassPlain = 1580f;
+
+    // The theme variation of a scenario's row on the list: the logbook's list row, not a plaque.
+    private const string ListRowType = "ListRow";
+
+    // The right edge of the marker tools, short of the compass.
+    private const float ToolsRight = CompassTo - 4f;
+
+    // A plaque button's height in authored pixels, the plaque art's shadow included.
+    private const float PlaqueHeight = 24f;
+
+    private static readonly (float X, float Y) CompassAt = (945f, 504f);
+
     // The flat rating a tier's pilots switch to when their flight is given stats: the prototype's Rookie 3 to Ace 9.
     private static readonly int[] TierRating = { 3, 5, 7, 9 };
 
@@ -52,6 +71,9 @@ public sealed partial class ScenarioEditorScreen : Control
 
     // The marker kinds one scenario holds once; placing another moves it.
     private static readonly ScenarioMarkerKind[] Single = { ScenarioMarkerKind.Start, ScenarioMarkerKind.Entry, ScenarioMarkerKind.Drop };
+
+    // The plaque art as decoded, once a process.
+    private static Image? _plaqueArt;
 
     private readonly string _dataRoot;
     private readonly Spec.GameData _data;
@@ -84,9 +106,17 @@ public sealed partial class ScenarioEditorScreen : Control
     private bool _rebuildQueued;
     private int _restoreScroll = -1;
 
+    // The flight check: its scenario (null for a file that does not load) and the file's refusals. Then each seat's plane,
+    // and the view BACK returns to.
+    private Scenario? _flight;
+    private IReadOnlyList<string> _flightReasons = Array.Empty<string>();
+    private List<string> _seatPlanes = new();
+    private ScenarioEditorView _from;
+
     /// <summary>The editor over <paramref name="dataRoot"/>'s game files in <paramref name="data"/>. With an
-    /// <paramref name="open"/> id it starts on that scenario's order sheet where it is the player's, else on the list with it picked.</summary>
-    public ScenarioEditorScreen(string dataRoot, Spec.GameData data, string? open = null)
+    /// <paramref name="open"/> id it starts on that scenario's order sheet where it is the player's, else on the list with it picked.
+    /// With a <paramref name="flight"/> file it starts on that file's flight check, BACK going to the list.</summary>
+    public ScenarioEditorScreen(string dataRoot, Spec.GameData data, string? open = null, string? flight = null)
     {
         _dataRoot = dataRoot ?? throw new ArgumentNullException(nameof(dataRoot));
         _data = data ?? throw new ArgumentNullException(nameof(data));
@@ -95,6 +125,13 @@ public sealed partial class ScenarioEditorScreen : Control
         if (open is { Length: > 0 } && _picked is { } held && Editable(held))
         {
             Open(held);
+        }
+
+        if (flight != null)
+        {
+            var read = ReadFile(flight);
+            CheckFlight(read.Scenario);
+            _flightReasons = read.Reasons;
         }
     }
 
@@ -113,13 +150,18 @@ public sealed partial class ScenarioEditorScreen : Control
         GangZeppelin,
     }
 
-    /// <summary>C21's seam: the test flight of the scenario on the order sheet, its flight check first. Null until C21 fills it,
-    /// which leaves FLY disabled.</summary>
-    public static Action<Scenario>? TestFlight { get; set; }
+    /// <summary>The flight check's LAUNCH: the test flight of a scenario, each seat in the plane named (<see cref="ScenarioTestFlight.SpecOf"/>).
+    /// The launcher sets it; null leaves FLY and LAUNCH disabled.</summary>
+    public static Action<Scenario, IReadOnlyList<string>>? TestFlight { get; set; }
 
     private static ScenarioLibrary Library => ScenarioLibrary.Current;
 
-    private Scenario Shown => _shown == ScenarioEditorView.Orders ? _s : _picked?.Scenario ?? _s;
+    private Scenario? Shown => _shown switch
+    {
+        ScenarioEditorView.Orders => _s,
+        ScenarioEditorView.FlightCheck => _flight,
+        _ => _picked?.Scenario,
+    };
 
     /// <inheritdoc/>
     public override void _Ready()
@@ -171,10 +213,18 @@ public sealed partial class ScenarioEditorScreen : Control
     /// <inheritdoc/>
     public override void _UnhandledInput(InputEvent @event)
     {
-        // Esc on the order sheet goes back to the list; on the list the launcher's own Esc quits.
-        if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && _shown == ScenarioEditorView.Orders)
+        // Esc on the order sheet or the flight check goes back; on the list the launcher's own Esc quits.
+        if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && _shown != ScenarioEditorView.List)
         {
-            Back();
+            if (_shown == ScenarioEditorView.FlightCheck)
+            {
+                LeaveCheck();
+            }
+            else
+            {
+                Back();
+            }
+
             GetViewport().SetInputAsHandled();
         }
     }
@@ -299,6 +349,81 @@ public sealed partial class ScenarioEditorScreen : Control
 
     private static string Many(int count, string noun) => $"{count.ToString(CultureInfo.InvariantCulture)} {noun}{(count == 1 ? string.Empty : "s")}";
 
+    private static string TriggerName(ReserveTrigger trigger) => trigger switch
+    {
+        ReserveTrigger.TimeElapsed => "a delay has passed",
+        ReserveTrigger.FirstTargetDestroyed => "a target is destroyed",
+        ReserveTrigger.HalfFirstWaveDown => "half the wave before is down",
+        _ => "an alert is raised",
+    };
+
+    // A loader's reason in the sheet's words: its field path as the sheet names that field, its trigger names spelt out.
+    private static string Plain(string reason)
+    {
+        int colon = reason.IndexOf(": ", StringComparison.Ordinal);
+        string what = Enum.GetValues<ReserveTrigger>().Aggregate(colon < 0 ? reason : reason[(colon + 2)..],
+            (text, t) => text.Replace(t.ToString(), $"\"{TriggerName(t)}\"", StringComparison.Ordinal));
+        return colon < 0 ? what : $"{Field(reason[..colon])}: {what}";
+    }
+
+    private static string Field(string path)
+    {
+        string N(Match m) => (int.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture);
+        if (Regex.Match(path, @"^(?<side>enemies|allies)\.flights\[(?<n>\d+)\](\.(?<key>\w+))?") is { Success: true } flight)
+        {
+            string key = flight.Groups["key"].Value;
+            return $"{(flight.Groups["side"].Value == "enemies" ? "Hostile" : "Friendly")} flight {N(flight)}{(key.Length == 0 ? string.Empty : ", " + (key == "stats" ? "ratings" : key))}";
+        }
+
+        if (Regex.Match(path, @"^gang\.wingmanSeats\[(?<n>\d+)\]") is { Success: true } seat)
+        {
+            return $"Wingman {N(seat)}'s plane";
+        }
+
+        if (Regex.Match(path, @"^markers\[(?<n>\d+)\]") is { Success: true } marker)
+        {
+            return $"Marker {N(marker)}";
+        }
+
+        return path switch
+        {
+            "name" => "Name",
+            "world" or "world.map" => "World",
+            "world.seed" => "Seed",
+            "job" => "Job",
+            "briefing" => "Briefing",
+            "placement" => "Placement",
+            "gang" => "Gang",
+            "gang.captainPlane" => "Captain's plane",
+            "gang.wingmanSeats" => "Wingman seats",
+            "markers" => "Markers",
+            "enemies" or "enemies.flights" => "Hostile",
+            "enemies.laterWavesJoinWhen" => "Later waves",
+            "enemies.delaySeconds" => "Delay",
+            "allies" or "allies.flights" => "Friendly",
+            "gangZeppelin" => "Gang zeppelin",
+            _ when path.StartsWith("enemies.zeppelin", StringComparison.Ordinal) => "Hostile zeppelin",
+            _ when path.StartsWith("allies.zeppelin", StringComparison.Ordinal) => "Allied zeppelin",
+            _ when path.StartsWith("gangZeppelin", StringComparison.Ordinal) => "Gang zeppelin",
+            _ => path,
+        };
+    }
+
+    // A scenario file read for its flight check: the scenario, or why it does not load.
+    private static ScenarioRead ReadFile(string file)
+    {
+        try
+        {
+            return new FileInfo(file).Length > ScenarioLibrary.MaxFileBytes
+                ? new ScenarioRead(null, new[] { $"{Path.GetFileName(file)} is over {ScenarioLibrary.MaxFileBytes / 1024} KB" })
+                : Scenario.Read(File.ReadAllText(file), ModPlanes.Current);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return new ScenarioRead(null, new[] { $"Cannot read {file}: {e.Message}" });
+        }
+    }
+
     private static string ToolName(Tool tool) => tool switch
     {
         Tool.Start => "Player start",
@@ -329,8 +454,48 @@ public sealed partial class ScenarioEditorScreen : Control
         return new Chart(picture, X(frame.X0), Y(frame.Y0), X(frame.X1), Y(frame.Y1));
     }
 
+    // Every button in the career's plaque, its art scaled to the plaque's height at the fit so its rounded ends keep their shape.
+    // A pressed toggle darkens it; an off button greys it as the logbook's does. Without the art the buttons keep the default look.
+    private static void PlaqueButtons(Theme theme, BoardFit fit)
+    {
+        var look = CareerLogbookChrome.PlaqueLook;
+        _plaqueArt ??= Godot.FileAccess.FileExists(look.Art) ? ComposedBoardView.DecodeArt(Godot.FileAccess.GetFileAsBytes(look.Art), "plaque.png") : null;
+        if (_plaqueArt is not { } art)
+        {
+            return;
+        }
+
+        int high = Math.Max(8, Mathf.RoundToInt(fit.Length(PlaqueHeight)));
+        var sized = (Image)art.Duplicate();
+        sized.Resize(Math.Max(high, Mathf.RoundToInt(high * (float)art.GetWidth() / art.GetHeight())), high, Image.Interpolation.Lanczos);
+        var texture = Utils.TextureUpload.Create(sized);
+        float cap = high * look.Cap / look.Height;
+        StyleBoxTexture Box(Color tint)
+        {
+            var box = new StyleBoxTexture { Texture = texture, ModulateColor = tint, TextureMarginLeft = cap, TextureMarginRight = cap };
+            box.SetContentMarginAll(Math.Max(1f, fit.Length(4f)));
+            box.ContentMarginLeft = box.ContentMarginRight = cap * 0.75f;
+            return box;
+        }
+
+        var off = Colour(look.OffTint);
+        var down = new Color(0.6f, 0.55f, 0.45f);
+        theme.SetStylebox("normal", "Button", Box(Colors.White));
+        theme.SetStylebox("hover", "Button", Box(new Color(1.08f, 1.08f, 1.08f)));
+        theme.SetStylebox("pressed", "Button", Box(down));
+        theme.SetStylebox("hover_pressed", "Button", Box(down));
+        theme.SetStylebox("disabled", "Button", Box(off));
+        theme.SetStylebox("focus", "Button", new StyleBoxEmpty());
+        foreach (string state in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color" })
+        {
+            theme.SetColor(state, "Button", Colour(look.Ink));
+        }
+
+        theme.SetColor("font_disabled_color", "Button", Colour(look.Off));
+    }
+
     // The order sheet's refusals are the loader's, the duel rule among them.
-    private List<string> Refusals() => Scenario.Read(_s.Write(), ModPlanes.Current).Reasons.ToList();
+    private List<string> Refusals() => Scenario.Read(_s.Write(), ModPlanes.Current).Reasons.Select(Plain).ToList();
 
     private void Place(Control control, float x, float y, float width, float height)
     {
@@ -353,7 +518,8 @@ public sealed partial class ScenarioEditorScreen : Control
         }
 
         var paper = new Color(0.96f, 0.93f, 0.84f);
-        foreach (string type in new[] { "Button", "OptionButton", "CheckBox" })
+        theme.SetTypeVariation(ListRowType, "Button");
+        foreach (string type in new[] { ListRowType, "OptionButton", "CheckBox" })
         {
             theme.SetStylebox("normal", type, Box(paper, Rule));
             theme.SetStylebox("hover", type, Box(new Color(1f, 0.97f, 0.88f), InkColour));
@@ -369,6 +535,7 @@ public sealed partial class ScenarioEditorScreen : Control
             theme.SetColor("font_disabled_color", type, new Color(InkColour, 0.4f));
         }
 
+        PlaqueButtons(theme, fit);
         theme.SetStylebox("normal", "CheckBox", new StyleBoxEmpty());
         theme.SetStylebox("hover", "CheckBox", new StyleBoxEmpty());
         theme.SetStylebox("pressed", "CheckBox", new StyleBoxEmpty());
@@ -411,7 +578,7 @@ public sealed partial class ScenarioEditorScreen : Control
         Place(_plaques, doc.X, doc.Y + 489f, doc.Width, 28f);
         var map = CareerSortiePage.MapWindow;
         Place(_mapInput, map.X, map.Y, map.Width, map.Height);
-        Place(_tools, map.X - 12f, map.Y + map.Height + 32f, map.Width + 24f, BoardFit.AuthoredHeight - (map.Y + map.Height + 34f));
+        Place(_tools, map.X - 12f, map.Y + map.Height + 32f, ToolsRight - (map.X - 12f), BoardFit.AuthoredHeight - (map.Y + map.Height + 34f));
         return true;
     }
 
@@ -435,7 +602,16 @@ public sealed partial class ScenarioEditorScreen : Control
     // The refusals, SAVE and FLY, and the board, without touching the fields; typing keeps its caret.
     private void Refresh()
     {
-        if (_shown == ScenarioEditorView.Orders)
+        if (_shown == ScenarioEditorView.FlightCheck)
+        {
+            _refusals.Text = string.Join("\n", _flightReasons.Select(Plain));
+            _refusals.Visible = _refusals.Text.Length > 0;
+            if (_fly != null)
+            {
+                _fly.Disabled = _flight == null || _flightReasons.Count > 0 || TestFlight == null;
+            }
+        }
+        else if (_shown == ScenarioEditorView.Orders)
         {
             var reasons = Refusals();
             _refusals.Text = string.Join("\n", (_notice != null ? reasons.Prepend(_notice) : reasons));
@@ -473,7 +649,11 @@ public sealed partial class ScenarioEditorScreen : Control
         }
 
         _save = _fly = null;
-        if (_shown == ScenarioEditorView.Orders)
+        if (_shown == ScenarioEditorView.FlightCheck)
+        {
+            BuildFlightCheck();
+        }
+        else if (_shown == ScenarioEditorView.Orders)
         {
             BuildOrders();
         }
@@ -528,7 +708,7 @@ public sealed partial class ScenarioEditorScreen : Control
             _doc.AddChild(Heading("Skipped", Library.Skipped.Count.ToString(CultureInfo.InvariantCulture)));
             foreach (var skipped in Library.Skipped)
             {
-                _doc.AddChild(Text($"{skipped.Id}: {skipped.Reason}", AlarmColour));
+                _doc.AddChild(Text($"{skipped.Id}: {string.Join("; ", skipped.Reason.Split("; ").Select(Plain))}", AlarmColour));
             }
         }
 
@@ -537,7 +717,7 @@ public sealed partial class ScenarioEditorScreen : Control
             var s = picked.Scenario;
             _doc.AddChild(new HSeparator());
             _doc.AddChild(Text(s.Name));
-            _doc.AddChild(Text($"{s.Job}, {WorldName(s.Map)}{(s.Seed is { } seed ? $", seed {seed}" : string.Empty)}", FadedColour));
+            _doc.AddChild(Text($"{CareerBriefing.Title(s.Job)}, {WorldName(s.Map)}{(s.Seed is { } seed ? $", seed {seed}" : string.Empty)}", FadedColour));
             _doc.AddChild(Text($"Hostile: {Many(Count(s.Enemies), "plane")}{(s.EnemyZeppelin != null ? ", a zeppelin" : string.Empty)}", FadedColour));
             _doc.AddChild(Text($"Friendly: {Many(Count(s.Allies), "plane")}{(s.AllyZeppelin != null ? ", a zeppelin" : string.Empty)}", FadedColour));
             _doc.AddChild(Text($"Gang: {Many(1 + s.WingmanSeats.Count, "seat")}", FadedColour));
@@ -553,7 +733,7 @@ public sealed partial class ScenarioEditorScreen : Control
 
         bool own = _picked is { } p && Editable(p);
         Plaque("OPEN", () => Open(_picked!), own);
-        Plaque("FLY", () => TestFlight!(_picked!.Scenario), _picked != null && TestFlight != null);
+        Plaque("FLY", () => CheckFlight(_picked!.Scenario), _picked != null && TestFlight != null);
         Plaque("DUPLICATE", Duplicate, _picked != null && Library.PlayerFolder != null);
         Plaque("EXPORT", ExportFile, own);
         Plaque("REMOVE", () => { _asking = true; Rebuild(); }, _picked is { Shipped: false });
@@ -572,7 +752,8 @@ public sealed partial class ScenarioEditorScreen : Control
         name.Alignment = HorizontalAlignment.Left;
         name.ClipText = true;
         name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        var job = Text(s.Scenario.Job.ToString(), FadedColour);
+        name.ThemeTypeVariation = ListRowType;
+        var job = Text(CareerBriefing.Title(s.Scenario.Job), FadedColour);
         job.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
         job.AutowrapMode = TextServer.AutowrapMode.Off;
         return Row(name, job);
@@ -671,6 +852,53 @@ public sealed partial class ScenarioEditorScreen : Control
         dialog.PopupCentered(new Vector2I(Mathf.RoundToInt(_fit.Length(700f)), Mathf.RoundToInt(_fit.Length(450f))));
     }
 
+    // ---------- the flight check ----------
+    private void CheckFlight(Scenario? s)
+    {
+        (_from, _shown, _flight, _flightReasons, _notice) = (_shown, ScenarioEditorView.FlightCheck, s, Array.Empty<string>(), null);
+        _seatPlanes = s != null ? ScenarioTestFlight.Picks(s, ModPlanes.Current).ToList() : new List<string>();
+        if (_view != null)
+        {
+            Rebuild();
+        }
+    }
+
+    private void LeaveCheck()
+    {
+        _shown = _from == ScenarioEditorView.FlightCheck ? ScenarioEditorView.List : _from;
+        Rebuild();
+    }
+
+    // A row a seat: who flies it and its plane. A fixed plane is a loan; an open seat picks any stock plane or plane mod.
+    private void BuildFlightCheck()
+    {
+        _doc.AddChild(Heading("Flight check"));
+        _doc.AddChild(_refusals);
+        if (_flight is { } s)
+        {
+            _doc.AddChild(Text(s.Name));
+            _doc.AddChild(Text($"{CareerBriefing.Title(s.Job)}, {WorldName(s.Map)}{(s.Seed is { } seed ? $", seed {seed}" : string.Empty)}", FadedColour));
+            _doc.AddChild(Heading("Gang", Many(_seatPlanes.Count, "seat")));
+            var planes = ScenarioTestFlight.Planes(ModPlanes.Current);
+            var fixedPlanes = ScenarioTestFlight.Fixed(s);
+            for (int n = 0; n < fixedPlanes.Count; n++)
+            {
+                int seat = n;
+                var who = Text(seat == 0 ? "Captain, you" : $"Wingman {seat}, AI pilot");
+                Control plane = fixedPlanes[seat] is { } loan
+                    ? Text($"{loan}, loaned", FadedColour)
+                    : Pick(planes, Math.Max(0, planes.ToList().IndexOf(_seatPlanes[seat])), i => _seatPlanes[seat] = planes[i]);
+                plane.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                _doc.AddChild(Row(who, plane));
+            }
+        }
+
+        Plaque(_from == ScenarioEditorView.Orders ? "< ORDERS" : "< SCENARIOS", LeaveCheck);
+        _fly = Press("LAUNCH", () => TestFlight!(_flight!, _seatPlanes.ToList()));
+        _fly.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _plaques.AddChild(_fly);
+    }
+
     // ---------- the order sheet ----------
     private void BuildOrders()
     {
@@ -704,7 +932,7 @@ public sealed partial class ScenarioEditorScreen : Control
         }
 
         _doc.AddChild(line);
-        var job = Pick(Scenario.Jobs.Select(j => j.ToString()).ToList(), Scenario.Jobs.ToList().IndexOf(_s.Job), i => Set(_s with { Job = Scenario.Jobs[i] }, true));
+        var job = Pick(Scenario.Jobs.Select(CareerBriefing.Title).ToList(), Scenario.Jobs.ToList().IndexOf(_s.Job), i => Set(_s with { Job = Scenario.Jobs[i] }, true));
         job.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _doc.AddChild(Row(Heading("Job"), job));
 
@@ -726,7 +954,7 @@ public sealed partial class ScenarioEditorScreen : Control
 
         _doc.AddChild(zeppelinRow);
         var triggers = Enum.GetValues<ReserveTrigger>();
-        var trigger = Row(Text("Later waves join when"), Pick(triggers.Select(t => t.ToString()).ToList(), Array.IndexOf(triggers, _s.LaterWavesJoinWhen), i =>
+        var trigger = Row(Text("Later waves join when"), Pick(triggers.Select(TriggerName).ToList(), Array.IndexOf(triggers, _s.LaterWavesJoinWhen), i =>
             Set(_s with { LaterWavesJoinWhen = triggers[i], DelaySeconds = triggers[i] == ReserveTrigger.TimeElapsed ? _s.DelaySeconds ?? 90 : null }, true)));
         if (_s.DelaySeconds is { } delay)
         {
@@ -767,7 +995,7 @@ public sealed partial class ScenarioEditorScreen : Control
         _save = Press("SAVE", Save);
         _save.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _plaques.AddChild(_save);
-        _fly = Press("FLY", () => TestFlight!(_s));
+        _fly = Press("FLY", () => CheckFlight(_s));
         _fly.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _plaques.AddChild(_fly);
         if (_asking)
@@ -1131,8 +1359,15 @@ public sealed partial class ScenarioEditorScreen : Control
         var s = Shown;
         var layers = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
         CareerLogbookChrome.ComposeTable(null, layers);
-        var sheet = CareerSortiePage.ComposeSheet(null, _picked != null || _shown == ScenarioEditorView.Orders ? WorldName(s.Map) : null, 1f, (_, _) => { });
-        if ((_picked != null || _shown == ScenarioEditorView.Orders) && ChartOf(s) is { } chart)
+        // The table's compass would stand under the plaques, so it moves along its plank beside the tools. Plain wood from the
+        // same plank covers it, and its own square of the art is laid again.
+        var table = new BoardArt(BoardArtLibrary.Loose, CareerLogbookChrome.ArtPath("table"));
+        layers.Backdrop.Add(new BoardPicture(table, CompassAt.X, CompassAt.Y, Width: CompassSize, Height: CompassSize,
+            Crop: new BoardCrop(CompassPlain, CompassAt.Y * 2f, CompassSize * 2f, CompassSize * 2f)));
+        layers.Backdrop.Add(new BoardPicture(table, CompassTo, CompassAt.Y, Width: CompassSize, Height: CompassSize,
+            Crop: new BoardCrop(CompassAt.X * 2f, CompassAt.Y * 2f, CompassSize * 2f, CompassSize * 2f)));
+        var sheet = CareerSortiePage.ComposeSheet(null, s != null ? WorldName(s.Map) : null, 1f, (_, _) => { });
+        if (s != null && ChartOf(s) is { } chart)
         {
             // Under the sheet's paper art, as the sortie pages lay their map.
             sheet.Pictures.Insert(0, chart.Picture);

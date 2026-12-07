@@ -226,8 +226,9 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             var (pilot, plane, load) = Cells();
             rows.Add(new OriginalRow(PilotKeyPrefix + seat.ToString(CultureInfo.InvariantCulture), Flier(seat) ?? PilotName(draft, seat), OriginalRowKind.ListRow,
                 pilot.X, y, pilot.Width, SeatPitch - 6f, PilotLive(seat), 0, null));
-            rows.Add(new OriginalRow(PlaneKey(seat), draft.State.Planes[draft.Picks[seat].Plane].Build.Name, OriginalRowKind.ListRow, plane.X, y, plane.Width,
-                SeatPitch - 6f, Spare && Router.Sortie.Edits(seat), 0, null));
+            // A loan seat flies the scenario's plane, so its plane cell lifts no list.
+            rows.Add(new OriginalRow(PlaneKey(seat), draft.BuildOf(draft.Picks[seat].Plane).Name, OriginalRowKind.ListRow, plane.X, y, plane.Width,
+                SeatPitch - 6f, Spare && Router.Sortie.Edits(seat) && draft.Picks[seat].Plane >= 0, 0, null));
             rows.Add(new OriginalRow(LoadKey(seat), draft.LoadLine(seat), OriginalRowKind.ListRow, load.X, y, load.Width, SeatPitch - 6f, Router.Sortie.Edits(seat), 0, null));
         }
 
@@ -536,10 +537,10 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
                 Write(layers, refused, pilot.X + 2f, y + SeatPitch - 6f - DetailSize - 4f, pilot.Width - 4f, DetailSize, bold: false, Faded);
             }
 
-            var p = draft.State.Planes[pick.Plane];
-            string state = CareerPlanePickContent.State(draft.State, pick.Plane);
-            Cell(layers, p.Build.Name, Career.AirframeLabel(p.Build.Airframe) + "\n" + state, plane.X, y, plane.Width, SeatPitch - 6f, true,
-                draft.CanSeatPlane(pick.Plane) ? null : Alarm);
+            var build = draft.BuildOf(pick.Plane);
+            string state = pick.Plane < 0 ? "Loaned plane" : CareerPlanePickContent.State(draft.State, pick.Plane);
+            Cell(layers, build.Name, Career.AirframeLabel(build.Airframe) + "\n" + state, plane.X, y, plane.Width, SeatPitch - 6f, true,
+                pick.Plane < 0 || draft.CanSeatPlane(pick.Plane) ? null : Alarm);
             // Each gun's round beside a hardpoint's rocket, a row each. A plane with more than four rows writes them smaller
             // to keep inside its band.
             var loads = draft.LoadRows(seat);
@@ -826,7 +827,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         int seat = _clip.Subject;
         var pick = ammo.Loadout;
         CareerClipboard<FlightSheet>.Heading(layers, "ARMOURER'S CHIT",
-            string.Format(CultureInfo.InvariantCulture, "Seat {0}, {1}", seat + 1, draft.State.Planes[pick.Plane].Build.Name));
+            string.Format(CultureInfo.InvariantCulture, "Seat {0}, {1}", seat + 1, draft.BuildOf(pick.Plane).Name));
         TableLine(layers, MountColumns, 2, CareerClipboard<FlightSheet>.Sheet.Y + 36f, new[] { "MOUNT", "LOAD", "COUNT" }, Faded, bold: true);
         var mounts = Mounts(ammo);
         float x = CareerClipboard<FlightSheet>.WritingX - 4f, width = CareerClipboard<FlightSheet>.WritingWidth + 8f;

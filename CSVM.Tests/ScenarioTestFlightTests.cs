@@ -1,0 +1,67 @@
+using System;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Mech3;
+using CSVM.Session.Career;
+using CSVM.Spec;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>C21: a scenario's test flight with no career behind it. Every seat is a loan, a fixed plane the scenario's and an
+/// open seat the player's pick. The scenario's text rides in the spec for the director to read back.</summary>
+[Trait("Tier", "Quick")]
+public class ScenarioTestFlightTests
+{
+    private static readonly ModPlanes NoMods = ModPlanes.Open(TestData.TempDir());
+
+    [Fact]
+    public void EverySeatIsALoan_AFixedPlaneTheScenarios_AnOpenSeatThePick()
+    {
+        var scenario = Seated("C3", null, null, "Fury");
+        var planes = ScenarioTestFlight.Planes(NoMods);
+        Assert.Equal(InstantAction.Airframes.Select(a => a.Name), planes);
+        Assert.Equal(new[] { planes[0], planes[0], "Fury" }, ScenarioTestFlight.Picks(scenario, NoMods));
+
+        var spec = ScenarioTestFlight.SpecOf(Cli(), scenario, new[] { "Warhawk", "Bloodhawk", "Warhawk" }, null, out string? refusal)!;
+        Assert.Null(refusal);
+        var sortie = spec.World.CareerSortie!.Value;
+        Assert.Equal("C3", spec.World.Chapter);
+        Assert.Null(sortie.Generated);
+        Assert.Equal(2, sortie.Wingmen);
+        Assert.Equal((int)scenario.Job, sortie.Job);
+        Assert.Equal(new[] { -1, -2, -3 }, sortie.Seats!.Select(s => s.Plane));
+        Assert.Equal(new[] { "Warhawk", "Bloodhawk", "Fury" }, sortie.Seats!.Select(s => s.Build.Name));
+        Assert.All(sortie.Seats!, s => Assert.Null(s.Pilot));
+
+        // The director reads the same scenario back, and the same file flies the same contract seed.
+        Assert.Equal(scenario.Write(), Scenario.Read(sortie.ScenarioText!, NoMods).Scenario!.Write());
+        var again = ScenarioTestFlight.SpecOf(Cli(), scenario, new[] { "Warhawk", "Bloodhawk", "Warhawk" }, null, out _)!;
+        Assert.Equal(sortie.Seed, again.World.CareerSortie!.Value.Seed);
+    }
+
+    [Fact]
+    public void ABiomeScenario_FliesItsBorrowedChapter_AtItsSeed()
+    {
+        var scenario = Seated("desert", null) with { Seed = 42 };
+        var spec = ScenarioTestFlight.SpecOf(Cli(), scenario, new[] { "Warhawk" }, null, out _)!;
+        Assert.Equal(BiomeProfile.Named("desert")!.Chapter, spec.World.Chapter);
+        Assert.Equal(("desert", 42), (spec.World.CareerSortie!.Value.Generated!.Biome, spec.World.CareerSortie!.Value.Generated!.Seed));
+    }
+
+    [Fact]
+    public void AWrongSeatCount_OrAnUnknownPlane_IsRefused()
+    {
+        var scenario = Seated("C1", null, new string?[] { null });
+        Assert.Null(ScenarioTestFlight.SpecOf(Cli(), scenario, new[] { "Warhawk" }, null, out string? count));
+        Assert.Equal("This scenario flies 2 seats", count);
+        Assert.Null(ScenarioTestFlight.SpecOf(Cli(), scenario, new[] { "Warhawk", "Zeppelin" }, null, out string? plane));
+        Assert.Equal("No plane Zeppelin", plane);
+    }
+
+    private static SessionSpec Cli() => SessionSpec.Parse(Array.Empty<string>());
+
+    private static Scenario Seated(string map, string? captain, params string?[] wingmen) => new(
+        "Seats", map, null, JobType.Patrol, string.Empty, ScenarioPlacement.Generated, captain, wingmen, Array.Empty<ScenarioMarker>(),
+        Array.Empty<ScenarioFlight>(), ReserveTrigger.HalfFirstWaveDown, null, null, Array.Empty<ScenarioFlight>(), null, null);
+}

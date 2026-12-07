@@ -195,6 +195,9 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
     /// It is negative and one a seat, so it names no gang plane and the result settles none.</summary>
     public static int LoanPlane(int seat) => -1 - seat;
 
+    /// <summary>The seat a loan's plane index <paramref name="plane"/> (<see cref="LoanPlane"/>) names.</summary>
+    public static int LoanSeat(int plane) => -1 - plane;
+
     /// <summary>The seats <paramref name="scenario"/> flies (B14), seat 0 the captain's: a loaned build where it fixes the plane,
     /// null where the gang picks one. Its count is the order's seat count. Null when a fixed plane names neither a stock plane nor
     /// an installed plane mod. Only an authored scenario binds seats: a preset's contract passes no loans to <see cref="Create"/>.</summary>

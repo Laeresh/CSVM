@@ -298,6 +298,108 @@ internal static class CareerSuites
             $"seed {ShallowsSeed}'s moved dumps, flak and crate stand at the same spots on three flights: {string.Join(" | ", settled)}");
     }
 
+    [Suite("career-scenario-flight",
+        "a scenario's test flight with no career (C21): a placed C3 strike with waves 1, 2 and 3, a ratings-only flight, a named ace and "
+        + "a loaned Fury wingman, launched as the flight check's LAUNCH does. It builds on C3 with every target at its marker, every "
+        + "specced enemy spawned with the later waves as reserve stages 0 and 1, the ace named, and the wingman in the loaned Fury. "
+        + "No career or profile file is written")]
+    internal static void CareerScenarioFlight(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        // Two of the island's land sites (career_land_sites.json), ground a dump stands on.
+        var markers = new[]
+        {
+            new ScenarioMarker(ScenarioMarkerKind.Start, -1000, -1000),
+            new ScenarioMarker(ScenarioMarkerKind.Target, -5000, -4686),
+            new ScenarioMarker(ScenarioMarkerKind.Target, -4627, -4849),
+        };
+        var scenario = new Scenario("Depots", Hawaii, null, JobType.Strike, string.Empty, ScenarioPlacement.Here, null, new string?[] { "Fury" }, markers,
+            new[]
+            {
+                new ScenarioFlight("Kestrel", 2, "Medusa", 1, SkillTier.Veteran, null),
+                new ScenarioFlight("Kestrel", 1, "Medusa", 2, SkillTier.Ace, null, Ace: true, AceName: "Bianca"),
+                new ScenarioFlight("Fury", 1, null, 3, null, new AiSkillVector { DeadEye = 9 }),
+            },
+            ReserveTrigger.FirstTargetDestroyed, null, null, Array.Empty<ScenarioFlight>(), null, null);
+        var saves = new[] { System.IO.Path.Combine(UserData.Root, "Careers"), System.IO.Path.Combine(UserData.Root, "Profiles") };
+        string Written() => string.Join("; ", saves.Where(System.IO.Directory.Exists).SelectMany(d => System.IO.Directory.EnumerateFiles(d, "*", System.IO.SearchOption.AllDirectories))
+            .Select(f => $"{f} {System.IO.File.GetLastWriteTimeUtc(f).Ticks}").Order());
+        string before = Written();
+
+        var cli = SessionSpec.Parse(new[] { "--det", "--mute", "--no-pads" });
+        var spec = ScenarioTestFlight.SpecOf(cli, scenario, new[] { "Warhawk", "Fury" }, StockLoadouts.Load(), out string? refusal);
+        if (spec == null)
+        {
+            ctx.Check(false, $"the test flight's spec builds ({refusal})");
+            return;
+        }
+
+        var ambient = NetCombatSuites.Ambient.Save();
+        var pane = new SubViewport { Size = new Vector2I(320, 180), OwnWorld3D = true, World3D = new World3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
+        var camera = new Camera3D();
+        var sun = new DirectionalLight3D();
+        pane.AddChild(camera);
+        pane.AddChild(sun);
+        ctx.Host.AddChild(pane);
+        var paths = new BasePaths(RepoRoot: ctx.RepoRoot, DataRoot: ctx.DataRoot) { Game = ctx.Game, Data = ctx.Data };
+        var session = new GameSession(spec, new LauncherContext
+        {
+            Decode = ctx.Decode,
+            Paths = paths,
+            ProbeRunner = new ProbeRunner(paths),
+            CaptureDirector = new CaptureDirector(spec),
+            MasterSeed = 1,
+            Camera = camera,
+            Orbit = new Flight.Camera.OrbitCamera(camera),
+            Sun = sun,
+            Env = new Godot.Environment(),
+            MenuDriven = false,
+            MenuPads = null,
+            ExitSession = () => { },
+            RestartSession = () => { },
+        });
+        pane.AddChild(session);
+        try
+        {
+            if (!session.StartSession() || session.Career is not { } career)
+            {
+                ctx.Check(false, $"the test flight builds a career sortie (director={session.Career != null})");
+                return;
+            }
+
+            var mission = career.Mission;
+            ctx.Check(session.Spec.World.Chapter == Hawaii && mission.Job == JobType.Strike, $"the test flight flies a strike on {session.Spec.World.Chapter}");
+            ctx.Check(mission.Targets.Select(t => (t.X, t.Z)).SequenceEqual(new[] { (-5000f, -4686f), (-4627f, -4849f) })
+                    && career.Site.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab) == 2,
+                $"every target stands at its marker: {string.Join(", ", mission.Targets.Select(t => $"({t.X:0}, {t.Z:0})"))}; placed {string.Join(", ", career.Site.Targets.Select(t => t.Prefab))}");
+            ctx.Same(4, career.Opposition.Enemies.Count, $"every specced enemy spawned");
+            ctx.Check(mission.Enemies.Select(e => (e.Wave, e.Stage)).SequenceEqual(new[] { (EnemyWave.Initial, 0), (EnemyWave.Initial, 0), (EnemyWave.Reserve, 0), (EnemyWave.Reserve, 1) })
+                    && career.Opposition.Enemies.All(e => e.Flight.Wave == EnemyWave.Initial ? e.Aircraft.InPlay : e.Aircraft.Inert),
+                $"wave 1 flies and waves 2 and 3 wait as reserve stages 0 and 1: {string.Join(", ", mission.Enemies.Select(e => $"{e.Wave}/{e.Stage}"))}");
+            ctx.Check(mission.Enemies.Last().Stats?.DeadEye == 9, $"the ratings-only flight carries its ratings");
+            ctx.Check(mission.Ace?.Name == "Bianca" && mission.Enemies.Count(e => e.Ace) == 1, $"the ace flies as Bianca ({mission.Ace?.Name ?? "none"})");
+            var seats = session.Spec.World.CareerSortie!.Value.Seats!;
+            var wingman = career.GangFlight.Gang.ElementAtOrDefault(1);
+            ctx.Check(career.GangFlight.Gang.Count == 2 && seats[1].Plane == SortieOrder.LoanPlane(1) && seats[1].Build.Name == "Fury"
+                    && wingman.Aircraft?.Stats?.NodeName == StockAirframes.Node(seats[1].Build.Airframe),
+                $"the wingman flies the loaned Fury ({wingman.Aircraft?.Stats?.NodeName}, seat plane {seats[1].Plane})");
+            PastTheLaunch(session);
+            for (int i = 0; i < 30; i++)
+            {
+                session._PhysicsProcess(GameClock.FixedDt);
+            }
+        }
+        finally
+        {
+            session.Free();
+            pane.Free();
+            ambient.Restore();
+        }
+
+        string after = Written();
+        ctx.Check(before == after, $"the test flight writes no career or profile file ({(before == after ? "unchanged" : after)})");
+    }
+
     [Suite("career-multi-site-strike",
         "the --career-seed=108 strike on C3 names two sites: each site's targets stand in the world, every dump our own crate models "
         + "(#464), and each site is its own primary. "

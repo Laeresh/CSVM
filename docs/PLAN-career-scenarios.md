@@ -163,12 +163,12 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, flying a scenario
 
-21. ☐ Test flight: the flight check and `--scenario=<file>`
+21. ☑ Test flight: the flight check and `--scenario-flight=<file>`
 22. ☑ Scenarios on a port's board, paid by computed threat
 
 ### Wave D, the editor and the shipped set
 
-31. ◐ The in-game scenario editor (layout C)
+31. ☑ The in-game scenario editor (layout C)
 32. ☐ The first shipped scenarios
 
 ## Dependency and parallelism notes
@@ -678,24 +678,60 @@ the page on it.
 
 # Wave C, flying a scenario
 
-## C21 ☐ Test flight: the flight check and `--scenario=<file>`
+## C21 ☑ Test flight: the flight check and `--scenario-flight=<file>`
 
-**Goal.** Fly from the editor (or `--scenario=<file>` from the CLI) opens a flight check, then
-launches a test flight with no fee, damage, losses or standing change.
+**Goal.** Fly from the editor (or `--scenario-flight=<file>` from the CLI) opens a flight check,
+then launches a test flight with no fee, damage, losses or standing change.
 
 **Evidence (confidence: lead-only).** The prototype's flight check: one row per seat, a pilot from
 the gang's roster per seat, a hangar plane per open seat, a fixed plane shown as a loan; refusals
 "Another seat has that pilot" and "Another seat flies that plane"; Launch disabled while the
 scenario has open checks.
 
-**Approach.** <TODO>
+**Approach.** The flag is `--scenario-flight=<file>`, not `--scenario=`: `--scenario=` is already
+Instant Action's spawn list (`WorldSpec`). It opens `ScenarioEditorScreen` on the file's flight
+check, BACK going to the list; FLY on the list or the order sheet opens the same check for that
+scenario. The test flight has no career behind it, so the check is the smallest one that flies the
+scenario as written (`Session/Career/ScenarioTestFlight.cs`): a row a seat, the captain the player
+and each wingman an unnamed AI pilot flying the airframe's own stats, a fixed plane shown loaned,
+and an open seat a pick of any stock plane or installed plane mod. Every seat is a loan
+(`SortieOrder.Loan`, `LoanPlane(seat)`), so the prototype's two refusals cannot arise there: no
+roster pilot is picked and no hangar plane is shared. They stay the career draft's (C22's path).
+LAUNCH greys while the file has reasons. `ScenarioTestFlight.SpecOf` builds a career launch over
+the CLI spec (`SessionSpec.FromCareer`): the scenario's chapter, or its biome's borrowed chapter
+at its seed; threat 1; a contract seed from the SHA-256 of the scenario's text; and that text in
+the new `CareerSortieSpec.ScenarioText`, which `CareerDirector.TryCreate` reads back through
+`Scenario.Read` and hands to `CareerSorties.Generate`, rolling no weather, ambush or bonus. The
+launch is not menu-driven, so `CareerSortieEnded` is null: no fee, damage, loss or standing is
+applied and nothing is saved. The launcher keeps the editor instance: LAUNCH takes it off the tree,
+and leaving the flight (its Esc quit, or a failed build) frees the session and puts the same
+editor back with its state. B14's warning is fixed: `CareerSortieDraft` takes `loans`, seats a
+loan row on `LoanPlane(seat)` with the next spare fit pilot, and every reader of a seat's build
+(loads, rockets, ammo page, the flight check's plane cell and chit, `Market.RearmLines`' claims)
+reads it through `BuildOf` / `SortieOrder.LoanSeat`; C22 passes its scenario's loans there.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus.
 
-**Verify.** <TODO: a headless `--scenario=` run per shipped scenario.>
+**Verify.** `ScenarioTestFlightTests` (quick tier): every seat a loan with the fixed plane the
+scenario's and the open seat the pick, no pilots, the scenario's text round-tripping and the same
+file flying the same seed; a biome scenario on its borrowed chapter at its seed; a wrong seat
+count and an unknown plane refused. `OriginalCareerTests.ADraftWithALoanSeat_ReadsTheLoansBuild_WhereAGangPlaneWouldBe`:
+a career draft with a loan seat reads the loan's build for its loads, refuses seating a gang plane
+there, orders with the loan, and prices REARM without the crash. The `career-scenario-flight`
+suite (about 4 s, gate tier) launches a placed C3 strike through `SpecOf` as LAUNCH does: every
+target at its marker, four enemies spawned with waves 2 and 3 as reserve stages 0 and 1 and wave 1
+flying, the ratings-only flight's ratings, the ace named Bianca, the wingman in the loaned Fury,
+and no file under the user's `Careers` or `Profiles` changed. Captures through `RunProbe.ps1`
+(hidden desktop), `.scratchKeep/career-scenarios/c21/`: the list, the order sheet and the flight
+check of the D31 scratch scenarios.
 
-**⚠ Traps.** The test flight must not write to the save at all. <TODO: what a flight check offers
-with no career loaded (the CLI path).>
+**⚠ Traps.** The test flight must not write to the save at all: it never takes a career, and the
+suite checks the save folders. With no career loaded the check offers no roster and no hangar; a
+named pilot or a gang plane belongs to C22's board path. A placed target marker must stand on land
+the placer fits (C3's `career_land_sites.json` points do; open ground near the island's middle
+dropped both dumps).
+
+**Verified.** <pending orchestrator run>
 
 ## C22 ☑ Scenarios on a port's board, paid by computed threat
 
@@ -763,7 +799,7 @@ Co-op guests receive the id and hash but the host/guest file check is PLAN-caree
 
 # Wave D, the editor and the shipped set
 
-## D31 ◐ The in-game scenario editor (layout C)
+## D31 ☑ The in-game scenario editor (layout C)
 
 **Goal.** A career screen in the chart-table design: the scenario list (Yours, Shipped), the order
 sheet beside the chart with placement by click and drag, seed and Reroll, and Duplicate, Import,
@@ -786,8 +822,15 @@ are Godot controls laid over the board through its `BoardFit`, in the logbook's 
 reads the scenario back through `Scenario.Read`, and the editor adds the duel's rule (no wingmen,
 no allies); the reasons stand in red at the sheet's top and grey SAVE and FLY. Save, Import and
 Remove are `ScenarioLibrary.Save`, `Import` and `Remove` over `PlayerFolder`; Export writes
-`Scenario.Write` to a file the player picks. FLY calls `ScenarioEditorScreen.TestFlight`, C21's
-seam, null and greyed until C21 fills it; the item stays ◐ until it does.
+`Scenario.Write` to a file the player picks. FLY opens C21's flight check, whose LAUNCH calls
+`ScenarioEditorScreen.TestFlight`, set by the launcher. The look ruling at the controls kept the
+layout and changed three things: the labels and refusals are in plain words (a job by
+`CareerBriefing.Title`, the triggers spelt out, a loader reason's field path named as the sheet
+names that field, so `gang.wingmanSeats: a duel has no wingmen` reads `Wingman seats: a duel has
+no wingmen`); every button wears the career's plaque art (`CareerLogbookChrome.PlaqueLook`, a
+pressed tool darker, an off button greyed); and the table art's compass, which stood under the
+plaques, is covered with plain wood from its plank and laid again beside the marker tools, the
+tools row narrowed to clear it.
 Not matched from the prototype: the marker tools are not filtered by job (every kind is offered;
 B15 settles what each job reads); the list shows no threat skulls (C22's `ThreatOf` for a
 scenario) and no "gaps" notes; the 19 presets are not listed as shipped (the Shipped group is
@@ -803,7 +846,8 @@ and no player folder; Import copies a `.json` and a zip's `scenario.json` unchan
 their file names and refuses a `format: 2` file and a `.txt`; Remove deletes a folder and a zip and
 refuses a shipped file. Captures through `RunProbe.ps1` (hidden desktop) of scratch scenarios under
 `--mods=`: the list, a C1 strike with its markers, a desert world at seed 7, and a duel listing its
-refusals (`.scratchKeep/career-scenarios/d31/`, with the scenarios). No new suite.
+refusals (`.scratchKeep/career-scenarios/d31/`, with the scenarios). After the look ruling, the
+list, the order sheet and the flight check again (`.scratchKeep/career-scenarios/c21/`). No new suite.
 
 **⚠ Traps.** Career screens carry no hint lines (labels, figures and refusals only). The chart is
 drawn from game files at runtime, never from a bundled image. A `--screenshot` of the editor names

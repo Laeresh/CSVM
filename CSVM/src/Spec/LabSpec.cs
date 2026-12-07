@@ -177,6 +177,9 @@ public sealed record LabSpec
     /// <summary><c>--scenario-editor[=&lt;id&gt;]</c>: the scenario editor in place of the menu, needing no career save. With an
     /// id, that scenario opens on its order sheet (<see cref="CSVM.UI.Menu.Original.ScenarioEditorScreen"/>). Null = not asked for.</summary>
     public string? ScenarioEditor { get; private set; }
+    /// <summary><c>--scenario-flight=&lt;file&gt;</c>: the scenario editor's flight check of that scenario file in place of the menu,
+    /// its LAUNCH a test flight. Null = not asked for.</summary>
+    public string? ScenarioFlightFile { get; private set; }
     /// <summary><c>--debug-wide-board</c> (the Original presentation only): compose every screen
     /// 1067 wide with a coloured frame on its edges. A capture then shows where a wide board ends.</summary>
     public bool DebugWideBoard { get; private set; }
@@ -329,6 +332,7 @@ public sealed record LabSpec
     internal static bool IsContentArg(string arg) =>
         arg is "--debug-anim-ui" or "--markers" or "--scenario-editor"
         || arg.StartsWith("--scenario-editor=", StringComparison.Ordinal)
+        || arg.StartsWith("--scenario-flight=", StringComparison.Ordinal)
         || arg.StartsWith("--play-anim=", StringComparison.Ordinal)
         || arg.StartsWith("--weapon-", StringComparison.Ordinal);
 
@@ -357,6 +361,7 @@ public sealed record LabSpec
         else if (arg == "--debug-pad-hints") { DebugPadHints = true; }
         else if (arg == "--scenario-editor") { ScenarioEditor = string.Empty; }
         else if (arg.StartsWith("--scenario-editor=")) { ScenarioEditor = arg["--scenario-editor=".Length..]; }
+        else if (arg.StartsWith("--scenario-flight=")) { ScenarioFlightFile = arg["--scenario-flight=".Length..]; }
         else if (arg.StartsWith("--menu-time=")) { MenuTime = double.TryParse(arg["--menu-time=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double at) ? Math.Max(0d, at) : null; }
         else if (arg.StartsWith("--debug-marquee=")) { DebugMarquee = double.TryParse(arg["--debug-marquee=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double phase) ? Math.Max(0d, phase) : null; }
         else if (arg == "--debug-scoreboard") { DebugScoreboard = true; }

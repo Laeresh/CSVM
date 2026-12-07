@@ -150,6 +150,9 @@ public partial class Launcher : Node3D
     // The contract the career sortie in flight was launched for, null once its result is applied.
     private Session.Career.Contract? _careerFlown;
 
+    // The scenario editor standing in the menu's place, null without one. A test flight takes it off the tree and puts it back.
+    private UI.Menu.Original.ScenarioEditorScreen? _editor;
+
     // Whether the flight is a Legends mission whose result the career has not taken yet (phase 6 B11).
     private bool _legendsFlown;
 
@@ -942,10 +945,12 @@ public partial class Launcher : Node3D
             return;
         }
 
-        // --scenario-editor: the editor in the menu's place, over no career and no world.
-        if (_spec.Labs.ScenarioEditor is { } scenario)
+        // --scenario-editor or --scenario-flight: the editor in the menu's place, over no career and no world.
+        if (_spec.Labs.ScenarioEditor != null || _spec.Labs.ScenarioFlightFile != null)
         {
-            AddChild(new UI.Menu.Original.ScenarioEditorScreen(_paths.DataRoot, _paths.Data, scenario));
+            UI.Menu.Original.ScenarioEditorScreen.TestFlight = FlyScenario;
+            _editor = new UI.Menu.Original.ScenarioEditorScreen(_paths.DataRoot, _paths.Data, _spec.Labs.ScenarioEditor, _spec.Labs.ScenarioFlightFile);
+            AddChild(_editor);
             return;
         }
 
@@ -1132,7 +1137,7 @@ public partial class Launcher : Node3D
         _audio.Tick((float)delta, _session?.Campaign?.Graph?.Elapsed);
 
         _captureDirector.Tick(GetViewport(), GetTree(), _spec, ClockNow, _orbit, _camera,
-            _session?.Plane, _menu.Host is { Shown: true } || _sourceScreen != null || _spec.Kind.MovieName != null || _spec.Labs.ScenarioEditor != null,
+            _session?.Plane, _menu.Host is { Shown: true } || _sourceScreen != null || _spec.Kind.MovieName != null || _editor?.IsInsideTree() == true,
             _session?.Freecam);
         _gltfExporter.Tick(_session?.Plane, GetTree(), _spec.World);
         _control?.Tick(GetViewport(), GetTree(), delta);
@@ -1449,6 +1454,12 @@ public partial class Launcher : Node3D
             // Nothing to uncover: the cover would otherwise hold over whatever the failure left on
             // screen for the whole of its cap.
             DropStartCover();
+        }
+
+        if (!built && _editor != null)
+        {
+            BackToEditor();
+            return;
         }
 
         if (built || !_menuDriven)
@@ -2565,7 +2576,50 @@ public partial class Launcher : Node3D
             ReturnToMenu(_net.Landing(_session) ?? _exitDestination);
             return;
         }
+
+        if (_editor != null && _session != null)
+        {
+            BackToEditor();
+            return;
+        }
         BlankAndQuit();
+    }
+
+    // The editor's test flight: the scenario as a career sortie with no career behind it, so no ending
+    // is applied and nothing is saved. The editor leaves the tree with its state and comes back when the flight is left.
+    private void FlyScenario(Session.Career.Scenario scenario, System.Collections.Generic.IReadOnlyList<string> planes)
+    {
+        if (Session.Career.ScenarioTestFlight.SpecOf(_cli, scenario, planes, Flight.Weapons.StockLoadouts.Load(), out string? refusal) is not { } spec)
+        {
+            Log.Warn("core", $"scenario: no test flight of {scenario.Name} ({refusal})");
+            return;
+        }
+
+        Log.Info("core", $"scenario: test flight of {scenario.Name}, {scenario.Job} on {spec.World.Chapter}");
+        RemoveChild(_editor);
+        _spec = spec;
+        StepSortieSeed();
+        BeginLaunch();
+    }
+
+    // The flight freed and the editor shown again where it stood, the world's drawing off as under the menu.
+    private void BackToEditor()
+    {
+        if (_session != null)
+        {
+            _settings.DropCover();
+            _session.QueueFree();
+            _session = null;
+        }
+
+        DropStartCover();
+        HideLoadScreen();
+        _instruments.Rearm();
+        WorldBackdrop.Black(_env);
+        DrawMenuWorld(false);
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+        _spec = _cli;
+        AddChild(_editor);
     }
 
     // --debug-net: once a wall second, the session's desync counters to the log and the corner.
