@@ -87,7 +87,8 @@ public static class UniqueContracts
         ArgumentNullException.ThrowIfNull(tunes);
         var preset = PresetOf(index)!;
         return Unique(IdBase - index, JobOf(preset), ThreatOf(preset, tunes), CareerDice.For(careerSeed, Stream, index).Next(0), port, day, tunes,
-            preset.Waves.Length > 0 ? FactionOf(preset.Waves[0].Militia) : null) with { Preset = index };
+            preset.Waves.Length > 0 ? FactionOf(preset.Waves[0].Militia) : null) with
+        { Preset = index };
     }
 
     /// <summary><paramref name="loaded"/>'s contract, priced as a preset's from <see cref="ThreatOf(Scenario, CareerTunes)"/>. It
