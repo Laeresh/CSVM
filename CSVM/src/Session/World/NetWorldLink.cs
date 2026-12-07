@@ -316,7 +316,7 @@ internal sealed class NetWorldLink
             _net.Broadcast(
                 new AiStateMessage((ushort)i, _sequence[i]++, ai.WorldPosition,
                     ai.Attitude.GetRotationQuaternion(), ai.WorldVelocity, ai.Throttle,
-                    stick.Roll, stick.Pitch, stick.Yaw, ai.Nitro.Boosting),
+                    stick.Roll, stick.Pitch, stick.Yaw, ai.Nitro.Boosting, ai.NitroArmHeld),
                 NetChannels.Events);
         }
     }

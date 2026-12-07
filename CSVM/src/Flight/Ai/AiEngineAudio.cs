@@ -146,13 +146,13 @@ public sealed partial class AiEngineAudio : Node3D
             // The slot's level and radii are the definition on it, the damaged one after a swap.
             var def = _phase == EngineSlotPhase.Damaged ? _damagedDef : _engineDef;
             _engineGain = volume * (def?.Volume ?? 1f) * duck;
-            UpdateLoop(_engine!, def, _engineGain, pitch);
+            UpdateLoop(_engine!, def, _engineGain, pitch, distSq);
         }
         if (_whine != null)
         {
             var (pitch, volume) = EngineAudioCurves.Whine(_stats, speedFrac);
             whineCurve = volume;
-            UpdateLoop(_whine, _whineDef, volume * _whineDef!.Volume * duck, pitch);
+            UpdateLoop(_whine, _whineDef, volume * _whineDef!.Volume * duck, pitch, distSq);
         }
         // Every aircraft steps it, as the original's per-vehicle routine does. There too a culled
         // or Out aircraft returns before its step.
@@ -173,14 +173,18 @@ public sealed partial class AiEngineAudio : Node3D
             _nitroKeyedS -= dt;
         if (_nitro == null)
             return;
-        if (_nitroKeyedS > 0f)
-            UpdateLoop(_nitro, _nitroDef, _nitroDef!.Volume, 1f);
+        // Measured here rather than read off Update's flag, which a sim step can run ahead of. Past
+        // the cull a refresh starting the slot would churn it against Update's stop.
+        float distSq = _nitroKeyedS > 0f ? AudioListeners.NearestDistanceSq(this, Listeners) : float.MaxValue;
+        if (distSq <= EngineAudioCurves.CullDistanceSq)
+            UpdateLoop(_nitro, _nitroDef, _nitroDef!.Volume, 1f, distSq);
         else if (_nitro.Playing)
             _nitro.Stop();
     }
 
-    /// <summary>Kills every slot for good, the aircraft is down, and its crash animation owns
-    /// everything audible from here on.</summary>
+    /// <summary>Stops every slot and drops the nitro key. The aircraft is down, and its crash
+    /// animation owns everything audible until a respawn. The next in-range
+    /// <see cref="Update"/> starts the engine loop again.</summary>
     public void Stop()
     {
         _engine?.Stop();
@@ -215,7 +219,7 @@ public sealed partial class AiEngineAudio : Node3D
         return archive.Find(def.WavName, def.Looped);
     }
 
-    private void UpdateLoop(AudioStreamPlayer3D player, SoundDef? def, float volume, float pitch)
+    private void UpdateLoop(AudioStreamPlayer3D player, SoundDef? def, float volume, float pitch, float distSq)
     {
         if (volume <= 0.002f || def == null)
         {
@@ -226,8 +230,7 @@ public sealed partial class AiEngineAudio : Node3D
         if (!player.Playing)
             player.Play();
         player.PitchScale = pitch;
-        float dist = Mathf.Sqrt(AudioListeners.NearestDistanceSq(this, Listeners));
-        player.VolumeDb = LoopGainDb(def, dist, volume, SoundFalloff.RangeScale);
+        player.VolumeDb = LoopGainDb(def, Mathf.Sqrt(distSq), volume, SoundFalloff.RangeScale);
     }
 
     // Which aircraft every line here is about: the controller this component hangs under, whose

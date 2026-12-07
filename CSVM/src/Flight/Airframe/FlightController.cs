@@ -345,6 +345,8 @@ public partial class FlightController : Node3D
     private bool _groundBlowLoggedFirst;         // verification breadcrumb: ground blow's first repelling hit
     private bool _gunLoopOn;                     // the firing loop sound is currently playing
     private bool _aiNitroArmed;                  // the current AI nitro maneuver already engaged
+    private NitroSystem _remoteNitroKey = new() { Installed = true }; // a remote copy's loop key; the owner's flag proves the injector
+    private bool _remoteNitroSent, _remoteNitroHeld; // the copy's last sampled Boosting and NitroArmHeld
     private bool[] _gunLoggedFirst = Array.Empty<bool>(); // verification breadcrumb: each group logs its first live round once
     private int _rocketsLaunched;                // verification breadcrumb: the first few launches log their pylon
     private int? _team;                          // Team's backing field, null until overridden (B7)
@@ -769,6 +771,11 @@ public partial class FlightController : Node3D
     /// is hit, damaged, heard, drawn, marked and crashed exactly as a local one is.</summary>
     public bool RemoteOwned => RemotePoses != null;
 
+    /// <summary>An AI pilot's nitro maneuver is still running, the span in which its arm calls
+    /// nothing. Sent beside <see cref="NitroSystem.Boosting"/> so a remote copy releases where the
+    /// owner does.</summary>
+    public bool NitroArmHeld => !IsHumanPiloted && _aiNitroArmed;
+
     /// <summary>Whether a person's contact rule decides this plane's contacts: the airframe sweep, no
     /// doom on a world contact, and the bounce. True for a person and for a bot seat, whose hull
     /// equals a person's in the same plane. World AI keeps the decoded rule.
@@ -1159,6 +1166,8 @@ public partial class FlightController : Node3D
         if (zoneReturn?.NitroCharge is { } charge)
             Nitro.RestoreCharge(charge);
         _aiNitroArmed = false;
+        _remoteNitroKey.Reset();
+        _remoteNitroSent = _remoteNitroHeld = false;
         Presentation.SpeedCue?.Reset();
         Presentation.WindStreaks?.Reset();
         _model.Reset(placePos, placeAttitude, _spawnSpeed, _throttle);
@@ -3162,8 +3171,8 @@ public partial class FlightController : Node3D
         StopGunLoop();
         Presentation.Audio?.StopNitroLoop();
         Presentation.Audio?.OnCrash();
-        // An AI aircraft's loops end here and stay ended: the animation's own authored sound
-        // events are what is audible from now on, and no wreck respawns to restart them.
+        // The positional loops end here: the animation's own authored sound events are what is
+        // audible from now on. A respawned seat's next in-range frame restarts the engine loop.
         StopPositionalLoops();
         // The engine wind-down cue layers over the explosion, replacing the loops' abrupt cut with
         // snd_propstop.
@@ -3324,8 +3333,9 @@ public partial class FlightController : Node3D
         _lifecycle.TickTimers(dt);
         if (!received.TrySample(out var pose))
         {
-            // A starved buffer holds the pose, but the nitro key must still run out.
-            Presentation.EngineAudio?.RefreshNitroLoop(false, dt);
+            // A starved buffer holds the pose. The nitro key runs on from the last sample, so a
+            // starve inside the tail does not split it.
+            StepRemoteNitroKey(_remoteNitroSent, _remoteNitroHeld, dt);
             return;
         }
 
@@ -3335,8 +3345,7 @@ public partial class FlightController : Node3D
         // aeroplane is not flying where its nose points, and the owner already measured that.
         _model.SetVelocity(pose.Velocity);
         _model.Boosting = pose.Nitro;
-        // The copy runs no nitro state machine, so the owner's flag keys the positional loop.
-        Presentation.EngineAudio?.RefreshNitroLoop(pose.Nitro, dt);
+        StepRemoteNitroKey(pose.Nitro, pose.NitroHeld, dt);
         Headlight.On = pose.Headlight;
         _lastInput = new FlightInput
         {
@@ -3346,6 +3355,29 @@ public partial class FlightController : Node3D
             Throttle = pose.Throttle,
             Boost = pose.Nitro,
         };
+    }
+
+    // The copy replays the owner's sent Boosting and NitroArmHeld through the owner's own arm. A
+    // bot engages once and calls nothing while its maneuver runs, a drop inside it aside. It then
+    // releases every step: a blip and a second's tail. A person's arm calls on every
+    // burning step, a sustain. A sender a patch older sets no held bit; its bot's tail starts at
+    // the drop. The owner enforced the re-engage lockout, so the copy's decay ends at once.
+    private void StepRemoteNitroKey(bool sent, bool held, float dt)
+    {
+        _remoteNitroKey.BeginStep();
+        if (sent)
+        {
+            if (IsHumanPiloted || !_remoteNitroSent)
+                _remoteNitroKey.AiSet(true, false, dt);
+        }
+        else if (_remoteNitroSent || !held)
+        {
+            _remoteNitroKey.AiSet(false, false, dt);
+        }
+        _remoteNitroSent = sent;
+        _remoteNitroHeld = held;
+        _remoteNitroKey.DecayFinished();
+        Presentation.EngineAudio?.RefreshNitroLoop(_remoteNitroKey.LoopRefreshedThisTick, dt);
     }
 
     /// <summary>The GROUND-IMPACT event: a live aircraft flown into the world, or a
