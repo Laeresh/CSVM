@@ -59,6 +59,20 @@ public sealed class MasterEndpointTests : IAsyncLifetime
         Assert.Contains("\"seen\":{}", health, StringComparison.Ordinal);
     }
 
+    // One IPv6 connection usually holds a /64, so two addresses in it are one client to the limits.
+    [Fact]
+    public void AnIpv6ClientIsKeyedByItsSlash64()
+    {
+        string first = MasterApp.AddressOf(IPAddress.Parse("2001:db8:1:2::5"));
+        Assert.Equal(first, MasterApp.AddressOf(IPAddress.Parse("2001:db8:1:2:abcd::9")));
+        Assert.Equal("2001:db8:1:2::/64", first);
+
+        // ABLE-TO-FAIL CONTROL: another /64, IPv4 and IPv4-mapped clients keep their own keys.
+        Assert.NotEqual(first, MasterApp.AddressOf(IPAddress.Parse("2001:db8:1:3::5")));
+        Assert.Equal("203.0.113.5", MasterApp.AddressOf(IPAddress.Parse("203.0.113.5")));
+        Assert.Equal("203.0.113.5", MasterApp.AddressOf(IPAddress.Parse("::ffff:203.0.113.5")));
+    }
+
     [Fact]
     public async Task TheListIsRateLimitedPerAddress()
     {

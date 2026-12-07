@@ -1,6 +1,5 @@
 using System;
 using CSVM.Net;
-using CSVM.Utils;
 
 namespace CSVM.Session.World;
 
@@ -60,16 +59,8 @@ internal sealed class NetCutsceneLink
         };
         // ⚠ Only the seat's own machine asks for it. The ordinal still guards a late ask: the
         // episode it names is over, so it is dropped rather than ending the next one.
-        _net.On<CutsceneSkipMessage>((peer, message) =>
-        {
-            if (_net.PeerOfSeat(message.Seat) != peer)
-            {
-                Log.Warn("anim", $"net cutscene: a skip for seat {message.Seat} from a peer that does not fly it, ignored");
-                return;
-            }
-
-            _cutscene.TakeSkip(message.Key, message.Episode, message.Seat);
-        });
+        _net.RequireSeatOwner<CutsceneSkipMessage>(message => message.Seat);
+        _net.On<CutsceneSkipMessage>((_, message) => _cutscene.TakeSkip(message.Key, message.Episode, message.Seat));
     }
 
     private void Ask()

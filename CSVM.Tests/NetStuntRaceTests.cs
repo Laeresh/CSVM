@@ -174,7 +174,7 @@ public sealed class NetStuntRaceTests
         f.SendRaw(new RaceRunMessage(1, NetRaceRun.Started, RaceRunMessage.NoZone, 9, 1, 0f));
         Assert.False(f.HostRace.Of(0)!.InRun);
         Assert.False(f.HostRace.Of(1)!.InRun);
-        Assert.Equal(2, f.Host.ReportsRefused);
+        Assert.Equal((1, 1), (f.HostSession.Forged, f.Host.ReportsRefused));
 
         // ABLE-TO-FAIL CONTROL: the right seat under the right window counts.
         f.SendRaw(new RaceRunMessage(1, NetRaceRun.Started, RaceRunMessage.NoZone, 0, 1, 0f));

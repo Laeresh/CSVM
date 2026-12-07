@@ -105,6 +105,16 @@ public class ModPlanesTests
         Assert.Equal("png", System.Text.Encoding.UTF8.GetString(mods.Find("nested")!.Read("art/portrait.png")!));
     }
 
+    // The hash is the multiplayer mod-set match: a change to how it is computed splits players.
+    [Fact]
+    public void AZipModsHashIsPinned()
+    {
+        string root = TestData.TempDir();
+        Zip(root, "pinned", ("top/plane.json", """{ "kind_of": "player_fury" }"""), ("top/plane.glb", "glb"), ("top/art/Portrait.png", "png"));
+
+        Assert.Equal("34c563b63d731791e183b4a1ca3875a21ae0fb086d8732ffc299eee40b925f0d", Assert.Single(ModPlanes.Open(root).Planes).Hash);
+    }
+
     [Fact]
     public void TheHashFollowsContentNotNamesOnDiskOrHiddenFiles()
     {
@@ -133,6 +143,12 @@ public class ModPlanesTests
     [InlineData("""{ "kind_of": "player_brigand", "speed": 3 }""", "unknown key speed")]
     [InlineData("""{ "kind_of": "player_brigand", "unlock": "" }""", "unlock is not a non-empty string")]
     [InlineData("""{ "kind_of": "player_brigand", "overrides": { "fd_speed": "fast" } }""", "overrides.fd_speed is not a finite number")]
+    [InlineData("""{ "kind_of": "player_brigand", "overrides": { "fd_speed": 1e400 } }""", "overrides.fd_speed is not a finite number")]
+    [InlineData("""{ "kind_of": "player_brigand", "overrides": { "drag_factor": 1e39 } }""", "overrides.drag_factor is not a finite number")]
+    [InlineData("""{ "kind_of": "player_brigand", "overrides": { "veh_weight": 0 } }""", "overrides.veh_weight is not above 0")]
+    [InlineData("""{ "kind_of": "player_brigand", "overrides": { "fd_speed": -1 } }""", "overrides.fd_speed is not above 0")]
+    [InlineData("""{ "kind_of": "player_brigand", "overrides": { "ref_area": 0 } }""", "overrides.ref_area is not above 0")]
+    [InlineData("""{ "kind_of": "player_brigand", "engines": [[1e39, 0, 0]] }""", "engines is not a list")]
     [InlineData("""{ "kind_of": "player_brigand", "overrides": { "turrets": [1] } }""", "overrides.turrets may only be []")]
     [InlineData("""{ "kind_of": "player_brigand", "overrides": [] }""", "overrides is not an object")]
     [InlineData("""{ "kind_of": "player_brigand", "portrait": "p.png" }""", "portrait p.png is not in the mod")]

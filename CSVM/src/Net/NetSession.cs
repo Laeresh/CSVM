@@ -416,10 +416,20 @@ public sealed class NetSession : INetTransportListener
             return;
         }
 
-        if (_claims.TryGetValue(type, out var claim) && claim(payload, out int seat) && PeerOfSeat(seat) != peer)
+        if (_claims.TryGetValue(type, out var claim))
         {
-            DropForged(peer, type, seat);
-            return;
+            // An unreadable claimed body names no seat to check, so it must not reach the relay.
+            if (!claim(payload, out int seat))
+            {
+                Malformed++;
+                return;
+            }
+
+            if (PeerOfSeat(seat) != peer)
+            {
+                DropForged(peer, type, seat);
+                return;
+            }
         }
 
         Instruments.Arrived(payload);

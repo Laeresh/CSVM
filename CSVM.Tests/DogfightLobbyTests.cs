@@ -559,6 +559,23 @@ public sealed class DogfightLobbyTests
     }
 
     [Fact]
+    public void AGuestsChatLineCarriesItsListNameNotTheNameItWrote()
+    {
+        var (host, guests, mesh) = Lobbies(3, "Lucy");
+        Settle(host, guests);
+        Steps[host][1].Tell(mesh[0].LocalPeer, new LobbyChatMessage("Host", "I am the host"));
+        Settle(host, guests);
+        Settle(host, guests);
+
+        Assert.Equal("Lucy", Assert.Single(host.Chat).Name);
+        Assert.Equal("Lucy", Assert.Single(guests[1].Chat).Name);
+
+        // ABLE-TO-FAIL CONTROL: the host's own line keeps the host's name.
+        Assert.True(host.Say("welcome"));
+        Assert.Equal("Host", host.Chat[^1].Name);
+    }
+
+    [Fact]
     public void TheRulesCarryOnlyTheChosenVictoryAndTheLivesWhenLimited()
     {
         var options = new DogfightOptionsMessage(1, 2, 1, DogfightVictory.Time, 5, 40, true, 2, false);

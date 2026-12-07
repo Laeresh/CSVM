@@ -683,6 +683,7 @@
     "stunt-race-zone-first": 0.056,
     "stunt-respawn-tap-hold": 0.094,
     "stunt-return-nitro": 0.075,
+    "stunt-scores-malformed": 0.01,
     "stunt-scores-scripted": 0.132,
     "stunt-start-count": 0.131,
     "stunt-target-cycle": 0.03,

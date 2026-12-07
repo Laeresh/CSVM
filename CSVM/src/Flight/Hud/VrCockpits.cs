@@ -136,9 +136,7 @@ public sealed class VrCockpits
     /// plane takes the default, and named in <paramref name="problems"/>.</summary>
     public static VrCockpits Parse(byte[] json, List<string> problems)
     {
-        // An editor may save the file with a byte order mark, which the JSON reader refuses.
-        int bom = json.Length >= 3 && json[0] == 0xEF && json[1] == 0xBB && json[2] == 0xBF ? 3 : 0;
-        using var doc = JsonDocument.Parse(json.AsMemory(bom));
+        using var doc = JsonDocument.Parse(json.AsMemory(JsonRead.BomLength(json)));
         var planes = new Dictionary<string, VrCockpit>(StringComparer.OrdinalIgnoreCase);
         var names = new List<string>();
         if (doc.RootElement.ValueKind != JsonValueKind.Object
