@@ -221,6 +221,12 @@ public sealed partial class ScenarioEditorScreen : Control
             {
                 LeaveCheck();
             }
+            else if (_asking)
+            {
+                // Esc on "Leave unsaved?" stays, as STAY does.
+                _asking = false;
+                Rebuild();
+            }
             else
             {
                 Back();
@@ -1077,9 +1083,11 @@ public sealed partial class ScenarioEditorScreen : Control
     // One side's flights, each a row of its fields, then + FLIGHT; a duel's allies take none.
     private void Flights(IReadOnlyList<ScenarioFlight> flights, bool enemy)
     {
+        // The row's callbacks read the flight as it stands now: the ace's name is written without a rebuild.
+        IReadOnlyList<ScenarioFlight> Now() => enemy ? _s.Enemies : _s.Allies;
         void Put(int index, ScenarioFlight? flight)
         {
-            var list = flight is { } f ? With(flights, index, f) : Without(flights, index);
+            var list = flight is { } f ? With(Now(), index, f) : Without(Now(), index);
             Set(enemy ? _s with { Enemies = list } : _s with { Allies = list }, true);
         }
 
@@ -1095,23 +1103,24 @@ public sealed partial class ScenarioEditorScreen : Control
             {
                 string? militia = i == 0 ? null : militias[i];
                 var allowed = Planes(militia);
-                Put(index, f with { Militia = militia, Plane = allowed.Contains(f.Plane) || allowed.Count == 0 ? f.Plane : allowed[0] });
+                var now = Now()[index];
+                Put(index, now with { Militia = militia, Plane = allowed.Contains(now.Plane) || allowed.Count == 0 ? now.Plane : allowed[0] });
             }));
-            row.AddChild(Pick(planes, Math.Max(0, planes.IndexOf(f.Plane)), i => Put(index, f with { Plane = planes[i] })));
-            row.AddChild(Spin(1, Scenario.MaxCount, f.Count, v => Put(index, f with { Count = v })));
+            row.AddChild(Pick(planes, Math.Max(0, planes.IndexOf(f.Plane)), i => Put(index, Now()[index] with { Plane = planes[i] })));
+            row.AddChild(Spin(1, Scenario.MaxCount, f.Count, v => Put(index, Now()[index] with { Count = v })));
             if (enemy)
             {
-                row.AddChild(Pick(Enumerable.Range(1, Scenario.MaxWave).Select(w => $"wave {w}").ToList(), f.Wave - 1, i => Put(index, f with { Wave = i + 1 })));
+                row.AddChild(Pick(Enumerable.Range(1, Scenario.MaxWave).Select(w => $"wave {w}").ToList(), f.Wave - 1, i => Put(index, Now()[index] with { Wave = i + 1 })));
             }
 
             int tier = f.Skill is { } s ? (int)s : tiers.Count - 1;
             row.AddChild(Pick(tiers, tier, i => Put(index, i == tiers.Count - 1
-                ? f with { Skill = null, Stats = Vector(Enumerable.Repeat<int?>(TierRating[f.Skill is { } t ? (int)t : 1], RatingNames.Length).ToArray()) }
-                : f with { Skill = (SkillTier)i, Stats = null })));
+                ? Now()[index] with { Skill = null, Stats = Vector(Enumerable.Repeat<int?>(TierRating[Now()[index].Skill is { } t ? (int)t : 1], RatingNames.Length).ToArray()) }
+                : Now()[index] with { Skill = (SkillTier)i, Stats = null })));
             if (enemy)
             {
                 var ace = new CheckBox { Text = "Ace", ButtonPressed = f.Ace };
-                ace.Toggled += on => Put(index, f with { Ace = on, AceName = on ? f.AceName : null });
+                ace.Toggled += on => Put(index, Now()[index] with { Ace = on, AceName = on ? Now()[index].AceName : null });
                 row.AddChild(ace);
             }
 
@@ -1136,7 +1145,7 @@ public sealed partial class ScenarioEditorScreen : Control
                     grid.AddChild(Pick(choices, ratings[rating] is { } v ? v + 1 : 0, i =>
                     {
                         ratings[rating] = i == 0 ? null : i - 1;
-                        Put(index, f with { Stats = Vector(ratings) });
+                        Put(index, Now()[index] with { Stats = Vector(ratings) });
                     }));
                 }
 
@@ -1240,7 +1249,7 @@ public sealed partial class ScenarioEditorScreen : Control
         if (m.Kind is ScenarioMarkerKind.Target or ScenarioMarkerKind.Asset)
         {
             var ids = SiteCatalogue.TargetIds;
-            _tools.AddChild(Pick(ids.Select(TargetName).ToList(), Math.Max(0, ids.ToList().IndexOf(m.Id ?? ids[0])), i => Put(m with { Id = i == 0 ? null : ids[i] }, true)));
+            _tools.AddChild(Pick(ids.Select(TargetName).ToList(), Math.Max(0, ids.ToList().IndexOf(m.Id ?? ids[0])), i => Put(_s.Markers[index] with { Id = i == 0 ? null : ids[i] }, true)));
         }
 
         if (m.Kind is ScenarioMarkerKind.Start or ScenarioMarkerKind.Entry)
@@ -1255,7 +1264,7 @@ public sealed partial class ScenarioEditorScreen : Control
         {
             // The waves the flights fly, and the marker's own where no flight flies it, which the loader refuses.
             var waves = Waves(_s).Append(m.Wave ?? 1).Distinct().Order().ToList();
-            _tools.AddChild(Pick(waves.Select(w => $"wave {w}").ToList(), waves.IndexOf(m.Wave ?? 1), i => Put(m with { Wave = waves[i] == 1 ? null : waves[i] }, true)));
+            _tools.AddChild(Pick(waves.Select(w => $"wave {w}").ToList(), waves.IndexOf(m.Wave ?? 1), i => Put(_s.Markers[index] with { Wave = waves[i] == 1 ? null : waves[i] }, true)));
         }
     }
 

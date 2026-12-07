@@ -222,7 +222,8 @@ public static class CareerSorties
         return mission != null && contract.Job != JobType.Duel && defence is not (DefenceKind.Crossing or DefenceKind.Overland) && catalogue.Mooring is { } mooring
             && (gang != null || contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, CareerTunes.Default.MooringRadius))
             && (gang?.At is { } at ? mooring.Position with { X = (float)at.X, Z = (float)at.Z } : mooring.Position) is var seat
-            ? MissionGenerator.ClearSpawns(mission, seat, MissionGenerator.HeadingTo(seat, mission.PlayerStart), CareerTunes.Default)
+            && (contract.Job == JobType.Defence ? Moved(mission, seat - mooring.Position) : mission) is var flown
+            ? MissionGenerator.ClearSpawns(flown, seat, MissionGenerator.HeadingTo(seat, flown.PlayerStart), CareerTunes.Default)
                 with
             { Zeppelin = mooring with { Position = seat with { Y = Math.Max(seat.Y, CareerTunes.Default.MooringMinAltitude) } } }
             : mission;
@@ -638,4 +639,13 @@ public static class CareerSorties
 
         return slug;
     }
+
+    // A base defence is raised round the mooring, so a gang hull set elsewhere takes the raid, the start and the allies with it.
+    private static MissionSpec Moved(MissionSpec s, Vector3 by) => by == Vector3.Zero ? s : s with
+    {
+        Centre = s.Centre + by,
+        PlayerStart = s.PlayerStart + by,
+        Enemies = s.Enemies.Select(e => e with { Position = e.Position + by }).ToList(),
+        ThirdParties = s.ThirdParties.Select(e => e with { Position = e.Position + by }).ToList(),
+    };
 }

@@ -32,6 +32,7 @@ public class ScenarioTestFlightTests
         Assert.Null(sortie.Generated);
         Assert.Equal(2, sortie.Wingmen);
         Assert.Equal((int)scenario.Job, sortie.Job);
+        Assert.Equal(UniqueContracts.ThreatOf(scenario, CareerTunes.Default), sortie.Threat);
         Assert.Equal(new[] { -1, -2, -3 }, sortie.Seats!.Select(s => s.Plane));
         Assert.Equal(new[] { "Warhawk", "Bloodhawk", "Fury" }, sortie.Seats!.Select(s => s.Build.Name));
         Assert.All(sortie.Seats!, s => Assert.Null(s.Pilot));
