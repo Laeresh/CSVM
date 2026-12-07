@@ -88,9 +88,9 @@ Every step in order, for one agent at a time:
    AI-assistance rule (e.g. `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`); never
    rename it to another model. Count em dashes (U+2014) in the message, in
    `git -C <agent> diff -U0` and in every untracked file; fix any in place before committing.
-3. `git -C <agent> add -A; git -C <agent> commit -q -F <message>`. The format hook builds the
-   agent's tree; a ` M` it leaves on a file the agent never touched is a line-ending rewrite, check
-   it with `git diff --ignore-all-space --ignore-cr-at-eol` and stage it.
+3. `git -C <agent> add -A; git -C <agent> commit -q -F <message>`. No hook formats or builds on a
+   commit; `Land.ps1` runs the format gate when the run branch merges into main, and commits what
+   it reformats there.
 4. Review the change with the `code-review` skill (Skill tool), before the squash so a finding
    costs no battery. `<fork>` is the run-branch commit the agent forked from
    (`git -C <agent> merge-base HEAD <run>`). The args name the fixed point, the spec and the
@@ -137,8 +137,8 @@ Every step in order, for one agent at a time:
      never re-pinned to pass.
    - Two items moving the same shots: take HEAD's hashes, run goldens (expect exactly those shots
      MOVED), `-RegenGoldens`, re-check 18/18, note it in the commit message.
-   - `DEFERRED: rebuild`: `CSVM.dll` changed under the run (a commit's format gate rebuilding the
-     run tree, or an agent building it), and the runner stopped; re-run once that build is done.
+   - `DEFERRED: rebuild`: `CSVM.dll` changed under the run (an agent or another
+     process building the run tree), and the runner stopped; re-run once that build is done.
    - A red listed in `docs/verification.md`'s known environmental reds: rerun it alone with the
      command given there; green alone, land with a `Waiver:` naming the listed owner.
    - A real failure: do not commit. Send the agent the failure with `SendMessage` (it resumes with

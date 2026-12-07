@@ -1221,7 +1221,7 @@ What runs and how it differs from Windows:
 
 - **The whole development loop**: `dotnet build`/`dotnet test`, `RunTests.ps1 -Quick`, `-Suite`,
   `-SkipGoldens`, `RunProbe.ps1`, `RunGame.ps1`/`RunDev.ps1`, `RunCiSuites.ps1`, and the
-  pre-tool hooks (the Bash guard alone is Windows-only; Bash is the only shell there).
+  pre-tool hooks.
 - **Windowed launches run inside a headless gamescope** (`gamescope --backend headless`, SteamOS
   ships it), the Linux stand-in for the hidden desktop: rendered on the GPU, never on screen.
   gamescope exits 0 whatever its child did, so `HeadlessCompositorChild.sh` leaves the child's
@@ -1434,7 +1434,7 @@ budget, leaving the rest of the machine to the game.
   below. Of the tunables, `shards` still caps an explicit `-Shards` on a selection, and
   `goldenWorkers` has nothing left to cap, since no golden stage starts while the mode is on.
 - **Off, every run still sits at below-normal priority.** `Sync-GamingStage` sets the run's job to
-  `BelowNormal` on every thread, and the format hook sets its own process the same, so a test run
+  `BelowNormal` on every thread, and the format gate sets its own process the same, so a test run
   yields the CPU to anything the user is doing and loses nothing on an idle machine. It does not
   limit memory or the GPU.
 
@@ -1484,18 +1484,15 @@ budget, leaving the rest of the machine to the game.
   the run still passes or fails on its own stages.
 - **The summary line**: `gaming mode: ON (until hh:mm), waited m:ss, shards 2, workers 1, threads
   12-15`, or `gaming mode: off`.
-- **The format hook passes at once on a tree it already passed.** A clean pass writes a `format`
-  stamp keyed on `CSVM/`, `.editorconfig` and `Directory.Build.props` (`TreeStampCore.ps1`), and a
-  tree with that key, in any worktree, neither formats nor builds. The key is taken after the run,
-  since `dotnet format` writes, and only when the Rebuild exited 0.
-- **The format hook throttles but never waits.** `FormatBeforeTests.ps1` runs `dotnet format` and
-  its Rebuild at once under the same priority, affinity and build arguments, without the lock: a
-  wait would overrun the hook's timeout, and a timed-out hook does not block the command, so the
-  gate would be skipped silently. Taking the lock there too would let a run lose its place between
-  format and test. The hook's timeout is set in `.claude/settings.json`; `FormatBeforeTests.ps1
-  -SelfTest` holds `.pi` to the same value and Codex's one hook for every gate to at least the
-  format and content timeouts together. A throttled gate measured 170 s on a busy machine against
-  69 s unthrottled; past 240 s in gaming mode the gate prints one warning on stderr.
+- **The format gate passes at once on a tree it already passed.** `FormatBeforeTests.ps1`, which
+  `Land.ps1` runs on the merged tree (no hook runs it), writes a `format` stamp on a clean pass,
+  keyed on `CSVM/`, `.editorconfig` and `Directory.Build.props` (`TreeStampCore.ps1`), and a tree
+  with that key, in any worktree, neither formats nor builds. The key is taken after the run, since
+  `dotnet format` writes, and only when the Rebuild exited 0.
+- **The format gate throttles but never waits.** It runs `dotnet format` and its Rebuild under the
+  same priority, affinity and build arguments, without the lock, since `Land.ps1` already holds
+  the landing queue and its battery takes the lock after it. A throttled gate measured 170 s on a
+  busy machine against 69 s unthrottled.
 - **Not covered:** `RunGame.ps1` and `RunDev.ps1` (the user plays through them), and `ExportRelease.ps1`.
   `-WaitQuiet` is separate: it waits for scripted Godots whatever the mode.
 - **Goldens that move under the game's GPU load are a determinism defect**, owned by #210; gaming

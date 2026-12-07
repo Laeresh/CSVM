@@ -23,6 +23,9 @@ public sealed record ProbeSpec
     public string? ScreenshotPath { get; private set; }
     public int ScreenshotFrames { get; private set; } = 15;
     public int ScreenshotShots { get; private set; } = 1;
+    /// <summary>The <c>--poses=</c> file: one freecam shot per row into the <see cref="ScreenshotPath"/>
+    /// folder, which defaults to the file's own. Null without the flag.</summary>
+    public string? PosesPath { get; private set; }
     /// <summary>The <c>--export-gltf=</c> target path; null when the flag was absent. The plane
     /// subtree is written there as glTF once the session builds it.</summary>
     public string? ExportGltfPath { get; private set; }
@@ -158,6 +161,11 @@ public sealed record ProbeSpec
         else if (arg.StartsWith("--frames=")) { ScreenshotFrames = int.Parse(arg["--frames=".Length..]); }
         else if (arg.StartsWith("--shots=")) { ScreenshotShots = Math.Max(1, int.Parse(arg["--shots=".Length..])); }
         else if (arg.StartsWith("--screenshot=")) { ScreenshotPath = arg["--screenshot=".Length..]; }
+        else if (arg.StartsWith("--poses="))
+        {
+            PosesPath = arg["--poses=".Length..];
+            ScreenshotPath ??= System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(PosesPath));
+        }
         else if (arg.StartsWith("--export-gltf=")) { ExportGltfPath = arg["--export-gltf=".Length..]; }
         else
         {

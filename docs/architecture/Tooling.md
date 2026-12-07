@@ -57,13 +57,13 @@ pipelines it compiled. The pipeline counts are published from the render thread,
 them on the main thread waits for the previous draw. Off unless the flag is given.
 
 ## src/Tooling/CaptureDirector.cs
-The `--screenshot=`/`--shots=`/`--frames=` capture state machine plus F11's pose print and F12's
-ad-hoc save, built in `Launcher._Ready` from the spec and `Tick()`ed from its `_Process`, so
-`--menu --screenshot` captures the launchscreen with no session alive. That capture reads
-synchronously, since the process exits on its file; under `--xr-sim` it reads each eye's layer and
-saves them side by side or alone. `SaveScreenshot`, the F12 save every screen shares, writes
-`PaneReadback`'s frame into `ShotDir()` (`ShotDirFor`: the repo's `Screenshots/`, or one beside an
-export's executable) on the worker it lands on. F11 reads each pane's own camera through the pure
+The `--screenshot=`/`--shots=`/`--frames=`/`--poses=` capture state machine plus F11's pose print
+and F12's ad-hoc save, built in `Launcher._Ready` and `Tick()`ed from its `_Process`, so `--menu
+--screenshot` captures the launchscreen with no session alive. That capture reads synchronously,
+since the process exits on its file; under `--xr-sim` it reads each eye's layer. `--poses=` stands
+`GameSession.Freecam` at each pure `ParsePoses` row in turn, `--frames` apart. `SaveScreenshot`, the
+F12 save, writes `PaneReadback`'s frame into `ShotDir()` (`ShotDirFor`: the repo's `Screenshots/`,
+or one beside an export's executable). F11 reads each pane's camera through the pure
 `PlacementLines`: a `--freecam` line, `--fov=` off the external base, each aircraft's `--fly` line.
 
 ## src/Tooling/ControlChannel.cs

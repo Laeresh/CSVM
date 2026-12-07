@@ -27,6 +27,9 @@ public sealed class CaptureDirector
     private static readonly string Session = System.DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", System.Globalization.CultureInfo.InvariantCulture);
     private static readonly object IndexLock = new();
 
+    // The --poses= rows, null without the flag.
+    private readonly List<ShotPose>? _poses;
+
     // The capture still owed, taken from the spec at launch and cleared once written, a --shots=
     // burst counts down through _shotIndex and this goes null when the last frame lands.
     private string? _pendingShot;
@@ -42,16 +45,41 @@ public sealed class CaptureDirector
     private ulong _countdownFrom;
     private bool _counting;
 
+    // The --poses= row being shot. A row with no fov returns to the camera's own angle.
+    private int _poseIndex;
+    private float? _baseFov;
+
     public CaptureDirector(SessionSpec spec)
     {
         _pendingShot = spec.Probes.ScreenshotPath;
         _shotDelay = spec.Probes.ScreenshotFrames;
+        if (spec.Probes.PosesPath is { } posesPath)
+        {
+            try
+            {
+                _poses = ParsePoses(File.ReadAllText(posesPath));
+            }
+            catch (System.Exception e) when (e is IOException or System.UnauthorizedAccessException)
+            {
+                Log.Error("core", $"--poses: cannot read {posesPath} ({e.Message})");
+                _poses = new List<ShotPose>();
+            }
+            Log.Info("core", $"poses: {_poses.Count} from {posesPath} into {_pendingShot}");
+        }
     }
 
     /// <summary>A capture is still owed, every other `--screenshot`-conditioned display choice
     /// (HUD/panel visibility, exit-on-build-failure) reads this instead of the raw field. Never
     /// re-derive it from the spec: a burst clears it mid-session.</summary>
     public bool Pending => _pendingShot != null;
+
+    /// <summary>The frame a shot saves while set, standing in for the viewport's, so a headless
+    /// suite can run the capture. Null, the default, reads the viewport.</summary>
+    internal System.Func<Image?>? FrameForTest { get; set; }
+
+    /// <summary>The quit at the end of the capture while set, standing in for the tree's, so a
+    /// suite's own process lives on.</summary>
+    internal System.Action<int>? QuitForTest { get; set; }
 
     /// <summary>Format a vector as the "x,y,z" argument value ParseVec3 reads back (invariant
     /// culture, trimmed to 3 decimals).</summary>
@@ -127,6 +155,71 @@ public sealed class CaptureDirector
         }
     }
 
+    /// <summary>Reads a <c>--poses=</c> file: a CSV whose header names the columns, so
+    /// <see cref="IndexFile"/> replays as it stands. A row needs x,y,z and either dx,dy,dz or the
+    /// point lx,ly,lz; name (else file, less its extension) names the PNG, and fov is optional. A
+    /// row without a pose, such as a menu shot's, is skipped.</summary>
+    public static List<ShotPose> ParsePoses(string text)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var poses = new List<ShotPose>();
+        string[]? head = null;
+        foreach (string raw in text.Split('\n'))
+        {
+            string line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith('#'))
+            {
+                continue;
+            }
+            var cells = SplitCsv(line);
+            if (head == null)
+            {
+                head = cells.ConvertAll(c => c.Trim().ToLowerInvariant()).ToArray();
+                continue;
+            }
+            string Cell(string col)
+            {
+                int i = System.Array.IndexOf(head, col);
+                return i >= 0 && i < cells.Count ? cells[i].Trim() : "";
+            }
+            float? Num(string col) => float.TryParse(Cell(col), System.Globalization.NumberStyles.Float, inv, out float v) ? v : null;
+            if (Num("x") is not { } x || Num("y") is not { } y || Num("z") is not { } z)
+            {
+                continue;
+            }
+            var eye = new Vector3(x, y, z);
+            Vector3 dir;
+            if (Num("dx") is { } dx && Num("dy") is { } dy && Num("dz") is { } dz)
+            {
+                dir = new Vector3(dx, dy, dz);
+            }
+            else if (Num("lx") is { } lx && Num("ly") is { } ly && Num("lz") is { } lz)
+            {
+                dir = new Vector3(lx, ly, lz) - eye;
+            }
+            else
+            {
+                continue;
+            }
+            string name = Cell("name");
+            if (name.Length == 0)
+            {
+                name = Path.GetFileNameWithoutExtension(Cell("file"));
+            }
+            if (name.Length == 0)
+            {
+                name = $"pose_{poses.Count:D2}";
+            }
+            foreach (char bad in Path.GetInvalidFileNameChars())
+            {
+                name = name.Replace(bad, '_');
+            }
+            poses.Add(new ShotPose(name, eye, dir, Num("fov")));
+        }
+
+        return poses;
+    }
+
     /// <summary>Asks <paramref name="pane"/> for the frame and writes it when it lands, logging
     /// "screenshot saved" then, so the key-press frame pays for neither the readback nor the encode.
     /// Returns the path the file will be written to, or null when there was no frame to ask for.
@@ -173,7 +266,7 @@ public sealed class CaptureDirector
     /// session's plane exists, unless the launchscreen is up (--menu --screenshot captures the
     /// menu itself for layout verification).</summary>
     public void Tick(Viewport viewport, SceneTree tree, SessionSpec spec, GameClock? clock,
-        OrbitCamera orbit, Camera3D camera, Node3D? plane, bool menuVisible)
+        OrbitCamera orbit, Camera3D camera, Node3D? plane, bool menuVisible, SpectatorCamera? freecam = null)
     {
         if (_pendingShot == null)
         {
@@ -187,6 +280,17 @@ public sealed class CaptureDirector
         {
             _counting = true;
             _countdownFrom = Engine.GetProcessFrames();
+            if (_poses is { Count: 0 })
+            {
+                Log.Error("core", $"--poses: the file holds no pose row (a header naming x,y,z and dx,dy,dz or lx,ly,lz, then rows)");
+                _pendingShot = null;
+                Quit(tree, 1);
+                return;
+            }
+            if (_poses != null)
+            {
+                PlacePose(camera, freecam);
+            }
         }
         // --frames=N is a SIM coordinate, not a wall-clock delay: this decrement must run exactly
         // once per _Process call, here and nowhere else, or a golden lands on a different sim frame.
@@ -196,16 +300,21 @@ public sealed class CaptureDirector
         }
         // A burst (z-fight debugging) writes indexed files; a single shot keeps the plain path.
         // The image is the PREVIOUS frame's render, so _00 is un-jittered and _01+ carries the dither.
-        var img = ReadFrame(viewport, spec.Placement.XrSim);
+        var img = FrameForTest != null ? FrameForTest() : ReadFrame(viewport, spec.Placement.XrSim);
         if (img == null)
         {
             // Backstop for any renderer-less path the arg-parse guard in Launcher._Ready doesn't
             // catch: quit loudly instead of NRE-looping forever on a null image every frame.
             Log.Error("core", $"screenshot capture failed: no image from the viewport (no GPU context?)");
-            tree.Quit(1);
+            Quit(tree, 1);
             return;
         }
         var path = spec.Probes.ScreenshotShots > 1 ? IndexedShotPath(_pendingShot, _shotIndex) : _pendingShot;
+        if (_poses != null)
+        {
+            Directory.CreateDirectory(_pendingShot);
+            path = Path.Combine(_pendingShot, _poses[_poseIndex].Name + ".png");
+        }
         var saveErr = img.SavePng(path);
         // The frame the capture landed on, and what counted it: a session's sim clock, or the
         // rendered frames a screen with no session waited. docs/tooling.md holds why those are one
@@ -229,10 +338,17 @@ public sealed class CaptureDirector
         Log.Info("core", $"shot pixmd5={GoldenShot.PixelHash(img)} size={img.GetWidth()}x{img.GetHeight()} gpu={GoldenShot.Adapter()}");
         // No-op unless --tex-census: reads the frame just saved back as per-texture pixel counts.
         TextureDropIn.CountShot(img, path);
-        if (++_shotIndex >= spec.Probes.ScreenshotShots)
+        if (_poses != null && ++_poseIndex < _poses.Count)
+        {
+            // Each pose waits the same --frames as the first, so a pose's frame is fixed under --det.
+            PlacePose(camera, freecam);
+            _shotDelay = spec.Probes.ScreenshotFrames;
+            return;
+        }
+        if (_poses != null || ++_shotIndex >= spec.Probes.ScreenshotShots)
         {
             _pendingShot = null;
-            tree.Quit();
+            Quit(tree, 0);
             return;
         }
         if (spec.Placement.JitterDeg > 0f && !spec.Kind.Fly)
@@ -277,6 +393,32 @@ public sealed class CaptureDirector
     {
         var xform = camera.GlobalTransform;
         return new PanePose(xform.Origin, -xform.Basis.Z, camera.Fov, aircraft);
+    }
+
+    // Commas inside double quotes stay in the cell: a generated world's name carries one.
+    private static List<string> SplitCsv(string line)
+    {
+        var cells = new List<string>();
+        var cell = new System.Text.StringBuilder();
+        bool quoted = false;
+        foreach (char c in line)
+        {
+            if (c == '"')
+            {
+                quoted = !quoted;
+            }
+            else if (c == ',' && !quoted)
+            {
+                cells.Add(cell.ToString());
+                cell.Clear();
+            }
+            else
+            {
+                cell.Append(c);
+            }
+        }
+        cells.Add(cell.ToString());
+        return cells;
     }
 
     // Under the stand-in headset the main viewport renders into one layer per eye, and the plain
@@ -367,6 +509,40 @@ public sealed class CaptureDirector
         var origin = _shotPivot + rot * (baseX.Origin - _shotPivot);
         camera.GlobalTransform = new Transform3D(rot * baseX.Basis, origin);
     }
+
+    private void Quit(SceneTree tree, int code)
+    {
+        if (QuitForTest != null)
+        {
+            QuitForTest(code);
+        }
+        else
+        {
+            tree.Quit(code);
+        }
+    }
+
+    // Stands the camera at the current pose. The freecam takes it through its own look, so its
+    // yaw and pitch stay in step; any other camera is placed directly.
+    private void PlacePose(Camera3D camera, SpectatorCamera? freecam)
+    {
+        var pose = _poses![_poseIndex];
+        _baseFov ??= camera.Fov;
+        camera.Fov = pose.Fov ?? _baseFov.Value;
+        if (freecam != null)
+        {
+            freecam.LookFrom(pose.Eye, pose.Eye + pose.Direction);
+        }
+        else
+        {
+            camera.LookAtFromPosition(pose.Eye, pose.Eye + pose.Direction);
+        }
+        Log.Info("core", $"pose {_poseIndex + 1}/{_poses.Count} {pose.Name}: --pos=\"{Vec3Arg(pose.Eye)}\" --direction=\"{DirArg(pose.Direction.Normalized())}\"");
+    }
+
+    /// <summary>One <c>--poses=</c> row: the PNG's name, the eye, the view direction and the
+    /// vertical angle (null for the camera's own).</summary>
+    public readonly record struct ShotPose(string Name, Vector3 Eye, Vector3 Direction, float? Fov);
 
     /// <summary>One pane at the F11 press: its camera's eye, forward and vertical angle, and the
     /// aircraft it flies (null for none).</summary>

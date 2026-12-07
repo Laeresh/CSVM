@@ -570,6 +570,9 @@ public partial class GameSession : Node3D
     /// capture tick reads it, because CaptureDirector only shoots once a plane exists.</summary>
     internal Node3D? Plane => _plane;
 
+    /// <summary>The <c>--freecam</c> camera, which a <c>--poses=</c> run stands at each pose.</summary>
+    internal SpectatorCamera? Freecam => _labs?.Spectator;
+
     private IReadOnlyList<FlightController> AiPlanes =>
         _flightRoster?.AiAircraft ?? Array.Empty<FlightController>();
 
