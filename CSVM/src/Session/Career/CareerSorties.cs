@@ -213,7 +213,7 @@ public static class CareerSorties
 
         // A unique contract or a scenario flies its waves as placed, never spread over waypoints or further sites.
         var mission = MissionGenerator.Generate(contract, catalogue, wingmen, CareerTunes.Default, aces, ace == null ? null : RolledAce.Of(ace, CareerTunes.Default), defence, scenario) is { } one
-            ? contract.Preset != null || scenario != null ? one : MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, CareerTunes.Default), catalogue, CareerTunes.Default), CareerTunes.Default)
+            ? contract.Unique || scenario != null ? one : MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, CareerTunes.Default), catalogue, CareerTunes.Default), CareerTunes.Default)
             : null;
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground. A near sortie drops the gang
         // from the hull towards the flight's start, so the first wave is cleared of that launch too. A crossing or overland ambush is met on the way.
@@ -267,7 +267,7 @@ public static class CareerSorties
             // ponytail: only the generator's inputs and the world ride the spec; id, employer kind, fee and dates stay the career save's.
             return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed, spec.World.Chapter,
                 EmployerFaction: sortie.Employer, TargetFaction: sortie.Target, Support: sortie.Support, DoubleCross: sortie.DoubleCross,
-                Event: (EventSortieKind?)sortie.Event, Generated: sortie.Generated, Preset: sortie.Preset), Math.Min(sortie.Wingmen, seated));
+                Event: (EventSortieKind?)sortie.Event, Generated: sortie.Generated, Preset: sortie.Preset, Scenario: sortie.Scenario, ScenarioHash: sortie.ScenarioHash), Math.Min(sortie.Wingmen, seated));
         }
 
         return null;
@@ -278,7 +278,7 @@ public static class CareerSorties
     public static CareerSortieSpec SortieOf(Contract contract, int wingmen) =>
         new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction,
             Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross, Event: (int?)contract.Event, Generated: contract.Generated,
-            Preset: contract.Preset);
+            Preset: contract.Preset, Scenario: contract.Scenario, ScenarioHash: contract.ScenarioHash);
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After

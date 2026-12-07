@@ -429,7 +429,7 @@ public sealed class CareerDirector
         if (contract.Job == JobType.Exhibition)
         {
             mission = UniqueContracts.WithCameras(mission, tunes);
-            Log.Info("core", $"career: the studio's two camera autogyros film {UniqueContracts.PresetOf(contract)?.Name}");
+            Log.Info("core", $"career: the studio's two camera autogyros film {UniqueContracts.NameOf(contract)}");
         }
 
         if (modifiers.DoubleCross)

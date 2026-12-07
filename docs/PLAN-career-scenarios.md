@@ -164,7 +164,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, flying a scenario
 
 21. ☐ Test flight: the flight check and `--scenario=<file>`
-22. ☐ Scenarios on a port's board, paid by computed threat
+22. ☑ Scenarios on a port's board, paid by computed threat
 
 ### Wave D, the editor and the shipped set
 
@@ -629,25 +629,69 @@ scenario has open checks.
 **⚠ Traps.** The test flight must not write to the save at all. <TODO: what a flight check offers
 with no career loaded (the CLI path).>
 
-## C22 ☐ Scenarios on a port's board, paid by computed threat
+## C22 ☑ Scenarios on a port's board, paid by computed threat
 
 **Goal.** Shipped and player scenarios appear as unique contracts on the board of the port whose
 world they use, each offered once per save, paid by a threat the career computes from the
 opposition.
 
-**Evidence (confidence: traced for the threat, lead-only for the board).** `UniqueContracts.ThreatOf`
-(`UniqueContracts.cs:77`) and the constants in the data survey; a duel rates 5 in the prototype.
+**Evidence (confidence: traced-to-code).** `UniqueContracts.ThreatOf` and the constants in the data
+survey. The board path for presets: `ContractBoard.Refresh` adds `UniqueContracts.Offer(OfferAt(...))`
+last when no unique stands, `OfferAt` returning the first preset of the port's world not in
+`Jobs.FlownPresets` from `UniqueFameThreshold` fame and none at a biome port; `Jobs.Accept` records
+the preset; `Contract.Preset` rides the save, `CareerSortieSpec` and the co-op word, and
+`MissionGenerator.Generate` flies it through `UniqueContracts.Fly`.
 
-**Approach.** Generalise `ThreatOf` from a preset to a scenario's flights (allied flights do not
-lower it), then offer scenarios the way presets are offered. <TODO: the board path for presets.>
+**Approach.** `ThreatOf(Scenario, tunes)` is the old rule over `ScenarioMission.Flights` of the
+enemy flights alone (a zeppelin assault adds the hull; no enemy flight, the generator's opposition,
+is 5); `ThreatOf(preset)` is `ThreatOf(ScenarioOf(preset))`. Allied flights never enter it. The
+board keeps one unique place: a preset as today, else `ScenarioAt`, the first scenario of
+`ScenarioLibrary.Current` (shipped, then the player's, in id order) of the port's world not in
+`Jobs.FlownScenarios`, from the same fame line, whose job the port's world can fly (`CanFly`, an
+exhibition aside, as for presets). `Offer(LoadedScenario, ...)` prices it with the preset's fee rule
+and carries `Contract.Scenario` (the id) and `ScenarioHash`, on ids `ScenarioIdBase - KeyOf(id)` and
+a seed on `"board-scenario"` keyed the same (`KeyOf` is a SHA-256 of the lower-cased id, mod 10^6).
+`Contract.Unique` (preset or scenario) replaces every `Preset != null` test: no weather, third party,
+camera plane, rival take or neighbour count. `MissionGenerator.Generate` flies it through
+`UniqueContracts.Fly`, which reads `ScenarioOf(contract)`. The id and hash ride the save (optional
+keys `scenario`, `scenarioHash`, `flownScenarios`), `CareerSortieSpec` and the co-op word.
+Decisions:
+- **Weak scenarios** are not refused; a one-rookie scenario pays the 1-skull floor.
+- **Generated worlds**: a biome scenario is offered at the port whose `Port.Biome` is its map
+  (Barstow desert, Waimea islands, Amarillo plains), flying `Contract.Generated` = its biome at its
+  seed, no coast (the editor draws it without one). A chapter scenario is offered at its world's
+  original port only, never at a biome port borrowing that chapter. A biome with no port offers its
+  scenarios nowhere (test flight only).
+- **Changed or removed after its offer**: `ScenarioOf(contract)` answers the scenario only while the
+  library holds that id with the offer's hash and job. The next `Refresh` withdraws a stale offer; a
+  changed file, still not taken, is offered afresh at its own threat. A contract taken before the
+  change flies as a generated contract of its job and threat (the fee was priced for that threat).
+  Taken is keyed by id, so editing a flown scenario does not re-offer it.
+- A plane mod in an enemy flight is valued and flown as its stock parent
+  (`ScenarioMission.AirframeOf`); before, `Flights` threw on it.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus.
 
-**Verify.** Every preset rates the same skulls through the scenario path as through `ThreatOf`
-today. <TODO: the board test.>
+**Verify.** `CSVM.Tests/ScenarioContractsTests.cs` (quick tier, a collection run alone since it sets
+`ScenarioLibrary.Current`). `EveryPreset_RatesTheSameSkulls_ThroughItsScenario`: all 19 presets rate
+3 2 5 4 2 2 5 5 3 3 5 3 4 5 5 4 5 3 5 through `ThreatOf(ScenarioOf(preset))`, through
+`ThreatOf(preset)` and through a frozen copy of the pre-B11 rule over the preset's waves.
+`AScenariosThreat_IsItsEnemiesValue_AlliesLowerNothing_AndAWeakOnePaysTheFloor`.
+`APortOffersItsWorldsScenarios_AfterItsPresets_EachOnceTaken`: the fame line, a chapter's port, a
+biome's port with its seed, Hollywood's presets first and its own offers unmoved, the offer's id,
+hash, threat and fee, taken once (case-insensitive). `AScenarioChangedOrRemovedAfterItsOffer_IsWithdrawn_AndFliesNoneOfIt`.
+`ACareer_TakesAScenarioOnce_AndSavesIt_AndAnOlderSaveLoads`. `UniqueContractsTests` and
+`ScenarioMissionTests` pass unchanged. No engine suite: none flies a career scenario contract
+before D32 ships one.
 
-**⚠ Traps.** A one-rookie scenario still pays the 1-skull fee; whether the board refuses very weak
-scenarios is open. <TODO: decide.>
+**⚠ Traps.** Every preset rates the same skulls and is offered as before (the test above, and the
+board test's own offers against a board with no unique). A scenario is seen only once its port's
+world has no preset left (C1C's Astoria and biome ports at once; Hollywood after three presets).
+The briefing names no scenario and prints no scenario briefing yet (`CareerBriefing` reads
+`MissionSpec.Preset`, which a scenario contract leaves null); the board heads it `Unique: <name>`.
+Co-op guests receive the id and hash but the host/guest file check is PLAN-career-legends-coop's.
+
+**Verified.** <pending orchestrator run>
 
 # Wave D, the editor and the shipped set
 

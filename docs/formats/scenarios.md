@@ -24,6 +24,9 @@ a seat left `null` is the player's pick at the flight check.
 
 A scenario carries nothing the career pays out. Threat, fee and standing are computed by the
 career from the opposition, and a file that sets one is refused.
+A career offers a loaded scenario once as a unique contract on the board of the port flying its
+world (`UniqueContracts.ScenarioAt`), pricing it from its enemy flights alone; an offer remembers
+the file's hash, and a file changed or removed afterwards no longer flies under it.
 
 ## Reference
 

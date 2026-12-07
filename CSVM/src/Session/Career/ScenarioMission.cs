@@ -117,12 +117,22 @@ public static class ScenarioMission
         var ace = scenario.Enemies.FirstOrDefault(f => f.Ace);
         return scenario.Enemies.OrderBy(f => f.Wave).SelectMany(f => Enumerable.Range(0, f.Count).Select(k =>
         {
-            int airframe = Enumerable.Range(0, Mech3.InstantAction.Airframes.Count).First(i => Mech3.InstantAction.Airframes[i].Name == f.Plane);
+            int airframe = AirframeOf(f.Plane);
             var skill = f.Skill ?? TierOf(f.Stats ?? default);
             return (airframe, skill, (int)Math.Round(MissionGenerator.PlaneValue(airframe) * tunes.SkillFactors[(int)skill]),
                 f.Wave == 1 ? EnemyWave.Initial : EnemyWave.Reserve, f.Militia is { } m ? UniqueContracts.FactionOf(m) : null, f.Militia, Math.Max(0, later.IndexOf(f.Wave)),
                 f.Skill == null ? f.Stats : null, ReferenceEquals(f, ace) && k == 0, f.AceName);
         }));
+    }
+
+    // A plane's stock airframe: its own, or a loaded plane mod's parent, which Scenario.Read checked it flies as. A mod the session has
+    // since lost has none, and throws as an unknown plane would.
+    private static int AirframeOf(string plane)
+    {
+        var airframes = Mech3.InstantAction.Airframes;
+        string stock = airframes.Any(a => a.Name == plane) ? plane
+            : airframes.FirstOrDefault(a => string.Equals(a.Node, ModPlanes.Current.Find(plane)?.KindOf, StringComparison.OrdinalIgnoreCase)).Name ?? plane;
+        return Enumerable.Range(0, airframes.Count).First(i => airframes[i].Name == stock);
     }
 
     // A scenario's named ace, flown as the career flies a rolled one (RolledAce). Its four skills are its tier's rating. It wears its

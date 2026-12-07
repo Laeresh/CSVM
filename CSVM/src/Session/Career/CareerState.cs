@@ -647,7 +647,7 @@ public sealed class CareerState
 
             foreach (var port in Voyage.Ports)
             {
-                port.Board.Refresh(port.Seed, Day, Tunes, Standing, Notoriety.Fame, Rivals.HeldAt(port.Port.Id, Day), Rivals, Jobs.FlownPresets);
+                port.Board.Refresh(port.Seed, Day, Tunes, Standing, Notoriety.Fame, Rivals.HeldAt(port.Port.Id, Day), Rivals, Jobs.FlownPresets, Jobs.FlownScenarios);
             }
 
             Jobs.LoseUnrescued();

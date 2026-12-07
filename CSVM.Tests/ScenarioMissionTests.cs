@@ -185,6 +185,20 @@ public class ScenarioMissionTests
         Assert.False(CareerSorties.StageDue(smuggling, 0, Downs(2, 0), default, 1f, 0, 0));
     }
 
+    // UniqueContractsTests' catalogue: three fixed nets on a 500 m grid at 400 m altitude, and the hull every world's IA1 arms.
+    internal static SiteCatalogue Catalogue()
+    {
+        var nets = Enumerable.Range(0, 3).Select(n => new AiNet
+        {
+            Id = n + 1,
+            Name = $"Route{n}",
+            Nodes = Enumerable.Range(0, 6).Select(i => new AiNetNode(new Vector3((n * 3000f) + (i * 500f), 400f, -i * 500f), new float[0])).ToList(),
+            Edges = Enumerable.Range(0, 5).Select(i => (i, i + 1)).ToList(),
+        });
+        var hull = new ZeppelinSite(new Vector3(500f, 300f, -500f), 90f, "HullNet", SiteCatalogue.ClientFallbackNode, "IA1", null);
+        return SiteCatalogue.Build(nets, new SpawnPoint[0], new[] { hull });
+    }
+
     // UniqueContracts.Fly as it read the preset before B11, kept to prove the scenario path flies every preset the same.
     private static MissionSpec PresetFly(MissionSpec spec, Contract contract)
     {
@@ -229,19 +243,5 @@ public class ScenarioMissionTests
             ReserveTrigger = ReserveTrigger.HalfFirstWaveDown,
             Spent = enemies.Sum(e => e.Value) + (spec.EnemyZeppelin != null ? Tunes.ZeppelinHullValue : 0),
         };
-    }
-
-    // UniqueContractsTests' catalogue: three fixed nets on a 500 m grid at 400 m altitude, and the hull every world's IA1 arms.
-    private static SiteCatalogue Catalogue()
-    {
-        var nets = Enumerable.Range(0, 3).Select(n => new AiNet
-        {
-            Id = n + 1,
-            Name = $"Route{n}",
-            Nodes = Enumerable.Range(0, 6).Select(i => new AiNetNode(new Vector3((n * 3000f) + (i * 500f), 400f, -i * 500f), new float[0])).ToList(),
-            Edges = Enumerable.Range(0, 5).Select(i => (i, i + 1)).ToList(),
-        });
-        var hull = new ZeppelinSite(new Vector3(500f, 300f, -500f), 90f, "HullNet", SiteCatalogue.ClientFallbackNode, "IA1", null);
-        return SiteCatalogue.Build(nets, new SpawnPoint[0], new[] { hull });
     }
 }

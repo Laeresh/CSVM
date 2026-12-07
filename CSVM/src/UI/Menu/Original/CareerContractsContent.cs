@@ -20,7 +20,7 @@ internal static class CareerContractsContent
 
     /// <summary>An offer's head line: the job, its threat, drawn as skulls (<see cref="CareerContractsSpread.ComposeHead"/>), and the fee.</summary>
     public static ContractHead OfferHead(Contract c, int threat, int fee) =>
-        new((UniqueContracts.PresetOf(c) is { } preset ? "Unique: " + preset.Name : CareerBriefing.Title(c.Job)).ToUpperInvariant(), threat, Money(fee));
+        new((UniqueContracts.NameOf(c) is { } name ? "Unique: " + name : CareerBriefing.Title(c.Job)).ToUpperInvariant(), threat, Money(fee));
 
     /// <summary>An offer's modifiers, pure in the contract's seed, so rolled where shown and never saved.</summary>
     public static ContractModifiers Modifiers(CareerState state, Contract c, CareerWeather weather) => ContractModifiers.Roll(c, weather, state.Tunes);
