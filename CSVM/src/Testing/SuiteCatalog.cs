@@ -30,6 +30,7 @@ public static class SuiteCatalog
         "target-selection",
         "campaign-objectives",
         "music-states",
+        "capture-poses",
     };
 
     // The suites `--run-tests=tier:ci` runs and CI requires to pass. A suite earns membership by

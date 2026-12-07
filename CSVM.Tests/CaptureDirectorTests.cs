@@ -25,6 +25,35 @@ public class CaptureDirectorTests
     private static readonly string Root = Path.GetPathRoot(Path.GetTempPath())!;
 
     [Fact]
+    public void APosesFileReadsTheScreenshotIndexAsItStands()
+    {
+        string csv = CaptureDirector.IndexHeader + "\n"
+            + "s1,crimsonskies_a.png,\"generated:appalachia,1\",100.5,20,-30.25,0.6,-0.8,0\n"
+            + "s1,menu.png,menu,,,,,,\n";
+        var poses = CaptureDirector.ParsePoses(csv);
+        Assert.Single(poses);
+        Assert.Equal("crimsonskies_a", poses[0].Name);
+        Assert.Equal(Eye, poses[0].Eye);
+        Assert.Equal(new Vector3(0.6f, -0.8f, 0f), poses[0].Direction);
+        Assert.Null(poses[0].Fov);
+    }
+
+    [Fact]
+    public void APosesFileTakesANameALookAtPointAndAFov()
+    {
+        string csv = "# three columns of eye, then the point it looks at\r\n"
+            + "name,x,y,z,lx,ly,lz,fov\r\n"
+            + "ridge,1,2,3,1,2,13,30\r\n"
+            + "no aim,1,2,3,,,,\r\n"
+            + ",4,5,6,4,5,7,\r\n";
+        var poses = CaptureDirector.ParsePoses(csv);
+        Assert.Equal(2, poses.Count);
+        Assert.Equal(new CaptureDirector.ShotPose("ridge", new Vector3(1f, 2f, 3f), new Vector3(0f, 0f, 10f), 30f), poses[0]);
+        Assert.Equal("pose_01", poses[1].Name);
+        Assert.Null(poses[1].Fov);
+    }
+
+    [Fact]
     public void ARepoRunWritesToTheRepoRootsScreenshotsFolder()
     {
         var repo = Path.Combine(Root, "CSVM");
