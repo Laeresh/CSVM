@@ -158,11 +158,17 @@ public static class MissionGenerator
 
     /// <summary>The spec for <paramref name="contract"/>, or null when the catalogue cannot host it. A bounty's or a
     /// duel's ace is <paramref name="ace"/>, a rival's roster ace (B12), else rolled and named from <paramref name="aces"/>.
-    /// A base defence's attackers are <paramref name="defence"/>'s; a hunt's law ace is <paramref name="ace"/> (B15).</summary>
+    /// A base defence's attackers are <paramref name="defence"/>'s; a hunt's law ace is <paramref name="ace"/> (B15). A <paramref name="scenario"/>
+    /// of the contract's job flies over the spec (<see cref="ScenarioMission.Fly"/>), else the contract's preset does.</summary>
     public static MissionSpec? Generate(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes? tunes = null, AceNames? aces = null, RolledAce? ace = null,
-        DefenceKind defence = DefenceKind.Ambush)
+        DefenceKind defence = DefenceKind.Ambush, Scenario? scenario = null)
     {
         tunes ??= CareerTunes.Default;
+        if (scenario != null && scenario.Job != contract.Job)
+        {
+            throw new ArgumentException($"scenario {scenario.Name} flies a {scenario.Job}, its contract a {contract.Job}", nameof(scenario));
+        }
+
         var draw = new Draws(CareerDice.For(contract.Seed, "mission"));
         if (contract.Event is EventSortieKind.PilotDuel or EventSortieKind.Mutiny)
         {
@@ -192,7 +198,10 @@ public static class MissionGenerator
             JobType.AirRace => null,
             JobType.Rescue => Rescue(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
-        }) is { } spec ? ClearSpawns(UniqueContracts.Fly(spec, contract, tunes) with { Event = contract.Event, Preset = contract.Preset }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes) : null;
+        }) is { } spec ? Cleared((scenario != null ? ScenarioMission.Fly(spec, scenario, tunes, catalogue) : UniqueContracts.Fly(spec, contract, tunes, catalogue)) with { Event = contract.Event, Preset = contract.Preset, Scenario = scenario ?? UniqueContracts.ScenarioOf(contract) }) : null;
+
+        // A placed scenario moves the start, so the flown spec's launch is the one cleared.
+        MissionSpec Cleared(MissionSpec flown) => ClearSpawns(flown, flown.PlayerStart, flown.PlayerHeadingDeg, tunes);
     }
 
     /// <summary><paramref name="spec"/> with every first-wave enemy, the planes live at the start, moved clear of a launch at
@@ -477,7 +486,7 @@ public static class MissionGenerator
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(contract);
         tunes ??= CareerTunes.Default;
-        if (spec.Job is JobType.Duel or JobType.Defence || contract.Event == EventSortieKind.Mutiny || contract.Preset != null)
+        if (spec.Job is JobType.Duel or JobType.Defence || contract.Event == EventSortieKind.Mutiny || contract.Unique)
         {
             return spec;
         }
@@ -500,7 +509,7 @@ public static class MissionGenerator
         // The ally comes in behind its friend's ground, past where the pirate hunters start.
         Party(ThirdParty.Ally, ally != null && ally != contract.TargetFaction ? tunes.AllyJoinChance : 0.0, ally, InstantActionRuntime.EnemyTeam,
             spec.Centre - (back * tunes.AllyDistance));
-        return flights.Count == 0 ? spec : spec with { ThirdParties = flights, RivalAce = flights.Any(f => f.Ace) ? rivalAce : null };
+        return flights.Count == 0 ? spec : spec with { ThirdParties = spec.ThirdParties.Concat(flights).ToList(), RivalAce = flights.Any(f => f.Ace) ? rivalAce : null };
 
         // One party on its own key: the chance first, then a hunter's security company, then its planes.
         void Party(ThirdParty kind, double chance, string? faction, int team, Vector3 from)
@@ -575,6 +584,38 @@ public static class MissionGenerator
         var own = Factions.Shipped.AirframesOf(target);
         int reach = CareerTunes.AtLevel(tunes.UnlockedByThreat, threat);
         return own.Count > 0 ? own : Enumerable.Range(0, HangarEconomy.Airframes.Length).Where(id => HangarEconomy.Airframes[id].Availability <= reach).ToList();
+    }
+
+    // The first wave in its bought order over the legs from start through route, the first leg's group the leading share. A
+    // group waits LegPlace along its leg, on that leg's index, and the rest of the enemies stay as placed.
+    internal static List<EnemyFlight> OnLegs(IReadOnlyList<EnemyFlight> placed, Vector3 start, IReadOnlyList<Vector3> route, CareerTunes tunes)
+    {
+        int n = route.Count;
+        int Share(int total, int leg) => (total / n) + (leg < total % n ? 1 : 0);
+        var enemies = placed.ToList();
+        var first = Enumerable.Range(0, enemies.Count).Where(i => enemies[i].Wave == EnemyWave.Initial).ToList();
+        int next = 0;
+        for (int k = 0; k < n; k++)
+        {
+            var from = k == 0 ? start : route[k - 1];
+            var leg = Flat(route[k] - from);
+            float length = leg.Length();
+            // A start or waypoint on top of the last has no leg: its group waits at the waypoint, nosed north.
+            var dir = length >= 1f ? leg / length : Vector3.Forward;
+            // The first leg's group is live from the start, so it stands no nearer the launch than the clearance.
+            float place = k == 0 ? Math.Clamp(tunes.LegPlace * length, Math.Min(tunes.SpawnClearance, length), length) : tunes.LegPlace * length;
+            int group = Share(first.Count, k);
+            for (int j = 0; j < group; j++)
+            {
+                // Abreast across the leg, 200 m apart, nosed back along it at the oncoming flight.
+                int index = first[next++];
+                var at = Flat(from) + (dir * place) + (new Vector3(-dir.Z, 0f, dir.X) * (200f * (j - ((group - 1) / 2f))));
+                at.Y = Mathf.Max(length >= 1f ? Mathf.Lerp(from.Y, route[k].Y, place / length) : route[k].Y, tunes.MinStartAltitude);
+                enemies[index] = enemies[index] with { Position = at, HeadingDeg = HeadingTo(at, from), Route = null, Leg = k };
+            }
+        }
+
+        return enemies;
     }
 
     /// <summary>A reserve plane, coming in from the side opposite the flight's start at <paramref name="bearing"/> from <paramref name="centre"/>.</summary>
@@ -851,37 +892,6 @@ public static class MissionGenerator
         }
 
         return Spec(contract, centre, start, heading, wingmen, route.Net, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed, budget, tunes);
-    }
-
-    // The first wave in its bought order over the legs from start through route, the first leg's group the leading share. A
-    // group waits LegPlace along its leg, on that leg's index, and the rest of the enemies stay as placed.
-    private static List<EnemyFlight> OnLegs(IReadOnlyList<EnemyFlight> placed, Vector3 start, IReadOnlyList<Vector3> route, CareerTunes tunes)
-    {
-        int n = route.Count;
-        int Share(int total, int leg) => (total / n) + (leg < total % n ? 1 : 0);
-        var enemies = placed.ToList();
-        var first = Enumerable.Range(0, enemies.Count).Where(i => enemies[i].Wave == EnemyWave.Initial).ToList();
-        int next = 0;
-        for (int k = 0; k < n; k++)
-        {
-            var from = k == 0 ? start : route[k - 1];
-            var leg = Flat(route[k] - from);
-            float length = leg.Length();
-            var dir = leg / length;
-            // The first leg's group is live from the start, so it stands no nearer the launch than the clearance.
-            float place = k == 0 ? Math.Clamp(tunes.LegPlace * length, Math.Min(tunes.SpawnClearance, length), length) : tunes.LegPlace * length;
-            int group = Share(first.Count, k);
-            for (int j = 0; j < group; j++)
-            {
-                // Abreast across the leg, 200 m apart, nosed back along it at the oncoming flight.
-                int index = first[next++];
-                var at = Flat(from) + (dir * place) + (new Vector3(-dir.Z, 0f, dir.X) * (200f * (j - ((group - 1) / 2f))));
-                at.Y = Mathf.Max(Mathf.Lerp(from.Y, route[k].Y, place / length), tunes.MinStartAltitude);
-                enemies[index] = enemies[index] with { Position = at, HeadingDeg = HeadingTo(at, from), Route = null, Leg = k };
-            }
-        }
-
-        return enemies;
     }
 
     // ReconCheckpoints checkpoints (Checkpoints). Flak is shared over the checkpoints and the air over their nets. Every

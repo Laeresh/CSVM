@@ -202,26 +202,30 @@ public static class CareerSorties
     /// (<see cref="MissionGenerator.WithSites"/>), a patrol fly waypoints (<see cref="MissionGenerator.WithWaypoints"/>). A sortie <see cref="NearMooring"/>
     /// the world's mooring, never a duel, has the gang's zeppelin there, bought from no budget. A bounty's or a duel's ace is roster ace
     /// <paramref name="ace"/> (B12), else rolled and named from <paramref name="aces"/>. A base defence's attackers are
-    /// <paramref name="defence"/>'s, a hunt's ace <paramref name="ace"/> (B15).</summary>
+    /// <paramref name="defence"/>'s, a hunt's ace <paramref name="ace"/> (B15), and a <paramref name="scenario"/> flies over the generated spec (B11).</summary>
     public static MissionSpec? Generate(string chapter, Contract contract, SiteCatalogue catalogue, int wingmen, AceNames? aces = null, CareerAceSpec? ace = null,
-        DefenceKind defence = DefenceKind.Ambush)
+        DefenceKind defence = DefenceKind.Ambush, Scenario? scenario = null)
     {
         if (!CanFly(chapter, JobType.Strike))
         {
             catalogue = catalogue.WithGround(_ => false);
         }
 
-        // A unique contract flies its preset's waves as placed, never spread over waypoints.
-        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, CareerTunes.Default, aces, ace == null ? null : RolledAce.Of(ace, CareerTunes.Default), defence) is { } one
-            ? contract.Preset != null ? one : MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, CareerTunes.Default), catalogue, CareerTunes.Default), CareerTunes.Default)
+        // A unique contract or a scenario flies its waves as placed, never spread over waypoints or further sites.
+        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, CareerTunes.Default, aces, ace == null ? null : RolledAce.Of(ace, CareerTunes.Default), defence, scenario) is { } one
+            ? contract.Unique || scenario != null ? one : MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, CareerTunes.Default), catalogue, CareerTunes.Default), CareerTunes.Default)
             : null;
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground. A near sortie drops the gang
         // from the hull towards the flight's start, so the first wave is cleared of that launch too. A crossing or overland ambush is met on the way.
+        // A scenario's gang zeppelin is aloft however far, at its `at` if it gives one.
+        var gang = (scenario ?? UniqueContracts.ScenarioOf(contract))?.GangZeppelin;
         return mission != null && contract.Job != JobType.Duel && defence is not (DefenceKind.Crossing or DefenceKind.Overland) && catalogue.Mooring is { } mooring
-            && (contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, CareerTunes.Default.MooringRadius))
-            ? MissionGenerator.ClearSpawns(mission, mooring.Position, MissionGenerator.HeadingTo(mooring.Position, mission.PlayerStart), CareerTunes.Default)
+            && (gang != null || contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, CareerTunes.Default.MooringRadius))
+            && (gang?.At is { } at ? mooring.Position with { X = (float)at.X, Z = (float)at.Z } : mooring.Position) is var seat
+            && (contract.Job == JobType.Defence ? Moved(mission, seat - mooring.Position) : mission) is var flown
+            ? MissionGenerator.ClearSpawns(flown, seat, MissionGenerator.HeadingTo(seat, flown.PlayerStart), CareerTunes.Default)
                 with
-            { Zeppelin = mooring with { Position = mooring.Position with { Y = Math.Max(mooring.Position.Y, CareerTunes.Default.MooringMinAltitude) } } }
+            { Zeppelin = mooring with { Position = seat with { Y = Math.Max(seat.Y, CareerTunes.Default.MooringMinAltitude) } } }
             : mission;
     }
 
@@ -267,7 +271,7 @@ public static class CareerSorties
             // ponytail: only the generator's inputs and the world ride the spec; id, employer kind, fee and dates stay the career save's.
             return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed, spec.World.Chapter,
                 EmployerFaction: sortie.Employer, TargetFaction: sortie.Target, Support: sortie.Support, DoubleCross: sortie.DoubleCross,
-                Event: (EventSortieKind?)sortie.Event, Generated: sortie.Generated, Preset: sortie.Preset), Math.Min(sortie.Wingmen, seated));
+                Event: (EventSortieKind?)sortie.Event, Generated: sortie.Generated, Preset: sortie.Preset, Scenario: sortie.Scenario, ScenarioHash: sortie.ScenarioHash), Math.Min(sortie.Wingmen, seated));
         }
 
         return null;
@@ -278,7 +282,7 @@ public static class CareerSorties
     public static CareerSortieSpec SortieOf(Contract contract, int wingmen) =>
         new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction,
             Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross, Event: (int?)contract.Event, Generated: contract.Generated,
-            Preset: contract.Preset);
+            Preset: contract.Preset, Scenario: contract.Scenario, ScenarioHash: contract.ScenarioHash);
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After
@@ -314,7 +318,7 @@ public static class CareerSorties
             RivalAce = career.Rivals.Flying(rival?.Faction, career.Week, contract.Seed)?.Spec,
             Ally = career.Rivals.Of(sortie.Target)?.Ally,
             Seats = order.Seats.Concat(order.Spares)
-                .Select(s => SeatOf(career.Planes[s.Plane], s.Plane, s.Fit()) with { Pilot = s.Pilot }).ToList(),
+                .Select(s => SeatOf(s.Loan is { } loan ? new PlaneInstance(loan) : career.Planes[s.Plane], s.Plane, s.Fit()) with { Pilot = s.Pilot }).ToList(),
             Defence = contract.Job == JobType.Defence
                 ? new CareerDefenceSpec(career.Hands.GunnerSkill, career.Zeppelin.GunDeckFactor, career.Zeppelin.GasCellsHullFactor, career.Zeppelin.GasCellsSealRate, (int)kind)
                 : null,
@@ -600,6 +604,19 @@ public static class CareerSorties
             _ => targetDown,
         };
 
+    /// <summary>Whether reserve <paramref name="stage"/> joins now (B12): <see cref="ReserveDue"/> counted from the wave before it.
+    /// That is the first wave for stage 0 and stage <c>n - 1</c> after. Its join is <paramref name="joined"/>: the sim second, targets
+    /// destroyed and alerts then, all 0 for stage 0. The delay runs from it, and a target or alert must come after it. Past stage 0 the
+    /// wave before all down releases on every trigger.</summary>
+    internal static bool StageDue(MissionSpec mission, int stage, IReadOnlyList<(EnemyFlight Flight, bool Down)> enemies,
+        (float At, int Targets, int Alerts) joined, float elapsed, int targets, int alerts)
+    {
+        var before = enemies.Where(e => stage == 0 ? e.Flight.Wave == EnemyWave.Initial : e.Flight.Wave == EnemyWave.Reserve && e.Flight.Stage == stage - 1).ToList();
+        int down = before.Count(e => e.Down);
+        return (stage > 0 && before.Count > 0 && down == before.Count) || ReserveDue(mission, elapsed - joined.At, before.Count > 0 && down == before.Count, targets > joined.Targets,
+            before.Count > 0 && down * 2 >= before.Count, alerts > joined.Alerts);
+    }
+
     /// <summary>Why a downed captain is offered no relaunch (zeppelin-travel decision 15), or null when one is. The
     /// refusals: a duel, no gang zeppelin, the one relaunch used, no fit spare, a killed or badly hurt roll at the down.</summary>
     internal static string? RelaunchRefusal(bool zeppelin, bool used, int spares, InjuryOutcome injury, bool duel = false) =>
@@ -622,4 +639,13 @@ public static class CareerSorties
 
         return slug;
     }
+
+    // A base defence is raised round the mooring, so a gang hull set elsewhere takes the raid, the start and the allies with it.
+    private static MissionSpec Moved(MissionSpec s, Vector3 by) => by == Vector3.Zero ? s : s with
+    {
+        Centre = s.Centre + by,
+        PlayerStart = s.PlayerStart + by,
+        Enemies = s.Enemies.Select(e => e with { Position = e.Position + by }).ToList(),
+        ThirdParties = s.ThirdParties.Select(e => e with { Position = e.Position + by }).ToList(),
+    };
 }

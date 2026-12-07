@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using CSVM.Mech3;
 using CSVM.UI.Campaign;
@@ -87,6 +88,30 @@ public class GeneratedMapTests
             var (mx, my) = GeneratedMap.MapPixel(x, z, pixels);
             Assert.Equal(px + (GeneratedMap.TilePixels / 2f), mx, 3);
             Assert.Equal(py + (GeneratedMap.TilePixels / 2f), my, 3);
+        }
+    }
+
+    /// <summary>Every biome's map covers its own grid, corner to corner, at any seed. The islands lay over C3's 16 km area
+    /// (-16384..0), the rest about a 12 km chapter's middle.</summary>
+    [Fact]
+    public void EveryBiomesMapCoversItsGrid()
+    {
+        Assert.Contains("islands", BiomeProfile.Known);
+        foreach (string biome in BiomeProfile.Known)
+        {
+            var tiles = SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, biome + ".json")), BiomeProfile.Named(biome));
+            foreach (int seed in new[] { 1, 977 })
+            {
+                var grid = GeneratedWorld.Solve(tiles, seed)!;
+                var extent = GeneratedMap.ExtentOf(grid);
+                Assert.Equal(grid.Centre - new Godot.Vector2(grid.HalfExtent, grid.HalfExtent), extent.Position);
+                Assert.Equal(2f * grid.HalfExtent, extent.Size.X);
+                Assert.Equal(2f * grid.HalfExtent, extent.Size.Y);
+                Assert.Equal((0f, 0f), GeneratedMap.MapPixel(extent, extent.Position.X, extent.Position.Y, 1024));
+                Assert.Equal((1024f, 1024f), GeneratedMap.MapPixel(extent, extent.End.X, extent.End.Y, 1024));
+                var expected = biome == "islands" ? new Godot.Rect2(-16384f, -16384f, 16384f, 16384f) : new Godot.Rect2(-14336f, -14336f, 16384f, 16384f);
+                Assert.Equal(expected, extent);
+            }
         }
     }
 

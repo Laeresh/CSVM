@@ -253,7 +253,7 @@ internal sealed class Site
             return "";
         }
 
-        var placement = GroundPlacer.Place(_director.Mission, Ground!);
+        var placement = GroundPlacer.Place(_director.Mission, Ground!, fallback: _director.Opposition.Catalogue.GroundCandidates);
         foreach (var dropped in placement.Dropped)
         {
             Log.Info("core", $"career: {dropped.Prefab} at ({dropped.X:0},{dropped.Z:0}) dropped, no ground fit for it nearby");
@@ -312,7 +312,7 @@ internal sealed class Site
 
         if (_director.Mission.Targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab) && !_targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab))
         {
-            // ponytail: the sortie still flies but cannot be won; the generator retrying another cluster is the upgrade.
+            // ponytail: with no fallback ground either, the sortie still flies but cannot be won; the generator retrying another cluster is the upgrade.
             Log.Warn("core", $"career: every strike target was dropped, the primary cannot be met");
         }
 

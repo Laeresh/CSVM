@@ -194,13 +194,15 @@ public sealed class CareerDirector
             if (ClientHull != null)
             {
                 // B14: an escort's client flies its record's net; a client defence's holds.
-                hulls.Add(Placed(ClientHull, AimAssist.PlayerTeam, Escort ? null : Mission.Client?.Position ?? ClientHull.Position, Mission.Client));
+                hulls.Add(Placed(ClientHull with { Position = Mission.Client?.Position ?? ClientHull.Position }, AimAssist.PlayerTeam, Escort ? null : Mission.Client?.Position ?? ClientHull.Position, Mission.Client));
             }
 
             if (EnemyHull != null)
             {
-                // B15: a hunt's navy hull holds where the generator put it, off the mooring.
-                hulls.Add(Placed(EnemyHull, InstantActionRuntime.EnemyTeam, Defence ? Mission.EnemyZeppelin?.Position : null, Mission.EnemyZeppelin));
+                // B15: a hunt's navy hull holds where the generator put it, off the mooring. A flown hull with no route starts at the spec's
+                // position, its record's unless a scenario's `at` moved it (ScenarioMission), as does a client's.
+                hulls.Add(Placed(EnemyHull with { Position = Mission.EnemyZeppelin?.Position ?? EnemyHull.Position }, InstantActionRuntime.EnemyTeam,
+                    Defence ? Mission.EnemyZeppelin?.Position : null, Mission.EnemyZeppelin));
             }
 
             return hulls;
@@ -344,6 +346,19 @@ public sealed class CareerDirector
 
         var (contract, wingmen) = launch;
         var tunes = TunesOf(spec);
+        Scenario? scenario = null;
+        if (spec.World.CareerSortie?.ScenarioText is { } text)
+        {
+            var read = Scenario.Read(text, ModPlanes.Current);
+            if (read.Scenario == null)
+            {
+                Log.Warn("core", $"career: the test flight's scenario does not load ({string.Join("; ", read.Reasons)}), flying without a sortie");
+                return null;
+            }
+
+            scenario = read.Scenario;
+        }
+
         string world = spec.World.Chapter;
         // B12: a --career-seed= launch hunts the roster ace a fresh career of that seed would.
         var ace = spec.World.CareerSortie?.Ace
@@ -365,7 +380,7 @@ public sealed class CareerDirector
             var harvested = grid != null ? GeneratedSites.From(grid, hulls: chapterSites.Zeppelins) : chapterSites;
             catalogue = grid != null ? harvested : CareerLandSites.Load().OnLand(world, harvested);
             mission = CareerSorties.Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, ace,
-                (DefenceKind)(spec.World.CareerSortie?.Defence?.Kind ?? 0));
+                (DefenceKind)(spec.World.CareerSortie?.Defence?.Kind ?? 0), scenario);
             Log.Info("core", $"career: {(spec.World.GeneratedSeed is { } over ? $"generated {spec.World.GeneratedBiome} {over} over {world}" : world)} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
             if (mission?.Zeppelin is { } moored)
             {
@@ -408,7 +423,9 @@ public sealed class CareerDirector
         }
 
         // A generated stage flies its borrowed chapter, not the contract's world, and the sky reads the weather folder there.
-        var modifiers = ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), tunes);
+        // A scenario flies as authored, as a unique contract does: no rolled weather, night, ambush or bonus.
+        var modifiers = scenario != null ? new ContractModifiers(null, false, false, Array.Empty<BonusObjective>())
+            : ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), tunes);
         int shown = spec.World.CareerSortie?.Shown ?? 0;
         var sky = spec.World.CareerSortie;
         mission = MissionGenerator.WithThirdParties(CareerSorties.Lifted(mission, grid, modifiers.Ambush, contract.TargetFaction),
@@ -429,7 +446,7 @@ public sealed class CareerDirector
         if (contract.Job == JobType.Exhibition)
         {
             mission = UniqueContracts.WithCameras(mission, tunes);
-            Log.Info("core", $"career: the studio's two camera autogyros film {UniqueContracts.PresetOf(contract)?.Name}");
+            Log.Info("core", $"career: the studio's two camera autogyros film {UniqueContracts.NameOf(contract)}");
         }
 
         if (modifiers.DoubleCross)
@@ -440,7 +457,7 @@ public sealed class CareerDirector
 
         // Third parties, the camera plane and a double-cross take the lifted start's height over ground of their own.
         mission = CareerSorties.Lifted(mission, grid, ambush: false);
-        string from = spec.World.CareerSeed is { } flag ? $"--career-seed={flag}" : "the menu";
+        string from = spec.World.CareerSeed is { } flag ? $"--career-seed={flag}" : scenario != null ? $"the test flight of {scenario.Name}" : "the menu";
         Log.Info("core", $"career: {contract.Job} threat {contract.Threat} seed {contract.Seed} from {from}: {mission.Enemies.Count} enemies ({mission.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} in reserve), {mission.Targets.Count} targets, {mission.WingmanSeats} wingmen, start ({mission.PlayerStart.X:0},{mission.PlayerStart.Y:0},{mission.PlayerStart.Z:0}) heading {mission.PlayerHeadingDeg:0}");
         foreach (string line in CareerBriefing.Lines(mission))
         {

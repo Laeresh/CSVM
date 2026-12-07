@@ -400,6 +400,45 @@ public sealed class ModPlanes
         return Entry(archive, at);
     }
 
+    // Every file under a folder, keyed as PathKey does; ScenarioLibrary reads player scenario folders through it.
+    internal static Dictionary<string, string> FolderFiles(string source)
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            AddFile(files, Path.GetRelativePath(source, file), file);
+        }
+
+        return files;
+    }
+
+    // The definition (plane.json, or a scenario's) at the zip's root, or under one top folder, sets the prefix the mod's own files sit under.
+    internal static Dictionary<string, string> ZipFiles(string source, string definition = DefinitionFile)
+    {
+        using var archive = ZipFile.OpenRead(source);
+        var names = archive.Entries.Select(e => e.FullName).Where(n => !n.EndsWith('/') && !n.EndsWith('\\')).ToList();
+        var prefixes = names.Select(PathKey)
+            .Where(n => n == definition || (n.EndsWith("/" + definition, StringComparison.Ordinal) && n.Split('/').Length == 2))
+            .Select(n => n[..^definition.Length])
+            .ToList();
+        if (!prefixes.Contains(string.Empty) && prefixes.Count > 1)
+        {
+            throw new InvalidDataException($"{definition} under several top folders ({string.Join(", ", prefixes)})");
+        }
+
+        string prefix = prefixes.Contains(string.Empty) ? string.Empty : prefixes.FirstOrDefault() ?? string.Empty;
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string name in names)
+        {
+            if (PathKey(name).StartsWith(prefix, StringComparison.Ordinal))
+            {
+                AddFile(files, name[prefix.Length..], name);
+            }
+        }
+
+        return files;
+    }
+
     private static byte[] Entry(ZipArchive archive, string at)
     {
         using var stream = archive.GetEntry(at)!.Open();
@@ -717,44 +756,6 @@ public sealed class ModPlanes
         StockAirframes.IdOf(Text(field)) is { } stock
             ? StockAirframes.Nodes[stock]
             : throw new InvalidDataException($"{field.Name} {Text(field)} is not a stock airframe node ({string.Join(", ", StockAirframes.Nodes)})");
-
-    private static Dictionary<string, string> FolderFiles(string source)
-    {
-        var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
-        {
-            AddFile(files, Path.GetRelativePath(source, file), file);
-        }
-
-        return files;
-    }
-
-    // plane.json at the zip's root, or under one top folder, sets the prefix the mod's own files sit under.
-    private static Dictionary<string, string> ZipFiles(string source)
-    {
-        using var archive = ZipFile.OpenRead(source);
-        var names = archive.Entries.Select(e => e.FullName).Where(n => !n.EndsWith('/') && !n.EndsWith('\\')).ToList();
-        var prefixes = names.Select(PathKey)
-            .Where(n => n == DefinitionFile || (n.EndsWith("/" + DefinitionFile, StringComparison.Ordinal) && n.Split('/').Length == 2))
-            .Select(n => n[..^DefinitionFile.Length])
-            .ToList();
-        if (!prefixes.Contains(string.Empty) && prefixes.Count > 1)
-        {
-            throw new InvalidDataException($"{DefinitionFile} under several top folders ({string.Join(", ", prefixes)})");
-        }
-
-        string prefix = prefixes.Contains(string.Empty) ? string.Empty : prefixes.FirstOrDefault() ?? string.Empty;
-        var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string name in names)
-        {
-            if (PathKey(name).StartsWith(prefix, StringComparison.Ordinal))
-            {
-                AddFile(files, name[prefix.Length..], name);
-            }
-        }
-
-        return files;
-    }
 
     // ponytail: dot files (.DS_Store, .git) are left out so a copy's hidden files never split the hash; other OS litter still does.
     private static void AddFile(Dictionary<string, string> files, string relative, string at)

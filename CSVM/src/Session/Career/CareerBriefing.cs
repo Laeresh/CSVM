@@ -24,7 +24,7 @@ public static class CareerBriefing
         float bearing = Bearing(to);
         float km = new Vector2(to.X, to.Z).Length() / 1000f;
         int first = spec.Enemies.Count(e => e.Wave == EnemyWave.Initial);
-        int reserve = spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve);
+        int reserve = spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve && e.Stage == 0);
         var tunes = CareerTunes.Default;
         string ace = spec.Ace is { } rolled
             ? Inv($"The ace {rolled.Name} flies a {Mech3.InstantAction.Airframes[rolled.Airframe].Name} in {rolled.Militia} paint")
@@ -118,6 +118,12 @@ public static class CareerBriefing
             {
                 lines.Add(Inv($"Zones: {spec.Waypoints.Count}."));
             }
+        }
+
+        // An authored scenario's name, then its author's briefing a line each, as written.
+        if (spec.Scenario is { } scenario)
+        {
+            lines.InsertRange(1, scenario.Briefing.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Prepend(scenario.Name));
         }
 
         lines.AddRange(spec.Objectives.Select(o => $"{(o.Primary ? "Primary" : "Secondary")}: {Objective(o)}."));

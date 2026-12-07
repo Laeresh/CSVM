@@ -46,7 +46,7 @@ public enum ThirdParty
     Ally,
 }
 
-/// <summary>What releases the reserve wave.</summary>
+/// <summary>What releases the reserve wave, and each later stage of it (<see cref="EnemyFlight.Stage"/>) counted from the stage before.</summary>
 public enum ReserveTrigger
 {
     /// <summary>A delay after the start, <see cref="MissionSpec.ReserveDelaySeconds"/>.</summary>
@@ -120,8 +120,8 @@ public enum SkillTier
     Ace,
 }
 
-/// <summary>One enemy aircraft: its stock airframe id, its pilot's skill, its start and heading,
-/// its patrol route if any, its wave and its cost. The <see cref="Ace"/> flag
+/// <summary>One enemy aircraft: its airframe, skill, start, heading, patrol route if any,
+/// wave (a reserve's <see cref="Stage"/>, B12) and cost. The <see cref="Ace"/> flag
 /// marks the one flown by <see cref="MissionSpec.Ace"/>, or in a third party by <see cref="MissionSpec.RivalAce"/>. It flies on engine team <see cref="Team"/>
 /// in <see cref="Faction"/>'s livery and planes, null for the contract's target. A third
 /// party's flight, its <see cref="Party"/> named, joins <see cref="Arrives"/> seconds in, 0 at the start. <see cref="Rebel"/> (B16) is the index
@@ -131,7 +131,8 @@ public enum SkillTier
 public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value, bool Ace = false,
     int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false, int Leg = -1,
     string? Livery = null, // A unique contract's wave paints in its own militia's livery, over the sortie's.
-    ThirdParty? Party = null, int Net = -1);
+    ThirdParty? Party = null, int Net = -1, int Stage = 0,
+    Mech3.AiSkillVector? Stats = null); // B13: a scenario flight's own ratings, flown over Skill's; Skill is then the nearest tier, for value.
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
 /// finds the height and refuses a point the built world rejects. <see cref="Site"/> is the strike site it stands at, 0 for the first.</summary>
@@ -248,6 +249,9 @@ public sealed record MissionSpec
 
     /// <summary>A unique contract's Instant Action preset (<see cref="Contract.Preset"/>), which the briefing names; null otherwise.</summary>
     public int? Preset { get; init; }
+
+    /// <summary>The authored scenario the sortie flies (<see cref="ScenarioMission"/>), whose name and briefing the briefing shows; null for a preset and a generated contract.</summary>
+    public Scenario? Scenario { get; init; }
 
     /// <summary>A base defence met on the way with no zeppelin, <see cref="DefenceKind.Crossing"/> (C21) or
     /// <see cref="DefenceKind.Overland"/> (C22); null on every other sortie. The briefing reads it.</summary>

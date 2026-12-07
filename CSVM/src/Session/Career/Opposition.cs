@@ -51,6 +51,9 @@ internal sealed class Opposition
     // B13: the sim second the double-cross turned, null until then.
     private float? _crossAt;
 
+    // B12: the last released reserve stage's sim second, targets destroyed and alerts, from which the next stage's trigger counts.
+    private (float At, int Targets, int Alerts) _stageJoined;
+
     // The last waypoint patrol leg whose group has been released; the first leg's flies from the start.
     private int _legsReleased;
 
@@ -82,8 +85,11 @@ internal sealed class Opposition
     /// <summary>What each enemy carried at its down, in the order they fell.</summary>
     internal IReadOnlyList<EnemyDown> EnemyDowns => _enemyDowns;
 
-    /// <summary>Whether the reserve wave has been released.</summary>
-    internal bool ReserveReleased { get; private set; }
+    /// <summary>Whether the reserve wave, its first stage, has been released.</summary>
+    internal bool ReserveReleased => StagesReleased > 0;
+
+    /// <summary>How many of the reserve's stages (<see cref="EnemyFlight.Stage"/>, B12) have been released.</summary>
+    internal int StagesReleased { get; private set; }
 
     /// <summary>Whether the contract's ambush wave has been released; false on a sortie without one.</summary>
     internal bool AmbushReleased { get; private set; }
@@ -99,6 +105,9 @@ internal sealed class Opposition
 
     /// <summary>Whether the studio's camera plane still flies (B16); false on a sortie without one.</summary>
     internal bool CameraFlying => _third.Any(t => t.Flight.Camera && !_down.Contains(t.Aircraft));
+    /// <summary>The sites the sortie was generated over.</summary>
+    internal SiteCatalogue Catalogue => _catalogue;
+
     /// <summary>Every route of the sortie's catalogue as the net a follower walks, for the AI net overlay.</summary>
     internal IReadOnlyList<AiNet> Nets => _catalogue.Routes.Select(NetOf).ToList();
 
@@ -110,6 +119,17 @@ internal sealed class Opposition
 
     // The trip event's hunters fly every raider as a bounty hunter.
     private bool HuntersEvent => _director.Contract.Event == EventSortieKind.Hunters;
+
+    /// <summary>The flat rating every slot of a tier's pilot takes before <see cref="DifficultyOf"/> shifts it.</summary>
+    internal static int RatingOf(SkillTier skill) => 3 + (2 * (int)skill);
+
+    // Skill onto the three difficulty tiers: the two lowest fly the shipped default.
+    internal static int DifficultyOf(SkillTier skill) => skill switch
+    {
+        SkillTier.Ace => Difficulty.Hardest,
+        SkillTier.Veteran => Difficulty.Hard,
+        _ => Difficulty.Normal,
+    };
 
     // A route as the plain net a follower walks; its volumes stay the actor's own.
     internal static AiNet NetOf(RouteSite route) => new()
@@ -140,10 +160,10 @@ internal sealed class Opposition
             SpawnEnemy(inputs, flight, flight.Livery is { } wave ? liveries[wave] : livery);
         }
 
-        // B11: each third party in its own faction's livery, shipped skins for none.
+        // B11: each third party in its own faction's livery, shipped skins for none; a scenario's allied flight in its militia's.
         foreach (var flight in _director.Mission.ThirdParties)
         {
-            string? own = Factions.Shipped.Of(flight.Faction)?.Livery;
+            string? own = flight.Livery ?? Factions.Shipped.Of(flight.Faction)?.Livery;
             if (own != null && !liveries.ContainsKey(own))
             {
                 liveries[own] = MilitiaScheme(inputs, own);
@@ -261,7 +281,10 @@ internal sealed class Opposition
             ReleaseLeg(++_legsReleased);
         }
 
-        if (!ReserveReleased && ReserveDue())
+        // Stage 0 is released even with no plane in it, as the one reserve always was; a later stage exists only with planes.
+        int stages = 1 + _enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve).Select(e => e.Flight.Stage).DefaultIfEmpty().Max();
+        if (StagesReleased < stages && CareerSorties.StageDue(_director.Mission, StagesReleased, _enemies.Select(e => (e.Flight, _down.Contains(e.Aircraft))).ToList(),
+            _stageJoined, _elapsed(), TargetsDown(), _director.Site.Alerts))
         {
             ReleaseReserve();
         }
@@ -343,14 +366,6 @@ internal sealed class Opposition
         };
     }
 
-    // Skill onto the three difficulty tiers: the two lowest fly the shipped default.
-    private static int DifficultyOf(SkillTier skill) => skill switch
-    {
-        SkillTier.Ace => Difficulty.Hardest,
-        SkillTier.Veteran => Difficulty.Hard,
-        _ => Difficulty.Normal,
-    };
-
     // A raider's stock guns with every pylon on the tunes' ordnance. Only a DAMAGES_ZEPPELIN round
     // reaches a gas bag (ZeppelinDamage), and a stock fit could never bring the hull down.
     private static LoadoutChoice RaiderFit()
@@ -421,14 +436,15 @@ internal sealed class Opposition
         }
 
         bool third = flight.Wave is EnemyWave.Third or EnemyWave.DoubleCross;
-        int rating = 3 + (2 * (int)flight.Skill);
+        // B13: a flight rated by stats flies them unshifted (Hard is the unscaled tier), an unset one at the airframe's def.
+        int rating = flight.Stats is { } stats ? InstantActionRuntime.RepresentativeRating(stats) : RatingOf(flight.Skill);
         var ace = AceOf(flight);
         var scheme = ace == null ? livery : MilitiaScheme(inputs, ace.Militia);
-        var skills = ace?.Stats(CareerTunes.Default);
+        var skills = flight.Stats ?? ace?.Stats(CareerTunes.Default);
         var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(flight.Airframe), flight.Position,
             flight.Position + start.Forward, pilot, scheme, flight.Team,
             Inert: third ? flight.Arrives > 0f || flight.Wave == EnemyWave.DoubleCross : flight.Wave != EnemyWave.Initial || flight.Leg > 0, ShippedSkins: scheme == null, AttackRating: rating,
-            Difficulty: DifficultyOf(flight.Skill), Fit: third ? null : Raid ? RaiderFit() : _director.Duel ? GunsOnlyFit() : null,
+            Difficulty: flight.Stats != null ? Difficulty.Hard : DifficultyOf(flight.Skill), Fit: third ? null : Raid ? RaiderFit() : _director.Duel ? GunsOnlyFit() : null,
             RosterSkills: skills, PilotName: ace?.Name, Ace: ace != null, ObjectiveMarker: ace != null && !third));
         if (ai == null)
         {
@@ -616,29 +632,24 @@ internal sealed class Opposition
         return down;
     }
 
-    private bool ReserveDue()
-    {
-        var first = _enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).ToList();
-        int down = first.Count(e => _down.Contains(e.Aircraft));
-        // A ground defence's site is the client's: a building of it down is no strike target's.
-        return CareerSorties.ReserveDue(_director.Mission, _elapsed(), first.Count > 0 && down == first.Count,
-            !_director.GroundDefence && _director.Site.Targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed), first.Count > 0 && down * 2 >= first.Count,
-            _director.Site.Alerts > 0);
-    }
+    // A ground defence's site is the client's: a building of it down is no strike target's.
+    private int TargetsDown() =>
+        _director.GroundDefence ? 0 : _director.Site.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed);
 
-    // The reserve was built inert at its spec position; activation brings it in from there, the
+    // The reserve's next stage was built inert at its spec position. Activation brings it in from there, the
     // way Instant Action brings in a parked wave.
     private void ReleaseReserve()
     {
-        ReserveReleased = true;
+        int stage = StagesReleased++;
+        _stageJoined = (_elapsed(), TargetsDown(), _director.Site.Alerts);
         int released = 0;
-        foreach (var (flight, aircraft) in _enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve))
+        foreach (var (flight, aircraft) in _enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve && e.Flight.Stage == stage))
         {
             aircraft.Activate(flight.Position, flight.Position + new SpawnPoint(flight.Position, flight.HeadingDeg).Forward);
             released++;
         }
 
-        Log.Info("core", $"career: reserve released after {_elapsed():0.0} s ({_director.Mission.ReserveTrigger}), {released} aircraft");
+        Log.Info("core", $"career: reserve {(stage == 0 ? string.Empty : $"stage {stage} ")}released after {_elapsed():0.0} s ({_director.Mission.ReserveTrigger}), {released} aircraft");
         if (released > 0)
         {
             _post("ENEMY RESERVE INBOUND");

@@ -46,6 +46,21 @@ public class GroundPlacerTests
     }
 
     [Fact]
+    public void EveryTargetDropped_TriesAgainFromTheNearestFallbackGround()
+    {
+        // Sea everywhere but east of x = 5000; a scenario's depot placed at the origin stands on the nearest candidate instead.
+        var ground = new Ground((x, z) => 3f) { Water = (x, z) => x < 5000f };
+        var fallback = new[] { new GroundCandidate(9000f, 0f, 300f, "far"), new GroundCandidate(6000f, 100f, 300f, "near") };
+        var result = GroundPlacer.Place(Spec(("supply_dump", 0f, 0f), ("flak_battery", 0f, 0f)), ground, fallback: fallback);
+
+        var placed = Assert.Single(result.Placed);
+        Assert.Equal(new Vector3(6000f, 3f, 100f), placed.Position);
+        Assert.Single(result.Dropped, d => d.Prefab == "flak_battery");
+        Assert.False(result.NoTargets);
+        Assert.Empty(GroundPlacer.Place(Spec(("supply_dump", 0f, 0f)), ground).Placed);
+    }
+
+    [Fact]
     public void OffTheWorld_DropsTheTarget()
     {
         var ground = new Ground((x, z) => 0f) { Edge = 100f };

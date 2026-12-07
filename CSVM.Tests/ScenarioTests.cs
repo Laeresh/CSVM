@@ -1,0 +1,214 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using CSVM.Mech3;
+using CSVM.Session.Career;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>The scenario file: a written scenario reads back the same, and every fault of a hand-made file is refused by name.</summary>
+[Trait("Tier", "Quick")]
+public class ScenarioTests
+{
+    // Every field set: a biome's seed, open and fixed seats, stats with a gap, a named ace, all three zeppelins and a delay.
+    private static readonly Scenario Full = new(
+        "Swan's \"Last\" <b>Stand</b>", "plains", 1357640977, JobType.Strike, "Line one.\nLine two.", ScenarioPlacement.Here,
+        "Fury", new string?[] { null, "Brigand" },
+        new[]
+        {
+            new ScenarioMarker(ScenarioMarkerKind.Start, -6144.5, 812, Heading: 270, Height: 600), new ScenarioMarker(ScenarioMarkerKind.Target, -5000, 1200.25),
+            new ScenarioMarker(ScenarioMarkerKind.Target, -5100, 1300, MissionGenerator.FlakPrefab), new ScenarioMarker(ScenarioMarkerKind.Entry, -8000, 0, Heading: 90, Height: 900, Wave: 2),
+        },
+        new[]
+        {
+            new ScenarioFlight("Kestrel", 4, "Medusa", 1, SkillTier.Veteran, null),
+            new ScenarioFlight("Fury", 1, "Black Swan", 2, null, new AiSkillVector { DareDevil = 9, DeadEye = 0, Constitution = 5 }, true, "MSG_BSWAN_NAME"),
+            new ScenarioFlight("Devastator", 2, null, 3, SkillTier.Rookie, null, true),
+        },
+        ReserveTrigger.TimeElapsed, 90, new ScenarioZeppelin("military", (-7000, 900)),
+        new[] { new ScenarioFlight("Peacemaker", 2, "British", 1, SkillTier.Ace, null) }, new ScenarioZeppelin(null, null),
+        new ScenarioZeppelin(null, (-6000, 800)));
+
+    public static IEnumerable<object[]> Faults() => new (string Fault, Action<JsonObject> Edit)[]
+    {
+        ("world.map: unknown map \"C9\"", o => o["world"] = new JsonObject { ["map"] = "C9" }),
+        ("job: unknown job \"Heist\"", o => o["job"] = "Heist"),
+        ("job: unknown job \"AirRace\"", o => o["job"] = "AirRace"),
+        ("enemies.flights: a later wave needs a wave 1 before it", o => Flight(o)["wave"] = 2),
+        ("enemies.laterWavesJoinWhen: only a smuggling run raises an alert", o => o["enemies"]!["laterWavesJoinWhen"] = "Alert"),
+        ("enemies.laterWavesJoinWhen: only a strike has targets to destroy", o => (o["job"], o["enemies"]!["laterWavesJoinWhen"]) = ("Patrol", "FirstTargetDestroyed")),
+        ("enemies.flights[0].plane: unknown plane \"Spitfire\", no stock plane or installed plane mod", o => Flight(o)["plane"] = "Spitfire"),
+        ("gang.captainPlane: unknown plane \"Spitfire\", no stock plane or installed plane mod", o => o["gang"]!["captainPlane"] = "Spitfire"),
+        ("enemies.flights[0].militia: unknown militia \"Luftwaffe\"", o => Flight(o)["militia"] = "Luftwaffe"),
+        ("enemies.flights[0].plane: Medusa flies no \"Fury\"", o => Flight(o)["plane"] = "Fury"),
+        ("markers[0].kind: missing", o => Marker(o).Remove("kind")),
+        ("markers[0].x: missing", o => Marker(o).Remove("x")),
+        ("markers[0].kind: unknown kind \"bunker\"", o => Marker(o)["kind"] = "bunker"),
+        ("enemies.flights[1].stats.dareDevil: a whole number from 0 to 9 expected", o => Flight(o, 1)["stats"]!["dareDevil"] = 10),
+        ("enemies.flights[1].stats.deadEye: a whole number from 0 to 9 expected", o => Flight(o, 1)["stats"]!["deadEye"] = -1),
+        ("enemies.flights[0]: give one of skill and stats", o => Flight(o)["stats"] = new JsonObject()),
+        ("enemies.flights[0]: give one of skill and stats", o => Flight(o).Remove("skill")),
+        ("color: unknown key", o => o["color"] = "red"),
+        ("enemies.flights[0].livery: unknown key", o => Flight(o)["livery"] = "red"),
+        ("threat: unknown key", o => o["threat"] = 5),
+        ("fee: unknown key", o => o["fee"] = 100_000),
+        ("standing: unknown key", o => o["standing"] = new JsonObject { ["Medusa"] = 50 }),
+        ("enemies.fee: unknown key", o => o["enemies"]!["fee"] = 1),
+        ("name: 81 characters, at most 80", o => o["name"] = new string('n', 81)),
+        ("briefing: 4001 characters, at most 4000", o => o["briefing"] = new string('b', 4001)),
+        ("enemies.flights[1].ace: 61 characters, at most 60", o => Flight(o, 1)["ace"] = new string('a', 61)),
+        ("name: blank", o => o["name"] = "   "),
+        ("name: holds a control character", o => o["name"] = "a\nb"),
+        ("enemies.flights[0].count: a whole number from 1 to 8 expected", o => Flight(o)["count"] = 9),
+        ("enemies.flights[0].count: a whole number from 1 to 8 expected", o => Flight(o)["count"] = 1.5),
+        ("enemies.flights[0].wave: a whole number from 1 to 4 expected", o => Flight(o)["wave"] = 5),
+        ("gang.wingmanSeats: 4 entries, at most 3", o => o["gang"]!["wingmanSeats"] = new JsonArray(null, null, null, null)),
+        ("markers: 65 entries, at most 64", o => o["markers"] = new JsonArray(Enumerable.Range(0, 65).Select(_ => (JsonNode)new JsonObject { ["kind"] = "waypoint", ["x"] = 0, ["z"] = 0 }).ToArray())),
+        ("markers[0].x: a number from -100000 to 100000 expected", o => Marker(o)["x"] = 1e6),
+        ("world.seed: a generated world needs a seed", o => o["world"] = new JsonObject { ["map"] = "plains" }),
+        ("world.seed: a chapter's world takes no seed", o => o["world"] = new JsonObject { ["map"] = "C2", ["seed"] = 4 }),
+        ("enemies.delaySeconds: a delay only goes with TimeElapsed", o => o["enemies"]!["laterWavesJoinWhen"] = "HalfFirstWaveDown"),
+        ("enemies.delaySeconds: TimeElapsed needs a delay", o => ((JsonObject)o["enemies"]!).Remove("delaySeconds")),
+        ("enemies.zeppelin.type: unknown type \"pleasure\"", o => o["enemies"]!["zeppelin"]!["type"] = "pleasure"),
+        ("name: missing", o => o.Remove("name")),
+        ("job: text expected, number found", o => o["job"] = 3),
+        ("gang.wingmanSeats: a duel has no wingmen", o => o["job"] = "Duel"),
+        ("allies: a duel has no allies", o => o["job"] = "Duel"),
+        ("gangZeppelin: a duel has no zeppelin", o => o["job"] = "Duel"),
+        ("allies.flights[0].wave: allies fly from the start, wave 1", o => o["allies"]!["flights"]![0]!["wave"] = 2),
+        ("allies.flights[0].ace: an allied flight has no ace", o => o["allies"]!["flights"]![0]!["ace"] = true),
+
+        // B15: target ids, headings, heights and entry waves, and the marker kinds each job reads.
+        ("markers[1].id: unknown target id \"hangar\"", o => Marker(o, 1)["id"] = "hangar"),
+        ("markers[0].heading: a whole number from 0 to 359 expected", o => Marker(o)["heading"] = 360),
+        ("markers[0].height: a whole number from 50 to 5000 expected", o => Marker(o)["height"] = 49),
+        ("markers[3].height: a whole number from 50 to 5000 expected", o => Marker(o, 3)["height"] = 5001),
+        ("markers[3].wave: a whole number from 1 to 4 expected", o => Marker(o, 3)["wave"] = 5),
+        ("markers[3].wave: no enemy flight flies wave 4", o => Marker(o, 3)["wave"] = 4),
+        ("markers[0].id: unknown key", o => Marker(o)["id"] = "supply_dump"),
+        ("markers[0].wave: unknown key", o => Marker(o)["wave"] = 1),
+        ("markers[1].heading: unknown key", o => Marker(o, 1)["heading"] = 0),
+        ("markers[0]: a Strike reads no waypoint marker", o => o["markers"]![0] = new JsonObject { ["kind"] = "waypoint", ["x"] = 0, ["z"] = 0 }),
+        ("markers[1]: a GroundDefence reads no target marker", o => o["job"] = "GroundDefence"),
+        ("markers[3]: a Duel reads no entry marker", o => o["job"] = "Duel"),
+        ("markers[1]: a second start marker", o => o["markers"]![1] = new JsonObject { ["kind"] = "start", ["x"] = 0, ["z"] = 0 }),
+        ("markers[3]: a second entry for wave 2", o => o["markers"]![1] = new JsonObject { ["kind"] = "entry", ["x"] = 0, ["z"] = 0, ["wave"] = 2 }),
+        ("markers: a strike's placed targets need one that is not flak", o => Marker(o, 1)["id"] = MissionGenerator.FlakPrefab),
+    }.Select(f => new object[] { f.Fault, f.Edit });
+
+    [Fact]
+    public void AWrittenScenario_ReadsBackTheSame()
+    {
+        var chapter = Full with { Map = "C1B", Seed = null, Placement = ScenarioPlacement.Generated, Markers = Array.Empty<ScenarioMarker>(), DelaySeconds = null, LaterWavesJoinWhen = ReserveTrigger.Alert, Job = JobType.Smuggling };
+        foreach (var scenario in new[] { Full, chapter })
+        {
+            string written = scenario.Write();
+            var read = Scenario.Read(written);
+            Assert.Empty(read.Reasons);
+            Assert.Equal(written, read.Scenario!.Write());
+            Assert.Equal(scenario.Name, read.Scenario.Name);
+        }
+    }
+
+    [Fact]
+    public void ANewerFormat_IsTheOneReason()
+    {
+        var o = Json();
+        o["format"] = 2;
+        o["job"] = "Heist";
+        Assert.Equal(new[] { "format 2 is newer than this build" }, Scenario.Read(o.ToJsonString()).Reasons);
+        o["format"] = 0;
+        Assert.Equal(new[] { "format 0 is unknown" }, Scenario.Read(o.ToJsonString()).Reasons);
+        o.Remove("format");
+        Assert.Equal(new[] { "format: missing or not a whole number" }, Scenario.Read(o.ToJsonString()).Reasons);
+        Assert.StartsWith("not JSON", Scenario.Read("{").Reasons.Single(), StringComparison.Ordinal);
+        Assert.Single(Scenario.Read("[]").Reasons);
+    }
+
+    [Theory]
+    [MemberData(nameof(Faults))]
+    public void AFault_IsRefusedByName(string fault, Action<JsonObject> edit)
+    {
+        var o = Json();
+        edit(o);
+        var read = Scenario.Read(o.ToJsonString());
+        Assert.Null(read.Scenario);
+        Assert.Contains(fault, read.Reasons);
+    }
+
+    [Theory]
+    [InlineData("{\"format\":1,\"\\ud800\":1}")]
+    [InlineData("{\"format\":1,\"name\":\"\\ud800\"}")]
+    public void TextNetCannotRead_IsRefused_NotThrown(string json)
+    {
+        var read = Scenario.Read(json);
+        Assert.Null(read.Scenario);
+        Assert.StartsWith("not readable text", Assert.Single(read.Reasons));
+    }
+
+    [Fact]
+    public void AFileOfManyFaults_ReportsTheFirstFew_AndCountsTheRest()
+    {
+        var o = Json();
+        for (int i = 0; i < Scenario.MaxReasons + 10; i++)
+        {
+            o[$"junk{i}"] = 1;
+        }
+
+        var reasons = Scenario.Read(o.ToJsonString()).Reasons;
+        Assert.Equal(Scenario.MaxReasons + 1, reasons.Count);
+        Assert.Equal("and 10 more", reasons[^1]);
+    }
+
+    [Fact]
+    public void EveryFault_IsNamed_AndProseKeysAreSkipped()
+    {
+        var o = Json();
+        o["_note"] = "prose";
+        Assert.Empty(Scenario.Read(o.ToJsonString()).Reasons);
+        o["job"] = "Heist";
+        Flight(o)["plane"] = "Spitfire";
+        o["fee"] = 1;
+        Assert.Equal(3, Scenario.Read(o.ToJsonString()).Reasons.Count);
+    }
+
+    [Fact]
+    public void EveryPreset_ConvertsAndReadsBackTheSame()
+    {
+        Assert.Equal(19, Mech3.InstantAction.Presets.Count);
+        foreach (var preset in Mech3.InstantAction.Presets)
+        {
+            var scenario = UniqueContracts.ScenarioOf(preset);
+            string written = scenario.Write();
+            var read = Scenario.Read(written);
+            Assert.True(read.Reasons.Count == 0, $"{preset.Name}: {string.Join("; ", read.Reasons)}");
+            Assert.Equal(written, read.Scenario!.Write());
+            Assert.Equal(UniqueContracts.JobOf(preset), scenario.Job);
+            Assert.Equal(Math.Min(preset.NumWingmen, MissionGenerator.MaxWingmen), scenario.WingmanSeats.Count);
+            Assert.Equal(preset.Waves.Sum(w => w.Count), scenario.Enemies.Sum(f => f.Count));
+            Assert.Equal(scenario.Job == JobType.ZeppelinAssault, scenario.EnemyZeppelin != null);
+        }
+
+        // Four wingmen fly as the career's three open seats; a duel names no flight, so the generator rolls its ace.
+        var gemini = UniqueContracts.ScenarioOf(Mech3.InstantAction.Presets.Single(p => p.Name == "Death of the Gemini"));
+        Assert.Equal(new string?[] { null, null, null }, gemini.WingmanSeats);
+        Assert.Empty(UniqueContracts.ScenarioOf(Mech3.InstantAction.Presets.Single(p => p.Name == "Two to Tango")).Enemies);
+        Assert.Equal(new[] { 1, 2, 3 }, UniqueContracts.ScenarioOf(Mech3.InstantAction.Presets.Single(p => p.Name == "From Russia with Hate")).Enemies.Select(f => f.Wave));
+    }
+
+    [Fact]
+    public void EveryMap_IsAChapterOrABiome()
+    {
+        Assert.Contains("C5", Scenario.Maps);
+        Assert.Contains("appalachia", Scenario.Maps);
+        Assert.Equal(8 + BiomeProfile.Known.Count, Scenario.Maps.Count);
+    }
+
+    private static JsonObject Json() => JsonNode.Parse(Full.Write())!.AsObject();
+
+    private static JsonObject Flight(JsonObject o, int i = 0) => o["enemies"]!["flights"]![i]!.AsObject();
+
+    private static JsonObject Marker(JsonObject o, int i = 0) => o["markers"]![i]!.AsObject();
+}

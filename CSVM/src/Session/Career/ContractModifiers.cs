@@ -174,7 +174,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     public static ContractModifiers Roll(Contract contract, CareerWeather weather, CareerTunes tunes)
     {
         // A unique contract flies its preset as set up, with no weather, night, ambush or bonus.
-        if (contract.Preset != null)
+        if (contract.Unique)
         {
             return new ContractModifiers(null, false, false, Array.Empty<BonusObjective>());
         }

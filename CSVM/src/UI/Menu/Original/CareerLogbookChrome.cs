@@ -174,6 +174,11 @@ internal sealed class CareerLogbookChrome
 
     internal static float DetailSize { get; } = ChromeType.Size(ChromeSize.Caption);
 
+    /// <summary>The plaque's look for a Godot button drawn as one, the scenario editor's. It gives the art file, its height and
+    /// unstretched end in authored pixels, the word's ink live and off, and the art's tint while off.</summary>
+    internal static (string Art, float Height, float Cap, BoardTint Ink, BoardTint Off, BoardTint OffTint) PlaqueLook =>
+        (ArtPath("plaque"), PlaqueArtHeight, PlaqueCap, PlaqueInk, PlaqueOff, PlaqueOffTint);
+
     /// <summary>Where a page's writing starts: the left page's, or the right's.</summary>
     public static float TextX(bool right) => (right ? RightPageX : LeftPageX) + PageInset;
 
