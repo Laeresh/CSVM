@@ -1,0 +1,625 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using CSVM.Extraction;
+using CSVM.Mech3;
+
+namespace CSVM.Session.Career;
+
+/// <summary>Whether a scenario's markers place its sortie, or the generator places it as it places a contract's.</summary>
+public enum ScenarioPlacement
+{
+    Here,
+    Generated,
+}
+
+/// <summary>What a scenario marker stands for on its world's ground.</summary>
+public enum ScenarioMarkerKind
+{
+    Start,
+    Entry,
+    Target,
+    Asset,
+    Waypoint,
+    Checkpoint,
+    Drop,
+}
+
+/// <summary>A reading of a scenario file: the scenario, or null and every reason it was refused.</summary>
+public readonly record struct ScenarioRead(Scenario? Scenario, IReadOnlyList<string> Reasons);
+
+/// <summary>One placed marker: its kind and its world position in metres, Godot axes.</summary>
+public sealed record ScenarioMarker(ScenarioMarkerKind Kind, double X, double Z);
+
+/// <summary>A zeppelin in a scenario's air: an enemy hull's <see cref="Scenario.ZeppelinTypes"/> type, and where it
+/// starts, null for the generator's place.</summary>
+public sealed record ScenarioZeppelin(string? Type, (double X, double Z)? At);
+
+/// <summary>One flight of a scenario: a count of planes of a stock airframe by its Instant Action name.
+/// The militia is who they fly for, null for none, and the wave is 1 to 4. The pilots rate by a tier or by
+/// <see cref="Stats"/>, never both; a rating the vector leaves null is the airframe's own. An ace flight may name its ace.</summary>
+public sealed record ScenarioFlight(string Plane, int Count, string? Militia, int Wave, SkillTier? Skill, AiSkillVector? Stats, bool Ace = false, string? AceName = null);
+
+/// <summary>
+/// An authored mission as a <c>format: 1</c> scenario file holds it: a chapter's ground or a biome at a seed, and the job.
+/// It also holds the briefing, markers, enemy and allied flights, zeppelins and the gang's seats. A null seat plane is the
+/// player's pick at the flight check. The reader names each fault of an untrusted file; the writer's output reads back the same. ⚠ Do not add a field that pays,
+/// prices or moves standing; the career computes those. Format: docs/formats/scenarios.md.
+/// </summary>
+public sealed record Scenario(
+    string Name,
+    string Map,
+    int? Seed,
+    JobType Job,
+    string Briefing,
+    ScenarioPlacement Placement,
+    string? CaptainPlane,
+    IReadOnlyList<string?> WingmanSeats,
+    IReadOnlyList<ScenarioMarker> Markers,
+    IReadOnlyList<ScenarioFlight> Enemies,
+    ReserveTrigger LaterWavesJoinWhen,
+    int? DelaySeconds,
+    ScenarioZeppelin? EnemyZeppelin,
+    IReadOnlyList<ScenarioFlight> Allies,
+    ScenarioZeppelin? AllyZeppelin,
+    ScenarioZeppelin? GangZeppelin)
+{
+    /// <summary>The file format this build reads and writes.</summary>
+    public const int Format = 1;
+
+    /// <summary>The longest name, briefing and ace name, in UTF-16 units.</summary>
+    public const int MaxName = 80, MaxBriefing = 4000, MaxAceName = 60;
+
+    /// <summary>The most markers, and the most flights a side.</summary>
+    public const int MaxMarkers = 64, MaxFlights = 16;
+
+    /// <summary>The most planes in a flight, and the last wave.</summary>
+    public const int MaxCount = 8, MaxWave = 4;
+
+    /// <summary>The longest <see cref="DelaySeconds"/>, and the furthest a position lies from the origin on either axis, in metres.</summary>
+    public const int MaxDelaySeconds = 3600, MaxCoordinate = 100_000;
+
+    /// <summary>The jobs a scenario may fly: every board job but the air race and the rescue.</summary>
+    public static readonly IReadOnlyList<JobType> Jobs = new[]
+    {
+        JobType.Patrol, JobType.Strike, JobType.GroundDefence, JobType.Defence, JobType.ClientDefence, JobType.Escort,
+        JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Bounty, JobType.Duel, JobType.Recon, JobType.Smuggling, JobType.Exhibition,
+    };
+
+    /// <summary>The types an enemy zeppelin may name.</summary>
+    public static readonly IReadOnlyList<string> ZeppelinTypes = new[] { "cargo", "passenger", "military" };
+
+    private static readonly string[] RatingKeys =
+        { "dareDevil", "naturalTouch", "sixthSense", "deadEye", "quickDraw", "steadyHand", "stunRecovery", "talker", "constitution" };
+
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>The worlds a scenario may name: every chapter, then every generated biome.</summary>
+    public static IReadOnlyList<string> Maps => ZbdManifest.Chapters.Select(c => c.Chapter).Concat(BiomeProfile.Known).ToList();
+
+    /// <summary>Reads a scenario file. A <c>format</c> other than 1 is the one reason given; otherwise every
+    /// fault is named by its path. A key starting with <c>_</c> is prose and skipped; any other unknown key is a fault.</summary>
+    public static ScenarioRead Read(string json)
+    {
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(json ?? string.Empty);
+        }
+        catch (JsonException e)
+        {
+            return Refused($"not JSON: {e.Message}");
+        }
+
+        using (doc)
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return Refused("not a scenario: the file is no object");
+            }
+
+            if (!root.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.Number || !format.TryGetInt32(out int f))
+            {
+                return Refused("format: missing or not a whole number");
+            }
+
+            if (f != Format)
+            {
+                return Refused(f > Format ? $"format {f} is newer than this build" : $"format {f} is unknown");
+            }
+
+            var r = new Reader();
+            var s = r.Scenario(root);
+            return r.Reasons.Count == 0 ? new ScenarioRead(s, Array.Empty<string>()) : new ScenarioRead(null, r.Reasons);
+        }
+    }
+
+    /// <summary>The scenario as a <c>format: 1</c> file, indented.</summary>
+    public string Write()
+    {
+        var o = new JsonObject
+        {
+            ["format"] = Format,
+            ["name"] = Name,
+            ["world"] = Seed is { } seed ? new JsonObject { ["map"] = Map, ["seed"] = seed } : new JsonObject { ["map"] = Map },
+            ["job"] = Job.ToString(),
+            ["briefing"] = Briefing,
+            ["placement"] = Lower(Placement),
+            ["gang"] = new JsonObject
+            {
+                ["captainPlane"] = CaptainPlane,
+                ["wingmanSeats"] = new JsonArray(WingmanSeats.Select(p => (JsonNode?)p).ToArray()),
+            },
+            ["markers"] = new JsonArray(Markers.Select(m => (JsonNode)new JsonObject { ["kind"] = Lower(m.Kind), ["x"] = m.X, ["z"] = m.Z }).ToArray()),
+            ["enemies"] = new JsonObject
+            {
+                ["flights"] = Flights(Enemies),
+                ["laterWavesJoinWhen"] = LaterWavesJoinWhen.ToString(),
+                ["zeppelin"] = Zeppelin(EnemyZeppelin),
+            },
+            ["allies"] = new JsonObject { ["flights"] = Flights(Allies), ["zeppelin"] = Zeppelin(AllyZeppelin) },
+            ["gangZeppelin"] = Zeppelin(GangZeppelin),
+        };
+        if (DelaySeconds is { } delay)
+        {
+            o["enemies"]!["delaySeconds"] = delay;
+        }
+
+        return o.ToJsonString(Indented);
+    }
+
+    private static ScenarioRead Refused(string reason) => new(null, new[] { reason });
+
+    private static string Lower<T>(T value)
+        where T : struct, Enum => value.ToString().ToLowerInvariant();
+
+    private static JsonArray Flights(IReadOnlyList<ScenarioFlight> flights) => new(flights.Select(f =>
+    {
+        var o = new JsonObject { ["militia"] = f.Militia, ["plane"] = f.Plane, ["count"] = f.Count, ["wave"] = f.Wave };
+        if (f.Skill is { } skill)
+        {
+            o["skill"] = skill.ToString();
+        }
+
+        if (f.Stats is { } v)
+        {
+            var stats = new JsonObject();
+            int?[] values = { v.DareDevil, v.NaturalTouch, v.SixthSense, v.DeadEye, v.QuickDraw, v.SteadyHand, v.StunRecovery, v.Talker, v.Constitution };
+            for (int i = 0; i < RatingKeys.Length; i++)
+            {
+                if (values[i] is { } rating)
+                {
+                    stats[RatingKeys[i]] = rating;
+                }
+            }
+
+            o["stats"] = stats;
+        }
+
+        if (f.Ace)
+        {
+            o["ace"] = f.AceName is { } name ? JsonValue.Create(name) : JsonValue.Create(true);
+        }
+
+        return (JsonNode)o;
+    }).ToArray());
+
+    private static JsonObject? Zeppelin(ScenarioZeppelin? z)
+    {
+        if (z == null)
+        {
+            return null;
+        }
+
+        var o = new JsonObject();
+        if (z.Type != null)
+        {
+            o["type"] = z.Type;
+        }
+
+        if (z.At is { } at)
+        {
+            o["at"] = new JsonObject { ["x"] = at.X, ["z"] = at.Z };
+        }
+
+        return o;
+    }
+
+    // One pass over a file's root, collecting every fault by its path; what it returns is meaningless once a fault is in.
+    private sealed class Reader
+    {
+        public List<string> Reasons { get; } = new();
+
+        public Scenario Scenario(JsonElement root)
+        {
+            Keys(root, string.Empty, "format", "name", "world", "job", "briefing", "placement", "gang", "markers", "enemies", "allies", "gangZeppelin");
+            string name = Text(root, "name", string.Empty, MaxName, required: true, line: true) ?? string.Empty;
+            if (name.Trim().Length == 0)
+            {
+                Fault("name", "blank");
+            }
+
+            var world = Obj(root, "world", string.Empty, required: true);
+            string map = string.Empty;
+            int? seed = null;
+            if (world is { } w)
+            {
+                Keys(w, "world", "map", "seed");
+                map = Text(w, "map", "world", 40, required: true, line: true) ?? string.Empty;
+                bool biome = BiomeProfile.Known.Contains(map, StringComparer.Ordinal);
+                if (map.Length > 0 && !biome && !ZbdManifest.Chapters.Any(c => c.Chapter == map))
+                {
+                    Fault("world.map", $"unknown map {Quote(map)}");
+                }
+
+                seed = Int(w, "seed", "world", 0, int.MaxValue - 1, required: false);
+                if (biome && seed == null)
+                {
+                    Fault("world.seed", "a generated world needs a seed");
+                }
+                else if (!biome && seed != null)
+                {
+                    Fault("world.seed", "a chapter's world takes no seed");
+                }
+            }
+
+            var job = EnumOf(root, "job", string.Empty, Jobs, j => j.ToString(), required: true, JobType.Patrol);
+            string briefing = Text(root, "briefing", string.Empty, MaxBriefing, required: false, line: false) ?? string.Empty;
+            var placement = EnumOf(root, "placement", string.Empty, Enum.GetValues<ScenarioPlacement>(), Lower, required: false, ScenarioPlacement.Here);
+
+            string? captain = null;
+            var seats = new List<string?>();
+            if (Obj(root, "gang", string.Empty, required: false) is { } gang)
+            {
+                Keys(gang, "gang", "captainPlane", "wingmanSeats");
+                captain = PlaneOrNull(gang, "captainPlane", "gang");
+                if (List(gang, "wingmanSeats", "gang", MissionGenerator.MaxWingmen) is { } list)
+                {
+                    seats = list.Select((e, i) => SeatPlane(e, $"gang.wingmanSeats[{i}]")).ToList();
+                }
+            }
+
+            var markers = (List(root, "markers", string.Empty, MaxMarkers) ?? new()).Select((e, i) => Marker(e, $"markers[{i}]")).ToList();
+
+            var enemies = new List<ScenarioFlight>();
+            var trigger = ReserveTrigger.HalfFirstWaveDown;
+            int? delay = null;
+            ScenarioZeppelin? enemyZeppelin = null;
+            if (Obj(root, "enemies", string.Empty, required: false) is { } en)
+            {
+                Keys(en, "enemies", "flights", "laterWavesJoinWhen", "delaySeconds", "zeppelin");
+                enemies = Flights(en, "enemies");
+                trigger = EnumOf(en, "laterWavesJoinWhen", "enemies", Enum.GetValues<ReserveTrigger>(), t => t.ToString(), required: false, ReserveTrigger.HalfFirstWaveDown);
+                delay = Int(en, "delaySeconds", "enemies", 0, MaxDelaySeconds, required: false);
+                if ((trigger == ReserveTrigger.TimeElapsed) != (delay != null))
+                {
+                    Fault("enemies.delaySeconds", trigger == ReserveTrigger.TimeElapsed ? "TimeElapsed needs a delay" : "a delay only goes with TimeElapsed");
+                }
+
+                enemyZeppelin = Zeppelin(en, "zeppelin", "enemies");
+            }
+
+            var allies = new List<ScenarioFlight>();
+            ScenarioZeppelin? allyZeppelin = null;
+            if (Obj(root, "allies", string.Empty, required: false) is { } al)
+            {
+                Keys(al, "allies", "flights", "zeppelin");
+                allies = Flights(al, "allies");
+                allyZeppelin = Zeppelin(al, "zeppelin", "allies");
+            }
+
+            return new Scenario(name, map, seed, job, briefing, placement, captain, seats, markers, enemies, trigger, delay,
+                enemyZeppelin, allies, allyZeppelin, Zeppelin(root, "gangZeppelin", string.Empty));
+        }
+
+        private static string Path(string parent, string key) => parent.Length == 0 ? key : $"{parent}.{key}";
+
+        // An untrusted value echoed in a reason, cut short so a reason stays one line.
+        private static string Quote(string value) => $"\"{Cut(value)}\"";
+
+        private static string Cut(string value) => value.Length <= 40 ? value : value[..40] + "...";
+
+        private static string Kind(JsonValueKind kind) => kind.ToString().ToLowerInvariant();
+
+        private void Fault(string path, string what) => Reasons.Add($"{path}: {what}");
+
+        private void Keys(JsonElement o, string parent, params string[] allowed)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var p in o.EnumerateObject())
+            {
+                if (!seen.Add(p.Name))
+                {
+                    Fault(Path(parent, p.Name), "given twice");
+                }
+                else if (!p.Name.StartsWith('_') && !allowed.Contains(p.Name, StringComparer.Ordinal))
+                {
+                    Fault(Path(parent, Cut(p.Name)), "unknown key");
+                }
+            }
+        }
+
+        // The value at key, or null for one absent or JSON null; a required one absent is a fault.
+        private JsonElement? Get(JsonElement o, string key, string parent, bool required)
+        {
+            if (o.TryGetProperty(key, out var v) && v.ValueKind != JsonValueKind.Null)
+            {
+                return v;
+            }
+
+            if (required)
+            {
+                Fault(Path(parent, key), "missing");
+            }
+
+            return null;
+        }
+
+        private JsonElement? Obj(JsonElement o, string key, string parent, bool required)
+        {
+            var v = Get(o, key, parent, required);
+            if (v is { ValueKind: not JsonValueKind.Object } bad)
+            {
+                Fault(Path(parent, key), $"an object expected, {Kind(bad.ValueKind)} found");
+                return null;
+            }
+
+            return v;
+        }
+
+        private List<JsonElement>? List(JsonElement o, string key, string parent, int max)
+        {
+            var v = Get(o, key, parent, required: false);
+            if (v is not { } a)
+            {
+                return null;
+            }
+
+            if (a.ValueKind != JsonValueKind.Array)
+            {
+                Fault(Path(parent, key), $"a list expected, {Kind(a.ValueKind)} found");
+                return null;
+            }
+
+            if (a.GetArrayLength() > max)
+            {
+                Fault(Path(parent, key), $"{a.GetArrayLength()} entries, at most {max}");
+                return null;
+            }
+
+            return a.EnumerateArray().ToList();
+        }
+
+        private string? Text(JsonElement o, string key, string parent, int max, bool required, bool line)
+        {
+            if (Get(o, key, parent, required) is not { } v)
+            {
+                return null;
+            }
+
+            if (v.ValueKind != JsonValueKind.String)
+            {
+                Fault(Path(parent, key), $"text expected, {Kind(v.ValueKind)} found");
+                return null;
+            }
+
+            string s = v.GetString()!;
+            if (s.Length > max)
+            {
+                Fault(Path(parent, key), $"{s.Length} characters, at most {max}");
+            }
+            else if (s.Any(c => char.IsControl(c) && (line || (c != '\n' && c != '\r' && c != '\t'))))
+            {
+                Fault(Path(parent, key), "holds a control character");
+            }
+
+            return s;
+        }
+
+        private int? Int(JsonElement o, string key, string parent, int min, int max, bool required)
+        {
+            if (Get(o, key, parent, required) is not { } v)
+            {
+                return null;
+            }
+
+            if (v.ValueKind != JsonValueKind.Number || !v.TryGetInt32(out int n) || n < min || n > max)
+            {
+                Fault(Path(parent, key), $"a whole number from {min} to {max} expected");
+                return null;
+            }
+
+            return n;
+        }
+
+        private double Coordinate(JsonElement o, string key, string parent)
+        {
+            if (Get(o, key, parent, required: true) is not { } v)
+            {
+                return 0;
+            }
+
+            if (v.ValueKind != JsonValueKind.Number || !v.TryGetDouble(out double d) || !double.IsFinite(d) || Math.Abs(d) > MaxCoordinate)
+            {
+                Fault(Path(parent, key), $"a number from -{MaxCoordinate} to {MaxCoordinate} expected");
+                return 0;
+            }
+
+            return d;
+        }
+
+        private T EnumOf<T>(JsonElement o, string key, string parent, IEnumerable<T> allowed, Func<T, string> spelt, bool required, T fallback)
+        {
+            if (Text(o, key, parent, 40, required, line: true) is not { } s)
+            {
+                return fallback;
+            }
+
+            foreach (var a in allowed)
+            {
+                if (spelt(a) == s)
+                {
+                    return a;
+                }
+            }
+
+            Fault(Path(parent, key), $"unknown {key} {Quote(s)}");
+            return fallback;
+        }
+
+        private string? PlaneOrNull(JsonElement o, string key, string parent)
+        {
+            string? plane = Text(o, key, parent, 40, required: false, line: true);
+            if (plane != null && !Mech3.InstantAction.Airframes.Any(a => a.Name == plane))
+            {
+                Fault(Path(parent, key), $"unknown plane {Quote(plane)}");
+            }
+
+            return plane;
+        }
+
+        private string? SeatPlane(JsonElement e, string path)
+        {
+            if (e.ValueKind == JsonValueKind.Null)
+            {
+                return null;
+            }
+
+            if (e.ValueKind != JsonValueKind.String || !Mech3.InstantAction.Airframes.Any(a => a.Name == e.GetString()))
+            {
+                Fault(path, e.ValueKind == JsonValueKind.String ? $"unknown plane {Quote(e.GetString()!)}" : "a plane or null expected");
+                return null;
+            }
+
+            return e.GetString();
+        }
+
+        private ScenarioMarker Marker(JsonElement e, string path)
+        {
+            if (e.ValueKind != JsonValueKind.Object)
+            {
+                Fault(path, "an object expected");
+                return new ScenarioMarker(ScenarioMarkerKind.Start, 0, 0);
+            }
+
+            Keys(e, path, "kind", "x", "z");
+            var kind = EnumOf(e, "kind", path, Enum.GetValues<ScenarioMarkerKind>(), Lower, required: true, ScenarioMarkerKind.Start);
+            return new ScenarioMarker(kind, Coordinate(e, "x", path), Coordinate(e, "z", path));
+        }
+
+        private List<ScenarioFlight> Flights(JsonElement side, string parent) =>
+            (List(side, "flights", parent, MaxFlights) ?? new()).Select((e, i) => Flight(e, $"{parent}.flights[{i}]")).ToList();
+
+        private ScenarioFlight Flight(JsonElement e, string path)
+        {
+            if (e.ValueKind != JsonValueKind.Object)
+            {
+                Fault(path, "an object expected");
+                return new ScenarioFlight(string.Empty, 1, null, 1, SkillTier.Regular, null);
+            }
+
+            Keys(e, path, "plane", "count", "militia", "wave", "skill", "stats", "ace");
+            string plane = Text(e, "plane", path, 40, required: true, line: true) ?? string.Empty;
+            bool known = Mech3.InstantAction.Airframes.Any(a => a.Name == plane);
+            if (plane.Length > 0 && !known)
+            {
+                Fault(Path(path, "plane"), $"unknown plane {Quote(plane)}");
+            }
+
+            string? militia = Text(e, "militia", path, 40, required: false, line: true);
+            if (militia != null)
+            {
+                var row = Mech3.InstantAction.Militias.FirstOrDefault(m => m.Name == militia);
+                if (row.Name == null)
+                {
+                    Fault(Path(path, "militia"), $"unknown militia {Quote(militia)}");
+                }
+                else if (known && !row.Aircraft.Contains(plane))
+                {
+                    Fault(Path(path, "plane"), $"{militia} flies no {Quote(plane)}");
+                }
+            }
+
+            int count = Int(e, "count", path, 1, MaxCount, required: true) ?? 1;
+            int wave = Int(e, "wave", path, 1, MaxWave, required: true) ?? 1;
+            SkillTier? skill = Get(e, "skill", path, required: false) != null
+                ? EnumOf(e, "skill", path, Enum.GetValues<SkillTier>(), t => t.ToString(), required: false, SkillTier.Regular)
+                : null;
+            AiSkillVector? stats = Obj(e, "stats", path, required: false) is { } st ? Stats(st, Path(path, "stats")) : null;
+            if ((skill == null) == (stats == null))
+            {
+                Fault(path, "give one of skill and stats");
+            }
+
+            bool ace = false;
+            string? aceName = null;
+            if (Get(e, "ace", path, required: false) is { } a)
+            {
+                if (a.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    ace = a.GetBoolean();
+                }
+                else
+                {
+                    ace = true;
+                    aceName = Text(e, "ace", path, MaxAceName, required: false, line: true);
+                    if (aceName?.Trim().Length == 0)
+                    {
+                        Fault(Path(path, "ace"), "blank");
+                    }
+                }
+            }
+
+            return new ScenarioFlight(plane, count, militia, wave, skill, stats, ace, aceName);
+        }
+
+        private AiSkillVector Stats(JsonElement o, string path)
+        {
+            Keys(o, path, RatingKeys);
+            int? R(string key) => Int(o, key, path, 0, 9, required: false);
+            return new AiSkillVector
+            {
+                DareDevil = R("dareDevil"),
+                NaturalTouch = R("naturalTouch"),
+                SixthSense = R("sixthSense"),
+                DeadEye = R("deadEye"),
+                QuickDraw = R("quickDraw"),
+                SteadyHand = R("steadyHand"),
+                StunRecovery = R("stunRecovery"),
+                Talker = R("talker"),
+                Constitution = R("constitution"),
+            };
+        }
+
+        private ScenarioZeppelin? Zeppelin(JsonElement o, string key, string parent)
+        {
+            if (Obj(o, key, parent, required: false) is not { } z)
+            {
+                return null;
+            }
+
+            string path = Path(parent, key);
+            Keys(z, path, "type", "at");
+            string? type = Text(z, "type", path, 40, required: false, line: true);
+            if (type != null && !ZeppelinTypes.Contains(type))
+            {
+                Fault(Path(path, "type"), $"unknown type {Quote(type)}");
+            }
+
+            (double, double)? at = null;
+            if (Obj(z, "at", path, required: false) is { } p)
+            {
+                string atPath = Path(path, "at");
+                Keys(p, atPath, "x", "z");
+                at = (Coordinate(p, "x", atPath), Coordinate(p, "z", atPath));
+            }
+
+            return new ScenarioZeppelin(type, at);
+        }
+    }
+}

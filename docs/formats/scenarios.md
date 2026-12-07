@@ -1,0 +1,159 @@
+# Scenarios
+
+How CSVM reads a career scenario: one authored mission, a world, a job, its placed markers and
+the flights in the air, written by the scenario editor or by hand and passed between players as a
+file. This is a CSVM format, not a decode of the original. Every file is untrusted, so the reader
+checks every field and refuses a file with a reason per fault.
+
+## Contents
+
+- [Conceptual model](#conceptual-model)
+- [Reference](#reference): [the file](#the-file), [top level](#top-level), [`world`](#world),
+  [`gang`](#gang), [`markers`](#markers), [`enemies` and `allies`](#enemies-and-allies),
+  [a flight](#a-flight), [a zeppelin](#a-zeppelin)
+- [Reader rules and edge cases](#reader-rules-and-edge-cases)
+- [Evidence & limits](#evidence--limits)
+
+## Conceptual model
+
+A scenario names its world, one chapter's ground or one generated biome at a seed, and the job
+flown there. It holds the briefing, the markers that place the sortie (or `generated`, which
+leaves placement to the career's generator), the enemy and allied flights with their militia and
+skill, the zeppelins in the air and the gang's seats. A seat with a plane is a loan for that sortie;
+a seat left `null` is the player's pick at the flight check.
+
+A scenario carries nothing the career pays out. Threat, fee and standing are computed by the
+career from the opposition, and a file that sets one is refused.
+
+## Reference
+
+### The file
+
+One JSON object, UTF-8, `format: 1`. Keys are spelt with case as below.
+
+```json
+{
+  "format": 1,
+  "_note": "keys starting with _ are prose",
+  "name": "Swan Song",
+  "world": { "map": "plains", "seed": 1357640977 },
+  "job": "Strike",
+  "briefing": "Two depots on the river road.",
+  "placement": "here",
+  "gang": { "captainPlane": "Fury", "wingmanSeats": [null, "Brigand"] },
+  "markers": [
+    { "kind": "start", "x": -6144, "z": 812 },
+    { "kind": "target", "x": -5000, "z": 1200 }
+  ],
+  "enemies": {
+    "flights": [
+      { "militia": "Medusa", "plane": "Kestrel", "count": 4, "wave": 1, "skill": "Veteran" },
+      { "militia": "Black Swan", "plane": "Fury", "count": 1, "wave": 2,
+        "stats": { "dareDevil": 9, "deadEye": 9 }, "ace": "MSG_BSWAN_NAME" }
+    ],
+    "laterWavesJoinWhen": "TimeElapsed",
+    "delaySeconds": 90,
+    "zeppelin": { "type": "military", "at": { "x": -7000, "z": 900 } }
+  },
+  "allies": { "flights": [], "zeppelin": null },
+  "gangZeppelin": null
+}
+```
+
+### Top level
+
+| Key | Rule |
+|---|---|
+| `format` | Required, the whole number 1. |
+| `name` | Required. 1 to 80 characters, not blank, no control character. |
+| `world` | Required, an object: [`world`](#world). |
+| `job` | Required. One of `Patrol`, `Strike`, `GroundDefence`, `Defence`, `ClientDefence`, `Escort`, `ZeppelinAssault`, `CargoRaid`, `Bounty`, `Duel`, `Recon`, `Smuggling`, `Exhibition` (the career's jobs less the air race and the rescue). |
+| `briefing` | At most 4000 characters; line breaks and tabs allowed, no other control character. Absent, empty. |
+| `placement` | `here` (the markers place the sortie) or `generated` (the career's generator places it). Absent, `here`. |
+| `gang` | An object: [`gang`](#gang). Absent, every seat open and no wingman seat. |
+| `markers` | A list of at most 64 markers: [`markers`](#markers). Absent, none. |
+| `enemies`, `allies` | Objects: [`enemies` and `allies`](#enemies-and-allies). Absent, no flight. |
+| `gangZeppelin` | The gang's own zeppelin in the air, [a zeppelin](#a-zeppelin), or `null` for none. |
+
+### `world`
+
+| Key | Rule |
+|---|---|
+| `map` | Required. A chapter's world, `C1`, `C1B`, `C1C`, `C2`, `C2B`, `C3`, `C4` or `C5`, or a generated biome, one per `<biome>_profile.json` in `CSVM/data/generated_tiles` (`appalachia`, `desert`, `islands`, `plains`). |
+| `seed` | A generated biome's world seed, a whole number from 0 to 2147483646, required for a biome. A chapter's world takes none (absent or `null`). |
+
+### `gang`
+
+| Key | Rule |
+|---|---|
+| `captainPlane` | The captain's plane as a loan, a stock plane's name, or `null` for the player's pick. |
+| `wingmanSeats` | A list of at most 3 seats (`MissionGenerator.MaxWingmen`), each a stock plane's name or `null` for the player's pick. |
+
+A plane is one of the eleven stock airframes by its Instant Action name: `Autogyro`, `Hellhound`,
+`Balmoral`, `Bloodhawk`, `Brigand`, `Devastator`, `Firebrand`, `Fury`, `Kestrel`, `Peacemaker`,
+`Warhawk` ([instant-action.md](instant-action.md), "Militias and aircraft").
+
+### `markers`
+
+Each marker is `{ "kind", "x", "z" }`. `kind` is one of `start` (the player's start), `entry` (the
+enemies' entry), `target` (a ground target), `asset` (a building to defend), `waypoint` (a patrol or
+route point, an exhibition's danger zone), `checkpoint` and `drop` (a recon or smuggling run's).
+`x` and `z` are positions in metres in the remake's world frame, each a finite number
+from -100000 to 100000.
+
+### `enemies` and `allies`
+
+| Key | Rule |
+|---|---|
+| `flights` | A list of at most 16 flights: [a flight](#a-flight). |
+| `zeppelin` | A zeppelin on that side, [a zeppelin](#a-zeppelin), or `null` for none. |
+| `laterWavesJoinWhen` | `enemies` only. What releases waves 2 to 4: `HalfFirstWaveDown` (the default), `TimeElapsed`, `FirstTargetDestroyed` or `Alert`. |
+| `delaySeconds` | `enemies` only. Required with `TimeElapsed` and refused with any other trigger: a whole number of seconds from 0 to 3600. |
+
+### A flight
+
+| Key | Rule |
+|---|---|
+| `plane` | Required, a stock plane's name. |
+| `count` | Required, a whole number from 1 to 8. |
+| `wave` | Required, a whole number from 1 to 4. Wave 1 flies from the start. |
+| `militia` | One of the thirteen Instant Action militias (`Black Hat`, `Black Swan`, `Blake Aviation`, `British`, `Fortune Hunter`, `Hollywood Knight`, `Hughes Aviation`, `Medusa`, `Russian`, `Sacred Trust`, `German`, `Studio Security`, `Broadway Bomber`), or `null` for none. The plane must be one the militia flies, as the setup screen's aircraft mask allows ([instant-action.md](instant-action.md), "Militias and aircraft"). |
+| `skill` | A tier: `Rookie`, `Regular`, `Veteran` or `Ace`. |
+| `stats` | The pilots' ratings instead of a tier: an object of any of `dareDevil`, `naturalTouch`, `sixthSense`, `deadEye`, `quickDraw`, `steadyHand`, `stunRecovery`, `talker`, `constitution`, each a whole number from 0 to 9. A rating left out is the airframe's own, as a roster's unset rating is ([ai-rosters.md](ai-rosters.md)). |
+| `ace` | `true` for a flight of an ace, or the ace's name, 1 to 60 characters. Absent or `false`, no ace. |
+
+A flight gives exactly one of `skill` and `stats`.
+
+### A zeppelin
+
+| Key | Rule |
+|---|---|
+| `type` | `cargo`, `passenger` or `military`. Absent, none named. |
+| `at` | Where it starts, `{ "x", "z" }` as a marker's position. Absent, the generator places it. |
+
+## Reader rules and edge cases
+
+- **`format` first.** A `format` other than 1 is the one reason given, `format 2 is newer than
+  this build`, whatever else the file holds; a missing or fractional `format` is refused the same
+  way.
+- **Every other fault is named**, as `<path>: <what>` (`enemies.flights[0].plane: Medusa flies
+  no Fury`), and every fault in the file is listed, not only the first. A file with any fault loads
+  as no scenario.
+- **Unknown keys are refused** at every level, so a file a newer build wrote says which key this
+  build does not know. A key starting with `_` is prose and skipped. A key given twice is refused.
+- **Nothing that pays.** `threat`, `fee`, `standing` and every other key the table does not list
+  are refused as unknown.
+- **`null` is absence** for every optional key.
+- **Round trip.** The writer writes every key it holds; a file it wrote reads back to a scenario
+  that writes the same text.
+- Text is shown as text: a name holding markup is a name, never markup.
+
+## Evidence & limits
+
+The format is the scenario editor prototype's (`prototype/scenario-editor`,
+`analysis/scenario-editor-prototype/index.html`, its `out()` and `fromFormat()`), with the
+prototype's placeholder lists replaced by the game's tables: the chapters of the install, the
+generated biomes' profiles, and `Mech3.InstantAction`'s airframes and militias. The prototype's
+derived keys (`world.chapter`, `world.biome`, `tasking`, `objectives`) are not part of the file;
+the job and the map give them. Target ids for `target` and `asset` markers, spawn headings and
+heights are not in `format: 1` yet. The reader is `CSVM/src/Session/Career/Scenario.cs`.

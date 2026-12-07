@@ -148,7 +148,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the scenario file
 
-1. ☐ Scenario record and the `format: 1` file, with a loader that refuses field by field
+1. ☑ Scenario record and the `format: 1` file, with a loader that refuses field by field
 2. ☐ Shipped and player scenario discovery, with skip reasons and a content hash
 3. ☐ Instant Action presets read as scenarios
 
@@ -184,7 +184,7 @@ files, so it can start against A1's record while wave B runs. D32 comes last.
 
 # Wave A, the scenario file
 
-## A1 ☐ Scenario record and the `format: 1` file, with a loader that refuses field by field
+## A1 ☑ Scenario record and the `format: 1` file, with a loader that refuses field by field
 
 **Goal.** A scenario is a C# record that reads from and writes to one JSON file, and a file with
 anything wrong in it loads to a list of named reasons instead of a scenario.
@@ -194,20 +194,40 @@ anything wrong in it loads to a list of named reasons instead of a scenario.
 militias, markers with no kind or position, and ratings outside 0 to 9, each by name, and escaped
 an HTML name. A rating left out falls back to the airframe's own value.
 
-**Approach.** A `Scenario` record in `Session/Career` (<TODO: confirm the namespace against
-`FamilyOrderTests`' ranks>) with the fields listed under "The prototype's file format"; a reader
+**Approach.** A `Scenario` record in `Session/Career` (`CSVM.Session` ranks 12 in `FamilyOrderTests`,
+above `Mech3` and `Extraction`, whose tables it checks against) with the fields listed under "The prototype's file format"; a reader
 that returns the record or the reasons; a writer whose output reads back equal. Unknown keys are
 refused, strings are length-capped, counts and ratings range-checked. Document the format in a new
 `docs/formats/scenarios.md`.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus.
 
-**Verify.** Unit tests: a written scenario reads back equal; each refusal the prototype tested
-yields its reason; `format` other than 1 is refused. <TODO: the remaining test list.>
+**Landed.** `CSVM/src/Session/Career/Scenario.cs`: `Scenario` (flat record), `ScenarioFlight`,
+`ScenarioMarker`, `ScenarioZeppelin`, `ScenarioRead`; `Scenario.Read(json)` and `Write()`. The
+file's keys are the prototype's, less its derived ones (`world.chapter`, `world.biome`, `tasking`,
+`objectives`, `instantAction`); zeppelin positions sit in each zeppelin's `at`, not among the
+markers; marker kinds are spelt out (`waypoint`, `checkpoint`). Maps are chapters
+(`ZbdManifest.Chapters`) and biomes (`BiomeProfile.Known`), one world per chapter, so the
+prototype's per-chart worlds (`C1-M2`, `C1-M5`) are the editor's charts, not file values. The later
+waves' trigger reuses `ReserveTrigger`, ratings reuse `AiSkillVector`. Target ids, headings and
+heights are left to B15; the prototype's `prefab`/`site` placeholders are not in the format.
+Strings and lists over their caps are refused, never truncated. Documented in
+`docs/formats/scenarios.md`.
+
+**Verify.** `CSVM.Tests/ScenarioTests.cs` (quick tier): a scenario with every field, and a chapter
+one, write and read back to the same text; `format` 2, 0 and missing are each the one reason;
+unknown maps, jobs (`AirRace` too), planes, militias, a militia flying a plane it does not,
+markers with no kind or position, ratings outside 0 to 9, skill and stats both or neither,
+unknown keys at top and nested, `threat`/`fee`/`standing`, name/briefing/ace-name caps, counts,
+waves, seats, markers over 64, coordinates out of range, seed rules, the delay rule and zeppelin
+types are each refused by name; `_` keys are skipped; several faults are all listed.
 
 **⚠ Traps.** Threat, fee and standing must not be fields; a file that carries one is refused, not
-ignored silently. <TODO: decide refuse versus ignore for unknown keys, so a newer file opened in
-an older build says why.>
+ignored silently. Unknown keys are refused with the key named, and a `format` above 1 is refused
+first with `format N is newer than this build`. A militia/aircraft pairing `MilitiaRows` forbids is
+refused here (B13's decision).
+
+**Verified.** <pending orchestrator run>
 
 ## A2 ☐ Shipped and player scenario discovery, with skip reasons and a content hash
 
