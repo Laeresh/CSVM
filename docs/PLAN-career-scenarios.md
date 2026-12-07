@@ -159,7 +159,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 13. ☐ Per-flight pilot skill, militia livery and named aces
 14. ☐ Gang seats and loaned planes
 15. ☐ Placed markers on the ground: target ids, headings, altitudes
-16. ☐ Generated worlds at any seed
+16. ☑ Generated worlds at any seed
 
 ### Wave C, flying a scenario
 
@@ -357,24 +357,42 @@ list is a placeholder.
 
 **⚠ Traps.** <TODO>
 
-## B16 ☐ Generated worlds at any seed
+## B16 ☑ Generated worlds at any seed
 
 **Goal.** The editor shows a generated world's map for any seed Reroll picks, not only the cached
 ones.
 
-**Evidence (confidence: lead-only).** `GeneratedMap` (`CSVM/src/Mech3/GeneratedMap.cs`) renders
+**Evidence (confidence: traced-to-code).** `GeneratedMap` (`CSVM/src/Mech3/GeneratedMap.cs`) renders
 the map; `--dump-generated-map` launched a flight instead of dumping during the prototype's map
 extraction; the islands biome centres its grid elsewhere, so its world-to-map window is
-approximate.
+approximate. Traced: the window was already exact in code. `GeneratedMap.ExtentOf(grid)` is the
+square about `GeneratedWorld.CentreOf(profile)`, which is C3's -16384..0 for the islands (its
+profile borrows C3) and -14336..2048 for the C2 biomes; only the prototype's copy was approximate.
+The dump works when its arguments arrive whole. The flag only parsed as `--dump-generated-map=<path>`,
+so a bare `--dump-generated-map` went unrecognised and the `--stage=` beside it flew; an unquoted
+`--stage=generated:<biome>,<seed>` in PowerShell is split at its comma and ignored.
 
-**Approach.** Render on demand (`GeneratedMap.Ensure`), and fix or retire the dump flag.
-<TODO: the islands window.>
+**Approach.** `GeneratedMap.MapOf(biome, seed, coast, pins)` solves the grid and returns the map
+file (`Ensure`, rendering what the cache lacks) with its `ExtentOf` window; `Dump` calls it. A world
+point projects with `GeneratedMap.MapPixel(extent, x, z, pixels)`, or through
+`CareerSortieDraft.GeneratedChart(sheet, file, extent)` for an `EscapeMap` and its cropped
+`BoardPicture`. The dump flag is kept and accepts the bare form, writing
+`.scratch/generated-map-<biome>[-coast]-<seed>.png`; `docs/cli.md` says to quote the stage in
+PowerShell.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Any tier; the change is a small wrapper and a flag form.
 
-**Verify.** <TODO>
+**Verify.** `GeneratedMapTests.EveryBiomesMapCoversItsGrid`: every known biome at two seeds, the
+map's extent is the grid's own square, its corners land on pixels 0 and 1024, the islands' is
+-16384..0 and the rest -14336..2048. Probe runs: `--stage=generated:islands,7` with the bare flag
+and `--fly --stage=generated:desert,3 --dump-generated-map=<path>` both wrote a map and exited 0.
 
-**⚠ Traps.** <TODO>
+**⚠ Traps.** `MapOf` renders off-screen, so it runs from a frame or a deferred call, never in the
+launch's own setup (a render there reads back black and is refused); with no renderer
+(`--headless`) it returns null. A first render of a new seed takes a moment; Reroll should not block
+the page on it.
+
+**Verified.** <pending orchestrator run>
 
 # Wave C, flying a scenario
 

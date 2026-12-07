@@ -745,7 +745,9 @@ public partial class Launcher : Node3D
             bool mapCoast = _spec.World.GeneratedCoast;
             // A career seed's strike pins its airfield, as the flight's world build does.
             var mapPins = Session.Career.GeneratedSites.PinsFor(Session.Career.CareerSorties.ContractFor(_spec)?.Contract, SeamTiles.Load(mapBiome), mapCoast, mapSeed);
-            Callable.From(() => GetTree().Quit(Mech3.GeneratedMap.Dump(mapBiome, mapSeed, mapPath, mapCoast, mapPins) ? 0 : 1)).CallDeferred();
+            string mapFile = mapPath.Length > 0 ? mapPath
+                : Path.Combine(repoRoot, ".scratch", $"generated-map-{mapBiome}{(mapCoast ? GeneratedWorld.CoastSuffix : "")}-{mapSeed}.png");
+            Callable.From(() => GetTree().Quit(Mech3.GeneratedMap.Dump(mapBiome, mapSeed, mapFile, mapCoast, mapPins) ? 0 : 1)).CallDeferred();
             return;
         }
         // --dump-sticks: the SDL2 stick roster with each stick's counts and resting reads; fails
