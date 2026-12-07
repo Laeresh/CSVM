@@ -664,14 +664,17 @@ distinct from never set, and a JSON-kind check for the switch, `bool?` for the s
 directory (`DirectoryOverride`), so no suite touches the player's file; `Launch/LiveSettings.cs`'s `Persist` (the menu's Options apply and the pause leaf's) and those boxes' OK are its writers.
 
 ## src/Utils/AtomicFile.cs
-Whole-file replacement for player data: `WriteAllText` writes BOM-less UTF-8 to `<path>.tmp`, then
-one `File.Move` with overwrite puts it over the target. A kill or a full disk mid-write therefore
-leaves the previous file, or none on a first save, never a truncated one, which `File.WriteAllText`
+Whole-file replacement for player data: `WriteAllText` writes BOM-less UTF-8 to `<path>.tmp` and flushes it to disk, then one `File.Move` with overwrite puts it over the target.
+The flush comes first because NTFS can persist the rename ahead of the data, which after a power cut leaves a zero-filled file.
+A kill or a full disk mid-write therefore leaves the previous file, or none on a first save, never a truncated one, which `File.WriteAllText`
 on the target would. A temp file a killed write left is overwritten by the next. IO failures reach
 the caller, since each store keeps its own policy for a failed save. The writers are the player-data
-stores, the two UPnP memories and the labs' sidecars; `WriteAllBytes` is the same for bytes, the vegetation mask's. The options, keymap and stick-profile stores also read through
+stores, the two UPnP memories, the labs' sidecars and the VR cockpit tuner; `WriteAllBytes` is the same for bytes, the vegetation mask's. The options, keymap and stick-profile stores also read through
 `ReadAllText`: a failed read leaves the path unwritable until a reread succeeds, and `SetAside` moves
-a file their parser refuses to `.bad`, so defaults saved in its place never replace a hand edit.
+a file their parser refuses to `.bad`, so defaults saved in its place never replace a hand edit. `ScoreStore` reads through Godot but sets a malformed file aside the same way.
+
+## src/Utils/JsonRead.cs
+Small readers the JSON stores and data files share: `BomLength` (a UTF-8 byte order mark an editor saved, which `JsonDocument.Parse` over bytes refuses) and `ReadInt` (an integer field with a fallback), used by `CustomPlaneStore` and `CampaignProfileStore`.
 
 ## src/Utils/AudioBuses.cs
 The names of the four buses `CSVM/default_bus_layout.tres` ships: `Master`, and `Music`, `Effects`

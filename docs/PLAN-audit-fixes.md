@@ -74,16 +74,16 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, player data
 
-21. ☐ C21 A malformed stunt-score file is set aside, not overwritten
-22. ☐ C22 A failed career or profile save warns instead of escaping
-23. ☐ C23 `AtomicFile` flushes to disk before the rename
-24. ☐ C24 The scrapbook snapshot is replaced in one move
+21. ☑ C21 A malformed stunt-score file is set aside, not overwritten
+22. ☑ C22 A failed career or profile save warns instead of escaping
+23. ☑ C23 `AtomicFile` flushes to disk before the rename
+24. ☑ C24 The scrapbook snapshot is replaced in one move
 
 ### Wave D, lean
 
 31. ☑ D31 Mod hash opens each zip once
-32. ☐ D32 One `ReadInt`, one BOM-tolerant JSON parse
-33. ☐ D33 `XrCockpitTuner` writes through `AtomicFile`
+32. ☑ D32 One `ReadInt`, one BOM-tolerant JSON parse
+33. ☑ D33 `XrCockpitTuner` writes through `AtomicFile`
 34. ☐ D34 One bounded drop-oldest queue for held packets
 
 ## Dependency and parallelism notes
@@ -429,7 +429,28 @@ non-object `build` from a host.
 
 # Wave C, player data
 
-## C21 ☐ A malformed stunt-score file is set aside, not overwritten
+## C21 ☑ A malformed stunt-score file is set aside, not overwritten
+
+**Landed.** Confirmed at `ScoreStore.cs:165-180`. `ReadData` now closes the file before parsing
+(an open handle would block the move on Windows), parses through a `Json` instance (the static
+`Json.ParseString` prints an engine error on bad text, which the suite harness counts as a failure),
+and on a file that exists but is not a JSON object calls `AtomicFile.SetAside` on the globalized
+path. A file `FileAccess` cannot open still answers null with the old warning and is not moved, so
+`Reread` keeps its copy as before. New engine suite `stunt-scores-malformed` (scratch path) holds
+that a malformed file loads empty, moves to `.bad`, the next record writes a fresh file, and the
+`.bad` keeps the player's text byte for byte; before the change the file was never moved. Its
+weight was added to `analysis/engine-suite-weights.json`, which `SuiteShardsTests` requires for
+every registered suite. Files: `CSVM/src/Flight/Modes/ScoreStore.cs`,
+`CSVM/src/Testing/InstantActionSuites.cs`, `analysis/engine-suite-weights.json`,
+`docs/architecture/Flight.md`, `docs/architecture/Utils.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Model recommendation.** Sonnet: one read path and one suite.
+
+**Verify.** `.\scripts\RunTests.ps1 -Suite 'stunt-scores-malformed,stunt-scores-scripted,instant-action-stunt-summary' -SkipUnits -SkipGoldens`.
+
+**Original approach (kept for reference).**
 
 **Goal.** A stunt-score file that does not parse is moved aside like a bad options file, and the next
 record does not erase the old ones.
@@ -443,14 +464,29 @@ back to a backup. Tests: `CourseScoreKeyTests` covers key building only.
 **Approach.** In `ReadData`, when the file exists and does not parse, call
 `AtomicFile.SetAside(ProjectSettings.GlobalizePath(storePath), "not a JSON object")`.
 
-**Model recommendation.** <TODO>
-
-**Verify.** <TODO: a test on a scratch path. Never `user://stunt_scores.json`.>
-
 **⚠ Traps.** The comment at `Reread` forbids dropping the copy on a failed read; keep that rule for
 an unreadable (locked) file, which is not a malformed one.
 
-## C22 ☐ A failed career or profile save warns instead of escaping
+## C22 ☑ A failed career or profile save warns instead of escaping
+
+**Landed.** Confirmed: `CareerStore.Save` (`:703-713`) and `CampaignProfileStore.Save` (`:555-567`)
+caught nothing. Each now wraps its directory creation, backup copy and `AtomicFile` write in a catch
+of `IOException or UnauthorizedAccessException` that logs `Log.Warn("core", ...)` naming the path.
+`CampaignProfileStore.Save` still returns the path. No UI was added: the career screens take no
+hint lines, and the warning is in the log. A refused save leaves the state in memory unchanged, so
+the next save retries. Tests: `CareerTests.Store_AWriteTheDiskRefusesDoesNotThrow` and
+`CampaignProfileStoreTests.Save_AWriteTheDiskRefusesDoesNotThrow` put a directory where the file
+goes, which makes the final move throw; the old code let that throw escape (read, not run). Files:
+`CSVM/src/Session/Career/CareerStore.cs`, `CSVM/src/Session/Campaign/CampaignProfileStore.cs`, the
+two test files, `docs/architecture/Session.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Model recommendation.** Sonnet: two catch blocks.
+
+**Verify.** `dotnet test CSVM.Tests/CSVM.Tests.csproj --filter "FullyQualifiedName~CareerTests|FullyQualifiedName~CampaignProfileStoreTests"`.
+
+**Original approach (kept for reference).**
 
 **Goal.** A save that cannot be written logs a warning and tells the player; it does not throw out of
 the menu callback.
@@ -465,11 +501,22 @@ catch-and-warn pattern.
 <TODO: how the player is told; the career screens take no hint lines (labels, figures and refusals
 only).>
 
-**Model recommendation.** <TODO>
+## C23 ☑ `AtomicFile` flushes to disk before the rename
 
-**Verify.** <TODO>
+**Landed.** Confirmed at `AtomicFile.cs:37-38` and `:52-53`. Both writers now go through one
+private `WriteThenMove`: a `FileStream` on `path.tmp`, `Flush(flushToDisk: true)`, close, then
+`File.Move` with overwrite. The bytes written are unchanged (BOM-less UTF-8 for text). The flush has
+no test: a power cut cannot be simulated in a unit test. Files: `CSVM/src/Utils/AtomicFile.cs`,
+`docs/architecture/Utils.md`.
 
-## C23 ☐ `AtomicFile` flushes to disk before the rename
+**Verified.** <pending orchestrator run>
+
+**Model recommendation.** Sonnet: a mechanical write-path change.
+
+**Verify.** `dotnet test CSVM.Tests/CSVM.Tests.csproj --filter "FullyQualifiedName~AtomicFile"` stays
+green; the flush itself has no test.
+
+**Original approach (kept for reference).**
 
 **Goal.** After a power cut a saved file is either the old one or the new one, never zeros.
 
@@ -479,11 +526,21 @@ can persist without the data.
 
 **Approach.** Write through a `FileStream`, `Flush(flushToDisk: true)`, then `File.Move`.
 
-**Model recommendation.** <TODO>
+## C24 ☑ The scrapbook snapshot is replaced in one move
 
-**Verify.** <TODO: existing `AtomicFile` tests stay green; the flush itself has no test.>
+**Landed.** Confirmed at `CampaignSnapshot.cs:177-178` (`File.Delete(kept)` then
+`File.Move(staged, kept)`). `Settle` now calls `File.Move(staged, kept, overwrite: true)`. The end
+state is unchanged, only the crash window between the two calls is gone, so there is no
+failing-before test; `campaign-danger-zone-snapshot` covers the keep and drop paths. Files:
+`CSVM/src/Session/Campaign/CampaignSnapshot.cs`, `docs/architecture/Session.md`.
 
-## C24 ☐ The scrapbook snapshot is replaced in one move
+**Verified.** <pending orchestrator run>
+
+**Model recommendation.** Haiku or Sonnet: a one-line change.
+
+**Verify.** `.\scripts\RunTests.ps1 -Suite 'campaign-danger-zone-snapshot' -SkipUnits -SkipGoldens`.
+
+**Original approach (kept for reference).**
 
 **Goal.** A crash during the snapshot save never leaves the player without a photo.
 
@@ -491,10 +548,6 @@ can persist without the data.
 the kept file then moves the staged one.
 
 **Approach.** `File.Move(staged, kept, overwrite: true)`.
-
-**Model recommendation.** <TODO>
-
-**Verify.** <TODO>
 
 # Wave D, lean
 
@@ -522,7 +575,27 @@ untouched folder path's. Files: `CSVM/src/Flight/Hangar/ModPlanes.cs`, `CSVM.Tes
 
 **Approach.** Open the archive once in `Hash` and read every entry from it.
 
-## D32 ☐ One `ReadInt`, one BOM-tolerant JSON parse
+## D32 ☑ One `ReadInt`, one BOM-tolerant JSON parse
+
+**Landed.** Confirmed: identical `ReadInt` bodies at `CustomPlaneStore.cs:396` and
+`CampaignProfileStore.cs:799`, and the same BOM test copied at the five named lines. New
+`CSVM/src/Utils/JsonRead.cs` (rank 1 in `FamilyOrderTests`, reachable from Mech3, Flight and
+Session) holds `ReadInt` and `BomLength`. Both stores drop their copy and take
+`using static CSVM.Utils.JsonRead`, so their 34 call sites are unchanged. The five BOM sites call
+`JsonRead.BomLength(bytes)`; `VrCockpitTuning.TryRewrite` needs to know whether a mark was present to
+write it back, so a `MemoryStream` parse would not serve it, and one helper does for all five.
+Behaviour is unchanged, so no failing-before test; `VrCockpitTuningTests` already
+parses a BOM-prefixed file. Files: `JsonRead.cs` (+ `.uid`), `CustomPlaneStore.cs`,
+`CampaignProfileStore.cs`, `EnhancedSoundTuning.cs`, `PlaneEngines.cs`, `VrCockpitTuning.cs`,
+`VrCockpits.cs`, `SoundDefs.cs`, `docs/architecture/Utils.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Model recommendation.** Sonnet: a mechanical extraction.
+
+**Verify.** `dotnet test CSVM.Tests/CSVM.Tests.csproj --filter "FullyQualifiedName~CustomPlane|FullyQualifiedName~CampaignProfileStore|FullyQualifiedName~VrCockpit|FullyQualifiedName~PlaneEngines|FullyQualifiedName~SoundDefs|FullyQualifiedName~EnhancedSound|FullyQualifiedName~FamilyOrder"`.
+
+**Original approach (kept for reference).**
 
 **Goal.** Each helper exists once.
 
@@ -534,11 +607,22 @@ untouched folder path's. Files: `CSVM/src/Flight/Hangar/ModPlanes.cs`, `CSVM.Tes
 **Approach.** Keep one `ReadInt` where both stores can reach it; replace the five copies with the
 `ModPlanes` form. <TODO: the shared home for `ReadInt`, checked against FamilyOrderTests ranks.>
 
-**Model recommendation.** <TODO>
+## D33 ☑ `XrCockpitTuner` writes through `AtomicFile`
 
-**Verify.** <TODO>
+**Landed.** Confirmed at `XrCockpitTuner.cs:376-378` (its own `.tmp` write and `File.Move`).
+`TrySave` now calls `AtomicFile.WriteAllBytes(_filePath, after)`, which also brings C23's flush.
+The tuner reads with `File.ReadAllBytes`, not `AtomicFile.ReadAllText`, so the unread-path guard
+only applies if another reader marked the path; a read failure already throws into the existing
+catch. No test: the tuner is a live XR node, and the write itself is `AtomicFile`'s, which has its
+tests. Files: `CSVM/src/Flight/Hud/XrCockpitTuner.cs`, `docs/architecture/Utils.md`.
 
-## D33 ☐ `XrCockpitTuner` writes through `AtomicFile`
+**Verified.** <pending orchestrator run>
+
+**Model recommendation.** Haiku or Sonnet: a three-line swap.
+
+**Verify.** Build plus `dotnet test CSVM.Tests/CSVM.Tests.csproj --filter "FullyQualifiedName~AtomicFile|FullyQualifiedName~VrCockpit"`.
+
+**Original approach (kept for reference).**
 
 **Goal.** The VR tuner gets `AtomicFile`'s guard against saving over a file it could not read.
 
@@ -546,10 +630,6 @@ untouched folder path's. Files: `CSVM/src/Flight/Hangar/ModPlanes.cs`, `CSVM.Tes
 re-implements `AtomicFile.WriteAllBytes`.
 
 **Approach.** Call `AtomicFile.WriteAllBytes`.
-
-**Model recommendation.** <TODO>
-
-**Verify.** <TODO>
 
 ## D34 ☐ One bounded drop-oldest queue for held packets
 

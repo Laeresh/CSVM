@@ -699,17 +699,26 @@ public sealed class CareerStore
         return Read(path) ?? Read(Path.ChangeExtension(path, null) + BackupExtension);
     }
 
-    /// <summary>Writes <paramref name="state"/>, keeping the previous file as the backup.</summary>
+    /// <summary>Writes <paramref name="state"/>, keeping the previous file as the backup. A write
+    /// the disk refuses (a sync client holding the file) is logged, not thrown, since menu
+    /// callbacks save.</summary>
     public void Save(CareerState state)
     {
-        Directory.CreateDirectory(_dir);
         string path = PathFor(state.Name);
-        if (File.Exists(path) && Read(path) != null)
+        try
         {
-            File.Copy(path, Path.ChangeExtension(path, null) + BackupExtension, overwrite: true);
-        }
+            Directory.CreateDirectory(_dir);
+            if (File.Exists(path) && Read(path) != null)
+            {
+                File.Copy(path, Path.ChangeExtension(path, null) + BackupExtension, overwrite: true);
+            }
 
-        AtomicFile.WriteAllText(path, Serialize(state));
+            AtomicFile.WriteAllText(path, Serialize(state));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("core", $"career {path}: not saved ({e.Message})");
+        }
     }
 
     /// <summary>Deletes the career and its backup.</summary>

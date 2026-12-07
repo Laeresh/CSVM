@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using CSVM.Utils;
+using static CSVM.Utils.JsonRead;
 
 namespace CSVM.Flight.Hangar;
 
@@ -397,13 +398,6 @@ public sealed class CustomPlaneStore
             def.PaintShades[slot] = shade;
         }
     }
-
-    private static int ReadInt(JsonElement obj, string key, int fallback) =>
-        obj.TryGetProperty(key, out var v)
-        && v.ValueKind == JsonValueKind.Number
-        && v.TryGetInt32(out int value)
-            ? value
-            : fallback;
 
     private static PaintColour ReadColour(JsonElement obj, string key)
     {
