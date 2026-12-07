@@ -17,6 +17,16 @@ namespace CSVM.Tooling;
 /// counter named it; `docs/tooling.md` holds the contract the golden harness reads it under.</summary>
 public sealed class CaptureDirector
 {
+    /// <summary>The CSV beside the shots that indexes every F12 capture, so a shot is found by
+    /// session and place rather than by reading logs.</summary>
+    public const string IndexFile = "screenshots.csv";
+
+    public const string IndexHeader = "session,file,world,x,y,z,dx,dy,dz";
+
+    // One id per process: every shot of one game run shares it.
+    private static readonly string Session = System.DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", System.Globalization.CultureInfo.InvariantCulture);
+    private static readonly object IndexLock = new();
+
     // The capture still owed, taken from the spec at launch and cleared once written, a --shots=
     // burst counts down through _shotIndex and this goes null when the last frame lands.
     private string? _pendingShot;
@@ -74,19 +84,56 @@ public sealed class CaptureDirector
 
     /// <summary>Save <paramref name="viewport"/>'s current frame to a timestamped PNG under
     /// <see cref="ShotDir"/>. Bound to F12 in the orbit viewer, in free flight and on the menu
-    /// screens; the full viewport is captured, HUD or board included.</summary>
-    public static string? SaveScreenshot(Viewport viewport) =>
-        SaveScreenshot(landed => PaneReadback.Request(viewport, landed));
+    /// screens; the full viewport is captured, HUD or board included. The key-press camera pose
+    /// is indexed in <see cref="IndexFile"/>.</summary>
+    public static string? SaveScreenshot(Viewport viewport, string world)
+    {
+        var cam = viewport.GetCamera3D();
+        Vector3? eye = cam?.GlobalPosition;
+        Vector3? forward = cam != null ? -cam.GlobalTransform.Basis.Z.Normalized() : null;
+        return SaveScreenshot(landed => PaneReadback.Request(viewport, landed),
+            file => IndexRow(Session, file, world, eye, forward));
+    }
+
+    /// <summary>One <see cref="IndexFile"/> row; the pose columns stay empty with no camera.</summary>
+    public static string IndexRow(string session, string file, string world, Vector3? eye, Vector3? forward)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        string pose = eye is { } e && forward is { } f
+            ? string.Format(inv, "{0:0.###},{1:0.###},{2:0.###},{3:0.#####},{4:0.#####},{5:0.#####}", e.X, e.Y, e.Z, f.X, f.Y, f.Z)
+            : ",,,,,";
+        return $"{session},{file},{world},{pose}";
+    }
+
+    /// <summary>Appends <paramref name="row"/> to <see cref="IndexFile"/> in
+    /// <paramref name="dir"/>, writing the header first into a new file.</summary>
+    public static void AppendIndex(string dir, string row)
+    {
+        var csv = Path.Combine(dir, IndexFile);
+        try
+        {
+            // Writers land on readback workers, so two quick shots could interleave.
+            lock (IndexLock)
+            {
+                File.AppendAllText(csv, (File.Exists(csv) ? "" : IndexHeader + "\n") + row + "\n");
+            }
+        }
+        catch (IOException e)
+        {
+            // A spreadsheet holding the file open must not cost the shot itself.
+            Log.Error("core", $"screenshot index not written ({e.Message}): {csv}");
+        }
+    }
 
     /// <summary>Asks <paramref name="pane"/> for the frame and writes it when it lands, logging
     /// "screenshot saved" then, so the key-press frame pays for neither the readback nor the encode.
     /// Returns the path the file will be written to, or null when there was no frame to ask for.
     /// ⚠ The file does not exist on return: a caller that reads it waits for it.</summary>
-    public static string? SaveScreenshot(PaneRequest pane)
+    public static string? SaveScreenshot(PaneRequest pane, System.Func<string, string>? indexRow = null)
     {
         var dir = ShotDir();
         var path = Path.Combine(dir, $"crimsonskies_{System.DateTime.Now:yyyy-MM-dd_HH-mm-ss-fff}.png");
-        if (!pane(frame => WriteShot(frame, dir, path)))
+        if (!pane(frame => WriteShot(frame, dir, path, indexRow)))
         {
             Log.Error("core", $"screenshot failed: no frame to read for {path}");
             return null;
@@ -260,7 +307,7 @@ public sealed class CaptureDirector
     }
 
     // Runs wherever the pane hands its frame over, a worker for a live readback.
-    private static void WriteShot(Image? frame, string dir, string path)
+    private static void WriteShot(Image? frame, string dir, string path, System.Func<string, string>? indexRow)
     {
         if (frame == null || frame.GetWidth() <= 0 || frame.GetHeight() <= 0)
         {
@@ -273,6 +320,10 @@ public sealed class CaptureDirector
         if (err == Error.Ok)
         {
             Log.Info("core", $"screenshot saved: {path}");
+            if (indexRow != null)
+            {
+                AppendIndex(dir, indexRow(Path.GetFileName(path)));
+            }
         }
         else
         {
