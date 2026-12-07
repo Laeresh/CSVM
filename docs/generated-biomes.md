@@ -192,7 +192,7 @@ kept below the zenith.
   The line crosses the river once, near a gap, on a stone viaduct (`Viaducts`). Its site is planned from the river
   where the river runs nearly straight. The deck crosses as squarely as the approach curves allow, two to seven
   45 m arches with both abutments 10 m off the water, level 30 m or more over it. It is built from `SetPieceKit`'s
-  pieces and carries its own track. On about two seeds in three the line takes a tunnel through a ridge nose where the
+  pieces, and the drawn track's ribbon runs across its deck. On about two seeds in three the line takes a tunnel through a ridge nose where the
   river loops (`Tunnels`). Where the ground covers the large bore, the span is built from `SetPieceKit`'s portals and whole 24 m linings, which carry the track; each portal stands at the end of a cutting between its wing walls, and the ridge closes over the bore behind it. A Balmoral passes with 6.4 m a side and 12.6 m under the crown. Elsewhere it stays a recorded span with no track. The sidings are recorded with place and heading for later placers. Each siding leaves the main line at a
   switch at both ends, its diverging rails drawn over the shared ballast. Trees and stones keep off it through `OnBed` and `Near`, the map draws it, and its collider is ground.
   Every rail runs on through the border block to the grid's edge. It meets the block's mirror square and level, so the

@@ -328,8 +328,9 @@ def arch_points(n=40):
 def viaduct_bay():
     """One bay of the stone-arch viaduct, pier line to pier line (x -22.5 to 22.5): a semicircular
     arch of 40 m clear span springing 23 m under the formation, its ring of dressed voussoirs and
-    keystone proud of coursed rock-faced spandrels, pilasters over the piers, a string course, the
-    parapets with their coping, the ballasted deck and the track."""
+    keystone proud of coursed rock-faced spandrels, pilasters over the piers, a string course and the
+    parapets with their coping. The deck between the parapets is left open for GeneratedTrack's ribbon,
+    which runs across it as it runs along the rest of the line."""
     rng = seeded("viaduct_bay")
     md = Model()
     n = md.near
@@ -362,20 +363,6 @@ def viaduct_bay():
         for x in (-half + 0.55, half - 0.55):
             box(n, x - 0.12, x + 0.12, top - 0.25, top - 0.05, *sorted((z, z + s * 0.6)), ST, bottom=True)
     barrel(n, pts, -HW, HW, AS, centre)
-    # The deck between the parapets: cinder walks either side of the ballast, the track on it.
-    for z0, z1 in ((-4.0, -2.9), (2.9, 4.0)):
-        poly(n, [(-half, 0.0, z0), (half, 0.0, z0), (half, 0.0, z1), (-half, 0.0, z1)], CI, UP)
-    track(n, -half, half)
-    # Far: the faces with an 8-chord arch, the soffit, the deck's top and the parapet tops.
-    f = md.far
-    fp = arch_points(8)
-    for s in (-1, 1):
-        spandrel(f, fp, 1.25, s * HW, AS, (0, 0, s))
-        for x0, x1 in ((-half, -R_ARCH), (R_ARCH, half)):
-            quad(f, (x0, -SPRING, s * HW), (x1, -SPRING, s * HW), (x1, 1.25, s * HW), (x0, 1.25, s * HW), AS, (0, 0, s))
-    barrel(f, fp, -HW, HW, AS, centre)
-    # The top in pale stone, so the line reads from above at a distance.
-    poly(f, [(-half, 1.25, -HW), (half, 1.25, -HW), (half, 1.25, HW), (-half, 1.25, HW)], AS, UP)
     # Hulls: the masonry over the arch in 16 chords from the soffit to the formation, the pier heads,
     # the parapets. The arch's opening is free.
     cp = arch_points(16)
@@ -423,8 +410,6 @@ def viaduct_pier(h):
             ax, az = half_at(yb)
             box(n, -ax - 0.12, ax + 0.12, yb - 0.3, yb, -az - 0.12, az + 0.12, DR, top=True, bottom=True)
         _ = rng
-        f = md.far
-        frustum_rect(f, hx0, hz0, hx1 + 0.2, hz1 + 0.2, 0.0, h, AS, top=DR)
         md.cols.append(col_frustum_rect(hx0, hz0, hx1 + 0.2, hz1 + 0.2, 0.0, h))
         return md
     return pier
@@ -449,12 +434,6 @@ def viaduct_starling():
         quad(n, (plan[i][0], y1, plan[i][1]), (plan[j][0], y1, plan[j][1]), (cap[j][0], y2, cap[j][1]), (cap[i][0], y2, cap[i][1]), DR,
              ((plan[i][0] + plan[j][0]) / 2, 2.0, (plan[i][1] + plan[j][1]) / 2))
     poly(n, [(x, y2, z) for x, z in cap], DR, UP)
-    f = md.far
-    for i in range(len(plan)):
-        j = (i + 1) % len(plan)
-        quad(f, (plan[i][0], y0, plan[i][1]), (plan[j][0], y0, plan[j][1]), (plan[j][0], y2, plan[j][1]), (plan[i][0], y2, plan[i][1]), AS,
-             ((plan[i][0] + plan[j][0]) / 2, 0, (plan[i][1] + plan[j][1]) / 2))
-    poly(f, [(x, y2, z) for x, z in plan], DR, UP)
     md.cols.append(col_plan(plan, y0, y2))
     return md
 
@@ -462,8 +441,8 @@ def viaduct_starling():
 def viaduct_abutment():
     """The viaduct's end: its face at x = 2.5 (the pier line at 0) springing the first arch, the
     body back to x = -10 and 40 m down to its foot, and U wing walls back to x = -26 to
-    retain the approach bank, raked under capping stones. The track and the parapets run on to the wing walls' end; the bay at
-    +X carries them on."""
+    retain the approach bank, raked under capping stones. The parapets run on to the wing walls' end; the bay at
+    +X carries them on. Between them lie GeneratedTrack's end fill and ribbon."""
     rng = seeded("viaduct_abutment")
     md = Model()
     n = md.near
@@ -485,13 +464,6 @@ def viaduct_abutment():
     # The face under the springing, its springing course, and a plinth of dressed stone.
     quad(n, (front, foot, -W), (front, foot, W), (front, -SPRING, W), (front, -SPRING, -W), AS, (1, 0, 0))
     box(n, front - 0.2, front + 0.32, -SPRING - 0.45, -SPRING, -W - 0.3, W + 0.3, DR, bottom=True)
-    for z0, z1 in ((-4.0, -2.9), (2.9, 4.0)):
-        poly(n, [(end, 0.0, z0), (front, 0.0, z0), (front, 0.0, z1), (end, 0.0, z1)], CI, UP)
-    track(n, end, 0.0)
-    f = md.far
-    box(f, back, front, foot, 1.25, -W, W, AS)
-    box(f, end, back, foot * 0.5, -1.0, -W, W, AS, top=False)
-    poly(f, [(end, 1.25, -W), (back, 1.25, -W), (back, 1.25, W), (end, 1.25, W)], BA, UP)
     md.cols += [col_box(back, front, foot, 0.0, -W, W), col_box(end, back, -14.0, 0.0, -W, W)]
     for s in (-1, 1):
         md.cols.append(col_box(back, front, 0.0, 1.25, *sorted((s * 3.9, s * 4.62))))
@@ -1777,6 +1749,10 @@ def main():
         pieces = []
         for name, build, label, _ in rows:
             md = build()
+            # A viaduct piece's far is its near, baked alone at a lower density, so the two LODs bake the same
+            # occlusion and grime and a deck that crosses the LOD distance reads as one stone.
+            if kit == "viaduct":
+                md.far = K.moved(md.near)
             objs = to_objects(md, mats, col_mat, wreck=False)
             role = {o: o.name.split(".")[0] for o in objs}
             for o in objs:

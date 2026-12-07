@@ -813,7 +813,7 @@ public sealed record BiomeProfile
         /// fewer; 0 keeps the land's route.</summary>
         public required int RailBends { get; init; }
 
-        /// <summary>The tints of the track's shoulders, three numbers each: the ballast's edge, then the ground picture on a fill and in a cut.</summary>
+        /// <summary>The track's shoulder tints, three numbers each: the ballast's edge, then factors on the ground's tone on a fill and in a cut.</summary>
         public required IReadOnlyList<float> RailSkirt { get; init; }
 
         /// <summary>The strength of the track's earth slopes' fine detail near the camera (SceneBuilder.FineDetailFunction); 0 draws none.</summary>

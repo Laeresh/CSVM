@@ -708,7 +708,7 @@ time was measured, nothing was run on the Deck or in a headset, and no battery w
   the ground and draw as raw earth banks; where a portal has only about 10 m of cover (seed 1's far
   portal) the track stops in a meadow.
 - Every viaduct is exactly 400 m: the cap sets it, not the land.
-- The stone-retained drop toward the river in a gap barely shows; the line sits well up from the water.
+- ~~The stone-retained drop toward the river in a gap barely shows~~; F17 draws a gap's fill as an earth bank.
 - No telegraph wire. The piers are plain grey stone.
 - The bridges are boxes built in code, not models from the generator; E11's pipeline can replace them.
 - A plane meeting the track, trees and stones keeping off the bed in a drawn world, and the original
@@ -2266,9 +2266,12 @@ fords streams, so the farms' water check leaves the camps' ground to the camps' 
   abutments 10 m or more off the water. No creek may run within 60 m past an abutment. Arcs at the
   rail's radius lead into the deck's ends.
 - **The deck** is a straight, level span that carries the `SetPieceKit` pieces (bays, piers on their
-  starlings in the water, abutments, signal box, water tower) with its own track; the drawn track is
-  cut at the wing walls' ends and meets the deck's at the same height. The formation stands 28 m or
-  more over the water.
+  starlings in the water, abutments, signal box, water tower). The models carry no track: the drawn
+  track's ribbon runs on across the deck between the parapets with no skirts, the same picture as the
+  rest of the line. The formation stands 28 m or more over the water.
+- **The viaduct's LODs.** Each viaduct piece's far mesh is its near mesh, baked alone into the
+  `ap_viaduct` atlas at a lower texel density, so both LODs bake the same occlusion and grime and a
+  deck that crosses the 500 m LOD distance reads as one stone.
 - **The banks.** The fill runs 16 m in under the wing walls. Where a bank lies lower than an
   abutment's foot (`SetPieceKit.AbutmentDepth`, 40 m under the formation), `Grade` raises the corners
   of the foot's ground quad by the shortfall.
@@ -2299,8 +2302,12 @@ the hash proof matches on all 189 lines, and `generated-models`, `career-worlds`
 captures of seeds 1 and 2 at full size.
 
 **The embankment (decision 89).** A viaduct's end fill holds the formation to the abutment, so no
-track hangs in the air at a deck's end on any of seeds 1 to 40 (`GeneratedViaductTests`). The skirt
-draws the ground's picture triplanar with the profile's tint, and a fine detail layer
+track hangs in the air at a deck's end on any of seeds 1 to 40 (`GeneratedViaductTests`). The end
+fill's crest runs on between its two sides under the first arch, so no slot opens through the bank
+under the deck. The skirt draws the ground's picture mapped top-down at the ground's repeat, in the
+ground's own tone (`GeneratedWorld.Shade`, its sun term read off the bank's slope), so a bank reads
+as the meadow beside it; `rail_skirt`'s fill and cut factors are 1 in Appalachia. A fill in a water
+gap is an earth bank as everywhere else, with no stone retaining wall. A fine detail layer
 (`lines.rail_detail`, `grounds.detail`, 1.5 in Appalachia, 0 elsewhere) sharpens the bank and the
 ground up close. Each skirt row's last column stands where the 2 in 3 slope meets the ground, so the
 toe is one straight edge; the columns past it sit 1 m under the ground (`GeneratedTrackMeshTests`).
@@ -2309,7 +2316,11 @@ tier of the same classes passes (44), the hash proof matches on all 189 lines, a
 `career-worlds`, `career-overland`, `graphics-vegetation-quality` and `fog-state` pass.
 
 **Open.**
-- Near the camera the bank reads lighter than the meadow beside it, so its toe shows as a colour edge.
+- ~~Near the camera the bank reads lighter than the meadow beside it, so its toe shows as a colour edge.~~
+  The bank takes the ground's own tone and mapping.
+- The bank has no normal relief and no per-repeat mirroring, which the ground has, so its picture
+  does not continue the ground's pattern across the toe.
+- The tunnel's lining still carries its own modelled track.
 - Seeds 33 and 34 (the formation at 40 and 43 m) and seed 34's raised bank are not seen in a picture.
 - No flight through an arch, no frame cost, no look under original graphics from the air.
 - The tunnel stands on 20 seeds in 40, short of the goal's two in three.

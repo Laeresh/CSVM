@@ -886,6 +886,17 @@ public static class GeneratedWorld
         return a <= half - block ? offset : MathF.CopySign(middle - MathF.Abs(a - middle), offset);
     }
 
+    /// <summary>A ground vertex's baked colour: the sun's shade on its normal, then the world's tone. Vertex colours top out
+    /// at 1, so the tone only darkens. The hue only warms, since a cooler shift reads as a blue cast. The track's banks take it too.</summary>
+    internal static Color Shade(Grid t, Vector3 v, Vector3 normal)
+    {
+        float shade = Math.Clamp(normal.Dot(SunDir) / SunDir.Y, 0f, 1f);
+        float g = ShadeFloor + ((1f - ShadeFloor) * shade);
+        var (tone, hue) = ToneAt(t, v.X, v.Z);
+        g *= tone;
+        return new Color(g, g * (1f - (0.4f * hue)), g * (1f - hue));
+    }
+
     /// <summary>The world-scale tone at a point: the factor a vertex colour darkens by, and its warm hue shift. The hue
     /// keeps red, takes 0.4 of itself off green and all of itself off blue. The chunks and the map both read it.</summary>
     internal static (float Tone, float Hue) ToneAt(Grid t, float x, float z)
@@ -1384,16 +1395,6 @@ public static class GeneratedWorld
         return mesh;
     }
 
-    // A ground vertex's baked colour: the sun's shade on its normal, then the world's tone. Vertex colours top out at 1, so
-    // the tone only darkens. The hue only warms, since a cooler shift reads as a blue cast.
-    private static Color Shade(Grid t, Vector3 v, Vector3 normal)
-    {
-        float shade = Math.Clamp(normal.Dot(SunDir) / SunDir.Y, 0f, 1f);
-        float g = ShadeFloor + ((1f - ShadeFloor) * shade);
-        var (tone, hue) = ToneAt(t, v.X, v.Z);
-        g *= tone;
-        return new Color(g, g * (1f - (0.4f * hue)), g * (1f - hue));
-    }
 
     // A quad's two triangles, split low corner to high as HeightAt reads it.
     private static int[][] Triangles(int[] corners) =>
