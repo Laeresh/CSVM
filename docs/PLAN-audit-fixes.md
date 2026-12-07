@@ -1,0 +1,441 @@
+# Audit fixes: hostile guests, bad downloads, player data
+
+**ACTIVE PLAN** (written 2026-12-07). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+This plan carries the findings of a whole-repo quality audit. The audit read the master server in
+full, and two audit agents read `CSVM/src/Net` and the persistence and mod/pack loading code. It
+assumed this load: one player per PC; in multiplayer one host plus a handful of guests over the
+internet, any of whom may be hostile because the public games list admits strangers; mods and packs
+are files from strangers; the master server serves many clients on one small VPS. None of the items
+come from a `backlog` issue, so there is no issue to re-verify. The audit's own provenance is
+recorded per item: A1, A2, A7, B11, B12 and C21 were read in the code by the session that wrote this
+plan; the rest are traced by an audit agent to a path and line and were not re-read.
+
+Out of scope: flight, AI, rendering, career rules, scripts and the test suites, which the audit
+checked only by repo-wide searches; the UPnP/IGD router XML parsers and the unopened Net files
+(`NetSeats`, loopback transports, most message files); Godot's own `.glb`/`.png` parsers fed by
+mods; trusting the shooter's hit and damage values, which `SessionNet.cs:1068` keeps by design. Two
+game instances on one profile (last writer wins) needs a design decision and is not an item here.
+
+## Milestone goal
+
+- One hostile guest cannot freeze, slowly crash, flood or rig a host's game.
+- A broken or half-copied mod, pack or plane file is skipped with a log line; it never stops the
+  game from starting or breaks a flight.
+- A player's saved data survives a malformed file, a locked file and a power cut.
+- The duplicated helpers the audit found are merged into one each.
+
+**No new anti-cheat layer.** Each fix is a guard, a catch filter or a range check at the place the
+audit named; hit and damage trust stays as designed.
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, hostile guests and the master server
+
+1. ☐ A1 Host ignores host-authored lobby words from guests (flight freeze, unbounded persist table)
+2. ☐ A2 Host scores a death only once per life
+3. ☐ A3 Lobby chat names come from the host's roster, not the guest
+4. ☐ A4 An unreadable claimed packet is dropped, not relayed
+5. ☐ A5 Unlinked WebRTC joins stop holding guest slots
+6. ☐ A6 One seat-owner check (`RequireSeatOwner`) replaces the inline copies
+7. ☐ A7 Master server counts an IPv6 client by its /64
+
+### Wave B, bad files from strangers
+
+11. ☐ B11 Out-of-range JSON numbers skip the mod or subtitle pack instead of crashing launch
+12. ☐ B12 A locked or unreadable HD pack zip is skipped
+13. ☐ B13 Plane-mod overrides are range-checked before they reach the flight model
+14. ☐ B14 A custom plane file whose root is not an object is skipped
+
+### Wave C, player data
+
+21. ☐ C21 A malformed stunt-score file is set aside, not overwritten
+22. ☐ C22 A failed career or profile save warns instead of escaping
+23. ☐ C23 `AtomicFile` flushes to disk before the rename
+24. ☐ C24 The scrapbook snapshot is replaced in one move
+
+### Wave D, lean
+
+31. ☐ D31 Mod hash opens each zip once
+32. ☐ D32 One `ReadInt`, one BOM-tolerant JSON parse
+33. ☐ D33 `XrCockpitTuner` writes through `AtomicFile`
+34. ☐ D34 One bounded drop-oldest queue for held packets
+
+## Dependency and parallelism notes
+
+Waves are independent of each other. Inside a wave:
+
+- A1 should land before A6 and D34: all three touch `NetLobby.cs` (D34 at `:806/845/871`).
+- A5 and D34 both edit `WebRtcTransport.cs`; D34 also edits `EnetTransport.cs`. Do not run A5 and D34
+  in parallel worktrees.
+- B11, B13 and D31 all edit `ModPlanes.cs`. Run them in sequence.
+- C23 changes `AtomicFile`; D33 starts calling it. Land C23 first.
+- C21 relies on `AtomicFile.SetAside`, which exists today; no dependency on C23.
+- A7 is in `server/`, which has its own tests and deploy (`server/README.md`); it touches nothing
+  else here.
+
+---
+
+# Wave A, hostile guests and the master server
+
+## A1 ☐ Host ignores host-authored lobby words from guests
+
+**Goal.** A hosting lobby drops every lobby word only a host may author when a guest sends it. A guest
+can no longer end the host's flight or grow the host's persist table.
+
+**Evidence (confidence: traced, re-read this session).** `NetLobby.cs:654-663` takes
+`CoopFlowMessage` from any peer and sets `_flightOver` when a second `InMission` flow names another
+epoch; `Send` (`:441-445`) then drops every outgoing payload and `Keep` holds every arriving one, so a
+guest that sends `CoopFlow(InMission, 0)` in the lobby and `CoopFlow(InMission, 1)` mid-flight
+freezes every player. `NetLobby.cs:756-769` stores `_persisted[(chapter, node)]` for every
+`CoopPersistMessage` with an `int32` node and never clears it unless `Opens` arrives, so a guest
+streaming incrementing nodes grows host memory without bound. `ModSetMessage` (`:633-641`) is
+already guarded by `_hosting`; `LobbyCourse` uses `_advertising == null` (`:827`); the other
+host-authored words have no guard. The audit agent listed them as Flow, Hangar, SeatFit, Wingman,
+Persist, Film, the Career kinds other than Pick and Request, DogfightOptions, Teams, DogfightRoster,
+PlaneRules, Advert and Closed. `SessionClosedMessage` is taken "from any peer" on purpose (`Keep`,
+comment above it) so a refused guest reads its refusal; on a host that intent does not apply.
+Tests: `NetLobbyTests.cs:177-198` and `:213-233` cover the guest side only.
+
+**Approach.** One guard near the top of `Keep`, after the admission checks: when `_hosting` and the
+word is host-authored, return true without applying it. Switch the course guard at `:827` to
+`_hosting` so the class has one predicate for "this end is the host". <TODO: confirm the
+host-authored list against each message's sender before writing the guard; the list above is the
+audit agent's and was not re-read.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: a `NetLobbyTests` case with a hosting lobby fed a guest `CoopFlow` pair and a
+stream of `CoopPersist` words, failing before the change; then the multiplayer suites.>
+
+**⚠ Traps.** The host's own flows go out through `Tell` and never come back through `Keep`, so the
+guard does not stop the host hearing itself. Keep `SessionClosedMessage` readable on a guest.
+Not reproduced in a running game.
+
+## A2 ☐ Host scores a death only once per life
+
+**Goal.** A repeated `DeathMessage` for a seat that is already down changes no score.
+
+**Evidence (confidence: traced, re-read this session).** `SessionNet.cs:1141-1153` (`TakeDeath`)
+calls `rig.TakeRemoteDeath` and `_dogfight?.ScoreDeath(death)` for every message; the claim check
+only proves the sender flies `VictimSeat`. `VersusDirector.cs:447` (`ScoreDeath`) has no alive check
+and calls `RegisterKill`. `GrantSpawn` (`VersusDirector.cs:1024`, audit agent) refuses a seat that
+is not `Crashed`, so the two paths disagree. A guest sending "I died, killed by my friend" in a loop
+reaches the frag limit. Tests: none found for `ScoreDeath`.
+
+**Approach.** In `TakeDeath` on the host, return before `TakeRemoteDeath` and `ScoreDeath` when the
+victim rig is already `Crashed`.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: a test that feeds one death twice and checks the killer's count moves once.>
+
+**⚠ Traps.** Deaths whose victim has no remote-owned rig (the host's own seat, hull kills) still
+reach `ScoreDeath`; decide where their "already down" check sits. <TODO: confirm the host's own
+death path does not run through `TakeDeath`.>
+
+## A3 ☐ Lobby chat names come from the host's roster
+
+**Goal.** Every lobby chat line shows the sender's roster name, whatever name the guest wrote.
+
+**Evidence (confidence: traced by audit agent, not re-read).** `DogfightLobby.cs:1125-1139` shows
+and relays `LobbyChatMessage.Name` as sent (`NetDogfightMessages.cs:357-388`). Flight chat checks the
+seat (`NetChatLink.cs:202`). Tests: `NetMessagesTests.cs:1236` is a round-trip only.
+
+**Approach.** On the host, replace the line with `line with { Name = <peer's roster name> }` before
+`Add` and `Tell`.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+## A4 ☐ An unreadable claimed packet is dropped, not relayed
+
+**Goal.** A packet of a seat-claimed type that fails to read is counted malformed and goes nowhere.
+
+**Evidence (confidence: traced by audit agent, not re-read).** `NetSession.cs:419-432`: when the
+claim's `TryRead` fails (for example an `AircraftState` with a NaN), the forgery drop is skipped and
+`RelayToOthers` forwards the raw bytes to every guest at state rate. `NetSessionTests` covers forged
+seats, not unreadable bodies.
+
+**Approach.** `if (!claim(payload, out int seat)) { Malformed++; return; }` before the seat check.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: a `NetSessionTests` case relaying an unreadable claimed body.>
+
+## A5 ☐ Unlinked WebRTC joins stop holding guest slots
+
+**Goal.** Joins that never finish ICE cannot keep a public game full.
+
+**Evidence (confidence: traced by audit agent, not re-read).** `WebRtcTransport.cs:391-396` counts
+`_remotes` (linked and negotiating) against `_maxPeers`; each negotiation lives 30 s
+(`NegotiationSeconds`). `maxPeers` joins every 30 s refuse real guests without a message.
+
+**Approach.** Count only linked peers against `_maxPeers` and cap the negotiating set
+(`Negotiating`, `:105`) separately. <TODO: the cap's size.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** The master server already caps pending guests per game (16) and per address (2); the
+host-side cap should not be stricter than a real burst of joiners.
+
+## A6 ☐ One seat-owner check replaces the inline copies
+
+**Goal.** Forged seat packets on every message type are dropped by `RequireSeatOwner`, which logs once
+per peer and type.
+
+**Evidence (confidence: traced by audit agent, not re-read).** Inline `PeerOfSeat(x.Seat) != peer`
+checks in `NetChatLink.cs:79,202`, `NetCutsceneLink.cs:65`, `NetRaceLink.cs:356` and
+`NetPositionalStartLink.cs:130` log on every forged packet (Warn, Warn, Info via `Refuse`);
+`RequireSeatOwner` (`NetSession.cs:468-475`) logs once. A guest can flood the log file.
+
+**Approach.** Register `RequireSeatOwner<RaceRunMessage>`, `<CutsceneSkipMessage>`,
+`<FlightChatMessage>` (and the positional-start word) on the host; delete the inline checks.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+## A7 ☐ Master server counts an IPv6 client by its /64
+
+**Goal.** Per-address limits (games, sockets, TURN mints, pending guests) hold for an IPv6 client.
+
+**Evidence (confidence: traced, read this session).** `server/MasterServer/Program.cs:112-122`
+(`AddressOf`) keys by the full address; one IPv6 connection usually holds a /64. With `MaxGames` 500
+and `MaxGamesPerAddress` 4 (`MasterOptions.cs`), 125 addresses from one /64 fill the list. Only
+applies when the VPS has an `AAAA` record (`server/README.md:38-40` calls it optional). <TODO: whether
+the live VPS has one.>
+
+**Approach.** In `AddressOf`, for an IPv6 address that is not IPv4-mapped, zero the low 64 bits before
+`ToString()`.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: a `MasterEndpointTests` case for two addresses in one /64.>
+
+# Wave B, bad files from strangers
+
+## B11 ☐ Out-of-range JSON numbers skip the mod instead of crashing launch
+
+**Goal.** A plane mod or subtitle pack holding `1e400` is skipped with a warning; the game starts.
+
+**Evidence (confidence: traced, re-read this session).** `ModPlanes.cs:686` calls `GetDouble()`,
+which throws `FormatException` for a number outside double range, before its own `IsFinite` check;
+`PlaneEngines.cs:98` (`GetSingle`) and `Subtitles.cs:175` likewise. The catch at `ModPlanes.cs:335`
+lists InvalidData, IO, UnauthorizedAccess and Json; `Subtitles.cs:121` lists IO, Json,
+UnauthorizedAccess, InvalidOperation and InvalidData. The launcher calls both without a try
+(`Launcher.cs:560`, `:580`, audit agent). Inputs: `{"overrides":{"fd_speed":1e400}}`,
+`"engines":[[1e39,0,0]]`, subtitle `"start": 1e400`. Tests: `PlaneRigTests` covers 1e39 for
+`rig.json` only.
+
+**Approach.** Add `or FormatException` to both catch filters.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: `ModPlanesTests` and a subtitles test with the three inputs above.>
+
+## B12 ☐ A locked or unreadable HD pack zip is skipped
+
+**Goal.** A zip still being copied into `HD\`, `HDModels\` or `HDSounds\` is skipped with a warning.
+
+**Evidence (confidence: traced, re-read this session).** `PackIndex.cs:204` catches only
+`InvalidDataException`; `ZipFile.OpenRead` on a file another process holds for writing throws
+`IOException`. `HdTextures`, `HdModels` and `HdSounds.Open` (`Launcher.cs:554`, `:569`, `:574`, audit
+agent) have no catch. `ModPlanes` and `Subtitles` already catch `IOException`.
+
+**Approach.** `catch (Exception e) when (e is InvalidDataException or IOException or
+UnauthorizedAccessException)`.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: a test opening a pack held open with `FileShare.None`. Packs go in
+`ctx.ScratchDir`, never the player's modding folders.>
+
+## B13 ☐ Plane-mod overrides are range-checked
+
+**Goal.** An override that would make the flight model divide by zero or overflow float is refused,
+and the mod is skipped with the field named.
+
+**Evidence (confidence: traced by audit agent, not re-read).** `ModPlanes.cs:686` stores any finite
+double; `PlaneStats.cs:520` casts to float with no check. `"veh_weight": 0` divides by zero at
+`FlightModel.cs:422`, `:504`, `:689`; `1e39` becomes float infinity. There is no NaN guard in
+`Flight/Airframe`. Tests: `ModPlanesTests.cs:135` covers non-numbers only.
+
+**Approach.** In `Overrides()`, reject `!float.IsFinite((float)v)`, and reject `v <= 0` for
+`veh_weight`, `ref_area`, `fd_speed`. <TODO: any other field that is a divisor in `FlightModel`.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+## B14 ☐ A custom plane file whose root is not an object is skipped
+
+**Goal.** A `Planes\` file containing `[]` or `"x"` is skipped; the hangar list still opens.
+
+**Evidence (confidence: traced by audit agent, not re-read).** `CustomPlaneStore.cs:159` runs
+`ReadInt(root, "version")` before the object check at `:160`; `TryGetProperty` on an array throws
+`InvalidOperationException`, which `Deserialize` and `TryRead` (`:240`, `:324`) do not catch.
+`CareerTests.cs:284` covers `"[]"` for `CareerStore` only. `CareerCoop.cs:549` has the same gap for a
+non-object `build` from a host.
+
+**Approach.** Move the `ValueKind != Object` check above `ReadInt`. <TODO: decide whether
+`CareerCoop.cs:549` joins this item.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+# Wave C, player data
+
+## C21 ☐ A malformed stunt-score file is set aside, not overwritten
+
+**Goal.** A stunt-score file that does not parse is moved aside like a bad options file, and the next
+record does not erase the old ones.
+
+**Evidence (confidence: traced, re-read this session).** `ScoreStore.cs:161-182`: `ReadData` returns
+null for an existing file that does not parse, `Load` substitutes an empty dictionary, `Reread` keeps
+it, and the first `RecordIfBest` saves a one-record file over every other record. Example: a trailing
+comma from a hand edit. Options, bindings and stick profiles call `AtomicFile.SetAside`; careers fall
+back to a backup. Tests: `CourseScoreKeyTests` covers key building only.
+
+**Approach.** In `ReadData`, when the file exists and does not parse, call
+`AtomicFile.SetAside(ProjectSettings.GlobalizePath(storePath), "not a JSON object")`.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: a test on a scratch path. Never `user://stunt_scores.json`.>
+
+**⚠ Traps.** The comment at `Reread` forbids dropping the copy on a failed read; keep that rule for
+an unreadable (locked) file, which is not a malformed one.
+
+## C22 ☐ A failed career or profile save warns instead of escaping
+
+**Goal.** A save that cannot be written logs a warning and tells the player; it does not throw out of
+the menu callback.
+
+**Evidence (confidence: traced by audit agent, not re-read).** `CareerStore.cs:703-713` (`File.Copy`,
+`AtomicFile.WriteAllText`) called from `CareerFeature.cs:530-540`, and `CampaignProfileStore.cs:555`
+called from `CampaignWallet.cs:145-199`, catch nothing. Antivirus or OneDrive holding the target makes
+the move throw; two game instances share one fixed `.tmp` name. `ScoreStore.Save` shows the
+catch-and-warn pattern.
+
+**Approach.** Catch `IOException or UnauthorizedAccessException` around the write and warn.
+<TODO: how the player is told; the career screens take no hint lines (labels, figures and refusals
+only).>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+## C23 ☐ `AtomicFile` flushes to disk before the rename
+
+**Goal.** After a power cut a saved file is either the old one or the new one, never zeros.
+
+**Evidence (confidence: traced by audit agent, not re-read).** `AtomicFile.cs:37-38`, `:52-53` write
+with `File.WriteAllText`/`WriteAllBytes` and move without flushing file buffers; on NTFS the rename
+can persist without the data.
+
+**Approach.** Write through a `FileStream`, `Flush(flushToDisk: true)`, then `File.Move`.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: existing `AtomicFile` tests stay green; the flush itself has no test.>
+
+## C24 ☐ The scrapbook snapshot is replaced in one move
+
+**Goal.** A crash during the snapshot save never leaves the player without a photo.
+
+**Evidence (confidence: traced by audit agent, not re-read).** `CampaignSnapshot.cs:177-178` deletes
+the kept file then moves the staged one.
+
+**Approach.** `File.Move(staged, kept, overwrite: true)`.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+# Wave D, lean
+
+## D31 ☐ Mod hash opens each zip once
+
+**Goal.** Startup hashing of a zipped mod opens its archive once.
+
+**Evidence (confidence: traced by audit agent, not re-read).** `ModPlanes.Hash` (`:769`) calls
+`ReadAt` per file and `ReadAt` (`:396`) reopens the zip each time: quadratic in entry count.
+
+**Approach.** Open the archive once in `Hash` and read every entry from it.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: the mod hash is part of the multiplayer mod-set match; a changed hash splits
+players, so pin the hash of a test mod before and after.>
+
+## D32 ☐ One `ReadInt`, one BOM-tolerant JSON parse
+
+**Goal.** Each helper exists once.
+
+**Evidence (confidence: traced by audit agent, not re-read).** `ReadInt` is duplicated at
+`CustomPlaneStore.cs:396` and `CampaignProfileStore.cs:799`. A BOM-skip expression is copied in
+`EnhancedSoundTuning.cs:189`, `PlaneEngines.cs:68`, `VrCockpitTuning.cs:161`, `VrCockpits.cs:140`,
+`SoundDefs.cs:201`; `ModPlanes.cs:432` parses through a `MemoryStream`, which handles the BOM.
+
+**Approach.** Keep one `ReadInt` where both stores can reach it; replace the five copies with the
+`ModPlanes` form. <TODO: the shared home for `ReadInt`, checked against FamilyOrderTests ranks.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+## D33 ☐ `XrCockpitTuner` writes through `AtomicFile`
+
+**Goal.** The VR tuner gets `AtomicFile`'s guard against saving over a file it could not read.
+
+**Evidence (confidence: traced by audit agent, not re-read).** `XrCockpitTuner.cs:376-378`
+re-implements `AtomicFile.WriteAllBytes`.
+
+**Approach.** Call `AtomicFile.WriteAllBytes`.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+## D34 ☐ One bounded drop-oldest queue for held packets
+
+**Goal.** "Drop the oldest at the cap" is written once, without `List.RemoveAt(0)`.
+
+**Evidence (confidence: traced by audit agent, not re-read).** Five copies: `EnetTransport.cs:465`,
+`WebRtcTransport.cs:581`, `NetLobby.cs:806/845/871`, each `RemoveAt(0)` on a `List`.
+
+**Approach.** `Queue<T>` plus one small helper used by all five.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
