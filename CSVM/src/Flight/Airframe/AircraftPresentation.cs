@@ -17,9 +17,10 @@ public sealed class AircraftPresentation
     /// <summary>Own-plane sound, if the sound archive was found (add as a child too).</summary>
     public FlightAudio? Audio { get; set; }
 
-    /// <summary>The positional twin of <see cref="Audio"/>, carried by an AI-flown aircraft instead
-    /// of it: engine loops on 3D emitters, culled by distance. Never both, own-ship audio is
-    /// non-positional by design, and a rig with a person in it takes <see cref="Audio"/>.</summary>
+    /// <summary>The positional twin of <see cref="Audio"/>: engine loops on 3D emitters, culled by
+    /// distance. An AI-flown aircraft or a seat with no pane on this machine carries it instead of
+    /// <see cref="Audio"/>. Never both, own-ship audio is non-positional by design, and a rig with a person
+    /// in it on this machine takes <see cref="Audio"/>.</summary>
     public AiEngineAudio? EngineAudio { get; set; }
 
     /// <summary>The weapon half of that positional pair: the gun loop and the dry cue on 3D

@@ -1280,14 +1280,14 @@ gain, the gain and the curve) stands above `PlaneStats.VoiceoverVolumeLimiter`, 
 `StepGain` is the pure step. Decode: [../formats/vehicle.md](../formats/vehicle.md).
 
 ## src/Flight/Ai/AiEngineAudio.cs
-The positional twin of `FlightAudio` an AI-flown aircraft carries instead of it: the same two engine
-slots plus the injector's keyed `snd_nitro` loop (`RefreshNitroLoop`, 0.1 s a refresh), stopped past
-`EngineAudioCurves`' cull distance and started again inside it. Its listeners are the human pilots,
-the seam `AiWeaponAudio` and `ProjectilePool` read too. No player carries an attenuation model or a
-`MaxDistance`: `LoopGainDb` levels each slot by `Mech3.SoundFalloff` at the session's range scale,
-from the definition on it (the damaged one after a swap). `Attach` is the whole spawner-side
-surface. The damage phase and `EngineVoiceDuck` step as the own ship's, except that a culled aircraft
-steps neither. The `sound` log carries each slot's verdict, each cull transition and each swap.
+The positional twin of `FlightAudio` that an AI-flown aircraft, or a seat with no pane here,
+carries instead of it: two engine slots and the keyed `snd_nitro` loop (`RefreshNitroLoop`, 0.1 s
+a refresh, from the owner's flag on a remote copy), stopped past `EngineAudioCurves`' cull
+distance. Its listeners are the human pilots, the seam `AiWeaponAudio` and `ProjectilePool` read
+too. No player carries an attenuation model or a `MaxDistance`: `LoopGainDb` levels each slot by
+`Mech3.SoundFalloff` at the session's range scale, from the definition on it (the damaged one
+after a swap). `Attach` is the spawner's whole surface. The damage phase and `EngineVoiceDuck` step
+as the own ship's, but not while culled. The `sound` log carries each slot's verdict, cull and swap.
 
 ## src/Flight/Ai/AiWeaponAudio.cs
 The weapon half of what an AI-flown aircraft carries instead of `FlightAudio`: the sustained-fire
