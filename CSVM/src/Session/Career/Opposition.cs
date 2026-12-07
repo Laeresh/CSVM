@@ -117,6 +117,17 @@ internal sealed class Opposition
     // The trip event's hunters fly every raider as a bounty hunter.
     private bool HuntersEvent => _director.Contract.Event == EventSortieKind.Hunters;
 
+    /// <summary>The flat rating every slot of a tier's pilot takes before <see cref="DifficultyOf"/> shifts it.</summary>
+    internal static int RatingOf(SkillTier skill) => 3 + (2 * (int)skill);
+
+    // Skill onto the three difficulty tiers: the two lowest fly the shipped default.
+    internal static int DifficultyOf(SkillTier skill) => skill switch
+    {
+        SkillTier.Ace => Difficulty.Hardest,
+        SkillTier.Veteran => Difficulty.Hard,
+        _ => Difficulty.Normal,
+    };
+
     // A route as the plain net a follower walks; its volumes stay the actor's own.
     internal static AiNet NetOf(RouteSite route) => new()
     {
@@ -352,14 +363,6 @@ internal sealed class Opposition
         };
     }
 
-    // Skill onto the three difficulty tiers: the two lowest fly the shipped default.
-    private static int DifficultyOf(SkillTier skill) => skill switch
-    {
-        SkillTier.Ace => Difficulty.Hardest,
-        SkillTier.Veteran => Difficulty.Hard,
-        _ => Difficulty.Normal,
-    };
-
     // A raider's stock guns with every pylon on the tunes' ordnance. Only a DAMAGES_ZEPPELIN round
     // reaches a gas bag (ZeppelinDamage), and a stock fit could never bring the hull down.
     private static LoadoutChoice RaiderFit()
@@ -430,14 +433,15 @@ internal sealed class Opposition
         }
 
         bool third = flight.Wave is EnemyWave.Third or EnemyWave.DoubleCross;
-        int rating = 3 + (2 * (int)flight.Skill);
+        // B13: a flight rated by stats flies them unshifted (Hard is the unscaled tier), an unset one at the airframe's def.
+        int rating = flight.Stats is { } stats ? InstantActionRuntime.RepresentativeRating(stats) : RatingOf(flight.Skill);
         var ace = AceOf(flight);
         var scheme = ace == null ? livery : MilitiaScheme(inputs, ace.Militia);
-        var skills = ace?.Stats(CareerTunes.Default);
+        var skills = flight.Stats ?? ace?.Stats(CareerTunes.Default);
         var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(flight.Airframe), flight.Position,
             flight.Position + start.Forward, pilot, scheme, flight.Team,
             Inert: third ? flight.Arrives > 0f || flight.Wave == EnemyWave.DoubleCross : flight.Wave != EnemyWave.Initial || flight.Leg > 0, ShippedSkins: scheme == null, AttackRating: rating,
-            Difficulty: DifficultyOf(flight.Skill), Fit: third ? null : Raid ? RaiderFit() : _director.Duel ? GunsOnlyFit() : null,
+            Difficulty: flight.Stats != null ? Difficulty.Hard : DifficultyOf(flight.Skill), Fit: third ? null : Raid ? RaiderFit() : _director.Duel ? GunsOnlyFit() : null,
             RosterSkills: skills, PilotName: ace?.Name, Ace: ace != null, ObjectiveMarker: ace != null && !third));
         if (ai == null)
         {

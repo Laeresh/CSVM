@@ -119,8 +119,8 @@ from -100000 to 100000.
 | `wave` | Required, a whole number from 1 to 4. Wave 1 flies from the start. |
 | `militia` | One of the thirteen Instant Action militias (`Black Hat`, `Black Swan`, `Blake Aviation`, `British`, `Fortune Hunter`, `Hollywood Knight`, `Hughes Aviation`, `Medusa`, `Russian`, `Sacred Trust`, `German`, `Studio Security`, `Broadway Bomber`), or `null` for none. The plane must be one the militia flies, as the setup screen's aircraft mask allows ([instant-action.md](instant-action.md), "Militias and aircraft"). |
 | `skill` | A tier: `Rookie`, `Regular`, `Veteran` or `Ace`. |
-| `stats` | The pilots' ratings instead of a tier: an object of any of `dareDevil`, `naturalTouch`, `sixthSense`, `deadEye`, `quickDraw`, `steadyHand`, `stunRecovery`, `talker`, `constitution`, each a whole number from 0 to 9. A rating left out is the airframe's own, as a roster's unset rating is ([ai-rosters.md](ai-rosters.md)). |
-| `ace` | `true` for a flight of an ace, or the ace's name, 1 to 60 characters. Absent or `false`, no ace. |
+| `stats` | The pilots' ratings instead of a tier: an object of any of `dareDevil`, `naturalTouch`, `sixthSense`, `deadEye`, `quickDraw`, `steadyHand`, `stunRecovery`, `talker`, `constitution`, each a whole number from 0 to 9. A rating left out is the airframe's own, as a roster's unset rating is ([ai-rosters.md](ai-rosters.md)). The ratings fly as written, with no difficulty shift; the career values the flight at the tier whose flown rating is nearest their mean. |
+| `ace` | `true` for a flight of an ace, or the ace's name, 1 to 60 characters. Absent or `false`, no ace. The flight's first plane is the ace and the rest fly with it; a sortie has one ace, the first flight's so marked, and it replaces the ace the career would roll. |
 
 A flight gives exactly one of `skill` and `stats`.
 

@@ -99,8 +99,8 @@ to 5 (the duels, Death of the Gemini, Manhattan Tea Party).
 
 **Pilot skill.** `AiSkillVector` has 9 ratings, 0 to 9: DareDevil, NaturalTouch, SixthSense,
 DeadEye, QuickDraw, SteadyHand, StunRecovery, Talker, Constitution. The prototype's tiers map to
-flat ratings Rookie 3, Regular 5, Veteran 7, Ace 9. <TODO: confirm how a tier becomes a vector in
-the career today before B13 picks a mapping.>
+flat ratings Rookie 3, Regular 5, Veteran 7, Ace 9. The career sets all nine to 3 + 2 x tier and its
+difficulty shifts them by -2, 0 or +2, so the tiers fly at 1, 3, 7 and 9 (B13).
 
 **Militias.** 13, each with the aircraft it may fly, from the `MilitiaRows` table in
 `Mech3.InstantAction`.
@@ -156,7 +156,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ☑ The scenario-to-`MissionSpec` builder
 12. ☐ Waves 3 and 4 with their own join triggers
-13. ☐ Per-flight pilot skill, militia livery and named aces
+13. ☑ Per-flight pilot skill, militia livery and named aces
 14. ☐ Gang seats and loaned planes
 15. ☐ Placed markers on the ground: target ids, headings, altitudes
 16. ☑ Generated worlds at any seed
@@ -346,10 +346,7 @@ The seams the later items extend, each in `ScenarioMission.cs` unless named:
 - **B12**: `Flights` maps wave 1 to `EnemyWave.Initial` and every later wave to `Reserve`; `Fly`
   sets one `ReserveTrigger`/`ReserveDelaySeconds`. Waves 3 and 4 need their own `EnemyWave` values
   and triggers in `MissionSpec.cs`, and the mapping changes in `Flights` alone.
-- **B13**: `Flights` takes `f.Skill ?? SkillTier.Regular` (a stats-only flight flies and is valued
-  as a Regular, a `shortcut:` comment); `EnemyFlight` carries the tier only. Livery already rides
-  `EnemyFlight.Livery` from the flight's militia. `Fly` keeps the generator's ace flight; a named
-  ace (`ScenarioFlight.Ace`/`AceName`) is unread.
+- **B13**: landed; see B13 for stats flights, their valuation (`TierOf`) and the named ace.
 - **B14**: the builder reads no seat. `wingmen` is the caller's, as the sortie order seats it today,
   and `MissionSpec.WingmanSeats` is the generator's; `Scenario.CaptainPlane`/`WingmanSeats` are unread.
 - **B15**: `Placed` is the one place markers are read; entry, asset, waypoint, checkpoint and drop
@@ -436,22 +433,59 @@ still waits on its target or alert. Every stage spawns at the same reserve point
 
 **Verified.** <pending orchestrator run>
 
-## B13 ☐ Per-flight pilot skill, militia livery and named aces
+## B13 ☑ Per-flight pilot skill, militia livery and named aces
 
 **Goal.** Each flight carries a tier or a full nine-rating vector, its militia's livery, and
 optionally a named ace.
 
-**Evidence (confidence: lead-only).** `EnemyFlight.Livery` exists; the nine ratings are
-`AiSkillVector`'s. <TODO: how a tier becomes a vector today.>
+**Evidence (confidence: traced-to-code).** A tier becomes a pilot in `Opposition.SpawnEnemy`: every
+slot takes the flat rating `3 + 2 * tier` (`AttackRating`, 3/5/7/9) with no `RosterSkills`, so
+`AiFlightAssembler.PreparePilot` ignores the airframe def's ratings and flies the flat one on all
+nine. The tier's `DifficultyOf` (Rookie and Regular Normal, Veteran Hard, Ace Hardest) then shifts
+each rating by -2, 0 or +2 (`Difficulty.SkillRatingForSpawn`) and scales the hull. So the tiers fly
+1, 3, 7 and 9 (the prototype's flat 3/5/7/9 is the unshifted rating). A career ace (`MissionSpec.Ace`,
+a `RolledAce`) flies its four skills spread to nine (`CareerSorties.SkillsOf`) as `RosterSkills`,
+exempt from the shift (`AiSpawn.Ace`), with its name on the readout, an objective marker, its
+militia's paint and accent; a rival's ace is the same `RolledAce` with a roster id (`RolledAce.Of`).
+Livery already flowed: `ScenarioMission` sets `EnemyFlight.Livery` to the flight's militia and
+`Opposition.Spawn` paints each flight in it.
 
-**Approach.** <TODO>
+**Approach.** `EnemyFlight.Stats` (null by default) carries a stats-rated flight's vector.
+`Opposition` flies it as `RosterSkills` at `Difficulty.Hard`, the unscaled tier, so the ratings fly
+as written; a rating left out falls to the airframe def's (the assembler's existing precedence) and
+then to the flat rating, the vector's `RepresentativeRating`. `ScenarioMission.TierOf` values a
+stats flight: the tier whose flown rating (1, 3, 7, 9, from `Opposition.RatingOf` and
+`DifficultyOf`) is nearest the rounded mean of the ratings set, the higher on a tie; no rating set
+is 5, valued Veteran. `EnemyFlight.Skill` is that tier, so `Value`, the threat (C22) and the briefing
+see a tier as before. The lead plane of the first flight marked `ace` is the sortie's ace: `Fly`
+sets `MissionSpec.Ace` to a `RolledAce` of its `AceName` (`RolledAce.Unnamed` for `ace: true`),
+airframe, militia (with none, the first militia flying the plane), its tier's rating as its four
+skills, and its value at its tier, marks that plane `Ace`, and drops the generator's ace flight. It
+then flies as the career's ace does; a stats-rated ace flies its own stats over the four skills.
+A scenario with no ace flight keeps the generator's ace. Presets carry tiers and no ace, so they fly
+exactly as before.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus; the work is reading the AI's rating precedence.
 
-**Verify.** <TODO>
+**Verify.** `CSVM.Tests/ScenarioMissionTests.cs` (quick tier).
+`EveryPreset_FliesTheSameSpec_ThroughItsScenario` passes unchanged. `APlacedStrike_StandsAtItsMarkers_WithItsFlights`
+now pins the stats-only Fury `{deadEye: 9}` as an Ace carrying its vector, and each flight's livery.
+`AStatsFlight_IsValuedAtTheTierItsMeanRatingFliesNearest` pins `TierOf`'s rule and its ties.
+`AnAceFlight_LeadsWithItsNamedAce_InPlaceOfTheGeneratedOne`: a bounty's `Red Baron` flight leads
+with one ace (name, airframe, militia, stats, livery) in place of the generated one, `DestroyAce`
+kept; `ace: true` is `RolledAce.Unnamed`; with no ace flight the generated ace stays. No engine
+suite: no launch carries a scenario before C21's `--scenario=`, so C21's headless run of a scenario
+with a stats flight and a named ace is the engine check.
 
-**⚠ Traps.** A militia may only fly its own aircraft (`MilitiaRows`); the loader refuses a pairing
-the table forbids, or the builder must say which wins. <TODO: decide.>
+**⚠ Traps.** A militia may only fly its own aircraft (`MilitiaRows`): the loader refuses a pairing
+the table forbids (A1, `"<militia> flies no <plane>"`), so the builder never sees one. A stats flight
+is not shifted by difficulty while a tier flight is; a stats vector of 5s therefore flies harder
+than a Regular (3) and is valued a Veteran. Only the first ace flight has an ace; a second flight
+marked `ace` flies plain. A scenario ace is no roster ace: its down touches no rival's roster
+(`EnemyDown.Ace` is null). The readout resolves a `MSG_` name through the string table; the
+briefing prints the name as written.
+
+**Verified.** <pending orchestrator run>
 
 ## B14 ☐ Gang seats and loaned planes
 

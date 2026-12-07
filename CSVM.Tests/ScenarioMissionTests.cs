@@ -72,9 +72,11 @@ public class ScenarioMissionTests
         Assert.Equal((6000f, 2000f), (spec.PlayerStart.X, spec.PlayerStart.Z));
         Assert.Equal(MissionGenerator.HeadingTo(spec.PlayerStart, spec.Centre), spec.PlayerHeadingDeg, 3);
 
-        // Wave 1 first, then waves 2 and 3 as the reserve's stages 0 and 1; the stats-only flight is valued a Regular until B13.
-        Assert.Equal(new[] { (EnemyWave.Initial, SkillTier.Veteran, 0), (EnemyWave.Initial, SkillTier.Veteran, 0), (EnemyWave.Reserve, SkillTier.Ace, 0), (EnemyWave.Reserve, SkillTier.Regular, 1) },
+        // Wave 1 first, then waves 2 and 3 as the reserve's stages 0 and 1. The stats-only flight carries its ratings, valued an Ace (B13).
+        Assert.Equal(new[] { (EnemyWave.Initial, SkillTier.Veteran, 0), (EnemyWave.Initial, SkillTier.Veteran, 0), (EnemyWave.Reserve, SkillTier.Ace, 0), (EnemyWave.Reserve, SkillTier.Ace, 1) },
             spec.Enemies.Select(e => (e.Wave, e.Skill, e.Stage)));
+        Assert.Equal(new AiSkillVector?[] { null, null, null, new AiSkillVector { DeadEye = 9 } }, spec.Enemies.Select(e => e.Stats));
+        Assert.Equal(new[] { "Medusa", "Medusa", "Medusa", null }, spec.Enemies.Select(e => e.Livery));
         Assert.Equal(new[] { UniqueContracts.FactionOf("Medusa"), UniqueContracts.FactionOf("Medusa"), UniqueContracts.FactionOf("Medusa"), null }, spec.Enemies.Select(e => e.Faction));
         Assert.All(spec.Enemies.Where(e => e.Wave == EnemyWave.Initial), e => Assert.Equal(Tunes.DefenderRing, new Vector2(e.Position.X - 1200f, e.Position.Z + 1100f).Length(), 1));
         Assert.Equal((ReserveTrigger.TimeElapsed, 60), (spec.ReserveTrigger, spec.ReserveDelaySeconds));
@@ -99,6 +101,50 @@ public class ScenarioMissionTests
         var scenario = new Scenario("Gap", "C3", null, JobType.Patrol, string.Empty, ScenarioPlacement.Generated, null, Array.Empty<string?>(), Array.Empty<ScenarioMarker>(),
             flights, ReserveTrigger.HalfFirstWaveDown, null, null, Array.Empty<ScenarioFlight>(), null, null);
         Assert.Equal(new[] { (EnemyWave.Initial, 0), (EnemyWave.Initial, 0), (EnemyWave.Reserve, 0), (EnemyWave.Reserve, 1) }, ScenarioMission.Flights(scenario, Tunes).Select(f => (f.Wave, f.Stage)));
+    }
+
+    [Fact]
+    public void AStatsFlight_IsValuedAtTheTierItsMeanRatingFliesNearest()
+    {
+        // The tiers fly 1, 3, 7 and 9 once their difficulty shifts them; a tie takes the higher tier, and no rating set is 5.
+        Assert.Equal(SkillTier.Rookie, ScenarioMission.TierOf(new AiSkillVector { DeadEye = 1, QuickDraw = 0 }));
+        Assert.Equal(SkillTier.Regular, ScenarioMission.TierOf(new AiSkillVector { DeadEye = 2 }));
+        Assert.Equal(SkillTier.Regular, ScenarioMission.TierOf(new AiSkillVector { DeadEye = 4, QuickDraw = 4 }));
+        Assert.Equal(SkillTier.Veteran, ScenarioMission.TierOf(default));
+        Assert.Equal(SkillTier.Veteran, ScenarioMission.TierOf(new AiSkillVector { DeadEye = 6, QuickDraw = 7 }));
+        Assert.Equal(SkillTier.Ace, ScenarioMission.TierOf(new AiSkillVector { DeadEye = 9, QuickDraw = 8 }));
+    }
+
+    [Fact]
+    public void AnAceFlight_LeadsWithItsNamedAce_InPlaceOfTheGeneratedOne()
+    {
+        var contract = new Contract(1, JobType.Bounty, EmployerKind.Broker, 3, 1000, 0, 5, 42, "C3");
+        var scenario = new Scenario("Baron", "C3", null, JobType.Bounty, string.Empty, ScenarioPlacement.Generated, null, Array.Empty<string?>(), Array.Empty<ScenarioMarker>(),
+            new[]
+            {
+                new ScenarioFlight("Kestrel", 2, "Medusa", 1, SkillTier.Rookie, null),
+                new ScenarioFlight("Fury", 2, "Black Swan", 2, null, new AiSkillVector { DeadEye = 9 }, Ace: true, AceName: "Red Baron"),
+            },
+            ReserveTrigger.TimeElapsed, 30, null, Array.Empty<ScenarioFlight>(), null, null);
+        var generated = MissionGenerator.Generate(contract, Catalogue(), 1, Tunes, AceNames.None)!;
+        Assert.Single(generated.Enemies, e => e.Ace);
+
+        var spec = MissionGenerator.Generate(contract, Catalogue(), 1, Tunes, AceNames.None, scenario: scenario)!;
+        int fury = InstantAction.Airframes.ToList().FindIndex(a => a.Name == "Fury");
+        Assert.Equal(("Red Baron", fury, "Black Swan"), (spec.Ace!.Name, spec.Ace.Airframe, spec.Ace.Militia));
+        var ace = Assert.Single(spec.Enemies, e => e.Ace);
+        Assert.Equal((fury, EnemyWave.Reserve, SkillTier.Ace, "Black Swan"), (ace.Airframe, ace.Wave, ace.Skill, ace.Livery));
+        Assert.Equal(new AiSkillVector { DeadEye = 9 }, ace.Stats);
+        Assert.Equal(4, spec.Enemies.Count);
+        Assert.Contains(spec.Objectives, o => o.Kind == ObjectiveKind.DestroyAce);
+
+        // Unnamed, the ace flies as RolledAce.Unnamed; with no ace flight the generator's ace stays.
+        var unnamed = scenario with { Enemies = new[] { scenario.Enemies[0], scenario.Enemies[1] with { AceName = null } } };
+        Assert.Equal(RolledAce.Unnamed, MissionGenerator.Generate(contract, Catalogue(), 1, Tunes, AceNames.None, scenario: unnamed)!.Ace!.Name);
+        var plain = scenario with { Enemies = new[] { scenario.Enemies[0] } };
+        var kept = MissionGenerator.Generate(contract, Catalogue(), 1, Tunes, AceNames.None, scenario: plain)!;
+        Assert.Equal(generated.Ace!.Name, kept.Ace!.Name);
+        Assert.Equal(generated.Enemies.Single(e => e.Ace), kept.Enemies.Single(e => e.Ace));
     }
 
     [Fact]

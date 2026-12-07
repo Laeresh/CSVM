@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Mech3;
+using CSVM.Session.InstantAction;
 using Godot;
 
 namespace CSVM.Session.Career;
@@ -14,7 +17,7 @@ public static class ScenarioMission
 {
     /// <summary><paramref name="spec"/>, generated for <paramref name="scenario"/>'s job, flying the scenario. Placed here, its
     /// <see cref="Placed"/> markers move the start and the targets. Its enemy flights, if any, replace the generated enemies but an
-    /// ace's. Wave 1 rings the centre (or the enemy hull); each later wave is a reserve stage joining on the trigger counted from the wave before. A patrol's every wave is a primary, an exhibition's first; every other job keeps its generated objectives. A
+    /// ace's, that too when a flight marked ace leads with its own (<see cref="MissionSpec.Ace"/>). Wave 1 rings the centre (or the enemy hull); each later wave is a reserve stage joining on the trigger counted from the wave before. A patrol's every wave is a primary, an exhibition's first; every other job keeps its generated objectives. A
     /// generated scenario with no flight, a preset's duel, is <paramref name="spec"/> itself.</summary>
     public static MissionSpec Fly(MissionSpec spec, Scenario scenario, CareerTunes tunes)
     {
@@ -35,18 +38,20 @@ public static class ScenarioMission
         float bearing = MathF.Atan2(spec.PlayerStart.X - spec.Centre.X, spec.PlayerStart.Z - spec.Centre.Z);
         var flights = Flights(scenario, tunes).ToList();
         int first = flights.Count(f => f.Wave == EnemyWave.Initial);
+        var named = flights.Where(f => f.Ace).Select(f => NamedAce(f.Airframe, f.Skill, f.Militia, f.AceName, f.Value)).FirstOrDefault();
         var enemies = flights.Select((f, i) =>
         {
             if (f.Wave != EnemyWave.Initial)
             {
-                return MissionGenerator.Reserve(f.Airframe, f.Skill, f.Value, spec.Centre, bearing, tunes) with { Faction = f.Faction, Livery = f.Militia, Stage = f.Stage };
+                return MissionGenerator.Reserve(f.Airframe, f.Skill, f.Value, spec.Centre, bearing, tunes) with
+                { Faction = f.Faction, Livery = f.Militia, Stage = f.Stage, Stats = f.Stats, Ace = f.Ace };
             }
 
             float angle = (float)(Math.Tau * i / first);
             var at = hub + new Vector3(tunes.DefenderRing * MathF.Sin(angle), 0f, tunes.DefenderRing * MathF.Cos(angle));
             at.Y = Mathf.Max(hub.Y, tunes.MinStartAltitude);
-            return new EnemyFlight(f.Airframe, f.Skill, at, Mathf.RadToDeg(angle) + 90f, null, EnemyWave.Initial, f.Value, Faction: f.Faction, Livery: f.Militia);
-        }).Concat(spec.Enemies.Where(e => e.Ace)).ToList();
+            return new EnemyFlight(f.Airframe, f.Skill, at, Mathf.RadToDeg(angle) + 90f, null, EnemyWave.Initial, f.Value, f.Ace, Faction: f.Faction, Livery: f.Militia, Stats: f.Stats);
+        }).Concat(named == null ? spec.Enemies.Where(e => e.Ace) : Enumerable.Empty<EnemyFlight>()).ToList();
         bool reserve = enemies.Any(e => e.Wave == EnemyWave.Reserve);
         var objectives = scenario.Job switch
         {
@@ -56,6 +61,7 @@ public static class ScenarioMission
         };
         return spec with
         {
+            Ace = named ?? spec.Ace,
             Enemies = enemies,
             Objectives = objectives,
             ReserveTrigger = scenario.LaterWavesJoinWhen,
@@ -91,21 +97,36 @@ public static class ScenarioMission
         return start == null && targets.Count == 0 ? spec : spec with { PlayerStart = at, PlayerHeadingDeg = MissionGenerator.HeadingTo(at, spec.Centre) };
     }
 
+    /// <summary>The tier a flight rated by <paramref name="stats"/> is valued at. It is the tier whose flown rating is nearest the mean of the
+    /// ratings set, the higher on a tie. A tier flies <see cref="Opposition.RatingOf"/> shifted by its <see cref="Opposition.DifficultyOf"/>: 1, 3, 7, 9.</summary>
+    public static SkillTier TierOf(AiSkillVector stats)
+    {
+        int mean = InstantActionRuntime.RepresentativeRating(stats);
+        return Enum.GetValues<SkillTier>().OrderBy(t => Math.Abs(Difficulty.ShiftRating(Opposition.RatingOf(t), Opposition.DifficultyOf(t)) - mean))
+            .ThenByDescending(t => t).First();
+    }
+
     // Every plane of the scenario's enemy flights, wave by wave in file order. Wave 1 is the initial one. Every later wave is a reserve stage
     // by its rank among the later waves, so a missing wave 2 leaves no empty stage.
-    // A plane's airframe is its name's stock id, its value the generator's, its paint its militia's and its
-    // faction the livery's.
-    internal static IEnumerable<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave, string? Faction, string? Militia, int Stage)> Flights(Scenario scenario, CareerTunes tunes)
+    // A plane's airframe is its name's stock id and its value the generator's at its tier (TierOf for stats).
+    // Its paint is its militia's and its faction the livery's. The lead plane of the first flight marked ace is the ace.
+    internal static IEnumerable<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave, string? Faction, string? Militia, int Stage, AiSkillVector? Stats, bool Ace, string? AceName)> Flights(
+        Scenario scenario, CareerTunes tunes)
     {
         var later = scenario.Enemies.Select(f => f.Wave).Where(w => w > 1).Distinct().Order().ToList();
-        return scenario.Enemies.OrderBy(f => f.Wave).SelectMany(f => Enumerable.Repeat(f, f.Count).Select(_ =>
+        var ace = scenario.Enemies.FirstOrDefault(f => f.Ace);
+        return scenario.Enemies.OrderBy(f => f.Wave).SelectMany(f => Enumerable.Range(0, f.Count).Select(k =>
         {
             int airframe = Enumerable.Range(0, Mech3.InstantAction.Airframes.Count).First(i => Mech3.InstantAction.Airframes[i].Name == f.Plane);
-
-            // shortcut: a flight rated by stats alone flies and is valued as a Regular; B13 maps a vector to the AI.
-            var skill = f.Skill ?? SkillTier.Regular;
+            var skill = f.Skill ?? TierOf(f.Stats ?? default);
             return (airframe, skill, (int)Math.Round(MissionGenerator.PlaneValue(airframe) * tunes.SkillFactors[(int)skill]),
-                f.Wave == 1 ? EnemyWave.Initial : EnemyWave.Reserve, f.Militia is { } m ? UniqueContracts.FactionOf(m) : null, f.Militia, Math.Max(0, later.IndexOf(f.Wave)));
+                f.Wave == 1 ? EnemyWave.Initial : EnemyWave.Reserve, f.Militia is { } m ? UniqueContracts.FactionOf(m) : null, f.Militia, Math.Max(0, later.IndexOf(f.Wave)),
+                f.Skill == null ? f.Stats : null, ReferenceEquals(f, ace) && k == 0, f.AceName);
         }));
     }
+
+    // A scenario's named ace, flown as the career flies a rolled one (RolledAce). Its four skills are its tier's rating. It wears its
+    // militia's paint, or with none the first militia flying its plane. A flight rated by stats flies those instead (Opposition).
+    private static RolledAce NamedAce(int airframe, SkillTier skill, string? militia, string? name, int value) =>
+        new(name ?? RolledAce.Unnamed, airframe, militia ?? RolledAce.MilitiasFlying(airframe)[0], Enumerable.Repeat(Opposition.RatingOf(skill), 4).ToArray(), PilotTraits.None, value);
 }

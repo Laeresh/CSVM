@@ -131,7 +131,8 @@ public enum SkillTier
 public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value, bool Ace = false,
     int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false, int Leg = -1,
     string? Livery = null, // A unique contract's wave paints in its own militia's livery, over the sortie's.
-    ThirdParty? Party = null, int Net = -1, int Stage = 0);
+    ThirdParty? Party = null, int Net = -1, int Stage = 0,
+    Mech3.AiSkillVector? Stats = null); // B13: a scenario flight's own ratings, flown over Skill's; Skill is then the nearest tier, for value.
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
 /// finds the height and refuses a point the built world rejects. <see cref="Site"/> is the strike site it stands at, 0 for the first.</summary>
