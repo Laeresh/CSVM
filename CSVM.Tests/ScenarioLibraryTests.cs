@@ -23,6 +23,18 @@ public class ScenarioLibraryTests
         """;
 
     [Fact]
+    public void EveryShippedScenario_LoadsWithNoReason()
+    {
+        string shipped = Path.Combine(TestData.RepoRoot, "CSVM", "data", "scenarios");
+
+        var library = ScenarioLibrary.Open(shipped, null, ModPlanes.Open(TestData.TempDir()));
+
+        Assert.Empty(library.Skipped.Select(s => $"{s.Id}: {s.Reason}"));
+        Assert.Equal(Directory.GetFiles(shipped, "*.json").Length, library.Scenarios.Count);
+        Assert.NotEmpty(library.Scenarios);
+    }
+
+    [Fact]
     public void ShippedFilesAndPlayerFoldersAndZipsLoad_FolderAndZipHashAlike()
     {
         string shipped = TestData.TempDir();

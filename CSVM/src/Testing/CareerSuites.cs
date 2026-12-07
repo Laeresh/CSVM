@@ -334,39 +334,8 @@ internal static class CareerSuites
             return;
         }
 
-        var ambient = NetCombatSuites.Ambient.Save();
-        var pane = new SubViewport { Size = new Vector2I(320, 180), OwnWorld3D = true, World3D = new World3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
-        var camera = new Camera3D();
-        var sun = new DirectionalLight3D();
-        pane.AddChild(camera);
-        pane.AddChild(sun);
-        ctx.Host.AddChild(pane);
-        var paths = new BasePaths(RepoRoot: ctx.RepoRoot, DataRoot: ctx.DataRoot) { Game = ctx.Game, Data = ctx.Data };
-        var session = new GameSession(spec, new LauncherContext
+        FlyTestFlight(ctx, spec, (session, career) =>
         {
-            Decode = ctx.Decode,
-            Paths = paths,
-            ProbeRunner = new ProbeRunner(paths),
-            CaptureDirector = new CaptureDirector(spec),
-            MasterSeed = 1,
-            Camera = camera,
-            Orbit = new Flight.Camera.OrbitCamera(camera),
-            Sun = sun,
-            Env = new Godot.Environment(),
-            MenuDriven = false,
-            MenuPads = null,
-            ExitSession = () => { },
-            RestartSession = () => { },
-        });
-        pane.AddChild(session);
-        try
-        {
-            if (!session.StartSession() || session.Career is not { } career)
-            {
-                ctx.Check(false, $"the test flight builds a career sortie (director={session.Career != null})");
-                return;
-            }
-
             var mission = career.Mission;
             ctx.Check(session.Spec.World.Chapter == Hawaii && mission.Job == JobType.Strike, $"the test flight flies a strike on {session.Spec.World.Chapter}");
             ctx.Check(mission.Targets.Select(t => (t.X, t.Z)).SequenceEqual(new[] { (-5000f, -4686f), (-4627f, -4849f) })
@@ -383,21 +352,48 @@ internal static class CareerSuites
             ctx.Check(career.GangFlight.Gang.Count == 2 && seats[1].Plane == SortieOrder.LoanPlane(1) && seats[1].Build.Name == "Fury"
                     && wingman.Aircraft?.Stats?.NodeName == StockAirframes.Node(seats[1].Build.Airframe),
                 $"the wingman flies the loaned Fury ({wingman.Aircraft?.Stats?.NodeName}, seat plane {seats[1].Plane})");
-            PastTheLaunch(session);
-            for (int i = 0; i < 30; i++)
-            {
-                session._PhysicsProcess(GameClock.FixedDt);
-            }
-        }
-        finally
-        {
-            session.Free();
-            pane.Free();
-            ambient.Restore();
-        }
+        });
 
         string after = Written();
         ctx.Check(before == after, $"the test flight writes no career or profile file ({(before == after ? "unchanged" : after)})");
+    }
+
+    [Suite("career-shipped-scenarios",
+        "every shipped scenario (CSVM/data/scenarios, D32) loads with no reason and flies a test flight as the flight check's LAUNCH makes "
+        + "it, each open seat a Fury: it builds on its world with its job, its placed targets stand, and every specced enemy spawns")]
+    internal static void CareerShippedScenarios(TestContext ctx)
+    {
+        var library = ScenarioLibrary.Current;
+        ctx.Check(library.Skipped.Count == 0, $"no shipped scenario is skipped: {string.Join("; ", library.Skipped.Select(s => $"{s.Id}: {s.Reason}"))}");
+        var shipped = library.Scenarios.Where(s => s.Shipped).ToList();
+        ctx.Check(shipped.Count > 0, $"some scenario ships ({shipped.Count})");
+        var cli = SessionSpec.Parse(new[] { "--det", "--mute", "--no-pads" });
+        foreach (var loaded in shipped)
+        {
+            var scenario = loaded.Scenario;
+            ctx.RequireData(ctx.ChapterGamez(BiomeProfile.Named(scenario.Map)?.Chapter ?? scenario.Map), $"{loaded.Id}'s world");
+            var picks = ScenarioTestFlight.Picks(scenario, ModPlanes.Current);
+            if (ScenarioTestFlight.SpecOf(cli, scenario, picks, StockLoadouts.Load(), out string? refusal) is not { } spec)
+            {
+                ctx.Check(false, $"{loaded.Id}'s test flight builds its spec ({refusal})");
+                continue;
+            }
+
+            FlyTestFlight(ctx, spec, (session, career) =>
+            {
+                var mission = career.Mission;
+                ctx.Check(mission.Job == scenario.Job && session.Spec.World.GeneratedBiome == BiomeProfile.Named(scenario.Map)?.Biome,
+                    $"{loaded.Id} flies a {mission.Job} on {session.Spec.World.Chapter} ({session.Spec.World.GeneratedBiome ?? "its chapter"})");
+                if (mission.Job == JobType.Strike)
+                {
+                    int placed = career.Site.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab);
+                    ctx.Check(placed > 0 && placed == mission.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab),
+                        $"{loaded.Id}'s {placed} targets all stand");
+                }
+
+                ctx.Same(scenario.Enemies.Sum(f => f.Count), career.Opposition.Enemies.Count, $"{loaded.Id}'s specced enemies all spawn");
+            });
+        }
     }
 
     [Suite("career-multi-site-strike",
@@ -4918,6 +4914,58 @@ internal static class CareerSuites
                 && trapeze.Position.Y < DropEndBelowHull && captain.WorldPosition.DistanceTo(trapeze.GlobalPosition) < 5f
                 && captain.WorldVelocity.Length() > 10f && Mathf.Abs(captain.WorldVelocity.Y) < 1f,
             $"a skip 1 s into the {career.Mooring.TrapezeHang:0.##} s launch drops the captain on the next step, {captain.WorldPosition.DistanceTo(trapeze.GlobalPosition):0.0} m off the trapeze at the drop's end ({trapeze.Position.Y:0.0} m under the hull's origin), flying level at {captain.WorldVelocity.Length():0} m/s (held {captain.Held}, inert {captain.Inert}, skipped {skipped}, {speed:0} m/s before)");
+    }
+
+    // C21: a test flight launched as the flight check's LAUNCH does, in its own pane. `check` reads the built sortie
+    // before 30 steps fly it.
+    private static void FlyTestFlight(TestContext ctx, SessionSpec spec, Action<GameSession, CareerDirector> check)
+    {
+        var ambient = NetCombatSuites.Ambient.Save();
+        var pane = new SubViewport { Size = new Vector2I(320, 180), OwnWorld3D = true, World3D = new World3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
+        var camera = new Camera3D();
+        var sun = new DirectionalLight3D();
+        pane.AddChild(camera);
+        pane.AddChild(sun);
+        ctx.Host.AddChild(pane);
+        var paths = new BasePaths(RepoRoot: ctx.RepoRoot, DataRoot: ctx.DataRoot) { Game = ctx.Game, Data = ctx.Data };
+        var session = new GameSession(spec, new LauncherContext
+        {
+            Decode = ctx.Decode,
+            Paths = paths,
+            ProbeRunner = new ProbeRunner(paths),
+            CaptureDirector = new CaptureDirector(spec),
+            MasterSeed = 1,
+            Camera = camera,
+            Orbit = new Flight.Camera.OrbitCamera(camera),
+            Sun = sun,
+            Env = new Godot.Environment(),
+            MenuDriven = false,
+            MenuPads = null,
+            ExitSession = () => { },
+            RestartSession = () => { },
+        });
+        pane.AddChild(session);
+        try
+        {
+            if (!session.StartSession() || session.Career is not { } career)
+            {
+                ctx.Check(false, $"the test flight builds a career sortie (director={session.Career != null})");
+                return;
+            }
+
+            check(session, career);
+            PastTheLaunch(session);
+            for (int i = 0; i < 30; i++)
+            {
+                session._PhysicsProcess(GameClock.FixedDt);
+            }
+        }
+        finally
+        {
+            session.Free();
+            pane.Free();
+            ambient.Restore();
+        }
     }
 
     // A flight that tests what follows the launch skips its film, as a player's key press does. On the

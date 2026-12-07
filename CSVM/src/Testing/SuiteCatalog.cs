@@ -282,6 +282,7 @@ public static class SuiteCatalog
         "career-recon",
         "career-relaunch",
         "career-rescue",
+        "career-shipped-scenarios",
         "career-smuggling",
         "career-sortie",
         "career-unique-contracts",

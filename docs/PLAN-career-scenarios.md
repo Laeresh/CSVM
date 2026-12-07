@@ -895,17 +895,40 @@ colon, and the shot then lands in `CSVM/Z`, a file already tracked there.
 
 **Verified.** <pending orchestrator run>
 
-## D32 ☐ The first shipped scenarios
+## D32 ☑ The first shipped scenarios
 
 **Goal.** The author's first scenarios ship as game data, each loading and flying a headless test
 flight in the battery.
 
 **Evidence (confidence: lead-only).** Decision 6.
 
-**Approach.** <TODO: which scenarios; the author writes them in the editor.>
+**Approach.** An agent drafted three small scenarios under `CSVM/data/scenarios/`, which the author
+reviews and rewrites in the editor later:
+- `backlot-fire`: a placed strike on Hollywood (C2), two supply dumps east of the harbour on
+  `career_land_sites.json` ground (the second where the placer stood it), the start at the C2
+  mooring, a Medusa Brigand pair and a Veteran Kestrel pair as wave 2 on the default trigger, one
+  open wingman seat. Offered at Hollywood after its presets.
+- `windward-watch`: a patrol on Kapuai (C3) over three waypoints, Black Hat Brigands, then
+  Warhawks as waves 2 and 3 on `TimeElapsed` 90 s, each later wave with its own entry (wave 2 off
+  the north shore, wave 3 from the south), two open wingman seats. Offered after Hawaii's presets.
+- `mojave-tanks`: a generated strike on the desert at seed 1937, three Medusa Kestrels, the
+  generator placing the depot. Barstow offers it at once.
+Every plane and militia pairing is one `MilitiaRows` allows; the briefings are original. The
+export's `data/*.json` filter packs `data/scenarios/*.json` (Godot's `*` crosses folders, as for
+`data/courses`).
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet for a further scenario: it is data, checked by the tests below.
 
-**Verify.** Every shipped file loads with no reasons and flies a headless test flight.
+**Verify.** `ScenarioLibraryTests.EveryShippedScenario_LoadsWithNoReason` (quick tier) opens the
+shipped folder and asserts no file is skipped. The `career-shipped-scenarios` engine suite flies
+each shipped file through `ScenarioTestFlight.SpecOf` with its open seats on Furies: its job and
+world, every non-flak target standing on a strike, and every specced enemy spawned (4, 6 and 3).
+It costs about 8 to 9 s for three, so it sits in the release tier; `career-scenario-flight` keeps
+the launch path in the gate. Captures of each order sheet, from a player copy under `--mods=`
+since a shipped file opens read-only on the list: `.scratchKeep/career-scenarios/d32/`.
 
-**⚠ Traps.** Shipped files hold only references to maps, planes and militias, no game assets.
+**⚠ Traps.** Shipped files hold only references to maps, planes and militias, no game assets. A
+land site is ground the career found once, not a guaranteed stand: the placer moved the first
+draft's dumps 300 to 400 m, so a placed target is best written where the flight log stands it.
+
+**Verified.** <pending orchestrator run>
