@@ -610,7 +610,11 @@ spares), a guest's own an ask to the host alone and the host's the grant every g
 -1 back for a refused ask; 10 one field of a guest's plane report, guest to host (the subject its
 seat, the argument the field's key, the value its number: armour lost per zone 0 to 3, parts hit 4,
 crash 5, rounds per gun group from 16 and rockets per pylon from 64, both in the plane's loadout
-order). The host takes from a guest only these words, and only for the guest's own seat.
+order). Code 13, a remake rule, is a race seat's presence (the subject the seat, the argument 1 in
+play and 0 gone): the machine flying a pilot handed to spectating with its run over sends 0 as its
+aeroplane leaves the world, and 1 as a new window brings it back; a host applies and relays a
+guest's, and every other machine takes its copy out of the world or back. The host takes from a
+guest only these words, and only for the guest's own seat.
 
 Code 3 goes out at once for a stage change or a kill. A hit that lowers a pool without either is
 held and sent on the seat stream's next tick, one sample per pool however many hits landed, because

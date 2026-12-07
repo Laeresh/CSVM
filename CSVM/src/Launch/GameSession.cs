@@ -2690,6 +2690,8 @@ public partial class GameSession : Node3D
                     role.Guest ? StuntRaceBoard.WaitingForHost : null),
                 WorldRoot = _worldRoot!,
                 SpectatorCameras = _spectatorCameras,
+                // Read at the handoff: the world link is wired after the race.
+                SeatPresence = (seat, inPlay) => _wire.World?.SendSeatPresence(seat, inPlay),
             });
         }
 

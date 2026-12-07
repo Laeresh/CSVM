@@ -79,7 +79,7 @@ ledger and the wrap-up, which it reaches only through `IaWrapupSnapshot.cs`'s se
 ## src/Session/Roster/SpectateHandoff.cs
 The shared pane handoff for an Instant Action pilot out of lives, a lost campaign human, a co-op career guest down with no relaunch left (`CareerDirector.BeginSpectate`) and a race's pilot with no run left (`RaceSpectate.cs`).
 `Begin` pins the aircraft (`FlightController.Spectating`), releases the pane camera (`CameraOwned`) and creates a `SpectatorCamera` at the crash view's last pose, local to its machine and sending nothing;
-a pilot still flying also leaves the cockpit view for the spectator's HUD and is held (`FlightControlHold.All`).
+a pilot still flying also leaves the cockpit view for the spectator's HUD, is held (`FlightControlHold.All`) and, under the race's `despawn`, leaves the world (`FlightController.Inert`); a wreck stays.
 It follows the first other rig still `InPlay`, or starts free, with the pilot's own device filter; a move key frees it and the target key locks it back onto a plane up. A
 false result means the pane already has a spectator. The pilot's seat keeps the pointer hidden while
 it spectates, and its spectator's look writes no mouse mode (`SeatHidesPointer`). `ReleaseControls` drops the hold while the
@@ -87,13 +87,12 @@ spectator stays, and `HandBack` undoes all of it on every pane and frees the tra
 
 ## src/Session/Roster/RaceSpectate.cs
 A race's spectators, stepped by `StuntRaceDirector` after the race and its link. In the final run a pane
-with no run left (lost, finished, or out at time up) waits `FlightController.CrashCameraSeconds`,
-then `SpectateHandoff.Begin` puts it onto a seat still in a run, its target key cycling over those
+with no run left (lost, finished, or out at time up), a wreck after `FlightController.CrashCameraSeconds` and a pilot still flying at once,
+goes through `SpectateHandoff.Begin` with `despawn` onto a seat still in a run, its target key cycling over those
 seats alone; a watcher whose racer leaves its run moves on, one its pilot released stays free. The pane keeps its run HUD alone, over a wreck too (`FlightController.SetSpectatorHud`), naming the racer followed.
 A guest watches through the copies it flies. Nothing is handed over before time up, onto nobody, or to a bot.
-`RaceCompleted` releases a held stick, so R reaches the board however the race ended. A finished
-aeroplane cannot ram: a race keeps every body off the aircraft layer (`race-presence`). `HandBack`
-runs at the top of every new window (`StuntRaceDirector.Rerun`).
+`RaceCompleted` releases a held stick. A pane whose aeroplane left the world at the handoff tells
+the other machines (`StuntRaceDirector.WireInputs.SeatPresence`, `NetWorldEvent.SeatPresence`); `HandBack`, run at the top of every new window (`StuntRaceDirector.Rerun`), brings it back and says so.
 
 ## src/Session/InstantAction/IaWrapupSnapshot.cs
 What one ended Instant Action mission hands its wrap-up. `IaWrapupSnapshot` is the final numbers,
@@ -218,7 +217,7 @@ and hull path each half second. `FollowZeppelins` puts a guest's zeppelins on th
 placement index, `FollowVehicles` its hulls by spawn index and `NameKey` hash plus the host's
 `WARP_VEHICLE` picks, and `FollowGenerators` has it build the host's generator launches at the
 host's ordinals. Pools go out off `DestructibleDamaged` at once and `DestructibleChipped` once per
-seat tick, and apply through `ApplyReplicatedHealth`. `FollowVoice` relays each `AiVoiceRuntime.Raised` by ordinal as world event 7, which a guest hands to `TakeRaise`, and feeds a guest's hull events to `TakeHull`. A career sortie's words (events 8 to 10) go through `SendCareerWord` and arrive at `CareerWord`; a host takes from a guest only its own seat's. Layouts: [../org/multiplayer-messages.md](../org/multiplayer-messages.md).
+seat tick, and apply through `ApplyReplicatedHealth`. `FollowVoice` relays each `AiVoiceRuntime.Raised` by ordinal as world event 7, which a guest hands to `TakeRaise`, and feeds a guest's hull events to `TakeHull`. A career sortie's words (events 8 to 10) go through `SendCareerWord` and arrive at `CareerWord`; a host takes from a guest only its own seat's. A race seat's presence (event 13, `SendSeatPresence`) goes from its owner to every machine, a host applying and relaying a guest's, and lands on `NetWorldSeats.SeatPresence`. Layouts: [../org/multiplayer-messages.md](../org/multiplayer-messages.md).
 
 ## src/Session/World/VersusDirector.cs
 The engine side of one Dogfight (`--vs`), split screen or over the wire, the sibling of `InstantActionDirector` and `CampaignDirector`: `TryCreate` builds the `VersusMatch`, teamed off the lobby's seats, ahead of the roster, and `Wire` feeds it every seat's Downed report (reported to the host on the wire; scored here in a local match, which posts the death lines too), sets each pilot's crash-cam respawn (a bot seat's never waits for Fire Guns, whatever Auto Respawn says) and builds the `VersusSpawnRotation` of the host or the local machine, which relaxes its one-living-seat-per-point rule for a field larger than the table rather than failing. Having a wire and having a seat roster are separate questions: a local match with bots holds a roster and no wire, and decides its returns, scores and rematch itself.

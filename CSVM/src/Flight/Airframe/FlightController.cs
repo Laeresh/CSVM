@@ -2160,7 +2160,8 @@ public partial class FlightController : Node3D
         using var _ = ProcessSiteCost.Enter(ProcessSite.Flight);
         PollInput();
         var clock = GameClock.Current;
-        if (!Inert)
+        // A race's spectating pane keeps R for the board: its finished aeroplane left the world at the handoff.
+        if (!Inert || Spectating)
             PollResultsShortcuts((float)delta);
         // ⚠ Ahead of the inert return, for a rig that HAS a pause key. --debug-spectate flags
         // every human rig inert (GameSession.ApplyDebugSpectate), so swallowing the key here

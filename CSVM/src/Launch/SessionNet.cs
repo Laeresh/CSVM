@@ -613,6 +613,7 @@ internal sealed class SessionNet
             WeaponAt = index => _weaponDefs is { } defs && index >= 0 && index < defs.All.Count ? defs.All[index] : null,
             Projectiles = _projectiles,
             SeatLeft = TakeSeatLeft,
+            SeatPresence = TakeSeatPresence,
         }, world);
         if (net.IsHost)
         {
@@ -1325,6 +1326,20 @@ internal sealed class SessionNet
         }
 
         Log.Info("core", $"net: seat {seat} ({Seats[seat].Callsign}) left the mission");
+        return true;
+    }
+
+    // A race pilot's copy leaves the world at its owner's spectate handoff, or comes back for a new window. A seat
+    // that left the mission stays out.
+    private bool TakeSeatPresence(int seat, bool inPlay)
+    {
+        if (seat < 0 || seat >= _seatRigs.Count || _seatsLeft.Contains(seat)
+            || _seatRigs[seat].Controller is not { RemoteOwned: true } copy || !GodotObject.IsInstanceValid(copy) || copy.Inert == !inPlay)
+        {
+            return false;
+        }
+
+        copy.Inert = !inPlay;
         return true;
     }
 

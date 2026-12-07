@@ -83,7 +83,7 @@ internal sealed class StuntRaceDirector
     {
         var race = Race;
         Bots = StuntRaceBots.For(race, _field.SeatRigs, _field.NetSeats);
-        _spectate = new RaceSpectate(race, panes: _field.Panes, seats: _field.SeatRigs, inputs.WorldRoot, inputs.SpectatorCameras);
+        _spectate = new RaceSpectate(race, panes: _field.Panes, seats: _field.SeatRigs, inputs.WorldRoot, inputs.SpectatorCameras, inputs.SeatPresence);
         if (Link is { IsHost: false } guestLink)
         {
             guestLink.Rerun = RerunWindow;
@@ -222,5 +222,9 @@ internal sealed class StuntRaceDirector
 
         public Node3D WorldRoot = null!;
         public List<SpectatorCamera> SpectatorCameras = null!;
+
+        /// <summary>Tells the other machines a local seat's aeroplane left the world at its handoff (false) or came
+        /// back for a new window. Null outside a network race.</summary>
+        public Action<int, bool>? SeatPresence;
     }
 }

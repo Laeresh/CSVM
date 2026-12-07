@@ -63,9 +63,9 @@ internal sealed class NetWorldLink
         {
             net.RequireSeatOwner<AiHitMessage>(hit => hit.ShooterSeat);
             net.On<AiHitMessage>((_, hit) => TakeAiHit(hit));
-            // A guest's only world events are its own seat's career words.
+            // A guest's only world events are its own seat's career words and race presence.
             net.RequireSeatOwner<WorldEventMessage>(e => e.Subject);
-            net.On<WorldEventMessage>((_, e) => TakeCareerWord(e));
+            net.On<WorldEventMessage>((_, e) => TakeGuestWord(e));
             if (world != null)
             {
                 world.DestructibleDamaged += SendDestructible;
@@ -322,15 +322,15 @@ internal sealed class NetWorldLink
     }
 
     /// <summary>One career word: from the host to every guest, from a guest to its host alone.</summary>
-    internal void SendCareerWord(in WorldEventMessage word)
+    internal void SendCareerWord(in WorldEventMessage word) => SendWord(word);
+
+    /// <summary>Tells every other machine that local seat <paramref name="seat"/>'s aeroplane left the world
+    /// (<paramref name="inPlay"/> false) or came back: a guest tells its host, which relays it.</summary>
+    internal void SendSeatPresence(int seat, bool inPlay)
     {
-        if (_net.IsHost)
+        if (seat is >= 0 and <= ushort.MaxValue)
         {
-            _net.Broadcast(word, NetChannels.Events);
-        }
-        else
-        {
-            _net.Send(_net.HostPeer, word, NetChannels.Events);
+            SendWord(new WorldEventMessage((ushort)NetWorldEvent.SeatPresence, (ushort)seat, inPlay ? 1 : 0, 0f));
         }
     }
 
@@ -829,9 +829,46 @@ internal sealed class NetWorldLink
                 }
 
                 break;
+            case NetWorldEvent.SeatPresence:
+                TakeSeatPresence(e);
+                break;
             case NetWorldEvent.CareerEnded or NetWorldEvent.CareerRelaunch or NetWorldEvent.CareerMarks or NetWorldEvent.CareerFilm:
                 TakeCareerWord(e);
                 break;
+        }
+    }
+
+    // A word from a guest, its seat already checked: race presence the host applies and relays, else a career word.
+    private void TakeGuestWord(in WorldEventMessage e)
+    {
+        if ((NetWorldEvent)e.Code != NetWorldEvent.SeatPresence)
+        {
+            TakeCareerWord(e);
+            return;
+        }
+
+        TakeSeatPresence(e);
+        _net.Broadcast(e, NetChannels.Events);   // its sender ignores it: that seat is flown there
+    }
+
+    // A word of this machine's own: the host's to every guest, a guest's to its host alone.
+    private void SendWord(in WorldEventMessage word)
+    {
+        if (_net.IsHost)
+        {
+            _net.Broadcast(word, NetChannels.Events);
+        }
+        else
+        {
+            _net.Send(_net.HostPeer, word, NetChannels.Events);
+        }
+    }
+
+    private void TakeSeatPresence(in WorldEventMessage e)
+    {
+        if (_seats.SeatPresence?.Invoke(e.Subject, e.Argument != 0) == true)
+        {
+            WorldEventsApplied++;
         }
     }
 
@@ -871,4 +908,7 @@ internal sealed class NetWorldSeats
 
     /// <summary>Takes a departed guest's seat out of play, answering whether it was still in.</summary>
     public Func<int, bool>? SeatLeft { get; init; }
+
+    /// <summary>Takes a remote seat's aeroplane out of the world or back (the flag is in play), answering whether it moved.</summary>
+    public Func<int, bool, bool>? SeatPresence { get; init; }
 }

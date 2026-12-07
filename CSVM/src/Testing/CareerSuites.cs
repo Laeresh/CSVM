@@ -898,7 +898,8 @@ internal static class CareerSuites
         + "courses, and the race flies its course as a Stunt Race of the wing, the captain and an AI wingman seated as a bot under its "
         + "pilot's name in its plane's airframe, against the tunes' rivals seated after it, its Restart offered under second chances and "
         + "its bests never saved, and leaving the solo race drops its roster. The wingman's posted run beats the captain's, and a quit "
-        + "while that first is provisional loses the stake. At the race's end the first is final and pays four times the stake; put "
+        + "while that first is provisional loses the stake. At time up the finished captain, handed to spectating on the final run's first step with no crash "
+        + "camera's wait, leaves the world unharmed and settles nothing while a rival's run goes on. At the race's end the first is final and pays four times the stake; put "
         + "back by the restart's snapshot, the captain's crash and then its quit each keep that paying first. "
         + "ABLE-TO-FAIL CONTROL: a race still running settles nothing, and a lobby race keeps its bests")]
     internal static void AnAirRaceSettlesItsStakeByPlace(TestContext ctx)
@@ -991,7 +992,28 @@ internal static class CareerSuites
 
             // The race's end makes that first final, and it settles on the wing's best place.
             career.Restore(snapshot);
+
+            // Time up with a rival still in a run. On the first final-run step the finished captain spectates and its
+            // aeroplane leaves the world unharmed. No crash camera's wait leaves time for a crash to lose the place.
+            race.RunStarted(2);
             race.Advance(race.TimeLeft + 1f);
+            int handoffSteps = 0;
+            for (; !captain.Spectating && !race.Ended && handoffSteps < Mathf.RoundToInt((captain.CrashCameraSeconds + 2f) / GameClock.FixedDt); handoffSteps++)
+            {
+                session._PhysicsProcess(GameClock.FixedDt);
+            }
+
+            var handedAt = captain.WorldPosition;
+            for (int step = 0; step < 30 && !race.Ended; step++)
+            {
+                session._PhysicsProcess(GameClock.FixedDt);
+            }
+
+            bool despawned = captain is { Spectating: true, Inert: true, InPlay: false, Crashed: false } && captain.WorldPosition == handedAt;
+            var watching = race.Ended ? null : Launcher.CareerRaceEnding(session, quit: false, tunes, wingmen: 1);
+            ctx.Check(despawned && handoffSteps <= 1 && race.Phase == Flight.Modes.StuntRacePhase.FinalRun && watching == null,
+                $"[{cell}] on the final run's first step the captain, its run finished, spectates ({handoffSteps} step(s), crash camera {captain.CrashCameraSeconds:0.0} s unwaited) and its aeroplane leaves the world, still and never crashed, settling nothing while the race runs (spectating {captain.Spectating}, inert {captain.Inert}, crashed {captain.Crashed}, moved {captain.WorldPosition.DistanceTo(handedAt):0.0} m, {race.Phase})");
+
             race.Advance(float.MaxValue / 4f);
             var (won, outcome) = Settle(quit: false);
             int wager = Wager();

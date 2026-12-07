@@ -407,6 +407,10 @@ public enum NetWorldEvent : ushort
     /// its host, which relays it. The subject is the seat whose plane it carries, the argument the film (1 the trapeze
     /// launch, 2 the crane's docking).</summary>
     CareerFilm = 12,
+
+    /// <summary>A race pilot's aeroplane left the world at its spectate handoff, or came back for a new window. Its owner
+    /// sends it, and a host relays a guest's. The subject is the seat and the argument 1 for in play, 0 for gone.</summary>
+    SeatPresence = 13,
 }
 
 /// <summary>Why a pilot died, the original's own cause word
