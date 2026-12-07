@@ -67,10 +67,10 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, bad files from strangers
 
-11. ☐ B11 Out-of-range JSON numbers skip the mod or subtitle pack instead of crashing launch
-12. ☐ B12 A locked or unreadable HD pack zip is skipped
-13. ☐ B13 Plane-mod overrides are range-checked before they reach the flight model
-14. ☐ B14 A custom plane file whose root is not an object is skipped
+11. ❌ B11 Out-of-range JSON numbers skip the mod or subtitle pack instead of crashing launch
+12. ☑ B12 A locked or unreadable HD pack zip is skipped
+13. ☑ B13 Plane-mod overrides are range-checked before they reach the flight model
+14. ☑ B14 A custom plane file whose root is not an object is skipped
 
 ### Wave C, player data
 
@@ -81,7 +81,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, lean
 
-31. ☐ D31 Mod hash opens each zip once
+31. ☑ D31 Mod hash opens each zip once
 32. ☐ D32 One `ReadInt`, one BOM-tolerant JSON parse
 33. ☐ D33 `XrCockpitTuner` writes through `AtomicFile`
 34. ☐ D34 One bounded drop-oldest queue for held packets
@@ -243,11 +243,29 @@ the live VPS has one.>
 
 # Wave B, bad files from strangers
 
-## B11 ☐ Out-of-range JSON numbers skip the mod instead of crashing launch
+## B11 ❌ Out-of-range JSON numbers skip the mod instead of crashing launch
+
+**Disproved, no code.** On net8.0, `JsonElement.GetDouble()` returns positive infinity for `1e400`
+instead of throwing `FormatException`, and `GetSingle()` returns infinity for `1e39`. The existing
+finite checks already refuse both: `ModPlanes` skips `{"overrides":{"fd_speed":1e400}}` with
+"overrides.fd_speed is not a finite number" and `"engines":[[1e39,0,0]]` with "engines is not a
+list" (`PlaneEngines.Points` returns null). A subtitle segment with `"start": 1e400` reads as a
+start at infinity, so it never shows and the rest of the table loads. Pinned by two new
+`ModPlanesTests.AnInvalidPlaneJsonSkipsTheModWithItsReason` rows and
+`SubtitlesTests.ATimeOutsideDoubleRangeNeverShowsAndTheTableStillLoads`, which pass without any
+source change.
+
+**Verified.** <pending orchestrator run>
+
+**Model recommendation.** Sonnet: a runtime-behaviour check with a test, no design.
+
+**Verify.** `dotnet test CSVM.Tests/CSVM.Tests.csproj --filter "FullyQualifiedName~ModPlanesTests|FullyQualifiedName~SubtitlesTests"`.
+
+**Original approach (kept for reference).**
 
 **Goal.** A plane mod or subtitle pack holding `1e400` is skipped with a warning; the game starts.
 
-**Evidence (confidence: traced, re-read this session).** `ModPlanes.cs:686` calls `GetDouble()`,
+**Evidence (confidence: traced, re-read this session; disproved by test).** `ModPlanes.cs:686` calls `GetDouble()`,
 which throws `FormatException` for a number outside double range, before its own `IsFinite` check;
 `PlaneEngines.cs:98` (`GetSingle`) and `Subtitles.cs:175` likewise. The catch at `ModPlanes.cs:335`
 lists InvalidData, IO, UnauthorizedAccess and Json; `Subtitles.cs:121` lists IO, Json,
@@ -258,11 +276,21 @@ UnauthorizedAccess, InvalidOperation and InvalidData. The launcher calls both wi
 
 **Approach.** Add `or FormatException` to both catch filters.
 
-**Model recommendation.** <TODO>
+## B12 ☑ A locked or unreadable HD pack zip is skipped
 
-**Verify.** <TODO: `ModPlanesTests` and a subtitles test with the three inputs above.>
+**Landed.** `PackIndex.AddZip` catches `IOException` and `UnauthorizedAccessException` beside
+`InvalidDataException`, so a zip another process holds is skipped with the existing "HD pack is not a
+readable zip" warning and the other packs still load. Files: `CSVM/src/Extraction/PackIndex.cs`,
+`CSVM.Tests/PackIndexTests.cs` (`AZipAnotherProcessHoldsIsSkipped`, which threw `IOException`
+before), `docs/architecture/Extraction.md`.
 
-## B12 ☐ A locked or unreadable HD pack zip is skipped
+**Verified.** <pending orchestrator run>
+
+**Model recommendation.** Sonnet: a one-line catch filter and a test.
+
+**Verify.** `dotnet test CSVM.Tests/CSVM.Tests.csproj --filter "FullyQualifiedName~PackIndexTests"`.
+
+**Original approach (kept for reference).**
 
 **Goal.** A zip still being copied into `HD\`, `HDModels\` or `HDSounds\` is skipped with a warning.
 
@@ -274,12 +302,24 @@ agent) have no catch. `ModPlanes` and `Subtitles` already catch `IOException`.
 **Approach.** `catch (Exception e) when (e is InvalidDataException or IOException or
 UnauthorizedAccessException)`.
 
-**Model recommendation.** <TODO>
+## B13 ☑ Plane-mod overrides are range-checked
 
-**Verify.** <TODO: a test opening a pack held open with `FileShare.None`. Packs go in
-`ctx.ScratchDir`, never the player's modding folders.>
+**Landed.** `ModPlanes.Overrides()` refuses a value that is not finite as a float (`1e39`) and a
+value of 0 or less for `veh_weight`, `fd_speed` and `ref_area` (`PositiveOverrides`); the mod is
+skipped with "overrides.<field> is not a finite number" or "is not above 0". The divisors found:
+`veh_weight` at `FlightModel.cs:422`, `:504`, `:689`; `fd_speed` at `FlightController.cs:2326`
+(unguarded) and as the dive cap at `FlightModel.cs:805`. `ref_area` is no divisor but scales lift
+and thrust, so 0 or less leaves a plane that cannot fly. `fuel` 0 stays legal (the stock default);
+the zone `hp`/`armor` overrides were not range-checked. Files: `CSVM/src/Flight/Hangar/ModPlanes.cs`,
+`CSVM.Tests/ModPlanesTests.cs` (five theory rows, four failing before), `docs/formats/mod-planes.md`.
 
-## B13 ☐ Plane-mod overrides are range-checked
+**Verified.** <pending orchestrator run>
+
+**Model recommendation.** Sonnet once the divisor list is known; finding the divisors is a grep.
+
+**Verify.** `dotnet test CSVM.Tests/CSVM.Tests.csproj --filter "FullyQualifiedName~ModPlanesTests"`.
+
+**Original approach (kept for reference).**
 
 **Goal.** An override that would make the flight model divide by zero or overflow float is refused,
 and the mod is skipped with the field named.
@@ -292,11 +332,23 @@ double; `PlaneStats.cs:520` casts to float with no check. `"veh_weight": 0` divi
 **Approach.** In `Overrides()`, reject `!float.IsFinite((float)v)`, and reject `v <= 0` for
 `veh_weight`, `ref_area`, `fd_speed`. <TODO: any other field that is a divisor in `FlightModel`.>
 
-**Model recommendation.** <TODO>
+## B14 ☑ A custom plane file whose root is not an object is skipped
 
-**Verify.** <TODO>
+**Landed.** `CustomPlaneStore.Deserialize` returns null for a non-object root before it reads
+`version`, so `[]` or `"x"` no longer throws `InvalidOperationException` out of `Load`/`List`.
+`CareerCoop.cs:549` needs no change: it calls the same `Deserialize`, turns a null into a
+`FormatException`, and its callers' filters (`:209`, `:467`) already catch both
+`InvalidOperationException` and `FormatException`; the fix only changes which exception it sees.
+Files: `CSVM/src/Flight/Hangar/CustomPlaneStore.cs`, `CSVM.Tests/CustomPlaneStoreTests.cs`
+(`Deserialize_RootNotAnObject_ReturnsNull`, both rows threw before).
 
-## B14 ☐ A custom plane file whose root is not an object is skipped
+**Verified.** <pending orchestrator run>
+
+**Model recommendation.** Sonnet: a reordered guard and a test.
+
+**Verify.** `dotnet test CSVM.Tests/CSVM.Tests.csproj --filter "FullyQualifiedName~CustomPlane|FullyQualifiedName~Career"`.
+
+**Original approach (kept for reference).**
 
 **Goal.** A `Planes\` file containing `[]` or `"x"` is skipped; the hangar list still opens.
 
@@ -308,10 +360,6 @@ non-object `build` from a host.
 
 **Approach.** Move the `ValueKind != Object` check above `ReadInt`. <TODO: decide whether
 `CareerCoop.cs:549` joins this item.>
-
-**Model recommendation.** <TODO>
-
-**Verify.** <TODO>
 
 # Wave C, player data
 
@@ -384,7 +432,22 @@ the kept file then moves the staged one.
 
 # Wave D, lean
 
-## D31 ☐ Mod hash opens each zip once
+## D31 ☑ Mod hash opens each zip once
+
+**Landed.** `ModPlanes.Hash` opens a zipped mod's archive once and reads every entry from it
+through a new `Entry(ZipArchive, string)` helper, which `ReadAt` also uses. The hashed bytes are
+unchanged: `ModPlanesTests.AZipModsHashIsPinned` pins a zip mod's hash, and its first 41 hex digits
+were read from the old code before the change (the test output truncates); the existing
+`AZipLoadsWithOrWithoutATopFolderAndHashesLikeTheFolder` also holds the zip hash equal to the
+untouched folder path's. Files: `CSVM/src/Flight/Hangar/ModPlanes.cs`, `CSVM.Tests/ModPlanesTests.cs`.
+
+**Verified.** <pending orchestrator run>
+
+**Model recommendation.** Sonnet: a mechanical refactor guarded by a pinned hash.
+
+**Verify.** `dotnet test CSVM.Tests/CSVM.Tests.csproj --filter "FullyQualifiedName~ModPlanesTests"`.
+
+**Original approach (kept for reference).**
 
 **Goal.** Startup hashing of a zipped mod opens its archive once.
 
@@ -392,11 +455,6 @@ the kept file then moves the staged one.
 `ReadAt` per file and `ReadAt` (`:396`) reopens the zip each time: quadratic in entry count.
 
 **Approach.** Open the archive once in `Hash` and read every entry from it.
-
-**Model recommendation.** <TODO>
-
-**Verify.** <TODO: the mod hash is part of the multiplayer mod-set match; a changed hash splits
-players, so pin the hash of a test mod before and after.>
 
 ## D32 ☐ One `ReadInt`, one BOM-tolerant JSON parse
 

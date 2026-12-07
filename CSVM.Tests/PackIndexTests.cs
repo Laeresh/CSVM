@@ -117,6 +117,22 @@ public class PackIndexTests
         Assert.Equal("fine", Text(index.Read("fine")));
     }
 
+    [Fact]
+    public void AZipAnotherProcessHoldsIsSkipped()
+    {
+        var root = TestData.TempDir();
+        Zip(Path.Combine(root, "Packs", "a_held.zip"), ("top/held.glb", "held"));
+        Zip(Path.Combine(root, "Packs", "b_free.zip"), ("top/free.glb", "free"));
+
+        using (File.Open(Path.Combine(root, "Packs", "a_held.zip"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            using var index = PackIndex.Open(root, "Packs", Glb, f => PackIndex.KeyOf(f.RelativePath));
+
+            Assert.Null(index.Read("held"));
+            Assert.Equal("free", Text(index.Read("free")));
+        }
+    }
+
     private static string? Text(byte[]? bytes) => bytes == null ? null : Encoding.UTF8.GetString(bytes);
 
     private static void Zip(string path, params (string Name, string Body)[] entries)

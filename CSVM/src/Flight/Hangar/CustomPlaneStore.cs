@@ -156,8 +156,13 @@ public sealed class CustomPlaneStore
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
             int version = ReadInt(root, "version", -1);
-            if (root.ValueKind != JsonValueKind.Object || (version != Version && version != LegacyVersion))
+            if (version != Version && version != LegacyVersion)
             {
                 return null;
             }
