@@ -258,6 +258,10 @@ public sealed partial class ZeppelinRuntime : Node
     /// <c>deactivated</c> (false for an unknown node).</summary>
     public bool IsDormant(string node) => Find(node)?.Dormant ?? false;
 
+    /// <summary>Whether this zeppelin's record is <c>deactivated</c>, so it was placed out of the
+    /// world (false for an unknown node).</summary>
+    public bool IsDeactivated(string node) => Find(node)?.Def.Deactivated ?? false;
+
     /// <summary>`WAKEUP_ENEMIES` on a zeppelin: the mission script puts a <c>deactivated</c> record
     /// into play, its motion runs, its parts become targets and damageable, and the hull comes
     /// back to full opacity, which is where a mission's own reveal animation then fades it in from.

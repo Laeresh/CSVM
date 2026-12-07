@@ -336,17 +336,35 @@ internal static class NetCoopCareerSuites
     }
 
     [Suite("net-coop-career-hulls",
-        "G63: C3's client defence (seed 38) and cargo raid (seed 47), each flown as a co-op career by a host and one guest over a "
-        + "lossy loopback: M01's cargozep1, borrowed by both, stands posed by M01's resets on the host and on the guest, no "
-        + "destroyed-state part drawing beside its healthy twin")]
+        "C3's escort (seed 9), client defence (seed 38) and cargo raid (seed 47), each flown as a co-op career by a host and "
+        + "one guest over a lossy loopback: M01's cargozep1, borrowed by all three, stands posed by M01's resets on the host and on "
+        + "the guest, no destroyed-state part drawing beside its healthy twin; its record, deactivated, is woken on both, and a hit "
+        + "on the guest's woken hull spends nothing there, the host deciding its damage")]
     internal static void ECoopCareerHulls(TestContext ctx)
     {
-        foreach (ulong seed in new ulong[] { 38, 47 })
+        foreach (ulong seed in new ulong[] { 9, 38, 47 })
         {
             FlyPair(ctx, seed, 2416, spare: false, (_, host, guest, hostEnd, guestEnd, _, _) =>
             {
                 CareerSuites.BorrowedHullsWhole(ctx, hostEnd.Session, host, "the host");
                 CareerSuites.BorrowedHullsWhole(ctx, guestEnd.Session, guest, "the guest");
+                foreach (var (career, machine) in new[] { (host, "the host"), (guest, "the guest") })
+                {
+                    string? node = (career.ClientHull ?? career.EnemyHull)?.Node;
+                    var zeppelins = career.Site.Zeppelins;
+                    ctx.Check(node != null && zeppelins?.IsDeactivated(node) == true && !zeppelins.IsDormant(node),
+                        $"{machine}: the {career.Contract.Job}'s {node}, deactivated in its record, is awake");
+                }
+
+                // The guest's world refuses to spend a hit on its own copy's pools; only the host's word lowers them.
+                var world = guestEnd.Session.WorldRuntime;
+                string? hullNode = (guest.ClientHull ?? guest.EnemyHull)?.Node;
+                var pool = hullNode == null || world?.FindNodes(hullNode).FirstOrDefault() is not { } hull ? null
+                    : Under(hull).Select(n => world.Destructibles.Resolve(n)).FirstOrDefault(p => p is { Dormant: false, Health: > 0f });
+                float health = pool?.Health ?? 0f;
+                bool struck = pool != null && world!.DamageAt(pool.Anchor, health + 1f);
+                ctx.Check(struck && world!.DamageReplicated && pool!.Health == health,
+                    $"the guest: a hit on {hullNode}'s woken pool {pool?.Anchor.Name} lands but spends nothing there ({health} to {pool?.Health})");
             });
         }
     }
@@ -1191,6 +1209,9 @@ internal static class NetCoopCareerSuites
             doors[e].Step(GameClock.FixedDt);
         }
     }
+
+    private static IEnumerable<Node> Under(Node root) =>
+        new[] { root }.Concat(root.GetChildren().SelectMany(Under));
 
     // The keys a suite holds down on one camera's keyboard half, and nothing else.
     private sealed class HeldKeys : Bindings.IDeviceState

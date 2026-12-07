@@ -716,13 +716,20 @@ public sealed class CareerDirector
             HoldGuests();
         }
 
-        // G63: a hull borrowed from another mission is posed here on every machine, a guest's copy too, before it is armed.
+        // A hull borrowed from another mission is posed and woken here on every machine, a guest's copy too; the host alone arms it.
         if (ClientHull != null && world?.FindNodes(ClientHull.Node).FirstOrDefault() is { } client)
         {
             Site.Pose(client, Mission.Client, world);
-            if (!Replicated && Guarding)
+            if (Guarding)
             {
-                Site.ArmClient(client);
+                if (Replicated)
+                {
+                    Site.Wake(client, ClientHull.Node);
+                }
+                else
+                {
+                    Site.ArmClient(client);
+                }
             }
         }
 
@@ -732,6 +739,7 @@ public sealed class CareerDirector
             if (Replicated)
             {
                 Site.FindPrize(target, world);
+                Site.Wake(target, EnemyHull.Node);
             }
             else
             {

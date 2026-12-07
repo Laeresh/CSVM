@@ -517,6 +517,15 @@ internal sealed class Site
         _bay = _hookpoint == null ? world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault() : null;
     }
 
+    /// <summary>Wakes the deactivated record of <paramref name="hull"/>, named <paramref name="node"/>, on a co-op guest, at the
+    /// point its host's <see cref="ArmClient"/> or <see cref="ArmAssault"/> wakes it. Its host alone arms it, and the guest's
+    /// world spends no hit on its pools, the host's word deciding what each cost.</summary>
+    internal void Wake(Node3D hull, string node)
+    {
+        FindHulls(hull);
+        Zeppelins?.Wake(node);
+    }
+
     /// <summary>A co-op guest's prize as its host's word leaves it: struck, and boarded (G61). Its route has the host's waypoints reached.</summary>
     internal void Follow(bool struck, bool boarded, int reached)
     {
