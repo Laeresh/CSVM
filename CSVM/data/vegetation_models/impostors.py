@@ -38,12 +38,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FOLDER = os.path.join(HERE, "APPALACHIA")
 SS = 4
 HEADINGS = (0.0, 60.0, 120.0)
+# A wood texel is stored as its grey with blue raised by this much (linear), the mark the forest shader reads as trunk
+# (VegetationModels' forest_card_mark). Darkness cannot mark it: a conifer's needles are as dark as its bark.
+WOOD_MARK = 0.04
 # Blender UV origin of each view's cell: the atlas' left half, clear of the wood quarter.
 CELLS = ((0.0, 0.5), (0.25, 0.5), (0.0, 0.0), (0.25, 0.0))
 
 
-def emit_material(image):
-    mat = bpy.data.materials.new("imp_emit")
+def emit_material(image, wood=False):
+    """The hero's atlas as unlit emission; with wood, white where the texel is in the wood quarter and black elsewhere."""
+    mat = bpy.data.materials.new("imp_wood" if wood else "imp_emit")
     mat.use_nodes = True
     nt = mat.node_tree
     for n in list(nt.nodes):
@@ -54,7 +58,21 @@ def emit_material(image):
     tex.image = image
     rnd.operation = "ROUND"
     emit, clear, mix = nt.nodes.new("ShaderNodeEmission"), nt.nodes.new("ShaderNodeBsdfTransparent"), nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(tex.outputs["Color"], emit.inputs["Color"])
+    if wood:
+        # Godot's wood quarter (u >= 0.5, v <= 0.5) is Blender's u >= 0.5, v >= 0.5: glTF flips v.
+        uv, sep = nt.nodes.new("ShaderNodeTexCoord"), nt.nodes.new("ShaderNodeSeparateXYZ")
+        gu, gv, both = nt.nodes.new("ShaderNodeMath"), nt.nodes.new("ShaderNodeMath"), nt.nodes.new("ShaderNodeMath")
+        gu.operation = gv.operation = "GREATER_THAN"
+        gu.inputs[1].default_value = gv.inputs[1].default_value = 0.5
+        both.operation = "MULTIPLY"
+        nt.links.new(uv.outputs["UV"], sep.inputs[0])
+        nt.links.new(sep.outputs[0], gu.inputs[0])
+        nt.links.new(sep.outputs[1], gv.inputs[0])
+        nt.links.new(gu.outputs[0], both.inputs[0])
+        nt.links.new(gv.outputs[0], both.inputs[1])
+        nt.links.new(both.outputs[0], emit.inputs["Color"])
+    else:
+        nt.links.new(tex.outputs["Color"], emit.inputs["Color"])
     nt.links.new(tex.outputs["Alpha"], rnd.inputs[0])
     nt.links.new(rnd.outputs[0], mix.inputs[0])
     nt.links.new(clear.outputs[0], mix.inputs[1])
@@ -85,6 +103,17 @@ def close(alpha, r, cut=0.22, soft=0.3):
             acc += np.roll(blur, d, axis)
         blur = acc / (2 * r + 1)
     return np.clip(np.maximum(alpha, (blur - cut) / soft), 0.0, 1.0)
+
+
+def fill(alpha, r):
+    """The crown's holes narrower than 2r texels filled, its outer edge where it was: a dilation then an erosion by r."""
+    def run(a, r, pick):
+        for axis in (0, 1):
+            p = np.pad(a, [(r, r) if k == axis else (0, 0) for k in (0, 1)])
+            a = pick([np.take(p, range(d, d + a.shape[axis]), axis) for d in range(2 * r + 1)], axis=0)
+        return a
+    # Padded first, so the erosion's zero border cannot eat a crown that reaches the view's edge.
+    return run(run(np.pad(alpha, r), r, np.max), r, np.min)[r:-r, r:-r]
 
 
 def bleed(rgb, alpha):
@@ -136,9 +165,19 @@ def polygon_area(pts):
     return 0.5 * abs(sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1])))
 
 
-def bake(hero_obj, px, tmp):
+def bake(hero_obj, px, tmp, wood_mat):
     """The four views' (px, px, 4) straight-alpha linear RGBA, the crown radius, height and level card height."""
     me = hero_obj.data
+    emit_mat = me.materials[0]
+
+    def shoot(k):
+        # Each view twice: the colour, then which of its texels are wood, as a fifth channel.
+        rgba = vb._render_exr(os.path.join(tmp, f"v{k}.exr"))
+        me.materials[0] = wood_mat
+        wood = vb._render_exr(os.path.join(tmp, f"w{k}.exr"))
+        me.materials[0] = emit_mat
+        return np.concatenate([rgba, wood[..., :1]], axis=2)
+
     v = np.array([(hero_obj.matrix_world @ p.co)[:] for p in me.vertices])
     radius, height = float(np.sqrt(v[:, 0] ** 2 + v[:, 1] ** 2).max()), float(v[:, 2].max())
     upper = v[v[:, 2] > 0.35 * height]
@@ -159,7 +198,7 @@ def bake(hero_obj, px, tmp):
             cam.location = (0.0, 0.0, height + 100)
             cam.rotation_euler = (0.0, 0.0, 0.0)
             cam.data.ortho_scale = side
-            rgba = vb._render_exr(os.path.join(tmp, f"v{k}.exr"))
+            rgba = shoot(k)
             n = px * SS
             views.append(resample(rgba, 0, n, 0, n, px))
             continue
@@ -170,7 +209,7 @@ def bake(hero_obj, px, tmp):
         cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
         bpy.context.view_layer.update()
         rights.append(Vector(cam.matrix_world.col[0][:3]).normalized())
-        rgba = vb._render_exr(os.path.join(tmp, f"v{k}.exr"))
+        rgba = shoot(k)
         n = px * SS
         scale = n / size
         # The square image covers size x size about (0, height / 2); the card is [-radius, radius] x [0, height].
@@ -181,19 +220,31 @@ def bake(hero_obj, px, tmp):
     out = []
     for k, premult in enumerate(views):
         seen = np.clip(premult[..., 3], 0, 1)
-        # The top view closes to a whole roof: seen from above, neighbours' level cards overlap into a canopy with no ground between.
+        # The top view's holes close to a whole roof inside the crown's own outline; the canopy surface fills between crowns.
         # A snag (bare branches, under a fifth covered) has no roof to close.
         roof = k == 3 and (seen > 0.5).mean() > 0.2
-        a = close(close(seen, px // 10, 0.08, 0.15), max(2, px // 64)) if roof else close(seen, max(2, px // 64))
+        a = close(seen, max(2, px // 64))
+        if roof:
+            a = np.maximum(a, fill(seen, px // 10))
         # Colour comes from the leaves actually rendered; the texels closing adds take their nearest leaves' colour.
-        rgb = np.where(seen[..., None] > 1e-3, premult[..., :3] / np.maximum(seen[..., None], 1e-3), 0)
-        out.append(np.concatenate([bleed(rgb, seen), a[..., None]], axis=2))
+        rgbw = np.where(seen[..., None] > 1e-3, premult[..., [0, 1, 2, 4]] / np.maximum(seen[..., None], 1e-3), 0)
+        rgbw = bleed(rgbw, seen)        # Wood takes the bark tint in the shader and the crown the tree's tint. A crown texel's blue stays at most its
+        # red or green, so no leaf carries the mark.
+        rgb = rgbw[..., :3].copy()
+        rgb[..., 2] = np.minimum(rgb[..., 2], rgb[..., :2].max(axis=-1))
+        grey = rgb @ np.array([0.2126, 0.7152, 0.0722])
+        wood = rgbw[..., 3] > 0.5
+        # Where the model is see-through the crown shows its far side in shadow, near black on a card that hides the
+        # ground. Those texels rise, hue kept, to half the crown's median, the colour of its shadowed leaves.
+        leaf = ~wood & (seen > 0.5)
+        if leaf.any():
+            shade = 0.5 * np.median(grey[leaf])
+            lift = np.where(wood, 1.0, np.maximum(1.0, shade / np.maximum(grey, 1e-4)))
+            rgb *= lift[..., None]
+            grey = grey * lift
+        rgb[wood] = np.stack([grey, grey, grey + WOOD_MARK], axis=-1)[wood]
+        out.append(np.concatenate([rgb, a[..., None]], axis=2))
     return out, rights, radius, height, level
-
-
-# The level card is drawn wider than the crown it was baked from: the top view's leaves cover under half its square,
-# so at true size a stand of impostors seen from above leaves ground between crowns that the hero canopy closes.
-TOP_SPREAD = 1.6
 
 
 def card_object(name, rights, radius, height, level, atlas, outlines):
@@ -221,7 +272,8 @@ def card_object(name, rights, radius, height, level, atlas, outlines):
 
     for r, cell, hexagon in zip(rights, CELLS, outlines):
         poly(hexagon, lambda u, v, r=r: r * (radius * (2 * u - 1)) + Vector((0, 0, v * height)), cell)
-    top = radius * TOP_SPREAD
+    # The level card is the top view's own square, so the crown keeps the model's width from every angle.
+    top = radius
     # The level card faces the sky: its normals spread from a point far below it, so seen from above it lights as a crown top.
     quad([Vector((-top, -top, level)), Vector((top, -top, level)), Vector((top, top, level)), Vector((-top, top, level))], CELLS[3], Vector((0.0, 0.0, level - 2.5 * top)))
     bm.verts.index_update()
@@ -258,7 +310,7 @@ def main():
             obj = next(o for o in bpy.data.objects if o.type == "MESH")
             image = next(nd for nd in obj.data.materials[0].node_tree.nodes if nd.type == "TEX_IMAGE").image
             obj.data.materials[0] = emit_material(image)
-            views, rights, radius, height, level = bake(obj, a.px, tmp)
+            views, rights, radius, height, level = bake(obj, a.px, tmp, emit_material(image, wood=True))
             atlas = np.zeros((a.px * 2, a.px * 4, 4), np.float32)
             for view, (u0, v0) in zip(views, CELLS):
                 x, y = int(u0 * 4 * a.px), int(v0 * 2 * a.px)

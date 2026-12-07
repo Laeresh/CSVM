@@ -71,7 +71,7 @@ public static class VegetationModels
 
     /// <summary>The forest's tree parameters (<see cref="GeneratedForest"/>): its tier, 0 hero, 1 middle, 2 far. Then the
     /// two switch bands in metres (hero to middle in x, y), the draw end band, and the untinted atlas rectangle.</summary>
-    public const string ForestTierParam = "forest_tier", ForestBandsParam = "forest_bands", ForestEndParam = "forest_end", WoodUvParam = "wood_uv", ForestThinParam = "forest_thin";
+    public const string ForestTierParam = "forest_tier", ForestBandsParam = "forest_bands", ForestEndParam = "forest_end", WoodUvParam = "wood_uv", ForestThinParam = "forest_thin", CardMarkParam = "forest_card_mark";
 
     // The grade's bounds: a model whose colours are that far off the card is a bad file, not a grade.
     private const float MinGrade = 0.25f, MaxGrade = 4f;
@@ -242,7 +242,7 @@ public static class VegetationModels
         string Swap(string text, string from, string to) =>
             text.Contains(from, StringComparison.Ordinal) ? text.Replace(from, to, StringComparison.Ordinal) : throw new InvalidOperationException($"forest shader: '{from}' not found");
         code = Swap(code, $"uniform bool {FarSideParam} = false;", $"uniform bool {FarSideParam} = false;\n"
-            + $"uniform int {ForestTierParam} = 0;\nuniform vec4 {ForestBandsParam};\nuniform vec2 {ForestEndParam};\nuniform vec4 {WoodUvParam} = vec4(2.0);\nuniform vec3 {ForestThinParam} = vec3(1e6, 1e6, 1.0);\nvarying flat float v_card2;\n"
+            + $"uniform int {ForestTierParam} = 0;\nuniform vec4 {ForestBandsParam};\nuniform vec2 {ForestEndParam};\nuniform vec4 {WoodUvParam} = vec4(2.0);\nuniform vec3 {ForestThinParam} = vec3(1e6, 1e6, 1.0);\nuniform bool {CardMarkParam} = false;\nvarying flat float v_card2;\n"
             + ForestLookLines);
         if (Utils.ShadowQualitySetting.TerrainShadows)
         {
@@ -277,11 +277,13 @@ public static class VegetationModels
         // The wood gate: the bark quarter takes no crown tint.
         code = Swap(code, "vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * ",
             $"bool forest_wood = all(greaterThanEqual(UV, {WoodUvParam}.xy)) && all(lessThanEqual(UV, {WoodUvParam}.zw));\n    vec4 col = (forest_wood ? vec4(bark_tint * COLOR.a, 1.0) : vec4(forest_graded(csky_srgb_to_linear(COLOR.rgb)), 1.0)) * ");
-        // A stand-in's baked picture is grey, the crown tinted by the instance. Its trunk is the darkest grey and takes
-        // the bark tint instead, or the crown tint times dark grey reads black from 60 m.
+        // A stand-in's baked picture is grey, the crown tinted by the instance. Its trunk takes the bark tint instead, or
+        // the crown tint times dark grey reads black from 60 m. A far model's trunk is its darkest grey. A baked card
+        // marks its wood in blue, as a conifer's needles are as dark as its bark (impostors.py WOOD_MARK).
         code = Swap(code, "    ALBEDO = col.rgb * grade",
             $"    if ({ForestTierParam} == 2 && !forest_wood) {{\n        vec4 fs = {SceneBuilder.SampleAlbedo("UV")};\n"
-            + "        col.rgb = mix(col.rgb, bark_tint * COLOR.a * fs.rgb, 1.0 - smoothstep(0.06, 0.085, fs.g));\n"
+            + $"        float fwood = {CardMarkParam} ? smoothstep(0.01, 0.03, fs.b - max(fs.r, fs.g)) : 1.0 - smoothstep(0.06, 0.085, fs.g);\n"
+            + $"        col.rgb = mix(col.rgb, bark_tint * COLOR.a * ({CardMarkParam} ? fs.rrr : fs.rgb), fwood);\n"
             // Skipped at 1, so a mix compiled as a fused multiply-add cannot move a pixel of the default look.
             + "        if (forest_card_saturation != 1.0) {\n            col.rgb = mix(vec3(dot(col.rgb, vec3(0.2126, 0.7152, 0.0722))), col.rgb, forest_card_saturation);\n        }\n    }\n    ALBEDO = col.rgb * grade");
         code = Swap(code, "ALBEDO *= csky_vegetation_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3);",

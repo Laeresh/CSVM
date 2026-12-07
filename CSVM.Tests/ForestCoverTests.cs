@@ -182,8 +182,9 @@ public class ForestCoverTests
             Assert.All(p.Forest.HeroDither.Concat(p.Forest.MidDither), d => Assert.Equal(0.25f, d));
             Assert.Equal(1f, p.Forest.CardSaturation);
         }
-        // The thinned stand-ins' widening: none at 0, the full fill of the thinned ground at 1.
-        Assert.Equal(1f, ParallelRidgesTests.Profile.Forest.ThinWiden);
+        // A widened stand-in read as a size jump at the thin ring, so Appalachia's keep their own width.
+        // The widening: none at 0, the full fill of the thinned ground at 1.
+        Assert.Equal(0f, ParallelRidgesTests.Profile.Forest.ThinWiden);
         Assert.Equal(1f, ForestCover.Widen(0.25f, 0f), 5);
         Assert.Equal(2f, ForestCover.Widen(0.25f, 1f), 5);
         var extreme = ForestCover.BandsFor(Tune, VegetationModelsSetting.Extreme, true);

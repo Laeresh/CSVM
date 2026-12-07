@@ -1067,7 +1067,7 @@ and a sheet takes over from 4 km. Cells build on workers with pooled buffers and
 a 2 ms main-thread budget. The forest draws with GI off and one cloud-shadow tap a vertex. A `forest`
 group joins the profile (mask and species, floors and edge, clearances, cut-overs, bands, look), all
 zero outside appalachia. The dead chestnuts' bark is darkened (mean 0.215 to 0.079 linear) and a
-stand-in's dark trunk texels take the bark tint.
+stand-in's trunk texels take the bark tint (C29 says how a baked card marks them).
 
 **Tiers.** The bands follow the 3D Scenery option (`VegetationModelsSetting.Forest`), read each frame,
 so a change applies live. Metres:
@@ -1368,15 +1368,36 @@ pop in ... in motion there are two hard circular cuts where the models switch. P
 tuning lab to control/tune the lod distance".
 - **What the rings are.** The hero models give way to the mid models at `hero_metres`, and the mid
   models to the baked stand-in cards at `mid_metres`, where the canopy surface dithers in over the
-  same band. Past `thin_metres` the stand-ins thin to `thin_keep` and widen, a weaker third ring. Each
+  same band. Past `thin_metres` the stand-ins thin to `thin_keep` at their own width (`thin_widen` 0),
+  a weaker third ring: widened to fill the thinned ground, a kept tree in open ground read as a much
+  wider crown than the tree it replaced, and the canopy surface fills the thinned forest instead. Each
   tree dithers over a quarter of its band, and the hero fade was a fixed 82 % of the reach, a 22 m ring
   at 120 m.
+- **A stand-in's size.** `impostors.py` bakes each card from its hero model at the crown's own size:
+  the three upright cards span the crown radius, and the level card is the top view's square, one
+  crown radius each way, with the view's holes filled by a dilation and erosion that keeps the outline
+  where the leaves end. Against its mid model (orthographic, alpha over a half) a card's width is 0.87
+  to 1.23 of the model's from the side, from 8 and 35 degrees down and from above, and its height 0.95
+  to 1.10, for every species but the bare chestnut snag, whose few branches differ between its hero
+  and mid models.
+- **A stand-in's colour.** The bake renders each view twice, the second time with the hero's wood
+  quarter white, so it knows its wood texels. It stores wood as grey with blue raised by `WOOD_MARK`,
+  and the forest shader reads that mark as trunk on an `_imp` card (`forest_card_mark`) and gives it the
+  bark tint; every other texel takes the tree's crown tint, as on the model. A far model standing in
+  keeps the old test, its darkest grey. Where the model is see-through the card shows the crown's far
+  side, which the bake lifts, hue kept, to half the crown's median brightness, the colour of its
+  shadowed leaves.
+- **The canopy surface under the cards.** From above, the cards' crowns stand on the canopy surface,
+  which closes the roof between them: it sinks a tenth of its lift under the stand-ins (`sink` 0.1),
+  draws the baked canopy tile at full contrast (`bump` 1), so it reads as crowns with dark gaps, and
+  takes `surface_tint` 0.99, 0.95, 0.86, which puts a forested crop seen straight down within a few
+  levels of the card-covered roof's mean colour.
 - **The forest lab (Ctrl+F9).** In every session over a generated forest, flight included, a panel
   holds a slider per band of the current 3D Scenery word: `hero_metres`, `hero_fade`, `mid_metres`,
   `mid_fade`, `stand_metres`, `thin_metres`, `thin_keep`, `surface_metres`, `surface_far_metres`,
   `sheet_metres`, the share of a band one tree dithers over (`hero_dither`, `mid_dither`, a quarter by
   default; the canopy surface follows the mid value) and the stand-in cards' saturation
-  (`card_saturation`, 1 by default) and how far a thinned stand-in widens (`thin_widen`, 1 fills the thinned ground, 0 keeps the tree's width). Reset puts every number back to the profile the forest was built from. An edit reaches the forest a moment after the last move through
+  (`card_saturation`, 1 by default) and how far a thinned stand-in widens (`thin_widen`, 1 fills the thinned ground, 0, the default, keeps the tree's width). Reset puts every number back to the profile the forest was built from. An edit reaches the forest a moment after the last move through
   `GeneratedForest.Retune`, the rebuild the 3D Scenery option uses, with no restart. The panel shows the
   frame and GPU time and the trees and triangles each tier draws. Save writes the numbers into the
   biome's profile through `BiomeProfile.Write` and is refused in an exported build.
@@ -1403,8 +1424,6 @@ switch at full size.
 
 **Open.**
 - The user has not flown the lab; the rings are judged in motion alone.
-- The stand-in cards read flatter and wider than the models they replace and their red and bronze is
-  stronger; that needs a new bake.
 - A wider fade puts more trees in mid dither at once, which shows as a screen-door stipple.
 - The mouse release is read on the stand-in mouse mode of a scripted run, not on the real captured mouse.
 - The panel overlaps the right-hand dials at 1600x900.

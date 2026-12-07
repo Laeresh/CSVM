@@ -433,6 +433,7 @@ public sealed partial class GeneratedForest : Node3D
         var bands = startM > 0f ? new Vector4(_b.Hero.X, _b.Hero.Y, startM * 0.83f, startM) : new Vector4(_b.Hero.X, _b.Hero.Y, _b.Mid.X, _b.Mid.Y);
         var end = tier >= Far ? new Vector2(endM * 0.83f, endM) : new Vector2(1e6f, 1e6f + 1f);
         var material = VegetationModels.ForestMaterial(m, width, Math.Min(tier, Far), bands, end, _cover.WoodUv, new Vector3(1e6f, 1e6f + 1f, 1f));
+        material.SetShaderParameter(VegetationModels.CardMarkParam, model.EndsWith("_imp", StringComparison.Ordinal));
         Dress(material);
         return new Look(m, material, size);
     }
