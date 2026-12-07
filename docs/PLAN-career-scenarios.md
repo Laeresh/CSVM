@@ -150,7 +150,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☑ Scenario record and the `format: 1` file, with a loader that refuses field by field
 2. ☐ Shipped and player scenario discovery, with skip reasons and a content hash
-3. ☐ Instant Action presets read as scenarios
+3. ☑ Instant Action presets read as scenarios
 
 ### Wave B, scenario to mission
 
@@ -249,7 +249,7 @@ reason.
 
 **⚠ Traps.** Tests never read the user's real modding folders; packs go in `ctx.ScratchDir`.
 
-## A3 ☐ Instant Action presets read as scenarios
+## A3 ☑ Instant Action presets read as scenarios
 
 **Goal.** The 19 career presets are scenarios in the new format, so the board and the editor deal
 with one kind of thing.
@@ -257,16 +257,40 @@ with one kind of thing.
 **Evidence (confidence: lead-only).** The prototype's `fromPreset` converts all 19 with no failing
 checks; the conversion rules are `UniqueContracts.JobOf`/`SkillOf` (see the data survey).
 
-**Approach.** <TODO: decide whether presets become shipped scenario files or are converted from
-`PresetRows` at load; the prototype converted at load, which keeps the original's table the
-authority.>
+**Approach.** Presets convert from `PresetRows` at load, so the original's table stays the
+authority; no preset ships as a file.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Any tier; the conversion is one function.
+
+**Landed.** `UniqueContracts.ScenarioOf(InstantActionPreset)` returns the preset as the career flies
+it today: the preset's name and chapter, no seed, no briefing, `generated` placement, the job
+`JobOf`, each wave a flight of its own wave number (1 to 3) at `SkillOf`'s tier in its militia,
+`HalfFirstWaveDown`, an enemy zeppelin with no type and no position on a zeppelin run, no allies.
+The career ignores a preset's wingman count and planes (the sortie order seats 1 to
+`SortieOrder.MaxSeats` of the gang's own planes), so every seat converts open (`null`): the captain,
+and `min(NumWingmen, 3)` wingman seats. The four presets with 4 wingmen (The Angry Luau, Death of
+the Gemini, Manhattan Tea Party, The Hollywood Brawl) get 3. `Fly` and `ThreatOf` still read the
+preset; nothing reroutes through the scenario (B11, C22).
+Lossy fields: `PlayerPlane` and `WingmanPlane` (dropped, the career flies neither); `NumWingmen` 4
+(capped at 3); a duel's ace (the scenario names no flight and the generator rolls the ace, as the
+career does, so the chapter's Instant Action ace is not in it); `MissionType` beyond `JobOf` (a
+`dogfight_squadron` is a `Patrol`); the skill words (`novice`/`veteran`/`ace` become the tiers
+`Rookie`/`Veteran`/`Ace`). Waves are kept by number, so From Russia with Hate's wave 3 is a wave 3
+in the scenario while the career flies waves 2 and 3 as one reserve.
 
 **Verify.** All 19 presets convert, write and read back equal (the prototype's round-trip assert).
+`ScenarioTests.EveryPreset_ConvertsAndReadsBackTheSame` (quick tier): every preset reads back with
+no reasons and the same text, its job is `JobOf`'s, its seats are capped at 3, its enemy count is
+its waves', and only a zeppelin run carries an enemy zeppelin.
 
 **⚠ Traps.** The gaps listed under "What a preset loses" must not change how the career flies a
 preset today until B12 to B14 land; a conversion that changes current contracts is a regression.
+When B11 or C22 routes presets through `ScenarioOf`, three readings must hold to keep today's
+flight: open seats may not oblige the player to fill them (today a 0-wingman preset still lets the
+gang bring 3, so the converted seat count is the preset's, not today's cap), waves 2 and up must
+stay one reserve until B12, and an empty duel must leave the generator's rolled ace.
+
+**Verified.** <pending orchestrator run>
 
 # Wave B, scenario to mission
 

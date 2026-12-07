@@ -156,4 +156,5 @@ prototype's placeholder lists replaced by the game's tables: the chapters of the
 generated biomes' profiles, and `Mech3.InstantAction`'s airframes and militias. The prototype's
 derived keys (`world.chapter`, `world.biome`, `tasking`, `objectives`) are not part of the file;
 the job and the map give them. Target ids for `target` and `asset` markers, spawn headings and
-heights are not in `format: 1` yet. The reader is `CSVM/src/Session/Career/Scenario.cs`.
+heights are not in `format: 1` yet. The 19 Instant Action presets convert to scenarios at load
+(`UniqueContracts.ScenarioOf`) and each reads back the same; no preset ships as a file. The reader is `CSVM/src/Session/Career/Scenario.cs`.

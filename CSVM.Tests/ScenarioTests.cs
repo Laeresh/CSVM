@@ -122,6 +122,30 @@ public class ScenarioTests
     }
 
     [Fact]
+    public void EveryPreset_ConvertsAndReadsBackTheSame()
+    {
+        Assert.Equal(19, Mech3.InstantAction.Presets.Count);
+        foreach (var preset in Mech3.InstantAction.Presets)
+        {
+            var scenario = UniqueContracts.ScenarioOf(preset);
+            string written = scenario.Write();
+            var read = Scenario.Read(written);
+            Assert.True(read.Reasons.Count == 0, $"{preset.Name}: {string.Join("; ", read.Reasons)}");
+            Assert.Equal(written, read.Scenario!.Write());
+            Assert.Equal(UniqueContracts.JobOf(preset), scenario.Job);
+            Assert.Equal(Math.Min(preset.NumWingmen, MissionGenerator.MaxWingmen), scenario.WingmanSeats.Count);
+            Assert.Equal(preset.Waves.Sum(w => w.Count), scenario.Enemies.Sum(f => f.Count));
+            Assert.Equal(scenario.Job == JobType.ZeppelinAssault, scenario.EnemyZeppelin != null);
+        }
+
+        // Four wingmen fly as the career's three open seats; a duel names no flight, so the generator rolls its ace.
+        var gemini = UniqueContracts.ScenarioOf(Mech3.InstantAction.Presets.Single(p => p.Name == "Death of the Gemini"));
+        Assert.Equal(new string?[] { null, null, null }, gemini.WingmanSeats);
+        Assert.Empty(UniqueContracts.ScenarioOf(Mech3.InstantAction.Presets.Single(p => p.Name == "Two to Tango")).Enemies);
+        Assert.Equal(new[] { 1, 2, 3 }, UniqueContracts.ScenarioOf(Mech3.InstantAction.Presets.Single(p => p.Name == "From Russia with Hate")).Enemies.Select(f => f.Wave));
+    }
+
+    [Fact]
     public void EveryMap_IsAChapterOrABiome()
     {
         Assert.Contains("C5", Scenario.Maps);

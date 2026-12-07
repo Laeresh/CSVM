@@ -158,6 +158,20 @@ public static class UniqueContracts
         };
     }
 
+    /// <summary><paramref name="preset"/> as a scenario as the career flies it: its chapter's world, placed by the generator, the job
+    /// <see cref="JobOf"/>. Each wave is a flight of its own wave number at <see cref="SkillOf"/>'s tier. The duel's ace and the
+    /// assault's hull are the generator's. Every seat is the player's pick, the wingman seats capped at <see cref="MissionGenerator.MaxWingmen"/>.
+    /// The preset's own planes are dropped, since the career flies none of them. Nothing flies this yet; <see cref="Fly"/> reads the preset.</summary>
+    public static Scenario ScenarioOf(InstantActionPreset preset)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        var job = JobOf(preset);
+        var flights = preset.Waves.Select((w, k) => new ScenarioFlight(w.Aircraft, w.Count, w.Militia, k + 1, SkillOf(w.Skill), null)).ToList();
+        return new Scenario(preset.Name, preset.Environment, null, job, string.Empty, ScenarioPlacement.Generated, null,
+            new string?[Math.Min(preset.NumWingmen, MissionGenerator.MaxWingmen)], Array.Empty<ScenarioMarker>(), flights, ReserveTrigger.HalfFirstWaveDown, null,
+            job == JobType.ZeppelinAssault ? new ScenarioZeppelin(null, null) : null, Array.Empty<ScenarioFlight>(), null, null);
+    }
+
     /// <summary>The setup screen's three skills on the career's four tiers.</summary>
     internal static SkillTier SkillOf(string skill) => skill switch
     {
