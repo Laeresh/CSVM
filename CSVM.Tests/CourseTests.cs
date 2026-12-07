@@ -109,10 +109,10 @@ public class CourseTests
         // The bars refuse the airframe whatever Outlaw Components says, and leave the list as it stood.
         var rules = new NetPlaneRules(AllowCustom: true, Outlawing: false, Outlawed: 1UL << NetPlaneRules.NitroFlag);
         var raced = limited.Limits(rules);
-        Assert.Equal(PlaneRefusal.Airframe, raced.Refuses(2, null));
+        Assert.Equal(PlaneRefusal.Airframe, raced.Refuses(2, null, false));
         Assert.Equal((rules.AllowCustom, rules.Outlawing, rules.Outlawed), (raced.AllowCustom, raced.Outlawing, raced.Outlawed));
-        Assert.Equal(PlaneRefusal.None, raced.Refuses(7, new NetPlaneBuild { Airframe = 7, Engine = 4 }));
-        Assert.Equal(PlaneRefusal.Airframe, raced.Refuses(7, new NetPlaneBuild { Airframe = 2, Engine = 1 }));
+        Assert.Equal(PlaneRefusal.None, raced.Refuses(7, new NetPlaneBuild { Airframe = 7, Engine = 4 }, false));
+        Assert.Equal(PlaneRefusal.Airframe, raced.Refuses(7, new NetPlaneBuild { Airframe = 2, Engine = 1 }, false));
 
         // ABLE-TO-FAIL CONTROL: a file without the list admits every plane, writes none and bars nothing.
         var open = Parse(Json);
@@ -120,7 +120,7 @@ public class CourseTests
         Assert.DoesNotContain("planes", open.ToJson(), StringComparison.Ordinal);
         Assert.True(Enumerable.Range(0, 11).All(open.Admits));
         Assert.Equal(rules, open.Limits(rules));
-        Assert.Equal(PlaneRefusal.None, open.Limits(rules).Refuses(2, null));
+        Assert.Equal(PlaneRefusal.None, open.Limits(rules).Refuses(2, null, false));
     }
 
     [Fact]

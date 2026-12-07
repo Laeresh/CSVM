@@ -470,9 +470,10 @@ is spent: one of `pdp1`/`pdp2` and then `pdp4`, 16 sparks and 6 chips for under 
 `snd_ricochet1-4` sequence. It is not a per-impact effect, and the other ten airframes never run
 it. ⚠ **Undecoded:** whether a puffer drawn at an INACTIVE node renders. All three panels are torn-skin
 nodes that `plane_reset` leaves inactive, and none is torn yet at 0.99. ⚠ **Do not read this as
-"every hit sparks".** The per-impact effects on an aircraft are the weapon's `player` IMPACT row
-([`../formats/weapons.md`](../formats/weapons.md)): on most guns a `*_gunhit` definition, which is
-black smoke, flung chips and an occasional point light, and `f18sparks2` on four weapon entries.
+"every hit sparks".** The per-impact effects on an aircraft are the weapon's `default` IMPACT row,
+since every plane material carries soil 0 ([weaponImpact.md](weaponImpact.md) "Which row a struck
+aircraft reads"): on a gun its caliber's `*_gunhit` definition, which is black smoke, flung chips
+and an occasional point light.
 CSVM plays that row at the contact point and draws nothing of its own beside it: an aircraft is the
 one surface `ImpactOutcome.StandInFor` stands no sprite in for, and `EffectOwed` still hands the
 row's name to the effects runtime. The shim above is kept as decoded (`PlaneDamageEffectAnims`).

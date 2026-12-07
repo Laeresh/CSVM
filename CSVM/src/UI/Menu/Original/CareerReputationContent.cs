@@ -13,6 +13,9 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 internal static class CareerReputationContent
 {
+    /// <summary>How many alliance records <see cref="Pacts"/> gives a gang, so every gang's block on STANDING stays short.</summary>
+    public const int PactsShown = 5;
+
     internal static readonly string[] TierWords = { "hated", "disliked", "neutral", "liked", "trusted" };
 
     /// <summary>The factions the gang has met: a standing off 0, or named on an offer or the taken contract.
@@ -58,6 +61,20 @@ internal static class CareerReputationContent
 
         return rows;
     }
+
+    /// <summary>The newest <see cref="PactsShown"/> alliance records naming <paramref name="faction"/>, newest first:
+    /// "Day 28: allied with Black Hats, Shelter". A record saved without its kind names none.</summary>
+    public static List<string> Pacts(CareerState state, string faction)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return state.Rivals.News.Where(n => n.Gang == faction || n.Ally == faction).Reverse().Take(PactsShown)
+            .Select(n => string.Format(CultureInfo.InvariantCulture, "Day {0}: {1} {2}", n.Day, n.Formed ? "allied with" : "broke with",
+                Factions.NameOf(n.Gang == faction ? n.Ally : n.Gang)) + (n.Pact is { } kind ? ", " + CareerWords.Words(kind) : string.Empty)).ToList();
+    }
+
+    /// <summary>How many lines <see cref="Pacts"/> gives <paramref name="faction"/>, without writing them.</summary>
+    public static int PactCount(CareerState state, string faction) =>
+        Math.Min(PactsShown, state.Rivals.News.Count(n => n.Gang == faction || n.Ally == faction));
 
     /// <summary>The factions the logbook's Standing spread gauges. Those met come first in <see cref="Met"/>'s order,
     /// so a met faction's index is its place there. The rival gangs not met yet follow.</summary>

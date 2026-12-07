@@ -211,7 +211,7 @@ public sealed partial class WorldSounds : Node3D
             Stream = stream,
             VolumeDb = SoundFalloff.VolumeDb(def.Volume),
             AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled,
-            Bus = AudioBuses.Effects,
+            Bus = def.Bus,
             PanningStrength = def.Is3D ? 1f : 0f,
         };
         AddChild(player);
@@ -229,7 +229,7 @@ public sealed partial class WorldSounds : Node3D
         return emitter;
     }
 
-    /// <summary>Fires a one-shot <c>SOUND</c> at a world point on the Effects bus, a player that
+    /// <summary>Fires a one-shot <c>SOUND</c> at a world point on the definition's bus, a player that
     /// frees itself when the clip ends. A <see cref="SoundGroup"/> name resolves to one member by
     /// weight first. <paramref name="pitch"/> is the cutscene fast-forward's rate, and
     /// <paramref name="host"/> the AT_NODE the swap block tests. Null when unknown or never
@@ -253,6 +253,7 @@ public sealed partial class WorldSounds : Node3D
             e.Player.Stream = stream;
             e.Player.VolumeDb = SoundFalloff.VolumeDb(def.Volume);
             e.Player.PanningStrength = def.Is3D ? 1f : 0f;
+            e.Player.Bus = def.Bus;
             e.Name = to;
             e.Looped = def.Looped;
             e.Positional = def.Is3D;
@@ -501,7 +502,7 @@ public sealed partial class WorldSounds : Node3D
             Stream = stream,
             VolumeDb = SoundFalloff.VolumeDb(def.Volume),
             AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled,
-            Bus = AudioBuses.Effects,
+            Bus = def.Bus,
             PitchScale = rate,
             PanningStrength = def.Is3D ? 1f : 0f,
         };

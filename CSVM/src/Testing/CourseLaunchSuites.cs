@@ -131,7 +131,7 @@ internal static class CourseLaunchSuites
 
     private static void FlyCourse(TestContext ctx)
     {
-        var savedClock = GameClock.Current;
+        var ambient = NetCombatSuites.Ambient.Save();
         string? savedShots = StuntCapture.DirectoryOverride;
         StuntCapture.DirectoryOverride = Path.Combine(ctx.ScratchDir, "course-launch");
         if (Directory.Exists(StuntCapture.ShotDir()))
@@ -258,7 +258,7 @@ internal static class CourseLaunchSuites
         {
             session.Free();
             pane.Free();
-            GameClock.Current = savedClock;
+            ambient.Restore();
             StuntCapture.DirectoryOverride = savedShots;
         }
     }

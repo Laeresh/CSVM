@@ -43,6 +43,12 @@ public static class SoundDefs
                     && entry[0] is string name && entry[1] is string wav)
                 {
                     var def = new SoundDef { Name = name, WavName = wav };
+                    // The level callback tests VOICE before MUSIC before SFX and gives none the Voice level.
+                    var flags = entry.Skip(2).OfType<string>().ToList();
+                    def.Bus = flags.Contains("VOICE") ? CSVM.Utils.AudioBuses.Voice
+                        : flags.Contains("MUSIC") ? CSVM.Utils.AudioBuses.Music
+                        : flags.Contains("SFX") ? CSVM.Utils.AudioBuses.Effects
+                        : CSVM.Utils.AudioBuses.Voice;
                     for (int j = 2; j < entry.Count; j++)
                     {
                         if (entry[j] is not string flag)
@@ -299,6 +305,11 @@ public sealed class SoundDef
     public bool Frequency;       // FREQUENCY flag: the engine pitch-shifts this sound
     public float RangeMin = 130f, RangeMax = 1020f; // RANGE [full-volume dist, audible dist], m
     public float Volume = 1f;    // VOLUME base gain
+
+    /// <summary>The bus <see cref="WorldSounds"/> plays the definition on, from its <c>VOICE</c>,
+    /// <c>MUSIC</c> or <c>SFX</c> flag; none takes Voice, as the original does. Other players keep a
+    /// fixed bus (docs/formats/sounds.md).</summary>
+    public string Bus = CSVM.Utils.AudioBuses.Voice;
 
     /// <summary>QUEUE's value: how long this line may wait in the mission radio queue before it is
     /// dropped as stale, in seconds. Null when the definition is not a queued line. No definition

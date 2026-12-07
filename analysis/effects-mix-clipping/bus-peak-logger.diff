@@ -1,0 +1,40 @@
+diff --git a/CSVM/src/Launch/LaunchAudio.cs b/CSVM/src/Launch/LaunchAudio.cs
+index 4d599fd90..70776c248 100644
+--- a/CSVM/src/Launch/LaunchAudio.cs
++++ b/CSVM/src/Launch/LaunchAudio.cs
+@@ -134,8 +134,34 @@ internal sealed class LaunchAudio(Node host)
+     /// <summary>Advances the score by <paramref name="delta"/> wall seconds, and its battle hold by
+     /// what the campaign objectives' <paramref name="missionElapsed"/> advanced since the last frame.
+     /// Null outside a campaign mission, where the hold runs on wall time.</summary>
+-    public void Tick(float delta, float? missionElapsed) =>
++    public void Tick(float delta, float? missionElapsed)
++    {
+         _music?.Tick(delta, MissionStep(ref _lastMissionElapsed, missionElapsed, delta), _rng);
++        TmpPeaks();
++    }
++
++    private readonly float[] _tmpMax = { -200f, -200f, -200f, -200f };
++    private readonly float[] _tmpWin = { -200f, -200f, -200f, -200f };
++    private readonly int[] _tmpOver = new int[4];
++    private int _tmpN;
++
++    private void TmpPeaks()
++    {
++        for (int b = 0; b < 4; b++)
++        {
++            float db = Mathf.Max(AudioServer.GetBusPeakVolumeLeftDb(b, 0), AudioServer.GetBusPeakVolumeRightDb(b, 0));
++            _tmpMax[b] = Mathf.Max(_tmpMax[b], db);
++            _tmpWin[b] = Mathf.Max(_tmpWin[b], db);
++            if (db > 0f)
++                _tmpOver[b]++;
++        }
++        if (++_tmpN % 60 == 0)
++        {
++            Log.Warn("peak", $"n={_tmpN} win M={_tmpWin[0]:0.0} Mu={_tmpWin[1]:0.0} E={_tmpWin[2]:0.0} V={_tmpWin[3]:0.0} max M={_tmpMax[0]:0.0} E={_tmpMax[2]:0.0} over M={_tmpOver[0]} E={_tmpOver[2]}");
++            for (int b = 0; b < 4; b++)
++                _tmpWin[b] = -200f;
++        }
++    }
+ 
+     /// <summary>Stops the menu score as the session leaves the boards for a mission.</summary>
+     public void StopMusic() => _music?.Stop();

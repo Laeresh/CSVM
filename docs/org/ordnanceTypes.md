@@ -840,8 +840,9 @@ The surface id `FUN_005ac7a0` indexes the table with comes off the hit record it
 that record differently:
 
 - **A direct strike reads the struck material.** `FUN_005b05c0`, reached from the swept ray in
-  `FUN_005b03f0`, hands the ray's own hit record through, so an aircraft reads `player`(6) and a
-  chapter mesh its `soil` id.
+  `FUN_005b03f0`, hands the ray's own hit record through, so a chapter mesh reads its `soil` id and
+  an aircraft reads `default`(0), the soil every plane material carries
+  ([weaponImpact.md](weaponImpact.md) "Which row a struck aircraft reads").
 - **Every fused burst reads `default`(0).** Both fuse paths end in `FUN_005ac3a0`: the round's own
   fuse against its held target in `FUN_005afd50` (squared distance to the target at or under
   `+0x44`) and the vehicle-side sweep in `FUN_004b5fb0` (every live round whose `+0x44` exceeds

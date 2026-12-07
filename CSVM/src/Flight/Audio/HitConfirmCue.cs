@@ -4,8 +4,9 @@ namespace CSVM.Flight.Audio;
 
 /// <summary>
 /// The hit confirm's two rules: which strike earns one, and how often one may sound. A remake-only
-/// cue, since the guns' own <c>player</c> impact rows bind no sound (docs/org/weaponImpact.md). The
-/// cue itself is <see cref="FlightAudio.OnHitConfirm"/>, on the gunner's own flat mix.
+/// cue. In the original a hit on a plane sounds the row's ground hit at the target, like a miss
+/// into terrain (docs/org/weaponImpact.md). The cue itself is
+/// <see cref="FlightAudio.OnHitConfirm"/>, on the gunner's own flat mix.
 /// </summary>
 public sealed class HitConfirmCue
 {

@@ -693,12 +693,12 @@ unchanged. Two entries exist install-wide (`fire1.flt` 12@10, `fire2.flt` 6@5).
 ## src/Mech3/WorldSounds.cs
 `SOUND_NODE` ambient looping 3D emitters: one pooled `AudioStreamPlayer3D` per live emitter,
 following its host's pose each frame. `PlayOneShot(name, worldPos, rng)` is the one-shot
-`SOUND` half, fire-and-forget destruction and impact audio on Effects, resolving a `SOUND_GROUPS`
+`SOUND` half, fire-and-forget destruction and impact audio, resolving a `SOUND_GROUPS`
 name to a member first. Radio lines, combat voice included, never come here: they are flat and
 belong to `MissionRadio.cs`. `HasStream` answers availability after the prewarm, `OneShotsStarted` that a cue fired. `LateBy`, set only during a guest's catch-up, starts a one-shot that far in and skips one already over. Who hears
 an emitter is `Display/SplitScreen.cs`'s per-pane model, fed by `SetListeners`: `Tick` measures to the
 nearest and levels every player from `SoundFalloff.cs`, never Godot's; a definition without `3D`
-keeps its `VOLUME` level at any distance, unpanned. Under Enhanced Sound `Attach` and the one-shot path play `enhanced_sound.json`'s `swap` replacement for a sound at a node under its host (the Spruce Goose's engine loop and starts), read through `SoundDefs.EnhancedBlocks`. Next: `SoundFalloff.cs`.
+keeps its `VOLUME` level at any distance, unpanned. Each player sits on its definition's `SoundDef.Bus`. Under Enhanced Sound `Attach` and the one-shot path play `enhanced_sound.json`'s `swap` replacement for a sound at a node under its host (the Spruce Goose's engine loop and starts), read through `SoundDefs.EnhancedBlocks`. Next: `SoundFalloff.cs`.
 
 ## src/Mech3/SoundFalloff.cs
 The original's positional gain law, engine-free: what a listener distance, a definition's `RANGE`
@@ -804,7 +804,7 @@ with a frame budget, which never splits one def), the range-deferred start sweep
 from that sweep or from a call made inside the band, names its episode owner's seat to `RangeTriggerOwner`, as does a code-raising `PLAYER_RANGE` pass for its first code-raising callee) and the vehicle/library-root index, and hands every construction site a sealed `TemplateStage`. A mission trigger called while every player is outside its `EXECUTION_BY_RANGE` band waits in that sweep and then starts as the trigger itself would have. Once started, a ranged definition runs at any distance. Its
 range gates read the players through `RangePositions`: the last pose they flew, while
 `PlayerRangeHeld` says a cutscene is posing their aeroplanes, and `RangeGates` says which machine answers each gate (`Anim/RangeGateAuthority.cs`). `FastForward` is the per-definition
-rate a held key raises a cutscene to (`Anim/CutsceneFastForward.cs`), which `Advance` spends as repeated passes of the instance walk. `CollectLateStarts` and `CatchUp` step only the instances started in between, with their motions, for a guest's late director event. `SuppressedMotionAnims` names the definitions whose `OBJECT_MOTION` events this runtime drops, for a pose another writer owns, which also ends a definition that motion was sustaining (docs/verification.md, INSTR-74). `PufferMove` names one definition whose `PUFFER_STATE` offset a generated world's volcano vent replaces (`GeneratedWorld.Grid.Volcano`). `EndsDefinitions`, set on the mission world's runtime, runs the original's end of a definition: its `RESET_STATE` after `RESET_TIME`, the hide of a library copy a call placed in the world, and at an end by running out the switch-off of its lights, puffers and dynamic sounds and the stop of its `LOCAL_NAME` callees. What binds a member is on that member:
+rate a held key raises a cutscene to (`Anim/CutsceneFastForward.cs`), which `Advance` spends as repeated passes of the instance walk. `CollectLateStarts` and `CatchUp` step only the instances started in between, with their motions, for a guest's late director event. `SuppressedMotionAnims` names the definitions whose `OBJECT_MOTION` events this runtime drops, for a pose another writer owns, which also ends a definition that motion was sustaining (docs/verification.md, INSTR-74). `PufferMove` names one definition whose `PUFFER_STATE` offset a generated world's volcano vent replaces (`GeneratedWorld.Grid.Volcano`). `EndsDefinitions`, set on the mission world's runtime, runs the original's end of a definition: its `RESET_STATE` after `RESET_TIME`, the hide of a library copy a call placed in the world, and at an end by running out the switch-off of its lights, puffers and dynamic sounds and the stop of its `LOCAL_NAME` callees; a runtime without it still stops those callees at an end by running out. What binds a member is on that member:
 the pool-slot checkout reset, the prewarm's scope, the mission-trigger closure, the undercover
 probe's decode, the death call's site follow. Each dispatch axis is a sibling module; the router keeps the case labels and the public fields callers configure: `SequenceRunner.cs`, `Anim/MotionSet.cs`, `Anim/NameResolver.cs`, `Anim/EmitterDirector.cs`, `Anim/SoundChannel.cs`, `Anim/LightChannel.cs`, `Anim/PoseChannel.cs`, `Anim/DestructibleDamage.cs`, `Anim/TemplateStage.cs`, `Anim/DefinitionEnds.cs`. `ClaimedNodes` and `NodeClaimed` say which nodes a name query has handed out, the set `WorldMerge` leaves alone. Decode: docs/org/sequences.md.
 
@@ -851,7 +851,7 @@ tradeoff are in this file's own doc comments. `Tick` holds an emitter stopped wh
 One runtime's `SOUND_NODE`/`SOUND` events as a module: `HandleSoundNode` (declare, place and start
 the pooled ambient emitter), `HandleSound` (the one-shot destruction/impact player, positioned by
 `OneShotSoundPosition`; a radio line or VO chain goes to `MissionRadio` instead), the late-failure census, `Reset` (the crash rig's respawn), `DiscardFor`
-(the teardown reach-in, keyed by anchor like lights) and `SwitchOff` (a definition's end). `AnimRuntime` keeps the two case labels and
+(the teardown reach-in, over the stopped definition's own sound names at its anchor, as for lights) and `SwitchOff` (a definition's end). `AnimRuntime` keeps the two case labels and
 the sound reach-ins inside `OBJECT_ACTIVE_STATE` and `OBJECT_ADD_CHILD`, and keeps `Sounds` and
 `SoundHandledElsewhere` as public fields callers configure; the channel reads both through closures
 rather than a constructor snapshot. Ambient emitter plumbing is `WorldSounds.cs`; the definition
@@ -862,10 +862,10 @@ One runtime's `LIGHT_STATE`/`LIGHT_ANIMATION` events: `HandleLightState` (a part
 never defaults an absent field), `HandleLightAnimation` (the signed-delta tween over `run_time`),
 `Tick` (the advance, then the owner's whole `WorldLights` frame or, under
 `AnimRuntime.ContributeLightsTo`, only a registered submission), `SwitchOff` (a definition's end,
-keeping the entry), `Reset` and `DiscardFor`, which `PlayEffectAt` also runs on a reused pooled copy so each call starts dark like the original's
+keeping the entry), `Reset` and two `DiscardFor`s: a stop's, over the stopped definition's own light
+names at its anchor, and the whole anchor's, which `PlayEffectAt` runs on a reused pooled copy so each call starts dark like the original's
 per-call clone. Under `Utils/ReduceFlashingSetting` it submits no gun hit's `gunhit_lt`. `Lights` and
-`LightViewerPositions` stay fields on `AnimRuntime`, read through closures that fold in the
-single-camera fallback. `AnimLight` is constructed nowhere else. Read `WorldLights.cs` next.
+`LightViewerPositions` stay fields on `AnimRuntime`, read through closures that fold in the single-camera fallback. `AnimLight` is constructed nowhere else. Read `WorldLights.cs` next.
 
 ## src/Mech3/Anim/PoseChannel.cs
 One runtime's object-pose/visual events as a module: the nine `OBJECT_*` handler bodies, the pose
@@ -1014,7 +1014,7 @@ index and the offset into it, or past the end. `MissionRadio` joins a late radio
 `CSVM.Tests/NetDirectorLinkTests.cs` pins it.
 
 ## src/Mech3/SoundDefs.cs
-sounds.json SETS parser: `snd_*` name to `SoundDef` (wav name, flags, range, volume); the entry
+sounds.json SETS parser: `snd_*` name to `SoundDef` (wav name, flags, range, volume, and the bus its `VOICE`/`MUSIC`/`SFX` flag picks, Voice when it carries none); the entry
 grammar and flag/key meanings are in docs/formats/sounds.md. `LoadGroups` parses the sibling
 `SOUND_GROUPS` block into `SoundGroup`s, the weighted random destruction/impact sounds a one-shot
 `SOUND` event resolves through (`air_mixed_exp_sg` to `snd_exp_hit*`).

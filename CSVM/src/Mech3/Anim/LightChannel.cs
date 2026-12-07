@@ -196,8 +196,18 @@ internal sealed class LightChannel
         }
     }
 
-    /// <summary>The light half of `TearDownResourcesOf`: every light this anchor's instance
-    /// declared is forgotten, keyed by anchor the same way sound emitters are.</summary>
+    /// <summary>The light half of `TearDownResourcesOf`: the lights the stopped definition's own
+    /// table names at this anchor are forgotten.
+    /// ⚠ Never every light at the anchor. Definitions share one, and FUN_004eba60 walks only the
+    /// stopped definition's table, as <see cref="SoundChannel.DiscardFor"/> does for sounds.</summary>
+    internal void DiscardFor(IReadOnlyCollection<string> names, Node3D? anchor)
+    {
+        foreach (var key in _lights.Keys.Where(k => k.Anchor == anchor && names.Contains(k.Name)).ToList())
+            _lights.Remove(key);
+    }
+
+    /// <summary>A pool checkout: every light a reused copy declared is forgotten, whichever
+    /// definition declared it, since the original clones a fresh light per call.</summary>
     internal void DiscardFor(Node3D? anchor)
     {
         foreach (var key in _lights.Keys.Where(k => k.Anchor == anchor).ToList())

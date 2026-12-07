@@ -422,6 +422,40 @@ public class CustomPlaneBuildTests : IDisposable
         }
     }
 
+    /// <summary>Each airframe's stock guns load with the twin mask of its stock template: the Hellhound's
+    /// and Balmoral's turrets single, the Kestrel's one-marker slot 1 twin.</summary>
+    [Fact]
+    public void StockGunsLoadTheDecodedTwinMasks()
+    {
+        int[] decoded = { 0x1, 0x3, 0x3, 0x3, 0xb, 0x7, 0xb, 0x3, 0xb, 0x3, 0x3 };
+        var stock = Stock;
+        for (int airframe = 0; airframe < decoded.Length; airframe++)
+        {
+            var def = new CustomPlaneDef { Airframe = airframe };
+            CustomPlaneBuild.LoadStockWeapons(def, stock.ForModel(StockAirframes.Node(airframe)));
+            int mask = Enumerable.Range(0, CustomPlaneDef.GunSlots).Where(s => def.Guns[s].Twin).Sum(s => 1 << s);
+            Assert.True(decoded[airframe] == mask, $"airframe {airframe}: twin mask 0x{mask:x}, decoded 0x{decoded[airframe]:x}");
+        }
+    }
+
+    /// <summary>Load Default Configuration prices every stock airframe within its capacity, and the
+    /// lobby does not weigh one over it. The Balmoral sits exactly on its 15760 lb.</summary>
+    [ExtractedDataFact]
+    public void EveryStockDefaultBuildIsWithinItsCapacity()
+    {
+        var hangar = new HangarFeature(UiStrings.Empty, StockAirframes.Node, () => Stock, TestZrdr.Root);
+        for (int airframe = 0; airframe < HangarEconomy.Airframes.Length; airframe++)
+        {
+            hangar.LoadAirframeDefaults(airframe);
+            var bill = HangarEconomy.Price(hangar.Scratch);
+            Assert.True(bill.Verdict == PurchaseVerdict.Ok, $"airframe {airframe}: {bill.Total.Weight} lb against {bill.Capacity}, {bill.Verdict}");
+            Assert.False(CustomPlaneWire.Overweight(CustomPlaneWire.Build(hangar.Scratch), Net.NetModSet.None));
+        }
+
+        hangar.LoadAirframeDefaults(2);
+        Assert.Equal(15760, HangarEconomy.Price(hangar.Scratch).Total.Weight);
+    }
+
     // The airframe id itself is unread by the join: the base fit is handed in, so which airframe
     // this build sits on is whichever def the Build/PylonsOf helper names.
     private static CustomPlaneDef Def() => new() { Name = "Blue Streak" };

@@ -1071,6 +1071,11 @@ public sealed class CareerStore
                 w.WriteString("gang", n.Gang);
                 w.WriteString("ally", n.Ally);
                 w.WriteBoolean("formed", n.Formed);
+                if (n.Pact is { } pact)
+                {
+                    w.WriteString("pact", pact.ToString());
+                }
+
                 w.WriteEndObject();
             }
 
@@ -1124,10 +1129,11 @@ public sealed class CareerStore
             t.GetProperty("id").GetInt32(),
             t.GetProperty("expires").GetInt32(),
             t.GetProperty("by").GetString() ?? string.Empty)).ToList();
-        // A file without it has no alliance record.
+        // A file without it has no alliance record; a record without a known "pact" has no kind.
         var news = r.TryGetProperty("allianceNews", out var pacts)
             ? pacts.EnumerateArray().Select(n => new AllianceNews(n.GetProperty("day").GetInt32(), n.GetProperty("gang").GetString() ?? string.Empty,
-                n.GetProperty("ally").GetString() ?? string.Empty, n.GetProperty("formed").GetBoolean())).ToList()
+                n.GetProperty("ally").GetString() ?? string.Empty, n.GetProperty("formed").GetBoolean(),
+                n.TryGetProperty("pact", out var kind) && kind.ValueKind == JsonValueKind.String && Enum.TryParse<PactKind>(kind.GetString(), out var pact) && Enum.IsDefined(pact) ? pact : null)).ToList()
             : new List<AllianceNews>();
         var rivals = new Rivals(seed, Factions.Shipped, AceNames.Shipped);
         rivals.Restore(gangs, aces, taken, r.GetProperty("nextAce").GetInt32(), news);

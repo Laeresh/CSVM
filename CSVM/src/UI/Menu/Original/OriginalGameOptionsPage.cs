@@ -71,6 +71,9 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     /// <summary>The page's Reduce Flashing checkbox, a remake-only row.</summary>
     public const string ReduceFlashingKey = "REDUCEFLASHING";
 
+    /// <summary>The page's Head Tracking checkbox, a remake-only row (opentrack over UDP).</summary>
+    public const string HeadTrackingKey = "HEADTRACKING";
+
     /// <summary>The page's Subtitles dropdown, a remake-only row shown only while a subtitle table is
     /// loaded.</summary>
     public const string SubtitlesKey = "SUBTITLES";
@@ -239,6 +242,11 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
             OriginalRowKind.Radio, _ => SwitchWords,
             c => c.At(CSVM.Utils.ReduceFlashingSetting.Lookup),
             (c, i) => c.Pick(CSVM.Utils.ReduceFlashingSetting.Lookup, c.Offered(CSVM.Utils.ReduceFlashingSetting.Lookup)[i])),
+        new(HeadTrackingKey, "Head Tracking",
+            _ => CSVM.Utils.HeadTrackingSetting.Lookup.Detail(false),
+            OriginalRowKind.Radio, _ => SwitchWords,
+            c => c.At(CSVM.Utils.HeadTrackingSetting.Lookup),
+            (c, i) => c.Pick(CSVM.Utils.HeadTrackingSetting.Lookup, c.Offered(CSVM.Utils.HeadTrackingSetting.Lookup)[i])),
         new(SubtitlesKey, "Subtitles",
             _ => "Show the words of the radio and the briefings. High puts them at the top of the screen in flight.",
             OriginalRowKind.Dropdown, _ => CSVM.Utils.SubtitlesSetting.Labels(),

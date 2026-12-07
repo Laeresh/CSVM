@@ -287,6 +287,15 @@ the centre key and the three mode selectors, with `PinnedView` (`--view=` digits
 through a `StickLookFilter` that eases home, released while `HeadLook.PadRates` hands the stick to the
 head, and cut back to centre by `CutAway`. `Autohead` answers the head's idle aim under `AutoHeadTurn`. Every read takes `muted`
 while a network pause's sheet is up. `FlightController` owns one as `Look`; read `HeadLook.cs` next.
+The cockpit read (not the chase) carries `OpentrackReceiver.SharedAim` as `HeadLookInput.Tracked`.
+
+## src/Flight/Camera/OpentrackReceiver.cs
+Opentrack's "UDP over network" output on a loopback port: a 48-byte datagram of six native-order
+doubles (x, y, z, yaw, pitch, roll), of which `Parse` keeps yaw and pitch as the head's azimuth and
+elevation in radians. `Poll` drains the socket and answers the newest pose, null once none is fresher
+than `StaleSeconds`. `SharedAim` opens one process-wide receiver on `headLook.trackingPort` (4242)
+while `HeadTrackingSetting.Active`; `HeadLook.Step` sets the targets from it in snap and free-look,
+under a held snap direction, Look Back and padlock.
 
 ## src/Flight/Hud/CockpitVisibility.cs
 The per-mode hiding the original applies to the pilot's OWN aircraft in a first-person view: Cockpit
@@ -427,11 +436,11 @@ panel is on the screen. Names and rotation rule: [../formats/hud.md](../formats/
 ## src/Flight/Weapons/ImpactOutcome.cs
 "What should happen when this weapon hits this surface id" as a value: the effect name and which
 `IMPACT` slot it came from, the sound, the stand-in burst, whether the effects runtime is owed the
-name (`EffectOwed`, so a struck aircraft, which stands nothing in, still plays its row's `*_gunhit`)
+name (`EffectOwed`, so a struck aircraft, which stands nothing in, still plays its `default` row)
 and the damage/blast-radius pair. `Resolve` is the whole decision, with no Godot type, scene or sound
 archive behind it; `ImpactSuppression` is the mask a weapon's impact hook returns.
-`ProjectilePool.Impact` reads the struck surface id and calls it, `Apply` performs the answer and
-decides nothing. The stand-in ladder and the `default`-row backfill are decoded at their members.
+`ProjectilePool.Impact` reads the struck surface id and the `struckAircraft` fact and calls it,
+`Apply` performs the answer. The stand-in ladder and `default`-row backfill are decoded at members.
 Decode: [../org/weaponImpact.md](../org/weaponImpact.md), [../formats/weapons.md](../formats/weapons.md).
 
 ## src/Flight/Airframe/AircraftPresentation.cs
@@ -1280,14 +1289,14 @@ gain, the gain and the curve) stands above `PlaneStats.VoiceoverVolumeLimiter`, 
 `StepGain` is the pure step. Decode: [../formats/vehicle.md](../formats/vehicle.md).
 
 ## src/Flight/Ai/AiEngineAudio.cs
-The positional twin of `FlightAudio` an AI-flown aircraft carries instead of it: the same two engine
-slots plus the injector's keyed `snd_nitro` loop (`RefreshNitroLoop`, 0.1 s a refresh), stopped past
-`EngineAudioCurves`' cull distance and started again inside it. Its listeners are the human pilots,
-the seam `AiWeaponAudio` and `ProjectilePool` read too. No player carries an attenuation model or a
-`MaxDistance`: `LoopGainDb` levels each slot by `Mech3.SoundFalloff` at the session's range scale,
-from the definition on it (the damaged one after a swap). `Attach` is the whole spawner-side
-surface. The damage phase and `EngineVoiceDuck` step as the own ship's, except that a culled aircraft
-steps neither. The `sound` log carries each slot's verdict, each cull transition and each swap.
+The positional twin of `FlightAudio` that an AI-flown aircraft, or a seat with no pane here,
+carries instead of it: two engine slots and the keyed `snd_nitro` loop (`RefreshNitroLoop`, 0.1 s
+a refresh, from the owner's flag on a remote copy), stopped past `EngineAudioCurves`' cull
+distance. Its listeners are the human pilots, the seam `AiWeaponAudio` and `ProjectilePool` read
+too. No player carries an attenuation model or a `MaxDistance`: `LoopGainDb` levels each slot by
+`Mech3.SoundFalloff` at the session's range scale, from the definition on it (the damaged one
+after a swap). `Attach` is the spawner's whole surface. The damage phase and `EngineVoiceDuck` step
+as the own ship's, but not while culled. The `sound` log carries each slot's verdict, cull and swap.
 
 ## src/Flight/Ai/AiWeaponAudio.cs
 The weapon half of what an AI-flown aircraft carries instead of `FlightAudio`: the sustained-fire
@@ -2023,3 +2032,4 @@ The bridge between a saved `CustomPlaneDef` and the `Net/NetPlaneMessages.cs` bu
 carries. `Build` copies every field that decides how the plane flies, takes hits or looks; `Def`
 reads one back held to the decoded ranges, which is what every machine, the owner's included, flies.
 The ammunition and ordnance picks stay behind, since the seat's `CoopFit` carries them. A build on a plane mod names the mod's row of the session's `NetModSet` (`ModRow`), and `Def` reads it back as the id beside the parent.
+`Overweight` prices that read-back with `HangarEconomy.Price`, the lobby's weight refusal.

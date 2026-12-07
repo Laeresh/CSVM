@@ -35,6 +35,9 @@ internal static class NetSeatSuites
     // the assertion that the roster wins cannot be satisfied by the default.
     private const string RemotePlane = "player_fbrand";
 
+    // The owner's lever in the remote engine leg, off both ends of the curve so it reads the lever.
+    private const float CruiseLever = 0.4f;
+
     // A pad id no machine enumerates, so the check reads the assignment and never a live device.
     private const int FirstPad = 901;
 
@@ -49,7 +52,9 @@ internal static class NetSeatSuites
         + "keeps a score row for a seat flown elsewhere and the rotation holds its opening entry, "
         + "the roster's own airframe pick beats this machine's launch flags, and every remote seat "
         + "is built with no HUD in a pane, no pad, no keyboard, no pause key, no target selection "
-        + "and no camera-anchored cue, while the local seat in the same build has all of them; a "
+        + "and no camera-anchored cue but one positional engine loop, whose gain follows the "
+        + "owner's sent lever and whose nitro loop follows the sent flag, while the local "
+        + "seat in the same build has all of them and keeps its cockpit audio instead; a "
         + "bot seat this host flies is built paneless the same way, with no menu pick and no pose "
         + "buffer, steered by an armed AI pilot under its own seat index, its ordnance on the "
         + "wingman's 20 s and 1-900 m with a failed roll launching while a world AI from the same "
@@ -99,11 +104,14 @@ internal static class NetSeatSuites
             new() { Index = 3, Camera = null!, HudParent = ctx.Host },
         };
         FlightRoster? flightRoster = null;
+        using var sounds = new SoundArchive(ctx.Sounds);
+        var soundDefs = SoundDefs.Load(ctx.Zrdr);
+        var ears = new[] { Vector3.Zero };
         try
         {
             var match = new VersusMatch(roster.Length, killTarget: 0, timeLimit: 0f);
             flightRoster = NewRoster(ctx, spec, new Field(planesGamez, textures, pool, table, picker,
-                chapterZrdr, missionZrdr), roster, rigs, match, padAssignment: null);
+                chapterZrdr, missionZrdr), roster, rigs, match, padAssignment: null, sounds, soundDefs, () => ears);
             flightRoster.BuildPlayers(rigs);
 
             ctx.Same(rigs.Count, flightRoster.Humans.Count,
@@ -149,6 +157,26 @@ internal static class NetSeatSuites
                 $"while it stays a person's aeroplane, not an AI one (the flight model's own force path)");
             ctx.Check(remotes.All(p => p.RemoteOwned),
                 $"and it takes its pose from the samples its owner sends");
+            ctx.Check(remotes.All(p => p.Presentation.Audio == null && p.GetChildren().OfType<AiEngineAudio>().Count() == 1
+                                       && ReferenceEquals(p.Presentation.EngineAudio, p.GetChildren().OfType<AiEngineAudio>().Single())),
+                $"it carries one positional engine voice, the one a roster AI carries, and no cockpit stack");
+            // The owner's samples drive it: a stream at one lever, then full lever under nitro. Each
+            // goes through the copy's own pose buffer, sim step and frame.
+            ushort sequence = 0;
+            var copy = remotes[0];
+            var engineDef = soundDefs[copy.Stats!.EngineSound];
+            float Expected(float lever, bool boost) =>
+                Flight.Audio.EngineAudioCurves.Engine(copy.Stats!, new Flight.Audio.EngineDrive(lever, 0f, 0f, boost), 1f, true).Volume
+                * engineDef.Volume;
+            var cruise = FlyStream(copy, ears, CruiseLever, nitro: false, ref sequence);
+            ctx.Check(cruise.Sounding && Mathf.Abs(cruise.Gain - Expected(CruiseLever, false)) < 1e-3f && !cruise.Nitro,
+                $"the owner's lever drives the loop for a listener 100 m off: gain {cruise.Gain:0.0000} against {Expected(CruiseLever, false):0.0000} at lever {CruiseLever}, nitro loop {cruise.Nitro}");
+            var boosted = FlyStream(copy, ears, 1f, nitro: true, ref sequence);
+            ctx.Check(boosted.Sounding && Mathf.Abs(boosted.Gain - Expected(1f, true)) < 1e-3f && boosted.Nitro,
+                $"and the owner's nitro flag raises it and keys the nitro loop: gain {boosted.Gain:0.0000} against {Expected(1f, true):0.0000}, nitro loop {boosted.Nitro}");
+            var released = FlyStream(copy, ears, CruiseLever, nitro: false, ref sequence);
+            ctx.Check(!released.Nitro,
+                $"and a released flag lets the nitro loop expire ({released.Nitro})");
 
             // A bot this host flies: flown here, so no pose buffer, and paneless, so none of the above.
             var bot = pilots[3];
@@ -157,6 +185,9 @@ internal static class NetSeatSuites
             ctx.Check(!bot.Seat.UseKeyboard && bot.Seat.PadDevices is { Length: 0 } && !bot.Seat.AllowPause
                       && bot.Targeting.Selection == null && bot.Modes.VersusStatusLine == null && bot.Modes.Photograph == null && bot.Presentation.SpeedCue == null,
                 $"and reads no keyboard, pad or pause key, with nothing built that needs a camera or a pane");
+            ctx.Check(bot.Presentation.Audio == null && bot.GetChildren().OfType<AiEngineAudio>().Count() == 1
+                      && ReferenceEquals(bot.Presentation.EngineAudio, bot.GetChildren().OfType<AiEngineAudio>().Single()),
+                $"its one engine voice is the positional one ({bot.GetChildren().OfType<AiEngineAudio>().Count()} voices)");
             ctx.Check(!bot.IsHumanPiloted && bot.Pilot is { Gunner: not null, Rocketeer: not null, Machine: not null },
                 $"an AI pilot flies the bot, armed with a gunner, ordnance and a mode machine (human {bot.IsHumanPiloted}, gunner {bot.Pilot?.Gunner != null}, machine {bot.Pilot?.Machine != null})");
             ctx.Check(bot.PlayerIndex == 3 && bot.Team == AimAssist.TeamOfPilot(3)
@@ -190,6 +221,8 @@ internal static class NetSeatSuites
                 $"ABLE-TO-FAIL CONTROL: the pane in the same build has its HUD, board, targeting, pause key and keyboard, and no AI pilot");
             ctx.Check(pane.GetChildren().OfType<CanvasLayer>().Any(),
                 $"ABLE-TO-FAIL CONTROL: and its own canvases are in the pane");
+            ctx.Check(local.Presentation.Audio != null && local.Presentation.EngineAudio == null,
+                $"ABLE-TO-FAIL CONTROL: the pane's own aeroplane keeps the cockpit stack and takes no positional engine voice");
 
             ctx.Note($"{roster.Length} seats ({NetSeats.MaxPlayers} admitted, tables {NetSeats.SeatCapacity} wide), 1 pane, entries {string.Join(", ", entries)}");
         }
@@ -322,7 +355,9 @@ internal static class NetSeatSuites
     }
 
     private static FlightRoster NewRoster(TestContext ctx, SessionSpec spec, Field field,
-        IReadOnlyList<NetSeat> roster, List<PlayerRig> rigs, VersusMatch match, int[][]? padAssignment) =>
+        IReadOnlyList<NetSeat> roster, List<PlayerRig> rigs, VersusMatch match, int[][]? padAssignment,
+        SoundArchive? sounds = null, Dictionary<string, SoundDef>? soundDefs = null,
+        Func<IReadOnlyList<Vector3>>? ears = null) =>
         new(FlightRosterPolicy.From(spec),
             new LiveryResolver(spec.Aircraft, ctx.DataRoot),
             new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
@@ -346,6 +381,9 @@ internal static class NetSeatSuites
                 Gamez = field.PlanesGamez,
                 ChapterZrdr = field.ChapterZrdr,
                 MissionZrdr = field.MissionZrdr,
+                Sounds = sounds,
+                SoundDefs = soundDefs,
+                HumanPositions = ears,
             },
             new HumanRosterBindings
             {
@@ -358,6 +396,30 @@ internal static class NetSeatSuites
                 PadAssignment = padAssignment,
                 PauseState = new PauseState(),
             }, field.Picker);
+
+    // One second of the owner's level samples at one lever and nitro flag, on the send cadence.
+    // Each step is a sim step and a frame of the copy, heard from 100 m above it.
+    private static (bool Sounding, float Gain, bool Nitro) FlyStream(FlightController copy, Vector3[] ears,
+        float lever, bool nitro, ref ushort sequence)
+    {
+        const float Dt = 1f / 60f;
+        var buffer = copy.RemotePoses!;
+        var at = copy.WorldPosition;
+        ears[0] = at + (Vector3.Up * 100f);
+        for (int step = 0; step < 60; step++)
+        {
+            while (sequence * AircraftStateCadence.SampleSeconds <= buffer.Now + 1e-4)
+            {
+                sequence++;
+                buffer.Add(new AircraftStateMessage((byte)copy.PlayerIndex, sequence, at, Quaternion.Identity,
+                    Vector3.Forward * 100f, lever, 0f, 0f, 0f, nitro), buffer.Now);
+            }
+            copy.SimStep(Dt);
+            copy._Process(Dt);
+        }
+        var voice = copy.Presentation.EngineAudio!;
+        return (voice.EngineSounding, voice.EngineGain, voice.NitroSounding);
+    }
 
     private static string Rockets(AiRocketeer? r) =>
         r == null

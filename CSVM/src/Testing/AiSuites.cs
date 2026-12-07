@@ -1601,8 +1601,8 @@ internal static class AiSuites
                 $"the AI plane is in the tree with an AircraftBody");
             if (ai.Body == null)
                 return;
-            ctx.Check(ProjectilePool.SurfaceIdOf(ai.Body) == SurfaceRegistry.Player,
-                $"the AI body answers surface id {SurfaceRegistry.Player} (player), weapon IMPACT rows fire on it");
+            ctx.Check(ProjectilePool.SurfaceIdOf(ai.Body) == SurfaceRegistry.Default,
+                $"the AI body answers surface id {SurfaceRegistry.Default} (default), the IMPACT row a struck plane plays");
             var space = live.GetWorld3D().DirectSpaceState;
             var probe = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
                 spawnPos + new Vector3(0f, 0f, -30f), spawnPos, CollisionLayers.WorldAndAircraft));

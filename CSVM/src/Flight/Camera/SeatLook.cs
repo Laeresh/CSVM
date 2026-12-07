@@ -75,7 +75,8 @@ public sealed class SeatLook
         return new HeadLookInput(snapX, snapY, pan.X, -pan.Y, _seat.Held(InputAction.LookCenter),
             chase ? -lookX : lookX, -lookY, FreeLookHeld,
             _seat.Held(InputAction.SnapLookMode), _seat.Held(InputAction.SmoothLookMode),
-            _seat.Held(InputAction.TrackTarget), PadRatesOnly: chase);
+            _seat.Held(InputAction.TrackTarget), PadRatesOnly: chase,
+            Tracked: chase ? null : OpentrackReceiver.SharedAim());
     }
 
     /// <summary>One frame of the chase view's absolute swing: the look stick through its own

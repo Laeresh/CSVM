@@ -1454,6 +1454,14 @@ ammunition or rocket refuses Ready once and resets the fit, as the original does
 counts are kept, since the pylons stay empty either way. A co-op launch sends the host's own custom
 planes, and its guests fly stock.
 
+The original weighs a build only on the hangar's purchase screen, so a custom plane over its
+airframe's weight capacity is refused at Ready by a remake-only rule (`PlaneRefusal.Overweight`),
+after the outlaw checks and with the hangar's 1227 "OVERWEIGHT" after 10514. Both ends price the
+build the wire carries with the hangar's own economy (`HangarEconomy.Price`), its mod resolved
+through the session's `NetModSet`, so the host does not take the guest's word. A stock seat is never
+weighed: every one of the eleven stock builds is within capacity. A build saved over capacity is
+refused, not rewritten; the hangar shows it OVERWEIGHT and the player lightens it there.
+
 The original seats no bot in a multiplayer match, so how the outlaw list binds a host's bots is a
 remake-only rule: it binds them as it binds the people. A bot's hand-set airframe is refused when
 the rules refuse a person's stock pick of it (airframe, stock engine, stock gun calibres), and a

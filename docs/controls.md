@@ -294,6 +294,24 @@ levels doubles `s` (`s = 2^((level - 50) / 25)`), so the ends land exactly on
 0.25 and 4 and every step reads the same in either direction. A step is 5
 levels, the slider's own key step, which multiplies `s` by about 1.15.
 
+## Head tracking
+
+The Game Options **Head Tracking** row (`--head-tracking=on`) lets
+[opentrack](https://github.com/opentrack/opentrack) aim the pilot's head in the
+Cockpit and Nose views. Opentrack runs beside the game with any of its trackers
+(a webcam, a phone, an IR clip). In opentrack, set the output to **UDP over
+network**, open its settings and set the address to `127.0.0.1` and the port to
+`4242`. Another port goes in the `headLook.trackingPort` config key and is read
+from the next start.
+
+Only yaw and pitch are read, the two angles the head has. The head looks no
+lower than level in the cockpit and no further round than dead astern. While
+packets arrive the tracker's aim replaces the look stick's; a held numpad
+direction, Look Back and Track Target still win. When opentrack stops sending,
+the other look controls take the head back within a quarter second. The chase
+view ignores the tracker, and so does a headset flight. Recentre in opentrack,
+not with the game's centre key.
+
 ## Assisted controls
 
 One remake-only choice, per seat and per player, stands on the launchscreen's

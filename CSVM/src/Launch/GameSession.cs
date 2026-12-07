@@ -2510,7 +2510,8 @@ public partial class GameSession : Node3D
         IFlightStarts flightStarts = coopCampaign
             ? new StartGrid(_spawnPicker, GroundSampler(), CampaignRosterPlan.AircraftStarts(
                 state.Zrdr, state.ChapterZrdr, state.MissionZrdr,
-                state.WorldRuntime is { } gridWorld ? name => gridWorld.FindNodes(name) : null))
+                state.WorldRuntime is { } gridWorld ? name => gridWorld.FindNodes(name) : null,
+                _campaign?.WingmanNode))
             : race != null && !_spec.Det ? new SharedSpawnStarts(_spawnPicker)
             : _spawnPicker;
         // ⚠ No count under --det, the shared start's rule: a scripted run and every pinned golden

@@ -592,7 +592,8 @@ public sealed class CampaignDirector
                 ? Seated(planned, seat)
                 : planned;
             // The block's own coordinates and yaw, as the original's roster spawn places, or a
-            // world node of its name; most blocks have none. A co-op grid keeps clear of the same.
+            // world node of its name; most blocks have none. A co-op grid keeps clear of the same
+            // point, or of the path seat for a block the path placement below moves.
             var (pos, fwd) = CampaignRosterPlan.PlacedPose(spawn, inputs.FindNodes);
 
             if (spawn.Surface)
@@ -640,6 +641,10 @@ public sealed class CampaignDirector
             if (!placed)
             {
                 pilot.Patrol?.Seat(rig.WorldPosition, rig.NoseDirection);
+            }
+            else
+            {
+                pos = rig.WorldPosition;
             }
 
             // A downward probe against the built terrain collision, at the placed position: names

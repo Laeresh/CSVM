@@ -3323,13 +3323,20 @@ public partial class FlightController : Node3D
             return;
         _lifecycle.TickTimers(dt);
         if (!received.TrySample(out var pose))
+        {
+            // A starved buffer holds the pose, but the nitro key must still run out.
+            Presentation.EngineAudio?.RefreshNitroLoop(false, dt);
             return;
+        }
+
         SetLever(pose.Throttle);
         _model.Reset(pose.Position, new Basis(pose.Attitude), pose.Velocity.Length(), pose.Throttle);
         // After the reset, which rebuilds the direction from the attitude. A sideslipping
         // aeroplane is not flying where its nose points, and the owner already measured that.
         _model.SetVelocity(pose.Velocity);
         _model.Boosting = pose.Nitro;
+        // The copy runs no nitro state machine, so the owner's flag keys the positional loop.
+        Presentation.EngineAudio?.RefreshNitroLoop(pose.Nitro, dt);
         Headlight.On = pose.Headlight;
         _lastInput = new FlightInput
         {

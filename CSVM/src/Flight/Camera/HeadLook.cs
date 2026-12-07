@@ -30,12 +30,14 @@ public enum LookMode
 /// <paramref name="PadRatesOnly"/>. A held <paramref name="Looking"/> claims the pan, so a still
 /// mouse holds the pose rather than reading as idle. Track Target is
 /// <paramref name="TogglePadlock"/>, and <paramref name="ForceSnap"/> writes snap so the cockpit's
-/// look-back reaches dead astern in either mode.</summary>
+/// look-back reaches dead astern in either mode, while <paramref name="Tracked"/> is a tracker's aim.
+/// </summary>
 public readonly record struct HeadLookInput(
     float SnapX, float SnapY, float FreeRight, float FreeUp, bool Center,
     float PadRight = 0f, float PadUp = 0f, bool Looking = false,
     bool SelectSnapMode = false, bool SelectFreeLookMode = false, bool TogglePadlock = false,
-    bool ForceSnap = false, bool PadRatesOnly = false);
+    bool ForceSnap = false, bool PadRatesOnly = false,
+    (float Elevation, float Azimuth)? Tracked = null);
 
 /// <summary>The pilot's head, in the two first-person views and on the chase camera alike,
 /// engine-free apart from <see cref="Mathf"/>. It holds the TARGET angles it is told to look at,
@@ -275,10 +277,10 @@ public sealed class HeadLook
 
     /// <summary>One frame: settle <see cref="Mode"/>, pick this frame's target through that mode
     /// alone, then chase it. Padlock owns the whole frame and reads no look control, the centre key
-    /// included. Otherwise the centre key beats everything. Snap runs the direction table, the pad,
-    /// the mouse pan, or the idle frame <see cref="IdleAim"/> owns. Free-look integrates the numpad
-    /// direction, else the pad's rate, else the mouse pan, else holds. A centred pad claims no
-    /// frame.</summary>
+    /// included. Otherwise the centre key beats everything, then a tracked pose unless a direction
+    /// is held. Snap runs the direction table, the pad, the mouse pan, or the idle frame
+    /// <see cref="IdleAim"/> owns. Free-look integrates the numpad direction, else the pad's rate,
+    /// else the mouse pan, else holds. A centred pad claims no frame.</summary>
     public void Step(float dt, in HeadLookInput input)
     {
         bool direction = input.SnapX != 0f || input.SnapY != 0f;
@@ -302,6 +304,12 @@ public sealed class HeadLook
         else if (input.Center)
         {
             SetTargets(0f, 0f);
+        }
+        else if (input.Tracked is { } tracked && !direction)
+        {
+            // A head tracker's pose is an absolute aim in either mode, under the envelope's
+            // bounds. A held snap direction still beats it.
+            SetTargets(tracked.Elevation, tracked.Azimuth);
         }
         else if (Mode == LookMode.Snap)
         {

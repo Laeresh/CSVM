@@ -1067,7 +1067,12 @@ public partial class Launcher : Node3D
         // F12 anywhere (orbit view or free flight): grab the current frame to a file.
         if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F12 })
         {
-            Tooling.CaptureDirector.SaveScreenshot(GetViewport());
+            var shotSpec = _session?.Spec ?? _spec;
+            Tooling.CaptureDirector.SaveScreenshot(GetViewport(),
+                _menu.Host is { Shown: true } ? "menu"
+                : shotSpec.World.GeneratedSeed is { } seed
+                    ? $"generated:{shotSpec.World.GeneratedBiome}{(shotSpec.World.GeneratedCoast ? "-coast" : "")},{seed}"
+                : shotSpec.World.EmptyStage ? "empty" : shotSpec.World.Chapter);
             return;
         }
         // F11 anywhere: print args that reproduce each pane's camera and, in flight, each

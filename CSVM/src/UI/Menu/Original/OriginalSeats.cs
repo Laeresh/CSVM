@@ -4,6 +4,7 @@ using CSVM.Display;
 using CSVM.Net;
 using CSVM.Spec;
 using CSVM.UI.Boards;
+using CSVM.UI.Campaign;
 using CSVM.UI.Screens;
 
 namespace CSVM.UI.Menu.Original;
@@ -43,6 +44,12 @@ public sealed partial class OriginalShell
     private const byte CampaignStripReadyBlue = 0x40;
     private const float CampaignStripReadyAlpha = 0.45f;
 
+    // The lobby's Leave Game plaque (langui), the words a guest's leave box asks in.
+    private const int LeaveGameId = 10062;
+
+    // The guest whose leave box stands, and that box: while it stands the guest's pad answers it.
+    private (PlayerSeat Seat, OriginalDialog Box)? _leaveAsk;
+
     /// <summary>Whether the screen showing is where a pad signs onto a seat, which is the join
     /// board and nowhere else (<see cref="OriginalJoinBoard"/>). Every other screen reads the
     /// roster the board wrote. Who is flying is settled by players saying so, not by whichever
@@ -60,34 +67,56 @@ public sealed partial class OriginalShell
     private PlayerSeat? Seat0 => _setup.Seats.Count > 0 ? _setup.Seats[0] : null;
 
     /// <summary>Applies one frame of one seat's commands. A seat drives its walk's screens while it
-    /// is the one picking, the per-seat aircraft screen and the Weapon Loadout opened from it, and
-    /// its own check on the campaign, the check and the ammo and plane screens it opens; seat 0
-    /// drives every other screen, its frame reduced to its pointer on a screen standing for another
-    /// seat (see <see cref="SeatZeroFrame"/>). A later seat anywhere else can only leave with Back,
-    /// from any screen, as a guest may.</summary>
+    /// is the one picking: the per-seat aircraft screen and the Weapon Loadout opened from it. It
+    /// also drives its own check on the campaign, with the ammo and plane screens that check opens.
+    /// Seat 0 drives every other screen, its frame reduced to its pointer on a screen standing for
+    /// another seat (see <see cref="SeatZeroFrame"/>). A later seat anywhere else can only ask to
+    /// leave with Back, and its pad then answers its own leave box.</summary>
     public OriginalStep StepSeat(int index, MenuCommands commands)
     {
         ArgumentNullException.ThrowIfNull(commands);
+        var seats = _setup.Seats;
+        var seat = index >= 0 && index < seats.Count ? seats[index] : null;
+        if (LeaveAskStanding() is { } asking)
+        {
+            // Only the asked guest answers its leave box: another seat's Accept would unjoin it.
+            return ReferenceEquals(seat, asking)
+                ? ApplyFrame(commands)
+                : new OriginalStep(Array.Empty<string>(), null, false);
+        }
+
         if (index == 0)
         {
             return ApplyFrame(SeatZeroFrame(commands));
         }
 
-        var seats = _setup.Seats;
-        if (index < 0 || index >= seats.Count)
+        if (seat == null)
         {
             return new OriginalStep(Array.Empty<string>(), null, false);
         }
 
-        var seat = seats[index];
         bool own = OnSeatWalk ? ReferenceEquals(seat, _pickingSeat) : Campaign.CheckSeat == index;
         if (own)
         {
             return ApplyFrame(commands);
         }
 
-        bool changed = commands.Back && _setup.Unjoin(seat);
-        return new OriginalStep(Array.Empty<string>(), null, changed);
+        bool busy = _box.Standing != null || _film.Up || NetInfo.IsOpen || _controls is { Capturing: true };
+        if (!commands.Back || busy)
+        {
+            return new OriginalStep(Array.Empty<string>(), null, false);
+        }
+
+        // A guest's Back asks before it unjoins, since a habitual B would otherwise drop the seat.
+        RaiseDialog(MenuStrings.Text(LeaveGameId, "Leave Game") + "?", DialogIcon.Query,
+            new OriginalDialogAnswer(DialogYesKey, CampaignBoards.DialogLeftKey, MenuStrings.Text(102, "Yes"),
+                () => _setup.Unjoin(seat)),
+            new OriginalDialogAnswer(DialogNoKey, CampaignBoards.DialogRightKey, MenuStrings.Text(103, "No"), null));
+
+        // The box opens on No, so a habitual Accept after the Back keeps the seat.
+        _focus[(int)_screen] = 1;
+        _leaveAsk = (seat, _box.Standing!);
+        return new OriginalStep(Array.Empty<string>(), null, true);
     }
 
     // A player with a callsign is chipped by it, the chip widened a pitch for every three
@@ -206,6 +235,30 @@ public sealed partial class OriginalShell
         }
 
         return chips;
+    }
+
+    // The guest whose leave box still stands, or null. A box that closed forgets its guest, and a
+    // guest unjoined some other way (a lost pad) takes its box down unanswered.
+    private PlayerSeat? LeaveAskStanding()
+    {
+        if (_leaveAsk is not { } ask)
+        {
+            return null;
+        }
+
+        bool standing = ReferenceEquals(ask.Box, _box.Standing);
+        if (standing && ask.Seat.Joined)
+        {
+            return ask.Seat;
+        }
+
+        if (standing)
+        {
+            AnswerDialog(DialogNoKey);
+        }
+
+        _leaveAsk = null;
+        return null;
     }
 
     // One chip on the campaign strip: its words, its colour and how many pitches it spans. It also

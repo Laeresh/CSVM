@@ -12,7 +12,7 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// The logbook's Standing tab, the reputation page as a spread. Each faction of <see cref="CareerReputationContent.Gauged"/>
 /// is a row: its name, its kind and standing, and a gauge ticked at the tier floors, no more (G88). The other factions stand
-/// down the left page, the rival gangs with their strength, grudge and aces down the right. Each list scrolls past its page's
+/// down the left page, the rival gangs with their strength, grudge, aces and kept alliance records down the right. Each list scrolls past its page's
 /// foot. The rows keep
 /// its standing keys (<see cref="StandingRowPrefix"/>), indexed in that order. Heat and fame are the chart's stopwatches.
 /// </summary>
@@ -131,6 +131,12 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
                 {
                     Write(layers, Ace(lines[a]), x, top + AcesDrop + ((a - 2) * LinePitch), TextWidth, note, bold: false);
                 }
+
+                var pacts = Pacts(state, rival.Faction);
+                for (int p = 0; p < pacts.Count; p++)
+                {
+                    Write(layers, pacts[p], x, top + AcesDrop + ((lines.Count - 2 + p) * LinePitch), TextWidth, note, bold: false, Faded);
+                }
             }
         }
     }
@@ -190,9 +196,9 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
         return (all[false].ToList(), all[true].ToList());
     }
 
-    // One rival block's height, from the longest roster.
+    // One rival block's height, from the longest roster with its alliance records.
     private static float GangPitch(CareerState state) =>
-        AcesDrop + (state.Rivals.All.Select(r => state.Rivals.RosterOf(r.Faction).Count()).DefaultIfEmpty(0).Max() * LinePitch) + BlockGap;
+        AcesDrop + (state.Rivals.All.Select(r => state.Rivals.RosterOf(r.Faction).Count() + PactCount(state, r.Faction)).DefaultIfEmpty(0).Max() * LinePitch) + BlockGap;
 
     private static OriginalRow Row(int index, string label, bool right, float y, float height) =>
         CareerLogbookChrome.ListRow(CareerStandingSpread.StandingRowPrefix, index, label, TextX(right) - 4f, y) with { Width = TextWidth + 8f, Height = height };

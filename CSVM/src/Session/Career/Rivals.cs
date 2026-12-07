@@ -141,8 +141,9 @@ public sealed class Rival
 /// <summary>An offer a rival took off a board; its slot stays empty until the offer would have expired.</summary>
 public sealed record TakenOffer(string Port, int Id, int ExpiresOn, string Rival);
 
-/// <summary>An alliance formed or broken at the payday of <paramref name="Day"/>, a dated fact of the career's Timeline.</summary>
-public sealed record AllianceNews(int Day, string Gang, string Ally, bool Formed);
+/// <summary>An alliance of kind <paramref name="Pact"/> formed or broken at the payday of <paramref name="Day"/>, a dated
+/// fact of the Timeline and of both gangs' blocks on STANDING.</summary>
+public sealed record AllianceNews(int Day, string Gang, string Ally, bool Formed, PactKind? Pact = null);
 
 /// <summary>
 /// The career's rival gangs and their aces' roster. <see cref="Roll"/> picks <see cref="CareerTunes.RivalCount"/>
@@ -569,13 +570,13 @@ public sealed class Rivals
         void Form(Rival a, Rival b, PactKind kind)
         {
             (a.Ally, b.Ally, a.Pact, b.Pact) = (b.Faction, a.Faction, kind, kind);
-            Record(new AllianceNews(day, a.Faction, b.Faction, Formed: true));
+            Record(new AllianceNews(day, a.Faction, b.Faction, Formed: true, kind));
         }
 
         void Part(Rival a, Rival b)
         {
             (a.Ally, b.Ally) = (null, null);
-            Record(new AllianceNews(day, a.Faction, b.Faction, Formed: false));
+            Record(new AllianceNews(day, a.Faction, b.Faction, Formed: false, a.Pact));
         }
     }
 
