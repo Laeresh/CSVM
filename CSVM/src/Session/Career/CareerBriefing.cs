@@ -79,11 +79,6 @@ public static class CareerBriefing
             });
         }
 
-        foreach (var stage in spec.Enemies.Where(e => e.Wave == EnemyWave.Reserve && e.Stage > 0).GroupBy(e => e.Stage).OrderBy(g => g.Key))
-        {
-            lines.Add(Inv($"Then {stage.Count()} more aircraft, on the same terms counted from the wave before."));
-        }
-
         var targets = spec.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab)
             .GroupBy(t => t.Prefab)
             .Select(g => Noun(g.Key, g.Count()))

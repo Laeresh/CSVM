@@ -155,7 +155,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, scenario to mission
 
 11. ☑ The scenario-to-`MissionSpec` builder
-12. ☐ Waves 3 and 4 with their own join triggers
+12. ☑ Waves 3 and 4 with their own join triggers
 13. ☑ Per-flight pilot skill, militia livery and named aces
 14. ☑ Gang seats and loaned planes
 15. ☑ Placed markers on the ground: target ids, headings, altitudes
@@ -169,7 +169,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave D, the editor and the shipped set
 
 31. ☑ The in-game scenario editor (layout C)
-32. ☐ The first shipped scenarios
+32. ☑ The first shipped scenarios
 
 ## Dependency and parallelism notes
 
@@ -232,7 +232,7 @@ ignored silently. Unknown keys are refused with the key named, and a `format` ab
 first with `format N is newer than this build`. A militia/aircraft pairing `MilitiaRows` forbids is
 refused here (B13's decision).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` on the merged plan tree passed (build, 10531 units, 588 engine suites, 13 goldens, 215.8 s); the release-tier `career-shipped-scenarios` passed on its own.
 
 ## A2 ☑ Shipped and player scenario discovery, with skip reasons and a content hash
 
@@ -268,7 +268,7 @@ that is installed loads, its militia checked against its parent; absent folders 
 **⚠ Traps.** Tests never read the user's real modding folders; packs go in `ctx.ScratchDir` or a
 temp dir. The res:// branch has no unit test (it needs the engine); it is `CourseLibrary`'s.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` on the merged plan tree passed (build, 10531 units, 588 engine suites, 13 goldens, 215.8 s); the release-tier `career-shipped-scenarios` passed on its own.
 
 ## A3 ☑ Instant Action presets read as scenarios
 
@@ -311,7 +311,7 @@ flight: open seats may not oblige the player to fill them (today a 0-wingman pre
 gang bring 3, so the converted seat count is the preset's, not today's cap), waves 2 and up must
 stay one reserve until B12, and an empty duel must leave the generator's rolled ace.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` on the merged plan tree passed (build, 10531 units, 588 engine suites, 13 goldens, 215.8 s); the release-tier `career-shipped-scenarios` passed on its own.
 
 # Wave B, scenario to mission
 
@@ -375,7 +375,7 @@ generated centre's height, so the defender ring's height is the generated site's
 targets' ground (B15's heights). Raid jobs (defence, escort) ring wave 1 at the centre like a
 patrol; a scenario of those jobs flies raiders already at the hull until B15 reads `entry`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` on the merged plan tree passed (build, 10531 units, 588 engine suites, 13 goldens, 215.8 s); the release-tier `career-shipped-scenarios` passed on its own.
 
 **Builder gaps.** What the landed items left unread, each closed or refused:
 - Allied flights fly as the employer's support flight (`MissionSpec.ThirdParties`, `ThirdParty.Support`, the gang's team, from
@@ -421,9 +421,8 @@ always comes once the wave before is beaten.
 `Opposition` releases one stage a step: `StagesReleased` counts them and `ReserveReleased` is
 `StagesReleased > 0`. Stage 0's `joined` is the start with no target and no alert, which is the old
 `ReserveDue` call exactly, and stage 0 is still released when empty, as the one reserve was. A later
-stage exists only when a plane carries it. The briefing's reserve line counts stage 0, and each
-later stage adds "Then N more aircraft, on the same terms counted from the wave before."
-(`CareerBriefing.Lines`). A contract the generator builds has every reserve plane at stage 0 and
+stage exists only when a plane carries it. The briefing's reserve line counts stage 0 and names no
+later stage (the user's call: too much information). A contract the generator builds has every reserve plane at stage 0 and
 flies as before; of the 19 presets only From Russia with Hate has a wave 3, which now joins once
 half its wave 2 is down instead of with it.
 
@@ -447,7 +446,7 @@ flies exactly as today. Stage 0 keeps the old rule, so under `FirstTargetDestroy
 still waits on its target or alert. Every stage spawns at the same reserve point
 (`MissionGenerator.Reserve`); B15's `entry` markers are where a stage would get its own.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` on the merged plan tree passed (build, 10531 units, 588 engine suites, 13 goldens, 215.8 s); the release-tier `career-shipped-scenarios` passed on its own.
 
 ## B13 ☑ Per-flight pilot skill, militia livery and named aces
 
@@ -501,7 +500,7 @@ marked `ace` flies plain. A scenario ace is no roster ace: its down touches no r
 (`EnemyDown.Ace` is null). The readout resolves a `MSG_` name through the string table; the
 briefing prints the name as written.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` on the merged plan tree passed (build, 10531 units, 588 engine suites, 13 goldens, 215.8 s); the release-tier `career-shipped-scenarios` passed on its own.
 
 ## B14 ☑ Gang seats and loaned planes
 
@@ -568,7 +567,7 @@ gang's planes by a seat or report plane must skip them. A loan's fallback injury
 with no roll at the down) reads no heavy damage, since its build is not on the report; the
 flight always rolls one at the down.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` on the merged plan tree passed (build, 10531 units, 588 engine suites, 13 goldens, 215.8 s); the release-tier `career-shipped-scenarios` passed on its own.
 
 ## B15 ☑ Placed markers on the ground: target ids, headings, altitudes
 
@@ -676,7 +675,7 @@ under a hill puts the plane in it (a generated world lifts its start and enemies
 `GeneratedSites.Lift`). An entry nearer the centre than a raid's head start is pushed out. A
 generated scenario's markers are never read.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` on the merged plan tree passed (build, 10531 units, 588 engine suites, 13 goldens, 215.8 s); the release-tier `career-shipped-scenarios` passed on its own.
 
 ## B16 ☑ Generated worlds at any seed
 
@@ -713,7 +712,7 @@ launch's own setup (a render there reads back black and is refused); with no ren
 (`--headless`) it returns null. A first render of a new seed takes a moment; Reroll should not block
 the page on it.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` on the merged plan tree passed (build, 10531 units, 588 engine suites, 13 goldens, 215.8 s); the release-tier `career-shipped-scenarios` passed on its own.
 
 # Wave C, flying a scenario
 
@@ -770,7 +769,7 @@ named pilot or a gang plane belongs to C22's board path. A placed target marker 
 the placer fits (C3's `career_land_sites.json` points do; open ground near the island's middle
 dropped both dumps).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` on the merged plan tree passed (build, 10531 units, 588 engine suites, 13 goldens, 215.8 s); the release-tier `career-shipped-scenarios` passed on its own.
 
 ## C22 ☑ Scenarios on a port's board, paid by computed threat
 
@@ -834,7 +833,7 @@ The briefing names no scenario and prints no scenario briefing yet (`CareerBrief
 `MissionSpec.Preset`, which a scenario contract leaves null); the board heads it `Unique: <name>`.
 Co-op guests receive the id and hash but the host/guest file check is PLAN-career-legends-coop's.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` on the merged plan tree passed (build, 10531 units, 588 engine suites, 13 goldens, 215.8 s); the release-tier `career-shipped-scenarios` passed on its own.
 
 # Wave D, the editor and the shipped set
 
@@ -893,7 +892,7 @@ drawn from game files at runtime, never from a bundled image. A `--screenshot` o
 an absolute `--mods=` folder from PowerShell; Git Bash's argument conversion splits `Z:\...` at its
 colon, and the shot then lands in `CSVM/Z`, a file already tracked there.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` on the merged plan tree passed (build, 10531 units, 588 engine suites, 13 goldens, 215.8 s); the release-tier `career-shipped-scenarios` passed on its own.
 
 ## D32 ☑ The first shipped scenarios
 
@@ -931,4 +930,4 @@ since a shipped file opens read-only on the list: `.scratchKeep/career-scenarios
 land site is ground the career found once, not a guaranteed stand: the placer moved the first
 draft's dumps 300 to 400 m, so a placed target is best written where the flight log stands it.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` on the merged plan tree passed (build, 10531 units, 588 engine suites, 13 goldens, 215.8 s); the release-tier `career-shipped-scenarios` passed on its own.
