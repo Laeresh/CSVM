@@ -50,7 +50,7 @@ public static class HeadTrackingSetting
         SavedField = "headTracking",
         LogName = "head_tracking",
         Labels = HeadTrackingSetting.Labels,
-        Detail = static _ => "Aim your head in the cockpit with opentrack, sending UDP to 127.0.0.1.",
+        Detail = static _ => "Aim your head in the cockpit with opentrack.",
         Shown = static _ => Word,
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default, null),
         Take = static resolved =>

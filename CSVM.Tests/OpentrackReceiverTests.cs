@@ -9,7 +9,7 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>Opentrack's UDP datagram, the loopback receiver and the head's tracked aim (#435).</summary>
+/// <summary>Opentrack's UDP datagram, the loopback receiver and the head's tracked aim.</summary>
 [Trait("Tier", "Quick")]
 public class OpentrackReceiverTests
 {
