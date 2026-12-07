@@ -149,6 +149,20 @@ public class ScenarioTests
     }
 
     [Fact]
+    public void AFileOfManyFaults_ReportsTheFirstFew_AndCountsTheRest()
+    {
+        var o = Json();
+        for (int i = 0; i < Scenario.MaxReasons + 10; i++)
+        {
+            o[$"junk{i}"] = 1;
+        }
+
+        var reasons = Scenario.Read(o.ToJsonString()).Reasons;
+        Assert.Equal(Scenario.MaxReasons + 1, reasons.Count);
+        Assert.Equal("and 10 more", reasons[^1]);
+    }
+
+    [Fact]
     public void EveryFault_IsNamed_AndProseKeysAreSkipped()
     {
         var o = Json();

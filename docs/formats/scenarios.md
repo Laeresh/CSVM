@@ -77,7 +77,7 @@ One JSON object, UTF-8, `format: 1`. Keys are spelt with case as below.
 | `gang` | An object: [`gang`](#gang). Absent, every seat open and no wingman seat. |
 | `markers` | A list of at most 64 markers: [`markers`](#markers). Absent, none. |
 | `enemies`, `allies` | Objects: [`enemies` and `allies`](#enemies-and-allies). Absent, no flight. |
-| `gangZeppelin` | The gang's own zeppelin in the air, [a zeppelin](#a-zeppelin): the career seats the gang's hull at its `at`, or at the world's mooring, however far the sortie lies. `null` leaves it to the career, which brings the hull only to a sortie near its mooring. A `Duel` has none. |
+| `gangZeppelin` | The gang's own zeppelin in the air, [a zeppelin](#a-zeppelin): the career seats the gang's hull at its `at`, or at the world's mooring, however far the sortie lies. `null` leaves it to the career, which brings the hull only to a sortie near its mooring. A `Defence`'s raid and start move with the hull. A `Duel` has none. |
 
 ### `world`
 
@@ -201,7 +201,7 @@ refused by name. It costs the opposition nothing and does not lower the threat.
 - **`format` first.** A `format` other than 1 is the one reason given, `format 2 is newer than
   this build`, whatever else the file holds; a missing or fractional `format` is refused the same
   way. Text .NET cannot read as a string (a lone surrogate escape) is the one reason `not readable
-  text`.
+  text`. A file reports at most its first 20 faults, then `and <n> more`.
 - **Every other fault is named**, as `<path>: <what>` (`enemies.flights[0].plane: Medusa flies
   no Fury`), and every fault in the file is listed, not only the first. A file with any fault loads
   as no scenario.

@@ -170,6 +170,11 @@ public class ScenarioMissionTests
         Assert.Equal(new[] { (ObjectiveKind.ReachWaypoint, 0), (ObjectiveKind.ReachWaypoint, 1), (ObjectiveKind.DestroyWave, -1) }, spec.Objectives.Select(o => (o.Kind, o.Site)));
         Assert.Equal(new[] { 0, 1 }, spec.Enemies.Select(e => e.Leg));
 
+        // A waypoint on top of the start makes no leg; its group waits at the waypoint, never at NaN.
+        var stacked = patrol with { Markers = new[] { new ScenarioMarker(ScenarioMarkerKind.Start, 0, 6000), new ScenarioMarker(ScenarioMarkerKind.Waypoint, 0, 6000), new ScenarioMarker(ScenarioMarkerKind.Waypoint, 4000, 0) } };
+        var onTop = MissionGenerator.Generate(new Contract(1, JobType.Patrol, EmployerKind.Militia, 3, 1000, 0, 5, 42, "C3"), Catalogue(), 1, Tunes, scenario: stacked)!;
+        Assert.All(onTop.Enemies, e => Assert.True(float.IsFinite(e.Position.X) && float.IsFinite(e.Position.Y) && float.IsFinite(e.Position.Z), $"{e.Position}"));
+
         // A smuggling run's checkpoints in file order, the drop last whatever its place in the file.
         var run = patrol with
         {
@@ -316,6 +321,19 @@ public class ScenarioMissionTests
         // The briefing names the scenario and gives its author's lines after the title.
         Assert.Equal(new[] { "Sky Hook", "Line one.", "Line two." }, CareerBriefing.Lines(spec).Skip(1).Take(3));
         Assert.DoesNotContain("Sky Hook", CareerBriefing.Lines(plain));
+    }
+
+    [Fact]
+    public void ABaseDefencesGangHullSetElsewhere_TakesTheRaidWithIt()
+    {
+        var pandora = new ZeppelinSite(new Vector3(-4000f, 200f, 0f), 0f, "HomeNet", SiteCatalogue.PandoraNode, "IA1", null);
+        var contract = new Contract(1, JobType.Defence, EmployerKind.Militia, 3, 1000, 0, 5, 42, "C3");
+        var scenario = new Scenario("Hold", "C3", null, JobType.Defence, string.Empty, ScenarioPlacement.Generated, null, Array.Empty<string?>(), Array.Empty<ScenarioMarker>(),
+            Array.Empty<ScenarioFlight>(), ReserveTrigger.HalfFirstWaveDown, null, null, Array.Empty<ScenarioFlight>(), null, new ScenarioZeppelin(null, null));
+        var home = CareerSorties.Generate("C3", contract, Catalogue(pandora), 1, scenario: scenario)!;
+        var moved = CareerSorties.Generate("C3", contract, Catalogue(pandora), 1, scenario: scenario with { GangZeppelin = new ScenarioZeppelin(null, (-1000, 3000)) })!;
+        Assert.Equal((-1000f, 3000f), (moved.Zeppelin!.Value.Position.X, moved.Zeppelin!.Value.Position.Z));
+        Assert.True((home.Centre + new Vector3(3000f, 0f, 3000f)).IsEqualApprox(moved.Centre), $"{home.Centre} -> {moved.Centre}");
     }
 
     // UniqueContractsTests' catalogue: three fixed nets on a 500 m grid at 400 m altitude, and the hull every world's IA1 arms.

@@ -18,10 +18,6 @@ namespace CSVM.Session.Career;
 /// </summary>
 public static class ScenarioTestFlight
 {
-    /// <summary>The threat the test flight's contract carries. It only sizes the generator's enemies, which a scenario with
-    /// flights replaces; the fee is never paid.</summary>
-    public const int Threat = 1;
-
     /// <summary>An open seat's first pick where the scenario fixes no captain's plane: a common fighter.</summary>
     public const string OpenSeatPlane = "Fury";
 
@@ -81,7 +77,7 @@ public static class ScenarioTestFlight
         string text = scenario.Write();
         var biome = BiomeProfile.Named(scenario.Map);
         var unworn = new int[Enum.GetValues<ArmourZone>().Length];
-        var sortie = new CareerSortieSpec((int)scenario.Job, Threat, SeedOf(text), scenario.WingmanSeats.Count,
+        var sortie = new CareerSortieSpec((int)scenario.Job, UniqueContracts.ThreatOf(scenario, CareerTunes.Default), SeedOf(text), scenario.WingmanSeats.Count,
             Seats: builds.Select((b, i) => new CareerSeatSpec(SortieOrder.LoanPlane(i), b, unworn, 0, null)).ToList(),
             Generated: biome != null ? new GeneratedStage(scenario.Map, scenario.Seed ?? 0, false) : null, ScenarioText: text);
         return SessionSpec.FromCareer(cli, biome?.Chapter ?? scenario.Map, sortie, new[] { StockAirframes.Node(builds[0].Airframe) },

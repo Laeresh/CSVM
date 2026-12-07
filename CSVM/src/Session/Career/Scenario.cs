@@ -86,6 +86,9 @@ public sealed record Scenario(
     /// <summary>The longest <see cref="DelaySeconds"/>, and the furthest a position lies from the origin on either axis, in metres.</summary>
     public const int MaxDelaySeconds = 3600, MaxCoordinate = 100_000;
 
+    /// <summary>The most faults a refused file reports, then one line counting the rest.</summary>
+    public const int MaxReasons = 20;
+
     /// <summary>The lowest and highest a start or entry marker's height may be, in metres over the world's zero.</summary>
     public const int MinHeight = 50, MaxHeight = 5000;
 
@@ -165,7 +168,9 @@ public sealed record Scenario(
                 return Refused($"not readable text: {e.Message}");
             }
 
-            return r.Reasons.Count == 0 ? new ScenarioRead(s, Array.Empty<string>()) : new ScenarioRead(null, r.Reasons);
+            // A junk file can hold thousands of faults; the first few say what is wrong.
+            return r.Reasons.Count == 0 ? new ScenarioRead(s, Array.Empty<string>())
+                : new ScenarioRead(null, r.Reasons.Count <= MaxReasons ? r.Reasons : r.Reasons.Take(MaxReasons).Append($"and {r.Reasons.Count - MaxReasons} more").ToList());
         }
     }
 

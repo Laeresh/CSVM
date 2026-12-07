@@ -600,7 +600,8 @@ public static class MissionGenerator
             var from = k == 0 ? start : route[k - 1];
             var leg = Flat(route[k] - from);
             float length = leg.Length();
-            var dir = leg / length;
+            // A start or waypoint on top of the last has no leg: its group waits at the waypoint, nosed north.
+            var dir = length >= 1f ? leg / length : Vector3.Forward;
             // The first leg's group is live from the start, so it stands no nearer the launch than the clearance.
             float place = k == 0 ? Math.Clamp(tunes.LegPlace * length, Math.Min(tunes.SpawnClearance, length), length) : tunes.LegPlace * length;
             int group = Share(first.Count, k);
@@ -609,7 +610,7 @@ public static class MissionGenerator
                 // Abreast across the leg, 200 m apart, nosed back along it at the oncoming flight.
                 int index = first[next++];
                 var at = Flat(from) + (dir * place) + (new Vector3(-dir.Z, 0f, dir.X) * (200f * (j - ((group - 1) / 2f))));
-                at.Y = Mathf.Max(Mathf.Lerp(from.Y, route[k].Y, place / length), tunes.MinStartAltitude);
+                at.Y = Mathf.Max(length >= 1f ? Mathf.Lerp(from.Y, route[k].Y, place / length) : route[k].Y, tunes.MinStartAltitude);
                 enemies[index] = enemies[index] with { Position = at, HeadingDeg = HeadingTo(at, from), Route = null, Leg = k };
             }
         }
