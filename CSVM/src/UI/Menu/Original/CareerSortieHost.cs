@@ -194,12 +194,15 @@ internal sealed class CareerSortieHost
     /// <summary>A guest's callsign, else its player tag.</summary>
     internal static string GuestName(CoopGuest guest) => guest.Name.Length > 0 ? guest.Name : Net.NetSeats.PlayerTag(guest.Slot);
 
-    /// <summary>The debrief as a co-op host's guests open it, with its chart's marks while a chart stands; null with none.</summary>
+    /// <summary>The debrief as a co-op host's guests open it, with its chart's marks while a chart stands. It carries the
+    /// salvage pool as it opened. Null with none.</summary>
     internal CareerDebriefWord? Told() => _debrief is not { } debrief ? null
         : debrief.Word with
         {
             Chart = CareerSortieDebrief.ChartOf(_sortie, debrief.Contract is { } c ? (c.Id, c.Seed) : null) is { } chart
                 ? CareerSortieDebrief.Marks(debrief, chart.Mission) : null,
+            Salvage = _career.Current is { } state
+                ? state.Spoils.Salvage.Select(i => (CareerSalvageContent.Name(_career, i), CareerSalvageContent.SellText(state, i))).ToList() : null,
         };
 
     /// <summary>On a co-op guest back from a flight: takes the host's debrief of the round its flow shows, once. True when

@@ -2672,13 +2672,26 @@ public class OriginalLogbookTests
             Assert.Contains(marks, m => m.StartsWith("title ", StringComparison.Ordinal));
             Assert.Equal(marks, ChartMarks(guestShell));
 
-            // The host's CONTINUE turns to its salvage; the guest's SALVAGE plate and QUEUE ALL are greyed, CO-OP its one way on.
+            // The guest's SALVAGE shows the host's pool read-only: each item's name and price, no TAKE or SELL, CO-OP its one row.
+            var pool = state.Spoils.Salvage.Select(i => (CareerSalvageContent.Name(career, i), CareerSalvageContent.SellText(state, i))).ToList();
+            Assert.NotEmpty(pool);
+            Assert.Equal(pool, guestShell.Logbook.Sortie.HeardDebrief!.Salvage);
+            Press(guestShell, CareerSortiePage.Key("SALVAGE"));
+            Assert.Equal(OriginalScreen.CareerSalvage, guestShell.Screen);
+            var sheet = Lines(guestShell);
+            Assert.All(pool, p => Assert.Contains(p.Item1, sheet));
+            Assert.All(pool, p => Assert.Contains(p.Item2, sheet));
+            Assert.DoesNotContain(guestShell.Rows, r => r.Key.StartsWith(CareerSortieDebrief.SalvageTakePrefix, StringComparison.Ordinal) || r.Key.StartsWith(CareerSortieDebrief.SalvageSellPrefix, StringComparison.Ordinal));
+            Assert.Equal("CO-OP", Row(guestShell, CareerSortieDebrief.SalvageDoneKey).Label);
+            Press(guestShell, CareerSortiePage.Key("DEBRIEF"));
+            Assert.Equal(OriginalScreen.CareerDebrief, guestShell.Screen);
+
+            // The host's CONTINUE turns to its salvage; the guest's QUEUE ALL is greyed, CO-OP its one way on.
             Assert.Equal("SALVAGE", Row(shell, CareerSortieDebrief.ContinueKey).Label);
-            Assert.False(Row(guestShell, CareerSortiePage.Key("SALVAGE")).Enabled);
             Assert.False(Row(guestShell, CareerSortieDebrief.QueueAllKey).Enabled);
             Assert.DoesNotContain(guestShell.Rows, r => r.Key == CareerSortieDebrief.FlyAgainKey);
             Assert.Equal("CO-OP", Row(guestShell, CareerSortieDebrief.ContinueKey).Label);
-            foreach (var row in guestShell.Rows.Where(r => r.Key != CareerSortieDebrief.ContinueKey).ToList())
+            foreach (var row in guestShell.Rows.Where(r => r.Key != CareerSortieDebrief.ContinueKey && !r.Key.StartsWith(CareerSortiePage.StepKeyPrefix, StringComparison.Ordinal)).ToList())
             {
                 Press(guestShell, row.Key);
             }

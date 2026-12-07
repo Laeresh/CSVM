@@ -36,9 +36,11 @@ public sealed record CareerRequest(string Verb, IReadOnlyList<int> Args, string?
 
 /// <summary>A co-op host's debrief as its guests show it (G69): the outcome line, the objectives, the flight's lines, the
 /// bill and the results block. Each flight line carries the guest whose plane it reports (<see cref="PlaneReport.Guest"/>).
-/// The gang's planes and the capture carry null. <paramref name="Chart"/> is the marks on the host's chart, null with none drawn.</summary>
+/// The gang's planes and the capture carry null. <paramref name="Chart"/> is the marks on the host's chart, null with none drawn.
+/// Its <paramref name="Salvage"/> is the host's salvage pool, each item's name and sale price, shown to a guest read-only.</summary>
 public sealed record CareerDebriefWord(string Outcome, IReadOnlyList<string> Objectives, IReadOnlyList<(string Line, int? Guest)> Flight,
-    IReadOnlyList<(string Title, string Value)> Bill, IReadOnlyList<(string Title, string Value)> Results, CareerDebriefChart? Chart = null)
+    IReadOnlyList<(string Title, string Value)> Bill, IReadOnlyList<(string Title, string Value)> Results, CareerDebriefChart? Chart = null,
+    IReadOnlyList<(string Title, string Value)>? Salvage = null)
 {
     /// <summary>The flight's lines as guest <paramref name="guest"/> reads them: its own planes' first, then the rest in the
     /// host's order. Null keeps the host's order.</summary>
@@ -373,6 +375,11 @@ public static class CareerCoop
             w.WriteEndArray();
             WritePairs(w, "bill", word.Bill);
             WritePairs(w, "results", word.Results);
+            if (word.Salvage is { Count: > 0 } salvage)
+            {
+                WritePairs(w, "salvage", salvage);
+            }
+
             if (word.Chart is { } chart)
             {
                 w.WriteStartObject("chart");
@@ -420,7 +427,8 @@ public static class CareerCoop
             ? new CareerDebriefChart(c.TryGetProperty("contract", out var id) ? (id.GetInt32(), c.GetProperty("seed").GetUInt64()) : null,
                 c.GetProperty("downs").EnumerateArray().Select(Point).ToList(), c.TryGetProperty("ambush", out var a) ? Point(a) : null,
                 c.GetProperty("stamps").EnumerateArray().Select(s => s.GetBoolean()).ToList())
-            : null));
+            : null,
+        o.TryGetProperty("salvage", out var pool) ? Pairs(pool) : null));
 
     private static void WritePoint(Utf8JsonWriter w, float x, float z)
     {

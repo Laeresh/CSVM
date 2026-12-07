@@ -101,6 +101,9 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     // Whether this is a co-op guest's debrief, its host's word (G69).
     private bool Guest => Router.Debrief == null && Router.Sortie.HeardDebrief != null;
 
+    // A co-op guest's view of its host's pool, each item's name and price; null on the host.
+    private IReadOnlyList<(string Title, string Value)>? GuestPool => Guest ? Router.Sortie.HeardDebrief!.Salvage ?? Array.Empty<(string, string)>() : null;
+
     /// <summary>The report's lines: the objectives, the flight, the bill and the results, each under its heading. A line
     /// carries its value, an empty one for none.</summary>
     public static IReadOnlyList<(string Text, string Value, bool Head)> Report(CareerDebriefPage debrief)
@@ -159,9 +162,9 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     public override void Lists(List<OriginalList> lists)
     {
         ArgumentNullException.ThrowIfNull(lists);
-        if (Salvage && Career.Current is { } state)
+        if (Salvage && (GuestPool?.Count ?? Career.Current?.Spoils.Salvage.Count) is { } items)
         {
-            lists.Add(_clip.List.List(state.Spoils.Salvage.Count, ItemPitch));
+            lists.Add(_clip.List.List(items, ItemPitch));
         }
         else if (!Salvage && Router.Sortie.Report is { } report)
         {
@@ -206,8 +209,8 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         return true;
     }
 
-    /// <summary>The report plate while a debrief stands, the salvage plate while a pool waits.</summary>
-    protected override bool StepLive(int step) => step == 0 ? Router.Debrief != null || Guest : PoolWaits;
+    /// <summary>The report plate while a debrief stands, the salvage plate while a pool waits or a guest's host has one.</summary>
+    protected override bool StepLive(int step) => step == 0 ? Router.Debrief != null || Guest : PoolWaits || GuestPool is { Count: > 0 };
 
     /// <summary>QUEUE ALL and CONTINUE, the report's lines being text that takes no cursor; or each item's TAKE and SELL,
     /// then DONE.</summary>
@@ -397,9 +400,15 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         _report.ComposeBar(layers, report.Count, LinePitch);
     }
 
-    // Each showing item's TAKE and SELL cells, then DONE.
+    // Each showing item's TAKE and SELL cells, then DONE. A co-op guest's pool takes no pick, so its one row is CO-OP.
     private void SalvageRows(List<OriginalRow> rows)
     {
+        if (Guest)
+        {
+            rows.Add(CareerClipboard<DebriefSheet>.Plaque(CareerSortieDebrief.SalvageDoneKey, "CO-OP", 0, 1, true));
+            return;
+        }
+
         if (Career.Current is { } state)
         {
             var items = state.Spoils.Salvage;
@@ -420,6 +429,12 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     // The salvage sheet: its heading with the picks left, each item's name over why it cannot be taken, its two cells.
     private void ComposeSalvage(BoardLayers layers, IReadOnlyList<OriginalRow> rows)
     {
+        if (GuestPool is { } pool)
+        {
+            ComposeGuestPool(layers, pool);
+            return;
+        }
+
         if (Career.Current is not { } state)
         {
             return;
@@ -447,6 +462,20 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         }
     }
 
+    // A co-op guest's sheet: its host's pool, each item's name beside its sale price, read-only.
+    private void ComposeGuestPool(BoardLayers layers, IReadOnlyList<(string Title, string Value)> pool)
+    {
+        CareerClipboard<DebriefSheet>.Heading(layers, "SALVAGE", string.Empty);
+        float x = CareerClipboard<DebriefSheet>.WritingX, width = CareerClipboard<DebriefSheet>.WritingWidth;
+        _clip.List.ComposeBar(layers, pool.Count, ItemPitch);
+        foreach (int i in _clip.List.Shown(pool.Count, ItemPitch))
+        {
+            float y = _clip.List.Y(i, ItemPitch);
+            Write(layers, pool[i].Title, x, y + 2f, width - ValueWidth, RowSize, bold: true);
+            layers.Lines.Add(new BoardLine(pool[i].Value, x, y + 2f, width, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Ink));
+        }
+    }
+
     // CONTINUE: the salvage sheet while a pool waits, else the debrief's way on to the Chart.
     private void Continue()
     {
@@ -460,10 +489,14 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         }
     }
 
-    // DONE: the employer takes the rest, and the debrief's way on lands on the Chart.
+    // DONE: the employer takes the rest, and the debrief's way on lands on the Chart. A co-op guest's pool is its host's to end.
     private void Done()
     {
-        Career.EndSalvage();
+        if (!Guest)
+        {
+            Career.EndSalvage();
+        }
+
         Router.LeaveDebrief();
     }
 
