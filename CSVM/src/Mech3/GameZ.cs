@@ -840,6 +840,8 @@ public sealed class GameZNode
     public string Kind = "";   // "Object3d", "Lod", "World", "Display", "Window", "Camera", "Light"
     public string Name = "";
     public int MeshIndex = -1;
+    // A generated ground tile's far version (no edge strips, ledges or fine cuts), -1 for none. Only the map edge's copies draw it.
+    public int FarMeshIndex = -1;
     // The original's per-node collision-participation flag (flags.intersect_surface). It is false
     // on geometry the engine never intersection-tests: spinning props, wreck/debris pieces, fire/
     // flake/ripple/splash effects, light glows, ropes, shadows, the C3 spiderweb. Absent flags

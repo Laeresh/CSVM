@@ -2188,6 +2188,9 @@ void light() {{
         return material;
     }
 
+    /// <summary>The built mesh of the gamez mesh <paramref name="meshIndex"/>, drawn for <paramref name="node"/>.</summary>
+    public ArrayMesh? MeshAt(int meshIndex, GameZNode node) => GetMesh(meshIndex, node: node);
+
     private ArrayMesh? GetMesh(int meshIndex, bool forceDoubleSided = false, bool forceLit = false,
         bool clutterFade = false, GameZNode? node = null)
     {

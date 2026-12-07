@@ -365,6 +365,11 @@ public static class GeneratedWorld
                     MeshIndex = gamez.Meshes.Count - 1,
                     Index = gamez.Nodes.Count,
                 };
+                if (profile.GroundEdges.FarMetres.Any(m => m > 0f))
+                {
+                    gamez.Meshes.Add(BuildChunk(terrain, col, row, palette, new List<ClutterBuilder.TemplateTriangle>(), node.Index, far: true));
+                    node.FarMeshIndex = gamez.Meshes.Count - 1;
+                }
                 gamez.Nodes.Add(node);
                 cells.Add(new List<int> { node.Index });
             }
@@ -1004,7 +1009,8 @@ public static class GeneratedWorld
     private static bool Fits([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] SeamTiles? tiles) =>
         tiles is { Profile: not null } && tiles.CellMetres == ChunkMetres && tiles.Quads * MeshMetres == ChunkMetres && (tiles.Samples - 1) % tiles.Quads == 0;
 
-    private static GameZMesh BuildChunk(Grid t, int col, int row, Palette palette, List<ClutterBuilder.TemplateTriangle> palms, int owner)
+    // A far chunk keeps the ground's kinds, fields and outlines but cuts no ledges or fine pieces and lays no edge strip.
+    private static GameZMesh BuildChunk(Grid t, int col, int row, Palette palette, List<ClutterBuilder.TemplateTriangle> palms, int owner, bool far = false)
     {
         var strip = t.Profile.BeachPalms;
         string palmTexture = strip.Texture + ".tif";
@@ -1122,11 +1128,11 @@ public static class GeneratedWorld
                     if (!(blend && ground == Ground.Beach))
                     {
                         // Near a face the quad is cut finer, so the frayed outline and the talus have vertices to follow.
-                        var parts = shore ? AboveSea(mesh, corners) : face != null && face.Cuts(qx, qz) ? Finer(mesh, corners, face.Tune.CutMetres) : Triangles(corners);
+                        var parts = shore ? AboveSea(mesh, corners) : !far && face != null && face.Cuts(qx, qz) ? Finer(mesh, corners, face.Tune.CutMetres) : Triangles(corners);
                         pieces = parts.Select(p => (Piece: p, Material: material, Ground: ground));
                     }
                     pieces = pieces.SelectMany(p => p.Ground == Ground.Beach ? new[] { p } : Natural(mesh, t, p.Piece, bare, palette)).Where(p => p.Piece.Length >= 3);
-                    if (face != null)
+                    if (face != null && !far)
                     {
                         pieces = pieces.SelectMany(p => p.Ground == Ground.Rock ? Ledges(mesh, face, p.Piece, palette, risers, benches) : new[] { p }).ToList();
                     }
@@ -1237,7 +1243,7 @@ public static class GeneratedWorld
                 bool Edged(int m, Ground g) => edges && vent == null && field == Field.None && !RanIn(m) && !Plotted(m) && !(m == palette.Yard && t.CoalTowns.Count > 0)
                     && g is Ground.Sand or Ground.Scrub or Ground.Beach;
                 // The rock's, the scrub's and the beach's fade, each where it applies to the piece, 0 where not.
-                float[] Fades(int m, Ground g) => new[]
+                float[] Fades(int m, Ground g) => far ? new float[3] : new[]
                 {
                     Edged(m, g) && fall == Vector2.Zero ? t.Profile.GroundEdges.Fade : 0f,
                     Edged(m, g) && g == Ground.Sand ? t.Profile.GroundEdges.Fade : 0f,
@@ -1302,70 +1308,73 @@ public static class GeneratedWorld
                         }
                         poly.VertexColors.Add(shade);
                     }
-                    AddEdges(poly, mesh, origin, t, qx, qz, pieceGround, palette);
-                    if (palette.Plots != null)
+                    if (!far)
                     {
-                        AddPlotEdges(poly, mesh, plot, pieceMaterial == palette.PlotVerge ? plots : null, palette, fringe);
-                    }
-                    if (strip.Texture.Length > 0 && pieceGround == Ground.Beach)
-                    {
-                        // C3's palm stand on the sand below its grass: the template stamps the beach's last metres below its top.
-                        float top = t.Profile.BeachTop;
-                        // Only where a clump noise passes, so palms stand in groups along some stretches, as C3's do.
-                        var kept = Keep(Keep(Keep(piece.Select(c => new Corner(mesh.Vertices[c], mesh.Normals[c], 0f)).ToList(), c => top - c.P.Y),
-                            c => strip.Metres - ((top - c.P.Y) / Steepness(c.N))), c => t.Noise(c.P.X, c.P.Z, strip.ClumpMetres, 23) - strip.ClumpAbove);
-                        Vector2 Uv(Vector3 p) => new(p.X / strip.RepeatMetres, p.Z / strip.RepeatMetres);
-                        for (int k = 1; k + 1 < kept.Count; k++)
+                        AddEdges(poly, mesh, origin, t, qx, qz, pieceGround, palette);
+                        if (palette.Plots != null)
                         {
-                            palms.Add(new ClutterBuilder.TemplateTriangle(palmTexture, kept[0].P, kept[k].P, kept[k + 1].P, Uv(kept[0].P), Uv(kept[k].P), Uv(kept[k + 1].P), owner));
+                            AddPlotEdges(poly, mesh, plot, pieceMaterial == palette.PlotVerge ? plots : null, palette, fringe);
                         }
-                    }
-                    if (blend && pieceGround is Ground.Sand or Ground.Scrub)
-                    {
-                        // The beach's edge overlay, opaque on the cut and gone the profile's blend across the slope from it. Read as a
-                        // height, a steep shore packed the overlay's patches into a few metres, which drew as a comb.
-                        AddFade(poly, mesh, palette.BeachEdge, c => ramps[c][2], t.Profile.BeachBlend);
-                    }
-                    if (benches.TryGetValue(piece, out int bench) && palette.ScrubEdge >= 0)
-                    {
-                        // Scrub on a bench, thinning to bare rock a metre under the bench's top, so its upper edge is ragged.
-                        AddFade(poly, mesh, palette.ScrubEdge, c => face!.BenchTop(bench, face.Along(mesh.Vertices[c].X, mesh.Vertices[c].Z)) - mesh.Vertices[c].Y - 1f, BenchFade, c => face!.Map(mesh.Vertices[c], fall).X / (EdgeStripWidths * BenchFade));
-                    }
-                    if (Edged(pieceMaterial, pieceGround))
-                    {
-                        float fade = t.Profile.GroundEdges.Fade;
-                        // Talus under the rock's fade: thick at a face's foot, gone its reach down the slope.
-                        if (palette.Talus >= 0 && face!.RockWithin(qx, qz, 2))
+                        if (strip.Texture.Length > 0 && pieceGround == Ground.Beach)
                         {
-                            AddScree(poly, mesh, palette.Talus, c => face.Talus(mesh.Vertices[c].X, mesh.Vertices[c].Z), face.Tune.TalusMetres, face, fall);
+                            // C3's palm stand on the sand below its grass: the template stamps the beach's last metres below its top.
+                            float top = t.Profile.BeachTop;
+                            // Only where a clump noise passes, so palms stand in groups along some stretches, as C3's do.
+                            var kept = Keep(Keep(Keep(piece.Select(c => new Corner(mesh.Vertices[c], mesh.Normals[c], 0f)).ToList(), c => top - c.P.Y),
+                                c => strip.Metres - ((top - c.P.Y) / Steepness(c.N))), c => t.Noise(c.P.X, c.P.Z, strip.ClumpMetres, 23) - strip.ClumpAbove);
+                            Vector2 Uv(Vector3 p) => new(p.X / strip.RepeatMetres, p.Z / strip.RepeatMetres);
+                            for (int k = 1; k + 1 < kept.Count; k++)
+                            {
+                                palms.Add(new ClutterBuilder.TemplateTriangle(palmTexture, kept[0].P, kept[k].P, kept[k + 1].P, Uv(kept[0].P), Uv(kept[k].P), Uv(kept[k + 1].P), owner));
+                            }
                         }
-                        // Within a face's reach the cut outline and the talus draw the border. The edge strip smeared there.
-                        if (fall == Vector2.Zero)
+                        if (blend && pieceGround is Ground.Sand or Ground.Scrub)
                         {
-                            AddFade(poly, mesh, palette.RockEdge, c => ramps[c][0], fade);
+                            // The beach's edge overlay, opaque on the cut and gone the profile's blend across the slope from it. Read as a
+                            // height, a steep shore packed the overlay's patches into a few metres, which drew as a comb.
+                            AddFade(poly, mesh, palette.BeachEdge, c => ramps[c][2], t.Profile.BeachBlend);
                         }
-                        if (pieceGround == Ground.Sand)
+                        if (benches.TryGetValue(piece, out int bench) && palette.ScrubEdge >= 0)
                         {
-                            AddFade(poly, mesh, palette.ScrubEdge, c => ramps[c][1], fade);
+                            // Scrub on a bench, thinning to bare rock a metre under the bench's top, so its upper edge is ragged.
+                            AddFade(poly, mesh, palette.ScrubEdge, c => face!.BenchTop(bench, face.Along(mesh.Vertices[c].X, mesh.Vertices[c].Z)) - mesh.Vertices[c].Y - 1f, BenchFade, c => face!.Map(mesh.Vertices[c], fall).X / (EdgeStripWidths * BenchFade));
                         }
-                    }
-                    if (outline && palette.YardEdge >= 0 && pieceMaterial != palette.Yard && piece.Max(c => t.YardField(mesh.Vertices[c].X, mesh.Vertices[c].Z, qx, qz)) > 0.01f - YardEdgeMetres)
-                    {
-                        // Over the natural edges and under the tracks, which run along a yard's side; a piece past its reach takes none.
-                        AddFade(poly, mesh, palette.YardEdge, c => t.YardField(mesh.Vertices[c].X, mesh.Vertices[c].Z, qx, qz), YardEdgeMetres);
-                    }
-                    if (heaps != null && palette.YardEdge >= 0 && pieceMaterial != palette.Yard)
-                    {
-                        // The waste's frayed edge round a heap's foot, opaque past the cells' teeth, so the cut never shows. Its u
-                        // runs along whichever world diagonal lies nearer the foot here, so no stretch of the ring reads one texel.
-                        var (crestA, crestB) = (heaps[0].A, heaps[0].B);
-                        var m2 = new Vector2(middle.X, middle.Z);
-                        float onCrest = crestA == crestB ? 0f : Math.Clamp((m2 - crestA).Dot(crestB - crestA) / (crestB - crestA).LengthSquared(), 0f, 1f);
-                        var round = m2 - crestA.Lerp(crestB, onCrest);
-                        float sign = MathF.Abs(round.X + round.Y) > MathF.Abs(round.X - round.Y) ? -1f : 1f;
-                        AddFade(poly, mesh, palette.YardEdge, c => heaps.Max(h => h.Radius + GeneratedCoalTowns.HeapCutMetres
-                            - GeneratedCoalTowns.Heap.ToSegment(new Vector2(mesh.Vertices[c].X, mesh.Vertices[c].Z), h.A, h.B)), YardEdgeMetres,
-                            c => (mesh.Vertices[c].X + (sign * mesh.Vertices[c].Z)) / MeshMetres);
+                        if (Edged(pieceMaterial, pieceGround))
+                        {
+                            float fade = t.Profile.GroundEdges.Fade;
+                            // Talus under the rock's fade: thick at a face's foot, gone its reach down the slope.
+                            if (palette.Talus >= 0 && face!.RockWithin(qx, qz, 2))
+                            {
+                                AddScree(poly, mesh, palette.Talus, c => face.Talus(mesh.Vertices[c].X, mesh.Vertices[c].Z), face.Tune.TalusMetres, face, fall);
+                            }
+                            // Within a face's reach the cut outline and the talus draw the border. The edge strip smeared there.
+                            if (fall == Vector2.Zero)
+                            {
+                                AddFade(poly, mesh, palette.RockEdge, c => ramps[c][0], fade);
+                            }
+                            if (pieceGround == Ground.Sand)
+                            {
+                                AddFade(poly, mesh, palette.ScrubEdge, c => ramps[c][1], fade);
+                            }
+                        }
+                        if (outline && palette.YardEdge >= 0 && pieceMaterial != palette.Yard && piece.Max(c => t.YardField(mesh.Vertices[c].X, mesh.Vertices[c].Z, qx, qz)) > 0.01f - YardEdgeMetres)
+                        {
+                            // Over the natural edges and under the tracks, which run along a yard's side; a piece past its reach takes none.
+                            AddFade(poly, mesh, palette.YardEdge, c => t.YardField(mesh.Vertices[c].X, mesh.Vertices[c].Z, qx, qz), YardEdgeMetres);
+                        }
+                        if (heaps != null && palette.YardEdge >= 0 && pieceMaterial != palette.Yard)
+                        {
+                            // The waste's frayed edge round a heap's foot, opaque past the cells' teeth, so the cut never shows. Its u
+                            // runs along whichever world diagonal lies nearer the foot here, so no stretch of the ring reads one texel.
+                            var (crestA, crestB) = (heaps[0].A, heaps[0].B);
+                            var m2 = new Vector2(middle.X, middle.Z);
+                            float onCrest = crestA == crestB ? 0f : Math.Clamp((m2 - crestA).Dot(crestB - crestA) / (crestB - crestA).LengthSquared(), 0f, 1f);
+                            var round = m2 - crestA.Lerp(crestB, onCrest);
+                            float sign = MathF.Abs(round.X + round.Y) > MathF.Abs(round.X - round.Y) ? -1f : 1f;
+                            AddFade(poly, mesh, palette.YardEdge, c => heaps.Max(h => h.Radius + GeneratedCoalTowns.HeapCutMetres
+                                - GeneratedCoalTowns.Heap.ToSegment(new Vector2(mesh.Vertices[c].X, mesh.Vertices[c].Z), h.A, h.B)), YardEdgeMetres,
+                                c => (mesh.Vertices[c].X + (sign * mesh.Vertices[c].Z)) / MeshMetres);
+                        }
                     }
                     AddSurvey(poly, mesh, origin, t, qx, qz, palette);
                     foreach (var (paint, uv) in paints?.Where(p => p.Paint.Overlay && painted != null) ?? Enumerable.Empty<(SeamTiles.TilePaint, Func<float, float, Vector2>)>())

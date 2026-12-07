@@ -434,6 +434,7 @@ public sealed partial class GeneratedForest : Node3D
         var end = tier >= Far ? new Vector2(endM * 0.83f, endM) : new Vector2(1e6f, 1e6f + 1f);
         var material = VegetationModels.ForestMaterial(m, width, Math.Min(tier, Far), bands, end, _cover.WoodUv, new Vector3(1e6f, 1e6f + 1f, 1f));
         material.SetShaderParameter(VegetationModels.CardMarkParam, model.EndsWith("_imp", StringComparison.Ordinal));
+        material.SetShaderParameter(VegetationModels.HandoffParam, tier == Sparse && startM > 0f);
         Dress(material);
         return new Look(m, material, size);
     }
@@ -659,7 +660,8 @@ public sealed partial class GeneratedForest : Node3D
         foreach (var (i, j, t) in _cover.TreesIn(key.X * size, key.Z * size, size))
         {
             uint h = ((uint)i * 0x8DA6B343u) ^ ((uint)j * 0xD8163841u);
-            if (key.Tier == Sparse && ((h ^ (h >> 15)) * 0x2C1B3C6Du >> 22) / 1023f >= _b.Keep)
+            bool dropped = Sparsing && ((h ^ (h >> 15)) * 0x2C1B3C6Du >> 22) / 1023f >= _b.Keep;
+            if (key.Tier == Sparse && dropped)
                 continue;
             // A stand-in card squashed flat reads as a dark blot, so stumps and slash draw in the model tiers only.
             if (key.Tier >= Far && t.Growth is ForestCover.Growth.Stump or ForestCover.Growth.Slash)
@@ -678,7 +680,8 @@ public sealed partial class GeneratedForest : Node3D
             row[3] = t.At.X;
             row[5] = sy;
             row[7] = t.At.Y;
-            row[10] = girth;
+            // A negative girth marks a stand-in the thinned tier drops: it shrinks away at the thin band instead of dithering.
+            row[10] = key.Tier == Far && dropped ? -girth : girth;
             row[11] = t.At.Z;
             row[12] = c.R;
             row[13] = c.G;
@@ -929,7 +932,8 @@ public sealed partial class GeneratedForest : Node3D
             normals[d] = normals[e];
             colours[d] = colours[e];
             uvs[d] = uvs[e];
-            lifts[d] = new Vector2(Math.Max(lifts[e].X - 8f, 0f), lifts[e].Y);
+            // The skirt's foot reads as unlifted: seen from above a level seam it stood as a streaked wall, now its lower half frays.
+            lifts[d] = new Vector2(0f, lifts[e].Y);
             int a0 = e, a1 = edge[(k + 1) % edge.Length], d1 = first + ((k + 1) % edge.Length);
             (index[wi], index[wi + 1], index[wi + 2], index[wi + 3], index[wi + 4], index[wi + 5]) = (a0, a1, d1, a0, d1, d);
             wi += 6;
@@ -964,13 +968,13 @@ public sealed partial class GeneratedForest : Node3D
             + "#include \"res://shaders/csky_atmosphere.gdshaderinc\"\n#include \"res://shaders/csky_srgb.gdshaderinc\"\n#include \"res://shaders/csky_clutter_fade.gdshaderinc\"\n"
             + (shade ? SceneBuilder.TerrainShadowInclude + "\n" : string.Empty)
             + "const float csky_fog_on = 1.0;\n" + VegetationModels.ForestLookLines
-            + "varying vec3 v_world;\nvarying vec3 v_n;\nvarying vec3 v_shade;\nvarying float v_density;\nvarying float v_lift;\nuniform sampler2D forest_mask : filter_linear_mipmap, repeat_disable;\nuniform vec4 forest_mask_rect;\n"
+            + "varying vec3 v_world;\nvarying vec3 v_n;\nvarying vec3 v_shade;\nvarying float v_density;\nvarying float v_lift;\nvarying float v_edge;\nuniform sampler2D forest_mask : filter_linear_mipmap, repeat_disable;\nuniform vec4 forest_mask_rect;\n"
             + "float cell_hash(vec2 c) {\n    uvec2 u = uvec2(ivec2(c) + 1048576);\n    uint h = (u.x * 0x9E3779B1u) ^ (u.y * 0x85EBCA77u);\n    h ^= h >> 16u;\n    h *= 0x7FEB352Du;\n    h ^= h >> 15u;\n    return float(h & 1023u) / 1023.0;\n}\n"
             + "float vnoise(vec2 x) {\n    vec2 c = floor(x);\n    vec2 f = fract(x);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(mix(cell_hash(c), cell_hash(c + vec2(1.0, 0.0)), f.x), mix(cell_hash(c + vec2(0.0, 1.0)), cell_hash(c + vec2(1.0, 1.0)), f.x), f.y);\n}\n"
             // Under the stand-ins the surface sinks part of its lift, so it fills the gaps between their crowns without hiding them.
             + "void vertex() {\n    float sd = distance(VERTEX, CAMERA_POSITION_WORLD);\n"
             + "    float sunk = UV2.x * forest_sink * (1.0 - smoothstep(forest_stand.x, forest_stand.y, sd)) + max(UV2.x - 1.5, 0.0) * forest_alone * UV.y;\n    VERTEX.y -= sunk;\n"
-            + "    v_world = VERTEX;\n    v_n = NORMAL;\n    v_density = UV.x;\n    v_shade = vec3(1.0);\n    v_lift = UV2.x - sunk;\n"
+            + "    v_world = VERTEX;\n    v_n = NORMAL;\n    v_density = UV.x;\n    v_shade = vec3(1.0);\n    v_lift = UV2.x - sunk;\n    v_edge = step(0.01, UV2.x);\n"
             + (shade ? "    v_shade = forest_unlit(VERTEX - vec3(0.0, UV2.x - sunk, 0.0), csky_vegetation_sun, csky_sun_dir);\n" : string.Empty)
             + "}\n"
             // The forest's edge: the surface keeps where the mask's density beats a crown-scale noise, so it frays as the
@@ -979,6 +983,8 @@ public sealed partial class GeneratedForest : Node3D
             + "void fragment() {\n    float fray = 0.6 * vnoise(v_world.xz / (forest_crown * 2.0)) + 0.4 * vnoise(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * v_world.xz / 41.0 + 3.7);\n"
             + "    vec2 mask_uv = (v_world.xz - forest_mask_rect.xy) * forest_mask_rect.zw;\n"
             + "    float density = min(mask_uv.x, mask_uv.y) >= 0.0 && max(mask_uv.x, mask_uv.y) <= 1.0 ? mix(texture(forest_mask, mask_uv).r, texture(forest_mask, mask_uv).g, smoothstep(500.0, 800.0, distance(v_world, CAMERA_POSITION_WORLD))) : v_density;\n"
+            // A triangle down to an unlifted vertex stands as a wall at the forest's edge: its lower half frays away.
+            + "    density *= smoothstep(0.5, 1.0, v_edge);\n"
             + "    if (density < 0.15 + 0.7 * fray) {\n        discard;\n    }\n"
             + "    float d = distance(v_world, CAMERA_POSITION_WORLD);\n"
             + "    if (d < surface_band.y) {\n"
@@ -1120,7 +1126,7 @@ public sealed partial class GeneratedForest : Node3D
 
     /// <summary>The lab switch's comma-separated tokens, read in docs/architecture/Mech3.md. <c>off</c> builds nothing and
     /// <c>tiers</c> colours each tier; the rest drive the measure.</summary>
-    public sealed record Lab(bool Off, bool Tiers, Vector2? Haze, double BudgetMs, int CountEvery, float FlyMs, float FlyOverM, int Hold, int FlyFrames, string Raw)
+    public sealed record Lab(bool Off, bool Tiers, Vector2? Haze, double BudgetMs, int CountEvery, float FlyMs, float FlyOverM, int Hold, int FlyFrames, int Layers, string Raw)
     {
         /// <summary>The lab tokens in <paramref name="value"/>; all defaults when it is unset.</summary>
         public static Lab Parse(string? value)
@@ -1131,7 +1137,7 @@ public sealed partial class GeneratedForest : Node3D
             float Num(string name, float fallback) => Text(name) is { } t ? F(t) : fallback;
             var haze = Text("haze") is { } h ? new Vector2(F(h.Split(':')[0]), F(h.Split(':')[1])) : (Vector2?)null;
             return new Lab(tokens.Contains("off"), tokens.Contains("tiers"), haze, Num("budget", 2f), (int)Num("count", 0f), Num("fly", 0f), Num("over", 120f),
-                (int)Num("hold", 240f), (int)Num("flyframes", 900f), value ?? string.Empty);
+                (int)Num("hold", 240f), (int)Num("flyframes", 900f), (int)Num("layers", 0f), value ?? string.Empty);
         }
     }
 
@@ -1144,7 +1150,8 @@ public sealed partial class GeneratedForest : Node3D
         private readonly Lab _lab;
         private readonly List<double> _gpu = new(), _cpu = new();
         private readonly List<long> _draws = new(), _prims = new();
-        private int _pose = -1, _frame;
+        private readonly List<(string Name, List<GeometryInstance3D> Nodes)> _groups = new();
+        private int _pose = -1, _frame, _layer = -1;
         private long _alloc0, _time0;
         private TimeSpan _pause0;
         private Node? _spectator;
@@ -1177,7 +1184,7 @@ public sealed partial class GeneratedForest : Node3D
             }
             var pose = _poses[_pose];
             _frame++;
-            int length = pose.Fly ? _lab.FlyFrames : _lab.Hold;
+            int length = pose.Fly ? _lab.FlyFrames : _layer >= 0 ? _lab.Layers : _lab.Hold;
             if (pose.Fly)
             {
                 var at = camera.GlobalPosition + (new Vector3(pose.Dir.X, 0f, pose.Dir.Z).Normalized() * (Math.Max(_lab.FlyMs, 100f) / 60f));
@@ -1206,11 +1213,121 @@ public sealed partial class GeneratedForest : Node3D
             if (_frame < length)
                 return;
             static double Q(List<double> v, double q) => v.Count == 0 ? 0 : v.OrderBy(x => x).ElementAt((int)Math.Min(v.Count - 1, q * v.Count));
+            string Read() => FormattableString.Invariant($"gpu_ms median={Q(_gpu, 0.5):0.00} p90={Q(_gpu, 0.9):0.00} draws={Q(_draws.Select(d => (double)d).ToList(), 0.5):0} prims={Q(_prims.Select(d => (double)d).ToList(), 0.5):0}");
+            if (_layer >= 0)
+            {
+                Log.Info("world", $"forest tour: pose {pose.Name} without {_groups[_layer].Name} ({_groups[_layer].Nodes.Count} nodes, {_groups[_layer].Nodes[0].GetPath()}) {Read()}");
+                Hide(_layer, false);
+                if (++_layer < _groups.Count)
+                {
+                    Hide(_layer, true);
+                    Restart();
+                    return;
+                }
+                _layer = -1;
+                Next(forest, camera);
+                return;
+            }
             string extra = pose.Fly ? $" gpu_p99={Q(_gpu, 0.99):0.00} worst wall frame {forest._flyWorstMs:0.0} ms over16.7={forest._flyOver16} of {forest._flyFrames} main-thread stream max={forest._maxBuildMs:0.0} ms worker cell max={forest._worstCellMs:0.0} ms pending {forest._pending.Count} alloc_mb_s={(GC.GetTotalAllocatedBytes(false) - _alloc0) / 1e6 / Stopwatch.GetElapsedTime(_time0).TotalSeconds:0.0} gc_pause_ms={(GC.GetTotalPauseDuration() - _pause0).TotalMilliseconds:0}" : string.Empty;
             Log.Info("world", $"forest tour: pose {pose.Name} gpu_ms median={Q(_gpu, 0.5):0.00} p90={Q(_gpu, 0.9):0.00} render_cpu_ms={Q(_cpu, 0.5):0.00} draws={Q(_draws.Select(d => (double)d).ToList(), 0.5):0} prims={Q(_prims.Select(d => (double)d).ToList(), 0.5):0}{extra}; {(forest._lab.Off ? "forest off" : forest.Census(camera.GlobalPosition))}");
             if (_shots != null && !pose.Fly)
                 forest.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(_shots, pose.Name + ".png"));
+            if (_lab.Layers > 0 && !pose.Fly)
+            {
+                Groups(forest);
+                Log.Info("world", $"forest tour: pose {pose.Name} ground surfaces in view {GroundSurfaces(forest, camera)}");
+                if (_groups.Count > 0)
+                {
+                    _layer = 0;
+                    Hide(0, true);
+                    Restart();
+                    return;
+                }
+            }
             Next(forest, camera);
+        }
+
+        // The ground tiles' surfaces inside the view, by name: how many draw and their triangles, the most triangles first.
+        private static string GroundSurfaces(GeneratedForest forest, Camera3D camera)
+        {
+            var planes = camera.GetFrustum();
+            var by = new Dictionary<string, (int Draws, long Tris)>();
+            foreach (var n in forest.GetTree().Root.FindChildren("gen_*", nameof(Node3D), true, false))
+            {
+                foreach (var child in n.GetChildren())
+                {
+                    if (child is not MeshInstance3D { Mesh: { } mesh } mi || !mi.IsVisibleInTree())
+                        continue;
+                    var box = mi.GlobalTransform * mesh.GetAabb();
+                    if (planes.Any(pl => Enumerable.Range(0, 8).All(k => pl.IsPointOver(box.GetEndpoint(k)))))
+                        continue;
+                    for (int k = 0; k < mesh.GetSurfaceCount(); k++)
+                    {
+                        var mat = mi.GetSurfaceOverrideMaterial(k) ?? mesh.SurfaceGetMaterial(k);
+                        string name = mat?.ResourceName is { Length: > 0 } rn ? rn : mat?.GetType().Name ?? "none";
+                        var arrays = mesh.SurfaceGetArrays(k);
+                        int indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array().Length;
+                        long tris = (indices > 0 ? indices : arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length) / 3;
+                        var (d, t) = by.GetValueOrDefault(name);
+                        by[name] = (d + 1, t + tris);
+                    }
+                }
+            }
+            return $"total draws={by.Values.Sum(v => v.Draws)} tris={by.Values.Sum(v => v.Tris)}: "
+                + string.Join(", ", by.OrderByDescending(e => e.Value.Tris).Take(24).Select(e => $"{e.Key} {e.Value.Draws}/{e.Value.Tris}"));
+        }
+
+        // Every visible drawn node in the scene, grouped by the layer that made it, so a pose can be read again without each.
+        private void Groups(GeneratedForest forest)
+        {
+            _groups.Clear();
+            var by = new Dictionary<string, List<GeometryInstance3D>>();
+            foreach (var n in forest.GetTree().Root.FindChildren("*", nameof(GeometryInstance3D), true, false))
+            {
+                if (n is GeometryInstance3D g && g.IsVisibleInTree())
+                {
+                    string key = LayerOf(g);
+                    if (!by.TryGetValue(key, out var list))
+                        by[key] = list = new List<GeometryInstance3D>();
+                    list.Add(g);
+                }
+            }
+            _groups.AddRange(by.OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => (e.Key, e.Value)));
+        }
+
+        // The forest splits by tier; another generated layer by its root's name; anything else by its path's first four names.
+        private static string LayerOf(Node n)
+        {
+            for (Node? p = n, below = null; p != null; below = p, p = p.GetParent())
+            {
+                string name = p.Name;
+                if (p is GeneratedForest)
+                    return "forest_" + (below?.Name.ToString() is { Length: > 1 } cell ? cell[..(cell[0] == 'g' ? 1 : 2)] : "?");
+                if (name.StartsWith("generated_", StringComparison.Ordinal))
+                    return name;
+                if (name.StartsWith("gen_", StringComparison.Ordinal))
+                    return "gen:" + System.Text.RegularExpressions.Regex.Replace((below ?? n).Name, "[0-9_-]+$", string.Empty);
+            }
+            var path = n.GetPath().ToString().Split('/', StringSplitOptions.RemoveEmptyEntries);
+            return string.Join("/", path.Skip(1).Take(4));
+        }
+
+        private void Hide(int group, bool hide)
+        {
+            foreach (var g in _groups[group].Nodes)
+            {
+                if (GodotObject.IsInstanceValid(g))
+                    g.Visible = !hide;
+            }
+        }
+
+        private void Restart()
+        {
+            _frame = 0;
+            _gpu.Clear();
+            _cpu.Clear();
+            _draws.Clear();
+            _prims.Clear();
         }
 
         private void Next(GeneratedForest forest, Camera3D camera)

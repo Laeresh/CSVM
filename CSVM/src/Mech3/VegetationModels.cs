@@ -71,7 +71,7 @@ public static class VegetationModels
 
     /// <summary>The forest's tree parameters (<see cref="GeneratedForest"/>): its tier, 0 hero, 1 middle, 2 far. Then the
     /// two switch bands in metres (hero to middle in x, y), the draw end band, and the untinted atlas rectangle.</summary>
-    public const string ForestTierParam = "forest_tier", ForestBandsParam = "forest_bands", ForestEndParam = "forest_end", WoodUvParam = "wood_uv", ForestThinParam = "forest_thin", CardMarkParam = "forest_card_mark";
+    public const string ForestTierParam = "forest_tier", ForestBandsParam = "forest_bands", ForestEndParam = "forest_end", WoodUvParam = "wood_uv", ForestThinParam = "forest_thin", CardMarkParam = "forest_card_mark", HandoffParam = "forest_handoff";
 
     // The grade's bounds: a model whose colours are that far off the card is a bad file, not a grade.
     private const float MinGrade = 0.25f, MaxGrade = 4f;
@@ -242,7 +242,7 @@ public static class VegetationModels
         string Swap(string text, string from, string to) =>
             text.Contains(from, StringComparison.Ordinal) ? text.Replace(from, to, StringComparison.Ordinal) : throw new InvalidOperationException($"forest shader: '{from}' not found");
         code = Swap(code, $"uniform bool {FarSideParam} = false;", $"uniform bool {FarSideParam} = false;\n"
-            + $"uniform int {ForestTierParam} = 0;\nuniform vec4 {ForestBandsParam};\nuniform vec2 {ForestEndParam};\nuniform vec4 {WoodUvParam} = vec4(2.0);\nuniform vec3 {ForestThinParam} = vec3(1e6, 1e6, 1.0);\nuniform bool {CardMarkParam} = false;\nvarying flat float v_card2;\n"
+            + $"uniform int {ForestTierParam} = 0;\nuniform vec4 {ForestBandsParam};\nuniform vec2 {ForestEndParam};\nuniform vec4 {WoodUvParam} = vec4(2.0);\nuniform vec3 {ForestThinParam} = vec3(1e6, 1e6, 1.0);\nuniform bool {CardMarkParam} = false;\nuniform bool {HandoffParam} = false;\nvarying flat float v_card2;\nvarying flat float v_hand;\n"
             + ForestLookLines);
         if (Utils.ShadowQualitySetting.TerrainShadows)
         {
@@ -253,15 +253,18 @@ public static class VegetationModels
         code = Swap(code, "VERTEX = (VIEW_MATRIX * vec4(origin + v * keep, 1.0)).xyz;",
             "bool trunk = all(greaterThanEqual(UV, wood_uv.xy)) && all(lessThanEqual(UV, wood_uv.zw)) && length(VERTEX.xz) < 0.9;\n"
             // The basis carries the crown's width in x and the trunk's girth in z; the shader's own scale is the height in y.
-            + "    v.xz *= (trunk ? MODEL_MATRIX[2].z : abs(MODEL_MATRIX[0].x)) / MODEL_MATRIX[1].y;\n"
+            + "    v.xz *= (trunk ? abs(MODEL_MATRIX[2].z) : abs(MODEL_MATRIX[0].x)) / MODEL_MATRIX[1].y;\n"
             + "    float fd = distance(origin, CAMERA_POSITION_WORLD);\n"
             + "    float fj = float(h & 1023u) / 1023.0;\n"
-            + $"    vec3 fw = vec3({ForestBandsParam}.y - {ForestBandsParam}.x, {ForestBandsParam}.w - {ForestBandsParam}.z, {ForestEndParam}.y - {ForestEndParam}.x) * vec3(forest_dither, 0.25) + 1.0;\n"
+            + $"    vec3 fw = vec3({ForestBandsParam}.y - {ForestBandsParam}.x, {ForestBandsParam}.w - {ForestBandsParam}.z, {ForestEndParam}.y - {ForestEndParam}.x) * vec3(forest_dither.x, {HandoffParam} ? 0.25 : forest_dither.y, 0.25) + 1.0;\n"
             + $"    float fa = clamp((fd - mix({ForestBandsParam}.x, {ForestBandsParam}.y - fw.x, fj)) / fw.x, 0.0, 1.0);\n"
             + $"    float fb = clamp((fd - mix({ForestBandsParam}.z, {ForestBandsParam}.w - fw.y, fj)) / fw.y, 0.0, 1.0);\n"
             + $"    v_far = 1.0 - clamp((fd - mix({ForestEndParam}.x, {ForestEndParam}.y - fw.z, fj)) / fw.z, 0.0, 1.0);\n"
+            // A stand-in the thinned tier leaves out (negative girth) shrinks away over its fade, so a near tree never stipples.
+            + $"    if ({ForestTierParam} == 2 && MODEL_MATRIX[2].z < 0.0) {{\n        v *= v_far;\n        v_far = step(0.004, v_far);\n    }}\n"
             + "    v_card = v_far * fa;\n"
             + "    v_card2 = v_far * fb;\n"
+            + "    v_hand = fb;\n"
             + $"    keep = live * step(0.004, {ForestTierParam} == 0 ? v_far - v_card : {ForestTierParam} == 1 ? v_card - v_card2 : v_card2);\n"
             // Past the thin band a share of the trees drops, each at its own distance, and the rest widen to cover for them.
             + $"    float fkeep = mix(1.0, {ForestThinParam}.z, clamp((fd - {ForestThinParam}.x) / max({ForestThinParam}.y - {ForestThinParam}.x, 1.0), 0.0, 1.0));\n"
@@ -273,6 +276,8 @@ public static class VegetationModels
         code = Swap(code, $"if ({FarSideParam} ? !csky_clutter_dither_keep(FRAGCOORD.xy, v_card) : !csky_clutter_dither_keep(FRAGCOORD.xy, v_far) || csky_clutter_dither_keep(FRAGCOORD.xy, v_card)) {{",
             $"if ({ForestTierParam} == 0 ? !csky_clutter_dither_keep(FRAGCOORD.xy, v_far) || csky_clutter_dither_keep(FRAGCOORD.xy, v_card)"
             + $" : {ForestTierParam} == 1 ? !csky_clutter_dither_keep(FRAGCOORD.xy, v_card) || csky_clutter_dither_keep(FRAGCOORD.xy, v_card2)"
+            // A thinned stand-in takes the dither cells the stand-in before it gives up, so a kept tree is whole across the switch.
+            + $" : {HandoffParam} ? !csky_clutter_dither_keep(FRAGCOORD.xy, v_far) || csky_clutter_dither_keep(FRAGCOORD.xy, 1.0 - v_hand)"
             + " : !csky_clutter_dither_keep(FRAGCOORD.xy, v_card2)) {");
         // The wood gate: the bark quarter takes no crown tint.
         code = Swap(code, "vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * ",

@@ -21,7 +21,7 @@
   "rock_turn": 0,
   "beach_top": 20,
   "beach_blend": 0,
-  "ground_edges": { "metres": 200, "noise": 0.3, "fade": 16 },
+  "ground_edges": { "metres": 200, "noise": 0.3, "fade": 16, "far_metres": [0, 0, 0, 0, 0] },
   "rock_face": {
     "cut_metres": 0, "fray": 0, "fray_metres": 0, "ledge_height": 0, "bench_share": 0, "bench_keep": 0, "knot_metres": 0,
     "lip_shade": 0, "lip_tilt": 0, "talus_metres": 0, "talus_texture": "", "talus_per_ha": 0
