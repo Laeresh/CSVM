@@ -4,6 +4,8 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using CSVM.Flight.Hangar;
 using CSVM.Utils;
 
@@ -34,10 +36,14 @@ public sealed class ScenarioLibrary
 
     private const string Extension = ".json";
 
-    private ScenarioLibrary(IReadOnlyList<LoadedScenario> scenarios, IReadOnlyList<SkippedMod> skipped)
+    // The longest id a save or an import mints from a name.
+    private const int MaxIdLength = 40;
+
+    private ScenarioLibrary(IReadOnlyList<LoadedScenario> scenarios, IReadOnlyList<SkippedMod> skipped, string? playerFolder = null)
     {
         Scenarios = scenarios;
         Skipped = skipped;
+        PlayerFolder = playerFolder;
     }
 
     /// <summary>The scenarios the session offers, empty until the launcher opens them.</summary>
@@ -48,6 +54,10 @@ public sealed class ScenarioLibrary
 
     /// <summary>The files left out, in the order met, each with its reason.</summary>
     public IReadOnlyList<SkippedMod> Skipped { get; }
+
+    /// <summary>The player scenarios' folder the library was opened over, which <see cref="Save"/>, <see cref="Import"/> and
+    /// <see cref="Remove"/> write; null where the launch reads none.</summary>
+    public string? PlayerFolder { get; }
 
     /// <summary>The player scenarios' folder under the data root, or under the mods folder <paramref name="mods"/> (<c>--mods=</c>).</summary>
     public static string FolderIn(string dataRoot, string mods = ModPlanes.DefaultFolder) => Path.Combine(dataRoot, mods, "Scenarios");
@@ -79,7 +89,7 @@ public sealed class ScenarioLibrary
         }
 
         Log.Info("core", $"scenarios: {loaded.Count} loaded, {skipped.Count} skipped from {shippedRoot} and {playerFolder ?? "no player folder"}");
-        return new(loaded, skipped);
+        return new(loaded, skipped, playerFolder);
 
         void Try(string id, string source, Func<LoadedScenario> load)
         {
@@ -104,6 +114,81 @@ public sealed class ScenarioLibrary
     /// <summary>The scenario whose id is <paramref name="id"/>, matched without case, or null.</summary>
     public LoadedScenario? Find(string id) =>
         Scenarios.FirstOrDefault(s => string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Writes <paramref name="scenario"/> to <c>&lt;id&gt;/scenario.json</c> in <see cref="PlayerFolder"/>, replacing
+    /// that file, and answers the id. A null <paramref name="id"/> mints one from the name that no scenario or entry holds.
+    /// Throws <see cref="InvalidDataException"/> for a scenario that would not load, a read-only id,
+    /// or no player folder. Reopen the library to list what was written.</summary>
+    public string Save(string? id, Scenario scenario, ModPlanes mods)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        string folder = PlayerFolder ?? throw new InvalidDataException("no player scenario folder");
+        string text = scenario.Write();
+        if (Scenario.Read(text, mods).Reasons is { Count: > 0 } reasons)
+        {
+            throw new InvalidDataException(string.Join("; ", reasons));
+        }
+
+        if (id != null && Find(id) is { } held && (held.Shipped || !Directory.Exists(held.Source)))
+        {
+            throw new InvalidDataException($"scenario {id} is read-only");
+        }
+
+        Write(id ??= NewId(scenario.Name), Encoding.UTF8.GetBytes(text));
+        return id;
+    }
+
+    /// <summary>Copies the scenario in <paramref name="file"/>, a <c>.json</c> or a <c>.zip</c> as <see cref="Open"/> reads one,
+    /// into <see cref="PlayerFolder"/> as <c>&lt;id&gt;/scenario.json</c> unchanged. It answers the id, minted from the
+    /// file's name. Throws <see cref="InvalidDataException"/> with the reasons for a file that would not load.</summary>
+    public string Import(string file, ModPlanes mods)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        _ = PlayerFolder ?? throw new InvalidDataException("no player scenario folder");
+        bool zip = file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+        if (!zip && !file.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("not a .json or .zip file");
+        }
+
+        byte[] bytes;
+        if (zip)
+        {
+            bytes = ReadPlayer(file, zip: true);
+        }
+        else
+        {
+            using var stream = File.OpenRead(file);
+            bytes = Capped(stream);
+        }
+
+        string id = NewId(Path.GetFileNameWithoutExtension(file));
+        _ = Load(id, file, false, bytes, mods);
+        Write(id, bytes);
+        return id;
+    }
+
+    /// <summary>Deletes the player scenario <paramref name="scenario"/>, its folder or zip. Throws
+    /// <see cref="InvalidDataException"/> for a shipped one or one outside <see cref="PlayerFolder"/>.</summary>
+    public void Remove(LoadedScenario scenario)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        string source = Path.GetFullPath(scenario.Source);
+        if (scenario.Shipped || PlayerFolder == null
+            || !string.Equals(Path.GetDirectoryName(source), Path.GetFullPath(PlayerFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException($"scenario {scenario.Id} is not the player's to remove");
+        }
+
+        if (Directory.Exists(source))
+        {
+            Directory.Delete(source, recursive: true);
+        }
+        else
+        {
+            File.Delete(source);
+        }
+    }
 
     private static LoadedScenario Load(string id, string source, bool shipped, byte[] bytes, ModPlanes mods)
     {
@@ -180,4 +265,28 @@ public sealed class ScenarioLibrary
             : Array.Empty<string>();
 
     private static byte[] ResBytes(string path) => Godot.FileAccess.GetFileAsBytes(path);
+
+    // An id from a name: lower-case letters and digits, other runs a hyphen, then -2, -3 and on past any id or entry held.
+    private string NewId(string name)
+    {
+        string slug = Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        slug = slug.Length == 0 ? "scenario" : slug[..Math.Min(slug.Length, MaxIdLength)].TrimEnd('-');
+        string id = slug;
+        for (int n = 2; Find(id) != null || Directory.Exists(Path.Combine(PlayerFolder!, id)) || File.Exists(Path.Combine(PlayerFolder!, id + ".zip")); n++)
+        {
+            id = $"{slug}-{n}";
+        }
+
+        return id;
+    }
+
+    // Writes beside the file first, then moves it over, so a failed write leaves the old file whole.
+    private void Write(string id, byte[] bytes)
+    {
+        string folder = Path.Combine(PlayerFolder!, id);
+        Directory.CreateDirectory(folder);
+        string target = Path.Combine(folder, DefinitionFile), part = target + ".part";
+        File.WriteAllBytes(part, bytes);
+        File.Move(part, target, overwrite: true);
+    }
 }

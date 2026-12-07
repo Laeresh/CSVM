@@ -354,6 +354,29 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         layers.AddPage(slip, 0f);
     }
 
+    /// <summary>A pin in the <paramref name="slot"/> art whose head stands on (<paramref name="x"/>, <paramref name="y"/>), drawn
+    /// <paramref name="size"/> square, with <paramref name="number"/> on the head and a count over 1 beside it.</summary>
+    internal static void Pin(BoardLayers layers, string slot, float x, float y, float size, string? number, int count = 1)
+    {
+        float head = size * PinHead / PinFrame;
+        layers.Pictures.Add(Picture(slot, x - (size / 2f), y - (size / 2f), PinFrame, PinFrame, drawnWidth: size, drawnHeight: size));
+        if (number != null)
+        {
+            float type = ChromeType.Size(ChromeSize.Note);
+            layers.Lines.Add(new BoardLine(number, x - (head / 2f), BoardLine.InkCentredTop(y - (head / 2f), head, type), head, type, BoardInk.Row,
+                Justify: BoardJustify.Center, Bold: true, Colour: PinInk));
+        }
+
+        if (count > 1)
+        {
+            // The count on a scrap of paper at the head's right, so it reads over any map.
+            float type = ChromeType.Size(ChromeSize.Readout), left = x + (head / 2f) + 1f, top = y - 1f;
+            layers.Fills.Add(new BoardFill(left, top, BadgeWidth, 11f, 236, 229, 200, 0.9f));
+            layers.Lines.Add(new BoardLine("x" + count.ToString(CultureInfo.InvariantCulture), left, BoardLine.InkCentredTop(top, 11f, type), BadgeWidth,
+                type, BoardInk.Row, Justify: BoardJustify.Center, Bold: true, Colour: Ink));
+        }
+    }
+
     /// <summary>The sortie's pins (<see cref="ComposePins"/>), or a Legends mission's original briefing as its reveal stands.</summary>
     protected override void ComposeMap(EscapeMap window, BoardLayers layers)
     {
@@ -414,28 +437,6 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
 
     /// <summary>The two plaques.</summary>
     protected override void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers) => Chrome.ComposePlaque(row, focused, layers);
-
-    // A pin whose head stands on (x, y), drawn `size` square, with its number on the head.
-    private static void Pin(BoardLayers layers, string slot, float x, float y, float size, string? number, int count = 1)
-    {
-        float head = size * PinHead / PinFrame;
-        layers.Pictures.Add(Picture(slot, x - (size / 2f), y - (size / 2f), PinFrame, PinFrame, drawnWidth: size, drawnHeight: size));
-        if (number != null)
-        {
-            float type = ChromeType.Size(ChromeSize.Note);
-            layers.Lines.Add(new BoardLine(number, x - (head / 2f), BoardLine.InkCentredTop(y - (head / 2f), head, type), head, type, BoardInk.Row,
-                Justify: BoardJustify.Center, Bold: true, Colour: PinInk));
-        }
-
-        if (count > 1)
-        {
-            // The count on a scrap of paper at the head's right, so it reads over any map.
-            float type = ChromeType.Size(ChromeSize.Readout), left = x + (head / 2f) + 1f, top = y - 1f;
-            layers.Fills.Add(new BoardFill(left, top, BadgeWidth, 11f, 236, 229, 200, 0.9f));
-            layers.Lines.Add(new BoardLine("x" + count.ToString(CultureInfo.InvariantCulture), left, BoardLine.InkCentredTop(top, 11f, type), BadgeWidth,
-                type, BoardInk.Row, Justify: BoardJustify.Center, Bold: true, Colour: Ink));
-        }
-    }
 
     // A pin for `count` sites at `at`, moved to the first Aside step where it overlaps nothing placed and stays in the
     // window. A moved pin hangs on a pencilled leader from `at`. Answers where the pin's head stands. While it drops after the

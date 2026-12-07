@@ -168,7 +168,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, the editor and the shipped set
 
-31. ☐ The in-game scenario editor (layout C)
+31. ◐ The in-game scenario editor (layout C)
 32. ☐ The first shipped scenarios
 
 ## Dependency and parallelism notes
@@ -569,7 +569,7 @@ scenarios is open. <TODO: decide.>
 
 # Wave D, the editor and the shipped set
 
-## D31 ☐ The in-game scenario editor (layout C)
+## D31 ◐ The in-game scenario editor (layout C)
 
 **Goal.** A career screen in the chart-table design: the scenario list (Yours, Shipped), the order
 sheet beside the chart with placement by click and drag, seed and Reroll, and Duplicate, Import,
@@ -579,15 +579,44 @@ Export, Remove and Fly.
 (`prototype/scenario-editor`, `analysis/scenario-editor-prototype/index.html`; private artifact
 fa678eeb-1f29-421c-ad2f-a10f26a6ef9a). Shipped scenarios open read-only.
 
-**Approach.** <TODO: where the editor lives in the career's screens and how it shares
-PLAN-career-logbook's chart-table pieces.>
+**Approach.** For now the editor is launched by `--scenario-editor[=<id>]` alone, in the menu's
+place, with no career save; no career screen opens it. `ScenarioEditorScreen`
+(`CSVM/src/UI/Menu/Original/`) draws the logbook's pieces with no career state: the table, the
+sortie sheet (`CareerSortiePage.ComposeSheet`, its title card the world's place) and a still
+clipboard (`CareerClipboard.LayBoard`). The chart lies under the sheet's paper, framed whole at its
+aspect: a chapter's escape-dialog sheet from the player's game files, cut to
+`CareerSortieDraft.ChartFrame` (CHART n/m steps a chapter's several sheets), or
+`GeneratedMap.MapOf` through `CareerSortieDraft.GeneratedChart`, rendered in a later frame and
+cached by biome and seed. Pins are `CareerSortieBriefing.Pin`s, the route its `Dashes`. The fields
+are Godot controls laid over the board through its `BoardFit`, in the logbook's inks. Every edit
+reads the scenario back through `Scenario.Read`, and the editor adds the duel's rule (no wingmen,
+no allies); the reasons stand in red at the sheet's top and grey SAVE and FLY. Save, Import and
+Remove are `ScenarioLibrary.Save`, `Import` and `Remove` over `PlayerFolder`; Export writes
+`Scenario.Write` to a file the player picks. FLY calls `ScenarioEditorScreen.TestFlight`, C21's
+seam, null and greyed until C21 fills it; the item stays ◐ until it does.
+Not matched from the prototype: the marker tools are not filtered by job (every kind is offered;
+B15 settles what each job reads); the list shows no threat skulls (C22's `ThreatOf` for a
+scenario) and no "gaps" notes; the 19 presets are not listed as shipped (the Shipped group is
+`ScenarioLibrary.Current`'s files, empty until D32); target markers carry no prefab or site (B15);
+Import takes a file through the system's file dialog, not a pasted text; Export is from the list
+for the player's own scenarios, as the prototype's; switching the job does not rewrite the flights.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus.
 
-**Verify.** <TODO>
+**Verify.** `ScenarioLibraryTests` (quick tier, temp roots only): Save mints an id from the name,
+counts past a taken one, rewrites its own and refuses a scenario that would not load, a shipped id
+and no player folder; Import copies a `.json` and a zip's `scenario.json` unchanged under ids from
+their file names and refuses a `format: 2` file and a `.txt`; Remove deletes a folder and a zip and
+refuses a shipped file. Captures through `RunProbe.ps1` (hidden desktop) of scratch scenarios under
+`--mods=`: the list, a C1 strike with its markers, a desert world at seed 7, and a duel listing its
+refusals (`.scratchKeep/career-scenarios/d31/`, with the scenarios). No new suite.
 
 **⚠ Traps.** Career screens carry no hint lines (labels, figures and refusals only). The chart is
-drawn from game files at runtime, never from a bundled image.
+drawn from game files at runtime, never from a bundled image. A `--screenshot` of the editor names
+an absolute `--mods=` folder from PowerShell; Git Bash's argument conversion splits `Z:\...` at its
+colon, and the shot then lands in `CSVM/Z`, a file already tracked there.
+
+**Verified.** <pending orchestrator run>
 
 ## D32 ☐ The first shipped scenarios
 

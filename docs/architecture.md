@@ -702,6 +702,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerSortiePage.cs`, the base of one sortie step on the logbook's table: the sortie chart over the dimmed strategic chart, the stopwatches on its corners, the rail's steps (the sortie's four by default) and the document rectangle a step fills.
 - `src/UI/Menu/Original/CareerSortieBriefing.cs`, the sortie's briefing on that frame: the objectives and known threats pinned on the sortie's map, and the typed orders slip beside it.
 - `src/UI/Menu/Original/CareerClipboard.cs`, a clipboard in a sortie step's document column: the board, its sheets and clip, the sheet showing and a lifted sheet's scrolled list.
+- `src/UI/Menu/Original/ScenarioEditorScreen.cs`, the scenario editor on the logbook's table (`--scenario-editor`): the scenario list, the order sheet beside the world's chart, markers placed on it, and Save, Import, Export, Duplicate and Remove.
 - `src/UI/Menu/Original/CareerSortieFlightCheck.cs`, the sortie's flight check on that frame: the roster clipboard of four seats with their pilot, plane and load cells, and the pick lists a cell lifts it to.
 - `src/UI/Menu/Original/CareerSortieDebrief.cs`, the sortie's debrief on that frame: the after-action report and the salvage sheet on a clipboard, beside the chart with each objective stamped met or missed, the wrecks and the ambush pencilled; a co-op guest's is its host's report, read-only.
 - `src/UI/Menu/Original/CareerGuestPage.cs`, a co-op guest's page while its host flies a career: the session on a clipboard, the last sortie's result (kills, the fee), FLIGHT LOG onto the host's career read-only, and LEAVE.
@@ -1100,7 +1101,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CareerNations.cs`, the committed North American nation polygons in lat/long and which nation a position lies in, or none at sea.
 - `src/Session/Career/Factions.cs`, the committed faction table (kind, livery, enemies, jobs offered) and the employer and target faction every contract draws from its seed.
 - `src/Session/Career/Scenario.cs`, an authored scenario as a record and its `format: 1` file: the reader that refuses an untrusted file field by field, and the writer.
-- `src/Session/Career/ScenarioLibrary.cs`, shipped and player scenario discovery: what loaded with its content hash, and what was skipped with its reason.
+- `src/Session/Career/ScenarioLibrary.cs`, shipped and player scenario discovery: what loaded with its content hash, and what was skipped with its reason; the player's save, import and removal.
 - `src/Session/Career/ScenarioMission.cs`, a scenario flown as a career sortie: its flights as the enemies over the generated spec, and its start and targets where it is placed by hand.
 - `src/Session/Career/UniqueContracts.cs`, the Instant Action presets as unique board contracts from a fame line, each flown once, a stunt preset as an exhibition paid by the danger zones flown.
 - `src/Session/Career/Standing.cs`, the gang's standing with each faction, what a contract moves, and the tiers that set board terms, negotiation points, port prices and stock, and mooring.

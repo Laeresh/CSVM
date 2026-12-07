@@ -24,6 +24,10 @@ public sealed class CareerSortieDraft
     /// sibling <c>.mask.png.bin</c>.</summary>
     public const string ChartArt = "res://data/career_map_chart.jpg.bin";
 
+    // TUNE. Inside the dark border of the sheets' chart frame, measured off C2's sheet on a 1600x1200 briefing. Wider and
+    // taller than the pause screen's 573x500 crop, whose strips would show the chapter's own map round a generated one.
+    internal static readonly EscapeRect ChartFrame = new(213, 19, 780, 580);
+
     // TUNE. A crossing's world window spans twice this times the fight's span.
     private const float OpenSeaMargin = 0.6f;
 
@@ -36,10 +40,6 @@ public sealed class CareerSortieDraft
 
     // Each AmmoKind's abbreviation, the game's IDS_AMMOABBRNAME (langui 3365).
     private static readonly string[] GunShort = { "Slug", "DD", "AP", "EX" };
-
-    // TUNE. Inside the dark border of the sheets' chart frame, measured off C2's sheet on a 1600x1200 briefing. Wider and
-    // taller than the pause screen's 573x500 crop, whose strips would show the chapter's own map round a generated one.
-    private static readonly EscapeRect ChartFrame = new(213, 19, 780, 580);
 
     // TUNE. A crossing's chart: plain open Pacific off the logbook chart's art, in its pixels. It is as tall for its width as
     // the chart frame.

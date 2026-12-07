@@ -174,6 +174,9 @@ public sealed record LabSpec
     /// at that phase (<see cref="CSVM.UI.Menu.Original.LogbookMotion"/>). A shot then shows a flight or a drop part way
     /// through. Null = not asked for, and <c>--det</c> then shows every motion finished.</summary>
     public double? MenuTime { get; private set; }
+    /// <summary><c>--scenario-editor[=&lt;id&gt;]</c>: the scenario editor in place of the menu, needing no career save. With an
+    /// id, that scenario opens on its order sheet (<see cref="CSVM.UI.Menu.Original.ScenarioEditorScreen"/>). Null = not asked for.</summary>
+    public string? ScenarioEditor { get; private set; }
     /// <summary><c>--debug-wide-board</c> (the Original presentation only): compose every screen
     /// 1067 wide with a coloured frame on its edges. A capture then shows where a wide board ends.</summary>
     public bool DebugWideBoard { get; private set; }
@@ -321,10 +324,11 @@ public sealed record LabSpec
     }
 
     /// <summary>Whether <paramref name="arg"/>, a flag <see cref="Take"/> claimed, selects content
-    /// and so bypasses the launchscreen. Every weapon-lab flag does, as do the anim lab's and the
-    /// marker overlay's.</summary>
+    /// and so bypasses the launchscreen. Every weapon-lab flag does, as do the anim lab's, the
+    /// marker overlay's and the scenario editor's.</summary>
     internal static bool IsContentArg(string arg) =>
-        arg is "--debug-anim-ui" or "--markers"
+        arg is "--debug-anim-ui" or "--markers" or "--scenario-editor"
+        || arg.StartsWith("--scenario-editor=", StringComparison.Ordinal)
         || arg.StartsWith("--play-anim=", StringComparison.Ordinal)
         || arg.StartsWith("--weapon-", StringComparison.Ordinal);
 
@@ -351,6 +355,8 @@ public sealed record LabSpec
         else if (arg == "--debug-wide-board") { DebugWideBoard = true; }
         else if (arg == "--debug-page-overlay") { DebugPageOverlay = true; }
         else if (arg == "--debug-pad-hints") { DebugPadHints = true; }
+        else if (arg == "--scenario-editor") { ScenarioEditor = string.Empty; }
+        else if (arg.StartsWith("--scenario-editor=")) { ScenarioEditor = arg["--scenario-editor=".Length..]; }
         else if (arg.StartsWith("--menu-time=")) { MenuTime = double.TryParse(arg["--menu-time=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double at) ? Math.Max(0d, at) : null; }
         else if (arg.StartsWith("--debug-marquee=")) { DebugMarquee = double.TryParse(arg["--debug-marquee=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double phase) ? Math.Max(0d, phase) : null; }
         else if (arg == "--debug-scoreboard") { DebugScoreboard = true; }

@@ -942,6 +942,13 @@ public partial class Launcher : Node3D
             return;
         }
 
+        // --scenario-editor: the editor in the menu's place, over no career and no world.
+        if (_spec.Labs.ScenarioEditor is { } scenario)
+        {
+            AddChild(new UI.Menu.Original.ScenarioEditorScreen(_paths.DataRoot, _paths.Data, scenario));
+            return;
+        }
+
         // --debug-load stands the real screen over a CLI launch, deferred build and all. That is
         // the only way to watch the bar with nobody at the menu.
         if (_spec.Labs.DebugLoad != null)
@@ -1125,7 +1132,7 @@ public partial class Launcher : Node3D
         _audio.Tick((float)delta, _session?.Campaign?.Graph?.Elapsed);
 
         _captureDirector.Tick(GetViewport(), GetTree(), _spec, ClockNow, _orbit, _camera,
-            _session?.Plane, _menu.Host is { Shown: true } || _sourceScreen != null || _spec.Kind.MovieName != null,
+            _session?.Plane, _menu.Host is { Shown: true } || _sourceScreen != null || _spec.Kind.MovieName != null || _spec.Labs.ScenarioEditor != null,
             _session?.Freecam);
         _gltfExporter.Tick(_session?.Plane, GetTree(), _spec.World);
         _control?.Tick(GetViewport(), GetTree(), delta);

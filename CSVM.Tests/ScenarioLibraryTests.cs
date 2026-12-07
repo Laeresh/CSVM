@@ -92,6 +92,76 @@ public class ScenarioLibraryTests
         Assert.Empty(library.Skipped);
     }
 
+    [Fact]
+    public void SaveMintsAnIdFromTheNameAndRewritesItsOwn_RefusingWhatWouldNotLoad()
+    {
+        string root = TestData.TempDir(), shipped = TestData.TempDir();
+        File.WriteAllText(Path.Combine(shipped, "first.json"), Patrol);
+        var mods = ModPlanes.Open(root);
+        var library = ScenarioLibrary.Open(shipped, ScenarioLibrary.FolderIn(root), mods);
+        var patrol = Scenario.Read(Patrol).Scenario! with { Name = "My Patrol!" };
+
+        Assert.Equal("my-patrol", library.Save(null, patrol, mods));
+        library = ScenarioLibrary.Open(shipped, ScenarioLibrary.FolderIn(root), mods);
+        Assert.Equal("my-patrol-2", library.Save(null, patrol, mods));
+        Assert.Equal("my-patrol", library.Save("my-patrol", patrol with { Name = "Renamed" }, mods));
+        library = ScenarioLibrary.Open(shipped, ScenarioLibrary.FolderIn(root), mods);
+
+        Assert.Equal("Renamed", library.Find("my-patrol")!.Scenario.Name);
+        Assert.Equal(patrol.Write(), File.ReadAllText(Path.Combine(ScenarioLibrary.FolderIn(root), "my-patrol-2", ScenarioLibrary.DefinitionFile)));
+        Assert.Contains("name: blank", Assert.Throws<InvalidDataException>(() => library.Save(null, patrol with { Name = " " }, mods)).Message, StringComparison.Ordinal);
+        Assert.Equal("scenario first is read-only", Assert.Throws<InvalidDataException>(() => library.Save("first", patrol, mods)).Message);
+        Assert.Throws<InvalidDataException>(() => ScenarioLibrary.Open(shipped, null, mods).Save(null, patrol, mods));
+    }
+
+    [Fact]
+    public void ImportCopiesAJsonOrZipUnchanged_AndRefusesOneThatWouldNotLoad()
+    {
+        string root = TestData.TempDir(), outside = TestData.TempDir();
+        var mods = ModPlanes.Open(root);
+        var library = ScenarioLibrary.Open(TestData.TempDir(), ScenarioLibrary.FolderIn(root), mods);
+        string json = Path.Combine(outside, "Shared Run.json");
+        File.WriteAllText(json, Patrol);
+        string zip = Path.Combine(outside, "pack.zip");
+        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        using (var writer = new StreamWriter(archive.CreateEntry("pack/scenario.json").Open()))
+        {
+            writer.Write(Patrol);
+        }
+
+        string bad = Path.Combine(outside, "bad.json");
+        File.WriteAllText(bad, """{ "format": 2 }""");
+        File.WriteAllText(Path.Combine(outside, "notes.txt"), Patrol);
+
+        Assert.Equal("shared-run", library.Import(json, mods));
+        Assert.Equal("pack", library.Import(zip, mods));
+        Assert.Equal("format 2 is newer than this build", Assert.Throws<InvalidDataException>(() => library.Import(bad, mods)).Message);
+        Assert.Equal("not a .json or .zip file", Assert.Throws<InvalidDataException>(() => library.Import(Path.Combine(outside, "notes.txt"), mods)).Message);
+        library = ScenarioLibrary.Open(TestData.TempDir(), ScenarioLibrary.FolderIn(root), mods);
+
+        Assert.Equal(new[] { "pack", "shared-run" }, library.Scenarios.Select(s => s.Id));
+        Assert.Equal(Patrol, File.ReadAllText(Path.Combine(ScenarioLibrary.FolderIn(root), "pack", ScenarioLibrary.DefinitionFile)));
+        Assert.Equal("shared-run-2", library.Import(json, mods));
+    }
+
+    [Fact]
+    public void RemoveDeletesAPlayerFolderOrZip_NeverAShippedOne()
+    {
+        string root = TestData.TempDir(), shipped = TestData.TempDir();
+        File.WriteAllText(Path.Combine(shipped, "first.json"), Patrol);
+        Folder(root, "mine", Patrol);
+        Zip(root, "shared", ("scenario.json", Patrol));
+        var mods = ModPlanes.Open(root);
+        var library = ScenarioLibrary.Open(shipped, ScenarioLibrary.FolderIn(root), mods);
+
+        library.Remove(library.Find("mine")!);
+        library.Remove(library.Find("shared")!);
+
+        Assert.Throws<InvalidDataException>(() => library.Remove(library.Find("first")!));
+        Assert.Equal("first", Assert.Single(ScenarioLibrary.Open(shipped, ScenarioLibrary.FolderIn(root), mods).Scenarios).Id);
+        Assert.True(File.Exists(Path.Combine(shipped, "first.json")));
+    }
+
     private static void Folder(string root, string id, string json)
     {
         string dir = Path.Combine(ScenarioLibrary.FolderIn(root), id);

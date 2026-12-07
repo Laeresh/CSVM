@@ -147,6 +147,11 @@ A flight gives exactly one of `skill` and `stats`.
   mod`).
 - A player id a shipped scenario or an earlier player one holds, matched without case, is
   skipped. Every skipped file is logged with its reason and listed for a menu to show.
+- **What the editor writes**: Save writes `<id>/scenario.json` in the player's folder, the id minted
+  from the name (lower-case letters and digits, other runs a hyphen, then `-2`, `-3` past any id
+  held) and kept on later saves. Import copies a `.json` or a zip's `scenario.json` there unchanged,
+  the id minted from the file's name, after it loads with no reason. Export writes the scenario as
+  one `.json`. A zip in the folder stays read-only, as a shipped file does.
 - **Content hash**: SHA-256 of `scenario.json`'s bytes, lower-case hex, so a folder and a zip of
   the same file hash alike.
 
