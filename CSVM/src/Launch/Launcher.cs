@@ -1069,7 +1069,10 @@ public partial class Launcher : Node3D
         {
             var shotSpec = _session?.Spec ?? _spec;
             Tooling.CaptureDirector.SaveScreenshot(GetViewport(),
-                _menu.Host is { Shown: true } ? "menu" : shotSpec.World.EmptyStage ? "empty" : shotSpec.World.Chapter);
+                _menu.Host is { Shown: true } ? "menu"
+                : shotSpec.World.GeneratedSeed is { } seed
+                    ? $"generated:{shotSpec.World.GeneratedBiome}{(shotSpec.World.GeneratedCoast ? "-coast" : "")},{seed}"
+                : shotSpec.World.EmptyStage ? "empty" : shotSpec.World.Chapter);
             return;
         }
         // F11 anywhere: print args that reproduce each pane's camera and, in flight, each

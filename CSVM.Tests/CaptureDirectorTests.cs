@@ -94,11 +94,13 @@ public class CaptureDirectorTests
         {
             CaptureDirector.AppendIndex(dir, CaptureDirector.IndexRow("s1", "a.png", "C3", Eye, new Vector3(0.6f, -0.8f, 0f)));
             CaptureDirector.AppendIndex(dir, CaptureDirector.IndexRow("s1", "b.png", "menu", null, null));
+            CaptureDirector.AppendIndex(dir, CaptureDirector.IndexRow("s1", "c.png", "generated:appalachia,42", null, null));
             Assert.Equal(new[]
             {
                 CaptureDirector.IndexHeader,
                 "s1,a.png,C3,100.5,20,-30.25,0.6,-0.8,0",
                 "s1,b.png,menu,,,,,,",
+                "s1,c.png,\"generated:appalachia,42\",,,,,,",
             }, File.ReadAllLines(Path.Combine(dir, CaptureDirector.IndexFile)));
         }
         finally
