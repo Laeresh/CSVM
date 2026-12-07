@@ -192,6 +192,15 @@ internal static class AudioBusSuites
                 $"bus {i} ({name}) sends into Master actual={send}");
             if (i == 0)
             {
+                // A voice line over weapon fire sums past full scale at the shipped levels.
+                // The 0.5 s release keeps the engine limiter's residual duck near 0.07 dB.
+                var limiter = AudioServer.GetBusEffectCount(0) == 1 ? AudioServer.GetBusEffect(0, 0) as AudioEffectHardLimiter : null;
+                ctx.Check(limiter != null && AudioServer.IsBusEffectEnabled(0, 0),
+                    $"bus 0 carries one enabled hard limiter effects={AudioServer.GetBusEffectCount(0)}");
+                ctx.Check(limiter != null && Math.Abs(limiter.Release - 0.5f) <= 0.001f
+                    && Math.Abs(limiter.CeilingDb + 0.3f) <= DbSlack && Math.Abs(limiter.PreGainDb) <= DbSlack,
+                    $"the limiter runs release 0.5 s, ceiling -0.3 dB, pre-gain 0 actual={limiter?.Release:0.###} s {limiter?.CeilingDb:0.###} dB {limiter?.PreGainDb:0.###} dB");
+
                 // Bus 0 carries the developer volume and never a level, so it has no expected gain
                 // to compare against; CheckMix is where it is held to being untouched.
                 continue;
