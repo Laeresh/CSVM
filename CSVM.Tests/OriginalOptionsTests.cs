@@ -176,6 +176,10 @@ public class OriginalOptionsTests
         Assert.Equal(OriginalGameOptionsPage.ReduceFlashingKey, host.FocusedKey);
         Accept(host);
 
+        // The remake-only Head Tracking, OFF while nothing is saved.
+        Down(host);
+        Assert.Equal(OriginalGameOptionsPage.HeadTrackingKey, host.FocusedKey);
+
         // The remake-only Modding Folder row, Off while nothing is saved and nothing is offered.
         Down(host);
         Assert.Equal(OriginalGameOptionsPage.ModFolderKey, host.FocusedKey);
@@ -1101,7 +1105,7 @@ public class OriginalOptionsTests
                 OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.SpyglassScaleKey,
                 OriginalGameOptionsPage.BracketScaleKey,
                 OriginalGameOptionsPage.KeepCameraZoomKey, OriginalGameOptionsPage.FlagMarksKey, OriginalGameOptionsPage.ReduceFlashingKey,
-                OriginalGameOptionsPage.ModFolderKey,
+                OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.ModFolderKey,
                 OriginalGameOptionsPage.AcceptKey, OriginalGameOptionsPage.CancelKey,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.UpSuffix,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.DownSuffix,
@@ -1765,7 +1769,7 @@ public class OriginalOptionsTests
                 OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.SpyglassScaleKey,
                 OriginalGameOptionsPage.BracketScaleKey,
                 OriginalGameOptionsPage.KeepCameraZoomKey, OriginalGameOptionsPage.FlagMarksKey, OriginalGameOptionsPage.ReduceFlashingKey,
-                OriginalGameOptionsPage.ModFolderKey,
+                OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.ModFolderKey,
                 OriginalGameOptionsPage.AcceptKey, OriginalGameOptionsPage.CancelKey,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.UpSuffix,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.DownSuffix,

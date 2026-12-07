@@ -448,6 +448,12 @@ hook: `Flight/Weapons/Projectile.cs` reads `Active` as it lights a muzzle flash 
 `Mech3/Anim/LightChannel.cs` as it submits a gun hit's `gunhit_lt`, so none of them reaches a cloud's glow either. The
 GAME OPTIONS page shows it as the Reduce Flashing checkbox under Flag Markers.
 
+## src/Utils/HeadTrackingSetting.cs
+The Head Tracking option: `off` or `on`. It resolves as `ReduceFlashingSetting` does: `--head-tracking=`, the saved
+`headTracking` word, the `headLook.tracking` key, then `off`. It also names `headLook.trackingPort` (4242), the loopback port
+`Flight/Camera/OpentrackReceiver.cs` binds. It has no live-apply hook: the cockpit head reads `Active` every frame through
+`OpentrackReceiver.SharedAim`. The GAME OPTIONS page shows it as the Head Tracking checkbox under Reduce Flashing.
+
 ## src/Utils/ShadowDistanceSetting.cs
 How far the Enhanced sun casts: `normal` (the zone's shadow distance, where its haze begins), `far` (1.5 times it) or `extreme`
 (2 times it). It resolves as `VegetationModelsSetting` does: `--shadow-distance=`, the saved `shadowDistance` word, the
