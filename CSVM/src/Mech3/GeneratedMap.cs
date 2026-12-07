@@ -141,8 +141,7 @@ public static class GeneratedMap
     /// False, with the reason logged, when there is no tile set or no renderer.</summary>
     public static bool Dump(string biome, int seed, string path, bool coast = false, IReadOnlyList<TileSolver.Pin>? pins = null)
     {
-        var tiles = SeamTiles.Load(biome);
-        if (GeneratedWorld.Solve(tiles, seed, pins, coast) is not { } grid || Ensure(tiles!, grid) is not { } file)
+        if (MapOf(biome, seed, coast, pins) is not { File: var file })
         {
             Log.Error("world", $"--dump-generated-map: no map for {biome}{(coast ? GeneratedWorld.CoastSuffix : "")} seed {seed}");
             return false;
@@ -153,6 +152,16 @@ public static class GeneratedMap
         File.Copy(file, target, overwrite: true);
         Log.Info("world", $"--dump-generated-map: wrote {target}");
         return true;
+    }
+
+    /// <summary>The map of <paramref name="biome"/> solved for any <paramref name="seed"/> (with the sea when
+    /// <paramref name="coast"/>, round <paramref name="pins"/>): its cached file and the world window it covers. The window
+    /// is the grid's own (<see cref="ExtentOf(GeneratedWorld.Grid)"/>). A world point lands on <see cref="MapPixel(Rect2, float, float, int)"/>.
+    /// Null, logged, with no tile set or no renderer. ⚠ As <see cref="Ensure"/>, only from a frame or a deferred call.</summary>
+    public static (string File, Rect2 Extent)? MapOf(string biome, int seed, bool coast = false, IReadOnlyList<TileSolver.Pin>? pins = null)
+    {
+        var tiles = SeamTiles.Load(biome);
+        return GeneratedWorld.Solve(tiles, seed, pins, coast) is { } grid && Ensure(tiles!, grid) is { } file ? (file, ExtentOf(grid)) : null;
     }
 
     /// <summary>The cached map file of <paramref name="grid"/>, rendering and assembling what the cache lacks. Null,

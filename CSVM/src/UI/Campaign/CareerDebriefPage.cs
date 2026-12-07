@@ -352,19 +352,27 @@ public sealed class CareerDebriefPage
         }
 
         int index = report.Plane > gone ? report.Plane - 1 : report.Plane;
-        var plane = _state.Planes[index];
-        yield return string.Create(CultureInfo.InvariantCulture, $"{plane.Build.Name}: {report.Kills} kill(s), armour lost {report.ZoneDamage.Sum()}");
-        if (!report.Crashed && report.PartsHit != PlaneParts.None)
+        if (index < 0)
         {
-            yield return "    " + report.PartsHit.ToString().Replace("Gun", "gun ", StringComparison.Ordinal).Replace("Engine", "engine", StringComparison.Ordinal) + " hit";
+            // B14: a loan is no hangar plane, so it has no repair line.
+            yield return string.Create(CultureInfo.InvariantCulture, $"Loaned plane: {report.Kills} kill(s), armour lost {report.ZoneDamage.Sum()}");
         }
+        else
+        {
+            var plane = _state.Planes[index];
+            yield return string.Create(CultureInfo.InvariantCulture, $"{plane.Build.Name}: {report.Kills} kill(s), armour lost {report.ZoneDamage.Sum()}");
+            if (!report.Crashed && report.PartsHit != PlaneParts.None)
+            {
+                yield return "    " + report.PartsHit.ToString().Replace("Gun", "gun ", StringComparison.Ordinal).Replace("Engine", "engine", StringComparison.Ordinal) + " hit";
+            }
 
-        // A wreck has every part damaged, so its fate stands in for the list.
-        string fate = report.Crashed ? "a wreck, " : string.Empty;
-        var (cost, hours) = _state.Workshop.ShopQuote(index);
-        string queued = _state.Workshop.QueuedForRepair(index) ? ", queued" : string.Empty;
-        yield return !plane.NeedsRepair ? "    nothing to repair"
-            : string.Create(CultureInfo.InvariantCulture, $"    {fate}repair {Money(cost)}, {hours} h{queued}");
+            // A wreck has every part damaged, so its fate stands in for the list.
+            string fate = report.Crashed ? "a wreck, " : string.Empty;
+            var (cost, hours) = _state.Workshop.ShopQuote(index);
+            string queued = _state.Workshop.QueuedForRepair(index) ? ", queued" : string.Empty;
+            yield return !plane.NeedsRepair ? "    nothing to repair"
+                : string.Create(CultureInfo.InvariantCulture, $"    {fate}repair {Money(cost)}, {hours} h{queued}");
+        }
         foreach (var injury in _outcome.Injuries.Where(i => i.Member.Id == report.Pilot))
         {
             yield return "    " + InjuryLine(injury);

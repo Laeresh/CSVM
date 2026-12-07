@@ -245,6 +245,26 @@ public class OriginalCareerTests
     }
 
     [Fact]
+    public void ADraftWithALoanSeat_ReadsTheLoansBuild_WhereAGangPlaneWouldBe()
+    {
+        // C21: the flight check's helpers read a loan seat's build from the loans, not the hangar (a negative plane crashed them).
+        Bridge(out var career);
+        Assert.True(career.Accept(career.Current!.Voyage.Board.Offers[0].Id));
+        var stock = Flight.Weapons.StockLoadouts.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "stock_loadouts.json"));
+        var loans = new CustomPlaneDef?[] { null, SortieOrder.Loan("Fury", stock) };
+        var draft = new CareerSortieDraft(career, null, null, _ => 0, loans: loans);
+        Assert.Equal(2, draft.Seats);
+        Assert.Equal(SortieOrder.LoanPlane(1), draft.Picks[1].Plane);
+        Assert.Same(loans[1], draft.BuildOf(draft.Picks[1].Plane));
+        Assert.NotEmpty(draft.LoadRows(1));
+        Assert.False(draft.CanSeatPlane(draft.Picks[1].Plane));
+        var order = draft.Order(out string? refusal);
+        Assert.True(order != null, refusal);
+        Assert.Same(loans[1], order!.Seats[1].Loan);
+        _ = draft.RearmLines(_ => true);
+    }
+
+    [Fact]
     public void TheDebrief_WordsEachCrashInjury()
     {
         var shell = Bridge(out var career);

@@ -106,6 +106,20 @@ internal sealed class CareerClipboard<TSheet>
         layers.Lines.Add(new BoardLine(count, WritingX, y + 2f, WritingWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
     }
 
+    /// <summary>The board, the sheet beneath, the top sheet in the <paramref name="sheetSlot"/> art and the clip, as one page of
+    /// <paramref name="layers"/>. No sheet is held: a still clipboard, as the scenario editor lays one.</summary>
+    public static void LayBoard(BoardLayers layers, string sheetSlot = "sheet_blank")
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        float sheetX = Sheet.X - SheetMargin, sheetY = Sheet.Y - SheetMargin;
+        var board = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        board.Pictures.Add(Picture("clipboard", CareerSortiePage.Document.X - BoardMargin, CareerSortiePage.Document.Y - BoardMargin, 443f, 517f));
+        board.Pictures.Add(Picture("sheet_blank", sheetX + Beneath, sheetY + Beneath, 392f, 450f));
+        board.Pictures.Add(Picture(sheetSlot, sheetX, sheetY, 392f, 450f));
+        board.Pictures.Add(Clip());
+        layers.AddPage(board, 0f);
+    }
+
     /// <summary>Lifts the top sheet to <paramref name="sheet"/> for <paramref name="subject"/>: the top sheet turns up over the clip.</summary>
     public void Lift(TSheet sheet, int subject)
     {
@@ -145,14 +159,7 @@ internal sealed class CareerClipboard<TSheet>
     /// over it with <see cref="BoardLayers.AddPage"/>, so its fills draw over the paper.</summary>
     public BoardLayers Compose(BoardLayers layers, string sheetSlot = "sheet_blank")
     {
-        ArgumentNullException.ThrowIfNull(layers);
-        float sheetX = Sheet.X - SheetMargin, sheetY = Sheet.Y - SheetMargin;
-        var board = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
-        board.Pictures.Add(Picture("clipboard", CareerSortiePage.Document.X - BoardMargin, CareerSortiePage.Document.Y - BoardMargin, 443f, 517f));
-        board.Pictures.Add(Picture("sheet_blank", sheetX + Beneath, sheetY + Beneath, 392f, 450f));
-        board.Pictures.Add(Picture(sheetSlot, sheetX, sheetY, 392f, 450f));
-        board.Pictures.Add(Clip());
-        layers.AddPage(board, 0f);
+        LayBoard(layers, sheetSlot);
         _under = Lifted ? sheetSlot : _under;
         return new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
     }

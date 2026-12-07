@@ -187,6 +187,71 @@ public class SortieOrderTests
         Assert.Equal(new[] { 3, 0, 1, 2 }, SortieOrder.DefaultPlanes(career, SortieOrder.MaxSeats));
     }
 
+    [Fact]
+    public void AScenarioFliesExactlyItsSeats_AFixedPlaneOnLoan()
+    {
+        var career = Career(Warhawk("A"), Warhawk("B"), Warhawk("C"));
+        var scenario = Seated("Fury", new string?[] { null });
+        var loans = SortieOrder.Loans(scenario, null)!;
+        Assert.Equal(new[] { "Fury", null }, loans.Select(l => l?.Name));
+        Assert.Null(SortieOrder.Loans(Seated("Spitfire"), null));
+
+        Assert.Equal("This sortie flies 2 seats", Refusal(career, loans, SeatPick.Slug(0)));
+        Assert.Equal("This sortie flies 2 seats", Refusal(career, loans, Crewed(career, SeatPick.Slug(0), SeatPick.Slug(1), SeatPick.Slug(2))));
+
+        // The loan seat's pick names no plane, and the gang plane the captain does not fly stays a spare.
+        var order = SortieOrder.Create(career, Crewed(career, SeatPick.Slug(-1), SeatPick.Slug(1)), Cluster, out string? refusal, loans: loans)!;
+        Assert.Null(refusal);
+        Assert.Equal(new[] { SortieOrder.LoanPlane(0), 1 }, order.Seats.Select(s => s.Plane));
+        Assert.Same(loans[0], order.Seats[0].Loan);
+        Assert.Equal(new[] { 0, 2 }, order.Spares.Select(s => s.Plane));
+        var seat = CareerSorties.SortieOf(order, career).Seats![0];
+        Assert.Equal((SortieOrder.LoanPlane(0), "Fury", 0), (seat.Plane, seat.Build.Name, seat.ZoneDamage.Sum()));
+
+        // The open seat's plane is still checked; a preset passes no loans and seats as before.
+        career.Planes[1].Wreck();
+        Assert.Contains("grounded", Refusal(career, loans, Crewed(career, SeatPick.Slug(-1), SeatPick.Slug(1))));
+        Assert.NotNull(SortieOrder.Create(career, Crewed(career, SeatPick.Slug(0), SeatPick.Slug(2)), Cluster, out _));
+    }
+
+    [Fact]
+    public void ALoanLostOrDamaged_CostsTheGangNothing_ItsPilotStillCredited()
+    {
+        CareerState Flown(bool loan)
+        {
+            var career = Career(Warhawk("A"), Warhawk("B"));
+            var pilot = career.Hands.Crew.First(c => c.IsPilot);
+            var result = new SortieResult { PrimaryMet = true, Ferried = true, Planes = { new PlaneReport { Plane = 0, Pilot = career.Hands.Captain.Id } } };
+            if (loan)
+            {
+                result.Planes.Add(new PlaneReport
+                {
+                    Plane = SortieOrder.LoanPlane(1), Pilot = pilot.Id, Crashed = true, Injury = InjuryOutcome.Unhurt, Kills = 2,
+                    ZoneDamage = new[] { 3, 3, 3, 3 }, PartsHit = PlaneParts.Engine,
+                });
+            }
+
+            Assert.Empty(career.CompleteSortie(result).Wrecked);
+            return career;
+        }
+
+        var (without, with) = (Flown(false), Flown(true));
+        Assert.Equal(without.Ledger.Cash, with.Ledger.Cash);
+        Assert.Equal(without.Planes.Select(p => (p.Sorties, p.Kills, p.NeedsRepair, p.CanFly)), with.Planes.Select(p => (p.Sorties, p.Kills, p.NeedsRepair, p.CanFly)));
+        Assert.Equal(without.LastPairing, with.LastPairing);
+        Assert.Equal(2, with.Hands.Crew.First(c => c.IsPilot).Kills);
+    }
+
+    private static Scenario Seated(string? captain, params string?[] wingmen) => new(
+        "Seats", "C1", null, JobType.Patrol, string.Empty, ScenarioPlacement.Generated, captain, wingmen, Array.Empty<ScenarioMarker>(),
+        Array.Empty<ScenarioFlight>(), ReserveTrigger.HalfFirstWaveDown, null, null, Array.Empty<ScenarioFlight>(), null, null);
+
+    private static string? Refusal(CareerState career, System.Collections.Generic.IReadOnlyList<CustomPlaneDef?> loans, params SeatPick[] picks)
+    {
+        Assert.Null(SortieOrder.Create(career, picks, Cluster, out string? refusal, loans: loans));
+        return refusal;
+    }
+
     private static string? Refusal(CareerState career, params SeatPick[] picks)
     {
         Assert.Null(SortieOrder.Create(career, picks, Cluster, out string? refusal));

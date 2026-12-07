@@ -422,7 +422,7 @@ internal sealed class CareerSortieHost
             return null;
         }
 
-        var captain = _sortie.State.Planes[order.Seats[0].Plane].FlownBuild();
+        var captain = order.Seats[0].Loan ?? _sortie.State.Planes[order.Seats[0].Plane].FlownBuild();
         var seat = new MenuSeatChoice(StockAirframes.Node(captain.Airframe), _captainPads(), order.Seats[0].Fit(), captain);
         if (_sortie.Story is { } story)
         {

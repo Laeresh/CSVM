@@ -108,7 +108,7 @@ public sealed class Market
     /// at <see cref="PackageBuyPrice"/> (<see cref="RackBuyPrice"/>). Slug is never bought. A line the shelf or
     /// the cash left after the lines before it cannot cover whole names why and is not bought. Empty under <see cref="RearmRefusal"/>.
     /// </summary>
-    public IReadOnlyList<RearmLine> RearmLines(IReadOnlyList<SeatPick> seats, Func<string, int> cluster)
+    public IReadOnlyList<RearmLine> RearmLines(IReadOnlyList<SeatPick> seats, Func<string, int> cluster, IReadOnlyList<CustomPlaneDef?>? loans = null)
     {
         ArgumentNullException.ThrowIfNull(seats);
         ArgumentNullException.ThrowIfNull(cluster);
@@ -120,7 +120,7 @@ public sealed class Market
 
         var shelf = _career.Voyage.Shelf;
         int cash = _career.Ledger.Cash;
-        foreach (var want in seats.SelectMany(s => Claims(s, cluster)).GroupBy(w => (w.Line, w.Rocket), w => w.Count))
+        foreach (var want in seats.SelectMany(s => Claims(s, cluster, loans)).GroupBy(w => (w.Line, w.Rocket), w => w.Count))
         {
             var (line, rocket) = want.Key;
             int lacking = want.Sum() - (line is { } held ? Hold.RoundsOf(held) : Hold.RocketsOf(rocket!));
@@ -143,9 +143,9 @@ public sealed class Market
 
     /// <summary>REARM: buys each <see cref="RearmLines"/> line that names no shortfall through <see cref="BuyRounds"/> or
     /// <see cref="BuyRockets"/>, so price, ledger line and shelf are the Market tab's. Returns the lines.</summary>
-    public IReadOnlyList<RearmLine> Rearm(IReadOnlyList<SeatPick> seats, Func<string, int> cluster)
+    public IReadOnlyList<RearmLine> Rearm(IReadOnlyList<SeatPick> seats, Func<string, int> cluster, IReadOnlyList<CustomPlaneDef?>? loans = null)
     {
-        var lines = RearmLines(seats, cluster);
+        var lines = RearmLines(seats, cluster, loans);
         foreach (var line in lines.Where(l => l.Short == null))
         {
             _ = line.Rounds is { } rounds ? BuyRounds(rounds, line.Packages) : BuyRockets(line.Rocket!, line.Packages);
@@ -437,9 +437,10 @@ public sealed class Market
         FormattableString.Invariant($"{count} x engine {engine.Id}, size {engine.Size}{(engine.Damaged ? ", damaged" : string.Empty)}");
 
     // One seat's specialist claims on the hold as SortieOrder.Create makes them: each gun group's full load, each pylon's rack.
-    private IEnumerable<(AmmoLine? Line, string? Rocket, int Count)> Claims(SeatPick seat, Func<string, int> cluster)
+    // A loan seat's build is its loan's, not a hangar plane's.
+    private IEnumerable<(AmmoLine? Line, string? Rocket, int Count)> Claims(SeatPick seat, Func<string, int> cluster, IReadOnlyList<CustomPlaneDef?>? loans)
     {
-        var build = _career.Planes[seat.Plane].Build;
+        var build = seat.Plane >= 0 ? _career.Planes[seat.Plane].Build : loans![SortieOrder.LoanSeat(seat.Plane)]!;
         for (int g = 0; g < seat.Guns.Count && g < CustomPlaneDef.GunSlots; g++)
         {
             if (seat.Guns[g] != AmmoKind.Slug && build.Guns[g].Calibre is { } calibre)
