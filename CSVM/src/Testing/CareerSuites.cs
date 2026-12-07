@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Bindings;
@@ -56,6 +56,7 @@ internal static class CareerSuites
     // A threat 1 C3 rescue, the board's first offer on ContractBoard.RescueStream, and the plains world it is flown over too.
     private const ulong RescueSeed = 42;
     private const string RescueStage = "generated:plains,1";
+    private const string AppalachiaRescueStage = "generated:appalachia,1";
 
     // F51: a threat 3 Kingdom of Hawaii patrol on C3 turned on its rival nation, the British.
     private const ulong RivalNationSeed = 360;
@@ -469,7 +470,8 @@ internal static class CareerSuites
     }
 
     [Suite("career-rescue",
-        "the --career-seed=42 rescue on C3 and the same contract over the plains world 1 (--stage=generated:plains,1) hold the pickup inert until the "
+        "the --career-seed=42 rescue on C3 and the same contract over the plains world 1 (--stage=generated:plains,1) and the Appalachia world 1 "
+        + "(--stage=generated:appalachia,1) hold the pickup inert until the "
         + "site is reached. It then comes in on the take-off run's path follower, its approach clear of the built ground, stops on the site's ground "
         + "for its wait, takes off and is handed to its pilot, and its leaving the area wins the rescue with every objective stamped MET. On three "
         + "more C3 flights the pickup shot down loses it, so does the captain shot down, and so does a ground that holds no pickup path")]
@@ -483,6 +485,9 @@ internal static class CareerSuites
         string plains = BiomeProfile.Named("plains")!.Chapter;
         ctx.RequireData(ctx.ChapterGamez(plains), $"{plains}'s world");
         FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.None), chapter: plains, stage: RescueStage);
+        string appalachia = BiomeProfile.Named("appalachia")!.Chapter;
+        ctx.RequireData(ctx.ChapterGamez(appalachia), $"{appalachia}'s world");
+        FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.None), chapter: appalachia, stage: AppalachiaRescueStage);
     }
 
     [Suite("career-rival-nation",
@@ -4550,6 +4555,7 @@ internal static class CareerSuites
         }
 
         var touch = career.Site.Ground?.Sample(path[2].X, path[2].Z)?.Height;
+        ctx.Note($"the pickup's site {spot.X:0},{spot.Z:0}: its path {string.Join(" > ", path.Select(p => $"({p.X:0},{p.Y:0},{p.Z:0})"))}, clear by {under:0.0} m");
         ctx.Check(under > -0.5f && touch is { } down && Mathf.Abs(path[2].Y - down) < 0.01f,
             $"its approach from {path[0].Y - path[2].Y:0} m over touchdown clears the ground by at least {under:0.0} m and touches down on it, heading {career.Mission.Pickup?.HeadingDeg:0}");
         if (lose == Lose.Pickup)

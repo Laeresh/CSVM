@@ -2572,7 +2572,8 @@ it, and flies Bluefield's cargo raid among its `LowHullSorties`.
 ## G19 ◐ The Bluefield port, and every career job flown
 
 **Partly landed: Bluefield is a port and Coal a trade good, and every C2 job from its board and both
-base defences build and end won over world seeds 1 and 2; Rescue is not flown to its pick-up.**
+base defences build and end won over world seeds 1 and 2; Rescue is flown to a win over world seed 1.
+What stays open is listed below.**
 - **The port.** `career_ports.json` carries `bluefield` as its last row: world C2, biome `appalachia`,
   region Manhattan, 37.27 N 81.22 W, no shipyard, lawful, place name "the Pocahontas coalfield"; Medicine
   and Machine Parts dear, Coal and Liquor cheap.
@@ -2626,6 +2627,11 @@ base defences build and end won over world seeds 1 and 2; Rescue is not flown to
 - Bluefield's board offers every job C2 can fly: Patrol, Strike, Bounty, Duel, Client Defence, Zeppelin
   Assault, Cargo Raid, Escort, Ground Defence, Recon, Smuggling and Rescue. Each of the first eleven
   and both base defences builds its world over this biome and ends won on world seeds 1 and 2.
+- **Rescue flown.** `career-rescue` (release tier) flies the `--career-seed=42` rescue over
+  `--stage=generated:appalachia,1` as it does over plains world 1, and it wins. The site is the pad at
+  (-7936, -512), the same place plains world 1 names; the pickup comes in from (-7491, 483, -67), 120 m
+  over touchdown, descends north-west to the ground at 363 m, rolls about 300 m to its stop, waits,
+  takes off and is handed to its pilot. The flight adds about 70 s to the suite (29 s to 99 s alone).
 - A sortie far from the mooring builds no gang zeppelin, so it ends at the map's edge, up to about
   8 km from the fight here.
 - The new Nation row grew the nation employer pool and every gang's enemy list, so first-offer draws
@@ -2648,7 +2654,6 @@ generated-world and career classes with `ValleyLaneTests` (47) pass, and no game
 
 **Open.**
 
-- Rescue is not flown to a win: the probe reaches its waypoint but does not land the pickup.
 - A probe captain with no hands loses where a player would not, and those runs are not counted: held
   inert for 120 s it lets a ground defence's raiders take the site, released by a prize's crane it glides
   into a ridge, and flying to the edge after a cargo raid it is shot down by the last enemy.
