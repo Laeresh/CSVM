@@ -149,12 +149,12 @@ public static class UniqueContracts
     /// <summary><paramref name="spec"/>, generated for <paramref name="contract"/>'s job, flying its preset's scenario (<see cref="ScenarioOf(InstantActionPreset)"/>,
     /// <see cref="ScenarioMission.Fly"/>) or its own (<see cref="ScenarioOf(Contract)"/>). Any other contract, an ace's duel, which names no wave,
     /// and a scenario edited or removed since its offer keep the spec as generated.</summary>
-    public static MissionSpec Fly(MissionSpec spec, Contract contract, CareerTunes tunes)
+    public static MissionSpec Fly(MissionSpec spec, Contract contract, CareerTunes tunes, SiteCatalogue? catalogue = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(contract);
         return PresetOf(contract) is { } preset ? ScenarioMission.Fly(spec, ScenarioOf(preset), tunes)
-            : ScenarioOf(contract) is { } scenario ? ScenarioMission.Fly(spec, scenario, tunes) : spec;
+            : ScenarioOf(contract) is { } scenario ? ScenarioMission.Fly(spec, scenario, tunes, catalogue) : spec;
     }
 
     /// <summary><paramref name="spec"/>, an exhibition, with the studio's two camera autogyros (<see cref="MissionGenerator.WithCameraPlane"/>),

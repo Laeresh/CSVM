@@ -198,7 +198,7 @@ public static class MissionGenerator
             JobType.AirRace => null,
             JobType.Rescue => Rescue(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
-        }) is { } spec ? Cleared((scenario != null ? ScenarioMission.Fly(spec, scenario, tunes) : UniqueContracts.Fly(spec, contract, tunes)) with { Event = contract.Event, Preset = contract.Preset }) : null;
+        }) is { } spec ? Cleared((scenario != null ? ScenarioMission.Fly(spec, scenario, tunes, catalogue) : UniqueContracts.Fly(spec, contract, tunes, catalogue)) with { Event = contract.Event, Preset = contract.Preset }) : null;
 
         // A placed scenario moves the start, so the flown spec's launch is the one cleared.
         MissionSpec Cleared(MissionSpec flown) => ClearSpawns(flown, flown.PlayerStart, flown.PlayerHeadingDeg, tunes);
@@ -586,6 +586,37 @@ public static class MissionGenerator
         return own.Count > 0 ? own : Enumerable.Range(0, HangarEconomy.Airframes.Length).Where(id => HangarEconomy.Airframes[id].Availability <= reach).ToList();
     }
 
+    // The first wave in its bought order over the legs from start through route, the first leg's group the leading share. A
+    // group waits LegPlace along its leg, on that leg's index, and the rest of the enemies stay as placed.
+    internal static List<EnemyFlight> OnLegs(IReadOnlyList<EnemyFlight> placed, Vector3 start, IReadOnlyList<Vector3> route, CareerTunes tunes)
+    {
+        int n = route.Count;
+        int Share(int total, int leg) => (total / n) + (leg < total % n ? 1 : 0);
+        var enemies = placed.ToList();
+        var first = Enumerable.Range(0, enemies.Count).Where(i => enemies[i].Wave == EnemyWave.Initial).ToList();
+        int next = 0;
+        for (int k = 0; k < n; k++)
+        {
+            var from = k == 0 ? start : route[k - 1];
+            var leg = Flat(route[k] - from);
+            float length = leg.Length();
+            var dir = leg / length;
+            // The first leg's group is live from the start, so it stands no nearer the launch than the clearance.
+            float place = k == 0 ? Math.Clamp(tunes.LegPlace * length, Math.Min(tunes.SpawnClearance, length), length) : tunes.LegPlace * length;
+            int group = Share(first.Count, k);
+            for (int j = 0; j < group; j++)
+            {
+                // Abreast across the leg, 200 m apart, nosed back along it at the oncoming flight.
+                int index = first[next++];
+                var at = Flat(from) + (dir * place) + (new Vector3(-dir.Z, 0f, dir.X) * (200f * (j - ((group - 1) / 2f))));
+                at.Y = Mathf.Max(Mathf.Lerp(from.Y, route[k].Y, place / length), tunes.MinStartAltitude);
+                enemies[index] = enemies[index] with { Position = at, HeadingDeg = HeadingTo(at, from), Route = null, Leg = k };
+            }
+        }
+
+        return enemies;
+    }
+
     /// <summary>A reserve plane, coming in from the side opposite the flight's start at <paramref name="bearing"/> from <paramref name="centre"/>.</summary>
     internal static EnemyFlight Reserve(int airframe, SkillTier skill, int value, Vector3 centre, float bearing, CareerTunes tunes)
     {
@@ -860,37 +891,6 @@ public static class MissionGenerator
         }
 
         return Spec(contract, centre, start, heading, wingmen, route.Net, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed, budget, tunes);
-    }
-
-    // The first wave in its bought order over the legs from start through route, the first leg's group the leading share. A
-    // group waits LegPlace along its leg, on that leg's index, and the rest of the enemies stay as placed.
-    private static List<EnemyFlight> OnLegs(IReadOnlyList<EnemyFlight> placed, Vector3 start, IReadOnlyList<Vector3> route, CareerTunes tunes)
-    {
-        int n = route.Count;
-        int Share(int total, int leg) => (total / n) + (leg < total % n ? 1 : 0);
-        var enemies = placed.ToList();
-        var first = Enumerable.Range(0, enemies.Count).Where(i => enemies[i].Wave == EnemyWave.Initial).ToList();
-        int next = 0;
-        for (int k = 0; k < n; k++)
-        {
-            var from = k == 0 ? start : route[k - 1];
-            var leg = Flat(route[k] - from);
-            float length = leg.Length();
-            var dir = leg / length;
-            // The first leg's group is live from the start, so it stands no nearer the launch than the clearance.
-            float place = k == 0 ? Math.Clamp(tunes.LegPlace * length, Math.Min(tunes.SpawnClearance, length), length) : tunes.LegPlace * length;
-            int group = Share(first.Count, k);
-            for (int j = 0; j < group; j++)
-            {
-                // Abreast across the leg, 200 m apart, nosed back along it at the oncoming flight.
-                int index = first[next++];
-                var at = Flat(from) + (dir * place) + (new Vector3(-dir.Z, 0f, dir.X) * (200f * (j - ((group - 1) / 2f))));
-                at.Y = Mathf.Max(Mathf.Lerp(from.Y, route[k].Y, place / length), tunes.MinStartAltitude);
-                enemies[index] = enemies[index] with { Position = at, HeadingDeg = HeadingTo(at, from), Route = null, Leg = k };
-            }
-        }
-
-        return enemies;
     }
 
     // ReconCheckpoints checkpoints (Checkpoints). Flak is shared over the checkpoints and the air over their nets. Every

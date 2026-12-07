@@ -90,6 +90,10 @@ public sealed class SiteCatalogue
         Cargo = CargoOf(zeppelins) ?? Assault;
     }
 
+    /// <summary>The ground targets a scenario's target or asset marker may name, the generator's dumps then its flak battery. The
+    /// placer stands each on ground that fits (<see cref="GroundPlacer"/>).</summary>
+    public static IReadOnlyList<string> TargetIds { get; } = MissionGenerator.TargetPrefabs.Append(MissionGenerator.FlakPrefab).ToArray();
+
     public IReadOnlyList<RouteSite> Routes { get; }
 
     public IReadOnlyList<GroundCandidate> GroundCandidates { get; }

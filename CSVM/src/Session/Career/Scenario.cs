@@ -33,8 +33,10 @@ public enum ScenarioMarkerKind
 /// <summary>A reading of a scenario file: the scenario, or null and every reason it was refused.</summary>
 public readonly record struct ScenarioRead(Scenario? Scenario, IReadOnlyList<string> Reasons);
 
-/// <summary>One placed marker: its kind and its world position in metres, Godot axes.</summary>
-public sealed record ScenarioMarker(ScenarioMarkerKind Kind, double X, double Z);
+/// <summary>One placed marker: its kind and its world position in metres, Godot axes. A target or asset names its
+/// <see cref="SiteCatalogue.TargetIds"/> id, null for the first. A start or entry may carry a compass heading (0 north, -Z; 90 east, +X).
+/// It may carry a height in metres over the world's zero, null for the builder's. An entry names the wave it brings in, null for wave 1.</summary>
+public sealed record ScenarioMarker(ScenarioMarkerKind Kind, double X, double Z, string? Id = null, int? Heading = null, int? Height = null, int? Wave = null);
 
 /// <summary>A zeppelin in a scenario's air: an enemy hull's <see cref="Scenario.ZeppelinTypes"/> type, and where it
 /// starts, null for the generator's place.</summary>
@@ -84,6 +86,9 @@ public sealed record Scenario(
     /// <summary>The longest <see cref="DelaySeconds"/>, and the furthest a position lies from the origin on either axis, in metres.</summary>
     public const int MaxDelaySeconds = 3600, MaxCoordinate = 100_000;
 
+    /// <summary>The lowest and highest a start or entry marker's height may be, in metres over the world's zero.</summary>
+    public const int MinHeight = 50, MaxHeight = 5000;
+
     /// <summary>The jobs a scenario may fly: every board job but the air race and the rescue.</summary>
     public static readonly IReadOnlyList<JobType> Jobs = new[]
     {
@@ -101,6 +106,19 @@ public sealed record Scenario(
 
     /// <summary>The worlds a scenario may name: every chapter, then every generated biome.</summary>
     public static IReadOnlyList<string> Maps => ZbdManifest.Chapters.Select(c => c.Chapter).Concat(BiomeProfile.Known).ToList();
+
+    /// <summary>Whether a sortie of <paramref name="job"/> reads markers of <paramref name="kind"/> (<see cref="ScenarioMission.Placed"/>); the
+    /// reader refuses one it does not. Every job reads a start, and every job but the duel an entry.</summary>
+    public static bool Reads(JobType job, ScenarioMarkerKind kind) => kind switch
+    {
+        ScenarioMarkerKind.Start => true,
+        ScenarioMarkerKind.Entry => job != JobType.Duel,
+        ScenarioMarkerKind.Target => job == JobType.Strike,
+        ScenarioMarkerKind.Asset => job == JobType.GroundDefence,
+        ScenarioMarkerKind.Waypoint => job == JobType.Patrol,
+        ScenarioMarkerKind.Checkpoint => job is JobType.Recon or JobType.Smuggling,
+        _ => job == JobType.Smuggling,
+    };
 
     /// <summary>Reads a scenario file. A <c>format</c> other than 1 is the one reason given; otherwise every
     /// fault is named by its path. A key starting with <c>_</c> is prose and skipped; any other unknown key is a fault.
@@ -157,7 +175,7 @@ public sealed record Scenario(
                 ["captainPlane"] = CaptainPlane,
                 ["wingmanSeats"] = new JsonArray(WingmanSeats.Select(p => (JsonNode?)p).ToArray()),
             },
-            ["markers"] = new JsonArray(Markers.Select(m => (JsonNode)new JsonObject { ["kind"] = Lower(m.Kind), ["x"] = m.X, ["z"] = m.Z }).ToArray()),
+            ["markers"] = new JsonArray(Markers.Select(Marker).ToArray()),
             ["enemies"] = new JsonObject
             {
                 ["flights"] = Flights(Enemies),
@@ -210,6 +228,18 @@ public sealed record Scenario(
 
         return (JsonNode)o;
     }).ToArray());
+
+    private static JsonNode Marker(ScenarioMarker m)
+    {
+        var o = new JsonObject { ["kind"] = Lower(m.Kind), ["x"] = m.X, ["z"] = m.Z };
+        (string Key, JsonNode? Value)[] optional = { ("id", m.Id), ("heading", m.Heading), ("height", m.Height), ("wave", m.Wave) };
+        foreach (var (key, value) in optional.Where(p => p.Value != null))
+        {
+            o[key] = value;
+        }
+
+        return o;
+    }
 
     private static JsonObject? Zeppelin(ScenarioZeppelin? z)
     {
@@ -270,7 +300,9 @@ public sealed record Scenario(
                 }
             }
 
+            int faults = Reasons.Count;
             var job = EnumOf(root, "job", string.Empty, Jobs, j => j.ToString(), required: true, JobType.Patrol);
+            bool known = Reasons.Count == faults;
             string briefing = Text(root, "briefing", string.Empty, MaxBriefing, required: false, line: false) ?? string.Empty;
             var placement = EnumOf(root, "placement", string.Empty, Enum.GetValues<ScenarioPlacement>(), Lower, required: false, ScenarioPlacement.Here);
 
@@ -313,6 +345,11 @@ public sealed record Scenario(
                 Keys(al, "allies", "flights", "zeppelin");
                 allies = Flights(al, "allies");
                 allyZeppelin = Zeppelin(al, "zeppelin", "allies");
+            }
+
+            if (known)
+            {
+                Markers(markers, job, enemies);
             }
 
             // The captain alone against the ace (the career's duel seats no wingman).
@@ -528,9 +565,50 @@ public sealed record Scenario(
                 return new ScenarioMarker(ScenarioMarkerKind.Start, 0, 0);
             }
 
-            Keys(e, path, "kind", "x", "z");
             var kind = EnumOf(e, "kind", path, Enum.GetValues<ScenarioMarkerKind>(), Lower, required: true, ScenarioMarkerKind.Start);
-            return new ScenarioMarker(kind, Coordinate(e, "x", path), Coordinate(e, "z", path));
+            bool building = kind is ScenarioMarkerKind.Target or ScenarioMarkerKind.Asset, spawn = kind is ScenarioMarkerKind.Start or ScenarioMarkerKind.Entry;
+            Keys(e, path, new[] { "kind", "x", "z" }.Concat(building ? new[] { "id" } : spawn ? new[] { "heading", "height" } : Array.Empty<string>())
+                .Concat(kind == ScenarioMarkerKind.Entry ? new[] { "wave" } : Array.Empty<string>()).ToArray());
+            string? id = building ? Text(e, "id", path, 40, required: false, line: true) : null;
+            if (id != null && !SiteCatalogue.TargetIds.Contains(id))
+            {
+                Fault(Path(path, "id"), $"unknown target id {Quote(id)}");
+            }
+
+            return new ScenarioMarker(kind, Coordinate(e, "x", path), Coordinate(e, "z", path), id,
+                spawn ? Int(e, "heading", path, 0, 359, required: false) : null, spawn ? Int(e, "height", path, MinHeight, MaxHeight, required: false) : null,
+                kind == ScenarioMarkerKind.Entry ? Int(e, "wave", path, 1, MaxWave, required: false) : null);
+        }
+
+        // Only what the job reads (Reads); one start, one drop, and one entry a wave that some flight flies. A placed strike
+        // needs one target that is not flak, which DestroyTargets counts.
+        private void Markers(IReadOnlyList<ScenarioMarker> markers, JobType job, IReadOnlyList<ScenarioFlight> enemies)
+        {
+            var waves = enemies.Count > 0 ? enemies.Select(f => f.Wave).ToHashSet() : new HashSet<int> { 1, 2 };
+            var seen = new HashSet<(ScenarioMarkerKind, int)>();
+            for (int i = 0; i < markers.Count; i++)
+            {
+                var m = markers[i];
+                int wave = m.Wave ?? 1;
+                if (!Reads(job, m.Kind))
+                {
+                    Fault($"markers[{i}]", $"a {job} reads no {Lower(m.Kind)} marker");
+                }
+                else if ((m.Kind is ScenarioMarkerKind.Start or ScenarioMarkerKind.Drop or ScenarioMarkerKind.Entry) && !seen.Add((m.Kind, wave)))
+                {
+                    Fault($"markers[{i}]", m.Kind == ScenarioMarkerKind.Entry ? $"a second entry for wave {wave}" : $"a second {Lower(m.Kind)} marker");
+                }
+                else if (m.Kind == ScenarioMarkerKind.Entry && !waves.Contains(wave))
+                {
+                    Fault(Path($"markers[{i}]", "wave"), $"no enemy flight flies wave {wave}");
+                }
+            }
+
+            var targets = markers.Where(m => m.Kind == ScenarioMarkerKind.Target).ToList();
+            if (job == JobType.Strike && targets.Count > 0 && targets.All(m => m.Id == MissionGenerator.FlakPrefab))
+            {
+                Fault("markers", "a strike's placed targets need one that is not flak");
+            }
         }
 
         private List<ScenarioFlight> Flights(JsonElement side, string parent) =>

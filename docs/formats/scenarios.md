@@ -45,8 +45,9 @@ One JSON object, UTF-8, `format: 1`. Keys are spelt with case as below.
   "placement": "here",
   "gang": { "captainPlane": "Fury", "wingmanSeats": [null, "Brigand"] },
   "markers": [
-    { "kind": "start", "x": -6144, "z": 812 },
-    { "kind": "target", "x": -5000, "z": 1200 }
+    { "kind": "start", "x": -6144, "z": 812, "heading": 90, "height": 600 },
+    { "kind": "target", "x": -5000, "z": 1200, "id": "supply_dump" },
+    { "kind": "entry", "x": -9000, "z": 1200, "wave": 2 }
   ],
   "enemies": {
     "flights": [
@@ -102,11 +103,39 @@ A plane is one of the eleven stock airframes by its Instant Action name: `Autogy
 
 ### `markers`
 
-Each marker is `{ "kind", "x", "z" }`. `kind` is one of `start` (the player's start), `entry` (the
-enemies' entry), `target` (a ground target), `asset` (a building to defend), `waypoint` (a patrol or
-route point, an exhibition's danger zone), `checkpoint` and `drop` (a recon or smuggling run's).
-`x` and `z` are positions in metres in the remake's world frame, each a finite number
-from -100000 to 100000.
+Each marker is `{ "kind", "x", "z" }` with the optional keys its kind takes. `x` and `z` are
+positions in metres in the remake's world frame, each a finite number from -100000 to 100000. A
+marker is read only with `placement` `here`; the career's generator places whatever no marker gives.
+
+| `kind` | What it places | Jobs that read it | Optional keys |
+|---|---|---|---|
+| `start` | The player's start; at most one. | every job | `heading`, `height` |
+| `entry` | Where a wave of the enemy flights comes in; at most one a wave. | every job but `Duel` | `heading`, `height`, `wave` |
+| `target` | A ground target to destroy. | `Strike` | `id` |
+| `asset` | A building to defend. | `GroundDefence` | `id` |
+| `waypoint` | A route point, flown in file order, each a primary. | `Patrol` | |
+| `checkpoint` | A checkpoint, flown in file order, each a primary. | `Recon`, `Smuggling` | |
+| `drop` | The smuggling run's last checkpoint; at most one. | `Smuggling` | |
+
+| Key | Rule |
+|---|---|
+| `id` | The ground target's id, one of `SiteCatalogue.TargetIds`: `supply_dump`, `flak_battery`. Absent, `supply_dump`. A strike's placed targets need one that is not `flak_battery`. |
+| `heading` | The compass heading flown from the start, a whole number from 0 to 359: 0 is north (-z), 90 east (+x), as the cockpit compass reads. Absent, nosed at the area's centre. |
+| `height` | The altitude in metres over the world's zero, a whole number from 50 to 5000. Absent, the flying height of the nearest route point the career knows on that world. |
+| `wave` | The enemy wave the entry brings in, 1 to 4, a wave some enemy flight flies (1 or 2 with no flight). Absent, 1. |
+
+A marker kind the job does not read, a second `start` or `drop`, and a second `entry` for one wave
+are refused by name. These keys are part of `format: 1`: no scenario had shipped before they came,
+so the format number did not move.
+
+How the career flies them (`ScenarioMission.Placed`): the targets, assets or route points have
+their middle as the area's centre, and whatever the generator placed round its own centre (the
+start, the enemies, a recon's nets and flak) moves with it. An entry's wave stands abreast across
+its line to the centre, 200 m apart; a raid's first wave is still held out for the gang's head
+start. A target or asset on ground that cannot hold a building (water, a slope, the original's
+nodes) is moved by the career's ground placer to the nearest spot that can, within 1000 m, and
+dropped with a log line where there is none. The loader cannot check the ground: the world is not
+built when a scenario loads.
 
 ### `enemies` and `allies`
 
@@ -186,7 +215,8 @@ The format is the scenario editor prototype's (`prototype/scenario-editor`,
 prototype's placeholder lists replaced by the game's tables: the chapters of the install, the
 generated biomes' profiles, and `Mech3.InstantAction`'s airframes and militias. The prototype's
 derived keys (`world.chapter`, `world.biome`, `tasking`, `objectives`) are not part of the file;
-the job and the map give them. Target ids for `target` and `asset` markers, spawn headings and
-heights are not in `format: 1` yet. A flown scenario (`ScenarioMission`) reads only the first `start` marker and the `target` markers;
-the other kinds wait for the builder to read them. The 19 Instant Action presets convert to scenarios at load
+the job and the map give them. The prototype's eight target types were placeholders; a marker's
+`id` names one of the career's own ground targets instead, and its `site` number is not in the
+format (every placed target is the strike's one site). Zeppelins' `at` positions are not read by
+the builder yet. The 19 Instant Action presets convert to scenarios at load
 (`UniqueContracts.ScenarioOf`) and each reads back the same; no preset ships as a file. The reader is `CSVM/src/Session/Career/Scenario.cs`, discovery `ScenarioLibrary.cs` beside it.

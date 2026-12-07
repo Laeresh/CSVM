@@ -16,7 +16,11 @@ public class ScenarioTests
     private static readonly Scenario Full = new(
         "Swan's \"Last\" <b>Stand</b>", "plains", 1357640977, JobType.Strike, "Line one.\nLine two.", ScenarioPlacement.Here,
         "Fury", new string?[] { null, "Brigand" },
-        new[] { new ScenarioMarker(ScenarioMarkerKind.Start, -6144.5, 812), new ScenarioMarker(ScenarioMarkerKind.Target, -5000, 1200.25) },
+        new[]
+        {
+            new ScenarioMarker(ScenarioMarkerKind.Start, -6144.5, 812, Heading: 270, Height: 600), new ScenarioMarker(ScenarioMarkerKind.Target, -5000, 1200.25),
+            new ScenarioMarker(ScenarioMarkerKind.Target, -5100, 1300, MissionGenerator.FlakPrefab), new ScenarioMarker(ScenarioMarkerKind.Entry, -8000, 0, Heading: 90, Height: 900, Wave: 2),
+        },
         new[]
         {
             new ScenarioFlight("Kestrel", 4, "Medusa", 1, SkillTier.Veteran, null),
@@ -69,6 +73,23 @@ public class ScenarioTests
         ("job: text expected, number found", o => o["job"] = 3),
         ("gang.wingmanSeats: a duel has no wingmen", o => o["job"] = "Duel"),
         ("allies: a duel has no allies", o => o["job"] = "Duel"),
+
+        // B15: target ids, headings, heights and entry waves, and the marker kinds each job reads.
+        ("markers[1].id: unknown target id \"hangar\"", o => Marker(o, 1)["id"] = "hangar"),
+        ("markers[0].heading: a whole number from 0 to 359 expected", o => Marker(o)["heading"] = 360),
+        ("markers[0].height: a whole number from 50 to 5000 expected", o => Marker(o)["height"] = 49),
+        ("markers[3].height: a whole number from 50 to 5000 expected", o => Marker(o, 3)["height"] = 5001),
+        ("markers[3].wave: a whole number from 1 to 4 expected", o => Marker(o, 3)["wave"] = 5),
+        ("markers[3].wave: no enemy flight flies wave 4", o => Marker(o, 3)["wave"] = 4),
+        ("markers[0].id: unknown key", o => Marker(o)["id"] = "supply_dump"),
+        ("markers[0].wave: unknown key", o => Marker(o)["wave"] = 1),
+        ("markers[1].heading: unknown key", o => Marker(o, 1)["heading"] = 0),
+        ("markers[0]: a Strike reads no waypoint marker", o => o["markers"]![0] = new JsonObject { ["kind"] = "waypoint", ["x"] = 0, ["z"] = 0 }),
+        ("markers[1]: a GroundDefence reads no target marker", o => o["job"] = "GroundDefence"),
+        ("markers[3]: a Duel reads no entry marker", o => o["job"] = "Duel"),
+        ("markers[1]: a second start marker", o => o["markers"]![1] = new JsonObject { ["kind"] = "start", ["x"] = 0, ["z"] = 0 }),
+        ("markers[3]: a second entry for wave 2", o => o["markers"]![1] = new JsonObject { ["kind"] = "entry", ["x"] = 0, ["z"] = 0, ["wave"] = 2 }),
+        ("markers: a strike's placed targets need one that is not flak", o => Marker(o, 1)["id"] = MissionGenerator.FlakPrefab),
     }.Select(f => new object[] { f.Fault, f.Edit });
 
     [Fact]
@@ -159,5 +180,5 @@ public class ScenarioTests
 
     private static JsonObject Flight(JsonObject o, int i = 0) => o["enemies"]!["flights"]![i]!.AsObject();
 
-    private static JsonObject Marker(JsonObject o) => o["markers"]![0]!.AsObject();
+    private static JsonObject Marker(JsonObject o, int i = 0) => o["markers"]![i]!.AsObject();
 }

@@ -158,7 +158,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 12. ☐ Waves 3 and 4 with their own join triggers
 13. ☑ Per-flight pilot skill, militia livery and named aces
 14. ☑ Gang seats and loaned planes
-15. ☐ Placed markers on the ground: target ids, headings, altitudes
+15. ◐ Placed markers on the ground: target ids, headings, altitudes
 16. ☑ Generated worlds at any seed
 
 ### Wave C, flying a scenario
@@ -554,22 +554,90 @@ flight always rolls one at the down.
 
 **Verified.** <pending orchestrator run>
 
-## B15 ☐ Placed markers on the ground: target ids, headings, altitudes
+## B15 ◐ Placed markers on the ground: target ids, headings, altitudes
 
-**Goal.** Start, spawn, target and waypoint markers land on buildable ground, targets use real
-site ids, and spawns carry a heading and a height.
+**Goal.** Start, entry, target, asset, waypoint, checkpoint and drop markers land on buildable ground
+through the existing placement code, targets use real target ids, and starts and entries carry a
+heading and a height.
 
-**Evidence (confidence: lead-only).** `GroundPlacer` (`CSVM/src/Session/Career/GroundPlacer.cs:40`)
-and `SiteCatalogue` (`CSVM/src/Session/Career/SiteCatalogue.cs:52`) exist; the prototype's target
-list is a placeholder.
+**Evidence (confidence: traced-to-code).** `GroundPlacer.Place` (`GroundPlacer.cs:44`) stands every
+`MissionSpec.Targets` entry at launch (`Site.PlaceTargets`): a spot must be dry, flat and clear of the
+original's nodes, searched outward in rings to `MaxPlacementShift` (1000 m); a target with no spot is
+dropped with a log line, never floated. The career's ground targets are `MissionGenerator.TargetPrefabs`
+(`supply_dump`) and `FlakPrefab` (`flak_battery`), each a world model per chapter
+(`CareerSorties`' model table); `SiteCatalogue` names places, not target types. Waypoints are reached
+on the ground plane (`Site.StepRoute`), and a checkpoint's ceiling is measured over the built ground,
+so a placed route point's height only sets where nets and HUD marks fly. The cockpit compass reads 0
+north (-Z), 90 east (+X) (`FlightController`), and the spawn yaw is its negative (`HeadingTo`).
 
-**Approach.** <TODO>
+**Approach.** Engine side landed; the editor side is open, so the item stays ◐ until the editor
+offers the fields below.
+- Format: optional marker keys `id` (target, asset; one of `SiteCatalogue.TargetIds`, absent
+  `supply_dump`), `heading` (start, entry; compass 0 to 359), `height` (start, entry; 50 to 5000 m
+  over the world's zero) and `wave` (entry; 1 to 4, absent 1). They are part of `format: 1`: no
+  scenario has shipped, so the format number does not move. `docs/formats/scenarios.md` documents
+  them with a table of what each job reads.
+- Loader: `Scenario.Reads(job, kind)` is what each job reads (start: every job; entry: all but the
+  duel; target: strike; asset: ground defence; waypoint: patrol; checkpoint: recon and smuggling;
+  drop: smuggling). A kind the job does not read, a second start or drop, a second entry for one
+  wave, an entry for a wave no flight flies (1 or 2 with none), an unknown id, a heading or height
+  out of range, a key the kind does not take, and a strike whose placed targets are all flak are
+  each refused by name. An unknown job skips these checks so it stays the one fault.
+- Builder (`ScenarioMission.Placed`, then `Arrive` after the flights): targets and assets by id;
+  waypoints, or checkpoints with the drop last, as `Waypoints`, each a `ReachWaypoint` primary in file
+  order (a recon's `LeaveArea` kept last). Their middle is the centre, and the generated start,
+  enemies and flak move with it (a recon's nets and flak to their checkpoint by index). A placed
+  patrol's first wave waits on its waypoints' legs (`MissionGenerator.OnLegs`, now internal). An
+  entry brings its wave in abreast across its line to the centre; wave 2 and up is the reserve stage
+  that wave flies as, so B12's stages each get their own entry. `ClearSpawns` still holds a raid's
+  first wave out for its head start, so an entry nearer than that is pushed out along its bearing.
+- Heights: a start or entry flies at its `height`; any placed point without one flies at the
+  nearest `SiteCatalogue.GroundCandidates` altitude, floored at `MinStartAltitude` (`Generate`
+  passes its catalogue to `Fly`, and `UniqueContracts.Fly` passes it on), else at the generated
+  height. This closes B11's two traps: a here scenario with no flights now takes the generated
+  enemies along to the placed centre, and the centre's height is the placed area's, not the
+  generated site's.
+- **A marker on ground that cannot hold a building: the builder moves it.** The loader cannot judge
+  the ground (the world is not built at load), so a target or asset goes to `GroundPlacer` at launch
+  as any strike's does: moved to the nearest spot that fits within 1000 m, then onto clear ground on
+  a chapter (`SupplyDump.Settle`), dropped with a log line where there is none. Refusing would need
+  the world at load; snapping in the editor would need the built ground in the editor.
+- Not done: zeppelin `at` positions and allied flights are still unread by the builder; the
+  prototype's per-target `site` number is not in the format (every placed target is site 0, one
+  `DestroyTargets`); an exhibition reads no waypoint (its zones are IA1's danger zones, placed at
+  launch); `GroundPlacer.PlacementResult.NoTargets` is still read by no caller, so a placed strike
+  whose every target is dropped flies with nothing to destroy.
 
-**Model recommendation.** <TODO>
+**Editor contract (the open part).** The editor offers per marker kind:
+- the tools `Scenario.Reads(job, kind)` allows for the scenario's job, so it never lays a marker the
+  loader refuses; switching the job leaves refused markers listed in the reasons;
+- target and asset: an id picker over `SiteCatalogue.TargetIds` (absent means the first);
+- start and entry: a heading field (whole degrees 0 to 359, compass, empty for "nosed at the
+  centre") and a height field (whole metres `Scenario.MinHeight` to `MaxHeight`, empty for the
+  builder's);
+- entry: a wave field (1 to 4, the waves the flights fly); one start, one drop and one entry a wave;
+- a strike's targets: at least one that is not `flak_battery`.
+It writes them through `ScenarioMarker`'s optional `Id`, `Heading`, `Height` and `Wave`.
 
-**Verify.** <TODO>
+**Model recommendation.** Opus.
 
-**⚠ Traps.** <TODO>
+**Verify.** `CSVM.Tests/ScenarioTests.cs` (quick tier): the full scenario now carries a start with
+heading and height, a flak target and an entry for wave 2, and reads back to the same text; each new
+refusal is a named fault. `CSVM.Tests/ScenarioMissionTests.cs` (quick tier):
+`PlacedTargets_WithNoFlights_TakeTheGeneratedSortieAlong_AtTheirIdsAndFlyingHeight`,
+`EntryMarkers_BringTheirWavesIn_AndAStartTakesItsHeadingAndHeight` (a client defence's wave 1 at its
+entry, wave 3 as reserve stage 0 at its own, compass 90 as yaw -90) and
+`PlacedRoutes_AreTheWaypointsAndCheckpoints_EachAPrimaryInOrder` (a patrol's legs, a smuggling run's
+drop last, a recon's nets and flak re-homed onto two checkpoints). The preset equality and
+`ScenarioContractsTests` are unchanged (presets fly `generated`). No engine suite: C21's
+`--scenario=` headless run of a placed strike is where a placed target first stands in a built world.
+
+**⚠ Traps.** `height` is over the world's zero, not over the ground: on a chapter a low height
+under a hill puts the plane in it (a generated world lifts its start and enemies over the ground,
+`GeneratedSites.Lift`). An entry nearer the centre than a raid's head start is pushed out. A
+generated scenario's markers are never read.
+
+**Verified.** <pending orchestrator run>
 
 ## B16 ☑ Generated worlds at any seed
 

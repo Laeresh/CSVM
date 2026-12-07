@@ -95,6 +95,91 @@ public class ScenarioMissionTests
     }
 
     [Fact]
+    public void PlacedTargets_WithNoFlights_TakeTheGeneratedSortieAlong_AtTheirIdsAndFlyingHeight()
+    {
+        var contract = new Contract(1, JobType.Strike, EmployerKind.Militia, 3, 1000, 0, 5, 42, "C3");
+        var markers = new[] { new ScenarioMarker(ScenarioMarkerKind.Target, 7000, -2000), new ScenarioMarker(ScenarioMarkerKind.Target, 7400, -2400, MissionGenerator.FlakPrefab) };
+        var scenario = new Scenario("Moved", "C3", null, JobType.Strike, string.Empty, ScenarioPlacement.Here, null, Array.Empty<string?>(), markers,
+            Array.Empty<ScenarioFlight>(), ReserveTrigger.HalfFirstWaveDown, null, null, Array.Empty<ScenarioFlight>(), null, null);
+        var plain = MissionGenerator.Generate(contract, Catalogue(), 1, Tunes)!;
+        var spec = MissionGenerator.Generate(contract, Catalogue(), 1, Tunes, scenario: scenario)!;
+
+        Assert.Equal(new[] { ("supply_dump", 7000f, -2000f), (MissionGenerator.FlakPrefab, 7400f, -2400f) }, spec.Targets.Select(t => (t.Prefab, t.X, t.Z)));
+
+        // The centre flies at its nearest ground candidate's height, and the generated start and enemies move with it.
+        Assert.Equal(new Vector3(7200f, 400f, -2200f), spec.Centre);
+        var move = new Vector3(spec.Centre.X - plain.Centre.X, 0f, spec.Centre.Z - plain.Centre.Z);
+        Assert.True((plain.PlayerStart + move).IsEqualApprox(spec.PlayerStart));
+        Assert.Equal(plain.Enemies.Count, spec.Enemies.Count);
+        Assert.All(plain.Enemies.Zip(spec.Enemies), p => Assert.True((p.First.Position + move).IsEqualApprox(p.Second.Position), $"{p.First.Position} + {move} != {p.Second.Position}"));
+    }
+
+    [Fact]
+    public void EntryMarkers_BringTheirWavesIn_AndAStartTakesItsHeadingAndHeight()
+    {
+        var contract = new Contract(1, JobType.ClientDefence, EmployerKind.Militia, 3, 1000, 0, 5, 42, "C3");
+        var markers = new[]
+        {
+            new ScenarioMarker(ScenarioMarkerKind.Start, 500, 3000, Heading: 90, Height: 650),
+            new ScenarioMarker(ScenarioMarkerKind.Entry, 10500, -500),
+            new ScenarioMarker(ScenarioMarkerKind.Entry, 500, 9500, Heading: 180, Height: 900, Wave: 3),
+        };
+        var scenario = new Scenario("Raid", "C3", null, JobType.ClientDefence, string.Empty, ScenarioPlacement.Here, null, Array.Empty<string?>(), markers,
+            new[] { new ScenarioFlight("Kestrel", 2, null, 1, SkillTier.Regular, null), new ScenarioFlight("Fury", 1, null, 3, SkillTier.Regular, null) },
+            ReserveTrigger.HalfFirstWaveDown, null, null, Array.Empty<ScenarioFlight>(), null, null);
+        var spec = MissionGenerator.Generate(contract, Catalogue(), 1, Tunes, scenario: scenario)!;
+
+        // Compass 90 is east, +X: the spawn yaw -90.
+        Assert.Equal(new Vector3(500f, 650f, 3000f), spec.PlayerStart);
+        Assert.Equal(-90f, spec.PlayerHeadingDeg);
+
+        // Wave 1 abreast across its line to the hull, past the raid's head start, so it stands where placed; wave 3 is reserve stage 0.
+        var hull = spec.Client!.Value.Position;
+        var first = spec.Enemies.Where(e => e.Wave == EnemyWave.Initial).ToList();
+        Assert.Equal(new[] { (10500f, -400f), (10500f, -600f) }, first.Select(e => (MathF.Round(e.Position.X), MathF.Round(e.Position.Z))));
+        Assert.All(first, e => Assert.Equal(MissionGenerator.HeadingTo(e.Position, hull), e.HeadingDeg, 3));
+        var reserve = Assert.Single(spec.Enemies, e => e.Wave == EnemyWave.Reserve);
+        Assert.Equal((new Vector3(500f, 900f, 9500f), -180f, 0), (reserve.Position, reserve.HeadingDeg, reserve.Stage));
+    }
+
+    [Fact]
+    public void PlacedRoutes_AreTheWaypointsAndCheckpoints_EachAPrimaryInOrder()
+    {
+        // A patrol's waypoints come before its waves, and its first wave waits on their legs.
+        var patrol = new Scenario("Beat", "C3", null, JobType.Patrol, string.Empty, ScenarioPlacement.Here, null, Array.Empty<string?>(),
+            new[] { new ScenarioMarker(ScenarioMarkerKind.Start, 0, 6000), new ScenarioMarker(ScenarioMarkerKind.Waypoint, 0, 2000), new ScenarioMarker(ScenarioMarkerKind.Waypoint, 4000, 0) },
+            new[] { new ScenarioFlight("Kestrel", 2, null, 1, SkillTier.Regular, null) }, ReserveTrigger.HalfFirstWaveDown, null, null, Array.Empty<ScenarioFlight>(), null, null);
+        var spec = MissionGenerator.Generate(new Contract(1, JobType.Patrol, EmployerKind.Militia, 3, 1000, 0, 5, 42, "C3"), Catalogue(), 1, Tunes, scenario: patrol)!;
+        Assert.Equal(new[] { (0f, 2000f), (4000f, 0f) }, spec.Waypoints.Select(w => (w.X, w.Z)));
+        Assert.Equal(new[] { (ObjectiveKind.ReachWaypoint, 0), (ObjectiveKind.ReachWaypoint, 1), (ObjectiveKind.DestroyWave, -1) }, spec.Objectives.Select(o => (o.Kind, o.Site)));
+        Assert.Equal(new[] { 0, 1 }, spec.Enemies.Select(e => e.Leg));
+
+        // A smuggling run's checkpoints in file order, the drop last whatever its place in the file.
+        var run = patrol with
+        {
+            Job = JobType.Smuggling,
+            Enemies = Array.Empty<ScenarioFlight>(),
+            Markers = new[] { new ScenarioMarker(ScenarioMarkerKind.Drop, 9000, 0), new ScenarioMarker(ScenarioMarkerKind.Checkpoint, 3000, 0), new ScenarioMarker(ScenarioMarkerKind.Checkpoint, 6000, 0) },
+        };
+        var smuggling = MissionGenerator.Generate(new Contract(1, JobType.Smuggling, EmployerKind.Pirate, 3, 1000, 0, 5, 42, "C3"), Catalogue(), 1, Tunes, scenario: run)!;
+        Assert.Equal(new[] { 3000f, 6000f, 9000f }, smuggling.Waypoints.Select(w => w.X));
+        Assert.Equal(new[] { 0, 1, 2 }, smuggling.Objectives.Select(o => o.Site));
+        Assert.All(smuggling.Waypoints, w => Assert.Equal(400f, w.Y));
+
+        // A recon's generated nets and flak follow their checkpoint by index onto the placed ones, the leaving still its last primary.
+        var recon = run with { Job = JobType.Recon, Markers = new[] { new ScenarioMarker(ScenarioMarkerKind.Checkpoint, 3000, 0), new ScenarioMarker(ScenarioMarkerKind.Checkpoint, 9000, 0) } };
+        var contract = new Contract(1, JobType.Recon, EmployerKind.Militia, 5, 1000, 0, 5, 42, "C3");
+        var drawn = MissionGenerator.Generate(contract, Catalogue(), 1, Tunes)!;
+        var flown = MissionGenerator.Generate(contract, Catalogue(), 1, Tunes, scenario: recon)!;
+        Assert.True(drawn.Waypoints.Count > 2 && drawn.Targets.Count > 0, "the drawn recon has more checkpoints than the placed one, and flak");
+        Assert.Equal(new[] { (ObjectiveKind.ReachWaypoint, 0), (ObjectiveKind.ReachWaypoint, 1), (ObjectiveKind.LeaveArea, -1) }, flown.Objectives.Select(o => (o.Kind, o.Site)));
+        Assert.All(flown.Enemies, e => Assert.InRange(e.Net, 0, 1));
+        Assert.All(drawn.Targets.Zip(flown.Targets), t => Assert.Equal(
+            new Vector2(t.First.X - drawn.Waypoints[t.First.Site].X, t.First.Z - drawn.Waypoints[t.First.Site].Z).Length(),
+            new Vector2(t.Second.X - flown.Waypoints[t.Second.Site].X, t.Second.Z - flown.Waypoints[t.Second.Site].Z).Length(), 1));
+    }
+
+    [Fact]
     public void LaterWaves_AreStagesByRank_AndAMissingWaveLeavesNoGap()
     {
         var flights = new[] { new ScenarioFlight("Kestrel", 1, null, 4, SkillTier.Ace, null), new ScenarioFlight("Fury", 2, null, 1, SkillTier.Rookie, null), new ScenarioFlight("Fury", 1, null, 2, SkillTier.Rookie, null) };
