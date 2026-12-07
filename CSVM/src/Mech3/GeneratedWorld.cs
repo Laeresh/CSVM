@@ -1101,7 +1101,7 @@ public static class GeneratedWorld
                 else if (t.PortalAt(qx, qz))
                 {
                     // A portal's cutting walls draw as rock where they stand steep, as a cut through a ridge shows its rock.
-                    pieces = Finer(mesh, corners, GeneratedCoalTowns.HeapCutMetres, t).Select(p => Steep(mesh, p)
+                    pieces = Finer(mesh, corners, GeneratedCoalTowns.HeapCutMetres, t).SelectMany(p => Stepped(mesh, t, p)).Select(p => Steep(mesh, p)
                         ? (Piece: p, Material: palette.Rock, Ground: Ground.Rock) : (Piece: p, Material: material, Ground: ground)).ToList();
                 }
                 // A lot's cleared field runs back in, rows and scour as the field's, up to the settlement's noisy margin.
@@ -1624,6 +1624,92 @@ public static class GeneratedWorld
             (lo, hi) = (Math.Min(lo, v), Math.Max(hi, v));
         }
         return hi <= 0f ? Array.Empty<int>() : lo >= 0f ? piece : Split(mesh, piece, value);
+    }
+
+    // A portal quad's piece cut where each face's ground steps up behind the headwall (GeneratedRail.StepBehind), each side's new
+    // corners on its own side's ground. An upright skirt facing the cutting closes the step, except across the bore.
+    private static IEnumerable<int[]> Stepped(GameZMesh mesh, Grid t, int[] piece)
+    {
+        var parts = new List<int[]> { piece };
+        foreach (var (at, inward, _, _) in t.Lines!.Rail!.Faces)
+        {
+            float S(Vector3 v) => (new Vector2(v.X, v.Z) - at).Dot(inward) - GeneratedRail.StepBehind;
+            float C(Vector3 v) => (new Vector2(v.X, v.Z) - at).Cross(inward);
+            var next = new List<int[]>();
+            foreach (var p in parts)
+            {
+                var values = p.Select(c => S(mesh.Vertices[c])).ToList();
+                // Past 80 m to the side the hill has long met the plain ground, so no step stands there.
+                if (values.Min() >= 0f || values.Max() <= 0f || p.All(c => MathF.Abs(C(mesh.Vertices[c])) > 80f))
+                {
+                    next.Add(p);
+                    continue;
+                }
+                var back = Split(mesh, p, S);
+                var front = Split(mesh, p, v => -S(v));
+                List<Vector3> OnStep(int[] part, float side)
+                {
+                    var on = new List<Vector3>();
+                    foreach (int c in part.Where(c => MathF.Abs(S(mesh.Vertices[c])) < 1e-3f))
+                    {
+                        var v = mesh.Vertices[c];
+                        v.Y = t.PortalHeightAt(v.X + (side * inward.X), v.Z + (side * inward.Y));
+                        mesh.Vertices[c] = v;
+                        on.Add(v);
+                    }
+                    return on;
+                }
+                var (lo, hi) = (OnStep(front, -0.01f), OnStep(back, 0.01f));
+                next.AddRange(new[] { back, front }.Where(q => q.Length >= 3));
+                if (lo.Count == 2 && hi.Count == 2 && Skirt(lo, hi) is { } skirt)
+                {
+                    next.Add(skirt);
+                }
+            }
+            parts = next;
+
+            // The step's upright between the front's edge `lo` and the back's `hi`, the bore's width left open.
+            int[]? Skirt(List<Vector3> lo, List<Vector3> hi)
+            {
+                // Pair each low corner with the high one over it.
+                if ((new Vector2(lo[0].X, lo[0].Z) - new Vector2(hi[0].X, hi[0].Z)).LengthSquared() > 1e-4f)
+                {
+                    (hi[0], hi[1]) = (hi[1], hi[0]);
+                }
+                float c0 = C(lo[0]), c1 = C(lo[1]), open = GeneratedRail.BoreHalf;
+                if ((MathF.Abs(c0) < open && MathF.Abs(c1) < open) || MathF.Sign(c0) != MathF.Sign(c1) || MathF.Max(hi[0].Y - lo[0].Y, hi[1].Y - lo[1].Y) < 0.01f)
+                {
+                    return null;
+                }
+                // Clip the end inside the bore's width back to its side.
+                for (int k = 0; k < 2; k++)
+                {
+                    float ck = k == 0 ? c0 : c1, co = k == 0 ? c1 : c0;
+                    if (MathF.Abs(ck) < open)
+                    {
+                        float f = (MathF.Abs(co) - open) / (MathF.Abs(co) - MathF.Abs(ck));
+                        lo[k] = lo[1 - k] + (f * (lo[k] - lo[1 - k]));
+                        hi[k] = hi[1 - k] + (f * (hi[k] - hi[1 - k]));
+                    }
+                }
+                var facing = new Vector3(-inward.X, 0f, -inward.Y);
+                var ring = new List<Vector3> { lo[0], lo[1] };
+                ring.AddRange(new[] { hi[1], hi[0] }.Where((h, k) => h.Y - lo[1 - k].Y > 0.01f));
+                if ((lo[1] - lo[0]).Cross(Vector3.Up).Dot(facing) < 0f)
+                {
+                    ring.Reverse();
+                }
+                var own = new int[ring.Count];
+                for (int k = 0; k < ring.Count; k++)
+                {
+                    mesh.Vertices.Add(ring[k]);
+                    mesh.Normals.Add(facing);
+                    own[k] = mesh.Vertices.Count - 1;
+                }
+                return own.Length >= 3 ? own : null;
+            }
+        }
+        return parts;
     }
 
     // A copy of a piece on vertices of its own, normals steepened: their up part scaled by `up`, then made unit. Its own
@@ -2895,6 +2981,12 @@ public static class GeneratedWorld
             float su = fu * N, sv = fv * N;
             int ia = Math.Min((int)su, N - 1), ib = Math.Min((int)sv, N - 1);
             float x0 = Centre.X - HalfExtent + (a * MeshMetres), z0 = Centre.Y - HalfExtent + (b * MeshMetres);
+            const float Cut = GeneratedCoalTowns.HeapCutMetres;
+            if (portal != null && portal.Steps(x0 + (ia * Cut), z0 + (ib * Cut), Cut))
+            {
+                // A cell across a portal's step is drawn cut at it (Stepped), each side on its own ground, so read that ground.
+                return portal.PortalGround(x, z, Plain(a, b, fu, fv)) + (heaps?.Sum(h => h.LiftAt(new Vector2(x, z))) ?? 0f);
+            }
             float L(int i, int j)
             {
                 var p = new Vector2(x0 + (i * GeneratedCoalTowns.HeapCutMetres), z0 + (j * GeneratedCoalTowns.HeapCutMetres));
@@ -3361,6 +3453,14 @@ public static class GeneratedWorld
 
         /// <summary>Whether a built portal reshapes mesh quad (qx, qz), which then draws by the finer cut.</summary>
         internal bool PortalAt(int qx, int qz) => _portalQuads != null && _portalQuads.Contains((qz * _quads) + qx);
+
+        /// <summary>The ground a built portal reshapes at a world point itself, not on its cut's cells: a cut piece's new corner.</summary>
+        internal float PortalHeightAt(float x, float z)
+        {
+            float u = (x - Centre.X + HalfExtent) / MeshMetres, v = (z - Centre.Y + HalfExtent) / MeshMetres;
+            int a = (int)MathF.Floor(u), b = (int)MathF.Floor(v);
+            return _lines!.Rail!.PortalGround(x, z, Plain(a, b, u - a, v - b));
+        }
 
         /// <summary>Whether mesh quad (qx, qz) lies over a built bore, so its pieces inside the bore are not drawn.</summary>
         internal bool BoreAt(int qx, int qz) => _boreQuads != null && _boreQuads.Contains((qz * _quads) + qx);

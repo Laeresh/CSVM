@@ -26,6 +26,13 @@ public sealed class GeneratedRail
     /// <summary>The most the skirt's reach stretches over a fill deeper than it meets at 2 in 3.</summary>
     public const float SkirtStretch = 3f;
 
+    /// <summary>Metres behind a face where the ground steps from the cutting's floor up to the hill. The 1.6 m headwall hides
+    /// the step.</summary>
+    public const float StepBehind = 0.8f;
+
+    /// <summary>Half the built bore's width over its lining, metres: the large bore's 20 and 1.2.</summary>
+    public static readonly float BoreHalf = SetPieceKit.Bore(false).HalfWidth + 1.2f;
+
     // Metres between the line's points, as the water lines'.
     private const float Step = 16f;
 
@@ -109,7 +116,7 @@ public sealed class GeneratedRail
     // before the face, metres.
     private const float HeadwallHalf = 32f, WingSplay = 13f, CutSlope = 1.5f, CutReach = 64f;
 
-    // Metres behind a face the ground first rises: past an 8 m cell's diagonal, so no cell crossing the face rises in the mouth.
+    // Metres behind a face the cutting's side slopes first rise.
     private const float FaceClear = 12f;
 
     // Metres a portal's cutting floor lies under the formation: just under the bore's floor, so the two never fight.
@@ -311,8 +318,10 @@ public sealed class GeneratedRail
             // The cutting's floor falls at the ruling grade before the face, so it never stands over a line falling away.
             // The cutting's floor stands at the bore's own floor, so the track bed meets both at the ballast's toe.
             float cut = y - PortalFloor - (_t.RailGrade * Math.Max(0f, -s)) + (CutSlope * Math.Max(Math.Max(0f, c - wide), Math.Max(s - FaceClear, -s - CutReach)));
-            float hill = floor + Math.Min(HillRise, CutSlope * Math.Min(s - FaceClear, reach - s)) - (CutSlope * Math.Max(0f, c - HeadwallHalf));
-            bool onFloor = s > -CutReach && s < FaceClear && c < wide;
+            // Behind the step the hill stands at its full rise over the bore at once. GeneratedWorld cuts the ground at the step.
+            bool behind = s >= StepBehind;
+            float hill = behind ? floor + Math.Min(HillRise, CutSlope * (reach - s)) - (CutSlope * Math.Max(0f, c - HeadwallHalf)) : float.MinValue;
+            bool onFloor = s > -CutReach && !behind && c < wide;
             if (onFloor && Nearest(x, z, wide + 8f) is { } n)
             {
                 // On the floor the formation is the line's own height, whichever way it grades, so the track bed sits flush.
@@ -321,6 +330,30 @@ public sealed class GeneratedRail
             plain = Math.Max(onFloor ? cut : Math.Min(plain, cut), hill);
         }
         return plain;
+    }
+
+    /// <summary>Whether the square from (<paramref name="x0"/>, <paramref name="z0"/>) <paramref name="size"/> metres a side
+    /// crosses a face's step (<see cref="StepBehind"/>). Its corners then stand on two grounds.</summary>
+    public bool Steps(float x0, float z0, float size)
+    {
+        foreach (var (at, inward, _, _) in _faces)
+        {
+            bool before = false, behind = false;
+            for (int k = 0; k < 4; k++)
+            {
+                var d = new Vector2(x0 + ((k & 1) * size), z0 + ((k >> 1) * size)) - at;
+                // Past 80 m to the side the hill has met the plain ground (GeneratedWorld.Stepped).
+                if (MathF.Abs(d.Cross(inward)) < 80f)
+                {
+                    (before, behind) = d.Dot(inward) < StepBehind ? (true, behind) : (before, true);
+                }
+            }
+            if (before && behind)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>Whether a ground point lies inside a built bore: within the lining of the line, over the floor and under

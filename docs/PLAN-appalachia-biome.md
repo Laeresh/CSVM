@@ -2318,7 +2318,9 @@ tier of the same classes passes (44), the hash proof matches on all 189 lines, a
   by something other than the forest), the drawn track bed stands proud of the portal floor, the
   bore's crown reads as flat black panels, and one side of seed 1's cutting is a tall sheer rock face
   with the fan house standing on it.
-- On a curved bore faint white seam lines run along the ballast edges (seed 27).
+- At some tunnel mouths the track bed stands on a raised block before the portal (seed 27, #568).
+- The rock skirt and the steep hill behind a headwall take the ground's top-down mapping, so their
+  texture stretches beside the headwall.
 - No plane is flown through a bore; the short curved bores and the border block's images are not seen.
 
 **The parts still to build** follow as planned.

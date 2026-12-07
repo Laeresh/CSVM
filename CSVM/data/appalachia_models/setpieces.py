@@ -597,10 +597,11 @@ def tunnel_inside(m, a, wall, rise, x0, x1, inset=None, niches=True, slice_=4.0)
             for xe, o in ((xa, -1), (xb, 1)):
                 if x0 < xe < x1:
                     poly(m, [(xe, ya, za), (xe, yb, zb), (xe, ib[1], ib[2]), (xe, ia[1], ia[2])], k, (o, 0, 0))
-    # The floor: dark cinder, the drains' standing water with a wet sheen at their edge, the track.
+    # The floor: dark cinder, the drains' standing water with a wet sheen at their edge, the track. The cinder runs whole
+    # under the ballast, so no seam at the ballast's toe opens onto the sky below.
     TF = M["tunnel_floor"]
-    for z0, z1, k in ((-a, -a + 0.8, M["water"]), (-a + 0.8, -a + 0.9, M["sheen"]), (-a + 0.9, -2.9, TF),
-                      (2.9, a - 0.9, TF), (a - 0.9, a - 0.8, M["sheen"]), (a - 0.8, a, M["water"])):
+    for z0, z1, k in ((-a, -a + 0.8, M["water"]), (-a + 0.8, -a + 0.9, M["sheen"]), (-a + 0.9, a - 0.9, TF),
+                      (a - 0.9, a - 0.8, M["sheen"]), (a - 0.8, a, M["water"])):
         poly(m, [(x0, 0.02, z0), (x1, 0.02, z0), (x1, 0.02, z1), (x0, 0.02, z1)], k, UP)
     track(m, x0, x1, ties=True, ballast=TF)
     return lamps
