@@ -2023,3 +2023,4 @@ The bridge between a saved `CustomPlaneDef` and the `Net/NetPlaneMessages.cs` bu
 carries. `Build` copies every field that decides how the plane flies, takes hits or looks; `Def`
 reads one back held to the decoded ranges, which is what every machine, the owner's included, flies.
 The ammunition and ordnance picks stay behind, since the seat's `CoopFit` carries them. A build on a plane mod names the mod's row of the session's `NetModSet` (`ModRow`), and `Def` reads it back as the id beside the parent.
+`Overweight` prices that read-back with `HangarEconomy.Price`, the lobby's weight refusal.

@@ -1,3 +1,4 @@
+using System.Linq;
 using CSVM.Net;
 
 namespace CSVM.Flight.Hangar;
@@ -96,6 +97,23 @@ public static class CustomPlaneWire
         }
 
         return def.Clamp();
+    }
+
+    /// <summary>Whether <paramref name="build"/> weighs over its airframe's capacity, priced by the
+    /// hangar's own <see cref="HangarEconomy.Price(CustomPlaneDef, ModPlane)"/>. A stock seat never is.
+    /// The mod priced is the installed copy under the hash the session's <paramref name="mods"/> names.
+    /// A peer joins only holding every session mod under its hash, so every end prices one capacity.</summary>
+    public static bool Overweight(NetPlaneBuild? build, NetModSet? mods)
+    {
+        if (Def(build, mods) is not { } def)
+        {
+            return false;
+        }
+
+        var mod = def.ModAirframe is { } id && ModPlanes.Current.Find(id) is { } held
+            && mods!.Mods.Any(m => m.Id == id && string.Equals(m.Hash, held.Hash, System.StringComparison.OrdinalIgnoreCase))
+            ? held : null;
+        return HangarEconomy.Price(def, mod).Verdict == PurchaseVerdict.Overweight;
     }
 
     private static byte Byte(int value) => (byte)System.Math.Clamp(value, 0, byte.MaxValue);

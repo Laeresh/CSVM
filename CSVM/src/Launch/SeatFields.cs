@@ -257,7 +257,7 @@ internal static class SeatFields
             }
 
             // Unreachable from a lobby, which launches only on admitted planes; the log names the case.
-            var refusal = admitting.Refuses(build.Airframe, build);
+            var refusal = admitting.Refuses(build.Airframe, build, Flight.Hangar.CustomPlaneWire.Overweight(build, ModsOf(wire)));
             if (refusal != Net.PlaneRefusal.None)
             {
                 Log.Warn("core", $"net: seat {seat.ToString(System.Globalization.CultureInfo.InvariantCulture)}'s custom plane '{build.Name}' is refused ({refusal}), so it flies stock");

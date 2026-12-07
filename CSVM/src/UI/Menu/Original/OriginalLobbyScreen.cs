@@ -1786,7 +1786,8 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
 
     // The original's own refusal at Ready: langui 10517, then 10514, 10515 and 10516 for each
     // reason, on its OK dialog. A refused host's course adds the remake's own line, its reason, and a
-    // teamless pilot in a team match adds the Ready box's hint.
+    // teamless pilot in a team match adds the Ready box's hint. Overweight is the remake's own rule,
+    // worded with the hangar's 1227.
     private void Refused(DogfightLobby lobby)
     {
         string text = _text.Word(10517, "You cannot select Ready yet.");
@@ -1806,6 +1807,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
             {
                 PlaneRefusal.Ammo => _text.Word(10515, "You have not selected the necessary ammunition for your guns."),
                 PlaneRefusal.Rockets => _text.Word(10516, "You have not selected the necessary rockets for your plane's hardpoints."),
+                PlaneRefusal.Overweight => _text.Word(10514, "You have not selected a valid plane.") + " " + _text.Word(1227, "OVERWEIGHT"),
                 _ => _text.Word(10514, "You have not selected a valid plane."),
             };
         }

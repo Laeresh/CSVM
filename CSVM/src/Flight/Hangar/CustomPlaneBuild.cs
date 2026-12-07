@@ -76,11 +76,10 @@ public static class CustomPlaneBuild
         return built;
     }
 
-    /// <summary>Writes an airframe's stock guns and per-wing hardpoint counts onto
-    /// <paramref name="def"/>, leaving every other field alone. Stock caliber 30..70 is calibre row
-    /// 0..4, a two-marker slot is the twin mount, and <see cref="Loadout.WingCounts"/> splits the
-    /// pylons. The hangar's airframe defaults, the campaign's EXPORT of a
-    /// plane with no build and a career's starting planes all read an airframe at rest here.</summary>
+    /// <summary>Writes an airframe's stock guns and per-wing hardpoint counts onto <paramref name="def"/>.
+    /// The twin bit is <see cref="GunSpec.Single"/> clear, and <see cref="Loadout.WingCounts"/> splits
+    /// the pylons. ⚠ Never take the twin bit from the marker count: it twins the Hellhound's and
+    /// Balmoral's single turrets past their weight capacity.</summary>
     public static void LoadStockWeapons(CustomPlaneDef def, LoadoutDef? fit)
     {
         ArgumentNullException.ThrowIfNull(def);
@@ -95,7 +94,7 @@ public static class CustomPlaneBuild
             {
                 if (gun.Slot is >= 1 and <= CustomPlaneDef.GunSlots)
                 {
-                    def.Guns[gun.Slot - 1] = new GunChoice((gun.Caliber - 30) / 10, gun.Markers.Count >= 2);
+                    def.Guns[gun.Slot - 1] = new GunChoice((gun.Caliber - 30) / 10, !gun.Single);
                 }
             }
         }
