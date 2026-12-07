@@ -2551,7 +2551,6 @@ world adopts the signal box and water tower as targets and ends when they fall.
   ring stands higher than every lane, and strikes on ground at the map's edge.
 - A sortie's ring is the lowest of the set pieces' candidates, so on seed 1's tunnel works it passes
   beside the works rather than round them.
-- The per-job run over the finished world (G19).
 - Nothing is seen at the controls; no picture yet shows an AI plane on a circuit or a loop.
 
 **Original approach (kept for reference).** Build this biome's lanes from the line layer (the river's
@@ -2572,8 +2571,8 @@ it, and flies Bluefield's cargo raid among its `LowHullSorties`.
 
 ## G19 ◐ The Bluefield port, and every career job flown
 
-**Partly landed: Bluefield is a port and Coal a trade good; the per-job run over the finished world
-waits for F16, F17 and G18.**
+**Partly landed: Bluefield is a port and Coal a trade good, and every C2 job from its board and both
+base defences build and end won over world seeds 1 and 2; Rescue is not flown to its pick-up.**
 - **The port.** `career_ports.json` carries `bluefield` as its last row: world C2, biome `appalachia`,
   region Manhattan, 37.27 N 81.22 W, no shipyard, lawful, place name "the Pocahontas coalfield"; Medicine
   and Machine Parts dear, Coal and Liquor cheap.
@@ -2588,19 +2587,52 @@ waits for F16, F17 and G18.**
 - **The chart.** `CareerChartPage.TagAt` slides a crowded pin's tag along the row below, then above;
   every other port's tag keeps its corner. `--menu=career:chart-<port id>` and
   `--menu=career:market-goods-<port id>` are screenshot poses.
+- **Every job flown.** The probe takes the first offer of each job on Bluefield's board (career seeds 1
+  to 3) and flies it over world seeds 1 and 2 in place of the offer's own world, then a base defence
+  of each kind (an ambush at the port with the gang's hull moored, and an overland trip). One pass lets
+  the AI fly its nets for 120 s with the captain held inert, counting avoidances of ground, losses with
+  no shooter and the lowest heights; a second pass, with no AI time, judges the win.
+
+| Job | Enemies' net | Ground avoidances (seed 1 / 2) | Lowest enemy over ground (m) |
+|---|---|---|---|
+| Patrol | waypoint legs | 0 / 4 | 155 / 28 |
+| Strike | `gen_loop` | 11 / 9 | 52 / 89 |
+| Bounty | `gen_valley_pass_17` / `gen_valley_2_2` | 6 / 1 | 14 / 5 |
+| Duel | the ace, no route | 0 / 1 | off the map / 106 |
+| Client Defence | raiders on the hull | 1 / 3 | off the map |
+| Zeppelin Assault | escorts, no route | 0 / 1 | 61 / 212 |
+| Cargo Raid | escorts, no route | 6 / 3 | 65 / 18 |
+| Escort | `gen_loop` | 4 / 6 | 77 / 5 |
+| Ground Defence | `gen_loop` | 13 / 15 | off the map / 5 |
+| Recon | the checkpoints' nets | 5 / 0 | 32 / 68 |
+| Smuggling | asleep in their nets | 1 / 1 | none woke |
+| Defence, ambush | raiders on the hull | 14 / 11 | 6 / 25 |
+| Defence, overland | raiders | 7 / 0 | 3 / 6 |
+
+  No plane is lost to the ground in either pass. The two losses with no shooter are a collision 2 s
+  after a strike's spawn, 159 m over ground, and one 1,209 m up in an assault. On seed 1's ground
+  defence the avoidances fall while the enemies pursue the wingmen 33 to 45 m over ground, off their
+  loop. An enemy comes within 3 to 6 m of the ground in a bounty, an escort, a ground defence and an
+  overland defence. "Off the map" marks a plane that left the map, where the probe reads no ground.
+- **Hulls.** No hull flies lower than 217 m over the ground under its middle in any job: the gang's
+  moored hull 217 to 314 m, a client's 336 to 444 m, the prize of an assault or cargo raid 276 to 404 m.
+  The cargo hull's keel lies 84 m under its node.
+- **The way out flown.** Eight sorties fly from where the fight ends straight to the edge, 150 m over the
+  highest ground on the line, with no warp: patrols on both seeds, an escort, a strike, a duel, a recon
+  and both ground defences. Each crosses 2.1 to 8.0 km in 14 to 67 s, comes no lower than 147 m over
+  ground and ends won.
 
 **What later items read.**
 - Bluefield's board offers every job C2 can fly: Patrol, Strike, Bounty, Duel, Client Defence, Zeppelin
-  Assault, Cargo Raid, Escort, Ground Defence, Recon and Smuggling. Each builds its world over this biome
-  and ends won in a probe that flies the waypoints and leaves past the map's edge.
+  Assault, Cargo Raid, Escort, Ground Defence, Recon, Smuggling and Rescue. Each of the first eleven
+  and both base defences builds its world over this biome and ends won on world seeds 1 and 2.
 - A sortie far from the mooring builds no gang zeppelin, so it ends at the map's edge, up to about
-  4.8 km from the fight here.
-- Patrols still run on tile lanes that are not routed through the valleys, and strikes and ground
-  defences use generic sites; G18 routes and names them.
+  8 km from the fight here.
 - The new Nation row grew the nation employer pool and every gang's enemy list, so first-offer draws
   moved on many seeds. The pinned duel seed is 284 (it was 129).
 - The per-job probe is kept as text at `.scratchKeep\appalachia-brief\g19\G19ProbeSuites.cs.txt`; it
-  takes `G19_PORT` and `G19_JOBS`.
+  takes `G19_PORT`, `G19_JOBS`, `G19_WORLDS`, `G19_AI_SECONDS` and `G19_EDGE`. It is not an engine suite:
+  both seeds take about 40 minutes.
 
 **Verified.** On the merged tree the default unit tier passes (10,275) with the release tier of the
 generated-world, ridge, biome, forest, rock, tile, island-site and career classes (40) and the engine suites
@@ -2610,11 +2642,17 @@ save written before the port loads and rolls Bluefield's offers; tests hold the 
 in order and the goods' order with Coal at 9. The chart shows Bluefield's tag, its board five offers
 over the Pocahontas coalfield, and its market Coal at 96 dollars a crate.
 
+With F15's roads merged, the probe's win pass ends won for all eleven jobs and both base defences on
+world seeds 1 and 2 with no engine error, the default unit tier (10,510) and the release tier of the
+generated-world and career classes with `ValleyLaneTests` (47) pass, and no game code changes.
+
 **Open.**
 
-- The probe leaves by a warp past the edge; the flight to the edge over the ridges is not flown.
-- The per-job run over the finished world, a base defence at the port in play, and the zeppelin heights
-  over this biome wait for F16, F17 and G18.
+- Rescue is not flown to a win: the probe reaches its waypoint but does not land the pickup.
+- A probe captain with no hands loses where a player would not, and those runs are not counted: held
+  inert for 120 s it lets a ground defence's raiders take the site, released by a prize's crane it glides
+  into a ridge, and flying to the edge after a cargo raid it is shot down by the last enemy.
+- Nothing is seen at the controls.
 - One all-career engine run died in a garbage-collector finalizer after `career-traitor` had passed; the
   unfinished suites passed on a rerun and the crash was not chased.
 
