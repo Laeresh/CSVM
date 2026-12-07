@@ -48,6 +48,9 @@ internal sealed class Opposition
     // The released reserve planes waiting for or rolling a strip's take-off run.
     private readonly List<TakeOffRun> _takeOffs = new();
 
+    // Each recon net's middle, by its checkpoint (NetCentre).
+    private readonly Dictionary<int, Vector3> _netCentres = new();
+
     // B13: the sim second the double-cross turned, null until then.
     private float? _crossAt;
 
@@ -91,6 +94,9 @@ internal sealed class Opposition
     /// <summary>Where the released ambush came in, its flights' mean spawn point in world X and Z; null before.</summary>
     internal (float X, float Z)? AmbushAt { get; private set; }
 
+    /// <summary>How many times a recon net has woken (<see cref="StepNets"/>).</summary>
+    internal int NetsWoken { get; private set; }
+
     /// <summary>Whether the contract's double-cross flight has turned on the gang (B13); false on a sortie without one.</summary>
     internal bool DoubleCrossReleased => _crossAt != null;
 
@@ -120,19 +126,24 @@ internal sealed class Opposition
     internal int DownsOf(int team) => _teamDowns.GetValueOrDefault(team);
 
 
-    /// <summary>Spawns the mission's enemies in the target faction's livery, then each third party in its own. Called
-    /// after the wingmen, so the spawn order stays captain, wingmen, enemies, third parties.</summary>
+    /// <summary>Spawns the mission's enemies in their flight's livery (the target faction's when it names none),
+    /// then each third party in its own. Called after the wingmen, so the spawn order stays captain, wingmen, enemies, third parties.</summary>
     internal void Spawn(InstantActionDirector.ActorBuildInputs inputs)
     {
         var livery = _session.World.CareerSortie?.Livery is { } militia ? MilitiaScheme(inputs, militia) : null;
         Log.Info("core", $"career: the enemies fly {_session.World.CareerSortie?.Livery ?? "no faction"}'s livery ({(livery == null ? "shipped skins" : "militia paint")})");
+        var liveries = new Dictionary<string, PaintScheme?>();
         foreach (var flight in _director.Mission.Enemies)
         {
-            SpawnEnemy(inputs, flight, livery);
+            if (flight.Livery is { } own && !liveries.ContainsKey(own))
+            {
+                liveries[own] = MilitiaScheme(inputs, own);
+            }
+
+            SpawnEnemy(inputs, flight, flight.Livery is { } wave ? liveries[wave] : livery);
         }
 
         // B11: each third party in its own faction's livery, shipped skins for none.
-        var liveries = new Dictionary<string, PaintScheme?>();
         foreach (var flight in _director.Mission.ThirdParties)
         {
             string? own = Factions.Shipped.Of(flight.Faction)?.Livery;
@@ -143,11 +154,71 @@ internal sealed class Opposition
 
             SpawnEnemy(inputs, flight, own == null ? null : liveries[own]);
         }
+
+        foreach (var net in _director.Mission.Enemies.Where(e => e.Net >= 0).GroupBy(e => e.Net))
+        {
+            var at = NetCentre(net.Key);
+            var checkpoint = _director.Mission.Waypoints[net.Key];
+            Log.Info("core", $"career: recon net {net.Key + 1} of {net.Count()} aircraft asleep at ({at.X:0},{at.Z:0}), {new Vector2(at.X - checkpoint.X, at.Z - checkpoint.Z).Length():0} m off its checkpoint");
+        }
+    }
+
+    /// <summary>A recon net's middle, the mean spawn point of its flights; read by the suites.</summary>
+    internal Vector3 NetCentre(int net)
+    {
+        if (!_netCentres.TryGetValue(net, out var at))
+        {
+            var points = _director.Mission.Enemies.Where(e => e.Net == net).Select(e => e.Position).ToList();
+            _netCentres[net] = at = points.Aggregate(Vector3.Zero, (sum, p) => sum + p) / Math.Max(1, points.Count);
+        }
+
+        return at;
+    }
+
+    /// <summary>A recon's nets: a woken plane past <see cref="CareerTunes.ReconNetLeash"/> of its net falls asleep and its patrol flies
+    /// it home. A net with a plane asleep wakes whole once a plane of <paramref name="gang"/> comes within <see cref="CareerTunes.ReconNetWake"/>,
+    /// <see cref="CareerTunes.ReconNetWakeLow"/> under <see cref="CareerTunes.CheckpointCeiling"/>, with SPOTTED! on the HUD.</summary>
+    internal void StepNets(IReadOnlyList<FlightController> gang)
+    {
+        var tunes = _director.Tunes;
+        foreach (var net in _enemies.Where(e => e.Flight.Net >= 0 && e.Aircraft.InPlay && e.Aircraft.Pilot != null).GroupBy(e => e.Flight.Net))
+        {
+            var centre = NetCentre(net.Key);
+            foreach (var (_, plane) in net)
+            {
+                if (plane.Pilot!.Tether is { Radius: > 0f } && AiPilot.BeyondTether(plane.WorldPosition, plane.Pilot.Tether))
+                {
+                    plane.Pilot.Tether = (centre, 0f);
+                    Log.Info("core", $"career: {plane.Name} breaks off {tunes.ReconNetLeash:0} m from recon net {net.Key + 1} after {_elapsed():0.0} s and flies back to it");
+                }
+            }
+
+            var asleep = net.Where(e => e.Aircraft.Pilot!.Tether is { Radius: 0f }).ToList();
+            var spotter = asleep.Count == 0 ? null : gang.FirstOrDefault(a => a.InPlay && Flat(a.WorldPosition - centre) <= (Low(a) ? tunes.ReconNetWakeLow : tunes.ReconNetWake));
+            if (spotter == null)
+            {
+                continue;
+            }
+
+            foreach (var (_, plane) in asleep)
+            {
+                plane.Pilot!.Tether = (centre, tunes.ReconNetLeash);
+            }
+
+            NetsWoken++;
+            Log.Info("core", $"career: {spotter.Name} {Flat(spotter.WorldPosition - centre):0} m off wakes recon net {net.Key + 1} ({asleep.Count} aircraft) at {spotter.WorldPosition.Y:0} m{(Low(spotter) ? ", flying low" : "")} after {_elapsed():0.0} s");
+            _post("SPOTTED!");
+        }
+
+        static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
+
+        bool Low(FlightController a) => a.WorldPosition.Y <= (_director.Site.Ground?.Sample(a.WorldPosition.X, a.WorldPosition.Z)?.Height ?? 0f) + tunes.CheckpointCeiling;
     }
 
     /// <summary>The raiders go for the defended hull as a Zeppelin vs Zeppelin bot does (<c>ZvzBotObjective</c>).
     /// They take a pursuer among <paramref name="gang"/> first, a gas bag while a torpedo can fire, else the hull's guns.
-    /// Left to the ranking alone they dogfight the gang and never launch a torpedo.</summary>
+    /// Left to the ranking alone they dogfight the gang and never launch a torpedo. On a client's hull a ready torpedo
+    /// presses its run past any pursuer. Drawing the raiders off then cannot hold the escort's clock.</summary>
     internal void StepRaiders(IEnumerable<FlightController> gang)
     {
         string? node = _director.Defence ? _director.GangHull?.Node : _director.ClientHull?.Node;
@@ -176,7 +247,7 @@ internal sealed class Opposition
 
             bool torpedo = GunnerAcquisition.GasbagOrdnanceReady(raider.Weapons.Loadout, raider.Pilot.Rocketeer, raider.Weapons.InfiniteAmmo);
             if (ZvzBotObjective.Pick(raider.WorldPosition, raider.NoseDirection, raider.Pilot.Machine?.AttackRange ?? 0f, torpedo,
-                    _raidPursuers, _raidParts, gunner.Target, out string why) is { } target && !ReferenceEquals(target, gunner.Target))
+                    _raidPursuers, _raidParts, gunner.Target, out string why, pressTorpedo: _director.ClientDefence || _director.Escort) is { } target && !ReferenceEquals(target, gunner.Target))
             {
                 gunner.OrderTarget(target);
                 Log.Info("core", $"career: raider {raider.Name} {why}, {TargetPool.TargetLabel(target)}");
@@ -238,7 +309,7 @@ internal sealed class Opposition
                 continue;
             }
 
-            run.Aircraft.ReleaseHeld((run.Follower.Nose * run.Follower.Speed) + (Vector3.Up * PathFollower.HandoffUpwardSpeed), 1f);
+            run.Aircraft.ReleaseHeld(run.Follower.HandoffVelocity, PathFollower.HandoffThrottle);
             Log.Info("core", $"career: {run.Aircraft.Name} lifts off its strip at ({at.X:0},{at.Y:0},{at.Z:0}), {run.Follower.Speed:0.#} m/s, after {_elapsed():0.0} s");
             _takeOffs.RemoveAt(i);
         }
@@ -285,17 +356,33 @@ internal sealed class Opposition
     /// <summary>How many bounty hunters flew: every raider of the trip event's hunters, else the in-sortie party's planes that arrived.</summary>
     internal int HuntersFlown() => HuntersEvent ? _enemies.Count : _third.Count(t => IsHunter(t.Flight) && !t.Aircraft.Inert);
 
-    /// <summary>C23: each third party that joined, by the kind its team and faction tell (<c>MissionGenerator.WithThirdParties</c>).</summary>
+    /// <summary>C23: each third party that joined, by its named party, else the kind its team and faction tell (<c>MissionGenerator.WithThirdParties</c>).</summary>
     internal List<(ThirdParty Kind, string? Faction)> ThirdPartiesMet() => _third
         .Where(t => t.Flight.Wave == EnemyWave.Third && !t.Aircraft.Inert)
-        .Select(t => (t.Flight.Team == MissionGenerator.ThirdTeam ? ThirdParty.Rival
+        .Select(t => (t.Flight.Party ?? (t.Flight.Team == MissionGenerator.ThirdTeam ? ThirdParty.Rival
             : t.Flight.Team != AimAssist.PlayerTeam ? ThirdParty.Hunters
-            : t.Flight.Faction == _director.Contract.EmployerFaction ? ThirdParty.Support : ThirdParty.PirateHunters, t.Flight.Faction))
+            : t.Flight.Faction == _director.Contract.EmployerFaction ? ThirdParty.Support : ThirdParty.PirateHunters), t.Flight.Faction))
         .Distinct().ToList();
 
 
-    // An in-sortie bounty hunter: a third party on the enemy team, never the double-cross.
-    private static bool IsHunter(EnemyFlight flight) => flight.Wave == EnemyWave.Third && flight.Team == InstantActionRuntime.EnemyTeam;
+    // An in-sortie bounty hunter: a third party on the enemy team, never the double-cross nor the target gang's ally.
+    private static bool IsHunter(EnemyFlight flight) => flight.Wave == EnemyWave.Third && flight.Team == InstantActionRuntime.EnemyTeam && !IsAlly(flight);
+
+    // The target gang's ally, by the party the generator named (MissionGenerator.WithThirdParties).
+    private static bool IsAlly(EnemyFlight flight) => flight.Wave == EnemyWave.Third && flight.Party == ThirdParty.Ally;
+
+    // A recon plane's holding circle about its spawn point, at its height.
+    private static AiNet Orbit(Vector3 at, float radius)
+    {
+        const int nodes = 8;
+        return new AiNet
+        {
+            Id = -1,
+            Name = "recon_net",
+            Nodes = Enumerable.Range(0, nodes).Select(i => new AiNetNode(at + (new Vector3(MathF.Sin(MathF.Tau * i / nodes), 0f, MathF.Cos(MathF.Tau * i / nodes)) * radius), Array.Empty<float>())).ToList(),
+            Edges = Enumerable.Range(0, nodes).Select(i => (i, (i + 1) % nodes)).ToList(),
+        };
+    }
 
     // Skill onto the three difficulty tiers: the two lowest fly the shipped default.
     private static int DifficultyOf(SkillTier skill) => skill switch
@@ -348,7 +435,7 @@ internal sealed class Opposition
         }
     }
 
-    // The ace wears its own militia's paint; every other enemy the target faction's livery, and a third
+    // The ace wears its own militia's paint; every other enemy its flight's livery, and a third
     // party its own. A third party joining later waits inert; one on the gang's team escorts the captain.
     private void SpawnEnemy(InstantActionDirector.ActorBuildInputs inputs, EnemyFlight flight, PaintScheme? livery)
     {
@@ -367,6 +454,13 @@ internal sealed class Opposition
         if (flight.Route != null && _catalogue.Routes.FirstOrDefault(r => r.Net == flight.Route) is { } route)
         {
             pilot.Patrol = new AiNetFollower(NetOf(route), Rng.NewSystemRandom(Rng.Ai));
+        }
+
+        if (flight.Net >= 0)
+        {
+            // A zero tether keeps it asleep; its orbit is also the way home once its leash breaks.
+            pilot.Patrol = new AiNetFollower(Orbit(flight.Position, _director.Tunes.ReconNetOrbit), Rng.NewSystemRandom(Rng.Ai));
+            pilot.Tether = (NetCentre(flight.Net), 0f);
         }
 
         bool third = flight.Wave is EnemyWave.Third or EnemyWave.DoubleCross;
@@ -400,6 +494,8 @@ internal sealed class Opposition
         {
             // A raider ranks its own targets, so its torpedoes can find the hull's gas bags.
             pilot.Gunner.PrimaryTargetName = Raid || _director.GroundDefence ? null : "player";
+            // An asleep net's gunner takes nothing before its pilot's first step reads the tether.
+            pilot.Gunner.Disengaged = flight.Net >= 0;
             if (_director.GroundDefence)
             {
                 // B19: the site's buildings stay ranked with the gang in reach, and the bias pulls the pick to them.
@@ -656,15 +752,16 @@ internal sealed class Opposition
     // B11: the third parties joining at their time, each party announced once as it comes in.
     private void ReleaseThirdParties()
     {
-        foreach (var party in _third.Where(t => t.Aircraft.Inert && t.Flight.Arrives > 0f && _elapsed() >= t.Flight.Arrives).GroupBy(t => t.Flight.Team).ToList())
+        foreach (var party in _third.Where(t => t.Aircraft.Inert && t.Flight.Arrives > 0f && _elapsed() >= t.Flight.Arrives).GroupBy(t => (t.Flight.Team, Ally: IsAlly(t.Flight))).ToList())
         {
             foreach (var (flight, aircraft) in party)
             {
                 aircraft.Activate(flight.Position, flight.Position + new SpawnPoint(flight.Position, flight.HeadingDeg).Forward);
             }
 
-            Log.Info("core", $"career: a third party joins after {_elapsed():0.0} s on team {party.Key}, {party.Count()} aircraft");
-            _post(party.Key == AimAssist.PlayerTeam ? "FRIENDLY FLIGHT INBOUND" : party.Key == MissionGenerator.ThirdTeam ? "RIVAL GANG INBOUND, HOSTILE TO ALL" : "BOUNTY HUNTERS INBOUND");
+            Log.Info("core", $"career: a third party joins after {_elapsed():0.0} s on team {party.Key.Team}, {party.Count()} aircraft");
+            _post(party.Key.Ally ? "ALLIED GANG INBOUND" : party.Key.Team == AimAssist.PlayerTeam ? "FRIENDLY FLIGHT INBOUND"
+                : party.Key.Team == MissionGenerator.ThirdTeam ? "RIVAL GANG INBOUND, HOSTILE TO ALL" : "BOUNTY HUNTERS INBOUND");
         }
     }
 

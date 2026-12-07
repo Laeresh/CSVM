@@ -163,7 +163,7 @@ internal sealed class CareerRefitPage
         _chrome = chrome ?? throw new ArgumentNullException(nameof(chrome));
         _clip = new("LB_REFIT_LIST", chrome);
         _parts = PartsList();
-        _entry = career.Snapshot() ?? throw new InvalidOperationException("A refit needs an open career.");
+        _entry = career.OpenRefit() ?? throw new InvalidOperationException("A refit needs an open career.");
         _before = CareerStore.Deserialize(_entry)!.Planes[plane];
         Plane = plane;
     }

@@ -149,9 +149,9 @@ table has no "press fire to respawn" string.
 
 [Evidence: undecoded] The step runs from mission-script CALLBACK code 12 (`FUN_0047e080`, the
 multiplayer branch at `0x47e1ed`), authored in the `RESET_STATE` of `player-player` and the three
-`player_crash_*` defs. The wait before it is therefore the crash def's `RESET_TIME`, which those
-defs author as 0.0 and which [`anim-definitions.md`](../formats/anim-definitions.md) lists as
-undecoded. The real delay is open.
+`player_crash_*` defs. Those defs author `RESET_TIME` 0.0, which runs the `RESET_STATE` in the
+frame the def ends ([`sequences.md`](sequences.md#what-a-definition-does-when-it-ends)), so the wait
+before the step is the crash def's own run. That run's length in seconds has not been measured.
 
 ## Teams
 

@@ -1846,7 +1846,7 @@ session.
 **Landed.** The user passed the models (decision 60). A strike or a ground defence over this biome
 places a flak battery and a supply dump of the biome's own, named in the profile group `sortie`,
 which the other three profiles carry empty.
-- **Models** (`data/appalachia_models/sortie.py`, `-Species sortie`): `flak_battery`, a sandbagged pit
+- **Models** (`data/appalachia_models/sortie.py`, `-Species sortie`): `flak_pit` (its textures keep the stem `ap_flak_battery`; `flak_battery` is the Plains battery), a sandbagged pit
   with a gun on a pedestal mount and an ammunition stack beside it, and the dump's `dump_stack`,
   `dump_tarp` and `dump_drums`, each with a wreck and a far stand-in. The battery's file carries
   `turret0` and `gun0` beside `near0` and the empties `turret`, `gun` and `firepoint`.
@@ -2421,12 +2421,13 @@ slope, and planes avoid ground there: a gap is a route of its own with an arm on
 pass's points by a wider ground look makes the lane climb and drop, and planes pitching with it avoid
 ground in the gap. Zeppelin routes need level air clear of ground; a valley may be too narrow for a hull.
 The other biomes' lanes must not change. A borrowed hull's level route height in `GeneratedSites.Hulls`
-is the highest of three values: `lane_clearance` over the highest ground within `HullLook` (400 m) of
-each route point, `lane_clearance` over the highest ground within `MooringLook` (1,000 m) of its start,
-and the borrowed record's own height. The release-tier engine suite `career-zeppelin-heights` requires
-the keel (the node height less the hull's depth, 84 m for the cargo hull and 49 m for the Pandora) to
-clear every ground, water and building top under the route, and half a hull past its ends, by at least
-that depth. #483 holds the open question of one clearance rule for every sortie.
+is the higher of `lane_clearance` over the highest ground within `MooringLook` (1,000 m) of its start
+and the borrowed record's own height. The career's one height rule (`CareerDirector.ClearRoutes`) then
+raises a flown route in the built world until the keel (the node height less the hull's depth, 84 m
+for the cargo hull) clears every ground, water and building top under the route, and half a hull past
+its ends, by `CareerTunes.HullClearance`. The release-tier engine suite `career-zeppelin-heights` holds
+it, and flies Bluefield's cargo raid among its `LowHullSorties`.
+
 ## G19 ◐ The Bluefield port, and every career job flown
 
 **Partly landed: Bluefield is a port and Coal a trade good; the per-job run over the finished world

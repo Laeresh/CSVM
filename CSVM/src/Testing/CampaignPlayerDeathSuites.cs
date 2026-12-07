@@ -12,13 +12,13 @@ using Godot;
 
 namespace CSVM.Testing;
 
-/// <summary>Losing the aircraft loses the campaign mission: the player's own death routed into
-/// the objective graph's lost ending, over the first story mission's BUILT world and its own
-/// shipped script. Three legs, so the rule is measured against both of its alternatives: the
-/// crash ends the mission by default, <c>--no-crash-loss</c> leaves it running, and a mission
+/// <summary>Losing the aircraft loses the campaign mission. The player's own death is routed into
+/// the objective graph's lost ending, over the first story mission's BUILT world and shipped script.
+/// The crash ends the mission by default, <c>--no-crash-loss</c> leaves it running, and a mission
 /// nobody crashes in runs on. ⚠ The crash state read here is the aircraft's own
-/// <c>Downed</c> report, never an altitude: the under-map backstop teleports without one
-/// (<c>docs/verification.md</c> INSTR-22), and the fourth leg pins that.</summary>
+/// <c>Downed</c> report, never an altitude (<c>docs/verification.md</c> INSTR-22). The fourth leg
+/// pins that a campaign aircraft under the world crashes, which reports one. The sea suite flies a
+/// rammed aircraft's dive into C3's water.</summary>
 internal static class CampaignPlayerDeathSuites
 {
     private const string Chapter = "C3";
@@ -44,7 +44,7 @@ internal static class CampaignPlayerDeathSuites
         + "mission lost where the wreck lands rather than on either wrap-up delay, hands the "
         + "player back to the cabin, commits nothing to the persist log, and neither offers nor "
         + "takes a respawn; --no-crash-loss leaves the same crash flying and respawnable, a mission nobody crashes in runs on, and an aircraft "
-        + "the under-map backstop teleported ends nothing at all")]
+        + "under the world crashes there and ends the mission lost rather than teleport to its spawn")]
     internal static void CampaignPlayerDeath(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -56,20 +56,7 @@ internal static class CampaignPlayerDeathSuites
         ctx.RequireData(chapterZrdr, $"{Chapter} zrdr");
         ctx.RequireData(texturesPath, $"{Chapter} textures");
 
-        CampaignMission? found = null;
-        foreach (var m in CampaignSequence.Load(ctx.Zrdr))
-        {
-            if (m.ChapterFolder.Equals(Chapter, StringComparison.OrdinalIgnoreCase)
-                && m.MissionFolder.Equals(Mission, StringComparison.OrdinalIgnoreCase))
-            {
-                found = m;
-            }
-        }
-        if (found is not { } mission)
-        {
-            throw new SuiteSkippedException($"{Chapter}/{Mission} is not in cm_sequence");
-        }
-
+        var mission = FindMission(ctx);
         var script = ObjectiveScript.Load(missionZrdr);
         var report = new StringBuilder();
         CheckAuthored(ctx, script, report);
@@ -79,6 +66,61 @@ internal static class CampaignPlayerDeathSuites
 
         ctx.WriteArtifact($"test-campaign-player-death-{Chapter}-{Mission}.txt", report.ToString());
         ctx.Note($"{Chapter}/{Mission}: the player's death ends the mission lost, and --no-crash-loss keeps it flying");
+    }
+
+    [Suite("campaign-sea-crash-after-ram",
+        "C3/M01 with its collision built: a player rammed 20 m over the open sea dives through the water "
+        + "inside the 1.0 s grace the ram arms (obj+0xAC). The first sweep after the grace "
+        + "spans the graced fall and strikes the sea, so under the free-flight rule the aircraft crashes "
+        + "instead of the under-map backstop teleporting it, and on the campaign's rule the mission ends lost")]
+    internal static void CampaignSeaCrashAfterRam(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ZrdrSet missionZrdr = ctx.MissionZrdr(Chapter, Mission);
+        TextureSet texturesPath = ctx.ChapterTextures(Chapter);
+        ctx.RequireData(missionZrdr, $"{Chapter}/{Mission} zrdr");
+        ctx.RequireData(texturesPath, $"{Chapter} textures");
+        var mission = FindMission(ctx);
+        var script = ObjectiveScript.Load(missionZrdr);
+        var report = new StringBuilder();
+        ctx.WithWorld(Chapter, collision: true, Mission, world =>
+        {
+            var space = world.Session.Root.GetWorld3D()?.DirectSpaceState;
+            Vector3? sea = space == null ? null : OpenSea(space);
+            if (sea is not { } surface)
+            {
+                ctx.Check(false, $"{Chapter} built a collision space with open sea in it");
+                return;
+            }
+
+            report.AppendLine($"open sea at ({surface.X:0},{surface.Y:0.00},{surface.Z:0})");
+            var textures = new TextureArchive(texturesPath);
+            ProjectilePool? pool = null;
+            try
+            {
+                var live = new ProjectilePool(textures, null, null);
+                pool = live;
+                ctx.Host.AddChild(live);
+
+                var free = RammedDive(ctx, world, script, mission, textures, live, surface, campaign: false, report);
+                ctx.Check(free.ReachedUnder,
+                    $"the case is reached: the graced dive passes under the sea before any sweep runs: {free.Line}");
+                ctx.Check(free.Crashed && !free.Teleported,
+                    $"the first sweep after the grace strikes the sea, so the aircraft crashes rather than teleport: {free.Line}");
+
+                var lost = RammedDive(ctx, world, script, mission, textures, live, surface, campaign: true, report);
+                ctx.Check(lost.Crashed && !lost.Teleported && lost.Outcome == MissionOutcome.Lost,
+                    $"on the campaign's rule the same sea crash ends the mission lost: {lost.Line}");
+            }
+            finally
+            {
+                pool?.Free();
+                textures.Dispose();
+            }
+        });
+
+        ctx.WriteArtifact($"test-campaign-sea-crash-after-ram-{Chapter}-{Mission}.txt", report.ToString());
     }
 
     // The human rig, built the way the sibling campaign suites build theirs. It is a real aircraft
@@ -105,6 +147,133 @@ internal static class CampaignPlayerDeathSuites
         rig.Name = "player1";
         ctx.Host.AddChild(rig);
         return rig;
+    }
+
+    // C3/M01's cm_sequence entry, or the suite skips.
+    private static CampaignMission FindMission(TestContext ctx)
+    {
+        foreach (var m in CampaignSequence.Load(ctx.Zrdr))
+        {
+            if (m.ChapterFolder.Equals(Chapter, StringComparison.OrdinalIgnoreCase)
+                && m.MissionFolder.Equals(Mission, StringComparison.OrdinalIgnoreCase))
+            {
+                return m;
+            }
+        }
+
+        throw new SuiteSkippedException($"{Chapter}/{Mission} is not in cm_sequence");
+    }
+
+    // A fresh director over the shared world, flying the player's own rig. Its first step wires the
+    // death report and the campaign's rule, because the rig is built after Attach has run.
+    private static CampaignDirector AttachDirector(TestWorld world, ObjectiveScript script,
+        CampaignMission mission, CampaignProfileDef profile, ProjectilePool live, FlightController human,
+        bool endsOnPlayerDeath)
+    {
+        var director = CampaignDirector.Create(script, mission, profile, null);
+        director.EndsOnPlayerDeath = endsOnPlayerDeath;
+        director.Attach(new CampaignDirector.WorldInputs
+        {
+            Runtime = world.Runtime,
+            Sounds = world.Runtime.Sounds,
+            Projectiles = live,
+            ListenerPosition = () => human.WorldPosition,
+            PlayerAircraft = () => human,
+            Rng = new Random(1),
+        });
+        director.Step(StepDt);
+        return director;
+    }
+
+    // A column whose world ray and two neighbours' all stop on the sea-level sheet.
+    private static Vector3? OpenSea(PhysicsDirectSpaceState3D space)
+    {
+        for (float z = -16000f; z <= 16000f; z += 1600f)
+        {
+            for (float x = -16000f; x <= 16000f; x += 1600f)
+            {
+                var p = new Vector3(x, 0f, z);
+                bool open = true;
+                foreach (var d in new[] { Vector3.Zero, Vector3.Right * 150f, Vector3.Back * 150f })
+                {
+                    var q = p + d;
+                    var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
+                        new Vector3(q.X, 3000f, q.Z), new Vector3(q.X, -200f, q.Z), CollisionLayers.World));
+                    open &= hit.Count > 0 && Mathf.Abs(hit["position"].AsVector3().Y) < 0.5f;
+                }
+                if (open)
+                {
+                    return p;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // A steep dive from 150 m over the sea, past the spawn grace, then rammed 20 m up. The ram's
+    // grace is armed through the production call a striker makes on the aircraft it struck.
+    private static SeaLeg RammedDive(TestContext ctx, TestWorld world, ObjectiveScript script,
+        CampaignMission mission, TextureArchive textures, ProjectilePool live, Vector3 sea,
+        bool campaign, StringBuilder report)
+    {
+        string label = campaign ? "campaign" : "free-flight";
+        var spawn = sea + new Vector3(0f, 150f, 0f);
+        var human = HumanRig(ctx, ctx.Planes, textures, live, spawn, new Vector3(0f, -1f, -0.3f));
+        CampaignDirector? director = null;
+        try
+        {
+            if (campaign)
+            {
+                director = AttachDirector(world, script, mission, CampaignProfileDef.NewProfile("Zachary"),
+                    live, human, endsOnPlayerDeath: true);
+            }
+
+            float t = 0f, rammedAt = -1f, minY = float.MaxValue, crashedAt = -1f;
+            bool teleported = false;
+            while (t < 6f && crashedAt < 0f)
+            {
+                if (rammedAt < 0f && t > CollisionDamage.SpawnGrace + 0.1f && human.WorldPosition.Y - sea.Y < 20f)
+                {
+                    human.ArmCollisionGrace();
+                    rammedAt = t;
+                }
+                float before = human.WorldPosition.Y;
+                human.SimStep(StepDt);
+                director?.Step(StepDt);
+                t += StepDt;
+                teleported |= human.WorldPosition.Y - before > 50f;
+                if (rammedAt >= 0f && !human.Crashed)
+                {
+                    minY = Mathf.Min(minY, human.WorldPosition.Y);
+                }
+                if (human.Crashed)
+                {
+                    crashedAt = t;
+                }
+            }
+            for (float wrap = 0f; director != null && director.Result == null && wrap < WrapUpWindow; wrap += StepDt)
+            {
+                director.Step(StepDt);
+            }
+
+            var leg = new SeaLeg
+            {
+                ReachedUnder = rammedAt >= 0f && minY < sea.Y,
+                Crashed = human.Crashed,
+                Teleported = teleported,
+                Outcome = director?.Result?.Outcome ?? MissionOutcome.None,
+                Line = $"{label}: rammed at {rammedAt:0.00}s, lowest {minY - sea.Y:0.0} m under the sea before the sweep, "
+                    + $"crashed={human.Crashed} at {crashedAt:0.00}s ({crashedAt - rammedAt:0.00}s after the ram) "
+                    + $"teleported={teleported} outcome={director?.Result?.Outcome.ToString() ?? "-"}",
+            };
+            report.AppendLine(leg.Line);
+            return leg;
+        }
+        finally
+        {
+            human.Free();
+        }
     }
 
     // Why this mission is the case that distinguishes the rule: C3/M01 authors NO loss at all, so
@@ -168,13 +337,12 @@ internal static class CampaignPlayerDeathSuites
             ctx.Check(died.Rule == RespawnRule.Campaign && flewOn.Rule == RespawnRule.Campaign,
                 $"both legs fly on the campaign's respawn rule, its final crash a gate and not a rule (lost {died.Rule}, flown on {flewOn.Rule})");
 
-            // ⚠ The able-to-fail control for what "crashed" means: the under-map backstop respawns
-            // without a crash flag and without a Downed report, so a rule read off altitude would
-            // end the mission here and this leg would go red.
+            // The original has no under-map teleport. A campaign pilot below the world crashes
+            // there, and the mission ends on that crash's Downed report.
             var underMap = Fly(ctx, world, script, mission, planesGamez, textures, live,
                 endsOnPlayerDeath: true, crash: false, underMap: true, report, "under-map");
-            ctx.Check(!underMap.Ended && !underMap.Crashed,
-                $"an aircraft the under-map backstop teleported never crashed and ends nothing: {underMap.Line}");
+            ctx.Check(underMap.Crashed && underMap.Ended && underMap.Outcome == MissionOutcome.Lost,
+                $"a campaign aircraft under the world crashes rather than teleport, and the mission ends lost: {underMap.Line}");
         }
         finally
         {
@@ -190,25 +358,11 @@ internal static class CampaignPlayerDeathSuites
         bool endsOnPlayerDeath, bool crash, bool underMap, StringBuilder report, string label)
     {
         var profile = CampaignProfileDef.NewProfile("Zachary");
-        var director = CampaignDirector.Create(script, mission, profile, null);
-        director.EndsOnPlayerDeath = endsOnPlayerDeath;
         var human = HumanRig(ctx, planesGamez, textures, live,
             new Vector3(0f, underMap ? UnderMapAltitude : 800f, 0f), Vector3.Forward);
         try
         {
-            director.Attach(new CampaignDirector.WorldInputs
-            {
-                Runtime = world.Runtime,
-                Sounds = world.Runtime.Sounds,
-                Projectiles = live,
-                ListenerPosition = () => human.WorldPosition,
-                PlayerAircraft = () => human,
-                Rng = new Random(1),
-            });
-
-            // One step first: the director subscribes to the player's death on the first step that
-            // finds an aircraft, because the rig is built after Attach has run.
-            director.Step(StepDt);
+            var director = AttachDirector(world, script, mission, profile, live, human, endsOnPlayerDeath);
             if (crash)
             {
                 human.DebugForceCrash();
@@ -269,6 +423,19 @@ internal static class CampaignPlayerDeathSuites
         }
 
         return !human.Crashed;
+    }
+
+    private readonly record struct SeaLeg
+    {
+        public bool ReachedUnder { get; init; }
+
+        public bool Crashed { get; init; }
+
+        public bool Teleported { get; init; }
+
+        public MissionOutcome Outcome { get; init; }
+
+        public string Line { get; init; }
     }
 
     private readonly record struct Leg

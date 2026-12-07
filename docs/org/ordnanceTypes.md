@@ -840,8 +840,9 @@ The surface id `FUN_005ac7a0` indexes the table with comes off the hit record it
 that record differently:
 
 - **A direct strike reads the struck material.** `FUN_005b05c0`, reached from the swept ray in
-  `FUN_005b03f0`, hands the ray's own hit record through, so an aircraft reads `player`(6) and a
-  chapter mesh its `soil` id.
+  `FUN_005b03f0`, hands the ray's own hit record through, so a chapter mesh reads its `soil` id and
+  an aircraft reads `default`(0), the soil every plane material carries
+  ([weaponImpact.md](weaponImpact.md) "Which row a struck aircraft reads").
 - **Every fused burst reads `default`(0).** Both fuse paths end in `FUN_005ac3a0`: the round's own
   fuse against its held target in `FUN_005afd50` (squared distance to the target at or under
   `+0x44`) and the vehicle-side sweep in `FUN_004b5fb0` (every live round whose `+0x44` exceeds
@@ -1337,6 +1338,13 @@ choke itself; the branch is gated both on `(param_3 & 2) != 0` and on the bit ac
 `+0x91d` and before the def's destroy anim, so a killed aircraft winds its props down through the
 same definition. `FUN_004b82d0` is reached from the collision death `FUN_0048ad20`, the shot-down
 death `FUN_004b9bc0` and the two network deaths `FUN_00498bf0` and `FUN_004995a0`.
+
+Those are the native sites. The data has one more: the zeppelin hookup film `hooked_to_klondike`
+(`player` root, compiled into every mission that docks at the Pandora) authors
+`CALL_ANIMATION [stopprops]` with OPERAND_NODE `player` in its `move_player` sequence, after
+`hook_impact` and the `pzhookup_player` script. A docked aeroplane's propellers therefore wind down
+through the same definition, with its `snd_propstop`
+([cutscenes.md](../formats/anim-definitions/cutscenes.md), "The Pandora's launch and hookup").
 
 `FUN_004b1630` (`spinprops`) also has exactly two. `0x004b1739` is the falling edge in the same mask
 setter, the choke timer running out. `0x0047b9ac` is the tail of `FUN_0047b790`, the `start_anims`

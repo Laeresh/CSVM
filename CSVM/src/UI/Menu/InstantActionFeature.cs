@@ -136,7 +136,7 @@ public sealed class InstantActionFeature : IMenuFeature
     public static IReadOnlyList<string> Skills => SkillRows;
 
     /// <summary>The presets the Table of Contents offers, in its order.</summary>
-    public static IReadOnlyList<InstantActionPresets.Preset> Presets => InstantActionPresets.All;
+    public static IReadOnlyList<Mech3.InstantActionPreset> Presets => InstantActionPresets.All;
 
     /// <summary>The race window lengths in minutes, in the time row's order.</summary>
     public static IReadOnlyList<int> RaceWindows => RaceWindowRows;

@@ -400,12 +400,11 @@ internal static class PlaneRigSuites
     }
 
     // Each airframe's dumped rig copied unedited into a pack with no model, against its stock cockpit1.
-    // Able to fail: a template that skips the flat mount's head-pitch tilt moves every dial off its place.
+    // Able to fail: a template posed through any other mount than the built one moves every dial off its place.
     [Suite("plane-rig-cockpit-template",
         "every player airframe's --dump-markers rig.json, copied unedited into a pack with no model, " +
         "passes its checks, makes a body cockpit, and transplants every gauge assembly and the sight glass " +
-        "to the plane-frame pose the stock cockpit1 drew it at, binding what the stock cockpit1 binds; " +
-        "it notes how far the stereo eye's mount puts each dial from the flat one")]
+        "to the plane-frame pose the stock cockpit1 drew it at, binding what the stock cockpit1 binds")]
     internal static void PlaneRigCockpitTemplate(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -615,7 +614,7 @@ internal static class PlaneRigSuites
 
     // A body cockpit under the stereo build, lifted as XrRig lifts it, on a rotated pose 20 km out.
     // Able to fail: a twin placed through the world's composition, or an original left on the pilot's
-    // layer. A dial posed through the stereo mount instead of the rig's plane frame fails too.
+    // layer. A dial posed through the interior mount instead of the rig's plane frame fails too.
     [Suite("plane-rig-cockpit-stereo",
         "under the stereo build a body cockpit's panel carries a stereo-shaded twin of every drawn body mesh outside "
         + "the hide list and cockpit1, with no head-plate cut; lifted at a rotated pose 20 km from the origin, it holds "
@@ -1033,11 +1032,10 @@ internal static class PlaneRigSuites
     }
 
     // One airframe's template build against its stock build: each assembly's plane-frame transform, the
-    // glass's plane-frame vertices and the bind. It notes the stereo mount's distance from the flat one.
+    // glass's plane-frame vertices and the bind.
     private static void CheckTemplate(TestContext ctx, GameZ planesGamez, TextureArchive textures, string plane, string json)
     {
         var poses = new Dictionary<string, Transform3D>();
-        var stereoGap = new List<float>();
         List<Vector3> stockGlass;
         CockpitGauges? stock;
         using (var none = HdModels.Open(ctx.ScratchDir, "plane-rig-no-pack"))
@@ -1047,11 +1045,9 @@ internal static class PlaneRigSuites
             {
                 stock = CockpitGauges.Bind(bareBuilder);
                 var interior = bareBuilder.CockpitInterior!;
-                var stereo = PlaneBuilder.StereoMount(bareBuilder.CockpitCameraOffset, PlaneBuilder.InteriorScale);
                 foreach (var assembly in Named(interior, "gauges").First().GetChildren().OfType<Node3D>())
                 {
                     poses[AnimRuntime.NameOf(assembly)] = NodeFrame.Under(assembly, bare);
-                    stereoGap.Add((stereo * NodeFrame.Under(assembly, interior)).Origin.DistanceTo(poses[AnimRuntime.NameOf(assembly)].Origin));
                 }
 
                 stockGlass = GlassVertices(interior, bare, bareBuilder);
@@ -1100,7 +1096,7 @@ internal static class PlaneRigSuites
             ctx.Check(stock != null && bind != null && (bind.NeedleCount, bind.LampCount, bind.ReadoutCount, bind.BeltCount, bind.DamageZoneCount)
                     == (stock.NeedleCount, stock.LampCount, stock.ReadoutCount, stock.BeltCount, stock.DamageZoneCount),
                 $"{plane}: the bind finds what the stock cockpit1's does, needles {bind?.NeedleCount}/{stock?.NeedleCount}");
-            ctx.Note($"{plane}: template off cockpit1 by {worstPos * 1000f:0.####} mm (assemblies) and {worstGlass * 1000f:0.####} mm (glass); the stereo mount puts the dials {stereoGap.Min() * 1000f:0} to {stereoGap.Max() * 1000f:0} mm from the flat mount's, eye {builder.CockpitCameraOffset}");
+            ctx.Note($"{plane}: template off cockpit1 by {worstPos * 1000f:0.####} mm (assemblies) and {worstGlass * 1000f:0.####} mm (glass), eye {builder.CockpitCameraOffset}");
         }
         finally
         {

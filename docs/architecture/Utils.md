@@ -32,7 +32,8 @@ The session's simulation clock: `BeginFrame(wallDelta)` sets `Steps` and `Dt`, a
 turns those into requests to `SessionSimulation`, so pausing, single-stepping and fixed-dt replay
 all enter through one ordered step. Modes are Realtime, FixedAccum (the interactive anim lab) and
 FixedStep (scripted runs and `--det`); `Halted`, `SimHeld`, `AuthoredAnimationHeld` and
-`StartHeld` (a network flight waiting for every machine to load) are orthogonal holds, each carrying its own rule at its own field. Published as `GameClock.Current`,
+`StartHeld` (a network flight waiting for every machine to load) are orthogonal holds, each carrying its own rule at its own field. `HeldDt` is the time a frame
+still spends while a pause or a cutscene hold stops the step. Published as `GameClock.Current`,
 session-scoped and nulled on teardown, where null reads as the raw frame delta. Read
 `RenderPoses.cs` for the render half of the same tick and `ShaderTime.cs` for the shaders' view.
 
@@ -447,6 +448,12 @@ hook: `Flight/Weapons/Projectile.cs` reads `Active` as it lights a muzzle flash 
 `Mech3/Anim/LightChannel.cs` as it submits a gun hit's `gunhit_lt`, so none of them reaches a cloud's glow either. The
 GAME OPTIONS page shows it as the Reduce Flashing checkbox under Flag Markers.
 
+## src/Utils/HeadTrackingSetting.cs
+The Head Tracking option: `off` or `on`. It resolves as `ReduceFlashingSetting` does: `--head-tracking=`, the saved
+`headTracking` word, the `headLook.tracking` key, then `off`. It also names `headLook.trackingPort` (4242), the loopback port
+`Flight/Camera/OpentrackReceiver.cs` binds. It has no live-apply hook: the cockpit head reads `Active` every frame through
+`OpentrackReceiver.SharedAim`. The GAME OPTIONS page shows it as the Head Tracking checkbox under Reduce Flashing.
+
 ## src/Utils/ShadowDistanceSetting.cs
 How far the Enhanced sun casts: `normal` (the zone's shadow distance, where its haze begins), `far` (1.5 times it) or `extreme`
 (2 times it). It resolves as `VegetationModelsSetting` does: `--shadow-distance=`, the saved `shadowDistance` word, the
@@ -686,7 +693,7 @@ The player's mix: four 0..100 levels (Master, Music, Effects, Voice) into one li
 `category/100 x master/100`, floored at -80 dB so a level of 0 is silence rather than negative infinity. Master multiplies
 the other three instead of being a level of its own, so `Apply` writes only the three child buses and refuses index 0,
 which keeps `--volume=0` silencing a scripted run whatever the levels say. `Apply` takes a nullable level per category
-and falls back to the shipped default; it is the startup apply (`Launch/Launcher.cs`), the live one, and idempotent.
+and falls back to the shipped default (Music 77, Effects 50, Voice 98, the original's category balance); it is the startup apply (`Launch/Launcher.cs`), the live one, and idempotent.
 `SavedLevels(det)` is the levels' one reader and answers four nulls under `--det`, so a mix saved at one machine's
 controls never reaches a scripted run. `Capture`/`Restore` take and put back the three child buses' gains verbatim, for
 the AUDIO page's preview, which owes back the mix it opened over. The arithmetic is pure and unit-tested.

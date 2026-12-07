@@ -47,6 +47,8 @@ public static class CareerBriefing
                 JobType.GroundDefence => Inv($"Ground defence, threat {spec.Threat} of 5: raiders are coming for the client's site. Lose more than half its buildings and the fee is lost."),
                 JobType.Recon => Inv($"Recon, threat {spec.Threat} of 5: {spec.Waypoints.Count} checkpoints, each passed within {tunes.CheckpointRadius:0} m and under {tunes.CheckpointCeiling:0} m over its ground."),
                 JobType.Smuggling => Inv($"Smuggling run, threat {spec.Threat} of 5: {spec.Waypoints.Count} checkpoints to the drop inside {Clock(MissionGenerator.SmuggleClock(spec, tunes))}, under {tunes.SmuggleCeiling:0} m over the ground the whole way."),
+                JobType.Exhibition => Inv($"Exhibition, threat {spec.Threat} of 5: fly the danger zones in order for the studio's cameras."),
+                JobType.Rescue => Inv($"Rescue, threat {spec.Threat} of 5: a pilot is down at waypoint 1. A pickup lands there once you arrive, waits {tunes.RescueWaitSeconds:0} seconds and leaves. Lose it and the rescue is lost."),
                 _ => Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),
             },
             spec.Job == JobType.Duel
@@ -55,13 +57,14 @@ public static class CareerBriefing
             spec.Job switch
             {
                 JobType.Patrol => Inv($"{first} enemy aircraft on the patrol route."),
-                JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence => Inv($"{first} raiders in the first wave."),
+                JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence or JobType.Rescue => Inv($"{first} raiders in the first wave."),
                 JobType.Bounty => first > 1 ? Inv($"{ace}, with {first - 1} escort on the patrol route.") : Inv($"{ace}, alone on the patrol route."),
                 JobType.Duel => "Your wingmen stay aboard and your rockets on their racks.",
                 JobType.ZeppelinAssault => Inv($"It flies with {first} enemy aircraft as escort, and its broadside opens once you close in."),
                 JobType.CargoRaid => Inv($"It flies its route with {first} enemy aircraft as escort."),
-                JobType.Recon => Inv($"{first} enemy aircraft on the route."),
+                JobType.Recon => Inv($"{first} enemy aircraft wait off the checkpoints."),
                 JobType.Smuggling => Inv($"Over {tunes.SmuggleGrace:0} seconds above the ceiling raises an alert, each cutting the pay by {tunes.SmuggleAlertCut * 100:0} %."),
+                JobType.Exhibition => Inv($"{first} enemy aircraft are out to spoil the show."),
                 _ => Inv($"{first} enemy aircraft defending the targets."),
             },
         };
@@ -106,6 +109,17 @@ public static class CareerBriefing
             });
         }
 
+        // A unique contract names its preset and each wave as the preset sets it up.
+        if (UniqueContracts.PresetOf(spec.Preset) is { } preset)
+        {
+            lines.Insert(1, Inv($"Unique: {preset.Name}."));
+            lines.InsertRange(2, preset.Waves.Select((w, k) => Inv($"Wave {k + 1}: {w.Count} {w.Militia} {w.Aircraft}, {w.Skill}.")));
+            if (spec.Job == JobType.Exhibition && spec.Waypoints.Count > 0)
+            {
+                lines.Add(Inv($"Zones: {spec.Waypoints.Count}."));
+            }
+        }
+
         lines.AddRange(spec.Objectives.Select(o => $"{(o.Primary ? "Primary" : "Secondary")}: {Objective(o)}."));
         return lines;
     }
@@ -119,8 +133,25 @@ public static class CareerBriefing
         JobType.CargoRaid => "Cargo raid",
         JobType.GroundDefence => "Ground defence",
         JobType.Smuggling => "Smuggling run",
+        JobType.AirRace => "Air race",
+        JobType.Rescue => "Rescue",
         _ => job.ToString(),
     };
+
+    /// <summary>An air race <paramref name="contract"/>'s briefing: its course and window, then its rivals, then the purse table.</summary>
+    public static IReadOnlyList<string> RaceLines(Contract contract, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        ArgumentNullException.ThrowIfNull(tunes);
+        string course = CareerSorties.RaceCourse(contract)?.Replace('_', ' ') ?? "no course";
+        var purses = tunes.AirRacePurses.Select((p, i) => Inv($"{Flight.Modes.StuntRace.Ordinal(i + 1)} {p:0.#}x"));
+        return new[]
+        {
+            Inv($"Air race, threat {contract.Threat} of 5: {course}, best run in {tunes.AirRaceMinutes} minutes."),
+            Inv($"{tunes.AirRaceRivals} rivals."),
+            "Purse: " + string.Join(", ", purses) + " the stake.",
+        };
+    }
 
     /// <summary>The primary a <paramref name="job"/> contract asks, the one the debrief names.</summary>
     public static MissionObjective Primary(JobType job) => new(job switch
@@ -131,7 +162,9 @@ public static class CareerBriefing
         JobType.CargoRaid => ObjectiveKind.CaptureCargo,
         JobType.Escort => ObjectiveKind.EscortHull,
         JobType.Recon => ObjectiveKind.LeaveArea,
-        JobType.Smuggling => ObjectiveKind.ReachWaypoint,
+        JobType.Smuggling or JobType.Exhibition => ObjectiveKind.ReachWaypoint,
+        JobType.AirRace => ObjectiveKind.FinishRace,
+        JobType.Rescue => ObjectiveKind.PickUp,
         _ => ObjectiveKind.DestroyWave,
     }, true);
 
@@ -148,6 +181,8 @@ public static class CareerBriefing
         ObjectiveKind.ReachWaypoint => Inv($"reach waypoint {objective.Site + 1}"),
         ObjectiveKind.HookCrate => "hook the loose crate by the supply dump and carry it home",
         ObjectiveKind.LeaveArea => Inv($"fly {CareerTunes.Default.ReconLeave / 1000f:0.#} km clear of the last checkpoint"),
+        ObjectiveKind.FinishRace => "finish in a paying place",
+        ObjectiveKind.PickUp => "keep the pickup flying until it has the pilot and leaves the area",
         ObjectiveKind.EscortHull => Inv($"keep the client's zeppelin flying for {(int)CareerTunes.Default.EscortSeconds / 60}:{(int)CareerTunes.Default.EscortSeconds % 60:00}, or down every raider"),
         _ => objective.Wave == EnemyWave.Reserve ? "shoot down the reserve fighters" : "shoot down the enemy fighters",
     };
@@ -155,7 +190,7 @@ public static class CareerBriefing
     /// <summary>What <paramref name="bonus"/> asks, in the board's, the HUD's and the debrief's words.</summary>
     public static string Bonus(BonusObjective bonus) => bonus.Kind switch
     {
-        BonusKind.NoTransportLost => "no transport lost",
+        BonusKind.NoTransportLost => "no gasbag lost",
         BonusKind.UnderTime => Inv($"finish under {bonus.Seconds / 60}:{bonus.Seconds % 60:00}"),
         BonusKind.CaptureInsteadOfDestroy => "capture instead of destroy",
         BonusKind.WeaponKill => bonus.Weapon == BonusWeapon.Guns ? "a kill with guns" : "a kill with rockets",

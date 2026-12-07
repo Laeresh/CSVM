@@ -122,27 +122,35 @@ public sealed class Factions
         _ => Enum.GetValues<FactionKind>(),
     };
 
+    /// <summary>The stock airframe ids Instant Action militia <paramref name="livery"/> flies; empty for none or an unknown one.</summary>
+    public static IReadOnlyList<int> AirframesOfLivery(string? livery)
+    {
+        var group = Mech3.InstantAction.Militias.FirstOrDefault(m => m.Name == livery).Aircraft ?? Array.Empty<string>();
+        var stock = Mech3.InstantAction.Airframes;
+        return Enumerable.Range(0, stock.Count).Where(a => group.Contains(stock[a].Name)).ToList();
+    }
+
+    /// <summary>The shipped table's name of faction <paramref name="id"/>, the id itself for one it lacks.</summary>
+    public static string NameOf(string id) => Shipped.Of(id)?.Name ?? id;
+
     /// <summary>Whether a faction of <paramref name="employer"/>'s kinds offers <paramref name="job"/>.</summary>
     public bool Offers(EmployerKind employer, JobType job) => _all.Any(f => KindsOf(employer).Contains(f.Kind) && f.Jobs.Contains(job));
 
     /// <summary>The faction <paramref name="id"/>, or null for none or an id the table lacks.</summary>
     public Faction? Of(string? id) => id == null ? null : Array.Find(_all, f => f.Id == id);
 
+    /// <summary>Whether faction <paramref name="id"/> is a pirate gang; false for none or an id the table lacks.</summary>
+    public bool IsGang(string? id) => Of(id)?.Kind == FactionKind.PirateGang;
+
     /// <summary>The stock airframe ids faction <paramref name="id"/> flies: its livery's Instant Action
     /// group's aircraft. Empty for none, an unknown id or a faction with no livery.</summary>
-    public IReadOnlyList<int> AirframesOf(string? id)
-    {
-        string? livery = Of(id)?.Livery;
-        var group = Mech3.InstantAction.Militias.FirstOrDefault(m => m.Name == livery).Aircraft ?? Array.Empty<string>();
-        var stock = Mech3.InstantAction.Airframes;
-        return Enumerable.Range(0, stock.Count).Where(a => group.Contains(stock[a].Name)).ToList();
-    }
+    public IReadOnlyList<int> AirframesOf(string? id) => AirframesOfLivery(Of(id)?.Livery);
 
     /// <summary><paramref name="contract"/> with its employer and target faction. The employer is of its
     /// <see cref="EmployerKind"/> and offers its job where one does. The port's owner weighs
     /// <see cref="CareerTunes.HomeNationWeight"/>: the port flying the contract's generated biome, else its chapter's. The target is one of the employer's enemies, a pirate
     /// gang on a defence job where it has one. A target or pirate employer of <paramref name="rivals"/> homed in that port's region
-    /// weighs <see cref="CareerTunes.HomeGangWeight"/>. A nation's offer may turn on a rival nation (<see cref="RivalStream"/>), and a base defence names none.</summary>
+    /// weighs <see cref="CareerTunes.HomeGangWeight"/>. A nation's offer may turn on a rival nation (<see cref="RivalStream"/>); a base defence names none, an air race only the owner.</summary>
     public Contract Assign(Contract contract, CareerTunes tunes, Rivals? rivals = null)
     {
         ArgumentNullException.ThrowIfNull(contract);
@@ -161,6 +169,11 @@ public sealed class Factions
         var port = (contract.Generated == null ? null : CareerPorts.All.FirstOrDefault(p => p.Biome == contract.Generated.Biome))
             ?? CareerPorts.All.FirstOrDefault(p => p.World == contract.Chapter);
         string? owner = port?.Nation;
+        if (contract.Job == JobType.AirRace)
+        {
+            return contract with { EmployerFaction = owner, TargetFaction = null };
+        }
+
         var homeGangs = port == null ? null : rivals?.HomeTo(port.Region);
         // Only a pirate hire weighs the home gangs, so every other kind's pick stays as it fell.
         bool Home(Faction f) => contract.Employer == EmployerKind.Pirate && homeGangs?.Contains(f.Id) == true;

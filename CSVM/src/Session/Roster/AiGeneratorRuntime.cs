@@ -388,16 +388,14 @@ public sealed partial class AiGeneratorRuntime : Node
                 continue;
             }
             run.Follower.Step(dt);
-            var nose = run.Nose;
             if (run.Follower.Following)
             {
-                run.Rig.PlaceHeld(run.Follower.Position, run.Follower.Position + nose);
+                run.Rig.PlaceHeld(run.Follower.Position, run.Follower.Position + run.Follower.Nose);
                 continue;
             }
             // The decoded handoff: the run's velocity plus one metre per second upward, the
             // lever left open, and no re-activation (so no spawn grace to fly blind through).
-            run.Rig.ReleaseHeld(nose * run.Follower.Speed + Vector3.Up * PathFollower.HandoffUpwardSpeed,
-                SurfaceLaunchThrottle);
+            run.Rig.ReleaseHeld(run.Follower.HandoffVelocity, PathFollower.HandoffThrottle);
             var at = run.Follower.Position;
             Log.Info("flight", $"egen: '{run.Generator}' launch '{run.Rig.Name}' completes its take-off run at ({at.X:0},{at.Y:0},{at.Z:0}), {run.Follower.Speed:0.#} m/s, released to net '{run.Net}'");
             _runs.RemoveAt(i);
@@ -553,7 +551,7 @@ public sealed partial class AiGeneratorRuntime : Node
         var run = new TakeOffRun(gen.Def.Node, rig, follower, waypoints, net);
         rig.Downed += (_, _) => run.Ended = true;
         rig.Held = true;
-        rig.PlaceHeld(pos, pos + run.Nose);
+        rig.PlaceHeld(pos, pos + follower.Nose);
         _runs.Add(run);
     }
 
@@ -606,10 +604,6 @@ public sealed partial class AiGeneratorRuntime : Node
         public string Net { get; }
 
         public bool Ended { get; set; }
-
-        /// <summary>The follower's own motion direction, yaw and pitch: a deck run that climbs
-        /// authors its pitch in the points, and the final leg's climb-out raises it further.</summary>
-        public Vector3 Nose => Follower.Nose;
     }
 
     private sealed class LiveGenerator

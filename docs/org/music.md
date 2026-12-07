@@ -166,6 +166,22 @@ objectives runtime's per-frame tick `FUN_0046a490`, drives a battle timer:
   while the music is actually heard;
 - timer at zero and battle music playing: flip its fade record to the 4 s fade-out.
 
+The timer counts on mission time. The delta it subtracts is `DAT_009ad744`, the frame delta
+`FUN_0059c0c0` writes, which also advances the objectives runtime's own mission clock (`+0x6f0` in
+`FUN_0046a490`). `FUN_0046a490` runs only from the in-flight state's tick `FUN_004a0220`, which
+`FUN_004a0a80` calls; the fade records are swept in the same tick by `FUN_0046cdf0`. The pause
+dialog (`FUN_004a0d20`) touches no sound, and its `ESC_SCRIPT` carries no `PlaySound`
+([pause-screen.md](pause-screen.md)), so the track itself is not stopped or ducked by the pause;
+whether the stream keeps sounding under the dialog is not traced. Two more states stop the timer
+with the rest of that tick: a code-20 cutscene, during which `FUN_0046a490` returns at once on
+`DAT_0071c50c`, and the player's death or a code-11 film, during which `FUN_004a0220` skips the
+tick on `player+0x91d` at `0x004a09b6` ([objectives.md](../formats/objectives.md)).
+
+The remake counts the hold and both battle fades on the campaign objectives' own clock
+(`ObjectiveGraph.Elapsed`). The director stops that clock under the cutscene hold, the out-of-flight
+gate and the player's loss, and a halted session steps it not at all. The track keeps playing at its
+gain meanwhile, and the briefing duck stays on wall time.
+
 `FUN_0046c850` refreshes the timer to **20 seconds**, and only ever upward: a ping while more than
 20 s is owed changes nothing. Two things ping it:
 

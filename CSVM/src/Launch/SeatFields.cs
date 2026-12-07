@@ -118,6 +118,15 @@ internal static class SeatFields
             ? seat with { PlaneNode = Flight.Hangar.StockAirframes.Node(flown.Build.Airframe) }
             : seat).ToArray();
 
+    /// <summary><paramref name="roster"/> with <paramref name="bots"/> after its people, the host <paramref name="hostPeer"/> flying them.</summary>
+    internal static Net.NetSeat[] WithBots(IReadOnlyList<Net.NetSeat> roster, IReadOnlyList<Net.SeatedBot> bots, int hostPeer)
+    {
+        var seats = roster.ToList();
+        WarnBotsLeftOut(Net.NetSeats.AddBots(seats, hostPeer, bots), "race bot(s)", "guests");
+        Net.NetSeats.Validate(seats, hostPeer);
+        return seats.ToArray();
+    }
+
     /// <summary>The career seat network seat <paramref name="seat"/> flies in <paramref name="sortie"/>: the captain's
     /// at seat 0, else the one its guest was given. Null for neither.</summary>
     internal static CareerSeatSpec? CareerSeatFor(CareerSortieSpec sortie, int seat) =>
@@ -248,7 +257,7 @@ internal static class SeatFields
             }
 
             // Unreachable from a lobby, which launches only on admitted planes; the log names the case.
-            var refusal = admitting.Refuses(build.Airframe, build);
+            var refusal = admitting.Refuses(build.Airframe, build, Flight.Hangar.CustomPlaneWire.Overweight(build, ModsOf(wire)));
             if (refusal != Net.PlaneRefusal.None)
             {
                 Log.Warn("core", $"net: seat {seat.ToString(System.Globalization.CultureInfo.InvariantCulture)}'s custom plane '{build.Name}' is refused ({refusal}), so it flies stock");

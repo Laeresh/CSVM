@@ -51,7 +51,7 @@ internal static class SupplyDump
 
     // #464: the models built once off any world, for a world that built none of its own, one kit per model set. A
     // chapter's gamez is shared and read-only, so they stand in a gamez of their own, its builder set as the world's.
-    private static readonly Dictionary<string, Kit?> Own = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Kit?> OwnKits = new(StringComparer.Ordinal);
 
     /// <summary>Whether the world built every model a dump copies, which only a generated world with them does.</summary>
     internal static bool Buildable(GameZ gamez) => Models.All(m => GeneratedModels.TemplateOf(gamez, PartOf(gamez, m)) != null);
@@ -229,8 +229,24 @@ internal static class SupplyDump
         return true;
     }
 
-    // The model a dump's shared part is built from on gamez: the generated biome's own (BiomeProfile.Sortie), else the part.
-    private static string PartOf(GameZ gamez, string part) => gamez.Generated?.Profile.Sortie.DumpPart(part) ?? part;
+    /// <summary><paramref name="models"/> built once off any world, in a gamez of their own, for <paramref name="what"/>'s
+    /// log line. Null where a file is missing.</summary>
+    internal static Kit? Own(IReadOnlyList<string> models, string what)
+    {
+        var gamez = new GameZ();
+        var builder = new GeneratedModels.Builder(gamez);
+        var roots = new Dictionary<string, GameZNode>(StringComparer.Ordinal);
+        foreach (string model in models)
+        {
+            if (builder.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, Vector3.Zero, 0f, 0f), IndexBase - 1, (_, _) => 0f) is not { } root)
+                return null;
+            roots[model] = gamez.Nodes[root];
+        }
+        var textures = new TextureArchive(TextureSet.Empty);
+        int loaded = GeneratedModels.AddTextures(textures, builder.Stems);
+        Log.Info("core", $"career: {what} {models.Count} model(s) built off the world, {loaded} of {builder.Stems.Count} textures");
+        return new Kit(gamez, new SceneBuilder(gamez, textures, fullbright: true, generateCollision: true, cullBackfaces: true), roots.GetValueOrDefault);
+    }
 
     // The first spot in fixed rings round `from`, its middle first, that suits target k. It is clear, apart from every
     // other target and fits the placer's rules.
@@ -252,6 +268,9 @@ internal static class SupplyDump
         return null;
     }
 
+    // The model a dump's shared part is built from on gamez: the generated biome's own (BiomeProfile.Sortie), else the part.
+    private static string PartOf(GameZ gamez, string part) => gamez.Generated?.Profile.Sortie.DumpPart(part) ?? part;
+
     // Where models are copied from on gamez: the world's own where it built every one, else our own set loaded off the
     // world (#464). Null where the files are missing.
     private static Kit? KitFor(GameZ gamez, SceneBuilder scene, params string[] models)
@@ -259,24 +278,7 @@ internal static class SupplyDump
         if (models.All(m => GeneratedModels.TemplateOf(gamez, m) != null))
             return new Kit(gamez, scene, m => GeneratedModels.TemplateOf(gamez, m));
         string key = string.Join(",", models);
-        return Own.TryGetValue(key, out var kit) ? kit : Own[key] = OwnKit(models);
-    }
-
-    private static Kit? OwnKit(string[] models)
-    {
-        var gamez = new GameZ();
-        var builder = new GeneratedModels.Builder(gamez);
-        var roots = new Dictionary<string, GameZNode>(StringComparer.Ordinal);
-        foreach (string model in models)
-        {
-            if (builder.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, Vector3.Zero, 0f, 0f), IndexBase - 1, (_, _) => 0f) is not { } root)
-                return null;
-            roots[model] = gamez.Nodes[root];
-        }
-        var textures = new TextureArchive(TextureSet.Empty);
-        int loaded = GeneratedModels.AddTextures(textures, builder.Stems);
-        Log.Info("core", $"career: {string.Join(", ", models)} built off the world, {loaded} of {builder.Stems.Count} textures");
-        return new Kit(gamez, new SceneBuilder(gamez, textures, fullbright: true, generateCollision: true, cullBackfaces: true), roots.GetValueOrDefault);
+        return OwnKits.TryGetValue(key, out var kit) ? kit : OwnKits[key] = Own(models, string.Join(", ", models));
     }
 
     // A post-and-rail pen round the dump, a square open on one side. Scenery only: no collision, no pool, so it takes no
@@ -322,6 +324,6 @@ internal static class SupplyDump
 
     private static float Near((string Model, float X, float Z, float Heading) p, float x, float z) => MathF.Sqrt(((p.X - x) * (p.X - x)) + ((p.Z - z) * (p.Z - z)));
 
-    // Where a dump's parts are copied from: a gamez, the builder drawing it and each model's root in it.
-    private sealed record Kit(GameZ Gamez, SceneBuilder Scene, Func<string, GameZNode?> Template);
+    /// <summary>Where our own models are copied from: a gamez, the builder drawing it and each model's root in it.</summary>
+    internal sealed record Kit(GameZ Gamez, SceneBuilder Scene, Func<string, GameZNode?> Template);
 }

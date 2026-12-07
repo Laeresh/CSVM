@@ -55,6 +55,29 @@ internal static class CampaignLaunchHookSuites
     private const float LaunchLimitS = 10f;
     private const float StepDt = 1f / 60f;
 
+    // Per gap: two hops of at most a few frames each (one completion per tick, round-robin).
+    private const float CadenceToleranceS = 0.15f;
+    private const float CadenceLimitS = 115f;
+
+    // launch_warhawk's ride from its start to CALLBACK 801, measured by this suite's own run.
+    private const float HookRideS = 4.97f;
+
+    // The script wakes OBJECTIVE38 at 120.1 s and OBJECTIVE26 at 240.0 s. The stop limit covers
+    // one whole crane cycle and the next one's exit check.
+    private const float LoadingS = 55f;
+    private const float StopLimitS = 60f;
+
+    // The launch objectives in script order, each with its delay from the one before. The delays
+    // are objectives.zrd's nap sums, 4.5/4.8 + 7.5 per hop. The Warhawk chain's first gap is the
+    // gyro chain's 4.8 + 8.0 into OBJECTIVE106, the gate OBJECTIVE65 ticks behind.
+    private static readonly (int Objective, string Family, float? Gap)[] Cadence =
+    {
+        (85, "bhatgyro", null), (87, "bhatgyro", 12.0f), (89, "bhatgyro", 12.3f),
+        (107, WarhawkFamily, 12.8f), (67, WarhawkFamily, 12.3f), (69, WarhawkFamily, 12.3f),
+        (71, WarhawkFamily, 12.3f), (73, WarhawkFamily, 12.3f), (74, WarhawkFamily, 4.8f),
+        (75, WarhawkFamily, 7.5f),
+    };
+
     // BL-730: the WAKE_ANIM fired and one definition started, and nothing tied that definition to
     // the dormant roster, so CM19's Black Hats never left the hook.
     [Suite("campaign-launch-hook",
@@ -85,10 +108,45 @@ internal static class CampaignLaunchHookSuites
         var director = CampaignDirector.Create(script, mission,
             CampaignProfileDef.NewProfile("Zachary"), null);
         ctx.WithWorld(Chapter, collision: false, Mission, world =>
-            Drive(ctx, world, director, blocks, missionZrdr, chapterZrdr, texturesPath, report));
+            Drive(ctx, world, director, blocks, missionZrdr, chapterZrdr, texturesPath,
+                (graph, rigs) => HookLaunches(ctx, world, director, graph, rigs, report)));
 
         ctx.WriteArtifact($"test-campaign-launch-hook-{Chapter}-{Mission}.txt", report.ToString());
         ctx.Note($"{Chapter}/{Mission}: a Black Hat leaves the hook on its launch definition's own CALLBACK");
+    }
+
+    [Suite("campaign-launch-cadence",
+        "CM19's Black Hat launch cadence over C4/M04's own BUILT world, waking OBJECTIVE85 (the "
+        + "autogyro chain, as OBJECTIVE3 does) and OBJECTIVE65 (the Warhawk chain, as OBJECTIVE6 "
+        + "does) together: the three autogyros launch 12.0 and 12.3 s apart, the Warhawk chain "
+        + "holds behind OBJECTIVE106 until the gyro chain's last nap runs out, then the Warhawks "
+        + "follow at 12.3 s and finally 4.8 and 7.5 s, and the seven wakes put all six in the air, "
+        + "the fifth one hook ride after OBJECTIVE73 since OBJECTIVE74's wake onto the running hook is refused; "
+        + "then the Pandora's crane, woken by OBJECTIVE38, cycles every 45 s, is still loading 55 s on, and stops on "
+        + "OBJECTIVE26's pzep_stop_loading")]
+    internal static void CampaignLaunchCadence(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ZrdrSet missionZrdr = ctx.MissionZrdr(Chapter, Mission);
+        ZrdrSet chapterZrdr = ctx.ChapterZrdr(Chapter);
+        TextureSet texturesPath = ctx.ChapterTextures(Chapter);
+        ctx.RequireData(missionZrdr, $"{Chapter}/{Mission} zrdr");
+        ctx.RequireData(chapterZrdr, $"{Chapter} zrdr");
+        ctx.RequireData(texturesPath, $"{Chapter} textures");
+
+        var mission = MissionOf(CampaignSequence.Load(ctx.Zrdr))
+            ?? throw new SuiteSkippedException($"{Chapter}/{Mission} is not in cm_sequence");
+        var script = ObjectiveScript.Load(missionZrdr);
+        var blocks = AiSkills.LoadRoster(missionZrdr);
+        var report = new StringBuilder();
+        var director = CampaignDirector.Create(script, mission,
+            CampaignProfileDef.NewProfile("Zachary"), null);
+        ctx.WithWorld(Chapter, collision: false, Mission, world =>
+            Drive(ctx, world, director, blocks, missionZrdr, chapterZrdr, texturesPath,
+                (graph, rigs) => Cadenced(ctx, world, director, graph, rigs, report)));
+
+        ctx.WriteArtifact($"test-campaign-launch-cadence-{Chapter}-{Mission}.txt", report.ToString());
     }
 
     [Suite("campaign-launch-hook-prop",
@@ -102,6 +160,148 @@ internal static class CampaignLaunchHookSuites
         ZrdrSet missionZrdr = ctx.MissionZrdr(Chapter, Mission);
         ctx.RequireData(missionZrdr, $"{Chapter}/{Mission} zrdr");
         ctx.WithWorld(Chapter, collision: false, Mission, world => DriveProps(ctx, world));
+    }
+
+    private static void Cadenced(TestContext ctx, TestWorld world, CampaignDirector director,
+        ObjectiveGraph graph, IReadOnlyDictionary<string, FlightController> rigs, StringBuilder report)
+    {
+        var woke = new Dictionary<int, float>();
+        float now = 0f;
+        graph.Transitioned += t =>
+        {
+            if (t.Kind == ObjectiveTransitionKind.Woke && !woke.ContainsKey(t.Number))
+            {
+                woke[t.Number] = now;
+            }
+        };
+        var inPlay = new Dictionary<string, float>();
+        var hookRuns = new List<(float From, float To)>();
+        float hookFrom = -1f;
+        void Step()
+        {
+            director.Step(StepDt);
+            world.Runtime.Advance(StepDt);
+            now += StepDt;
+            foreach (var (name, rig) in rigs)
+            {
+                if (rig.InPlay && !inPlay.ContainsKey(name))
+                {
+                    inPlay[name] = now;
+                }
+            }
+            bool running = world.Runtime.AnimStateOf(WarhawkAnim) == 2;
+            if (running && hookFrom < 0f)
+            {
+                hookFrom = now;
+            }
+            else if (!running && hookFrom >= 0f)
+            {
+                hookRuns.Add((hookFrom, now));
+                hookFrom = -1f;
+            }
+        }
+
+        graph.Wake(85);
+        graph.Wake(65);
+        while (now < CadenceLimitS && !woke.ContainsKey(75))
+        {
+            Step();
+        }
+
+        // The last wake's own launch runs a few seconds of hook motion before its callback.
+        for (float end = now + LaunchLimitS; now < end;)
+        {
+            Step();
+        }
+
+        foreach (var (from, to) in hookRuns)
+        {
+            report.AppendLine($"{WarhawkAnim} running {from:0.000} s to {to:0.000} s ({to - from:0.000} s)");
+        }
+
+        float? previous = null;
+        foreach (var (objective, family, gap) in Cadence)
+        {
+            bool seen = woke.TryGetValue(objective, out float at);
+            report.AppendLine(seen
+                ? $"OBJECTIVE{objective} ({family}) woke at {at:0.000} s{(previous is { } p ? $", {at - p:0.000} s after the last launch" : "")}"
+                : $"OBJECTIVE{objective} ({family}) never woke");
+            ctx.Check(seen, $"OBJECTIVE{objective} wakes inside {CadenceLimitS:0} s");
+            if (seen && previous is { } prev && gap is { } want)
+            {
+                ctx.Check(Math.Abs(at - prev - want) <= CadenceToleranceS,
+                    $"OBJECTIVE{objective} wakes {at - prev:0.000} s after the launch before it; the script's naps sum to {want:0.0} s");
+            }
+            previous = seen ? at : previous;
+        }
+
+        foreach (var (name, at) in inPlay)
+        {
+            report.AppendLine($"{name} in play at {at:0.000} s");
+        }
+
+        int gyros = 0, warhawks = 0;
+        foreach (var name in inPlay.Keys)
+        {
+            gyros += name.StartsWith("bhatgyro_", StringComparison.Ordinal) ? 1 : 0;
+            warhawks += name.StartsWith(WarhawkFamily + "_", StringComparison.Ordinal) ? 1 : 0;
+        }
+        ctx.Same(3, gyros, $"each of the three autogyro wakes puts one bhatgyro in the air");
+        ctx.Same(WarhawkCount, warhawks,
+            $"the seven Warhawk wakes put all {WarhawkCount} bhatwarhawk blocks in the air");
+        // OBJECTIVE74 wakes the hook 4.8 s into OBJECTIVE73's ride and the start gate refuses it.
+        // The fifth Warhawk leaves on the first ride's callback, not on a restarted ride's.
+        string fifth = WarhawkFamily + "_5";
+        bool launched = inPlay.TryGetValue(fifth, out float fifthAt);
+        float afterWake = launched && woke.TryGetValue(73, out float wake73) ? fifthAt - wake73 : -1f;
+        ctx.Check(Math.Abs(afterWake - HookRideS) <= CadenceToleranceS,
+            $"'{fifth}' is in play {afterWake:0.000} s after OBJECTIVE73, one hook ride ({HookRideS:0.00} s), the second wake refused");
+        ctx.Note($"{Chapter}/{Mission}: launches follow the script's nap sums, gyros then Warhawks in series");
+        Loading(ctx, world, director, graph, report);
+    }
+
+    // The Pandora's torpedo loading: OBJECTIVE38 wakes zepgetcargo, whose crane loops one cycle
+    // after another until OBJECTIVE26's pzep_stop_loading clears pzep_cargo_stop. The next
+    // cycle's done_getting_cargo then passes its prerequisite and stops the loop.
+    private static void Loading(TestContext ctx, TestWorld world, CampaignDirector director,
+        ObjectiveGraph graph, StringBuilder report)
+    {
+        var runtime = world.Runtime;
+        var cycles = new List<float>();
+        bool wasRunning = false;
+        float now = 0f;
+        void Step()
+        {
+            director.Step(StepDt);
+            runtime.Advance(StepDt);
+            now += StepDt;
+            bool running = runtime.AnimStateOf("pzep_crane") == 2;
+            if (running && !wasRunning)
+            {
+                cycles.Add(now);
+            }
+            wasRunning = running;
+        }
+
+        graph.Wake(38);
+        while (now < LoadingS)
+        {
+            Step();
+        }
+        ctx.Check(cycles.Count == 2 && runtime.AnimStateOf("activate_pzep_crane") == 2,
+            $"the crane is on its second cycle and still loading {LoadingS:0} s after zepgetcargo, with every engine intact ({cycles.Count} cycle starts)");
+        int before = cycles.Count;
+        graph.Wake(26);
+        float stopAt = now;
+        while (now < stopAt + StopLimitS && runtime.AnimStateOf("activate_pzep_crane") == 2)
+        {
+            Step();
+        }
+
+        report.AppendLine($"loading: {cycles.Count} crane cycle(s), starts at [{string.Join(", ", cycles.ConvertAll(c => $"{c:0.0}"))}] s after zepgetcargo");
+        report.AppendLine($"loading: pzep_stop_loading at {stopAt:0.0} s, activate_pzep_crane ends at {now:0.0} s, after {cycles.Count - before} more cycle start(s)");
+        ctx.Check(runtime.AnimStateOf("activate_pzep_crane") != 2,
+            $"pzep_stop_loading ends the loading inside {StopLimitS:0} s: {now - stopAt:0.0} s, the cycle in hand and the next one's done_getting_cargo");
     }
 
     // The authored shape this suite consumes, read off the shipped files rather than restated: the
@@ -215,7 +415,8 @@ internal static class CampaignLaunchHookSuites
 
     private static void Drive(TestContext ctx, TestWorld world, CampaignDirector director,
         IReadOnlyList<(string Name, List<object?> Fields)> blocks,
-        ZrdrSet missionZrdr, ZrdrSet chapterZrdr, TextureSet texturesPath, StringBuilder report)
+        ZrdrSet missionZrdr, ZrdrSet chapterZrdr, TextureSet texturesPath,
+        Action<ObjectiveGraph, IReadOnlyDictionary<string, FlightController>> body)
     {
         var textures = new TextureArchive(texturesPath);
         var planesGamez = ctx.Planes;
@@ -278,29 +479,7 @@ internal static class CampaignLaunchHookSuites
                 return;
             }
 
-            graph.Wake(FirstWarhawkObjective);
-            float first = StepUntilLaunched(director, world, rigs, WarhawkFamily, 1);
-            report.AppendLine($"OBJECTIVE{FirstWarhawkObjective}: '{WarhawkFamily}_1' in play {first:0.00} s after the wake");
-            ctx.Check(first >= 0f,
-                $"OBJECTIVE{FirstWarhawkObjective}'s WAKE_ANIM launches '{WarhawkFamily}_1' through the real graph, {first:0.00} s in");
-            ctx.Same(1, InPlayCount(rigs, WarhawkFamily, WarhawkCount),
-                $"…and exactly one Black Hat leaves the hook, not the whole family");
-
-            graph.Wake(SecondWarhawkObjective);
-            float second = StepUntilLaunched(director, world, rigs, WarhawkFamily, 2);
-            report.AppendLine($"OBJECTIVE{SecondWarhawkObjective}: '{WarhawkFamily}_2' in play {second:0.00} s after the wake");
-            ctx.Check(second >= 0f,
-                $"the next wake takes the next member of the family, '{WarhawkFamily}_2'");
-            ctx.Same(2, InPlayCount(rigs, WarhawkFamily, WarhawkCount),
-                $"…leaving four Warhawks on the hook");
-
-            graph.Wake(BrigandObjective);
-            float brigand = StepUntilLaunched(director, world, rigs, BrigandFamily, 1);
-            report.AppendLine($"OBJECTIVE{BrigandObjective}: '{BrigandFamily}_1' in play {brigand:0.00} s after the wake");
-            ctx.Check(brigand >= 0f,
-                $"the Brigand hook's own code launches '{BrigandFamily}_1'");
-            ctx.Same(2, InPlayCount(rigs, WarhawkFamily, WarhawkCount),
-                $"…off its own family, with the Warhawk count unmoved");
+            body(graph, rigs);
         }
         finally
         {
@@ -315,6 +494,42 @@ internal static class CampaignLaunchHookSuites
             pool?.Free();
             textures.Dispose();
         }
+    }
+
+    // One wake at a time through the real graph: each launch takes the next member of its family.
+    private static void HookLaunches(TestContext ctx, TestWorld world, CampaignDirector director,
+        ObjectiveGraph graph, IReadOnlyDictionary<string, FlightController> rigs, StringBuilder report)
+    {
+        graph.Wake(FirstWarhawkObjective);
+        float first = StepUntilLaunched(director, world, rigs, WarhawkFamily, 1);
+        report.AppendLine($"OBJECTIVE{FirstWarhawkObjective}: '{WarhawkFamily}_1' in play {first:0.00} s after the wake");
+        ctx.Check(first >= 0f,
+            $"OBJECTIVE{FirstWarhawkObjective}'s WAKE_ANIM launches '{WarhawkFamily}_1' through the real graph, {first:0.00} s in");
+        ctx.Same(1, InPlayCount(rigs, WarhawkFamily, WarhawkCount),
+            $"…and exactly one Black Hat leaves the hook, not the whole family");
+
+        // The script's 12.3 s gap outlasts the ride, and a wake onto the running hook is refused.
+        for (float t = 0f; t < LaunchLimitS && world.Runtime.AnimStateOf(WarhawkAnim) == 2; t += StepDt)
+        {
+            director.Step(StepDt);
+            world.Runtime.Advance(StepDt);
+        }
+
+        graph.Wake(SecondWarhawkObjective);
+        float second = StepUntilLaunched(director, world, rigs, WarhawkFamily, 2);
+        report.AppendLine($"OBJECTIVE{SecondWarhawkObjective}: '{WarhawkFamily}_2' in play {second:0.00} s after the wake");
+        ctx.Check(second >= 0f,
+            $"the next wake takes the next member of the family, '{WarhawkFamily}_2'");
+        ctx.Same(2, InPlayCount(rigs, WarhawkFamily, WarhawkCount),
+            $"…leaving four Warhawks on the hook");
+
+        graph.Wake(BrigandObjective);
+        float brigand = StepUntilLaunched(director, world, rigs, BrigandFamily, 1);
+        report.AppendLine($"OBJECTIVE{BrigandObjective}: '{BrigandFamily}_1' in play {brigand:0.00} s after the wake");
+        ctx.Check(brigand >= 0f,
+            $"the Brigand hook's own code launches '{BrigandFamily}_1'");
+        ctx.Same(2, InPlayCount(rigs, WarhawkFamily, WarhawkCount),
+            $"…off its own family, with the Warhawk count unmoved");
     }
 
     // Seconds until that family member is in play, or -1 if it never is. Steps the director and the

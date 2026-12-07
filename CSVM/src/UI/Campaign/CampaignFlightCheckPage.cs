@@ -625,7 +625,7 @@ public sealed class CampaignFlightCheckPage : CampaignPage
                 int slot = gun.Slot - 1;
                 if (slot >= 0 && slot < groups.Length)
                 {
-                    groups[slot] = new FlightCheckGun(gun.Caliber, gun.Markers.Count >= 2);
+                    groups[slot] = new FlightCheckGun(gun.Caliber, !gun.Single);
                 }
             }
         }

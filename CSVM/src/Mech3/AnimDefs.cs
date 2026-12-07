@@ -142,7 +142,11 @@ public static class AnimDefs
                                 {
                                     foreach (var entry in v)
                                         if (entry is string anim)
+                                        {
                                             def.PrereqAnims.Add(anim);
+                                            if (required)
+                                                def.RequiredPrereqAnims.Add(anim);
+                                        }
                                 }
                                 else if (v != null
                                     && (k.Equals("OBJECT_ACTIVE_LIST", StringComparison.OrdinalIgnoreCase)
@@ -188,6 +192,8 @@ public static class AnimDefs
                         def.RangeMax = range * range;
                     }
                     break;
+                // The loader keeps the first value alone (0051f553/0051f566).
+                case "RESET_TIME": def.ResetTime = FirstNumber(value) ?? -1f; break;
                 case "RESET_STATE":
                     if (value != null)
                     {
@@ -204,9 +210,9 @@ public static class AnimDefs
                 case "DAMAGE_SEQUENCE":
                     if (value != null)
                     {
-                        var damage = new AnimSequence { Name = "DAMAGE_SEQUENCE" };
+                        var damage = new AnimSequence();
                         damage.Events.AddRange(ParseEvents(value));
-                        def.Sequences.Add(damage);
+                        def.AddDamageSequence(damage);
                     }
                     break;
             }
@@ -402,6 +408,8 @@ public static class AnimDefs
             // The reader's WAIT_FOR_COMPLETION is a bare token; presence is the whole state
             // (docs/formats/anim-definitions.md).
             WaitsForCompletion = kind == "CallAnimation" && fields.ContainsKey("WAIT_FOR_COMPLETION"),
+            // FUN_00515c00 sets the call-table entry's stop guard (+0x40) from LOCAL_NAME alone.
+            StopsWithCaller = kind == "CallAnimation" && fields.ContainsKey("LOCAL_NAME"),
         };
     }
 

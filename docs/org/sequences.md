@@ -56,7 +56,7 @@ bottom rather than hidden.
 | `FUN_004ed600` / `FUN_00520910` | The per-start reset that RECOMPUTES the concurrency bit (`004ed65a` clears, `004ed672` sets), and the instance clone it exempts a template into: a fresh `0x110` record plus a deep copy of the template's node tree |
 | `FUN_004ccde0` / `FUN_004d04e0` | Arming a record's action callback, and the list append it makes: the new node's `prev` takes the old tail and the old tail's `next` is stored at `004d050d`, so a started definition joins at the **tail** |
 | `FUN_004d0010` / `FUN_004cffa0` | The per-frame action dispatcher and the list walk it runs: each node's callback, then a re-read of that node's `next` at `004cffee`, which is what lets the pass reach a node appended during it |
-| `FUN_004ecd20` | The per-instance callback the walk calls: charges `+0xb0` the frame delta, publishes it as `DAT_009fd1a8`, then runs the tick walk over the sequence array. Undefined in the database; the entry is the citable unit |
+| `FUN_004ecd20` | The per-instance callback the walk calls: charges `+0xb0` the frame delta, publishes it as `DAT_009fd1a8`, then runs the tick walk over the sequence array. Undefined in the database; the entry is the citable unit. Its `EXECUTION_BY_RANGE` gate is below, under "The band gate" |
 | `FUN_00521180` | The re-anchor: swaps `+0x48`, re-resolves the root name under the new anchor only, then re-resolves every interned entry. `CALL_ANIMATION` never invokes it |
 | `FUN_005230d0` | The post-load pass over every record: registers each definition's damage handlers keyed on `activation` (`+0xa1`), **on `*(def+0x6c)`, the animation root node**, never on `+0x48` |
 | `FUN_005abbf0` / `FUN_005abb20` | The registration itself: a per-node handler list at `node+0xbc`, two slots of (owner, handler), so several definitions register on one object without displacing each other. Slot 0 is the weapon-hit handler `0x004e7220`; what this decides for a destructible is in [`../formats/destructibles.md`](../formats/destructibles.md) |
@@ -754,10 +754,32 @@ finite effect-template pool (`CSVM/data/effect_pools.json`): the pool is one cop
 than one per call, so a pool shorter than the concurrency a mission authors hands a live effect's
 copy to a later call and the running effect moves to the new site.
 
-CSVM's guard (`AnimRuntime`'s `CallAnimation` arm, `!IsLive(target, startAnchor) || movedAway`) is
+CSVM's guard (`AnimRuntime`'s `CallAnimation` arm, `!IsRunning(target, startAnchor) || movedAway`) is
 keyed on `(def, anchor)`, which is the pair the original deliberately leaves out. That makes ours
 more permissive across anchors and never stricter, so it can drop a call only when the callee is
 already live on that same anchor.
+
+### A mission trigger meets the same gate
+
+`WAKE_ANIM` reaches the gate first. The objective handler `FUN_00469af0` resolves the name at
+`+0x53c` through `FUN_00523820`, the optional node at `+0x540` through `FUN_00465e30`, and calls
+`FUN_004edda0(def, node, 0, 0, 0)`, a thunk to `FUN_004edc50`, whose first act is
+`FUN_004ed8c0(def, node)`. A refusal returns 0 there and `FUN_004edc50` returns 0 with nothing
+else done: no reset (the `RESET_STATE` step `FUN_004ed340` and the clock reset `FUN_004ed600` sit
+behind the acceptance), no position write and no network message (`FUN_005256e0`). The
+`landings.zrd` rows, the ladder and the start lists reach the same `FUN_004edda0`. So a wake onto a
+definition in state 2 or 6 leaves the running instance exactly as it was, its clock included.
+
+`AnimRuntime.PlayMissionTrigger` refuses the same way: a placed `(def, anchor)` with a live instance,
+or one held open on a waited callee ("Stopping a caller"), is skipped before its `RESET_STATE`,
+and the call reports it as not started. A placeless definition
+keeps its restart, because the original's equivalent is a template rooted outside the world, which
+takes the bit-set clone above, and CSVM holds one instance per anchor. The shipped case is CM19
+(C4/M04): `OBJECTIVE74` wakes `launch_warhawk` 4.8 s into `OBJECTIVE73`'s 11.93 s hook ride, and
+the refusal sends the fifth Warhawk off the first ride's `CALLBACK 801`, one ride (4.97 s) after
+`OBJECTIVE73`. `OBJECTIVE75`'s wake, 12.3 s after `OBJECTIVE73`, finds the ride ended and starts the
+sixth. The same mission's `launch_autogyro` and `launch_brigand` wakes stand 12.0 s or more apart,
+and every other definition the shipped scripts wake more than once runs out in the tick of its start.
 
 `WAIT_FOR_COMPLETION` (bit `0x10`) is checked at `004eba0e` against a cached instance pointer kept in
 the call table (`def+0x104`, stride `0x48`, cache at `entry+0x44`, written back after each start at
@@ -802,6 +824,61 @@ dt, which keeps the instance clock and the sequence timers in step the way the r
 first-pass rule needs. A start from outside the walk (the bootstrap, a mission or range trigger, a
 death burst) keeps its immediate zero-dt burst, since those bursts read state that only exists
 inside the bracket that opened them.
+
+## The band gate: EXECUTION_BY_RANGE is read every tick, not once
+
+`FUN_004ecd20` opens with the definition's range gate (`004ecd4d`-`004ecdf3`), ahead of the
+tick walk. When the flag word `def+0x9c` carries bit `0x2` (`EXECUTION_BY_RANGE`), or either bit
+of `0xc`, the gate decides whether this instance steps on this tick at all:
+
+- A skip counter in the byte at `def+0xa3`, while above zero, is decremented and the callback
+  returns at once (`004ecd62`-`004ecd82`): no sequence steps and the walk never runs.
+- At zero, with bit `0x2` set and a player present (`DAT_009fd16c`), `FUN_004ec540` measures the
+  squared distance from the animation root node (`def+0x6c`) to the player. In band is
+  `min <= d² < max` against the floats at `def+0xa4` and `def+0xa8` (`004ecd9d`-`004ecdb8`); in
+  band falls through to the `0x8` test and the step.
+- Out of band, `def+0xa3` is loaded from the rotating byte `DAT_00727fd0`, which counts 1 to 10 and
+  wraps, and the callback returns (`004ecdbe`-`004ecdf3`). An out-of-band instance therefore
+  rechecks after 1 to 10 ticks, staggered across instances. The byte is 0 in the image and only
+  this callback writes it, so the very first out-of-band read loads 0 and rechecks on the next tick.
+- The instance clock `+0xb0` is charged the frame delta at `004eceb4`, after the gate, so a held
+  instance's clock does not advance. The `OBJECT_MOTION` handler integrates only when the walk
+  steps its sequence (the paragraph "A stop ends the ballistic `OBJECT_MOTION` bodies" above), so
+  a held body holds too.
+
+Because the gate sits on every tick of a live instance, a definition that is in band and running
+**pauses again** when the player leaves the band, and resumes where it stopped on re-entry. A
+called definition is started (and its reset sequence at `+0xd0` stepped by `FUN_004ed340`)
+regardless of distance; only its stepping waits. A waiting definition is therefore in the running
+state 2, so a second call onto it is refused by the start gate `FUN_004ed8c0` before any reset runs
+(see "The restart refusal" above). This is the sequence stepper's caller: `FUN_004ecbb0`, the stepper
+itself, never reads the band.
+
+`FUN_004ec540` reads a position of the root node (`def+0x6c`, `ANIMATION_ROOT_NAME`) through
+`FUN_004cf200`, not of the anchor at `def+0x48`. CSVM measures from the definition's anchor, its
+`NAME` node, through `AnimRuntime.RangeOriginOf`. The two are the same node for every one of the
+install's 883 `EXECUTION_BY_RANGE` definitions (each authors `NAME` equal to
+`ANIMATION_ROOT_NAME`). `RangeOriginOf` takes the node's visual origin where an absolute-modelled
+subtree puts the node origin at the map corner; what `FUN_004cf200` returns for such a node is not
+decoded.
+
+The original measures to the local aircraft alone (`DAT_009fd184`, written by `FUN_004e7020` only
+for `DAT_0071c298`). With no player present it holds every ranged definition (`004ecf9d`).
+
+⚠ CSVM does not port the per-tick hold. Every live definition runs at any distance by design: the
+hold is the original's CPU saving, and a free camera far from a ranged definition would otherwise
+film its zeppelin propellers or C1's hauler frozen. A ranged definition still starts only when a
+player enters its band (below).
+
+CSVM gates the **start** only. An `ON_STARTUP` definition at the bootstrap, a mission trigger
+(`WAKE_ANIM`, a `landings.zrd` row, the ladder and mooring calls) and a call onto a range-gated
+mission cutscene park out of band in `AnimRuntime`'s range-deferred queue. They start when a player
+enters the band and then run to their end at any distance. A second call onto a parked definition is refused before its reset, as the original refuses one
+onto its waiting instance, and so is a mission trigger onto a running one. A parked mission
+trigger starts with the trigger's own conditions: inside the trigger depth (an `SI` script's
+duration holds its sequence) and with the owner its call already named. Of the shipped
+mission-trigger targets only CM18's `call_destroy_the_cargozep` (600 m) carries a band, and its
+single `CALL_ANIMATION` makes start and step the same thing.
 
 ## The tick walk is ascending, and that is what decides same-tick dispatch
 
@@ -859,8 +936,26 @@ index is exactly the keyword's ordinal in the source. Nothing sorts or reorders.
 Both are filled by the same event-list reader the array slots use, and both are stepped by direct
 single-sequence calls outside the tick walk (`FUN_004ed340` steps `+0xd0` on start;
 `FUN_004e71e0` zeroes the instance clock and steps `+0xd4`). Neither occupies an index, neither is
-reachable by `CALL_SEQUENCE`, and neither is advanced by the walk. mech3ax's `unknown_seq` is the
-`+0xd4` damage record.
+reachable by `CALL_SEQUENCE`, and neither is advanced by the walk. A start resets and runs the
+array alone (`FUN_004ed8c0` -> `FUN_004ed600` walks `+0xcc` for `+0xd8` records), so a
+destructible's death never runs its `DAMAGE_SEQUENCE`. The record is stepped only from the two
+damage handlers (`FUN_004e7150` at `004e7191`, the slot-0 handler at `004e7274`), once per hit, the
+lethal hit included, before the death check.
+
+⚠ **The compiled archives store the damage record BEFORE the array, and the extraction labels them
+in the other order.** The compiled loader `FUN_00521b80` reads each 272-byte record, its support
+arrays, then a 0x40 record plus events for `+0xd0` when that pointer is non-zero, then one for
+`+0xd4` when that is non-zero, and only then the `+0xd8` array records into `+0xcc`. mech3ax (and
+`AnimZbd.cs`, which mirrors it) reads reset, then `+0xd8` sequences, then the extra record, so with
+a damage record present its `sequences[0]` is the `+0xd4` record and its `unknown_seq` is the
+array's LAST sequence. The data agrees on every definition: across all chapters' compiled archives
+`unknown_seq` is non-null on 1,544 definitions, and on all 1,544 `sequences[0]` is the record named
+`DAMAGE_SEQUENCE`; no `DAMAGE_SEQUENCE` sits anywhere else. CM18's `cg1zmaingun5` is the plain
+case: its array is the single Initial sequence `destroy_maingun` (30 s of fire and debris), which
+the start runs at the gun's death. Of the 1,544 last sequences, 1,409 are Initial and run with
+every start; 135 are ON_CALL, and each of those is a `CALL_SEQUENCE` target of its own
+definition (the water towers' `h2twr_puffer2`, the C1 buildings' `part9_trail`, `fire_n_smoke`), so
+it runs when its caller reaches it. `AnimDefinition.Parse` restores the loader's order.
 
 ⚠ The name resolution is **memoized into the event**, not recomputed. `CALL_SEQUENCE` scans the
 array comparing the record's name at `seq+0` and stores the resulting index in the event payload at
@@ -926,18 +1021,142 @@ event's 16-bit field the extraction reports as `wait_for_completion` when the wa
 bit `0x10`) is set and as `wait_for_raw` otherwise, with -1 meaning no slot. `drop_ladder`'s call
 carries slot 0, backed by its `CallObjectConnector` table entry. C2/M01's `pathN_accel_test` calls
 `pathN_accelerate` with no slot and no table, so when the callee's first event stops its own caller,
-the stop reaches nothing and the leg runs on (#367). `AnimEvent.HasCallSlot` carries the index for
-compiled events; a reader event has no index and records its callee as before.
+the stop reaches nothing and the leg runs on (#367).
+
+**The second guard, the entry's `+0x40`, is the `LOCAL_NAME` flag.** The reader's `CALL_ANIMATION`
+parser `FUN_00515c00` gives a call a table entry only when it carries `WAIT_FOR_COMPLETION` or
+`LOCAL_NAME`; with neither, the slot at `+0x32` is `0xffff`. The entry holds the callee's name at
+`+0x00`, the local name at `+0x20`, `0` at `+0x44`, and at `+0x40` a 1 when `LOCAL_NAME` was given
+and 0 otherwise. The compiled archives store the same 72-byte record: `drop_ladder`'s entry
+(`local_gen_drop_ladder`) holds 1, and `player_crash_water`'s plain entry for `plane_big_splash`
+holds 0. The extraction reports the two kinds as `CallObjectConnector` (4,156 entries) and
+`CallAnimation` (100). So a call made with `WAIT_FOR_COMPLETION` alone is recorded, and its caller
+waits on it, but no stop or end of the caller reaches it. CSVM reads the kind
+(`AnimEvent.StopsWithCaller`, from the compiled record's `+0x40` or the reader's `LOCAL_NAME`) and
+stops only those callees. It still records a waited call without one, for the hold below.
 
 `drop_ladder` is only stoppable because the waited call is its last event. The original holds a
 waited call while the callee runs, last event included (`004eba0e`, above), so a caller whose
 `LOOP{-1}` callee never ends stays running. CSVM releases a wait on the last event (the section
 above), so `AnimRuntime` parks such a retired instance (`_heldOpen`) and a later stop of its name
-stops its callees as the original's would. ⚠ `ANIM_STATE` still reads that caller as `EXECUTED`
+stops its callees as the original's would. The check at `004eba0e` reads only the waited event's
+own entry, so the parked caller ends, and runs its teardown, once its waited callees have ended,
+whatever its other callees still run. ⚠ `ANIM_STATE` still reads that caller as `EXECUTED`
 3 where the original reads `RUNNING` 2.
 
-⚠ The second guard, the entry's `+0x40`, is not decoded. CSVM stops every recorded callee, which
-reads `+0x40` as always set on an entry that has started one.
+The start gate reads the held caller as running. The waited event writes its sequence slot's state
+byte to 1 (`004eba08`) and returns it at `004eba4b`, so the end walk at `004ecf74`-`004ecf7e` finds
+a slot in state 0 or 1, clears its end flag and never reaches `FUN_004ebbb0` at `004ecf95`. The
+record stays at `+0xa0` = 2, which `FUN_004ed8c0` refuses (`004ed8fb`). `AnimRuntime` counts a
+parked caller as running for the `CALL_ANIMATION` guard and the mission-trigger refusal alike, and
+a restart that does go through (`Play`, or a call whose site moved) drops the parked entry unended,
+as it replaces a live instance, so the old run's end cannot switch off the new run's lights and
+sounds. The shipped calls that meet a parked caller are the zeppelin engines' damage stages:
+`destroy_*eng*`'s `DAMAGE_SEQUENCE` calls the band's `damage1`..`damage3` on every hit, and each
+stage waits on its looping `sputter_*` callee, so a second hit in the same band is refused. No
+`WAKE_ANIM` target waits on a callee; the `landings.zrd` rows `cg_initiate_hookup` and
+`wv_initiate_hookup` do, and the refusal reaches them only on a second row while the first one's
+legs still run.
+
+## What a definition does when it ends
+
+A definition ends in one place, `FUN_004ebbb0`, whether its last sequence ran out (the per-frame
+update, `004ecf95`) or a `STOP_ANIMATION` named it (`FUN_004ebc80`). It acts only on a running
+record (`+0xa0` 2 or 6) and branches on `RESET_TIME`, the float at `+0xac`:
+
+- **Negative** (−1, 13,311 of the 14,963 compiled definitions, and every definition that authors no
+  `RESET_TIME`): it calls the teardown `FUN_004ed190` at once, then parks the record in state 3
+  (4 from a pause). No `RESET_STATE` runs.
+- **Zero or more** (0.0 on 1,651 definitions, 5.0 on `wv_hookup_lights` alone): it zeroes the
+  instance clock `+0xb0` and hands `FUN_004ed6e0` to the action list. That step adds the frame
+  time to `+0xb0` each tick and, once the clock exceeds `RESET_TIME`, calls `FUN_004ed4d0(inst,
+  0)` → `FUN_004ed340(inst, 0, 1)`. A `RESET_TIME` of 0 is called directly and passes on its first
+  add, so it resets in the frame it ends. Until then the record stays in state 2, so a call to it
+  is refused. When the global `DAT_00727fcc` is set the clock starts past `RESET_TIME` and every
+  reset is immediate; what sets that global was not traced.
+
+`FUN_004ed340` restores saved node states through `FUN_004ed090` only when `+0x9c` bit `0x40000`
+is set, which the extraction reports as `auto_reset_node_states` and no shipped definition sets.
+Then it runs the reset sequence at `+0xd0`, the `RESET_STATE`, as a sequence through
+`FUN_004ecbb0` (so its callbacks fire), and calls the same teardown `FUN_004ed190` once it is done.
+`FUN_004ed4d0` then raises the network/save log entry (`FUN_00525ba0`).
+
+The teardown `FUN_004ed190`:
+
+1. **Deletes the template root.** When `+0x9c` bit `0x100` is set it removes the record's root
+   node (`+0x48`) from the world with `FUN_004db220`, logging *"Error deleting anim root node"*
+   from `zeff_ani*.c` line `0x1d2a` when that fails, and clears the bit. The start set the bit:
+   `FUN_004ed600` climbs the root's parent chain (`FUN_004cf730`) and, when the tree root's type
+   at `+0x34` is neither 1 (camera) nor 2 and `+0x9c` bit `0x800000` is clear, adds the root to the
+   world (`FUN_004db0c0`) and sets `0x100`. A definition rooted on a library root, a parentless
+   gamez record, is therefore added to the world when it starts and removed when it ends.
+   `FUN_004db220` succeeds only on a direct world child, so a root the definition reparented
+   elsewhere stays.
+2. Stops its lights (`FUN_004eba60`), puffers (`FUN_004ebae0`) and dynamic sounds
+   (`FUN_004ebb30`). Each walks the definition's own table of that kind, `0x2c`-byte entries with
+   the node at `+0x24`: lights at `+0xec` (count byte `+0xdb`), puffers at `+0xf0` (`+0xdc`),
+   dynamic sounds at `+0xf4` (`+0xdd`). A light or sound node whose active bit (`+0x24` bit `0x4`)
+   is set is switched off through `FUN_004cca30(node, 0)`, and one the definition attached to the
+   world (entry `+0x28`) is detached (`FUN_004db420` for a light, `FUN_004db650` for a sound). A
+   puffer goes through `FUN_00550350(puffer, 0)`, which clears its active byte and the byte at
+   `+0x84`. A light, puffer or sound another definition also names is switched off with it, since
+   the tables point at shared nodes.
+3. Stops every callee its call table holds whose entry carries `LOCAL_NAME` (the previous
+   section), and clears every entry's `+0x44`.
+4. Takes the record to state 1 (4 from a pause).
+
+**The reported cases.** C3/M05's three `ww_chuteman` calls run on copies of the parentless
+`chuteman` root, with `RESET_TIME` −1: each figure is deleted as its scripts end, rather than
+hanging in its last frame. The calls carry `LOCAL_NAME`s, so `ww_player`'s own end at the
+handoff, 1.4 s after the third call, stops and deletes every figure still drifting. C2/M02's `trailerpickup` authors `RESET_TIME 0` and a `RESET_STATE`
+that switches `marypickford` off, so the figure leaves as the film ends. The other chute legs
+(`hdchute1`, `paratrooper`, `tdchute`, `bdchute`, `mileschute`) are `ww_chuteman`'s shape.
+Each airframe's `<x>_hook_retract` authors `RESET_TIME 0` and its `<x>_hook_extend` the compiled
+null (−1). `pirate_hook_retract`'s `RESET_STATE` switches the hook group off and scales its arms to
+`(1, 0, 0)`. A stop of a retract still running applies that reset inside the stop (`+0xb0` is zeroed, not below 0, so `FUN_004ebbb0` calls
+`FUN_004ed6e0` directly), so the next extend's arms stay collapsed until its own scale sequences run
+1 s in.
+
+CSVM ports this on the mission world's runtime (`AnimRuntime.EndsDefinitions`):
+
+- `AnimZbd` reads `RESET_TIME` from the compiled record at `+0xac` (byte 172), the field the end
+  reads; the reader front-end keeps the key's first value.
+- The reset is applied instantly, as every CSVM reset is: it raises no callback, makes no
+  reparent and logs no `FUN_00525ba0` entry. A reset block that raises a callback (the intros',
+  the hand-offs', `player` and the three `player_crash_*`) is left to `CutsceneController`, which
+  runs it at the hand-off; a destructible's reset is its healthy pose and stays
+  `DestructibleDamage`'s.
+- The deletion is a hide of the copy `ResolveLibraryRoot` handed to the call, or of the staged
+  `chuteman` and `piratefighter` roots, while it is still a direct child of the world root
+  (`Anim/DefinitionEnds.cs`). Only the definition whose start found the root out of the world
+  owns it, as only that record sets `0x100`; another definition running on it neither keeps it
+  nor removes it. The next start on a removed root shows it again and owns it.
+- A definition with every sequence `ON_CALL` ends on its first update: `FUN_004ecd20` starts its
+  "all done" flag at 1 (`004ecd29`) and clears it only for a sequence in state 0 or 1, and the
+  start copies the authored state (3, OnCall) into `+0x20` (`FUN_004ebfa0`). CSVM ends it at the
+  start, so its reset or removal runs there.
+- C1/M04's `piratefighter`: the first `pfighter1x` leg to start on the staged root owns it, and
+  its end removes the plane until the next leg's start puts it back; `pfighter13`'s end removes it
+  at the end of the dive, before the hand-off's own hide. Whether a gap between two legs leaves
+  the plane missing for a moment has not been measured.
+- A start during a positive `RESET_TIME` wait drops the pending reset where the original refuses
+  the start. Only `wv_hookup_lights` authors one, and it loops until stopped.
+- The world-effects and crash runtimes keep their own stand-ins: a pooled copy is reset at its
+  checkout and hidden when its effect is over. A definition that runs out there still stops its
+  `LOCAL_NAME` callees (step 3), so an aircraft death's end stops the `large_firetrail` copies it
+  called. Every definition there that makes such a call has a negative `RESET_TIME` or 0, so the
+  stop falls in the frame it ends. The callee ends as its own run-out would: its emission ends and
+  its particles live out their lifetime. Its lights are left to the checkout's discard; no
+  aircraft death authors one.
+- An end by running out runs steps 2 and 3 after the removal (`AnimRuntime.EndNaturally`), a
+  positive `RESET_TIME` later. It switches off each light and dynamic sound its events name
+  (`LIGHT_STATE`, `LIGHT_ANIMATION`, `SOUND_NODE`) on its own anchor, keeping the entry for a
+  later start, ends the emission of the puffers it owns, and stops its `LOCAL_NAME` callees. A stop
+  has already torn all of that down (`TearDownResourcesOf` and the callee stop), so it passes no
+  teardown and nothing is stopped twice. A stop discards only the lights and sounds the stopped
+  definition's own events name at its anchor, so another definition's on the same anchor stays.
+- Not censused: which of the 856 `RESET_TIME` 0 definitions carrying a `RESET_STATE` leave an end
+  state that should persist and is now reset.
 
 ## Timed events, and what a handler reports back
 
@@ -1188,8 +1407,9 @@ Everything here is a known, deliberate divergence, not a gap waiting to be close
 | **The `STOP_SEQUENCE` DISABLE is not persisted** | A halt is not remembered, so a later `CALL_SEQUENCE` on the same name starts the sequence again, where the original's DONE state refuses it until the definition resets. **123 definitions name one sequence in both a call and a stop** (mostly `flame_light_seq`), but whether any reaches the stop BEFORE the call at run time is a control-flow question a static census cannot answer, persisting the flag would move all 123 on a divergence none of them is known to observe |
 | **The branch-taken stack** stands in for the original's arrival distinction | See the residual above: it needs a nesting shape no shipped definition has |
 | **A 256-dispatch-per-tick guard** | Bounds a zero-length sequence within one tick; the remainder defers to the next. The original has no such cap |
-| **A reader `DAMAGE_SEQUENCE` occupies a slot**, where the original keeps it out of the array | `AnimDefs.cs` appends it to `Def.Sequences` so `ApplyDamageStages` can find it by name, which gives it an index the original's standalone `anim+0xd4` record never has. Nothing calls it, and an insertion cannot invert the order of the sequences around it, so the same-tick rule is unaffected |
+| **The `DAMAGE_SEQUENCE` record occupies a slot**, where the original keeps it out of the array | Both front-ends add it to `Def.Sequences` through `AnimDefinition.AddDamageSequence`, so `ApplyDamageStages` can find it by name, which gives it an index the original's standalone `anim+0xd4` record never has. It is marked ON_CALL, so no start runs it. Nothing calls it, and an insertion cannot invert the order of the sequences around it, so the same-tick rule is unaffected; the compiled front-end appends it after the array, so the compiled indices are the original's |
 | **A start from outside the tick's walk fires its t=0 events at once**, where the original waits for the next dispatcher pass | The bootstrap, a mission or range trigger and a death burst read state that exists only inside the bracket that opened them, and a settled pose is what the build hands on. A call the walk itself dispatched does take the original's order: it is queued and stepped when the walk ends |
+| **`EXECUTION_BY_RANGE` gates the start, not every tick** | See "The band gate". The per-tick hold is the original's CPU saving; CSVM runs every live definition at any distance. The bootstrap, mission-trigger and range-gated cutscene starts park until the band, and any other start fires its t=0 events at once (the row above) |
 | **The u16 pass-counter wrap** at 65,536, not reproduced | Unreachable within a session, and `-1` already spells "infinite" |
 | **The 86,400 s instance-clock clamp** (`FUN_004ebfd0`), not reproduced | A session never reaches a day |
 | **`LIGHT_ANIMATION` ramps asynchronously** rather than one delta-tick per dispatch | Same picture only because the sequence is also held for the run time; the tick-by-tick advance is not reproduced |

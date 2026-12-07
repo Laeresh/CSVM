@@ -20,9 +20,23 @@ public class RespawnRuleTests
     }
 
     [Fact]
-    public void CampaignRefusesOnlyTheLiveRespawn()
+    public void CampaignRefusesTheLiveRespawnAndTheUnderMapReturn()
     {
-        Assert.Equal(RespawnRule.FreeFlight with { LiveRespawn = false }, RespawnRule.Campaign);
+        Assert.Equal(RespawnRule.FreeFlight with { LiveRespawn = false, CrashesUnderMap = true }, RespawnRule.Campaign);
+    }
+
+    /// <summary>Only the story rule crashes below the world. The campaign and the career hand it to
+    /// their human seats; every other mode keeps the backstop's return to the spawn.</summary>
+    [Fact]
+    public void OnlyTheStoryRuleCrashesUnderTheMap()
+    {
+        Assert.True(RespawnRule.Campaign.CrashesUnderMap);
+        Assert.True(RespawnRule.Campaign.OnTheWire(race: false).CrashesUnderMap);
+        Assert.False(RespawnRule.FreeFlight.CrashesUnderMap);
+        Assert.False(RespawnRule.RaceBot.CrashesUnderMap);
+        Assert.False(RespawnRule.InstantAction(Delay, race: false).CrashesUnderMap);
+        Assert.False(RespawnRule.Versus(Delay, isBot: true, autoRespawn: true).CrashesUnderMap);
+        Assert.False(new AircraftLifecycle().Rule.CrashesUnderMap);
     }
 
     [Fact]

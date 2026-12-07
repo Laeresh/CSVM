@@ -18,15 +18,15 @@ internal static class CareerContractsContent
     /// <summary>The negotiation terms in row order.</summary>
     internal static readonly string[] TermWords = { "Fee", "Salvage", "Expenses", "No questions" };
 
-    /// <summary>An offer's head line: the job, its threat as stars and the fee.</summary>
-    public static string OfferHead(Contract c, int threat, int fee) => string.Format(
-        CultureInfo.InvariantCulture, "{0} {1}  {2}", CareerBriefing.Title(c.Job).ToUpperInvariant(), new string('*', threat), Money(fee));
+    /// <summary>An offer's head line: the job, its threat, drawn as skulls (<see cref="CareerContractsSpread.ComposeHead"/>), and the fee.</summary>
+    public static ContractHead OfferHead(Contract c, int threat, int fee) =>
+        new((UniqueContracts.PresetOf(c) is { } preset ? "Unique: " + preset.Name : CareerBriefing.Title(c.Job)).ToUpperInvariant(), threat, Money(fee));
 
     /// <summary>An offer's modifiers, pure in the contract's seed, so rolled where shown and never saved.</summary>
     public static ContractModifiers Modifiers(CareerState state, Contract c, CareerWeather weather) => ContractModifiers.Roll(c, weather, state.Tunes);
 
     /// <summary>The board's head of an offer: the fee with the weather's share, the threat with what is revealed.</summary>
-    public static string BoardHead(CareerState state, Contract c, CareerWeather weather)
+    public static ContractHead BoardHead(CareerState state, Contract c, CareerWeather weather)
     {
         var m = Modifiers(state, c, weather);
         return OfferHead(c, m.Threat(c.Threat, state.Jobs.Reveals(m.Hidden), state.Tunes), m.Fee(c.Fee, state.Tunes));
@@ -45,13 +45,20 @@ internal static class CareerContractsContent
     public static Contract? Job(CareerState state) => state.Jobs.ActiveContract ?? state.Jobs.DefenceContract;
 
     /// <summary>THE JOB's head: a raid's (<see cref="RaidHead"/>), else the board's.</summary>
-    public static string JobHead(CareerState state, Contract job, CareerWeather weather) =>
+    public static ContractHead JobHead(CareerState state, Contract job, CareerWeather weather) =>
         job.Job == JobType.Defence ? RaidHead(state, job) : BoardHead(state, job, weather);
 
-    /// <summary>A raid's head: an ambush met on the way, else a base defence, and its threat as stars. It pays no fee.</summary>
-    public static string RaidHead(CareerState state, Contract raid) => string.Format(CultureInfo.InvariantCulture, "{0} {1}",
+    /// <summary>A raid's head: an ambush met on the way, else a base defence, and its threat. It pays no fee.</summary>
+    public static ContractHead RaidHead(CareerState state, Contract raid) => new(
         state.Jobs.PendingDefenceKind is DefenceKind.Crossing or DefenceKind.Overland ? "AMBUSH" : CareerBriefing.Title(raid.Job).ToUpperInvariant(),
-        new string('*', raid.Threat));
+        raid.Threat, string.Empty);
+
+    /// <summary>Whether the page offers the No questions term on <paramref name="c"/>: only where the job can draw heat
+    /// (<see cref="Heat.CanDraw"/>), since the term cuts nothing else.</summary>
+    public static bool AsksNoQuestions(CareerState state, Contract c) => Heat.CanDraw(c, state.Tunes, Factions.Shipped);
+
+    /// <summary>How many terms the page offers on <paramref name="c"/>, the first of <see cref="TermWords"/>.</summary>
+    public static int TermCount(CareerState state, Contract c) => AsksNoQuestions(state, c) ? TermWords.Length : TermWords.Length - 1;
 
     /// <summary>A raid's terms, as an offer's: who flies it, the ground it is fought over with its weather, and the pay.</summary>
     public static List<string> RaidLines(CareerState state, Contract raid, CareerWeather weather)
@@ -66,7 +73,7 @@ internal static class CareerContractsContent
         };
         return new List<string>
         {
-            CareerSorties.DefenceFaction(kind, port, state.Notoriety.HeatRegion, raid.Seed) is { } party ? "Raiders of " + FactionName(party) : "Raiders under no flag",
+            CareerSorties.DefenceFaction(kind, port, state.Notoriety.HeatRegion, raid.Seed) is { } party ? "Raiders of " + Factions.NameOf(party) : "Raiders under no flag",
             ground + Sky(state, raid, weather),
             "No fee",
         };
@@ -75,10 +82,15 @@ internal static class CareerContractsContent
     /// <summary>The employer and the target by name, the employer's tier beside it where the tier changes the terms.</summary>
     public static string OfferSides(CareerState state, Contract c)
     {
+        if (c.Downed is { } downed)
+        {
+            return "Our pilot " + (state.Hands.Member(downed)?.Name ?? "down");
+        }
+
         int tier = state.Standing.TierOf(c.EmployerFaction, state.Tunes);
         string employer = c.EmployerFaction == null ? string.Empty
-            : FactionName(c.EmployerFaction) + (tier == Standing.Neutral ? string.Empty : " (" + CareerReputationContent.TierWords[tier] + ")");
-        return c.TargetFaction == null ? employer : employer.Length == 0 ? "Against " + FactionName(c.TargetFaction) : employer + " vs " + FactionName(c.TargetFaction);
+            : Factions.NameOf(c.EmployerFaction) + (tier == Standing.Neutral ? string.Empty : " (" + CareerReputationContent.TierWords[tier] + ")");
+        return c.TargetFaction == null ? employer : employer.Length == 0 ? "Against " + Factions.NameOf(c.TargetFaction) : employer + " vs " + Factions.NameOf(c.TargetFaction);
     }
 
     /// <summary>The hidden items the radio reveals, the ambush or double-cross first, never more than Reveals allows.</summary>
@@ -221,12 +233,17 @@ internal static class CareerContractsContent
         }
     }
 
-    private static string FactionName(string id) => Factions.Shipped.Of(id)?.Name ?? id;
-
     // A contract's weather and night as a terms line's tail.
     private static string Sky(CareerState state, Contract c, CareerWeather weather)
     {
         var m = Modifiers(state, c, weather);
         return (m.Weather is { } w ? "; " + w.Label : string.Empty) + (m.Night ? "; Night" : string.Empty);
+    }
+
+    /// <summary>A job's head: its title, its threat in skulls and its fee, empty for a raid's.</summary>
+    internal readonly record struct ContractHead(string Title, int Threat, string Fee)
+    {
+        /// <summary>The head's words without its threat, which only the skulls show.</summary>
+        public string Words => Fee.Length == 0 ? Title : Title + "  " + Fee;
     }
 }

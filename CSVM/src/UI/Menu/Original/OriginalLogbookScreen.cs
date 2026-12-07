@@ -335,7 +335,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             string gang = CareerReputationContent.Gauged(state).Last(f => state.Rivals.Of(f) != null);
             for (int n = 0; n < 2; n++)
             {
-                state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe);
+                state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe, state.Tunes);
             }
 
             RevealStanding(gang);
@@ -376,6 +376,19 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         if (aid == CareerPoseAid.Aid + ":contracts-taken" && _aid.Pose(CareerPoseAid.Aid + ":bridge"))
         {
             OpenTab(1);
+            return true;
+        }
+
+        // Hollywood's board with a full radio room, its longest story taken with every point on the fee. THE JOB then
+        // carries the story, the bonuses and the negotiated line together (G94).
+        if (aid == CareerPoseAid.Aid + ":contracts-story" && _aid.Pose(CareerPoseAid.Aid + ":contracts-hollywood"))
+        {
+            var state = _career.Current!;
+            state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
+            state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+            (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
+            var longest = state.Voyage.Board.Offers.MaxBy(o => CareerContractsContent.Story(state, o, _career.Weather)?.Length ?? 0)!;
+            _career.Accept(longest.Id, new Negotiation(state.Jobs.NegotiationPointsFor(longest), 0, 0));
             return true;
         }
 
@@ -613,10 +626,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         page.BuildRows(rows);
 
-        // A co-op guest's copy of its host's career only browses: every row that acts greys, as a refused one does (G68).
+        // A co-op guest's copy of its host's career only browses: every row that acts greys, as a refused one does. A host's
+        // leave keeps the Hangar's, the Crew's and the Market's rows live, each a request. A refit visit's go as one at BOOK THE WORK.
+        bool allowed = _career.Relay != null && Tabs[Tab].Screen is OriginalScreen.CareerHangar or OriginalScreen.CareerCrew or OriginalScreen.CareerPort;
         for (int i = 0; _career.Following && i < rows.Count; i++)
         {
-            if (!Array.Exists(Browsing, key => rows[i].Key.StartsWith(key, StringComparison.Ordinal)))
+            if (!allowed && !Array.Exists(Browsing, key => rows[i].Key.StartsWith(key, StringComparison.Ordinal)))
             {
                 rows[i] = rows[i] with { Enabled = false };
             }
@@ -866,6 +881,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return false;
         }
 
+        Hangar.LeaveRefit();
         _career.Close();
         _host.CloseDialog();
         _host.Open(OriginalScreen.CareerGuest);
@@ -906,6 +922,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         };
         door.ShowCoop(board, SessionAdvertMessage.NoMission, 0, 0);
 
+        // A guest's action changes the career as the host's own press would, and the save below carries it to every guest.
+        // It waits while a refit lies on the table, whose scrap would put the career back without it.
+        int applied = Hangar.Refit == null ? _career.ApplyGuests(door.TakeCareerRequests()) : 0;
+
         // Every guest browses the career as it was last saved (G68); a guest that joins later hears it on its first step.
         if (_sortie.Packed() is { } saved)
         {
@@ -923,7 +943,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             _sortie.StepHost(door);
         }
 
-        return false;
+        return applied > 0;
     }
 
     /// <summary>A co-op guest's career leaves with its link: the host's career it followed closes unsaved.</summary>
@@ -931,8 +951,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     {
         if (_career.Following)
         {
+            // Scrapped while still followed, so the visit ends and the host's career is never put back.
+            Hangar.LeaveRefit();
             _career.Close();
         }
+
+        _career.Relay = null;
     }
 
     /// <summary>A co-op guest on its host's sortie screens asks before leaving the session, as its page's LEAVE does.</summary>
@@ -1663,11 +1687,19 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // The host's debrief of a sortie just flown opens over either (G69).
     private bool StepGuest(NetPlayFeature door)
     {
-        var (heard, career) = (_sortie.Heard, _career.Current);
+        var (heard, career, relay) = (_sortie.Heard, _career.Current, _career.Relay);
+        if (door.CoopGuestActionsAllowed != (relay != null))
+        {
+            // Only on a change, so a guest's frame allocates no delegate. DropGuest clears it with the door.
+            _career.Relay = door.CoopGuestActionsAllowed ? door.TellCareerRequest : null;
+        }
+
         bool debrief = _host.Screen == OriginalScreen.CareerDebrief;
         bool sortie = _sortie.StepGuest(door);
         if (sortie && (SortiePage == null || debrief))
         {
+            // Each move off the tabs ends an open refit visit unbooked, so the guest's copy follows its host again.
+            Hangar.LeaveRefit();
             _host.Open(OriginalScreen.CareerBriefing);
             _host.FocusKey(CareerSortiePage.StepKey(1));
             return true;
@@ -1675,6 +1707,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         if (!sortie && _sortie.HearDebrief(door))
         {
+            Hangar.LeaveRefit();
             _host.Open(OriginalScreen.CareerDebrief);
             _host.FocusKey(CareerSortieDebrief.ContinueKey);
             return true;
@@ -1682,11 +1715,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         if (!sortie && SortiePage != null && _sortie.HeardDebrief == null)
         {
+            Hangar.LeaveRefit();
             _host.Open(OriginalScreen.CareerGuest);
             _host.FocusKey(CareerGuestPage.LeaveKey);
             return true;
         }
 
-        return !ReferenceEquals(heard, _sortie.Heard) || !ReferenceEquals(career, _career.Current);
+        return !ReferenceEquals(heard, _sortie.Heard) || !ReferenceEquals(career, _career.Current) || (relay == null) != (_career.Relay == null);
     }
 }

@@ -305,7 +305,7 @@ internal static class CourseVisualsSuites
     // the one-second pair's difference make the montage. The aircraft stays in the wide view for scale.
     private static void Montage(TestContext ctx)
     {
-        var savedClock = GameClock.Current;
+        var ambient = NetCombatSuites.Ambient.Save();
         var spec = SessionSpec.Parse(new[] { $"--chapter={Chapter}", "--mute", "--no-pads" });
         var pane = new SubViewport
         {
@@ -450,7 +450,7 @@ internal static class CourseVisualsSuites
             visuals?.Free();
             session.Free();
             pane.Free();
-            GameClock.Current = savedClock;
+            ambient.Restore();
         }
     }
 

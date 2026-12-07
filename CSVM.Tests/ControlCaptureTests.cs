@@ -194,8 +194,11 @@ public class ControlCaptureTests
     [Theory]
     [InlineData(InputAction.YawRight, StickCapture.FlightDeadzone)]
     [InlineData(InputAction.ThrottleDown, StickCapture.RateThrottleDeadzone)]
+    [InlineData(InputAction.LookAimLeft, StickCapture.FlightDeadzone)]
+    [InlineData(InputAction.CameraLookUp, DefaultBindings.CameraStickDeadzone)]
+    [InlineData(InputAction.CameraDollyIn, DefaultBindings.CameraStickDeadzone)]
     [InlineData(InputAction.FireGuns, ControlCapture.CapturedDeadzone)]
-    public void ATriggerCapturedOnAFlightRowTakesTheSticksDeadzoneAndAnyOtherRowTheSwitchOne(
+    public void ATriggerCapturedOnAnAnalogRowTakesTheSticksDeadzoneAndAnyOtherRowTheSwitchOne(
         InputAction row, float deadzone)
     {
         var state = new FakeDevices(Seat);
@@ -205,6 +208,25 @@ public class ControlCaptureTests
         state.Axes[(Seat, (int)JoyAxis.TriggerLeft)] = 0.9f;
 
         Assert.Equal(deadzone, capture.Poll(state)!.Value.Control.Deadzone);
+    }
+
+    /// <summary>A shipped half axis below the switch threshold is read as a deflection, so its row must
+    /// be one a capture stamps as analog too.</summary>
+    [Fact]
+    public void EveryShippedAnalogHalfAxisRowReadsDeflection()
+    {
+        foreach (var context in System.Enum.GetValues<InputContext>())
+        {
+            var map = DefaultBindings.MapFor(context, Seat);
+            foreach (var action in map.BoundActions)
+            {
+                foreach (var binding in map.Bindings(action))
+                {
+                    if (binding.Control.Kind == ControlKind.Axis && binding.Control.Deadzone < ControlCapture.CapturedDeadzone)
+                        Assert.True(AxisPairs.ReadsDeflection(action), $"{context}.{action}");
+                }
+            }
+        }
     }
 
     [Fact]

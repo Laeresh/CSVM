@@ -6,7 +6,7 @@ namespace CSVM.Flight.Hud;
 /// <summary>What the captain's order d-pad shows (docs/career-mode.md, "Wingman orders"): whether it
 /// is up, which order labels glow and which flash. Attack my target, Cover and Engage at will are
 /// exclusive standing orders, Cover from the start, since the wingmen start on it. Use rockets
-/// glows beside the standing one once given. The pad is up while the order layer is held, and for
+/// glows beside the standing one while it stands; a second one withdraws it. The pad is up while the order layer is held, and for
 /// <see cref="KeyShowSeconds"/> after an order given without it. Engine-free;
 /// <see cref="OrderPadHud"/> draws it.</summary>
 public sealed class OrderPad
@@ -26,7 +26,7 @@ public sealed class OrderPad
     /// <summary>The targeting order the wingmen were last given, never <see cref="FlightOrder.UseRockets"/>.</summary>
     public FlightOrder Standing { get; private set; } = FlightOrder.CoverMe;
 
-    /// <summary>Whether Use rockets was given; it stands for the rest of the sortie.</summary>
+    /// <summary>Whether Use rockets stands; each Use rockets order turns it on or off.</summary>
     public bool Rockets { get; private set; }
 
     /// <summary>Whether the order layer was held on the last <see cref="Advance"/>.</summary>
@@ -42,13 +42,13 @@ public sealed class OrderPad
     /// <summary>Whether the pad is drawn this frame.</summary>
     public bool Visible => Held || Pinned || _shown > 0f;
 
-    /// <summary>An order given: it flashes, and takes the standing slot unless it is Use rockets. Given
+    /// <summary>An order given: it flashes, and takes the standing slot unless it is Use rockets, which toggles. Given
     /// with the layer not held, it puts the pad up for <see cref="KeyShowSeconds"/>.</summary>
     public void Give(FlightOrder order)
     {
         if (order == FlightOrder.UseRockets)
         {
-            Rockets = true;
+            Rockets = !Rockets;
         }
         else
         {
@@ -83,7 +83,7 @@ public sealed class OrderPad
         }
     }
 
-    /// <summary>Whether <paramref name="order"/>'s label glows: the standing order, and Use rockets once given.</summary>
+    /// <summary>Whether <paramref name="order"/>'s label glows: the standing order, and Use rockets while it stands.</summary>
     public bool Glows(FlightOrder order) => order == FlightOrder.UseRockets ? Rockets : order == Standing;
 
     /// <summary>Whether <paramref name="order"/>'s label is still flashing since it was given.</summary>

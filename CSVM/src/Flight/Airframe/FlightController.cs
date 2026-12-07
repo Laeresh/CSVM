@@ -229,7 +229,9 @@ public partial class FlightController : Node3D
     // it straight into the vehicle's velocity at the re-placing callback, as the placed rotation's
     // own forward axis times this literal (docs/formats/anim-definitions/cutscenes.md).
     private const float ReplacedSpeed = 53.6448f;
-    private const float UnderMapY = 0f;        // C1 terrain sits at y≈100+; below this we're lost
+    // The sea chapters' water level; no world lies below it. The original has no such floor
+    // (docs/org/flightModel.md, "Two per-object timers").
+    private const float UnderMapY = 0f;
     // How often the under-map backstop may write a line. Not a tuned quantity: it exists only so a
     // stuck aircraft's per-frame resets read as a rate and a count rather than a flood of lines.
     private const float UnderMapReportInterval = 1f;
@@ -1357,6 +1359,11 @@ public partial class FlightController : Node3D
     /// Decode: docs/formats/anim-definitions/cutscenes.md.</summary>
     public void StageAt(Transform3D? pose)
     {
+        // The original's engine routine keeps a posed out-of-flight player's loop sounding at the
+        // aircraft, heard from the film's camera (cutscenes.md, code 11). The pane's own camera is
+        // the listener: in splitscreen the viewport the rig sits under has none current.
+        Presentation.Audio?.StepFilmEngine(pose?.Origin, EngineAudioCurves.DriveFrom(_model, _model.Boosting),
+            GameClock.Current?.FrameDt ?? (float)GetProcessDeltaTime(), _viewCamera?.GlobalPosition);
         if (pose is { } staged)
         {
             // The model itself, before the first held step pins it at zero: captured once, the
@@ -1741,11 +1748,18 @@ public partial class FlightController : Node3D
         }
     }
 
-    /// <summary>Arms this plane's own collision-free window, the other half of a ram's grace pair:
-    /// the caller arms its own side and calls this on the struck rig so neither re-resolves the
-    /// overlap they are still in. Kept off <see cref="TakeCollisionHit"/> itself because that
-    /// method's test callers exercise the receiving half alone, with no ram and no grace to arm.</summary>
-    public void ArmCollisionGrace() => _lifecycle.ArmCollisionGrace();
+    /// <summary>Arms this plane's own collision-free window, one half of a ram's grace pair. The
+    /// striker arms both sides, so neither re-resolves the overlap they are still in. Kept off
+    /// <see cref="TakeCollisionHit"/> itself because that method's test callers exercise the
+    /// receiving half alone, with no ram and no grace to arm. The sweep's origin holds here, so the
+    /// first sweep after the grace spans the graced motion. A remote plane holds nothing, since it
+    /// never sweeps here and a hold would stand stale.</summary>
+    public void ArmCollisionGrace()
+    {
+        _lifecycle.ArmCollisionGrace();
+        if (!RemoteOwned)
+            _sweep.Hold(_model.Position);
+    }
 
     /// <summary>One session-simulation flight step: input, flight model, collision, weapons and
     /// the stunt clock.</summary>
@@ -1851,6 +1865,7 @@ public partial class FlightController : Node3D
 
         // Only a step that reads the controls measures a gap; a held or wholly held seat reads none.
         _leverGap = 0f;
+        bool swept = false;   // whether this step's contact sweep ran, which the backstop waits on
 
         // Weapon lab: a HELD airframe skips input/model/collision and re-asserts its pinned pose
         // instead; weapons/gauges/telemetry below run exactly as in flight, through _model.Reset.
@@ -1898,11 +1913,11 @@ public partial class FlightController : Node3D
             input.Boost = Nitro.Boosting;
             _lastInput = input;
             _grazeReactionCooldown -= dt;
-            // The original sweeps on every other step and carries the skipped step's motion into
-            // the next sweep, so the sweep from `prev` covers two steps of motion after a skipped
-            // one. Every contact it resolves spends the pair; nothing else gates the spend.
-            bool onSweepStep = _sweep.Advance(entered, out var prev);
             _lifecycle.TickTimers(dt);
+            // Every other step sweeps, from where the skipped one entered (SweepCadence). ⚠ The
+            // grace suppresses the SWEEP itself, and holds its origin (obj+0xAC, flightModel.md).
+            bool sweeping = _sweep.Advance(entered, out var prev, _lifecycle.CollisionGraceActive);
+            swept = sweeping;
             // A danger-zone run writes the pose off its ribbon in place of the physics, the
             // original's state-5 bypass (FUN_004897c0); the sweep below still runs, as its does.
             if (!IsHumanPiloted && Pilot is { RailPose: { } rail } onRails)
@@ -1920,9 +1935,6 @@ public partial class FlightController : Node3D
             // anti-tunnelling backstop (AircraftContactSweep).
             var to = _model.Position;
             var step = to - prev;
-            // ⚠ The grace window suppresses the SWEEP, not just the damage: while it is live this
-            // plane has no collision at all (obj+0xAC, docs/org/flightModel.md).
-            bool sweeping = onSweepStep && !_lifecycle.CollisionGraceActive;
             ContactReport contact = default;
             Node? hitBody = null;
             ContactConditions striker = default;
@@ -2067,12 +2079,22 @@ public partial class FlightController : Node3D
         // down per physics frame (world + map-edge extension colliders)
         _pilotHud.StepAgl(World, _model.Position, Body?.ExcludeSelf);
 
-        // Backstop if the swept ray ever misses. A HELD plane is exempt: the lab parked it there,
-        // and a respawn would fling it off its target. A remote one too, since its placement is
-        // the host's to make.
+        // Backstop if the swept ray ever misses. Held and remote planes never sweep, so neither
+        // is caught: the lab parked one, and the host places the other.
         _sinceUnderMapReport += dt;
-        if (!_held && !RemoteOwned && _model.Position.Y < UnderMapY)
+        // ⚠ Do not test the floor on a step whose sweep did not run. C3's sea is at y = 0, so an
+        // unswept crossing would land here before the owed sweep struck the water.
+        if (swept && _model.Position.Y < UnderMapY)
         {
+            // The original has no backstop. A campaign pilot crashes instead of a free teleport,
+            // so the mission ends on the Downed report as a sea crash's does.
+            if (Rule.CrashesUnderMap)
+            {
+                Log.Warn("flight", $"under-map backstop: {Name} (P{PlayerIndex + 1}) below y={UnderMapY:0} at ({_model.Position.X:0},{_model.Position.Y:0},{_model.Position.Z:0}), crashed");
+                Crash(_model.Position, "under-map", "center", null);
+                return;
+            }
+
             // ⚠ Rate-limited rather than one line per reset. An aircraft stuck under the map trips
             // this every physics frame, so an ungated print is one console write per frame per
             // plane (docs/verification.md PERF-23); the running count is what says it is a loop.
@@ -2302,9 +2324,9 @@ public partial class FlightController : Node3D
         if (!halted && !Crashed)
         {
             float speedFrac = _model.Speed / _model.Stats.FdSpeed;
-            // Zones where the airframe resolves them, the hull pair where it does not: the two
-            // arms the decoded damage-state test itself has, so nothing here picks between them.
-            float healthFrac = Damage?.WorstHealthFraction ?? 1f;
+            // Engine zones where the airframe flags them, else the hull pair. Those are the decoded
+            // damage-state test's own two arms, so nothing here picks between them.
+            float healthFrac = Damage?.EngineHealthFraction ?? 1f;
             // One drive for both paths: the original runs ONE per-frame routine for the player and
             // every AI vehicle, so the two must never read the airframe differently.
             var engineDrive = EngineAudioCurves.DriveFrom(_model, _model.Boosting);
@@ -2614,7 +2636,14 @@ public partial class FlightController : Node3D
     internal void HoldActionForTest(InputAction action, bool held)
     {
         PollInput();
-        _controls.StoreForTest(action, held);
+        _controls.StoreForTest(action, ControlValue.Digital(held));
+    }
+
+    // A stick's half axis at `travel`, as a suite drifts one.
+    internal void TiltActionForTest(InputAction action, float travel)
+    {
+        PollInput();
+        _controls.StoreForTest(action, ControlValue.Analogue(travel));
     }
 
     // The tick's two halves as a suite supplies them (SeatControls.ObserveForTest). A headless run
@@ -3230,14 +3259,16 @@ public partial class FlightController : Node3D
         var falling = _lastInput;
         falling.NearestHumanDistSqM = NearestHumanDistSqM();
         _model.Step(falling, dt);
-        if (_model.Position.Y < UnderMapY)
-        {
-            _lifecycle.StopWreckFall();   // lost under the map; nothing left to strike
-            return;
-        }
+        // ⚠ Do not test the floor before the sweep. The step crossing C3's sea at y = 0 ends below
+        // it, so the floor would stop every sea-bound wreck short of its crash def.
         if (_contactSweep.HitWorld(prev, _model.Position, Body?.ExcludeSelf, out var impact, out var hitName, out var hitBody))
         {
             Crash(impact, hitName, "center", hitBody);
+            return;
+        }
+        if (_model.Position.Y < UnderMapY)
+        {
+            _lifecycle.StopWreckFall();   // lost under the map; nothing left to strike
             return;
         }
         _simPrev = _simCurr;
@@ -3292,13 +3323,20 @@ public partial class FlightController : Node3D
             return;
         _lifecycle.TickTimers(dt);
         if (!received.TrySample(out var pose))
+        {
+            // A starved buffer holds the pose, but the nitro key must still run out.
+            Presentation.EngineAudio?.RefreshNitroLoop(false, dt);
             return;
+        }
+
         SetLever(pose.Throttle);
         _model.Reset(pose.Position, new Basis(pose.Attitude), pose.Velocity.Length(), pose.Throttle);
         // After the reset, which rebuilds the direction from the attitude. A sideslipping
         // aeroplane is not flying where its nose points, and the owner already measured that.
         _model.SetVelocity(pose.Velocity);
         _model.Boosting = pose.Nitro;
+        // The copy runs no nitro state machine, so the owner's flag keys the positional loop.
+        Presentation.EngineAudio?.RefreshNitroLoop(pose.Nitro, dt);
         Headlight.On = pose.Headlight;
         _lastInput = new FlightInput
         {
@@ -3392,11 +3430,12 @@ public partial class FlightController : Node3D
     }
 
     /// <summary>Whether the seat holds <paramref name="action"/> now, read raw through a crash and the
-    /// director's hold. A career relaunch list reads a downed captain so, edge-detecting it.</summary>
+    /// director's hold. A career relaunch list reads a downed captain so, edge-detecting it.
+    /// ⚠ A stick counts only past <see cref="ActiveDevice.PressTravel"/>: pitch has no deadzone, and a resting stick's drift moved the list's pick.</summary>
     internal bool HoldsThroughHold(InputAction action)
     {
         PollInput();
-        return _controls.Seat.Held(action);
+        return _controls.Seat.Value(action) >= ActiveDevice.PressTravel;
     }
 #pragma warning restore SA1202
 
@@ -3748,12 +3787,16 @@ public partial class FlightController : Node3D
     // airframe in. One value, so forgetting it is forgetting one call rather than four.
     private void PerformContact(in ContactOutcome outcome, in ContactReport contact, Node? hitBody)
     {
+        // First, so the grace below holds the next sweep at the placed pose.
+        _model.Position += outcome.PushOut;
+
         // The node the report deliberately does not carry, read here for the applying alone.
-        if (outcome.DamageStruckAircraft && (hitBody as AircraftBody)?.Rig is { } struckRig)
+        var struckRig = (hitBody as AircraftBody)?.Rig;
+        if (outcome.DamageStruckAircraft)
+            struckRig?.TakeCollisionHit(outcome.ArmorDamage, outcome.HealthDamage, contact.Impact, PlayerIndex);
+        if (outcome.ArmsGrace && struckRig != null)
         {
-            struckRig.TakeCollisionHit(outcome.ArmorDamage, outcome.HealthDamage, contact.Impact, PlayerIndex);
-            // Both parties go collision-free, so neither re-resolves the overlap they are still in.
-            _lifecycle.ArmCollisionGrace();
+            ArmCollisionGrace();
             struckRig.ArmCollisionGrace();
         }
 
@@ -3769,7 +3812,6 @@ public partial class FlightController : Node3D
             _rumble.Play(PadRumble.Contact(outcome.ArmorDamage, outcome.HealthDamage));
         if (outcome.DamageFlashText is { } flash)
             _pilotHud.Flash(flash);
-        _model.Position += outcome.PushOut;
     }
 
     // One gun round landed on this pilot. It always counts toward the block's interval, and the

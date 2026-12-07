@@ -381,14 +381,22 @@ public class OriginalSeatsTests
     }
 
     [Fact]
-    public void ALaterSeatsBackUnselectsThenLeavesTheWalkAndUnjoinsFromAnyOtherScreenAtOnce()
+    public void ALaterSeatsBackUnselectsThenLeavesTheWalkAndAsksBeforeUnjoiningFromAnyOtherScreen()
     {
         var shell = Shell(out var setup, out _);
         var pad = new ScriptedMenuSeat();
         setup.Join(pad);
 
+        // Back raises the leave box on No with the seat kept; only the guest's Yes unjoins it.
         Assert.True(shell.StepSeat(1, Back).Changed);
+        Assert.Equal(2, setup.Seats.Count);
+        Assert.NotNull(shell.Dialog);
+        Assert.Equal(OriginalShell.DialogNoKey, shell.FocusedKey);
+        shell.StepSeat(1, Left);
+        Assert.Equal(OriginalShell.DialogYesKey, shell.FocusedKey);
+        shell.StepSeat(1, Accept);
         Assert.Single(setup.Seats);
+        Assert.Null(shell.Dialog);
         Assert.False(shell.StepSeat(1, Back).Changed);
 
         shell.Step(Accept);

@@ -21,10 +21,6 @@ internal sealed class CareerChartPage : CareerLogbookPage
     public const string PortRowPrefix = "CM_PORT_";
     public const string TravelKey = "CM_TRAVEL";
 
-    /// <summary>The chart's sheet, committed under a name the editor does not import. Its deckled shape is the
-    /// sibling <c>.mask.png.bin</c>.</summary>
-    public const string ChartArt = "res://data/career_map_chart.jpg.bin";
-
     /// <summary>The chart sheet's paper round its map.</summary>
     public const float ChartMargin = 10f;
 
@@ -43,9 +39,16 @@ internal sealed class CareerChartPage : CareerLogbookPage
     /// <summary>The standing-orders telegram as a row, which opens CONTRACTS.</summary>
     internal const string OrdersKey = "LB_ORDERS";
 
+    /// <summary>A co-op host's switch for one guest's leave to act (<see cref="CoopHostFlow.GuestActs"/>). The guest's place
+    /// among the seated machines follows it.</summary>
+    internal const string GuestsKey = "LB_GUESTS_ACT_";
+
     /// <summary>A string tag's body.</summary>
     internal const float TagWidth = CareerLogbookChrome.TagWidth;
     internal const float TagHeight = CareerLogbookChrome.TagHeight;
+
+    /// <summary>A tag's skull's pitch along its line (<see cref="ComposeSkulls"/>).</summary>
+    internal const float SkullPitch = 12f;
 
     // How far a tag stands off its pin.
     private const float TagGapX = 15f;
@@ -73,8 +76,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
     // A pin's reach when a tag is placed clear of it: the city's blocks round the pin.
     private const float PinClear = 7f;
 
-    // The tag's marks: a skull's pitch along the line, the gap before the crane, and the marks' drop below the line's top.
-    private const float SkullPitch = 12f;
+    // The tag's marks: the gap before the crane, and the marks' drop below the line's top.
     private const float CraneGap = 6f;
     private const float MarkDrop = 1f;
 
@@ -109,7 +111,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
     public static MapWindow Chart { get; } = new(-179, -57, 9, 55, 18f, 65f, 1030f, 518f);
 
     /// <summary>The chart's sheets, which the sortie sheet and the refit's table draw too.</summary>
-    public static MapSheets Sheets { get; } = new((Chart, ChartArt, ChartMargin));
+    public static MapSheets Sheets { get; } = new((Chart, Campaign.CareerSortieDraft.ChartArt, ChartMargin));
 
     /// <summary>The standing-orders telegram's body. Every paper on the chart lies clear of the pins and of
     /// each port's tag.</summary>
@@ -215,6 +217,13 @@ internal sealed class CareerChartPage : CareerLogbookPage
             plaques.Add((CareerBridgePage.GiveUpKey, "GIVE UP THE ACT", !state.Finished));
         }
 
+        // A guest with no callsign has nothing its leave could be kept under.
+        foreach (var (name, i) in GuestNames().Select((n, i) => (n, i)))
+        {
+            bool named = !string.IsNullOrWhiteSpace(name);
+            plaques.Add((GuestKey(i), $"{(named ? name.Trim().ToUpperInvariant() : "GUEST")} ACTS: {(Router.Door!.HostFlow.GuestActs(name) ? "ON" : "OFF")}", named));
+        }
+
         for (int i = 0; i < plaques.Count; i++)
         {
             rows.Add(new OriginalRow(plaques[i].Key, plaques[i].Label, OriginalRowKind.TextButton,
@@ -275,6 +284,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
                 break;
             case OrdersKey:
                 Router.OpenTab(Array.FindIndex(OriginalLogbookScreen.Tabs, t => t.Screen == OriginalScreen.CareerContracts));
+                break;
+            case var key when OriginalWidgets.Indexed(key, GuestsKey) is { } guest && GuestNames().ElementAtOrDefault(guest) is { } name:
+                Router.Door!.HostFlow.SetGuestActs(name, !Router.Door.HostFlow.GuestActs(name));
                 break;
             default:
                 var held = Career.Current?.Voyage.Held;
@@ -426,19 +438,28 @@ internal sealed class CareerChartPage : CareerLogbookPage
         return best;
     }
 
+    /// <summary>The switch of guest <paramref name="guest"/>, its place among <see cref="GuestNames"/>.</summary>
+    internal static string GuestKey(int guest) => GuestsKey + guest.ToString(CultureInfo.InvariantCulture);
+
     /// <summary>A tag's marks from (x, y), the top left of their line: a skull per threat point, then a crane at a shipyard.
     /// They are strokes in the paper's ink, which a card's turn draws smoothed.</summary>
     internal static void ComposeMarks(BoardLayers layers, float x, float y, int skulls, bool crane)
     {
-        ArgumentNullException.ThrowIfNull(layers);
-        for (int i = 0; i < skulls; i++)
-        {
-            Skull(layers, x + (i * SkullPitch), y);
-        }
-
+        ComposeSkulls(layers, x, y, skulls, 1f, CareerLogbookChrome.Ink);
         if (crane)
         {
             Crane(layers, x + (skulls * SkullPitch) + CraneGap, y);
+        }
+    }
+
+    /// <summary><paramref name="count"/> skulls in a row from (x, y), their top left, each <paramref name="scale"/> times a
+    /// tag's skull (9 wide, 10 tall) in <paramref name="ink"/>. A threat reads so on the tag, CONTRACTS and the briefing.</summary>
+    internal static void ComposeSkulls(BoardLayers layers, float x, float y, int count, float scale, BoardTint ink)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        for (int i = 0; i < count; i++)
+        {
+            Skull(layers, x + (i * SkullPitch * scale), y, scale, ink);
         }
     }
 
@@ -499,23 +520,23 @@ internal sealed class CareerChartPage : CareerLogbookPage
         }
     }
 
-    // A skull 9 wide and 10 tall from (x, y): a round cranium over a narrower jaw, in rows of ink. The eyes, the nose and
-    // the gaps between the teeth are cut back in the card's paper.
-    private static void Skull(BoardLayers layers, float x, float y)
+    // A skull 9 wide and 10 tall from (x, y), times `s`: a round cranium over a narrower jaw, in rows of ink. The eyes, the
+    // nose and the gaps between the teeth are cut back in the card's paper.
+    private static void Skull(BoardLayers layers, float x, float y, float s, BoardTint ink)
     {
         const float Radius = 4.2f, Jaw = 7.5f, JawHalf = 2.6f;
-        float cx = x + 4.5f;
+        float cx = x + (4.5f * s);
         for (float row = 0.5f; row < 10f; row += 1f)
         {
-            float dy = row - Radius, half = row < Jaw ? MathF.Sqrt(MathF.Max(0f, (Radius * Radius) - (dy * dy))) : JawHalf;
-            Mark(layers, cx - half, y + row, cx + half, y + row, 1.1f, CareerLogbookChrome.Ink);
+            float dy = row - Radius, half = s * (row < Jaw ? MathF.Sqrt(MathF.Max(0f, (Radius * Radius) - (dy * dy))) : JawHalf);
+            Mark(layers, cx - half, y + (row * s), cx + half, y + (row * s), 1.1f * s, ink);
         }
 
-        Mark(layers, cx - 2.8f, y + 4.6f, cx - 0.8f, y + 4.6f, 2f, TagPaper);
-        Mark(layers, cx + 0.8f, y + 4.6f, cx + 2.8f, y + 4.6f, 2f, TagPaper);
-        Mark(layers, cx, y + 6.2f, cx, y + 7.2f, 0.9f, TagPaper);
-        Mark(layers, cx - 1f, y + 8.2f, cx - 1f, y + 10f, 0.6f, TagPaper);
-        Mark(layers, cx + 1f, y + 8.2f, cx + 1f, y + 10f, 0.6f, TagPaper);
+        Mark(layers, cx - (2.8f * s), y + (4.6f * s), cx - (0.8f * s), y + (4.6f * s), 2f * s, TagPaper);
+        Mark(layers, cx + (0.8f * s), y + (4.6f * s), cx + (2.8f * s), y + (4.6f * s), 2f * s, TagPaper);
+        Mark(layers, cx, y + (6.2f * s), cx, y + (7.2f * s), 0.9f * s, TagPaper);
+        Mark(layers, cx - s, y + (8.2f * s), cx - s, y + (10f * s), 0.6f * s, TagPaper);
+        Mark(layers, cx + s, y + (8.2f * s), cx + s, y + (10f * s), 0.6f * s, TagPaper);
     }
 
     // A dockside crane 12 wide and 10 tall from (x, y). Its foot, mast and jib carry a counterweight, a tie and a hook.
@@ -645,4 +666,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
         return _state;
     }
+
+    // A co-op host's seated guests by callsign, a machine's first seat each, in seating order; none off a host's door.
+    private IReadOnlyList<string> GuestNames() => Router.Door is { IsCoopHost: true } door
+        ? door.CoopGuests.Where(g => g.Local == 0).Select(g => g.Name).ToList()
+        : Array.Empty<string>();
 }

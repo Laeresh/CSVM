@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
 using CSVM.Mech3;
+using CSVM.Utils;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -18,7 +22,7 @@ public class SoundDefsTests
     public void EverySetsBlockContributesItsEntries()
     {
         var defs = Defs();
-        Assert.Equal(4, defs.Count);
+        Assert.Equal(5, defs.Count);
         Assert.Contains("snd_probe_second", defs.Keys); // from the second SETS block
     }
 
@@ -33,6 +37,16 @@ public class SoundDefsTests
         Assert.Equal(50f, def.RangeMin);
         Assert.Equal(400f, def.RangeMax);
         Assert.Equal(0.75f, def.Volume);
+    }
+
+    // The original's loader sets one positional bit for 3D or RANGE; no shipped entry has RANGE alone.
+    [Fact]
+    public void RangeWithoutThe3DFlagIsPositional()
+    {
+        var def = Defs()["snd_probe_rangeonly"];
+        Assert.True(def.Is3D);
+        Assert.Equal(60f, def.RangeMin);
+        Assert.Equal(500f, def.RangeMax);
     }
 
     [Fact]
@@ -130,6 +144,84 @@ public class SoundDefsTests
         Assert.Equal(1f, plain.RecencyFactor);
         Assert.Equal("snd_probe_second", plain.Pick(new ConstantRandom(0.6)));
         Assert.Equal("snd_probe_second", plain.Pick(new ConstantRandom(0.6)));
+    }
+
+    [Fact]
+    public void TheSwapBlockMapsAHostsNamedSoundToItsReplacement()
+    {
+        var blocks = Blocks("""{ "swap": { "SpruceGoose": { "snd_zepengine": "snd_spruce_loop" } } }""", out var problems);
+        Assert.Empty(problems);
+        Assert.Equal("snd_spruce_loop", blocks.Swaps["sprucegoose"]["SND_ZEPENGINE"]);
+        Assert.Empty(Blocks("""{ "volume": { "snd_x": 2 } }""", out _).Swaps);
+    }
+
+    [Fact]
+    public void AMalformedSwapEntryIsNamedAndSkipped()
+    {
+        var blocks = Blocks("""{ "swap": { "goose": { "snd_a": 3, "snd_b": "snd_c" }, "barge": "snd_d" } }""", out var problems);
+        Assert.Equal("snd_c", Assert.Single(blocks.Swaps["goose"]).Value);
+        Assert.False(blocks.Swaps.ContainsKey("barge"));
+        Assert.Equal(2, problems.Count);
+    }
+
+    [Fact]
+    public void ALaterFileReplacesAnEarlierOnesEntryOfTheSameKey()
+    {
+        var blocks = new EnhancedSoundBlocks();
+        var problems = new List<string>();
+        SoundDefs.ReadBlocks(Encoding.UTF8.GetBytes("""{ "volume": { "snd_a": 2, "snd_b": 3 }, "swap": { "h": { "snd_a": "snd_b" } } }"""), blocks, problems);
+        SoundDefs.ReadBlocks(Encoding.UTF8.GetBytes("""{ "volume": { "SND_A": 0.5 }, "swap": { "h": { "snd_a": "snd_c" } } }"""), blocks, problems);
+        Assert.Empty(problems);
+        Assert.Equal(0.5f, blocks.Scales[("volume", "snd_a")]);
+        Assert.Equal(3f, blocks.Scales[("volume", "snd_b")]);
+        Assert.Equal("snd_c", blocks.Swaps["h"]["snd_a"]);
+    }
+
+    // The shipped file carries the Goose's swap and its two sounds' factors at 1. A tuner's save
+    // (EnhancedSoundTuning.WithValues) keeps every block it does not edit.
+    [Fact]
+    public void TheShippedFileCarriesTheGooseSwapAndASaveKeepsIt()
+    {
+        string shipped = File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "enhanced_sound.json"));
+        foreach (string text in new[] { shipped, CSVM.Flight.Audio.EnhancedSoundTuning.WithValues(shipped, CSVM.Flight.Audio.EnhancedSoundTuning.Neutral) })
+        {
+            var blocks = Blocks(text, out var problems);
+            Assert.Empty(problems);
+            Assert.Equal("snd_spruce_loop", blocks.Swaps["sprucegoose"]["snd_zepengine"]);
+            Assert.Equal("snd_spruce_start", blocks.Swaps["sprucegoose"]["snd_propstart"]);
+            foreach (string block in new[] { "volume", "range" })
+            {
+                Assert.Equal(1f, blocks.Scales[(block, "snd_spruce_loop")]);
+                Assert.Equal(1f, blocks.Scales[(block, "snd_spruce_start")]);
+            }
+        }
+    }
+
+    // The original's level callback gives a definition with no VOICE, MUSIC or SFX flag the Voice
+    // level. Among the shipped flat, unqueued definitions those are the briefings and the launch
+    // cutscenes' lines; every positional definition and every cockpit engine loop carries SFX.
+    [ExtractedDataFact]
+    public void TheShippedFlagsPickEachDefinitionsBus()
+    {
+        var defs = SoundDefs.Load(TestZrdr.Root);
+        Assert.All(defs.Values.Where(d => d.Is3D), d => Assert.Equal(AudioBuses.Effects, d.Bus));
+        Assert.All(defs.Values.Where(d => d.Name.EndsWith("_cp", StringComparison.Ordinal)),
+            d => Assert.Equal(AudioBuses.Effects, d.Bus));
+        var flatVoice = defs.Values.Where(d => !d.Is3D && !d.Queued && d.Bus == AudioBuses.Voice)
+            .Select(d => d.Name).ToList();
+        Assert.Equal(29, flatVoice.Count);
+        Assert.All(flatVoice, n => Assert.Matches("^(briefing_c\\dm\\d|snd_scene[1-5])$", n));
+        Assert.Equal(AudioBuses.Effects, defs["snd_select"].Bus);
+        Assert.Equal(AudioBuses.Voice, defs["snd_pickup_missed"].Bus);
+        Assert.Equal(AudioBuses.Music, defs["snd_battle1"].Bus);
+    }
+
+    private static EnhancedSoundBlocks Blocks(string json, out List<string> problems)
+    {
+        var blocks = new EnhancedSoundBlocks();
+        problems = new List<string>();
+        SoundDefs.ReadBlocks(Encoding.UTF8.GetBytes(json), blocks, problems);
+        return blocks;
     }
 
     private static Dictionary<string, SoundDef> Defs() => SoundDefs.Load(FixtureDir);

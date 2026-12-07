@@ -216,7 +216,7 @@ public sealed record BiomeProfile
         {
             throw new JsonException("a sky state has a name of its own");
         }
-        if ((p.Sortie.Battery is { } battery && (!GeneratedModels.Names.Contains(battery) || GeneratedModels.GunOf(battery) == null))
+        if ((p.Sortie.Battery is { } battery && (!GeneratedModels.Names.Contains(battery) || GeneratedModels.RigOf(battery) == null))
             || p.Sortie.Dump.Values.Any(m => !GeneratedModels.Names.Contains(m)))
         {
             throw new JsonException("a biome's sortie models are generated models, its battery one with a gun rig");

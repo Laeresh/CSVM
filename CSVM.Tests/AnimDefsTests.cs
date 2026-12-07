@@ -196,6 +196,7 @@ public class AnimDefsTests
         // named DAMAGE_SEQUENCE; the reader front-end must mirror that or the stages are lost.
         var damage = Sequence(Def("probe_tower"), "DAMAGE_SEQUENCE");
         Assert.NotNull(damage);
+        Assert.True(damage.OnCallOnly); // the damage handler steps it, never a start
         var condition = Event(damage, "If").Data.Obj("condition")!;
         Assert.Equal(0.5f, condition.Num("AnimHealth"));
     }

@@ -66,6 +66,16 @@ public static class AxisPairs
     /// <summary>Whether that row may hold a full axis at all: a pair row or an absolute one.</summary>
     public static bool TakesFullAxis(InputAction action) => SideOf(action) != 0 || IsAbsolute(action);
 
+    /// <summary>Whether the game reads that row's half axis as an analog deflection rather than as held
+    /// or not. These are the flight pairs and the head and free camera rows. A capture stamps such a row with a
+    /// small deadzone, since a switch's threshold would hold the value back until mid travel.</summary>
+    public static bool ReadsDeflection(InputAction action) => TakesFullAxis(action) || action is
+        InputAction.LookAimUp or InputAction.LookAimDown or InputAction.LookAimLeft or InputAction.LookAimRight
+        or InputAction.CameraLookUp or InputAction.CameraLookDown or InputAction.CameraLookLeft
+        or InputAction.CameraLookRight or InputAction.CameraForward or InputAction.CameraBack
+        or InputAction.CameraLeft or InputAction.CameraRight or InputAction.CameraUp or InputAction.CameraDown
+        or InputAction.CameraDollyIn or InputAction.CameraDollyOut;
+
     /// <summary>The full axis a capture on <paramref name="row"/> means when the player moved
     /// <paramref name="axis"/> toward <paramref name="movedSign"/> (+1 or -1). Moving toward the row's
     /// own direction binds the axis the way round that fires that row. That is how invert is

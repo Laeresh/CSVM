@@ -208,8 +208,8 @@ internal sealed class SoundChannel
             _recordApplied();
             return;
         }
-        if (sounds.PlayOneShot(name, OneShotSoundPosition(ev, def, anchor), _rng(),
-                pitch: _rateFor(def)) != null)
+        var (at, host) = OneShotSoundPosition(ev, def, anchor);
+        if (sounds.PlayOneShot(name, at, _rng(), pitch: _rateFor(def), host: host) != null)
         {
             OneShotSoundsPlayed++;
             _recordApplied();
@@ -235,13 +235,23 @@ internal sealed class SoundChannel
         _pitched = false;
     }
 
-    /// <summary>The sound half of `TearDownResourcesOf`: every emitter this anchor's instance
-    /// declared stops and is forgotten, keyed by anchor the same way lights are.</summary>
-    internal void DiscardFor(Node3D? anchor)
+    /// <summary>A definition's end switches its dynamic sound off (FUN_004ebb30), keeping the
+    /// emitter for a later SOUND_NODE to switch on again.</summary>
+    internal void SwitchOff(string name, Node3D? anchor)
+    {
+        if (_sounds() is { } sounds && _soundEmitters.TryGetValue((name, anchor), out var declared))
+            sounds.SetActive(declared.Handle, false);
+    }
+
+    /// <summary>The sound half of `TearDownResourcesOf`: the emitters the stopped definition's own
+    /// table names at this anchor stop and are forgotten.
+    /// ⚠ Never every emitter at the anchor. Definitions share one (C2/M01's sprucegoose), and a stop
+    /// of path2_accel_test silenced g_enginesound's engine for the rest of the mission (#520).</summary>
+    internal void DiscardFor(IReadOnlyCollection<string> names, Node3D? anchor)
     {
         if (_sounds() is not { } sounds)
             return;
-        foreach (var key in _soundEmitters.Keys.Where(k => k.Anchor == anchor).ToList())
+        foreach (var key in _soundEmitters.Keys.Where(k => k.Anchor == anchor && names.Contains(k.Name)).ToList())
         {
             sounds.SetActive(_soundEmitters[key].Handle, false);
             _soundEmitters.Remove(key);
@@ -269,9 +279,9 @@ internal sealed class SoundChannel
     }
 
     // Where a one-shot SOUND plays: its AT_NODE's world pose plus the trailing offset, or the
-    // anchor's when it names no node. The compiled form nests AT_NODE as {name, pos}; the reader
-    // form (normalized in AnimDefs) carries a flat at_node name plus a translate offset.
-    private Vector3 OneShotSoundPosition(AnimEvent ev, AnimDefinition def, Node3D? anchor)
+    // anchor's when it names no node, with that node. The compiled form nests AT_NODE as {name, pos};
+    // the reader form (normalized in AnimDefs) carries a flat at_node name plus a translate offset.
+    private (Vector3 At, Node3D? Host) OneShotSoundPosition(AnimEvent ev, AnimDefinition def, Node3D? anchor)
     {
         Node3D? host = null;
         Vector3 offset = Vector3.Zero;
@@ -290,11 +300,11 @@ internal sealed class SoundChannel
         }
         host ??= anchor;
         if (host is not { } h || !GodotObject.IsInstanceValid(h))
-            return Vector3.Zero;
+            return (Vector3.Zero, null);
         var pos = AnimRuntime.WorldTransform(h, out bool composed) * offset;
         if (composed)
             Log.Info("sound", $"one-shot SOUND '{ev.Data.Str("name")}' positioned by out-of-tree ancestor composition at {pos} (world root not parented at bootstrap)");
-        return pos;
+        return (pos, h);
     }
 
     // One declared ambient emitter: the opaque WorldSounds handle plus the definition that declared

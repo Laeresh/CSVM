@@ -54,8 +54,9 @@ So the table is never sparse. Every id the weapon says nothing about answers `de
 ⚠ **Naming an id and binding nothing on it is the opposite case and stays empty.** The block is
 found, so it is parsed rather than copied over, and it yields a row with no bindings, which plays
 nothing. Only the miss arm copies. In the shipped data this separates `dirt`(13), which no weapon
-names at all, from the guns' own `player`(6) blocks, whose `ANIMATION`/`EFFECT`/`SOUND` slots are
-authored empty, and from `enemy`(7), whose value is null on 28 entries. A reader that collapses
+names at all, from the `player`(6) blocks of `wep_00`, `wep_01` and `wep_02`, whose
+`ANIMATION`/`EFFECT`/`SOUND` slots are authored empty, and from `enemy`(7), whose value is null on
+28 entries. A reader that collapses
 "named and empty" into "absent" gets one of the two cases wrong whichever way it collapses them,
 which is why `WeaponDefs.ParseImpact` tracks presence apart from what parsed.
 
@@ -193,9 +194,89 @@ paints the `WriteTextureSetMap pock1.tif` decal only into materials carrying the
 
 ## What this decides in the shipped data
 
-`dirt`(13) is named by no weapon at all, and the HE/AP rockets name only
-`default`/`water`/`buildings`, so `player`(6) is unnamed for them too, and a struck aircraft reads
-as `player`(6). Both ids copy `default`, and `wep_06`'s `default` row is
+`dirt`(13) is named by no weapon at all, so it copies `default`, and `wep_06`'s `default` row is
 `SURFACE_ANIMATION he_ground_effect` + `SOUND snd_missile_explode`. A rocket therefore throws its
-full ground burst on a dirt tile and on another plane, from one arm. A 30 cal round on that same
-plane draws nothing, because the guns name `player` and leave it empty.
+full ground burst on a dirt tile. A struck aircraft reads `default`(0) itself (below), so the same
+burst plays on another plane.
+
+The `player`(6) and `enemy`(7) blocks the weapons author are never read: no material carries
+either id. For the record, the guns' `player` blocks are not alike. `wep_00`, `wep_01` and `wep_02`
+leave every slot empty, `wep_03` binds only `SURFACE_ANIMATION random_gun_impact`, and every other
+`CANNON` weapon binds its caliber's `*_gunhit` and `SOUND bullet_hit_sg`. `wep_07`'s binds
+`flak_effectplayer` and `wep_10`'s and `wep_11`'s bind `large_fireball`.
+
+## Which row a struck aircraft reads: `default`
+
+A round or rocket that strikes an aircraft plays the weapon's `default`(0) row. Nothing in the hit
+path substitutes `player`(6) or `enemy`(7) for a vehicle, and nothing gives a plane material a
+non-zero soil.
+
+**Every row index is the struck material's soil, or 0.**
+
+| Address | What it reads |
+|---|---|
+| `0x005ac7a9`, `0x005ac7bc` | `FUN_005ac7a0`: `EBP` = the hit record, `EAX = [EBP+0x20]` (the material pointer), `EBX = [EAX+0x20]` when it is non-null, else `EBX = 0` (`0x005ac7c1`). `EBX` is the only index the performer passes on. |
+| `0x005ad02a` | `FUN_005acf60`, before its `FUN_005ad100` call at `0x005ad039`: the same `[material+0x20]` or 0. |
+| `0x005b1378` | the tracer path's hit handler, before `FUN_005ad100` at `0x005b1387`: the same read. |
+| `0x005ad10a`–`0x005ad148` | `FUN_005ad100` uses the id it is given as `row = [weapon+0x15c] + id*100`; it adds nothing. |
+
+`FUN_005ad100` has exactly those three callers. The performer `FUN_005ac7a0` has five. Three pass
+a record they did not build: `0x005ac2b1` passes the nearest entry of the world ray called at
+`0x005ac28e`, and `0x005b0713` and `0x005b0bec` sit in the tracer stepper. Two build one: `FUN_005ac3a0` points the record's material at a stack material whose `+0x20` it
+zeroes (`0x005ac402`, the fused burst), and `0x005b147c` passes a record cleared by `REP STOSD`
+(`0x005b141a`), whose material is null. No caller writes 6 or 7.
+
+**The world ray stores the polygon's material, or none.** A ray record is 44 bytes, material at
+`+0x20` ([weaponRay.md](weaponRay.md)). The polygon arm (`FUN_0055c9c0`) stores the struck
+polygon's own material. A node flagged `intersect_bbox` goes through `FUN_0055d270`, which writes
+`[record+0x20] = 0` at `0x0055d27f` before its box test, so a box hit reads id 0. `FUN_004c7f50`
+then adds the node (`+0x24`) and its owner (`+0x28`) and leaves the material alone.
+
+**A material's soil comes from its file record.** A material is 9 dwords; the loader copies the
+loaded record whole (`REP MOVSD`, `ECX = 9`, `0x0055b63f`), and the template init `FUN_0055a780`
+zeroes `+0x20` (`0x0055a79a`). The only other writes in the material module are the merge in the
+`0x0055a8c0` compare, which copies one material's non-zero soil onto an equal material whose soil is
+0 (`0x0055a994`, `0x0055a99f`), and the setter `FUN_0055b0a0` (`0x0055b0ad`). The setter's three
+callers are the quick-sand init (`0x004e59d6` with 3, `0x004e5a1f` with 0) and `FUN_004c56c0`
+(`0x004c56f7`), which takes the id from a `soil_<name>` string (`0x0062bf98`) that no extracted
+file contains. The material table pointer `0x00776178` is referenced only between `0x0055974e` and
+`0x0055bb75`, inside that module.
+
+**No code looks `player` or `enemy` up as a surface.** The registry at `0x00637b14` is read at
+`0x00559667`/`0x00559696` (the name lookup `FUN_00559670`), `0x0055b82b`/`0x0055b8eb` (the append
+`FUN_0055b7b0`, called once, at `0x005ba4ae`, from the `LoadSoils` reader) and `0x005ae1eb` (the
+`IMPACT` parse). `FUN_00559670` has five call sites: `0x00445a16` looks up `dzone`
+(`0x00623df4`); `0x0047372c`, `0x0047373b` and `0x0047374a` look up `opensesame` (`0x006274d0`),
+`death` (`0x006274dc`) and `dzone` again (`0x006274e4`); `0x004c56e8` looks up the `soil_` name.
+
+Every one of the 954 materials in the extracted `planes` archive carries `Default`(0), so a plane
+polygon reads 0 and a plane bounding box reads 0. The merge could only copy a soil some chapter
+material carries, and no chapter material carries 6 or 7 (FINDINGS.md).
+
+What a hit on a plane plays, per shipped weapon:
+
+- Every gun plays its `default` row: its caliber's `<caliber><ammo>_gunhit` and its ground hit
+  sound. The 30 cal slug (`wep_00`) plays `3040slug_gunhit` and `snd_grnd_bullet`.
+- Flak (`wep_07`) draws `flak_effect` and plays `snd_missile_flak`.
+- The beeper (`wep_10`) plays its named-and-empty `default` row on a direct strike, which draws
+  and sounds nothing. The seeker (`wep_11`) plays `ballflare.flt` and `snd_missile_seeker`.
+- Every rocket plays its `default` burst, `he_ground_effect` and `snd_missile_explode` for the HE
+  rocket (`wep_06`).
+
+CSVM follows this: `ProjectilePool.SurfaceIdOf` answers a body's own soil tag, `default` for an
+`AircraftBody`, and `ImpactOutcome.Resolve` takes "the body is an aircraft" as its own fact, which
+keeps the stand-in spark off a plane.
+
+## What one gun round on the player's own aeroplane sounds
+
+Two cues, from one call. `FUN_005ac7a0` runs the damage path `FUN_005abcf0` at `0x005ac80f`, whose
+struck-object handler is the vehicle's (`FUN_004b9770`, reached through `struck + 0xbc`), and that
+calls the damage routine `FUN_004b9bc0` at `0x004b9ac1`. For a `CANNON` round on the player's own
+vehicle it plays `warning_shot_sound` (`0x004b9ea9`, the shield absorbed the round) or
+`bullet_hit_sound` (`0x004b9ec9`), flat ([weaponFire.md](weaponFire.md), "The incoming-fire cues").
+Back in the performer, `FUN_005ad100` at `0x005ac91f` then plays the row's `SOUND` positionally at
+the hit point, gated only on the hook mask's bit 1, which no gun's hook sets. So the original plays
+the row's sound and one of the two incoming-fire cues on every such round. The row is `default`
+("Which row a struck aircraft reads"), so the row's sound is the gun's ground hit sound beside the
+ricochet or warning cue. CSVM does the same: `ProjectilePool.Apply` plays the row once, and
+`FlightController`'s projectile-hit path plays the cue through `FlightAudio`.

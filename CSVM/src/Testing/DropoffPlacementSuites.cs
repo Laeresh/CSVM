@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
@@ -54,6 +55,12 @@ internal static class DropoffPlacementSuites
     // aeroplane from there.
     private const float FlownInAboveM = 120f;
     private const float HeldToleranceM = 2f;
+
+    // The film-engine suite's two interruptions, as out-of-flight tick indices, and the decoy's lift.
+    private const int PauseAtTick = 60;
+    private const int PausedTicks = 30;
+    private const int DecoyAtTick = 120;
+    private const float DecoyAboveM = 3000f;
 
     // The surface probe: cast from this far above a point to this far below it. The span covers the
     // chapter's relief several times over, so "no hit" means off the map rather than out of reach.
@@ -150,6 +157,46 @@ internal static class DropoffPlacementSuites
         ctx.Note($"drove {chapter}/{folder}'s unposed re-placement over a built world");
     }
 
+    /// <summary>Drives C3/M01's drop-off definition, whose first event is code 11, with the pilot's
+    /// own engine audio built. The engine plays on through the film as a positional voice at the
+    /// posed aircraft, heard from the film camera. The handoff hands it back to the flat loop.</summary>
+    [Suite("cutscene-film-engine",
+        "the player's engine through a code-11 film, over C3/M01's BUILT world and its drop-off: "
+        + "the flat own-ship loop is released on the code and the engine slot plays on as a "
+        + "positional voice at the posed aircraft, its level the decoded RANGE falloff to the film "
+        + "camera and falling as the distance grows, and after the handoff the flat loop sounds "
+        + "again with the positional voice stopped")]
+    internal static void CutsceneFilmEngine(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ctx.RequireData(ctx.Data.Sounds, $"sound archive (soundsh)");
+        ctx.RequireZrdrEntry(ctx.Zrdr, CampaignSequence.FileName);
+        var mission = MissionOf(CampaignSequence.Load(ctx.Zrdr), MissionSeq)
+            ?? throw new SuiteSkippedException($"cm_sequence carries no story position {MissionSeq}");
+        string chapter = mission.ChapterFolder.ToUpperInvariant();
+        string folder = mission.MissionFolder.ToUpperInvariant();
+        ZrdrSet missionZrdr = ctx.MissionZrdr(chapter, folder);
+        ctx.RequireData(missionZrdr, $"{chapter}/{folder} zrdr");
+        ctx.RequireData(ctx.ChapterTextures(chapter), $"{chapter} textures");
+        ctx.RequireData(ctx.Data.Planes, $"aircraft archive");
+
+        var report = new StringBuilder();
+        report.AppendLine($"seq {MissionSeq} -> {chapter}/{folder}");
+        using var authored = TestContext.AtAuthoredSoundRadii();
+        ctx.CutsceneRoots = true;
+        try
+        {
+            ctx.WithWorld(chapter, collision: false, folder,
+                world => DriveFilmEngine(ctx, world, missionZrdr, report));
+        }
+        finally
+        {
+            ctx.CutsceneRoots = false;
+        }
+
+        ctx.WriteArtifact($"test-cutscene-film-engine-{chapter}-{folder}.txt", report.ToString());
+    }
+
     private static void Drive(TestContext ctx, TestWorld world, ZrdrSet missionZrdr, StringBuilder report)
     {
         var cutscenes = MissionCutscenes.AnimNames(missionZrdr);
@@ -193,6 +240,160 @@ internal static class DropoffPlacementSuites
             cutscene.HostDefinitions(new[] { anim });
             world.Runtime.CallbackHost = cutscene.Host;
             RunTheDrop(ctx, world, cutscene, rig, marker, anim, report);
+        }
+        finally
+        {
+            cutscene.Free();
+            pool.Free();
+            textures.Dispose();
+        }
+    }
+
+    private static void DriveFilmEngine(TestContext ctx, TestWorld world, ZrdrSet missionZrdr, StringBuilder report)
+    {
+        string? anim = ReplacingAnimOf(world, MissionCutscenes.AnimNames(missionZrdr));
+        ctx.Check(anim != null, $"the mission's own cutscenes directory carries its drop-off definition");
+        if (anim == null)
+        {
+            return;
+        }
+
+        var cutscene = new CutsceneController();
+        ctx.Host.AddChild(cutscene);
+        var textures = new TextureArchive(ctx.ChapterTextures(world.Chapter));
+        var pool = new ProjectilePool(textures, null, null);
+        ctx.Host.AddChild(pool);
+        using var archive = new SoundArchive(ctx.Sounds);
+        try
+        {
+            // The pane's camera on the rig, as a flown session wires it: the film voice's listener.
+            var rig = BuildRig(ctx, world, pool, ctx.Camera);
+            var stats = PlaneStats.Load(ctx.Zrdr, PlaneNode);
+            var defs = SoundDefs.Load(ctx.Zrdr);
+            var audio = new FlightAudio();
+            audio.Setup(archive, defs, stats, null, SoundDefs.LoadGroups(ctx.Zrdr));
+            rig.Presentation.Audio = audio;
+            rig.AddChild(audio);
+            var drive = new EngineDrive(1f, 0f, 0f);
+            audio.Update(StepDt, drive, 0.5f, 1f);
+            ctx.Check(audio.EngineSounding && !audio.FilmEngineSounding,
+                $"in flight the flat own-ship loop sounds and the positional film voice does not");
+
+            cutscene.BindWorld(world.Runtime, world.Session.Aircraft);
+            cutscene.BindRigs(
+                new[] { new PlayerRig { Index = 0, Camera = ctx.Camera, HudParent = ctx.Host, Controller = rig } },
+                () => Array.Empty<FlightController>());
+            cutscene.HostDefinitions(new[] { anim });
+            world.Runtime.CallbackHost = cutscene.Host;
+
+            var engineDef = defs[stats.EngineSound];
+            int held = 0, voiced = 0, flatSilent = 0, onLaw = 0, heardFromCamera = 0;
+            float nearM = float.MaxValue, farM = 0f, loudDb = SoundFalloff.FloorDb, quietDb = 0f;
+            float played = 0f;
+            int startsAtPause = -1, startsAfterPause = -1;
+            bool pausedHeld = false, decoyIgnored = false;
+            float decoyM = 0f, decoyCameraM = 0f;
+            world.Runtime.Play(anim);
+            for (float t = 0f; t < DriveBudgetS && (played == 0f || cutscene.Playing); t += StepDt)
+            {
+                world.Runtime.Advance(StepDt);
+                cutscene.Tick();
+                played += cutscene.Playing ? StepDt : 0f;
+                if (!cutscene.OutOfFlight)
+                {
+                    continue;
+                }
+
+                if (held == PauseAtTick)
+                {
+                    // The pause sheet over the film: the cutscene still ticks, and the voice must hold.
+                    audio.SetPaused(true);
+                    startsAtPause = audio.FilmEngineStarts;
+                    float heardAt = audio.FilmEngineListenerM;
+                    for (int i = 0; i < PausedTicks; i++)
+                    {
+                        // The film moves on under it, so a step that ran would re-measure the camera.
+                        world.Runtime.Advance(StepDt);
+                        cutscene.Tick();
+                    }
+
+                    pausedHeld = audio.FilmEngineStarts == startsAtPause && audio.FilmEnginePaused
+                        && audio.FilmEngineListenerM == heardAt
+                        && Mathf.Abs(ctx.Camera.GlobalPosition.DistanceTo(rig.GlobalPosition) - heardAt) > 0.5f;
+                    audio.SetPaused(false);
+                    cutscene.Tick();
+                    startsAfterPause = audio.FilmEngineStarts;
+                }
+
+                if (held == DecoyAtTick)
+                {
+                    // Splitscreen's case: the viewport's current camera is not the pane's.
+                    var decoy = new Camera3D { Position = rig.GlobalPosition + (Vector3.Up * DecoyAboveM) };
+                    ctx.Host.AddChild(decoy);
+                    decoy.MakeCurrent();
+                    cutscene.Tick();
+                    decoyM = audio.FilmEngineListenerM;
+                    decoyCameraM = ctx.Camera.GlobalPosition.DistanceTo(rig.GlobalPosition);
+                    decoyIgnored = Mathf.Abs(decoyM - decoyCameraM) < 0.5f;
+                    ctx.Camera.MakeCurrent();
+                    decoy.Free();
+                }
+
+                held++;
+                voiced += audio.FilmEngineSounding ? 1 : 0;
+                flatSilent += audio.EngineSounding ? 0 : 1;
+                float law = SoundFalloff.SessionGainDb(audio.FilmEngineListenerM, engineDef.RangeMin,
+                    engineDef.RangeMax, engineDef.Volume);
+                onLaw += Mathf.Abs(audio.FilmEngineGainDb - law) < 0.01f ? 1 : 0;
+                float cameraM = ctx.Camera.GlobalPosition.DistanceTo(rig.GlobalPosition);
+                heardFromCamera += Mathf.Abs(audio.FilmEngineListenerM - cameraM) < 0.5f ? 1 : 0;
+                nearM = Mathf.Min(nearM, cameraM);
+                farM = Mathf.Max(farM, cameraM);
+                loudDb = Mathf.Max(loudDb, audio.FilmEngineGainDb);
+                quietDb = Mathf.Min(quietDb, audio.FilmEngineGainDb);
+            }
+
+            report.AppendLine($"'{anim}' ran {played:0.##} s, codes {string.Join("/", cutscene.Codes)}; out of flight {held} tick(s): "
+                + $"positional voice {voiced}, flat loop silent {flatSilent}, on the falloff law {onLaw}, measured from the film camera {heardFromCamera}; camera {nearM:0} to {farM:0} m off, level {loudDb:0.0} to {quietDb:0.0} dB");
+            ctx.Check(held > 0 && cutscene.Codes.Contains(CutsceneController.CodeOutOfFlight),
+                $"'{anim}' raises code {CutsceneController.CodeOutOfFlight} and holds the pilot out of flight for {held} tick(s)");
+            ctx.Check(voiced == held && flatSilent == held,
+                $"on every one of them the engine plays as the positional voice ({voiced}/{held}) and the flat own-ship loop is released ({flatSilent}/{held})");
+            ctx.Check(onLaw == held && heardFromCamera == held,
+                $"at {engineDef.Name}'s RANGE [{engineDef.RangeMin:0}, {engineDef.RangeMax:0}] falloff ({onLaw}/{held}) to the film camera ({heardFromCamera}/{held})");
+
+            report.AppendLine($"pause at tick {PauseAtTick}: starts {startsAtPause} -> {startsAfterPause}, held under the sheet {pausedHeld}; "
+                + $"decoy camera {DecoyAboveM:0} m up made current: listener {decoyM:0.0} m, pane camera {decoyCameraM:0.0} m");
+            ctx.Check(pausedHeld && startsAfterPause == startsAtPause && startsAtPause == 1,
+                $"paused over the film the voice holds without a restart, and on resume it carries on (starts {startsAtPause} -> {startsAfterPause})");
+            ctx.Check(decoyIgnored,
+                $"the listener is the pane's camera, not the viewport's current one ({decoyM:0.0} m against the pane camera's {decoyCameraM:0.0} m)");
+
+            // The handoff: the positional voice stops, and the next flown frame restarts the flat loop.
+            bool filmStopped = !audio.FilmEngineSounding;
+            audio.Update(StepDt, drive, 0.5f, 1f);
+            ctx.Check(!cutscene.Playing && filmStopped && audio.EngineSounding,
+                $"after the handoff the positional voice is stopped ({filmStopped}) and the flat loop sounds again ({audio.EngineSounding})");
+
+            // The camera walking away from the aircraft, at the data's own radii.
+            var ear = ctx.Camera.GlobalPosition;
+            var rows = new List<string>();
+            float last = float.MaxValue;
+            bool falls = true, lawHolds = true;
+            foreach (float metres in new[] { 50f, 250f, 500f, 800f, 1050f })
+            {
+                audio.StepFilmEngine(ear + (Vector3.Forward * metres), drive, StepDt, ear);
+                float law = SoundFalloff.SessionGainDb(metres, engineDef.RangeMin, engineDef.RangeMax, engineDef.Volume);
+                lawHolds &= Mathf.Abs(audio.FilmEngineGainDb - law) < 0.05f;
+                falls &= audio.FilmEngineGainDb <= last;
+                last = audio.FilmEngineGainDb;
+                rows.Add($"{metres:0} m {audio.FilmEngineGainDb:0.0} dB");
+            }
+
+            audio.SetOutOfFlight(false);
+            report.AppendLine($"falloff: {string.Join(", ", rows)}");
+            ctx.Check(falls && lawHolds && last < -20f,
+                $"the voice's level falls as the camera moves away, on the decoded law: {string.Join(", ", rows)}");
         }
         finally
         {
@@ -413,7 +614,8 @@ internal static class DropoffPlacementSuites
         return null;
     }
 
-    private static FlightController BuildRig(TestContext ctx, TestWorld world, ProjectilePool pool)
+    private static FlightController BuildRig(TestContext ctx, TestWorld world, ProjectilePool pool,
+        Camera3D? camera = null)
     {
         var textures = new TextureArchive(ctx.ChapterTextures(world.Chapter));
         try
@@ -432,7 +634,7 @@ internal static class DropoffPlacementSuites
             };
             rig.AddChild(model);
             ctx.Host.AddChild(rig);
-            rig.Setup(new FlightModel(PlaneStats.Load(ctx.Zrdr, PlaneNode)), null, new CamParams(),
+            rig.Setup(new FlightModel(PlaneStats.Load(ctx.Zrdr, PlaneNode)), camera, new CamParams(),
                 Vector3.Zero, Vector3.Forward, 0f, 0f);
             return rig;
         }

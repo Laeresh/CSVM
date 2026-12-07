@@ -281,9 +281,8 @@ internal sealed class SeatControls
     /// <summary>This tick's reading for one action, written over the readers after a real poll. The
     /// next sim step in the same rendered frame reuses it. The suites' stand-in for hardware
     /// nothing headless can hold down.</summary>
-    public void StoreForTest(InputAction action, bool held)
+    public void StoreForTest(InputAction action, ControlValue read)
     {
-        var read = ControlValue.Digital(held);
         _actions.Current.Store(action, read);
         _keyActions.Current.Store(action, read);
         _padActions.Current.Store(action, read);

@@ -181,25 +181,28 @@ public sealed class CampaignRosterPlan
 
     /// <summary>Where a planned block really spawns: a world node of its name in the tree, else
     /// its authored coordinates and yaw. The node lets a mission that animates the aircraft into
-    /// place agree with the roster. <c>CampaignDirector.BuildRoster</c> and
-    /// <see cref="AircraftStarts"/> both place through this.</summary>
+    /// place agree with the roster. <c>CampaignDirector.BuildRoster</c> places through this, and
+    /// <see cref="AircraftStarts"/> through <see cref="StartPosition"/>, which adds the path seat.</summary>
     public static (Vector3 Position, Vector3 Forward) PlacedPose(RosterSpawnPlan spawn,
         Func<string, IReadOnlyList<Node3D>>? findNodes) =>
         findNodes?.Invoke(spawn.Name) is { Count: > 0 } nodes && nodes[0].IsInsideTree()
             ? (nodes[0].GlobalPosition, -nodes[0].GlobalTransform.Basis.Z)
             : (spawn.Position, spawn.Forward);
 
-    /// <summary>The placed start of every aircraft in play at mission start: the points a co-op
+    /// <summary>The start of every aircraft in play at mission start: the points a co-op
     /// <see cref="StartGrid"/> keeps its slots clear of. A deactivated block is left out, since an
     /// inert aircraft does not collide. Surface hulls are left out too: none starts within reach
-    /// of a shipped line. Empty, with a warning, when the roster cannot be read.</summary>
+    /// of a shipped line. <paramref name="wingmanNode"/> is the profile's bound wingman airframe,
+    /// as <c>CampaignDirector.BuildRoster</c> passes it. Empty, with a warning, when the roster
+    /// cannot be read.</summary>
     public static List<Vector3> AircraftStarts(ZrdrSet zrdr, ZrdrSet chapterZrdr, ZrdrSet missionZrdr,
-        Func<string, IReadOnlyList<Node3D>>? findNodes)
+        Func<string, IReadOnlyList<Node3D>>? findNodes, string? wingmanNode = null)
     {
         CampaignRosterPlan plan;
         try
         {
-            plan = Build(AiSkills.LoadRoster(missionZrdr), VehicleDefs.Load(zrdr), AiNets.Load(chapterZrdr));
+            plan = Build(AiSkills.LoadRoster(missionZrdr), VehicleDefs.Load(zrdr), AiNets.Load(chapterZrdr),
+                wingmanNode);
         }
         catch (Exception e)
         {
@@ -211,7 +214,7 @@ public sealed class CampaignRosterPlan
         {
             if (!spawn.Surface && !spawn.Inert)
             {
-                starts.Add(PlacedPose(spawn, findNodes).Position);
+                starts.Add(StartPosition(spawn, findNodes));
             }
         }
         return starts;
@@ -524,4 +527,14 @@ public sealed class CampaignRosterPlan
             return player;
         return rigsByName.TryGetValue(leaderName, out var rig) ? rig : null;
     }
+
+    /// <summary>Where a planned aircraft stands once the roster is built. A taxi path the world
+    /// carries seats it on the path's first waypoint; otherwise it stands at
+    /// <see cref="PlacedPose"/>.</summary>
+    private static Vector3 StartPosition(RosterSpawnPlan spawn, Func<string, IReadOnlyList<Node3D>>? findNodes) =>
+        spawn.TaxiPath is { } taxi && findNodes != null
+        && findNodes(taxi + ScriptedPath.RootSuffix) is { Count: > 0 } roots && roots[0].IsInsideTree()
+        && ScriptedPath.Resolve(taxi, findNodes) is { } path
+            ? path.Waypoints[0]
+            : PlacedPose(spawn, findNodes).Position;
 }

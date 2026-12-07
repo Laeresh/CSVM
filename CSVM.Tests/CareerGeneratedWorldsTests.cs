@@ -84,7 +84,8 @@ public class CareerGeneratedWorldsTests
             });
         }
 
-        Assert.Equal(Enum.GetValues<JobType>().Where(j => CareerSorties.CanFly(IslandChapter, j)), jobs.Order());
+        // A biome port offers no air race: its courses are its chapter's, not the generated world's.
+        Assert.Equal(Enum.GetValues<JobType>().Where(j => j != JobType.AirRace && CareerSorties.CanFly(IslandChapter, j)), jobs.Order());
     }
 
     // The plains' port, appended after Waimea: every earlier port keeps its id and its index, so saves and the chart stand.
@@ -125,7 +126,7 @@ public class CareerGeneratedWorldsTests
             });
         }
 
-        Assert.Equal(Enum.GetValues<JobType>().Where(j => CareerSorties.CanFly(PlainsChapter, j)), jobs.Order());
+        Assert.Equal(Enum.GetValues<JobType>().Where(j => j != JobType.AirRace && CareerSorties.CanFly(PlainsChapter, j)), jobs.Order());
     }
 
     // Sky Haven, Colorado's other board, adds a plains contract after its own as Kapuai adds an island one.
@@ -184,7 +185,8 @@ public class CareerGeneratedWorldsTests
             });
         }
 
-        Assert.Equal(Enum.GetValues<JobType>().Where(j => CareerSorties.CanFly(AppalachiaChapter, j)), jobs.Order());
+        // A biome port's board converts no air race (ContractBoard), though C2 flies one.
+        Assert.Equal(Enum.GetValues<JobType>().Where(j => j != JobType.AirRace && CareerSorties.CanFly(AppalachiaChapter, j)), jobs.Order());
     }
 
     // Manhattan, the region's other board, adds a ridge-and-valley contract after its own.
@@ -257,7 +259,7 @@ public class CareerGeneratedWorldsTests
             });
         }
 
-        Assert.Equal(Enum.GetValues<JobType>().Where(j => CareerSorties.CanFly(DesertChapter, j)), jobs.Order());
+        Assert.Equal(Enum.GetValues<JobType>().Where(j => j != JobType.AirRace && CareerSorties.CanFly(DesertChapter, j)), jobs.Order());
     }
 
     // Shares over 40 seeds and 150 days a board. The desert share is of the neighbours' boards as the captain sees them

@@ -51,9 +51,10 @@ public class CareerProseTests
         }
 
         // Every pair, since a broker's contract hires any faction for any job the board offers.
-        foreach (var job in Enum.GetValues<JobType>().Where(j => j != JobType.Defence))
+        foreach (var job in Enum.GetValues<JobType>().Where(j => j is not (JobType.Defence or JobType.Exhibition)))
         {
-            foreach (var kind in Factions.Shipped.All.Select(f => f.Kind).Distinct())
+            // An air race is only ever a nation's, the world's owner.
+            foreach (var kind in Factions.Shipped.All.Select(f => f.Kind).Distinct().Where(k => job != JobType.AirRace || k == FactionKind.Nation))
             {
                 AssertSlots(Cell("jobs", job.ToString(), kind.ToString(), "story"), StorySlots);
                 AssertSlots(Cell("jobs", job.ToString(), kind.ToString(), "tail"), TailSlots);
@@ -140,8 +141,8 @@ public class CareerProseTests
         Assert.DoesNotContain('{', story);
 
         // The slip's head and THE JOB's: one met on the way is an ambush.
-        Assert.StartsWith(kind is DefenceKind.Crossing or DefenceKind.Overland ? "AMBUSH *" : "BASE DEFENCE *",
-            CareerContractsContent.JobHead(state, defence, career.Weather), StringComparison.Ordinal);
+        Assert.Equal(kind is DefenceKind.Crossing or DefenceKind.Overland ? "AMBUSH" : "BASE DEFENCE",
+            CareerContractsContent.JobHead(state, defence, career.Weather).Title);
     }
 
     /// <summary>Binds <see cref="CareerProse.Shipped"/> to the repository's file before any test runs.</summary>

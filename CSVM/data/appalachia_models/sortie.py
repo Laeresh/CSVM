@@ -54,7 +54,7 @@ BU, GO, CO, BR, TM, ST, SH, EA = M["burlap"], M["gun_olive"], M["crate_olive"], 
 LU, CV = M["lumber"], M["canvas"]
 
 # The gunner's binding: the traverse pivot, the trunnions and the muzzle in the battery's frame.
-# GeneratedModels' rig for flak_battery holds the same three points.
+# GeneratedModels' rig for flak_pit holds the same three points.
 BATTERY_RIG = {"turret": (0.0, 0.9, 0.0), "gun": (0.0, 1.75, 0.0), "firepoint": (0.0, 1.75, -4.05)}
 
 # The pit's sandbag ring: its inner radius, the courses and each bag's size; the entrance faces +Z.
@@ -480,7 +480,8 @@ def dump_drums():
 # ---- the table: (file, builder, label, standing atlas size, wreck atlas size)
 
 MODELS = [
-    ("flak_battery", flak_battery, "Flak battery: sandbagged pit, AA gun, ammunition", 1024, 512),
+    # The file is flak_pit: flak_battery is the Plains battery's (plains.py). The committed file draws the ap_flak_battery textures; a rebake writes ap_flak_pit ones.
+    ("flak_pit", flak_battery, "Flak battery: sandbagged pit, AA gun, ammunition", 1024, 512),
     ("dump_stack", dump_stack, "Supply dump: stacked boxes on pallets", 512, 256),
     ("dump_tarp", dump_tarp, "Supply dump: tarpaulin shelter", 512, 256),
     ("dump_drums", dump_drums, "Supply dump: fuel drums", 512, 256),
@@ -541,7 +542,7 @@ def main():
         B.bake("ap_" + name, [pick["near0"] + moving, pick["far"]], near_size, args.out, everything, A.look, shrink=pick["far"])
         B.bake("ap_" + name + "_wreck", [pick["wreck_near0"] + pick["debris"], pick["wreck_far"]], wreck_size,
                args.out, everything, A.look, normal=False, shrink=pick["wreck_far"])
-        if name == "flak_battery":
+        if name == "flak_pit":
             # The gunner's three points: empties, (x, -z, y) in Blender's frame.
             for mark_name, (x, y, z) in BATTERY_RIG.items():
                 mark = bpy.data.objects.new(mark_name, None)

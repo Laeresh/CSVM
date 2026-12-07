@@ -67,8 +67,13 @@ public class CareerAceTests
 
         var gunslinger = aces.First(a => a.Traits == PilotTraits.Gunslinger);
         Assert.Equal(CareerSorties.SkillsOf(gunslinger.Pilot, Tunes), gunslinger.Stats(Tunes));
-        Assert.Equal(Math.Min(9, gunslinger.Skills[(int)PilotSkill.Gunnery] + Tunes.GunslingerDeadEyeBonus), gunslinger.Stats(Tunes).DeadEye);
-        Assert.Equal(gunslinger.Skills[(int)PilotSkill.Nerve], gunslinger.Stats(Tunes).Constitution);
+        // An ace keeps its four ratings (gunnery, airmanship, nerve, teamwork) and flies the nine stats they always fed.
+        var stats = gunslinger.Stats(Tunes);
+        Assert.Equal(Math.Min(9, gunslinger.Skills[0] + Tunes.GunslingerDeadEyeBonus), stats.DeadEye);
+        Assert.Equal(Math.Min(9, gunslinger.Skills[0] + Tunes.GunslingerQuickDrawBonus), stats.QuickDraw);
+        Assert.Equal(new int?[] { gunslinger.Skills[1], gunslinger.Skills[1], gunslinger.Skills[1] }, new[] { stats.NaturalTouch, stats.SteadyHand, stats.DareDevil });
+        Assert.Equal(new int?[] { gunslinger.Skills[2], gunslinger.Skills[2], gunslinger.Skills[2] }, new[] { stats.SixthSense, stats.StunRecovery, stats.Constitution });
+        Assert.Equal(Tunes.PilotTalker, stats.Talker);
     }
 
     [Fact]

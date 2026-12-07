@@ -718,7 +718,7 @@ internal static class MenuInstantActionSuites
         pane.AddChild(sun);
         ctx.Host.AddChild(pane);
         var paths = new BasePaths(RepoRoot: ctx.RepoRoot, DataRoot: ctx.DataRoot) { Game = ctx.Game, Data = ctx.Data };
-        var savedClock = Utils.GameClock.Current;
+        var ambient = NetCombatSuites.Ambient.Save();
         var session = new Launch.GameSession(spec, new Launch.LauncherContext
         {
             Decode = ctx.Decode,
@@ -748,7 +748,7 @@ internal static class MenuInstantActionSuites
         {
             session.Free();
             pane.Free();
-            Utils.GameClock.Current = savedClock;
+            ambient.Restore();
         }
 
         if (refusal == null)

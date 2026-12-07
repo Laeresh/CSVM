@@ -236,6 +236,36 @@ public class CareerDefenceTests
         Assert.Null(CareerSorties.DefenceFaction(DefenceKind.Hunt, haven, null, 1));
     }
 
+    [Fact]
+    public void TheHeatHuntOfAHatedNation_FliesItsLawAce_AndADifferentRivalAce_TheLawAceOnNoRivalRoster()
+    {
+        var state = Ambushed("kapuai", cash: 10_000);
+        state.Notoriety.Heat = Heat.Max;
+        state.Jobs.PendingDefenceKind = DefenceKind.Hunt;
+        state.Jobs.TakeDefence();
+        const string nation = "Kingdom of Hawaii";
+        var law = state.Rivals.Ace(CareerSorties.SortieOf(Order(state), state).Ace!.Id)!;
+        state.Standing.Change(nation, Standing.Min);
+        foreach (var other in state.Rivals.All.Where(r => r.Faction != nation))
+        {
+            other.Grudge = 0;
+        }
+
+        var sortie = CareerSorties.SortieOf(Order(state), state);
+
+        Assert.Equal((nation, nation), (sortie.Target, sortie.Rival));
+        Assert.Equal(law.Id, sortie.Ace!.Id);
+        Assert.NotEqual(law.Id, sortie.RivalAce!.Id);
+        Assert.True(law.Law);
+        Assert.DoesNotContain(law, state.Rivals.RosterOf(nation));
+        Assert.Single(state.Rivals.RosterOf(nation), a => a.Leader);
+
+        // A week on, the rival's staff still leaves the law ace out, and a save keeps it the law's.
+        state.AdvanceDays(CareerTunes.DaysPerWeek);
+        Assert.False(law.Leader);
+        Assert.True(CareerStore.Deserialize(CareerStore.Serialize(state))!.Rivals.Ace(law.Id)!.Law);
+    }
+
     // A one-seat flight check of state's taken contract.
     private static SortieOrder Order(CareerState state)
     {

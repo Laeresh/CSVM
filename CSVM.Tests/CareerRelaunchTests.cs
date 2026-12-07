@@ -21,6 +21,7 @@ public class CareerRelaunchTests
     private static readonly RelaunchKeys Respawn = new(true, false, false, false);
     private static readonly RelaunchKeys Down = new(false, false, false, true);
     private static readonly RelaunchKeys Up = new(false, false, true, false);
+    private static readonly RelaunchKeys Confirm = new(false, true, false, false);
 
     [Fact]
     public void ARespawnHeldThroughTheDown_OpensNothing_AFreshPressOpens_AndASecondLaunchesThePick()
@@ -47,7 +48,7 @@ public class CareerRelaunchTests
         Assert.Equal(1, offer.Pick);
         offer.Step(0.1f, None);
 
-        Assert.Equal(1, offer.Step(0.1f, Respawn));
+        Assert.Equal(1, Launch(offer, Respawn));
     }
 
     [Fact]
@@ -61,7 +62,33 @@ public class CareerRelaunchTests
         offer.Step(0.1f, None);
 
         Assert.Equal(1, offer.Pick);
-        Assert.Equal(1, offer.Step(0.1f, new RelaunchKeys(false, true, false, false)));
+        Assert.Equal(1, Launch(offer, Confirm));
+    }
+
+    [Fact]
+    public void ThreeSpares_AreEachReached_TheListOpenedLateStillGetsItsWholeCountdown_AndConfirmLaunches()
+    {
+        float wait = CareerTunes.Default.RelaunchWaitSeconds;
+        var offer = new RelaunchOffer(new[] { "Spare A", "Spare B", "Spare C" }, wait);
+        offer.Step(wait - 0.5f, None);
+        offer.Step(0.1f, Respawn);
+
+        // The countdown to open the list is over and the pick's own starts whole.
+        offer.Step(wait - 0.5f, None);
+        Assert.False(offer.Expired);
+        var reached = new System.Collections.Generic.List<int>();
+        for (int press = 0; press < 3; press++)
+        {
+            offer.Step(0.01f, Down);
+            reached.Add(offer.Pick);
+            offer.Step(0.01f, None);
+        }
+
+        Assert.Equal(new[] { 1, 2, 0 }, reached);
+        offer.Step(0.01f, Up);
+        offer.Step(0.01f, None);
+        Assert.Equal(2, Launch(offer, Confirm));
+        Assert.False(offer.Expired);
     }
 
     [Fact]
@@ -236,7 +263,18 @@ public class CareerRelaunchTests
 
         Assert.Equal((1, 3), (state.Hands.Captain.Sorties, state.Hands.Captain.Kills));
         Assert.Equal(1, pilot.Sorties);
-        Assert.Equal(experience + tunes.ExperiencePerSortie + (3 * tunes.ExperiencePerKill), pilot.Experience);
+        // The 40 earned crosses the first level, which keeps the rest banked.
+        Assert.Equal(experience + tunes.ExperiencePerSortie + (3 * tunes.ExperiencePerKill), pilot.Experience + (pilot.Level * tunes.LevelExperience[0]));
+        Assert.Equal(1, pilot.Level);
+    }
+
+    // A press that picks: nothing launches until the picked plane's line has shown.
+    private static int? Launch(RelaunchOffer offer, RelaunchKeys press)
+    {
+        Assert.Null(offer.Step(0.01f, press));
+        Assert.True(offer.Launching);
+        Assert.Null(offer.Step(RelaunchOffer.LaunchingSeconds - 0.02f, None));
+        return offer.Step(0.03f, None);
     }
 
     // A gang of planes on its first offer; plane `unfit` has no engine, so it cannot fly.

@@ -1,0 +1,514 @@
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using Godot;
+
+namespace CSVM.Testing;
+
+/// <summary>What a definition does when it ends, over constructed definitions on a bare stage. A
+/// refused wake leaves a running one to reach its end. Decode: docs/org/sequences.md,
+/// "What a definition does when it ends" and "The restart refusal".</summary>
+internal static class DefinitionEndSuites
+{
+    private const float Tick = 1f / 60f;
+
+    [Suite("anim-reset-time",
+        "an ending definition follows its RESET_TIME: a 0.5 s one switches its node back to the "
+        + "RESET_STATE half a second after its last event and not before, a 0 one at once, and a "
+        + "negative one never, leaving the node in its last pose; a stop before the end applies a 0 one at once")]
+    internal static void ResetTime(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "ResetTimeStage" };
+        var delayed = Lamp(stage, "lamp_delayed");
+        var snap = Lamp(stage, "lamp_snap");
+        var hold = Lamp(stage, "lamp_hold");
+        var stopped = Lamp(stage, "lamp_stopped");
+        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true, EndsDefinitions = true };
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[]
+            {
+                LampDef("lamp_delayed", 0.5f), LampDef("lamp_snap", 0f), LampDef("lamp_hold", -1f), LampDef("lamp_stopped", 0f),
+            }));
+            foreach (var name in new[] { "lamp_delayed", "lamp_snap", "lamp_hold", "lamp_stopped" })
+            {
+                runtime.Play(name);
+            }
+
+            ctx.Check(delayed.Visible && snap.Visible && hold.Visible, $"each definition switches its bulb on");
+            // FUN_004ebc80 -> FUN_004ebbb0 runs FUN_004ed6e0 in the stop's own call when RESET_TIME is 0.
+            Run(runtime, 0.1f);
+            runtime.Stop("lamp_stopped");
+            ctx.Check(!stopped.Visible, $"a stop mid-run of a RESET_TIME 0 definition applies its RESET_STATE at once, as a hook retract stopped by the next extend does");
+            Run(runtime, 0.5f);
+            ctx.Check(runtime.ClockOf("lamp_delayed") == null, $"the definitions end at their last event, 0.2 s in");
+            ctx.Check(delayed.Visible, $"RESET_TIME 0.5 still holds the last pose 0.4 s after the end");
+            ctx.Check(!snap.Visible, $"RESET_TIME 0 applies the RESET_STATE as the definition ends");
+            Run(runtime, 0.2f);
+            ctx.Check(!delayed.Visible, $"RESET_TIME 0.5 applies the RESET_STATE once the half second has run");
+            ctx.Check(hold.Visible, $"a negative RESET_TIME applies no RESET_STATE, the last pose stands");
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+        }
+    }
+
+    [Suite("anim-template-copy-removed",
+        "a library copy a mission call places in the world leaves it when its definition ends, "
+        + "as the original deletes the template root, and a second call puts the same copy back; "
+        + "only the definition whose start added a root removes it, not another one running on it")]
+    internal static void TemplateCopyRemoved(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "CopyStage" };
+        stage.AddChild(new Node3D { Name = "site", Position = new Vector3(10f, 0f, 0f) });
+        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true, EndsDefinitions = true };
+        Node3D? copy = null;
+        int built = 0;
+        runtime.ResolveLibraryRoot = (name, _, _) =>
+        {
+            if (copy == null)
+            {
+                copy = new Node3D { Name = name };
+                stage.AddChild(copy);
+                runtime.IndexPooledCopy(copy);
+                built++;
+            }
+
+            return copy;
+        };
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[] { DropDef(), ChuteDef() }));
+            runtime.PlayMissionTrigger("drop");
+            ctx.Check(copy != null && copy.Visible, $"the call builds the chute copy and the callee shows it built={built}");
+            if (copy == null)
+            {
+                return;
+            }
+
+            ctx.Check(copy.GlobalPosition.DistanceTo(new Vector3(10f, 0f, 0f)) < 0.01f,
+                $"at the site the call names, {copy.GlobalPosition}");
+            Run(runtime, 0.5f);
+            ctx.Check(runtime.ClockOf("chute_fall") == null, $"the callee runs to its end");
+            ctx.Check(!copy.Visible && copy.GetParent() == stage,
+                $"and its copy leaves the world with it rather than standing in its last pose");
+            runtime.PlayMissionTrigger("drop");
+            ctx.Check(copy.Visible && built == 1, $"a second call starts the same copy and puts it back built={built}");
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+        }
+
+        CopyOwnership(ctx);
+    }
+
+    [Suite("anim-end-teardown",
+        "a definition that runs out switches off the light, puffer and looping sound it started and "
+        + "stops its LOCAL_NAME callee, leaving a plain callee running, as the original's teardown does; "
+        + "a caller held open on a waited call ends once that callee ends, though a LOCAL_NAME callee "
+        + "still runs; a teardown owed past RESET_TIME still stops the sound of an anchor freed meanwhile; "
+        + "a stop switches off only the stopped definition's own light, not another's at the same anchor; "
+        + "and on a runtime without the whole end (effects, crash rig) a definition that runs out still stops its LOCAL_NAME callee")]
+    internal static void EndTeardown(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "EndTeardownStage" };
+        stage.AddChild(new Node3D { Name = "lamp" });
+        var doomed = new Node3D { Name = "doomed" };
+        stage.AddChild(doomed);
+        var sounds = new WorldSounds(new Dictionary<string, SoundDef>
+        {
+            ["lamp_snd"] = new SoundDef { Name = "lamp_snd", WavName = "lamp_snd", Looped = true },
+            ["doomed_snd"] = new SoundDef { Name = "doomed_snd", WavName = "doomed_snd", Looped = true },
+        })
+        {
+            Name = "EndTeardownSounds",
+            Loader = (_, _) => new AudioStreamWav(),
+        };
+        var emitters = new CountingEmitterFactory();
+        var runtime = new AnimRuntime
+        {
+            AutoStart = false,
+            ManualAdvance = true,
+            EndsDefinitions = true,
+            Sounds = sounds,
+            EmitterFactory = emitters,
+        };
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(sounds);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            var doomedDef = ShowDef("doomed_show", "doomed", "doomed_local", "doomed_plain");
+            doomedDef.ResetTime = 0.2f;
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[]
+            {
+                ShowDef("lamp_show", "lamp", "lamp_local", "lamp_plain"),
+                Long("lamp_local", "lamp"), Long("lamp_plain", "lamp"),
+                HeldDef(), Long("held_local", "lamp"), Long("held_wait", "lamp", 0.4f),
+                doomedDef, Long("doomed_local", "lamp"), Long("doomed_plain", "lamp"),
+            }));
+            var ended = new List<string>();
+            runtime.OnInstanceFinished += (def, _) => ended.Add(def.AnimName ?? "");
+            bool Lit(string anchor) => runtime.LightSnapshot().Any(l => l.Name == $"{anchor}_light" && l.Active);
+            bool Smoking(string anchor) => emitters.Built.Any(e => e.Key == $"{anchor}_smoke" && e.Sustaining);
+
+            runtime.Play("lamp_show");
+            runtime.Play("held_show");
+            runtime.Play("doomed_show");
+            Run(runtime, 0.1f);
+            ctx.Check(Lit("lamp") && Smoking("lamp") && sounds.AnyActive("lamp_snd") && runtime.AnimStateOf("lamp_local") == 2,
+                $"CONTROL: the running definition has its light, puffer, looping sound and callee on");
+
+            Run(runtime, 0.25f);
+
+            // Ended at 0.3 s, its 0.2 s RESET_TIME owes the teardown; the anchor goes before it.
+            ctx.Check(ended.Contains("doomed_show") && sounds.AnyActive("doomed_snd"),
+                $"CONTROL: a RESET_TIME 0.2 definition has ended and its sound plays on until the reset");
+            doomed.Free();
+            Run(runtime, 0.25f);
+            ctx.Check(runtime.ClockOf("lamp_show") == null, $"the near definition has run out");
+            ctx.Check(!Lit("lamp") && !Smoking("lamp") && !sounds.AnyActive("lamp_snd"), $"its end switched its light, its puffer and its sound off");
+            ctx.Check(runtime.AnimStateOf("lamp_local") != 2, $"its end stopped its LOCAL_NAME callee");
+            ctx.Same(2, runtime.AnimStateOf("lamp_plain"), $"a callee with no LOCAL_NAME runs on past its caller's end");
+            ctx.Check(ended.Contains("held_show") && runtime.AnimStateOf("held_local") != 2,
+                $"a caller held open on its waited call ends once that callee ends, though its LOCAL_NAME callee still ran, and stops that callee");
+            ctx.Check(!sounds.AnyActive("doomed_snd"),
+                $"its owed teardown runs on the anchor freed meanwhile and stops its looping sound");
+        }
+        finally
+        {
+            runtime.Free();
+            sounds.Free();
+            stage.Free();
+        }
+
+        StopKeepsOthersLights(ctx);
+        PooledEndStopsCallees(ctx);
+    }
+
+    [Suite("anim-wake-running",
+        "a WAKE_ANIM onto a definition that is still running starts nothing, leaves its clock and pose "
+        + "where they stand and applies no RESET_STATE, as the original's start gate refuses it; once "
+        + "the definition has ended the next wake starts it again; a caller held open on its waited "
+        + "callee is refused too, and ends once, with its own teardown, when that callee ends")]
+    internal static void WakeRunning(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "WakeRunningStage" };
+        var bulb = Lamp(stage, "lamp_ride");
+        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true, EndsDefinitions = true };
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            var def = LampDef("lamp_ride", -1f);
+            def.Sequences[0].Events[1].StartTime = 1f;
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[] { def }));
+            ctx.Same(1, runtime.PlayMissionTrigger("lamp_ride").Count, $"the first wake starts the definition");
+            Run(runtime, 0.5f);
+            float before = runtime.ClockOf("lamp_ride") ?? -1f;
+            ctx.Same(0, runtime.PlayMissionTrigger("lamp_ride").Count, $"a second wake while it runs starts nothing");
+            float after = runtime.ClockOf("lamp_ride") ?? -1f;
+            ctx.Check(before > 0.4f && after == before, $"and leaves its clock where it stood, {before:0.000} s -> {after:0.000} s");
+            ctx.Check(bulb.Visible, $"and applies no RESET_STATE, so the bulb stays on");
+            Run(runtime, 0.7f);
+            ctx.Check(runtime.ClockOf("lamp_ride") == null, $"the first run ends at its 1 s event, not 1 s after the refused wake");
+            ctx.Same(1, runtime.PlayMissionTrigger("lamp_ride").Count, $"a wake after the end starts it again");
+            ctx.Check(runtime.ClockOf("lamp_ride") is < 0.01f, $"from its start");
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+        }
+
+        WakeHeldOpen(ctx);
+    }
+
+    // A caller held open on its waited callee still runs to the start gate. Its waited event leaves
+    // its slot in state 1 (004eba08), so the end walk never reaches FUN_004ebbb0.
+    private static void WakeHeldOpen(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "WakeHeldStage" };
+        stage.AddChild(new Node3D { Name = "lamp_held" });
+        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true, EndsDefinitions = true };
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            var caller = new AnimDefinition { Name = "lamp_held", AnimName = "held_ride" };
+            var seq = new AnimSequence();
+            seq.Events.Add(Event("LightState", new()
+            {
+                ["name"] = "lamp_held_light",
+                ["active_state"] = true,
+                ["range"] = new Dictionary<string, object?> { ["min"] = 1.0, ["max"] = 20.0 },
+            }));
+            var wait = Event("CallAnimation", new() { ["name"] = "held_ride_wait" });
+            wait.WaitsForCompletion = true;
+            seq.Events.Add(wait);
+            caller.Sequences.Add(seq);
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[] { caller, Long("held_ride_wait", "lamp_held", 0.4f) }));
+            bool Lit() => runtime.LightSnapshot().Any(l => l.Name == "lamp_held_light" && l.Active);
+
+            ctx.Same(1, runtime.PlayMissionTrigger("held_ride").Count, $"the first wake starts the caller");
+            Run(runtime, 0.1f);
+            ctx.Check(runtime.ClockOf("held_ride") == null && runtime.AnimStateOf("held_ride_wait") == 2 && Lit(),
+                $"CONTROL: the caller has run its events and is held open on its waited callee, its light on");
+            ctx.Same(0, runtime.PlayMissionTrigger("held_ride").Count, $"a wake onto the held caller starts nothing");
+            Run(runtime, 0.5f);
+            ctx.Check(runtime.AnimStateOf("held_ride_wait") != 2 && !Lit(),
+                $"once the callee ends the caller ends with its own teardown, its light off");
+            ctx.Same(1, runtime.PlayMissionTrigger("held_ride").Count, $"a wake after that end starts it again");
+            Run(runtime, 0.1f);
+            ctx.Check(Lit(), $"and no stale end of the first run switches the new run's light off");
+            Run(runtime, 0.5f);
+            ctx.Check(!Lit(), $"the second run ends once with its own teardown");
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+        }
+    }
+
+    // FUN_004eba60 walks the stopped definition's own light table. A light another definition
+    // declared on the same anchor stays on, as on C1B/M03's freighter.
+    private static void StopKeepsOthersLights(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "SharedAnchorStage" };
+        stage.AddChild(new Node3D { Name = "ship" });
+        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true, EndsDefinitions = true };
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[] { LitLong("ship_lite", "ship"), LitLong("ship_wave", "ship") }));
+            runtime.Play("ship_lite");
+            runtime.Play("ship_wave");
+            Run(runtime, 0.1f);
+            bool Lit(string name) => runtime.LightSnapshot().Any(l => l.Name == name && l.Active);
+            ctx.Check(Lit("ship_lite_light") && Lit("ship_wave_light"), $"CONTROL: both definitions on the one anchor have their light on");
+            runtime.Stop("ship_wave");
+            Run(runtime, 0.1f);
+            ctx.Check(!Lit("ship_wave_light"), $"the stop switched the stopped definition's own light off");
+            ctx.Check(Lit("ship_lite_light"), $"and left the light the other definition on that anchor declared on");
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+        }
+    }
+
+    // A runtime without EndsDefinitions takes no RESET_TIME or root removal. Its definitions still
+    // stop their LOCAL_NAME callees as they run out, as a death stops its firetrails.
+    private static void PooledEndStopsCallees(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "PooledEndStage" };
+        stage.AddChild(new Node3D { Name = "wreck" });
+        var emitters = new CountingEmitterFactory();
+        var runtime = AnimRuntime.ForCrashRig(AnimRuntime.NewTemplateStage(placesCalled: true), 1, emitters, false);
+        runtime.ManualAdvance = true;
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            var trail = Long("wreck_trail", "wreck");
+            trail.Sequences[0].Events.Insert(0, Event("PufferState", new() { ["name"] = "wreck_trail_smoke", ["active_state"] = 1.0 }));
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[]
+            {
+                ShowDef("wreck_death", "wreck", "wreck_trail", "wreck_plain"),
+                trail, Long("wreck_plain", "wreck"),
+            }));
+            bool Trailing() => emitters.Built.Any(e => e.Key == "wreck_trail_smoke" && e.Sustaining);
+            runtime.Play("wreck_death");
+            Run(runtime, 0.1f);
+            ctx.Check(runtime.AnimStateOf("wreck_trail") == 2 && Trailing(), $"CONTROL: the death's LOCAL_NAME callee runs and trails");
+            Run(runtime, 0.4f);
+            ctx.Check(runtime.ClockOf("wreck_death") == null, $"the death has run out");
+            ctx.Check(runtime.AnimStateOf("wreck_trail") != 2 && !Trailing(), $"its end stopped its LOCAL_NAME callee and ended the trail's emission");
+            ctx.Same(2, runtime.AnimStateOf("wreck_plain"), $"a callee with no LOCAL_NAME runs on");
+            int built = emitters.Built.Count(e => e.Key == "wreck_trail_smoke");
+            runtime.Play("wreck_death");
+            Run(runtime, 0.1f);
+            ctx.Check(Trailing() && emitters.Built.Count(e => e.Key == "wreck_trail_smoke") == built,
+                $"a second death revives the same trail emitter rather than building another, built={built}");
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+        }
+    }
+
+    // Declares its own light on the anchor and runs for a minute.
+    private static AnimDefinition LitLong(string name, string anchor)
+    {
+        var def = Long(name, anchor);
+        def.Sequences[0].Events.Insert(0, Event("LightState", new()
+        {
+            ["name"] = $"{name}_light",
+            ["active_state"] = true,
+            ["range"] = new Dictionary<string, object?> { ["min"] = 1.0, ["max"] = 20.0 },
+        }));
+        return def;
+    }
+
+    // Only the definition whose start put the root in the world removes it (FUN_004ed600 sets
+    // 0x100 on that record alone). A second definition on the same root ending first leaves it.
+    private static void CopyOwnership(TestContext ctx)
+    {
+        var world = new Node3D { Name = "OwnershipWorld" };
+        var root = new Node3D { Name = "piratefighter" };
+        world.AddChild(root);
+        ctx.Host.AddChild(world);
+        try
+        {
+            var ends = new DefinitionEnds(() => world, (_, _) => { });
+            var flight = new AnimDefinition { Name = "piratefighter", AnimName = "flight_leg" };
+            var blink = new AnimDefinition { Name = "piratefighter", AnimName = "lights_blink" };
+            ends.Mark(root);
+            ends.Started(flight, root);
+            ends.Started(blink, root);
+            ends.Ended(blink, root);
+            ctx.Check(root.Visible, $"a definition that found the root already in the world leaves it there as it ends");
+            ends.Ended(flight, root);
+            ctx.Check(!root.Visible, $"the definition whose start added it removes it as it ends");
+            ends.Started(blink, root);
+            ctx.Check(root.Visible, $"the next start on the removed root adds it back");
+            ends.Ended(flight, root);
+            ctx.Check(root.Visible, $"and owns it: the earlier owner's end no longer removes it");
+            ends.Ended(blink, root);
+            ctx.Check(!root.Visible, $"its own end does");
+        }
+        finally
+        {
+            world.Free();
+        }
+    }
+
+    // Starts a light, a puffer, a looping sound and two calls, and ends 0.3 s in.
+    private static AnimDefinition ShowDef(string name, string anchor, string localCallee, string plainCallee)
+    {
+        var def = new AnimDefinition { Name = anchor, AnimName = name };
+        var seq = new AnimSequence();
+        seq.Events.Add(Event("LightState", new()
+        {
+            ["name"] = $"{anchor}_light",
+            ["active_state"] = true,
+            ["range"] = new Dictionary<string, object?> { ["min"] = 1.0, ["max"] = 20.0 },
+        }));
+        seq.Events.Add(Event("PufferState", new() { ["name"] = $"{anchor}_smoke", ["active_state"] = 1.0 }));
+        seq.Events.Add(Event("SoundNode", new() { ["name"] = $"{anchor}_snd", ["active_state"] = true }));
+        var local = Event("CallAnimation", new() { ["name"] = localCallee });
+        local.StopsWithCaller = true;
+        seq.Events.Add(local);
+        seq.Events.Add(Event("CallAnimation", new() { ["name"] = plainCallee }));
+        seq.Events.Add(Event("ObjectActiveState", new() { ["node"] = anchor, ["state"] = true }, at: 0.3f));
+        def.Sequences.Add(seq);
+        return def;
+    }
+
+    // Makes a LOCAL_NAME call to a long callee, then waits on a short one as its last event.
+    private static AnimDefinition HeldDef()
+    {
+        var def = new AnimDefinition { Name = "lamp", AnimName = "held_show" };
+        var seq = new AnimSequence();
+        var local = Event("CallAnimation", new() { ["name"] = "held_local" });
+        local.StopsWithCaller = true;
+        seq.Events.Add(local);
+        var wait = Event("CallAnimation", new() { ["name"] = "held_wait" });
+        wait.WaitsForCompletion = true;
+        seq.Events.Add(wait);
+        def.Sequences.Add(seq);
+        return def;
+    }
+
+    // Runs for a minute by default, standing in for a looping callee.
+    private static AnimDefinition Long(string name, string anchor, float seconds = 60f)
+    {
+        var def = new AnimDefinition { Name = anchor, AnimName = name };
+        var seq = new AnimSequence();
+        seq.Events.Add(Event("ObjectActiveState", new() { ["node"] = anchor, ["state"] = true }, at: seconds));
+        def.Sequences.Add(seq);
+        return def;
+    }
+
+    private static void Run(AnimRuntime runtime, float seconds)
+    {
+        for (float t = 0f; t < seconds; t += Tick)
+        {
+            runtime.Advance(Tick);
+        }
+    }
+
+    private static Node3D Lamp(Node3D stage, string name)
+    {
+        var lamp = new Node3D { Name = name };
+        var bulb = new Node3D { Name = "bulb", Visible = false };
+        lamp.AddChild(bulb);
+        stage.AddChild(lamp);
+        return bulb;
+    }
+
+    // Switches its bulb on and holds 0.2 s; its RESET_STATE switches the bulb off.
+    private static AnimDefinition LampDef(string name, float resetTime)
+    {
+        var def = new AnimDefinition { Name = name, AnimName = name, ResetTime = resetTime };
+        var seq = new AnimSequence();
+        seq.Events.Add(Event("ObjectActiveState", new() { ["node"] = "bulb", ["state"] = true }));
+        seq.Events.Add(Event("ObjectActiveState", new() { ["node"] = "bulb", ["state"] = true }, at: 0.2f));
+        def.Sequences.Add(seq);
+        def.ResetState = new AnimSequence();
+        def.ResetState.Events.Add(Event("ObjectActiveState", new() { ["node"] = "bulb", ["state"] = false }));
+        return def;
+    }
+
+    private static AnimDefinition DropDef()
+    {
+        var def = new AnimDefinition { Name = "site", AnimName = "drop" };
+        var seq = new AnimSequence();
+        seq.Events.Add(Event("CallAnimation", new()
+        {
+            ["name"] = "chute_fall",
+            ["parameters"] = new Dictionary<string, object?>
+            {
+                ["AtNode"] = new Dictionary<string, object?>
+                {
+                    ["node"] = "site",
+                    ["position"] = new Dictionary<string, object?> { ["x"] = 0.0, ["y"] = 0.0, ["z"] = 0.0 },
+                },
+            },
+        }));
+        def.Sequences.Add(seq);
+        return def;
+    }
+
+    // Anchored on the library root `chute`, RESET_TIME -1 like every shipped chute leg.
+    private static AnimDefinition ChuteDef()
+    {
+        var def = new AnimDefinition { Name = "chute", AnimName = "chute_fall" };
+        var seq = new AnimSequence();
+        seq.Events.Add(Event("ObjectActiveState", new() { ["node"] = "chute", ["state"] = true }));
+        seq.Events.Add(Event("ObjectActiveState", new() { ["node"] = "chute", ["state"] = true }, at: 0.3f));
+        def.Sequences.Add(seq);
+        return def;
+    }
+
+    private static AnimEvent Event(string kind, Dictionary<string, object?> data, float? at = null) => new()
+    {
+        Kind = kind,
+        Data = new AnimData(data),
+        StartOffset = at != null ? "Animation" : null,
+        StartTime = at ?? 0f,
+    };
+}

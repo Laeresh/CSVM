@@ -45,7 +45,7 @@ public class SupplyDumpTests
             var sortie = BiomeProfile.Named(biome)!.Sortie;
             if (biome == "appalachia")
             {
-                Assert.Equal("flak_battery", sortie.Battery);
+                Assert.Equal("flak_pit", sortie.Battery);
                 Assert.Equal(new[] { "dump_stack", "crate", "dump_tarp", "dump_drums" },
                     new[] { "crate_stack", "crate", "tent_wall", "tent_bell" }.Select(sortie.DumpPart));
                 continue;
@@ -73,8 +73,8 @@ public class SupplyDumpTests
         }
 
         string json = System.IO.File.ReadAllText(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "appalachia_profile.json"));
-        Assert.Equal("flak_battery", BiomeProfile.Parse(json).Sortie.Battery);
-        Assert.Throws<System.Text.Json.JsonException>(() => BiomeProfile.Parse(json.Replace("\"battery\": \"flak_battery\"", "\"battery\": \"crate_stack\"", StringComparison.Ordinal)));
+        Assert.Equal("flak_pit", BiomeProfile.Parse(json).Sortie.Battery);
+        Assert.Throws<System.Text.Json.JsonException>(() => BiomeProfile.Parse(json.Replace("\"battery\": \"flak_pit\"", "\"battery\": \"crate_stack\"", StringComparison.Ordinal)));
     }
 
     /// <summary>Dumps asked for round a Plains town's lot end on one ground each, clear of tracks, or stay where asked.

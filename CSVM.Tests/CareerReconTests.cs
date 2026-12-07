@@ -12,7 +12,7 @@ namespace CSVM.Tests;
 
 /// <summary>The recon job. The board converts a share of its offers on a stream of its own, so every other offer rolls as it
 /// did. It converts only where the world has ground. The sortie names checkpoints spaced and reached as a strike's sites, flown nearest
-/// first. The first wave waits on the legs and flak at the checkpoints. Each checkpoint is a primary, then leaving.</summary>
+/// first. The air waits in nets off the checkpoints and flak at them. Each checkpoint is a primary, then leaving.</summary>
 public class CareerReconTests
 {
     // Contract seeds the generator tests sweep.
@@ -27,8 +27,8 @@ public class CareerReconTests
     [Fact]
     public void TheBoard_ConvertsItsReconShareOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
     {
-        // No gang's hire, which a recon's job would otherwise forgo.
-        var tunes = CareerTunes.Default with { PirateEmployerChance = 0 };
+        // No gang's hire or air race, which a recon's job would otherwise forgo.
+        var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0 };
         var before = tunes with { ReconChance = 0 };
         int hostable = 0, recon = 0;
         foreach (var port in CareerPorts.All)
@@ -150,7 +150,7 @@ public class CareerReconTests
     }
 
     [Fact]
-    public void ItsOpposition_IsTheBudgets_TheFirstWaveOnTheLegs_AndFlakAtTheCheckpoints()
+    public void ItsOpposition_IsTheBudgets_InNetsOffTheCheckpoints_AndFlakAtTheCheckpoints()
     {
         var tunes = CareerTunes.Default;
         for (ulong seed = 1; seed <= Seeds; seed++)
@@ -165,7 +165,7 @@ public class CareerReconTests
                 Assert.Equal(spec.Enemies.Sum(e => e.Value) + spec.Targets.Sum(t => t.Value), spec.Spent);
                 var initial = spec.Enemies.Where(e => e.Wave == EnemyWave.Initial).ToList();
                 Assert.True(spec.Spent <= budget || initial.Count == 1, $"seed {seed} threat {threat} overran by {spec.Spent - budget}");
-                Assert.All(spec.Enemies, e => Assert.Contains(e.Wave, new[] { EnemyWave.Initial, EnemyWave.Reserve }));
+                Assert.All(spec.Enemies, e => Assert.Equal(EnemyWave.Initial, e.Wave));
 
                 // The flak alone stands on the ground, dealt over the checkpoints in order, each 200 m off its own.
                 Assert.All(spec.Targets, t => Assert.Equal(MissionGenerator.FlakPrefab, t.Prefab));
@@ -173,12 +173,21 @@ public class CareerReconTests
                 Assert.Equal(Enumerable.Range(0, n).Select(k => (flak / n) + (k < flak % n ? 1 : 0)), Enumerable.Range(0, n).Select(k => spec.Targets.Count(t => t.Site == k)));
                 Assert.All(spec.Targets, t => Assert.Equal(200f, Flat(new Vector3(t.X, 0f, t.Z) - route[t.Site]).Length(), 0.5f));
 
-                // The first wave in bought order over the legs, the earlier the larger, none live near the launch.
-                Assert.Equal(Enumerable.Range(0, n).Select(k => (initial.Count / n) + (k < initial.Count % n ? 1 : 0)), Enumerable.Range(0, n).Select(k => initial.Count(e => e.Leg == k)));
-                Assert.Equal(initial.Select(e => e.Leg).Order(), initial.Select(e => e.Leg));
-                Assert.All(initial.Where(e => e.Leg == 0), e => Assert.True(Flat(e.Position - spec.PlayerStart).Length() >= tunes.SpawnClearance - 1f));
-                Assert.All(spec.Enemies.Where(e => e.Wave == EnemyWave.Reserve), e => Assert.Equal(-1, e.Leg));
-                Assert.Equal(ReserveTrigger.TimeElapsed, spec.ReserveTrigger);
+                // The whole air in bought order over one net per checkpoint, the earlier the larger. Each net stands off its
+                // checkpoint, out of a low pass's wake along the route from the launch.
+                Assert.Equal(Enumerable.Range(0, n).Select(k => (initial.Count / n) + (k < initial.Count % n ? 1 : 0)), Enumerable.Range(0, n).Select(k => initial.Count(e => e.Net == k)));
+                Assert.Equal(initial.Select(e => e.Net).Order(), initial.Select(e => e.Net));
+                Assert.All(initial, e => Assert.Equal(-1, e.Leg));
+                var path = route.Prepend(spec.PlayerStart).ToList();
+                foreach (var net in initial.GroupBy(e => e.Net))
+                {
+                    var middle = net.Aggregate(Vector3.Zero, (sum, e) => sum + e.Position) / net.Count();
+                    Assert.InRange(Flat(middle - route[net.Key]).Length(), tunes.ReconNetOffset.Min - 1f, tunes.ReconNetOffset.Max + 1f);
+                    Assert.True(Enumerable.Range(1, path.Count - 1).All(i => OffLeg(middle, path[i - 1], path[i]) > tunes.ReconNetWakeLow),
+                        $"seed {seed} threat {threat} net {net.Key + 1} stands out of a low pass's wake");
+                    Assert.True(Flat(middle - spec.PlayerStart).Length() > tunes.ReconNetWake, $"seed {seed} threat {threat} net {net.Key + 1} sleeps on at the launch");
+                }
+
             }
         }
     }
@@ -259,8 +268,8 @@ public class CareerReconTests
         var tunes = CareerTunes.Default;
         Assert.All(spec.Waypoints, p => Assert.True(new Vector2(p.X - hull.X, p.Z - hull.Z).Length() >= tunes.ReconLeave + tunes.CheckpointRadius, $"checkpoint {p} near the hull at {hull}"));
         Assert.Equal(3, spec.Waypoints.Count);
-        Assert.Equal(new[] { (2, 2), (1, 1), (1, 1) }, Enumerable.Range(0, 3).Select(k =>
-            (spec.Targets.Count(t => t.Site == k), spec.Enemies.Count(e => e.Wave == EnemyWave.Initial && e.Leg == k))));
+        Assert.Equal(new[] { (2, 2), (1, 2), (1, 2) }, Enumerable.Range(0, 3).Select(k =>
+            (spec.Targets.Count(t => t.Site == k), spec.Enemies.Count(e => e.Net == k))));
     }
 
     [Fact]
@@ -300,4 +309,12 @@ public class CareerReconTests
     }), new SpawnPoint[0], zeppelins);
 
     private static Vector3 Flat(Vector3 v) => v with { Y = 0f };
+
+    // The ground-plane distance from p to the leg a-b.
+    private static float OffLeg(Vector3 p, Vector3 a, Vector3 b)
+    {
+        var leg = Flat(b - a);
+        float t = Math.Clamp(Flat(p - a).Dot(leg) / Math.Max(leg.LengthSquared(), 1e-6f), 0f, 1f);
+        return Flat(p - (a + (leg * t))).Length();
+    }
 }

@@ -29,6 +29,11 @@ public sealed record CareerDraftGuest(int Slot, int Seat, string Name, bool Read
     public const int Spare = -1;
 }
 
+/// <summary>A co-op guest's request to change its host's career: the career operation's name and its whole-number
+/// arguments. A rocket's weapon id rides in <paramref name="Text"/>. <paramref name="Stamp"/> is the
+/// <see cref="CareerCoop.Stamp"/> of the copy the guest pressed on, which the host's career must still match.</summary>
+public sealed record CareerRequest(string Verb, IReadOnlyList<int> Args, string? Text = null, ulong Stamp = 0);
+
 /// <summary>A co-op host's debrief as its guests show it (G69): the outcome line, the objectives, the flight's lines, the
 /// bill and the results block. Each flight line carries the guest whose plane it reports (<see cref="PlaneReport.Guest"/>).
 /// The gang's planes and the capture carry null. <paramref name="Chart"/> is the marks on the host's chart, null with none drawn.</summary>
@@ -78,13 +83,21 @@ public static class CareerCoop
     }
 
     /// <summary>A guest's launch of <paramref name="word"/> in the seat given to network seat <paramref name="seat"/>,
-    /// or null when no seat names it.</summary>
+    /// or null when no seat names it. An air race's guest races in that seat's plane, the host's roster seating the bots.</summary>
     public static SessionSpec? GuestSpec(SessionSpec cli, CareerCoopWord word, int seat)
     {
         ArgumentNullException.ThrowIfNull(word);
         if (word.Sortie.Seats?.FirstOrDefault(s => s.Guest == seat) is not { } flown)
         {
             return null;
+        }
+
+        // shortcut: the default tunes' window, which the host's replicated clock overrules; carry the tunes once a gang's can differ.
+        if (word.Sortie.Job == (int)JobType.AirRace)
+        {
+            return CareerSorties.RaceSpec(cli, word.Chapter, word.Sortie.Threat, word.Sortie.Seed, StockAirframes.Node(flown.Build.Airframe), flown.Fit, flown.Build,
+                    CareerTunes.Default)
+                .WithCareerRace(word.Sortie.SecondChances);
         }
 
         // A Legends guest flies the campaign co-op's launch over no profile, in its spare (B14).
@@ -137,11 +150,13 @@ public static class CareerCoop
             w.WriteNumber("grudge", s.Grudge);
             w.WriteNumber("fame", s.Fame);
             w.WriteBoolean("huntersQuiet", s.HuntersQuiet);
+            w.WriteString("ally", s.Ally);
             WriteAce(w, "ace", s.Ace);
             WriteAce(w, "rivalAce", s.RivalAce);
             w.WriteBoolean("doubleCross", s.DoubleCross);
             WriteInt(w, "traitor", s.Traitor);
             WriteInt(w, "event", s.Event);
+            WriteInt(w, "preset", s.Preset);
             if (s.Generated is { } g)
             {
                 w.WriteStartObject("generated");
@@ -187,7 +202,7 @@ public static class CareerCoop
                 o.GetProperty("grudge").GetInt32(), o.GetProperty("fame").GetInt32(), ReadAce(o, "ace"), ReadAce(o, "rivalAce"),
                 o.GetProperty("doubleCross").GetBoolean(), Int(o, "traitor"), Int(o, "event"), ReadSeats(o, "rebels"), stage,
                 o.GetProperty("pilotDeath").GetBoolean(), o.GetProperty("secondChances").GetBoolean(), o.GetProperty("ironman").GetBoolean(),
-                o.TryGetProperty("huntersQuiet", out var quiet) && quiet.GetBoolean());
+                o.TryGetProperty("huntersQuiet", out var quiet) && quiet.GetBoolean(), Int(o, "preset"), Text(o, "ally"));
             return new CareerCoopWord(o.GetProperty("chapter").GetString() ?? string.Empty,
                 o.TryGetProperty("careerSeed", out var careerSeed) ? careerSeed.GetUInt64() : null, sortie, Int(o, "legends"));
         }
@@ -293,6 +308,42 @@ public static class CareerCoop
     public static (int Count, SeatPick Pick, (int Count, int Seat)? Ask)? ReadGuestPick(string json) =>
         Parse(json, o => (o.GetProperty("count").GetInt32(), ReadPick(o.GetProperty("pick")),
             Int(o, "asks") is { } asks && Int(o, "seat") is { } seat ? (asks, seat) : ((int, int)?)null));
+
+    /// <summary><paramref name="request"/> as one line of JSON.</summary>
+    public static string WriteRequest(CareerRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Json(w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("verb", request.Verb);
+            WriteInts(w, "args", request.Args);
+            w.WriteString("text", request.Text);
+            w.WriteNumber("stamp", request.Stamp);
+            w.WriteEndObject();
+        });
+    }
+
+    /// <summary>The request <see cref="WriteRequest"/> wrote, or null for text that is not one.</summary>
+    public static CareerRequest? ReadRequest(string json) => Parse(json, o => new CareerRequest(
+        o.GetProperty("verb").GetString() ?? string.Empty,
+        o.GetProperty("args").EnumerateArray().Select(v => v.GetInt32()).ToArray(),
+        o.GetProperty("text").GetString(),
+        o.GetProperty("stamp").GetUInt64()));
+
+    /// <summary>A career's save text reduced to one number (FNV-1a), the same on every machine for the same text. A host and
+    /// a guest following its last save stamp the same career alike.</summary>
+    public static ulong Stamp(string snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ulong hash = 14695981039346656037UL;
+        foreach (char c in snapshot)
+        {
+            hash = (hash ^ c) * 1099511628211UL;
+        }
+
+        return hash;
+    }
 
     /// <summary><paramref name="word"/> as one line of JSON: each line an array, a flight line's guest after its text.</summary>
     public static string WriteDebrief(CareerDebriefWord word)
@@ -470,6 +521,11 @@ public static class CareerCoop
                 WriteInts(w, "skills", pilot.Skills);
                 w.WriteNumber("traits", pilot.Traits);
                 w.WriteString("name", pilot.Name);
+                if (pilot.Hidden is { } hidden)
+                {
+                    WriteInts(w, "hidden", hidden.ToArray());
+                }
+
                 w.WriteEndObject();
             }
 
@@ -516,7 +572,8 @@ public static class CareerCoop
 
             var pilot = s.TryGetProperty("pilot", out var p)
                 ? new CareerPilotSpec(p.GetProperty("id").GetInt32(), p.GetProperty("skills").EnumerateArray().Select(v => v.GetInt32()).ToArray(), p.GetProperty("traits").GetInt32(),
-                    p.TryGetProperty("name", out var n) ? n.GetString() : null)
+                    p.TryGetProperty("name", out var n) ? n.GetString() : null,
+                    p.TryGetProperty("hidden", out var h) ? HiddenStats.Of(h.EnumerateArray().Select(v => v.GetInt32()).ToArray()) : null)
                 : null;
             return new CareerSeatSpec(s.GetProperty("plane").GetInt32(), build, s.GetProperty("zoneDamage").EnumerateArray().Select(v => v.GetInt32()).ToArray(),
                 s.GetProperty("damagedParts").GetInt32(), fit, pilot, s.GetProperty("shippedSkins").GetBoolean(), Int(s, "guest"));

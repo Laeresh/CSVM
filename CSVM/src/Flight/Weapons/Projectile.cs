@@ -282,9 +282,6 @@ public sealed partial class ProjectilePool : Node3D
     // TUNE, source-visible for the A/B: 8x the authored literal width, judged at the controls.
     // docs/formats/weapon-effects/ordnance.md as above. Not a `const` so a run can set it to 1.
     private static readonly float SplashColumnWidthScale = 8f;
-    // The gamez roots of glidebomb.flt, C3's and C5's names for it. A world loading neither shows
-    // wep_25's own FLYOUT MODEL instead (docs/formats/weapons.md, "The glidebomb on a pylon").
-    private static readonly string[] BombModels = { "glide_bomb", "glide_bombC5" };
     // The column's authored flipbook frames, reusing TextureCycler's frame-swap machinery: not
     // reached by SceneBuilder's automatic registration, since splash1_splash's polygon binds a
     // sibling material with no cycle block, so EnsureSplashFlipbook registers it lazily instead.
@@ -472,7 +469,7 @@ public sealed partial class ProjectilePool : Node3D
     // The choker clouds the TANGLER hook leaves at each burst (FUN_004b94e0's list, DAT_0071db9c),
     // each choking every aircraft inside its radius for its TIME. Stepped by SimStep after the rounds.
     private readonly List<TanglerCloud> _tanglerClouds = new();
-    private readonly List<AudioStreamPlayer> _sfxPool = new();
+    private readonly List<AudioStreamPlayer3D> _sfxPool = new();
     // The stand-in fireball's sprite scatter and the muzzle-flash roll (gun dispersion itself
     // was removed). Held rather than resolved per draw.
     private readonly RandomNumberGenerator _rng = Rng.Stream(Rng.Weapons);
@@ -759,19 +756,15 @@ public sealed partial class ProjectilePool : Node3D
         return lenSq <= 1e-12f ? 0f : Mathf.Clamp((p - a).Dot(seg) / lenSq, 0f, 1f);
     }
 
-    /// <summary>The struck collider's numeric surface id, the index the weapon's <c>IMPACT</c>
-    /// table is read at (<see cref="ImpactOutcome.Resolve"/>), off the same
-    /// <see cref="SceneBuilder.SurfaceIdMeta"/> tag the crash and graze cascades read. An
-    /// untagged collider answers <c>default</c>(0); a struck aircraft answers <c>player</c>(6).
-    /// See docs/org/weaponImpact.md for the decode behind both arms.</summary>
-    public static int SurfaceIdOf(Node? collider)
-    {
-        if (collider is AircraftBody)
-            return SurfaceRegistry.Player;
-        return collider != null && collider.HasMeta(SceneBuilder.SurfaceIdMeta)
+    /// <summary>The struck collider's surface id, the <c>IMPACT</c> row index
+    /// (<see cref="ImpactOutcome.Resolve"/>), off the <see cref="SceneBuilder.SurfaceIdMeta"/> tag
+    /// the crash and graze cascades read. An untagged collider answers <c>default</c>(0).
+    /// ⚠ A struck aircraft answers <c>default</c>, never <c>player</c>(6): no plane material carries 6.
+    /// The decode is in docs/org/weaponImpact.md.</summary>
+    public static int SurfaceIdOf(Node? collider) =>
+        collider != null && collider.HasMeta(SceneBuilder.SurfaceIdMeta)
             ? collider.GetMeta(SceneBuilder.SurfaceIdMeta).AsInt32()
             : SurfaceRegistry.Default;
-    }
 
     /// <summary>Whether a struck collider is water, <c>water</c>(1) and nothing else. Its own read
     /// of the surface id rather than a table lookup, which is what the original does on the impact
@@ -780,19 +773,16 @@ public sealed partial class ProjectilePool : Node3D
     /// bound to this, so a landing piece, a round and a wingtip cannot disagree about the sea.</summary>
     public static bool SurfaceIsWater(Node? collider) => SurfaceIdOf(collider) == SurfaceRegistry.Water;
 
-    /// <summary>A one-shot's distance term: linear falloff from 1 at <paramref name="rangeMin"/>
-    /// to 0 at <paramref name="rangeMax"/>, the same [full-volume, audible] pair
-    /// <see cref="WorldSounds"/> reads for its positional emitters. <paramref name="distance"/> is
-    /// measured to the NEAREST human, not the nearest pane camera. TUNE: linear rather than
-    /// Godot's inverse-distance curve, since these stay plain <c>AudioStreamPlayer</c>s. Static so
-    /// <c>FlightAudio</c>'s one-shots reuse this term too.</summary>
-    public static float DistanceGain(float distance, float rangeMin, float rangeMax)
+    /// <summary>A weapon one-shot's level in decibels, by <see cref="WorldSounds"/>' rule. It is the
+    /// definition's own <c>VOLUME</c>, plus the decoded distance term for a positional definition
+    /// only, with no weapon factor (docs/formats/sounds.md). The distance
+    /// is to the NEAREST human, and <c>float.MaxValue</c> skips the term.</summary>
+    public static float OneShotGainDb(SoundDef def, float distance, float rangeScale, float mixGain)
     {
-        if (distance >= float.MaxValue)
-            return 1f;
-        if (rangeMax <= rangeMin)
-            return distance <= rangeMax ? 1f : 0f;
-        return Mathf.Clamp(1f - (distance - rangeMin) / (rangeMax - rangeMin), 0f, 1f);
+        float db = def.Is3D && distance < float.MaxValue
+            ? SoundFalloff.GainDb(distance, def.RangeMin, def.RangeMax, def.Volume, rangeScale)
+            : SoundFalloff.VolumeDb(def.Volume);
+        return db + Mathf.LinearToDb(mixGain);
     }
 
     /// <summary>The builder a pylon body draws through, the airframe's settings over a chapter's
@@ -1151,9 +1141,13 @@ public sealed partial class ProjectilePool : Node3D
         AddChild(_casingModels);
         for (int i = 0; i < 8; i++)
         {
-            // The bus is set here and never per shot: the pool is built once and every player in it
-            // is handed back and reused, so a per-shot write would be the same value every time.
-            var p = new AudioStreamPlayer { Bus = AudioBuses.Effects };
+            // The bus is set once here: every player is reused, so a per-shot write repeats it.
+            // ⚠ Do not restore an attenuation model or a MaxDistance: OneShotGainDb is the level.
+            var p = new AudioStreamPlayer3D
+            {
+                Bus = AudioBuses.Effects,
+                AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled,
+            };
             AddChild(p);
             _sfxPool.Add(p);
         }
@@ -1277,6 +1271,8 @@ public sealed partial class ProjectilePool : Node3D
             // launch look and its t=0 events start the trail at the muzzle.
             if (weapon.IsRocket)
                 StartFlyoutAnim(slot, muzzle.Origin, muzzle.Basis);
+            else if (weapon.IsBomb)
+                _proj[slot].Trail = AcquireBombTrail(muzzle.Origin, muzzle.Basis);
         }
 
         int ammoIdx = MuzzleAmmoIndex(weapon);
@@ -1359,8 +1355,12 @@ public sealed partial class ProjectilePool : Node3D
                 body.Free();
                 built++;
             }
-            foreach (var row in weapon.Impact)
+            for (int id = 0; id < weapon.Impact.Length; id++)
             {
+                // No hit reads `player`(6) or `enemy`(7): no material carries either id.
+                if (id is SurfaceRegistry.Player or SurfaceRegistry.Enemy)
+                    continue;
+                var row = weapon.Impact[id];
                 built += PrewarmImpact(row?.Animation, seen) + PrewarmImpact(row?.SurfaceAnimation, seen);
             }
         }
@@ -1426,7 +1426,11 @@ public sealed partial class ProjectilePool : Node3D
             }
 
             Steer(ref p, dt);
-            Ballistics.Step(ref next, ref p.Vel, p.Accel, p.Grav, p.Cap, dt);
+            // A bomb steps through BombStep, the fall the bomb ring predicts with.
+            if (p.Weapon.IsBomb)
+                Ballistics.BombStep(ref next, ref p.Vel, dt);
+            else
+                Ballistics.Step(ref next, ref p.Vel, p.Accel, p.Grav, p.Cap, dt);
             next += p.Inherited * (carried * dt);
             var vel = p.Vel + p.Inherited * carried;
             float stepLen = (next - prev).Length();
@@ -1512,6 +1516,7 @@ public sealed partial class ProjectilePool : Node3D
             // and anything it switches on now homes at the new pose.
             if (p.Rig != null)
                 AdvanceFlyoutAnim(i, ref p, dt, next, FlyoutPose(next, vel).Basis);
+            p.Trail?.Puffer.Emit(next, FlyoutPose(next, vel).Basis, dt);
         }
 
         StepTanglerClouds(dt);
@@ -2180,8 +2185,11 @@ public sealed partial class ProjectilePool : Node3D
     private Node3D? BuildFlyoutModel(WeaponDef weapon)
     {
         var inst = BuildFlyoutBody(weapon);
-        if (inst != null)
-            _flyoutModels.AddChild(inst);
+        if (inst == null)
+            return null;
+        // ⚠ Show the root here: a reset may hide it. Only a rocket runs a def that shows it again.
+        inst.Visible = true;
+        _flyoutModels.AddChild(inst);
         return inst;
     }
 
@@ -2189,15 +2197,15 @@ public sealed partial class ProjectilePool : Node3D
     {
         if (_flyoutGamez == null || weapon.Flyout?.Model is not { } modelName)
             return null;
-        string? bombModel = weapon.IsBomb ? Array.Find(BombModels, name => FlyoutNode(name) != null) : null;
-        modelName = bombModel ?? modelName;
+        // The glidebomb draws our own model on every world; the incendiary body stands in without the file.
+        if (weapon.IsBomb && GlidebombModel.Build(scene) is { } own)
+            return own;
         if (FlyoutNode(modelName) is not { } node)
             return null;
 
         int replacedBefore = scene.ReplacedMeshCount;
         var inst = InstanceBody(scene, node);
-        // The glidebomb has no def of its own: the table's MODEL_ANIMATION poses the incendiary body.
-        if (inst != null && bombModel == null)
+        if (inst != null)
             PoseAtResetState(inst, weapon);
         // Verification breadcrumb (once per model name): confirms the named prototype resolved and
         // instanced real geometry, without needing a lucky screenshot; then it goes quiet.
@@ -2359,10 +2367,11 @@ public sealed partial class ProjectilePool : Node3D
         // covers the decode's three hit sites without distinguishing them.
         if (weapon.IsCannon && ScoredShooters.Contains(shooter))
             CannonHits++;
-        // A ray hit reads the struck material; every self-ended round reads `default`, since
-        // FUN_005ac3a0's hit record carries surface id 0 and never the fused aircraft (org/
-        // ordnanceTypes.md "Which row a burst reads"). ⚠ Flak's `player` row draws nothing.
+        // A ray hit reads the struck material, and a struck aircraft's is `default`. Every
+        // self-ended round reads `default` as well: FUN_005ac3a0's hit record carries id 0
+        // (org/ordnanceTypes.md "Which row a burst reads").
         int surface = shapeIdx >= 0 ? SurfaceIdOf(collider) : SurfaceRegistry.Default;
+        bool aircraft = shapeIdx >= 0 && collider is AircraftBody;
         bool hasEffectsRuntime = EffectSink != null;
         // The weapon's own hook runs before anything else (FUN_005ac7a0's first act) and its mask
         // feeds the resolve, so Apply performs a row already stripped of what the hook silenced.
@@ -2381,7 +2390,7 @@ public sealed partial class ProjectilePool : Node3D
         // The decision, taken once and read twice. `modelResolved` cannot be known before the
         // attempt, so the first resolve is only for the effect NAME to attempt; the second carries
         // the answer. Everything after this line obeys `outcome`, Impact itself decides nothing.
-        var outcome = ImpactOutcome.Resolve(weapon, surface, modelResolved: false, hasEffectsRuntime, suppression, cratered);
+        var outcome = ImpactOutcome.Resolve(weapon, surface, modelResolved: false, hasEffectsRuntime, suppression, cratered, struckAircraft: aircraft);
         // A chapter gamez node name instances at the hit point and skips the spark; a reader-def
         // or unresolved name leaves the spark to stand in. A name the effects runtime binds plays
         // there instead (Apply's sink), even when a same-named gamez template exists (ballflare.flt).
@@ -2391,7 +2400,7 @@ public sealed partial class ProjectilePool : Node3D
         // The second resolve now also carries whether the runtime renders the row's own name. That
         // is what separates `wep_02`'s bound `buildings` row from the guns' unbound one.
         if (modelled || effectBound)
-            outcome = ImpactOutcome.Resolve(weapon, surface, modelled, hasEffectsRuntime, suppression, cratered, effectBound);
+            outcome = ImpactOutcome.Resolve(weapon, surface, modelled, hasEffectsRuntime, suppression, cratered, effectBound, aircraft);
 
         // The scorch follows the carve decision, not the effect sink. A mark is owed on struck
         // ground where either carve rule cut a bowl or a fireball burned. Water takes none.
@@ -3452,11 +3461,10 @@ public sealed partial class ProjectilePool : Node3D
 
     private float RandRange(float a, float b) => a + _rng.Randf() * (b - a);
 
-    // A weapon's SOUND binding may name a SOUND_GROUPS entry rather than a plain sounds.json SETS
-    // def; resolve it through the group first, same as WorldSounds.PlayOneShot, or the lookup
-    // below misses. These players are non-positional, so splitscreen gain (MixGain, plus a
-    // distance term against the nearest human) is applied by hand. The 0.2f factor is the
-    // pre-existing tuned balance, carried rather than re-tuned.
+    // A weapon's SOUND binding may name a SOUND_GROUPS entry rather than a SETS def. It resolves
+    // through the group first, as WorldSounds.PlayOneShot does, or the lookup below misses. The
+    // player stands at the point and pans to each pane's listener as WorldSounds' one-shots do,
+    // while OneShotGainDb sets the level, distance and MixGain included.
     private void PlaySound(string sndName, Vector3 worldPos)
     {
         if (_sounds == null || _soundDefs == null)
@@ -3472,10 +3480,11 @@ public sealed partial class ProjectilePool : Node3D
         var player = _sfxPool[_sfxNext];
         _sfxNext = (_sfxNext + 1) % _sfxPool.Count;
         player.Stream = stream;
+        player.GlobalPosition = worldPos;
+        player.PanningStrength = def.Is3D ? 1f : 0f;
         float nearest = NearestPlayerDistance(worldPos);
-        float distanceGain = DistanceGain(nearest, def.RangeMin, def.RangeMax);
-        float gain = def.Volume * 0.2f * MixGain * distanceGain;
-        player.VolumeDb = Mathf.LinearToDb(Mathf.Max(0.002f, gain));
+        float gainDb = OneShotGainDb(def, nearest, SoundFalloff.RangeScale, MixGain);
+        player.VolumeDb = gainDb;
         player.Play();
         // Verification breadcrumb: the first few one-shots confirm the computed
         // gain without needing a lucky --volume=0 listen, same convention as the impact fx/snd
@@ -3483,14 +3492,12 @@ public sealed partial class ProjectilePool : Node3D
         if (_soundGainsLogged < 8)
         {
             _soundGainsLogged++;
-            Log.Info("sound", $"sound gain: {resolved} MixGain={MixGain:0.00} dist={(nearest >= float.MaxValue ? "n/a" : Log.Format($"{nearest:0}m"))} range=[{def.RangeMin:0}-{def.RangeMax:0}]m distGain={distanceGain:0.00} vol={gain:0.000}");
+            Log.Info("sound", $"sound gain: {resolved} MixGain={MixGain:0.00} dist={(nearest >= float.MaxValue ? "n/a" : Log.Format($"{nearest:0}m"))} range=[{def.RangeMin:0}-{def.RangeMax:0}]m {(def.Is3D ? "3d" : "flat")} gain={gainDb:0.0}dB");
         }
     }
 
-    // The NEAREST PlayerPositions entry to `worldPos`,
-    // D31's "nearest human" reading, C21's `PLAYER_RANGE` seam reused for audio.
-    // float.MaxValue with nobody wired (the weapon bench, suite labs),
-    // which DistanceGain reads as "skip the term".
+    // The NEAREST PlayerPositions entry to `worldPos`, the `PLAYER_RANGE` seam reused for audio.
+    // float.MaxValue with nobody wired (the weapon bench, suite labs) skips the distance term.
     private float NearestPlayerDistance(Vector3 worldPos)
     {
         var positions = PlayerPositions?.Invoke();
@@ -3560,6 +3567,11 @@ public sealed partial class ProjectilePool : Node3D
                 // roll about the round's own nose axis, pure roll, so the nose stays on velocity.
                 if (p.RollRate != 0f)
                     pose = new Transform3D(pose.Basis * new Basis(Vector3.Back, p.RollRate * p.Age), pose.Origin);
+                if (p.Weapon.IsBomb)
+                {
+                    pose = new Transform3D(pose.Basis * GlidebombModel.Wobble(p.Age), pose.Origin);
+                    GlidebombModel.Unfold(p.Model, p.Age);
+                }
                 p.Model.GlobalTransform = pose;
                 // Verification breadcrumb (once): read the APPLIED world basis back, through the
                 // prototype's own parent chain, and confirm the body's nose (local -Z) actually
@@ -3661,6 +3673,7 @@ public sealed partial class ProjectilePool : Node3D
         public Vector3 HitHalf;   // MODEL's AABB. Zero when nothing is hittable (no body to strike)
         public Node3D? Model;    // the FLYOUT MODEL body (rockets only; null for gun tracers)
         public FlyoutRig? Rig;   // the running FLYOUT MODEL_ANIMATION instance and what it drives
+        public TrailEmitter? Trail; // a bomb's own smoke trail (GlidebombModel.Trail); a rocket's is its rig's
         public float RollRate;   // rad/s about the nose axis (the sonic spinner); 0 = no roll
         public float Age;        // s since launch, drives the roll angle
         public int Shooter;      // who fired it (PlayerIndex); NoShooter when nobody owns it

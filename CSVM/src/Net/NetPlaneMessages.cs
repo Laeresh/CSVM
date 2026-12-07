@@ -25,6 +25,9 @@ public enum PlaneRefusal : byte
 
     /// <summary>A picked rocket is outlawed; Ready resets every pylon's to none.</summary>
     Rockets = 6,
+
+    /// <summary>Remake-only: a custom plane over its airframe's weight capacity.</summary>
+    Overweight = 7,
 }
 
 /// <summary>
@@ -164,8 +167,10 @@ public readonly record struct NetPlaneRules(bool AllowCustom, bool Outlawing, ul
     public bool RocketAllowed(int row) => row == NoRocket || (row is >= 0 and < NoRocket && !Counts(AllRocketsFlag) && !Counts(RocketFlag + row));
 
     /// <summary>Why these rules refuse a plane, or <see cref="PlaneRefusal.None"/>. A null
-    /// <paramref name="custom"/> is the stock build of <paramref name="airframe"/>.</summary>
-    public PlaneRefusal Refuses(int airframe, NetPlaneBuild? custom)
+    /// <paramref name="custom"/> is the stock build of <paramref name="airframe"/>. The caller
+    /// prices <paramref name="overweight"/> (<c>CustomPlaneWire.Overweight</c>), since Net sits
+    /// below the hangar's economy; a stock seat ignores it.</summary>
+    public PlaneRefusal Refuses(int airframe, NetPlaneBuild? custom, bool overweight)
     {
         if (custom != null && !AllowCustom)
         {
@@ -191,11 +196,11 @@ public readonly record struct NetPlaneRules(bool AllowCustom, bool Outlawing, ul
             }
         }
 
-        return PlaneRefusal.None;
+        return custom != null && overweight ? PlaneRefusal.Overweight : PlaneRefusal.None;
     }
 
     /// <summary>Whether these rules admit a stock pick of <paramref name="airframe"/>.</summary>
-    public bool AdmitsStock(int airframe) => Refuses(airframe, null) == PlaneRefusal.None;
+    public bool AdmitsStock(int airframe) => Refuses(airframe, null, false) == PlaneRefusal.None;
 
     /// <summary>Whether any gun slot's ammunition is outlawed. An unpicked slot reads as its stock
     /// slug.</summary>

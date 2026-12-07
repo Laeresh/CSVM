@@ -1060,6 +1060,11 @@ void fragment() {
     public bool PlacesInInterior(Material? material) =>
         material != null && _interiorPlaced.Contains(material.GetInstanceId());
 
+    /// <summary>This builder's material for an untextured surface of our own glTF model, lit and fogged as a
+    /// pack's surface. The mesh takes the original's winding (<see cref="HdModelMeshes.Reversed"/>).</summary>
+    public Material OwnModelMaterial(BaseMaterial3D? source) =>
+        PackMaterial(source, null, 0, doubleSided: false, clampUv: false, UvClampAxes.None, lit: true, fogged: true, clutterFade: false);
+
     /// <summary>The one biased albedo fetch every mip-mapped arm emits, defined in
     /// <c>csky_mip_bias.gdshaderinc</c> beside the global it reads.
     /// ⚠ Never emit a bare <c>texture(albedo_tex, ...)</c> anywhere. The original applies the

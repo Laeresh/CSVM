@@ -161,5 +161,5 @@
     "surface_tint": [1.04, 1, 0.94], "litter_dark": 0.5, "cut_pale": 1.2
   },
   "sky": { "states": ["afternoon", "mist"] },
-  "sortie": { "battery": "flak_battery", "dump": { "crate_stack": "dump_stack", "tent_wall": "dump_tarp", "tent_bell": "dump_drums" } }
+  "sortie": { "battery": "flak_pit", "dump": { "crate_stack": "dump_stack", "tent_wall": "dump_tarp", "tent_bell": "dump_drums" } }
 }

@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using CSVM.Spec;
 
 namespace CSVM.Session.Career;
 
@@ -17,13 +19,16 @@ public enum CrewRole
     RadioOperator,
 }
 
-/// <summary>A wingman pilot's four skills, the order <see cref="CrewMember"/> indexes them in.</summary>
+/// <summary>A wingman pilot's six tabletop stats, the order <see cref="CrewMember"/> indexes them in. Each is the
+/// original AI stat of its name (<see cref="Career.CareerSorties.SkillsOf"/>).</summary>
 public enum PilotSkill
 {
-    Gunnery,
-    Airmanship,
-    Nerve,
-    Teamwork,
+    Constitution,
+    QuickDraw,
+    DeadEye,
+    SteadyHand,
+    NaturalTouch,
+    SixthSense,
 }
 
 /// <summary>A pilot's traits; a pilot may hold any of them together. The save writes them by name.</summary>
@@ -63,10 +68,32 @@ public enum InjuryOutcome
     Killed,
 }
 
+/// <summary>What moved a member's morale last (G86), for the crew page. None until the first move; the save writes it by name.</summary>
+public enum MoraleCause
+{
+    None,
+
+    /// <summary>A payday: the wage met, the week in port, the zeppelin's upkeep and quarters.</summary>
+    Payday,
+    Unpaid,
+    Share,
+    Won,
+    Failed,
+    Abandoned,
+    WingmanDown,
+    Killed,
+    CodeBroken,
+    LongTrip,
+    DuelWon,
+    DuelLost,
+    Event,
+    Recruited,
+}
+
 /// <summary>
 /// One member of the gang's crew. The captain has no skills, only an injury state, and never dies.
-/// A pilot has four skills rated 0 to 9, banked experience, traits, an injury and its days left, and
-/// a sortie, kill and crash history. Ground crew have one skill, kept for life, and no experience.
+/// A pilot has six stats rated 0 to 9, three hidden ones, a level and its points, traits, an injury and a
+/// flying record. Ground crew have one skill, kept for life, and no experience.
 /// Everyone asks a weekly wage fixed when they join, the captain nothing, and the Articles pay from
 /// it. Everyone but the captain carries morale.
 /// </summary>
@@ -77,6 +104,12 @@ public sealed class CrewMember
 
     /// <summary>The highest morale; the lowest is 0.</summary>
     public const int MaxMorale = 100;
+
+    /// <summary>The stream a pilot's hidden stats are rolled on, keyed by the crew id.</summary>
+    public const string HiddenStream = "pilot-hidden";
+
+    /// <summary>The number of a pilot's stats, one per <see cref="PilotSkill"/>.</summary>
+    public static readonly int StatCount = Enum.GetValues<PilotSkill>().Length;
 
     private static readonly string[] GivenNames =
     {
@@ -90,7 +123,7 @@ public sealed class CrewMember
         "Lindqvist", "Carver", "Moreau", "Quill", "Tanaka", "Haskins", "Vance", "Delgado",
     };
 
-    private readonly int[] _skills = new int[4];
+    private readonly int[] _skills = new int[StatCount];
     private int _morale = CareerTunes.Default.StartingMorale;
 
     public CrewMember(string name, CrewRole role)
@@ -116,15 +149,27 @@ public sealed class CrewMember
 
     public PilotTraits Traits { get; set; }
 
-    /// <summary>Experience banked and not yet spent on a skill.</summary>
+    /// <summary>Experience banked toward the next level (<see cref="LevelUp"/>).</summary>
     public int Experience { get; set; }
+
+    /// <summary>The levels a pilot has reached; each sets the experience the next one costs.</summary>
+    public int Level { get; set; }
+
+    /// <summary>Stat points the levels gave and not yet spent (<see cref="Hands.RaiseSkill"/>).</summary>
+    public int StatPoints { get; set; }
+
+    /// <summary>A pilot's hidden stats; null until <see cref="RollHidden"/>, and for anyone but a pilot.</summary>
+    public HiddenStats? Hidden { get; internal set; }
 
     public InjuryState Injury { get; set; }
 
     /// <summary>Days until a hurt member is fit again; 0 when unhurt.</summary>
     public int InjuryDaysLeft { get; set; }
 
-    public bool IsFit => Injury == InjuryState.None;
+    /// <summary>Whether a wingman who bailed out is down behind the lines, off the roster until his rescue is flown (<see cref="Contract.Downed"/>).</summary>
+    public bool Downed { get; set; }
+
+    public bool IsFit => Injury == InjuryState.None && !Downed;
 
     public int Sorties { get; set; }
 
@@ -145,6 +190,9 @@ public sealed class CrewMember
         get => _morale;
         set => _morale = Math.Clamp(value, 0, MaxMorale);
     }
+
+    /// <summary>What moved <see cref="Morale"/> last (<see cref="MoveMorale"/>).</summary>
+    public MoraleCause MoraleCause { get; set; }
 
     /// <summary>Whether the member is in a rival's or the law's pay, rolled weekly by
     /// <see cref="Articles.TraitorChance"/>. A traitor wingman may turn in flight, a mechanic sabotage and a ground hand tip off an ambush.</summary>
@@ -181,18 +229,107 @@ public sealed class CrewMember
             return new CrewMember(name, role) { Skill = rating, Wage = tunes.WageFor(role, rating), Morale = tunes.StartingMorale };
         }
 
-        var ratings = new int[4];
+        var ratings = new int[StatCount];
         for (int i = 0; i < ratings.Length; i++)
         {
             ratings[i] = dice.Range(2 + i, skill.Min, skill.Max);
         }
 
         var pilot = new CrewMember(name, role) { Wage = tunes.WageFor(role, ratings.Average()), Morale = tunes.StartingMorale };
-        for (int i = 0; i < ratings.Length; i++)
+        pilot.SetSkills(ratings);
+        return pilot;
+    }
+
+    /// <summary>The six stats of a four-skill rating (gunnery, airmanship, nerve, teamwork), each at the skill that fed it.
+    /// Gunnery gives QuickDraw and DeadEye, airmanship SteadyHand and NaturalTouch, nerve Constitution and SixthSense.
+    /// Teamwork feeds only the hidden Talker (<see cref="HiddenFromFour"/>). A save with four skills and a rolled ace convert by it.</summary>
+    public static int[] FromFour(IReadOnlyList<int> four)
+    {
+        ArgumentNullException.ThrowIfNull(four);
+        return new[] { four[2], four[0], four[0], four[1], four[1], four[2] };
+    }
+
+    /// <summary>The hidden stats a four-skill pilot flew with: airmanship as DareDevil, nerve as StunRecovery and teamwork
+    /// as Talker. A converted save keeps its AI and order delay.</summary>
+    public static HiddenStats HiddenFromFour(IReadOnlyList<int> four)
+    {
+        ArgumentNullException.ThrowIfNull(four);
+        return new HiddenStats(four[1], four[2], four[3]);
+    }
+
+    /// <summary><paramref name="hidden"/>, or for a pilot without them (a rolled ace) what its <paramref name="stats"/> give:
+    /// DareDevil at SteadyHand, StunRecovery at Constitution and Talker at the tunes' <see cref="CareerTunes.PilotTalker"/>.</summary>
+    public static HiddenStats HiddenOf(IReadOnlyList<int> stats, HiddenStats? hidden, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(stats);
+        ArgumentNullException.ThrowIfNull(tunes);
+        return hidden ?? new HiddenStats(stats[(int)PilotSkill.SteadyHand], stats[(int)PilotSkill.Constitution], tunes.PilotTalker);
+    }
+
+    /// <summary>Moves morale by <paramref name="delta"/> for <paramref name="cause"/>; a move of 0 keeps the last cause.</summary>
+    public void MoveMorale(int delta, MoraleCause cause)
+    {
+        Morale += delta;
+        if (delta != 0)
         {
-            pilot[(PilotSkill)i] = ratings[i];
+            MoraleCause = cause;
+        }
+    }
+
+    /// <summary>The pilot as a rival ace's four ratings, the reverse of <see cref="FromFour"/>. Each pair gives its mean,
+    /// rounded down, and teamwork is the Talker of <see cref="HiddenOf"/>.</summary>
+    public int[] ToFour(CareerTunes tunes)
+    {
+        int Mean(PilotSkill a, PilotSkill b) => (this[a] + this[b]) / 2;
+        return new[]
+        {
+            Mean(PilotSkill.QuickDraw, PilotSkill.DeadEye), Mean(PilotSkill.SteadyHand, PilotSkill.NaturalTouch),
+            Mean(PilotSkill.Constitution, PilotSkill.SixthSense), HiddenOf(_skills, Hidden, tunes).Talker,
+        };
+    }
+
+    /// <summary>Sets the six stats from <paramref name="ratings"/> in <see cref="PilotSkill"/> order.</summary>
+    public void SetSkills(IReadOnlyList<int> ratings)
+    {
+        ArgumentNullException.ThrowIfNull(ratings);
+        for (int i = 0; i < _skills.Length; i++)
+        {
+            this[(PilotSkill)i] = ratings[i];
+        }
+    }
+
+    /// <summary>Rolls a pilot's <see cref="Hidden"/> stats once, in <see cref="CareerTunes.HiddenStat"/> on
+    /// <see cref="HiddenStream"/> by the career's seed and the crew id. A pilot who has them keeps them.</summary>
+    public void RollHidden(ulong careerSeed, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(tunes);
+        if (!IsPilot || Hidden != null)
+        {
+            return;
         }
 
-        return pilot;
+        var dice = CareerDice.For(careerSeed, HiddenStream, Id);
+        var (min, max) = tunes.HiddenStat;
+        Hidden = new HiddenStats(dice.Range(0, min, max), dice.Range(1, min, max), dice.Range(2, min, max));
+    }
+
+    /// <summary>Spends banked experience on levels: each level costs its <see cref="CareerTunes.LevelExperience"/>
+    /// entry, the last for every level past the list, and gives <see cref="CareerTunes.StatPointsPerLevel"/>.</summary>
+    public void LevelUp(CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(tunes);
+        for (int cost = NextLevelCost(tunes); IsPilot && Experience >= cost; cost = NextLevelCost(tunes))
+        {
+            Experience -= cost;
+            Level++;
+            StatPoints += tunes.StatPointsPerLevel;
+        }
+    }
+
+    /// <summary>The experience the pilot's next level costs.</summary>
+    public int NextLevelCost(CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(tunes);
+        return tunes.LevelExperience[Math.Min(Level, tunes.LevelExperience.Count - 1)];
     }
 }

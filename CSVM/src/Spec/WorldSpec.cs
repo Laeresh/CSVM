@@ -69,6 +69,9 @@ public sealed record WorldSpec
     /// (phase 6 B11). Seat 0 is the captain's, seat 1 the gang wingman in <c>wingman_1</c>. The mission runs
     /// as a campaign one with no profile behind it, so <see cref="Career"/> stays false and no contract is generated.</summary>
     public CareerSortieSpec? Legends { get; private set; }
+    /// <summary>Set only by <see cref="SessionSpec.WithCareerRace"/>: a career air race's Stunt Race, carrying whether its
+    /// career allows second chances. Null on every other launch. Its bests are never saved (<see cref="SessionSpec.ScoresThrowaway"/>).</summary>
+    public bool? CareerRace { get; private set; }
 
     /// <summary>The aeroplane the cabin settled for the wingman when a human holds its saved plane.
     /// Null when the wingman flies that saved plane. Only a campaign launch from the menu sets it;
@@ -246,15 +249,18 @@ public sealed record WorldSpec
             GeneratedBiome = sortie.Generated?.Biome,
         };
 
+    /// <summary>A copy that is a career air race (<see cref="CareerRace"/>).</summary>
+    internal WorldSpec WithCareerRace(bool secondChances) => this with { CareerRace = secondChances };
+
     /// <summary>A copy flying <paramref name="sortie"/>, which <c>--career-seed=</c> fills with a
     /// fresh gang's seats; the seed stays, so the contract is still its board's first offer. On a seed
-    /// launch, <see cref="CareerWingmanSkill"/> sets every seat's pilot past the captain's to its rating.</summary>
+    /// launch, <see cref="CareerWingmanSkill"/> sets every stat, hidden ones too, of each pilot past the captain's to its rating.</summary>
     internal WorldSpec WithCareerSortie(CareerSortieSpec sortie) => this with
     {
         CareerSortie = CareerSeed != null && CareerWingmanSkill is { } skill && sortie.Seats is { } seats
             ? sortie with
             {
-                Seats = seats.Select((s, i) => i > 0 && s.Pilot is { } p ? s with { Pilot = p with { Skills = new[] { skill, skill, skill, skill } } } : s).ToList(),
+                Seats = seats.Select((s, i) => i > 0 && s.Pilot is { } p ? s with { Pilot = p with { Skills = Enumerable.Repeat(skill, p.Skills.Count).ToArray(), Hidden = new HiddenStats(skill, skill, skill) } } : s).ToList(),
             }
             : sortie,
     };

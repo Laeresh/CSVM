@@ -279,6 +279,8 @@ rows).
 - `src/Flight/Weapons/ObjectiveTarget.cs`, one target-directive argument: a bare node name or an authored parent/child path, keyed by the joined path.
 - `src/Flight/Weapons/ObjectiveSite.cs`, one live objective site as targeting sees it: the flagged node, its two marker label lines, and where it is this frame.
 - `src/Flight/Weapons/PylonOrdnance.cs`, the rockets under the wings: one FLYOUT-model body per loaded pylon, hidden as its ammo depletes; `--fly` only.
+- `src/Flight/Weapons/GlidebombModel.cs`, the career glidebomb's own model: built from its glTF file, wings folded on the pylon and unfolding in the fall, the glide wobble and trail.
+- `src/Flight/Weapons/BombRing.cs`, the bomb sight: a ground ring where a drop now would land, from the same fall the bomb flies.
 - `src/Flight/Weapons/SweepCadence.cs`, the original's alternate-step collision sweep: which sim steps sweep, and the skipped step's motion carried into the next one.
 
 **`Flight.Ai`**, the AI pilot, its laws and voices, and the surface hulls driven by the scripted-path follower.
@@ -316,6 +318,7 @@ rows).
 - `src/Flight/Camera/StaticCameras.cs`, the crash, death and flyby cameras: one placement law, one terrain clearance, and the flyby's watch-and-switch re-site.
 - `src/Flight/Camera/HeadLook.cs`, the pilot's head in a first-person view: snap directions, free-look, the centre key and the smoothing to the shown angles.
 - `src/Flight/Camera/SeatLook.cs`, one seat's look controls read into the head, their scripted twins, the chase view's stick swing and the Auto Head Turn option.
+- `src/Flight/Camera/OpentrackReceiver.cs`, opentrack's UDP head-tracker output on a loopback port: the 48-byte datagram parser and the shared receiver the cockpit head aims by.
 - `src/Flight/Camera/MouseCapture.cs`, the mouse a flying seat captures: relative motion into a virtual cursor confined to the pane, the capture guard and what a board restores.
 - `src/Flight/Camera/SeatMouse.cs`, the desktop mouse one flight seat holds: the mode write and release, the stick's cursor offset and head-look's pan travel.
 - `src/Flight/Camera/Spyglass.cs`, the spyglass's decoded rules, engine-free: the fog-derived range gate with its engage/release pair, the framing field of view, and the camera pose.
@@ -751,7 +754,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/OriginalRosters.cs`, the Original local lobby's chapters and the eleven stock airframes with their nodes.
 - `src/UI/Menu/Original/OriginalCues.cs`, the four cue names Original asks for: a rollover, a press, and an edit box's two sounds.
 - `src/UI/Menu/Original/PointerSeat.cs`, seat 0 with the mouse as its `MenuPointer`, the click a press edge and the wheel's steps; device reads injected.
-- `src/UI/Menu/InstantActionPresets.cs`, the Table of Contents: the 19 decoded preset scenarios by name, resolved to the setup screens' own cursor positions.
+- `src/UI/Menu/InstantActionPresets.cs`, the Table of Contents: the 19 decoded preset scenarios (`Mech3.InstantAction.Presets`) resolved to the setup screens' own cursor positions.
 - `src/UI/Menu/CampaignFlightField.cs`, a campaign sortie's humans: joined count, the check showing, and a copy of each guest's allocated plane.
 - `src/UI/Menu/BriefingScript.cs`, the reveal script, engine-free: the `Briefing.zrd` reader and the interpreter that runs a state's beat sheet.
 - `src/UI/Menu/EscapeDialog.cs`, the `escape.zrd` and `Loading.zrd` reader: the per-mission map with its crop and world window, the memento slot, and the shared parchment, icons and strips.
@@ -817,6 +820,7 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/RenderScaleSetting.cs`, the render scale: the saved/config `WordSetting` lookup over 50 to 200 percent of native, capped at native under FSR 2.2, resolved once at launch for the four 3D viewports.
 - `src/Utils/VrRenderScaleSetting.cs`, the headset's render scale: the flag/saved `WordSetting` lookup over 50 to 125 percent of the runtime's eye size, applied live as OpenXR's multiplier.
 - `src/Utils/VrVignetteSetting.cs`, the headset's comfort vignette (off, mild, strong): the flag/saved `WordSetting` lookup over off and the level the comfort quads read.
+- `src/Utils/HeadTrackingSetting.cs`, the Head Tracking option (off, on) and its port key: the flag/saved/config `WordSetting` lookup that lets opentrack aim the cockpit head.
 - `src/Utils/SpyglassScaleSetting.cs`, the player's spyglass size (100 to 200 percent): the registered `WordSetting` and the factor the flat disc is drawn at.
 - `src/Utils/BracketScaleSetting.cs`, the player's bracket size (100 to 200 percent): the registered `WordSetting` and the factor the flat on-screen target box is drawn at.
 - `src/Utils/HudModeSetting.cs`, the HUD mode of the outside views (Full, Minimal, None): the saved `WordSetting` lookup, the process-wide mode every pilot pane follows, and the cycle key's step and save.
@@ -1054,7 +1058,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CareerStore.cs`, JSON persistence for careers under `user://Careers/`, one file each with the previous save kept as a backup.
 - `src/Session/Career/CareerTunes.cs`, every economy number the career uses, each a tune, in one class, and a career's tunes derived from its options.
 - `src/Session/Career/CareerOptions.cs`, the options a career starts with and saves: starting region and position, economy, pilot death, second chances and Ironman.
-- `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with four skills, experience, traits and injury, or ground crew with one skill; each with an asking wage and morale.
+- `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with six stats, three hidden ones, a level and its points, traits and injury, or ground crew with one skill; each with an asking wage and morale.
 - `src/Session/Career/Articles.cs`, how the crew is paid (wages, shares or mixed) and the morale lines: the paid wage and share, the low-morale skill step, leaving, anger and the traitor chance.
 - `src/Session/Career/Heat.cs`, heat's and fame's rules: a sortie's heat and fame, the four heat lines, lawful ports and their fee, the hunted trip's roll, and fame's lift on the board and the recruits.
 - `src/Session/Career/Notoriety.cs`, the gang's heat and fame as an owned module of the career state: the region and week a gain marks, the lines' facts, the law's fee and the weekly decay.
@@ -1067,7 +1071,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CareerTravel.cs`, travel's arithmetic between ports: the great-circle km, a trip's days before the factors, the ambush chance and roll, and the `Trip` a quote or a trip returns.
 - `src/Session/Career/Voyage.cs`, the gang's ports and travel as an owned module of the career state: every port's state, the mooring and the moored port's shelf, recruits and board, the trip's quote and refusal, the ambush roll.
 - `src/Session/Career/Market.cs`, the port's trade as an owned module of the career state: buy and sell prices with the quartermaster and standing, the weekly brokers, and every purchase and sale of rounds, rockets, airframes, guns, engines, planes and crates.
-- `src/Session/Career/Hands.cs`, the gang's crew as an owned module of the career state: the roster and the captain, the wage bill and the Articles, morale, hiring and dismissal, experience and skill raises, injury, the best fit skills other rules read, and the traitors.
+- `src/Session/Career/Hands.cs`, the gang's crew as an owned module of the career state: the roster and the captain, the wage bill and the Articles, morale, hiring and dismissal, experience, levels and stat raises, injury, the best fit skills other rules read, and the traitors.
 - `src/Session/Career/Jobs.cs`, the gang's work as an owned module of the career state: the contract taken and its negotiation and reveals, the pending events and their answers, base defences, the moneylender's collectors, and event sorties with their rebels.
 - `src/Session/Career/Spoils.cs`, what sorties bring home as an owned module of the career state: the salvage pool and its picks, the cargo hold's crates, found planes, captured zeppelins, and the brig's captives with their ransom, recruiting and release.
 - `src/Session/Career/Workshop.cs`, the gang's work queue and the hangar's fitting as an owned module of the career state: every repair and refit in one queue, its daily work and bills, the gas cells' job, and the engines, guns, armour, hardpoints and paint fitted from the hold.
@@ -1093,15 +1097,17 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Site.cs`, a career sortie's targets, hulls and prize: the placed copies, each hull's arming, the broadside, the surrender, boarding and docking, and each objective's test.
 - `src/Session/Career/Mooring.cs`, a near career sortie's mooring on the gang's zeppelin: the hull's stow, the cargo-bay drop, the trapeze launch and its film, and the hookup's arming, opening and marker.
 - `src/Session/Career/Opposition.cs`, a career sortie's opposition: the enemies, rebels and third parties spawned and counted down, the waves, the double-cross and the raiders' picks.
+- `src/Session/Career/Pickup.cs`, a rescue's pickup plane: landed at the site on the path follower, held for its wait, and flown away.
 - `src/Session/Career/GangFlight.cs`, a career sortie's gang in the air: the captain's and wingmen's planes, their carried damage and the part rolls of each hit, stock and kills, the captain's orders and the traitor.
-- `src/Session/Career/FlightOrders.cs`, the captain's orders to a sortie's AI wingmen: each wingman's standing order, the Teamwork delay before it obeys, the Hothead's refusal of Cover.
+- `src/Session/Career/FlightOrders.cs`, the captain's orders to a sortie's AI wingmen: each wingman's standing order, the Talker delay before it obeys, the Hothead's refusal of Cover.
 - `src/Session/Career/CareerBriefing.cs`, a campaign-style briefing written from a `MissionSpec`: job, bearing, waves, targets, objectives.
 - `src/Session/Career/CareerProse.cs`, a contract's story from the committed prose pool: the employer's pitch for the board and its briefing words, drawn on the contract's seed.
-- `src/Session/Career/CareerLandSites.cs`, the committed per-chapter list of land ground candidates that keeps a generated strike off the sea.
+- `src/Session/Career/CareerLandSites.cs`, the committed per-chapter list of land ground candidates that keeps a generated strike off the sea, and of those holding a rescue pickup's run.
 - `src/Session/Career/CareerNations.cs`, the committed North American nation polygons in lat/long and which nation a position lies in, or none at sea.
 - `src/Session/Career/Factions.cs`, the committed faction table (kind, livery, enemies, jobs offered) and the employer and target faction every contract draws from its seed.
+- `src/Session/Career/UniqueContracts.cs`, the Instant Action presets as unique board contracts from a fame line, each flown once, a stunt preset as an exhibition paid by the danger zones flown.
 - `src/Session/Career/Standing.cs`, the gang's standing with each faction, what a contract moves, and the tiers that set board terms, negotiation points, port prices and stock, and mooring.
-- `src/Session/Career/Rivals.cs`, the active rival gangs rolled from the pirate-gang factions, their named aces' saved roster, the weekly simulation at payday (strength, succession, an offer taken off a board) and the grudge.
+- `src/Session/Career/Rivals.cs`, the active rival gangs rolled from the pirate-gang factions and the hated security companies and nations, their named aces' saved roster, the weekly simulation at payday (strength, succession, an offer taken off a board) and the grudge.
 - `src/Session/Career/CareerEvents.cs`, the committed table of events between sorties (trigger, conditions, weight, text, choices and their outcomes) and the draw that fires one on arrival, at payday or on a trip.
 - `src/Session/Career/Legends.cs`, the Legends acts on the calendar as an owned module of the career state: the committed act table, each act's day and outcome, starting or skipping it on its day, the running act's next mission, the events and base defences it holds until it ends, giving it up, and a met mission's pay, fame, standing and story plane.
 

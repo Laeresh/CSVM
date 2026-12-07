@@ -773,6 +773,73 @@ internal static class ZeppelinSuites
         });
     }
 
+    [Suite("zeppelin-gasbag-below-zero",
+        "C2B/M04's Pandora (piratezep, 80 hp gas bags, dead at 3 of 6 bags down) under the Gemini's " +
+        "broadside round wep_28: a bag spent to exactly 0 hp still stands and the fifth round bursts " +
+        "it (the original's FUN_004c0640 kills below zero), so twelve rounds, two full six-cannon " +
+        "volleys, leave the hull alive and its kill takes fifteen")]
+    internal static void ZeppelinGasbagBelowZeroSuite(TestContext ctx)
+    {
+        ZrdrSet missionZrdr = ctx.MissionZrdr("C2B", "M04");
+        ctx.RequireData(missionZrdr, $"C2B/M04 zrdr");
+        var cannonball = WeaponDefs.Load(ctx.Zrdr, null).Get(ZeppelinRuntime.BroadsideWeaponId);
+        ctx.Check(cannonball?.HealthDamage is > 0f, $"{ZeppelinRuntime.BroadsideWeaponId} ships a HEALTH_DAMAGE");
+        if (cannonball?.HealthDamage is not float round)
+            return;
+
+        ctx.WithWorld("C2B", collision: true, mission: "M04", world =>
+        {
+            var runtime = world.Session.Runtime;
+            var defs = Zeppelins.Load(missionZrdr);
+            var pandora = defs.FirstOrDefault(d => d.Node == "piratezep");
+            var host = runtime.FindNodes("piratezep").FirstOrDefault();
+            ctx.Check(pandora != null && host != null, $"C2B/M04 authors piratezep and its world node resolves");
+            if (pandora == null || host == null)
+                return;
+
+            ZeppelinRuntime? zeps = null;
+            try
+            {
+                zeps = new ZeppelinRuntime(defs,
+                    name => runtime.FindNodes(name) is { Count: > 0 } hits ? hits[0] : null,
+                    AiNets.Load(ctx.ChapterZrdr("C2B")));
+                zeps.WireDamage(runtime);
+                int bags = pandora.Healthy.Count;
+                int toKill = bags - pandora.NumHealthyRequired + 1;
+                ctx.Check(Mathf.IsEqualApprox(pandora.Gasbags[0].Hp, 80f), $"the Pandora's gas bags carry 80 hp hp={pandora.Gasbags[0].Hp}");
+                int hitsToZero = Mathf.RoundToInt(pandora.Gasbags[0].Hp / round);
+
+                // Two full volleys' worth, spread as evenly as the kill allows: every bag the kill
+                // needs is taken to exactly zero, and nothing bursts.
+                for (int bag = 1; bag <= toKill; bag++)
+                {
+                    var node = runtime.FindNodes($"gasbag{bag}", host).FirstOrDefault();
+                    for (int hit = 0; hit < hitsToZero; hit++)
+                        runtime.DamageAt(node, round);
+                }
+
+                zeps.SimStep(1f / 60f);
+                ctx.Same(bags, zeps.SurvivorsOf("piratezep"),
+                    $"{toKill * hitsToZero} rounds of {round:0} take {toKill} bags to 0 hp and every bag still stands");
+                ctx.Check(!zeps.IsDead("piratezep"), $"…so the Pandora outlives two full volleys");
+
+                for (int bag = 1; bag <= toKill; bag++)
+                {
+                    runtime.DamageAt(runtime.FindNodes($"gasbag{bag}", host).FirstOrDefault(), round);
+                    zeps.SimStep(1f / 60f);
+                    ctx.Same(bags - bag, zeps.SurvivorsOf("piratezep"), $"one more round bursts gasbag{bag}");
+                }
+
+                ctx.Check(zeps.IsDead("piratezep"),
+                    $"the kill takes {toKill * (hitsToZero + 1)} rounds, survivors {zeps.SurvivorsOf("piratezep")} < {pandora.NumHealthyRequired}");
+            }
+            finally
+            {
+                zeps?.Free();
+            }
+        });
+    }
+
     [Suite("zeppelin-part-velocity",
         "every part of the chapter's two Zeppelin vs Zeppelin hulls reports its own centre's "
         + "velocity (#217, the decoded FUN_004a2730 refresh): zero before the hulls' first step, "

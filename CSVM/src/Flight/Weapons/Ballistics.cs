@@ -76,6 +76,30 @@ public static class Ballistics
         return pos;
     }
 
+    /// <summary>One fixed step of a released bomb's fall, the pool's own: no motor, no cap, falling at
+    /// <see cref="ProjectilePool.BombGravity"/>.</summary>
+    public static void BombStep(ref Vector3 pos, ref Vector3 vel, float dt) =>
+        Step(ref pos, ref vel, 0f, ProjectilePool.BombGravity, 0f, dt);
+
+    /// <summary>Where a bomb released at <paramref name="pos"/> with <paramref name="vel"/> first meets
+    /// <paramref name="hit"/>, flown by <see cref="BombStep"/> at <paramref name="dt"/>. Null when nothing is met.
+    /// <paramref name="hit"/> is asked of the chord over each <paramref name="stride"/> steps; 1 is the pool's segment.</summary>
+    public static Vector3? BombImpact(Vector3 pos, Vector3 vel, float dt, System.Func<Vector3, Vector3, Vector3?> hit,
+        int stride = 1, int maxSteps = 3600)
+    {
+        var from = pos;
+        for (int i = 1; i <= maxSteps; i++)
+        {
+            BombStep(ref pos, ref vel, dt);
+            if (i % stride != 0 && i != maxSteps)
+                continue;
+            if (hit(from, pos) is { } point)
+                return point;
+            from = pos;
+        }
+        return null;
+    }
+
     private static void ApplyForces(ref Vector3 vel, float accel, float grav, float speedCap, float dt)
     {
         float speed = vel.Length();

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
@@ -67,6 +68,95 @@ internal static class EnhancedSoundSuites
             SoundModeSetting.HitConfirmOn = wasConfirm;
             FlightAudio.CockpitLoopPitched = wasCockpitPitched;
             EnhancedSoundTuning.Reload();
+        }
+    }
+
+    [Suite("enhanced-sound-goose",
+        "the Spruce Goose's engine in a built C2/M01 world (C5/M03 when the run's own world is C2/M01, "
+        + "which the harness caches), through enhanced_sound.json's swap block: started through its own "
+        + "g_enginesound, under Original Sound its one emitter plays the authored snd_zepengine, and under "
+        + "Enhanced Sound the shipped but unbound snd_spruce_loop at that definition's own RANGE, and with "
+        + "the build's sound archive closed a listener 50 m above the Goose hears it playing above the falloff floor; "
+        + "start_gengine1's snd_propstart at g_engine1 plays as authored under Original Sound and as "
+        + "snd_spruce_start, once and unlooped, under Enhanced Sound")]
+    internal static void EnhancedSoundGoose(TestContext ctx)
+    {
+        const string Loop = "snd_spruce_loop", Zeppelin = "snd_zepengine";
+        const string Start = "snd_spruce_start", PropStart = "snd_propstart";
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ctx.RequireData(ctx.Data.Sounds, $"sound archive (soundsh)");
+        var (chapter, mission) = ctx.Chapter == "C2" && ctx.Mission == "M01" ? ("C5", "M03") : ("C2", "M01");
+        EnhancedSoundTuning.Reload();
+        var swaps = SoundDefs.EnhancedBlocks().Swaps;
+        ctx.Check(swaps.TryGetValue("sprucegoose", out var goose) && goose.GetValueOrDefault(Zeppelin) == Loop
+                  && goose.GetValueOrDefault(PropStart) == Start,
+            $"the shipped swap block maps sprucegoose's {Zeppelin} to {Loop} and {PropStart} to {Start}");
+        var soundDefs = SoundDefs.Load(ctx.Zrdr);
+        var spruce = soundDefs[Loop];
+        var zep = soundDefs[Zeppelin];
+        bool wasEnhanced = SoundModeSetting.EnhancedOn;
+        try
+        {
+            foreach (bool enhanced in new[] { false, true })
+            {
+                SoundModeSetting.EnhancedOn = enhanced;
+                ctx.WithWorld(chapter, collision: false, mission, world =>
+                {
+                    if (world.Session.Program.ByAnimName("g_enginesound") is not { Count: > 0 } defs)
+                    {
+                        throw new SuiteSkippedException($"{chapter}/{mission} carries no g_enginesound");
+                    }
+                    var runtime = world.Runtime;
+                    runtime.Start(defs[0], runtime.AnchorsOf(defs[0]).FirstOrDefault());
+                    for (int i = 0; i < 6; i++)
+                    {
+                        runtime.Advance(Dt);
+                    }
+                    string mode = enhanced ? "Enhanced" : "Original";
+                    var engine = runtime.Sounds!.EmitterSounds()
+                        .Where(s => WorldSounds.IsUnder(s.Host, "sprucegoose")).ToList();
+                    string want = enhanced ? Loop : Zeppelin;
+                    ctx.Check(engine.Count == 1 && engine[0].Name == want,
+                        $"{mode} Sound: the Goose's engine emitter plays {want} (got [{string.Join(", ", engine.Select(g => g.Name))}])");
+                    ctx.Check(engine.Count != 1 || engine[0].RangeMax == (enhanced ? spruce.RangeMax : zep.RangeMax),
+                        $"it plays at that definition's own audible radius ({(engine.Count == 1 ? engine[0].RangeMax : 0f)} m)");
+
+                    // Heard, not only named. The archive closed with the build, as a session's does.
+                    // A listener 50 m above the Goose is inside both RANGEs.
+                    if (engine.Count == 1 && engine[0].Host is { } host)
+                    {
+                        var sounds = runtime.Sounds;
+                        var ears = sounds.Listeners;
+                        var near = host.GlobalPosition + new Vector3(0f, 50f, 0f);
+                        sounds.SetListeners(() => new[] { near });
+                        sounds.Tick();
+                        var heard = sounds.EmitterSounds().First(s => WorldSounds.IsUnder(s.Host, "sprucegoose"));
+                        sounds.SetListeners(ears ?? (() => System.Array.Empty<Vector3>()));
+                        ctx.Check(sounds.Loader == null && heard.Playing && heard.VolumeDb > SoundFalloff.FloorDb,
+                            $"{mode} Sound: with the archive closed and a listener 50 m above the Goose its engine plays (playing={heard.Playing}, {heard.VolumeDb:0.0} dB)");
+                    }
+
+                    if (world.Session.Program.ByAnimName("start_gengine1") is not { Count: > 0 } starts)
+                    {
+                        ctx.Check(false, $"{chapter}/{mission} carries start_gengine1");
+                        return;
+                    }
+                    int before = runtime.Sounds.OneShotSounds().Count();
+                    runtime.Start(starts[0], runtime.AnchorsOf(starts[0]).FirstOrDefault());
+                    for (int i = 0; i < 6; i++)
+                    {
+                        runtime.Advance(Dt);
+                    }
+                    var shots = runtime.Sounds.OneShotSounds().Skip(before).ToList();
+                    string wantShot = enhanced ? Start : PropStart;
+                    ctx.Check(shots.Count(s => s.Name == wantShot && !s.Loops) == 1 && !shots.Any(s => s.Name == (enhanced ? PropStart : Start)),
+                        $"{mode} Sound: start_gengine1's one-shot at g_engine1 plays {wantShot} once, unlooped (got [{string.Join(", ", shots.Select(s => s.Name + (s.Loops ? " looping" : string.Empty)))}])");
+                });
+            }
+        }
+        finally
+        {
+            SoundModeSetting.EnhancedOn = wasEnhanced;
         }
     }
 

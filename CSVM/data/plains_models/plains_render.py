@@ -115,7 +115,7 @@ def render_all(built, out_dir, passage_w, passage_h, gauge=(21.92, 5.71, 16.44))
     os.makedirs(out_dir, exist_ok=True)
     scene, cam = _setup()
     everything = [o for objs in built.values() for o in objs]
-    near = {f: [o for o in objs if _role(o) == "near0"] for f, objs in built.items()}
+    near = {f: [o for o in objs if _role(o) in ("near0", "turret0", "gun0")] for f, objs in built.items()}
     wreck = {f: [o for o in objs if _role(o) == "wreck_near0" or _role(o).startswith("debris")] for f, objs in built.items()}
     for f in built:
         base = f[:-len("_derelict")] if f.endswith("_derelict") else f

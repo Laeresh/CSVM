@@ -256,8 +256,8 @@ the row. Six of the fourteen names appear anywhere in this install:
 | 0 | `default` | 47 | material carrying no distinguishing soil type, most terrain, and almost every building |
 | 1 | `water` | 47 | water |
 | 3 | `quicksand` | 3 | quicksand (no material in the shipped chapters carries it) |
-| 6 | `player` | 44 | the player's own aircraft |
-| 7 | `enemy` | 31, populated on 3 | an enemy aircraft |
+| 6 | `player` | 44 | no material: never read (a struck aircraft reads `default`) |
+| 7 | `enemy` | 31, populated on 3 | no material: never read |
 | 11 | `buildings` | 47 | material tagged the `buildings` soil type, which is a handful of C1 polygons, NOT "geometry that looks like a building" |
 
 Each row value is again an alternating dict over `ANIMATION` / `SURFACE_ANIMATION` /
@@ -270,7 +270,9 @@ remake's `ProjectilePool.SurfaceUpBasis`). No row authors both slots. **Hit-test
 material's surface id** to select the row.
 
 A row is only reachable if some material carries its id: `quicksand`(3), `player`(6) and `enemy`(7)
-are carried by no chapter material at all. A block named something outside the registry would be
+are carried by no chapter material at all, and a struck aircraft reads `default`(0), since every
+plane material carries soil 0 ([`../org/weaponImpact.md`](../org/weaponImpact.md)). The `player`
+and `enemy` blocks are authored and never read. A block named something outside the registry would be
 parsed into nothing; the shipped data contains no such name. Counted per weapon and per id in
 `analysis/surface-classification/FINDINGS.md`.
 
@@ -284,20 +286,19 @@ names (`seafloor`(2), `lava`(4), `fire`(5), `airstrip`(8), `opensesame`(9), `dea
 
 **Naming an id and binding nothing on it is the opposite case, and plays nothing.** The block is
 found, so it is read rather than inherited, and it yields a row with no bindings. That is `enemy` on
-the 28 entries whose value is null, and the 30 cal slug's own `player`, whose slots are all authored
-empty. The distinction is the whole behavioural content of the mechanism: nobody names `dirt`, so
-every weapon's impact reaches it, while the guns name `player` and leave it empty, so a gun round on
-an aircraft draws nothing, and a rocket, which never names `player` at all, throws its ground
-burst there.
+the 28 entries whose value is null, and the `player` blocks of `wep_00`, `wep_01` and `wep_02`, whose
+slots are all authored empty. Nobody names `dirt`, so every weapon's impact reaches it. The other
+`CANNON` weapons (`wep_23`, `wep_29`, `wep_30` to `wep_73`, `wep_130` to `wep_170`) bind their
+caliber's `*_gunhit` and `bullet_hit_sg` on `player`, a row no hit reaches.
 
 The engine-side mechanism (the parse loop, the row layout, the runtime index) is decoded in
 [`../org/weaponImpact.md`](../org/weaponImpact.md).
 
-The **`player` row is where the got-shot feedback on your own airframe is authored**, the 44
-entries carrying it name the caliber's own `*_gunhit`, or `f18sparks2`, or (on `wep_03`, 60slug,
-whose `enemy` row draws `5060slug_gunhit`) `SURFACE_ANIMATION: random_gun_impact`, the spark
-burst at a `pdpN` panel documented in [vehicle.md](vehicle.md). Unreachable while nothing shoots
-back: it needs an enemy aircraft firing at the player, so the whole row is untriggered in M3.
+The **`player` row reads like the got-shot feedback on your own airframe**, the 44 entries carrying
+it name the caliber's own `*_gunhit`, or `f18sparks2`, or (on `wep_03`, 60slug, whose `enemy` row
+draws `5060slug_gunhit`) `SURFACE_ANIMATION: random_gun_impact`, the spark burst at a `pdpN` panel
+documented in [vehicle.md](vehicle.md). The executable never reads it: a round on any aircraft,
+your own included, plays the `default` row.
 
 ```json
 "IMPACT": [
@@ -331,13 +332,17 @@ table has no flag for it). A released bomb ignores every motor figure: it leaves
 own velocity with no inherited-velocity decay, no thrust, no target and no steering, and falls at
 9.8 m/s², the `GRAVITY` both scripts author (`ProjectilePool.BombGravity`). Its range cap is 20 km
 so the 900 m `RANGE` never bursts it in the air. The flyout body is posed along the round's
-velocity, so it turns nose-down along its path rather than on the scripts' fixed 10 s turn. It
-hangs and falls as `glide_bomb` or `glide_bombC5` where the chapter loads one, and as the entry's
-own `FLYOUT` `MODEL` (`incendiary`) elsewhere. Contact, the 15 m `DETONATION_DISTANCE` fuse against
+velocity, so it turns nose-down along its path rather than on the scripts' fixed 10 s turn. On every
+world it hangs and falls as the remake's own model (`data/ordnance_models/glidebomb.glb.bin`,
+`GlidebombModel`), its wings folded on the pylon and opening after release, with a slight glide
+wobble and a thin smoke trail; the entry's own `FLYOUT` `MODEL` (`incendiary`) stands in only without
+that file. The chapters' `glide_bomb` and `glide_bombC5` stay the scripted drops' own. While the
+selected pylon holds a bomb, a ground ring (`BombRing`) marks where a drop now would land, flown by the
+same step (`Ballistics.BombStep`). Contact, the 15 m `DETONATION_DISTANCE` fuse against
 an enemy aircraft and the `IMPACT` rows are the table's, so the burst is `large_fireball` with
 `ground_mixed_exp_sg` on ground and buildings and `bsplsh.flt` on water, 10 `HEALTH_DAMAGE` falling
 off as `1 − d²/155²`. It whistles `snd_bombwhitle` (its `FLYOUT` sound) on release instead of the
-`FIRE` row's `snd_missile_sm`, and draws no muzzle flash, trail or tracer streak.
+`FIRE` row's `snd_missile_sm`, and draws no muzzle flash or tracer streak.
 
 ## Display names
 

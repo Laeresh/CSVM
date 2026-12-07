@@ -72,6 +72,39 @@ public class CareerBombTests
         Assert.InRange(lastDip, 0.75f, 1f);
     }
 
+    // The ring's point against the pool's own round, flown step by step onto flat ground, for level drops.
+    [Theory]
+    [InlineData(40f, 100f)]
+    [InlineData(60f, 300f)]
+    [InlineData(90f, 600f)]
+    public void TheRingsPoint_IsWhereALevelDropBursts(float speed, float height)
+    {
+        const float dt = 1f / 60f;
+        Vector3? Ground(Vector3 a, Vector3 b) => a.Y > 0f && b.Y <= 0f ? a.Lerp(b, a.Y / (a.Y - b.Y)) : null;
+        var release = new Vector3(10f, height, -20f);
+        var launcher = new Vector3(speed * 0.6f, 0f, -speed * 0.8f);
+
+        var pos = release;
+        var vel = launcher;
+        Vector3? burst = null;
+        for (int step = 0; step < 3600 && burst == null; step++)
+        {
+            var prev = pos;
+            Ballistics.Step(ref pos, ref vel, 0f, ProjectilePool.BombGravity, 0f, dt);
+            burst = Ground(prev, pos);
+        }
+
+        var exact = Ballistics.BombImpact(release, launcher, dt, Ground);
+        var ring = Ballistics.BombImpact(release, launcher, dt, Ground, BombRing.Stride, BombRing.MaxSteps);
+        Assert.NotNull(burst);
+        Assert.Equal(burst!.Value, exact!.Value);
+        Assert.InRange(ring!.Value.DistanceTo(burst.Value), 0f, 0.5f);
+
+        // Near the closed form: the step's own lead is under one step's travel.
+        float fall = Mathf.Sqrt(2f * height / ProjectilePool.BombGravity);
+        Assert.InRange(burst.Value.DistanceTo((release + (launcher * fall)) with { Y = 0f }), 0f, speed * dt * 1.5f);
+    }
+
     [Fact]
     public void TheShelfSellsTheBomb_AsARackOfOne_AboveTheDearestRocket_AndNoRocketsRollMoves()
     {

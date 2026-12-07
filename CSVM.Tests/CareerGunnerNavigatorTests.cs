@@ -135,9 +135,13 @@ public class CareerGunnerNavigatorTests
         Assert.Equal((0, 0), (loaded.Hands.GunnerSkill, loaded.Hands.NavigatorSkill));
         Assert.Equal(860, loaded.Market.BuyPrice(1000));
 
-        // Roles are written by name, so the members array writes back as it was read.
-        var written = JsonNode.Parse(CareerStore.Serialize(loaded))!["crew"]!["members"]!;
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(OldMembers), written));
+        // Roles are written by name, so every member but the pilot writes back as it was read. The pilot's four skills
+        // convert to the six stats, with its hidden stats, level and points added.
+        var written = JsonNode.Parse(CareerStore.Serialize(loaded))!["crew"]!["members"]!.AsArray();
+        var old = JsonNode.Parse(OldMembers)!.AsArray();
+        Assert.All(new[] { 0, 2, 3, 4 }, i => Assert.True(JsonNode.DeepEquals(old[i], written[i])));
+        Assert.Equal(new[] { 3, 3, 3, 4, 4, 3 }, written[1]!["skills"]!.AsArray().Select(s => (int)s!));
+        Assert.Equal(3, written[1]!["hidden"]!.AsArray().Count);
     }
 
     [Fact]

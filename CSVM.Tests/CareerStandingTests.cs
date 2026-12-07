@@ -120,7 +120,8 @@ public class CareerStandingTests
         {
             // B13: a hated employer's offer may also hide a double-cross.
             Assert.Equal(p.First with { Fee = 0, DoubleCross = false }, p.Second with { Fee = 0, DoubleCross = false });
-            Assert.True(p.Second.Fee < p.First.Fee, $"offer {p.First.Id}: {p.Second.Fee} against {p.First.Fee}");
+            // An air race pays no fee, only its purse.
+            Assert.True(p.Second.Fee < p.First.Fee || p.First.Job == JobType.AirRace, $"offer {p.First.Id}: {p.Second.Fee} against {p.First.Fee}");
         });
     }
 

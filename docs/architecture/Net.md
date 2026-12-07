@@ -388,7 +388,7 @@ result. `CoopPickMessage` is one seat's airframe, `CoopFit`, name, Ready, Left a
 under its round, with its `Local` place at the guest's machine and whether `More` follow. `CoopHangarMessage` is one host hangar plane with its fit, build, name and holding
 seat. Before the opener `CoopSeatFitMessage` gives a seat's fit, `CoopWingmanMessage` the wingman's
 and `CoopPersistMessage` one host persist-log object, a launch's first replacing the lobby's whole
-set; `CoopFilmMessage` names a film. `CoopCareerMessage` is a career's text under its round, width following it: by `CoopCareerKind` a launch's whole spec, the host's sortie draft, a guest's pick, the host's career as last saved (`Saved`, which the lobby keeps as `CareerSaved`, G68), or the host's debrief (`Debrief`, kept as `CareerDebrief` with the round it came under, G69). [Layout](../org/multiplayer-messages.md).
+set; `CoopFilmMessage` names a film. `CoopCareerMessage` is a career's text under its round, width following it: by `CoopCareerKind` a launch's whole spec, the host's sortie draft, a guest's pick, the host's career as last saved (`Saved`, which the lobby keeps as `CareerSaved`, G68), or the host's debrief (`Debrief`, kept as `CareerDebrief` with the round it came under, G69), or a guest's request to change the host's career (`Request`, queued on the host with its peer in arrival order until `TakeCareerRequests`, at most `MaxCareerRequests`, a leaving peer's dropped). `CoopFlowMessage.GuestActions` is the career host's leave for that guest's requests. [Layout](../org/multiplayer-messages.md).
 
 ## src/Net/NetDogfightMessages.cs
 The Multiplayer Lobby's six messages, all reliable and kept in `NetLobby` rather than a session.
@@ -424,7 +424,7 @@ Custom planes on the wire. `NetPlaneBuild` is one plane's airframe, engine, armo
 and paint as the saved record holds them, and `PlaneBuildMessage` carries one: a guest seat's pick under
 `MineAt` its place, or a seat's build at launch. A build on a plane mod keeps its parent in `Airframe` and names the mod's row of the session's `NetModSet` in `ModRow`. `NetPlaneRules` is the host's Allow Custom Planes, Outlaw Components and the
 original's 34-flag outlaw list; `Refuses` and `Enforce` are the original's Ready check, so every end
-judges a plane alike. `CourseBarred` holds the airframes a Stunt Race's course leaves out, read off the course on every end and never sent. `LobbyPlaneRulesMessage` sends the rules. Decode:
+judges a plane alike. Its remake-only `Overweight` refusal takes the caller's price (`CustomPlaneWire.Overweight`, the hangar's economy, which ranks above Net). `CourseBarred` holds the airframes a Stunt Race's course leaves out, read off the course on every end and never sent. `LobbyPlaneRulesMessage` sends the rules. Decode:
 [../org/multiplayer-messages.md](../org/multiplayer-messages.md).
 
 ## src/Net/NetPositionalMessages.cs

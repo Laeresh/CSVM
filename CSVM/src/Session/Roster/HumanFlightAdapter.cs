@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Flight.Ai;
@@ -253,6 +254,7 @@ internal sealed class HumanFlightAdapter
                     planeBuilder.CockpitPanel),
                 Interior = flatBody != null ? planeBuilder.CockpitPanel : planeBuilder.CockpitInterior,
                 Body = flatBody,
+                Eye = planeBuilder.CockpitCameraOffset,
                 Reseat = reseat,
                 Panel = CockpitGauges.Bind(planeBuilder),
                 // A body cockpit lifts its panel, at real scale; the per-plane eye offset still seats the eye.
@@ -323,8 +325,8 @@ internal sealed class HumanFlightAdapter
             // on those pools' own scale; structure stays the def's and the vehicle totals stay
             // the sum over zones. Nothing scales a human rig's pools, so the player never is.
             Damage = stats.DestroyableParts.Count == 0 ? null
-                : custom != null ? Flight.Hangar.CustomPlaneBuild.DamageFor(stats, custom)
-                : PlaneDamage.For(stats),
+                : RemoteCopyEngine(custom != null ? Flight.Hangar.CustomPlaneBuild.DamageFor(stats, custom)
+                    : PlaneDamage.For(stats), stats, flownElsewhere),
             CollideDamageSink = _world.WorldRuntime != null ? _world.WorldRuntime.CollideDamageAt : null,
             GrazeEffectSink = _world.WorldEffects is { } fx ? (name, pt) => fx.PlayEffectAt(name, pt) : null,
             TouchdownDefs = _world.TouchdownDefs,
@@ -422,6 +424,12 @@ internal sealed class HumanFlightAdapter
                 // hidden as its ammo depletes. Uses the same gamez prototype the round flies.
                 controller.Weapons.Ordnance = PylonOrdnance.Build(controller.Weapons.Loadout, _world.Projectiles, controller.Weapons.InfiniteAmmo,
                     controller.Dressing.Stereo, controller.Dressing.Visibility);
+                // A fit carrying the career's bomb shows where a drop now would land.
+                if (controller.Weapons.Loadout.Hardpoints.Any(h => h.Weapon.IsBomb))
+                {
+                    controller.AddChild(new BombRing(controller));
+                }
+
                 if (verbose)
                 {
                     int groups = 0;
@@ -820,6 +828,11 @@ internal sealed class HumanFlightAdapter
         if (paneless)
         {
             controller.SetPilotHudVisible(false);
+            // Heard from outside, as a roster AI aircraft is. The original builds a peer's aeroplane
+            // as a vehicle, and its engine routine runs for every vehicle but the player's.
+            // A bot seat comes only through here, so it carries this one voice and no second.
+            controller.Presentation.EngineAudio = AiEngineAudio.Attach(controller, _world.Sounds,
+                _world.SoundDefs, stats, _world.HumanPositions, _world.VoiceDuck);
         }
 
         // Data-driven crash: a per-player crash AnimRuntime playing the compiled def. Built here,
@@ -858,6 +871,15 @@ internal sealed class HumanFlightAdapter
         WhatSuffix = state.WhatSuffix;
         _aircraft.PaintRng.State = state.PaintRngState;
         _starts = state.Starts;
+    }
+
+    // The original builds another player's plane from the airframe's r* def. A copy flown elsewhere
+    // takes that def's engine zones while it mirrors the owner's pools zone by zone.
+    private static PlaneDamage RemoteCopyEngine(PlaneDamage damage, PlaneStats stats, bool flownElsewhere)
+    {
+        if (flownElsewhere && stats.RemoteEngineZones is { } zones)
+            damage.UseEngineZones(zones);
+        return damage;
     }
 
     /// <summary>Pane <paramref name="pi"/>'s menu-chosen fit, or null to fly the stock one. An

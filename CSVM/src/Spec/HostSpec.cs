@@ -49,11 +49,10 @@ public sealed record HostSpec
     public float? Volume { get; private set; }
 
     /// <summary><c>--sound-range-scale=</c>: the multiplier on every positional sound's <c>RANGE</c>
-    /// radii, read into <see cref="Mech3.SoundFalloff.RangeScale"/>. It is
-    /// <see cref="Mech3.SoundFalloff.ShippedRangeScale"/>, the remake-only rule that gives the
-    /// world emitters the original's reach, when absent; 1 is the data's own radii. A value that is
-    /// not a positive number is ignored with a warning.</summary>
-    public float SoundRangeScale { get; private set; } = Mech3.SoundFalloff.ShippedRangeScale;
+    /// radii, read into <see cref="Mech3.SoundFalloff.RangeScale"/> over config.json's
+    /// <c>sound.rangeScale</c>. Null when absent. A value that is not a positive number is ignored
+    /// with a warning.</summary>
+    public float? SoundRangeScale { get; private set; }
 
     public bool NoVsync { get; private set; }
     public bool Perf { get; private set; }
@@ -202,7 +201,7 @@ public sealed record HostSpec
             }
             else
             {
-                notes.Add(new SessionSpec.Note("core", $"--sound-range-scale={want} is not a positive number, leaving the shipped factor in place"));
+                notes.Add(new SessionSpec.Note("core", $"--sound-range-scale={want} is not a positive number, ignored"));
             }
         }
         else

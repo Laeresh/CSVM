@@ -215,6 +215,9 @@ public sealed partial class ZeppelinRuntime : Node
         index >= 0 && index < _live.Count && GodotObject.IsInstanceValid(_live[index].Host)
             ? _live[index].Host.GlobalPosition : null;
 
+    /// <summary>Metres the hull placed at <paramref name="index"/> stands raised by (<see cref="Raise"/>), 0 for none or an unknown index.</summary>
+    public float LiftAt(int index) => index >= 0 && index < _live.Count ? _live[index].Motion.Lift : 0f;
+
     /// <summary>Instant Action's builder holds a zeppelin it has switched off (F12): the record
     /// stays placed, but motion/broadside/damage poll stop here. CSVM's stand-in for the
     /// original's object-graph teardown, which has no equivalent here, see this module's entry
@@ -323,10 +326,30 @@ public sealed partial class ZeppelinRuntime : Node
         var from = zep.Host.GlobalPosition;
         var follower = new AiNetFollower(net, Rng.NewSystemRandom(Rng.Ai), ArrivalFloorM,
             _trailerTarget?.Invoke(net), observesStopPoints: true);
-        follower.Update(from);
+        follower.Update(from - (Vector3.Up * zep.Motion.Lift));
         zep.Motion.Follower = follower;
         Log.Info("flight", $"zep: '{zep.Def.Node}' onto net '{net.Name}#{net.Id}' by the mission script, seated at node {follower.CurrentIndex} of {net.Nodes.Count} from ({from.X:0},{from.Y:0},{from.Z:0})");
         return true;
+    }
+
+    /// <summary>Lifts the hull <paramref name="node"/> by <paramref name="rise"/> metres before its first step, and every net it
+    /// flies with it (<see cref="ZeppelinMotion.Lift"/>), a later <see cref="SetNet"/>'s too. It draws no random number.</summary>
+    public void Raise(string node, float rise)
+    {
+        if (rise <= 0f || Find(node) is not { } zep)
+        {
+            return;
+        }
+
+        zep.Motion.Lift += rise;
+        zep.Motion.ResumeAt(zep.Motion.Position + (Vector3.Up * rise), zep.Motion.YawRad, zep.Motion.PitchRad);
+        // A guest's replica holds its placed pose until the host's first sample, so it starts from the raised one.
+        if (zep.Replica is { Accepted: 0 })
+        {
+            zep.Replica = new ZeppelinReplica(zep.Motion.Position, zep.Motion.YawRad, zep.Motion.PitchRad);
+        }
+
+        Place(zep.Host, zep.Motion.Position, zep.Motion.YawRad, zep.Motion.PitchRad);
     }
 
     /// <summary>The zeppelin arm of <c>SET_AI_TEAM</c> (<c>FUN_00469e20</c> into the record fan
@@ -997,6 +1020,7 @@ public sealed partial class ZeppelinRuntime : Node
                 // rocketeer's torpedo match all read; a zone node carries no mission-structure
                 // meta, so the registry cannot stamp it and the record's healthy list is the source.
                 inst.Gasbag = true;
+                inst.DiesBelowZero = true;
                 zep.GasbagInstances.Add(inst);
                 // The pool stands on the zone group, but the flagged mission structure is the
                 // state child the entry names (gasbag1/panels), whose own slot is the team the
@@ -1036,6 +1060,7 @@ public sealed partial class ZeppelinRuntime : Node
             var inst = ZonePool(runtime, zep.Host, cannon.Cannon, cannon.Hp, cannon.DestroyAnim);
             if (inst != null)
             {
+                inst.DiesBelowZero = true;
                 zep.CannonZones.Add(new CannonZone(cannon, inst));
             }
         }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text.Json;
 using CSVM.Utils;
 using Godot;
@@ -179,10 +180,10 @@ public sealed class AnimArchive
 }
 
 /// <summary>One node-state activation prerequisite: the node <paramref name="Path"/> names must
-/// read <paramref name="Active"/> for the definition to start. An optional entry counts toward
-/// <see cref="AnimDefinition.PrereqMinToSatisfy"/> and is parsed but not enforced.
-/// <paramref name="Ptr"/> is the leaf's compiled gamez node index, the definition's OWN node of
-/// that name; null on a reader definition.</summary>
+/// read <paramref name="Active"/> for the definition to start. An optional entry that holds counts
+/// toward <see cref="AnimDefinition.PrereqMinToSatisfy"/>. The leaf's compiled gamez node index,
+/// the definition's OWN node of that name, is <paramref name="Ptr"/>; null on a reader
+/// definition.</summary>
 public sealed record AnimNodePrereq(IReadOnlyList<string> Path, bool Active, bool Required, int? Ptr = null);
 
 /// <summary>
@@ -197,6 +198,10 @@ public sealed class AnimDefinition
     /// <summary>The event kind of OBJECT_MOTION_SI_SCRIPT's multi-node <c>ROOT</c>/<c>ALL_NAMES</c>
     /// form, carried as a decoded <c>motions</c> list after <see cref="Parse"/>.</summary>
     public const string AllNamesKind = "ObjectMotionSiScriptAllNames";
+
+    /// <summary>The name the <c>anim+0xd4</c> damage record carries in both front-ends, and the one
+    /// <c>ApplyDamageStages</c> finds it by.</summary>
+    public const string DamageSequenceName = "DAMAGE_SEQUENCE";
 
     public readonly List<AnimSequence> Sequences = new();
 
@@ -226,6 +231,10 @@ public sealed class AnimDefinition
     /// <see cref="PrereqMinToSatisfy"/>).</summary>
     public readonly List<string> PrereqAnims = new();
 
+    /// <summary>The <see cref="PrereqAnims"/> entries marked REQUIRED; the rest are optional and
+    /// count toward <see cref="PrereqMinToSatisfy"/>.</summary>
+    public readonly HashSet<string> RequiredPrereqAnims = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The ACTIVATION_PREREQUISITE node-state form: a node path and the active state it
     /// must read for this definition to start. Compiled as a run of <c>Parent</c> entries closed
     /// by one <c>Object</c> leaf; reader <c>REQUIRED [OBJECT_ACTIVE_LIST [[path...]]]</c>. CM07's
@@ -236,10 +245,10 @@ public sealed class AnimDefinition
     public string? AnimName;              // ANIMATION_NAME, what startanims/CALL_ANIMATION use
     public string? RootName;              // ANIMATION_ROOT_NAME, attach node inside each instance
 
-    /// <summary>ACTIVATION_PREREQUISITE OPTIONS: how many of <see cref="PrereqAnims"/> must have
-    /// run before this definition may activate. 0 when the def authors no prerequisite. The
-    /// zeppelin hull deaths are the shipped carriers (<c>all_pzep_gasbags</c>: 3 of the 6
-    /// <c>finish_pzepgasbag*</c>), which is how F18 finds a zeppelin's authored death def.</summary>
+    /// <summary>ACTIVATION_PREREQUISITE OPTIONS: how many optional entries, animations run or node
+    /// states held, must hold before this definition may activate; 0 asks for none. The zeppelin
+    /// hull deaths carry the anim form (<c>all_pzep_gasbags</c>: 3 of 6 <c>finish_pzepgasbag*</c>),
+    /// and F18 finds a death def by it.</summary>
     public int PrereqMinToSatisfy;
     public bool LocalNodesOnly;
 
@@ -262,12 +271,11 @@ public sealed class AnimDefinition
     public int[] SiScriptIds = Array.Empty<int>();
     public AnimSequence? ResetState;
 
-    /// <summary>The compiled destruction slot, mech3ax's <c>unknown_seq</c> (decode and census:
-    /// docs/formats/destructibles.md). ⚠ Deliberately kept OFF <see cref="Sequences"/> so
-    /// bootstrap and every sequence-walking derivation stay untouched;
-    /// <c>DestructibleDamage.RunDeathSequence</c> is the one dispatcher. Null on reader-sourced
-    /// defs.</summary>
-    public AnimSequence? DeathSlot;
+    /// <summary>RESET_TIME, seconds: what the def does when it ends. Negative (-1, the default and the
+    /// compiled <c>null</c>) tears it down at once with no <see cref="ResetState"/>. Zero or more
+    /// applies the reset that long after the end, then tears it down. Decode: docs/org/sequences.md,
+    /// "What a definition does when it ends".</summary>
+    public float ResetTime = -1f;
 
     public string SourceFile = "";
     /// <summary>The archive this def came from, and therefore the pool
@@ -278,12 +286,19 @@ public sealed class AnimDefinition
     private const int AllNamesRecordSize = 76;
     private const int AllNamesHeaderSize = 12;
 
+    private AnimSequence? _damageSequence;
+
     public bool OnStartup => Activation.Equals("OnStartup", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Any def carrying HEALTH &gt; 0 is a destructible world object, this is the whole
     /// test (docs/formats/destructibles.md). <see cref="Activation"/> then says what may damage it
     /// (<c>WeaponHit</c> vs <c>WeaponOrCollideHit</c>).</summary>
     public bool Destructible => Health > 0f;
+
+    /// <summary>The original's sequence array (<c>anim+0xcc</c>) in index order: every sequence but
+    /// the damage record <see cref="AddDamageSequence"/> appended.</summary>
+    public IEnumerable<AnimSequence> ArraySequences =>
+        Sequences.Where(s => !ReferenceEquals(s, _damageSequence));
 
     public static AnimDefinition Parse(AnimData d, string sourceFile)
     {
@@ -295,6 +310,7 @@ public sealed class AnimDefinition
             LocalNodesOnly = d.Bool("local_nodes_only"),
             Activation = d.Str("activation") ?? "OnCall",
             Health = d.Num("health") ?? 0f,
+            ResetTime = d.Num("reset_time") ?? -1f,
             SourceFile = sourceFile,
         };
         // execution is a one-key union: "None" (a bare string) or {ByRange: {min, max}}.
@@ -328,8 +344,12 @@ public sealed class AnimDefinition
         var path = new List<string>();
         foreach (var prereq in d.Objects("activ_prereqs"))
         {
-            if (prereq.Obj("Animation")?.Str("name") is { } prereqName)
+            if (prereq.Obj("Animation") is { } anim && anim.Str("name") is { } prereqName)
+            {
                 def.PrereqAnims.Add(prereqName);
+                if (anim.Bool("required"))
+                    def.RequiredPrereqAnims.Add(prereqName);
+            }
             else if (prereq.Obj("Parent")?.Str("name") is { } parentName)
                 path.Add(parentName);
             else if (prereq.Obj("Object") is { } leaf && leaf.Str("name") is { } leafName)
@@ -345,19 +365,70 @@ public sealed class AnimDefinition
         }
         if (d.Obj("reset_state") is { } reset)
             def.ResetState = AnimSequence.Parse(reset);
-        foreach (var seq in d.Objects("sequences"))
+        // ⚠ The extraction mislabels by order. With `unknown_seq` present, `sequences` opens with the
+        // +0xd4 damage record and `unknown_seq` is the array's last sequence. Decode:
+        // docs/org/sequences.md, "The index is the authored ordinal".
+        var listed = new List<AnimData>(d.Objects("sequences"));
+        AnimSequence? damage = null;
+        if (d.Obj("unknown_seq") is { } last && listed.Count > 0)
+        {
+            damage = AnimSequence.Parse(listed[0]);
+            listed.RemoveAt(0);
+            if (damage.Name != DamageSequenceName)
+                Log.Warn("anim", $"anim def '{def.AnimName ?? def.Name}': the record before the array is named '{damage.Name}', not {DamageSequenceName}; read as the damage record");
+            listed.Add(last);
+        }
+        foreach (var seq in listed)
             def.Sequences.Add(AnimSequence.Parse(seq));
         foreach (var seq in def.Sequences)
             foreach (var ev in seq.Events)
                 ExpandAllNamesScript(ev, def.NodeList);
-        // The slot's authored name is empty; give the debugger timeline a recognizable lane.
-        if (d.Obj("unknown_seq") is { } slot
-            && AnimSequence.Parse(slot) is { Events.Count: > 0 } death)
-        {
-            death.Name = "destruction_slot";
-            def.DeathSlot = death;
-        }
+        if (damage != null)
+            def.AddDamageSequence(damage);
+        MarkStopsWithCaller(def, new List<AnimData>(d.Objects("anim_refs")));
         return def;
+    }
+
+    /// <summary>Whether a squared distance lies in the <c>EXECUTION_BY_RANGE</c> band: min
+    /// inclusive, max exclusive, the original's own comparison (docs/org/sequences.md, "The band
+    /// gate").</summary>
+    public bool InBand(float distanceSquared) => distanceSquared >= RangeMin && distanceSquared < RangeMax;
+
+    /// <summary>Every event the definition authors: its sequences and its RESET_STATE.</summary>
+    public IEnumerable<AnimEvent> AllEvents()
+    {
+        foreach (var seq in new List<AnimSequence?>(Sequences) { ResetState })
+        {
+            foreach (var ev in seq?.Events ?? new List<AnimEvent>())
+                yield return ev;
+        }
+    }
+
+    /// <summary>Appends the <c>DAMAGE_SEQUENCE</c> record, found by name. The original keeps it at
+    /// <c>anim+0xd4</c>, stepped by the damage handler alone. Marking it ON_CALL keeps a start from
+    /// running it (docs/org/sequences.md).</summary>
+    internal void AddDamageSequence(AnimSequence damage)
+    {
+        damage.Name = DamageSequenceName;
+        damage.OnCallOnly = true;
+        Sequences.Add(damage);
+        _damageSequence = damage;
+    }
+
+    // The extraction splits a call's slot index by the wait flag, -1 being no slot. A LOCAL_NAME
+    // entry is extracted as a CallObjectConnector.
+    private static void MarkStopsWithCaller(AnimDefinition def, List<AnimData> refs)
+    {
+        if (refs.Count == 0)
+            return;
+        foreach (var ev in def.AllEvents())
+        {
+            if (ev.Kind != "CallAnimation"
+                || (ev.Data.Num("wait_for_completion") ?? ev.Data.Num("wait_for_raw")) is not { } slot
+                || slot < 0 || slot >= refs.Count)
+                continue;
+            ev.StopsWithCaller = refs[(int)slot].Has("CallObjectConnector");
+        }
     }
 
     // The ROOT/ALL_NAMES form of OBJECT_MOTION_SI_SCRIPT (the skeletal person and ladder
@@ -449,10 +520,10 @@ public sealed class AnimEvent
     /// wait.</summary>
     public bool WaitsForCompletion;
 
-    /// <summary>Whether a <c>CALL_ANIMATION</c> owns a call-table slot, the only place the original
-    /// records its callee for a later stop to reach (docs/org/sequences.md, "Stopping a caller").
-    /// A reader event carries no slot index and keeps the default.</summary>
-    public bool HasCallSlot = true;
+    /// <summary>Whether a <c>CALL_ANIMATION</c>'s callee ends with its caller. Its call-table entry
+    /// carries a LOCAL_NAME, which the original's teardown tests (docs/org/sequences.md,
+    /// "Stopping a caller").</summary>
+    public bool StopsWithCaller;
     public AnimData Data = AnimData.Empty;
 
     public static AnimEvent? Parse(AnimData d)
@@ -486,8 +557,6 @@ public sealed class AnimEvent
             ev.StartTime = start.Num("time") ?? 0f;
         }
         ev.WaitsForCompletion = ev.Kind == "CallAnimation" && ev.Data.Has("wait_for_completion");
-        // The slot index is one field the extraction splits by the wait flag; -1 is no slot.
-        ev.HasCallSlot = ev.Data.Num("wait_for_completion") is >= 0f || ev.Data.Has("wait_for_raw");
         return ev;
     }
 

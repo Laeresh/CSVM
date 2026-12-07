@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Godot;
@@ -32,8 +33,10 @@ public sealed class PlaneRig
 
     private static readonly HashSet<string> SectionKeys = new(StringComparer.Ordinal)
     {
-        "markers", "props", "surfaces", "flares", "cockpit",
+        "markers", "props", "surfaces", "flares", "cockpit", "tint",
     };
+
+    private static readonly HashSet<string> TintKeys = new(StringComparer.Ordinal) { "mask", "detail", "materials" };
 
     private static readonly HashSet<string> CockpitKeys = new(StringComparer.Ordinal) { "from", "hide", "gauges" };
 
@@ -60,9 +63,11 @@ public sealed class PlaneRig
         List<RigSurface> surfaces,
         string? leftFlare,
         string? rightFlare,
-        RigCockpit? cockpit)
+        RigCockpit? cockpit,
+        RigTint? tint)
     {
         SourceName = sourceName;
+        Tint = tint;
         Markers = markers;
         Props = props;
         Surfaces = surfaces;
@@ -89,6 +94,9 @@ public sealed class PlaneRig
 
     /// <summary>The <c>cockpit</c> section, or null where the airframe keeps <c>cockpit1</c> as built.</summary>
     public RigCockpit? Cockpit { get; }
+
+    /// <summary>The <c>tint</c> section, or null where the airframe takes no tint (<see cref="AirframeLivery"/>).</summary>
+    public RigTint? Tint { get; }
 
     /// <summary>Reads and validates <paramref name="path"/>; the path names every error.</summary>
     public static PlaneRig Load(string path) => Parse(File.ReadAllText(path), path);
@@ -160,8 +168,32 @@ public sealed class PlaneRig
             }
 
             RigCockpit? cockpit = root.TryGetProperty("cockpit", out var c) ? ReadCockpit(c, sourceName) : null;
-            return new PlaneRig(sourceName, markers, props, surfaces, left, right, cockpit);
+            RigTint? tint = root.TryGetProperty("tint", out var t) ? ReadTint(t, sourceName) : null;
+            return new PlaneRig(sourceName, markers, props, surfaces, left, right, cockpit, tint);
         }
+    }
+
+    // The same block as a plane mod's plane.json tint; the files are checked where the pack reads them.
+    private static RigTint ReadTint(JsonElement section, string source)
+    {
+        if (section.ValueKind != JsonValueKind.Object)
+        {
+            throw Fail(source, "tint", "not a JSON object");
+        }
+
+        CheckKeys(section, TintKeys, source, "tint");
+        string Png(string key) => RequiredString(section, key, source, "tint") is var path && path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            ? path
+            : throw Fail(source, "tint." + key, "not a .png path");
+        string mask = Png("mask");
+        string detail = Png("detail");
+        if (!section.TryGetProperty("materials", out var m) || m.ValueKind != JsonValueKind.Array || m.GetArrayLength() == 0
+            || m.EnumerateArray().Any(e => e.ValueKind != JsonValueKind.String || string.IsNullOrEmpty(e.GetString())))
+        {
+            throw Fail(source, "tint.materials", "not a non-empty list of material names");
+        }
+
+        return new RigTint(mask, detail, m.EnumerateArray().Select(e => e.GetString()!).ToList());
     }
 
     // A hide list needs body mode: without it the pilot sits in cockpit1, which draws none of the
@@ -487,6 +519,10 @@ public sealed record RigCockpit(bool FromBody, IReadOnlyList<string> Hide, IRead
 /// That is how <c>Node3D.RotationDegrees</c> reads them. A null field keeps the assembly's own value in
 /// that frame.</summary>
 public sealed record RigGaugePose(Vector3 Position, Vector3? RotationDeg, float? Scale);
+
+/// <summary>The <c>tint</c> section: the mask and detail PNGs' paths relative to the airframe's folder,
+/// and the material names they tint (<see cref="ModTint"/>). A plane mod's tint takes the same form.</summary>
+public sealed record RigTint(string Mask, string Detail, IReadOnlyList<string> Materials);
 
 /// <summary>One control-surface override. <see cref="Side"/> is null only on a rudder; the hinge
 /// fields are null where the original's hinge parent group and node-local axis stand.</summary>

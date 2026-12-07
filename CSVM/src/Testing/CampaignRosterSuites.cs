@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight.Ai;
@@ -136,7 +137,8 @@ internal static class CampaignRosterSuites
         + "fork puts an escort "
         + "on the netless wingman_1 (leader: the player rig) and on wingman_2/3 (leaders: the "
         + "devastator blocks) and a patrol net on every netted block with no block carrying "
-        + "both, the deactivated blocks are inert, the four taxiPath vehicles are placed frozen, "
+        + "both, the deactivated blocks are inert, the four taxiPath vehicles are placed frozen "
+        + "and a co-op grid keeps clear of them where their paths seat them, "
         + "a net's authored 700 m return radius reaches its block under the min_ai_active_dist "
         + "floor, and over a two-minute flown run wingman_1 holds the scripted player inside "
         + "the wingman-station leash")]
@@ -251,7 +253,7 @@ internal static class CampaignRosterSuites
                 ctx.Same(expectedRoster, roster.Count,
                     $"every other enabled non-player roster block has a rig");
                 CheckFork(ctx, roster, player, report);
-                CheckPaths(ctx, director, report);
+                CheckPaths(ctx, director, roster, missionZrdr, name => world.Runtime.FindNodes(name), report);
                 CheckVolumes(ctx, roster, skills, report);
                 FlyEscort(ctx, roster, player, rigs, live, director, report);
             }
@@ -1305,8 +1307,25 @@ internal static class CampaignRosterSuites
     }
 
     // The four taxi-path vehicles are placed, frozen on their authored paths in the built world.
-    private static void CheckPaths(TestContext ctx, CampaignDirector director, StringBuilder report)
+    // A co-op grid's keep-clear list holds each where the path seated it.
+    private static void CheckPaths(TestContext ctx, CampaignDirector director,
+        IReadOnlyDictionary<string, FlightController> roster, ZrdrSet missionZrdr,
+        Func<string, IReadOnlyList<Node3D>> findNodes, StringBuilder report)
     {
+        var starts = CampaignRosterPlan.AircraftStarts(ctx.Zrdr, ctx.ChapterZrdr(RosterChapter), missionZrdr, findNodes);
+        foreach (string name in new[] { "blakepeace_2_3", "blakepeace_2_4", "blakepeace_2_5", "blakepeace_2_6" })
+        {
+            if (roster.TryGetValue(name, out var rig))
+            {
+                float nearest = starts.Count == 0 ? float.MaxValue : starts.Min(s => s.DistanceTo(rig.WorldPosition));
+                ctx.Check(nearest < 0.5f, $"the grid keeps clear of {name} where its path seats it: nearest listed start {nearest:0.0} m off");
+            }
+            else
+            {
+                ctx.Check(false, $"{name} is spawned");
+            }
+        }
+
         var paths = director.Paths;
         ctx.Check(paths != null, $"the roster build created the scripted-path registry");
         if (paths == null)

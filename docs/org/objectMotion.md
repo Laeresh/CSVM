@@ -401,7 +401,7 @@ change, which the original never does.
 ## What the install actually authors
 
 Re-derived over all 8 chapters' `cam_anim`, walking **both** `sequences` and `unknown_seq`, the
-compiled destruction slot a real kill dispatches (the retired
+array's last sequence, which a real kill runs (the retired
 `git show analysis-archive:analysis/object-motion-flags/census.py`).
 
 **3,066** `ObjectMotion` events, of which **1,983** are ballistic and **1,640** carry a `gravity`

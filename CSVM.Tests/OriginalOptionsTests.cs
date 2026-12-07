@@ -176,6 +176,10 @@ public class OriginalOptionsTests
         Assert.Equal(OriginalGameOptionsPage.ReduceFlashingKey, host.FocusedKey);
         Accept(host);
 
+        // The remake-only Head Tracking, OFF while nothing is saved.
+        Down(host);
+        Assert.Equal(OriginalGameOptionsPage.HeadTrackingKey, host.FocusedKey);
+
         // The remake-only Modding Folder row, Off while nothing is saved and nothing is offered.
         Down(host);
         Assert.Equal(OriginalGameOptionsPage.ModFolderKey, host.FocusedKey);
@@ -396,7 +400,7 @@ public class OriginalOptionsTests
 
         Down(host);
         StepX(host, -1);
-        Assert.Equal(45, host.Module.Audio.MusicChoice);
+        Assert.Equal(AudioMix.DefaultMusic - SliderControl.KeyStep, host.Module.Audio.MusicChoice);
         Down(host);
         Down(host);
         Down(host);
@@ -533,9 +537,13 @@ public class OriginalOptionsTests
         Assert.Equal(130f, masterSlot.X);
         var masterThumb = board.Pictures.Single(p => p.Art.Name == "PP_B_Slider.png" && p.Y == 267f);
         Assert.Equal(258f, masterThumb.X);
-        // The music row stands at the shipped default of 50, which is half a run along its slot.
+        // The music row stands at its shipped default, that fraction of the 128-pixel run along its
+        // slot. The Master thumb crosses the same run from 130 to 258.
         Assert.Equal(130f, board.Pictures.Single(p => p.Art.Name == "PP_B_SliderSlot.png" && p.Y == 336f).X);
-        Assert.Equal(194f, board.Pictures.Single(p => p.Art.Name == "PP_B_Slider.png" && p.Y == 327f).X);
+        Assert.Equal(
+            130f + (128f * AudioMix.DefaultMusic / AudioMix.MaxLevel),
+            board.Pictures.Single(p => p.Art.Name == "PP_B_Slider.png" && p.Y == 327f).X,
+            2);
     }
 
     /// <summary>The VIDEO page opens on the saved words with its first row focused. The checkbox
@@ -1097,7 +1105,7 @@ public class OriginalOptionsTests
                 OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.SpyglassScaleKey,
                 OriginalGameOptionsPage.BracketScaleKey,
                 OriginalGameOptionsPage.KeepCameraZoomKey, OriginalGameOptionsPage.FlagMarksKey, OriginalGameOptionsPage.ReduceFlashingKey,
-                OriginalGameOptionsPage.ModFolderKey,
+                OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.ModFolderKey,
                 OriginalGameOptionsPage.AcceptKey, OriginalGameOptionsPage.CancelKey,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.UpSuffix,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.DownSuffix,
@@ -1761,7 +1769,7 @@ public class OriginalOptionsTests
                 OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.SpyglassScaleKey,
                 OriginalGameOptionsPage.BracketScaleKey,
                 OriginalGameOptionsPage.KeepCameraZoomKey, OriginalGameOptionsPage.FlagMarksKey, OriginalGameOptionsPage.ReduceFlashingKey,
-                OriginalGameOptionsPage.ModFolderKey,
+                OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.ModFolderKey,
                 OriginalGameOptionsPage.AcceptKey, OriginalGameOptionsPage.CancelKey,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.UpSuffix,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.DownSuffix,

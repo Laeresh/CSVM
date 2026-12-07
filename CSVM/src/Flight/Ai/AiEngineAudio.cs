@@ -38,7 +38,7 @@ public sealed partial class AiEngineAudio : Node3D
     private float _engineGain;     // the linear gain Update last wrote to the engine slot
     private AudioStreamPlayer3D? _engine, _whine, _nitro;
     private AudioStream? _engineStream, _damagedStream;
-    private float _engineVol = 1f, _damagedVol = 1f, _whineVol = 1f, _nitroVol = 1f;
+    private SoundDef? _engineDef, _damagedDef, _whineDef, _nitroDef;
     private float _nitroKeyedS;    // s the keyed nitro loop has left before it expires
     private EngineSlotPhase _phase;
     private float _enginePitchMul = 1f;
@@ -88,18 +88,18 @@ public sealed partial class AiEngineAudio : Node3D
     {
         _stats = stats;
         _defs = defs;
-        _engine = MakeLoop(archive, defs, stats.EngineSound, out _engineVol);
+        _engine = MakeLoop(archive, defs, stats.EngineSound, out _engineDef);
         _engineStream = _engine?.Stream;
         // The slot opens on the plain definition, and only a swap re-reads this below.
         _enginePitchable = EngineAudioCurves.SlotIsPitched(defs, stats.EngineSound);
         // No player of its own: this stream replaces the engine's on the one slot.
         if (stats.DamagedEngineSound is { } damagedName)
-            _damagedStream = LoadStream(archive, defs, damagedName, out _damagedVol);
+            _damagedStream = LoadStream(archive, defs, damagedName, out _damagedDef);
         if (stats.WhineSound is { } whineName)
         {
-            _whine = MakeLoop(archive, defs, whineName, out _whineVol);
+            _whine = MakeLoop(archive, defs, whineName, out _whineDef);
         }
-        _nitro = MakeLoop(archive, defs, NitroSound, out _nitroVol);
+        _nitro = MakeLoop(archive, defs, NitroSound, out _nitroDef);
         // The build half of the headless observable (WorldSounds.Debug's precedent), which with the
         // cull transitions below separates the two silences: a slot logged `unresolved` here never
         // had a stream, one logged `ok` and later `culled` is silent by distance alone.
@@ -143,14 +143,16 @@ public sealed partial class AiEngineAudio : Node3D
             var (pitch, volume) = EngineAudioCurves.Engine(
                 _stats, drive, _enginePitchMul, _enginePitchable);
             engineCurve = volume;
-            _engineGain = volume * (_phase == EngineSlotPhase.Damaged ? _damagedVol : _engineVol) * duck;
-            UpdateLoop(_engine!, _engineGain, pitch);
+            // The slot's level and radii are the definition on it, the damaged one after a swap.
+            var def = _phase == EngineSlotPhase.Damaged ? _damagedDef : _engineDef;
+            _engineGain = volume * (def?.Volume ?? 1f) * duck;
+            UpdateLoop(_engine!, def, _engineGain, pitch);
         }
         if (_whine != null)
         {
             var (pitch, volume) = EngineAudioCurves.Whine(_stats, speedFrac);
             whineCurve = volume;
-            UpdateLoop(_whine, volume * _whineVol * duck, pitch);
+            UpdateLoop(_whine, _whineDef, volume * _whineDef!.Volume * duck, pitch);
         }
         // Every aircraft steps it, as the original's per-vehicle routine does. There too a culled
         // or Out aircraft returns before its step.
@@ -172,7 +174,7 @@ public sealed partial class AiEngineAudio : Node3D
         if (_nitro == null)
             return;
         if (_nitroKeyedS > 0f)
-            UpdateLoop(_nitro, _nitroVol, 1f);
+            UpdateLoop(_nitro, _nitroDef, _nitroDef!.Volume, 1f);
         else if (_nitro.Playing)
             _nitro.Stop();
     }
@@ -187,15 +189,35 @@ public sealed partial class AiEngineAudio : Node3D
         _nitroKeyedS = 0f;
     }
 
+    /// <summary>A loop's level in decibels at <paramref name="distance"/> from the nearest listener,
+    /// on <see cref="SoundFalloff"/>'s law at <paramref name="rangeScale"/>. The volume is the
+    /// definition's VOLUME times the slot's curve and duck. A definition without the
+    /// 3D flag takes no distance term, as a world emitter does (docs/formats/sounds.md).</summary>
+    internal static float LoopGainDb(SoundDef def, float distance, float volume, float rangeScale) =>
+        def.Is3D
+            ? SoundFalloff.GainDb(distance, def.RangeMin, def.RangeMax, volume, rangeScale)
+            : SoundFalloff.VolumeDb(volume);
+
     // One slot's line in the build log: the definition this airframe names, and whether a stream
     // came back for it. "none" is the airframe naming no definition at all, which is what every
     // shipped whine slot reads.
     private static string SlotState(string? sndName, bool resolved) =>
         sndName == null ? "none" : $"{sndName}({(resolved ? "ok" : "unresolved")})";
 
-    private static void UpdateLoop(AudioStreamPlayer3D player, float volume, float pitch)
+    private static AudioStream? LoadStream(SoundArchive archive,
+        IReadOnlyDictionary<string, SoundDef> defs, string sndName, out SoundDef? def)
     {
-        if (volume <= 0.002f)
+        if (!defs.TryGetValue(sndName, out def))
+        {
+            Log.Warn("sound", $"sound def not found in sounds.json: {sndName}");
+            return null;
+        }
+        return archive.Find(def.WavName, def.Looped);
+    }
+
+    private void UpdateLoop(AudioStreamPlayer3D player, SoundDef? def, float volume, float pitch)
+    {
+        if (volume <= 0.002f || def == null)
         {
             if (player.Playing)
                 player.Stop();
@@ -204,20 +226,8 @@ public sealed partial class AiEngineAudio : Node3D
         if (!player.Playing)
             player.Play();
         player.PitchScale = pitch;
-        player.VolumeDb = Mathf.LinearToDb(volume);
-    }
-
-    private static AudioStream? LoadStream(SoundArchive archive,
-        IReadOnlyDictionary<string, SoundDef> defs, string sndName, out float baseVolume)
-    {
-        baseVolume = 1f;
-        if (!defs.TryGetValue(sndName, out var def))
-        {
-            Log.Warn("sound", $"sound def not found in sounds.json: {sndName}");
-            return null;
-        }
-        baseVolume = def.Volume;
-        return archive.Find(def.WavName, def.Looped);
+        float dist = Mathf.Sqrt(AudioListeners.NearestDistanceSq(this, Listeners));
+        player.VolumeDb = LoopGainDb(def, dist, volume, SoundFalloff.RangeScale);
     }
 
     // Which aircraft every line here is about: the controller this component hangs under, whose
@@ -270,25 +280,23 @@ public sealed partial class AiEngineAudio : Node3D
         Log.Debug("sound", $"ai engine {Aircraft()} slot 0 -> {name} pitchMul={_enginePitchMul:0.000} pitched={_enginePitchable}");
     }
 
-    // RANGE is [full-volume distance, audible distance], mapped onto Godot's inverse-distance curve
-    // the way WorldSounds maps every other 3D emitter, an approximation of the original's roll-off,
-    // and TUNE for the same reason it is there.
+    // ⚠ Do not restore an engine attenuation model or a MaxDistance. UpdateLoop levels the slot by
+    // SoundFalloff, the law every other positional path runs.
     private AudioStreamPlayer3D? MakeLoop(SoundArchive archive,
-        IReadOnlyDictionary<string, SoundDef> defs, string sndName, out float baseVolume)
+        IReadOnlyDictionary<string, SoundDef> defs, string sndName, out SoundDef? def)
     {
-        var stream = LoadStream(archive, defs, sndName, out baseVolume);
-        if (stream == null || !defs.TryGetValue(sndName, out var def))
+        var stream = LoadStream(archive, defs, sndName, out def);
+        if (stream == null || def == null)
         {
             return null;
         }
         var player = new AudioStreamPlayer3D
         {
             Stream = stream,
-            UnitSize = def.RangeMin,
-            MaxDistance = def.RangeMax,
-            VolumeDb = -60f,
-            AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance,
+            VolumeDb = SoundFalloff.FloorDb,
+            AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled,
             Bus = AudioBuses.Effects,
+            PanningStrength = def.Is3D ? 1f : 0f,
         };
         AddChild(player);
         return player;

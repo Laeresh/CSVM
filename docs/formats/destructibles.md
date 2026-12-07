@@ -121,7 +121,7 @@ The two are different sequences with different jobs:
   node swap (`OBJECT_ACTIVE_STATE healthy INACTIVE` + `destroyed ACTIVE`), followed by debris
   and effect calls.
 
-The structurally distinct `unknown_seq` destruction slot carries **2,360 `CallAnimation`
+The extraction's `unknown_seq`, the array's last sequence (below), carries **2,360 `CallAnimation`
 events to 30 names**. The live world-effects runtime handles 2,196 of them through eight names
 once its transitive call closure is counted: `large_30sec_fire` (1,035),
 `great_balls_of_fire` (432), `large_fireball` (307), `large_black_smokeball` (288),
@@ -132,22 +132,22 @@ remain on the world runtime rather than be relocated as effect templates. The ex
 classification and per-target shapes are in the retired `analysis/death-effect-closure/`
 (`git show analysis-archive:analysis/death-effect-closure/FINDINGS.md`).
 
-**`unknown_seq` is not the death sequence.** The compiled def carries one structurally-distinct
-trailing sequence slot the model (`AnimZbd.cs`) carries as `unknown_seq` (see
-[anim-definitions.md](anim-definitions.md) for the container detail); it is non-null on 1,544
-defs, all of them `health > 0`. It holds destruction-time content, but *which* sequence lands
-there varies, for the water tower it is the second puffer sequence (`h2twr_puffer2`), while the
-actual death swap `destroy_h2twr` sits in the regular `sequences` array. Do not treat
-`unknown_seq` as a reliable pointer to the death swap.
+**`unknown_seq` is an extraction artefact, not a record of its own.** The compiled archive stores
+a destructible's `DAMAGE_SEQUENCE` record (`anim+0xd4`) before its sequence array, and the
+extraction reads the array first, so its `sequences[0]` is the damage record and its
+`unknown_seq` is the array's last sequence (decode and census:
+[`../org/sequences.md`](../org/sequences.md), "The index is the authored ordinal"). It is non-null
+on 1,544 defs, all of them `health > 0` and `WeaponHit`. Which sequence is last varies: for the
+water tower it is the second puffer sequence (`h2twr_puffer2`, ON_CALL, which `destroy_h2twr`
+calls), and for CM18's `cg1zmaingun5` it is the whole death, `destroy_maingun`.
 
-**The slot is loaded and dispatched at death.** `CompiledAnim` parses it
-into `AnimDefinition.DeathSlot`, deliberately OFF `Sequences`, so bootstrap and the
-sequence-walking derivations never see it, and `DestructibleDamage.RunDeathSequence` runs it as an
-extra runner on the death's own instance. Across all 12,693 compiled defs:
-every non-empty slot sits on a `health > 0` destructible (none elsewhere), and 1,429 of the
-1,430 mission-archive slots dispatch calls no listed sequence reaches, this block is where
-~all of `large_30sec_fire`'s 1,035 death calls live, so before it dispatched, the game's
-most-called death fire never played from a compiled death site at all.
+**The death runs the array, and the array includes that last sequence.** `AnimDefinition.Parse`
+restores the loader's order, so the death's `Start` runs the last sequence when it is Initial (1,409
+defs) and a `CALL_SEQUENCE` reaches it when it is ON_CALL (135). This is where ~all of
+`large_30sec_fire`'s 1,035 death calls live; dropped, the game's most-called death fire never plays
+from a compiled death site at all. The `DAMAGE_SEQUENCE` record is not part of the start: the
+original steps it from the damage handler once per hit, the lethal one included, and never from a
+kill by `CALL_ANIMATION`.
 
 ## Starting destroyed
 
@@ -168,8 +168,8 @@ stands rather than what has fallen. A sweep of every def in all eight chapters' 
 finds `dbase` switched ON in a `RESET_STATE` for three defs only: the two 8-inch cannons
 (`8igun01` in C3, `8igun99` in C4, the mansion gun), where the node is the concrete plinth a live
 gun stands on beside `healthy` ACTIVE, and C3's `susp_bridge`, whose baseline names no
-healthy-role node at all. Every other `dbase` activation in the install is in a sequence or a
-death slot, across 128 sequences. Three of those families carry no other destroyed-role switch in
+healthy-role node at all. Every other `dbase` activation in the install is in a sequence, across
+128 sequences. Three of those families carry no other destroyed-role switch in
 the block (`litemast*`, `sboxes*`, `tugandbarge0*`), so the `dbase` rule cannot be dropped, only
 kept out of the baseline. The one sequence-side activation that is not a death is the Barracuda's
 `sub_movement`, which raises `dbase` with the hull as the submarine surfaces; it carries no
@@ -180,8 +180,8 @@ suite asserts both cannons boot standing, and `called-death-chain` asserts the b
 wreck that clears itself away switches its own destroyed-role nodes back off as a late step of
 dying, and `dbase` is a destroyed-role name here, so taking those events for a repair hands a
 killed pool full HP back after the visible death has played. The death chain that reading covers
-is `DestructibleDamage.OwnDeathSequencesOf`: the def's non-ON_CALL sequences, its compiled destruction
-slot, and the ON_CALL sequences those two reach through `CALL_SEQUENCE`. A sweep of the 2,603 defs
+is `DestructibleDamage.OwnDeathSequencesOf`: the def's non-ON_CALL sequences and the ON_CALL
+sequences those reach through `CALL_SEQUENCE`. A sweep of the 2,603 defs
 carrying `HEALTH` across all eight chapters' mission programs (a def with no pool has nothing to
 revive, which leaves the aircraft crash defs out of scope) finds fifteen whose death chain authors
 a revival-shaped `OBJECT_ACTIVE_STATE`, all of them a wreck removing itself: the Barracuda
@@ -193,7 +193,7 @@ hull has settled; C1/M05's nine lifesavers (`lifesaver11` to `lifesaver33`) swit
 `destroy_craft` ending on a `CALL_SEQUENCE` into the ON_CALL `randomdestseq`, one of whose two
 even-odds branches drops `destroyed` as the wreck tumbles under gravity. That last one is the only
 def of the fifteen whose switch sits in a called sequence rather than in its own non-ON_CALL
-sequences or its destruction slot. No def in the install authors a genuine
+sequences. No def in the install authors a genuine
 repair there, so a revival can only arrive from a `RESET_STATE`, another def's script, or an
 ON_CALL sequence the def's own death chain never calls. Regression: the `death-not-a-revival`
 suite.
@@ -442,7 +442,7 @@ for. A set piece's landmark (the viaduct, tunnel and dam pieces, `GeneratedModel
 
 The effect names are each model's one `ModelEffects` record: `sputter_black_smoke_obj` and
 `sputter_fire_smoke_obj` for the stages; for a building the mineshack's burst (`large_fireball`,
-`great_balls_of_fire`, `large_black_smokeball`), for a tent or crate `small_fireball` and
+`great_balls_of_fire`, `large_black_smokeball`), for a tent, crate or flak battery `small_fireball` and
 `large_black_smokeball`. Every one is a world-effects name (`EffectCatalogue.EffectAnimNames`) and
 ships in every chapter's `cam_anim`, so a model's effects resolve whichever chapter a biome borrows.
 
@@ -497,6 +497,7 @@ Hit points follow the comparable chapter destructible's `HEALTH`:
 |---|---|---|
 | crate | 5 | C1 `crate01`..`crate12` |
 | crate_stack | 10 | two crates (TUNE) |
+| flak_battery | 30 | C1 `aagun32`, C3 `aagun01`, C4 `aagun95` (`destroy_aagun*`'s `health`) |
 | tent_wall, tent_bell | 15 | C2/C3 `grasshut` |
 | windmill | 12 | C1 `ap_radiotwr`, a lattice tower |
 | grain_bin | 20 | C4 `mineshack`, `shaft`, `sluice` |
@@ -517,7 +518,7 @@ Hit points follow the comparable chapter destructible's `HEALTH`:
 | springhouse, wagon_shed, camp_stable, log_loader, log_car, radio_mast, fuel_dump | 20 | (TUNE); the fuel dump a building's burst and a 25 m blast of 20 |
 | corn_crib, chicken_house, log_deck, lumber_stacks, lookout, still | 15 | (TUNE); the still a 12 m blast of 10 |
 | pump_trough, fence_split, fence_wire | 5 | as a crate (TUNE) |
-| flak_battery | 30 | C1 `aagun**` (`turrets\aa_gun.zrd`); ammunition cooking off. Its gun site takes the chapter AA gunner, and the copy's names are indexed without the pool of the chapter definition its name matches |
+| flak_pit | 30 | C1 `aagun**` (`turrets\aa_gun.zrd`); ammunition cooking off. Its gun site takes the chapter AA gunner, and the copy's names are indexed without the pool of the chapter definition its name matches |
 | dump_stack, dump_tarp, dump_drums | 10, 15, 15 | the Plains crate_stack, tent_wall and tent_bell they stand in for; the stack a 20 m blast of 12 |
 
 Two things no chapter definition authors are done in code on the definition's death

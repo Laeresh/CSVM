@@ -6,7 +6,7 @@ using Xunit;
 namespace CSVM.Tests;
 
 /// <summary>
-/// The flat interior mount and a body cockpit's pose arithmetic. An interior-frame transform is carried
+/// The interior mount and a body cockpit's pose arithmetic. An interior-frame transform is carried
 /// into the plane frame (<see cref="PlaneBuilder.InteriorToPlane"/>) and back. A rig pose is laid over
 /// it (<see cref="CockpitTransplant.Posed"/>), each absent field keeping the original's apparent value.
 /// Inside <c>cockpit1</c> the same pose is read in interior units (<see cref="CockpitTransplant.PosedUnder"/>).
@@ -21,23 +21,23 @@ public class CockpitTransplantTests
         new(Basis.FromEuler(new Vector3(-0.352f, 0f, 0f), EulerOrder.Yxz), new Vector3(5.02f, -4.11f, -10.59f));
 
     [Fact]
-    public void TheFlatMountIsTheMarkerTheTiltAndTheInteriorScale()
+    public void TheMountStandsTheMarkersNumbersOnTheMarkerUntiltedAtTheInteriorScale()
     {
-        var mount = PlaneBuilder.FlatMount(Marker);
-        Assert.True(mount.Origin.IsEqualApprox(Marker));
-        Assert.True(mount.Basis.IsEqualApprox(new Basis(Vector3.Right, PlaneBuilder.HeadPitchOffsetRad).Scaled(Vector3.One * PlaneBuilder.InteriorScale)));
+        var mount = PlaneBuilder.InteriorMount(Marker);
+        Assert.True((mount * Marker).IsEqualApprox(Marker));
+        Assert.True(mount.Basis.IsEqualApprox(Basis.Identity.Scaled(Vector3.One * PlaneBuilder.InteriorScale)));
     }
 
     [Fact]
-    public void AnInteriorPoseLandsWhereTheFlatViewShowsIt()
+    public void AnInteriorPoseLandsWhereTheCockpitViewShowsIt()
     {
         var plane = PlaneBuilder.InteriorToPlane(Speedometer, Marker);
-        var expected = Marker + (new Basis(Vector3.Right, PlaneBuilder.HeadPitchOffsetRad) * (Speedometer.Origin * PlaneBuilder.InteriorScale));
+        var expected = Marker + ((Speedometer.Origin - Marker) * PlaneBuilder.InteriorScale);
         Assert.True(plane.Origin.DistanceTo(expected) < Tolerance, $"{plane.Origin} vs {expected}");
         Assert.True(Mathf.Abs(plane.Basis.Scale.X - PlaneBuilder.InteriorScale) < Tolerance);
-        // The dial's own -20 degree tilt and the head-pitch tilt add about the same axis.
+        // The dial keeps its own -20 degree tilt: the mount adds none.
         float pitch = plane.Basis.Orthonormalized().GetEuler(EulerOrder.Yxz).X;
-        Assert.True(Mathf.Abs(pitch - (-0.352f + PlaneBuilder.HeadPitchOffsetRad)) < 1e-4f, $"pitch {pitch}");
+        Assert.True(Mathf.Abs(pitch - -0.352f) < 1e-4f, $"pitch {pitch}");
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public class CockpitTransplantTests
         var moved = CockpitTransplant.Posed(holder, new RigGaugePose(at, null, null));
         var byHolder = CockpitTransplant.Carried(Speedometer, moved);
         Assert.True((byHolder * Speedometer.Origin).DistanceTo(at) < Tolerance);
-        Assert.True(byHolder.Basis.IsEqualApprox(PlaneBuilder.FlatMount(Marker).Basis),
-            "a position-only move keeps the flat mount's size and facing");
+        Assert.True(byHolder.Basis.IsEqualApprox(PlaneBuilder.InteriorMount(Marker).Basis),
+            "a position-only move keeps the mount's size and facing");
     }
 }

@@ -586,7 +586,9 @@ internal static class MenuOriginalSuites
         ctx.Check(StripIsChipRow(shell, out string chips),
             $"drawn as a chip row, tags in their own seat inks in the top-right corner clear of the book tab ({chips})");
         Press(host, s2, Back);
-        ctx.Check(host.Seats.Count == 1, $"the second seat's Back unjoins it ({host.Seats.Count})");
+        WalkTo(host, s2, shell, OriginalShell.DialogYesKey);
+        Press(host, s2, Accept);
+        ctx.Check(host.Seats.Count == 1, $"the second seat's Back and the leave box's Yes unjoin it ({host.Seats.Count})");
         ctx.Check(StripSeats(shell) == 0, $"and the strip goes with it, leaving the authored board alone ({StripSeats(shell)} lines)");
         host.Show(MenuReturnDestination.TopLevel);
         ctx.Check(shell.Screen == OriginalScreen.TopLevel && !host.Features.Get<CampaignFeature>().IsOpen,
@@ -1154,7 +1156,7 @@ internal static class MenuOriginalSuites
         WalkTo(host, seat, shell, OriginalOptionsScreen.AudioDoorKey);
         Press(host, seat, Accept);
         WalkTo(host, seat, shell, OriginalAudioPage.VoiceKey);
-        for (int step = 0; step < 12; step++)
+        for (int step = 0; step <= AudioMix.MaxLevel / SliderControl.KeyStep; step++)
         {
             Press(host, seat, Left);
         }

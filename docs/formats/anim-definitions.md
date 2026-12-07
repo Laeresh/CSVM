@@ -64,9 +64,9 @@ bare flag (`LOCAL_NODES_ONLY`).
 | `LOCAL_NODES_ONLY` | bare flag | Op node names resolve inside the instance subtree only (building/vehicle templates). |
 | `ACTIVATION` | `ON_STARTUP` \| `ON_CALL` | ON_STARTUP defs run their sequences at mission load (`zepstate`); ON_CALL waits for `CALL_ANIMATION`/game events. Sequences may carry their own `ACTIVATION ON_CALL` (run only via `CALL_SEQUENCE`). |
 | `EXECUTION_BY_RANGE` | 1 float, **metres** | Proximity gate: the def executes only with a player within this distance of its anchor. Compiled as `execution: {ByRange: {min, max}}` in **metres SQUARED** (reader 50 ↔ compiled 2500), the same reader↔compiled unit divergence as `PLAYER_RANGE`; `min` is 0 across the install. On an ON_STARTUP def the runtime defers the start until a player first enters the band (the C3 `spiderweb_gone` 50 m fade; the 300 m nacelle-prop spins; C1's reader-only `cloudparent#` at 1900 m). 883 compiled defs carry it. |
-| `ACTIVATION_PREREQUISITE` | `OPTIONS [MINIMUM_TO_SATISFY n, ANIMATION_LIST …]` or `REQUIRED`/`OPTIONS [OBJECT_ACTIVE_LIST [[path…]…], OBJECT_INACTIVE_LIST […]]` | A start gate. The anim-list form is a counter over the definition's own callers (`all_pzep_gasbags`: 3 of the 6 `finish_pzepgasbag*`); see [The anim-list form counts the definition's callers](#the-anim-list-form-counts-the-definitions-callers). The node-state form names node paths and the active state each must read for the definition to start (see [The node form reads the node's own live flag](#the-node-form-reads-the-nodes-own-live-flag)); compiled as a run of `Parent` entries closed by one `Object` leaf carrying `active_raw`/`required`, where the state is BIT 0 of `active_raw` (bit 1 is the def's LOCAL_NODES_ONLY scope, so a local INACTIVE entry reads 2, which mech3ax's `active` field misreports as true; [compiled-archives.md](anim-definitions/compiled-archives.md)). The shipped weight of the node form is the zeppelin gasbag finishers (`finished_lkgasbag0*`, `finish_pzepgasbag*`: `REQUIRED [OBJECT_INACTIVE_LIST [[gasbag, panelleftb1], [gasbag, panelrightb1]]]`, local), called by the burn that switched those panels off, and C1/M04's `hk_zep` (no zeppelin record) sinks only through them: door death, gasbag burn, finisher, three finishers satisfy `finish_locklear`. C1/M02's hangar drop is the shipped fork: `hangar_drop` calls both `hdplayer1` (`REQUIRED [OBJECT_INACTIVE_LIST [[hdrop_direction]]]`) and `hdplayer1b` (the same node ACTIVE), and `hdchute1`/`hdchute1b` likewise, so the direction sensor's state picks one camera leg of each pair. 112 distinct definitions carry the node form (gasbag panel finishers, `pzep_cargo_point`'s cargo stop, C1C/M01's docking legs), 437 definition files once every `mis_anim`/`cam_anim` archive's copy is counted, holding 1028 node entries of which 784 are REQUIRED; the reader spelling appears in 26 `zrdr` files, 52 keys. The runtime enforces the REQUIRED node entries at `Start`, each leaf bound through its compiled `ptr` (the definition's own node, whatever anchor the call arrived on: a finisher starts on the dead cannon's anchor, and C5/M04's Dante shares every panel name with nine other zeppelins) and by name path only for a reader definition or an unbuilt index, and the anim-list count at `CALL_ANIMATION`; optional node entries and a `MINIMUM_TO_SATISFY` over nodes are parsed only. |
-| `RESET_TIME` | 1–2 floats (−1 common) | Reset scheduling (undecoded detail). |
-| `RESET_STATE` | op list | The object's **base state**, applied at load: healthy variants ACTIVE, `destroyed` variants INACTIVE, doors at rest pose. This is what fixes the destroyed-over-healthy coplanar flicker. |
+| `ACTIVATION_PREREQUISITE` | `OPTIONS [MINIMUM_TO_SATISFY n, ANIMATION_LIST …]` or `REQUIRED`/`OPTIONS [OBJECT_ACTIVE_LIST [[path…]…], OBJECT_INACTIVE_LIST […]]` | A start gate. The anim-list form is a counter over the definition's own callers (`all_pzep_gasbags`: 3 of the 6 `finish_pzepgasbag*`); see [The anim-list form counts the definition's callers](#the-anim-list-form-counts-the-definitions-callers). The node-state form names node paths and the active state each must read for the definition to start (see [The node form reads the node's own live flag](#the-node-form-reads-the-nodes-own-live-flag)); compiled as a run of `Parent` entries closed by one `Object` leaf carrying `active_raw`/`required`, where the state is BIT 0 of `active_raw` (bit 1 is the def's LOCAL_NODES_ONLY scope, so a local INACTIVE entry reads 2, which mech3ax's `active` field misreports as true; [compiled-archives.md](anim-definitions/compiled-archives.md)). The shipped weight of the node form is the zeppelin gasbag finishers (`finished_lkgasbag0*`, `finish_pzepgasbag*`: `REQUIRED [OBJECT_INACTIVE_LIST [[gasbag, panelleftb1], [gasbag, panelrightb1]]]`, local), called by the burn that switched those panels off, and C1/M04's `hk_zep` (no zeppelin record) sinks only through them: door death, gasbag burn, finisher, three finishers satisfy `finish_locklear`. C1/M02's hangar drop is the shipped fork: `hangar_drop` calls both `hdplayer1` (`REQUIRED [OBJECT_INACTIVE_LIST [[hdrop_direction]]]`) and `hdplayer1b` (the same node ACTIVE), and `hdchute1`/`hdchute1b` likewise, so the direction sensor's state picks one camera leg of each pair. 112 distinct definitions carry the node form (gasbag panel finishers, `pzep_cargo_point`'s cargo stop, C1C/M01's docking legs), 437 definition files once every `mis_anim`/`cam_anim` archive's copy is counted, holding 1028 node entries of which 784 are REQUIRED; the reader spelling appears in 26 `zrdr` files, 52 keys. The runtime enforces the node entries at `Start` (every REQUIRED entry, plus `MINIMUM_TO_SATISFY` of the OPTIONAL ones), each leaf bound through its compiled `ptr` (the definition's own node, whatever anchor the call arrived on: a finisher starts on the dead cannon's anchor, and C5/M04's Dante shares every panel name with nine other zeppelins) and by name path only for a reader definition or an unbuilt index, and the anim-list count at `CALL_ANIMATION`. |
+| `RESET_TIME` | 1–2 floats (−1 common) | What the def does when it ends; the loader keeps the first value (compiled `reset_time`, `null` for −1). Negative: torn down at once, no `RESET_STATE`. Zero or more: the `RESET_STATE` runs that many seconds after the end (0 in the same frame), then the teardown. The teardown deletes a template root the start added to the world, so a figure rooted on a library root leaves with its definition. 0.0 on 1,651 compiled definitions, 5.0 on one, −1 on the rest. Decode: [sequences.md](../org/sequences.md#what-a-definition-does-when-it-ends). |
+| `RESET_STATE` | op list | The object's **base state**, applied at load: healthy variants ACTIVE, `destroyed` variants INACTIVE, doors at rest pose. This is what fixes the destroyed-over-healthy coplanar flicker. Also applied when the def ends, per `RESET_TIME`. |
 | `SEQUENCE_DEFINITION` | op list (repeatable) | One timeline of ops; optional `NAME`, optional `ACTIVATION`. |
 | `HEALTH`, `DAMAGE_SEQUENCE` | | Destructible-object HP + damage-threshold script (`IF ANIM_HEALTH n … CALL_ANIMATION sputter_fire_smoke_obj …`). |
 | `SAVE_LOG` | `ON` \| `OFF` | The def's state goes into the engine's **state log**, the record that survives a mission reload and a save/restore. See "`SAVE_LOG` / `PERSIST_LOG` are the cross-mission state log". |
@@ -635,10 +635,10 @@ chapters' `player_crash_default`/`player_crash_dirt` are all `null`.
 
 One spelling is counted and deliberately NOT honoured: 33 reader `CALL_SEQUENCE` bodies carry the
 bare token, which the compiled form never does (56,750/56,750 of the field's occurrences are on
-`CallAnimation`) and so has no decoded semantics. The 879 flagged calls in the `unknown_seq`
-destruction slot dispatch since `BL-276`, the slot is loaded as
-`AnimDefinition.DeathSlot` and runs at death (see [destructibles.md](destructibles.md)), so its
-flags behave like any dispatched call's (a routed effect call's hold is counted, not honoured).
+`CallAnimation`) and so has no decoded semantics. The 879 flagged calls in the extraction's
+`unknown_seq`, which is the array's last sequence (see [destructibles.md](destructibles.md)),
+dispatch like any sequence's, so their flags behave like any dispatched call's (a routed effect
+call's hold is counted, not honoured).
 
 **An `OBJECT_ACTIVE_STATE` pair around a call is a scope, not a lifetime.** The data's idiom for
 "emit here" is three events with no `START_TIME` between them, activate a bare node, call the
@@ -710,6 +710,9 @@ is moored by four tie-downs and a main clamp; ungated, the first one shot tears 
 shooting the other four. The hookup closes, and with it OBJECTIVE12, which is the only wake for
 the mission's whole back half.
 
+The rule, required and optional entries against the minimum, is the shared gate's below
+(`FUN_004edac0`, see "The node form reads the node's own live flag").
+
 ⚠ The count gates a `CALL_ANIMATION` and nothing else. A zeppelin hull death carrying this
 shape is also reached from the zeppelin damage runtime, which owns that kill off
 `num_healthy_required` rather than off the animation count (`ZeppelinRuntime.PlayHullDeath`
@@ -727,6 +730,36 @@ entry compares bit 2 of the flags word at `node+0x24` against bit 0 of the entry
 `entry+8`. The node is reached only through the compiled pointer at `entry+0x2c`, and a null
 pointer there skips the entry rather than refusing it. Bit 2 is the bit `gwNodeSetActive`
 (`FUN_004cca30`) writes, so the gate reads exactly what `OBJECT_ACTIVE_STATE` wrote.
+
+**Optional entries count toward the minimum; required entries never do.** The dword at `entry+0`
+is the optional flag. An entry whose state disagrees refuses the start when that flag is 0 and is
+passed over when it is set; an entry that agrees adds one to a counter only when the flag is set.
+After the walk the start is refused when the counter is below the byte at `def+0xe1`. The counter
+is shared by both kinds (an animation entry agrees once its definition's state at `+0xa0` is past
+1; an animation name that resolves to no definition refuses outright), and `Parent` entries
+carry neither kind, so they neither refuse nor count. A minimum of 0 therefore asks for no
+optional entry at all. `FUN_004edac0` has one caller, so this rule settles the anim-list form
+too. The shipped anim-list carriers fall into two shapes, and the rule reads both the way an
+"absent minimum is all" reading would: 18 names (72 files) list only optional entries under a
+minimum above 0, and 12 names (15 files, `goose_down_lwing`, `collapse_bhf_hangar`,
+`pzep_emergencyexit_2` and others) list only REQUIRED entries under a minimum of 0. No
+definition mixes required and optional animation entries.
+
+CSVM runs this one count-and-compare (`AnimRuntime.PrerequisitesMet`) at two sites. The
+`CALL_ANIMATION` site checks the animation entries and reads node entries as held, since it has
+no anchor yet. `Start` checks the node entries and reads animation entries as held, which is
+the hull-death exemption above. ⚠ A definition with optional entries of both kinds would
+over-count: each site reads the other kind as held, so fewer real entries than the minimum could
+pass both. No shipped definition carries both kinds.
+
+Census over every `mis_anim` and `cam_anim` archive: 21 definition files carry optional node
+entries, all `ON_CALL`, none mixing node and animation entries. `pzep_emergencyexit_1` ships in
+20 missions (C1/M02, M04, M05; C1B/M03; C1C/M01; C2/M02, M03, M05; C2B/M04; C3/M01 to M05;
+C4/M01 to M04; C5/M01, M04) with the twelve Pandora engines' `healthy` nodes INACTIVE, minimum 4.
+It is the escape branch `activate_pzep_crane` calls after every crane cycle, so it fires once four
+engines are dead, and with every engine intact the crane keeps looping until `pzep_stop_loading`.
+C1/M04's `sinklocklear2` asks for 2 of the four `lkgasbag0*/paneltop` nodes INACTIVE, so the
+Locklear's nose drops on the second gasbag finisher, not the first.
 
 **A node's state at world load is its own gamez flag, copied verbatim.** `gClsBlockReadNode`
 (`FUN_004e3690`, `cls_zbd.c`) reads the 212-byte node record and copies its first 208 bytes into
@@ -1422,8 +1455,8 @@ are not visible from the byte format alone, each measured against this install.
   than authored intent.
   **Scope, the 530 positive counts are not one thing.** **462 carry no period of their own** and
   are the frames-denominated set (`LOOP 70` ≈ 1.2 s, `LOOP 200` ≈ 3.3 s at 1/60); 376 of them sit
-  in `sequences`, the list the runtime executes, and 86 in the undecoded `unknown_seq`, which it
-  does not. The other **68 carry a `START_TIME` on the `Loop` event itself, the per-iteration
+  in the extraction's `sequences` and 86 in its `unknown_seq`, the array's last sequence, which the
+  runtime executes too ([destructibles.md](destructibles.md)). The other **68 carry a `START_TIME` on the `Loop` event itself, the per-iteration
   period in SECONDS** (`huge_fireball` 10 × 0.05 s, `sputter_fire_obj` 100 × 0.2 s, `shipsink`
   7 × 2.5 s). Their authored periods span 0.01–5.0 s, and **0.01 s is below a 1/60 frame**, so the
   timing layer is real-valued seconds, not tick-quantised, whatever the tick turns out to be.

@@ -43,9 +43,9 @@ public sealed class ControlCapture
 
     /// <summary>The deadzone stamped on a captured axis, which is also its digital threshold
     /// (<see cref="BindingControl.Deadzone"/>). It is a constant rather than the travel the capture
-    /// saw, because the value a stick crosses is not the value it settles at. A flight row's axis
-    /// takes <see cref="StickCapture.DeadzoneFor"/> instead (<see cref="PadDeadzoneFor"/>). TUNE,
-    /// judged with a real pad.
+    /// saw, because the value a stick crosses is not the value it settles at. A row
+    /// <see cref="AxisPairs.ReadsDeflection"/> names takes its analog deadzone instead
+    /// (<see cref="PadDeadzoneFor"/>). TUNE, judged with a real pad.
     /// </summary>
     public const float CapturedDeadzone = 0.5f;
 
@@ -134,11 +134,22 @@ public sealed class ControlCapture
         return listening;
     }
 
-    /// <summary>The deadzone a pad axis captured on that row is stamped with. A flight row wants its
-    /// travel from near zero, so it takes the stick's <see cref="StickCapture.DeadzoneFor"/>. Every
-    /// other row is a switch at <see cref="CapturedDeadzone"/>.</summary>
-    public static float PadDeadzoneFor(InputAction? row) =>
-        row is { } r && AxisPairs.TakesFullAxis(r) ? StickCapture.DeadzoneFor(r) : CapturedDeadzone;
+    /// <summary>The deadzone a half axis captured on that row is stamped with, the one its shipped
+    /// stick binding uses. A row <see cref="AxisPairs.ReadsDeflection"/> names wants its travel from
+    /// near zero. A free camera stick row keeps <see cref="DefaultBindings.CameraStickDeadzone"/>, since
+    /// nothing curves its drift away. Every other row is a switch at <see cref="CapturedDeadzone"/>.
+    /// </summary>
+    public static float PadDeadzoneFor(InputAction? row) => row switch
+    {
+        { } r when !AxisPairs.ReadsDeflection(r) => CapturedDeadzone,
+        InputAction.CameraLookUp or InputAction.CameraLookDown or InputAction.CameraLookLeft
+            or InputAction.CameraLookRight or InputAction.CameraForward or InputAction.CameraBack
+            or InputAction.CameraLeft or InputAction.CameraRight or InputAction.CameraUp
+            or InputAction.CameraDown or InputAction.CameraDollyIn or InputAction.CameraDollyOut
+            => DefaultBindings.CameraStickDeadzone,
+        { } r => StickCapture.DeadzoneFor(r),
+        null => CapturedDeadzone,
+    };
 
     /// <summary>Masks everything currently held, so a control still down from the press that opened
     /// the capture is not read as the player's choice. A masked control has to be released before
@@ -278,7 +289,7 @@ public sealed class ControlCapture
             if (_maskedXrAxes.Contains(axis) && TriggerClicked(state, axis))
                 continue;
             if (Moved(_maskedXrAxes, axis, state.AxisValue(DeviceId.Xr, axis)) is { } sign)
-                return new Binding(DeviceId.Xr, BindingControl.Axis(axis, sign, CapturedDeadzone));
+                return new Binding(DeviceId.Xr, BindingControl.Axis(axis, sign, PadDeadzoneFor(_row)));
         }
 
         return _sticks.PollAxes(state);

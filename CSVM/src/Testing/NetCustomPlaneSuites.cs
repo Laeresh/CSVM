@@ -50,17 +50,18 @@ internal static class NetCustomPlaneSuites
     }
 
     // The guest's custom plane: a nitro engine, armour on every panel, two pylons a wing, a twin
-    // gun and its own paint. Every field sits inside the decoded ranges, so it round-trips whole.
+    // gun and its own paint. Every field sits inside the decoded ranges, so it round-trips whole. It
+    // weighs 9495 lb against the Hellhound's 9525, inside the lobby's weight rule.
     internal static CustomPlaneDef GuestPlane()
     {
         var def = new CustomPlaneDef
         {
             Name = "Loopback Bee",
             Airframe = 1,
-            Engine = 4,
+            Engine = 3,
             ArmourNose = 3,
             ArmourTail = 2,
-            ArmourLeftWing = 4,
+            ArmourLeftWing = 2,
             ArmourRightWing = 1,
             LeftHardpoints = 2,
             RightHardpoints = 2,

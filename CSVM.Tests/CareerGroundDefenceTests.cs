@@ -137,15 +137,19 @@ public class CareerGroundDefenceTests
         // An AiGunner needs Godot's generator, so the suite reads the live gunners' flag; the preference stands for the rest.
         Assert.True(AiTargetRanking.AircraftFirst);
 
-        // What the opt-out buys: a structure outranks an aircraft once the preference is off for this gunner.
+        // What the opt-out buys: an unbiased structure outranks an aircraft once the preference is off for this gunner.
         var candidates = new List<RankedTargetCandidate>
         {
             new() { Position = new Vector3(0f, 0f, -600f), IsAircraft = true, IsPlayer = true },
-            new() { Position = new Vector3(0f, -200f, -400f), IsStructureClass = true, ObjectiveBias = Tunes.GroundDefenceSiteBias * AiTargetRanking.BiasScale },
+            new() { Position = new Vector3(0f, -200f, -100f), IsStructureClass = true },
         };
         int withPreference = AiTargetRanking.SelectBest(Vector3.Zero, Vector3.Forward, 2000f, AiScorer.Jet, true, candidates, out _);
         int optedOut = AiTargetRanking.SelectBest(Vector3.Zero, Vector3.Forward, 2000f, AiScorer.Jet, false, candidates, out _);
         Assert.Equal((0, 1), (withPreference, optedOut));
+
+        // The site bias the raiders carry attracts, so the preference already leaves their target site ranked.
+        candidates[1] = new() { Position = new Vector3(0f, -200f, -400f), IsStructureClass = true, ObjectiveBias = Tunes.GroundDefenceSiteBias * AiTargetRanking.BiasScale };
+        Assert.Equal(1, AiTargetRanking.SelectBest(Vector3.Zero, Vector3.Forward, 2000f, AiScorer.Jet, true, candidates, out _));
     }
 
     [Fact]
@@ -200,7 +204,7 @@ public class CareerGroundDefenceTests
         _out.WriteLine($"{chapter}: {buildings.Count} buildings, {spec.Targets.Count - buildings.Count} flak, {spec.Enemies.Count(e => e.Wave == EnemyWave.Initial)} + {spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} raiders");
         Assert.NotEmpty(buildings);
         Assert.All(buildings, b => Assert.True(Flat(b, buildings[0]) <= Tunes.GroundDefenceRadius));
-        Assert.Equal(CareerSorties.ModelFor(chapter, MissionGenerator.FlakPrefab) != null, spec.Targets.Count > buildings.Count);
+        Assert.True(spec.Targets.Count > buildings.Count);
     }
 
     [ExtractedDataFact]

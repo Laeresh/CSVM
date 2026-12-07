@@ -140,6 +140,9 @@ public partial class GameSession : Node3D
     // Where an ended career sortie goes, routed by the Launcher. Null on a command-line launch,
     // which logs the ending and flies on.
     private readonly Action<SortieEnding>? _careerSortieEnded;
+
+    // A career sortie's chart and orders, which its pause screen stands its strips over (G91); null for any other flight.
+    private readonly UI.Boards.ComposedBoard? _careerOrders;
     // A finished lobby match's landing on Game Scores, routed by the Launcher. Null leaves the
     // ending to the in-flight board.
     private readonly Action? _versusLobbyLanding;
@@ -327,6 +330,8 @@ public partial class GameSession : Node3D
     // A full world stood for a plane, which the terrain shadow bake needs; false on a node subtree.
     private bool _fullWorld;
     private SceneBuilder? _worldScene;
+    // The world's staged props (WorldSession.StagedProps), which the band's object gate judges.
+    private IReadOnlyList<Node3D> _stagedProps = Array.Empty<Node3D>();
     // The session-owned texture archive, kept open past the build scope so the data-driven crash can
     // bake its effect puffers lazily at crash time (the same reason --anim-lab keeps it open, but that
     // path hands it to the AnimLab node instead). Disposed by ReturnToMenu on teardown so a map reload
@@ -390,6 +395,7 @@ public partial class GameSession : Node3D
         _campaignMissionEnded = ctx.CampaignMissionEnded;
         _instantActionWrapup = ctx.InstantActionWrapup;
         _careerSortieEnded = ctx.CareerSortieEnded;
+        _careerOrders = ctx.CareerOrders;
         _versusLobbyLanding = ctx.VersusLobbyLanding;
         _music = ctx.Music;
     }
@@ -507,7 +513,8 @@ public partial class GameSession : Node3D
     /// <summary>Whether the pause sheet offers Restart. A network guest's sheet does not: the
     /// flight is its host's, which restarts it for every machine. Nor does a career sortie with no second chances, Ironman's
     /// among them (phase 6 decision 21); a <c>--career-seed=</c> sortie, which has no save, keeps it.</summary>
-    internal bool RestartOffered => (_wire.Link is null or { IsHost: true }) && (_spec.World.CareerSortie ?? _spec.World.Legends) is not { SecondChances: false };
+    internal bool RestartOffered => (_wire.Link is null or { IsHost: true }) && (_spec.World.CareerSortie ?? _spec.World.Legends) is not { SecondChances: false }
+        && _spec.World.CareerRace != false;
 
     /// <summary>The whole-window boards over this flight, null in a session that flies none. A
     /// suite reads the dogfight board and the pause board's Restart through them.</summary>
@@ -1216,6 +1223,12 @@ public partial class GameSession : Node3D
             // replicated timestamp sees the correction land on one frame. Wall time, so a chat
             // line keeps its ten seconds whatever the sim clock is doing.
             _wire.Advance(delta);
+            // The original pumps its radio under the pause screen and a cutscene's hold. The line on
+            // air and the queue behind it carry on there (docs/formats/sounds.md).
+            if (clock.HeldDt(delta) is > 0f and var heldDt)
+            {
+                _voices?.Radio?.Tick(heldDt);
+            }
             if (clock.ParentDriven)
             {
                 DriveParentSimulation(clock);
@@ -1597,14 +1610,15 @@ public partial class GameSession : Node3D
         return _humanScan;
     }
 
-    // Every drawn thing the cloud band's per-object zone gate judges by its own altitude, meaning
-    // the session's aircraft and its placed zeppelins. Same reused-list shape as AllAircraft, read
-    // fresh each frame because both rosters change all flight long.
+    // Every drawn thing the cloud band's per-object zone gate judges by its own altitude: the
+    // session's aircraft, its placed zeppelins and the world's staged props. Same
+    // reused-list shape as AllAircraft, read fresh each frame because the rosters change all flight long.
     private IReadOnlyList<Node3D> GatedObjects()
     {
         _gatedScan.Clear();
         _gatedScan.AddRange(AllAircraft());
         _zeppelins?.CollectHosts(_gatedScan);
+        _gatedScan.AddRange(_stagedProps);
         return _gatedScan;
     }
 
@@ -1666,7 +1680,7 @@ public partial class GameSession : Node3D
                 ? (named.Length == 0 ? GeneratedModels.Names : named.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 : null;
             var gz = GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(contract, tiles, coast, seed), coast,
-                state.Data.ReadChapterGamez, contract?.Generated?.Grid, models);
+                state.Data.ReadChapterGamez, contract?.Generated?.Grid, models, _career?.Hulls.Select(h => h.Def.Node));
             // --debug-lake: F17's reservoir by hand, behind the river's narrowest valley.
             if (_spec.Labs.DebugLake is { } rise && gz?.Generated?.Lines is { River: { } river } lines)
             {
@@ -2009,6 +2023,7 @@ public partial class GameSession : Node3D
         state.CrashProgram = session.Program;
         state.WorldScene = session.Builder.Scene;
         _worldScene = session.Builder.Scene;
+        _stagedProps = session.StagedProps;
         state.WorldRuntime = session.Runtime;
         _interiorFill = Effects.InteriorFill.Build(state.Gamez, session.Runtime);
         // The mission's craters, which need world colliders both to find the terrain a round struck
@@ -2313,6 +2328,7 @@ public partial class GameSession : Node3D
             Messages = _paths.Data.Messages,
             Rimage = _paths.Data.Rimage,
             DataRoot = _paths.DataRoot,
+            CareerOrders = _careerOrders,
         });
         var boards = _boards;
         if (_menuPads != null)
@@ -2498,7 +2514,8 @@ public partial class GameSession : Node3D
         IFlightStarts flightStarts = coopCampaign
             ? new StartGrid(_spawnPicker, GroundSampler(), CampaignRosterPlan.AircraftStarts(
                 state.Zrdr, state.ChapterZrdr, state.MissionZrdr,
-                state.WorldRuntime is { } gridWorld ? name => gridWorld.FindNodes(name) : null))
+                state.WorldRuntime is { } gridWorld ? name => gridWorld.FindNodes(name) : null,
+                _campaign?.WingmanNode))
             : race != null && !_spec.Det ? new SharedSpawnStarts(_spawnPicker)
             : _spawnPicker;
         // ⚠ No count under --det, the shared start's rule: a scripted run and every pinned golden
@@ -2789,6 +2806,13 @@ public partial class GameSession : Node3D
                 RegisterVoice = voices.RegisterAi,
             });
         }
+        // An exhibition's checkpoints are the world's danger zones, which only this world's gamez places.
+        if (_career?.Mission.Job == JobType.Exhibition && state.Gamez is { } showWorld
+            && StuntMission.Load(showWorld, state.MissionZrdr, state.Data.Messages) is { } show)
+        {
+            _career.FlyZones(show.Zones.Select(z => z.Position).ToList());
+        }
+
         // The career sortie's wingmen and enemies, at the same point: the wingmen read P1's pose.
         if (_career is { } careerActors)
         {
@@ -3608,6 +3632,18 @@ public partial class GameSession : Node3D
             _restartSession();
             return;
         }
+
+        // A career air race is a career sortie too: never a new window in place with its stake pending. The race board's and
+        // the auto-rematch's Restart reach here ungated, so the second-chances refusal is checked again.
+        if (_spec.World.CareerRace is { } secondChances)
+        {
+            if (secondChances)
+            {
+                _restartSession();
+            }
+
+            return;
+        }
         if (_raceDirector is { } race)
         {
             race.Rerun();
@@ -3655,7 +3691,7 @@ public partial class GameSession : Node3D
         // ⚠ Use the --node= stage's own box, measured before the labs joined the subtree: MeshLab
         // parks empty overlay meshes at the session origin, and a merge over the live tree would
         // stretch a distant subtree's box back to them.
-        var aabb = subject ?? OrbitCamera.MergedAabb(_plane!);
+        var aabb = subject ?? OrbitCamera.MergedAabb(_plane!, drawnOnly: true);
         var pivot = _spec.Placement.LookAt;
         if (pivot == null && _spec.Placement.CamDir is { } dir)
         {

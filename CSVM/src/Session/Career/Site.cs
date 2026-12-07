@@ -138,7 +138,7 @@ internal sealed class Site
     internal ZeppelinRuntime? Zeppelins { get; private set; }
 
     /// <summary>The ray down a down's land-or-water answer reads; null with no built world, where every down is lost.</summary>
-    internal IGroundProbe? Ground { get; private set; }
+    internal IGroundProbe? Ground { get; set; }
 
     /// <summary>The prize once a plane boards it, null before.</summary>
     internal CapturedPrize? Capture => _capture;
@@ -195,6 +195,18 @@ internal sealed class Site
     /// <paramref name="camp"/>'s own generated models: a generated root within the camp's radius.</summary>
     internal static bool InCamp(SettlementSite camp, string root, Vector3 at) =>
         root.StartsWith(GeneratedModelPrefix, StringComparison.Ordinal) && new Vector2(at.X - camp.Position.X, at.Z - camp.Position.Z).Length() <= camp.Radius;
+
+    /// <summary>The zeppelin runtime holding <paramref name="hull"/>: the one OppositionStage adds beside the world under its own name.</summary>
+    internal static ZeppelinRuntime? RuntimeOf(Node3D hull)
+    {
+        ZeppelinRuntime? found = null;
+        for (Node? at = hull.GetParent(); at != null && found == null; at = at.GetParent())
+        {
+            found = at.GetNodeOrNull<ZeppelinRuntime>("zeppelins");
+        }
+
+        return found;
+    }
 
     /// <summary>The objective key of a target: a placed copy's holder, or an adopted model's own root, which is unique in the world.</summary>
     internal static string KeyOf(CareerTarget t) =>
@@ -339,8 +351,9 @@ internal sealed class Site
             keys.Add(WaypointSite);
         }
 
-        // A recon's or a smuggling run's checkpoint is marked at its ceiling, the height to pass under.
+        // A recon's checkpoint is marked on its ground, so its range reads as the place; a smuggling run's at its ceiling.
         bool recon = Zoned;
+        float MarkY(int k) => _director.Mission.Job == JobType.Recon ? Floor(k) : Ceiling(k);
         int Next() => Math.Min(Reached, route.Count - 1);
 
         // The campaign's own labels for both hooks (targets.zrd): C3/M01's pzhookpoint and C4/M03's cargo crane read "Dock".
@@ -361,7 +374,7 @@ internal sealed class Site
                                     Shown: _director.WayOut != null && _director.Ending == null, At: _director.WayOut ?? Vector3.Zero)
                                 : key == WaypointSite
                                     ? new SiteSide(AimAssist.PlayerTeam, $"{(recon ? "Checkpoint" : "Waypoint")} {Next() + 1}", messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel),
-                                        CategoryId.None, Shown: Reached < route.Count && _director.Ending == null, At: recon ? route[Next()] with { Y = Ceiling(Next()) } : route[Next()])
+                                        CategoryId.None, Shown: Reached < route.Count && _director.Ending == null, At: recon ? route[Next()] with { Y = MarkY(Next()) } : route[Next()])
                                     : null,
         };
     }
@@ -381,6 +394,7 @@ internal sealed class Site
         ObjectiveKind.ReachWaypoint => Reached > objective.Site,
         ObjectiveKind.HookCrate => Crate?.Carried == true,
         ObjectiveKind.LeaveArea => Reached > _director.Mission.Waypoints.Count,
+        ObjectiveKind.PickUp => _director.Pickup.Left,
         _ => _director.Opposition.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
@@ -543,13 +557,19 @@ internal sealed class Site
     /// built world's ground under its middle, else over 0, and a smuggling run's <see cref="CareerTunes.SmuggleCeiling"/>. Read by the suites.</summary>
     internal float Ceiling(int index)
     {
+        var tunes = CareerTunes.Default;
+        return Floor(index) + (_director.Mission.Job == JobType.Smuggling ? tunes.SmuggleCeiling : tunes.CheckpointCeiling);
+    }
+
+    /// <summary>The built world's ground under checkpoint <paramref name="index"/>'s middle, else 0, where a recon's marker stands.</summary>
+    internal float Floor(int index)
+    {
         if (_floors == null && Ground != null)
         {
             _floors = _director.Mission.Waypoints.Select(p => Ground.Sample(p.X, p.Z)?.Height ?? 0f).ToArray();
         }
 
-        var tunes = CareerTunes.Default;
-        return (_floors?[index] ?? 0f) + (_director.Mission.Job == JobType.Smuggling ? tunes.SmuggleCeiling : tunes.CheckpointCeiling);
+        return _floors?[index] ?? 0f;
     }
 
     /// <summary>B12: a smuggling run's ceiling over the whole route, <see cref="CareerTunes.SmuggleCeiling"/> over the built ground under
@@ -745,31 +765,51 @@ internal sealed class Site
         }
 
         // #470: a generated biome that names its own battery places it; the chapter's AA gun is the fallback.
-        if (placed.Prefab == MissionGenerator.FlakPrefab && gamez.Generated?.Profile.Sortie.Battery is { } battery
-            && PlaceBattery(placed, team, world, parent, scene, gamez, guns, battery) is { } own)
+        if (placed.Prefab == MissionGenerator.FlakPrefab && gamez.Generated?.Profile.Sortie.Battery is { } biomeBattery
+            && PlaceBattery(placed, team, world, parent, scene, gamez, guns, biomeBattery) is { } own)
         {
             return own;
         }
 
-        if (CareerSorties.ModelFor(_session.World.Chapter, placed.Prefab) is not { } modelName
-            || gamez.FindByName(modelName) is not { } model
-            || scene.BuildSubtree(model) is not { } copy)
-        {
-            Log.Warn("core", $"career: no {_session.World.Chapter} world model for prefab '{placed.Prefab}', not placed");
-            return null;
-        }
-
+        var model = CareerSorties.ModelFor(_session.World.Chapter, placed.Prefab) is { } chapterModel ? gamez.FindByName(chapterModel) : null;
         var holder = new Node3D
         {
             Name = $"{TargetHolder}{_targets.Count}",
             Position = placed.Position,
             Rotation = new Vector3(0f, Mathf.DegToRad(placed.YawDeg), 0f),
         };
-        copy.Name = modelName;
-        copy.Position = Vector3.Zero;
-        holder.AddChild(copy);
-        parent.AddChild(holder);
-        var pool = world.IndexSpawnedCopy(copy).FirstOrDefault(p => p.Anchor == copy || copy.IsAncestorOf(p.Anchor));
+        Node3D copy;
+        DestructibleRegistry.Instance? pool;
+        if (model != null && scene.BuildSubtree(model) is { } built)
+        {
+            copy = built;
+            copy.Name = model.Name;
+            copy.Position = Vector3.Zero;
+            holder.AddChild(copy);
+            parent.AddChild(holder);
+            pool = world.IndexSpawnedCopy(copy).FirstOrDefault(p => p.Anchor == copy || copy.IsAncestorOf(p.Anchor));
+        }
+        else if (model == null && placed.Prefab == MissionGenerator.FlakPrefab)
+        {
+            // A world that ships no AA gun, or whose ground replaced the chapter's, stands our own battery.
+            parent.AddChild(holder);
+            if (FlakBattery.Build(holder, world, gamez.Generated?.Seed ?? 0, _targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)) is not { } battery)
+            {
+                parent.RemoveChild(holder);
+                holder.QueueFree();
+                return null;
+            }
+
+            (copy, pool) = (battery.Root, battery.Pool);
+        }
+        else
+        {
+            Log.Warn("core", $"career: no {_session.World.Chapter} world model for prefab '{placed.Prefab}', not placed");
+            holder.QueueFree();
+            return null;
+        }
+
+        string modelName = copy.Name;
         if (pool != null && placed.Prefab != MissionGenerator.FlakPrefab)
         {
             // A team puts the dump on the AI's structure list, as a mission structure's node team does.
@@ -905,14 +945,7 @@ internal sealed class Site
     private bool OnSite(DestructibleRegistry.Instance inst) =>
         _targets.Any(t => t.Copy == inst.Anchor || t.Copy.IsAncestorOf(inst.Anchor));
 
-    // The runtime OppositionStage adds beside the world under its own name.
-    private void FindHulls(Node3D hull)
-    {
-        for (Node? at = hull.GetParent(); at != null && Zeppelins == null; at = at.GetParent())
-        {
-            Zeppelins = at.GetNodeOrNull<ZeppelinRuntime>("zeppelins");
-        }
-    }
+    private void FindHulls(Node3D hull) => Zeppelins ??= RuntimeOf(hull);
 
     /// <summary>B12: one plane's watch over a smuggling run's ceiling. Over it for more than the grace in a row raises one alert; the
     /// plane must drop back under before it can raise another. It watches only once the plane has first flown under, since a

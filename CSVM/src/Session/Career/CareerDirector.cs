@@ -32,7 +32,11 @@ public enum MapEdge
 
 /// <summary>One zeppelin a career sortie builds: its record, its team and the seat it holds at. A null
 /// seat flies its record's net, found by name in <paramref name="Route"/> before the chapter's nets.</summary>
-public readonly record struct CareerHull(ZeppelinDef Def, int Team, Vector3? Seat, AiNet? Route = null);
+public readonly record struct CareerHull(ZeppelinDef Def, int Team, Vector3? Seat, AiNet? Route = null)
+{
+    /// <summary>Whether the hull flies a route: it holds no seat. The career's height rule raises only such a hull.</summary>
+    public bool Flown => Seat == null;
+}
 
 /// <summary>How a career sortie ended: the primary counted as met, every objective met, the captain
 /// down or the player quit, and the sim seconds flown. It carries the result the career applies.
@@ -143,6 +147,7 @@ public sealed class CareerDirector
         GangFlight = new GangFlight(this, session, () => _elapsed, Post, () => _rigs);
         Opposition = new Opposition(this, session, catalogue, () => _elapsed, line => Post(line), () => _rigs.Count > 0 ? _rigs[0].Controller : null, GangFlight.Score);
         Site = new Site(this, session, Opposition.Down, () => _elapsed, line => Post(line));
+        Pickup = new Pickup(this, () => _elapsed, line => Post(line));
     }
 
     /// <summary>Raised once: the step every objective is met, the moment the captain is down, or
@@ -290,6 +295,9 @@ public sealed class CareerDirector
     /// <summary>The sortie's opposition: the enemies and their waves, the third parties, the double-cross, the rebels and the raiders.</summary>
     internal Opposition Opposition { get; }
 
+    /// <summary>A rescue's pickup plane: its landing at the site, its wait and its take-off away.</summary>
+    internal Pickup Pickup { get; }
+
     /// <summary>The gang in the air: the captain's and the wingmen's planes, their damage and stock, the orders and the traitor.</summary>
     internal GangFlight GangFlight { get; }
 
@@ -357,7 +365,7 @@ public sealed class CareerDirector
             var harvested = grid != null ? GeneratedSites.From(grid, hulls: chapterSites.Zeppelins) : chapterSites;
             catalogue = grid != null ? harvested : CareerLandSites.Load().OnLand(world, harvested);
             mission = CareerSorties.Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, ace,
-                (DefenceKind)(spec.World.CareerSortie?.Defence?.Kind ?? 0), grid?.Profile.Sortie.Battery);
+                (DefenceKind)(spec.World.CareerSortie?.Defence?.Kind ?? 0));
             Log.Info("core", $"career: {(spec.World.GeneratedSeed is { } over ? $"generated {spec.World.GeneratedBiome} {over} over {world}" : world)} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
             if (mission?.Zeppelin is { } moored)
             {
@@ -410,7 +418,7 @@ public sealed class CareerDirector
         var sky = spec.World.CareerSortie;
         mission = MissionGenerator.WithThirdParties(CareerSorties.Lifted(mission, grid, modifiers.Ambush, contract.TargetFaction),
             contract, sky?.Heat ?? 0, sky?.Rival, sky?.Grudge ?? 0, sky?.Fame ?? 0,
-            rivalAce: sky?.RivalAce is { } lead ? RolledAce.Of(lead, tunes) : null, huntersQuiet: sky?.HuntersQuiet ?? false) with
+            rivalAce: sky?.RivalAce is { } lead ? RolledAce.Of(lead, tunes) : null, huntersQuiet: sky?.HuntersQuiet ?? false, ally: sky?.Ally) with
         {
             WeatherMission = modifiers.Weather?.Mission,
             Bonuses = modifiers.Bonuses,
@@ -421,6 +429,12 @@ public sealed class CareerDirector
         {
             mission = MissionGenerator.WithCameraPlane(mission);
             Log.Info("core", $"career: the studio's camera plane flies with the gang");
+        }
+
+        if (contract.Job == JobType.Exhibition)
+        {
+            mission = UniqueContracts.WithCameras(mission, tunes);
+            Log.Info("core", $"career: the studio's two camera autogyros film {UniqueContracts.PresetOf(contract)?.Name}");
         }
 
         if (modifiers.DoubleCross)
@@ -623,6 +637,7 @@ public sealed class CareerDirector
         int wingmen = GangFlight.BuildWingmen(inputs);
         SeatGuests();
         Opposition.Spawn(inputs);
+        Pickup.Spawn(inputs);
         var enemies = Opposition.Enemies;
         var third = Opposition.ThirdParties;
         int reserve = enemies.Count(e => e.Flight.Wave == EnemyWave.Reserve);
@@ -633,6 +648,17 @@ public sealed class CareerDirector
     /// <summary>D31: drops the crate secondary where the world holds no clear ground for the crate. It is the last
     /// objective (<see cref="MissionGenerator.WithCrate"/>), so no other objective's index moves.</summary>
     internal void DropCrate() => Mission = Mission with { Objectives = Mission.Objectives.Where(o => o.Kind != ObjectiveKind.HookCrate).ToList() };
+
+    /// <summary>An exhibition flies <paramref name="zones"/>, the world's danger zones as the launch placed them, in order
+    /// (<see cref="UniqueContracts.WithZones"/>). Called before the actors are built; every other sortie is left as it is.</summary>
+    internal void FlyZones(IReadOnlyList<Vector3> zones)
+    {
+        Mission = UniqueContracts.WithZones(Mission, zones);
+        if (Mission.Job == JobType.Exhibition)
+        {
+            Log.Info("core", $"career: the exhibition flies {Mission.Waypoints.Count} danger zone(s)");
+        }
+    }
 
     /// <summary>Puts each gang plane's carried damage on it and counts its loaded stock. Posts every
     /// objective on each pane's HUD and ends the sortie on the captain's loss. The captain's cannon
@@ -701,6 +727,7 @@ public sealed class CareerDirector
             }
         }
 
+        ClearRoutes(world);
         GangFlight.PrepareAll();
 
         foreach (var objective in Mission.Objectives)
@@ -723,7 +750,7 @@ public sealed class CareerDirector
             Post("RADIO: DOUBLE-CROSS EXPECTED");
         }
 
-        if (Opposition.ThirdParties.Any(t => t.Flight.Camera))
+        if (Contract.Event == EventSortieKind.CameraPlane && Opposition.ThirdParties.Any(t => t.Flight.Camera))
         {
             Post("BONUS: KEEP THE STUDIO'S CAMERA PLANE FLYING");
         }
@@ -849,9 +876,23 @@ public sealed class CareerDirector
         }
 
         Opposition.StepWaves();
+        if (Mission.Job == JobType.Recon)
+        {
+            Opposition.StepNets(gang);
+        }
+
         if (alerter != null)
         {
             Opposition.Hunt(alerter);
+        }
+
+        // A rescue is lost with its pickup, or when none can come; the captain's down ends it as any sortie's does.
+        Pickup.Step(dt, Site.Reached > 0);
+        if (Pickup.Lost || Pickup.Stranded)
+        {
+            Post(Pickup.Lost ? "THE PICKUP IS SHOT DOWN" : "NO PICKUP CAN COME IN");
+            Finish(captainDown: Relaunch.Offered != null);
+            return;
         }
 
         if (running && _elapsed >= SmuggleClock)
@@ -977,6 +1018,33 @@ public sealed class CareerDirector
         where T : notnull =>
         fired.Count == 0 ? "none" : string.Join(", ", fired.Select(p => $"{name(p.Key)} x{p.Value}"));
 
+    // The career's one height rule, on every world: each flown hull rises by KeelClearance.Rise, measured on its posed, drawn
+    // hull. A held hull keeps its seat, the gang's at MooringMinAltitude.
+    // A guest raises its copy too, so its replica starts near the host's height; the host's ZeppelinState stays authoritative.
+    private void ClearRoutes(AnimRuntime? world)
+    {
+        var flown = Hulls.Where(h => h.Flown).Select(h => (Node: h.Def.Node, Host: world?.FindNodes(h.Def.Node).FirstOrDefault())).ToList();
+        if ((Site.Zeppelins ?? flown.Select(h => h.Host).OfType<Node3D>().Select(Site.RuntimeOf).FirstOrDefault(z => z != null)) is not { } zeppelins)
+        {
+            return;
+        }
+
+        var hosts = new List<Node3D>();
+        zeppelins.CollectHosts(hosts);
+        foreach (var (node, found) in flown)
+        {
+            if (found is not { } host || zeppelins.MotionFor(node) is not { } motion)
+            {
+                continue;
+            }
+
+            var box = KeelClearance.HullBox(host);
+            float rise = KeelClearance.Rise(motion.Follower.Net, box, KeelClearance.Under(new GodotWorldQuery(host), hosts), Tunes.HullClearance, motion.Lift);
+            zeppelins.Raise(node, rise);
+            Log.Info("core", $"career: {node} on {motion.Follower.Net.Name}, keel {-box.Position.Y:0} m under its node, raised {rise:0} m to clear the ground, water and buildings under its route by {Tunes.HullClearance:0} m");
+        }
+    }
+
     private void SendFilm(int seat, int film) =>
         SendWord?.Invoke(new WorldEventMessage((ushort)NetWorldEvent.CareerFilm, (ushort)seat, film, 0f));
 
@@ -1088,6 +1156,8 @@ public sealed class CareerDirector
             BonusesMet = bonusesMet.Select(x => x.b.Kind).ToList(),
             WeatherFlown = Mission.WeatherMission != null,
             Alerts = Site.Alerts,
+            Zones = Mission.Waypoints.Count,
+            ZonesFlown = Math.Min(Site.Reached, Mission.Waypoints.Count),
             GasbagsLost = alive >= 0 ? GangHull!.Healthy.Count - alive : 0,
             HullLost = hullLost,
             Prizes = Site.Capture == null ? new() : new() { Site.Capture },
@@ -1241,7 +1311,9 @@ public sealed class CareerDirector
         _asked = null;
         var seat = Relaunch.Take(spare);
         GangFlight.SettleCaptain();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var plane = Relaunch.SwapCaptain?.Invoke(seat);
+        double swapMs = clock.Elapsed.TotalMilliseconds;
         if (plane == null)
         {
             Log.Warn("core", $"career: the relaunch in {seat.Build.Name} built no aircraft, the sortie ends");
@@ -1255,7 +1327,7 @@ public sealed class CareerDirector
         GangFlight.PrepareCaptain();
         WireCaptain(plane);
         Post($"RELAUNCH: {seat.Build.Name.ToUpperInvariant()}");
-        Log.Info("core", $"career: the captain relaunches in plane {seat.Plane} ({seat.Build.Name}) after {_elapsed:0.0} s");
+        Log.Info("core", $"career: the captain relaunches in plane {seat.Plane} ({seat.Build.Name}) after {_elapsed:0.0} s, the swap {swapMs:0} ms, the launch {clock.Elapsed.TotalMilliseconds - swapMs:0} ms");
 
         // Every guest rebuilds its copy of the captain's seat in the same spare.
         if (!Replicated)

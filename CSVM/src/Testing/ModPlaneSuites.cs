@@ -305,7 +305,7 @@ internal static class ModPlaneSuites
         "material is tinted through a half-R mask paints the masked half in each scheme's colour 1 and keeps " +
         "the base texture on the other half under two schemes. The same holds for a livery lab repaint and an " +
         "AI build's shared painter, no livery leaves the base texture, and its *_noselogo surface takes each " +
-        "scheme's nose decal")]
+        "scheme's nose decal. Its paint/FORTUNE/<material>.BM paints that pattern alone, over the tint")]
     internal static void ModPlanePaint(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -334,23 +334,27 @@ internal static class ModPlaneSuites
             return;
         }
 
-        ModAirframes.Add(planes, mod.Id, mod.KindOf, mod.Read(ModPlanes.ModelFile)!,
-            ModTint.Decode(tint.Materials, mod.Read(tint.Mask)!, mod.Read(tint.Detail)!));
+        ModAirframes.Add(planes, mod.Id, mod.KindOf, mod.Read(ModPlanes.ModelFile)!, mod.Livery());
         var a = new PaintScheme { Pattern = "hughes", Color1 = Color.Color8(243, 194, 0), NoseDecal = 21 };
         var b = new PaintScheme { Pattern = "blackhat", Color1 = Color.Color8(177, 130, 66), NoseDecal = 36 };
+        var masked = new PaintScheme { Pattern = "player_fortune", Color1 = Color.Color8(0, 255, 0) };
 
         var flownA = new PlaneBuilder(planes, textures, scheme: a);
         var modelA = flownA.Build(PaintId);
         var flownB = new PlaneBuilder(planes, textures, scheme: b);
         var modelB = flownB.Build(PaintId);
         var ai = new PlaneBuilder(planes, textures, scheme: a,
-            painter: new PlanePainter(textures, PatternLibrary.Empty, a, PlanePainter.PrefixFor(planes, planes.FindByName(PaintId)!)!, ModAirframes.TintFor(PaintId)));
+            painter: new PlanePainter(textures, PatternLibrary.Empty, a, PlanePainter.PrefixFor(planes, planes.FindByName(PaintId)!)!, ModAirframes.LiveryFor(PaintId)));
         var modelAi = ai.Build(PaintId);
+        var modelMasked = new PlaneBuilder(planes, textures, scheme: masked).Build(PaintId);
         try
         {
             CheckTint(ctx, "flown, scheme A", Body(modelA), a.Color1);
             CheckTint(ctx, "flown, scheme B", Body(modelB), b.Color1);
             CheckTint(ctx, "AI painter, scheme A", Body(modelAi), a.Color1);
+            var whole = Body(modelMasked);
+            ctx.Check(whole != null && Is(Texel(whole, 1), masked.Color1) && Is(Texel(whole, 6), masked.Color1),
+                $"the mod's paint/FORTUNE mask paints the whole body colour 1 {masked.Color1.ToHtml()} in place of the tint, texels {Show(whole, 1)} {Show(whole, 6)}");
             var decalA = textures.FindByDecalIndex(a.NoseDecal) is { } nameA ? textures.FindImage(nameA) : null;
             var decalB = textures.FindByDecalIndex(b.NoseDecal) is { } nameB ? textures.FindImage(nameB) : null;
             ctx.Check(Wears(modelA, decalA) && !Wears(modelA, decalB) && Wears(modelB, decalB) && !Wears(modelB, decalA),
@@ -368,6 +372,7 @@ internal static class ModPlaneSuites
             modelA.Free();
             modelB.Free();
             modelAi.Free();
+            modelMasked.Free();
         }
     }
 
@@ -970,7 +975,7 @@ internal static class ModPlaneSuites
         {
             var interior = builder.CockpitInterior;
             ctx.Check(interior != null && Near(builder.CockpitCameraOffset, parentEye)
-                    && interior.Transform.IsEqualApprox(PlaneBuilder.FlatMount(builder.CockpitCameraOffset)),
+                    && interior.Transform.IsEqualApprox(PlaneBuilder.InteriorMount(builder.CockpitCameraOffset)),
                 $"{id}: an interior is mounted at the mod's cockpit_camera {builder.CockpitCameraOffset}");
             var drawn = interior == null ? new List<MeshInstance3D>() : Meshes(interior, null).ToList();
             int own = drawn.Count(m => m.HasMeta(SceneBuilder.GamezMeshMeta));
@@ -1094,7 +1099,7 @@ internal static class ModPlaneSuites
     private static bool Near(Vector3 a, Vector3 b) => (a - b).Length() <= Tolerance;
 
     // The paint fixture: a quad of the tinted body material on an 8 px base texture and a quad of a decal
-    // material. The 4 px mask's left half is R, and the detail map is flat neutral grey.
+    // material. The 4 px mask's left half is R, and the detail map is flat neutral grey. FORTUNE's .BM is all colour 1.
     private static Error WritePaintFixture(string folder)
     {
         var baseImage = Image.CreateEmpty(PaintSize, PaintSize, false, Image.Format.Rgba8);
@@ -1105,6 +1110,8 @@ internal static class ModPlaneSuites
         detail.Fill(Color.Color8(128, 128, 128));
         mask.SavePng(Path.Combine(folder, "mask.png"));
         detail.SavePng(Path.Combine(folder, "detail.png"));
+        Directory.CreateDirectory(Path.Combine(folder, "paint", "FORTUNE"));
+        File.WriteAllBytes(Path.Combine(folder, "paint", "FORTUNE", TintMaterial + ".BM"), HdModelSwapSuites.FlatBm(PaintSize, 0));
         File.WriteAllText(Path.Combine(folder, ModPlanes.DefinitionFile),
             $$"""{ "kind_of": "{{Parent}}", "tint": { "mask": "mask.png", "detail": "detail.png", "materials": ["{{TintMaterial}}"] } }""");
 

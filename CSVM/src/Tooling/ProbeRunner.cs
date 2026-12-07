@@ -162,7 +162,7 @@ public sealed class ProbeRunner
 
             if (runtime.Destructibles.Resolve(node) is { MaxHealth: > 0f } live)
             {
-                runtime.DamageAt(node, live.MaxHealth);
+                runtime.DamageAt(node, live.MaxHealth + 1f);
             }
             else
             {

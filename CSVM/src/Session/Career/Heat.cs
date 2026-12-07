@@ -55,6 +55,19 @@ public static class Heat
         return (int)Math.Round(gain * contract.Terms.HeatShare(tunes), MidpointRounding.AwayFromZero);
     }
 
+    /// <summary>Whether flying <paramref name="contract"/> can draw heat from a source of its own (<see cref="GainOf"/>).
+    /// Those are broker or pirate work, a civilian job, a smuggling run, and a target the law hears of. A lawful job against
+    /// a pirate gang, and a base defence, draw none. A third party's witness is left out, since no contract names one.</summary>
+    public static bool CanDraw(Contract contract, CareerTunes tunes, Factions factions)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        ArgumentNullException.ThrowIfNull(tunes);
+        ArgumentNullException.ThrowIfNull(factions);
+        return contract.Job != JobType.Defence && (contract.Employer is EmployerKind.Broker or EmployerKind.Pirate
+            || contract.Job == JobType.Smuggling || tunes.CivilianJobs.Contains(contract.Job)
+            || factions.Of(contract.TargetFaction)?.Kind != FactionKind.PirateGang);
+    }
+
     /// <summary>The heat the bounty hunters downed take off, as a positive count. Each the gang downed takes off
     /// <see cref="CareerTunes.HeatPerHunterDown"/>. Every hunter flown down, one at least by the gang, takes off
     /// <see cref="CareerTunes.HeatHuntersCleared"/> more, whatever the contract's outcome. Unlike a gain, it ignores No questions.</summary>
@@ -68,15 +81,17 @@ public static class Heat
     }
 
     /// <summary>The fame a flown <paramref name="contract"/> brings: a met primary, an ace downed (a met
-    /// bounty or duel, whose primary is the ace) and each prize taken. Each team 3 plane the gang downed adds (B11).</summary>
+    /// bounty or duel, whose primary is the ace) and each prize taken. Each team 3 plane the gang downed adds (B11), and an exhibition its zones' share.</summary>
     public static int FameOf(Contract contract, SortieResult result, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(tunes);
         bool ace = result.PrimaryMet && contract.Job is JobType.Bounty or JobType.Duel;
+        int show = contract.Job == JobType.Exhibition
+            ? (int)Math.Round(tunes.ExhibitionFame * CareerTunes.ExhibitionPay(result), MidpointRounding.AwayFromZero) : 0;
         return (result.PrimaryMet ? tunes.FamePerContract : 0) + (ace ? tunes.FamePerAce : 0) + (result.Prizes.Count * tunes.FamePerPrize)
-            + (result.EnemyDowns.Count(d => d.Third && d.ByGang) * tunes.FamePerThirdDown);
+            + (result.EnemyDowns.Count(d => d.Third && d.ByGang) * tunes.FamePerThirdDown) + show;
     }
 
     /// <summary>Whether <paramref name="port"/> answers to the law: its owner is a faction of kind nation.</summary>

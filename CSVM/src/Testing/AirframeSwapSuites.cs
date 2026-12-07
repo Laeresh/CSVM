@@ -238,9 +238,13 @@ internal static class AirframeSwapSuites
         string folder = mission.MissionFolder.ToUpperInvariant();
         ctx.RequireData(ctx.MissionZrdr(chapter, folder), $"{chapter}/{folder} zrdr");
         var spec = SessionSpec.Parse(new[] { "--fly", $"--chapter={chapter}", $"--mission={folder}", "--mute", "--no-pads" });
-        var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 293, roster: null);
+        // Restore the ambient: the session reseeds the master stream, which a later suite in the
+        // shard would otherwise draw from.
+        var ambient = NetCombatSuites.Ambient.Save();
+        NetCombatSuites.Ends? end = null;
         try
         {
+            end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 293, roster: null);
             ctx.Check(end.Built, $"the {chapter}/{folder} flight session builds");
             if (!end.Built || end.Session.Cutscene?.SwapAirframe is not { } swap)
             {
@@ -278,7 +282,8 @@ internal static class AirframeSwapSuites
         }
         finally
         {
-            end.Close();
+            end?.Close();
+            ambient.Restore();
         }
     }
 

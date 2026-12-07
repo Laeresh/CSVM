@@ -26,6 +26,22 @@ public readonly record struct InstantActionWave(
 /// (docs/formats/instant-action.md, "A militia also picks the wave's voice").</summary>
 public readonly record struct InstantActionMilitia(string Name, IReadOnlyList<string> Aircraft, int AccentId);
 
+/// <summary>One wave of a Table of Contents preset by name: how many enemies, their militia, the
+/// militia's aircraft they fly, and their skill.</summary>
+public readonly record struct InstantActionPresetWave(int Count, string Militia, string Aircraft, string Skill);
+
+/// <summary>One Table of Contents preset as the decode reports it (docs/formats/instant-action.md, "Table of
+/// Contents presets"). <c>MissionType</c> is the <c>ia.json</c> <c>mission_type</c> key; <c>Environment</c> is the
+/// environment's chapter code; <c>WingmanPlane</c> is null exactly when <c>NumWingmen</c> is 0.</summary>
+public sealed record InstantActionPreset(
+    string Name,
+    string MissionType,
+    string Environment,
+    string PlayerPlane,
+    int NumWingmen,
+    string? WingmanPlane,
+    InstantActionPresetWave[] Waves);
+
 /// <summary>Builds an <see cref="InstantActionDef"/> the three ways decision 2 names: the
 /// shipped <c>ia.zrd.json</c> (<see cref="Load"/>), a hand-authored <c>--ia=&lt;path&gt;</c>
 /// file (<see cref="LoadFromJson"/>), and the launchscreen's Instant Action wizard
@@ -89,6 +105,82 @@ public static class InstantAction
         new("Studio Security", new[] { "Autogyro", "Fury" }, 10),
         new("Broadway Bomber", new[] { "Peacemaker" }, 4),
     };
+
+    // The 19 presets in langui 3600-3618 order, transcribed from docs/formats/instant-action.md's
+    // own table. A row is name, mission type, chapter, player aircraft, wingman count, wingman
+    // aircraft, then its waves in order. WingmanPlane is null wherever the count is 0. The record
+    // holds a value at +0x84 there, but the decode reports none for those presets. The screen hides
+    // the field at 0 wingmen, so there is nothing to apply.
+    private static readonly InstantActionPreset[] PresetRows =
+    {
+        new("Girl Trouble", "dogfight_squadron", "C4", "Firebrand", 2, "Peacemaker",
+            new InstantActionPresetWave[] { new(4, "Medusa", "Kestrel", "veteran"), new(2, "Black Swan", "Fury", "ace") }),
+        new("Sour Grapes", "stunt_flying", "C5", "Bloodhawk", 0, null,
+            new InstantActionPresetWave[] { new(4, "Blake Aviation", "Bloodhawk", "veteran") }),
+        new("Me and My Big Mouth", "dogfight_ace", "C1B", "Autogyro", 0, null,
+            Array.Empty<InstantActionPresetWave>()),
+        new("The Angry Luau", "zeppelin_run", "C3", "Fury", 4, "Hellhound",
+            new InstantActionPresetWave[] { new(6, "Fortune Hunter", "Devastator", "ace") }),
+        new("Hat Trick", "dogfight_squadron", "C1", "Brigand", 0, null,
+            new InstantActionPresetWave[] { new(3, "Black Hat", "Warhawk", "veteran") }),
+        new("Seaside Show-Off", "stunt_flying", "C1B", "Peacemaker", 2, "Kestrel",
+            new InstantActionPresetWave[] { new(4, "Hughes Aviation", "Fury", "veteran") }),
+        new("Two to Tango", "dogfight_ace", "C4", "Hellhound", 0, null,
+            Array.Empty<InstantActionPresetWave>()),
+        new("Death of the Gemini", "zeppelin_run", "C2B", "Kestrel", 4, "Kestrel",
+            new InstantActionPresetWave[]
+            {
+                new(6, "Hughes Aviation", "Bloodhawk", "ace"),
+                new(3, "Blake Aviation", "Peacemaker", "veteran"),
+            }),
+        new("Hares and Tortoises", "dogfight_squadron", "C2", "Bloodhawk", 2, "Bloodhawk",
+            new InstantActionPresetWave[]
+            {
+                new(4, "Studio Security", "Autogyro", "novice"),
+                new(4, "Black Hat", "Warhawk", "veteran"),
+            }),
+        new("Swan's Gauntlet", "stunt_flying", "C1", "Fury", 0, null,
+            new InstantActionPresetWave[] { new(4, "Black Swan", "Fury", "ace") }),
+        new("Aloha, Ace!", "dogfight_ace", "C3", "Devastator", 0, null,
+            Array.Empty<InstantActionPresetWave>()),
+        new("Black Hats and Hoplites", "zeppelin_run", "C4", "Autogyro", 2, "Autogyro",
+            new InstantActionPresetWave[] { new(6, "Black Hat", "Brigand", "veteran") }),
+        new("From Russia with Hate", "dogfight_squadron", "C2B", "Fury", 2, "Peacemaker",
+            new InstantActionPresetWave[]
+            {
+                new(4, "Russian", "Devastator", "novice"),
+                new(4, "Russian", "Devastator", "veteran"),
+                new(2, "Russian", "Devastator", "ace"),
+            }),
+        new("Honor, Hollywood Style", "dogfight_ace", "C2", "Brigand", 0, null,
+            Array.Empty<InstantActionPresetWave>()),
+        new("Manhattan Tea Party", "zeppelin_run", "C5", "Warhawk", 4, "Devastator",
+            new InstantActionPresetWave[]
+            {
+                new(6, "British", "Peacemaker", "veteran"),
+                new(4, "Sacred Trust", "Hellhound", "ace"),
+            }),
+        new("Let's You, Me, and Him Fight", "dogfight_squadron", "C1B", "Hellhound", 3, "Firebrand",
+            new InstantActionPresetWave[]
+            {
+                new(4, "Russian", "Devastator", "veteran"),
+                new(4, "Fortune Hunter", "Kestrel", "ace"),
+            }),
+        new("The Longest New York Minute", "dogfight_ace", "C5", "Brigand", 0, null,
+            Array.Empty<InstantActionPresetWave>()),
+        new("Rocky Mountain Hijinks", "stunt_flying", "C4", "Peacemaker", 0, null,
+            new InstantActionPresetWave[] { new(6, "Sacred Trust", "Warhawk", "veteran") }),
+        new("The Hollywood Brawl", "zeppelin_run", "C2", "Devastator", 4, "Kestrel",
+            new InstantActionPresetWave[]
+            {
+                new(6, "Hollywood Knight", "Firebrand", "ace"),
+                new(4, "Studio Security", "Autogyro", "ace"),
+            }),
+    };
+
+    /// <summary>The 19 Table of Contents presets in the contents list's order. Their names are langui
+    /// 3600 to 3618; the list-fill callback writes the literal count at `0x0040c019`.</summary>
+    public static IReadOnlyList<InstantActionPreset> Presets => PresetRows;
 
     /// <summary>The thirteen militias in the setup screen's dropdown order, each with its aircraft
     /// and accent (docs/formats/instant-action.md "Militias and aircraft").</summary>

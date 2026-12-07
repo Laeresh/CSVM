@@ -437,6 +437,32 @@ public class StartGridTests
         Assert.True(centredInside > 0);
     }
 
+    /// <summary>A profile-bound wingman moves no start. Every shipped wingman block's own def
+    /// resolves an airframe, so binding one changes only what it flies. The hand-over block the
+    /// grid is not told about is deactivated wherever the hand-over resolves, so it is never listed.</summary>
+    [ExtractedDataFact]
+    public void ABoundWingmanLeavesEveryCampaignMissionsStartsUnchanged()
+    {
+        int handovers = 0;
+        foreach (var mission in CampaignSequence.Load(TestZrdr.Root))
+        {
+            string chapter = mission.ChapterFolder.ToUpperInvariant();
+            var zrdr = TestZrdr.Mission(chapter, mission.MissionFolder.ToUpperInvariant());
+            if (AirframeHandover.Resolves(mission.ChapterFolder, mission.MissionFolder))
+            {
+                var fields = AiSkills.LoadRoster(zrdr)
+                    .Single(b => b.Name.Equals(AirframeHandover.WingmanName, StringComparison.OrdinalIgnoreCase)).Fields;
+                Assert.True(AiSkills.RosterDeactivated(fields), $"{mission.ChapterFolder}/{mission.MissionFolder}");
+                handovers++;
+            }
+            var own = CampaignRosterPlan.AircraftStarts(TestZrdr.Root, TestZrdr.Chapter(chapter), zrdr, null);
+            var bound = CampaignRosterPlan.AircraftStarts(TestZrdr.Root, TestZrdr.Chapter(chapter), zrdr, null,
+                Flight.Hangar.StockAirframes.Node(0));
+            Assert.Equal(own, bound);
+        }
+        Assert.Equal(2, handovers);
+    }
+
     // ---- Helpers -------------------------------------------------------------------------------
 
     // A grid over a picker with no `--pos` override, so the anchor comes from the

@@ -37,6 +37,9 @@ internal static class ModdingFolderSuites
         string folder = Directory.CreateDirectory(Path.Combine(ctx.ScratchDir, "modding-folder-" + Guid.NewGuid().ToString("N"))).FullName;
         GameSession? session = null;
         SubViewport? pane = null;
+        // Restore the ambient: the session reseeds the master stream, which a later suite in the
+        // shard would otherwise draw from.
+        var ambient = NetCombatSuites.Ambient.Save();
         try
         {
             string zip = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, Chapter)).FullName, "gamez.zip");
@@ -61,6 +64,7 @@ internal static class ModdingFolderSuites
         {
             session?.Free();
             pane?.Free();
+            ambient.Restore();
             Directory.Delete(folder, recursive: true);
         }
     }

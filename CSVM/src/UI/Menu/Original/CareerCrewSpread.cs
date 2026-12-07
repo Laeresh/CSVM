@@ -368,6 +368,10 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
             {
                 layers.Lines.Add(new BoardLine(morale.Text, left, y + 2f, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right,
                     Colour: morale.Marked ? Alarm : Faded));
+                if (MoraleCauseWords(crew[i]) is { } cause)
+                {
+                    layers.Lines.Add(new BoardLine(cause, left, y + LineDrop, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
+                }
             }
 
             Write(layers, ListLine(state, crew[i]), left, y + LineDrop, TextWidth, DetailSize, bold: false, crew[i].IsFit ? Faded : Alarm);

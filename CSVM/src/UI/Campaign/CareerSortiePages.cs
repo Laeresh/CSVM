@@ -20,6 +20,16 @@ namespace CSVM.UI.Campaign;
 /// </summary>
 public sealed class CareerSortieDraft
 {
+    /// <summary>The logbook chart's sheet, committed under a name the editor does not import. Its deckled shape is the
+    /// sibling <c>.mask.png.bin</c>.</summary>
+    public const string ChartArt = "res://data/career_map_chart.jpg.bin";
+
+    // TUNE. A crossing's world window spans twice this times the fight's span.
+    private const float OpenSeaMargin = 0.6f;
+
+    // The fight's depth counts this much over its width: the briefing's band shows some three quarters of the frame's height.
+    private const float OpenSeaDepth = 1.4f;
+
     // The campaign briefing board's authored size, which a story mission's map and reveal are placed on.
     private const int StoryWidth = 800;
     private const int StoryHeight = 600;
@@ -30,6 +40,10 @@ public sealed class CareerSortieDraft
     // TUNE. Inside the dark border of the sheets' chart frame, measured off C2's sheet on a 1600x1200 briefing. Wider and
     // taller than the pause screen's 573x500 crop, whose strips would show the chapter's own map round a generated one.
     private static readonly EscapeRect ChartFrame = new(213, 19, 780, 580);
+
+    // TUNE. A crossing's chart: plain open Pacific off the logbook chart's art, in its pixels. It is as tall for its width as
+    // the chart frame.
+    private static readonly BoardCrop OpenSeaCrop = new(250, 150, 500, 495);
 
     private readonly Func<string, int> _cluster;
     private readonly Func<string, WeaponDef?>? _weapon;
@@ -50,6 +64,7 @@ public sealed class CareerSortieDraft
         _weapon = weapon;
         Contract = story != null ? null : contract ?? State.Jobs.ActiveContract;
         Seats = story != null ? (story.Wingman ? 2 : 1) : Contract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats;
+        Stake = Math.Min(State.Tunes.AirRaceStakeStep, State.Jobs.MaxStake);
         var planes = SortieOrder.DefaultPlanes(State, Seats);
         var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Hands.Captain.Id).ToList();
         Picks = new List<SeatPick>();
@@ -89,10 +104,14 @@ public sealed class CareerSortieDraft
     /// <summary>The seat ammo selection edits.</summary>
     public int AmmoSeat { get; set; }
 
-    /// <summary>Where the sortie's chart is, its title card's name: a generated world's place, else the name of the port
-    /// that flies the chapter's world. Null with no contract or no such port.</summary>
+    /// <summary>The stake an air race launches on, <see cref="StepStake"/>'s; the launch places it (<see cref="Jobs.PlaceStake"/>).</summary>
+    public int Stake { get; private set; }
+
+    /// <summary>Where the sortie's chart is, its title card's name: a crossing's trip, a generated world's place, else the
+    /// port flying the chapter's world. Null with no contract or no such port.</summary>
     public string? ChartName => Story is { } story ? Port(story.Mission.ChapterFolder)
         : Contract is not { } c ? null
+        : OpenSea(Mission) ? HeldTrip(State) ?? "Open sea"
         : CareerPorts.PlaceOf(c.Generated) ?? Port(CareerSorties.ChapterOf(c));
 
     /// <summary>The briefing's lines: the employer's story alone where the prose pool has one. Else the generated text in
@@ -105,6 +124,11 @@ public sealed class CareerSortieDraft
             if (Story is { } story)
             {
                 return story.Objectives;
+            }
+
+            if (Contract is { Job: JobType.AirRace } race)
+            {
+                return CareerBriefing.RaceLines(race, State.Tunes);
             }
 
             if (Mission == null)
@@ -174,7 +198,8 @@ public sealed class CareerSortieDraft
         {
             var aces = contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null;
             var ace = career.Current!.Rivals.Target(contract, career.Current.Week)?.Spec;
-            var defence = career.Current.Jobs.PendingDefenceKind;
+            // A settled defence no longer pends, so a flown one met on the way says so itself.
+            var defence = contract.OnTheWay ?? career.Current.Jobs.PendingDefenceKind;
             var harvested = CareerSorties.HarvestSites(world, data.Zrdr,
                 data.LoadChapter(world, CareerDirector.HostMission).ChapterZrdr, data.LoadMissionZrdr);
             if (stage != null)
@@ -201,7 +226,7 @@ public sealed class CareerSortieDraft
                     ? CareerLandSites.Load().OnLand(world, harvested)
                     : harvested;
                 mission = CareerSorties.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen, aces, ace, defence);
-                map = mission != null ? MapFor(data.Zrdr, world, mission) : null;
+                (map, chart) = OpenSea(mission) ? OpenSeaChart(mission!) : (mission != null ? MapFor(data.Zrdr, world, mission) : null, null);
             }
 
             var weapons = WeaponDefs.Load(data.Zrdr);
@@ -294,6 +319,20 @@ public sealed class CareerSortieDraft
         var chart = new BoardPicture(new BoardArt(BoardArtLibrary.Loose, file), clip.X0, clip.Y0, Width: clip.Width, Height: clip.Height,
             Crop: new BoardCrop(x0, y0, x1 - x0, y1 - y0));
         return (map, chart);
+    }
+
+    /// <summary>A crossing's chart: open Pacific off the logbook chart's art in the sheets' chart frame, its world window
+    /// round the start and the raiders. The fight's world is no chapter's sheet, so none is borrowed.</summary>
+    public static (EscapeMap Map, BoardPicture Chart) OpenSeaChart(MissionSpec mission)
+    {
+        ArgumentNullException.ThrowIfNull(mission);
+        var points = Marks(mission).Append((mission.PlayerStart.X, mission.PlayerStart.Z)).ToList();
+        float x0 = points.Min(p => p.X), x1 = points.Max(p => p.X), z0 = points.Min(p => p.Z), z1 = points.Max(p => p.Z);
+        float half = OpenSeaMargin * Math.Max(x1 - x0, (z1 - z0) * OpenSeaDepth), cx = (x0 + x1) / 2f, cz = (z0 + z1) / 2f;
+        var clip = ChartFrame;
+        var world = new EscapeRect((int)(cx - half), (int)-(cz - half), (int)(cx + half), (int)-(cz + half));
+        return (new EscapeMap(string.Empty, new BriefingPoint(clip.X0, clip.Y0), clip, world),
+            new BoardPicture(new BoardArt(BoardArtLibrary.Loose, ChartArt), clip.X0, clip.Y0, Width: clip.Width, Height: clip.Height, Crop: OpenSeaCrop));
     }
 
     /// <summary>Where the briefing's marks go, in world X and Z: a strike's targets, every other job's
@@ -439,6 +478,15 @@ public sealed class CareerSortieDraft
     /// <summary>The order the picks make, or null with the refusal. A wingman seat with no pilot
     /// stays out of it, so its plane does not fly (wingmen-market decision 27).</summary>
     public SortieOrder? Order(out string? refusal) => SortieOrder.Create(State, Flying(Picks), _cluster, out refusal, Story != null);
+
+    /// <summary>Moves <see cref="Stake"/> one <see cref="CareerTunes.AirRaceStakeStep"/> up or down, held between one step and
+    /// <see cref="Jobs.MaxStake"/>; with <paramref name="wrap"/> a step up past the most comes back to the least.</summary>
+    public void StepStake(int direction, bool wrap = false)
+    {
+        int step = State.Tunes.AirRaceStakeStep, most = State.Jobs.MaxStake, least = Math.Min(step, most);
+        int next = Stake + (Math.Sign(direction) * step);
+        Stake = wrap && next > most ? least : Math.Clamp(next, least, most);
+    }
 
     /// <summary>Whether seat <paramref name="seat"/> may take <paramref name="pick"/> beside the
     /// other seats' picks: the order would still stand and, for pylon <paramref name="cell"/>, load
@@ -687,6 +735,12 @@ public sealed class CareerSortieDraft
             string.Concat(label.Split(' ', '-').Select(w => char.ToUpperInvariant(w[0]))),
         _ => label,
     };
+
+    // Whether the sortie is a crossing's, flown over a world that is open sea and no chapter's sheet.
+    private static bool OpenSea(MissionSpec? mission) => mission is { OnTheWay: DefenceKind.Crossing };
+
+    // The trip raiders held, from its port to the one the zeppelin moors at on departure; null with none held.
+    private static string? HeldTrip(CareerState state) => state.Voyage.Held is { From: var from } ? from.Name + " to " + state.Voyage.Moored.Name : null;
 
     // The name of the port that flies chapter world `world`, the title card's for a chapter's chart.
     // A story mission's chapter folder is lower case ("c3"), the ports' worlds upper.

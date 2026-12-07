@@ -24,6 +24,9 @@ namespace CSVM.Testing;
 /// combat voice, and the inert state they wait in.</summary>
 internal static class AiSuites
 {
+    /// <summary>The step every suite pumps the mission radio by.</summary>
+    internal const float RadioStep = 0.1f;
+
     // The margin the sound manager leaves over a definition's audible distance before it silences
     // the voice (docs/formats/sounds.md). Held here as the decode's own figure rather than read
     // off WeaponSoundCue. A build that culls an aircraft's gun loop at the RANGE pair then fails.
@@ -1598,8 +1601,8 @@ internal static class AiSuites
                 $"the AI plane is in the tree with an AircraftBody");
             if (ai.Body == null)
                 return;
-            ctx.Check(ProjectilePool.SurfaceIdOf(ai.Body) == SurfaceRegistry.Player,
-                $"the AI body answers surface id {SurfaceRegistry.Player} (player), weapon IMPACT rows fire on it");
+            ctx.Check(ProjectilePool.SurfaceIdOf(ai.Body) == SurfaceRegistry.Default,
+                $"the AI body answers surface id {SurfaceRegistry.Default} (default), the IMPACT row a struck plane plays");
             var space = live.GetWorld3D().DirectSpaceState;
             var probe = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
                 spawnPos + new Vector3(0f, 0f, -30f), spawnPos, CollisionLayers.WorldAndAircraft));
@@ -3937,12 +3940,12 @@ internal static class AiSuites
     internal static float FlatDb(IReadOnlyDictionary<string, SoundDef> defs, string name) =>
         Mathf.LinearToDb(System.Math.Max(defs[name].Volume, 0.0001f));
 
-    // Steps the radio until its channel and queue are empty, at most a minute of clips.
+    // Steps the radio until it is idle, gap included, at most a minute of clips.
     internal static void PumpRadio(MissionRadio radio)
     {
-        for (int i = 0; i < 600 && (radio.OnAir != null || radio.Pending > 0); i++)
+        for (int i = 0; i < 600 && !radio.Idle; i++)
         {
-            radio.Tick(0.1f);
+            radio.Tick(RadioStep);
         }
     }
 

@@ -139,8 +139,8 @@ the damage state, raised by `FUN_004b1790` from the health ledger:
 
 ```
 if mode class is 0 or 4 and bit 0x1 is clear:
-    if the vehicle has destroyable parts:
-        worst = min over parts whose flag byte [part+0x21] is set of  part[+0x30] / part[+0x2c]
+    if any destroyable part has its engine byte [part+0x21] set:
+        worst = min over those parts of  part[+0x30] / part[+0x2c]
     else:
         worst = vehicle[+0x2d0] / vehicle[+0x2cc]        ; whole-vehicle health current / max
     if worst < def[+0xbc]:  set bit 0x1
@@ -153,12 +153,21 @@ unchanged. It is the same shape as `ThrustFactor` and `level_off_rate`: a slot w
 token. Every def in the install therefore uses 0.25, and the test is strictly below it, so a zone
 sitting exactly at a quarter health is still healthy.
 
-⚠ **It is health only, and it is the worst ZONE, not the hull.** The divisor pair is the part's
-health max and current; the armour pool at `+0x24`/`+0x28` is not read here. On an airframe that
-resolves no `destroyable_parts` (every AI-roster chain) the whole-vehicle health fraction stands in
-for it, which is the fallback the function itself has rather than a port's substitution. The
-`critical` flag byte at `[part+0x21]` is what selects a zone into the minimum, and all 88 part
-entries in the shipped `vehicle.zrd` carry it, so in this install the minimum is over every zone.
+⚠ **It is health only, and it is the worst ENGINE zone, not the worst zone.** The divisor pair is
+the part's health max and current; the armour pool at `+0x24`/`+0x28` is not read here. The byte
+that selects a zone into the minimum is the `engine` flag, not `critical`: the parser
+`FUN_00479240` looks `critical` up (string `0x00627d90`) and stores the answer in the part
+record's byte `+0x20` (`0x0047945a`), then looks `engine` up (`0x00627d9c`) and stores it in byte
+`+0x21` (`0x00479477`). The record, built at `[ESP+0x84]`, goes into the part vector through
+`FUN_00483a50` (`0x004795af`), whose element copy `FUN_004850a0` keeps both bytes at their
+offsets in the 0x58-byte stride `FUN_004b1790` walks. The engine zones in the shipped data are
+the tail on `pdevastator` and `pbloodhawk`, both wings on `pfirebrand`, `pavenger` and
+`pkestrel`, and the nose on `pbrigand`, `pfury`, `pautogyro`, `ppeacemaker`, `pbalmoral` and
+`pwarhawk`; every `r*` remote-player def flags its tail, and another player's aeroplane is built
+from that def, so its loop swaps on the tail alone ([org/vehicleDamage.md](../org/vehicleDamage.md),
+"A remote player's aircraft"). When no part carries the flag (every
+AI-roster chain, which resolves no `destroyable_parts`), the whole-vehicle health fraction stands
+in, which is the fallback the function itself has rather than a port's substitution.
 
 **The pitch multiplier is a draw, not a derivation.** On the frame the swap is made, the chosen
 entry's flag byte `[entry+0x10]` gates a single
@@ -228,8 +237,12 @@ of slot 0 and one cue. There is no sputter or restart sound on the slot.
   `FUN_004897c0` runs `FUN_004b18a0` every frame, and while the slot-0 handle `veh+0x70` is zero
   the healthy arm starts slot 0 and slot 1 with `FUN_004b1470(0, 1.0)` and `FUN_004b1470(1, 1.0)`
   (`0x004b1b72` to `0x004b1b88`), then writes that frame's curve volume through `FUN_005978f0` at
-  `0x004b1e21`. A dead player's frame stops and zeroes all four handles (`FUN_004b1510`, called at
-  `0x004b1910`), so the first frame after a respawn takes the same start. `FUN_004b1470` hands its
+  `0x004b1e21`. The release `FUN_004b1510` at `0x004b1910` stops and zeroes all four handles; it sits
+  on the branch `0x004b18eb`, reached when `+0x91d` is set with `+0x91f` clear or when `+0x944` is
+  clear, and it needs the player with `+0x91e` set and its node `+0xc` inactive. That branch is
+  shared by a dead player and one a film holds out of flight (an active node there plays the engine
+  at the node instead, [cutscenes.md](anim-definitions/cutscenes.md), code 11), so the first frame
+  after a respawn takes the same start. `FUN_004b1470` hands its
   gain straight to the play call (`FUN_00593590` or `FUN_00593b80`, then `FUN_00593680`), which
   converts it to decibels and nothing more, so there is no per-vehicle fade at any start. The only
   other factor on the level is the voice-over duck below, which a start does not reset.
@@ -320,7 +333,7 @@ At `SfxVolume` 0.4 or below it never moves.
   it when it starts a queued item and clears it the frame it finds that voice stopped, before the
   0.3 s gap; `FUN_00591f40` and `FUN_00592170` clear it on a flush. Only a definition carrying
   `QUEUE` enters that list, so a mission's objective VO and every combat voice line both duck the
-  engines, and nothing else does. An objective cue's 1 s start delay is not air time.
+  engines, and nothing else does.
 - **What is ducked.** All nine references to `G` are in this routine, which writes slot 0 (the
   engine, cockpit or damaged loop) and slot 1 (the whine) and nothing else. The rattle, the nitro
   loop, gunfire, one-shots and world sounds keep their level. A vehicle outside mode class 0 and 4
@@ -361,7 +374,8 @@ A list of part entries:
   `PlaneDamage.Apply(part, healthDamage, armorDamage)`, armour first, 1:1 overflow, landed.
   this install has an unequal pair.)*
 - Flags: `critical`, the plane is destroyed when this part reaches 0 HP (all four player
-  parts carry it); `engine`, engine damage/power loss on that part.
+  parts carry it); `engine`, the zones whose health
+  the damaged-engine test reads ([What makes an airframe damaged](#what-makes-an-airframe-damaged)).
   ⚠ **The `critical` reading is from the flag's name and the executable decode does not
   support it** ([`org/vehicleDamage.md`](../org/vehicleDamage.md)): the death path tests only
   whole-vehicle health, no code on it reads a part flag, and one zone at zero leaves the
@@ -758,9 +772,13 @@ rudder**: clearing the threshold picks the bank branch, so raising it makes bank
 reach. **Default 0.2**, at which any target ahead is banked toward and the rudder is reserved for
 targets nearly dead astern. Exactly two defs author it, `autogyro` and `balmoral`, both at `1.0`,
 which is the ceiling the compared quantity can never exceed: on those two a lateral-dominant aim
-error goes on the rudder even when the target is straight ahead. The `autogyro` is class 1 and
-never reaches this law, so `balmoral` is the one aeroplane that turns onto a target with rudder
-rather than bank.
+error goes on the rudder even when the target is straight ahead. Both reach the law: the gate is
+the vehicle class at `obj+0x67c`, which `mode` alone sets (`0x00475abf`), and the `autogyro`
+inherits `jet` (class 0) from `basic_airplane`. The combat driver diverts only a nonzero class
+(`0x0041d9f0`, class 1 to the `heli` law `FUN_0041c080`) and the navigation driver runs the law on
+class 0 (`0x0041d301`), while `is_autogyro` is read by neither driver nor the law. So the AI
+`autogyro` and `balmoral` are the two aircraft that turn onto a target ahead with rudder rather
+than bank.
 
 **`target_bias`** and **`struct_bias`** are the AI acquisition's two class-dependent rank terms,
 decoded in [../org/aiPilot.md](../org/aiPilot.md). The spawn path copies `def+0x138` to the
@@ -783,7 +801,7 @@ them is fixed at `0`…`111.76 m/s` (250 mph) for every airframe and has no toke
 
 **`mode` is the vehicle class**, and the parser maps it to a small enum the whole object update
 dispatches on: **`jet` = 0, `heli` = 1, `tank` = 2, `ship` = 3, `wingman` = 4, `plane` = 5**
-(`0x47afc0`–`0x47b081`; classes 0 and 4 fly the aeroplane path, 1 the autogyro path, 2 the ground
+(`0x47afc0`–`0x47b081`; classes 0 and 4 fly the aeroplane path, 1 the `heli` path, 2 the ground
 path, 3/5 the ship path). Only `basic_airplane` (`jet`), `patrolboat`/`t_truck` (`ship`) and the
 eleven `w*`/`wingman`/`bswingman` defs (`wingman`) author it; everything else inherits `jet`.
 The class is what gates the per-spawn ±5 % jitter of eleven runtime slots, `fd_speed`,

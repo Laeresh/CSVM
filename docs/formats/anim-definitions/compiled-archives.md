@@ -55,8 +55,12 @@ in the zrdr readers; the `.zan` frame data is the *only* missing piece for the t
   and a per-archive flags dword, C1/M05 has bit 21). After each record its support arrays
   follow inline **in this order**: NAME1 node path, objects, nodes, lights, puffers,
   dynamic sounds, static sounds, activation prereqs, anim refs, SI-script-id list; then an
-  optional RESET_SEQUENCE, the counted sequences (64-byte PM `SeqDefInfoC` headers + `size`
-  bytes of events), and an optional extra unnamed sequence when `unknown_seq_ptr`@212 ≠ 0.
+  optional RESET_SEQUENCE, an optional `DAMAGE_SEQUENCE` record when `unknown_seq_ptr`@212 ≠ 0,
+  then the counted sequences (64-byte PM `SeqDefInfoC` headers + `size` bytes of events). ⚠ That
+  is the order the game's loader `FUN_00521b80` reads; mech3ax and `AnimZbd.cs` read the counted
+  sequences before the extra record, so their `sequences[0]` is the damage record and their
+  `unknown_seq` is the array's last sequence (`AnimDefinition.Parse` reorders;
+  [`../../org/sequences.md`](../../org/sequences.md), "The index is the authored ordinal").
   **CS deltas from PM** (all byte-verified): `execution_priority` ∈ {1,4,5,6} (PM always
   4); `anim_ptr`/`anim_root_ptr` @72/@108 hold real hash-like values (PM: 0xFFFFFFFF);
   `anim_name`/`anim_root_name` can carry truncation garbage past the terminator (preserved

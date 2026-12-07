@@ -25,6 +25,11 @@ public sealed class StickCapture
     /// TUNE.</summary>
     public const float MoveThreshold = 0.5f;
 
+    /// <summary>The travel that captures a half axis on a row the game reads as a deflection
+    /// (<see cref="AxisPairs.ReadsDeflection"/>). A head tracker maps a half turn onto the whole axis,
+    /// so a 45 degree turn travels 0.25; still well past a resting stick's drift. TUNE.</summary>
+    public const float AnalogMoveThreshold = 0.2f;
+
     /// <summary>On the lever row, how close to the end it moved toward a lever must come when that end
     /// lies nearer than <see cref="MoveThreshold"/> plus this band. TUNE.</summary>
     public const float LeverEndBand = 0.1f;
@@ -109,9 +114,10 @@ public sealed class StickCapture
     }
 
     /// <summary>The stick axis moved furthest from where it was armed, as the binding the row takes, or
-    /// null. It must travel past <see cref="MoveThreshold"/>, or on the lever row reach near the end it
-    /// moved toward. A half axis is only captured once it sits past its own deadzone, so the moment of
-    /// capture is a moment the binding fires.</summary>
+    /// null. It must travel past <see cref="MoveThreshold"/> (<see cref="AnalogMoveThreshold"/> on an
+    /// analog half-axis row), or on the lever row reach near the end it moved toward. A half axis is
+    /// only captured once it sits past its own deadzone, so the moment of capture is a moment the
+    /// binding fires.</summary>
     public Binding? PollAxes(IDeviceState state)
     {
         if (!Ready(state))
@@ -126,7 +132,7 @@ public sealed class StickCapture
             float travel = value - armed;
             if (Math.Abs(travel) < TravelNeeded(armed, travel) || Math.Abs(travel) <= Math.Abs(bestTravel))
                 continue;
-            if (!FullAxisRow() && value * Math.Sign(travel) <= ControlCapture.CapturedDeadzone)
+            if (!FullAxisRow() && value * Math.Sign(travel) <= ControlCapture.PadDeadzoneFor(_row))
                 continue;
             best = device;
             bestAxis = axis;
@@ -138,7 +144,7 @@ public sealed class StickCapture
         int sign = Math.Sign(bestTravel);
         var control = FullAxisRow() && _row is { } row
             ? AxisPairs.FullAxisFor(row, bestAxis, sign, DeadzoneFor(row))
-            : BindingControl.Axis(bestAxis, sign, ControlCapture.CapturedDeadzone);
+            : BindingControl.Axis(bestAxis, sign, ControlCapture.PadDeadzoneFor(_row));
         return new Binding(best, control);
     }
 
@@ -205,6 +211,8 @@ public sealed class StickCapture
     // away, with the opposite invert. There it must reach within LeverEndBand of that end instead.
     private float TravelNeeded(float armed, float travel)
     {
+        if (_row is { } analog && !FullAxisRow() && AxisPairs.ReadsDeflection(analog))
+            return AnalogMoveThreshold;
         if (_row is not { } row || !AxisPairs.IsAbsolute(row))
             return MoveThreshold;
         float room = 1f - (armed * Math.Sign(travel));

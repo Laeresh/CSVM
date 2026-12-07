@@ -47,7 +47,8 @@ map resolves a full axis with, `PositiveOf` is the one row a file writes it unde
 turns a capture on either row into the binding with invert inferred from the direction moved.
 `IsAbsolute` names the one full-axis row outside every pair, Throttle (lever), whose capture
 direction is toward full throttle. One table for the map, the store and capture, so a stick cannot
-resolve backwards on one path only.
+resolve backwards on one path only. `ReadsDeflection` names the rows read as analog (flight, Look
+Aim, free camera), which a capture stamps with a small deadzone instead of a switch threshold.
 
 ## src/Bindings/LeverTakeover.cs
 When a bound Throttle (lever) drives the commanded throttle setting. A lever holds its position
@@ -132,21 +133,21 @@ alone. `ResolveInto` reads every action once per tick, each full axis on its act
 What a rebinding screen may capture, and the scan that turns a press into a `Binding`: the bindable
 key list, Godot's pad button and SDL axis ranges, and the mouse buttons past the pointer's own. `Arm`
 masks everything already held; a pad control carries the seat's identity, not a GUID. A key under
-Shift, Ctrl or Alt carries them; a lone modifier resolves on release. A pad axis is rest-then-move,
-stamped by `PadDeadzoneFor(row)`: the stick's `DeadzoneFor(row)` on a flight row, `CapturedDeadzone`
-(0.5) elsewhere. Sticks are scanned through `StickCapture` (steered by `row` and `sticksOnly`), and so
-are the hand controllers: a trigger binds as its axis on a pull begun after `Arm`, its click let go,
-and `TakeListening` has the theater pointer swallow that pull. Escape cancels; B, held, cancels.
+Shift, Ctrl or Alt carries them; a lone modifier resolves on release. A pad or hand axis is
+rest-then-move, stamped by `PadDeadzoneFor(row)`: the shipped stick deadzone on an
+`AxisPairs.ReadsDeflection` row (0.18 camera, else `DeadzoneFor`), `CapturedDeadzone` (0.5) elsewhere.
+Sticks go through `StickCapture` (steered by `row`, `sticksOnly`); a hand trigger binds as its axis on
+a pull begun after `Arm`, `TakeListening` swallowing that pull. Escape cancels; B, held, cancels.
 
 ## src/Bindings/StickCapture.cs
 The stick half of a capture, over every identity the reader lists (`IStickDevices`): buttons 0..127,
 hats 0..3 per direction (release-first), and axes 0..7 measured from the value each read when the
-capture armed, since a lever rests anywhere. The axis moved furthest past `MoveThreshold` wins, or
-on the lever row one within `LeverEndBand` of a nearer end after `LeverMinTravel`. On a row where
-`AxisPairs.TakesFullAxis` holds it becomes `AxisPairs.FullAxisFor`, invert inferred, with
-`DeadzoneFor(row)` (0.08 on the throttle rate pair, 0.02 elsewhere); on any other row a half axis,
-captured only once it sits past its own deadzone. Nothing is scanned while `ReadsBlocked` holds, and
-the rests and masks are taken on the first unblocked poll, never from blocked zeros.
+capture armed, since a lever rests anywhere. The axis moved furthest past `MoveThreshold` wins
+(`AnalogMoveThreshold` on an analog half-axis row, for a head tracker's short travel), or on the
+lever row one within `LeverEndBand` of a nearer end after `LeverMinTravel`. A full-axis row gets
+`AxisPairs.FullAxisFor`, invert inferred, with `DeadzoneFor(row)` (0.08 throttle rate, else 0.02);
+any other row a half axis stamped and gated by `ControlCapture.PadDeadzoneFor(row)`. Nothing is
+scanned while `ReadsBlocked` holds; rests and masks come from the first unblocked poll.
 
 ## src/Bindings/IStickDevices.cs
 The seam a capture learns the seat's stick identities through, so `Bindings` never names the stick

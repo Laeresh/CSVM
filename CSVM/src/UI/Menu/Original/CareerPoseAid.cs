@@ -37,6 +37,9 @@ internal sealed class CareerPoseAid
     // The --career-seed= whose first offer is a C3 recon over two checkpoints (CareerSuites' ReconSeed).
     private const ulong ReconSeed = 63;
 
+    // A recon's seed on C2 whose checkpoints lie past the Hollywood sheet's chart, which pins them at the window's edge (G90).
+    private const ulong HollywoodReconSeed = 2;
+
     // The --career-seed= whose first offer is a C3 smuggling run over three checkpoints (CareerSuites' SmuggleSeed).
     private const ulong SmuggleSeed = 399;
 
@@ -170,7 +173,7 @@ internal sealed class CareerPoseAid
                 break;
             case "reputation":
                 // Heat past 75 with its hunted region, factions across the tiers and a rival ace in every state.
-                // The hated nation's row is scrolled into view and focused, its facts saying its ports refuse a mooring.
+                // The hated nation's row is scrolled into view and focused.
                 (state.Notoriety.Heat, state.Notoriety.Fame, state.Notoriety.HeatRegion) = (80, 14, CareerRegion.Northwest);
                 string nation = CareerPorts.All[1].Nation;
                 state.Standing.Change(nation, -70);
@@ -311,6 +314,9 @@ internal sealed class CareerPoseAid
             case "debrief-recon":
                 PoseSites(state, ReconSeed, debrief: page == "debrief-recon");
                 break;
+            case "briefing-recon-hollywood":
+                PoseSites(state, ReconSeed, debrief: false, (HollywoodReconSeed, "C2"));
+                break;
             case "briefing-smuggling":
             case "debrief-smuggling":
                 PoseSites(state, SmuggleSeed, debrief: page == "debrief-smuggling");
@@ -335,8 +341,8 @@ internal sealed class CareerPoseAid
                 break;
             case "salvage":
             case "salvage-long":
-                // The long pool's wrecks fall four times over, so the list runs past its page.
-                PoseDebrief(state, page == "salvage-long" ? 4 : 1);
+                // The long pool's wrecks fall ten times over, so the list runs past its page at the seldom salvage (G84).
+                PoseDebrief(state, page == "salvage-long" ? 10 : 1);
                 _sorties.LeaveDebrief();
                 break;
             case "prizes":
@@ -372,11 +378,10 @@ internal sealed class CareerPoseAid
                 break;
             case "crew":
             case "crew-scrolled":
-                // Every kind of line. The starting pilot has a trait, a crash and just the experience to raise
-                // its lowest skill. A badly hurt pilot has two traits and two crashes. The week's pool is whole.
+                // Every kind of line. The starting pilot has a trait, a crash and one stat point to spend. A badly
+                // hurt pilot has two traits and two crashes. The week's pool is whole.
                 var pilot = state.Hands.Crew.First(c => c.IsPilot);
-                int lowest = CareerCrewContent.Skills.Min(s => pilot[s]);
-                (pilot.Experience, pilot.Sorties, pilot.Kills, pilot.Crashes, pilot.Traits) = (state.Tunes.SkillPointCosts[lowest], 6, 4, 1, PilotTraits.Gunslinger);
+                (pilot.Experience, pilot.Level, pilot.StatPoints, pilot.Sorties, pilot.Kills, pilot.Crashes, pilot.Traits) = (20, 1, 1, 6, 4, 1, PilotTraits.Gunslinger);
                 var hurt = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 0), state.Tunes.StartingSkill, state.Tunes));
                 (hurt.Experience, hurt.Sorties, hurt.Kills, hurt.Crashes, hurt.Traits) = (15, 3, 1, 2, PilotTraits.Careful | PilotTraits.Hothead);
                 (hurt.Injury, hurt.InjuryDaysLeft) = (InjuryState.BadlyHurt, 21);
@@ -390,16 +395,16 @@ internal sealed class CareerPoseAid
 
                 break;
             case "articles":
-                // Day 3 with shares signed for the next payday. Each member past
-                // the captain wears a morale mark: the pilot angry, a hurt recruit low, the mechanic leaving.
+                // Day 3 with shares signed for the next payday. Each member past the captain wears a morale mark and a
+                // cause: the pilot angry, a hurt recruit low, the mechanic leaving.
                 state.AdvanceDays(3);
                 state.Hands.SetArticles(ArticlesMode.Shares);
                 var low = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 0), state.Tunes.StartingSkill, state.Tunes));
-                (low.Morale, low.Injury, low.InjuryDaysLeft) = (25, InjuryState.Wounded, 4);
-                state.Hands.Crew.First(c => c.IsPilot).Morale = 18;
+                (low.Morale, low.MoraleCause, low.Injury, low.InjuryDaysLeft) = (25, MoraleCause.WingmanDown, InjuryState.Wounded, 4);
+                (state.Hands.Crew.First(c => c.IsPilot).Morale, state.Hands.Crew.First(c => c.IsPilot).MoraleCause) = (18, MoraleCause.Unpaid);
                 if (state.Hands.Crew.FirstOrDefault(c => c.Role == CrewRole.Mechanic) is { } mechanic)
                 {
-                    mechanic.Morale = 8;
+                    (mechanic.Morale, mechanic.MoraleCause) = (8, MoraleCause.Failed);
                 }
 
                 _host.Open(OriginalScreen.CareerCrew);
@@ -481,6 +486,21 @@ internal sealed class CareerPoseAid
             new(0, guns, 1, new Dictionary<string, int>(), OverLand: true, Bailed: true, ByGang: true),
             new(10, guns, 1, rockets, OverLand: false, Bailed: true, ByGang: true),
         };
+    }
+
+    // The debrief and salvage aids show an airframe row and its full-deck refusal, so the pool keeps one whatever the 5 % rolls gave.
+    private static void PoseAirframe(CareerState state)
+    {
+        if (state.Spoils.Salvage.Any(s => s.Kind == SalvageKind.Airframe))
+        {
+            return;
+        }
+
+        var airframe = new SalvageItem(SalvageKind.Airframe, PoseDowns()[0].Airframe);
+        var pool = state.Spoils.Salvage.Append(airframe).OrderByDescending(state.Spoils.SalvageSalePrice).ToList();
+        int picks = state.Spoils.SalvagePicks;
+        state.Spoils.EndSalvage();
+        state.Spoils.RestoreSalvage(pool, picks);
     }
 
     // Days pass, at most AwaitDays, until the moored board offers one that is wanted: the first such, else null. The
@@ -602,17 +622,19 @@ internal sealed class CareerPoseAid
         var ending = new SortieEnding(true, met, false, false, 431.5f, result);
         if (_career.CompleteSortie(contract, result) is { } outcome)
         {
+            PoseAirframe(state);
             _router.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome));
         }
     }
 
     // The sites, waypoints, recon, smuggling and rival nation aids: the board's first offer taken as seed's C3 sortie, the one its career- suite
     // flies. Its debrief has the first site, waypoint or checkpoint met and the rest missed, so each pin takes its own stamp.
-    private void PoseSites(CareerState state, ulong seed, bool debrief)
+    private void PoseSites(CareerState state, ulong seed, bool debrief, (ulong Seed, string Chapter)? moved = null)
     {
         FillSeats(state);
         var taken = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
         var contract = ContractBoard.FirstOffer(seed) with { Id = taken.Id };
+        contract = moved is { } m ? contract with { Seed = m.Seed, Chapter = m.Chapter } : contract;
         state.Jobs.ActiveContract = contract;
         var draft = CareerSortieDraft.Open(_career, _host.Data);
         _router.OpenSortie(draft);

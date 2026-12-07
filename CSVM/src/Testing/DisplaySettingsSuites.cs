@@ -72,6 +72,7 @@ internal static class DisplaySettingsSuites
         ("NetVoice", 5, false),
         ("NetGameName", "DaRein", false),
         ("NetMasterServer", "https://master.example.org", false),
+        ("NetGuestsActing", new[] { "Sheila" }, false),
         ("VrMode", true, false),
         ("VrRenderScale", "70", true),
         ("VrVignette", "strong", true),
@@ -531,7 +532,8 @@ internal static class DisplaySettingsSuites
         OptionsStore.UserOptions().Save(def);
         // Equals rather than a string compare, so the check reads a level back as the number it
         // was saved as: an int? that came back null would otherwise pass as "two nulls match".
-        ctx.Check(Equals(property.GetValue(OptionsStore.UserOptions().Load()), field.Sample),
+        var kept = property.GetValue(OptionsStore.UserOptions().Load());
+        ctx.Check(Equals(kept, field.Sample) || (kept is string[] names && field.Sample is string[] sample && names.SequenceEqual(sample)),
             $"the store keeps a {field.Property} of '{field.Sample}', so a silent reader below means a guard and not a dropped value");
 
         var plain = readers.Where(r => r.Read(false) != null).Select(r => r.Owner).ToList();

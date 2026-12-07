@@ -57,6 +57,10 @@ public sealed partial class GeneratedModels : Node
     // A set piece's self-lit mesh, drawn at every distance.
     private const string UnlitName = "pm_unlit";
 
+    // A gun's rig nodes: ai.zrd's MSG_TUR_AAA PARTS (traverse ring, gun, firepoint) and its default HEALTHY_NODE. The
+    // last holds the rig, so the gunner dies as the standing model hides.
+    private const string RigYaw = "turret", RigPitch = "gun", RigMuzzle = "firepoint", RigHealthy = "healthy";
+
     // TUNE. Seconds between a death and the blast it passes on, so a chain reads as a chain.
     private const float BlastDelay = 0.3f;
 
@@ -95,7 +99,7 @@ public sealed partial class GeneratedModels : Node
     // Ammunition: a small blast, then rounds cooking off.
     private static readonly ModelEffects Ammo = Small with { Pops = 3 };
 
-    // The flak battery's gunner rig (sortie.py's BATTERY_RIG): the traverse pivot, the trunnions and the muzzle.
+    // The biome flak pit's gunner rig (sortie.py's BATTERY_RIG): the traverse pivot, the trunnions and the muzzle.
     private static readonly Rig BatteryRig = new(new Vector3(0f, 0.9f, 0f), new Vector3(0f, 1.75f, 0f), new Vector3(0f, 1.75f, -4.05f));
 
     // Stacked timber and fences catch without a fireball and smoulder long.
@@ -113,6 +117,8 @@ public sealed partial class GeneratedModels : Node
     {
         ["crate"] = new(5f, 15f, 6f, Prop),
         ["crate_stack"] = new(10f, 20f, 12f, Prop),
+        // The career's flak battery has a chapter AA gun's 30 hit points. Its rig repeats plains.py's FLAK_* pivots.
+        ["flak_battery"] = new(30f, 0f, 0f, Prop, Gun: new Rig(new Vector3(0f, 1.3f, 0f), new Vector3(0f, 2.2f, 0f), new Vector3(0f, 2.2f, -4f))),
         ["tent_wall"] = new(15f, 0f, 0f, Prop),
         ["tent_bell"] = new(15f, 0f, 0f, Prop),
         ["windmill"] = new(12f, 0f, 0f, Building),
@@ -176,7 +182,7 @@ public sealed partial class GeneratedModels : Node
         ["radio_mast"] = new(20f, 0f, 0f, Mast, true),
         // A biome's sortie models (sortie.py, BiomeProfile.Sortie). The battery has the chapter AA gun's 30 hit points.
         // Each dump part keeps the numbers of the Plains part it stands in for.
-        ["flak_battery"] = new(30f, 0f, 0f, Ammo, true, Gun: BatteryRig),
+        ["flak_pit"] = new(30f, 0f, 0f, Ammo, true, Gun: BatteryRig),
         ["dump_stack"] = new(10f, 20f, 12f, Ammo, true),
         ["dump_tarp"] = new(15f, 0f, 0f, Small, true),
         ["dump_drums"] = new(15f, 0f, 0f, Fuel, true),
@@ -534,8 +540,8 @@ public sealed partial class GeneratedModels : Node
     /// <paramref name="seconds"/>. It gains speed as it leans, and lies flat at the end.</summary>
     internal static float Tip(float t, float seconds) => Mathf.Pi * 0.5f * MathF.Pow(Math.Clamp(t / seconds, 0f, 1f), 2.4f);
 
-    /// <summary>The gun rig <paramref name="model"/> carries for a gunner (the flak battery's), or null.</summary>
-    internal static Rig? GunOf(string model) => Specs[BaseOf(model)].Gun;
+    /// <summary>A model's gun rig, or null for a model with no gun.</summary>
+    internal static Rig? RigOf(string model) => Specs[BaseOf(model)].Gun;
 
     private static GeneratedModels? Wire(AnimRuntime runtime, Node3D root, IReadOnlyList<(Placed Placed, Node3D Anchor)> anchored, int seed, int asked)
     {
@@ -687,7 +693,7 @@ public sealed partial class GeneratedModels : Node
                 string name = node.Name.ToString();
                 if (name is FarName or WreckFarName)
                     mesh.VisibilityRangeBegin = LodMetres;
-                else if (name is "pm_near" or "pm_wreck" || name.StartsWith("pm_debris", StringComparison.Ordinal))
+                else if (name is "pm_near" or "pm_wreck" or RigYaw or RigPitch || name.StartsWith("pm_debris", StringComparison.Ordinal))
                     mesh.VisibilityRangeEnd = LodMetres;
             }
             Lod(child);
@@ -728,11 +734,12 @@ public sealed partial class GeneratedModels : Node
             ["health"] = spec.Health,
             ["local_nodes_only"] = true,
             ["reset_state"] = new Dictionary<string, object?> { ["events"] = new List<object?> { Active(HealthyName, true), Active(DestroyedName, false) } },
+            // The extraction's layout: the damage record first in `sequences`, the array's last in `unknown_seq`.
             ["sequences"] = new List<object?>
             {
                 new Dictionary<string, object?> { ["name"] = "DAMAGE_SEQUENCE", ["seq_state"] = "Initial", ["events"] = damage },
-                new Dictionary<string, object?> { ["name"] = "destroy_" + model, ["seq_state"] = "Initial", ["events"] = death },
             },
+            ["unknown_seq"] = new Dictionary<string, object?> { ["name"] = "destroy_" + model, ["seq_state"] = "Initial", ["events"] = death },
         };
         return AnimDefinition.Parse(new AnimData(def), "generated:" + model);
     }
@@ -1042,7 +1049,7 @@ public sealed partial class GeneratedModels : Node
                 Node("pm_collision", o.Name, stand, "collision", false, true),
                 Node(FarName, o.Name, stand, "far", false, false),
                 Node(UnlitName, o.Name, stand, "unlit", false, false),
-                Specs[intact].Gun is { } gun ? GunSite(o.Name, stand, gun) : null);
+                Specs[intact].Gun is not { } rig ? null : Specs[intact].Appalachia ? GunSite(o.Name, stand, rig) : Gun(o.Name, stand, rig));
             var destroyedChildren = new List<int?>
             {
                 Node("pm_wreck", intact, wreck, "wreck_near0", derelict, false),
@@ -1076,7 +1083,7 @@ public sealed partial class GeneratedModels : Node
             return node.Index;
         }
 
-        // A site the chapter AA gun's gunner binds (ai.zrd MSG_TUR_AAA: NODES aagun**, PARTS turret, gun, firepoint).
+        // A biome battery's site the chapter AA gun's gunner binds (ai.zrd MSG_TUR_AAA: NODES aagun**, PARTS turret, gun, firepoint).
         // The traverse draws turret0 at its pivot, the gun draws gun0 at the trunnions. It hangs under the healthy group, so the death swap takes the gunner down with it.
         private int GunSite(string file, Dictionary<string, List<Part>> parts, Rig rig)
         {
@@ -1087,17 +1094,32 @@ public sealed partial class GeneratedModels : Node
             }
 
             // The mesh is drawn about its pivot and stands at its moving node's origin, which already sits on the pivot.
-            int? Drawn(string prefix, Vector3 pivot) => Node("pm_near", file, parts, prefix, false, false, pivot: pivot) is { } n ? At(n, Vector3.Zero) : null;
+            int? Drawn(string prefix, Vector3 pivot) => Node("pm_near", file, parts, prefix, false, false, at: pivot) is { } n ? At(n, Vector3.Zero) : null;
             int muzzle = At(Group("firepoint", true), rig.Muzzle - rig.Pitch);
             int gun = At(Group("gun", true, Drawn("gun", rig.Pitch), muzzle), rig.Pitch - rig.Yaw);
             int turret = At(Group("turret", true, Drawn("turret", rig.Yaw), gun), rig.Yaw);
             return Group("aagun", true, turret);
         }
 
+        // The Plains battery's node holding its traverse ring on its pivot, the gun on its trunnion and the muzzle, each
+        // posed by the turret gunner. Null where the file has no ring or gun.
+        private int? Gun(string file, Dictionary<string, List<Part>> parts, Rig rig)
+        {
+            if (Node(RigYaw, file, parts, RigYaw, false, false, at: rig.Yaw) is not { } yaw
+                || Node(RigPitch, file, parts, RigPitch, false, false, at: rig.Pitch) is not { } pitch)
+                return null;
+            int muzzle = Group(RigMuzzle, true);
+            _gamez.Nodes[muzzle].Local = new Transform3D(Basis.Identity, rig.Muzzle - rig.Pitch);
+            _gamez.Nodes[pitch].Local = new Transform3D(Basis.Identity, rig.Pitch - rig.Yaw);
+            _gamez.Nodes[pitch].Children.Add(muzzle);
+            _gamez.Nodes[yaw].Children.Add(pitch);
+            return Group(RigHealthy, true, yaw);
+        }
+
         // One node drawing the parts of every file node whose name starts with prefix: a hull node merges its hulls.
-        // A recentred node stands at its parts' middle, so a thrown piece turns about itself; a pivoted one at the pivot.
+        // A recentred node stands at its parts' middle, so a thrown piece turns about itself; one given `at` stands there.
         private int? Node(string name, string file, Dictionary<string, List<Part>> parts, string prefix, bool twins,
-            bool solid, bool recentre = false, Vector3? pivot = null)
+            bool solid, bool recentre = false, Vector3? at = null)
         {
             var key = (file, prefix, twins);
             if (!_meshes.TryGetValue(key, out var built))
@@ -1107,7 +1129,7 @@ public sealed partial class GeneratedModels : Node
                     .SelectMany(kv => kv.Value).ToList();
                 if (picked.Count == 0)
                     return null;
-                var centre = pivot ?? (recentre ? picked.SelectMany(p => p.Points).Aggregate(Vector3.Zero, (s, p) => s + p) / picked.Sum(p => p.Points.Length) : Vector3.Zero);
+                var centre = at ?? (recentre ? picked.SelectMany(p => p.Points).Aggregate(Vector3.Zero, (s, p) => s + p) / picked.Sum(p => p.Points.Length) : Vector3.Zero);
                 var mesh = MeshOf(picked, twins, centre);
                 // A tunnel's bore is out of the sun: it draws self-lit at its baked shade (setpieces.py).
                 mesh.Lighting = prefix != "unlit";
@@ -1171,12 +1193,13 @@ public sealed partial class GeneratedModels : Node
         }
     }
 
-    /// <summary>A model's hit points, its death's blast radius and damage, its effects, its set, and its smoke point
-    /// (<see cref="SmokeOf"/>).</summary>
-    internal sealed record Spec(float Health, float BlastRadius, float BlastDamage, ModelEffects Effects, bool Appalachia = false, Vector3? Smoke = null, Rig? Gun = null);
+    /// <summary>A model's hit points, its death's blast radius and damage, its effects, its set, its smoke point
+    /// (<see cref="SmokeOf"/>) and its gun's rig.</summary>
+    internal sealed record Spec(float Health, float BlastRadius, float BlastDamage, ModelEffects Effects, bool Appalachia = false, Vector3? Smoke = null,
+        Rig? Gun = null);
 
-    /// <summary>A gun's three points in its model's frame: the traverse pivot, the trunnions and the muzzle. The file's
-    /// <c>turret0</c> turns about the first, its <c>gun0</c> elevates about the second, barrel along -Z.</summary>
+    /// <summary>A gun's pivots in the model's frame: the traverse ring's, the trunnion's and the muzzle's. The file's
+    /// <c>turret</c> and <c>gun</c> meshes hang on the first two, barrel along -Z.</summary>
     internal sealed record Rig(Vector3 Yaw, Vector3 Pitch, Vector3 Muzzle);
 
     // One surface of a file node: its material stem, whether it is cut out, and its triangles.

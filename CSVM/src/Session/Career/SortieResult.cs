@@ -13,6 +13,7 @@ public enum SalvageKind
     Engine,
     Rockets,
     Airframe,
+    Rounds,
 }
 
 /// <summary>What one gang plane went through in a sortie. It carries the armour lost per zone,
@@ -120,6 +121,12 @@ public sealed class SortieResult
     /// <summary>B12: the alerts a smuggling run raised over its ceiling, each cutting its fee (<see cref="CareerTunes.SmugglePay"/>).</summary>
     public int Alerts { get; init; }
 
+    /// <summary>The sortie's waypoints, and how many of them the gang reached. An exhibition is paid by their share
+    /// (<see cref="CareerTunes.ExhibitionPay"/>).</summary>
+    public int Zones { get; init; }
+
+    public int ZonesFlown { get; init; }
+
     /// <summary>Whether the sortie flew the contract's rolled weather, which adds its share to the fee.</summary>
     public bool WeatherFlown { get; init; }
 
@@ -164,6 +171,9 @@ public sealed class SortieResult
     /// <summary>The <c>CALLBACK</c> code (965 to 967) of the airframe a Legends mission swapped the captain into, null for none.
     /// The captain's gang plane reports what it took up to the swap.</summary>
     public int? Swap { get; init; }
+
+    /// <summary>An air race's finishing place for the captain, 1 for first, 0 for no finish, a crash or a quit.</summary>
+    public int RacePlace { get; init; }
 }
 
 /// <summary>One gang plane flown against the gang (B16): its flier's crew id and its plane's index in <see cref="CareerState.Planes"/>.
@@ -201,8 +211,17 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
     /// <summary>What became of each deserter of a mutiny fight (B16): killed or jailed when downed, escaped when still up.</summary>
     public IReadOnlyList<TraitorOutcome> Deserters { get; init; } = Array.Empty<TraitorOutcome>();
 
+    /// <summary>The crew ids of the wingmen down behind the lines after this sortie, each with a rescue on the board.</summary>
+    public IReadOnlyList<int> Downed { get; init; } = Array.Empty<int>();
+
+    /// <summary>The crew ids of the wingmen who bailed out behind the lines with no rescue offered, gone from the crew.</summary>
+    public IReadOnlyList<int> Lost { get; init; } = Array.Empty<int>();
+
     /// <summary>What the studio paid for its camera plane kept flying (B16), 0 for none.</summary>
     public int StudioPay { get; init; }
+
+    /// <summary>The cash an air race took as its stake; its purse is <see cref="Fee"/>.</summary>
+    public int Stake { get; init; }
 
     /// <summary>C23: each faction's standing moved by the sortie, by faction id, the double-cross's loss included.</summary>
     public IReadOnlyDictionary<string, int> Standing { get; init; } = new Dictionary<string, int>();
@@ -225,12 +244,15 @@ public sealed record BonusOutcome(BonusObjective Objective, bool Met, bool Revea
 /// and the skill point lost, if any. A killed pilot's member stays readable after leaving the crew.</summary>
 public sealed record CrewInjury(CrewMember Member, InjuryOutcome Outcome, int Days, PilotSkill? SkillLost);
 
-/// <summary>One item of the salvage pool (wingmen-market decision 18): a wreck's gun mount, its engine, its unfired
-/// rockets of one id, or its whole airframe. <c>Airframe</c> is the wreck's, which sizes an engine.
-/// A salvaged part is whole: a ruined one never joins the pool.</summary>
-public sealed record SalvageItem(SalvageKind Kind, int Airframe, GunChoice Gun = default, int Engine = 0, string Rocket = "", int Rockets = 0)
+/// <summary>One item of the salvage pool (wingmen-market decision 18): a wreck's gun mount, engine, rockets of one id,
+/// package of rounds or whole airframe. Rounds are <see cref="Ammo"/> in <see cref="Gun"/>'s calibre.
+/// <c>Airframe</c> is the wreck's, which sizes an engine. A salvaged part is whole: a ruined one never joins the pool.</summary>
+public sealed record SalvageItem(SalvageKind Kind, int Airframe, GunChoice Gun = default, int Engine = 0, string Rocket = "", int Rockets = 0, AmmoKind Ammo = AmmoKind.Slug)
 {
-    /// <summary>How many the item holds: a gun's barrels (a twin is two), a stack's rockets, else one.</summary>
+    /// <summary>A rounds item's stock line.</summary>
+    public AmmoLine Line => new(Gun.Calibre ?? 0, Ammo);
+
+    /// <summary>How many the item holds: a gun's barrels (a twin is two), a stack's rockets, else one (a package of rounds is one).</summary>
     public int Count => Kind switch
     {
         SalvageKind.Gun => Gun.Twin ? 2 : 1,
@@ -238,13 +260,14 @@ public sealed record SalvageItem(SalvageKind Kind, int Airframe, GunChoice Gun =
         _ => 1,
     };
 
-    /// <summary>The catalogue price of one of <see cref="Count"/>: a barrel, an engine, a rocket or the
-    /// bare airframe, the prices the port's market and sale use.</summary>
+    /// <summary>The catalogue price of one of <see cref="Count"/>: a barrel, an engine, a rocket, a package of rounds or the
+    /// bare airframe. The port's market and sale use these prices.</summary>
     public int UnitPrice(CareerTunes tunes) => Kind switch
     {
         SalvageKind.Gun => new GunStock(Gun.Calibre ?? 0).CataloguePrice,
         SalvageKind.Engine => EngineStock.Of(Airframe, Engine).CataloguePrice,
         SalvageKind.Rockets => tunes.RocketPrice(Rocket),
+        SalvageKind.Rounds => PortShelf.PackagePrice(Line, tunes),
         _ => HangarEconomy.Airframes[Airframe].Cost,
     };
 }

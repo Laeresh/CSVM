@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Audio;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
@@ -1613,6 +1614,15 @@ internal static class NetCombatSuites
         ctx.Check(ownStages.Count > 0 && shownStages.SequenceEqual(ownStages),
             $"and the copy plays the stages the owner played, in order (owner [{string.Join(", ", ownStages)}], copy [{string.Join(", ", shownStages)}])");
 
+        // The copy's damaged-engine loop gates on the r* def's engine zones, the tail, whatever the
+        // owner's own def flags (the Firebrand's are its wings).
+        if (shown.Stats?.RemoteEngineZones is { } remoteEngine)
+        {
+            bool sputters = EngineAudioCurves.EngineDamaged(shown.Damage!.EngineHealthFraction);
+            ctx.Check(sputters == remoteEngine.Contains("tail"),
+                $"the copy's engine reads its r* engine zones [{string.Join(", ", remoteEngine)}] off the mirrored tail (copy {shown.Damage.EngineHealthFraction:0.000}, owner {owned.Damage!.EngineHealthFraction:0.000}, {shown.Stats.DefName})");
+        }
+
         // A ledger counting other zones, as around an airframe swap: the whole pair is taken and
         // every zone stays as it stood.
         float tailBefore = shown.Damage!.Parts["tail"].Hp;
@@ -1840,9 +1850,9 @@ internal static class NetCombatSuites
         }
     }
 
-    // The process-global state several sessions in one process share. Saved before the first is
-    // opened and put back after the last is freed. This suite cannot then shift the streams, or
-    // the ambient clock, of every suite after it in the shard.
+    // The process-global state a GameSession reseeds or replaces. A suite that builds a session
+    // saves it first and restores it after the last session is freed. Later suites in the shard
+    // then keep their own streams and clock.
     internal readonly record struct Ambient(ulong Master, bool Pinned, GameClock? Clock, StartupProfile? Profile)
     {
         public static Ambient Save() =>

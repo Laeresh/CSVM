@@ -120,9 +120,10 @@ public sealed class AircraftContactResolver
         // fallbacks in PlaneStats are what the original would stand on there too.
         var ranges = striker.Stats ?? DefaultCollideRanges;
         float severity = CollisionDamage.Severity(striker.VelocityDir, contact.Normal);
-        // Entity detection is the non-player branch only, and only against another aeroplane. A
-        // bot seat keeps the cut, which prices a mid-air, not a world contact.
-        bool entityImpact = !striker.IsHumanPiloted && contact.StruckIsAircraft;
+        // Entity detection is the non-player branch only, and only against an aeroplane class. It
+        // sets the cut and the grace pair together. A bot seat is not the original's one player
+        // pointer, so it takes both.
+        bool entityImpact = !striker.IsHumanPiloted && contact.StruckIsAeroplane;
         float cut = entityImpact ? CollisionDamage.EntityCut : 1f;
         var outcome = new ContactOutcome
         {
@@ -136,10 +137,11 @@ public sealed class AircraftContactResolver
                 ? CollisionDamage.ContactShake(striker.Speed, severity)
                 : 0f,
             AiShake = !striker.IsHumanPiloted && severity > 0f,
+            ArmsGrace = entityImpact,
             // local_11 (0x0048d79e): an AI that rammed anything OTHER than an aeroplane dies
             // outright, whatever health it has left. An AI that rammed an aeroplane survives on
             // health as usual. A bot seat is spared it, as a person is.
-            Dooms = !striker.TakesPersonsContactRule && !contact.StruckIsAircraft,
+            Dooms = !striker.TakesPersonsContactRule && !contact.StruckIsAeroplane,
         };
         if (severity > 0f)
         {

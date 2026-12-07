@@ -44,6 +44,24 @@ at all. The flags sort the whole library into four channels, and the classes do 
 | Music | `MUSIC`, or a `mu`-prefixed WAV or group | 33 | the streaming channel |
 | Cockpit and UI | none of the above | 71 | flat: briefings, `*_cp` engine loops, menu clicks |
 
+⚠ **A definition without `3D` stays flat even when the animation starts it at a point.** The
+loader `FUN_00592c90` sets bit `0x4` of the flag word `+0x0c` when the entry carries `3D` (the
+string at `0x0063a020`) or `RANGE`. The play path `FUN_00593840` hands a voice with a position to
+the dispatcher `FUN_00597af0` and from there to the software 3D update `FUN_00597c20`, whose first
+test (`0x00597c42` to `0x00597c49`) returns 1 when a position is given and that bit is clear.
+That return comes before the position copy, the distance, the pan and the `SetVolume` write, and
+the caller then plays the voice without falling back to its own flat `SetVolume` (`0x00593984` is
+taken only when no position was passed). So neither a distance term nor a pan reaches such a
+voice. The non-3D definitions a mission or cutscene starts this way are the cockpit-and-UI class:
+the launch cutscenes' `snd_scene1` to `snd_scene5`, the dry-dock crane `snd_mechanicalmove`, the
+hook, door and klaxon effects. `WorldSounds` plays them at their `VOLUME` level, unpanned,
+wherever the listener stands, and `SoundDefs` reads `RANGE` alone as positional, as the loader
+does (no shipped entry has one without the other).
+
+⚠ The original skips the gain write on that path too, so such a voice plays at whatever level its buffer last
+held rather than at `VOLUME`. No definition in the class carries `VOLUME`, so both read full
+scale on a fresh buffer.
+
 ⚠ **`QUEUE` and `3D` never co-occur**, over all 2,766 definitions. Every mission-VO and
 combat-voice definition is a radio line, so a callout is heard the same wherever the player is;
 placing one in the world is an invention the data does not support. `QUEUE`'s value is how long
@@ -53,9 +71,13 @@ VO, 85 s for C5/M04's. The parser (`FUN_00592c90`) reads the key into the defini
 and then **adds 0.3 s**; a definition with no `QUEUE` key keeps that field's initial **5.0 s**.
 `QPRIORITY` writes a 3-bit priority (bits 10–12) over the file header's `DEFAULT_QUEUE_PRIORITY 3`,
 on three definitions in `c3m05` and nowhere else; ⚠ which direction is more urgent is undecoded, so
-nothing reads it. ⚠ The tolerance is a wait rule, not a deadline on the cue's own 1 s start delay:
-charging the delay against it drops every 0.5 s bark before it can speak. The cue delay and the
-`STOP_QUEUED_SOUNDS` cancellation are [objectives.md](objectives.md).
+nothing reads it. ⚠ The tolerance is a deadline on the queue clock, not a budget of busy time:
+`FUN_00593a70` stamps the item `clock + wait` (item `+0x38`) the moment it is queued, and the pump
+drops it once the clock reaches the stamp (`clock >= stamp`, the `FCOMP` at 0x00593283 with the
+`JZ` at 0x0059328b), whether the channel was speaking, in its gap, or idle.
+An objective cue reaches the queue in the frame that raises it, so `MissionRadio` starts that
+clock at the cue. The cue dispatch and the `STOP_QUEUED_SOUNDS` cancellation are
+[objectives.md](objectives.md).
 
 ⚠ **There is one queue, and combat voice speaks on it.** A combat line's play call
 (`FUN_004afc90`, reached from the talker gate `FUN_004afd00`) is `FUN_00593590(def, 1.0)`, which
@@ -64,10 +86,47 @@ definition's queued bit (flag word `+0x0c`, bit `0x200`, the `QUEUE` key) routes
 `FUN_00593a70`, which builds a queue item stamped `now + wait` and inserts it into the single
 global list `DAT_00639eac`. The pump `FUN_00593110` holds one item on air at a time
 (`DAT_00639eb4`), starts the next only after the current voice stops plus 0.3 s, and skips an item
-whose stamp has passed. The position pointer is null on this path, so a combat line is flat, never
+whose stamp the clock has reached. The position pointer is null on this path, so a combat line is flat, never
 placed at the speaker. The remake's `MissionRadio` is that queue: objective cues enter it through
-`Cue` with their 1 s delay, and combat lines through `Speak` with none. ⚠ The 0.3 s gap between
-items is not modelled; `MissionRadio` starts a waiting call on the step after the last line ends.
+`Cue` and combat lines through `Speak`, both at once.
+
+⚠ **Every line ends in 0.3 s of silence, a chain's own lines included.** When the pump finds the
+voice on air stopped (`FUN_00593c90` returns 0), it frees the item and sets the earliest next start
+to the queue clock plus 0.3 (`_DAT_00639eb8 = _DAT_00639ea8 + [0x006034ac]`, 0x0059322a, the float
+`0x3e99999a`), and selects nothing before that clock. The pump does not ask why the voice stopped;
+in the remake a line only ever stops by running out, since `MissionRadio.Stop` is a teardown that
+clears the gap with everything else. A chain is no single
+item: the group player (`FUN_0059a5d0`, ticked from the pump through `FUN_0059a970`) plays each line
+through `FUN_00593590`, so each `QUEUE` line becomes its own queue item, and the gap falls between
+the lines of one chain exactly as between two calls. The group player queues a whole chain in one
+frame: an entry waits for the line before it to stop only under `PLAY_SOLO` (entry `+0xc`, copied
+to the instance's bit `0x20`, read by `FUN_0059a7d0`) or after a `DELAY_PLAY` time (entry `+4`),
+and the group parser `FUN_00599f70` reads both, but `sounds.zrd` authors neither. So a call raised
+during a chain queues behind all of it, as `MissionRadio` has it. ⚠ What the remake does not keep:
+each of the chain's items carries its own `QUEUE` deadline from that frame, so a line behind more
+than its tolerance of speech drops alone, where `MissionRadio` judges a chain once, at its start.
+`STOP_QUEUED_SOUNDS` (`FUN_005920f0`) walks only
+the waiting list, never the item on air, so it neither cuts a line nor skips the gap; `QPRIORITY`
+(bits 10 to 12, compared by the insert at 0x00593b50) only places an item in the list, and nothing
+preempts the line on air. An item whose stamp the clock has reached is not removed silently: the pump puts it
+on air unplayed, frees it a step later, and charges it the same 0.3 s. `MissionRadio` drops a stale
+call likewise only on reaching it, and opens the gap for it.
+
+⚠ **The pause screen does not stop the queue.** The queue clock advances by the frame step whenever
+the pump's second argument is set, and every caller passes `DAT_0071d558 == 0`: the mission frame
+(0x004a0276), the pause screen's frame `0x004a1510` (it updates the dialog the open method
+`0x004a13f0` stored at `+0x8`, 0x004a14cd) at 0x004a152a, and the load screen's at 0x004a207e. The
+same flag holds `FUN_0045e410`'s timers. Nothing in the executable writes `DAT_0071d558`: its five
+references (0x00427cbd, 0x004a0269, 0x0045e411, 0x004a151a, 0x004a206e) all read it, and it is zero
+in the image, so the argument is always set. The frame step is `DAT_009ad744`, which `FUN_0059c0c0`
+computes from `GetTickCount` every frame of the main loop (0x005ccf55) before the active state's frame
+runs, the pause state's included. The open method touches no sound. So under the pause screen the
+voice on air plays on, the 0.3 s gap runs out, a stale head item drops on its deadline, and the next
+item starts. The mission frame `FUN_004a0220` calls the pump first, ahead of the cutscene hold
+`DAT_0071c50c` and the out-of-flight gate on player `+0x91d`, so a cutscene does not stop the queue
+either. `MissionRadio` steps on the mission step, and on `GameClock.HeldDt` on a frame a pause or a
+cutscene hold stops that step, so it runs on through both.
+
 While an item is on air the engine slots of every aircraft duck ([vehicle.md](vehicle.md), "A
 voice line ducks every engine").
 
@@ -113,8 +172,9 @@ counted from the shelf, so the level holds far longer in absolute distance: a `R
 siren is unattenuated to 325 m, 10 dB down at 450 m, 20 at 700 m and 30 at its audible radius,
 where the curve is continuous into the tail and reaches the floor at 1320 m. No engine attenuation
 model expresses that shape, so `CSVM/src/Mech3/SoundFalloff.cs` computes it and drives the player's
-level itself, on every positional path alike: the world's ambient emitters and one-shots, an
-aircraft's gun loop and dry cue, and a mount's gun voice all carry a player with no attenuation
+level itself, on every positional path alike: the world's ambient emitters and one-shots, a
+weapon's launch and impact one-shots, an aircraft's gun loop and dry cue, a mount's gun voice, and
+another aircraft's engine, whine and nitro loops all carry a player with no attenuation
 model and no `MaxDistance`, since either would multiply a second curve onto the decoded one.
 
 ⚠ **No listener-side term scales the reach: the distance the curve reads is the raw world distance
@@ -140,13 +200,13 @@ sit in the retail build has been read and holds none:
   none of them can lift a distant voice.
 
 The distance itself is the bit-hack square root at `0x00597dac`, which reads long rather than short
-between powers of four, so it cannot add reach either. CSVM nevertheless ships a factor of **2.5**
-on both radii and on the cull that follows them (`SoundFalloff.ShippedRangeScale`, overridden by
-`--sound-range-scale=`, `docs/cli.md`): at the authored radii the world emitters, the C1 police
-siren and the track train among them, are heard from far closer in than the original's are at the
-controls, and 2.5 is the reach that matched. Nothing above stands behind that factor, so it is a
-remake-only departure; `--sound-range-scale=1` reads the radii as authored, which is what the
-suites pinning this law read at.
+between powers of four, so it cannot add reach either. CSVM reads the radii as authored by
+default. One global tuning factor multiplies both radii and the cull that follows them on every
+positional path (`SoundFalloff.RangeScale`, default `SoundFalloff.DefaultRangeScale` 1):
+`config.json`'s `sound.rangeScale` sets it, `--sound-range-scale=` wins over that
+(`docs/cli.md`), and the `sound` log prints the factor a run played at. The per-sound `range`
+factors of a pack override and of `config.json` ([sound packs](#sound-packs)) multiply a single
+definition's radii beneath it.
 
 ⚠ **`VOLUME` converts on the same ten-decibels-per-doubling scale, not the usual `20 log10`.**
 `FUN_00593620` returns 0 at or above 1, `-10000` at or below `2^-10`, and `1000 log2(gain)`
@@ -183,6 +243,47 @@ Each plane def names its own engine loop via `engine_sound` / `cockpit_engine_so
 install-wide), not a second loop blended over it; the entry's two floats are a pitch-multiplier
 range drawn once per swap. See vehicle.md.
 
+### A weapon's own sounds
+
+A weapon's `FIRE` and `IMPACT` `SOUND` bindings play through the same play entry as a world
+one-shot, at a call gain of 1.0 and at a world point, so their level is the definition's own
+`VOLUME` plus the distance bands above, with no weapon factor on top. ⚠ The `FLYOUT` binding's
+call site (a bomb's whistle, a torpedo's run) is not decoded; the remake plays it by the same rule.
+
+- **Launch.** The projectile spawn `FUN_005aef40` plays the `FIRE` row's sound (weapon `+0xc4`
+  indexed by `+0xe8`) as `FUN_00593b80(def, 1.0, round position, 0)` (the push of `0x3f800000`
+  beside the call), the position being the round's own launch point.
+- **Impact.** `FUN_005ad100` picks one of the row's sounds by `rand()` and calls
+  `FUN_00593b80(def, gain, hit point, 0)` at `0x005ad14e`, the hit point being the hit record
+  `+0x0c`; its caller `FUN_005ac7a0` passes the gain `1.0` (`0x005ac91f`).
+- **The play entry.** `FUN_00593b80` multiplies the definition's `VOLUME` (`+0x18`) by the category
+  level and by that gain and hands the product, with the position, to `FUN_00593680`, which converts
+  it on the `VOLUME` scale (`FUN_00593620`) and passes both to `FUN_00593840`. From there a positional
+  definition takes the bands above and a definition without `3D` takes no distance term at all.
+
+`ProjectilePool.OneShotGainDb` is that rule: `SoundFalloff.VolumeDb(VOLUME)`, plus
+`SoundFalloff.AttenuationDb` at the session's range scale for a `3D` definition, plus the
+splitscreen share. The distance is to the nearest human pilot, not the camera. The pool's players
+are `AudioStreamPlayer3D`s placed at the launch or hit point with the attenuation model `Disabled`,
+`panning_strength` 1 for a `3D` definition and 0 without it, the shape `WorldSounds` gives a world
+one-shot. So a weapon one-shot pans as a world voice does, by the engine's stereo law against each
+pane's own listener (the last row of the table below), where the original applies the `SetPan`
+rule of that row against the one listener matrix `FUN_00597a00` holds. Every weapon one-shot the shipped data binds carries `3D` and
+`RANGE` and no `VOLUME`, so each plays at 0 dB inside its shelf, which is the original's level.
+Past the shelf the level follows the bands at the session's range scale. At the default of 1, the
+original's, before the category level, in decibels:
+
+| Sound, `RANGE` | distance | level |
+|---|---|---|
+| `snd_missile_sm` launch, `[200, 1000]` | 600 m | -20.0 |
+| `snd_missile_sm` launch, `[200, 1000]` | 1000 m | -30.0 |
+| `snd_missile_explode` burst, `[1000, 2600]` | 2000 m | -23.2 |
+| `snd_exp_hit*` burst, `[600, 2400]` | 1000 m | -8.3 |
+| `snd_grnd_bullet` gun hit, `[80, 800]` | 300 m | -12.9 |
+| `snd_grnd_bullet` gun hit, `[80, 800]` | 600 m | -25.3 |
+| `snd_ricochet*`, `[20, 200]` | 150 m | -25.3 |
+| `snd_ricochet*`, `[20, 200]` | 300 m | silent |
+
 ### The whole level path, retail against the remake
 
 The two builds run the same curve under different mixers. Read end to end, from the definition's
@@ -193,22 +294,76 @@ and the only divergence that favours the retail build is three of those.
 |---|---|---|
 | definition level | `1000 log2(VOLUME x SoundVolume x category)` hundredths of a decibel, `FUN_00593620` called from `FUN_00597c20` and from the play entry `FUN_00593b80` | `SoundFalloff.VolumeDb`, the same ten-decibels-per-doubling conversion |
 | distance | the bands above, added in hundredths at `0x00597e98` (the ramp) and `0x00597e47` (the tail) | `SoundFalloff.AttenuationDb`, the same bands |
-| category level | `SfxVolume` 0.5, `MusicVolume` 0.65, `VoiceVolume` 0.75 as shipped (`FUN_0043fb50`, `0x3f000000` / `0x3f266666` / `0x3f400000`), chosen by the classifier at `0x004802e0`, whose tokens `NOROGUE`, `WINGMAN`, `VOICE`, `MUSIC`, `SFX` and `OPTIONAL` set bits 1, 2, 4, 8, 0x10 and 0x40 of def`+0x10`, read by the level callback at `0x004803c0` (installed at `0x004a811d`) | the `Effects`, `Music` and `Voice` buses at `20 log10(level/100 x master/100)`, `Utils/AudioMix.cs`, the same shipped level of 50 out of 100 |
+| category level | `SfxVolume` 0.5, `MusicVolume` 0.65, `VoiceVolume` 0.75 as shipped (`FUN_0043fb50`, `0x3f000000` / `0x3f266666` / `0x3f400000`), chosen by the classifier at `0x004802e0`, whose tokens `NOROGUE`, `WINGMAN`, `VOICE`, `MUSIC`, `SFX` and `OPTIONAL` set bits 1, 2, 4, 8, 0x10 and 0x40 of def`+0x10`, read by the level callback at `0x004803c0` (installed at `0x004a811d`) | the `Effects`, `Music` and `Voice` buses at `20 log10(level/100 x master/100)`, `Utils/AudioMix.cs`, shipped at `Effects` 50, `Music` 77 and `Voice` 98 out of 100 |
+| summed output | DirectSound's software mixer; whether and how it saturates the summed buffer is not measured | an `AudioEffectHardLimiter` on bus 0 (ceiling -0.3 dB, release 0.5 s), ahead of the fader |
 | output gain | `SoundVolume`, default 1.0 (`FUN_00591af0`) | bus 0, the developer `--volume=` |
 | per-voice ceiling | the play call's own gain through the same product, voice`+0x24`; a `SOUND` node plays at gain 1.0 (`FUN_004e0d60` passes `0x3f800000`), so it never bites | none |
 | write | `IDirectSoundBuffer::SetVolume`, vtable `+0x3c`, floored at `-10000` | `AudioStreamPlayer3D.VolumeDb`, the level at the listener while the attenuation model is `Disabled` and `MaxDistance` is 0 |
 | stereo | `SetPan`, vtable `+0x40`, `1600 x (offset . listener right axis) / dist` (`0x00597df8`, scale at `0x00609428`): the FAR channel loses up to 16 dB and the near one loses nothing, so a voice dead ahead drives both channels at the level above | the engine's own stereo law, cosine of half the azimuth at `panning_strength` 1, which is constant power: both channels 3.01 dB down dead ahead and astern, the near channel at the full level abeam and the far one silent |
 
-⚠ **No term in that chain is worth the reach the shipped 2.5 factor buys, so it stands as a
-remake-only departure rather than a ported constant.** The police siren
+⚠ **The limiter on `Master` is a remake-only departure.** At the shipped levels a combat voice line
+reaches about 0 dB on `Voice` by itself, so any weapon or engine sound under it carries the sum
+past full scale: an eight-plane Dogfight recorded with `--write-movie` peaks 4.1 dB over it on
+`Master`, and `Effects` alone passes it once; in four-seat splitscreen `Effects` alone stands up to
+2.8 dB over it. Without the limiter Godot clamps that sum sample by sample where it converts the
+float mix for the driver (`AudioServer::_driver_process`, the buffer both the WASAPI driver and
+the movie writer receive), a hard clip; the 4.1 dB was measured through the movie writer. The
+limiter acts only while the sum stands above its ceiling, so the balance between categories holds
+only below it. While it acts it ducks the whole sum, voice lines included: in the eight-plane run
+a limited second carries 1.9 to 2.6 dB less energy than unlimited, and four-seat splitscreen keeps
+the output at the ceiling for most of its first 14 s. Splitscreen's summed `Effects` level is
+therefore part of the splitscreen weapon balance, which has to be tuned against this limiter.
+A raised Effects level drives it harder: every Effects reading here is 6 dB hotter at Effects 100. Its release is 0.5 s rather than the engine's 0.1 s default because the engine's limiter
+leaves a residual gain reduction after each over, about 0.3 dB at 0.1 s and 0.07 dB at 0.5 s. The
+measurement is `analysis/effects-mix-clipping/FINDINGS.md`.
+
+⚠ **The shipped levels keep the original's balance between categories, not its slider positions.**
+The callback at `0x004803c0` takes `VoiceVolume` for bit 4 (getter `0x004405d0` at `0x004803ea`),
+`MusicVolume` for bit 8 (`0x00440610` at `0x00480406`), 1.0 for bit 0x20 and `SfxVolume` for bit
+0x10 (`0x00440650` at `0x00480439`); bit 1 can return 0 through `0x0049ca50`, and a definition with
+none of them falls through to `VoiceVolume` (`0x00480450`). The loader `FUN_0043fb50` registers
+each level under its name (`SfxVolume`, `MusicVolume`, `VoiceVolume`, with `SfxOn`, `MusicOn` and
+`VoiceOn` beside them) and writes the defaults before the registry load lays a saved value over
+them (`docs/org/input.md`). On the original's ten-decibels-per-doubling curve the defaults are
+-10.00, -6.21 and -4.15 dB, so music stands 3.79 dB and voice 5.85 dB over effects. The remake's
+bus converts on `20 log10`, so 50, 65 and 75 would give gaps of 2.28 and 3.52 dB. `Effects` keeps
+50, whose gain of 0.5 is the `SfxVolume` the engine voice duck compares against
+([vehicle.md](vehicle.md)), and `Music` 77 and `Voice` 98 stand 3.75 and 5.85 dB over it. The
+whole mix then sits 3.98 dB over the original's, as the siren comparison below measures for
+effects. `Master` has no counterpart among the original's options; the nearest is `SoundVolume`
+(1.0), which no menu row sets. A level a player has saved keeps its value: a moved default reaches
+only an options file that never carried that level.
+
+⚠ **A definition's category is its own `SETS` flags, and a definition with none plays at the Voice
+level.** The startup at `0x004a8104` to `0x004a811d` installs the classifier `0x004802e0` (slot
+`DAT_00639ebc`), the gate `0x00480370` (slot `DAT_00639ec4`, which reads bit 0x40) and the level
+callback `0x004803c0` (slot `DAT_00639ec0`). The definition loader `FUN_00592c90` calls the
+classifier at `0x00592f0d` with the definition's own entry, the record its `3D`, `LOOPED` and
+`HIGH` tests read through the same key lookup `0x0057a090`, and stores the bits at def`+0x10`
+(`0x00592f12`). The play entry `FUN_00593b80` hands def`+0x10` to the callback at `0x00593bf3`,
+and a zero return, the category's `On` switch (`VoiceOn` through `0x004405b0` for bit 4 and the
+fall-through, `MusicOn` `0x004405f0`, `SfxOn` `0x00440630`), drops the play at `0x00593bfa`.
+`SoundDef.Bus` is that rule: `VOICE` before `MUSIC` before `SFX`, and Voice for none. Of the 2,766
+shipped definitions every positional one carries `SFX`, as do 42 of the 71 flat cockpit-and-UI
+ones, the `*_cp` engine loops and menu clicks among them, so those stay on `Effects`. The 29 flat
+ones with no category are the 24 `briefing_*` narrations and the launch cutscenes' `snd_scene1` to
+`snd_scene5`, and 2,536 of the 2,538 radio lines carry none either. The briefings and the radio
+play on `Voice` (`MenuAudioService`, `MissionRadio`), and `WorldSounds` plays each player on its
+definition's bus, so the five cutscene lines play on `Voice`. ⚠ Those five reach the original's
+play path with a position and no `3D`, so their gain write is skipped
+([above](#which-channel-a-definition-plays-on)) and the Voice level never reaches the buffer; what
+they keep from the category is the `VoiceOn` switch. The one queued definition carrying `SFX`,
+`snd_taxiway`, is named by no data file and no string in the executable.
+
+⚠ **No term in that chain changes the reach, so the default range scale is 1.** The police siren
 (`RANGE [200, 1200]`, no `VOLUME` key) with both mixers at their maximum, in decibels at the near
 channel:
 
-| distance | retail | CSVM at 1, dead ahead | CSVM at 1, abeam | CSVM at the shipped 2.5 |
-|---|---|---|---|---|
-| 250 m, inside the shelf | 0.00 | -3.01 | 0.00 | 0.00 |
-| 700 m, mid band | -20.00 | -23.01 | -20.00 | 0.00 |
-| 1200 m, the audible radius | -30.00 | -33.01 | -30.00 | -11.63 |
+| distance | retail | CSVM, dead ahead | CSVM, abeam |
+|---|---|---|---|
+| 250 m, inside the shelf | 0.00 | -3.01 | 0.00 |
+| 700 m, mid band | -20.00 | -23.01 | -20.00 |
+| 1200 m, the audible radius | -30.00 | -33.01 | -30.00 |
 
 At the shipped levels instead (retail `SfxVolume` 0.5, CSVM `Effects` 50 under `Master` 100) the
 retail column reads -10.00, -30.00 and -40.00 against -9.03, -29.03 and -39.03 dead ahead, because
@@ -216,8 +371,7 @@ the two option curves differ: the retail slider converts on the `VOLUME` scale a
 Godot's `20 log10`, so the same slider position stands 3.98 dB louder here. The train
 (`RANGE [600, 1200]`) reads the same offsets at 650, 900 and 1200 m, the law and both mixers being
 shared. So the measured spread over the whole chain is 3.01 dB against the remake and 3.98 dB for
-it, where scaling the radii by 2.5 is worth up to 20 dB inside the band and moves the cull from
-1320 m to 3300 m. ⚠ The one number not measured here is the decoded PCM amplitude against what
+it. ⚠ The one number not measured here is the decoded PCM amplitude against what
 DirectSound gets from the same archive: both builds read `soundsh`, whose `PLAYBACK_FORMAT HIGH` is
 the 22050/16/1 the reader produces, and `WavFile` applies no gain of its own, but the samples have
 not been compared.
@@ -282,8 +436,8 @@ Entry shapes (all start with the group name):
   line of every chain an objective cues is a `QUEUE` definition; not one is `3D`. A group with neither
   members nor chains is not registered. A `SOUND` event may name a chain as well (C4's `snd_RM1Rescue`,
   `snd_RM3AnimDock`, `snd_RM3Drop`, `snd_RM3SwanDown`, `snd_RM4Dock`); the library routes any
-  `QUEUE` definition to the one queue whoever plays it, so a film's chain speaks on the radio, with
-  no cue delay. Music `*_sg` groups parse but no `SOUND` event names them:
+  `QUEUE` definition to the one queue whoever plays it, so a film's chain speaks on the radio.
+  Music `*_sg` groups parse but no `SOUND` event names them:
   music is cued by name from the missions' `objectives.zrd` and from the menu scripts, not by an
   animation event (see [The music channel](#the-music-channel)).
 - **Combat-voice variant groups**: 466 entries named `snd_<FAMILY>-A_id<N>_random`
@@ -385,10 +539,38 @@ miss, a ground target, a friendly aircraft or a bot seat's round. Only a seat fl
 that resolves the strike carries a mix to play it on. A network guest's strike on an AI aircraft is
 resolved on the host (`Session/World/NetWorldLink.cs` routes it there), where the guest's seat has
 no mix, so a guest hears no confirm on AI aircraft. The
-guns' own `player` impact rows bind no sound ([../org/weaponImpact.md](../org/weaponImpact.md)), so
-the original is silent there. A field the file leaves out, or carries out of range, reads Original
+original has no confirm cue. Its guns' own `player` impact rows bind `bullet_hit_sg` (`wep_23`,
+`wep_29`, `wep_30` to `wep_73`, `wep_130` to `wep_170`; `wep_00` to `wep_04` and `wep_13` leave the
+slot null), a ricochet played at the struck aircraft with `RANGE [20, 200]`, so a gunner past its cull
+(220 m at the authored radii) hears nothing of the hit. A field the file leaves out, or carries out of range, reads Original
 Sound's value and is logged; the reader lays a file over any baseline, so an override file can
 carry only the fields it changes.
+
+Enhanced Sound also gives the Spruce Goose (C2/M01, C5/M03) its own engine. The common set
+defines `snd_spruce_start` (`spruce_engine_start.wav`, 5.1 s) and `snd_spruce_loop`
+(`spruce_engine_loop.wav`, 4.7 s), both `LOOPED`, `3D`, `RANGE [430, 1620]`, in both sound archives
+(`soundsh`, `soundsl`). No anim definition, zrdr or compiled, names either, and `crimson.exe` holds
+neither string, so the original never plays them: the Goose's one engine emitter is
+`sprucegoose`'s `g_enginesound`, a `SOUND_NODE` of `snd_zepengine` (`RANGE [100, 300]`,
+`VOLUME 0.75`) on its `healthy` node, called by `free_the_goose`. Under Enhanced Sound that emitter
+plays `snd_spruce_loop` at its own `RANGE` and the default `VOLUME` of 1, and each of
+`start_gengine1` to `8`'s one-shot `snd_propstart` at `g_engine1` to `8` (nodes under `sprucegoose`)
+plays `snd_spruce_start` once; every zeppelin's `snd_zepengine` is untouched.
+
+The file's `swap` block says so, `{ host: { named: replacement } }`:
+
+```json
+"swap": { "sprucegoose": { "snd_zepengine": "snd_spruce_loop", "snd_propstart": "snd_spruce_start" } }
+```
+
+A sound whose definition name is a key, emitted at a node under the host gamez node, a
+`SOUND_NODE` emitter or a one-shot `SOUND` at its `AT_NODE` (or its anchor), plays the replacement's
+definition whole: its WAV, `RANGE`, `VOLUME` and `3D` flag. A `LOOPED` replacement heard as a
+one-shot plays once. `Mech3/WorldSounds.cs` reads the block once per world build and decodes each
+replacement beside its key at the prewarm. A missing block swaps nothing, and a malformed entry
+warns and is skipped. The file's `volume` and `range` blocks, the form the
+[sound pack](#sound-packs) override's Volume and range row gives, scale both Goose sounds (shipped
+at 1); they apply under Enhanced Sound alone, and a pack's entry replaces the shipped one of its key.
 
 ## Sound packs
 
@@ -402,7 +584,7 @@ A remake-only folder of replacement recordings, heard under Enhanced Sound alone
 | Name | A file replaces the original WAV of its file name, as `SETS` names it (`snd_exp_hit1` plays `explosion_1.wav`, so `explosion_1.ogg` or `Explosion_1.WAV` replaces it). Case, extension and the folders inside a pack are ignored. ⚠ The menu screens' cues are not replaceable: `Launch/MenuAudioService.cs` reads them straight from the UI archive, past the pack. |
 | Formats | WAV, mono or stereo (PCM 8, 16 or 24-bit, 32-bit float, MS ADPCM, plain or extensible, though an extensible file holding 24-bit samples in 32-bit words is refused), and Ogg Vorbis, told apart by the file's first bytes. A file that is neither, has more than two channels, or fails to decode, is skipped with a warning and the original plays. |
 | Override | A pack's top-level `enhanced_sound.json`, in the shipped file's form, lies over the shipped [Enhanced Sound](#enhanced-sound) values field by field, so it carries only what it changes. The last pack's override wins whole; two are not layered. |
-| Volume and range | The override's `"volume": { "<snd name>": factor }` multiplies that definition's `VOLUME`, and `"range": { "<snd name>": factor }` both its `RANGE` radii, for example `"volume": { "snd_missile_sm": 2 }` for the rocket launch (2 is +10 dB on the [`VOLUME` scale](#the-gain-between-the-two-radii)). A key is a WAV name as a pack file names it (`explosion_1`, `Explosion_1.wav`), reaching every definition that plays it, or a `SETS` definition name, which reaches that definition alone. A factor above 1 may raise a sound past full volume. An unknown name or a non-number warns and is skipped. `config.json`'s `sound.volume` and `sound.range` blocks, same keys, multiply on top in any sound mode. |
+| Volume and range | The override's `"volume": { "<snd name>": factor }` multiplies that definition's `VOLUME`, and `"range": { "<snd name>": factor }` both its `RANGE` radii, for example `"volume": { "snd_missile_sm": 2 }` for the rocket launch (2 is +10 dB on the [`VOLUME` scale](#the-gain-between-the-two-radii)). A key is a WAV name as a pack file names it (`explosion_1`, `Explosion_1.wav`), reaching every definition that plays it, or a `SETS` definition name, which reaches that definition alone. A factor above 1 may raise a sound past full volume. An unknown name or a non-number warns and is skipped. The shipped file's own `volume`, `range` and `swap` blocks apply too, and the override's entry replaces the shipped one of the same key (a `swap` key is a host and a named sound). `config.json`'s `sound.volume` and `sound.range` blocks, same keys, multiply on top in any sound mode. |
 
 Only the stream is replaced. The definition that plays it keeps its `VOLUME` and `RANGE` (unless
 the override's blocks scale them), its channel and `FREQUENCY` capability, and a group keeps its members and weights, so a replaced group member

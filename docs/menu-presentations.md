@@ -397,8 +397,9 @@ that builds a player names its category at construction (`Utils/AudioBuses.cs`),
 resolves an unknown bus name to Master with no error and a misplaced player is otherwise silent
 about it; the `audio-buses` suite walks the live tree and fails on any player left on Master. The
 AUDIO page carries four levels on 0..100, Master, Music, Effects and Voice, and a fresh install
-opens on 100, 50, 50 and 50, the authored `CurrentValue` of the three category rows and full on the
-added one. `Utils/AudioMix.cs` turns them into one gain per category bus, `category/100 x
+opens on 100, 77, 50 and 98: Effects at the authored `CurrentValue`, Music and Voice standing over
+it by the original's own gaps between its category defaults (formats/sounds.md, "The whole level
+path"), and full on the added one. A level the player has saved keeps its value. `Utils/AudioMix.cs` turns them into one gain per category bus, `category/100 x
 master/100`, so Master is a multiplier over the other three rather than a level of its own.
 
 **The two switches under the levels.** Enhanced Sound (ticked by default) remixes the original's

@@ -33,6 +33,7 @@ public static class WordSettings
         SpeedWispsSetting.Lookup,
         FlagMarksSetting.Lookup,
         ReduceFlashingSetting.Lookup,
+        HeadTrackingSetting.Lookup,
         SpyglassScaleSetting.Lookup,
         BracketScaleSetting.Lookup,
     };

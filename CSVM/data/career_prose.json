@@ -419,6 +419,18 @@
     }
   },
   "jobs": {
+    "AirRace": {
+      "Nation": {
+        "story": [
+          "{employer} is running an air race over {port} and the book is open. Put your stake down before the start and fly the course against the field. Finish in the money and the purse pays several times what you laid.",
+          "There is a race over {port} this week, Captain, with a purse {employer} puts up. Stake what you like within reason. First place pays four to one."
+        ],
+        "tail": [
+          "The course starts {direction} of here.",
+          "Fly the course clean and fast."
+        ]
+      }
+    },
     "Bounty": {
       "Corporation": {
         "story": [
@@ -1254,6 +1266,58 @@
           "The first site is to the {direction}. Low pass, then move to the next.",
           "Fly {direction} and take each mark in order. Leave the area when you're done.",
           "Head {direction}, Captain, and keep it low over every site {place}. {target} has guns on the ground."
+        ]
+      }
+    },
+    "Rescue": {
+      "Corporation": {
+        "story": [
+          "One of our company pilots put down {place} with a satchel of papers we would like back, and him with it. {target} has seen the smoke and will be along. Hold the field while our pickup lands for him, and see it home. {fee} on delivery of one pilot, slightly used.",
+          "Our courier came down {place}, Captain, and {target_epithet} is circling. We are sending a transport to fetch him. Keep the sky clear while it sets down, waits and climbs out. {fee}, and the company remembers who helped."
+        ],
+        "tail": [
+          "The pilot is down to the {direction}. Get there first.",
+          "Head {direction}. The pickup will not wait long."
+        ]
+      },
+      "Militia": {
+        "story": [
+          "One of ours went down {place} and he is still breathing. {target} wants him before we get him. Our pickup is coming in to land; you keep them off it until it is clear. {fee} from the militia chest.",
+          "A man of ours bailed out {place}, Captain. {target_epithet} has spotted his chute. We are flying in a plane to lift him out. Cover it on the ground and on the way out, and {fee} is yours."
+        ],
+        "tail": [
+          "The pilot is down to the {direction}. Get there first.",
+          "Head {direction}. The pickup will not wait long."
+        ]
+      },
+      "Nation": {
+        "story": [
+          "An officer of ours is down {place}, and {target} would dearly like to question him. A pickup plane will land at his position. Hold the area until it lifts him out. The government pays {fee} for his safe return.",
+          "One of our airmen came down {place}. {target_epithet} is moving to take him. Our transport goes in to land for him; your gang keeps the sky clear until it is away. {fee}, Captain, and the thanks of {port}."
+        ],
+        "tail": [
+          "The pilot is down to the {direction}. Get there first.",
+          "Head {direction}. The pickup will not wait long."
+        ]
+      },
+      "PirateGang": {
+        "story": [
+          "One of our boys is sitting in a field {place} with a busted leg and {target} closing in. We are sending a crate with wings to fetch him. Keep the vultures off it till it is gone. {fee}, and we owe you a drink.",
+          "We lost a flier {place}, Captain, but not for good. {target_epithet} wants his head. Our pickup sets down, grabs him and runs. You stand over it. {fee} in hard cash."
+        ],
+        "tail": [
+          "The pilot is down to the {direction}. Get there first.",
+          "Head {direction}. The pickup will not wait long."
+        ]
+      },
+      "SecurityCompany": {
+        "story": [
+          "A contractor of ours is down {place} and {target} has his position. Our recovery plane lands, waits for him and leaves. Your job is to make sure it can. {fee} on completion.",
+          "Recovery job, Captain. Our man is down {place}, and {target_epithet} is on the way. Cover the landing site until our plane is airborne and clear. {fee}, standard rate."
+        ],
+        "tail": [
+          "The pilot is down to the {direction}. Get there first.",
+          "Head {direction}. The pickup will not wait long."
         ]
       }
     },

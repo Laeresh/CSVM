@@ -63,6 +63,25 @@ public class CareerEventSortieTests
     }
 
     [Fact]
+    public void TheCameraPlane_SkipsAUniqueAndAnAirRace_AndWaitsForTheNextOrdinaryContract()
+    {
+        var state = Gang();
+        state.Jobs.PendingEventSortie = EventSortieKind.CameraPlane;
+        var offer = state.Voyage.Board.Offers[0];
+        state.Voyage.Board.Post(offer with { Id = 9001, Preset = 1 });
+        state.Voyage.Board.Post(offer with { Id = 9002, Job = JobType.AirRace });
+
+        foreach (int id in new[] { 9001, 9002 })
+        {
+            Assert.Null(state.Jobs.Accept(id)?.Event);
+            Assert.Equal(EventSortieKind.CameraPlane, state.Jobs.PendingEventSortie);
+            state.Jobs.AbandonContract();
+        }
+
+        Assert.Equal(EventSortieKind.CameraPlane, state.Jobs.Accept(offer.Id)?.Event);
+    }
+
+    [Fact]
     public void AnEventSortie_WaitsBehindAnEventABaseDefenceOrAnotherContract()
     {
         var state = Gang();
@@ -189,7 +208,8 @@ public class CareerEventSortieTests
         Assert.Contains(pilot, state.Hands.Crew);
         Assert.Empty(outcome.Deserters);
         Assert.Equal(won, !state.Planes[plane].CanFly);
-        Assert.Equal(morale + (won ? state.Tunes.DuelBeatenMorale : state.Tunes.DuelWonMorale) + (won ? state.Tunes.MoraleWin : 0), pilot.Morale);
+        Assert.Equal(morale + (won ? state.Tunes.DuelBeatenMorale : state.Tunes.DuelWonMorale) + (won ? state.Tunes.MoraleWin : -state.Tunes.MoraleFailed), pilot.Morale);
+        Assert.Equal(won ? MoraleCause.DuelLost : MoraleCause.DuelWon, pilot.MoraleCause);
         Assert.Equal((0, 0, 0), (outcome.Fee, state.Notoriety.Heat, state.Notoriety.Fame));
         Assert.Null(state.Jobs.PendingEventSortie);
     }
@@ -202,7 +222,8 @@ public class CareerEventSortieTests
     {
         var state = Gang();
         state.Jobs.PendingEventSortie = EventSortieKind.CameraPlane;
-        var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
+        // An air race pays no fee for the studio to share.
+        var contract = state.Jobs.Accept(state.Voyage.Board.Offers.First(o => o.Job != JobType.AirRace).Id)!;
         int pay = (int)Math.Round(contract.Fee * state.Tunes.CameraPlaneFeeShare, MidpointRounding.AwayFromZero);
 
         var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = won, CameraFilmed = filmed && won });

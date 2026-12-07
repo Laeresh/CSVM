@@ -153,6 +153,13 @@ public partial class Launcher : Node3D
     // Whether the flight is a Legends mission whose result the career has not taken yet (phase 6 B11).
     private bool _legendsFlown;
 
+    // A career air race's tunes and AI wingmen count, read by FollowCareerRace; null on every other flight.
+    // The race is a Stunt Race session with no career director.
+    private (Session.Career.CareerTunes Tunes, int Wingmen)? _careerRace;
+
+    // The menu career sortie's chart and orders, which its loading and pause screens show (G91); null on every other launch.
+    private UI.Boards.ComposedBoard? _careerOrders;
+
     // A menu career sortie's launch: the career as saved before it, its contract (null for a Legends
     // mission) and the screen it lands on. A restart puts back a result an ending already applied, a
     // crash's, so the sortie flies again rather than ending as that failure. Any other menu launch clears it.
@@ -505,11 +512,19 @@ public partial class Launcher : Node3D
         // rule the saved graphics word below follows; SavedLevels owns that drop.
         var savedMix = AudioMix.SavedLevels(_spec.Det);
         AudioMix.Apply(savedMix.Master, savedMix.Music, savedMix.Effects, savedMix.Voice);
-        // Logged on every launch, not only when a flag moved it. The shipped factor is a remake-only
-        // rule over the decoded radii, so a run's record has to say what reach it played at.
-        Mech3.SoundFalloff.SetRangeScale(_spec.Host.SoundRangeScale);
-        string rangeVia = Mech3.SoundFalloff.RangeScale == Mech3.SoundFalloff.ShippedRangeScale
-            ? "shipped" : "--sound-range-scale";
+        // Logged on every launch, not only when a flag moved it, so a run's record says what reach
+        // it played at. The flag wins over config.json's key.
+        float configScale = Config.GetFloat("sound.rangeScale", float.NaN);
+        bool configUsable = configScale > 0f;
+        if (_spec.Host.SoundRangeScale == null && !float.IsNaN(configScale) && !configUsable)
+        {
+            Log.Warn("sound", $"config.json sound.rangeScale={configScale} is not a positive number; ignored");
+        }
+
+        Mech3.SoundFalloff.SetRangeScale(_spec.Host.SoundRangeScale
+            ?? (configUsable ? configScale : Mech3.SoundFalloff.DefaultRangeScale));
+        string rangeVia = _spec.Host.SoundRangeScale != null ? "--sound-range-scale"
+            : configUsable ? "config.json sound.rangeScale" : "default";
         Log.Info("sound", $"sound range scale=x{Mech3.SoundFalloff.RangeScale:0.###} via={rangeVia}, every positional RANGE pair and its cull multiplied");
         // The haptics toggle, read under the same rule and defaulting ON where nothing is saved.
         // ⚠ A deterministic run never rumbles. A golden sweep or a scripted probe must not reach
@@ -1061,7 +1076,9 @@ public partial class Launcher : Node3D
         // F12 anywhere (orbit view or free flight): grab the current frame to a file.
         if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F12 })
         {
-            Tooling.CaptureDirector.SaveScreenshot(GetViewport());
+            var shotSpec = _session?.Spec ?? _spec;
+            Tooling.CaptureDirector.SaveScreenshot(GetViewport(),
+                _menu.Host is { Shown: true } ? "menu" : shotSpec.World.EmptyStage ? "empty" : shotSpec.World.Chapter);
             return;
         }
         // F11 anywhere: print args that reproduce each pane's camera and, in flight, each
@@ -1103,9 +1120,9 @@ public partial class Launcher : Node3D
         _buildStamp?.Tick(_menu.Host is { OnMainMenu: true } || _sourceScreen != null);
         TickNetReadout(delta);
         _instruments.EndFrame(frameMs, ClockNow);
-        // Wall time, like the instruments above: the score is not part of the simulation, and a
-        // paused or stepped session must not stall a fade halfway.
-        _audio.Tick((float)delta);
+        // The battle hold counts on the objectives' clock. A pause, a cutscene hold and the player's
+        // death all stop it, as they stop the original's objectives tick (docs/org/music.md).
+        _audio.Tick((float)delta, _session?.Campaign?.Graph?.Elapsed);
 
         _captureDirector.Tick(GetViewport(), GetTree(), _spec, ClockNow, _orbit, _camera,
             _session?.Plane, _menu.Host is { Shown: true } || _sourceScreen != null || _spec.Kind.MovieName != null);
@@ -1127,6 +1144,8 @@ public partial class Launcher : Node3D
             Log.Info("core", $"ia: {(wrapup.Won ? "COMPLETE" : "FAILED")}: arrived at the menu's wrap-up page");
             ReturnToMenu(new InstantActionWrapupReturn(wrapup));
         }
+
+        FollowCareerRace(quit: false);
 
         // The same handover for a career sortie, whose result EndCareerSortie already applied, once
         // the captain has flown out the ending's hold.
@@ -1210,8 +1229,10 @@ public partial class Launcher : Node3D
     internal void LaunchedFrom(MenuExit exit)
     {
         ExitDestination = MenuReturnDestination.ForLaunch(exit);
+        _careerOrders = (exit as CareerSortieExit)?.Orders as UI.Boards.ComposedBoard;
         _careerLaunch = null;
         _legendsFlown = false;
+        _careerRace = null;
     }
 
     // The process's whole argv, Godot's own flags included. ⚠ Read /proc/self/cmdline on Linux:
@@ -1514,7 +1535,7 @@ public partial class Launcher : Node3D
     {
         // ⚠ Replace, never stack: a board left standing unreferenced holds the load gate closed for good.
         HideLoadScreen();
-        var board = Boards.LoadScreen(campaign, missionType, missionSeq, _net.TeamedLobbyFlight, briefing);
+        var board = Boards.LoadScreen(campaign, missionType, missionSeq, _net.TeamedLobbyFlight, briefing, CareerOrders());
         _loadLayer = new CanvasLayer { Name = "load_board", Layer = Display.HudLayers.Board };
         _loadLayer.AddChild(board);
         AddChild(_loadLayer);
@@ -1583,6 +1604,35 @@ public partial class Launcher : Node3D
         }
 
         return StartHoldFrame.Held;
+    }
+
+    // What EndCareerSortie applies for a contract, then saves. An Ironman quit counts as its saved launch's failure, so the
+    // debrief shows what the career applies. Internal for career-air-race, which settles through it.
+    internal static (Session.Career.SortieEnding Ending, Session.Career.SortieOutcome? Outcome) ApplyCareerEnding(CareerFeature? career,
+        Session.Career.Contract? flown, Session.Career.SortieEnding ending)
+    {
+        ending = career?.Current?.Jobs.Counted(ending) ?? ending;
+        return (ending, flown != null ? career?.CompleteSortie(flown, ending.Result) : null);
+    }
+
+    // A career air race's ending as FollowCareerRace reads it off the session: the race ended, its captain crashed, or the
+    // flight left (quit). Null while the race runs. The wing is the people's seats, then the first wingmen bots RaceSpec seats.
+    // Internal for career-air-race.
+    internal static Session.Career.SortieEnding? CareerRaceEnding(GameSession? session, bool quit, Session.Career.CareerTunes tunes, int wingmen)
+    {
+        if (session?.RaceDirector?.Race is not { } race)
+        {
+            return null;
+        }
+
+        int people = 0;
+        while (people < session.SeatRigs.Count && session.SeatRigs[people].Controller is not { IsBotSeat: true })
+        {
+            people++;
+        }
+
+        return Session.Career.CareerSorties.RaceEnding(race, people + wingmen,
+            session.SeatRigs.Count > 0 && session.SeatRigs[0].Controller?.Crashed == true, quit, tunes);
     }
 #pragma warning restore SA1202, SA1204
 
@@ -1661,6 +1711,7 @@ public partial class Launcher : Node3D
                 : null,
             InstantActionWrapup = _menuDriven ? snapshot => _pendingWrapup = snapshot : null,
             CareerSortieEnded = _menuDriven ? EndCareerSortie : null,
+            CareerOrders = CareerOrders(),
 
             Music = _audio.Music,
         }, _menuDriven ? () => _pendingLobbyLanding = true : null));
@@ -1866,9 +1917,8 @@ public partial class Launcher : Node3D
         {
             try
             {
-                byte[] Bytes(string path) => mod.Read(path) ?? throw new InvalidDataException($"{path} is unreadable");
-                ModAirframes.Add(planes, mod.Id, mod.Cockpit ?? mod.KindOf, Bytes(Flight.Hangar.ModPlanes.ModelFile),
-                    mod.Tint is { } tint ? ModTint.Decode(tint.Materials, Bytes(tint.Mask), Bytes(tint.Detail)) : null);
+                byte[] model = mod.Read(Flight.Hangar.ModPlanes.ModelFile) ?? throw new InvalidDataException($"{Flight.Hangar.ModPlanes.ModelFile} is unreadable");
+                ModAirframes.Add(planes, mod.Id, mod.Cockpit ?? mod.KindOf, model, mod.Livery());
                 if (AirframeRegistry.Shared.Find(mod.Id) == null)
                 {
                     AirframeRegistry.Shared.Register(mod.Id, mod.Name, mod.KindOf);
@@ -2273,6 +2323,31 @@ public partial class Launcher : Node3D
             OpenCareer()?.MarkLaunch(launched);
         }
 
+        // An air race flies its course as a Stunt Race, the whole wing against the bots; FollowCareerRace settles it.
+        if (sortie.Contract.Job == Session.Career.JobType.AirRace)
+        {
+            var gang = OpenCareer()?.Current;
+            var tunes = gang?.Tunes ?? Session.Career.CareerTunes.Default;
+            bool secondChances = gang?.Options.SecondChances != false;
+            // Without second chances there is no snapshot for FLY AGAIN to restore, as a sortie's restart is refused.
+            _careerLaunch = secondChances ? _careerLaunch : null;
+            // A race relaunches nobody, so its order's spares stay aboard.
+            var wing = sortie.Order is { } raced && gang != null
+                ? Session.Career.CareerSorties.SortieOf(raced with { Spares = System.Array.Empty<Session.Career.SeatOrder>() }, gang)
+                : Session.Career.CareerSorties.SortieOf(sortie.Contract, 0);
+            // A co-op host seats each joined guest in a wingman's place, as a sortie's; the other wingmen race as bots.
+            wing = sortie.Net != null ? _net.TakeCareerCoopLaunch(sortie.Net, planes, fits, customs, wing, sortie.GuestSeats) : wing;
+            _careerRace = (tunes, Session.Career.CareerSorties.RaceWingmen(wing.Seats));
+            _spec = Session.Career.CareerSorties.RaceSpec(_cli, sortie.Contract, planes[0], fits[0], customs[0], tunes, wing.Seats)
+                .WithCareerRace(secondChances);
+            _net.SeatRaceBots(_spec, _paths.Data.Messages, Flight.Modes.CourseLibrary.ForLaunch(_paths.DataRoot, _spec.Det));
+            _net.TellCareer(_spec);
+            StepSortieSeed();
+            BindMenuPads(pads);
+            BeginLaunch();
+            return;
+        }
+
         var spec = sortie.Order is { } order && OpenCareer()?.Current is { } career
             ? Session.Career.CareerSorties.SortieOf(order, career)
             : Session.Career.CareerSorties.SortieOf(sortie.Contract, sortie.Wingmen);
@@ -2330,6 +2405,28 @@ public partial class Launcher : Node3D
         BeginLaunch();
     }
 
+    // The career sortie's chart and orders for the launch being built (G91), null for any other flight. A menu sortie brings
+    // its own; a --career-seed flight has no career, so a scratch gang's draft of the same contract stands in.
+    private UI.Boards.ComposedBoard? CareerOrders()
+    {
+        if (!_spec.World.Career || _spec.World.Legends != null)
+        {
+            return null;
+        }
+
+        if (_careerOrders != null || _spec.World.CareerSeed == null
+            || Session.Career.CareerSorties.ContractFor(_spec) is not { } flown || flown.Contract.Job == Session.Career.JobType.AirRace)
+        {
+            return _careerOrders;
+        }
+
+        var scratch = new CareerFeature(ProcessMenu.ScratchCareers(), () => Flight.Weapons.StockLoadouts.Load(), () => 1,
+            () => Session.Career.CareerNations.Load(), () => Session.Career.CareerWeather.Load(), names: () => Session.Career.AceNames.Load());
+        scratch.Start("Seed Gang");
+        _careerOrders = UI.Menu.Original.CareerSortieBriefing.Orders(UI.Campaign.CareerSortieDraft.Open(scratch, _paths.Data, flown: flown.Contract));
+        return _careerOrders;
+    }
+
     // The menu's career feature, which keeps the open career across a flight.
     private CareerFeature? OpenCareer() =>
         _menu.Host is { } host && host.Features.TryGet<CareerFeature>(out var career) ? career : null;
@@ -2359,9 +2456,8 @@ public partial class Launcher : Node3D
             return;
         }
 
-        // An Ironman quit is the failure its saved launch holds, so the debrief shows what the career applies.
-        ending = OpenCareer()?.Current?.Jobs.Counted(ending) ?? ending;
-        if (flown != null && OpenCareer()?.CompleteSortie(flown, ending.Result) is { } outcome)
+        (ending, var applied) = ApplyCareerEnding(OpenCareer(), flown, ending);
+        if (applied is { } outcome)
         {
             // A failed sortie's debrief offers FLY AGAIN while the launch's snapshot stands; never past a network flight's door.
             bool again = !ending.PrimaryMet && _careerLaunch != null && _session?.Wire.Link == null;
@@ -2374,6 +2470,15 @@ public partial class Launcher : Node3D
         }
 
         _pendingCareerEnding = ending;
+    }
+
+    // A career air race's ending goes to EndCareerSortie, which settles the stake. Once: the ending clears the flown contract.
+    private void FollowCareerRace(bool quit)
+    {
+        if (_careerRace is { } race && _careerFlown != null && CareerRaceEnding(_session, quit, race.Tunes, race.Wingmen) is { } ending)
+        {
+            EndCareerSortie(ending);
+        }
     }
 
     // A flown campaign mission is over, won or lost. Free the world and reopen the menu on the
@@ -2396,7 +2501,7 @@ public partial class Launcher : Node3D
     {
         // ⚠ Never rebuild a network flight past its door; NetFlight says which ones it may. Nor a career sortie with no
         // second chances, whose board offers no Restart (phase 6 decision 21).
-        if (_net.RefusesRestart() || (_spec.World.CareerSortie ?? _spec.World.Legends) is { SecondChances: false })
+        if (_net.RefusesRestart() || (_spec.World.CareerSortie ?? _spec.World.Legends) is { SecondChances: false } || _spec.World.CareerRace == false)
         {
             return;
         }
@@ -2448,6 +2553,7 @@ public partial class Launcher : Node3D
     {
         if (_menuDriven && _session is { InSession: true })
         {
+            FollowCareerRace(quit: true);
             ReturnToMenu(_net.Landing(_session) ?? _exitDestination);
             return;
         }
@@ -2652,6 +2758,10 @@ public sealed record LauncherContext
     /// <see cref="Session.Career.SortieResult"/>: the Launcher frees the session and shows the menu.
     /// Null when this process was not launched into the menu, where the ending is logged.</summary>
     public System.Action<Session.Career.SortieEnding>? CareerSortieEnded { get; init; }
+
+    /// <summary>A career sortie's chart and orders as its briefing composes them, which its pause screen stands over (G91).
+    /// Null for every other flight, and for an air race, which keeps the race's screens.</summary>
+    public UI.Boards.ComposedBoard? CareerOrders { get; init; }
 
     /// <summary>A finished match's way to its lobby's Game Scores: the Launcher leaves the session a
     /// frame later, as <see cref="ExitSession"/> does. Null outside a lobby flight whose host lands

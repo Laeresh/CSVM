@@ -129,11 +129,13 @@ public sealed class DogfightLobby
     private readonly Dictionary<int, LobbyTeamsMessage> _teamsSent = new();
     private readonly Dictionary<int, LobbyCourseMessage> _courseSent = new();
     private readonly List<PlaneRefusal> _refusals = new();
+    private readonly Dictionary<NetPlaneBuild, bool> _weighed = new();
     private readonly NetTeamBook _teams;
     private readonly DogfightBots _bots = new();
 
     // Each seat's pick by its place among this machine's seats, seat 0 first.
     private readonly SeatPicked[] _picks = SeatPicked.All();
+    private NetModSet? _weighedOn;
     private DogfightOptionsMessage _options = OpeningOptions;
 
     // Clear until a lobby screen first stands on a host, which ticks Allow Custom Planes (Show).
@@ -338,7 +340,7 @@ public sealed class DogfightLobby
     }
 
     /// <summary>Why the rules refuse this pilot's plane, or none.</summary>
-    public PlaneRefusal Refusal => Rules.Refuses(Airframe, Build);
+    public PlaneRefusal Refusal => Refuses(Rules, Airframe, Build);
 
     /// <summary>Whether this machine marked itself Ready under the current round, on a plane the
     /// rules admit, for the seats it flies now. It needs a team where the match does. A seat given
@@ -1342,7 +1344,7 @@ public sealed class DogfightLobby
     // custom plane is the one that seat's build named. A teamless seat is not Ready in a team match.
     private bool Admits(int peer, CoopPickMessage pick, int local = 0) =>
         pick.Ready && pick.Epoch == _options.Epoch
-        && Rules.Refuses(Mods.StockOf(pick.Airframe), _wire.BuildAt(peer, local)) == PlaneRefusal.None
+        && Refuses(Rules, Mods.StockOf(pick.Airframe), _wire.BuildAt(peer, local)) == PlaneRefusal.None
         && (_teams.TeamOf(peer) != 0 || !NeedsTeams(_options, _teams.Count > 0));
     // The original's Ready check over every seat this machine flies, true when it refuses. An
     // outlawed ammunition or rocket also resets every gun's or pylon's to none, so the next Ready
@@ -1353,13 +1355,41 @@ public sealed class DogfightLobby
         for (int local = 0; local < SeatsFlown; local++)
         {
             var seat = _picks[local];
-            Refuse(rules.Refuses(Mods.StockOf(seat.Airframe), seat.Build));
+            Refuse(Refuses(rules, Mods.StockOf(seat.Airframe), seat.Build));
             Refuse(rules.AmmoOutlawed(seat.Fit) && !rules.Has(NetPlaneRules.AllAmmoFlag) ? PlaneRefusal.Ammo : PlaneRefusal.None);
             Refuse(rules.RocketsOutlawed(seat.Fit) && !rules.Has(NetPlaneRules.AllRocketsFlag) ? PlaneRefusal.Rockets : PlaneRefusal.None);
             seat.Fit = rules.Enforce(seat.Fit);
         }
 
         return _refusals.Count > 0 || RefusesCourse;
+    }
+
+    // The rules' answer with the build priced on this session's mods, so host and guest agree.
+    private PlaneRefusal Refuses(NetPlaneRules rules, int airframe, NetPlaneBuild? build) =>
+        rules.Refuses(airframe, build, Overweight(build));
+
+    // Ready is read every frame, so each build's weight verdict is kept by content. The key is a copy,
+    // since a build is mutable, and the verdicts go when the session's mods change.
+    private bool Overweight(NetPlaneBuild? build)
+    {
+        if (build == null)
+        {
+            return false;
+        }
+
+        if (!ReferenceEquals(_weighedOn, Mods) || _weighed.Count > 32)
+        {
+            _weighed.Clear();
+            _weighedOn = Mods;
+        }
+
+        if (!_weighed.TryGetValue(build, out bool over))
+        {
+            over = Flight.Hangar.CustomPlaneWire.Overweight(build, Mods);
+            _weighed[build.Copy()] = over;
+        }
+
+        return over;
     }
 
     // One reason a Ready check refuses, named once however many seats share it.

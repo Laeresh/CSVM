@@ -17,7 +17,7 @@ public class AppalachiaModelsTests
     private static readonly string[] Expected =
     {
         "company_house", "company_house_2", "company_house_3", "company_store", "church", "depot", "water_tower", "tipple", "headframe", "powerhouse",
-        "hopper_loaded", "hopper_empty", "boxcar", "caboose", "locomotive", "flak_battery", "dump_stack", "dump_tarp", "dump_drums",
+        "hopper_loaded", "hopper_empty", "boxcar", "caboose", "locomotive", "flak_pit", "dump_stack", "dump_tarp", "dump_drums",
     };
 
     /// <summary>Every coal-town model is placeable from the set's folder, with hit points and effects. A company-house paint is the company house.</summary>
@@ -47,8 +47,8 @@ public class AppalachiaModelsTests
             Assert.Contains("near0", nodes);
             Assert.Contains("far", nodes);
             Assert.Contains("collision0", nodes);
-            Assert.Contains("ap_" + name, materials);
-            Assert.True(File.Exists(Path.Combine(GeneratedModels.AppalachiaFolder, $"ap_{name}_n.jpg.bin")), name);
+            Assert.Contains("ap_" + Stem(name), materials);
+            Assert.True(File.Exists(Path.Combine(GeneratedModels.AppalachiaFolder, $"ap_{Stem(name)}_n.jpg.bin")), name);
             if (GeneratedModels.BaseOf(name) != name)
             {
                 Assert.DoesNotContain("wreck_near0", nodes);
@@ -57,7 +57,7 @@ public class AppalachiaModelsTests
             Assert.Contains("wreck_near0", nodes);
             Assert.Contains("wreck_far", nodes);
             Assert.Contains("wreck_collision0", nodes);
-            Assert.Contains($"ap_{name}_wreck", materials);
+            Assert.Contains($"ap_{Stem(name)}_wreck", materials);
             foreach (string m in materials.Where(m => m != "collision"))
                 Assert.True(File.Exists(Path.Combine(GeneratedModels.AppalachiaFolder, m + ".jpg.bin")), $"{name}: {m}");
         }
@@ -83,17 +83,17 @@ public class AppalachiaModelsTests
         Assert.Null(GeneratedModels.SmokeOf("tipple"));
     }
 
-    /// <summary>The flak battery's file carries its traverse and gun meshes and marks the three rig points where
-    /// <see cref="GeneratedModels"/> builds the gunner's site. No other model has a rig.</summary>
+    /// <summary>The flak pit's file carries its traverse and gun meshes and marks the three rig points where
+    /// <see cref="GeneratedModels"/> builds the gunner's site. No model but it and the Plains battery has a rig.</summary>
     [Fact]
     public void TheBatteryMarksItsRigWhereTheDefinitionHoldsIt()
     {
-        var (nodes, _) = Gltf(Path.Combine(GeneratedModels.AppalachiaFolder, "flak_battery.glb.bin"));
+        var (nodes, _) = Gltf(Path.Combine(GeneratedModels.AppalachiaFolder, "flak_pit.glb.bin"));
         Assert.Contains("turret0", nodes);
         Assert.Contains("gun0", nodes);
-        var rig = GeneratedModels.GunOf("flak_battery");
+        var rig = GeneratedModels.RigOf("flak_pit");
         Assert.NotNull(rig);
-        byte[] bytes = File.ReadAllBytes(Path.Combine(GeneratedModels.AppalachiaFolder, "flak_battery.glb.bin"));
+        byte[] bytes = File.ReadAllBytes(Path.Combine(GeneratedModels.AppalachiaFolder, "flak_pit.glb.bin"));
         using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(bytes, 20, BitConverter.ToInt32(bytes, 12)));
         foreach (var (name, want) in new[] { ("turret", rig.Yaw), ("gun", rig.Pitch), ("firepoint", rig.Muzzle) })
         {
@@ -104,8 +104,8 @@ public class AppalachiaModelsTests
             Assert.Equal(want.Z, at[2], 3);
         }
         Assert.True(rig.Muzzle.Z < rig.Pitch.Z, "the barrel lies along -Z at no elevation");
-        Assert.Equal(30f, GeneratedModels.HealthOf("flak_battery"));
-        Assert.All(GeneratedModels.Names.Where(n => GeneratedModels.BaseOf(n) != "flak_battery"), n => Assert.Null(GeneratedModels.GunOf(n)));
+        Assert.Equal(30f, GeneratedModels.HealthOf("flak_pit"));
+        Assert.All(GeneratedModels.Names.Where(n => GeneratedModels.BaseOf(n) is not ("flak_pit" or "flak_battery")), n => Assert.Null(GeneratedModels.RigOf(n)));
     }
 
     /// <summary>The chapter AA gunner binds the battery's site <c>aagun</c>. Exactly one standalone entry's NODES take
@@ -125,6 +125,9 @@ public class AppalachiaModelsTests
         Assert.Null(def.YawMinDeg);
         Assert.Null(def.PitchMinDeg);
     }
+
+    // A model's texture stem after ap_: the flak pit's file draws the textures it was baked with as flak_battery.
+    private static string Stem(string model) => model == "flak_pit" ? "flak_battery" : model;
 
     // A glTF binary's node and material names, from its JSON chunk.
     private static (string[] Nodes, string[] Materials) Gltf(string path)

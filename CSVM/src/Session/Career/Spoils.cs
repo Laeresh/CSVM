@@ -92,6 +92,10 @@ public sealed class Spoils
         {
             hold.AddRockets(item.Rocket, item.Rockets);
         }
+        else if (item.Kind == SalvageKind.Rounds)
+        {
+            hold.AddRounds(item.Line, PortShelf.RoundsPerPackage(item.Line.Calibre));
+        }
         else
         {
             _career.AddPlane(new PlaneInstance(CareerState.Bare(item.Airframe, _career.FreeName(type))) { ShippedSkins = true });
@@ -359,10 +363,9 @@ public sealed class Spoils
 
     /// <summary>
     /// Replaces the salvage pool with <paramref name="result"/>'s wrecks (wingmen-market decisions 17 and 18). Only a
-    /// met primary leaves any. Each enemy the gang downed over land yields its guns, engine and unfired
-    /// rockets of the ids the shelf stocks. Each part is ruined at the tunes' chance (<c>salvage</c> stream, by day and down).
-    /// A bailed one adds its airframe. <paramref name="threat"/> skulls and <paramref name="extraPicks"/> set the picks.
-    /// </summary>
+    /// met primary leaves any. A gang kill over land yields its guns, engine, stocked rockets and specialist rounds.
+    /// Each is ruined at its tune's chance (<c>salvage</c> stream, by day and down); the airframe stays at its own (G84).
+    /// Skulls of <paramref name="threat"/> and <paramref name="extraPicks"/> set the picks.</summary>
     internal void RollSalvage(SortieResult result, int threat, int extraPicks = 0)
     {
         EndSalvage();
@@ -383,6 +386,7 @@ public sealed class Spoils
             // One draw per part at a fixed index, so one part's roll never moves another's.
             var dice = CareerDice.For(_career.Seed, "salvage", _career.Day, i);
             bool Whole(int draw) => dice.Unit(draw) >= Tunes.SalvageRuinChance;
+            bool Unspent(int draw) => dice.Unit(draw) >= Tunes.SalvageMunitionsRuinChance;
             for (int slot = 0; slot < down.Guns.Count; slot++)
             {
                 if (!down.Guns[slot].IsEmpty && Whole(slot))
@@ -391,24 +395,32 @@ public sealed class Spoils
                 }
             }
 
-            if (down.Engine != CustomPlaneDef.EngineNone && Whole(CustomPlaneDef.GunSlots))
+            int draw = CustomPlaneDef.GunSlots;
+            if (down.Engine != CustomPlaneDef.EngineNone && Whole(draw))
             {
                 pool.Add(new SalvageItem(SalvageKind.Engine, down.Airframe, Engine: down.Engine));
             }
 
+            // The AI flies slug, which the shelf never sells, so the wreck's rounds are a specialist kind rolled as the shelf stocks them.
+            if (down.Guns.FirstOrDefault(g => !g.IsEmpty) is { IsEmpty: false } gun && Unspent(draw + 1))
+            {
+                var kind = PortShelf.SpecialistKinds[dice.Range(draw + 2, 0, PortShelf.SpecialistKinds.Length - 1)];
+                pool.Add(new SalvageItem(SalvageKind.Rounds, down.Airframe, Gun: new GunChoice(gun.Calibre, false), Ammo: kind));
+            }
+
+            if (dice.Unit(draw + 3) < Tunes.SalvageAirframeChance)
+            {
+                pool.Add(new SalvageItem(SalvageKind.Airframe, down.Airframe));
+            }
+
             // Only rockets the shelf stocks are loot: an AI-only weapon such as the incendiary wep_04 fits no pylon.
-            int draw = CustomPlaneDef.GunSlots + 1;
+            draw += 4;
             foreach (var (id, n) in down.Rockets.Where(r => r.Value > 0 && Tunes.RocketPrices.ContainsKey(r.Key)).OrderBy(r => r.Key, StringComparer.Ordinal))
             {
-                if (Whole(draw++))
+                if (Unspent(draw++))
                 {
                     pool.Add(new SalvageItem(SalvageKind.Rockets, down.Airframe, Rocket: id, Rockets: n));
                 }
-            }
-
-            if (down.Bailed)
-            {
-                pool.Add(new SalvageItem(SalvageKind.Airframe, down.Airframe));
             }
         }
 

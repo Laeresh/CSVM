@@ -112,8 +112,9 @@ internal static class GeneratedModelSuites
         ctx.Check(hulls.Count > 0 && hulls.All(m => !m.Visible), $"{name} draws none of its hull meshes ({hulls.Count})");
         var near = Meshes(anchor).Where(m => m.GetParent().Name == "pm_near" || m.GetParent().Name == "pm_wreck").ToList();
         var far = Meshes(anchor).Where(m => m.GetParent().Name == "pm_far" || m.GetParent().Name == "pm_wreck_far").ToList();
-        // A rigged model's turning traverse and gun each draw a near mesh of their own.
-        var rig = GeneratedModels.GunOf(name);
+        // A biome battery's turning traverse and gun each draw a near mesh of their own. The Plains battery's are
+        // named for the rig (FlakBatteryTests).
+        var rig = GeneratedModels.FolderOf(name) == GeneratedModels.AppalachiaFolder ? GeneratedModels.RigOf(name) : null;
         ctx.Check(near.Count == (rig == null ? 2 : 4) && far.Count == 2 && near.All(m => m.VisibilityRangeEnd == GeneratedModels.LodMetres)
                 && far.All(m => m.VisibilityRangeBegin == GeneratedModels.LodMetres),
             $"{name} hands its near and wreck meshes ({near.Count}) over to their far ones ({far.Count}) at {GeneratedModels.LodMetres} m");

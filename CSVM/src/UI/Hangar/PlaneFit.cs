@@ -75,7 +75,7 @@ public sealed class PlaneFit
             {
                 slots[gun.Slot - 1] = new GunChoice(
                     Math.Clamp((gun.Caliber - 30) / 10, 0, CustomPlaneDef.MaxCalibre),
-                    gun.Markers.Count > 1);
+                    !gun.Single);
             }
         }
 

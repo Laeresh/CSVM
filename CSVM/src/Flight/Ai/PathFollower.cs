@@ -51,9 +51,12 @@ public sealed class PathFollower
     /// instead, and that field is not identified in <c>vehicle.json</c>; see the docs page.</summary>
     public const float OtherClassRideHeight = 0.2f;
 
-    /// <summary>The upward speed FUN_0048a110 adds to the velocity at an aircraft-class run's handoff, the one kick the
-    /// flight model gets.</summary>
+    /// <summary>What the handoff adds to the velocity's Y, m/s: FUN_0048a110's one kick to the flight model on reaching the
+    /// last waypoint of an aircraft-class run.</summary>
     public const float HandoffUpwardSpeed = 1f;
+
+    /// <summary>The lever a handoff leaves open, as a surface launch opens it.</summary>
+    public const float HandoffThrottle = 1f;
 
     private readonly IReadOnlyList<Vector3> _waypoints;
 
@@ -77,8 +80,19 @@ public sealed class PathFollower
     /// <summary>Yaw in radians, Godot's own convention: forward is -Z at heading 0.</summary>
     public float Heading { get; private set; }
 
-    /// <summary>Current ground speed. Held at <see cref="TaxiSpeed"/> until the final leg.</summary>
+    /// <summary>Current ground speed. Held at <see cref="LegSpeed"/> until the final leg.</summary>
     public float Speed { get; private set; }
+
+    /// <summary>The speed held on every leg but the last: <see cref="TaxiSpeed"/>, the original's. A rescue's pickup flies
+    /// its approach faster.</summary>
+    public float LegSpeed { get; set; } = TaxiSpeed;
+
+    /// <summary>The vehicle's nose: its motion direction from <see cref="Heading"/> and <see cref="Pitch"/>.</summary>
+    public Vector3 Nose => new(-Mathf.Sin(Heading) * Mathf.Cos(Pitch), Mathf.Sin(Pitch), -Mathf.Cos(Heading) * Mathf.Cos(Pitch));
+
+    /// <summary>The velocity the handoff gives the flight model: the run's speed along <see cref="Nose"/> and the
+    /// <see cref="HandoffUpwardSpeed"/> kick.</summary>
+    public Vector3 HandoffVelocity => (Nose * Speed) + (Vector3.Up * HandoffUpwardSpeed);
 
     /// <summary>The velocity <see cref="Position"/> is integrated by, m/s, which is the engine's
     /// own object velocity field and not <see cref="Speed"/>: it carries the turn scaling below,
@@ -106,10 +120,6 @@ public sealed class PathFollower
     /// <summary>The pitch of the vehicle's motion, radians, positive climbing: the bearing to the
     /// steering target's height, which is what lifts a launch on its final leg.</summary>
     public float Pitch { get; private set; }
-
-    /// <summary>The direction of the motion, <see cref="Heading"/> pitched by <see cref="Pitch"/>, which an aircraft on a run
-    /// is held nose along.</summary>
-    public Vector3 Nose => new(-Mathf.Sin(Heading) * Mathf.Cos(Pitch), Mathf.Sin(Pitch), -Mathf.Cos(Heading) * Mathf.Cos(Pitch));
 
     /// <summary>Whether the vehicle is on its last leg, where it accelerates and climbs out.</summary>
     public bool OnFinalLeg => Leg >= _waypoints.Count - 1;
@@ -154,7 +164,7 @@ public sealed class PathFollower
         float error = Mathf.Wrap(Mathf.Atan2(-to.X, -to.Z) - Heading, -Mathf.Pi, Mathf.Pi);
         float turn = Mathf.Clamp(error * HeadingErrorNormaliser, -1f, 1f);
         Heading = Mathf.Wrap(Heading + (turn * dt), -Mathf.Pi, Mathf.Pi);
-        Speed = OnFinalLeg ? Speed + (FinalLegAcceleration * dt) : TaxiSpeed;
+        Speed = OnFinalLeg ? Speed + (FinalLegAcceleration * dt) : LegSpeed;
 
         // It barely advances while turning hard: a full-rate turn stops the vehicle dead, which is
         // what keeps a taxiing aeroplane on the tarmac through a corner. The motion is pitched at
