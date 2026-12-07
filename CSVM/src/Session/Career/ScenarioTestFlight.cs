@@ -22,6 +22,9 @@ public static class ScenarioTestFlight
     /// flights replaces; the fee is never paid.</summary>
     public const int Threat = 1;
 
+    /// <summary>An open seat's first pick where the scenario fixes no captain's plane: a common fighter.</summary>
+    public const string OpenSeatPlane = "Fury";
+
     /// <summary>The planes an open seat may take: each stock plane by its Instant Action name, then each plane mod's id.</summary>
     public static IReadOnlyList<string> Planes(ModPlanes mods)
     {
@@ -29,13 +32,14 @@ public static class ScenarioTestFlight
         return Mech3.InstantAction.Airframes.Select(a => a.Name).Concat(mods.Planes.Select(m => m.Id)).ToList();
     }
 
-    /// <summary>The flight check's first picks, a plane a seat, seat 0 the captain's: the scenario's where it fixes one, else
-    /// the first of <see cref="Planes"/>.</summary>
+    /// <summary>The flight check's first picks, seat 0 the captain's: the scenario's plane where it fixes one, else
+    /// the captain's fixed plane, else <see cref="OpenSeatPlane"/>.</summary>
     public static IReadOnlyList<string> Picks(Scenario scenario, ModPlanes mods)
     {
         ArgumentNullException.ThrowIfNull(scenario);
-        string first = Planes(mods)[0];
-        return Fixed(scenario).Select(p => p ?? first).ToList();
+        ArgumentNullException.ThrowIfNull(mods);
+        string open = scenario.CaptainPlane ?? OpenSeatPlane;
+        return Fixed(scenario).Select(p => p ?? open).ToList();
     }
 
     /// <summary>Each seat's fixed plane, seat 0 the captain's, null where the player picks.</summary>

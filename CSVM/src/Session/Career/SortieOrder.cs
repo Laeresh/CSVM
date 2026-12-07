@@ -209,6 +209,11 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
         return planes.Where((p, i) => p != null && loans[i] == null).Any() ? null : loans;
     }
 
+    /// <summary>The seats <paramref name="contract"/>'s scenario flies (<see cref="UniqueContracts.ScenarioOf(Contract)"/>), else null:
+    /// a preset's or a generated contract seats the gang's planes as before.</summary>
+    public static IReadOnlyList<CustomPlaneDef?>? Loans(Contract contract, StockLoadouts? stock) =>
+        UniqueContracts.ScenarioOf(contract) is { } scenario ? Loans(scenario, stock) : null;
+
     /// <summary>A loaned <paramref name="plane"/>, by its Instant Action name or a plane mod's id: the airframe's stock build
     /// (<see cref="CareerState.Starter"/>) under that name, unworn. Null for a name that is neither.</summary>
     public static CustomPlaneDef? Loan(string plane, StockLoadouts? stock)

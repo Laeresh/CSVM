@@ -21,7 +21,9 @@ public class ScenarioTestFlightTests
         var scenario = Seated("C3", null, null, "Fury");
         var planes = ScenarioTestFlight.Planes(NoMods);
         Assert.Equal(InstantAction.Airframes.Select(a => a.Name), planes);
-        Assert.Equal(new[] { planes[0], planes[0], "Fury" }, ScenarioTestFlight.Picks(scenario, NoMods));
+        Assert.Equal(new[] { "Fury", "Fury", "Fury" }, ScenarioTestFlight.Picks(scenario, NoMods));
+        Assert.Contains(ScenarioTestFlight.OpenSeatPlane, planes);
+        Assert.Equal(new[] { "Brigand", "Brigand", "Fury" }, ScenarioTestFlight.Picks(Seated("C3", "Brigand", null, "Fury"), NoMods));
 
         var spec = ScenarioTestFlight.SpecOf(Cli(), scenario, new[] { "Warhawk", "Bloodhawk", "Warhawk" }, null, out string? refusal)!;
         Assert.Null(refusal);

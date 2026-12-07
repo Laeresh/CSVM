@@ -148,8 +148,9 @@ public sealed class CareerSortieDraft
                 return new[] { "No sortie could be generated from this chapter's data." };
             }
 
-            // The employer's story says the job, its sides and where to go, so it stands alone.
-            if (Contract is { } c && Pitch(c) is { } pitch)
+            // The employer's story says the job, its sides and where to go, so it stands alone. A scenario's own briefing
+            // (CareerBriefing.Lines) stands instead of it.
+            if (Contract is { Scenario: null } c && Pitch(c) is { } pitch)
             {
                 return new[] { pitch };
             }
@@ -251,7 +252,7 @@ public sealed class CareerSortieDraft
             Utils.Log.Warn("ui", $"career: no briefing for {contract.Job} seed {contract.Seed} ({e.Message})");
         }
 
-        return new CareerSortieDraft(career, mission, map, cluster, chart, contract, weapon);
+        return new CareerSortieDraft(career, mission, map, cluster, chart, contract, weapon, loans: SortieOrder.Loans(contract, career.Stock));
     }
 
     /// <summary>The draft for the running Legends act's next mission (C22): its <c>cm_sequence</c> entry and its long name

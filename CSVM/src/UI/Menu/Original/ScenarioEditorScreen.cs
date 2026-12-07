@@ -69,7 +69,7 @@ public sealed partial class ScenarioEditorScreen : Control
     private static readonly Color AlarmColour = Colour(CareerLogbookChrome.Alarm);
     private static readonly Color Rule = new(0.55f, 0.48f, 0.35f);
 
-    // The marker kinds one scenario holds once; placing another moves it.
+    // The marker kinds one scenario holds once, an entry once a wave; placing another moves it.
     private static readonly ScenarioMarkerKind[] Single = { ScenarioMarkerKind.Start, ScenarioMarkerKind.Entry, ScenarioMarkerKind.Drop };
 
     // The plaque art as decoded, once a process.
@@ -298,6 +298,15 @@ public sealed partial class ScenarioEditorScreen : Control
         return label;
     }
 
+    // A label in the tools' flow: one line at its own width, so the flow wraps it whole.
+    private static Label Word(string text)
+    {
+        var label = Text(text);
+        label.AutowrapMode = TextServer.AutowrapMode.Off;
+        label.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        return label;
+    }
+
     private static HBoxContainer Row(params Control[] items)
     {
         var row = new HBoxContainer();
@@ -363,6 +372,7 @@ public sealed partial class ScenarioEditorScreen : Control
         int colon = reason.IndexOf(": ", StringComparison.Ordinal);
         string what = Enum.GetValues<ReserveTrigger>().Aggregate(colon < 0 ? reason : reason[(colon + 2)..],
             (text, t) => text.Replace(t.ToString(), $"\"{TriggerName(t)}\"", StringComparison.Ordinal));
+        what = Scenario.Jobs.Aggregate(what, (text, j) => text.Replace($"a {j} reads", $"a {CareerBriefing.Title(j).ToLowerInvariant()} reads", StringComparison.Ordinal));
         return colon < 0 ? what : $"{Field(reason[..colon])}: {what}";
     }
 
@@ -380,9 +390,10 @@ public sealed partial class ScenarioEditorScreen : Control
             return $"Wingman {N(seat)}'s plane";
         }
 
-        if (Regex.Match(path, @"^markers\[(?<n>\d+)\]") is { Success: true } marker)
+        if (Regex.Match(path, @"^markers\[(?<n>\d+)\](\.(?<key>\w+))?") is { Success: true } marker)
         {
-            return $"Marker {N(marker)}";
+            string key = marker.Groups["key"].Value;
+            return $"Marker {N(marker)}{(key.Length == 0 ? string.Empty : ", " + key)}";
         }
 
         return path switch
@@ -434,6 +445,12 @@ public sealed partial class ScenarioEditorScreen : Control
         Tool.GangZeppelin => "Gang zeppelin",
         _ => tool.ToString(),
     };
+
+    // A target id in words: supply_dump reads Supply dump.
+    private static string TargetName(string id) => char.ToUpperInvariant(id[0]) + id[1..].Replace('_', ' ');
+
+    // The waves a scenario's enemy flights fly, as the loader counts them: waves 1 and 2 with no flight.
+    private static List<int> Waves(Scenario s) => s.Enemies.Count > 0 ? s.Enemies.Select(f => f.Wave).Distinct().Order().ToList() : new List<int> { 1, 2 };
 
     // A chart framed whole in the sheet's map window at its own aspect: a chapter sheet's chart frame, or a generated map over
     // that frame. Its world rectangle comes through the map's own window.
@@ -494,6 +511,26 @@ public sealed partial class ScenarioEditorScreen : Control
         theme.SetColor("font_disabled_color", "Button", Colour(look.Off));
     }
 
+    // The tools lie on the table's wood, not on paper: their labels in the paper's colour and their fields on paper.
+    private static Theme WoodTheme(BoardFit fit)
+    {
+        var paper = new Color(0.96f, 0.93f, 0.84f);
+        int pad = Math.Max(1, Mathf.RoundToInt(fit.Length(2f)));
+        var theme = new Theme();
+        theme.SetColor("font_color", "Label", paper);
+        foreach (string state in new[] { "normal", "focus" })
+        {
+            var box = new StyleBoxFlat { BgColor = paper, BorderColor = state == "focus" ? InkColour : Rule };
+            box.SetBorderWidthAll(1);
+            box.SetContentMarginAll(pad);
+            box.ContentMarginLeft = box.ContentMarginRight = pad * 3;
+            theme.SetStylebox(state, "LineEdit", box);
+        }
+
+        theme.SetColor("font_placeholder_color", "LineEdit", new Color(InkColour, 0.5f));
+        return theme;
+    }
+
     // The order sheet's refusals are the loader's, the duel rule among them.
     private List<string> Refusals() => Scenario.Read(_s.Write(), ModPlanes.Current).Reasons.Select(Plain).ToList();
 
@@ -501,6 +538,15 @@ public sealed partial class ScenarioEditorScreen : Control
     {
         control.Position = new Vector2(_fit.X(x), _fit.Y(y));
         control.Size = new Vector2(_fit.Length(width), _fit.Length(height));
+    }
+
+    // A whole-number field that may stay empty: its figure, or null when empty or not a number, which the loader then judges.
+    private LineEdit Whole(int? value, string empty, Action<int?> changed)
+    {
+        var field = new LineEdit { Text = value?.ToString(CultureInfo.InvariantCulture) ?? string.Empty, PlaceholderText = empty, MaxLength = 5 };
+        field.CustomMinimumSize = new Vector2(_fit.Length(48f), 0f);
+        field.TextChanged += t => changed(int.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : null);
+        return field;
     }
 
     // The logbook's paper and ink for the Godot fields, sized to the board's scale. The lists' popups keep the default look.
@@ -571,6 +617,7 @@ public sealed partial class ScenarioEditorScreen : Control
 
         _fit = fit;
         Theme = ThemeFor(fit);
+        _tools.Theme = WoodTheme(fit);
         var sheet = CareerClipboard<ScenarioEditorView>.Sheet;
         float inset = CareerClipboard<ScenarioEditorView>.Inset;
         Place(_scroll, sheet.X + inset, sheet.Y + 8f, sheet.Width - (2f * inset) + 6f, sheet.Height - 16f);
@@ -761,7 +808,9 @@ public sealed partial class ScenarioEditorScreen : Control
 
     private void Open(LoadedScenario s)
     {
-        (_shown, _id, _s, _picked, _dirty, _asking, _notice, _selected, _chartPick) = (ScenarioEditorView.Orders, s.Id, s.Scenario, s, false, false, null, null, null);
+        // The first marker opens picked, its fields under the chart.
+        (Tool, int)? first = s.Scenario.Markers.Count > 0 ? ((Tool)s.Scenario.Markers[0].Kind, 0) : null;
+        (_shown, _id, _s, _picked, _dirty, _asking, _notice, _selected, _chartPick) = (ScenarioEditorView.Orders, s.Id, s.Scenario, s, false, false, null, first, null);
         if (_view != null)
         {
             Rebuild();
@@ -1038,7 +1087,11 @@ public sealed partial class ScenarioEditorScreen : Control
             }));
             row.AddChild(Pick(planes, Math.Max(0, planes.IndexOf(f.Plane)), i => Put(index, f with { Plane = planes[i] })));
             row.AddChild(Spin(1, Scenario.MaxCount, f.Count, v => Put(index, f with { Count = v })));
-            row.AddChild(Pick(Enumerable.Range(1, Scenario.MaxWave).Select(w => $"wave {w}").ToList(), f.Wave - 1, i => Put(index, f with { Wave = i + 1 })));
+            if (enemy)
+            {
+                row.AddChild(Pick(Enumerable.Range(1, Scenario.MaxWave).Select(w => $"wave {w}").ToList(), f.Wave - 1, i => Put(index, f with { Wave = i + 1 })));
+            }
+
             int tier = f.Skill is { } s ? (int)s : tiers.Count - 1;
             row.AddChild(Pick(tiers, tier, i => Put(index, i == tiers.Count - 1
                 ? f with { Skill = null, Stats = Vector(Enumerable.Repeat<int?>(TierRating[f.Skill is { } t ? (int)t : 1], RatingNames.Length).ToArray()) }
@@ -1134,6 +1187,11 @@ public sealed partial class ScenarioEditorScreen : Control
             return;
         }
 
+        if (!Offered(_tool))
+        {
+            _tool = Tool.Start;
+        }
+
         foreach (var tool in Enum.GetValues<Tool>().Where(Offered))
         {
             _tools.AddChild(Toggle(ToolName(tool).ToUpperInvariant(), tool == _tool, () =>
@@ -1149,12 +1207,44 @@ public sealed partial class ScenarioEditorScreen : Control
         }
 
         var (x, z) = At(picked)!.Value;
-        _tools.AddChild(Text(ToolName(picked.Tool)));
-        _tools.AddChild(Text("X"));
+        _tools.AddChild(Word(ToolName(picked.Tool)));
+        _tools.AddChild(Word("X"));
         _tools.AddChild(Spin(-Scenario.MaxCoordinate, Scenario.MaxCoordinate, Math.Round(x), v => Move(picked, v, z, true)));
-        _tools.AddChild(Text("Z"));
+        _tools.AddChild(Word("Z"));
         _tools.AddChild(Spin(-Scenario.MaxCoordinate, Scenario.MaxCoordinate, Math.Round(z), v => Move(picked, x, v, true)));
+        if (picked.Tool < Tool.EnemyZeppelin)
+        {
+            MarkerFields(picked.Index);
+        }
+
         _tools.AddChild(Press("STRIKE OFF", () => Strike(picked)));
+    }
+
+    // A marker's own fields: a building's target, a start's or entry's heading and height, an entry's wave.
+    private void MarkerFields(int index)
+    {
+        var m = _s.Markers[index];
+        void Put(ScenarioMarker marker, bool rebuild) => Set(_s with { Markers = With(_s.Markers, index, marker) }, rebuild);
+        if (m.Kind is ScenarioMarkerKind.Target or ScenarioMarkerKind.Asset)
+        {
+            var ids = SiteCatalogue.TargetIds;
+            _tools.AddChild(Pick(ids.Select(TargetName).ToList(), Math.Max(0, ids.ToList().IndexOf(m.Id ?? ids[0])), i => Put(m with { Id = i == 0 ? null : ids[i] }, true)));
+        }
+
+        if (m.Kind is ScenarioMarkerKind.Start or ScenarioMarkerKind.Entry)
+        {
+            _tools.AddChild(Word("Heading"));
+            _tools.AddChild(Whole(m.Heading, "centre", v => Put(_s.Markers[index] with { Heading = v }, false)));
+            _tools.AddChild(Word("Height"));
+            _tools.AddChild(Whole(m.Height, "auto", v => Put(_s.Markers[index] with { Height = v }, false)));
+        }
+
+        if (m.Kind == ScenarioMarkerKind.Entry)
+        {
+            // The waves the flights fly, and the marker's own where no flight flies it, which the loader refuses.
+            var waves = Waves(_s).Append(m.Wave ?? 1).Distinct().Order().ToList();
+            _tools.AddChild(Pick(waves.Select(w => $"wave {w}").ToList(), waves.IndexOf(m.Wave ?? 1), i => Put(m with { Wave = waves[i] == 1 ? null : waves[i] }, true)));
+        }
     }
 
     private bool Offered(Tool tool) => tool switch
@@ -1162,7 +1252,7 @@ public sealed partial class ScenarioEditorScreen : Control
         Tool.EnemyZeppelin => _s.EnemyZeppelin != null,
         Tool.AllyZeppelin => _s.AllyZeppelin != null,
         Tool.GangZeppelin => _s.GangZeppelin != null,
-        _ => true,
+        _ => Scenario.Reads(_s.Job, (ScenarioMarkerKind)tool),
     };
 
     private ScenarioZeppelin? ZeppelinOf(Tool tool) => tool switch
@@ -1227,13 +1317,17 @@ public sealed partial class ScenarioEditorScreen : Control
         }
 
         var kind = (ScenarioMarkerKind)_tool;
-        int held = Single.Contains(kind) ? _s.Markers.ToList().FindIndex(m => m.Kind == kind) : -1;
+        // A new entry brings in the first wave with none; with every wave entered it moves the first wave's.
+        var entered = _s.Markers.Where(m => m.Kind == ScenarioMarkerKind.Entry).Select(m => m.Wave ?? 1).ToHashSet();
+        int wave = kind == ScenarioMarkerKind.Entry ? Waves(_s).Where(w => !entered.Contains(w)).DefaultIfEmpty(Waves(_s)[0]).First() : 1;
+        int held = Single.Contains(kind) ? _s.Markers.ToList().FindIndex(m => m.Kind == kind && (m.Wave ?? 1) == wave) : -1;
         if (held < 0 && _s.Markers.Count >= Scenario.MaxMarkers)
         {
             return;
         }
 
-        var marker = new ScenarioMarker(kind, Math.Round(x), Math.Round(z));
+        var marker = held >= 0 ? _s.Markers[held] with { X = Math.Round(x), Z = Math.Round(z) }
+            : new ScenarioMarker(kind, Math.Round(x), Math.Round(z), Wave: wave == 1 ? null : wave);
         _selected = ((Tool)kind, held >= 0 ? held : _s.Markers.Count);
         Set(_s with { Markers = held >= 0 ? With(_s.Markers, held, marker) : _s.Markers.Append(marker).ToList() }, true);
     }
@@ -1405,6 +1499,7 @@ public sealed partial class ScenarioEditorScreen : Control
                 Tool.Waypoint => (++waypoints).ToString(CultureInfo.InvariantCulture),
                 Tool.Checkpoint => "C" + (++checkpoints).ToString(CultureInfo.InvariantCulture),
                 >= Tool.EnemyZeppelin => "Z",
+                Tool.Entry => "E" + (s.Markers[item.Index].Wave ?? 1).ToString(CultureInfo.InvariantCulture),
                 _ => item.Tool.ToString()[..1],
             };
             if (chart.ToBoard(x, z) is not { } at)

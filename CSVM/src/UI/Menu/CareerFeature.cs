@@ -85,6 +85,9 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>The names a captive's seed picks from (<see cref="Captive.Name"/>).</summary>
     public AceNames Names => _names.Value;
 
+    /// <summary>The stock loadouts a scenario's loaned plane is built from (<see cref="SortieOrder.Loans(Contract, StockLoadouts?)"/>), null without them.</summary>
+    public StockLoadouts? Stock => _stock.Value;
+
     /// <summary>The saved careers' names, sorted.</summary>
     public IReadOnlyList<string> Careers => _careers ??= _store().List();
 

@@ -158,7 +158,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 12. ☐ Waves 3 and 4 with their own join triggers
 13. ☑ Per-flight pilot skill, militia livery and named aces
 14. ☑ Gang seats and loaned planes
-15. ◐ Placed markers on the ground: target ids, headings, altitudes
+15. ☑ Placed markers on the ground: target ids, headings, altitudes
 16. ☑ Generated worlds at any seed
 
 ### Wave C, flying a scenario
@@ -570,7 +570,7 @@ flight always rolls one at the down.
 
 **Verified.** <pending orchestrator run>
 
-## B15 ◐ Placed markers on the ground: target ids, headings, altitudes
+## B15 ☑ Placed markers on the ground: target ids, headings, altitudes
 
 **Goal.** Start, entry, target, asset, waypoint, checkpoint and drop markers land on buildable ground
 through the existing placement code, targets use real target ids, and starts and entries carry a
@@ -586,8 +586,7 @@ on the ground plane (`Site.StepRoute`), and a checkpoint's ceiling is measured o
 so a placed route point's height only sets where nets and HUD marks fly. The cockpit compass reads 0
 north (-Z), 90 east (+X) (`FlightController`), and the spawn yaw is its negative (`HeadingTo`).
 
-**Approach.** Engine side landed; the editor side is open, so the item stays ◐ until the editor
-offers the fields below.
+**Approach.** Engine side and editor side, below.
 - Format: optional marker keys `id` (target, asset; one of `SiteCatalogue.TargetIds`, absent
   `supply_dump`), `heading` (start, entry; compass 0 to 359), `height` (start, entry; 50 to 5000 m
   over the world's zero) and `wave` (entry; 1 to 4, absent 1). They are part of `format: 1`: no
@@ -624,16 +623,32 @@ offers the fields below.
   launch); `GroundPlacer.PlacementResult.NoTargets` is still read by no caller, so a placed strike
   whose every target is dropped flies with nothing to destroy.
 
-**Editor contract (the open part).** The editor offers per marker kind:
-- the tools `Scenario.Reads(job, kind)` allows for the scenario's job, so it never lays a marker the
-  loader refuses; switching the job leaves refused markers listed in the reasons;
-- target and asset: an id picker over `SiteCatalogue.TargetIds` (absent means the first);
-- start and entry: a heading field (whole degrees 0 to 359, compass, empty for "nosed at the
-  centre") and a height field (whole metres `Scenario.MinHeight` to `MaxHeight`, empty for the
-  builder's);
-- entry: a wave field (1 to 4, the waves the flights fly); one start, one drop and one entry a wave;
-- a strike's targets: at least one that is not `flak_battery`.
-It writes them through `ScenarioMarker`'s optional `Id`, `Heading`, `Height` and `Wave`.
+**Editor (`ScenarioEditorScreen`).**
+- The marker tools are the kinds `Scenario.Reads(job, kind)` allows; switching the job drops a tool
+  the new job does not read, and a leftover marker stands as a loader reason in the sheet's words
+  (`Marker 3: a patrol reads no target marker`, the job by its title).
+- The picked marker's fields sit under the chart beside X and Z: a target or asset picks its id from
+  `SiteCatalogue.TargetIds` in words (Supply dump, Flak battery; the first written as no `id`); a start
+  or entry takes Heading and Height as whole numbers that may stay empty (the loader judges the
+  range, so 400 reads `Marker 1, heading: ...`); an entry picks its wave among the waves the hostile
+  flights fly. The first marker opens picked. The tools lie on the table's wood, so their labels are
+  in the paper's colour and their fields on paper.
+- One start and one drop; one entry a wave: a new entry takes the first flown wave with none, and
+  with every wave entered it moves the first wave's. Moving a held marker keeps its fields. An
+  entry's pin reads E and its wave.
+- A strike's all-flak targets are the loader's refusal, as every other rule here; the editor holds no
+  copy of the loader's rules.
+- An allied flight row has no wave picker and no ace toggle (the builder-gaps loader refuses an
+  allied wave other than 1 and an allied ace).
+- The flight check's open seat starts on the scenario's captain's plane where it fixes one, else
+  `ScenarioTestFlight.OpenSeatPlane`, the Fury (a common fighter; the Autogyro, the first stock
+  plane, was the old default).
+- C22's loose end: `CareerSortieDraft.Open` passes `SortieOrder.Loans(contract, career.Stock)` (a
+  new overload over `UniqueContracts.ScenarioOf`; `CareerFeature.Stock` exposes the stock loadouts),
+  so a board scenario that fixes seat planes seats as B14 rules; a preset's or a generated contract
+  passes none. A scenario contract's briefing skips the employer's story (`Contract.Scenario`), so
+  `CareerBriefing.Lines` stands, which names the scenario and prints its briefing once the
+  builder-gaps change lands.
 
 **Model recommendation.** Opus.
 
@@ -647,6 +662,14 @@ entry, wave 3 as reserve stage 0 at its own, compass 90 as yaw -90) and
 drop last, a recon's nets and flak re-homed onto two checkpoints). The preset equality and
 `ScenarioContractsTests` are unchanged (presets fly `generated`). No engine suite: C21's
 `--scenario=` headless run of a placed strike is where a placed target first stands in a built world.
+Editor side: `ScenarioContractsTests.ABoardScenarioThatFixesSeats_SeatsByItsLoans_APresetByNone` (a
+board scenario's contract gives its loans, a preset's and a generated contract none, the order
+refuses a third seat and seats the captain on the loan); `ScenarioTestFlightTests` (the open seat's
+first pick). Captures through `RunProbe.ps1` (hidden desktop) of `--scenario-editor=` on two C1
+strikes on `career_land_sites.json` points, `.scratchKeep/career-scenarios/b15e/`: the order sheet
+with a flak target picked (`orders-target.png`), with the start's heading 45 and height 600
+(`orders-start.png`), the tools only Start, Entry and Target, and the flight check's two Fury seats
+(`flight-check.png`), the scenarios beside them.
 
 **⚠ Traps.** `height` is over the world's zero, not over the ground: on a chapter a low height
 under a hill puts the plane in it (a generated world lifts its start and enemies over the ground,

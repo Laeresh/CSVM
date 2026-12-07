@@ -186,6 +186,48 @@ public class ScenarioContractsTests
         }
     }
 
+    [Fact]
+    public void ABoardScenarioThatFixesSeats_SeatsByItsLoans_APresetByNone()
+    {
+        var was = ScenarioLibrary.Current;
+        try
+        {
+            string root = TestData.TempDir();
+            Folder(root, "loaned", Patrol("""[ { "plane": "Fury", "count": 1, "wave": 1, "skill": "Rookie" } ]""", CareerPorts.Start.World)
+                .Replace("\"job\": \"Patrol\",", "\"job\": \"Patrol\", \"gang\": { \"captainPlane\": \"Fury\", \"wingmanSeats\": [null] },", StringComparison.Ordinal));
+            Open(root);
+            var stock = Flight.Weapons.StockLoadouts.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "stock_loadouts.json"));
+            var planes = Enumerable.Range(0, 3).Select(i => new CustomPlaneDef { Name = $"Plane {i}", Airframe = 5, Engine = 1, PaintPattern = CustomPlaneDef.StockPattern });
+            var state = CareerState.New("Show Gang", 0x4_97, planes, Tunes);
+            state.Jobs.FlownPresets = Enumerable.Range(0, InstantAction.Presets.Count).ToArray();
+            state.Notoriety.Fame = Tunes.UniqueFameThreshold;
+            state.AdvanceDays(1);
+            var unique = state.Voyage.Board.Offers.Single(c => c.Unique);
+            Assert.Equal("loaned", unique.Scenario);
+            var loans = SortieOrder.Loans(unique, stock)!;
+            Assert.Equal(new[] { "Fury", null }, loans.Select(l => l?.Name));
+
+            // A preset's or a generated contract binds no seats.
+            Assert.Null(SortieOrder.Loans(unique with { Scenario = null, ScenarioHash = null, Preset = 0 }, stock));
+            Assert.Null(SortieOrder.Loans(state.Voyage.Board.Offers.First(c => !c.Unique), stock));
+
+            // The career's flight check orders exactly the two seats, the captain on the loan and the wingman in a gang plane.
+            state.Jobs.Accept(unique.Id);
+            var pilots = state.Hands.Crew.Where(c => c.IsPilot && c.IsFit).Select(c => c.Id).ToList();
+            var three = new[] { SeatPick.Slug(SortieOrder.LoanPlane(0)), SeatPick.Slug(0) with { Pilot = pilots[0] }, SeatPick.Slug(1) with { Pilot = pilots[^1] } };
+            Assert.Null(SortieOrder.Create(state, three, _ => 0, out string? refusal, loans: loans));
+            Assert.Equal("This sortie flies 2 seats", refusal);
+            var order = SortieOrder.Create(state, three.Take(2).ToList(), _ => 0, out refusal, loans: loans);
+            Assert.True(order != null, refusal);
+            Assert.Same(loans[0], order!.Seats[0].Loan);
+            Assert.Equal(0, order.Seats[1].Plane);
+        }
+        finally
+        {
+            ScenarioLibrary.Current = was;
+        }
+    }
+
     // The pre-C22 ThreatOf, from the preset's waves: each plane valued at its skill, a zeppelin run's hull added, a duel five.
     private static int Frozen(InstantActionPreset preset)
     {
