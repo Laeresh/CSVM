@@ -1186,12 +1186,21 @@ collision course. `StartGrid.AiClearanceM` is therefore this 80 m. A field of tw
 sideways in 10 m steps, least shift first and the right of the heading before the left at each
 step, to the first line whose every slot (after the ground lift) is 80 m from every AI aircraft's
 start. The starts are `CampaignRosterPlan.AircraftStarts`, placed through the same `PlacedPose`
-the roster spawns through (a world node of the block's name where one exists). Deactivated
+the roster spawns through (a world node of the block's name where one exists), except that a
+block authoring a taxi path the world carries is listed at the path's first waypoint, where the
+path placement seats it (C1/M04's `blakepeace_2_3` to `_6`, C2/M02's `secgyro_1` to `_4` and
+`devastator_1`). Only the seat is listed, not the rest of the path: in the built world the
+closest any point of those paths comes to a chosen slot of a 2-, 3- or 4-seat line is 1806 m on
+C1/M04 and 871 m on C2/M02 (`devastator_1`'s two-waypoint path), measured without the ground lift,
+which only raises the slots. The bound wingman airframe is passed as the roster passes it. Deactivated
 blocks do not collide and are left out; in the shipped data the nearest is 113 m from any slot,
 and the nearest surface hull 1966 m. The shift is capped at `MaxShiftSpacings`, four slot
 spacings (240 m): a four-seat line's span plus one spacing, so the field still opens beside the
-authored start. The cap is a judgement, not a decode. The largest shift any shipped mission needs
-is 200 m (CM12 at four seats). Past the cap the least-bad line inside it is flown and a warning
+authored start. The cap is a judgement, not a decode. Measured on the blocks' authored
+coordinates, the largest shift any shipped mission needs is 200 m (CM12 at four seats) and every
+mission clears inside the cap; a block that a world node of its name places elsewhere is not in
+that walk. In the built world C1/M04 needs no shift and C2/M02 50, 80 and 110 m at two, three and
+four seats, the same as on authored coordinates. Past the cap the least-bad line inside it is flown and a warning
 logged. At the 18 m/s nearly every `PLAYER_INIT` starts on
 ([spawns](../formats/spawns.md)), 80 m is about four and a half seconds of flight. ⚠ The check is
 distance alone: an AI start more than 80 m astern can still sit in a slot's lane, as the original's
