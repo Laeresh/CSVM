@@ -150,6 +150,8 @@ public sealed record BiomeProfile
 
     public required CampTune Camps { get; init; }
 
+    public required RoadTune Roads { get; init; }
+
     public required TreeTune Trees { get; init; }
 
     public required ForestTune Forest { get; init; }
@@ -199,9 +201,9 @@ public sealed record BiomeProfile
         }
         if ((p.Fields.CornShare > 0 && g.Corn == null) || (p.Fields.HayShare > 0 && g.Hay == null)
             || (p.Farms.FarmsMax > 0 && (g.WheatRipe == null || g.WheatYoung == null || g.Fallow == null || g.Stubble == null
-                || p.Farms.FringeTexture.Length == 0 || p.Farms.YardTexture.Length == 0 || p.Farms.LaneTexture.Length == 0)))
+                || p.Farms.FringeTexture.Length == 0 || p.Farms.YardTexture.Length == 0 || p.Roads.Texture.Length == 0 || p.Roads.Width <= 0f)))
         {
-            throw new JsonException("a biome profile that grows corn or hay names its ground, and one that lays farms its four field grounds, fringe, yard and lane");
+            throw new JsonException("a biome profile that grows corn or hay names its ground, and one that lays farms its four field grounds, fringe, yard, and a road's width and picture");
         }
         if (p.Camps.CampsMax + p.Camps.HideoutsMax > 0 && (p.Farms.FarmsMax <= 0 || p.Camps.DirtTexture.Length == 0))
         {
@@ -1151,14 +1153,27 @@ public sealed record BiomeProfile
         public required float HedgeShare { get; init; }
         public required float HedgeWidth { get; init; }
         public required float HedgeTone { get; init; }
-        public required float LaneWidth { get; init; }
         public required float Fringe { get; init; }
 
-        /// <summary>The meadow's soft edge over a field's open rim, the yard's ground and the lane's track strip (<c>data/generated_ground</c> stems).
+        /// <summary>The meadow's soft edge over a field's open rim and the yard's ground (<c>data/generated_ground</c> stems).
         /// The yard's edge is its stem with <c>_edge</c>.</summary>
         public required string FringeTexture { get; init; }
         public required string YardTexture { get; init; }
-        public required string LaneTexture { get; init; }
+    }
+
+    /// <summary>The roads <see cref="GeneratedRoads"/> plans: <see cref="Width"/> metres wide, no corner tighter than
+    /// <see cref="TurnRadius"/> metres, a spur's mouth flared on a <see cref="JunctionRadius"/> metre curb return. Crops keep
+    /// <see cref="Keep"/> metres off a road's edge, and a field a road cuts keeps no part narrower than <see cref="Sliver"/>
+    /// metres. <see cref="Texture"/> is the track strip's <c>data/generated_ground</c> stem. Each key is listed in
+    /// docs/architecture/Mech3.md; a biome that lays no roads holds zeros.</summary>
+    public sealed record RoadTune
+    {
+        public required float Width { get; init; }
+        public required float TurnRadius { get; init; }
+        public required float JunctionRadius { get; init; }
+        public required float Keep { get; init; }
+        public required float Sliver { get; init; }
+        public required string Texture { get; init; }
     }
 
     /// <summary>Lumber camps and pirate hideouts on the valley floors (<see cref="GeneratedCamps"/>): <see cref="CampsMin"/> to

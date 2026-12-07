@@ -90,7 +90,7 @@ public static class GeneratedFarms
             {
                 // The first farmstead of a chain comes early, so a short valley still holds one.
                 float since = t.FarmsteadSpacing * (float)rng.NextDouble();
-                Vector2? lane = null;
+                (Vector2 At, Vector2 Heading, float Along)? lane = null;
                 var floor = valley.Floor;
                 for (int i = 1; i + 3 < floor.Count;)
                 {
@@ -155,7 +155,69 @@ public static class GeneratedFarms
     {
         var d = (b - a).Normalized();
         var n = new Vector2(-d.Y, d.X) * half;
-        return Plot.Of(new[] { a - n, b - n, b + n, a + n }, Crop.Lane, Colors.White, d);
+        return Plot.Of(new GeneratedRoads.Piece(a, b, n, n, half, half, 0f, a.DistanceTo(b), half));
+    }
+
+    // What of a field or hedge lies past either edge of each road piece reaching into it. A field keeps only its largest
+    // part, at least a quarter of it and as wide as a sliver or half its own width. A hedge keeps each part over a quarter.
+    internal static IEnumerable<Plot> GiveWay(Plot f, IEnumerable<Plot> roads, BiomeProfile.RoadTune rt)
+    {
+        if (f.Crop is Crop.Yard or Crop.Lane or Crop.Dirt)
+            return new[] { f };
+        var parts = roads.Aggregate((IEnumerable<Plot>)new[] { f }, (fs, lane) => fs.SelectMany(q =>
+        {
+            if (!Overlap(lane, q))
+                return new[] { q };
+            var c = lane.Road!.Corners;
+            float Past(Vector2 a, Vector2 b, Vector2 p) => (b - a).Normalized().Cross(a - p) - rt.Keep;
+            // The second side's part leaves out the first's, as a widening piece's edges meet past its end.
+            var right = Keep(q.Corners, p => Past(c[0], c[1], p));
+            var left = Keep(Keep(q.Corners, p => Past(c[2], c[3], p)), p => -Past(c[0], c[1], p));
+            return new[] { right, left }.Where(k => k.Length >= 3 && Area(k) > 1f).Select(k => Plot.Of(k, q.Crop, q.Tone, q.Rows));
+        }).ToList()).ToList();
+        if (parts.Count == 1 && ReferenceEquals(parts[0], f))
+            return parts;
+        float area = Area(f.Corners);
+        if (!f.Field)
+            return parts.Where(p => Area(p.Corners) >= 0.25f * area);
+        var main = parts.MaxBy(p => Area(p.Corners));
+        return main != null && Area(main.Corners) >= 0.25f * area && Width(main.Corners) >= Math.Min(rt.Sliver, 0.5f * Width(f.Corners)) ? new[] { main } : Array.Empty<Plot>();
+    }
+
+    /// <summary>The farms' lanes as roads, each chain of pieces meeting end to end, their half width the profile's.</summary>
+    internal static List<GeneratedRoads.Road> Roads(IEnumerable<Farm> farms, float half)
+    {
+        var roads = new List<GeneratedRoads.Road>();
+        foreach (var farm in farms)
+        {
+            var line = new List<Vector2>();
+            foreach (var piece in farm.Plots.Select(p => p.Road).Append(null))
+            {
+                if (piece == null || (line.Count > 0 && line[^1].DistanceTo(piece.A) > 1e-3f))
+                {
+                    if (line.Count >= 2)
+                        roads.Add(new GeneratedRoads.Road(line.ToArray(), new float[line.Count], Enumerable.Repeat(half, line.Count).ToArray()));
+                    line.Clear();
+                }
+                if (piece == null)
+                    continue;
+                if (line.Count == 0)
+                    line.Add(piece.A);
+                line.Add(piece.B);
+            }
+        }
+        return roads;
+    }
+
+    /// <summary>The farms with each field and hedge given way to <paramref name="roads"/>, their rims read anew.</summary>
+    internal static List<Farm> GiveWay(IReadOnlyList<Farm> farms, IReadOnlyList<Plot> roads, BiomeProfile.RoadTune rt)
+    {
+        var all = new PlotIndex();
+        foreach (var plot in farms.SelectMany(b => b.Plots).Concat(roads))
+            all.Add(plot);
+        return farms.Select(b => roads.Any(r => r.Bounds.Intersects(b.Plots.Aggregate(b.Plots[0].Bounds, (s, p) => s.Merge(p.Bounds))))
+            ? b with { Plots = b.Plots.SelectMany(p => GiveWay(p, roads.Where(r => r.Bounds.Intersects(p.Bounds)), rt)).Select(p => p.Field && p.Open == null ? p with { Open = OpenSides(p, all) } : p).ToList() }
+            : b).ToList();
     }
 
     // Per side of a plot, whether two of three points 6 m past it lie in no plot. A narrower gap to the next plot takes no
@@ -170,7 +232,7 @@ public static class GeneratedFarms
 
     // One block on floor points i to j of a valley, on the given side; null where no field fits.
     private static Farm? LayBlock(GeneratedWorld.Grid g, IReadOnlyList<Vector3> floor, int i, int j, float side, Random rng, PlotIndex taken,
-        bool farmstead, ref Vector2? laneEnd)
+        bool farmstead, ref (Vector2 At, Vector2 Heading, float Along)? laneEnd)
     {
         var t = g.Profile.Farms;
         Vector2 P(int k) => new(floor[k].X, floor[k].Z);
@@ -222,10 +284,11 @@ public static class GeneratedFarms
         int laneSide = farmstead && sides.Count > 2 ? Enumerable.Range(1, sides.Count - 2).MinBy(k => MathF.Abs(sides[k].U - (0.5f * len))) : -1;
         var hedged = Enumerable.Range(0, sides.Count).Select(k => k == 0 || (k < sides.Count - 1 && k != laneSide && rng.NextDouble() < t.HedgeShare)).ToArray();
         // The first side's hedge lies wholly in this block, as the last block's fields reach the line they share.
-        float Inset(int k) => k == laneSide ? 0.5f * t.LaneWidth : hedged[k] ? (k == 0 ? t.HedgeWidth : 0.5f * t.HedgeWidth) : 0f;
+        float Inset(int k) => k == laneSide ? 0.5f * g.Profile.Roads.Width : hedged[k] ? (k == 0 ? t.HedgeWidth : 0.5f * t.HedgeWidth) : 0f;
 
         // The valley lane runs along the floor through the block, at the first offset where its whole length is open.
-        float w = 0.5f * t.LaneWidth, road = -1f;
+        var rt = g.Profile.Roads;
+        float w = 0.5f * rt.Width, road = -1f;
         for (float v = w; v <= 200f && road < 0f; v += 8f)
         {
             // A coarse pass on the line first: most offsets fail on it, and only a passing one pays for the lane's width.
@@ -276,6 +339,12 @@ public static class GeneratedFarms
                 middle + (x * (Yard.X1 + 10f)) + (front * (Yard.Z1 + 10f)), middle + (x * (Yard.X0 - 10f)) + (front * (Yard.Z1 + 10f)) }, Crop.Lane, Colors.White, front));
         }
 
+        // The farmstead's lane runs from past the yard's kept margin down, to the floor's lane or as far as the ground is open.
+        float laneTop = vy - Yard.Z1, laneLow = laneTop;
+        for (float v = laneTop - 12f; yard != null && v >= start - w && Open(g, frame.World(Side(laneSide, v), v), frame.Along * w, Spine(sides[laneSide].U), taken); v -= LaneStep)
+            laneLow = v;
+        var (lanes, next) = road >= 0f ? Lanes(g, frame, Side, sides.Count - 1, len, road, laneEnd, yard != null && laneTop - laneLow >= Step ? (laneSide, laneLow, laneTop) : null,
+            bendStep, Spine(0f), taken) : (new List<Plot>(), null);
         var plots = new List<Plot>();
         Fields(t, g.Profile.Fields, frame, runs, Side, Inset, bendStep, rng, plots);
         // A sharp bend fans a block's sides across its neighbour's between the samples; a field that would overlap one goes.
@@ -323,30 +392,31 @@ public static class GeneratedFarms
             }
         }
 
-        // The lanes: the floor's along the block, a link from the last block's, and a farmstead's down to the floor's.
+        // The later blocks read the ground the straight lanes took: the floor's band, a straight link from the last block's
+        // end and the farmstead's strips. So every block is laid as before, and only the drawn lanes and the plots under them
+        // change.
+        var footprint = new List<Plot>(plots);
         if (road >= 0f)
         {
             var a = frame.World(Side(0, road), road);
-            plots.Add(Plot.Of(new[] { frame.World(Side(0, road - w), road - w), frame.World(Side(sides.Count - 1, road - w), road - w),
+            footprint.Add(Plot.Of(new[] { frame.World(Side(0, road - w), road - w), frame.World(Side(sides.Count - 1, road - w), road - w),
                 frame.World(Side(sides.Count - 1, road + w), road + w), frame.World(Side(0, road + w), road + w) }, Crop.Lane, Colors.White, frame.Along));
-            if (laneEnd is { } end && (a - end).Length() is > 1f and < 160f && Clear(g, end, a, w, Spine(0f), taken))
-                plots.Add(Segment(end, a, w));
-            laneEnd = frame.World(Side(sides.Count - 1, road), road);
+            if (laneEnd is { } end && (a - end.At).Length() is > 1f and < 160f && Clear(g, new[] { end.At, a }, w, Spine(0f), taken))
+                footprint.Add(Segment(end.At, a, w));
         }
-        else
-        {
-            laneEnd = null;
-        }
+        if (yard != null && laneTop - laneLow >= Step)
+            footprint.AddRange(Strips(frame, v => Side(laneSide, v), laneLow, laneTop, w, Crop.Lane, Colors.White, bendStep));
+
+        // A field or hedge between the floor line and the valley lane, shallower across than a sliver, goes: the lane is
+        // the block's edge there.
+        if (road >= 0f)
+            plots.RemoveAll(p => p.Crop is not (Crop.Yard or Crop.Lane) && p.Corners.Max(frame.Across) <= road && p.Corners.Max(frame.Across) - p.Corners.Min(frame.Across) < rt.Sliver);
+        plots = plots.SelectMany(f => GiveWay(f, lanes.Concat(taken.Drawn(f.Bounds)), rt)).ToList();
+        plots.AddRange(lanes);
+        laneEnd = next;
         var models = new List<GeneratedWorld.PlacedObject>();
         if (yard is { } y)
         {
-            float laneTop = vy - Yard.Z1, laneLow = laneTop;
-            // From past the yard's kept margin down, to the floor's lane or as far as the ground is open.
-            for (float v = laneTop - 12f; v >= start - w && Open(g, frame.World(Side(laneSide, v), v), frame.Along * w, Spine(sides[laneSide].U), taken); v -= LaneStep)
-                laneLow = v;
-            if (laneTop - laneLow >= Step)
-                plots.AddRange(Strips(frame, v => Side(laneSide, v), laneLow, laneTop, w, Crop.Lane, Colors.White, bendStep));
-
             // The farmstead's parts at their FARMSTEAD offsets, mirrored on some farms, the house in one of its two paints.
             float heading = Mathf.RadToDeg(MathF.Atan2(-front.X, front.Y));
             float mirror = rng.Next(2) == 0 ? 1f : -1f;
@@ -359,14 +429,18 @@ public static class GeneratedFarms
             }).ToList();
         }
         // A lane's checks sample its line; a short piece whose corner still reaches a creek's bed goes.
-        plots.RemoveAll(p => p.Crop == Crop.Lane && p.Corners.Any(c =>
+        bool Wet(Plot p) => p.Crop == Crop.Lane && p.Corners.Any(c =>
         {
             var q = c + ((p.Middle - c).Normalized() * 0.5f);
             return g.WaterAt(q.X, q.Y) || (g.Lines?.OnBed(q.X, q.Y) ?? false);
-        }));
-        foreach (var plot in plots)
+        });
+        plots.RemoveAll(Wet);
+        footprint.RemoveAll(Wet);
+        foreach (var plot in footprint)
             taken.Add(plot);
-        float reach = plots.Max(p => p.Corners.Max(c => frame.Across(c))) + (yard != null ? Math.Max(0f, vy - Yard.Z0 - plots.Max(p => p.Corners.Max(c => frame.Across(c)))) : 0f);
+        foreach (var lane in plots.Where(p => p.Road != null))
+            taken.AddDrawn(lane);
+        float reach = footprint.Max(p => p.Corners.Max(c => frame.Across(c))) + (yard != null ? Math.Max(0f, vy - Yard.Z0 - footprint.Max(p => p.Corners.Max(c => frame.Across(c)))) : 0f);
         return new Farm(frame.Origin, frame.Along, frame.Side, Math.Min(0f, Math.Min(Side(0, reach), sides[0].U)), Math.Max(len, Side(sides.Count - 1, reach)), reach,
             plots, yard, front, models);
     }
@@ -519,6 +593,30 @@ public static class GeneratedFarms
         return true;
     }
 
+    // An outline's area, positive wound counter-clockwise, taken about its first corner.
+    private static float Area(Vector2[] c) => 0.5f * Enumerable.Range(1, Math.Max(0, c.Length - 2)).Sum(k => (c[k] - c[0]).Cross(c[k + 1] - c[0]));
+
+    // A convex outline's narrowest width: the least, over its sides, of its farthest corner from that side's line.
+    private static float Width(Vector2[] c) => Enumerable.Range(0, c.Length).Where(k => c[k].DistanceTo(c[(k + 1) % c.Length]) > 0.01f)
+        .Select(k => (c[(k + 1) % c.Length] - c[k]).Normalized() is var d ? c.Max(p => MathF.Abs(d.Cross(p - c[k]))) : 0f).DefaultIfEmpty(0f).Min();
+
+    // The part of a convex outline where the linear `f` is at least 0.
+    private static Vector2[] Keep(Vector2[] corners, Func<Vector2, float> f)
+    {
+        var kept = new List<Vector2>();
+        for (int i = 0; i < corners.Length; i++)
+        {
+            var (a, b) = (corners[i], corners[(i + 1) % corners.Length]);
+            float fa = f(a), fb = f(b);
+            if (fa >= 0f)
+                kept.Add(a);
+            if ((fa > 0f && fb < 0f) || (fa < 0f && fb > 0f))
+                kept.Add(a.Lerp(b, fa / (fa - fb)));
+        }
+        // A corner on the line is kept once: a side of a few millimetres has no trustworthy inward normal.
+        return kept.Where((c, i) => c.DistanceTo(kept[(i + 1) % kept.Count]) > 0.05f).ToArray();
+    }
+
     // A run list with the stretch from a to b taken out.
     private static List<(float From, float To)> Cut(List<(float From, float To)> runs, float a, float b) =>
         runs.SelectMany(r => r.To <= a || r.From >= b ? new[] { r } : new[] { (r.From, a), (b, r.To) }.Where(s => s.Item2 - s.Item1 >= Step)).ToList();
@@ -562,14 +660,101 @@ public static class GeneratedFarms
     }
 
 
-    // Whether the open ground holds a link lane from a to b, its ends aside, as they touch the lanes they join.
-    private static bool Clear(GeneratedWorld.Grid g, Vector2 a, Vector2 b, float half, float spine, PlotIndex taken)
+    // A block's lanes as one road network, through lanes first, and the floor lane's end for the next block. The floor's
+    // lane runs along the block, eased in from the last block's end where the ground between is open. The farmstead's
+    // lane (side, low, top) climbs a strip side to its yard. Where it reaches the floor's lane clear of the eased start and
+    // the block's end, it joins with a flared mouth.
+    private static (List<Plot> Lanes, (Vector2 At, Vector2 Heading, float Along)? End) Lanes(GeneratedWorld.Grid g, Frame frame, Func<int, float, float> side, int last,
+        float len, float road, (Vector2 At, Vector2 Heading, float Along)? from, (int Side, float Low, float Top)? spur, float bendStep, float spine, PlotIndex taken)
     {
-        float length = (b - a).Length();
-        for (float d = 8f; d <= length - 8f; d += LaneStep)
+        var rt = g.Profile.Roads;
+        float w = 0.5f * rt.Width, eased = 0f;
+        var net = new GeneratedRoads.Network();
+        var a = frame.World(side(0, road), road);
+        int at = -1;
+        bool linked = false;
+        if (from is { } end && a.DistanceTo(end.At) < 160f
+            && GeneratedRoads.Join(end.At, end.Heading, a, frame.Along, rt.TurnRadius, 0.4f * len) is { } l
+            && Clear(g, GeneratedRoads.Ease(end.At, end.Heading, a + (frame.Along * l), frame.Along), w, spine, taken))
         {
-            if (!Open(g, a.Lerp(b, d / length), (b - a).Orthogonal() / length * half, spine, taken))
-                return false;
+            linked = true;
+            at = net.Add(end.At, end.Heading, end.Along);
+            eased = l;
+            if (l > 0f)
+            {
+                int to = net.Add(a + (frame.Along * l), frame.Along);
+                net.Link(at, to);
+                at = to;
+            }
+        }
+        at = at >= 0 ? at : net.Add(a, frame.Along);
+        int junction = -1;
+        if (spur is { } s && s.Low < road + LaneStep && side(s.Side, road) is var ju && ju > eased + w + rt.JunctionRadius && ju < len - w - rt.JunctionRadius)
+        {
+            junction = net.Add(frame.World(ju, road), frame.Along);
+            net.Link(at, junction);
+            at = junction;
+        }
+        net.Link(at, net.Add(frame.World(side(last, road), road), frame.Along));
+        if (spur is { } up)
+        {
+            float low = junction >= 0 ? road : up.Low;
+            int node = junction >= 0 ? junction : net.Add(frame.World(side(up.Side, low), low));
+            // A node at each bend of the strip side it climbs.
+            for (float v = bendStep > 0f ? (MathF.Floor(low / bendStep) + 1f) * bendStep : float.MaxValue; v < up.Top - 1f; v += bendStep)
+            {
+                if (v <= low + 1f)
+                    continue;
+                int bend = net.Add(frame.World(side(up.Side, v), v));
+                net.Link(node, bend);
+                node = bend;
+            }
+            net.Link(node, net.Add(frame.World(side(up.Side, up.Top), up.Top)));
+        }
+        var roads = GeneratedRoads.Plan(net, rt);
+        // A floor lane's end no eased start meets rounds off on open ground. Where an earlier block's ground lies past it,
+        // it lies along the block's end side instead, as a square end would reach into that ground.
+        bool Free(GeneratedRoads.Road r, bool start)
+        {
+            var (p, d) = start ? (r.Line[0], (r.Line[0] - r.Line[1]).Normalized()) : (r.Line[^1], (r.Line[^1] - r.Line[^2]).Normalized());
+            var n = new Vector2(-d.Y, d.X);
+            return new[] { d, (d + n).Normalized(), (d - n).Normalized() }.All(o => !taken.Holds(p + (o * w), 0f));
+        }
+        bool round0 = !linked && Free(roads[0], true), round1 = Free(roads[0], false);
+        roads[0] = roads[0].Rounded(round0, round1);
+        GeneratedRoads.Piece Capped(GeneratedRoads.Piece p, int k, bool start)
+        {
+            float v = frame.Across(start ? p.A : p.B);
+            var s = frame.World(side(k, v + 1f), v + 1f) - frame.World(side(k, v), v);
+            float c = s.Dot(new Vector2(-p.Dir.Y, p.Dir.X));
+            if (MathF.Abs(c) < 0.5f * s.Length())
+                return p;
+            return start ? p with { SideA = s * (p.HalfA / c) } : p with { SideB = s * (p.HalfB / c) };
+        }
+        var floor = roads[0].Pieces(w).ToList();
+        if (!round0)
+            floor[0] = Capped(floor[0], 0, true);
+        if (!round1)
+            floor[^1] = Capped(floor[^1], last, false);
+        int tip = round1 ? 5 : 1;
+        return (floor.Concat(roads.Skip(1).SelectMany(r => r.Pieces(w))).Select(Plot.Of).ToList(), (roads[0].Line[^tip], frame.Along, roads[0].Along[^tip]));
+    }
+
+    // Whether the open ground holds a lane along `line`, its first and last 8 m aside, as they touch the lanes they join.
+    private static bool Clear(GeneratedWorld.Grid g, IReadOnlyList<Vector2> line, float half, float spine, PlotIndex taken)
+    {
+        float total = 0f, run = 0f, d = 8f;
+        for (int i = 1; i < line.Count; i++)
+            total += line[i - 1].DistanceTo(line[i]);
+        for (int i = 1; i < line.Count; i++)
+        {
+            float seg = line[i - 1].DistanceTo(line[i]);
+            for (; d <= run + seg && d <= total - 8f; d += LaneStep)
+            {
+                if (!Open(g, line[i - 1].Lerp(line[i], (d - run) / seg), (line[i] - line[i - 1]).Orthogonal() / seg * half, spine, taken))
+                    return false;
+            }
+            run += seg;
         }
         return true;
     }
@@ -651,6 +836,9 @@ public static class GeneratedFarms
         /// <summary>Per side, whether the meadow lies past it rather than another plot; null on a plot that is no field.</summary>
         public bool[]? Open { get; init; }
 
+        /// <summary>The road piece a lane plot draws, whose picture runs along the road; null on any other plot.</summary>
+        public GeneratedRoads.Piece? Road { get; init; }
+
         /// <summary>The world box holding the outline.</summary>
         public Rect2 Bounds { get; } = Corners.Skip(1).Aggregate(new Rect2(Corners[0], Vector2.Zero), (r, c) => r.Expand(c));
 
@@ -660,12 +848,22 @@ public static class GeneratedFarms
         /// <summary>The outline's middle, through which a lane's centreline runs along <see cref="Rows"/>.</summary>
         public Vector2 Middle => Corners.Aggregate(Vector2.Zero, (s, c) => s + c) / Corners.Length;
 
+        /// <summary>A lane's picture at a point: metres along it, and metres across from its centreline.</summary>
+        public (float Along, float Across) Lane(Vector2 p) => Road?.Map(p) ?? (Rows.Dot(p), Rows.Cross(p - Middle));
+
+        /// <summary>Signed metres from a lane's centreline at a point, linear, so the ground cuts along its zero.</summary>
+        public float Centre(Vector2 p) => Road?.Side(p) ?? Rows.Cross(p - Middle);
+
+        /// <summary>A lane plot over a road piece.</summary>
+        public static Plot Of(GeneratedRoads.Piece piece) => Of(piece.Corners, Crop.Lane, Colors.White, piece.Dir) with { Road = piece };
+
         /// <summary>A plot over <paramref name="corners"/>, wound counter-clockwise whichever way they came.</summary>
         public static Plot Of(Vector2[] corners, Crop crop, Color tone, Vector2 rows)
         {
             float area = 0f;
-            for (int k = 0; k < corners.Length; k++)
-                area += corners[k].Cross(corners[(k + 1) % corners.Length]);
+            // Taken about the first corner: far from the origin a small piece's area drowns in float rounding.
+            for (int k = 1; k + 1 < corners.Length; k++)
+                area += (corners[k] - corners[0]).Cross(corners[k + 1] - corners[0]);
             return new Plot(area < 0f ? corners.Reverse().ToArray() : corners, crop, tone, rows);
         }
 
@@ -718,6 +916,34 @@ public static class GeneratedFarms
 
         // The ways a valley lane may cross, though nothing else lies on them.
         private readonly HashSet<Plot> _crossable = new(ReferenceEqualityComparer.Instance);
+
+        // The lanes as drawn, which may leave the straight lanes' ground; a later block's fields give way to them.
+        private readonly Dictionary<(int, int), List<Plot>> _drawn = new();
+
+        public void AddDrawn(Plot lane)
+        {
+            var b = lane.Bounds;
+            for (int cz = (int)MathF.Floor(b.Position.Y / 64f); cz <= (int)MathF.Floor(b.End.Y / 64f); cz++)
+            {
+                for (int cx = (int)MathF.Floor(b.Position.X / 64f); cx <= (int)MathF.Floor(b.End.X / 64f); cx++)
+                    (_drawn.TryGetValue((cx, cz), out var list) ? list : _drawn[(cx, cz)] = new List<Plot>()).Add(lane);
+            }
+        }
+
+        public IEnumerable<Plot> Drawn(Rect2 b)
+        {
+            var seen = new HashSet<Plot>(ReferenceEqualityComparer.Instance);
+            var near = new List<Plot>();
+            for (int cz = (int)MathF.Floor(b.Position.Y / 64f); cz <= (int)MathF.Floor(b.End.Y / 64f); cz++)
+            {
+                for (int cx = (int)MathF.Floor(b.Position.X / 64f); cx <= (int)MathF.Floor(b.End.X / 64f); cx++)
+                {
+                    if (_drawn.TryGetValue((cx, cz), out var list))
+                        near.AddRange(list.Where(l => l.Bounds.Intersects(b) && seen.Add(l)));
+                }
+            }
+            return near;
+        }
 
         public void AddCrossable(Plot plot)
         {

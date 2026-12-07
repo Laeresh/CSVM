@@ -35,6 +35,9 @@ public static class GeneratedCamps
     // TUNE. Metres a levelled zone keeps off a line's carve or the rail's earthwork, and off a coal town's buildings.
     private const float LineKeep = 16f, TownKeep = 80f;
 
+    // TUNE. Metres past a coal town's buildings its road starts.
+    private const float TownRoad = 20f;
+
     // TUNE. Metres the farms keep off a camp's ground, and between a strip's edge and the hideout's nearest building.
     private const float KeepMargin = 12f, StripGap = 25f;
 
@@ -113,6 +116,51 @@ public static class GeneratedCamps
         foreach (var camp in camps)
             objects.AddRange(camp.Models);
         return camps;
+    }
+
+    /// <summary>Joins each lumber camp and coal town to the farms' lanes by a road planned as theirs are. A camp's track meeting
+    /// a lane ends there in a junction, the rest a second spur; one meeting none runs on to the nearest lane.
+    /// A town's road leaves its far side for the nearest open lane point. Neither crosses the rail, a field or water no ford
+    /// crosses; a hideout keeps its quiet ground. Returns the camps, the farms given way
+    /// to the new roads and each town's road as a block with no field.</summary>
+    internal static (List<Camp> Camps, List<GeneratedFarms.Farm> Farms, List<GeneratedFarms.Farm> Towns) Link(GeneratedWorld.Grid g, List<Camp> camps,
+        IReadOnlyList<GeneratedFarms.Farm> farms)
+    {
+        var rt = g.Profile.Roads;
+        float w = 0.5f * rt.Width, reach = g.Profile.Camps.TrackReach;
+        var lanes = GeneratedFarms.Roads(farms, w);
+        var made = new List<GeneratedFarms.Plot>();
+        List<GeneratedFarms.Plot> Drawn(List<GeneratedRoads.Road> roads, Vector2 free)
+        {
+            var plots = roads.Select(r => r.Line[^1].DistanceTo(free) < 0.01f ? r.Rounded(false, true) : r.Line[0].DistanceTo(free) < 0.01f ? r.Rounded(true, false) : r)
+                .SelectMany(r => r.Pieces(w)).Select(GeneratedFarms.Plot.Of).ToList();
+            made.AddRange(plots);
+            return plots;
+        }
+        var linked = new List<Camp>();
+        foreach (var camp in camps)
+        {
+            if (camp.Strip == null && camp.Plots.Count > 1 && camp.Plots[1].Road is { } track && Ways(g, track.A, track.B, lanes, camps, camp, reach) is { } roads)
+                linked.Add(camp with { Plots = camp.Plots.Take(1).Concat(Drawn(roads, track.B)).ToList() });
+            else
+                linked.Add(camp);
+        }
+        var towns = new List<GeneratedFarms.Farm>();
+        foreach (var town in g.CoalTowns.Where(town => town.Footprints.Count > 0))
+        {
+            float u0 = town.Footprints.Min(f => f.Position.X), u1 = town.Footprints.Max(f => f.End.X), v1 = town.Footprints.Max(f => f.End.Y);
+            var starts = new[] { u0, 0.5f * (u0 + u1), u1 }.Select(u => town.Origin + (town.Along * u) + (town.Up * (v1 + TownRoad)))
+                .Concat(new[] { u0 - TownRoad, u1 + TownRoad }.Select(u => town.Origin + (town.Along * u) + (town.Up * (0.5f * v1))));
+            var best = starts.SelectMany(s => Near(s, lanes, reach).Select(n => (From: s, n.At, n.Lane))).OrderBy(c => c.From.DistanceTo(c.At))
+                .FirstOrDefault(c => Free(g, c.From, c.At, w, rt.JunctionRadius, camps, null));
+            if (best.Lane == null)
+                continue;
+            var net = new GeneratedRoads.Network();
+            net.Link(net.Add(best.From), net.Add(best.At));
+            towns.Add(new GeneratedFarms.Farm(town.Origin, town.Along, town.Up, 0f, 0f, 0f, Drawn(GeneratedRoads.Plan(net, rt, new[] { best.Lane }), best.From), null, town.Up,
+                Array.Empty<GeneratedWorld.PlacedObject>()));
+        }
+        return (linked, GeneratedFarms.GiveWay(farms, made, rt), towns);
     }
 
     // The floor points a hideout's strip may centre on, nearest a valley's quiet end first. A quiet end lies well inside
@@ -276,7 +324,7 @@ public static class GeneratedCamps
     private static GeneratedFarms.Plot? Track(GeneratedWorld.Grid g, Camp camp, List<Camp> camps)
     {
         var t = g.Profile.Camps;
-        float half = 0.5f * g.Profile.Farms.LaneWidth;
+        float half = 0.5f * g.Profile.Roads.Width;
         var start = camp.Origin + (camp.Front * (BoxOf(Lumber).End.Y - half));
         var ends = new List<Vector2>();
         foreach (var floor in g.ValleyLines.Select(v => v.Floor))
@@ -319,6 +367,105 @@ public static class GeneratedCamps
                 if (((g.WaterAt(p.X, p.Y) || (g.Lines?.OnBed(p.X, p.Y) ?? false)) && !Ford(g, p)) || g.RockAt(p.X, p.Y) || (g.Face?.RockAt(p.X, p.Y) ?? false) || g.PadAt(p.X, p.Y)
                     || camps.Any(c => c != camp && (c.Reach.HasPoint(p) || (c.Quiet?.Holds(p.X, p.Y) ?? false)))
                     || g.CoalTowns.Any(town => town.Bounds.HasPoint(p) && town.Distance(p) < KeepMargin))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    // A camp track's roads from s by way of e. Where the way meets a lane, a junction there and the rest a second spur on to e.
+    // Else the way runs on from e to the nearest lane point it is open to. Null where neither holds.
+    private static List<GeneratedRoads.Road>? Ways(GeneratedWorld.Grid g, Vector2 s, Vector2 e, List<GeneratedRoads.Road> lanes, List<Camp> camps, Camp camp, float reach)
+    {
+        var rt = g.Profile.Roads;
+        float w = 0.5f * rt.Width;
+        (float T, Vector2 At, GeneratedRoads.Road Lane)? hit = null;
+        foreach (var lane in lanes)
+        {
+            for (int i = 0; i + 1 < lane.Line.Length; i++)
+            {
+                var (p, r, q) = (s, e - s, lane.Line[i]);
+                var d = lane.Line[i + 1] - q;
+                float den = r.Cross(d);
+                if (MathF.Abs(den) < 1e-6f)
+                    continue;
+                float t = (q - p).Cross(d) / den, u = (q - p).Cross(r) / den;
+                if (t is >= 0f and <= 1f && u is >= 0f and <= 1f && (hit == null || t < hit.Value.T))
+                    hit = (t, p + (r * t), lane);
+            }
+        }
+        var net = new GeneratedRoads.Network();
+        if (hit is { } h)
+        {
+            net.Link(net.Add(s), net.Add(h.At));
+            if (h.At.DistanceTo(e) > (2f * w) + rt.JunctionRadius)
+                net.Link(net.Add(h.At), net.Add(e));
+            return GeneratedRoads.Plan(net, rt, new[] { h.Lane });
+        }
+        foreach (var (at, lane) in Near(e, lanes, reach))
+        {
+            if (!Free(g, e, at, w, rt.JunctionRadius, camps, camp))
+                continue;
+            int a = net.Add(s), b = net.Add(e);
+            net.Link(a, b);
+            net.Link(b, net.Add(at));
+            return GeneratedRoads.Plan(net, rt, new[] { lane });
+        }
+        return null;
+    }
+
+    // The lane points nearest a place within reach, one per stretch of 24 m, none within 10 m of a lane's end, nearest first.
+    // Each is met at 45 degrees or more, so no road runs on beside the lane it joins.
+    private static List<(Vector2 At, GeneratedRoads.Road Lane)> Near(Vector2 from, List<GeneratedRoads.Road> lanes, float reach)
+    {
+        var all = new List<(Vector2 At, GeneratedRoads.Road Lane)>();
+        foreach (var lane in lanes)
+        {
+            for (int i = 0; i + 1 < lane.Line.Length; i++)
+            {
+                var (a, b) = (lane.Line[i], lane.Line[i + 1]);
+                var p = a + ((b - a) * Math.Clamp((from - a).Dot(b - a) / Math.Max((b - a).LengthSquared(), 1e-6f), 0f, 1f));
+                if (p.DistanceTo(from) <= reach && p.DistanceTo(lane.Line[0]) > 10f && p.DistanceTo(lane.Line[^1]) > 10f
+                    && MathF.Abs((p - from).Normalized().Dot((b - a).Normalized())) < 0.7f)
+                    all.Add((p, lane));
+            }
+        }
+        var near = new List<(Vector2 At, GeneratedRoads.Road Lane)>();
+        foreach (var c in all.OrderBy(c => c.At.DistanceTo(from)))
+        {
+            if (near.Count >= 40)
+                break;
+            if (near.TrueForAll(n => n.At.DistanceTo(c.At) >= 24f))
+                near.Add(c);
+        }
+        return near;
+    }
+
+    // Whether a road's way from a to b is open on its middle and edges, its mouth at b read as wide as its flare. Open
+    // ground lies in the map's inner square, off the rail, rock, pads, plots other than lanes, the other camps and the towns.
+    // Water is open only at a ford.
+    private static bool Free(GeneratedWorld.Grid g, Vector2 a, Vector2 b, float half, float flare, List<Camp> camps, Camp? self)
+    {
+        float len = a.DistanceTo(b), inner = g.HalfExtent - g.BorderMetres - Q;
+        if (len < 1f)
+            return false;
+        var n = (b - a).Orthogonal() / len;
+        for (float d = 0f; d <= len; d += 4f)
+        {
+            var c = a.Lerp(b, d / len);
+            float h = len - d < half + flare ? half + flare : half;
+            foreach (var p in new[] { c, c + (n * h), c - (n * h) })
+            {
+                if (self != null && self.Plots[0].Holds(p.X, p.Y))
+                    continue;
+                int qx = (int)MathF.Floor((p.X - g.Centre.X + g.HalfExtent) / Q), qz = (int)MathF.Floor((p.Y - g.Centre.Y + g.HalfExtent) / Q);
+                if (MathF.Abs(p.X - g.Centre.X) > inner || MathF.Abs(p.Y - g.Centre.Y) > inner
+                    || ((g.WaterAt(p.X, p.Y) || (g.Lines?.OnBed(p.X, p.Y) ?? false)) && !Ford(g, p))
+                    || (g.Lines?.Rail is { } rail && rail.Within(p.X, p.Y, rail.HalfWidth + GeneratedRail.Shoulder))
+                    || g.RockAt(p.X, p.Y) || (g.Face?.RockAt(p.X, p.Y) ?? false) || g.PadAt(p.X, p.Y)
+                    || camps.Any(k => k != self && (k.Reach.HasPoint(p) || (k.Quiet?.Holds(p.X, p.Y) ?? false)))
+                    || g.CoalTowns.Any(town => town.Bounds.HasPoint(p) && town.Distance(p) < KeepMargin)
+                    || (g.PlotsOn(qx, qz)?.Any(o => o.Crop != GeneratedFarms.Crop.Lane && o.Holds(p.X, p.Y)) ?? false))
                     return false;
             }
         }

@@ -197,6 +197,19 @@ public class GeneratedFarmsTests
                 Assert.True(MathF.Sqrt((dx * dx) + (dz * dz)) / 16f <= t.MaxSlope + 0.02f, $"{where} lies on a slope");
             }
         }
+        // A lane keeps off the fields: none holds a point of a lane piece 0.7 m or more inside its edges.
+        foreach (var piece in plots.Select(p => p.Road).OfType<GeneratedRoads.Piece>())
+        {
+            foreach (var f in new[] { 0.1f, 0.5f, 0.9f })
+            {
+                foreach (var q in new[] { -0.8f, 0f, 0.8f })
+                {
+                    var p = piece.A.Lerp(piece.B, f) + (piece.SideA.Lerp(piece.SideB, f) * q);
+                    var on = g.PlotsOn((int)MathF.Floor((p.X - g.Centre.X + g.HalfExtent) / GeneratedWorld.MeshMetres), (int)MathF.Floor((p.Y - g.Centre.Y + g.HalfExtent) / GeneratedWorld.MeshMetres));
+                    Assert.False(on?.Any(o => o.Field && o.Holds(p.X, p.Y)) ?? false, $"seed {g.Seed} a lane at ({p.X:0},{p.Y:0}) lies in a field");
+                }
+            }
+        }
         output.WriteLine($"seed {g.Seed}: {g.Farms.Count} blocks, {g.Farms.Count(f => f.Yard != null)} farmsteads, {fields.Count} fields "
             + $"({string.Join(" ", plots.GroupBy(p => p.Crop).Select(k => $"{k.Key}x{k.Count()}"))}), {area / 1e6f:0.00} km2");
     }

@@ -98,6 +98,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/GeneratedWater.cs`, the inland water over a generated world's lines and lakes: flowing ribbons with rapids, bars and riffles, lake sheets, and their water colliders.
 - `src/Mech3/GeneratedStones.cs`, a generated world's stones under Rich: our own faceted rocks on the desert's rock material, crowding the quads beside rock, sparse on open ground under the density noise, none on bare ground.
 - `src/Mech3/GeneratedSettlements.cs`, farmsteads, grain towns, pirate bases and fly-through barns laid on a world's survey grid as generated-model objects, their yards gravelled.
+- `src/Mech3/GeneratedRoads.cs`, roads planned on a graph of nodes and links: corners rounded on a turn radius, Bezier eases, flared T junctions, drawn as ribbons of ground pieces whose picture runs along the road.
 - `src/Mech3/GeneratedFarms.cs`, farm blocks along a generated world's valley floors: irregular field strips of the profile's field grounds, hedges and lanes, cut into the ground mesh along their own sides, and farmsteads at a spacing.
 - `src/Mech3/GeneratedCoalTowns.cs`, coal towns at a generated world's rail sidings (mine works, company houses, store, church, depot) and their spoil heaps raised into the ground.
 - `src/Mech3/GeneratedCamps.cs`, lumber camps below a generated world's cut-overs and pirate hideouts with a levelled dirt landing strip on its valley floors.

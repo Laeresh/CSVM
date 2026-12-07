@@ -310,7 +310,7 @@ public static class GeneratedWorld
                 PlotVerge = AddMaterial(gamez, g.Sand.Replaces!, sand),
                 PlotFringe = AddMaterial(gamez, f.FringeTexture, sand),
                 PlotYardEdge = AddMaterial(gamez, f.YardTexture + "_edge", sand),
-                PlotTrack = AddMaterial(gamez, f.LaneTexture, sand),
+                PlotTrack = AddMaterial(gamez, profile.Roads.Texture, sand),
             };
         }
         if (terrain.Fielded)
@@ -968,7 +968,7 @@ public static class GeneratedWorld
             (g.Beach.Texture, g.Beach.Texture), (g.Beach.Edge!, g.Beach.Edge!),
         }.Concat(new[] { g.WheatRipe?.Texture, g.WheatYoung?.Texture, g.Fallow?.Texture, g.Stubble?.Texture, g.Scoured?.Texture, g.Corn?.Texture, g.Hay?.Texture, g.Yard?.Texture,
             g.Yard?.Edge, profile.Fields.TrackEdge, profile.Fields.TrackJunction, profile.Lines.BedTexture, profile.Lines.BankTexture, profile.RockFace.TalusTexture,
-            profile.Farms.FringeTexture, profile.Farms.YardTexture, profile.Farms.YardTexture.Length > 0 ? profile.Farms.YardTexture + "_edge" : "", profile.Farms.LaneTexture,
+            profile.Farms.FringeTexture, profile.Farms.YardTexture, profile.Farms.YardTexture.Length > 0 ? profile.Farms.YardTexture + "_edge" : "", profile.Roads.Texture,
             profile.Camps.DirtTexture }.Where(n => !string.IsNullOrEmpty(n)).Select(n => (n!, n!))).ToArray();
     }
 
@@ -1193,9 +1193,8 @@ public static class GeneratedWorld
                             rest = ((plot.Field && plot.Open != null) || plot.Crop == GeneratedFarms.Crop.Dirt) && fringe > 0f ? Outline(rest, plot, -fringe, next, own, Ground.Sand, plot.Open) : rest;
                             if (plot.Crop == GeneratedFarms.Crop.Lane && rest.Length >= 3)
                             {
-                                var (dir, mid) = (plot.Rows, plot.Middle);
-                                next.Add((Clip(mesh, rest, v => dir.Cross(new Vector2(v.X, v.Z) - mid)), own, Ground.Sand));
-                                rest = Clip(mesh, rest, v => -dir.Cross(new Vector2(v.X, v.Z) - mid));
+                                next.Add((Clip(mesh, rest, v => plot.Centre(new Vector2(v.X, v.Z))), own, Ground.Sand));
+                                rest = Clip(mesh, rest, v => -plot.Centre(new Vector2(v.X, v.Z)));
                             }
                             if (rest.Length >= 3)
                                 next.Add((rest, own, Ground.Sand));
@@ -1280,7 +1279,9 @@ public static class GeneratedWorld
                         // texture at every edge and the face reads as shards. Steep faces stretch instead.
                         // A turned rock lays its beds along the strike; an unturned one keeps the plain map's bytes.
                         var (rx, rz) = rocky && turn != Vector2.Right ? ((v.X * turn.X) + (v.Z * turn.Y), (v.Z * turn.X) - (v.X * turn.Y)) : (v.X, v.Z);
-                        (rx, rz) = plot is { Rows: var r } ? ((v.X * r.X) + (v.Z * r.Y), (v.Z * r.X) - (v.X * r.Y)) : (rx, rz);
+                        // A road's runs along its length, so its curves and joints show no seam.
+                        (rx, rz) = plot is { Road: not null } ? plot.Lane(new Vector2(v.X, v.Z))
+                            : plot is { Rows: var r } ? ((v.X * r.X) + (v.Z * r.Y), (v.Z * r.X) - (v.X * r.Y)) : (rx, rz);
                         // A face's ledges map on the plane tilted to face down the flank (RockFace.Map), one per heading.
                         var tilted = ledge ? face!.Map(v, fall) : Vector2.Zero;
                         (rx, rz, pieceRepeat) = ledge ? (tilted.X, tilted.Y, LedgeMetresPerRepeat) : (rx, rz, pieceRepeat);
@@ -2096,7 +2097,7 @@ public static class GeneratedWorld
             Enumerable.Range(0, p.Corners.Length).Where(k => open == null || open[k]).MinBy(k => MathF.Abs(p.Inside(k, middle.X, middle.Y)));
         if (plot is { Crop: GeneratedFarms.Crop.Lane } lane)
         {
-            AddFade(poly, mesh, palette.PlotTrack, c => -MathF.Abs(lane.Rows.Cross(At(c) - lane.Middle)), MeshMetres, c => lane.Rows.Dot(At(c)) / MetresPerRepeat);
+            AddFade(poly, mesh, palette.PlotTrack, c => -MathF.Abs(lane.Lane(At(c)).Across), MeshMetres, c => lane.Lane(At(c)).Along / MetresPerRepeat);
         }
         else if (plot is { Field: true, Open: { } open } field && fringe > 0f && open.Contains(true) && field.Depth(middle.X, middle.Y) < fringe)
         {
@@ -2836,6 +2837,13 @@ public static class GeneratedWorld
                 Farms = GeneratedFarms.Lay(this, objects, camps.SelectMany(c => c.Quiet is { } q ? c.Keeps.Append(q) : c.Keeps).ToList(),
                     camps.SelectMany(c => c.Plots.Where(p => p.Crop == GeneratedFarms.Crop.Lane)).ToList());
                 _plots = GeneratedFarms.Index(this, Farms);
+                // The camps' tracks and the coal towns' roads join the lanes, the fields giving way to them.
+                if (Farms.Count > 0)
+                {
+                    (camps, var given, var towns) = GeneratedCamps.Link(this, camps, Farms);
+                    Farms = towns.Concat(given).ToList();
+                    _plots = GeneratedFarms.Index(this, Farms);
+                }
             }
             // The camps' ground joins the farms'.
             if (camps.Count > 0)

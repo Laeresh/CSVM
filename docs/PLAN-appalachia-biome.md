@@ -2117,8 +2117,43 @@ corn close up (decision 81). The build time is open.**
   rim in the meadow's own picture (`appalachia_meadow_edge`) that fades by the nearest side. A share of
   sides carries a hedge, the meadow darkened by `hedge_tone` with a tree row on it
   (`ForestCover.FarmRows`), a dark green line under original graphics. A verge is cut round yards only.
-- **Farmsteads.** The Plains' yard and track strip are reused with changes; `GeneratedFences` is not.
-  A track piece whose corner reaches a creek bed is dropped.
+- **Farmsteads.** The Plains' yard is reused with changes; `GeneratedFences` is not.
+- **Lanes.** Every lane is a road of the shared `GeneratedRoads` module, which knows no farm or biome.
+  A caller builds a `Network` of nodes (a node may pin a heading, and the metres along at which a road
+  starting there begins) and links, and `Plan(network, profile.Roads)` returns each `Road`'s
+  centreline, metres along and half width per sample. `Road.Pieces` cuts a road into convex pieces
+  that the ground mesh cuts as it cuts a field, so a road lies on any biome's ground. A chain of links
+  through two-link nodes is one road. At a node of three or more links the two nearest opposite run
+  through and the others are spurs whose mouths flare as a curb return. A corner rounds on an arc of
+  `roads.turn_radius` (25 m), made of cubic Beziers, and a link between two headed nodes eases as a
+  cubic Bezier. The picture of the meadow and of the track strip runs in metres along the road and
+  across it (`Piece.Map`), so neither a curve nor a joint shows a seam. Each block plans its lanes
+  before its fields (`GeneratedFarms.Lanes`). The valley lane eases in from the last block's end
+  where the ground is open, over the shortest stretch that keeps to the radius (`Join`), and its
+  picture runs on from the last block's. The farmstead lane climbs its strip side with a node at each
+  bend and joins the valley lane at a flared T (`junction_radius` 8 m); a spur leaves its junction
+  on its own link's way. A valley lane's end that no eased start meets rounds off on open ground
+  (`Road.Rounded`, a half circle) and lies along the block's end side where an earlier block's ground
+  lies past it, so a lane ends at its last field and none reaches the map's border band or the
+  extension past it. A block is laid as
+  before: its fields and hedges are drawn and kept by the same rules, and the later blocks' checks
+  read the ground the straight lanes took (the floor's band, a straight link, the farmstead's
+  strips), so the seeded stream and every block's extent, yard and crops stay as they were. Only then
+  do the drawn lanes, the block's and the earlier blocks', clip its fields and hedges
+  (`GeneratedFarms.GiveWay`): a plot keeps what lies past either edge of each lane piece reaching
+  into it. A field keeps only its largest part, where that is a quarter of it and as wide as
+  `roads.sliver` (40 m) or half its own width, so no strip is left across a road; a hedge keeps each
+  part over a quarter. A field or hedge between the floor line and the valley lane shallower across
+  than the sliver goes. The eased starts, the flares and the arcs take field ground. Every farm keeps
+  its extent, yard and crop order. A lane piece whose corner reaches a creek bed is dropped.
+  After the farms, `GeneratedCamps.Link` joins each lumber camp and coal town to the lanes with roads
+  `Plan` flares onto them (`onto`): a camp's track meeting a lane ends there in a junction, its way on
+  past the lane a second spur, and one meeting none runs on to the nearest lane point within
+  `track_reach` that it meets at 45 degrees or more over open ground. A town's road leaves 20 m past
+  its buildings the same way. No road crosses the rail, a field or water no ford crosses, and a
+  hideout keeps its quiet ground. The profile's `roads` group (`width` 7 m, `turn_radius`,
+  `junction_radius`, `keep` 0, `sliver`, `texture`) stands in all four profiles, zero outside this
+  biome.
 - **Forest.** `ForestCover` lays no forest in a field (`Clear` is 0 there) and keeps woodlots
   (`Woodlot`).
 - **Profile.** The `farms` group (`BiomeProfile.FarmTune`) stands in all four profiles, zero outside this
@@ -2162,6 +2197,13 @@ windrows.
 - **Seed 2.** The bank across the river stays mostly empty; slope is its main cause and the slope rule
   is unchanged.
 - Treeless hedges and pasture read lime green against the yellow meadow under Enhanced.
+- **Lanes.** The user has not judged the eased starts and the flared T junctions by eye. Beside an
+  eased start the field it crosses keeps the side away from the valley lane, so a wedge of meadow
+  lies between the curve and the lane. A coal town across a river from every lane has no road, as no
+  road bridges a river; on seed 1 neither town has one, and one lumber camp keeps its unjoined track. A
+  town's road waits for a later round: a road bridge over the river or a level crossing over the
+  rail (decision: roads land without it). No other biome lays roads yet;
+  one that does needs plot grounds in its palette (`Palette.Plots`), as the farms' have.
 - Round 4 was not captured under original graphics. Nothing is seen in motion, on the Deck or at the
   controls, and the farm buildings' destruction is not flown.
 

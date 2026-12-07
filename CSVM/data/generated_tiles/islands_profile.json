@@ -121,9 +121,10 @@
   "farms": {
     "farms_max": 0, "farmstead_spacing": 0, "block_min": 0, "block_max": 0, "strip_min": 0, "strip_max": 0, "strip_wander": 0, "strip_bend": 0, "bend_step": 0,
     "field_min": 0, "field_max": 0, "end_tilt": 0, "reach": 0, "floor_above": 0, "max_slope": 0, "line_keep": 0, "town_keep": 0,
-    "pasture_share": 0, "pasture_tone": 0, "tone_spread": 0, "yard_rise": 0, "hedge_share": 0, "hedge_width": 0, "hedge_tone": 0, "lane_width": 0,
-    "fringe": 0, "fringe_texture": "", "yard_texture": "", "lane_texture": ""
+    "pasture_share": 0, "pasture_tone": 0, "tone_spread": 0, "yard_rise": 0, "hedge_share": 0, "hedge_width": 0, "hedge_tone": 0,
+    "fringe": 0, "fringe_texture": "", "yard_texture": ""
   },
+  "roads": { "width": 0, "turn_radius": 0, "junction_radius": 0, "keep": 0, "sliver": 0, "texture": "" },
   "camps": {
     "camps_min": 0, "camps_max": 0, "camp_cut": 0, "camp_grade": 0, "camp_clear": 0, "track_reach": 0,
     "hideouts_min": 0, "hideouts_max": 0, "hideout_keep": 0, "hideout_spacing": 0, "hideout_clear": 0, "hideout_remote": 0,
