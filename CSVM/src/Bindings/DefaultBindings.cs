@@ -14,17 +14,19 @@ namespace CSVM.Bindings;
 /// seat's own identity, because the shipped set cannot know a hardware string.</summary>
 public static class DefaultBindings
 {
+    /// <summary>The free camera's stick deadzone. Its pad reads are uncurved, so this is all that keeps
+    /// a drifting stick from moving the camera. A capture on a camera row stamps it too.</summary>
+    public const float CameraStickDeadzone = 0.18f;
+
     /// <summary>The stand-in device a shipped pad default is authored on, meaning "this seat's
     /// pad". No hardware reports it, so a map still holding it after <see cref="MapFor"/> resolves
     /// to nothing rather than to somebody else's pad.</summary>
     public static readonly DeviceId AnyPad = DeviceId.Joypad("*");
 
-    // Menu navigation counts a stick deflection past this as a d-pad press (MenuInput), the
-    // spectator camera gates its sticks here (SpectatorCamera), and a trigger driving a digital
-    // action wants half its travel. The three numbers are the polling sites' own, kept so the
-    // migration changes no behaviour; they are TUNE from here on.
+    // Menu navigation counts a stick deflection past this as a d-pad press (MenuInput), and a trigger
+    // driving a digital action wants half its travel. Both are the polling sites' own numbers, kept
+    // so the migration changes no behaviour; they are TUNE from here on.
     private const float MenuStickDeadzone = 0.5f;
-    private const float CameraStickDeadzone = 0.18f;
     private const float TriggerThreshold = 0.5f;
 
     private static readonly ContextBuilder FlightDefaults = BuildFlight();
