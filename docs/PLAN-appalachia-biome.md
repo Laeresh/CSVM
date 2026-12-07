@@ -155,6 +155,7 @@ sky in this plan.
 | 87 | The viaduct as built (F17) | **Land it, then fix the ends, and fix the embankment's texture.** The earth bank beside each abutment ends in a sheer face. The user on the rail embankment: "It's really low res and clashes with the world" |
 | 88 | The tunnel as built (F17) | **Pass, land it.** Tunnels stand on 20 worlds in 40. The trees in a cutting, the bore's flat black roof panels and a sheer cutting side stay as open notes |
 | 89 | The embankment, round 6 (F17) | **Pass, with the fine detail on the bank and the ground.** Land it, then keep an end fill out of the river where the river runs under the deck at an angle |
+| 90 | The longer viaducts (F17) | **Land it.** Each deck takes the fewest bays, up to seven, with no end fill, track or raised ground over the river's water |
 
 ## ⚠ Read this before implementing anything
 
@@ -2308,8 +2309,6 @@ tier of the same classes passes (44), the hash proof matches on all 189 lines, a
 `career-worlds`, `career-overland`, `graphics-vegetation-quality` and `fog-state` pass.
 
 **Open.**
-- Where the river runs under a viaduct at an angle, an end fill's slope spills over the river's edge
-  (seed 1's east end); the deck needs another bay there.
 - Near the camera the bank reads lighter than the meadow beside it, so its toe shows as a colour edge.
 - Seeds 33 and 34 (the formation at 40 and 43 m) and seed 34's raised bank are not seen in a picture.
 - No flight through an arch, no frame cost, no look under original graphics from the air.

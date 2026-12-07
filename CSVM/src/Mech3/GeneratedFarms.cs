@@ -26,6 +26,9 @@ public static class GeneratedFarms
     // Metres a field keeps past a base pad's apron (1.15 times its radius).
     private const float PadKeepMetres = 20f;
 
+    // The tangent a field's ground may rise past MaxSlope between the samples its strips were laid on, read every 8 m inside it.
+    private const float SlopeGrace = 0.02f;
+
     // The most an end side may lean along the floor per metre across it: tan 31 degrees.
     private const float MaxSkew = 0.6f;
 
@@ -282,7 +285,8 @@ public static class GeneratedFarms
         foreach (var field in plots)
         {
             bool corners = field.Corners.All(c => Arable(g, c + ((field.Middle - c).Normalized() * 0.5f), Spine((c - frame.Origin).Dot(frame.Along)), taken, slopes: true));
-            if (corners && !taken.Overlaps(field) && !kept.Any(k => Overlap(k, field)) && !AnyInside(field, q => g.WaterAt(q.X, q.Y) || (g.Face?.RockAt(q.X, q.Y) ?? g.RockAt(q.X, q.Y))))
+            if (corners && !taken.Overlaps(field) && !kept.Any(k => Overlap(k, field))
+                && !AnyInside(field, q => g.WaterAt(q.X, q.Y) || (g.Face?.RockAt(q.X, q.Y) ?? g.RockAt(q.X, q.Y)) || Slope(g, q) > t.MaxSlope + SlopeGrace))
                 kept.Add(field);
         }
         plots = kept;
@@ -476,6 +480,13 @@ public static class GeneratedFarms
         }
     }
 
+    // The ground's slope at a point, a tangent, read over 16 m each way.
+    private static float Slope(GeneratedWorld.Grid g, Vector2 p)
+    {
+        float dx = g.HeightAt(p.X + 8f, p.Y) - g.HeightAt(p.X - 8f, p.Y), dz = g.HeightAt(p.X, p.Y + 8f) - g.HeightAt(p.X, p.Y - 8f);
+        return MathF.Sqrt((dx * dx) + (dz * dz)) / 16f;
+    }
+
     // Whether any point every 8 m inside a plot is one `bad` marks.
     private static bool AnyInside(Plot plot, Func<Vector2, bool> bad)
     {
@@ -600,8 +611,7 @@ public static class GeneratedFarms
             return false;
         if (slopes)
         {
-            float dx = g.HeightAt(p.X + 8f, p.Y) - g.HeightAt(p.X - 8f, p.Y), dz = g.HeightAt(p.X, p.Y + 8f) - g.HeightAt(p.X, p.Y - 8f);
-            if (MathF.Sqrt((dx * dx) + (dz * dz)) / 16f > t.MaxSlope
+            if (Slope(g, p) > t.MaxSlope
                 || (g.Profile.Forest.WoodlotShare > 0f && ForestCover.Woodlot(g.Profile.Forest, (uint)g.Seed, p.X, p.Y) > 0.5f))
                 return false;
         }

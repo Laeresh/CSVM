@@ -69,6 +69,13 @@ public sealed class GeneratedRail
     private const int ViaductBays = 7;
     private const float AbutmentClear = 10f, CreekClear = 60f;
 
+    // Metres the grade's limit may lift a viaduct's formation over its planned height, read as the end fills are planned.
+    // Over seeds 1 to 40 it lifts it up to 9 m.
+    private const float FillLift = 10f;
+
+    // Metres under its water's level a ground corner in a river stays when an abutment's foot is raised.
+    private const float WetUnder = 0.1f;
+
     // River metres either way of the planned crossing a viaduct's site is sought, and the least turn off the river, degrees.
     private const float SiteReach = 800f, SiteTurnLeast = 20f;
 
@@ -698,7 +705,7 @@ public sealed class GeneratedRail
 
         int ks = -1, ke = -1;
         float site = crossing;
-        if (crossed >= 0 && PlaceViaduct(river, p, source, radius, crossing) is { } placed)
+        if (crossed >= 0 && PlaceViaduct(river, p, source, radius, crossing, h) is { } placed)
         {
             (p, source, ks, ke, site) = placed;
         }
@@ -1373,10 +1380,10 @@ public sealed class GeneratedRail
     }
 
     // The line `p` relaid over a viaduct's site, planned from the river. It is sought near river metres `crossing` where
-    // the river runs nearly straight, squarest first. The deck crosses with both abutments AbutmentClear off the water;
-    // arcs of `radius` lead into its ends, kept off the water. It gives the points, their river sources, the deck's
+    // the river runs nearly straight, squarest first. The deck crosses with both abutments AbutmentClear off the water and
+    // takes the fewest bays whose end fills keep off it. Arcs of `radius` lead into its ends, kept off the water. It gives the points, their river sources, the deck's
     // first and last point and the site's river metres. Null where no site holds.
-    private (List<Vector2>, List<int>, int, int, float)? PlaceViaduct(GeneratedLines.Line river, List<Vector2> p, List<int> source, float radius, float crossing)
+    private (List<Vector2>, List<int>, int, int, float)? PlaceViaduct(GeneratedLines.Line river, List<Vector2> p, List<int> source, float radius, float crossing, float[] h)
     {
         var rp = river.Points;
         float Dry(Vector2 q) => _lines.NearestOn(river, q.X, q.Y) is { } r ? r.Distance - (0.5f * r.Point.Width) : float.MaxValue;
@@ -1392,23 +1399,31 @@ public sealed class GeneratedRail
                 var c = rp[j].At;
                 var t = (rp[j + 4].At - rp[j - 4].At).Normalized();
                 float w = Enumerable.Range(j - 8, 17).Max(i => rp[i].Width), sine = MathF.Sin(Mathf.DegToRad(turn));
-                int bays = Math.Max(2, (int)MathF.Ceiling(((0.5f * w) + AbutmentClear) * 2f / (sine * SetPieceKit.Pitch)));
+                int least = Math.Max(2, (int)MathF.Ceiling(((0.5f * w) + AbutmentClear) * 2f / (sine * SetPieceKit.Pitch)));
                 int kc = Nearest(c);
-                if (bays > ViaductBays || kc < 40 || kc > p.Count - 41)
+                if (least > ViaductBays || kc < 40 || kc > p.Count - 41)
                 {
                     continue;
                 }
                 // The deck runs downstream from the line's bank before the crossing to its bank after.
                 float before = MathF.Sign(t.Cross(p[kc - 40] - c));
                 var d = t.Rotated(Mathf.DegToRad(turn) * -before);
-                float pier = 0.5f * bays * SetPieceKit.Pitch, half = pier + SetPieceKit.AbutmentBack + Step;
-                // A creek bridge cannot stand against an abutment, so no creek runs within CreekClear past either one.
-                bool creek = new[] { -1f, 1f }.Any(e => Enumerable.Range(0, (int)((half - pier + CreekClear) / 8f) + 1)
-                    .Select(k => c + (d * e * (pier + (k * 8f)))).Any(q => creeks.Any(l => _lines.DistanceTo(l, q.X, q.Y) < CreekClear)));
-                if (creek || new[] { -1f, 1f }.Any(e => Dry(c + (d * e * pier)) < AbutmentClear || Dry(c + (d * e * half)) < AbutmentClear))
+                bool Holds(int bays)
+                {
+                    float pier = 0.5f * bays * SetPieceKit.Pitch, reach = pier + SetPieceKit.AbutmentBack + Step;
+                    // A creek bridge cannot stand against an abutment, so no creek runs within CreekClear past either one.
+                    bool creek = new[] { -1f, 1f }.Any(e => Enumerable.Range(0, (int)((reach - pier + CreekClear) / 8f) + 1)
+                        .Select(k => c + (d * e * (pier + (k * 8f)))).Any(q => creeks.Any(l => _lines.DistanceTo(l, q.X, q.Y) < CreekClear)));
+                    return !creek && new[] { -1f, 1f }.All(e => Dry(c + (d * e * pier)) >= AbutmentClear && Dry(c + (d * e * reach)) >= AbutmentClear
+                        && !Spills(river, c + (d * e * pier), -d * e, rp[j].Water, h) && !RaisesWater(c + (d * e * pier), rp[j].Water, h));
+                }
+                // At a skew an end fill's slope can reach the water beside its abutment; another bay carries the deck past it.
+                int fit = Enumerable.Range(least, ViaductBays - least + 1).FirstOrDefault(Holds);
+                if (fit == 0)
                 {
                     continue;
                 }
+                float half = (0.5f * fit * SetPieceKit.Pitch) + SetPieceKit.AbutmentBack + Step;
                 Vector2 a = c - (d * half), b = c + (d * half);
                 int ka = Nearest(a), kb = Nearest(b);
                 List<Vector2>? first = null, last = null;
@@ -1435,6 +1450,57 @@ public sealed class GeneratedRail
             }
         }
         return null;
+    }
+
+    // A viaduct's formation over the river at `water` as its ends are planned, with the grade's lift.
+    private float Planned(float water) => water + Math.Max(_t.RailAbove, _t.RailAboveMin + ViaductAbove) + FillLift;
+
+    // Whether an abutment's foot at `pier` stands on ground Grade must raise, in a ground quad with a corner in water.
+    private bool RaisesWater(Vector2 pier, float water, float[] h)
+    {
+        if (_lines.Ground(h, pier.X, pier.Y) >= Planned(water) - SetPieceKit.AbutmentDepth + 0.5f)
+        {
+            return false;
+        }
+        float quad = GeneratedWorld.MeshMetres, x0 = _grid.Centre.X - _grid.HalfExtent, z0 = _grid.Centre.Y - _grid.HalfExtent;
+        float x = x0 + (MathF.Floor((pier.X - x0) / quad) * quad), z = z0 + (MathF.Floor((pier.Y - z0) / quad) * quad);
+        return new[] { (x, z), (x + quad, z), (x, z + quad), (x + quad, z + quad) }.Any(q => _lines.WaterAt(q.Item1, q.Item2) != null);
+    }
+
+    // Whether the end fill at an abutment's pier line `pier`, the deck running on `inward`, stands over the river's water.
+    // It is read as GeneratedTrack builds it, at the formation the viaduct is planned for over the river at `water`.
+    // Each row falls at 2 in 3 to each side until it meets the ground `h`. Past the pier line the rows' crest falls too.
+    private bool Spills(GeneratedLines.Line river, Vector2 pier, Vector2 inward, float water, float[] h)
+    {
+        float formation = Planned(water), crest = 0.5f * _t.RailFormation;
+        var side = new Vector2(-inward.Y, inward.X);
+        bool Wet(Vector2 q) => _lines.NearestOn(river, q.X, q.Y) is { } r && r.Distance < 0.5f * r.Point.Width;
+        float Under(Vector2 q) => Math.Max(water, _lines.Ground(h, q.X, q.Y));
+        // The built rows stand every 8 m past the pier line. The first whose crest edges both lie under the ground is the last drawn.
+        for (int k = -(int)((SetPieceKit.AbutmentBack + Step) / 4f); ; k++)
+        {
+            float u = 4f * k, top = formation - (Math.Max(u, 0f) / 1.5f);
+            var row = pier + (inward * u);
+            if (k > 0 && k % 2 == 0 && top < Under(row + (side * crest)) && top < Under(row - (side * crest)))
+            {
+                return false;
+            }
+            foreach (float sign in new[] { -1f, 1f })
+            {
+                for (float v = 0f; top - (v / 1.5f) > water; v += 4f)
+                {
+                    var q = row + (side * sign * (crest + v));
+                    if (top - (v / 1.5f) < _lines.Ground(h, q.X, q.Y))
+                    {
+                        break;
+                    }
+                    if (Wet(q))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
     }
 
     // The built viaduct on the straight, level run from point ks to ke over the ground `h`. The span is trimmed to the kit's
@@ -1651,9 +1717,30 @@ public sealed class GeneratedRail
                 float fu = u - (int)u, fv = v - (int)v;
                 float ground = Mathf.Lerp(Mathf.Lerp(h[corners[0]], h[corners[1]], fu), Mathf.Lerp(h[corners[2]], h[corners[3]], fu), fv);
                 float lift = s.Start.Y - SetPieceKit.AbutmentDepth + 0.5f - ground;
-                foreach (int k in lift > 0f ? corners : Array.Empty<int>())
+                if (lift <= 0f)
                 {
-                    h[k] += lift;
+                    continue;
+                }
+                // A corner in water rises no higher than under its level; the corners on land rise further to make up its share.
+                float[] weight = { (1f - fu) * (1f - fv), fu * (1f - fv), (1f - fu) * fv, fu * fv };
+                float? Water(int k) => _lines.WaterAt(_grid.Centre.X - _grid.HalfExtent + (k % n * _grid.Spacing), _grid.Centre.Y - _grid.HalfExtent + (k / n * _grid.Spacing));
+                float owed = 0f, dry = 0f;
+                for (int c = 0; c < 4; c++)
+                {
+                    if (Water(corners[c]) is { } level)
+                    {
+                        float rise = Math.Clamp(level - WetUnder - h[corners[c]], 0f, lift);
+                        h[corners[c]] += rise;
+                        owed += weight[c] * (lift - rise);
+                    }
+                    else
+                    {
+                        dry += weight[c];
+                    }
+                }
+                for (int c = 0; c < 4; c++)
+                {
+                    h[corners[c]] += Water(corners[c]) == null ? lift + (owed / dry) : 0f;
                 }
             }
         }

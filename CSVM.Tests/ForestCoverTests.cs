@@ -308,8 +308,8 @@ public class ForestCoverTests
             }
         }
         Assert.InRange(closed / (float)squares, 0.3f, 0.95f);
-        // Rock faces open their benches and upper talus, and a hideout its strip and departure runs: one seed stands at 0.469.
-        Assert.InRange(open / (float)squares, 0.03f, 0.48f);
+        // Rock faces open their benches and upper talus, a hideout its strip and departure runs, and fields their ground: seed 7 stands at 0.484.
+        Assert.InRange(open / (float)squares, 0.03f, 0.5f);
     }
 
     private static void AssertCuts(GeneratedWorld.Grid g, ForestCover cover)

@@ -139,6 +139,36 @@ public class GeneratedViaductTests
                 }
             }
 
+            // No earth over the river. Each drawn point under the formation near the deck lies under the level of any river water there.
+            // A triangle's corners and middle are read.
+            foreach (var t in near)
+            {
+                foreach (var v in new[] { t.A, t.B, t.C, (t.A + t.B + t.C) / 3f })
+                {
+                    if (v.Y > datum - 0.5f || (new Vector2(v.X, v.Z) - On(0.5f * length)).Length() > (0.5f * length) + 250f
+                        || lines.NearestOn(river, v.X, v.Z) is not { } r || r.Distance > 0.5f * r.Point.Width)
+                        continue;
+                    Assert.True(v.Y <= r.Point.Water + 0.05f, $"{at}: earth at ({v.X:0},{v.Z:0}), {(new Vector2(v.X, v.Z) - start).Dot(dir):0} m along a {length:0} m deck and {(new Vector2(v.X, v.Z) - start).Cross(dir):0} m across, height {v.Y:0.0}, stands {v.Y - r.Point.Water:0.0} m over the river's water (formation {datum - r.Point.Water:0.0} m over it)");
+                }
+            }
+
+            // No ground over the river either, read every 4 m within 250 m of the deck's ends.
+            var mid = On(0.5f * length);
+            (float Over, string Where) worst = (0.05f, "");
+            for (float x = -(0.5f * length) - 250f; x <= (0.5f * length) + 250f; x += 4f)
+            {
+                for (float z = -(0.5f * length) - 250f; z <= (0.5f * length) + 250f; z += 4f)
+                {
+                    var q = mid + new Vector2(x, z);
+                    if (lines.NearestOn(river, q.X, q.Y) is not { } r || r.Distance > 0.5f * r.Point.Width)
+                        continue;
+                    float over = g.HeightAt(q.X, q.Y) - r.Point.Water;
+                    if (over > worst.Over)
+                        worst = (over, $"({q.X:0},{q.Y:0}), {(q - start).Dot(dir):0} m along a {length:0} m deck and {(q - start).Cross(dir):0} m across");
+                }
+            }
+            Assert.True(worst.Where.Length == 0, $"{at}: ground at {worst.Where} stands {worst.Over:0.0} m over the river's water");
+
             // The arches over the water: the margin a side for the largest plane resting on the water, and the abutments' distance off it.
             float Dry(float along) => lines.NearestOn(river, On(along).X, On(along).Y) is { } r ? r.Distance - (0.5f * r.Point.Width) : float.MaxValue;
             var wet = Enumerable.Range(0, bays).Where(j => Dry(abutments[0] + ((j + 0.5f) * SetPieceKit.Pitch)) < 0f).ToList();
