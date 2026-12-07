@@ -257,16 +257,11 @@ vec4 ship_wake(vec2 p, vec2 fade, float footprint) {
         float group_cell = max(40.0 * scale, 15.0);
         vec2 grp = 0.65 * sea_noise(p / group_cell + vec2(23.0, -41.0))
             + 0.35 * sea_noise(p * 2.7 / group_cell + vec2(-5.0, 19.0));
-        // The transverse waves fall off as the inverse of the distance behind the bow, the diverging
-        // ones slower. Both calm with the water's age.
-        float reach = 400.0 * scale;
-        float near_bow = reach / (reach + x);
         float calm = exp(-age / 20.0);
-        float height = 1.6 * min(sqrt(scale), 1.0) * gain * max(1.0 + 0.9 * grp.x, 0.0);
-        // A finer field warps each crest's phase, so the spacing varies from crest to crest, and breaks
-        // each crest into separate lengths along its line.
+        float height = 4.0 * min(sqrt(scale), 1.0) * gain * max(1.0 + 0.9 * grp.x, 0.0);
+        // A finer field breaks each crest into separate lengths along its line.
         vec2 jit = sea_noise(p / max(40.0 * scale, 12.0) + vec2(-37.0, 11.0));
-        float shift = 2.5 * grp.y + 3.0 * jit.x;
+        float shift = 2.5 * grp.y;
         float unbroken = smoothstep(-0.4, 0.4, jit.y + 0.05);
         float ay = abs(side);
         float sy = side < 0.0 ? -1.0 : 1.0;
@@ -274,38 +269,55 @@ vec4 ship_wake(vec2 p, vec2 fade, float footprint) {
         // tan(alpha) = t / (1 + 2 t^2). Alpha is the point's angle off the track, real under 19.47 degrees.
         float ta = ay / x;
         float disc = 1.0 - 8.0 * ta * ta;
-        float edge = smoothstep(0.0, 0.05, disc);
-        float k0 = 9.81 / (max(speed * speed, 0.25) * 0.6);
+        float edge = smoothstep(0.0, 0.2, disc);
+        float k0 = 9.81 / (max(speed * speed, 0.25) * 0.7 * sqrt(scale));
         // Foam along the cusp lines, the V's arms, where both families meet. It does not follow the crests,
         // which would lay it in an evenly spaced row; the trail's noise breaks it up instead.
         float arm = 1.0 - smoothstep(0.0, 0.35, abs(disc));
         float arm_foam = gain * arm * 0.9 * smoothstep(-0.3, 0.3, grp.x) * sqrt(calm)
             * exp(-x / (4.0 * hull));
         vec2 grad = vec2(0.0);
-        if (false) {
+        if (edge > 0.0) {
             float sq = sqrt(max(disc, 0.0));
             float tt = 2.0 * ta / (1.0 + sq);
             float td = (1.0 + sq) / max(4.0 * ta, 1e-3);
             float cusp = 1.0 + 1.5 * (1.0 - smoothstep(0.0, 0.4, disc));
             vec2 tans = vec2(tt, td);
-            vec2 shares = vec2(0.35 * near_bow * calm, 0.7 * cusp * sqrt(near_bow * calm));
+            vec2 shares = vec2(0.3 * calm, 0.8 * cusp * sqrt(calm));
+            // The waves die away over a few of their lengths behind the bow, the transverse ones sooner.
+            float wave0 = 6.2831853 / k0;
+            vec2 reaches = 4.0 * wave0 * vec2(0.6, 1.0);
+            // The warp moves the crests along the track, in metres of the main wavelength.
+            vec2 wq = p / (1.6 * wave0);
+            float warp = 0.45 * wave0 * (0.7 * sea_noise(wq + vec2(17.0, 5.0)).x + 0.3 * sea_noise(wq * 2.3 + vec2(-29.0, 43.0)).y);
+            float xw = x + warp;
+            vec3 spread_k = vec3(1.0, 1.37, 0.71);
+            vec3 spread_share = vec3(0.55, 0.3, 0.35);
+            vec3 spread_reach = vec3(1.0, 0.6, 1.5);
+            vec3 spread_phase = vec3(0.0, 2.3, 4.1);
             for (int f = 0; f < 2; f++) {
                 float tn = tans[f];
                 float sec2 = 1.0 + tn * tn;
-                float kn = k0 * sec2;
-                // The diverging waves shorten toward the track and fade past the cusp's wavenumber. The
-                // V's middle then carries the transverse waves alone, not a fine grain.
-                float keep = smoothstep(fade.x, fade.y, 6.2831853 / kn)
-                    * (f == 0 ? 1.0 : 1.0 - smoothstep(1.5, 4.0, sec2));
-                if (keep <= 0.0) {
+                float sec = sqrt(sec2);
+                // The diverging waves shorten toward the track and fade out toward its middle, which
+                // then carries the transverse waves alone, not a fine grain.
+                float fam = f == 0 ? 1.0 : 1.0 - smoothstep(1.5, 6.0, sec2);
+                if (fam <= 0.0) {
                     continue;
                 }
-                float sec = sqrt(sec2);
-                float ph = k0 * x * sec * (1.0 + tn * ta) + shift;
-                float amp = height * edge * shares[f] * keep * unbroken;
-                sum.x += amp * cos(ph);
-                // The phase's slope is the wavenumber vector, along the track and to the side.
-                grad -= amp * sin(ph) * kn * vec2(1.0, tn * sy) / sec;
+                for (int c = 0; c < 3; c++) {
+                    float kn = k0 * sec2 * spread_k[c];
+                    float keep = smoothstep(fade.x, fade.y, 6.2831853 / kn) * fam;
+                    if (keep <= 0.0) {
+                        continue;
+                    }
+                    float ph = k0 * spread_k[c] * xw * sec * (1.0 + tn * ta) + shift + spread_phase[c];
+                    float amp = height * edge * shares[f] * spread_share[c] * keep * unbroken
+                        * exp(-x / (reaches[f] * spread_reach[c]));
+                    sum.x += amp * cos(ph);
+                    // The phase's slope is the wavenumber vector, along the track and to the side.
+                    grad -= amp * sin(ph) * kn * vec2(1.0, tn * sy) / sec;
+                }
             }
         }
         vec2 across = vec2(-back.y, back.x);
