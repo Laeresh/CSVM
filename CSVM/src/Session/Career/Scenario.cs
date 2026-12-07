@@ -154,7 +154,17 @@ public sealed record Scenario(
             }
 
             var r = new Reader(mods);
-            var s = r.Scenario(root);
+            Scenario s;
+            try
+            {
+                s = r.Scenario(root);
+            }
+            catch (InvalidOperationException e)
+            {
+                // Valid JSON can still hold text .NET will not read as a string, such as a lone surrogate escape.
+                return Refused($"not readable text: {e.Message}");
+            }
+
             return r.Reasons.Count == 0 ? new ScenarioRead(s, Array.Empty<string>()) : new ScenarioRead(null, r.Reasons);
         }
     }
@@ -364,6 +374,7 @@ public sealed record Scenario(
             if (known)
             {
                 Markers(markers, job, enemies);
+                Waves(job, enemies, trigger);
             }
 
             // The captain alone against the ace (the career's duel seats no wingman).
@@ -598,6 +609,31 @@ public sealed record Scenario(
             return new ScenarioMarker(kind, Coordinate(e, "x", path), Coordinate(e, "z", path), id,
                 spawn ? Int(e, "heading", path, 0, 359, required: false) : null, spawn ? Int(e, "height", path, MinHeight, MaxHeight, required: false) : null,
                 kind == ScenarioMarkerKind.Entry ? Int(e, "wave", path, 1, MaxWave, required: false) : null);
+        }
+
+        // Wave 2 waits on its own trigger alone, as the generated smuggling run needs. A trigger the job never fires,
+        // or no wave 1, would leave the reserve inert yet counted in the fee.
+        private void Waves(JobType job, IReadOnlyList<ScenarioFlight> enemies, ReserveTrigger trigger)
+        {
+            if (!enemies.Any(f => f.Wave > 1))
+            {
+                return;
+            }
+
+            if (!enemies.Any(f => f.Wave == 1))
+            {
+                Fault("enemies.flights", "a later wave needs a wave 1 before it");
+            }
+
+            if (trigger == ReserveTrigger.Alert && job != JobType.Smuggling)
+            {
+                Fault("enemies.laterWavesJoinWhen", "only a smuggling run raises an alert");
+            }
+
+            if (trigger == ReserveTrigger.FirstTargetDestroyed && job != JobType.Strike)
+            {
+                Fault("enemies.laterWavesJoinWhen", "only a strike has targets to destroy");
+            }
         }
 
         // Only what the job reads (Reads); one start, one drop, and one entry a wave that some flight flies. A placed strike
