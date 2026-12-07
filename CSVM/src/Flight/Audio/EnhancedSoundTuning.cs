@@ -185,10 +185,8 @@ public sealed record EnhancedSoundTuning
     public static EnhancedSoundTuning Parse(byte[] json, List<string> problems, EnhancedSoundTuning? baseline = null)
     {
         baseline ??= Neutral;
-        // An editor may save the file with a byte order mark, which the JSON reader refuses.
-        int bom = json.Length >= 3 && json[0] == 0xEF && json[1] == 0xBB && json[2] == 0xBF ? 3 : 0;
         // Comments are skipped as Save's read (VegetationSidecar.ParseWhole) skips them.
-        using var doc = JsonDocument.Parse(json.AsMemory(bom), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip });
+        using var doc = JsonDocument.Parse(json.AsMemory(JsonRead.BomLength(json)), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip });
         var root = doc.RootElement;
         if (root.ValueKind != JsonValueKind.Object)
         {

@@ -19,25 +19,27 @@ changes `CSVM/`.
   `.claude/hooks/cloud-setup.sh` installs the .NET 8 SDK, PowerShell 7 and CI's Godot build
   (`~/godot/`), so the gates, unit tests and `RunCiSuites.ps1` run there; locally it does nothing.
   Before a shell command: (1) a shell-syntax guard (a
-  PowerShell here-string sent to Bash, a heredoc or `/dev/null` sent to PowerShell); (2) the Bash
-  guard, [`CheckBashCommand.ps1`](scripts/CheckBashCommand.ps1): on Windows, Bash runs only `git` and
-  `gh`, optionally piped into `head`, `tail`, `grep`, `wc`, `sort` or `uniq`, and everything else
-  goes to PowerShell. Bash is the shell for a `gh --jq` filter with embedded double quotes, which
-  PowerShell 5.1 strips; (3) the Godot guard, [`CheckGodotCommand.ps1`](scripts/CheckGodotCommand.ps1):
+  PowerShell here-string sent to Bash, a heredoc or `/dev/null` sent to PowerShell); (2) the Godot
+  guard, [`CheckGodotCommand.ps1`](scripts/CheckGodotCommand.ps1):
   a command that runs `Godot_v4*.exe` directly is blocked, launch through `RunProbe.ps1`, which
-  admits it against the memory ledger (`MemoryLedger.ps1 status`); (4) the format gate,
-  [`FormatBeforeTests.ps1`](scripts/FormatBeforeTests.ps1): `dotnet format` and a `-t:Rebuild` that blocks
-  on StyleCop warnings, before an invocation of `RunTests.ps1`, `dotnet test` or `git commit`, and
-  nothing at all on a tree whose `CSVM/` content already passed it;
-  (5) the content gate, [`CheckCommitContent.ps1`](scripts/CheckCommitContent.ps1), before a commit. After
+  admits it against the memory ledger (`MemoryLedger.ps1 status`); (3) the content gate,
+  [`CheckCommitContent.ps1`](scripts/CheckCommitContent.ps1), before a commit. After
   an Edit or Write,
   `CheckCommentCaps.ps1 -Hook` reports an over-cap comment in a `.cs` file and
   `CheckEncoding.ps1 -Hook` rejects a `.ps1` holding non-ASCII without a BOM.
-- ⚠ **Gates (4) and (5) act on the tree the command names**, not the session's cwd: an absolute
-  runner path, a `git -C`/`--work-tree`, or a `Set-Location` earlier in the same command.
-  `-ShowRoot`/`-ShowRoots -Command '…'` says which tree a command would hit, and `-SelfTest`
-  exercises a gate. How the gates read a command, and why they check one tree rather than every
-  worktree, is in their script headers and [`GateCommand.ps1`](scripts/GateCommand.ps1).
+- **Git Bash on Windows.** Bash is the shell for a `gh --jq` filter with embedded double quotes,
+  which PowerShell 5.1 strips. In Git Bash, `/tmp` is not the Windows temp folder, a `.ps1` file
+  runs through `pwsh -File`, and paths inside a script or heredoc are not converted to Windows
+  form.
+- **The format gate is not a hook.** [`FormatBeforeTests.ps1`](scripts/FormatBeforeTests.ps1)
+  (`dotnet format`, then a `-t:Rebuild` that blocks on StyleCop warnings) runs inside `Land.ps1` on
+  the merged tree, so `dotnet test`, `git commit` and `RunTests.ps1` neither format nor rebuild.
+  Run it by hand (`-Root <tree>`) to see a StyleCop verdict before landing.
+- ⚠ **The content gate acts on the tree the command names**, not the session's cwd: a
+  `git -C`/`--work-tree`, or a `Set-Location` earlier in the same command.
+  `-ShowRoots -Command '…'` says which tree a command would hit, and `-SelfTest`
+  exercises the gate. How it reads a command, and why it checks one tree rather than every
+  worktree, is in its script header and [`GateCommand.ps1`](scripts/GateCommand.ps1).
 - **The content gate's checks** are scripts you can run by hand while editing:
   `CheckEncoding.ps1` (double-encoded UTF-8), `CheckItemIds.ps1` (an item or verification-rule ID
   defined twice), `CheckGoldenProse.ps1` (the golden

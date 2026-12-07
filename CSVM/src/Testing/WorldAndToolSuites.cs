@@ -40,6 +40,59 @@ internal static class WorldAndToolSuites
         ("cblock1", false), ("bldg1", false), ("wtr00000", false),
     };
 
+    [Suite("capture-poses",
+        "a --poses= file shoots one PNG per row in one launch: the camera stands at each row's eye and "
+        + "angle in turn, waits --frames before each shot, names the file after the row, returns a row "
+        + "with no fov to the camera's own, and quits once, cleanly, after the last")]
+    internal static void CapturePoses(TestContext ctx)
+    {
+        string dir = Path.Combine(ctx.ScratchDir, "capture-poses");
+        if (Directory.Exists(dir))
+        {
+            Directory.Delete(dir, true);
+        }
+        Directory.CreateDirectory(dir);
+        string file = Path.Combine(dir, "poses.csv");
+        File.WriteAllText(file, "name,x,y,z,dx,dy,dz,fov\nnear,0,10,0,0,0,-1,30\nfar,100,20,0,1,0,0,\n");
+        var spec = SessionSpec.Parse(new[] { "--freecam", $"--poses={file}", "--frames=2" });
+        var camera = new Camera3D { Fov = 70f };
+        var plane = new Node3D();
+        ctx.Host.AddChild(camera);
+        ctx.Host.AddChild(plane);
+        var shots = new List<(Vector3 Eye, float Fov)>();
+        var quits = new List<int>();
+        var director = new CaptureDirector(spec)
+        {
+            FrameForTest = () =>
+            {
+                shots.Add((camera.GlobalPosition, camera.Fov));
+                return Image.CreateEmpty(4, 4, false, Image.Format.Rgb8);
+            },
+            QuitForTest = quits.Add,
+        };
+        try
+        {
+            int ticks = 0;
+            for (; ticks < 20 && quits.Count == 0; ticks++)
+            {
+                director.Tick(ctx.Host.GetViewport(), ctx.Host.GetTree(), spec, null, null!, camera, plane, false);
+            }
+            ctx.Check(quits.Count == 1 && quits[0] == 0 && ticks == 4,
+                $"one clean quit after two poses of two frames each (quits [{string.Join(",", quits)}], ticks {ticks})");
+            ctx.Check(File.Exists(Path.Combine(dir, "near.png")) && File.Exists(Path.Combine(dir, "far.png")),
+                $"both PNGs land beside the pose file, named after their rows");
+            ctx.Check(shots.Count == 2 && shots[0].Eye.IsEqualApprox(new Vector3(0f, 10f, 0f)) && shots[1].Eye.IsEqualApprox(new Vector3(100f, 20f, 0f)),
+                $"each shot is taken from its row's eye ({string.Join(" ", shots.Select(s => s.Eye))})");
+            ctx.Check(shots.Count == 2 && Mathf.IsEqualApprox(shots[0].Fov, 30f) && Mathf.IsEqualApprox(shots[1].Fov, 70f),
+                $"a row's fov holds for its shot and a row without one returns to the camera's own ({string.Join(" ", shots.Select(s => s.Fov))})");
+        }
+        finally
+        {
+            camera.QueueFree();
+            plane.QueueFree();
+        }
+    }
+
     // Exports a built plane to a temp .glb and asserts the file lands and re-imports textured, the
     // right way out: the round trip the viewer's export paths rely on.
     [Suite("gltf-export", "the viewer plane exports to glTF textured and wound the right way out")]

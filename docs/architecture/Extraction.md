@@ -183,7 +183,8 @@ in name order, each with its own top folder dropped and filtered to the caller's
 within one pack also load in name order, and a later file wins its key. The caller's key function
 names or refuses each file, and the index owns the open zips and the locked read. A zip entry named
 with backslashes reads as one named with slashes, and a damaged entry or locked file reads as null
-with a warning, never an exception. Engine-free; read
+with a warning, never an exception; a whole zip that does not open (not a zip, held by another
+process, no access) is skipped the same way. Engine-free; read
 `HdTextures.cs`, `HdModels.cs` and `HdSounds.cs` next. Coverage: `CSVM.Tests/PackIndexTests.cs`.
 
 ## src/Extraction/HdTextures.cs

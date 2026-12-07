@@ -161,23 +161,32 @@ public sealed class ScoreStore
     internal static ScoreStore Load(string storePath) =>
         new(storePath, ReadData(storePath) ?? new Godot.Collections.Dictionary());
 
-    // The file's records, or null when it is absent, unreadable or malformed.
+    // The file's records, or null when it is absent, unreadable or malformed. A malformed file is
+    // set aside, so the next save cannot replace its records with this store's few.
     private static Godot.Collections.Dictionary? ReadData(string storePath)
     {
-        if (FileAccess.FileExists(storePath))
+        if (!FileAccess.FileExists(storePath))
+            return null;
+        string text;
+        using (var f = FileAccess.Open(storePath, FileAccess.ModeFlags.Read))
         {
-            using var f = FileAccess.Open(storePath, FileAccess.ModeFlags.Read);
-            if (f != null)
+            if (f == null)
             {
-                var parsed = Json.ParseString(f.GetAsText());
-                if (parsed.VariantType == Variant.Type.Dictionary)
-                    return parsed.AsGodotDictionary();
-            }
-            else
                 Log.Warn("flight", $"stunt scores: could not read {storePath}: {FileAccess.GetOpenError()}");
+                return null;
+            }
+            text = f.GetAsText();
         }
+        // An instance parse reports a malformed file through its result; ParseString prints an engine error.
+        using var json = new Json();
+        if (json.Parse(text) == Error.Ok && json.Data.VariantType == Variant.Type.Dictionary)
+            return json.Data.AsGodotDictionary();
+        AtomicFile.SetAside(GlobalPath(storePath), "not a JSON object");
         return null;
     }
+
+    private static string GlobalPath(string storePath) =>
+        storePath.Contains("://") ? ProjectSettings.GlobalizePath(storePath) : storePath;
 
     private Variant? Field(string key, string field) =>
         _data.TryGetValue(key, out var v) && v.VariantType == Variant.Type.Dictionary
@@ -199,10 +208,9 @@ public sealed class ScoreStore
     {
         if (_storePath == null)
             return;
-        string path = _storePath.Contains("://") ? ProjectSettings.GlobalizePath(_storePath) : _storePath;
         try
         {
-            AtomicFile.WriteAllText(path, Json.Stringify(_data, "  "));
+            AtomicFile.WriteAllText(GlobalPath(_storePath), Json.Stringify(_data, "  "));
         }
         catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException)
         {

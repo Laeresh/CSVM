@@ -225,6 +225,9 @@ first four from `.env`). Defaults suit one small VPS.
 | `Master__GuestSocketSeconds` | `120` | the longest a guest's negotiating socket may stay open |
 | `Master__OldestProtocol` | `1` | the oldest wire protocol served; a host or join below it is told to update CSVM. Raise it only once a game release speaking the newer protocol is out; `seen` in `/api/health` counts the versions still in use since the server started |
 
+An address, for every per-address limit, is an IPv4 address or an IPv6 client's /64, the block one
+connection usually holds. A host is told a guest's address the same way, and a boot bans it.
+
 A message over 16 KiB closes its socket; so does a socket silent for 90 seconds. A join naming a
 code no game is hosted under is answered `no game is listed under that code` and its socket
 closes, so guessing at a Private game's code costs a socket per guess, which `SocketsPerMinute`

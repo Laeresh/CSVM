@@ -149,10 +149,15 @@ The carrier for internet play through the master server, over Godot's `WebRtcMul
 the webrtc-native extension (`Available` is the test for it; `InstallWebRtc.ps1` fetches it). `Host`
 lists through `MasterRegistration` and offers each guest the server announces; `Join` asks for a
 code, answers the host's offer and closes its socket once linked. The server relays SDP and ICE
-candidates only; STUN and TURN come with each announcement. Three default data channels carry the
-classes, the session channel rides `WebRtcFraming`. A host reopens a dropped socket after
-`ReopenSeconds`; a guest that has not linked in `JoinTimeoutSeconds` is down with a `LinkFault`.
-An unlinked guest the server says left is kept `LeftGraceSeconds`. Read `Testing/WebRtcTransportSuites.cs`.
+candidates only, with STUN and TURN; three data channels carry the classes, the session one over
+`WebRtcFraming`. A host reopens a dropped socket after `ReopenSeconds`; a guest unlinked after
+`JoinTimeoutSeconds` is down (`LinkFault`), one the server says left is kept `LeftGraceSeconds`.
+Only linked guests fill `maxPeers`, `MaxNegotiating` caps the rest. Read `Testing/WebRtcTransportSuites.cs`.
+
+## src/Net/BoundedQueue.cs
+`EnqueueDroppingOldest`, the drop-oldest cap on a `Queue` of arrivals held for a later reader: the
+ENet and WebRTC carriers' unbound payloads and the lobby's chat lines. The lobby's held payloads and
+team actions stay lists, since a leaving peer's entries are removed from the middle.
 
 ## src/Net/WebRtcFraming.cs
 The four-byte header every WebRTC payload rides in: the session channel, a flags byte and, for a
@@ -303,7 +308,7 @@ rules, teams, wingman, career sortie (`Career`), draft (`CareerDraft`) and saved
 marks `FlightOver` until the next bind, so the opener survives both unbinds a restart makes. It is
 the host's admission: a clashing build, a peer `AwaitingPassword`, and one `TurnedAway` (a banned
 address after `Boot`, a wrong password, a full game) stand off every peer list at once, before the
-carrier's hang-up lands. A host's `CallOffStart` drops the link of an older build whose loaded word reaches a called-off start. `Mods` is a host's own plane mod set, sent on connect, or its guest's copy; ⚠ a host never takes a peer's. Read `NetLobbyTests.cs` and `NetLobbyAdmissionTests.cs`.
+carrier's hang-up lands. A host's `CallOffStart` drops the link of an older build whose loaded word reaches a called-off start. `Mods` is a host's own plane mod set, sent on connect, or its guest's copy; ⚠ a host never takes a peer's. A lobby handed its mods is the host, and drops every word only a host sends (adverts, close notices, flows, hangar, fits, wingman, persist log, film, career words other than a pick or request, and the Multiplayer Lobby's options, course, teams, roster and rules) when a guest sends it. Read `NetLobbyTests.cs` and `NetLobbyAdmissionTests.cs`.
 
 ## src/Net/NetModSet.cs
 A host's plane mods (`NetMod`: id, content hash, parent's stock id) and the session's airframe rows:
@@ -545,7 +550,7 @@ peer with the handshake (which names its first seat and the run after it, `Local
 and a guest refuses a join `NetSeats.Validate` would throw on, or one whose host names a `NetModSet` mod it lacks (`RefusedMods`). The star's relay: `SendToSeat`
 addresses a seat through whoever owns it, and a host's `RelayToOthers`, `RelayToSeatOwner` and
 `RelayToPeers` (each machine a predicate admits, once) forward an arrival's own bytes, never back to
-its sender; `FliesOnTeam` answers a team line's addressing by the persons a machine seats, never its bots. A host's `RequireSeatOwner` drops, before relay and handler, a type whose seat the sender does not fly. A suite reads the counters (`Sent`,
+its sender; `FliesOnTeam` answers a team line's addressing by the persons a machine seats, never its bots. A host's `RequireSeatOwner` drops, before relay and handler, a type whose seat the sender does not fly, and counts one whose body will not read as `Malformed`. A suite reads the counters (`Sent`,
 `Received`, `Relayed`, `DroppedUnknown`, `Malformed`, `Forged`) and `Instruments`, fed before any handler.
 
 ## src/Net/NetInstruments.cs

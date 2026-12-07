@@ -5,6 +5,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using CSVM.Utils;
+using static CSVM.Utils.JsonRead;
 
 namespace CSVM.Session.Campaign;
 
@@ -551,7 +552,8 @@ public sealed class CampaignProfileStore
 
     /// <summary>Writes <paramref name="def"/> to <see cref="DirOf"/>, creating the directory on
     /// first save, and returns the file's absolute path. ⚠ A loaded profile goes back to the folder
-    /// it came from, never to its name's: a copied folder still names the original.</summary>
+    /// it came from, never to its name's: a copied folder still names the original. A write the
+    /// disk refuses is logged, not thrown, since menu callbacks save.</summary>
     public string Save(CampaignProfileDef def)
     {
         if (string.IsNullOrWhiteSpace(def.Name))
@@ -560,9 +562,17 @@ public sealed class CampaignProfileStore
         }
 
         var dir = DirOf(def);
-        Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, FileName);
-        AtomicFile.WriteAllText(path, Serialize(def));
+        try
+        {
+            Directory.CreateDirectory(dir);
+            AtomicFile.WriteAllText(path, Serialize(def));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("core", $"campaign profile {path}: not saved ({e.Message})");
+        }
+
         return path;
     }
 
@@ -795,13 +805,6 @@ public sealed class CampaignProfileStore
             into[i++] = value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int v) ? v : 0;
         }
     }
-
-    private static int ReadInt(JsonElement obj, string key, int fallback) =>
-        obj.TryGetProperty(key, out var v)
-        && v.ValueKind == JsonValueKind.Number
-        && v.TryGetInt32(out int value)
-            ? value
-            : fallback;
 
     // The profile in that directory, carrying the folder it came from. A file whose own name
     // resolves elsewhere takes the folder's name. The roster, a later Load and every DirFor caller

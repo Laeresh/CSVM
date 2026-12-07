@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 using System.Threading;
 using System.Threading.RateLimiting;
 using System.Threading.Tasks;
@@ -108,17 +109,35 @@ public static class MasterApp
     public static void Main(string[] args) => Build(args).Run();
 
     /// <summary>The address a request came from, without a port; <c>unknown</c> when the host
-    /// names none, as an in-memory host does.</summary>
+    /// names none, as an in-memory host does. An IPv6 client is named by its /64, the block one
+    /// connection usually holds, so the per-address limits hold for it.</summary>
     public static string AddressOf(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        IPAddress? remote = context.Connection.RemoteIpAddress;
+        return AddressOf(context.Connection.RemoteIpAddress);
+    }
+
+    /// <summary>The key <see cref="AddressOf(HttpContext)"/> gives <paramref name="remote"/>.</summary>
+    public static string AddressOf(IPAddress? remote)
+    {
         if (remote == null)
         {
             return "unknown";
         }
 
-        return (remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote).ToString();
+        if (remote.IsIPv4MappedToIPv6)
+        {
+            return remote.MapToIPv4().ToString();
+        }
+
+        if (remote.AddressFamily != AddressFamily.InterNetworkV6)
+        {
+            return remote.ToString();
+        }
+
+        byte[] bytes = remote.GetAddressBytes();
+        Array.Clear(bytes, 8, 8);
+        return new IPAddress(bytes).ToString() + "/64";
     }
 
     private static RateLimitPartition<string> PerAddress(HttpContext context, int perMinute) =>

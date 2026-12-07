@@ -92,6 +92,21 @@ public class SubtitlesTests
         Assert.Equal("b", table.At("open.wav", 60.0)?.Text);
     }
 
+    // System.Text.Json reads 1e400 as infinity rather than throwing, so the segment simply never starts.
+    [Fact]
+    public void ATimeOutsideDoubleRangeNeverShowsAndTheTableStillLoads()
+    {
+        var root = TestData.TempDir();
+        var dir = Directory.CreateDirectory(Path.Combine(root, "Subtitles")).FullName;
+        File.WriteAllText(Path.Combine(dir, "a.json"), """{ "fine.wav": { "text": "kept" } }""");
+        File.WriteAllText(Path.Combine(dir, "b.json"), """{ "bad.wav": { "segments": [ { "start": 1e400, "text": "x" } ] } }""");
+
+        var table = Subtitles.Open(root, "Subtitles");
+
+        Assert.Equal("kept", table.At("fine.wav", 0)?.Text);
+        Assert.Null(table.At("bad.wav", 0));
+    }
+
     [Fact]
     public void ACaptionNamesItsSpeakerAndWrapsAtWords()
     {

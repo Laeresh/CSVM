@@ -1653,6 +1653,31 @@ internal static class InstantActionSuites
             $"…and the entry already there survives the write: {reloaded.GetBest(other)}");
     }
 
+    // A scratch file stands in for the player's store; the real one is never touched.
+    [Suite("stunt-scores-malformed",
+        "a stunt-score file that does not parse is moved to .bad on load, and the next record " +
+        "writes a fresh file beside it instead of replacing the player's text")]
+    internal static void StuntScoresMalformed(TestContext ctx)
+    {
+        string dir = Path.Combine(ctx.ScratchDir, "StuntScoresMalformed");
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "stunt_scores.json");
+        string bad = path + ".bad";
+        File.Delete(bad);
+        string malformed = "{\n  \"C1/IA1/player_other\": { \"best\": 300.0, \"date\": \"2000-01-01\" },\n";
+        File.WriteAllText(path, malformed);
+
+        var store = ScoreStore.Load(path);
+        ctx.Check(store.GetBest("C1/IA1/player_other") == null && !File.Exists(path) && File.Exists(bad),
+            $"a malformed store loads empty and is moved aside: path exists={File.Exists(path)} bad exists={File.Exists(bad)}");
+
+        const string key = "stunt-scores-malformed/IA1/player_test";
+        ctx.Check(store.RecordIfBest(key, 42f) && ScoreStore.Load(path).GetBest(key) == 42f,
+            $"…the next record writes a fresh file: best={ScoreStore.Load(path).GetBest(key)}");
+        ctx.Check(File.Exists(bad) && File.ReadAllText(bad) == malformed,
+            $"…and the player's text survives in {bad}");
+    }
+
     // The inert state: an aircraft built complete and held out until Activate.
     // ⚠ Compare a live control, inert aircraft, and that aircraft activated with real physics, targeting,
     // shots, and simulation; absence alone can pass for the wrong reason (METHOD-9/METHOD-10).

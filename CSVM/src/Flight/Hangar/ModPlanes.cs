@@ -282,6 +282,9 @@ public sealed class ModPlanes
     // Mod ids already warned about, so a picker or a price redrawn every frame warns once.
     private static readonly HashSet<string> MissingMods = new(StringComparer.OrdinalIgnoreCase);
 
+    // The flight model divides by weight and rated speed and scales lift and thrust by area, so zero or less breaks the flight.
+    private static readonly HashSet<string> PositiveOverrides = new(StringComparer.Ordinal) { "veh_weight", "fd_speed", "ref_area" };
+
     private ModPlanes(IReadOnlyList<ModPlane> planes, IReadOnlyList<SkippedMod> skipped)
     {
         Planes = planes;
@@ -394,6 +397,11 @@ public sealed class ModPlanes
         }
 
         using var archive = ZipFile.OpenRead(source);
+        return Entry(archive, at);
+    }
+
+    private static byte[] Entry(ZipArchive archive, string at)
+    {
         using var stream = archive.GetEntry(at)!.Open();
         using var bytes = new MemoryStream();
         stream.CopyTo(bytes);
@@ -683,13 +691,17 @@ public sealed class ModPlanes
 
                 clearsTurrets = true;
             }
-            else if (field.Value.ValueKind == JsonValueKind.Number && double.IsFinite(field.Value.GetDouble()))
+            else if (field.Value.ValueKind != JsonValueKind.Number || !float.IsFinite((float)field.Value.GetDouble()))
             {
-                into[field.Name] = field.Value.GetDouble();
+                throw new InvalidDataException($"overrides.{field.Name} is not a finite number");
+            }
+            else if (field.Value.GetDouble() <= 0 && PositiveOverrides.Contains(field.Name))
+            {
+                throw new InvalidDataException($"overrides.{field.Name} is not above 0");
             }
             else
             {
-                throw new InvalidDataException($"overrides.{field.Name} is not a finite number");
+                into[field.Name] = field.Value.GetDouble();
             }
         }
 
@@ -764,9 +776,10 @@ public sealed class ModPlanes
     {
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         Span<byte> length = stackalloc byte[8];
+        using var archive = zip ? ZipFile.OpenRead(source) : null;
         foreach (string key in files.Keys.OrderBy(k => k, StringComparer.Ordinal))
         {
-            byte[] bytes = ReadAt(source, zip, files[key]);
+            byte[] bytes = archive == null ? File.ReadAllBytes(files[key]) : Entry(archive, files[key]);
             sha.AppendData(Encoding.UTF8.GetBytes(key + "\0"));
             BinaryPrimitives.WriteInt64LittleEndian(length, bytes.LongLength);
             sha.AppendData(length);

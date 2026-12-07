@@ -112,6 +112,7 @@ internal sealed class NetRaceLink
         var link = new NetRaceLink(net, race, clock, slew, ping, stepSeconds);
         if (net.IsHost)
         {
+            net.RequireSeatOwner<RaceRunMessage>(report => report.Seat);
             net.On<RaceRunMessage>(link.TakeReport);
             // A guest's touch reaches the other guests as sent, its seat checked first.
             net.RequireSeatOwner<RaceTouchMessage>(touch => touch.Seat);
@@ -348,17 +349,12 @@ internal sealed class NetRaceLink
         }
     }
 
-    // The host's intake. Only the machine flying a seat reports it, under the current window. A
-    // repeated start or approach and an event of a run already superseded are dropped. The race then
-    // applies its own rules on the host's clock: an approach only in the open window, nothing after the end.
-    private void TakeReport(int peer, RaceRunMessage report)
+    // The host's intake, under the current window; the session's seat-owner check has already
+    // dropped a report for a seat its sender does not fly. A repeated start or approach and an event
+    // of a run already superseded are dropped. The race then applies its own rules on the host's
+    // clock: an approach only in the open window, nothing after the end.
+    private void TakeReport(int _, RaceRunMessage report)
     {
-        if (peer == _net.LocalPeer || _net.PeerOfSeat(report.Seat) != peer)
-        {
-            Refuse(report, "from a machine that does not fly the seat");
-            return;
-        }
-
         if (report.Window != (byte)_race.Window)
         {
             Refuse(report, "of another window");

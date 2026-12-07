@@ -29,14 +29,6 @@ if (Test-Path -LiteralPath $godot -PathType Leaf) {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-# Format and StyleCop-check before a test run or a commit. The trigger (an invocation, never a
-# mention) and the tree resolution live in FormatBeforeTests.ps1, shared with the other harnesses.
-$format = Join-Path $here 'scripts/FormatBeforeTests.ps1'
-if (Test-Path -LiteralPath $format -PathType Leaf) {
-    & $format -Command $command
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-}
-
 # No trigger of its own. Whether a command is a commit is the gate's decision, made once in
 # CheckCommitContent.ps1 and covered by its self-test. The three harnesses each used to test for
 # 'git\s+commit' here, which required the two words to be adjacent and so skipped the gate

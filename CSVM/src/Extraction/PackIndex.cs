@@ -201,7 +201,7 @@ internal sealed class PackIndex : IDisposable
                 Add(new PackFile(source, DropTop(name), true), zip, name, extensions, keyOf);
             }
         }
-        catch (InvalidDataException e)
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         {
             Log.Warn("world", $"HD pack is not a readable zip, skipped: {source} ({e.Message})");
         }
