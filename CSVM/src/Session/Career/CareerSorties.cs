@@ -600,6 +600,19 @@ public static class CareerSorties
             _ => targetDown,
         };
 
+    /// <summary>Whether reserve <paramref name="stage"/> joins now (B12): <see cref="ReserveDue"/> counted from the wave before it.
+    /// That is the first wave for stage 0 and stage <c>n - 1</c> after. Its join is <paramref name="joined"/>: the sim second, targets
+    /// destroyed and alerts then, all 0 for stage 0. The delay runs from it, and a target or alert must come after it. Past stage 0 the
+    /// wave before all down releases on every trigger.</summary>
+    internal static bool StageDue(MissionSpec mission, int stage, IReadOnlyList<(EnemyFlight Flight, bool Down)> enemies,
+        (float At, int Targets, int Alerts) joined, float elapsed, int targets, int alerts)
+    {
+        var before = enemies.Where(e => stage == 0 ? e.Flight.Wave == EnemyWave.Initial : e.Flight.Wave == EnemyWave.Reserve && e.Flight.Stage == stage - 1).ToList();
+        int down = before.Count(e => e.Down);
+        return (stage > 0 && before.Count > 0 && down == before.Count) || ReserveDue(mission, elapsed - joined.At, before.Count > 0 && down == before.Count, targets > joined.Targets,
+            before.Count > 0 && down * 2 >= before.Count, alerts > joined.Alerts);
+    }
+
     /// <summary>Why a downed captain is offered no relaunch (zeppelin-travel decision 15), or null when one is. The
     /// refusals: a duel, no gang zeppelin, the one relaunch used, no fit spare, a killed or badly hurt roll at the down.</summary>
     internal static string? RelaunchRefusal(bool zeppelin, bool used, int spares, InjuryOutcome injury, bool duel = false) =>

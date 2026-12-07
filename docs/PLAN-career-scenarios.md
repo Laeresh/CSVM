@@ -380,22 +380,61 @@ patrol; a scenario of those jobs flies raiders already at the hull until B15 rea
 
 **Verified.** <pending orchestrator run>
 
-## B12 ☐ Waves 3 and 4 with their own join triggers
+## B12 ☑ Waves 3 and 4 with their own join triggers
 
 **Goal.** A scenario's later waves join on their own trigger (the prototype offers a time delay or
 a share of wave 1 down) instead of collapsing into one reserve.
 
-**Evidence (confidence: lead-only).** `EnemyWave` has only Initial and Reserve
-(`MissionSpec.cs:10`); the reserve is released at half of wave 1 down.
+**Evidence (confidence: traced-to-code).** `EnemyWave` had only Initial and Reserve for the opposing
+waves (`MissionSpec.cs:10`). `Opposition.StepWaves` released every `Reserve` plane at once when
+`CareerSorties.ReserveDue` held, measured against wave 1 from the start.
 
-**Approach.** <TODO>
+**Approach.** The format keeps one `laterWavesJoinWhen` and one `delaySeconds` for all later waves,
+so each later wave joins on that trigger counted from the wave before it. No new `EnemyWave` value:
+waves 2 to 4 stay `EnemyWave.Reserve`, so every objective, briefing count, hunt and spawn rule that
+reads the reserve still covers them. `EnemyFlight.Stage` (default 0) orders the reserve, and
+`ScenarioMission.Flights` sets it as the wave's rank among the scenario's later waves, so waves 1
+and 3 alone fly wave 3 as stage 0. `CareerSorties.StageDue(mission, stage, enemies, joined, ...)`
+is `ReserveDue` measured against the wave before (wave 1 for stage 0, stage `n - 1` after) from
+`joined`, that wave's join (its sim second, targets destroyed and alerts):
+- `TimeElapsed`: the delay after the wave before joined, or that wave all down.
+- `HalfFirstWaveDown`: half of the wave before down (or all of it).
+- `FirstTargetDestroyed` and `Alert`: a target destroyed, or an alert raised, after the wave before
+  joined.
 
-**Model recommendation.** <TODO>
+Past stage 0, the wave before all down also releases the stage on every trigger, so a later stage
+always comes once the wave before is beaten.
 
-**Verify.** <TODO>
+`Opposition` releases one stage a step: `StagesReleased` counts them and `ReserveReleased` is
+`StagesReleased > 0`. Stage 0's `joined` is the start with no target and no alert, which is the old
+`ReserveDue` call exactly, and stage 0 is still released when empty, as the one reserve was. A later
+stage exists only when a plane carries it. The briefing's reserve line counts stage 0, and each
+later stage adds "Then N more aircraft, on the same terms counted from the wave before."
+(`CareerBriefing.Lines`). A contract the generator builds has every reserve plane at stage 0 and
+flies as before; of the 19 presets only From Russia with Hate has a wave 3, which now joins once
+half its wave 2 is down instead of with it.
+
+**Model recommendation.** Opus; the work is keeping stage 0 the old reserve exactly.
+
+**Verify.** `CSVM.Tests/ScenarioMissionTests.cs` (quick tier).
+`EveryPreset_FliesTheSameSpec_ThroughItsScenario` is amended for From Russia with Hate alone: its
+reserve's stages are 0 0 0 0 1 1, and with the stages zeroed it equals the frozen pre-B11 spec; every
+other preset is compared unchanged. `APlacedStrike_StandsAtItsMarkers_WithItsFlights` now pins waves
+2 and 3 as stages 0 and 1. `LaterWaves_AreStagesByRank_AndAMissingWaveLeavesNoGap`: waves 1, 2 and 4
+fly 4 as stage 1. `EachLaterStage_JoinsOnTheTrigger_CountedFromTheWaveBefore`: each trigger's stage 1
+holds and joins counted from stage 0, not from wave 1 or the start, every trigger's stage 1 joins
+with stage 0 all down, and stage 0 under `FirstTargetDestroyed` and `Alert` still holds with wave 1
+all down. The existing `ReserveDue` tests
+(`CareerSortieEndTests`, `CareerDefenceTests`, `CareerSmugglingTests`) are unchanged. No engine suite
+is extended: none can fly a scenario before C21's `--scenario=`, and a generated contract never has a
+stage past 0, so C21's headless run of a scenario with a wave 3 is the engine check of a later stage.
 
 **⚠ Traps.** Existing contracts keep their two-wave behaviour; a scenario with waves 1 and 2 only
-flies exactly as today.
+flies exactly as today. Stage 0 keeps the old rule, so under `FirstTargetDestroyed` or `Alert` it
+still waits on its target or alert. Every stage spawns at the same reserve point
+(`MissionGenerator.Reserve`); B15's `entry` markers are where a stage would get its own.
+
+**Verified.** <pending orchestrator run>
 
 ## B13 ☐ Per-flight pilot skill, militia livery and named aces
 

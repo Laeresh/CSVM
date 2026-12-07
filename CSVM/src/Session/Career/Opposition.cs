@@ -51,6 +51,9 @@ internal sealed class Opposition
     // B13: the sim second the double-cross turned, null until then.
     private float? _crossAt;
 
+    // B12: the last released reserve stage's sim second, targets destroyed and alerts, from which the next stage's trigger counts.
+    private (float At, int Targets, int Alerts) _stageJoined;
+
     // The last waypoint patrol leg whose group has been released; the first leg's flies from the start.
     private int _legsReleased;
 
@@ -82,8 +85,11 @@ internal sealed class Opposition
     /// <summary>What each enemy carried at its down, in the order they fell.</summary>
     internal IReadOnlyList<EnemyDown> EnemyDowns => _enemyDowns;
 
-    /// <summary>Whether the reserve wave has been released.</summary>
-    internal bool ReserveReleased { get; private set; }
+    /// <summary>Whether the reserve wave, its first stage, has been released.</summary>
+    internal bool ReserveReleased => StagesReleased > 0;
+
+    /// <summary>How many of the reserve's stages (<see cref="EnemyFlight.Stage"/>, B12) have been released.</summary>
+    internal int StagesReleased { get; private set; }
 
     /// <summary>Whether the contract's ambush wave has been released; false on a sortie without one.</summary>
     internal bool AmbushReleased { get; private set; }
@@ -261,7 +267,10 @@ internal sealed class Opposition
             ReleaseLeg(++_legsReleased);
         }
 
-        if (!ReserveReleased && ReserveDue())
+        // Stage 0 is released even with no plane in it, as the one reserve always was; a later stage exists only with planes.
+        int stages = 1 + _enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve).Select(e => e.Flight.Stage).DefaultIfEmpty().Max();
+        if (StagesReleased < stages && CareerSorties.StageDue(_director.Mission, StagesReleased, _enemies.Select(e => (e.Flight, _down.Contains(e.Aircraft))).ToList(),
+            _stageJoined, _elapsed(), TargetsDown(), _director.Site.Alerts))
         {
             ReleaseReserve();
         }
@@ -616,29 +625,24 @@ internal sealed class Opposition
         return down;
     }
 
-    private bool ReserveDue()
-    {
-        var first = _enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).ToList();
-        int down = first.Count(e => _down.Contains(e.Aircraft));
-        // A ground defence's site is the client's: a building of it down is no strike target's.
-        return CareerSorties.ReserveDue(_director.Mission, _elapsed(), first.Count > 0 && down == first.Count,
-            !_director.GroundDefence && _director.Site.Targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed), first.Count > 0 && down * 2 >= first.Count,
-            _director.Site.Alerts > 0);
-    }
+    // A ground defence's site is the client's: a building of it down is no strike target's.
+    private int TargetsDown() =>
+        _director.GroundDefence ? 0 : _director.Site.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed);
 
-    // The reserve was built inert at its spec position; activation brings it in from there, the
+    // The reserve's next stage was built inert at its spec position. Activation brings it in from there, the
     // way Instant Action brings in a parked wave.
     private void ReleaseReserve()
     {
-        ReserveReleased = true;
+        int stage = StagesReleased++;
+        _stageJoined = (_elapsed(), TargetsDown(), _director.Site.Alerts);
         int released = 0;
-        foreach (var (flight, aircraft) in _enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve))
+        foreach (var (flight, aircraft) in _enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve && e.Flight.Stage == stage))
         {
             aircraft.Activate(flight.Position, flight.Position + new SpawnPoint(flight.Position, flight.HeadingDeg).Forward);
             released++;
         }
 
-        Log.Info("core", $"career: reserve released after {_elapsed():0.0} s ({_director.Mission.ReserveTrigger}), {released} aircraft");
+        Log.Info("core", $"career: reserve {(stage == 0 ? string.Empty : $"stage {stage} ")}released after {_elapsed():0.0} s ({_director.Mission.ReserveTrigger}), {released} aircraft");
         if (released > 0)
         {
             _post("ENEMY RESERVE INBOUND");

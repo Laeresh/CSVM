@@ -24,7 +24,7 @@ public static class CareerBriefing
         float bearing = Bearing(to);
         float km = new Vector2(to.X, to.Z).Length() / 1000f;
         int first = spec.Enemies.Count(e => e.Wave == EnemyWave.Initial);
-        int reserve = spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve);
+        int reserve = spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve && e.Stage == 0);
         var tunes = CareerTunes.Default;
         string ace = spec.Ace is { } rolled
             ? Inv($"The ace {rolled.Name} flies a {Mech3.InstantAction.Airframes[rolled.Airframe].Name} in {rolled.Militia} paint")
@@ -77,6 +77,11 @@ public static class CareerBriefing
                 ReserveTrigger.Alert => Inv($"A patrol of {reserve} aircraft hunts you from the first alert."),
                 _ => Inv($"A reserve of {reserve} aircraft comes in once the first target is destroyed."),
             });
+        }
+
+        foreach (var stage in spec.Enemies.Where(e => e.Wave == EnemyWave.Reserve && e.Stage > 0).GroupBy(e => e.Stage).OrderBy(g => g.Key))
+        {
+            lines.Add(Inv($"Then {stage.Count()} more aircraft, on the same terms counted from the wave before."));
         }
 
         var targets = spec.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab)

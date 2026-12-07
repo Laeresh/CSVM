@@ -107,7 +107,7 @@ from -100000 to 100000.
 |---|---|
 | `flights` | A list of at most 16 flights: [a flight](#a-flight). |
 | `zeppelin` | A zeppelin on that side, [a zeppelin](#a-zeppelin), or `null` for none. |
-| `laterWavesJoinWhen` | `enemies` only. What releases waves 2 to 4: `HalfFirstWaveDown` (the default), `TimeElapsed`, `FirstTargetDestroyed` or `Alert`. |
+| `laterWavesJoinWhen` | `enemies` only. What releases waves 2 to 4: `HalfFirstWaveDown` (the default), `TimeElapsed`, `FirstTargetDestroyed` or `Alert`. Each later wave joins on it counted from the wave before: the delay from that wave's join, half of that wave down, or a target or alert after its join, and on every trigger that wave all down. |
 | `delaySeconds` | `enemies` only. Required with `TimeElapsed` and refused with any other trigger: a whole number of seconds from 0 to 3600. |
 
 ### A flight
@@ -176,5 +176,5 @@ generated biomes' profiles, and `Mech3.InstantAction`'s airframes and militias. 
 derived keys (`world.chapter`, `world.biome`, `tasking`, `objectives`) are not part of the file;
 the job and the map give them. Target ids for `target` and `asset` markers, spawn headings and
 heights are not in `format: 1` yet. A flown scenario (`ScenarioMission`) reads only the first `start` marker and the `target` markers;
-the other kinds wait for the builder to read them, and waves 2 to 4 fly as one reserve. The 19 Instant Action presets convert to scenarios at load
+the other kinds wait for the builder to read them. The 19 Instant Action presets convert to scenarios at load
 (`UniqueContracts.ScenarioOf`) and each reads back the same; no preset ships as a file. The reader is `CSVM/src/Session/Career/Scenario.cs`, discovery `ScenarioLibrary.cs` beside it.

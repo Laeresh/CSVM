@@ -14,7 +14,7 @@ public static class ScenarioMission
 {
     /// <summary><paramref name="spec"/>, generated for <paramref name="scenario"/>'s job, flying the scenario. Placed here, its
     /// <see cref="Placed"/> markers move the start and the targets. Its enemy flights, if any, replace the generated enemies but an
-    /// ace's. Wave 1 rings the centre (or the enemy hull); every later wave is the one reserve, released by the scenario's trigger. A patrol's every wave is a primary, an exhibition's first; every other job keeps its generated objectives. A
+    /// ace's. Wave 1 rings the centre (or the enemy hull); each later wave is a reserve stage joining on the trigger counted from the wave before. A patrol's every wave is a primary, an exhibition's first; every other job keeps its generated objectives. A
     /// generated scenario with no flight, a preset's duel, is <paramref name="spec"/> itself.</summary>
     public static MissionSpec Fly(MissionSpec spec, Scenario scenario, CareerTunes tunes)
     {
@@ -39,7 +39,7 @@ public static class ScenarioMission
         {
             if (f.Wave != EnemyWave.Initial)
             {
-                return MissionGenerator.Reserve(f.Airframe, f.Skill, f.Value, spec.Centre, bearing, tunes) with { Faction = f.Faction, Livery = f.Militia };
+                return MissionGenerator.Reserve(f.Airframe, f.Skill, f.Value, spec.Centre, bearing, tunes) with { Faction = f.Faction, Livery = f.Militia, Stage = f.Stage };
             }
 
             float angle = (float)(Math.Tau * i / first);
@@ -91,17 +91,21 @@ public static class ScenarioMission
         return start == null && targets.Count == 0 ? spec : spec with { PlayerStart = at, PlayerHeadingDeg = MissionGenerator.HeadingTo(at, spec.Centre) };
     }
 
-    // Every plane of the scenario's enemy flights, wave by wave in file order. Wave 1 is the initial one, every later the reserve until B12.
+    // Every plane of the scenario's enemy flights, wave by wave in file order. Wave 1 is the initial one. Every later wave is a reserve stage
+    // by its rank among the later waves, so a missing wave 2 leaves no empty stage.
     // A plane's airframe is its name's stock id, its value the generator's, its paint its militia's and its
     // faction the livery's.
-    internal static IEnumerable<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave, string? Faction, string? Militia)> Flights(Scenario scenario, CareerTunes tunes) =>
-        scenario.Enemies.OrderBy(f => f.Wave).SelectMany(f => Enumerable.Repeat(f, f.Count).Select(_ =>
+    internal static IEnumerable<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave, string? Faction, string? Militia, int Stage)> Flights(Scenario scenario, CareerTunes tunes)
+    {
+        var later = scenario.Enemies.Select(f => f.Wave).Where(w => w > 1).Distinct().Order().ToList();
+        return scenario.Enemies.OrderBy(f => f.Wave).SelectMany(f => Enumerable.Repeat(f, f.Count).Select(_ =>
         {
             int airframe = Enumerable.Range(0, Mech3.InstantAction.Airframes.Count).First(i => Mech3.InstantAction.Airframes[i].Name == f.Plane);
 
             // shortcut: a flight rated by stats alone flies and is valued as a Regular; B13 maps a vector to the AI.
             var skill = f.Skill ?? SkillTier.Regular;
             return (airframe, skill, (int)Math.Round(MissionGenerator.PlaneValue(airframe) * tunes.SkillFactors[(int)skill]),
-                f.Wave == 1 ? EnemyWave.Initial : EnemyWave.Reserve, f.Militia is { } m ? UniqueContracts.FactionOf(m) : null, f.Militia);
+                f.Wave == 1 ? EnemyWave.Initial : EnemyWave.Reserve, f.Militia is { } m ? UniqueContracts.FactionOf(m) : null, f.Militia, Math.Max(0, later.IndexOf(f.Wave)));
         }));
+    }
 }
