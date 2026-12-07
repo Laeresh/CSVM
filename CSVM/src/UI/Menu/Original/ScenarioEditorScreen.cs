@@ -156,15 +156,6 @@ public sealed partial class ScenarioEditorScreen : Control
 
     private static ScenarioLibrary Library => ScenarioLibrary.Current;
 
-    /// <summary>Shows why the test flight did not begin or build over the flight check; null shows nothing.</summary>
-    public void Refuse(string? why)
-    {
-        if (why != null)
-        {
-            _notice = why;
-            Refresh();
-        }
-    }
 
     private Scenario? Shown => _shown switch
     {
@@ -236,6 +227,16 @@ public sealed partial class ScenarioEditorScreen : Control
             }
 
             GetViewport().SetInputAsHandled();
+        }
+    }
+
+    /// <summary>Shows why the test flight did not begin or build over the flight check; null shows nothing.</summary>
+    public void Refuse(string? why)
+    {
+        if (why != null)
+        {
+            _notice = why;
+            Refresh();
         }
     }
 
