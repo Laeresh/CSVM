@@ -62,7 +62,7 @@ public class CareerAlliancesTests
         Assert.Equal(PactKind.Shelter, weak.Pact);
         Assert.Null(mid.Ally);
         Assert.Null(other.Ally);
-        Assert.Equal(new AllianceNews(state.Day, weak.Faction, strong.Faction, true), Assert.Single(state.Rivals.News));
+        Assert.Equal(new AllianceNews(state.Day, weak.Faction, strong.Faction, true, PactKind.Shelter), Assert.Single(state.Rivals.News));
         Assert.Contains((state.Day, Name(weak) + " allies with " + Name(strong)), CareerTimelineContent.Entries(state));
 
         // The record stays in the save; the Timeline, which starts at today, shows it on its own day only.
@@ -78,9 +78,16 @@ public class CareerAlliancesTests
         Assert.Null(weak.Ally);
         Assert.Null(strong.Ally);
         Assert.Equal(
-            new[] { new AllianceNews(formed, weak.Faction, strong.Faction, true), new AllianceNews(state.Day, weak.Faction, strong.Faction, false) },
+            new[] { new AllianceNews(formed, weak.Faction, strong.Faction, true, PactKind.Shelter), new AllianceNews(state.Day, weak.Faction, strong.Faction, false, PactKind.Shelter) },
             state.Rivals.News);
         Assert.Contains((state.Day, Name(weak) + " breaks with " + Name(strong)), CareerTimelineContent.Entries(state));
+
+        // Past their paydays both records still read on each gang's STANDING block, newest first.
+        int broke = state.Day;
+        state.AdvanceDays(1);
+        Assert.Equal(new[] { $"Day {broke}: broke with {Name(strong)}, Shelter", $"Day {formed}: allied with {Name(strong)}, Shelter" },
+            CareerReputationContent.Pacts(state, weak.Faction));
+        Assert.Equal($"Day {formed}: allied with {Name(weak)}, Shelter", CareerReputationContent.Pacts(state, strong.Faction)[1]);
     }
 
     [Fact]
@@ -106,6 +113,8 @@ public class CareerAlliancesTests
         state.AdvanceDays(CareerTunes.DaysPerWeek);
         Assert.Null(a.Ally);
         Assert.Null(c.Ally);
+        Assert.All(state.Rivals.News, n => Assert.Equal(PactKind.AgainstGang, n.Pact));
+        Assert.EndsWith(", Against gang", CareerReputationContent.Pacts(state, a.Faction)[0], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -123,6 +132,32 @@ public class CareerAlliancesTests
         Assert.Equal(weak.Faction, loaded.Rivals.Of(strong.Faction)!.Ally);
         Assert.Equal(PactKind.Shelter, loaded.Rivals.Of(weak.Faction)!.Pact);
         Assert.Equal(state.Rivals.News, loaded.Rivals.News);
+
+        // A record written before its kind was kept, or with a kind this build does not know, loads with none and names none.
+        foreach (string? pact in new[] { null, "Treaty" })
+        {
+            var node = JsonNode.Parse(CareerStore.Serialize(state))!;
+            var record = FindRivals(node)!["allianceNews"]![0]!.AsObject();
+            record.Remove("pact");
+            if (pact != null)
+            {
+                record["pact"] = pact;
+            }
+
+            var kindless = CareerStore.Deserialize(node.ToJsonString())!;
+            Assert.Null(Assert.Single(kindless.Rivals.News).Pact);
+            Assert.Equal($"Day {state.Day}: allied with {Name(strong)}", Assert.Single(CareerReputationContent.Pacts(kindless, weak.Faction)));
+        }
+
+        // STANDING shows a gang's newest few records, so every block stays short.
+        var full = JsonNode.Parse(CareerStore.Serialize(state))!;
+        FindRivals(full)!["allianceNews"] = new JsonArray(Enumerable.Range(1, 12)
+            .Select(d => (JsonNode)new JsonObject { ["day"] = d, ["gang"] = weak.Faction, ["ally"] = strong.Faction, ["formed"] = d % 2 == 1 }).ToArray());
+        var crowded = CareerStore.Deserialize(full.ToJsonString())!;
+        var shown = CareerReputationContent.Pacts(crowded, weak.Faction);
+        Assert.Equal(CareerReputationContent.PactsShown, shown.Count);
+        Assert.Equal("Day 12: broke with " + Name(strong), shown[0]);
+        Assert.Equal(CareerReputationContent.PactsShown, CareerReputationContent.PactCount(crowded, weak.Faction));
 
         // A file written before alliances carries no ally and no news.
         var json = JsonNode.Parse(CareerStore.Serialize(state))!;
