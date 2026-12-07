@@ -125,6 +125,11 @@ public class ScenarioContractsTests
             var first = board.Offers.Single(c => c.Unique);
             Assert.Single(Flown(first).Enemies, e => !e.Ace);
 
+            // A launch that read no player folder cannot tell the file gone, so the offer stands.
+            ScenarioLibrary.Current = ScenarioLibrary.Open(Path.Combine(root, "no-shipped"), null, ModPlanes.Open(root));
+            board.Refresh(77, 1, Tunes, fame: Tunes.UniqueFameThreshold);
+            Assert.Contains(first, board.Offers);
+
             // Edited: the old offer is withdrawn and the new content offered at its own threat; the old contract flies as generated.
             Folder(root, "mine", Patrol("""[ { "plane": "Fury", "count": 8, "wave": 1, "skill": "Ace" } ]""", "C1C"));
             Open(root);
@@ -155,6 +160,7 @@ public class ScenarioContractsTests
         {
             string root = TestData.TempDir();
             Folder(root, "start", Patrol("""[ { "plane": "Fury", "count": 1, "wave": 1, "skill": "Rookie" } ]""", CareerPorts.Start.World));
+            Folder(root, "start-copy", Patrol("""[ { "plane": "Fury", "count": 1, "wave": 1, "skill": "Rookie" } ]""", CareerPorts.Start.World));
             Open(root);
             var planes = Enumerable.Range(0, 2).Select(i => new CustomPlaneDef { Name = $"Plane {i}", Airframe = 5, Engine = 1, PaintPattern = CustomPlaneDef.StockPattern });
             var state = CareerState.New("Show Gang", 0x4_97, planes, Tunes);
@@ -166,11 +172,12 @@ public class ScenarioContractsTests
             Assert.Equal(unique, CareerStore.Deserialize(CareerStore.Serialize(state))!.Voyage.Board.Offers.Single(c => c.Unique));
 
             Assert.Equal("start", state.Jobs.Accept(unique.Id)!.Scenario);
-            Assert.Equal(new[] { "start" }, state.Jobs.FlownScenarios);
+            Assert.Equal(new[] { "start", unique.ScenarioHash! }, state.Jobs.FlownScenarios);
             string text = CareerStore.Serialize(state);
             var loaded = CareerStore.Deserialize(text)!;
             Assert.Equal(state.Jobs.FlownScenarios, loaded.Jobs.FlownScenarios);
             Assert.Equal(unique, loaded.Jobs.ActiveContract);
+            // Its byte-identical copy is taken with it, by the hash.
             loaded.AdvanceDays(1);
             Assert.DoesNotContain(loaded.Voyage.Board.Offers, c => c.Unique);
 

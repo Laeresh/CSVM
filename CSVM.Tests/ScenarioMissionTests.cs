@@ -115,6 +115,22 @@ public class ScenarioMissionTests
     }
 
     [Fact]
+    public void AStartOnTheCentre_StillPutsItsAlliesBehindIt()
+    {
+        var contract = new Contract(1, JobType.Strike, EmployerKind.Militia, 3, 1000, 0, 5, 42, "C3");
+        var markers = new[]
+        {
+            new ScenarioMarker(ScenarioMarkerKind.Start, 7200, -2200, Heading: 90), new ScenarioMarker(ScenarioMarkerKind.Target, 7000, -2000),
+            new ScenarioMarker(ScenarioMarkerKind.Target, 7400, -2400),
+        };
+        var scenario = new Scenario("Hub", "C3", null, JobType.Strike, string.Empty, ScenarioPlacement.Here, null, Array.Empty<string?>(), markers,
+            Array.Empty<ScenarioFlight>(), ReserveTrigger.HalfFirstWaveDown, null, null, new[] { new ScenarioFlight("Fury", 2, "British", 1, SkillTier.Veteran, null) }, null, null);
+        var spec = MissionGenerator.Generate(contract, Catalogue(), 1, Tunes, scenario: scenario)!;
+        Assert.Equal(2, spec.ThirdParties.Count);
+        Assert.All(spec.ThirdParties, f => Assert.True(f.Position.DistanceTo(spec.PlayerStart) > 250f, $"{f.Position} on {spec.PlayerStart}"));
+    }
+
+    [Fact]
     public void EntryMarkers_BringTheirWavesIn_AndAStartTakesItsHeadingAndHeight()
     {
         var contract = new Contract(1, JobType.ClientDefence, EmployerKind.Militia, 3, 1000, 0, 5, 42, "C3");

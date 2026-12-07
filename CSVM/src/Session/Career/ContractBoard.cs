@@ -215,8 +215,11 @@ public sealed class ContractBoard
         IReadOnlyCollection<int>? taken = null, IReadOnlyCollection<string>? takenScenarios = null)
     {
         ArgumentNullException.ThrowIfNull(tunes);
-        // A scenario offer whose file is gone or changed since is withdrawn, never flown under the old pay.
-        _offers.RemoveAll(c => c.ExpiresOn < day || c.Scenario != null && UniqueContracts.ScenarioOf(c) == null);
+        // A scenario offer whose file is gone or changed since is withdrawn, never flown under the old pay. A launch that read no
+        // player folder cannot tell gone from unread, so it keeps a player scenario's offer.
+        var library = ScenarioLibrary.Current;
+        _offers.RemoveAll(c => c.ExpiresOn < day || (c.Scenario is { } id && UniqueContracts.ScenarioOf(c) == null
+            && (library.PlayerFolder != null || library.Find(id) != null)));
         var neighbour = _port.Biome == null ? CareerPorts.All.FirstOrDefault(p => p.Region == _port.Region && p.Biome != null) : null;
         int own;
         while ((own = _offers.Count(c => c.Id > 0)) + held < tunes.BoardSize)

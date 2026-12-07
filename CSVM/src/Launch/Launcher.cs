@@ -997,6 +997,12 @@ public partial class Launcher : Node3D
     public override void _ExitTree()
     {
         Log.WriteDirect();
+        // A quit during a test flight finds the editor off the tree, where no one else frees it.
+        if (_editor != null && IsInstanceValid(_editor) && _editor.GetParent() == null)
+        {
+            _editor.Free();
+        }
+
         Mech3.ShaderTwins.StopWarm();
         SweepXrShaderCache();
         // ⚠ Do not move this below the teardown calls, nor out of here. The engine disposes the
@@ -1459,6 +1465,7 @@ public partial class Launcher : Node3D
         if (!built && _editor != null)
         {
             BackToEditor();
+            _editor.Refuse("the test flight did not build; the log names why");
             return;
         }
 
@@ -2587,12 +2594,12 @@ public partial class Launcher : Node3D
 
     // The editor's test flight: the scenario as a career sortie with no career behind it, so no ending
     // is applied and nothing is saved. The editor leaves the tree with its state and comes back when the flight is left.
-    private void FlyScenario(Session.Career.Scenario scenario, System.Collections.Generic.IReadOnlyList<string> planes)
+    private string? FlyScenario(Session.Career.Scenario scenario, System.Collections.Generic.IReadOnlyList<string> planes)
     {
         if (Session.Career.ScenarioTestFlight.SpecOf(_cli, scenario, planes, Flight.Weapons.StockLoadouts.Load(), out string? refusal) is not { } spec)
         {
             Log.Warn("core", $"scenario: no test flight of {scenario.Name} ({refusal})");
-            return;
+            return refusal ?? "no test flight";
         }
 
         Log.Info("core", $"scenario: test flight of {scenario.Name}, {scenario.Job} on {spec.World.Chapter}");
@@ -2600,6 +2607,7 @@ public partial class Launcher : Node3D
         _spec = spec;
         StepSortieSeed();
         BeginLaunch();
+        return null;
     }
 
     // The flight freed and the editor shown again where it stood, the world's drawing off as under the menu.

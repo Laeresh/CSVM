@@ -151,10 +151,20 @@ public sealed partial class ScenarioEditorScreen : Control
     }
 
     /// <summary>The flight check's LAUNCH: the test flight of a scenario, each seat in the plane named (<see cref="ScenarioTestFlight.SpecOf"/>).
-    /// The launcher sets it; null leaves FLY and LAUNCH disabled.</summary>
-    public static Action<Scenario, IReadOnlyList<string>>? TestFlight { get; set; }
+    /// The launcher sets it and it answers why no flight began, null when one did; null leaves FLY and LAUNCH disabled.</summary>
+    public static Func<Scenario, IReadOnlyList<string>, string?>? TestFlight { get; set; }
 
     private static ScenarioLibrary Library => ScenarioLibrary.Current;
+
+    /// <summary>Shows why the test flight did not begin or build over the flight check; null shows nothing.</summary>
+    public void Refuse(string? why)
+    {
+        if (why != null)
+        {
+            _notice = why;
+            Refresh();
+        }
+    }
 
     private Scenario? Shown => _shown switch
     {
@@ -651,7 +661,8 @@ public sealed partial class ScenarioEditorScreen : Control
     {
         if (_shown == ScenarioEditorView.FlightCheck)
         {
-            _refusals.Text = string.Join("\n", _flightReasons.Select(Plain));
+            var reasons = _flightReasons.Select(Plain);
+            _refusals.Text = string.Join("\n", _notice != null ? reasons.Prepend(_notice) : reasons);
             _refusals.Visible = _refusals.Text.Length > 0;
             if (_fly != null)
             {
@@ -943,7 +954,7 @@ public sealed partial class ScenarioEditorScreen : Control
         }
 
         Plaque(_from == ScenarioEditorView.Orders ? "< ORDERS" : "< SCENARIOS", LeaveCheck);
-        _fly = Press("LAUNCH", () => TestFlight!(_flight!, _seatPlanes.ToList()));
+        _fly = Press("LAUNCH", () => Refuse(TestFlight!(_flight!, _seatPlanes.ToList())));
         _fly.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _plaques.AddChild(_fly);
     }
