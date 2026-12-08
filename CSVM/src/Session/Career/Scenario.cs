@@ -790,9 +790,9 @@ public sealed record Scenario(
             {
                 Fault(path, "a flight with no patrol has no engage or leash");
             }
-            else if ((leash ?? DefaultLeash) < (engage ?? DefaultEngage))
+            else if ((leash ?? DefaultLeash) <= (engage ?? DefaultEngage))
             {
-                Fault(Path(path, "leash"), "at least the engage range");
+                Fault(Path(path, "leash"), "longer than the engage range");
             }
 
             return new ScenarioFlight(plane, count, militia, wave, skill, stats, ace, aceName, ring, net, engage, leash);

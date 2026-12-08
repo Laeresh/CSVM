@@ -89,8 +89,8 @@ public class ScenarioTests
 
         // A patrolling flight's engage range and leash.
         ("enemies.flights[0].engage: a whole number from 200 to 20000 expected", o => Flight(o)["engage"] = 100),
-        ("enemies.flights[0].leash: at least the engage range", o => Flight(o)["leash"] = 1000),
-        ("enemies.flights[1].leash: at least the engage range", o => Flight(o, 1)["leash"] = 1999),
+        ("enemies.flights[0].leash: longer than the engage range", o => Flight(o)["leash"] = 1500),
+        ("enemies.flights[1].leash: longer than the engage range", o => Flight(o, 1)["leash"] = 2000),
         ("enemies.flights[2]: a flight with no patrol has no engage or leash", o => Flight(o, 2)["leash"] = 3000),
         ("allies.flights[0]: an allied flight flies no patrol", o => o["allies"]!["flights"]![0]!["leash"] = 3000),
 

@@ -537,7 +537,8 @@ internal sealed class Opposition
         }
 
         // A leashed plane starts asleep, as a recon net's does, until the gang comes within its engage range.
-        bool leashed = patrol != null && flight.Leash > 0f;
+        // A recon net keeps its own wake rule, and a raider, which goes for a hull or site rather than the gang, flies unleashed.
+        bool leashed = patrol != null && flight.Leash > 0f && flight.Net < 0 && !Raid && !_director.GroundDefence;
         if (leashed)
         {
             pilot.Tether = (patrol!.Nodes[0].Position, 0f);

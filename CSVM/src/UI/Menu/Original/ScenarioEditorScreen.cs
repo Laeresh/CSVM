@@ -1587,7 +1587,7 @@ public sealed partial class ScenarioEditorScreen : Control
 
         void Circle(double x, double z, double radius, float alpha)
         {
-            const int segments = 48;
+            const int segments = 32;
             for (int k = 0; k < segments; k++)
             {
                 double a0 = k * Math.Tau / segments, a1 = (k + 1) * Math.Tau / segments;
