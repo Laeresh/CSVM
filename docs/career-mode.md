@@ -653,6 +653,9 @@ Action from an `InstantActionDef`. The generator works in five steps.
    until the budget is spent, picking from the employer's enemy's roster (a militia flies its own
    airframes and paint, see `MilitiaPaint`). Reinforcement waves come from the enemy generators
    with a delay and a trigger (an alarm raised, a time passed, the convoy's halfway point).
+   Each co-op guest adds half the budget again, one guest one and a half times it and two guests
+   twice it, on a generated contract that is no duel; a unique contract, a scenario and the campaign
+   stay as authored. The contract's threat, and with it the salvage picks, stays the same.
 4. **Roll the modifiers.** Weather, a hidden ambush, a third party arriving (a rival gang going for the same prize), a
    double-cross (the employer's own planes turn on the gang at the end). Each modifier changes the
    fee and the threat rating shown on the board, unless it is hidden; the radio room's level

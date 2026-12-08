@@ -162,7 +162,8 @@ public static class MissionGenerator
 
     /// <summary>The spec for <paramref name="contract"/>, or null when the catalogue cannot host it. A bounty's or a
     /// duel's ace is <paramref name="ace"/>, a rival's roster ace (B12), else rolled and named from <paramref name="aces"/>.
-    /// A duel flies no wingmen, but each of its co-op <paramref name="guests"/> meets an ace of its own.
+    /// A duel flies no wingmen, but each of its co-op <paramref name="guests"/> meets an ace of its own. Any other contract
+    /// that is neither unique nor a scenario buys its opposition from a budget half as large again per guest.
     /// A base defence's attackers are <paramref name="defence"/>'s; a hunt's law ace is <paramref name="ace"/> (B15). A <paramref name="scenario"/>
     /// of the contract's job flies over the spec (<see cref="ScenarioMission.Fly"/>), else the contract's preset does.</summary>
     public static MissionSpec? Generate(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes? tunes = null, AceNames? aces = null, RolledAce? ace = null,
@@ -172,6 +173,12 @@ public static class MissionGenerator
         if (scenario != null && scenario.Job != contract.Job)
         {
             throw new ArgumentException($"scenario {scenario.Name} flies a {scenario.Job}, its contract a {contract.Job}", nameof(scenario));
+        }
+
+        // Guest and host derive it from the same launch spec, so both generate the same opposition.
+        if (guests > 0 && !contract.Unique && scenario == null && contract.Job != JobType.Duel)
+        {
+            tunes = tunes with { BudgetPerSkull = tunes.BudgetPerSkull * (2 + guests) / 2 };
         }
 
         var draw = new Draws(CareerDice.For(contract.Seed, "mission"));

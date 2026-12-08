@@ -146,6 +146,32 @@ public class CareerBountyDuelTests
     }
 
     [Fact]
+    public void EachCoopGuest_AddsHalfTheBudget_ToAGeneratedContract_NeverToADuelOrTheSalvage()
+    {
+        foreach (var job in new[] { JobType.Patrol, JobType.Bounty })
+        {
+            var contract = Contract(job, 4, 42);
+            var today = MissionGenerator.Generate(contract, Catalogue(), 3)!;
+            var solo = MissionGenerator.Generate(contract, Catalogue(), 3, guests: 0)!;
+            Assert.Equal(today.Enemies, solo.Enemies);
+            Assert.Equal((today.Budget, today.Spent), (solo.Budget, solo.Spent));
+            Assert.Equal(4 * Tunes.BudgetPerSkull, solo.Budget);
+
+            var one = MissionGenerator.Generate(contract, Catalogue(), 3, guests: 1)!;
+            var two = MissionGenerator.Generate(contract, Catalogue(), 3, guests: 2)!;
+            Assert.Equal((6 * Tunes.BudgetPerSkull, 8 * Tunes.BudgetPerSkull), (one.Budget, two.Budget));
+            Assert.True(two.Spent > solo.Spent, $"{job}: two guests meet more opposition");
+            Assert.Equal(two.Enemies, MissionGenerator.Generate(contract, Catalogue(), 3, guests: 2)!.Enemies);
+
+            // Salvage picks come from the contract's skulls, which the guests leave alone.
+            Assert.All(new[] { one, two }, s => Assert.Equal(Tunes.SalvagePicks(solo.Threat), Tunes.SalvagePicks(s.Threat)));
+        }
+
+        var duel = Contract(JobType.Duel, 4, 42);
+        Assert.Equal(MissionGenerator.Generate(duel, Catalogue(), 3)!.Budget, MissionGenerator.Generate(duel, Catalogue(), 3, guests: 2)!.Budget);
+    }
+
+    [Fact]
     public void BothJobs_ArePureInTheSeed_AndNamedFromTheList()
     {
         var names = new AceNames(new[] { "Red", "Ghost" }, new[] { "Callahan", "Moreau" });
