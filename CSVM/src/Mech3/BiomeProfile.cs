@@ -188,11 +188,11 @@ public sealed record BiomeProfile
         var g = p.Grounds;
         var layouts = p.Sea.Layouts;
         if (g.Sand.Replaces == null || g.Sand.Bare == null || g.Scrub.Replaces == null || g.Scrub.Bare == null || g.Scrub.Edge == null
-            || g.Rock.Replaces == null || g.Rock.Edge == null || g.Beach.Edge == null || p.Map.SeaColour.Count != 3
+            || g.Rock.Replaces == null || g.Rock.Edge == null || g.Beach.Edge == null || p.Map.SeaColour.Count != 3 || p.Map.RoadColour.Count != 3 || p.Map.YardColour.Count != 3
             || layouts.Count == 0 || layouts.Distinct().Count() != layouts.Count || layouts.Except(SeaLayouts).Any()
             || p.Sea.IslandsMin < 1 || p.Sea.IslandsMax < p.Sea.IslandsMin)
         {
-            throw new JsonException($"a biome profile names sand's, scrub's and rock's chapter texture, sand's and scrub's bare, scrub's, rock's and beach's edge, a sea colour of three, its sea layouts from {string.Join(", ", SeaLayouts)}, each once, and at least one island, no more than its most");
+            throw new JsonException($"a biome profile names sand's, scrub's and rock's chapter texture, sand's and scrub's bare, scrub's, rock's and beach's edge, a sea, road and yard colour of three each, its sea layouts from {string.Join(", ", SeaLayouts)}, each once, and at least one island, no more than its most");
         }
         if (p.Fields.SeedShare > 0 && (g.WheatRipe == null || g.WheatYoung == null || g.Fallow == null || g.Stubble == null || g.Scoured == null
             || p.Fields.TrackEdge.Length == 0 || p.Fields.TrackJunction.Length == 0 || p.Fields.Split < 2))
@@ -953,11 +953,14 @@ public sealed record BiomeProfile
         public required float ScreeMaxM { get; init; }
     }
 
-    /// <summary>The map's flat sea colour, three channels 0 to 1, and how much a channel's plants darken the map.</summary>
+    /// <summary>The map's flat sea colour, three channels 0 to 1, and how much a channel's plants darken the map. The road
+    /// and yard colours are what a track or lane and a yard's gravel draw on the map, apart from the fields.</summary>
     public sealed record MapTune
     {
         public required IReadOnlyList<float> SeaColour { get; init; }
         public required float BedShade { get; init; }
+        public required IReadOnlyList<float> RoadColour { get; init; }
+        public required IReadOnlyList<float> YardColour { get; init; }
     }
 
     /// <summary>The flat base pads a world lays, a count per size drawn from each min to max (PLAN-generated-biomes C15).

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CSVM.Mech3;
@@ -72,6 +73,59 @@ public class GeneratedMapTests
         Assert.NotEqual(GeneratedMap.MapKey(1, new[] { "a" }, null, null, "{\"tone\":1}"), GeneratedMap.MapKey(1, new[] { "a" }, null, null, "{\"tone\":2}"));
     }
 
+    /// <summary>The map lays the world's own grounds and tracks over the tile pictures. A plains seed's tiles are all one
+    /// prairie. On its map at least three field grounds each cover a share, and its tracks and yards show. Each draws a
+    /// colour apart from every other and from the prairie. The desert lays none, so its map is left as it was.</summary>
+    [Fact]
+    public void TheMapSeparatesTheGroundsTheWorldLays()
+    {
+        const int W = 512;
+        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "plains.json")), BiomeProfile.Named("plains"));
+        var grid = GeneratedWorld.Solve(plains, 1)!;
+        var means = LaidMeans(grid);
+        var prairie = means[grid.Profile.Grounds.Sand.Texture];
+        byte[] px = Flat(prairie, W);
+        GeneratedMap.Lay(px, W, grid, means);
+
+        // Over one flat prairie every prairie-tiled pixel of a class draws the same colour, so one pixel stands for it.
+        // A track's pixels, whose line covers them whole, are a class of their own.
+        var extent = GeneratedMap.ExtentOf(grid);
+        float pixel = extent.Size.X / W;
+        var count = new Dictionary<string, int>();
+        var colour = new Dictionary<string, (int R, int G, int B)>();
+        for (int k = 0; k < W * W; k++)
+        {
+            float x = extent.Position.X + (((k % W) + 0.5f) * pixel), z = extent.Position.Y + (((k / W) + 0.5f) * pixel);
+            int qx = (int)((x - extent.Position.X) / GeneratedWorld.MeshMetres), qz = (int)((z - extent.Position.Y) / GeneratedWorld.MeshMetres);
+            string? key = GeneratedMap.RoadDistance(grid, x, z) <= 0.5f * pixel ? "track" : GeneratedMap.LaidGround(grid, x, z);
+            if (key != null && grid.TileGroundAt(qx, qz) == GeneratedWorld.Ground.Sand)
+            {
+                count[key] = count.GetValueOrDefault(key) + 1;
+                colour[key] = (px[3 * k], px[(3 * k) + 1], px[(3 * k) + 2]);
+            }
+        }
+
+        var shown = count.Where(c => c.Value >= W * W / 100 || c.Key is "track" or GeneratedMap.YardKey).Select(c => (c.Key, Colour: colour[c.Key])).ToList();
+        static int Apart((int R, int G, int B) a, (int R, int G, int B) b) => Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
+        var flat = ((int)(byte)(prairie.R * 255f), (int)(byte)(prairie.G * 255f), (int)(byte)(prairie.B * 255f));
+        Assert.True(shown.Count(s => s.Key is not ("track" or GeneratedMap.YardKey)) >= 3, $"{shown.Count} laid grounds cover 1% of the map");
+        Assert.Contains(shown, s => s.Key == "track");
+        Assert.Contains(shown, s => s.Key == GeneratedMap.YardKey);
+        for (int i = 0; i < shown.Count; i++)
+        {
+            Assert.True(Apart(shown[i].Colour, flat) >= 24, $"{shown[i]} beside the prairie's {flat}");
+            for (int j = i + 1; j < shown.Count; j++)
+            {
+                Assert.True(Apart(shown[i].Colour, shown[j].Colour) >= 24, $"{shown[i]} beside {shown[j]}");
+            }
+        }
+
+        var desert = GeneratedWorld.Solve(Desert, 1)!;
+        byte[] sand = Flat(means[grid.Profile.Grounds.Sand.Texture], W);
+        byte[] laidSand = (byte[])sand.Clone();
+        GeneratedMap.Lay(laidSand, W, desert, LaidMeans(desert));
+        Assert.Equal(sand, laidSand);
+    }
     /// <summary>Each cell of the solved desert lands on the map where its middle's world position does. Cells run row by
     /// row from the low x, low z corner, the north-up map's top left.</summary>
     [Fact]
@@ -161,4 +215,16 @@ public class GeneratedMapTests
             Assert.InRange(at.Y - (chart.Y + ((my - crop.Y) / crop.Height * chart.Height)), -1f, 1f);
         }
     }
+
+    // The mean colour of every ground picture the map reads for a grid, from the repo's own textures.
+    private static Dictionary<string, Godot.Color> LaidMeans(GeneratedWorld.Grid grid)
+    {
+        var g = grid.Profile.Grounds;
+        return GeneratedMap.LaidFiles(grid.Profile).Concat(new[] { g.Sand.Texture, g.Scrub.Texture, g.Rock.Texture, g.Paved.Texture }).Distinct()
+            .Select(f => (f, GeneratedMap.MeanOf(File.ReadAllBytes(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_ground", f + ".png.bin")))))
+            .Where(m => m.Item2 != null).ToDictionary(m => m.f, m => m.Item2!.Value);
+    }
+
+    private static byte[] Flat(Godot.Color c, int w) =>
+        Enumerable.Range(0, w * w * 3).Select(k => (byte)((k % 3 == 0 ? c.R : k % 3 == 1 ? c.G : c.B) * 255f)).ToArray();
 }

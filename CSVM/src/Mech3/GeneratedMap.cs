@@ -25,8 +25,12 @@ public static class GeneratedMap
     /// <summary>A tile's image edge in pixels: a 16 km world maps to 1024 px.</summary>
     public const int TilePixels = 64;
 
+    /// <summary>What <see cref="LaidGround"/> names for a yard's gravel, drawn in the profile's yard colour
+    /// (<see cref="BiomeProfile.MapTune.YardColour"/>) rather than a picture's.</summary>
+    internal const string YardKey = "map:yard";
+
     // Bump when the render's look changes, so every cached picture renders again.
-    private const int RenderVersion = 2;
+    private const int RenderVersion = 3;
 
     // The first three grounds by GeneratedWorld.Ground's codes, the two edge overlays, paving, then the sea's flat
     // colour. Water's code (3) and paving's (4) share the overlays' slots, so their quads go to Sea and PavedSlot.
@@ -177,12 +181,13 @@ public static class GeneratedMap
         string folder = $"{GeneratedWorld.TextureFolder}/{(hd ? "hd/" : "")}";
         var files = GroundFiles(grid.Profile).Select(f => Godot.FileAccess.FileExists($"{folder}{f}.png.bin") ? Godot.FileAccess.GetFileAsBytes($"{folder}{f}.png.bin") : null).ToList();
         string textures = TexturesKey(hd, files);
+        var laid = LaidFiles(grid.Profile).Select(f => (Name: f, Bytes: Godot.FileAccess.FileExists($"{folder}{f}.png.bin") ? Godot.FileAccess.GetFileAsBytes($"{folder}{f}.png.bin") : null)).ToList();
         var cells = grid.Placements.Select(p => CellOf(tiles, p)).ToList();
         var keys = cells.Select(c => TileKey(c.Heights, c.Ground, textures)).ToList();
         var (drawn, tile) = VertexHeights(grid, cells.ConvertAll(c => c.Heights), tiles.Samples, tiles.Quads);
         // The lines' own drawing joins the key, so a course that keeps the ground's heights still draws anew.
         string lines = grid.Lines == null ? string.Empty : string.Join(";", grid.Lines.All.Select(l => $"{l.Kind}:{l.Points.Count}:{l.Points[^1].Along:R}:{l.Points[^1].Water:R}"));
-        string file = Path.Combine(root, $"{grid.Profile.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects, drawn, grid.Profile.ToJson() + lines)}.png");
+        string file = Path.Combine(root, $"{grid.Profile.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects, drawn, grid.Profile.ToJson() + lines + TexturesKey(hd, laid.Select(l => l.Bytes)))}.png");
         if (File.Exists(file))
         {
             Log.Info("world", $"generated map: seed {grid.Seed} cached at {file}, keyed in {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms");
@@ -233,6 +238,18 @@ public static class GeneratedMap
             map.BlitRect(images[keys[cell]], new Rect2I(0, 0, TilePixels, TilePixels), new Vector2I(x, y));
         }
 
+        var means = new Dictionary<string, Color>();
+        foreach (var (name, bytes) in GroundFiles(grid.Profile).Zip(files).Concat(laid))
+        {
+            if (MeanOf(bytes) is { } mean)
+            {
+                means[name] = mean;
+            }
+        }
+
+        byte[] px = map.GetData();
+        Lay(px, side, grid, means);
+        map.SetData(side, side, false, Image.Format.Rgb8, px);
         Tone(map, grid, drawn, tile);
         Mark(map, grid.Objects, ExtentOf(grid));
         if (grid.Lines is { } drawnLines)
@@ -243,6 +260,154 @@ public static class GeneratedMap
         var end = System.Diagnostics.Stopwatch.GetTimestamp();
         Log.Info("world", $"generated map: seed {grid.Seed}, {keys.Distinct().Count()} tile pictures of {keys.Count} cells, {missing.Count} rendered in {System.Diagnostics.Stopwatch.GetElapsedTime(rendered, assembled).TotalMilliseconds:0} ms, keys and cache {System.Diagnostics.Stopwatch.GetElapsedTime(start, rendered).TotalMilliseconds:0} ms, assembled in {System.Diagnostics.Stopwatch.GetElapsedTime(assembled, end).TotalMilliseconds:0} ms, to {file}");
         return file;
+    }
+
+    /// <summary>Every ground picture <see cref="LaidGround"/> can name for <paramref name="profile"/>: the field, scoured
+    /// and camp dirt grounds, each once.</summary>
+    internal static IReadOnlyList<string> LaidFiles(BiomeProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        var g = profile.Grounds;
+        return new[] { g.WheatRipe?.Texture, g.WheatYoung?.Texture, g.Fallow?.Texture, g.Stubble?.Texture, g.Corn?.Texture, g.Hay?.Texture,
+            g.Scoured?.Texture, profile.Camps.DirtTexture }
+            .Where(f => !string.IsNullOrEmpty(f)).Select(f => f!).Distinct().ToList();
+    }
+
+    /// <summary>The ground the world lays over its tiles at a world point. That is a farm plot's crop or camp dirt, a
+    /// survey field (scoured on a drought), or a yard's gravel (<see cref="YardKey"/>). Null where the tile's own ground
+    /// draws, as on a pasture, hedge or lane plot, whose track <see cref="RoadDistance"/> reads.</summary>
+    internal static string? LaidGround(GeneratedWorld.Grid grid, float x, float z)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        var p = grid.Profile;
+        var g = p.Grounds;
+        if (grid.PlotAt(x, z) is { } plot && plot.Crop switch
+        {
+            GeneratedFarms.Crop.Yard => YardKey,
+            GeneratedFarms.Crop.Dirt => p.Camps.DirtTexture,
+            GeneratedFarms.Crop.WheatRipe => FieldGround(g, GeneratedWorld.Field.WheatRipe),
+            GeneratedFarms.Crop.WheatYoung => FieldGround(g, GeneratedWorld.Field.WheatYoung),
+            GeneratedFarms.Crop.Fallow => FieldGround(g, GeneratedWorld.Field.Fallow),
+            GeneratedFarms.Crop.Stubble => FieldGround(g, GeneratedWorld.Field.Stubble),
+            GeneratedFarms.Crop.Corn => FieldGround(g, GeneratedWorld.Field.Corn),
+            GeneratedFarms.Crop.Hay => FieldGround(g, GeneratedWorld.Field.Hay),
+            _ => null,
+        } is { } crop)
+        {
+            return crop;
+        }
+
+        if (grid.FieldUnder(x, z) is var field && field != GeneratedWorld.Field.None)
+        {
+            return grid.ScouredAt(x, z) ? g.Scoured?.Texture : FieldGround(g, field);
+        }
+
+        return grid.YardField(x, z) > 0f ? YardKey : null;
+    }
+
+    /// <summary>Metres from a world point to the nearest track the world draws there. That is a survey track along a side
+    /// of the point's quad, or a lane plot's centreline. Infinity where none is.</summary>
+    internal static float RoadDistance(GeneratedWorld.Grid grid, float x, float z)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        var (qx, qz) = QuadOf(grid, x, z);
+        float x0 = grid.Centre.X - grid.HalfExtent + (qx * GeneratedWorld.MeshMetres), z0 = grid.Centre.Y - grid.HalfExtent + (qz * GeneratedWorld.MeshMetres);
+        float best = float.PositiveInfinity;
+        foreach (var (dx, dz) in Sides)
+        {
+            if (grid.TrackAt(qx, qz, dx, dz))
+            {
+                float d = dx > 0 ? x0 + GeneratedWorld.MeshMetres - x : dx < 0 ? x - x0 : dz > 0 ? z0 + GeneratedWorld.MeshMetres - z : z - z0;
+                best = Math.Min(best, d);
+            }
+        }
+
+        return grid.PlotAt(x, z) is { Crop: GeneratedFarms.Crop.Lane } lane ? Math.Min(best, MathF.Abs(lane.Centre(new Vector2(x, z)))) : best;
+    }
+
+    /// <summary>Recolours an RGB8 map of <paramref name="grid"/>, <paramref name="w"/> pixels a side. It recolours where the
+    /// world lays a ground (<see cref="LaidGround"/>) or draws a track (<see cref="RoadDistance"/>). Each such pixel
+    /// scales by the laid colour over the tile ground's mean, so the picture's grain and shade stay. A picture's colour
+    /// is its mean in <paramref name="means"/>, a yard's and a track's the profile's map colours; a ground missing there
+    /// is left.</summary>
+    internal static void Lay(byte[] px, int w, GeneratedWorld.Grid grid, IReadOnlyDictionary<string, Color> means)
+    {
+        ArgumentNullException.ThrowIfNull(px);
+        ArgumentNullException.ThrowIfNull(grid);
+        ArgumentNullException.ThrowIfNull(means);
+        var files = GroundFiles(grid.Profile);
+        var map = grid.Profile.Map;
+        var yard = new Color(map.YardColour[0], map.YardColour[1], map.YardColour[2]);
+        var road = new Color(map.RoadColour[0], map.RoadColour[1], map.RoadColour[2]);
+        var extent = ExtentOf(grid);
+        float pixel = extent.Size.X / w, half = Math.Max(0.5f * grid.Profile.Roads.Width, 0.5f * pixel);
+
+        // A quad that holds no plot, outline, run-in, scour or track lays one ground over all of it, read once at its middle.
+        int n = grid.Quads;
+        var state = new byte[n * n];
+        var once = new string?[n * n];
+        for (int y = 0; y < w; y++)
+        {
+            float z = extent.Position.Y + ((y + 0.5f) * pixel);
+            for (int x = 0; x < w; x++)
+            {
+                float wx = extent.Position.X + ((x + 0.5f) * pixel);
+                var (qx, qz) = QuadOf(grid, wx, z);
+                qx = Math.Clamp(qx, 0, n - 1);
+                qz = Math.Clamp(qz, 0, n - 1);
+                int q = (qz * n) + qx;
+                if (state[q] == 0)
+                {
+                    state[q] = Mixed(grid, qx, qz) ? (byte)2 : (byte)1;
+                    once[q] = state[q] == 1 ? LaidGround(grid, extent.Position.X + ((qx + 0.5f) * GeneratedWorld.MeshMetres), extent.Position.Y + ((qz + 0.5f) * GeneratedWorld.MeshMetres)) : null;
+                }
+
+                string? laid = state[q] == 1 ? once[q] : LaidGround(grid, wx, z);
+                float cover = state[q] == 1 ? 0f : Math.Clamp(1f + ((half - RoadDistance(grid, wx, z)) / pixel), 0f, 1f);
+                int slot = grid.TileGroundAt(qx, qz) switch
+                {
+                    GeneratedWorld.Ground.Sand => 0,
+                    GeneratedWorld.Ground.Scrub => 1,
+                    GeneratedWorld.Ground.Rock => 2,
+                    GeneratedWorld.Ground.Paved => PavedSlot,
+                    _ => -1,
+                };
+                if ((laid == null && cover <= 0f) || slot < 0 || !means.TryGetValue(files[slot], out var from))
+                {
+                    continue;
+                }
+
+                var to = laid == YardKey ? yard : laid != null && means.TryGetValue(laid, out var mean) ? mean : from;
+                to = to.Lerp(road, cover);
+                int k = ((y * w) + x) * 3;
+                px[k] = Scale(px[k], to.R, from.R);
+                px[k + 1] = Scale(px[k + 1], to.G, from.G);
+                px[k + 2] = Scale(px[k + 2], to.B, from.B);
+            }
+        }
+    }
+
+    /// <summary>A ground picture's mean colour, each pixel weighted by its alpha, so an edge strip reads as what it
+    /// paints. Null for bytes that do not decode or are wholly clear.</summary>
+    internal static Color? MeanOf(byte[]? png)
+    {
+        if (png == null || PngImage.Decode(png) is not { } image)
+        {
+            return null;
+        }
+
+        double r = 0, g = 0, b = 0, a = 0;
+        var rgba = image.Rgba;
+        for (int k = 0; k < rgba.Length; k += 4)
+        {
+            double alpha = rgba[k + 3];
+            r += rgba[k] * alpha;
+            g += rgba[k + 1] * alpha;
+            b += rgba[k + 2] * alpha;
+            a += alpha;
+        }
+
+        return a > 0 ? new Color((float)(r / a / 255), (float)(g / a / 255), (float)(b / a / 255)) : null;
     }
 
     private static string TileFile(string root, string key) => Path.Combine(root, $"tile_{key}.png");
@@ -619,6 +784,27 @@ public static class GeneratedMap
 
         map.SetData(w, w, false, Image.Format.Rgb8, px);
     }
+
+    private static byte Scale(byte value, float to, float from) => (byte)Math.Clamp(value * to / Math.Max(from, 1f / 255f), 0f, 255f);
+
+    // Whether a quad's laid ground or track can vary across it, so its pixels are read one by one.
+    private static bool Mixed(GeneratedWorld.Grid grid, int qx, int qz) =>
+        grid.PlotsOn(qx, qz) != null || grid.Outline(qx, qz) != null || grid.GravelAt(qx, qz) || grid.RunIn(qx, qz) != null
+        || (grid.Drought && grid.FieldAt(qx, qz) != GeneratedWorld.Field.None) || Sides.Any(s => grid.TrackAt(qx, qz, s.Dx, s.Dz));
+    private static (int Qx, int Qz) QuadOf(GeneratedWorld.Grid grid, float x, float z) =>
+        ((int)MathF.Floor((x - grid.Centre.X + grid.HalfExtent) / GeneratedWorld.MeshMetres), (int)MathF.Floor((z - grid.Centre.Y + grid.HalfExtent) / GeneratedWorld.MeshMetres));
+
+    private static string? FieldGround(BiomeProfile.GroundNames g, GeneratedWorld.Field field) => field switch
+    {
+        GeneratedWorld.Field.WheatRipe => g.WheatRipe?.Texture,
+        GeneratedWorld.Field.WheatYoung => g.WheatYoung?.Texture,
+        GeneratedWorld.Field.Fallow => g.Fallow?.Texture,
+        GeneratedWorld.Field.Stubble => g.Stubble?.Texture,
+        GeneratedWorld.Field.Corn => g.Corn?.Texture,
+        GeneratedWorld.Field.Hay => g.Hay?.Texture,
+        _ => null,
+    };
+
     private static Rect2 ExtentOf(Vector2 centre)
     {
         float side = GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunkMetres;
