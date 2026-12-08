@@ -49,6 +49,9 @@ public sealed class CaptureDirector
     private int _poseIndex;
     private float? _baseFov;
 
+    // A glide row's start (the row before it) and its frame count, null while the row stands still.
+    private (ShotPose From, int Frames)? _glide;
+
     public CaptureDirector(SessionSpec spec)
     {
         _pendingShot = spec.Probes.ScreenshotPath;
@@ -65,6 +68,8 @@ public sealed class CaptureDirector
                 _poses = new List<ShotPose>();
             }
             Log.Info("core", $"poses: {_poses.Count} from {posesPath} into {_pendingShot}");
+            if (_poses.Count > 0 && _poses[0].Frames is { } first)
+                _shotDelay = first;
         }
     }
 
@@ -214,7 +219,9 @@ public sealed class CaptureDirector
             {
                 name = name.Replace(bad, '_');
             }
-            poses.Add(new ShotPose(name, eye, dir, Num("fov")));
+            int? frames = Num("frames") is { } f && f >= 1f ? (int)f : null;
+            string glide = Cell("glide").ToLowerInvariant();
+            poses.Add(new ShotPose(name, eye, dir, Num("fov"), frames, glide is "1" or "true" or "yes"));
         }
 
         return poses;
@@ -292,6 +299,14 @@ public sealed class CaptureDirector
                 PlacePose(camera, freecam);
             }
         }
+        if (_glide is { } glide)
+        {
+            // The frame before the save stands on the row's own pose: the saved image is the previous render.
+            int elapsed = glide.Frames - _shotDelay + 1;
+            float t = glide.Frames > 2 ? Mathf.Min(1f, elapsed / (float)(glide.Frames - 1)) : 1f;
+            var to = _poses![_poseIndex];
+            Stand(camera, freecam, glide.From.Eye.Lerp(to.Eye, t), glide.From.Direction.Normalized().Lerp(to.Direction.Normalized(), t));
+        }
         // --frames=N is a SIM coordinate, not a wall-clock delay: this decrement must run exactly
         // once per _Process call, here and nowhere else, or a golden lands on a different sim frame.
         if (--_shotDelay > 0)
@@ -340,9 +355,9 @@ public sealed class CaptureDirector
         TextureDropIn.CountShot(img, path);
         if (_poses != null && ++_poseIndex < _poses.Count)
         {
-            // Each pose waits the same --frames as the first, so a pose's frame is fixed under --det.
+            // Each pose waits its row's frames or --frames, so a pose's frame is fixed under --det.
+            _shotDelay = _poses[_poseIndex].Frames ?? spec.Probes.ScreenshotFrames;
             PlacePose(camera, freecam);
-            _shotDelay = spec.Probes.ScreenshotFrames;
             return;
         }
         if (_poses != null || ++_shotIndex >= spec.Probes.ScreenshotShots)
@@ -485,6 +500,18 @@ public sealed class CaptureDirector
         return Path.Combine(dir, $"{stem}_{index:D2}{ext}");
     }
 
+    private static void Stand(Camera3D camera, SpectatorCamera? freecam, Vector3 eye, Vector3 direction)
+    {
+        if (freecam != null)
+        {
+            freecam.LookFrom(eye, eye + direction);
+        }
+        else
+        {
+            camera.LookAtFromPosition(eye, eye + direction);
+        }
+    }
+
     // Rotate the burst camera a hair around the framed point each --shots frame so
     // coplanar surfaces re-decide the depth test and z-fighting flicker surfaces across the
     // sequence (a dead-still camera can render bit-identical frames). The eye micro-orbits
@@ -529,20 +556,17 @@ public sealed class CaptureDirector
         var pose = _poses![_poseIndex];
         _baseFov ??= camera.Fov;
         camera.Fov = pose.Fov ?? _baseFov.Value;
-        if (freecam != null)
-        {
-            freecam.LookFrom(pose.Eye, pose.Eye + pose.Direction);
-        }
-        else
-        {
-            camera.LookAtFromPosition(pose.Eye, pose.Eye + pose.Direction);
-        }
-        Log.Info("core", $"pose {_poseIndex + 1}/{_poses.Count} {pose.Name}: --pos=\"{Vec3Arg(pose.Eye)}\" --direction=\"{DirArg(pose.Direction.Normalized())}\"");
+        // A glide flies from the row before over its frames, so the camera moves as in flight (#384).
+        _glide = pose.Glide && _poseIndex > 0 ? (_poses[_poseIndex - 1], _shotDelay) : null;
+        if (_glide == null)
+            Stand(camera, freecam, pose.Eye, pose.Direction);
+        Log.Info("core", $"pose {_poseIndex + 1}/{_poses.Count} {pose.Name}: --pos=\"{Vec3Arg(pose.Eye)}\" --direction=\"{DirArg(pose.Direction.Normalized())}\"{(_glide != null ? $" glide={_shotDelay}" : "")}");
     }
 
     /// <summary>One <c>--poses=</c> row: the PNG's name, the eye, the view direction and the
-    /// vertical angle (null for the camera's own).</summary>
-    public readonly record struct ShotPose(string Name, Vector3 Eye, Vector3 Direction, float? Fov);
+    /// vertical angle (null for the camera's own). Frames is its wait (null for <c>--frames</c>), and
+    /// Glide moves the camera there from the row before.</summary>
+    public readonly record struct ShotPose(string Name, Vector3 Eye, Vector3 Direction, float? Fov, int? Frames = null, bool Glide = false);
 
     /// <summary>One pane at the F11 press: its camera's eye, forward and vertical angle, and the
     /// aircraft it flies (null for none).</summary>

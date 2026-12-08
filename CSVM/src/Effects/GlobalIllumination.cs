@@ -49,7 +49,9 @@ internal static class GlobalIllumination
         env.SdfgiMinCellSize = on ? MinCellSizeM : fresh.SdfgiMinCellSize;
         // Flat worlds: half the vertical resolution buys horizontal reach.
         env.SdfgiYScale = on ? Godot.Environment.SdfgiyScale.Scale50Percent : fresh.SdfgiYScale;
-        env.SdfgiUseOcclusion = on || fresh.SdfgiUseOcclusion;
+        // ⚠ Keep occlusion off. In an exported build it paints straight-edged dark squares on the sea once
+        // the cascades scroll (#384). The editor build draws none, so only an export shows them.
+        env.SdfgiUseOcclusion = false;
         env.SdfgiReadSkyLight = on || fresh.SdfgiReadSkyLight;
         env.SdfgiBounceFeedback = on ? BounceFeedback : fresh.SdfgiBounceFeedback;
         env.SdfgiEnergy = on ? Energy : fresh.SdfgiEnergy;
