@@ -158,6 +158,10 @@ public sealed record MissionSpec
 
     public required ulong Seed { get; init; }
 
+    /// <summary>The chapter world the sortie flies, whose hulls the briefing's engine goal reads. Null on a generated stage,
+    /// whose borrowed hulls pool their engines, and on a hand-built spec. The generator sets it from the contract.</summary>
+    public string? ChapterWorld { get; init; }
+
     /// <summary>The area's centre: the route's centre on a patrol and a bounty, the target cluster's on
     /// a strike. On a duel it is midway between the captain and the ace. On a client defence, an escort,
     /// an assault and a cargo raid it is the hull's record position.</summary>

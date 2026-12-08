@@ -279,6 +279,7 @@ public static class SuiteCatalog
         "career-orders",
         "career-overland",
         "career-placement-spawns",
+        "career-raid-engines",
         "career-recon",
         "career-relaunch",
         "career-rescue",

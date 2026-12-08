@@ -185,6 +185,24 @@ public class CareerCargoRaidTests
         Assert.Equal((spec.EnemyZeppelin!.Value.Position.X, spec.EnemyZeppelin.Value.Position.Z), CareerSortieDraft.Marks(spec)[0]);
     }
 
+    // C2's cargozep2 pools none of its 14 engines, so its raid briefs the escort and the boarding alone.
+    // So does C5's cargozep3. C3's cargozep1, whose engines can die, still briefs the engine kill, as does cargozep2 rebuilt
+    // over a generated stage, where its engines pool.
+    [Fact]
+    public void ATransportWithNoEngineThatCanDie_IsBriefedOnItsEscortAlone()
+    {
+        MissionSpec Raid(string node, string mission, string chapter) =>
+            MissionGenerator.Generate(Contract(3, 11, chapter), Catalogue(Site(node, mission)), 1)!;
+        string First(MissionSpec spec) => CareerBriefing.Lines(spec)[0];
+
+        string c2 = First(Raid("cargozep2", "M05", "C2"));
+        _out.WriteLine(c2);
+        Assert.Equal("Cargo raid, threat 3 of 5: the cargozep2 carries cargo. Shoot down its escort until it strikes, then board it from astern. Bring it down and the cargo is lost.", c2);
+        Assert.DoesNotContain("engine", First(Raid("cargozep3", "M03", "C5")));
+        Assert.Contains("Kill its engines, or its escort and half its engines", First(Raid("cargozep1", "M01", "C3")));
+        Assert.Contains("Kill its engines, or its escort and half its engines", First(Raid("cargozep2", "M05", "C2") with { ChapterWorld = null }));
+    }
+
     // The provisional call per world: C2's and C5's enemy cargo hulls and C3's unauthored one. C5's is M03's cargozep3 at
     // 250 m (G65). A world with none or only an ally's (C4) flies multiplayer1zep. Each flies a chapter net.
     [ExtractedDataTheory]

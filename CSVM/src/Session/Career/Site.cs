@@ -100,9 +100,6 @@ internal sealed class Site
     // #433: a hull without the crane is boarded at its cargo bay.
     private Node3D? _hookpoint;
     private Node3D? _bay;
-
-    // #433: the prize's engines that can die. A record engine with no pool (C2's cargozep2) cannot.
-    private int _engines;
     private DockingRun? _docking;
     private bool _boardingMarked;
 
@@ -148,6 +145,10 @@ internal sealed class Site
 
     /// <summary>Whether the prize has struck its colours (B13).</summary>
     internal bool Surrendered => _surrendered;
+
+    /// <summary>The prize's engines that can die, null until <see cref="FindPrize"/> finds its hull. A record engine with no
+    /// pool (C2's cargozep2) cannot, and a prize of none is marked with no engine goal.</summary>
+    internal int? PrizeEngines { get; private set; }
 
     /// <summary>How many of the mission's waypoints the gang has reached, in order; a guest's is its host's word.</summary>
     internal int Reached { get; private set; }
@@ -358,6 +359,9 @@ internal sealed class Site
 
         // The campaign's own labels for both hooks (targets.zrd): C3/M01's pzhookpoint and C4/M03's cargo crane read "Dock".
         string dock = messages.Get(DockLabel);
+
+        // A prize with no engine that can die strikes on its escort alone, so it is marked with no action.
+        bool engineGoal = PrizeEngines != 0;
         return new ObjectiveSites(messages, MissionTargets.Objectives(keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : key == prize ? _target : null)
         {
             Sides = key => dumps.TryGetValue(key, out var t)
@@ -367,7 +371,7 @@ internal sealed class Site
                     : key == BoardingSite && Dock is { } point
                         ? new SiteSide(AimAssist.PlayerTeam, messages.Get(_hookpoint != null ? "MSG_TRGT_CARGO_CRANE" : BayLabel), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: OpenToBoard, At: point.GlobalPosition)
                         : key == prize && _target != null
-                            ? new SiteSide(InstantActionRuntime.EnemyTeam, messages.Get(_director.CargoRaid ? TransportLabel : PrizeLabel), "", messages.Get(DisableLabel), CategoryId.None, TargetRef.CategoryOf(DisableLabel),
+                            ? new SiteSide(InstantActionRuntime.EnemyTeam, messages.Get(_director.CargoRaid ? TransportLabel : PrizeLabel), "", engineGoal ? messages.Get(DisableLabel) : "", CategoryId.None, engineGoal ? TargetRef.CategoryOf(DisableLabel) : CategoryId.None,
                                 Shown: !_surrendered && Zeppelins?.IsDead(prize) != true)
                             : key == CareerDirector.ExitSite
                                 ? new SiteSide(AimAssist.PlayerTeam, "Way Out", messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel), CategoryId.None,
@@ -458,15 +462,13 @@ internal sealed class Site
             return;
         }
 
-        var parts = new List<HullPart>();
-        Zeppelins.CollectHullParts(Enumerable.Range(0, Zeppelins.LiveCount).FirstOrDefault(i => Zeppelins.NodeAt(i) == _director.EnemyHull.Node), parts);
-        _engines = parts.Count(p => p.Kind == HullPartKind.Engine);
+        int engines = PrizeEngines ?? 0;
         string job = CareerBriefing.Title(_director.Contract.Job).ToLowerInvariant();
 
         // B11: C3's cargozep1 record is deactivated, out of the world until a mission script wakes it.
         bool woken = Zeppelins.Wake(_director.EnemyHull.Node);
         int guns = Zeppelins.WakeTurrets(_director.EnemyHull.Node, "the " + job);
-        Log.Info("core", $"career: {job} on {_director.EnemyHull.Node}{(woken ? " (woken)" : "")}, {guns} gun(s) woken, its broadside waits for the flight within {_director.EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {_director.EnemyHull.NumHealthyRequired} of {_director.EnemyHull.Healthy.Count} gas bags) or when boarded, struck on its {_director.EnemyHull.Engines.Count} engines dead or its escort down with {Math.Ceiling(_engines * CareerTunes.Default.SurrenderEngineShare)} of its {_engines} pooled engines");
+        Log.Info("core", $"career: {job} on {_director.EnemyHull.Node}{(woken ? " (woken)" : "")}, {guns} gun(s) woken, its broadside waits for the flight within {_director.EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {_director.EnemyHull.NumHealthyRequired} of {_director.EnemyHull.Healthy.Count} gas bags) or when boarded, struck on its {_director.EnemyHull.Engines.Count} engines dead or its escort down with {Math.Ceiling(engines * CareerTunes.Default.SurrenderEngineShare)} of its {engines} pooled engines");
     }
 
     /// <summary>Poses <paramref name="hull"/>, borrowed from <paramref name="site"/>'s mission, which IA1 never loads, on every
@@ -515,6 +517,7 @@ internal sealed class Site
         _target = hull;
         _hookpoint = world.FindNodes(HookPoint, hull).FirstOrDefault();
         _bay = _hookpoint == null ? world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault() : null;
+        PrizeEngines = _director.EnemyHull is { } def ? Zeppelins.PooledEngines(def.Node) : null;
     }
 
     /// <summary>Wakes the deactivated record of <paramref name="hull"/>, named <paramref name="node"/>, on a co-op guest, at the
@@ -645,7 +648,7 @@ internal sealed class Site
             // An engine with no pool never dies, so it counts neither dead nor among those the share asks for.
             var motion = Zeppelins.MotionFor(prize.Node);
             int dead = (motion?.TotalEngines ?? 0) - (motion?.AliveEngines ?? 0);
-            int total = _engines;
+            int total = PrizeEngines ?? 0;
             if (Boarding.Surrenders(engines, dead, total, _director.Opposition.Enemies.Count, down, tunes))
             {
                 _surrendered = Zeppelins.Surrender(prize.Node);

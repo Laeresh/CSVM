@@ -1250,7 +1250,8 @@ internal static class CareerSuites
         + "crates and jails the crew and keeps no zeppelin. A second flight brings the transport down on its gas bags, which ends "
         + "the raid with the primary unmet and nothing taken. A third flies C2's raid: M05's cargozep2 stands posed by M05's resets "
         + "with no burnt or broken part shown and M05's hanging pods hidden, its escort down strikes it (none of its engines carries a "
-        + "pool, so the engine share #433 asks for is none) and the captain boards on its crane through the same film. "
+        + "pool, so the engine share #433 asks for is none, and it is marked 'Cargo Zeppelin' with no action and briefed on its escort "
+        + "alone while C3's still names its engines) and the captain boards on its crane through the same film. "
         + "Both transports are photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
         + "camera1 on its own script under the transport, the captain's hook out on the crane and retracted after, and the marker "
         + "reads the campaign's own 'Cargo Crane' / 'Dock' (#432). C3's raid launches from the gang's zeppelin and C2's flies far from it")]
@@ -1262,6 +1263,26 @@ internal static class CareerSuites
         FlySortie(ctx, RaidSeed, DestroyTheTransport);
         ctx.RequireData(ctx.ChapterGamez(RaidWorld), $"{RaidWorld}'s world");
         FlySortie(ctx, RaidSeed, PhotographTransport, OnWorld(RaidWorld, JobType.CargoRaid, RaidSeed), RaidWorld);
+    }
+
+    [Suite("career-raid-engines",
+        "every world's cargo raid transport, flown at --career-seed=1: the briefing, written before the world is built, names the "
+        + "engine goal exactly where the built hull pools an engine (ZeppelinRuntime.PooledEngines), which pins CareerBriefing's "
+        + "table of hulls with none (C2's cargozep2, C5's cargozep3). On C3 the escort down alone holds M01's cargozep1's colours, "
+        + "and half its pooled engines dead with it strikes them; on C5 the escort down alone strikes M03's cargozep3. A generated "
+        + "plains raid's cargozep2, rebuilt with its engines pooled, keeps the engine goal")]
+    internal static void CareerRaidEngines(TestContext ctx)
+    {
+        foreach (string chapter in Worlds)
+        {
+            ctx.RequireData(ctx.ChapterGamez(chapter), $"{chapter}'s world");
+            bool strike = chapter is "C3" or "C5";
+            FlySortie(ctx, WorldSeed, (c, s, career, captain) => RaidEngines(c, s, career, captain, strike), OnWorld(chapter, JobType.CargoRaid, WorldSeed), chapter);
+        }
+
+        // A generated plains stage borrows C2 and its cargozep2.
+        var plains = LowHullSorties[^1];
+        FlySortie(ctx, plains.Seed, (c, s, career, captain) => RaidEngines(c, s, career, captain, strike: false), Flying(plains), plains.Chapter);
     }
 
     [Suite("career-zeppelin-heights",
@@ -6061,16 +6082,93 @@ internal static class CareerSuites
     }
 
     // #433: the prize marked for the captain before it strikes, an objective on the enemy team, labelled as the campaign labels it.
-    private static void PrizeMarked(TestContext ctx, FlightController captain, string node, Node3D hull, string label)
+    // A prize with no engine that can die carries no action.
+    private static void PrizeMarked(TestContext ctx, FlightController captain, string node, Node3D hull, string label, bool engineGoal = true)
     {
         var feed = new List<AimCandidate>();
         captain.Targeting.Objectives?.Invoke(feed);
         var mark = feed.FirstOrDefault(c => c.Source is ObjectiveSite s && s.Node == node);
         var messages = ctx.Data.Messages;
+        string? action = engineGoal ? messages.Get("MSG_OBJ_DISABLEENG") : null;
         ctx.Check(mark.Source is ObjectiveSite { Objective: true, Side: { } side } site && mark.Live && mark.Team == InstantActionRuntime.EnemyTeam
-                && side.Name == messages.Get(label) && site.CategoryFor(captain.Team) == messages.Get("MSG_OBJ_DISABLEENG")
+                && side.Name == messages.Get(label) && site.CategoryFor(captain.Team) == action
                 && site.Position.DistanceTo(hull.GlobalPosition) < 150f,
-            $"the prize {node} is marked for the captain as '{messages.Get(label)}' / '{messages.Get("MSG_OBJ_DISABLEENG")}' (marked {(mark.Source is ObjectiveSite m ? Log.Format($"'{m.Side?.Name}' / '{m.CategoryFor(captain.Team)}' {m.Position.DistanceTo(hull.GlobalPosition):0} m off the hull, live {mark.Live}, team {mark.Team}") : "nowhere")})");
+            $"the prize {node} is marked for the captain as '{messages.Get(label)}' / '{action}' (marked {(mark.Source is ObjectiveSite m ? Log.Format($"'{m.Side?.Name}' / '{m.CategoryFor(captain.Team)}' {m.Position.DistanceTo(hull.GlobalPosition):0} m off the hull, live {mark.Live}, team {mark.Team}") : "nowhere")})");
+    }
+
+    // Every escort crashed, the reserve too as it takes off when the first wave falls. Answers the planes downed.
+    private static HashSet<FlightController> DownTheEscort(GameSession session, CareerDirector career, FlightController captain)
+    {
+        var downed = new HashSet<FlightController>();
+        for (int i = 0; i < 60 && downed.Count < career.Opposition.Enemies.Count; i++)
+        {
+            foreach (var escort in career.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert && downed.Add(a)).ToList())
+            {
+                escort.DebugForceCrash(captain.PlayerIndex);
+            }
+
+            StepLive(session);
+        }
+
+        return downed;
+    }
+
+    // One world's raid transport: the briefing's engine goal matches the built hull's pooled engines. With strike set, a hull
+    // pooling none strikes on its escort alone; one with pooled engines holds until half of them die too.
+    private static void RaidEngines(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, bool strike)
+    {
+        string chapter = session.Spec.World.Chapter;
+        if (!career.CargoRaid || career.EnemyHull is not { } def || session.ZeppelinHulls is not { } hulls || session.WorldRuntime is not { } world)
+        {
+            ctx.Check(false, $"{chapter}'s sortie is a cargo raid with its transport built ({career.Mission.Job}, record read {career.EnemyHull != null})");
+            return;
+        }
+
+        int? pooled = hulls.PooledEngines(def.Node);
+        bool goal = CareerBriefing.EngineGoal(career.Mission);
+        ctx.Note($"{chapter}'s raid transport {def.Node}: {pooled} of {def.Engines.Count} record engines pooled, engine goal {goal}");
+        ctx.Check(pooled is { } n && (n > 0) == goal && career.Site.PrizeEngines == n,
+            $"{chapter}'s {def.Node}: {pooled} of its {def.Engines.Count} record engines pooled (the site counts {career.Site.PrizeEngines}), briefed {(goal ? "with" : "without")} the engine goal");
+        if (!strike || pooled is not { } count)
+        {
+            return;
+        }
+
+        int index = Enumerable.Range(0, hulls.LiveCount).First(i => hulls.NodeAt(i) == def.Node);
+        var parts = new List<HullPart>();
+        hulls.CollectHullParts(index, parts);
+        var engines = parts.Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        var downed = DownTheEscort(session, career, captain);
+        FlyLive(session, 0.5f);
+        if (count == 0)
+        {
+            ctx.Check(hulls.IsSurrendered(def.Node), $"{chapter}'s {def.Node}, pooling no engine, strikes on its escort of {downed.Count} down alone (struck {hulls.IsSurrendered(def.Node)})");
+            return;
+        }
+
+        bool held = !hulls.IsSurrendered(def.Node);
+        int half = (int)Math.Ceiling(count * CareerTunes.Default.SurrenderEngineShare);
+        foreach (var engine in engines.Take(half))
+        {
+            world.DamageAt(engine.Anchor, engine.MaxHealth * 10f, captain.PlayerIndex);
+        }
+
+        for (int i = 0; i < 30 && !hulls.IsSurrendered(def.Node); i++)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(held && downed.Count == career.Opposition.Enemies.Count && engines.Count == pooled && hulls.IsSurrendered(def.Node),
+            $"{chapter}'s {def.Node}: its escort of {downed.Count} of {career.Opposition.Enemies.Count} down alone {(held ? "holds" : "strikes")} its colours, and {half} of its {engines.Count} live engine pool(s) dead with it {(hulls.IsSurrendered(def.Node) ? "strike" : "hold")} them");
+    }
+
+    // The raid's briefing as the page and the log show it, written before the world was built.
+    private static void RaidBriefed(TestContext ctx, CareerDirector career, string node, bool engineGoal)
+    {
+        string first = CareerBriefing.Lines(career.Mission)[0];
+        ctx.Check(first.Contains("Kill its engines", StringComparison.Ordinal) == engineGoal && first.Contains("board it from astern", StringComparison.Ordinal)
+                && (engineGoal || !first.Contains("engine", StringComparison.OrdinalIgnoreCase)),
+            $"{node}, {career.Site.PrizeEngines} engine(s) that can die, is briefed {(engineGoal ? "with" : "without")} the engine kill: {first}");
     }
 
     // #431: the captain on the crane docking's approach under the prize's dock, 8 m under it and astern, nose with the hull's or against it.
@@ -6099,6 +6197,7 @@ internal static class CareerSuites
             $"three seconds in, the transport has flown {moved:0.0} m along its {hulls.MotionFor(def.Node)?.Follower.Net.Name} route");
         PhotographTarget(ctx, session, host, escort[0], "career-cargo-raid");
         PrizeMarked(ctx, captain, def.Node, host, "MSG_TRGT_CARGO_ZEP");
+        RaidBriefed(ctx, career, def.Node, engineGoal: true);
 
         foreach (var engine in parts.Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
         {
@@ -6245,6 +6344,8 @@ internal static class CareerSuites
         var whole = world.FindNodes("panels", host);
         ctx.Check(burnt.Count == 0 && whole.Count > 0 && whole.All(n => n.IsVisibleInTree()),
             $"{RaidWorld}'s {def.Node} stands whole: {whole.Count(n => n.IsVisibleInTree())} of {whole.Count} panel sets shown, burnt or broken parts shown: {(burnt.Count == 0 ? "none" : string.Join(", ", burnt))}");
+        PrizeMarked(ctx, captain, def.Node, host, "MSG_TRGT_CARGO_ZEP", engineGoal: false);
+        RaidBriefed(ctx, career, def.Node, engineGoal: false);
 
         var at = host.GlobalPosition;
         var side = host.GlobalTransform.Basis.X.Normalized();
@@ -6271,17 +6372,7 @@ internal static class CareerSuites
             Shoot("transport-hook", tip + (side * 25f) + (Vector3.Down * 12f) + (host.GlobalTransform.Basis.Z.Normalized() * 25f), tip);
         }
 
-        // The reserve takes off as the first wave falls, and the transport strikes only with every escort down.
-        var downed = new HashSet<FlightController>();
-        for (int i = 0; i < 60 && downed.Count < career.Opposition.Enemies.Count; i++)
-        {
-            foreach (var escort in career.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert && downed.Add(a)).ToList())
-            {
-                escort.DebugForceCrash(captain.PlayerIndex);
-            }
-
-            StepLive(session);
-        }
+        var downed = DownTheEscort(session, career, captain);
 
         // #433: the escort down strikes it only once half its engines that can die are dead too. M05's cargozep2
         // pools none of its engines, so its escort alone strikes it.

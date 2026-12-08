@@ -1329,6 +1329,7 @@ public static class MissionGenerator
             Job = contract.Job,
             Threat = contract.Threat,
             Seed = contract.Seed,
+            ChapterWorld = contract.Generated == null ? contract.Chapter : null,
             Centre = centre,
             PlayerStart = start,
             PlayerHeadingDeg = heading,

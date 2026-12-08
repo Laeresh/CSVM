@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
@@ -201,6 +202,9 @@ public sealed partial class ZeppelinRuntime : Node
 
     /// <summary>Whether this zeppelin's last engine has died, <see cref="ZeppelinEnginesDisabled"/> (false for an unknown node).</summary>
     public bool EnginesDead(string node) => Find(node)?.EnginesDisabled ?? false;
+
+    /// <summary>How many of this zeppelin's record engines carry a damage pool and so can die, dormant or not; null for an unknown node.</summary>
+    public int? PooledEngines(string node) => Find(node)?.EngineZones.Values.Count(inst => inst != null);
 
     /// <summary>Whether every record-authored cannon of this zeppelin is destroyed; false for an unknown
     /// node or one with no cannon pooled.</summary>
