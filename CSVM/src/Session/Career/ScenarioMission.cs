@@ -19,7 +19,7 @@ public static class ScenarioMission
     /// <summary><paramref name="spec"/>, generated for <paramref name="scenario"/>'s job, flying the scenario. Placed here, its <see cref="Placed"/>
     /// markers move the start and the area, and <see cref="Arrive"/> then lays its waves on their legs and entries. Its enemy flights, if any, replace the
     /// generated enemies but an ace's, that too when a flight marked ace leads with its own (<see cref="MissionSpec.Ace"/>). Wave 1 rings the centre (or
-    /// the enemy hull); each later wave is a reserve stage joining on the trigger counted from the wave before. A patrol's every wave is a primary after its
+    /// the enemy hull), each later wave a reserve stage joining on its <see cref="Scenario.Waves"/> trigger, else the scenario's. A patrol's every wave is a primary after its
     /// waypoints, an exhibition's first; every other job keeps its generated objectives. Its zeppelins and allies take the career's hulls and support flight
     /// (<see cref="Hulls"/>, <see cref="Allied"/>); a generated scenario with no flight, a preset's duel, is <paramref name="spec"/> itself.</summary>
     public static MissionSpec Fly(MissionSpec spec, Scenario scenario, CareerTunes tunes, SiteCatalogue? catalogue = null)
@@ -72,6 +72,7 @@ public static class ScenarioMission
             Objectives = waves == null ? spec.Objectives : spec.Objectives.Where(o => o.Kind == ObjectiveKind.ReachWaypoint).Concat(waves).ToList(),
             ReserveTrigger = scenario.LaterWavesJoinWhen,
             ReserveDelaySeconds = scenario.DelaySeconds ?? spec.ReserveDelaySeconds,
+            StageJoins = scenario.Waves is { Count: > 0 } ? StageJoins(scenario) : spec.StageJoins,
             Spent = enemies.Sum(e => e.Value) + (spec.EnemyZeppelin != null ? tunes.ZeppelinHullValue : 0),
         };
         // After Arrive, which clears the generator's routes off the planes it places: each plane of a flight patrols its ring or net.
@@ -154,6 +155,14 @@ public static class ScenarioMission
                 f.Skill == null ? f.Stats : null, ReferenceEquals(f, ace) && k == 0, f.AceName, f.Net, (float)(f.Ring ?? Scenario.DefaultRing),
                 patrols ? f.Engage ?? Scenario.DefaultEngage : 0f, patrols ? f.Leash ?? Scenario.DefaultLeash : 0f);
         }));
+    }
+
+    // Each reserve stage's own trigger, by the stage its wave flies as (Flights), its counted wave as a stage too.
+    private static List<StageJoin?> StageJoins(Scenario scenario)
+    {
+        var later = scenario.Enemies.Select(f => f.Wave).Where(w => w > 1).Distinct().Order().ToList();
+        return later.Select(w => scenario.Waves?.FirstOrDefault(v => v.Wave == w) is { } v
+            ? new StageJoin(v.JoinWhen, v.DelaySeconds ?? 0, v.AfterWave is { } a && a > 1 ? later.IndexOf(a) : -1) : null).ToList();
     }
 
     // A plane's stock airframe: its own, or a loaded plane mod's parent, which Scenario.Read checked it flies as. A mod the session has

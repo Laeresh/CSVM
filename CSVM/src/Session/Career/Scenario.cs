@@ -43,13 +43,17 @@ public sealed record ScenarioMarker(ScenarioMarkerKind Kind, double X, double Z,
 public sealed record ScenarioZeppelin(string? Type, (double X, double Z)? At);
 
 /// <summary>One flight of a scenario, which may name its ace: a count of planes of a stock airframe by its Instant Action name.
-/// The militia is who they fly for, null for none, and the wave is 1 to 4. The pilots rate by a tier or by
+/// The militia is who they fly for, null for none, and the wave is 1 to <see cref="Scenario.MaxWave"/>. The pilots rate by a tier or by
 /// <see cref="Stats"/>, never both; a rating the vector leaves null is the airframe's own.
 /// A hostile flight patrols a <see cref="Ring"/> of that radius (null <see cref="Scenario.DefaultRing"/>, 0 none), or the world net its
 /// <see cref="Net"/> names. A plane rings its spawn point, a later wave with no entry marker the centre it flies in to. A patrolling flight engages once the
 /// gang comes within <see cref="Engage"/> of its patrol and turns back past <see cref="Leash"/> (null the defaults).</summary>
 public sealed record ScenarioFlight(string Plane, int Count, string? Militia, int Wave, SkillTier? Skill, AiSkillVector? Stats, bool Ace = false, string? AceName = null,
     int? Ring = null, string? Net = null, int? Engage = null, int? Leash = null);
+
+/// <summary>A later wave's own trigger, in place of the scenario's <see cref="Scenario.LaterWavesJoinWhen"/>. <see cref="DelaySeconds"/> goes
+/// with <see cref="WaveJoinWhen.TimeElapsed"/> alone, and <see cref="AfterWave"/>, the wave counted, with a half- or all-down alone.</summary>
+public sealed record ScenarioWave(int Wave, WaveJoinWhen JoinWhen, int? DelaySeconds = null, int? AfterWave = null);
 
 /// <summary>
 /// An authored mission as a <c>format: 1</c> scenario file holds it: a chapter's ground or a biome at a seed, and the job.
@@ -73,7 +77,8 @@ public sealed record Scenario(
     ScenarioZeppelin? EnemyZeppelin,
     IReadOnlyList<ScenarioFlight> Allies,
     ScenarioZeppelin? AllyZeppelin,
-    ScenarioZeppelin? GangZeppelin)
+    ScenarioZeppelin? GangZeppelin,
+    IReadOnlyList<ScenarioWave>? Waves = null)
 {
     /// <summary>The file format this build reads and writes.</summary>
     public const int Format = 1;
@@ -82,10 +87,10 @@ public sealed record Scenario(
     public const int MaxName = 80, MaxBriefing = 4000, MaxAceName = 60;
 
     /// <summary>The most markers, and the most flights a side.</summary>
-    public const int MaxMarkers = 64, MaxFlights = 16;
+    public const int MaxMarkers = 64, MaxFlights = 32;
 
     /// <summary>The most planes in a flight, and the last wave.</summary>
-    public const int MaxCount = 8, MaxWave = 4;
+    public const int MaxCount = 8, MaxWave = 20;
 
     /// <summary>The longest <see cref="DelaySeconds"/>, and the furthest a position lies from the origin on either axis, in metres.</summary>
     public const int MaxDelaySeconds = 3600, MaxCoordinate = 100_000;
@@ -213,6 +218,26 @@ public sealed record Scenario(
         if (DelaySeconds is { } delay)
         {
             o["enemies"]!["delaySeconds"] = delay;
+        }
+
+        // Written only when set, so a file of the scenario-wide trigger alone reads and writes as it did.
+        if (Waves is { Count: > 0 } waves)
+        {
+            o["enemies"]!["waves"] = new JsonArray(waves.Select(w =>
+            {
+                var j = new JsonObject { ["wave"] = w.Wave, ["joinWhen"] = w.JoinWhen.ToString() };
+                if (w.DelaySeconds is { } d)
+                {
+                    j["delaySeconds"] = d;
+                }
+
+                if (w.AfterWave is { } a)
+                {
+                    j["afterWave"] = a;
+                }
+
+                return (JsonNode)j;
+            }).ToArray());
         }
 
         return o.ToJsonString(Indented);
@@ -368,11 +393,13 @@ public sealed record Scenario(
             var enemies = new List<ScenarioFlight>();
             var trigger = ReserveTrigger.HalfFirstWaveDown;
             int? delay = null;
+            var waves = new List<ScenarioWave>();
             ScenarioZeppelin? enemyZeppelin = null;
             if (Obj(root, "enemies", string.Empty, required: false) is { } en)
             {
-                Keys(en, "enemies", "flights", "laterWavesJoinWhen", "delaySeconds", "zeppelin");
+                Keys(en, "enemies", "flights", "laterWavesJoinWhen", "delaySeconds", "waves", "zeppelin");
                 enemies = Flights(en, "enemies");
+                waves = (List(en, "waves", "enemies", MaxWave - 1) ?? new()).Select((e, i) => WaveJoin(e, $"enemies.waves[{i}]")).ToList();
                 trigger = EnumOf(en, "laterWavesJoinWhen", "enemies", Enum.GetValues<ReserveTrigger>(), t => t.ToString(), required: false, ReserveTrigger.HalfFirstWaveDown);
                 delay = Int(en, "delaySeconds", "enemies", 0, MaxDelaySeconds, required: false);
                 if ((trigger == ReserveTrigger.TimeElapsed) != (delay != null))
@@ -414,7 +441,7 @@ public sealed record Scenario(
             if (known)
             {
                 Markers(markers, job, enemies);
-                Waves(job, enemies, trigger);
+                Waves(job, enemies, trigger, waves);
             }
 
             // The captain alone against the ace (the career's duel seats no wingman).
@@ -435,7 +462,7 @@ public sealed record Scenario(
             }
 
             return new Scenario(name, map, seed, job, briefing, placement, captain, seats, markers, enemies, trigger, delay,
-                enemyZeppelin, allies, allyZeppelin, gangZeppelin);
+                enemyZeppelin, allies, allyZeppelin, gangZeppelin, waves.Count > 0 ? waves : null);
         }
 
         private static string Path(string parent, string key) => parent.Length == 0 ? key : $"{parent}.{key}";
@@ -651,29 +678,105 @@ public sealed record Scenario(
                 kind == ScenarioMarkerKind.Entry ? Int(e, "wave", path, 1, MaxWave, required: false) : null);
         }
 
-        // Wave 2 waits on its own trigger alone, as the generated smuggling run needs. A trigger the job never fires,
-        // or no wave 1, would leave the reserve inert yet counted in the fee.
-        private void Waves(JobType job, IReadOnlyList<ScenarioFlight> enemies, ReserveTrigger trigger)
+        // A later wave joins on its own enemies.waves entry, else on the scenario's trigger counted from the wave before. Wave 2 so
+        // waits on its trigger alone, as the generated smuggling run needs. A trigger the job never fires, no wave 1, or waves waiting on each
+        // other would leave a reserve inert yet counted in the fee.
+        private void Waves(JobType job, IReadOnlyList<ScenarioFlight> enemies, ReserveTrigger trigger, IReadOnlyList<ScenarioWave> own)
         {
-            if (!enemies.Any(f => f.Wave > 1))
+            var flown = enemies.Select(f => f.Wave).ToHashSet();
+            var later = flown.Where(w => w > 1).Order().ToList();
+            for (int i = 0; i < own.Count; i++)
+            {
+                var w = own[i];
+                string path = $"enemies.waves[{i}]";
+                if (!flown.Contains(w.Wave))
+                {
+                    Fault(Path(path, "wave"), $"no enemy flight flies wave {w.Wave}");
+                }
+                else if (own.Take(i).Any(o => o.Wave == w.Wave))
+                {
+                    Fault(path, $"a second trigger for wave {w.Wave}");
+                }
+
+                if (w.AfterWave is { } after && !flown.Contains(after))
+                {
+                    Fault(Path(path, "afterWave"), $"no enemy flight flies wave {after}");
+                }
+
+                Fires(job, w.JoinWhen == WaveJoinWhen.Alert, w.JoinWhen == WaveJoinWhen.FirstTargetDestroyed, Path(path, "joinWhen"));
+            }
+
+            if (later.Count == 0)
             {
                 return;
             }
 
-            if (!enemies.Any(f => f.Wave == 1))
+            if (!flown.Contains(1))
             {
                 Fault("enemies.flights", "a later wave needs a wave 1 before it");
             }
 
-            if (trigger == ReserveTrigger.Alert && job != JobType.Smuggling)
+            if (later.Any(w => own.All(o => o.Wave != w)))
             {
-                Fault("enemies.laterWavesJoinWhen", "only a smuggling run raises an alert");
+                Fires(job, trigger == ReserveTrigger.Alert, trigger == ReserveTrigger.FirstTargetDestroyed, "enemies.laterWavesJoinWhen");
             }
 
-            if (trigger == ReserveTrigger.FirstTargetDestroyed && job != JobType.Strike)
+            // The wave each waits on, 1 for none; a chain longer than the waves never reaches wave 1.
+            int Waits(int w) => own.FirstOrDefault(o => o.Wave == w) is { } o ? o.AfterWave ?? 1 : later.IndexOf(w) > 0 ? later[later.IndexOf(w) - 1] : 1;
+            foreach (int w in later)
             {
-                Fault("enemies.laterWavesJoinWhen", "only a strike has targets to destroy");
+                int at = w;
+                for (int n = 0; n <= later.Count && at > 1; n++)
+                {
+                    at = Waits(at);
+                }
+
+                if (at > 1)
+                {
+                    Fault("enemies.waves", $"wave {w} waits on itself");
+                    break;
+                }
             }
+        }
+
+        private void Fires(JobType job, bool alert, bool target, string path)
+        {
+            if (alert && job != JobType.Smuggling)
+            {
+                Fault(path, "only a smuggling run raises an alert");
+            }
+
+            if (target && job != JobType.Strike)
+            {
+                Fault(path, "only a strike has targets to destroy");
+            }
+        }
+
+        private ScenarioWave WaveJoin(JsonElement e, string path)
+        {
+            if (e.ValueKind != JsonValueKind.Object)
+            {
+                Fault(path, "an object expected");
+                return new ScenarioWave(2, WaveJoinWhen.MissionStart);
+            }
+
+            Keys(e, path, "wave", "joinWhen", "delaySeconds", "afterWave");
+            int wave = Int(e, "wave", path, 2, MaxWave, required: true) ?? 2;
+            var when = EnumOf(e, "joinWhen", path, Enum.GetValues<WaveJoinWhen>(), t => t.ToString(), required: true, WaveJoinWhen.MissionStart);
+            int? delay = Int(e, "delaySeconds", path, 0, MaxDelaySeconds, required: false);
+            int? after = Int(e, "afterWave", path, 1, MaxWave, required: false);
+            if ((when == WaveJoinWhen.TimeElapsed) != (delay != null))
+            {
+                Fault(Path(path, "delaySeconds"), when == WaveJoinWhen.TimeElapsed ? "TimeElapsed needs a delay" : "a delay only goes with TimeElapsed");
+            }
+
+            bool counts = when is WaveJoinWhen.WaveHalfDown or WaveJoinWhen.WaveAllDown;
+            if (counts != (after != null))
+            {
+                Fault(Path(path, "afterWave"), counts ? $"{when} needs the wave it counts" : "a wave to count only goes with WaveHalfDown and WaveAllDown");
+            }
+
+            return new ScenarioWave(wave, when, delay, after);
         }
 
         // Only what the job reads (Reads); one start, one drop, and one entry a wave that some flight flies. A placed strike

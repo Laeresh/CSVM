@@ -62,6 +62,28 @@ public enum ReserveTrigger
     Alert,
 }
 
+/// <summary>What releases one later wave of an authored scenario on its own (<see cref="StageJoin"/>), counted from the mission start.</summary>
+public enum WaveJoinWhen
+{
+    /// <summary>At the mission start.</summary>
+    MissionStart,
+
+    /// <summary>A delay after the mission start.</summary>
+    TimeElapsed,
+
+    /// <summary>Half of another wave is down, once that wave has joined.</summary>
+    WaveHalfDown,
+
+    /// <summary>All of another wave is down, once that wave has joined.</summary>
+    WaveAllDown,
+
+    /// <summary>The first placed ground target is destroyed.</summary>
+    FirstTargetDestroyed,
+
+    /// <summary>A smuggling run's first alert.</summary>
+    Alert,
+}
+
 /// <summary>What an objective asks.</summary>
 public enum ObjectiveKind
 {
@@ -149,6 +171,9 @@ public readonly record struct TargetPlacement(string Prefab, float X, float Z, i
 /// A <see cref="ObjectiveKind.ReachWaypoint"/> names its waypoint's index there.</summary>
 public readonly record struct MissionObjective(ObjectiveKind Kind, bool Primary, EnemyWave Wave = EnemyWave.Initial, int Site = -1);
 
+/// <summary>A reserve stage's own trigger. <see cref="AfterStage"/> is the stage a half- or all-down counts, -1 for the first wave.</summary>
+public sealed record StageJoin(WaveJoinWhen When, int DelaySeconds = 0, int AfterStage = -1);
+
 /// <summary>
 /// A generated sortie, engine-free: the one input the session needs to build it. It names the
 /// player's start, the wingman seats, every enemy aircraft, every ground target, the objectives
@@ -209,6 +234,9 @@ public sealed record MissionSpec
     public required ReserveTrigger ReserveTrigger { get; init; }
 
     public required int ReserveDelaySeconds { get; init; }
+
+    /// <summary>Each reserve stage's own trigger by stage, a null or missing one joining on <see cref="ReserveTrigger"/> counted from the stage before.</summary>
+    public IReadOnlyList<StageJoin?> StageJoins { get; init; } = Array.Empty<StageJoin?>();
 
     /// <summary>The opposition budget the threat rating gave, and how much of it was spent.</summary>
     public required int Budget { get; init; }

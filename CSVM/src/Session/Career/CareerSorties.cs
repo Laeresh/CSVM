@@ -651,17 +651,44 @@ public static class CareerSorties
             _ => targetDown,
         };
 
-    /// <summary>Whether reserve <paramref name="stage"/> joins now (B12): <see cref="ReserveDue"/> counted from the wave before it.
-    /// That is the first wave for stage 0 and stage <c>n - 1</c> after. Its join is <paramref name="joined"/>: the sim second, targets
-    /// destroyed and alerts then, all 0 for stage 0. The delay runs from it, and a target or alert must come after it. Past stage 0 the
-    /// wave before all down releases on every trigger.</summary>
+    /// <summary>Whether reserve <paramref name="stage"/> joins now. A stage with its own <see cref="MissionSpec.StageJoins"/> entry counts from the
+    /// mission start, and a half- or all-down waits for the wave it names to have joined. Any other stage (B12) waits for the stage before to have joined.
+    /// It is then <see cref="ReserveDue"/> counted from that join in <paramref name="joined"/>, all 0 for stage 0. The delay runs from it,
+    /// and a target or alert must come after it. Past stage 0 the wave before all down releases on every trigger. <paramref name="joined"/> holds
+    /// every released stage's sim second, targets destroyed and alerts at its join.</summary>
     internal static bool StageDue(MissionSpec mission, int stage, IReadOnlyList<(EnemyFlight Flight, bool Down)> enemies,
-        (float At, int Targets, int Alerts) joined, float elapsed, int targets, int alerts)
+        IReadOnlyDictionary<int, (float At, int Targets, int Alerts)> joined, float elapsed, int targets, int alerts)
     {
-        var before = enemies.Where(e => stage == 0 ? e.Flight.Wave == EnemyWave.Initial : e.Flight.Wave == EnemyWave.Reserve && e.Flight.Stage == stage - 1).ToList();
-        int down = before.Count(e => e.Down);
-        return (stage > 0 && before.Count > 0 && down == before.Count) || ReserveDue(mission, elapsed - joined.At, before.Count > 0 && down == before.Count, targets > joined.Targets,
-            before.Count > 0 && down * 2 >= before.Count, alerts > joined.Alerts);
+        (int Count, int Down) Wave(int s)
+        {
+            var wave = enemies.Where(e => s < 0 ? e.Flight.Wave == EnemyWave.Initial : e.Flight.Wave == EnemyWave.Reserve && e.Flight.Stage == s).ToList();
+            return (wave.Count, wave.Count(e => e.Down));
+        }
+
+        if (mission.StageJoins.ElementAtOrDefault(stage) is { } own)
+        {
+            var (count, down) = Wave(own.AfterStage);
+            bool joinedYet = own.AfterStage < 0 || joined.ContainsKey(own.AfterStage);
+            return own.When switch
+            {
+                WaveJoinWhen.MissionStart => true,
+                WaveJoinWhen.TimeElapsed => elapsed >= own.DelaySeconds,
+                WaveJoinWhen.WaveHalfDown => joinedYet && count > 0 && down * 2 >= count,
+                WaveJoinWhen.WaveAllDown => joinedYet && count > 0 && down == count,
+                WaveJoinWhen.FirstTargetDestroyed => targets > 0,
+                _ => alerts > 0,
+            };
+        }
+
+        var from = (At: 0f, Targets: 0, Alerts: 0);
+        if (stage > 0 && !joined.TryGetValue(stage - 1, out from))
+        {
+            return false;
+        }
+
+        var (before, gone) = Wave(stage - 1);
+        bool allDown = before > 0 && gone == before;
+        return (stage > 0 && allDown) || ReserveDue(mission, elapsed - from.At, allDown, targets > from.Targets, before > 0 && gone * 2 >= before, alerts > from.Alerts);
     }
 
     /// <summary>Why a downed captain is offered no relaunch (zeppelin-travel decision 15), or null when one is. The

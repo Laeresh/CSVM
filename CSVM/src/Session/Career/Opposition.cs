@@ -54,11 +54,11 @@ internal sealed class Opposition
     // Each recon net's middle, by its checkpoint (NetCentre).
     private readonly Dictionary<int, Vector3> _netCentres = new();
 
+    // Each released reserve stage's sim second, targets destroyed and alerts at its join, from which a B12 stage after it counts (StageDue).
+    private readonly Dictionary<int, (float At, int Targets, int Alerts)> _stageJoined = new();
+
     // B13: the sim second the double-cross turned, null until then.
     private float? _crossAt;
-
-    // B12: the last released reserve stage's sim second, targets destroyed and alerts, from which the next stage's trigger counts.
-    private (float At, int Targets, int Alerts) _stageJoined;
 
     // The last waypoint patrol leg whose group has been released; the first leg's flies from the start.
     private int _legsReleased;
@@ -91,11 +91,8 @@ internal sealed class Opposition
     /// <summary>What each enemy carried at its down, in the order they fell.</summary>
     internal IReadOnlyList<EnemyDown> EnemyDowns => _enemyDowns;
 
-    /// <summary>Whether the reserve wave, its first stage, has been released.</summary>
-    internal bool ReserveReleased => StagesReleased > 0;
-
-    /// <summary>How many of the reserve's stages (<see cref="EnemyFlight.Stage"/>, B12) have been released.</summary>
-    internal int StagesReleased { get; private set; }
+    /// <summary>Whether any stage of the reserve (<see cref="EnemyFlight.Stage"/>, B12) has been released.</summary>
+    internal bool ReserveReleased => _stageJoined.Count > 0;
 
     /// <summary>Whether the contract's ambush wave has been released; false on a sortie without one.</summary>
     internal bool AmbushReleased { get; private set; }
@@ -339,8 +336,8 @@ internal sealed class Opposition
         }
     }
 
-    /// <summary>The waves due this step, in order. A waypoint patrol's group comes as its leg's start is reached. The reserve
-    /// comes on its trigger, the ambush at half the first wave down, and each third party at its time.</summary>
+    /// <summary>The waves due this step, in order. A waypoint patrol's group comes as its leg's start is reached. Every reserve stage
+    /// due at the step's start comes together (<see cref="CareerSorties.StageDue"/>). The ambush comes at half the first wave down, and each third party at its time.</summary>
     internal void StepWaves()
     {
         while (_legsReleased < _director.Site.Reached)
@@ -350,10 +347,14 @@ internal sealed class Opposition
 
         // Stage 0 is released even with no plane in it, as the one reserve always was; a later stage exists only with planes.
         int stages = 1 + _enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve).Select(e => e.Flight.Stage).DefaultIfEmpty().Max();
-        if (StagesReleased < stages && CareerSorties.StageDue(_director.Mission, StagesReleased, _enemies.Select(e => (e.Flight, _down.Contains(e.Aircraft))).ToList(),
-            _stageJoined, _elapsed(), TargetsDown(), _director.Site.Alerts))
+        var downs = _enemies.Select(e => (e.Flight, _down.Contains(e.Aircraft))).ToList();
+        float elapsed = _elapsed();
+        int targets = TargetsDown(), alerts = _director.Site.Alerts;
+        // Judged before any release, so a stage waiting on the one before still joins a step after it.
+        foreach (int stage in Enumerable.Range(0, stages).Where(s => !_stageJoined.ContainsKey(s)
+            && CareerSorties.StageDue(_director.Mission, s, downs, _stageJoined, elapsed, targets, alerts)).ToList())
         {
-            ReleaseReserve();
+            ReleaseReserve(stage);
         }
 
         if (!AmbushReleased && AmbushDue())
@@ -774,12 +775,11 @@ internal sealed class Opposition
     private int TargetsDown() =>
         _director.GroundDefence ? 0 : _director.Site.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed);
 
-    // The reserve's next stage was built inert at its spec position. Activation brings it in from there, the
+    // A reserve stage is built inert at its spec position. Activation brings it in from there, the
     // way Instant Action brings in a parked wave.
-    private void ReleaseReserve()
+    private void ReleaseReserve(int stage)
     {
-        int stage = StagesReleased++;
-        _stageJoined = (_elapsed(), TargetsDown(), _director.Site.Alerts);
+        _stageJoined[stage] = (_elapsed(), TargetsDown(), _director.Site.Alerts);
         int released = 0;
         foreach (var (flight, aircraft) in _enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve && e.Flight.Stage == stage))
         {
@@ -795,7 +795,7 @@ internal sealed class Opposition
             released++;
         }
 
-        Log.Info("core", $"career: reserve {(stage == 0 ? string.Empty : $"stage {stage} ")}released after {_elapsed():0.0} s ({_director.Mission.ReserveTrigger}), {released} aircraft");
+        Log.Info("core", $"career: reserve {(stage == 0 ? string.Empty : $"stage {stage} ")}released after {_elapsed():0.0} s ({_director.Mission.StageJoins.ElementAtOrDefault(stage)?.When.ToString() ?? _director.Mission.ReserveTrigger.ToString()}), {released} aircraft");
         if (released > 0)
         {
             _post("ENEMY RESERVE INBOUND");

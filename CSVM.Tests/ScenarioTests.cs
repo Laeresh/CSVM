@@ -12,7 +12,7 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class ScenarioTests
 {
-    // Every field set: a biome's seed, open and fixed seats, stats with a gap, a named ace, all three zeppelins and a delay.
+    // Every field set: a biome's seed, open and fixed seats, stats with a gap, a named ace, three zeppelins, a delay, a wave's trigger.
     private static readonly Scenario Full = new(
         "Swan's \"Last\" <b>Stand</b>", "plains", 1357640977, JobType.Strike, "Line one.\nLine two.", ScenarioPlacement.Here,
         "Fury", new string?[] { null, "Brigand" },
@@ -29,7 +29,7 @@ public class ScenarioTests
         },
         ReserveTrigger.TimeElapsed, 90, new ScenarioZeppelin("military", (-7000, 900)),
         new[] { new ScenarioFlight("Peacemaker", 2, "British", 1, SkillTier.Ace, null) }, new ScenarioZeppelin(null, null),
-        new ScenarioZeppelin(null, (-6000, 800)));
+        new ScenarioZeppelin(null, (-6000, 800)), new[] { new ScenarioWave(3, WaveJoinWhen.WaveAllDown, AfterWave: 2) });
 
     public static IEnumerable<object[]> Faults() => new (string Fault, Action<JsonObject> Edit)[]
     {
@@ -63,7 +63,8 @@ public class ScenarioTests
         ("name: holds a control character", o => o["name"] = "a\nb"),
         ("enemies.flights[0].count: a whole number from 1 to 8 expected", o => Flight(o)["count"] = 9),
         ("enemies.flights[0].count: a whole number from 1 to 8 expected", o => Flight(o)["count"] = 1.5),
-        ("enemies.flights[0].wave: a whole number from 1 to 4 expected", o => Flight(o)["wave"] = 5),
+        ("enemies.flights[0].wave: a whole number from 1 to 20 expected", o => Flight(o)["wave"] = 21),
+        ("enemies.flights: 33 entries, at most 32", o => o["enemies"]!["flights"] = new JsonArray(Enumerable.Range(0, 33).Select(_ => (JsonNode)Flight(o).DeepClone()).ToArray())),
         ("gang.wingmanSeats: 4 entries, at most 3", o => o["gang"]!["wingmanSeats"] = new JsonArray(null, null, null, null)),
         ("markers: 65 entries, at most 64", o => o["markers"] = new JsonArray(Enumerable.Range(0, 65).Select(_ => (JsonNode)new JsonObject { ["kind"] = "waypoint", ["x"] = 0, ["z"] = 0 }).ToArray())),
         ("markers[0].x: a number from -100000 to 100000 expected", o => Marker(o)["x"] = 1e6),
@@ -99,7 +100,7 @@ public class ScenarioTests
         ("markers[0].heading: a whole number from 0 to 359 expected", o => Marker(o)["heading"] = 360),
         ("markers[0].height: a whole number from 50 to 5000 expected", o => Marker(o)["height"] = 49),
         ("markers[3].height: a whole number from 50 to 5000 expected", o => Marker(o, 3)["height"] = 5001),
-        ("markers[3].wave: a whole number from 1 to 4 expected", o => Marker(o, 3)["wave"] = 5),
+        ("markers[3].wave: a whole number from 1 to 20 expected", o => Marker(o, 3)["wave"] = 21),
         ("markers[3].wave: no enemy flight flies wave 4", o => Marker(o, 3)["wave"] = 4),
         ("markers[0].id: unknown key", o => Marker(o)["id"] = "supply_dump"),
         ("markers[0].wave: unknown key", o => Marker(o)["wave"] = 1),
@@ -110,6 +111,21 @@ public class ScenarioTests
         ("markers[1]: a second start marker", o => o["markers"]![1] = new JsonObject { ["kind"] = "start", ["x"] = 0, ["z"] = 0 }),
         ("markers[3]: a second entry for wave 2", o => o["markers"]![1] = new JsonObject { ["kind"] = "entry", ["x"] = 0, ["z"] = 0, ["wave"] = 2 }),
         ("markers: a strike's placed targets need one that is not flak", o => Marker(o, 1)["id"] = MissionGenerator.FlakPrefab),
+
+        // A later wave's own trigger.
+        ("enemies.waves[0].wave: a whole number from 2 to 20 expected", o => Wave(o)["wave"] = 1),
+        ("enemies.waves[0].wave: no enemy flight flies wave 4", o => Wave(o)["wave"] = 4),
+        ("enemies.waves[0].afterWave: no enemy flight flies wave 4", o => Wave(o)["afterWave"] = 4),
+        ("enemies.waves[0].joinWhen: unknown joinWhen \"Dawn\"", o => Wave(o)["joinWhen"] = "Dawn"),
+        ("enemies.waves[0].afterWave: WaveAllDown needs the wave it counts", o => Wave(o).Remove("afterWave")),
+        ("enemies.waves[0].afterWave: a wave to count only goes with WaveHalfDown and WaveAllDown", o => Wave(o)["joinWhen"] = "MissionStart"),
+        ("enemies.waves[0].delaySeconds: TimeElapsed needs a delay", o => (Wave(o)["joinWhen"], Wave(o)["afterWave"]) = ("TimeElapsed", null)),
+        ("enemies.waves[0].delaySeconds: a delay only goes with TimeElapsed", o => Wave(o)["delaySeconds"] = 30),
+        ("enemies.waves[0].joinWhen: only a smuggling run raises an alert", o => (Wave(o)["joinWhen"], Wave(o)["afterWave"]) = ("Alert", null)),
+        ("enemies.waves[0].joinWhen: only a strike has targets to destroy", o => (o["job"], Wave(o)["joinWhen"], Wave(o)["afterWave"]) = ("Patrol", "FirstTargetDestroyed", null)),
+        ("enemies.waves[1]: a second trigger for wave 3", o => o["enemies"]!["waves"]!.AsArray().Add(Wave(o).DeepClone())),
+        ("enemies.waves: wave 2 waits on itself", o => o["enemies"]!["waves"]!.AsArray().Add(new JsonObject { ["wave"] = 2, ["joinWhen"] = "WaveHalfDown", ["afterWave"] = 3 })),
+        ("enemies.waves: 20 entries, at most 19", o => o["enemies"]!["waves"] = new JsonArray(Enumerable.Range(0, 20).Select(_ => (JsonNode)Wave(o).DeepClone()).ToArray())),
     }.Select(f => new object[] { f.Fault, f.Edit });
 
     [Fact]
@@ -124,6 +140,29 @@ public class ScenarioTests
             Assert.Equal(written, read.Scenario!.Write());
             Assert.Equal(scenario.Name, read.Scenario.Name);
         }
+    }
+
+    [Fact]
+    public void TwentyWavesOf32Flights_Read_AndAFileWithNoWaves_KeepsTheScenarioTrigger()
+    {
+        var o = Json();
+        ((JsonObject)o["enemies"]!).Remove("waves");
+        var old = Scenario.Read(o.ToJsonString());
+        Assert.Empty(old.Reasons);
+        Assert.Null(old.Scenario!.Waves);
+        Assert.Equal((ReserveTrigger.TimeElapsed, (int?)90), (old.Scenario.LaterWavesJoinWhen, old.Scenario.DelaySeconds));
+
+        // Every later wave with its own trigger, so the scenario's Alert fires none and a strike may name it.
+        var many = Full with
+        {
+            Enemies = Enumerable.Range(0, Scenario.MaxFlights).Select(i => new ScenarioFlight("Kestrel", 1, null, Math.Min(1 + i, Scenario.MaxWave), SkillTier.Rookie, null)).ToArray(),
+            Waves = Enumerable.Range(2, Scenario.MaxWave - 1).Select(w => new ScenarioWave(w, WaveJoinWhen.MissionStart)).ToArray(),
+            LaterWavesJoinWhen = ReserveTrigger.Alert,
+            DelaySeconds = null,
+        };
+        var read = Scenario.Read(many.Write());
+        Assert.Empty(read.Reasons);
+        Assert.Equal(many.Write(), read.Scenario!.Write());
     }
 
     [Fact]
@@ -240,6 +279,8 @@ public class ScenarioTests
     private static JsonObject Json() => JsonNode.Parse(Full.Write())!.AsObject();
 
     private static JsonObject Flight(JsonObject o, int i = 0) => o["enemies"]!["flights"]![i]!.AsObject();
+
+    private static JsonObject Wave(JsonObject o, int i = 0) => o["enemies"]!["waves"]![i]!.AsObject();
 
     private static JsonObject Marker(JsonObject o, int i = 0) => o["markers"]![i]!.AsObject();
 }
