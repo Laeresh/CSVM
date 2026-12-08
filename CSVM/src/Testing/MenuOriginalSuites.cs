@@ -587,6 +587,7 @@ internal static class MenuOriginalSuites
             $"drawn as a chip row, tags in their own seat inks in the top-right corner clear of the book tab ({chips})");
         Press(host, s2, Back);
         WalkTo(host, s2, shell, OriginalShell.DialogYesKey);
+        ctx.Check(shell.FocusedKey == OriginalShell.DialogYesKey, $"the second seat's cursor reaches Yes ({shell.FocusedKey})");
         Press(host, s2, Accept);
         ctx.Check(host.Seats.Count == 1, $"the second seat's Back and the leave box's Yes unjoin it ({host.Seats.Count})");
         ctx.Check(StripSeats(shell) == 0, $"and the strip goes with it, leaving the authored board alone ({StripSeats(shell)} lines)");

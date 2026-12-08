@@ -992,12 +992,14 @@ public sealed class OriginalPresentation : IMenuPresentation
 
         if (_hangarCover)
         {
+            _shell.DropStaleLeaveAsk();
             SyncPlanePreview(dt, null);
             Redraw();
             return;
         }
 
-        bool changed = _devices.Sync(dt);
+        // Before anything that can skip the seat loop, so a box whose guest left this frame comes down.
+        bool changed = _devices.Sync(dt) | _shell.DropStaleLeaveAsk();
         bool joining = _shell.JoiningOpen;
         if (joining && !_joiningOpen)
         {

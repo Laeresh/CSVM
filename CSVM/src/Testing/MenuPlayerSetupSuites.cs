@@ -33,8 +33,11 @@ internal static class MenuPlayerSetupSuites
         + "Dogfight launch for both seats carrying seat 1's own loadout, seat 0's stock fit and the "
         + "opening rules; Free Flight greys the rules, takes a map off its list and launches both "
         + "seats the same way, and a guest's Back on the top level asks first on a box opening on No "
-        + "that seat 0 cannot answer: a second Back or an Accept keeps the seat, Yes unjoins it, and "
-        + "a guest unjoined another way takes its box down")]
+        + "that seat 0 cannot answer and that names the seat: a second Back or an Accept keeps the seat, "
+        + "Yes unjoins it, a guest unjoined another way takes its box down through the shell's per-frame "
+        + "check (called directly: no headless suite raises the folder picker or the hangar's cover the "
+        + "presentation calls it under), a box raised over it hands back the screen's focus, and over "
+        + "another seat's walk the asked guest's Down reaches nothing in the open list under its box")]
     internal static void MenuPlayerSetupSeats(TestContext ctx) => OriginalSeats(ctx);
     // Original: seat 0 is a scripted keyboard, a second scripted seat joins through the feature
     // and is polled by the presentation's Tick like a pad would be.
@@ -171,6 +174,8 @@ internal static class MenuPlayerSetupSuites
             ctx.Check(host.Seats.Count == 3 && shell.Dialog is { Answers.Count: 2 }
                 && shell.FocusedKey == CSVM.UI.Menu.Original.OriginalShell.DialogNoKey,
                 $"a guest's Back on the top level asks before it unjoins, the box opening on No ({host.Seats.Count}, '{shell.Dialog?.Message}', {shell.FocusedKey})");
+            ctx.Check(shell.Dialog?.Message.StartsWith("P3: ", System.StringComparison.Ordinal) == true,
+                $"the box names the seat it belongs to by its chip's tag ('{shell.Dialog?.Message}')");
             WalkTo(host, seat0, shell, Yes);
             Press(host, seat0, Accept);
             ctx.Check(host.Seats.Count == 3 && shell.Dialog != null
@@ -194,6 +199,43 @@ internal static class MenuPlayerSetupSuites
             host.Tick(Dt);
             ctx.Check(host.Seats.Count == 2 && shell.Dialog == null,
                 $"a guest unjoined another way, as a lost pad is, takes its box down ({host.Seats.Count})");
+            var s5 = new ScriptedSeat();
+            setup.Join(s5);
+            Press(host, s5, Back);
+            setup.Unjoin(setup.Seats[2]);
+            ctx.Check(shell.DropStaleLeaveAsk() && shell.Dialog == null,
+                $"and the presentation's per-frame check takes it down with no seat stepped, as on a frame a folder picker or the hangar's cover holds");
+
+            // Off the top level's second row, which is the leave box's own No focus.
+            const string Preferences = "MM_B_PREFERENCES";
+            ctx.Check(WalkTo(host, seat0, shell, Preferences), $"seat 0's cursor reaches PREFERENCES ({shell.FocusedKey})");
+            var s6 = new ScriptedSeat();
+            setup.Join(s6);
+            Press(host, s6, Back);
+            shell.ShowNotice("notice");
+            Press(host, seat0, Accept);
+            ctx.Check(shell.Dialog == null && host.Seats.Count == 3 && shell.FocusedKey == Preferences,
+                $"a box raised over the leave box hands back the screen's own focus when answered, not the leave box's ({shell.FocusedKey})");
+
+            ctx.Check(WalkTo(host, seat0, shell, CSVM.UI.Menu.Original.OriginalShell.DogfightKey),
+                $"seat 0's cursor reaches the Dogfight door ({shell.FocusedKey})");
+            Press(host, seat0, Accept);
+            ctx.Check(WalkTo(host, seat0, shell, Fly), $"and on the Dogfight screen FLY ({shell.FocusedKey})");
+            Press(host, seat0, Accept);
+            int cursor = setup.Seats[1].Cursor;
+            ctx.Check(System.Linq.Enumerable.Any(shell.Rows, row => row.Kind == CSVM.UI.Menu.Original.OriginalRowKind.ListRow),
+                $"the picking seat's aircraft list stands open, its entries among the rows");
+            Press(host, s6, Back);
+            Press(host, s6, Down);
+            Press(host, s6, Left);
+            ctx.Check(shell.Screen == CSVM.UI.Menu.Original.OriginalScreen.SeatPlane && shell.PickingSeat == 1 && shell.FocusedKey == Yes,
+                $"over another seat's walk the asked guest's Left still steps its box ({shell.Screen}, picking {shell.PickingSeat}, {shell.FocusedKey})");
+            Press(host, s6, Back);
+            ctx.Check(host.Seats.Count == 3 && shell.Dialog == null && shell.PickingSeat == 1,
+                $"and its Back answers No, the walk standing ({host.Seats.Count}, picking {shell.PickingSeat})");
+            Press(host, s2, Accept);
+            ctx.Check(setup.Seats[1].Cursor == cursor,
+                $"and its Down walked nothing under the box, the picking seat's Accept taking the row it stood on ({setup.Seats[1].Cursor} from {cursor})");
 
             host.Deactivate();
             ctx.Check(host.Seats.Count == 1 && host.Features.Get<FreeFlightFeature>().Chapter == null,
