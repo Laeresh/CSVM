@@ -1205,6 +1205,8 @@ public sealed partial class GeneratedForest : Node3D
                 _pause0 = GC.GetTotalPauseDuration();
                 _time0 = Stopwatch.GetTimestamp();
             }
+            // ⚠ These getters wait for the previous draw (verification PERF-43), so the tour's wall frames include the render.
+            // Read a flight's over16.7 count from a plain --fly run, never from here (#596).
             if (pose.Fly ? _frame > 60 : _frame > length / 2)
             {
                 _gpu.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp));

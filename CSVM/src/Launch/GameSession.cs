@@ -1012,6 +1012,9 @@ public partial class GameSession : Node3D
         }
         StartupProfile.Close("shader_warm", span);
         Mech3.ShaderTwins.SaveWarmList();
+        // Collect the build's garbage under the loading screen. Left to the runtime, it cost one 22 to 25 ms
+        // blocking collection a few seconds into flight (#596).
+        GC.Collect();
         _startup?.EndBuild();
         InSession = true;
         _wire.HoldStart(_clock);
