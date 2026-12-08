@@ -73,6 +73,8 @@ public sealed partial class CourseVisuals : Node3D
         uniform vec3 tilt_pivot = vec3(0.0);
         uniform float fade = 0.0;
         uniform float checker_m = 0.0;
+        uniform float wood_from_m = 1.0e6;
+        uniform float plank_m = 1.0;
         uniform float gores = 0.0;
         uniform float frame_m = 1.0;
 
@@ -124,6 +126,16 @@ public sealed partial class CourseVisuals : Node3D
                 band = mod(floor(q.x / checker_m) + floor(q.y / checker_m), 2.0) > 0.5;
             }
             vec3 colour = band ? band_srgb : base_srgb;
+            if (v_local.y >= wood_from_m) {
+                // Boards on each face's own plane, grain along them, each a shade off its neighbours, a dark joint between.
+                vec3 a = abs(v_normal);
+                vec2 q = a.y > max(a.x, a.z) ? v_local.xz : (a.x > a.z ? v_local.zy : v_local.xy);
+                float board = floor(q.y / plank_m);
+                float tone = fract(sin(board * 12.9898 + 4.1) * 43758.5453);
+                float grain = sin(q.x * 9.0 / plank_m + 3.0 * sin(q.y * 2.3 / plank_m + board * 1.7));
+                float joint = abs(fract(q.y / plank_m) - 0.5) * 2.0;
+                colour = vec3(0.52, 0.34, 0.19) * (0.88 + 0.16 * tone) * (0.93 + 0.07 * grain) * (1.0 - 0.35 * smoothstep(0.88, 0.97, joint));
+            }
             if (gores > 0.0) {
                 // Doped fabric as the game's zeppelin skins draw it: gores round the hull's x axis, frames across it.
                 // Each panel puffs between its seams and sits a shade off its neighbours.
@@ -523,12 +535,14 @@ public sealed partial class CourseVisuals : Node3D
         }
     }
 
-    // Both towers as one closed mesh in the gate's frame and metres, chequered, and its collider.
+    // Both towers as one closed mesh in the gate's frame and metres, chequered below a wooden cap, and its collider.
     private static void AddTowers(Node3D node, CourseGate gate, bool solid)
     {
         var mesh = TowerMesh(gate);
         var material = Material(Red, White, 0f, byAngle: false, 1f, 0f);
         material.SetShaderParameter("checker_m", CheckerShare * gate.Height);
+        material.SetShaderParameter("wood_from_m", CourseGateShape.TowerShaftTop * gate.Height);
+        material.SetShaderParameter("plank_m", (1f - CourseGateShape.TowerShaftTop) * gate.Height / 3f);
         node.AddChild(new MeshInstance3D
         {
             Name = "towers",
