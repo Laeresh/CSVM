@@ -9,10 +9,10 @@ using Godot;
 namespace CSVM.Flight.Modes;
 
 /// <summary>
-/// A course's gates drawn from Godot primitives: two tapered, banded course pylons per pylon gate, a
-/// striped torus under tethered balloons per ring. One child node
-/// per pool gate, in pool order, stands at <see cref="CourseMotion"/>'s pose each frame. The course pylons'
-/// fabric ripple is drawn only, on <c>csky_time</c>. A touched course pylon is cut and regrows
+/// A course's gates: banded course pylons, a ring under a zeppelin (<c>data/race_gate_models/zep_ring.py</c>)
+/// and chequered towers, the towers and zeppelin world colliders. One child node per pool gate, in pool
+/// order, stands at <see cref="CourseMotion"/>'s pose each frame, the course pylons' fabric ripple drawn
+/// only, on <c>csky_time</c>. A touched course pylon is cut and regrows
 /// (<see cref="CoursePylonCut"/>) through its own materials' uniforms, and any racer's touch cuts
 /// it everywhere (<see cref="FollowSeats"/>). Each pane's cues
 /// (<see cref="ShowCues"/>) cross its run's next gate in red from the wrong side and dimly
@@ -21,7 +21,21 @@ namespace CSVM.Flight.Modes;
 /// </summary>
 public sealed partial class CourseVisuals : Node3D
 {
+    /// <summary>The zep ring model file, glTF binary, its clear opening 1 across.</summary>
+    public const string ZepRingFile = "res://data/race_gate_models/zep_ring.glb.bin";
+
     private const float StartLengthM = 6f;
+
+    // A tower's chequer square as a fraction of the gate's height, TUNE: four across a tower's base.
+    private const float CheckerShare = CourseGateShape.TowerBaseSide / 4f;
+
+    // The hull's fabric: gores round it, and the spacing of its frames in the model's units (the opening is 1), TUNE.
+    private const float HullGores = 16f;
+
+    private const float HullFrame = 0.2f;
+
+    // How much of a propeller disc the dither drops, so it reads as a blur of blades, TUNE.
+    private const float PropFade = 0.6f;
 
     // The run's cues, all TUNE. The cross's bar width is a share of its aperture's lesser side, and
     // its bars are this deep. The fade is how much of the following gate's dim fill the dither drops.
@@ -58,12 +72,16 @@ public sealed partial class CourseVisuals : Node3D
         uniform float tilt_rad = 0.0;
         uniform vec3 tilt_pivot = vec3(0.0);
         uniform float fade = 0.0;
+        uniform float checker_m = 0.0;
+        uniform float gores = 0.0;
+        uniform float frame_m = 1.0;
 
         #include "res://shaders/csky_atmosphere.gdshaderinc"
         #include "res://shaders/csky_srgb.gdshaderinc"
         #include "res://shaders/csky_time.gdshaderinc"
 
         varying vec3 v_local;
+        varying vec3 v_normal;
         varying vec3 v_lit;
 
         vec3 ripple(vec3 v, vec3 n) {
@@ -81,6 +99,7 @@ public sealed partial class CourseVisuals : Node3D
 
         void vertex() {
             v_local = VERTEX;
+            v_normal = NORMAL;
             VERTEX += ripple(VERTEX, NORMAL);
             vec3 sun_dir;
             vec3 ambient;
@@ -98,7 +117,26 @@ public sealed partial class CourseVisuals : Node3D
             }
             float s = band_by_angle > 0.5 ? atan(v_local.z, v_local.x) / TAU + 0.5 : v_local.y / height_m + 0.5;
             bool band = band_count > 0.0 && fract(s * band_count) >= 0.5;
-            vec3 lit = clamp((band ? band_srgb : base_srgb) * v_lit * (FRONT_FACING ? 1.0 : 0.5), 0.0, 1.0);
+            if (checker_m > 0.0) {
+                // Squares on each face's own plane, in the mesh's metres.
+                vec3 a = abs(v_normal);
+                vec2 q = a.y > max(a.x, a.z) ? v_local.xz : (a.x > a.z ? v_local.zy : v_local.xy);
+                band = mod(floor(q.x / checker_m) + floor(q.y / checker_m), 2.0) > 0.5;
+            }
+            vec3 colour = band ? band_srgb : base_srgb;
+            if (gores > 0.0) {
+                // Doped fabric as the game's zeppelin skins draw it: gores round the hull's x axis, frames across it.
+                // Each panel puffs between its seams and sits a shade off its neighbours.
+                float g = (atan(v_normal.z, v_normal.y) / TAU + 0.5) * gores;
+                float f = v_local.x / frame_m;
+                float across = abs(fract(g) - 0.5) * 2.0;
+                float along = abs(fract(f) - 0.5) * 2.0;
+                float panel = fract(sin(dot(vec2(floor(g), floor(f)), vec2(12.9898, 78.233))) * 43758.5453);
+                float shade = (1.0 - 0.12 * across * across) * (1.0 - 0.08 * along * along) * (0.95 + 0.07 * panel);
+                shade *= 1.0 - 0.12 * smoothstep(0.92, 0.99, max(across, along));
+                colour *= shade;
+            }
+            vec3 lit = clamp(colour * v_lit * (FRONT_FACING ? 1.0 : 0.5), 0.0, 1.0);
             vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
             ALBEDO = mix(csky_srgb_to_linear(lit), csky_fog_color_at(CAMERA_POSITION_WORLD),
                 csky_fog_amount(fog_world, CAMERA_POSITION_WORLD));
@@ -113,6 +151,9 @@ public sealed partial class CourseVisuals : Node3D
     private static readonly Vector3 Yellow = new(0.95f, 0.78f, 0.1f);
     private static readonly Vector3 Black = new(0.08f, 0.08f, 0.08f);
     private static readonly Vector3 CrossRed = new(1f, 0.08f, 0.06f); // the wrong-side cross, TUNE
+    private static readonly Vector3 Prop = new(0.35f, 0.35f, 0.34f);
+
+    private static Dictionary<string, ArrayMesh>? _zepParts;
 
     private readonly List<(CourseGate Gate, Node3D Node, CutPylon[]? Pylons)> _gates = new();
     private readonly List<RunCues> _cues = new();
@@ -145,8 +186,10 @@ public sealed partial class CourseVisuals : Node3D
         range <= (shown ? CrossHideRangeM : CrossShowRangeM) && beyond > (shown ? -WrongSideM : WrongSideM);
 
     /// <summary>The course's gates, posed at sim time 0, plus a cone at the start point along its
-    /// heading when <paramref name="withStart"/>. The caller adds it to the world.</summary>
-    public static CourseVisuals Build(Course course, bool withStart = false)
+    /// heading when <paramref name="withStart"/>. With <paramref name="solid"/> the towers and
+    /// zeppelins collide. ⚠ The course lab builds without: its ground picks would land on them. The
+    /// caller adds it to the world.</summary>
+    public static CourseVisuals Build(Course course, bool withStart = false, bool solid = true)
     {
         var visuals = new CourseVisuals { _course = course, _entryGates = new int[course.Sequence.Count] };
         for (int i = 0; i < course.Sequence.Count; i++)
@@ -155,9 +198,17 @@ public sealed partial class CourseVisuals : Node3D
                 visuals._entryGates[i]++; // Course.Parse refuses an entry naming no gate
         }
 
-        var ring = Material(Red, White, 8f, byAngle: true, 1f, 0f);
-        var balloon = Material(Silver, Silver, 0f, byAngle: false, 1f, 0f);
-        var tether = Material(Rope, Rope, 0f, byAngle: false, 1f, 0f);
+        var zep = new Dictionary<string, ShaderMaterial>
+        {
+            ["rim"] = Material(Red, White, 8f, byAngle: true, 1f, 0f),
+            ["hull"] = Material(Silver, Silver, 0f, byAngle: false, 1f, 0f),
+            ["struts"] = Material(Rope, Rope, 0f, byAngle: false, 1f, 0f),
+            ["pods"] = Material(Rope, Rope, 0f, byAngle: false, 1f, 0f),
+            ["props"] = Material(Prop, Prop, 0f, byAngle: false, 1f, 0f),
+        };
+        zep["props"].SetShaderParameter("fade", PropFade);
+        zep["hull"].SetShaderParameter("gores", HullGores);
+        zep["hull"].SetShaderParameter("frame_m", HullFrame);
         foreach (var gate in course.Gates)
         {
             var node = new Node3D { Name = $"gate_{gate.Id}" };
@@ -166,9 +217,13 @@ public sealed partial class CourseVisuals : Node3D
             {
                 pylons = AddPylons(node, gate);
             }
+            else if (gate.IsRing)
+            {
+                AddRing(node, gate, zep, solid);
+            }
             else
             {
-                AddRing(node, gate, ring, balloon, tether);
+                AddTowers(node, gate, solid);
             }
 
             visuals.AddChild(node);
@@ -186,6 +241,31 @@ public sealed partial class CourseVisuals : Node3D
 
         visuals.Pose(0.0);
         return visuals;
+    }
+
+    /// <summary>Both towers of <paramref name="gate"/>, closed and flat shaded, in the gate's frame.
+    /// Each is a square base, a shaft tapering from a ledge on it and a wider cap (<see cref="CourseGateShape"/>).</summary>
+    public static ArrayMesh TowerMesh(CourseGate gate)
+    {
+        float h = gate.Height;
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        for (int side = 0; side < 2; side++)
+        {
+            var at = CourseGateShape.TowerBase(gate, side);
+            float baseHalf = 0.5f * CourseGateShape.TowerBaseSide * h, footHalf = 0.5f * CourseGateShape.TowerShaftFootSide * h;
+            float topHalf = 0.5f * CourseGateShape.TowerShaftTopSide * h, capHalf = 0.5f * CourseGateShape.TowerCapSide * h;
+            float baseTop = CourseGateShape.TowerBaseTop * h, shaftTop = CourseGateShape.TowerShaftTop * h;
+            Cap(st, at, 0f, baseHalf, 0f, down: true);
+            Walls(st, at, 0f, baseHalf, baseTop, baseHalf);
+            Cap(st, at, baseTop, baseHalf, footHalf, down: false);
+            Walls(st, at, baseTop, footHalf, shaftTop, topHalf);
+            Cap(st, at, shaftTop, capHalf, topHalf, down: true);
+            Walls(st, at, shaftTop, capHalf, h, capHalf);
+            Cap(st, at, h, capHalf, 0f, down: false);
+        }
+
+        return st.Commit();
     }
 
     /// <summary>Every gate node to <see cref="CourseMotion.Pose"/>, and every course pylon to its
@@ -281,7 +361,7 @@ public sealed partial class CourseVisuals : Node3D
 
     /// <summary>Cuts pool gate <paramref name="gate"/>'s course pylon <paramref name="element"/> at
     /// <paramref name="heightM"/> above its base, at <paramref name="seconds"/> of sim time. Any other
-    /// element, a rim or a balloon, and a gate the course does not hold cut nothing. Visual only.</summary>
+    /// element, a rim, and a gate the course does not hold cut nothing. Visual only.</summary>
     public void Cut(int gate, CourseElement element, float heightM, double seconds)
     {
         if (element is CourseElement.LeftCoursePylon or CourseElement.RightCoursePylon
@@ -308,7 +388,7 @@ public sealed partial class CourseVisuals : Node3D
 
     // A thin slab across the aperture, its clear opening only: a pylon gate's rectangle, a ring's disc.
     private static (Mesh Mesh, Transform3D Local) Fill(CourseGate gate) =>
-        gate.Kind == CourseGateKind.PylonGate
+        !gate.IsRing
             ? (new BoxMesh { Size = new Vector3(gate.Width, gate.Height, HighlightSlabM) }, new Transform3D(Basis.Identity, CourseGateShape.OpeningCentre(gate)))
             : (new CylinderMesh { TopRadius = 0.5f * gate.Diameter, BottomRadius = 0.5f * gate.Diameter, Height = HighlightSlabM, RadialSegments = 48, Rings = 1 },
                 new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2f), Vector3.Zero));
@@ -339,12 +419,12 @@ public sealed partial class CourseVisuals : Node3D
     // boxes, so either side draws front faces.
     private static Mesh CrossMesh(CourseGate gate)
     {
-        bool pylons = gate.Kind == CourseGateKind.PylonGate;
-        float bar = CrossBarShare * (pylons ? Mathf.Min(gate.Width, gate.Height) : gate.Diameter);
-        float tilt = pylons ? Mathf.Atan2(gate.Height, gate.Width) : Mathf.Pi / 4f;
+        bool rectangle = !gate.IsRing;
+        float bar = CrossBarShare * (rectangle ? Mathf.Min(gate.Width, gate.Height) : gate.Diameter);
+        float tilt = rectangle ? Mathf.Atan2(gate.Height, gate.Width) : Mathf.Pi / 4f;
         var (sin, cos) = Mathf.SinCos(tilt);
         // The longest tilted bar whose corners stay inside the rectangle, or the ring's diameter less its width.
-        float length = pylons
+        float length = rectangle
             ? Mathf.Min((gate.Width - (bar * sin)) / cos, (gate.Height - (bar * cos)) / sin)
             : gate.Diameter - bar;
         var box = new BoxMesh { Size = new Vector3(length, bar, CrossDepthM) };
@@ -415,32 +495,149 @@ public sealed partial class CourseVisuals : Node3D
         return pylons;
     }
 
-    // A torus in the gate's plane (local z = 0), turned up from Godot's flat one. Each tether and
-    // balloon is turned so its own long axis runs along its way out from the ring.
-    private static void AddRing(Node3D node, CourseGate gate, ShaderMaterial ring, ShaderMaterial balloon, ShaderMaterial tether)
+    // The zep ring model's parts at the gate's diameter, the rim turned up from its flat XZ frame into
+    // the gate's plane. Every part but the rim is the zeppelin's collider.
+    private static void AddRing(Node3D node, CourseGate gate, Dictionary<string, ShaderMaterial> materials, bool solid)
     {
-        float inner = 0.5f * gate.Diameter;
-        float tube = CourseGateShape.TubeRadius(gate);
-        var torus = Part("ring", new TorusMesh { InnerRadius = inner, OuterRadius = inner + (2f * tube), Rings = 64, RingSegments = 12 }, ring);
-        torus.Basis = new Basis(Vector3.Right, Mathf.Pi / 2f);
-        node.AddChild(torus);
-
-        float radius = CourseGateShape.BalloonRadius(gate);
-        float length = CourseGateShape.TetherLength(gate);
-        float rope = CourseGateShape.TetherRadiusM;
-        var line = new CylinderMesh { TopRadius = rope, BottomRadius = rope, Height = length, RadialSegments = 6, Rings = 1 };
-        var ball = new SphereMesh { Radius = radius, Height = 2f * CourseGateShape.BalloonStretch * radius, RadialSegments = 24, Rings = 12 };
-        for (int i = 0; i < CourseGateShape.BalloonAnglesDeg.Length; i++)
+        var faces = new List<Vector3>();
+        foreach (var (name, mesh) in ZepParts())
         {
-            var turn = new Basis(Vector3.Back, -Mathf.DegToRad(CourseGateShape.BalloonAnglesDeg[i]));
-            var way = CourseGateShape.BalloonWay(i);
-            var tetherPart = Part($"tether_{i}", line, tether);
-            tetherPart.Transform = new Transform3D(turn, CourseGateShape.TetherAnchor(gate, i) + (way * (0.5f * length)));
-            node.AddChild(tetherPart);
-            var body = Part($"balloon_{i}", ball, balloon);
-            body.Transform = new Transform3D(turn, CourseGateShape.BalloonCentre(gate, i));
-            node.AddChild(body);
+            var turn = name == "rim" ? new Basis(Vector3.Right, Mathf.Pi / 2f) : Basis.Identity;
+            node.AddChild(new MeshInstance3D
+            {
+                Name = name,
+                Mesh = mesh,
+                MaterialOverride = materials[name],
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Transform = new Transform3D(turn.Scaled(Vector3.One * gate.Diameter), Vector3.Zero),
+            });
+            if (name != "rim")
+            {
+                faces.AddRange(mesh.GetFaces().Select(v => v * gate.Diameter));
+            }
         }
+
+        if (solid && faces.Count > 0)
+        {
+            node.AddChild(Collider(faces.ToArray()));
+        }
+    }
+
+    // Both towers as one closed mesh in the gate's frame and metres, chequered, and its collider.
+    private static void AddTowers(Node3D node, CourseGate gate, bool solid)
+    {
+        var mesh = TowerMesh(gate);
+        var material = Material(Red, White, 0f, byAngle: false, 1f, 0f);
+        material.SetShaderParameter("checker_m", CheckerShare * gate.Height);
+        node.AddChild(new MeshInstance3D
+        {
+            Name = "towers",
+            Mesh = mesh,
+            MaterialOverride = material,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        if (solid)
+        {
+            node.AddChild(Collider(mesh.GetFaces()));
+        }
+    }
+
+    // The four sides of a square frustum about at's vertical axis, from half side a at y0 to b at y1.
+    private static void Walls(SurfaceTool st, Vector3 at, float y0, float a, float y1, float b)
+    {
+        for (int k = 0; k < 4; k++)
+        {
+            var (u, v) = Corners(k);
+            Quad(st, at + new Vector3(u.X * a, y0, u.Y * a), at + new Vector3(v.X * a, y0, v.Y * a),
+                at + new Vector3(v.X * b, y1, v.Y * b), at + new Vector3(u.X * b, y1, u.Y * b));
+        }
+    }
+
+    // A flat square ring at height y between half sides outer and inner (0 fills it), facing up or down.
+    private static void Cap(SurfaceTool st, Vector3 at, float y, float outer, float inner, bool down)
+    {
+        for (int k = 0; k < 4; k++)
+        {
+            var (u, v) = Corners(k);
+            var o0 = at + new Vector3(u.X * outer, y, u.Y * outer);
+            var o1 = at + new Vector3(v.X * outer, y, v.Y * outer);
+            var i0 = at + new Vector3(u.X * inner, y, u.Y * inner);
+            var i1 = at + new Vector3(v.X * inner, y, v.Y * inner);
+            if (down)
+            {
+                Quad(st, o1, o0, i0, i1);
+            }
+            else
+            {
+                Quad(st, o0, o1, i1, i0);
+            }
+        }
+    }
+
+    // Corner k of the unit square and the next one, counter-clockwise seen from above.
+    private static (Vector2, Vector2) Corners(int k)
+    {
+        Vector2[] c = { new(-1f, -1f), new(-1f, 1f), new(1f, 1f), new(1f, -1f) };
+        return (c[k], c[(k + 1) % 4]);
+    }
+
+    // A planar quad wound a, b, c, d counter-clockwise seen from its front, flat shaded. A degenerate
+    // half, a corner of a filled cap, is dropped. Godot's front face is clockwise, so each is laid reversed.
+    private static void Quad(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+    {
+        foreach (var (p, q, r) in new[] { (a, b, c), (a, c, d) })
+        {
+            var n = (q - p).Cross(r - p);
+            if (n.LengthSquared() < 1e-8f)
+            {
+                continue;
+            }
+
+            st.SetNormal(n.Normalized());
+            st.AddVertex(p);
+            st.SetNormal(n.Normalized());
+            st.AddVertex(r);
+            st.SetNormal(n.Normalized());
+            st.AddVertex(q);
+        }
+    }
+
+    private static StaticBody3D Collider(Vector3[] faces)
+    {
+        var body = new StaticBody3D { Name = "collider" };
+        body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = faces, BackfaceCollision = true } });
+        return body;
+    }
+
+    // The zep ring model's nodes by name, read once; empty, with a warning, where the file is missing.
+    private static Dictionary<string, ArrayMesh> ZepParts()
+    {
+        if (_zepParts != null)
+        {
+            return _zepParts;
+        }
+
+        _zepParts = new Dictionary<string, ArrayMesh>();
+        var state = new GltfState();
+        if (!FileAccess.FileExists(ZepRingFile)
+            || new GltfDocument().AppendFromBuffer(FileAccess.GetFileAsBytes(ZepRingFile), string.Empty, state) != Error.Ok)
+        {
+            Log.Warn("flight", $"course: {ZepRingFile} is missing or not a glTF binary, rings draw nothing");
+            return _zepParts;
+        }
+
+        var meshes = state.GetMeshes();
+        foreach (var gltfNode in state.GetNodes())
+        {
+            if (gltfNode.Mesh >= 0 && meshes[gltfNode.Mesh].Mesh is { } importer)
+            {
+                var mesh = new ArrayMesh();
+                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, importer.GetSurfaceArrays(0));
+                _zepParts[HdModelMeshes.NameOf(gltfNode)] = mesh;
+            }
+        }
+
+        return _zepParts;
     }
 
     // A new entry starts hidden. Forward entries are flown along the gate's -Z.

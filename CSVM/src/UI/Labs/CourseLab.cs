@@ -112,6 +112,8 @@ public sealed partial class CourseLab : Node
 
         BalloonRing,
 
+        TowerGate,
+
         StartPoint,
     }
 
@@ -387,7 +389,7 @@ public sealed partial class CourseLab : Node
         }
         else
         {
-            Draft.Place(Place == PlaceKind.PylonGate ? CourseGateKind.PylonGate : CourseGateKind.BalloonRing, ground, heading);
+            Draft.Place(Place switch { PlaceKind.PylonGate => CourseGateKind.PylonGate, PlaceKind.BalloonRing => CourseGateKind.BalloonRing, _ => CourseGateKind.TowerGate }, ground, heading);
         }
 
         return true;
@@ -490,6 +492,13 @@ public sealed partial class CourseLab : Node
 
     private static string Format(float v) => v.ToString("0.#", CultureInfo.InvariantCulture);
 
+    private static string KindName(CourseGateKind kind) => kind switch
+    {
+        CourseGateKind.PylonGate => "pylon gate",
+        CourseGateKind.BalloonRing => "balloon ring",
+        _ => "tower gate",
+    };
+
     private static Button Named(Button button, string name)
     {
         button.Name = name;
@@ -545,7 +554,7 @@ public sealed partial class CourseLab : Node
             _visuals.QueueFree();
         }
 
-        _visuals = CourseVisuals.Build(Draft.Course, withStart: true);
+        _visuals = CourseVisuals.Build(Draft.Course, withStart: true, solid: false);
         _visuals.Visible = _open;
         AddChild(_visuals);
         if (Draft.Selected is { } gate)
@@ -636,7 +645,7 @@ public sealed partial class CourseLab : Node
 
         box.AddChild(new Label { Text = "LEFT CLICK PLACES", Modulate = Amber });
         var place = new OptionButton { Name = "place_kind", FocusMode = Control.FocusModeEnum.None };
-        foreach (string kind in new[] { "Nothing (click selects)", "Pylon gate", "Balloon ring", "Start point" })
+        foreach (string kind in new[] { "Nothing (click selects)", "Pylon gate", "Balloon ring", "Tower gate", "Start point" })
         {
             place.AddItem(kind);
         }
@@ -775,9 +784,9 @@ public sealed partial class CourseLab : Node
             for (int i = 0; i < course.Sequence.Count; i++)
             {
                 var entry = course.Sequence[i];
-                bool pylons = course.Gates.First(g => g.Id == entry.GateId).Kind == CourseGateKind.PylonGate;
+                string kind = KindName(course.Gates.First(g => g.Id == entry.GateId).Kind);
                 int index = i;
-                var row = Btn($"{i + 1}.  {entry.GateId}  {(pylons ? "pylon gate" : "balloon ring")}  "
+                var row = Btn($"{i + 1}.  {entry.GateId}  {kind}  "
                     + (entry.Direction == GateDirection.Forward ? "forward" : "reverse"), () => ChooseEntry(index));
                 row.Name = $"row_{i}";
                 row.Flat = true;
@@ -890,10 +899,9 @@ public sealed partial class CourseLab : Node
         _selected!.Visible = gate != null;
         if (gate != null)
         {
-            bool pylons = gate.Kind == CourseGateKind.PylonGate;
-            _selectedTitle!.Text = $"SELECTED  {gate.Id}, {(pylons ? "pylon gate" : "balloon ring")}";
-            _pylonRows!.Visible = pylons;
-            _ringRows!.Visible = !pylons;
+            _selectedTitle!.Text = $"SELECTED  {gate.Id}, {KindName(gate.Kind)}";
+            _pylonRows!.Visible = !gate.IsRing;
+            _ringRows!.Visible = gate.IsRing;
             _syncing = true;
             Show("pylon_width", gate.Width);
             Show("pylon_height", gate.Height);

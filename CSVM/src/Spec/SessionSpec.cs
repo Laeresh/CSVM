@@ -904,7 +904,7 @@ public sealed record SessionSpec
         Kind.ResolveCourseEdit(_notes);
         if (Kind.CourseEdit is { } edit)
         {
-            World = World.WithMission(edit.Chapter, "IA1");
+            World = World.WithCourseWorld(edit.Chapter);
         }
         // The menu refuses to start a Dogfight below 2 joined pilots; the CLI has no join flow to
         // gate on, so it only warns and runs with whatever --players= asked for.
@@ -930,7 +930,7 @@ public sealed record SessionSpec
         Kind.ResolveCourse(_notes, Match.NetHostPort != null || Match.NetJoin != null, World.EmptyStage, fromLobby);
         if (Kind.Course is { } course && Kind.CourseRefusal == null)
         {
-            World = World.WithMission(course.Chapter, "IA1");
+            World = World.WithCourseWorld(course.Chapter);
             if (Aircraft.Players + Match.VsBots.Count > 1)
             {
                 Match = Match.WithStuntRace();

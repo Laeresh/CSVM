@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "title": "Ridge Run",
+  "start": { "pos": [-7807.8, 251.1, -4701.1], "heading": 15.3 },
+  "gates": [
+    { "id": "g1", "kind": "towers", "pos": [-7926.3, 208.2, -5135.2], "heading": 15.3, "width": 40, "height": 30 },
+    { "id": "g2", "kind": "ring", "pos": [-7872.5, 259.2, -5445.3], "heading": -39, "diameter": 40 },
+    { "id": "g3", "kind": "pylons", "pos": [-7508.2, 193.9, -5650.7], "heading": -71.3, "width": 40, "height": 30 },
+    { "id": "g4", "kind": "ring", "pos": [-7099.4, 244.6, -5706.7], "heading": -82.5, "diameter": 40 },
+    { "id": "g5", "kind": "pylons", "pos": [-6738.1, 197.8, -5751.7], "heading": -85.3, "width": 40, "height": 30 },
+    { "id": "g6", "kind": "ring", "pos": [-6311.7, 246.6, -5771.6], "heading": -100.3, "diameter": 40 },
+    { "id": "g7", "kind": "pylons", "pos": [-5949.7, 197.7, -5609], "heading": -138.6, "width": 40, "height": 30 },
+    { "id": "g8", "kind": "towers", "pos": [-5900.1, 196, -5305.3], "heading": 168.5, "width": 40, "height": 30 },
+    { "id": "g9", "kind": "pylons", "pos": [-6065.9, 196, -5037.9], "heading": 147.6, "width": 40, "height": 30 },
+    { "id": "g10", "kind": "ring", "pos": [-6218, 241, -4803.5], "heading": 143.1, "diameter": 40 },
+    { "id": "g11", "kind": "pylons", "pos": [-6439.7, 201.4, -4540.8], "heading": 122.8, "width": 40, "height": 30 },
+    { "id": "g12", "kind": "ring", "pos": [-6855.5, 257.4, -4393.4], "heading": 93.4, "diameter": 40 },
+    { "id": "g13", "kind": "pylons", "pos": [-7269.3, 193.9, -4491.7], "heading": 64.8, "width": 40, "height": 30 },
+    { "id": "g14", "kind": "ring", "pos": [-7512.4, 256.1, -4703], "heading": 48.4, "diameter": 40 },
+    { "id": "g15", "kind": "towers", "pos": [-7721.5, 209.1, -4892.4], "heading": 43.8, "width": 40, "height": 30 }
+  ],
+  "sequence": [
+    { "gate": "g1", "dir": "forward" },
+    { "gate": "g2", "dir": "forward" },
+    { "gate": "g3", "dir": "forward" },
+    { "gate": "g4", "dir": "forward" },
+    { "gate": "g5", "dir": "forward" },
+    { "gate": "g6", "dir": "forward" },
+    { "gate": "g7", "dir": "forward" },
+    { "gate": "g8", "dir": "forward" },
+    { "gate": "g9", "dir": "forward" },
+    { "gate": "g10", "dir": "forward" },
+    { "gate": "g11", "dir": "forward" },
+    { "gate": "g12", "dir": "forward" },
+    { "gate": "g13", "dir": "forward" },
+    { "gate": "g14", "dir": "forward" },
+    { "gate": "g15", "dir": "forward" }
+  ]
+}

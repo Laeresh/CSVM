@@ -14,29 +14,27 @@ public class CourseMotionTests
     private static readonly double[] Times = Enumerable.Range(0, 2000).Select(i => i * 0.05).ToArray();
 
     [Fact]
-    public void APylonGateStandsAtRest()
+    public void APylonOrTowerGateStandsAtRest()
     {
-        foreach (double t in Times)
+        foreach (var gate in new[] { Pylons, Pylons with { Kind = CourseGateKind.TowerGate } })
         {
-            Assert.Equal(Transform3D.Identity, CourseMotion.Offset(Pylons, t));
-            Assert.Equal(CourseMotion.Rest(Pylons), CourseMotion.Pose(Pylons, t));
+            foreach (double t in Times)
+            {
+                Assert.Equal(Transform3D.Identity, CourseMotion.Offset(gate, t));
+                Assert.Equal(CourseMotion.Rest(gate), CourseMotion.Pose(gate, t));
+            }
         }
     }
 
     [Fact]
-    public void TheGateShapeStandsThePylonsAWidthApartAndTheBalloonsClearOfTheRing()
+    public void TheGateShapeStandsThePylonsAWidthApartAndTheTowersOutsideIt()
     {
         Assert.Equal(new Vector3(-20f, 0f, 0f), CourseGateShape.PylonBase(Pylons, 0));
         Assert.Equal(new Vector3(20f, 0f, 0f), CourseGateShape.PylonBase(Pylons, 1));
-        float outer = (0.5f * RingA.Diameter) + (2f * CourseGateShape.TubeRadius(RingA));
-        for (int i = 0; i < CourseGateShape.BalloonAnglesDeg.Length; i++)
-        {
-            var centre = CourseGateShape.BalloonCentre(RingA, i);
-            Assert.Equal(0f, centre.Z);
-            Assert.True(centre.Y > 0f);
-            Assert.True(centre.Length() - CourseGateShape.BalloonRadius(RingA) * CourseGateShape.BalloonStretch > outer,
-                $"balloon {i} reaches into the ring");
-        }
+        var towers = Pylons with { Kind = CourseGateKind.TowerGate };
+        float inner = CourseGateShape.TowerBase(towers, 1).X - (0.5f * CourseGateShape.TowerBaseSide * towers.Height);
+        Assert.Equal(-CourseGateShape.TowerBase(towers, 0).X, CourseGateShape.TowerBase(towers, 1).X);
+        Assert.Equal(0.5f * towers.Width, inner, 4);
     }
 
     [Fact]

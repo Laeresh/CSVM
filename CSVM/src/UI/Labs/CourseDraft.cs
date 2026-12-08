@@ -57,11 +57,11 @@ public sealed class CourseDraft
     public static Course Empty(string chapter, string name, SpawnPoint start) =>
         new(chapter, name, start, Array.Empty<CourseGate>(), Array.Empty<SequenceEntry>());
 
-    /// <summary>The next free id of <paramref name="kind"/>: <c>p</c> or <c>r</c> and one past the highest
-    /// number that prefix carries, so it is unique within the course.</summary>
+    /// <summary>The next free id of <paramref name="kind"/>: its letter (<c>p</c>, <c>r</c>, <c>t</c>) and one
+    /// past the highest number that letter carries.</summary>
     public static string NextId(IEnumerable<CourseGate> gates, CourseGateKind kind)
     {
-        string prefix = kind == CourseGateKind.PylonGate ? "p" : "r";
+        string prefix = kind switch { CourseGateKind.PylonGate => "p", CourseGateKind.BalloonRing => "r", _ => "t" };
         int highest = 0;
         foreach (var gate in gates)
         {
@@ -98,12 +98,12 @@ public sealed class CourseDraft
     public static CourseSource? SaveTarget(CourseSource? buildTarget, CourseSource? openedFrom, bool hasGameFolder) =>
         openedFrom == CourseSource.GameFolder ? (hasGameFolder ? CourseSource.GameFolder : null) : buildTarget;
 
-    /// <summary><paramref name="gate"/> moved to stand over <paramref name="ground"/>. A pylon gate stands on it;
+    /// <summary><paramref name="gate"/> moved to stand over <paramref name="ground"/>. A pylon or tower gate stands on it;
     /// a ring keeps its height above the ground, which was <paramref name="groundUnderOld"/> where it stood.</summary>
     public static CourseGate MovedTo(CourseGate gate, Vector3 ground, float groundUnderOld) =>
         gate with
         {
-            Position = gate.Kind == CourseGateKind.PylonGate
+            Position = !gate.IsRing
                 ? ground
                 : ground with { Y = ground.Y + gate.Position.Y - groundUnderOld },
         };
@@ -233,7 +233,7 @@ public sealed class CourseDraft
     public CourseGate Place(CourseGateKind kind, Vector3 ground, float heading)
     {
         string id = NextId(Course.Gates, kind);
-        var gate = kind == CourseGateKind.PylonGate
+        var gate = kind != CourseGateKind.BalloonRing
             ? new CourseGate(id, kind, ground, heading, PylonWidthM, PylonHeightM, 0f)
             : new CourseGate(id, kind, ground + (Vector3.Up * RingAboveGroundM), heading, 0f, 0f, RingDiameterM);
         int at = InsertAt;
