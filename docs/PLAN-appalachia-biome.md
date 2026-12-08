@@ -2703,3 +2703,11 @@ included, frays away over its lower half, so no level seam or forest edge stands
 A tree in the last tier (the thinned one under Off, the stand-ins where nothing
 thins) shrinks away over its forest's end band (581 to 700 m under Off) instead of dithering, since no
 tier takes over there; the same trees stay. Tables and picture pairs: `Z:\CSVM\.scratchKeep\appalachia-brief\g20\deckfix\`.
+The forest builds its litter material behind the load screen, with the forest. Built on the first litter
+cell, its texture decode, mipmaps and upload made one 38 to 45 ms frame on every fly run at every tier,
+the only frame over 33 ms on the desktop fly route; the route's worst frame is now 11 to 15 ms at the
+user's options at 1920x1080 and 24 to 29 ms at the Deck's set. The map-edge window still builds a row
+of edge cells on the main thread when the camera crosses a 1,024 m cell: 14 ms over Appalachia and
+45 ms over Plains, and main costs the same over Plains. The Deck set's frames of 18 to 29 ms late on the
+route come from outside `_Process` and are not attributed. Tables and logs:
+`Z:\CSVM\.scratchKeep\appalachia-brief\g20\hitch\`.

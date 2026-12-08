@@ -98,7 +98,7 @@ public sealed partial class GeneratedForest : Node3D
     private bool _settled, _dirty = true;
     private int _frames, _cellsBuilt;
     private double _maxBuildMs, _buildMsTotal, _worstCellMs;
-    private Material? _ground;
+    private Material _ground;
     private ShaderMaterial? _surface;
     private long _lastFrame;
     private double _worstFrameMs, _flyWorstMs;
@@ -125,6 +125,8 @@ public sealed partial class GeneratedForest : Node3D
         _classMean = cover.Species.SelectMany(sp => sp.Tints.Select(t => (t.Class, Colour: ForestCover.Hue(t.Colour, ForestCover.ClassOf(_t.ClassHue, t.Class, 0f))
                 * ForestCover.ClassOf(_t.ClassValue, t.Class, 1f) * _leaf[sp.Name] * t.Weight * sp.Share, Weight: t.Weight * sp.Share)))
             .GroupBy(t => t.Class).ToDictionary(g => g.Key, g => g.Aggregate(new Color(0f, 0f, 0f), (sum, t) => sum + t.Colour) / g.Sum(t => t.Weight));
+        // Behind the load screen: the litter texture's decode, mipmaps and upload cost ~40 ms on the frame the first litter cell lands.
+        _ground = GroundMaterial();
         _tour = Tour.Parse(System.Environment.GetEnvironmentVariable(TourVar), System.Environment.GetEnvironmentVariable(ShotsVar), lab);
         var (perHa, _, classes) = cover.Survey(grid.Centre.X, grid.Centre.Y, 2000f);
         string shares = string.Join(" ", classes.OrderByDescending(c => c.Value).Select(c => $"{c.Key} {100f * c.Value:0}%"));
@@ -795,7 +797,6 @@ public sealed partial class GeneratedForest : Node3D
         arrays[(int)Mesh.ArrayType.TexUV] = built.Vertices.Select(p => new Vector2(p.X, p.Z) / 12f).ToArray();
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        _ground ??= GroundMaterial();
         cell.AddChild(new MeshInstance3D { Name = "litter", Mesh = mesh, MaterialOverride = _ground, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Disabled });
         return cell;
     }
