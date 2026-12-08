@@ -108,6 +108,7 @@ public class ScenarioMissionTests
 
         // The centre flies at its nearest ground candidate's height, and the generated start and enemies move with it.
         Assert.Equal(new Vector3(7200f, 400f, -2200f), spec.Centre);
+        Assert.Equal((7200d, -2200d), CSVM.UI.Menu.Original.ScenarioEditorScreen.Hub(scenario));
         var move = new Vector3(spec.Centre.X - plain.Centre.X, 0f, spec.Centre.Z - plain.Centre.Z);
         Assert.True((plain.PlayerStart + move).IsEqualApprox(spec.PlayerStart));
         Assert.Equal(plain.Enemies.Count, spec.Enemies.Count);

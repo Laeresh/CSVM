@@ -69,6 +69,9 @@ public sealed partial class ScenarioEditorScreen : Control
     private static readonly Color AlarmColour = Colour(CareerLogbookChrome.Alarm);
     private static readonly Color Rule = new(0.55f, 0.48f, 0.35f);
 
+    // A net's rim on the chart, and the net under the pointer in an open patrol pick.
+    private static readonly BoardTint Rim = new(24, 18, 12), Hover = new(255, 214, 0);
+
     // The marker kinds one scenario holds once, an entry once a wave; placing another moves it.
     private static readonly ScenarioMarkerKind[] Single = { ScenarioMarkerKind.Start, ScenarioMarkerKind.Entry, ScenarioMarkerKind.Drop };
 
@@ -80,6 +83,9 @@ public sealed partial class ScenarioEditorScreen : Control
     private readonly Dictionary<string, IReadOnlyList<EscapeMap>> _charts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Biome, int Seed), Chart?> _generated = new();
     private readonly Dictionary<(string Map, int Seed), IReadOnlyList<RouteSite>> _nets = new();
+
+    // Each patrol pick's list and the net its items name (null for ring and no patrol).
+    private readonly List<(PopupMenu Popup, IReadOnlyList<string?> Nets)> _patrolPicks = new();
 
     private ComposedBoardView _view = null!;
     private ScrollContainer _scroll = null!;
@@ -106,6 +112,9 @@ public sealed partial class ScenarioEditorScreen : Control
     private (string Biome, int Seed)? _pending;
     private bool _rebuildQueued;
     private bool _showNets;
+
+    // The net under the pointer in an open patrol pick.
+    private string? _hoverNet;
     private int _restoreScroll = -1;
 
     // The flight check: its scenario (null for a file that does not load) and the file's refusals. Then each seat's plane,
@@ -211,6 +220,14 @@ public sealed partial class ScenarioEditorScreen : Control
             _generated[want] = file is { } f ? Framed(CareerSortieDraft.GeneratedChart(null, f.File, f.Extent)) : null;
             Compose();
         }
+
+        string? hover = _patrolPicks.Where(p => IsInstanceValid(p.Popup) && p.Popup.Visible)
+            .Select(p => p.Popup.GetFocusedItem() is int i && i >= 0 && i < p.Nets.Count ? p.Nets[i] : null).FirstOrDefault(n => n != null);
+        if (hover != _hoverNet)
+        {
+            _hoverNet = hover;
+            Compose();
+        }
     }
 
     /// <inheritdoc/>
@@ -246,6 +263,19 @@ public sealed partial class ScenarioEditorScreen : Control
             _notice = why;
             Refresh();
         }
+    }
+
+    // Where a released later wave flies in and rings (Opposition.SpawnEnemy): the enemy hull at its placed point, else a placed scenario's centre.
+    // That centre is the middle of the markers its job reads past starts and entries (ScenarioMission.Placed). Null where the generator decides it.
+    internal static (double X, double Z)? Hub(Scenario s)
+    {
+        if (s.EnemyZeppelin != null)
+        {
+            return s.EnemyZeppelin.At;
+        }
+
+        var area = s.Markers.Where(m => m.Kind is not (ScenarioMarkerKind.Start or ScenarioMarkerKind.Entry) && Scenario.Reads(s.Job, m.Kind)).ToList();
+        return s.Placement == ScenarioPlacement.Here && area.Count > 0 ? (area.Average(m => m.X), area.Average(m => m.Z)) : null;
     }
 
     private static Color Colour(BoardTint tint) => Color.Color8(tint.R, tint.G, tint.B);
@@ -704,6 +734,7 @@ public sealed partial class ScenarioEditorScreen : Control
     {
         _rebuildQueued = false;
         _restoreScroll = (int)_scroll.ScrollVertical;
+        _patrolPicks.Clear();
 
         // Before the sweep: the refusals label is one of _doc's children and outlives every page.
         if (_refusals.GetParent() is { } held)
@@ -1180,7 +1211,9 @@ public sealed partial class ScenarioEditorScreen : Control
 
         var items = names.Select((n, k) => k < known ? NetLabel(k) : n).Prepend("no patrol").Prepend("ring").ToList();
         int picked = f.Net != null ? 2 + names.IndexOf(f.Net) : f.Ring == 0 ? 1 : 0;
-        row.AddChild(Pick(items, picked, i => put(now => i == 1 ? now with { Ring = 0, Net = null, Engage = null, Leash = null } : now with { Ring = null, Net = i >= 2 ? names[i - 2] : null })));
+        var pick = Pick(items, picked, i => put(now => i == 1 ? now with { Ring = 0, Net = null, Engage = null, Leash = null } : now with { Ring = null, Net = i >= 2 ? names[i - 2] : null }));
+        row.AddChild(pick);
+        _patrolPicks.Add((pick.GetPopup(), names.Select(n => (string?)n).Prepend(null).Prepend(null).ToList()));
         if (picked == 0)
         {
             row.AddChild(Spin(Scenario.MinRing, Scenario.MaxRing, f.Ring ?? Scenario.DefaultRing, v => put(now => now with { Ring = v })));
@@ -1531,7 +1564,7 @@ public sealed partial class ScenarioEditorScreen : Control
     }
 
     // The world's nets, faded and labelled as the flight rows pick them. A net a flight patrols is in the enemy's red.
-    // Each ringed wave 1 flight's ring is drawn about its entry; a later wave rings the centre, which the editor does not know.
+    // Each ringed wave 1 flight's ring is drawn about its entry, a later wave's about its hub where the editor knows it (Hub).
     // Fainter circles mark each patrolling flight's engage range and leash.
     private void ComposeNets(BoardLayers layers, Chart chart, Scenario s)
     {
@@ -1540,21 +1573,35 @@ public sealed partial class ScenarioEditorScreen : Control
         for (int k = 0; k < nets.Count; k++)
         {
             var net = nets[k];
-            bool flown = patrolled.Contains(net.Net);
+            bool flown = patrolled.Contains(net.Net), hovered = net.Net == _hoverNet;
+            if (!_showNets && !hovered)
+            {
+                continue;
+            }
+
+            var ink = hovered ? Hover : flown ? CareerLogbookChrome.Alarm : CareerLogbookChrome.Faded;
             foreach (var (a, b) in net.Edges)
             {
-                Segment(net.Points[a].X, net.Points[a].Z, net.Points[b].X, net.Points[b].Z, flown);
+                // A dark rim one pixel each side keeps a faded net readable on pale ground.
+                Stroke(net.Points[a].X, net.Points[a].Z, net.Points[b].X, net.Points[b].Z, Rim, 0.8f, 4f);
+                Stroke(net.Points[a].X, net.Points[a].Z, net.Points[b].X, net.Points[b].Z, ink, flown || hovered ? 1f : 0.6f, 2f);
             }
 
             if (chart.ToBoard(net.Centre.X, net.Centre.Z) is { } at)
             {
                 float type = ChromeType.Size(ChromeSize.Note);
                 layers.Lines.Add(new BoardLine(NetLabel(k), at.X - 20f, at.Y - (type / 2f), 40f, type, BoardInk.Row, Justify: BoardJustify.Center, Bold: true,
-                    Colour: flown ? CareerLogbookChrome.Alarm : CareerLogbookChrome.Faded));
+                    Colour: ink));
             }
         }
 
+        if (!_showNets)
+        {
+            return;
+        }
+
         // Each patrolling flight's engage range and leash, fainter, about its net or ring.
+        var hub = Hub(s);
         foreach (var f in s.Enemies.Where(f => f.Ring != 0))
         {
             double x, z, extent;
@@ -1576,6 +1623,11 @@ public sealed partial class ScenarioEditorScreen : Control
                 (x, z, extent) = (entry.X, entry.Z, f.Ring ?? Scenario.DefaultRing);
                 Circle(x, z, extent, 1f);
             }
+            else if (f.Wave > 1 && hub is { } at)
+            {
+                (x, z, extent) = (at.X, at.Z, f.Ring ?? Scenario.DefaultRing);
+                Circle(x, z, extent, 1f);
+            }
             else
             {
                 continue;
@@ -1595,14 +1647,11 @@ public sealed partial class ScenarioEditorScreen : Control
             }
         }
 
-        void Segment(double x0, double z0, double x1, double z1, bool enemy) =>
-            Stroke(x0, z0, x1, z1, enemy ? CareerLogbookChrome.Alarm : CareerLogbookChrome.Faded, enemy ? 1f : 0.6f);
-
-        void Stroke(double x0, double z0, double x1, double z1, BoardTint ink, float alpha)
+        void Stroke(double x0, double z0, double x1, double z1, BoardTint ink, float alpha, float width = 2f)
         {
             if (chart.ToBoard(x0, z0) is { } p && chart.ToBoard(x1, z1) is { } q)
             {
-                layers.Strokes.Add(new BoardStroke(p.X, p.Y, q.X, q.Y, ink.R, ink.G, ink.B, alpha));
+                layers.Strokes.Add(new BoardStroke(p.X, p.Y, q.X, q.Y, ink.R, ink.G, ink.B, alpha) { Width = width });
             }
         }
     }
@@ -1630,7 +1679,7 @@ public sealed partial class ScenarioEditorScreen : Control
         {
             // Under the sheet's paper art, as the sortie pages lay their map.
             sheet.Pictures.Insert(0, chart.Picture);
-            if (_showNets)
+            if (_showNets || _hoverNet != null)
             {
                 ComposeNets(sheet, chart, s);
             }
