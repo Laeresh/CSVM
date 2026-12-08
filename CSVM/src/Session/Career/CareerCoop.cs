@@ -25,7 +25,7 @@ public sealed record CareerDraftWord(string Career, IReadOnlyList<SeatPick> Pick
 /// counts the guest's picks the host has settled, with the last one's refusal, null when it was taken.</summary>
 public sealed record CareerDraftGuest(int Slot, int Seat, string Name, bool Ready, int Settled, string? Refusal)
 {
-    /// <summary>The <see cref="Seat"/> of a guest flying no draft seat: a Legends guest in a hangar spare, or a duel's guest on the loaner.</summary>
+    /// <summary>The <see cref="Seat"/> of a guest flying no draft seat: a guest in a hangar spare or on the loaner.</summary>
     public const int Spare = -1;
 }
 
@@ -34,7 +34,7 @@ public sealed record CareerDraftGuest(int Slot, int Seat, string Name, bool Read
 /// <see cref="CareerCoop.Stamp"/> of the copy the guest pressed on, which the host's career must still match.</summary>
 public sealed record CareerRequest(string Verb, IReadOnlyList<int> Args, string? Text = null, ulong Stamp = 0);
 
-/// <summary>A co-op host's debrief as its guests show it (G69): the outcome line, the objectives, the flight's lines, the
+/// <summary>A co-op host's debrief as its guests show it: the outcome line, the objectives, the flight's lines, the
 /// bill and the results block. Each flight line carries the guest whose plane it reports (<see cref="PlaneReport.Guest"/>).
 /// The gang's planes and the capture carry null. <paramref name="Chart"/> is the marks on the host's chart, null with none drawn.
 /// Its <paramref name="Salvage"/> is the host's salvage pool, each item's name and sale price, shown to a guest read-only.</summary>

@@ -62,8 +62,8 @@ A sortie's player side is **at most four planes**: the captain plus up to three 
 wingman seat is filled either by an AI pilot from the gang's roster or by a co-op human (see
 [Co-op](#co-op)), in any mix: solo with three AI, host plus one human and two AI, up to four
 humans. The cap holds for every job type, base defence included, and is what the opposition budget,
-the AI and the frame budget are sized against. An authored scenario's co-op guests are the one
-exception: they fly seats added past its authored ones (see [Co-op](#co-op)). The gang can own more pilots and planes than four;
+the AI and the frame budget are sized against. A co-op guest left without a wingman seat is the one
+exception: it flies a seat added past them (see [Co-op](#co-op)). The gang can own more pilots and planes than four;
 the flight check chooses which four go up. The captain always flies seat 1. Each wingman seat names
 a plane and a pilot; only a fit pilot can be seated, each in one seat, and a seat with no pilot stays
 empty, its plane at home. The check opens on the last sortie's seats while their planes can fly: the
@@ -1025,7 +1025,9 @@ switch is off, and refuses one pressed on a save older than its career, whose pl
 captive may since have moved; the guest presses again on the newer save.
 
 In a contract the host gives each guest an AI wingman's seat (the seats in order unless the host
-picks). A duel flies no AI wingman: its draft adds a seat per guest, the next fit plane and pilot
+picks). A guest left without one, because the gang has too few planes or fit pilots, still flies:
+the host's launch adds a wingman seat for it after the flying ones, on a hangar spare the sortie
+leaves aboard, else on the co-op loaner. A duel flies no AI wingman: its draft adds a seat per guest, the next fit plane and pilot
 aboard, and the guest takes that pilot over. A guest left without a gang plane and pilot flies the
 co-op loaner (`CareerSorties.LoanerSeat`), which needs no gang pilot. The generator mints one more
 ace per guest, its own skills drawn in the ace range and its name from the same list, and stands it

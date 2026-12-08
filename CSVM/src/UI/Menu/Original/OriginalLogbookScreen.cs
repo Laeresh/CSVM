@@ -928,9 +928,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     }
 
     /// <summary>A co-op guest's launch once its career host has launched (<see cref="NetPlayFeature.CareerGuestExit"/>),
-    /// or null. It carries the host's chart and orders, as the host's own launch does.</summary>
+    /// or null, whatever page shows. It carries the host's chart and orders, as the host's own launch does.</summary>
     public MenuExit? GuestLaunch() =>
-        FollowsHost && _net() is { IsCoopGuest: true } door && door.CareerGuestExit() is { } exit ? exit with { Orders = _sortie.GuestOrders(exit.Word) } : null;
+        _net() is { IsCoopGuest: true } door && door.CareerGuestExit() is { } exit ? exit with { Orders = _sortie.GuestOrders(exit.Word) } : null;
 
     /// <summary>One frame of a career's co-op. A host names the gang in its advert, no mission, and the board it shows. On the
     /// flight check it settles the guests' picks and sends its draft; after a sortie it names the result. A guest moves

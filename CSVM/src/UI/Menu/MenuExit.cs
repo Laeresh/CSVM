@@ -125,7 +125,7 @@ public sealed record CampaignMissionExit(
 /// one <see cref="MenuSeatChoice"/> per joined human in seat order, seat 0 the captain's. The
 /// session generates the sortie from the contract. The flight check's whole order rides
 /// <paramref name="Order"/>: per seat the gang plane and its loads, null for a launch without one.
-/// A co-op host's launch carries the door's wire in <paramref name="Net"/>, and an authored scenario's guest planes in <paramref name="Spares"/>.
+/// A co-op host's launch carries the door's wire in <paramref name="Net"/>, and the planes of the guests left without a wingman seat in <paramref name="Spares"/>.
 /// The wingman seat each joined guest takes rides <paramref name="GuestSeats"/> in join order (<c>CareerSorties.SeatGuests</c>), null for the seats in order.
 /// The loading and pause screens show <paramref name="Orders"/>, the briefing's composed board, an object since shared
 /// menu types reference no presentation.</summary>

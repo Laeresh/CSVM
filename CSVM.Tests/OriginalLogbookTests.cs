@@ -2150,17 +2150,26 @@ public class OriginalLogbookTests
         }
     }
 
-    [Fact]
-    public void ACareerCoopDuel_OfAOnePlaneGang_LaunchesItsTwoGuestsOnLoaners()
+    // A generated contract seats a guest left without a wingman seat as a duel does.
+    [Theory]
+    [InlineData(JobType.Duel)]
+    [InlineData(JobType.Patrol)]
+    public void ACareerCoopContract_OfAOnePlaneGang_LaunchesItsTwoGuestsOnLoaners(JobType job)
     {
         var shell = Checked(out var career);
         var state = career.Current!;
-        state.Jobs.ActiveContract = state.Jobs.ActiveContract! with { Job = JobType.Duel };
+        state.Jobs.ActiveContract = state.Jobs.ActiveContract! with { Job = job };
         shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 200));
         var draft = shell.Logbook.Draft!;
         foreach (var plane in state.Planes.Where((_, i) => i != draft.Picks[0].Plane))
         {
             plane.DamagedParts = PlaneParts.Engine;
+        }
+
+        // A patrol's wingman seats fly no pilot, so they stay out of the order and take no guest.
+        for (int s = 1; s < draft.Picks.Count; s++)
+        {
+            draft.Picks[s] = draft.Picks[s] with { Pilot = null };
         }
 
         Press(shell, CareerSortieBriefing.FlightCheckKey);
@@ -2185,9 +2194,9 @@ public class OriginalLogbookTests
                 }
             }
 
-            // No spare plane: the draft keeps the captain alone, and each guest is listed on the loaner, its READY live.
+            // No spare plane: the order flies the captain alone, and each guest is listed on the loaner, its READY live.
             Assert.Equal(2, shell.Logbook.Sortie.Guests.Count);
-            Assert.Single(draft.Picks);
+            Assert.Single(draft.Picks.Where(p => p.Pilot != null));
             var word = CareerCoop.ReadDraft(guests[1].CoopCareerDraft!)!;
             Assert.Equal(new[] { CareerDraftGuest.Spare, CareerDraftGuest.Spare }, word.Guests.Select(g => g.Seat));
 
@@ -2200,13 +2209,16 @@ public class OriginalLogbookTests
 
             Assert.True(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
             var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
-            Assert.Equal((JobType.Duel, 0), (exit.Contract.Job, exit.Wingmen));
+            Assert.Equal((job, 0), (exit.Contract.Job, exit.Wingmen));
             Assert.Equal(new[] { 0, 0 }, exit.GuestSeats);
 
-            // The launch seats both on loaners, as wingman seats the duel's slots count.
-            var seated = CareerSorties.SeatGuests(CareerSorties.SortieOf(exit.Order!, state), new[] { 1, 2 }, exit.GuestSeats);
+            // The launch seats both on distinct loaners, as wingman seats the mission's slots count.
+            var seated = CareerSorties.SeatGuests(CareerSorties.SortieOf(exit.Order!, state), new[] { 1, 2 }, exit.GuestSeats, exit.Spares);
+            var seats = seated.Seats!;
             Assert.Equal(2, seated.Wingmen);
-            Assert.All(seated.Seats!.Skip(1).Take(2), s => Assert.True(s.Guest != null && s.Plane < 0 && s.Pilot == null));
+            Assert.Equal(new int?[] { 1, 2 }, seats.Skip(1).Take(2).Select(s => s.Guest));
+            Assert.All(seats.Skip(1).Take(2), s => Assert.True(s.Plane < 0 && s.Pilot == null));
+            Assert.NotEqual(seats[1].Plane, seats[2].Plane);
         }
         finally
         {
@@ -2277,7 +2289,7 @@ public class OriginalLogbookTests
 
             // The launch seats the first on the spare and the second on a loaner, as wingman seats after the captain's.
             var sortie = CareerSorties.SortieOf(exit.Order!, state);
-            var seated = CareerSorties.SeatGuests(sortie, new[] { 1, 2 }, exit.GuestSeats, null, exit.Spares);
+            var seated = CareerSorties.SeatGuests(sortie, new[] { 1, 2 }, exit.GuestSeats, exit.Spares);
             Assert.Equal(2, seated.Wingmen);
             Assert.Equal(sortie.Seats![0], seated.Seats![0]);
             Assert.Equal(new[] { (spare, (int?)1), (exit.Spares[1].Plane, (int?)2) }, seated.Seats.Skip(1).Take(2).Select(s => (s.Plane, s.Guest)));
@@ -2337,7 +2349,7 @@ public class OriginalLogbookTests
 
             // The three authored wingmen stay as they are and the three guests fly seats 4 to 6 on planes of their own.
             var sortie = CareerSorties.SortieOf(exit.Order!, state);
-            var seated = CareerSorties.SeatGuests(sortie, new[] { 1, 2, 3 }, exit.GuestSeats, null, exit.Spares);
+            var seated = CareerSorties.SeatGuests(sortie, new[] { 1, 2, 3 }, exit.GuestSeats, exit.Spares);
             var seats = seated.Seats!;
             Assert.Equal(6, seated.Wingmen);
             Assert.Equal(sortie.Seats!.Take(4), seats.Take(4));
@@ -2575,8 +2587,12 @@ public class OriginalLogbookTests
             var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
             Assert.Equal(new[] { 3, 1 }, exit.GuestSeats);
 
+            // Nat leaves the host's pages for the gang roster, which closes the followed career, before the mission starts.
+            nat.Logbook.Open();
+            Assert.False(nat.Logbook.FollowsHost);
+
             // The host tells its sortie and its session opens. Each guest's frame sees the mission start and closes the
-            // followed draft, and its launch still loads and pauses behind the host's chart and orders.
+            // followed draft. Its launch on any page still loads and pauses behind the host's chart and orders.
             static string[] Text(object? board)
             {
                 var b = Assert.IsType<ComposedBoard>(board);

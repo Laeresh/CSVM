@@ -2385,7 +2385,7 @@ public partial class Launcher : Node3D
                 ? Session.Career.CareerSorties.SortieOf(raced with { Spares = System.Array.Empty<Session.Career.SeatOrder>() }, gang)
                 : Session.Career.CareerSorties.SortieOf(sortie.Contract, 0);
             // A co-op host seats each joined guest in a wingman's place, as a sortie's; the other wingmen race as bots.
-            wing = sortie.Net != null ? _net.TakeCareerCoopLaunch(sortie.Net, planes, fits, customs, wing, sortie.GuestSeats) : wing;
+            wing = sortie.Net != null ? _net.TakeCareerCoopLaunch(sortie.Net, planes, fits, customs, wing, sortie.GuestSeats, sortie.Spares) : wing;
             _careerRace = (tunes, Session.Career.CareerSorties.RaceWingmen(wing.Seats));
             _spec = Session.Career.CareerSorties.RaceSpec(_cli, sortie.Contract, planes[0], fits[0], customs[0], tunes, wing.Seats)
                 .WithCareerRace(secondChances);

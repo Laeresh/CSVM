@@ -390,7 +390,8 @@ public static class CareerSorties
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(picks);
         int gang = sortie.Seats?.Count ?? 0;
-        var seated = (sortie.Seats ?? Array.Empty<CareerSeatSpec>()).Select(s => s.Plane).ToHashSet();
+        // A pilot duel's or a mutiny's rebels fly their planes against the gang.
+        var seated = (sortie.Seats ?? Array.Empty<CareerSeatSpec>()).Concat(sortie.Rebels ?? Array.Empty<CareerSeatSpec>()).Select(s => s.Plane).ToHashSet();
         var spares = Enumerable.Range(0, career.Planes.Count).Where(p => !seated.Contains(p) && SortieOrder.Offered(career.Planes[p])).ToList();
         // The pool compares by name; a plane's index is its unique name here, since two gang planes may share one.
         var planes = Campaign.CoopPlanePool.Resolve(spares.Select(p => p.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList(),
@@ -471,13 +472,13 @@ public static class CareerSorties
     }
 
     /// <summary>Each of <paramref name="guests"/>, network seats in join order, into the wingman seat
-    /// <paramref name="seats"/> names at the same place, else the next one no guest flies. A guest past the wingman
-    /// seats flies none; the host's guest-seat page is what offers a choice. A duel and an authored scenario seat every
-    /// human: there each guest left flies one more wingman seat after the flying ones. A duel scenario's authored wingmen
-    /// stay aboard. A relaunch spare a guest takes leaves the captain's. Its seat is the spare or loaner at the same place of <paramref name="spares"/> (<see cref="GuestSpares"/>),
-    /// else a <see cref="LoanerSeat"/> on <paramref name="stock"/>, however many wingman seats that makes.</summary>
-    public static CareerSortieSpec SeatGuests(CareerSortieSpec sortie, IReadOnlyList<int> guests, IReadOnlyList<int>? seats = null, StockLoadouts? stock = null,
-        IReadOnlyList<CareerSeatSpec>? spares = null)
+    /// <paramref name="seats"/> names at the same place, else the next one no guest flies. The host's guest-seat page
+    /// offers a choice. Every guest flies but a pilot duel's: each one left flies one more wingman seat after the
+    /// flying ones. A duel scenario's authored wingmen stay aboard. A relaunch spare a guest takes leaves the captain's.
+    /// Its seat is the spare or loaner at the same place of <paramref name="spares"/> (<see cref="GuestSpares"/>), else a
+    /// <see cref="LoanerSeat"/> on <paramref name="stock"/>, however many wingman seats that makes.</summary>
+    public static CareerSortieSpec SeatGuests(CareerSortieSpec sortie, IReadOnlyList<int> guests, IReadOnlyList<int>? seats = null,
+        IReadOnlyList<CareerSeatSpec>? spares = null, StockLoadouts? stock = null)
     {
         ArgumentNullException.ThrowIfNull(guests);
         var unseated = new List<int>();
@@ -496,16 +497,15 @@ public static class CareerSorties
             }
         }
 
-        bool authored = AuthoredScenario(sortie);
-        bool seatsEveryHuman = authored || (sortie.Job == (int)JobType.Duel && sortie.Event == null);
-        if (!seatsEveryHuman || unseated.Count == 0)
+        // A pilot duel is two of the gang's pilots alone, and its mission spawns no wingman seat.
+        if (sortie.Event == (int)EventSortieKind.PilotDuel || unseated.Count == 0)
         {
             return sortie;
         }
 
         // Before the spares and any wingman that stays aboard, so every guest's seat is among those the mission's slots count.
         var all = sortie.Seats ?? Array.Empty<CareerSeatSpec>();
-        int flying = FlyingWingmen(sortie.Job, authored, sortie.Wingmen);
+        int flying = FlyingWingmen(sortie.Job, AuthoredScenario(sortie), sortie.Wingmen);
         int at = Math.Min(all.Count, 1 + flying);
         var added = unseated
             .Select((guest, i) => (spares != null && i < spares.Count ? spares[i] with { Pilot = null } : LoanerSeat(all.Count + i, stock)) with { Guest = guest }).ToList();
