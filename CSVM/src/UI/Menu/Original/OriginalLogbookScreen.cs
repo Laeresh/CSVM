@@ -1767,6 +1767,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
+        // Only on the Chart: a guest elsewhere would turn to it with the glide half run.
+        if (Place == LogbookPlace.Chart && career != null && !ReferenceEquals(career, _career.Current))
+        {
+            Chart.FollowVoyage(career);
+        }
+
         return !ReferenceEquals(heard, _sortie.Heard) || !ReferenceEquals(career, _career.Current) || (relay == null) != (_career.Relay == null);
     }
 }

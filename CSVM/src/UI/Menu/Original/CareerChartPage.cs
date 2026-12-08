@@ -92,7 +92,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
     // The voyage TRAVEL or CONTINUE TRAVEL last made, which the zeppelin glides along on the clock, with its first day and its days.
     // It glides between two shares of the route. Then whether the event it rolled waits for the landing.
-    private (Port From, Port To, int Day, int Days, float Start, float End)? _voyage;
+    private Passage? _voyage;
     private bool _eventWaits;
 
     /// <summary>The Chart of <paramref name="router"/>'s.</summary>
@@ -266,7 +266,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
                 if (Career.Travel(CareerPorts.All[destination].Id) is { Refusal: null } trip)
                 {
                     (_trip, _pick) = (trip, null);
-                    _voyage = (from, Career.Current.Voyage.Moored, day, Career.Current.Day - day, 0f, Career.Current.Voyage.Held != null ? StrikeShare : 1f);
+                    _voyage = Passage.Out(from, day, Career.Current);
                     Chrome.Motion.Arrive(LogbookArrival.Voyage);
                     _eventWaits = true;
                     Settle();
@@ -294,7 +294,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
                 if (held is { } h && Career.Current is { Voyage.Held: null } state)
                 {
                     _trip = h.Trip;
-                    _voyage = (h.From, state.Voyage.Moored, state.Day - h.Trip.Days, h.Trip.Days, StrikeShare, 1f);
+                    _voyage = Passage.On(h, state);
                     Chrome.Motion.Arrive(LogbookArrival.Voyage);
                 }
 
@@ -487,6 +487,38 @@ internal sealed class CareerChartPage : CareerLogbookPage
         layers.AddPage(cover, 0f);
     }
 
+    /// <summary>On a co-op guest whose Chart shows, glides the host's voyage from the followed career <paramref name="before"/>
+    /// to the one now followed. It glides as the host's own Chart does, to the same port and day. The moored note tells of the
+    /// trip. Only a save that carries a trip of <paramref name="before"/> glides. The host answers the event the trip rolled,
+    /// so none waits here.</summary>
+    internal void FollowVoyage(CareerState before)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+
+        // Taken before Follow drops them, so a later save that moves nothing keeps a glide that runs.
+        var gliding = Glide != null ? (_voyage, _trip) : (null, null);
+        if (Follow() is not { } after)
+        {
+            return;
+        }
+
+        if (Travelled(before, after) is { } trip)
+        {
+            (_voyage, _trip) = (Passage.Out(before.Voyage.Moored, before.Day, after), trip);
+        }
+        else if (Continued(before, after) is { } held)
+        {
+            (_voyage, _trip) = (Passage.On(held, after), held.Trip);
+        }
+        else
+        {
+            (_voyage, _trip) = gliding;
+            return;
+        }
+
+        Chrome.Motion.Arrive(LogbookArrival.Voyage);
+    }
+
     /// <summary>Lands a gliding voyage at once, a press's answer while it glides; false when none glides.</summary>
     internal bool Skip()
     {
@@ -513,6 +545,32 @@ internal sealed class CareerChartPage : CareerLogbookPage
             }
         }
     }
+
+    // The trip TRAVEL made from `before` to `after`, or null when `after` is no such step of the same career. Another save
+    // of the gang, opened at another port, must land moored. The fuel paid on the departure day proves the trip.
+    private static Trip? Travelled(CareerState before, CareerState after)
+    {
+        var (was, now) = (before.Voyage, after.Voyage);
+        if (after.Seed != before.Seed || after.Name != before.Name || was.Held != null || now.Moored == was.Moored || after.Day <= before.Day)
+        {
+            return null;
+        }
+
+        int FuelEntries(CareerState c) => c.Ledger.Entries.Count(e => e.Category == LedgerCategory.Fuel && e.Day == before.Day);
+        if (FuelEntries(after) <= FuelEntries(before))
+        {
+            return null;
+        }
+
+        var fuel = after.Ledger.Entries.Last(e => e.Category == LedgerCategory.Fuel && e.Day == before.Day);
+        return now.Held is { } held && held.From == was.Moored ? held.Trip : new Trip(after.Day - before.Day, -fuel.Cash, null);
+    }
+
+    // The held trip CONTINUE TRAVEL landed between `before` and `after`, or null when `after` is no such step.
+    private static (Port From, Trip Trip)? Continued(CareerState before, CareerState after) =>
+        after.Seed == before.Seed && after.Name == before.Name && before.Voyage.Held is { } held && after.Voyage.Held == null
+            && after.Voyage.Moored == before.Voyage.Moored && after.Day >= before.Day && after.Jobs.PendingDefence == null
+            ? held : null;
 
     // A skull 9 wide and 10 tall from (x, y), times `s`: a round cranium over a narrower jaw, in rows of ink. The eyes, the
     // nose and the gaps between the teeth are cut back in the card's paper.
@@ -659,5 +717,17 @@ internal sealed class CareerChartPage : CareerLogbookPage
         }
 
         return _state;
+    }
+
+    // A voyage the zeppelin glides along: its ports, its first day and days, between two shares of the route.
+    private readonly record struct Passage(Port From, Port To, int Day, int Days, float Start, float End)
+    {
+        // TRAVEL from `from` on `day` into `after`: to the strike while raiders hold the trip, else the whole way.
+        public static Passage Out(Port from, int day, CareerState after) =>
+            new(from, after.Voyage.Moored, day, after.Day - day, 0f, after.Voyage.Held != null ? StrikeShare : 1f);
+
+        // CONTINUE TRAVEL of the `held` trip into `after`, on from the strike.
+        public static Passage On((Port From, Trip Trip) held, CareerState after) =>
+            new(held.From, after.Voyage.Moored, after.Day - held.Trip.Days, held.Trip.Days, StrikeShare, 1f);
     }
 }

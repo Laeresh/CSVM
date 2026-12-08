@@ -2598,6 +2598,174 @@ public class OriginalLogbookTests
         }
     }
 
+    // The host's TRAVEL glides on a guest's Chart that shows as its save lands, to the host's port and day. A guest on
+    // another page lands moored when it turns to the Chart.
+    [Fact]
+    public void ACareerHostsTravel_GlidesOnTheGuestsChart_ToTheSamePortAndDay_AndAGuestElsewhereLandsMoored()
+    {
+        var shell = Bridge(out var career);
+        var guestShell = Shell(out var followed, out _);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        guestShell.StandInNetDoor(guest);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                guestShell.StepNet(0.0);
+            }
+        }
+
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            guest.OpenJoin();
+            Run(40);
+            Assert.True(guestShell.Logbook!.OpenGuest());
+            Run(5);
+            Press(guestShell, CareerGuestPage.LogKey);
+            Assert.Equal(OriginalScreen.CareerBridge, guestShell.Screen);
+            guestShell.Compose();
+
+            // Halfway the guest's zeppelin flies between the moorings and its rail reads the voyage's middle day.
+            var from = career.Current!.Voyage.Moored;
+            var to = CareerPorts.Of("hollywood")!;
+            guestShell.Logbook.Motion.Pin = LogbookMotion.VoyageTime(CareerTravel.Km(from, to)) / 2d;
+            Assert.True(career.Travel(to.Id) is { Refusal: null });
+            Run(5);
+            Assert.Equal(("hollywood", 6), (followed.Current!.Voyage.Moored.Id, followed.Current.Day));
+            var zeppelin = Assert.Single(guestShell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+            var (a, b) = (CareerChartPage.Sheets.Lifted(from), CareerChartPage.Sheets.Lifted(to));
+            Assert.InRange(zeppelin.X, Math.Min(a.X, b.X) + 1f, Math.Max(a.X, b.X) - 1f);
+            Assert.Contains("Day 3, week 1", Lines(guestShell));
+            Assert.DoesNotContain("Moored at Hollywood", Lines(guestShell));
+
+            // The glide ends where the host's career stands.
+            guestShell.Logbook.Motion.Pin = LogbookMotion.Settled;
+            Assert.Contains("Day 6, week 1", Lines(guestShell));
+            Assert.Contains("Moored at Hollywood", Lines(guestShell));
+            Assert.Contains("6 days passed on the way", Lines(guestShell));
+            Assert.Contains("Fuel paid $1,200", Lines(guestShell));
+            zeppelin = Assert.Single(guestShell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+            Assert.Equal(b.X, zeppelin.X);
+
+            // On another tab when the host leaves, the guest turns to a Chart already moored at the new port.
+            Press(guestShell, OriginalLogbookScreen.TabKey(1));
+            guestShell.Logbook.Motion.Pin = 0d;
+            Assert.True(career.Current.Jobs.PendingDefence == null && career.Travel(from.Id) is { Refusal: null });
+            Run(5);
+            Press(guestShell, OriginalLogbookScreen.TabKey(0));
+            Assert.Equal((from.Id, career.Current.Day), (followed.Current!.Voyage.Moored.Id, followed.Current.Day));
+            Assert.Contains($"Moored at {from.Name}", Lines(guestShell));
+            zeppelin = Assert.Single(guestShell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+            Assert.Equal(a.X, zeppelin.X);
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
+    // A save that moves nothing glides nothing on a guest's Chart. A raided trip glides to the strike and CONTINUE TRAVEL on
+    // from it, as on the host's Chart. The moored note then tells of the whole trip.
+    [Fact]
+    public void ACareerHostsRaidedTripAndContinueTravel_GlideOnTheGuestsChart_AndASaveThatMovesNothingDoesNot()
+    {
+        var shell = Bridge(out var career);
+        var guestShell = Shell(out var followed, out _);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        guestShell.StandInNetDoor(guest);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                guestShell.StepNet(0.0);
+            }
+        }
+
+        float Zeppelin() => Assert.Single(guestShell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal)).X;
+
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            guest.OpenJoin();
+            Run(40);
+            Assert.True(guestShell.Logbook!.OpenGuest());
+            Run(5);
+            Press(guestShell, CareerGuestPage.LogKey);
+            guestShell.Compose();
+            var motion = guestShell.Logbook.Motion;
+            var state = career.Current!;
+
+            // A day waited moves nothing: the zeppelin stands at its mooring however the clock is pinned.
+            motion.Pin = 0d;
+            Assert.True(career.Wait());
+            Run(5);
+            Assert.Equal(state.Day, followed.Current!.Day);
+            Assert.NotEqual(LogbookArrival.Voyage, motion.Arrival);
+            Assert.Equal(CareerChartPage.Sheets.Lifted(state.Voyage.Moored).X, Zeppelin());
+
+            // The days pass until this career's raiders strike a trip, each one saved to the guest.
+            Port? Struck() => CareerPorts.All.FirstOrDefault(p => state.Voyage.TripQuote(p.Id).Refusal == null && CareerTravel.Ambushed(state.Seed, state.Day, p,
+                CareerTravel.AmbushChance(state.Tunes.ThreatFloorOf(p.Region), state.Hands.NavigatorAmbushCut, state.Tunes, state.Voyage.HostileGangs)));
+            for (int day = 0; day < 60 && Struck() == null; day++)
+            {
+                state.Jobs.PendingEvent = null;
+                state.AdvanceDays(1);
+            }
+
+            (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
+            Run(5);
+            var (from, to) = (state.Voyage.Moored, Struck()!);
+            var (a, b) = (CareerChartPage.Sheets.Lifted(from), CareerChartPage.Sheets.Lifted(to));
+            float At(float share) => a.X + ((b.X - a.X) * share);
+
+            // Halfway to the strike the guest's zeppelin stands at a quarter of the route, then waits at the strike.
+            motion.Pin = LogbookMotion.VoyageTime(CareerTravel.Km(from, to)) * CareerChartPage.StrikeShare / 2d;
+            Assert.True(career.Travel(to.Id) is { Refusal: null } && state.Voyage.Held != null);
+            Run(5);
+            Assert.Equal(At(CareerChartPage.StrikeShare / 2f), Zeppelin(), 1);
+            motion.Pin = LogbookMotion.Settled;
+            Assert.Equal(At(CareerChartPage.StrikeShare), Zeppelin(), 1);
+            Assert.Contains("Under way to " + to.Name, Lines(guestShell));
+
+            // CONTINUE TRAVEL glides on from the strike to the port, where the note tells of the trip.
+            var trip = state.Voyage.Held!.Value.Trip;
+            state.Jobs.PendingDefence = null;
+            motion.Pin = LogbookMotion.VoyageTime(CareerTravel.Km(from, to)) * (1f - CareerChartPage.StrikeShare) / 2d;
+            Assert.True(career.ContinueTravel());
+            Run(5);
+            Assert.Equal(At((CareerChartPage.StrikeShare + 1f) / 2f), Zeppelin(), 1);
+            motion.Pin = LogbookMotion.Settled;
+            Assert.Equal(b.X, Zeppelin(), 1);
+            Assert.Equal((to.Id, state.Day), (followed.Current!.Voyage.Moored.Id, followed.Current.Day));
+            Assert.Contains("Moored at " + to.Name, Lines(guestShell));
+            Assert.Contains(CareerWords.Days(trip.Days) + " passed on the way", Lines(guestShell));
+            Assert.Contains("Fuel paid " + CareerWords.Money(trip.Fuel), Lines(guestShell));
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
     // A host's switch for its guest by callsign lets the guest's Market BUY act. The press crosses to the host, which buys through its own career.
     // The host's save brings the purchase back to the guest. Off, the guest's BUY greys.
     [Fact]

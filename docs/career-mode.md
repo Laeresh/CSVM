@@ -1000,7 +1000,12 @@ allows it (below). Each guest has the same one relaunch as the captain.
 
 The host opens and closes the network from its CO-OP page, reached by the Chart's CO-OP plaque; the
 page lists the players. Between sorties a guest browses the host's career as it was last saved,
-read-only. The host's CO-OP page carries one switch per seated guest, `<CALLSIGN> ACTS`. The
+read-only. Only the host
+travels. A save that carries a TRAVEL or CONTINUE TRAVEL glides the zeppelin on a guest's Chart that
+shows, as the host's Chart glides it, to the same port and day, and the moored note tells of the trip's
+days and fuel. The saved careers either side of it carry the trip (the fuel paid on the departure day
+proves one), so no word of its own crosses. Any other save, another save of the gang at another port
+included, lands the zeppelin moored, as does a guest on another page. The host's CO-OP page carries one switch per seated guest, `<CALLSIGN> ACTS`. The
 host's machine keeps each switch under the guest's callsign in its options (`netGuestsActing` in
 `options.json`), so a returning player finds it as the host left it, across doors and restarts; a
 callsign never switched on, and a guest with none, has no leave. While a guest's switch is on, that
