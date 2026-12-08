@@ -51,6 +51,10 @@ internal sealed class FlightRosterPolicy
     /// armour and health at spawn and nothing else. An Instant Action wave's skill overrides it per
     /// spawn through <see cref="AiSpawn.Difficulty"/>.</summary>
     public int Difficulty { get; init; } = CSVM.Flight.Hangar.Difficulty.Normal;
+
+    /// <summary>The guests whose co-op flight scales enemy aircraft hulls
+    /// (<see cref="CSVM.Flight.Hangar.Difficulty.CoopGuestFactor"/>), 0 off such a flight.</summary>
+    public int CoopGuests { get; init; }
     /// <summary>The saved targeting setting (<see cref="CSVM.Flight.Weapons.TargetSelection.NearestAfterKill"/>),
     /// off by default, which is the decoded head rule.</summary>
     public bool NearestAfterKill { get; init; }
@@ -135,6 +139,7 @@ internal sealed class FlightRosterPolicy
         AiAttackSkill = spec.Aircraft.AiAttackSkill,
         AiAttackSkillExplicit = spec.Aircraft.AiAttackSkillExplicit,
         Difficulty = spec.Aircraft.Difficulty,
+        CoopGuests = spec.Match.CoopGuests,
         NearestAfterKill = spec.Aircraft.NearestAfterKill,
         AutoHeadTurn = spec.Placement.AutoHeadTurn,
         AimAssistLevel = spec.Aircraft.AimAssistLevel,

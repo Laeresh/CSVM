@@ -40,6 +40,11 @@ public sealed record MatchSpec
     /// for what a co-op campaign already is.</summary>
     public bool Coop { get; private set; }
 
+    /// <summary>The co-op guests an authored mission's enemy aircraft are scaled for
+    /// (<see cref="Flight.Hangar.Difficulty.CoopGuestFactor"/>). Set once the session's roster is
+    /// known (<see cref="SessionSpec.WithCoopGuests"/>); 0 on every other flight.</summary>
+    public int CoopGuests { get; private set; }
+
     /// <summary><c>--vs-kills=N</c>: the kill target that ends a match early. Default 5; 0
     /// disables the kill limit (the match then runs to the time limit alone).</summary>
     public int VsKills { get; private set; } = 5;
@@ -173,6 +178,9 @@ public sealed record MatchSpec
     /// <summary>A copy flying co-op, for <see cref="SessionSpec.FromCampaign"/>; false for
     /// <see cref="SessionSpec.FromCareer"/>, whose sortie seats its own teams.</summary>
     internal MatchSpec WithCoop(bool coop = true) => this with { Coop = coop };
+
+    /// <summary>A copy whose enemy aircraft take <paramref name="guests"/>' scale (<see cref="CoopGuests"/>).</summary>
+    internal MatchSpec WithCoopGuests(int guests) => this with { CoopGuests = guests };
 
     /// <summary>A copy flying a Stunt Race over an authored course: no kill target and the race
     /// window as its clock. A spelled-out flag keeps either.</summary>

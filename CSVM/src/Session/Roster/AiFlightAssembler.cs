@@ -123,7 +123,7 @@ internal sealed class AiFlightAssembler
         // (docs/org/vehicleDamage.md).
         var stats = baseStats
             .WithRosterDurability(spawn.InitHealth, spawn.Armor)
-            .WithEnemyDurability(Difficulty.FactorForSpawn(spawn.Team, spawn.Difficulty, _policy.Difficulty))
+            .WithEnemyDurability(Difficulty.FactorForSpawn(spawn.Team, spawn.Difficulty, _policy.Difficulty, _policy.CoopGuests))
             .WithAiSpawnJitter(Rng.NewSystemRandom(Rng.Spawn, index, 0));
         // The name the targeting readout prints, resolved here because this is where the string
         // table and the loaded def meet; a rig with no table keeps the def-name derivation.

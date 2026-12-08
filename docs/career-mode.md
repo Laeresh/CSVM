@@ -661,7 +661,12 @@ Action from an `InstantActionDef`. The generator works in five steps.
    with a delay and a trigger (an alarm raised, a time passed, the convoy's halfway point).
    Each co-op guest adds half the budget again, one guest one and a half times it and two guests
    twice it, on a generated contract that is no duel; a unique contract, a scenario and the campaign
-   stay as authored. The contract's threat, and with it the salvage picks, stays the same.
+   keep their authored spawns. The contract's threat, and with it the salvage picks, stays the same.
+   A unique contract or scenario, a Legends act and a co-op campaign mission instead multiply each
+   enemy aircraft's armour and health by half again per guest, one and a half times for one guest
+   and twice for two (`Difficulty.CoopGuestFactor`). A guest is every human seat past the first, a
+   split-screen pane on either machine included. Friendly aircraft, zeppelins, trains, turrets and
+   ground targets keep theirs.
 4. **Roll the modifiers.** Weather, a hidden ambush, a third party arriving (a rival gang going for the same prize), a
    double-cross (the employer's own planes turn on the gang at the end). Each modifier changes the
    fee and the threat rating shown on the board, unless it is hidden; the radio room's level

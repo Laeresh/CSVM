@@ -197,7 +197,7 @@ multiply a hostile vehicle's armour and health maxima
 ([../org/vehicleDamage.md](../org/vehicleDamage.md)), and shift that pilot's nine skill ratings
 before they interpolate ([../org/aiControlLaw.md](../org/aiControlLaw.md)). `AppliesTo` owns the one
 gate both stand behind, which is hostility, so a neutral takes neither; `FactorForSpawn` and
-`SkillRatingForSpawn` are the two answers, the second exempting an `ace` block. `Parse` takes both
+`SkillRatingForSpawn` are the two answers, the second exempting an `ace` block. `FactorForSpawn` also multiplies in `CoopGuestFactor`, CSVM's own half again per co-op guest, behind the same gate. `Parse` takes both
 shipped vocabularies, which name the same three tiers. Read `PlaneStats.cs` next.
 
 ## src/Flight/Weapons/TanglerChoke.cs

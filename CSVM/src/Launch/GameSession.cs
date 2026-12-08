@@ -2634,7 +2634,14 @@ public partial class GameSession : Node3D
             Coop = _spec.Match.Coop || (_spec.World.Career && _wire.Link != null),
             SmokeScreens = _smokeScreens,
         };
-        var flightRoster = new FlightRoster(FlightRosterPolicy.From(_spec, _spyglassOn), _liveryResolver,
+        // A guest's roster arrives only in StartSession, so the co-op guests are folded in here.
+        var rosterSpec = _wire.Link != null ? _spec.WithCoopGuests(_wire.Seats) : _spec;
+        if (rosterSpec.Match.CoopGuests > 0)
+        {
+            Log.Info("core", $"co-op: enemy aircraft hulls x{Flight.Hangar.Difficulty.CoopGuestFactor(rosterSpec.Match.CoopGuests):0.0#} for {rosterSpec.Match.CoopGuests} guest(s)");
+        }
+
+        var flightRoster = new FlightRoster(FlightRosterPolicy.From(rosterSpec, _spyglassOn), _liveryResolver,
             _worldEffectsFactory, _worldRoot!, aircraftResources, worldBindings, humanBindings,
             flightStarts);
         var rosterBuild = flightRoster.BuildPlayers(_seatRigs);

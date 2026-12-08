@@ -41,10 +41,16 @@ public static class Difficulty
     public static bool AppliesTo(int? team) =>
         team != AimAssist.PlayerTeam && team != AimAssist.NeutralTeam;
 
+    /// <summary>What a co-op flight's guests multiply an enemy aircraft's armour and health maxima
+    /// by, after the tier. Half again per guest, 1.0 with none. CSVM's own rule, not a decode:
+    /// the original has no co-op, and an authored mission's spawns cannot grow with the field.</summary>
+    public static float CoopGuestFactor(int guests) => 1f + (0.5f * Math.Max(0, guests));
+
     /// <summary>The factor one spawn actually takes. A per-spawn setting outranks the session's,
-    /// which is the whole of what an Instant Action wave's skill does.</summary>
-    public static float FactorForSpawn(int? team, int? spawnDifficulty, int sessionDifficulty) =>
-        AppliesTo(team) ? EnemyDurabilityFactor(spawnDifficulty ?? sessionDifficulty) : 1f;
+    /// which is the whole of what an Instant Action wave's skill does. <paramref name="coopGuests"/>
+    /// multiplies in <see cref="CoopGuestFactor"/> behind the same hostility gate.</summary>
+    public static float FactorForSpawn(int? team, int? spawnDifficulty, int sessionDifficulty, int coopGuests = 0) =>
+        AppliesTo(team) ? EnemyDurabilityFactor(spawnDifficulty ?? sessionDifficulty) * CoopGuestFactor(coopGuests) : 1f;
 
     /// <summary>One resolved skill rating as the interpolation receives it: <c>k</c> added, then
     /// clamped to 0-9 (<c>0x0047ce15</c>-<c>0x0047ce33</c>, the same clamp on all nine).

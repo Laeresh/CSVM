@@ -781,6 +781,14 @@ public sealed record SessionSpec
     public SessionSpec WithCareerSortie(CareerSortieSpec sortie) =>
         this with { World = World.WithCareerSortie(sortie) };
 
+    /// <summary>A copy whose enemy aircraft are scaled for the guests of <paramref name="roster"/>
+    /// (<see cref="MatchSpec.CoopGuests"/>). Only authored spawns take it: a campaign mission, a
+    /// Legends act or a unique contract (a preset or scenario). A generated contract scales its budget instead.</summary>
+    public SessionSpec WithCoopGuests(IReadOnlyList<Net.NetSeat> roster) =>
+        World.CampaignProfile != null || World.CareerSortie is { Scenario: not null } or { Preset: not null }
+            ? this with { Match = Match.WithCoopGuests(Net.NetSeats.Guests(roster)) }
+            : this;
+
     /// <summary>A copy with <see cref="WorldSpec.Zeppelins"/>/<see cref="WorldSpec.Generators"/> turned on for a
     /// campaign mission that ships the data; <see cref="Launch.GameSession"/> calls this once
     /// <see cref="WithCampaignMission"/> has settled the chapter/mission <see cref="FromCampaign"/>
