@@ -183,6 +183,9 @@ public class ScenarioMissionTests
         Assert.Equal(new (float, float)[] { (2000f, 3000f), (2000f, 3000f), (0f, 0f), (2000f, 3000f), (1200f, 2500f) },
             spec.Enemies.Take(5).Select(e => (e.Engage, e.Leash)));
 
+        // Placed at its wave's entry, every plane rings its spawn: a reserve so placed does not fly in to the centre.
+        Assert.All(spec.Enemies.Take(5), e => Assert.True(e.AtEntry));
+
         // A preset's flights keep the generated behaviour: no ring.
         var preset = UniqueContracts.ScenarioOf(InstantAction.Presets[0]);
         Assert.All(preset.Enemies, f => Assert.True(f.Ring == 0 && f.Leash == null));

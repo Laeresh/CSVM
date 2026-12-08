@@ -265,7 +265,7 @@ public sealed partial class ScenarioEditorScreen : Control
         }
     }
 
-    // Where a released later wave flies in and rings (Opposition.SpawnEnemy): the enemy hull at its placed point, else a placed scenario's centre.
+    // Where a released later wave with no entry flies in and rings (Opposition.SpawnEnemy): the enemy hull at its placed point, else a placed scenario's centre.
     // That centre is the middle of the markers its job reads past starts and entries (ScenarioMission.Placed). Null where the generator decides it.
     internal static (double X, double Z)? Hub(Scenario s)
     {
@@ -1564,7 +1564,7 @@ public sealed partial class ScenarioEditorScreen : Control
     }
 
     // The world's nets, faded and labelled as the flight rows pick them. A net a flight patrols is in the enemy's red.
-    // Each ringed wave 1 flight's ring is drawn about its entry, a later wave's about its hub where the editor knows it (Hub).
+    // Each ringed flight's ring is drawn about its wave's entry, a later wave with none about its hub where the editor knows it (Hub).
     // Fainter circles mark each patrolling flight's engage range and leash.
     private void ComposeNets(BoardLayers layers, Chart chart, Scenario s)
     {
@@ -1616,7 +1616,7 @@ public sealed partial class ScenarioEditorScreen : Control
                 (x, z) = (net.Centre.X, net.Centre.Z);
                 extent = net.Points.Max(p => Math.Sqrt(((p.X - x) * (p.X - x)) + ((p.Z - z) * (p.Z - z))));
             }
-            else if (f.Wave == 1 && s.Placement == ScenarioPlacement.Here
+            else if (s.Placement == ScenarioPlacement.Here
                 && s.Markers.FirstOrDefault(m => m.Kind == ScenarioMarkerKind.Entry && (m.Wave ?? 1) == f.Wave) is { } entry)
             {
                 // The generator places the waves of a generated placement, not its entries.

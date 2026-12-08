@@ -58,8 +58,8 @@ the seed changes. **Job** is what the gang is hired to do.
 only flies the planes it flies in the original game. Skill is a tier (Rookie, Regular, Veteran,
 Ace) or **Stats**, which shows nine ratings, each 0 to 9 or **own** (the airframe's own value).
 Tick **Ace** on a flight to make its lead plane the mission's named ace, and give the ace a name.
-The patrol pick sets what the flight flies before it engages: **ring** (a wave 1 plane circles its
-spawn point, a later wave flies in and circles the centre, at the radius beside it, 800 m unless
+The patrol pick sets what the flight flies before it engages: **ring** (a plane circles its wave's
+entry, or a later wave with no entry flies in and circles the centre, at the radius beside it, 800 m unless
 changed), **no patrol** (it flies at the
 action), or a world net by its chart label (**N1**, **N2**, ...). With the pick open, the net under the pointer is drawn on the chart in yellow, whether or not **Show nets** is on. A flight with a patrol shows **engage**
 (how close the gang must come to a plane, or to its patrol, before it attacks, 2000 m unless changed) and **leash**
@@ -106,9 +106,9 @@ flak battery), a heading and height for a start or entry, and the wave an entry 
 heading faces the action, and an empty height lets the game choose.
 
 **Show nets** draws the world's nets on the chart, faded, edged with a dark rim and labelled as the
-patrol pick names them. A net a flight patrols, and each ringed wave 1 flight's ring about its entry, are drawn in red,
+patrol pick names them. A net a flight patrols, and each ringed flight's ring about its wave's entry, are drawn in red,
 with its engage range and leash as fainter circles around them. A net's circles bound the whole net.
-A later wave's ring is drawn about the enemy zeppelin where the scenario places it, else about the middle of
+A later wave with no entry marker rings the enemy zeppelin where the scenario places it, else the middle of
 the markers the job reads (targets, waypoints, checkpoints) when the scenario is placed on the chart. A wave 1
 with no entry marker, and a later wave whose centre the generator picks, show no ring.
 
