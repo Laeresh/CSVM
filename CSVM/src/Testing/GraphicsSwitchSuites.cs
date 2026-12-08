@@ -2677,7 +2677,10 @@ internal static class GraphicsSwitchSuites
         "Enhanced flights at vegetation quality rich keep every standing hangar's floor clear: C1 MP2 and C3 MP2 (rabaset1, ctf_1, "
         + "ctf_2), C2 MP1 and C3 MP1 (rabaset1 alone), where no kept Rich or added stamp's card, ground cover card, shell piece (C1's "
         + "cover), canopy clump or crown (C3's painted canopy) reaches a footprint while stamps and cards still grow beside them; "
-        + "C3's Instant Action switches every hangar off, so it keeps no footprint")]
+        + "C3's Instant Action switches every hangar off, so it keeps no footprint; on the generated islands world 813935080 the "
+        + "--career-seed=70 strike's airfield keeps every object it stood and every paved quad as a footprint, which no stamp, "
+        + "clump or crown reaches; on generated appalachia seed 1 the tunnel's pieces are no footprint, so the hill over its bore "
+        + "is not kept clear")]
     internal static void VegetationHangars(TestContext ctx)
     {
         RequireData(ctx, "C1");
@@ -2704,6 +2707,24 @@ internal static class GraphicsSwitchSuites
                 {
                     live.Close();
                 }
+            }
+            var isles = Open(ctx, true, 1, "C3", "--stage=generated:islands,813935080", "--career-seed=70");
+            try
+            {
+                AirfieldClear(ctx, isles);
+            }
+            finally
+            {
+                isles.Close();
+            }
+            var hills = Open(ctx, true, 1, null, "--stage=generated:appalachia,1");
+            try
+            {
+                BoreHillKept(ctx, hills);
+            }
+            finally
+            {
+                hills.Close();
             }
         }
         finally
@@ -3687,6 +3708,90 @@ internal static class GraphicsSwitchSuites
             .SelectMany(k => k.Rich!.Placements.Where(p => p.Basis.Determinant() != 0f).Select(p => (At: p.Origin, Reach: p.Basis.Y.Length() * k.Width / 2f))).ToList();
         int onFloor = stamps.Count(s => hangars.Covers(s.At, s.Reach - HangarEdgeSlackM)), near = stamps.Count(s => hangars.Covers(s.At, 60f));
         ctx.Check(onFloor == 0 && near > 0, $"no kept {flight} stamp's card reaches a hangar ({onFloor} of {stamps.Count}), {near} within 60 m of one");
+    }
+
+    // A generated world's airfield: each object the world stood and each paved quad is a footprint, which no stamp, clump
+    // or crown reaches. Without them the footprints are empty, and the stamp check below has nothing to reach.
+    private static void AirfieldClear(TestContext ctx, Rig live)
+    {
+        if (!live.Built || live.Session.Vegetation is not { Clutter: { ExportedKinds: not null } clutter } stage || clutter.Gamez.Generated is not { } grid)
+        {
+            ctx.Check(false, $"the Enhanced generated islands flight builds with its clutter");
+            return;
+        }
+        var hangars = clutter.Hangars;
+        var paved = grid.PavedOutlines().Select(q => q.Aggregate(Vector2.Zero, (s, v) => s + v) / q.Length).ToList();
+        // With no script and no built world every building stands, so each is read; the flight's own set drops the switched
+        // off (a parked mover). Each drawn vertex of each building, where the world walk places it, lies on a footprint.
+        var gamez = clutter.Gamez;
+        var every = Mech3.HangarFootprints.Of(gamez, clearance: hangars.Clearance);
+        var parent = new Dictionary<int, int>();
+        foreach (var node in gamez.Nodes)
+        {
+            foreach (int c in node.Children)
+                parent.TryAdd(c, node.Index);
+        }
+        int? BuildingOf(int at)
+        {
+            while (!grid.ObjectNodes.Contains(at))
+            {
+                if (!parent.TryGetValue(at, out at))
+                    return null;
+            }
+            return at;
+        }
+        var read = new HashSet<int>();
+        var bare = new List<string>();
+        Mech3.VegetationGround.WalkWorld(gamez, "world1", (node, mesh, xf) =>
+        {
+            if (BuildingOf(node.Index) is not { } building)
+                return;
+            read.Add(building);
+            foreach (int v in mesh.Polygons.SelectMany(p => p.VertexIndices).Distinct().Where(v => v >= 0 && v < mesh.Vertices.Count))
+            {
+                var p = xf * mesh.Vertices[v];
+                if (!every.Covers(p.X, p.Z) && bare.Count < 8)
+                    bare.Add($"{gamez.Nodes[building].Name} at ({p.X:0},{p.Z:0})");
+            }
+        });
+        bare.AddRange(paved.Where(c => !hangars.Covers(c.X, c.Y)).Select(c => $"paving at {c}"));
+        ctx.Check(paved.Count > 0 && read.Count == grid.ObjectNodes.Count && bare.Count == 0 && hangars.Outlines.Count > paved.Count,
+            $"the airfield's {paved.Count} paved runs and the {read.Count} of {grid.ObjectNodes.Count} buildings stood are footprints, {hangars.Outlines.Count} in the flight (uncovered: {string.Join(", ", bare)})");
+        StampsClear(ctx, clutter, "islands 813935080");
+        if (stage.CanopyClumpField is { } clumps)
+        {
+            int over = clumps.Clumps.Count(c => hangars.Covers(c.Base, (c.Width / 2f) - HangarEdgeSlackM));
+            int crowns = clumps.Crowns.Count(c => hangars.Covers(c.At, clumps.CrownReachM(c) - HangarEdgeSlackM));
+            ctx.Check(over == 0 && crowns == 0, $"no islands canopy clump or crown reaches a footprint ({over} of {clumps.Clumps.Count} clumps, {crowns} of {clumps.Crowns.Count} crowns)");
+        }
+    }
+
+    // A line work is no footprint: Appalachia seed 1's tunnel pieces stand, yet the hill over the bore's middle, away
+    // from buildings, keeps vegetation. A lining's hull plus the clearance would strip the forest off the hill.
+    private static void BoreHillKept(TestContext ctx, Rig live)
+    {
+        if (!live.Built || live.Session.Vegetation is not { Clutter: { } clutter } || clutter.Gamez.Generated is not { Lines.Rail: { } rail } grid)
+        {
+            ctx.Check(false, $"the Enhanced generated appalachia seed 1 flight builds with its clutter and rail");
+            return;
+        }
+        var buildings = grid.ObjectNodes.Count;
+        var works = grid.Objects.Count(o => Mech3.SetPieceKit.IsWork(o.Name));
+        var near = grid.Objects.Where(o => !Mech3.SetPieceKit.IsWork(o.Name)).Select(o => new Vector2(o.Position.X, o.Position.Z)).ToList();
+        int read = 0, kept = 0;
+        foreach (var s in rail.Tunnels.Where(s => s.Pieces != null))
+        {
+            for (float a = s.From + 48f; a < s.To - 48f; a += 16f)
+            {
+                var at = Mech3.GeneratedLines.At(rail.Line, a).At;
+                if (near.Any(b => b.DistanceTo(at) < 60f))
+                    continue;
+                read++;
+                kept += clutter.Hangars.Covers(at.X, at.Y) ? 1 : 0;
+            }
+        }
+        ctx.Check(works > 0 && buildings > 0 && read > 0 && kept == 0,
+            $"no point over appalachia seed 1's bore is kept clear ({kept} of {read}), {works} line works stood among {buildings} building footprints");
     }
 
     // One MP flight's checks: every layer the chapter draws keeps off its hangars. C1 draws the ground cover, C3 the crowns.

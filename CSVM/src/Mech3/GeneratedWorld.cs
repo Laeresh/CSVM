@@ -2207,6 +2207,7 @@ public static class GeneratedWorld
     {
         var skipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var models = new GeneratedModels.Builder(gamez);
+        var stood = new HashSet<int>();
         int placed = 0, index = 0;
         foreach (var o in grid.Objects.Concat(extra))
         {
@@ -2251,6 +2252,7 @@ public static class GeneratedWorld
         }
         grid.Models = models.Placed;
         grid.ModelStems = models.Stems;
+        grid.ObjectNodes = stood;
         gamez.TablesGrew();
         donors.Report();
         return placed;
@@ -2260,6 +2262,8 @@ public static class GeneratedWorld
             int col = Math.Clamp((int)MathF.Floor((o.Position.X - left) / ChunkMetres), 0, ChunksPerSide - 1);
             int row = Math.Clamp((int)MathF.Floor((highZ - o.Position.Z) / ChunkMetres), 0, ChunksPerSide - 1);
             cells[(row * ChunksPerSide) + col].Add(node);
+            if (!SetPieceKit.IsWork(o.Name))
+                stood.Add(node);
             placed++;
         }
     }
@@ -2920,6 +2924,11 @@ public static class GeneratedWorld
         /// <summary>The texture stems those models draw, which <see cref="AddTextures"/> loads.</summary>
         public IReadOnlyCollection<string> ModelStems { get; internal set; } = Array.Empty<string>();
 
+        /// <summary>The gamez node index of each building <see cref="Apply"/> stood, a tile object's copy or a generated
+        /// model's root, which <see cref="HangarFootprints"/> keeps vegetation clear of. A line work (<see cref="SetPieceKit.IsWork"/>)
+        /// is none. Empty on a grid laid with no mesh.</summary>
+        public IReadOnlyCollection<int> ObjectNodes { get; internal set; } = Array.Empty<int>();
+
         /// <summary>The yard edge overlay's alpha, row by row from its far edge to the yard, as the world loaded it.
         /// Before the textures load it is null, and <see cref="Bare"/> keeps the cover off the yard quads alone.</summary>
         public (float[] Alpha, int Width, int Height)? YardEdge { get; internal set; }
@@ -3065,6 +3074,27 @@ public static class GeneratedWorld
 
         /// <summary>Whether the mesh quad under a world point is rock ground.</summary>
         public bool RockAt(float x, float z) => GroundUnder(x, z) == Ground.Rock;
+
+        /// <summary>The paved quads (an airfield's runway, taxiway and apron) as one rectangle per run along a row of quads, in
+        /// world XZ, counter-clockwise.</summary>
+        public IEnumerable<Vector2[]> PavedOutlines()
+        {
+            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
+            for (int qz = 0; qz < _quads; qz++)
+            {
+                for (int qx = 0; qx < _quads; qx++)
+                {
+                    if (GroundAt(qx, qz) != Ground.Paved)
+                        continue;
+                    int end = qx;
+                    while (end + 1 < _quads && GroundAt(end + 1, qz) == Ground.Paved)
+                        end++;
+                    float a = x0 + (qx * MeshMetres), b = x0 + ((end + 1) * MeshMetres), z = z0 + (qz * MeshMetres);
+                    yield return HangarFootprints.Hull(new[] { new Vector2(a, z), new Vector2(b, z), new Vector2(b, z + MeshMetres), new Vector2(a, z + MeshMetres) });
+                    qx = end;
+                }
+            }
+        }
 
         /// <summary>Whether a paved quad (an airfield's runway, taxiway or apron) meets the circle of
         /// <paramref name="radius"/> round a world point.</summary>

@@ -423,6 +423,18 @@ public class GeneratedSitesTests
                 GeneratedWorld.Apply(gz, 1, tiles, pins);
                 Assert.All(world.PartitionCellNodes!, cell =>
                     Assert.All(gz.Meshes[gz.Nodes[cell[0]].MeshIndex].Vertices, v => Assert.Equal(v.Y, grid.HeightAt(v.X, v.Z), 2)));
+
+                // The vegetation keeps off the paving as a whole: each base point within 4.9 m of paving is kept clear.
+                // The grid's own quad test judges the paving, not the outlines.
+                Assert.NotEmpty(gz.Generated!.PavedOutlines());
+                var floors = HangarFootprints.Of(gz, clearance: HangarFootprints.DefaultClearanceM);
+                for (float x = site.Position.X; x <= site.End.X; x += 8f)
+                {
+                    for (float z = site.Position.Y; z <= site.End.Y; z += 8f)
+                    {
+                        Assert.True(!grid.PavedNear(x, z, 4.9f) || floors.Covers(x, z), $"({x:0},{z:0}) by the paving not kept clear");
+                    }
+                }
             }
         }
     }

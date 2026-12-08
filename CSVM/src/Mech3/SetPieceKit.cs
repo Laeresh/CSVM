@@ -59,6 +59,12 @@ public static class SetPieceKit
     /// one passes the Balmoral (27.2 m span) with 6.4 m a side; the small one the fighters up to the Kestrel.</summary>
     public static (float HalfWidth, float Wall, float Rise) Bore(bool small) => small ? (12f, 6f, 9f) : (20f, 8f, 14f);
 
+    /// <summary>Whether a model is a line work, a tunnel, viaduct or dam piece or a pylon, rather than a building. A work's hull
+    /// spans a hill or a valley, so vegetation keeps no clearance from it.</summary>
+    public static bool IsWork(string model) =>
+        model.StartsWith("tunnel", StringComparison.Ordinal) || model.StartsWith("viaduct", StringComparison.Ordinal)
+        || model.StartsWith("dam_", StringComparison.Ordinal) || model == "pylon";
+
     /// <summary>A bore piece's length along its +X: a portal's own lining, a mouth piece's two segments, a lining's one;
     /// 0 for any other model.</summary>
     public static float LengthOf(string model) =>

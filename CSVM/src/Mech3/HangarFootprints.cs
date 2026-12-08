@@ -8,8 +8,8 @@ namespace CSVM.Mech3;
 /// <summary>
 /// The floors of the hangars and buildings a mission stands, which no Rich vegetation grows on or within the
 /// chapter's clearance of. A hangar is a rearm base's building (<c>rabaset</c>n) or a Capture the Flag base
-/// (<c>ctf_</c>n), cleared in every chapter. A building is a node the chapter's vegetation entry lists. A
-/// hangar's footprint is the convex hull of its own geometry in world XZ, nearest LOD. A building's is one hull
+/// (<c>ctf_</c>n), cleared in every chapter. A building is a node the chapter's vegetation entry lists, or one a
+/// generated world stood, whose paved runway and apron are footprints too. A hangar's footprint is the convex hull of its own geometry in world XZ, nearest LOD. A building's is one hull
 /// per connected mesh piece, so a village in one mesh clears each house. The standing rule, the layers that keep
 /// off and the names: the module entry, docs/architecture/Mech3.md.
 /// </summary>
@@ -204,17 +204,18 @@ public sealed class HangarFootprints
             points.Add(new List<Vector2>());
             Own(node, points.Count - 1);
         }
-        if (isBuilding != null)
+        var stood = gamez.Generated?.ObjectNodes;
+        if (isBuilding != null || stood != null)
         {
             foreach (var node in gamez.Nodes)
             {
-                if (isBuilding(node.Name) && !owner.ContainsKey(node.Index) && Stands(node))
+                if ((stood?.Contains(node.Index) == true || isBuilding?.Invoke(node.Name) == true) && !owner.ContainsKey(node.Index) && Stands(node))
                     Own(node, -1);
             }
         }
-        if (owner.Count == 0)
+        var pieces = gamez.Generated?.PavedOutlines().ToList() ?? new List<Vector2[]>();
+        if (owner.Count == 0 && pieces.Count == 0)
             return None;
-        var pieces = new List<Vector2[]>();
         VegetationGround.WalkWorld(gamez, worldName, (node, mesh, xf) =>
         {
             if (!owner.TryGetValue(node.Index, out int h))
@@ -244,13 +245,27 @@ public sealed class HangarFootprints
                 v = root[v] = root[root[v]];
             return v;
         }
+        var drawn = new bool[n];
         foreach (var poly in mesh.Polygons)
         {
             var corners = poly.VertexIndices.Where(v => v >= 0 && v < n).ToList();
+            foreach (int v in corners)
+                drawn[v] = true;
             foreach (int v in corners.Skip(1))
                 root[Find(v)] = Find(corners[0]);
         }
-        return Enumerable.Range(0, n).GroupBy(Find).Select(g => Hull(g.Select(v => xf * mesh.Vertices[v]).Select(p => new Vector2(p.X, p.Z))));
+        // A vertex no polygon draws is a helper point, never a piece; a drawn piece flat in XZ is a pole.
+        return Enumerable.Range(0, n).Where(v => drawn[v]).GroupBy(Find).Select(g => g.Select(v => xf * mesh.Vertices[v]).Select(p => new Vector2(p.X, p.Z)).ToList())
+            .Select(p => Hull(p) is { Length: > 0 } hull ? hull : Hull(p.SelectMany(Thick)));
+    }
+
+    // A corner widened by 0.25 m each way, so a pole, a line in XZ, still keeps a hull.
+    private static IEnumerable<Vector2> Thick(Vector2 p)
+    {
+        yield return p + new Vector2(-0.25f, -0.25f);
+        yield return p + new Vector2(0.25f, -0.25f);
+        yield return p + new Vector2(0.25f, 0.25f);
+        yield return p + new Vector2(-0.25f, 0.25f);
     }
 
     // Inside every edge pulled in by a negative margin, or within a positive margin of an edge. A corner then clears
