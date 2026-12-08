@@ -193,16 +193,16 @@ hardware is read. `ReadsKeyboard` is the player-1-only keyboard rule, kept on th
 the map, so a pad-only splitscreen player keeps the shipped keyboard defaults in their map and reads
 none of them. Several of these over one `ActionMap` is the supported shape, for an action whose
 keyboard and pad halves are processed apart and summed. Nothing resolves while `Utils/LoadGate.cs`
-is closed, and an action held through its opening reads released until it reads under half travel
-(`ActiveDevice.PressTravel`, `HandoverLatch.cs`). The latch holds the action, not the control, so one
-control still down keeps the action's others silent (`HeldThrough`). Read `BindingProfile.cs` next.
+is closed, and a control held through its opening reads released until it reads under half travel
+(`ActiveDevice.PressTravel`), the absolute lever excepted. The latch holds the control, not the
+action, so the action's other controls act at once (`HeldThrough`). Read `BindingProfile.cs` next.
 
 ## src/Bindings/HandoverLatch.cs
 A control held through a handover reads released until it is let go: `Arm` marks an action, and
-`Read` answers released while it stays held and disarms it on the first reading that says up. One
-rule, two arming points: `Flight/Airframe/FlightReentryLatch.cs` arms flight's discrete commands on
-a cutscene skip or a pause dismiss, and `PlayerActions.cs` arms every action but the absolute lever
-as the load gate opens. Pure state with its own unit tests. Read `PlayerActions.cs` next.
+`Read` answers released while it stays held and disarms it on the first reading that says up.
+`Flight/Airframe/FlightReentryLatch.cs` arms flight's discrete commands on a cutscene skip or a
+pause dismiss. The load gate's per-control latch is `PlayerActions.cs`'s own. Pure state with its
+own unit tests. Read `PlayerActions.cs` next.
 
 ## src/Bindings/InputContext.cs
 Which controls a seat is reading: flight, menu, or the free camera. A seat holds one `ActionMap` per

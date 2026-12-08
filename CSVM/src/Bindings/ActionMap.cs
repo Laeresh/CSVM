@@ -222,8 +222,10 @@ public sealed class ActionMap
 
     /// <summary>Reads every bound action out of this tick's hardware into the snapshot, reusing it
     /// rather than allocating one per tick. Unbound actions read as nothing. An absolute row reads
-    /// its position, so an idle lever and an unbound one both read zero.</summary>
-    public void ResolveInto(ActionSnapshot snapshot, IDeviceState state)
+    /// its position, so an idle lever and an unbound one both read zero. A given
+    /// <paramref name="keep"/> is asked once about each binding of every row but the absolute ones,
+    /// and a binding it rejects does not count this tick.</summary>
+    public void ResolveInto(ActionSnapshot snapshot, IDeviceState state, BindingFilter? keep = null)
     {
         snapshot.Reset();
         RebuildContested();
@@ -232,7 +234,7 @@ public sealed class ActionMap
         {
             snapshot.Store(pair.Key, AxisPairs.IsAbsolute(pair.Key)
                 ? pair.Value.ResolveAbsolute(state, gate)
-                : pair.Value.Resolve(state, gate, AxisPairs.SideOf(pair.Key)));
+                : pair.Value.Resolve(state, gate, AxisPairs.SideOf(pair.Key), pair.Key, keep));
         }
     }
 

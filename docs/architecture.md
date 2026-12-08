@@ -1139,7 +1139,7 @@ both sit on top of these types.
 - `src/Bindings/BindingLabels.cs`, what a rebinding screen prints: an action's name, a control's keycap name, and a row that counts what it is not showing.
 - `src/Bindings/ActionSnapshot.cs`, the tick's resolved values, so two consumers reading one action in one tick get the same answer. No edges and no history.
 - `src/Bindings/PlayerActions.cs`, the seam a polling site holds: a map, the tick's snapshot, and the pad-only keyboard gate for splitscreen players.
-- `src/Bindings/HandoverLatch.cs`, a control held through a handover reads released until let go: the rule flight's re-entry latch and the load gate share.
+- `src/Bindings/HandoverLatch.cs`, a control held through a handover reads released until let go: flight's re-entry latch over whole actions.
 - `src/Bindings/InputContext.cs`, which set of controls a seat is reading (flight, menu, camera), because one control means different things per mode.
 - `src/Bindings/DefaultBindings.cs`, the shipped keymap as data, one map per context, reproducing `docs/controls.md`, and the placeholder a pad default uses.
 - `src/Bindings/FlightOrderKeys.cs`, the four flight orders as a seat reads them: a key alone, a pad control only pressed under the held respawn button, which takes the d-pad from its flight actions.

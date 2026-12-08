@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using CSVM.Utils;
 
 namespace CSVM.Bindings;
@@ -20,14 +21,20 @@ public sealed class PlayerActions
     private readonly ActionSnapshot _snapshot = new();
     private readonly MutedKeyboard _muted = new();
 
-    // The actions down as the load gate opened, read released until each reads under half travel
-    // (ActiveDevice.PressTravel). A throttle or trigger held through the load then does nothing on
-    // the first flying frame.
-    private readonly HandoverLatch _heldThrough = new();
+    // The controls down as the load gate opened, each read released until it reads under half
+    // travel (ActiveDevice.PressTravel). A trigger held through the load then does nothing on the
+    // first flying frame, while another control of the same action acts at once.
+    private readonly HashSet<(InputAction Action, Binding Control)> _heldThrough = new();
 
-    // The actions this tick's reading holds released for the latch above, so a log can tell a
+    // The actions with a control the latch above holds released this tick, so a log can tell a
     // swallowed control from one nobody pressed.
     private readonly bool[] _swallowed = new bool[Actions.Length];
+
+    private readonly BindingFilter _keep;
+    private readonly Predicate<(InputAction Action, Binding Control)> _unbound;
+
+    // The held-through controls this tick's resolve met, fewer than the set holds once one is unbound.
+    private int _stillHeld;
 
     // Built or polled while the gate was closed: the first poll after it opens arms the latch.
     private bool _behindGate = LoadGate.Closed;
@@ -41,6 +48,8 @@ public sealed class PlayerActions
     {
         Map = map;
         ReadsKeyboard = readsKeyboard;
+        _keep = Keep;
+        _unbound = Unbound;
     }
 
     /// <summary>This player's keymap, editable in place by a rebinding screen.</summary>
@@ -75,48 +84,73 @@ public sealed class PlayerActions
             state = _muted;
         }
 
-        Map.ResolveInto(_snapshot, state);
+        if (_behindGate)
+            _heldThrough.Clear();
+        _stillHeld = 0;
+        Map.ResolveInto(_snapshot, state, _behindGate || _heldThrough.Count > 0 ? _keep : null);
+        if (_stillHeld < _heldThrough.Count)
+            _heldThrough.RemoveWhere(_unbound);
+        _behindGate = false;
         _muted.Source = null;
-        ReleaseHeldThrough();
     }
 
     public bool Held(InputAction action) => _snapshot.Held(action);
 
     public float Value(InputAction action) => _snapshot.Value(action);
 
-    /// <summary>Whether this tick reads <paramref name="action"/> released only because a control of it
-    /// has been down since the load gate opened. While that control stays down, no other control of
-    /// the action reads either.</summary>
+    /// <summary>Whether this tick reads a control of <paramref name="action"/> released because it has
+    /// been down since the load gate opened. The action's other controls still read.</summary>
     public bool HeldThrough(InputAction action) => _swallowed[(int)action];
+
+    /// <summary>The controls of <paramref name="action"/> this tick reads released because each has
+    /// been down since the load gate opened. Allocates, for a log line.</summary>
+    public List<Binding> HeldThroughControls(InputAction action)
+    {
+        var held = new List<Binding>();
+        if (!_swallowed[(int)action])
+            return held;
+        foreach (var binding in Map.Bindings(action))
+        {
+            if (_heldThrough.Contains((action, binding)))
+                held.Add(binding);
+        }
+
+        return held;
+    }
 
     public float Axis(InputAction positive, InputAction negative) => _snapshot.Axis(positive, negative);
 
-    // ⚠ Never hold the absolute lever through. It rests anywhere on its travel, and LeverTakeover
-    // already waits for it to move. Down is PressTravel, not any travel: the pad axes bind with no
-    // deadzone, so a resting stick's drift would otherwise stay held through until pushed.
-    private void ReleaseHeldThrough()
+    // ⚠ The resolve calls this once per control per tick, and it is the latch's only read. A second
+    // read would release a control early or arm it late. The absolute lever never comes here
+    // (ResolveInto): it rests anywhere on its travel, and LeverTakeover already waits for it to move. Down is
+    // PressTravel, not any travel: the pad axes bind with no deadzone, so a resting stick's drift
+    // would otherwise stay held through until pushed.
+    private bool Keep(InputAction action, Binding control, ControlValue read)
     {
-        if (_behindGate)
+        if (read.Value < ActiveDevice.PressTravel)
         {
-            _behindGate = false;
-            foreach (var action in Actions)
-            {
-                if (!AxisPairs.IsAbsolute(action))
-                    _heldThrough.Arm(action);
-            }
+            _heldThrough.Remove((action, control));
+            return true;
         }
 
-        if (!_heldThrough.Any)
-            return;
-        foreach (var action in Actions)
+        if (!(_behindGate ? _heldThrough.Add((action, control)) : _heldThrough.Contains((action, control))))
+            return true;
+        _swallowed[(int)action] = true;
+        _stillHeld++;
+        return false;
+    }
+
+    // A held-through control the map no longer binds there would otherwise swallow the next press
+    // of a rebind, and keep the filter running.
+    private bool Unbound((InputAction Action, Binding Control) held)
+    {
+        foreach (var binding in Map.Bindings(held.Action))
         {
-            bool down = _snapshot.Value(action) >= ActiveDevice.PressTravel;
-            if (!_heldThrough.Read(action, down) && down)
-            {
-                _snapshot.Store(action, ControlValue.Digital(false));
-                _swallowed[(int)action] = true;
-            }
+            if (binding == held.Control)
+                return false;
         }
+
+        return true;
     }
 
     // The pad-only seat's view of the tick: keyboard and mouse read as idle, every other device
