@@ -305,7 +305,10 @@ public sealed class WorldEffectsFactory
         effects.ContributeLightsTo(worldRuntime.Lights);
         effects.LightReplacedAnimNames = ReplacedLightAnimNames();
         if (worldRuntime.ExternalEffect == null)
+        {
             RouteEffects(worldRuntime, effects);
+            RouteGenerated(worldRuntime, effects);
+        }
         if (projectiles != null && projectiles.EffectSink == null)
         {
             projectiles.EffectSink = (name, pt, orient, ringOrient, ttl) =>
@@ -576,6 +579,25 @@ public sealed class WorldEffectsFactory
         return found;
     }
 
+    // An effect of our own (GeneratedEffects) runs its authored length, not the bound a chapter effect ends at.
+    // Its blast takes the burst light and the heat shimmer a weapon's fireball takes, each by the catalogue's sets.
+    // A chapter effect goes through the route unchanged.
+    private void RouteGenerated(AnimRuntime worldRuntime, AnimRuntime effects)
+    {
+        var chapter = worldRuntime.ExternalEffect!;
+        worldRuntime.ExternalEffect = (name, pt, node, follow) =>
+        {
+            if (!GeneratedEffects.Owns(name))
+                return chapter(name, pt, node, follow);
+            if (!effects.Handles(name) || !effects.PlayEffectAt(name, pt, node, GeneratedEffects.SecondsOf(name), follow: follow))
+                return false;
+            // Each ends by its own envelope, well inside the blast's length.
+            RegisterBurstLight(worldRuntime.Lights, name, pt, static () => true);
+            RegisterHeatShimmer(name, pt, static () => true);
+            return true;
+        };
+    }
+
     // Built once per session (see the field): cullBackfaces and the sun term match PlaneBuilder's
     // own builder, since these subtrees are authored as aircraft geometry and fly in the same world.
     private SceneBuilder PlanesScene(GameZ planesGamez, TextureArchive textures) =>
@@ -593,12 +615,16 @@ public sealed class WorldEffectsFactory
         var stage = new Node3D { Name = "world_effects" };
         _worldRoot.AddChild(stage);
         EffectStage = stage;
+        // A generated world's models may name effects of our own, whose definitions join the program here.
+        worldProgram = GeneratedEffects.Extend(worldProgram, gamez);
         // Each root is staged in as many copies as effect_pools.json sizes it for this session.
         // ⚠ An unresolved anchor throws here; EnsureWorldEffects turns that into its "runtime
         // could not be built" warning rather than a def playing nothing silently.
         var roots = EffectCatalogue.WorldStageRoots(worldProgram, StageRootResolver(gamez));
         int players = Math.Max(1, _spec.Aircraft.Players);
-        int depth = _pools.DepthFor(roots, players);
+        // Our own effects size their pools in code: effect_pools.json warns on a root a chapter does not stage.
+        int Slots(string r) => GeneratedEffects.Owns(r) ? GeneratedEffects.SlotsOf(r) : _pools.SlotsFor(r, players);
+        int depth = roots.Select(Slots).DefaultIfEmpty(1).Max();
         int staged = 0;
         for (int slot = 0; slot < depth; slot++)
         {
@@ -607,7 +633,7 @@ public sealed class WorldEffectsFactory
             stage.AddChild(pool);
             int at = slot;
             staged += BuildEffectStage(gamez, worldScene, pool,
-                roots.Where(r => _pools.SlotsFor(r, players) > at));
+                roots.Where(r => Slots(r) > at));
             foreach (var child in pool.GetChildren())
                 if (child is Node3D root)
                     root.Visible = false;
@@ -641,14 +667,14 @@ public sealed class WorldEffectsFactory
         _worldRoot.AddChild(effects);
         int wanted = 0;
         foreach (var r in roots)
-            wanted += _pools.SlotsFor(r, players);
+            wanted += Slots(r);
         // Name the sizes, not just the total: "143 staged" cannot say whether a root the tester
         // just re-sized actually got its copies. Grouped by size so the line stays one line.
         var bySize = new SortedDictionary<int, List<string>>();
         foreach (var r in roots)
-            bySize.TryAdd(_pools.SlotsFor(r, players), new List<string>());
+            bySize.TryAdd(Slots(r), new List<string>());
         foreach (var r in roots)
-            bySize[_pools.SlotsFor(r, players)].Add(r);
+            bySize[Slots(r)].Add(r);
         var sizes = new List<string>();
         foreach (var (size, names) in bySize)
         {

@@ -612,6 +612,15 @@ public partial class Launcher : Node3D
         // The volumetric clouds' altitude-split fog (Session/World/VolumetricClouds.cs); a zero layer leaves it off.
         RenderingServer.GlobalShaderParameterAdd(CloudShadow.FogParam,
             RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
+        // A generated biome's valley mist (Session/World/BiomeSky.cs); zero draws none.
+        RenderingServer.GlobalShaderParameterAdd(CSVM.Session.World.BiomeSky.MistParam,
+            RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
+        RenderingServer.GlobalShaderParameterAdd(CSVM.Session.World.BiomeSky.MistFloorParam,
+            RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
+        RenderingServer.GlobalShaderParameterAdd(CSVM.Session.World.BiomeSky.MistGroundParam,
+            RenderingServer.GlobalShaderParameterType.Sampler2D, CSVM.Session.World.BiomeSky.NoMistGround);
+        RenderingServer.GlobalShaderParameterAdd(CSVM.Session.World.BiomeSky.MistGroundRectParam,
+            RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0f, 0f, 1f, 1f));
         // The fullbright world's per-mission brightness from the weather's SUNLIGHT:
         // 1.0 = fullbright (no darkening) for static views / missions without weather; --fly
         // overrides it from WeatherState.WorldLight below.

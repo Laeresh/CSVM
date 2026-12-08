@@ -132,7 +132,10 @@ public static class EffectCatalogue
     // these and draws the authored light. The gun hits and the
     // fireless bursts carry no fireball, and `ap_ground_effect`/`flak_effect` throw a spark.
     public static readonly string[] BurstLightAnimNames =
-        { "he_ground_effect", "torpedo_ground_effect", "large_fireball", "small_fireball" };
+    {
+        "he_ground_effect", "torpedo_ground_effect", "large_fireball", "small_fireball",
+        GeneratedEffects.SmallBlast, GeneratedEffects.HouseBlast, GeneratedEffects.LargeBlast, GeneratedEffects.OilBlast,
+    };
 
     // Every effect that throws an enhanced burst light, and that light's shape (WorldLights.AddBurst).
     // A superset of BurstLightAnimNames. The seeker's ground flare and the flash rocket's detonation
@@ -149,6 +152,11 @@ public static class EffectCatalogue
             ["torpedo_ground_effect"] = new(new Color(1.0f, 0.69f, 0.245f), 9.0f, 280f, 0.45f),
             ["ballflare.flt"] = new(new Color(1.0f, 0.7f, 0.42f), 1.8f, 160f, 0.3f),
             ["flash_effect"] = new(new Color(0.72f, 0.84f, 1.0f), 14.0f, 350f, 0.22f),
+            // Our own models' deaths (GeneratedEffects): the house's is the large fireball's, the others scale from it.
+            [GeneratedEffects.SmallBlast] = new(new Color(1.0f, 0.74f, 0.265f), 2.5f, 120f, 0.25f),
+            [GeneratedEffects.HouseBlast] = new(new Color(1.0f, 0.74f, 0.265f), 4.0f, 180f, 0.29f),
+            [GeneratedEffects.LargeBlast] = new(new Color(1.0f, 0.74f, 0.265f), 6.0f, 240f, 0.36f),
+            [GeneratedEffects.OilBlast] = new(new Color(1.0f, 0.69f, 0.245f), 7.0f, 260f, 0.45f),
         };
 
     // The bailed pilot under his canopy. He is not a piece of the wreck, he is a man stepping out
@@ -419,6 +427,8 @@ public static class EffectCatalogue
     {
         var names = new List<string>(EffectAnimNames);
         names.AddRange(TouchdownDefTable(program).PlayableDefs);
+        // Our own effects, present only in a program a generated world extended with them.
+        names.AddRange(GeneratedEffects.Names.Where(n => program.ByAnimName(n).Count > 0));
         return names;
     }
 

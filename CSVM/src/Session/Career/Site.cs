@@ -267,7 +267,7 @@ internal sealed class Site
             ? ClearGround.Of(gamez, scene.Ground is { } city ? CityTraffic.Streets(gamez, city) : Array.Empty<CityTraffic.Run>()) : null;
         double indexed = clock.Elapsed.TotalMilliseconds;
         var standing = gamez.Generated is { } grid && SupplyDump.Buildable(gamez)
-            ? SupplyDump.Settle(placement.Placed, grid, Ground!, CareerTunes.Default)
+            ? SupplyDump.Follow(placement.Placed, SupplyDump.Settle(placement.Placed, grid, Ground!, CareerTunes.Default), Ground!, CareerTunes.Default)
             : chapter != null ? SupplyDump.Follow(placement.Placed, SupplyDump.Settle(placement.Placed, (x, z) => chapter.Clear(x, z, SupplyDump.PenReach), Ground!, CareerTunes.Default, ClearGround.DumpReach, spaced: true), Ground!, CareerTunes.Default)
             : placement.Placed;
         Moves = placement.Placed.Zip(standing).ToList();
@@ -776,6 +776,13 @@ internal sealed class Site
             return dump;
         }
 
+        // #470: a generated biome that names its own battery places it; the chapter's AA gun is the fallback.
+        if (placed.Prefab == MissionGenerator.FlakPrefab && gamez.Generated?.Profile.Sortie.Battery is { } biomeBattery
+            && PlaceBattery(placed, team, world, parent, scene, gamez, guns, biomeBattery) is { } own)
+        {
+            return own;
+        }
+
         var model = CareerSorties.ModelFor(_session.World.Chapter, placed.Prefab) is { } chapterModel ? gamez.FindByName(chapterModel) : null;
         var holder = new Node3D
         {
@@ -860,6 +867,36 @@ internal sealed class Site
         return new CareerTarget(placed.Prefab, holder, pool, Array.Empty<TurretController>(), placed.Site);
     }
 
+    // A flak battery of the biome's own model (SupplyDump.Battery), its gun adopted and woken as a chapter copy's is. Its
+    // pool stays unowned, as the copy's does.
+    private CareerTarget? PlaceBattery(PlacedTarget placed, int team, AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez, TurretEmplacementRuntime? guns, string model)
+    {
+        var holder = new Node3D
+        {
+            Name = $"{TargetHolder}{_targets.Count}",
+            Position = placed.Position,
+            Rotation = new Vector3(0f, Mathf.DegToRad(placed.YawDeg), 0f),
+        };
+        parent.AddChild(holder);
+        if (SupplyDump.Battery(holder, world, scene, gamez, model, _targets.Count) is not { } built)
+        {
+            parent.RemoveChild(holder);
+            holder.QueueFree();
+            return null;
+        }
+
+        IReadOnlyList<TurretController> adopted = guns?.Adopt(built.Copy) ?? Array.Empty<TurretController>();
+        int woke = 0;
+        if (adopted.Count > 0)
+        {
+            guns!.SetTeamUnder(built.Copy, team);
+            woke = guns.SetActivatedUnder(built.Copy, true);
+        }
+
+        Log.Info("core", $"career: {placed.Prefab} of generated '{model}' at ({placed.Position.X:0},{placed.Position.Y:0},{placed.Position.Z:0}) yaw {placed.YawDeg:0}, {built.Pool?.MaxHealth ?? 0f:0} HP, {adopted.Count} gun(s) adopted, {woke} woken on team {team}");
+        return new CareerTarget(placed.Prefab, built.Copy, built.Pool, adopted, placed.Site);
+    }
+
     // D31: a strike with a crate to hook stands it by its first site's first dump on clear, flat, dry ground
     // (ClearGround.CrateSpot). Every machine places it from the same world and spec, so a co-op guest sees it. Where no
     // spot is clear, each machine drops its secondary alike.
@@ -895,11 +932,11 @@ internal sealed class Site
         Log.Info("core", $"career: a loose crate to hook at ({at.X:0},{at.Y:0},{at.Z:0}), {(spot - new Vector2(holder.Position.X, holder.Position.Z)).Length():0} m off {KeyOf(dump)}, its sensor {tunes.CrateSensorRadius:0} m round a point {tunes.CrateSensorHeight:0} m over it");
     }
 
-    // A strike on a pirate base: the base's own generated models, its tents, crates and derelict buildings, join the enemy team
+    // A strike on a pirate base or a set piece's works: the site's own destructible generated models join the enemy team
     // as the targets. The world laid them neutral, so the team is the sortie's alone and the world stays as laid.
     private void AdoptCamp(AnimRuntime? world)
     {
-        if (_director.Mission.Settlement is not { Kind: GeneratedSettlements.Base } camp || world == null)
+        if (_director.Mission.Settlement is not { } camp || !MissionGenerator.OwnTargets(camp) || world == null)
         {
             return;
         }
@@ -913,7 +950,7 @@ internal sealed class Site
             }
         }
 
-        Log.Info("core", $"career: the pirate base at ({camp.Position.X:0},{camp.Position.Z:0}), {_targets.Count} of its own model(s) on team {SiteTeam} as the strike's targets");
+        Log.Info("core", $"career: the {camp.Kind} at ({camp.Position.X:0},{camp.Position.Z:0}), {_targets.Count} of its own model(s) on team {SiteTeam} as the strike's targets");
     }
 
     // Whether the pool stands in one of the placed targets' copies.

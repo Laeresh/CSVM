@@ -25,9 +25,14 @@ public sealed class MouseCapture
     /// original's value for the desktop pointer (<see cref="Centred"/>).</summary>
     public const float CentreBand = 0.2f;
 
+    private static readonly System.Collections.Generic.HashSet<object> Panels = new();
     private static bool? _realDisplay;
     private Vector2 _pendingCursor;
     private Vector2 _pendingLook;
+
+    /// <summary>Whether a lab panel stands open. No seat holds the mouse then, so the pointer can work the panel, and a
+    /// mouse-flown stick holds where it stood (<see cref="SeatMouse"/>).</summary>
+    public static bool PanelOpen => Panels.Count > 0;
 
     /// <summary>Whether this process's own command line is <c>--det</c> or scripted, set once by the
     /// launcher and read as <see cref="Allowed"/>'s scripted arm beside the session's spec. ⚠ A
@@ -83,13 +88,23 @@ public sealed class MouseCapture
     public static float DeflectionCounts(float sensitivity) =>
         FullDeflectionCounts / SensitivityScale.Clamp(sensitivity);
 
-    /// <summary>Takes the mouse with the virtual cursor at the middle of <paramref name="pane"/>, so
-    /// the stick starts centred. ⚠ Never seed it from the OS pointer. A take follows the launch or a
-    /// halt, when the pointer stands on the menu button last clicked. A seed there flies that
-    /// button's offset with nothing touched.</summary>
-    public void Take(Vector2 pane)
+    /// <summary>Marks <paramref name="panel"/> shown or hidden over the flight. A lab calls it on every toggle and false on
+    /// leaving the tree, so a freed panel never keeps the mouse from the seat.</summary>
+    public static void Panel(object panel, bool shown)
     {
-        Cursor = new Vector2(Mathf.Max(pane.X, 0f), Mathf.Max(pane.Y, 0f)) * 0.5f;
+        if (shown)
+            Panels.Add(panel);
+        else
+            Panels.Remove(panel);
+    }
+
+    /// <summary>Takes the mouse with the virtual cursor at the middle of <paramref name="pane"/>, so
+    /// the stick starts centred. A lab panel's close resumes at <paramref name="at"/> instead. ⚠ Never seed
+    /// it from the OS pointer. A take follows the launch or a halt, when the pointer stands on the menu
+    /// button last clicked. A seed there flies that button's offset with nothing touched.</summary>
+    public void Take(Vector2 pane, Vector2? at = null)
+    {
+        Cursor = at ?? new Vector2(Mathf.Max(pane.X, 0f), Mathf.Max(pane.Y, 0f)) * 0.5f;
         _pendingCursor = Vector2.Zero;
         _pendingLook = Vector2.Zero;
         Holding = true;

@@ -440,6 +440,11 @@ public sealed class CareerDirector
         // A scenario flies as authored, as a unique contract does: no rolled weather, night, ambush or bonus.
         var modifiers = scenario != null ? new ContractModifiers(null, false, false, Array.Empty<BonusObjective>())
             : ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), tunes);
+        // A biome with weather states of its own flies one in place of the rolled chapter weather (WorldSpec.Sky).
+        if (spec.World.Sky is { } own)
+        {
+            Log.Info("core", $"career: the sortie flies {spec.World.GeneratedBiome}'s {own} sky{(own.Equals(spec.World.SkyAsked, StringComparison.OrdinalIgnoreCase) ? ", asked by --sky=" : $", rolled on contract seed {contract.Seed}")}");
+        }
         int shown = spec.World.CareerSortie?.Shown ?? 0;
         var sky = spec.World.CareerSortie;
         mission = MissionGenerator.WithThirdParties(CareerSorties.Lifted(mission, grid, modifiers.Ambush, contract.TargetFaction),
@@ -858,6 +863,8 @@ public sealed class CareerDirector
         if (!Replicated)
         {
             SendMarks();
+            // Ahead of the ending's return, so a plane mid-roll at the ending still flies off its strip.
+            Opposition.StepTakeOffs(dt);
         }
 
         if (Ending != null)

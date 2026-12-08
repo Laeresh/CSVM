@@ -98,8 +98,13 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/GeneratedWater.cs`, the inland water over a generated world's lines and lakes: flowing ribbons with rapids, bars and riffles, lake sheets, and their water colliders.
 - `src/Mech3/GeneratedStones.cs`, a generated world's stones under Rich: our own faceted rocks on the desert's rock material, crowding the quads beside rock, sparse on open ground under the density noise, none on bare ground.
 - `src/Mech3/GeneratedSettlements.cs`, farmsteads, grain towns, pirate bases and fly-through barns laid on a world's survey grid as generated-model objects, their yards gravelled.
+- `src/Mech3/GeneratedRoads.cs`, roads planned on a graph of nodes and links: corners rounded on a turn radius, Bezier eases, flared T junctions, drawn as ribbons of ground pieces whose picture runs along the road.
+- `src/Mech3/GeneratedFarms.cs`, farm blocks along a generated world's valley floors: irregular field strips of the profile's field grounds, hedges and lanes, cut into the ground mesh along their own sides, and farmsteads at a spacing.
+- `src/Mech3/GeneratedCoalTowns.cs`, coal towns at a generated world's rail sidings (mine works, company houses, store, church, depot) and their spoil heaps raised into the ground.
+- `src/Mech3/GeneratedCamps.cs`, lumber camps below a generated world's cut-overs and pirate hideouts with a levelled dirt landing strip on its valley floors.
 - `src/Mech3/GeneratedTrees.cs`, a generated world's shelterbelts and farmstead trees: rows along some section lines and round farms, dead trees at derelict yards, never solid, the stand-ins alone with Rich off.
 - `src/Mech3/GeneratedModels.cs`, our generated models as destructible gamez objects: built at world build from their glTF files, a definition built in code registered on each, debris thrown and blast damage passed to neighbours.
+- `src/Mech3/GeneratedEffects.cs`, our own explosion, fire, smoke and dust effects a generated model names in place of a chapter's: definitions built in code over our own sprites, pooled and played by the world-effects runtime.
 - `src/Mech3/SetPieceKit.cs`, which of the set-piece files stand where along a viaduct, tunnel or dam span of a given length and ground.
 - `src/Mech3/GeneratedMap.cs`, a generated world's map: each placed tile rendered top-down off-screen from the player's ground textures and cached in user data, laid out north up by the solved placements.
 - `src/Mech3/BiomeProfile.cs`, a generated world's biome as data, `data/generated_tiles/<biome>_profile.json`: the borrowed chapter, the textures and plants its fixed ground kinds draw with, and the numbers its fields are tuned by.
@@ -599,6 +604,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Labs/WeaponLab.cs`, the weapon lab panel (B): steppers that arm the held plane's live loadout, and click-to-place on a world surface. Fires nothing.
 - `src/UI/Labs/NodeLab.cs`, the node lab (N): a lazy `cs_name` tree, search, frame, hide and glTF export, a dependency readout and a destructibles view.
 - `src/UI/Labs/BiomeLab.cs`, the biome lab (Shift+F6, `--freecam` over a generated world): a slider per biome profile number, Apply restarts the session on the edit, Save writes the profile file.
+- `src/UI/Labs/ForestLab.cs`, the forest distance lab (Ctrl+F9, any flight or `--freecam` over a generated forest): a slider per draw band of the current 3D Scenery word, applied live, the cost per tier beside them, Save writes the profile file.
 - `src/UI/Labs/OceanLab.cs`, the ocean lab (Shift+F1, `--freecam` only): a slider per sea field, applied live, with Save into the shipped seas file.
 - `src/UI/Labs/LightingLab.cs`, the lighting lab (Shift+F5, `--freecam` only): a slider per zone lighting field over a held or followed zone, editing the layer the options make active, a parked plane to turn through the sun, with Save into the shipped lighting file.
 - `src/UI/Labs/LabParking.cs`, the clear-reach ray the weapon and lighting labs park an aircraft along.
@@ -1013,6 +1019,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 
 - `src/Session/World/SessionSimulation.cs`, the plain-C# owner of one haltable, ordered session-simulation step; `GameSession` maps its named phases to their owners.
 - `src/Session/World/WeatherRig.cs`, loads the mission's weather and drives the per-rig skydome, whiteout, deck and zone gate each frame.
+- `src/Session/World/BiomeSky.cs`, a generated biome's own weather state: its weather file as the reader, and the dome, the chapter sky's code takes.
 - `src/Session/World/VolumetricClouds.cs`, the raymarched cloud slab in place of the deck, the cloud field and the placed cloud sprites (the Volumetric Clouds option), with rifts in a deck and light shafts under them.
 - `src/Session/World/LightingTable.cs`, the shipped Enhanced lighting tune in `CSVM/data/lighting.json`: per chapter, mission and zone sparse blocks with their `clouds` and `gi` layers and the mission `night` flag, read with warnings and written by the lighting lab.
 - `src/Session/World/FogViewTable.cs`, the per-view fog and vertex-light table the atmosphere shaders search, so each pane wears its own zone's.
@@ -1062,7 +1069,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Ledger.cs`, cash, debt and every entry that moved them; a bill cash cannot cover becomes debt.
 - `src/Session/Career/PlaneInstance.cs`, one owned plane: its hangar build, the armour each zone has lost, damaged parts, its kept rockets and the repair quote.
 - `src/Session/Career/Hold.cs`, the zeppelin's hold: gun rounds per calibre and kind, rockets per weapon id.
-- `src/Session/Career/CareerPorts.cs`, the ports read from `CSVM/data/career_ports.json`, one per original chapter world, Barstow over the generated desert, Waimea over the generated islands and Amarillo over the generated plains, with their regions, positions, owner nations and each region's start port, and `PortState`, what a career keeps of each: shelf, recruits and board.
+- `src/Session/Career/CareerPorts.cs`, the ports read from `CSVM/data/career_ports.json`, one per original chapter world, Barstow over the generated desert, Waimea over the generated islands, Amarillo over the generated plains and Bluefield over the generated ridge-and-valley, with their regions, positions, owner nations and each region's start port, and `PortState`, what a career keeps of each: shelf, recruits and board.
 - `src/Session/Career/Zeppelin.cs`, the gang's zeppelin as an owned module of the career state: nine modules at levels 1 to 3 with their caps and factors, the upkeep, the shipyard's upgrades and gas cell repair, and the wrecked gas cells.
 - `src/Session/Career/CareerTravel.cs`, travel's arithmetic between ports: the great-circle km, a trip's days before the factors, the ambush chance and roll, and the `Trip` a quote or a trip returns.
 - `src/Session/Career/Voyage.cs`, the gang's ports and travel as an owned module of the career state: every port's state, the mooring and the moored port's shelf, recruits and board, the trip's quote and refusal, the ambush roll.

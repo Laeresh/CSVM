@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Flight.Audio;
 using CSVM.Flight.Weapons;
 using CSVM.Utils;
@@ -89,7 +90,9 @@ public sealed partial class TurretEmplacementRuntime : Node
         var added = TurretController.BuildEmplacements(_defs, _weapons, _findNodes, _pool, _worldRoot, _voices, root);
         _turrets.AddRange(added);
         _pool.RegisterWorldTurrets(added);
-        Log.Info("flight", $"turrets: adopted {added.Length} emplacement(s) on '{root.Name}'");
+        string guns = string.Concat(added.Select(t => Log.Format(
+            $"; {t.Def.Title} {t.Weapon.Id} refire {t.RefireWindow.Min:0.##}-{t.RefireWindow.Max:0.##} s range {t.Def.DetectionRange:0} m ammo {t.Ammo}")));
+        Log.Info("flight", $"turrets: adopted {added.Length} emplacement(s) on '{root.Name}'{guns}");
         return added;
     }
 

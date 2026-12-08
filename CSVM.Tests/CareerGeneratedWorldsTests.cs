@@ -13,9 +13,9 @@ namespace CSVM.Tests;
 
 /// <summary>The career's generated worlds (generated worlds plan, decisions 2, 21 and 25 to 28). Barstow's board offers only
 /// the generated desert. Hollywood's and Catalina's add a desert contract about one offer in six, moving none of their own.
-/// About one desert contract in three is coastal, and a contract keeps the grid its briefing first solved. Waimea's board offers
-/// only the generated islands, never coastal, and Kapuai's adds one as often; Amarillo's only the plains, and Sky Haven's adds one. Engine-free; the tiles come from
-/// <see cref="TileSolverTests.Desert"/>.</summary>
+/// About one desert contract in three is coastal, and a contract keeps the grid its briefing first solved. Waimea's, Amarillo's
+/// and Bluefield's boards offer only their biome (never a coast), and Kapuai's, Sky Haven's and Manhattan's each add one.
+/// Engine-free; the tiles come from <see cref="TileSolverTests.Desert"/>.</summary>
 public class CareerGeneratedWorldsTests
 {
     private static readonly string[] Neighbours = { "hollywood", "catalina" };
@@ -35,13 +35,18 @@ public class CareerGeneratedWorldsTests
     // The chapter the plains' profile borrows.
     private static string PlainsChapter => BiomeProfile.Named("plains")!.Chapter;
 
+    private static Port Bluefield => CareerPorts.Of("bluefield")!;
+
+    // The chapter the ridge-and-valley's profile borrows.
+    private static string AppalachiaChapter => BiomeProfile.Named("appalachia")!.Chapter;
+
     [Fact]
     public void Barstow_IsTheMojaveDesertsPortInHollywood_WithNoShipyard()
     {
         var b = Barstow;
         Assert.Equal(("Barstow", "C2", CareerRegion.Hollywood, 34.90, -117.02, false, "Nation of Hollywood", false, "desert", "the Mojave desert"),
             (b.Name, b.World, b.Region, b.Lat, b.Lon, b.Shipyard, b.Nation, b.Lawless, b.Biome, b.Place));
-        Assert.Same(b, CareerPorts.All[^3]);
+        Assert.Same(b, CareerPorts.All[^4]);
         Assert.Null(CareerPorts.Of("hollywood")!.StageFor(1, CareerTunes.Default));
     }
 
@@ -52,7 +57,7 @@ public class CareerGeneratedWorldsTests
         var h = Waimea;
         Assert.Equal(("Waimea", "C3", CareerRegion.Hawaii, 21.96, -159.67, false, "Kingdom of Hawaii", false, "islands", "the Garden Isles"),
             (h.Name, h.World, h.Region, h.Lat, h.Lon, h.Shipyard, h.Nation, h.Lawless, h.Biome, h.Place));
-        Assert.Same(h, CareerPorts.All[^2]);
+        Assert.Same(h, CareerPorts.All[^3]);
         Assert.Equal(IslandChapter, h.World);
 
         // The islands lay an archipelago only, so no contract rolls their coast; the desert's draw is kept.
@@ -91,7 +96,7 @@ public class CareerGeneratedWorldsTests
         Assert.Equal(earlier, CareerPorts.All.Take(earlier.Length).Select(p => p.Id));
         var a = Amarillo;
         Assert.Same(a, CareerPorts.All[earlier.Length]);
-        Assert.Same(a, CareerPorts.All[^1]);
+        Assert.Same(a, CareerPorts.All[^2]);
         Assert.Equal(("Amarillo", "C2", CareerRegion.Colorado, 35.22, -101.83, false, "Republic of Texas", false, "plains", "the Texas Panhandle", false),
             (a.Name, a.World, a.Region, a.Lat, a.Lon, a.Shipyard, a.Nation, a.Lawless, a.Biome, a.Place, a.RegionStart));
         Assert.Equal(PlainsChapter, a.World);
@@ -139,6 +144,66 @@ public class CareerGeneratedWorldsTests
         }
 
         Assert.True(plains > 0, "Sky Haven offered no plains contract in 150 days");
+    }
+
+    // The ridge-and-valley's port, appended after Amarillo, so every earlier port keeps its id and index (G19). Its nation is
+    // the atlas polygon at 37.27 N 81.22 W, about 5 km south of the simplified Appalachian Territory border.
+    [Fact]
+    public void Bluefield_IsTheRidgeAndValleyPortInManhattan_AppendedAfterEveryEarlierPort()
+    {
+        string[] earlier = { "kapuai", "neah-bay", "la-push", "astoria", "hollywood", "catalina", "sky-haven", "manhattan", "barstow", "waimea", "amarillo" };
+        Assert.Equal(earlier, CareerPorts.All.Take(earlier.Length).Select(p => p.Id));
+        var b = Bluefield;
+        Assert.Same(b, CareerPorts.All[earlier.Length]);
+        Assert.Same(b, CareerPorts.All[^1]);
+        Assert.Equal(("Bluefield", "C2", CareerRegion.Manhattan, 37.27, -81.22, false, "Confederation of Dixie", false, "appalachia", "the Pocahontas coalfield", false),
+            (b.Name, b.World, b.Region, b.Lat, b.Lon, b.Shipyard, b.Nation, b.Lawless, b.Biome, b.Place, b.RegionStart));
+        Assert.Equal(AppalachiaChapter, b.World);
+        Assert.Same(CareerPorts.Of("manhattan"), CareerPorts.StartOf(CareerRegion.Manhattan));
+
+        // The ridge-and-valley is landlocked, so no contract rolls a coast.
+        Assert.All(Enumerable.Range(1, 500), s => Assert.False(b.StageFor((ulong)s, CareerTunes.Default)!.Coast));
+        Assert.Equal("Over the Pocahontas coalfield", "Over " + CareerPorts.PlaceOf(b.StageFor(5, CareerTunes.Default)));
+    }
+
+    [Fact]
+    public void BluefieldsBoard_OffersOnlyTheRidgeAndValley_AndEveryJobC2Flies()
+    {
+        var board = new ContractBoard(Bluefield);
+        var jobs = new HashSet<JobType>();
+        for (int day = 1; day <= 200; day++)
+        {
+            board.Refresh(23, day, CareerTunes.Default);
+            jobs.UnionWith(board.Offers.Select(o => o.Job));
+            Assert.Equal(CareerTunes.Default.BoardSize, board.Offers.Count);
+            Assert.All(board.Offers, o =>
+            {
+                Assert.True(o.Id > 0);
+                Assert.Equal(AppalachiaChapter, o.Chapter);
+                Assert.Equal(Bluefield.StageFor(o.Seed, CareerTunes.Default), o.Generated);
+                Assert.InRange(o.Threat, CareerTunes.Default.ThreatFloorOf(CareerRegion.Manhattan), 5);
+            });
+        }
+
+        // A biome port's board converts no air race (ContractBoard), though C2 flies one.
+        Assert.Equal(Enum.GetValues<JobType>().Where(j => j != JobType.AirRace && CareerSorties.CanFly(AppalachiaChapter, j)), jobs.Order());
+    }
+
+    // Manhattan, the region's other board, adds a ridge-and-valley contract after its own.
+    [Fact]
+    public void Manhattan_OffersARidgeAndValleyContractAfterItsOwn()
+    {
+        long ridges = 0;
+        var board = new ContractBoard(CareerPorts.Of("manhattan"));
+        for (int day = 1; day <= 150; day++)
+        {
+            board.Refresh(7919, day, CareerTunes.Default);
+            Assert.All(board.Offers.SkipWhile(o => o.Id > 0), o => Assert.True(o.Id < 0));
+            Assert.All(board.Offers, o => Assert.Equal(o.Id < 0 ? Bluefield.StageFor(o.Seed, CareerTunes.Default) : null, o.Generated));
+            ridges += board.Offers.Count(o => o.Id < 0);
+        }
+
+        Assert.True(ridges > 0, "Manhattan offered no ridge-and-valley contract in 150 days");
     }
 
     // Kapuai, Hawaii's other board, adds an island contract as Hollywood and Catalina add a desert one.
@@ -380,6 +445,7 @@ public class CareerGeneratedWorldsTests
         json["ports"]!.AsObject().Remove("barstow");
         json["ports"]!.AsObject().Remove("waimea");
         json["ports"]!.AsObject().Remove("amarillo");
+        json["ports"]!.AsObject().Remove("bluefield");
         foreach (var (_, port) in json["ports"]!.AsObject())
         {
             var offers = port!["board"]!["offers"]!.AsArray();
@@ -401,6 +467,7 @@ public class CareerGeneratedWorldsTests
         Assert.Equal(state.Voyage.PortAt("hollywood")!.Board.Offers.Where(o => o.Id > 0), loaded.Voyage.PortAt("hollywood")!.Board.Offers);
         Assert.All(loaded.Voyage.PortAt("waimea")!.Board.Offers, o => Assert.Equal("islands", o.Generated!.Biome));
         Assert.All(loaded.Voyage.PortAt("amarillo")!.Board.Offers, o => Assert.Equal("plains", o.Generated!.Biome));
+        Assert.All(loaded.Voyage.PortAt("bluefield")!.Board.Offers, o => Assert.Equal("appalachia", o.Generated!.Biome));
 
         // A contract written before the field flies its chapter.
         json["activeContract"]!.AsObject().Remove("generated");

@@ -239,7 +239,11 @@ Haven's adds one about every sixth offer. It stands in the Republic of Texas, a 
 the factions table: its law's fee, closure and hunts act there as at any lawful port, and its plains
 contracts hire Texas as the home nation. Amarillo sells grain, cattle and helium cheap and pays dear for
 machine parts; Sky Haven, the zeppelin haven next door, pays dear for helium, Manhattan for cattle
-and Kapuai for grain.
+and Kapuai for grain. Bluefield, in the Pocahontas coalfield and the Manhattan region, is the fourth:
+its board offers only contracts over the generated ridge-and-valley country, and Manhattan's adds one
+about every sixth offer. It stands in the Confederation of Dixie, a lawful nation of the factions
+table whose rival is the Empire State. Bluefield sells coal and liquor cheap and pays dear for medicine
+and machine parts; Manhattan, the coal-burning city of the region, pays dear for coal.
 
 The player **chooses the starting region** when the career begins. Each region has a **threat
 floor**, the lowest threat rating its boards offer, so a later start region is a harder career,
@@ -361,8 +365,9 @@ An ambush on a trip to or from a Hawaii port (a crossing) is the same two waves 
 the open sea of C1C or C2B drawn by its seed, with no zeppelin on the map: the flight starts in the
 air, every raider down wins it, the captain down loses it, and the wrecks sink, so it leaves no salvage.
 An ambush on a trip into a region whose ports fly a generated biome (the Hollywood region's desert,
-the Colorado region's plains) is met on the way in the same way, over a generated world of that biome
-drawn by its seed. Northwest and Manhattan, with no biome, keep the ambush at the mooring.
+the Colorado region's plains, the Manhattan region's ridge-and-valley) is met on the way in the same
+way, over a generated world of that biome drawn by its seed. The Northwest, with no biome, keeps the
+ambush at the mooring.
 A trip's raiders strike at 7.5 % into a threat floor 1 region plus 2.5 % per floor point, plus 5 % for
 each pirate gang that dislikes or hates the gang, less the navigator's cut. After their ambush, no
 trip's raiders strike for 14 days. The law's hunters on a trip into the hunted region roll apart from
@@ -730,8 +735,8 @@ cargo to sell. A captured zeppelin can be sold for a fortune, ransomed back to i
 in a career, kept as a second hull. Captured pilots go into the brig and can be ransomed, recruited
 or released, each with a standing and heat consequence.
 
-Phase 4 carries the prizes in the career's state. A crate holds one of nine goods (fuel, munitions,
-machine parts, liquor, medicine, valuables, grain, cattle, helium), each with a base price, and a
+Phase 4 carries the prizes in the career's state. A crate holds one of ten goods (fuel, munitions,
+machine parts, liquor, medicine, valuables, grain, cattle, helium, coal), each with a base price, and a
 captured hull's crates are drawn over all of them. The cargo hold stows crates
 up to its level's cap, the dearest first, and a crate that does not fit is sold at once at the
 debrief for half its base price. Crates sell at any port, and each port pays 1.3 of the base for the kinds
@@ -807,8 +812,8 @@ group (the British, Russians and Germans); a map nation flies the unlocked airfr
 skins until it has a livery (#489). The employer's standing rises and the rival's falls as for any
 target, and a nation target draws `HeatNationTarget`. The pairs are proposals for the user to
 confirm: the Kingdom of Hawaii and the British, the Nation of Hollywood with Pacifica and with the
-Republic of Texas, Texas and the Colorado Free State, the Empire State and the British (no other
-eastern nation is a faction yet), and the British, Russians and Germans with each other.
+Republic of Texas, Texas and the Colorado Free State, the Empire State with the British and with
+the Confederation of Dixie, and the British, Russians and Germans with each other.
 
 **Heat** is how wanted the gang is, from 0 to 100, and decays by a few points a week while the
 gang lies low. Heat rises with underworld work, attacks on civilian targets, captures, and being
@@ -1125,9 +1130,17 @@ and the Disputed Western Territories.
    valleys and roads, landing approaches for every airfield, spawn tables, and the **site
    catalogue** the mission generator reads. A generated world then feeds the same contract and
    mission pipeline as an original one. Its landmarks (a volcano, a grain town's elevator) carry
-   patrol circuits, and the Plains' towns and pirate bases are strike and ground-defence sites
-   beside the base pads: a struck pirate base's own tents, crates and derelict buildings are the
-   targets ([`generated-biomes.md`](generated-biomes.md) "What a biome offers missions").
+   patrol circuits, and the Plains' towns and pirate bases and the ridge-and-valley biome's coal
+   towns, lumber camps and hideouts are strike and ground-defence sites beside the base pads: a
+   struck pirate base's own tents, crates and derelict buildings are the targets, and a hideout,
+   offered as a pirate base, stands its buildings for the enemy. A strike on a site with a landing
+   strip launches its reserve from it when the first target falls: the planes appear lined up on the
+   centre line, roll under the original's scripted take-off law (`PathFollower`, as a generator's
+   surface launch) and lift off before the strip's end into the normal AI. Planes past the line-up
+   (four on a 480 m strip) follow from the rear slot five seconds apart. The first wave starts in the air as on any
+   strike. Over the ridge-and-valley biome the patrol nets run
+   down the valleys and through the water gaps, below the crests
+   ([`generated-biomes.md`](generated-biomes.md) "What a biome offers missions").
 6. **Sky.** Weather odds, fog, cloud deck and light per biome through the existing weather and
    zone lighting.
 

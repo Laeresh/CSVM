@@ -693,12 +693,15 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { Back = true, OnPad = true });
         Assert.Equal(Port("hollywood"), shell.FocusedKey);
 
-        // East along the coast and across: Barstow beside Hollywood, then Amarillo, then Manhattan. West from Manhattan the
-        // nearest pin that way is Sky Haven, and south of Sky Haven, Amarillo. South of Hollywood is Catalina, west of it Waimea.
+        // East along the coast and across: Barstow beside Hollywood, then Amarillo, Bluefield and Manhattan, and back west the
+        // same way. North of Amarillo is Sky Haven, and south of Sky Haven, Amarillo. South of Hollywood is Catalina, west of it Waimea.
         Walk(1, 0, "barstow");
         Walk(1, 0, "amarillo");
+        Walk(1, 0, "bluefield");
         Walk(1, 0, "manhattan");
-        Walk(-1, 0, "sky-haven");
+        Walk(-1, 0, "bluefield");
+        Walk(-1, 0, "amarillo");
+        Walk(0, -1, "sky-haven");
         Walk(0, 1, "amarillo");
         Assert.Equal(PortIndex("hollywood"), CareerChartPage.Toward(int.Parse(PortIndex("barstow"), System.Globalization.CultureInfo.InvariantCulture), 0, 1)
             ?.ToString(System.Globalization.CultureInfo.InvariantCulture));

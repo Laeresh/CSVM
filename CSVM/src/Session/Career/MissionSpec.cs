@@ -125,7 +125,8 @@ public enum SkillTier
 /// marks the one flown by <see cref="MissionSpec.Ace"/>, or in a third party by <see cref="MissionSpec.RivalAce"/>, or by
 /// <see cref="MissionSpec.GuestAces"/> at <see cref="GuestAce"/>, -1 for none. It flies on engine team <see cref="Team"/>
 /// in <see cref="Faction"/>'s livery and planes, null for the contract's target. A third
-/// party's flight, its <see cref="Party"/> named, joins <see cref="Arrives"/> seconds in, 0 at the start. <see cref="Rebel"/> (B16) is the index
+/// party's flight, its <see cref="Party"/> named, joins <see cref="Arrives"/> seconds in, 0 at the start; a <see cref="TakeOff"/> flight rolls
+/// those from the ground <see cref="TakeOffDelay"/> seconds after its release. <see cref="Rebel"/> (B16) is the index
 /// of the gang seat in <c>CareerSortieSpec.Rebels</c> it flies against the gang, -1 for none; <see cref="Camera"/> marks the studio's camera plane.
 /// A waypoint patrol's flight meets the flight on its <see cref="Leg"/> (<see cref="MissionGenerator.WithWaypoints"/>), a recon's
 /// sleeps in the <see cref="Net"/> off that checkpoint, -1 for none.</summary>
@@ -134,7 +135,7 @@ public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3
     string? Livery = null, // A unique contract's wave paints in its own militia's livery, over the sortie's.
     ThirdParty? Party = null, int Net = -1, int Stage = 0,
     Mech3.AiSkillVector? Stats = null, // B13: a scenario flight's own ratings, flown over Skill's; Skill is then the nearest tier, for value.
-    int GuestAce = -1);
+    int GuestAce = -1, IReadOnlyList<Vector3>? TakeOff = null, float TakeOffDelay = 0f);
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
 /// finds the height and refuses a point the built world rejects. <see cref="Site"/> is the strike site it stands at, 0 for the first.</summary>
@@ -177,6 +178,10 @@ public sealed record MissionSpec
 
     /// <summary>The patrol route the flight is sent along, or null on a strike.</summary>
     public string? Route { get; init; }
+
+    /// <summary>The sortie's own loop round its target or area, joined to the nearest route (<see cref="MissionGenerator.WithLoop"/>).
+    /// Its first wave flies it. Null where the catalogue's routes alone are flown.</summary>
+    public RouteSite? Loop { get; init; }
 
     /// <summary>The waypoints the flight flies in order from its start, each at its flying height; empty on a sortie with
     /// none (<see cref="MissionGenerator.WithWaypoints"/>). A recon's are its checkpoints.</summary>

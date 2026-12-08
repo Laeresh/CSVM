@@ -23,7 +23,7 @@ public class CareerSmugglingTests
     private const ulong SmuggleSeed = 399;
 
     // Every --career-seed= a suite, a menu aid or a unit test pins but the smuggling run's, whose first offer must keep its job.
-    private static readonly ulong[] PinnedSeeds = { 0, 1, 3, 7, 8, 9, 10, 32, 38, 46, 47, 50, 51, 63, 70, 108, 129, 136, 179, 598, 623, 656, 662, 1707, 7711, 7717, 14136, 41414, 51234 };
+    private static readonly ulong[] PinnedSeeds = { 0, 1, 3, 7, 8, 9, 10, 32, 38, 46, 47, 50, 51, 63, 70, 108, 129, 136, 179, 284, 598, 623, 656, 662, 1707, 7711, 7717, 14136, 41414, 51234 };
 
     [Fact]
     public void TheBoard_ConvertsOnlyBrokersOffersOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()

@@ -1148,7 +1148,7 @@ internal static class CombatSuites
     // motor in red. A tracer waits until it is TracerGlowStart ahead of its shooter, past its glow's reach
     // in a cloud. A burst then never lights the cloud the shooter sits in. Original lights no round at all.
     [Suite("in-flight-round-lights",
-        "under Enhanced a rocket lights the bound world set in red from launch and a gun round only once it flies TracerGlowStart ahead of its moving shooter, which is past its glow's reach in a cloud; the drifting rear flash lights none, and in Original no round does")]
+        "under Enhanced a rocket lights the bound world set in red once it leaves the launcher, none at launch, and a gun round only once it flies TracerGlowStart ahead of its moving shooter, which is past its glow's reach in a cloud; the drifting rear flash lights none, and in Original no round does")]
     internal static void InFlightRoundLights(TestContext ctx)
     {
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -1167,7 +1167,7 @@ internal static class CombatSuites
             if (gun == null || rocket == null || flare == null)
                 return;
             var muzzle = new Transform3D(Basis.Identity, new Vector3(-7065f, 326f, -5519f));
-            List<Color> Committed(bool enhanced, params WeaponDef[] fired)
+            List<Color> Committed(bool enhanced, int steps, params WeaponDef[] fired)
             {
                 GraphicsMode.Set(enhanced);
                 var set = new WorldLights();
@@ -1177,6 +1177,8 @@ internal static class CombatSuites
                 p.BindPointLights(set);
                 foreach (var w in fired)
                     p.Spawn(w, muzzle, Vector3.Zero, shooterId: 0);
+                for (int s = 0; s < steps; s++)
+                    p.SimStep(1f / 60f);
                 set.Begin();
                 set.Commit(new[] { muzzle.Origin });
                 var factors = set.CommittedFactors.ToList();
@@ -1184,11 +1186,13 @@ internal static class CombatSuites
                 return factors;
             }
 
-            var lit = Committed(true, gun, rocket, flare);
-            ctx.Same(1, lit.Count, $"Enhanced at launch: the rocket lights the set, the gun round and the rear flash do not: {string.Join(", ", lit)}");
+            // A rocket's light fades in over its first RocketGlowFar metres, so a flak gun is not flooded red.
+            ctx.Same(0, Committed(true, 0, gun, rocket, flare).Count, $"Enhanced at launch: the rocket, the gun round and the rear flash light nothing yet");
+            var lit = Committed(true, 10, rocket);
+            ctx.Same(1, lit.Count, $"Enhanced, a sixth of a second out: the rocket lights the set: {string.Join(", ", lit)}");
             ctx.Same(1, lit.Count(c => c.G < 0.5f * c.R && c.B < 0.5f * c.R), $"Enhanced: that light is the rocket motor's red");
-            ctx.Same(0, Committed(true, flare).Count, $"Enhanced: the rear flash alone submits nothing");
-            ctx.Same(0, Committed(false, rocket).Count, $"Original: a rocket in flight submits no light");
+            ctx.Same(0, Committed(true, 10, flare).Count, $"Enhanced: the rear flash alone submits nothing");
+            ctx.Same(0, Committed(false, 10, rocket).Count, $"Original: a rocket in flight submits no light");
 
             float reach = VolumetricClouds.UniformDefaults["point_reach"];
             ctx.Check(ProjectilePool.TracerGlowStart >= ProjectilePool.TracerGlowFar * reach,

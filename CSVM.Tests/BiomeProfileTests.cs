@@ -4,7 +4,11 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using CSVM.Effects;
 using CSVM.Mech3;
+using CSVM.Session.World;
+using CSVM.Spec;
+using Godot;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -89,9 +93,15 @@ public class BiomeProfileTests
         var chapter = new VegetationEntry { Cover = new[] { new CoverPick("plains_wheat_ripe.tif", GroundCover.Cover.Grass) } };
         Assert.Equal(GroundCover.Cover.Wheat, GeneratedWorld.Vegetation(plains, chapter).CoverFor("plains_wheat_ripe.tif")!.Grows);
         Assert.Empty(GeneratedWorld.CoverPicks(BiomeProfile.Named("desert")!));
+        // The corn's rows, tassels and stretched art pass through; the hay keeps the defaults.
+        var farm = GeneratedWorld.CoverPicks(BiomeProfile.Named("appalachia")!);
+        var corn = farm.Single(p => p.Texture == "field_corn.tif");
+        Assert.True(corn.RowM > 0f && corn.TopTint != null && corn.TopFrom < 1f && corn.ArtSpanM > 0f);
+        var hay = farm.Single(p => p.Texture == "field_hay.tif");
+        Assert.True(hay.RowM == 0f && hay.TopTint == null && hay.TopFrom == 1f && hay.ArtSpanM == 0f);
         string json = File.ReadAllText(DesertPath).Replace("\"texture\": \"desert_paved\"", "\"texture\": \"desert_paved\", \"cover\": \"hay\"");
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json));
-        Assert.Equal(GroundCover.Cover.Crop, GeneratedWorld.CoverPicks(BiomeProfile.Parse(json.Replace("hay", "crop"))).Single().Grows);
+        Assert.Equal(GroundCover.Cover.Crop, GeneratedWorld.CoverPicks(BiomeProfile.Parse(json.Replace("\"cover\": \"hay\"", "\"cover\": \"crop\""))).Single().Grows);
     }
 
     /// <summary>Every known biome has its tile set beside its profile. A biome is found by name in any case, the same profile
@@ -139,10 +149,12 @@ public class BiomeProfileTests
     public void ANumberIsSetByItsKey()
     {
         var desert = BiomeProfile.Load(DesertPath);
-        Assert.Equal(new[] { "sea.coast_cells", "sea.knot_corners", "sea.islands_min", "sea.islands_max", "sea.margin_cells", "parallel_ridges.saddles_max", "lines.gaps_min", "lines.gaps_max", "lines.hollow_creeks", "lines.sidings_min", "lines.sidings_max",
+        Assert.Equal(new[] { "sea.coast_cells", "sea.knot_corners", "sea.islands_min", "sea.islands_max", "sea.margin_cells", "parallel_ridges.saddles_max", "lines.gaps_min", "lines.gaps_max", "lines.hollow_creeks", "lines.sidings_min", "lines.sidings_max", "lines.rail_bends",
             "volcanoes.cones",
             "pads.small_min", "pads.small_max", "pads.medium_min", "pads.medium_max", "pads.large_min", "pads.large_max", "mesas.count_min", "mesas.count_max", "fields.split",
             "settlements.towns_min", "settlements.towns_max", "settlements.bases_min", "settlements.bases_max", "settlements.barns_min", "settlements.barns_max",
+            "coal_towns.towns_min", "coal_towns.towns_max", "coal_towns.rows_min", "coal_towns.rows_max", "coal_towns.heaps_min", "coal_towns.heaps_max",
+            "farms.farms_max", "camps.camps_min", "camps.camps_max", "camps.hideouts_min", "camps.hideouts_max",
             "trees.rows_min", "trees.rows_max", "trees.yard_trees_min", "trees.yard_trees_max", "trees.dead_min", "trees.dead_max",
             "forest.cuts_min", "forest.cuts_max" },
             BiomeProfile.Numbers.Where(n => n.Whole).Select(n => n.Key));
@@ -154,5 +166,110 @@ public class BiomeProfileTests
         var edited = desert.With("swell.depth", 30).With("stones.scree_per_ha", 120.5);
         Assert.Equal(new[] { "swell.depth 25 -> 30", "stones.scree_per_ha 100 -> 120.5" }, BiomeProfile.Changes(desert, edited));
         Assert.Empty(BiomeProfile.Changes(desert, BiomeProfile.Load(DesertPath)));
+    }
+
+    /// <summary>Every generated biome reads its lighting and cloud shadow tunes from files of its own, never from the
+    /// shared tables. A biome naming no state starts as a copy of the chapter it borrows. Appalachia's state is a
+    /// weather file of its own: one zone, no whiteout band, a cloud layer, a zenith and a light facing its sun.</summary>
+    [Fact]
+    public void EveryBiomeReadsItsSkyFromItsOwnFiles()
+    {
+        string data = Path.Combine(TestData.RepoRoot, "CSVM", "data");
+        var sharedLight = LightingTable.Parse(File.ReadAllText(Path.Combine(data, "lighting.json")));
+        var sharedCloud = CloudShadowChapters.Parse(File.ReadAllText(Path.Combine(data, "cloud_shadows.json")));
+        Assert.Null(SessionSpec.Parse(new[] { "--chapter=C2" }).World.SkyFile(BiomeProfile.LightingFile));
+        foreach (string biome in BiomeProfile.Known)
+        {
+            var world = SessionSpec.Parse(new[] { $"--stage=generated:{biome},1" }).World;
+            string key = biome.ToUpperInvariant();
+            string lightFile = world.SkyFile(BiomeProfile.LightingFile)!, cloudFile = world.SkyFile(BiomeProfile.CloudShadowFile)!;
+            Assert.Equal((key, BiomeProfile.SkyFile(biome, "lighting.json"), BiomeProfile.SkyFile(biome, "cloud_shadows.json")), (world.SkyChapter, lightFile, cloudFile));
+            var light = LightingTable.Parse(File.ReadAllText(lightFile));
+            var cloud = CloudShadowChapters.Parse(File.ReadAllText(cloudFile));
+            Assert.Empty(light.Warnings);
+            Assert.Empty(cloud.Warnings);
+            Assert.NotEmpty(light.ChapterFields(key, "zone1"));
+            // A cloud lab save into the biome's file keeps its tune under the biome's key.
+            string saved = CloudShadowChapters.WithEntry(File.ReadAllText(cloudFile), key, cloud.For(key, clouds: true), clouds: true);
+            Assert.Equal(cloud.For(key, clouds: true), CloudShadowChapters.Parse(saved).For(key, clouds: true));
+            // The shared tables file nothing under a biome's name.
+            Assert.Empty(sharedLight.ChapterFields(key, "zone1"));
+            Assert.Equal(CloudShadowPattern.Tune.Default, sharedCloud.For(key));
+            if (world.Sky != null)
+            {
+                continue;
+            }
+
+            Assert.Equal(world.Mission, world.SkyMission);
+            Assert.Equal(sharedLight.For(world.Chapter, world.Mission, "zone1", LightingTable.Layers), light.For(key, world.SkyMission, "zone1", LightingTable.Layers));
+            Assert.Equal(sharedLight.For(world.Chapter, world.Mission, "zone1"), light.For(key, world.SkyMission, "zone1"));
+            Assert.Equal((sharedCloud.For(world.Chapter), sharedCloud.For(world.Chapter, clouds: true)), (cloud.For(key), cloud.For(key, clouds: true)));
+        }
+
+        var own = SessionSpec.Parse(new[] { "--stage=generated:appalachia,1" }).World;
+        Assert.Equal(("C2", "afternoon", "AFTERNOON"), (own.Chapter, own.Sky, own.SkyMission));
+        Assert.Equal(new[] { "afternoon", "mist" }, BiomeProfile.Known.SelectMany(b => BiomeProfile.Named(b)!.Sky.States));
+        foreach (string state in BiomeProfile.Named("appalachia")!.Sky.States)
+        {
+            var weather = WeatherState.Load(BiomeSky.Weather("appalachia", state))!;
+            Assert.Equal(new[] { "zone1" }, weather.ZoneNames);
+            Assert.False(weather.HasCloudBand);
+            Assert.NotNull(weather.Zenith);
+            var zone = weather.Zone("zone1");
+            Assert.True(zone.FogFar > zone.FogNear && zone.FogHigh > zone.FogLow && weather.CloudLayer is { } layer && layer.Top > layer.Bottom);
+            var facing = WeatherRig.OrientationToward(BiomeSky.SunDirection(zone));
+            Assert.Equal(zone.SunOrientation.X, facing.X, 4);
+            Assert.Equal(1f, Mathf.Cos(zone.SunOrientation.Y - facing.Y), 4);
+            // Only the mist names a valley mist; its top stands over the river's median level, and no river draws none.
+            Assert.Equal(state == "mist", weather.ValleyMist != null);
+            var river = new GeneratedLines.Line(0, GeneratedLines.LineKind.River, new[] { 100f, 140f, 120f }.Select(w => new GeneratedLines.LinePoint(Vector2.Zero, w, 80f, Vector2.Right, 0f, w - 2f, false)).ToList(), -1, 0f);
+            var mist = BiomeSky.Mist(weather, river);
+            Assert.Equal(weather.ValleyMist is { } m ? new Vector4(120f + m.X, m.Y, 3f / m.Z, m.W) : Vector4.Zero, mist);
+            Assert.Equal(Vector4.Zero, BiomeSky.Mist(weather, null));
+            // The mist's floor layer thickens from its top over the same median level down to the river.
+            var floor = weather.ValleyMistFloor;
+            Assert.Equal(state == "mist", floor.Y > 0f);
+            Assert.Equal(floor.Y > 0f ? new Vector4(120f + floor.X, floor.X, floor.Y, 0f) : Vector4.Zero, BiomeSky.MistFloor(weather, river));
+            Assert.Equal(Vector4.Zero, BiomeSky.MistFloor(weather, null));
+        }
+
+        // The mist's smoothed ground keeps a level ground level and softens a cliff into a ramp whose width the radius sets.
+        var level = BiomeSky.SmoothGround((x, z) => 50f, Vector2.Zero, 512f, 32f, 96f, out int side);
+        Assert.Equal(32, side);
+        Assert.All(level, h => Assert.Equal(50f, h, 3));
+        var cliff = BiomeSky.SmoothGround((x, z) => x < 0f ? 0f : 100f, Vector2.Zero, 512f, 32f, 96f, out _);
+        var row = cliff.Take(side).ToArray();
+        Assert.Equal(0f, row[0], 3);
+        Assert.Equal(100f, row[^1], 3);
+        Assert.True(row.Zip(row.Skip(1)).All(p => p.Second >= p.First) && row[15] > 10f && row[16] < 90f);
+
+        Assert.Equal("mist", SessionSpec.Parse(new[] { "--stage=generated:appalachia,1", "--sky=MIST" }).World.Sky);
+        Assert.Equal("afternoon", SessionSpec.Parse(new[] { "--stage=generated:appalachia,1", "--sky=fog" }).World.Sky);
+        Assert.Null(SessionSpec.Parse(new[] { "--stage=generated:plains,1", "--sky=mist" }).World.Sky);
+
+        // The biome lab's save leaves the states as written, and a state with no name is refused.
+        string text = File.ReadAllText(Path.Combine(BiomeProfile.Folder, "appalachia_profile.json"));
+        Assert.Equal(text, BiomeProfile.Write(text, BiomeProfile.Parse(text)));
+        Assert.Throws<JsonException>(() => BiomeProfile.Parse(text.Replace("\"afternoon\"", "\"\"")));
+    }
+
+    /// <summary>A career sortie over Appalachia rolls each of its two states on about half of its contract seeds, the same
+    /// state for the same seed. A sortie over a chapter or another biome flies no state of its own, so it keeps the
+    /// chapter weather its contract rolls.</summary>
+    [Fact]
+    public void ACareerSortieRollsTheBiomesOwnSky()
+    {
+        var cli = SessionSpec.Parse(Array.Empty<string>());
+        SessionSpec Sortie(ulong seed, string? biome) => SessionSpec.FromCareer(cli, biome == null ? "C2" : BiomeProfile.Named(biome)!.Chapter,
+            new CareerSortieSpec((int)CSVM.Session.Career.JobType.Patrol, 1, seed, 0, Generated: biome == null ? null : new GeneratedStage(biome, 1, false)),
+            new[] { "player_bhawk" });
+        var rolled = Enumerable.Range(1, 400).Select(s => Sortie((ulong)s * 7919UL, "appalachia").World.Sky).ToList();
+        Assert.Equal(400, rolled.Count(s => s is "mist" or "afternoon"));
+        Assert.InRange(rolled.Count(s => s == "mist"), 160, 240);
+        Assert.Equal(rolled[17], Sortie(18UL * 7919UL, "appalachia").World.Sky);
+        foreach (string? other in new[] { null, "plains", "desert", "islands" })
+        {
+            Assert.All(Enumerable.Range(1, 50), s => Assert.Null(Sortie((ulong)s, other).World.Sky));
+        }
     }
 }

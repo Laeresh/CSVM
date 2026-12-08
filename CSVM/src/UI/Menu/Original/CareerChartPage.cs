@@ -54,6 +54,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
     private const float TagGapX = 15f;
     private const float TagGapY = 12f;
 
+    // The places a crowded pin's tag tries along one row, from its left corner to its right.
+    private const int SlideSteps = 40;
+
     // A port's tag hangs a little askew, in degrees clockwise, as the notes lie thrown on the chart.
     private const float TagTilt = -2.5f;
 
@@ -145,14 +148,17 @@ internal sealed class CareerChartPage : CareerLogbookPage
         ? voyage.Start + ((voyage.End - voyage.Start) * LogbookMotion.EaseInOut(p)) : null;
 
     /// <summary>Where a port's tag body stands: left of the pin and below it, else right-below, left-above or
-    /// right-above. The first spot on the chart that covers no other pin and no furniture wins.</summary>
+    /// right-above. A crowded pin's tag slides along those rows. The first spot on the chart that covers no other pin and no furniture wins.</summary>
     public static (float X, float Y) TagAt(Port port)
     {
         ArgumentNullException.ThrowIfNull(port);
         var chart = CareerChartPage.Chart;
         var (x, y) = CareerChartPage.Sheets.PinAt(port);
         float left = x - TagGapX - TagWidth, right = x + TagGapX, below = y + TagGapY, above = y - TagGapY - TagHeight;
-        var spots = new[] { (left, below), (right, below), (left, above), (right, above) };
+        // A crowded pin with no clear corner slides its tag along the row below, then above, so it still covers no other pin.
+        var spots = new[] { (left, below), (right, below), (left, above), (right, above) }
+            .Concat(new[] { below, above }.SelectMany(top => Enumerable.Range(0, SlideSteps).Select(i => (left + (i * (right - left) / (SlideSteps - 1)), top))))
+            .ToArray();
         return spots.FirstOrDefault(s => s.Item1 >= chart.X && s.Item1 + TagWidth <= chart.X + chart.Width
             && s.Item2 >= chart.Y && s.Item2 + TagHeight <= chart.Y + chart.Height
             && !CareerPorts.All.Where(o => o != port).Any(o => Covers(s, CareerChartPage.Sheets.PinAt(o)))

@@ -223,10 +223,12 @@ internal sealed partial class VolumetricClouds : Node3D
         SceneBuilder? scene, IReadOnlyList<FogVolumeBox> volumes, bool hasDeck, ZeppelinRuntime? zeppelins) =>
         new(worldRoot, weather, field, scene, volumes, hasDeck, zeppelins);
 
-    /// <summary>The layer's altitudes: the mission's cloud band where it authors one, else the fvol
-    /// volumes' vertical union, else none.</summary>
+    /// <summary>The layer's altitudes: the weather's own layer where it names one. Else the mission's cloud band
+    /// where it authors one, else the fvol volumes' vertical union, else none.</summary>
     public static (float? Bottom, float? Top) LayerOf(WeatherState? mission, IReadOnlyList<FogVolumeBox> volumes)
     {
+        if (mission?.CloudLayer is { } own)
+            return (own.Bottom, own.Top);
         if (mission is { HasCloudBand: true })
             return (mission.CloudBottom, Thickened(mission.CloudBottom, mission.CloudTop));
         if (volumes.Count == 0)
@@ -1760,7 +1762,7 @@ internal sealed partial class VolumetricClouds : Node3D
     // C5's fvols are ground fog banks, not a layer, so its fog field stays drawn (HideOriginals).
     private void FitLayerToSprites()
     {
-        if (_hasDeck)
+        if (_hasDeck || _weather.Mission?.CloudLayer != null)
             return;
         float lo = float.MaxValue, hi = float.MinValue;
         foreach (var (_, world) in _placedSprites)

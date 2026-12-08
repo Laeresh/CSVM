@@ -52,6 +52,9 @@ public sealed class WorldSession
     /// <summary>A generated world's trees (<see cref="GeneratedTrees"/>), null where its profile stands none.</summary>
     public GeneratedTrees? Trees { get; private set; }
 
+    /// <summary>A generated world's forest cover (<see cref="GeneratedForest"/>), null where its profile lays none.</summary>
+    public GeneratedForest? Forest { get; private set; }
+
     /// <summary>A generated world's destructible models (<see cref="GeneratedModels"/>), null where none stands.</summary>
     public GeneratedModels? Models { get; private set; }
 
@@ -274,8 +277,9 @@ public sealed class WorldSession
         if (s.Trees != null)
             root.AddChild(s.Trees.Root);
         // A generated world's forest cover, render-side, where its profile lays one.
-        if (GeneratedForest.Create(gamez) is { } forest)
-            root.AddChild(forest);
+        s.Forest = GeneratedForest.Create(gamez);
+        if (s.Forest != null)
+            root.AddChild(s.Forest);
         // A generated world's farm fences and cattle pens, scenery built once.
         if (GeneratedFences.Create(gamez) is { } fences)
             root.AddChild(fences);
@@ -528,6 +532,15 @@ public sealed class WorldSession
         if (gamez.Generated is { } placedModels)
         {
             s.Models = GeneratedModels.Wire(animRuntime, root, placedModels.Models, placedModels.Seed);
+            foreach (var town in placedModels.CoalTowns)
+            {
+                s.Models?.Stand(GeneratedEffects.HeapSmoke, town.Smoke);
+            }
+            foreach (var camp in placedModels.Camps)
+            {
+                string strip = camp.Strip is { } st ? FormattableString.Invariant($", strip ({st.A.X:0},{st.A.Y:0.0},{st.A.Z:0}) to ({st.B.X:0},{st.B.Y:0.0},{st.B.Z:0}) heading {st.Heading:0} width {st.Width:0} parking ({st.Parking.X:0},{st.Parking.Y:0.0},{st.Parking.Z:0})") : "";
+                Log.Info("world", $"generated world: a {camp.Kind} at ({camp.Origin.X:0},{camp.Models[0].Position.Y:0.0},{camp.Origin.Y:0}) facing ({camp.Front.X:0.00},{camp.Front.Y:0.00}){strip}");
+            }
         }
         // Only the REAL factory this method built is tied to `textures`'s scope; a caller-supplied
         // one holds no archive reference, so it needs no retirement.

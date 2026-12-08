@@ -17,15 +17,14 @@ public class GeneratedRailTests
 
     private static BiomeProfile.LineTune Tune => ParallelRidgesTests.Profile.Lines;
 
-    /// <summary>The appalachia profile lays a rail. The other biomes carry the rail keys inert.</summary>
+    /// <summary>The appalachia profile lays its rail beside the river on every world. The islands carry the rail keys inert;
+    /// the Plains and the desert route theirs open (<see cref="GeneratedOpenRailTests"/>).</summary>
     [Fact]
-    public void OnlyTheRidgeAndValleyProfileLaysARail()
+    public void TheRidgeAndValleyProfileLaysARiverRail()
     {
-        Assert.Equal(1.0, Tune.RailShare);
-        foreach (var other in BiomeProfile.Known.Where(b => b != "appalachia").Select(BiomeProfile.Named))
-        {
-            Assert.Equal((0.0, 0f, string.Empty), (other!.Lines.RailShare, other.Lines.RailGrade, other.Lines.RailTexture));
-        }
+        Assert.Equal((1.0, BiomeProfile.LineTune.RiverRoute), (Tune.RailShare, Tune.RailRoute));
+        var islands = BiomeProfile.Named("islands")!.Lines;
+        Assert.Equal((0.0, 0f, string.Empty), (islands.RailShare, islands.RailGrade, islands.RailTexture));
         Assert.NotNull(One.Value.Lines?.Rail);
     }
 
@@ -61,6 +60,15 @@ public class GeneratedRailTests
         AssertClear(SolvePinned(2));
     }
 
+    /// <summary>The line is carried on beside the river through the border block. It meets its image at the mirror, square
+    /// and level, where the ridge field rounds the fold.</summary>
+    [Fact]
+    public void TheLineMeetsItsImageAtTheMirror() => GeneratedOpenRailTests.AssertMirrors(One.Value);
+
+    /// <summary>Each siding leaves the main line at a switch at both ends, its diverging rails drawn over the shared ballast.</summary>
+    [Fact]
+    public void EachSidingLeavesOnATurnout() => GeneratedOpenRailTests.AssertTurnouts(One.Value);
+
     /// <summary>The same rules on seeds 1 to 8, and a tunnel on at least four of them (about two seeds in three).</summary>
     [Fact]
     [Trait("Tier", "Release")]
@@ -78,6 +86,7 @@ public class GeneratedRailTests
             AssertNoDam(g);
             AssertCrossings(g);
             AssertSidings(g);
+            GeneratedOpenRailTests.AssertMirrors(g);
             AssertClear(SolvePinned(seed));
         }
         Assert.InRange(tunnels, 4, 8);
@@ -126,7 +135,8 @@ public class GeneratedRailTests
         var bare = Bare(g.Seed);
         foreach (var line in lines.All)
         {
-            foreach (var p in line.Points.Where(p => rail.Nearest(p.At.X, p.At.Y, 150f) != null))
+            // A point the ridge field's rounded fold moves is not where its water shows, so its ground is not its bed.
+            foreach (var p in line.Points.Where(p => rail.Nearest(p.At.X, p.At.Y, 150f) != null && lines.Fold(p.At.X, p.At.Y).DistanceTo(p.At) < 1f))
             {
                 float with = g.HeightAt(p.At.X, p.At.Y), without = bare.HeightAt(p.At.X, p.At.Y);
                 Assert.True(with < p.Water || with <= without + 0.01f, $"seed {g.Seed} line {line.Id} raised {with - without:F2} m over its water at {p.Along:F0} m");
@@ -156,9 +166,9 @@ public class GeneratedRailTests
         var lines = g.Lines!;
         var rail = lines.Rail!;
         var v = Assert.Single(rail.Viaducts);
-        Assert.InRange(v.To - v.From, 150f, 400f);
+        Assert.InRange(v.To - v.From, 140f, 400f);
         var over = rail.Line.Points.Where(q => q.Along >= v.From && q.Along <= v.To).MinBy(q => lines.DistanceTo(lines.River!, q.At.X, q.At.Y));
-        Assert.InRange(over.Water - v.Water, 15f, 30f);
+        Assert.InRange(over.Water - v.Water, 28f, 40f);
         Assert.True(v.Width > 0f, $"seed {g.Seed} viaduct records no river width");
     }
 

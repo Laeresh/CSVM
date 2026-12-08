@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Ai;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
@@ -55,6 +56,9 @@ public static class MissionGenerator
     /// there moves every later one.</summary>
     public const string CrateStream = "hook-crate";
 
+    /// <summary>The name of a sortie's own loop (<see cref="WithLoop"/>).</summary>
+    public const string LoopNet = "gen_loop";
+
     /// <summary>The dice stream a co-op duel's guest aces are seeded on, keyed by the guest (<see cref="MissionSpec.GuestAces"/>).
     /// ⚠ Never <c>"mission"</c>: a draw there moves every later one.</summary>
     public const string GuestAceStream = "duel-guest-ace";
@@ -71,6 +75,10 @@ public static class MissionGenerator
     /// <summary>The prefab ids a strike places. Phase 1 places supply dumps only: Hawaii ships no
     /// destructible fuel tank, so a fuel depot waits for a chapter that does.</summary>
     public static readonly string[] TargetPrefabs = { "supply_dump" };
+
+    // A strip's line-up: metres between slots on the centre line and from the start end to the rear slot. Planes past the
+    // line-up follow from the rear slot this many seconds apart.
+    private const float StripSlot = 40f, StripMargin = 20f, StripFollow = 5f;
 
     /// <summary>
     /// One enemy plane's value before skill: its airframe, the middle engine and the stock armour,
@@ -101,7 +109,7 @@ public static class MissionGenerator
     }
 
     /// <summary>The settlement <paramref name="contract"/>'s sortie names on <paramref name="catalogue"/>, null for the pads or the
-    /// ground as before. A strike draws a pirate base, a town or neither, each kind the catalogue offers as likely; a ground defence a
+    /// ground as before. A strike draws a pirate base, a town, a set piece's works or neither, each offered kind as likely. A ground defence draws a
     /// town or neither. Every other job, and a catalogue with no settlement (every chapter, the desert and the islands), names none.</summary>
     public static SettlementSite? SettlementFor(Contract contract, SiteCatalogue catalogue)
     {
@@ -109,7 +117,7 @@ public static class MissionGenerator
         ArgumentNullException.ThrowIfNull(catalogue);
         string[] wanted = contract.Job switch
         {
-            JobType.Strike => new[] { GeneratedSettlements.Base, GeneratedSettlements.Town },
+            JobType.Strike => new[] { GeneratedSettlements.Base, GeneratedSettlements.Town, GeneratedSettlements.Works },
             JobType.GroundDefence => new[] { GeneratedSettlements.Town },
             _ => Array.Empty<string>(),
         };
@@ -130,6 +138,9 @@ public static class MissionGenerator
         return offered[dice.Range(1, 0, offered.Count - 1)];
     }
 
+    /// <summary>Whether a strike on <paramref name="site"/> takes its own models as the targets: a pirate base or a set piece's works.</summary>
+    public static bool OwnTargets(SettlementSite? site) => site?.Kind is GeneratedSettlements.Base or GeneratedSettlements.Works;
+
     /// <summary>The yaw in degrees that noses an aircraft at <paramref name="from"/> toward
     /// <paramref name="to"/>, in the spawn convention: yaw 0 faces -Z.</summary>
     public static float HeadingTo(Vector3 from, Vector3 to) =>
@@ -139,7 +150,7 @@ public static class MissionGenerator
     public static IReadOnlyList<Vector3> Hideouts(SiteCatalogue catalogue)
     {
         ArgumentNullException.ThrowIfNull(catalogue);
-        // ponytail: a pirate base's yard stands in for a landing strip, which no port's world lays yet. Offer a strip here once one does.
+        // ponytail: a pirate base's middle stands in for a landing strip; a hideout's strip (GeneratedCamps.Strip) is not offered here yet.
         return catalogue.Settlements.Where(s => s.Kind == GeneratedSettlements.Base).Select(s => s.Position with { Y = s.Altitude }).ToList();
     }
 
@@ -437,9 +448,48 @@ public static class MissionGenerator
         }
     }
 
+    /// <summary><paramref name="spec"/>, a strike, ground defence, patrol or escort, with a loop of its own round its centre from
+    /// <paramref name="catalogue"/>'s <see cref="SiteCatalogue.Loop"/>, joined to the nearest route. Its first wave flies the
+    /// loop: an escort's raiders keep their head start, the others start on its ring. A waypoint patrol, an event sortie, a
+    /// patrol on a landmark's circuit and a chapter's world keep their spec. Draws nothing.</summary>
+    public static MissionSpec WithLoop(MissionSpec spec, SiteCatalogue catalogue, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(catalogue);
+        tunes ??= CareerTunes.Default;
+        if (catalogue.Loop is not { } build || spec.Event != null || spec.Waypoints.Count > 0
+            || spec.Job is not (JobType.Strike or JobType.GroundDefence or JobType.Patrol or JobType.Escort)
+            || (spec.Route != null && catalogue.Landmarks.Any(l => l.Route == spec.Route)) || build(spec.Centre, LoopNet) is not { } loop)
+        {
+            return spec;
+        }
+
+        int k = 0;
+        var enemies = spec.Enemies.Select(e =>
+        {
+            if (e.Wave != EnemyWave.Initial || e.Leg >= 0 || e.Net >= 0 || e.Rebel >= 0 || e.TakeOff != null)
+            {
+                return e;
+            }
+
+            if (spec.Job == JobType.Escort)
+            {
+                return e with { Route = loop.Net };
+            }
+
+            // The ring's points lead the loop, so the wave spreads round it.
+            var (p, next) = (loop.Points[k % loop.Points.Count], loop.Points[(k + 1) % loop.Points.Count]);
+            k++;
+            var at = p with { Y = Mathf.Max(p.Y, tunes.MinStartAltitude) };
+            return e with { Position = at, HeadingDeg = HeadingTo(at, next), Route = loop.Net };
+        }).ToList();
+        var looped = spec with { Loop = loop, Route = spec.Job == JobType.Patrol ? loop.Net : spec.Route, Enemies = enemies };
+        return spec.Job == JobType.Escort ? looped : ClearSpawns(looped, spec.PlayerStart, spec.PlayerHeadingDeg, tunes);
+    }
+
     /// <summary><paramref name="spec"/>, a patrol, flown along <see cref="CareerTunes.PatrolWaypoints"/> waypoints at <see cref="CareerTunes.WaypointPatrolChance"/>,
     /// each its own primary before the first wave's. A waypoint is a point of <paramref name="catalogue"/>'s routes a <see cref="CareerTunes.PatrolLeg"/>
-    /// on from the last, the first ahead of the launch, none near its tail. The first wave already bought is shared over the legs, so
+    /// on from the last along the lanes (<see cref="SiteCatalogue.Follows"/>), the first ahead of the launch. None lies near its tail. The first wave already bought is shared over the legs, so
     /// the budget stands. It draws on <see cref="WaypointsStream"/> alone. A patrol whose routes offer too few such points keeps its spec.</summary>
     public static MissionSpec WithWaypoints(MissionSpec spec, SiteCatalogue catalogue, CareerTunes? tunes = null)
     {
@@ -459,10 +509,15 @@ public static class MissionGenerator
         float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
         var points = catalogue.Routes.SelectMany(r => r.Points).Distinct().ToList();
         var route = new List<Vector3>();
-        while (route.Count < wanted && points.Where(Next).ToList() is { Count: > 0 } open)
+        // Legs held to the lanes can run into a valley's end, so such a route is drawn again from its first, a few times.
+        for (int attempt = 0; attempt < (catalogue.LegReach == null ? 1 : ReconAttempts) && route.Count < tunes.PatrolWaypoints.Min; attempt++)
         {
-            var p = open[draw.Range(0, open.Count - 1)];
-            route.Add(p with { Y = Mathf.Max(p.Y, tunes.MinStartAltitude) });
+            route.Clear();
+            while (route.Count < wanted && points.Where(Next).ToList() is { Count: > 0 } open)
+            {
+                var p = open[draw.Range(0, open.Count - 1)];
+                route.Add(p with { Y = Mathf.Max(p.Y, tunes.MinStartAltitude) });
+            }
         }
 
         if (route.Count < tunes.PatrolWaypoints.Min)
@@ -482,7 +537,8 @@ public static class MissionGenerator
             var off = At(p) - launch;
             float d = off.Length(), leg = At(p).DistanceTo(route.Count > 0 ? At(route[^1]) : launch);
             return leg >= tunes.PatrolLeg.Min && leg <= tunes.PatrolLeg.Max && d >= tunes.SpawnClearance && (route.Count > 0 || off.Dot(forward) > 0f)
-                && !(d < tunes.TailConeDistance && -off.Dot(forward) > d * cone) && route.All(w => At(w).DistanceTo(At(p)) >= tunes.PatrolLeg.Min);
+                && !(d < tunes.TailConeDistance && -off.Dot(forward) > d * cone) && route.All(w => At(w).DistanceTo(At(p)) >= tunes.PatrolLeg.Min)
+                && (route.Count == 0 || catalogue.Follows(route[^1], p));
         }
     }
 
@@ -889,9 +945,10 @@ public static class MissionGenerator
         int pick = draw.Range(0, catalogue.Routes.Count - 1);
         var route = catalogue.Routes[pick];
         // A route circling a landmark (a generated world's volcano or a town's elevator) is the patrol's, so the flight passes it.
-        // The drawn index picks among several; the draw stays, so every later draw is a chapter world's.
+        // The drawn index picks among several; the draw stays, so every later draw is a chapter world's. A valley world's set
+        // pieces' circuits are routes among its valley lanes and passes, and the draw picks any of them.
         var circuits = catalogue.Landmarks.Select(l => catalogue.Routes.FirstOrDefault(r => r.Net == l.Route)).OfType<RouteSite>().ToList();
-        route = circuits.Count > 0 ? circuits[pick % circuits.Count] : route;
+        route = circuits.Count > 0 && catalogue.LegReach == null ? circuits[pick % circuits.Count] : route;
         var centre = route.Centre;
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
@@ -1135,7 +1192,7 @@ public static class MissionGenerator
     {
         var settlement = SettlementFor(contract, catalogue);
         var (cluster, centre, pads) = settlement is { } named ? OnSettlement(named, tunes, draw) : OnPads(contract, catalogue, tunes, draw);
-        bool camp = settlement?.Kind == GeneratedSettlements.Base;
+        bool camp = OwnTargets(settlement);
         if (!camp && cluster.Count == 0 && catalogue.GroundCandidates.Count == 0)
         {
             return null;
@@ -1145,7 +1202,7 @@ public static class MissionGenerator
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
         int flak = Math.Min(tunes.MaxFlakBatteries, (int)(budget * tunes.FlakShare) / tunes.FlakBatteryValue);
-        // A camp's flak stands round its middle; its targets are its own models.
+        // A camp's or works' flak stands round its middle; its targets are its own models.
         var targets = camp ? Site(new List<GroundCandidate> { new(centre.X, centre.Z, centre.Y, "base") }, flak, tunes.FlakBatteryValue, draw, dumps: false)
             : Site(cluster, flak, tunes.FlakBatteryValue, draw);
         int air = budget - (flak * tunes.FlakBatteryValue);
@@ -1168,12 +1225,46 @@ public static class MissionGenerator
             }
         }
 
+        // A site with a strip launches its reserve from it, so the player striking it sees the planes scramble.
+        if (settlement?.Strip is { } strip)
+        {
+            placed = OnStrip(placed, strip);
+        }
+
         var objectives = new List<MissionObjective>
         {
             new(ObjectiveKind.DestroyTargets, true),
             new(ObjectiveKind.DestroyWave, false, EnemyWave.Initial),
         };
         return Spec(contract, centre, start, heading, wingmen, null, placed, targets, objectives, ReserveTrigger.FirstTargetDestroyed, budget, tunes) with { Pads = pads, Settlement = settlement };
+    }
+
+    // The reserve lined up on the strip's centre line behind its lift-off point, the first plane at the front. The final leg
+    // hands over FinalLegOvershoot past that point, so it lies that far short of the end B. Planes past the line-up follow
+    // from the rear slot, one every StripFollow seconds.
+    private static List<EnemyFlight> OnStrip(List<EnemyFlight> placed, GeneratedCamps.Strip strip)
+    {
+        Vector3 At(float s)
+        {
+            var p = new Vector2(strip.A.X, strip.A.Z) + (strip.Along * s);
+            return new Vector3(p.X, strip.PlaneAt(p), p.Y);
+        }
+
+        float lift = Math.Max(StripMargin + StripSlot, strip.Length - PathFollower.FinalLegOvershoot);
+        int slots = Math.Max(1, (int)(((lift - StripMargin) / StripSlot) + 0.01f));
+        var run = new[] { At(lift), strip.B };
+        int k = 0;
+        return placed.Select(e =>
+        {
+            if (e.Wave != EnemyWave.Reserve)
+            {
+                return e;
+            }
+
+            int i = k++;
+            var at = At(lift - ((Math.Min(i, slots - 1) + 1) * StripSlot));
+            return e with { Position = at, HeadingDeg = HeadingTo(at, run[0]), TakeOff = run, TakeOffDelay = Math.Max(0, i - slots + 1) * StripFollow };
+        }).ToList();
     }
 
     // Buys aircraft until the budget cannot pay for another, the first of them always, so a sortie
@@ -1261,7 +1352,7 @@ public static class MissionGenerator
             : (cluster, new Vector3(taken.Average(p => p.Position.X), taken.Average(p => p.Altitude), taken.Average(p => p.Position.Z)), taken);
     }
 
-    // A pirate base's target points are its own models, which the site teams at the launch, so it draws none. A town takes a
+    // A pirate base's or works' target points are its own models, which the site teams at the launch, so it draws none. A town takes a
     // medium pad's PadTargets in a ring inside its square, the sortie's buildings standing among its back lots.
     private static (List<GroundCandidate> Cluster, Vector3 Centre, List<PadSite> Pads) OnSettlement(SettlementSite site, CareerTunes tunes, Draws draw, float inner = 0.6f)
     {

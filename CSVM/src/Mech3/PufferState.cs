@@ -40,6 +40,26 @@ public sealed class PufferState
     public float LifetimeMin = 1f, LifetimeMax = 1f;
     public float GrowthFactor = 1f;
     public float DeviationDistance;
+
+    /// <summary>The spawn cube's sides as shares of <see cref="DeviationDistance"/>, in world axes. No original
+    /// state authors it; a fire of our own spreads flat over a wreck with it (<c>GeneratedEffects</c>).</summary>
+    public Vector3 DeviationShape = Vector3.One;
+
+    /// <summary>The share of its falling speed a particle keeps when it bounces off the level plane through its
+    /// emitter's node, 0 for none. No original state authors it; an ember of our own bounces with it.</summary>
+    public float Bounce;
+
+    /// <summary>Metres, 0 for none: the sprite size this emitter's fire light is sized by, in place of its
+    /// particles' own mean. No original state authors it; a fire of small tongues lights its ground with it.</summary>
+    public float FireLightSize;
+
+    /// <summary>Whether the sprites fade against the scene depth, null for the measured default
+    /// (<c>Puffer.SmokeLuminance</c>). No original state authors it.</summary>
+    public bool? SoftParticles;
+
+    /// <summary>Metres, 0 for none: the view depth past <see cref="NearFadeStart"/> over which the sprites fade
+    /// in. No original state authors it, and the original's near band only culls.</summary>
+    public float NearSoft;
     public int Number = 1;
 
     /// <summary>Random particle birth age in seconds (<c>Rand(StartAgeMin, StartAgeMax)</c>), both
@@ -193,6 +213,11 @@ public sealed class PufferState
             FarFadeEnd = Range("fade_range", "max", float.MaxValue),
             Priority = d.Num("priority") ?? 0f,
             DeviationDistance = d.Num("deviation_distance") ?? 0f,
+            DeviationShape = d.Has("deviation_shape") ? Vec("deviation_shape") : Vector3.One,
+            Bounce = d.Num("bounce") ?? 0f,
+            FireLightSize = d.Num("fire_light_size") ?? 0f,
+            SoftParticles = d.Num("soft_particles") is { } soft ? soft > 0f : null,
+            NearSoft = d.Num("near_soft") ?? 0f,
             Number = Mathf.Max(1, (int)(d.Num("number") ?? 1f)),
             AtNodeOffset = Vec("translate"),
         };

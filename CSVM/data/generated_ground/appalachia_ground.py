@@ -31,8 +31,8 @@ SEED = 71
 
 FILES = {
     "duff": {"texture": "appalachia_duff", "edge": "appalachia_duff_edge"},
-    "hay": {"texture": "appalachia_hay"},
-    "corn": {"texture": "appalachia_corn"},
+    "aftermath": {"texture": "appalachia_hay"},
+    "standing_corn": {"texture": "appalachia_corn"},
     "talus": {"texture": "appalachia_talus", "edge": "appalachia_talus_edge"},
     "mud": {"texture": "appalachia_mud", "edge": "appalachia_mud_edge"},
     "culm": {"texture": "appalachia_culm", "edge": "appalachia_culm_edge"},
@@ -42,7 +42,7 @@ FILES = {
 }
 
 # TUNE. Each ground's normal map, as the RMS slope of its relief at 1024 px: the blocky rock and talus roughest.
-RELIEF = {"sand": 0.2, "scrub": 0.3, "rock": 0.5, "beach": 0.35, "paved": 0.15, "duff": 0.2, "hay": 0.2, "corn": 0.35,
+RELIEF = {"sand": 0.2, "scrub": 0.3, "rock": 0.5, "beach": 0.35, "paved": 0.15, "duff": 0.2, "aftermath": 0.2, "standing_corn": 0.35,
           "talus": 0.6, "mud": 0.1, "culm": 0.25, "redash": 0.25, "cutover": 0.35, "strip": 0.12}
 
 # (sRGB colour, share of the texture) darkest first. TUNE.
@@ -66,10 +66,10 @@ PALETTES = {
     "duff": [((0.085, 0.065, 0.048), 0.15), ((0.160, 0.115, 0.078), 0.27), ((0.230, 0.165, 0.105), 0.30),
              ((0.305, 0.215, 0.135), 0.20), ((0.385, 0.280, 0.175), 0.08)],
     # autumn-02's mown pasture, dulled toward straw for a late cutting's aftermath.
-    "hay": [((0.260, 0.285, 0.150), 0.12), ((0.345, 0.380, 0.205), 0.26), ((0.425, 0.450, 0.260), 0.32),
+    "aftermath": [((0.260, 0.285, 0.150), 0.12), ((0.345, 0.380, 0.205), 0.26), ((0.425, 0.450, 0.260), 0.32),
             ((0.515, 0.515, 0.320), 0.20), ((0.615, 0.585, 0.400), 0.10)],
     # autumn-02's standing dry corn; the darkest share is the shade between the rows.
-    "corn": [((0.220, 0.180, 0.125), 0.18), ((0.380, 0.320, 0.215), 0.22), ((0.515, 0.445, 0.305), 0.28),
+    "standing_corn": [((0.220, 0.180, 0.125), 0.18), ((0.380, 0.320, 0.215), 0.22), ((0.515, 0.445, 0.305), 0.28),
              ((0.610, 0.535, 0.375), 0.22), ((0.700, 0.625, 0.455), 0.10)],
     # The sandstone's colours a little darker, for the shade between broken blocks.
     "talus": [((0.180, 0.170, 0.150), 0.12), ((0.360, 0.340, 0.300), 0.20), ((0.480, 0.455, 0.400), 0.30),
@@ -92,7 +92,7 @@ PALETTES = {
 }
 
 # The field kinds' rows, metres apart; neither the HD picture's first two mips nor the 256 px picture keeps any. TUNE.
-ROWS = {"hay": 2, "corn": 1}
+ROWS = {"aftermath": 2, "standing_corn": 1}
 ROW_FADE = (0.0, 0.0)
 
 # The desert's edge overlays. TUNE.
@@ -100,11 +100,11 @@ EDGE = {"from": 0.55, "ramp": 3.0, "patches": ((0.45, 20), (0.15, 6))}
 
 # The reworked kinds' own generators. Each still moves the group's generator as its first version did (PASSED), so
 # the kinds drawn after it keep the bytes the user passed.
-OWN_SEEDS = {"rock": 7130, "hay": 7150, "corn": 7160, "talus": 7140}
+OWN_SEEDS = {"rock": 7130, "aftermath": 7150, "standing_corn": 7160, "talus": 7140}
 N = (SIZE, SIZE)
 # Each pixel row's v in metres.
 V = np.arange(SIZE)[:, None] / SCALE
-PASSED = {"rock": [("cells", 43)] + [N] * 9, "hay": [N, N, 64, N, N, N], "corn": [N, N, N, N, 128, N, N, N, N],
+PASSED = {"rock": [("cells", 43)] + [N] * 9, "aftermath": [N, N, 64, N, N, N], "standing_corn": [N, N, N, N, 128, N, N, N, N],
           "talus": [("cells", 102), ("cells", 256)] + [N] * 8}
 
 
@@ -251,27 +251,27 @@ def hay(rng):
     # A late cutting's aftermath, the hay carried off: short green regrowth in faint 2 m mower swaths laid by eye, lost
     # where weeds and wet spots took over, and small patches of thinner and thicker stand. No mower passes: a stripe
     # wider than the rows survives the rows' fade and beats in the far mips.
-    side = own("hay", rng)
+    side = own("aftermath", rng)
     swath = field_rows(side, 2, 1.5, 0.25)
     lost = patches(side, 14, 0.6, 1.6)
     swath = swath * (1 - lost)
     blade = band(side, 1.0, 0.7)
     field = 0.12 * band(side, 64) + 0.4 * swath + 0.5 * band(side, 5) + 0.55 * blade + 0.2 * lost * band(side, 2, 0.6)
-    rgb = tint(paint(field, PALETTES["hay"]), lost, (0.380, 0.390, 0.210), 0.15)
+    rgb = tint(paint(field, PALETTES["aftermath"]), lost, (0.380, 0.390, 0.210), 0.15)
     return relief(rgb, field, 0.015), 0.4 * swath + 0.3 * blade
 
 
 def corn(rng):
     # Standing dry corn in faint rows a metre apart, planted by eye; leaves rustle across the rows, stalks lie lodged in
     # patches and weeds fill others, where the rows are lost, and a little late green stays in the leaves.
-    side = own("corn", rng)
+    side = own("standing_corn", rng)
     row = field_rows(side, 1, 1.2, 0.12)
     lodged = patches(side, 8, 0.7, 1.7)
     weeds = patches(side, 12, 1.0, 2.0)
     row = row * (1 - lodged) * (1 - 0.7 * weeds)
     leaf = band(side, 0.6, 0.7)
     field = 0.1 * band(side, 64) + 0.65 * row + 0.6 * leaf + 0.3 * band(side, 4) + 0.25 * lodged
-    rgb = paint(field, PALETTES["corn"])
+    rgb = paint(field, PALETTES["standing_corn"])
     rgb = tint(rgb, patches(side, 14, 0.6, 1.8), (0.450, 0.440, 0.270), 0.25)
     rgb = tint(rgb, weeds, (0.400, 0.390, 0.240), 0.2)
     return relief(rgb, row, 0.02), row + 0.3 * lodged + 0.2 * leaf
@@ -506,10 +506,19 @@ def strip(rng):
 
 
 GROUNDS = {"sand": meadow, "scrub": litter, "rock": sandstone, "beach": gravel, "paved": cinder, "duff": duff,
-           "hay": hay, "corn": corn, "talus": talus, "mud": mud, "culm": culm, "redash": redash, "cutover": cutover,
+           "aftermath": hay, "standing_corn": corn, "talus": talus, "mud": mud, "culm": culm, "redash": redash, "cutover": cutover,
            "strip": strip}
-GROUPS = (("sand", "scrub", "rock", "beach", "paved", "duff", "hay", "corn", "talus", "mud", "culm", "redash",
+GROUPS = (("sand", "scrub", "rock", "beach", "paved", "duff", "aftermath", "standing_corn", "talus", "mud", "culm", "redash",
            "cutover", "strip"),)
+
+
+def meadow_edge(rng):
+    # The meadow as an edge overlay, for a farm field's rim open to the meadow (the profile's farms fringe_texture). The
+    # meadow is its group's first picture, so a fresh generator on the group's seed draws it again.
+    return ground_textures.edge(meadow(np.random.default_rng(SEED))[0], rng, EDGE)
+
+
+OVERLAYS = {"appalachia_meadow_edge": meadow_edge}
 
 if __name__ == "__main__":
     ground_textures.main(sys.modules[__name__], sys.argv[1:])

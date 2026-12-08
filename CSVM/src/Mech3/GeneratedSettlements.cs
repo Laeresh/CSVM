@@ -15,8 +15,8 @@ namespace CSVM.Mech3;
 /// </summary>
 public static class GeneratedSettlements
 {
-    /// <summary>The kinds a <see cref="Settlement"/> is.</summary>
-    public const string Farm = "farm", Derelict = "derelict", Base = "base", Town = "town", Barn = "barn";
+    /// <summary>The kinds a <see cref="Settlement"/> is. <see cref="Works"/> is a set piece's works, which only the career's sites offer.</summary>
+    public const string Farm = "farm", Derelict = "derelict", Base = "base", Town = "town", Barn = "barn", Works = "works";
 
     private const float Q = GeneratedWorld.MeshMetres;
 
@@ -33,6 +33,9 @@ public static class GeneratedSettlements
         ["big_barn"] = new(20f, 24.65f),
         ["crate"] = new(0.6f, 0.6f),
         ["crate_stack"] = new(2.5f, 1.15f),
+        ["dump_drums"] = new(2.1f, 2.2f),
+        ["dump_stack"] = new(2.5f, 1.65f),
+        ["dump_tarp"] = new(2.95f, 2.6f),
         ["elevator_concrete"] = new(10.5f, 3.5f),
         ["elevator_timber"] = new(8f, 6f),
         ["grain_bin"] = new(2.9f, 2.9f),
@@ -424,7 +427,7 @@ public static class GeneratedSettlements
         }
 
         // A barn's approach along v from its middle, 40 m across, out to reach: clear ground no higher than 4 m over the
-        // barn's floor. Past the barn no track comes within 8 m.
+        // barn's floor. No track comes within 8 m of a sample, so none crosses under the barn either.
         public bool Approach(Frame f, float reach, float inside)
         {
             float w = HalfOf("big_barn").X;
@@ -435,9 +438,8 @@ public static class GeneratedSettlements
                 {
                     var p = f.At(a, t);
                     var (qx, qz) = ((int)MathF.Floor((p.X - _low.X) / Q), (int)MathF.Floor((p.Y - _low.Y) / Q));
-                    bool under = MathF.Abs(t) <= inside;
                     if (qx < _border || qz < _border || qx >= _g.Quads - _border || qz >= _g.Quads - _border || !_g.SettleClear(qx, qz)
-                        || _g.HeightAt(p.X, p.Y) > low + 4f || (!under && TrackNear(_g, p, 8f)))
+                        || _g.HeightAt(p.X, p.Y) > low + 4f || TrackNear(_g, p, 8f))
                         return false;
                 }
             }

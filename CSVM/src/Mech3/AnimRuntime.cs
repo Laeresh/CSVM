@@ -1341,6 +1341,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         ApplyResetStatesWithin(subtree);
     }
 
+    /// <summary>Indexes a subtree's names alone, as <see cref="IndexSpawnedCopy"/> does. A copy whose node names a
+    /// chapter definition matches by accident takes no pool and no RESET_STATE.</summary>
+    public void IndexNames(Node3D subtree) => IndexWorld(subtree, indexByPointer: false);
+
     /// <summary>Indexes a further copy of a chapter library root built after the bootstrap (a
     /// spawned surface vehicle): by name only, since every copy carries the same compiled indices
     /// and the by-index map holds one claimant; then registers the destructible pools of every

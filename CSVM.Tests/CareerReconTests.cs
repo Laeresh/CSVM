@@ -22,7 +22,7 @@ public class CareerReconTests
     private const ulong ReconSeed = 63;
 
     // Every --career-seed= a suite, a menu aid or a unit test pins, whose first offer must keep its job.
-    private static readonly ulong[] PinnedSeeds = { 0, 1, 3, 7, 8, 9, 10, 32, 38, 46, 47, 50, 51, 70, 108, 129, 179, 598, 623, 656, 662, 1707, 7711, 14136, 41414, 51234 };
+    private static readonly ulong[] PinnedSeeds = { 0, 1, 3, 7, 8, 9, 10, 32, 38, 46, 47, 50, 51, 70, 108, 129, 179, 284, 598, 623, 656, 662, 1707, 7711, 14136, 41414, 51234 };
 
     [Fact]
     public void TheBoard_ConvertsItsReconShareOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()

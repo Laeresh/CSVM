@@ -11,8 +11,8 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>The eleven ports, read from the committed table: one per original chapter world, then three generated worlds'.
-/// Barstow flies the desert over C2, Waimea the islands over C3, Amarillo the plains over C2. Each remembers its own board, shelf and recruits while the
+/// <summary>The twelve ports, read from the committed table: one per original chapter world, then four generated worlds'.
+/// Barstow flies the desert over C2, Waimea the islands over C3, Amarillo the plains and Bluefield the ridge-and-valley over C2. Each remembers its own board, shelf and recruits while the
 /// gang is elsewhere, and its board flies its world above its region's floor. Version 3 saves every
 /// port; a version 2 save moors at Hawaii with its one port's stock.</summary>
 public class CareerPortsTests
@@ -22,10 +22,10 @@ public class CareerPortsTests
     private static CareerNations Shipped => CareerNations.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_nations.json"));
 
     [Fact]
-    public void TheTable_HasOnePortPerOriginalWorld_ThenBarstowWaimeaAndAmarillo_AndShipyardsAtHollywoodSkyHavenAndManhattan()
+    public void TheTable_HasOnePortPerOriginalWorld_ThenBarstowWaimeaAmarilloAndBluefield_AndShipyardsAtHollywoodSkyHavenAndManhattan()
     {
-        Assert.Equal(new[] { "C3", "C1", "C1B", "C1C", "C2", "C2B", "C4", "C5", "C2", "C3", "C2" }, CareerPorts.All.Select(p => p.World));
-        Assert.Equal(new[] { "barstow", "waimea", "amarillo" }, CareerPorts.All.Where(p => p.Biome != null).Select(p => p.Id));
+        Assert.Equal(new[] { "C3", "C1", "C1B", "C1C", "C2", "C2B", "C4", "C5", "C2", "C3", "C2", "C2" }, CareerPorts.All.Select(p => p.World));
+        Assert.Equal(new[] { "barstow", "waimea", "amarillo", "bluefield" }, CareerPorts.All.Where(p => p.Biome != null).Select(p => p.Id));
         Assert.Equal(CareerPorts.All.Count, CareerPorts.All.Select(p => p.Id).Distinct().Count());
         Assert.Equal(new[] { "C2", "C4", "C5" }, CareerPorts.All.Where(p => p.Shipyard).Select(p => p.World));
         Assert.Equal(CareerPorts.StartWorld, CareerPorts.Start.World);
@@ -72,6 +72,7 @@ public class CareerPortsTests
     [InlineData("barstow", "Nation of Hollywood", false)]
     [InlineData("waimea", "Kingdom of Hawaii", false)]
     [InlineData("amarillo", "Republic of Texas", false)]
+    [InlineData("bluefield", "Confederation of Dixie", false)]
     public void EachPort_LiesInItsNation(string id, string nation, bool atSea)
     {
         var port = CareerPorts.Of(id)!;
@@ -104,7 +105,7 @@ public class CareerPortsTests
         var state = Gang(cash: 1_000_000);
         state.AdvanceDays(40);
 
-        Assert.Equal(new[] { 1, 1, 1, 1, 2, 2, 2, 3, 2, 1, 2 }, state.Voyage.Ports.Select(p => state.Tunes.ThreatFloorOf(p.Port.Region)));
+        Assert.Equal(new[] { 1, 1, 1, 1, 2, 2, 2, 3, 2, 1, 2, 3 }, state.Voyage.Ports.Select(p => state.Tunes.ThreatFloorOf(p.Port.Region)));
         foreach (var port in state.Voyage.Ports)
         {
             int floor = state.Tunes.ThreatFloorOf(port.Port.Region);

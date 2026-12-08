@@ -116,6 +116,8 @@ public sealed class GeneratedStones
     {
         float m = GeneratedWorld.MeshMetres;
         var t = grid.Profile.Stones;
+        // Beside a rock face the scree is its talus: its own rate, thinning down the slope from the face's foot.
+        var face = grid.Face is { Tune.TalusPerHa: > 0f } f ? f : null;
         int stride = (int)(m / grid.Spacing);
         float x0 = grid.Centre.X - grid.HalfExtent, z0 = grid.Centre.Y - grid.HalfExtent;
         // Each row of quads is placed on its own, then joined in row order.
@@ -132,6 +134,8 @@ public sealed class GeneratedStones
                 bool scree = ground != GeneratedWorld.Ground.Rock && RockBeside(grid, qx, qz);
                 // A worked field is cleared of stones.
                 float rate = grid.FieldAt(qx, qz) != GeneratedWorld.Field.None || grid.YardAt(qx, qz) ? 0f : PerHectare(t, ground, scree, slope, grid.Density(x0 + ((qx + 0.5f) * m), z0 + ((qz + 0.5f) * m)));
+                bool talus = face != null && scree && rate > 0f;
+                rate = talus ? face!.Tune.TalusPerHa : rate;
                 float expected = rate * m * m / 10000f;
                 int n = (int)expected + (Unit(grid.Seed, qx, qz, -1) < expected - (int)expected ? 1 : 0);
                 for (int i = 0; i < n; i++)
@@ -139,8 +143,10 @@ public sealed class GeneratedStones
                     // Kept off the quad's edges, where float rounding would put a stone in its neighbour.
                     float x = x0 + ((qx + 0.01f + (0.98f * Unit(grid.Seed, qx, qz, (i * 5) + 0))) * m);
                     float z = z0 + ((qz + 0.01f + (0.98f * Unit(grid.Seed, qx, qz, (i * 5) + 1))) * m);
-                    // A rock or shore quad dips under the sea; no stone stands in the water or at its edge, nor on a line's bed.
-                    if (grid.HeightAt(x, z) < GeneratedWorld.DryAbove || (grid.Lines?.OnBed(x, z) ?? false))
+                    // A rock or shore quad dips under the sea. No stone stands in the water or at its edge, on a line's bed or on a yard.
+                    if (grid.HeightAt(x, z) < GeneratedWorld.DryAbove || (grid.Lines?.OnBed(x, z) ?? false) || grid.PlotAt(x, z) is { Crop: GeneratedFarms.Crop.Yard or GeneratedFarms.Crop.Dirt })
+                        continue;
+                    if (talus && Unit(grid.Seed, qx, qz, -2 - i) >= face!.TalusShare(x, z))
                         continue;
                     float u = Unit(grid.Seed, qx, qz, (i * 5) + 2);
                     float size = scree ? Mathf.Lerp(t.ScreeMinM, t.ScreeMaxM, u * u) : Mathf.Lerp(t.OpenMinM, t.OpenMaxM, u * u * u);

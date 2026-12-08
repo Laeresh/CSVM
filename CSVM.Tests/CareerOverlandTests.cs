@@ -32,8 +32,8 @@ public class CareerOverlandTests
         Assert.Equal("barstow", CareerPorts.BiomeOf(CareerRegion.Hollywood)?.Id);
         Assert.Equal("amarillo", CareerPorts.BiomeOf(CareerRegion.Colorado)?.Id);
         Assert.Equal("waimea", CareerPorts.BiomeOf(CareerRegion.Hawaii)?.Id);
+        Assert.Equal("bluefield", CareerPorts.BiomeOf(CareerRegion.Manhattan)?.Id);
         Assert.Null(CareerPorts.BiomeOf(CareerRegion.Northwest));
-        Assert.Null(CareerPorts.BiomeOf(CareerRegion.Manhattan));
     }
 
     [Theory]
@@ -42,7 +42,8 @@ public class CareerOverlandTests
     [InlineData("hollywood", "sky-haven", DefenceKind.Overland)]
     [InlineData("sky-haven", "amarillo", DefenceKind.Overland)]
     [InlineData("neah-bay", "hollywood", DefenceKind.Overland)]
-    [InlineData("hollywood", "manhattan", DefenceKind.Ambush)]
+    [InlineData("hollywood", "manhattan", DefenceKind.Overland)]
+    [InlineData("amarillo", "bluefield", DefenceKind.Overland)]
     [InlineData("hollywood", "astoria", DefenceKind.Ambush)]
     [InlineData("neah-bay", "la-push", DefenceKind.Ambush)]
     [InlineData("hollywood", "kapuai", DefenceKind.Crossing)]
@@ -55,6 +56,8 @@ public class CareerOverlandTests
     [InlineData("amarillo", "plains")]
     [InlineData("catalina", "desert")]
     [InlineData("barstow", "desert")]
+    [InlineData("manhattan", "appalachia")]
+    [InlineData("bluefield", "appalachia")]
     public void AnOverlandAmbush_FliesTheRegionsBiome_OnItsOwnStream_ThroughTheSave(string to, string biome)
     {
         var port = CareerPorts.Of(to)!;
@@ -77,10 +80,10 @@ public class CareerOverlandTests
     [Fact]
     public void ARegionWithNoBiome_AndACrossing_KeepTheirAmbush()
     {
-        var manhattan = CareerPorts.Of("manhattan")!;
-        var state = AmbushedOn("hollywood", manhattan);
+        var astoria = CareerPorts.Of("astoria")!;
+        var state = AmbushedOn("hollywood", astoria);
         ulong seed = CareerDice.For(state.Seed, "defence", state.Day).Next(0);
-        Assert.Equal(new Contract(0, JobType.Defence, EmployerKind.Militia, state.Tunes.ThreatFloorOf(manhattan.Region), 0, state.Day, state.Day, seed, manhattan.World),
+        Assert.Equal(new Contract(0, JobType.Defence, EmployerKind.Militia, state.Tunes.ThreatFloorOf(astoria.Region), 0, state.Day, state.Day, seed, astoria.World),
             state.Jobs.DefenceContract);
 
         var crossing = AmbushedOn("hollywood", CareerPorts.Of("kapuai")!);
@@ -105,7 +108,7 @@ public class CareerOverlandTests
     public void TheAmbushRoll_IsTheDestinationsStream_OverABiomeOrNot()
     {
         var tunes = CareerTunes.Default;
-        foreach (var to in new[] { CareerPorts.Of("sky-haven")!, CareerPorts.Of("manhattan")! })
+        foreach (var to in new[] { CareerPorts.Of("sky-haven")!, CareerPorts.Of("astoria")! })
         {
             double chance = CareerTravel.AmbushChance(tunes.ThreatFloorOf(to.Region), 0, tunes);
             int rolls = 0;
@@ -116,7 +119,7 @@ public class CareerOverlandTests
                 bool rolled = CareerTravel.Ambushed(seed, state.Day, to, chance);
                 rolls += rolled ? 1 : 0;
                 Assert.Equal(rolled, state.Travel(to.Id).Ambush);
-                Assert.Equal(rolled && to.Region == CareerRegion.Colorado ? DefenceKind.Overland : DefenceKind.Ambush, state.Jobs.PendingDefenceKind);
+                Assert.Equal(rolled && to.Region != CareerRegion.Northwest ? DefenceKind.Overland : DefenceKind.Ambush, state.Jobs.PendingDefenceKind);
             }
 
             Assert.InRange(rolls, 1, 199);
@@ -128,6 +131,8 @@ public class CareerOverlandTests
     [InlineData("desert", 7, 4242UL)]
     [InlineData("plains", 1, 11UL)]
     [InlineData("plains", 3, 4242UL)]
+    [InlineData("appalachia", 1, 11UL)]
+    [InlineData("appalachia", 3, 4242UL)]
     public void TheOverlandFight_IsTheMooringsRaid_CentredOverTheGeneratedWorld(string biome, int world, ulong seed)
     {
         var tunes = CareerTunes.Default;

@@ -123,6 +123,7 @@ public sealed partial class MapEdgeExtender : Node3D
     // The canopy clumps and a generated world's stones each live cell copies from its source cell, null while none stand.
     private CanopyClumps.Field? _clumps;
     private GeneratedStones? _stones;
+    private GeneratedForest? _forest;
 
     // Whether the live copies draw the Rich variant, so a live Vegetation Quality move rebuilds them.
     private bool _rich = VegetationQualitySetting.RichOn;
@@ -374,6 +375,7 @@ public sealed partial class MapEdgeExtender : Node3D
             return;
         // Before the no-op check: a stamp switched while the window stands still must still follow.
         SyncActivation();
+        FollowFarGround();
         // No-op unless some focus changed cell (the common case, every frame).
         bool moved = focuses.Count != _centerCells.Count;
         for (int i = 0; !moved && i < focuses.Count; i++)
@@ -489,6 +491,10 @@ public sealed partial class MapEdgeExtender : Node3D
         _stones = stones;
         Recopy(GeneratedStones.CopyName, stones is { } s ? s.Copy : null);
     }
+
+    /// <summary>A generated world's forest, whose canopy sheet each cell built from here on copies past the edge. Set
+    /// before the first <see cref="Update(Vector3)"/>; null for none.</summary>
+    public void SetForest(GeneratedForest? forest) => _forest = forest;
 
     /// <summary>Builds the extender for a world, or null when it carries no usable area/partition
     /// grid. <paramref name="clutter"/> lets the extension grow the same decorations the map
@@ -674,10 +680,15 @@ public sealed partial class MapEdgeExtender : Node3D
             AddCopy(cell, ix, iz, _clumps is { } clumps ? clumps.Copy : null);
             AddCopy(cell, ix, iz, _stones is { } stones ? stones.Copy : null);
         }
+        // The forest's sheet goes on the ground-only rings too: it is what the haze shows of them.
+        AddCopy(cell, ix, iz, _forest is { } forest ? forest.Copy : null);
         if (_tinted)
             ApplyTint(cell, ix, iz);
         return cell;
     }
+
+    // The 3D Scenery word's ground distances, read every frame so a change applies live to the core and the copies.
+    private void FollowFarGround() => _scene.FollowGroundRanges();
 
     // Each live cell drops its copy named `name` and takes a new one from `copy`.
     private void Recopy(string name, Func<Rect2, Transform3D, Node3D?>? copy)

@@ -235,7 +235,22 @@ public sealed class SceneBuilder
 
     /// <summary>The ground normal arm's sampler: linear data, never <c>source_color</c>.</summary>
     internal const string GroundNormalDeclaration =
-        "uniform sampler2D ground_normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;";
+        "uniform sampler2D ground_normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;\nuniform float ground_detail = 0.0;\n" + FineDetailFunction;
+
+    /// <summary>The fine detail layer: a picture's own brightness at <see cref="FineDetailRepeats"/> times its frequency, as a
+    /// factor about its mean. A profile's strength scales its contrast near the camera, and it fades out from DetailNear to DetailFar metres.
+    /// The mean is the picture's last mip level, and the quotient is guarded.</summary>
+    internal const string FineDetailFunction = $$"""
+        float csky_fine_detail(sampler2D tex, vec2 uv, float strength, float dist) {
+            vec3 fine = texture(tex, uv * {{FineDetailRepeats}}).rgb;
+            vec3 mean = textureLod(tex, vec2(0.5), 14.0).rgb;
+            float ratio = clamp(dot(fine, vec3(0.3, 0.59, 0.11)) / max(dot(mean, vec3(0.3, 0.59, 0.11)), 1e-3), 0.5, 1.6);
+            return max(1.0 + (ratio - 1.0) * strength * (1.0 - smoothstep({{FineDetailNear}}, {{FineDetailFar}}, dist)), 0.0);
+        }
+        """;
+
+    // TUNE. The detail's frequency over its picture's own, and the metres over which it fades out.
+    internal const string FineDetailRepeats = "16.0", FineDetailNear = "25.0", FineDetailFar = "110.0";
 
     /// <summary>The ground normal arm's fragment lines, after ALBEDO. The map stores x along +u and y along +v
     /// (<c>ground_textures.py</c>). The frame is read off screen derivatives, so a mirrored repeat turns its frame with
@@ -253,6 +268,9 @@ public sealed class SceneBuilder
             float gn_s = sign(dot(cross(gn_dp1, gn_dp2), gn_n)) * inversesqrt(max(max(dot(gn_t, gn_t), dot(gn_b, gn_b)), 1e-20));
             vec3 gn_m = texture(ground_normal_tex, UV, csky_mip_bias).rgb * 2.0 - 1.0;
             NORMAL = normalize(gn_n * gn_m.z + (gn_t * gn_m.x + gn_b * gn_m.y) * (gn_s * {{GroundNormalStrength}}));
+            if (ground_detail > 0.0) {
+                ALBEDO *= csky_fine_detail(albedo_tex, UV, ground_detail, length(VERTEX));
+            }
         """;
 
     /// <summary>The animation runtime's <c>OBJECT_OPACITY_STATE</c> translucency, a per-instance
@@ -651,6 +669,9 @@ void fragment() {
     private readonly Dictionary<int, Vector3> _meshPivotCache = new(); // billboard meshes only: local quad center
     // A built mesh's painted shadow decal surfaces, split off it (ShadowDecalTextures).
     private readonly Dictionary<ArrayMesh, ArrayMesh> _decalMeshes = new();
+    private readonly Dictionary<ArrayMesh, ArrayMesh> _edgeMeshes = new();
+    private readonly List<MeshInstance3D> _edgeInstances = new();
+    private readonly List<(MeshInstance3D Near, MeshInstance3D Far)> _farTwins = new();
     private readonly List<MeshInstance3D> _shadowDecals = new();
     private readonly Dictionary<int, ArrayMesh> _lightMeshCache = new();
     private readonly Dictionary<int, List<(string Name, string? Surface, int SurfaceId, List<ConcavePolygonShape3D> Shapes)>> _colliderCache = new();
@@ -698,6 +719,8 @@ void fragment() {
     private Dictionary<string, int>? _materialByTexture;
     // Whether the subtree being built is solid by its collisionSkip, colliders or not (BuildSubtree).
     private bool _solid = true;
+    // The 3D Scenery word's ground distances (ReadGroundRanges), -1 until read.
+    private float _edgeMetres = -1f, _farMetres = -1f;
 
     /// <param name="fullbright">Render unshaded, like the original's world pass: texture × baked
     /// vertex colour, ignoring scene lights.</param>
@@ -1047,6 +1070,30 @@ void fragment() {
     public Material OwnModelMaterial(BaseMaterial3D? source) =>
         PackMaterial(source, null, 0, doubleSided: false, clampUv: false, UvClampAxes.None, lit: true, fogged: true, clutterFade: false);
 
+    /// <summary>The built mesh of the gamez mesh <paramref name="meshIndex"/>, drawn for <paramref name="node"/>.</summary>
+    public ArrayMesh? MeshAt(int meshIndex, GameZNode node) => GetMesh(meshIndex, node: node);
+
+    /// <summary>Applies the 3D Scenery word's ground distances (<see cref="BiomeProfile.GroundEdgeTune"/>) to every tile
+    /// built so far. They say where its edge overlays stop and where its far version takes over.</summary>
+    public void FollowGroundRanges()
+    {
+        float edge = _edgeMetres, far = _farMetres;
+        _edgeMetres = _farMetres = -1f;
+        ReadGroundRanges();
+        if (_edgeMetres != edge)
+        {
+            _edgeInstances.RemoveAll(e => !GodotObject.IsInstanceValid(e));
+            foreach (var edges in _edgeInstances)
+                ApplyEdgeRange(edges);
+        }
+        if (_farMetres != far)
+        {
+            _farTwins.RemoveAll(t => !GodotObject.IsInstanceValid(t.Near) || !GodotObject.IsInstanceValid(t.Far));
+            foreach (var (near, twin) in _farTwins)
+                ApplyFarRange(near, twin);
+        }
+    }
+
     /// <summary>The one biased albedo fetch every mip-mapped arm emits, defined in
     /// <c>csky_mip_bias.gdshaderinc</c> beside the global it reads.
     /// ⚠ Never emit a bare <c>texture(albedo_tex, ...)</c> anywhere. The original applies the
@@ -1378,7 +1425,7 @@ void light() {{
     // authored value once rather than squaring it.
     // ⚠ flagColors is per polygon, never an instance tint: the no_clutter flag varies WITHIN a mesh.
     private static void EmitPolygon(SurfaceTool st, GameZMesh mesh, GameZPolygon poly, Vector3 offset,
-        List<Vector2>? uvs, bool flatColorRestated = false, bool flagColors = false, Vector2? uv2 = null)
+        List<Vector2>? uvs, bool flatColorRestated = false, bool flagColors = false, Vector2? uv2 = null, List<float>? alphas = null)
     {
         int n = poly.VertexIndices.Count;
         if (n < 3)
@@ -1389,20 +1436,20 @@ void light() {{
             {
                 // alternate winding so all triangles of the strip face the same way
                 if ((i & 1) == 0)
-                    EmitTriangle(st, mesh, poly, i, i + 1, i + 2, offset, uvs, flatColorRestated, flagColors, uv2);
+                    EmitTriangle(st, mesh, poly, i, i + 1, i + 2, offset, uvs, flatColorRestated, flagColors, uv2, alphas);
                 else
-                    EmitTriangle(st, mesh, poly, i, i + 2, i + 1, offset, uvs, flatColorRestated, flagColors, uv2);
+                    EmitTriangle(st, mesh, poly, i, i + 2, i + 1, offset, uvs, flatColorRestated, flagColors, uv2, alphas);
             }
         }
         else
         {
             for (int i = 1; i + 1 < n; i++)
-                EmitTriangle(st, mesh, poly, 0, i, i + 1, offset, uvs, flatColorRestated, flagColors, uv2);
+                EmitTriangle(st, mesh, poly, 0, i, i + 1, offset, uvs, flatColorRestated, flagColors, uv2, alphas);
         }
     }
 
     private static void EmitTriangle(SurfaceTool st, GameZMesh mesh, GameZPolygon poly, int a, int b, int c,
-        Vector3 offset, List<Vector2>? uvs, bool flatColorRestated = false, bool flagColors = false, Vector2? uv2 = null)
+        Vector3 offset, List<Vector2>? uvs, bool flatColorRestated = false, bool flagColors = false, Vector2? uv2 = null, List<float>? alphas = null)
     {
         Vector3 Pos(int corner) => mesh.Vertices[poly.VertexIndices[corner]] - offset;
         // flat normal fallback for polygons without normal data
@@ -1419,11 +1466,15 @@ void light() {{
                     normal = mesh.Normals[ni].Normalized();
             }
             st.SetNormal(normal);
-            st.SetColor(flagColors
+            var color = flagColors
                 ? poly.NoClutter ? FlaggedColor : ClearColor
                 : !flatColorRestated && poly.VertexColors != null && corner < poly.VertexColors.Count
                     ? poly.VertexColors[corner]
-                    : Colors.White);
+                    : Colors.White;
+            // An overlay pass's own alpha (GameZPolygonPass.Alphas) replaces the corner's.
+            if (alphas != null && corner < alphas.Count)
+                color.A = alphas[corner];
+            st.SetColor(color);
             if (uvs != null && corner < uvs.Count)
                 st.SetUV(uvs[corner]);
             if (uv2 is { } second)
@@ -1724,6 +1775,36 @@ void light() {{
                     decal.SetInstanceShaderParameter("node_bias", NodeBiasOf(node.Index));
                     n3d.AddChild(decal);
                     _shadowDecals.Add(decal);
+                    MeshInstanceCount++;
+                }
+                // A generated tile's edge overlays, on their own instance so they stop at the 3D Scenery word's distance
+                // (FollowGroundRanges). Ranks and biases are the whole mesh's, so they sit over the ground as before.
+                ReadGroundRanges();
+                if (_edgeMeshes.TryGetValue(mesh, out var edgeMesh))
+                {
+                    var edges = new MeshInstance3D { Mesh = edgeMesh, Name = "edges", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                    if (zoneLayer != 0)
+                        edges.Layers = zoneLayer;
+                    edges.SetInstanceShaderParameter("node_bias", NodeBiasOf(node.Index));
+                    n3d.AddChild(edges);
+                    if (_edgeInstances.Count % 256 == 255)
+                        _edgeInstances.RemoveAll(e => !GodotObject.IsInstanceValid(e));
+                    _edgeInstances.Add(edges);
+                    ApplyEdgeRange(edges);
+                    MeshInstanceCount++;
+                }
+                // A generated tile with a far version draws it past the 3D Scenery word's distance. Only a word with a
+                // distance at build time lays the twin, and WorldMerge leaves a twinned tile whole, so Extreme keeps its merge.
+                ReadGroundRanges();
+                if (node.FarMeshIndex >= 0 && _farMetres > 0f && GetMesh(node.FarMeshIndex, node: node) is { } farMesh)
+                {
+                    var far = new MeshInstance3D { Mesh = farMesh, Name = "far", Layers = mi.Layers, CastShadow = mi.CastShadow };
+                    far.SetInstanceShaderParameter("node_bias", NodeBiasOf(node.Index));
+                    n3d.AddChild(far);
+                    if (_farTwins.Count % 256 == 255)
+                        _farTwins.RemoveAll(t => !GodotObject.IsInstanceValid(t.Near) || !GodotObject.IsInstanceValid(t.Far));
+                    _farTwins.Add((mi, far));
+                    ApplyFarRange(mi, far);
                     MeshInstanceCount++;
                 }
                 if (replacement != null)
@@ -2166,6 +2247,29 @@ void light() {{
         return material;
     }
 
+    private void ReadGroundRanges()
+    {
+        if (_farMetres >= 0f || _gamez.Generated?.Profile.GroundEdges is not { } tune)
+            return;
+        int word = Math.Max(VegetationModelsSetting.Words.ToList().IndexOf(VegetationModelsSetting.Forest.Word), 0);
+        _edgeMetres = tune.EdgeMetres.Count > 0 ? tune.EdgeMetres[Math.Min(word, tune.EdgeMetres.Count - 1)] : 0f;
+        _farMetres = tune.FarMetres.Count > 0 ? tune.FarMetres[Math.Min(word, tune.FarMetres.Count - 1)] : 0f;
+    }
+
+    private void ApplyFarRange(MeshInstance3D near, MeshInstance3D far)
+    {
+        near.VisibilityRangeEnd = _farMetres;
+        far.VisibilityRangeBegin = _farMetres;
+        far.Visible = _farMetres > 0f;
+    }
+
+    private void ApplyEdgeRange(MeshInstance3D edges)
+    {
+        edges.VisibilityRangeEnd = Math.Max(_edgeMetres, 0f);
+        edges.VisibilityRangeEndMargin = Math.Max(_edgeMetres, 0f) * 0.2f;
+        edges.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+    }
+
     private ArrayMesh? GetMesh(int meshIndex, bool forceDoubleSided = false, bool forceLit = false,
         bool clutterFade = false, GameZNode? node = null)
     {
@@ -2300,7 +2404,7 @@ void light() {{
             return null;
 
         var arrayMesh = new ArrayMesh();
-        ArrayMesh? decalMesh = null;
+        ArrayMesh? decalMesh = null, edgeMesh = null;
         for (int rank = 0; rank < groups.Count; rank++)
         {
             var (materialIndex, priority, noClutter, doubleSided, pass, polys) = groups[rank];
@@ -2314,7 +2418,8 @@ void light() {{
                 && materialIndex >= 0 && materialIndex < _gamez.Materials.Count && Ground.Paints(_gamez.Materials[materialIndex].TextureName);
             foreach (var poly in polys)
                 EmitPolygon(st, mesh, poly, offset, PassUvs(poly, pass),
-                    _gamez.VertexColorsRestateMaterialColor(poly, materialIndex), DebugClutterFlag, floor ? Ground!.Uv2Of(node, poly) : null);
+                    _gamez.VertexColorsRestateMaterialColor(poly, materialIndex), DebugClutterFlag, floor ? Ground!.Uv2Of(node, poly) : null,
+                    pass > 0 ? poly.OverlayPasses![pass - 1].Alphas : null);
             // Wrapping is what produces the hairline seams on a surface mapped once (see ClampFor).
             var (clampUv, edgeClamp) = ClampFor(UvAxesWithinUnitSquare(polys, pass), scroll);
 
@@ -2334,7 +2439,8 @@ void light() {{
                 continue;
             // A clutter decoration's copy has no decal instance to carry one, so it keeps its own.
             bool decal = SplitsShadowDecals && !clutterFade && !glowSprite && cylAxis == CylAxis.None && IsShadowDecal(materialIndex);
-            var target = decal ? decalMesh ??= new ArrayMesh() : arrayMesh;
+            bool edge = !decal && _gamez.Generated?.EdgeMaterials?.Contains(materialIndex) == true;
+            var target = decal ? decalMesh ??= new ArrayMesh() : edge ? edgeMesh ??= new ArrayMesh() : arrayMesh;
             target.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             target.SurfaceSetMaterial(target.GetSurfaceCount() - 1, surfaceMaterial);
             if (_fullbright)
@@ -2352,6 +2458,8 @@ void light() {{
             decalMesh.CustomAabb = whole;
             _decalMeshes[arrayMesh] = decalMesh;
         }
+        if (edgeMesh != null)
+            _edgeMeshes[arrayMesh] = edgeMesh;
         return arrayMesh;
     }
 
@@ -2648,7 +2756,7 @@ void light() {{
             bool paintedCoast = IsPaintedCoastTexture(texName);
             var drawn = filled != null && GraphicsMode.Enhanced ? filled : tex;
             var textured = BiasMaterial(priority, rank, noClutter, doubleSided, drawn, null, blend, scissor, scroll, clampUv, lit, fogged, pass, edgeClamp, clutterFade, water, oceanBase,
-                oceanSurf: oceanSurf, paintedCoast: paintedCoast, floor: floor ? texName : null, normal: _textures.NormalOf(texName));
+                oceanSurf: oceanSurf, paintedCoast: paintedCoast, floor: floor ? texName : null, normal: _textures.NormalOf(texName), detail: _textures.DetailOf(texName));
             // The texture alone follows the mode. The shader is the surface's own under either.
             if (filled != null)
                 _edgeFilledSwaps.Add((textured, tex, filled));
@@ -2747,7 +2855,7 @@ void light() {{
     private ShaderMaterial BiasMaterial(int priority, int rank, bool noClutter, bool doubleSided, ImageTexture? tex,
         Color? color, bool blend, bool scissor, Vector2 scroll, bool clampUv, bool lit, bool fogged, int pass = 0,
         UvClampAxes edgeClamp = UvClampAxes.None, bool clutterFade = false, bool water = false, bool oceanBase = false,
-        bool replacement = false, bool oceanSurf = false, bool paintedCoast = false, string? floor = null, ImageTexture? normal = null)
+        bool replacement = false, bool oceanSurf = false, bool paintedCoast = false, string? floor = null, ImageTexture? normal = null, float detail = 0f)
     {
         // Only a textured surface can scroll its UVs (a Colored material has no sampler).
         bool scrolls = tex != null && scroll != Vector2.Zero;
@@ -2765,7 +2873,10 @@ void light() {{
             Ground!.Bind(mat, floor!);
         // Set under either mode: the Original text declares no such uniform, and a switch to Enhanced finds it.
         if (groundNormal)
+        {
             mat.SetShaderParameter("ground_normal_tex", normal!);
+            mat.SetShaderParameter("ground_detail", detail);
+        }
         NoteAlpha(mat, blend, scissor);
         if (XrPreciseInterior)
             _interiorPlaced.Add(mat.GetInstanceId());
@@ -3236,10 +3347,12 @@ void fragment() {{");
             sb.AppendLine("    SPECULAR = 0.0;");
             sb.AppendLine(giFloor);
         }
-        // Distance fog, cylindrical: VERTEX is the view-space position here under
-        // skip_vertex_transform, and INV_VIEW_MATRIX lifts it back to world.
+        // Distance fog: VERTEX is view space under skip_vertex_transform, and INV_VIEW_MATRIX lifts it back to world.
+        // The valley mist thins over metres of height, so it undoes the depth bias, or a layered ground surface reads too little mist.
         if (fogText)
-            sb.AppendLine("    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;");
+            sb.AppendLine(xrInterior
+                ? "    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;"
+                : "    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX / (csky_mist.z > 0.0 ? 1.0 - (depth_bias + node_bias) : 1.0), 1.0)).xyz;");
         // Point lights go in before the fog mix, on the same texel as the vertex colour they scale.
         if (fullbright && lit)
             sb.AppendLine("    ALBEDO += base_col.rgb * v_point_gain;");

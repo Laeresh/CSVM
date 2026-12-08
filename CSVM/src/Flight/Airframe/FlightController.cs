@@ -3787,7 +3787,7 @@ public partial class FlightController : Node3D
     // and Spectating are the exceptions, on the capture alone, since those panes keep the hide.
     private bool OwnsDesktopMouse(bool halted) =>
         Mouse.Allowed && IsHumanPiloted && Seat.UseKeyboard && IsInsideTree()
-        && !halted && !Pause.Silenced;
+        && !halted && !Pause.Silenced && !MouseCapture.PanelOpen;
 
     // Both levers on one value, for the writers that place an aircraft rather than fly it. The
     // original's spawn and launch writers set +0x124 and +0x128 together. A stale command left

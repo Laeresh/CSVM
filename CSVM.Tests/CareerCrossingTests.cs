@@ -55,14 +55,15 @@ public class CareerCrossingTests
     [Fact]
     public void AnAmbushOffTheCrossings_KeepsTheMooringsDefence_DrawForDraw()
     {
-        var manhattan = CareerPorts.Of("manhattan")!;
-        var state = AmbushedOn("hollywood", manhattan);
+        // Astoria's Northwest flies no biome, so the ambush stays at the mooring.
+        var astoria = CareerPorts.Of("astoria")!;
+        var state = AmbushedOn("hollywood", astoria);
 
         Assert.Equal(DefenceKind.Ambush, state.Jobs.PendingDefenceKind);
         int day = state.Day;
         ulong seed = CareerDice.For(state.Seed, "defence", day).Next(0);
-        var expected = new Contract(0, JobType.Defence, EmployerKind.Militia, state.Tunes.ThreatFloorOf(manhattan.Region), 0, day, day, seed, manhattan.World,
-            Generated: manhattan.StageFor(seed, state.Tunes));
+        var expected = new Contract(0, JobType.Defence, EmployerKind.Militia, state.Tunes.ThreatFloorOf(astoria.Region), 0, day, day, seed, astoria.World,
+            Generated: astoria.StageFor(seed, state.Tunes));
         Assert.Equal(expected, state.Jobs.DefenceContract);
     }
 

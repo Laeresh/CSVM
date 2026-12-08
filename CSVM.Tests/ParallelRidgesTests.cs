@@ -279,6 +279,12 @@ public class ParallelRidgesTests
             for (int k = 0; k < v.Floor.Count; k += 4)
             {
                 var p = v.Floor[k];
+                // A coal town's tipple pad and spoil heaps reshape the floor after the line is read.
+                // So does a camp's levelled ground, which eases out past its reach.
+                if (g.CoalTowns.Any(c => c.Bounds.HasPoint(new Vector2(p.X, p.Z))) || g.Camps.Any(c => c.Reach.Grow(120f).HasPoint(new Vector2(p.X, p.Z))))
+                {
+                    continue;
+                }
                 Assert.Equal(g.HeightAt(p.X, p.Z), p.Y, 0.01f);
                 foreach (var sign in new[] { -1f, 1f })
                 {

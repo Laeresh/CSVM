@@ -1,0 +1,37 @@
+{
+  "ISLANDS": {
+    "ZONE1": {
+      "sun_energy": 1.2,
+      "ambient_energy": 1.25,
+      "ambient_b": 0.99,
+      "sky_g": 1.07,
+      "sky_b": 1.16,
+      "gi": {
+        "sun_energy": 1.56,
+        "ambient_energy": 1.57,
+        "cloud_r": 0.99,
+        "exposure": 0.96,
+        "grade_saturation": 1.01,
+        "shadow_softness": 1.05,
+        "shadow_strength": 0.25,
+        "sdfgi_energy": 0.62
+      },
+      "clouds": {
+        "god_rays": 0
+      }
+    },
+    "IA1": {
+      "ZONE1": {
+        "clouds": {
+          "ambient_energy": 2.6,
+          "shadow_strength": 0.2
+        },
+        "gi": {
+          "exposure": 1,
+          "grade_saturation": 1.15,
+          "shadow_strength": 0.2
+        }
+      }
+    }
+  }
+}

@@ -725,7 +725,15 @@ public sealed class ClutterBuilder
             var undressed = exported.Where((k, i) => k.Solid && k.City == null && exportedFrom[i].Part == 0).ToList();
             Log.Info("world", $"city models: {hulls.Count} kind(s) with a hull ({(CityModels.On ? "drawn" : "not drawn")}), {hulls.Sum(k => k.Instances?.CellCount ?? 0)} far node(s), {hulls.Sum(k => k.Instances?.ModelCellCount ?? 0)} near node(s), {exported.Count(k => k.City is { Box: null })} further mesh(es) it hides, {hulls.Sum(k => k.City!.Hidden?.Count(h => h) ?? 0)} stamp(s) on hand-built tiles it leaves out, {undressed.Sum(k => k.Placements.Count)} solid stamp(s) in {undressed.Count} kind(s) still draw their original; models {string.Join(", ", hulls.Select(k => Extraction.HdModels.NodeKey(k.Model)).Distinct())}");
         }
-        return InstanceCount == 0 && SolidCount == 0 ? null : root;
+        if (InstanceCount == 0 && SolidCount == 0)
+        {
+            // Nothing placed: the roots never reach the tree, so they are freed here, not left orphaned.
+            root.Free();
+            ModelRoot?.Free();
+            ModelRoot = null;
+            return null;
+        }
+        return root;
     }
 
     /// <summary>Bakes the Rich variant again from <paramref name="entry"/> and draws every kind under

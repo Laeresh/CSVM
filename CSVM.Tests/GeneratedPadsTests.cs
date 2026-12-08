@@ -120,7 +120,9 @@ public class GeneratedPadsTests
                 float fade = with.Profile.Pads.FadeMetres, reach = GeneratedWorld.ChunkMetres + with.Profile.Hills.ClearMetres;
                 // The border strip mirrors the ground inside it, so a pad near it also moves its folded twin.
                 float Fold(float v, float centre) => centre + GeneratedWorld.FoldBorder(v - centre, with.HalfExtent, with.BorderMetres);
-                bool Near(float x, float z) => Close(x, z) || Close(Fold(x, with.Centre.X), Fold(z, with.Centre.Y));
+                // A rail routes round the pads, so its earthwork may move with them.
+                bool Railed(float x, float z) => with.Lines?.Rail?.Nearest(x, z, 200f) != null || without.Lines?.Rail?.Nearest(x, z, 200f) != null;
+                bool Near(float x, float z) => Close(x, z) || Close(Fold(x, with.Centre.X), Fold(z, with.Centre.Y)) || Railed(x, z);
                 bool Close(float x, float z) =>
                     boxes.Any(b => new Vector2(Math.Clamp(x, b.Position.X, b.End.X), Math.Clamp(z, b.Position.Y, b.End.Y)).DistanceTo(new Vector2(x, z)) <= reach)
                     || fields.Any(p => new Vector2(p.Position.X - x, p.Position.Z - z).Length() <= (1.3f * p.Radius) + fade + with.Spacing);

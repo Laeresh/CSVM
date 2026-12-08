@@ -436,7 +436,7 @@ for. A set piece's landmark (the viaduct, tunnel and dam pieces, `GeneratedModel
 - `DAMAGE_SEQUENCE` (Initial), the standard two-stage `{0.60, 0.30}` progression:
   `IF ANIM_HEALTH 0.3·HP → CALL_ANIMATION <fire> WITH pm_healthy`,
   `ELSEIF ANIM_HEALTH 0.6·HP → <smoke>`, `ELSE`, `ENDIF`.
-- A death sequence (Initial): `pm_healthy` INACTIVE, `pm_destroyed` ACTIVE, then each death effect
+- A death sequence (Initial): `pm_healthy` INACTIVE, `pm_destroyed` ACTIVE, then each chapter death effect
   `AT_NODE pm_site` 0.4 of the model's height up, 0.1 s apart. `pm_site` is an empty node never
   hidden, the part a chapter wreck's `dbase` plays.
 
@@ -446,6 +446,51 @@ The effect names are each model's one `ModelEffects` record: `sputter_black_smok
 `large_black_smokeball`. Every one is a world-effects name (`EffectCatalogue.EffectAnimNames`) and
 ships in every chapter's `cam_anim`, so a model's effects resolve whichever chapter a biome borrows.
 
+A set may instead name effects of our own (`GeneratedEffects`, the `apfx_` names). Every destructible
+model of the coal-town set does, by class; its damage stages stay the chapter pair, and the Plains'
+models keep the chapter sets.
+
+| Class | Death | Models |
+|---|---|---|
+| House | `apfx_house_blast`, `apfx_house_fire`, `apfx_house_smoke` | houses, the store, church, depot, signal box, vent house, barn, camp buildings, plane shelter |
+| Works | `apfx_large_blast`, `apfx_large_fire`, `apfx_large_smoke` | tipple, headframe, powerhouse, sawmill, hydro powerhouse, transformer yard, tipple ruin |
+| Small | `apfx_small_blast`, `apfx_small_fire`, `apfx_small_smoke` | the cars of a train, sheds and small props |
+| Engine | `apfx_house_blast`, `apfx_small_fire`, `apfx_house_smoke` | locomotive |
+| Fuel | `apfx_oil_blast`, `apfx_oil_fire`, `apfx_oil_smoke`, then three `apfx_small_blast` | fuel dump, still |
+| Timber | `apfx_timber_fire`, `apfx_timber_smoke`, no fireball | log deck, lumber stacks, tie stack, fences |
+| Mast | `apfx_small_fire`; the model tips over whole and lands in `apfx_collapse_dust` | pylon, radio mast, lookout, water tower, silo |
+
+A blast is a flash, a hot core, lumps that grow out of it and embers that bounce. A fire is flames
+on the wreck that die down, with sparks. A smoke is a first ball, a column that leans with height
+and is lit warm at its base, then thin smoke. Each is a definition built in code over
+`PUFFER_STATE` events that draw our own sprites (`data/appalachia_models/effects.py`), anchored on a
+parentless root of its own name. `GeneratedModels.Builder` appends those roots to the gamez when it
+places a model that names one, and `WorldEffectsFactory` adds the definitions to the program the
+world-effects runtime binds (`GeneratedEffects.Extend`), so they are pooled and placed as a
+chapter's are. A world that places no such model binds nothing of ours.
+
+They differ from a chapter effect in six ways. A sprite fades in between 12 m and 40 m of view
+depth (`near_soft`), where the original culls its explosions inside 70 m. The hit that kills
+plays no damage stage, so no chapter fire puff hangs over the blast. An instance runs its own length
+(`GeneratedEffects.SecondsOf`), not the runtime's 32 s, so an oil fire burns for a minute and a
+half. The effects are called at the ground under the model, at two places along a model 24 m long
+and three along one of 60 m, a quarter second apart. A blast takes the burst light and the heat
+shimmer a weapon's fireball takes (`EffectCatalogue.BurstLightShapes`), which a chapter effect
+called by a death does not. A fire's light on the ground is sized by `fire_light_size`, not by its
+small sprites. A model placed as `<model>_borrowed` stands with the chapter set its own replaced,
+for a side-by-side look.
+
+Each effect's pool holds as many copies as `GeneratedEffects.SlotsOf` gives it. A death past the
+pool takes the copy called longest ago, whose fire or smoke ends at once. A debris piece's landing
+dust is skipped while its pool is full instead, since ending another piece's dust in mid air
+shows and a missing puff does not.
+
+A standing smoke (`apfx_stack_smoke`, `apfx_heap_smoke`) is one 8 s stretch of emission, called
+again as it stops (`GeneratedModels.StepStanding`), so no instance outlives its pool copy. A
+model's `smoke0` point (`GeneratedModels.SmokeOf`: the powerhouse's, the sawmill's and the vent
+house's stack) smokes while the model stands, and `GeneratedModels.Stand` stands one at a world
+point. Only the sources within 3.2 km of the camera are kept up, the nearest first, as many as
+half the pool. A stack whose model dies emits for up to 8 s more.
 Hit points follow the comparable chapter destructible's `HEALTH`:
 
 | Model | HP | Source |
@@ -473,11 +518,21 @@ Hit points follow the comparable chapter destructible's `HEALTH`:
 | springhouse, wagon_shed, camp_stable, log_loader, log_car, radio_mast, fuel_dump | 20 | (TUNE); the fuel dump a building's burst and a 25 m blast of 20 |
 | corn_crib, chicken_house, log_deck, lumber_stacks, lookout, still | 15 | (TUNE); the still a 12 m blast of 10 |
 | pump_trough, fence_split, fence_wire | 5 | as a crate (TUNE) |
+| flak_pit | 30 | C1 `aagun**` (`turrets\aa_gun.zrd`); ammunition cooking off. Its gun site takes the chapter AA gunner, and the copy's names are indexed without the pool of the chapter definition its name matches |
+| dump_stack, dump_tarp, dump_drums | 10, 15, 15 | the Plains crate_stack, tent_wall and tent_bell they stand in for; the stack a 20 m blast of 12 |
 
 Two things no chapter definition authors are done in code on the definition's death
 (`AnimRuntime.DestructibleDamaged`): the wreck's `debris` pieces are thrown from 0.6 of the
 model's height to where they lie, on an arc and a spin drawn from the world seed and the model's
-index, and a crate, crate stack, grain bin, locomotive, still or fuel dump passes blast damage to every other generated model
+index. A model whose set names a landing effect (`ModelEffects.Landing`, `apfx_debris_dust`)
+throws them with weight instead (`GeneratedModels.Arc`): each piece starts
+inside the body on the side it will lie, flies under gravity, lands short of its rest pose where
+it calls the landing effect, bounces once and settles; a longer piece rises less and turns less.
+A mast or a tower tips over whole first (`ModelEffects.Topple`): its standing meshes turn about the
+model's foot toward where the wreck lies, ever faster and a taller model more slowly, and the wreck
+shows when it is down. The fall is a picture alone: the hulls swap at the death as any model's do.
+The pieces are the wreck's own nodes, so they stay where they rest. Both throws are functions of
+the seed, the index and the piece, stepped on the session clock. A crate, crate stack, grain bin, locomotive, still or fuel dump passes blast damage to every other generated model
 within its radius 0.3 s later (full inside half the radius, none at its edge), so a stack sets off
 the crates beside it. The blast spends through `DamageAt`, which credits the shooter of the first
 kill and does nothing on a machine that replicates damage.

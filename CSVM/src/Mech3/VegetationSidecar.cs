@@ -60,9 +60,10 @@ public sealed record TexturePick(string Texture, string Set);
 /// <c>Grows</c> is grass or crop. A texel grows it only where its saturation reaches <c>MinSaturation</c>, so grey rock
 /// stays bare. Its value, the brightest channel, must stay at or under <c>MaxValue</c>, so pale paths stay bare. 0 and 1
 /// grow on every texel. <c>CardsOnly</c> keeps the pick off the shells, which a large ground would make slow to build.
-/// <c>Height</c> scales the cover's height and <c>Keep</c> is the share of lattice points that grow, both 1 in a chapter's file.</summary>
+/// <c>Height</c> scales the cover's height and <c>Keep</c> is the share of lattice points that grow, both 1 in a chapter's file.
+/// <c>RowM</c> stands the rows on the picture's own that many of its metres apart (0, loose), and the rest is the <see cref="GroundCover.Look"/>.</summary>
 public sealed record CoverPick(string Texture, GroundCover.Cover Grows, float MinSaturation = 0f, float MaxValue = 1f, bool CardsOnly = false,
-    float Height = 1f, float Keep = 1f);
+    float Height = 1f, float Keep = 1f, float RowM = 0f, Godot.Color? TopTint = null, float TopFrom = 1f, float ArtSpanM = 0f);
 
 /// <summary>
 /// One chapter's entry: the listed kinds, the seed salt of the Rich variation stream, the vegetation

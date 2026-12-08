@@ -44,6 +44,101 @@ public class ForestCoverTests
     [Fact]
     public void CutOversAreRecordedAndHoldTheirGrowth() => AssertCuts(One.Value, ForestCover.Of(One.Value)!);
 
+    /// <summary>A creek's strip of trees tapers into its gaps: its cover summed out along a bank's normal seldom jumps
+    /// between normals 4 m apart. A break cut square across the strip jumped on 2.5 % of them; a taper does on about 1 %.</summary>
+    [Fact]
+    public void TheCreekStripTapersIntoItsGaps()
+    {
+        var g = One.Value;
+        var cover = ForestCover.Of(g)!;
+        int jumps = 0, normals = 0;
+        foreach (var line in g.Lines!.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek))
+        {
+            foreach (float side in new[] { -1f, 1f })
+            {
+                float prev = -1f;
+                for (float a = 100f; a < line.Points[^1].Along - 100f; a += 4f)
+                {
+                    var p = GeneratedLines.At(line, a);
+                    var across = new Vector2(-p.Direction.Y, p.Direction.X) * side;
+                    float mass = 0f;
+                    for (float o = 0f; o <= 120f; o += 3f)
+                    {
+                        var q = p.At + (across * ((0.5f * p.Width) + o));
+                        mass += 3f * cover.Riparian(q.X, q.Y);
+                    }
+                    normals++;
+                    jumps += prev >= 0f && Math.Abs(mass - prev) > 12f ? 1 : 0;
+                    prev = mass;
+                }
+            }
+        }
+        Assert.True(normals > 10000 && jumps < 0.015f * normals, $"{jumps} of {normals} normals jump");
+    }
+
+    /// <summary>Where a narrow creek runs through closed forest, no tree stands in it but the far canopy closes over it.</summary>
+    [Fact]
+    public void TheFarCanopyClosesOverANarrowForestCreek()
+    {
+        var g = One.Value;
+        var cover = ForestCover.Of(g)!;
+        int closed = 0, points = 0;
+        foreach (var line in g.Lines!.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek))
+        {
+            foreach (var p in line.Points.Where((q, k) => k % 4 == 0 && q.Width <= g.Profile.Lines.CreekSlopeWidth))
+            {
+                var across = new Vector2(-p.Direction.Y, p.Direction.X) * ((0.5f * p.Width) + 40f);
+                if (cover.DensityAt(p.At.X + across.X, p.At.Y + across.Y) < 0.95f || cover.DensityAt(p.At.X - across.X, p.At.Y - across.Y) < 0.95f)
+                    continue;
+                points++;
+                Assert.Equal(0f, cover.DensityAt(p.At.X, p.At.Y));
+                closed += cover.CanopyAt(p.At.X, p.At.Y) > 0.9f ? 1 : 0;
+            }
+        }
+        Assert.True(points > 20 && closed > 0.9f * points, $"{closed} of {points} narrow forest creek points close");
+    }
+
+    /// <summary>A creek keeps a strip of standing trees through a cut-over: beside its water the cut is never full.</summary>
+    [Fact]
+    public void ACreekKeepsItsTreesThroughACutOver()
+    {
+        var g = One.Value;
+        var cover = ForestCover.Of(g)!;
+        int kept = 0, points = 0;
+        foreach (var line in g.Lines!.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek))
+        {
+            foreach (var p in line.Points)
+            {
+                var at = p.At + (new Vector2(-p.Direction.Y, p.Direction.X) * ((0.5f * p.Width) + 8f));
+                if (cover.CutOverAt(at.X, at.Y) is null || cover.Riparian(at.X, at.Y) < 0.5f)
+                    continue;
+                points++;
+                kept += cover.CutAt(at.X, at.Y) < 0.7f ? 1 : 0;
+            }
+        }
+        Assert.True(points > 5 && kept == points, $"{kept} of {points} creek-side points in a cut-over keep trees");
+    }
+
+    /// <summary>The canopy surface's mask texture holds the mask, then the canopy's cover, at each texel's centre.</summary>
+    [Fact]
+    public void TheRasterHoldsTheMaskAtTexelCentres()
+    {
+        var g = One.Value;
+        var cover = ForestCover.Of(g)!;
+        var texels = cover.Raster(256f, out int side);
+        Assert.Equal((int)MathF.Ceiling(2f * g.HalfExtent / 256f), side);
+        Assert.Equal(2 * side * side, texels.Length);
+        float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
+        for (int k = 0; k < side * side; k += 37)
+        {
+            float x = x0 + (((k % side) + 0.5f) * 256f), z = z0 + (((k / side) + 0.5f) * 256f);
+            Assert.Equal(255f * cover.DensityAt(x, z), texels[2 * k], 0.51f);
+            Assert.Equal(255f * cover.CanopyAt(x, z), texels[(2 * k) + 1], 0.51f);
+        }
+        Assert.Contains(texels, t => t == 0);
+        Assert.Contains(texels, t => t > 200);
+    }
+
     /// <summary>The same slots from many threads hold what they hold from one.</summary>
     [Fact]
     [Trait("Tier", "Release")]
@@ -74,6 +169,35 @@ public class ForestCoverTests
             Assert.True(bands[k].Stand >= bands[k - 1].Stand && bands[k].Mid.Y >= bands[k - 1].Mid.Y && bands[k].Sheet >= bands[k - 1].Sheet);
         }
         Assert.Equal(off, ForestCover.BandsFor(Tune, VegetationModelsSetting.Extreme, false));
+    }
+
+    /// <summary>Every profile carries a hero and a middle fade per word. Each starts its band at that share of the reach,
+    /// and a lab edit of one word's numbers reaches that word's bands alone.</summary>
+    [Fact]
+    public void FadesAreProfileNumbersAndAnEditReachesTheBands()
+    {
+        foreach (var p in BiomeProfile.Known.Select(BiomeProfile.Named))
+        {
+            Assert.Equal((5, 5, 5, 5), (p!.Forest.HeroFade.Count, p.Forest.MidFade.Count, p.Forest.HeroDither.Count, p.Forest.MidDither.Count));
+            Assert.All(p.Forest.HeroDither.Concat(p.Forest.MidDither), d => Assert.Equal(0.25f, d));
+            Assert.Equal(1f, p.Forest.CardSaturation);
+        }
+        // A widened stand-in read as a size jump at the thin ring, so Appalachia's keep their own width.
+        // The widening: none at 0, the full fill of the thinned ground at 1.
+        Assert.Equal(0f, ParallelRidgesTests.Profile.Forest.ThinWiden);
+        Assert.Equal(1f, ForestCover.Widen(0.25f, 0f), 5);
+        Assert.Equal(2f, ForestCover.Widen(0.25f, 1f), 5);
+        var extreme = ForestCover.BandsFor(Tune, VegetationModelsSetting.Extreme, true);
+        Assert.Equal(Tune.HeroMetres[4] * Tune.HeroFade[4], extreme.Hero.X, 3);
+        Assert.Equal(Tune.MidMetres[4] * Tune.MidFade[4], extreme.Mid.X, 3);
+        var profile = ParallelRidgesTests.Profile;
+        // Each slider's key names a number of the profile, or Number throws.
+        Assert.All(UI.Labs.ForestLab.KeysFor(VegetationModelsSetting.Extreme), key => Assert.True(profile.Number(key) >= 0));
+        var edited = profile.With("forest.hero_metres.4", 200).With("forest.hero_fade.4", 0.5).With("forest.mid_dither.4", 0.1);
+        var bands = ForestCover.BandsFor(edited.Forest, VegetationModelsSetting.Extreme, true);
+        Assert.Equal(new Vector2(100f, 200f), bands.Hero);
+        Assert.Equal(new Vector2(0.25f, 0.1f), bands.Dither);
+        Assert.Equal(ForestCover.BandsFor(Tune, VegetationModelsSetting.Far, true), ForestCover.BandsFor(edited.Forest, VegetationModelsSetting.Far, true));
     }
 
     /// <summary>On a SteamOS device the forest draws Off when nothing set the option; a set word, or another machine, keeps it.</summary>
@@ -146,8 +270,9 @@ public class ForestCoverTests
                     Assert.True(new Vector2(pad.Position.X, pad.Position.Z).DistanceTo(p) > (1.15f * pad.Radius) + t.PadClear, $"a tree at {x:0},{z:0} stands on a pad's approach");
                 }
                 Assert.DoesNotContain(g.Pinned, box => box.Grow(t.PinClear).HasPoint(p));
-                Assert.False(g.RockAt(x + t.RockWobble, z) && g.RockAt(x - t.RockWobble, z) && g.RockAt(x, z + t.RockWobble) && g.RockAt(x, z - t.RockWobble),
-                    $"a tree at {x:0},{z:0} stands deep on rock");
+                // A rock face keeps trees off the rock it draws and leaves its benches to them.
+                Assert.False(g.Face?.RockAt(x, z) ?? (g.RockAt(x + t.RockWobble, z) && g.RockAt(x - t.RockWobble, z) && g.RockAt(x, z + t.RockWobble) && g.RockAt(x, z - t.RockWobble)),
+                    $"a tree at {x:0},{z:0} stands on rock");
             }
         }
         Assert.True(trees > 1000, $"only {trees} trees were checked");
@@ -184,7 +309,8 @@ public class ForestCoverTests
             }
         }
         Assert.InRange(closed / (float)squares, 0.3f, 0.95f);
-        Assert.InRange(open / (float)squares, 0.03f, 0.45f);
+        // Rock faces open their benches and upper talus, a hideout its strip and departure runs, and fields their ground: seed 7 stands at 0.484.
+        Assert.InRange(open / (float)squares, 0.03f, 0.5f);
     }
 
     private static void AssertCuts(GeneratedWorld.Grid g, ForestCover cover)

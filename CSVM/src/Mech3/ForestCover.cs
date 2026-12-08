@@ -21,11 +21,36 @@ public sealed class ForestCover
     // The open floor's least cover: about one lone tree in two hectares.
     private const float LoneTrees = 0.002f;
 
+    // The cover a rock face's bench keeps: scattered trees on a ledge of scrub.
+    private const float BenchKeep = 0.12f;
+
+    // Metres a farm's fencerow reaches off its line, past the widest row's edge; and the trees' clearance round a farmstead's yard.
+    private const float RowReach = 26f, YardClear = 6f;
+
+    // Metres past a landing strip's edge and departure run the trees keep clear of, before their frayed fade.
+    private const float StripEdge = 6f;
+
+    // Metres past a rail fill skirt's foot the trees keep clear, so no trunk stands in the bank.
+    private const float SkirtMargin = 4f;
+
+    // Metres round a strip's parking point the trees keep clear: past the strip's edge, about 25 m away.
+    private const float ParkClear = 32f;
+
+    // TUNE. Metres round a hideout's buildings its grove stands closed, before it fades into the floor over 40 m.
+    private const float GroveMetres = 70f;
+
+    // TUNE. Metres across the clumps of trees scattered over a hideout's quiet floor.
+    private const float ScatterMetres = 70f;
+
     private static readonly ConditionalWeakTable<GeneratedWorld.Grid, ForestCover?> Covers = new();
 
     private readonly GeneratedWorld.Grid _grid;
     private readonly BiomeProfile.ForestTune _t;
     private readonly uint _seed;
+
+    // The farm hedges by mesh quad, each grown by a row's reach, and the farmsteads' yards grown by their clearing.
+    private readonly Dictionary<int, GeneratedFarms.Plot[]> _hedges;
+    private readonly Dictionary<int, GeneratedFarms.Plot[]> _yards;
     private readonly float[] _shares;
     private readonly Dictionary<string, float> _classGain = new();
     private readonly List<CutOver> _cuts = new();
@@ -40,6 +65,8 @@ public sealed class ForestCover
         _grid = grid;
         _t = grid.Profile.Forest;
         _seed = (uint)grid.Seed;
+        _hedges = GeneratedFarms.Index(grid, grid.Farms, RowReach, GeneratedFarms.Crop.Hedge);
+        _yards = GeneratedFarms.Index(grid, grid.Farms, YardClear + 45f, GeneratedFarms.Crop.Yard);
         var doc = JsonDocument.Parse(palette).RootElement;
         var wood = doc.GetProperty("wood_uv").EnumerateArray().Select(e => e.GetSingle()).ToArray();
         WoodUv = new Vector4(wood[0], wood[1], wood[2], wood[3]);
@@ -65,8 +92,29 @@ public sealed class ForestCover
         _along = new Vector2(MathF.Cos(heading), MathF.Sin(heading));
         _across = new Vector2(-_along.Y, _along.X);
         Fields();
-        PlanCuts();
+        if (grid.CutOvers is { } planned)
+            _cuts.AddRange(planned);
+        else
+            PlanCuts();
         Calibrate();
+    }
+
+    // The fields and cut-overs alone, read off the ground before the camps level it (PlanCutOvers).
+    private ForestCover(GeneratedWorld.Grid grid)
+    {
+        _grid = grid;
+        _t = grid.Profile.Forest;
+        _seed = (uint)grid.Seed;
+        _hedges = new Dictionary<int, GeneratedFarms.Plot[]>();
+        _yards = _hedges;
+        _shares = Array.Empty<float>();
+        Species = Array.Empty<Kind>();
+        ClassTargets = new Dictionary<string, float>();
+        float heading = grid.ParallelRidges is { } ridges ? Mathf.DegToRad(ridges.Heading) : 0f;
+        _along = new Vector2(MathF.Cos(heading), MathF.Sin(heading));
+        _across = new Vector2(-_along.Y, _along.X);
+        Fields();
+        PlanCuts();
     }
 
     /// <summary>What a slot of the lattice holds: a standing tree, young growth (an edge's brush or a cut-over's regrowth),
@@ -105,8 +153,15 @@ public sealed class ForestCover
     public static ForestCover? Of(GeneratedWorld.Grid grid)
     {
         ArgumentNullException.ThrowIfNull(grid);
-        return Covers.GetValue(grid, g => g.Profile.Forest is { SeedShare: > 0 } t && Hash(g.Seed, 0, 0, 77) < t.SeedShare
-            ? new ForestCover(g, ReadPalette(t.Models)) : null);
+        return Covers.GetValue(grid, g => Lays(g) ? new ForestCover(g, ReadPalette(g.Profile.Forest.Models)) : null);
+    }
+
+    /// <summary>The cut-overs <see cref="CutOvers"/> holds on <paramref name="grid"/>, planned on its ground as it stands, or null
+    /// where the forest lays none. The grid plans them before the camps level ground at their feet, which would move them.</summary>
+    public static List<CutOver>? PlanCutOvers(GeneratedWorld.Grid grid)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        return Lays(grid) ? new ForestCover(grid)._cuts : null;
     }
 
     /// <summary>The model-folder text at <paramref name="path"/> under <see cref="ModelsFolder"/>, through Godot for a
@@ -117,6 +172,10 @@ public sealed class ForestCover
         return full.StartsWith("res://", StringComparison.Ordinal) ? Godot.FileAccess.GetFileAsString(full) : File.ReadAllText(full);
     }
 
+    /// <summary>How much wider a kept stand-in draws past the thinning distance: 1 at <paramref name="widen"/> 0, and
+    /// one over the kept share's square root at 1, which fills the thinned crowns' ground.</summary>
+    public static float Widen(float keep, float widen) => 1f + (widen * ((1f / MathF.Sqrt(keep)) - 1f));
+
     /// <summary>The tier bands the 3D Scenery word <paramref name="word"/> asks for (<see cref="Utils.VegetationModelsSetting"/>),
     /// Off's when <paramref name="richOn"/> is false: the option acts only under Rich vegetation.</summary>
     public static Bands BandsFor(BiomeProfile.ForestTune t, string word, bool richOn)
@@ -124,8 +183,9 @@ public sealed class ForestCover
         ArgumentNullException.ThrowIfNull(t);
         int k = richOn ? Math.Max(0, Utils.VegetationModelsSetting.Words.ToList().IndexOf(word)) : 0;
         float hero = t.HeroMetres[k], mid = t.MidMetres[k];
-        return new Bands(hero > 0f ? new Vector2(hero * 0.82f, hero) : Vector2.Zero, mid > 0f ? new Vector2(mid * t.MidFade, mid) : Vector2.Zero,
-            t.StandMetres[k], t.CrestMetres[k], t.ThinMetres[k], t.ThinKeep, new Vector2(t.SurfaceMetres[k], t.SurfaceFarMetres[k]), t.SheetMetres[k]);
+        return new Bands(hero > 0f ? new Vector2(hero * t.HeroFade[k], hero) : Vector2.Zero, mid > 0f ? new Vector2(mid * t.MidFade[k], mid) : Vector2.Zero,
+            t.StandMetres[k], t.CrestMetres[k], t.ThinMetres[k], t.ThinKeep, new Vector2(t.SurfaceMetres[k], t.SurfaceFarMetres[k]), t.SheetMetres[k],
+            new Vector2(t.HeroDither[k], t.MidDither[k]));
     }
 
     /// <summary>The share of ground the standing forest covers at a world point, 0 to 1. The mask's terms are in
@@ -134,6 +194,53 @@ public sealed class ForestCover
     {
         float clear = Clear(x, z);
         return clear <= 0f ? 0f : Open(x, z) * clear * (1f - CutAt(x, z));
+    }
+
+    /// <summary>The mean of <see cref="DensityAt"/> over a 3 by 3 square of points <paramref name="step"/> metres apart round
+    /// a world point: the canopy surface's cover at a vertex.</summary>
+    public float MeanDensity(float x, float z, float step)
+    {
+        float sum = 0f;
+        for (int k = 0; k < 9; k++)
+            sum += DensityAt(x + (((k % 3) - 1) * step), z + (((k / 3) - 1) * step));
+        return sum / 9f;
+    }
+
+    /// <summary><see cref="DensityAt"/> then <see cref="CanopyAt"/> over the whole grid at <paramref name="cell"/> texel centres,
+    /// two bytes 0 to 255 a texel. Rows run along +X then +Z from the grid's corner, <paramref name="side"/> texels a side.</summary>
+    public byte[] Raster(float cell, out int side)
+    {
+        int n = side = (int)MathF.Ceiling(2f * _grid.HalfExtent / cell);
+        var texels = new byte[2 * n * n];
+        System.Threading.Tasks.Parallel.For(0, n, j =>
+        {
+            for (int i = 0; i < n; i++)
+            {
+                float x = _x0 + ((i + 0.5f) * cell), z = _z0 + ((j + 0.5f) * cell);
+                texels[2 * ((j * n) + i)] = (byte)MathF.Round(255f * DensityAt(x, z));
+                texels[(2 * ((j * n) + i)) + 1] = (byte)MathF.Round(255f * CanopyAt(x, z));
+            }
+        });
+        return texels;
+    }
+
+    /// <summary>The cover the far canopy draws at a world point, <see cref="DensityAt"/>. Over a creek no wider than its slope
+    /// width the crowns from both banks meet, and the lesser bank's cover closes over the water.</summary>
+    public float CanopyAt(float x, float z)
+    {
+        if (_grid.Lines is { } lines && lines.Nearest(x, z, lines.Reach) is { Line.Kind: GeneratedLines.LineKind.Creek } n
+            && n.Point.Width <= _grid.Profile.Lines.CreekSlopeWidth + 0.5f)
+        {
+            // Past the bank's widest wander and the bed's fade, where the trees stand.
+            var lt = _grid.Profile.Lines;
+            float o = (1.5f * n.Point.Width) + _t.BankClear + (lt.CreekFadeMetres * Math.Min(1f, n.Point.Width / Math.Max(lt.CreekWidthMin, 1f))) + 2f;
+            if (n.Distance < o)
+            {
+                var across = new Vector2(-n.Point.Direction.Y, n.Point.Direction.X) * o;
+                return Math.Min(DensityAt(n.Point.At.X + across.X, n.Point.At.Y + across.Y), DensityAt(n.Point.At.X - across.X, n.Point.At.Y - across.Y));
+            }
+        }
+        return DensityAt(x, z);
     }
 
     /// <summary>The cut-over a world point lies in, by its ragged edge, or null.</summary>
@@ -263,13 +370,48 @@ public sealed class ForestCover
         _ => other,
     };
 
+    /// <summary>The floor's woodlot cover at a world point, 0 to 1, a seeded noise the farms' fields keep off.</summary>
+    internal static float Woodlot(BiomeProfile.ForestTune t, uint seed, float x, float z)
+    {
+        float lot = (0.75f * Noise(x / t.WoodlotMetres, z / t.WoodlotMetres, seed + 62)) + (0.25f * Noise(x / (t.WoodlotMetres * 0.3f), z / (t.WoodlotMetres * 0.3f), seed + 63));
+        return SmoothStep(1f - t.WoodlotShare, 1f - t.WoodlotShare + 0.05f, lot);
+    }
+
     /// <summary>How deep inside a cut-over a world point lies, 0 outside its ragged edge to 1 well inside.</summary>
     internal float CutAt(float x, float z)
     {
         float best = 0f;
         foreach (var c in _cuts)
             best = Math.Max(best, Depth(c, x, z));
+        // The fellers left a strip along a creek, so through a cut-over it keeps its line of trees.
+        if (best > 0f && _grid.Lines?.Nearest(x, z, 40f) is { Line.Kind: GeneratedLines.LineKind.Creek } n)
+            best *= 1f - (0.8f * Riparian(x, z) * (1f - SmoothStep(12f, 30f, n.Distance - (0.5f * n.Point.Width))));
         return best;
+    }
+
+    /// <summary>The strip of trees along a river or creek, past its bed, 0 to 1. It crowds the outside of a bend, leaves the
+    /// inside's point bar bare, and breaks into stretches along the bank.</summary>
+    internal float Riparian(float x, float z)
+    {
+        if (_t.RiparianMetres <= 0f || _grid.Lines is not { } lines || lines.Nearest(x, z, lines.Reach) is not { } n)
+            return 0f;
+        var turn = GeneratedLines.At(n.Line, n.Point.Along + 80f).Direction - GeneratedLines.At(n.Line, n.Point.Along - 80f).Direction;
+        float bend = SmoothStep(0.15f, 0.6f, turn.Length());
+        bool inside = (new Vector2(x, z) - n.Point.At).Dot(turn) > 0f;
+        // A stretch narrows and thins into its gap along a warped line, so no break cuts square across the strip.
+        float warp = (Noise(x / 40f, z / 40f, _seed + 78) - 0.5f) * 90f;
+        float stretches = SmoothStep(0.2f, 0.5f, Noise((n.Point.Along + warp) / 70f, 0.5f, _seed + 74));
+        // A creek across open ground is marked by its line of trees, so its strip thins but does not break.
+        if (n.Line.Kind == GeneratedLines.LineKind.Creek)
+            stretches = 0.6f + (0.4f * stretches);
+        float reach = _t.RiparianMetres * (inside ? 1f - (0.85f * bend) : 1f + (0.5f * bend)) * (0.6f + (0.8f * Noise(n.Point.Along / 150f, 1.5f, _seed + 75)))
+            * (0.3f + (0.7f * stretches));
+        // The finer octaves read a lattice turned 37 degrees, so the value noise's square cells do not line up into steps.
+        float u = (0.8f * x) - (0.6f * z), v = (0.6f * x) + (0.8f * z);
+        float edge = n.Distance - (0.5f * n.Point.Width) + ((Noise(x / 35f, z / 35f, _seed + 69) - 0.5f) * 36f) + ((Noise(u / 12f, v / 12f, _seed + 79) - 0.5f) * 16f);
+        // Thickets and thin stretches inside it, so seen from afar it reads as no hedge line.
+        float clumps = 0.3f + (0.7f * SmoothStep(0.3f, 0.7f, (0.6f * Noise(x / 28f, z / 28f, _seed + 76)) + (0.4f * Noise(u / 13f, v / 13f, _seed + 81))));
+        return (1f - SmoothStep(reach * 0.4f, reach, edge)) * stretches * clumps;
     }
 
     private static float Hash(int seed, int a, int b, uint salt) => U(Hash(a, b, (uint)seed, salt));
@@ -340,6 +482,9 @@ public sealed class ForestCover
         }
         return o;
     }
+
+    // Whether the grid's seed and profile lay a forest.
+    private static bool Lays(GeneratedWorld.Grid g) => g.Profile.Forest is { SeedShare: > 0 } t && Hash(g.Seed, 0, 0, 77) < t.SeedShare;
 
     // The tree a kept slot holds: species, colour, size and turn.
     private Tree Make(int i, int j, float x, float z, Growth growth, float density)
@@ -418,10 +563,29 @@ public sealed class ForestCover
         float open = SmoothStep(_t.OpenBelow, _t.OpenBelow + _t.EdgeSoft, rise);
         if (open >= 1f)
             return 1f;
-        float lot = (0.75f * Noise(x / _t.WoodlotMetres, z / _t.WoodlotMetres, _seed + 62)) + (0.25f * Noise(x / (_t.WoodlotMetres * 0.3f), z / (_t.WoodlotMetres * 0.3f), _seed + 63));
-        float woodlot = SmoothStep(1f - _t.WoodlotShare, 1f - _t.WoodlotShare + 0.05f, lot);
         // A few lone trees stand anywhere on the open floor.
-        return Math.Max(Math.Max(Math.Max(open, woodlot), Math.Max(Fencerow(x, z), Riparian(x, z))), LoneTrees);
+        return Math.Max(Math.Max(Math.Max(open, Woodlot(_t, _seed, x, z)), Math.Max(Fencerow(x, z), Riparian(x, z))), Math.Max(LoneTrees, Grove(x, z, fray)));
+    }
+
+    // A hideout's grove: woods standing close round its buildings on the open floor, so it hides from above. Its quiet
+    // ground holds clumps of trees and brush, fading out at its edge, none on the strip's line out to the approach.
+    private float Grove(float x, float z, float fray)
+    {
+        float grove = 0f;
+        var p = new Vector2(x, z);
+        for (int k = 0; k < _grid.Camps.Count; k++)
+        {
+            var camp = _grid.Camps[k];
+            if (camp.Strip is not { } strip || camp.Quiet is not { } quiet || !quiet.Bounds.HasPoint(p))
+                continue;
+            float near = camp.Distance(p);
+            grove = Math.Max(grove, 1f - SmoothStep(GroveMetres, GroveMetres + 40f, near + fray));
+            float edge = Math.Min(near, Math.Max(strip.Outside(p, 0f), 0f)), remote = _grid.Profile.Camps.HideoutRemote;
+            float clumps = SmoothStep(0.58f, 0.72f, Noise(x / ScatterMetres, z / ScatterMetres, _seed + 94)) * (0.4f + (0.6f * Noise(x / 17f, z / 17f, _seed + 95)));
+            float line = SmoothStep(20f, 50f, MathF.Abs((p - new Vector2(strip.Middle.X, strip.Middle.Z)).Cross(strip.Along)) - (0.5f * strip.Width));
+            grove = Math.Max(grove, clumps * line * (1f - SmoothStep(remote - 150f, remote, edge)));
+        }
+        return grove;
     }
 
     // Rows of trees along the floor's field edges: fields in the strike's frame, each edge kept on a share. A row wanders
@@ -431,6 +595,12 @@ public sealed class ForestCover
         if (_t.FencerowShare <= 0f)
             return 0f;
         var p = new Vector2(x, z);
+        // Farmland draws its rows along its hedges, and the lattice's none.
+        int quad = Quad(x, z);
+        if (_hedges.TryGetValue(quad, out var hedges))
+            return HedgeRows(hedges, p);
+        if (_grid.PlotsOn(quad % _grid.Quads, quad / _grid.Quads) != null)
+            return 0f;
         float u = p.Dot(_along) + ((Noise(x / 230f, z / 230f, _seed + 64) - 0.5f) * 40f), v = p.Dot(_across) + ((Noise(x / 190f, z / 190f, _seed + 65) - 0.5f) * 30f);
         float fu = u / _t.FencerowAlong, fv = v / _t.FencerowAcross;
         int iu = (int)MathF.Round(fu), iv = (int)MathF.Round(fv);
@@ -441,6 +611,27 @@ public sealed class ForestCover
             best = Math.Max(best, Row(((fv - iv) * _t.FencerowAcross) + Wander(u, iv, 71), u, iv));
         return best;
     }
+
+    // Rows along the farm hedges, on each hedge's line with a little wander, as the lattice's rows fray. The fields either
+    // side clear what strays off the hedge (Clear).
+    private float HedgeRows(GeneratedFarms.Plot[] hedges, Vector2 p)
+    {
+        float best = 0f;
+        foreach (var hedge in hedges)
+        {
+            var q = p - hedge.Middle;
+            float along = q.Dot(hedge.Rows), half = 0.5f * (hedge.Corners[0] - hedge.Corners[2]).Length();
+            if (MathF.Abs(along) > half + 4f)
+                continue;
+            int row = (int)(Hash((int)MathF.Floor(hedge.Middle.X), (int)MathF.Floor(hedge.Middle.Y), _seed, 86) & 0xFFFF);
+            best = Math.Max(best, Row(hedge.Rows.Cross(q) + (0.1f * Wander(along, row, 87)), along, row));
+        }
+        return best;
+    }
+
+    // The mesh quad (qz * quads + qx) a world point lies on, as the farm plots are indexed.
+    private int Quad(float x, float z) =>
+        ((int)MathF.Floor((z - _grid.Centre.Y + _grid.HalfExtent) / GeneratedWorld.MeshMetres) * _grid.Quads) + (int)MathF.Floor((x - _grid.Centre.X + _grid.HalfExtent) / GeneratedWorld.MeshMetres);
 
     // A row's own drift across its line, metres, along its length.
     private float Wander(float along, int row, uint salt) => (Noise(along / 120f, row * 7.3f, _seed + salt) - 0.5f) * 26f;
@@ -454,22 +645,24 @@ public sealed class ForestCover
         return (1f - SmoothStep(width * 0.4f, width, MathF.Abs(across))) * gaps * clumps;
     }
 
-    // The strip of trees along a river or creek, past its bed. It crowds the outside of a bend and leaves the inside's
-    // point bar bare, and it breaks into stretches along the bank.
-    private float Riparian(float x, float z)
+    // Whether `p` lies within a fill's skirt, as wide as GeneratedTrack draws it there, and SkirtMargin past its foot.
+    // A fill is where the formation stands a metre or more over the ground at the skirt's unstretched reach.
+    // Over a viaduct only the end cones carry a skirt.
+    private bool OnFillSkirt(GeneratedRail rail, GeneratedLines.Nearby r, Vector2 p)
     {
-        if (_t.RiparianMetres <= 0f || _grid.Lines is not { } lines || lines.Nearest(x, z, lines.Reach) is not { } n)
-            return 0f;
-        var turn = GeneratedLines.At(n.Line, n.Point.Along + 80f).Direction - GeneratedLines.At(n.Line, n.Point.Along - 80f).Direction;
-        float bend = SmoothStep(0.15f, 0.6f, turn.Length());
-        bool inside = (new Vector2(x, z) - n.Point.At).Dot(turn) > 0f;
-        float reach = _t.RiparianMetres * (inside ? 1f - (0.85f * bend) : 1f + (0.5f * bend)) * (0.6f + (0.8f * Noise(n.Point.Along / 150f, 1.5f, _seed + 75)));
-        float stretches = SmoothStep(0.3f, 0.42f, Noise(n.Point.Along / 70f, 0.5f, _seed + 74));
-        float edge = n.Distance - (0.5f * n.Point.Width);
-        // Thickets and thin stretches inside it, so seen from afar it reads as no hedge line.
-        float clumps = 0.3f + (0.7f * SmoothStep(0.3f, 0.7f, Noise(x / 28f, z / 28f, _seed + 76)));
-        return (1f - SmoothStep(reach * 0.4f, reach, edge + ((Noise(x / 35f, z / 35f, _seed + 69) - 0.5f) * 36f))) * stretches * clumps;
+        float along = r.Point.Along;
+        for (int k = 0; k < rail.Viaducts.Count; k++)
+        {
+            var s = rail.Viaducts[k];
+            if (along > s.From + SetPieceKit.AbutmentBack && along < s.To - SetPieceKit.AbutmentBack)
+                return false;
+        }
+        var across = new Vector2(-r.Point.Direction.Y, r.Point.Direction.X);
+        var side = (p - r.Point.At).Dot(across) < 0f ? -across : across;
+        var edge = r.Point.At + (side * (rail.HalfWidth + GeneratedRail.Skirt));
+        return _grid.HeightAt(edge.X, edge.Y) < r.Point.Water - 1f && r.Distance < rail.SkirtReach(_grid.HeightAt, r.Point.At, r.Point.Water, side) + SkirtMargin;
     }
+
     // 1 where trees may stand, 0 where nothing may, easing over a frayed margin round the soft clearings.
     private float Clear(float x, float z)
     {
@@ -478,11 +671,14 @@ public sealed class ForestCover
         float clear = 1f;
         if (_grid.Lines is { } lines)
         {
-            if (lines.OnBed(x, z) || (lines.Nearest(x, z, lines.Reach) is { } bank && bank.Distance < (0.5f * bank.Point.Width) + _t.BankClear))
+            // The bank's clearance wanders by noise, up to the water's width and at most 20 m. A drawn bed leaves no straight
+            // wall of trunks, and a narrow stream keeps its trees at its banks.
+            if (lines.OnBed(x, z) || (lines.Nearest(x, z, lines.Reach) is { } bank && bank.Distance < (0.5f * bank.Point.Width) + _t.BankClear + (Math.Min(20f, bank.Point.Width) * Noise(x / 23f, z / 23f, _seed + 92))))
                 return 0f;
             if (lines.Rail is { } rail)
             {
-                if (rail.Nearest(x, z, rail.HalfWidth + _t.RailClear) is { } r && !InTunnel(rail, r.Point.Along))
+                if (rail.Nearest(x, z, rail.HalfWidth + Math.Max(_t.RailClear, (GeneratedRail.Skirt * GeneratedRail.SkirtStretch) + SkirtMargin)) is { } r
+                    && !InTunnel(rail, r.Point.Along) && (r.Distance < rail.HalfWidth + _t.RailClear || OnFillSkirt(rail, r, new Vector2(x, z))))
                     return 0f;
                 var p = new Vector2(x, z);
                 float fray = (Noise(x / 40f, z / 40f, _seed + 70) - 0.5f) * 2f * _t.FrayDepth;
@@ -517,12 +713,57 @@ public sealed class ForestCover
             float dx = Math.Max(Math.Max(box.Position.X - x, x - box.End.X), 0f), dz = Math.Max(Math.Max(box.Position.Y - z, z - box.End.Y), 0f);
             clear = Math.Min(clear, SmoothStep(_t.PinClear, _t.PinClear + 30f, MathF.Sqrt((dx * dx) + (dz * dz))));
         }
+        for (int k = 0; k < _grid.CoalTowns.Count; k++)
+        {
+            var town = _grid.CoalTowns[k];
+            if (town.Bounds.HasPoint(new Vector2(x, z)))
+            {
+                float fray = (Noise(x / 40f, z / 40f, _seed + 77) - 0.5f) * 2f * _t.FrayDepth;
+                clear = Math.Min(clear, SmoothStep(town.Clear, town.Clear + 30f, town.Distance(new Vector2(x, z)) + fray));
+            }
+        }
+        // A camp clears its own margin round its buildings, frayed; a landing strip its ends' overruns too.
+        for (int k = 0; k < _grid.Camps.Count; k++)
+        {
+            var camp = _grid.Camps[k];
+            if (camp.Reach.HasPoint(new Vector2(x, z)))
+            {
+                // The fray only widens a clearing, so no trunk stands in a building or on the strip.
+                float fray = MathF.Abs(Noise(x / 30f, z / 30f, _seed + 89) - 0.5f) * 2f * _t.FrayDepth;
+                clear = Math.Min(clear, SmoothStep(camp.Clear, camp.Clear + 12f, camp.Distance(new Vector2(x, z)) - (fray * camp.Clear / (camp.Clear + 10f))));
+                if (camp.Strip is { } strip)
+                {
+                    clear = Math.Min(clear, SmoothStep(StripEdge, StripEdge + 25f, strip.Outside(new Vector2(x, z), camp.Overrun) - fray));
+
+                    // The parking ground and its way onto the strip stay open, so planes taxi out.
+                    clear = Math.Min(clear, SmoothStep(ParkClear, ParkClear + 15f, new Vector2(strip.Parking.X - x, strip.Parking.Z - z).Length() - fray));
+                }
+            }
+        }
+        // No tree in a field, a lane or a yard, a hedge aside; a farmstead's yard clears with a frayed margin.
+        if (_grid.Farms.Count > 0)
+        {
+            if (_grid.PlotsOn(Quad(x, z) % _grid.Quads, Quad(x, z) / _grid.Quads)?.Any(p => p.Crop != GeneratedFarms.Crop.Hedge && p.Holds(x, z)) == true)
+                return 0f;
+            if (_yards.TryGetValue(Quad(x, z), out var yards))
+            {
+                float fray = (Noise(x / 30f, z / 30f, _seed + 88) - 0.5f) * 20f;
+                foreach (var yard in yards)
+                    clear = Math.Min(clear, SmoothStep(YardClear, YardClear + 25f, Math.Max(0f, -yard.Depth(x, z)) + fray));
+            }
+        }
         if (clear <= 0f)
             return 0f;
-        // Rock ground is whole 64 m quads: its edge is wobbled by noise, and trees thin across a margin of it.
-        var (wx, wz) = Wobble(x, z);
-        if (_grid.RockAt(wx, wz))
+        // Rock ground is whole 64 m quads: its edge is wobbled by noise, and trees thin across a margin of it. A rock face
+        // keeps them off the rock it draws, its ledges' benches left to them.
+        var (wx, wz) = _grid.Face == null ? Wobble(x, z) : (x, z);
+        if (_grid.Face?.RockAt(x, z) ?? _grid.RockAt(wx, wz))
             return 0f;
+        if (_grid.Face is { } face && face.RockWithin(x, z, face.Tune.TalusMetres))
+        {
+            // A bench holds a few trees, never a stand, and the upper talus is open scree.
+            clear *= face.Outer(x, z) >= 0f ? BenchKeep : Math.Clamp(2f * (1f - face.TalusShare(x, z)), 0f, 1f);
+        }
         return clear * Mathf.Lerp(1f, _t.RockKeep, SmoothStep(0f, 0.75f, RockMargin(x, z)));
     }
 
@@ -533,13 +774,17 @@ public sealed class ForestCover
     // at a radius the noise varies. A share, not a yes, so the thinning and the canopy surface fade with no quad edge.
     private float RockMargin(float x, float z)
     {
-        var (wx, wz) = Wobble(x, z);
+        var face = _grid.Face;
+        var (wx, wz) = face != null ? (x, z) : Wobble(x, z);
         float m = _t.RockMargin * (0.4f + (1.2f * Noise(x / 70f, z / 70f, _seed + 43)));
+        // A face's own outline is frayed already, so it is read unwobbled, and only where a rock quad is near.
+        if (face != null && !face.RockWithin(x, z, m))
+            return 0f;
         int hits = 0;
         for (int k = 0; k < 8; k++)
         {
-            float a = k * MathF.PI / 4f;
-            hits += _grid.RockAt(wx + (m * MathF.Cos(a)), wz + (m * MathF.Sin(a))) ? 1 : 0;
+            float a = k * MathF.PI / 4f, px = wx + (m * MathF.Cos(a)), pz = wz + (m * MathF.Sin(a));
+            hits += (face != null ? face.Outer(px, pz) >= 0f : _grid.RockAt(px, pz)) ? 1 : 0;
         }
         return hits / 8f;
     }
@@ -681,8 +926,9 @@ public sealed class ForestCover
     public readonly record struct CutOver(int Index, Vector2 Centre, Vector2 Radii, float Heading);
 
     /// <summary>One 3D Scenery word's draw bands in metres. Hero and Mid fade from x to y, zero for none. Stand and Crest
-    /// reach the stand-ins, Thin and Keep thin them, Surface reaches the 8 m and 16 m levels, and Sheet starts the sheet.</summary>
-    public readonly record struct Bands(Vector2 Hero, Vector2 Mid, float Stand, float Crest, float Thin, float Keep, Vector2 Surface, float Sheet);
+    /// reach the stand-ins, Thin and Keep thin them, Surface reaches the 8 m and 16 m levels, and Sheet starts the sheet.
+    /// Dither is the share of the hero and middle bands one tree fades over.</summary>
+    public readonly record struct Bands(Vector2 Hero, Vector2 Mid, float Stand, float Crest, float Thin, float Keep, Vector2 Surface, float Sheet, Vector2 Dither);
 
     /// <summary>A species: palette share, tints, and the model names of each tier, with each middle model's crown width and
     /// height (palette.json's <c>width_m</c>, <c>height_m</c>).</summary>

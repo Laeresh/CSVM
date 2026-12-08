@@ -41,6 +41,27 @@ public static class GeneratedSites
     /// <summary>The longest leg between lane points, metres: <see cref="Clear"/>'s look round a point bounds its legs' ground.</summary>
     public const float MaxLeg = 320f;
 
+    /// <summary>The leg between valley lane points, metres: every other point of a valley line, whose points lie 64 m apart.</summary>
+    public const float ValleyStep = 128f;
+
+    /// <summary>How far round a valley lane point the ground counts toward its height, metres: half a <see cref="ValleyStep"/>.
+    /// With the vertex <see cref="Clear"/> adds it reads 128 m, inside half the narrowest floor and half a gap's floor.</summary>
+    public const float ValleyLook = 64f;
+
+    /// <summary>How far a waypoint patrol's leg may stray from a valley world's lanes, metres. It is half the narrowest
+    /// valley floor (600 m), so a leg near a lane stays over its floor.</summary>
+    public const float LegReach = 300f;
+
+    /// <summary>How far from the valley point nearest a gap a pass's lane starts its curve onto the link, metres. A right-angle
+    /// curve then turns no tighter than 280 m, three times the AI's tightest turn.</summary>
+    public const float PassCurve = 400f;
+
+    /// <summary>Valley points a pass's lane runs on along the floor past its curve, about a kilometre.</summary>
+    public const int PassArm = 8;
+
+    /// <summary>Metres a valley lane's dead end is lifted: a patrol turning back there sank 80 m in the turn.</summary>
+    public const float EndLift = 100f;
+
     /// <summary>How many of a route's leading points run along one lane: a patrol's first wave spawns on them in order.</summary>
     public const int Wave = 3;
 
@@ -59,6 +80,9 @@ public static class GeneratedSites
     /// aft of the gang's moored hull, so the approach clears the mesas.</summary>
     public const float MooringLook = 1000f;
 
+    /// <summary>The metres a ground site keeps off an open rail's earthwork (<see cref="GeneratedRail.Near"/>): a strike target's half footprint and more.</summary>
+    public const float RailClear = 40f;
+
     /// <summary>The least distance between two zeppelins' starts, metres, so a client's hull never stands in the gang's.</summary>
     public const float HullSpacing = 3000f;
 
@@ -72,6 +96,29 @@ public static class GeneratedSites
     /// patrol flies round the town.</summary>
     public const float ElevatorRing = 500f;
 
+    /// <summary>The landmark kinds of a rail's built set pieces: a viaduct at its deck's middle, a tunnel at each portal's face.
+    /// A sortie's own loop is built under a third kind, which names no landmark.</summary>
+    public const string ViaductKind = "viaduct", PortalKind = "portal", LoopKind = "loop";
+
+    /// <summary>TUNE. How far from a sortie's loop the lane point its link leaves may lie, metres.</summary>
+    public const float LoopReach = 3000f;
+
+    /// <summary>TUNE. The radius of the circuit round a set piece, metres. Its 20 legs of about 126 m turn 18 degrees a point.</summary>
+    public const float SetPieceRing = 400f;
+
+    /// <summary>How near a hideout a valley route passes, metres. A hideout keeps about 300 m off its floor's line, and a
+    /// route's points lie a <see cref="ValleyStep"/> apart.</summary>
+    public const float HideoutReach = LegReach + ValleyStep;
+
+    /// <summary>The length of a hideout's own route along its floor, metres, past <see cref="MinRouteMetres"/>.</summary>
+    public const float HideoutRoute = 3300f;
+
+    /// <summary>How far from a set piece's span end its works stand, metres: a tunnel's vent house stands about 100 m off.</summary>
+    public const float WorksReach = 150f;
+
+    /// <summary>The sharpest turn at a valley route's point, degrees. A floor bending more is eased (<see cref="Eased"/>).</summary>
+    public const float ValleyTurn = 30f;
+
     /// <summary>The generated <paramref name="biome"/>'s solve for <paramref name="seed"/>, the same the world build lays,
     /// with <paramref name="contract"/>'s <see cref="PinsFor"/> and a sea along -z when <paramref name="coast"/>.
     /// The contract's saved grid is laid instead where it has one. Its catalogue is <see cref="From"/>. Throws when no
@@ -83,8 +130,8 @@ public static class GeneratedSites
             ?? throw new InvalidOperationException($"no {biome} tile set fits the generated world");
     }
 
-    /// <summary><paramref name="mission"/> with its start, every enemy and every third party raised to at least <see cref="Clear"/> over
-    /// <paramref name="grid"/>'s ground, and every zeppelin over its ground within <see cref="HullLook"/>. The generator's floor is an
+    /// <summary><paramref name="mission"/> with its start, its enemies not taking off and its third parties raised to at least <see cref="Clear"/> over
+    /// <paramref name="grid"/>'s ground. Every zeppelin is raised over its ground within <see cref="HullLook"/>. The generator's floor is an
     /// absolute height, and the desert's hills rise past it. A hunt's navy hull is re-placed off the mooring, over ground of its own.</summary>
     public static MissionSpec Lift(MissionSpec mission, GeneratedWorld.Grid grid)
     {
@@ -95,7 +142,8 @@ public static class GeneratedSites
         return mission with
         {
             PlayerStart = Up(mission.PlayerStart),
-            Enemies = mission.Enemies.Select(e => e with { Position = Up(e.Position) }).ToList(),
+            // A plane taking off stands on its strip.
+            Enemies = mission.Enemies.Select(e => e.TakeOff != null ? e : e with { Position = Up(e.Position) }).ToList(),
             ThirdParties = mission.ThirdParties.Select(e => e with { Position = Up(e.Position) }).ToList(),
             Zeppelin = Hull(mission.Zeppelin),
             Client = Hull(mission.Client),
@@ -149,21 +197,172 @@ public static class GeneratedSites
         var towns = grid.Settlements.Where(s => s.Kind == GeneratedSettlements.Town).ToList();
         var elevators = towns.SelectMany(t => grid.Objects.Where(o => o.Name == ElevatorModel && t.Area.HasPoint(new Vector2(o.Position.X, o.Position.Z))).Take(1))
             .Select(o => new GeneratedWorld.Landmark(ElevatorKind, o.Position, ElevatorRing, 0f));
-        return Build(grid.Paths, new GridProbe(grid), grid.RockAt, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
-            p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls, grid.Landmarks.Concat(elevators).ToList(), grid.Pads,
-            grid.Settlements);
+        // An open rail's earthwork is often too shallow to read as carved or rock, so its formation and cuttings refuse ground sites too.
+        var rail = grid.Profile.Lines.RailRoute == BiomeProfile.LineTune.OpenRoute ? grid.Lines?.Rail : null;
+        bool Refused(float x, float z) => grid.RockAt(x, z) || (rail?.Near(x, z, RailClear) ?? false);
+        // A coal town is a town a strike or a ground defence can name, its circle the box round its buildings and heaps.
+        // A hideout is a pirate base a strike names as the Plains' are, and a lumber camp a town; each circle is round its buildings.
+        var settlements = grid.Settlements.Concat(grid.CoalTowns.Select(t => new GeneratedSettlements.Settlement(GeneratedSettlements.Town, t.Bounds.GetCenter(), t.Bounds, t.Up)))
+            .Concat(grid.Camps.Select(c => new GeneratedSettlements.Settlement(c.Kind == GeneratedCamps.Hideout ? GeneratedSettlements.Base : GeneratedSettlements.Town,
+                c.Bounds.GetCenter(), c.Bounds, c.Front))).ToList();
+        var (valleys, passes) = grid.Profile.ValleyClearance > 0f && grid.ValleyLines.Count > 0 ? ValleyPaths(grid) : (null, null);
+        var marks = grid.Landmarks.Concat(elevators).ToList();
+        if (valleys != null && grid.Lines?.Rail is { } built)
+        {
+            // A valley world's built viaduct and portals are landmarks with circuits, and each one's works a strike's site.
+            marks.AddRange(built.Viaducts.Where(s => s.Pieces != null).Select(s => new GeneratedWorld.Landmark(ViaductKind, (s.Start + s.End) / 2f, SetPieceRing, 0f))
+                .Concat(built.Faces.Select(f => new GeneratedWorld.Landmark(PortalKind, new Vector3(f.At.X, f.Y, f.At.Y), SetPieceRing, 0f))));
+            settlements.AddRange(Works(built, grid.HeightAt));
+        }
+
+        var catalogue = Build(grid.Paths, new GridProbe(grid), Refused, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
+            p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls, marks, grid.Pads,
+            settlements, valleys, grid.Profile.ValleyClearance, passes);
+        var strips = grid.Camps.Where(c => c.Strip != null).ToList();
+        if (strips.Count == 0)
+        {
+            return catalogue;
+        }
+
+        // A hideout's site offers its strip, found again by the middle Build placed it at.
+        return catalogue.WithSettlements(catalogue.Settlements.Select(s => s.Kind == GeneratedSettlements.Base
+            && strips.FirstOrDefault(c => new Vector2(s.Position.X, s.Position.Z).DistanceTo(c.Bounds.GetCenter()) < 1f) is { } camp
+            ? s with { Strip = Departing(grid, camp.Strip!.Value) } : s));
     }
+
+    /// <summary><paramref name="strip"/> turned so its <see cref="GeneratedCamps.Strip.B"/> is the end whose departure the
+    /// ground rises least over. The ground is read every 50 m out to 1,300 m.</summary>
+    public static GeneratedCamps.Strip Departing(GeneratedWorld.Grid grid, GeneratedCamps.Strip strip)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        float Rise(Vector3 end, Vector2 way) => Enumerable.Range(1, 26).Max(k => (grid.HeightAt(end.X + (way.X * k * 50f), end.Z + (way.Y * k * 50f)) - end.Y) / (k * 50f));
+        return Rise(strip.A, -strip.Along) < Rise(strip.B, strip.Along) ? strip with { A = strip.B, B = strip.A } : strip;
+    }
+
+    /// <summary>A ridge-and-valley world's valley lanes: each valley line's floor, a point every <see cref="ValleyStep"/>. Each
+    /// water gap adds a pass, a lane of its own. It runs a valley arm on each side and curves from it onto a link straight
+    /// through the gap. A pass has no junction, so no follower turns harder than its curves.</summary>
+    public static (List<Vector2[]> Floors, List<Vector2[]> Passes) ValleyPaths(GeneratedWorld.Grid grid)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        var floors = grid.ValleyLines.Select(v => v.Floor.Where((_, k) => k % 2 == 0 || k == v.Floor.Count - 1).Select(p => new Vector2(p.X, p.Z)).ToArray()).ToList();
+
+        // Two floors meeting end to end are one line, so the easing reaches the bend where they meet.
+        for (int a = 0; a < floors.Count; a++)
+        {
+            for (int b = a + 1; b < floors.Count; b++)
+            {
+                var (f, g) = (floors[a], floors[b]);
+                var both = f[^1].DistanceTo(g[0]) < 0.5f ? f.Concat(g.Skip(1)) : f[^1].DistanceTo(g[^1]) < 0.5f ? f.Concat(g.Reverse().Skip(1))
+                    : f[0].DistanceTo(g[^1]) < 0.5f ? g.Concat(f.Skip(1)) : f[0].DistanceTo(g[0]) < 0.5f ? g.Reverse().Concat(f.Skip(1)) : null;
+                if (both != null)
+                {
+                    (floors[a], b) = (both.ToArray(), a);
+                    floors.RemoveAt(floors.IndexOf(g));
+                }
+            }
+        }
+
+        floors = floors.Select(Eased).ToList();
+        var passes = new List<Vector2[]>();
+        if (grid.ParallelRidges is not { } field || grid.Lines is not { } lines)
+        {
+            return (floors, passes);
+        }
+
+        foreach (var gap in lines.Gaps)
+        {
+            if (Side(1f) is { } a && Side(-1f) is { } b)
+            {
+                passes.Add(Eased(a.Concat(b.AsEnumerable().Reverse().Skip(1)).ToArray()));
+            }
+
+            // From the arm's far end along the floor, round a curve cut across the corner, then straight to the gap.
+            List<Vector2>? Side(float side)
+            {
+                var mouth = floors.SelectMany((f, l) => f.Select((p, i) => (l, i, p))).Where(m => side * (m.p - gap.At).Dot(field.Across) > 0f)
+                    .Select(m => ((int L, int I, Vector2 P)?)m).MinBy(m => m!.Value.P.DistanceSquaredTo(gap.At));
+                if (mouth is not var (l, i, p))
+                {
+                    return null;
+                }
+
+                var floor = floors[l];
+                int d = floor.Length - 1 - i >= i ? 1 : -1;
+                int bend = i;
+                while (bend + d >= 0 && bend + d < floor.Length && floor[bend].DistanceTo(p) < PassCurve)
+                {
+                    bend += d;
+                }
+
+                int end = Math.Clamp(bend + (d * PassArm), 0, floor.Length - 1);
+                var on = p + ((gap.At - p).Normalized() * MathF.Min(floor[bend].DistanceTo(p), 0.5f * p.DistanceTo(gap.At)));
+                var lane = new List<Vector2>();
+                for (int k = end; k != bend; k -= d)
+                {
+                    lane.Add(floor[k]);
+                }
+
+                // A quadratic curve with the corner as its control point, tangent to the floor and to the link.
+                int n = Math.Max(1, (int)MathF.Ceiling((floor[bend].DistanceTo(p) + on.DistanceTo(p)) / ValleyStep));
+                lane.AddRange(Enumerable.Range(0, n + 1).Select(k => (float)k / n).Select(s => (floor[bend] * (1f - s) * (1f - s)) + (p * 2f * s * (1f - s)) + (on * s * s)));
+                lane.AddRange(Steps(on, gap.At).Skip(1));
+                return lane;
+            }
+        }
+
+        return (floors, passes);
+
+        static IEnumerable<Vector2> Steps(Vector2 from, Vector2 to)
+        {
+            int n = Math.Max(1, (int)MathF.Ceiling(from.DistanceTo(to) / ValleyStep));
+            return Enumerable.Range(0, n + 1).Select(k => from.Lerp(to, (float)k / n));
+        }
+    }
+
+    /// <summary><paramref name="floor"/> with each step longer than <see cref="ValleyStep"/> split evenly, then each point turning more
+    /// than <see cref="ValleyTurn"/> pulled toward its neighbours' middle until none does. The ends stay.</summary>
+    public static Vector2[] Eased(Vector2[] floor)
+    {
+        ArgumentNullException.ThrowIfNull(floor);
+        var p = new List<Vector2>(floor.Take(1));
+        for (int k = 1; k < floor.Length; k++)
+        {
+            int n = Math.Max(1, (int)MathF.Ceiling((floor[k - 1].DistanceTo(floor[k]) / ValleyStep) - 0.01f));
+            p.AddRange(Enumerable.Range(1, n).Select(j => floor[k - 1].Lerp(floor[k], (float)j / n)));
+        }
+
+        // A bound on the rounds, which a sharp bend needs a few dozen of; the release tier asserts the turn over every route.
+        for (int round = 0, eased = 1; eased > 0 && round < 256; round++)
+        {
+            eased = 0;
+            for (int k = 1; k < p.Count - 1; k++)
+            {
+                if (Turn(p[k - 1], p[k], p[k + 1]) > ValleyTurn)
+                {
+                    p[k] = (0.5f * p[k]) + (0.25f * (p[k - 1] + p[k + 1]));
+                    eased++;
+                }
+            }
+        }
+
+        return p.ToArray();
+    }
+
+    /// <summary>The degrees a path turns at <paramref name="b"/> between the legs from <paramref name="a"/> and to <paramref name="c"/>.</summary>
+    public static float Turn(Vector2 a, Vector2 b, Vector2 c) => Mathf.RadToDeg(MathF.Abs((b - a).AngleTo(c - b)));
 
     /// <summary>The routes over <paramref name="area"/> (x, z) joined from <paramref name="paths"/>, and the route points
     /// <paramref name="ground"/> finds flat enough for the largest strike target and <paramref name="rock"/> calls no rock. With
     /// <paramref name="bases"/>, they are points within <see cref="BaseRadius"/> of a base's middle. Each joined point moves by <paramref name="wander"/>'s (x, z)
     /// and lifts by its third value, never under its <see cref="Clear"/> at the <paramref name="clearance"/>. Of <paramref name="hulls"/>, one record per hull node keeps its name, mission and team, placed
-    /// from the routes and the ground alone. It names <paramref name="landmarks"/>, a volcano or an elevator with a route circling it.
-    /// It offers <paramref name="pads"/> (each base a large pad, each landmark's level top a small one) and the towns and pirate bases of <paramref name="settlements"/>.</summary>
+    /// from the tile lanes and the ground alone. It names <paramref name="landmarks"/> with a route circling each, and offers <paramref name="pads"/> and
+    /// <paramref name="settlements"/>' towns and pirate bases. With <paramref name="valleys"/> the routes are joined from those, unmoved, at <paramref name="valleyClearance"/>, each of <paramref name="passes"/> one more.</summary>
     public static SiteCatalogue Build(IReadOnlyList<Vector2[]> paths, IGroundProbe ground, Func<float, float, bool> rock, Rect2 area, float clearance,
         CareerTunes? tunes = null, IReadOnlyList<Rect2>? bases = null, Func<Vector2, Vector3>? wander = null, IEnumerable<ZeppelinSite>? hulls = null,
         IReadOnlyList<GeneratedWorld.Landmark>? landmarks = null, IReadOnlyList<GeneratedWorld.Pad>? pads = null,
-        IReadOnlyList<GeneratedSettlements.Settlement>? settlements = null)
+        IReadOnlyList<GeneratedSettlements.Settlement>? settlements = null, IReadOnlyList<Vector2[]>? valleys = null, float valleyClearance = 0f,
+        IReadOnlyList<Vector2[]>? passes = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(ground);
@@ -171,24 +370,56 @@ public static class GeneratedSites
         tunes ??= CareerTunes.Default;
         var (points, links) = Join(paths);
         var lift = wander == null ? new float[points.Count] : Wander(points, links, wander);
-        var nets = new List<AiNet>();
-        float window = RouteCells * GeneratedWorld.ChunkMetres, step = RouteStepCells * GeneratedWorld.ChunkMetres;
-        for (int bz = 0; (bz * step) + window <= area.Size.Y + 1f; bz++)
+        var nets = Windows(points, links, lift, area, ground, clearance, LaneLook, "gen_lane");
+
+        // A base's candidates ride a net of their own, one point per catalogue spacing cell, so none collapses.
+        bases ??= Array.Empty<Rect2>();
+        var zeppelins = hulls == null ? new List<ZeppelinSite>() : Hulls(nets, hulls, ground, bases, clearance);
+        if (valleys != null)
         {
-            for (int bx = 0; (bx * step) + window <= area.Size.X + 1f; bx++)
+            // The hulls keep their level routes over the ridges: a valley's lanes are lines, and a hull's follower needs loops.
+            var (floor, along) = Join(valleys);
+            nets = Windows(floor, along, new float[floor.Count], area, ground, valleyClearance, ValleyLook, "gen_valley", EndLift);
+            foreach (var pass in passes ?? Array.Empty<Vector2[]>())
             {
-                var box = new Rect2(area.Position.X + (bx * step), area.Position.Y + (bz * step), window, window);
-                if (Route(points, links, lift, box, ground, clearance) is { } route)
+                var (at, on) = Join(new[] { pass });
+                if (Route(at, on, new float[at.Count], area, ground, valleyClearance, ValleyLook, EndLift) is { } route)
                 {
-                    nets.Add(new AiNet { Id = nets.Count, Name = $"gen_lane_{bx}_{bz}", Nodes = route.Nodes, Edges = route.Edges });
+                    nets.Add(new AiNet { Id = nets.Count, Name = $"gen_valley_pass_{nets.Count}", Nodes = route.Nodes, Edges = route.Edges });
+                }
+            }
+
+            // A hideout no route reaches, its floor cut off by a window that kept a longer lane, gets its floor's stretch as a route.
+            foreach (var camp in (settlements ?? Array.Empty<GeneratedSettlements.Settlement>()).Where(s => s.Kind == GeneratedSettlements.Base))
+            {
+                if (nets.Any(n => n.Nodes.Any(p => new Vector2(p.Position.X, p.Position.Z).DistanceTo(camp.Centre) < HideoutReach)))
+                {
+                    continue;
+                }
+
+                var line = valleys.MinBy(f => f.Min(p => p.DistanceTo(camp.Centre)))!;
+                // The stretch grows both ways along the floor inside the area until it is HideoutRoute long.
+                int i = Array.IndexOf(line, line.MinBy(p => p.DistanceTo(camp.Centre))), lo = i, hi = i;
+                for (float length = 0f; length < HideoutRoute;)
+                {
+                    bool down = lo > 0 && area.HasPoint(line[lo - 1]), up = hi < line.Length - 1 && area.HasPoint(line[hi + 1]);
+                    if (!down && !up)
+                    {
+                        break;
+                    }
+
+                    length += down && (!up || i - lo <= hi - i) ? line[lo].DistanceTo(line[--lo]) : line[hi].DistanceTo(line[++hi]);
+                }
+
+                var (at, on) = Join(new[] { line[lo..(hi + 1)] });
+                if (Route(at, on, new float[at.Count], area, ground, valleyClearance, ValleyLook, EndLift) is { } route)
+                {
+                    nets.Add(new AiNet { Id = nets.Count, Name = $"gen_valley_base_{nets.Count}", Nodes = route.Nodes, Edges = route.Edges });
                 }
             }
         }
 
-        // A base's candidates ride a net of their own, one point per catalogue spacing cell, so none collapses.
         int lanes = nets.Count;
-        bases ??= Array.Empty<Rect2>();
-        var zeppelins = hulls == null ? new List<ZeppelinSite>() : Hulls(nets, hulls, ground, bases, clearance);
         const float spacing = SiteCatalogue.CandidateSpacing;
         foreach (var site in bases)
         {
@@ -211,9 +442,12 @@ public static class GeneratedSites
         var named = new List<LandmarkSite>();
         foreach (var mark in landmarks ?? Array.Empty<GeneratedWorld.Landmark>())
         {
-            // Several towns each name an elevator, so each elevator's circuit is numbered; the one volcano's is not.
-            string name = mark.Kind == ElevatorKind ? $"gen_{mark.Kind}_{named.Count(n => n.Kind == ElevatorKind)}" : "gen_" + mark.Kind;
-            var circuit = mark.Kind is GeneratedWorld.VolcanoKind or ElevatorKind && lanes > 0 ? Circuit(nets.Take(lanes).ToList(), mark, ground, clearance, nets.Count, name) : null;
+            // Several towns each name an elevator, and a world may have several portals, so those circuits are numbered; the one volcano's is not.
+            string name = mark.Kind is ElevatorKind or PortalKind ? $"gen_{mark.Kind}_{named.Count(n => n.Kind == mark.Kind)}" : "gen_" + mark.Kind;
+            var circuit = lanes == 0 ? null
+                : mark.Kind is GeneratedWorld.VolcanoKind or ElevatorKind ? Circuit(nets.Take(lanes).ToList(), mark, ground, clearance, nets.Count, name)
+                : mark.Kind is ViaductKind or PortalKind && valleys != null ? Circuit(nets.Take(lanes).ToList(), mark, ground, valleyClearance, nets.Count, name, valley: true)
+                : null;
             if (circuit != null)
             {
                 nets.Add(circuit);
@@ -233,13 +467,13 @@ public static class GeneratedSites
             .ToList();
 
         // A settlement's models stand within its claimed square, so its circle is the square's half diagonal.
-        var towns = (settlements ?? Array.Empty<GeneratedSettlements.Settlement>()).Where(s => s.Kind is GeneratedSettlements.Town or GeneratedSettlements.Base)
+        var towns = (settlements ?? Array.Empty<GeneratedSettlements.Settlement>()).Where(s => s.Kind is GeneratedSettlements.Town or GeneratedSettlements.Base or GeneratedSettlements.Works)
             .Select(s => new SettlementSite(s.Kind, new Vector3(s.Centre.X, ground.Sample(s.Centre.X, s.Centre.Y)?.Height ?? 0f, s.Centre.Y),
                 s.Area.Size.Length() / 2f, Clear(ground, s.Centre.X, s.Centre.Y, clearance)));
 
         float footprint = MissionGenerator.TargetPrefabs.Max(p => GroundPlacer.Footprint(p, tunes));
         bool OnBase(GroundCandidate c) => bases.Count == 0 || bases.Any(b => new Vector2(c.X, c.Z).DistanceTo(b.GetCenter()) <= BaseRadius);
-        return SiteCatalogue.Build(nets, Array.Empty<SpawnPoint>(), zeppelins)
+        var catalogue = SiteCatalogue.Build(nets, Array.Empty<SpawnPoint>(), zeppelins)
             .WithGround(c => OnBase(c) && !rock(c.X, c.Z) && GroundPlacer.Fits(c.X, c.Z, footprint, ground, tunes) != null)
             .WithLandmarks(named)
             .WithPads(offered)
@@ -247,6 +481,18 @@ public static class GeneratedSites
             // A rescue lands on a pad whose ground holds a pickup's run.
             .WithPickups(offered.Select(p => Pickup.HeadingFor(p.Position, ground, tunes) is { } heading
                 ? new PickupSite(p.Position with { Y = p.Altitude }, heading) : (PickupSite?)null).OfType<PickupSite>());
+
+        // A sortie's own loop is built as a set piece's circuit is, round its target and joined to the nearest lane.
+        var joined = nets.Take(lanes).ToList();
+        float height = valleys != null ? valleyClearance : clearance;
+        int id = nets.Count;
+        // A loop that would fly higher than every lane, over a ridge from the nearest valley, is not built.
+        float top = joined.Count == 0 ? 0f : joined.Max(n => n.Nodes.Max(p => p.Position.Y));
+        RouteSite? Loop(Vector3 at, string name) => joined.Count == 0 ? null : SiteCatalogue.Build(
+            new[] { Circuit(joined, new GeneratedWorld.Landmark(LoopKind, at, SetPieceRing, 0f), ground, height, id, name, valley: true, lowLink: true) },
+            Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()).Routes[0] is { } loop && loop.Points.Max(p => p.Y) <= top ? loop : null;
+        catalogue = catalogue.WithLoop(Loop);
+        return valleys == null ? catalogue : catalogue.WithLegReach(LegReach);
     }
 
     /// <summary>The path pieces joined into one network, with a point per distinct position to half a metre.
@@ -345,30 +591,63 @@ public static class GeneratedSites
         return placed;
     }
 
-    // The lane route passing nearest the landmark, joined to a ring round the landmark's foot, so a patrol on it flies past.
+    // The lane route passing nearest the ring, joined to a ring round the landmark's foot, so a patrol on it flies past.
     // Ring and link legs stay within MaxLeg and each point clears its own ground, as a lane's do. The lane's points lead.
-    private static AiNet Circuit(List<AiNet> lanes, GeneratedWorld.Landmark mark, IGroundProbe ground, float clearance, int id, string name)
+    // A valley circuit's legs keep to ValleyStep at the valley look and are graded as a lane's. Its ring, round
+    // the landmark or over it, is the one whose highest point flies lowest. So it keeps off the ridges where it can.
+    private static AiNet Circuit(List<AiNet> lanes, GeneratedWorld.Landmark mark, IGroundProbe ground, float clearance, int id, string name, bool valley = false, bool lowLink = false)
     {
         var middle = new Vector2(mark.Position.X, mark.Position.Z);
-        float Flat(Vector3 p) => new Vector2(p.X, p.Z).DistanceTo(middle);
+        float look = valley ? ValleyLook : LaneLook, step = valley ? ValleyStep : MaxLeg, radius = mark.Radius;
+        int Count(float r) => Math.Max(8, (int)MathF.Ceiling(Mathf.Tau * r / step));
+        if (valley)
+        {
+            // Rings of the full and three quarters radius, round the foot or passing over it on eight sides.
+            var foot = middle;
+            float Top(Vector2 c, float r) => Enumerable.Range(0, Count(r)).Max(k => Clear(ground, c.X + (r * MathF.Sin(Mathf.Tau * k / Count(r))), c.Y + (r * MathF.Cos(Mathf.Tau * k / Count(r))), clearance, look));
+            (middle, radius) = new[] { radius, 0.75f * radius }.SelectMany(r => Enumerable.Range(-1, 9)
+                .Select(j => (j < 0 ? foot : foot + (new Vector2(MathF.Sin(Mathf.Tau * j / 8), MathF.Cos(Mathf.Tau * j / 8)) * r), r))).MinBy(c => Top(c.Item1, c.r));
+        }
+
+        int count = Count(radius); float Flat(Vector3 p) => new Vector2(p.X, p.Z).DistanceTo(middle);
         var lane = lanes.MinBy(n => n.Nodes.Min(p => Flat(p.Position)))!;
+        int? pick = null;
+        if (lowLink)
+        {
+            // A sortie's loop links from the lane point within LoopReach whose link flies lowest. So the link keeps off the spurs.
+            float Over(Vector2 a)
+            {
+                var b = middle + ((a - middle).Normalized() * radius);
+                int n = Math.Max(1, (int)MathF.Ceiling(a.DistanceTo(b) / step));
+                return Enumerable.Range(0, n + 1).Select(k => a.Lerp(b, (float)k / n)).Max(q => Clear(ground, q.X, q.Y, clearance, look));
+            }
+
+            var best = lanes.SelectMany(n => Enumerable.Range(0, n.Nodes.Count).Where(i => n.Edges.Count(e => e.A == i || e.B == i) > 1 && Flat(n.Nodes[i].Position) < LoopReach)
+                .Select(i => (Net: n, Node: i, At: new Vector2(n.Nodes[i].Position.X, n.Nodes[i].Position.Z))))
+                .Select(c => (c.Net, c.Node, Top: Over(c.At), Length: c.At.DistanceTo(middle))).OrderBy(c => c.Top).ThenBy(c => c.Length).FirstOrDefault();
+            if (best.Net != null)
+            {
+                (lane, pick) = (best.Net, best.Node);
+            }
+        }
+
         var nodes = new List<AiNetNode>(lane.Nodes);
         var edges = new List<(int A, int B)>(lane.Edges);
-        AiNetNode At(Vector2 p) => new(new Vector3(p.X, Clear(ground, p.X, p.Y, clearance), p.Y), Array.Empty<float>());
-
-        int first = nodes.Count, count = Math.Max(8, (int)MathF.Ceiling(Mathf.Tau * mark.Radius / MaxLeg));
+        AiNetNode At(Vector2 p) => new(new Vector3(p.X, Clear(ground, p.X, p.Y, clearance, look), p.Y), Array.Empty<float>());
+        int first = nodes.Count;
         for (int k = 0; k < count; k++)
         {
             float a = Mathf.Tau * k / count;
-            nodes.Add(At(middle + (new Vector2(MathF.Sin(a), MathF.Cos(a)) * mark.Radius)));
+            nodes.Add(At(middle + (new Vector2(MathF.Sin(a), MathF.Cos(a)) * radius)));
             edges.Add((first + k, first + ((k + 1) % count)));
         }
 
-        int from = Enumerable.Range(0, first).MinBy(i => Flat(nodes[i].Position));
+        // A valley lane's link leaves a point the lane runs through, so no dead end turns onto it.
+        int from = pick ?? Enumerable.Range(0, first).Where(i => !valley || edges.Count(e => e.A == i || e.B == i) > 1).MinBy(i => Flat(nodes[i].Position));
         int to = Enumerable.Range(first, count).MinBy(i => nodes[i].Position.DistanceTo(nodes[from].Position));
         var a0 = new Vector2(nodes[from].Position.X, nodes[from].Position.Z);
         var b0 = new Vector2(nodes[to].Position.X, nodes[to].Position.Z);
-        int legs = Math.Max(1, (int)MathF.Ceiling(a0.DistanceTo(b0) / MaxLeg)), last = from;
+        int legs = Math.Max(1, (int)MathF.Ceiling(a0.DistanceTo(b0) / step)), last = from;
         for (int k = 1; k < legs; k++)
         {
             nodes.Add(At(a0.Lerp(b0, (float)k / legs)));
@@ -377,7 +656,59 @@ public static class GeneratedSites
         }
 
         edges.Add((last, to));
+        if (valley)
+        {
+            var height = nodes.Select(n => n.Position.Y).ToArray();
+            Grade(height, edges, k => new Vector2(nodes[k].Position.X, nodes[k].Position.Z));
+            nodes = nodes.Select((n, k) => n with { Position = n.Position with { Y = height[k] } }).ToList();
+
+            // The ring's points lead, so a patrol's first wave starts on the ring and flies round the landmark.
+            var order = Enumerable.Range(first, count).Concat(Enumerable.Range(0, first)).Concat(Enumerable.Range(first + count, nodes.Count - first - count)).ToList();
+            var at = new int[nodes.Count];
+            for (int k = 0; k < order.Count; k++)
+            {
+                at[order[k]] = k;
+            }
+
+            nodes = order.Select(k => nodes[k]).ToList();
+            edges = edges.Select(e => (at[e.A], at[e.B])).ToList();
+        }
+
         return new AiNet { Id = id, Name = name, Nodes = nodes, Edges = edges };
+    }
+
+    // Raises points so no climb along an edge is steeper than LaneGrade, the run read between the points' (x, z).
+    private static void Grade(float[] height, IReadOnlyList<(int A, int B)> edges, Func<int, Vector2> at)
+    {
+        for (bool raised = true; raised;)
+        {
+            raised = false;
+            foreach (var (a, b) in edges)
+            {
+                float run = at(a).DistanceTo(at(b)) * LaneGrade;
+                if (height[a] < height[b] - run - 0.01f || height[b] < height[a] - run - 0.01f)
+                {
+                    (height[a], height[b]) = (MathF.Max(height[a], height[b] - run), MathF.Max(height[b], height[a] - run));
+                    raised = true;
+                }
+            }
+        }
+    }
+
+    // Each built set piece's works as a site a strike names: the destructible pieces within WorksReach of a span's ends.
+    // Its area is the box round their reach.
+    private static IEnumerable<GeneratedSettlements.Settlement> Works(GeneratedRail rail, Func<float, float, float> ground)
+    {
+        var works = rail.ViaductModels(ground).Concat(rail.TunnelModels(ground)).Where(o => !GeneratedModels.Stands(o.Name)).ToList();
+        foreach (var s in rail.Viaducts.Concat(rail.Tunnels).Where(s => s.Pieces != null))
+        {
+            var near = works.Where(o => new[] { s.Start, s.End }.Any(e => new Vector2(o.Position.X - e.X, o.Position.Z - e.Z).Length() < WorksReach)).ToList();
+            if (near.Count > 0)
+            {
+                var box = near.Select(o => new Rect2(o.Position.X, o.Position.Z, 0f, 0f).Grow(o.Radius)).Aggregate((a, b) => a.Merge(b));
+                yield return new GeneratedSettlements.Settlement(GeneratedSettlements.Works, box.GetCenter(), box, Vector2.Zero);
+            }
+        }
     }
 
     // Moves every point by the wander at its own position, so welded ports stay one point, and returns each point's
@@ -415,10 +746,31 @@ public static class GeneratedSites
         return home.Select(p => wander(p).Z).ToArray();
     }
 
+    // A route per RouteCells window of the area, each window RouteStepCells on from the last, named by its place.
+    private static List<AiNet> Windows(List<Vector2> points, List<HashSet<int>> links, float[] lift, Rect2 area, IGroundProbe ground, float clearance, float look, string name,
+        float endLift = 0f)
+    {
+        var nets = new List<AiNet>();
+        float window = RouteCells * GeneratedWorld.ChunkMetres, step = RouteStepCells * GeneratedWorld.ChunkMetres;
+        for (int bz = 0; (bz * step) + window <= area.Size.Y + 1f; bz++)
+        {
+            for (int bx = 0; (bx * step) + window <= area.Size.X + 1f; bx++)
+            {
+                var box = new Rect2(area.Position.X + (bx * step), area.Position.Y + (bz * step), window, window);
+                if (Route(points, links, lift, box, ground, clearance, look, endLift) is { } route)
+                {
+                    nets.Add(new AiNet { Id = nets.Count, Name = $"{name}_{bx}_{bz}", Nodes = route.Nodes, Edges = route.Edges });
+                }
+            }
+        }
+
+        return nets;
+    }
+
     // One route over a window: the longest connected part of the lanes inside it, its dead ends pruned when the loops
     // left are long enough. Its points run junctions first, nearest the middle first, then Lead walks the leading ones along a lane.
     private static (List<AiNetNode> Nodes, List<(int A, int B)> Edges)? Route(List<Vector2> points, List<HashSet<int>> links, float[] lift, Rect2 box, IGroundProbe ground,
-        float clearance)
+        float clearance, float look, float endLift = 0f)
     {
         bool Inside(int i) => points[i].X > box.Position.X && points[i].X < box.End.X && points[i].Y > box.Position.Y && points[i].Y < box.End.Y;
         float Length(HashSet<int> set) => set.Sum(i => links[i].Where(n => n > i && set.Contains(n)).Sum(n => points[i].DistanceTo(points[n])));
@@ -465,20 +817,9 @@ public static class GeneratedSites
 
         // Each point clears its own ground, plus its wander's lift when upward. Then it is raised so no climb to a
         // neighbour is steeper than LaneGrade.
-        var height = order.Select(i => Clear(ground, points[i].X, points[i].Y, clearance) + MathF.Max(lift[i], 0f)).ToArray();
-        for (bool raised = true; raised;)
-        {
-            raised = false;
-            foreach (var (a, b) in edges)
-            {
-                float run = points[order[a]].DistanceTo(points[order[b]]) * LaneGrade;
-                if (height[a] < height[b] - run - 0.01f || height[b] < height[a] - run - 0.01f)
-                {
-                    (height[a], height[b]) = (MathF.Max(height[a], height[b] - run), MathF.Max(height[b], height[a] - run));
-                    raised = true;
-                }
-            }
-        }
+        var height = order.Select((i, k) => Clear(ground, points[i].X, points[i].Y, clearance, look) + MathF.Max(lift[i], 0f)
+            + (edges.Count(e => e.Item1 == k || e.Item2 == k) == 1 ? endLift : 0f)).ToArray();
+        Grade(height, edges, k => points[order[k]]);
         return (order.Select((i, k) => new AiNetNode(new Vector3(points[i].X, height[k], points[i].Y), Array.Empty<float>())).ToList(), edges);
     }
 

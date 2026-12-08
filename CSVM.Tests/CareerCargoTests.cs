@@ -62,6 +62,26 @@ public class CareerCargoTests
         Assert.All(CareerPorts.All, p => Assert.All(p.Cheap!, k => Assert.Contains(CareerPorts.All, q => q != p && q.Dear?.Contains(k) == true)));
     }
 
+    // A save names a crate's kind, and a captured hull draws over the enum's count, so kinds are only ever appended.
+    [Fact]
+    public void TheGoodsKinds_KeepTheirPlaces_CoalAppendedLast()
+    {
+        Assert.Equal(
+            new[] { "Fuel", "Munitions", "MachineParts", "Liquor", "Medicine", "Valuables", "Grain", "Cattle", "Helium", "Coal" },
+            System.Enum.GetValues<GoodsKind>().Select(k => k.ToString()));
+        Assert.Equal(9, (int)GoodsKind.Coal);
+    }
+
+    // G19: Bluefield's coal is cheap at the pithead and dear in Manhattan, the region's city.
+    [Fact]
+    public void Coal_IsCheapAtBluefield_AndDearAtManhattan()
+    {
+        var tunes = CareerTunes.Default;
+        Assert.Equal(new[] { "bluefield" }, CareerPorts.All.Where(p => p.Cheap?.Contains(GoodsKind.Coal) == true).Select(p => p.Id));
+        Assert.Equal(new[] { "manhattan" }, CareerPorts.All.Where(p => p.Dear?.Contains(GoodsKind.Coal) == true).Select(p => p.Id));
+        Assert.True(Cargo.PortPrice(GoodsKind.Coal, CareerPorts.Of("bluefield")!, tunes) < Cargo.PortPrice(GoodsKind.Coal, CareerPorts.Of("manhattan")!, tunes));
+    }
+
     [Fact]
     public void EachPortsGoods_ReadFromTheTable()
     {

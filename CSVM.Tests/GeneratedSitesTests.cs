@@ -77,7 +77,8 @@ public class GeneratedSitesTests
         {
             var patrol = CareerSorties.Generate(Chapter, new Contract(0, JobType.Patrol, EmployerKind.Broker, 3, 0, 0, 0, seed), catalogue, 1);
             Assert.NotNull(patrol);
-            Assert.Contains(catalogue.Routes, r => r.Net == patrol!.Route);
+            // A generated world's patrol flies a loop of its own, joined to the lanes (MissionGenerator.WithLoop).
+            Assert.Contains(catalogue.Routes.Append(patrol!.Loop).OfType<RouteSite>(), r => r.Net == patrol.Route);
 
             foreach (var (job, threat) in new[] { (JobType.Strike, 2), (JobType.Strike, 3), (JobType.GroundDefence, 2), (JobType.GroundDefence, 3) })
             {
@@ -89,6 +90,35 @@ public class GeneratedSitesTests
                 Assert.Null(sortie.Zeppelin);
             }
         }
+    }
+
+    /// <summary>G18: with valley lanes the routes are those lanes, unmoved, at the valley clearance over their own ground. A
+    /// waypoint leg must keep near them. The hulls still fly the tile lanes, placed as without valleys.</summary>
+    [Fact]
+    public void ValleyLanesAreTheRoutesAndHoldTheLegs()
+    {
+        // Two valleys along x over the flat west, 2 km apart, joined at their 17th points by a link along z at x = -2300.
+        Vector2[] Line(Vector2 a, Vector2 b) => Enumerable.Range(0, 33).Select(i => a.Lerp(b, i / 32f)).ToArray();
+        var valleys = new[]
+        {
+            Line(new Vector2(-4000f, -1000f), new Vector2(-600f, -1000f)),
+            Line(new Vector2(-4000f, 1000f), new Vector2(-600f, 1000f)),
+            Line(new Vector2(-2300f, -1000f), new Vector2(-2300f, 1000f)),
+        };
+        var plain = GeneratedSites.Build(Lanes, new Ground(), Rock, Area, LaneClearance, hulls: Borrowed);
+        var valley = GeneratedSites.Build(Lanes, new Ground(), Rock, Area, LaneClearance, hulls: Borrowed, valleys: valleys, valleyClearance: 120f);
+
+        Assert.NotEmpty(valley.Routes);
+        Assert.All(valley.Routes, r => Assert.StartsWith("gen_valley_", r.Net, StringComparison.Ordinal));
+        Assert.All(valley.Routes.SelectMany(r => r.Points), p => Assert.True(p.Y > 219.99f && p.Y < 220.01f + GeneratedSites.EndLift && (MathF.Abs(MathF.Abs(p.Z) - 1000f) < 0.01f || MathF.Abs(p.X + 2300f) < 0.01f), $"{p} off its valley"));
+        Assert.Contains(valley.Routes.SelectMany(r => r.Points), p => MathF.Abs(p.Y - 220f - GeneratedSites.EndLift) < 0.01f);
+        Assert.NotEmpty(plain.Zeppelins);
+        Assert.Equal(plain.Zeppelins.SelectMany(z => z.Route!.Points.Prepend(z.Position)), valley.Zeppelins.SelectMany(z => z.Route!.Points.Prepend(z.Position)));
+        Assert.Null(plain.LegReach);
+        Assert.True(plain.Follows(new Vector3(-3500f, 0f, -1000f), new Vector3(-1000f, 0f, 1000f)));
+        Assert.True(valley.Follows(new Vector3(-3500f, 0f, -1000f), new Vector3(-1000f, 0f, -1000f)), "a leg down a valley");
+        Assert.True(valley.Follows(new Vector3(-2300f, 0f, -1000f), new Vector3(-2300f, 0f, 1000f)), "a leg along the link");
+        Assert.False(valley.Follows(new Vector3(-3500f, 0f, -1000f), new Vector3(-1000f, 0f, 1000f)), "a leg across the ridge between");
     }
 
     /// <summary>The desert's catalogue lies in the solved middle, inside the repeated border, and

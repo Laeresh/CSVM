@@ -28,8 +28,9 @@ public readonly record struct PadSite(GeneratedWorld.PadSize Size, Vector3 Posit
 
 /// <summary>A settlement on a generated world a strike or a ground defence can name: a grain town or a pirate base
 /// (<see cref="GeneratedSettlements.Town"/>, <see cref="GeneratedSettlements.Base"/>). It has its middle on the ground, the
-/// radius its models stand within, and the height a flight clears it at.</summary>
-public readonly record struct SettlementSite(string Kind, Vector3 Position, float Radius, float Altitude);
+/// radius its models stand within, and the height a flight clears it at. A site with a landing strip offers it as
+/// <paramref name="Strip"/>, its <see cref="GeneratedCamps.Strip.B"/> the end its planes take off toward.</summary>
+public readonly record struct SettlementSite(string Kind, Vector3 Position, float Radius, float Altitude, GeneratedCamps.Strip? Strip = null);
 
 /// <summary>Where a rescue's pickup can land: the site at the height a flight clears it. Its ground holds a run on the
 /// heading (<see cref="Pickup.HeadingFor"/>).</summary>
@@ -72,10 +73,16 @@ public sealed class SiteCatalogue
     /// start 1.6 m apart at the terminal tower.</summary>
     public const float BerthMetres = 10f;
 
+    // A leg is sampled this often, metres, against the lanes it must follow.
+    private const float LegSample = 100f;
+
+    private (Vector2 A, Vector2 B)[]? _lanes;
+
     private SiteCatalogue(IReadOnlyList<RouteSite> routes, IReadOnlyList<GroundCandidate> candidates, IReadOnlyList<SpawnPoint> spawns, IReadOnlyList<ZeppelinSite> zeppelins,
         IReadOnlyList<LandmarkSite>? landmarks = null, IReadOnlyList<PadSite>? pads = null, IReadOnlyList<SettlementSite>? settlements = null,
-        IReadOnlyList<PickupSite>? pickups = null)
+        IReadOnlyList<PickupSite>? pickups = null, float? legReach = null)
     {
+        LegReach = legReach;
         Routes = routes;
         GroundCandidates = candidates;
         Spawns = spawns;
@@ -110,6 +117,14 @@ public sealed class SiteCatalogue
 
     /// <summary>A generated world's towns and pirate bases, in the order the world laid them; empty on a chapter's world.</summary>
     public IReadOnlyList<SettlementSite> Settlements { get; }
+
+    /// <summary>How far a waypoint patrol's leg may stray from the routes' lanes, metres (<see cref="Follows"/>): a valley world's,
+    /// so its legs run down the valleys. Null where a leg flies straight anywhere.</summary>
+    public float? LegReach { get; }
+
+    /// <summary>A generated world's loop builder: a loop round a point, named, joined to the nearest route, or null where
+    /// none joins. Null on a chapter's world (<see cref="MissionGenerator.WithLoop"/>).</summary>
+    public Func<Vector3, string, RouteSite?>? Loop { get; private init; }
 
     /// <summary>Where a rescue's pickup can land, each screened for its run; empty where none was measured.</summary>
     public IReadOnlyList<PickupSite> Pickups { get; }
@@ -208,23 +223,55 @@ public sealed class SiteCatalogue
 
     /// <summary>This catalogue with only the ground candidates <paramref name="keep"/> accepts.</summary>
     public SiteCatalogue WithGround(Func<GroundCandidate, bool> keep) =>
-        new(Routes, GroundCandidates.Where(keep).ToList(), Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups);
+        new(Routes, GroundCandidates.Where(keep).ToList(), Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups, LegReach) { Loop = Loop };
 
     /// <summary>This catalogue naming <paramref name="landmarks"/>.</summary>
     public SiteCatalogue WithLandmarks(IEnumerable<LandmarkSite> landmarks) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, landmarks.ToList(), Pads, Settlements, Pickups);
+        new(Routes, GroundCandidates, Spawns, Zeppelins, landmarks.ToList(), Pads, Settlements, Pickups, LegReach) { Loop = Loop };
 
     /// <summary>This catalogue offering <paramref name="pads"/>.</summary>
     public SiteCatalogue WithPads(IEnumerable<PadSite> pads) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, pads.ToList(), Settlements, Pickups);
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, pads.ToList(), Settlements, Pickups, LegReach) { Loop = Loop };
 
     /// <summary>This catalogue offering <paramref name="settlements"/>.</summary>
     public SiteCatalogue WithSettlements(IEnumerable<SettlementSite> settlements) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, settlements.ToList(), Pickups);
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, settlements.ToList(), Pickups, LegReach) { Loop = Loop };
 
     /// <summary>This catalogue offering <paramref name="pickups"/>.</summary>
     public SiteCatalogue WithPickups(IEnumerable<PickupSite> pickups) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, pickups.ToList());
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, pickups.ToList(), LegReach) { Loop = Loop };
+
+    /// <summary>This catalogue building each sortie's own loop with <paramref name="loop"/>.</summary>
+    public SiteCatalogue WithLoop(Func<Vector3, string, RouteSite?> loop) =>
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups, LegReach) { Loop = loop };
+
+    /// <summary>This catalogue with its waypoint legs held within <paramref name="metres"/> of its lanes.</summary>
+    public SiteCatalogue WithLegReach(float metres) =>
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups, metres) { Loop = Loop };
+
+    /// <summary>Whether a straight leg from <paramref name="from"/> to <paramref name="to"/> stays within <see cref="LegReach"/> of
+    /// some route's lane, read every 100 m on the ground plane. Always where there is no reach.</summary>
+    public bool Follows(Vector3 from, Vector3 to)
+    {
+        if (LegReach is not { } reach)
+        {
+            return true;
+        }
+
+        _lanes ??= Routes.SelectMany(r => r.Edges.Select(e => (new Vector2(r.Points[e.A].X, r.Points[e.A].Z), new Vector2(r.Points[e.B].X, r.Points[e.B].Z)))).Distinct().ToArray();
+        var (a, b) = (new Vector2(from.X, from.Z), new Vector2(to.X, to.Z));
+        int n = Math.Max(1, (int)MathF.Ceiling(a.DistanceTo(b) / LegSample));
+        for (int k = 0; k <= n; k++)
+        {
+            var p = a.Lerp(b, (float)k / n);
+            if (!_lanes.Any(l => Off(p, l.A, l.B) <= reach))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private static ZeppelinSite? MooringOf(IReadOnlyList<ZeppelinSite> zeppelins, IReadOnlyList<SpawnPoint> spawns)
     {
@@ -260,4 +307,12 @@ public sealed class SiteCatalogue
     }
 
     private static float Flat(Vector3 a, Vector3 b) => ((a.X - b.X) * (a.X - b.X)) + ((a.Z - b.Z) * (a.Z - b.Z));
+
+    // The distance from p to the segment a-b.
+    private static float Off(Vector2 p, Vector2 a, Vector2 b)
+    {
+        var ab = b - a;
+        float len = ab.LengthSquared();
+        return p.DistanceTo(len > 0f ? a + (ab * Math.Clamp((p - a).Dot(ab) / len, 0f, 1f)) : a);
+    }
 }

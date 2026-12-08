@@ -227,6 +227,9 @@ public sealed partial class GeneratedWater : Node3D
             // A wide reach holds a mid-channel bar, an island where it rises clear.
             float island = river && !p[k].Gap ? Mathf.SmoothStep(1.08f, 1.3f, p[k].Width / plain) * Mathf.SmoothStep(0.5f, 0.62f, grid.Fbm(p[k].Along, (line.Id * 911f) + 5f, 500f, 82, 2)) * (1f - rapid[k]) * (1f - bendShare) : 0f;
             var ledge = ledges.Count == 0 ? (Along: 1e5f, Skew: 0f, Chute: 0f) : ledges.MinBy(l => MathF.Abs(p[k].Along - l.Along));
+            // Down a slope the ground mesh is too coarse for a creek's few metres of channel and stands over its level. So a
+            // creek's water lies on the ground at its middle where that is higher.
+            float surface = Math.Max(p[k].Water, grid.HeightAt(p[k].At.X, p[k].At.Y) + 0.15f);
             for (int c = 0; c <= cols; c++)
             {
                 float o = -reach + (2f * reach * c / cols);
@@ -239,7 +242,7 @@ public sealed partial class GeneratedWater : Node3D
                 depth -= island * deepest * 1.8f * (1f - Mathf.SmoothStep(0.06f * hw, 0.32f * hw, MathF.Abs(o)));
                 var at = p[k].At + (o * side);
                 var sky = new Vector4(horizon[k].X, horizon[k].Y, p[k].Along - ledge.Along - (ledge.Skew * o), (o / Math.Max(hw, 1f)) - ledge.Chute);
-                var v = new Vertex(new Vector3(at.X, p[k].Water, at.Y), new Vector3(dir[k].X, 0f, dir[k].Y), new Vector2(tau[k], o), new Vector2(depth, e),
+                var v = new Vertex(new Vector3(at.X, river ? p[k].Water : surface, at.Y), new Vector3(dir[k].X, 0f, dir[k].Y), new Vector2(tau[k], o), new Vector2(depth, e),
                     new Color(rapid[k], speed[k] / 4f, Riffle(k), river ? 0f : 0.5f), sky);
                 if (c == 0)
                     rows[k] = pool.Count;
@@ -382,7 +385,18 @@ void fragment() {{
     float trail = smoothstep(0.9, 0.98, f1.r) * rapid * (1.0 - churned) * 0.8;
     float foam = max(onrapid * churned * broken, trail) * (1.0 - tongue) * (1.0 - eddy) * smoothstep(0.0, 0.3, depth);
     foam = max(foam, smoothstep(0.55, 0.85, texture(foam_tex, q2 * 2.0).g) * riffle * 0.5 * smoothstep(0.0, 0.25, depth));
-    col = mix(col, col * 0.6, max(tongue, eddy) * onrapid);" + (rich ? $@"
+    // A creek is a few metres wide. From far its white water, glints and sheen would rule a pale line across the ground,
+    // so there it reads as dark water.
+    float eye_metres = distance(v_world, CAMERA_POSITION_WORLD);
+    float far_creek = creek * smoothstep(300.0, 1200.0, eye_metres);
+    foam *= 1.0 - 0.8 * far_creek;
+    alpha = max(alpha, far_creek * smoothstep(-0.3, 0.1, depth));
+    col = mix(col, col * 0.6, max(tongue, eddy) * onrapid);
+    // The sun's path lies within a few degrees of its bearing from the eye. A high sun has no bearing to keep to.
+    float sun_path = smoothstep(0.985, 0.999, dot(normalize(v_world.xz - CAMERA_POSITION_WORLD.xz), normalize(csky_sun_dir.xz + vec2(1e-5))) + 2.0 * smoothstep(0.5, 0.9, csky_sun_dir.y))
+        * (1.0 - creek * smoothstep(150.0, 600.0, eye_metres));
+    // The facets keep their contrast three mip levels further out, so the far band is sparkles and not a sheen.
+    float facet = texture(foam_tex, q1 * vec2(0.5, 1.0), -3.0).g;" + (rich ? $@"
     // Rocks break the surface along each ledge outside its chute, few elsewhere; white water piles round each one.
     float ledge_rock = (1.0 - smoothstep(2.0, 9.0, abs(below))) * step(0.28, chute);
     float keep = 0.06 * (f1.r - 0.5) + 0.1 * ledge_rock - 0.075 - (1.0 - onrapid) - step(edge, 1.5) - creek;
@@ -414,15 +428,16 @@ void fragment() {{
     refl *= mix(0.55, 1.0, smoothstep(0.0, 15.0, edge));
     col = mix(col, vec3(0.08, 0.075, 0.065), rock);
     alpha = max(alpha, rock);
-    EMISSION = refl * fres * (1.0 - foam) * (1.0 - rock);
-    alpha = max(alpha, fres * smoothstep(-0.3, 0.1, depth));
-    ROUGHNESS = mix(mix(0.03, 0.14, wind), 0.7, max(foam, rock));
+    EMISSION = refl * fres * (1.0 - foam) * (1.0 - rock) * (1.0 - 0.8 * far_creek);
+    alpha = max(alpha, fres * (1.0 - far_creek) * smoothstep(-0.3, 0.1, depth));
+    // The sun glints off the ripples' facets in a band toward it; the water beside the band keeps its colour.
+    ROUGHNESS = mix(mix(0.9, 0.32, sun_path * smoothstep(0.53, 0.6, facet)), 0.7, max(foam, rock));
     SPECULAR = {F(SceneBuilder.WaterSpecular)};" : $@"
     col *= mix(0.85, 1.15, f1.g);
-    // Rough enough that flat water spreads the sun's highlight instead of drawing a disc.
-    ROUGHNESS = mix(0.5, 0.8, foam);
+    // The same broken band without a normal map: the flow picture's cells stand in for the facets.
+    ROUGHNESS = mix(mix(1.0, 0.24, sun_path * smoothstep(0.52, 0.6, facet)), 0.8, foam);
     SPECULAR = {F(SceneBuilder.WaterSpecular)};
-    EMISSION = csky_fog_color_at(CAMERA_POSITION_WORLD) * csky_world_light_at(CAMERA_POSITION_WORLD) * 0.12 * (1.0 - foam);") + $@"
+    EMISSION = csky_fog_color_at(CAMERA_POSITION_WORLD) * csky_world_light_at(CAMERA_POSITION_WORLD) * 0.12 * (1.0 - foam) * (1.0 - 0.8 * far_creek);") + $@"
     col = mix(col, vec3(0.62, 0.65, 0.64), foam);
     col = mix(col, vec3(0.42, 0.38, 0.30), rim);
     ALPHA = max(max(alpha, foam * 0.95), rim);

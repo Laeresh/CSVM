@@ -399,6 +399,16 @@ internal sealed class InspectionLabs
         Log.Info("ui", $"biome lab ready (Shift+F6), save {savePath ?? "refused in an exported build"}");
     }
 
+    /// <summary>The forest distance lab (Ctrl+F9) over a generated world's forest, in any flight or <c>--freecam</c>. It
+    /// builds no UI until its key; <paramref name="seat"/> is the flown seat's mouse for the scripted read-back.</summary>
+    public void BuildForestLab(GeneratedForest forest, Func<SeatMouse?> seat)
+    {
+        string file = BiomeProfile.FileOf(forest.Profile.Biome);
+        string? savePath = OS.HasFeature("editor") ? ProjectSettings.GlobalizePath(file) : null;
+        _in.WorldRoot.AddChild(new ForestLab(forest, savePath, seat, System.Environment.GetEnvironmentVariable(ForestLab.EnvVar)));
+        Log.Info("ui", $"forest lab ready (Ctrl+F9), save {savePath ?? "refused in an exported build"}");
+    }
+
     /// <summary>The lighting lab (Shift+F5), in <c>--freecam</c> over a world with weather alone. It puts
     /// the zone's Enhanced tune on sliders, applied live through <paramref name="weather"/>, and saves
     /// into the shipped file. Its parked plane is the anim lab's stage prop (<see cref="ParkedProp"/>), and
@@ -408,8 +418,8 @@ internal sealed class InspectionLabs
         var spec = _in.Spec;
         if (!spec.Kind.Freecam || weather == null || weather.ZoneNames.Count == 0)
             return;
-        string? savePath = LightingTable.SourceTreePath();
-        _in.WorldRoot.AddChild(new LightingLab(spec.World.Chapter.ToUpperInvariant(), spec.World.Mission.ToUpperInvariant(),
+        string? savePath = LightingTable.SourceTreePath(spec.World.SkyFile(BiomeProfile.LightingFile) ?? LightingTable.DefaultPath);
+        _in.WorldRoot.AddChild(new LightingLab(spec.World.SkyChapter.ToUpperInvariant(), spec.World.SkyMission.ToUpperInvariant(),
             weather, _in.Camera, savePath, AirframeRegistry.Shared.All.Select(a => a.Node).ToArray(), spec.Aircraft.PlaneName,
             plane => ParkedProp(state, livery, plane).Model)
         {
@@ -427,8 +437,8 @@ internal sealed class InspectionLabs
     {
         if (!_in.Spec.Kind.Freecam)
             return;
-        string? savePath = CloudShadowChapters.SourceTreePath();
-        _in.WorldRoot.AddChild(new CloudLab(clouds, _in.Spec.World.Chapter.ToUpperInvariant(), savePath)
+        string? savePath = CloudShadowChapters.SourceTreePath(_in.Spec.World.SkyFile(BiomeProfile.CloudShadowFile) ?? CloudShadowChapters.DefaultPath);
+        _in.WorldRoot.AddChild(new CloudLab(clouds, _in.Spec.World.SkyChapter.ToUpperInvariant(), savePath)
         {
             SetVolumetric = setVolumetric,
         });

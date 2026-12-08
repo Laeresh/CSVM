@@ -525,13 +525,17 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         // over the Northwest, so COMING EVENTS names the hunted region. On chart-cursor B has closed the pin, the cursor on its port.
         bool hunted = aid == CareerPoseAid.Aid + ":chart-hunted", voyage = aid == CareerPoseAid.Aid + ":voyage", cursor = aid == CareerPoseAid.Aid + ":chart-cursor";
         bool continued = aid == CareerPoseAid.Aid + ":voyage-continued", held = continued || aid == CareerPoseAid.Aid + ":voyage-held";
+
+        // chart-<port id> picks that port in Hollywood's place.
+        string chartAt = CareerPoseAid.Aid + ":chart-";
+        var chartPort = aid.StartsWith(chartAt, StringComparison.Ordinal) ? CareerPorts.Of(aid[chartAt.Length..]) : null;
         if (held && _aid.Pose(CareerPoseAid.Aid + ":map"))
         {
             PoseHeld(continued);
             return true;
         }
 
-        if ((aid is not (CareerPoseAid.Aid + ":chart" or CareerPoseAid.Aid + ":map") && !hunted && !voyage && !cursor) || !_aid.Pose(CareerPoseAid.Aid + ":map"))
+        if ((aid is not (CareerPoseAid.Aid + ":chart" or CareerPoseAid.Aid + ":map") && !hunted && !voyage && !cursor && chartPort == null) || !_aid.Pose(CareerPoseAid.Aid + ":map"))
         {
             return _aid.Pose(aid);
         }
@@ -542,7 +546,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         OpenTab(0);
-        string pin = CareerChartPage.PortRowPrefix + CareerPorts.All.ToList().FindIndex(p => p.Id == "hollywood").ToString(CultureInfo.InvariantCulture);
+        string pin = CareerChartPage.PortRowPrefix + CareerPorts.All.ToList().FindIndex(p => p.Id == (chartPort?.Id ?? "hollywood")).ToString(CultureInfo.InvariantCulture);
         _pages[0].Activate(new OriginalRow(pin, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
         _host.FocusKey(CareerChartPage.TravelKey);
         if (cursor)
@@ -1648,12 +1652,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // The Market spread's poses over the port aid. Market-buy picks the first part and leaves the cash a dollar short of
     // it, so its BUY greys over the refusal. Market-sell stocks the hold with a package and a part of rounds, guns,
     // an engine, rockets and crates, the rounds picked. Market-goods is CARGO with a captured crate in the hold and the port's
-    // first cheap good picked (#465). Market-goods-bought has bought up to two of it.
+    // first cheap good picked (#465). Market-goods-bought has bought up to two of it; market-goods-<port id> moors there first.
     private bool PoseMarket(string aid)
     {
         bool sell = aid == CareerPoseAid.Aid + ":market-sell";
         bool bought = aid == CareerPoseAid.Aid + ":market-goods-bought";
-        bool goods = bought || aid == CareerPoseAid.Aid + ":market-goods";
+        string goodsAt = CareerPoseAid.Aid + ":market-goods-";
+        var at = aid.StartsWith(goodsAt, StringComparison.Ordinal) ? CareerPorts.Of(aid[goodsAt.Length..]) : null;
+        bool goods = bought || at != null || aid == CareerPoseAid.Aid + ":market-goods";
         if ((!sell && !goods && aid != CareerPoseAid.Aid + ":market-buy") || !_aid.Pose(CareerPoseAid.Aid + ":port"))
         {
             return false;
@@ -1662,6 +1668,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         var state = _career.Current!;
         if (goods)
         {
+            if (at != null)
+            {
+                state.Voyage.MoorAt(at.Id);
+            }
+
             var cheap = state.Voyage.Moored.Cheap![0];
             state.Spoils.StowCrates(GoodsKind.Valuables, 1);
             _ = bought && _career.BuyCargo(cheap, Math.Min(2, state.Voyage.Shelf.CratesOf(cheap)));

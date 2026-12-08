@@ -19,17 +19,19 @@ public class GeneratedLinesTests
 
     private static BiomeProfile.LineTune Tune => ParallelRidgesTests.Profile.Lines;
 
-    /// <summary>The appalachia profile lays lines on every seed. The other biomes carry the group inert and lay none.</summary>
+    /// <summary>The appalachia profile lays its river and creeks on every seed. The other biomes lay no water line. The islands
+    /// carry the group inert; the Plains and the desert use it for an open rail alone.</summary>
     [Fact]
-    public void OnlyTheRidgeAndValleyProfileLaysLines()
+    public void OnlyTheRidgeAndValleyProfileLaysWater()
     {
         Assert.Equal(1.0, Tune.SeedShare);
         foreach (var other in BiomeProfile.Known.Where(b => b != "appalachia").Select(BiomeProfile.Named))
         {
-            Assert.Equal((0.0, 0, string.Empty), (other!.Lines.SeedShare, other.Lines.HollowCreeks, other.Lines.BedTexture));
+            Assert.Equal((0, string.Empty), (other!.Lines.HollowCreeks, other.Lines.BedTexture));
         }
+        Assert.Equal(0.0, BiomeProfile.Named("islands")!.Lines.SeedShare);
         Assert.NotNull(One.Value.Lines?.River);
-        Assert.Null(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!.Lines);
+        Assert.Empty(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!.Lines?.All ?? Array.Empty<GeneratedLines.Line>());
     }
 
     /// <summary>Every line's water only falls toward its mouth, and most of the river's fall is in its gaps.</summary>
@@ -43,6 +45,36 @@ public class GeneratedLinesTests
     /// <summary>A creek ends on its stem at the stem's own water height.</summary>
     [Fact]
     public void CreeksMeetTheStemAtItsLevel() => AssertJoins(One.Value);
+
+    /// <summary>A creek is about its slope width where its water falls steeply, and wider where it runs level. The easing
+    /// reaches a little way in, the width never jumps between neighbouring points, and it never narrows above the last steep stretch.</summary>
+    [Fact]
+    public void ACreekNarrowsDownASlope()
+    {
+        var g = One.Value;
+        var t = g.Profile.Lines;
+        int steep = 0, narrow = 0, level = 0;
+        foreach (var line in g.Lines!.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek))
+        {
+            var p = line.Points;
+            int lastSteep = Enumerable.Range(8, Math.Max(0, p.Count - 16)).LastOrDefault(k => (p[k - 8].Water - p[k + 8].Water) / (p[k + 8].Along - p[k - 8].Along) > t.CreekSlopeGrade);
+            for (int k = 8; k < p.Count - 8; k++)
+            {
+                float grade = (p[k - 8].Water - p[k + 8].Water) / (p[k + 8].Along - p[k - 8].Along);
+                if (grade > 2f * t.CreekSlopeGrade)
+                {
+                    steep++;
+                    narrow += p[k].Width <= t.CreekSlopeWidth + 0.5f ? 1 : 0;
+                    Assert.True(p[k].Width <= t.CreekSlopeWidth + 3f, $"creek {line.Id} at {p[k].Along:0} m: {p[k].Width:0.0} m wide on grade {grade:0.000}");
+                }
+                if (grade < 0.1f * t.CreekSlopeGrade && p[k].Width > t.CreekSlopeWidth + 2f)
+                    level++;
+                Assert.True(MathF.Abs(p[k].Width - p[k - 1].Width) < 1.5f, $"creek {line.Id} jumps at {p[k].Along:0} m");
+                Assert.True(k > lastSteep || p[k].Width >= p[k - 1].Width - 1e-4f, $"creek {line.Id} narrows at {p[k].Along:0} m");
+            }
+        }
+        Assert.True(steep > 20 && narrow > 0.85f * steep && level > 20, $"{narrow} of {steep} steep points narrow, {level} wide level points");
+    }
 
     /// <summary>Lines fold at the border as the ground does. Mirrored points lie as far from a line, and the water is level in
     /// the border block.</summary>

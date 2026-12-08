@@ -23,7 +23,7 @@ public class GeneratedWaterTests
         return (grid, lake, GeneratedWater.Build(grid));
     });
 
-    /// <summary>Every river and creek vertex inside its edge lies at the nearest line's water. The flow's seconds never run
+    /// <summary>Every river and creek vertex inside its edge lies at the nearest line's water, or a creek's lifted to the ground at its middle. The flow's seconds never run
     /// back, and no ribbon quad folds over itself at a bend.</summary>
     [Fact]
     public void RibbonsLieOnTheWaterAndFlowDownstream()
@@ -37,7 +37,7 @@ public class GeneratedWaterTests
             foreach (var v in piece.Vertices.Where((v, i) => i % 9 == 0 && v.Look.A < 0.75f && v.Depth.Y > 0f))
             {
                 var near = lines.Nearest(v.Position.X, v.Position.Z, 400f);
-                Assert.True(near is { } n && MathF.Abs(n.Point.Water - v.Position.Y) < 1.5f, $"water at {v.Position} is off its line");
+                Assert.True(near is { } n && (MathF.Abs(n.Point.Water - v.Position.Y) < 1.5f || (n.Line.Kind == GeneratedLines.LineKind.Creek && v.Position.Y > n.Point.Water && v.Position.Y < Math.Max(grid.HeightAt(n.Point.At.X, n.Point.At.Y), grid.HeightAt(v.Position.X, v.Position.Z)) + 3f)), $"water at {v.Position} is off its line");
             }
             for (int k = 0; k < piece.Indices.Count; k += 6)
             {

@@ -29,6 +29,9 @@ public sealed record BiomeProfile
     /// <summary>The sea layout of an island world: the border all sea and several islands in it.</summary>
     public const string Archipelago = "archipelago";
 
+    /// <summary>A biome's own lighting table and cloud shadow table (<see cref="SkyFile"/>), each in the shared table's form.</summary>
+    public const string LightingFile = "lighting.json", CloudShadowFile = "cloud_shadows.json";
+
     private const string FileSuffix = "_profile.json";
 
     // Every key must be present (the members are required) and none unknown, so a misspelt value fails the load.
@@ -69,6 +72,10 @@ public sealed record BiomeProfile
     /// <summary>Metres a career lane flies over the highest ground near each of its points.</summary>
     public required float LaneClearance { get; init; }
 
+    /// <summary>Metres a valley lane flies over the highest ground near it. Above 0 a world with valley lines flies its
+    /// patrols down its valleys and through its water gaps (<c>GeneratedSites</c>). At 0 it keeps the tile lanes.</summary>
+    public required float ValleyClearance { get; init; }
+
     public required GroundNames Grounds { get; init; }
 
     /// <summary>The tile tool's rock rule: a 64 m quad whose corners spread more than this a metre is rock.</summary>
@@ -86,6 +93,8 @@ public sealed record BiomeProfile
     public required float BeachBlend { get; init; }
 
     public required GroundEdgeTune GroundEdges { get; init; }
+
+    public required RockFaceTune RockFace { get; init; }
 
     public required ShallowsTune Shallows { get; init; }
 
@@ -135,9 +144,21 @@ public sealed record BiomeProfile
 
     public required SettlementTune Settlements { get; init; }
 
+    public required CoalTownTune CoalTowns { get; init; }
+
+    public required FarmTune Farms { get; init; }
+
+    public required CampTune Camps { get; init; }
+
+    public required RoadTune Roads { get; init; }
+
     public required TreeTune Trees { get; init; }
 
     public required ForestTune Forest { get; init; }
+
+    public required SkyTune Sky { get; init; }
+
+    public required SortieTune Sortie { get; init; }
 
     /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
@@ -149,6 +170,10 @@ public sealed record BiomeProfile
 
     /// <summary>The profile file of <paramref name="biome"/> in <see cref="Folder"/>.</summary>
     public static string FileOf(string biome) => $"{Folder}/{biome}{FileSuffix}";
+
+    /// <summary>One of <paramref name="biome"/>'s own sky files beside its profile, <c>&lt;biome&gt;_&lt;file&gt;</c>: its
+    /// <c>lighting.json</c>, its <c>cloud_shadows.json</c>, and a <c>&lt;state&gt;_weather.zrd.json</c> a state.</summary>
+    public static string SkyFile(string biome, string file) => $"{Folder}/{biome.ToLowerInvariant()}_{file}";
 
     /// <summary>Puts <paramref name="profile"/> in place of its biome's read profile, so every later <see cref="Named"/>
     /// reader (the next solve, the next session build, a career's sites) lays it. The biome lab's apply.</summary>
@@ -174,10 +199,29 @@ public sealed record BiomeProfile
         {
             throw new JsonException("a biome profile that lays a survey grid names its five field grounds and its track textures, and splits a section at least in two");
         }
-        if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Yard }
+        if ((p.Fields.CornShare > 0 && g.Corn == null) || (p.Fields.HayShare > 0 && g.Hay == null)
+            || (p.Farms.FarmsMax > 0 && (g.WheatRipe == null || g.WheatYoung == null || g.Fallow == null || g.Stubble == null
+                || p.Farms.FringeTexture.Length == 0 || p.Farms.YardTexture.Length == 0 || p.Roads.Texture.Length == 0 || p.Roads.Width <= 0f)))
+        {
+            throw new JsonException("a biome profile that grows corn or hay names its ground, and one that lays farms its four field grounds, fringe, yard, and a road's width and picture");
+        }
+        if (p.Camps.CampsMax + p.Camps.HideoutsMax > 0 && (p.Farms.FarmsMax <= 0 || p.Camps.DirtTexture.Length == 0))
+        {
+            throw new JsonException("a biome profile that lays camps names their dirt and its edge, and lays farms, whose plots and lane ground the camps draw in");
+        }
+        if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Corn, g.Hay, g.Yard }
             .Any(l => l?.Cover is { } c && !Enum.TryParse<GroundCover.Cover>(c, ignoreCase: true, out _)))
         {
             throw new JsonException("a ground's cover is grass or crop");
+        }
+        if (p.Sky.States.Any(s => s.Length == 0) || p.Sky.States.Distinct(StringComparer.OrdinalIgnoreCase).Count() != p.Sky.States.Count)
+        {
+            throw new JsonException("a sky state has a name of its own");
+        }
+        if ((p.Sortie.Battery is { } battery && (!GeneratedModels.Names.Contains(battery) || GeneratedModels.RigOf(battery) == null))
+            || p.Sortie.Dump.Values.Any(m => !GeneratedModels.Names.Contains(m)))
+        {
+            throw new JsonException("a biome's sortie models are generated models, its battery one with a gun rig");
         }
 
         return p;
@@ -331,12 +375,19 @@ public sealed record BiomeProfile
         public required GroundLook Paved { get; init; }
         public required GroundLook Beach { get; init; }
 
+        /// <summary>The strength of the ground pictures' fine detail near the camera (SceneBuilder.FineDetailFunction); 0 draws none.</summary>
+        public required float Detail { get; init; }
+
         /// <summary>The survey grid's field kinds (<see cref="FieldTune"/>), named only by a biome that lays one.</summary>
         public GroundLook? WheatRipe { get; init; }
         public GroundLook? WheatYoung { get; init; }
         public GroundLook? Fallow { get; init; }
         public GroundLook? Stubble { get; init; }
         public GroundLook? Scoured { get; init; }
+
+        /// <summary>Corn and hay, two more field kinds for a profile whose <see cref="FieldTune"/> shares grow them.</summary>
+        public GroundLook? Corn { get; init; }
+        public GroundLook? Hay { get; init; }
 
         /// <summary>The ground a farm, pirate base or town yard draws (<see cref="GeneratedSettlements"/>); without it a
         /// yard draws bare prairie.</summary>
@@ -358,6 +409,22 @@ public sealed record BiomeProfile
         // Nullable, so the lab's number list (NumbersOf) leaves them out: a biome without the ground has no number there.
         public float? CoverHeight { get; init; }
         public float? CoverKeep { get; init; }
+
+        /// <summary>The saturation a texel of the picture needs to grow the cover (<see cref="CoverPick.MinSaturation"/>), so
+        /// a mown field's cards stand on its windrows alone.</summary>
+        public float? CoverMinSaturation { get; init; }
+
+        /// <summary>The picture's metres between its painted rows, which the cards then stand on (<see cref="CoverPick.RowM"/>).
+        /// The picture's recipe paints a row's middle half a spacing past each multiple of it.</summary>
+        public float? CoverRows { get; init; }
+
+        /// <summary>The sRGB colour the cards' tops turn, from <see cref="CoverTopFrom"/> of their height up
+        /// (<see cref="GroundCover.Look"/>): a crop's tassels or seed heads.</summary>
+        public IReadOnlyList<float>? CoverTopTint { get; init; }
+        public float? CoverTopFrom { get; init; }
+
+        /// <summary>The metres along a row one card art spans, so a tall crop's stalks stand apart (<see cref="GroundCover.Look"/>).</summary>
+        public float? CoverArtSpan { get; init; }
     }
 
     /// <summary>How rock, scrub and sand meet. Above a <see cref="Metres"/> of 0 each border follows the share of its ground
@@ -368,6 +435,32 @@ public sealed record BiomeProfile
         public required float Metres { get; init; }
         public required float Noise { get; init; }
         public required float Fade { get; init; }
+
+        /// <summary>Per 3D Scenery word, how far from its middle a tile draws whole before its far version takes over. The far
+        /// version lays no edge strips, ledges or fine cuts; 0 draws the whole tile at every distance.</summary>
+        public required IReadOnlyList<float> FarMetres { get; init; }
+
+        /// <summary>Per 3D Scenery word, how far from a tile's middle its edge overlays draw, fading over the last fifth. They
+        /// are the edge strips, talus, bank mud and field fringes; 0 draws them at every distance.</summary>
+        public required IReadOnlyList<float> EdgeMetres { get; init; }
+    }
+
+    /// <summary>How a rock face breaks up into a frayed edge, ledges and talus (<see cref="Mech3.RockFace"/>, whose keys
+    /// docs/architecture/Mech3.md lists). A <see cref="CutMetres"/> of 0 draws rock as <see cref="GroundEdgeTune"/> alone.</summary>
+    public sealed record RockFaceTune
+    {
+        public required float CutMetres { get; init; }
+        public required float Fray { get; init; }
+        public required float FrayMetres { get; init; }
+        public required float LedgeHeight { get; init; }
+        public required float BenchShare { get; init; }
+        public required float BenchKeep { get; init; }
+        public required float KnotMetres { get; init; }
+        public required float LipShade { get; init; }
+        public required float LipTilt { get; init; }
+        public required float TalusMetres { get; init; }
+        public required string TalusTexture { get; init; }
+        public required float TalusPerHa { get; init; }
     }
 
     /// <summary>The sea's shallows. Its vertex tint lightens to white within <see cref="NearMetres"/> of the coast and over a
@@ -585,6 +678,12 @@ public sealed record BiomeProfile
     /// A river crosses <see cref="GapsMin"/> to <see cref="GapsMax"/> parallel ridges at water gaps, and creeks join it.</summary>
     public sealed record LineTune
     {
+        /// <summary>The <see cref="RailRoute"/> beside the river.</summary>
+        public const string RiverRoute = "river";
+
+        /// <summary>The <see cref="RailRoute"/> across open country.</summary>
+        public const string OpenRoute = "open";
+
         public required double SeedShare { get; init; }
         public required int GapsMin { get; init; }
         public required int GapsMax { get; init; }
@@ -652,6 +751,11 @@ public sealed record BiomeProfile
         public required float CreekFadeMetres { get; init; }
         public required int HollowCreeks { get; init; }
 
+        /// <summary>Where a creek's water falls <see cref="CreekSlopeGrade"/> or more it narrows to
+        /// <see cref="CreekSlopeWidth"/>, starting at a quarter of that grade; 0 keeps every creek its planned width.</summary>
+        public required float CreekSlopeWidth { get; init; }
+        public required float CreekSlopeGrade { get; init; }
+
         /// <summary>The ground pictures the bed draws in, and its fade onto the bank; empty lays no material.</summary>
         public required string BedTexture { get; init; }
         public required string BankTexture { get; init; }
@@ -707,6 +811,23 @@ public sealed record BiomeProfile
 
         /// <summary>The track's picture under data/generated_ground (<c>rail_textures.py</c>); empty draws no track.</summary>
         public required string RailTexture { get; init; }
+
+        /// <summary>How the rail is routed: <see cref="RiverRoute"/> beside the river, or <see cref="OpenRoute"/> across open
+        /// country between two map edges with no river (<see cref="Mech3.RailRoute"/>), which rolls <see cref="RailShare"/> alone.</summary>
+        public required string RailRoute { get; init; }
+
+        /// <summary>The radius an open route's curves take where the land gives room, metres; never under <see cref="RailRadius"/>.</summary>
+        public required float RailCurve { get; init; }
+
+        /// <summary>The seeded bends an open route takes where its land asks fewer. Half the seeds take this many, the rest one
+        /// fewer; 0 keeps the land's route.</summary>
+        public required int RailBends { get; init; }
+
+        /// <summary>The track's shoulder tints, three numbers each: the ballast's edge, then factors on the ground's tone on a fill and in a cut.</summary>
+        public required IReadOnlyList<float> RailSkirt { get; init; }
+
+        /// <summary>The strength of the track's earth slopes' fine detail near the camera (SceneBuilder.FineDetailFunction); 0 draws none.</summary>
+        public required float RailDetail { get; init; }
     }
 
     /// <summary>The volcanic cones: up to <see cref="Cones"/> a map, <see cref="Spacing"/> apart, each where all ground within its
@@ -943,6 +1064,10 @@ public sealed record BiomeProfile
         public required double FallowShare { get; init; }
         public required double YoungShare { get; init; }
 
+        /// <summary>The shares of corn and of hay after the fallow, each needing its ground; stubble takes the rest.</summary>
+        public required double CornShare { get; init; }
+        public required double HayShare { get; init; }
+
         /// <summary>The share of fields whose kind is their own, not their quarter section's (one farm's crop).</summary>
         public required double OddShare { get; init; }
         public required float MaxSlope { get; init; }
@@ -980,6 +1105,112 @@ public sealed record BiomeProfile
         public required int BarnsMin { get; init; }
         public required int BarnsMax { get; init; }
         public required float BarnApproach { get; init; }
+    }
+
+    /// <summary>Coal towns at the rail's sidings (<see cref="GeneratedCoalTowns"/>): <see cref="TownsMin"/> to
+    /// <see cref="TownsMax"/> a world, each with <see cref="RowsMin"/> to <see cref="RowsMax"/> rows of company houses and
+    /// <see cref="HeapsMin"/> to <see cref="HeapsMax"/> spoil heaps. A building's footprint rises no more than
+    /// <see cref="Rise"/> metres, the mine's parts no more than <see cref="WorksRise"/>. A heap is
+    /// <see cref="HeapHeightMin"/> to <see cref="HeapHeightMax"/> metres tall over a foot <see cref="HeapRadiusMin"/> to
+    /// <see cref="HeapRadiusMax"/> metres in radius, a <see cref="RidgeShare"/> of them drawn out into ridges. The forest
+    /// keeps <see cref="ForestClear"/> metres off every building and heap. A <see cref="TownsMax"/> of 0 lays none.</summary>
+    public sealed record CoalTownTune
+    {
+        public required int TownsMin { get; init; }
+        public required int TownsMax { get; init; }
+        public required int RowsMin { get; init; }
+        public required int RowsMax { get; init; }
+        public required float Rise { get; init; }
+        public required float WorksRise { get; init; }
+        public required int HeapsMin { get; init; }
+        public required int HeapsMax { get; init; }
+        public required float HeapHeightMin { get; init; }
+        public required float HeapHeightMax { get; init; }
+        public required float HeapRadiusMin { get; init; }
+        public required float HeapRadiusMax { get; init; }
+        public required float RidgeShare { get; init; }
+        public required float ForestClear { get; init; }
+    }
+
+    /// <summary>Farm blocks along the valley floors (<see cref="GeneratedFarms"/>), a farmstead about every
+    /// <see cref="FarmsteadSpacing"/> metres, at most <see cref="FarmsMax"/>. A field's kind comes by the <see cref="FieldTune"/>
+    /// shares, <see cref="PastureShare"/> of them pasture. Each key is listed in docs/architecture/Mech3.md. A <see cref="FarmsMax"/> of 0 lays none.</summary>
+    public sealed record FarmTune
+    {
+        public required int FarmsMax { get; init; }
+        public required float FarmsteadSpacing { get; init; }
+        public required float BlockMin { get; init; }
+        public required float BlockMax { get; init; }
+        public required float StripMin { get; init; }
+        public required float StripMax { get; init; }
+        public required float StripWander { get; init; }
+        public required float StripBend { get; init; }
+        public required float BendStep { get; init; }
+        public required float FieldMin { get; init; }
+        public required float FieldMax { get; init; }
+        public required float EndTilt { get; init; }
+        public required float Reach { get; init; }
+        public required float FloorAbove { get; init; }
+        public required float MaxSlope { get; init; }
+        public required float LineKeep { get; init; }
+        public required float TownKeep { get; init; }
+        public required float PastureShare { get; init; }
+        public required float PastureTone { get; init; }
+        public required float ToneSpread { get; init; }
+        public required float YardRise { get; init; }
+        public required float HedgeShare { get; init; }
+        public required float HedgeWidth { get; init; }
+        public required float HedgeTone { get; init; }
+        public required float Fringe { get; init; }
+
+        /// <summary>The meadow's soft edge over a field's open rim and the yard's ground (<c>data/generated_ground</c> stems).
+        /// The yard's edge is its stem with <c>_edge</c>.</summary>
+        public required string FringeTexture { get; init; }
+        public required string YardTexture { get; init; }
+    }
+
+    /// <summary>The roads <see cref="GeneratedRoads"/> plans: <see cref="Width"/> metres wide, no corner tighter than
+    /// <see cref="TurnRadius"/> metres, a spur's mouth flared on a <see cref="JunctionRadius"/> metre curb return. Crops keep
+    /// <see cref="Keep"/> metres off a road's edge, and a field a road cuts keeps no part narrower than <see cref="Sliver"/>
+    /// metres. <see cref="Texture"/> is the track strip's <c>data/generated_ground</c> stem. Each key is listed in
+    /// docs/architecture/Mech3.md; a biome that lays no roads holds zeros.</summary>
+    public sealed record RoadTune
+    {
+        public required float Width { get; init; }
+        public required float TurnRadius { get; init; }
+        public required float JunctionRadius { get; init; }
+        public required float Keep { get; init; }
+        public required float Sliver { get; init; }
+        public required string Texture { get; init; }
+    }
+
+    /// <summary>Lumber camps and pirate hideouts on the valley floors (<see cref="GeneratedCamps"/>): <see cref="CampsMin"/> to
+    /// <see cref="CampsMax"/> camps at the forest's cut-overs, <see cref="HideoutsMin"/> to <see cref="HideoutsMax"/> hideouts, each
+    /// with a dirt landing strip. They draw the farms' yard and lane grounds. Each key is listed in docs/architecture/Mech3.md.
+    /// Both maxima 0 lay none.</summary>
+    public sealed record CampTune
+    {
+        public required int CampsMin { get; init; }
+        public required int CampsMax { get; init; }
+        public required float CampCut { get; init; }
+        public required float CampGrade { get; init; }
+        public required float CampClear { get; init; }
+        public required float TrackReach { get; init; }
+        public required int HideoutsMin { get; init; }
+        public required int HideoutsMax { get; init; }
+        public required float HideoutKeep { get; init; }
+        public required float HideoutSpacing { get; init; }
+        public required float HideoutClear { get; init; }
+        public required float HideoutRemote { get; init; }
+        public required float StripLength { get; init; }
+        public required float StripWidth { get; init; }
+        public required float StripOverrun { get; init; }
+        public required float DepartureMetres { get; init; }
+        public required float StripGrade { get; init; }
+        public required float StripCut { get; init; }
+        public required float ApproachSlope { get; init; }
+        public required float ApproachMetres { get; init; }
+        public required string DirtTexture { get; init; }
     }
 
     /// <summary>Trees on the survey grid (<see cref="GeneratedTrees"/>): shelterbelts along <see cref="BeltShare"/> of the
@@ -1064,12 +1295,17 @@ public sealed record BiomeProfile
         public required float CutStumps { get; init; }
         public required float CutSlash { get; init; }
         public required IReadOnlyList<float> HeroMetres { get; init; }
+        public required IReadOnlyList<float> HeroFade { get; init; }
         public required IReadOnlyList<float> MidMetres { get; init; }
-        public required float MidFade { get; init; }
+        public required IReadOnlyList<float> MidFade { get; init; }
+        public required IReadOnlyList<float> HeroDither { get; init; }
+        public required IReadOnlyList<float> MidDither { get; init; }
+        public required float CardSaturation { get; init; }
         public required IReadOnlyList<float> StandMetres { get; init; }
         public required IReadOnlyList<float> CrestMetres { get; init; }
         public required IReadOnlyList<float> ThinMetres { get; init; }
         public required float ThinKeep { get; init; }
+        public required float ThinWiden { get; init; }
         public required IReadOnlyList<float> SurfaceMetres { get; init; }
         public required IReadOnlyList<float> SurfaceFarMetres { get; init; }
         public required IReadOnlyList<float> SheetMetres { get; init; }
@@ -1087,5 +1323,35 @@ public sealed record BiomeProfile
         public required IReadOnlyList<float> SurfaceTint { get; init; }
         public required float LitterDark { get; init; }
         public required float CutPale { get; init; }
+    }
+
+    /// <summary>The biome's own weather states by name, each a weather file beside the profile (<see cref="SkyFile"/>).
+    /// A state stands in for the borrowed chapter's sky, fog, sun and clouds. The first is the one a stage flies. No
+    /// state keeps the chapter's weather. The files are read in docs/generated-biomes.md.</summary>
+    public sealed record SkyTune
+    {
+        public required IReadOnlyList<string> States { get; init; }
+
+        /// <summary>The state a career sortie on contract seed <paramref name="seed"/> flies, every state as likely. Its own
+        /// salt keeps it apart from the contract's other draws on that seed.</summary>
+        public string Roll(ulong seed)
+        {
+            ulong z = seed ^ 0x736B795F7374617EUL;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            return States[(int)((z ^ (z >> 31)) % (ulong)States.Count)];
+        }
+    }
+
+    /// <summary>The models a career sortie over the biome places in place of the shared ones (#470). The battery is a
+    /// generated model with a gun rig, null for none. The dump map renames a supply dump part to the biome's model.</summary>
+    public sealed record SortieTune
+    {
+        public required string? Battery { get; init; }
+
+        public required IReadOnlyDictionary<string, string> Dump { get; init; }
+
+        /// <summary>The model a supply dump's <paramref name="part"/> is built from here.</summary>
+        public string DumpPart(string part) => Dump.GetValueOrDefault(part, part);
     }
 }

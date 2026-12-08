@@ -1287,12 +1287,13 @@ public partial class GameSession : Node3D
         {
             _focusPoints.Clear();
             // The window reaches as far as the longest fog any pane writes. Original keeps the base
-            // window, and so does --no-fog, whose range is out of reach.
+            // window, and so does --no-fog, whose range is out of reach. A biome's own haze reaches in both modes.
             float fogFar = 0f;
+            bool reaches = GraphicsMode.Enhanced || _spec.World.Sky != null;
             foreach (var rig in _rigs)
             {
                 _focusPoints.Add(rig.Camera.Position);
-                if (GraphicsMode.Enhanced && _sky?.Weather?.FogOf(rig.Index).Range.Y is { } far and < 1e6f)
+                if (reaches && _sky?.Weather?.FogOf(rig.Index).Range.Y is { } far and < 1e6f)
                     fogFar = Mathf.Max(fogFar, far);
             }
             _edgeExtender?.SetReach(fogFar);
@@ -2139,6 +2140,7 @@ public partial class GameSession : Node3D
             if (_edgeExtender != null)
             {
                 _plane.AddChild(_edgeExtender);
+                _edgeExtender.SetForest(session.Forest);
                 Log.Info("world", $"map edge: rolling tile window active, block {_edgeExtender.BlockCells} cell(s), {(_edgeExtender.RepeatInsteadOfMirror ? "repeat" : "mirror (NOT what the original does)")}");
             }
 
@@ -2146,6 +2148,8 @@ public partial class GameSession : Node3D
                 return false;
         }
         _vegetation = new VegetationStage(_spec, _plane, _sessionTextures, session.Clutter, _edgeExtender, session.Dressing, session.Stones, session.Trees);
+        if (session.Forest != null)
+            _labs!.BuildForestLab(session.Forest, () => _rigs.Count > 0 ? _rigs[0].Controller?.Mouse : null);
         // The sky step: the weather rig, its domes and decks' zone, the cloud field and banks, then
         // the lens flare over them (src/Launch/SkyStage.cs).
         _sky!.Build(state, builder);
@@ -3206,10 +3210,11 @@ public partial class GameSession : Node3D
         var (authored, source) = Effects.CloudShadowPattern.ChooseDrift(ceiling, wind);
         var band = weather.Mission is { HasCloudBand: true } banded ? new Vector2(banded.CloudBottom, banded.CloudTop) : Vector2.Zero;
         _cloudShadow = Effects.CloudShadow.Create(authored, source, cloudy, weather.NightApplied,
-            Effects.CloudShadowChapters.Load(), _spec.World.Chapter, band);
+            Effects.CloudShadowChapters.Load(_spec.World.SkyFile(Mech3.BiomeProfile.CloudShadowFile) ?? Effects.CloudShadowChapters.DefaultPath), _spec.World.SkyChapter, band);
+        _cloudShadow.PatternStands = weather.Mission?.CloudLayer != null;
         _plane.AddChild(_cloudShadow);
         var drift = _cloudShadow.Drift;
-        Log.Info("world", $"cloud shadows: cloudy={(cloudy ? "yes" : "no")} drift=({drift.X:0.##},{drift.Y:0.##}) m/s from {source}{(ceiling is { } c ? $" (ceiling {c.X:0.##},{c.Y:0.##})" : string.Empty)} night={(weather.NightApplied ? "yes" : "no")} {Utils.CloudShadowSetting.Lookup.Describe()} {_spec.World.Chapter} {(_cloudShadow.CloudsLayer ? "clouds layer " : string.Empty)}{_cloudShadow.Tune.Describe()}");
+        Log.Info("world", $"cloud shadows: cloudy={(cloudy ? "yes" : "no")} drift=({drift.X:0.##},{drift.Y:0.##}) m/s from {source}{(ceiling is { } c ? $" (ceiling {c.X:0.##},{c.Y:0.##})" : string.Empty)} night={(weather.NightApplied ? "yes" : "no")} {Utils.CloudShadowSetting.Lookup.Describe()} {_spec.World.SkyChapter} {(_cloudShadow.CloudsLayer ? "clouds layer " : string.Empty)}{_cloudShadow.Tune.Describe()}");
     }
 
     // The volumetric clouds, over a full weathered world alone. They hide the deck, the cloud field

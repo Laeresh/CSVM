@@ -228,7 +228,7 @@ primitives no archive carries. Under the stereo path a flake faces the eye with 
 ## src/Effects/Weather.cs
 `WeatherState`, the flown mission's own weather.json as per-zone `ZoneWeather` records: fog colour,
 ranges and altitude, the sunlight block resolved into a world light, a sun orientation and its two
-uncollapsed colours, the cloud-cover whiteout band, wind, and precipitation. `DefaultDiffuse` and
+uncollapsed colours, the cloud-cover whiteout band, wind, and precipitation, with a biome state's own `CLOUD_LAYER`, `SKY_ZENITH` and `VALLEY_MIST` keys (`Session/World/BiomeSky.cs`). `DefaultDiffuse` and
 `DefaultAmbient` are the install's modal day pair, public because both lighting mappings anchor a
 zone against them. `ResolveZone` picks the flown zone by name, falling back to the one zone whose
 horizon subtree carries meshes where the requested one is empty and this mission also fogs it;

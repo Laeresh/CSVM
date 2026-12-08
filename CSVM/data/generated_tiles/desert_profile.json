@@ -3,7 +3,8 @@
   "chapter": "C2",
   "spawn_altitude": 600,
   "lane_clearance": 150,
-  "grounds": {
+  "valley_clearance": 0,
+  "grounds": { "detail": 0,
     "sand": { "replaces": "terpat04", "texture": "desert_sand", "bare": "desert_sand_bare" },
     "scrub": { "replaces": "terpat01", "texture": "desert_scrub", "bare": "desert_scrub_bare", "edge": "desert_scrub_edge" },
     "rock": { "replaces": "cliff01", "texture": "desert_rock", "edge": "desert_rock_edge" },
@@ -14,7 +15,11 @@
   "rock_turn": 0,
   "beach_top": 20,
   "beach_blend": 0,
-  "ground_edges": { "metres": 0, "noise": 0, "fade": 0 },
+  "ground_edges": { "metres": 0, "noise": 0, "fade": 0, "far_metres": [0, 0, 0, 0, 0], "edge_metres": [0, 0, 0, 0, 0] },
+  "rock_face": {
+    "cut_metres": 0, "fray": 0, "fray_metres": 0, "ledge_height": 0, "bench_share": 0, "bench_keep": 0, "knot_metres": 0,
+    "lip_shade": 0, "lip_tilt": 0, "talus_metres": 0, "talus_texture": "", "talus_per_ha": 0
+  },
   "shallows": { "near_metres": 0, "far_metres": 0 },
   "surf": { "ring_metres": 40, "along_metres": 12, "texture": "", "shore_u": 0, "sea_u": 1 },
   "sea": {
@@ -46,18 +51,18 @@
     "gap_floor": 0, "gap_margin": 0, "gap_slope": 1, "corner_fade": 0
   },
   "lines": {
-    "seed_share": 0, "gaps_min": 0, "gaps_max": 0, "turn_share": 0, "reach_min": 0, "end_margin": 0, "pin_margin": 0,
+    "seed_share": 1, "gaps_min": 0, "gaps_max": 0, "turn_share": 0, "reach_min": 0, "end_margin": 0, "pin_margin": 250,
     "width_min": 0, "width_max": 0, "gap_narrow": 1, "width_swing": 0, "width_metres": 0, "depth": 0, "freeboard": 0,
     "channel_metres": 0, "bank_metres": 0, "fade_metres": 0,
     "pool_fall": 0, "rapid_min": 0, "rapid_max": 0, "regrade_metres": 0,
     "meander": 0, "meander_most": 0, "meander_metres": 1, "turn_metres": 0,
     "gap_floor": 0, "gap_slope": 1, "gap_offset": 0,
-    "creek_min": 0, "creek_width_min": 0, "creek_width_max": 0, "creek_depth": 0, "swale_metres": 0, "creek_fade_metres": 0, "hollow_creeks": 0,
+    "creek_min": 0, "creek_width_min": 0, "creek_width_max": 0, "creek_depth": 0, "swale_metres": 0, "creek_fade_metres": 0, "hollow_creeks": 0, "creek_slope_width": 0, "creek_slope_grade": 0,
     "bed_texture": "", "bank_texture": "",
     "water_edge_metres": 0, "creek_water_edge_metres": 0, "shelf_share": 0, "bar_share": 0, "pool_speed": 0, "rapid_speed": 0,
-    "rail_share": 0, "rail_above": 0, "rail_above_min": 0, "rail_clear": 0, "rail_formation": 0, "rail_grade": 0, "rail_radius": 0,
-    "rail_core": 0, "rail_ease": 0, "rail_tunnel_depth": 0, "rail_bridge_clear": 0, "rail_span": 0,
-    "sidings_min": 0, "sidings_max": 0, "siding_min": 0, "siding_max": 0, "rail_texture": ""
+    "rail_share": 0.85, "rail_above": 0, "rail_above_min": 0, "rail_clear": 0, "rail_formation": 8, "rail_grade": 0.015, "rail_radius": 400,
+    "rail_core": 32, "rail_ease": 32, "rail_tunnel_depth": 30, "rail_bridge_clear": 2.5, "rail_span": 12,
+    "sidings_min": 2, "sidings_max": 4, "siding_min": 200, "siding_max": 400, "rail_texture": "rail_track_desert", "rail_route": "open", "rail_curve": 800, "rail_bends": 0, "rail_skirt": [0.8, 0.74, 0.64, 1.05, 1.02, 0.98, 0.95, 0.92, 0.88], "rail_detail": 0
   },
   "volcanoes": {
     "cones": 0, "spacing": 2500, "summit": 490, "slope": 0.7, "crater_metres": 112, "crater_depth": 90,
@@ -101,13 +106,30 @@
     "cap": 1, "cliff_slope": 1, "cliff_share": 0, "talus_slope": 1, "blend": 1, "near_metres": 0
   },
   "fields": {
-    "seed_share": 0, "section_metres": 1609.344, "split": 4, "pasture_share": 0, "wheat_share": 0, "fallow_share": 0, "young_share": 0, "odd_share": 0,
+    "seed_share": 0, "section_metres": 1609.344, "split": 4, "pasture_share": 0, "wheat_share": 0, "fallow_share": 0, "young_share": 0, "corn_share": 0, "hay_share": 0, "odd_share": 0,
     "max_slope": 0, "bed_above": 0, "keep_share": 0, "drought_share": 0, "scoured_min": 0, "scoured_max": 0, "scour_metres": 1, "drift_band": 0,
     "half_track_share": 0, "track_slope": 0, "track_edge": "", "track_junction": ""
   },
   "settlements": {
     "farms_per_section": 0, "derelict_share": 0, "drought_lean": 0, "settle_slope": 0, "towns_min": 0, "towns_max": 0, "town_slope": 0,
     "bases_min": 0, "bases_max": 0, "barns_min": 0, "barns_max": 0, "barn_approach": 0
+  },
+  "coal_towns": {
+    "towns_min": 0, "towns_max": 0, "rows_min": 0, "rows_max": 0, "rise": 0, "works_rise": 0, "heaps_min": 0, "heaps_max": 0,
+    "heap_height_min": 0, "heap_height_max": 0, "heap_radius_min": 0, "heap_radius_max": 0, "ridge_share": 0, "forest_clear": 0
+  },
+  "farms": {
+    "farms_max": 0, "farmstead_spacing": 0, "block_min": 0, "block_max": 0, "strip_min": 0, "strip_max": 0, "strip_wander": 0, "strip_bend": 0, "bend_step": 0,
+    "field_min": 0, "field_max": 0, "end_tilt": 0, "reach": 0, "floor_above": 0, "max_slope": 0, "line_keep": 0, "town_keep": 0,
+    "pasture_share": 0, "pasture_tone": 0, "tone_spread": 0, "yard_rise": 0, "hedge_share": 0, "hedge_width": 0, "hedge_tone": 0,
+    "fringe": 0, "fringe_texture": "", "yard_texture": ""
+  },
+  "roads": { "width": 0, "turn_radius": 0, "junction_radius": 0, "keep": 0, "sliver": 0, "texture": "" },
+  "camps": {
+    "camps_min": 0, "camps_max": 0, "camp_cut": 0, "camp_grade": 0, "camp_clear": 0, "track_reach": 0,
+    "hideouts_min": 0, "hideouts_max": 0, "hideout_keep": 0, "hideout_spacing": 0, "hideout_clear": 0, "hideout_remote": 0,
+    "strip_length": 0, "strip_width": 0, "strip_overrun": 0, "departure_metres": 0, "strip_grade": 0, "strip_cut": 0,
+    "approach_slope": 0, "approach_metres": 0, "dirt_texture": ""
   },
   "trees": {
     "belt_share": 0, "farm_belt_share": 0, "rows_min": 0, "rows_max": 0, "row_metres": 0, "tree_metres": 0, "offset_metres": 0,
@@ -123,12 +145,14 @@
     "fencerow_width": 0, "riparian_metres": 0, "brush_share": 0, "bank_clear": 0, "rail_clear": 0, "siding_clear": 0,
     "span_clear": 0, "pad_clear": 0, "pin_clear": 0, "cuts_min": 0, "cuts_max": 0, "cut_min": 0, "cut_max": 0,
     "cut_slope_min": 0, "cut_slope_max": 0, "cut_near": 0, "cut_rag": 0, "cut_young": 0, "cut_stumps": 0,
-    "cut_slash": 0, "hero_metres": [0, 0, 0, 0, 0], "mid_metres": [0, 0, 0, 0, 0], "mid_fade": 0,
+    "cut_slash": 0, "hero_metres": [0, 0, 0, 0, 0], "hero_fade": [0.82, 0.82, 0.82, 0.82, 0.82], "mid_metres": [0, 0, 0, 0, 0], "mid_fade": [0, 0, 0, 0, 0], "hero_dither": [0.25, 0.25, 0.25, 0.25, 0.25], "mid_dither": [0.25, 0.25, 0.25, 0.25, 0.25], "card_saturation": 1,
     "stand_metres": [0, 0, 0, 0, 0], "crest_metres": [0, 0, 0, 0, 0],
-    "thin_metres": [0, 0, 0, 0, 0], "thin_keep": 0, "surface_metres": [0, 0, 0, 0, 0],
+    "thin_metres": [0, 0, 0, 0, 0], "thin_keep": 0, "thin_widen": 0, "surface_metres": [0, 0, 0, 0, 0],
     "surface_far_metres": [0, 0, 0, 0, 0], "sheet_metres": [0, 0, 0, 0, 0],
     "grade": [0, 0, 0, 0], "light": [0, 0, 0, 0], "bark": [0, 0, 0], "facing": 0, "snag_shade": 0,
     "bump": 0, "tile_gain": 0, "tile_metres": 0, "crown_metres": 0, "sheen": 0, "sink": 0,
     "surface_tint": [0, 0, 0], "litter_dark": 0, "cut_pale": 0
-  }
+  },
+  "sky": { "states": [] },
+  "sortie": { "battery": null, "dump": {} }
 }

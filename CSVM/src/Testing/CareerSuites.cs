@@ -56,13 +56,14 @@ internal static class CareerSuites
     // A threat 1 C3 rescue, the board's first offer on ContractBoard.RescueStream, and the plains world it is flown over too.
     private const ulong RescueSeed = 42;
     private const string RescueStage = "generated:plains,1";
+    private const string AppalachiaRescueStage = "generated:appalachia,1";
 
     // F51: a threat 3 Kingdom of Hawaii patrol on C3 turned on its rival nation, the British.
     private const ulong RivalNationSeed = 360;
 
     // A threat 3 bounty near the mooring and a threat 3 duel, both on Hawaii (B15).
     private const ulong BountySeed = 598;
-    private const ulong DuelSeed = 129;
+    private const ulong DuelSeed = 284;
 
     // Threat 3 client defences on Hawaii near the mooring (five raiders then three) and far from it (six then two) (B16).
     private const ulong ClientSeed = 38;
@@ -101,6 +102,10 @@ internal static class CareerSuites
 
     // The contract seed each world's sortie in career-worlds flies.
     private const ulong WorldSeed = 1;
+
+    // #470: career-worlds' sorties over Appalachia, a contract seed and a world seed whose strike and ground defence buy flak.
+    private const ulong AppalachiaSeed = 1;
+    private const int AppalachiaWorld = 1;
 
     // How far under a generated world's ground a placed object may read, metres: float slack on the mesh's own triangles.
     private const float GeneratedGroundTie = 0.5f;
@@ -199,6 +204,9 @@ internal static class CareerSuites
         new(0, JobType.CargoRaid, EmployerKind.Broker, 3, 0, 0, 0, 2124785650583809831, "C3"),
         new(0, JobType.CargoRaid, EmployerKind.Broker, 3, 0, 0, 0, 8036336711279731981, "C2", Generated: new GeneratedStage("plains", 1357640977, false)),
         new(0, JobType.CargoRaid, EmployerKind.Broker, 5, 0, 0, 0, 3309309057508545850, "C2", Generated: new GeneratedStage("plains", 892308632, false)),
+
+        // G18: Bluefield's cargo raid over the ridge-and-valley, its hulls level over 350 m ridges.
+        new(0, JobType.CargoRaid, EmployerKind.Broker, 4, 0, 0, 0, 9904933811496376502, "C2", Generated: new GeneratedStage("appalachia", 2007901793, false)),
     };
 
     // Far from either original, on open ground or sea, which this suite does not care about.
@@ -567,7 +575,8 @@ internal static class CareerSuites
     }
 
     [Suite("career-rescue",
-        "the --career-seed=42 rescue on C3 and the same contract over the plains world 1 (--stage=generated:plains,1) hold the pickup inert until the "
+        "the --career-seed=42 rescue on C3 and the same contract over the plains world 1 (--stage=generated:plains,1) and the Appalachia world 1 "
+        + "(--stage=generated:appalachia,1) hold the pickup inert until the "
         + "site is reached. It then comes in on the take-off run's path follower, its approach clear of the built ground, stops on the site's ground "
         + "for its wait, takes off and is handed to its pilot, and its leaving the area wins the rescue with every objective stamped MET. On three "
         + "more C3 flights the pickup shot down loses it, so does the captain shot down, and so does a ground that holds no pickup path")]
@@ -581,6 +590,9 @@ internal static class CareerSuites
         string plains = BiomeProfile.Named("plains")!.Chapter;
         ctx.RequireData(ctx.ChapterGamez(plains), $"{plains}'s world");
         FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.None), chapter: plains, stage: RescueStage);
+        string appalachia = BiomeProfile.Named("appalachia")!.Chapter;
+        ctx.RequireData(ctx.ChapterGamez(appalachia), $"{appalachia}'s world");
+        FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.None), chapter: appalachia, stage: AppalachiaRescueStage);
     }
 
     [Suite("career-rival-nation",
@@ -1171,7 +1183,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-bounty-duel",
-        "a --career-seed= duel (seed 129) and bounty (seed 598) on C3 (B15): each spawns its target Broadway Bomber's roster ace (B12), "
+        "a --career-seed= duel (seed 284) and bounty (seed 598) on C3 (B15): each spawns its target Broadway Bomber's roster ace (B12), "
         + "the one a fresh career of the seed hunts, on the enemy team "
         + "with its name, its nine stats from its four skills, its militia's paint and an objective marker. The duel seats no "
         + "wingman, starts the ace 2 km ahead head-on at the captain's altitude with stock guns and empty pylons, keeps the "
@@ -1290,7 +1302,7 @@ internal static class CareerSuites
         + "ground, water or building, by at least the sortie's HullClearance tune, along every leg and past its ends by half the hull, "
         + "and every held hull holds its seat on a one-node net: C5's cargo raid (M03's cargozep3 on M3Cargo3), C5's escort (M02's "
         + "workersvoyagezep from the terminal tower), the zeppelin assault (IA1's multiplayer1zep on IAZep) on C4, over pod4_hi, on "
-        + "C3 and on C1, C3's cargo raid (M01's cargozep1) and two raids over a generated plains world")]
+        + "C3 and on C1, C3's cargo raid (M01's cargozep1), two raids over a generated plains world and a raid over the ridge-and-valley")]
     internal static void CareerZeppelinHeights(TestContext ctx)
     {
         foreach (var contract in LowHullSorties)
@@ -1537,6 +1549,8 @@ internal static class CareerSuites
         + "airframe leaves it at the launch speed or more, above its stall speed; "
         + "each world's cargo raid (B11) builds its transport woken and shown on the enemy team with its escort about it; "
         + "each world's escort (B14) builds its client's hull woken and shown on the player's team, flying its record's route; "
+        + "a threat 3 strike and ground defence over Appalachia (#470) place the biome's own flak batteries, each gun adopted and awake "
+        + "on the dumps' team, and its own dump parts, no C2 model; a battery killed shows its wreck and its gun dies; "
         + "every sortie kind on a generated islands and desert world, a base defence at its port and on an overland trip among them, builds none of the borrowed chapter's own objects off its "
         + "partition (by gamez index) but the sortie's hulls, and stands every target, hull keel at bow, middle and stern, and aircraft on or above the ground; "
         + "a scratch career's patrol opens its briefing on every world with a generated sortie and a map; on a land mismatch the "
@@ -1579,6 +1593,13 @@ internal static class CareerSuites
 
             FlySortie(ctx, WorldSeed, TransportBuilt, OnWorld(chapter, JobType.CargoRaid, WorldSeed), chapter);
             FlySortie(ctx, WorldSeed, (c, s, career, captain) => CheckClient(c, s, career, captain), OnWorld(chapter, JobType.Escort, WorldSeed), chapter);
+        }
+
+        // #470: Appalachia borrows C2, which ships no gun, and names its own battery and dump.
+        foreach (var job in new[] { JobType.Strike, JobType.GroundDefence })
+        {
+            var contract = Job(job, AppalachiaSeed, "C2") with { Generated = new GeneratedStage("appalachia", AppalachiaWorld, false) };
+            FlySortie(ctx, contract.Seed, OwnSortieModels, Flying(contract), contract.Chapter);
         }
 
         // A generated desert's and Plains' strike and ground defence, over the chapter each borrows, stand our own flak
@@ -2401,6 +2422,44 @@ internal static class CareerSuites
         var sites = career.Mission.Objectives.Where(o => o.Kind == ObjectiveKind.DestroyTargets).ToList();
         ctx.Check(dumps.All(t => t.Destroyed) && sites.Count > 0 && sites.All(career.Site.IsMet),
             $"{chapter}'s dumps destroyed meet the strike's {sites.Count} site objective(s)");
+    }
+
+    // #470: a sortie over a biome that names its own models places its battery and dump parts and no chapter model. Each
+    // battery's gun is adopted, awake on the dumps' team; one killed shows its wreck and takes its gun down with it.
+    private static void OwnSortieModels(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var sortie = BiomeProfile.Named(session.Spec.World.GeneratedBiome ?? "-")?.Sortie;
+        var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
+        var dumps = career.Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        int team = dumps.FirstOrDefault()?.Pool?.Team ?? -1;
+        string? chapterModel = CareerSorties.ModelFor(session.Spec.World.Chapter, MissionGenerator.TargetPrefabs[0]);
+        bool NoChapterModel(CareerTarget t) => t.Copy.FindChild(chapterModel ?? "-", recursive: true, owned: false) == null;
+        ctx.Check(sortie?.Battery is { } battery && flak.Count > 0 && flak.Count == career.Mission.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)
+                && flak.All(f => f.Pool is { MaxHealth: 30f } && f.Pool.Anchor.Name.ToString() == $"pm_{battery}_battery" && f.Guns.Count == 1
+                    && f.Guns.All(g => g.Activated && g.Alive && g.Team == team)),
+            $"{career.Contract.Job} over {session.Spec.World.GeneratedBiome}: {flak.Count} of the biome's own batteries, each with one gun awake on team {team} ({string.Join(", ", flak.Select(f => $"{f.Pool?.Anchor.Name}: {f.Pool?.MaxHealth:0} HP, {f.Guns.Count} gun(s) {string.Join("/", f.Guns.Select(g => $"{(g.Activated ? "awake" : "asleep")} team {g.Team}"))}"))})");
+        // A struck pirate base stands its own generated models as the targets beside any dump.
+        bool camp = MissionGenerator.OwnTargets(career.Mission.Settlement);
+        bool Own(CareerTarget d) => d.Pool?.Anchor.Name.ToString() is { } name
+            && name.StartsWith(camp ? "pm_" : $"pm_{sortie?.DumpPart("crate_stack")}_dump", StringComparison.Ordinal);
+        ctx.Check(sortie != null && dumps.Count > 0 && dumps.All(Own) && career.Site.Targets.All(NoChapterModel),
+            $"its {dumps.Count} dump(s) stand the biome's own parts and no target holds {chapterModel} ({string.Join(", ", dumps.Select(d => $"{d.Pool?.Anchor.Name} of {d.Copy.GetChildCount()} part(s)"))})");
+        if (flak.FirstOrDefault() is not { Pool: not null } first || session.WorldRuntime is not { } runtime)
+        {
+            return;
+        }
+
+        Destroy(runtime, first);
+        for (int i = 0; i < 60; i++)
+        {
+            runtime.Advance(1f / 60f);
+        }
+
+        var healthy = first.Copy.FindChild(GeneratedModels.HealthyName, recursive: true, owned: false) as Node3D;
+        var wreck = first.Copy.FindChild(GeneratedModels.DestroyedName, recursive: true, owned: false) as Node3D;
+        ctx.Check(first.Destroyed && first.Guns.All(g => !g.Alive) && healthy is { Visible: false } && wreck is { Visible: true }
+                && flak.Skip(1).All(f => f.Guns.All(g => g.Alive)),
+            $"a battery killed shows its wreck and its gun dies with it (destroyed {first.Destroyed}, gun alive {first.Guns.Any(g => g.Alive)}, healthy shown {healthy?.Visible}, wreck shown {wreck?.Visible}), the others stand");
     }
 
     // A near sortie's zeppelin: the mooring's hull first, shown at its seat, every pool and gun on it on
@@ -4744,6 +4803,7 @@ internal static class CareerSuites
         }
 
         var touch = career.Site.Ground?.Sample(path[2].X, path[2].Z)?.Height;
+        ctx.Note($"the pickup's site {spot.X:0},{spot.Z:0}: its path {string.Join(" > ", path.Select(p => $"({p.X:0},{p.Y:0},{p.Z:0})"))}, clear by {under:0.0} m");
         ctx.Check(under > -0.5f && touch is { } down && Mathf.Abs(path[2].Y - down) < 0.01f,
             $"its approach from {path[0].Y - path[2].Y:0} m over touchdown clears the ground by at least {under:0.0} m and touches down on it, heading {career.Mission.Pickup?.HeadingDeg:0}");
         if (lose == Lose.Pickup)

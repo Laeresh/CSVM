@@ -24,13 +24,31 @@ public sealed partial class GeneratedTrack : Node3D
     // Metres from the middle to each rail's head (half the 1.435 m gauge and half a head).
     private const float RailOffset = 0.7525f;
 
+    // Half a rail head's width, metres: the diverging rails drawn over a turnout's shared ballast.
+    private const float RailHead = 0.05f;
+
     // Metres between telegraph poles, out from the middle on the side away from the river, and how far they are drawn.
     private const float PoleSpacing = 45f, PoleOffset = 11f, PoleRange = 1500f;
+
+    // Past an abutment's pier line its quarter cone's rows: their spacing and count, and their crest's offset from the
+    // middle, outside the deck's spandrels. The end fill's crest lies FillUnder under the formation, beneath the abutment's own ballast.
+    private const float ConeStep = 8f, ConeOffset = 5.5f, FillUnder = 0.05f;
+    private const int ConeSteps = 12;
+
+    // Metres a skirt column past the ground's meeting runs under it. A shallower sink lets the 16 m chords between columns
+    // rise through the 64 m ground's creases, a sawtooth of skirt along the toe.
+    private const float Sunk = 1f;
+
+    // A worn rail head's steel, as the track picture draws it: the diverging rails over a turnout.
+    private static readonly Color RailSteel = new(0.34f, 0.32f, 0.3f);
 
     // Metres past the formation's edge the earthwork skirt's columns stand.
     private static readonly float[] SkirtRuns = { 0f, 2f, 5f, 9f, 14f, 20f, 28f, GeneratedRail.Skirt };
 
-    // Rough dressed stone of the piers, abutments and retaining walls, and the near-black rusted steel of the girders.
+    // The rows of a built viaduct's end fill, metres into its span from the deck's end, to the abutment's pier line.
+    private static readonly float[] ConeRows = { 0f, 6.5f, 13f, 19.5f, SetPieceKit.AbutmentBack };
+
+    // Rough dressed stone of the bridges' piers and abutments, and the near-black rusted steel of the girders.
     private static readonly Color Stone = new(0.24f, 0.22f, 0.19f), Steel = new(0.075f, 0.06f, 0.05f), Timber = new(0.12f, 0.09f, 0.07f);
 
     private readonly ShaderMaterial _material;
@@ -80,7 +98,7 @@ public sealed partial class GeneratedTrack : Node3D
         ImageTexture? Load(string stem) => GeneratedWorld.ReadPng($"{GeneratedWorld.TextureFolder}/{stem}.png.bin") is { } image ? Mipmapped(image) : null;
         string name = grid.Profile.Lines.RailTexture;
         var poles = Poles(grid);
-        var track = new GeneratedTrack(pieces, poles, Material(Load(name), Load(name + "_far"), Load(grid.Profile.Grounds.Sand.Texture)));
+        var track = new GeneratedTrack(pieces, poles, Material(Load(name), Load(name + "_far"), Load(grid.Profile.Grounds.Sand.Texture), grid.Profile.Lines.RailDetail));
         int verts = pieces.Values.Sum(p => p.Vertices.Count), tris = pieces.Values.Sum(p => p.Indices.Count / 3);
         Log.Info("world", $"generated track: {rail.Line.Points[^1].Along:F0} m, {rail.Bridges.Count} bridges, {rail.Sidings.Count} sidings, {rail.Viaducts.Count} viaducts and {rail.Tunnels.Count} tunnels unbuilt, {poles.Values.Sum(p => p.Count)} poles, {pieces.Count} cells, {verts} vertices, {tris} triangles, ms={watch.ElapsedMilliseconds}");
         return track;
@@ -102,18 +120,21 @@ public sealed partial class GeneratedTrack : Node3D
     }
 
     /// <summary>The telegraph poles by 1,024 m cell, one every PoleSpacing metres beside the built track. They stand on the
-    /// ground on the side away from the river. None stand on a bridge, a viaduct or in a tunnel.</summary>
+    /// ground on the side away from the river, or on one seeded side with none. None stand on a bridge, a viaduct or in a tunnel.</summary>
     internal static Dictionary<(int, int), List<Transform3D>> Poles(GeneratedWorld.Grid grid)
     {
         var cells = new Dictionary<(int, int), List<Transform3D>>();
-        if (grid.Lines?.Rail is not { } rail || grid.Lines.River is not { } river)
+        if (grid.Lines?.Rail is not { } rail)
             return cells;
+        var river = grid.Lines.River;
+        // With no river the poles keep one seeded side of the line.
+        float open = grid.Hash(grid.Seed, 6, 850) < 0.5f ? -1f : 1f;
         for (float a = 0.5f * PoleSpacing; a < rail.Line.Points[^1].Along; a += PoleSpacing)
         {
             if (rail.Unbuilt(a) || rail.Bridges.Any(b => a > b.From - 6f && a < b.To + 6f))
                 continue;
             var (at, _, dir, side) = Frame(rail, a);
-            float s = grid.Lines.NearestOn(river, at.X, at.Y) is { } r && (at - r.Point.At).Dot(side) < 0f ? -1f : 1f;
+            float s = river == null ? open : grid.Lines.NearestOn(river, at.X, at.Y) is { } r && (at - r.Point.At).Dot(side) < 0f ? -1f : 1f;
             var p = at + (side * s * PoleOffset);
             var basis = new Basis(new Vector3(side.X, 0f, side.Y), Vector3.Up, new Vector3(-dir.X, 0f, -dir.Y));
             var cell = Cell(grid, p);
@@ -171,11 +192,9 @@ public sealed partial class GeneratedTrack : Node3D
         return (p.At, p.Water, p.Direction, new Vector2(-p.Direction.Y, p.Direction.X));
     }
 
-    // Whether metres along the line lie in a water gap, where a fill's drop toward the river is a stone wall.
-    private static bool InGap(GeneratedRail rail, float along) => GeneratedLines.At(rail.Line, along).Gap;
-
     // The main line: a row at every point and at each bridge's and span's ends. A segment in an unbuilt span is left out,
-    // and one on a bridge keeps only the ballast's crest, which the bridge's deck carries.
+    // and one on a bridge keeps only the ballast's crest, which the bridge's deck carries. A built viaduct's deck carries
+    // the whole ribbon between its parapets, with no skirts.
     private static void AddLine(Dictionary<(int, int), Piece> pieces, List<Vertex> pool, GeneratedWorld.Grid grid, GeneratedRail rail)
     {
         float end = rail.Line.Points[^1].Along;
@@ -184,6 +203,7 @@ public sealed partial class GeneratedTrack : Node3D
             .Concat(rail.Viaducts.Concat(rail.Tunnels).SelectMany(s => new[] { s.From, s.To }))
             .Where(a => a >= 0f && a <= end).Distinct().OrderBy(a => a).ToList();
         bool OnBridge(float a) => rail.Bridges.Any(b => a > b.From && a < b.To);
+        bool OnDeck(float a) => rail.Viaducts.Any(s => s.Pieces != null && a > s.From && a < s.To);
         float half = rail.HalfWidth;
         var track = new[] { -half, -Toe, -Crest, Crest, Toe, half };
         var crest = new[] { -Crest, Crest };
@@ -196,49 +216,115 @@ public sealed partial class GeneratedTrack : Node3D
             if (!skirts)
                 return new[] { first };
             int left = pool.Count;
-            bool gap = InGap(rail, along);
-            AddSkirt(pool, grid, at, y, side, -1f, half, gap);
+            AddSkirt(pool, grid, at, y, side, -1f, half);
             int right = pool.Count;
-            AddSkirt(pool, grid, at, y, side, 1f, half, gap);
+            AddSkirt(pool, grid, at, y, side, 1f, half);
             return new[] { first, left, right };
         }
         for (int k = 0; k + 1 < stops.Count; k++)
         {
             float a = stops[k], b = stops[k + 1], mid = 0.5f * (a + b);
-            if (rail.Unbuilt(mid))
+            bool deck = OnDeck(mid);
+            if (rail.Unbuilt(mid) && !deck)
                 continue;
-            bool bridge = OnBridge(mid);
+            bool bridge = OnBridge(mid), skirts = !bridge && !deck;
             var cols = bridge ? crest : track;
-            var (ra, rb) = (Row(a, cols, !bridge)!, Row(b, cols, !bridge)!);
+            var (ra, rb) = (Row(a, cols, skirts)!, Row(b, cols, skirts)!);
             var piece = PieceAt(pieces, Cell(grid, Frame(rail, mid).At));
             Strip(piece, pool, ra[0], rb[0], cols.Length);
-            if (!bridge)
+            if (skirts)
             {
-                // The left skirt runs outward to the -1 side, so its columns are wound the other way round.
-                Strip(piece, pool, ra[1], rb[1], SkirtRuns.Length, reverse: true);
-                Strip(piece, pool, ra[2], rb[2], SkirtRuns.Length);
+                // The left skirt runs outward to the -1 side, so its columns are wound the other way round. A skirt triangle
+                // wholly under the ground is left out: its 16 m chords cross the 64 m ground's creases and would show through.
+                bool Shows(int[] q) => q.Any(c => pool[c].Position.Y > grid.HeightAt(pool[c].Position.X, pool[c].Position.Z));
+                Strip(piece, pool, ra[1], rb[1], SkirtRuns.Length, reverse: true, Shows);
+                Strip(piece, pool, ra[2], rb[2], SkirtRuns.Length, keep: Shows);
+            }
+        }
+
+        // A built viaduct's fill runs on at the formation between its wing walls to the abutment's pier line, its sides
+        // falling at the skirt's slope. Past the pier line it wraps the abutment's face as a quarter cone down toward the river.
+        foreach (var s in rail.Viaducts.Where(s => s.Pieces != null))
+        {
+            var mid = Frame(rail, 0.5f * (s.From + s.To)).At;
+            float water = grid.Lines!.River is { } river && grid.Lines.NearestOn(river, mid.X, mid.Y) is { } w ? w.Point.Water : float.MinValue;
+            bool Shows(int[] q) => q.Any(c => pool[c].Position.Y > Math.Max(water, grid.HeightAt(pool[c].Position.X, pool[c].Position.Z)));
+            foreach (var (deckEnd, inward) in new[] { (s.From, 1f), (s.To, -1f) })
+            {
+                int[]? last = null;
+                var rows = ConeRows.Concat(Enumerable.Range(1, ConeSteps).Select(k => SetPieceKit.AbutmentBack + (k * ConeStep)))
+                    .Where(e => e <= 0.5f * (s.To - s.From));
+                foreach (float e in rows)
+                {
+                    var (at, y, _, side) = Frame(rail, deckEnd + (inward * e));
+                    float past = Math.Max(e - SetPieceKit.AbutmentBack, 0f), top = y - FillUnder - (past / 1.5f);
+                    float offset = past > 0f ? ConeOffset : half;
+                    int left = pool.Count;
+                    foreach (float sign in new[] { -1f, 1f })
+                        AddSkirt(pool, grid, at, top, side, sign, offset);
+                    var row = new[] { left, left + SkirtRuns.Length };
+                    if (last != null)
+                    {
+                        // Wound as the line's skirts are, the far end's rows run back toward the deck.
+                        var (a, b) = inward > 0f ? (last, row) : (row, last);
+                        var piece = PieceAt(pieces, Cell(grid, at));
+                        Strip(piece, pool, a[0], b[0], SkirtRuns.Length, reverse: true, Shows);
+                        Strip(piece, pool, a[1], b[1], SkirtRuns.Length, keep: Shows);
+                        // The crest between the two sides, under the ribbon and on under the first arch. A slot left
+                        // there opens through the bank.
+                        foreach (var t in new[] { new[] { a[0], b[0], b[1] }, new[] { a[0], b[1], a[1] } }.Where(Shows))
+                            piece.AddTriangle(pool, t);
+                    }
+                    last = row;
+                    if (pool[left].Position.Y < Math.Max(water, grid.HeightAt(pool[left].Position.X, pool[left].Position.Z)))
+                        break;
+                }
             }
         }
     }
 
     // A skirt from the formation's edge over SkirtRuns, down at 2 in 3 to filled ground or up at 1 in 1 to cut ground.
-    // Past where it meets the ground it runs just under it, the last column well under. It draws the ground picture tinted
-    // to the meadow beside it. In a gap a fill's drop is a stone retaining wall, sheer to the ground, the rest hidden under it.
-    private static void AddSkirt(List<Vertex> pool, GeneratedWorld.Grid grid, Vector2 at, float y, Vector2 side, float sign, float half, bool gap)
+    // Past where it meets the ground it runs Sunk under it, the last column further under. It draws the ground picture in the
+    // ground's own tone (GeneratedWorld.Shade), times the profile's fill or cut factor.
+    private static void AddSkirt(List<Vertex> pool, GeneratedWorld.Grid grid, Vector2 at, float y, Vector2 side, float sign, float half)
     {
-        var edge = at + (side * sign * half);
-        bool wall = gap && grid.HeightAt(edge.X, edge.Y) < y - 1f;
-        foreach (float r in SkirtRuns)
+        // A fill deeper than the runs reach at 2 in 3 stretches them until the slope meets the ground, so no column drops sheer.
+        float stretch = MathF.Round(4f * (grid.Lines!.Rail!.SkirtReach(grid.HeightAt, at, y, side * sign) - half) / GeneratedRail.Skirt) / 4f;
+        var runs = SkirtRuns.Select(r => r * stretch).ToArray();
+        float Ground(float r) => grid.HeightAt(at.X + (side.X * sign * (half + r)), at.Y + (side.Y * sign * (half + r)));
+        bool Met(float r) => Ground(r) < y ? y - (r / 1.5f) <= Ground(r) : y + r >= Ground(r);
+        // The last column short of the ground moves out along the slope to where it meets it. Left where it stood, each row
+        // meets the ground between different columns, and the quads between rows draw the toe as a sawtooth.
+        int m = Array.FindIndex(runs, Met);
+        if (m >= 2)
         {
-            float run = wall && r > 0f ? 0.4f + (0.01f * r) : r;
-            var p = at + (side * sign * (half + run));
+            float lo = runs[m - 1], hi = runs[m];
+            for (int i = 0; i < 8; i++)
+            {
+                float mid = 0.5f * (lo + hi);
+                (lo, hi) = Met(mid) ? (lo, mid) : (mid, hi);
+            }
+            runs[m - 1] = lo;
+        }
+        for (int c = 0; c < runs.Length; c++)
+        {
+            float r = runs[c];
+            var p = at + (side * sign * (half + r));
             float g = grid.HeightAt(p.X, p.Y);
-            float h = r == 0f ? y : wall ? g - 0.5f : g < y ? Math.Max(g - 0.2f, y - (r / 1.5f)) : Math.Min(g - 0.2f, y + r);
-            h = r == SkirtRuns[^1] ? Math.Min(h, g - 0.4f) : h;
-            var tint = wall ? Stone : r <= 2f ? new Color(0.45f, 0.4f, 0.33f) : g > y + 0.5f ? new Color(1.45f, 1.5f, 1.25f) : new Color(1.6f, 1.75f, 1.4f);
-            pool.Add(new Vertex(new Vector3(p.X, h, p.Y), Vector3.Up, Vector2.Zero, new Vector2(wall ? 2f : 1f, wall ? 1f : 0f), tint));
+            float h = r == 0f ? y : g < y ? Math.Max(g - Sunk, y - (r / 1.5f)) : Math.Min(g - Sunk, y + r);
+            h = c == runs.Length - 1 ? Math.Min(h, g - Sunk - 0.2f) : h;
+            var k = grid.Profile.Lines.RailSkirt;
+            // The ground's tone in sRGB, its sun term left to the shader, which reads the bank's own slope. The shoulder's
+            // profile colour is a linear factor, carried in sRGB the same way.
+            var tone = GeneratedWorld.Shade(grid, new Vector3(p.X, h, p.Y), Vector3.Up);
+            int f = g > y + 0.5f ? 6 : 3;
+            var tint = SkirtRuns[c] * stretch <= 2f ? new Color(Srgb(k[0]), Srgb(k[1]), Srgb(k[2])) : new Color(tone.R * k[f], tone.G * k[f + 1], tone.B * k[f + 2]);
+            pool.Add(new Vertex(new Vector3(p.X, h, p.Y), Vector3.Up, Vector2.Zero, new Vector2(1f, 0f), tint));
         }
     }
+
+    // A linear factor as the sRGB value the shader's 2.2 power turns back into it.
+    private static float Srgb(float linear) => MathF.Pow(linear, 1f / 2.2f);
 
     private static Vertex TrackVertex(Vector2 at, float y, Vector2 dir, Vector2 side, float o, float dy, float along)
     {
@@ -247,18 +333,27 @@ public sealed partial class GeneratedTrack : Node3D
         return new Vertex(new Vector3(p.X, y + dy, p.Y), Vector3.Up, new Vector2(0.5f + (o / TextureAcross), along), Vector2.Zero, carry);
     }
 
-    // Quads between two rows of `cols` columns from pool indices a and b.
-    private static void Strip(Piece piece, List<Vertex> pool, int a, int b, int cols, bool reverse = false)
+    // Quads between two rows of `cols` columns from pool indices a and b. With `keep`, each triangle that passes it.
+    private static void Strip(Piece piece, List<Vertex> pool, int a, int b, int cols, bool reverse = false, Func<int[], bool>? keep = null)
     {
         for (int c = 0; c + 1 < cols; c++)
         {
             var q = new[] { a + c, b + c, b + c + 1, a + c + 1 };
-            piece.AddQuad(pool, reverse ? new[] { q[0], q[3], q[2], q[1] } : q);
+            q = reverse ? new[] { q[0], q[3], q[2], q[1] } : q;
+            if (keep == null)
+            {
+                piece.AddQuad(pool, q);
+                continue;
+            }
+            foreach (var t in new[] { new[] { q[0], q[1], q[2] }, new[] { q[0], q[2], q[3] } }.Where(keep))
+            {
+                piece.AddTriangle(pool, t);
+            }
         }
     }
 
-    // A siding's track beside the main line, its offset easing out over each turnout. Drawn only where its ballast crest
-    // has cleared the main line's ties, a little higher than the main line's toe it overlaps.
+    // A siding's track beside the main line, its offset easing out over each turnout from a switch at each end. Where its
+    // ballast overlaps the main line's crest it lies a little under it. There its two rails are drawn over the shared ballast.
     private static void AddSiding(Dictionary<(int, int), Piece> pieces, List<Vertex> pool, GeneratedWorld.Grid grid, GeneratedRail rail, GeneratedRail.Siding s)
     {
         float Offset(float a) => GeneratedRail.SidingOffset * Mathf.SmoothStep(0f, 1f, (a - s.From) / GeneratedRail.Turnout) * Mathf.SmoothStep(0f, 1f, (s.To - a) / GeneratedRail.Turnout);
@@ -267,21 +362,46 @@ public sealed partial class GeneratedTrack : Node3D
         for (float a = s.From; a <= s.To; a += 8f)
         {
             float o = Offset(a);
-            if (o < 2.8f)
-            {
-                last = null;
-                continue;
-            }
             var (at, y, dir, side) = Frame(rail, a);
+            // Under the main crest while the siding's crest overlaps it, so the main line's ties show at the switch.
+            float dy = Mathf.Lerp(-0.1f, 0.02f, Mathf.SmoothStep(2.8f, 3.8f, o));
             int row = pool.Count;
             foreach (float c in cols)
             {
-                var v = TrackVertex(at + (side * s.Side * o), y + 0.02f, dir, side, c, MathF.Abs(c) <= Crest ? CrestHeight : 0f, a);
+                var v = TrackVertex(at + (side * s.Side * o), y + dy, dir, side, c, MathF.Abs(c) <= Crest ? CrestHeight : 0f, a);
                 pool.Add(v);
             }
             if (last is { } prev)
                 Strip(PieceAt(pieces, Cell(grid, at)), pool, prev, row, cols.Length);
             last = row;
+        }
+
+        // The diverging rails over the main line's crest, every 2 m through each turnout.
+        foreach (float start in new[] { s.From, s.To - GeneratedRail.Turnout })
+        {
+            foreach (float r in new[] { -RailOffset, RailOffset })
+            {
+                int? prev = null;
+                for (float a = start; a <= start + GeneratedRail.Turnout; a += 2f)
+                {
+                    float o = (s.Side * Offset(a)) + r;
+                    if (MathF.Abs(o) > Crest + 0.1f)
+                    {
+                        prev = null;
+                        continue;
+                    }
+                    var (at, y, _, side) = Frame(rail, a);
+                    int row = pool.Count;
+                    foreach (float w in new[] { -RailHead, RailHead })
+                    {
+                        var p = at + (side * (o + w));
+                        pool.Add(new Vertex(new Vector3(p.X, y + CrestHeight + 0.04f, p.Y), Vector3.Up, Vector2.Zero, new Vector2(2f, 0f), RailSteel));
+                    }
+                    if (prev is { } before)
+                        Strip(PieceAt(pieces, Cell(grid, at)), pool, before, row, 2);
+                    prev = row;
+                }
+            }
         }
     }
 
@@ -354,11 +474,12 @@ public sealed partial class GeneratedTrack : Node3D
         return TextureUpload.Create(image);
     }
 
-    private static ShaderMaterial Material(Texture2D? track, Texture2D? far, Texture2D? ground)
+    private static ShaderMaterial Material(Texture2D? track, Texture2D? far, Texture2D? ground, float detail)
     {
         string code = ShaderCode();
         ShaderCensus.Note(code);
         var material = new ShaderMaterial { Shader = new Shader { Code = code } };
+        material.SetShaderParameter("rail_detail", detail);
         if (track != null)
             material.SetShaderParameter("track_tex", track);
         if (far != null)
@@ -383,7 +504,10 @@ render_mode cull_disabled;
 uniform sampler2D track_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D far_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D ground_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float rail_detail = 0.0;
 varying vec3 v_world;
+varying vec3 v_normal;
+{SceneBuilder.FineDetailFunction}
 
 void vertex() {{
     // Not in the sun's orthographic shadow pass, whose metres a pixel would widen the shadow 12 times.
@@ -397,11 +521,16 @@ void vertex() {{
         VERTEX.y += grow * (0.25 * abs(o) + 0.2);
     }}
     v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    // Every root, power and quotient here is guarded, so no input can draw a NaN pixel that the glow spreads.
+    vec3 n = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+    v_normal = n / max(length(n), 1e-6);
 }}
 
 void fragment() {{
-    // Plain parts give their colour as sRGB; the skirt's tint is a linear factor on the ground picture.
-    vec3 col = pow(COLOR.rgb, vec3(2.2));
+    // Plain parts give their colour as sRGB, and so does the skirt its tint on the ground picture.
+    // Clamped: a far turnout rail is a sliver MSAA shades outside, where COLOR extrapolates below 0 and pow gives a NaN.
+    vec3 tint = clamp(COLOR.rgb, 0.0, 1.0);
+    vec3 col = pow(tint, vec3(2.2));
     float metal = 0.0;
     if (UV2.x < 0.5) {{
         // Metres a pixel spans along the track or across it, whichever is more: the ties' spacing must stay several pixels.
@@ -421,7 +550,12 @@ void fragment() {{
         col = mix(col, vec3(0.6, 0.58, 0.55), rail);
         metal = max(metal, rail);
     }} else if (UV2.x < 1.5) {{
-        col = texture(ground_tex, v_world.xz / {F(GeneratedWorld.MetresPerRepeat)} + vec2({F(GeneratedWorld.GroundUvOffset.X)}, {F(GeneratedWorld.GroundUvOffset.Y)})).rgb * COLOR.rgb;
+        // The ground picture mapped top-down at the ground's own metres, as the ground's is, so the bank's toe shows no seam.
+        // Its tone is the ground's, in sRGB as the ground's vertex colour is. The sun term the ground bakes per vertex
+        // (GeneratedWorld.Shade) is read here off the bank's own slope.
+        vec2 m = v_world.xz / {F(GeneratedWorld.MetresPerRepeat)} + vec2({F(GeneratedWorld.GroundUvOffset.X)}, {F(GeneratedWorld.GroundUvOffset.Y)});
+        float sun = {F(GeneratedWorld.ShadeFloor)} + {F(1f - GeneratedWorld.ShadeFloor)} * clamp(dot(v_normal, vec3({F(GeneratedWorld.SunDir.X)}, {F(GeneratedWorld.SunDir.Y)}, {F(GeneratedWorld.SunDir.Z)})) / {F(GeneratedWorld.SunDir.Y)}, 0.0, 1.0);
+        col = texture(ground_tex, m).rgb * pow(tint * sun, vec3(2.2)) * csky_fine_detail(ground_tex, m, rail_detail, length(v_world - CAMERA_POSITION_WORLD));
     }}
     ALBEDO = col;
     ROUGHNESS = mix(0.95, 0.3, metal);
@@ -456,6 +590,9 @@ void fragment() {{
             Indices.AddRange(new[] { local[0], local[1], local[2], local[0], local[2], local[3] });
         }
 
+        public void AddTriangle(List<Vertex> pool, int[] corners) =>
+            Indices.AddRange(corners.Select(c => _from.TryGetValue(c, out int i) ? i : Add(pool, c)));
+
         /// <summary>Every triangle, as collision faces.</summary>
         public Vector3[] Collider() => Indices.Select(i => Vertices[i].Position).ToArray();
 
@@ -476,7 +613,7 @@ void fragment() {{
         }
 
         // A ribbon vertex's normal from the faces round it, turned up; a box keeps its face's own.
-        private Vector3[] Smoothed()
+        internal Vector3[] Smoothed()
         {
             var sum = new Vector3[Vertices.Count];
             for (int k = 0; k < Indices.Count; k += 3)
@@ -487,7 +624,7 @@ void fragment() {{
                 for (int m = 0; m < 3; m++)
                     sum[Indices[k + m]] += n;
             }
-            return Vertices.Select((v, i) => (v.Part.X > 1.5f && v.Part.Y < 0.5f) || sum[i].LengthSquared() < 1e-8f ? v.Normal : sum[i].Normalized()).ToArray();
+            return Vertices.Select((v, i) => v.Part.X > 1.5f || sum[i].LengthSquared() < 1e-8f ? v.Normal : sum[i].Normalized()).ToArray();
         }
 
         private int Add(List<Vertex> pool, int pooled)

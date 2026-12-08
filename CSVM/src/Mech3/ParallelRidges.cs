@@ -143,6 +143,9 @@ public sealed class ParallelRidges
     /// <summary>How many ridges the field lays, past the grid both ways; an array index counts 0 to this less 1.</summary>
     internal int Count => _ridges.Length;
 
+    /// <summary>Metres either side of the border block's middle over which <see cref="Folded"/> rounds the fold.</summary>
+    internal float Round => _round;
+
     /// <summary>Cuts a gap through ridge <paramref name="index"/> (a <see cref="RidgeLine.Index"/>) at
     /// <paramref name="along"/> metres along the strike from the grid's middle, <paramref name="floor"/> wide at the floor
     /// or GapFloor if wider. The crest falls to the floor at the gap's wall slope. The flanks narrow with it, so each

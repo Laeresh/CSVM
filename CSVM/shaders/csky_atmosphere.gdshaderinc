@@ -225,7 +225,95 @@ bool csky_night_fog(vec3 fog_linear) {
 // would be a guess dressed as a symmetry.
 global uniform vec4 csky_pc_fog;
 
-float csky_fog_amount(vec3 fog_world, vec3 camera_world) {
+// A generated biome's valley mist (Session/World/BiomeSky.cs Mist): x = its top, world metres; y = the depth below
+// the top over which it thins to nothing; z = extinction per metre; w = how far the top wanders up and down.
+// ⚠ z == 0, every chapter's value, must leave csky_fog_amount exactly as it was: the mist is added only behind that test.
+global uniform vec4 csky_mist;
+
+// An integer hash: a float one rounds a shared cell corner differently from either side, a straight step in the top.
+float csky_mist_hash(vec2 p) {
+    uvec2 u = uvec2(ivec2(p) + 1048576);
+    uint h = (u.x * 0x9E3779B1u) ^ (u.y * 0x85EBCA77u);
+    h ^= h >> 16u;
+    h *= 0x7FEB352Du;
+    h ^= h >> 15u;
+    return float(h & 65535u) / 65535.0;
+}
+
+float csky_mist_noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(csky_mist_hash(i), csky_mist_hash(i + vec2(1.0, 0.0)), f.x),
+        mix(csky_mist_hash(i + vec2(0.0, 1.0)), csky_mist_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// The mist's density summed from height y upward, in metres at full density: full below top - depth, thinning linearly
+// to none at top.
+float csky_mist_above(float y, float top, float depth) {
+    float t = clamp(top - y, 0.0, depth);
+    return max(top - depth - y, 0.0) + t * t / (2.0 * depth);
+}
+
+// A ramp's mean density over the heights from lo to hi.
+float csky_mist_mean(float lo, float hi, float top, float depth) {
+    return hi - lo > 0.01
+        ? (csky_mist_above(lo, top, depth) - csky_mist_above(hi, top, depth)) / (hi - lo)
+        : clamp((top - lo) / depth, 0.0, 1.0);
+}
+
+// The floor layer: x = its world top, y = the depth over which it thickens below that, z = its extra density at full
+// depth, a multiple of the mist's own. It lies on the valley floor, so the ground there whitens while the sight across
+// the valley at flying height keeps the mist's own distance. z == 0 adds nothing.
+global uniform vec4 csky_mist_floor;
+
+// The generated world's ground height, smoothed over a few hundred metres (Session/World/BiomeSky.cs MistGround), over the
+// rect (origin X/Z, then 1 / extent). Read only under a valley mist.
+global uniform sampler2D csky_mist_ground : filter_linear, repeat_disable;
+global uniform vec4 csky_mist_ground_rect;
+
+// How much valley mist under a top at `top` covers the sight line from `camera_world` to `fog_world`, its end read at
+// height `end_y`: the mist's mean density over the heights the line crosses, the floor layer's added, times its length.
+float csky_mist_along_at(vec3 fog_world, float end_y, vec3 camera_world, float top) {
+    float lo = min(end_y, camera_world.y);
+    float hi = max(end_y, camera_world.y);
+    float mean = csky_mist_mean(lo, hi, top, csky_mist.y);
+    if (csky_mist_floor.z > 0.0) {
+        mean += csky_mist_floor.z * csky_mist_mean(lo, hi, csky_mist_floor.x, csky_mist_floor.y);
+    }
+    return 1.0 - exp(-csky_mist.z * distance(fog_world, camera_world) * mean);
+}
+
+float csky_mist_along(vec3 fog_world, vec3 camera_world, float top) {
+    return csky_mist_along_at(fog_world, fog_world.y, camera_world, top);
+}
+
+// The height the mist reads a fragment at. A grazing line's mist changes steeply with its end's height, so read at their
+// own the ground's facets, graded flats, river bed and water would each take a share. Near the ground it reads the
+// smoothed ground instead, handing over to the true height between 4 and 16 m above it.
+float csky_mist_height(vec3 fog_world) {
+    float g = texture(csky_mist_ground, (fog_world.xz - csky_mist_ground_rect.xy) * csky_mist_ground_rect.zw).r;
+    float above = fog_world.y - g;
+    return g + max(above, 0.0) * smoothstep(4.0, 16.0, above);
+}
+
+// How much valley mist covers a fragment. The top wanders by two octaves of noise, so it meets a flank on no level line.
+// It is read under the line's lower end, where the mist it crosses lies: under the fragment seen from above, under the eye
+// seen from inside, so a far crest's high top does not thicken the mist round the eye. The two blend over 20 m either
+// side of the eye's height, where a switch would draw a hard level line across a flank.
+float csky_mist_amount(vec3 fog_world, vec3 camera_world) {
+    if (csky_mist.z <= 0.0) {
+        return 0.0;
+    }
+    vec2 at = mix(fog_world.xz, camera_world.xz, smoothstep(-20.0, 20.0, fog_world.y - camera_world.y));
+    float end_y = csky_mist_height(fog_world);
+    // The wander is for the flanks. On the floor its noise cells would show: a metre of top there is a large share.
+    float flank = smoothstep(csky_mist.x - csky_mist.y - 10.0, csky_mist.x - csky_mist.y + 20.0, end_y);
+    return csky_mist_along_at(fog_world, end_y, camera_world,
+        csky_mist.x + flank * csky_mist.w * ((csky_mist_noise(at / 340.0) + 0.5 * csky_mist_noise(at / 95.0 + 17.0)) / 0.75 - 1.0));
+}
+
+// The weather's own fog, csky_fog_amount without the valley mist.
+float csky_haze_amount(vec3 fog_world, vec3 camera_world) {
     vec2 fog_range = csky_fog_range;
     vec2 fog_alt = csky_fog_alt;
     if (csky_view_count > 1) {
@@ -252,6 +340,14 @@ float csky_fog_amount(vec3 fog_world, vec3 camera_world) {
     }
     float upper = clamp((d * above - csky_pc_fog.y) / max(csky_pc_fog.z - csky_pc_fog.y, 0.001), 0.0, 1.0);
     return 1.0 - (1.0 - below_fog) * (1.0 - upper);
+}
+
+float csky_fog_amount(vec3 fog_world, vec3 camera_world) {
+    float haze = csky_haze_amount(fog_world, camera_world);
+    if (csky_mist.z > 0.0) {
+        return 1.0 - (1.0 - haze) * (1.0 - csky_mist_amount(fog_world, camera_world));
+    }
+    return haze;
 }
 
 #endif

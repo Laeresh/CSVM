@@ -877,6 +877,15 @@ colliders, tile objects, stones, clutter, plants, sea, surf, shore mask, map key
 profile through `BiomeProfile.Write` into the source tree's file, refused in an exported build. Each logs one `biome lab:`
 line. `--debug-biome` is the scripted twin, run on a launch's first frame, never after an apply.
 
+## src/UI/Labs/ForestLab.cs
+The forest distance lab (Ctrl+F9), built by `InspectionLabs.BuildForestLab` in every session over a generated forest and
+drawing nothing until its key. One slider per draw band of the 3D Scenery word the forest draws (`KeysFor`: that word's
+entry of each per-word `forest` list, `card_saturation`, `thin_keep` and `thin_widen`). An edit settles for 0.3 s, then `GeneratedForest.Retune` redraws
+the forest through the rebuild a word change takes, with no session restart. The panel shows frame and GPU time and
+`GeneratedForest.Tally`'s trees and triangles per tier. Save writes the edit through `BiomeProfile.Write`, refused in an
+exported build. Open, it holds a `Flight/Camera/MouseCapture.cs` panel mark, so the flight lets go of the mouse.
+`CSVM_DEBUG_FOREST_LAB` is the scripted twin (`docs/cli.md`).
+
 ## src/UI/Labs/LightingLab.cs
 The lighting lab (Shift+F5), built by `InspectionLabs.BuildLightingLab` in `--freecam` over a world with weather alone:
 a panel down the right edge with one slider per `Effects/ZoneLighting.cs` field for the zone shown. A dropdown

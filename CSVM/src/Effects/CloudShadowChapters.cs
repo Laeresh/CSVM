@@ -53,11 +53,11 @@ public sealed class CloudShadowChapters
     /// <summary>What the file got wrong, one line each.</summary>
     public IReadOnlyList<string> Warnings => _warnings;
 
-    /// <summary>Reads the file, logging each warning. A missing file draws every chapter at the constants.</summary>
-    public static CloudShadowChapters Load()
+    /// <summary>Reads the file, or a generated biome's own at <paramref name="path"/>, logging each warning. A missing file draws every chapter at the constants.</summary>
+    public static CloudShadowChapters Load(string path = DefaultPath)
     {
-        var chapters = Godot.FileAccess.FileExists(DefaultPath)
-            ? Parse(Encoding.UTF8.GetString(Godot.FileAccess.GetFileAsBytes(DefaultPath)))
+        var chapters = Godot.FileAccess.FileExists(path)
+            ? Parse(Encoding.UTF8.GetString(Godot.FileAccess.GetFileAsBytes(path)))
             : new CloudShadowChapters();
         foreach (var w in chapters.Warnings)
             Utils.Log.Warn("world", $"cloud shadows: {w}");
@@ -194,8 +194,8 @@ public sealed class CloudShadowChapters
 
     /// <summary>The project's copy of the file while the game runs from the source tree. Null in an
     /// exported build, whose copy lives in the pck and cannot be written.</summary>
-    public static string? SourceTreePath() =>
-        Godot.OS.HasFeature("editor") ? Godot.ProjectSettings.GlobalizePath(DefaultPath) : null;
+    public static string? SourceTreePath(string path = DefaultPath) =>
+        Godot.OS.HasFeature("editor") ? Godot.ProjectSettings.GlobalizePath(path) : null;
 
     /// <summary>The chapter's saved tunes, or the constants when the file has no entry for it. With
     /// <paramref name="clouds"/> its <see cref="CloudsLayer"/> block applies over them.</summary>

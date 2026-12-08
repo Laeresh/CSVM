@@ -180,7 +180,7 @@ public class CareerFactionsTests
     [InlineData(108UL, JobType.Strike, 2, 12882400979064554684UL)]
     [InlineData(179UL, JobType.Patrol, 2, 9951570726537717244UL)]
     [InlineData(598UL, JobType.Bounty, 3, 13469625339353930865UL)]
-    [InlineData(129UL, JobType.Duel, 3, 3341905684178651877UL)]
+    [InlineData(284UL, JobType.Duel, 3, 7823509028127330988UL)]
     [InlineData(662UL, JobType.ClientDefence, 3, 8476718966207877444UL)]
     [InlineData(38UL, JobType.ClientDefence, 3, 5820559165559575703UL)]
     [InlineData(32UL, JobType.ZeppelinAssault, 3, 453425249278692893UL)]

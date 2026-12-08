@@ -202,7 +202,11 @@ public sealed partial class DamageLab : Node
         Reapply(); // sync the readouts even when no preset moved a slider
         if (StartHidden)
             SetLabVisible(false);
+        else
+            Camera.MouseCapture.Panel(this, true);
     }
+
+    public override void _ExitTree() => Camera.MouseCapture.Panel(this, false);
 
     /// <summary>Mirrors whatever the target's own model says before letting it tick, on sim time,
     /// so a halted clock freezes the parked plane's fires for a still capture.</summary>
@@ -282,6 +286,7 @@ public sealed partial class DamageLab : Node
     private void SetLabVisible(bool on)
     {
         _ui.Visible = on;
+        Camera.MouseCapture.Panel(this, on);
         if (_gaugeLayer != null)
             _gaugeLayer.Visible = on && _gaugesWanted;
     }

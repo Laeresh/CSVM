@@ -741,6 +741,7 @@ public sealed class TextureArchive : IDisposable
     private readonly Dictionary<string, TextureImage> _byBaseName = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ImageTexture?> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ImageTexture> _normals = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, float> _details = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (bool HasAlpha, bool Soft, AlphaClass Class)> _alphaInfo = new(StringComparer.OrdinalIgnoreCase);
     // "texture|base sheet" -> its coast profile, null where the pixels give no crossing.
     private readonly Dictionary<string, CoastProfile?> _coastProfiles = new(StringComparer.OrdinalIgnoreCase);
@@ -1212,9 +1213,10 @@ public sealed class TextureArchive : IDisposable
     /// <paramref name="key"/>, the name an HD pack is asked for, so no pack paints over it.
     /// The optional tangent-space normal map (<paramref name="normal"/>) is what <see cref="NormalOf"/> answers.
     /// <paramref name="levels"/> and <paramref name="normalLevels"/> are drawn mip levels 1 and 2 of each. A null keeps
-    /// the box filter's level.</summary>
-    public void AddGenerated(string name, string key, Image image, Image? normal = null, Image?[]? levels = null, Image?[]? normalLevels = null)
+    /// the box filter's level. <paramref name="detail"/> is the strength of its fine detail near the camera (<see cref="DetailOf"/>).</summary>
+    public void AddGenerated(string name, string key, Image image, Image? normal = null, Image?[]? levels = null, Image?[]? normalLevels = null, float detail = 0f)
     {
+        _details[name] = detail;
         bool alpha = image.DetectAlpha() != Image.AlphaMode.None;
         var format = alpha ? Image.Format.Rgba8 : Image.Format.Rgb8;
         image.Convert(format);
@@ -1291,6 +1293,11 @@ public sealed class TextureArchive : IDisposable
     /// game ships. A world surface wearing one takes the ground normal arm.</summary>
     public ImageTexture? NormalOf(string materialTextureName) =>
         _normals.GetValueOrDefault(Path.GetFileNameWithoutExtension(materialTextureName));
+
+    /// <summary>The fine detail strength <see cref="AddGenerated"/> gave a texture, 0 for every texture the game ships.
+    /// Only a surface on the ground normal arm draws it.</summary>
+    public float DetailOf(string materialTextureName) =>
+        _details.GetValueOrDefault(Path.GetFileNameWithoutExtension(materialTextureName));
 
     /// <summary>The coast profile of a <see cref="PaintedCoasts"/> texture, read off its authored
     /// pixels against the mean colour of the base sheet <paramref name="baseTexture"/>, and cached.

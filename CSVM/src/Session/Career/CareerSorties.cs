@@ -214,9 +214,9 @@ public static class CareerSorties
             catalogue = catalogue.WithGround(_ => false);
         }
 
-        // A unique contract or a scenario flies its waves as placed, never spread over waypoints or further sites.
+        // A unique contract or a scenario flies its waves as placed, never spread over waypoints, further sites or a loop of its own.
         var mission = MissionGenerator.Generate(contract, catalogue, wingmen, CareerTunes.Default, aces, ace == null ? null : RolledAce.Of(ace, CareerTunes.Default), defence, scenario, guests) is { } one
-            ? contract.Unique || scenario != null ? one : MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, CareerTunes.Default), catalogue, CareerTunes.Default), CareerTunes.Default)
+            ? contract.Unique || scenario != null ? one : MissionGenerator.WithLoop(MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, CareerTunes.Default), catalogue, CareerTunes.Default), CareerTunes.Default), catalogue)
             : null;
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground. A near sortie drops the gang
         // from the hull towards the flight's start, so the first wave is cleared of that launch too. A crossing or overland ambush is met on the way.
