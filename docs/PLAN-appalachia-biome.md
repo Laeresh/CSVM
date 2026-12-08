@@ -2690,12 +2690,15 @@ branch after its merge.
 **⚠ Traps.** After a layout change the same pose frames different content; report what a spot costs
 now. `--ground-cover=on` is not a valid word on the Deck runs; use `cards`.
 
-**State.** The Deck's Off-afternoon poses cost 10 to 17.8 ms of GPU time (median), and meadow (17.7)
-and town (17.6) stay over 16.6 ms. The ground draws about a third of a desktop frame at the valley: its
-1,225 chunk meshes in view, edge strips, ledges and fine rock cuts, every map-edge copy included. The
-copies past the 3D Scenery word's `far_metres` (Off 2,500 m, Near 4,000 m) draw a far version without
-those overlays and fine cuts; on the Deck that saves 0.1 to 0.6 ms a pose. The core tiles are merged
-in flight and keep every overlay. A thinned-out stand-in shrinks away over the thin band instead of
-stippling, and a kept one takes the dither cells its predecessor gives up. A canopy triangle down to an
-unlifted vertex, the skirt's foot included, frays away over its lower half, so no level seam or forest
-edge stands as a streaked wall. Tables and picture pairs: `Z:\CSVM\.scratchKeep\appalachia-brief\g20\deckfix\`.
+**State.** The Deck's Off-afternoon poses cost 10 to 17.3 ms of GPU time (median), and meadow (17.3)
+and town (17.1) stay over 16.6 ms. The ground draws about a third of a desktop frame at the valley: its
+chunk meshes in view with their edge overlays, ledges and fine rock cuts, every map-edge copy included.
+Under Off a tile's edge overlays (edge strips, talus, bank mud, field fringes) stop 1,700 m from its
+middle (`edge_metres`), and past 1,500 m (`far_metres`) the core and the copies draw a far version
+without overlays, ledges or fine cuts; together they save 0.3 to 0.6 ms a pose on the Deck. Every other
+word draws each tile whole. A twinned tile is left out of `WorldMerge`, so Off flies unmerged. A
+thinned-out stand-in shrinks away over the thin band instead of stippling, and a kept one takes the
+dither cells its predecessor gives up. A canopy triangle down to an unlifted vertex, the skirt's foot
+included, frays away over its lower half, so no level seam or forest edge stands as a streaked wall.
+The checker crowns left at a forest's edge are the thinned tier's end fade (581 to 700 m under Off),
+which no tier takes over. Tables and picture pairs: `Z:\CSVM\.scratchKeep\appalachia-brief\g20\deckfix\`.

@@ -23,7 +23,7 @@
   "rock_turn": 0,
   "beach_top": 20,
   "beach_blend": 0,
-  "ground_edges": { "metres": 200, "noise": 0.45, "fade": 48, "far_metres": [2500, 4000, 0, 0, 0] },
+  "ground_edges": { "metres": 200, "noise": 0.45, "fade": 48, "far_metres": [1500, 0, 0, 0, 0], "edge_metres": [1700, 0, 0, 0, 0] },
   "rock_face": {
     "cut_metres": 21, "fray": 0.35, "fray_metres": 40, "ledge_height": 15, "bench_share": 0.2, "bench_keep": 0.35, "knot_metres": 64,
     "lip_shade": 0.25, "lip_tilt": 0.15, "talus_metres": 48, "talus_texture": "appalachia_talus_scree", "talus_per_ha": 60

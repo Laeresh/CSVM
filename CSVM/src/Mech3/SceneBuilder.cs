@@ -669,6 +669,10 @@ void fragment() {
     private readonly Dictionary<int, Vector3> _meshPivotCache = new(); // billboard meshes only: local quad center
     // A built mesh's painted shadow decal surfaces, split off it (ShadowDecalTextures).
     private readonly Dictionary<ArrayMesh, ArrayMesh> _decalMeshes = new();
+    private readonly Dictionary<ArrayMesh, ArrayMesh> _edgeMeshes = new();
+    private readonly List<MeshInstance3D> _edgeInstances = new();
+    private readonly List<(MeshInstance3D Near, MeshInstance3D Far)> _farTwins = new();
+    private float _edgeMetres = -1f, _farMetres = -1f;
     private readonly List<MeshInstance3D> _shadowDecals = new();
     private readonly Dictionary<int, ArrayMesh> _lightMeshCache = new();
     private readonly Dictionary<int, List<(string Name, string? Surface, int SurfaceId, List<ConcavePolygonShape3D> Shapes)>> _colliderCache = new();
@@ -1748,6 +1752,36 @@ void light() {{
                     _shadowDecals.Add(decal);
                     MeshInstanceCount++;
                 }
+                // A generated tile's edge overlays, on their own instance so they stop at the 3D Scenery word's distance
+                // (FollowGroundRanges). Ranks and biases are the whole mesh's, so they sit over the ground as before.
+                ReadGroundRanges();
+                if (_edgeMeshes.TryGetValue(mesh, out var edgeMesh))
+                {
+                    var edges = new MeshInstance3D { Mesh = edgeMesh, Name = "edges", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                    if (zoneLayer != 0)
+                        edges.Layers = zoneLayer;
+                    edges.SetInstanceShaderParameter("node_bias", NodeBiasOf(node.Index));
+                    n3d.AddChild(edges);
+                    if (_edgeInstances.Count % 256 == 255)
+                        _edgeInstances.RemoveAll(e => !GodotObject.IsInstanceValid(e));
+                    _edgeInstances.Add(edges);
+                    ApplyEdgeRange(edges);
+                    MeshInstanceCount++;
+                }
+                // A generated tile with a far version draws it past the 3D Scenery word's distance. Only a word with a
+                // distance at build time lays the twin, and WorldMerge leaves a twinned tile whole, so Extreme keeps its merge.
+                ReadGroundRanges();
+                if (node.FarMeshIndex >= 0 && _farMetres > 0f && GetMesh(node.FarMeshIndex, node: node) is { } farMesh)
+                {
+                    var far = new MeshInstance3D { Mesh = farMesh, Name = "far", Layers = mi.Layers, CastShadow = mi.CastShadow };
+                    far.SetInstanceShaderParameter("node_bias", NodeBiasOf(node.Index));
+                    n3d.AddChild(far);
+                    if (_farTwins.Count % 256 == 255)
+                        _farTwins.RemoveAll(t => !GodotObject.IsInstanceValid(t.Near) || !GodotObject.IsInstanceValid(t.Far));
+                    _farTwins.Add((mi, far));
+                    ApplyFarRange(mi, far);
+                    MeshInstanceCount++;
+                }
                 if (replacement != null)
                 {
                     ReplacedMeshCount++;
@@ -2188,6 +2222,50 @@ void light() {{
         return material;
     }
 
+    /// <summary>Applies the 3D Scenery word's ground distances (<see cref="BiomeProfile.GroundEdgeTune"/>) to every tile
+    /// built so far. They say where its edge overlays stop and where its far version takes over.</summary>
+    public void FollowGroundRanges()
+    {
+        float edge = _edgeMetres, far = _farMetres;
+        _edgeMetres = _farMetres = -1f;
+        ReadGroundRanges();
+        if (_edgeMetres != edge)
+        {
+            _edgeInstances.RemoveAll(e => !GodotObject.IsInstanceValid(e));
+            foreach (var edges in _edgeInstances)
+                ApplyEdgeRange(edges);
+        }
+        if (_farMetres != far)
+        {
+            _farTwins.RemoveAll(t => !GodotObject.IsInstanceValid(t.Near) || !GodotObject.IsInstanceValid(t.Far));
+            foreach (var (near, twin) in _farTwins)
+                ApplyFarRange(near, twin);
+        }
+    }
+
+    private void ReadGroundRanges()
+    {
+        if (_farMetres >= 0f || _gamez.Generated?.Profile.GroundEdges is not { } tune)
+            return;
+        int word = Math.Max(VegetationModelsSetting.Words.ToList().IndexOf(VegetationModelsSetting.Forest.Word), 0);
+        _edgeMetres = tune.EdgeMetres.Count > 0 ? tune.EdgeMetres[Math.Min(word, tune.EdgeMetres.Count - 1)] : 0f;
+        _farMetres = tune.FarMetres.Count > 0 ? tune.FarMetres[Math.Min(word, tune.FarMetres.Count - 1)] : 0f;
+    }
+
+    private void ApplyFarRange(MeshInstance3D near, MeshInstance3D far)
+    {
+        near.VisibilityRangeEnd = _farMetres;
+        far.VisibilityRangeBegin = _farMetres;
+        far.Visible = _farMetres > 0f;
+    }
+
+    private void ApplyEdgeRange(MeshInstance3D edges)
+    {
+        edges.VisibilityRangeEnd = Math.Max(_edgeMetres, 0f);
+        edges.VisibilityRangeEndMargin = Math.Max(_edgeMetres, 0f) * 0.2f;
+        edges.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+    }
+
     /// <summary>The built mesh of the gamez mesh <paramref name="meshIndex"/>, drawn for <paramref name="node"/>.</summary>
     public ArrayMesh? MeshAt(int meshIndex, GameZNode node) => GetMesh(meshIndex, node: node);
 
@@ -2325,7 +2403,7 @@ void light() {{
             return null;
 
         var arrayMesh = new ArrayMesh();
-        ArrayMesh? decalMesh = null;
+        ArrayMesh? decalMesh = null, edgeMesh = null;
         for (int rank = 0; rank < groups.Count; rank++)
         {
             var (materialIndex, priority, noClutter, doubleSided, pass, polys) = groups[rank];
@@ -2360,7 +2438,8 @@ void light() {{
                 continue;
             // A clutter decoration's copy has no decal instance to carry one, so it keeps its own.
             bool decal = SplitsShadowDecals && !clutterFade && !glowSprite && cylAxis == CylAxis.None && IsShadowDecal(materialIndex);
-            var target = decal ? decalMesh ??= new ArrayMesh() : arrayMesh;
+            bool edge = !decal && _gamez.Generated?.EdgeMaterials?.Contains(materialIndex) == true;
+            var target = decal ? decalMesh ??= new ArrayMesh() : edge ? edgeMesh ??= new ArrayMesh() : arrayMesh;
             target.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             target.SurfaceSetMaterial(target.GetSurfaceCount() - 1, surfaceMaterial);
             if (_fullbright)
@@ -2378,6 +2457,8 @@ void light() {{
             decalMesh.CustomAabb = whole;
             _decalMeshes[arrayMesh] = decalMesh;
         }
+        if (edgeMesh != null)
+            _edgeMeshes[arrayMesh] = edgeMesh;
         return arrayMesh;
     }
 

@@ -65,10 +65,6 @@ public sealed partial class MapEdgeExtender : Node3D
 
     private readonly GameZ _gamez;
     private readonly SceneBuilder _scene;
-
-    // Each copied ground tile drawing whole near and its far version past the 3D Scenery word's switch (FarMetres).
-    private readonly List<(MeshInstance3D Near, MeshInstance3D Far)> _farTwins = new();
-    private float _farMetres = -1f;
     private readonly float _x0, _z0, _tileX, _tileZ;
     private readonly int _cols, _rows;
     // Per source cell: its ground-tile nodes (with the accumulated ancestor transform,
@@ -659,7 +655,6 @@ public sealed partial class MapEdgeExtender : Node3D
                     collisionSkip: groundOnly ? _ => true : null, zoneGate: true);
                 if (leaf == null)
                     continue;
-                AddFarTwin(leaf, node);
                 if (parentXf != Transform3D.Identity)
                 {
                     var wrap = new Node3D { Transform = parentXf };
@@ -692,39 +687,8 @@ public sealed partial class MapEdgeExtender : Node3D
         return cell;
     }
 
-    // A copied tile with a far version draws it past the switch, under the near mesh's own layer, bias and shadow.
-    private void AddFarTwin(Node3D leaf, GameZNode node)
-    {
-        if (node.FarMeshIndex < 0 || leaf.GetNodeOrNull<MeshInstance3D>("mesh") is not { } near || _scene.MeshAt(node.FarMeshIndex, node) is not { } mesh)
-            return;
-        var far = new MeshInstance3D { Name = "far", Mesh = mesh, Layers = near.Layers, CastShadow = near.CastShadow, Transform = near.Transform };
-        far.SetInstanceShaderParameter("node_bias", near.GetInstanceShaderParameter("node_bias"));
-        leaf.AddChild(far);
-        _farTwins.Add((near, far));
-        ApplyFar(near, far);
-    }
-
-    // The 3D Scenery word's switch, read every frame so a change applies live; twins of freed cells drop out.
-    private void FollowFarGround()
-    {
-        if (_gamez.Generated?.Profile.GroundEdges.FarMetres is not { Count: > 0 } metres)
-            return;
-        float m = metres[Math.Clamp(System.Linq.Enumerable.ToList(VegetationModelsSetting.Words).IndexOf(VegetationModelsSetting.Forest.Word), 0, metres.Count - 1)];
-        _farTwins.RemoveAll(t => !IsInstanceValid(t.Near) || !IsInstanceValid(t.Far));
-        if (m == _farMetres)
-            return;
-        _farMetres = m;
-        foreach (var (near, far) in _farTwins)
-            ApplyFar(near, far);
-    }
-
-    private void ApplyFar(MeshInstance3D near, MeshInstance3D far)
-    {
-        float m = Math.Max(_farMetres, 0f);
-        near.VisibilityRangeEnd = m;
-        far.VisibilityRangeBegin = m;
-        far.Visible = m > 0f;
-    }
+    // The 3D Scenery word's ground distances, read every frame so a change applies live to the core and the copies.
+    private void FollowFarGround() => _scene.FollowGroundRanges();
 
     // Each live cell drops its copy named `name` and takes a new one from `copy`.
     private void Recopy(string name, Func<Rect2, Transform3D, Node3D?>? copy)

@@ -340,6 +340,11 @@ public static class GeneratedWorld
         float half = ChunksPerSide * ChunkMetres * 0.5f;
         int repeat = BorderCells(profile);
         terrain.StoneMeshes = GeneratedStones.AddMeshes(gamez, rock);
+        if (profile.GroundEdges.EdgeMetres.Any(m => m > 0f))
+        {
+            terrain.EdgeMaterials = new[] { palette.RockEdge, palette.ScrubEdge, palette.BeachEdge, palette.Talus, palette.Bank, palette.PlotFringe }
+                .Where(m => m >= 0).ToHashSet();
+        }
         gamez.Generated = terrain;
         long generated = System.Diagnostics.Stopwatch.GetTimestamp();
         foreach (var area in terrain.Pinned)
@@ -2945,6 +2950,10 @@ public static class GeneratedWorld
 
         /// <summary>The stone shapes <see cref="Apply"/> added to the gamez, empty on a grid laid with no mesh.</summary>
         public IReadOnlyList<int> StoneMeshes { get; internal set; } = Array.Empty<int>();
+
+        /// <summary>The edge overlays' materials SceneBuilder draws on an instance of their own, which stops at the 3D Scenery
+        /// word's <see cref="BiomeProfile.GroundEdgeTune.EdgeMetres"/>. Null when no word stops them.</summary>
+        public IReadOnlySet<int>? EdgeMaterials { get; internal set; }
 
         /// <summary>The beach palm strip (<see cref="BiomeProfile.BeachPalmTune"/>) the clutter's templates stamp though nothing
         /// draws it, laid by <see cref="Apply"/>. It is empty on a grid laid with no mesh or a profile with no strip.</summary>

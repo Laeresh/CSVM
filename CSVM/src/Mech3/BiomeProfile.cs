@@ -436,9 +436,13 @@ public sealed record BiomeProfile
         public required float Noise { get; init; }
         public required float Fade { get; init; }
 
-        /// <summary>Per 3D Scenery word, where a map-edge copy of a tile gives way to its far version. The far version
-        /// lays no edge strips, ledges or fine cuts; 0 draws the whole tile at every distance.</summary>
+        /// <summary>Per 3D Scenery word, how far from its middle a tile draws whole before its far version takes over. The far
+        /// version lays no edge strips, ledges or fine cuts; 0 draws the whole tile at every distance.</summary>
         public required IReadOnlyList<float> FarMetres { get; init; }
+
+        /// <summary>Per 3D Scenery word, how far from a tile's middle its edge overlays draw, fading over the last fifth. They
+        /// are the edge strips, talus, bank mud and field fringes; 0 draws them at every distance.</summary>
+        public required IReadOnlyList<float> EdgeMetres { get; init; }
     }
 
     /// <summary>How a rock face breaks up into a frayed edge, ledges and talus (<see cref="Mech3.RockFace"/>, whose keys
