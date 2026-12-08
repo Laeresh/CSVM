@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
+using CSVM.Mech3;
 using CSVM.Session.Career;
 using Xunit;
 
@@ -218,6 +220,42 @@ public class CareerAirRaceTests
 
         // A guest who disconnects keeps its finished run on the board, and it counts for the wing.
         Assert.Equal(1, Place(new float?[] { 30f, 10f, null, 20f, null, null }, left: 1));
+    }
+
+    /// <summary>A port over a generated world offers an air race only on a course over its biome. The race flies that
+    /// course's own world, not one the port rolls, and a co-op guest's launch of the word flies it too.</summary>
+    [Fact]
+    public void ABiomePort_RacesOnlyOnItsBiomesCourses_OverTheCoursesOwnWorld()
+    {
+        var tunes = CareerTunes.Default;
+        var bluefield = CareerPorts.All.Single(p => p.Biome == "appalachia");
+        IEnumerable<Contract> Offers(Port port) => Enumerable.Range(1, 40).SelectMany(seed =>
+        {
+            var board = new ContractBoard(port);
+            return Enumerable.Range(0, 5).SelectMany(d =>
+            {
+                board.Refresh((ulong)seed * 7919, 1 + (4 * d), tunes);
+                return board.Offers;
+            }).ToList();
+        });
+        Assert.DoesNotContain(Offers(bluefield), o => o.Job == JobType.AirRace);
+
+        using (GeneratedRaceCourses.With(new[] { ("APPALACHIA-7", "Ridge_Run"), ("DESERT-3", "Mesa") }))
+        {
+            var races = Offers(bluefield).Where(o => o.Job == JobType.AirRace).ToList();
+            Assert.NotEmpty(races);
+            Assert.All(races, r => Assert.Equal((new GeneratedStage("appalachia", 7, false), "Ridge_Run"), (r.Generated, CareerSorties.RaceCourse(r))));
+            var spec = CareerSorties.RaceSpec(Spec.SessionSpec.Parse(System.Array.Empty<string>()), races[0], "player_pfighter", null, null, tunes);
+            Assert.Equal(("APPALACHIA-7", "Ridge_Run"), spec.Kind.Course);
+            Assert.Equal(("appalachia", (int?)7), (spec.World.GeneratedBiome, spec.World.GeneratedSeed));
+            var guest = CareerSorties.RaceSpec(Spec.SessionSpec.Parse(System.Array.Empty<string>()), races[0].Chapter, races[0].Threat, races[0].Seed,
+                "player_pfighter", null, null, tunes, world: races[0].Generated);
+            Assert.Equal(spec.Kind.Course, guest.Kind.Course);
+
+            var barstow = CareerPorts.All.Single(p => p.Biome == "desert");
+            Assert.All(Offers(barstow).Where(o => o.Job == JobType.AirRace), r => Assert.Equal("Mesa", CareerSorties.RaceCourse(r)));
+            Assert.DoesNotContain(Offers(CareerPorts.All.Single(p => p.Biome == "plains")), o => o.Job == JobType.AirRace);
+        }
     }
 
     [Fact]
