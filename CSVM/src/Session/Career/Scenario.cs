@@ -46,7 +46,7 @@ public sealed record ScenarioZeppelin(string? Type, (double X, double Z)? At);
 /// The militia is who they fly for, null for none, and the wave is 1 to 4. The pilots rate by a tier or by
 /// <see cref="Stats"/>, never both; a rating the vector leaves null is the airframe's own.
 /// A hostile flight patrols a <see cref="Ring"/> of that radius (null <see cref="Scenario.DefaultRing"/>, 0 none), or the world net its
-/// <see cref="Net"/> names. Wave 1 rings each plane's spawn point, a later wave the centre it flies in to. A patrolling flight engages once the
+/// <see cref="Net"/> names. A plane rings its spawn point, a later wave with no entry marker the centre it flies in to. A patrolling flight engages once the
 /// gang comes within <see cref="Engage"/> of its patrol and turns back past <see cref="Leash"/> (null the defaults).</summary>
 public sealed record ScenarioFlight(string Plane, int Count, string? Militia, int Wave, SkillTier? Skill, AiSkillVector? Stats, bool Ace = false, string? AceName = null,
     int? Ring = null, string? Net = null, int? Engage = null, int? Leash = null);

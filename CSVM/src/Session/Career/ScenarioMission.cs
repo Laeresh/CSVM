@@ -191,7 +191,7 @@ public static class ScenarioMission
             for (int j = 0; j < group.Count; j++)
             {
                 var p = at + (across * (200f * (j - ((group.Count - 1) / 2f))));
-                enemies[group[j]] = enemies[group[j]] with { Position = p, HeadingDeg = entry.Heading is { } h ? -h : MissionGenerator.HeadingTo(p, hub), Route = null, Leg = -1, Net = -1 };
+                enemies[group[j]] = enemies[group[j]] with { Position = p, HeadingDeg = entry.Heading is { } h ? -h : MissionGenerator.HeadingTo(p, hub), Route = null, Leg = -1, Net = -1, AtEntry = true };
             }
         }
 

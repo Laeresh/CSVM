@@ -542,8 +542,8 @@ internal sealed class Opposition
                 Log.Warn("core", $"career: no net {flight.Route} in this world, the flight circles at {flight.Ring:0} m");
             }
 
-            // A later wave flies in to the fight and circles it: a reserve's spawn lies far out.
-            var about = flight.Wave == EnemyWave.Reserve ? (_director.Mission.EnemyZeppelin?.Position ?? _director.Mission.Centre) with { Y = hold.Y } : flight.Position;
+            // A later wave flies in to the fight and circles it, a reserve's generated spawn lying far out; one placed at an entry circles there.
+            var about = flight.Wave == EnemyWave.Reserve && !flight.AtEntry ? (_director.Mission.EnemyZeppelin?.Position ?? _director.Mission.Centre) with { Y = hold.Y } : flight.Position;
             patrol = Orbit(about, flight.Ring);
         }
 

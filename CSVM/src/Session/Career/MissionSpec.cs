@@ -137,7 +137,8 @@ public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3
     Mech3.AiSkillVector? Stats = null, // B13: a scenario flight's own ratings, flown over Skill's; Skill is then the nearest tier, for value.
     int GuestAce = -1, IReadOnlyList<Vector3>? TakeOff = null, float TakeOffDelay = 0f,
     float Ring = 0f, // A scenario plane circles at this radius where its Route finds no net, 0 for none (Opposition.SpawnEnemy).
-    float Engage = 0f, float Leash = 0f); // A patrolling scenario plane's ranges off its patrol, Leash 0 for none (Opposition.StepLeashes).
+    float Engage = 0f, float Leash = 0f, // A patrolling scenario plane's ranges off its patrol, Leash 0 for none (Opposition.StepLeashes).
+    bool AtEntry = false); // Placed at a scenario's entry marker: a reserve plane then rings its spawn, not the centre.
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
 /// finds the height and refuses a point the built world rejects. <see cref="Site"/> is the strike site it stands at, 0 for the first.</summary>

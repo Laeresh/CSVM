@@ -69,6 +69,9 @@ public sealed partial class ScenarioEditorScreen : Control
     private static readonly Color AlarmColour = Colour(CareerLogbookChrome.Alarm);
     private static readonly Color Rule = new(0.55f, 0.48f, 0.35f);
 
+    // A net's rim on the chart, and the net under the pointer in an open patrol pick.
+    private static readonly BoardTint Rim = new(24, 18, 12), Hover = new(255, 214, 0);
+
     // The marker kinds one scenario holds once, an entry once a wave; placing another moves it.
     private static readonly ScenarioMarkerKind[] Single = { ScenarioMarkerKind.Start, ScenarioMarkerKind.Entry, ScenarioMarkerKind.Drop };
 
@@ -80,6 +83,9 @@ public sealed partial class ScenarioEditorScreen : Control
     private readonly Dictionary<string, IReadOnlyList<EscapeMap>> _charts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Biome, int Seed), Chart?> _generated = new();
     private readonly Dictionary<(string Map, int Seed), IReadOnlyList<RouteSite>> _nets = new();
+
+    // Each patrol pick's list and the net its items name (null for ring and no patrol).
+    private readonly List<(PopupMenu Popup, IReadOnlyList<string?> Nets)> _patrolPicks = new();
 
     private ComposedBoardView _view = null!;
     private ScrollContainer _scroll = null!;
@@ -106,6 +112,15 @@ public sealed partial class ScenarioEditorScreen : Control
     private (string Biome, int Seed)? _pending;
     private bool _rebuildQueued;
     private bool _showNets;
+
+    // The flight whose page the order sheet shows, null for the sheet itself.
+    private (bool Enemy, int Index)? _flightPage;
+
+    // The net under the pointer in an open patrol pick.
+    private string? _hoverNet;
+
+    // The hostile flight and circle whose field has the pointer, and the one whose field has the keyboard: the chart draws it lit.
+    private (int Flight, Reach Reach)? _hoveredReach, _focusedReach;
     private int _restoreScroll = -1;
 
     // The flight check: its scenario (null for a file that does not load) and the file's refusals. Then each seat's plane,
@@ -138,6 +153,14 @@ public sealed partial class ScenarioEditorScreen : Control
     }
 
     // The tools a marker is placed with: the seven marker kinds, in ScenarioMarkerKind's order, then each side's zeppelin.
+    // A patrolling flight's circles on the chart: its ring, its engage range and its leash.
+    private enum Reach
+    {
+        Patrol,
+        Engage,
+        Leash,
+    }
+
     private enum Tool
     {
         Start,
@@ -211,6 +234,14 @@ public sealed partial class ScenarioEditorScreen : Control
             _generated[want] = file is { } f ? Framed(CareerSortieDraft.GeneratedChart(null, f.File, f.Extent)) : null;
             Compose();
         }
+
+        string? hover = _patrolPicks.Where(p => IsInstanceValid(p.Popup) && p.Popup.Visible)
+            .Select(p => p.Popup.GetFocusedItem() is int i && i >= 0 && i < p.Nets.Count ? p.Nets[i] : null).FirstOrDefault(n => n != null);
+        if (hover != _hoverNet)
+        {
+            _hoverNet = hover;
+            Compose();
+        }
     }
 
     /// <inheritdoc/>
@@ -246,6 +277,19 @@ public sealed partial class ScenarioEditorScreen : Control
             _notice = why;
             Refresh();
         }
+    }
+
+    // Where a released later wave with no entry flies in and rings (Opposition.SpawnEnemy): the enemy hull at its placed point, else a placed scenario's centre.
+    // That centre is the middle of the markers its job reads past starts and entries (ScenarioMission.Placed). Null where the generator decides it.
+    internal static (double X, double Z)? Hub(Scenario s)
+    {
+        if (s.EnemyZeppelin != null)
+        {
+            return s.EnemyZeppelin.At;
+        }
+
+        var area = s.Markers.Where(m => m.Kind is not (ScenarioMarkerKind.Start or ScenarioMarkerKind.Entry) && Scenario.Reads(s.Job, m.Kind)).ToList();
+        return s.Placement == ScenarioPlacement.Here && area.Count > 0 ? (area.Average(m => m.X), area.Average(m => m.Z)) : null;
     }
 
     private static Color Colour(BoardTint tint) => Color.Color8(tint.R, tint.G, tint.B);
@@ -704,6 +748,8 @@ public sealed partial class ScenarioEditorScreen : Control
     {
         _rebuildQueued = false;
         _restoreScroll = (int)_scroll.ScrollVertical;
+        _patrolPicks.Clear();
+        (_hoveredReach, _focusedReach) = (null, null);
 
         // Before the sweep: the refusals label is one of _doc's children and outlives every page.
         if (_refusals.GetParent() is { } held)
@@ -976,6 +1022,13 @@ public sealed partial class ScenarioEditorScreen : Control
     // ---------- the order sheet ----------
     private void BuildOrders()
     {
+        if (_flightPage is { } page && page.Index < (page.Enemy ? _s.Enemies : _s.Allies).Count)
+        {
+            BuildFlightPage(page.Enemy, page.Index);
+            return;
+        }
+
+        _flightPage = null;
         _doc.AddChild(Heading(_id == null ? "New" : $"Yours, {_id}"));
         _doc.AddChild(_refusals);
         var name = new LineEdit { Text = _s.Name, MaxLength = Scenario.MaxName };
@@ -1087,78 +1140,26 @@ public sealed partial class ScenarioEditorScreen : Control
         }
     }
 
-    // One side's flights, each a row of its fields, then + FLIGHT; a duel's allies take none.
+    // One side's flights, each a summary line that opens its page, then + FLIGHT; a duel's allies take none.
     private void Flights(IReadOnlyList<ScenarioFlight> flights, bool enemy)
     {
-        // The row's callbacks read the flight as it stands now: the ace's name is written without a rebuild.
-        IReadOnlyList<ScenarioFlight> Now() => enemy ? _s.Enemies : _s.Allies;
-        void Put(int index, ScenarioFlight? flight)
-        {
-            var list = flight is { } f ? With(Now(), index, f) : Without(Now(), index);
-            Set(enemy ? _s with { Enemies = list } : _s with { Allies = list }, true);
-        }
-
-        var militias = Mech3.InstantAction.Militias.Select(m => m.Name).Prepend("no militia").ToList();
-        var tiers = Enum.GetNames<SkillTier>().Append("Stats").ToList();
         for (int n = 0; n < flights.Count; n++)
         {
             int index = n;
-            var f = flights[index];
-            var planes = Planes(f.Militia);
-            var row = new HFlowContainer();
-            row.AddChild(Pick(militias, Math.Max(0, militias.IndexOf(f.Militia ?? "no militia")), i =>
+            var open = Press(Summary(flights[index], enemy), () =>
             {
-                string? militia = i == 0 ? null : militias[i];
-                var allowed = Planes(militia);
-                var now = Now()[index];
-                Put(index, now with { Militia = militia, Plane = allowed.Contains(now.Plane) || allowed.Count == 0 ? now.Plane : allowed[0] });
-            }));
-            row.AddChild(Pick(planes, Math.Max(0, planes.IndexOf(f.Plane)), i => Put(index, Now()[index] with { Plane = planes[i] })));
-            row.AddChild(Spin(1, Scenario.MaxCount, f.Count, v => Put(index, Now()[index] with { Count = v })));
-            if (enemy)
+                _flightPage = (enemy, index);
+                Rebuild();
+            });
+            open.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            open.Alignment = HorizontalAlignment.Left;
+            open.ClipText = true;
+            var remove = Press("X", () =>
             {
-                row.AddChild(Pick(Enumerable.Range(1, Scenario.MaxWave).Select(w => $"wave {w}").ToList(), f.Wave - 1, i => Put(index, Now()[index] with { Wave = i + 1 })));
-            }
-
-            int tier = f.Skill is { } s ? (int)s : tiers.Count - 1;
-            row.AddChild(Pick(tiers, tier, i => Put(index, i == tiers.Count - 1
-                ? Now()[index] with { Skill = null, Stats = Vector(Enumerable.Repeat<int?>(TierRating[Now()[index].Skill is { } t ? (int)t : 1], RatingNames.Length).ToArray()) }
-                : Now()[index] with { Skill = (SkillTier)i, Stats = null })));
-            if (enemy)
-            {
-                var ace = new CheckBox { Text = "Ace", ButtonPressed = f.Ace };
-                ace.Toggled += on => Put(index, Now()[index] with { Ace = on, AceName = on ? Now()[index].AceName : null });
-                row.AddChild(ace);
-                Patrol(row, f, flight => Put(index, flight(Now()[index])));
-            }
-
-            row.AddChild(Press("X", () => Put(index, null)));
-            _doc.AddChild(row);
-            if (f.Ace)
-            {
-                var name = new LineEdit { Text = f.AceName ?? string.Empty, MaxLength = Scenario.MaxAceName, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-                name.TextChanged += t => Set(_s with { Enemies = With(_s.Enemies, index, _s.Enemies[index] with { AceName = t.Length == 0 ? null : t }) }, false);
-                _doc.AddChild(Row(Text("Ace's name"), name));
-            }
-
-            if (f.Stats is { } stats)
-            {
-                var grid = new GridContainer { Columns = 4 };
-                var ratings = Ratings(stats);
-                var choices = Enumerable.Range(0, 10).Select(r => r.ToString(CultureInfo.InvariantCulture)).Prepend("own").ToList();
-                for (int r = 0; r < RatingNames.Length; r++)
-                {
-                    int rating = r;
-                    grid.AddChild(Text(RatingNames[rating]));
-                    grid.AddChild(Pick(choices, ratings[rating] is { } v ? v + 1 : 0, i =>
-                    {
-                        ratings[rating] = i == 0 ? null : i - 1;
-                        Put(index, Now()[index] with { Stats = Vector(ratings) });
-                    }));
-                }
-
-                _doc.AddChild(grid);
-            }
+                var list = Without(enemy ? _s.Enemies : _s.Allies, index);
+                Set(enemy ? _s with { Enemies = list } : _s with { Allies = list }, true);
+            });
+            _doc.AddChild(Row(open, remove));
         }
 
         if (flights.Count < Scenario.MaxFlights && (enemy || _s.Job != JobType.Duel))
@@ -1168,9 +1169,121 @@ public sealed partial class ScenarioEditorScreen : Control
         }
     }
 
-    // A hostile flight's patrol: its ring and radius, none, or a world net by its chart label. A net the world lacks stays listed by its name.
-    private void Patrol(HFlowContainer row, ScenarioFlight f, Action<Func<ScenarioFlight, ScenarioFlight>> put)
+    // A flight's line on the order sheet: its wave, count and plane, its pilots and its patrol.
+    private string Summary(ScenarioFlight f, bool enemy)
     {
+        string text = $"{f.Count.ToString(CultureInfo.InvariantCulture)} x {f.Plane}, {(f.Skill is { } t ? t.ToString() : "stats")}{(f.Ace ? ", ace" : string.Empty)}";
+        if (!enemy)
+        {
+            return text;
+        }
+
+        int net = f.Net == null ? -1 : NetsOf(_s).Select(n => n.Net).ToList().IndexOf(f.Net);
+        string patrol = f.Net != null ? (net >= 0 ? NetLabel(net) : f.Net)
+            : f.Ring == 0 ? "no patrol"
+            : $"ring {(f.Ring ?? Scenario.DefaultRing).ToString(CultureInfo.InvariantCulture)}";
+        return $"W{f.Wave.ToString(CultureInfo.InvariantCulture)}  {text}, {patrol}";
+    }
+
+    // One flight's page: a label column and its fields, grouped as identity, pilots and patrol. < ORDERS or Esc goes back.
+    private void BuildFlightPage(bool enemy, int index)
+    {
+        // The fields' callbacks read the flight as it stands now: the ace's name is written without a rebuild.
+        IReadOnlyList<ScenarioFlight> Now() => enemy ? _s.Enemies : _s.Allies;
+        void Put(ScenarioFlight flight) => Set(enemy ? _s with { Enemies = With(Now(), index, flight) } : _s with { Allies = With(Now(), index, flight) }, true);
+
+        _doc.AddChild(Heading($"{(enemy ? "Hostile" : "Friendly")} flight {(index + 1).ToString(CultureInfo.InvariantCulture)}"));
+        _doc.AddChild(_refusals);
+        var militias = Mech3.InstantAction.Militias.Select(m => m.Name).Prepend("no militia").ToList();
+        var tiers = Enum.GetNames<SkillTier>().Append("Stats").ToList();
+        var f = Now()[index];
+        var planes = Planes(f.Militia);
+        var fields = new List<(string Group, string Label, Control Field)>
+        {
+            ("Identity", "Militia", Pick(militias, Math.Max(0, militias.IndexOf(f.Militia ?? "no militia")), i =>
+            {
+                string? militia = i == 0 ? null : militias[i];
+                var allowed = Planes(militia);
+                var now = Now()[index];
+                Put(now with { Militia = militia, Plane = allowed.Contains(now.Plane) || allowed.Count == 0 ? now.Plane : allowed[0] });
+            })),
+            ("Identity", "Plane", Pick(planes, Math.Max(0, planes.IndexOf(f.Plane)), i => Put(Now()[index] with { Plane = planes[i] }))),
+            ("Identity", "Count", Spin(1, Scenario.MaxCount, f.Count, v => Put(Now()[index] with { Count = v }))),
+        };
+        if (enemy)
+        {
+            fields.Add(("Identity", "Wave", Pick(Enumerable.Range(1, Scenario.MaxWave).Select(w => $"wave {w}").ToList(), f.Wave - 1, i => Put(Now()[index] with { Wave = i + 1 }))));
+        }
+
+        int tier = f.Skill is { } s ? (int)s : tiers.Count - 1;
+        fields.Add(("Pilots", "Skill", Pick(tiers, tier, i => Put(i == tiers.Count - 1
+            ? Now()[index] with { Skill = null, Stats = Vector(Enumerable.Repeat<int?>(TierRating[Now()[index].Skill is { } t ? (int)t : 1], RatingNames.Length).ToArray()) }
+            : Now()[index] with { Skill = (SkillTier)i, Stats = null }))));
+        if (enemy)
+        {
+            var ace = new CheckBox { ButtonPressed = f.Ace };
+            ace.Toggled += on => Put(Now()[index] with { Ace = on, AceName = on ? Now()[index].AceName : null });
+            fields.Add(("Pilots", "Ace", ace));
+            if (f.Ace)
+            {
+                var name = new LineEdit { Text = f.AceName ?? string.Empty, MaxLength = Scenario.MaxAceName };
+                name.TextChanged += t => Set(_s with { Enemies = With(_s.Enemies, index, _s.Enemies[index] with { AceName = t.Length == 0 ? null : t }) }, false);
+                fields.Add(("Pilots", "Ace's name", name));
+            }
+
+            Patrol(fields, f, index);
+        }
+
+        // A grid a group, the ratings under the pilots; each grid's heading fills its label column, so the columns line up.
+        foreach (var group in fields.GroupBy(x => x.Group))
+        {
+            var grid = new GridContainer { Columns = 2 };
+            grid.AddChild(Heading(group.Key));
+            grid.AddChild(new Control());
+            foreach (var (_, label, field) in group)
+            {
+                grid.AddChild(Word(label));
+                field.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                grid.AddChild(field);
+            }
+
+            _doc.AddChild(grid);
+            if (group.Key == "Pilots" && f.Stats is { } stats)
+            {
+                var ratingGrid = new GridContainer { Columns = 4 };
+                var ratings = Ratings(stats);
+                var choices = Enumerable.Range(0, 10).Select(r => r.ToString(CultureInfo.InvariantCulture)).Prepend("own").ToList();
+                for (int r = 0; r < RatingNames.Length; r++)
+                {
+                    int rating = r;
+                    ratingGrid.AddChild(Text(RatingNames[rating]));
+                    ratingGrid.AddChild(Pick(choices, ratings[rating] is { } v ? v + 1 : 0, i =>
+                    {
+                        ratings[rating] = i == 0 ? null : i - 1;
+                        Put(Now()[index] with { Stats = Vector(ratings) });
+                    }));
+                }
+
+                _doc.AddChild(ratingGrid);
+            }
+        }
+
+        BuildTools();
+        Plaque("< ORDERS", CloseFlightPage);
+    }
+
+    private void CloseFlightPage()
+    {
+        _flightPage = null;
+        Rebuild();
+    }
+
+    // A hostile flight's patrol: its ring and radius, none, or a world net by its chart label. A net the world lacks stays listed by its name.
+    // The pick rebuilds the page's fields; a radius only redraws, so its field keeps the keyboard and its circle stays lit.
+    private void Patrol(List<(string Group, string Label, Control Field)> fields, ScenarioFlight f, int index)
+    {
+        void Put(Func<ScenarioFlight, ScenarioFlight> edit, bool rebuild) => Set(_s with { Enemies = With(_s.Enemies, index, edit(_s.Enemies[index])) }, rebuild);
+
         var names = NetsOf(_s).Select(n => n.Net).ToList();
         int known = names.Count;
         if (f.Net != null && !names.Contains(f.Net))
@@ -1180,20 +1293,37 @@ public sealed partial class ScenarioEditorScreen : Control
 
         var items = names.Select((n, k) => k < known ? NetLabel(k) : n).Prepend("no patrol").Prepend("ring").ToList();
         int picked = f.Net != null ? 2 + names.IndexOf(f.Net) : f.Ring == 0 ? 1 : 0;
-        row.AddChild(Pick(items, picked, i => put(now => i == 1 ? now with { Ring = 0, Net = null, Engage = null, Leash = null } : now with { Ring = null, Net = i >= 2 ? names[i - 2] : null })));
+        var pick = Pick(items, picked, i => Put(now => i == 1 ? now with { Ring = 0, Net = null, Engage = null, Leash = null } : now with { Ring = null, Net = i >= 2 ? names[i - 2] : null }, true));
+        fields.Add(("Patrol", "Patrol", pick));
+        _patrolPicks.Add((pick.GetPopup(), names.Select(n => (string?)n).Prepend(null).Prepend(null).ToList()));
         if (picked == 0)
         {
-            row.AddChild(Spin(Scenario.MinRing, Scenario.MaxRing, f.Ring ?? Scenario.DefaultRing, v => put(now => now with { Ring = v })));
+            fields.Add(("Patrol", "Ring", Lit(Spin(Scenario.MinRing, Scenario.MaxRing, f.Ring ?? Scenario.DefaultRing, v => Put(now => now with { Ring = v }, false)), Reach.Patrol)));
         }
 
         if (picked != 1)
         {
-            var engage = Spin(Scenario.MinReach, Scenario.MaxReach, f.Engage ?? Scenario.DefaultEngage, v => put(now => now with { Engage = v }));
-            var leash = Spin(Scenario.MinReach, Scenario.MaxReach, f.Leash ?? Scenario.DefaultLeash, v => put(now => now with { Leash = v }));
-            engage.Prefix = "engage";
-            leash.Prefix = "leash";
-            row.AddChild(engage);
-            row.AddChild(leash);
+            fields.Add(("Patrol", "Engage", Lit(Spin(Scenario.MinReach, Scenario.MaxReach, f.Engage ?? Scenario.DefaultEngage, v => Put(now => now with { Engage = v }, false)), Reach.Engage)));
+            fields.Add(("Patrol", "Leash", Lit(Spin(Scenario.MinReach, Scenario.MaxReach, f.Leash ?? Scenario.DefaultLeash, v => Put(now => now with { Leash = v }, false)), Reach.Leash)));
+        }
+
+        SpinBox Lit(SpinBox spin, Reach reach)
+        {
+            var key = (index, reach);
+            spin.MouseEntered += () => Light(ref _hoveredReach, key);
+            spin.MouseExited += () => Light(ref _hoveredReach, null);
+            spin.GetLineEdit().FocusEntered += () => Light(ref _focusedReach, key);
+            spin.GetLineEdit().FocusExited += () => Light(ref _focusedReach, null);
+            return spin;
+        }
+    }
+
+    private void Light(ref (int Flight, Reach Reach)? which, (int Flight, Reach Reach)? to)
+    {
+        if (which != to)
+        {
+            which = to;
+            Compose();
         }
     }
 
@@ -1205,6 +1335,12 @@ public sealed partial class ScenarioEditorScreen : Control
 
     private void Back()
     {
+        if (_flightPage != null && !_asking)
+        {
+            CloseFlightPage();
+            return;
+        }
+
         if (_dirty && !_asking)
         {
             _asking = true;
@@ -1531,7 +1667,7 @@ public sealed partial class ScenarioEditorScreen : Control
     }
 
     // The world's nets, faded and labelled as the flight rows pick them. A net a flight patrols is in the enemy's red.
-    // Each ringed wave 1 flight's ring is drawn about its entry; a later wave rings the centre, which the editor does not know.
+    // Each ringed flight's ring is drawn about its wave's entry, a later wave with none about its hub where the editor knows it (Hub).
     // Fainter circles mark each patrolling flight's engage range and leash.
     private void ComposeNets(BoardLayers layers, Chart chart, Scenario s)
     {
@@ -1540,23 +1676,40 @@ public sealed partial class ScenarioEditorScreen : Control
         for (int k = 0; k < nets.Count; k++)
         {
             var net = nets[k];
-            bool flown = patrolled.Contains(net.Net);
+            bool flown = patrolled.Contains(net.Net), hovered = net.Net == _hoverNet;
+            if (!_showNets && !hovered)
+            {
+                continue;
+            }
+
+            var ink = hovered ? Hover : flown ? CareerLogbookChrome.Alarm : CareerLogbookChrome.Faded;
             foreach (var (a, b) in net.Edges)
             {
-                Segment(net.Points[a].X, net.Points[a].Z, net.Points[b].X, net.Points[b].Z, flown);
+                // A dark rim one pixel each side keeps a faded net readable on pale ground.
+                Stroke(net.Points[a].X, net.Points[a].Z, net.Points[b].X, net.Points[b].Z, Rim, 0.8f, 4f);
+                Stroke(net.Points[a].X, net.Points[a].Z, net.Points[b].X, net.Points[b].Z, ink, flown || hovered ? 1f : 0.6f, 2f);
             }
 
             if (chart.ToBoard(net.Centre.X, net.Centre.Z) is { } at)
             {
                 float type = ChromeType.Size(ChromeSize.Note);
                 layers.Lines.Add(new BoardLine(NetLabel(k), at.X - 20f, at.Y - (type / 2f), 40f, type, BoardInk.Row, Justify: BoardJustify.Center, Bold: true,
-                    Colour: flown ? CareerLogbookChrome.Alarm : CareerLogbookChrome.Faded));
+                    Colour: ink));
             }
         }
 
-        // Each patrolling flight's engage range and leash, fainter, about its net or ring.
-        foreach (var f in s.Enemies.Where(f => f.Ring != 0))
+        // Each patrolling flight's ring solid, its engage range dashed and its leash dotted, each labelled at its top. The circle whose
+        // field has the pointer or the keyboard is lit, with SHOW NETS off too.
+        var hub = Hub(s);
+        var lit = _hoveredReach ?? _focusedReach;
+        for (int i = 0; i < s.Enemies.Count; i++)
         {
+            var f = s.Enemies[i];
+            if (f.Ring == 0 || (!_showNets && lit?.Flight != i))
+            {
+                continue;
+            }
+
             double x, z, extent;
             if (f.Net != null)
             {
@@ -1569,40 +1722,61 @@ public sealed partial class ScenarioEditorScreen : Control
                 (x, z) = (net.Centre.X, net.Centre.Z);
                 extent = net.Points.Max(p => Math.Sqrt(((p.X - x) * (p.X - x)) + ((p.Z - z) * (p.Z - z))));
             }
-            else if (f.Wave == 1 && s.Placement == ScenarioPlacement.Here
+            else if (s.Placement == ScenarioPlacement.Here
                 && s.Markers.FirstOrDefault(m => m.Kind == ScenarioMarkerKind.Entry && (m.Wave ?? 1) == f.Wave) is { } entry)
             {
                 // The generator places the waves of a generated placement, not its entries.
                 (x, z, extent) = (entry.X, entry.Z, f.Ring ?? Scenario.DefaultRing);
-                Circle(x, z, extent, 1f);
+                Circle(x, z, extent, Reach.Patrol);
+            }
+            else if (f.Wave > 1 && hub is { } at)
+            {
+                (x, z, extent) = (at.X, at.Z, f.Ring ?? Scenario.DefaultRing);
+                Circle(x, z, extent, Reach.Patrol);
             }
             else
             {
                 continue;
             }
 
-            Circle(x, z, extent + (f.Engage ?? Scenario.DefaultEngage), 0.6f);
-            Circle(x, z, extent + (f.Leash ?? Scenario.DefaultLeash), 0.35f);
-        }
+            Circle(x, z, extent + (f.Engage ?? Scenario.DefaultEngage), Reach.Engage);
+            Circle(x, z, extent + (f.Leash ?? Scenario.DefaultLeash), Reach.Leash);
 
-        void Circle(double x, double z, double radius, float alpha)
-        {
-            const int segments = 32;
-            for (int k = 0; k < segments; k++)
+            void Circle(double cx, double cz, double radius, Reach reach)
             {
-                double a0 = k * Math.Tau / segments, a1 = (k + 1) * Math.Tau / segments;
-                Stroke(x + (radius * Math.Sin(a0)), z + (radius * Math.Cos(a0)), x + (radius * Math.Sin(a1)), z + (radius * Math.Cos(a1)), CareerLogbookChrome.Alarm, alpha);
+                bool on = lit == (i, reach);
+                var ink = on ? Hover : CareerLogbookChrome.Alarm;
+                float alpha = on ? 1f : reach switch { Reach.Patrol => 1f, Reach.Engage => 0.8f, _ => 0.65f };
+
+                // 96 arcs: every one drawn solid, two of every three dashed, one of every three dotted, each over the rim.
+                const int segments = 96;
+                for (int k = 0; k < segments; k++)
+                {
+                    if ((reach == Reach.Engage && k % 3 == 2) || (reach == Reach.Leash && k % 3 != 0))
+                    {
+                        continue;
+                    }
+
+                    double a0 = k * Math.Tau / segments, a1 = (k + 1) * Math.Tau / segments;
+                    var (x0, z0, x1, z1) = (cx + (radius * Math.Sin(a0)), cz + (radius * Math.Cos(a0)), cx + (radius * Math.Sin(a1)), cz + (radius * Math.Cos(a1)));
+                    Stroke(x0, z0, x1, z1, Rim, 0.8f * alpha, on ? 5f : 4f);
+                    Stroke(x0, z0, x1, z1, ink, alpha, on ? 3f : 2f);
+                }
+
+                if (chart.ToBoard(cx, cz - radius) is { } top)
+                {
+                    float type = ChromeType.Size(ChromeSize.Note);
+                    layers.Lines.Add(new BoardLine(reach switch { Reach.Patrol => "patrol", Reach.Engage => "engage", _ => "leash" }, top.X - 40f, top.Y - type - 2f, 80f, type,
+                        BoardInk.Row, Justify: BoardJustify.Center, Bold: on, Colour: ink));
+                }
             }
         }
 
-        void Segment(double x0, double z0, double x1, double z1, bool enemy) =>
-            Stroke(x0, z0, x1, z1, enemy ? CareerLogbookChrome.Alarm : CareerLogbookChrome.Faded, enemy ? 1f : 0.6f);
-
-        void Stroke(double x0, double z0, double x1, double z1, BoardTint ink, float alpha)
+        void Stroke(double x0, double z0, double x1, double z1, BoardTint ink, float alpha, float width = 2f)
         {
             if (chart.ToBoard(x0, z0) is { } p && chart.ToBoard(x1, z1) is { } q)
             {
-                layers.Strokes.Add(new BoardStroke(p.X, p.Y, q.X, q.Y, ink.R, ink.G, ink.B, alpha));
+                layers.Strokes.Add(new BoardStroke(p.X, p.Y, q.X, q.Y, ink.R, ink.G, ink.B, alpha) { Width = width });
             }
         }
     }
@@ -1630,7 +1804,7 @@ public sealed partial class ScenarioEditorScreen : Control
         {
             // Under the sheet's paper art, as the sortie pages lay their map.
             sheet.Pictures.Insert(0, chart.Picture);
-            if (_showNets)
+            if (_showNets || _hoverNet != null || (_hoveredReach ?? _focusedReach) != null)
             {
                 ComposeNets(sheet, chart, s);
             }
