@@ -80,7 +80,7 @@ public class ScenarioTests
         ("allies.flights[0].wave: allies fly from the start, wave 1", o => o["allies"]!["flights"]![0]!["wave"] = 2),
         ("allies.flights[0].ace: an allied flight has no ace", o => o["allies"]!["flights"]![0]!["ace"] = true),
 
-        // #593: a hostile flight's patrol ring or world net.
+        // A hostile flight's patrol ring or world net.
         ("enemies.flights[0].ring: a whole number from 0 to 5000 expected", o => Flight(o)["ring"] = 5001),
         ("enemies.flights[0].ring: 0 for none, else at least 200 m", o => Flight(o)["ring"] = 100),
         ("enemies.flights[0]: give one of ring and net", o => Flight(o)["net"] = "gen_lane_1"),
@@ -117,6 +117,21 @@ public class ScenarioTests
             Assert.Equal(written, read.Scenario!.Write());
             Assert.Equal(scenario.Name, read.Scenario.Name);
         }
+    }
+
+    [Fact]
+    public void AFlightWithNoPatrolKeys_ReadsAsTheDefaultRing()
+    {
+        var o = Json();
+        foreach (var flight in o["enemies"]!["flights"]!.AsArray())
+        {
+            flight!.AsObject().Remove("ring");
+            flight.AsObject().Remove("net");
+        }
+
+        var read = Scenario.Read(o.ToJsonString());
+        Assert.Empty(read.Reasons);
+        Assert.All(read.Scenario!.Enemies, f => Assert.True(f.Ring == null && f.Net == null));
     }
 
     [Fact]

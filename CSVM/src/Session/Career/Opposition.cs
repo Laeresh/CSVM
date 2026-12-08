@@ -477,7 +477,7 @@ internal sealed class Opposition
         {
             if (flight.Route != null)
             {
-                Log.Warn("core", $"career: no net {flight.Route} in this world, the flight circles its spawn point at {flight.Ring:0} m");
+                Log.Warn("core", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"career: no net {flight.Route} in this world, the flight circles its spawn point at {flight.Ring:0} m"));
             }
 
             pilot.Patrol = new AiNetFollower(Orbit(flight.Position, flight.Ring), Rng.NewSystemRandom(Rng.Ai));

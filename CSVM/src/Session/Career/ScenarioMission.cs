@@ -74,7 +74,7 @@ public static class ScenarioMission
             ReserveDelaySeconds = scenario.DelaySeconds ?? spec.ReserveDelaySeconds,
             Spent = enemies.Sum(e => e.Value) + (spec.EnemyZeppelin != null ? tunes.ZeppelinHullValue : 0),
         };
-        // After Arrive, which clears the generator's routes off the planes it places: each plane of a flight patrols its ring or net (#593).
+        // After Arrive, which clears the generator's routes off the planes it places: each plane of a flight patrols its ring or net.
         var placed = here ? Arrive(flown, scenario, tunes, catalogue) : flown;
         placed = placed with { Enemies = placed.Enemies.Select((e, i) => i < flights.Count ? e with { Route = flights[i].Net, Ring = flights[i].Ring } : e).ToList() };
         return Allied(placed, scenario, tunes);

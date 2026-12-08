@@ -1506,7 +1506,7 @@ public sealed partial class ScenarioEditorScreen : Control
 
         try
         {
-            // shortcut: solved without a contract's pins, which can move a base net; a flight missing its net flies its ring.
+            // shortcut: solved without a contract's pins, which can move a base net; solve with them if a listed net goes missing in flight.
             nets = IsBiome(s.Map) ? GeneratedSites.From(GeneratedSites.Solve(s.Map, key.Item2)).Routes
                 : CareerSorties.HarvestSites(s.Map, _data.Zrdr, _data.LoadChapter(s.Map, CareerDirector.HostMission).ChapterZrdr, _data.LoadMissionZrdr).Routes;
         }
@@ -1528,13 +1528,14 @@ public sealed partial class ScenarioEditorScreen : Control
         var patrolled = s.Enemies.Select(f => f.Net).OfType<string>().ToHashSet(StringComparer.Ordinal);
         for (int k = 0; k < nets.Count; k++)
         {
-            bool flown = patrolled.Contains(nets[k].Net);
-            foreach (var (a, b) in nets[k].Edges)
+            var net = nets[k];
+            bool flown = patrolled.Contains(net.Net);
+            foreach (var (a, b) in net.Edges)
             {
-                Segment(nets[k].Points[a].X, nets[k].Points[a].Z, nets[k].Points[b].X, nets[k].Points[b].Z, flown);
+                Segment(net.Points[a].X, net.Points[a].Z, net.Points[b].X, net.Points[b].Z, flown);
             }
 
-            if (chart.ToBoard(nets[k].Centre.X, nets[k].Centre.Z) is { } at)
+            if (chart.ToBoard(net.Centre.X, net.Centre.Z) is { } at)
             {
                 float type = ChromeType.Size(ChromeSize.Note);
                 layers.Lines.Add(new BoardLine(NetLabel(k), at.X - 20f, at.Y - (type / 2f), 40f, type, BoardInk.Row, Justify: BoardJustify.Center, Bold: true,
@@ -1542,7 +1543,8 @@ public sealed partial class ScenarioEditorScreen : Control
             }
         }
 
-        foreach (var f in s.Enemies.Where(f => f.Net == null && f.Ring != 0))
+        // The generator places the waves of a generated placement, not its entries.
+        foreach (var f in s.Enemies.Where(f => f.Net == null && f.Ring != 0 && s.Placement == ScenarioPlacement.Here))
         {
             if (s.Markers.FirstOrDefault(m => m.Kind == ScenarioMarkerKind.Entry && (m.Wave ?? 1) == f.Wave) is not { } entry)
             {

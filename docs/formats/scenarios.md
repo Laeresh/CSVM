@@ -162,7 +162,7 @@ loader cannot check the ground: the world is not built when a scenario loads.
 | `net` | `enemies` only. The name of a world net the flight patrols instead of its ring, as the world's site catalogue names it (a chapter's `ne0…` net, a generated world's `gen_lane_*` or `gen_base_*`). The reader takes any name; a world without that net flies the flight on its default ring and logs a warning. |
 
 A flight gives exactly one of `skill` and `stats`, and at most one of `ring` and `net`. The
-Instant Action presets convert with `ring` 0, so they fly as before.
+Instant Action presets convert with `ring` 0, so they fly no patrol.
 
 An allied flight flies as the career's support flight does, on the gang's side from the start,
 abreast behind the flight's start. It takes `wave` 1 and no `ace`; any other wave or an ace is
