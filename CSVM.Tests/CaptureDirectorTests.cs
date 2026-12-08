@@ -54,6 +54,23 @@ public class CaptureDirectorTests
     }
 
     [Fact]
+    public void APosesRowTakesItsOwnFramesAndAGlide()
+    {
+        string csv = "name,x,y,z,dx,dy,dz,frames,glide\n"
+            + "a,0,0,0,0,0,1,600,\n"
+            + "b,10,0,0,0,0,1,300,1\n"
+            + "c,20,0,0,0,0,1,0,no\n";
+        var poses = CaptureDirector.ParsePoses(csv);
+        Assert.Equal(3, poses.Count);
+        Assert.Equal(600, poses[0].Frames);
+        Assert.False(poses[0].Glide);
+        Assert.Equal(300, poses[1].Frames);
+        Assert.True(poses[1].Glide);
+        Assert.Null(poses[2].Frames);
+        Assert.False(poses[2].Glide);
+    }
+
+    [Fact]
     public void ARepoRunWritesToTheRepoRootsScreenshotsFolder()
     {
         var repo = Path.Combine(Root, "CSVM");
