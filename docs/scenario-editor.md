@@ -61,7 +61,9 @@ Tick **Ace** on a flight to make its lead plane the mission's named ace, and giv
 The patrol pick sets what the flight flies before it engages: **ring** (a wave 1 plane circles its
 spawn point, a later wave flies in and circles the centre, at the radius beside it, 800 m unless
 changed), **no patrol** (it flies at the
-action), or a world net by its chart label (**N1**, **N2**, ...).
+action), or a world net by its chart label (**N1**, **N2**, ...). A flight with a patrol shows **engage**
+(how close the gang must come to its patrol before it attacks, 2000 m unless changed) and **leash**
+(how far from its patrol it chases before it turns back, 3000 m unless changed).
 **+ Flight** adds a row and **X** removes one.
 
 **4. Waves.** Wave 1 is in the air at the start. Waves 2 to 4 wait, and **Later waves join when**
@@ -104,7 +106,8 @@ flak battery), a heading and height for a start or entry, and the wave an entry 
 heading faces the action, and an empty height lets the game choose.
 
 **Show nets** draws the world's nets on the chart, faded and labelled as the patrol pick names
-them. A net a flight patrols, and each ringed wave 1 flight's ring about its entry, are drawn in red.
+them. A net a flight patrols, and each ringed wave 1 flight's ring about its entry, are drawn in red,
+with its engage range and leash as fainter circles around them. A net's circles bound the whole net.
 A wave 1 with no entry marker, and a later wave, show no ring.
 
 Targets need ground a building fits on. When it does not, the game moves the target to the nearest

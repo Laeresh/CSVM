@@ -23,7 +23,7 @@ public class ScenarioTests
         },
         new[]
         {
-            new ScenarioFlight("Kestrel", 4, "Medusa", 1, SkillTier.Veteran, null, Ring: 500),
+            new ScenarioFlight("Kestrel", 4, "Medusa", 1, SkillTier.Veteran, null, Ring: 500, Engage: 1500, Leash: 4000),
             new ScenarioFlight("Fury", 1, "Black Swan", 2, null, new AiSkillVector { DareDevil = 9, DeadEye = 0, Constitution = 5 }, true, "MSG_BSWAN_NAME", Net: "gen_lane_2"),
             new ScenarioFlight("Devastator", 2, null, 3, SkillTier.Rookie, null, true, Ring: 0),
         },
@@ -87,6 +87,13 @@ public class ScenarioTests
         ("enemies.flights[1].net: text expected, number found", o => Flight(o, 1)["net"] = 3),
         ("allies.flights[0]: an allied flight flies no patrol", o => o["allies"]!["flights"]![0]!["ring"] = 500),
 
+        // A patrolling flight's engage range and leash.
+        ("enemies.flights[0].engage: a whole number from 200 to 20000 expected", o => Flight(o)["engage"] = 100),
+        ("enemies.flights[0].leash: at least the engage range", o => Flight(o)["leash"] = 1000),
+        ("enemies.flights[1].leash: at least the engage range", o => Flight(o, 1)["leash"] = 1999),
+        ("enemies.flights[2]: a flight with no patrol has no engage or leash", o => Flight(o, 2)["leash"] = 3000),
+        ("allies.flights[0]: an allied flight flies no patrol", o => o["allies"]!["flights"]![0]!["leash"] = 3000),
+
         // B15: target ids, headings, heights and entry waves, and the marker kinds each job reads.
         ("markers[1].id: unknown target id \"hangar\"", o => Marker(o, 1)["id"] = "hangar"),
         ("markers[0].heading: a whole number from 0 to 359 expected", o => Marker(o)["heading"] = 360),
@@ -127,11 +134,13 @@ public class ScenarioTests
         {
             flight!.AsObject().Remove("ring");
             flight.AsObject().Remove("net");
+            flight.AsObject().Remove("engage");
+            flight.AsObject().Remove("leash");
         }
 
         var read = Scenario.Read(o.ToJsonString());
         Assert.Empty(read.Reasons);
-        Assert.All(read.Scenario!.Enemies, f => Assert.True(f.Ring == null && f.Net == null));
+        Assert.All(read.Scenario!.Enemies, f => Assert.True(f.Ring == null && f.Net == null && f.Engage == null && f.Leash == null));
     }
 
     [Fact]

@@ -1180,10 +1180,20 @@ public sealed partial class ScenarioEditorScreen : Control
 
         var items = names.Select((n, k) => k < known ? NetLabel(k) : n).Prepend("no patrol").Prepend("ring").ToList();
         int picked = f.Net != null ? 2 + names.IndexOf(f.Net) : f.Ring == 0 ? 1 : 0;
-        row.AddChild(Pick(items, picked, i => put(now => now with { Ring = i == 1 ? 0 : null, Net = i >= 2 ? names[i - 2] : null })));
+        row.AddChild(Pick(items, picked, i => put(now => i == 1 ? now with { Ring = 0, Net = null, Engage = null, Leash = null } : now with { Ring = null, Net = i >= 2 ? names[i - 2] : null })));
         if (picked == 0)
         {
             row.AddChild(Spin(Scenario.MinRing, Scenario.MaxRing, f.Ring ?? Scenario.DefaultRing, v => put(now => now with { Ring = v })));
+        }
+
+        if (picked != 1)
+        {
+            var engage = Spin(Scenario.MinReach, Scenario.MaxReach, f.Engage ?? Scenario.DefaultEngage, v => put(now => now with { Engage = v }));
+            var leash = Spin(Scenario.MinReach, Scenario.MaxReach, f.Leash ?? Scenario.DefaultLeash, v => put(now => now with { Leash = v }));
+            engage.Prefix = "engage";
+            leash.Prefix = "leash";
+            row.AddChild(engage);
+            row.AddChild(leash);
         }
     }
 
@@ -1522,6 +1532,7 @@ public sealed partial class ScenarioEditorScreen : Control
 
     // The world's nets, faded and labelled as the flight rows pick them. A net a flight patrols is in the enemy's red.
     // Each ringed wave 1 flight's ring is drawn about its entry; a later wave rings the centre, which the editor does not know.
+    // Fainter circles mark each patrolling flight's engage range and leash.
     private void ComposeNets(BoardLayers layers, Chart chart, Scenario s)
     {
         var nets = NetsOf(s);
@@ -1543,29 +1554,55 @@ public sealed partial class ScenarioEditorScreen : Control
             }
         }
 
-        // The generator places the waves of a generated placement, not its entries.
-        foreach (var f in s.Enemies.Where(f => f.Wave == 1 && f.Net == null && f.Ring != 0 && s.Placement == ScenarioPlacement.Here))
+        // Each patrolling flight's engage range and leash, fainter, about its net or ring.
+        foreach (var f in s.Enemies.Where(f => f.Ring != 0))
         {
-            if (s.Markers.FirstOrDefault(m => m.Kind == ScenarioMarkerKind.Entry && (m.Wave ?? 1) == f.Wave) is not { } entry)
+            double x, z, extent;
+            if (f.Net != null)
+            {
+                if (nets.FirstOrDefault(n => n.Net == f.Net) is not { } net)
+                {
+                    continue;
+                }
+
+                // shortcut: a circle bounding the net, though the leash is measured from its nearest edge; draw the offset outline if a long lane misleads.
+                (x, z) = (net.Centre.X, net.Centre.Z);
+                extent = net.Points.Max(p => Math.Sqrt(((p.X - x) * (p.X - x)) + ((p.Z - z) * (p.Z - z))));
+            }
+            else if (f.Wave == 1 && s.Placement == ScenarioPlacement.Here
+                && s.Markers.FirstOrDefault(m => m.Kind == ScenarioMarkerKind.Entry && (m.Wave ?? 1) == f.Wave) is { } entry)
+            {
+                // The generator places the waves of a generated placement, not its entries.
+                (x, z, extent) = (entry.X, entry.Z, f.Ring ?? Scenario.DefaultRing);
+                Circle(x, z, extent, 1f);
+            }
+            else
             {
                 continue;
             }
 
-            double radius = f.Ring ?? Scenario.DefaultRing;
-            const int segments = 32;
+            Circle(x, z, extent + (f.Engage ?? Scenario.DefaultEngage), 0.6f);
+            Circle(x, z, extent + (f.Leash ?? Scenario.DefaultLeash), 0.35f);
+        }
+
+        void Circle(double x, double z, double radius, float alpha)
+        {
+            const int segments = 48;
             for (int k = 0; k < segments; k++)
             {
                 double a0 = k * Math.Tau / segments, a1 = (k + 1) * Math.Tau / segments;
-                Segment(entry.X + (radius * Math.Sin(a0)), entry.Z + (radius * Math.Cos(a0)), entry.X + (radius * Math.Sin(a1)), entry.Z + (radius * Math.Cos(a1)), true);
+                Stroke(x + (radius * Math.Sin(a0)), z + (radius * Math.Cos(a0)), x + (radius * Math.Sin(a1)), z + (radius * Math.Cos(a1)), CareerLogbookChrome.Alarm, alpha);
             }
         }
 
-        void Segment(double x0, double z0, double x1, double z1, bool enemy)
+        void Segment(double x0, double z0, double x1, double z1, bool enemy) =>
+            Stroke(x0, z0, x1, z1, enemy ? CareerLogbookChrome.Alarm : CareerLogbookChrome.Faded, enemy ? 1f : 0.6f);
+
+        void Stroke(double x0, double z0, double x1, double z1, BoardTint ink, float alpha)
         {
             if (chart.ToBoard(x0, z0) is { } p && chart.ToBoard(x1, z1) is { } q)
             {
-                var ink = enemy ? CareerLogbookChrome.Alarm : CareerLogbookChrome.Faded;
-                layers.Strokes.Add(new BoardStroke(p.X, p.Y, q.X, q.Y, ink.R, ink.G, ink.B, enemy ? 1f : 0.6f));
+                layers.Strokes.Add(new BoardStroke(p.X, p.Y, q.X, q.Y, ink.R, ink.G, ink.B, alpha));
             }
         }
     }

@@ -160,6 +160,8 @@ loader cannot check the ground: the world is not built when a scenario loads.
 | `ace` | `true` for a flight of an ace, or the ace's name, 1 to 60 characters. Absent or `false`, no ace. The flight's first plane is the ace and the rest fly with it; a sortie has one ace, the first flight's so marked, and it replaces the ace the career would roll. |
 | `ring` | `enemies` only. The radius in metres of the circle the flight patrols: 0 for no patrol, else 200 to 5000. Absent, 800. A wave 1 plane circles its own spawn point; a later wave, once released, flies in and circles the centre (the enemy hull where there is one). |
 | `net` | `enemies` only. The name of a world net the flight patrols instead of its ring, as the world's site catalogue names it (a chapter's `ne0…` net, a generated world's `gen_lane_*` or `gen_base_*`). The reader takes any name; a world without that net flies the flight on its default ring and logs a warning. |
+| `engage` | `enemies` only, for a flight with a patrol. How close, in metres from the nearest point of its ring or net, a gang plane must come before the flight leaves its patrol to attack: 200 to 20000. Absent, 2000. Until then the flight flies its patrol and takes no target. |
+| `leash` | `enemies` only, for a flight with a patrol. How far, in metres from its ring or net, the flight chases before it breaks off and flies back to its patrol: 200 to 20000, and at least the engage range. Absent, 3000. Back inside the engage range it attacks again once a gang plane is inside it too. |
 
 A flight gives exactly one of `skill` and `stats`, and at most one of `ring` and `net`. The
 Instant Action presets convert with `ring` 0, so they fly no patrol.

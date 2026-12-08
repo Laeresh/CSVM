@@ -76,7 +76,7 @@ public static class ScenarioMission
         };
         // After Arrive, which clears the generator's routes off the planes it places: each plane of a flight patrols its ring or net.
         var placed = here ? Arrive(flown, scenario, tunes, catalogue) : flown;
-        placed = placed with { Enemies = placed.Enemies.Select((e, i) => i < flights.Count ? e with { Route = flights[i].Net, Ring = flights[i].Ring } : e).ToList() };
+        placed = placed with { Enemies = placed.Enemies.Select((e, i) => i < flights.Count ? e with { Route = flights[i].Net, Ring = flights[i].Ring, Engage = flights[i].Engage, Leash = flights[i].Leash } : e).ToList() };
         return Allied(placed, scenario, tunes);
     }
 
@@ -139,7 +139,7 @@ public static class ScenarioMission
     // by its rank among the later waves, so a missing wave 2 leaves no empty stage.
     // A plane's airframe is its name's stock id and its value the generator's at its tier (TierOf for stats).
     // Its paint is its militia's and its faction the livery's. The lead plane of the first flight marked ace is the ace.
-    internal static IEnumerable<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave, string? Faction, string? Militia, int Stage, AiSkillVector? Stats, bool Ace, string? AceName, string? Net, float Ring)> Flights(
+    internal static IEnumerable<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave, string? Faction, string? Militia, int Stage, AiSkillVector? Stats, bool Ace, string? AceName, string? Net, float Ring, float Engage, float Leash)> Flights(
         Scenario scenario, CareerTunes tunes)
     {
         var later = scenario.Enemies.Select(f => f.Wave).Where(w => w > 1).Distinct().Order().ToList();
@@ -148,9 +148,11 @@ public static class ScenarioMission
         {
             int airframe = AirframeOf(f.Plane);
             var skill = f.Skill ?? TierOf(f.Stats ?? default);
+            bool patrols = f.Net != null || f.Ring != 0;
             return (airframe, skill, (int)Math.Round(MissionGenerator.PlaneValue(airframe) * tunes.SkillFactors[(int)skill]),
                 f.Wave == 1 ? EnemyWave.Initial : EnemyWave.Reserve, f.Militia is { } m ? UniqueContracts.FactionOf(m) : null, f.Militia, Math.Max(0, later.IndexOf(f.Wave)),
-                f.Skill == null ? f.Stats : null, ReferenceEquals(f, ace) && k == 0, f.AceName, f.Net, (float)(f.Ring ?? Scenario.DefaultRing));
+                f.Skill == null ? f.Stats : null, ReferenceEquals(f, ace) && k == 0, f.AceName, f.Net, (float)(f.Ring ?? Scenario.DefaultRing),
+                patrols ? f.Engage ?? Scenario.DefaultEngage : 0f, patrols ? f.Leash ?? Scenario.DefaultLeash : 0f);
         }));
     }
 

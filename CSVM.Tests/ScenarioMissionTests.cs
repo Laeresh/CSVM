@@ -169,7 +169,7 @@ public class ScenarioMissionTests
                 new ScenarioFlight("Kestrel", 2, null, 1, SkillTier.Regular, null),
                 new ScenarioFlight("Fury", 1, null, 1, SkillTier.Regular, null, Ring: 0),
                 new ScenarioFlight("Fury", 1, null, 2, SkillTier.Regular, null, Net: "ne0001"),
-                new ScenarioFlight("Kestrel", 1, null, 2, SkillTier.Regular, null, Ring: 450),
+                new ScenarioFlight("Kestrel", 1, null, 2, SkillTier.Regular, null, Ring: 450, Engage: 1200, Leash: 2500),
             },
             ReserveTrigger.HalfFirstWaveDown, null, null, Array.Empty<ScenarioFlight>(), null, null);
         var spec = MissionGenerator.Generate(contract, Catalogue(), 1, Tunes, scenario: scenario)!;
@@ -178,9 +178,28 @@ public class ScenarioMissionTests
         Assert.Equal(new (string?, float)[] { (null, Scenario.DefaultRing), (null, Scenario.DefaultRing), (null, 0f), ("ne0001", Scenario.DefaultRing), (null, 450f) },
             spec.Enemies.Take(5).Select(e => (e.Route, e.Ring)));
 
+        // A patrolling flight engages and turns back at its own ranges, else the defaults; a flight with no patrol is never leashed.
+        Assert.Equal(new (float, float)[] { (2000f, 3000f), (2000f, 3000f), (0f, 0f), (2000f, 3000f), (1200f, 2500f) },
+            spec.Enemies.Take(5).Select(e => (e.Engage, e.Leash)));
+
         // A preset's flights keep the generated behaviour: no ring.
         var preset = UniqueContracts.ScenarioOf(InstantAction.Presets[0]);
-        Assert.All(preset.Enemies, f => Assert.Equal(0, f.Ring));
+        Assert.All(preset.Enemies, f => Assert.True(f.Ring == 0 && f.Leash == null));
+    }
+
+    [Fact]
+    public void OffNet_IsTheFlatDistanceToTheNearestEdge()
+    {
+        var net = new AiNet
+        {
+            Id = -1,
+            Name = "line",
+            Nodes = new[] { new AiNetNode(new Vector3(0f, 400f, 0f), Array.Empty<float>()), new AiNetNode(new Vector3(1000f, 400f, 0f), Array.Empty<float>()) },
+            Edges = new[] { (0, 1) },
+        };
+
+        Assert.Equal(300f, Opposition.OffNet(net, new Vector3(500f, 2000f, 300f)), 3);
+        Assert.Equal(500f, Opposition.OffNet(net, new Vector3(1300f, 0f, -400f)), 3);
     }
 
     [Fact]
