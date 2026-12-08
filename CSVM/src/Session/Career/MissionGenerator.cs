@@ -65,7 +65,7 @@ public static class MissionGenerator
     /// <summary>How many first checkpoints a recon draws before it gives up on a world (<see cref="CareerTunes.ReconCheckpoints"/>).</summary>
     public const int ReconAttempts = 8;
 
-    /// <summary>The most wingman seats a sortie offers.</summary>
+    /// <summary>The most wingman seats a sortie offers. An authored scenario's co-op guests fly seats added past it.</summary>
     public const int MaxWingmen = 3;
 
     /// <summary>The prefab ids a strike places. Phase 1 places supply dumps only: Hawaii ships no
@@ -1333,7 +1333,7 @@ public static class MissionGenerator
             Centre = centre,
             PlayerStart = start,
             PlayerHeadingDeg = heading,
-            WingmanSeats = Math.Clamp(wingmen, 0, MaxWingmen),
+            WingmanSeats = Math.Max(0, wingmen),
             Route = route,
             Enemies = enemies,
             Targets = targets,

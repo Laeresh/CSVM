@@ -426,15 +426,6 @@ public static class CareerSorties
     /// <summary>Whether <paramref name="sortie"/> flies an authored scenario (<see cref="AuthoredScenario(Contract?)"/>).</summary>
     public static bool AuthoredScenario(CareerSortieSpec sortie) => sortie.Scenario != null;
 
-    /// <summary>Why an authored scenario's <paramref name="order"/> cannot add a seat for each of <paramref name="guests"/> co-op
-    /// guests within <see cref="MissionGenerator.MaxWingmen"/> (<see cref="SeatGuests"/>); null when it can, or on any other order.</summary>
-    public static string? AddedSeatsRefusal(SortieOrder order, int guests)
-    {
-        ArgumentNullException.ThrowIfNull(order);
-        return AuthoredScenario(order.Contract) && guests > MissionGenerator.MaxWingmen - FlyingWingmen((int)order.Contract!.Job, true, order.Wingmen)
-            ? "No seat for every guest" : null;
-    }
-
     /// <summary>Why career seat <paramref name="seat"/> of <paramref name="sortie"/> takes no co-op guest, or null when it
     /// does. Only an AI wingman's seat takes one: never the captain's, a spare or a pilot duel's. A duel's wingman seats
     /// are its guests' alone, a loaner's included (<see cref="SeatGuests"/>), each met by an ace of its own. An authored
@@ -484,7 +475,7 @@ public static class CareerSorties
     /// seats flies none; the host's guest-seat page is what offers a choice. A duel and an authored scenario seat every
     /// human: there each guest left flies one more wingman seat after the flying ones. A duel scenario's authored wingmen
     /// stay aboard. A relaunch spare a guest takes leaves the captain's. Its seat is the spare or loaner at the same place of <paramref name="spares"/> (<see cref="GuestSpares"/>),
-    /// else a <see cref="LoanerSeat"/> on <paramref name="stock"/>, up to <see cref="MissionGenerator.MaxWingmen"/> wingman seats.</summary>
+    /// else a <see cref="LoanerSeat"/> on <paramref name="stock"/>, however many wingman seats that makes.</summary>
     public static CareerSortieSpec SeatGuests(CareerSortieSpec sortie, IReadOnlyList<int> guests, IReadOnlyList<int>? seats = null, StockLoadouts? stock = null,
         IReadOnlyList<CareerSeatSpec>? spares = null)
     {
@@ -516,7 +507,7 @@ public static class CareerSorties
         var all = sortie.Seats ?? Array.Empty<CareerSeatSpec>();
         int flying = FlyingWingmen(sortie.Job, authored, sortie.Wingmen);
         int at = Math.Min(all.Count, 1 + flying);
-        var added = unseated.Take(Math.Max(0, MissionGenerator.MaxWingmen - flying))
+        var added = unseated
             .Select((guest, i) => (spares != null && i < spares.Count ? spares[i] with { Pilot = null } : LoanerSeat(all.Count + i, stock)) with { Guest = guest }).ToList();
         var left = all.Skip(at).Where(s => added.All(a => a.Plane != s.Plane));
         return sortie with { Seats = all.Take(at).Concat(added).Concat(left).ToList(), Wingmen = sortie.Wingmen + added.Count };

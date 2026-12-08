@@ -171,7 +171,8 @@ public sealed record MissionSpec
 
     public required float PlayerHeadingDeg { get; init; }
 
-    /// <summary>Wingman seats the flight check may fill, zero to three.</summary>
+    /// <summary>Wingman seats the sortie flies: the flight check's, up to <see cref="MissionGenerator.MaxWingmen"/>, then
+    /// those added for a scenario's guests (<see cref="CareerSorties.SeatGuests"/>).</summary>
     public required int WingmanSeats { get; init; }
 
     /// <summary>The patrol route the flight is sent along, or null on a strike.</summary>

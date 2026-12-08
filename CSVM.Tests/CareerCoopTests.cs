@@ -97,12 +97,12 @@ public class CareerCoopTests
         var duel = Sortie(wingmen: 1) with { Job = (int)JobType.Duel, Scenario = "duel" };
         var authored = duel.Seats![1];
 
-        var seated = CareerSorties.SeatGuests(duel, new[] { 1, 2 }, null, null);
+        var seats = CareerSorties.SeatGuests(duel, new[] { 1, 2 }, null, null).Seats!;
 
-        Assert.Equal(new int?[] { null, 1, 2, null }, seated.Seats!.Select(s => s.Guest));
-        Assert.Same(authored, seated.Seats[3]);
-        Assert.All(seated.Seats.Skip(1).Take(2), s => Assert.True(s.Plane < 0 && s.Plane != SortieOrder.LoanPlane(1)));
-        Assert.Equal(seated.Seats[1].Plane - 1, seated.Seats[2].Plane);
+        Assert.Equal(new int?[] { null, 1, 2, null }, seats.Select(s => s.Guest));
+        Assert.Same(authored, seats[3]);
+        Assert.All(seats.Skip(1).Take(2), s => Assert.True(s.Plane < 0 && s.Plane != SortieOrder.LoanPlane(1)));
+        Assert.Equal(seats[1].Plane - 1, seats[2].Plane);
     }
 
     [Fact]

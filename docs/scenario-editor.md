@@ -132,8 +132,8 @@ offer not yet taken.
 
 In a co-op career the scenario's seats stay as you authored them. Each guest flies an extra wingman
 seat beside them, in a spare gang plane or, with none left, a loaned stock Devastator, so a one-seat
-duel or recon flies with every player. A scenario whose seats leave no room for every player, at most
-four planes in all, cannot launch in co-op.
+duel or recon flies with every player. A scenario with every wingman seat authored still launches in
+co-op: its guests fly further out in the formation.
 
 ## Sharing a scenario
 

@@ -62,7 +62,8 @@ A sortie's player side is **at most four planes**: the captain plus up to three 
 wingman seat is filled either by an AI pilot from the gang's roster or by a co-op human (see
 [Co-op](#co-op)), in any mix: solo with three AI, host plus one human and two AI, up to four
 humans. The cap holds for every job type, base defence included, and is what the opposition budget,
-the AI and the frame budget are sized against. The gang can own more pilots and planes than four;
+the AI and the frame budget are sized against. An authored scenario's co-op guests are the one
+exception: they fly seats added past its authored ones (see [Co-op](#co-op)). The gang can own more pilots and planes than four;
 the flight check chooses which four go up. The captain always flies seat 1. Each wingman seat names
 a plane and a pilot; only a fit pilot can be seated, each in one seat, and a seat with no pilot stays
 empty, its plane at home. The check opens on the last sortie's seats while their planes can fly: the
@@ -995,8 +996,8 @@ restore.
 A co-op career is the career of one **seated profile**, the host's, flown with the existing
 campaign co-op rules (see "Campaign co-op" in [`CONTEXT.md`](../CONTEXT.md)). One to three other
 humans join as **guests** and take wingman seats, on team id `1`; any seat no human takes is
-filled by an AI pilot from the gang's roster, so the flight is always at most four planes (see
-[The flight](#the-flight)). A guest flies one of the gang's planes and never brings one from their
+filled by an AI pilot from the gang's roster, so the flight is at most four planes (see
+[The flight](#the-flight)), an authored scenario's added guest seats aside. A guest flies one of the gang's planes and never brings one from their
 own career. Their kills, spent stock and damage count against the gang like an AI wingman's, but a
 guest has no wage, no injury and no persistent skills, and spends from the ledger only where the host
 allows it (below). Each guest has the same one relaunch as the captain.
@@ -1049,8 +1050,9 @@ never enters the hangar; its wear and loss are its lender's, so the sortie settl
 An authored scenario's contract seats its gang as the scenario authors it, its AI wingmen included,
 and a guest takes none of those seats. The host's launch adds one wingman seat per guest after them,
 on a hangar spare the sortie leaves aboard, else on the loaner; a spare a guest flies is no longer the
-captain's for a relaunch. When the authored seats and the guests would pass the flight's four planes,
-LAUNCH reads `No seat for every guest` and stays greyed. A duel scenario seats its guests right after
+captain's for a relaunch. Every guest flies, however many wingmen the scenario authors: a seat added
+past the flight check's four planes takes the next formation slot out along the same fan, so three
+authored wingmen and three guests fly seven planes. A duel scenario seats its guests right after
 the captain and meets each human with an ace of its own, as a duel contract does, its own named ace
 replacing only the contract's; a wingman it authors stays aboard, as it did before co-op.
 

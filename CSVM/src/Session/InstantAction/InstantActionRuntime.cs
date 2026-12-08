@@ -261,16 +261,17 @@ public sealed class InstantActionRuntime
         machine.ReturnRange = ActorVolumeRadiusM;
     }
 
-    /// <summary>The five wingman slots' standing orders, 0-based. <paramref name="i"/> must be
-    /// 0–4 (<see cref="InstantActionDef.NumWingmen"/>'s own 0–5 range, minus the clamp a flight of
-    /// 6 imposes, see <see cref="FlownWingmen"/>).</summary>
+    /// <summary>The wingman slots' standing orders, 0-based. Instant action flies 0 to 4
+    /// (<see cref="InstantActionDef.NumWingmen"/>'s own 0–5 range, minus the clamp a flight of
+    /// 6 imposes, see <see cref="FlownWingmen"/>). A career co-op guest's slot past them goes on out
+    /// along the same fan. It escorts nobody and repeats the five accents and names.</summary>
     public static WingmanSlot WingmanSlotFor(int i)
     {
         float metres = 100f * ((i >> 1) + 1);
         float sign = (i & 3) is 1 or 2 ? 1f : -1f;
         int? escorts = i switch { 2 => 1, 4 => 3, _ => null };
-        int accentId = new[] { 12, 14, 15, 13, 16 }[i];
-        string titleKey = new[] { "MSG_JACK_NAME", "MSG_TEX_NAME", "MSG_BUCK_NAME", "MSG_BJOHN_NAME", "MSG_BETTY_NAME" }[i];
+        int accentId = new[] { 12, 14, 15, 13, 16 }[i % 5];
+        string titleKey = new[] { "MSG_JACK_NAME", "MSG_TEX_NAME", "MSG_BUCK_NAME", "MSG_BJOHN_NAME", "MSG_BETTY_NAME" }[i % 5];
         return new WingmanSlot(metres, sign * 45f, escorts, accentId, titleKey);
     }
 

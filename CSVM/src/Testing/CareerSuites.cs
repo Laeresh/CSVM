@@ -2470,7 +2470,8 @@ internal static class CareerSuites
             $"{place}: the physics space holds the {hull.Name}'s collision, its lowest live point ({Part(keel)}) touching {string.Join(", ", control)}");
         var drop = trapeze.GlobalPosition;
         var ahead = career.Ahead(drop);
-        var slots = Enumerable.Range(1, MissionGenerator.MaxWingmen).Select(career.GuestSlot).ToList();
+        // Up to an authored scenario's three wingmen and three guests, whose seats are added after them.
+        var slots = Enumerable.Range(1, MissionGenerator.MaxWingmen + NetPlayFeature.CoopHumans - 1).Select(career.GuestSlot).ToList();
         for (int i = 0; i < slots.Count; i++)
         {
             var at = slots[i];

@@ -442,7 +442,7 @@ internal sealed class CareerSortieHost
     internal MenuExit? Launch()
     {
         _sortie?.SeatDuelGuests(Guests.Count);
-        if (_sortie?.Order(out _) is not { } order || !GuestsReady || CareerSorties.AddedSeatsRefusal(order, Guests.Count) != null)
+        if (_sortie?.Order(out _) is not { } order || !GuestsReady)
         {
             return null;
         }
@@ -485,13 +485,12 @@ internal sealed class CareerSortieHost
     }
 
     /// <summary>Why LAUNCH is greyed, worded as the refusal; null when it launches. A Legends draft's: no order, or a guest's
-    /// pick that is no spare (<see cref="LegendsRefusal"/>). An authored scenario's: no seat to add for every guest
-    /// (<see cref="CareerSorties.AddedSeatsRefusal"/>).</summary>
+    /// pick that is no spare (<see cref="LegendsRefusal"/>). Any other draft has none.</summary>
     internal string? LaunchRefusal()
     {
         if (_sortie is not { Story: not null } draft)
         {
-            return _sortie?.Order(out _) is { } contract ? CareerSorties.AddedSeatsRefusal(contract, Guests.Count) : null;
+            return null;
         }
 
         string? refusal = null;

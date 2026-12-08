@@ -118,10 +118,11 @@ public class MissionGeneratorTests
         Assert.True(forward.Dot(toCentre) > 0.999f);
     }
 
+    // Five is a scenario's three authored wingmen and two co-op guests: the director seats a guest only within the count.
     [Fact]
-    public void WingmanSeats_AreCappedAtThree()
+    public void WingmanSeats_CountEverySeatTheSortieFlies()
     {
-        Assert.Equal(3, MissionGenerator.Generate(Contract(JobType.Patrol, 1, 1), Catalogue(), 5)!.WingmanSeats);
+        Assert.Equal(5, MissionGenerator.Generate(Contract(JobType.Patrol, 1, 1), Catalogue(), 5)!.WingmanSeats);
         Assert.Equal(0, MissionGenerator.Generate(Contract(JobType.Patrol, 1, 1), Catalogue(), -1)!.WingmanSeats);
     }
 

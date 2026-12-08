@@ -2290,18 +2290,19 @@ public class OriginalLogbookTests
         }
     }
 
-    // A scenario that authors every wingman seat has none to add for a guest, so LAUNCH stays greyed with the refusal.
+    // A scenario that authors every wingman seat still seats each guest. Its three AI wingmen keep their seats, and the three
+    // guests fly seats added after them, in formation slots of their own.
     [Fact]
-    public void ACareerCoopFullScenario_RefusesLaunchWithNoSeatForAGuest()
+    public void ACareerCoopFullScenario_LaunchesItsThreeGuestsInSeatsAddedPastItsThreeWingmen()
     {
         var shell = Checked(out var career);
         var state = career.Current!;
         state.Jobs.ActiveContract = state.Jobs.ActiveContract! with { Job = JobType.Recon, Scenario = "full-recon", ScenarioHash = "0" };
         shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 200, loans: new CustomPlaneDef?[SortieOrder.MaxSeats]));
         Press(shell, CareerSortieBriefing.FlightCheckKey);
-        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(4, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
         var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
-        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        var guests = new[] { 1, 2, 3 }.Select(i => new NetPlayFeature((_, _, _) => mesh[i], (_, _) => mesh[i])).ToList();
         shell.StandInNetDoor(host);
         try
         {
@@ -2310,29 +2311,48 @@ public class OriginalLogbookTests
             Press(shell, OriginalNetInfoBox.OkKey);
             shell.NetInfo.Draft.Callsign = "Captain";
             Press(shell, OriginalNetInfoBox.OkKey);
-            guest.OpenJoin();
-            for (int i = 0; i < 40; i++)
+            foreach (var guest in guests)
             {
-                shell.StepNet(0.0);
-                guest.Step(0.0);
+                guest.OpenJoin();
+                for (int i = 0; i < 40; i++)
+                {
+                    shell.StepNet(0.0);
+                    guests.ForEach(g => g.Step(0.0));
+                }
             }
 
-            guest.Pick.Set(guest.Pick.Airframe, true);
+            guests.ForEach(g => g.Pick.Set(g.Pick.Airframe, true));
             for (int i = 0; i < 10; i++)
             {
-                guest.Step(0.0);
+                guests.ForEach(g => g.Step(0.0));
                 shell.StepNet(0.0);
             }
 
             Assert.Equal(SortieOrder.MaxSeats, shell.Logbook.Draft!.Picks.Count);
-            Assert.True(shell.Logbook.Sortie.GuestsReady);
-            var launch = Row(shell, CareerSortieFlightCheck.LaunchKey);
-            Assert.Equal(("No seat for every guest", false), (launch.Label, launch.Enabled));
-            Assert.Null(shell.Logbook.Sortie.Launch());
+            Assert.Equal(3, shell.Logbook.Sortie.Guests.Count);
+            Assert.True(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+            var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+            Assert.Equal(3, exit.Wingmen);
+            Assert.Equal(new[] { 0, 0, 0 }, exit.GuestSeats);
+
+            // The three authored wingmen stay as they are and the three guests fly seats 4 to 6 on planes of their own.
+            var sortie = CareerSorties.SortieOf(exit.Order!, state);
+            var seated = CareerSorties.SeatGuests(sortie, new[] { 1, 2, 3 }, exit.GuestSeats, null, exit.Spares);
+            var seats = seated.Seats!;
+            Assert.Equal(6, seated.Wingmen);
+            Assert.Equal(sortie.Seats!.Take(4), seats.Take(4));
+            Assert.Equal(new int?[] { 1, 2, 3 }, seats.Skip(4).Take(3).Select(s => s.Guest));
+            Assert.Equal(3, seats.Skip(4).Take(3).Select(s => s.Plane).Distinct().Count());
+
+            // Each of the six wingman seats, slot 6 the fan's last, stands in a slot of its own off the captain.
+            var slots = Enumerable.Range(0, seated.Wingmen)
+                .Select(i => CSVM.Session.InstantAction.InstantActionRuntime.WingmanSlotFor(i).Off(Godot.Vector3.Zero, Godot.Vector3.Forward)).ToList();
+            Assert.Equal(seated.Wingmen, slots.Distinct().Count());
+            Assert.DoesNotContain(Godot.Vector3.Zero, slots);
         }
         finally
         {
-            guest.Discard();
+            guests.ForEach(g => g.Discard());
             host.Discard();
         }
     }
