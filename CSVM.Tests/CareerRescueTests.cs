@@ -120,6 +120,7 @@ public class CareerRescueTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void EveryBiomeWithPads_OffersAPickupWhoseRunFitsAndClearsItsGround()
     {
         var tunes = CareerTunes.Default;

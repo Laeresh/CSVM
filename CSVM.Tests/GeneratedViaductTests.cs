@@ -26,7 +26,7 @@ public class GeneratedViaductTests
     /// <summary>Seed 1's viaduct holds the rules.</summary>
     [Fact]
     [Trait("Tier", "Quick")]
-    public void TheViaductHolds() => _out.WriteLine(Check(ParallelRidgesTests.Solve(1)));
+    public void TheViaductHolds() => _out.WriteLine(Check(ParallelRidgesTests.SeedOne.Value));
     /// <summary>Seeds 1 to 40 each bridge the river on a viaduct that holds the rules. It reports the arch openings over
     /// the water and how far the abutments stand off it.</summary>
     [Fact]

@@ -23,7 +23,7 @@ public class GeneratedTunnelTests
 
     /// <summary>Seed 1's tunnel holds the rules.</summary>
     [Fact]
-    [Trait("Tier", "Quick")]
+    [Trait("Tier", "Release")]
     public void TheTunnelHolds()
     {
         var (g, ground) = Applied(1);

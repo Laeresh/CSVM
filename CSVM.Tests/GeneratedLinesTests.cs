@@ -13,7 +13,7 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class GeneratedLinesTests
 {
-    private static readonly Lazy<GeneratedWorld.Grid> One = new(() => ParallelRidgesTests.Solve(1));
+    private static readonly Lazy<GeneratedWorld.Grid> One = ParallelRidgesTests.SeedOne;
 
     private static readonly Lazy<GeneratedWorld.Grid> Pinned = new(() => SolvePinned(2));
 

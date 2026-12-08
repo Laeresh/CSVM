@@ -13,7 +13,7 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class GeneratedRailTests
 {
-    private static readonly Lazy<GeneratedWorld.Grid> One = new(() => ParallelRidgesTests.Solve(1));
+    private static readonly Lazy<GeneratedWorld.Grid> One = ParallelRidgesTests.SeedOne;
 
     private static BiomeProfile.LineTune Tune => ParallelRidgesTests.Profile.Lines;
 
@@ -38,6 +38,7 @@ public class GeneratedRailTests
 
     /// <summary>Where the rail passes, the ground at a line's water is no higher than with no rail laid, unless it stays under the water.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void TheEarthworkNeverDamsALine() => AssertNoDam(One.Value);
 
     /// <summary>Every place the line meets water lies on a creek bridge or a recorded viaduct or tunnel span.</summary>

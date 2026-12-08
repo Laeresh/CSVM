@@ -94,6 +94,7 @@ public class GeneratedMapTests
     /// <summary>Every biome's map covers its own grid, corner to corner, at any seed. The islands lay over C3's 16 km area
     /// (-16384..0), the rest about a 12 km chapter's middle.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void EveryBiomesMapCoversItsGrid()
     {
         Assert.Contains("islands", BiomeProfile.Known);
