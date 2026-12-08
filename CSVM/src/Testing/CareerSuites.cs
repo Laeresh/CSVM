@@ -373,6 +373,111 @@ internal static class CareerSuites
         ctx.Check(before == after, $"the test flight writes no career or profile file ({(before == after ? "unchanged" : after)})");
     }
 
+    [Suite("career-scenario-leash",
+        "a scenario's ringed wave 1 flight on C3 at the default engage range and leash. The gang held 2500 m off its ring leaves it asleep; 1500 m off "
+        + "wakes it. Dragged 3300 m off its ring with the gang beside it, it disengages and steers its ring, and 30 s on it has flown back inside its leash past the gang without waking. Met 4000 m out it engages "
+        + "where it is and breaks off 3000 m from that point")]
+    internal static void CareerScenarioLeash(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        var markers = new[]
+        {
+            new ScenarioMarker(ScenarioMarkerKind.Start, -1000, -1000),
+            new ScenarioMarker(ScenarioMarkerKind.Entry, 2000, -1000),
+            new ScenarioMarker(ScenarioMarkerKind.Target, -5000, -4686),
+        };
+        var scenario = new Scenario("Leash", Hawaii, null, JobType.Strike, string.Empty, ScenarioPlacement.Here, null, Array.Empty<string?>(), markers,
+            new[] { new ScenarioFlight("Kestrel", 1, null, 1, SkillTier.Regular, null) },
+            ReserveTrigger.FirstTargetDestroyed, null, null, Array.Empty<ScenarioFlight>(), null, null);
+        var cli = SessionSpec.Parse(new[] { "--det", "--mute", "--no-pads" });
+        if (ScenarioTestFlight.SpecOf(cli, scenario, new[] { "Warhawk" }, StockLoadouts.Load(), out string? refusal) is not { } spec)
+        {
+            ctx.Check(false, $"the test flight's spec builds ({refusal})");
+            return;
+        }
+
+        FlyTestFlight(ctx, spec, (session, career) =>
+        {
+            PastTheLaunch(session);
+            var (flight, plane) = career.Opposition.Enemies.First(e => e.Flight.Leash > 0f);
+            var pilot = plane.Pilot!;
+            var ring = pilot.Patrol!.Net;
+            var centre = flight.Position;
+            var gang = career.GangFlight.Flying.ToList();
+            float Ground(Vector3 p) => career.Site.Ground?.Sample(p.X, p.Z)?.Height ?? 0f;
+            Vector3 Off(float metres, float dir) => centre + new Vector3(dir * (flight.Ring + metres), 0f, 0f);
+
+            void Hold(Vector3 at)
+            {
+                for (int i = 0; i < gang.Count; i++)
+                {
+                    var p = at + new Vector3(0f, 0f, 30f * i);
+                    gang[i].WarpTo(p with { Y = Ground(p) + 600f }, 0f, 60f);
+                }
+
+                career.Step(1f / 60f);
+            }
+
+            ctx.Check(flight is { Ring: 800f, Engage: 2000f, Leash: 3000f }, $"the flight rings at 800 m with the default ranges ({flight.Ring:0}, {flight.Engage:0}, {flight.Leash:0})");
+            Hold(Off(2500f, -1f));
+            ctx.Check(pilot.Tether is { Radius: 0f } && pilot.Gunner?.Disengaged == true, $"the gang 2500 m off its ring leaves it asleep (tether {pilot.Tether?.Radius:0})");
+            Hold(Off(1500f, -1f));
+            plane.NextPilotInput(1f / 60f);
+            ctx.Check(pilot.Tether == null && pilot.Gunner?.Disengaged == false, $"the gang 1500 m off its ring wakes it (tether {pilot.Tether?.Radius:0}, disengaged {pilot.Gunner?.Disengaged})");
+
+            var dragged = Off(3300f, 1f);
+            Hold(dragged + new Vector3(200f, 0f, 0f));
+            plane.WarpTo(dragged with { Y = Ground(dragged) + 600f }, MissionGenerator.HeadingTo(centre, dragged), 60f);
+            career.Step(1f / 60f);
+            plane.NextPilotInput(1f / 60f);
+            ctx.Check(pilot.Tether is { Radius: 0f } && pilot.Gunner?.Disengaged == true && pilot.SteeringPatrol,
+                $"3300 m off its ring with the gang beside it, it breaks off and steers its ring (tether {pilot.Tether?.Radius:0}, disengaged {pilot.Gunner?.Disengaged}, on its patrol {pilot.SteeringPatrol})");
+
+            // The gang stays where it broke off for 15 s, inside its engage range as it flies home, then parks far out.
+            float left = Opposition.OffNet(ring, plane.WorldPosition);
+            var parked = gang.Select(a => a.WorldPosition).ToList();
+            float nearest = float.MaxValue;
+            bool slept = true;
+            for (int i = 0; i < 1800; i++)
+            {
+                for (int g = 0; g < gang.Count; g++)
+                {
+                    gang[g].WarpTo(i < 900 ? parked[g] : parked[g] + new Vector3(3000f, 0f, 0f), 0f, 60f);
+                }
+
+                StepLive(session);
+                if (i < 900)
+                {
+                    nearest = Math.Min(nearest, new Vector2(plane.WorldPosition.X - parked[0].X, plane.WorldPosition.Z - parked[0].Z).Length());
+                    slept &= pilot.Tether is { Radius: 0f };
+                }
+            }
+
+            float now = Opposition.OffNet(ring, plane.WorldPosition);
+            ctx.Note($"scenario leash: the flight flies back from {left:0} m to {now:0} m off its ring in 30 s");
+            ctx.Check(slept && nearest < flight.Engage, $"flying home it stays asleep for 15 s with the gang {nearest:0} m off it at the nearest");
+            ctx.Check(now < flight.Leash - 1000f && pilot.Tether is { Radius: 0f },
+                $"30 s on it flies back from {left:0} m to {now:0} m off its ring, asleep, the gang 3000 m farther out");
+
+            // Met on its way in, past its leash: it engages where it is and is leashed to that point.
+            void Put(float metres)
+            {
+                var p = Off(metres, 1f);
+                plane.WarpTo(p with { Y = Ground(p) + 600f }, 90f, 60f);
+                career.Step(1f / 60f);
+            }
+
+            Put(4000f);
+            Hold(Off(5000f, 1f));
+            bool met = pilot.Tether == null;
+            Put(6500f);
+            bool held = pilot.Tether == null;
+            Put(7200f);
+            ctx.Check(met && held && pilot.Tether is { Radius: 0f },
+                $"met 1000 m off 4000 m out it engages, chases 6500 m out, and breaks off 3200 m from where it engaged (engaged {met}, at 6500 m {held}, tether {pilot.Tether?.Radius:0})");
+        });
+    }
+
     [Suite("career-shipped-scenarios",
         "every shipped scenario (CSVM/data/scenarios, D32) loads with no reason and flies a test flight as the flight check's LAUNCH makes "
         + "it, each open seat a Fury: it builds on its world with its job, its placed targets stand, and every specced enemy spawns")]

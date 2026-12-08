@@ -158,8 +158,13 @@ loader cannot check the ground: the world is not built when a scenario loads.
 | `skill` | A tier: `Rookie`, `Regular`, `Veteran` or `Ace`. |
 | `stats` | The pilots' ratings instead of a tier: an object of any of `dareDevil`, `naturalTouch`, `sixthSense`, `deadEye`, `quickDraw`, `steadyHand`, `stunRecovery`, `talker`, `constitution`, each a whole number from 0 to 9. A rating left out is the airframe's own, as a roster's unset rating is ([ai-rosters.md](ai-rosters.md)). The ratings fly as written, with no difficulty shift; the career values the flight at the tier whose flown rating is nearest their mean. |
 | `ace` | `true` for a flight of an ace, or the ace's name, 1 to 60 characters. Absent or `false`, no ace. The flight's first plane is the ace and the rest fly with it; a sortie has one ace, the first flight's so marked, and it replaces the ace the career would roll. |
+| `ring` | `enemies` only. The radius in metres of the circle the flight patrols: 0 for no patrol, else 200 to 5000. Absent, 800. A wave 1 plane circles its own spawn point; a later wave, once released, flies in and circles the centre (the enemy hull where there is one). |
+| `net` | `enemies` only. The name of a world net the flight patrols instead of its ring, as the world's site catalogue names it (a chapter's `ne0…` net, a generated world's `gen_lane_*` or `gen_base_*`). The reader takes any name; a world without that net flies the flight on its default ring and logs a warning. |
+| `engage` | `enemies` only, for a flight with a patrol. How close, in metres, a gang plane must come before the flight attacks: to the plane itself, or to the nearest point of its ring or net while the plane is that close to it too. 200 to 20000. Absent, 2000. Until then the flight flies its patrol, or on to it, and takes no target. |
+| `leash` | `enemies` only, for a flight with a patrol. How far, in metres from its ring or net, the flight chases before it breaks off and flies back to its patrol: 200 to 20000, and longer than the engage range. Absent, 3000. A plane that engages farther out than its leash, on its way in, is leashed to the point where it engaged. Flying back, it attacks only on the patrol rule until it is within its engage range of its patrol again. A recon's flights keep the recon net's wake rule, and the raiders of a defence, escort or ground defence fly unleashed, since they go for a hull or site rather than the gang. |
 
-A flight gives exactly one of `skill` and `stats`.
+A flight gives exactly one of `skill` and `stats`, and at most one of `ring` and `net`. The
+Instant Action presets convert with `ring` 0, so they fly no patrol.
 
 An allied flight flies as the career's support flight does, on the gang's side from the start,
 abreast behind the flight's start. It takes `wave` 1 and no `ace`; any other wave or an ace is

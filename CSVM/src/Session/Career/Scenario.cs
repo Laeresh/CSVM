@@ -42,10 +42,14 @@ public sealed record ScenarioMarker(ScenarioMarkerKind Kind, double X, double Z,
 /// starts, null for the generator's place.</summary>
 public sealed record ScenarioZeppelin(string? Type, (double X, double Z)? At);
 
-/// <summary>One flight of a scenario: a count of planes of a stock airframe by its Instant Action name.
+/// <summary>One flight of a scenario, which may name its ace: a count of planes of a stock airframe by its Instant Action name.
 /// The militia is who they fly for, null for none, and the wave is 1 to 4. The pilots rate by a tier or by
-/// <see cref="Stats"/>, never both; a rating the vector leaves null is the airframe's own. An ace flight may name its ace.</summary>
-public sealed record ScenarioFlight(string Plane, int Count, string? Militia, int Wave, SkillTier? Skill, AiSkillVector? Stats, bool Ace = false, string? AceName = null);
+/// <see cref="Stats"/>, never both; a rating the vector leaves null is the airframe's own.
+/// A hostile flight patrols a <see cref="Ring"/> of that radius (null <see cref="Scenario.DefaultRing"/>, 0 none), or the world net its
+/// <see cref="Net"/> names. Wave 1 rings each plane's spawn point, a later wave the centre it flies in to. A patrolling flight engages once the
+/// gang comes within <see cref="Engage"/> of its patrol and turns back past <see cref="Leash"/> (null the defaults).</summary>
+public sealed record ScenarioFlight(string Plane, int Count, string? Militia, int Wave, SkillTier? Skill, AiSkillVector? Stats, bool Ace = false, string? AceName = null,
+    int? Ring = null, string? Net = null, int? Engage = null, int? Leash = null);
 
 /// <summary>
 /// An authored mission as a <c>format: 1</c> scenario file holds it: a chapter's ground or a biome at a seed, and the job.
@@ -91,6 +95,12 @@ public sealed record Scenario(
 
     /// <summary>The lowest and highest a start or entry marker's height may be, in metres over the world's zero.</summary>
     public const int MinHeight = 50, MaxHeight = 5000;
+
+    /// <summary>A hostile flight's patrol ring radius when the file sets none (the defender ring's), and the least and most one may set, in metres.</summary>
+    public const int DefaultRing = 800, MinRing = 200, MaxRing = 5000;
+
+    /// <summary>A patrolling flight's engage range (the airframe attack range) and leash when unset, and the least and most either may be, in metres.</summary>
+    public const int DefaultEngage = 2000, DefaultLeash = 3000, MinReach = 200, MaxReach = 20000;
 
     /// <summary>The jobs a scenario may fly: every board job but the air race and the rescue.</summary>
     public static readonly IReadOnlyList<JobType> Jobs = new[]
@@ -241,6 +251,26 @@ public sealed record Scenario(
             o["ace"] = f.AceName is { } name ? JsonValue.Create(name) : JsonValue.Create(true);
         }
 
+        if (f.Ring is { } ring)
+        {
+            o["ring"] = ring;
+        }
+
+        if (f.Net is { } net)
+        {
+            o["net"] = net;
+        }
+
+        if (f.Engage is { } engage)
+        {
+            o["engage"] = engage;
+        }
+
+        if (f.Leash is { } leash)
+        {
+            o["leash"] = leash;
+        }
+
         return (JsonNode)o;
     }).ToArray());
 
@@ -373,6 +403,11 @@ public sealed record Scenario(
                 if (allies[i].Ace)
                 {
                     Fault($"allies.flights[{i}].ace", "an allied flight has no ace");
+                }
+
+                if (allies[i].Ring != null || allies[i].Net != null || allies[i].Engage != null || allies[i].Leash != null)
+                {
+                    Fault($"allies.flights[{i}]", "an allied flight flies no patrol");
                 }
             }
 
@@ -683,7 +718,7 @@ public sealed record Scenario(
                 return new ScenarioFlight(string.Empty, 1, null, 1, SkillTier.Regular, null);
             }
 
-            Keys(e, path, "plane", "count", "militia", "wave", "skill", "stats", "ace");
+            Keys(e, path, "plane", "count", "militia", "wave", "skill", "stats", "ace", "ring", "net", "engage", "leash");
             string plane = Text(e, "plane", path, 40, required: true, line: true) ?? string.Empty;
             string? stock = StockName(plane);
             bool known = stock != null;
@@ -736,7 +771,31 @@ public sealed record Scenario(
                 }
             }
 
-            return new ScenarioFlight(plane, count, militia, wave, skill, stats, ace, aceName);
+            int? ring = Int(e, "ring", path, 0, MaxRing, required: false);
+            if (ring is > 0 and < MinRing)
+            {
+                Fault(Path(path, "ring"), $"0 for none, else at least {MinRing} m");
+            }
+
+            // A net is checked against the world's when flown: the reader has no world.
+            string? net = Text(e, "net", path, 40, required: false, line: true);
+            if (ring != null && net != null)
+            {
+                Fault(path, "give one of ring and net");
+            }
+
+            int? engage = Int(e, "engage", path, MinReach, MaxReach, required: false);
+            int? leash = Int(e, "leash", path, MinReach, MaxReach, required: false);
+            if ((engage != null || leash != null) && ring == 0)
+            {
+                Fault(path, "a flight with no patrol has no engage or leash");
+            }
+            else if ((leash ?? DefaultLeash) <= (engage ?? DefaultEngage))
+            {
+                Fault(Path(path, "leash"), "longer than the engage range");
+            }
+
+            return new ScenarioFlight(plane, count, militia, wave, skill, stats, ace, aceName, ring, net, engage, leash);
         }
 
         private AiSkillVector Stats(JsonElement o, string path)

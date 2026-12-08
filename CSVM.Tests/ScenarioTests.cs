@@ -23,9 +23,9 @@ public class ScenarioTests
         },
         new[]
         {
-            new ScenarioFlight("Kestrel", 4, "Medusa", 1, SkillTier.Veteran, null),
-            new ScenarioFlight("Fury", 1, "Black Swan", 2, null, new AiSkillVector { DareDevil = 9, DeadEye = 0, Constitution = 5 }, true, "MSG_BSWAN_NAME"),
-            new ScenarioFlight("Devastator", 2, null, 3, SkillTier.Rookie, null, true),
+            new ScenarioFlight("Kestrel", 4, "Medusa", 1, SkillTier.Veteran, null, Ring: 500, Engage: 1500, Leash: 4000),
+            new ScenarioFlight("Fury", 1, "Black Swan", 2, null, new AiSkillVector { DareDevil = 9, DeadEye = 0, Constitution = 5 }, true, "MSG_BSWAN_NAME", Net: "gen_lane_2"),
+            new ScenarioFlight("Devastator", 2, null, 3, SkillTier.Rookie, null, true, Ring: 0),
         },
         ReserveTrigger.TimeElapsed, 90, new ScenarioZeppelin("military", (-7000, 900)),
         new[] { new ScenarioFlight("Peacemaker", 2, "British", 1, SkillTier.Ace, null) }, new ScenarioZeppelin(null, null),
@@ -80,6 +80,20 @@ public class ScenarioTests
         ("allies.flights[0].wave: allies fly from the start, wave 1", o => o["allies"]!["flights"]![0]!["wave"] = 2),
         ("allies.flights[0].ace: an allied flight has no ace", o => o["allies"]!["flights"]![0]!["ace"] = true),
 
+        // A hostile flight's patrol ring or world net.
+        ("enemies.flights[0].ring: a whole number from 0 to 5000 expected", o => Flight(o)["ring"] = 5001),
+        ("enemies.flights[0].ring: 0 for none, else at least 200 m", o => Flight(o)["ring"] = 100),
+        ("enemies.flights[0]: give one of ring and net", o => Flight(o)["net"] = "gen_lane_1"),
+        ("enemies.flights[1].net: text expected, number found", o => Flight(o, 1)["net"] = 3),
+        ("allies.flights[0]: an allied flight flies no patrol", o => o["allies"]!["flights"]![0]!["ring"] = 500),
+
+        // A patrolling flight's engage range and leash.
+        ("enemies.flights[0].engage: a whole number from 200 to 20000 expected", o => Flight(o)["engage"] = 100),
+        ("enemies.flights[0].leash: longer than the engage range", o => Flight(o)["leash"] = 1500),
+        ("enemies.flights[1].leash: longer than the engage range", o => Flight(o, 1)["leash"] = 2000),
+        ("enemies.flights[2]: a flight with no patrol has no engage or leash", o => Flight(o, 2)["leash"] = 3000),
+        ("allies.flights[0]: an allied flight flies no patrol", o => o["allies"]!["flights"]![0]!["leash"] = 3000),
+
         // B15: target ids, headings, heights and entry waves, and the marker kinds each job reads.
         ("markers[1].id: unknown target id \"hangar\"", o => Marker(o, 1)["id"] = "hangar"),
         ("markers[0].heading: a whole number from 0 to 359 expected", o => Marker(o)["heading"] = 360),
@@ -110,6 +124,23 @@ public class ScenarioTests
             Assert.Equal(written, read.Scenario!.Write());
             Assert.Equal(scenario.Name, read.Scenario.Name);
         }
+    }
+
+    [Fact]
+    public void AFlightWithNoPatrolKeys_ReadsAsTheDefaultRing()
+    {
+        var o = Json();
+        foreach (var flight in o["enemies"]!["flights"]!.AsArray())
+        {
+            flight!.AsObject().Remove("ring");
+            flight.AsObject().Remove("net");
+            flight.AsObject().Remove("engage");
+            flight.AsObject().Remove("leash");
+        }
+
+        var read = Scenario.Read(o.ToJsonString());
+        Assert.Empty(read.Reasons);
+        Assert.All(read.Scenario!.Enemies, f => Assert.True(f.Ring == null && f.Net == null && f.Engage == null && f.Leash == null));
     }
 
     [Fact]
