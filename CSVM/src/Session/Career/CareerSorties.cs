@@ -146,12 +146,11 @@ public static class CareerSorties
     public static string? RaceCourse(Contract contract)
     {
         ArgumentNullException.ThrowIfNull(contract);
-        return RaceCourse(contract.Chapter, contract.Seed);
+        return RaceCourse(contract.Chapter, contract.Seed, contract.Generated);
     }
 
-    /// <summary><see cref="RaceCourse(Contract)"/> from a contract's world and seed.</summary>
-    public static string? RaceCourse(string chapter, ulong seed) =>
-        RaceCourses.TryGetValue(chapter, out var names) ? names[CareerDice.For(seed, RaceCourseStream).Range(0, 0, names.Length - 1)] : null;
+    /// <summary><see cref="RaceCourse(Contract)"/> from a contract's world and seed, and the generated world it races over, if any.</summary>
+    public static string? RaceCourse(string chapter, ulong seed, GeneratedStage? world = null) => RaceFile(chapter, seed, world)?.Name;
 
     /// <summary>The AI wingmen of a race's wing <paramref name="seats"/>: every seat past the captain's that no co-op guest flies.</summary>
     public static int RaceWingmen(IReadOnlyList<CareerSeatSpec>? seats) => seats?.Skip(1).Count(s => s.Guest == null) ?? 0;
@@ -164,20 +163,22 @@ public static class CareerSorties
         IReadOnlyList<CareerSeatSpec>? seats = null)
     {
         ArgumentNullException.ThrowIfNull(contract);
-        return RaceSpec(cli, contract.Chapter, contract.Threat, contract.Seed, planeNode, fit, build, tunes, seats);
+        return RaceSpec(cli, contract.Chapter, contract.Threat, contract.Seed, planeNode, fit, build, tunes, seats, contract.Generated);
     }
 
     /// <summary><see cref="RaceSpec(SessionSpec, Contract, string, LoadoutChoice?, CustomPlaneDef?, CareerTunes, IReadOnlyList{CareerSeatSpec}?)"/>
-    /// from the contract's world, threat and seed, as a co-op guest's word carries them.</summary>
+    /// from the contract's world, threat and seed, as a co-op guest's word carries them. A race over a generated
+    /// <paramref name="world"/> flies its course from that world's folder, so the launch builds the world the course was laid on.</summary>
     public static SessionSpec RaceSpec(SessionSpec cli, string chapter, int threat, ulong seed, string planeNode, LoadoutChoice? fit, CustomPlaneDef? build,
-        CareerTunes tunes, IReadOnlyList<CareerSeatSpec>? seats = null)
+        CareerTunes tunes, IReadOnlyList<CareerSeatSpec>? seats = null, GeneratedStage? world = null)
     {
         ArgumentNullException.ThrowIfNull(tunes);
         var skill = (Net.NetBotSkill)Math.Clamp((threat - 1) / 2, 0, 2);
         var wing = (seats ?? Array.Empty<CareerSeatSpec>()).Skip(1).Where(s => s.Guest == null).Select(s => new VsBotEntry(StockAirframes.Node(s.Build.Airframe), skill, 0, s.Pilot?.Name ?? string.Empty));
         var rivals = Enumerable.Range(0, tunes.AirRaceRivals).Select(_ => new VsBotEntry(null, skill, 0, string.Empty));
-        return SessionSpec.FromMenu(cli, chapter, new[] { planeNode }, MenuMode.Stunt, loadouts: new[] { fit }, customPlanes: new[] { build },
-            vsTimeMinutes: tunes.AirRaceMinutes, missionType: DogfightMissionType.StuntRace, bots: wing.Concat(rivals).ToArray(), course: RaceCourse(chapter, seed));
+        var course = RaceFile(chapter, seed, world);
+        return SessionSpec.FromMenu(cli, course?.Folder ?? chapter, new[] { planeNode }, MenuMode.Stunt, loadouts: new[] { fit }, customPlanes: new[] { build },
+            vsTimeMinutes: tunes.AirRaceMinutes, missionType: DogfightMissionType.StuntRace, bots: wing.Concat(rivals).ToArray(), course: course?.Name);
     }
 
     /// <summary>How a career air race ended for the wing, or null while it runs. The wing is the race's first <paramref name="wing"/>
@@ -726,4 +727,16 @@ public static class CareerSorties
     // The wingman seats of a duel or an authored scenario that fly before SeatGuests adds the guests' seats. A duel scenario's
     // slots count its guests alone (MissionGenerator's duel), so its authored wingmen stay aboard.
     private static int FlyingWingmen(int job, bool authored, int wingmen) => authored && job == (int)JobType.Duel ? 0 : wingmen;
+
+    // The folder and name of the course a race flies: a chapter's from its table, a generated world's from the courses over it.
+    private static (string Folder, string Name)? RaceFile(string chapter, ulong seed, GeneratedStage? world)
+    {
+        if (world != null)
+        {
+            var on = GeneratedRaceCourses.On(world);
+            return on.Count == 0 ? null : on[CareerDice.For(seed, RaceCourseStream).Range(1, 0, on.Count - 1)];
+        }
+
+        return RaceCourses.TryGetValue(chapter, out var names) ? (chapter, names[CareerDice.For(seed, RaceCourseStream).Range(0, 0, names.Length - 1)]) : null;
+    }
 }

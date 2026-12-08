@@ -315,10 +315,14 @@ public sealed class ContractBoard
         ulong seed = dice.Next(6);
 
         // An air race pays only its purse, so it carries no fee, target, terms or betrayal; the world's owner hosts it.
-        if (job is not (JobType.Recon or JobType.Smuggling or JobType.Rescue) && port.Biome == null && CareerSorties.CanFly(port.World, JobType.AirRace)
+        // A generated world's port races over a world some course was laid on, never one it rolls.
+        var raceWorlds = port.Biome == null ? null : GeneratedRaceCourses.WorldsOf(port.Biome);
+        if (job is not (JobType.Recon or JobType.Smuggling or JobType.Rescue)
+            && (raceWorlds == null ? CareerSorties.CanFly(port.World, JobType.AirRace) : raceWorlds.Count > 0)
             && CareerDice.For(careerSeed, AirRaceStream, id).Unit(0) < tunes.AirRaceChance)
         {
-            return Factions.Shipped.Assign(new Contract(id, JobType.AirRace, EmployerKind.Nation, threat, 0, day, expires, seed, port.World), tunes, rivals);
+            var raced = raceWorlds?[CareerDice.For(seed, CareerSorties.RaceCourseStream).Range(0, 0, raceWorlds.Count - 1)];
+            return Factions.Shipped.Assign(new Contract(id, JobType.AirRace, EmployerKind.Nation, threat, 0, day, expires, seed, port.World, Generated: raced), tunes, rivals);
         }
 
         if (Factions.Shipped.Offers(EmployerKind.Pirate, job) && CareerDice.For(careerSeed, PirateStream, id).Unit(0) < tunes.PirateEmployerChance)

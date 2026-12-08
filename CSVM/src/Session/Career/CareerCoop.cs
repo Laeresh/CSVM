@@ -98,7 +98,7 @@ public static class CareerCoop
         if (word.Sortie.Job == (int)JobType.AirRace)
         {
             return CareerSorties.RaceSpec(cli, word.Chapter, word.Sortie.Threat, word.Sortie.Seed, StockAirframes.Node(flown.Build.Airframe), flown.Fit, flown.Build,
-                    CareerTunes.Default)
+                    CareerTunes.Default, world: word.Sortie.Generated)
                 .WithCareerRace(word.Sortie.SecondChances);
         }
 

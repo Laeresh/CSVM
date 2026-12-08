@@ -5,17 +5,21 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using CSVM.Mech3;
 using CSVM.Net;
 using Godot;
 
 namespace CSVM.Flight.Modes;
 
-/// <summary>What a course gate is. A pylon gate is two course pylons standing a width apart; a
-/// balloon ring is a vertical ring held up by balloons.</summary>
+/// <summary>What a course gate is. A pylon gate is two soft course pylons standing a width apart. A
+/// balloon ring is a vertical ring hung under a zeppelin. A tower gate is two solid towers a width
+/// apart, which a plane crashes into as it does a building. ⚠ Append only: the value is hashed
+/// (<see cref="Course.Hash"/>) and indexes <see cref="Course.KindTokens"/>.</summary>
 public enum CourseGateKind
 {
     PylonGate,
     BalloonRing,
+    TowerGate,
 }
 
 /// <summary>Which way a sequence entry flies through its gate: along the gate's heading, or against it.</summary>
@@ -28,14 +32,18 @@ public enum GateDirection
 /// <summary>One step of a course's sequence: the pool gate it names, and the way it is flown.</summary>
 public readonly record struct SequenceEntry(string GateId, GateDirection Direction);
 
-/// <summary>One gate of a course's gate pool, in absolute world coordinates. A pylon gate's
-/// <see cref="Position"/> is its base midway between the course pylons. A ring's is its centre, so its Y is
+/// <summary>One gate of a course's gate pool, in absolute world coordinates. A pylon or tower gate's
+/// <see cref="Position"/> is its base midway between its course pylons or towers. A ring's is its centre, so its Y is
 /// the ring's height. <see cref="Heading"/> is yaw in degrees, as <see cref="SpawnPoint"/> has it.
-/// A pylon gate sizes by <see cref="Width"/> and <see cref="Height"/>, a ring by
+/// A pylon or tower gate sizes by <see cref="Width"/> and <see cref="Height"/>, a ring by
 /// <see cref="Diameter"/>, and an unused size is 0.</summary>
 public sealed record CourseGate(
     string Id, CourseGateKind Kind, Vector3 Position, float Heading, float Width, float Height, float Diameter)
 {
+    /// <summary>Whether the gate is a ring, sized by <see cref="Diameter"/>; every other kind stands
+    /// on the ground, sized by <see cref="Width"/> and <see cref="Height"/>.</summary>
+    public bool IsRing => Kind == CourseGateKind.BalloonRing;
+
     /// <summary>The horizontal way a <see cref="GateDirection.Forward"/> crossing travels.</summary>
     public Vector3 Forward => new Basis(Vector3.Up, Mathf.DegToRad(Heading)) * Vector3.Forward;
 
@@ -57,6 +65,9 @@ public sealed record Course(
     /// <summary>The format version written into every file. A file naming a later one is rejected.</summary>
     public const int Version = 1;
 
+    /// <summary>The file's <c>kind</c> token of each <see cref="CourseGateKind"/>, indexed by it.</summary>
+    public static readonly string[] KindTokens = { "pylons", "ring", "towers" };
+
     private static readonly JsonDocumentOptions ReaderOptions =
         new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
@@ -76,6 +87,10 @@ public sealed record Course(
 
     /// <summary>What every screen calls the course: <see cref="Title"/>, or <see cref="Name"/> where it is blank.</summary>
     public string DisplayName => string.IsNullOrWhiteSpace(Title) ? Name : Title;
+
+    /// <summary>The generated world the course flies over, which its <see cref="Chapter"/> folder names
+    /// (<see cref="GeneratedWorld.ParseCourseFolder"/>) and its JSON repeats; null for a chapter's course.</summary>
+    public GeneratedStage? World => GeneratedWorld.ParseCourseFolder(Chapter);
 
     /// <summary>A stable hex digest of the gate pool (in file order, ids left out), the sequence and
     /// the start point. The name, title, planes, chapter and gate ids are not in it. The score key adds the
@@ -147,7 +162,8 @@ public sealed record Course(
     /// <summary>The course <paramref name="json"/> describes, or null with the reason in
     /// <paramref name="error"/>. Rejected: not JSON, a missing or mistyped field, an unknown token.
     /// Also rejected: a size not above 0, a duplicate gate id, a sequence entry naming no gate. So is
-    /// an empty <c>planes</c> list, or one naming a plane twice or outside the eleven.</summary>
+    /// an empty <c>planes</c> list, or one naming a plane twice or outside the eleven. Refused too: a <c>world</c> that
+    /// is not the generated world the <paramref name="chapter"/> folder names (<see cref="World"/>).</summary>
     public static Course? Parse(string chapter, string name, string json, out string error)
     {
         try
@@ -162,6 +178,15 @@ public sealed record Course(
             if (root.TryGetProperty("version", out var version) && version.GetInt32() > Version)
             {
                 throw new FormatException($"version {version.GetInt32()} is newer than this build reads ({Version})");
+            }
+
+            var world = GeneratedWorld.ParseCourseFolder(chapter);
+            var written = root.TryGetProperty("world", out var worldField) ? ReadWorld(worldField) : null;
+            if (written != world)
+            {
+                throw new FormatException(world == null
+                    ? $"its \"world\" names {written!.Biome} seed {written.Seed}, and a chapter's course flies no generated world"
+                    : $"its folder {chapter} is {world.Biome} seed {world.Seed}, and its \"world\" {(written == null ? "is missing" : $"names {written.Biome} seed {written.Seed}")}");
             }
 
             string title = string.Empty;
@@ -278,6 +303,19 @@ public sealed record Course(
                 w.WriteString("title", Title);
             }
 
+            if (World is { } world)
+            {
+                w.WriteStartObject("world");
+                w.WriteString("biome", world.Biome);
+                w.WriteNumber("seed", world.Seed);
+                if (world.Coast)
+                {
+                    w.WriteBoolean("coast", true);
+                }
+
+                w.WriteEndObject();
+            }
+
             if (Planes != null)
             {
                 w.WriteStartArray("planes");
@@ -298,10 +336,10 @@ public sealed record Course(
             {
                 w.WriteStartObject();
                 w.WriteString("id", gate.Id);
-                w.WriteString("kind", gate.Kind == CourseGateKind.PylonGate ? "pylons" : "ring");
+                w.WriteString("kind", KindTokens[(int)gate.Kind]);
                 WriteVec(w, "pos", gate.Position);
                 w.WriteNumber("heading", gate.Heading);
-                if (gate.Kind == CourseGateKind.PylonGate)
+                if (!gate.IsRing)
                 {
                     w.WriteNumber("width", gate.Width);
                     w.WriteNumber("height", gate.Height);
@@ -341,12 +379,12 @@ public sealed record Course(
             throw new FormatException($"gate {index} has an empty id");
         }
 
-        bool pylons = Token(g, "kind", where, "pylons", "ring") == 0;
+        var kind = (CourseGateKind)Token(g, "kind", where, KindTokens);
         var position = Vec(Field(g, "pos", where));
         float heading = Number(g, "heading", where);
-        var gate = pylons
-            ? new CourseGate(id, CourseGateKind.PylonGate, position, heading, Size(g, "width", where), Size(g, "height", where), 0f)
-            : new CourseGate(id, CourseGateKind.BalloonRing, position, heading, 0f, 0f, Size(g, "diameter", where));
+        var gate = kind != CourseGateKind.BalloonRing
+            ? new CourseGate(id, kind, position, heading, Size(g, "width", where), Size(g, "height", where), 0f)
+            : new CourseGate(id, kind, position, heading, 0f, 0f, Size(g, "diameter", where));
         return gate;
     }
 
@@ -384,6 +422,15 @@ public sealed record Course(
         owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty(name, out var value)
             ? value
             : throw new FormatException($"{where} has no \"{name}\"");
+
+    private static GeneratedStage ReadWorld(JsonElement world)
+    {
+        string biome = Field(world, "biome", "world").GetString() ?? string.Empty;
+        int seed = Field(world, "seed", "world").GetInt32();
+        bool coast = world.TryGetProperty("coast", out var sea) && sea.GetBoolean();
+        return GeneratedWorld.Parse($"{biome}{(coast ? GeneratedWorld.CoastSuffix : string.Empty)},{seed}")
+            ?? throw new FormatException($"\"world\" names no generated world: {biome}{(coast ? " coast" : string.Empty)} seed {seed}");
+    }
 
     private static float Number(JsonElement owner, string name, string where) =>
         Field(owner, name, where) is { ValueKind: JsonValueKind.Number } value

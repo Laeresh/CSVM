@@ -176,7 +176,7 @@ public class CourseHudTests
     }
 
     private static CourseTouch Touch(bool timeAdded) =>
-        new(0, CourseElement.LeftCoursePylon, 0, Vector3.Zero, 10f, timeAdded);
+        new(0, CourseElement.LeftCoursePylon, Vector3.Zero, 10f, timeAdded);
 
     private static StuntMission Run(params SequenceEntry[] sequence) =>
         StuntMission.ForCourse(new Course("c1", "test", new SpawnPoint(new Vector3(0f, 15f, 300f), 0f), new[] { A, B }, sequence))!;

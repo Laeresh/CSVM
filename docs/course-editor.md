@@ -65,7 +65,7 @@ which way round.
 see. A blank title shows the name. **New** clears the editor and starts an empty course under the
 typed name.
 
-**2. Place the gates.** Choose **Pylon gate** or **Balloon ring** under **Left click places**, face
+**2. Place the gates.** Choose **Pylon gate**, **Balloon ring** or **Tower gate** under **Left click places**, face
 the way the racer should fly, and click the spot. Over the sea, the click lands on the water. A new
 gate faces the way the camera faces, and it joins the sequence flown that way.
 
@@ -73,10 +73,13 @@ gate faces the way the camera faces, and it joins the sequence flown that way.
 |---|---|---|
 | Pylon gate | 40 m wide, 30 m high | Width 5 to 200 m, height 5 to 120 m |
 | Balloon ring | 40 m across, 50 m above the ground | Diameter 5 to 200 m, height above the ground 5 to 500 m |
+| Tower gate | 40 m wide, 30 m high | Width 5 to 200 m, height 5 to 120 m |
 
-A pylon gate always stands on the ground, and it follows the ground as you move it. A ring has an
+A ring hangs under a zeppelin, and the towers of a tower gate are solid: flying into either is a
+crash. Touching a course pylon or a ring costs 3 seconds instead. A pylon or tower gate always
+stands on the ground, and it follows the ground as you move it. A ring has an
 extra arrow for its height. In the race, balloon rings bob, drift and roll on their own. The
-**heading** slider turns either kind. **Nothing (click selects)** stops clicks from placing, which
+**heading** slider turns every kind. **Nothing (click selects)** stops clicks from placing, which
 helps when selecting gates in a crowded area.
 
 **3. Set the start.** A new course starts at the camera. To change that, either press **Start here**

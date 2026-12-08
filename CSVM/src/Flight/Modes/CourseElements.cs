@@ -9,21 +9,20 @@ public enum CourseElement
     LeftCoursePylon,
     RightCoursePylon,
     RingRim,
-    Balloon,
 }
 
 /// <summary>One touch of a course gate's element. Gate is the pool index into <see cref="Course.Gates"/>.
-/// Balloon says which balloon, and is 0 for any other element. Point is the world point of the
-/// element's surface nearest the plane. PylonHeight is that point's height above a course pylon's
-/// base, and 0 for any other element. TimeAdded is false before the first entry and on the finishing step.</summary>
+/// Point is the world point of the element's surface nearest the plane. PylonHeight is that point's
+/// height above a course pylon's base, and 0 for any other element. TimeAdded is false before the first entry and on the finishing step.</summary>
 public readonly record struct CourseTouch(
-    int Gate, CourseElement Element, int Balloon, Vector3 Point, float PylonHeight, bool TimeAdded);
+    int Gate, CourseElement Element, Vector3 Point, float PylonHeight, bool TimeAdded);
 
 /// <summary>
 /// The touch volumes of a course gate's elements, in the gate's own frame, so they sit wherever
 /// <c>Rest * motion</c> draws the gate. Every size is <see cref="CourseGateShape"/>'s, the one the
-/// meshes are built from. A course pylon is its tapered cone, a ring rim the tube about its
-/// centreline circle, and a balloon its upright-stretched sphere. None of them is a collider.
+/// meshes are built from. A course pylon is its tapered cone and a ring rim the tube about its
+/// centreline circle. None of them is a collider. A tower gate has no elements: its towers and a
+/// ring's zeppelin are world colliders (<see cref="CourseVisuals"/>), and a plane crashes on them.
 /// </summary>
 public static class CourseElements
 {
@@ -31,28 +30,25 @@ public static class CourseElements
     public const float TouchPenaltySeconds = 3f;
 
     /// <summary>How many elements a gate has. A pylon gate's are its course pylons, 0 left and 1
-    /// right. A ring's are its rim, 0, and its balloons, 1 on.</summary>
-    public static int Count(CourseGate gate) =>
-        gate.Kind == CourseGateKind.PylonGate ? 2 : 1 + CourseGateShape.BalloonAnglesDeg.Length;
+    /// right. A ring's one is its rim. A tower gate has none.</summary>
+    public static int Count(CourseGate gate) => gate.Kind switch
+    {
+        CourseGateKind.PylonGate => 2,
+        CourseGateKind.BalloonRing => 1,
+        _ => 0,
+    };
 
     /// <summary>A sphere in the gate's frame holding every element's volume, the per-gate reject
     /// before the element tests.</summary>
     internal static (Vector3 Centre, float Radius) Bounds(CourseGate gate)
     {
-        if (gate.Kind == CourseGateKind.PylonGate)
+        if (!gate.IsRing)
         {
             var half = new Vector2((gate.Width / 2f) + CourseGateShape.PylonBaseRadius(gate), gate.Height / 2f);
             return (new Vector3(0f, gate.Height / 2f, 0f), half.Length());
         }
 
-        float reach = CourseGateShape.TubeCentreline(gate) + CourseGateShape.TubeRadius(gate);
-        float balloon = CourseGateShape.BalloonStretch * CourseGateShape.BalloonRadius(gate);
-        for (int i = 0; i < CourseGateShape.BalloonAnglesDeg.Length; i++)
-        {
-            reach = Mathf.Max(reach, CourseGateShape.BalloonCentre(gate, i).Length() + balloon);
-        }
-
-        return (Vector3.Zero, reach);
+        return (Vector3.Zero, CourseGateShape.TubeCentreline(gate) + CourseGateShape.TubeRadius(gate));
     }
 
     /// <summary>The point of element <paramref name="element"/>'s volume nearest
@@ -63,11 +59,6 @@ public static class CourseElements
         if (gate.Kind == CourseGateKind.PylonGate)
         {
             return NearestOnCone(gate, CourseGateShape.PylonBase(gate, element), local);
-        }
-
-        if (element > 0)
-        {
-            return NearestOnBalloon(gate, CourseGateShape.BalloonCentre(gate, element - 1), local);
         }
 
         float radius = CourseGateShape.TubeCentreline(gate);
@@ -96,15 +87,6 @@ public static class CourseElements
         best = Closer(q, best, Closest(q, new Vector2(top, height), new Vector2(0f, height)));
         var way = r > 1e-6f ? across / r : new Vector2(1f, 0f);
         return basePoint + new Vector3(way.X * best.X, best.Y, way.Y * best.X);
-    }
-
-    // ponytail: this is the stretched sphere's point toward p in squashed space, not the exact nearest.
-    // At stretch 1.15 it is a few percent of the radius off. Solve it exactly if that ever matters.
-    private static Vector3 NearestOnBalloon(CourseGate gate, Vector3 centre, Vector3 local)
-    {
-        var squash = new Vector3(1f, 1f / CourseGateShape.BalloonStretch, 1f);
-        var onSphere = ToBall(squash * local, squash * centre, CourseGateShape.BalloonRadius(gate));
-        return onSphere / squash;
     }
 
     private static Vector2 Closer(Vector2 q, Vector2 a, Vector2 b) => a.DistanceSquaredTo(q) <= b.DistanceSquaredTo(q) ? a : b;

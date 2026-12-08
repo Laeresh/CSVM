@@ -191,7 +191,7 @@ public sealed partial class CourseGizmo : Node3D
 
         Size = ScreenScale(depth, camera.Fov, camera.GetViewport().GetVisibleRect().Size.Y, ArrowPx);
         Transform = new Transform3D(Basis.Identity.Scaled(Vector3.One * Size), origin);
-        _handles[(int)Handle.Y].Visible = gate!.Kind == CourseGateKind.BalloonRing;
+        _handles[(int)Handle.Y].Visible = gate!.IsRing;
         return true;
     }
 
@@ -269,7 +269,7 @@ public sealed partial class CourseGizmo : Node3D
         }
 
         var to = gate.Position + (Axes[(int)Grabbed] * (along - _grabAt));
-        if (gate.Kind == CourseGateKind.PylonGate)
+        if (!gate.IsRing)
         {
             to.Y = _groundBelow(to) ?? gate.Position.Y;
         }
