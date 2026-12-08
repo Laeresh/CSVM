@@ -45,8 +45,8 @@ public sealed record ScenarioZeppelin(string? Type, (double X, double Z)? At);
 /// <summary>One flight of a scenario: a count of planes of a stock airframe by its Instant Action name.
 /// The militia is who they fly for, null for none, and the wave is 1 to 4. The pilots rate by a tier or by
 /// <see cref="Stats"/>, never both; a rating the vector leaves null is the airframe's own. An ace flight may name its ace.
-/// A hostile flight patrols a <see cref="Ring"/> of that radius about each plane's spawn point, or the world net its <see cref="Net"/> names.
-/// A null ring is <see cref="Scenario.DefaultRing"/>, 0 none.</summary>
+/// A hostile flight patrols a <see cref="Ring"/> of that radius (null <see cref="Scenario.DefaultRing"/>, 0 none), or the world net its
+/// <see cref="Net"/> names. Wave 1 rings each plane's spawn point, a later wave the centre it flies in to.</summary>
 public sealed record ScenarioFlight(string Plane, int Count, string? Militia, int Wave, SkillTier? Skill, AiSkillVector? Stats, bool Ace = false, string? AceName = null,
     int? Ring = null, string? Net = null);
 

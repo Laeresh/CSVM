@@ -1521,7 +1521,7 @@ public sealed partial class ScenarioEditorScreen : Control
     }
 
     // The world's nets, faded and labelled as the flight rows pick them. A net a flight patrols is in the enemy's red.
-    // Each ringed flight's ring is drawn about its wave's entry.
+    // Each ringed wave 1 flight's ring is drawn about its entry; a later wave rings the centre, which the editor does not know.
     private void ComposeNets(BoardLayers layers, Chart chart, Scenario s)
     {
         var nets = NetsOf(s);
@@ -1544,7 +1544,7 @@ public sealed partial class ScenarioEditorScreen : Control
         }
 
         // The generator places the waves of a generated placement, not its entries.
-        foreach (var f in s.Enemies.Where(f => f.Net == null && f.Ring != 0 && s.Placement == ScenarioPlacement.Here))
+        foreach (var f in s.Enemies.Where(f => f.Wave == 1 && f.Net == null && f.Ring != 0 && s.Placement == ScenarioPlacement.Here))
         {
             if (s.Markers.FirstOrDefault(m => m.Kind == ScenarioMarkerKind.Entry && (m.Wave ?? 1) == f.Wave) is not { } entry)
             {

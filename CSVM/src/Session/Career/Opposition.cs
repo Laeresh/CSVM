@@ -397,7 +397,7 @@ internal sealed class Opposition
     // The target gang's ally, by the party the generator named (MissionGenerator.WithThirdParties).
     private static bool IsAlly(EnemyFlight flight) => flight.Wave == EnemyWave.Third && flight.Party == ThirdParty.Ally;
 
-    // A recon or scenario plane's holding circle about its spawn point, at its height.
+    // A recon or scenario plane's holding circle about a point, at its height.
     private static AiNet Orbit(Vector3 at, float radius)
     {
         const int nodes = 8;
@@ -477,10 +477,12 @@ internal sealed class Opposition
         {
             if (flight.Route != null)
             {
-                Log.Warn("core", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"career: no net {flight.Route} in this world, the flight circles its spawn point at {flight.Ring:0} m"));
+                Log.Warn("core", $"career: no net {flight.Route} in this world, the flight circles at {flight.Ring:0} m");
             }
 
-            pilot.Patrol = new AiNetFollower(Orbit(flight.Position, flight.Ring), Rng.NewSystemRandom(Rng.Ai));
+            // A later wave flies in to the fight and circles it: a reserve's spawn lies far out.
+            var about = flight.Wave == EnemyWave.Reserve ? (_director.Mission.EnemyZeppelin?.Position ?? _director.Mission.Centre) with { Y = hold.Y } : flight.Position;
+            pilot.Patrol = new AiNetFollower(Orbit(about, flight.Ring), Rng.NewSystemRandom(Rng.Ai));
         }
 
         if (flight.Net >= 0)
