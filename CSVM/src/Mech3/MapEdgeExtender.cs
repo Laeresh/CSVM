@@ -17,6 +17,10 @@ namespace CSVM.Mech3;
 /// </summary>
 public sealed partial class MapEdgeExtender : Node3D
 {
+    /// <summary>The whole cells one frame builds of a crossing's row, nearest first. A ground-only cell is a few
+    /// meshes and does not count.</summary>
+    public const int MaxCellsPerFrame = 1;
+
     /// <summary>The tile-grid overlay's mix strength. Deliberately weaker than
     /// <c>ClassOverlay</c>'s 0.5: this overlay is read while flying, over terrain that must stay
     /// legible as terrain, and the band boundaries, not the band colours, carry the
@@ -107,6 +111,13 @@ public sealed partial class MapEdgeExtender : Node3D
     // The focus cells the current window was built around, one per player (splitscreen serves
     // every pane from one window). Empty until the first Update.
     private readonly List<(int, int)> _centerCells = new();
+
+    // The cells the last re-center found missing, nearest first, and the next one to build.
+    private readonly List<(int Ring, (int, int) Cell, bool GroundOnly)> _pending = new();
+    private int _next;
+
+    // An empty window (the first one, a dropped one) builds whole in one frame: it is a load, not a crossing.
+    private bool _whole = true;
 
     // The activation version the live copies last followed.
     private int _activationVersion;
@@ -363,13 +374,14 @@ public sealed partial class MapEdgeExtender : Node3D
     }
 
     /// <summary>Single-focus convenience overload (the single-player flight camera).</summary>
-    public void Update(Vector3 focus) => Update(new[] { focus });
+    public void Update(Vector3 focus, int budget = MaxCellsPerFrame) => Update(new[] { focus }, budget);
 
-    /// <summary>Re-centers the window on the focus points (one per player camera, splitscreen
-    /// serves every pane from this one window, so the wanted set is the union of the rings around
-    /// each). Cheap no-op until one of them crosses into another cell; then freed/built cells diff
-    /// by ~one window row. Call once per frame.</summary>
-    public void Update(IReadOnlyList<Vector3> focuses)
+    /// <summary>Re-centers the window on the focus points, one per player camera. Splitscreen
+    /// serves every pane from this one window, so the wanted set is the union of their rings. A
+    /// cell crossing frees the cells left behind and queues the missing ones, nearest first. Each
+    /// call builds at most <paramref name="budget"/> whole cells of them, and a new or dropped
+    /// window builds at once. Call once per frame.</summary>
+    public void Update(IReadOnlyList<Vector3> focuses, int budget = MaxCellsPerFrame)
     {
         if (focuses.Count == 0)
             return;
@@ -380,68 +392,9 @@ public sealed partial class MapEdgeExtender : Node3D
         bool moved = focuses.Count != _centerCells.Count;
         for (int i = 0; !moved && i < focuses.Count; i++)
             moved = CellOf(focuses[i]) != _centerCells[i];
-        if (!moved)
-            return;
-        _centerCells.Clear();
-        foreach (var f in focuses)
-            _centerCells.Add(CellOf(f));
-
-        var wanted = new HashSet<(int, int)>();
-        var near = new HashSet<(int, int)>();
-        foreach (var (fx, fz) in _centerCells)
-            for (int dx = -Rings; dx <= Rings; dx++)
-                for (int dz = -Rings; dz <= Rings; dz++)
-                {
-                    var c = (fx + dx, fz + dz);
-                    // In-map cells are the real world's, never duplicated by the extension.
-                    if (c.Item1 >= 0 && c.Item1 < _cols && c.Item2 >= 0 && c.Item2 < _rows)
-                        continue;
-                    wanted.Add(c);
-                    if (Math.Max(Math.Abs(dx), Math.Abs(dz)) <= ClutterRings)
-                        near.Add(c);
-                }
-
-        List<(int, int)>? drop = null;
-        foreach (var (cell, node) in _live)
-            // A ground-only cell a focus has come near is dropped too, and built whole below.
-            if (!wanted.Contains(cell) || (near.Contains(cell) && _groundOnly.Contains(cell)))
-            {
-                node.QueueFree();
-                (drop ??= new List<(int, int)>()).Add(cell);
-            }
-        if (drop != null)
-            foreach (var cell in drop)
-            {
-                _live.Remove(cell);
-                _copies.Remove(cell);
-                _draws.Remove(cell);
-                _groundOnly.Remove(cell);
-            }
-
-        // A fold change (F15/F16) drops the whole window and rebuilds it here, which is ~10x a
-        // normal crossing's diff. Time it and say so rather than leaving the stutter unexplained:
-        // a debug key that hitches is fine, a debug key that hitches for an unknown reason is not.
-        long startedAt = _foldChanged ? Stopwatch.GetTimestamp() : 0L;
-        int built = 0;
-        foreach (var cell in wanted)
-            if (!_live.ContainsKey(cell))
-            {
-                bool groundOnly = !near.Contains(cell);
-                var node = BuildCell(cell.Item1, cell.Item2, groundOnly);
-                if (groundOnly)
-                    _groundOnly.Add(cell);
-                AddChild(node);
-                _live[cell] = node;
-                built++;
-            }
-        if (_foldChanged)
-        {
-            _foldChanged = false;
-            double ms = Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
-            LastRebuildMs = ms;
-            string mode = _repeat ? "repeat" : "mirror";
-            Log.Info("world", $"map edge: built {built} cells in {ms:F0} ms (block {_blockCells}, {mode})");
-        }
+        if (moved)
+            Recenter(focuses);
+        BuildPending(budget);
     }
 
     /// <summary>The clutter copies' visibility ranges follow the standing mode and fade scale. The
@@ -571,6 +524,97 @@ public sealed partial class MapEdgeExtender : Node3D
         }
     }
 
+    // Drops the cells no focus wants any more and queues the missing ones, nearest first.
+    private void Recenter(IReadOnlyList<Vector3> focuses)
+    {
+        _centerCells.Clear();
+        foreach (var f in focuses)
+            _centerCells.Add(CellOf(f));
+
+        var ringOf = new Dictionary<(int, int), int>();
+        foreach (var (fx, fz) in _centerCells)
+            for (int dx = -Rings; dx <= Rings; dx++)
+                for (int dz = -Rings; dz <= Rings; dz++)
+                {
+                    var c = (fx + dx, fz + dz);
+                    // In-map cells are the real world's, never duplicated by the extension.
+                    if (c.Item1 >= 0 && c.Item1 < _cols && c.Item2 >= 0 && c.Item2 < _rows)
+                        continue;
+                    int d = Math.Max(Math.Abs(dx), Math.Abs(dz));
+                    if (!ringOf.TryGetValue(c, out int had) || d < had)
+                        ringOf[c] = d;
+                }
+
+        List<(int, int)>? drop = null;
+        foreach (var (cell, node) in _live)
+            if (!ringOf.ContainsKey(cell))
+                (drop ??= new List<(int, int)>()).Add(cell);
+        if (drop != null)
+            foreach (var cell in drop)
+                Free(cell);
+
+        // A ground-only cell a focus has come near is queued whole and replaced once that copy is built.
+        _pending.Clear();
+        foreach (var (cell, d) in ringOf)
+        {
+            bool groundOnly = d > ClutterRings;
+            if (!_live.ContainsKey(cell) || (!groundOnly && _groundOnly.Contains(cell)))
+                _pending.Add((d, cell, groundOnly));
+        }
+        _pending.Sort((a, b) => a.Ring != b.Ring ? a.Ring.CompareTo(b.Ring) : a.Cell.CompareTo(b.Cell));
+        _next = 0;
+        // An empty first window counts as built, so its first crossing is spread too.
+        _whole &= _pending.Count > 0;
+    }
+
+    // One frame building a crossing's whole row is a visible hitch, so the row is spread over frames.
+    private void BuildPending(int budget)
+    {
+        if (_next >= _pending.Count)
+            return;
+        // A fold change (F15/F16) drops the whole window and rebuilds it here, which is ~10x a
+        // normal crossing's diff. Time it and say so rather than leaving the stutter unexplained:
+        // a debug key that hitches is fine, a debug key that hitches for an unknown reason is not.
+        long startedAt = _foldChanged ? Stopwatch.GetTimestamp() : 0L;
+        bool all = _whole;
+        _whole = false;
+        int built = 0, spent = 0;
+        for (; _next < _pending.Count; _next++)
+        {
+            var (_, cell, groundOnly) = _pending[_next];
+            if (!groundOnly && !all && spent++ >= budget)
+                break;
+            Free(cell);
+            var node = BuildCell(cell.Item1, cell.Item2, groundOnly);
+            if (groundOnly)
+                _groundOnly.Add(cell);
+            AddChild(node);
+            _live[cell] = node;
+            built++;
+        }
+        if (_foldChanged)
+        {
+            _foldChanged = false;
+            double ms = Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+            LastRebuildMs = ms;
+            string mode = _repeat ? "repeat" : "mirror";
+            Log.Info("world", $"map edge: built {built} cells in {ms:F0} ms (block {_blockCells}, {mode})");
+        }
+    }
+
+    // Frees a live cell's node, out of the tree at once, and its bookkeeping. No-op for a cell not live.
+    private void Free((int, int) cell)
+    {
+        if (_live.Remove(cell, out var node))
+        {
+            RemoveChild(node);
+            node.QueueFree();
+        }
+        _copies.Remove(cell);
+        _draws.Remove(cell);
+        _groundOnly.Remove(cell);
+    }
+
     // World transform mapping source cell (sx, sz) geometry onto target cell (ix, iz):
     // pure translation on an unflipped axis, reflection about the shared mirror plane on a
     // flipped one (x' = 2a − x with a = the plane between the copies).
@@ -603,6 +647,9 @@ public sealed partial class MapEdgeExtender : Node3D
         _copies.Clear();
         _draws.Clear();
         _centerCells.Clear();
+        _pending.Clear();
+        _next = 0;
+        _whole = true;
     }
 
     // Builds each live cell's copies of the kinds with a Rich variant again, in the variant now
