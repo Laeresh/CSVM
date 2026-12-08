@@ -115,6 +115,9 @@ public sealed partial class ScenarioEditorScreen : Control
 
     // The net under the pointer in an open patrol pick.
     private string? _hoverNet;
+
+    // The hostile flight and circle whose field has the pointer, and the one whose field has the keyboard: the chart draws it lit.
+    private (int Flight, Reach Reach)? _hoveredReach, _focusedReach;
     private int _restoreScroll = -1;
 
     // The flight check: its scenario (null for a file that does not load) and the file's refusals. Then each seat's plane,
@@ -147,6 +150,14 @@ public sealed partial class ScenarioEditorScreen : Control
     }
 
     // The tools a marker is placed with: the seven marker kinds, in ScenarioMarkerKind's order, then each side's zeppelin.
+    // A patrolling flight's circles on the chart: its ring, its engage range and its leash.
+    private enum Reach
+    {
+        Patrol,
+        Engage,
+        Leash,
+    }
+
     private enum Tool
     {
         Start,
@@ -735,6 +746,7 @@ public sealed partial class ScenarioEditorScreen : Control
         _rebuildQueued = false;
         _restoreScroll = (int)_scroll.ScrollVertical;
         _patrolPicks.Clear();
+        (_hoveredReach, _focusedReach) = (null, null);
 
         // Before the sweep: the refusals label is one of _doc's children and outlives every page.
         if (_refusals.GetParent() is { } held)
@@ -1160,7 +1172,7 @@ public sealed partial class ScenarioEditorScreen : Control
                 var ace = new CheckBox { Text = "Ace", ButtonPressed = f.Ace };
                 ace.Toggled += on => Put(index, Now()[index] with { Ace = on, AceName = on ? Now()[index].AceName : null });
                 row.AddChild(ace);
-                Patrol(row, f, flight => Put(index, flight(Now()[index])));
+                Patrol(row, f, index);
             }
 
             row.AddChild(Press("X", () => Put(index, null)));
@@ -1200,8 +1212,11 @@ public sealed partial class ScenarioEditorScreen : Control
     }
 
     // A hostile flight's patrol: its ring and radius, none, or a world net by its chart label. A net the world lacks stays listed by its name.
-    private void Patrol(HFlowContainer row, ScenarioFlight f, Action<Func<ScenarioFlight, ScenarioFlight>> put)
+    // The pick rebuilds the row's fields; a radius only redraws, so its field keeps the keyboard and its circle stays lit.
+    private void Patrol(HFlowContainer row, ScenarioFlight f, int index)
     {
+        void Put(Func<ScenarioFlight, ScenarioFlight> edit, bool rebuild) => Set(_s with { Enemies = With(_s.Enemies, index, edit(_s.Enemies[index])) }, rebuild);
+
         var names = NetsOf(_s).Select(n => n.Net).ToList();
         int known = names.Count;
         if (f.Net != null && !names.Contains(f.Net))
@@ -1211,22 +1226,41 @@ public sealed partial class ScenarioEditorScreen : Control
 
         var items = names.Select((n, k) => k < known ? NetLabel(k) : n).Prepend("no patrol").Prepend("ring").ToList();
         int picked = f.Net != null ? 2 + names.IndexOf(f.Net) : f.Ring == 0 ? 1 : 0;
-        var pick = Pick(items, picked, i => put(now => i == 1 ? now with { Ring = 0, Net = null, Engage = null, Leash = null } : now with { Ring = null, Net = i >= 2 ? names[i - 2] : null }));
+        var pick = Pick(items, picked, i => Put(now => i == 1 ? now with { Ring = 0, Net = null, Engage = null, Leash = null } : now with { Ring = null, Net = i >= 2 ? names[i - 2] : null }, true));
         row.AddChild(pick);
         _patrolPicks.Add((pick.GetPopup(), names.Select(n => (string?)n).Prepend(null).Prepend(null).ToList()));
         if (picked == 0)
         {
-            row.AddChild(Spin(Scenario.MinRing, Scenario.MaxRing, f.Ring ?? Scenario.DefaultRing, v => put(now => now with { Ring = v })));
+            row.AddChild(Lit(Spin(Scenario.MinRing, Scenario.MaxRing, f.Ring ?? Scenario.DefaultRing, v => Put(now => now with { Ring = v }, false)), Reach.Patrol));
         }
 
         if (picked != 1)
         {
-            var engage = Spin(Scenario.MinReach, Scenario.MaxReach, f.Engage ?? Scenario.DefaultEngage, v => put(now => now with { Engage = v }));
-            var leash = Spin(Scenario.MinReach, Scenario.MaxReach, f.Leash ?? Scenario.DefaultLeash, v => put(now => now with { Leash = v }));
+            var engage = Spin(Scenario.MinReach, Scenario.MaxReach, f.Engage ?? Scenario.DefaultEngage, v => Put(now => now with { Engage = v }, false));
+            var leash = Spin(Scenario.MinReach, Scenario.MaxReach, f.Leash ?? Scenario.DefaultLeash, v => Put(now => now with { Leash = v }, false));
             engage.Prefix = "engage";
             leash.Prefix = "leash";
-            row.AddChild(engage);
-            row.AddChild(leash);
+            row.AddChild(Lit(engage, Reach.Engage));
+            row.AddChild(Lit(leash, Reach.Leash));
+        }
+
+        SpinBox Lit(SpinBox spin, Reach reach)
+        {
+            var key = (index, reach);
+            spin.MouseEntered += () => Light(ref _hoveredReach, key);
+            spin.MouseExited += () => Light(ref _hoveredReach, null);
+            spin.GetLineEdit().FocusEntered += () => Light(ref _focusedReach, key);
+            spin.GetLineEdit().FocusExited += () => Light(ref _focusedReach, null);
+            return spin;
+        }
+    }
+
+    private void Light(ref (int Flight, Reach Reach)? which, (int Flight, Reach Reach)? to)
+    {
+        if (which != to)
+        {
+            which = to;
+            Compose();
         }
     }
 
@@ -1595,15 +1629,18 @@ public sealed partial class ScenarioEditorScreen : Control
             }
         }
 
-        if (!_showNets)
-        {
-            return;
-        }
-
-        // Each patrolling flight's engage range and leash, fainter, about its net or ring.
+        // Each patrolling flight's ring solid, its engage range dashed and its leash dotted, each labelled at its top. The circle whose
+        // field has the pointer or the keyboard is lit, with SHOW NETS off too.
         var hub = Hub(s);
-        foreach (var f in s.Enemies.Where(f => f.Ring != 0))
+        var lit = _hoveredReach ?? _focusedReach;
+        for (int i = 0; i < s.Enemies.Count; i++)
         {
+            var f = s.Enemies[i];
+            if (f.Ring == 0 || (!_showNets && lit?.Flight != i))
+            {
+                continue;
+            }
+
             double x, z, extent;
             if (f.Net != null)
             {
@@ -1621,29 +1658,48 @@ public sealed partial class ScenarioEditorScreen : Control
             {
                 // The generator places the waves of a generated placement, not its entries.
                 (x, z, extent) = (entry.X, entry.Z, f.Ring ?? Scenario.DefaultRing);
-                Circle(x, z, extent, 1f);
+                Circle(x, z, extent, Reach.Patrol);
             }
             else if (f.Wave > 1 && hub is { } at)
             {
                 (x, z, extent) = (at.X, at.Z, f.Ring ?? Scenario.DefaultRing);
-                Circle(x, z, extent, 1f);
+                Circle(x, z, extent, Reach.Patrol);
             }
             else
             {
                 continue;
             }
 
-            Circle(x, z, extent + (f.Engage ?? Scenario.DefaultEngage), 0.6f);
-            Circle(x, z, extent + (f.Leash ?? Scenario.DefaultLeash), 0.35f);
-        }
+            Circle(x, z, extent + (f.Engage ?? Scenario.DefaultEngage), Reach.Engage);
+            Circle(x, z, extent + (f.Leash ?? Scenario.DefaultLeash), Reach.Leash);
 
-        void Circle(double x, double z, double radius, float alpha)
-        {
-            const int segments = 32;
-            for (int k = 0; k < segments; k++)
+            void Circle(double cx, double cz, double radius, Reach reach)
             {
-                double a0 = k * Math.Tau / segments, a1 = (k + 1) * Math.Tau / segments;
-                Stroke(x + (radius * Math.Sin(a0)), z + (radius * Math.Cos(a0)), x + (radius * Math.Sin(a1)), z + (radius * Math.Cos(a1)), CareerLogbookChrome.Alarm, alpha);
+                bool on = lit == (i, reach);
+                var ink = on ? Hover : CareerLogbookChrome.Alarm;
+                float alpha = on ? 1f : reach switch { Reach.Patrol => 1f, Reach.Engage => 0.8f, _ => 0.65f };
+
+                // 96 arcs: every one drawn solid, two of every three dashed, one of every three dotted, each over the rim.
+                const int segments = 96;
+                for (int k = 0; k < segments; k++)
+                {
+                    if ((reach == Reach.Engage && k % 3 == 2) || (reach == Reach.Leash && k % 3 != 0))
+                    {
+                        continue;
+                    }
+
+                    double a0 = k * Math.Tau / segments, a1 = (k + 1) * Math.Tau / segments;
+                    var (x0, z0, x1, z1) = (cx + (radius * Math.Sin(a0)), cz + (radius * Math.Cos(a0)), cx + (radius * Math.Sin(a1)), cz + (radius * Math.Cos(a1)));
+                    Stroke(x0, z0, x1, z1, Rim, 0.8f * alpha, on ? 5f : 4f);
+                    Stroke(x0, z0, x1, z1, ink, alpha, on ? 3f : 2f);
+                }
+
+                if (chart.ToBoard(cx, cz - radius) is { } top)
+                {
+                    float type = ChromeType.Size(ChromeSize.Note);
+                    layers.Lines.Add(new BoardLine(reach switch { Reach.Patrol => "patrol", Reach.Engage => "engage", _ => "leash" }, top.X - 40f, top.Y - type - 2f, 80f, type,
+                        BoardInk.Row, Justify: BoardJustify.Center, Bold: on, Colour: ink));
+                }
             }
         }
 
@@ -1679,7 +1735,7 @@ public sealed partial class ScenarioEditorScreen : Control
         {
             // Under the sheet's paper art, as the sortie pages lay their map.
             sheet.Pictures.Insert(0, chart.Picture);
-            if (_showNets || _hoverNet != null)
+            if (_showNets || _hoverNet != null || (_hoveredReach ?? _focusedReach) != null)
             {
                 ComposeNets(sheet, chart, s);
             }

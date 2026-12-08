@@ -107,7 +107,9 @@ heading faces the action, and an empty height lets the game choose.
 
 **Show nets** draws the world's nets on the chart, faded, edged with a dark rim and labelled as the
 patrol pick names them. A net a flight patrols, and each ringed flight's ring about its wave's entry, are drawn in red,
-with its engage range and leash as fainter circles around them. A net's circles bound the whole net.
+with its engage range and leash around them: the patrol ring solid, the engage range dashed and the
+leash dotted, each labelled at its top. While a flight's ring, engage or leash field has the pointer
+or the keyboard, its circle is drawn in yellow, whether or not **Show nets** is on. A net's circles bound the whole net.
 A later wave with no entry marker rings the enemy zeppelin where the scenario places it, else the middle of
 the markers the job reads (targets, waypoints, checkpoints) when the scenario is placed on the chart. A wave 1
 with no entry marker, and a later wave whose centre the generator picks, show no ring.
