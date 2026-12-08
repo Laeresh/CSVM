@@ -1012,6 +1012,9 @@ public partial class GameSession : Node3D
         }
         StartupProfile.Close("shader_warm", span);
         Mech3.ShaderTwins.SaveWarmList();
+        // ⚠ Do not drop this collection. Left to the runtime, the build's garbage goes in one blocking pause
+        // early in flight, charged to whichever _Process is open (verification PERF-34).
+        GC.Collect();
         _startup?.EndBuild();
         InSession = true;
         _wire.HoldStart(_clock);
