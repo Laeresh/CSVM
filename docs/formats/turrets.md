@@ -100,7 +100,7 @@ times are seconds; distances metres.
 | `INACCURACY` | 42 | half-angle of the shot-scatter cone, degrees |
 | `ATTACK_INTERVAL` | 42 | scalar or `[min,max]`, how long a firing spell lasts |
 | `BORED_INTERVAL` | 42 | scalar or `[min,max]`, how long the pause between spells lasts |
-| `PITCH` | 37 (+1 stray) | `[min,max]` elevation arc, see the mis-nesting note below |
+| `PITCH` | 37 (+1 nested) | `[min,max]` elevation arc, see the nesting note below |
 | `SOUNDS` | 37 | sub-block: `ON`, `START`, `STOP`, `CANNON`; the cannon sound has a refreshed 0.5 s playback lease |
 | `YAW` | 36 | `[min,max]` traverse arc |
 | `NODES` | 26 | standalone placement patterns |
@@ -176,10 +176,15 @@ than this one, and that path's voice is the weapon's `LOOPED_SOUND_NAME` (`snd_t
 of zero renewed every tick ([../org/weaponFire.md](../org/weaponFire.md)). The two guns sit on the
 same model and answer to different routines, so neither reading tells you anything about the other.
 
-⚠ **`PITCH` is authored at top level on 37 entries, not the raw count of 38**: the train turret
-(`MSG_TUR_TRAIN`) nests its one `PITCH [20,80]` **inside its `WEAPON` block**, where the turret
-parser does not read it, that turret ships with no elevation arc at all. A census that greps the
-key counts 38 and hides the stray.
+⚠ **`PITCH` is authored at top level on 37 entries, and the 38th still counts**: the train turret
+(`MSG_TUR_TRAIN`) nests its `PITCH [20,80]` **inside its `WEAPON` block**. The turret parser
+`FUN_004a9df0` reads every key through `FUN_0057a090` → `FUN_00579ff0`, which searches depth first
+into every nested list in element order, so the parse at `0x004aa71a` finds the nested arc and the
+train gun is limited to 20° to 80° of elevation. Over the shipped `ai.zrd` this is the only key a
+top-level read would miss. The arc is what keeps the gun cars off their own engine: the picker
+still chooses the engine 15 to 31 m away, but the barrel cannot depress below 20°, and the fire gate
+(`FUN_004ab550`, the barrel within 15° of the unclamped aim, written to `+0x16c`) never opens on a
+target at the gun's own height.
 
 ### `PARTS` is a kinematic chain, not a name list
 
