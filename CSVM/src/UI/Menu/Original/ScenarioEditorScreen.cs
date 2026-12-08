@@ -446,9 +446,11 @@ public sealed partial class ScenarioEditorScreen : Control
     private static string Plain(string reason)
     {
         int colon = reason.IndexOf(": ", StringComparison.Ordinal);
-        string what = Enum.GetValues<ReserveTrigger>().Aggregate(colon < 0 ? reason : reason[(colon + 2)..],
-            (text, t) => text.Replace(t.ToString(), $"\"{TriggerName(t)}\"", StringComparison.Ordinal));
-        what = Enum.GetValues<WaveJoinWhen>().Aggregate(what, (text, t) => text.Replace(t.ToString(), $"\"{JoinName(t)}\"", StringComparison.Ordinal));
+        // The two trigger sets share names, so a wave trigger's reason takes the wave's wording.
+        string what = colon < 0 ? reason : reason[(colon + 2)..];
+        what = reason.StartsWith("enemies.waves", StringComparison.Ordinal)
+            ? Enum.GetValues<WaveJoinWhen>().Aggregate(what, (text, t) => text.Replace(t.ToString(), $"\"{JoinName(t)}\"", StringComparison.Ordinal))
+            : Enum.GetValues<ReserveTrigger>().Aggregate(what, (text, t) => text.Replace(t.ToString(), $"\"{TriggerName(t)}\"", StringComparison.Ordinal));
         what = Scenario.Jobs.Aggregate(what, (text, j) => text.Replace($"a {j} reads", $"a {CareerBriefing.Title(j).ToLowerInvariant()} reads", StringComparison.Ordinal));
         return colon < 0 ? what : $"{Field(reason[..colon])}: {what}";
     }

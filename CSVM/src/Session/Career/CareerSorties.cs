@@ -652,7 +652,7 @@ public static class CareerSorties
         };
 
     /// <summary>Whether reserve <paramref name="stage"/> joins now. A stage with its own <see cref="MissionSpec.StageJoins"/> entry counts from the
-    /// mission start, and a half- or all-down waits for the wave it names to have joined. Any other stage (B12) waits for the stage before to have joined.
+    /// mission start, and a half- or all-down waits for the wave it names to have joined. Any other stage waits for the stage before to have joined.
     /// It is then <see cref="ReserveDue"/> counted from that join in <paramref name="joined"/>, all 0 for stage 0. The delay runs from it,
     /// and a target or alert must come after it. Past stage 0 the wave before all down releases on every trigger. <paramref name="joined"/> holds
     /// every released stage's sim second, targets destroyed and alerts at its join.</summary>

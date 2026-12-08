@@ -54,7 +54,7 @@ internal sealed class Opposition
     // Each recon net's middle, by its checkpoint (NetCentre).
     private readonly Dictionary<int, Vector3> _netCentres = new();
 
-    // Each released reserve stage's sim second, targets destroyed and alerts at its join, from which a B12 stage after it counts (StageDue).
+    // Each released reserve stage's sim second, targets destroyed and alerts at its join, from which a stage after it counts (StageDue).
     private readonly Dictionary<int, (float At, int Targets, int Alerts)> _stageJoined = new();
 
     // B13: the sim second the double-cross turned, null until then.
@@ -91,7 +91,7 @@ internal sealed class Opposition
     /// <summary>What each enemy carried at its down, in the order they fell.</summary>
     internal IReadOnlyList<EnemyDown> EnemyDowns => _enemyDowns;
 
-    /// <summary>Whether any stage of the reserve (<see cref="EnemyFlight.Stage"/>, B12) has been released.</summary>
+    /// <summary>Whether any stage of the reserve (<see cref="EnemyFlight.Stage"/>) has been released.</summary>
     internal bool ReserveReleased => _stageJoined.Count > 0;
 
     /// <summary>Whether the contract's ambush wave has been released; false on a sortie without one.</summary>

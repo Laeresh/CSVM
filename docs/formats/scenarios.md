@@ -147,7 +147,7 @@ loader cannot check the ground: the world is not built when a scenario loads.
 | `zeppelin` | A zeppelin on that side, [a zeppelin](#a-zeppelin), or `null` for none. The enemy's is the hull of a `ZeppelinAssault` or a `CargoRaid`. The allied one is the world's client hull: a `ClientDefence`'s or an `Escort`'s own, else held on the gang's side where that hull is neither the enemy's nor the gang's. |
 | `laterWavesJoinWhen` | `enemies` only. What releases each later wave with no trigger of its own in `waves`: `HalfFirstWaveDown` (the default), `TimeElapsed`, `FirstTargetDestroyed` or `Alert`. Such a wave waits for the wave before to join, then joins on it counted from that wave: the delay from that wave's join, half of that wave down, or a target or alert after its join. Past wave 2 that wave all down also releases it on every trigger. `Alert` is refused on any job but `Smuggling` and `FirstTargetDestroyed` on any but `Strike` while some later wave uses it, and a later wave with no wave-1 flight is refused. |
 | `delaySeconds` | `enemies` only. Required with `TimeElapsed` and refused with any other trigger: a whole number of seconds from 0 to 3600. |
-| `waves` | `enemies` only. A list of at most 19 [wave triggers](#a-wave-trigger), each a later wave's own in place of `laterWavesJoinWhen`. Absent, none: every later wave joins on `laterWavesJoinWhen`, so a file written before this key flies as it did. |
+| `waves` | `enemies` only. A list of at most 19 [wave triggers](#a-wave-trigger), each a later wave's own in place of `laterWavesJoinWhen`. Absent, none: every later wave joins on `laterWavesJoinWhen`. |
 
 ### A wave trigger
 

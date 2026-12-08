@@ -220,7 +220,7 @@ public sealed record Scenario(
             o["enemies"]!["delaySeconds"] = delay;
         }
 
-        // Written only when set, so a file of the scenario-wide trigger alone reads and writes as it did.
+        // Written only when set, so a file without waves round-trips unchanged.
         if (Waves is { Count: > 0 } waves)
         {
             o["enemies"]!["waves"] = new JsonArray(waves.Select(w =>
