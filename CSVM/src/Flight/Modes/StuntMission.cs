@@ -1030,12 +1030,12 @@ public sealed class StuntMission
         var gate = Course!.Gates[g];
         bool pylons = gate.Kind == CourseGateKind.PylonGate;
         var element = pylons ? (e == 0 ? CourseElement.LeftCoursePylon : CourseElement.RightCoursePylon)
-            : e == 0 ? CourseElement.RingRim : CourseElement.Balloon;
+            : CourseElement.RingRim;
         int before = PenaltyCount;
         AddPenalty(CourseElements.TouchPenaltySeconds);
         bool added = PenaltyCount > before;
-        Log.Info("flight", $"stunt: {LogTag}touched {gate.Id} {element}{(e > 0 && !pylons ? $" {e - 1}" : "")}{(added ? ", time added" : "")}");
-        ElementTouched?.Invoke(new CourseTouch(g, element, pylons ? 0 : Math.Max(e - 1, 0), point, pylons ? height : 0f, added));
+        Log.Info("flight", $"stunt: {LogTag}touched {gate.Id} {element}{(added ? ", time added" : "")}");
+        ElementTouched?.Invoke(new CourseTouch(g, element, point, pylons ? height : 0f, added));
     }
 
     private void Complete(StuntZone z)

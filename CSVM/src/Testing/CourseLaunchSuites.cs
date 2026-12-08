@@ -495,8 +495,10 @@ internal static class CourseLaunchSuites
         var space = pane.FindWorld3D().DirectSpaceState;
         foreach (var gate in course.Gates)
         {
+            // From a ring's centre, under its zeppelin's collider.
+            float top = gate.IsRing ? gate.Position.Y : 4000f;
             var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
-                new Vector3(gate.Position.X, 4000f, gate.Position.Z), new Vector3(gate.Position.X, -500f, gate.Position.Z), CollisionLayers.World));
+                new Vector3(gate.Position.X, top, gate.Position.Z), new Vector3(gate.Position.X, -500f, gate.Position.Z), CollisionLayers.World));
             if (hit.Count == 0)
             {
                 ctx.Note($"{gate.Id}: no ground hit under ({gate.Position.X:0}, {gate.Position.Z:0})");

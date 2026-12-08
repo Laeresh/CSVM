@@ -65,6 +65,18 @@ public class CourseTests
     }
 
     [Fact]
+    public void ATowerGateParsesSizedAsAPylonGateAndRoundTrips()
+    {
+        var course = Parse(Json.Replace("\"kind\": \"pylons\"", "\"kind\": \"towers\"", StringComparison.Ordinal));
+
+        Assert.Equal(new CourseGate("a", CourseGateKind.TowerGate, new Vector3(0f, 12f, -200f), 0f, 40f, 30f, 0f), course.Gates[0]);
+        Assert.False(course.Gates[0].IsRing);
+        Assert.Contains("\"kind\":\"towers\"", course.ToJson().Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Equal(course.Gates, Parse(course.ToJson()).Gates);
+        Assert.NotEqual(Parse(Json).Hash, course.Hash);
+    }
+
+    [Fact]
     public void ATitleRoundTripsAndABlankOneShowsTheFileName()
     {
         var titled = Parse(Json.Replace("\"version\": 1,", "\"version\": 1, \"title\": \"Harbour Dash\",", StringComparison.Ordinal));
@@ -195,7 +207,7 @@ public class CourseTests
     [InlineData("\"gate\": \"b\", \"dir\": \"forward\"", "\"gate\": \"zz\", \"dir\": \"forward\"", "unknown gate \"zz\"")]
     [InlineData("\"diameter\": 25", "\"diam\": 25", "has no \"diameter\"")]
     [InlineData("\"diameter\": 25", "\"diameter\": 0", "must be above 0")]
-    [InlineData("\"kind\": \"ring\"", "\"kind\": \"hoop\"", "gate \"b\" \"kind\" is \"hoop\", expected pylons or ring")]
+    [InlineData("\"kind\": \"ring\"", "\"kind\": \"hoop\"", "gate \"b\" \"kind\" is \"hoop\", expected pylons or ring or towers")]
     [InlineData("\"dir\": \"reverse\"", "\"dir\": \"backwards\"", "expected forward or reverse")]
     [InlineData("\"id\": \"b\"", "\"id\": \"a\"", "used twice")]
     [InlineData("\"start\": { \"pos\": [10, 120, -40.5],", "\"start\": { \"pos\": [10, 120],", "is not [x, y, z]")]

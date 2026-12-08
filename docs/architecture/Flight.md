@@ -1017,7 +1017,7 @@ when `SessionSpec.ScoresThrowaway` holds (`--det`, a scripted run, `--debug-scor
 own; internal overloads let a suite name the file, `stunt-scores-scripted` pins it. `CustomPlaneStore` is the same shape.
 
 ## src/Flight/Modes/Course.cs
-One authored air race course, engine-free: the gate pool (`CourseGate`, a pylon gate or a balloon ring, world position,
+One authored air race course, engine-free: the gate pool (`CourseGate`, a pylon gate, a balloon ring or a tower gate, world position,
 heading and sizes, with `FlownWay` the way an entry crosses it), the `SequenceEntry` list naming pool gates by id with a
 `GateDirection` (a gate may repeat), and the start point as a `SpawnPoint`. Chapter and name come from the file's path;
 the name is the id everywhere (`--course=`, `--course-edit=`, the library, the score key), and the optional `title`, a
@@ -1027,7 +1027,7 @@ digests pool, sequence and start but not the name, title, planes or ids; `ScoreS
 bests, so a retitle or a new plane list keeps them. Read `CourseLibrary` for where the files live.
 
 ## src/Flight/Modes/CourseAperture.cs
-A course gate's scoring aperture, engine-free: a pylon gate's rectangle between its course pylons from the
+A course gate's scoring aperture, engine-free: a pylon or tower gate's rectangle between its posts from the
 ground to their tops, or a balloon ring's 32-gon of its diameter, vertical and facing the gate's
 forward. `CrossedBy(from, to, direction, motion, out t)` counts a segment only when it travels the
 way the sequence entry names; `StuntGate.CrossedBy`, which Danger Zones keep calling, counts either
@@ -1039,10 +1039,10 @@ The inscribed 32-gon falls short of the circle by under 0.5 % of the radius.
 ## src/Flight/Modes/CourseElements.cs
 A course gate's touch volumes, engine-free, in the gate's frame so they move with its drawn motion.
 Every size is `CourseGateShape`'s, the one the meshes read: a course pylon is its tapered cone from
-`PylonBase`, a ring rim the `TubeRadius` tube about the `TubeCentreline` circle, a balloon the
-upright-stretched sphere at `BalloonCentre` (its nearest point is taken in squashed space, a few
-percent off the exact one). None is a collider, so a touch deals no crash damage. `CourseTouch` is
-`StuntMission.ElementTouched`'s record (pool index, `CourseElement`, balloon, world contact point,
+`PylonBase` and a ring rim the `TubeRadius` tube about the `TubeCentreline` circle. None is a
+collider, so a touch deals no crash damage. A tower gate has no elements: its towers, like a ring's
+zeppelin, are `CourseVisuals`' world colliders. `CourseTouch` is
+`StuntMission.ElementTouched`'s record (pool index, `CourseElement`, world contact point,
 height up a course pylon, whether time was added); `TouchPenaltySeconds` is the 3 s Red Bull rule,
 not game data. Coverage: `CSVM.Tests/CourseTouchTests.cs`.
 
@@ -1060,19 +1060,20 @@ engine reader, and the `course-launch` suite reads the shipped `C1/sample_out_an
 A course gate's idle motion as a pure function of the gate and the sim time in seconds. `Rest` is the
 gate's frame (heading yaw, local -Z forward, the flown plane at local z = 0); `Offset` is the motion
 in that frame, a bob, a drift in the ring's plane and a roll about its axis for a balloon ring, the
-identity for a pylon gate; `Pose` is `Rest * Offset`. Each gate's phases hash from its id. The drawn
+identity for a pylon or tower gate; `Pose` is `Rest * Offset`. Each gate's phases hash from its id. The drawn
 ring (`CourseVisuals`) and its scoring polygon both read it, so they cannot part. Read
 `CourseMotionTests.cs`.
 
 ## src/Flight/Modes/CourseGateShape.cs
 Every dimension a course gate is drawn with, engine-free and in the gate's frame: the course pylons'
-bases (local x = ±width/2) and taper, a ring's tube (outside the diameter, the clear opening), and
-each balloon's way, tether anchor, length and centre. The meshes read it, and a touch test against
-course pylons, rims and balloons reads the same numbers. Read `CourseVisuals`.
+bases (local x = ±width/2) and taper, a ring's tube (outside the diameter, the clear opening, as
+deep as the zep ring model's rim), and a tower's base, shaft and cap as shares of the gate's width
+and height (racegate.obj's, measured). The meshes read it, and a touch test against course pylons
+and rims reads the same numbers. Read `CourseVisuals`.
 
 ## src/Flight/Modes/CourseVisuals.cs
-A course's gates drawn from Godot primitives to `CourseGateShape`'s dimensions: two tapered, banded
-course pylons per pylon gate, and per ring a striped torus under three tethered balloons.
+Course gates to `CourseGateShape`'s sizes: banded course pylons, the zep ring model (`data/race_gate_models/zep_ring.py`),
+chequered towers (`TowerMesh`). Towers and zeppelin are world-layer `StaticBody3D`s a plane crashes on; the lab's `Build(solid: false)` omits them.
 `Build` makes one node per pool gate, in pool order, plus an optional start cone; `Pose(seconds)` stands each at `CourseMotion.Pose`, which `_Process` does on the session clock. One
 shader text, lit and fogged as the faithful aircraft, with the course pylon ripple on `csky_time`. A course
 pylon's own two materials draw its cut: its instance is the stump, clipped on `v_local` and sagged in

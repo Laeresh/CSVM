@@ -315,7 +315,7 @@ name standing in where it has none.
 _Avoid_: track, route (a `dzpathN` ribbon is a route), circuit, map
 
 **Course gate**:
-One fly-through element of a course's gate pool: a pylon gate or a balloon ring, placed once and
+One fly-through element of a course's gate pool: a pylon gate, a balloon ring or a tower gate, placed once and
 named by its id however often the sequence uses it.
 _Avoid_: gate alone where a Danger Zone aperture could be meant, checkpoint, waypoint
 
@@ -329,8 +329,14 @@ One inflatable column of a pylon gate. Never "pylon" alone: a pylon is a weapon 
 _Avoid_: pylon, post, cone, tower
 
 **Balloon ring**:
-A course gate made of a vertical ring held up by balloons.
+A course gate made of a vertical ring hung under a small zeppelin. The ring is a soft touch; the
+zeppelin is solid.
 _Avoid_: hoop, loop, ring gate
+
+**Tower gate**:
+A course gate made of two solid chequered towers standing a width apart on the ground. A plane
+that hits a tower crashes as it would into a building.
+_Avoid_: solid pylon gate, course pylon (a course pylon is soft)
 
 **Sequence entry**:
 One step of a course's sequence: the course gate it names and the direction it is flown through,

@@ -6,7 +6,7 @@ namespace CSVM.Flight.Modes;
 /// <summary>
 /// The idle motion of a course gate, a pure function of the gate and the sim time in seconds. A balloon
 /// ring bobs, drifts sideways in its own plane and rolls about its axis, the ring and its balloons as one
-/// body. A pylon gate stands still, and its ripple is drawn only. The drawn ring and its scoring polygon
+/// body. A pylon or tower gate stands still, and its ripple is drawn only. The drawn ring and its scoring polygon
 /// both stand at <c>Rest(gate) * Offset(gate, seconds)</c>, so they cannot part. Each gate takes its
 /// phases from a hash of its id, so rings do not move in lockstep. The amplitudes are remake-only
 /// looks, tuned at the controls.
@@ -34,10 +34,10 @@ public static class CourseMotion
         new(new Basis(Vector3.Up, Mathf.DegToRad(gate.Heading)), gate.Position);
 
     /// <summary>The motion at <paramref name="seconds"/> of sim time, in the gate's own frame: a
-    /// translation in local x and y and a roll about local z. Identity for a pylon gate.</summary>
+    /// translation in local x and y and a roll about local z. Identity for a pylon or tower gate.</summary>
     public static Transform3D Offset(CourseGate gate, double seconds)
     {
-        if (gate.Kind == CourseGateKind.PylonGate)
+        if (!gate.IsRing)
         {
             return Transform3D.Identity;
         }
