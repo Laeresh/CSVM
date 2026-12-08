@@ -362,7 +362,7 @@ internal sealed class NetFlight
             return sortie;
         }
 
-        (_roster, var seated) = SeatFields.CareerGuestField(_roster, sortie, guestSeats, spares);
+        (_roster, var seated) = SeatFields.CareerGuestField(_roster, sortie, guestSeats, spares, _stock);
         _career = new Session.Career.CareerCoopWord("", null, seated);
         return seated;
     }

@@ -25,7 +25,7 @@ public sealed record CareerDraftWord(string Career, IReadOnlyList<SeatPick> Pick
 /// counts the guest's picks the host has settled, with the last one's refusal, null when it was taken.</summary>
 public sealed record CareerDraftGuest(int Slot, int Seat, string Name, bool Ready, int Settled, string? Refusal)
 {
-    /// <summary>The <see cref="Seat"/> of a Legends guest, which flies a hangar spare and no draft seat (decision 11).</summary>
+    /// <summary>The <see cref="Seat"/> of a guest flying no draft seat: a Legends guest in a hangar spare, or a duel's guest on the loaner.</summary>
     public const int Spare = -1;
 }
 

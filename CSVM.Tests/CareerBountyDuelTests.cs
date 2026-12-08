@@ -111,6 +111,41 @@ public class CareerBountyDuelTests
     }
 
     [Fact]
+    public void ACoopDuel_RollsOneAcePerHuman_EachHeadOnTwoKilometresFromItsOwn()
+    {
+        var names = new AceNames(new[] { "Red", "Blue", "Grey", "Black", "Gold" }, new[] { "Smith", "Jones", "Brown", "Clark" });
+        for (ulong seed = 1; seed <= 40; seed++)
+        {
+            var contract = Contract(JobType.Duel, 3, seed);
+            var solo = MissionGenerator.Generate(contract, Catalogue(), 3, aces: names)!;
+            var spec = MissionGenerator.Generate(contract, Catalogue(), 3, aces: names, guests: 2)!;
+
+            Assert.Equal(2, spec.WingmanSeats);
+            Assert.Equal(3, spec.Enemies.Count(e => e.Ace));
+            Assert.Equal(solo.Enemies[0], spec.Enemies[0]);
+            Assert.Equal((solo.PlayerStart, solo.Ace!.Name), (spec.PlayerStart, spec.Ace!.Name));
+            Assert.Equal(spec.Enemies.Sum(e => e.Value), spec.Spent);
+            Assert.Equal(3, spec.GuestAces.Select(a => a.Name).Append(spec.Ace.Name).Distinct().Count());
+            Assert.Equal(spec.GuestAces.Select(a => (a.Name, a.Airframe)), MissionGenerator.Generate(contract, Catalogue(), 3, aces: names, guests: 2)!.GuestAces.Select(a => (a.Name, a.Airframe)));
+
+            // Each guest starts in its wingman slot off the captain (CareerDirector.SeatStarts) and its ace waits dead ahead.
+            var start = new SpawnPoint(spec.PlayerStart, spec.PlayerHeadingDeg);
+            for (int g = 0; g < 2; g++)
+            {
+                var slot = Session.InstantAction.InstantActionRuntime.WingmanSlotFor(g);
+                var human = slot.Off(start.Position, start.Forward);
+                var ace = Assert.Single(spec.Enemies, e => e.GuestAce == g);
+                Assert.True(ace.Ace);
+                Assert.Equal((SkillTier.Ace, spec.GuestAces[g].Airframe, spec.GuestAces[g].Value), (ace.Skill, ace.Airframe, ace.Value));
+                Assert.All(spec.GuestAces[g].Skills, s => Assert.InRange(s, Tunes.AceSkill.Min, Tunes.AceSkill.Max));
+                Assert.Equal(Tunes.DuelDistance, human.DistanceTo(ace.Position), 1);
+                Assert.True(start.Forward.Dot((ace.Position - human).Normalized()) > 0.999f, $"seed {seed}: guest {g} faces its ace");
+                Assert.True(new SpawnPoint(ace.Position, ace.HeadingDeg).Forward.Dot((human - ace.Position).Normalized()) > 0.999f, $"seed {seed}: ace {g} faces its guest");
+            }
+        }
+    }
+
+    [Fact]
     public void BothJobs_ArePureInTheSeed_AndNamedFromTheList()
     {
         var names = new AceNames(new[] { "Red", "Ghost" }, new[] { "Callahan", "Moreau" });

@@ -475,5 +475,9 @@ public sealed class InstantActionRuntime
     /// the player; 2 and 4 escort wingmen 1 and 3), its authored accent id, and the <c>MSG_*</c> key
     /// of the pilot name its marker prints (the builder's hardcoded string ids, one per slot).</summary>
     public readonly record struct WingmanSlot(float MetresOut, float OffsetDeg, int? PrimaryTargetIsWingman,
-        int AccentId, string TitleKey);
+        int AccentId, string TitleKey)
+    {
+        /// <summary>Where the slot stands off a lead at <paramref name="lead"/> nosed along the flat <paramref name="forward"/>.</summary>
+        public Godot.Vector3 Off(Godot.Vector3 lead, Godot.Vector3 forward) => lead + (forward.Rotated(Godot.Vector3.Up, Godot.Mathf.DegToRad(OffsetDeg)) * MetresOut);
+    }
 }

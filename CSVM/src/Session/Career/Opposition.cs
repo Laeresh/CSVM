@@ -551,8 +551,9 @@ internal sealed class Opposition
         _enemies.Add((flight with { Airframe = seat.Build.Airframe }, ai));
     }
 
-    // The ace a flight carries: the contract's, or in a third party the rival's leading ace (B12).
-    private RolledAce? AceOf(EnemyFlight flight) => !flight.Ace ? null : flight.Wave == EnemyWave.Third ? _director.Mission.RivalAce : _director.Mission.Ace;
+    // The ace a flight carries: the contract's, a co-op duel guest's own, or in a third party the rival's leading ace.
+    private RolledAce? AceOf(EnemyFlight flight) => !flight.Ace ? null : flight.GuestAce >= 0 ? _director.Mission.GuestAces[flight.GuestAce]
+        : flight.Wave == EnemyWave.Third ? _director.Mission.RivalAce : _director.Mission.Ace;
 
     // B11: hunters after the gang hold the captain as the enemy do, and a rival on team 3 ranks every hostile.
     // A flight on the gang's team escorts the captain free to engage, taking no orders. Only a hostile's down

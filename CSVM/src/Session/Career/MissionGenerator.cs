@@ -55,6 +55,10 @@ public static class MissionGenerator
     /// there moves every later one.</summary>
     public const string CrateStream = "hook-crate";
 
+    /// <summary>The dice stream a co-op duel's guest aces are seeded on, keyed by the guest (<see cref="MissionSpec.GuestAces"/>).
+    /// ⚠ Never <c>"mission"</c>: a draw there moves every later one.</summary>
+    public const string GuestAceStream = "duel-guest-ace";
+
     /// <summary>The engine team a rival with a grudge flies on, hostile to the gang and the enemy alike.</summary>
     public const int ThirdTeam = InstantActionRuntime.EnemyTeam + 1;
 
@@ -158,10 +162,11 @@ public static class MissionGenerator
 
     /// <summary>The spec for <paramref name="contract"/>, or null when the catalogue cannot host it. A bounty's or a
     /// duel's ace is <paramref name="ace"/>, a rival's roster ace (B12), else rolled and named from <paramref name="aces"/>.
+    /// A duel flies no wingmen, but each of its co-op <paramref name="guests"/> meets an ace of its own.
     /// A base defence's attackers are <paramref name="defence"/>'s; a hunt's law ace is <paramref name="ace"/> (B15). A <paramref name="scenario"/>
     /// of the contract's job flies over the spec (<see cref="ScenarioMission.Fly"/>), else the contract's preset does.</summary>
     public static MissionSpec? Generate(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes? tunes = null, AceNames? aces = null, RolledAce? ace = null,
-        DefenceKind defence = DefenceKind.Ambush, Scenario? scenario = null)
+        DefenceKind defence = DefenceKind.Ambush, Scenario? scenario = null, int guests = 0)
     {
         tunes ??= CareerTunes.Default;
         if (scenario != null && scenario.Job != contract.Job)
@@ -180,7 +185,7 @@ public static class MissionGenerator
             JobType.Patrol or JobType.Exhibition => Patrol(contract, catalogue, wingmen, tunes, draw),
             JobType.Defence => Defence(contract, catalogue, wingmen, tunes, draw, defence, ace),
             JobType.Bounty => Bounty(contract, catalogue, wingmen, tunes, draw, ace ?? RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
-            JobType.Duel => Duel(contract, catalogue, tunes, draw, ace ?? RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
+            JobType.Duel => Duel(contract, catalogue, guests, tunes, draw, ace ?? RolledAce.Roll(contract, aces ?? AceNames.None, tunes), aces ?? AceNames.None),
             JobType.ClientDefence => ClientDefence(contract, catalogue, wingmen, tunes, draw),
             JobType.ZeppelinAssault => catalogue.Assault is { } target
                 ? Escorted(contract, target, wingmen, tunes, draw, new(ObjectiveKind.DestroyZeppelin, true), new(ObjectiveKind.DestroyCannons, false))
@@ -711,9 +716,10 @@ public static class MissionGenerator
         return Spec(contract, centre, start, heading, wingmen, route.Net, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed, budget, tunes) with { Ace = ace };
     }
 
-    // One plane each and no wingmen: the captain and the ace start DuelDistance apart over a route's
-    // centre, head-on at one altitude. The guns-only rule is the director's.
-    private static MissionSpec? Duel(Contract contract, SiteCatalogue catalogue, CareerTunes tunes, Draws draw, RolledAce ace)
+    // One plane each and no AI wingmen: the captain and the ace start DuelDistance apart over a route's
+    // centre, head-on at one altitude. Each co-op guest flies its wingman slot off the captain (CareerDirector.SeatStarts)
+    // and meets an ace of its own DuelDistance ahead. The guns-only rule is the director's.
+    private static MissionSpec? Duel(Contract contract, SiteCatalogue catalogue, int guests, CareerTunes tunes, Draws draw, RolledAce ace, AceNames names)
     {
         if (catalogue.Routes.Count == 0)
         {
@@ -727,10 +733,24 @@ public static class MissionGenerator
         var start = centre + half;
         var at = centre - half;
         var placed = new List<EnemyFlight> { new(ace.Airframe, SkillTier.Ace, at, HeadingTo(at, centre), null, EnemyWave.Initial, ace.Value, Ace: true) };
+        guests = Math.Clamp(guests, 0, MaxWingmen);
+        var forward = new Flight.Modes.SpawnPoint(start, HeadingTo(start, centre)).Forward;
+        var guestAces = new List<RolledAce>();
+        for (int g = 0; g < guests; g++)
+        {
+            var slot = InstantActionRuntime.WingmanSlotFor(g);
+            var from = slot.Off(start, forward);
+            var theirs = from + (forward * tunes.DuelDistance);
+            var taken = guestAces.Select(a => a.Name).Prepend(ace.Name).ToList();
+            var rolled = RolledAce.Mint(CareerDice.For(contract.Seed, GuestAceStream, g).Next(0), Array.Empty<int>(), null, names, tunes, taken);
+            guestAces.Add(rolled);
+            placed.Add(new EnemyFlight(rolled.Airframe, SkillTier.Ace, theirs, HeadingTo(theirs, from), null, EnemyWave.Initial, rolled.Value, Ace: true, GuestAce: g));
+        }
+
         var objectives = new List<MissionObjective> { new(ObjectiveKind.DestroyAce, true) };
-        return Spec(contract, centre, start, HeadingTo(start, centre), 0, null, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed,
+        return Spec(contract, centre, start, HeadingTo(start, centre), guests, null, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed,
             contract.Threat * tunes.BudgetPerSkull, tunes) with
-        { Ace = ace };
+        { Ace = ace, GuestAces = guestAces };
     }
 
     // B16: the gang's own planes against it, laid out as a duel. The rebels wait abreast, 200 m apart,

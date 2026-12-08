@@ -50,7 +50,7 @@ public sealed class CareerSortieDraft
 
     /// <summary>A draft over <paramref name="career"/>'s active contract. <paramref name="cluster"/>
     /// answers a weapon id's cluster size, 0 for an unknown one, and <paramref name="weapon"/> its data. A duel seats the
-    /// captain alone, so its wingmen's planes stay aboard. The draft is of <paramref name="contract"/>, else the active one.
+    /// captain alone until co-op guests join (<see cref="SeatDuelGuests"/>). The draft is of <paramref name="contract"/>, else the active one.
     /// With <paramref name="story"/> it is the running Legends act's next mission instead (C22), with no contract. With
     /// <paramref name="loans"/> (<see cref="SortieOrder.Loans"/>) it seats exactly a scenario's seats, a loan seat on its build.</summary>
     public CareerSortieDraft(CareerFeature career, MissionSpec? mission, EscapeMap? map, Func<string, int> cluster, BoardPicture? chart = null,
@@ -96,8 +96,8 @@ public sealed class CareerSortieDraft
     /// <summary>The Legends mission the draft flies and its original briefing (C22), null for a contract's.</summary>
     public LegendsBriefing? Story { get; }
 
-    /// <summary>The most seats the draft offers: the captain and, where the story mission authors one, a wingman; a duel
-    /// the captain alone; else <see cref="SortieOrder.MaxSeats"/>.</summary>
+    /// <summary>The most seats the draft opens with: the captain and, where the story mission authors one, a wingman. A duel
+    /// opens with the captain alone (<see cref="SeatDuelGuests"/>); any other draft with <see cref="SortieOrder.MaxSeats"/>.</summary>
     public int Seats { get; }
 
     /// <summary>The generated sortie, or null where the chapter's sites could not be read.</summary>
@@ -491,6 +491,30 @@ public sealed class CareerSortieDraft
     /// <summary>The order the picks make, or null with the refusal. A wingman seat with no pilot
     /// stays out of it, so its plane does not fly (wingmen-market decision 27).</summary>
     public SortieOrder? Order(out string? refusal) => SortieOrder.Create(State, Flying(Picks), _cluster, out refusal, Story != null, Loans);
+
+    /// <summary>A duel's seats for <paramref name="guests"/> co-op guests: the captain's and one per guest, never an AI
+    /// wingman's. A seat added takes the next fit plane and fit pilot no seat holds, whom the guest takes over; a guest
+    /// past them gets none. Nothing on any other draft.</summary>
+    public void SeatDuelGuests(int guests)
+    {
+        if (Contract?.Job != JobType.Duel || Story != null)
+        {
+            return;
+        }
+
+        int want = Math.Clamp(1 + guests, 1, SortieOrder.MaxSeats);
+        if (Picks.Count > want)
+        {
+            Picks.RemoveRange(want, Picks.Count - want);
+        }
+
+        var planes = new Queue<int>(SortieOrder.DefaultPlanes(State, State.Planes.Count).Where(p => Picks.All(k => k.Plane != p)));
+        var pilots = new Queue<int>(State.Hands.Crew.Where(c => c.IsPilot && c.IsFit && Picks.All(k => k.Pilot != c.Id)).Select(c => c.Id));
+        while (Picks.Count < want && planes.TryDequeue(out int plane) && pilots.TryDequeue(out int pilot))
+        {
+            Picks.Add(Kept(plane, Picks) with { Pilot = pilot });
+        }
+    }
 
     /// <summary>Moves <see cref="Stake"/> one <see cref="CareerTunes.AirRaceStakeStep"/> up or down, held between one step and
     /// <see cref="Jobs.MaxStake"/>; with <paramref name="wrap"/> a step up past the most comes back to the least.</summary>

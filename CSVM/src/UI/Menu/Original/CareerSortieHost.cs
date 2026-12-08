@@ -262,7 +262,7 @@ internal sealed class CareerSortieHost
     /// <summary>After this co-op guest changed its own seat: the pick goes to the host at once, and the Ready mark clears.</summary>
     internal void Picked()
     {
-        if (_net() is not { IsCoopGuest: true } door || _sortie == null || OwnSeat is not { } seat)
+        if (_net() is not { IsCoopGuest: true } door || _sortie == null || OwnSeat is not { } seat || seat < 1)
         {
             return;
         }
@@ -310,6 +310,7 @@ internal sealed class CareerSortieHost
             return;
         }
 
+        _sortie.SeatDuelGuests(door.CoopGuests.Count);
         var seated = new List<CareerDraftGuest>();
         foreach (var guest in door.CoopGuests)
         {
@@ -330,6 +331,12 @@ internal sealed class CareerSortieHost
                     _settled[guest.Slot] = was = (was.Count, TakeSeat(guest.Slot, ask.Seat));
                     seat = SeatOf(guest.Slot);
                 }
+            }
+
+            // A duel seats every human: a guest the draft holds no seat for flies the loaner (CareerSorties.SeatGuests).
+            if (seat == 0 && _sortie.Contract?.Job == JobType.Duel && _sortie.Contract.Event == null)
+            {
+                seat = CareerDraftGuest.Spare;
             }
 
             if (seat is > 0 or CareerDraftGuest.Spare)
@@ -433,7 +440,14 @@ internal sealed class CareerSortieHost
     /// mission through <see cref="LegendsLaunch"/> (C22), its guests in spares.</summary>
     internal MenuExit? Launch()
     {
+        _sortie?.SeatDuelGuests(Guests.Count);
         if (_sortie?.Order(out _) is not { } order || !GuestsReady)
+        {
+            return null;
+        }
+
+        // A duel flies no AI wingman, so every seat past the captain's must be a guest's.
+        if (order.Contract?.Job == JobType.Duel && GuestSeats(order).Count(s => s > 0) != order.Wingmen)
         {
             return null;
         }

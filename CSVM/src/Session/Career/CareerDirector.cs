@@ -125,6 +125,9 @@ public sealed class CareerDirector
     // window's end (Hand).
     private bool _homeward;
 
+    // A co-op duel's captain down while a guest still flies: the duel goes on until every human is down.
+    private bool _captainOut;
+
     // B12: whether a smuggling run's last minute has been posted.
     private bool _lastMinute;
 
@@ -391,7 +394,7 @@ public sealed class CareerDirector
             var harvested = grid != null ? GeneratedSites.From(grid, hulls: chapterSites.Zeppelins) : chapterSites;
             catalogue = grid != null ? harvested : CareerLandSites.Load().OnLand(world, harvested);
             mission = CareerSorties.Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, ace,
-                (DefenceKind)(spec.World.CareerSortie?.Defence?.Kind ?? 0), scenario);
+                (DefenceKind)(spec.World.CareerSortie?.Defence?.Kind ?? 0), scenario, spec.World.CareerSortie?.Seats?.Count(s => s.Guest != null) ?? 0);
             Log.Info("core", $"career: {(spec.World.GeneratedSeed is { } over ? $"generated {spec.World.GeneratedBiome} {over} over {world}" : world)} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
             if (mission?.Zeppelin is { } moored)
             {
@@ -513,7 +516,7 @@ public sealed class CareerDirector
         int wing = Enumerable.Range(1, Math.Max(0, Math.Min(Seats.Count - 1, Mission.WingmanSeats))).FirstOrDefault(i => seat > 0 && Seats[i].Guest == seat);
         var slot = InstantActionRuntime.WingmanSlotFor(Math.Max(0, wing - 1));
         return wing == 0 ? Start
-            : new SpawnPoint(Start.Position + (Start.Forward.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut), Start.HeadingDeg);
+            : new SpawnPoint(slot.Off(Start.Position, Start.Forward), Start.HeadingDeg);
     }).ToList();
 
     /// <summary>The player left through the pause menu: the sortie ends paying for the objectives met
@@ -534,7 +537,7 @@ public sealed class CareerDirector
             return;
         }
 
-        Finish(captainDown: false, quit: true);
+        Finish(captainDown: _captainOut, quit: true);
     }
 
     /// <summary>The career's tunes for <paramref name="spec"/>'s sortie. Only pilot death and Ironman ride the spec, since no
@@ -914,6 +917,13 @@ public sealed class CareerDirector
             return;
         }
 
+        if (_captainOut && !GuestsUp())
+        {
+            Log.Info("core", $"career: every human is down after {_elapsed:0.0} s, the duel is lost");
+            Finish(captainDown: true);
+            return;
+        }
+
         GangFlight.StepOrders();
         GangFlight.StepTraitor();
         if (Raid)
@@ -1170,7 +1180,7 @@ public sealed class CareerDirector
         if (guests.Prepend(captain).FirstOrDefault(p => PastEdge(area, p!.WorldPosition, ExitInsetM, ExitEdge)) is { } across)
         {
             Log.Info("core", $"career: {across.Name} flies out at ({across.WorldPosition.X:0},{across.WorldPosition.Z:0}) after {_elapsed:0.0} s");
-            Finish(captainDown: false);
+            Finish(captainDown: _captainOut);
         }
     }
 
@@ -1332,6 +1342,15 @@ public sealed class CareerDirector
 
         if (!_homeward)
         {
+            // A co-op duel is lost only when every human is down (Step); the captain's pane watches the rest meanwhile.
+            if (Duel && Ending == null && GuestsUp())
+            {
+                _captainOut = true;
+                Log.Info("core", $"career: the captain is down after {_elapsed:0.0} s, a guest still flies the duel");
+                HoldDown();
+                return;
+            }
+
             if (!Relaunch.Offer(Mooring.Trapeze != null, GangFlight.CaptainInjury ?? InjuryOutcome.Unhurt, Duel, _elapsed))
             {
                 Finish(captainDown: true);
@@ -1643,7 +1662,10 @@ public sealed class CareerDirector
         Site.MarkWaypoint(_rigs);
     }
 
-    // A guest's last down: its wreck stays held, its pane watches the planes still up, and its host hears the final report.
+    // Whether a co-op guest's plane is still in play on this machine, its own or a copy.
+    private bool GuestsUp() => Seats.Any(s => s.Guest is { } guest && SeatAircraft?.Invoke(guest) is { InPlay: true });
+
+    // A human's last down: its wreck stays held, its pane watches the planes still up, and a guest's host hears the final report.
     private void HoldDown()
     {
         if (_rigs.Count > 0 && _rigs[0].Controller is { } wreck)

@@ -122,7 +122,8 @@ public enum SkillTier
 
 /// <summary>One enemy aircraft: its airframe, skill, start, heading, patrol route if any,
 /// wave (a reserve's <see cref="Stage"/>, B12) and cost. The <see cref="Ace"/> flag
-/// marks the one flown by <see cref="MissionSpec.Ace"/>, or in a third party by <see cref="MissionSpec.RivalAce"/>. It flies on engine team <see cref="Team"/>
+/// marks the one flown by <see cref="MissionSpec.Ace"/>, or in a third party by <see cref="MissionSpec.RivalAce"/>, or by
+/// <see cref="MissionSpec.GuestAces"/> at <see cref="GuestAce"/>, -1 for none. It flies on engine team <see cref="Team"/>
 /// in <see cref="Faction"/>'s livery and planes, null for the contract's target. A third
 /// party's flight, its <see cref="Party"/> named, joins <see cref="Arrives"/> seconds in, 0 at the start. <see cref="Rebel"/> (B16) is the index
 /// of the gang seat in <c>CareerSortieSpec.Rebels</c> it flies against the gang, -1 for none; <see cref="Camera"/> marks the studio's camera plane.
@@ -132,7 +133,8 @@ public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3
     int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false, int Leg = -1,
     string? Livery = null, // A unique contract's wave paints in its own militia's livery, over the sortie's.
     ThirdParty? Party = null, int Net = -1, int Stage = 0,
-    Mech3.AiSkillVector? Stats = null); // B13: a scenario flight's own ratings, flown over Skill's; Skill is then the nearest tier, for value.
+    Mech3.AiSkillVector? Stats = null, // B13: a scenario flight's own ratings, flown over Skill's; Skill is then the nearest tier, for value.
+    int GuestAce = -1);
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
 /// finds the height and refuses a point the built world rejects. <see cref="Site"/> is the strike site it stands at, 0 for the first.</summary>
@@ -216,6 +218,10 @@ public sealed record MissionSpec
     /// <summary>The contract's ace on a bounty or a duel, null on every other job: a rival's roster ace (B12) or one rolled
     /// from the seed. Its <see cref="RolledAce.Value"/> is in <see cref="Spent"/>.</summary>
     public RolledAce? Ace { get; init; }
+
+    /// <summary>A co-op duel's aces past <see cref="Ace"/>, one for each guest in seat order, each met head-on by that guest.
+    /// Empty on every other sortie. Their values are in <see cref="Spent"/>.</summary>
+    public IReadOnlyList<RolledAce> GuestAces { get; init; } = Array.Empty<RolledAce>();
 
     /// <summary>The rival's roster ace leading its team 3 flight (B12), the flight in <see cref="ThirdParties"/> marked
     /// <see cref="EnemyFlight.Ace"/>; null when no rival or no ace of it flies.</summary>
