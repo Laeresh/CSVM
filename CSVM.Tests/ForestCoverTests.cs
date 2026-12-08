@@ -16,7 +16,7 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class ForestCoverTests
 {
-    private static readonly Lazy<GeneratedWorld.Grid> One = new(() => ParallelRidgesTests.Solve(1));
+    private static readonly Lazy<GeneratedWorld.Grid> One = ParallelRidgesTests.SeedOne;
 
     private static BiomeProfile.ForestTune Tune => ParallelRidgesTests.Profile.Forest;
 
@@ -121,6 +121,7 @@ public class ForestCoverTests
 
     /// <summary>The canopy surface's mask texture holds the mask, then the canopy's cover, at each texel's centre.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void TheRasterHoldsTheMaskAtTexelCentres()
     {
         var g = One.Value;

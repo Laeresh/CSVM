@@ -14,7 +14,7 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class GeneratedCampsTests
 {
-    private static readonly Lazy<GeneratedWorld.Grid> One = new(() => ParallelRidgesTests.Solve(1));
+    private static readonly Lazy<GeneratedWorld.Grid> One = ParallelRidgesTests.SeedOne;
 
     private readonly ITestOutputHelper _out;
 

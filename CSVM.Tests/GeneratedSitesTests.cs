@@ -431,6 +431,7 @@ public class GeneratedSitesTests
     /// over its ground, across seeds and worlds. The ambush still waits above the start. Every zeppelin, the base defences' and
     /// the hunt's navy hull among them, clears its ground within <see cref="GeneratedSites.HullLook"/>.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void GeneratedSpawnsClearTheirGround() =>
         SpawnsClear(new ulong[] { 1, 2, 3, 4, 5, 7, 8, 10, 30, 108, 176 }, minFlown: 25, minHulls: 10);
 

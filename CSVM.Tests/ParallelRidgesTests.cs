@@ -13,7 +13,10 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class ParallelRidgesTests
 {
-    private static readonly Lazy<GeneratedWorld.Grid> One = new(() => Solve(1));
+    // Appalachia seed 1, solved once for every test class that reads it: a solve costs about 20 s.
+    internal static readonly Lazy<GeneratedWorld.Grid> SeedOne = new(() => Solve(1));
+
+    private static Lazy<GeneratedWorld.Grid> One => SeedOne;
 
     internal static BiomeProfile Profile => BiomeProfile.Named("appalachia")!;
 

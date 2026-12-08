@@ -11,7 +11,7 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class RockFaceTests
 {
-    private static readonly Lazy<GeneratedWorld.Grid> One = new(() => ParallelRidgesTests.Solve(1));
+    private static readonly Lazy<GeneratedWorld.Grid> One = ParallelRidgesTests.SeedOne;
 
     /// <summary>Only appalachia draws rock faces; the other biomes carry the group inert.</summary>
     [Fact]

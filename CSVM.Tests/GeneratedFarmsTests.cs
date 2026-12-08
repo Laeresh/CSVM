@@ -12,7 +12,7 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class GeneratedFarmsTests
 {
-    private static readonly Lazy<GeneratedWorld.Grid> One = new(() => ParallelRidgesTests.Solve(1));
+    private static readonly Lazy<GeneratedWorld.Grid> One = ParallelRidgesTests.SeedOne;
 
     private readonly ITestOutputHelper _out;
 
@@ -40,6 +40,7 @@ public class GeneratedFarmsTests
 
     /// <summary>A field's kind comes by the profile's field shares, pasture by the farms' own; every kind it names grows.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void FieldsGrowTheProfilesKinds()
     {
         var kinds = One.Value.Farms.SelectMany(f => f.Fields).GroupBy(p => p.Crop).ToDictionary(k => k.Key, k => k.Count());

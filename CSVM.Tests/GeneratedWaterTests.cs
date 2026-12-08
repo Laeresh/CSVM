@@ -16,7 +16,7 @@ public class GeneratedWaterTests
 
     private static readonly Lazy<(GeneratedWorld.Grid Grid, GeneratedLines.Lake Lake, Dictionary<(int, int), GeneratedWater.Piece> Pieces)> World = new(() =>
     {
-        var grid = ParallelRidgesTests.Solve(1);
+        var grid = ParallelRidgesTests.Solve(1);   // its own solve: Flood changes the lines
         var lines = grid.Lines!;
         var (dam, _) = lines.Narrowest(lines.River!, Rise);
         var lake = lines.Flood(dam, dam.Water + Rise);
