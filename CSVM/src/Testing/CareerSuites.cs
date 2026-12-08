@@ -1299,6 +1299,17 @@ internal static class CareerSuites
         }
     }
 
+    // Each broadside cannon of the gang's hull. Stowed is the deploy's RESET_STATE (gunback off, the hatch at
+    // zero). Out is the deploy played (gunback on, the hatch swung).
+    internal static List<(string Node, bool Stowed, bool Out, float HatchDeg)> Broadside(AnimRuntime world, Node3D hull, ZeppelinDef def) =>
+        def.LeftCannons.Concat(def.RightCannons).Select(c => world.FindNodes(c.Node, hull).FirstOrDefault()).OfType<Node3D>().Select(cannon =>
+        {
+            bool gun = world.FindNodes("gunback", cannon).FirstOrDefault()?.Visible == true;
+            var swing = world.FindNodes("upper_br_door", cannon).FirstOrDefault()?.Rotation.Abs() ?? Vector3.Zero;
+            float hatch = Mathf.RadToDeg(Mathf.Max(swing.X, Mathf.Max(swing.Y, swing.Z)));
+            return (cannon.Name.ToString(), !gun && hatch < 3f, gun && hatch > 30f, hatch);
+        }).ToList();
+
     /// <summary>G63: each hull <paramref name="career"/> borrows from a mission other than IA1 stands whole on
     /// <paramref name="machine"/>'s world: no part of <see cref="MixedParts"/> draws.</summary>
     internal static void BorrowedHullsWhole(TestContext ctx, GameSession session, CareerDirector career, string machine)
@@ -2598,6 +2609,9 @@ internal static class CareerSuites
         var stowed = trapeze.GlobalPosition;
         float hang = career.Mooring.TrapezeHang;
         var hull = session.WorldRuntime!.FindNodes(SiteCatalogue.PandoraNode).First();
+        var guns = Broadside(session.WorldRuntime, hull, career.GangHull!);
+        ctx.Check(guns.Count == career.GangHull!.LeftCannons.Count + career.GangHull.RightCannons.Count && guns.All(g => g.Stowed),
+            $"no base defence, the gang's broadside stands stowed: {guns.Count(g => g.Stowed)} of {guns.Count} cannons with the gun in and the hatch shut");
         FlyLive(session, hang - 0.5f);
         var door = session.WorldRuntime.FindNodes(LaunchDoor, hull).MaxBy(n => Mathf.Abs(n.Rotation.Z));
         var hook = trapeze.GlobalPosition;
@@ -3512,6 +3526,11 @@ internal static class CareerSuites
         ctx.Check(dented != null && Mathf.IsEqualApprox(hit, hp - 15f) && Mathf.IsEqualApprox(hulls.SealRateOf(def.Node), (float)defence.GasCellsSealRate) && dented.Health == dented.MaxHealth,
             $"the self-sealing cells ({hulls.SealRateOf(def.Node)} hp/s after {tunes.GasCellsSealDelaySeconds} s quiet) bring a bag hit to {hit:0} hp back to {dented?.Health:0} of {dented?.MaxHealth:0}");
 
+        var pandora = world.FindNodes(def.Node).First();
+        var guns = Broadside(world, pandora, def);
+        ctx.Check(guns.Count == def.LeftCannons.Count + def.RightCannons.Count && guns.All(g => g.Stowed),
+            $"engaged with nothing in its arc, the broadside stands stowed: {guns.Count(g => g.Stowed)} of {guns.Count} cannons with the gun in and the hatch shut");
+
         // A raider held 350 m off the starboard broadside, flying along the hull.
         var target = raiders[0];
         var side = ZeppelinBroadside.SideNormal(motion.YawRad, motion.PitchRad, BroadsideSide.Right, broadside.RightSign);
@@ -3526,6 +3545,10 @@ internal static class CareerSuites
         var toRaider = (target.WorldPosition - hull).Normalized();
         ctx.Check(hulls.BroadsideShotsOf(def.Node) > 0 && volley.Count > 0 && volley.All(d => d.Dot(toRaider) > 0.8f),
             $"the broadside fires on the raider in its arc: {hulls.BroadsideShotsOf(def.Node)} round(s), the volley's {volley.Count} within {(volley.Count > 0 ? Mathf.RadToDeg(volley.Max(d => d.AngleTo(toRaider))) : -1f):0} deg of it");
+        guns = Broadside(world, pandora, def);
+        var starboard = def.RightCannons.Select(c => c.Node).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        ctx.Check(guns.Where(g => starboard.Contains(g.Node)).All(g => g.Out) && guns.Where(g => !starboard.Contains(g.Node)).All(g => g.Stowed),
+            $"engaging, the starboard cannons deploy out of their hatches ({string.Join(", ", guns.Where(g => starboard.Contains(g.Node)).Select(g => $"{g.Node} {(g.Out ? "out" : "in")} hatch {g.HatchDeg:0} deg"))}) and port stays stowed ({guns.Count(g => !starboard.Contains(g.Node) && g.Stowed)} of {guns.Count(g => !starboard.Contains(g.Node))})");
         string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-defence");
         System.IO.Directory.CreateDirectory(dir);
         // From beyond the raider, so the hull's side, the volley and the raider share the frame.

@@ -175,7 +175,8 @@ internal sealed class NetWorldLink
 
     /// <summary>Puts the mission's zeppelins under the link. The host samples each path every
     /// <see cref="ZeppelinSendSteps"/> from <see cref="StepSends"/>; a guest hands every path over
-    /// to the host (<see cref="ZeppelinRuntime.Replicate"/>) and steers to the samples. Call once
+    /// to the host (<see cref="ZeppelinRuntime.Replicate"/>) and steers to the samples. The host sends each broadside
+    /// cannon's deploy and retract, which a guest plays (<see cref="ZeppelinRuntime.MoveCannon"/>). Call once
     /// the runtime has placed its hulls.</summary>
     internal void FollowZeppelins(ZeppelinRuntime zeppelins)
     {
@@ -183,6 +184,8 @@ internal sealed class NetWorldLink
         _zeppelins = zeppelins;
         if (_net.IsHost)
         {
+            zeppelins.CannonMoved += (zeppelin, cannon, deploy) => _net.Broadcast(
+                new WorldEventMessage((ushort)NetWorldEvent.ZeppelinCannon, (ushort)zeppelin, cannon, deploy ? 1f : 0f), NetChannels.Events);
             return;
         }
 
@@ -831,6 +834,13 @@ internal sealed class NetWorldLink
                 break;
             case NetWorldEvent.SeatPresence:
                 TakeSeatPresence(e);
+                break;
+            case NetWorldEvent.ZeppelinCannon:
+                if (_zeppelins?.MoveCannon(e.Subject, e.Argument, e.Value > 0.5f) == true)
+                {
+                    WorldEventsApplied++;
+                }
+
                 break;
             case NetWorldEvent.CareerEnded or NetWorldEvent.CareerRelaunch or NetWorldEvent.CareerMarks or NetWorldEvent.CareerFilm:
                 TakeCareerWord(e);

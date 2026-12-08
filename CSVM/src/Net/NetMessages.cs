@@ -411,6 +411,10 @@ public enum NetWorldEvent : ushort
     /// <summary>A race pilot's aeroplane left the world at its spectate handoff, or came back for a new window. Its owner
     /// sends it, and a host relays a guest's. The subject is the seat and the argument 1 for in play, 0 for gone.</summary>
     SeatPresence = 13,
+
+    /// <summary>A host zeppelin's broadside cannon started its deploy or retract. The subject is the zeppelin's
+    /// placement index and the argument the cannon's index in its broadside. The value is 1 for a deploy, 0 for a retract.</summary>
+    ZeppelinCannon = 14,
 }
 
 /// <summary>Why a pilot died, the original's own cause word

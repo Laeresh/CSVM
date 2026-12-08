@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
@@ -28,6 +29,10 @@ public sealed partial class ZeppelinRuntime
     private WeaponDef? _broadsideWeapon;
     private Random? _gasbagRng;
     private RandomNumberGenerator? _scatterRng;
+
+    /// <summary>Raised as a broadside cannon starts its deploy (true) or retract (false): the zeppelin's placement index
+    /// and the cannon's index in its broadside. A co-op host sends it, so a guest's hull shows the guns its host's does.</summary>
+    public event Action<int, int, bool>? CannonMoved;
 
     /// <summary>Whether a broadside round carries its hull's
     /// <see cref="Flight.Modes.ZeppelinVersus.BroadsideShooter"/> id rather than
@@ -69,6 +74,23 @@ public sealed partial class ZeppelinRuntime
         broadside.CannonsEngaged = engaged;
         string targets = BroadsideOnHostiles ? $"aircraft hostile to team {zep.Team}" : $"[{string.Join(",", zep.Def.Targets)}]";
         Log.Info("weapons", $"zep: '{zep.Def.Node}' broadside {(engaged ? "engaged" : "disengaged")} by {by}, targets {targets}");
+        return true;
+    }
+
+    /// <summary>Plays the deploy or retract of the cannon at <paramref name="cannon"/> on the zeppelin at
+    /// <paramref name="zeppelin"/>, as its host's broadside played it. It fires nothing and leaves this end's machine
+    /// alone. False for an index this end did not build.</summary>
+    public bool MoveCannon(int zeppelin, int cannon, bool deploy)
+    {
+        if (zeppelin < 0 || zeppelin >= _live.Count || _live[zeppelin] is not { Broadside: { } broadside } zep
+            || cannon < 0 || cannon >= broadside.Cannons.Count || _runtime == null)
+        {
+            return false;
+        }
+
+        var record = broadside.Cannons[cannon].Record;
+        int played = _runtime.PlayWithin(zep.Host, deploy ? record.DeployAnim : record.RetractAnim, applyReset: false).Count;
+        Log.Info("weapons", $"zep: '{zep.Def.Node}' cannon '{record.Node}' {(deploy ? "deploys" : "retracts")} as its host's does ({played} definition(s))");
         return true;
     }
 
@@ -249,11 +271,13 @@ public sealed partial class ZeppelinRuntime
         {
             Log.Info("weapons", $"zep: '{zep.Def.Node}' cannon '{cannon.Record.Node}' deploys ({cannon.DeploySeconds:0.#} s)");
             _runtime?.PlayWithin(zep.Host, cannon.Record.DeployAnim, applyReset: false);
+            CannonMoved?.Invoke(_live.IndexOf(zep), broadside.Cannons.Select((c, i) => (c, i)).First(p => p.c == cannon).i, true);
         }
         foreach (var cannon in retracting)
         {
             Log.Info("weapons", $"zep: '{zep.Def.Node}' cannon '{cannon.Record.Node}' retracts");
             _runtime?.PlayWithin(zep.Host, cannon.Record.RetractAnim, applyReset: false);
+            CannonMoved?.Invoke(_live.IndexOf(zep), broadside.Cannons.Select((c, i) => (c, i)).First(p => p.c == cannon).i, false);
         }
 
         if (ready.Count == 0 || target is not { } tgt || side == BroadsideSide.None)

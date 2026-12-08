@@ -339,7 +339,9 @@ internal static class NetCoopCareerSuites
         "C3's escort (seed 9), client defence (seed 38) and cargo raid (seed 47), each flown as a co-op career by a host and "
         + "one guest over a lossy loopback: M01's cargozep1, borrowed by all three, stands posed by M01's resets on the host and on "
         + "the guest, no destroyed-state part drawing beside its healthy twin; its record, deactivated, is woken on both, and a hit "
-        + "on the guest's woken hull spends nothing there, the host deciding its damage")]
+        + "on the guest's woken hull spends nothing there, the host deciding its damage; on the patrol near the mooring (seed "
+        + "14136) the gang's Pandora stands with its broadside stowed on both ends, and engaged on the host alone at a raider held "
+        + "off its starboard side, the guest's copy deploys the starboard cannons its host deploys, keeps port stowed and fires nothing")]
     internal static void ECoopCareerHulls(TestContext ctx)
     {
         foreach (ulong seed in new ulong[] { 9, 38, 47 })
@@ -367,6 +369,8 @@ internal static class NetCoopCareerSuites
                     $"the guest: a hit on {hullNode}'s woken pool {pool?.Anchor.Name} lands but spends nothing there ({health} to {pool?.Health})");
             });
         }
+
+        FlyPair(ctx, PatrolSeed, 2417, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) => BroadsideFollowed(ctx, host, hostEnd, guestEnd, ends, doors));
     }
 
     [Suite("net-coop-legends",
@@ -844,6 +848,49 @@ internal static class NetCoopCareerSuites
             ? PhysicsServer3D.BodyGetState(airframe.GetRid(), PhysicsServer3D.BodyState.Transform).AsTransform3D().Origin
             : plane.WorldPosition;
         return body.DistanceTo(slot) > plane.WorldPosition.DistanceTo(slot) ? body : plane.WorldPosition;
+    }
+
+    // The host's broadside engaged on a raider held in its starboard arc, as a base defence's is. The guest's machine stays
+    // disengaged, so every gun it shows out is one its host's deploy word moved.
+    private static void BroadsideFollowed(TestContext ctx, CareerDirector host, Ends hostEnd, Ends guestEnd, Ends[] ends, NetPlayFeature[] doors)
+    {
+        if (host.GangHull is not { } def || hostEnd.Session.ZeppelinHulls is not { } hostHulls || guestEnd.Session.ZeppelinHulls is not { } guestHulls
+            || hostHulls.BroadsideOf(def.Node) is not { } broadside || hostHulls.MotionFor(def.Node) is not { } motion
+            || hostEnd.Session.WorldRuntime is not { } hostWorld || guestEnd.Session.WorldRuntime is not { } guestWorld
+            || hostWorld.FindNodes(def.Node).FirstOrDefault() is not { } hostHull || guestWorld.FindNodes(def.Node).FirstOrDefault() is not { } guestHull)
+        {
+            ctx.Check(false, $"both ends build the gang's Pandora with its broadside");
+            return;
+        }
+
+        int cannons = def.LeftCannons.Count + def.RightCannons.Count;
+        var before = CareerSuites.Broadside(guestWorld, guestHull, def);
+        ctx.Check(before.Count == cannons && before.All(g => g.Stowed) && CareerSuites.Broadside(hostWorld, hostHull, def).All(g => g.Stowed),
+            $"the patrol's Pandora stands stowed on both ends: the guest's {before.Count(g => g.Stowed)} of {cannons} cannons in");
+
+        hostHulls.BroadsideOnHostiles = true;
+        hostHulls.SetCannonsEngaged(def.Node, true, "the suite");
+        var target = host.Opposition.Enemies[0].Aircraft;
+        var side = ZeppelinBroadside.SideNormal(motion.YawRad, motion.PitchRad, BroadsideSide.Right, broadside.RightSign);
+        for (int i = 0; i < 60 * 15 && hostHulls.BroadsideShotsOf(def.Node) == 0; i++)
+        {
+            target.WarpTo(hostHull.GlobalPosition + (side * 350f), Mathf.RadToDeg(motion.YawRad), 40f);
+            FlyOnce(ends, doors);
+        }
+
+        // The word lands a link's delay after the host's deploy. The flight step advances no world animation, so the
+        // guest's world is stepped past the deploy's 4 s here, as its frame would.
+        Fly(SettleSteps, ends, doors);
+        for (int i = 0; i < 60 * 5; i++)
+        {
+            guestWorld.Advance(GameClock.FixedDt);
+        }
+
+        var starboard = def.RightCannons.Select(c => c.Node).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var guns = CareerSuites.Broadside(guestWorld, guestHull, def);
+        ctx.Check(hostHulls.BroadsideShotsOf(def.Node) > 0 && guns.Where(g => starboard.Contains(g.Node)).All(g => g.Out) && guns.Where(g => !starboard.Contains(g.Node)).All(g => g.Stowed)
+                && guestHulls.BroadsideOf(def.Node)?.CannonsEngaged == false && guestHulls.BroadsideShotsOf(def.Node) == 0,
+            $"the host's broadside fires {hostHulls.BroadsideShotsOf(def.Node)} round(s) and the guest's copy shows its starboard guns out ({string.Join(", ", guns.Where(g => starboard.Contains(g.Node)).Select(g => $"{g.Node} {(g.Out ? "out" : "in")} hatch {g.HatchDeg:0} deg"))}), port stowed ({guns.Count(g => !starboard.Contains(g.Node) && g.Stowed)}), firing {guestHulls.BroadsideShotsOf(def.Node)} of its own");
     }
 
     // The measurement: the guest builds the host's mission, spawns the same AI in the same order and stands the same hulls.

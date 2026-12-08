@@ -146,6 +146,11 @@ internal sealed class Mooring
     /// row binds. The session sets it as the approach trigger binds.</summary>
     internal Func<Vector3?>? DockEntry { get; set; }
 
+    /// <summary><see cref="HookupAnims"/> and <paramref name="hull"/>'s broadside deploys and retracts, which a base
+    /// defence plays as it engages the broadside.</summary>
+    internal static IReadOnlyCollection<string> HookupAnimsOf(ZeppelinDef hull) =>
+        HookupAnims.Concat(hull.LeftCannons.Concat(hull.RightCannons).SelectMany(c => new[] { c.DeployAnim, c.RetractAnim })).ToList();
+
     /// <summary>Swings the plane's hook out (<see cref="HookExtend"/>) or in (<see cref="HookRetract"/>). Both closures
     /// stop first: a retract still playing collapses the arms, and an extend still playing does not restart. Answers the definitions started.</summary>
     internal static int SwingHook(AnimRuntime world, bool extend)
@@ -399,12 +404,11 @@ internal sealed class Mooring
 
     // The hull whole and stowed, as the mooring mission's own bootstrap leaves it. IA1 loads none of
     // the Pandora's definitions, so its burnt panels, still props and cargo crane otherwise show
-    // (cutscenes.md). The broadside's deploy resets are left out: this session cannot play the deploy
-    // that would show the guns again.
+    // (cutscenes.md). The broadside's deploy resets shut its hatches. The deploys are admitted
+    // (HookupAnimsOf), so a base defence shows the guns coming out as it engages.
     private static void StowHull(AnimRuntime world, Node3D hull, ZeppelinDef def)
     {
-        var broadside = def.LeftCannons.Concat(def.RightCannons).Select(c => c.DeployAnim).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        int stowed = world.ApplyAdmittedResetsWithin(hull, broadside);
+        int stowed = world.ApplyAdmittedResetsWithin(hull, def.LeftCannons.Concat(def.RightCannons).Select(c => c.DeployAnim).ToList());
         Log.Info("core", $"career: the gang's {hull.Name} stowed whole, {stowed} of its mooring mission's reset(s) applied");
     }
 

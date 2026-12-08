@@ -2035,11 +2035,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     }
 
     /// <summary>Applies, within <paramref name="subtree"/>, the RESET_STATE of each of
-    /// <see cref="AnimProgram.AdmittedResets"/> not named in <paramref name="except"/>. That is the
-    /// admitted mission's quiet-stage pose for a hull built here without its definitions. Returns
-    /// how many definitions anchored there.</summary>
-    internal int ApplyAdmittedResetsWithin(Node3D subtree, IReadOnlyCollection<string> except) =>
-        ApplyResetStatesWithin(subtree, _program.AdmittedResets.Where(d => d.AnimName is not { } name || !except.Contains(name)));
+    /// <see cref="AnimProgram.AdmittedResets"/> and of the loaded definitions named in <paramref name="loaded"/>.
+    /// That is the admitted mission's quiet-stage pose for a hull built here without its definitions,
+    /// put back after the hull's switch-on undid the bootstrap's. Returns how many definitions anchored there.</summary>
+    internal int ApplyAdmittedResetsWithin(Node3D subtree, IReadOnlyCollection<string> loaded) =>
+        ApplyResetStatesWithin(subtree, _program.AdmittedResets.Concat(loaded.SelectMany(_program.ByAnimName)));
 
     /// <summary>Applies, within <paramref name="subtree"/>, the RESET_STATE of each of
     /// <paramref name="defs"/>, another mission's definitions this world did not load. That is the

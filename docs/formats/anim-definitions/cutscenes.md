@@ -844,7 +844,8 @@ parented under the hull as `start_script` does, flies `gi_cam3` and then `gi_cam
 plays. The plane hangs by its hook (`player_extend_hook`, the hookup film's), retracted at the drop.
 The pirate fighters and the scene sounds are not played. Before the launch the hull takes the
 mooring mission's own RESET_STATEs for its nodes (`finish_pzepgasbagN`, `pzep_crane`, the engine and
-broadside-mark resets), which `IA1` lacks, less the broadside's deploys.
+broadside-mark resets, and the broadside's deploys, which shut its hatches), which `IA1` lacks. The deploys
+and retracts are admitted with the hookup, so a base defence's broadside opens its hatches as it engages.
 
 #### Limits and readings
 
