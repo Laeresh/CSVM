@@ -830,9 +830,11 @@ internal sealed class HumanFlightAdapter
             controller.SetPilotHudVisible(false);
             // Heard from outside, as a roster AI aircraft is. The original builds a peer's aeroplane
             // as a vehicle, and its engine routine runs for every vehicle but the player's.
-            // A bot seat comes only through here, so it carries this one voice and no second.
+            // A bot seat comes only through here, so it carries these voices and no second set.
             controller.Presentation.EngineAudio = AiEngineAudio.Attach(controller, _world.Sounds,
                 _world.SoundDefs, stats, _world.HumanPositions, _world.VoiceDuck);
+            controller.Presentation.WeaponAudio = AiWeaponAudio.Attach(controller, _world.Sounds,
+                _world.SoundDefs, _aircraft.WeaponDefs, _world.HumanPositions);
         }
 
         // Data-driven crash: a per-player crash AnimRuntime playing the compiled def. Built here,

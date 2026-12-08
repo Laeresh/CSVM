@@ -161,6 +161,8 @@ internal static class NetSeatSuites
             ctx.Check(remotes.All(p => p.Presentation.Audio == null && p.GetChildren().OfType<AiEngineAudio>().Count() == 1
                                        && ReferenceEquals(p.Presentation.EngineAudio, p.GetChildren().OfType<AiEngineAudio>().Single())),
                 $"it carries one positional engine voice, the one a roster AI carries, and no cockpit stack");
+            ctx.Check(remotes.All(OneWeaponVoice),
+                $"and one positional weapon voice beside it, on the engine voice's listeners");
             // The owner's samples drive it: a stream at one lever, then full lever under nitro. Each
             // goes through the copy's own pose buffer, sim step and frame.
             ushort sequence = 0;
@@ -209,6 +211,8 @@ internal static class NetSeatSuites
             ctx.Check(bot.Presentation.Audio == null && bot.GetChildren().OfType<AiEngineAudio>().Count() == 1
                       && ReferenceEquals(bot.Presentation.EngineAudio, bot.GetChildren().OfType<AiEngineAudio>().Single()),
                 $"its one engine voice is the positional one ({bot.GetChildren().OfType<AiEngineAudio>().Count()} voices)");
+            ctx.Check(OneWeaponVoice(bot),
+                $"and its guns are heard from where it is ({bot.GetChildren().OfType<AiWeaponAudio>().Count()} weapon voices)");
             ctx.Check(!bot.IsHumanPiloted && bot.Pilot is { Gunner: not null, Rocketeer: not null, Machine: not null },
                 $"an AI pilot flies the bot, armed with a gunner, ordnance and a mode machine (human {bot.IsHumanPiloted}, gunner {bot.Pilot?.Gunner != null}, machine {bot.Pilot?.Machine != null})");
             ctx.Check(bot.PlayerIndex == 3 && bot.Team == AimAssist.TeamOfPilot(3)
@@ -244,6 +248,8 @@ internal static class NetSeatSuites
                 $"ABLE-TO-FAIL CONTROL: and its own canvases are in the pane");
             ctx.Check(local.Presentation.Audio != null && local.Presentation.EngineAudio == null,
                 $"ABLE-TO-FAIL CONTROL: the pane's own aeroplane keeps the cockpit stack and takes no positional engine voice");
+            ctx.Check(local.Presentation.WeaponAudio == null && !local.GetChildren().OfType<AiWeaponAudio>().Any(),
+                $"ABLE-TO-FAIL CONTROL: nor a positional weapon voice, so its own guns are not doubled");
 
             ctx.Note($"{roster.Length} seats ({NetSeats.MaxPlayers} admitted, tables {NetSeats.SeatCapacity} wide), 1 pane, entries {string.Join(", ", entries)}");
         }
@@ -499,6 +505,14 @@ internal static class NetSeatSuites
                     && Math.Abs((copyLast - copyFirst) - (ownerLast - ownerFirst)) <= 3;
         return $"{(same ? "same" : "differs")}: owner {ownerCount} steps over {ownerFirst}..{ownerLast}, copy {copyCount} over {copyFirst}..{copyLast}, both silent at owner step {silentStep} {silent}";
     }
+
+    // A pane-less seat's guns: one positional voice, reached through the presentation, measuring
+    // against the same listeners as its engine voice.
+    private static bool OneWeaponVoice(FlightController pilot) =>
+        pilot.GetChildren().OfType<AiWeaponAudio>().Count() == 1
+        && ReferenceEquals(pilot.Presentation.WeaponAudio, pilot.GetChildren().OfType<AiWeaponAudio>().Single())
+        && pilot.Presentation.WeaponAudio.Listeners != null
+        && ReferenceEquals(pilot.Presentation.WeaponAudio.Listeners, pilot.Presentation.EngineAudio?.Listeners);
 
     private static string Rockets(AiRocketeer? r) =>
         r == null

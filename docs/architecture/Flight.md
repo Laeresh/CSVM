@@ -1300,7 +1300,7 @@ after a swap). `Attach` is the spawner's whole surface. The damage phase and `En
 as the own ship's, but not while culled. The `sound` log carries each slot's verdict, cull and swap.
 
 ## src/Flight/Ai/AiWeaponAudio.cs
-The weapon half of what an AI-flown aircraft carries instead of `FlightAudio`: the sustained-fire
+The weapon half of what an AI-flown aircraft, or a seat with no pane here, carries instead of `FlightAudio`: the sustained-fire
 gun loop and the dry-trigger cue on `AudioStreamPlayer3D`s riding this node, so another aircraft's
 guns are heard from where it is, which is where the original's fire tick puts its own
 ([../org/weaponFire.md](../org/weaponFire.md)), so no muzzle offset belongs here; the dry cue is
