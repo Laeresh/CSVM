@@ -159,6 +159,8 @@ public class OriginalCoverageTests : IDisposable
         new("career-ledger", OriginalScreen.CareerLedger, Then(LogbookChart, OriginalLogbookScreen.TabKey(8)), LeaveSpread),
         new("career-timeline", OriginalScreen.CareerTimeline, Then(LogbookChart, OriginalLogbookScreen.TabKey(9)), LeaveSpread),
         new("career-guest", OriginalScreen.CareerGuest, new[] { CareerGuestStep }, new[] { SeatBackStep }, Expect: new[] { CareerGuestPage.LeaveKey }),
+        new("career-coop", OriginalScreen.CareerCoop, Then(LogbookChart, CareerChartPage.CoopKey), Then(new[] { SeatBackStep }, LeaveChart),
+            Expect: new[] { CareerCoopPage.NetworkKey, CareerCoopPage.ChartKey }),
 
         // REFIT opens the work order on the Hangar tab and the paint sheet picks a pattern from its list. BOOK THE WORK lands
         // back on the spread with REFIT live.

@@ -2025,16 +2025,14 @@ public class OriginalLogbookTests
         shell.StandInNetDoor(host);
         try
         {
-            // HOST CO-OP stands under the board beside LAUNCH and BRIEFING, and opens the door.
-            Assert.Equal(CoopDoorText.HostCoopButton, Row(shell, CareerSortieFlightCheck.CoopKey).Label);
-            Press(shell, CareerSortieFlightCheck.CoopKey);
+            // The door opens from the Chart's CO-OP page.
+            shell.Logbook!.ToggleCoop();
             Assert.False(host.IsCoopHost);
             shell.NetInfo.Draft.GameName = "Gulls";
             Press(shell, OriginalNetInfoBox.OkKey);
             shell.NetInfo.Draft.Callsign = "Captain";
             Press(shell, OriginalNetInfoBox.OkKey);
             Assert.True(host.IsCoopHost);
-            Assert.Equal(CoopDoorText.CloseNetworkButton, Row(shell, CareerSortieFlightCheck.CoopKey).Label);
             guest.OpenJoin();
             for (int i = 0; i < 40; i++)
             {
@@ -2217,7 +2215,7 @@ public class OriginalLogbookTests
 
         try
         {
-            Press(shell, CareerSortieFlightCheck.CoopKey);
+            shell.Logbook!.ToggleCoop();
             shell.NetInfo.Draft.GameName = "Gulls";
             Press(shell, OriginalNetInfoBox.OkKey);
             shell.NetInfo.Draft.Callsign = "Captain";
@@ -2414,11 +2412,11 @@ public class OriginalLogbookTests
                 Press(shell, OriginalLogbookScreen.TabKey(tab));
                 Press(guestShell, OriginalLogbookScreen.TabKey(tab));
                 Assert.Equal(OriginalLogbookScreen.Tabs[tab].Screen, guestShell.Screen);
-                // The host's Chart alone carries its GUESTS ACT switch.
+                // The host's Chart alone carries CO-OP.
                 var lines = Lines(guestShell);
-                var hostRows = shell.Rows.Where(r => !r.Key.StartsWith(CareerChartPage.GuestsKey, StringComparison.Ordinal)).ToList();
+                var hostRows = shell.Rows.Where(r => r.Key != CareerChartPage.CoopKey).ToList();
                 Assert.Equal(tab == 0, shell.Rows.Count != hostRows.Count);
-                Assert.Equal(Lines(shell).Where(l => !l.StartsWith("GUEST ACTS", StringComparison.Ordinal)), lines);
+                Assert.Equal(Lines(shell).Where(l => l != "CO-OP"), lines);
                 Assert.Contains(CareerWords.Money(state.Ledger.Cash), lines);
                 Assert.Equal(hostRows.Select(r => (r.Key, r.Label)), guestShell.Rows.Select(r => (r.Key, r.Label)));
 
@@ -2519,9 +2517,10 @@ public class OriginalLogbookTests
             Assert.False(Row(guestShell, CareerMarketSpread.BuyKey).Enabled);
 
             Press(shell, OriginalLogbookScreen.TabKey(0));
-            Assert.Equal("GULL ACTS: OFF", Row(shell, CareerChartPage.GuestKey(0)).Label);
-            Press(shell, CareerChartPage.GuestKey(0));
-            Assert.Equal("GULL ACTS: ON", Row(shell, CareerChartPage.GuestKey(0)).Label);
+            Press(shell, CareerChartPage.CoopKey);
+            Assert.Equal("GULL ACTS: OFF", Row(shell, CareerCoopPage.GuestKey(0)).Label);
+            Press(shell, CareerCoopPage.GuestKey(0));
+            Assert.Equal("GULL ACTS: ON", Row(shell, CareerCoopPage.GuestKey(0)).Label);
             Run(5);
             Assert.True(Row(guestShell, CareerMarketSpread.BuyKey).Enabled);
             Press(guestShell, CareerMarketSpread.BuyKey);
@@ -2536,6 +2535,153 @@ public class OriginalLogbookTests
         finally
         {
             guest.Discard();
+            host.Discard();
+        }
+    }
+
+    // The Chart's CO-OP opens the host's co-op page. Its HOST CO-OP asks the network boxes and opens the door. The joined
+    // guest stands in the player list with its switch. CLOSE NETWORK shuts the door, and Back lands on CO-OP.
+    [Fact]
+    public void ACareerHost_OpensAndClosesTheNetworkFromItsCoopPage()
+    {
+        var shell = Bridge(out _);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        guest.Identity.PlayerName = "Gull";
+        shell.StandInNetDoor(host);
+        try
+        {
+            Press(shell, CareerChartPage.CoopKey);
+            Assert.Equal((OriginalScreen.CareerCoop, CareerCoopPage.NetworkKey), (shell.Screen, shell.FocusedKey));
+            Assert.Equal(CoopDoorText.HostCoopButton, Row(shell, CareerCoopPage.NetworkKey).Label);
+            Press(shell, CareerCoopPage.NetworkKey);
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            Assert.True(host.IsCoopHost);
+            Assert.Equal(CoopDoorText.CloseNetworkButton, Row(shell, CareerCoopPage.NetworkKey).Label);
+            guest.OpenJoin();
+            for (int i = 0; i < 40; i++)
+            {
+                shell.StepNet(0.0);
+                guest.Step(0.0);
+            }
+
+            Assert.Contains("Player 2: Gull", Lines(shell));
+            Assert.Equal("GULL ACTS: OFF", Row(shell, CareerCoopPage.GuestKey(0)).Label);
+            Press(shell, CareerCoopPage.NetworkKey);
+            Assert.False(host.IsCoopHost);
+            Assert.Equal(CoopDoorText.HostCoopButton, Row(shell, CareerCoopPage.NetworkKey).Label);
+            Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCoopPage.GuestsKey, StringComparison.Ordinal));
+
+            shell.StepSeat(0, new MenuCommands { Back = true });
+            Assert.Equal((OriginalScreen.CareerBridge, CareerChartPage.CoopKey), (shell.Screen, shell.FocusedKey));
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
+    // A door the games list opened stays its own: the CO-OP page greys HOST CO-OP while it stands.
+    [Fact]
+    public void ACareerHostsCoopPage_GreysHostCoop_WhileAnotherDoorStands()
+    {
+        var shell = Bridge(out _);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var door = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        shell.StandInNetDoor(door);
+        try
+        {
+            door.OpenJoin();
+            Assert.NotEqual(NetDoorStage.Shut, door.Stage);
+            Press(shell, CareerChartPage.CoopKey);
+            Assert.False(Row(shell, CareerCoopPage.NetworkKey).Enabled);
+        }
+        finally
+        {
+            door.Discard();
+        }
+    }
+
+    // With three guests seated, a contract taken and a Legends act running, the Chart's column ends on the chart and CO-OP
+    // stands clear. The CO-OP page's three switches are each reached from its network plaque.
+    [Fact]
+    public void TheChartsColumn_FitsWithThreeGuestsAndAnAct()
+    {
+        // The worst case: a board contract taken on the act's warning, then the act begun, which puts FLY over its two rows.
+        var shell = Shell(out var career);
+        Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":legends-warning"));
+        var state = career.Current!;
+        Assert.True(career.Accept(state.Voyage.Board.Offers.First(o => o.Job is not (JobType.Duel or JobType.Defence)).Id));
+        for (int day = 0; day < 60 && state.Legends.Running == null; day++)
+        {
+            state.AdvanceDays(1);
+            (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
+        }
+
+        Assert.NotNull(state.Legends.Running);
+        Assert.NotNull(state.Jobs.ActiveContract);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(4, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guests = Enumerable.Range(1, 3).Select(i => new NetPlayFeature((_, _, _) => mesh[i], (_, _) => mesh[i])).ToList();
+        shell.StandInNetDoor(host);
+        try
+        {
+            shell.Logbook.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            foreach (var (guest, i) in guests.Select((g, i) => (g, i)))
+            {
+                guest.Identity.PlayerName = "Gull" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                guest.OpenJoin();
+                for (int frame = 0; frame < 40; frame++)
+                {
+                    shell.StepNet(0.0);
+                    guests.ForEach(g => g.Step(0.0));
+                }
+            }
+
+            Assert.Equal(3, host.CoopGuests.Count);
+            Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+            Assert.Contains(shell.Rows, r => r.Key == CareerBridgePage.GiveUpKey);
+            Assert.Contains(shell.Rows, r => r.Key == CareerBridgePage.FlyKey);
+            var chart = CareerChartPage.Chart;
+            var column = shell.Rows.Where(r => r.X == CareerChartPage.ColumnX).ToList();
+            Assert.Equal(5, column.Count);
+            Assert.True(column.Max(r => r.Y + r.Height) <= chart.Y + chart.Height, "the column ends on the chart");
+            var coop = Row(shell, CareerChartPage.CoopKey);
+            Assert.True(coop.Y + coop.Height <= chart.Y + chart.Height && column.All(r => r.X + r.Width <= coop.X), "CO-OP stands clear of the column");
+
+            // CO-OP is reached by the arrow walk from the column's top plaque and from the closed log.
+            var chartRows = shell.Rows.ToList();
+            int coopAt = chartRows.FindIndex(r => r.Key == CareerChartPage.CoopKey);
+            foreach (string from in new[] { CareerBridgePage.WaitKey, OriginalLogbookScreen.ClosedLogKey })
+            {
+                var walked = CSVM.Testing.OriginalWalk.Reachable(chartRows, shell.Lists, chartRows.FindIndex(r => r.Key == from),
+                    new System.Collections.Generic.HashSet<string>());
+                Assert.True(walked.Contains(coopAt), $"CO-OP is reached from {from}");
+            }
+
+            Press(shell, CareerChartPage.CoopKey);
+            var rows = shell.Rows;
+            var reached = CSVM.Testing.OriginalWalk.Reachable(rows, shell.Lists, shell.Focus, new System.Collections.Generic.HashSet<string>());
+            for (int i = 0; i < 3; i++)
+            {
+                int at = rows.ToList().FindIndex(r => r.Key == CareerCoopPage.GuestKey(i));
+                Assert.True(at >= 0 && rows[at].Enabled && reached.Contains(at), $"switch {i} stands and is reached");
+            }
+
+            Assert.Contains(rows.ToList().FindIndex(r => r.Key == CareerCoopPage.ChartKey), reached);
+        }
+        finally
+        {
+            guests.ForEach(g => g.Discard());
             host.Discard();
         }
     }
@@ -2575,7 +2721,9 @@ public class OriginalLogbookTests
             Run(5);
             Press(guestShell, CareerGuestPage.LogKey);
             Press(shell, OriginalLogbookScreen.TabKey(0));
-            Press(shell, CareerChartPage.GuestKey(0));
+            Press(shell, CareerChartPage.CoopKey);
+            Press(shell, CareerCoopPage.GuestKey(0));
+            Press(shell, CareerCoopPage.ChartKey);
             Run(5);
 
             Press(guestShell, OriginalLogbookScreen.TabKey(2));
@@ -2628,7 +2776,7 @@ public class OriginalLogbookTests
 
         try
         {
-            Press(shell, CareerSortieFlightCheck.CoopKey);
+            shell.Logbook!.ToggleCoop();
             shell.NetInfo.Draft.GameName = "Gulls";
             Press(shell, OriginalNetInfoBox.OkKey);
             shell.NetInfo.Draft.Callsign = "Captain";
@@ -3427,7 +3575,7 @@ public class OriginalLogbookTests
         try
         {
             Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":legends-flight-check"));
-            Press(shell, CareerSortieFlightCheck.CoopKey);
+            shell.Logbook!.ToggleCoop();
             shell.NetInfo.Draft.GameName = "Gulls";
             Press(shell, OriginalNetInfoBox.OkKey);
             shell.NetInfo.Draft.Callsign = "Captain";

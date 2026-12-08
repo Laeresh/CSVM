@@ -188,6 +188,9 @@ public enum OriginalScreen
 
     /// <summary>A co-op guest's page while its host flies a career: the session and the last sortie's result.</summary>
     CareerGuest,
+
+    /// <summary>A career host's co-op page: the players, each guest's leave to act and the network door.</summary>
+    CareerCoop,
 }
 
 /// <summary>How a row draws and reacts.</summary>

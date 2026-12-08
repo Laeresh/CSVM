@@ -995,12 +995,14 @@ own career. Their kills, spent stock and damage count against the gang like an A
 guest has no wage, no injury and no persistent skills, and spends from the ledger only where the host
 allows it (below). Each guest has the same one relaunch as the captain.
 
-Between sorties a guest browses the host's career as it was last saved, read-only. The host's Chart
-carries one switch per seated guest, `<CALLSIGN> ACTS`. The host's machine keeps each switch under
-the guest's callsign in its options (`netGuestsActing` in `options.json`), so a returning player
-finds it as the host left it, across doors and restarts; a callsign never switched on, and a guest
-with none, has no leave. While a guest's switch is on, that guest acts as the host does on the
-Hangar, Crew and Market tabs: each press goes to the host as a request, the host applies it through
+The host opens and closes the network from its CO-OP page, reached by the Chart's CO-OP plaque; the
+page lists the players. Between sorties a guest browses the host's career as it was last saved,
+read-only. The host's CO-OP page carries one switch per seated guest, `<CALLSIGN> ACTS`. The
+host's machine keeps each switch under the guest's callsign in its options (`netGuestsActing` in
+`options.json`), so a returning player finds it as the host left it, across doors and restarts; a
+callsign never switched on, and a guest with none, has no leave. While a guest's switch is on, that
+guest acts as the host does on the Hangar, Crew and Market tabs: each press goes to the host as a
+request, the host applies it through
 its own career's action, its refusals included, and saves, and the save reaches every guest. A REFIT
 visit fits the guest's own copy, which holds still under the host's saves until the visit ends; BOOK
 THE WORK sends the visit's picks as one request, which the host replays in order on that plane and

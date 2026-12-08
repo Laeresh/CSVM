@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Display;
 using CSVM.Flight.Hangar;
-using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
@@ -44,9 +43,6 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     public const string LaunchKey = nameof(BoardButton.FlyMission);
 
     public const string BriefingKey = nameof(BoardButton.ReturnToBriefing);
-
-    /// <summary>HOST CO-OP or CLOSE NETWORK under the board, the career's co-op door (phase 6 C23).</summary>
-    public const string CoopKey = "LB_HOST_COOP";
 
     /// <summary>A co-op guest's READY in LAUNCH's place, which marks it Ready for its host's launch (phase 6 C23).</summary>
     public const string ReadyKey = "LB_READY";
@@ -246,15 +242,8 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             return;
         }
 
-        int plaques = Router.Door != null ? 3 : 2;
-        rows.Add(CareerClipboard<FlightSheet>.Plaque(LaunchKey, Launch(draft).Label, 0, plaques, Launch(draft).Live));
-        rows.Add(CareerClipboard<FlightSheet>.Plaque(BriefingKey, "BRIEFING", 1, plaques, true));
-        if (Router.Door is { } door)
-        {
-            // A door the games list opened stays its own, greyed here as the cabin greys its HOST CO-OP.
-            rows.Add(CareerClipboard<FlightSheet>.Plaque(CoopKey, door.IsCoopHost ? CoopDoorText.CloseNetworkButton : CoopDoorText.HostCoopButton, 2, plaques,
-                door.IsCoopHost || door.Stage is NetDoorStage.Shut or NetDoorStage.Failed));
-        }
+        rows.Add(CareerClipboard<FlightSheet>.Plaque(LaunchKey, Launch(draft).Label, 0, 2, Launch(draft).Live));
+        rows.Add(CareerClipboard<FlightSheet>.Plaque(BriefingKey, "BRIEFING", 1, 2, true));
     }
 
     /// <summary>A cell lifts the roster to its seat's list, or opens the load. A pick seats its entry and drops the list.
@@ -288,10 +277,6 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         else if (row.Key == BriefingKey)
         {
             Go(1);
-        }
-        else if (row.Key == CoopKey)
-        {
-            Router.ToggleCoop();
         }
         else if (row.Key == RosterKey)
         {
