@@ -500,6 +500,18 @@ public sealed class CaptureDirector
         return Path.Combine(dir, $"{stem}_{index:D2}{ext}");
     }
 
+    private static void Stand(Camera3D camera, SpectatorCamera? freecam, Vector3 eye, Vector3 direction)
+    {
+        if (freecam != null)
+        {
+            freecam.LookFrom(eye, eye + direction);
+        }
+        else
+        {
+            camera.LookAtFromPosition(eye, eye + direction);
+        }
+    }
+
     // Rotate the burst camera a hair around the framed point each --shots frame so
     // coplanar surfaces re-decide the depth test and z-fighting flicker surfaces across the
     // sequence (a dead-still camera can render bit-identical frames). The eye micro-orbits
@@ -549,18 +561,6 @@ public sealed class CaptureDirector
         if (_glide == null)
             Stand(camera, freecam, pose.Eye, pose.Direction);
         Log.Info("core", $"pose {_poseIndex + 1}/{_poses.Count} {pose.Name}: --pos=\"{Vec3Arg(pose.Eye)}\" --direction=\"{DirArg(pose.Direction.Normalized())}\"{(_glide != null ? $" glide={_shotDelay}" : "")}");
-    }
-
-    private static void Stand(Camera3D camera, SpectatorCamera? freecam, Vector3 eye, Vector3 direction)
-    {
-        if (freecam != null)
-        {
-            freecam.LookFrom(eye, eye + direction);
-        }
-        else
-        {
-            camera.LookAtFromPosition(eye, eye + direction);
-        }
     }
 
     /// <summary>One <c>--poses=</c> row: the PNG's name, the eye, the view direction and the
