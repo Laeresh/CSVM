@@ -2312,6 +2312,35 @@ public class OriginalLogbookTests
             Run(10);
             var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
             Assert.Equal(new[] { 3, 1 }, exit.GuestSeats);
+
+            // The host tells its sortie and its session opens. Each guest's frame sees the mission start and closes the
+            // followed draft, and its launch still loads and pauses behind the host's chart and orders.
+            static string[] Text(object? board)
+            {
+                var b = Assert.IsType<ComposedBoard>(board);
+                return b.Lines.Concat(b.Overlays.SelectMany(p => p.Lines)).Select(l => l.Text).ToArray();
+            }
+
+            var word = new CareerCoopWord("C2", null, CareerSorties.SortieOf(exit.Contract, exit.Wingmen));
+            host.TellCoopCareer(CareerCoop.Write(word));
+            var transport = exit.Net!.Transport;
+            _ = CSVM.Net.NetSession.Host(transport, CSVM.Net.NetSeats.Field(transport.LocalPeer, new[] { "plane" }, transport.Peers, "plane"), seed: 5);
+            for (int i = 0; i < 10; i++)
+            {
+                host.Step(0.0);
+                lucy.StepNet(0.0);
+                nat.StepNet(0.0);
+            }
+
+            Assert.Null(lucy.Logbook.Sortie.Sortie);
+            Assert.Contains("SORTIE ORDERS", Text(exit.Orders));
+            Assert.Equal(Text(exit.Orders), Text(Assert.IsType<CareerGuestExit>(lucy.TakeNetExit()).Orders));
+            Assert.Equal(Text(exit.Orders), Text(Assert.IsType<CareerGuestExit>(nat.TakeNetExit()).Orders));
+
+            // An act, an air race and another contract bring none.
+            Assert.Null(lucy.Logbook.Sortie.GuestOrders(word with { Legends = 0 }));
+            Assert.Null(lucy.Logbook.Sortie.GuestOrders(word with { Sortie = word.Sortie with { Job = (int)JobType.AirRace } }));
+            Assert.Null(lucy.Logbook.Sortie.GuestOrders(word with { Sortie = word.Sortie with { Seed = word.Sortie.Seed + 1 } }));
         }
         finally
         {

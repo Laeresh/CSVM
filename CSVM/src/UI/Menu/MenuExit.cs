@@ -147,8 +147,10 @@ public sealed record LegendsMissionExit(int MissionSeq, CareerSortieSpec Sortie,
     MenuNetLaunch? Net = null, IReadOnlyList<CareerSeatSpec>? Spares = null, CSVM.Session.Career.SortieOrder? Order = null) : MenuExit;
 
 /// <summary>A co-op guest's launch of its host's career sortie: the host's <paramref name="Word"/>, the network
-/// <paramref name="Seat"/> the host gave this machine, and the door's wire. Nothing on this machine keeps a career.</summary>
-public sealed record CareerGuestExit(CSVM.Session.Career.CareerCoopWord Word, int Seat, MenuNetLaunch Net) : MenuExit;
+/// <paramref name="Seat"/> the host gave this machine, and the door's wire. Nothing on this machine keeps a career. The
+/// loading and pause screens show <paramref name="Orders"/>, the host's briefing as this machine followed it, as
+/// <see cref="CareerSortieExit"/>'s do. It is an object since shared menu types reference no presentation.</summary>
+public sealed record CareerGuestExit(CSVM.Session.Career.CareerCoopWord Word, int Seat, MenuNetLaunch Net, object? Orders = null) : MenuExit;
 
 /// <summary>A failed sortie's FLY AGAIN on its debrief (phase 6 B12). The career goes back to its launch's snapshot
 /// and the same sortie flies again. Raised only where <see cref="CareerDebriefReturn.FlyAgain"/> offered it.</summary>

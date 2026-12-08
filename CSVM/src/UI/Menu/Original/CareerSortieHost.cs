@@ -55,6 +55,9 @@ internal sealed class CareerSortieHost
     // On a guest: the draft of the host's briefing it last left, whose chart its debrief draws (G70).
     private CareerSortieDraft? _briefed;
 
+    // On a guest: the chart and orders of the briefing the host went into its mission from, with that contract's seed.
+    private (ulong Seed, Boards.ComposedBoard Board)? _launchOrders;
+
     /// <summary>The sortie state of <paramref name="router"/>'s over <paramref name="career"/>, its pages laid out by
     /// <paramref name="layout"/>. A sortie's captain flies on <paramref name="captainPads"/>; <paramref name="net"/> is the co-op door.</summary>
     public CareerSortieHost(OriginalLogbookScreen router, CareerFeature career, IOriginalScreenHost host, CampaignLayout layout, Func<IReadOnlyList<int>> captainPads,
@@ -360,6 +363,12 @@ internal sealed class CareerSortieHost
             ? CareerCoop.WriteDraft(new CareerDraftWord(packed, _sortie.Picks.ToList(), host, guests, _sortie.Story?.Mission.Seq))
             : null;
 
+    /// <summary>On a co-op guest: the chart and orders of the host's sortie <paramref name="word"/> launches, as the host's
+    /// launch builds them. They are composed off the followed briefing as the host went into the mission. Null for an act or
+    /// an air race, which keep their own screens, and for a briefing of another contract.</summary>
+    internal Boards.ComposedBoard? GuestOrders(CareerCoopWord word) =>
+        word is { Legends: null, Sortie.Job: not (int)JobType.AirRace } && _launchOrders is { } held && held.Seed == word.Sortie.Seed ? held.Board : null;
+
     /// <summary>One frame of a co-op guest. On its host's sortie screens the host's draft opens the host's career unsaved,
     /// and its settled picks replace this machine's. Between sorties the sortie drops and the career followed is the
     /// host's last saved one (G68). False while the host shows no sortie.</summary>
@@ -370,6 +379,10 @@ internal sealed class CareerSortieHost
         {
             if (HostDraft != null)
             {
+                // ⚠ Composed before the close: the orders read the followed career, which the close drops.
+                _launchOrders = door.CoopFlow is { Screen: Net.NetCoopScreen.InMission } && _sortie is { Story: null, Contract: { } flown, Career.Current: not null }
+                    ? (flown.Seed, CareerSortieBriefing.Orders(_sortie))
+                    : null;
                 (_briefed, _sortie, _ammo, HostDraft, _heard) = (_sortie, null, null, null, null);
                 _career.Close();
             }

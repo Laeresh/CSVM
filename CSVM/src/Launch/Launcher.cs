@@ -1248,10 +1248,33 @@ public partial class Launcher : Node3D
     internal void LaunchedFrom(MenuExit exit)
     {
         ExitDestination = MenuReturnDestination.ForLaunch(exit);
-        _careerOrders = (exit as CareerSortieExit)?.Orders as UI.Boards.ComposedBoard;
+        _careerOrders = (exit switch { CareerSortieExit sortie => sortie.Orders, CareerGuestExit guest => guest.Orders, _ => null }) as UI.Boards.ComposedBoard;
         _careerLaunch = null;
         _legendsFlown = false;
         _careerRace = null;
+    }
+
+    // The career sortie's chart and orders for the launch of spec, null for any other flight. A menu sortie brings its own,
+    // a co-op guest the host's as it followed it. A --career-seed flight has no career, so a scratch gang's draft of the
+    // same contract stands in. Internal for the launch-return suite, which drives it on the live node.
+    internal UI.Boards.ComposedBoard? CareerOrders(SessionSpec spec)
+    {
+        if (!spec.World.Career || spec.World.Legends != null)
+        {
+            return null;
+        }
+
+        if (_careerOrders != null || spec.World.CareerSeed == null
+            || Session.Career.CareerSorties.ContractFor(spec) is not { } flown || flown.Contract.Job == Session.Career.JobType.AirRace)
+        {
+            return _careerOrders;
+        }
+
+        var scratch = new CareerFeature(ProcessMenu.ScratchCareers(), () => Flight.Weapons.StockLoadouts.Load(), () => 1,
+            () => Session.Career.CareerNations.Load(), () => Session.Career.CareerWeather.Load(), names: () => Session.Career.AceNames.Load());
+        scratch.Start("Seed Gang");
+        _careerOrders = UI.Menu.Original.CareerSortieBriefing.Orders(UI.Campaign.CareerSortieDraft.Open(scratch, _paths.Data, flown: flown.Contract));
+        return _careerOrders;
     }
 
     // The process's whole argv, Godot's own flags included. ⚠ Read /proc/self/cmdline on Linux:
@@ -1561,7 +1584,7 @@ public partial class Launcher : Node3D
     {
         // ⚠ Replace, never stack: a board left standing unreferenced holds the load gate closed for good.
         HideLoadScreen();
-        var board = Boards.LoadScreen(campaign, missionType, missionSeq, _net.TeamedLobbyFlight, briefing, CareerOrders());
+        var board = Boards.LoadScreen(campaign, missionType, missionSeq, _net.TeamedLobbyFlight, briefing, CareerOrders(_spec));
         _loadLayer = new CanvasLayer { Name = "load_board", Layer = Display.HudLayers.Board };
         _loadLayer.AddChild(board);
         AddChild(_loadLayer);
@@ -1737,7 +1760,7 @@ public partial class Launcher : Node3D
                 : null,
             InstantActionWrapup = _menuDriven ? snapshot => _pendingWrapup = snapshot : null,
             CareerSortieEnded = _menuDriven ? EndCareerSortie : null,
-            CareerOrders = CareerOrders(),
+            CareerOrders = CareerOrders(_spec),
 
             Music = _audio.Music,
         }, _menuDriven ? () => _pendingLobbyLanding = true : null));
@@ -2429,28 +2452,6 @@ public partial class Launcher : Node3D
         StepSortieSeed();
         BindMenuPads(System.Array.Empty<int[]>());
         BeginLaunch();
-    }
-
-    // The career sortie's chart and orders for the launch being built (G91), null for any other flight. A menu sortie brings
-    // its own; a --career-seed flight has no career, so a scratch gang's draft of the same contract stands in.
-    private UI.Boards.ComposedBoard? CareerOrders()
-    {
-        if (!_spec.World.Career || _spec.World.Legends != null)
-        {
-            return null;
-        }
-
-        if (_careerOrders != null || _spec.World.CareerSeed == null
-            || Session.Career.CareerSorties.ContractFor(_spec) is not { } flown || flown.Contract.Job == Session.Career.JobType.AirRace)
-        {
-            return _careerOrders;
-        }
-
-        var scratch = new CareerFeature(ProcessMenu.ScratchCareers(), () => Flight.Weapons.StockLoadouts.Load(), () => 1,
-            () => Session.Career.CareerNations.Load(), () => Session.Career.CareerWeather.Load(), names: () => Session.Career.AceNames.Load());
-        scratch.Start("Seed Gang");
-        _careerOrders = UI.Menu.Original.CareerSortieBriefing.Orders(UI.Campaign.CareerSortieDraft.Open(scratch, _paths.Data, flown: flown.Contract));
-        return _careerOrders;
     }
 
     // The menu's career feature, which keeps the open career across a flight.

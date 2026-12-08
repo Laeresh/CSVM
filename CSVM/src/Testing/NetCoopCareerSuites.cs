@@ -375,7 +375,7 @@ internal static class NetCoopCareerSuites
 
     [Suite("net-coop-legends",
         "a Legends act's CM01 flown in co-op by a host and one guest over a lossy loopback (phase 6 B14), with no career store "
-        + "on either end: the guest's door hears the host's mission and seats, and flies the host's pick among the gang's spares, "
+        + "on either end: the guest's door hears the host's mission and seats, loads and pauses on the host's mission sheets, and flies the host's pick among the gang's spares, "
         + "a Bloodhawk with its stored nose wear, while the host chases a copy of it; both ends fly the mission's wingman block "
         + "in the gang's second plane; the guest's damage and spent rounds reach the host as report words, the host's docking "
         + "win ends the mission with a row for the spare with no pilot, the guest raises no ending of its own, and the result "
@@ -474,6 +474,11 @@ internal static class NetCoopCareerSuites
                 }
             }
 
+            // The guest's act loads on the host's chart sheet, the launcher's campaign word. Each end pauses on the act
+            // mission's campaign sheet, the only Original sheet a Legends session builds.
+            ctx.Check(guestSpec.World.CampaignProfile != null && guestSpec.World.CampaignMissionSeq == hostSpec.World.CampaignMissionSeq
+                    && guestEnd.Session.Boards is { SheetCarriesObjectives: true } && hostEnd.Session.Boards is { SheetCarriesObjectives: true },
+                $"the guest's loading and pause screens are the host's mission {hostSpec.World.CampaignMissionSeq} sheets (guest {guestSpec.World.CampaignMissionSeq}, sheet {guestEnd.Session.Boards?.SheetCarriesObjectives} | {hostEnd.Session.Boards?.SheetCarriesObjectives})");
             Fly(SettleSteps, ends, doors);
             LegendsGuest(ctx, gang, seated, hostEnd, guestEnd, hostLegends, guestLegends, ends, doors);
         }
