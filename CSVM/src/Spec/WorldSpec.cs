@@ -274,6 +274,22 @@ public sealed record WorldSpec
     internal WorldSpec WithMission(string chapter, string mission) =>
         this with { Chapter = chapter, Mission = mission, ChapterGiven = true };
 
+    /// <summary>A copy pointed at a course's world: the generated world its chapter folder names
+    /// (<see cref="Mech3.GeneratedWorld.ParseCourseFolder"/>), else that chapter, on IA1 either way.</summary>
+    internal WorldSpec WithCourseWorld(string chapter) =>
+        Mech3.GeneratedWorld.ParseCourseFolder(chapter) is { } world
+            ? this with
+            {
+                Stage = $"generated:{world.Biome}{(world.Coast ? Mech3.GeneratedWorld.CoastSuffix : "")},{world.Seed}",
+                GeneratedSeed = world.Seed,
+                GeneratedCoast = world.Coast,
+                GeneratedBiome = world.Biome,
+                Chapter = Mech3.BiomeProfile.Named(world.Biome)!.Chapter,
+                Mission = "IA1",
+                ChapterGiven = true,
+            }
+            : WithMission(chapter, "IA1");
+
     /// <summary>A copy with <see cref="Zeppelins"/>/<see cref="Generators"/> ORed on, so an explicit
     /// CLI flag survives.</summary>
     internal WorldSpec WithCampaignZeppelins(bool hasZeppelins, bool hasGenerators) =>

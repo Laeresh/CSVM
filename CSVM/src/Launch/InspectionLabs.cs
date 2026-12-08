@@ -471,7 +471,7 @@ internal sealed class InspectionLabs
         if (!spec.Kind.Freecam || spec.World.EmptyStage)
             return;
         var target = CourseDraft.SaveTarget(OS.HasFeature("editor"), library.GameFolder != null);
-        _in.WorldRoot.AddChild(new CourseLab(spec.World.Chapter.ToUpperInvariant(), library, target, groundHit)
+        _in.WorldRoot.AddChild(new CourseLab((spec.Kind.CourseEdit?.Chapter ?? spec.World.Chapter).ToUpperInvariant(), library, target, groundHit)
         {
             StartOpen = spec.Kind.CourseEdit != null,
             StartCourse = spec.Kind.CourseEdit?.Name,
