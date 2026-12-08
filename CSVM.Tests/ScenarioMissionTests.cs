@@ -108,6 +108,7 @@ public class ScenarioMissionTests
 
         // The centre flies at its nearest ground candidate's height, and the generated start and enemies move with it.
         Assert.Equal(new Vector3(7200f, 400f, -2200f), spec.Centre);
+        Assert.Equal((7200d, -2200d), CSVM.UI.Menu.Original.ScenarioEditorScreen.Hub(scenario));
         var move = new Vector3(spec.Centre.X - plain.Centre.X, 0f, spec.Centre.Z - plain.Centre.Z);
         Assert.True((plain.PlayerStart + move).IsEqualApprox(spec.PlayerStart));
         Assert.Equal(plain.Enemies.Count, spec.Enemies.Count);
@@ -181,6 +182,9 @@ public class ScenarioMissionTests
         // A patrolling flight engages and turns back at its own ranges, else the defaults; a flight with no patrol is never leashed.
         Assert.Equal(new (float, float)[] { (2000f, 3000f), (2000f, 3000f), (0f, 0f), (2000f, 3000f), (1200f, 2500f) },
             spec.Enemies.Take(5).Select(e => (e.Engage, e.Leash)));
+
+        // Placed at its wave's entry, every plane rings its spawn: a reserve so placed does not fly in to the centre.
+        Assert.All(spec.Enemies.Take(5), e => Assert.True(e.AtEntry));
 
         // A preset's flights keep the generated behaviour: no ring.
         var preset = UniqueContracts.ScenarioOf(InstantAction.Presets[0]);
