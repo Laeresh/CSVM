@@ -1148,7 +1148,7 @@ write, with neither one's screen shell in it. `Open` opens a campaign over a `Ca
 `OpenGuest` opens a co-op guest's with no profile, on the host's mission and stock hangar, writing
 nothing and standing on the pick the network door kept, `GuestCoopFit` is its ammo pick as the wire carries it, and `GuestPickOf` each of its players' picks, a further player's from the field. The roster operations create, seat, delete and record the last-played player in the
 original's own words; the mission operations settle which `cm_sequence` entry the screens after the
-cabin are about, with its briefing, wingman flag, per-slot change-plane rules and story aircraft;
+cabin are about, with its briefing, wingman flag, per-slot change-plane rules, story aircraft and the planes its pilot may fly (`PilotMayFly`, any autogyro on mission 17, a remake-only rule);
 the writes save the loadout, planes, memento (refused unless held), an exported build and the
 mission exit, whose seat flies an owned mod plane as the mod's node (`ModSet`), a co-op host's too; a hangar word's build names its mod's row of `ModSet.Wire`. The co-op runs through it: `OfferCoop` is a host's word to its guests each frame (advert, hangar, board, debrief result), `CoopLaunchWaits` its wait on every guest's Ready, and `OpenCoopGuest`, `FollowCoopHost`, `StepGuestPlane` and `CoopGuestExit` a guest's campaign, pick and launch behind its host. It carries the host's `ChapterCinema` and `ClosingCinema`. Read `CampaignFlow.cs` next.
 

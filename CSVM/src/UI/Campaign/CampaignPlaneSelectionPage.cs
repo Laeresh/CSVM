@@ -118,6 +118,10 @@ public sealed class CampaignPlaneSelectionPage : CampaignPage
                 layout.Int(Section, key, "ItemHeight", (int)ItemHeight),
                 layout.Int(Section, key, "TotalDisplayed", ItemsDisplayed));
         }
+
+        // The seated pilot's list greys what the mission refuses (CampaignFeature.PilotMayFly).
+        _combos[0].Allowed = pick => Guest != null || pick < 0 || pick >= Roster.Count
+            || Flow.Feature.PilotMayFly(Roster[pick]);
     }
 
     /// <inheritdoc/>
@@ -314,7 +318,13 @@ public sealed class CampaignPlaneSelectionPage : CampaignPage
         }
 
         int slot = rows[row].Slot;
-        return Take(slot, _combos[slot].Next(dir));
+        int step = dir;
+        while (!_combos[slot].IsAllowed(_combos[slot].Next(step)) && Math.Abs(step) < _combos[slot].Entries.Count)
+        {
+            step += Math.Sign(dir);
+        }
+
+        return Take(slot, _combos[slot].Next(step));
     }
 
     /// <inheritdoc/>
@@ -458,7 +468,7 @@ public sealed class CampaignPlaneSelectionPage : CampaignPage
     // where message 10015 sits: refusing per movement would pop the dialog at every scrolled row.
     private bool Take(int slot, int pick)
     {
-        if (pick == _combos[slot].Selected)
+        if (pick == _combos[slot].Selected || !_combos[slot].IsAllowed(pick))
         {
             return false;
         }
