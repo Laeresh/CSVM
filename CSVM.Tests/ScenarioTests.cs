@@ -23,9 +23,9 @@ public class ScenarioTests
         },
         new[]
         {
-            new ScenarioFlight("Kestrel", 4, "Medusa", 1, SkillTier.Veteran, null),
-            new ScenarioFlight("Fury", 1, "Black Swan", 2, null, new AiSkillVector { DareDevil = 9, DeadEye = 0, Constitution = 5 }, true, "MSG_BSWAN_NAME"),
-            new ScenarioFlight("Devastator", 2, null, 3, SkillTier.Rookie, null, true),
+            new ScenarioFlight("Kestrel", 4, "Medusa", 1, SkillTier.Veteran, null, Ring: 500),
+            new ScenarioFlight("Fury", 1, "Black Swan", 2, null, new AiSkillVector { DareDevil = 9, DeadEye = 0, Constitution = 5 }, true, "MSG_BSWAN_NAME", Net: "gen_lane_2"),
+            new ScenarioFlight("Devastator", 2, null, 3, SkillTier.Rookie, null, true, Ring: 0),
         },
         ReserveTrigger.TimeElapsed, 90, new ScenarioZeppelin("military", (-7000, 900)),
         new[] { new ScenarioFlight("Peacemaker", 2, "British", 1, SkillTier.Ace, null) }, new ScenarioZeppelin(null, null),
@@ -79,6 +79,13 @@ public class ScenarioTests
         ("gangZeppelin: a duel has no zeppelin", o => o["job"] = "Duel"),
         ("allies.flights[0].wave: allies fly from the start, wave 1", o => o["allies"]!["flights"]![0]!["wave"] = 2),
         ("allies.flights[0].ace: an allied flight has no ace", o => o["allies"]!["flights"]![0]!["ace"] = true),
+
+        // #593: a hostile flight's patrol ring or world net.
+        ("enemies.flights[0].ring: a whole number from 0 to 5000 expected", o => Flight(o)["ring"] = 5001),
+        ("enemies.flights[0].ring: 0 for none, else at least 200 m", o => Flight(o)["ring"] = 100),
+        ("enemies.flights[0]: give one of ring and net", o => Flight(o)["net"] = "gen_lane_1"),
+        ("enemies.flights[1].net: text expected, number found", o => Flight(o, 1)["net"] = 3),
+        ("allies.flights[0]: an allied flight flies no patrol", o => o["allies"]!["flights"]![0]!["ring"] = 500),
 
         // B15: target ids, headings, heights and entry waves, and the marker kinds each job reads.
         ("markers[1].id: unknown target id \"hangar\"", o => Marker(o, 1)["id"] = "hangar"),

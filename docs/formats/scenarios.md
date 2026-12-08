@@ -158,8 +158,11 @@ loader cannot check the ground: the world is not built when a scenario loads.
 | `skill` | A tier: `Rookie`, `Regular`, `Veteran` or `Ace`. |
 | `stats` | The pilots' ratings instead of a tier: an object of any of `dareDevil`, `naturalTouch`, `sixthSense`, `deadEye`, `quickDraw`, `steadyHand`, `stunRecovery`, `talker`, `constitution`, each a whole number from 0 to 9. A rating left out is the airframe's own, as a roster's unset rating is ([ai-rosters.md](ai-rosters.md)). The ratings fly as written, with no difficulty shift; the career values the flight at the tier whose flown rating is nearest their mean. |
 | `ace` | `true` for a flight of an ace, or the ace's name, 1 to 60 characters. Absent or `false`, no ace. The flight's first plane is the ace and the rest fly with it; a sortie has one ace, the first flight's so marked, and it replaces the ace the career would roll. |
+| `ring` | `enemies` only. The radius in metres of the circle each plane patrols about its own spawn point: 0 for no patrol, else 200 to 5000. Absent, 800. |
+| `net` | `enemies` only. The name of a world net the flight patrols instead of its ring, as the world's site catalogue names it (a chapter's `ne0…` net, a generated world's `gen_lane_*` or `gen_base_*`). The reader takes any name; a world without that net flies the flight on its default ring and logs a warning. |
 
-A flight gives exactly one of `skill` and `stats`.
+A flight gives exactly one of `skill` and `stats`, and at most one of `ring` and `net`. The
+Instant Action presets convert with `ring` 0, so they fly as before.
 
 An allied flight flies as the career's support flight does, on the gang's side from the start,
 abreast behind the flight's start. It takes `wave` 1 and no `ace`; any other wave or an ace is

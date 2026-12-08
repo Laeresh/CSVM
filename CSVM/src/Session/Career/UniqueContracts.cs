@@ -188,7 +188,7 @@ public static class UniqueContracts
     {
         ArgumentNullException.ThrowIfNull(preset);
         var job = JobOf(preset);
-        var flights = preset.Waves.Select((w, k) => new ScenarioFlight(w.Aircraft, w.Count, w.Militia, k + 1, SkillOf(w.Skill), null)).ToList();
+        var flights = preset.Waves.Select((w, k) => new ScenarioFlight(w.Aircraft, w.Count, w.Militia, k + 1, SkillOf(w.Skill), null, Ring: 0)).ToList();
         return new Scenario(preset.Name, preset.Environment, null, job, string.Empty, ScenarioPlacement.Generated, null,
             new string?[Math.Min(preset.NumWingmen, MissionGenerator.MaxWingmen)], Array.Empty<ScenarioMarker>(), flights, ReserveTrigger.HalfFirstWaveDown, null,
             job == JobType.ZeppelinAssault ? new ScenarioZeppelin(null, null) : null, Array.Empty<ScenarioFlight>(), null, null);

@@ -159,6 +159,31 @@ public class ScenarioMissionTests
     }
 
     [Fact]
+    public void EachHostileFlight_PatrolsItsRing_OrTheWorldNetItNames_PastItsEntry()
+    {
+        var contract = new Contract(1, JobType.ClientDefence, EmployerKind.Militia, 3, 1000, 0, 5, 42, "C3");
+        var markers = new[] { new ScenarioMarker(ScenarioMarkerKind.Entry, 10500, -500), new ScenarioMarker(ScenarioMarkerKind.Entry, 500, 9500, Wave: 2) };
+        var scenario = new Scenario("Rings", "C3", null, JobType.ClientDefence, string.Empty, ScenarioPlacement.Here, null, Array.Empty<string?>(), markers,
+            new[]
+            {
+                new ScenarioFlight("Kestrel", 2, null, 1, SkillTier.Regular, null),
+                new ScenarioFlight("Fury", 1, null, 1, SkillTier.Regular, null, Ring: 0),
+                new ScenarioFlight("Fury", 1, null, 2, SkillTier.Regular, null, Net: "ne0001"),
+                new ScenarioFlight("Kestrel", 1, null, 2, SkillTier.Regular, null, Ring: 450),
+            },
+            ReserveTrigger.HalfFirstWaveDown, null, null, Array.Empty<ScenarioFlight>(), null, null);
+        var spec = MissionGenerator.Generate(contract, Catalogue(), 1, Tunes, scenario: scenario)!;
+
+        // An unset ring is the default; a named net keeps the default ring as its fallback where the world lacks that net.
+        Assert.Equal(new (string?, float)[] { (null, Scenario.DefaultRing), (null, Scenario.DefaultRing), (null, 0f), ("ne0001", Scenario.DefaultRing), (null, 450f) },
+            spec.Enemies.Take(5).Select(e => (e.Route, e.Ring)));
+
+        // A preset's flights keep the generated behaviour: no ring.
+        var preset = UniqueContracts.ScenarioOf(InstantAction.Presets[0]);
+        Assert.All(preset.Enemies, f => Assert.Equal(0, f.Ring));
+    }
+
+    [Fact]
     public void PlacedRoutes_AreTheWaypointsAndCheckpoints_EachAPrimaryInOrder()
     {
         // A patrol's waypoints come before its waves, and its first wave waits on their legs.
