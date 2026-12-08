@@ -699,6 +699,13 @@ public sealed partial class ScenarioEditorScreen : Control
     {
         _rebuildQueued = false;
         _restoreScroll = (int)_scroll.ScrollVertical;
+
+        // Before the sweep: the refusals label is one of _doc's children and outlives every page.
+        if (_refusals.GetParent() is { } held)
+        {
+            held.RemoveChild(_refusals);
+        }
+
         foreach (var parent in new Control[] { _doc, _plaques, _tools })
         {
             foreach (var child in parent.GetChildren())
@@ -706,11 +713,6 @@ public sealed partial class ScenarioEditorScreen : Control
                 parent.RemoveChild(child);
                 child.QueueFree();
             }
-        }
-
-        if (_refusals.GetParent() is { } held)
-        {
-            held.RemoveChild(_refusals);
         }
 
         _save = _fly = null;
