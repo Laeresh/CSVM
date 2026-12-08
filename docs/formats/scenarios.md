@@ -57,6 +57,7 @@ One JSON object, UTF-8, `format: 1`. Keys are spelt with case as below.
     ],
     "laterWavesJoinWhen": "TimeElapsed",
     "delaySeconds": 90,
+    "waves": [{ "wave": 2, "joinWhen": "WaveHalfDown", "afterWave": 1 }],
     "zeppelin": { "type": "military", "at": { "x": -7000, "z": 900 } }
   },
   "allies": { "flights": [], "zeppelin": null },
@@ -122,7 +123,7 @@ marker is read only with `placement` `here`; the career's generator places whate
 | `id` | The ground target's id, one of `SiteCatalogue.TargetIds`: `supply_dump`, `flak_battery`. Absent, `supply_dump`. A strike's placed targets need one that is not `flak_battery`. |
 | `heading` | The compass heading flown from the start, a whole number from 0 to 359: 0 is north (-z), 90 east (+x), as the cockpit compass reads. Absent, nosed at the area's centre. |
 | `height` | The altitude in metres over the world's zero, a whole number from 50 to 5000. Absent, the flying height of the nearest route point the career knows on that world. A generated world lifts it to clear its ground; a chapter's world flies it as written, so a low height under a hill puts the plane in the hill. |
-| `wave` | The enemy wave the entry brings in, 1 to 4, a wave some enemy flight flies (1 or 2 with no flight). Absent, 1. |
+| `wave` | The enemy wave the entry brings in, 1 to 20, a wave some enemy flight flies (1 or 2 with no flight). Absent, 1. |
 
 A marker kind the job does not read, a second `start` or `drop`, and a second `entry` for one wave
 are refused by name. These keys are part of `format: 1`: no scenario had shipped before they came,
@@ -142,10 +143,26 @@ loader cannot check the ground: the world is not built when a scenario loads.
 
 | Key | Rule |
 |---|---|
-| `flights` | A list of at most 16 flights: [a flight](#a-flight). |
+| `flights` | A list of at most 32 flights: [a flight](#a-flight). |
 | `zeppelin` | A zeppelin on that side, [a zeppelin](#a-zeppelin), or `null` for none. The enemy's is the hull of a `ZeppelinAssault` or a `CargoRaid`. The allied one is the world's client hull: a `ClientDefence`'s or an `Escort`'s own, else held on the gang's side where that hull is neither the enemy's nor the gang's. |
-| `laterWavesJoinWhen` | `enemies` only. What releases waves 2 to 4: `HalfFirstWaveDown` (the default), `TimeElapsed`, `FirstTargetDestroyed` or `Alert`. Each later wave joins on it counted from the wave before: the delay from that wave's join, half of that wave down, or a target or alert after its join. Past wave 2 that wave all down also releases it on every trigger. `Alert` is refused on any job but `Smuggling` and `FirstTargetDestroyed` on any but `Strike`, and a later wave with no wave-1 flight is refused. |
+| `laterWavesJoinWhen` | `enemies` only. What releases each later wave with no trigger of its own in `waves`: `HalfFirstWaveDown` (the default), `TimeElapsed`, `FirstTargetDestroyed` or `Alert`. Such a wave waits for the wave before to join, then joins on it counted from that wave: the delay from that wave's join, half of that wave down, or a target or alert after its join. Past wave 2 that wave all down also releases it on every trigger. `Alert` is refused on any job but `Smuggling` and `FirstTargetDestroyed` on any but `Strike` while some later wave uses it, and a later wave with no wave-1 flight is refused. |
 | `delaySeconds` | `enemies` only. Required with `TimeElapsed` and refused with any other trigger: a whole number of seconds from 0 to 3600. |
+| `waves` | `enemies` only. A list of at most 19 [wave triggers](#a-wave-trigger), each a later wave's own in place of `laterWavesJoinWhen`. Absent, none: every later wave joins on `laterWavesJoinWhen`. |
+
+### A wave trigger
+
+A later wave with its own trigger counts from the mission start, not from the wave before. Waves
+whose triggers come true on the same step join together, in any order.
+
+| Key | Rule |
+|---|---|
+| `wave` | Required, a whole number from 2 to 20, a wave some enemy flight flies. One trigger a wave. |
+| `joinWhen` | Required: `MissionStart`, `TimeElapsed` (a delay after the start), `WaveHalfDown` or `WaveAllDown` (of the wave `afterWave` names, once that wave has joined), `FirstTargetDestroyed` or `Alert`. The last two are refused on the jobs `laterWavesJoinWhen` refuses them on. |
+| `delaySeconds` | Required with `TimeElapsed` and refused with any other: a whole number of seconds from 0 to 3600. |
+| `afterWave` | Required with `WaveHalfDown` and `WaveAllDown` and refused with any other: a whole number from 1 to 20, a wave some enemy flight flies. |
+
+Waves that wait on each other, through `afterWave` or through a wave with no trigger of its own
+waiting on the wave before, are refused: none of them would ever join.
 
 ### A flight
 
@@ -153,7 +170,7 @@ loader cannot check the ground: the world is not built when a scenario loads.
 |---|---|
 | `plane` | Required, a stock plane's name. |
 | `count` | Required, a whole number from 1 to 8. |
-| `wave` | Required, a whole number from 1 to 4. Wave 1 flies from the start. |
+| `wave` | Required, a whole number from 1 to 20. Wave 1 flies from the start. |
 | `militia` | One of the thirteen Instant Action militias (`Black Hat`, `Black Swan`, `Blake Aviation`, `British`, `Fortune Hunter`, `Hollywood Knight`, `Hughes Aviation`, `Medusa`, `Russian`, `Sacred Trust`, `German`, `Studio Security`, `Broadway Bomber`), or `null` for none. The plane must be one the militia flies, as the setup screen's aircraft mask allows ([instant-action.md](instant-action.md), "Militias and aircraft"). |
 | `skill` | A tier: `Rookie`, `Regular`, `Veteran` or `Ace`. |
 | `stats` | The pilots' ratings instead of a tier: an object of any of `dareDevil`, `naturalTouch`, `sixthSense`, `deadEye`, `quickDraw`, `steadyHand`, `stunRecovery`, `talker`, `constitution`, each a whole number from 0 to 9. A rating left out is the airframe's own, as a roster's unset rating is ([ai-rosters.md](ai-rosters.md)). The ratings fly as written, with no difficulty shift; the career values the flight at the tier whose flown rating is nearest their mean. |

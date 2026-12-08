@@ -373,6 +373,50 @@ internal static class CareerSuites
         ctx.Check(before == after, $"the test flight writes no career or profile file ({(before == after ? "unchanged" : after)})");
     }
 
+    [Suite("career-scenario-waves",
+        "a scenario's own wave triggers on a C3 strike test flight: waves 2 and 3 join at the mission start on the same step while "
+        + "wave 4, set to join once wave 3 is all down, waits through wave 2's downing and joins once wave 3 is down")]
+    internal static void CareerScenarioWaves(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        var markers = new[] { new ScenarioMarker(ScenarioMarkerKind.Start, -1000, -1000), new ScenarioMarker(ScenarioMarkerKind.Target, -5000, -4686) };
+        var scenario = new Scenario("Waves", Hawaii, null, JobType.Strike, string.Empty, ScenarioPlacement.Here, null, Array.Empty<string?>(), markers,
+            Enumerable.Range(1, 4).Select(w => new ScenarioFlight("Kestrel", 1, null, w, SkillTier.Regular, null)).ToArray(),
+            ReserveTrigger.FirstTargetDestroyed, null, null, Array.Empty<ScenarioFlight>(), null, null,
+            new[] { new ScenarioWave(2, WaveJoinWhen.MissionStart), new ScenarioWave(3, WaveJoinWhen.MissionStart), new ScenarioWave(4, WaveJoinWhen.WaveAllDown, AfterWave: 3) });
+        var cli = SessionSpec.Parse(new[] { "--det", "--mute", "--no-pads" });
+        if (ScenarioTestFlight.SpecOf(cli, scenario, new[] { "Warhawk" }, StockLoadouts.Load(), out string? refusal) is not { } spec)
+        {
+            ctx.Check(false, $"the test flight's spec builds ({refusal})");
+            return;
+        }
+
+        FlyTestFlight(ctx, spec, (session, career) =>
+        {
+            PastTheLaunch(session);
+            List<FlightController> Wave(int wave) => career.Opposition.Enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve && e.Flight.Stage == wave - 2).Select(e => e.Aircraft).ToList();
+            string States() => string.Join(", ", Enumerable.Range(2, 3).Select(w => $"wave {w} {(Wave(w).All(a => a.InPlay) ? "flying" : Wave(w).All(a => a.Inert) ? "waiting" : "mixed")}"));
+            career.Step(GameClock.FixedDt);
+            ctx.Check(Wave(2).All(a => a.InPlay) && Wave(3).All(a => a.InPlay) && Wave(4).All(a => a.Inert), $"the first step: {States()}");
+
+            void Down(int wave)
+            {
+                foreach (var plane in Wave(wave))
+                {
+                    plane.DebugForceCrash();
+                }
+
+                career.Step(GameClock.FixedDt);
+                career.Step(GameClock.FixedDt);
+            }
+
+            Down(2);
+            ctx.Check(Wave(4).All(a => a.Inert), $"wave 2 down, wave 4 waits on wave 3: {States()}");
+            Down(3);
+            ctx.Check(Wave(4).All(a => a.InPlay), $"wave 3 down, wave 4 joins: {States()}");
+        });
+    }
+
     [Suite("career-scenario-leash",
         "a scenario's ringed wave 1 flight on C3 at the default engage range and leash. The gang held 2500 m off its ring leaves it asleep; 1500 m off "
         + "wakes it. Dragged 3300 m off its ring with the gang beside it, it disengages and steers its ring, and 30 s on it has flown back inside its leash past the gang without waking. Met 4000 m out it engages "

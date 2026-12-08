@@ -432,12 +432,25 @@ public sealed partial class ScenarioEditorScreen : Control
         _ => "an alert is raised",
     };
 
+    private static string JoinName(WaveJoinWhen when) => when switch
+    {
+        WaveJoinWhen.MissionStart => "the mission starts",
+        WaveJoinWhen.TimeElapsed => "a delay after the start",
+        WaveJoinWhen.WaveHalfDown => "half a wave is down",
+        WaveJoinWhen.WaveAllDown => "a wave is all down",
+        WaveJoinWhen.FirstTargetDestroyed => "a target is destroyed",
+        _ => "an alert is raised",
+    };
+
     // A loader's reason in the sheet's words: its field path as the sheet names that field, its trigger names spelt out.
     private static string Plain(string reason)
     {
         int colon = reason.IndexOf(": ", StringComparison.Ordinal);
-        string what = Enum.GetValues<ReserveTrigger>().Aggregate(colon < 0 ? reason : reason[(colon + 2)..],
-            (text, t) => text.Replace(t.ToString(), $"\"{TriggerName(t)}\"", StringComparison.Ordinal));
+        // The two trigger sets share names, so a wave trigger's reason takes the wave's wording.
+        string what = colon < 0 ? reason : reason[(colon + 2)..];
+        what = reason.StartsWith("enemies.waves", StringComparison.Ordinal)
+            ? Enum.GetValues<WaveJoinWhen>().Aggregate(what, (text, t) => text.Replace(t.ToString(), $"\"{JoinName(t)}\"", StringComparison.Ordinal))
+            : Enum.GetValues<ReserveTrigger>().Aggregate(what, (text, t) => text.Replace(t.ToString(), $"\"{TriggerName(t)}\"", StringComparison.Ordinal));
         what = Scenario.Jobs.Aggregate(what, (text, j) => text.Replace($"a {j} reads", $"a {CareerBriefing.Title(j).ToLowerInvariant()} reads", StringComparison.Ordinal));
         return colon < 0 ? what : $"{Field(reason[..colon])}: {what}";
     }
@@ -477,6 +490,7 @@ public sealed partial class ScenarioEditorScreen : Control
             "enemies" or "enemies.flights" => "Hostile",
             "enemies.laterWavesJoinWhen" => "Later waves",
             "enemies.delaySeconds" => "Delay",
+            _ when path.StartsWith("enemies.waves", StringComparison.Ordinal) => "Wave triggers",
             "allies" or "allies.flights" => "Friendly",
             "gangZeppelin" => "Gang zeppelin",
             _ when path.StartsWith("enemies.zeppelin", StringComparison.Ordinal) => "Hostile zeppelin",
@@ -1090,6 +1104,7 @@ public sealed partial class ScenarioEditorScreen : Control
         }
 
         _doc.AddChild(trigger);
+        WaveTriggers();
 
         _doc.AddChild(Heading("Gang", Many(1 + _s.WingmanSeats.Count, "seat")));
         var any = Planes(null).Prepend("player's pick").ToList();
@@ -1327,9 +1342,49 @@ public sealed partial class ScenarioEditorScreen : Control
         }
     }
 
+    // Each later wave's own trigger, or the later waves' above. A half- or all-down names the wave it counts.
+    private void WaveTriggers()
+    {
+        var flown = _s.Enemies.Select(f => f.Wave).Distinct().Order().ToList();
+        var joins = Enum.GetValues<WaveJoinWhen>();
+        var choices = joins.Select(JoinName).Prepend("as later waves").ToList();
+        foreach (int wave in flown.Where(w => w > 1))
+        {
+            var own = _s.Waves?.FirstOrDefault(v => v.Wave == wave);
+            var others = flown.Where(w => w != wave).ToList();
+            var row = Row(Text($"Wave {wave} joins when"), Pick(choices, own == null ? 0 : 1 + Array.IndexOf(joins, own.JoinWhen), i => SetWave(wave, i == 0 ? null : joins[i - 1] switch
+            {
+                WaveJoinWhen.TimeElapsed => new ScenarioWave(wave, joins[i - 1], own?.DelaySeconds ?? 90),
+                WaveJoinWhen.WaveHalfDown or WaveJoinWhen.WaveAllDown => new ScenarioWave(wave, joins[i - 1], AfterWave: own?.AfterWave ?? flown[flown.IndexOf(wave) - 1]),
+                var start => new ScenarioWave(wave, start),
+            }, true)));
+            if (own?.DelaySeconds is { } delay)
+            {
+                row.AddChild(Spin(0, Scenario.MaxDelaySeconds, delay, v => SetWave(wave, own with { DelaySeconds = v }, false)));
+                row.AddChild(Text("s"));
+            }
+
+            if (own?.AfterWave is { } after)
+            {
+                row.AddChild(Pick(others.Select(w => $"of wave {w}").ToList(), others.IndexOf(after), i => SetWave(wave, own with { AfterWave = others[i] }, true)));
+            }
+
+            _doc.AddChild(row);
+        }
+    }
+
+    private void SetWave(int wave, ScenarioWave? join, bool rebuild)
+    {
+        var rest = (_s.Waves ?? Array.Empty<ScenarioWave>()).Where(w => w.Wave != wave);
+        Set(_s with { Waves = (join == null ? rest : rest.Append(join)).OrderBy(w => w.Wave).ToList() }, rebuild);
+    }
+
     private void Set(Scenario s, bool rebuild)
     {
-        _s = s;
+        // A wave's own trigger leaves with the last flight of its wave or of the wave it counts, as its row does.
+        var flown = s.Enemies.Select(f => f.Wave).ToHashSet();
+        var waves = s.Waves?.Where(w => flown.Contains(w.Wave) && (w.AfterWave is not { } a || flown.Contains(a))).ToList();
+        _s = s with { Waves = waves is { Count: > 0 } ? waves : null };
         Changed(rebuild);
     }
 

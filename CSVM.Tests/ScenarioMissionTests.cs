@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Modes;
@@ -255,6 +256,12 @@ public class ScenarioMissionTests
         var scenario = new Scenario("Gap", "C3", null, JobType.Patrol, string.Empty, ScenarioPlacement.Generated, null, Array.Empty<string?>(), Array.Empty<ScenarioMarker>(),
             flights, ReserveTrigger.HalfFirstWaveDown, null, null, Array.Empty<ScenarioFlight>(), null, null);
         Assert.Equal(new[] { (EnemyWave.Initial, 0), (EnemyWave.Initial, 0), (EnemyWave.Reserve, 0), (EnemyWave.Reserve, 1) }, ScenarioMission.Flights(scenario, Tunes).Select(f => (f.Wave, f.Stage)));
+
+        // A wave's own trigger lands on its stage, its counted wave as a stage too. A wave with none, as in an old file, keeps the scenario's.
+        var contract = new Contract(1, JobType.Patrol, EmployerKind.Militia, 3, 1000, 0, 5, 42, "C3");
+        Assert.Empty(MissionGenerator.Generate(contract, Catalogue(), 1, Tunes, AceNames.None, scenario: scenario)!.StageJoins);
+        var own = scenario with { Waves = new[] { new ScenarioWave(4, WaveJoinWhen.WaveAllDown, AfterWave: 2) } };
+        Assert.Equal(new StageJoin?[] { null, new(WaveJoinWhen.WaveAllDown, 0, 0) }, MissionGenerator.Generate(contract, Catalogue(), 1, Tunes, AceNames.None, scenario: own)!.StageJoins);
     }
 
     [Fact]
@@ -309,34 +316,68 @@ public class ScenarioMissionTests
         var stage0 = new[] { Plane(EnemyWave.Reserve), Plane(EnemyWave.Reserve) };
         var all = wave1.Concat(stage0).Append(Plane(EnemyWave.Reserve, 1)).ToList();
         (EnemyFlight, bool)[] Downs(int first, int reserve) => all.Select((f, i) => (f, i < 2 ? i < first : i < 2 + reserve)).ToArray();
+        var none = new Dictionary<int, (float, int, int)>();
+        Dictionary<int, (float, int, int)> Joined(float at, int targets, int alerts) => new() { [0] = (at, targets, alerts) };
         var spec = MissionGenerator.Generate(new Contract(1, JobType.Patrol, EmployerKind.Militia, 3, 1000, 0, 5, 42, "C3"), Catalogue(), 1, Tunes)!;
 
         // Timed: stage 0 at the delay from the start, stage 1 at the delay from stage 0's join or with stage 0 all down.
         var timed = spec with { ReserveTrigger = ReserveTrigger.TimeElapsed, ReserveDelaySeconds = 60 };
-        Assert.False(CareerSorties.StageDue(timed, 0, Downs(0, 0), default, 59f, 0, 0));
-        Assert.True(CareerSorties.StageDue(timed, 0, Downs(0, 0), default, 60f, 0, 0));
-        Assert.False(CareerSorties.StageDue(timed, 1, Downs(2, 0), (60f, 0, 0), 119f, 0, 0));
-        Assert.True(CareerSorties.StageDue(timed, 1, Downs(2, 0), (60f, 0, 0), 120f, 0, 0));
-        Assert.True(CareerSorties.StageDue(timed, 1, Downs(0, 2), (60f, 0, 0), 61f, 0, 0));
+        Assert.False(CareerSorties.StageDue(timed, 0, Downs(0, 0), none, 59f, 0, 0));
+        Assert.True(CareerSorties.StageDue(timed, 0, Downs(0, 0), none, 60f, 0, 0));
+        Assert.False(CareerSorties.StageDue(timed, 1, Downs(2, 0), Joined(60f, 0, 0), 119f, 0, 0));
+        Assert.True(CareerSorties.StageDue(timed, 1, Downs(2, 0), Joined(60f, 0, 0), 120f, 0, 0));
+        Assert.True(CareerSorties.StageDue(timed, 1, Downs(0, 2), Joined(60f, 0, 0), 61f, 0, 0));
 
         // Half down: stage 1 counts stage 0's planes, not the first wave's.
         var half = spec with { ReserveTrigger = ReserveTrigger.HalfFirstWaveDown };
-        Assert.True(CareerSorties.StageDue(half, 0, Downs(1, 0), default, 0f, 0, 0));
-        Assert.False(CareerSorties.StageDue(half, 1, Downs(2, 0), (10f, 0, 0), 20f, 0, 0));
-        Assert.True(CareerSorties.StageDue(half, 1, Downs(2, 1), (10f, 0, 0), 20f, 0, 0));
+        Assert.True(CareerSorties.StageDue(half, 0, Downs(1, 0), none, 0f, 0, 0));
+        Assert.False(CareerSorties.StageDue(half, 1, Downs(2, 0), Joined(10f, 0, 0), 20f, 0, 0));
+        Assert.True(CareerSorties.StageDue(half, 1, Downs(2, 1), Joined(10f, 0, 0), 20f, 0, 0));
 
         // A target or an alert counts only when it comes after the stage before joined.
         var strike = spec with { ReserveTrigger = ReserveTrigger.FirstTargetDestroyed };
-        Assert.False(CareerSorties.StageDue(strike, 1, Downs(2, 1), (10f, 1, 0), 20f, 1, 0));
-        Assert.True(CareerSorties.StageDue(strike, 1, Downs(0, 0), (10f, 1, 0), 20f, 2, 0));
+        Assert.False(CareerSorties.StageDue(strike, 1, Downs(2, 1), Joined(10f, 1, 0), 20f, 1, 0));
+        Assert.True(CareerSorties.StageDue(strike, 1, Downs(0, 0), Joined(10f, 1, 0), 20f, 2, 0));
         var smuggling = spec with { ReserveTrigger = ReserveTrigger.Alert };
-        Assert.False(CareerSorties.StageDue(smuggling, 1, Downs(2, 1), (10f, 0, 1), 20f, 0, 1));
-        Assert.True(CareerSorties.StageDue(smuggling, 1, Downs(0, 0), (10f, 0, 1), 20f, 0, 2));
+        Assert.False(CareerSorties.StageDue(smuggling, 1, Downs(2, 1), Joined(10f, 0, 1), 20f, 0, 1));
+        Assert.True(CareerSorties.StageDue(smuggling, 1, Downs(0, 0), Joined(10f, 0, 1), 20f, 0, 2));
 
         // Past stage 0 the stage before all down releases on every trigger; stage 0 keeps the old rule.
-        Assert.All(new[] { strike, smuggling, half, timed }, m => Assert.True(CareerSorties.StageDue(m, 1, Downs(0, 2), (10f, 1, 1), 11f, 1, 1)));
-        Assert.False(CareerSorties.StageDue(strike, 0, Downs(2, 0), default, 1f, 0, 0));
-        Assert.False(CareerSorties.StageDue(smuggling, 0, Downs(2, 0), default, 1f, 0, 0));
+        Assert.All(new[] { strike, smuggling, half, timed }, m => Assert.True(CareerSorties.StageDue(m, 1, Downs(0, 2), Joined(10f, 1, 1), 11f, 1, 1)));
+        Assert.False(CareerSorties.StageDue(strike, 0, Downs(2, 0), none, 1f, 0, 0));
+        Assert.False(CareerSorties.StageDue(smuggling, 0, Downs(2, 0), none, 1f, 0, 0));
+
+        // A stage waits for the one before to have joined.
+        Assert.False(CareerSorties.StageDue(timed, 1, Downs(2, 2), none, 1000f, 0, 0));
+    }
+
+    [Fact]
+    public void AWaveWithItsOwnTrigger_CountsFromTheStart_AndWaitsOnlyForTheWaveItNames()
+    {
+        EnemyFlight Plane(EnemyWave wave, int stage = 0) => new(0, SkillTier.Regular, Vector3.Zero, 0f, null, wave, 0, Stage: stage);
+        var all = new[] { Plane(EnemyWave.Initial), Plane(EnemyWave.Reserve), Plane(EnemyWave.Reserve, 1), Plane(EnemyWave.Reserve, 2) };
+        (EnemyFlight, bool)[] Downs(params int[] down) => all.Select((f, i) => (f, down.Contains(i))).ToArray();
+        var none = new Dictionary<int, (float, int, int)>();
+        var spec = MissionGenerator.Generate(new Contract(1, JobType.Patrol, EmployerKind.Militia, 3, 1000, 0, 5, 42, "C3"), Catalogue(), 1, Tunes)! with
+        {
+            ReserveTrigger = ReserveTrigger.HalfFirstWaveDown,
+            StageJoins = new StageJoin?[] { new(WaveJoinWhen.MissionStart), new(WaveJoinWhen.MissionStart), new(WaveJoinWhen.WaveAllDown, AfterStage: 1) },
+        };
+
+        // Two waves at the mission start are due on the first step together; the one after wave 3 waits for it to join and fall.
+        Assert.True(CareerSorties.StageDue(spec, 0, Downs(), none, 0f, 0, 0));
+        Assert.True(CareerSorties.StageDue(spec, 1, Downs(), none, 0f, 0, 0));
+        Assert.False(CareerSorties.StageDue(spec, 2, Downs(0, 1), none, 500f, 0, 0));
+        var joined = new Dictionary<int, (float, int, int)> { [0] = (0f, 0, 0), [1] = (0f, 0, 0) };
+        Assert.False(CareerSorties.StageDue(spec, 2, Downs(0, 1), joined, 500f, 0, 0));
+        Assert.True(CareerSorties.StageDue(spec, 2, Downs(2), joined, 500f, 0, 0));
+
+        // A timed wave counts from the start, not from any wave's join; a half-down counts the first wave as stage -1.
+        var timed = spec with { StageJoins = new StageJoin?[] { null, new(WaveJoinWhen.TimeElapsed, 30), new(WaveJoinWhen.WaveHalfDown) } };
+        Assert.False(CareerSorties.StageDue(timed, 1, Downs(), none, 29f, 0, 0));
+        Assert.True(CareerSorties.StageDue(timed, 1, Downs(), none, 30f, 0, 0));
+        Assert.True(CareerSorties.StageDue(timed, 2, Downs(0), none, 1f, 0, 0));
+        Assert.False(CareerSorties.StageDue(timed, 0, Downs(), none, 1f, 0, 0));
     }
 
     [Fact]

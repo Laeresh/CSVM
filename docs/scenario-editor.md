@@ -68,9 +68,12 @@ action), or a world net by its chart label (**N1**, **N2**, ...). With the pick 
 (how far from its patrol it chases before it turns back, 3000 m unless changed).
 **+ Flight** adds a flight and **X** beside its line removes it.
 
-**4. Waves.** Wave 1 is in the air at the start. Waves 2 to 4 wait, and **Later waves join when**
+**4. Waves.** Wave 1 is in the air at the start. Waves 2 to 20 wait, and **Later waves join when**
 sets what brings each one in: a delay, a target destroyed, half the wave before down, or an alert.
-Each later wave counts from the wave before it, and always joins once that wave is all down.
+Such a wave counts from the wave before it, and always joins once that wave is all down.
+Each later wave has its own **Wave N joins when** row: **as later waves** follows the row above, or
+pick the mission start, a delay after the start, half or all of a named wave down, a target
+destroyed, or an alert. Waves whose triggers come true together join together.
 
 **5. Zeppelins.** **Zeppelin aloft** puts an enemy hull in the air. The friendly side can have one
 too, and the gang's own zeppelin can be present.
