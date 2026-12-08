@@ -5,7 +5,7 @@ namespace CSVM.Flight.Modes;
 
 /// <summary>
 /// The idle motion of a course gate, a pure function of the gate and the sim time in seconds. A balloon
-/// ring bobs, drifts sideways in its own plane and rolls about its axis, the ring and its balloons as one
+/// ring bobs, drifts sideways in its own plane and rolls about its axis, the ring and its zeppelin as one
 /// body. A pylon or tower gate stands still, and its ripple is drawn only. The drawn ring and its scoring polygon
 /// both stand at <c>Rest(gate) * Offset(gate, seconds)</c>, so they cannot part. Each gate takes its
 /// phases from a hash of its id, so rings do not move in lockstep. The amplitudes are remake-only

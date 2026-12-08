@@ -1027,7 +1027,7 @@ digests pool, sequence and start but not the name, title, planes or ids; `ScoreS
 bests, so a retitle or a new plane list keeps them. Read `CourseLibrary` for where the files live.
 
 ## src/Flight/Modes/CourseAperture.cs
-A course gate's scoring aperture, engine-free: a pylon or tower gate's rectangle between its posts from the
+A course gate's scoring aperture, engine-free: a pylon or tower gate's rectangle between its course pylons or towers from the
 ground to their tops, or a balloon ring's 32-gon of its diameter, vertical and facing the gate's
 forward. `CrossedBy(from, to, direction, motion, out t)` counts a segment only when it travels the
 way the sequence entry names; `StuntGate.CrossedBy`, which Danger Zones keep calling, counts either

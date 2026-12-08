@@ -899,10 +899,9 @@ public sealed partial class CourseLab : Node
         _selected!.Visible = gate != null;
         if (gate != null)
         {
-            bool pylons = !gate.IsRing;
             _selectedTitle!.Text = $"SELECTED  {gate.Id}, {KindName(gate.Kind)}";
-            _pylonRows!.Visible = pylons;
-            _ringRows!.Visible = !pylons;
+            _pylonRows!.Visible = !gate.IsRing;
+            _ringRows!.Visible = gate.IsRing;
             _syncing = true;
             Show("pylon_width", gate.Width);
             Show("pylon_height", gate.Height);

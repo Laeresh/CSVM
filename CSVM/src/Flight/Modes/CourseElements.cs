@@ -12,9 +12,8 @@ public enum CourseElement
 }
 
 /// <summary>One touch of a course gate's element. Gate is the pool index into <see cref="Course.Gates"/>.
-/// Point is the world point of the
-/// element's surface nearest the plane. PylonHeight is that point's height above a course pylon's
-/// base, and 0 for any other element. TimeAdded is false before the first entry and on the finishing step.</summary>
+/// Point is the world point of the element's surface nearest the plane. PylonHeight is that point's
+/// height above a course pylon's base, and 0 for any other element. TimeAdded is false before the first entry and on the finishing step.</summary>
 public readonly record struct CourseTouch(
     int Gate, CourseElement Element, Vector3 Point, float PylonHeight, bool TimeAdded);
 

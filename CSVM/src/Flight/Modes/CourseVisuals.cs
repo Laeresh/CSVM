@@ -339,7 +339,7 @@ public sealed partial class CourseVisuals : Node3D
 
     /// <summary>Cuts pool gate <paramref name="gate"/>'s course pylon <paramref name="element"/> at
     /// <paramref name="heightM"/> above its base, at <paramref name="seconds"/> of sim time. Any other
-    /// element, a rim or a balloon, and a gate the course does not hold cut nothing. Visual only.</summary>
+    /// element, a rim, and a gate the course does not hold cut nothing. Visual only.</summary>
     public void Cut(int gate, CourseElement element, float heightM, double seconds)
     {
         if (element is CourseElement.LeftCoursePylon or CourseElement.RightCoursePylon
@@ -397,12 +397,12 @@ public sealed partial class CourseVisuals : Node3D
     // boxes, so either side draws front faces.
     private static Mesh CrossMesh(CourseGate gate)
     {
-        bool pylons = !gate.IsRing;
-        float bar = CrossBarShare * (pylons ? Mathf.Min(gate.Width, gate.Height) : gate.Diameter);
-        float tilt = pylons ? Mathf.Atan2(gate.Height, gate.Width) : Mathf.Pi / 4f;
+        bool rectangle = !gate.IsRing;
+        float bar = CrossBarShare * (rectangle ? Mathf.Min(gate.Width, gate.Height) : gate.Diameter);
+        float tilt = rectangle ? Mathf.Atan2(gate.Height, gate.Width) : Mathf.Pi / 4f;
         var (sin, cos) = Mathf.SinCos(tilt);
         // The longest tilted bar whose corners stay inside the rectangle, or the ring's diameter less its width.
-        float length = pylons
+        float length = rectangle
             ? Mathf.Min((gate.Width - (bar * sin)) / cos, (gate.Height - (bar * cos)) / sin)
             : gate.Diameter - bar;
         var box = new BoxMesh { Size = new Vector3(length, bar, CrossDepthM) };
@@ -473,8 +473,8 @@ public sealed partial class CourseVisuals : Node3D
         return pylons;
     }
 
-    // The zep ring model's parts at the gate's diameter, the rim turned up into the gate's plane as
-    // the torus it replaces was. Every part but the rim is the zeppelin's collider.
+    // The zep ring model's parts at the gate's diameter, the rim turned up from its flat XZ frame into
+    // the gate's plane. Every part but the rim is the zeppelin's collider.
     private static void AddRing(Node3D node, CourseGate gate, Dictionary<string, ShaderMaterial> materials, bool solid)
     {
         var faces = new List<Vector3>();

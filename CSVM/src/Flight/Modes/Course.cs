@@ -32,15 +32,15 @@ public enum GateDirection
 public readonly record struct SequenceEntry(string GateId, GateDirection Direction);
 
 /// <summary>One gate of a course's gate pool, in absolute world coordinates. A pylon or tower gate's
-/// <see cref="Position"/> is its base midway between its posts. A ring's is its centre, so its Y is
+/// <see cref="Position"/> is its base midway between its course pylons or towers. A ring's is its centre, so its Y is
 /// the ring's height. <see cref="Heading"/> is yaw in degrees, as <see cref="SpawnPoint"/> has it.
 /// A pylon or tower gate sizes by <see cref="Width"/> and <see cref="Height"/>, a ring by
 /// <see cref="Diameter"/>, and an unused size is 0.</summary>
 public sealed record CourseGate(
     string Id, CourseGateKind Kind, Vector3 Position, float Heading, float Width, float Height, float Diameter)
 {
-    /// <summary>Whether the gate is a ring, sized by <see cref="Diameter"/>; every other kind is two
-    /// posts on the ground, sized by <see cref="Width"/> and <see cref="Height"/>.</summary>
+    /// <summary>Whether the gate is a ring, sized by <see cref="Diameter"/>; every other kind stands
+    /// on the ground, sized by <see cref="Width"/> and <see cref="Height"/>.</summary>
     public bool IsRing => Kind == CourseGateKind.BalloonRing;
 
     /// <summary>The horizontal way a <see cref="GateDirection.Forward"/> crossing travels.</summary>
