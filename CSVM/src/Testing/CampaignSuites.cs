@@ -802,8 +802,8 @@ internal static class CampaignSuites
             {
                 return;
             }
-            ctx.Same(2, zones.Count,
-                $"exactly the two dzpathN names objectives.zrd references are armed");
+            ctx.Check(zones.TryZone("dzpath1", out _, out _) && zones.TryZone("dzpath4", out _, out _),
+                $"both dzpathN names objectives.zrd references are armed, among the world's {zones.Count}");
 
             var completed = new List<string>();
             foreach (var name in new[] { "dzpath1", "dzpath4" })

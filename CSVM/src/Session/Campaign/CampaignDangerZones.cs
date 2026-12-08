@@ -8,14 +8,10 @@ using Godot;
 namespace CSVM.Session.Campaign;
 
 /// <summary>
-/// A campaign mission's own danger zones: the <c>dzpathN</c> names its <c>objectives.zrd</c>
-/// authors inside <c>DANGER_ZONES_COMPLETED</c>, narrowed by the mission's own <c>dzones.zrd</c>
-/// <c>disable</c> list, tested against the same entry/exit gate-crossing rule the <c>--stunt</c>
-/// module uses (docs/formats/missions.md): a route ribbon plus a material-matched pair of gate
-/// polygons, and a segment crossing inside each in either order. A separate implementation from
-/// <c>Flight.Modes.StuntMission</c> by ownership, not by mechanism, the two read the same physical
-/// <c>dzpathN</c> mesh, just from different authoring surfaces (a mission's own script names
-/// versus <c>ia.json</c>'s zone list).
+/// A campaign mission's danger zones: every <c>dzpathN</c> of the chapter world not in
+/// <c>dzones.zrd</c>'s <c>disable</c> list. Each is crossed by the <c>--stunt</c> module's gate
+/// rule (docs/formats/missions.md). <c>Flight.Modes.StuntMission</c> reads the same mesh off
+/// <c>ia.json</c>'s zone list instead.
 /// </summary>
 internal sealed class CampaignDangerZones
 {
@@ -31,19 +27,24 @@ internal sealed class CampaignDangerZones
     /// <summary>Every gate this mission armed.</summary>
     public int Count => _zones.Count;
 
-    /// <summary>Builds the tracker from the mission's <c>DANGER_ZONES_COMPLETED</c> names, minus
-    /// <c>dzones.zrd</c>'s <c>disable</c> list, resolved against the world's gate geometry. Null
-    /// if the mission names no zone, or none resolve.</summary>
+    /// <summary>Builds the tracker from every <c>dzpathN</c> node of the world, as the original's
+    /// <c>FUN_004459f0</c> does, minus <c>dzones.zrd</c>'s <c>disable</c> list. A zone no objective
+    /// names still photographs into its <c>objective_numbers</c> slot (CM16 names none). Null if
+    /// none resolve.</summary>
     public static CampaignDangerZones? Load(ObjectiveScript script, GameZ gamez, ZrdrSet missionZrdr)
     {
-        var names = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var def in script.Objectives)
             foreach (var name in def.DangerZones)
-                if (seen.Add(name))
-                    names.Add(name);
-        if (names.Count == 0)
-            return null;
+                named.Add(name);
+        var names = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var node in gamez.Nodes)
+            if (node.Name.StartsWith("dzpath", StringComparison.OrdinalIgnoreCase) && seen.Add(node.Name))
+                names.Add(node.Name);
+        foreach (var name in named)
+            if (seen.Add(name))
+                names.Add(name);
 
         var overrides = ReadOverrides(missionZrdr);
         var zones = new List<Zone>();
@@ -52,7 +53,8 @@ internal sealed class CampaignDangerZones
         {
             if (overrides.Disabled.Contains(name))
             {
-                skipped.Add($"{name} (disabled)");
+                if (named.Contains(name))
+                    skipped.Add($"{name} (disabled)");
             }
             else if (TryReadGates(gamez, name, out var green, out var red))
             {
@@ -65,7 +67,7 @@ internal sealed class CampaignDangerZones
                     Snapshot = !overrides.NoSnapshot.Contains(name),
                 });
             }
-            else
+            else if (named.Contains(name))
             {
                 skipped.Add($"{name} (no gate geometry)");
             }
@@ -75,7 +77,7 @@ internal sealed class CampaignDangerZones
             Log.Info("core", $"danger zones: {skipped.Count} name(s) not armed: {string.Join(", ", skipped)}");
         if (zones.Count == 0)
             return null;
-        Log.Info("core", $"danger zones: {zones.Count} gate(s) armed from objectives.zrd");
+        Log.Info("core", $"danger zones: {zones.Count} gate(s) armed, {named.Count} named by objectives.zrd");
         return new CampaignDangerZones(zones);
     }
 
