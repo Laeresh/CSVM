@@ -419,7 +419,7 @@ public class CareerLegendsTests
 
     // B14: each co-op guest's spare, the host's pick settled among the gang's free planes as the campaign's co-op settles its hangar.
     [Fact]
-    public void LegendsSpares_SettleTheHostsPicksAmongTheFreePlanes_RefusingANonSpare()
+    public void GuestSpares_SettleTheHostsPicksAmongTheFreePlanes_RefusingANonSpare()
     {
         var gang = Gang(CareerTunes.Quiet, planes: 4);
         gang.AdvanceDays(21);
@@ -428,14 +428,14 @@ public class CareerLegendsTests
         gang.Planes[3].Damage(ArmourZone.Tail, 2);
         const int none = CoopPlanePool.Unpicked;
 
-        var spares = CareerSorties.LegendsSpares(gang, seats, new[] { 3, none }, null, out string? refusal);
+        var spares = CareerSorties.GuestSpares(gang, seats, new[] { 3, none }, null, out string? refusal);
 
         Assert.Null(refusal);
         Assert.Equal(new[] { 3, 2 }, spares!.Select(s => s.Plane));
         Assert.Equal(gang.Planes[3].ZoneDamage(ArmourZone.Tail), spares![0].ZoneDamage[(int)ArmourZone.Tail]);
         Assert.All(spares, s => Assert.True(s.Pilot == null && s.Guest == null && s.Fit!.PylonFor(1) == LoadoutChoice.None));
-        Assert.Equal(new[] { 2, 3 }, CareerSorties.LegendsSpares(gang, seats, new[] { 2, 2 }, null, out _)!.Select(s => s.Plane));
-        Assert.Null(CareerSorties.LegendsSpares(gang, seats, new[] { 1 }, null, out refusal));
+        Assert.Equal(new[] { 2, 3 }, CareerSorties.GuestSpares(gang, seats, new[] { 2, 2 }, null, out _)!.Select(s => s.Plane));
+        Assert.Null(CareerSorties.GuestSpares(gang, seats, new[] { 1 }, null, out refusal));
         Assert.Equal("A guest's plane is no spare", refusal);
     }
 
@@ -447,7 +447,7 @@ public class CareerLegendsTests
         gang.AdvanceDays(21);
         int pilot = gang.Hands.Crew.First(c => c.IsPilot && c.IsFit && c != gang.Hands.Captain).Id;
         var sortie = CareerSorties.LegendsOf(gang, 0, 1, pilot, out _)!.Value;
-        var spares = CareerSorties.LegendsSpares(gang, sortie, new[] { CoopPlanePool.Unpicked, CoopPlanePool.Unpicked }, null, out string? refusal);
+        var spares = CareerSorties.GuestSpares(gang, sortie, new[] { CoopPlanePool.Unpicked, CoopPlanePool.Unpicked }, null, out string? refusal);
         var roster = Enumerable.Range(0, 3).Select(s => new NetSeat { SeatIndex = s, PeerId = s + 1, FlownHere = s == 0, PlaneNode = "player_warhawk" }).ToArray();
 
         var (field, seated) = Launch.SeatFields.CareerGuestField(roster, sortie, null, spares);
@@ -488,7 +488,7 @@ public class CareerLegendsTests
         var gang = Gang(CareerTunes.Quiet, planes: 3);
         gang.AdvanceDays(21);
         var solo = CareerSorties.LegendsOf(gang, 0, null, null, out _)!.Value;
-        var spares = CareerSorties.LegendsSpares(gang, solo, new[] { 2, 1 }, null, out _)!;
+        var spares = CareerSorties.GuestSpares(gang, solo, new[] { 2, 1 }, null, out _)!;
         var roster = new[]
         {
             new NetSeat { SeatIndex = 0, PeerId = 1, FlownHere = true, PlaneNode = "player_warhawk" },

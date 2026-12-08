@@ -73,6 +73,39 @@ public class CareerCoopTests
     }
 
     [Fact]
+    public void SeatGuests_AScenariosGuests_FlyASpareOrALoanerBesideItsAuthoredSeats()
+    {
+        var scenario = Sortie(wingmen: 1, spares: 2) with { Scenario = "solo-recon" };
+        var (authored, spare, kept) = (scenario.Seats![1], scenario.Seats[2], scenario.Seats[3]);
+        Assert.Equal("a scenario guest flies a spare", CareerSorties.GuestRefusal(scenario, 1));
+
+        var seated = CareerSorties.SeatGuests(scenario, new[] { 1, 2 }, null, null, new[] { spare, CareerSorties.LoanerSeat(2, null) });
+
+        // The authored seats stand as authored; the guests' seats follow them, and the spare a guest flies leaves the captain's.
+        Assert.Equal(3, seated.Wingmen);
+        Assert.Equal((scenario.Seats[0], authored), (seated.Seats![0], seated.Seats[1]));
+        Assert.Equal((spare.Plane, 1, (CareerPilotSpec?)null), (seated.Seats[2].Plane, seated.Seats[2].Guest, seated.Seats[2].Pilot));
+        Assert.True(seated.Seats[3] is { Guest: 2, Plane: < 0, Pilot: null });
+        Assert.Equal(new[] { kept }, seated.Seats.Skip(4));
+    }
+
+    // A duel's slots count its guests alone, so a duel scenario's guests take the seats after the captain's. Its authored
+    // wingman stays aboard, past the wingman seats the mission spawns.
+    [Fact]
+    public void SeatGuests_ADuelScenariosGuests_FlyBeforeItsAuthoredWingman()
+    {
+        var duel = Sortie(wingmen: 1) with { Job = (int)JobType.Duel, Scenario = "duel" };
+        var authored = duel.Seats![1];
+
+        var seated = CareerSorties.SeatGuests(duel, new[] { 1, 2 }, null, null);
+
+        Assert.Equal(new int?[] { null, 1, 2, null }, seated.Seats!.Select(s => s.Guest));
+        Assert.Same(authored, seated.Seats[3]);
+        Assert.All(seated.Seats.Skip(1).Take(2), s => Assert.True(s.Plane < 0 && s.Plane != SortieOrder.LoanPlane(1)));
+        Assert.Equal(seated.Seats[1].Plane - 1, seated.Seats[2].Plane);
+    }
+
+    [Fact]
     public void SeatGuest_ATraitorInTheSeatTurnsNoMore()
     {
         var sortie = Sortie(wingmen: 1);

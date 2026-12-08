@@ -1046,6 +1046,14 @@ guest, one the act seats nowhere, as the campaign's co-op settles its hangar. A 
 one flies a loaner, the campaign co-op's stock Devastator, unworn, on slug and no rockets. The loaner
 never enters the hangar; its wear and loss are its lender's, so the sortie settles nothing on it.
 
+An authored scenario's contract seats its gang as the scenario authors it, its AI wingmen included,
+and a guest takes none of those seats. The host's launch adds one wingman seat per guest after them,
+on a hangar spare the sortie leaves aboard, else on the loaner; a spare a guest flies is no longer the
+captain's for a relaunch. When the authored seats and the guests would pass the flight's four planes,
+LAUNCH reads `No seat for every guest` and stays greyed. A duel scenario seats its guests right after
+the captain and meets each human with an ace of its own, as a duel contract does, its own named ace
+replacing only the contract's; a wingman it authors stays aboard, as it did before co-op.
+
 The host's launch spec is the sortie's whole input, so the host sends it to every guest before the
 flight opens, and each guest generates the same mission, ground placement, hulls and AI spawn order
 from it over its own install; nothing generated crosses the wire. The contract and its seed alone

@@ -314,8 +314,9 @@ internal sealed class CareerSortieHost
         var seated = new List<CareerDraftGuest>();
         foreach (var guest in door.CoopGuests)
         {
-            // An act's guest flies a spare the launch settles, so it is listed with no draft seat and picks nothing.
-            int seat = _sortie.Story != null ? CareerDraftGuest.Spare : SeatOf(guest.Slot);
+            // An act's or an authored scenario's guest flies a spare the launch settles, so it is listed with no draft seat and
+            // picks nothing.
+            int seat = _sortie.Story != null || CareerSorties.AuthoredScenario(_sortie.Contract) ? CareerDraftGuest.Spare : SeatOf(guest.Slot);
             var was = _settled.GetValueOrDefault(guest.Slot);
             if (seat > 0 && door.CareerPickOf(guest.Peer) is { } json && CareerCoop.ReadGuestPick(json) is { } pick)
             {
@@ -437,17 +438,17 @@ internal sealed class CareerSortieHost
     /// <summary>The sortie's launch, the flight check's LAUNCH: null while the picks make no order. The
     /// captain's seat flies its gang plane's build; the order carries every seat's loads. An open co-op door's launch
     /// carries its wire and the wingman seat each joined guest takes (phase 6 C23). A Legends draft leaves for its story
-    /// mission through <see cref="LegendsLaunch"/> (C22), its guests in spares.</summary>
+    /// mission through <see cref="LegendsLaunch"/>, its guests in spares.</summary>
     internal MenuExit? Launch()
     {
         _sortie?.SeatDuelGuests(Guests.Count);
-        if (_sortie?.Order(out _) is not { } order || !GuestsReady)
+        if (_sortie?.Order(out _) is not { } order || !GuestsReady || CareerSorties.AddedSeatsRefusal(order, Guests.Count) != null)
         {
             return null;
         }
 
-        // A duel flies no AI wingman, so every seat past the captain's must be a guest's.
-        if (order.Contract?.Job == JobType.Duel && GuestSeats(order).Count(s => s > 0) != order.Wingmen)
+        // A duel flies no AI wingman, so every seat past the captain's must be a guest's; a scenario's stay as authored.
+        if (order.Contract?.Job == JobType.Duel && !CareerSorties.AuthoredScenario(order.Contract) && GuestSeats(order).Count(s => s > 0) != order.Wingmen)
         {
             return null;
         }
@@ -473,22 +474,24 @@ internal sealed class CareerSortieHost
             order = order with { Contract = _sortie.State.Jobs.ActiveContract };
         }
 
-        var seats = GuestSeats(order);
+        // ⚠ Read before BuildLaunch, which releases the door and so its guests.
+        var (seats, spares) = (GuestSeats(order), ScenarioSpares(order));
         (GuestResult, DebriefWord) = (null, null);
         // An air race keeps the race's screens (G91).
         var orders = order.Contract?.Job == JobType.AirRace ? null : CareerSortieBriefing.Orders(_sortie);
         return _net() is { IsCoopHost: true, Released: false } door
-            ? new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order, door.BuildLaunch(), seats, orders)
+            ? new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order, door.BuildLaunch(), seats, orders, spares)
             : new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order, Orders: orders);
     }
 
-    /// <summary>Why a Legends draft's LAUNCH is greyed: no order, or a guest's pick that is no spare (<see
-    /// cref="LegendsRefusal"/>), worded as the refusal. Null when it launches.</summary>
-    internal string? LegendsLaunchRefusal()
+    /// <summary>Why LAUNCH is greyed, worded as the refusal; null when it launches. A Legends draft's: no order, or a guest's
+    /// pick that is no spare (<see cref="LegendsRefusal"/>). An authored scenario's: no seat to add for every guest
+    /// (<see cref="CareerSorties.AddedSeatsRefusal"/>).</summary>
+    internal string? LaunchRefusal()
     {
         if (_sortie is not { Story: not null } draft)
         {
-            return null;
+            return _sortie?.Order(out _) is { } contract ? CareerSorties.AddedSeatsRefusal(contract, Guests.Count) : null;
         }
 
         string? refusal = null;
@@ -558,8 +561,8 @@ internal sealed class CareerSortieHost
         GuestResult = (ending.Result.PrimaryMet, fee, kills);
     }
 
-    /// <summary>A Legends act's launch, C22's seam: the career seats, and on an open co-op door each joined guest.
-    /// A guest flies the spare <paramref name="picks"/> names for it, in join order, else a loaner (<see cref="CareerSorties.LegendsSpares"/>).
+    /// <summary>A Legends act's launch: the career seats, and on an open co-op door each joined guest.
+    /// A guest flies the spare <paramref name="picks"/> names for it, in join order, else a loaner (<see cref="CareerSorties.GuestSpares"/>).
     /// Null with <paramref name="refusal"/> for a pick that is no spare, which the page shows on its greyed LAUNCH.</summary>
     internal LegendsMissionExit? LegendsLaunch(int seq, CareerSortieSpec sortie, IReadOnlyList<MenuSeatChoice> seats, IReadOnlyList<int>? picks,
         out string? refusal)
@@ -587,7 +590,7 @@ internal sealed class CareerSortieHost
             return null;
         }
 
-        spares = CareerSorties.LegendsSpares(state, sortie, picks ?? guests.Select(_ => Session.Campaign.CoopPlanePool.Unpicked).ToList(), _career.Stock,
+        spares = CareerSorties.GuestSpares(state, sortie, picks ?? guests.Select(_ => Session.Campaign.CoopPlanePool.Unpicked).ToList(), _career.Stock,
             out string? refusal);
         return refusal;
     }
@@ -641,4 +644,11 @@ internal sealed class CareerSortieHost
 
         return pins;
     }
+
+    // An authored scenario's seats stay as authored, so each joined guest flies a spare beside them, else a loaner
+    // (CareerSorties.SeatGuests). Null on any other contract or with no guest.
+    private List<CareerSeatSpec>? ScenarioSpares(SortieOrder order) =>
+        !CareerSorties.AuthoredScenario(order.Contract) || Guests.Count == 0 || _career.Current is not { } state ? null
+        : CareerSorties.GuestSpares(state, CareerSorties.SortieOf(order with { Spares = Array.Empty<SeatOrder>() }, state),
+            Guests.Select(_ => Session.Campaign.CoopPlanePool.Unpicked).ToList(), _career.Stock, out _);
 }

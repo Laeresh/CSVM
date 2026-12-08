@@ -130,6 +130,11 @@ the next scenario in list order (shipped first, then yours) until it is flown. E
 once per career. Changing a scenario's file withdraws an
 offer not yet taken.
 
+In a co-op career the scenario's seats stay as you authored them. Each guest flies an extra wingman
+seat beside them, in a spare gang plane or, with none left, a loaned stock Devastator, so a one-seat
+duel or recon flies with every player. A scenario whose seats leave no room for every player, at most
+four planes in all, cannot launch in co-op.
+
 ## Sharing a scenario
 
 A scenario is one file. **Export** writes it, and the other player uses **Import**, or puts it in

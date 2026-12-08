@@ -44,6 +44,7 @@ public static class ScenarioMission
         var flights = Flights(scenario, tunes).ToList();
         int first = flights.Count(f => f.Wave == EnemyWave.Initial);
         var named = flights.Where(f => f.Ace).Select(f => NamedAce(f.Airframe, f.Skill, f.Militia, f.AceName, f.Value)).FirstOrDefault();
+        // A named ace replaces the contract's alone: a co-op duel's guest aces (GuestAce) stay, one per human.
         var enemies = flights.Select((f, i) =>
         {
             if (f.Wave != EnemyWave.Initial)
@@ -56,7 +57,7 @@ public static class ScenarioMission
             var at = hub + new Vector3(tunes.DefenderRing * MathF.Sin(angle), 0f, tunes.DefenderRing * MathF.Cos(angle));
             at.Y = Mathf.Max(hub.Y, tunes.MinStartAltitude);
             return new EnemyFlight(f.Airframe, f.Skill, at, Mathf.RadToDeg(angle) + 90f, null, EnemyWave.Initial, f.Value, f.Ace, Faction: f.Faction, Livery: f.Militia, Stats: f.Stats);
-        }).Concat(named == null ? spec.Enemies.Where(e => e.Ace) : Enumerable.Empty<EnemyFlight>()).ToList();
+        }).Concat(spec.Enemies.Where(e => e.Ace && (named == null || e.GuestAce >= 0))).ToList();
         bool reserve = enemies.Any(e => e.Wave == EnemyWave.Reserve);
         var waves = scenario.Job switch
         {

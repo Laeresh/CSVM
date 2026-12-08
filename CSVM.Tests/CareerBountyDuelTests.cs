@@ -172,6 +172,28 @@ public class CareerBountyDuelTests
     }
 
     [Fact]
+    public void ACoopDuelScenario_RollsOneAcePerHuman()
+    {
+        var read = Scenario.Read("""{ "format": 1, "name": "Duel", "world": { "map": "C3" }, "job": "Duel", "gang": { "captainPlane": "Fury", "wingmanSeats": [] } }""");
+        var scenario = read.Scenario ?? throw new InvalidOperationException(string.Join("; ", read.Reasons));
+        var names = new AceNames(new[] { "Red", "Blue", "Grey" }, new[] { "Smith", "Jones" });
+        var spec = MissionGenerator.Generate(Contract(JobType.Duel, 3, 7), Catalogue(), 0, aces: names, scenario: scenario, guests: 2)!;
+
+        Assert.Equal(2, spec.WingmanSeats);
+        Assert.Equal(3, spec.Enemies.Count(e => e.Ace));
+        Assert.Equal(2, spec.GuestAces.Count);
+
+        // A flight the scenario names as its ace replaces the contract's ace alone; each guest still meets its own.
+        var named = Scenario.Read("""
+            { "format": 1, "name": "Duel", "world": { "map": "C3" }, "job": "Duel", "gang": { "captainPlane": "Fury", "wingmanSeats": [] },
+              "enemies": { "flights": [ { "plane": "Fury", "count": 1, "wave": 1, "skill": "Ace", "ace": "Baron Grey" } ] } }
+            """).Scenario!;
+        spec = MissionGenerator.Generate(Contract(JobType.Duel, 3, 7), Catalogue(), 0, aces: names, scenario: named, guests: 2)!;
+        Assert.Equal("Baron Grey", spec.Ace!.Name);
+        Assert.Equal(new[] { -1, 0, 1 }, spec.Enemies.Where(e => e.Ace).Select(e => e.GuestAce).Order());
+    }
+
+    [Fact]
     public void BothJobs_ArePureInTheSeed_AndNamedFromTheList()
     {
         var names = new AceNames(new[] { "Red", "Ghost" }, new[] { "Callahan", "Moreau" });

@@ -458,7 +458,7 @@ internal static class NetCoopCareerSuites
         gang.Planes[2].Damage(ArmourZone.Nose, 2);
         int pilot = gang.Hands.Crew.First(c => c.IsPilot && c.IsFit && c != gang.Hands.Captain).Id;
         var seats = CareerSorties.LegendsOf(gang, 0, 1, pilot, out string? refusal);
-        var spares = seats is { } legends ? CareerSorties.LegendsSpares(gang, legends, new[] { 2 }, null, out refusal) : null;
+        var spares = seats is { } legends ? CareerSorties.GuestSpares(gang, legends, new[] { 2 }, null, out refusal) : null;
         if (gang.Legends.Running?.NextMission is not { } seq || seats == null || spares == null)
         {
             ctx.Check(false, $"the act runs and seats the captain, a wingman and the guest's spare ({refusal})");

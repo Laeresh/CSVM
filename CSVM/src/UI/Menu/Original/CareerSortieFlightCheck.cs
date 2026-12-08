@@ -888,8 +888,8 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     }
 
     // LAUNCH, greyed while the picks make no order or a co-op guest is not Ready (as the campaign's FLY MISSION). A Legends launch greys too while a co-op guest's
-    // pick is no spare, worded as its refusal.
+    // pick is no spare, a scenario's while a guest has no seat. The refusal is the label.
     private (string Label, bool Live) Launch(CareerSortieDraft draft) =>
-        draft.Order(out _) == null ? ("LAUNCH", false) : Router.Sortie.LegendsLaunchRefusal() is { } refusal ? (refusal, false)
+        draft.Order(out _) == null ? ("LAUNCH", false) : Router.Sortie.LaunchRefusal() is { } refusal ? (refusal, false)
             : Racing(draft) && draft.Stake < 1 ? ("NO CASH TO STAKE", false) : ("LAUNCH", Router.Sortie.GuestsReady);
 }

@@ -497,7 +497,8 @@ public sealed class CareerSortieDraft
     /// past them gets none. Nothing on any other draft.</summary>
     public void SeatDuelGuests(int guests)
     {
-        if (Contract?.Job != JobType.Duel || Story != null)
+        // An authored scenario's seats stay as authored; its guests fly seats the launch adds (CareerSorties.SeatGuests).
+        if (Contract?.Job != JobType.Duel || Story != null || CareerSorties.AuthoredScenario(Contract))
         {
             return;
         }

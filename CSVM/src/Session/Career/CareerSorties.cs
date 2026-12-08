@@ -43,6 +43,9 @@ public static class CareerSorties
     /// <summary>The dice stream an air race's course is drawn on, keyed by the contract's seed.</summary>
     public const string RaceCourseStream = "air-race-course";
 
+    // A scenario's seats are its author's, so its guests fly seats added beside them (SeatGuests).
+    private const string ScenarioGuestRefusal = "a scenario guest flies a spare";
+
     // Each world's model per prefab, one whose copy gets its own damage pool and death sequence; a
     // gun's copy also adopts its AA emplacement. The career-worlds suite checks each. A supply dump stands
     // our own models (SupplyDump, #464). Its entry names the worlds that offer strikes, and the copy placed
@@ -375,13 +378,13 @@ public static class CareerSorties
             : null;
     }
 
-    /// <summary>The gang planes a Legends mission's co-op guests fly (phase 6 decision 11), one per guest in join order.
+    /// <summary>The gang planes a Legends mission's or an authored scenario's co-op guests fly, one per guest in join order.
     /// The host picks each in <paramref name="picks"/>, or leaves it <see cref="Campaign.CoopPlanePool.Unpicked"/>.
     /// They settle among the spares as the campaign's co-op settles its hangar (<see cref="Campaign.CoopPlanePool.Resolve"/>).
     /// A spare can fly and <paramref name="sortie"/> seats it nowhere; a guest left without one flies a <see cref="LoanerSeat"/>
     /// on <paramref name="stock"/>. Each loads slug and no rockets and carries no pilot. Null with <paramref name="refusal"/> for a
     /// pick that is no spare.</summary>
-    public static List<CareerSeatSpec>? LegendsSpares(CareerState career, CareerSortieSpec sortie, IReadOnlyList<int> picks, StockLoadouts? stock,
+    public static List<CareerSeatSpec>? GuestSpares(CareerState career, CareerSortieSpec sortie, IReadOnlyList<int> picks, StockLoadouts? stock,
         out string? refusal)
     {
         ArgumentNullException.ThrowIfNull(career);
@@ -407,8 +410,8 @@ public static class CareerSorties
     }
 
     /// <summary><paramref name="sortie"/> with each of <paramref name="guests"/>, network seats in join order, in the spare at
-    /// the same place of <paramref name="spares"/> (<see cref="LegendsSpares"/>). The spares sit after the gang's own seats
-    /// and the authored wingman's seat stays the gang's (phase 6 decision 10). A guest past the spares flies none.</summary>
+    /// the same place of <paramref name="spares"/> (<see cref="GuestSpares"/>). The spares sit after the gang's own seats
+    /// and the authored wingman's seat stays the gang's. A guest past the spares flies none.</summary>
     public static CareerSortieSpec SeatLegendsGuests(CareerSortieSpec sortie, IReadOnlyList<int> guests, IReadOnlyList<CareerSeatSpec> spares) =>
         sortie with
         {
@@ -416,11 +419,28 @@ public static class CareerSorties
                 .Concat(guests.Zip(spares, (guest, spare) => spare with { Pilot = null, Guest = guest })).ToList(),
         };
 
+    /// <summary>Whether <paramref name="contract"/> flies an authored scenario. Its seats stay as authored, and its co-op
+    /// guests fly seats added beside them (<see cref="SeatGuests"/>).</summary>
+    public static bool AuthoredScenario(Contract? contract) => contract?.Scenario != null;
+
+    /// <summary>Whether <paramref name="sortie"/> flies an authored scenario (<see cref="AuthoredScenario(Contract?)"/>).</summary>
+    public static bool AuthoredScenario(CareerSortieSpec sortie) => sortie.Scenario != null;
+
+    /// <summary>Why an authored scenario's <paramref name="order"/> cannot add a seat for each of <paramref name="guests"/> co-op
+    /// guests within <see cref="MissionGenerator.MaxWingmen"/> (<see cref="SeatGuests"/>); null when it can, or on any other order.</summary>
+    public static string? AddedSeatsRefusal(SortieOrder order, int guests)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        return AuthoredScenario(order.Contract) && guests > MissionGenerator.MaxWingmen - FlyingWingmen((int)order.Contract!.Job, true, order.Wingmen)
+            ? "No seat for every guest" : null;
+    }
+
     /// <summary>Why career seat <paramref name="seat"/> of <paramref name="sortie"/> takes no co-op guest, or null when it
     /// does. Only an AI wingman's seat takes one: never the captain's, a spare or a pilot duel's. A duel's wingman seats
-    /// are its guests' alone, a loaner's included (<see cref="SeatGuests"/>), each met by an ace of its own.</summary>
+    /// are its guests' alone, a loaner's included (<see cref="SeatGuests"/>), each met by an ace of its own. An authored
+    /// scenario's seats stay as authored, its guests' added beside them.</summary>
     public static string? GuestRefusal(CareerSortieSpec sortie, int seat) =>
-        GuestRefusal(sortie.Event, Math.Min(sortie.Wingmen, (sortie.Seats?.Count ?? 0) - 1), seat)
+        (AuthoredScenario(sortie) ? ScenarioGuestRefusal : null) ?? GuestRefusal(sortie.Event, Math.Min(sortie.Wingmen, (sortie.Seats?.Count ?? 0) - 1), seat)
         ?? (sortie.Seats![seat].Guest != null ? "a guest already flies it" : null);
 
     /// <summary><see cref="GuestRefusal(CareerSortieSpec, int)"/> on a flight check's <paramref name="order"/> before its
@@ -428,8 +448,9 @@ public static class CareerSorties
     public static string? GuestRefusal(SortieOrder order, int seat)
     {
         ArgumentNullException.ThrowIfNull(order);
-        // A Legends order flies no contract; its guests take spares (LegendsSpares), never its seats.
+        // A Legends order flies no contract; its guests take spares (GuestSpares), never its seats.
         return order.Contract is not { } contract ? "a Legends guest flies a spare"
+            : AuthoredScenario(contract) ? ScenarioGuestRefusal
             : GuestRefusal((int?)contract.Event, Math.Min(order.Wingmen, order.Seats.Count - 1), seat);
     }
 
@@ -460,9 +481,12 @@ public static class CareerSorties
 
     /// <summary>Each of <paramref name="guests"/>, network seats in join order, into the wingman seat
     /// <paramref name="seats"/> names at the same place, else the next one no guest flies. A guest past the wingman
-    /// seats flies none; the host's guest-seat page is what offers a choice. On a duel it flies a <see cref="LoanerSeat"/>
-    /// on <paramref name="stock"/> instead, one more wingman seat after the others, since a duel seats every human.</summary>
-    public static CareerSortieSpec SeatGuests(CareerSortieSpec sortie, IReadOnlyList<int> guests, IReadOnlyList<int>? seats = null, StockLoadouts? stock = null)
+    /// seats flies none; the host's guest-seat page is what offers a choice. A duel and an authored scenario seat every
+    /// human: there each guest left flies one more wingman seat after the flying ones. A duel scenario's authored wingmen
+    /// stay aboard. A relaunch spare a guest takes leaves the captain's. Its seat is the spare or loaner at the same place of <paramref name="spares"/> (<see cref="GuestSpares"/>),
+    /// else a <see cref="LoanerSeat"/> on <paramref name="stock"/>, up to <see cref="MissionGenerator.MaxWingmen"/> wingman seats.</summary>
+    public static CareerSortieSpec SeatGuests(CareerSortieSpec sortie, IReadOnlyList<int> guests, IReadOnlyList<int>? seats = null, StockLoadouts? stock = null,
+        IReadOnlyList<CareerSeatSpec>? spares = null)
     {
         ArgumentNullException.ThrowIfNull(guests);
         var unseated = new List<int>();
@@ -481,16 +505,21 @@ public static class CareerSorties
             }
         }
 
-        if (sortie.Job != (int)JobType.Duel || sortie.Event != null || unseated.Count == 0)
+        bool authored = AuthoredScenario(sortie);
+        bool seatsEveryHuman = authored || (sortie.Job == (int)JobType.Duel && sortie.Event == null);
+        if (!seatsEveryHuman || unseated.Count == 0)
         {
             return sortie;
         }
 
-        // Before the spares, so every guest's seat stays among the wingman seats the duel's slots count.
-        var all = (sortie.Seats ?? Array.Empty<CareerSeatSpec>()).ToList();
-        int at = Math.Min(all.Count, 1 + sortie.Wingmen);
-        all.InsertRange(at, unseated.Select((guest, i) => LoanerSeat(at + i, stock) with { Guest = guest }));
-        return sortie with { Seats = all, Wingmen = sortie.Wingmen + unseated.Count };
+        // Before the spares and any wingman that stays aboard, so every guest's seat is among those the mission's slots count.
+        var all = sortie.Seats ?? Array.Empty<CareerSeatSpec>();
+        int flying = FlyingWingmen(sortie.Job, authored, sortie.Wingmen);
+        int at = Math.Min(all.Count, 1 + flying);
+        var added = unseated.Take(Math.Max(0, MissionGenerator.MaxWingmen - flying))
+            .Select((guest, i) => (spares != null && i < spares.Count ? spares[i] with { Pilot = null } : LoanerSeat(all.Count + i, stock)) with { Guest = guest }).ToList();
+        var left = all.Skip(at).Where(s => added.All(a => a.Plane != s.Plane));
+        return sortie with { Seats = all.Take(at).Concat(added).Concat(left).ToList(), Wingmen = sortie.Wingmen + added.Count };
     }
 
     /// <summary>Who flies a base defence of <paramref name="kind"/> at <paramref name="port"/> (B15), null for an ambush's
@@ -675,4 +704,8 @@ public static class CareerSorties
         Enemies = s.Enemies.Select(e => e with { Position = e.Position + by }).ToList(),
         ThirdParties = s.ThirdParties.Select(e => e with { Position = e.Position + by }).ToList(),
     };
+
+    // The wingman seats of a duel or an authored scenario that fly before SeatGuests adds the guests' seats. A duel scenario's
+    // slots count its guests alone (MissionGenerator's duel), so its authored wingmen stay aboard.
+    private static int FlyingWingmen(int job, bool authored, int wingmen) => authored && job == (int)JobType.Duel ? 0 : wingmen;
 }

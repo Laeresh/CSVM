@@ -2400,8 +2400,9 @@ public partial class Launcher : Node3D
         var spec = sortie.Order is { } order && OpenCareer()?.Current is { } career
             ? Session.Career.CareerSorties.SortieOf(order, career)
             : Session.Career.CareerSorties.SortieOf(sortie.Contract, sortie.Wingmen);
-        // A co-op host seats each joined guest in an AI wingman's place, and tells the guests the sortie it flies.
-        spec = sortie.Net != null ? _net.TakeCareerCoopLaunch(sortie.Net, planes, fits, customs, spec, sortie.GuestSeats) : spec;
+        // A co-op host seats each joined guest in an AI wingman's place, or an authored scenario's guest in a seat added
+        // beside the scenario's own. It tells the guests the sortie it flies.
+        spec = sortie.Net != null ? _net.TakeCareerCoopLaunch(sortie.Net, planes, fits, customs, spec, sortie.GuestSeats, sortie.Spares) : spec;
         _spec = SessionSpec.FromCareer(_cli, Session.Career.CareerSorties.ChapterOf(sortie.Contract), spec, planes, fits, customs);
         _net.TellCareer(_spec);
         StepSortieSeed();

@@ -2215,6 +2215,128 @@ public class OriginalLogbookTests
         }
     }
 
+    // A one-seat scenario, such as an Instant Action recon brought into the library, seats its captain alone. Each guest
+    // flies a spare beside it, else a loaner, and the scenario's own seat stays as authored.
+    [Fact]
+    public void ACareerCoopOneSeatScenario_LaunchesItsTwoGuestsOnASpareAndALoaner()
+    {
+        var shell = Checked(out var career);
+        var state = career.Current!;
+        state.Jobs.ActiveContract = state.Jobs.ActiveContract! with { Job = JobType.Recon, Scenario = "solo-recon", ScenarioHash = "0" };
+        shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 200, loans: new CustomPlaneDef?[] { null }));
+        var draft = shell.Logbook.Draft!;
+        int captain = draft.Picks[0].Plane;
+        int spare = Enumerable.Range(0, state.Planes.Count).First(p => p != captain);
+        foreach (var plane in state.Planes.Where((_, i) => i != captain && i != spare))
+        {
+            plane.DamagedParts = PlaneParts.Engine;
+        }
+
+        Press(shell, CareerSortieBriefing.FlightCheckKey);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(3, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guests = new[] { 1, 2 }.Select(i => new NetPlayFeature((_, _, _) => mesh[i], (_, _) => mesh[i])).ToList();
+        shell.StandInNetDoor(host);
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            foreach (var guest in guests)
+            {
+                guest.OpenJoin();
+                for (int i = 0; i < 40; i++)
+                {
+                    shell.StepNet(0.0);
+                    guests.ForEach(g => g.Step(0.0));
+                }
+            }
+
+            // The draft keeps the scenario's one seat, and each guest is listed on a spare, its READY live.
+            Assert.Equal(2, shell.Logbook.Sortie.Guests.Count);
+            Assert.Single(draft.Picks);
+            var word = CareerCoop.ReadDraft(guests[1].CoopCareerDraft!)!;
+            Assert.Equal(new[] { CareerDraftGuest.Spare, CareerDraftGuest.Spare }, word.Guests.Select(g => g.Seat));
+            Assert.False(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+
+            guests.ForEach(g => g.Pick.Set(g.Pick.Airframe, true));
+            for (int i = 0; i < 10; i++)
+            {
+                guests.ForEach(g => g.Step(0.0));
+                shell.StepNet(0.0);
+            }
+
+            Assert.True(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+            var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+            Assert.Equal((JobType.Recon, 0), (exit.Contract.Job, exit.Wingmen));
+            Assert.Equal(new[] { 0, 0 }, exit.GuestSeats);
+            Assert.Equal(spare, exit.Spares![0].Plane);
+            Assert.True(exit.Spares[1].Plane < 0);
+
+            // The launch seats the first on the spare and the second on a loaner, as wingman seats after the captain's.
+            var sortie = CareerSorties.SortieOf(exit.Order!, state);
+            var seated = CareerSorties.SeatGuests(sortie, new[] { 1, 2 }, exit.GuestSeats, null, exit.Spares);
+            Assert.Equal(2, seated.Wingmen);
+            Assert.Equal(sortie.Seats![0], seated.Seats![0]);
+            Assert.Equal(new[] { (spare, (int?)1), (exit.Spares[1].Plane, (int?)2) }, seated.Seats.Skip(1).Take(2).Select(s => (s.Plane, s.Guest)));
+            Assert.DoesNotContain(seated.Seats.Skip(3), s => s.Plane == spare);
+        }
+        finally
+        {
+            guests.ForEach(g => g.Discard());
+            host.Discard();
+        }
+    }
+
+    // A scenario that authors every wingman seat has none to add for a guest, so LAUNCH stays greyed with the refusal.
+    [Fact]
+    public void ACareerCoopFullScenario_RefusesLaunchWithNoSeatForAGuest()
+    {
+        var shell = Checked(out var career);
+        var state = career.Current!;
+        state.Jobs.ActiveContract = state.Jobs.ActiveContract! with { Job = JobType.Recon, Scenario = "full-recon", ScenarioHash = "0" };
+        shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 200, loans: new CustomPlaneDef?[SortieOrder.MaxSeats]));
+        Press(shell, CareerSortieBriefing.FlightCheckKey);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            guest.OpenJoin();
+            for (int i = 0; i < 40; i++)
+            {
+                shell.StepNet(0.0);
+                guest.Step(0.0);
+            }
+
+            guest.Pick.Set(guest.Pick.Airframe, true);
+            for (int i = 0; i < 10; i++)
+            {
+                guest.Step(0.0);
+                shell.StepNet(0.0);
+            }
+
+            Assert.Equal(SortieOrder.MaxSeats, shell.Logbook.Draft!.Picks.Count);
+            Assert.True(shell.Logbook.Sortie.GuestsReady);
+            var launch = Row(shell, CareerSortieFlightCheck.LaunchKey);
+            Assert.Equal(("No seat for every guest", false), (launch.Label, launch.Enabled));
+            Assert.Null(shell.Logbook.Sortie.Launch());
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
     [Fact]
     public void TwoGuestsPickingTheSamePlaneInTurn_TheFirstHoldsIt_AndTheSecondTakesItOnceFreed()
     {
