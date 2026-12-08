@@ -315,16 +315,43 @@ internal sealed class SeatControls
 
     // A press reaches the session log on its rising edge, so a run's log can answer whether the
     // player pressed Respawn or fired. Logged before the latch and the hold, which swallow presses.
+    // A control down since the load gate opened gets its own line naming it. The reader holds the
+    // whole action released until it lets go, every other control of the action with it.
     private void LogPressEdge(InputAction action, bool held)
     {
-        if (!held)
+        bool through = !held && _actions.HeldThrough(action);
+        if (!held && !through)
         {
             _pressesLogged.Remove(action);
+            return;
         }
-        else if (_pressesLogged.Add(action))
+
+        if (!_pressesLogged.Add(action))
+        {
+            return;
+        }
+
+        if (through)
+        {
+            Log.Debug("flight", $"press P{_playerIndex() + 1} {action} held through the load, read released until let go: {DownControls(action)}");
+        }
+        else
         {
             Log.Debug("flight", $"press P{_playerIndex() + 1} {action}");
         }
+    }
+
+    // The controls of the action reading down on the seat's devices now, by their labels.
+    private string DownControls(InputAction action)
+    {
+        var down = new List<string>();
+        foreach (var binding in _actions.Map.Bindings(action))
+        {
+            if (binding.Resolve(_seatState).Value >= ActiveDevice.PressTravel)
+                down.Add(BindingLabels.Describe(binding));
+        }
+
+        return string.Join(", ", down);
     }
 
     // ⚠ One latch read per action per frame. The latch disarms on the first reading that says "up".

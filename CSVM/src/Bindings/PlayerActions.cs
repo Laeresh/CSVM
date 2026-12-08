@@ -25,6 +25,10 @@ public sealed class PlayerActions
     // the first flying frame.
     private readonly HandoverLatch _heldThrough = new();
 
+    // The actions this tick's reading holds released for the latch above, so a log can tell a
+    // swallowed control from one nobody pressed.
+    private readonly bool[] _swallowed = new bool[Actions.Length];
+
     // Built or polled while the gate was closed: the first poll after it opens arms the latch.
     private bool _behindGate = LoadGate.Closed;
 
@@ -57,6 +61,7 @@ public sealed class PlayerActions
     /// until it reads under half travel (<see cref="ActiveDevice.PressTravel"/>).</summary>
     public void Poll(IDeviceState state)
     {
+        Array.Clear(_swallowed);
         if (LoadGate.Closed)
         {
             _behindGate = true;
@@ -78,6 +83,11 @@ public sealed class PlayerActions
     public bool Held(InputAction action) => _snapshot.Held(action);
 
     public float Value(InputAction action) => _snapshot.Value(action);
+
+    /// <summary>Whether this tick reads <paramref name="action"/> released only because a control of it
+    /// has been down since the load gate opened. While that control stays down, no other control of
+    /// the action reads either.</summary>
+    public bool HeldThrough(InputAction action) => _swallowed[(int)action];
 
     public float Axis(InputAction positive, InputAction negative) => _snapshot.Axis(positive, negative);
 
@@ -102,7 +112,10 @@ public sealed class PlayerActions
         {
             bool down = _snapshot.Value(action) >= ActiveDevice.PressTravel;
             if (!_heldThrough.Read(action, down) && down)
+            {
                 _snapshot.Store(action, ControlValue.Digital(false));
+                _swallowed[(int)action] = true;
+            }
         }
     }
 

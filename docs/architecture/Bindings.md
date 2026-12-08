@@ -190,11 +190,12 @@ end priority instead, so `MenuInput.Dir` reads those rather than this.
 ## src/Bindings/PlayerActions.cs
 What a polling site holds: a player's `ActionMap`, the tick's snapshot, and `Poll` as the one place
 hardware is read. `ReadsKeyboard` is the player-1-only keyboard rule, kept on the seat rather than in
-the map, so a pad-only splitscreen player keeps the shipped keyboard defaults in their map and simply
-reads none of them. Several of these over one `ActionMap` is the supported shape, for an action whose
-keyboard and pad halves take different processing and are then summed rather than ORed. Nothing
-resolves while `Utils/LoadGate.cs` is closed, and an action held through its opening reads released
-until it reads under half travel (`ActiveDevice.PressTravel`, `HandoverLatch.cs`). Read `BindingProfile.cs` for the whole seat above this.
+the map, so a pad-only splitscreen player keeps the shipped keyboard defaults in their map and reads
+none of them. Several of these over one `ActionMap` is the supported shape, for an action whose
+keyboard and pad halves are processed apart and summed. Nothing resolves while `Utils/LoadGate.cs`
+is closed, and an action held through its opening reads released until it reads under half travel
+(`ActiveDevice.PressTravel`, `HandoverLatch.cs`). The latch holds the action, not the control, so one
+control still down keeps the action's others silent (`HeldThrough`). Read `BindingProfile.cs` next.
 
 ## src/Bindings/HandoverLatch.cs
 A control held through a handover reads released until it is let go: `Arm` marks an action, and
