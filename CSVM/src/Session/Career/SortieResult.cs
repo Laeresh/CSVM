@@ -20,7 +20,7 @@ public enum SalvageKind
 /// the parts hit, a crash, its kills, and the rounds and rockets fired.</summary>
 public sealed class PlaneReport
 {
-    /// <summary>The plane's index in <see cref="CareerState.Planes"/>.</summary>
+    /// <summary>The plane's index in <see cref="CareerState.Planes"/>, or a loan's negative <see cref="SortieOrder.LoanPlane"/>.</summary>
     public required int Plane { get; init; }
 
     /// <summary>The crew id of the plane's flier, from its seat; null where the seat named none.</summary>

@@ -291,6 +291,17 @@ public sealed class CareerStore
                 w.WriteEndArray();
             }
 
+            if (state.Jobs.FlownScenarios.Count > 0)
+            {
+                w.WriteStartArray("flownScenarios");
+                foreach (string scenario in state.Jobs.FlownScenarios)
+                {
+                    w.WriteStringValue(scenario);
+                }
+
+                w.WriteEndArray();
+            }
+
             w.WriteStartObject("ports");
             foreach (var port in state.Voyage.Ports)
             {
@@ -543,6 +554,8 @@ public sealed class CareerStore
 
             // A file without it has taken no unique contract. Read before the boards, which offer the rest.
             state.Jobs.FlownPresets = root.TryGetProperty("flownPresets", out var flown) ? flown.EnumerateArray().Select(p => p.GetInt32()).ToArray() : Array.Empty<int>();
+            state.Jobs.FlownScenarios = root.TryGetProperty("flownScenarios", out var flownScenarios)
+                ? flownScenarios.EnumerateArray().Select(p => p.GetString() ?? string.Empty).ToArray() : Array.Empty<string>();
 
             // A version 2 file holds one port's stock at its root, which becomes the start port's
             // (zeppelin-travel decision 8). A port the file lacks rolls this week's stock and today's board.
@@ -572,7 +585,8 @@ public sealed class CareerStore
                 else
                 {
                     port.Shelf.Restock(port.Seed, state.Week, state.Tunes, cheap: port.Port.Cheap);
-                    port.Board.Refresh(port.Seed, state.Day, state.Tunes, state.Standing, state.Notoriety.Fame, rivals: state.Rivals, taken: state.Jobs.FlownPresets);
+                    port.Board.Refresh(port.Seed, state.Day, state.Tunes, state.Standing, state.Notoriety.Fame, rivals: state.Rivals, taken: state.Jobs.FlownPresets,
+                        takenScenarios: state.Jobs.FlownScenarios);
                 }
             }
 
@@ -1280,9 +1294,10 @@ public sealed class CareerStore
         w.WriteEndArray();
     }
 
+    // A negative plane is a loaned seat's (SortieOrder.LoanPlane, B14).
     private static List<PlaneReport> ReadLaunch(JsonElement launch, int planes) => launch.EnumerateArray().Select(s => new PlaneReport
     {
-        Plane = s.GetProperty("plane").GetInt32() is var plane && plane >= 0 && plane < planes ? plane : throw new FormatException("launch seat names no plane"),
+        Plane = s.GetProperty("plane").GetInt32() is var plane && plane < planes ? plane : throw new FormatException("launch seat names no plane"),
         Pilot = s.TryGetProperty("pilot", out var pilot) ? pilot.GetInt32() : null,
         RoundsFired = ReadRounds(s).ToDictionary(r => r.Key, r => r.Value),
         RocketsFired = ReadRockets(s).ToDictionary(r => r.Key, r => r.Value, StringComparer.Ordinal),
@@ -1623,6 +1638,12 @@ public sealed class CareerStore
             w.WriteNumber("downed", downed);
         }
 
+        if (c.Scenario is { } scenario)
+        {
+            w.WriteString("scenario", scenario);
+            w.WriteString("scenarioHash", c.ScenarioHash);
+        }
+
         // Optional, written only over a generated world, its grid once a briefing solved it (PLAN-generated-worlds decision 21).
         if (c.Generated is { } stage)
         {
@@ -1669,6 +1690,9 @@ public sealed class CareerStore
             // A preset off the table loads as an ordinary contract.
             Preset = c.TryGetProperty("preset", out var preset) && UniqueContracts.PresetOf(preset.GetInt32()) != null ? preset.GetInt32() : null,
             Downed = c.TryGetProperty("downed", out var downed) ? downed.GetInt32() : null,
+            // A scenario gone or changed since its offer is withdrawn from the board, and flies as generated once taken.
+            Scenario = c.TryGetProperty("scenario", out var scenario) ? scenario.GetString() : null,
+            ScenarioHash = c.TryGetProperty("scenarioHash", out var hash) ? hash.GetString() : null,
             Generated = c.TryGetProperty("generated", out var g)
                 ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),
                     g.TryGetProperty("cells", out var cells)
@@ -1678,7 +1702,7 @@ public sealed class CareerStore
         };
 
         // An event sortie names its factions as it was rolled, none included, as a unique contract and a wingman's rescue do.
-        return c.TryGetProperty("employerFaction", out var employer) || contract.Event != null || contract.Preset != null || contract.Downed != null
+        return c.TryGetProperty("employerFaction", out var employer) || contract.Event != null || contract.Unique || contract.Downed != null
             ? contract with
             {
                 EmployerFaction = employer.ValueKind == JsonValueKind.String ? employer.GetString() : null,

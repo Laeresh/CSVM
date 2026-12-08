@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
@@ -202,6 +203,9 @@ public sealed partial class ZeppelinRuntime : Node
     /// <summary>Whether this zeppelin's last engine has died, <see cref="ZeppelinEnginesDisabled"/> (false for an unknown node).</summary>
     public bool EnginesDead(string node) => Find(node)?.EnginesDisabled ?? false;
 
+    /// <summary>How many of this zeppelin's record engines carry a damage pool and so can die, dormant or not; null for an unknown node.</summary>
+    public int? PooledEngines(string node) => Find(node)?.EngineZones.Values.Count(inst => inst != null);
+
     /// <summary>Whether every record-authored cannon of this zeppelin is destroyed; false for an unknown
     /// node or one with no cannon pooled.</summary>
     public bool CannonsDown(string node) =>
@@ -257,6 +261,10 @@ public sealed partial class ZeppelinRuntime : Node
     /// <summary>Whether this zeppelin is still out of the world on its record's own
     /// <c>deactivated</c> (false for an unknown node).</summary>
     public bool IsDormant(string node) => Find(node)?.Dormant ?? false;
+
+    /// <summary>Whether this zeppelin's record is <c>deactivated</c>, so it was placed out of the
+    /// world (false for an unknown node).</summary>
+    public bool IsDeactivated(string node) => Find(node)?.Def.Deactivated ?? false;
 
     /// <summary>`WAKEUP_ENEMIES` on a zeppelin: the mission script puts a <c>deactivated</c> record
     /// into play, its motion runs, its parts become targets and damageable, and the hull comes

@@ -31,6 +31,9 @@ internal static class NetCoopCareerSuites
 
     // The pinned C3 strike that keeps its three targets and two of its four flak (CareerSuites' strike seed).
     private const ulong StrikeSeed = 70;
+
+    // The pinned C3 duel (CareerSuites' duel seed).
+    private const ulong DuelSeed = 129;
     private const string Hawaii = "C3";
     private const ulong HostSeed = 0xC0DE0C25UL;
 
@@ -119,6 +122,63 @@ internal static class NetCoopCareerSuites
             ctx.Check(host.Site.Targets.Count > 0 && Placed(host) == Placed(guest) && guest.Site.Targets.All(t => t.Pool != null),
                 $"the guest places every target where the host does ({host.Site.Targets.Count} target(s): host [{Placed(host)}] | guest [{Placed(guest)}])");
         });
+
+    [Suite("net-coop-career-duel",
+        "the --career-seed=129 C3 duel flown as a co-op career by a host and one guest over a lossy loopback, twice. The guest "
+        + "flies the wingman's seat, no AI wingman flies, and both ends spawn the contract's ace and the guest's own, each head-on "
+        + "DuelDistance ahead of its human, every plane guns only. The captain's down ends nothing while the guest flies. The "
+        + "contract's ace down meets no objective while the guest's ace flies; that ace down meets it, and the guest's fly-out "
+        + "wins on both ends. In the second sortie the guest's down after the captain's loses it on both ends, with no relaunch")]
+    internal static void GCoopCareerDuel(TestContext ctx)
+    {
+        FlyPair(ctx, DuelSeed, 2418, spare: false, (seated, host, guest, hostEnd, guestEnd, ends, doors) =>
+        {
+            if (DuelSpawns(ctx, host, guest, hostEnd, guestEnd) is not var (hostAce, guestAce))
+            {
+                return;
+            }
+
+            var captain = hostEnd.Session.Rigs[0].Controller!;
+            var own = guestEnd.Session.Rigs[0].Controller!;
+            captain.DebugForceCrash();
+            Fly(SettleSteps, ends, doors);
+            ctx.Check(captain.Crashed && host.Ending == null && guest.Ending == null && own.InPlay,
+                $"the captain's down ends nothing while the guest flies ({host.Ending}, {guest.Ending})");
+
+            hostAce.DebugForceCrash();
+            Fly(SettleSteps, ends, doors);
+            ctx.Check(host.WayOut == null && host.Ending == null && guestAce.InPlay,
+                $"the contract's ace down meets no objective while the guest's ace flies (way out {host.WayOut})");
+
+            guestAce.DebugForceCrash();
+            Fly(SettleSteps, ends, doors);
+            if (host.WayOut is not { } way || host.MapArea is not { } area)
+            {
+                ctx.Check(false, $"the guest's ace down meets the objective and opens the way out ({host.WayOut}, map {host.MapArea})");
+                return;
+            }
+
+            float along = host.ExitEdge is MapEdge.West or MapEdge.East ? way.Z : way.X;
+            var past = CareerDirector.OnEdge(area, host.ExitEdge, along, way.Y, CareerDirector.ExitInsetM - 100f);
+            own.WarpTo(past, Mathf.RadToDeg(Mathf.Atan2(-own.NoseDirection.X, -own.NoseDirection.Z)), own.WorldVelocity.Length());
+            Fly(ReportSteps, ends, doors);
+            ctx.Check(host.Ending is { PrimaryMet: true, CaptainDown: true } && guest.Ending is { PrimaryMet: true },
+                $"every ace down, the guest's fly-out past the {host.ExitEdge} edge wins the duel on both ends ({host.Ending}, {guest.Ending})");
+        });
+
+        FlyPair(ctx, DuelSeed, 2419, spare: false, (seated, host, guest, hostEnd, guestEnd, ends, doors) =>
+        {
+            var captain = hostEnd.Session.Rigs[0].Controller!;
+            var own = guestEnd.Session.Rigs[0].Controller!;
+            captain.DebugForceCrash();
+            Fly(SettleSteps, ends, doors);
+            ctx.Check(host.Ending == null && guest.Ending == null, $"the captain's down ends nothing while the guest flies ({host.Ending})");
+            own.DebugForceCrash();
+            Fly(ReportSteps, ends, doors);
+            ctx.Check(guest.Relaunch.Offered == null && host.Ending is { PrimaryMet: false, CaptainDown: true } && guest.Ending is { PrimaryMet: false },
+                $"the guest's down, every human down, loses the duel on both ends with no relaunch offered ({host.Ending}, {guest.Ending})");
+        });
+    }
 
     [Suite("net-coop-career-race",
         "a career air race flown as a co-op career by a host and one guest over a lossy loopback, the guest taking the AI "
@@ -336,24 +396,46 @@ internal static class NetCoopCareerSuites
     }
 
     [Suite("net-coop-career-hulls",
-        "G63: C3's client defence (seed 38) and cargo raid (seed 47), each flown as a co-op career by a host and one guest over a "
-        + "lossy loopback: M01's cargozep1, borrowed by both, stands posed by M01's resets on the host and on the guest, no "
-        + "destroyed-state part drawing beside its healthy twin")]
+        "C3's escort (seed 9), client defence (seed 38) and cargo raid (seed 47), each flown as a co-op career by a host and "
+        + "one guest over a lossy loopback: M01's cargozep1, borrowed by all three, stands posed by M01's resets on the host and on "
+        + "the guest, no destroyed-state part drawing beside its healthy twin; its record, deactivated, is woken on both, and a hit "
+        + "on the guest's woken hull spends nothing there, the host deciding its damage; on the patrol near the mooring (seed "
+        + "14136) the gang's Pandora stands with its broadside stowed on both ends, and engaged on the host alone at a raider held "
+        + "off its starboard side, the guest's copy deploys the starboard cannons its host deploys, keeps port stowed and fires nothing")]
     internal static void ECoopCareerHulls(TestContext ctx)
     {
-        foreach (ulong seed in new ulong[] { 38, 47 })
+        foreach (ulong seed in new ulong[] { 9, 38, 47 })
         {
             FlyPair(ctx, seed, 2416, spare: false, (_, host, guest, hostEnd, guestEnd, _, _) =>
             {
                 CareerSuites.BorrowedHullsWhole(ctx, hostEnd.Session, host, "the host");
                 CareerSuites.BorrowedHullsWhole(ctx, guestEnd.Session, guest, "the guest");
+                foreach (var (career, machine) in new[] { (host, "the host"), (guest, "the guest") })
+                {
+                    string? node = (career.ClientHull ?? career.EnemyHull)?.Node;
+                    var zeppelins = career.Site.Zeppelins;
+                    ctx.Check(node != null && zeppelins?.IsDeactivated(node) == true && !zeppelins.IsDormant(node),
+                        $"{machine}: the {career.Contract.Job}'s {node}, deactivated in its record, is awake");
+                }
+
+                // The guest's world refuses to spend a hit on its own copy's pools; only the host's word lowers them.
+                var world = guestEnd.Session.WorldRuntime;
+                string? hullNode = (guest.ClientHull ?? guest.EnemyHull)?.Node;
+                var pool = hullNode == null || world?.FindNodes(hullNode).FirstOrDefault() is not { } hull ? null
+                    : Under(hull).Select(n => world.Destructibles.Resolve(n)).FirstOrDefault(p => p is { Dormant: false, Health: > 0f });
+                float health = pool?.Health ?? 0f;
+                bool struck = pool != null && world!.DamageAt(pool.Anchor, health + 1f);
+                ctx.Check(struck && world!.DamageReplicated && pool!.Health == health,
+                    $"the guest: a hit on {hullNode}'s woken pool {pool?.Anchor.Name} lands but spends nothing there ({health} to {pool?.Health})");
             });
         }
+
+        FlyPair(ctx, PatrolSeed, 2417, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) => BroadsideFollowed(ctx, host, hostEnd, guestEnd, ends, doors));
     }
 
     [Suite("net-coop-legends",
         "a Legends act's CM01 flown in co-op by a host and one guest over a lossy loopback (phase 6 B14), with no career store "
-        + "on either end: the guest's door hears the host's mission and seats, and flies the host's pick among the gang's spares, "
+        + "on either end: the guest's door hears the host's mission and seats, loads and pauses on the host's mission sheets, and flies the host's pick among the gang's spares, "
         + "a Bloodhawk with its stored nose wear, while the host chases a copy of it; both ends fly the mission's wingman block "
         + "in the gang's second plane; the guest's damage and spent rounds reach the host as report words, the host's docking "
         + "win ends the mission with a row for the spare with no pilot, the guest raises no ending of its own, and the result "
@@ -376,7 +458,7 @@ internal static class NetCoopCareerSuites
         gang.Planes[2].Damage(ArmourZone.Nose, 2);
         int pilot = gang.Hands.Crew.First(c => c.IsPilot && c.IsFit && c != gang.Hands.Captain).Id;
         var seats = CareerSorties.LegendsOf(gang, 0, 1, pilot, out string? refusal);
-        var spares = seats is { } legends ? CareerSorties.LegendsSpares(gang, legends, new[] { 2 }, out refusal) : null;
+        var spares = seats is { } legends ? CareerSorties.GuestSpares(gang, legends, new[] { 2 }, null, out refusal) : null;
         if (gang.Legends.Running?.NextMission is not { } seq || seats == null || spares == null)
         {
             ctx.Check(false, $"the act runs and seats the captain, a wingman and the guest's spare ({refusal})");
@@ -452,6 +534,11 @@ internal static class NetCoopCareerSuites
                 }
             }
 
+            // The guest's act loads on the host's chart sheet, the launcher's campaign word. Each end pauses on the act
+            // mission's campaign sheet, the only Original sheet a Legends session builds.
+            ctx.Check(guestSpec.World.CampaignProfile != null && guestSpec.World.CampaignMissionSeq == hostSpec.World.CampaignMissionSeq
+                    && guestEnd.Session.Boards is { SheetCarriesObjectives: true } && hostEnd.Session.Boards is { SheetCarriesObjectives: true },
+                $"the guest's loading and pause screens are the host's mission {hostSpec.World.CampaignMissionSeq} sheets (guest {guestSpec.World.CampaignMissionSeq}, sheet {guestEnd.Session.Boards?.SheetCarriesObjectives} | {hostEnd.Session.Boards?.SheetCarriesObjectives})");
             Fly(SettleSteps, ends, doors);
             LegendsGuest(ctx, gang, seated, hostEnd, guestEnd, hostLegends, guestLegends, ends, doors);
         }
@@ -733,13 +820,10 @@ internal static class NetCoopCareerSuites
         var slot = InstantActionRuntime.WingmanSlotFor(wing - 1);
         bool near = host.Mooring.Trapeze != null;
         var start = host.Start.Position;
-        Vector3 SlotOff(FlightController lead)
-        {
-            var ahead = new Vector3(start.X - lead.WorldPosition.X, 0f, start.Z - lead.WorldPosition.Z).Normalized();
-            return lead.WorldPosition + (ahead.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut);
-        }
+        // Both fly level towards the start at the launch speed, so the slot keeps its offset off the drop.
+        Vector3 SlotOff(FlightController lead) => lead.WorldPosition + host.GuestSlot(wing) - host.Mooring.Trapeze!.GlobalPosition;
 
-        var offStart = start + (host.Start.Forward.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut);
+        var offStart = slot.Off(start, host.Start.Forward);
         var captain = hostEnd.Session.Rigs[0].Controller!;
         var own = guestEnd.Session.Rigs[0].Controller!;
         var copy = hostEnd.Session.SeatRigs[1].Controller!;
@@ -826,6 +910,83 @@ internal static class NetCoopCareerSuites
             ? PhysicsServer3D.BodyGetState(airframe.GetRid(), PhysicsServer3D.BodyState.Transform).AsTransform3D().Origin
             : plane.WorldPosition;
         return body.DistanceTo(slot) > plane.WorldPosition.DistanceTo(slot) ? body : plane.WorldPosition;
+    }
+
+    // The host's broadside engaged on a raider held in its starboard arc, as a base defence's is. The guest's machine stays
+    // disengaged, so every gun it shows out is one its host's deploy word moved.
+    private static void BroadsideFollowed(TestContext ctx, CareerDirector host, Ends hostEnd, Ends guestEnd, Ends[] ends, NetPlayFeature[] doors)
+    {
+        if (host.GangHull is not { } def || hostEnd.Session.ZeppelinHulls is not { } hostHulls || guestEnd.Session.ZeppelinHulls is not { } guestHulls
+            || hostHulls.BroadsideOf(def.Node) is not { } broadside || hostHulls.MotionFor(def.Node) is not { } motion
+            || hostEnd.Session.WorldRuntime is not { } hostWorld || guestEnd.Session.WorldRuntime is not { } guestWorld
+            || hostWorld.FindNodes(def.Node).FirstOrDefault() is not { } hostHull || guestWorld.FindNodes(def.Node).FirstOrDefault() is not { } guestHull)
+        {
+            ctx.Check(false, $"both ends build the gang's Pandora with its broadside");
+            return;
+        }
+
+        int cannons = def.LeftCannons.Count + def.RightCannons.Count;
+        var before = CareerSuites.Broadside(guestWorld, guestHull, def);
+        ctx.Check(before.Count == cannons && before.All(g => g.Stowed) && CareerSuites.Broadside(hostWorld, hostHull, def).All(g => g.Stowed),
+            $"the patrol's Pandora stands stowed on both ends: the guest's {before.Count(g => g.Stowed)} of {cannons} cannons in");
+
+        hostHulls.BroadsideOnHostiles = true;
+        hostHulls.SetCannonsEngaged(def.Node, true, "the suite");
+        var target = host.Opposition.Enemies[0].Aircraft;
+        var side = ZeppelinBroadside.SideNormal(motion.YawRad, motion.PitchRad, BroadsideSide.Right, broadside.RightSign);
+        for (int i = 0; i < 60 * 15 && hostHulls.BroadsideShotsOf(def.Node) == 0; i++)
+        {
+            target.WarpTo(hostHull.GlobalPosition + (side * 350f), Mathf.RadToDeg(motion.YawRad), 40f);
+            FlyOnce(ends, doors);
+        }
+
+        // The word lands a link's delay after the host's deploy. The flight step advances no world animation, so the
+        // guest's world is stepped past the deploy's 4 s here, as its frame would.
+        Fly(SettleSteps, ends, doors);
+        for (int i = 0; i < 60 * 5; i++)
+        {
+            guestWorld.Advance(GameClock.FixedDt);
+        }
+
+        var starboard = def.RightCannons.Select(c => c.Node).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var guns = CareerSuites.Broadside(guestWorld, guestHull, def);
+        ctx.Check(hostHulls.BroadsideShotsOf(def.Node) > 0 && guns.Where(g => starboard.Contains(g.Node)).All(g => g.Out) && guns.Where(g => !starboard.Contains(g.Node)).All(g => g.Stowed)
+                && guestHulls.BroadsideOf(def.Node)?.CannonsEngaged == false && guestHulls.BroadsideShotsOf(def.Node) == 0,
+            $"the host's broadside fires {hostHulls.BroadsideShotsOf(def.Node)} round(s) and the guest's copy shows its starboard guns out ({string.Join(", ", guns.Where(g => starboard.Contains(g.Node)).Select(g => $"{g.Node} {(g.Out ? "out" : "in")} hatch {g.HatchDeg:0} deg"))}), port stowed ({guns.Count(g => !starboard.Contains(g.Node) && g.Stowed)}), firing {guestHulls.BroadsideShotsOf(def.Node)} of its own");
+    }
+
+    // A co-op duel's start on both ends: the guest flies the wingman's seat and no AI wingman does. The contract's ace and the
+    // guest's own stand head-on DuelDistance ahead of their humans, and every plane flies guns only. Null when they do not spawn.
+    private static (FlightController HostAce, FlightController GuestAce)? DuelSpawns(TestContext ctx, CareerDirector host, CareerDirector guest, Ends hostEnd, Ends guestEnd)
+    {
+        ctx.Check(Fingerprint(host.Mission) == Fingerprint(guest.Mission) && host.Mission.Zeppelin == null,
+            $"the guest generates the host's duel from the sortie alone ({Fingerprint(host.Mission)})");
+        ctx.Check(host.Contract.Job == JobType.Duel && host.Mission.WingmanSeats == 1 && host.GangFlight.Wingmen.Count == 0 && guest.GangFlight.Wingmen.Count == 0,
+            $"the duel seats the guest in its one wingman's seat and neither end spawns an AI wingman ({host.Mission.WingmanSeats} seat(s))");
+        var aces = host.Opposition.Enemies.Where(e => e.Flight.Ace).ToList();
+        var contractAce = aces.FirstOrDefault(e => e.Flight.GuestAce < 0);
+        var guestAce = aces.FirstOrDefault(e => e.Flight.GuestAce == 0);
+        int guestSide = guest.Opposition.Enemies.Count(e => e.Flight.Ace);
+        if (aces.Count != 2 || host.Opposition.Enemies.Count != 2 || guestSide != 2 || contractAce.Aircraft == null || guestAce.Aircraft == null)
+        {
+            ctx.Check(false, $"both ends spawn one ace per human ({aces.Count} on the host of {host.Opposition.Enemies.Count} enemies, {guestSide} on the guest)");
+            return null;
+        }
+
+        var start = host.Start;
+        var slot = InstantActionRuntime.WingmanSlotFor(0);
+        var slotAt = slot.Off(start.Position, start.Forward);
+        float captainTo = start.Position.DistanceTo(contractAce.Flight.Position);
+        float guestTo = slotAt.DistanceTo(guestAce.Flight.Position);
+        bool headOn = new Flight.Modes.SpawnPoint(guestAce.Flight.Position, guestAce.Flight.HeadingDeg).Forward.Dot((slotAt - guestAce.Flight.Position).Normalized()) > 0.999f;
+        float distance = CareerTunes.Default.DuelDistance;
+        ctx.Check(Mathf.Abs(captainTo - distance) < 1f && Mathf.Abs(guestTo - distance) < 1f && headOn
+                && host.Mission.GuestAces.Count == 1 && host.Mission.GuestAces[0].Name != host.Mission.Ace?.Name,
+            $"the contract's ace {host.Mission.Ace?.Name} starts {captainTo:0} m ahead of the captain, the guest's {host.Mission.GuestAces.FirstOrDefault()?.Name} {guestTo:0} m ahead of its slot, head-on");
+        var planes = new[] { contractAce.Aircraft, guestAce.Aircraft, guestEnd.Session.Rigs[0].Controller, hostEnd.Session.Rigs[0].Controller };
+        ctx.Check(planes.All(p => p?.Weapons.Loadout is { } load && load.Guns.Count > 0 && load.Hardpoints.All(h => h.Ammo == 0)),
+            $"both aces, the guest and the captain fly guns only ({string.Join(", ", planes.Select(p => p?.Weapons.Loadout?.Hardpoints.Sum(h => h.Ammo)))} rockets)");
+        return (contractAce.Aircraft, guestAce.Aircraft);
     }
 
     // The measurement: the guest builds the host's mission, spawns the same AI in the same order and stands the same hulls.
@@ -1191,6 +1352,9 @@ internal static class NetCoopCareerSuites
             doors[e].Step(GameClock.FixedDt);
         }
     }
+
+    private static IEnumerable<Node> Under(Node root) =>
+        new[] { root }.Concat(root.GetChildren().SelectMany(Under));
 
     // The keys a suite holds down on one camera's keyboard half, and nothing else.
     private sealed class HeldKeys : Bindings.IDeviceState

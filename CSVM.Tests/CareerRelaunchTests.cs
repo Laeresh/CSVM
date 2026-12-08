@@ -220,6 +220,28 @@ public class CareerRelaunchTests
         Assert.Equal((2, state.Hands.Captain.Id), (spare.Plane, spare.Pilot!.Id));
     }
 
+    // The worst co-op case: a scenario's three authored wingmen and three guests, six wingman seats. The director starts each
+    // guest's network seat in its own wingman seat's slot, seats 4 to 6, none on the captain or another plane's slot.
+    [Fact]
+    public void AScenariosThreeGuestsPastItsThreeWingmen_StartInWingmanSlotsFourToSix()
+    {
+        var state = Gang(4);
+        var authored = new CareerSortieSpec((int)JobType.Patrol, 3, 1, 3, Enumerable.Range(0, 4).Select(i => CareerSorties.SeatOf(state.Planes[i], i, null)).ToList(),
+            Scenario: "full");
+        var sortie = CareerSorties.SeatGuests(authored, new[] { 1, 2, 3 });
+        Assert.Equal(6, sortie.Wingmen);
+        var spec = SessionSpec.Parse(new[] { "--career-seed=7" }).WithCareerSortie(sortie);
+        var director = new CareerDirector(spec, state.Jobs.ActiveContract!, Mission(wingmen: sortie.Wingmen),
+            SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()));
+
+        var starts = director.SeatStarts(4).Select(s => s.Position).ToList();
+        var slots = Enumerable.Range(0, 6).Select(i => CSVM.Session.InstantAction.InstantActionRuntime.WingmanSlotFor(i).Off(Vector3.Zero, director.Start.Forward)).ToList();
+        Assert.Equal(Vector3.Zero, starts[0]);
+        Assert.Equal(slots.Skip(3), starts.Skip(1));
+        Assert.Equal(6, slots.Distinct().Count());
+        Assert.DoesNotContain(Vector3.Zero, slots);
+    }
+
     [Theory]
     [InlineData(16, true)]
     [InlineData(12, false)]

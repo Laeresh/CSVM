@@ -53,7 +53,8 @@ internal static class NetSeatSuites
         + "the roster's own airframe pick beats this machine's launch flags, and every remote seat "
         + "is built with no HUD in a pane, no pad, no keyboard, no pause key, no target selection "
         + "and no camera-anchored cue but one positional engine loop, whose gain follows the "
-        + "owner's sent lever and whose nitro loop follows the sent flag, while the local "
+        + "owner's sent lever and whose nitro loop keys to the owner's shape from the sent flag, "
+        + "a bot's copy blipping and tailing and none sounding past the cull, while the local "
         + "seat in the same build has all of them and keeps its cockpit audio instead; a "
         + "bot seat this host flies is built paneless the same way, with no menu pick and no pose "
         + "buffer, steered by an armed AI pilot under its own seat index, its ordnance on the "
@@ -177,6 +178,26 @@ internal static class NetSeatSuites
             var released = FlyStream(copy, ears, CruiseLever, nitro: false, ref sequence);
             ctx.Check(!released.Nitro,
                 $"and a released flag lets the nitro loop expire ({released.Nitro})");
+            // The seat build clears this flag on a bot seat's copy. That copy keys the loop as the
+            // bot's own state machine does on its owner, a blip at the engage and a tail after.
+            var botCopy = remotes[1];
+            botCopy.IsHumanPiloted = false;
+            ushort botSequence = 0;
+            var full = NitroKeyShape(botCopy, ears, ref botSequence, NitroSystem.Capacity, maneuverSteps: 120, silentStep: 60);
+            // A part-filled tank cuts off at 5 % inside a three-second maneuver, and the tail
+            // still waits for the maneuver's end.
+            var cutoff = NitroKeyShape(botCopy, ears, ref botSequence, 6f, maneuverSteps: 180, silentStep: 140);
+            botCopy.IsHumanPiloted = true;
+            ctx.Check(full.StartsWith("same", StringComparison.Ordinal),
+                $"a bot's copy keys its nitro loop to the owner's shape, {full}");
+            ctx.Check(cutoff.StartsWith("same", StringComparison.Ordinal),
+                $"and keeps it through a cutoff inside the maneuver, {cutoff}");
+            // Past the cull a sim step's refresh must not start the slot the frame stopped.
+            ears[0] = botCopy.WorldPosition + (Vector3.Up * (Flight.Audio.EngineAudioCurves.CullDistance + 500f));
+            botCopy._Process(1f / 60f);
+            botCopy.Presentation.EngineAudio!.RefreshNitroLoop(true, 1f / 60f);
+            ctx.Check(!botCopy.Presentation.EngineAudio.NitroSounding,
+                $"and a culled copy's refresh leaves its nitro loop stopped ({botCopy.Presentation.EngineAudio.NitroSounding})");
 
             // A bot this host flies: flown here, so no pose buffer, and paneless, so none of the above.
             var bot = pilots[3];
@@ -419,6 +440,64 @@ internal static class NetSeatSuites
         }
         var voice = copy.Presentation.EngineAudio!;
         return (voice.EngineSounding, voice.EngineGain, voice.NitroSounding);
+    }
+
+    // A bot owner's nitro maneuver on AdvanceNitro's AI arm: one engage, nothing while the
+    // maneuver runs, a release every step after it. The sent Boosting and held flags go to the
+    // copy through the pose buffer. A real bot controller would need a mode machine flying
+    // nitro_evade on a world, as nitro-ai-edges has. Compares the two keyed loops' sounding spans.
+    private static string NitroKeyShape(FlightController copy, Vector3[] ears, ref ushort sequence,
+        float charge, int maneuverSteps, int silentStep)
+    {
+        const float Dt = 1f / 60f;
+        const int Steps = 360, Margin = 60;
+        var owner = new NitroSystem { Installed = true };
+        owner.RestoreCharge(charge);
+        var sent = new (bool Nitro, bool Held)[Steps];
+        var heard = new bool[Steps];
+        float keyed = 0f;
+        for (int i = 0; i < Steps; i++)
+        {
+            owner.BeginStep();
+            if (i == 0)
+                owner.AiSet(true, false, Dt);
+            else if (i >= maneuverSteps)
+                owner.AiSet(false, false, Dt);
+            owner.Advance(Dt, false);
+            sent[i] = (owner.Boosting, i < maneuverSteps);
+            keyed = owner.LoopRefreshedThisTick ? NitroSystem.LoopKeyedSeconds : keyed - Dt;
+            heard[i] = keyed > 0f;
+        }
+
+        var buffer = copy.RemotePoses!;
+        var at = copy.WorldPosition;
+        ears[0] = at + (Vector3.Up * 100f);
+        double start = buffer.Now;
+        var copyHeard = new bool[Steps + Margin];
+        for (int step = 0; step < copyHeard.Length; step++)
+        {
+            while (sequence * AircraftStateCadence.SampleSeconds <= buffer.Now + 1e-4)
+            {
+                sequence++;
+                int ownerStep = (int)Math.Round(((sequence * AircraftStateCadence.SampleSeconds) - start) / Dt);
+                var flags = ownerStep >= 0 && ownerStep < Steps ? sent[ownerStep] : default;
+                buffer.Add(new AircraftStateMessage((byte)copy.PlayerIndex, sequence, at, Quaternion.Identity,
+                    Vector3.Forward * 100f, CruiseLever, 0f, 0f, 0f, flags.Nitro, NitroHeld: flags.Held), buffer.Now);
+            }
+            copy.SimStep(Dt);
+            copy._Process(Dt);
+            copyHeard[step] = copy.Presentation.EngineAudio!.NitroSounding;
+        }
+
+        // The copy plays through the buffer's delay, read off the first sounding step of each.
+        int ownerFirst = Array.IndexOf(heard, true), ownerLast = Array.LastIndexOf(heard, true);
+        int copyFirst = Array.IndexOf(copyHeard, true), copyLast = Array.LastIndexOf(copyHeard, true);
+        int ownerCount = heard.Count(h => h), copyCount = copyHeard.Count(h => h);
+        int delay = copyFirst - ownerFirst;
+        bool silent = !heard[silentStep] && silentStep + delay < copyHeard.Length && !copyHeard[silentStep + delay];
+        bool same = ownerFirst >= 0 && copyFirst >= 0 && silent && Math.Abs(ownerCount - copyCount) <= 3
+                    && Math.Abs((copyLast - copyFirst) - (ownerLast - ownerFirst)) <= 3;
+        return $"{(same ? "same" : "differs")}: owner {ownerCount} steps over {ownerFirst}..{ownerLast}, copy {copyCount} over {copyFirst}..{copyLast}, both silent at owner step {silentStep} {silent}";
     }
 
     private static string Rockets(AiRocketeer? r) =>

@@ -62,7 +62,8 @@ A sortie's player side is **at most four planes**: the captain plus up to three 
 wingman seat is filled either by an AI pilot from the gang's roster or by a co-op human (see
 [Co-op](#co-op)), in any mix: solo with three AI, host plus one human and two AI, up to four
 humans. The cap holds for every job type, base defence included, and is what the opposition budget,
-the AI and the frame budget are sized against. The gang can own more pilots and planes than four;
+the AI and the frame budget are sized against. A co-op guest left without a wingman seat is the one
+exception: it flies a seat added past them (see [Co-op](#co-op)). The gang can own more pilots and planes than four;
 the flight check chooses which four go up. The captain always flies seat 1. Each wingman seat names
 a plane and a pilot; only a fit pilot can be seated, each in one seat, and a seat with no pilot stays
 empty, its plane at home. The check opens on the last sortie's seats while their planes can fly: the
@@ -576,7 +577,7 @@ offer expires.
 
 | Job | Sortie | Built on |
 |---|---|---|
-| **Cargo raid** | Raid a cargo zeppelin flying its record's route on the enemy team, with an escort on a ring about its start: C2's `cargozep2`, C3's `cargozep1`, C5's `cargozep1`, and `multiplayer1zep` on the other worlds (C4's cargo hulls are friendly). Kill its engines, or its escort and half its engines, until it strikes its colours, then board it from astern under its crane hook (see [Salvage and prizes](#salvage-and-prizes)): the boarding is the one primary and takes its crates (two plus one per contract skull, each of a goods kind drawn alone) and its crew as captives, never the hull. Bringing it down takes nothing and fails the raid. Pays the fee band; the hull costs 10,000 of the opposition budget, and its escort is never fewer than the contract's skulls plus one | the zeppelin assault's template and B13's boarding |
+| **Cargo raid** | Raid a cargo zeppelin flying its record's route on the enemy team, with an escort on a ring about its start: C2's `cargozep2`, C3's `cargozep1`, C5's `cargozep3`, and `multiplayer1zep` on the other worlds (C4's cargo hulls are friendly). Kill its engines, or its escort and half its engines, until it strikes its colours. C2's `cargozep2` and C5's `cargozep3` pool none of their engines, so each strikes on its escort alone; its briefing names only the escort and the boarding, and its marker reads "Cargo Zeppelin" with no action. A generated stage's `cargozep2` pools its engines and keeps the engine goal. Then board it from astern under its crane hook (see [Salvage and prizes](#salvage-and-prizes)): the boarding is the one primary and takes its crates (two plus one per contract skull, each of a goods kind drawn alone) and its crew as captives, never the hull. Bringing it down takes nothing and fails the raid. Pays the fee band; the hull costs 10,000 of the opposition budget, and its escort is never fewer than the contract's skulls plus one | the zeppelin assault's template and B13's boarding |
 | **Zeppelin assault** | Bring down Instant Action's `multiplayer1zep`, which every world's `IA1` authors with three cannons a side, flying its record's route on the enemy team with an escort on a ring about its start; the reserve stands in for its hangar's launches. Its broadside, re-aimed at the player, opens once a gang plane is within its `cannon_fire_range` (3,000 m), and its guns wake with it. The hull is marked as Instant Action labels it ("Enemy Zeppelin", "Disable Engines"). Every cannon down is a secondary; the hull down on its gas bags (torpedoes only) or the hull boarded at its cargo bay once it strikes its colours (every engine dead, any gun, or its escort down with half its engines; see [Salvage and prizes](#salvage-and-prizes)) is the primary and wins it. Pays the fee band times 1.4; the hull costs 10,000 of the opposition budget, and its escort is never fewer than the contract's skulls plus one | `zeppelin_run`'s target, the decoded zeppelin systems |
 | **Prize capture** | Cripple a target zeppelin or transport and board it by ladder; the prize is towed home and sold or kept | the ladder switch |
 | **Escort** | Keep a client's zeppelin alive as it flies its record's route on the player's team, against the client defence's two raider waves on torpedoes. The hull is the client defence's (C3 `cargozep1`, C4 `cargozep2`, C5 `workersvoyagezep`, else `multiplayer1zep`, whose own broadside fires on the raiders). Won when the hull is still flying 4 minutes in, or once every raider of both waves is down; lost unpaid when it falls at half its gas bags down, rounded up, or the captain is down with no relaunch. Pays the fee band times 1.3. No train: C1's and C4's trains run on an authored track animation the career does not drive | the client defence's raid and hull rule, the hull flying its own net |
@@ -590,7 +591,7 @@ offer expires.
 | **Client defence** | Defend a client's zeppelin, held at its record's position on the player's team, against two raider waves, the second once half the first is down, raiders on torpedoes. The client's hull is the world's friendly or cargo record (C3 `cargozep1`, C4 `cargozep2`, C5 `workersvoyagezep`), else Instant Action's `multiplayer1zep`, whose own broadside fires on the raiders. Won with every raider down, paying the fee band times 1.3; lost unpaid when the client's hull falls, at half its gas bags down rounded up (3 of 5, 5 of 9 on C5) whatever its record's own threshold, or the captain is down with no relaunch. The gang's cash and gas cells are untouched | phase 3's base defence with the client's hull in place of the gang's |
 | **Ground defence** | Defend a client's ground site against two raider waves on their stock fit (HE rockets and guns), the second once half the first is down. The site is a strike's cluster drawn within 800 m: two to five supply dumps on the player's team, with the flak a strike would buy at that threat (C1, C3 and C4 ship a gun) as the client's own, free to the raid. The gang's rounds never damage the site. The raiders rank their own targets with the site's buildings favoured and stay on them while the gang is in reach. Won with every raider down; lost unpaid when more than half its dumps fall (2 of 2, 2 of 3, 3 of 4, 3 of 5), or the captain is down with no relaunch. Offered where a strike is (C1, C2, C3, C4, C5), never with an ambush. Pays the fee band times 1.3 | the strike's cluster and placer on the player's team, the client defence's raid |
 | **Air race wager** | The whole wing flies a shipped Stunt Race course against three rival bots of the threat's skill (threat 1 and 2 novices, 3 and 4 veterans, 5 aces) in a 5-minute window: the captain in its own plane, each co-op guest in the wingman's seat it took, and each other wingman as a bot of the rivals' skill in its plane's airframe. The flight check takes the stake before the launch, in $500 steps from $500 up to the cash on hand, never over $5,000. The purse pays by the best place any wing member holds with a finished run at the race's end: first four times the stake, second twice, third the stake back. The captain's crash or quit before the race's end ends it at once and loses the stake, since no place is final until the end. A guest who disconnects keeps its finished run on the board, and it counts for the wing. Under Ironman a quit stays the saved launch's failure. A tenth of the offers at a port of C1, C1B, C2, C3, C4 or C5 (never a generated biome's) become air races on a dice stream of their own, each the world owner's, with no fee, target or terms. The course is drawn by the contract's seed from the world's shipped courses (C3 has two). A race moves no standing, heat, flier or plane damage, and dropping one costs no standing. Its Restart is a career sortie's, offered only under second chances, and its best times are not kept in the stunt scores. On a co-op host the host settles the race, each guest's run reaching it through the network race | the stunt race, its course runner and bots |
-| **Duel** | An honour challenge: the captain alone against the contract's rolled ace, 2 km apart head-on, guns only (the wingmen stay aboard and the captain's rockets on their racks); no relaunch, and losing pays nothing. Pays the fee band times 1.2 | Instant Action's `dogfight_ace` as the precedent, the career's enemy spawn as the single bot |
+| **Duel** | An honour challenge: the captain alone against the contract's rolled ace, 2 km apart head-on, guns only (each co-op guest flies beside the captain against an ace of its own, see [Co-op](#co-op); the AI wingmen stay aboard and the captain's rockets on their racks); no relaunch, and losing pays nothing. Pays the fee band times 1.2 | Instant Action's `dogfight_ace` as the precedent, the career's enemy spawn as the single bot |
 | **Exhibition** | A unique contract's stunt show: fly the world's `IA1` danger zones in order, each a primary waypoint, while the studio's two camera autogyros fly alongside on the gang's team and the preset's waves try to spoil it. The fee and 3 fame are paid by the share of zones flown, a met primary or not. Offered only as a stunt preset's unique contract | Instant Action's `stunt_flying` zones, the camera plane's escort |
 
 ### Unique contracts
@@ -658,6 +659,9 @@ Action from an `InstantActionDef`. The generator works in five steps.
    until the budget is spent, picking from the employer's enemy's roster (a militia flies its own
    airframes and paint, see `MilitiaPaint`). Reinforcement waves come from the enemy generators
    with a delay and a trigger (an alarm raised, a time passed, the convoy's halfway point).
+   Each co-op guest adds half the budget again, one guest one and a half times it and two guests
+   twice it, on a generated contract that is no duel; a unique contract, a scenario and the campaign
+   stay as authored. The contract's threat, and with it the salvage picks, stays the same.
 4. **Roll the modifiers.** Weather, a hidden ambush, a third party arriving (a rival gang going for the same prize), a
    double-cross (the employer's own planes turn on the gang at the end). Each modifier changes the
    fee and the threat rating shown on the board, unless it is hidden; the radio room's level
@@ -750,8 +754,11 @@ own plane. Until it strikes, the prize is marked for the captain as the campaign
 Zeppelin" or "Cargo Zeppelin", "Disable Engines"). A prize whose engines are all dead, or whose
 escort is all shot down and half of whose engines are dead, strikes its colours: it stops on its
 route, its broadside and guns fall silent, the HUD says so, and the gang's rounds no longer hurt it.
-An engine the hull's record gives no damage pool (every one of C2's `cargozep2`) cannot die and is
-not counted, so that transport strikes on its escort alone.
+An engine the hull's record gives no damage pool (every one of C2's `cargozep2` and C5's
+`cargozep3`) cannot die and is not counted, so such a transport strikes on its escort alone and is
+marked "Cargo Zeppelin" with no action. The marker reads the built hull's pooled engines. The briefing, written before the world
+is built, reads a table of the hulls that pool none, which the `career-raid-engines` suite checks
+against every world's built raid transport, so the sortie page and the log match the marker.
 
 The prize is boarded on the original's own docking approach, C4's `landings.zrd` row that starts
 C4/M03's crane docking (`cg_initiate_hookup` on `cg_manual_hook`). It is the lower half of a cone
@@ -775,9 +782,11 @@ that world's crane as a letterboxed cutscene with no skip, on the film's own cam
 the plane's hook out (the plane hauled in on the hook, then let go along its nose with the hook
 retracted), and the boarding counts once the crane lets go. A sortie that ends during the
 film still counts it. A transport or a client's hull from a mission other than the world's Instant
-Action one is posed by that mission's quiet-stage resets on every machine, a co-op guest's too, and
-any part that mission's definitions only switch on in place of a healthy twin starts hidden, so it
-shows no burnt panel or broken crane. C2's cargozep2 also hides the cargo pods its story mission
+Action one is posed by that mission's quiet-stage resets on every machine, a co-op guest's too. A
+record its data deactivates (C3's cargozep1) is woken on every machine at the same point, while
+the host alone arms it with its guns, its broadside and the job's fate, and decides its damage.
+Any part that mission's definitions only switch on in place of a healthy twin starts hidden, so
+it shows no burnt panel or broken crane. C2's cargozep2 also hides the cargo pods its story mission
 hangs under it, flying as a plain cargo zeppelin (provisional, the user's call).
 
 The career owns the height of every hull a sortie flies along a route, on a chapter's world and a
@@ -992,18 +1001,25 @@ restore.
 A co-op career is the career of one **seated profile**, the host's, flown with the existing
 campaign co-op rules (see "Campaign co-op" in [`CONTEXT.md`](../CONTEXT.md)). One to three other
 humans join as **guests** and take wingman seats, on team id `1`; any seat no human takes is
-filled by an AI pilot from the gang's roster, so the flight is always at most four planes (see
-[The flight](#the-flight)). A guest flies one of the gang's planes and never brings one from their
+filled by an AI pilot from the gang's roster, so the flight is at most four planes (see
+[The flight](#the-flight)), an authored scenario's added guest seats aside. A guest flies one of the gang's planes and never brings one from their
 own career. Their kills, spent stock and damage count against the gang like an AI wingman's, but a
 guest has no wage, no injury and no persistent skills, and spends from the ledger only where the host
 allows it (below). Each guest has the same one relaunch as the captain.
 
-Between sorties a guest browses the host's career as it was last saved, read-only. The host's Chart
-carries one switch per seated guest, `<CALLSIGN> ACTS`. The host's machine keeps each switch under
-the guest's callsign in its options (`netGuestsActing` in `options.json`), so a returning player
-finds it as the host left it, across doors and restarts; a callsign never switched on, and a guest
-with none, has no leave. While a guest's switch is on, that guest acts as the host does on the
-Hangar, Crew and Market tabs: each press goes to the host as a request, the host applies it through
+The host opens and closes the network from its CO-OP page, reached by the Chart's CO-OP plaque; the
+page lists the players. Between sorties a guest browses the host's career as it was last saved,
+read-only. Only the host
+travels. A save that carries a TRAVEL or CONTINUE TRAVEL glides the zeppelin on a guest's Chart that
+shows, as the host's Chart glides it, to the same port and day, and the moored note tells of the trip's
+days and fuel. The saved careers either side of it carry the trip (the fuel paid on the departure day
+proves one), so no word of its own crosses. Any other save, another save of the gang at another port
+included, lands the zeppelin moored, as does a guest on another page. The host's CO-OP page carries one switch per seated guest, `<CALLSIGN> ACTS`. The
+host's machine keeps each switch under the guest's callsign in its options (`netGuestsActing` in
+`options.json`), so a returning player finds it as the host left it, across doors and restarts; a
+callsign never switched on, and a guest with none, has no leave. While a guest's switch is on, that
+guest acts as the host does on the Hangar, Crew and Market tabs: each press goes to the host as a
+request, the host applies it through
 its own career's action, its refusals included, and saves, and the save reaches every guest. A REFIT
 visit fits the guest's own copy, which holds still under the host's saves until the visit ends; BOOK
 THE WORK sends the visit's picks as one request, which the host replays in order on that plane and
@@ -1014,13 +1030,38 @@ switch is off, and refuses one pressed on a save older than its career, whose pl
 captive may since have moved; the guest presses again on the newer save.
 
 In a contract the host gives each guest an AI wingman's seat (the seats in order unless the host
-picks; a duel takes none). Before launch a guest may ask for another AI wingman's seat on its flight
+picks). A guest left without one, because the gang has too few planes or fit pilots, still flies:
+the host's launch adds a wingman seat for it after the flying ones, on a hangar spare the sortie
+leaves aboard, else on the co-op loaner. A duel flies no AI wingman: its draft adds a seat per guest, the next fit plane and pilot
+aboard, and the guest takes that pilot over. A guest left without a gang plane and pilot flies the
+co-op loaner (`CareerSorties.LoanerSeat`), which needs no gang pilot. The generator mints one more
+ace per guest, its own skills drawn in the ace range and its name from the same list, and stands it
+head-on 2 km ahead of that guest's slot; every ace and human share one sky and anyone may shoot any
+ace. The duel is won when every ace
+is down and the way out is flown, and lost when every human is down; the captain's down alone ends
+nothing while a guest flies. The fee and the one ace's fame stay the contract's, and each ace down
+counts as a kill for its shooter (experience, debrief kills, salvage) like any enemy's. A pilot duel
+event takes no guest. Before launch a guest may ask for another AI wingman's seat on its flight
 check; the host's roster shows it there and the host can move it again (#482). A guest's plane pick
 that names an AI wingman's plane swaps the two, as the host's pick does; the captain's plane and
 another guest's stay refused. The guest flies that seat's plane with its build, loads and carried
 damage from the seat's place in the formation, and the wingman stays home: neither machine spawns
 that AI, and the wingman draws no wage, injury or skill from the sortie. A guest's machine flies one
 seat.
+
+In a Legends act a guest takes no seat of the act: the host's launch settles a hangar spare for each
+guest, one the act seats nowhere, as the campaign's co-op settles its hangar. A guest left without
+one flies a loaner, the campaign co-op's stock Devastator, unworn, on slug and no rockets. The loaner
+never enters the hangar; its wear and loss are its lender's, so the sortie settles nothing on it.
+
+An authored scenario's contract seats its gang as the scenario authors it, its AI wingmen included,
+and a guest takes none of those seats. The host's launch adds one wingman seat per guest after them,
+on a hangar spare the sortie leaves aboard, else on the loaner; a spare a guest flies is no longer the
+captain's for a relaunch. Every guest flies, however many wingmen the scenario authors: a seat added
+past the flight check's four planes takes the next formation slot out along the same fan, so three
+authored wingmen and three guests fly seven planes. A duel scenario seats its guests right after
+the captain and meets each human with an ace of its own, as a duel contract does, its own named ace
+replacing only the contract's; a wingman it authors stays aboard, as it did before co-op.
 
 The host's launch spec is the sortie's whole input, so the host sends it to every guest before the
 flight opens, and each guest generates the same mission, ground placement, hulls and AI spawn order

@@ -708,10 +708,12 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerSortiePage.cs`, the base of one sortie step on the logbook's table: the sortie chart over the dimmed strategic chart, the stopwatches on its corners, the rail's steps (the sortie's four by default) and the document rectangle a step fills.
 - `src/UI/Menu/Original/CareerSortieBriefing.cs`, the sortie's briefing on that frame: the objectives and known threats pinned on the sortie's map, and the typed orders slip beside it.
 - `src/UI/Menu/Original/CareerClipboard.cs`, a clipboard in a sortie step's document column: the board, its sheets and clip, the sheet showing and a lifted sheet's scrolled list.
+- `src/UI/Menu/Original/ScenarioEditorScreen.cs`, the scenario editor on the logbook's table (`--scenario-editor`): the scenario list, the order sheet beside the world's chart, markers placed on it, and Save, Import, Export, Duplicate and Remove.
 - `src/UI/Menu/Original/CareerSortieFlightCheck.cs`, the sortie's flight check on that frame: the roster clipboard of four seats with their pilot, plane and load cells, and the pick lists a cell lifts it to.
 - `src/UI/Menu/Original/CareerSortieDebrief.cs`, the sortie's debrief on that frame: the after-action report and the salvage sheet on a clipboard, beside the chart with each objective stamped met or missed, the wrecks and the ambush pencilled; a co-op guest's is its host's report, read-only.
 - `src/UI/Menu/Original/CareerGuestPage.cs`, a co-op guest's page while its host flies a career: the session on a clipboard, the last sortie's result (kills, the fee), FLIGHT LOG onto the host's career read-only, and LEAVE.
-- `src/UI/Menu/Original/CareerChartPage.cs`, the logbook's Chart tab, the career's hub: the wide map, a port's tag with TRAVEL, the moored note over WAIT A DAY, the skip and the event sortie, the notes (COMING EVENTS opens the Timeline), the stopwatches and the closed log.
+- `src/UI/Menu/Original/CareerCoopPage.cs`, a career host's co-op page: the player list on a clipboard, each guest's ACTS switch, HOST CO-OP or CLOSE NETWORK, and CHART.
+- `src/UI/Menu/Original/CareerChartPage.cs`, the logbook's Chart tab, the career's hub: the wide map, a port's tag with TRAVEL, the moored note over WAIT A DAY, the skip and the event sortie, the notes (COMING EVENTS opens the Timeline), the stopwatches, CO-OP and the closed log.
 - `src/UI/Menu/Original/CareerChartContent.cs`, what the Chart hub writes on its paper: the standing-orders telegram, the coming events and the figures.
 - `src/UI/Menu/Original/CareerTimelineContent.cs`, what the Timeline writes: every dated fact the career knows on its day, and the two weeks shown.
 - `src/UI/Menu/Original/CareerContractsSpread.cs`, the logbook's Contracts tab: the offers on the left page, the job with its terms and ACCEPT, FLY and ABANDON on the right, on the contract board page's keys and actions.
@@ -1106,7 +1108,11 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CareerLandSites.cs`, the committed per-chapter list of land ground candidates that keeps a generated strike off the sea, and of those holding a rescue pickup's run.
 - `src/Session/Career/CareerNations.cs`, the committed North American nation polygons in lat/long and which nation a position lies in, or none at sea.
 - `src/Session/Career/Factions.cs`, the committed faction table (kind, livery, enemies, jobs offered) and the employer and target faction every contract draws from its seed.
-- `src/Session/Career/UniqueContracts.cs`, the Instant Action presets as unique board contracts from a fame line, each flown once, a stunt preset as an exhibition paid by the danger zones flown.
+- `src/Session/Career/Scenario.cs`, an authored scenario as a record and its `format: 1` file: the reader that refuses an untrusted file field by field, and the writer.
+- `src/Session/Career/ScenarioLibrary.cs`, shipped and player scenario discovery: what loaded with its content hash, and what was skipped with its reason; the player's save, import and removal.
+- `src/Session/Career/ScenarioTestFlight.cs`, a scenario's test flight with no career: the flight check's seats, every one a loan, and the launch spec that writes nothing.
+- `src/Session/Career/ScenarioMission.cs`, a scenario flown as a career sortie: its flights as the enemies over the generated spec, and its markers (start, entries, targets, assets, waypoints, checkpoints, drop) where it is placed by hand.
+- `src/Session/Career/UniqueContracts.cs`, the Instant Action presets and then the loaded scenarios as unique board contracts from a fame line, each flown once and paid by a threat computed from its opposition, a stunt preset as an exhibition paid by the danger zones flown.
 - `src/Session/Career/Standing.cs`, the gang's standing with each faction, what a contract moves, and the tiers that set board terms, negotiation points, port prices and stock, and mooring.
 - `src/Session/Career/Rivals.cs`, the active rival gangs rolled from the pirate-gang factions and the hated security companies and nations, their named aces' saved roster, the weekly simulation at payday (strength, succession, an offer taken off a board) and the grudge.
 - `src/Session/Career/CareerEvents.cs`, the committed table of events between sorties (trigger, conditions, weight, text, choices and their outcomes) and the draw that fires one on arrival, at payday or on a trip.
@@ -1140,7 +1146,7 @@ both sit on top of these types.
 - `src/Bindings/BindingLabels.cs`, what a rebinding screen prints: an action's name, a control's keycap name, and a row that counts what it is not showing.
 - `src/Bindings/ActionSnapshot.cs`, the tick's resolved values, so two consumers reading one action in one tick get the same answer. No edges and no history.
 - `src/Bindings/PlayerActions.cs`, the seam a polling site holds: a map, the tick's snapshot, and the pad-only keyboard gate for splitscreen players.
-- `src/Bindings/HandoverLatch.cs`, a control held through a handover reads released until let go: the rule flight's re-entry latch and the load gate share.
+- `src/Bindings/HandoverLatch.cs`, a control held through a handover reads released until let go: flight's re-entry latch over whole actions.
 - `src/Bindings/InputContext.cs`, which set of controls a seat is reading (flight, menu, camera), because one control means different things per mode.
 - `src/Bindings/DefaultBindings.cs`, the shipped keymap as data, one map per context, reproducing `docs/controls.md`, and the placeholder a pad default uses.
 - `src/Bindings/FlightOrderKeys.cs`, the four flight orders as a seat reads them: a key alone, a pad control only pressed under the held respawn button, which takes the d-pad from its flight actions.

@@ -80,6 +80,9 @@ public sealed class Jobs
     /// Taking one flies it, whatever comes of the sortie. The setter is the store's seam.</summary>
     public IReadOnlyCollection<int> FlownPresets { get; internal set; } = Array.Empty<int>();
 
+    /// <summary>The scenario ids whose unique contract the gang has taken, as <see cref="FlownPresets"/>. The setter is the store's seam.</summary>
+    public IReadOnlyCollection<string> FlownScenarios { get; internal set; } = Array.Empty<string>();
+
     /// <summary>The contract a flight check flies for <see cref="PendingEventSortie"/>, at the moored port's threat floor and
     /// world. The duel flies a duel and the mutiny a patrol. The merchant is a client defence for its fee or a cargo raid on the
     /// port's owner. The hunters are a base defence against a security company. A generated world's port flies its world.
@@ -193,9 +196,15 @@ public sealed class Jobs
             FlownPresets = FlownPresets.Append(preset).ToArray();
         }
 
+        // The hash too, so a copy of a flown file under another id is not offered and paid again.
+        if (ActiveContract?.Scenario is { } scenario)
+        {
+            FlownScenarios = FlownScenarios.Append(scenario).Concat(ActiveContract.ScenarioHash is { } hash ? new[] { hash } : Array.Empty<string>()).ToArray();
+        }
+
         // B16: the studio's camera plane rides the next contract taken. A unique flies as set up and an air race never
         // reaches the director, so the plane waits for an ordinary one.
-        if (ActiveContract is { Preset: null, Job: not JobType.AirRace } && PendingEventSortie == EventSortieKind.CameraPlane)
+        if (ActiveContract is { Unique: false, Job: not JobType.AirRace } && PendingEventSortie == EventSortieKind.CameraPlane)
         {
             ActiveContract = ActiveContract with { Event = EventSortieKind.CameraPlane };
             ClearEventSortie();

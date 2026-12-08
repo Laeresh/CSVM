@@ -3,6 +3,9 @@ using System.Collections.Generic;
 
 namespace CSVM.Bindings;
 
+/// <summary>Whether a resolve counts one binding's reading toward its action this tick.</summary>
+public delegate bool BindingFilter(InputAction action, Binding control, ControlValue read);
+
 /// <summary>The bindings one action holds, resolved together. Any one of them firing fires the
 /// action, which is the original's four-slots-ORed rule (`FUN_00537530`, `docs/org/input.md`) kept
 /// on purpose and freed of its four fixed typed slots. A list, not slots: a player may bind a key,
@@ -72,13 +75,20 @@ public sealed class BindingSet
 
     /// <summary>The same read for the action on <paramref name="side"/> of an axis pair, which is
     /// the side a full-axis binding in this set feeds (<see cref="AxisPairs.SideOf"/>).</summary>
-    public ControlValue Resolve(IDeviceState state, ModifierGate gate, int side)
+    public ControlValue Resolve(IDeviceState state, ModifierGate gate, int side) =>
+        Resolve(state, gate, side, default, null);
+
+    /// <summary>The same read, leaving out each binding that <paramref name="keep"/> rejects. The
+    /// filter is asked once per binding, with <paramref name="action"/> as the action.</summary>
+    public ControlValue Resolve(IDeviceState state, ModifierGate gate, int side, InputAction action, BindingFilter? keep)
     {
         bool pressed = false;
         float value = 0f;
         foreach (var binding in _bindings)
         {
             var read = binding.Resolve(state, gate, side);
+            if (keep != null && !keep(action, binding, read))
+                continue;
             pressed |= read.Pressed;
             if (read.Value > value)
                 value = read.Value;

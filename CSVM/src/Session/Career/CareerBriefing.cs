@@ -17,6 +17,16 @@ public static class CareerBriefing
     private static readonly string[] CompassPoints =
         { "north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest" };
 
+    // The enemy hulls, as chapter world/node, whose record engines carry no damage pool on that world, so none of them can die.
+    // The briefing is written before the world is built, so it cannot read ZeppelinRuntime.PooledEngines; career-raid-engines
+    // pins this table against it on every world.
+    private static readonly HashSet<string> EngineFreeHulls = new(StringComparer.OrdinalIgnoreCase) { "C2/cargozep2", "C5/cargozep3" };
+
+    /// <summary>Whether <paramref name="spec"/>'s enemy hull has an engine that can die, so its briefing names an engine goal.
+    /// True with no enemy hull, and with no chapter world (a generated stage or a hand-built spec).</summary>
+    public static bool EngineGoal(MissionSpec spec) =>
+        spec.EnemyZeppelin is not { } hull || spec.ChapterWorld is not { } world || !EngineFreeHulls.Contains(world + "/" + hull.Node);
+
     /// <summary>The briefing, one sentence a line.</summary>
     public static IReadOnlyList<string> Lines(MissionSpec spec)
     {
@@ -24,7 +34,7 @@ public static class CareerBriefing
         float bearing = Bearing(to);
         float km = new Vector2(to.X, to.Z).Length() / 1000f;
         int first = spec.Enemies.Count(e => e.Wave == EnemyWave.Initial);
-        int reserve = spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve);
+        int reserve = spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve && e.Stage == 0);
         var tunes = CareerTunes.Default;
         string ace = spec.Ace is { } rolled
             ? Inv($"The ace {rolled.Name} flies a {Mech3.InstantAction.Airframes[rolled.Airframe].Name} in {rolled.Militia} paint")
@@ -42,7 +52,7 @@ public static class CareerBriefing
                 JobType.Duel => Inv($"Duel, threat {spec.Threat} of 5: one plane each, guns only."),
                 JobType.ClientDefence => Inv($"Client defence, threat {spec.Threat} of 5: raiders are closing in on the client's {spec.Client?.Node ?? "zeppelin"}. Lose it and the fee is lost."),
                 JobType.ZeppelinAssault => Inv($"Zeppelin assault, threat {spec.Threat} of 5: bring down the {spec.EnemyZeppelin?.Node ?? "zeppelin"}. Only torpedoes reach its gas bags; its engines take any gun."),
-                JobType.CargoRaid => Inv($"Cargo raid, threat {spec.Threat} of 5: the {spec.EnemyZeppelin?.Node ?? "zeppelin"} carries cargo. Kill its engines, or its escort and half its engines, until it strikes, then board it from astern. Bring it down and the cargo is lost."),
+                JobType.CargoRaid => Inv($"Cargo raid, threat {spec.Threat} of 5: the {spec.EnemyZeppelin?.Node ?? "zeppelin"} carries cargo. {(EngineGoal(spec) ? "Kill its engines, or its escort and half its engines," : "Shoot down its escort")} until it strikes, then board it from astern. Bring it down and the cargo is lost."),
                 JobType.Escort => Inv($"Escort, threat {spec.Threat} of 5: raiders are after the client's {spec.Client?.Node ?? "zeppelin"} on its route. Lose it and the fee is lost."),
                 JobType.GroundDefence => Inv($"Ground defence, threat {spec.Threat} of 5: raiders are coming for the client's site. Lose more than half its buildings and the fee is lost."),
                 JobType.Recon => Inv($"Recon, threat {spec.Threat} of 5: {spec.Waypoints.Count} checkpoints, each passed within {tunes.CheckpointRadius:0} m and under {tunes.CheckpointCeiling:0} m over its ground."),
@@ -118,6 +128,12 @@ public static class CareerBriefing
             {
                 lines.Add(Inv($"Zones: {spec.Waypoints.Count}."));
             }
+        }
+
+        // An authored scenario's name, then its author's briefing a line each, as written.
+        if (spec.Scenario is { } scenario)
+        {
+            lines.InsertRange(1, scenario.Briefing.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Prepend(scenario.Name));
         }
 
         lines.AddRange(spec.Objectives.Select(o => $"{(o.Primary ? "Primary" : "Secondary")}: {Objective(o)}."));

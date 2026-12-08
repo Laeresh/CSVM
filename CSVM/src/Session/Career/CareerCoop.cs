@@ -25,7 +25,7 @@ public sealed record CareerDraftWord(string Career, IReadOnlyList<SeatPick> Pick
 /// counts the guest's picks the host has settled, with the last one's refusal, null when it was taken.</summary>
 public sealed record CareerDraftGuest(int Slot, int Seat, string Name, bool Ready, int Settled, string? Refusal)
 {
-    /// <summary>The <see cref="Seat"/> of a Legends guest, which flies a hangar spare and no draft seat (decision 11).</summary>
+    /// <summary>The <see cref="Seat"/> of a guest flying no draft seat: a guest in a hangar spare or on the loaner.</summary>
     public const int Spare = -1;
 }
 
@@ -34,11 +34,13 @@ public sealed record CareerDraftGuest(int Slot, int Seat, string Name, bool Read
 /// <see cref="CareerCoop.Stamp"/> of the copy the guest pressed on, which the host's career must still match.</summary>
 public sealed record CareerRequest(string Verb, IReadOnlyList<int> Args, string? Text = null, ulong Stamp = 0);
 
-/// <summary>A co-op host's debrief as its guests show it (G69): the outcome line, the objectives, the flight's lines, the
+/// <summary>A co-op host's debrief as its guests show it: the outcome line, the objectives, the flight's lines, the
 /// bill and the results block. Each flight line carries the guest whose plane it reports (<see cref="PlaneReport.Guest"/>).
-/// The gang's planes and the capture carry null. <paramref name="Chart"/> is the marks on the host's chart, null with none drawn.</summary>
+/// The gang's planes and the capture carry null. <paramref name="Chart"/> is the marks on the host's chart, null with none drawn.
+/// Its <paramref name="Salvage"/> is the host's salvage pool, each item's name and sale price, shown to a guest read-only.</summary>
 public sealed record CareerDebriefWord(string Outcome, IReadOnlyList<string> Objectives, IReadOnlyList<(string Line, int? Guest)> Flight,
-    IReadOnlyList<(string Title, string Value)> Bill, IReadOnlyList<(string Title, string Value)> Results, CareerDebriefChart? Chart = null)
+    IReadOnlyList<(string Title, string Value)> Bill, IReadOnlyList<(string Title, string Value)> Results, CareerDebriefChart? Chart = null,
+    IReadOnlyList<(string Title, string Value)>? Salvage = null)
 {
     /// <summary>The flight's lines as guest <paramref name="guest"/> reads them: its own planes' first, then the rest in the
     /// host's order. Null keeps the host's order.</summary>
@@ -151,6 +153,8 @@ public static class CareerCoop
             w.WriteNumber("fame", s.Fame);
             w.WriteBoolean("huntersQuiet", s.HuntersQuiet);
             w.WriteString("ally", s.Ally);
+            w.WriteString("scenario", s.Scenario);
+            w.WriteString("scenarioHash", s.ScenarioHash);
             WriteAce(w, "ace", s.Ace);
             WriteAce(w, "rivalAce", s.RivalAce);
             w.WriteBoolean("doubleCross", s.DoubleCross);
@@ -202,7 +206,8 @@ public static class CareerCoop
                 o.GetProperty("grudge").GetInt32(), o.GetProperty("fame").GetInt32(), ReadAce(o, "ace"), ReadAce(o, "rivalAce"),
                 o.GetProperty("doubleCross").GetBoolean(), Int(o, "traitor"), Int(o, "event"), ReadSeats(o, "rebels"), stage,
                 o.GetProperty("pilotDeath").GetBoolean(), o.GetProperty("secondChances").GetBoolean(), o.GetProperty("ironman").GetBoolean(),
-                o.TryGetProperty("huntersQuiet", out var quiet) && quiet.GetBoolean(), Int(o, "preset"), Text(o, "ally"));
+                o.TryGetProperty("huntersQuiet", out var quiet) && quiet.GetBoolean(), Int(o, "preset"), Text(o, "ally"),
+                Text(o, "scenario"), Text(o, "scenarioHash"));
             return new CareerCoopWord(o.GetProperty("chapter").GetString() ?? string.Empty,
                 o.TryGetProperty("careerSeed", out var careerSeed) ? careerSeed.GetUInt64() : null, sortie, Int(o, "legends"));
         }
@@ -370,6 +375,11 @@ public static class CareerCoop
             w.WriteEndArray();
             WritePairs(w, "bill", word.Bill);
             WritePairs(w, "results", word.Results);
+            if (word.Salvage is { Count: > 0 } salvage)
+            {
+                WritePairs(w, "salvage", salvage);
+            }
+
             if (word.Chart is { } chart)
             {
                 w.WriteStartObject("chart");
@@ -417,7 +427,8 @@ public static class CareerCoop
             ? new CareerDebriefChart(c.TryGetProperty("contract", out var id) ? (id.GetInt32(), c.GetProperty("seed").GetUInt64()) : null,
                 c.GetProperty("downs").EnumerateArray().Select(Point).ToList(), c.TryGetProperty("ambush", out var a) ? Point(a) : null,
                 c.GetProperty("stamps").EnumerateArray().Select(s => s.GetBoolean()).ToList())
-            : null));
+            : null,
+        o.TryGetProperty("salvage", out var pool) ? Pairs(pool) : null));
 
     private static void WritePoint(Utf8JsonWriter w, float x, float z)
     {

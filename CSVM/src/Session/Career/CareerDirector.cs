@@ -99,6 +99,14 @@ public sealed class CareerDirector
     // How near the trapeze a guest's reported plane must be for its copy to join (G62): past its slot, short of the start.
     private const float JoinedM = 500f;
 
+    // How far under the gang hull's lowest collision a guest's slot stands (GuestSlot). CSVM's own margin, a few airframes'
+    // bound radii, since the original flies no co-op launch.
+    private const float GuestClearanceM = 30f;
+
+    // The least a guest leaves its slot at, over its own stall speed. The launch speed is the authored spawn speed, under
+    // the stall of the stock fighters. CSVM's own margin, an approach's 1.3 Vs.
+    private const float GuestStallMargin = 1.3f;
+
     private readonly SessionSpec _session;
     private readonly HashSet<int> _met = new();
 
@@ -117,6 +125,9 @@ public sealed class CareerDirector
     // window's end (Hand).
     private bool _homeward;
 
+    // A co-op duel's captain down while a guest still flies: the duel goes on until every human is down.
+    private bool _captainOut;
+
     // B12: whether a smuggling run's last minute has been posted.
     private bool _lastMinute;
 
@@ -133,6 +144,9 @@ public sealed class CareerDirector
 
     // G62: each guest's plane held out of play while the captain hangs on the trapeze, with its wingman seat.
     private List<(FlightController Plane, int Wing)> _waiting = new();
+
+    // The gang hull's lowest collision point, which every guest's slot stands below.
+    private float _hullFloor = float.PositiveInfinity;
 
     /// <summary>A director over <paramref name="mission"/>, with no actors until the session builds them.
     /// Internal so the unit tests step one with no engine.</summary>
@@ -194,13 +208,15 @@ public sealed class CareerDirector
             if (ClientHull != null)
             {
                 // B14: an escort's client flies its record's net; a client defence's holds.
-                hulls.Add(Placed(ClientHull, AimAssist.PlayerTeam, Escort ? null : Mission.Client?.Position ?? ClientHull.Position, Mission.Client));
+                hulls.Add(Placed(ClientHull with { Position = Mission.Client?.Position ?? ClientHull.Position }, AimAssist.PlayerTeam, Escort ? null : Mission.Client?.Position ?? ClientHull.Position, Mission.Client));
             }
 
             if (EnemyHull != null)
             {
-                // B15: a hunt's navy hull holds where the generator put it, off the mooring.
-                hulls.Add(Placed(EnemyHull, InstantActionRuntime.EnemyTeam, Defence ? Mission.EnemyZeppelin?.Position : null, Mission.EnemyZeppelin));
+                // B15: a hunt's navy hull holds where the generator put it, off the mooring. A flown hull with no route starts at the spec's
+                // position, its record's unless a scenario's `at` moved it (ScenarioMission), as does a client's.
+                hulls.Add(Placed(EnemyHull with { Position = Mission.EnemyZeppelin?.Position ?? EnemyHull.Position }, InstantActionRuntime.EnemyTeam,
+                    Defence ? Mission.EnemyZeppelin?.Position : null, Mission.EnemyZeppelin));
             }
 
             return hulls;
@@ -344,6 +360,19 @@ public sealed class CareerDirector
 
         var (contract, wingmen) = launch;
         var tunes = TunesOf(spec);
+        Scenario? scenario = null;
+        if (spec.World.CareerSortie?.ScenarioText is { } text)
+        {
+            var read = Scenario.Read(text, ModPlanes.Current);
+            if (read.Scenario == null)
+            {
+                Log.Warn("core", $"career: the test flight's scenario does not load ({string.Join("; ", read.Reasons)}), flying without a sortie");
+                return null;
+            }
+
+            scenario = read.Scenario;
+        }
+
         string world = spec.World.Chapter;
         // B12: a --career-seed= launch hunts the roster ace a fresh career of that seed would.
         var ace = spec.World.CareerSortie?.Ace
@@ -365,7 +394,7 @@ public sealed class CareerDirector
             var harvested = grid != null ? GeneratedSites.From(grid, hulls: chapterSites.Zeppelins) : chapterSites;
             catalogue = grid != null ? harvested : CareerLandSites.Load().OnLand(world, harvested);
             mission = CareerSorties.Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, ace,
-                (DefenceKind)(spec.World.CareerSortie?.Defence?.Kind ?? 0));
+                (DefenceKind)(spec.World.CareerSortie?.Defence?.Kind ?? 0), scenario, spec.World.CareerSortie?.Seats?.Count(s => s.Guest != null) ?? 0);
             Log.Info("core", $"career: {(spec.World.GeneratedSeed is { } over ? $"generated {spec.World.GeneratedBiome} {over} over {world}" : world)} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
             if (mission?.Zeppelin is { } moored)
             {
@@ -408,7 +437,9 @@ public sealed class CareerDirector
         }
 
         // A generated stage flies its borrowed chapter, not the contract's world, and the sky reads the weather folder there.
-        var modifiers = ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), tunes);
+        // A scenario flies as authored, as a unique contract does: no rolled weather, night, ambush or bonus.
+        var modifiers = scenario != null ? new ContractModifiers(null, false, false, Array.Empty<BonusObjective>())
+            : ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), tunes);
         // A biome with weather states of its own flies one in place of the rolled chapter weather (WorldSpec.Sky).
         if (spec.World.Sky is { } own)
         {
@@ -434,7 +465,7 @@ public sealed class CareerDirector
         if (contract.Job == JobType.Exhibition)
         {
             mission = UniqueContracts.WithCameras(mission, tunes);
-            Log.Info("core", $"career: the studio's two camera autogyros film {UniqueContracts.PresetOf(contract)?.Name}");
+            Log.Info("core", $"career: the studio's two camera autogyros film {UniqueContracts.NameOf(contract)}");
         }
 
         if (modifiers.DoubleCross)
@@ -445,7 +476,7 @@ public sealed class CareerDirector
 
         // Third parties, the camera plane and a double-cross take the lifted start's height over ground of their own.
         mission = CareerSorties.Lifted(mission, grid, ambush: false);
-        string from = spec.World.CareerSeed is { } flag ? $"--career-seed={flag}" : "the menu";
+        string from = spec.World.CareerSeed is { } flag ? $"--career-seed={flag}" : scenario != null ? $"the test flight of {scenario.Name}" : "the menu";
         Log.Info("core", $"career: {contract.Job} threat {contract.Threat} seed {contract.Seed} from {from}: {mission.Enemies.Count} enemies ({mission.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} in reserve), {mission.Targets.Count} targets, {mission.WingmanSeats} wingmen, start ({mission.PlayerStart.X:0},{mission.PlayerStart.Y:0},{mission.PlayerStart.Z:0}) heading {mission.PlayerHeadingDeg:0}");
         foreach (string line in CareerBriefing.Lines(mission))
         {
@@ -490,7 +521,7 @@ public sealed class CareerDirector
         int wing = Enumerable.Range(1, Math.Max(0, Math.Min(Seats.Count - 1, Mission.WingmanSeats))).FirstOrDefault(i => seat > 0 && Seats[i].Guest == seat);
         var slot = InstantActionRuntime.WingmanSlotFor(Math.Max(0, wing - 1));
         return wing == 0 ? Start
-            : new SpawnPoint(Start.Position + (Start.Forward.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut), Start.HeadingDeg);
+            : new SpawnPoint(slot.Off(Start.Position, Start.Forward), Start.HeadingDeg);
     }).ToList();
 
     /// <summary>The player left through the pause menu: the sortie ends paying for the objectives met
@@ -511,7 +542,7 @@ public sealed class CareerDirector
             return;
         }
 
-        Finish(captainDown: false, quit: true);
+        Finish(captainDown: _captainOut, quit: true);
     }
 
     /// <summary>The career's tunes for <paramref name="spec"/>'s sortie. Only pilot death and Ironman ride the spec, since no
@@ -579,8 +610,54 @@ public sealed class CareerDirector
         };
     }
 
+    /// <summary>The lowest point of the collision shapes under <paramref name="root"/> and the shape it lies on, null with
+    /// none. With <paramref name="live"/> only enabled shapes count, as a hidden part's are disabled. Read by the suites.</summary>
+    internal static (Vector3 At, CollisionShape3D Shape)? LowestCollision(Node root, bool live)
+    {
+        (Vector3 At, CollisionShape3D Shape)? lowest = null;
+        foreach (var shape in root.FindChildren("*", nameof(CollisionShape3D), true, false).OfType<CollisionShape3D>().Where(s => !live || !s.Disabled))
+        {
+            var points = shape.Shape is ConcavePolygonShape3D mesh ? mesh.GetFaces()
+                : shape.Shape?.GetDebugMesh().GetAabb() is { } box ? new[] { box.Position, box.End } : Array.Empty<Vector3>();
+            foreach (var point in points)
+            {
+                var world = shape.GlobalTransform * point;
+                lowest = lowest is { } low && low.At.Y <= world.Y ? low : (world, shape);
+            }
+        }
+
+        return lowest;
+    }
+
     /// <summary>Whether a guest's plane still waits out the captain's trapeze launch, out of play (G62).</summary>
     internal bool Waits(FlightController plane) => _waiting.Exists(w => w.Plane == plane);
+
+    /// <summary>Wingman seat <paramref name="wing"/>'s slot off the trapeze's drop, where its guest waits and joins. It is the
+    /// formation slot mirrored behind the drop, <see cref="GuestClearanceM"/> below the gang hull's lowest collision. It
+    /// overlaps neither the hull, the other guests nor the captain flying out level. Read by the suites.</summary>
+    internal Vector3 GuestSlot(int wing)
+    {
+        var drop = Mooring.Trapeze!.GlobalPosition;
+        var slot = InstantActionRuntime.WingmanSlotFor(wing - 1);
+        var at = drop - (Ahead(drop).Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut);
+        return at with { Y = Mathf.Min(drop.Y, _hullFloor) - GuestClearanceM };
+    }
+
+    /// <summary>The captain's line out of <paramref name="drop"/>: level towards the start, as Mooring's hand-back flies, or
+    /// the start's heading over the start itself. Read by the suites.</summary>
+    internal Vector3 Ahead(Vector3 drop)
+    {
+        var ahead = new Vector3(Start.Position.X - drop.X, 0f, Start.Position.Z - drop.Z);
+        return ahead.LengthSquared() > 1f ? ahead.Normalized() : Start.Forward;
+    }
+
+    /// <summary>The speed a guest's <paramref name="plane"/> leaves its slot at: the captain's launch speed, raised to
+    /// <see cref="GuestStallMargin"/> times the airframe's stall speed where that is faster. Read by the suites.</summary>
+    internal float GuestSpeed(FlightController plane)
+    {
+        float launch = Mooring.LaunchSpeed > 0f ? Mooring.LaunchSpeed : plane.WorldVelocity.Length();
+        return plane.Stats is { } stats ? Math.Max(launch, GuestStallMargin * new FlightModel(stats).StallSpeed) : launch;
+    }
 
     /// <summary>The hookup cutscene's mission-complete code. On the way home it ends the sortie with
     /// no ferry fee, the fade running over the film's last frame; anything else ignores it.</summary>
@@ -701,16 +778,25 @@ public sealed class CareerDirector
                 Mooring.HangOnTrapeze(hanging);
             }
 
+            // Once the launch has hidden the hookup crane: the floor is the hull as drawn while the guests wait, the same on every machine.
+            _hullFloor = LowestCollision(hull, live: true)?.At.Y ?? float.PositiveInfinity;
             HoldGuests();
         }
 
-        // G63: a hull borrowed from another mission is posed here on every machine, a guest's copy too, before it is armed.
+        // A hull borrowed from another mission is posed and woken here on every machine, a guest's copy too; the host alone arms it.
         if (ClientHull != null && world?.FindNodes(ClientHull.Node).FirstOrDefault() is { } client)
         {
             Site.Pose(client, Mission.Client, world);
-            if (!Replicated && Guarding)
+            if (Guarding)
             {
-                Site.ArmClient(client);
+                if (Replicated)
+                {
+                    Site.Wake(client, ClientHull.Node);
+                }
+                else
+                {
+                    Site.ArmClient(client);
+                }
             }
         }
 
@@ -720,6 +806,7 @@ public sealed class CareerDirector
             if (Replicated)
             {
                 Site.FindPrize(target, world);
+                Site.Wake(target, EnemyHull.Node);
             }
             else
             {
@@ -834,6 +921,13 @@ public sealed class CareerDirector
             Site.StepDocking(dt);
             SendReports(force: false);
             SelectMarks();
+            return;
+        }
+
+        if (_captainOut && !GuestsUp())
+        {
+            Log.Info("core", $"career: every human is down after {_elapsed:0.0} s, the duel is lost");
+            Finish(captainDown: true);
             return;
         }
 
@@ -1093,7 +1187,7 @@ public sealed class CareerDirector
         if (guests.Prepend(captain).FirstOrDefault(p => PastEdge(area, p!.WorldPosition, ExitInsetM, ExitEdge)) is { } across)
         {
             Log.Info("core", $"career: {across.Name} flies out at ({across.WorldPosition.X:0},{across.WorldPosition.Z:0}) after {_elapsed:0.0} s");
-            Finish(captainDown: false);
+            Finish(captainDown: _captainOut);
         }
     }
 
@@ -1255,6 +1349,15 @@ public sealed class CareerDirector
 
         if (!_homeward)
         {
+            // A co-op duel is lost only when every human is down (Step); the captain's pane watches the rest meanwhile.
+            if (Duel && Ending == null && GuestsUp())
+            {
+                _captainOut = true;
+                Log.Info("core", $"career: the captain is down after {_elapsed:0.0} s, a guest still flies the duel");
+                HoldDown();
+                return;
+            }
+
             if (!Relaunch.Offer(Mooring.Trapeze != null, GangFlight.CaptainInjury ?? InjuryOutcome.Unhurt, Duel, _elapsed))
             {
                 Finish(captainDown: true);
@@ -1374,7 +1477,7 @@ public sealed class CareerDirector
     // until the captain drops (JoinGuests). Its own waits in its slot off the drop, so no frame shows it at the start.
     private void HoldGuests()
     {
-        if (Mooring.Trapeze is not { } trapeze)
+        if (Mooring.Trapeze == null)
         {
             return;
         }
@@ -1387,7 +1490,7 @@ public sealed class CareerDirector
                 _waiting.Add((plane, i));
                 if (!plane.RemoteOwned)
                 {
-                    PlaceOffDrop(plane, i, trapeze.GlobalPosition);
+                    PlaceOffDrop(plane, i);
                 }
             }
         }
@@ -1395,8 +1498,8 @@ public sealed class CareerDirector
 
     // Each machine plays the captain's launch (G64). As it drops, a guest's own plane joins in its slot off the drop, as a
     // story co-op guest flies out after the intro. A copy joins once its owner's reports put it there.
-    // ⚠ Place nothing in the captain's path: the airframe body reaches the physics space a step late (G62). The slot stands
-    // 100 m off the drop, beside the captain's line out.
+    // ⚠ Place nothing in the captain's path: the airframe body reaches the physics space a step late. The slot stands
+    // behind the drop and below the hull (GuestSlot).
     private void JoinGuests()
     {
         if (_waiting.Count == 0 || Mooring.Hanging || Mooring.Trapeze is not { } trapeze)
@@ -1409,8 +1512,8 @@ public sealed class CareerDirector
         {
             if (!plane.RemoteOwned && !plane.Held)
             {
-                // Again: the film lets the plane go at the speed and heading it had at the spawn.
-                PlaceOffDrop(plane, wing, drop);
+                // Again: the film's handoff can let the plane go where and how it stood as the film began.
+                PlaceOffDrop(plane, wing);
             }
             else if (plane.RemotePoses?.TrySample(double.MaxValue, out var newest) == true && newest.Position.DistanceTo(drop) < JoinedM)
             {
@@ -1430,14 +1533,11 @@ public sealed class CareerDirector
         }
     }
 
-    // A wingman seat's slot off the trapeze's drop, level and nosed towards the start, the way the captain flies out.
-    private void PlaceOffDrop(FlightController plane, int wing, Vector3 drop)
+    // A guest's plane in its slot, level and nosed towards the start, at its release speed (GuestSpeed).
+    private void PlaceOffDrop(FlightController plane, int wing)
     {
-        var ahead = new Vector3(Start.Position.X - drop.X, 0f, Start.Position.Z - drop.Z);
-        ahead = ahead.LengthSquared() > 1f ? ahead.Normalized() : Start.Forward;
-        var slot = InstantActionRuntime.WingmanSlotFor(wing - 1);
-        plane.WarpTo(drop + (ahead.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut),
-            Mathf.RadToDeg(Mathf.Atan2(-ahead.X, -ahead.Z)), plane.WorldVelocity.Length());
+        var ahead = Ahead(Mooring.Trapeze!.GlobalPosition);
+        plane.WarpTo(GuestSlot(wing), Mathf.RadToDeg(Mathf.Atan2(-ahead.X, -ahead.Z)), GuestSpeed(plane));
     }
 
     // A guest's ask on the host. The grant rebuilds its copy in the spare and tells every guest; a refusal tells it alone.
@@ -1569,7 +1669,10 @@ public sealed class CareerDirector
         Site.MarkWaypoint(_rigs);
     }
 
-    // A guest's last down: its wreck stays held, its pane watches the planes still up, and its host hears the final report.
+    // Whether a co-op guest's plane is still in play on this machine, its own or a copy.
+    private bool GuestsUp() => Seats.Any(s => s.Guest is { } guest && SeatAircraft?.Invoke(guest) is { InPlay: true });
+
+    // A human's last down: its wreck stays held, its pane watches the planes still up, and a guest's host hears the final report.
     private void HoldDown()
     {
         if (_rigs.Count > 0 && _rigs[0].Controller is { } wreck)

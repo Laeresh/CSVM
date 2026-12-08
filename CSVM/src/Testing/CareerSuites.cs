@@ -110,6 +110,13 @@ internal static class CareerSuites
     // How far under a generated world's ground a placed object may read, metres: float slack on the mesh's own triangles.
     private const float GeneratedGroundTie = 0.5f;
 
+    // The sea's surface, y = 0 on every world (OceanMaskRaster.SeaLevelBand).
+    private const float SeaLevelY = 0f;
+
+    // How far over the ground or sea a co-op guest's slot stands at the least, past the airframe's bound radius. It leaves
+    // room for the first second's sink at the release, the suite's own margin.
+    private const float SlotOverGroundM = 30f;
+
     // The crew id of career-event-sorties' first deserter, past any fresh gang's.
     private const int DeserterCrew = 90;
 
@@ -304,6 +311,104 @@ internal static class CareerSuites
 
         ctx.Check(settled.Count == 3 && settled.Distinct().Count() == 1 && settled[0].Contains("crate (", StringComparison.Ordinal),
             $"seed {ShallowsSeed}'s moved dumps, flak and crate stand at the same spots on three flights: {string.Join(" | ", settled)}");
+    }
+
+    [Suite("career-scenario-flight",
+        "a scenario's test flight with no career (C21): a placed C3 strike with waves 1, 2 and 3, a ratings-only flight, a named ace and "
+        + "a loaned Fury wingman, launched as the flight check's LAUNCH does. It builds on C3 with every target at its marker, every "
+        + "specced enemy spawned with the later waves as reserve stages 0 and 1, the ace named, and the wingman in the loaned Fury. "
+        + "No career or profile file is written")]
+    internal static void CareerScenarioFlight(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        // Two of the island's land sites (career_land_sites.json), ground a dump stands on.
+        var markers = new[]
+        {
+            new ScenarioMarker(ScenarioMarkerKind.Start, -1000, -1000),
+            new ScenarioMarker(ScenarioMarkerKind.Target, -5000, -4686),
+            new ScenarioMarker(ScenarioMarkerKind.Target, -4627, -4849),
+        };
+        var scenario = new Scenario("Depots", Hawaii, null, JobType.Strike, string.Empty, ScenarioPlacement.Here, null, new string?[] { "Fury" }, markers,
+            new[]
+            {
+                new ScenarioFlight("Kestrel", 2, "Medusa", 1, SkillTier.Veteran, null),
+                new ScenarioFlight("Kestrel", 1, "Medusa", 2, SkillTier.Ace, null, Ace: true, AceName: "Bianca"),
+                new ScenarioFlight("Fury", 1, null, 3, null, new AiSkillVector { DeadEye = 9 }),
+            },
+            ReserveTrigger.FirstTargetDestroyed, null, null, Array.Empty<ScenarioFlight>(), null, null);
+        var saves = new[] { System.IO.Path.Combine(UserData.Root, "Careers"), System.IO.Path.Combine(UserData.Root, "Profiles") };
+        string Written() => string.Join("; ", saves.Where(System.IO.Directory.Exists).SelectMany(d => System.IO.Directory.EnumerateFiles(d, "*", System.IO.SearchOption.AllDirectories))
+            .Select(f => $"{f} {System.IO.File.GetLastWriteTimeUtc(f).Ticks}").Order());
+        string before = Written();
+
+        var cli = SessionSpec.Parse(new[] { "--det", "--mute", "--no-pads" });
+        var spec = ScenarioTestFlight.SpecOf(cli, scenario, new[] { "Warhawk", "Fury" }, StockLoadouts.Load(), out string? refusal);
+        if (spec == null)
+        {
+            ctx.Check(false, $"the test flight's spec builds ({refusal})");
+            return;
+        }
+
+        FlyTestFlight(ctx, spec, (session, career) =>
+        {
+            var mission = career.Mission;
+            ctx.Check(session.Spec.World.Chapter == Hawaii && mission.Job == JobType.Strike, $"the test flight flies a strike on {session.Spec.World.Chapter}");
+            ctx.Check(mission.Targets.Select(t => (t.X, t.Z)).SequenceEqual(new[] { (-5000f, -4686f), (-4627f, -4849f) })
+                    && career.Site.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab) == 2,
+                $"every target stands at its marker: {string.Join(", ", mission.Targets.Select(t => $"({t.X:0}, {t.Z:0})"))}; placed {string.Join(", ", career.Site.Targets.Select(t => t.Prefab))}");
+            ctx.Same(4, career.Opposition.Enemies.Count, $"every specced enemy spawned");
+            ctx.Check(mission.Enemies.Select(e => (e.Wave, e.Stage)).SequenceEqual(new[] { (EnemyWave.Initial, 0), (EnemyWave.Initial, 0), (EnemyWave.Reserve, 0), (EnemyWave.Reserve, 1) })
+                    && career.Opposition.Enemies.All(e => e.Flight.Wave == EnemyWave.Initial ? e.Aircraft.InPlay : e.Aircraft.Inert),
+                $"wave 1 flies and waves 2 and 3 wait as reserve stages 0 and 1: {string.Join(", ", mission.Enemies.Select(e => $"{e.Wave}/{e.Stage}"))}");
+            ctx.Check(mission.Enemies.Last().Stats?.DeadEye == 9, $"the ratings-only flight carries its ratings");
+            ctx.Check(mission.Ace?.Name == "Bianca" && mission.Enemies.Count(e => e.Ace) == 1, $"the ace flies as Bianca ({mission.Ace?.Name ?? "none"})");
+            var seats = session.Spec.World.CareerSortie!.Value.Seats!;
+            var wingman = career.GangFlight.Gang.ElementAtOrDefault(1);
+            ctx.Check(career.GangFlight.Gang.Count == 2 && seats[1].Plane == SortieOrder.LoanPlane(1) && seats[1].Build.Name == "Fury"
+                    && wingman.Aircraft?.Stats?.NodeName == StockAirframes.Node(seats[1].Build.Airframe),
+                $"the wingman flies the loaned Fury ({wingman.Aircraft?.Stats?.NodeName}, seat plane {seats[1].Plane})");
+        });
+
+        string after = Written();
+        ctx.Check(before == after, $"the test flight writes no career or profile file ({(before == after ? "unchanged" : after)})");
+    }
+
+    [Suite("career-shipped-scenarios",
+        "every shipped scenario (CSVM/data/scenarios, D32) loads with no reason and flies a test flight as the flight check's LAUNCH makes "
+        + "it, each open seat a Fury: it builds on its world with its job, its placed targets stand, and every specced enemy spawns")]
+    internal static void CareerShippedScenarios(TestContext ctx)
+    {
+        var library = ScenarioLibrary.Current;
+        ctx.Check(library.Skipped.Count == 0, $"no shipped scenario is skipped: {string.Join("; ", library.Skipped.Select(s => $"{s.Id}: {s.Reason}"))}");
+        var shipped = library.Scenarios.Where(s => s.Shipped).ToList();
+        ctx.Check(shipped.Count > 0, $"some scenario ships ({shipped.Count})");
+        var cli = SessionSpec.Parse(new[] { "--det", "--mute", "--no-pads" });
+        foreach (var loaded in shipped)
+        {
+            var scenario = loaded.Scenario;
+            ctx.RequireData(ctx.ChapterGamez(BiomeProfile.Named(scenario.Map)?.Chapter ?? scenario.Map), $"{loaded.Id}'s world");
+            var picks = ScenarioTestFlight.Picks(scenario, ModPlanes.Current);
+            if (ScenarioTestFlight.SpecOf(cli, scenario, picks, StockLoadouts.Load(), out string? refusal) is not { } spec)
+            {
+                ctx.Check(false, $"{loaded.Id}'s test flight builds its spec ({refusal})");
+                continue;
+            }
+
+            FlyTestFlight(ctx, spec, (session, career) =>
+            {
+                var mission = career.Mission;
+                ctx.Check(mission.Job == scenario.Job && session.Spec.World.GeneratedBiome == BiomeProfile.Named(scenario.Map)?.Biome,
+                    $"{loaded.Id} flies a {mission.Job} on {session.Spec.World.Chapter} ({session.Spec.World.GeneratedBiome ?? "its chapter"})");
+                if (mission.Job == JobType.Strike)
+                {
+                    int placed = career.Site.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab);
+                    ctx.Check(placed > 0 && placed == mission.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab),
+                        $"{loaded.Id}'s {placed} targets all stand");
+                }
+
+                ctx.Same(scenario.Enemies.Sum(f => f.Count), career.Opposition.Enemies.Count, $"{loaded.Id}'s specced enemies all spawn");
+            });
+        }
     }
 
     [Suite("career-multi-site-strike",
@@ -812,7 +917,8 @@ internal static class CareerSuites
         + "courses, and the race flies its course as a Stunt Race of the wing, the captain and an AI wingman seated as a bot under its "
         + "pilot's name in its plane's airframe, against the tunes' rivals seated after it, its Restart offered under second chances and "
         + "its bests never saved, and leaving the solo race drops its roster. The wingman's posted run beats the captain's, and a quit "
-        + "while that first is provisional loses the stake. At the race's end the first is final and pays four times the stake; put "
+        + "while that first is provisional loses the stake. At time up the finished captain, handed to spectating on the final run's first step with no crash "
+        + "camera's wait, leaves the world unharmed and settles nothing while a rival's run goes on. At the race's end the first is final and pays four times the stake; put "
         + "back by the restart's snapshot, the captain's crash and then its quit each keep that paying first. "
         + "ABLE-TO-FAIL CONTROL: a race still running settles nothing, and a lobby race keeps its bests")]
     internal static void AnAirRaceSettlesItsStakeByPlace(TestContext ctx)
@@ -905,7 +1011,28 @@ internal static class CareerSuites
 
             // The race's end makes that first final, and it settles on the wing's best place.
             career.Restore(snapshot);
+
+            // Time up with a rival still in a run. On the first final-run step the finished captain spectates and its
+            // aeroplane leaves the world unharmed. No crash camera's wait leaves time for a crash to lose the place.
+            race.RunStarted(2);
             race.Advance(race.TimeLeft + 1f);
+            int handoffSteps = 0;
+            for (; !captain.Spectating && !race.Ended && handoffSteps < Mathf.RoundToInt((captain.CrashCameraSeconds + 2f) / GameClock.FixedDt); handoffSteps++)
+            {
+                session._PhysicsProcess(GameClock.FixedDt);
+            }
+
+            var handedAt = captain.WorldPosition;
+            for (int step = 0; step < 30 && !race.Ended; step++)
+            {
+                session._PhysicsProcess(GameClock.FixedDt);
+            }
+
+            bool despawned = captain is { Spectating: true, Inert: true, InPlay: false, Crashed: false } && captain.WorldPosition == handedAt;
+            var watching = race.Ended ? null : Launcher.CareerRaceEnding(session, quit: false, tunes, wingmen: 1);
+            ctx.Check(despawned && handoffSteps <= 1 && race.Phase == Flight.Modes.StuntRacePhase.FinalRun && watching == null,
+                $"[{cell}] on the final run's first step the captain, its run finished, spectates ({handoffSteps} step(s), crash camera {captain.CrashCameraSeconds:0.0} s unwaited) and its aeroplane leaves the world, still and never crashed, settling nothing while the race runs (spectating {captain.Spectating}, inert {captain.Inert}, crashed {captain.Crashed}, moved {captain.WorldPosition.DistanceTo(handedAt):0.0} m, {race.Phase})");
+
             race.Advance(float.MaxValue / 4f);
             var (won, outcome) = Settle(quit: false);
             int wager = Wager();
@@ -1135,7 +1262,8 @@ internal static class CareerSuites
         + "crates and jails the crew and keeps no zeppelin. A second flight brings the transport down on its gas bags, which ends "
         + "the raid with the primary unmet and nothing taken. A third flies C2's raid: M05's cargozep2 stands posed by M05's resets "
         + "with no burnt or broken part shown and M05's hanging pods hidden, its escort down strikes it (none of its engines carries a "
-        + "pool, so the engine share #433 asks for is none) and the captain boards on its crane through the same film. "
+        + "pool, so it has no engine share, and it is marked 'Cargo Zeppelin' with no action and briefed on its escort "
+        + "alone while C3's still names its engines) and the captain boards on its crane through the same film. "
         + "Both transports are photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
         + "camera1 on its own script under the transport, the captain's hook out on the crane and retracted after, and the marker "
         + "reads the campaign's own 'Cargo Crane' / 'Dock' (#432). C3's raid launches from the gang's zeppelin and C2's flies far from it")]
@@ -1147,6 +1275,26 @@ internal static class CareerSuites
         FlySortie(ctx, RaidSeed, DestroyTheTransport);
         ctx.RequireData(ctx.ChapterGamez(RaidWorld), $"{RaidWorld}'s world");
         FlySortie(ctx, RaidSeed, PhotographTransport, OnWorld(RaidWorld, JobType.CargoRaid, RaidSeed), RaidWorld);
+    }
+
+    [Suite("career-raid-engines",
+        "every world's cargo raid transport, flown at --career-seed=1: the briefing, written before the world is built, names the "
+        + "engine goal exactly where the built hull pools an engine (ZeppelinRuntime.PooledEngines), which pins CareerBriefing's "
+        + "table of hulls with none (C2's cargozep2, C5's cargozep3). On C3 the escort down alone holds M01's cargozep1's colours, "
+        + "and half its pooled engines dead with it strikes them; on C5 the escort down alone strikes M03's cargozep3. A generated "
+        + "plains raid's cargozep2, rebuilt with its engines pooled, keeps the engine goal")]
+    internal static void CareerRaidEngines(TestContext ctx)
+    {
+        foreach (string chapter in Worlds)
+        {
+            ctx.RequireData(ctx.ChapterGamez(chapter), $"{chapter}'s world");
+            bool strike = chapter is "C3" or "C5";
+            FlySortie(ctx, WorldSeed, (c, s, career, captain) => RaidEngines(c, s, career, captain, strike), OnWorld(chapter, JobType.CargoRaid, WorldSeed), chapter);
+        }
+
+        // A generated plains stage borrows C2 and its cargozep2.
+        var plains = LowHullSorties[^1];
+        FlySortie(ctx, plains.Seed, (c, s, career, captain) => RaidEngines(c, s, career, captain, strike: false), Flying(plains), plains.Chapter);
     }
 
     [Suite("career-zeppelin-heights",
@@ -1190,6 +1338,17 @@ internal static class CareerSuites
             }
         }
     }
+
+    // Each broadside cannon of the gang's hull. Stowed is the deploy's RESET_STATE (gunback off, the hatch at
+    // zero). Out is the deploy played (gunback on, the hatch swung).
+    internal static List<(string Node, bool Stowed, bool Out, float HatchDeg)> Broadside(AnimRuntime world, Node3D hull, ZeppelinDef def) =>
+        def.LeftCannons.Concat(def.RightCannons).Select(c => world.FindNodes(c.Node, hull).FirstOrDefault()).OfType<Node3D>().Select(cannon =>
+        {
+            bool gun = world.FindNodes("gunback", cannon).FirstOrDefault()?.Visible == true;
+            var swing = world.FindNodes("upper_br_door", cannon).FirstOrDefault()?.Rotation.Abs() ?? Vector3.Zero;
+            float hatch = Mathf.RadToDeg(Mathf.Max(swing.X, Mathf.Max(swing.Y, swing.Z)));
+            return (cannon.Name.ToString(), !gun && hatch < 3f, gun && hatch > 30f, hatch);
+        }).ToList();
 
     /// <summary>G63: each hull <paramref name="career"/> borrows from a mission other than IA1 stands whole on
     /// <paramref name="machine"/>'s world: no part of <see cref="MixedParts"/> draws.</summary>
@@ -1384,6 +1543,10 @@ internal static class CareerSuites
         + "its supply dumps stand our own crate models, never the world's building (#464), counted on the enemy team, marked "
         + "Supply Dump, and destroyed they meet the strike; "
         + "each world's sortie is the first seed near its mooring, and stands the Pandora alone at the mooring on the player's team; "
+        + "there, and on every generated sortie below, launched from a moored hull, every co-op guest seat's slot off the trapeze's drop "
+        + "stands below the hull's lowest live collision and over the ground or sea, touching no collider within "
+        + "the largest gang airframe's bound radius, apart from the other seats' slots and the captain's line out, and a guest in any gang "
+        + "airframe leaves it at the launch speed or more, above its stall speed; "
         + "each world's cargo raid (B11) builds its transport woken and shown on the enemy team with its escort about it; "
         + "each world's escort (B14) builds its client's hull woken and shown on the player's team, flying its record's route; "
         + "a threat 3 strike and ground defence over Appalachia (#470) place the biome's own flak batteries, each gun adopted and awake "
@@ -1420,6 +1583,7 @@ internal static class CareerSuites
             {
                 PlacesEveryTarget(c, s, career, captain);
                 c.Check(career.Mission.Zeppelin != null, $"{chapter} flies a sortie near its mooring (seed {seed}), so its zeppelin was checked");
+                GuestSlotsClear(c, s, career);
             }, OnWorld(chapter, job, seed), chapter);
             if (strikes && CareerSorties.ModelFor(chapter, MissionGenerator.FlakPrefab) == null)
             {
@@ -1454,6 +1618,7 @@ internal static class CareerSuites
 
         // Every sortie kind on a generated islands and desert world. Of the borrowed chapter's own objects only the hulls it flies
         // are built, and what it places stands on or above the ground.
+        int generatedMoorings = 0;
         foreach (var (biome, stage) in new[] { ("islands", 1591015971), ("desert", 1) })
         {
             string borrowed = BiomeProfile.Named(biome)!.Chapter;
@@ -1463,7 +1628,15 @@ internal static class CareerSuites
             foreach (var job in Enum.GetValues<JobType>().Where(j => j is not (JobType.Defence or JobType.AirRace)))
             {
                 var sortie = Job(job, WorldSeed, borrowed) with { Generated = new GeneratedStage(biome, stage, false) };
-                FlySortie(ctx, WorldSeed, (c, s, career, captain) => NothingBuried(c, s, career, captain, objects), Flying(sortie), borrowed);
+                FlySortie(ctx, WorldSeed, (c, s, career, captain) =>
+                {
+                    NothingBuried(c, s, career, captain, objects);
+                    if (career.Mooring.Trapeze != null)
+                    {
+                        generatedMoorings++;
+                        GuestSlotsClear(c, s, career);
+                    }
+                }, Flying(sortie), borrowed);
             }
 
             // A base defence flies a generated world at its port (an ambush, the gang's hull moored) and on an overland trip.
@@ -1474,6 +1647,7 @@ internal static class CareerSuites
             }
         }
 
+        ctx.Note($"{generatedMoorings} generated sortie(s) launch from a moored hull, their guest slots checked");
         OpenBriefings(ctx);
         foreach (var (file, fresh) in new[] { ("career_land_sites.json", CareerLandSites.Write(measured)), ("career_pickup_sites.json", CareerLandSites.WritePickups(pickups)) })
         {
@@ -2318,6 +2492,68 @@ internal static class CareerSuites
         }
     }
 
+    // A co-op guest waits out the trapeze launch in its slot off the drop and joins there flying. Every guest seat's slot must
+    // touch nothing and stand clear of the ground. The physics space answers, and the hull's lowest point proves it holds the hull.
+    private static void GuestSlotsClear(TestContext ctx, GameSession session, CareerDirector career)
+    {
+        var world = session.Spec.World;
+        string place = world.GeneratedBiome is { } biome ? $"{biome} {career.Contract.Job}" : world.Chapter;
+        if (career.Mooring.Trapeze is not { } trapeze || career.GangHull == null
+            || session.WorldRuntime?.FindNodes(career.GangHull.Node).FirstOrDefault() is not { } hull
+            || CareerDirector.LowestCollision(hull, live: true) is not { } keel || CareerDirector.LowestCollision(hull, live: false) is not { } any)
+        {
+            ctx.Check(false, $"{place}'s mooring has a trapeze and a hull with collision");
+            return;
+        }
+
+        var planes = career.GangFlight.Gang.Select(g => g.Aircraft).ToList();
+        float radius = planes.Max(p => p.Body?.BoundRadius ?? 0f);
+        ctx.SyncPhysics();
+        var space = session.GetWorld3D().DirectSpaceState;
+        List<string> Touching(Vector3 at, float r) => space.IntersectShape(
+                new PhysicsShapeQueryParameters3D
+                {
+                    Shape = new SphereShape3D { Radius = r },
+                    Transform = new Transform3D(Basis.Identity, at),
+                    CollisionMask = CollisionLayers.World,
+                }, 8)
+            .Select(hit => hit["collider"].AsGodotObject() is Node body
+                ? $"{body.GetParent()?.Name}/{body.Name}{(hull.IsAncestorOf(body) ? " (hull)" : string.Empty)}" : "?")
+            .ToList();
+        static string Part((Vector3 At, CollisionShape3D Shape) low) =>
+            $"{low.Shape.GetParent()?.GetParent()?.Name}/{low.Shape.GetParent()?.Name} at {low.At.Y:0} m";
+
+        var control = Touching(keel.At, 1f);
+        ctx.Note($"{place}: the {hull.Name}'s lowest live collision is {Part(keel)}, its lowest of any shape {Part(any)}, the drop at {trapeze.GlobalPosition.Y:0} m");
+        ctx.Check(control.Any(t => t.EndsWith("(hull)", StringComparison.Ordinal)),
+            $"{place}: the physics space holds the {hull.Name}'s collision, its lowest live point ({Part(keel)}) touching {string.Join(", ", control)}");
+        var drop = trapeze.GlobalPosition;
+        var ahead = career.Ahead(drop);
+        // Up to an authored scenario's three wingmen and three guests, whose seats are added after them.
+        var slots = Enumerable.Range(1, MissionGenerator.MaxWingmen + NetPlayFeature.CoopHumans - 1).Select(career.GuestSlot).ToList();
+        for (int i = 0; i < slots.Count; i++)
+        {
+            var at = slots[i];
+            var touched = Touching(at, radius);
+            var off = at - drop;
+            float offLine = (off - (ahead * off.Dot(ahead))).Length();
+            float apart = slots.Where((_, j) => j != i).Min(other => other.DistanceTo(at));
+            var down = space.IntersectRay(PhysicsRayQueryParameters3D.Create(at, at + (Vector3.Down * 10000f), CollisionLayers.World));
+            float ground = Math.Max(down.Count > 0 ? down["position"].AsVector3().Y : float.NegativeInfinity, SeaLevelY);
+            float over = at.Y - ground;
+            var level = InstantActionRuntime.WingmanSlotFor(i);
+            var former = drop + (ahead.Rotated(Vector3.Up, Mathf.DegToRad(level.OffsetDeg)) * level.MetresOut);
+            string before = string.Join(", ", Touching(former, radius).DefaultIfEmpty("nothing"));
+            ctx.Note($"{place}: guest seat {i + 1}'s slot stands {drop.Y - at.Y:0} m under the drop and {over:0} m over the ground or sea; the slot level with the drop ahead of it touched {before}");
+            ctx.Check(touched.Count == 0 && at.Y < keel.At.Y - radius && offLine > 2f * radius && apart > 2f * radius && over > radius + SlotOverGroundM,
+                $"{place}: guest seat {i + 1}'s slot ({at.X:0},{at.Y:0},{at.Z:0}) stands {keel.At.Y - at.Y:0} m under the hull's lowest live collision and {over:0} m over the ground or sea, {offLine:0} m off the captain's line out and {apart:0} m from the next seat's, touching nothing within {radius:0.0} m ({string.Join(", ", touched)})");
+        }
+
+        var stall = planes.Where(p => p.Stats != null).Select(p => (p.Name, Stall: new FlightModel(p.Stats!).StallSpeed, Leaves: career.GuestSpeed(p))).ToList();
+        ctx.Check(stall.Count > 0 && stall.All(p => p.Leaves > p.Stall && p.Leaves >= career.Mooring.LaunchSpeed),
+            $"{place}: a guest in any gang airframe leaves its slot above its stall, at the launch speed {career.Mooring.LaunchSpeed:0.0} m/s or more ({string.Join(", ", stall.Select(p => $"{p.Name} {p.Leaves:0.0} over {p.Stall:0.0}"))})");
+    }
+
     // The mooring mission's own resets leave the hull whole. Every gas bag shows its panels and hides
     // its burnt ones (finish_pzepgasbagN). The still props, damaged broadside panels and cargo crane
     // are hidden (destroy_pzlengNN, pzep_lbroadmarkN, pzep_crane).
@@ -2537,6 +2773,9 @@ internal static class CareerSuites
         var stowed = trapeze.GlobalPosition;
         float hang = career.Mooring.TrapezeHang;
         var hull = session.WorldRuntime!.FindNodes(SiteCatalogue.PandoraNode).First();
+        var guns = Broadside(session.WorldRuntime, hull, career.GangHull!);
+        ctx.Check(guns.Count == career.GangHull!.LeftCannons.Count + career.GangHull.RightCannons.Count && guns.All(g => g.Stowed),
+            $"no base defence, the gang's broadside stands stowed: {guns.Count(g => g.Stowed)} of {guns.Count} cannons with the gun in and the hatch shut");
         FlyLive(session, hang - 0.5f);
         var door = session.WorldRuntime.FindNodes(LaunchDoor, hull).MaxBy(n => Mathf.Abs(n.Rotation.Z));
         var hook = trapeze.GlobalPosition;
@@ -3451,6 +3690,11 @@ internal static class CareerSuites
         ctx.Check(dented != null && Mathf.IsEqualApprox(hit, hp - 15f) && Mathf.IsEqualApprox(hulls.SealRateOf(def.Node), (float)defence.GasCellsSealRate) && dented.Health == dented.MaxHealth,
             $"the self-sealing cells ({hulls.SealRateOf(def.Node)} hp/s after {tunes.GasCellsSealDelaySeconds} s quiet) bring a bag hit to {hit:0} hp back to {dented?.Health:0} of {dented?.MaxHealth:0}");
 
+        var pandora = world.FindNodes(def.Node).First();
+        var guns = Broadside(world, pandora, def);
+        ctx.Check(guns.Count == def.LeftCannons.Count + def.RightCannons.Count && guns.All(g => g.Stowed),
+            $"engaged with nothing in its arc, the broadside stands stowed: {guns.Count(g => g.Stowed)} of {guns.Count} cannons with the gun in and the hatch shut");
+
         // A raider held 350 m off the starboard broadside, flying along the hull.
         var target = raiders[0];
         var side = ZeppelinBroadside.SideNormal(motion.YawRad, motion.PitchRad, BroadsideSide.Right, broadside.RightSign);
@@ -3465,6 +3709,10 @@ internal static class CareerSuites
         var toRaider = (target.WorldPosition - hull).Normalized();
         ctx.Check(hulls.BroadsideShotsOf(def.Node) > 0 && volley.Count > 0 && volley.All(d => d.Dot(toRaider) > 0.8f),
             $"the broadside fires on the raider in its arc: {hulls.BroadsideShotsOf(def.Node)} round(s), the volley's {volley.Count} within {(volley.Count > 0 ? Mathf.RadToDeg(volley.Max(d => d.AngleTo(toRaider))) : -1f):0} deg of it");
+        guns = Broadside(world, pandora, def);
+        var starboard = def.RightCannons.Select(c => c.Node).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        ctx.Check(guns.Where(g => starboard.Contains(g.Node)).All(g => g.Out) && guns.Where(g => !starboard.Contains(g.Node)).All(g => g.Stowed),
+            $"engaging, the starboard cannons deploy out of their hatches ({string.Join(", ", guns.Where(g => starboard.Contains(g.Node)).Select(g => $"{g.Node} {(g.Out ? "out" : "in")} hatch {g.HatchDeg:0} deg"))}) and port stays stowed ({guns.Count(g => !starboard.Contains(g.Node) && g.Stowed)} of {guns.Count(g => !starboard.Contains(g.Node))})");
         string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-defence");
         System.IO.Directory.CreateDirectory(dir);
         // From beyond the raider, so the hull's side, the volley and the raider share the frame.
@@ -4878,6 +5126,58 @@ internal static class CareerSuites
             $"a skip 1 s into the {career.Mooring.TrapezeHang:0.##} s launch drops the captain on the next step, {captain.WorldPosition.DistanceTo(trapeze.GlobalPosition):0.0} m off the trapeze at the drop's end ({trapeze.Position.Y:0.0} m under the hull's origin), flying level at {captain.WorldVelocity.Length():0} m/s (held {captain.Held}, inert {captain.Inert}, skipped {skipped}, {speed:0} m/s before)");
     }
 
+    // C21: a test flight launched as the flight check's LAUNCH does, in its own pane. `check` reads the built sortie
+    // before 30 steps fly it.
+    private static void FlyTestFlight(TestContext ctx, SessionSpec spec, Action<GameSession, CareerDirector> check)
+    {
+        var ambient = NetCombatSuites.Ambient.Save();
+        var pane = new SubViewport { Size = new Vector2I(320, 180), OwnWorld3D = true, World3D = new World3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
+        var camera = new Camera3D();
+        var sun = new DirectionalLight3D();
+        pane.AddChild(camera);
+        pane.AddChild(sun);
+        ctx.Host.AddChild(pane);
+        var paths = new BasePaths(RepoRoot: ctx.RepoRoot, DataRoot: ctx.DataRoot) { Game = ctx.Game, Data = ctx.Data };
+        var session = new GameSession(spec, new LauncherContext
+        {
+            Decode = ctx.Decode,
+            Paths = paths,
+            ProbeRunner = new ProbeRunner(paths),
+            CaptureDirector = new CaptureDirector(spec),
+            MasterSeed = 1,
+            Camera = camera,
+            Orbit = new Flight.Camera.OrbitCamera(camera),
+            Sun = sun,
+            Env = new Godot.Environment(),
+            MenuDriven = false,
+            MenuPads = null,
+            ExitSession = () => { },
+            RestartSession = () => { },
+        });
+        pane.AddChild(session);
+        try
+        {
+            if (!session.StartSession() || session.Career is not { } career)
+            {
+                ctx.Check(false, $"the test flight builds a career sortie (director={session.Career != null})");
+                return;
+            }
+
+            check(session, career);
+            PastTheLaunch(session);
+            for (int i = 0; i < 30; i++)
+            {
+                session._PhysicsProcess(GameClock.FixedDt);
+            }
+        }
+        finally
+        {
+            session.Free();
+            pane.Free();
+            ambient.Restore();
+        }
+    }
+
     // A flight that tests what follows the launch skips its film, as a player's key press does. On the
     // trapeze the captain is out of flight, so it can be neither downed nor followed.
     private static void PastTheLaunch(GameSession session)
@@ -5843,16 +6143,93 @@ internal static class CareerSuites
     }
 
     // #433: the prize marked for the captain before it strikes, an objective on the enemy team, labelled as the campaign labels it.
-    private static void PrizeMarked(TestContext ctx, FlightController captain, string node, Node3D hull, string label)
+    // A prize with no engine that can die carries no action.
+    private static void PrizeMarked(TestContext ctx, FlightController captain, string node, Node3D hull, string label, bool engineGoal = true)
     {
         var feed = new List<AimCandidate>();
         captain.Targeting.Objectives?.Invoke(feed);
         var mark = feed.FirstOrDefault(c => c.Source is ObjectiveSite s && s.Node == node);
         var messages = ctx.Data.Messages;
+        string? action = engineGoal ? messages.Get("MSG_OBJ_DISABLEENG") : null;
         ctx.Check(mark.Source is ObjectiveSite { Objective: true, Side: { } side } site && mark.Live && mark.Team == InstantActionRuntime.EnemyTeam
-                && side.Name == messages.Get(label) && site.CategoryFor(captain.Team) == messages.Get("MSG_OBJ_DISABLEENG")
+                && side.Name == messages.Get(label) && site.CategoryFor(captain.Team) == action
                 && site.Position.DistanceTo(hull.GlobalPosition) < 150f,
-            $"the prize {node} is marked for the captain as '{messages.Get(label)}' / '{messages.Get("MSG_OBJ_DISABLEENG")}' (marked {(mark.Source is ObjectiveSite m ? Log.Format($"'{m.Side?.Name}' / '{m.CategoryFor(captain.Team)}' {m.Position.DistanceTo(hull.GlobalPosition):0} m off the hull, live {mark.Live}, team {mark.Team}") : "nowhere")})");
+            $"the prize {node} is marked for the captain as '{messages.Get(label)}' / '{action}' (marked {(mark.Source is ObjectiveSite m ? Log.Format($"'{m.Side?.Name}' / '{m.CategoryFor(captain.Team)}' {m.Position.DistanceTo(hull.GlobalPosition):0} m off the hull, live {mark.Live}, team {mark.Team}") : "nowhere")})");
+    }
+
+    // Every escort crashed, the reserve too as it takes off when the first wave falls. Answers the planes downed.
+    private static HashSet<FlightController> DownTheEscort(GameSession session, CareerDirector career, FlightController captain)
+    {
+        var downed = new HashSet<FlightController>();
+        for (int i = 0; i < 60 && downed.Count < career.Opposition.Enemies.Count; i++)
+        {
+            foreach (var escort in career.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert && downed.Add(a)).ToList())
+            {
+                escort.DebugForceCrash(captain.PlayerIndex);
+            }
+
+            StepLive(session);
+        }
+
+        return downed;
+    }
+
+    // One world's raid transport: the briefing's engine goal matches the built hull's pooled engines. With strike set, a hull
+    // pooling none strikes on its escort alone; one with pooled engines holds until half of them die too.
+    private static void RaidEngines(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, bool strike)
+    {
+        string chapter = session.Spec.World.Chapter;
+        if (!career.CargoRaid || career.EnemyHull is not { } def || session.ZeppelinHulls is not { } hulls || session.WorldRuntime is not { } world)
+        {
+            ctx.Check(false, $"{chapter}'s sortie is a cargo raid with its transport built ({career.Mission.Job}, record read {career.EnemyHull != null})");
+            return;
+        }
+
+        int? pooled = hulls.PooledEngines(def.Node);
+        bool goal = CareerBriefing.EngineGoal(career.Mission);
+        ctx.Note($"{chapter}'s raid transport {def.Node}: {pooled} of {def.Engines.Count} record engines pooled, engine goal {goal}");
+        ctx.Check(pooled is { } n && (n > 0) == goal && career.Site.PrizeEngines == n,
+            $"{chapter}'s {def.Node}: {pooled} of its {def.Engines.Count} record engines pooled (the site counts {career.Site.PrizeEngines}), briefed {(goal ? "with" : "without")} the engine goal");
+        if (!strike || pooled is not { } count)
+        {
+            return;
+        }
+
+        int index = Enumerable.Range(0, hulls.LiveCount).First(i => hulls.NodeAt(i) == def.Node);
+        var parts = new List<HullPart>();
+        hulls.CollectHullParts(index, parts);
+        var engines = parts.Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        var downed = DownTheEscort(session, career, captain);
+        FlyLive(session, 0.5f);
+        if (count == 0)
+        {
+            ctx.Check(hulls.IsSurrendered(def.Node), $"{chapter}'s {def.Node}, pooling no engine, strikes on its escort of {downed.Count} down alone (struck {hulls.IsSurrendered(def.Node)})");
+            return;
+        }
+
+        bool held = !hulls.IsSurrendered(def.Node);
+        int half = (int)Math.Ceiling(count * CareerTunes.Default.SurrenderEngineShare);
+        foreach (var engine in engines.Take(half))
+        {
+            world.DamageAt(engine.Anchor, engine.MaxHealth * 10f, captain.PlayerIndex);
+        }
+
+        for (int i = 0; i < 30 && !hulls.IsSurrendered(def.Node); i++)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(held && downed.Count == career.Opposition.Enemies.Count && engines.Count == pooled && hulls.IsSurrendered(def.Node),
+            $"{chapter}'s {def.Node}: its escort of {downed.Count} of {career.Opposition.Enemies.Count} down alone {(held ? "holds" : "strikes")} its colours, and {half} of its {engines.Count} live engine pool(s) dead with it {(hulls.IsSurrendered(def.Node) ? "strike" : "hold")} them");
+    }
+
+    // The raid's briefing as the page and the log show it, written before the world was built.
+    private static void RaidBriefed(TestContext ctx, CareerDirector career, string node, bool engineGoal)
+    {
+        string first = CareerBriefing.Lines(career.Mission)[0];
+        ctx.Check(first.Contains("Kill its engines", StringComparison.Ordinal) == engineGoal && first.Contains("board it from astern", StringComparison.Ordinal)
+                && (engineGoal || !first.Contains("engine", StringComparison.OrdinalIgnoreCase)),
+            $"{node}, {career.Site.PrizeEngines} engine(s) that can die, is briefed {(engineGoal ? "with" : "without")} the engine kill: {first}");
     }
 
     // #431: the captain on the crane docking's approach under the prize's dock, 8 m under it and astern, nose with the hull's or against it.
@@ -5881,6 +6258,7 @@ internal static class CareerSuites
             $"three seconds in, the transport has flown {moved:0.0} m along its {hulls.MotionFor(def.Node)?.Follower.Net.Name} route");
         PhotographTarget(ctx, session, host, escort[0], "career-cargo-raid");
         PrizeMarked(ctx, captain, def.Node, host, "MSG_TRGT_CARGO_ZEP");
+        RaidBriefed(ctx, career, def.Node, engineGoal: true);
 
         foreach (var engine in parts.Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
         {
@@ -6027,6 +6405,8 @@ internal static class CareerSuites
         var whole = world.FindNodes("panels", host);
         ctx.Check(burnt.Count == 0 && whole.Count > 0 && whole.All(n => n.IsVisibleInTree()),
             $"{RaidWorld}'s {def.Node} stands whole: {whole.Count(n => n.IsVisibleInTree())} of {whole.Count} panel sets shown, burnt or broken parts shown: {(burnt.Count == 0 ? "none" : string.Join(", ", burnt))}");
+        PrizeMarked(ctx, captain, def.Node, host, "MSG_TRGT_CARGO_ZEP", engineGoal: false);
+        RaidBriefed(ctx, career, def.Node, engineGoal: false);
 
         var at = host.GlobalPosition;
         var side = host.GlobalTransform.Basis.X.Normalized();
@@ -6053,17 +6433,7 @@ internal static class CareerSuites
             Shoot("transport-hook", tip + (side * 25f) + (Vector3.Down * 12f) + (host.GlobalTransform.Basis.Z.Normalized() * 25f), tip);
         }
 
-        // The reserve takes off as the first wave falls, and the transport strikes only with every escort down.
-        var downed = new HashSet<FlightController>();
-        for (int i = 0; i < 60 && downed.Count < career.Opposition.Enemies.Count; i++)
-        {
-            foreach (var escort in career.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert && downed.Add(a)).ToList())
-            {
-                escort.DebugForceCrash(captain.PlayerIndex);
-            }
-
-            StepLive(session);
-        }
+        var downed = DownTheEscort(session, career, captain);
 
         // #433: the escort down strikes it only once half its engines that can die are dead too. M05's cargozep2
         // pools none of its engines, so its escort alone strikes it.

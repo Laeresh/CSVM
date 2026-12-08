@@ -68,10 +68,12 @@ internal static class NetStuntRaceSuites
         + "guest, holding 2 s before time up, is on its approach and in a run on both boards at time up, and "
         + "its run, started at its GO after time up and finished there, counts while the guest's hold "
         + "there is refused; the "
-        + "guest, out of a run, then spectates the host's copy after the crash camera's time, its own "
-        + "aeroplane taking no input and its target key offering only the racers still in a run, its run "
+        + "guest, out of a run and still flying, then spectates the host's copy with no crash camera's wait, its own "
+        + "aeroplane taking no input and gone from the world on both machines, never crashed, and its target "
+        + "key offering only the racers still in a run, its run "
         + "HUD up alone and naming the host's pilot while the lock holds; the "
-        + "guest's race does not end at its own cap but on the host's, after the host's race has ended")]
+        + "guest's race does not end at its own cap but on the host's, after the host's race has ended, "
+        + "and the host's Restart brings the guest's aeroplane back on both machines")]
     internal static void ANetworkRaceKeepsOneBoard(TestContext ctx)
     {
         ZrdrSet missionZrdr = ctx.MissionZrdr(RaceChapter, SessionSpec.StuntRaceMission);
@@ -463,6 +465,13 @@ internal static class NetStuntRaceSuites
 
             FinalRun(ctx, cell, peers, host, guest, hostRace, guestRace, hostRun, guestRun);
             Cap(ctx, cell, peers, hostRace, guestRace);
+
+            // The host's Restart brings the guest's aeroplane back into the world on both machines.
+            var guestCopy = peers[0].SeatRigs[1].Controller!;
+            host.Modes.RerunRace!();
+            bool back = CourseFlight.Until(peers, () => guestRace.Window == 1 && !guest.Inert && !guestCopy.Inert);
+            ctx.Check(back && guest.InPlay && guestCopy.InPlay && !guest.Spectating,
+                $"[{cell}] the host's Restart brings the guest's aeroplane back into the world on both machines (window {guestRace.Window}, inert {guest.Inert}/{guestCopy.Inert}, spectating {guest.Spectating})");
         }
         finally
         {
@@ -854,27 +863,28 @@ internal static class NetStuntRaceSuites
 
         float guestFinal = guestRun.Elapsed;
         var finalSplits = Splits(guestRun);
-        bool reached = CourseFlight.Until(peers, () => hostRace.Of(1)!.RunsFinished == 2 && guestRace.Of(1)!.RunsFinished == 2);
+        bool early = guest.Spectating;
+        int waited = 0;
+        for (; waited < StepLimit && !(guest.Spectating && hostRace.Of(1)!.RunsFinished == 2 && guestRace.Of(1)!.RunsFinished == 2); waited++)
+        {
+            Step(peers);
+        }
+
+        bool reached = hostRace.Of(1)!.RunsFinished == 2 && guestRace.Of(1)!.RunsFinished == 2;
         ctx.Check(reached && hostRace.Phase == StuntRacePhase.FinalRun && hostRace.Of(1)!.BestTime == guestFinal
                   && guestRace.Of(1)!.BestTime == guestFinal && guestRace.Of(1)!.Splits.SequenceEqual(finalSplits),
             $"[{cell}] the guest's run finished after time up, {StuntMission.FormatTime(guestFinal)}, counts as its best on both boards while the host's pilot flies on ({hostRace.Phase})");
         Agree(ctx, cell, "after the final run", hostRace, guestRace, firstIndex: 1);
 
-        // The guest, out of a run, watches the host's copy once its crash camera's time has run.
+        // The guest, its run finished and still flying, watches the host's copy as soon as its board says
+        // so, with no crash camera's wait.
         var hostCopy = peers[1].SeatRigs[0].Controller!;
-        bool early = guest.Spectating;
-        int waited = 0;
-        for (; waited < StepLimit && !guest.Spectating; waited++)
-        {
-            Step(peers);
-        }
-
         var watcher = peers[1].SpectatorCameras.FirstOrDefault();
         var offered = watcher?.LockCandidates?.Invoke().ToList();
         int due = CrashCameraSteps(guest);
-        ctx.Check(!early && guest.Spectating && waited >= due - 3 && ReferenceEquals(watcher?.Follow, hostCopy)
+        ctx.Check(!early && guest.Spectating && waited < due && ReferenceEquals(watcher?.Follow, hostCopy)
                   && guest.ControlHold == FlightControlHold.All && !host.Spectating,
-            $"[{cell}] the guest, its run finished while the host's pilot flies on, spectates the host's copy after the crash camera's time, its own aeroplane taking no input, and the host's pane flies on ({waited} steps of {due}, following the copy={ReferenceEquals(watcher?.Follow, hostCopy)}, hold {guest.ControlHold}, host spectating={host.Spectating})");
+            $"[{cell}] the guest, its run finished while the host's pilot flies on, spectates the host's copy within the link's round trip, short of the crash camera's time, its own aeroplane taking no input, and the host's pane flies on ({waited} steps, crash camera {due}, following the copy={ReferenceEquals(watcher?.Follow, hostCopy)}, hold {guest.ControlHold}, host spectating={host.Spectating})");
         var runHud = guest.PilotHud.StuntRun;
         string hostName = guestRace.Of(0)!.Callsign;
         string? named = runHud?.WatchingLine;
@@ -882,16 +892,22 @@ internal static class NetStuntRaceSuites
         string? released = runHud?.WatchingLine;
         watcher?.PressLockForTest();
         ctx.Check(offered is { Count: 1 } && ReferenceEquals(offered[0], hostCopy) && ReferenceEquals(watcher!.Follow, hostCopy),
-            $"[{cell}] its target key offers the racers still in a run, the host's copy and not its own aeroplane still flying, and locks back onto it ({offered?.Count} offered)");
+            $"[{cell}] its target key offers the racers still in a run, the host's copy and not its own aeroplane, and locks back onto it ({offered?.Count} offered)");
         ctx.Check(runHud is { StatusShown: true } && runHud.IsVisibleInTree() && runHud.Race == guestRace
                   && guest.PilotHud.MessageStack is not { Visible: true }
                   && named == $"WATCHING {hostName}" && released == null && runHud.WatchingLine == named,
             $"[{cell}] the guest's spectating pane keeps its run HUD alone, the race clock, and names the host's pilot it watches, the name following the lock off and back ({runHud?.IsVisibleInTree()}, '{named}' then '{released}' then '{runHud?.WatchingLine}', host '{hostName}')");
 
-        // The race-presence rule keeps every race body off the aircraft layer, so no ram can happen.
-        var pair = new[] { guest, hostCopy, host, peers[0].SeatRigs[1].Controller! };
-        ctx.Check(guest.InPlay && pair.All(c => c.Modes.Racing && !c.Shootable),
-            $"[{cell}] the guest's finished aeroplane, flying on, can strike no racer still in a run: it and the host's, on both machines, are off the aircraft layer ({string.Join(", ", pair.Select(c => $"{c.Modes.Racing}/{c.Shootable}"))})");
+        // The finished aeroplane left the world at the handoff, here and, once the word crosses, on the host.
+        var guestCopy = peers[0].SeatRigs[1].Controller!;
+        bool gone = CourseFlight.Until(peers, () => guestCopy.Inert);
+        ctx.Check(gone && guest.Inert && !guest.InPlay && !guest.Crashed && !guestCopy.InPlay && !guestCopy.Crashed && host.InPlay && hostCopy.InPlay,
+            $"[{cell}] the guest's finished aeroplane leaves the world at the handoff on both machines, neither copy crashed, while the host's flies on on both (guest inert {guest.Inert}/{guestCopy.Inert}, crashed {guest.Crashed}/{guestCopy.Crashed}, host in play {host.InPlay}/{hostCopy.InPlay})");
+
+        // The race-presence rule keeps every race body still in the world off the aircraft layer, so no ram can happen.
+        var pair = new[] { hostCopy, host };
+        ctx.Check(pair.All(c => c.Modes.Racing && !c.Shootable),
+            $"[{cell}] the host's aeroplane, still in a run, is off the aircraft layer on both machines ({string.Join(", ", pair.Select(c => $"{c.Modes.Racing}/{c.Shootable}"))})");
     }
 
     // The guest's clock passes its cap and its race waits; the host's reaching the cap ends both.

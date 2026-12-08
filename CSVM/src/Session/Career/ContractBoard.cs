@@ -132,7 +132,13 @@ public sealed record Contract(
     DefenceKind? OnTheWay = null,
     int Stake = 0,
     int? Preset = null, // A unique contract's Instant Action preset (UniqueContracts).
-    int? Downed = null);
+    int? Downed = null,
+    string? Scenario = null, // A unique contract's scenario id and the file's hash when offered (UniqueContracts.ScenarioOf).
+    string? ScenarioHash = null)
+{
+    /// <summary>Whether this is a unique contract, of a preset or a scenario, flown as set up.</summary>
+    public bool Unique => Preset != null || Scenario != null;
+}
 
 /// <summary>
 /// One port's contract board. Each day expired offers drop and empty slots refill to the board
@@ -202,21 +208,25 @@ public sealed class ContractBoard
     /// <summary>Drops offers expired before <paramref name="day"/> and refills empty slots, each on its
     /// employer's terms by <paramref name="standing"/>. The gang's <paramref name="fame"/> lifts some new
     /// offers' threat (<see cref="Heat.ReachesHigh"/>). <paramref name="held"/> slots stay empty: the
-    /// unexpired offers rivals took, so no later offer moves. A neighbour offer takes no slot, id or draw of the board's own,
-    /// and stands after them, so no own offer moves or changes place. The targets favour <paramref name="rivals"/> homed in the region.
-    /// A unique contract not in <paramref name="taken"/> stands last, on dice of its own (<see cref="UniqueContracts"/>).</summary>
+    /// unexpired offers rivals took, so no later offer moves. A neighbour offer takes no slot, id or draw of the board's own, and stands
+    /// after them, so no own offer moves or changes place. The targets favour <paramref name="rivals"/> homed in the region.
+    /// Last stands one unique (<see cref="UniqueContracts"/>), a preset not <paramref name="taken"/> else a scenario not in <paramref name="takenScenarios"/>.</summary>
     public void Refresh(ulong careerSeed, int day, CareerTunes tunes, Standing? standing = null, int fame = 0, int held = 0, Rivals? rivals = null,
-        IReadOnlyCollection<int>? taken = null)
+        IReadOnlyCollection<int>? taken = null, IReadOnlyCollection<string>? takenScenarios = null)
     {
         ArgumentNullException.ThrowIfNull(tunes);
-        _offers.RemoveAll(c => c.ExpiresOn < day);
+        // A scenario offer whose file is gone or changed since is withdrawn, never flown under the old pay. A launch that read no
+        // player folder cannot tell gone from unread, so it keeps a player scenario's offer.
+        var library = ScenarioLibrary.Current;
+        _offers.RemoveAll(c => c.ExpiresOn < day || (c.Scenario is { } id && UniqueContracts.ScenarioOf(c) == null
+            && (library.PlayerFolder != null || library.Find(id) != null)));
         var neighbour = _port.Biome == null ? CareerPorts.All.FirstOrDefault(p => p.Region == _port.Region && p.Biome != null) : null;
         int own;
         while ((own = _offers.Count(c => c.Id > 0)) + held < tunes.BoardSize)
         {
             int id = NextId++;
             _offers.Insert(own, Roll(CareerDice.For(careerSeed, "board", id), careerSeed, id, Heat.ReachesHigh(careerSeed, id, fame, tunes), _port, day, tunes, standing, rivals));
-            if (neighbour != null && _offers.Count(c => c.Id < 0 && c.Preset == null && c.Downed == null) < MaxNeighbourOffers
+            if (neighbour != null && _offers.Count(c => c.Id < 0 && !c.Unique && c.Downed == null) < MaxNeighbourOffers
                 && CareerDice.For(careerSeed, NeighbourStream, id).Unit(0) < tunes.NeighbourGeneratedChance)
             {
                 _offers.Add(Roll(CareerDice.For(careerSeed, NeighbourOfferStream, id), careerSeed, -id, Heat.ReachesHigh(careerSeed, -id, fame, tunes),
@@ -224,9 +234,18 @@ public sealed class ContractBoard
             }
         }
 
-        if (!_offers.Any(c => c.Preset != null) && UniqueContracts.OfferAt(_port, fame, taken, tunes) is { } preset)
+        if (_offers.Any(c => c.Unique))
+        {
+            return;
+        }
+
+        if (UniqueContracts.OfferAt(_port, fame, taken, tunes) is { } preset)
         {
             _offers.Add(UniqueContracts.Offer(preset, _port, careerSeed, day, tunes));
+        }
+        else if (UniqueContracts.ScenarioAt(_port, fame, takenScenarios, tunes) is { } scenario)
+        {
+            _offers.Add(UniqueContracts.Offer(scenario, _port, careerSeed, day, tunes));
         }
     }
 

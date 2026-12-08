@@ -50,8 +50,66 @@ public class CareerCoopTests
         Assert.Equal("the captain's seat", CareerSorties.GuestRefusal(sortie, 0));
         Assert.Equal("no wingman's seat", CareerSorties.GuestRefusal(sortie, 2));
         Assert.Equal("a guest already flies it", CareerSorties.GuestRefusal(CareerSorties.SeatGuest(sortie, 1, 1), 1));
-        Assert.Equal("a duel flies no wingman", CareerSorties.GuestRefusal(sortie with { Job = (int)JobType.Duel }, 1));
+        Assert.Equal("a duel flies no wingman", CareerSorties.GuestRefusal(sortie with { Event = (int)EventSortieKind.PilotDuel }, 1));
+        Assert.Null(CareerSorties.GuestRefusal(sortie with { Job = (int)JobType.Duel }, 1));
         Assert.Throws<ArgumentException>(() => CareerSorties.SeatGuest(sortie, 0, 1));
+    }
+
+    [Theory]
+    [InlineData(JobType.Duel)]
+    [InlineData(JobType.Patrol)]
+    public void SeatGuests_GuestsWithNoGangSeat_FlyLoanersAmongTheWingmanSeats_APilotDuelsFlyNone(JobType job)
+    {
+        var sortie = Sortie(wingmen: 0, spares: 1) with { Job = (int)job };
+        var spare = sortie.Seats![1];
+
+        var seated = CareerSorties.SeatGuests(sortie, new[] { 1, 2 }, new[] { 0, 0 });
+
+        Assert.Equal(2, seated.Wingmen);
+        Assert.Equal(sortie.Seats.Count + 2, seated.Seats!.Count);
+        Assert.Same(sortie.Seats[0], seated.Seats[0]);
+        Assert.Equal(new int?[] { 1, 2 }, new[] { seated.Seats[1].Guest, seated.Seats[2].Guest });
+        Assert.All(seated.Seats.Skip(1).Take(2), s => Assert.True(s.Plane < 0 && s.Pilot == null && s.Build.Airframe == CSVM.Session.Campaign.CoopPlanePool.StockAirframe));
+        Assert.NotEqual(seated.Seats[1].Plane, seated.Seats[2].Plane);
+        Assert.Same(spare, seated.Seats[3]);
+        // A mutiny's wingmen fly with the captain against the deserters, so its guests fly too.
+        var mutiny = sortie with { Event = (int)EventSortieKind.Mutiny };
+        Assert.Equal(2, CareerSorties.SeatGuests(mutiny, new[] { 1, 2 }, new[] { 0, 0 }).Wingmen);
+        var pilotDuel = sortie with { Event = (int)EventSortieKind.PilotDuel };
+        Assert.Equal(pilotDuel, CareerSorties.SeatGuests(pilotDuel, new[] { 1, 2 }, new[] { 0, 0 }));
+    }
+
+    [Fact]
+    public void SeatGuests_AScenariosGuests_FlyASpareOrALoanerBesideItsAuthoredSeats()
+    {
+        var scenario = Sortie(wingmen: 1, spares: 2) with { Scenario = "solo-recon" };
+        var (authored, spare, kept) = (scenario.Seats![1], scenario.Seats[2], scenario.Seats[3]);
+        Assert.Equal("a scenario guest flies a spare", CareerSorties.GuestRefusal(scenario, 1));
+
+        var seated = CareerSorties.SeatGuests(scenario, new[] { 1, 2 }, null, new[] { spare, CareerSorties.LoanerSeat(2, null) });
+
+        // The authored seats stand as authored; the guests' seats follow them, and the spare a guest flies leaves the captain's.
+        Assert.Equal(3, seated.Wingmen);
+        Assert.Equal((scenario.Seats[0], authored), (seated.Seats![0], seated.Seats[1]));
+        Assert.Equal((spare.Plane, 1, (CareerPilotSpec?)null), (seated.Seats[2].Plane, seated.Seats[2].Guest, seated.Seats[2].Pilot));
+        Assert.True(seated.Seats[3] is { Guest: 2, Plane: < 0, Pilot: null });
+        Assert.Equal(new[] { kept }, seated.Seats.Skip(4));
+    }
+
+    // A duel's slots count its guests alone, so a duel scenario's guests take the seats after the captain's. Its authored
+    // wingman stays aboard, past the wingman seats the mission spawns.
+    [Fact]
+    public void SeatGuests_ADuelScenariosGuests_FlyBeforeItsAuthoredWingman()
+    {
+        var duel = Sortie(wingmen: 1) with { Job = (int)JobType.Duel, Scenario = "duel" };
+        var authored = duel.Seats![1];
+
+        var seats = CareerSorties.SeatGuests(duel, new[] { 1, 2 }).Seats!;
+
+        Assert.Equal(new int?[] { null, 1, 2, null }, seats.Select(s => s.Guest));
+        Assert.Same(authored, seats[3]);
+        Assert.All(seats.Skip(1).Take(2), s => Assert.True(s.Plane < 0 && s.Plane != SortieOrder.LoanPlane(1)));
+        Assert.Equal(seats[1].Plane - 1, seats[2].Plane);
     }
 
     [Fact]
@@ -65,14 +123,15 @@ public class CareerCoopTests
     }
 
     [Fact]
-    public void SeatGuests_FillTheWingmenSeatsInOrderOrAsPickedAndSeatNoGuestPastThem()
+    public void SeatGuests_FillTheWingmenSeatsInOrderOrAsPicked_AndAGuestPastThemFliesAnAddedSeat()
     {
         var sortie = Sortie(wingmen: 2);
 
         var inOrder = CareerSorties.SeatGuests(sortie, new[] { 1, 2, 3 });
         var picked = CareerSorties.SeatGuests(sortie, new[] { 1, 2 }, new[] { 2, 1 });
 
-        Assert.Equal(new int?[] { null, 1, 2 }, inOrder.Seats!.Select(s => s.Guest));
+        Assert.Equal(new int?[] { null, 1, 2, 3 }, inOrder.Seats!.Select(s => s.Guest));
+        Assert.Equal(3, inOrder.Wingmen);
         Assert.Equal(new int?[] { null, 2, 1 }, picked.Seats!.Select(s => s.Guest));
     }
 

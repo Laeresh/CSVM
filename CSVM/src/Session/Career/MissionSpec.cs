@@ -46,7 +46,7 @@ public enum ThirdParty
     Ally,
 }
 
-/// <summary>What releases the reserve wave.</summary>
+/// <summary>What releases the reserve wave, and each later stage of it (<see cref="EnemyFlight.Stage"/>) counted from the stage before.</summary>
 public enum ReserveTrigger
 {
     /// <summary>A delay after the start, <see cref="MissionSpec.ReserveDelaySeconds"/>.</summary>
@@ -120,9 +120,10 @@ public enum SkillTier
     Ace,
 }
 
-/// <summary>One enemy aircraft: its stock airframe id, its pilot's skill, its start and heading,
-/// its patrol route if any, its wave and its cost. The <see cref="Ace"/> flag
-/// marks the one flown by <see cref="MissionSpec.Ace"/>, or in a third party by <see cref="MissionSpec.RivalAce"/>. It flies on engine team <see cref="Team"/>
+/// <summary>One enemy aircraft: its airframe, skill, start, heading, patrol route if any,
+/// wave (a reserve's <see cref="Stage"/>, B12) and cost. The <see cref="Ace"/> flag
+/// marks the one flown by <see cref="MissionSpec.Ace"/>, or in a third party by <see cref="MissionSpec.RivalAce"/>, or by
+/// <see cref="MissionSpec.GuestAces"/> at <see cref="GuestAce"/>, -1 for none. It flies on engine team <see cref="Team"/>
 /// in <see cref="Faction"/>'s livery and planes, null for the contract's target. A third
 /// party's flight, its <see cref="Party"/> named, joins <see cref="Arrives"/> seconds in, 0 at the start; a <see cref="TakeOff"/> flight rolls
 /// those from the ground <see cref="TakeOffDelay"/> seconds after its release. <see cref="Rebel"/> (B16) is the index
@@ -132,7 +133,9 @@ public enum SkillTier
 public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value, bool Ace = false,
     int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false, int Leg = -1,
     string? Livery = null, // A unique contract's wave paints in its own militia's livery, over the sortie's.
-    ThirdParty? Party = null, int Net = -1, IReadOnlyList<Vector3>? TakeOff = null, float TakeOffDelay = 0f);
+    ThirdParty? Party = null, int Net = -1, int Stage = 0,
+    Mech3.AiSkillVector? Stats = null, // B13: a scenario flight's own ratings, flown over Skill's; Skill is then the nearest tier, for value.
+    int GuestAce = -1, IReadOnlyList<Vector3>? TakeOff = null, float TakeOffDelay = 0f);
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
 /// finds the height and refuses a point the built world rejects. <see cref="Site"/> is the strike site it stands at, 0 for the first.</summary>
@@ -156,6 +159,10 @@ public sealed record MissionSpec
 
     public required ulong Seed { get; init; }
 
+    /// <summary>The chapter world the sortie flies, whose hulls the briefing's engine goal reads. Null on a generated stage,
+    /// whose borrowed hulls pool their engines, and on a hand-built spec. The generator sets it from the contract.</summary>
+    public string? ChapterWorld { get; init; }
+
     /// <summary>The area's centre: the route's centre on a patrol and a bounty, the target cluster's on
     /// a strike. On a duel it is midway between the captain and the ace. On a client defence, an escort,
     /// an assault and a cargo raid it is the hull's record position.</summary>
@@ -165,7 +172,8 @@ public sealed record MissionSpec
 
     public required float PlayerHeadingDeg { get; init; }
 
-    /// <summary>Wingman seats the flight check may fill, zero to three.</summary>
+    /// <summary>Wingman seats the sortie flies: the flight check's, up to <see cref="MissionGenerator.MaxWingmen"/>, then
+    /// those added for a scenario's guests (<see cref="CareerSorties.SeatGuests"/>).</summary>
     public required int WingmanSeats { get; init; }
 
     /// <summary>The patrol route the flight is sent along, or null on a strike.</summary>
@@ -221,6 +229,10 @@ public sealed record MissionSpec
     /// from the seed. Its <see cref="RolledAce.Value"/> is in <see cref="Spent"/>.</summary>
     public RolledAce? Ace { get; init; }
 
+    /// <summary>A co-op duel's aces past <see cref="Ace"/>, one for each guest in seat order, each met head-on by that guest.
+    /// Empty on every other sortie. Their values are in <see cref="Spent"/>.</summary>
+    public IReadOnlyList<RolledAce> GuestAces { get; init; } = Array.Empty<RolledAce>();
+
     /// <summary>The rival's roster ace leading its team 3 flight (B12), the flight in <see cref="ThirdParties"/> marked
     /// <see cref="EnemyFlight.Ace"/>; null when no rival or no ace of it flies.</summary>
     public RolledAce? RivalAce { get; init; }
@@ -253,6 +265,9 @@ public sealed record MissionSpec
 
     /// <summary>A unique contract's Instant Action preset (<see cref="Contract.Preset"/>), which the briefing names; null otherwise.</summary>
     public int? Preset { get; init; }
+
+    /// <summary>The authored scenario the sortie flies (<see cref="ScenarioMission"/>), whose name and briefing the briefing shows; null for a preset and a generated contract.</summary>
+    public Scenario? Scenario { get; init; }
 
     /// <summary>A base defence met on the way with no zeppelin, <see cref="DefenceKind.Crossing"/> (C21) or
     /// <see cref="DefenceKind.Overland"/> (C22); null on every other sortie. The briefing reads it.</summary>

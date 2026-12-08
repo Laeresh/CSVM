@@ -391,7 +391,10 @@ themselves, so one still alive is stuck and ours; any other Godot here is left a
 **All three scripts set `SDL_JOYSTICK_DIRECTINPUT=0`**, respecting a pre-set value, as the
 controller-disconnect freeze workaround: Godot's bundled SDL hangs the main thread forever when a
 >255-button DirectInput device disconnects, and disabling that backend removes the phantom views
-while real pads keep working via XInput/HIDAPI. Removal conditions are in #227.
+while real pads keep working via XInput/HIDAPI. The variable can go once the bundled Godot's SDL
+carries libsdl-org/SDL#15304 (SDL 3.4.4 or later); check `SDL_PrivateJoystickForceRecentering`
+in its `thirdparty/sdl/joystick/SDL_joystick.c` for the `int i` counter, since a version number
+alone is not proof.
 
 ## Exporting a release build
 
@@ -1187,7 +1190,7 @@ profiles, bindings, capture, prompts and glyphs never see the library. What diff
   prints them; bindings and profiles key on the model.
 - **Windows only:** `InstallSdl2.ps1`, which pins the `win32-x64` zip; the three SDL2 files
   `ExportRelease.ps1` ships in the zip, with the DLL's hash in `BUILD-INFO.txt`; and
-  `SDL_JOYSTICK_DIRECTINPUT=0` in the launch scripts, a workaround for Godot's SDL3 (#227).
+  `SDL_JOYSTICK_DIRECTINPUT=0` in the launch scripts, a workaround for Godot's SDL3.
 
 ## The WebRTC library and the master server
 

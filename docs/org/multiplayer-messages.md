@@ -547,7 +547,7 @@ the list: they reactivate blocks built dormant, whose ordinals already stand.
 
 | Id | Message | Class | Carries |
 |---|---|---|---|
-| `0x45` | AI state | unreliable, on the event channel | ordinal, per-AI sequence, pose, velocity, lever, surfaces, nitro (48 bytes) |
+| `0x45` | AI state | unreliable, on the event channel | ordinal, per-AI sequence, pose, velocity, lever, surfaces, a flags byte (bit 0 nitro, bit 1 the nitro maneuver still running) (48 bytes) |
 | `0x46` | AI fire | unreliable | ordinal, weapon index, muzzle, aim (28 bytes) |
 | `0x47` | AI hit | reliable, guest to host | ordinal, shooter seat, weapon, damage share, part, impact in the AI's body space (28 bytes) |
 | `0x48` | World event | reliable, host to all | code, subject, argument, value (16 bytes) |
@@ -610,7 +610,14 @@ spares), a guest's own an ask to the host alone and the host's the grant every g
 -1 back for a refused ask; 10 one field of a guest's plane report, guest to host (the subject its
 seat, the argument the field's key, the value its number: armour lost per zone 0 to 3, parts hit 4,
 crash 5, rounds per gun group from 16 and rockets per pylon from 64, both in the plane's loadout
-order). The host takes from a guest only these words, and only for the guest's own seat.
+order). Code 13, a remake rule, is a race seat's presence (the subject the seat, the argument 1 in
+play and 0 gone): the machine flying a pilot handed to spectating with its run over sends 0 as its
+aeroplane leaves the world, and 1 as a new window brings it back; a host applies and relays a
+guest's, and every other machine takes its copy out of the world or back. The host takes from a
+guest only these words, and only for the guest's own seat. Code 14, a remake rule, is a host
+zeppelin's broadside cannon starting its deploy or retract (the subject the zeppelin's placement
+index, the argument the cannon's index in its broadside, the value 1 for a deploy and 0 for a
+retract); a guest plays it on its copy with its own broadside disengaged.
 
 Code 3 goes out at once for a stage change or a kill. A hit that lowers a pool without either is
 held and sent on the seat stream's next tick, one sample per pool however many hits landed, because

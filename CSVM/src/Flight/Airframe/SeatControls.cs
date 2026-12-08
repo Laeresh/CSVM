@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Bindings;
 using CSVM.Flight.Weapons;
 using CSVM.Sticks;
@@ -32,6 +33,9 @@ internal sealed class SeatControls
 
     // The discrete commands read as held last time, so the log carries one line per press.
     private readonly HashSet<InputAction> _pressesLogged = new();
+
+    // The actions logged as having a control held through the load, kept apart from the presses.
+    private readonly HashSet<InputAction> _throughLogged = new();
 
     private readonly FlightOrderKeys _orderKeys = new();
 
@@ -304,6 +308,16 @@ internal sealed class SeatControls
             _promptsMoved();
     }
 
+    /// <summary>Whether <paramref name="now"/> is a rising edge for <paramref name="action"/>, against
+    /// <paramref name="on"/>, the actions last seen on, which it updates.</summary>
+    internal static bool Rises(HashSet<InputAction> on, InputAction action, bool now)
+    {
+        if (now)
+            return on.Add(action);
+        on.Remove(action);
+        return false;
+    }
+
     // Deadzone + squared response for fine control around center. A flight stick's attitude axes bypass it.
     private static float StickCurve(float v) => AnalogAxes.PadCurve(v);
 
@@ -316,16 +330,19 @@ internal sealed class SeatControls
 
     // A press reaches the session log on its rising edge, so a run's log can answer whether the
     // player pressed Respawn or fired. Logged before the latch and the hold, which swallow presses.
+    // A control down since the load gate opened gets its own line naming it. The reader holds that
+    // control alone released until it lets go. Its own edge, so a fresh press of another control of
+    // the action still logs.
     private void LogPressEdge(InputAction action, bool held)
     {
-        if (!held)
+        if (Rises(_throughLogged, action, _actions.HeldThrough(action)))
         {
-            _pressesLogged.Remove(action);
+            string controls = string.Join(", ", _actions.HeldThroughControls(action).Select(BindingLabels.Describe));
+            Log.Debug("flight", $"press P{_playerIndex() + 1} {action} on {controls}, held through the load, that control read released until let go");
         }
-        else if (_pressesLogged.Add(action))
-        {
+
+        if (Rises(_pressesLogged, action, held))
             Log.Debug("flight", $"press P{_playerIndex() + 1} {action}");
-        }
     }
 
     // ⚠ One latch read per action per frame. The latch disarms on the first reading that says "up".

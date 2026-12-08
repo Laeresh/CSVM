@@ -639,6 +639,8 @@ internal static class GraphicsSwitchSuites
                     bool on = word == GlobalIlluminationSetting.On;
                     ctx.Check(live.Env.SdfgiEnabled == on && live.Env.SsilEnabled == on,
                         $"a live move of GI to {word} leaves SDFGI {(on ? "on" : "off")} (sdfgi={live.Env.SdfgiEnabled} ssil={live.Env.SsilEnabled})");
+                    ctx.Check(!live.Env.SdfgiUseOcclusion,
+                        $"GI {word} keeps SDFGI's occlusion off, which an export draws as dark squares on the sea (#384)");
                 }
             }
             finally

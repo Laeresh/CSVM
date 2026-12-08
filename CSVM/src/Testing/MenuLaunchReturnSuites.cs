@@ -482,6 +482,21 @@ internal static class MenuLaunchReturnSuites
             }
 
             ctx.Check(held >= 4, $"over every launch this process made ({held})");
+
+            // A co-op guest's launch holds the host's chart and orders its menu built, as a host's does. The load screen and
+            // the pause board read them here. An act takes none, and the next launch without orders drops them.
+            var orders = new ComposedBoard(Array.Empty<BoardPicture>(), Array.Empty<BoardStroke>(), Array.Empty<BoardLine>(), Array.Empty<BoardPlaque>());
+            var sortie = new CareerSortieSpec(0, 1, 7, 0);
+            var transport = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1))[1];
+            var cli = SessionSpec.Parse(new[] { "--mute", "--no-pads" });
+            var guestSpec = SessionSpec.FromCareer(cli, "C2", sortie, new[] { "player_pfighter" });
+            var word = new CSVM.Session.Career.CareerCoopWord("C2", null, sortie);
+            launcher.LaunchedFrom(new CareerGuestExit(word, 1, new MenuNetLaunch(transport, false), orders));
+            bool carried = ReferenceEquals(launcher.CareerOrders(guestSpec), orders);
+            bool act = launcher.CareerOrders(SessionSpec.FromLegends(cli, 0, sortie, new[] { "player_pfighter" })) == null;
+            launcher.LaunchedFrom(new CareerGuestExit(word, 1, new MenuNetLaunch(transport, false)));
+            ctx.Check(carried && act && launcher.CareerOrders(guestSpec) == null,
+                $"a co-op guest's launch carries its orders to the load and pause screens (carried {carried}, none on an act {act})");
         }
         finally
         {

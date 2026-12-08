@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using CSVM.Bindings;
@@ -2028,16 +2028,14 @@ public class OriginalLogbookTests
         shell.StandInNetDoor(host);
         try
         {
-            // HOST CO-OP stands under the board beside LAUNCH and BRIEFING, and opens the door.
-            Assert.Equal(CoopDoorText.HostCoopButton, Row(shell, CareerSortieFlightCheck.CoopKey).Label);
-            Press(shell, CareerSortieFlightCheck.CoopKey);
+            // The door opens from the Chart's CO-OP page.
+            shell.Logbook!.ToggleCoop();
             Assert.False(host.IsCoopHost);
             shell.NetInfo.Draft.GameName = "Gulls";
             Press(shell, OriginalNetInfoBox.OkKey);
             shell.NetInfo.Draft.Callsign = "Captain";
             Press(shell, OriginalNetInfoBox.OkKey);
             Assert.True(host.IsCoopHost);
-            Assert.Equal(CoopDoorText.CloseNetworkButton, Row(shell, CareerSortieFlightCheck.CoopKey).Label);
             guest.OpenJoin();
             for (int i = 0; i < 40; i++)
             {
@@ -2094,6 +2092,284 @@ public class OriginalLogbookTests
         finally
         {
             guest.Discard();
+            host.Discard();
+        }
+    }
+
+    [Fact]
+    public void ACareerCoopDuel_SeatsEachGuestBesideTheCaptain_AndLaunchesWithNoAiWingman()
+    {
+        // A draft built bare, since a duel's opening reads the ace names through Godot.
+        var shell = Checked(out var career);
+        career.Current!.Jobs.ActiveContract = career.Current.Jobs.ActiveContract! with { Job = JobType.Duel };
+        shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 200));
+        Press(shell, CareerSortieBriefing.FlightCheckKey);
+        var draft = shell.Logbook.Draft!;
+        Assert.Single(draft.Picks);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            guest.OpenJoin();
+            for (int i = 0; i < 40; i++)
+            {
+                shell.StepNet(0.0);
+                guest.Step(0.0);
+            }
+
+            // The duel takes a seat for the guest, a gang plane its pilot hands over, and the guest's READY goes live on it.
+            var sortie = shell.Logbook.Sortie;
+            int slot = Assert.Single(sortie.Guests).Slot;
+            Assert.Equal(2, draft.Picks.Count);
+            Assert.NotNull(draft.Picks[1].Pilot);
+            Assert.Equal(slot, sortie.GuestAt(1)?.Slot);
+            Assert.Equal(1, CareerCoop.ReadDraft(guest.CoopCareerDraft!)!.Guests.Single(g => g.Slot == slot).Seat);
+
+            Assert.False(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+            guest.Pick.Set(guest.Pick.Airframe, true);
+            for (int i = 0; i < 10; i++)
+            {
+                guest.Step(0.0);
+                shell.StepNet(0.0);
+            }
+
+            Assert.True(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+            var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+            Assert.Equal(JobType.Duel, exit.Contract.Job);
+            Assert.Equal(1, exit.Wingmen);
+            Assert.Equal(new[] { 1 }, exit.GuestSeats);
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
+    // A generated contract seats a guest left without a wingman seat as a duel does. It flies a hangar spare the order
+    // leaves aboard, else a loaner.
+    [Theory]
+    [InlineData(JobType.Duel, false)]
+    [InlineData(JobType.Patrol, false)]
+    [InlineData(JobType.Patrol, true)]
+    public void ACareerCoopContract_WithNoWingmanSeat_LaunchesItsTwoGuestsOnSparesOrLoaners(JobType job, bool spares)
+    {
+        var shell = Checked(out var career);
+        var state = career.Current!;
+        state.Jobs.ActiveContract = state.Jobs.ActiveContract! with { Job = job };
+        shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 200));
+        var draft = shell.Logbook.Draft!;
+        foreach (var plane in state.Planes.Where((_, i) => !spares && i != draft.Picks[0].Plane))
+        {
+            plane.DamagedParts = PlaneParts.Engine;
+        }
+
+        // A patrol's wingman seats fly no pilot, so they stay out of the order and take no guest.
+        for (int s = 1; s < draft.Picks.Count; s++)
+        {
+            draft.Picks[s] = draft.Picks[s] with { Pilot = null };
+        }
+
+        Press(shell, CareerSortieBriefing.FlightCheckKey);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(3, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guests = new[] { 1, 2 }.Select(i => new NetPlayFeature((_, _, _) => mesh[i], (_, _) => mesh[i])).ToList();
+        shell.StandInNetDoor(host);
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            foreach (var guest in guests)
+            {
+                guest.OpenJoin();
+                for (int i = 0; i < 40; i++)
+                {
+                    shell.StepNet(0.0);
+                    guests.ForEach(g => g.Step(0.0));
+                }
+            }
+
+            // The order flies the captain alone, and each guest is listed with no draft seat, its READY live.
+            Assert.Equal(2, shell.Logbook.Sortie.Guests.Count);
+            Assert.Single(draft.Picks.Where(p => p.Pilot != null));
+            var word = CareerCoop.ReadDraft(guests[1].CoopCareerDraft!)!;
+            Assert.Equal(new[] { CareerDraftGuest.Spare, CareerDraftGuest.Spare }, word.Guests.Select(g => g.Seat));
+
+            guests.ForEach(g => g.Pick.Set(g.Pick.Airframe, true));
+            for (int i = 0; i < 10; i++)
+            {
+                guests.ForEach(g => g.Step(0.0));
+                shell.StepNet(0.0);
+            }
+
+            Assert.True(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+            var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+            Assert.Equal((job, 0), (exit.Contract.Job, exit.Wingmen));
+            Assert.Equal(new[] { 0, 0 }, exit.GuestSeats);
+
+            // The launch seats both on distinct spares, else loaners, as wingman seats the mission's slots count.
+            var seated = CareerSorties.SeatGuests(CareerSorties.SortieOf(exit.Order!, state), new[] { 1, 2 }, exit.GuestSeats, exit.Spares);
+            var seats = seated.Seats!;
+            Assert.Equal(2, seated.Wingmen);
+            Assert.Equal(new int?[] { 1, 2 }, seats.Skip(1).Take(2).Select(s => s.Guest));
+            Assert.All(seats.Skip(1).Take(2), s => Assert.True(s.Pilot == null && (spares ? s.Plane >= 0 && s.Plane != seats[0].Plane : s.Plane < 0)));
+            Assert.NotEqual(seats[1].Plane, seats[2].Plane);
+        }
+        finally
+        {
+            guests.ForEach(g => g.Discard());
+            host.Discard();
+        }
+    }
+
+    // A one-seat scenario, such as an Instant Action recon brought into the library, seats its captain alone. Each guest
+    // flies a spare beside it, else a loaner, and the scenario's own seat stays as authored.
+    [Fact]
+    public void ACareerCoopOneSeatScenario_LaunchesItsTwoGuestsOnASpareAndALoaner()
+    {
+        var shell = Checked(out var career);
+        var state = career.Current!;
+        state.Jobs.ActiveContract = state.Jobs.ActiveContract! with { Job = JobType.Recon, Scenario = "solo-recon", ScenarioHash = "0" };
+        shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 200, loans: new CustomPlaneDef?[] { null }));
+        var draft = shell.Logbook.Draft!;
+        int captain = draft.Picks[0].Plane;
+        int spare = Enumerable.Range(0, state.Planes.Count).First(p => p != captain);
+        foreach (var plane in state.Planes.Where((_, i) => i != captain && i != spare))
+        {
+            plane.DamagedParts = PlaneParts.Engine;
+        }
+
+        Press(shell, CareerSortieBriefing.FlightCheckKey);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(3, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guests = new[] { 1, 2 }.Select(i => new NetPlayFeature((_, _, _) => mesh[i], (_, _) => mesh[i])).ToList();
+        shell.StandInNetDoor(host);
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            foreach (var guest in guests)
+            {
+                guest.OpenJoin();
+                for (int i = 0; i < 40; i++)
+                {
+                    shell.StepNet(0.0);
+                    guests.ForEach(g => g.Step(0.0));
+                }
+            }
+
+            // The draft keeps the scenario's one seat, and each guest is listed on a spare, its READY live.
+            Assert.Equal(2, shell.Logbook.Sortie.Guests.Count);
+            Assert.Single(draft.Picks);
+            var word = CareerCoop.ReadDraft(guests[1].CoopCareerDraft!)!;
+            Assert.Equal(new[] { CareerDraftGuest.Spare, CareerDraftGuest.Spare }, word.Guests.Select(g => g.Seat));
+            Assert.False(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+
+            guests.ForEach(g => g.Pick.Set(g.Pick.Airframe, true));
+            for (int i = 0; i < 10; i++)
+            {
+                guests.ForEach(g => g.Step(0.0));
+                shell.StepNet(0.0);
+            }
+
+            Assert.True(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+            var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+            Assert.Equal((JobType.Recon, 0), (exit.Contract.Job, exit.Wingmen));
+            Assert.Equal(new[] { 0, 0 }, exit.GuestSeats);
+            Assert.Equal(spare, exit.Spares![0].Plane);
+            Assert.True(exit.Spares[1].Plane < 0);
+
+            // The launch seats the first on the spare and the second on a loaner, as wingman seats after the captain's.
+            var sortie = CareerSorties.SortieOf(exit.Order!, state);
+            var seated = CareerSorties.SeatGuests(sortie, new[] { 1, 2 }, exit.GuestSeats, exit.Spares);
+            Assert.Equal(2, seated.Wingmen);
+            Assert.Equal(sortie.Seats![0], seated.Seats![0]);
+            Assert.Equal(new[] { (spare, (int?)1), (exit.Spares[1].Plane, (int?)2) }, seated.Seats.Skip(1).Take(2).Select(s => (s.Plane, s.Guest)));
+            Assert.DoesNotContain(seated.Seats.Skip(3), s => s.Plane == spare);
+        }
+        finally
+        {
+            guests.ForEach(g => g.Discard());
+            host.Discard();
+        }
+    }
+
+    // A scenario that authors every wingman seat still seats each guest. Its three AI wingmen keep their seats, and the three
+    // guests fly seats added after them, in formation slots of their own.
+    [Fact]
+    public void ACareerCoopFullScenario_LaunchesItsThreeGuestsInSeatsAddedPastItsThreeWingmen()
+    {
+        var shell = Checked(out var career);
+        var state = career.Current!;
+        state.Jobs.ActiveContract = state.Jobs.ActiveContract! with { Job = JobType.Recon, Scenario = "full-recon", ScenarioHash = "0" };
+        shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 200, loans: new CustomPlaneDef?[SortieOrder.MaxSeats]));
+        Press(shell, CareerSortieBriefing.FlightCheckKey);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(4, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guests = new[] { 1, 2, 3 }.Select(i => new NetPlayFeature((_, _, _) => mesh[i], (_, _) => mesh[i])).ToList();
+        shell.StandInNetDoor(host);
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            foreach (var guest in guests)
+            {
+                guest.OpenJoin();
+                for (int i = 0; i < 40; i++)
+                {
+                    shell.StepNet(0.0);
+                    guests.ForEach(g => g.Step(0.0));
+                }
+            }
+
+            guests.ForEach(g => g.Pick.Set(g.Pick.Airframe, true));
+            for (int i = 0; i < 10; i++)
+            {
+                guests.ForEach(g => g.Step(0.0));
+                shell.StepNet(0.0);
+            }
+
+            Assert.Equal(SortieOrder.MaxSeats, shell.Logbook.Draft!.Picks.Count);
+            Assert.Equal(3, shell.Logbook.Sortie.Guests.Count);
+            Assert.True(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+            var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+            Assert.Equal(3, exit.Wingmen);
+            Assert.Equal(new[] { 0, 0, 0 }, exit.GuestSeats);
+
+            // The three authored wingmen stay as they are and the three guests fly seats 4 to 6 on planes of their own.
+            var sortie = CareerSorties.SortieOf(exit.Order!, state);
+            var seated = CareerSorties.SeatGuests(sortie, new[] { 1, 2, 3 }, exit.GuestSeats, exit.Spares);
+            var seats = seated.Seats!;
+            Assert.Equal(6, seated.Wingmen);
+            Assert.Equal(sortie.Seats!.Take(4), seats.Take(4));
+            Assert.Equal(new int?[] { 1, 2, 3 }, seats.Skip(4).Take(3).Select(s => s.Guest));
+            Assert.Equal(3, seats.Skip(4).Take(3).Select(s => s.Plane).Distinct().Count());
+
+            // Each of the six wingman seats, slot 6 the fan's last, stands in a slot of its own off the captain.
+            var slots = Enumerable.Range(0, seated.Wingmen)
+                .Select(i => CSVM.Session.InstantAction.InstantActionRuntime.WingmanSlotFor(i).Off(Godot.Vector3.Zero, Godot.Vector3.Forward)).ToList();
+            Assert.Equal(seated.Wingmen, slots.Distinct().Count());
+            Assert.DoesNotContain(Godot.Vector3.Zero, slots);
+        }
+        finally
+        {
+            guests.ForEach(g => g.Discard());
             host.Discard();
         }
     }
@@ -2220,7 +2496,7 @@ public class OriginalLogbookTests
 
         try
         {
-            Press(shell, CareerSortieFlightCheck.CoopKey);
+            shell.Logbook!.ToggleCoop();
             shell.NetInfo.Draft.GameName = "Gulls";
             Press(shell, OriginalNetInfoBox.OkKey);
             shell.NetInfo.Draft.Callsign = "Captain";
@@ -2315,10 +2591,125 @@ public class OriginalLogbookTests
             Run(10);
             var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
             Assert.Equal(new[] { 3, 1 }, exit.GuestSeats);
+
+            // Nat leaves the host's pages for the gang roster, which closes the followed career, before the mission starts.
+            nat.Logbook.Open();
+            Assert.False(nat.Logbook.FollowsHost);
+
+            // The host tells its sortie and its session opens. Each guest's frame sees the mission start and closes the
+            // followed draft. Its launch on any page still loads and pauses behind the host's chart and orders.
+            static string[] Text(object? board)
+            {
+                var b = Assert.IsType<ComposedBoard>(board);
+                return b.Lines.Concat(b.Overlays.SelectMany(p => p.Lines)).Select(l => l.Text).ToArray();
+            }
+
+            var word = new CareerCoopWord("C2", null, CareerSorties.SortieOf(exit.Contract, exit.Wingmen));
+            host.TellCoopCareer(CareerCoop.Write(word));
+            var transport = exit.Net!.Transport;
+            _ = CSVM.Net.NetSession.Host(transport, CSVM.Net.NetSeats.Field(transport.LocalPeer, new[] { "plane" }, transport.Peers, "plane"), seed: 5);
+            for (int i = 0; i < 10; i++)
+            {
+                host.Step(0.0);
+                lucy.StepNet(0.0);
+                nat.StepNet(0.0);
+            }
+
+            Assert.Null(lucy.Logbook.Sortie.Sortie);
+            Assert.Contains("SORTIE ORDERS", Text(exit.Orders));
+            Assert.Equal(Text(exit.Orders), Text(Assert.IsType<CareerGuestExit>(lucy.TakeNetExit()).Orders));
+            Assert.Equal(Text(exit.Orders), Text(Assert.IsType<CareerGuestExit>(nat.TakeNetExit()).Orders));
+
+            // An act, an air race and another contract bring none.
+            Assert.Null(lucy.Logbook.Sortie.GuestOrders(word with { Legends = 0 }));
+            Assert.Null(lucy.Logbook.Sortie.GuestOrders(word with { Sortie = word.Sortie with { Job = (int)JobType.AirRace } }));
+            Assert.Null(lucy.Logbook.Sortie.GuestOrders(word with { Sortie = word.Sortie with { Seed = word.Sortie.Seed + 1 } }));
         }
         finally
         {
             natDoor.Discard();
+            lucyDoor.Discard();
+            host.Discard();
+        }
+    }
+
+    // A guest leaves for the gang roster before the host opens its flight check, and the host changes contract. The guest
+    // still launches behind the host's chart and orders for the contract it launched.
+    [Fact]
+    public void ACareerCoopGuest_AwayFromTheHostsPages_LaunchesBehindTheOrdersOfTheContractTheHostLaunched()
+    {
+        var shell = Checked(out var career);
+        var lucy = Shell(out _, out _);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var lucyDoor = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]) { Identity = { PlayerName = "Lucy" } };
+        shell.StandInNetDoor(host);
+        lucy.StandInNetDoor(lucyDoor);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                lucy.StepNet(0.0);
+            }
+        }
+
+        static string[] Text(object? board)
+        {
+            var b = Assert.IsType<ComposedBoard>(board);
+            return b.Lines.Concat(b.Overlays.SelectMany(p => p.Lines)).Select(l => l.Text).ToArray();
+        }
+
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            lucyDoor.OpenJoin();
+            Run(40);
+            Assert.True(lucy.Logbook!.OpenGuest());
+            Run(10);
+
+            // The host steps back to its contracts, and Lucy leaves for the gang roster before it flies again.
+            shell.Logbook.OpenTab(1);
+            Run(10);
+            lucy.Logbook.Open();
+            Run(10);
+            Assert.False(lucy.Logbook.FollowsHost);
+
+            // The host opens a flight check, steps back, changes the contract and opens the flight check again.
+            Press(shell, CareerContractsPage.FlyKey);
+            Press(shell, CareerSortieBriefing.FlightCheckKey);
+            Run(10);
+            shell.Logbook.OpenTab(1);
+            Run(10);
+            var state = career.Current!;
+            ulong changed = state.Jobs.ActiveContract!.Seed + 1;
+            state.Jobs.ActiveContract = state.Jobs.ActiveContract with { Seed = changed };
+            Press(shell, CareerContractsPage.FlyKey);
+            Press(shell, CareerSortieBriefing.FlightCheckKey);
+            Run(10);
+            lucyDoor.Pick.Set(lucyDoor.Pick.Airframe, true);
+            Run(10);
+            Assert.False(lucy.Logbook.FollowsHost);
+            var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+            Assert.Equal(changed, exit.Contract.Seed);
+            host.TellCoopCareer(CareerCoop.Write(new CareerCoopWord("C2", null, CareerSorties.SortieOf(exit.Contract, exit.Wingmen))));
+            var transport = exit.Net!.Transport;
+            _ = CSVM.Net.NetSession.Host(transport, CSVM.Net.NetSeats.Field(transport.LocalPeer, new[] { "plane" }, transport.Peers, "plane"), seed: 5);
+            for (int i = 0; i < 10; i++)
+            {
+                host.Step(0.0);
+                lucy.StepNet(0.0);
+            }
+
+            Assert.Contains("SORTIE ORDERS", Text(exit.Orders));
+            Assert.Equal(Text(exit.Orders), Text(Assert.IsType<CareerGuestExit>(lucy.TakeNetExit()).Orders));
+        }
+        finally
+        {
             lucyDoor.Discard();
             host.Discard();
         }
@@ -2388,11 +2779,11 @@ public class OriginalLogbookTests
                 Press(shell, OriginalLogbookScreen.TabKey(tab));
                 Press(guestShell, OriginalLogbookScreen.TabKey(tab));
                 Assert.Equal(OriginalLogbookScreen.Tabs[tab].Screen, guestShell.Screen);
-                // The host's Chart alone carries its GUESTS ACT switch.
+                // The host's Chart alone carries CO-OP.
                 var lines = Lines(guestShell);
-                var hostRows = shell.Rows.Where(r => !r.Key.StartsWith(CareerChartPage.GuestsKey, StringComparison.Ordinal)).ToList();
+                var hostRows = shell.Rows.Where(r => r.Key != CareerChartPage.CoopKey).ToList();
                 Assert.Equal(tab == 0, shell.Rows.Count != hostRows.Count);
-                Assert.Equal(Lines(shell).Where(l => !l.StartsWith("GUEST ACTS", StringComparison.Ordinal)), lines);
+                Assert.Equal(Lines(shell).Where(l => l != "CO-OP"), lines);
                 Assert.Contains(CareerWords.Money(state.Ledger.Cash), lines);
                 Assert.Equal(hostRows.Select(r => (r.Key, r.Label)), guestShell.Rows.Select(r => (r.Key, r.Label)));
 
@@ -2452,6 +2843,174 @@ public class OriginalLogbookTests
         }
     }
 
+    // The host's TRAVEL glides on a guest's Chart that shows as its save lands, to the host's port and day. A guest on
+    // another page lands moored when it turns to the Chart.
+    [Fact]
+    public void ACareerHostsTravel_GlidesOnTheGuestsChart_ToTheSamePortAndDay_AndAGuestElsewhereLandsMoored()
+    {
+        var shell = Bridge(out var career);
+        var guestShell = Shell(out var followed, out _);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        guestShell.StandInNetDoor(guest);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                guestShell.StepNet(0.0);
+            }
+        }
+
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            guest.OpenJoin();
+            Run(40);
+            Assert.True(guestShell.Logbook!.OpenGuest());
+            Run(5);
+            Press(guestShell, CareerGuestPage.LogKey);
+            Assert.Equal(OriginalScreen.CareerBridge, guestShell.Screen);
+            guestShell.Compose();
+
+            // Halfway the guest's zeppelin flies between the moorings and its rail reads the voyage's middle day.
+            var from = career.Current!.Voyage.Moored;
+            var to = CareerPorts.Of("hollywood")!;
+            guestShell.Logbook.Motion.Pin = LogbookMotion.VoyageTime(CareerTravel.Km(from, to)) / 2d;
+            Assert.True(career.Travel(to.Id) is { Refusal: null });
+            Run(5);
+            Assert.Equal(("hollywood", 6), (followed.Current!.Voyage.Moored.Id, followed.Current.Day));
+            var zeppelin = Assert.Single(guestShell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+            var (a, b) = (CareerChartPage.Sheets.Lifted(from), CareerChartPage.Sheets.Lifted(to));
+            Assert.InRange(zeppelin.X, Math.Min(a.X, b.X) + 1f, Math.Max(a.X, b.X) - 1f);
+            Assert.Contains("Day 3, week 1", Lines(guestShell));
+            Assert.DoesNotContain("Moored at Hollywood", Lines(guestShell));
+
+            // The glide ends where the host's career stands.
+            guestShell.Logbook.Motion.Pin = LogbookMotion.Settled;
+            Assert.Contains("Day 6, week 1", Lines(guestShell));
+            Assert.Contains("Moored at Hollywood", Lines(guestShell));
+            Assert.Contains("6 days passed on the way", Lines(guestShell));
+            Assert.Contains("Fuel paid $1,200", Lines(guestShell));
+            zeppelin = Assert.Single(guestShell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+            Assert.Equal(b.X, zeppelin.X);
+
+            // On another tab when the host leaves, the guest turns to a Chart already moored at the new port.
+            Press(guestShell, OriginalLogbookScreen.TabKey(1));
+            guestShell.Logbook.Motion.Pin = 0d;
+            Assert.True(career.Current.Jobs.PendingDefence == null && career.Travel(from.Id) is { Refusal: null });
+            Run(5);
+            Press(guestShell, OriginalLogbookScreen.TabKey(0));
+            Assert.Equal((from.Id, career.Current.Day), (followed.Current!.Voyage.Moored.Id, followed.Current.Day));
+            Assert.Contains($"Moored at {from.Name}", Lines(guestShell));
+            zeppelin = Assert.Single(guestShell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+            Assert.Equal(a.X, zeppelin.X);
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
+    // A save that moves nothing glides nothing on a guest's Chart. A raided trip glides to the strike and CONTINUE TRAVEL on
+    // from it, as on the host's Chart. The moored note then tells of the whole trip.
+    [Fact]
+    public void ACareerHostsRaidedTripAndContinueTravel_GlideOnTheGuestsChart_AndASaveThatMovesNothingDoesNot()
+    {
+        var shell = Bridge(out var career);
+        var guestShell = Shell(out var followed, out _);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        guestShell.StandInNetDoor(guest);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                guestShell.StepNet(0.0);
+            }
+        }
+
+        float Zeppelin() => Assert.Single(guestShell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal)).X;
+
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            guest.OpenJoin();
+            Run(40);
+            Assert.True(guestShell.Logbook!.OpenGuest());
+            Run(5);
+            Press(guestShell, CareerGuestPage.LogKey);
+            guestShell.Compose();
+            var motion = guestShell.Logbook.Motion;
+            var state = career.Current!;
+
+            // A day waited moves nothing: the zeppelin stands at its mooring however the clock is pinned.
+            motion.Pin = 0d;
+            Assert.True(career.Wait());
+            Run(5);
+            Assert.Equal(state.Day, followed.Current!.Day);
+            Assert.NotEqual(LogbookArrival.Voyage, motion.Arrival);
+            Assert.Equal(CareerChartPage.Sheets.Lifted(state.Voyage.Moored).X, Zeppelin());
+
+            // The days pass until this career's raiders strike a trip, each one saved to the guest.
+            Port? Struck() => CareerPorts.All.FirstOrDefault(p => state.Voyage.TripQuote(p.Id).Refusal == null && CareerTravel.Ambushed(state.Seed, state.Day, p,
+                CareerTravel.AmbushChance(state.Tunes.ThreatFloorOf(p.Region), state.Hands.NavigatorAmbushCut, state.Tunes, state.Voyage.HostileGangs)));
+            for (int day = 0; day < 60 && Struck() == null; day++)
+            {
+                state.Jobs.PendingEvent = null;
+                state.AdvanceDays(1);
+            }
+
+            (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
+            Run(5);
+            var (from, to) = (state.Voyage.Moored, Struck()!);
+            var (a, b) = (CareerChartPage.Sheets.Lifted(from), CareerChartPage.Sheets.Lifted(to));
+            float At(float share) => a.X + ((b.X - a.X) * share);
+
+            // Halfway to the strike the guest's zeppelin stands at a quarter of the route, then waits at the strike.
+            motion.Pin = LogbookMotion.VoyageTime(CareerTravel.Km(from, to)) * CareerChartPage.StrikeShare / 2d;
+            Assert.True(career.Travel(to.Id) is { Refusal: null } && state.Voyage.Held != null);
+            Run(5);
+            Assert.Equal(At(CareerChartPage.StrikeShare / 2f), Zeppelin(), 1);
+            motion.Pin = LogbookMotion.Settled;
+            Assert.Equal(At(CareerChartPage.StrikeShare), Zeppelin(), 1);
+            Assert.Contains("Under way to " + to.Name, Lines(guestShell));
+
+            // CONTINUE TRAVEL glides on from the strike to the port, where the note tells of the trip.
+            var trip = state.Voyage.Held!.Value.Trip;
+            state.Jobs.PendingDefence = null;
+            motion.Pin = LogbookMotion.VoyageTime(CareerTravel.Km(from, to)) * (1f - CareerChartPage.StrikeShare) / 2d;
+            Assert.True(career.ContinueTravel());
+            Run(5);
+            Assert.Equal(At((CareerChartPage.StrikeShare + 1f) / 2f), Zeppelin(), 1);
+            motion.Pin = LogbookMotion.Settled;
+            Assert.Equal(b.X, Zeppelin(), 1);
+            Assert.Equal((to.Id, state.Day), (followed.Current!.Voyage.Moored.Id, followed.Current.Day));
+            Assert.Contains("Moored at " + to.Name, Lines(guestShell));
+            Assert.Contains(CareerWords.Days(trip.Days) + " passed on the way", Lines(guestShell));
+            Assert.Contains("Fuel paid " + CareerWords.Money(trip.Fuel), Lines(guestShell));
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
     // A host's switch for its guest by callsign lets the guest's Market BUY act. The press crosses to the host, which buys through its own career.
     // The host's save brings the purchase back to the guest. Off, the guest's BUY greys.
     [Fact]
@@ -2493,9 +3052,10 @@ public class OriginalLogbookTests
             Assert.False(Row(guestShell, CareerMarketSpread.BuyKey).Enabled);
 
             Press(shell, OriginalLogbookScreen.TabKey(0));
-            Assert.Equal("GULL ACTS: OFF", Row(shell, CareerChartPage.GuestKey(0)).Label);
-            Press(shell, CareerChartPage.GuestKey(0));
-            Assert.Equal("GULL ACTS: ON", Row(shell, CareerChartPage.GuestKey(0)).Label);
+            Press(shell, CareerChartPage.CoopKey);
+            Assert.Equal("GULL ACTS: OFF", Row(shell, CareerCoopPage.GuestKey(0)).Label);
+            Press(shell, CareerCoopPage.GuestKey(0));
+            Assert.Equal("GULL ACTS: ON", Row(shell, CareerCoopPage.GuestKey(0)).Label);
             Run(5);
             Assert.True(Row(guestShell, CareerMarketSpread.BuyKey).Enabled);
             Press(guestShell, CareerMarketSpread.BuyKey);
@@ -2510,6 +3070,153 @@ public class OriginalLogbookTests
         finally
         {
             guest.Discard();
+            host.Discard();
+        }
+    }
+
+    // The Chart's CO-OP opens the host's co-op page. Its HOST CO-OP asks the network boxes and opens the door. The joined
+    // guest stands in the player list with its switch. CLOSE NETWORK shuts the door, and Back lands on CO-OP.
+    [Fact]
+    public void ACareerHost_OpensAndClosesTheNetworkFromItsCoopPage()
+    {
+        var shell = Bridge(out _);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        guest.Identity.PlayerName = "Gull";
+        shell.StandInNetDoor(host);
+        try
+        {
+            Press(shell, CareerChartPage.CoopKey);
+            Assert.Equal((OriginalScreen.CareerCoop, CareerCoopPage.NetworkKey), (shell.Screen, shell.FocusedKey));
+            Assert.Equal(CoopDoorText.HostCoopButton, Row(shell, CareerCoopPage.NetworkKey).Label);
+            Press(shell, CareerCoopPage.NetworkKey);
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            Assert.True(host.IsCoopHost);
+            Assert.Equal(CoopDoorText.CloseNetworkButton, Row(shell, CareerCoopPage.NetworkKey).Label);
+            guest.OpenJoin();
+            for (int i = 0; i < 40; i++)
+            {
+                shell.StepNet(0.0);
+                guest.Step(0.0);
+            }
+
+            Assert.Contains("Player 2: Gull", Lines(shell));
+            Assert.Equal("GULL ACTS: OFF", Row(shell, CareerCoopPage.GuestKey(0)).Label);
+            Press(shell, CareerCoopPage.NetworkKey);
+            Assert.False(host.IsCoopHost);
+            Assert.Equal(CoopDoorText.HostCoopButton, Row(shell, CareerCoopPage.NetworkKey).Label);
+            Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCoopPage.GuestsKey, StringComparison.Ordinal));
+
+            shell.StepSeat(0, new MenuCommands { Back = true });
+            Assert.Equal((OriginalScreen.CareerBridge, CareerChartPage.CoopKey), (shell.Screen, shell.FocusedKey));
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
+    // A door the games list opened stays its own: the CO-OP page greys HOST CO-OP while it stands.
+    [Fact]
+    public void ACareerHostsCoopPage_GreysHostCoop_WhileAnotherDoorStands()
+    {
+        var shell = Bridge(out _);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var door = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        shell.StandInNetDoor(door);
+        try
+        {
+            door.OpenJoin();
+            Assert.NotEqual(NetDoorStage.Shut, door.Stage);
+            Press(shell, CareerChartPage.CoopKey);
+            Assert.False(Row(shell, CareerCoopPage.NetworkKey).Enabled);
+        }
+        finally
+        {
+            door.Discard();
+        }
+    }
+
+    // With three guests seated, a contract taken and a Legends act running, the Chart's column ends on the chart and CO-OP
+    // stands clear. The CO-OP page's three switches are each reached from its network plaque.
+    [Fact]
+    public void TheChartsColumn_FitsWithThreeGuestsAndAnAct()
+    {
+        // The worst case: a board contract taken on the act's warning, then the act begun, which puts FLY over its two rows.
+        var shell = Shell(out var career);
+        Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":legends-warning"));
+        var state = career.Current!;
+        Assert.True(career.Accept(state.Voyage.Board.Offers.First(o => o.Job is not (JobType.Duel or JobType.Defence)).Id));
+        for (int day = 0; day < 60 && state.Legends.Running == null; day++)
+        {
+            state.AdvanceDays(1);
+            (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
+        }
+
+        Assert.NotNull(state.Legends.Running);
+        Assert.NotNull(state.Jobs.ActiveContract);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(4, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guests = Enumerable.Range(1, 3).Select(i => new NetPlayFeature((_, _, _) => mesh[i], (_, _) => mesh[i])).ToList();
+        shell.StandInNetDoor(host);
+        try
+        {
+            shell.Logbook.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            foreach (var (guest, i) in guests.Select((g, i) => (g, i)))
+            {
+                guest.Identity.PlayerName = "Gull" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                guest.OpenJoin();
+                for (int frame = 0; frame < 40; frame++)
+                {
+                    shell.StepNet(0.0);
+                    guests.ForEach(g => g.Step(0.0));
+                }
+            }
+
+            Assert.Equal(3, host.CoopGuests.Count);
+            Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+            Assert.Contains(shell.Rows, r => r.Key == CareerBridgePage.GiveUpKey);
+            Assert.Contains(shell.Rows, r => r.Key == CareerBridgePage.FlyKey);
+            var chart = CareerChartPage.Chart;
+            var column = shell.Rows.Where(r => r.X == CareerChartPage.ColumnX).ToList();
+            Assert.Equal(5, column.Count);
+            Assert.True(column.Max(r => r.Y + r.Height) <= chart.Y + chart.Height, "the column ends on the chart");
+            var coop = Row(shell, CareerChartPage.CoopKey);
+            Assert.True(coop.Y + coop.Height <= chart.Y + chart.Height && column.All(r => r.X + r.Width <= coop.X), "CO-OP stands clear of the column");
+
+            // CO-OP is reached by the arrow walk from the column's top plaque and from the closed log.
+            var chartRows = shell.Rows.ToList();
+            int coopAt = chartRows.FindIndex(r => r.Key == CareerChartPage.CoopKey);
+            foreach (string from in new[] { CareerBridgePage.WaitKey, OriginalLogbookScreen.ClosedLogKey })
+            {
+                var walked = CSVM.Testing.OriginalWalk.Reachable(chartRows, shell.Lists, chartRows.FindIndex(r => r.Key == from),
+                    new System.Collections.Generic.HashSet<string>());
+                Assert.True(walked.Contains(coopAt), $"CO-OP is reached from {from}");
+            }
+
+            Press(shell, CareerChartPage.CoopKey);
+            var rows = shell.Rows;
+            var reached = CSVM.Testing.OriginalWalk.Reachable(rows, shell.Lists, shell.Focus, new System.Collections.Generic.HashSet<string>());
+            for (int i = 0; i < 3; i++)
+            {
+                int at = rows.ToList().FindIndex(r => r.Key == CareerCoopPage.GuestKey(i));
+                Assert.True(at >= 0 && rows[at].Enabled && reached.Contains(at), $"switch {i} stands and is reached");
+            }
+
+            Assert.Contains(rows.ToList().FindIndex(r => r.Key == CareerCoopPage.ChartKey), reached);
+        }
+        finally
+        {
+            guests.ForEach(g => g.Discard());
             host.Discard();
         }
     }
@@ -2549,7 +3256,9 @@ public class OriginalLogbookTests
             Run(5);
             Press(guestShell, CareerGuestPage.LogKey);
             Press(shell, OriginalLogbookScreen.TabKey(0));
-            Press(shell, CareerChartPage.GuestKey(0));
+            Press(shell, CareerChartPage.CoopKey);
+            Press(shell, CareerCoopPage.GuestKey(0));
+            Press(shell, CareerCoopPage.ChartKey);
             Run(5);
 
             Press(guestShell, OriginalLogbookScreen.TabKey(2));
@@ -2602,7 +3311,7 @@ public class OriginalLogbookTests
 
         try
         {
-            Press(shell, CareerSortieFlightCheck.CoopKey);
+            shell.Logbook!.ToggleCoop();
             shell.NetInfo.Draft.GameName = "Gulls";
             Press(shell, OriginalNetInfoBox.OkKey);
             shell.NetInfo.Draft.Callsign = "Captain";
@@ -2675,13 +3384,26 @@ public class OriginalLogbookTests
             Assert.Contains(marks, m => m.StartsWith("title ", StringComparison.Ordinal));
             Assert.Equal(marks, ChartMarks(guestShell));
 
-            // The host's CONTINUE turns to its salvage; the guest's SALVAGE plate and QUEUE ALL are greyed, CO-OP its one way on.
+            // The guest's SALVAGE shows the host's pool read-only: each item's name and price, no TAKE or SELL, CO-OP its one row.
+            var pool = state.Spoils.Salvage.Select(i => (CareerSalvageContent.Name(career, i), CareerSalvageContent.SellText(state, i))).ToList();
+            Assert.NotEmpty(pool);
+            Assert.Equal(pool, guestShell.Logbook.Sortie.HeardDebrief!.Salvage);
+            Press(guestShell, CareerSortiePage.Key("SALVAGE"));
+            Assert.Equal(OriginalScreen.CareerSalvage, guestShell.Screen);
+            var sheet = Lines(guestShell);
+            Assert.All(pool, p => Assert.Contains(p.Item1, sheet));
+            Assert.All(pool, p => Assert.Contains(p.Item2, sheet));
+            Assert.DoesNotContain(guestShell.Rows, r => r.Key.StartsWith(CareerSortieDebrief.SalvageTakePrefix, StringComparison.Ordinal) || r.Key.StartsWith(CareerSortieDebrief.SalvageSellPrefix, StringComparison.Ordinal));
+            Assert.Equal("CO-OP", Row(guestShell, CareerSortieDebrief.SalvageDoneKey).Label);
+            Press(guestShell, CareerSortiePage.Key("DEBRIEF"));
+            Assert.Equal(OriginalScreen.CareerDebrief, guestShell.Screen);
+
+            // The host's CONTINUE turns to its salvage; the guest's QUEUE ALL is greyed, CO-OP its one way on.
             Assert.Equal("SALVAGE", Row(shell, CareerSortieDebrief.ContinueKey).Label);
-            Assert.False(Row(guestShell, CareerSortiePage.Key("SALVAGE")).Enabled);
             Assert.False(Row(guestShell, CareerSortieDebrief.QueueAllKey).Enabled);
             Assert.DoesNotContain(guestShell.Rows, r => r.Key == CareerSortieDebrief.FlyAgainKey);
             Assert.Equal("CO-OP", Row(guestShell, CareerSortieDebrief.ContinueKey).Label);
-            foreach (var row in guestShell.Rows.Where(r => r.Key != CareerSortieDebrief.ContinueKey).ToList())
+            foreach (var row in guestShell.Rows.Where(r => r.Key != CareerSortieDebrief.ContinueKey && !r.Key.StartsWith(CareerSortiePage.StepKeyPrefix, StringComparison.Ordinal)).ToList())
             {
                 Press(guestShell, row.Key);
             }
@@ -3388,7 +4110,7 @@ public class OriginalLogbookTests
         try
         {
             Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":legends-flight-check"));
-            Press(shell, CareerSortieFlightCheck.CoopKey);
+            shell.Logbook!.ToggleCoop();
             shell.NetInfo.Draft.GameName = "Gulls";
             Press(shell, OriginalNetInfoBox.OkKey);
             shell.NetInfo.Draft.Callsign = "Captain";

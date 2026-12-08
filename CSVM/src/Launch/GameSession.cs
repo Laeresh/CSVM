@@ -1997,7 +1997,7 @@ public partial class GameSession : Node3D
                 Cutscenes = _cutscene != null ? CutsceneWorldNames : null,
                 LandingTriggers = _landings != null,
                 ScriptedFilms = _career != null,
-                AdmitAnims = _career == null ? null : _career.GangHull != null ? Mooring.HookupAnims : Mooring.HookAnims,
+                AdmitAnims = _career == null ? null : _career.GangHull is { } moored ? Mooring.HookupAnimsOf(moored) : Mooring.HookAnims,
                 AdmitFrom = _career is { HookMission: { } mooring }
                     ? (mooring, () => _paths.Data.LoadMissionAnim(_spec.World.Chapter, mooring))
                     : null,
@@ -2694,6 +2694,8 @@ public partial class GameSession : Node3D
                     role.Guest ? StuntRaceBoard.WaitingForHost : null),
                 WorldRoot = _worldRoot!,
                 SpectatorCameras = _spectatorCameras,
+                // Read at the handoff: the world link is wired after the race.
+                SeatPresence = (seat, inPlay) => _wire.World?.SendSeatPresence(seat, inPlay),
             });
         }
 

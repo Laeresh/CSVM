@@ -101,6 +101,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private readonly CareerSortiePage[] _sorties;
     private readonly CareerRosterShelf _shelf;
     private readonly CareerGuestPage _guest;
+    private readonly CareerCoopPage _coop;
     private readonly Func<NetPlayFeature?> _net;
     private readonly Action<NetSessionKind?, Action> _ask;
 
@@ -132,6 +133,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         _net = net ?? (() => null);
         _ask = ask ?? ((_, then) => then());
         _guest = new CareerGuestPage(host, _chrome, _net);
+        _coop = new CareerCoopPage(host, _chrome, _net);
         _roster = new CareerRosterPage(this, career, host);
         Bridge = new CareerBridgePage(this, career, host);
         _contracts = new CareerContractsPage(this, career, host);
@@ -163,6 +165,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     /// <summary>Whether the co-op guest's page shows.</summary>
     public bool IsGuest => _host.Screen == OriginalScreen.CareerGuest;
+
+    /// <summary>Whether the career host's co-op page shows.</summary>
+    public bool IsCoop => _host.Screen == OriginalScreen.CareerCoop;
 
     /// <summary>Whether this co-op guest follows a career host: on its page, the host's career's tabs or its sortie screens.</summary>
     public bool FollowsHost => IsGuest || _career.Following || _sortie.HeardDebrief != null;
@@ -236,7 +241,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     /// <inheritdoc/>
     public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen) || screen == _shelf.Screen
-        || Array.Exists(_sorties, s => s.Shows(screen)) || screen == OriginalScreen.CareerGuest;
+        || Array.Exists(_sorties, s => s.Shows(screen))
+        || screen is OriginalScreen.CareerGuest or OriginalScreen.CareerCoop;
 
     /// <summary>Poses a <c>--menu=career[:page]</c> aid over <see cref="CareerPoseAid"/>'s state; false when it is not one.
     /// The aids each screen takes are listed in <c>docs/cli.md</c>'s <c>--menu</c> entry. An aid this screen does not pick,
@@ -606,6 +612,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return;
         }
 
+        if (IsCoop)
+        {
+            _coop.BuildRows(rows);
+            return;
+        }
+
         SortiePage?.BuildRows(rows);
         Shelf?.BuildRows(rows);
         if (Page is not { } page)
@@ -690,6 +702,24 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return null;
         }
 
+        if (IsCoop)
+        {
+            if (row.Key == CareerCoopPage.ChartKey)
+            {
+                LeaveCoop();
+            }
+            else if (row.Key == CareerCoopPage.NetworkKey)
+            {
+                ToggleCoop();
+            }
+            else
+            {
+                _coop.Activate(row);
+            }
+
+            return null;
+        }
+
         if (SortiePage is { } sortie)
         {
             return sortie.Activate(row);
@@ -726,6 +756,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         if (IsGuest)
         {
             return _guest.Back();
+        }
+
+        if (IsCoop)
+        {
+            LeaveCoop();
+            return true;
         }
 
         if ((Tab == 0 && Chart.Skip()) || BackToPick() || (Page?.Back() ?? false) || (SortiePage?.Back() ?? false) || (Shelf?.Back() ?? false))
@@ -768,6 +804,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         if (IsGuest)
         {
             _guest.Compose(rows, focus, layers);
+            return;
+        }
+
+        if (IsCoop)
+        {
+            _coop.Compose(rows, focus, layers);
             return;
         }
 
@@ -890,17 +932,19 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     }
 
     /// <summary>A co-op guest's launch once its career host has launched (<see cref="NetPlayFeature.CareerGuestExit"/>),
-    /// or null.</summary>
-    public MenuExit? GuestLaunch() => FollowsHost && _net() is { IsCoopGuest: true } door ? door.CareerGuestExit() : null;
+    /// or null, whatever page shows. It carries the host's chart and orders, as the host's own launch does.</summary>
+    public MenuExit? GuestLaunch() =>
+        _net() is { IsCoopGuest: true } door && door.CareerGuestExit() is { } exit ? exit with { Orders = _sortie.GuestOrders(exit.Word) } : null;
 
     /// <summary>One frame of a career's co-op. A host names the gang in its advert, no mission, and the board it shows. On the
     /// flight check it settles the guests' picks and sends its draft; after a sortie it names the result. A guest moves
     /// between its page and its host's sortie screens as the host does. Returns whether the picture changed.</summary>
     public bool StepCoop()
     {
-        if (_net() is { IsCoopGuest: true, FollowsCareer: true } guest && FollowsHost)
+        if (_net() is { IsCoopGuest: true, FollowsCareer: true } guest)
         {
-            return StepGuest(guest);
+            _sortie.HearOrders(guest);
+            return FollowsHost && StepGuest(guest);
         }
 
         if (_net() is not { IsCoopHost: true, Released: false } door || _career.Current is not { } state)
@@ -962,7 +1006,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>A co-op guest on its host's sortie screens asks before leaving the session, as its page's LEAVE does.</summary>
     internal bool AskLeave() => _guest.Back();
 
-    /// <summary>The flight check's HOST CO-OP: asks Game and Player Information, then opens the career's co-op door for
+    /// <summary>Opens the host's co-op page, the Chart's CO-OP, with the cursor on its network plaque.</summary>
+    internal void OpenCoop()
+    {
+        _host.Open(OriginalScreen.CareerCoop);
+        _host.FocusKey(CareerCoopPage.NetworkKey);
+    }
+
+    /// <summary>The co-op page's HOST CO-OP: asks Game and Player Information, then opens the career's co-op door for
     /// up to three guests. CLOSE NETWORK shuts it. A door the games list opened is left alone.</summary>
     internal void ToggleCoop()
     {
@@ -1184,6 +1235,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         _host.FocusKey(to);
         return true;
+    }
+
+    // The co-op page's CHART and Back: the Chart, the cursor on its CO-OP.
+    private void LeaveCoop()
+    {
+        OpenTab(0);
+        _host.FocusKey(CareerChartPage.CoopKey);
     }
 
     // Leaves the career: onto the roster with the cursor on `gang`'s spine, else to the main menu. Leaving shuts the
@@ -1719,6 +1777,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             _host.Open(OriginalScreen.CareerGuest);
             _host.FocusKey(CareerGuestPage.LeaveKey);
             return true;
+        }
+
+        // Only on the Chart: a guest elsewhere would turn to it with the glide half run.
+        if (Place == LogbookPlace.Chart && career != null && !ReferenceEquals(career, _career.Current))
+        {
+            Chart.FollowVoyage(career);
         }
 
         return !ReferenceEquals(heard, _sortie.Heard) || !ReferenceEquals(career, _career.Current) || (relay == null) != (_career.Relay == null);

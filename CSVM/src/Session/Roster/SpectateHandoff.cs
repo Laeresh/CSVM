@@ -17,12 +17,12 @@ namespace CSVM.Session.Roster;
 internal static class SpectateHandoff
 {
     /// <summary>Hands <paramref name="rig"/>'s pane over, answering the aircraft the spectator
-    /// locked onto (null when it starts free at the crash camera). ⚠ False when this pilot is
-    /// already spectating, which is what makes a second report of the same death a no-op rather
-    /// than a second camera on the pane.</summary>
+    /// locked onto (null when it starts free at the crash camera). ⚠ False when this pilot
+    /// already spectates, so a second report of one death is a no-op, not a second camera. A race's handoff sets <paramref name="despawn"/>. A pilot
+    /// still flying then leaves the world, so no crash can follow its run.</summary>
     internal static bool Begin(PlayerRig rig, IReadOnlyList<PlayerRig> rigs, Node3D worldRoot,
         Func<IReadOnlyList<Node3D>>? lockCandidates, List<SpectatorCamera>? tracked,
-        out FlightController? follow)
+        out FlightController? follow, bool despawn = false)
     {
         follow = null;
         if (rig.Controller is not { Spectating: false } pilot)
@@ -35,10 +35,11 @@ internal static class SpectateHandoff
         if (!pilot.Crashed)
         {
             // A pilot still flying (a race's finished run) leaves the cockpit and its HUD, as a wreck
-            // does at the crash cut. Its aeroplane flies on as trimmed: the pane's controls are the camera's.
+            // does at the crash cut. The pane's controls are the camera's.
             pilot.SetViewedFromOutside(true);
             pilot.SetSpectatorHud(true);
             pilot.ControlHold = FlightControlHold.All;
+            pilot.Inert = despawn;
         }
 
         foreach (var other in rigs)
@@ -105,6 +106,7 @@ internal static class SpectateHandoff
 
             pilot.Spectating = false;
             pilot.CameraOwned = false;
+            pilot.Inert = false;
             pilot.SetSpectatorHud(false);
             pilot.SetViewedFromOutside(false);
         }

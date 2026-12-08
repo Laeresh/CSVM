@@ -97,17 +97,18 @@ internal static class SeatFields
         return (roster, seatFits.ToArray());
     }
 
-    /// <summary>A co-op career host's field (phase 6 decision 11). Each guest seat of <paramref name="roster"/>, in join
-    /// order, takes the wingman seat <paramref name="guestSeats"/> names (<c>CareerSorties.SeatGuests</c>) and flies
-    /// that career plane's airframe. A Legends act's guests take <paramref name="spares"/> instead (B14). Answers the roster
-    /// and the sortie so seated.</summary>
+    /// <summary>A co-op career host's field. Each guest seat of <paramref name="roster"/>, in join order, takes the wingman
+    /// seat <paramref name="guestSeats"/> names (<c>CareerSorties.SeatGuests</c>) and flies that career plane's airframe. A
+    /// guest left without one flies the next of <paramref name="spares"/> in a wingman seat added after the flying ones,
+    /// else a loaner on <paramref name="stock"/>. A Legends act, which names no guest seats, seats its guests in
+    /// <paramref name="spares"/> alone. Answers the roster and the sortie so seated.</summary>
     internal static (Net.NetSeat[] Roster, CareerSortieSpec Sortie) CareerGuestField(IReadOnlyList<Net.NetSeat> roster,
-        CareerSortieSpec sortie, IReadOnlyList<int>? guestSeats, IReadOnlyList<CareerSeatSpec>? spares = null)
+        CareerSortieSpec sortie, IReadOnlyList<int>? guestSeats, IReadOnlyList<CareerSeatSpec>? spares = null, StockLoadouts? stock = null)
     {
         var guests = Enumerable.Range(0, roster.Count).Where(s => !roster[s].FlownHere).ToList();
-        var seated = spares != null
+        var seated = guestSeats == null && spares != null
             ? Session.Career.CareerSorties.SeatLegendsGuests(sortie, guests, spares)
-            : Session.Career.CareerSorties.SeatGuests(sortie, guests, guestSeats);
+            : Session.Career.CareerSorties.SeatGuests(sortie, guests, guestSeats, spares, stock);
         return (CareerRoster(roster, seated), seated);
     }
 

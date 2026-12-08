@@ -407,6 +407,14 @@ public enum NetWorldEvent : ushort
     /// its host, which relays it. The subject is the seat whose plane it carries, the argument the film (1 the trapeze
     /// launch, 2 the crane's docking).</summary>
     CareerFilm = 12,
+
+    /// <summary>A race pilot's aeroplane left the world at its spectate handoff, or came back for a new window. Its owner
+    /// sends it, and a host relays a guest's. The subject is the seat and the argument 1 for in play, 0 for gone.</summary>
+    SeatPresence = 13,
+
+    /// <summary>A host zeppelin's broadside cannon started its deploy or retract. The subject is the zeppelin's
+    /// placement index and the argument the cannon's index in its broadside. The value is 1 for a deploy, 0 for a retract.</summary>
+    ZeppelinCannon = 14,
 }
 
 /// <summary>Why a pilot died, the original's own cause word
@@ -538,7 +546,10 @@ public readonly record struct NetSeatEntry(
 /// is quantised to the smallest form that still reads right at the controls, and
 /// <see cref="NetMessage.AircraftStateBudget"/> is the ceiling a layout change may not pass.
 /// The sequence number wraps; a sample older than the newest seen is dropped, not applied.
-/// <paramref name="Nitro"/> and <paramref name="Headlight"/> share one flags byte, bits 0 and 1.
+/// <paramref name="Nitro"/>, <paramref name="Headlight"/> and <paramref name="NitroHeld"/> share
+/// one flags byte, bits 0 to 2. A build a patch older reads bits 0 and 1 and writes bit 2 clear.
+/// <paramref name="NitroHeld"/> is a bot's nitro maneuver still running, see
+/// <c>FlightController.NitroArmHeld</c>.
 /// </summary>
 public readonly record struct AircraftStateMessage(
     byte Seat,
@@ -551,7 +562,8 @@ public readonly record struct AircraftStateMessage(
     float Elevator,
     float Rudder,
     bool Nitro,
-    bool Headlight = false) : INetMessage<AircraftStateMessage>
+    bool Headlight = false,
+    bool NitroHeld = false) : INetMessage<AircraftStateMessage>
 {
     /// <summary>The fixed width of the message, header included.</summary>
     public const int Size = 44;
@@ -583,7 +595,7 @@ public readonly record struct AircraftStateMessage(
         float rudder = reader.ReadSByte() / 127f;
         message = new AircraftStateMessage(
             seat, sequence, position, attitude, velocity,
-            throttle, aileron, elevator, rudder, (flags & 1) != 0, (flags & 2) != 0);
+            throttle, aileron, elevator, rudder, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0);
         return reader.Valid;
     }
 
@@ -592,7 +604,7 @@ public readonly record struct AircraftStateMessage(
     {
         var writer = new NetMessageWriter(into, Type);
         writer.WriteByte(Seat);
-        writer.WriteByte((byte)((Nitro ? 1 : 0) | (Headlight ? 2 : 0)));
+        writer.WriteByte((byte)((Nitro ? 1 : 0) | (Headlight ? 2 : 0) | (NitroHeld ? 4 : 0)));
         writer.WriteUInt16(Sequence);
         writer.WriteSingle(Position.X);
         writer.WriteSingle(Position.Y);

@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Display;
 using CSVM.Flight.Hangar;
-using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
@@ -44,9 +43,6 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     public const string LaunchKey = nameof(BoardButton.FlyMission);
 
     public const string BriefingKey = nameof(BoardButton.ReturnToBriefing);
-
-    /// <summary>HOST CO-OP or CLOSE NETWORK under the board, the career's co-op door (phase 6 C23).</summary>
-    public const string CoopKey = "LB_HOST_COOP";
 
     /// <summary>A co-op guest's READY in LAUNCH's place, which marks it Ready for its host's launch (phase 6 C23).</summary>
     public const string ReadyKey = "LB_READY";
@@ -226,8 +222,9 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             var (pilot, plane, load) = Cells();
             rows.Add(new OriginalRow(PilotKeyPrefix + seat.ToString(CultureInfo.InvariantCulture), Flier(seat) ?? PilotName(draft, seat), OriginalRowKind.ListRow,
                 pilot.X, y, pilot.Width, SeatPitch - 6f, PilotLive(seat), 0, null));
-            rows.Add(new OriginalRow(PlaneKey(seat), draft.State.Planes[draft.Picks[seat].Plane].Build.Name, OriginalRowKind.ListRow, plane.X, y, plane.Width,
-                SeatPitch - 6f, Spare && Router.Sortie.Edits(seat), 0, null));
+            // A loan seat flies the scenario's plane, so its plane cell lifts no list.
+            rows.Add(new OriginalRow(PlaneKey(seat), draft.BuildOf(draft.Picks[seat].Plane).Name, OriginalRowKind.ListRow, plane.X, y, plane.Width,
+                SeatPitch - 6f, Spare && Router.Sortie.Edits(seat) && draft.Picks[seat].Plane >= 0, 0, null));
             rows.Add(new OriginalRow(LoadKey(seat), draft.LoadLine(seat), OriginalRowKind.ListRow, load.X, y, load.Width, SeatPitch - 6f, Router.Sortie.Edits(seat), 0, null));
         }
 
@@ -245,15 +242,8 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             return;
         }
 
-        int plaques = Router.Door != null ? 3 : 2;
-        rows.Add(CareerClipboard<FlightSheet>.Plaque(LaunchKey, Launch(draft).Label, 0, plaques, Launch(draft).Live));
-        rows.Add(CareerClipboard<FlightSheet>.Plaque(BriefingKey, "BRIEFING", 1, plaques, true));
-        if (Router.Door is { } door)
-        {
-            // A door the games list opened stays its own, greyed here as the cabin greys its HOST CO-OP.
-            rows.Add(CareerClipboard<FlightSheet>.Plaque(CoopKey, door.IsCoopHost ? CoopDoorText.CloseNetworkButton : CoopDoorText.HostCoopButton, 2, plaques,
-                door.IsCoopHost || door.Stage is NetDoorStage.Shut or NetDoorStage.Failed));
-        }
+        rows.Add(CareerClipboard<FlightSheet>.Plaque(LaunchKey, Launch(draft).Label, 0, 2, Launch(draft).Live));
+        rows.Add(CareerClipboard<FlightSheet>.Plaque(BriefingKey, "BRIEFING", 1, 2, true));
     }
 
     /// <summary>A cell lifts the roster to its seat's list, or opens the load. A pick seats its entry and drops the list.
@@ -287,10 +277,6 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         else if (row.Key == BriefingKey)
         {
             Go(1);
-        }
-        else if (row.Key == CoopKey)
-        {
-            Router.ToggleCoop();
         }
         else if (row.Key == RosterKey)
         {
@@ -536,10 +522,10 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
                 Write(layers, refused, pilot.X + 2f, y + SeatPitch - 6f - DetailSize - 4f, pilot.Width - 4f, DetailSize, bold: false, Faded);
             }
 
-            var p = draft.State.Planes[pick.Plane];
-            string state = CareerPlanePickContent.State(draft.State, pick.Plane);
-            Cell(layers, p.Build.Name, Career.AirframeLabel(p.Build.Airframe) + "\n" + state, plane.X, y, plane.Width, SeatPitch - 6f, true,
-                draft.CanSeatPlane(pick.Plane) ? null : Alarm);
+            var build = draft.BuildOf(pick.Plane);
+            string state = pick.Plane < 0 ? "Loaned plane" : CareerPlanePickContent.State(draft.State, pick.Plane);
+            Cell(layers, build.Name, Career.AirframeLabel(build.Airframe) + "\n" + state, plane.X, y, plane.Width, SeatPitch - 6f, true,
+                pick.Plane < 0 || draft.CanSeatPlane(pick.Plane) ? null : Alarm);
             // Each gun's round beside a hardpoint's rocket, a row each. A plane with more than four rows writes them smaller
             // to keep inside its band.
             var loads = draft.LoadRows(seat);
@@ -826,7 +812,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         int seat = _clip.Subject;
         var pick = ammo.Loadout;
         CareerClipboard<FlightSheet>.Heading(layers, "ARMOURER'S CHIT",
-            string.Format(CultureInfo.InvariantCulture, "Seat {0}, {1}", seat + 1, draft.State.Planes[pick.Plane].Build.Name));
+            string.Format(CultureInfo.InvariantCulture, "Seat {0}, {1}", seat + 1, draft.BuildOf(pick.Plane).Name));
         TableLine(layers, MountColumns, 2, CareerClipboard<FlightSheet>.Sheet.Y + 36f, new[] { "MOUNT", "LOAD", "COUNT" }, Faded, bold: true);
         var mounts = Mounts(ammo);
         float x = CareerClipboard<FlightSheet>.WritingX - 4f, width = CareerClipboard<FlightSheet>.WritingWidth + 8f;
@@ -901,9 +887,9 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         _hold.ComposeBar(layers, field.Entries.Count, LinePitch);
     }
 
-    // LAUNCH, greyed while the picks make no order or a co-op guest is not Ready (as the campaign's FLY MISSION). A Legends launch whose co-op guests lack a spare greys too, worded as its
-    // refusal (C23's "No spare plane for every guest").
+    // LAUNCH, greyed while the picks make no order or a co-op guest is not Ready (as the campaign's FLY MISSION). A Legends launch greys too while a co-op guest's
+    // pick is no spare. The refusal is the label.
     private (string Label, bool Live) Launch(CareerSortieDraft draft) =>
-        draft.Order(out _) == null ? ("LAUNCH", false) : Router.Sortie.LegendsLaunchRefusal() is { } refusal ? (refusal, false)
+        draft.Order(out _) == null ? ("LAUNCH", false) : Router.Sortie.LaunchRefusal() is { } refusal ? (refusal, false)
             : Racing(draft) && draft.Stake < 1 ? ("NO CASH TO STAKE", false) : ("LAUNCH", Router.Sortie.GuestsReady);
 }

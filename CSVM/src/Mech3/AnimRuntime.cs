@@ -2039,11 +2039,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     }
 
     /// <summary>Applies, within <paramref name="subtree"/>, the RESET_STATE of each of
-    /// <see cref="AnimProgram.AdmittedResets"/> not named in <paramref name="except"/>. That is the
-    /// admitted mission's quiet-stage pose for a hull built here without its definitions. Returns
-    /// how many definitions anchored there.</summary>
-    internal int ApplyAdmittedResetsWithin(Node3D subtree, IReadOnlyCollection<string> except) =>
-        ApplyResetStatesWithin(subtree, _program.AdmittedResets.Where(d => d.AnimName is not { } name || !except.Contains(name)));
+    /// <see cref="AnimProgram.AdmittedResets"/> and of the loaded definitions named in <paramref name="loaded"/>.
+    /// That is the admitted mission's quiet-stage pose for a hull built here without its definitions,
+    /// put back after the hull's switch-on undid the bootstrap's. Returns how many definitions anchored there.</summary>
+    internal int ApplyAdmittedResetsWithin(Node3D subtree, IReadOnlyCollection<string> loaded) =>
+        ApplyResetStatesWithin(subtree, _program.AdmittedResets.Concat(loaded.SelectMany(_program.ByAnimName)));
 
     /// <summary>Applies, within <paramref name="subtree"/>, the RESET_STATE of each of
     /// <paramref name="defs"/>, another mission's definitions this world did not load. That is the
@@ -2324,6 +2324,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             _instances.Remove(inst);
             if (!HoldOpenIfWaiting(inst))
                 EndNaturally(inst);
+            // Discards its emitters: no FinishEffectInstance follows here to end their emission.
             FinishInputGoverned(inst.Def, inst.Anchor);
             OnInstanceFinished?.Invoke(inst.Def, inst.Anchor);
         }
@@ -2990,16 +2991,21 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
 
     // Ends each parked caller none of whose callees is still live: where the original's wait lets
     // the caller run out.
+    // ⚠ Ended after the walk, not inside it: an end retires a held LOCAL_NAME callee out of the list.
     private void SettleHeldOpen()
     {
+        List<AnimInstance>? ready = null;
         for (int i = _heldOpen.Count - 1; i >= 0; i--)
         {
             var held = _heldOpen[i];
             if (held.Callees!.Exists(c => c.Waited && _live.Contains(c.Callee)))
                 continue;
             _heldOpen.RemoveAt(i);
-            EndNaturally(held);
+            (ready ??= new()).Add(held);
         }
+        if (ready != null)
+            foreach (var held in ready)
+                EndNaturally(held);
     }
 
     // Removes one live instance, returning the callees a tearing-down stop owes a stop too.
@@ -3039,8 +3045,18 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             if (!stops)
                 continue;
             int at = _instances.IndexOf(callee);
-            if (at >= 0 && RemoveInstance(at, callee, tearDown: true) is { } more)
-                callees.AddRange(more);
+            if (at >= 0)
+            {
+                if (RemoveInstance(at, callee, tearDown: true) is { } more)
+                    callees.AddRange(more);
+            }
+            else if (_heldOpen.Remove(callee))
+            {
+                // Parked on its own waited callee, ended as a stop of its name ends it.
+                callees.AddRange(callee.Callees!);
+                callee.Callees = null;
+                EndDefinition(callee.Def, callee.Anchor);
+            }
         }
     }
 
@@ -3073,11 +3089,18 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             return;
         foreach (var (callee, _, stops) in callees)
         {
-            if (!stops || !_live.Remove(callee))
+            if (!stops)
                 continue;
+            if (!_live.Remove(callee))
+            {
+                // Parked on its own waited callee: its retire already ran, only its end is owed.
+                if (_heldOpen.Remove(callee))
+                    EndNaturally(callee);
+                continue;
+            }
             _instances.Remove(callee);
             EndNaturally(callee);
-            _inputNodes.Remove((callee.Def, callee.Anchor));
+            FinishInputGoverned(callee.Def, callee.Anchor, keepEmitters: true);
             FinishEffectInstance(callee.Def, callee.Anchor);
             _templateStage.RetireWhenIdle(callee.Def, callee.Anchor);
             OnInstanceFinished?.Invoke(callee.Def, callee.Anchor);
@@ -3127,15 +3150,20 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         return (lights, sounds);
     }
 
-    // An input-governed effect instance (one PlayEffectAt gave a real site node and whose def loops
-    // on that node's active state) ends by its own authored exit, the NodeActive gate going false
-    //, not by Stop, so its sustained emitters would keep emitting past the sequence's end. Tear
-    // them down with the instance. Scoped to instances carrying an input node: ambient defs that
-    // finish leaving a resource alive keep today's behaviour.
-    private void FinishInputGoverned(AnimDefinition def, Node3D? anchor)
+    // An input-governed instance (its def loops on a site node's active state) ends by its gate going
+    // false, not by Stop. Its resources are torn down here. Only instances with an input node.
+    // keepEmitters leaves them to a following FinishEffectInstance's SustainEnd: the particles
+    // finish and the pool slot keeps the prewarmed entry.
+    private void FinishInputGoverned(AnimDefinition def, Node3D? anchor, bool keepEmitters = false)
     {
-        if (_inputNodes.Remove((def, anchor)))
-            TearDownResourcesOf(def, anchor);
+        if (!_inputNodes.Remove((def, anchor)))
+            return;
+        TearDownResourcesOf(def, anchor, keepEmitters);
+        // A pooled copy's other lights go, as at checkout. ⚠ Not while it is held open or a live
+        // instance shares the copy: their lights are still owned.
+        if (_templateStage.Pooled && anchor != null && !IsRunning(def, anchor)
+            && !_templateStage.SharedWithLiveInstance(def, anchor, _templateStage.RootsOf(def, anchor)))
+            Light.DiscardFor(anchor);
     }
 
     // An instance ends its sustained emitters when its own sequences end: the authored stop for a
@@ -3156,10 +3184,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // running after Stop. Motions and puffers are attributed to the exact (def, anchor) that
     // registered them. Lights and sounds clear by the definition's own table at the anchor, which
     // FUN_004ed190 walks (docs/org/sequences.md).
-    private void TearDownResourcesOf(AnimDefinition def, Node3D? anchor)
+    private void TearDownResourcesOf(AnimDefinition def, Node3D? anchor, bool keepEmitters = false)
     {
         Motions.DiscardFor(def, anchor);
-        Emitters.Discard(def, anchor);
+        if (!keepEmitters)
+            Emitters.Discard(def, anchor);
         var table = EndTable(def);
         Light.DiscardFor(table.Lights, anchor);
         Sound.DiscardFor(table.Sounds, anchor);
@@ -4540,7 +4569,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             _instances.Remove(inst);
             if (!HoldOpenIfWaiting(inst))
                 EndNaturally(inst);
-            FinishInputGoverned(inst.Def, inst.Anchor);
+            FinishInputGoverned(inst.Def, inst.Anchor, keepEmitters: true);
             FinishEffectInstance(inst.Def, inst.Anchor);
             _templateStage.RetireWhenIdle(inst.Def, inst.Anchor);
             OnInstanceFinished?.Invoke(inst.Def, inst.Anchor);
