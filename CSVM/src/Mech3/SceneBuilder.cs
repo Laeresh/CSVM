@@ -672,7 +672,6 @@ void fragment() {
     private readonly Dictionary<ArrayMesh, ArrayMesh> _edgeMeshes = new();
     private readonly List<MeshInstance3D> _edgeInstances = new();
     private readonly List<(MeshInstance3D Near, MeshInstance3D Far)> _farTwins = new();
-    private float _edgeMetres = -1f, _farMetres = -1f;
     private readonly List<MeshInstance3D> _shadowDecals = new();
     private readonly Dictionary<int, ArrayMesh> _lightMeshCache = new();
     private readonly Dictionary<int, List<(string Name, string? Surface, int SurfaceId, List<ConcavePolygonShape3D> Shapes)>> _colliderCache = new();
@@ -720,6 +719,8 @@ void fragment() {
     private Dictionary<string, int>? _materialByTexture;
     // Whether the subtree being built is solid by its collisionSkip, colliders or not (BuildSubtree).
     private bool _solid = true;
+    // The 3D Scenery word's ground distances (ReadGroundRanges), -1 until read.
+    private float _edgeMetres = -1f, _farMetres = -1f;
 
     /// <param name="fullbright">Render unshaded, like the original's world pass: texture × baked
     /// vertex colour, ignoring scene lights.</param>
@@ -2243,6 +2244,9 @@ void light() {{
         }
     }
 
+    /// <summary>The built mesh of the gamez mesh <paramref name="meshIndex"/>, drawn for <paramref name="node"/>.</summary>
+    public ArrayMesh? MeshAt(int meshIndex, GameZNode node) => GetMesh(meshIndex, node: node);
+
     private void ReadGroundRanges()
     {
         if (_farMetres >= 0f || _gamez.Generated?.Profile.GroundEdges is not { } tune)
@@ -2265,9 +2269,6 @@ void light() {{
         edges.VisibilityRangeEndMargin = Math.Max(_edgeMetres, 0f) * 0.2f;
         edges.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
     }
-
-    /// <summary>The built mesh of the gamez mesh <paramref name="meshIndex"/>, drawn for <paramref name="node"/>.</summary>
-    public ArrayMesh? MeshAt(int meshIndex, GameZNode node) => GetMesh(meshIndex, node: node);
 
     private ArrayMesh? GetMesh(int meshIndex, bool forceDoubleSided = false, bool forceLit = false,
         bool clutterFade = false, GameZNode? node = null)

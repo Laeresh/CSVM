@@ -2700,5 +2700,6 @@ word draws each tile whole. A twinned tile is left out of `WorldMerge`, so Off f
 thinned-out stand-in shrinks away over the thin band instead of stippling, and a kept one takes the
 dither cells its predecessor gives up. A canopy triangle down to an unlifted vertex, the skirt's foot
 included, frays away over its lower half, so no level seam or forest edge stands as a streaked wall.
-The checker crowns left at a forest's edge are the thinned tier's end fade (581 to 700 m under Off),
-which no tier takes over. Tables and picture pairs: `Z:\CSVM\.scratchKeep\appalachia-brief\g20\deckfix\`.
+A tree in the last tier (the thinned one under Off, the stand-ins where nothing
+thins) shrinks away over its forest's end band (581 to 700 m under Off) instead of dithering, since no
+tier takes over there; the same trees stay. Tables and picture pairs: `Z:\CSVM\.scratchKeep\appalachia-brief\g20\deckfix\`.

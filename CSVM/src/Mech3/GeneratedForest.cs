@@ -680,8 +680,9 @@ public sealed partial class GeneratedForest : Node3D
             row[3] = t.At.X;
             row[5] = sy;
             row[7] = t.At.Y;
-            // A negative girth marks a stand-in the thinned tier drops: it shrinks away at the thin band instead of dithering.
-            row[10] = key.Tier == Far && dropped ? -girth : girth;
+            // A negative girth marks a stand-in no tier takes over from: one the thinned tier drops, or one in the last tier.
+            // It shrinks away at its band's end instead of dithering.
+            row[10] = (key.Tier == Far && dropped) || key.Tier == (Sparsing ? Sparse : Far) ? -girth : girth;
             row[11] = t.At.Z;
             row[12] = c.R;
             row[13] = c.G;
