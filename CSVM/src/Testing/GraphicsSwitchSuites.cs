@@ -1097,7 +1097,7 @@ internal static class GraphicsSwitchSuites
                     $"a show restores the stamp's model and a hide collapses it again ({zeroShown}, {ZeroModels(models)})");
                 stamps.Restore(victim);
 
-                live.Session.EdgeExtender!.Update(live.Session.EdgeExtender.BeyondCorner);
+                live.Session.EdgeExtender!.Update(live.Session.EdgeExtender.BeyondCorner, int.MaxValue);
                 int edge = EdgeModels(live);
                 int edgeOffLayer = 0;
                 Walk(live.Session.EdgeExtender!, node =>
