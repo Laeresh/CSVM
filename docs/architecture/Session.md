@@ -152,10 +152,10 @@ scripted player stays a separate P1 identity for authored `player` tokens, roste
 anchored net trailers. Rules are pinned by `CSVM.Tests/CampaignHumanFieldTests.cs`.
 
 ## src/Session/Campaign/CampaignDangerZones.cs
-A campaign mission's own danger zones: the `dzpathN` names its `objectives.zrd` authors inside
-`DANGER_ZONES_COMPLETED`, narrowed by the mission's `dzones.zrd` `disable` list and resolved
-against the world's gate geometry, with `Load` answering null when a mission arms none. The same
-file's `objective_numbers` and `nosnapshot` ride on each armed zone and `TryZone` answers them: that
+A campaign mission's danger zones: every `dzpathN` node of the chapter world, as the original's
+`FUN_004459f0` builds its list, narrowed by the mission's `dzones.zrd` `disable` list and resolved
+against the world's gate geometry (null when none resolve), so a zone no objective names still photographs (CM16 names none).
+That file's `objective_numbers` and `nosnapshot` ride on each armed zone and `TryZone` answers them: that
 number is the zone's completed-objective bit and names the scrapbook photograph it writes. A zone is
 a route ribbon plus a material-matched pair of gate polygons, crossed by a segment passing inside
 each in either order, the rule `Flight/Modes/StuntMission.cs` reads off `ia.json`'s zone list; the two differ by authoring surface, not by mechanism. Crossings are tracked per human, each with its own previous position.

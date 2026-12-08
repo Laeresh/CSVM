@@ -101,6 +101,60 @@ internal static class CampaignSnapshotSuites
         ctx.Note($"{Chapter}/{Mission}: {Zone} photographed into the profile under its scrapbook row's own name");
     }
 
+    [Suite("campaign-danger-zone-unnamed-sting",
+        "C4/M01 (CM16) names no danger zone in its objectives, yet its dzones.zrd numbers 13: the "
+        + "director arms every dzpath of the world but the disabled dzpath15, a crossing of the "
+        + "numbered dzpath1 fires the camera sting once, and the nosnapshot dzpath12 fires none")]
+    internal static void CampaignDangerZoneUnnamedSting(TestContext ctx)
+    {
+        const string chapter = "C4", folder = "M01";
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ctx.RequireZrdrEntry(ctx.Zrdr, CampaignSequence.FileName);
+        if (MissionAt(CampaignSequence.Load(ctx.Zrdr), chapter, folder) is not { } mission)
+        {
+            throw new SuiteSkippedException($"{chapter}/{folder} is not in cm_sequence");
+        }
+
+        ZrdrSet missionZrdr = ctx.MissionZrdr(chapter, folder);
+        ctx.RequireData(missionZrdr, $"{chapter}/{folder} zrdr");
+        var script = ObjectiveScript.Load(missionZrdr);
+        int named = 0;
+        foreach (var def in script.Objectives)
+        {
+            named += def.DangerZones.Count;
+        }
+
+        ctx.Same(0, named, $"{chapter}/{folder}'s objectives name no danger zone");
+        var report = new StringBuilder();
+        ctx.WithWorld(chapter, collision: false, folder, world =>
+        {
+            int stings = 0;
+            var director = CampaignDirector.Create(script, mission, CampaignProfileDef.NewProfile(Pilot), null, missionZrdr);
+            director.Attach(new CampaignDirector.WorldInputs
+            {
+                Runtime = world.Runtime,
+                Gamez = world.Gamez,
+                DangerZoneCamera = () => stings++,
+            });
+            ctx.Check(director.ArmedDangerZones >= 13, $"the director arms the world's zones ({director.ArmedDangerZones})");
+            var zones = CampaignDangerZones.Load(script, world.Gamez, missionZrdr)!;
+            ctx.Check(!zones.TryZone("dzpath15", out _, out _), $"the disabled dzpath15 is not armed");
+            foreach (var (zone, expected) in new[] { ("dzpath1", 1), ("dzpath12", 0) })
+            {
+                int before = stings;
+                var solo = CampaignDangerZones.Load(script, world.Gamez, missionZrdr)!;
+                ctx.Check(solo.TryGateProbe(zone, out var gc, out var gn, out var rc, out var rn), $"'{zone}' resolved a gate pair");
+                solo.Update(gc - gn * 5f, director.NotifyDangerZoneCompleted);
+                solo.Update(gc + gn * 5f, director.NotifyDangerZoneCompleted);
+                solo.Update(rc - rn * 5f, director.NotifyDangerZoneCompleted);
+                solo.Update(rc + rn * 5f, director.NotifyDangerZoneCompleted);
+                ctx.Same(expected, stings - before, $"crossing '{zone}' fires the camera sting {expected} time(s)");
+                report.AppendLine($"{zone}: {stings - before} sting(s)");
+            }
+        });
+        ctx.WriteArtifact("test-campaign-danger-zone-unnamed-sting.txt", report.ToString());
+    }
+
     private static void Fly(TestContext ctx, TestWorld world, ObjectiveScript script,
         CampaignMission mission, CampaignProfileDef profile, CampaignProfileStore store,
         ZrdrSet missionZrdr, StringBuilder report)
@@ -405,12 +459,13 @@ internal static class CampaignSnapshotSuites
         }
     }
 
-    private static CampaignMission? MissionAt(IReadOnlyList<CampaignMission> missions)
+    private static CampaignMission? MissionAt(IReadOnlyList<CampaignMission> missions,
+        string chapter = Chapter, string missionFolder = Mission)
     {
         foreach (var m in missions)
         {
-            if (m.ChapterFolder.Equals(Chapter, StringComparison.OrdinalIgnoreCase)
-                && m.MissionFolder.Equals(Mission, StringComparison.OrdinalIgnoreCase))
+            if (m.ChapterFolder.Equals(chapter, StringComparison.OrdinalIgnoreCase)
+                && m.MissionFolder.Equals(missionFolder, StringComparison.OrdinalIgnoreCase))
             {
                 return m;
             }
