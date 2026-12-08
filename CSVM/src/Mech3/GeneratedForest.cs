@@ -1279,6 +1279,23 @@ public sealed partial class GeneratedForest : Node3D
                 + string.Join(", ", by.OrderByDescending(e => e.Value.Tris).Take(24).Select(e => $"{e.Key} {e.Value.Draws}/{e.Value.Tris}"));
         }
 
+        // The forest splits by tier; another generated layer by its root's name; anything else by its path's first four names.
+        private static string LayerOf(Node n)
+        {
+            for (Node? p = n, below = null; p != null; below = p, p = p.GetParent())
+            {
+                string name = p.Name;
+                if (p is GeneratedForest)
+                    return "forest_" + (below?.Name.ToString() is { Length: > 1 } cell ? cell[..(cell[0] == 'g' ? 1 : 2)] : "?");
+                if (name.StartsWith("generated_", StringComparison.Ordinal))
+                    return name;
+                if (name.StartsWith("gen_", StringComparison.Ordinal))
+                    return "gen:" + System.Text.RegularExpressions.Regex.Replace((below ?? n).Name, "[0-9_-]+$", string.Empty);
+            }
+            var path = n.GetPath().ToString().Split('/', StringSplitOptions.RemoveEmptyEntries);
+            return string.Join("/", path.Skip(1).Take(4));
+        }
+
         // Every visible drawn node in the scene, grouped by the layer that made it, so a pose can be read again without each.
         private void Groups(GeneratedForest forest)
         {
@@ -1295,23 +1312,6 @@ public sealed partial class GeneratedForest : Node3D
                 }
             }
             _groups.AddRange(by.OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => (e.Key, e.Value)));
-        }
-
-        // The forest splits by tier; another generated layer by its root's name; anything else by its path's first four names.
-        private static string LayerOf(Node n)
-        {
-            for (Node? p = n, below = null; p != null; below = p, p = p.GetParent())
-            {
-                string name = p.Name;
-                if (p is GeneratedForest)
-                    return "forest_" + (below?.Name.ToString() is { Length: > 1 } cell ? cell[..(cell[0] == 'g' ? 1 : 2)] : "?");
-                if (name.StartsWith("generated_", StringComparison.Ordinal))
-                    return name;
-                if (name.StartsWith("gen_", StringComparison.Ordinal))
-                    return "gen:" + System.Text.RegularExpressions.Regex.Replace((below ?? n).Name, "[0-9_-]+$", string.Empty);
-            }
-            var path = n.GetPath().ToString().Split('/', StringSplitOptions.RemoveEmptyEntries);
-            return string.Join("/", path.Skip(1).Take(4));
         }
 
         private void Hide(int group, bool hide)

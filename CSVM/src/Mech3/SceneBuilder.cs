@@ -1070,6 +1070,30 @@ void fragment() {
     public Material OwnModelMaterial(BaseMaterial3D? source) =>
         PackMaterial(source, null, 0, doubleSided: false, clampUv: false, UvClampAxes.None, lit: true, fogged: true, clutterFade: false);
 
+    /// <summary>The built mesh of the gamez mesh <paramref name="meshIndex"/>, drawn for <paramref name="node"/>.</summary>
+    public ArrayMesh? MeshAt(int meshIndex, GameZNode node) => GetMesh(meshIndex, node: node);
+
+    /// <summary>Applies the 3D Scenery word's ground distances (<see cref="BiomeProfile.GroundEdgeTune"/>) to every tile
+    /// built so far. They say where its edge overlays stop and where its far version takes over.</summary>
+    public void FollowGroundRanges()
+    {
+        float edge = _edgeMetres, far = _farMetres;
+        _edgeMetres = _farMetres = -1f;
+        ReadGroundRanges();
+        if (_edgeMetres != edge)
+        {
+            _edgeInstances.RemoveAll(e => !GodotObject.IsInstanceValid(e));
+            foreach (var edges in _edgeInstances)
+                ApplyEdgeRange(edges);
+        }
+        if (_farMetres != far)
+        {
+            _farTwins.RemoveAll(t => !GodotObject.IsInstanceValid(t.Near) || !GodotObject.IsInstanceValid(t.Far));
+            foreach (var (near, twin) in _farTwins)
+                ApplyFarRange(near, twin);
+        }
+    }
+
     /// <summary>The one biased albedo fetch every mip-mapped arm emits, defined in
     /// <c>csky_mip_bias.gdshaderinc</c> beside the global it reads.
     /// ⚠ Never emit a bare <c>texture(albedo_tex, ...)</c> anywhere. The original applies the
@@ -2222,30 +2246,6 @@ void light() {{
         _packMaterialCache[key] = material;
         return material;
     }
-
-    /// <summary>Applies the 3D Scenery word's ground distances (<see cref="BiomeProfile.GroundEdgeTune"/>) to every tile
-    /// built so far. They say where its edge overlays stop and where its far version takes over.</summary>
-    public void FollowGroundRanges()
-    {
-        float edge = _edgeMetres, far = _farMetres;
-        _edgeMetres = _farMetres = -1f;
-        ReadGroundRanges();
-        if (_edgeMetres != edge)
-        {
-            _edgeInstances.RemoveAll(e => !GodotObject.IsInstanceValid(e));
-            foreach (var edges in _edgeInstances)
-                ApplyEdgeRange(edges);
-        }
-        if (_farMetres != far)
-        {
-            _farTwins.RemoveAll(t => !GodotObject.IsInstanceValid(t.Near) || !GodotObject.IsInstanceValid(t.Far));
-            foreach (var (near, twin) in _farTwins)
-                ApplyFarRange(near, twin);
-        }
-    }
-
-    /// <summary>The built mesh of the gamez mesh <paramref name="meshIndex"/>, drawn for <paramref name="node"/>.</summary>
-    public ArrayMesh? MeshAt(int meshIndex, GameZNode node) => GetMesh(meshIndex, node: node);
 
     private void ReadGroundRanges()
     {
