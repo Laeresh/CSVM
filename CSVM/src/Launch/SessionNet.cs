@@ -694,7 +694,7 @@ internal sealed class SessionNet
                     (byte)seat, _stateCadence.Next(seat), flown.WorldPosition,
                     flown.Attitude.GetRotationQuaternion(), flown.WorldVelocity, flown.Throttle,
                     stick.Roll, stick.Pitch, stick.Yaw, flown.Nitro.Boosting, flown.Headlight.On,
-                    flown.NitroArmHeld),
+                    flown.NitroLoop),
                 Net.NetChannels.ForSeat(seat));
         }
     }

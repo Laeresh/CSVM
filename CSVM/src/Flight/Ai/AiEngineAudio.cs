@@ -165,22 +165,14 @@ public sealed partial class AiEngineAudio : Node3D
     /// for that long. The caller passes <see cref="NitroSystem.LoopRefreshedThisTick"/>, so the
     /// cadence is the state machine's own call pattern and not a length invented here. Decode:
     /// docs/org/flightModel.md, "Nitro".</summary>
-    public void RefreshNitroLoop(bool refreshed, float dt)
-    {
-        if (refreshed)
-            _nitroKeyedS = NitroSystem.LoopKeyedSeconds;
-        else if (_nitroKeyedS > 0f)
-            _nitroKeyedS -= dt;
-        if (_nitro == null)
-            return;
-        // Measured here rather than read off Update's flag, which a sim step can run ahead of. Past
-        // the cull a refresh starting the slot would churn it against Update's stop.
-        float distSq = _nitroKeyedS > 0f ? AudioListeners.NearestDistanceSq(this, Listeners) : float.MaxValue;
-        if (distSq <= EngineAudioCurves.CullDistanceSq)
-            UpdateLoop(_nitro, _nitroDef, _nitroDef!.Volume, 1f, distSq);
-        else if (_nitro.Playing)
-            _nitro.Stop();
-    }
+    public void RefreshNitroLoop(bool refreshed, float dt) =>
+        KeyNitroLoop(refreshed ? NitroSystem.LoopKeyedSeconds
+            : _nitroKeyedS > 0f ? _nitroKeyedS - dt : _nitroKeyedS);
+
+    /// <summary>A remote copy's loop, on while its owner's sampled loop is on and off as soon as
+    /// it is off. On keeps a full key, so a copy whose samples stop runs it down through
+    /// <see cref="RefreshNitroLoop"/> rather than sounding on.</summary>
+    public void SoundNitroLoop(bool sounding) => KeyNitroLoop(sounding ? NitroSystem.LoopKeyedSeconds : 0f);
 
     /// <summary>Stops every slot and drops the nitro key. The aircraft is down, and its crash
     /// animation owns everything audible until a respawn. The next in-range
@@ -217,6 +209,20 @@ public sealed partial class AiEngineAudio : Node3D
             return null;
         }
         return archive.Find(def.WavName, def.Looped);
+    }
+
+    private void KeyNitroLoop(float keyedS)
+    {
+        _nitroKeyedS = keyedS;
+        if (_nitro == null)
+            return;
+        // Measured here rather than read off Update's flag, which a sim step can run ahead of. Past
+        // the cull a refresh starting the slot would churn it against Update's stop.
+        float distSq = _nitroKeyedS > 0f ? AudioListeners.NearestDistanceSq(this, Listeners) : float.MaxValue;
+        if (distSq <= EngineAudioCurves.CullDistanceSq)
+            UpdateLoop(_nitro, _nitroDef, _nitroDef!.Volume, 1f, distSq);
+        else if (_nitro.Playing)
+            _nitro.Stop();
     }
 
     private void UpdateLoop(AudioStreamPlayer3D player, SoundDef? def, float volume, float pitch, float distSq)

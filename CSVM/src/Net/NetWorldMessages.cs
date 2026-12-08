@@ -8,8 +8,8 @@ namespace CSVM.Net;
 /// with the same quantisation. An AI is named by its admission ordinal, the index both ends'
 /// rosters admitted it at. Plain unreliable: the samples of every AI share one channel, so a
 /// transport-level sequence would discard one AI's sample against another's. The sequence here is
-/// per AI, and each AI's own pose buffer drops a stale one. The held nitro maneuver
-/// (<paramref name="NitroHeld"/>) rides bit 1 of the nitro flags byte.</summary>
+/// per AI, and each AI's own pose buffer drops a stale one. The owner's sounding nitro loop
+/// (<paramref name="NitroLoop"/>) rides bit 1 of the nitro flags byte.</summary>
 public readonly record struct AiStateMessage(
     ushort Ai,
     ushort Sequence,
@@ -21,7 +21,7 @@ public readonly record struct AiStateMessage(
     float Elevator,
     float Rudder,
     bool Nitro,
-    bool NitroHeld = false) : INetMessage<AiStateMessage>
+    bool NitroLoop = false) : INetMessage<AiStateMessage>
 {
     /// <summary>The fixed width of the message, header included.</summary>
     public const int Size = 48;
@@ -36,7 +36,7 @@ public readonly record struct AiStateMessage(
     /// field is unused by the buffer and carries <see cref="NetMessage.NoSeat"/>.</summary>
     public AircraftStateMessage AsAircraftState() =>
         new(NetMessage.NoSeat, Sequence, Position, Attitude, Velocity,
-            Throttle, Aileron, Elevator, Rudder, Nitro, NitroHeld: NitroHeld);
+            Throttle, Aileron, Elevator, Rudder, Nitro, NitroLoop: NitroLoop);
 
     /// <inheritdoc/>
     public static bool TryRead(ReadOnlySpan<byte> from, out AiStateMessage message)
@@ -83,7 +83,7 @@ public readonly record struct AiStateMessage(
         writer.WriteSByte((sbyte)Math.Round(Math.Clamp(Aileron, -1f, 1f) * 127f));
         writer.WriteSByte((sbyte)Math.Round(Math.Clamp(Elevator, -1f, 1f) * 127f));
         writer.WriteSByte((sbyte)Math.Round(Math.Clamp(Rudder, -1f, 1f) * 127f));
-        writer.WriteByte((byte)((Nitro ? 1 : 0) | (NitroHeld ? 2 : 0)));
+        writer.WriteByte((byte)((Nitro ? 1 : 0) | (NitroLoop ? 2 : 0)));
         writer.WriteByte(0);
         writer.WriteUInt16(0);
         return writer.Close();

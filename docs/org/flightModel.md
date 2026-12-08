@@ -3598,9 +3598,12 @@ at `0x47d4f0` in `FUN_0047c210`, the wingman/MP mirror at `0x47e8d4`, and the de
 "You now have the nitrous injector" at `0x43dd99`/`0x43de2c`. An AI's comes from its roster
 block's `nitro` slot, copied by the spawner `FUN_00475820` at `0x475c9a`. The gauge
 (`nitrogauge`, `FUN_00456a40` at `0x49f8b7`) is shown only when the flag is set, and
-`FUN_004aff80` zeroes both flags at `0x4b0393`/`0x4b0399`. Losing the engine
-(`FUN_004b1690` with bit 2) calls `SetNitro(0)` at `0x4b16f1`, and an engine-out aircraft cannot
-re-engage.
+`FUN_004aff80` zeroes both flags at `0x4b0393`/`0x4b0399`. The systems-damage setter
+`FUN_004b1690` calls `SetNitro(0)` at `0x4b16f1` on every call whose mask holds bit 2, whether it
+sets the bit or clears it and whatever the boost state: each choke, and the choke's expiry, which
+clears the bit through the same setter at `0x48fdcb` in `FUN_0048fc40`. An engine-out aircraft
+cannot re-engage. Each of those calls is an ordinary release call, so it also ages the boost
+animation and keys the loop while the animation is alive.
 
 **The AI boosts with a nitro-flagged maneuver.** The maneuver starter `FUN_004201a0` calls
 `SetNitro(1)` at `0x420928` when the chosen maneuver's `nitro` flag (`0x71b215 + 0x1c·i`, the

@@ -1292,7 +1292,7 @@ gain, the gain and the curve) stands above `PlaneStats.VoiceoverVolumeLimiter`, 
 ## src/Flight/Ai/AiEngineAudio.cs
 The positional twin of `FlightAudio` that an AI-flown aircraft, or a seat with no pane here,
 carries instead of it: two engine slots and the keyed `snd_nitro` loop (`RefreshNitroLoop`, 0.1 s
-a refresh; a remote copy replays the owner's sent `Boosting` and `NitroArmHeld` through its arm), stopped
+a refresh; a remote copy's `SoundNitroLoop` follows the owner's sent `NitroLoop`), stopped
 past `EngineAudioCurves`' cull distance. Its listeners are the human pilots, as for
 `AiWeaponAudio` and `ProjectilePool`. No player carries an attenuation model or a `MaxDistance`: `LoopGainDb` levels each slot by
 `Mech3.SoundFalloff` at the session's range scale, from the definition on it (the damaged one
@@ -1427,10 +1427,10 @@ The original's nitro boost lifecycle, engine-free: a 30-unit tank burned at 4/s 
 refilled at 1/s always, so a burn nets 3/s and runs 9.5 s from full to the 5 % cutoff.
 `HumanCommand` engages on a held command only from a 99 % tank and re-asserts the flag until the
 cutoff; `AiSet` has no engage line and fires once per nitro-flagged maneuver. Both refuse an
-engine-out aircraft and a re-engage while the boost or decay animation is alive. `Installed` is the
-injector, and the `...ThisTick` edges are what `FlightController.AdvanceNitro` turns into the shake
-kick, the two defs and the keyed `snd_nitro` loop. `RestoreCharge` puts back a stunt tap return's
-snapshot after `Reset`. Decode: [../org/flightModel.md](../org/flightModel.md).
+engine-out aircraft and a re-engage while the boost or decay animation is alive; `EngineLost` is the
+engine setter's release, made on every choke and restore. `Installed` is the injector, and the `...ThisTick` edges are
+what `FlightController.AdvanceNitro` turns into the shake kick, the two defs and the keyed
+`snd_nitro` loop. `RestoreCharge` puts back a tap return's snapshot. Decode: [flightModel](../org/flightModel.md).
 
 ## src/Flight/Airframe/Headlight.cs
 The headlight, a remake-only forward cone of light a human pilot switches, drawn under Enhanced graphics

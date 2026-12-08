@@ -106,8 +106,8 @@ public sealed class NitroSystem
 
     /// <summary>The per-vehicle tank update: burn while boosting, refill always, clamp, and the
     /// cutoff that ends a burn. Runs after the command arm, as the original's per-vehicle update
-    /// runs after its input handler, and leaves both tick edges alone: its own cutoff raises the
-    /// release edge, and the command arm's engage edge has not been read yet.</summary>
+    /// runs after its input handler. It leaves both tick edges alone: its own cutoff raises the
+    /// release edge, and the arm's engage edge is still unread.</summary>
     public void Advance(float dt, bool engineOut)
     {
         if (Boosting)
@@ -117,7 +117,9 @@ public sealed class NitroSystem
             Set(false, engineOut, dt);
     }
 
-    /// <summary>Losing the engine drops the boost at once.</summary>
+    /// <summary>The engine-out setter's release call, made on every choke and on the restore. A
+    /// running boost drops, and the call ages and keys the boost animation like any other.
+    /// </summary>
     public void EngineLost(float dt) => Set(false, true, dt);
 
     /// <summary>The decay def completed (or there is none to play).</summary>
