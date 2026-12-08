@@ -378,8 +378,8 @@ public static class CareerSorties
             : null;
     }
 
-    /// <summary>The gang planes a Legends mission's or an authored scenario's co-op guests fly, one per guest in join order.
-    /// The host picks each in <paramref name="picks"/>, or leaves it <see cref="Campaign.CoopPlanePool.Unpicked"/>.
+    /// <summary>The gang planes a Legends act's co-op guests, or a contract's guests no wingman seat takes, fly, one per guest
+    /// in join order. The host picks each in <paramref name="picks"/>, or leaves it <see cref="Campaign.CoopPlanePool.Unpicked"/>.
     /// They settle among the spares as the campaign's co-op settles its hangar (<see cref="Campaign.CoopPlanePool.Resolve"/>).
     /// A spare can fly and <paramref name="sortie"/> seats it nowhere; a guest left without one flies a <see cref="LoanerSeat"/>
     /// on <paramref name="stock"/>. Each loads slug and no rockets and carries no pilot. Null with <paramref name="refusal"/> for a

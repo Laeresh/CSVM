@@ -55,8 +55,15 @@ internal sealed class CareerSortieHost
     // On a guest: the draft of the host's briefing it last left, whose chart its debrief draws (G70).
     private CareerSortieDraft? _briefed;
 
-    // On a guest: the chart and orders of the briefing the host went into its mission from, with that contract's seed.
+    // On a guest: the chart and orders of the host's last contract draft heard, with that contract's seed (HearOrders).
     private (ulong Seed, Boards.ComposedBoard Board)? _launchOrders;
+
+    // On a guest: HearOrders' last draft text and the career it follows drafts on. Then the packed career last followed there,
+    // and the draft it composes from.
+    private string? _ordersHeard;
+    private CareerFeature? _ordersCareer;
+    private string? _ordersCareerText;
+    private CareerSortieDraft? _ordersDraft;
 
     /// <summary>The sortie state of <paramref name="router"/>'s over <paramref name="career"/>, its pages laid out by
     /// <paramref name="layout"/>. A sortie's captain flies on <paramref name="captainPads"/>; <paramref name="net"/> is the co-op door.</summary>
@@ -428,13 +435,39 @@ internal sealed class CareerSortieHost
         // The host's settled picks stand over whatever this machine last tried.
         _sortie.Picks.Clear();
         _sortie.Picks.AddRange(word.Picks);
-        // Composed on each draft while the host's career is followed, so a guest on any page at the launch still has them.
-        if (_sortie.Career.Current != null)
+        return true;
+    }
+
+    /// <summary>One frame of a co-op guest on any page. Each new contract draft of its host's composes the chart and orders
+    /// that <see cref="GuestOrders"/> hands out. They are composed off a career of its own (<see cref="CareerFeature.Sibling"/>).
+    /// Neither the page showing nor the career the guest's pages hold plays a part.</summary>
+    internal void HearOrders(NetPlayFeature door)
+    {
+        ArgumentNullException.ThrowIfNull(door);
+        if (door.CoopFlow is not { Screen: Net.NetCoopScreen.Briefing or Net.NetCoopScreen.FlightCheck } || door.CoopCareerDraft is not { } json
+            || json == _ordersHeard)
         {
-            _launchOrders = _sortie is { Story: null, Contract: { } flown } ? (flown.Seed, CareerSortieBriefing.Orders(_sortie)) : null;
+            return;
         }
 
-        return true;
+        _ordersHeard = json;
+        var orders = _ordersCareer ??= _career.Sibling();
+        if (CareerCoop.ReadDraft(json) is not { Legends: null } word
+            || (word.Career != _ordersCareerText && !(CareerCoop.Unpack(word.Career) is { } text && orders.Follow(text)))
+            || orders.Current?.Jobs.ActiveContract is not { } contract)
+        {
+            return;
+        }
+
+        _ordersCareerText = word.Career;
+        if (_ordersDraft?.Contract is not { } held || (held.Id, held.Seed) != (contract.Id, contract.Seed))
+        {
+            _ordersDraft = CareerSortieDraft.Open(orders, _host.Data);
+        }
+
+        _ordersDraft.Picks.Clear();
+        _ordersDraft.Picks.AddRange(word.Picks);
+        _launchOrders = (contract.Seed, CareerSortieBriefing.Orders(_ordersDraft));
     }
 
     /// <summary>The sortie's launch, the flight check's LAUNCH: null while the picks make no order. The

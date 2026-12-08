@@ -937,9 +937,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// between its page and its host's sortie screens as the host does. Returns whether the picture changed.</summary>
     public bool StepCoop()
     {
-        if (_net() is { IsCoopGuest: true, FollowsCareer: true } guest && FollowsHost)
+        if (_net() is { IsCoopGuest: true, FollowsCareer: true } guest)
         {
-            return StepGuest(guest);
+            _sortie.HearOrders(guest);
+            return FollowsHost && StepGuest(guest);
         }
 
         if (_net() is not { IsCoopHost: true, Released: false } door || _career.Current is not { } state)

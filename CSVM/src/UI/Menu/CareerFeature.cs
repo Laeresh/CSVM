@@ -176,6 +176,11 @@ public sealed class CareerFeature : IMenuFeature
         _careers = null;
     }
 
+    /// <summary>A second feature over this one's store and tables, with no career open. A co-op guest follows its host's
+    /// sortie draft on it whatever page shows, leaving the career its pages hold alone.</summary>
+    public CareerFeature Sibling() =>
+        new(_store, () => _stock.Value, _newSeed, () => _nations.Value, () => _weather.Value, () => _names.Value);
+
     /// <summary>Closes the open career, which is already saved. The roster it returns to reads the store afresh.</summary>
     public void Close() => (Current, Following, _careers, _visit) = (null, false, null, null);
 

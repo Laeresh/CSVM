@@ -2150,18 +2150,20 @@ public class OriginalLogbookTests
         }
     }
 
-    // A generated contract seats a guest left without a wingman seat as a duel does.
+    // A generated contract seats a guest left without a wingman seat as a duel does. It flies a hangar spare the order
+    // leaves aboard, else a loaner.
     [Theory]
-    [InlineData(JobType.Duel)]
-    [InlineData(JobType.Patrol)]
-    public void ACareerCoopContract_OfAOnePlaneGang_LaunchesItsTwoGuestsOnLoaners(JobType job)
+    [InlineData(JobType.Duel, false)]
+    [InlineData(JobType.Patrol, false)]
+    [InlineData(JobType.Patrol, true)]
+    public void ACareerCoopContract_WithNoWingmanSeat_LaunchesItsTwoGuestsOnSparesOrLoaners(JobType job, bool spares)
     {
         var shell = Checked(out var career);
         var state = career.Current!;
         state.Jobs.ActiveContract = state.Jobs.ActiveContract! with { Job = job };
         shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 200));
         var draft = shell.Logbook.Draft!;
-        foreach (var plane in state.Planes.Where((_, i) => i != draft.Picks[0].Plane))
+        foreach (var plane in state.Planes.Where((_, i) => !spares && i != draft.Picks[0].Plane))
         {
             plane.DamagedParts = PlaneParts.Engine;
         }
@@ -2194,7 +2196,7 @@ public class OriginalLogbookTests
                 }
             }
 
-            // No spare plane: the order flies the captain alone, and each guest is listed on the loaner, its READY live.
+            // The order flies the captain alone, and each guest is listed with no draft seat, its READY live.
             Assert.Equal(2, shell.Logbook.Sortie.Guests.Count);
             Assert.Single(draft.Picks.Where(p => p.Pilot != null));
             var word = CareerCoop.ReadDraft(guests[1].CoopCareerDraft!)!;
@@ -2212,12 +2214,12 @@ public class OriginalLogbookTests
             Assert.Equal((job, 0), (exit.Contract.Job, exit.Wingmen));
             Assert.Equal(new[] { 0, 0 }, exit.GuestSeats);
 
-            // The launch seats both on distinct loaners, as wingman seats the mission's slots count.
+            // The launch seats both on distinct spares, else loaners, as wingman seats the mission's slots count.
             var seated = CareerSorties.SeatGuests(CareerSorties.SortieOf(exit.Order!, state), new[] { 1, 2 }, exit.GuestSeats, exit.Spares);
             var seats = seated.Seats!;
             Assert.Equal(2, seated.Wingmen);
             Assert.Equal(new int?[] { 1, 2 }, seats.Skip(1).Take(2).Select(s => s.Guest));
-            Assert.All(seats.Skip(1).Take(2), s => Assert.True(s.Plane < 0 && s.Pilot == null));
+            Assert.All(seats.Skip(1).Take(2), s => Assert.True(s.Pilot == null && (spares ? s.Plane >= 0 && s.Plane != seats[0].Plane : s.Plane < 0)));
             Assert.NotEqual(seats[1].Plane, seats[2].Plane);
         }
         finally
@@ -2623,6 +2625,88 @@ public class OriginalLogbookTests
         finally
         {
             natDoor.Discard();
+            lucyDoor.Discard();
+            host.Discard();
+        }
+    }
+
+    // A guest leaves for the gang roster before the host opens its flight check, and the host changes contract. The guest
+    // still launches behind the host's chart and orders for the contract it launched.
+    [Fact]
+    public void ACareerCoopGuest_AwayFromTheHostsPages_LaunchesBehindTheOrdersOfTheContractTheHostLaunched()
+    {
+        var shell = Checked(out var career);
+        var lucy = Shell(out _, out _);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var lucyDoor = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]) { Identity = { PlayerName = "Lucy" } };
+        shell.StandInNetDoor(host);
+        lucy.StandInNetDoor(lucyDoor);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                lucy.StepNet(0.0);
+            }
+        }
+
+        static string[] Text(object? board)
+        {
+            var b = Assert.IsType<ComposedBoard>(board);
+            return b.Lines.Concat(b.Overlays.SelectMany(p => p.Lines)).Select(l => l.Text).ToArray();
+        }
+
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            lucyDoor.OpenJoin();
+            Run(40);
+            Assert.True(lucy.Logbook!.OpenGuest());
+            Run(10);
+
+            // The host steps back to its contracts, and Lucy leaves for the gang roster before it flies again.
+            shell.Logbook.OpenTab(1);
+            Run(10);
+            lucy.Logbook.Open();
+            Run(10);
+            Assert.False(lucy.Logbook.FollowsHost);
+
+            // The host opens a flight check, steps back, changes the contract and opens the flight check again.
+            Press(shell, CareerContractsPage.FlyKey);
+            Press(shell, CareerSortieBriefing.FlightCheckKey);
+            Run(10);
+            shell.Logbook.OpenTab(1);
+            Run(10);
+            var state = career.Current!;
+            ulong changed = state.Jobs.ActiveContract!.Seed + 1;
+            state.Jobs.ActiveContract = state.Jobs.ActiveContract with { Seed = changed };
+            Press(shell, CareerContractsPage.FlyKey);
+            Press(shell, CareerSortieBriefing.FlightCheckKey);
+            Run(10);
+            lucyDoor.Pick.Set(lucyDoor.Pick.Airframe, true);
+            Run(10);
+            Assert.False(lucy.Logbook.FollowsHost);
+            var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+            Assert.Equal(changed, exit.Contract.Seed);
+            host.TellCoopCareer(CareerCoop.Write(new CareerCoopWord("C2", null, CareerSorties.SortieOf(exit.Contract, exit.Wingmen))));
+            var transport = exit.Net!.Transport;
+            _ = CSVM.Net.NetSession.Host(transport, CSVM.Net.NetSeats.Field(transport.LocalPeer, new[] { "plane" }, transport.Peers, "plane"), seed: 5);
+            for (int i = 0; i < 10; i++)
+            {
+                host.Step(0.0);
+                lucy.StepNet(0.0);
+            }
+
+            Assert.Contains("SORTIE ORDERS", Text(exit.Orders));
+            Assert.Equal(Text(exit.Orders), Text(Assert.IsType<CareerGuestExit>(lucy.TakeNetExit()).Orders));
+        }
+        finally
+        {
             lucyDoor.Discard();
             host.Discard();
         }

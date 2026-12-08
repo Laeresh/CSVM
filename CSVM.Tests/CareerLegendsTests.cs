@@ -480,6 +480,23 @@ public class CareerLegendsTests
         Assert.All(gang.Planes, p => Assert.True(p.CanFly));
     }
 
+    // A rebel flies its gang plane against the gang, so no guest takes that plane as a spare.
+    [Fact]
+    public void GuestSpares_LeaveARebelsPlaneOut()
+    {
+        var gang = Gang(CareerTunes.Quiet, planes: 3);
+        gang.AdvanceDays(21);
+        int pilot = gang.Hands.Crew.First(c => c.IsPilot && c.IsFit && c != gang.Hands.Captain).Id;
+        var sortie = CareerSorties.LegendsOf(gang, 0, 1, pilot, out _)!.Value;
+        var picks = new[] { CoopPlanePool.Unpicked };
+
+        var free = CareerSorties.GuestSpares(gang, sortie, picks, null, out _)!;
+        var rebelled = CareerSorties.GuestSpares(gang, sortie with { Rebels = new[] { sortie.Seats![1] with { Plane = 2 } } }, picks, null, out _)!;
+
+        Assert.Equal(2, free.Single().Plane);
+        Assert.True(rebelled.Single().Plane < 0);
+    }
+
     // B14: the guests' spares ride after the gang's seats, and the authored wingman's seat stays the gang's. The guest's word
     // launches the campaign's co-op over no profile in its spare.
     [Fact]

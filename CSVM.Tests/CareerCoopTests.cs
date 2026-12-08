@@ -72,6 +72,9 @@ public class CareerCoopTests
         Assert.All(seated.Seats.Skip(1).Take(2), s => Assert.True(s.Plane < 0 && s.Pilot == null && s.Build.Airframe == CSVM.Session.Campaign.CoopPlanePool.StockAirframe));
         Assert.NotEqual(seated.Seats[1].Plane, seated.Seats[2].Plane);
         Assert.Same(spare, seated.Seats[3]);
+        // A mutiny's wingmen fly with the captain against the deserters, so its guests fly too.
+        var mutiny = sortie with { Event = (int)EventSortieKind.Mutiny };
+        Assert.Equal(2, CareerSorties.SeatGuests(mutiny, new[] { 1, 2 }, new[] { 0, 0 }).Wingmen);
         var pilotDuel = sortie with { Event = (int)EventSortieKind.PilotDuel };
         Assert.Equal(pilotDuel, CareerSorties.SeatGuests(pilotDuel, new[] { 1, 2 }, new[] { 0, 0 }));
     }
