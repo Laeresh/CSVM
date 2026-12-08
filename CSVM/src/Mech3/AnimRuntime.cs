@@ -1272,6 +1272,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     {
         if (!_ambientStarted)
             return;
+        var keptLights = KeptLightsByAnchor(keepAnim);
         for (int i = _instances.Count - 1; i >= 0; i--)
         {
             var inst = _instances[i];
@@ -1279,9 +1280,12 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                 continue;
             _instances.RemoveAt(i);
             _live.Remove(inst);
-            TearDownResourcesOf(inst.Def, inst.Anchor);
+            // ⚠ Never the kept definition's lights, though they share the anchor or a name: it
+            // plays on at its playhead.
+            var keep = keptLights[inst.Anchor];
+            TearDownResourcesOf(inst.Def, inst.Anchor, keepLights: keep);
             // Ambient off returns the quiet stage, so it also drops lights ended definitions left on.
-            Light.DiscardFor(inst.Anchor);
+            Light.DiscardAllExcept(inst.Anchor, keep);
             OnInstanceFinished?.Invoke(inst.Def, inst.Anchor);
         }
         // Re-quiet the torn-down defs' nodes: re-apply their RESET_STATE base poses (the same
@@ -1302,6 +1306,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         _ambientStarted = false;
         Log.Info("anim", $"anim: ambient stopped, {_instances.Count} live instance(s) kept, {Motions.Count} live motion(s)");
     }
+
 
     /// <summary>Hard-stops everything this runtime created and re-applies every anchored
     /// definition's RESET_STATE: the per-player crash runtime's respawn. The caller re-homes any
@@ -3180,17 +3185,32 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         Emitters.EndFor(def, anchor);
     }
 
+    // The kept definition's light names at each anchor it can own lights on. These are its own
+    // anchors and any copy a live or held-open instance of it runs on. Held open or ended, its
+    // lights are still its own.
+    private ILookup<Node3D?, string> KeptLightsByAnchor(string? keepAnim)
+    {
+        bool Kept(AnimDefinition def) =>
+            keepAnim != null && string.Equals(def.AnimName, keepAnim, StringComparison.OrdinalIgnoreCase);
+        var anchored = _program.Defs.Where(Kept).SelectMany(d => Anchors(d).Select(a => (Def: d, Anchor: a)))
+            .Concat(_instances.Concat(_heldOpen).Where(i => Kept(i.Def)).Select(i => (i.Def, i.Anchor)))
+            .Distinct();
+        return anchored.SelectMany(p => EndTable(p.Def).Lights.Select(name => (p.Anchor, Name: name)))
+            .ToLookup(p => p.Anchor, p => p.Name);
+    }
+
     // Tears down every live resource a stopped instance created, so nothing of the definition keeps
     // running after Stop. Motions and puffers are attributed to the exact (def, anchor) that
     // registered them. Lights and sounds clear by the definition's own table at the anchor, which
     // FUN_004ed190 walks (docs/org/sequences.md).
-    private void TearDownResourcesOf(AnimDefinition def, Node3D? anchor, bool keepEmitters = false)
+    private void TearDownResourcesOf(AnimDefinition def, Node3D? anchor, bool keepEmitters = false,
+        IEnumerable<string>? keepLights = null)
     {
         Motions.DiscardFor(def, anchor);
         if (!keepEmitters)
             Emitters.Discard(def, anchor);
         var table = EndTable(def);
-        Light.DiscardFor(table.Lights, anchor);
+        Light.DiscardFor(keepLights == null ? table.Lights : table.Lights.Except(keepLights).ToList(), anchor);
         Sound.DiscardFor(table.Sounds, anchor);
     }
 
