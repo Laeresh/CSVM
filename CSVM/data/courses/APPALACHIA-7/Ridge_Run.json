@@ -1,6 +1,7 @@
 {
   "version": 1,
   "title": "Ridge Run",
+  "world": { "biome": "appalachia", "seed": 7 },
   "start": { "pos": [-7807.8, 251.1, -4701.1], "heading": 15.3 },
   "gates": [
     { "id": "g1", "kind": "towers", "pos": [-7926.3, 208.2, -5135.2], "heading": 15.3, "width": 40, "height": 30 },

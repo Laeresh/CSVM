@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using CSVM.Flight.Modes;
 using CSVM.Launch;
+using CSVM.Mech3;
 using CSVM.Net;
 using CSVM.Session.Roster;
 using CSVM.Spec;
@@ -74,6 +75,46 @@ public class CourseTests
         Assert.Contains("\"kind\":\"towers\"", course.ToJson().Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.Equal(course.Gates, Parse(course.ToJson()).Gates);
         Assert.NotEqual(Parse(Json).Hash, course.Hash);
+    }
+
+    /// <summary>A course in a generated world's folder names that world in its JSON, written from the folder and
+    /// read back against it. A chapter's course names none.</summary>
+    [Fact]
+    public void AGeneratedWorldsCourseCarriesItsBiomeAndSeedAndAgreesWithItsFolder()
+    {
+        string world = "\"version\": 1, \"world\": { \"biome\": \"appalachia\", \"seed\": 7 },";
+        var course = Course.Parse("APPALACHIA-7", "Ridge", Json.Replace("\"version\": 1,", world, StringComparison.Ordinal), out string error);
+        Assert.True(course != null, error);
+        Assert.Equal(new GeneratedStage("appalachia", 7, false), course.World);
+        var again = Course.Parse("APPALACHIA-7", "Ridge", course.ToJson(), out _)!;
+        Assert.Equal(course.World, again.World);
+        Assert.Contains("\"biome\": \"appalachia\"", course.ToJson(), StringComparison.Ordinal);
+
+        // The folder and the JSON must agree, and a chapter's course names no world.
+        Assert.Null(Course.Parse("APPALACHIA-7", "Ridge", Json, out error));
+        Assert.Contains("appalachia", error, StringComparison.Ordinal);
+        Assert.Null(Course.Parse("APPALACHIA-8", "Ridge", course.ToJson(), out _));
+        Assert.Null(Course.Parse("C1", "Ridge", course.ToJson(), out error));
+        Assert.Null(Parse(Json).World);
+        Assert.DoesNotContain("world", Parse(Json).ToJson(), StringComparison.Ordinal);
+    }
+
+    /// <summary>The library lists every course over a generated world, from either root, the game folder's winning a
+    /// name, and skips one that does not load.</summary>
+    [Fact]
+    public void TheLibraryListsTheCoursesOverGeneratedWorlds()
+    {
+        var library = new CourseLibrary(_shipped, _game);
+        string Over(string biome, int seed) =>
+            Json.Replace("\"version\": 1,", $"\"version\": 1, \"world\": {{ \"biome\": \"{biome}\", \"seed\": {seed} }},", StringComparison.Ordinal);
+        WriteCourse(_shipped, "APPALACHIA-7", "Ridge", Over("appalachia", 7));
+        WriteCourse(_game, "APPALACHIA-7", "ridge", Over("appalachia", 7));
+        WriteCourse(_game, "DESERT-3", "Mesa", Over("desert", 3));
+        WriteCourse(_game, "DESERT-4", "Broken", "{ \"start\": 3 }");
+        WriteCourse(_shipped, "C1", "Harbour", Json);
+
+        var listed = library.GeneratedCourses().Select(f => (f.Chapter, f.Name, f.Source)).OrderBy(f => f.Chapter, StringComparer.Ordinal);
+        Assert.Equal(new[] { ("APPALACHIA-7", "ridge", CourseSource.GameFolder), ("DESERT-3", "Mesa", CourseSource.GameFolder) }, listed);
     }
 
     [Fact]

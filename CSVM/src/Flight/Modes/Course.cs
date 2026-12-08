@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using CSVM.Mech3;
 using CSVM.Net;
 using Godot;
 
@@ -87,6 +88,10 @@ public sealed record Course(
     /// <summary>What every screen calls the course: <see cref="Title"/>, or <see cref="Name"/> where it is blank.</summary>
     public string DisplayName => string.IsNullOrWhiteSpace(Title) ? Name : Title;
 
+    /// <summary>The generated world the course flies over, which its <see cref="Chapter"/> folder names
+    /// (<see cref="GeneratedWorld.ParseCourseFolder"/>) and its JSON repeats; null for a chapter's course.</summary>
+    public GeneratedStage? World => GeneratedWorld.ParseCourseFolder(Chapter);
+
     /// <summary>A stable hex digest of the gate pool (in file order, ids left out), the sequence and
     /// the start point. The name, title, planes, chapter and gate ids are not in it. The score key adds the
     /// name and chapter (<see cref="ScoreStore.KeyFor"/>), and any moved gate starts a fresh board.</summary>
@@ -157,7 +162,8 @@ public sealed record Course(
     /// <summary>The course <paramref name="json"/> describes, or null with the reason in
     /// <paramref name="error"/>. Rejected: not JSON, a missing or mistyped field, an unknown token.
     /// Also rejected: a size not above 0, a duplicate gate id, a sequence entry naming no gate. So is
-    /// an empty <c>planes</c> list, or one naming a plane twice or outside the eleven.</summary>
+    /// an empty <c>planes</c> list, or one naming a plane twice or outside the eleven. Refused too: a <c>world</c> that
+    /// is not the generated world the <paramref name="chapter"/> folder names (<see cref="World"/>).</summary>
     public static Course? Parse(string chapter, string name, string json, out string error)
     {
         try
@@ -172,6 +178,15 @@ public sealed record Course(
             if (root.TryGetProperty("version", out var version) && version.GetInt32() > Version)
             {
                 throw new FormatException($"version {version.GetInt32()} is newer than this build reads ({Version})");
+            }
+
+            var world = GeneratedWorld.ParseCourseFolder(chapter);
+            var written = root.TryGetProperty("world", out var worldField) ? ReadWorld(worldField) : null;
+            if (written != world)
+            {
+                throw new FormatException(world == null
+                    ? $"its \"world\" names {written!.Biome} seed {written.Seed}, and a chapter's course flies no generated world"
+                    : $"its folder {chapter} is {world.Biome} seed {world.Seed}, and its \"world\" {(written == null ? "is missing" : $"names {written.Biome} seed {written.Seed}")}");
             }
 
             string title = string.Empty;
@@ -288,6 +303,19 @@ public sealed record Course(
                 w.WriteString("title", Title);
             }
 
+            if (World is { } world)
+            {
+                w.WriteStartObject("world");
+                w.WriteString("biome", world.Biome);
+                w.WriteNumber("seed", world.Seed);
+                if (world.Coast)
+                {
+                    w.WriteBoolean("coast", true);
+                }
+
+                w.WriteEndObject();
+            }
+
             if (Planes != null)
             {
                 w.WriteStartArray("planes");
@@ -394,6 +422,15 @@ public sealed record Course(
         owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty(name, out var value)
             ? value
             : throw new FormatException($"{where} has no \"{name}\"");
+
+    private static GeneratedStage ReadWorld(JsonElement world)
+    {
+        string biome = Field(world, "biome", "world").GetString() ?? string.Empty;
+        int seed = Field(world, "seed", "world").GetInt32();
+        bool coast = world.TryGetProperty("coast", out var sea) && sea.GetBoolean();
+        return GeneratedWorld.Parse($"{biome}{(coast ? GeneratedWorld.CoastSuffix : string.Empty)},{seed}")
+            ?? throw new FormatException($"\"world\" names no generated world: {biome}{(coast ? " coast" : string.Empty)} seed {seed}");
+    }
 
     private static float Number(JsonElement owner, string name, string where) =>
         Field(owner, name, where) is { ValueKind: JsonValueKind.Number } value
