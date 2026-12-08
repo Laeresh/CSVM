@@ -122,8 +122,9 @@ public sealed class TurretDef
 
 /// <summary>Typed reader over the shared <c>zrdr/ai.zrd</c> <c>TURRET</c> section, 42 entries in
 /// the retail install, 16 carried + 26 standalone. Tolerates the eight engine-accepted keys the
-/// data never authors (<c>DEACTIVATE</c>, <c>STICKINESS</c>, …) and the one shipped entry that
-/// mis-nests <c>PITCH</c> inside its <c>WEAPON</c> block. Schema: docs/formats/turrets.md.</summary>
+/// data never authors (<c>DEACTIVATE</c>, <c>STICKINESS</c>, …). The one shipped entry that
+/// nests <c>PITCH</c> inside its <c>WEAPON</c> block still gets that arc, as the engine's recursive
+/// lookup gives it (<see cref="FindDeep"/>). Schema: docs/formats/turrets.md.</summary>
 public sealed class TurretDefs
 {
     private readonly List<TurretDef> _all = new();
@@ -184,8 +185,8 @@ public sealed class TurretDefs
         };
         ParseParts(d.List("PARTS"), def);
         ParseWeapon(d.Dict("WEAPON"), def);
-        ParseArc(d.List("PITCH"), out def.PitchMinDeg, out def.PitchMaxDeg);
-        ParseArc(d.List("YAW"), out def.YawMinDeg, out def.YawMaxDeg);
+        ParseArc(FindDeep(props, "PITCH"), out def.PitchMinDeg, out def.PitchMaxDeg);
+        ParseArc(FindDeep(props, "YAW"), out def.YawMinDeg, out def.YawMaxDeg);
         ParseWindow(d.List("ATTACK_INTERVAL"), out def.AttackMin, out def.AttackMax);
         ParseWindow(d.List("BORED_INTERVAL"), out def.BoredMin, out def.BoredMax);
         def.CannonSound = d.Dict("SOUNDS")?.Str("CANNON");
@@ -251,6 +252,29 @@ public sealed class TurretDefs
         def.Ammo = (int)w.Float("AMMO");
         def.DetectionRange = w.Float("DETECTION_RANGE");
         ParseWindowDict(w, "FIRE_RATE", out def.FireRateMin, out def.FireRateMax);
+    }
+
+    /// <summary>The engine's key lookup (<c>FUN_00579ff0</c>): depth first, in element order, into
+    /// every nested list. A key nested in another block is still found. Over the shipped
+    /// <c>ai.zrd</c> it differs from a top-level read only for <c>MSG_TUR_TRAIN</c>'s
+    /// <c>PITCH</c> inside <c>WEAPON</c> (docs/formats/turrets.md).</summary>
+    private static List<object?>? FindDeep(List<object?> list, string key)
+    {
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i] is List<object?> inner)
+            {
+                if (FindDeep(inner, key) is { } hit)
+                {
+                    return hit;
+                }
+            }
+            else if (list[i] is string s && s == key && i + 1 < list.Count)
+            {
+                return list[i + 1] as List<object?>;
+            }
+        }
+        return null;
     }
 
     private static void ParseArc(List<object?>? pair, out float? min, out float? max)
