@@ -94,9 +94,22 @@ kept below the zenith.
 4. **One landform per step.** Each step measures the world against the reference, ends with a montage beside it at
    the same framing (overviews, Enhanced obliques, Rich on and off), and waits for the user's verdict.
 5. **Missions.** Check that the world exposes landmarks and pads, add a port, and fly every career job over it.
-6. **Prove the other biomes did not move.** Hash the desert's worlds before and after the change (seeds 1 to 40,
-   landlocked and coastal, each chunk's mesh, the grid, plants, stones and sites, as `git log
-   --grep="generated-biomes A1"` describes) and expect no line to differ.
+6. **Prove the other biomes did not move, and measure both machines.**
+   - Hash every other biome's worlds on main and on the branch (the Plains, the desert landlocked and coastal, and
+     the islands, seeds 1 to 40: each chunk's mesh, the grid, plants, stones and sites, 1,120 lines, as `git log
+     --grep="generated-biomes A1"` describes). Expect no line to differ, or explain every line that does by a change
+     made on purpose to that biome.
+   - Measure frame time at named poses (a valley, a crest, a meadow, a town, the set pieces, a top-down and a banked
+     view, a flown leg) under both sky states. The forest's tour rig (`CSVM_DEBUG_FOREST_TOUR`, `GeneratedForest` in
+     [`architecture/Mech3.md`](architecture/Mech3.md)) holds each pose under `--freecam --det --perf --no-vsync` and logs
+     its GPU time median and 90th percentile, draws and primitives. A fly run (`--fly`) measures the worst frames on a
+     route, and only it builds the in-flight `WorldMerge`, so a freecam tour does not show what the merge costs or saves.
+   - On the desktop, measure the user's options at the screen's resolution and at 1920x1080, and the Deck's option set
+     at the same resolution.
+   - On the Steam Deck, run in Desktop Mode, fullscreen on the Deck's own panel (`DISPLAY=:0`), with
+     `--ground-cover=cards`. A game launched over SSH in Game Mode runs but is not shown, so it measures nothing the
+     player sees. Interleave the builds being compared (A then B, then B then A), at least two rounds each, and compare
+     medians, not single runs.
 
 ## The reference
 
@@ -165,6 +178,12 @@ kept below the zenith.
   off the water, the rail, pads, rock and the towns. A farmstead stands at the block's upper end with a dirt lane
   down between two strips. Fields are convex plots the ground mesh cuts along their sides, so no field edge follows
   a quad, and the forest keeps out of them and draws fencerows along a share of their sides.
+- Curved roads are the shared `GeneratedRoads` module, which knows no farm or biome: a caller builds a network of
+  nodes and links, and the profile's `roads` block (`width`, `turn_radius`, `junction_radius`, `keep`, `sliver`,
+  `texture`) sets how it plans them. Corners round on arcs, a T junction's mouth flares, and a road is cut into convex
+  pieces the ground mesh cuts as it cuts a field, its picture running in metres along and across it, so no curve or
+  joint shows a seam. The farms' lanes and the coal towns' and camps' tracks are its roads. No road crosses a river or
+  the rail yet (#573), and the other biomes carry the block with every value 0.
 - Lumber camps and pirate hideouts are laid before the farms (`GeneratedCamps`, the profile's `camps` group, all 0
   outside appalachia). A lumber camp stands below a cut-over on the nearest ground that levels, its yard in packed dirt
   (`appalachia_strip`), and a dirt track runs from it to a valley floor or the rail; the fields keep off the track and the
@@ -225,6 +244,16 @@ kept below the zenith.
   `mid_dither` the share of that band one tree fades over, `card_saturation` the stand-ins' saturation, `thin_widen` how far a thinned stand-in widens to fill the gaps, and the forest
   distance lab (Ctrl+F9) tunes them all in flight; Off must still read as
   forest from a plane, since it is the Deck's default. The other biomes carry the group inert, every key 0.
+  A stand-in no tier takes over from (one the thinned tier drops, or a tree of the last tier at the forest's end band)
+  shrinks away over its band instead of dithering, since a dither with no tree behind it reads as a stipple. A kept
+  stand-in takes the dither cells its predecessor gives up, so the same tree stays whole across the switch. Its ground
+  darkening (the litter) builds its material with the forest, behind the load screen.
+- The ground's far version is per 3D Scenery word (`ground_edges`' `far_metres` and `edge_metres`, Off first, 0 draws
+  the tile whole). Past `edge_metres` from its middle a tile drops its edge overlays (edge strips, talus, bank mud,
+  field fringes), and past `far_metres` the core and the map edge's copies draw a far mesh with the ground's kinds,
+  fields and outlines but no ledges, fine rock cuts or overlays. Appalachia's Off sets 1,500 and 1,700 m, which saves
+  0.3 to 0.6 ms a pose on the Deck. A tile with a far mesh stays out of the in-flight `WorldMerge`, since it hands over
+  at its own distance.
 
 ## What a biome offers missions
 
@@ -236,6 +265,11 @@ kept below the zenith.
   its water gaps at that height over the floor, below the crests (`GeneratedSites.ValleyPaths`). A waypoint patrol's
   legs then keep to those lanes. A built viaduct and each tunnel portal are landmarks with a circuit joined to the nearest
   valley lane, and their works a site a strike names. The zeppelins keep the tile lanes and fly level over the ridges.
+- A sortie's own loop. A generated catalogue carries a loop builder (`SiteCatalogue.Loop`), and
+  `MissionGenerator.WithLoop` builds a ring named `gen_loop` round a strike's, ground defence's, patrol's or escort's
+  centre with a landmark circuit's rules, linked to the lane point within 3 km whose link flies lowest. A loop that
+  would fly higher than every lane is not built, and the sortie flies the catalogue's routes. It needs no profile key,
+  so every generated biome's sorties fly one.
 - Settlements a strike or a ground defence can name beside the pads (`SiteCatalogue.Settlements`), drawn on their own
   `settlements` stream so a biome without them draws as before. A coal town counts as a town. A strike draws a pirate
   base, a town or the pads, each as likely; a ground defence a town or the pads. A struck pirate base's own generated models are the targets, put on the
@@ -304,6 +338,25 @@ rounds of montage and verdict after each step's first version lands. Plan for th
   report a delta as what the spot costs now, not as one object's cost.
 - **New noise gets its own generator.** A ground recipe's or placer's added draws run on their own seeded streams,
   so the other biomes' pictures and hashes keep their bytes.
+- **Build machinery as a profile group a later biome turns on.** The line layer, the inland water, the forest cover,
+  the sky states, the roads and the sortie models are each a group every profile carries, inert at 0 outside the
+  biome that needs it. The rail reached the Plains and the desert as a profile edit and a route kind, and a new
+  biome's roads are a `roads` block over the shared `GeneratedRoads` module, not a copy of the farm lanes.
+- **Give every sortie a route near its target.** A strike, ground defence, patrol or escort flies a `gen_loop`
+  (`SiteCatalogue.Loop`, `MissionGenerator.WithLoop`), and each landmark carries a circuit joined to the nearest
+  lane. A biome adds landmarks and lanes; the loop comes free.
+- **The far ground decides the Deck's budget.** The ground draws about a third of a desktop frame at a valley pose,
+  every map-edge copy included. Set `far_metres` and `edge_metres` for the Off word before cutting the forest
+  further.
+- **Measure what the player flies.** A freecam tour holds the poses steady but builds no in-flight `WorldMerge`,
+  so a change that bears on the merge (a far twin leaves its tile unmerged) is measured on a `--fly` route too.
+- **End a tier by shrinking, not dithering.** Where no tier takes over (a thinned stand-in, the last tier at the
+  forest's end), a dither reads as a stipple close to the camera. Shrink the tree away over the band, and let a
+  kept tree take the dither cells its predecessor gives up.
+- **Build every material behind the load screen.** A texture first decoded, mipmapped and uploaded when the first
+  cell needing it lands costs one 38 to 45 ms frame in flight. Build it with its layer at load.
+- **Measure the Deck in Desktop Mode, on screen, in interleaved rounds.** A game launched over SSH in Game Mode
+  runs but is not shown. Single runs differ by up to 1 ms at a pose, so compare medians over A-B and B-A rounds.
 
 ### The Plains, the worked example
 
@@ -325,6 +378,23 @@ rounds of montage and verdict after each step's first version lands. Plan for th
   cattle and helium, and every career job was flown over the biome.
 - **Verdict rounds.** The yard edges took five rounds. The shimmer took three. Every model and mission site
   passed in one or two.
+
+### The ridge-and-valley, the second worked example
+
+- **Brief.** Forty-four public-domain or CC0 pictures and thirteen 12 km windows of USGS 3DEP elevation over the
+  Pennsylvania and Virginia ridges, kept in `.scratchKeep\appalachia-brief\`, outside the repo. No chapter lends a
+  seen model: trees, buildings, the flak battery, the sortie's dump and the effects are generated.
+- **Land and lines.** Parallel ridges over a one-class valley floor, a river and creeks as world-space lines with
+  their own water, and a rail beside the river with a viaduct at a gap and a tunnel on about half the worlds.
+- **Forest and sky.** A closed early-autumn forest in tiers over a canopy surface, and two sky states, a hazy
+  afternoon and a morning with valley mist, each its own weather file and lighting entry.
+- **Settlement and missions.** Coal towns at the rail's sidings, valley farms on curved roads, lumber camps and
+  hideouts with a landing strip; valley lanes, set-piece circuits and per-sortie loops; Bluefield's port.
+- **Verdict rounds.** The mist took five rounds, the farms four, the embankment six. The other biomes stayed
+  unmoved except where a change was meant for them (the rail, the edge-strip fix).
+- **Cost.** On the desktop at 5120x1440 with the user's options the poses cost 6 to 8.3 ms of GPU time. On the Deck
+  under Off they cost 10 to 17.3 ms in the afternoon and 11.8 to 19.1 ms in the mist; the meadow and the town stay
+  over 16.6 ms.
 
 ### Brief template
 

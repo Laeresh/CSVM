@@ -5,6 +5,10 @@ a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lan
 commit deletes this file, records the completion in its message, and clears the "Current status"
 pointer; any live prose linking this file by path is unlinked in the same commit.
 
+**Status.** Every item has landed but the dam, which is parked on the branch `ap-f17` (decision 85).
+C29, F15, F17, G18 and G19 keep their open notes, G20 names the open issues and the owed checks at the
+controls, and the branch reaches main with the career milestone.
+
 This plan builds the second biome no chapter shows: the Ridge-and-Valley Appalachians of Pennsylvania
 and Virginia in the 1930s. Long parallel forested ridges stand over narrow valleys, a river breaks
 through the ridges at water gaps, a rail line follows it, and coal towns, farms, lumber camps and
@@ -304,7 +308,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 18. ◐ Valley lanes, landmarks and sites
 19. ◐ The Bluefield port, and every career job flown
-20. ☐ Both machines measured, the recipe updated
+20. ☑ Both machines measured, the recipe updated
 
 ## Dependency and parallelism notes
 
@@ -2667,47 +2671,122 @@ job from the port's board and a base defence at the port.
 **⚠ Traps.** A new faction row moves pinned employer draws. A probe script written before the way
 out, the patrol waypoints and the recon job stalls on those jobs in every biome; compare against a fresh
 run of another biome, not a kept log.
-## G20 ☐ Both machines measured, the recipe updated
+## G20 ☑ Both machines measured, the recipe updated
 
-**Goal.** The biome's final frame times on the desktop and the Deck are recorded at named poses, the
-other biomes are proved unmoved, and `generated-biomes.md` describes the line layer, inland water, the
-forest cover and the sky group and what this run learned.
+**Landed.** Both machines are measured at named poses in both sky states, the Deck's Off tier is cut in
+three fix rounds, the other biomes are proved unmoved, and `generated-biomes.md` describes the line layer,
+the inland water, the forest cover, the sky group and what this run learned (its step 6, its Lessons and
+"The ridge-and-valley, the second worked example"). `Mech3.md`'s `GeneratedForest` and `WorldMerge`
+entries carry the fix rounds.
+- **The ground's far version.** The ground draws about a third of a desktop frame at the valley: its
+  chunk meshes in view with their edge overlays, ledges and fine rock cuts, every map-edge copy included.
+  Under Off a tile's edge overlays (edge strips, talus, bank mud, field fringes) stop 1,700 m from its
+  middle (`edge_metres`), and past 1,500 m (`far_metres`) the core and the copies draw a far version
+  without overlays, ledges or fine cuts; together they save 0.3 to 0.6 ms a pose on the Deck. Every other
+  word draws each tile whole. A twinned tile is left out of `WorldMerge`, so Off flies unmerged.
+- **Stand-ins and the canopy.** A thinned-out stand-in shrinks away over the thin band instead of
+  stippling, and a kept one takes the dither cells its predecessor gives up. A tree in the last tier (the
+  thinned one under Off, the stand-ins where nothing thins) shrinks away over its forest's end band (581
+  to 700 m under Off) instead of dithering, since no tier takes over there; the same trees stay. A canopy
+  triangle down to an unlifted vertex, the skirt's foot included, frays away over its lower half, so no
+  level seam or forest edge stands as a streaked wall.
+- **The litter material.** The forest builds its litter material behind the load screen, with the
+  forest. Built on the first litter cell, its texture decode, mipmaps and upload made one 38 to 45 ms
+  frame on every fly run at every tier, the only frame over 33 ms on the desktop fly route.
 
-**Evidence (confidence: lead-only).** Decision 6 and the recipe's step 6.
+**The Deck, 3D Scenery Off.** Appalachia seed 1 under `--freecam --det --perf --no-vsync`, the Deck's
+set (`--graphics=enhanced --vegetation-quality=rich --vegetation-models=off --shadow-quality=high
+--water-quality=flat --ground-cover=cards --global-illumination=off --cloud-glow=off`), in Desktop Mode,
+fullscreen on the Deck's 1280x800 panel under Vulkan. GPU time in ms, median / p90, the mean of the
+rounds. Before is the build ahead of the fix rounds (two rounds); after is the last fix round's build.
 
-**Approach.** Measure both sky states at the forest, river, town and set-piece poses, interleaved, on
-both machines. The user looks at the forest's Off tier on the Deck itself (decision 39). Hash the three
-other biomes over seeds 1 to 40. Update the recipe and `Mech3.md`, close
-#454, and comment on #452 with what remains (roads, moving trains).
-The hash harness is kept outside the repository, at
-`Z:\CSVM\.scratchKeep\appalachia-brief\harness\A1LiftHashTests.plains.cs.txt`; it writes 189 lines.
+| Pose | Afternoon before | Afternoon after | Mist before | Mist after |
+|---|---|---|---|---|
+| valley | 16.1 / 16.2 | 15.6 / 15.6 | 17.0 / 17.1 | 16.4 / 16.5 |
+| skyline | 13.6 / 13.8 | 12.7 / 14.5 | 15.1 / 15.1 | 14.1 / 14.1 |
+| crest | 16.3 / 16.5 | 15.7 / 15.9 | 18.7 / 19.1 | 17.2 / 17.5 |
+| meadow | 17.7 / 17.9 | 17.3 / 17.3 | 19.9 / 20.1 | 19.1 / 19.1 |
+| top400 | 9.9 / 10.0 | 10.0 / 10.0 | 11.9 / 12.0 | 11.8 / 11.8 |
+| bank300 | 12.2 / 12.3 | 12.2 / 12.3 | 12.2 / 12.3 | 12.2 / 12.3 |
+| river | 16.4 / 16.5 | 15.8 / 15.8 | 17.5 / 17.5 | 16.8 / 16.9 |
+| town | 17.6 / 17.8 | 17.0 / 17.1 | 19.2 / 19.4 | 18.5 / 18.6 |
+| viaduct | 16.2 / 16.2 | 16.0 / 16.0 | 17.3 / 17.4 | 17.0 / 17.1 |
+| portal | 15.6 / 15.8 | 14.8 / 15.4 | 16.2 / 16.5 | 15.6 / 15.6 |
 
-**Model recommendation.** high.
+Near costs up to 22.1 ms in the afternoon and 24.3 ms in the mist (the crest and the meadow) before the
+fix rounds, and the rounds move it by less than 0.5 ms.
 
-**Verify.** The tables in the closing commit's message; the complete `RunTests.ps1` on the career
-branch after its merge.
+**The desktop.** The same tour on the RTX 5080, GPU time median in ms, afternoon / mist, the mean of two
+interleaved rounds. The user's options are their saved set (Enhanced, Extreme 3D Scenery, Rich, waves,
+full volumetric clouds, GI on); the Deck set is the row above.
+
+| Pose | 5120x1440, user | 1920x1080, user | 5120x1440, Deck set |
+|---|---|---|---|
+| valley | 7.0 / 7.0 | 3.0 / 3.0 | 3.9 / 4.1 |
+| skyline | 6.4 / 6.6 | 2.9 / 3.0 | 3.3 / 3.8 |
+| crest | 7.8 / 8.2 | 4.0 / 4.1 | 3.8 / 4.3 |
+| meadow | 7.9 / 8.3 | 3.5 / 3.7 | 4.0 / 4.7 |
+| top400 | 6.0 / 6.3 | 2.4 / 2.5 | 3.0 / 3.2 |
+| bank300 | 6.6 / 6.4 | 2.5 / 2.5 | 4.1 / 4.0 |
+| river | 6.4 / 6.6 | 2.8 / 2.8 | 4.0 / 4.2 |
+| town | 7.6 / 7.7 | 3.3 / 3.3 | 4.2 / 4.5 |
+| viaduct | 7.2 / 7.0 | 3.1 / 3.0 | 4.4 / 4.5 |
+| portal | 7.2 / 6.9 | 3.3 / 3.1 | 3.8 / 3.9 |
+
+**Fly mode.** `--fly` over the valley route from (-4600, 1000, -5450), 35 windows, afternoon / mist.
+Only a fly run builds `WorldMerge`; the freecam tour does not.
+
+| Set | GPU median ms | Frame median ms | Worst window ms | `WorldMerge` |
+|---|---|---|---|---|
+| 5120x1440, user | 5.8 / 6.1 | 8.8 / 9.2 | 38.7 to 43.6 | 1,535 surfaces of 256 nodes into 74 meshes |
+| 1920x1080, user | 2.7 / 2.8 | 4.1 / 4.2 | 40.3 to 41.8 | the same |
+| 5120x1440, Deck set | 3.2 / not run | 3.6 / not run | 39.5 to 40.1 | none, Off flies unmerged |
+
+The worst windows are the litter material's frame. With it built at load, the flight route's worst
+frame at 1920x1080 (`--fly --frames=2400`):
+
+| Set and round | Worst frame before / after (ms) | Frames over 16.7 ms before / after | Over 33 ms before / after |
+|---|---|---|---|
+| user, round 1 | 45.3 / 11.2 | 1 / 0 | 1 / 0 |
+| user, round 2 | 39.7 / 14.9 | 1 / 0 | 1 / 0 |
+| Deck set, round 1 | 40.0 / 23.8 | 6 / 1 | 1 / 0 |
+| Deck set, round 2 | 40.4 / 28.6 | 3 / 4 | 2 / 0 |
+
+**The other biomes.** `G20OtherBiomeHashTests` hashes main 31e51e868 against genworld 6679346a5: 1,120
+lines over the Plains, the desert landlocked and coastal, and the islands, seeds 1 to 40. 530 lines
+differ, every one explained by B23's rails, B23's barn-approach fix (Plains seeds 26 and 39) and C27's
+edge-strip fix (the islands' mesh and the unrailed Plains mesh). Nothing else moved.
+
+Tables, logs and picture pairs: `Z:\CSVM\.scratchKeep\appalachia-brief\g20\` (`deck\`, `deckfix\`,
+`desktop\`, `hitch\`, `hashes\`).
+
+**Open.**
+
+- **The map-edge row build (#592).** The map-edge window builds a row of edge cells on the main thread
+  when the camera crosses a 1,024 m cell: 14 ms over Appalachia and 45 ms over Plains, and main costs the
+  same over Plains. The Deck set's frames of 18 to 29 ms late on the route come from outside `_Process`
+  and are not attributed.
+- **The Deck's budget.** Under Off the meadow (17.3 ms) and the town (17.0 ms) stay over 16.6 ms in the
+  afternoon, and in the mist the crest, the meadow, the river, the town and the viaduct (16.8 to 19.1 ms).
+- **The coal towns' roads (#573).** A coal town across the river from every lane has no road: no road
+  bridges a river or crosses the rail.
+- **The mist's stripes (#569).** Flying into the valley mist shows a level line and stripes at its top.
+- **The user's look at Off on the Deck (decision 39).** The user has not judged the forest's Off tier on
+  the Deck itself; it is retuned then if it reads too bare.
+- **The owed checks at the controls.** The river's sparkle in motion (decision 48), the effects in
+  motion (decision 49), the mist in motion, on the Deck and in the headset (decision 65), the forest's
+  switch rings in the lab (C29, decision 86), the farms, camps and hideout take-offs in motion (F15, F16),
+  the AI on a circuit or a loop (G18) and the career jobs (G19).
+- The complete `RunTests.ps1` on the career branch runs after its merge.
+
+**Original approach (kept for reference).** Measure both sky states at the forest, river, town and
+set-piece poses, interleaved, on both machines. The user looks at the forest's Off tier on the Deck
+itself (decision 39). Hash the three other biomes over seeds 1 to 40. Update the recipe and `Mech3.md`,
+close #454, and comment on #452 with what remains (roads, moving trains). The hash harness is kept
+outside the repository, at `Z:\CSVM\.scratchKeep\appalachia-brief\harness\A1LiftHashTests.plains.cs.txt`;
+it writes 189 lines.
 
 **⚠ Traps.** After a layout change the same pose frames different content; report what a spot costs
-now. `--ground-cover=on` is not a valid word on the Deck runs; use `cards`.
-
-**State.** The Deck's Off-afternoon poses cost 10 to 17.3 ms of GPU time (median), and meadow (17.3)
-and town (17.1) stay over 16.6 ms. The ground draws about a third of a desktop frame at the valley: its
-chunk meshes in view with their edge overlays, ledges and fine rock cuts, every map-edge copy included.
-Under Off a tile's edge overlays (edge strips, talus, bank mud, field fringes) stop 1,700 m from its
-middle (`edge_metres`), and past 1,500 m (`far_metres`) the core and the copies draw a far version
-without overlays, ledges or fine cuts; together they save 0.3 to 0.6 ms a pose on the Deck. Every other
-word draws each tile whole. A twinned tile is left out of `WorldMerge`, so Off flies unmerged. A
-thinned-out stand-in shrinks away over the thin band instead of stippling, and a kept one takes the
-dither cells its predecessor gives up. A canopy triangle down to an unlifted vertex, the skirt's foot
-included, frays away over its lower half, so no level seam or forest edge stands as a streaked wall.
-A tree in the last tier (the thinned one under Off, the stand-ins where nothing
-thins) shrinks away over its forest's end band (581 to 700 m under Off) instead of dithering, since no
-tier takes over there; the same trees stay. Tables and picture pairs: `Z:\CSVM\.scratchKeep\appalachia-brief\g20\deckfix\`.
-The forest builds its litter material behind the load screen, with the forest. Built on the first litter
-cell, its texture decode, mipmaps and upload made one 38 to 45 ms frame on every fly run at every tier,
-the only frame over 33 ms on the desktop fly route; the route's worst frame is now 11 to 15 ms at the
-user's options at 1920x1080 and 24 to 29 ms at the Deck's set. The map-edge window still builds a row
-of edge cells on the main thread when the camera crosses a 1,024 m cell: 14 ms over Appalachia and
-45 ms over Plains, and main costs the same over Plains. The Deck set's frames of 18 to 29 ms late on the
-route come from outside `_Process` and are not attributed. Tables and logs:
-`Z:\CSVM\.scratchKeep\appalachia-brief\g20\hitch\`.
+now. `--ground-cover=on` is not a valid word on the Deck runs; use `cards`. A game launched over SSH in
+the Deck's Game Mode is not shown; measure in Desktop Mode on the panel. A freecam tour builds no
+`WorldMerge`.
