@@ -378,21 +378,32 @@ public static class CareerSorties
     /// <summary>The gang planes a Legends mission's co-op guests fly (phase 6 decision 11), one per guest in join order.
     /// The host picks each in <paramref name="picks"/>, or leaves it <see cref="Campaign.CoopPlanePool.Unpicked"/>.
     /// They settle among the spares as the campaign's co-op settles its hangar (<see cref="Campaign.CoopPlanePool.Resolve"/>).
-    /// A spare can fly and <paramref name="sortie"/> seats it nowhere. Each loads slug and no rockets and carries no pilot.
-    /// Null with <paramref name="refusal"/> for a pick that is no spare or a guest left without one.</summary>
-    public static List<CareerSeatSpec>? LegendsSpares(CareerState career, CareerSortieSpec sortie, IReadOnlyList<int> picks, out string? refusal)
+    /// A spare can fly and <paramref name="sortie"/> seats it nowhere; a guest left without one flies a <see cref="LoanerSeat"/>
+    /// on <paramref name="stock"/>. Each loads slug and no rockets and carries no pilot. Null with <paramref name="refusal"/> for a
+    /// pick that is no spare.</summary>
+    public static List<CareerSeatSpec>? LegendsSpares(CareerState career, CareerSortieSpec sortie, IReadOnlyList<int> picks, StockLoadouts? stock,
+        out string? refusal)
     {
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(picks);
+        int gang = sortie.Seats?.Count ?? 0;
         var seated = (sortie.Seats ?? Array.Empty<CareerSeatSpec>()).Select(s => s.Plane).ToHashSet();
         var spares = Enumerable.Range(0, career.Planes.Count).Where(p => !seated.Contains(p) && SortieOrder.Offered(career.Planes[p])).ToList();
         // The pool compares by name; a plane's index is its unique name here, since two gang planes may share one.
         var planes = Campaign.CoopPlanePool.Resolve(spares.Select(p => p.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList(),
             picks.Select(p => p == Campaign.CoopPlanePool.Unpicked ? p : spares.IndexOf(p)).ToList());
-        refusal = picks.Any(p => p != Campaign.CoopPlanePool.Unpicked && !spares.Contains(p)) ? "A guest's plane is no spare"
-            : planes.Any(p => p < 0) ? "No spare plane for every guest"
-            : null;
-        return refusal != null ? null : planes.Select(p => SeatOf(career.Planes[spares[p]], spares[p], Slug())).ToList();
+        refusal = picks.Any(p => p != Campaign.CoopPlanePool.Unpicked && !spares.Contains(p)) ? "A guest's plane is no spare" : null;
+        return refusal != null ? null
+            : planes.Select((p, i) => p >= 0 ? SeatOf(career.Planes[spares[p]], spares[p], Slug()) : LoanerSeat(gang + i, stock)).ToList();
+    }
+
+    /// <summary>A co-op guest's seat <paramref name="seat"/> when no gang plane is free for it. It flies the campaign co-op's
+    /// stock plane (<see cref="Campaign.CoopPlanePool.StockAirframe"/>) as an unworn loan (<see cref="SortieOrder.Loan"/>) on slug. Its plane is <see cref="SortieOrder.LoanPlane"/>, so the result settles no gang plane for it.</summary>
+    public static CareerSeatSpec LoanerSeat(int seat, StockLoadouts? stock)
+    {
+        string node = StockAirframes.Node(Campaign.CoopPlanePool.StockAirframe);
+        var build = SortieOrder.Loan(Mech3.InstantAction.Airframes.First(a => a.Node == node).Name, stock)!;
+        return SeatOf(new PlaneInstance(build), SortieOrder.LoanPlane(seat), Slug());
     }
 
     /// <summary><paramref name="sortie"/> with each of <paramref name="guests"/>, network seats in join order, in the spare at

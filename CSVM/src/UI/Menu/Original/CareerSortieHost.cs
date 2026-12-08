@@ -468,8 +468,8 @@ internal sealed class CareerSortieHost
             : new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order, Orders: orders);
     }
 
-    /// <summary>Why a Legends draft's LAUNCH is greyed: no order, or the joined guests left without a spare (<see
-    /// cref="LegendsRefusal"/>). The words are the refusal's, "No spare plane for every guest". Null when it launches.</summary>
+    /// <summary>Why a Legends draft's LAUNCH is greyed: no order, or a guest's pick that is no spare (<see
+    /// cref="LegendsRefusal"/>), worded as the refusal. Null when it launches.</summary>
     internal string? LegendsLaunchRefusal()
     {
         if (_sortie is not { Story: not null } draft)
@@ -545,8 +545,8 @@ internal sealed class CareerSortieHost
     }
 
     /// <summary>A Legends act's launch, C22's seam: the career seats, and on an open co-op door each joined guest.
-    /// A guest flies the spare <paramref name="picks"/> names for it, in join order (<see cref="CareerSorties.LegendsSpares"/>).
-    /// Null with <paramref name="refusal"/> when the spares fall short, which the page shows on its greyed LAUNCH.</summary>
+    /// A guest flies the spare <paramref name="picks"/> names for it, in join order, else a loaner (<see cref="CareerSorties.LegendsSpares"/>).
+    /// Null with <paramref name="refusal"/> for a pick that is no spare, which the page shows on its greyed LAUNCH.</summary>
     internal LegendsMissionExit? LegendsLaunch(int seq, CareerSortieSpec sortie, IReadOnlyList<MenuSeatChoice> seats, IReadOnlyList<int>? picks,
         out string? refusal)
     {
@@ -562,8 +562,8 @@ internal sealed class CareerSortieHost
             : new LegendsMissionExit(seq, sortie, seats);
     }
 
-    /// <summary>Why the joined guests cannot fly <paramref name="sortie"/> in <paramref name="picks"/>' spares, such as "No
-    /// spare plane for every guest"; null when they can, or with no guest. A page greys its choice with it.</summary>
+    /// <summary>Why the joined guests cannot fly <paramref name="sortie"/> in <paramref name="picks"/>' spares, such as "A
+    /// guest's plane is no spare"; null when they can, or with no guest. A page greys its choice with it.</summary>
     internal string? LegendsRefusal(CareerSortieSpec sortie, IReadOnlyList<int>? picks, out List<CareerSeatSpec>? spares)
     {
         spares = null;
@@ -573,7 +573,8 @@ internal sealed class CareerSortieHost
             return null;
         }
 
-        spares = CareerSorties.LegendsSpares(state, sortie, picks ?? guests.Select(_ => Session.Campaign.CoopPlanePool.Unpicked).ToList(), out string? refusal);
+        spares = CareerSorties.LegendsSpares(state, sortie, picks ?? guests.Select(_ => Session.Campaign.CoopPlanePool.Unpicked).ToList(), _career.Stock,
+            out string? refusal);
         return refusal;
     }
 

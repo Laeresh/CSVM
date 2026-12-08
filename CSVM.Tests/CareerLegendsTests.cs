@@ -419,7 +419,7 @@ public class CareerLegendsTests
 
     // B14: each co-op guest's spare, the host's pick settled among the gang's free planes as the campaign's co-op settles its hangar.
     [Fact]
-    public void LegendsSpares_SettleTheHostsPicksAmongTheFreePlanes_RefusingANonSpareOrTooFew()
+    public void LegendsSpares_SettleTheHostsPicksAmongTheFreePlanes_RefusingANonSpare()
     {
         var gang = Gang(CareerTunes.Quiet, planes: 4);
         gang.AdvanceDays(21);
@@ -428,17 +428,56 @@ public class CareerLegendsTests
         gang.Planes[3].Damage(ArmourZone.Tail, 2);
         const int none = CoopPlanePool.Unpicked;
 
-        var spares = CareerSorties.LegendsSpares(gang, seats, new[] { 3, none }, out string? refusal);
+        var spares = CareerSorties.LegendsSpares(gang, seats, new[] { 3, none }, null, out string? refusal);
 
         Assert.Null(refusal);
         Assert.Equal(new[] { 3, 2 }, spares!.Select(s => s.Plane));
         Assert.Equal(gang.Planes[3].ZoneDamage(ArmourZone.Tail), spares![0].ZoneDamage[(int)ArmourZone.Tail]);
         Assert.All(spares, s => Assert.True(s.Pilot == null && s.Guest == null && s.Fit!.PylonFor(1) == LoadoutChoice.None));
-        Assert.Equal(new[] { 2, 3 }, CareerSorties.LegendsSpares(gang, seats, new[] { 2, 2 }, out _)!.Select(s => s.Plane));
-        Assert.Null(CareerSorties.LegendsSpares(gang, seats, new[] { 1 }, out refusal));
+        Assert.Equal(new[] { 2, 3 }, CareerSorties.LegendsSpares(gang, seats, new[] { 2, 2 }, null, out _)!.Select(s => s.Plane));
+        Assert.Null(CareerSorties.LegendsSpares(gang, seats, new[] { 1 }, null, out refusal));
         Assert.Equal("A guest's plane is no spare", refusal);
-        Assert.Null(CareerSorties.LegendsSpares(gang, seats, new[] { none, none, none }, out refusal));
-        Assert.Equal("No spare plane for every guest", refusal);
+    }
+
+    // A Legends guest left without a spare flies the campaign co-op's stock plane on loan, and the loan never reaches the hangar.
+    [Fact]
+    public void ALegendsGuestWithNoSpare_FliesALoaner_AndTheHangarKeepsNoTraceOfIt()
+    {
+        var gang = Gang(CareerTunes.Quiet, planes: 3);
+        gang.AdvanceDays(21);
+        int pilot = gang.Hands.Crew.First(c => c.IsPilot && c.IsFit && c != gang.Hands.Captain).Id;
+        var sortie = CareerSorties.LegendsOf(gang, 0, 1, pilot, out _)!.Value;
+        var spares = CareerSorties.LegendsSpares(gang, sortie, new[] { CoopPlanePool.Unpicked, CoopPlanePool.Unpicked }, null, out string? refusal);
+        var roster = Enumerable.Range(0, 3).Select(s => new NetSeat { SeatIndex = s, PeerId = s + 1, FlownHere = s == 0, PlaneNode = "player_warhawk" }).ToArray();
+
+        var (field, seated) = Launch.SeatFields.CareerGuestField(roster, sortie, null, spares);
+
+        Assert.Null(refusal);
+        Assert.Equal(new[] { 0, 1, 2, SortieOrder.LoanPlane(3) }, seated.Seats!.Select(s => s.Plane));
+        Assert.Equal(new int?[] { null, null, 1, 2 }, seated.Seats!.Select(s => s.Guest));
+        var loaner = seated.Seats![3];
+        Assert.Equal((CoopPlanePool.StockAirframe, 0, (int?)null), (loaner.Build.Airframe, loaner.ZoneDamage.Sum(), loaner.Pilot?.Id));
+        Assert.Equal(StockAirframes.Node(CoopPlanePool.StockAirframe), field[2].PlaneNode);
+
+        var before = gang.Planes.Select(p => (p.Build.Name, p.Sorties)).ToList();
+        var flown = new SortieResult
+        {
+            PrimaryMet = true,
+            Planes =
+            {
+                new PlaneReport { Plane = 0, Pilot = gang.Hands.Captain.Id, ZoneDamage = new[] { 0, 0, 0, 0 } },
+                new PlaneReport { Plane = 1, Pilot = pilot, ZoneDamage = new[] { 0, 0, 0, 0 } },
+                new PlaneReport { Plane = 2, Guest = 1, ZoneDamage = new[] { 0, 0, 0, 0 } },
+                new PlaneReport { Plane = loaner.Plane, Guest = 2, ZoneDamage = new[] { 9, 9, 9, 9 }, Crashed = true },
+            },
+        };
+
+        var result = gang.CompleteLegendsMission(met: true, flown: flown)!;
+
+        Assert.Empty(result.Flown!.Wrecked);
+        Assert.Equal(before.Select(b => b.Name), gang.Planes.Select(p => p.Build.Name));
+        Assert.Equal(before.Select(b => b.Sorties + 1), gang.Planes.Select(p => p.Sorties));
+        Assert.All(gang.Planes, p => Assert.True(p.CanFly));
     }
 
     // B14: the guests' spares ride after the gang's seats, and the authored wingman's seat stays the gang's. The guest's word
@@ -449,7 +488,7 @@ public class CareerLegendsTests
         var gang = Gang(CareerTunes.Quiet, planes: 3);
         gang.AdvanceDays(21);
         var solo = CareerSorties.LegendsOf(gang, 0, null, null, out _)!.Value;
-        var spares = CareerSorties.LegendsSpares(gang, solo, new[] { 2, 1 }, out _)!;
+        var spares = CareerSorties.LegendsSpares(gang, solo, new[] { 2, 1 }, null, out _)!;
         var roster = new[]
         {
             new NetSeat { SeatIndex = 0, PeerId = 1, FlownHere = true, PlaneNode = "player_warhawk" },

@@ -1019,6 +1019,11 @@ damage from the seat's place in the formation, and the wingman stays home: neith
 that AI, and the wingman draws no wage, injury or skill from the sortie. A guest's machine flies one
 seat.
 
+In a Legends act a guest takes no seat of the act: the host's launch settles a hangar spare for each
+guest, one the act seats nowhere, as the campaign's co-op settles its hangar. A guest left without
+one flies a loaner, the campaign co-op's stock Devastator, unworn, on slug and no rockets. The loaner
+never enters the hangar; its wear and loss are its lender's, so the sortie settles nothing on it.
+
 The host's launch spec is the sortie's whole input, so the host sends it to every guest before the
 flight opens, and each guest generates the same mission, ground placement, hulls and AI spawn order
 from it over its own install; nothing generated crosses the wire. The contract and its seed alone
