@@ -54,17 +54,19 @@ the seed changes. **Job** is what the gang is hired to do.
 
 **2. Briefing.** The text the captain reads before the sortie, as you write it.
 
-**3. Hostile flights.** Each row is one flight: militia, plane, count, wave and skill. A militia
+**3. Hostile flights.** Each line is one flight: its wave, count, plane, skill and patrol. Click it
+to open the flight's page, where its fields stand one a line under **Identity** (militia, plane,
+count, wave), **Pilots** (skill, ace) and **Patrol**; **< Orders** or Esc goes back. A militia
 only flies the planes it flies in the original game. Skill is a tier (Rookie, Regular, Veteran,
 Ace) or **Stats**, which shows nine ratings, each 0 to 9 or **own** (the airframe's own value).
 Tick **Ace** on a flight to make its lead plane the mission's named ace, and give the ace a name.
 The patrol pick sets what the flight flies before it engages: **ring** (a plane circles its wave's
-entry, or a later wave with no entry flies in and circles the centre, at the radius beside it, 800 m unless
+entry, or a later wave with no entry flies in and circles the centre, at its **Ring** radius, 800 m unless
 changed), **no patrol** (it flies at the
 action), or a world net by its chart label (**N1**, **N2**, ...). With the pick open, the net under the pointer is drawn on the chart in yellow, whether or not **Show nets** is on. A flight with a patrol shows **engage**
 (how close the gang must come to a plane, or to its patrol, before it attacks, 2000 m unless changed) and **leash**
 (how far from its patrol it chases before it turns back, 3000 m unless changed).
-**+ Flight** adds a row and **X** removes one.
+**+ Flight** adds a flight and **X** beside its line removes it.
 
 **4. Waves.** Wave 1 is in the air at the start. Waves 2 to 4 wait, and **Later waves join when**
 sets what brings each one in: a delay, a target destroyed, half the wave before down, or an alert.
