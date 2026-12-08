@@ -48,8 +48,8 @@ internal sealed class Opposition
     // The released reserve planes waiting for or rolling a strip's take-off run.
     private readonly List<TakeOffRun> _takeOffs = new();
 
-    // A scenario plane's patrol, engage range and leash (StepLeashes).
-    private readonly Dictionary<FlightController, (AiNet Patrol, float Engage, float Leash)> _leashes = new();
+    // Each leashed scenario plane's patrol, ranges and chase state (StepLeashes).
+    private readonly Dictionary<FlightController, Leash> _leashes = new();
 
     // Each recon net's middle, by its checkpoint (NetCentre).
     private readonly Dictionary<int, Vector3> _netCentres = new();
@@ -258,29 +258,45 @@ internal sealed class Opposition
         bool Low(FlightController a) => a.WorldPosition.Y <= (_director.Site.Ground?.Sample(a.WorldPosition.X, a.WorldPosition.Z)?.Height ?? 0f) + tunes.CheckpointCeiling;
     }
 
-    /// <summary>A scenario's leashed planes. An asleep plane wakes when it and a plane of <paramref name="gang"/> are both within its engage range
-    /// of its patrol. A woken plane past its leash falls asleep, and its patrol flies it home.</summary>
+    /// <summary>A scenario's leashed planes. An asleep plane wakes once a plane of <paramref name="gang"/> comes within its engage range of it.
+    /// It also wakes once one comes that close to its patrol while the plane is that close too. Woken past its leash, it is leashed to where it woke.
+    /// A woken plane past its leash falls asleep and its patrol flies it home, waking on the patrol rule alone until it is back.</summary>
     internal void StepLeashes(IReadOnlyList<FlightController> gang)
     {
-        foreach (var (plane, (patrol, engage, leash)) in _leashes)
+        foreach (var (plane, leash) in _leashes)
         {
             if (!plane.InPlay || plane.Pilot is not { } pilot)
             {
                 continue;
             }
 
-            float off = OffNet(patrol, plane.WorldPosition);
-            if (pilot.Tether == null && off > leash)
+            var at = plane.WorldPosition;
+            float off = OffNet(leash.Patrol, at);
+            leash.Homing &= off > leash.Engage;
+            if (pilot.Tether == null)
             {
-                pilot.Tether = (patrol.Nodes[0].Position, 0f);
-                Log.Info("core", $"career: {plane.Name} breaks off {off:0} m from its patrol after {_elapsed():0.0} s and flies back to it");
+                float gone = leash.Anchor is { } anchor ? Flat(at - anchor) : off;
+                if (gone > leash.Range)
+                {
+                    Log.Info("core", $"career: {plane.Name} breaks off {gone:0} m from {(leash.Anchor == null ? "its patrol" : "where it engaged")} after {_elapsed():0.0} s and flies back to its patrol");
+                    pilot.Tether = (leash.Patrol.Nodes[0].Position, 0f);
+                    (leash.Anchor, leash.Homing) = (null, true);
+                }
+
+                continue;
             }
-            else if (pilot.Tether != null && off <= engage && gang.FirstOrDefault(a => a.InPlay && OffNet(patrol, a.WorldPosition) <= engage) is { } spotter)
+
+            var spotter = gang.FirstOrDefault(a => a.InPlay && !leash.Homing && Flat(a.WorldPosition - at) <= leash.Engage)
+                ?? (off <= leash.Engage ? gang.FirstOrDefault(a => a.InPlay && OffNet(leash.Patrol, a.WorldPosition) <= leash.Engage) : null);
+            if (spotter != null)
             {
                 pilot.Tether = null;
-                Log.Info("core", $"career: {plane.Name} engages {spotter.Name} {OffNet(patrol, spotter.WorldPosition):0} m off its patrol after {_elapsed():0.0} s");
+                leash.Anchor = off > leash.Range ? at : null;
+                Log.Info("core", $"career: {plane.Name} engages {spotter.Name} {Flat(spotter.WorldPosition - at):0} m off, {off:0} m off its patrol, after {_elapsed():0.0} s");
             }
         }
+
+        static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
     }
 
     /// <summary>The raiders go for the defended hull as a Zeppelin vs Zeppelin bot does (<c>ZvzBotObjective</c>).
@@ -603,7 +619,7 @@ internal sealed class Opposition
 
         if (leashed)
         {
-            _leashes[ai] = (patrol!, flight.Engage, flight.Leash);
+            _leashes[ai] = new Leash(patrol!, flight.Engage, flight.Leash);
         }
 
         InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
@@ -853,6 +869,27 @@ internal sealed class Opposition
             _post(party.Key.Ally ? "ALLIED GANG INBOUND" : party.Key.Team == AimAssist.PlayerTeam ? "FRIENDLY FLIGHT INBOUND"
                 : party.Key.Team == MissionGenerator.ThirdTeam ? "RIVAL GANG INBOUND, HOSTILE TO ALL" : "BOUNTY HUNTERS INBOUND");
         }
+    }
+
+    // A leashed plane's patrol and ranges, and where it engaged past its leash, or whether it is flying home from a break-off.
+    private sealed class Leash
+    {
+        public Leash(AiNet patrol, float engage, float range)
+        {
+            Patrol = patrol;
+            Engage = engage;
+            Range = range;
+        }
+
+        public AiNet Patrol { get; }
+
+        public float Engage { get; }
+
+        public float Range { get; }
+
+        public Vector3? Anchor { get; set; }
+
+        public bool Homing { get; set; }
     }
 
     // One reserve plane's take-off run. It waits inert for its delay, then is activated on its slot and held on the run.

@@ -62,7 +62,7 @@ The patrol pick sets what the flight flies before it engages: **ring** (a wave 1
 spawn point, a later wave flies in and circles the centre, at the radius beside it, 800 m unless
 changed), **no patrol** (it flies at the
 action), or a world net by its chart label (**N1**, **N2**, ...). A flight with a patrol shows **engage**
-(how close the gang must come to its patrol before it attacks, 2000 m unless changed) and **leash**
+(how close the gang must come to a plane, or to its patrol, before it attacks, 2000 m unless changed) and **leash**
 (how far from its patrol it chases before it turns back, 3000 m unless changed).
 **+ Flight** adds a row and **X** removes one.
 

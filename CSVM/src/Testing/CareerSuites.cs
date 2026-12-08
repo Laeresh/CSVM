@@ -375,7 +375,8 @@ internal static class CareerSuites
 
     [Suite("career-scenario-leash",
         "a scenario's ringed wave 1 flight on C3 at the default engage range and leash. The gang held 2500 m off its ring leaves it asleep; 1500 m off "
-        + "wakes it. Dragged 3300 m off its ring with the gang beside it, it disengages and steers its ring, and 30 s on it has flown back inside its leash")]
+        + "wakes it. Dragged 3300 m off its ring with the gang beside it, it disengages and steers its ring, and 30 s on it has flown back inside its leash past the gang without waking. Met 4000 m out it engages "
+        + "where it is and breaks off 3000 m from that point")]
     internal static void CareerScenarioLeash(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
@@ -432,22 +433,48 @@ internal static class CareerSuites
             ctx.Check(pilot.Tether is { Radius: 0f } && pilot.Gunner?.Disengaged == true && pilot.SteeringPatrol,
                 $"3300 m off its ring with the gang beside it, it breaks off and steers its ring (tether {pilot.Tether?.Radius:0}, disengaged {pilot.Gunner?.Disengaged}, on its patrol {pilot.SteeringPatrol})");
 
+            // The gang stays where it broke off for 15 s, inside its engage range as it flies home, then parks far out.
             float left = Opposition.OffNet(ring, plane.WorldPosition);
             var parked = gang.Select(a => a.WorldPosition).ToList();
+            float nearest = float.MaxValue;
+            bool slept = true;
             for (int i = 0; i < 1800; i++)
             {
                 for (int g = 0; g < gang.Count; g++)
                 {
-                    gang[g].WarpTo(parked[g], 0f, 60f);
+                    gang[g].WarpTo(i < 900 ? parked[g] : parked[g] + new Vector3(3000f, 0f, 0f), 0f, 60f);
                 }
 
                 StepLive(session);
+                if (i < 900)
+                {
+                    nearest = Math.Min(nearest, new Vector2(plane.WorldPosition.X - parked[0].X, plane.WorldPosition.Z - parked[0].Z).Length());
+                    slept &= pilot.Tether is { Radius: 0f };
+                }
             }
 
             float now = Opposition.OffNet(ring, plane.WorldPosition);
             ctx.Note($"scenario leash: the flight flies back from {left:0} m to {now:0} m off its ring in 30 s");
+            ctx.Check(slept && nearest < flight.Engage, $"flying home it stays asleep for 15 s with the gang {nearest:0} m off it at the nearest");
             ctx.Check(now < flight.Leash - 1000f && pilot.Tether is { Radius: 0f },
-                $"30 s on it flies back from {left:0} m to {now:0} m off its ring, asleep, the gang still past its engage range");
+                $"30 s on it flies back from {left:0} m to {now:0} m off its ring, asleep, the gang 3000 m farther out");
+
+            // Met on its way in, past its leash: it engages where it is and is leashed to that point.
+            void Put(float metres)
+            {
+                var p = Off(metres, 1f);
+                plane.WarpTo(p with { Y = Ground(p) + 600f }, 90f, 60f);
+                career.Step(1f / 60f);
+            }
+
+            Put(4000f);
+            Hold(Off(5000f, 1f));
+            bool met = pilot.Tether == null;
+            Put(6500f);
+            bool held = pilot.Tether == null;
+            Put(7200f);
+            ctx.Check(met && held && pilot.Tether is { Radius: 0f },
+                $"met 1000 m off 4000 m out it engages, chases 6500 m out, and breaks off 3200 m from where it engaged (engaged {met}, at 6500 m {held}, tether {pilot.Tether?.Radius:0})");
         });
     }
 
