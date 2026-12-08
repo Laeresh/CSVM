@@ -2762,10 +2762,9 @@ Tables, logs and picture pairs: `Z:\CSVM\.scratchKeep\appalachia-brief\g20\` (`d
 
 **Open.**
 
-- **The map-edge row build (#592).** The map-edge window builds a row of edge cells on the main thread
-  when the camera crosses a 1,024 m cell: 14 ms over Appalachia and 45 ms over Plains, and main costs the
-  same over Plains. The Deck set's frames of 18 to 29 ms late on the route come from outside `_Process`
-  and are not attributed.
+- **The Deck set's late-route frames (#596).** The Deck set's frames of 18 to 29 ms late on the route come
+  from outside `_Process` and are not attributed. The map-edge window builds one whole cell a frame, so a
+  cell crossing is not among them.
 - **The Deck's budget.** Under Off the meadow (17.3 ms) and the town (17.0 ms) stay over 16.6 ms in the
   afternoon, and in the mist the crest, the meadow, the river, the town and the viaduct (16.8 to 19.1 ms).
 - **The coal towns' roads (#573).** A coal town across the river from every lane has no road: no road
