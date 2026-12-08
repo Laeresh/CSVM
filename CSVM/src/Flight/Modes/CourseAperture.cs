@@ -23,7 +23,7 @@ public sealed class CourseAperture
         Gate = gate;
         Rest = CourseMotion.Rest(gate);
         Vector3[] vertices;
-        if (gate.Kind == CourseGateKind.PylonGate)
+        if (!gate.IsRing)
         {
             float half = gate.Width / 2f;
             vertices = new[]

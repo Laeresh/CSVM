@@ -149,11 +149,22 @@ public static class GeneratedWorld
     public static Vector2 CentreOf(BiomeProfile profile) =>
         string.Equals(profile?.Chapter, "C3", StringComparison.OrdinalIgnoreCase) ? new Vector2(-8192f, -8192f) : Centre;
 
+    /// <summary>Reads a course folder named for a generated world, <c>&lt;biome&gt;[-coast]-&lt;seed&gt;</c> (a comma would need quoting
+    /// on every command line), any case. Null for a chapter's folder and anything else <see cref="Parse"/> refuses.</summary>
+    public static GeneratedStage? ParseCourseFolder(string folder)
+    {
+        int dash = folder.LastIndexOf('-');
+        return dash > 0 && int.TryParse(folder[(dash + 1)..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)
+            ? Parse($"{folder[..dash]},{folder[(dash + 1)..]}")
+            : null;
+    }
+
     /// <summary>Reads a <c>&lt;biome&gt;[-coast][,&lt;seed&gt;]</c> stage spec (the part after <c>generated:</c>), seed 1 when
     /// omitted, its biome found through <paramref name="named"/> (<see cref="BiomeProfile.Named"/>). Null for a biome with no
     /// profile, a coast its profile does not offer, or a seed that is not an integer.</summary>
     public static GeneratedStage? Parse(string spec, Func<string, BiomeProfile?>? named = null)
     {
+
         var parts = spec.Split(',', 2);
         string biome = parts[0].Trim();
         bool coast = biome.EndsWith(CoastSuffix, StringComparison.OrdinalIgnoreCase);

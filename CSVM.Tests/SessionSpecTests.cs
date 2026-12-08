@@ -203,6 +203,25 @@ public class SessionSpecTests
 
     /// <summary>`--course=` is a stunt run in its chapter's IA1 world, whatever chapter or mission
     /// was asked for, with the chapter read case-blind.</summary>
+    /// <summary>A course whose chapter folder names a generated world, <c>&lt;biome&gt;[-coast]-&lt;seed&gt;</c>, flies over
+    /// that world on its biome's borrowed chapter. The course lab edits it there too.</summary>
+    [Fact]
+    public void ACourseInAGeneratedWorldsFolderFliesOverThatWorld()
+    {
+        var s = S("--course=appalachia-7/Ridge_Run");
+        Assert.Null(s.Kind.CourseRefusal);
+        Assert.Equal(("APPALACHIA-7", "Ridge_Run"), s.Kind.Course);
+        Assert.Equal("appalachia", s.World.GeneratedBiome);
+        Assert.Equal(7, s.World.GeneratedSeed);
+        Assert.Equal(BiomeProfile.Named("appalachia")!.Chapter, s.World.Chapter);
+        Assert.Equal("IA1", s.World.Mission);
+
+        var edit = S("--freecam", "--course-edit=desert-coast-3");
+        Assert.Equal(("desert", 3, true), (edit.World.GeneratedBiome, edit.World.GeneratedSeed!.Value, edit.World.GeneratedCoast));
+        Assert.Null(GeneratedWorld.ParseCourseFolder("C2"));
+        Assert.Null(GeneratedWorld.ParseCourseFolder("tundra-3"));
+    }
+
     [Fact]
     public void CourseIsAStuntRunInItsChaptersInstantActionWorld()
     {

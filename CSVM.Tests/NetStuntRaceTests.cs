@@ -548,10 +548,9 @@ public sealed class NetStuntRaceTests
         Assert.Equal((0, CourseElement.LeftCoursePylon), (shown[1].Single().Gate, shown[1].Single().Element));
         Assert.Equal(2, shown[2].Count);
 
-        // A rim or balloon touch sends nothing.
+        // A rim touch sends nothing.
         int sent = f.Sessions.Sum(s => s.Sent);
         f.Links[2].Touched(2, Touch(1, CourseElement.RingRim, 0f), 12.0);
-        f.Links[2].Touched(2, Touch(1, CourseElement.Balloon, 0f), 12.0);
         Assert.Equal(sent, f.Sessions.Sum(s => s.Sent));
 
         // Nothing it carries reaches any race: no racer moved.
@@ -772,7 +771,7 @@ public sealed class NetStuntRaceTests
     }
 
     private static CourseTouch Touch(int gate, CourseElement element, float height) =>
-        new(gate, element, 0, Godot.Vector3.Zero, height, TimeAdded: true);
+        new(gate, element, Godot.Vector3.Zero, height, TimeAdded: true);
 
     // The host on seat 0 and two guests on seats 1 and 2, each machine's race holding all three.
     private static TouchRace TouchField(Func<double>? hostClock = null, Func<double>? guestClock = null, NetClockSlew? slew = null)
