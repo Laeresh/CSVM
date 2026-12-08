@@ -760,11 +760,8 @@ internal static class NetCoopCareerSuites
         var slot = InstantActionRuntime.WingmanSlotFor(wing - 1);
         bool near = host.Mooring.Trapeze != null;
         var start = host.Start.Position;
-        Vector3 SlotOff(FlightController lead)
-        {
-            var ahead = new Vector3(start.X - lead.WorldPosition.X, 0f, start.Z - lead.WorldPosition.Z).Normalized();
-            return lead.WorldPosition + (ahead.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut);
-        }
+        // Both fly level towards the start at the launch speed, so the slot keeps its offset off the drop.
+        Vector3 SlotOff(FlightController lead) => lead.WorldPosition + host.GuestSlot(wing) - host.Mooring.Trapeze!.GlobalPosition;
 
         var offStart = start + (host.Start.Forward.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut);
         var captain = hostEnd.Session.Rigs[0].Controller!;

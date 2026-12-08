@@ -105,6 +105,13 @@ internal static class CareerSuites
     // How far under a generated world's ground a placed object may read, metres: float slack on the mesh's own triangles.
     private const float GeneratedGroundTie = 0.5f;
 
+    // The sea's surface, y = 0 on every world (OceanMaskRaster.SeaLevelBand).
+    private const float SeaLevelY = 0f;
+
+    // How far over the ground or sea a co-op guest's slot stands at the least, past the airframe's bound radius. It leaves
+    // room for the first second's sink at the release, the suite's own margin.
+    private const float SlotOverGroundM = 30f;
+
     // The crew id of career-event-sorties' first deserter, past any fresh gang's.
     private const int DeserterCrew = 90;
 
@@ -1503,6 +1510,10 @@ internal static class CareerSuites
         + "its supply dumps stand our own crate models, never the world's building (#464), counted on the enemy team, marked "
         + "Supply Dump, and destroyed they meet the strike; "
         + "each world's sortie is the first seed near its mooring, and stands the Pandora alone at the mooring on the player's team; "
+        + "there, and on every generated sortie below, launched from a moored hull, every co-op guest seat's slot off the trapeze's drop "
+        + "stands below the hull's lowest live collision and over the ground or sea, touching no collider within "
+        + "the largest gang airframe's bound radius, apart from the other seats' slots and the captain's line out, and a guest in any gang "
+        + "airframe leaves it at the launch speed or more, above its stall speed; "
         + "each world's cargo raid (B11) builds its transport woken and shown on the enemy team with its escort about it; "
         + "each world's escort (B14) builds its client's hull woken and shown on the player's team, flying its record's route; "
         + "every sortie kind on a generated islands and desert world, a base defence at its port and on an overland trip among them, builds none of the borrowed chapter's own objects off its "
@@ -1537,6 +1548,7 @@ internal static class CareerSuites
             {
                 PlacesEveryTarget(c, s, career, captain);
                 c.Check(career.Mission.Zeppelin != null, $"{chapter} flies a sortie near its mooring (seed {seed}), so its zeppelin was checked");
+                GuestSlotsClear(c, s, career);
             }, OnWorld(chapter, job, seed), chapter);
             if (strikes && CareerSorties.ModelFor(chapter, MissionGenerator.FlakPrefab) == null)
             {
@@ -1564,6 +1576,7 @@ internal static class CareerSuites
 
         // Every sortie kind on a generated islands and desert world. Of the borrowed chapter's own objects only the hulls it flies
         // are built, and what it places stands on or above the ground.
+        int generatedMoorings = 0;
         foreach (var (biome, stage) in new[] { ("islands", 1591015971), ("desert", 1) })
         {
             string borrowed = BiomeProfile.Named(biome)!.Chapter;
@@ -1573,7 +1586,15 @@ internal static class CareerSuites
             foreach (var job in Enum.GetValues<JobType>().Where(j => j is not (JobType.Defence or JobType.AirRace)))
             {
                 var sortie = Job(job, WorldSeed, borrowed) with { Generated = new GeneratedStage(biome, stage, false) };
-                FlySortie(ctx, WorldSeed, (c, s, career, captain) => NothingBuried(c, s, career, captain, objects), Flying(sortie), borrowed);
+                FlySortie(ctx, WorldSeed, (c, s, career, captain) =>
+                {
+                    NothingBuried(c, s, career, captain, objects);
+                    if (career.Mooring.Trapeze != null)
+                    {
+                        generatedMoorings++;
+                        GuestSlotsClear(c, s, career);
+                    }
+                }, Flying(sortie), borrowed);
             }
 
             // A base defence flies a generated world at its port (an ambush, the gang's hull moored) and on an overland trip.
@@ -1584,6 +1605,7 @@ internal static class CareerSuites
             }
         }
 
+        ctx.Note($"{generatedMoorings} generated sortie(s) launch from a moored hull, their guest slots checked");
         OpenBriefings(ctx);
         foreach (var (file, fresh) in new[] { ("career_land_sites.json", CareerLandSites.Write(measured)), ("career_pickup_sites.json", CareerLandSites.WritePickups(pickups)) })
         {
@@ -2388,6 +2410,67 @@ internal static class CareerSuites
         {
             Stowed(ctx, session, host);
         }
+    }
+
+    // A co-op guest waits out the trapeze launch in its slot off the drop and joins there flying. Every guest seat's slot must
+    // touch nothing and stand clear of the ground. The physics space answers, and the hull's lowest point proves it holds the hull.
+    private static void GuestSlotsClear(TestContext ctx, GameSession session, CareerDirector career)
+    {
+        var world = session.Spec.World;
+        string place = world.GeneratedBiome is { } biome ? $"{biome} {career.Contract.Job}" : world.Chapter;
+        if (career.Mooring.Trapeze is not { } trapeze || career.GangHull == null
+            || session.WorldRuntime?.FindNodes(career.GangHull.Node).FirstOrDefault() is not { } hull
+            || CareerDirector.LowestCollision(hull, live: true) is not { } keel || CareerDirector.LowestCollision(hull, live: false) is not { } any)
+        {
+            ctx.Check(false, $"{place}'s mooring has a trapeze and a hull with collision");
+            return;
+        }
+
+        var planes = career.GangFlight.Gang.Select(g => g.Aircraft).ToList();
+        float radius = planes.Max(p => p.Body?.BoundRadius ?? 0f);
+        ctx.SyncPhysics();
+        var space = session.GetWorld3D().DirectSpaceState;
+        List<string> Touching(Vector3 at, float r) => space.IntersectShape(
+                new PhysicsShapeQueryParameters3D
+                {
+                    Shape = new SphereShape3D { Radius = r },
+                    Transform = new Transform3D(Basis.Identity, at),
+                    CollisionMask = CollisionLayers.World,
+                }, 8)
+            .Select(hit => hit["collider"].AsGodotObject() is Node body
+                ? $"{body.GetParent()?.Name}/{body.Name}{(hull.IsAncestorOf(body) ? " (hull)" : string.Empty)}" : "?")
+            .ToList();
+        static string Part((Vector3 At, CollisionShape3D Shape) low) =>
+            $"{low.Shape.GetParent()?.GetParent()?.Name}/{low.Shape.GetParent()?.Name} at {low.At.Y:0} m";
+
+        var control = Touching(keel.At, 1f);
+        ctx.Note($"{place}: the {hull.Name}'s lowest live collision is {Part(keel)}, its lowest of any shape {Part(any)}, the drop at {trapeze.GlobalPosition.Y:0} m");
+        ctx.Check(control.Any(t => t.EndsWith("(hull)", StringComparison.Ordinal)),
+            $"{place}: the physics space holds the {hull.Name}'s collision, its lowest live point ({Part(keel)}) touching {string.Join(", ", control)}");
+        var drop = trapeze.GlobalPosition;
+        var ahead = career.Ahead(drop);
+        var slots = Enumerable.Range(1, MissionGenerator.MaxWingmen).Select(career.GuestSlot).ToList();
+        for (int i = 0; i < slots.Count; i++)
+        {
+            var at = slots[i];
+            var touched = Touching(at, radius);
+            var off = at - drop;
+            float offLine = (off - (ahead * off.Dot(ahead))).Length();
+            float apart = slots.Where((_, j) => j != i).Min(other => other.DistanceTo(at));
+            var down = space.IntersectRay(PhysicsRayQueryParameters3D.Create(at, at + (Vector3.Down * 10000f), CollisionLayers.World));
+            float ground = Math.Max(down.Count > 0 ? down["position"].AsVector3().Y : float.NegativeInfinity, SeaLevelY);
+            float over = at.Y - ground;
+            var level = InstantActionRuntime.WingmanSlotFor(i);
+            var former = drop + (ahead.Rotated(Vector3.Up, Mathf.DegToRad(level.OffsetDeg)) * level.MetresOut);
+            string before = string.Join(", ", Touching(former, radius).DefaultIfEmpty("nothing"));
+            ctx.Note($"{place}: guest seat {i + 1}'s slot stands {drop.Y - at.Y:0} m under the drop and {over:0} m over the ground or sea; the slot level with the drop ahead of it touched {before}");
+            ctx.Check(touched.Count == 0 && at.Y < keel.At.Y - radius && offLine > 2f * radius && apart > 2f * radius && over > radius + SlotOverGroundM,
+                $"{place}: guest seat {i + 1}'s slot ({at.X:0},{at.Y:0},{at.Z:0}) stands {keel.At.Y - at.Y:0} m under the hull's lowest live collision and {over:0} m over the ground or sea, {offLine:0} m off the captain's line out and {apart:0} m from the next seat's, touching nothing within {radius:0.0} m ({string.Join(", ", touched)})");
+        }
+
+        var stall = planes.Where(p => p.Stats != null).Select(p => (p.Name, Stall: new FlightModel(p.Stats!).StallSpeed, Leaves: career.GuestSpeed(p))).ToList();
+        ctx.Check(stall.Count > 0 && stall.All(p => p.Leaves > p.Stall && p.Leaves >= career.Mooring.LaunchSpeed),
+            $"{place}: a guest in any gang airframe leaves its slot above its stall, at the launch speed {career.Mooring.LaunchSpeed:0.0} m/s or more ({string.Join(", ", stall.Select(p => $"{p.Name} {p.Leaves:0.0} over {p.Stall:0.0}"))})");
     }
 
     // The mooring mission's own resets leave the hull whole. Every gas bag shows its panels and hides
