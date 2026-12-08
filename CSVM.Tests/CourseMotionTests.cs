@@ -32,7 +32,7 @@ public class CourseMotionTests
         Assert.Equal(new Vector3(-20f, 0f, 0f), CourseGateShape.PylonBase(Pylons, 0));
         Assert.Equal(new Vector3(20f, 0f, 0f), CourseGateShape.PylonBase(Pylons, 1));
         var towers = Pylons with { Kind = CourseGateKind.TowerGate };
-        float inner = CourseGateShape.TowerBase(towers, 1).X - (0.5f * CourseGateShape.TowerBaseSide * towers.Width);
+        float inner = CourseGateShape.TowerBase(towers, 1).X - (0.5f * CourseGateShape.TowerBaseSide * towers.Height);
         Assert.Equal(-CourseGateShape.TowerBase(towers, 0).X, CourseGateShape.TowerBase(towers, 1).X);
         Assert.Equal(0.5f * towers.Width, inner, 4);
     }
