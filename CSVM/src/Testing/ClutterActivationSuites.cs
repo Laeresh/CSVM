@@ -197,7 +197,7 @@ internal static class ClutterActivationSuites
             report.AppendLine(CultureInfo.InvariantCulture, $"map edge, switched back on: {shownHidden} hidden");
             ctx.Same(0, shownHidden, $"the copies come back with their source stamps");
 
-            // A cell crossing builds the missing cells a few a frame, and settles on the window a fresh build makes.
+            // A cell crossing builds its whole cells one a frame, and settles on the window a fresh build makes.
             var moved = (Vector3[])focus.Clone();
             moved[0].X -= tileX;
             ext.Update(moved, 0);
@@ -211,7 +211,7 @@ internal static class ClutterActivationSuites
             var fresh = world.Session.Builder.CreateEdgeExtender(clutter)!;
             fresh.Update(moved);
             report.AppendLine(CultureInfo.InvariantCulture, $"map edge crossing: {first} cells the first frame, {ext.LiveCellCount} settled, {fresh.LiveCellCount} fresh");
-            ctx.Check(first > 0 && first <= MapEdgeExtender.MaxCellsPerFrame, $"a crossing builds at most {MapEdgeExtender.MaxCellsPerFrame} cells a frame ({first})");
+            ctx.Check(first > 0 && first <= MapEdgeExtender.MaxCellsPerFrame, $"a crossing builds at most {MapEdgeExtender.MaxCellsPerFrame} whole cells a frame ({first})");
             ctx.Same(fresh.LiveCellCount, ext.LiveCellCount, $"the spread build settles on the whole window");
             fresh.Free();
         }

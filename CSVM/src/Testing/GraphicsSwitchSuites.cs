@@ -1473,7 +1473,7 @@ internal static class GraphicsSwitchSuites
                 ctx.Check(on.Visible <= b.Visible, $"the visible clutter nodes are at most the bare build's ({on.Visible} against {b.Visible})");
                 ctx.Note($"C5 clutter: {b.Visible} visible nodes with no hull, {on.Visible} with hulls over {hulls.Count} kind(s) and {parts.Count} further mesh(es); {near.Count} near cells");
 
-                live.Session.EdgeExtender?.Update(live.Session.EdgeExtender.BeyondCorner);
+                live.Session.EdgeExtender?.Update(live.Session.EdgeExtender.BeyondCorner, int.MaxValue);
                 var (edgeBoxes, edgeOriginals, edgeParts) = EdgeCity(live, kinds);
                 ctx.Check(edgeOriginals == 0 && edgeParts == 0, $"the map edge copies draw {edgeBoxes} box(es), no original mesh of a building with a hull and no further mesh");
 
@@ -3852,7 +3852,7 @@ internal static class GraphicsSwitchSuites
     {
         if (rig.Session.EdgeExtender is not { } edge)
             return 0;
-        edge.Update(edge.BeyondCorner);
+        edge.Update(edge.BeyondCorner, int.MaxValue);
         int count = 0;
         Walk(edge, node =>
         {
@@ -4672,7 +4672,7 @@ internal static class GraphicsSwitchSuites
     {
         // The map edge's copies past the first corner, a window every reading of a session shares.
         // Built before the walk, so every reading's shader census meets the same nodes.
-        rig.Session.EdgeExtender?.Update(rig.Session.EdgeExtender.BeyondCorner);
+        rig.Session.EdgeExtender?.Update(rig.Session.EdgeExtender.BeyondCorner, int.MaxValue);
         var layers = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var shaders = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var puffs = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -4748,7 +4748,7 @@ internal static class GraphicsSwitchSuites
         float edgeMax = 0f;
         if (rig.Session.EdgeExtender is { } edge)
         {
-            edge.Update(edge.BeyondCorner);
+            edge.Update(edge.BeyondCorner, int.MaxValue);
             edgeMax = edge.ClutterRanges().DefaultIfEmpty(0f).Max();
         }
         return new CellReading(ranges.Count, ranges.Count(r => r > 0f), ranges.Count > 0 ? ranges.Max() : 0f, text, edgeMax);
@@ -4759,7 +4759,7 @@ internal static class GraphicsSwitchSuites
     // drawing an instance colour on the map and past its edge.
     private static DrawnReading DrawnStamps(Rig rig)
     {
-        rig.Session.EdgeExtender?.Update(rig.Session.EdgeExtender.BeyondCorner);
+        rig.Session.EdgeExtender?.Update(rig.Session.EdgeExtender.BeyondCorner, int.MaxValue);
         var stamps = new List<(float, float, float, float, float, float, float)>();
         int colored = 0, edgeColored = 0;
         Walk(rig.Session, node =>

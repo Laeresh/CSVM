@@ -17,8 +17,9 @@ namespace CSVM.Mech3;
 /// </summary>
 public sealed partial class MapEdgeExtender : Node3D
 {
-    /// <summary>The cells one frame builds once some stand, nearest first. About a millisecond each over Plains.</summary>
-    public const int MaxCellsPerFrame = 2;
+    /// <summary>The whole cells one frame builds of a crossing's row, nearest first. A ground-only cell is a few
+    /// meshes and does not count.</summary>
+    public const int MaxCellsPerFrame = 1;
 
     /// <summary>The tile-grid overlay's mix strength. Deliberately weaker than
     /// <c>ClassOverlay</c>'s 0.5: this overlay is read while flying, over terrain that must stay
@@ -111,9 +112,12 @@ public sealed partial class MapEdgeExtender : Node3D
     // every pane from one window). Empty until the first Update.
     private readonly List<(int, int)> _centerCells = new();
 
-    // The cells the last re-centre found missing, nearest first, and the next one to build.
-    private readonly List<(int D, (int, int) Cell, bool GroundOnly)> _pending = new();
+    // The cells the last re-center found missing, nearest first, and the next one to build.
+    private readonly List<(int Ring, (int, int) Cell, bool GroundOnly)> _pending = new();
     private int _next;
+
+    // An empty window (the first one, a dropped one) builds whole in one frame: it is a load, not a crossing.
+    private bool _whole = true;
 
     // The activation version the live copies last followed.
     private int _activationVersion;
@@ -375,8 +379,8 @@ public sealed partial class MapEdgeExtender : Node3D
     /// <summary>Re-centers the window on the focus points, one per player camera. Splitscreen
     /// serves every pane from this one window, so the wanted set is the union of their rings. A
     /// cell crossing frees the cells left behind and queues the missing ones, nearest first. Each
-    /// call builds at most <paramref name="budget"/> of them once some stand, and every one while
-    /// none do. Call once per frame.</summary>
+    /// call builds at most <paramref name="budget"/> whole cells of them, and a new or dropped
+    /// window builds at once. Call once per frame.</summary>
     public void Update(IReadOnlyList<Vector3> focuses, int budget = MaxCellsPerFrame)
     {
         if (focuses.Count == 0)
@@ -527,8 +531,7 @@ public sealed partial class MapEdgeExtender : Node3D
         foreach (var f in focuses)
             _centerCells.Add(CellOf(f));
 
-        // Each wanted cell with its ring distance from the nearest focus.
-        var wanted = new Dictionary<(int, int), int>();
+        var ringOf = new Dictionary<(int, int), int>();
         foreach (var (fx, fz) in _centerCells)
             for (int dx = -Rings; dx <= Rings; dx++)
                 for (int dz = -Rings; dz <= Rings; dz++)
@@ -538,35 +541,33 @@ public sealed partial class MapEdgeExtender : Node3D
                     if (c.Item1 >= 0 && c.Item1 < _cols && c.Item2 >= 0 && c.Item2 < _rows)
                         continue;
                     int d = Math.Max(Math.Abs(dx), Math.Abs(dz));
-                    if (!wanted.TryGetValue(c, out int had) || d < had)
-                        wanted[c] = d;
+                    if (!ringOf.TryGetValue(c, out int had) || d < had)
+                        ringOf[c] = d;
                 }
 
         List<(int, int)>? drop = null;
         foreach (var (cell, node) in _live)
-            if (!wanted.ContainsKey(cell))
-            {
-                node.QueueFree();
+            if (!ringOf.ContainsKey(cell))
                 (drop ??= new List<(int, int)>()).Add(cell);
-            }
         if (drop != null)
             foreach (var cell in drop)
-                Forget(cell);
+                Free(cell);
 
         // A ground-only cell a focus has come near is queued whole and replaced once that copy is built.
         _pending.Clear();
-        foreach (var (cell, d) in wanted)
+        foreach (var (cell, d) in ringOf)
         {
             bool groundOnly = d > ClutterRings;
             if (!_live.ContainsKey(cell) || (!groundOnly && _groundOnly.Contains(cell)))
                 _pending.Add((d, cell, groundOnly));
         }
-        _pending.Sort((a, b) => a.D != b.D ? a.D.CompareTo(b.D) : a.Cell.CompareTo(b.Cell));
+        _pending.Sort((a, b) => a.Ring != b.Ring ? a.Ring.CompareTo(b.Ring) : a.Cell.CompareTo(b.Cell));
         _next = 0;
+        // An empty first window counts as built, so its first crossing is spread too.
+        _whole &= _pending.Count > 0;
     }
 
-    // A whole window row costs about 45 ms over generated Plains, so a crossing spreads it over frames (#592).
-    // An empty window (the first one, a fold change) is built at once, as GroundCover does.
+    // One frame building a crossing's whole row is a visible hitch, so the row is spread over frames.
     private void BuildPending(int budget)
     {
         if (_next >= _pending.Count)
@@ -575,17 +576,15 @@ public sealed partial class MapEdgeExtender : Node3D
         // normal crossing's diff. Time it and say so rather than leaving the stutter unexplained:
         // a debug key that hitches is fine, a debug key that hitches for an unknown reason is not.
         long startedAt = _foldChanged ? Stopwatch.GetTimestamp() : 0L;
-        int take = _live.Count == 0 ? _pending.Count : Math.Min(_pending.Count, _next + budget);
-        int built = 0;
-        for (; _next < take; _next++)
+        bool all = _whole;
+        _whole = false;
+        int built = 0, spent = 0;
+        for (; _next < _pending.Count; _next++)
         {
             var (_, cell, groundOnly) = _pending[_next];
-            if (_live.Remove(cell, out var old))
-            {
-                RemoveChild(old);
-                old.QueueFree();
-                Forget(cell);
-            }
+            if (!groundOnly && !all && spent++ >= budget)
+                break;
+            Free(cell);
             var node = BuildCell(cell.Item1, cell.Item2, groundOnly);
             if (groundOnly)
                 _groundOnly.Add(cell);
@@ -603,10 +602,14 @@ public sealed partial class MapEdgeExtender : Node3D
         }
     }
 
-    // Clears a cell's bookkeeping once its node is freed.
-    private void Forget((int, int) cell)
+    // Frees a live cell's node, out of the tree at once, and its bookkeeping. No-op for a cell not live.
+    private void Free((int, int) cell)
     {
-        _live.Remove(cell);
+        if (_live.Remove(cell, out var node))
+        {
+            RemoveChild(node);
+            node.QueueFree();
+        }
         _copies.Remove(cell);
         _draws.Remove(cell);
         _groundOnly.Remove(cell);
@@ -646,6 +649,7 @@ public sealed partial class MapEdgeExtender : Node3D
         _centerCells.Clear();
         _pending.Clear();
         _next = 0;
+        _whole = true;
     }
 
     // Builds each live cell's copies of the kinds with a Rich variant again, in the variant now
