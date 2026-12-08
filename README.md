@@ -165,6 +165,19 @@ Playing CSVM still requires your own legally-owned copy of
 Crimson Skies. This is an unofficial fan project and is not affiliated
 with, endorsed by, or sponsored by Microsoft or Zipper Interactive.
 
+## Credits
+
+- **Air race gate models**: the zeppelin ring and the chequered tower gate are by
+  unknown.skymaster (Discord: @unknown.skymaster). The sources are in
+  `CSVM/data/race_gate_models/source/`.
+- **PromptFont** by Yukari "Shinmera" Hafner
+  ([github.com/Shinmera/promptfont](https://github.com/Shinmera/promptfont)) draws the
+  controller button pictures.
+- **Poly Haven** ([polyhaven.com](https://polyhaven.com)) supplies the CC0 photo materials in
+  the coal-town, set-piece and farm models (`CSVM/data/appalachia_models/MATERIALS.md`).
+- The libraries a release bundles, with their licences, are listed in
+  [`packaging/LICENSE-thirdparty.txt`](packaging/LICENSE-thirdparty.txt).
+
 ## Legal
 
 This is an unofficial fan project, **not affiliated with, endorsed by, or sponsored by
