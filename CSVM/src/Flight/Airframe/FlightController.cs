@@ -2830,7 +2830,7 @@ public partial class FlightController : Node3D
             Self = this,
         };
         var dir = AimAssist.FireDirection(ref slots[mi], scan, _aimCandidates, planeBasis, now,
-            _model.Stats.StickyBulletInaccuracy, _aimRng, out var found, Targeting.LeadingAimAssist);
+            _model.Stats.StickyBulletInaccuracy, _aimRng, out var found, Targeting.AimAssistLevel);
         if (found.Found && !_aimLoggedFirst)
         {
             _aimLoggedFirst = true; // verification breadcrumb: the assist found something, once

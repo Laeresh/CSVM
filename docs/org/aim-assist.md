@@ -339,17 +339,21 @@ original computes the sight from the airframe's forward axis and the weapon's `V
 rounds leave along the assist's smoothed per-muzzle line inside a 1° scatter. The two disagree by
 design, and the assist is meant to be felt, not seen.
 
-## Remake-only aiming options
+## Aiming options
 
-Two switches on the Game Options page, both off by default, so a fresh install plays the decoded
-assist above. Each is saved in `options.json`, has a flag, and is ignored from the file under `--det`.
+Two rows on the Game Options page, at Original and off by default, so a fresh install plays the
+decoded assist above. Each is saved in `options.json`, has a flag, and is ignored from the file under `--det`.
 
-### The leading option
+### The aim assist level
 
-`--leading-assist`, the **Leading Aim** box (`leadingAimAssist`). The scan, the cone gate and the
-target choice are the original's. The round leaves along **this shot's own** intercept, then the
-shipped scatter. The slot is still written, so turning the option off mid-flight resumes the decoded
-line. Off, the round leaves along the slot's smoothed direction. Each barrel holds its own slot, and a
+`--aim-assist=`, the **Aim Assist** dropdown (`aimAssist`): Off, Original or Strong, Original by
+default. Original is the decoded assist above. At Strong the scan, the cone gate and the target
+choice are the original's, and the round leaves along **this shot's own** intercept, then the
+shipped scatter. The slot is still written, so a switch back to Original mid-flight resumes the
+decoded line. At Off nothing is scanned and the slot is left alone: the round leaves along the plane's
+nose, step 1's "no target found" answer, then the shipped scatter. An options file from before the
+level holds the Leading Aim box `leadingAimAssist` instead, read as Strong when checked and Original
+when not. At Original the round leaves along the slot's smoothed direction. Each barrel holds its own slot, and a
 slot is rescanned only when its barrel fires. Against a crossing target the gun line then trails by
 about one fire interval of the barrel pair plus the catch-up, which `gun-hit-rate` measures. Nothing
 new goes on the wire: the fired direction already does.

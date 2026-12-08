@@ -441,6 +441,12 @@ Whether a Capture the Flag pane marks the flags and bases that matter beside its
 `--flag-marks=`, the saved `flagMarks` word, the `hud.flagMarks` key, then `on`. It has no live-apply hook: the HUD
 reads `Drawn` every frame. The GAME OPTIONS page shows it as the Flag Markers checkbox under Keep Camera Zoom.
 
+## src/Utils/AimAssistSetting.cs
+The gun aim assist level, `AimAssistLevel` Off, Original or Strong, and its words `off`, `original` and `strong`.
+It is no registered word setting: the level reaches each human seat through the spec (`--aim-assist=`, then the
+saved `aimAssist` word, which `--det` ignores, then `original`) and a pause apply. The GAME OPTIONS page shows it as
+the Aim Assist dropdown. What each level fires is `Flight/Weapons/AimAssist.FireDirection`.
+
 ## src/Utils/ReduceFlashingSetting.cs
 The Reduce Flashing accessibility option: `off` or `on`, in both graphics modes. It resolves as `FlagMarksSetting` does:
 `--reduce-flashing=`, the saved `reduceFlashing` word, the `accessibility.reduceFlashing` key, then `off`. It has no live-apply

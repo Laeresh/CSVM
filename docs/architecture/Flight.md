@@ -100,7 +100,7 @@ the pilot's `TargetSelection` (`Selection`; aircraft, surface vehicles, fused or
 `Objectives` feeds a session binds), the attacker queue's death prune, `InitialTarget`
 (`--target=`, spent once on the first non-empty pool), then, only while `InPlay`, the eleven
 targeting rows (`RowDown`), the pad's tap/hold splitter (`SplitterDown`) and the spyglass toggle.
-It also holds the seat's two remake-only aim options, `LeadingAimAssist` and `LeadMarker`.
+It also holds the seat's aim options, the `AimAssistLevel` its rounds fire with and the remake-only `LeadMarker`.
 `TargetingFrame` is what it reads off the aircraft each frame. `FlightController` owns one as
 `Targeting`. Decode: [../org/targeting.md](../org/targeting.md). Read `TargetSelection.cs` next.
 

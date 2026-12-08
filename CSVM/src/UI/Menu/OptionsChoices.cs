@@ -57,8 +57,9 @@ public sealed class OptionsChoices
     /// <summary>The haptics setting, null while never set, which the consumer reads as on.</summary>
     public bool? Rumble { get; set; }
 
-    /// <summary>The leading aim assist, null while never set, which reads as off.</summary>
-    public bool? LeadingAimAssist { get; set; }
+    /// <summary>The <see cref="AimAssistSetting.Words"/> word, null while never set, which reads as
+    /// original.</summary>
+    public string? AimAssist { get; set; }
 
     /// <summary>The lead marker, null while never set, which reads as off.</summary>
     public bool? LeadMarker { get; set; }
@@ -172,9 +173,6 @@ public sealed class OptionsChoices
     /// <summary>The rumble as a switch reads it: on until set off, as the original ships it.</summary>
     public bool RumbleOn => Rumble != false;
 
-    /// <summary>The leading aim assist as a switch reads it: on only once set on.</summary>
-    public bool LeadingAimAssistOn => LeadingAimAssist == true;
-
     /// <summary>The lead marker as a switch reads it: on only once set on.</summary>
     public bool LeadMarkerOn => LeadMarker == true;
 
@@ -221,7 +219,7 @@ public sealed class OptionsChoices
         Rumble = saved?.Rumble;
         DefaultView = saved?.DefaultView;
         AutoHeadTurn = saved?.AutoHeadTurn;
-        LeadingAimAssist = saved?.LeadingAimAssist;
+        AimAssist = saved?.AimAssist;
         LeadMarker = saved?.LeadMarker;
         ThrottlePlate = saved?.ThrottlePlate;
         HudMode = saved?.HudMode;
@@ -264,7 +262,7 @@ public sealed class OptionsChoices
         new(Graphics, DifficultyTiers.Word(Difficulty), MonitorIndex, Resolution, DisplayMode, VSync,
             AudioMaster, AudioMusic, AudioEffects, AudioVoice,
             NearestAfterKill, Rumble, DefaultView, AutoHeadTurn, Words.Copy(), VrMode, VrRenderScale, VrVignette,
-            LeadingAimAssist, LeadMarker, ModFolder, ThrottlePlate, KeepCameraZoom, HudMode,
+            AimAssist, LeadMarker, ModFolder, ThrottlePlate, KeepCameraZoom, HudMode,
             SoundMode, HitConfirm, HudLayout, Subtitles);
 
     /// <summary>The words <paramref name="setting"/> offers under the other staged choices.</summary>

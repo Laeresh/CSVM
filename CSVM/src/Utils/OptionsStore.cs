@@ -171,9 +171,9 @@ public sealed class OptionsDef
     /// key deciding: the row exposes the existing key rather than replacing its default.</summary>
     public bool? AutoHeadTurn { get; set; }
 
-    /// <summary>Whether each gun round leaves along its own shot's intercept
-    /// (<c>SeatTargeting.LeadingAimAssist</c>). Null is never set, which reads as off.</summary>
-    public bool? LeadingAimAssist { get; set; }
+    /// <summary>The gun aim assist level, one of <see cref="AimAssistSetting.Words"/>
+    /// (<c>SeatTargeting.AimAssistLevel</c>). Null is never set, which reads as original.</summary>
+    public string? AimAssist { get; set; }
 
     /// <summary>Whether the targeting HUD marks the tracked hostile's intercept point
     /// (<c>TargetHud</c>'s lead marker). Null is never set, which reads as off.</summary>
@@ -417,7 +417,7 @@ public sealed class OptionsStore
             WriteFlag(w, "rumble", def.Rumble);
             Write(w, "defaultView", def.DefaultView);
             WriteFlag(w, "autoHeadTurn", def.AutoHeadTurn);
-            WriteFlag(w, "leadingAimAssist", def.LeadingAimAssist);
+            Write(w, "aimAssist", def.AimAssist);
             WriteFlag(w, "leadMarker", def.LeadMarker);
             WriteFlag(w, "throttlePlate", def.ThrottlePlate);
             Write(w, "hudMode", def.HudMode);
@@ -517,7 +517,9 @@ public sealed class OptionsStore
                 Rumble = ReadFlag(root, "rumble"),
                 DefaultView = Read(root, "defaultView", ValidDefaultViews),
                 AutoHeadTurn = ReadFlag(root, "autoHeadTurn"),
-                LeadingAimAssist = ReadFlag(root, "leadingAimAssist"),
+                // A file from before the level reads its Leading Aim box: checked is Strong, unchecked Original.
+                AimAssist = ReadShaped(root, "aimAssist", AimAssistSetting.IsWord)
+                    ?? ReadFlag(root, "leadingAimAssist") switch { true => "strong", false => AimAssistSetting.Default, null => null },
                 LeadMarker = ReadFlag(root, "leadMarker"),
                 ThrottlePlate = ReadFlag(root, "throttlePlate"),
                 HudMode = ReadShaped(root, "hudMode", HudModeSetting.Lookup.IsWord),

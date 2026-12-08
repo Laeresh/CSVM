@@ -9,6 +9,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Roster;
 using CSVM.Spec;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Testing;
@@ -51,7 +52,7 @@ internal static class GunHitRateSuites
         "the player_pfighter's stock gun groups, fired through the human trigger, FireControl and the " +
         "aim assist at a straight-flying AI player_fury dead astern at 150/300/500 m and 25 degrees off " +
         "at 300 m; every astern burst lands at least half the hit fraction the shipped scatter cone allows " +
-        "with the leading option off or on, the original's lagging line trails the crossing target, and the " +
+        "with the Strong level off or on, the original's lagging line trails the crossing target, and the " +
         "leading option lands near its expectation there; the snap and boresight controls are reported, and " +
         "the hit hulls are compared against the drawn meshes")]
     internal static void GunHitRate(TestContext ctx)
@@ -185,7 +186,7 @@ internal static class GunHitRateSuites
                     var s = tpos + sc.Range * new Vector3(Mathf.Sin(off), 0f, Mathf.Cos(off));
                     shooter.Weapons.SelectGunGroup(gi);
                     shooter.IsHumanPiloted = sc.Assist;
-                    shooter.Targeting.LeadingAimAssist = sc.Lead;
+                    shooter.Targeting.AimAssistLevel = sc.Lead ? AimAssistLevel.Strong : AimAssistLevel.Original;
                     // The snap control takes the catch-up lag out: one tick reaches the scan's answer.
                     stats.StickyBulletCatchupRate = sc.Snap ? 1f / StepDt : shippedCatchup;
                     float drift = 0f;
@@ -250,7 +251,7 @@ internal static class GunHitRateSuites
             var pipFrom = tpos + 300f * new Vector3(Mathf.Sin(Mathf.DegToRad(25f)), 0f, Mathf.Cos(Mathf.DegToRad(25f)));
             shooter.Weapons.SelectGunGroup(0);
             shooter.IsHumanPiloted = false;
-            shooter.Targeting.LeadingAimAssist = false;
+            shooter.Targeting.AimAssistLevel = AimAssistLevel.Original;
             stats.StickyBulletCatchupRate = shippedCatchup;
             liveDamage = false;
             float PipperShots(bool worldPoint)
@@ -316,7 +317,7 @@ internal static class GunHitRateSuites
             ctx.Check(rayGap < PipperRayGapDeg,
                 $"…and the same intercept in the shooter's frame lies on the marker's muzzle ray, so the two differ only by the camera's parallax ({rayGap:0.000} deg)");
             shooter.IsHumanPiloted = true;
-            shooter.Targeting.LeadingAimAssist = false;
+            shooter.Targeting.AimAssistLevel = AimAssistLevel.Original;
 
             CompareHulls(ctx, planesGamez, textures, TargetPlane);
             CompareHulls(ctx, planesGamez, textures, ShooterPlane);
@@ -373,7 +374,7 @@ internal static class GunHitRateSuites
 
     // The verdicts on the plain and the leading bursts; the controls are reported only. Astern, both
     // land at least half the scatter-only fraction and the option barely moves it. Crossing, the
-    // faithful line trails the target, and the leading option reaches near the expectation.
+    // faithful line trails the target, and the Strong level reaches near the expectation.
     private static void CheckScenario(TestContext ctx, string name, bool crossing, bool plain, bool lead,
         float measured, float expected, Dictionary<(int, float), float> faithful, (int, float) key)
     {
@@ -388,7 +389,7 @@ internal static class GunHitRateSuites
             if (lead && faithful.TryGetValue(key, out float before))
             {
                 ctx.Check(Mathf.Abs(measured - before) <= AsternSlack,
-                    $"{name}: the leading option leaves astern fire where it was, {measured:0.000} against {before:0.000} (slack {AsternSlack:0.00})");
+                    $"{name}: the Strong level leaves astern fire where it was, {measured:0.000} against {before:0.000} (slack {AsternSlack:0.00})");
             }
 
             return;
@@ -397,7 +398,7 @@ internal static class GunHitRateSuites
         if (lead)
         {
             ctx.Check(measured >= expected * LeadShare,
-                $"{name}: the leading option lands {measured:0.000}, at least {LeadShare:0.0} of the scatter-only {expected:0.000}");
+                $"{name}: the Strong level lands {measured:0.000}, at least {LeadShare:0.0} of the scatter-only {expected:0.000}");
         }
         else
         {

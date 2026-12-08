@@ -351,7 +351,7 @@ internal sealed class HumanFlightAdapter
             Shake = new PlaneShake(_aircraft.Shakes),
         });
         // The two gun aids, read on a human seat alone: a bot's rounds take its gunner's lead.
-        controller.Targeting.LeadingAimAssist = _policy.LeadingAimAssist;
+        controller.Targeting.AimAssistLevel = _policy.AimAssistLevel;
         controller.Targeting.LeadMarker = _policy.LeadMarker;
         onCreated(controller);
 

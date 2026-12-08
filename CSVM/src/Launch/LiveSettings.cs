@@ -164,7 +164,7 @@ internal sealed class LiveSettings
         options.Rumble = applied.Rumble;
         options.DefaultView = applied.DefaultView;
         options.AutoHeadTurn = applied.AutoHeadTurn;
-        options.LeadingAimAssist = applied.LeadingAimAssist;
+        options.AimAssist = applied.AimAssist;
         options.LeadMarker = applied.LeadMarker;
         options.ThrottlePlate = applied.ThrottlePlate;
         options.HudMode = applied.HudMode;

@@ -41,8 +41,8 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     /// <summary>The page's controller-rumble checkbox.</summary>
     public const string RumbleKey = "RUMBLE";
 
-    /// <summary>The page's leading aim assist checkbox, a remake-only row.</summary>
-    public const string LeadingAimAssistKey = "LEADINGASSIST";
+    /// <summary>The page's Aim Assist dropdown, a remake-only row.</summary>
+    public const string AimAssistKey = "AIMASSIST";
 
     /// <summary>The page's lead marker checkbox, a remake-only row.</summary>
     public const string LeadMarkerKey = "LEADMARKER";
@@ -192,11 +192,10 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
             OriginalRowKind.Radio, _ => SwitchWords,
             c => c.RumbleOn ? 1 : 0,
             (c, i) => c.Rumble = i == 1),
-        new(LeadingAimAssistKey, "Leading Aim",
-            _ => "Fire each round on the lead, not the original's lagging gun line.",
-            OriginalRowKind.Radio, _ => SwitchWords,
-            c => c.LeadingAimAssistOn ? 1 : 0,
-            (c, i) => c.LeadingAimAssist = i == 1),
+        new(AimAssistKey, "Aim Assist", _ => string.Empty,
+            OriginalRowKind.Dropdown, _ => CSVM.Utils.AimAssistSetting.Labels,
+            c => DisplaySettingRows.WordIndex(CSVM.Utils.AimAssistSetting.Words, c.AimAssist, CSVM.Utils.AimAssistSetting.Default),
+            (c, i) => c.AimAssist = CSVM.Utils.AimAssistSetting.Words[Math.Clamp(i, 0, CSVM.Utils.AimAssistSetting.Words.Count - 1)]),
         new(LeadMarkerKey, "Lead Marker",
             _ => "Mark where to aim to hit the tracked enemy.",
             OriginalRowKind.Radio, _ => SwitchWords,
@@ -309,8 +308,8 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     /// saved and no row has been touched, which leaves the config key deciding.</summary>
     public bool? AutoHeadTurnChoice => _choices.AutoHeadTurn;
 
-    /// <summary>The leading aim assist the page would apply, null while never set.</summary>
-    public bool? LeadingAimAssistChoice => _choices.LeadingAimAssist;
+    /// <summary>The aim assist word the page would apply, null while never set.</summary>
+    public string? AimAssistChoice => _choices.AimAssist;
 
     /// <summary>The lead marker the page would apply, null while never set.</summary>
     public bool? LeadMarkerChoice => _choices.LeadMarker;

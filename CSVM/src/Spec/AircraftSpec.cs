@@ -5,6 +5,7 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Spec;
@@ -134,19 +135,18 @@ public sealed record AircraftSpec
     /// source.</summary>
     public bool NearestAfterKill { get; private set; }
 
-    /// <summary><c>--leading-assist</c>, or the saved switch
-    /// (<see cref="SessionSpec.WithSavedLeadingAimAssist"/>). Every human seat fires along this
-    /// shot's own intercept, not the original's lagging slot
-    /// (<see cref="Flight.Weapons.SeatTargeting.LeadingAimAssist"/>). Off by default.</summary>
-    public bool LeadingAimAssist { get; private set; }
+    /// <summary><c>--aim-assist=</c>, or the saved word (<see cref="SessionSpec.WithSavedAimAssist"/>):
+    /// the gun aim assist every human seat fires with
+    /// (<see cref="Flight.Weapons.SeatTargeting.AimAssistLevel"/>). Original by default.</summary>
+    public AimAssistLevel AimAssistLevel { get; private set; }
 
     /// <summary><c>--lead-marker</c>, or the saved switch (<see cref="SessionSpec.WithSavedLeadMarker"/>):
     /// every human pane marks the tracked hostile's intercept point (<see cref="Flight.Hud.TargetHud"/>).
     /// Off by default.</summary>
     public bool LeadMarker { get; private set; }
 
-    /// <summary>True when <c>--leading-assist</c> was given, which outranks the saved value.</summary>
-    public bool LeadingAimAssistExplicit { get; private set; }
+    /// <summary>True when <c>--aim-assist=</c> named a level, which outranks the saved value.</summary>
+    public bool AimAssistExplicit { get; private set; }
 
     /// <summary>True when <c>--lead-marker</c> was given, which outranks the saved value.</summary>
     public bool LeadMarkerExplicit { get; private set; }
@@ -309,8 +309,8 @@ public sealed record AircraftSpec
     /// <summary>A copy with <see cref="NearestAfterKill"/> set to <paramref name="on"/>.</summary>
     internal AircraftSpec WithNearestAfterKill(bool on) => this with { NearestAfterKill = on };
 
-    /// <summary>A copy with <see cref="LeadingAimAssist"/> set to <paramref name="on"/>.</summary>
-    internal AircraftSpec WithLeadingAimAssist(bool on) => this with { LeadingAimAssist = on };
+    /// <summary>A copy with <see cref="AimAssistLevel"/> set to <paramref name="level"/>.</summary>
+    internal AircraftSpec WithAimAssistLevel(AimAssistLevel level) => this with { AimAssistLevel = level };
 
     /// <summary>A copy with <see cref="LeadMarker"/> set to <paramref name="on"/>.</summary>
     internal AircraftSpec WithLeadMarker(bool on) => this with { LeadMarker = on };
@@ -430,7 +430,16 @@ public sealed record AircraftSpec
         else if (arg == "--hud-text") { HudText = true; }
         else if (arg == "--fire") { AutoFire = true; }
         else if (arg == "--headlight") { HeadlightOn = true; }
-        else if (arg == "--leading-assist") { LeadingAimAssist = LeadingAimAssistExplicit = true; }
+        // An unknown word keeps the default, the rule --difficulty= follows.
+        else if (arg.StartsWith("--aim-assist="))
+        {
+            string word = arg["--aim-assist=".Length..].Trim().ToLowerInvariant();
+            if (AimAssistSetting.IsWord(word))
+            {
+                AimAssistLevel = AimAssistSetting.LevelOf(word);
+                AimAssistExplicit = true;
+            }
+        }
         else if (arg == "--lead-marker") { LeadMarker = LeadMarkerExplicit = true; }
         else if (arg == "--throttle-plate") { ThrottlePlate = ThrottlePlateExplicit = true; }
         else if (arg == "--fire-rockets") { AutoFireRockets = true; }

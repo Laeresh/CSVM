@@ -109,12 +109,19 @@ public class OriginalOptionsTests
         StepX(host, 1);
         Assert.True(host.Module.GameOptions.RumbleChoice);
 
-        // The two remake-only gun aids, each off while nothing is saved.
+        // The aim assist, Original while nothing is saved, Off before it and Strong after it.
         Down(host);
-        Assert.Equal(OriginalGameOptionsPage.LeadingAimAssistKey, host.FocusedKey);
-        Assert.Null(host.Module.GameOptions.LeadingAimAssistChoice);
-        Accept(host);
-        Assert.True(host.Module.GameOptions.LeadingAimAssistChoice);
+        Assert.Equal(OriginalGameOptionsPage.AimAssistKey, host.FocusedKey);
+        Assert.Null(host.Module.GameOptions.AimAssistChoice);
+        Assert.Equal("Original", Row(host, OriginalGameOptionsPage.AimAssistKey).Label);
+        StepX(host, -1);
+        Assert.Equal("off", host.Module.GameOptions.AimAssistChoice);
+        StepX(host, 1);
+        StepX(host, 1);
+        Assert.Equal("strong", host.Module.GameOptions.AimAssistChoice);
+        Assert.Equal("Strong", Row(host, OriginalGameOptionsPage.AimAssistKey).Label);
+
+        // The lead marker, off while nothing is saved.
         Down(host);
         Assert.Equal(OriginalGameOptionsPage.LeadMarkerKey, host.FocusedKey);
         Accept(host);
@@ -189,7 +196,7 @@ public class OriginalOptionsTests
         Down(host);
         Assert.Equal(OriginalGameOptionsPage.AcceptKey, host.FocusedKey);
         var exit = Assert.IsType<OptionsApplyExit>(Accept(host));
-        Assert.True(exit.LeadingAimAssist);
+        Assert.Equal("strong", exit.AimAssist);
         Assert.True(exit.LeadMarker);
         Assert.True(exit.ThrottlePlate);
         Assert.Equal("minimal", exit.HudMode);
@@ -292,7 +299,11 @@ public class OriginalOptionsTests
         StepX(host, 1);
         Assert.False(host.Module.GameOptions.RumbleChoice);
 
-        Down(host);
+        while (host.FocusedKey != OriginalGameOptionsPage.AcceptKey)
+        {
+            Down(host);
+        }
+
         MoveX(host, 1);
         Assert.Equal(OriginalGameOptionsPage.CancelKey, host.FocusedKey);
         Assert.Null(Accept(host));
@@ -1100,7 +1111,7 @@ public class OriginalOptionsTests
             {
                 OriginalGameOptionsPage.DifficultyKey, OriginalGameOptionsPage.DefaultViewKey, OriginalGameOptionsPage.AutoHeadTurnKey,
                 OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.RumbleKey,
-                OriginalGameOptionsPage.LeadingAimAssistKey, OriginalGameOptionsPage.LeadMarkerKey,
+                OriginalGameOptionsPage.AimAssistKey, OriginalGameOptionsPage.LeadMarkerKey,
                 OriginalGameOptionsPage.ThrottlePlateKey, OriginalGameOptionsPage.HudModeKey,
                 OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.SpyglassScaleKey,
                 OriginalGameOptionsPage.BracketScaleKey,
@@ -1217,7 +1228,7 @@ public class OriginalOptionsTests
                 && l.X == 340f && l.Y == 470f && l.Width == descWidth);
         // Four titles, four descriptions and the page's own tab title. Rumble and the two gun aids wait below.
         Assert.Equal(9, board.Lines.Count(l => l.Row < 0));
-        Assert.DoesNotContain(board.Lines, l => l.Text is "Rumble" or "Leading Aim" or "Lead Marker");
+        Assert.DoesNotContain(board.Lines, l => l.Text is "Rumble" or "Aim Assist" or "Lead Marker");
         // The scroll column's two arrows on the window's right edge, the up one dead at the top.
         Assert.False(Row(host, OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.UpSuffix).Enabled);
         Assert.True(Row(host, OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.DownSuffix).Enabled);
@@ -1764,7 +1775,7 @@ public class OriginalOptionsTests
                 OriginalGameOptionsPage.DifficultyKey, OriginalGameOptionsPage.DefaultViewKey,
                 OriginalGameOptionsPage.AutoHeadTurnKey,
                 OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.RumbleKey,
-                OriginalGameOptionsPage.LeadingAimAssistKey, OriginalGameOptionsPage.LeadMarkerKey,
+                OriginalGameOptionsPage.AimAssistKey, OriginalGameOptionsPage.LeadMarkerKey,
                 OriginalGameOptionsPage.ThrottlePlateKey, OriginalGameOptionsPage.HudModeKey,
                 OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.SpyglassScaleKey,
                 OriginalGameOptionsPage.BracketScaleKey,

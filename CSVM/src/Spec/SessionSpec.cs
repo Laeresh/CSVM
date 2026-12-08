@@ -678,17 +678,17 @@ public sealed record SessionSpec
     public SessionSpec WithSavedAutoHeadTurn(bool? saved) =>
         Det || saved is not { } on ? this : this with { Placement = Placement.WithAutoHeadTurn(on) };
 
-    /// <summary>The saved leading aim assist folded in, on <see cref="WithSavedDifficulty"/>'s rules:
-    /// <c>--leading-assist</c> beats the saved value, and a <c>--det</c> run reads no saved option.</summary>
-    public SessionSpec WithSavedLeadingAimAssist(bool? saved) =>
-        Aircraft.LeadingAimAssistExplicit || Det || saved is not { } on ? this : this with { Aircraft = Aircraft.WithLeadingAimAssist(on) };
+    /// <summary>The saved aim assist word folded in, on <see cref="WithSavedDifficulty"/>'s rules:
+    /// <c>--aim-assist=</c> beats the saved value, and a <c>--det</c> run reads no saved option.</summary>
+    public SessionSpec WithSavedAimAssist(string? saved) =>
+        Aircraft.AimAssistExplicit || Det || saved == null ? this : this with { Aircraft = Aircraft.WithAimAssistLevel(AimAssistSetting.LevelOf(saved)) };
 
-    /// <summary>The saved lead marker folded in, on <see cref="WithSavedLeadingAimAssist"/>'s rules with
+    /// <summary>The saved lead marker folded in, on <see cref="WithSavedAimAssist"/>'s rules with
     /// <c>--lead-marker</c> as the flag.</summary>
     public SessionSpec WithSavedLeadMarker(bool? saved) =>
         Aircraft.LeadMarkerExplicit || Det || saved is not { } on ? this : this with { Aircraft = Aircraft.WithLeadMarker(on) };
 
-    /// <summary>The saved throttle plate folded in, on <see cref="WithSavedLeadingAimAssist"/>'s rules
+    /// <summary>The saved throttle plate folded in, on <see cref="WithSavedAimAssist"/>'s rules
     /// with <c>--throttle-plate</c> as the flag. A <c>--det</c> run, and so every golden, draws none.</summary>
     public SessionSpec WithSavedThrottlePlate(bool? saved) =>
         Aircraft.ThrottlePlateExplicit || Det || saved is not { } on ? this : this with { Aircraft = Aircraft.WithThrottlePlate(on) };

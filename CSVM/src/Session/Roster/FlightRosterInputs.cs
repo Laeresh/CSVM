@@ -11,6 +11,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.World;
 using CSVM.Spec;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Session.Roster;
@@ -58,8 +59,8 @@ internal sealed class FlightRosterPolicy
     /// leaves the <c>headLook.autohead</c> config key deciding.</summary>
     public bool? AutoHeadTurn { get; init; }
 
-    /// <summary>The leading aim assist (<see cref="SeatTargeting.LeadingAimAssist"/>), off by default.</summary>
-    public bool LeadingAimAssist { get; init; }
+    /// <summary>The gun aim assist level (<see cref="SeatTargeting.AimAssistLevel"/>), Original by default.</summary>
+    public AimAssistLevel AimAssistLevel { get; init; }
 
     /// <summary>The lead marker (<see cref="SeatTargeting.LeadMarker"/>), off by default.</summary>
     public bool LeadMarker { get; init; }
@@ -136,7 +137,7 @@ internal sealed class FlightRosterPolicy
         Difficulty = spec.Aircraft.Difficulty,
         NearestAfterKill = spec.Aircraft.NearestAfterKill,
         AutoHeadTurn = spec.Placement.AutoHeadTurn,
-        LeadingAimAssist = spec.Aircraft.LeadingAimAssist,
+        AimAssistLevel = spec.Aircraft.AimAssistLevel,
         LeadMarker = spec.Aircraft.LeadMarker,
         ThrottlePlate = spec.Aircraft.ThrottlePlate,
         AutoFire = spec.Aircraft.AutoFire,

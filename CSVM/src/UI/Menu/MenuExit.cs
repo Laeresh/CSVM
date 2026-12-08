@@ -62,7 +62,7 @@ public sealed record OptionsApplyExit(
     bool? VrMode,
     string? VrRenderScale,
     string? VrVignette,
-    bool? LeadingAimAssist = null,
+    string? AimAssist = null,
     bool? LeadMarker = null,
     string? ModFolder = null,
     bool? ThrottlePlate = null,

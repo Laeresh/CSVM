@@ -280,7 +280,7 @@ internal static class CombatSuites
         + "selection the shipped dist_factor 0.0 produces, and a real fused round in a live pool "
         + "outranking the aircraft behind it; plus B5's 1° launch scatter (flat in the polar "
         + "angle, not over the solid angle) and the fire call's asymmetric step order, which "
-        + "fires the SMOOTHED line while the scan updates the target")]
+        + "fires the SMOOTHED line while the scan updates the target; Strong fires the scan winner and Off the plane's nose")]
     internal static void AimAssistSuite(TestContext ctx)
     {
         AimAssistCatchup(ctx);
@@ -772,7 +772,7 @@ internal static class CombatSuites
             Self = null,
         };
 
-        var fired = AimAssist.FireDirection(ref slots[0], scan, set, basis, now: 12.5, cone, rng, out var found);
+        var fired = AimAssist.FireDirection(ref slots[0], scan, set, basis, now: 12.5, cone, rng, out var found, AimAssistLevel.Original);
         ctx.Check(found.Found, $"aim-assist fire: the scan found the off-axis target");
         var expectedFired = (basis * smoothedLocal).Normalized();
         ctx.Check(fired.AngleTo(expectedFired) <= cone + 1e-5f,
@@ -784,6 +784,19 @@ internal static class CombatSuites
             $"aim-assist fire: the winner is stored as the slot's plane-LOCAL target, ready for the next frame's catch-up");
         ctx.Check(slots[0].LastUpdate == 12.5,
             $"aim-assist fire: the shot restamps the slot, which is what makes the forget timer run from the last SHOT");
+
+        // The two remake-only levels on the same geometry and the same lagging slot. Strong fires this
+        // shot's own scan winner. Off fires the plane's nose and runs no scan, so the slot stands as it was.
+        var strongSlot = new GunAimSlot { Active = true, Smoothed = smoothedLocal, Target = AimAssist.LocalForward, LastUpdate = 0.0 };
+        var strong = AimAssist.FireDirection(ref strongSlot, scan, set, basis, now: 12.5, cone, rng, out found, AimAssistLevel.Strong);
+        ctx.Check(found.Found && strong.AngleTo(offAxis) <= cone + 1e-5f && strong.AngleTo(expectedFired) > cone,
+            $"aim-assist fire: Strong fires this shot's scan winner ({Mathf.RadToDeg(strong.AngleTo(offAxis)):0.000}° off it), not the smoothed line");
+        var offSlot = new GunAimSlot { Active = true, Smoothed = smoothedLocal, Target = AimAssist.LocalForward, LastUpdate = 0.0 };
+        var off = AimAssist.FireDirection(ref offSlot, scan, set, basis, now: 12.5, cone, rng, out found, AimAssistLevel.Off);
+        ctx.Check(!found.Found && off.AngleTo(nose) <= cone + 1e-5f && off.AngleTo(offAxis) > cone && off.AngleTo(expectedFired) > cone,
+            $"aim-assist fire: Off fires the plane's nose ({Mathf.RadToDeg(off.AngleTo(nose)):0.000}° off it, inside the scatter), neither the target nor the smoothed line");
+        ctx.Check(offSlot.Target == AimAssist.LocalForward && offSlot.LastUpdate == 0.0,
+            $"aim-assist fire: Off scans nothing, so the slot keeps its target and stamp");
 
         // No candidate at all: the target unwinds to the plane's own forward (local forward), which
         // is the engine's "no target found" seed, and the fired direction is unchanged.

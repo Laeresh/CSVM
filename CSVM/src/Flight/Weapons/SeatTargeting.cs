@@ -86,10 +86,9 @@ public sealed class SeatTargeting
     /// the property the marker, Track Target's camera and any later AI-order consumer read.</summary>
     public TargetSelection? Selection { get; set; }
 
-    /// <summary>The remake-only leading aim assist: each gun round leaves along this shot's own
-    /// intercept, then the shipped scatter (<see cref="AimAssist.FireDirection"/>). Off is the
-    /// original's lagging slot. Read per shot, so a pause apply takes effect on the next round.</summary>
-    public bool LeadingAimAssist { get; set; }
+    /// <summary>The gun aim assist level each round is fired with (<see cref="AimAssist.FireDirection"/>),
+    /// Original until set. Read per shot, so a pause apply takes effect on the next round.</summary>
+    public AimAssistLevel AimAssistLevel { get; set; }
 
     /// <summary>The remake-only lead marker: this pane's <see cref="TargetHud"/> marks the tracked
     /// hostile's intercept for the selected gun group. Read per frame.</summary>

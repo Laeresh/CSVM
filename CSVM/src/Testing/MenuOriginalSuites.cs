@@ -745,9 +745,9 @@ internal static class MenuOriginalSuites
         // A walk off the window's last row scrolls Rumble, then the gun aids under it, into view.
         Press(host, seat, Down);
         Press(host, seat, Down);
-        bool leadingShown = shell.Rows.FirstOrDefault(r => r.Key == OriginalGameOptionsPage.LeadingAimAssistKey) is { Visible: true };
-        ctx.Check(shell.FocusedKey == OriginalGameOptionsPage.LeadingAimAssistKey && leadingShown && shell.Options.GameOptions.Top == 2,
-            $"the walk off Next Target scrolls the window a row at a time onto Leading Aim ({shell.FocusedKey}, shown {leadingShown}, top {shell.Options.GameOptions.Top})");
+        bool assistShown = shell.Rows.FirstOrDefault(r => r.Key == OriginalGameOptionsPage.AimAssistKey) is { Visible: true };
+        ctx.Check(shell.FocusedKey == OriginalGameOptionsPage.AimAssistKey && assistShown && shell.Options.GameOptions.Top == 2,
+            $"the walk off Next Target scrolls the window a row at a time onto Aim Assist ({shell.FocusedKey}, shown {assistShown}, top {shell.Options.GameOptions.Top})");
         WalkTo(host, seat, shell, OriginalGameOptionsPage.CancelKey);
         Press(host, seat, Accept);
         ctx.Check(shell.Screen == OriginalScreen.Options
