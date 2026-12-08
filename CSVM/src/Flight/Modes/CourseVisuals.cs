@@ -26,8 +26,13 @@ public sealed partial class CourseVisuals : Node3D
 
     private const float StartLengthM = 6f;
 
-    // A tower's chequer square as a fraction of the gate's width, TUNE: four across a tower's base.
-    private const float CheckerShare = 0.1f;
+    // A tower's chequer square as a fraction of the gate's height, TUNE: four across a tower's base.
+    private const float CheckerShare = CourseGateShape.TowerBaseSide / 4f;
+
+    // The hull's fabric: gores round it, and the spacing of its frames in the model's units (the opening is 1), TUNE.
+    private const float HullGores = 16f;
+
+    private const float HullFrame = 0.2f;
 
     // How much of a propeller disc the dither drops, so it reads as a blur of blades, TUNE.
     private const float PropFade = 0.6f;
@@ -68,6 +73,8 @@ public sealed partial class CourseVisuals : Node3D
         uniform vec3 tilt_pivot = vec3(0.0);
         uniform float fade = 0.0;
         uniform float checker_m = 0.0;
+        uniform float gores = 0.0;
+        uniform float frame_m = 1.0;
 
         #include "res://shaders/csky_atmosphere.gdshaderinc"
         #include "res://shaders/csky_srgb.gdshaderinc"
@@ -116,7 +123,20 @@ public sealed partial class CourseVisuals : Node3D
                 vec2 q = a.y > max(a.x, a.z) ? v_local.xz : (a.x > a.z ? v_local.zy : v_local.xy);
                 band = mod(floor(q.x / checker_m) + floor(q.y / checker_m), 2.0) > 0.5;
             }
-            vec3 lit = clamp((band ? band_srgb : base_srgb) * v_lit * (FRONT_FACING ? 1.0 : 0.5), 0.0, 1.0);
+            vec3 colour = band ? band_srgb : base_srgb;
+            if (gores > 0.0) {
+                // Doped fabric as the game's zeppelin skins draw it: gores round the hull's x axis, frames across it.
+                // Each panel puffs between its seams and sits a shade off its neighbours.
+                float g = (atan(v_normal.z, v_normal.y) / TAU + 0.5) * gores;
+                float f = v_local.x / frame_m;
+                float across = abs(fract(g) - 0.5) * 2.0;
+                float along = abs(fract(f) - 0.5) * 2.0;
+                float panel = fract(sin(dot(vec2(floor(g), floor(f)), vec2(12.9898, 78.233))) * 43758.5453);
+                float shade = (1.0 - 0.12 * across * across) * (1.0 - 0.08 * along * along) * (0.95 + 0.07 * panel);
+                shade *= 1.0 - 0.12 * smoothstep(0.92, 0.99, max(across, along));
+                colour *= shade;
+            }
+            vec3 lit = clamp(colour * v_lit * (FRONT_FACING ? 1.0 : 0.5), 0.0, 1.0);
             vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
             ALBEDO = mix(csky_srgb_to_linear(lit), csky_fog_color_at(CAMERA_POSITION_WORLD),
                 csky_fog_amount(fog_world, CAMERA_POSITION_WORLD));
@@ -187,6 +207,8 @@ public sealed partial class CourseVisuals : Node3D
             ["props"] = Material(Prop, Prop, 0f, byAngle: false, 1f, 0f),
         };
         zep["props"].SetShaderParameter("fade", PropFade);
+        zep["hull"].SetShaderParameter("gores", HullGores);
+        zep["hull"].SetShaderParameter("frame_m", HullFrame);
         foreach (var gate in course.Gates)
         {
             var node = new Node3D { Name = $"gate_{gate.Id}" };
@@ -225,14 +247,14 @@ public sealed partial class CourseVisuals : Node3D
     /// Each is a square base, a shaft tapering from a ledge on it and a wider cap (<see cref="CourseGateShape"/>).</summary>
     public static ArrayMesh TowerMesh(CourseGate gate)
     {
-        float w = gate.Width, h = gate.Height;
+        float h = gate.Height;
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         for (int side = 0; side < 2; side++)
         {
             var at = CourseGateShape.TowerBase(gate, side);
-            float baseHalf = 0.5f * CourseGateShape.TowerBaseSide * w, footHalf = 0.5f * CourseGateShape.TowerShaftFootSide * w;
-            float topHalf = 0.5f * CourseGateShape.TowerShaftTopSide * w, capHalf = 0.5f * CourseGateShape.TowerCapSide * w;
+            float baseHalf = 0.5f * CourseGateShape.TowerBaseSide * h, footHalf = 0.5f * CourseGateShape.TowerShaftFootSide * h;
+            float topHalf = 0.5f * CourseGateShape.TowerShaftTopSide * h, capHalf = 0.5f * CourseGateShape.TowerCapSide * h;
             float baseTop = CourseGateShape.TowerBaseTop * h, shaftTop = CourseGateShape.TowerShaftTop * h;
             Cap(st, at, 0f, baseHalf, 0f, down: true);
             Walls(st, at, 0f, baseHalf, baseTop, baseHalf);
@@ -506,7 +528,7 @@ public sealed partial class CourseVisuals : Node3D
     {
         var mesh = TowerMesh(gate);
         var material = Material(Red, White, 0f, byAngle: false, 1f, 0f);
-        material.SetShaderParameter("checker_m", CheckerShare * gate.Width);
+        material.SetShaderParameter("checker_m", CheckerShare * gate.Height);
         node.AddChild(new MeshInstance3D
         {
             Name = "towers",
