@@ -264,6 +264,9 @@ public sealed class CareerDirector
     /// fit go for its buildings, lost when <see cref="CareerSorties.SiteLost"/> holds (B19).</summary>
     public bool GroundDefence => Contract.Job == JobType.GroundDefence;
 
+    /// <summary>Whether this sortie keeps a client's train running to the end of its run: raiders on its cars, lost with its locomotive.</summary>
+    public bool TrainDefence => Contract.Job == JobType.TrainDefence;
+
     /// <summary>Whether this sortie is a smuggling run (B12): its route flown under a ceiling inside <see cref="SmuggleClock"/>.</summary>
     public bool Smuggling => Contract.Job == JobType.Smuggling;
 
@@ -347,6 +350,9 @@ public sealed class CareerDirector
 
     // The jobs that build a client's hull and are lost with it.
     private bool Guarding => ClientDefence || Escort;
+
+    // The HUD's line for a defended client lost.
+    private string LostLine => GroundDefence ? "THE SITE IS LOST" : TrainDefence ? "THE TRAIN IS LOST" : "THE ZEPPELIN IS LOST";
 
     /// <summary>The director for a career launch, or null outside one. A catalogue or spec that
     /// cannot be built warns and flies without a sortie, as a failed <c>--ia=</c> load does. The
@@ -747,7 +753,7 @@ public sealed class CareerDirector
     {
         _projectiles = projectiles;
         Mooring.Begin(world);
-        if (GroundDefence && projectiles != null && world != null)
+        if ((GroundDefence || TrainDefence) && projectiles != null && world != null)
         {
             Site.GateSiteFire(projectiles, world);
         }
@@ -933,7 +939,7 @@ public sealed class CareerDirector
 
         GangFlight.StepOrders();
         GangFlight.StepTraitor();
-        if (Raid)
+        if (Raid || TrainDefence)
         {
             Opposition.StepRaiders(GangFlight.Flying);
         }
@@ -1009,6 +1015,14 @@ public sealed class CareerDirector
         if (Guarding && ClientHull != null && Site.Zeppelins?.IsDead(ClientHull.Node) == true)
         {
             Log.Info("core", $"career: the client's {ClientHull.Node} falls after {_elapsed:0.0} s, the {CareerBriefing.Title(Contract.Job).ToLowerInvariant()} is lost");
+            Finish(captainDown: false, hullLost: true);
+            return;
+        }
+
+        // A train defence is lost with its locomotive, or with no train to defend; one that has arrived is won whatever falls after.
+        if (TrainDefence && (Site.TrainState is not { } train || train().Stopped))
+        {
+            Log.Info("core", $"career: {(Site.TrainState == null ? "no client train runs" : "the client's locomotive is destroyed")} after {_elapsed:0.0} s, the train defence is lost");
             Finish(captainDown: false, hullLost: true);
             return;
         }
@@ -1274,7 +1288,7 @@ public sealed class CareerDirector
         }
 
         Ending = new SortieEnding(primary, met, captainDown, quit, _elapsed, result);
-        Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? GroundDefence ? ", the defended site is lost" : ", the defended zeppelin is lost" : "")}{(Site.Zeppelins != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
+        Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? GroundDefence ? ", the defended site is lost" : TrainDefence ? ", the defended train is lost" : ", the defended zeppelin is lost" : "")}{(Site.Zeppelins != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
         foreach (var report in result.Planes)
         {
             Log.Info("core", $"career: result plane {report.Plane}: armour lost {string.Join("/", report.ZoneDamage)}, parts hit {report.PartsHit}, {(report.Crashed ? (report.Bailed ? "crashed, bailed" : "crashed") : report.Withdrawn ? "withdrew" : "came home")}{(report.Injury is { } hurt ? $", rolled {hurt}" : "")}, {report.Kills} kill(s), rounds {Stock(report.RoundsFired, l => $".{(l.Calibre + 3) * 10} {l.Kind}")}, rockets {Stock(report.RocketsFired, id => id)}");
@@ -1293,7 +1307,7 @@ public sealed class CareerDirector
             }
         }
 
-        Post(primary ? "MISSION COMPLETED" : hullLost ? (GroundDefence ? "THE SITE IS LOST" : "THE ZEPPELIN IS LOST") : "MISSION FAILED");
+        Post(primary ? "MISSION COMPLETED" : hullLost ? LostLine : "MISSION FAILED");
         foreach (var (bonus, i) in bonusesMet)
         {
             Log.Info("core", $"career: bonus met: {CareerBriefing.Bonus(bonus)} ({(i < Mission.RevealedBonuses ? "revealed" : "hidden")})");
@@ -1606,7 +1620,7 @@ public sealed class CareerDirector
             }
         }
 
-        Post(primary ? "MISSION COMPLETED" : hullLost ? (GroundDefence ? "THE SITE IS LOST" : "THE ZEPPELIN IS LOST") : "MISSION FAILED");
+        Post(primary ? "MISSION COMPLETED" : hullLost ? LostLine : "MISSION FAILED");
         Log.Info("core", $"career: the host's sortie is over after {elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}");
     }
 

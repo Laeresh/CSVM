@@ -132,12 +132,13 @@ public static class CareerSorties
 
     /// <summary>Whether a board on <paramref name="chapter"/> offers <paramref name="job"/>. A strike and a ground
     /// defence need a model for every target prefab. A recon, a smuggling run and a rescue need the ground candidates, which <see cref="Generate"/> keeps
-    /// only on such a world. An air race needs a shipped course. A base defence and an exhibition, only ever a unique contract, are never offered.
-    /// Every other job flies on every world, whose <c>IA1</c> authors <c>multiplayer1zep</c>.</summary>
+    /// only on such a world. An air race needs a shipped course, a train defence a biome with a train world that borrows the chapter.
+    /// A base defence and an exhibition, only ever a unique contract, are never offered. Every other job flies on every world.</summary>
     public static bool CanFly(string chapter, JobType job) => job switch
     {
         JobType.Strike or JobType.GroundDefence or JobType.Recon or JobType.Smuggling or JobType.Rescue => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
         JobType.AirRace => RaceCourses.ContainsKey(chapter),
+        JobType.TrainDefence => TrainWorlds.Rows.Any(r => string.Equals(BiomeProfile.Named(r.Biome)?.Chapter, chapter, StringComparison.OrdinalIgnoreCase)),
         JobType.Defence or JobType.Exhibition => false,
         _ => true,
     };

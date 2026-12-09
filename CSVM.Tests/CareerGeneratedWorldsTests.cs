@@ -79,7 +79,7 @@ public class CareerGeneratedWorldsTests
             {
                 Assert.True(o.Id > 0);
                 Assert.Equal(IslandChapter, o.Chapter);
-                Assert.Equal(Waimea.StageFor(o.Seed, CareerTunes.Default), o.Generated);
+                Assert.Equal(ContractBoard.WorldOf(Waimea, o.Job, o.Seed, CareerTunes.Default), o.Generated);
                 Assert.InRange(o.Threat, CareerTunes.Default.ThreatFloorOf(CareerRegion.Hawaii), 5);
             });
         }
@@ -121,7 +121,7 @@ public class CareerGeneratedWorldsTests
             {
                 Assert.True(o.Id > 0);
                 Assert.Equal(PlainsChapter, o.Chapter);
-                Assert.Equal(Amarillo.StageFor(o.Seed, CareerTunes.Default), o.Generated);
+                Assert.Equal(ContractBoard.WorldOf(Amarillo, o.Job, o.Seed, CareerTunes.Default), o.Generated);
                 Assert.InRange(o.Threat, CareerTunes.Default.ThreatFloorOf(CareerRegion.Colorado), 5);
             });
         }
@@ -139,7 +139,7 @@ public class CareerGeneratedWorldsTests
         {
             board.Refresh(7919, day, CareerTunes.Default);
             Assert.All(board.Offers.SkipWhile(o => o.Id > 0), o => Assert.True(o.Id < 0));
-            Assert.All(board.Offers, o => Assert.Equal(o.Id < 0 ? Amarillo.StageFor(o.Seed, CareerTunes.Default) : null, o.Generated));
+            Assert.All(board.Offers, o => Assert.Equal(o.Id < 0 ? ContractBoard.WorldOf(Amarillo, o.Job, o.Seed, CareerTunes.Default) : null, o.Generated));
             plains += board.Offers.Count(o => o.Id < 0);
         }
 
@@ -180,7 +180,7 @@ public class CareerGeneratedWorldsTests
             {
                 Assert.True(o.Id > 0);
                 Assert.Equal(AppalachiaChapter, o.Chapter);
-                Assert.Equal(Bluefield.StageFor(o.Seed, CareerTunes.Default), o.Generated);
+                Assert.Equal(ContractBoard.WorldOf(Bluefield, o.Job, o.Seed, CareerTunes.Default), o.Generated);
                 Assert.InRange(o.Threat, CareerTunes.Default.ThreatFloorOf(CareerRegion.Manhattan), 5);
             });
         }
@@ -199,7 +199,7 @@ public class CareerGeneratedWorldsTests
         {
             board.Refresh(7919, day, CareerTunes.Default);
             Assert.All(board.Offers.SkipWhile(o => o.Id > 0), o => Assert.True(o.Id < 0));
-            Assert.All(board.Offers, o => Assert.Equal(o.Id < 0 ? Bluefield.StageFor(o.Seed, CareerTunes.Default) : null, o.Generated));
+            Assert.All(board.Offers, o => Assert.Equal(o.Id < 0 ? ContractBoard.WorldOf(Bluefield, o.Job, o.Seed, CareerTunes.Default) : null, o.Generated));
             ridges += board.Offers.Count(o => o.Id < 0);
         }
 
@@ -219,7 +219,7 @@ public class CareerGeneratedWorldsTests
                 board.Refresh(seed * 7919, day, CareerTunes.Default);
                 Assert.True(board.Offers.Count(o => o.Id < 0) <= ContractBoard.MaxNeighbourOffers);
                 Assert.All(board.Offers.SkipWhile(o => o.Id > 0), o => Assert.True(o.Id < 0));
-                Assert.All(board.Offers, o => Assert.Equal(o.Id < 0 ? Waimea.StageFor(o.Seed, CareerTunes.Default) : null, o.Generated));
+                Assert.All(board.Offers, o => Assert.Equal(o.Id < 0 ? ContractBoard.WorldOf(Waimea, o.Job, o.Seed, CareerTunes.Default) : null, o.Generated));
                 shown += board.Offers.Count;
                 islands += board.Offers.Count(o => o.Id < 0);
             }
@@ -255,7 +255,7 @@ public class CareerGeneratedWorldsTests
             {
                 Assert.True(o.Id > 0);
                 Assert.Equal(DesertChapter, o.Chapter);
-                Assert.Equal(Barstow.StageFor(o.Seed, CareerTunes.Default), o.Generated);
+                Assert.Equal(ContractBoard.WorldOf(Barstow, o.Job, o.Seed, CareerTunes.Default), o.Generated);
             });
         }
 

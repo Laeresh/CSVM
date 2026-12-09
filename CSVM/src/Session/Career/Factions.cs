@@ -48,7 +48,7 @@ public sealed class Factions
     /// <summary>The jobs whose target a rival nation can be: its patrols, airfields, zeppelins and the raiders on a client.</summary>
     public static readonly IReadOnlyList<JobType> RivalJobs = new[]
     {
-        JobType.Patrol, JobType.Strike, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.ClientDefence, JobType.GroundDefence,
+        JobType.Patrol, JobType.Strike, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.ClientDefence, JobType.GroundDefence, JobType.TrainDefence,
     };
 
     private const int EmployerDraw = 0;
@@ -179,7 +179,7 @@ public sealed class Factions
         bool Home(Faction f) => contract.Employer == EmployerKind.Pirate && homeGangs?.Contains(f.Id) == true;
         var employer = pool[Weighted(dice, EmployerDraw, pool.Select(f => f.Id == owner ? Math.Max(1, tunes.HomeNationWeight) : Home(f) ? Math.Max(1, tunes.HomeGangWeight) : 1).ToList())];
         var enemies = employer.Enemies.Where(id => id != employer.Id).Select(Of).OfType<Faction>().ToList();
-        if (contract.Job is JobType.ClientDefence or JobType.Escort or JobType.GroundDefence
+        if (contract.Job is JobType.ClientDefence or JobType.Escort or JobType.GroundDefence or JobType.TrainDefence
             && enemies.Where(f => f.Kind == FactionKind.PirateGang).ToList() is { Count: > 0 } raiders)
         {
             enemies = raiders;

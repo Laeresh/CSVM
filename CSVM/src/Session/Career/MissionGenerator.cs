@@ -220,6 +220,7 @@ public static class MissionGenerator
             JobType.Smuggling => Smuggling(contract, catalogue, wingmen, tunes, draw),
             JobType.AirRace => null,
             JobType.Rescue => Rescue(contract, catalogue, wingmen, tunes, draw),
+            JobType.TrainDefence => TrainDefence(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
         }) is { } spec ? Cleared((scenario != null ? ScenarioMission.Fly(spec, scenario, tunes, catalogue) : UniqueContracts.Fly(spec, contract, tunes, catalogue)) with { Event = contract.Event, Preset = contract.Preset, Scenario = scenario ?? UniqueContracts.ScenarioOf(contract) }) : null;
 
@@ -306,7 +307,7 @@ public static class MissionGenerator
     }
 
     /// <summary>Whether <paramref name="job"/> flies <see cref="Raid"/>: raiders flying in on a centre the gang defends.</summary>
-    public static bool IsRaid(JobType job) => job is JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence or JobType.Rescue;
+    public static bool IsRaid(JobType job) => job is JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence or JobType.Rescue or JobType.TrainDefence;
 
     /// <summary><paramref name="spec"/> with the studio's camera plane (B16) in <see cref="MissionSpec.ThirdParties"/>: a
     /// <see cref="CareerTunes.CameraPlaneAirframe"/> on the gang's team from the start. It waits 300 m behind the flight's start, <paramref name="aside"/> metres aside.</summary>
@@ -1089,6 +1090,19 @@ public static class MissionGenerator
         var spot = site.Position with { Y = Mathf.Max(site.Position.Y, tunes.MinStartAltitude) };
         var objectives = new[] { new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: 0), new MissionObjective(ObjectiveKind.PickUp, true) };
         return Raid(contract, spot, wingmen, tunes, draw) with { Waypoints = new[] { spot }, Objectives = objectives, Pickup = site };
+    }
+
+    // A raid's two waves on the client's train, at the start of its run on the contract's seed (SiteCatalogue.Train). Its arrival is the
+    // one primary; the waves are no objective. Null where the world's rail gives no run.
+    private static MissionSpec? TrainDefence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        if (catalogue.Train?.Invoke(contract.Seed) is not { } run)
+        {
+            return null;
+        }
+
+        var spot = run.Start with { Y = Mathf.Max(run.Start.Y, tunes.MinStartAltitude) };
+        return Raid(contract, spot, wingmen, tunes, draw) with { Train = run, Objectives = new[] { new MissionObjective(ObjectiveKind.TrainSafe, true) } };
     }
 
     // Wanted checkpoints on the world's landmarks and settlements, else on its ground candidates. The flight starts StartDistance off

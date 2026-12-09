@@ -63,6 +63,7 @@
     "career-cargo-raid": "photographs the raid's transport and an escort for the user, which headless renders nothing of, so it writes no image there and every raid check passes",
     "career-escort": "photographs the escorted hull and a raider for the user, which headless renders nothing of, so it writes no image there and every escort check passes",
     "career-ground-defence": "photographs the client's site and a raider for the user, which headless renders nothing of, so it writes no image there and every ground defence check passes",
+    "career-train-defence": "photographs the client's train and a raider for the user, which headless renders nothing of, so it writes no image there and every train defence check passes",
     "career-crate-hook": "photographs the hooked crate under the plane for the user, which headless renders nothing of, so it writes no image there and every hook check passes",
     "career-worlds": "photographs each chapter's supply dump for the user, which headless renders nothing of, so it writes no image there and every world check passes",
     "career-zeppelin-assault": "photographs the assault's target and a gang plane for the user, which headless renders nothing of, so it writes no image there and every assault check passes",

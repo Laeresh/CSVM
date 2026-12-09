@@ -29,11 +29,17 @@ internal sealed partial class Train : Node
     /// sound it names a derailment. Both are LOOPED in its definitions; the derailment plays through once.</summary>
     internal const string RunningSound = "snd_train", DerailSound = "snd_train_derail";
 
+    /// <summary>The rating_biases pattern a train defence raider's gunner gives the train's holder, <c>train</c> and its number, which
+    /// every car's pool carries in its owner tree.</summary>
+    internal const string BiasPattern = HolderPrefix + "*";
+
     /// <summary>TUNE. The cars a train runs, locomotive first: the coal train the rolling stock's renders stand.</summary>
     internal static readonly IReadOnlyList<string> Consist = new[] { "locomotive", "hopper_loaded", "hopper_loaded", "hopper_empty", "boxcar", "caboose" };
 
     /// <summary>The top of the locomotive's stack in its own frame, its front along +X (appalachia.py, locomotive()).</summary>
     internal static readonly Vector3 StackTop = new(4.3f, 4.58f, 0f);
+
+    private const string HolderPrefix = "train";
 
     // Throws are seeded by a model's index; trains take indices past the flak batteries' block, a block each.
     private const int IndexBase = 3_000_000, IndexBlock = 64;
@@ -112,7 +118,7 @@ internal sealed partial class Train : Node
             return null;
         }
 
-        var holder = new Node3D { Name = $"train{number}" };
+        var holder = new Node3D { Name = $"{HolderPrefix}{number}" };
         parent.AddChild(holder);
         var placed = new List<GeneratedModels.Placed>();
         var roots = new List<Node3D>();
@@ -189,6 +195,17 @@ internal sealed partial class Train : Node
         var dice = CareerDice.For(seed, "train-route");
         var (from, to) = routes[dice.Range(0, 0, routes.Count - 1)];
         return dice.Range(1, 0, 1) == 0 ? (from, to) : (to, from);
+    }
+
+    /// <summary><see cref="Route"/> as a contract's run: the pair and where each end lies on the track, the start moved to at most
+    /// <paramref name="longest"/> metres before the end. The train is then already under way. Null as <see cref="Route"/> is.</summary>
+    internal static TrainRun? Run(GeneratedWorld.Grid grid, ulong seed, float longest)
+    {
+        if (Route(grid, seed) is not { } route || grid.Lines?.Rail is not { } rail)
+            return null;
+        Vector3 On(float along) => GeneratedLines.At(rail.Line, along) is var p ? new Vector3(p.At.X, p.Water, p.At.Y) : default;
+        float from = Math.Abs(route.To - route.From) > longest ? route.To - (MathF.Sign(route.To - route.From) * longest) : route.From;
+        return new TrainRun(from, route.To, On(from), On(route.To));
     }
 
     /// <summary>The transform standing a car on <paramref name="line"/>, its front along its own +X. Its rear end, <paramref name="x0"/>

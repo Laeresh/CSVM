@@ -143,6 +143,13 @@ internal sealed class Site
     /// <summary>A strike's loose crate on its hook (D31), null on a sortie with none.</summary>
     internal CrateHook? Crate { get; private set; }
 
+    /// <summary>A train defence's client train, spawned by <see cref="PlaceTargets"/>; null elsewhere and where it did not build.</summary>
+    internal Train? ClientTrain { get; private set; }
+
+    /// <summary>Whether the client's train has arrived and whether its locomotive is dead, as the director reads them each step; null
+    /// with no train. The placer reads <see cref="ClientTrain"/>; a test with no engine sets its own.</summary>
+    internal Func<(bool Arrived, bool Stopped)>? TrainState { get; set; }
+
     /// <summary>Whether the prize has struck its colours (B13).</summary>
     internal bool Surrendered => _surrendered;
 
@@ -243,6 +250,7 @@ internal sealed class Site
     {
         Ground = scene != null ? WorldGroundProbe.ForScene(query, scene) : null;
         AdoptCamp(world);
+        PlaceTrain(world, scene, gamez);
         if (_director.Mission.Targets.Count == 0)
         {
             return _targets.Count > 0 ? $" + {_targets.Count} career targets" : "";
@@ -399,6 +407,8 @@ internal sealed class Site
         ObjectiveKind.HookCrate => Crate?.Carried == true,
         ObjectiveKind.LeaveArea => Reached > _director.Mission.Waypoints.Count,
         ObjectiveKind.PickUp => _director.Pickup.Left,
+        ObjectiveKind.TrainSafe => TrainState?.Invoke().Arrived == true
+            || (_director.Opposition.Enemies.Count > 0 && _director.Opposition.Enemies.All(e => _down.Contains(e.Aircraft))),
         _ => _director.Opposition.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
@@ -734,7 +744,7 @@ internal sealed class Site
 
             return hulls?.Invoke(body, weapon, team) ?? true;
         };
-        Log.Info("core", $"career: ground defence, team {AimAssist.PlayerTeam}'s rounds refused on the site's {_targets.Count} placed target(s)");
+        Log.Info("core", $"career: team {AimAssist.PlayerTeam}'s rounds refused on the site's {_targets.Count} placed target(s) and {ClientTrain?.Cars.Count ?? 0} train car(s)");
     }
 
     /// <summary>An assault's broadside opens once a gang plane among <paramref name="gang"/> is within the target's
@@ -955,7 +965,33 @@ internal sealed class Site
 
     // Whether the pool stands in one of the placed targets' copies.
     private bool OnSite(DestructibleRegistry.Instance inst) =>
-        _targets.Any(t => t.Copy == inst.Anchor || t.Copy.IsAncestorOf(inst.Anchor));
+        _targets.Any(t => t.Copy == inst.Anchor || t.Copy.IsAncestorOf(inst.Anchor))
+        || ClientTrain?.Cars.Any(c => c.Root == inst.Anchor || c.Root.IsAncestorOf(inst.Anchor)) == true;
+
+    // A train defence's client train at the start of its run. Every car's pool stands on the player's team, so the raiders rank it
+    // and the gang's rounds are refused on it (GateSiteFire).
+    private void PlaceTrain(AnimRuntime? world, SceneBuilder? scene, GameZ gamez)
+    {
+        if (_director.Mission.Train is not { } run)
+        {
+            return;
+        }
+
+        if (world == null || scene == null || gamez.Generated?.Lines?.Rail is not { } rail
+            || Train.Spawn(world, gamez, scene, rail, run.From, run.To, Train.Speed, Train.Consist, 1) is not { } train)
+        {
+            Log.Warn("core", $"career: the client's train did not build, the train defence cannot be won");
+            return;
+        }
+
+        foreach (var car in train.Cars)
+        {
+            car.Pool.Team = AimAssist.PlayerTeam;
+        }
+
+        (ClientTrain, TrainState) = (train, () => (train.Arrived, train.Stopped));
+        Log.Info("core", $"career: the client's train runs {run.From:0} to {run.To:0} m along the rail, {train.Cars.Count} car(s) on team {AimAssist.PlayerTeam}");
+    }
 
     private void FindHulls(Node3D hull) => Zeppelins ??= RuntimeOf(hull);
 

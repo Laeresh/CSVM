@@ -80,7 +80,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, the train jobs
 
 21. ☑ The board knows whether a port's world has a rail without solving it
-22. ☐ The defend-train job
+22. ☑ The defend-train job
 23. ☐ The attack-train job
 24. ☐ The jobs' briefing, prose, factions and UI
 
@@ -344,7 +344,13 @@ under Landed: a precomputed list; the hashes admit a third of the desert's world
 
 **⚠ Traps.** Do not solve a grid on the board: a board rolls many offers.
 
-## C22 ☐ The defend-train job
+## C22 ☑ The defend-train job
+
+**Landed.** `JobType.TrainDefence`, last in the enum. A port whose biome has a train world (`TrainWorlds.WorldsOf(port.Biome)`, so Barstow, Amarillo and Bluefield and their neighbour offers, never Waimea or an original world's port) converts an own or neighbour offer that is neither recon, smuggling run nor rescue at `CareerTunes.TrainDefenceChance` on `ContractBoard.TrainDefenceStream` (`"board-train-defence"`), after the rescue in the chain; the air race skips it as it skips the rescue. `ContractBoard.WorldOf` gives the offer one of the biome's train worlds on `TrainWorldStream`, as the air race takes a course's world, and every other job its port's `StageFor`. The fee is the client defence's factor. Every pinned `--career-seed=` first offer is the start port's, which has no biome, so none can convert: `CareerTrainDefenceTests` rolls every pinned seed's board at a chance of 1 and gets `FirstOffer` back. `CareerSorties.CanFly(chapter, TrainDefence)` is true on a chapter some railed biome borrows (C2), false on C3 (the islands'), so `CareerGeneratedWorldsTests`' four 200-day boards hold it on the plains, desert and appalachia and not on the islands. `SiteCatalogue.Train` (set by `GeneratedSites.From` on a railed grid) turns a contract seed into a `TrainRun` (`Train.Run`: `Train.Route`'s pair and each end on the formation), which `MissionGenerator` carries as `MissionSpec.Train` under the raid's two waves at the run's start. A run lasts at most `CareerTunes.TrainRunMostMinutes` (8) at `Train.Speed`, 7.2 km: `Train.Run` moves a longer route's start along the main track to that far before its end, which stays a line end or siding, so the train starts already under way and C21's `TrainWorlds` table is unchanged. A route under `TrainRunLeastMinutes` (4) runs as it is, down to `Train.ShortestRoute`'s 3 km (3.3 minutes); raising `ShortestRoute` to 3.6 km instead would change which worlds qualify. **The train is an `ObjectiveKind` of its own, `TrainSafe`**: met by the train's arrival or, as `EscortHull` is, by every raider down (both waves, an empty opposition not counting), with the locomotive alive; `EscortHull`'s clock does not apply. `Site.PlaceTargets` spawns the train (`Train.Spawn`, consist and speed B11's) with every car's pool on the player's team (`ClientTrain`), and `Site.TrainState` is what the director reads, so a unit test with no engine sets its own. The director steps the raiders through `Opposition.StepRaiders`, which hands each the nearest live car after a pursuer (`ZvzBotObjective.Pick` over the cars as parts), gates the gang's rounds off the cars (`Site.GateSiteFire`), and loses the sortie (`HullLost`, "THE TRAIN IS LOST") the step the locomotive is dead or no train built. The raiders fly their stock fit with `Train.BiasPattern` as a ground defence's do with the site's. Every C24 switch is handled for this job: briefing lines with the run's km and minutes, title, primary and objective, the briefing chart's pin at the run's end, the fee factor, no finish-time bonus, no ambush or double-cross, the defence jobs' pirate target and rival nation (`Factions`), `TrainDefence` beside `Escort` in every faction offering it (`career_factions.json`: the corporations, the security companies and the nations), and the prose (`career_prose.py` gained the job; its five cells written by the generator). TUNE `TrainDefenceChance` 0.05, `TrainRunMostMinutes` 8 and `TrainRunLeastMinutes` 4 (the user's 4 to 8 minutes); a railed port's drawn jobs each take about 8 % of its offers (nine jobs over what recon, smuggling, rescue and the air race leave), so 5 % shows the job without making it common. Co-op is not built; see the report. Files: `ContractBoard.cs`, `CareerTunes.cs`, `CareerSorties.cs`, `MissionGenerator.cs`, `MissionSpec.cs`, `SiteCatalogue.cs`, `GeneratedSites.cs`, `Train.cs`, `Site.cs`, `Opposition.cs`, `CareerDirector.cs`, `CareerBriefing.cs`, `ContractModifiers.cs`, `Factions.cs`, `CareerSortiePages.cs`, the career data, `CareerSuites.cs` (`career-train-defence`, release tier), `CareerTrainDefenceTests`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A client's train runs its route under raider attack; the job is won if it arrives and
 lost if it is destroyed.
@@ -361,8 +367,7 @@ exclusion `:320`). Every place a new `JobType` member must be handled is listed 
 **Approach.** Append `TrainDefence` to `JobType`. Convert offers on its own stream, gated on C21 and
 `CareerSorties.CanFly`. Carry the rail on the `SiteCatalogue` (built in `GeneratedSites.From`,
 which already reads `grid.Lines?.Rail` at `:201-216`) and the train's route on `MissionSpec` beside
-`Client`. <TODO: the conversion chance: TUNE.> <TODO: whether the train is an `ObjectiveKind` of its
-own or reuses `EscortHull`'s arrival rule.>
+`Client`. ~~TODO: the conversion chance~~ (answered under Landed: `TrainDefenceChance` 0.05). ~~TODO: an `ObjectiveKind` of its own or `EscortHull`'s rule~~ (answered under Landed: its own, `TrainSafe`).
 
 **Model recommendation.** High: many files, and the pinned-seed rule.
 

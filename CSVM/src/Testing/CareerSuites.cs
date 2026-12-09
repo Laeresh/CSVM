@@ -58,6 +58,11 @@ internal static class CareerSuites
     private const string RescueStage = "generated:plains,1";
     private const string AppalachiaRescueStage = "generated:appalachia,1";
 
+    // A threat 3 train defence over the Appalachia world 1, a train world whose rail has the built viaduct and tunnels.
+    private const ulong TrainSeed = 1;
+    private const string TrainBiome = "appalachia";
+    private const int TrainWorld = 1;
+
     // F51: a threat 3 Kingdom of Hawaii patrol on C3 turned on its rival nation, the British.
     private const ulong RivalNationSeed = 360;
 
@@ -1548,6 +1553,21 @@ internal static class CareerSuites
         FlySortie(ctx, EscortSeed, PressPastThePursuer);
     }
 
+    [Suite("career-train-defence",
+        "a train defence over the Appalachia world 1 (contract seed 1): the client's train of six cars stands at the start of its run on the "
+        + "player's team, every car's pool in the AI's structure list; the captain's rounds are refused on its pools and a raider's pass. Every "
+        + "raider flies its stock fit and ranks its own targets with the train's bias, and one held near the train goes for a car. The train "
+        + "runs at its speed; the first wave down releases the second, and every raider down wins it with the train under way. A second flight's dead locomotive stops every car "
+        + "and loses it unpaid. The train under attack is photographed for the user")]
+    internal static void CareerTrainDefence(TestContext ctx)
+    {
+        string chapter = BiomeProfile.Named(TrainBiome)!.Chapter;
+        ctx.RequireData(ctx.ChapterGamez(chapter), $"{chapter}'s world");
+        var contract = Job(JobType.TrainDefence, TrainSeed, chapter) with { Generated = new GeneratedStage(TrainBiome, TrainWorld, false) };
+        FlySortie(ctx, WorldSeed, DefendTheTrain, Flying(contract), chapter);
+        FlySortie(ctx, WorldSeed, LoseTheTrain, Flying(contract), chapter);
+    }
+
     [Suite("career-ground-defence",
         "a --career-seed= ground defence on C3 (B19, seed 623, far from the mooring): the client's site, three supply dumps and four flak "
         + "batteries, stands on the player's team, every dump in the AI's structure list and every flak gun awake on that team; the "
@@ -1766,7 +1786,7 @@ internal static class CareerSuites
         }
 
         // Every sortie kind on a generated islands and desert world. Of the borrowed chapter's own objects only the hulls it flies
-        // are built, and what it places stands on or above the ground.
+        // are built, and what it places stands on or above the ground. Neither world gives a train a route; career-train-defence flies one.
         int generatedMoorings = 0;
         foreach (var (biome, stage) in new[] { ("islands", 1591015971), ("desert", 1) })
         {
@@ -1774,7 +1794,7 @@ internal static class CareerSuites
             var gamez = ctx.ChapterGamez(borrowed);
             ctx.RequireData(gamez, $"{borrowed}'s world");
             var objects = GeneratedWorld.ChapterObjects(gamez!, gamez!.FindByName("world1")!).Select(i => (i, gamez.Nodes[i].Name)).ToList();
-            foreach (var job in Enum.GetValues<JobType>().Where(j => j is not (JobType.Defence or JobType.AirRace)))
+            foreach (var job in Enum.GetValues<JobType>().Where(j => j is not (JobType.Defence or JobType.AirRace or JobType.TrainDefence)))
             {
                 var sortie = Job(job, WorldSeed, borrowed) with { Generated = new GeneratedStage(biome, stage, false) };
                 FlySortie(ctx, WorldSeed, (c, s, career, captain) =>
@@ -5874,6 +5894,150 @@ internal static class CareerSuites
         else
         {
             ctx.Note($"the client shot: no image, the process draws nothing");
+        }
+    }
+
+    // The client's train stands on the player's team at the start of its run, the gang's rounds refused on every car.
+    // Every raider flies its stock fit with the train's bias. Answers the train, null where it did not build.
+    private static Train? CheckTrain(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var mission = career.Mission;
+        ctx.Check(career.TrainDefence && mission.Train is { } run && Math.Abs(run.To - run.From) >= Train.ShortestRoute
+                && mission.Objectives.SequenceEqual(new[] { new MissionObjective(ObjectiveKind.TrainSafe, true) }),
+            $"the contract is a {mission.Job} on the run {mission.Train?.From:0} to {mission.Train?.To:0} m, its one primary {CareerBriefing.Objective(CareerBriefing.Primary(JobType.TrainDefence))}");
+        if (career.Site.ClientTrain is not { } train || session.WorldRuntime is not { } world)
+        {
+            ctx.Check(false, $"the client's train stands in the world");
+            return null;
+        }
+
+        var listed = new AimCandidateSet();
+        listed.AddMissionStructures(world.Destructibles);
+        ctx.Check(train.Cars.Count == Train.Consist.Count && !train.Arrived && !train.Stopped
+                && train.Cars.All(c => c.Pool.Team == AimAssist.PlayerTeam && listed.Structures.Any(s => s.Source == c.Pool)),
+            $"the train's {train.Cars.Count} cars stand on the player's team {AimAssist.PlayerTeam}, each in the AI's structure list, head at {train.Head:0} m");
+
+        var weapons = WeaponDefs.Load(ctx.Zrdr, null);
+        var rocket = weapons.Get(SpareRocket);
+        var gun = weapons.All.FirstOrDefault(w => w.IsGun && w.HealthDamage is > 0f);
+        var pools = world.Destructibles.All.Where(i => train.Cars.Any(c => c.Root == i.Anchor || c.Root.IsAncestorOf(i.Anchor))).ToList();
+        if (session.Projectiles?.WorldDamageGate is { } gate && rocket != null && gun != null && pools.Count > 0)
+        {
+            ctx.Check(pools.All(p => !gate(p.DamageNode, rocket, captain.Team) && !gate(p.DamageNode, gun, captain.Team))
+                    && pools.All(p => gate(p.DamageNode, rocket, InstantActionRuntime.EnemyTeam) && gate(p.DamageNode, gun, InstantActionRuntime.EnemyTeam)),
+                $"the captain's team {captain.Team} {rocket.Id} and {gun.Id} are refused on all {pools.Count} of the train's pools, a raider's pass");
+        }
+        else
+        {
+            ctx.Check(false, $"the friendly-fire check finds the round pool's gate, {SpareRocket}, a gun and the train's pools ({pools.Count})");
+        }
+
+        var raiders = career.Opposition.Enemies.Select(e => e.Aircraft).ToList();
+        ctx.Check(raiders.Count > 0 && raiders.All(r => r.Pilot?.Gunner is { PrimaryTargetName: null, StructuresWithAircraft: true } g && g.RatingBiases?.Any(b => b.Pattern == Train.BiasPattern) == true
+                    && r.Weapons.Loadout?.Hardpoints.Any(h => h.Weapon.DamagesZeppelin) == false),
+            $"every one of {raiders.Count} raiders flies its stock fit and ranks its own targets with the train's bias {Train.BiasPattern}");
+        return train;
+    }
+
+    // A raider held near the train goes for a car and the train runs at its speed. Every raider down wins it with the train under way.
+    private static void DefendTheTrain(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (CheckTrain(ctx, session, career, captain) is not { } train)
+        {
+            return;
+        }
+
+        var raider = career.Opposition.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
+        var pools = train.Cars.Select(c => (object)c.Pool).ToHashSet();
+        var engine = train.Cars[0].Root.GlobalPosition;
+        var from = engine + new Vector3(600f, 200f, 0f);
+        raider.WarpTo(from, MissionGenerator.HeadingTo(from, engine), 50f);
+        captain.Held = true;
+        captain.PlaceHeld(engine + new Vector3(-1500f, 300f, 0f), engine);
+        career.Step(GameClock.FixedDt);
+        ctx.Check(pools.Contains(raider.Pilot?.Gunner?.Target!),
+            $"the raider {raider.Name} {raider.WorldPosition.DistanceTo(engine):0} m off the engine holds {TargetPool.TargetLabel(raider.Pilot?.Gunner?.Target)}");
+
+        float head = train.Head;
+        for (int i = 0; i < 120; i++)
+        {
+            train.Step(GameClock.FixedDt);
+            StepLive(session);
+        }
+
+        float ran = Math.Abs(train.Head - head), expected = Train.Speed * 120 * GameClock.FixedDt;
+        ctx.Check(Math.Abs(ran - expected) < 0.5f && train.Cars[0].Pool.Velocity.Length() is > Train.Speed - 0.5f and < Train.Speed + 0.5f,
+            $"the train runs {ran:0.0} m in 120 steps ({expected:0.0} expected), its engine's pool at {train.Cars[0].Pool.Velocity.Length():0.0} m/s");
+        PhotographTrain(ctx, session, career, train);
+
+        void Down(IEnumerable<FlightController> raiders)
+        {
+            foreach (var down in raiders.Where(a => a.InPlay && !a.Inert).ToList())
+            {
+                down.WarpTo(down.WorldPosition + (Vector3.Up * 60f), 0f, 40f);
+                down.DebugForceCrash(captain.PlayerIndex);
+            }
+        }
+
+        Down(career.Opposition.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft));
+        career.Step(GameClock.FixedDt);
+        ctx.Check(career.Ending == null && career.Opposition.ReserveReleased, $"the first wave down releases the second and wins nothing yet ({career.Ending})");
+        Down(career.Opposition.Enemies.Select(e => e.Aircraft));
+        career.Step(GameClock.FixedDt);
+        ctx.Check(!train.Arrived && !train.Stopped && career.Ending is { PrimaryMet: true, CaptainDown: false } ending && !ending.Result.HullLost
+                && HudLines(captain).Contains("MISSION COMPLETED"),
+            $"every raider down wins it with the train under way at {train.Head:0} m of its run to {career.Mission.Train?.To:0} ({career.Ending}): {HudLines(captain)}");
+    }
+
+    // The locomotive destroyed stops the whole train where it is and loses the sortie unpaid.
+    private static void LoseTheTrain(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (CheckTrain(ctx, session, career, captain) is not { } train || session.WorldRuntime is not { } world)
+        {
+            return;
+        }
+
+        var raider = career.Opposition.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
+        train.Step(1f);
+        world.DamageAt(train.Cars[0].Pool.Anchor, train.Cars[0].Pool.MaxHealth * 10f, raider.PlayerIndex);
+        train.Step(GameClock.FixedDt);
+        float head = train.Head;
+        train.Step(1f);
+        ctx.Check(train.Stopped && train.Head == head && train.Cars.All(c => c.Pool.Velocity == Vector3.Zero),
+            $"the dead locomotive stops every car at {train.Head:0} m (stopped {train.Stopped})");
+        career.Step(GameClock.FixedDt);
+        ctx.Check(career.Ending is { PrimaryMet: false, CaptainDown: false, Quit: false } ending && ending.Result.HullLost && HudLines(captain).Contains("THE TRAIN IS LOST"),
+            $"the dead locomotive loses the train defence unpaid ({career.Ending}): {HudLines(captain)}");
+    }
+
+    // The train from its flank with a raider over it, and from behind along the track, for the user.
+    private static void PhotographTrain(TestContext ctx, GameSession session, CareerDirector career, Train train)
+    {
+        var raider = career.Opposition.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
+        var engine = train.Cars[0].Root;
+        var middle = train.Cars[train.Cars.Count / 2].Root.GlobalPosition;
+        var ahead = engine.GlobalTransform.Basis.X.Normalized();
+        var side = ahead.Cross(Vector3.Up).Normalized();
+        var over = middle + (Vector3.Up * 35f) + (side * 20f);
+        raider.WarpTo(over, MissionGenerator.HeadingTo(over, engine.GlobalPosition), 40f);
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-train-defence");
+        System.IO.Directory.CreateDirectory(dir);
+        foreach (var (name, eye) in new[]
+        {
+            ("flank", Transform3D.Identity.Translated(middle + (side * 140f) + (Vector3.Up * 45f)).LookingAt(middle + (Vector3.Up * 10f), Vector3.Up)),
+            ("behind", Transform3D.Identity.Translated(middle - (ahead * 160f) + (side * 25f) + (Vector3.Up * 40f)).LookingAt(engine.GlobalPosition, Vector3.Up)),
+        })
+        {
+            if (Photograph(ctx, session, eye, 55f) is { } shot)
+            {
+                string png = System.IO.Path.Combine(dir, $"train-{name}.png");
+                shot.SavePng(png);
+                ctx.Note($"the client's train under a raider, from its {name}: {png}");
+            }
+            else
+            {
+                ctx.Note($"the train shot: no image, the process draws nothing");
+            }
         }
     }
 

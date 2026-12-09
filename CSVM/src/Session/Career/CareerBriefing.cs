@@ -59,6 +59,7 @@ public static class CareerBriefing
                 JobType.Smuggling => Inv($"Smuggling run, threat {spec.Threat} of 5: {spec.Waypoints.Count} checkpoints to the drop inside {Clock(MissionGenerator.SmuggleClock(spec, tunes))}, under {tunes.SmuggleCeiling:0} m over the ground the whole way."),
                 JobType.Exhibition => Inv($"Exhibition, threat {spec.Threat} of 5: fly the danger zones in order for the studio's cameras."),
                 JobType.Rescue => Inv($"Rescue, threat {spec.Threat} of 5: a pilot is down at waypoint 1. A pickup lands there once you arrive, waits {tunes.RescueWaitSeconds:0} seconds and leaves. Lose it and the rescue is lost."),
+                JobType.TrainDefence => Inv($"Train defence, threat {spec.Threat} of 5: raiders are after the client's train on its run{RunKm(spec)}. Lose the locomotive and the fee is lost."),
                 _ => Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),
             },
             spec.Job == JobType.Duel
@@ -67,7 +68,7 @@ public static class CareerBriefing
             spec.Job switch
             {
                 JobType.Patrol => Inv($"{first} enemy aircraft on the patrol route."),
-                JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence or JobType.Rescue => Inv($"{first} raiders in the first wave."),
+                JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence or JobType.Rescue or JobType.TrainDefence => Inv($"{first} raiders in the first wave."),
                 JobType.Bounty => first > 1 ? Inv($"{ace}, with {first - 1} escort on the patrol route.") : Inv($"{ace}, alone on the patrol route."),
                 JobType.Duel => "Your wingmen stay aboard and your rockets on their racks.",
                 JobType.ZeppelinAssault => Inv($"It flies with {first} enemy aircraft as escort, and its broadside opens once you close in."),
@@ -151,6 +152,7 @@ public static class CareerBriefing
         JobType.Smuggling => "Smuggling run",
         JobType.AirRace => "Air race",
         JobType.Rescue => "Rescue",
+        JobType.TrainDefence => "Train defence",
         _ => job.ToString(),
     };
 
@@ -181,6 +183,7 @@ public static class CareerBriefing
         JobType.Smuggling or JobType.Exhibition => ObjectiveKind.ReachWaypoint,
         JobType.AirRace => ObjectiveKind.FinishRace,
         JobType.Rescue => ObjectiveKind.PickUp,
+        JobType.TrainDefence => ObjectiveKind.TrainSafe,
         _ => ObjectiveKind.DestroyWave,
     }, true);
 
@@ -199,6 +202,7 @@ public static class CareerBriefing
         ObjectiveKind.LeaveArea => Inv($"fly {CareerTunes.Default.ReconLeave / 1000f:0.#} km clear of the last checkpoint"),
         ObjectiveKind.FinishRace => "finish in a paying place",
         ObjectiveKind.PickUp => "keep the pickup flying until it has the pilot and leaves the area",
+        ObjectiveKind.TrainSafe => "keep the client's locomotive running until the train reaches the end of its run or every raider is down",
         ObjectiveKind.EscortHull => Inv($"keep the client's zeppelin flying for {(int)CareerTunes.Default.EscortSeconds / 60}:{(int)CareerTunes.Default.EscortSeconds % 60:00}, or down every raider"),
         _ => objective.Wave == EnemyWave.Reserve ? "shoot down the reserve fighters" : "shoot down the enemy fighters",
     };
@@ -232,4 +236,9 @@ public static class CareerBriefing
     }
 
     private static string Inv(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+
+    // A train's run in kilometres and minutes at its speed, empty with no run.
+    private static string RunKm(MissionSpec spec) => spec.Train is { } run
+        ? Inv($" of {MathF.Abs(run.To - run.From) / 1000f:0.0} km, about {MathF.Abs(run.To - run.From) / Train.Speed / 60f:0} minutes")
+        : "";
 }

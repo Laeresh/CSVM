@@ -123,6 +123,9 @@ internal sealed class Opposition
     // The jobs whose enemies are raiders on a friendly hull: torpedoes aboard, each ranking its own targets.
     private bool Raid => _director.Defence || _director.ClientDefence || _director.Escort;
 
+    // The jobs whose raiders fly their stock fit against a client's ground: a site's buildings or a train's cars.
+    private bool OnTheGround => _director.GroundDefence || _director.TrainDefence;
+
     // The trip event's hunters fly every raider as a bounty hunter.
     private bool HuntersEvent => _director.Contract.Event == EventSortieKind.Hunters;
 
@@ -299,20 +302,32 @@ internal sealed class Opposition
     /// <summary>The raiders go for the defended hull as a Zeppelin vs Zeppelin bot does (<c>ZvzBotObjective</c>).
     /// They take a pursuer among <paramref name="gang"/> first, a gas bag while a torpedo can fire, else the hull's guns.
     /// Left to the ranking alone they dogfight the gang and never launch a torpedo. On a client's hull a ready torpedo
-    /// presses its run past any pursuer. Drawing the raiders off then cannot hold the escort's clock.</summary>
+    /// presses its run past any pursuer. Drawing the raiders off then cannot hold the escort's clock. A train defence's
+    /// raiders take a pursuer, else the nearest live car, wherever the train has run.</summary>
     internal void StepRaiders(IEnumerable<FlightController> gang)
     {
-        string? node = _director.Defence ? _director.GangHull?.Node : _director.ClientHull?.Node;
-        var zeppelins = _director.Site.Zeppelins;
-        int hull = zeppelins == null || node == null ? -1
-            : Enumerable.Range(0, zeppelins.LiveCount).FirstOrDefault(i => zeppelins.NodeAt(i) == node, -1);
-        if (hull < 0)
+        _raidParts.Clear();
+        if (_director.Site.ClientTrain is { } train)
         {
-            return;
+            foreach (var car in train.Cars)
+            {
+                _raidParts.Add(new HullPart(car.Pool, HullPartKind.Engine, car.Root.GlobalPosition, car.Pool.Status != DestructibleRegistry.State.Destroyed));
+            }
+        }
+        else
+        {
+            string? node = _director.Defence ? _director.GangHull?.Node : _director.ClientHull?.Node;
+            var zeppelins = _director.Site.Zeppelins;
+            int hull = zeppelins == null || node == null ? -1
+                : Enumerable.Range(0, zeppelins.LiveCount).FirstOrDefault(i => zeppelins.NodeAt(i) == node, -1);
+            if (hull < 0)
+            {
+                return;
+            }
+
+            zeppelins!.CollectHullParts(hull, _raidParts);
         }
 
-        _raidParts.Clear();
-        zeppelins!.CollectHullParts(hull, _raidParts);
         _raidPursuers.Clear();
         foreach (var plane in gang.Where(a => a.InPlay && a.Team == AimAssist.PlayerTeam))
         {
@@ -555,7 +570,7 @@ internal sealed class Opposition
 
         // A leashed plane starts asleep, as a recon net's does, until the gang comes within its engage range.
         // A recon net keeps its own wake rule, and a raider, which goes for a hull or site rather than the gang, flies unleashed.
-        bool leashed = patrol != null && flight.Leash > 0f && flight.Net < 0 && !Raid && !_director.GroundDefence;
+        bool leashed = patrol != null && flight.Leash > 0f && flight.Net < 0 && !Raid && !OnTheGround;
         if (leashed)
         {
             pilot.Tether = (patrol!.Nodes[0].Position, 0f);
@@ -599,14 +614,14 @@ internal sealed class Opposition
         if (pilot.Gunner != null)
         {
             // A raider ranks its own targets, so its torpedoes can find the hull's gas bags.
-            pilot.Gunner.PrimaryTargetName = Raid || _director.GroundDefence ? null : "player";
+            pilot.Gunner.PrimaryTargetName = Raid || OnTheGround ? null : "player";
             // An asleep net's gunner takes nothing before its pilot's first step reads the tether.
             pilot.Gunner.Disengaged = flight.Net >= 0 || leashed;
-            if (_director.GroundDefence)
+            if (OnTheGround)
             {
-                // B19: the site's buildings stay ranked with the gang in reach, and the bias pulls the pick to them.
+                // B19: the site's buildings or the train's cars stay ranked with the gang in reach, and the bias pulls the pick to them.
                 pilot.Gunner.StructuresWithAircraft = true;
-                pilot.Gunner.RatingBiases = new[] { new AiRatingBias(Site.SiteBiasPattern, CareerTunes.Default.GroundDefenceSiteBias, null) };
+                pilot.Gunner.RatingBiases = new[] { new AiRatingBias(_director.TrainDefence ? Train.BiasPattern : Site.SiteBiasPattern, CareerTunes.Default.GroundDefenceSiteBias, null) };
             }
         }
 

@@ -36,6 +36,10 @@ public readonly record struct SettlementSite(string Kind, Vector3 Position, floa
 /// heading (<see cref="Pickup.HeadingFor"/>).</summary>
 public readonly record struct PickupSite(Vector3 Position, float HeadingDeg);
 
+/// <summary>A train's run on a generated world's rail (<see cref="Train.Route"/>). It holds its tail's start and its head's end in metres
+/// along the line, and where each lies on the ground.</summary>
+public readonly record struct TrainRun(float From, float To, Vector3 Start, Vector3 End);
+
 /// <summary>One patrol route the generator can fly a patrol along: a fixed net, its points and
 /// its edges, and its total edge length in metres.</summary>
 public sealed record RouteSite(string Net, int NetId, IReadOnlyList<Vector3> Points, IReadOnlyList<(int A, int B)> Edges, float Length)
@@ -125,6 +129,10 @@ public sealed class SiteCatalogue
     /// <summary>A generated world's loop builder: a loop round a point, named, joined to the nearest route, or null where
     /// none joins. Null on a chapter's world (<see cref="MissionGenerator.WithLoop"/>).</summary>
     public Func<Vector3, string, RouteSite?>? Loop { get; private init; }
+
+    /// <summary>A generated world's train route builder: a run for a contract's seed, null where its rail gives none. Null on a world
+    /// with no rail (<see cref="GeneratedSites.From"/>).</summary>
+    public Func<ulong, TrainRun?>? Train { get; private init; }
 
     /// <summary>Where a rescue's pickup can land, each screened for its run; empty where none was measured.</summary>
     public IReadOnlyList<PickupSite> Pickups { get; }
@@ -223,31 +231,35 @@ public sealed class SiteCatalogue
 
     /// <summary>This catalogue with only the ground candidates <paramref name="keep"/> accepts.</summary>
     public SiteCatalogue WithGround(Func<GroundCandidate, bool> keep) =>
-        new(Routes, GroundCandidates.Where(keep).ToList(), Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups, LegReach) { Loop = Loop };
+        new(Routes, GroundCandidates.Where(keep).ToList(), Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups, LegReach) { Loop = Loop, Train = Train };
 
     /// <summary>This catalogue naming <paramref name="landmarks"/>.</summary>
     public SiteCatalogue WithLandmarks(IEnumerable<LandmarkSite> landmarks) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, landmarks.ToList(), Pads, Settlements, Pickups, LegReach) { Loop = Loop };
+        new(Routes, GroundCandidates, Spawns, Zeppelins, landmarks.ToList(), Pads, Settlements, Pickups, LegReach) { Loop = Loop, Train = Train };
 
     /// <summary>This catalogue offering <paramref name="pads"/>.</summary>
     public SiteCatalogue WithPads(IEnumerable<PadSite> pads) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, pads.ToList(), Settlements, Pickups, LegReach) { Loop = Loop };
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, pads.ToList(), Settlements, Pickups, LegReach) { Loop = Loop, Train = Train };
 
     /// <summary>This catalogue offering <paramref name="settlements"/>.</summary>
     public SiteCatalogue WithSettlements(IEnumerable<SettlementSite> settlements) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, settlements.ToList(), Pickups, LegReach) { Loop = Loop };
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, settlements.ToList(), Pickups, LegReach) { Loop = Loop, Train = Train };
 
     /// <summary>This catalogue offering <paramref name="pickups"/>.</summary>
     public SiteCatalogue WithPickups(IEnumerable<PickupSite> pickups) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, pickups.ToList(), LegReach) { Loop = Loop };
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, pickups.ToList(), LegReach) { Loop = Loop, Train = Train };
 
     /// <summary>This catalogue building each sortie's own loop with <paramref name="loop"/>.</summary>
     public SiteCatalogue WithLoop(Func<Vector3, string, RouteSite?> loop) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups, LegReach) { Loop = loop };
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups, LegReach) { Loop = loop, Train = Train };
+
+    /// <summary>This catalogue building each train contract's run with <paramref name="train"/>.</summary>
+    public SiteCatalogue WithTrain(Func<ulong, TrainRun?> train) =>
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups, LegReach) { Loop = Loop, Train = train };
 
     /// <summary>This catalogue with its waypoint legs held within <paramref name="metres"/> of its lanes.</summary>
     public SiteCatalogue WithLegReach(float metres) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups, metres) { Loop = Loop };
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups, metres) { Loop = Loop, Train = Train };
 
     /// <summary>Whether a straight leg from <paramref name="from"/> to <paramref name="to"/> stays within <see cref="LegReach"/> of
     /// some route's lane, read every 100 m on the ground plane. Always where there is no reach.</summary>
