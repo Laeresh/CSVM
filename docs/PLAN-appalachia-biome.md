@@ -190,7 +190,7 @@ place to re-read, not a traced fact.
   sheet at y = 0, a landlocked biome keeps its land over `beach_top` (20 m), and planes fly to 2,500 m.
 - **Mesh.** Heights are sampled every 32 m but the drawn and collided mesh has a vertex every 64 m with
   no level of detail (`GeneratedWorld.cs:26`, `:909-931`). A crest narrower than about 128 m cannot read
-  round. Ground textures map top-down in world space, so steep faces stretch.
+  round. Ground textures map top-down in world space; a quad steeper than 45 degrees maps on the tilted plane facing down it.
 - **Fields.** `swell`, `hills`, `ridges` (the highlands) and `channels` are isotropic noise; crest lines
   wander in random directions (`Crests`, `GeneratedWorld.cs:3110-3127`). The Plains' `breaks` is the one
   directional field, a single bent line across the map at a seeded heading (`:2004-2010`). No field lays

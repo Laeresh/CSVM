@@ -1116,6 +1116,8 @@ public static class GeneratedWorld
                 float edgeV = ((t.Centre.Y - half + (cellZ * MetresPerRepeat)) / MetresPerRepeat) + UvOffset.Y;
                 var origin = mesh.Vertices[corners[0]];
                 var fall = face != null && face.RockWithin(qx, qz, 2) ? face.Fall(qx, qz) : Vector2.Zero;
+                // One map per quad, from its corners' smoothed normals, so the pieces a quad is cut into never seam.
+                var steepFall = SteepFall(mesh, corners);
                 bool shore = corners.Any(c => mesh.Vertices[c].Y < 0f);
                 var pieces = (shore ? AboveSea(mesh, corners) : new[] { corners }).Select(p => (Piece: p, Material: material, Ground: ground));
                 if (field != Field.None && corners.Any(c => t.Scour(mesh.Vertices[c].X, mesh.Vertices[c].Z) >= 0f))
@@ -1140,14 +1142,15 @@ public static class GeneratedWorld
                 var heaps = t.HeapsOn(qx, qz);
                 if (edges && vent == null && field == Field.None && !gravel && heaps == null && ground is Ground.Sand or Ground.Scrub or Ground.Rock or Ground.Beach)
                 {
-                    // Rock, scrub and sand meet along their edge fields, not the quads; the beach below its top stays.
+                    // Rock, scrub and sand meet along their edge fields, not the quads; the beach below its top stays, but for a blended beach's rock.
                     if (!(blend && ground == Ground.Beach))
                     {
                         // Near a face the quad is cut finer, so the frayed outline and the talus have vertices to follow.
                         var parts = shore ? AboveSea(mesh, corners) : !far && face != null && face.Cuts(qx, qz) ? Finer(mesh, corners, face.Tune.CutMetres) : Triangles(corners);
                         pieces = parts.Select(p => (Piece: p, Material: material, Ground: ground));
                     }
-                    pieces = pieces.SelectMany(p => p.Ground == Ground.Beach ? new[] { p } : Natural(mesh, t, p.Piece, bare, palette)).Where(p => p.Piece.Length >= 3);
+                    pieces = pieces.SelectMany(p => p.Ground != Ground.Beach ? Natural(mesh, t, p.Piece, bare, palette)
+                        : blend ? RockOnBeach(mesh, t, p.Piece, p.Material, palette) : new[] { p }).Where(p => p.Piece.Length >= 3);
                     if (face != null && !far)
                     {
                         pieces = pieces.SelectMany(p => p.Ground == Ground.Rock ? Ledges(mesh, face, p.Piece, palette, risers, benches) : new[] { p }).ToList();
@@ -1265,6 +1268,16 @@ public static class GeneratedWorld
                     Edged(m, g) && g == Ground.Sand ? t.Profile.GroundEdges.Fade : 0f,
                     blend && g is Ground.Sand or Ground.Scrub ? t.Profile.BeachBlend : 0f,
                 };
+                if (blend)
+                {
+                    // Land under the beach top is beach, as on a beach quad, where the beach's fade would lie opaque as one row's stripes.
+                    float top = t.Profile.BeachTop;
+                    bool natural(int m) => m == palette.Sand || m == palette.SandBare || m == palette.Scrub || m == palette.ScrubBare;
+                    pieces = pieces.SelectMany(p => !natural(p.Material) || p.Piece.All(c => mesh.Vertices[c].Y > top) ? new[] { p }
+                        : p.Piece.All(c => mesh.Vertices[c].Y <= top) ? new[] { (p.Piece, Material: palette.Beach, Ground: Ground.Beach) }
+                        : new[] { (Piece: Cut(mesh, p.Piece, top, true), Material: palette.Beach, Ground: Ground.Beach), (Piece: Cut(mesh, p.Piece, top, false), p.Material, p.Ground) })
+                        .Where(p => p.Piece.Length >= 3).ToList();
+                }
                 pieces = pieces.SelectMany(p => Ramped(mesh, p.Piece, Fades(p.Material, p.Ground), ramps, c => new[]
                 {
                     FieldMetres(t, mesh.Vertices[c], true), FieldMetres(t, mesh.Vertices[c], false),
@@ -1285,7 +1298,10 @@ public static class GeneratedWorld
                     float pieceRepeat = rocky ? CliffMetresPerRepeat : MetresPerRepeat;
                     // A plot's picture runs its rows along the strip, unmirrored, and its tone darkens it.
                     var plot = Plotted(pieceMaterial) && Middle(mesh, piece) is var pm ? plots!.FirstOrDefault(p => p.Holds(pm.X, pm.Z)) : null;
-                    bool pieceFlipU = !rocky && plot == null && flipU0, pieceFlipV = !rocky && plot == null && flipV0;
+                    // A steep quad maps on its heading's tilted plane; mapped top-down it stretches into streaks down the slope. Rock
+                    // turned along a strike keeps its beds, and a face's reach its own maps.
+                    bool steep = steepFall != Vector2.Zero && fall == Vector2.Zero && !ledge && plot == null && vent == null && painted == null && !(rocky && turn != Vector2.Right);
+                    bool pieceFlipU = !rocky && !steep && plot == null && flipU0, pieceFlipV = !rocky && !steep && plot == null && flipV0;
                     var poly = new GameZPolygon
                     {
                         MaterialIndex = pieceMaterial,
@@ -1297,16 +1313,16 @@ public static class GeneratedWorld
                     {
                         var v = mesh.Vertices[c];
                         poly.VertexIndices.Add(c);
-                        // Rock is mapped top-down like the ground, never per face: a per-quad axis breaks the
-                        // texture at every edge and the face reads as shards. Steep faces stretch instead.
+                        // Ground maps top-down to 45 degrees and on its heading's tilted plane past it, one map per quad. Seams
+                        // fall only where the heading or the threshold changes, as the desert's ledges have them, not at every edge.
                         // A turned rock lays its beds along the strike; an unturned one keeps the plain map's bytes.
                         var (rx, rz) = rocky && turn != Vector2.Right ? ((v.X * turn.X) + (v.Z * turn.Y), (v.Z * turn.X) - (v.X * turn.Y)) : (v.X, v.Z);
                         // A road's runs along its length, so its curves and joints show no seam.
                         (rx, rz) = plot is { Road: not null } ? plot.Lane(new Vector2(v.X, v.Z))
                             : plot is { Rows: var r } ? ((v.X * r.X) + (v.Z * r.Y), (v.Z * r.X) - (v.X * r.Y)) : (rx, rz);
                         // A face's ledges map on the plane tilted to face down the flank (RockFace.Map), one per heading.
-                        var tilted = ledge ? face!.Map(v, fall) : Vector2.Zero;
-                        (rx, rz, pieceRepeat) = ledge ? (tilted.X, tilted.Y, LedgeMetresPerRepeat) : (rx, rz, pieceRepeat);
+                        var tilted = ledge ? RockFace.Map(v, fall) : steep ? RockFace.Map(v, steepFall) : Vector2.Zero;
+                        (rx, rz, pieceRepeat) = ledge ? (tilted.X, tilted.Y, LedgeMetresPerRepeat) : steep ? (tilted.X, tilted.Y, pieceRepeat) : (rx, rz, pieceRepeat);
                         float su = (rx / pieceRepeat) + UvOffset.X, sv = (rz / pieceRepeat) + UvOffset.Y;
                         var plain = new Vector2(pieceFlipU ? (2f * edgeU) - su : su, pieceFlipV ? (2f * edgeV) - sv : sv);
                         // A crater mirrors its texture four ways round the vent, (1, 1) there and (0, 0) at the lip's
@@ -1331,7 +1347,7 @@ public static class GeneratedWorld
                         {
                             AddPlotEdges(poly, mesh, plot, pieceMaterial == palette.PlotVerge ? plots : null, palette, fringe);
                         }
-                        if (strip.Texture.Length > 0 && pieceGround == Ground.Beach)
+                        if (strip.Texture.Length > 0 && pieceGround == Ground.Beach && ground == Ground.Beach)
                         {
                             // C3's palm stand on the sand below its grass: the template stamps the beach's last metres below its top.
                             float top = t.Profile.BeachTop;
@@ -1353,7 +1369,7 @@ public static class GeneratedWorld
                         if (benches.TryGetValue(piece, out int bench) && palette.ScrubEdge >= 0)
                         {
                             // Scrub on a bench, thinning to bare rock a metre under the bench's top, so its upper edge is ragged.
-                            AddFade(poly, mesh, palette.ScrubEdge, c => face!.BenchTop(bench, face.Along(mesh.Vertices[c].X, mesh.Vertices[c].Z)) - mesh.Vertices[c].Y - 1f, BenchFade, c => face!.Map(mesh.Vertices[c], fall).X / (EdgeStripWidths * BenchFade));
+                            AddFade(poly, mesh, palette.ScrubEdge, c => face!.BenchTop(bench, face.Along(mesh.Vertices[c].X, mesh.Vertices[c].Z)) - mesh.Vertices[c].Y - 1f, BenchFade, c => RockFace.Map(mesh.Vertices[c], fall).X / (EdgeStripWidths * BenchFade));
                         }
                         if (Edged(pieceMaterial, pieceGround))
                         {
@@ -1361,7 +1377,7 @@ public static class GeneratedWorld
                             // Talus under the rock's fade: thick at a face's foot, gone its reach down the slope.
                             if (palette.Talus >= 0 && face!.RockWithin(qx, qz, 2))
                             {
-                                AddScree(poly, mesh, palette.Talus, c => face.Talus(mesh.Vertices[c].X, mesh.Vertices[c].Z), face.Tune.TalusMetres, face, fall);
+                                AddScree(poly, mesh, palette.Talus, c => face.Talus(mesh.Vertices[c].X, mesh.Vertices[c].Z), face.Tune.TalusMetres, fall);
                             }
                             // Within a face's reach the cut outline and the talus draw the border. The edge strip smeared there.
                             if (fall == Vector2.Zero)
@@ -1544,14 +1560,14 @@ public static class GeneratedWorld
     // A face's fringe as a tiling picture on the face's tilted map at the rock's repeat, so nothing stretches. Its
     // fade rides as vertex alpha over the picture's soft alpha, blended. A corner is whole to three quarters of the reach.
     // A mesh quad (64 m) is wider than the reach, so the fade runs across the next triangle (appalachia_scree.py).
-    private static void AddScree(GameZPolygon poly, GameZMesh mesh, int material, Func<int, float> field, float fade, RockFace face, Vector2 fall)
+    private static void AddScree(GameZPolygon poly, GameZMesh mesh, int material, Func<int, float> field, float fade, Vector2 fall)
     {
         var alphas = poly.VertexIndices.Select(c => Math.Clamp(4f * (1f + (field(c) / fade)), 0f, 1f)).ToList();
         if (alphas.Max() <= 0f)
         {
             return;
         }
-        var uv = poly.VertexIndices.Select(c => (face.Map(mesh.Vertices[c], fall) / LedgeMetresPerRepeat) + UvOffset).ToList();
+        var uv = poly.VertexIndices.Select(c => (RockFace.Map(mesh.Vertices[c], fall) / LedgeMetresPerRepeat) + UvOffset).ToList();
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv, Alphas = alphas });
     }
 
@@ -1560,6 +1576,29 @@ public static class GeneratedWorld
     // cuts where the fade ends. Held at the fade, a far corner spread a sliver of the ramp over the whole triangle.
     private static float FieldMetres(Grid t, Vector3 v, bool rock) =>
         t.EdgeMetres(v.X, v.Z, rock, t.Profile.GroundEdges.Fade + (1.5f * MeshMetres));
+
+    // The world axis a quad steeper than 45 degrees faces down, from its corners' plane; zero on gentler ground. Past 45
+    // degrees the top-down map stretches over root 2 times without bound, the tilted plane (RockFace.Map) about 2.
+    private static Vector2 SteepFall(GameZMesh mesh, int[] corners)
+    {
+        // About the first corner, as products of world coordinates lose the quad's metres in float rounding.
+        Vector3 Edge(int k) => mesh.Vertices[corners[k]] - mesh.Vertices[corners[0]];
+        var n = Edge(1).Cross(Edge(2)) + Edge(2).Cross(Edge(3));
+        n = n.Y < 0f ? -n : n;
+        return n.Y >= MathF.Sqrt((n.X * n.X) + (n.Z * n.Z)) ? Vector2.Zero
+            : MathF.Abs(n.X) >= MathF.Abs(n.Z) ? new Vector2(MathF.Sign(n.X), 0f) : new Vector2(0f, MathF.Sign(n.Z));
+    }
+
+    // A blended beach's piece inside the rock's field is rock there, where the rock's strip would lie opaque: one row of its
+    // picture, as stripes. A piece wholly on one side is kept whole.
+    private static (int[] Piece, int Material, Ground Ground)[] RockOnBeach(GameZMesh mesh, Grid t, int[] piece, int material, Palette palette)
+    {
+        float Rock(Vector3 v) => t.RockField(v.X, v.Z);
+        var inside = piece.Select(c => Rock(mesh.Vertices[c]) >= 0f).ToList();
+        return inside.All(i => !i) ? new[] { (piece, material, Ground.Beach) }
+            : inside.All(i => i) ? new[] { (piece, palette.Rock, Ground.Rock) }
+            : new[] { (Split(mesh, piece, Rock), palette.Rock, Ground.Rock), (Split(mesh, piece, v => -Rock(v)), material, Ground.Beach) };
+    }
 
     // The ground's rise per metre across it at a normal, held above a fiftieth so flat ground does not divide by 0.
     private static float Steepness(Vector3 normal) =>

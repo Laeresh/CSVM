@@ -56,6 +56,12 @@ public sealed class RockFace
     /// <summary>Metres along the strike between the knots of <see cref="Bottom"/> and <see cref="BenchTop"/>.</summary>
     public float Span => _t.KnotMetres;
 
+    /// <summary>A point's map in metres on the plane tilted 45 degrees that faces down <paramref name="fall"/>: x across
+    /// the fall, y down the plane. From flat to upright it stretches no ground by more than a factor of 2. Every quad of
+    /// a heading shares the one world map, so neighbouring pieces meet without a seam.</summary>
+    public static Vector2 Map(Vector3 v, Vector2 fall) =>
+        new((v.X * -fall.Y) + (v.Z * fall.X), ((v.X * fall.X) + (v.Z * fall.Y) - v.Y) * 0.70710677f);
+
     /// <summary>The face's outline field, 0 and above inside the outline, benches included. It is the grid's rock edge
     /// field plus a noise at most <see cref="BiomeProfile.RockFaceTune.Fray"/> either way. The noise fades out on a
     /// mesh triangle with no rock quad at its corners, so no rock draws away from the rock quads.</summary>
@@ -179,12 +185,6 @@ public sealed class RockFace
         float s = Rise(_along), a = Rise(across);
         return MathF.Abs(a) >= MathF.Abs(s) ? (a > 0f ? -across : across) : (s > 0f ? -_along : _along);
     }
-
-    /// <summary>A point's map in metres on the plane tilted 45 degrees that faces down <paramref name="fall"/>: x across
-    /// the fall, y down the plane. From flat to upright it stretches no ground by more than a factor of 2. Every quad of
-    /// a heading shares the one world map, so neighbouring pieces meet without a seam.</summary>
-    public Vector2 Map(Vector3 v, Vector2 fall) =>
-        new((v.X * -fall.Y) + (v.Z * fall.X), ((v.X * fall.X) + (v.Z * fall.Y) - v.Y) * 0.70710677f);
 
     /// <summary>The height tier <paramref name="n"/>'s bench reaches at <paramref name="along"/> metres along the strike.
     /// At each knot a <see cref="BiomeProfile.RockFaceTune.BenchKeep"/> share carries a bench, straight between knots.</summary>
