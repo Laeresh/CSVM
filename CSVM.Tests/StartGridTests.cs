@@ -370,10 +370,10 @@ public class StartGridTests
         }
     }
 
-    /// <summary>With AI starts along the whole line's reach, nothing clears. The line then stays
-    /// within the cap of four spacings, flies the least-bad candidate inside it and says so.</summary>
+    /// <summary>With AI starts every 40 m along the whole reach, nothing clears. The best line
+    /// inside the cap gains 10 m on the centred one, so the field stays on the anchor and says so.</summary>
     [Fact]
-    public void ALineNothingClearsStaysInsideTheCapAndSaysSo()
+    public void ALineNothingClearsForATinyGainStaysCentredAndSaysSo()
     {
         var ai = Enumerable.Range(-20, 41).Select(i => HighAnchor + new Vector3(i * 40f, 0f, 0f)).ToArray();
         var lines = new List<string>();
@@ -384,9 +384,34 @@ public class StartGridTests
                 .ChooseStarts(Spawns(HighAnchor, 0f), ZrdrSet.None, 0, 2);
         }
 
+        Assert.Equal(HighAnchor.X - 30f, starts[0].Pos.X, 3);
+        Assert.Equal(HighAnchor.X + 30f, starts[1].Pos.X, 3);
+        Assert.Contains(lines, l => l.Contains("grid found no line 80m clear", StringComparison.Ordinal)
+            && l.Contains("kept centred", StringComparison.Ordinal));
+    }
+
+    /// <summary>Nothing clears, but a line inside the cap gains past the minimum, so the least-bad
+    /// line is flown. One AI start sits on the right-hand slot, so the centred line is at 0 m. A row
+    /// 50 m abeam of the whole reach keeps every line under about 50 m.</summary>
+    [Fact]
+    public void ALineNothingClearsMovesWhenTheGainIsWorthIt()
+    {
+        var ai = Enumerable.Range(-20, 41).Select(i => HighAnchor + new Vector3(i * 20f, 0f, 50f))
+            .Append(HighAnchor + new Vector3(30f, 0f, 0f)).ToArray();
+        var lines = new List<string>();
+        IReadOnlyList<FlightStart> starts;
+        using (Log.PushConsoleSink(lines.Add))
+        {
+            starts = new StartGrid(new SpawnPicker(SessionSpec.Parse(new[] { "--stunt" })), Flat(0f), ai)
+                .ChooseStarts(Spawns(HighAnchor, 0f), ZrdrSet.None, 0, 2);
+        }
+
         float shift = starts.Average(s => s.Pos.X) - HighAnchor.X;
+        Assert.NotEqual(0f, shift);
         Assert.True(MathF.Abs(shift) <= StartGrid.MaxShiftSpacings * Spacing + 0.01f);
-        Assert.Contains(lines, l => l.Contains("grid found no line 80m clear", StringComparison.Ordinal));
+        float nearest = starts.Min(s => ai.Min(a => s.Pos.DistanceTo(a)));
+        Assert.True(nearest >= StartGrid.MinFallbackGainM && nearest < StartGrid.AiClearanceM);
+        Assert.Contains(lines, l => l.Contains("least bad moved", StringComparison.Ordinal));
     }
 
     /// <summary>A lone pilot keeps the anchor exactly, even with an AI start inside its reach. A

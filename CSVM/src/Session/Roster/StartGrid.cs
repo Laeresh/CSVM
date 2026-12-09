@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Flight.Ai;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
 using CSVM.Mech3;
 using CSVM.Utils;
@@ -39,6 +40,16 @@ public sealed class StartGrid : IFlightStarts
     /// not a decode; every shipped mission clears inside it (docs/org/aiPilot.md).</summary>
     public const int MaxShiftSpacings = 4;
 
+    /// <summary>TUNE: the least gain in nearest-AI metres, over the centred line, that moves a field
+    /// no line inside the cap clears. Below it the field stays centred. A judgement: about a
+    /// second of flight at a <c>PLAYER_INIT</c> speed (docs/org/aiPilot.md).</summary>
+    public const float MinFallbackGainM = AiClearanceM / 4f;
+
+    // The ground probe's column round a slot, metres. It starts above the slot, so a slot fanned
+    // into a hillside finds the surface rather than the terrain it is buried in.
+    private const float ProbeAboveM = 2000f;
+    private const float ProbeBelowM = 20000f;
+
     // The sideways search's step, metres.
     private const float ShiftStepM = 10f;
 
@@ -57,6 +68,16 @@ public sealed class StartGrid : IFlightStarts
         _picker = picker;
         _groundAt = groundAt;
         _keepClear = keepClear ?? Array.Empty<Vector3>();
+    }
+
+    /// <summary>The world height under <paramref name="at"/>, or null when the column hit nothing.
+    /// The production sampler's cast. ⚠ World layer only, never aircraft: a placement pick must not
+    /// stack a slot on a plane.</summary>
+    public static float? GroundUnder(PhysicsDirectSpaceState3D space, Vector3 at)
+    {
+        var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
+            at + (Vector3.Up * ProbeAboveM), at - (Vector3.Up * ProbeBelowM), CollisionLayers.World));
+        return hit.Count > 0 ? hit["position"].AsVector3().Y : null;
     }
 
     /// <summary>The whole field as one starting line across the anchor heading: slot <c>i</c> of
@@ -96,6 +117,8 @@ public sealed class StartGrid : IFlightStarts
         if (playerCount > 1 && _keepClear.Count > 0)
         {
             float best = NearestAi(slots);
+            float centredNearest = best;
+            var centred = (0f, slots, lift, unprobed);
             int steps = (int)(MaxShiftSpacings * spacing / ShiftStepM);
             // Least shift first; at each step the right of the heading is tried before the left.
             for (int k = 1; best < AiClearanceM && k <= 2 * steps; k++)
@@ -108,9 +131,14 @@ public sealed class StartGrid : IFlightStarts
                     (best, shift, slots, lift, unprobed) = (near, tryShift, tried.Slots, tried.Lift, tried.Unprobed);
                 }
             }
-            if (best < AiClearanceM)
+            if (best < AiClearanceM && best - centredNearest < MinFallbackGainM)
             {
-                Log.Warn("flight", $"grid found no line {AiClearanceM:0}m clear of the {_keepClear.Count} AI starts within {MaxShiftSpacings} spacings, least bad moved {shift:+0;-0}m, nearest {best:0}m");
+                Log.Warn("flight", $"grid found no line {AiClearanceM:0}m clear of the {_keepClear.Count} AI starts within {MaxShiftSpacings} spacings, and none gains {MinFallbackGainM:0}m on the centred line: kept centred, nearest {centredNearest:0}m");
+                (shift, slots, lift, unprobed) = centred;
+            }
+            else if (best < AiClearanceM)
+            {
+                Log.Warn("flight", $"grid found no line {AiClearanceM:0}m clear of the {_keepClear.Count} AI starts within {MaxShiftSpacings} spacings, least bad moved {shift:+0;-0}m, nearest {best:0}m (centred {centredNearest:0}m)");
             }
             else if (shift != 0f)
             {
