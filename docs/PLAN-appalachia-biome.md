@@ -2392,10 +2392,8 @@ tier of the same classes passes (44), the hash proof matches on all 189 lines, a
 - No flight through an arch, no frame cost, no look under original graphics from the air.
 - The tunnel stands on 20 seeds in 40, short of the goal's two in three.
 - Tunnel faults seen in pictures: tree models stand on seed 1's cutting floor beside the track (placed
-  by something other than the forest), the drawn track bed stands proud of the portal floor, the
-  bore's crown reads as flat black panels, and one side of seed 1's cutting is a tall sheer rock face
-  with the fan house standing on it.
-- At some tunnel mouths the track bed stands on a raised block before the portal (seed 27, #568).
+  by something other than the forest), the bore's crown reads as flat black panels, and one side of
+  seed 1's cutting is a tall sheer rock face with the fan house standing on it.
 - The rock skirt and the steep hill behind a headwall take the ground's top-down mapping, so their
   texture stretches beside the headwall.
 - No plane is flown through a bore; the short curved bores and the border block's images are not seen.
