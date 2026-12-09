@@ -21,6 +21,10 @@ public sealed partial class CockpitOverlay : CanvasLayer
     /// <summary>The panel material parameter carrying the world position of the pass's origin.</summary>
     public const string LightOriginParam = "light_origin";
 
+    /// <summary>The pass camera's near plane in metres, the main camera's default. So the pass clips
+    /// the shell walls the eye stands against, as the main world does.</summary>
+    public const float NearPlane = 0.05f;
+
     private readonly SubViewport _view;
     private readonly Camera3D _camera;
     private readonly Node3D _interior;
@@ -273,7 +277,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
             view.World3D.Environment = copy;
         }
         // Every layer, since a body cockpit's panel wears the pilot's flare band, past Godot's default 20.
-        var camera = new Camera3D { Name = "interior_camera", Near = 0.01f, Far = 100f, Current = true, CullMask = uint.MaxValue };
+        var camera = new Camera3D { Name = "interior_camera", Near = NearPlane, Far = 100f, Current = true, CullMask = uint.MaxValue };
         DirectionalLight3D? light = null;
         if (sun != null)
         {
