@@ -1536,8 +1536,10 @@ white mist lying in the valley floors with the crests clear, and smoke rising th
   into a texture of 32 m texels, blurred over 96 m (`csky_mist_ground`, folded over the border block
   as the Grid is). A fragment within 4 m of the smoothed ground reads the smoothed height, and from 4
   to 16 m above it a blend hands over to its true height, so a spoil heap and a tree still rise out
-  of the mist. The top's wander fades out below the full-density level, and the point the wander is
-  read at blends over 20 m each side of the eye's height.
+  of the mist. The sight line is summed in eight segments, each under the top over its own middle,
+  so no level line falls at the eye's horizon. A segment's wander fades out where the smoothed ground
+  under it lies below the full-density level, and each octave fades to its mean once a segment spans
+  its cells.
 - **The wander's hash is an integer hash** (`csky_mist_hash`, the forest's `cell_hash` scheme). A
   float hash gives two neighbouring noise cells different values at the corner they share, and the
   mist's top then steps along the cell borders as hard straight edges.
