@@ -543,6 +543,20 @@ public sealed partial class GeneratedModels : Node
     /// <summary>A model's gun rig, or null for a model with no gun.</summary>
     internal static Rig? RigOf(string model) => Specs[BaseOf(model)].Gun;
 
+    /// <summary>The standing model's box in its own frame, from its near mesh, or null where its file is missing.</summary>
+    internal static Aabb? Footprint(string model)
+    {
+        if (Read(model) is not { } file || !file.TryGetValue("near0", out var near))
+            return null;
+        Aabb? box = null;
+        foreach (var part in near)
+        {
+            foreach (var p in part.Points)
+                box = box is { } b ? b.Expand(p) : new Aabb(p, Vector3.Zero);
+        }
+        return box;
+    }
+
     private static GeneratedModels? Wire(AnimRuntime runtime, Node3D root, IReadOnlyList<(Placed Placed, Node3D Anchor)> anchored, int seed, int asked)
     {
         if (anchored.Count == 0)
@@ -595,20 +609,6 @@ public sealed partial class GeneratedModels : Node
 
     // The gamez texture name of a model texture stem, prefixed so no chapter texture answers it.
     private static string TextureOf(string stem) => "pm_" + stem;
-
-    // The standing model's box in its own frame, from its near mesh.
-    private static Aabb? Footprint(string model)
-    {
-        if (Read(model) is not { } file || !file.TryGetValue("near0", out var near))
-            return null;
-        Aabb? box = null;
-        foreach (var part in near)
-        {
-            foreach (var p in part.Points)
-                box = box is { } b ? b.Expand(p) : new Aabb(p, Vector3.Zero);
-        }
-        return box;
-    }
 
     // The model whose file a placed name is read from: the name without its borrowed-effects suffix.
     private static string FileOf(string model) =>

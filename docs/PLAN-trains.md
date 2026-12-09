@@ -71,7 +71,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, the moving train
 
-11. ☐ A train runs a generated line, car by car, and stops when its locomotive dies
+11. ☑ A train runs a generated line, car by car, and stops when its locomotive dies
 12. ☐ A train's route: line ends and sidings, the main track at a coal town
 
 ### Wave C, the train jobs
@@ -153,7 +153,27 @@ git) record the user's calls on the end fills and the embankment's texture.
 
 # Wave B, the moving train
 
-## B11 ☐ A train runs a generated line, car by car, and stops when its locomotive dies
+## B11 ☑ A train runs a generated line, car by car, and stops when its locomotive dies
+
+**Landed.** `CSVM/src/Session/Career/Train.cs` is the mover: `Train.Spawn(world, gamez, scene, rail, from, to, speed,
+consist, number)` copies the consist through `SupplyDump.KitFor` (now internal), wires the cars in one
+`GeneratedModels.Wire` (one pool and wreck each) and returns a self-stepping node; `PoseOf` stands each car with its
+rear end on the crest (`GeneratedTrack.CrestHeight`, now internal) and its nose toward its front point, so a car follows
+curves and grades on its own. A dead car stops where it is with every car behind it (`Coupled`), so a wreck never
+moves; a dead locomotive sets `Stopped`, the head at `to` sets `Arrived`. Each moving car's pool carries its velocity.
+`--debug-train[=from:to[:speed]]` (`LabSpec`, `GameSession`, `docs/cli.md`) runs one outside a contract and logs the head
+entering and leaving each viaduct and tunnel. TUNE: speed 15 m/s, consist locomotive, two loaded hoppers, an empty
+hopper, a boxcar and a caboose (the rolling stock's render train), 0.5 m between cars. Evidence confirmed by the code:
+every reuse named below holds, with `GeneratedModels.Footprint` made internal for the car lengths. Seed: appalachia 1
+(line 27,233 m, viaduct 17,271 to 17,593 m, tunnels 9,079 to 9,927 m and 16,670 to 16,822 m, all built); the verify is
+`TrainTests` (unit) and a `--det` `--debug-train` probe, no engine suite. Co-op is not built: a guest would need the
+host's head `along` and the dead-car cut replicated per step (a `ZeppelinReplica`-style replica posing the same
+consist from `PoseOf`); a guest that spawns the same consist in the same order gets each car's pool synced by
+`NetWorldLink`, which keys a pool on its registration index and its definition and anchor names.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A locomotive and its cars move along a generated rail at a set speed, each car posed on
 the track at its own point, and each a target with the model's damage pool and wreck. A destroyed
@@ -177,15 +197,13 @@ bodies are children of the model (`SceneBuilder.AttachCollision`, `:1854`) and f
 `Begin`, stepped in `Step`). Each car stands at the head's `along` less its offset, so it follows
 the curve on its own. Place the train on the formation plus the track's 0.35 m crest
 (`GeneratedTrack.cs:25`). A car that dies stops where it is; the cars behind a dead car stop with
-it. <TODO: the train's speed and consist (which cars, how many): TUNE, set on first look.> <TODO:
-co-op: how a guest sees the train (the zeppelin's `ZeppelinReplica` is the pattern).> <TODO: a CLI
-way to watch a train outside a contract, for the verify.>
+it. The train's speed and consist (which cars, how many): TUNE, set on first look. Co-op: how a guest sees the train (the zeppelin's `ZeppelinReplica` is the pattern). A CLI way to watch a train outside a contract, for the verify.
 
 **Model recommendation.** High: new runtime mover touching damage, render poses and the sim step.
 
 **Verify.** A unit test that the cars' poses lie on the line across a curve and a grade, and that a
 dead locomotive's speed is zero next step. A `--det` run on a ridge-and-valley seed with a tunnel
-and the viaduct, the train crossing both. <TODO: the seed, and the suite that runs it.>
+and the viaduct, the train crossing both. The seed, and the suite that runs it.
 
 **⚠ Traps.** A car's wreck effects (debris, topple, smoke) anchor at death, so a wreck must not move.
 Runtime copies are not mirrored by `MapEdgeExtender` and not merged with the world, which is right

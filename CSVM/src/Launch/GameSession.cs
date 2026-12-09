@@ -923,6 +923,14 @@ public partial class GameSession : Node3D
                 }
             }
             LoadProgress.Report(LoadStep.PlayerRigs);
+            // --debug-train: a train on the generated rail outside a contract, before --destroy so that can kill a car.
+            if (_spec.Labs.DebugTrain is { } route && state.WorldRuntime is { } trainWorld && state.WorldScene is { } trainScene
+                && state.Gamez is { Generated.Lines.Rail: { } rail } trainGamez)
+            {
+                float end = rail.Line.Points[^1].Along;
+                Session.Career.Train.Spawn(trainWorld, trainGamez, trainScene, rail, route.ElementAtOrDefault(0), route.Length > 1 ? route[1] : end,
+                    route.Length > 2 ? route[2] : Session.Career.Train.Speed, Session.Career.Train.Consist, 0);
+            }
             _probes!.Destroy(state, _worldEffectsFactory, _labs?.Spectator);
             _probes.ForceObjective(state, _campaign);
             LogBuildSummary(state, sw);
