@@ -24,6 +24,22 @@ internal static class ProcessEnd
         }
     }
 
+    /// <summary>True once Windows has destroyed the main window behind Godot's back. Alt+F4 on the
+    /// "Not Responding" ghost of a frame-long load does that and delivers no close request.</summary>
+    public static bool MainWindowDestroyed()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+        nint hwnd = (nint)Godot.DisplayServer.WindowGetNativeHandle(Godot.DisplayServer.HandleType.WindowHandle);
+        return hwnd != 0 && !IsWindow(hwnd);
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindow(nint hWnd);
+
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetCurrentProcess();
 
