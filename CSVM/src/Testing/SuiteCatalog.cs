@@ -246,6 +246,7 @@ public static class SuiteCatalog
         "campaign-cm09-docking",
         "campaign-coop-blacke-owner",
         "campaign-coop-hangar-owner",
+        "campaign-coop-start-grid-all",
         "campaign-cutscene-ownership",
         "campaign-hangar-handover",
         "campaign-launch-cadence",

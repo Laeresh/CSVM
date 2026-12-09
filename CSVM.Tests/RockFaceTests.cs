@@ -104,8 +104,8 @@ public class RockFaceTests
                 quads++;
                 var fall = face.Fall(qx, qz);
                 Vector3 P(float a, float b) => new(x0 + ((qx + a) * m), g.HeightAt(x0 + ((qx + a) * m), z0 + ((qz + b) * m)), z0 + ((qz + b) * m));
-                worst = Math.Max(worst, Stretch(face, fall, P(0, 0), P(1, 0), P(0, 1)));
-                worst = Math.Max(worst, Stretch(face, fall, P(1, 1), P(0, 1), P(1, 0)));
+                worst = Math.Max(worst, Stretch(fall, P(0, 0), P(1, 0), P(0, 1)));
+                worst = Math.Max(worst, Stretch(fall, P(1, 1), P(0, 1), P(1, 0)));
             }
         }
         Assert.True(quads > 100, $"only {quads} rock quads");
@@ -113,10 +113,10 @@ public class RockFaceTests
     }
 
     // The ratio of the map's greatest to least metres per metre over triangle (a, b, c).
-    private static float Stretch(RockFace face, Vector2 fall, Vector3 a, Vector3 b, Vector3 c)
+    private static float Stretch(Vector2 fall, Vector3 a, Vector3 b, Vector3 c)
     {
         Vector3 e1 = b - a, e2 = c - a, t1 = e1.Normalized(), t2 = (e2 - (t1 * e2.Dot(t1))).Normalized();
-        Vector2 m1 = face.Map(b, fall) - face.Map(a, fall), m2 = face.Map(c, fall) - face.Map(a, fall);
+        Vector2 m1 = RockFace.Map(b, fall) - RockFace.Map(a, fall), m2 = RockFace.Map(c, fall) - RockFace.Map(a, fall);
         // The map's matrix in the triangle's own frame, M times the inverse of the edges' coordinates in it.
         float ea = e1.Dot(t1), eb = e2.Dot(t1), ed = e2.Dot(t2);
         float j11 = m1.X / ea, j21 = m1.Y / ea, j12 = (m2.X - (j11 * eb)) / ed, j22 = (m2.Y - (j21 * eb)) / ed;

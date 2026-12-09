@@ -546,10 +546,8 @@ public readonly record struct NetSeatEntry(
 /// is quantised to the smallest form that still reads right at the controls, and
 /// <see cref="NetMessage.AircraftStateBudget"/> is the ceiling a layout change may not pass.
 /// The sequence number wraps; a sample older than the newest seen is dropped, not applied.
-/// <paramref name="Nitro"/>, <paramref name="Headlight"/> and <paramref name="NitroHeld"/> share
-/// one flags byte, bits 0 to 2. A build a patch older reads bits 0 and 1 and writes bit 2 clear.
-/// <paramref name="NitroHeld"/> is a bot's nitro maneuver still running, see
-/// <c>FlightController.NitroArmHeld</c>.
+/// Flags bits 0 to 2 are nitro, headlight and <c>FlightController.NitroLoop</c>; a reader
+/// masks out the rest.
 /// </summary>
 public readonly record struct AircraftStateMessage(
     byte Seat,
@@ -563,7 +561,7 @@ public readonly record struct AircraftStateMessage(
     float Rudder,
     bool Nitro,
     bool Headlight = false,
-    bool NitroHeld = false) : INetMessage<AircraftStateMessage>
+    bool NitroLoop = false) : INetMessage<AircraftStateMessage>
 {
     /// <summary>The fixed width of the message, header included.</summary>
     public const int Size = 44;
@@ -604,7 +602,7 @@ public readonly record struct AircraftStateMessage(
     {
         var writer = new NetMessageWriter(into, Type);
         writer.WriteByte(Seat);
-        writer.WriteByte((byte)((Nitro ? 1 : 0) | (Headlight ? 2 : 0) | (NitroHeld ? 4 : 0)));
+        writer.WriteByte((byte)((Nitro ? 1 : 0) | (Headlight ? 2 : 0) | (NitroLoop ? 4 : 0)));
         writer.WriteUInt16(Sequence);
         writer.WriteSingle(Position.X);
         writer.WriteSingle(Position.Y);

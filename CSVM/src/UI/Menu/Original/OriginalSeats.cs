@@ -108,7 +108,8 @@ public sealed partial class OriginalShell
         }
 
         // A guest's Back asks before it unjoins, since a habitual B would otherwise drop the seat.
-        RaiseDialog(MenuStrings.Text(LeaveGameId, "Leave Game") + "?", DialogIcon.Query,
+        // With three or four seats the box names whose it is, as the campaign strip's chip does.
+        RaiseDialog(SeatName(index, CoopSeatName(index)) + ": " + MenuStrings.Text(LeaveGameId, "Leave Game") + "?", DialogIcon.Query,
             new OriginalDialogAnswer(DialogYesKey, CampaignBoards.DialogLeftKey, MenuStrings.Text(102, "Yes"),
                 () => _setup.Unjoin(seat)),
             new OriginalDialogAnswer(DialogNoKey, CampaignBoards.DialogRightKey, MenuStrings.Text(103, "No"), null));
@@ -119,21 +120,36 @@ public sealed partial class OriginalShell
         return new OriginalStep(Array.Empty<string>(), null, true);
     }
 
+    /// <summary>Takes down a leave box whose guest has gone, on frames that step no seat (a folder
+    /// picker up, the hangar's cover, a network exit). True when a box came down.</summary>
+    public bool DropStaleLeaveAsk()
+    {
+        bool up = _box.Standing != null;
+        LeaveAskStanding();
+        return up && _box.Standing == null;
+    }
+
     // A player with a callsign is chipped by it, the chip widened a pitch for every three
     // characters past the player tag's two.
     private static CampaignChip Chip(int seat, bool own, bool ready, string callsign = "")
     {
         string mark = ready ? SeatStrip.ReadyMark : own ? "" : SeatStrip.RemoteMark;
         int pitches = ready ? ReadyChipPitches : mark.Length > 0 ? RemoteChipPitches : 1;
-        string name = callsign.Trim();
-        if (name.Length == 0)
+        string name = SeatName(seat, callsign);
+        if (callsign.Trim().Length > 0)
         {
-            return new CampaignChip(NetSeats.PlayerTag(seat) + mark, seat, pitches, own, ready);
+            pitches += (Math.Max(0, name.Length - 2) + 2) / 3;
         }
 
-        pitches += (Math.Max(0, name.Length - 2) + 2) / 3;
         return new CampaignChip(name + mark, seat, pitches, own, ready);
     }
+
+    // A seat's name on its chip: its callsign, else its player tag.
+    private static string SeatName(int seat, string callsign) =>
+        callsign.Trim() is { Length: > 0 } name ? name : NetSeats.PlayerTag(seat);
+
+    // A co-op host's seat goes by its callsign; every other seat has none.
+    private string CoopSeatName(int seat) => _net is { IsCoopHost: true } open ? open.CoopSeatName(seat) : "";
 
     // The chip row in the Original presentation's own space, drawn over a campaign board only once
     // a second seat has joined. A solo campaign shows the authored screen alone. No device and no
@@ -220,7 +236,7 @@ public sealed partial class OriginalShell
         int flown = _net is { IsCoopHost: true } coopHost ? Math.Min(seats.Count, coopHost.CoopSeats) : seats.Count;
         for (int i = 0; i < flown; i++)
         {
-            chips.Add(Chip(i, true, false, _net is { IsCoopHost: true } open ? open.CoopSeatName(i) : ""));
+            chips.Add(Chip(i, true, false, CoopSeatName(i)));
         }
 
         if (_net is { IsCoopHost: true } host)

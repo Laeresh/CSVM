@@ -190,7 +190,7 @@ place to re-read, not a traced fact.
   sheet at y = 0, a landlocked biome keeps its land over `beach_top` (20 m), and planes fly to 2,500 m.
 - **Mesh.** Heights are sampled every 32 m but the drawn and collided mesh has a vertex every 64 m with
   no level of detail (`GeneratedWorld.cs:26`, `:909-931`). A crest narrower than about 128 m cannot read
-  round. Ground textures map top-down in world space, so steep faces stretch.
+  round. Ground textures map top-down in world space; a quad steeper than 45 degrees maps on the tilted plane facing down it.
 - **Fields.** `swell`, `hills`, `ridges` (the highlands) and `channels` are isotropic noise; crest lines
   wander in random directions (`Crests`, `GeneratedWorld.cs:3110-3127`). The Plains' `breaks` is the one
   directional field, a single bent line across the map at a seeded heading (`:2004-2010`). No field lays
@@ -1536,8 +1536,10 @@ white mist lying in the valley floors with the crests clear, and smoke rising th
   into a texture of 32 m texels, blurred over 96 m (`csky_mist_ground`, folded over the border block
   as the Grid is). A fragment within 4 m of the smoothed ground reads the smoothed height, and from 4
   to 16 m above it a blend hands over to its true height, so a spoil heap and a tree still rise out
-  of the mist. The top's wander fades out below the full-density level, and the point the wander is
-  read at blends over 20 m each side of the eye's height.
+  of the mist. The sight line is summed in eight segments, each under the top over its own middle,
+  so no level line falls at the eye's horizon. A segment's wander fades out where the smoothed ground
+  under it lies below the full-density level, and each octave fades to its mean once a segment spans
+  its cells.
 - **The wander's hash is an integer hash** (`csky_mist_hash`, the forest's `cell_hash` scheme). A
   float hash gives two neighbouring noise cells different values at the corner they share, and the
   mist's top then steps along the cell borders as hard straight edges.
@@ -2154,8 +2156,10 @@ corn close up (decision 81). The build time is open.**
   `Plan` flares onto them (`onto`): a camp's track meeting a lane ends there in a junction, its way on
   past the lane a second spur, and one meeting none runs on to the nearest lane point within
   `track_reach` that it meets at 45 degrees or more over open ground. A town's road leaves 20 m past
-  its buildings the same way. No road crosses the rail, a field or water no ford crosses, and a
-  hideout keeps its quiet ground. The profile's `roads` group (`width` 7 m, `turn_radius`,
+  its buildings the same way, a joined camp's road counting as a lane. A camp or town no straight way
+  reaches goes by the rail: along either side of it, 24 m from its middle, and over it square at a
+  level crossing where the ground lies at the formation's level, off a siding, a bridge, a viaduct and
+  a tunnel. No road crosses a field or water no ford crosses, and a hideout keeps its quiet ground. The profile's `roads` group (`width` 7 m, `turn_radius`,
   `junction_radius`, `keep` 0, `sliver`, `texture`) stands in all four profiles, zero outside this
   biome.
 - **Forest.** `ForestCover` lays no forest in a field (`Clear` is 0 there) and keeps woodlots
@@ -2203,10 +2207,10 @@ windrows.
 - Treeless hedges and pasture read lime green against the yellow meadow under Enhanced.
 - **Lanes.** The user has not judged the eased starts and the flared T junctions by eye. Beside an
   eased start the field it crosses keeps the side away from the valley lane, so a wedge of meadow
-  lies between the curve and the lane. A coal town across a river from every lane has no road, as no
-  road bridges a river; on seed 1 neither town has one, and one lumber camp keeps its unjoined track. A
-  town's road waits for a later round: a road bridge over the river or a level crossing over the
-  rail (#573). No other biome lays roads yet;
+  lies between the curve and the lane. Every coal town on seeds 1 and 12 has a road; one across a
+  river from every lane on its own side of the rail would have none, as no road bridges a river. A
+  level crossing's ribbon runs under the track's ballast and rails, with no planks or sign. No other
+  biome lays roads yet;
   one that does needs plot grounds in its palette (`Palette.Plots`), as the farms' have.
 - Round 4 was not captured under original graphics. Nothing is seen in motion, on the Deck or at the
   controls, and the farm buildings' destruction is not flown.
@@ -2390,10 +2394,8 @@ tier of the same classes passes (44), the hash proof matches on all 189 lines, a
 - No flight through an arch, no frame cost, no look under original graphics from the air.
 - The tunnel stands on 20 seeds in 40, short of the goal's two in three.
 - Tunnel faults seen in pictures: tree models stand on seed 1's cutting floor beside the track (placed
-  by something other than the forest), the drawn track bed stands proud of the portal floor, the
-  bore's crown reads as flat black panels, and one side of seed 1's cutting is a tall sheer rock face
-  with the fan house standing on it.
-- At some tunnel mouths the track bed stands on a raised block before the portal (seed 27, #568).
+  by something other than the forest), the bore's crown reads as flat black panels, and one side of
+  seed 1's cutting is a tall sheer rock face with the fan house standing on it.
 - The rock skirt and the steep hill behind a headwall take the ground's top-down mapping, so their
   texture stretches beside the headwall.
 - No plane is flown through a bore; the short curved bores and the border block's images are not seen.
@@ -2767,8 +2769,6 @@ Tables, logs and picture pairs: `Z:\CSVM\.scratchKeep\appalachia-brief\g20\` (`d
   cell crossing is not among them.
 - **The Deck's budget.** Under Off the meadow (17.3 ms) and the town (17.0 ms) stay over 16.6 ms in the
   afternoon, and in the mist the crest, the meadow, the river, the town and the viaduct (16.8 to 19.1 ms).
-- **The coal towns' roads (#573).** A coal town across the river from every lane has no road: no road
-  bridges a river or crosses the rail.
 - **The mist's stripes (#569).** Flying into the valley mist shows a level line and stripes at its top.
 - **The user's look at Off on the Deck (decision 39).** The user has not judged the forest's Off tier on
   the Deck itself; it is retuned then if it reads too bare.

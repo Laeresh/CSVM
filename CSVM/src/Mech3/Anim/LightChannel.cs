@@ -208,9 +208,13 @@ internal sealed class LightChannel
 
     /// <summary>A pool checkout: every light a reused copy declared is forgotten, whichever
     /// definition declared it, since the original clones a fresh light per call.</summary>
-    internal void DiscardFor(Node3D? anchor)
+    internal void DiscardFor(Node3D? anchor) => DiscardAllExcept(anchor, Array.Empty<string>());
+
+    /// <summary>Forgets every light at the anchor but the names in <paramref name="keep"/>, which
+    /// a definition still playing there owns.</summary>
+    internal void DiscardAllExcept(Node3D? anchor, IEnumerable<string> keep)
     {
-        foreach (var key in _lights.Keys.Where(k => k.Anchor == anchor).ToList())
+        foreach (var key in _lights.Keys.Where(k => k.Anchor == anchor && !keep.Contains(k.Name)).ToList())
             _lights.Remove(key);
     }
 

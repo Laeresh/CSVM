@@ -144,8 +144,10 @@ public static class GeneratedCoalTowns
 
         // Rows of one house apiece, each bending up or down the slope to keep its first house's height, along the contour.
         int rows = rng.Next(t.RowsMin, Math.Max(t.RowsMin, t.RowsMax) + 1), houses = 0;
+        var laid = new List<IReadOnlyList<Rect2>>();
         for (int r = 0; r < rows; r++)
         {
+            var row = new List<Rect2>();
             string model = rng.Next(GeneratedModels.HouseNames) is var paint && paint == 0 ? "company_house" : $"company_house_{paint + 1}";
             float vr = RowFront + (r * RowPitch) + Boxes["company_house"].Z1;
             float? level = null;
@@ -160,12 +162,14 @@ public static class GeneratedCoalTowns
                     if (plan.Building(model, -o * tu, v, t.Rise))
                     {
                         level ??= plan.Ground(-o * tu, v);
+                        row.Add(plan.Footprints[^1]);
                         placed++;
                         break;
                     }
                 }
             }
             houses += placed;
+            laid.Add(row);
         }
         if (houses < 4)
             return null;
@@ -210,7 +214,8 @@ public static class GeneratedCoalTowns
         // The first crest's middle is a cut corner, where the drawn top stands the heap's height over the ground.
         var top = 0.5f * (heaps[0].A + heaps[0].B);
         return new Town(k, plan.Origin, d, plan.Up, plan.Models, heaps, new Vector3(top.X, g.HeightAt(top.X, top.Y) + heaps[0].Height, top.Y),
-            plan.Footprints, g.Profile.CoalTowns.ForestClear);
+            plan.Footprints, g.Profile.CoalTowns.ForestClear)
+        { Rows = laid };
     }
 
     // Whether two heaps' feet keep apart.
@@ -262,6 +267,9 @@ public static class GeneratedCoalTowns
     public sealed record Town(int Siding, Vector2 Origin, Vector2 Along, Vector2 Up, IReadOnlyList<GeneratedWorld.PlacedObject> Models,
         IReadOnlyList<Heap> Heaps, Vector3 Smoke, IReadOnlyList<Rect2> Footprints, float Clear)
     {
+        /// <summary>Each row of company houses up from the siding, nearest first: its houses' footprints in the frame, along it.</summary>
+        public IReadOnlyList<IReadOnlyList<Rect2>> Rows { get; init; } = Array.Empty<IReadOnlyList<Rect2>>();
+
         /// <summary>The siding's heading, degrees from world x toward z.</summary>
         public float Heading => Mathf.RadToDeg(MathF.Atan2(Along.Y, Along.X));
 

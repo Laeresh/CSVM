@@ -341,7 +341,7 @@ public sealed partial class PausePreferences : Control
             if (IsInstanceValid(seat) && seat.IsHumanPiloted)
             {
                 seat.Look.AutoHeadTurn = applied.AutoHeadTurn;
-                seat.Targeting.LeadingAimAssist = applied.LeadingAimAssist == true;
+                seat.Targeting.AimAssistLevel = AimAssistSetting.LevelOf(applied.AimAssist);
                 seat.Targeting.LeadMarker = applied.LeadMarker == true;
                 seat.PilotHud.SetThrottlePlateShown(applied.ThrottlePlate == true);
                 if (seat.Targeting.Selection is { } targeting)

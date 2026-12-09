@@ -166,6 +166,22 @@ public sealed class HangarFootprintsTests
         Assert.Equal(2, HangarFootprints.Of(gamez).Outlines.Count);
     }
 
+    /// <summary>A pole, a piece that is a line in XZ, keeps a hull 0.5 m wide, so its clearance still rings it. A helper
+    /// vertex no polygon draws is no piece.</summary>
+    [Fact]
+    public void APoleKeepsAHull()
+    {
+        var pole = new GameZMesh();
+        pole.Vertices.AddRange(new[] { new Vector3(10f, 0f, 10f), new Vector3(10f, 5f, 10f), new Vector3(10f, 5f, 10.1f), new Vector3(40f, 0f, 40f) });
+        var side = new GameZPolygon();
+        side.VertexIndices.AddRange(new[] { 0, 1, 2 });
+        pole.Polygons.Add(side);
+        var floors = new HangarFootprints(System.Array.Empty<Vector2[]>(), HangarFootprints.Pieces(pole, Transform3D.Identity), 5f);
+        Assert.Single(floors.Outlines);
+        Assert.True(floors.Covers(14.9f, 10f));
+        Assert.False(floors.Covers(15.6f, 10f));
+    }
+
     /// <summary>A building is a listed name, or a listed prefix ending in <c>*</c>, ignoring case.</summary>
     [Fact]
     public void ABuildingIsAListedNameOrPrefix()

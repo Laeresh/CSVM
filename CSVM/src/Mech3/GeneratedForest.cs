@@ -43,16 +43,18 @@ public sealed partial class GeneratedForest : Node3D
 
     // The canopy stands a few metres off the coarse ground, so in valley mist it takes a share of its own, a dark patch.
     // So it frays away crown by crown as the mist at its foot thickens, and the ground under it shows.
+    // The share is computed once and reused by CanopyFogLines.
     private const string CanopyMistLines =
-        "    if (csky_mist.z > 0.0) {\n"
-        + "        float under = csky_mist_amount(v_world - vec3(0.0, v_lift, 0.0), CAMERA_POSITION_WORLD);\n"
-        + "        if (smoothstep(0.02, 0.2, under) > vnoise(v_world.xz / (forest_crown * 1.5) + 7.7)) {\n            discard;\n        }\n    }\n";
+        "    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;\n"
+        + "    fog_world.y -= csky_mist.z > 0.0 ? v_lift : 0.0;\n"
+        + "    float mist_under = csky_mist_amount(fog_world, CAMERA_POSITION_WORLD);\n"
+        + "    if (csky_mist.z > 0.0 && smoothstep(0.02, 0.2, mist_under) > vnoise(v_world.xz / (forest_crown * 1.5) + 7.7)) {\n        discard;\n    }\n";
 
     // Under valley mist the canopy surface fogs as the ground under it. At its crowns' height its straight cell edges show.
     private const string CanopyFogLines =
-        "    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;\n"
-        + "    fog_world.y -= csky_mist.z > 0.0 ? v_lift : 0.0;\n"
-        + "    ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * csky_fog_amount(fog_world, CAMERA_POSITION_WORLD));\n";
+        "    float haze = csky_haze_amount(fog_world, CAMERA_POSITION_WORLD);\n"
+        + "    float fog = csky_mist.z > 0.0 ? 1.0 - (1.0 - haze) * (1.0 - mist_under) : haze;\n"
+        + "    ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * fog);\n";
 
     private static readonly float[] CellM = { 64f, 128f, 256f, 256f, 512f, 1024f, 2048f, 4096f, 512f };
     private static readonly float[] GridM = { 0f, 0f, 0f, 0f, 8f, 16f, 32f, 64f, 0f };

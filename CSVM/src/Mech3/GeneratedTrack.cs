@@ -15,6 +15,9 @@ namespace CSVM.Mech3;
 /// </summary>
 public sealed partial class GeneratedTrack : Node3D
 {
+    /// <summary>Metres between telegraph poles, which stand at odd multiples of half this along the line.</summary>
+    internal const float PoleSpacing = 45f;
+
     // The track picture's metres across (its u) and along (one repeat of four ties); rail_textures.py draws them.
     private const float TextureAcross = 8f, TextureAlong = 2.2f;
 
@@ -27,8 +30,8 @@ public sealed partial class GeneratedTrack : Node3D
     // Half a rail head's width, metres: the diverging rails drawn over a turnout's shared ballast.
     private const float RailHead = 0.05f;
 
-    // Metres between telegraph poles, out from the middle on the side away from the river, and how far they are drawn.
-    private const float PoleSpacing = 45f, PoleOffset = 11f, PoleRange = 1500f;
+    // Metres out from the middle the poles stand on the side away from the river, and how far they are drawn.
+    private const float PoleOffset = 11f, PoleRange = 1500f;
 
     // Past an abutment's pier line its quarter cone's rows: their spacing and count, and their crest's offset from the
     // middle, outside the deck's spandrels. The end fill's crest lies FillUnder under the formation, beneath the abutment's own ballast.

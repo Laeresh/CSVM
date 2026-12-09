@@ -84,7 +84,7 @@ public class OptionsChoicesTests
             VrMode = true,
             VrRenderScale = VrRenderScaleSetting.Words[0],
             VrVignette = VrVignetteSetting.Words[^1],
-            LeadingAimAssist = true,
+            AimAssist = AimAssistSetting.Words[^1],
             LeadMarker = false,
             ThrottlePlate = true,
             HudMode = HudModeSetting.Words[^1],
@@ -106,7 +106,7 @@ public class OptionsChoicesTests
                 saved.DisplayMode, saved.VSync, saved.AudioMaster, saved.AudioMusic, saved.AudioEffects,
                 saved.AudioVoice, saved.NearestAfterKill, saved.Rumble, saved.DefaultView, saved.AutoHeadTurn,
                 saved.Words, saved.VrMode, saved.VrRenderScale, saved.VrVignette,
-                saved.LeadingAimAssist, saved.LeadMarker, ThrottlePlate: saved.ThrottlePlate,
+                saved.AimAssist, saved.LeadMarker, ThrottlePlate: saved.ThrottlePlate,
                 KeepCameraZoom: saved.KeepCameraZoom, HudMode: saved.HudMode, SoundMode: saved.SoundMode, HitConfirm: saved.HitConfirm, HudLayout: saved.HudLayout,
                 Subtitles: saved.Subtitles),
             choices.ToExit());

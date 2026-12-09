@@ -474,6 +474,8 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     private bool _pointerLive;
     private (float X, float Y)? _pointer;
     private CopyWay _copyWay;
+    // The screen the standing box was raised over, so a box raised over it there keeps its focus.
+    private OriginalScreen _boxScreen;
     // A thumb drag in progress: which list, where the pointer took hold and where the window stood.
     private (string Key, float StartY, int StartTop)? _drag;
 
@@ -1098,7 +1100,8 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         Campaign.SyncField();
         // A typed cheat holding the keyboard swallows the frame's characters: the script's own
         // focus moved the caret off whatever edit box the screen carries.
-        bool changed = TypingCheat ? _cheats.Type(_screen, commands) : TypeName(commands, cues);
+        // A standing box takes no text, whichever seat's frame this is: the field under it is hidden.
+        bool changed = TypingCheat ? _cheats.Type(_screen, commands) : _box.Standing == null && TypeName(commands, cues);
         var copyWay = FollowCopyWay(_copyWay, commands, _pointer);
         changed |= copyWay != _copyWay;
         _copyWay = copyWay;
@@ -1229,7 +1232,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         {
             // Inside an open campaign list the axis walks the list's entries. A sortie step may scroll its document
             // under the focused row instead (the debrief's report under its buttons).
-            if (!MoveCombo(commands.MoveY)
+            if (!(_box.Standing == null && MoveCombo(commands.MoveY))
                 && !(_box.Standing == null && !NetInfo.IsOpen && ModuleFor(_screen) is OriginalLogbookScreen sortie
                     && sortie.StepVertical(rows, focus, commands.MoveY)))
             {
@@ -1270,7 +1273,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         }
 
         _focus[(int)_screen] = focus;
-        if (commands.Unbind && _screen == OriginalScreen.Keys && focus >= 0 && Options.Keys.ClearCell(rows[focus]))
+        if (commands.Unbind && _box.Standing == null && _screen == OriginalScreen.Keys && focus >= 0 && Options.Keys.ClearCell(rows[focus]))
         {
             changed = true;
         }
@@ -2117,7 +2120,10 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     private void RaiseDialog(
         CampaignBoards.DialogChrome? chrome, string message, DialogIcon icon, params OriginalDialogAnswer[] answers)
     {
-        _box.Raise(chrome, message, icon, _focus[(int)_screen], answers);
+        // Over a standing box on the same screen, the focus showing is that box's, not the screen's.
+        int focus = _box.Standing != null && _boxScreen == _screen ? _box.FocusBefore : _focus[(int)_screen];
+        _boxScreen = _screen;
+        _box.Raise(chrome, message, icon, focus, answers);
         _hover = -1;
         _pressed = -1;
         _armed = null;

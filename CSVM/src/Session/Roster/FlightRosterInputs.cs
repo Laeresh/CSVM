@@ -11,6 +11,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.World;
 using CSVM.Spec;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Session.Roster;
@@ -50,6 +51,10 @@ internal sealed class FlightRosterPolicy
     /// armour and health at spawn and nothing else. An Instant Action wave's skill overrides it per
     /// spawn through <see cref="AiSpawn.Difficulty"/>.</summary>
     public int Difficulty { get; init; } = CSVM.Flight.Hangar.Difficulty.Normal;
+
+    /// <summary>The guests whose co-op flight scales enemy aircraft hulls
+    /// (<see cref="CSVM.Flight.Hangar.Difficulty.CoopGuestFactor"/>), 0 off such a flight.</summary>
+    public int CoopGuests { get; init; }
     /// <summary>The saved targeting setting (<see cref="CSVM.Flight.Weapons.TargetSelection.NearestAfterKill"/>),
     /// off by default, which is the decoded head rule.</summary>
     public bool NearestAfterKill { get; init; }
@@ -58,8 +63,8 @@ internal sealed class FlightRosterPolicy
     /// leaves the <c>headLook.autohead</c> config key deciding.</summary>
     public bool? AutoHeadTurn { get; init; }
 
-    /// <summary>The leading aim assist (<see cref="SeatTargeting.LeadingAimAssist"/>), off by default.</summary>
-    public bool LeadingAimAssist { get; init; }
+    /// <summary>The gun aim assist level (<see cref="SeatTargeting.AimAssistLevel"/>), Original by default.</summary>
+    public AimAssistLevel AimAssistLevel { get; init; }
 
     /// <summary>The lead marker (<see cref="SeatTargeting.LeadMarker"/>), off by default.</summary>
     public bool LeadMarker { get; init; }
@@ -134,9 +139,10 @@ internal sealed class FlightRosterPolicy
         AiAttackSkill = spec.Aircraft.AiAttackSkill,
         AiAttackSkillExplicit = spec.Aircraft.AiAttackSkillExplicit,
         Difficulty = spec.Aircraft.Difficulty,
+        CoopGuests = spec.Match.CoopGuests,
         NearestAfterKill = spec.Aircraft.NearestAfterKill,
         AutoHeadTurn = spec.Placement.AutoHeadTurn,
-        LeadingAimAssist = spec.Aircraft.LeadingAimAssist,
+        AimAssistLevel = spec.Aircraft.AimAssistLevel,
         LeadMarker = spec.Aircraft.LeadMarker,
         ThrottlePlate = spec.Aircraft.ThrottlePlate,
         AutoFire = spec.Aircraft.AutoFire,

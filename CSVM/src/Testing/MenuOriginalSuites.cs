@@ -587,6 +587,7 @@ internal static class MenuOriginalSuites
             $"drawn as a chip row, tags in their own seat inks in the top-right corner clear of the book tab ({chips})");
         Press(host, s2, Back);
         WalkTo(host, s2, shell, OriginalShell.DialogYesKey);
+        ctx.Check(shell.FocusedKey == OriginalShell.DialogYesKey, $"the second seat's cursor reaches Yes ({shell.FocusedKey})");
         Press(host, s2, Accept);
         ctx.Check(host.Seats.Count == 1, $"the second seat's Back and the leave box's Yes unjoin it ({host.Seats.Count})");
         ctx.Check(StripSeats(shell) == 0, $"and the strip goes with it, leaving the authored board alone ({StripSeats(shell)} lines)");
@@ -744,9 +745,9 @@ internal static class MenuOriginalSuites
         // A walk off the window's last row scrolls Rumble, then the gun aids under it, into view.
         Press(host, seat, Down);
         Press(host, seat, Down);
-        bool leadingShown = shell.Rows.FirstOrDefault(r => r.Key == OriginalGameOptionsPage.LeadingAimAssistKey) is { Visible: true };
-        ctx.Check(shell.FocusedKey == OriginalGameOptionsPage.LeadingAimAssistKey && leadingShown && shell.Options.GameOptions.Top == 2,
-            $"the walk off Next Target scrolls the window a row at a time onto Leading Aim ({shell.FocusedKey}, shown {leadingShown}, top {shell.Options.GameOptions.Top})");
+        bool assistShown = shell.Rows.FirstOrDefault(r => r.Key == OriginalGameOptionsPage.AimAssistKey) is { Visible: true };
+        ctx.Check(shell.FocusedKey == OriginalGameOptionsPage.AimAssistKey && assistShown && shell.Options.GameOptions.Top == 2,
+            $"the walk off Next Target scrolls the window a row at a time onto Aim Assist ({shell.FocusedKey}, shown {assistShown}, top {shell.Options.GameOptions.Top})");
         WalkTo(host, seat, shell, OriginalGameOptionsPage.CancelKey);
         Press(host, seat, Accept);
         ctx.Check(shell.Screen == OriginalScreen.Options

@@ -179,6 +179,21 @@ public static class NetSeats
     public static bool LeavesWithPeer(NetSeat seat) =>
         seat is { FlownHere: false, Pilot: NetPilot.Human };
 
+    /// <summary>The human seats of <paramref name="roster"/> past the first, on whichever machine
+    /// each pane sits. Bots are not counted. The same count on every machine, since a guest's roster
+    /// is the host's word.</summary>
+    public static int Guests(IReadOnlyList<NetSeat> roster)
+    {
+        ArgumentNullException.ThrowIfNull(roster);
+        int humans = 0;
+        foreach (var seat in roster)
+        {
+            humans += seat.Pilot == NetPilot.Human ? 1 : 0;
+        }
+
+        return Math.Max(0, humans - 1);
+    }
+
     /// <summary>The player tag of seat <paramref name="seat"/>, counted from 0: P1 upward. What a
     /// seat with no callsign is called on every machine.</summary>
     public static string PlayerTag(int seat) => "P" + (seat + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);

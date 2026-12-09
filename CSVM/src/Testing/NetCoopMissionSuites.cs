@@ -125,7 +125,8 @@ internal static class NetCoopMissionSuites
         + "host's seat in Nathan Zachary's, each pane marks its partners' aeroplanes by those names "
         + "and the nameless guest's as Unknown, "
         + "every machine builds each "
-        + "seat with its own pilot's ammunition, a guest's director has no profile store and the "
+        + "seat with its own pilot's ammunition and scales the enemy aircraft for the same guest "
+        + "count, two and then one after a guest leaves, a guest's director has no profile store and the "
         + "user's profiles are untouched, a guest walking out through its pause sheet leaves at "
         + "once, the host alone ends the mission and a guest holds its result, Retry clears every "
         + "Ready, and a dropped host ends the guest's flight with Host left the game")]
@@ -1466,6 +1467,7 @@ internal static class NetCoopMissionSuites
             SkipAcross(ctx, "Lucy", lucyEnd, ends, doors);
             Fly(SettleSteps, ends, doors);
             Starts(ctx, ends);
+            ScaledFor(ctx, ends, 2);
             Names(ctx, ends);
             Fits(ctx, ends, seatFits);
             Stores(ctx, lucyEnd, thirdEnd, mission);
@@ -1508,6 +1510,7 @@ internal static class NetCoopMissionSuites
 
             var ends = new[] { hostEnd, thirdEnd };
             var doors = new[] { host, third };
+            ScaledFor(ctx, ends, 1);
             SkipAcross(ctx, "the host", hostEnd, ends, doors);
             Fly(SettleSteps, ends, doors);
             ctx.Check(third.Stage == NetDoorStage.Joined && !NetFlight.CoopGuestFlightOver(third),
@@ -1530,6 +1533,15 @@ internal static class NetCoopMissionSuites
             thirdEnd?.Close();
             hostEnd.Close();
         }
+    }
+
+    // The guests every machine scales its enemy aircraft for, off the roster each built from. A
+    // guest gone before the retry is out of its roster.
+    private static void ScaledFor(TestContext ctx, Ends[] ends, int guests)
+    {
+        var counts = ends.Select(e => NetSeats.Guests(e.Session.NetSeats)).ToArray();
+        ctx.Check(counts.All(c => c == guests),
+            $"every machine scales its enemy aircraft for {guests} guest(s) ({string.Join(", ", counts)})");
     }
 
     // The field starts abreast on every machine, one grid slot a seat, so no two humans open inside

@@ -437,7 +437,7 @@ public sealed class FlightRoster
     // launch policy, so without this a swap would undo a mid-mission change.
     private static void CarrySeatSwitches(FlightController outgoing, FlightController replacement)
     {
-        replacement.Targeting.LeadingAimAssist = outgoing.Targeting.LeadingAimAssist;
+        replacement.Targeting.AimAssistLevel = outgoing.Targeting.AimAssistLevel;
         replacement.Targeting.LeadMarker = outgoing.Targeting.LeadMarker;
         replacement.Look.AutoHeadTurn = outgoing.Look.AutoHeadTurn;
         replacement.PilotHud.SetThrottlePlateShown(outgoing.PilotHud.ThrottlePlateShown);

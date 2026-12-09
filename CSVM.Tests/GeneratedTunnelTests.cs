@@ -11,7 +11,8 @@ namespace CSVM.Tests;
 
 /// <summary>The rail's built tunnels (<see cref="GeneratedRail.Tunnels"/>, built from <see cref="SetPieceKit.Tunnel"/>) on
 /// applied appalachia worlds. The bore is whole lining segments, and no drawn ground stands in it or in front of a mouth.
-/// The ground over its middle stays drawn, and nothing is placed in a portal's cutting. Engine-free.</summary>
+/// The ground over its middle stays drawn, and nothing is placed in a portal's cutting. At a mouth the track bed lies on
+/// the cutting's floor, which meets the portal's. Engine-free.</summary>
 public class GeneratedTunnelTests
 {
     // The largest plane's span and height, metres (the Balmoral, read from its flight model's box).
@@ -21,12 +22,14 @@ public class GeneratedTunnelTests
 
     public GeneratedTunnelTests(ITestOutputHelper output) => _out = output;
 
-    /// <summary>Seed 1's tunnel holds the rules.</summary>
-    [Fact]
+    /// <summary>Seed 1's and seed 27's tunnels hold the rules.</summary>
+    [Theory]
     [Trait("Tier", "Release")]
-    public void TheTunnelHolds()
+    [InlineData(1)]
+    [InlineData(27)]
+    public void TheTunnelHolds(int seed)
     {
-        var (g, ground) = Applied(1);
+        var (g, ground) = Applied(seed);
         Assert.Contains(g.Lines!.Rail!.Tunnels, s => s.Pieces != null);
         _out.WriteLine(Check(g, ground));
     }
@@ -140,11 +143,41 @@ public class GeneratedTunnelTests
                 var far = f.At - (f.In * 300f);
                 Assert.Equal(g.HeightAt(far.X, far.Y), rail.PortalGround(far.X, far.Y, g.HeightAt(far.X, far.Y)));
             }
+            Mouths(g, rail, s, at, near);
             float clear = half - (0.5f * PlaneSpan);
             report.Add($"{at}: {length:0} m, {(length - 32f) / 24f:0} segments, the Balmoral {clear:0.0} m a side and {wall + rise - PlaneHeight:0.0} m under the crown, joints within {worst:0.00} m; faces at "
                 + $"({s.Start.X:0},{s.Start.Y:0},{s.Start.Z:0}) and ({s.End.X:0},{s.End.Y:0},{s.End.Z:0}), headings {s.StartHeading:0} and {s.EndHeading:0}");
         }
         return string.Join("\n", report);
+    }
+
+    // At each mouth the drawn track bed lies on the cutting's floor and the floor meets the portal's. No vertex of the
+    // track's skirts stands over the drawn floor. The floor is read short of its open end by an 8 m cell's diagonal, as a
+    // cell there leans to the ground past it. The ground just before the face lies within 0.1 m under the portal's floor.
+    private static void Mouths(GeneratedWorld.Grid g, GeneratedRail rail, GeneratedRail.Span s, string at, List<Vector3[]> near)
+    {
+        var portals = rail.BoreOf(s).Where(o => o.Name.StartsWith("tunnel_portal", StringComparison.Ordinal)).Select(o => o.Position).ToList();
+        // The skirts' vertices, Part (1, 0): a skirt's first column is the formation's edge.
+        var track = GeneratedTrack.Build(g).Values.SelectMany(p => p.Vertices).Where(v => v.Part.X == 1f).Select(v => v.Position).ToList();
+        foreach (var f in rail.Faces.Where(f => portals.Any(p => new Vector2(p.X, p.Z).DistanceTo(f.At) < 1f)))
+        {
+            var portal = portals.First(p => new Vector2(p.X, p.Z).DistanceTo(f.At) < 1f);
+            var mouth = near.Where(t => t.Any(v => new Vector2(v.X, v.Z).DistanceTo(f.At) < 120f)).ToList();
+            float? Ground(Vector2 q) => mouth.Select(t => Over(t, q)).FirstOrDefault(y => y != null);
+            var front = f.At - (f.In * 0.5f);
+            Assert.True(Ground(front) is { } floor && floor <= portal.Y + 0.01f && floor >= portal.Y - 0.1f,
+                $"{at}: the cutting's floor stands at {Ground(front):0.00} m before a face whose portal's floor is at {portal.Y:0.00} m");
+            foreach (var v in track)
+            {
+                var d = new Vector2(v.X, v.Z) - f.At;
+                float along = d.Dot(f.In), across = MathF.Abs(d.Cross(f.In));
+                if (along < -52f || along > 0.5f || across > 40f || Ground(new Vector2(v.X, v.Z)) is not { } y)
+                {
+                    continue;
+                }
+                Assert.True(v.Y <= y + 0.1f, $"{at}: the track bed stands {v.Y - y:0.00} m over the cutting's floor, {-along:0} m before a face and {across:0.0} m across");
+            }
+        }
     }
 
     // Every joint between neighbouring bore pieces. Each piece's floor edges and crown there meet the other's within 2 cm up

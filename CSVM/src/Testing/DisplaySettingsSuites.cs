@@ -42,7 +42,7 @@ internal static class DisplaySettingsSuites
         ("Rumble", false, false),
         ("DefaultView", "cockpit", false),
         ("AutoHeadTurn", true, false),
-        ("LeadingAimAssist", true, false),
+        ("AimAssist", "strong", false),
         ("LeadMarker", true, false),
         ("ThrottlePlate", true, false),
         ("HudMode", "none", true),

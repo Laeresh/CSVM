@@ -61,8 +61,8 @@ public class NetMessagesTests
         Assert.False(got.Headlight);
     }
 
-    // The headlight and the held nitro arm share the nitro's flags byte. Each pairing comes back
-    // as sent, and the message keeps its width.
+    // The headlight and the owner's nitro loop share the nitro's flags byte. Each pairing comes
+    // back as sent, and the message keeps its width.
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(true, false, false)]
@@ -70,10 +70,10 @@ public class NetMessagesTests
     [InlineData(true, true, false)]
     [InlineData(false, false, true)]
     [InlineData(true, true, true)]
-    public void AircraftStateRoundTripsTheHeadlightBesideTheNitroWithinTheBudget(bool nitro, bool headlight, bool held)
+    public void AircraftStateRoundTripsTheHeadlightBesideTheNitroWithinTheBudget(bool nitro, bool headlight, bool loop)
     {
         var sent = new AircraftStateMessage(
-            2, 7, Vector3.One, Quaternion.Identity, Vector3.Zero, 0.5f, 0f, 0f, 0f, nitro, headlight, held);
+            2, 7, Vector3.One, Quaternion.Identity, Vector3.Zero, 0.5f, 0f, 0f, 0f, nitro, headlight, loop);
 
         Span<byte> buffer = stackalloc byte[64];
         int written = sent.Write(buffer);
@@ -83,7 +83,7 @@ public class NetMessagesTests
         Assert.True(AircraftStateMessage.TryRead(buffer[..written], out var got));
         Assert.Equal(nitro, got.Nitro);
         Assert.Equal(headlight, got.Headlight);
-        Assert.Equal(held, got.NitroHeld);
+        Assert.Equal(loop, got.NitroLoop);
     }
 
     // A stick held hard over must not come back on the other side of neutral. An unclamped
@@ -730,7 +730,7 @@ public class NetMessagesTests
         var sent = new AiStateMessage(
             Ai: 513, Sequence: 65000, Position: new Vector3(-10.5f, 250f, 3000.25f),
             Attitude: new Quaternion(0f, 0.6f, 0f, 0.8f), Velocity: new Vector3(0f, -2f, 95.5f),
-            Throttle: 0.4f, Aileron: 0.5f, Elevator: -0.25f, Rudder: 0f, Nitro: true, NitroHeld: true);
+            Throttle: 0.4f, Aileron: 0.5f, Elevator: -0.25f, Rudder: 0f, Nitro: true, NitroLoop: true);
 
         Span<byte> buffer = stackalloc byte[64];
         int written = sent.Write(buffer);
@@ -746,10 +746,10 @@ public class NetMessagesTests
         Assert.Equal(sent.Throttle, got.Throttle, QuantisedPlaces);
         Assert.Equal(sent.Elevator, got.Elevator, QuantisedPlaces);
         Assert.True(got.Nitro);
-        Assert.True(got.NitroHeld);
+        Assert.True(got.NitroLoop);
         var sample = got.AsAircraftState();
         Assert.Equal(NetMessage.NoSeat, sample.Seat);
-        Assert.True(sample.NitroHeld);
+        Assert.True(sample.NitroLoop);
         Assert.Equal(sent.Sequence, sample.Sequence);
         Assert.Equal(sent.Position, sample.Position);
     }

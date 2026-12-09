@@ -116,6 +116,9 @@ public partial class FlightAudio : Node
     /// <summary>Whether the engine slot is sounding, read off the live player.</summary>
     internal bool EngineSounding => _engine is { Playing: true };
 
+    /// <summary>Whether the <c>snd_nitro</c> sustain is playing.</summary>
+    internal bool NitroLoopPlaying => _nitroLoop is { Playing: true };
+
     /// <summary>The linear gain the last <see cref="Update"/> wrote to the engine slot, voice duck
     /// included, before the silence floor. A suite holds a start against the curve's full level
     /// with it.</summary>

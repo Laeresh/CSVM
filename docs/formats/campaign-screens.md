@@ -349,6 +349,16 @@ So the answer to "which missions allow a plane change" is: **all of them except 
 13 is `cm_sequence` seq 12, Hollywood mission 3, langui 3462 "Nathan Zachary & The Nefarious Trap";
 mission 17 is seq 16, Colorado mission 2, langui 3466 "Nathan Zachary & The Pirate's Duel".
 
+**CSVM relaxes mission 17 to any autogyro, a remake-only rule.** The original forces the granted
+Minx there. CSVM still grants and selects it on entry, but offers the pilot's CHANGE PLANE whenever another
+autogyro is free to pick, and the plane screen lets the pilot pick only an autogyro (any other
+row is greyed). An autogyro already picked is kept on the next entry, and a pilot seated in
+anything else is moved to the Minx, or to the first free autogyro when the Minx is gone. A co-op
+guest is not restricted. `pautogyro`, airframe 0, is the only player airframe `vehicle.zrd` flags
+`is_autogyro`, so every allowed plane flies the same airframe the mission's zeppelin hookup is
+authored for, and a player's own autogyro build flies the mission as the Minx does. The rest of
+the plane rules, mission 13 included, are the original's (`CampaignFeature.PilotMayFly`).
+
 **What 2021 does there is grant the mission's story aircraft.** `FUN_00405f00` walks a table of
 20-byte records at `0x0061ae80` for the entry whose first field is the current mission, and its
 fourth field is an airframe id (11 meaning none). If the entry's objective field is 0, or that

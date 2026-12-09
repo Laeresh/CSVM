@@ -250,6 +250,7 @@ float csky_mist_noise(vec2 p) {
 // The mist's density summed from height y upward, in metres at full density: full below top - depth, thinning linearly
 // to none at top.
 float csky_mist_above(float y, float top, float depth) {
+    depth = max(depth, 0.001);
     float t = clamp(top - y, 0.0, depth);
     return max(top - depth - y, 0.0) + t * t / (2.0 * depth);
 }
@@ -258,7 +259,7 @@ float csky_mist_above(float y, float top, float depth) {
 float csky_mist_mean(float lo, float hi, float top, float depth) {
     return hi - lo > 0.01
         ? (csky_mist_above(lo, top, depth) - csky_mist_above(hi, top, depth)) / (hi - lo)
-        : clamp((top - lo) / depth, 0.0, 1.0);
+        : clamp((top - lo) / max(depth, 0.001), 0.0, 1.0);
 }
 
 // The floor layer: x = its world top, y = the depth over which it thickens below that, z = its extra density at full
@@ -271,45 +272,69 @@ global uniform vec4 csky_mist_floor;
 global uniform sampler2D csky_mist_ground : filter_linear, repeat_disable;
 global uniform vec4 csky_mist_ground_rect;
 
-// How much valley mist under a top at `top` covers the sight line from `camera_world` to `fog_world`, its end read at
-// height `end_y`: the mist's mean density over the heights the line crosses, the floor layer's added, times its length.
-float csky_mist_along_at(vec3 fog_world, float end_y, vec3 camera_world, float top) {
-    float lo = min(end_y, camera_world.y);
-    float hi = max(end_y, camera_world.y);
-    float mean = csky_mist_mean(lo, hi, top, csky_mist.y);
+// How much valley mist covers a sight line `dist` long crossing the heights lo to hi, given the main layer's mean
+// density over it: the floor layer's mean added, times the length.
+float csky_mist_cover(float mean, float lo, float hi, float dist) {
     if (csky_mist_floor.z > 0.0) {
         mean += csky_mist_floor.z * csky_mist_mean(lo, hi, csky_mist_floor.x, csky_mist_floor.y);
     }
-    return 1.0 - exp(-csky_mist.z * distance(fog_world, camera_world) * mean);
+    return 1.0 - exp(-csky_mist.z * dist * mean);
 }
 
+// The same under one level top at `top`.
 float csky_mist_along(vec3 fog_world, vec3 camera_world, float top) {
-    return csky_mist_along_at(fog_world, fog_world.y, camera_world, top);
+    float lo = min(fog_world.y, camera_world.y);
+    float hi = max(fog_world.y, camera_world.y);
+    return csky_mist_cover(csky_mist_mean(lo, hi, top, csky_mist.y), lo, hi, distance(fog_world, camera_world));
 }
 
-// The height the mist reads a fragment at. A grazing line's mist changes steeply with its end's height, so read at their
-// own the ground's facets, graded flats, river bed and water would each take a share. Near the ground it reads the
-// smoothed ground instead, handing over to the true height between 4 and 16 m above it.
+float csky_mist_ground_at(vec2 xz) {
+    return texture(csky_mist_ground, (xz - csky_mist_ground_rect.xy) * csky_mist_ground_rect.zw).r;
+}
+
+// The top over `at`, read by a segment `seg` metres long. The wander is for the flanks: over the floor its noise cells
+// would show, since a metre of top there is a large share. An octave fades to its mean once a segment spans its cells,
+// where one sample per segment would slide through them and swim as the eye moves.
+float csky_mist_top(vec2 at, float seg) {
+    float flank = smoothstep(csky_mist.x - csky_mist.y - 10.0, csky_mist.x - csky_mist.y + 20.0, csky_mist_ground_at(at));
+    if (flank <= 0.0) {
+        return csky_mist.x;
+    }
+    float coarse = mix(csky_mist_noise(at / 340.0), 0.5, smoothstep(340.0, 680.0, seg));
+    float fine = mix(csky_mist_noise(at / 95.0 + 17.0), 0.5, smoothstep(95.0, 190.0, seg));
+    return csky_mist.x + flank * csky_mist.w * ((coarse + 0.5 * fine) / 0.75 - 1.0);
+}
+
+// The height the mist reads a fragment at. A grazing line's mist changes steeply with its end's height, so the ground's
+// facets, graded flats, river bed and water, each read at its own height, would take a share of its own. Near the
+// ground it reads the smoothed ground instead, handing over to the true height between 4 and 16 m above it.
 float csky_mist_height(vec3 fog_world) {
-    float g = texture(csky_mist_ground, (fog_world.xz - csky_mist_ground_rect.xy) * csky_mist_ground_rect.zw).r;
+    float g = csky_mist_ground_at(fog_world.xz);
     float above = fog_world.y - g;
     return g + max(above, 0.0) * smoothstep(4.0, 16.0, above);
 }
 
 // How much valley mist covers a fragment. The top wanders by two octaves of noise, so it meets a flank on no level line.
-// It is read under the line's lower end, where the mist it crosses lies: under the fragment seen from above, under the eye
-// seen from inside, so a far crest's high top does not thicken the mist round the eye. The two blend over 20 m either
-// side of the eye's height, where a switch would draw a hard level line across a flank.
+// The sight line, from the eye down or up to the read height, is summed in segments, each under the top over its own
+// middle, so every stretch reads the mist it crosses. ⚠ One top for the whole line, picked by the eye's height, draws a
+// level line at the eye's horizon: a near level line is kilometres long, so a few metres of top there decide clear or white.
 float csky_mist_amount(vec3 fog_world, vec3 camera_world) {
     if (csky_mist.z <= 0.0) {
         return 0.0;
     }
-    vec2 at = mix(fog_world.xz, camera_world.xz, smoothstep(-20.0, 20.0, fog_world.y - camera_world.y));
     float end_y = csky_mist_height(fog_world);
-    // The wander is for the flanks. On the floor its noise cells would show: a metre of top there is a large share.
-    float flank = smoothstep(csky_mist.x - csky_mist.y - 10.0, csky_mist.x - csky_mist.y + 20.0, end_y);
-    return csky_mist_along_at(fog_world, end_y, camera_world,
-        csky_mist.x + flank * csky_mist.w * ((csky_mist_noise(at / 340.0) + 0.5 * csky_mist_noise(at / 95.0 + 17.0)) / 0.75 - 1.0));
+    float dist = distance(fog_world, camera_world);
+    const int SEGMENTS = 8;
+    float mean = 0.0;
+    for (int i = 0; i < SEGMENTS; i++) {
+        float t0 = float(i) / float(SEGMENTS), t1 = float(i + 1) / float(SEGMENTS);
+        float h0 = mix(camera_world.y, end_y, t0), h1 = mix(camera_world.y, end_y, t1);
+        float top = csky_mist_top(mix(camera_world.xz, fog_world.xz, 0.5 * (t0 + t1)), dist / float(SEGMENTS));
+        mean += csky_mist_mean(min(h0, h1), max(h0, h1), top, csky_mist.y);
+    }
+    float lo = min(end_y, camera_world.y);
+    float hi = max(end_y, camera_world.y);
+    return csky_mist_cover(mean / float(SEGMENTS), lo, hi, dist);
 }
 
 // The weather's own fog, csky_fog_amount without the valley mist.

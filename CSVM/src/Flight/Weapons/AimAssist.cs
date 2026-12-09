@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CSVM.Mech3;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Weapons;
@@ -369,18 +370,25 @@ public static class AimAssist
 
     /// <summary>One round's world launch direction, <c>FUN_004b6530</c>'s step order. The scan's
     /// winner becomes the slot's <see cref="GunAimSlot.Target"/>, and the round leaves along the
-    /// slot's <see cref="GunAimSlot.Smoothed"/>, scattered. With <paramref name="leading"/> set it
-    /// leaves along this scan's answer, a remake-only option (docs/org/aim-assist.md "The leading option").
-    /// ⚠ Off, never fire the scan result: the smoothed value from previous frames is the original's.</summary>
+    /// slot's <see cref="GunAimSlot.Smoothed"/>, scattered. At Strong it leaves along this scan's
+    /// answer. At Off it leaves along the plane's nose with no scan
+    /// (docs/org/aim-assist.md "The aim assist level").
+    /// ⚠ At Original, never fire the scan result: the smoothed value from previous frames is the original's.</summary>
     public static Vector3 FireDirection(ref GunAimSlot slot, in AimScan scan,
         AimCandidateSet candidates, Basis planeBasis, double now, float inaccuracy,
-        RandomNumberGenerator rng, out AimScanResult found, bool leading = false)
+        RandomNumberGenerator rng, out AimScanResult found, AimAssistLevel level = AimAssistLevel.Original)
     {
+        if (level == AimAssistLevel.Off)
+        {
+            found = default;
+            return Scatter(scan.Forward.Normalized(), inaccuracy, rng);
+        }
+
         Vector3 world = Scan(scan, candidates, out found) ? found.Direction : scan.Forward;
         var toLocal = planeBasis.Orthonormalized().Transposed(); // inverse of a rotation basis
         slot.Target = (toLocal * world).Normalized();
         slot.LastUpdate = now;
-        Vector3 fired = leading ? world.Normalized() : (planeBasis.Orthonormalized() * slot.Smoothed).Normalized();
+        Vector3 fired = level == AimAssistLevel.Strong ? world.Normalized() : (planeBasis.Orthonormalized() * slot.Smoothed).Normalized();
         return Scatter(fired, inaccuracy, rng);
     }
 

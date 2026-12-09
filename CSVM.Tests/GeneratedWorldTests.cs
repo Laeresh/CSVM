@@ -205,6 +205,46 @@ public class GeneratedWorldTests
         Assert.True(stretched < 50000f, $"{stretched:F0} square metres of edge overlay stretched past 8 times");
     }
 
+    /// <summary>No island edge overlay lies wholly opaque over a piece, where it would draw one row of its picture as
+    /// stripes. Rock takes a blended beach inside its field, and beach the land under the beach top, so none should.</summary>
+    [Fact]
+    public void AnIslandsEdgeOverlaysDrawNoSingleRowOverAPiece()
+    {
+        var gz = IslandSeedOne.Value;
+        var edges = gz.Materials.Select((m, k) => (m, k)).Where(p => p.m.TextureName?.EndsWith("_edge.tif") == true).Select(p => p.k).ToHashSet();
+        float opaque = 0f;
+        foreach (var mesh in gz.Meshes)
+        {
+            foreach (var p in mesh.Polygons.Where(p => p.OverlayPasses?.Any(o => edges.Contains(o.MaterialIndex) && o.UvCoords!.All(q => q.Y >= 0.999f)) == true))
+            {
+                for (int k = 1; k + 1 < p.VertexIndices.Count; k++)
+                {
+                    Vector3 a = mesh.Vertices[p.VertexIndices[0]];
+                    opaque += (mesh.Vertices[p.VertexIndices[k]] - a).Cross(mesh.Vertices[p.VertexIndices[k + 1]] - a).Length() / 2f;
+                }
+            }
+        }
+        // Slivers where the cut's field and the fade's contour part by rounding sum to a few square metres.
+        Assert.True(opaque < 50f, $"{opaque:F0} square metres of edge overlay drawn at one row");
+    }
+
+    /// <summary>Island ground steeper than 45 degrees keeps its picture within 2.5 times as long one way as the other, but for
+    /// under 60,000 square metres. The tilted map holds a plane quad to about 2; a bent quad's triangles reach past it.
+    /// Top-down past 45 degrees has no bound, and draws streaks down a cliff.</summary>
+    [Fact]
+    public void AnIslandsSteepGroundKeepsItsTextureScaleWithinBounds() => SteepStretchWithin(IslandSeedOne.Value, "islands");
+
+    /// <summary><see cref="AnIslandsSteepGroundKeepsItsTextureScaleWithinBounds"/> on the desert's seed 1, whose mesa faces
+    /// are the steepest ground. Release tier: a desert world build costs about 1.5 s.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void ADesertsSteepGroundKeepsItsTextureScaleWithinBounds()
+    {
+        var desert = HandBuiltWorld(out _, out _, out _);
+        GeneratedWorld.Apply(desert, 1, TileSolverTests.Desert);
+        SteepStretchWithin(desert, "desert");
+    }
+
     /// <summary>A plateau with no contour in reach takes no rock or jungle overlay. The noise's clamp holds plateaus under 0,
     /// and read over the field's slope their rims drew the overlay as pale blades.</summary>
     [Fact]
@@ -1201,6 +1241,40 @@ public class GeneratedWorldTests
 
     // Equal on the unit circle, so 0.9999 and 0.0001 count as the same texel.
     private static bool Near(float a, float b) => MathF.Min(MathF.Abs(a - b), 1f - MathF.Abs(a - b)) < 1e-3f;
+
+    // The area of ground triangles past 45 degrees whose uv map's singular values part by over 2.5 times.
+    private static void SteepStretchWithin(GameZ gz, string name)
+    {
+        int steep = 0;
+        float stretched = 0f;
+        foreach (var mesh in gz.Meshes)
+        {
+            foreach (var p in mesh.Polygons.Where(p => p.UvCoords?.Count == p.VertexIndices.Count))
+            {
+                for (int k = 1; k + 1 < p.VertexIndices.Count; k++)
+                {
+                    Vector3 a = mesh.Vertices[p.VertexIndices[0]], e1 = mesh.Vertices[p.VertexIndices[k]] - a, e2 = mesh.Vertices[p.VertexIndices[k + 1]] - a;
+                    var n = e1.Cross(e2);
+                    // Slivers of a cut under 50 square metres show no texel's stretch.
+                    if (n.Length() < 100f || MathF.Abs(n.Y) >= n.Length() * MathF.Sqrt(0.5f))
+                    {
+                        continue;
+                    }
+                    steep++;
+                    Vector2 du = p.UvCoords![k] - p.UvCoords[0], dv = p.UvCoords[k + 1] - p.UvCoords[0];
+                    Vector3 t1 = e1.Normalized(), t2 = n.Normalized().Cross(t1);
+                    float a1 = e1.Dot(t1), a2 = e2.Dot(t1), b2 = e2.Dot(t2);
+                    // The uv map's gradient in the triangle's own frame.
+                    Vector2 g1 = du / a1, g2 = (dv - (g1 * a2)) / b2;
+                    float sum = g1.LengthSquared() + g2.LengthSquared(), det = MathF.Abs((g1.X * g2.Y) - (g2.X * g1.Y));
+                    float root = MathF.Sqrt(MathF.Max((sum * sum) - (4f * det * det), 0f));
+                    stretched += MathF.Sqrt((sum + root) / MathF.Max(sum - root, 1e-12f)) > 2.5f ? n.Length() / 2f : 0f;
+                }
+            }
+        }
+        Assert.True(steep > 100, $"{name}: {steep} steep ground triangles");
+        Assert.True(stretched < 60000f, $"{name}: {stretched:F0} square metres of steep ground stretched past 2.5 times");
+    }
 
     private static void GravelEdgeFades(params int[] seeds)
     {

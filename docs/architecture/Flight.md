@@ -100,7 +100,7 @@ the pilot's `TargetSelection` (`Selection`; aircraft, surface vehicles, fused or
 `Objectives` feeds a session binds), the attacker queue's death prune, `InitialTarget`
 (`--target=`, spent once on the first non-empty pool), then, only while `InPlay`, the eleven
 targeting rows (`RowDown`), the pad's tap/hold splitter (`SplitterDown`) and the spyglass toggle.
-It also holds the seat's two remake-only aim options, `LeadingAimAssist` and `LeadMarker`.
+It also holds the seat's aim options, the `AimAssistLevel` its rounds fire with and the remake-only `LeadMarker`.
 `TargetingFrame` is what it reads off the aircraft each frame. `FlightController` owns one as
 `Targeting`. Decode: [../org/targeting.md](../org/targeting.md). Read `TargetSelection.cs` next.
 
@@ -197,7 +197,7 @@ multiply a hostile vehicle's armour and health maxima
 ([../org/vehicleDamage.md](../org/vehicleDamage.md)), and shift that pilot's nine skill ratings
 before they interpolate ([../org/aiControlLaw.md](../org/aiControlLaw.md)). `AppliesTo` owns the one
 gate both stand behind, which is hostility, so a neutral takes neither; `FactorForSpawn` and
-`SkillRatingForSpawn` are the two answers, the second exempting an `ace` block. `Parse` takes both
+`SkillRatingForSpawn` are the two answers, the second exempting an `ace` block. `FactorForSpawn` also multiplies in `CoopGuestFactor`, a remake-only rule of half again per co-op guest, behind the same gate. `Parse` takes both
 shipped vocabularies, which name the same three tiers. Read `PlaneStats.cs` next.
 
 ## src/Flight/Weapons/TanglerChoke.cs
@@ -1292,7 +1292,7 @@ gain, the gain and the curve) stands above `PlaneStats.VoiceoverVolumeLimiter`, 
 ## src/Flight/Ai/AiEngineAudio.cs
 The positional twin of `FlightAudio` that an AI-flown aircraft, or a seat with no pane here,
 carries instead of it: two engine slots and the keyed `snd_nitro` loop (`RefreshNitroLoop`, 0.1 s
-a refresh; a remote copy replays the owner's sent `Boosting` and `NitroArmHeld` through its arm), stopped
+a refresh; a remote copy's `SoundNitroLoop` follows the owner's sent `NitroLoop`), stopped
 past `EngineAudioCurves`' cull distance. Its listeners are the human pilots, as for
 `AiWeaponAudio` and `ProjectilePool`. No player carries an attenuation model or a `MaxDistance`: `LoopGainDb` levels each slot by
 `Mech3.SoundFalloff` at the session's range scale, from the definition on it (the damaged one
@@ -1300,7 +1300,7 @@ after a swap). `Attach` is the spawner's whole surface. The damage phase and `En
 as the own ship's, but not while culled. The `sound` log carries each slot's verdict, cull and swap.
 
 ## src/Flight/Ai/AiWeaponAudio.cs
-The weapon half of what an AI-flown aircraft carries instead of `FlightAudio`: the sustained-fire
+The weapon half of what an AI-flown aircraft, or a seat with no pane here, carries instead of `FlightAudio`: the sustained-fire
 gun loop and the dry-trigger cue on `AudioStreamPlayer3D`s riding this node, so another aircraft's
 guns are heard from where it is, which is where the original's fire tick puts its own
 ([../org/weaponFire.md](../org/weaponFire.md)), so no muzzle offset belongs here; the dry cue is
@@ -1427,10 +1427,10 @@ The original's nitro boost lifecycle, engine-free: a 30-unit tank burned at 4/s 
 refilled at 1/s always, so a burn nets 3/s and runs 9.5 s from full to the 5 % cutoff.
 `HumanCommand` engages on a held command only from a 99 % tank and re-asserts the flag until the
 cutoff; `AiSet` has no engage line and fires once per nitro-flagged maneuver. Both refuse an
-engine-out aircraft and a re-engage while the boost or decay animation is alive. `Installed` is the
-injector, and the `...ThisTick` edges are what `FlightController.AdvanceNitro` turns into the shake
-kick, the two defs and the keyed `snd_nitro` loop. `RestoreCharge` puts back a stunt tap return's
-snapshot after `Reset`. Decode: [../org/flightModel.md](../org/flightModel.md).
+engine-out aircraft and a re-engage while the boost or decay animation is alive; `EngineLost` is the
+engine setter's release, made on every choke and restore (`CountEngineCall`, replayed in the step). `Installed` is the injector, and the `...ThisTick` edges are
+what `FlightController.AdvanceNitro` turns into the shake kick, the two defs and the keyed
+`snd_nitro` loop, whose countdown `LoopKeyAfter` is shared with `AiEngineAudio`. `RestoreCharge` puts back a tap return's snapshot. Decode: [flightModel](../org/flightModel.md).
 
 ## src/Flight/Airframe/Headlight.cs
 The headlight, a remake-only forward cone of light a human pilot switches, drawn under Enhanced graphics

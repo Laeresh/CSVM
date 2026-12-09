@@ -16,9 +16,9 @@ public class ParallelRidgesTests
     // Appalachia seed 1, solved once for every test class that reads it: a solve costs about 20 s.
     internal static readonly Lazy<GeneratedWorld.Grid> SeedOne = new(() => Solve(1));
 
-    private static Lazy<GeneratedWorld.Grid> One => SeedOne;
-
     internal static BiomeProfile Profile => BiomeProfile.Named("appalachia")!;
+
+    private static Lazy<GeneratedWorld.Grid> One => SeedOne;
 
     /// <summary>The appalachia profile loads with the field on and its rock turned to the strike. The other biomes carry
     /// the group inert, with no rock turn, and lay no ridge.</summary>

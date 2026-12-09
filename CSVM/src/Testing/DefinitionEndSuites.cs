@@ -116,7 +116,9 @@ internal static class DefinitionEndSuites
         + "stops its LOCAL_NAME callee, leaving a plain callee running, as the original's teardown does; "
         + "a caller held open on a waited call ends once that callee ends, though a LOCAL_NAME callee "
         + "still runs; a teardown owed past RESET_TIME still stops the sound of an anchor freed meanwhile; "
-        + "a stop switches off only the stopped definition's own light, not another's at the same anchor; "
+        + "a stop switches off only the stopped definition's own light, not another's at the same anchor, "
+        + "and ambient off keeps the lights of the definition it keeps playing on a shared anchor, held open "
+        + "on a waited callee or sharing a light's name with a torn-down definition; "
         + "and on a runtime without the whole end (effects, crash rig) a definition that runs out still stops its LOCAL_NAME callee, "
         + "keeping a pooled copy shown and its emitter for the next play, tearing an input-governed callee's light and motion down, "
         + "and retiring a callee held open on its waited call; an input-governed finish there clears every light on its pooled copy")]
@@ -303,6 +305,75 @@ internal static class DefinitionEndSuites
             Run(runtime, 0.1f);
             ctx.Check(!Lit("ship_wave_light"), $"the stop switched the stopped definition's own light off");
             ctx.Check(Lit("ship_lite_light"), $"and left the light the other definition on that anchor declared on");
+
+            runtime.StartAmbient();
+            runtime.Play("ship_wave");
+            Run(runtime, 0.1f);
+            ctx.Check(Lit("ship_wave_light"), $"CONTROL: the replayed definition has its light on again");
+            runtime.StopAmbient("ship_lite");
+            Run(runtime, 0.1f);
+            ctx.Check(!Lit("ship_wave_light"), $"ambient off forgot the torn-down definition's light");
+            ctx.Check(Lit("ship_lite_light"), $"and kept the light of the definition it keeps playing on that anchor");
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+        }
+
+        AmbientOffKeepsHeldAndSameNameLights(ctx);
+    }
+
+    // Ambient off keeps the kept definition's lights while it is held open on a waited callee.
+    // It keeps them too when a torn-down definition there declares a light of the same name.
+    private static void AmbientOffKeepsHeldAndSameNameLights(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "AmbientOffStage" };
+        stage.AddChild(new Node3D { Name = "ship" });
+        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true, EndsDefinitions = true };
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            var held = new AnimDefinition { Name = "ship", AnimName = "ship_held" };
+            var seq = new AnimSequence();
+            seq.Events.Add(Event("LightState", new()
+            {
+                ["name"] = "ship_held_light",
+                ["active_state"] = true,
+                ["range"] = new Dictionary<string, object?> { ["min"] = 1.0, ["max"] = 20.0 },
+            }));
+            var wait = Event("CallAnimation", new() { ["name"] = "ship_wait" });
+            wait.WaitsForCompletion = true;
+            seq.Events.Add(wait);
+            held.Sequences.Add(seq);
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[]
+            {
+                held, Long("ship_wait", "ship"), LitLong("ship_wave", "ship"),
+                LitLong("ship_lite", "ship", "ship_light"), LitLong("ship_twin", "ship", "ship_light"),
+            }));
+            bool Lit(string name) => runtime.LightSnapshot().Any(l => l.Name == name && l.Active);
+
+            runtime.StartAmbient();
+            runtime.Play("ship_held");
+            runtime.Play("ship_wave");
+            Run(runtime, 0.1f);
+            ctx.Check(runtime.ClockOf("ship_held") == null && Lit("ship_held_light") && Lit("ship_wave_light"),
+                $"CONTROL: the kept definition is held open on its waited callee with its light on, beside another lit definition");
+            // Read before the next tick: the torn-down callee then lets the held caller end.
+            runtime.StopAmbient("ship_held");
+            ctx.Check(!Lit("ship_wave_light") && Lit("ship_held_light"),
+                $"ambient off forgot the torn-down light and kept the held-open kept definition's light");
+
+            runtime.StartAmbient();
+            runtime.Play("ship_lite");
+            runtime.Play("ship_twin");
+            Run(runtime, 0.1f);
+            ctx.Check(Lit("ship_light"), $"CONTROL: two definitions on the anchor have the light of one name on");
+            runtime.StopAmbient("ship_lite");
+            Run(runtime, 0.1f);
+            ctx.Check(runtime.ClockOf("ship_twin") == null && Lit("ship_light"),
+                $"ambient off tore the twin down and kept the light of that name, which the kept definition owns too");
         }
         finally
         {
@@ -594,13 +665,13 @@ internal static class DefinitionEndSuites
         return ev;
     }
 
-    // Declares its own light on the anchor and runs for a minute.
-    private static AnimDefinition LitLong(string name, string anchor)
+    // Declares a light on the anchor, its own unless named, and runs for a minute.
+    private static AnimDefinition LitLong(string name, string anchor, string? light = null)
     {
         var def = Long(name, anchor);
         def.Sequences[0].Events.Insert(0, Event("LightState", new()
         {
-            ["name"] = $"{name}_light",
+            ["name"] = light ?? $"{name}_light",
             ["active_state"] = true,
             ["range"] = new Dictionary<string, object?> { ["min"] = 1.0, ["max"] = 20.0 },
         }));

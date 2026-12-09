@@ -2634,7 +2634,14 @@ public partial class GameSession : Node3D
             Coop = _spec.Match.Coop || (_spec.World.Career && _wire.Link != null),
             SmokeScreens = _smokeScreens,
         };
-        var flightRoster = new FlightRoster(FlightRosterPolicy.From(_spec, _spyglassOn), _liveryResolver,
+        // A guest's roster arrives only in StartSession, so the co-op guests are folded in here.
+        var rosterSpec = _wire.Link != null ? _spec.WithCoopGuests(_wire.Seats) : _spec;
+        if (rosterSpec.Match.CoopGuests > 0)
+        {
+            Log.Info("core", $"co-op: enemy aircraft hulls x{Flight.Hangar.Difficulty.CoopGuestFactor(rosterSpec.Match.CoopGuests):0.0#} for {rosterSpec.Match.CoopGuests} guest(s)");
+        }
+
+        var flightRoster = new FlightRoster(FlightRosterPolicy.From(rosterSpec, _spyglassOn), _liveryResolver,
             _worldEffectsFactory, _worldRoot!, aircraftResources, worldBindings, humanBindings,
             flightStarts);
         var rosterBuild = flightRoster.BuildPlayers(_seatRigs);
@@ -3298,38 +3305,27 @@ public partial class GameSession : Node3D
             : null;
     }
 
-    // The production ground sampler StartGrid probes its slots with: the world height under a point,
+    // The production ground sampler StartGrid samples its slots with: the world height under a point,
     // or null when the physics space answered nothing.
     // ⚠ Report null, never a fabricated height: the anchor is an authored, flyable point, and a
-    // made-up correction would move a race field for no reason. This is the only place that knows
-    // what an empty probe means. The warning below is a tripwire for a changed build order, not a
-    // description of what happens today.
+    // made-up correction would move a field for no reason. This is the only place that knows
+    // what an empty ray means. The warning below fires over open water, which has no collider,
+    // and is a tripwire for a changed build order over land.
     private Func<Vector3, float?> GroundSampler()
     {
-        // The probe column starts above the slot, so one fanned into a hillside finds the surface
-        // rather than the terrain it is buried in. Generous on purpose: this runs a few times at
-        // build, not per frame.
-        const float ProbeAbove = 2000f;
-        const float ProbeBelow = 20000f;
-
         bool warned = false;
+        var world = new GodotWorldQuery(this);
         return at =>
         {
-            if (GetWorld3D()?.DirectSpaceState is { } space)
+            if (StartGrid.GroundUnder(world, at) is { } y)
             {
-                // ⚠ World, NOT WorldAndAircraft: a placement pick stays blind to planes, or a later
-                // caller probing while the field is airborne would stack a slot on an aircraft.
-                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
-                    at + (Vector3.Up * ProbeAbove), at - (Vector3.Up * ProbeBelow),
-                    CollisionLayers.World));
-                if (hit.Count > 0)
-                    return ((Vector3)hit["position"]).Y;
+                return y;
             }
 
             if (!warned)
             {
                 warned = true;
-                Log.Warn("flight", $"grid ground probe found nothing under a slot (probe {ProbeAbove:0}m up / {ProbeBelow:0}m down, mask=World). Measured, this does not happen at session build, so suspect the probe ran before the world stage was added rather than an empty map; the field keeps the spawn data's own altitude. Reported once per session.");
+                Log.Warn("flight", $"grid ground probe found nothing under a slot (mask=World). Open water carries no collider, so a field over the sea misses by design; over land, suspect the probe ran before the world stage was added; the field keeps the spawn data's own altitude. Reported once per session.");
             }
             return null;
         };

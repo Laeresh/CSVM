@@ -367,8 +367,8 @@ public class CampaignFeatureTests
         Assert.True(feature.ChangePlaneAllowed(0));
         Assert.True(feature.ChangePlaneAllowed(1));
 
-        // Missions 13 and 17 bar the pilot's button outright and are counted one plane lower, so
-        // three owned falls under the floor there and takes the wingman's button with it.
+        // Missions 13 and 17 bar the pilot's button, 17 until two autogyros are owned. Both count
+        // one plane lower, so three owned falls under the floor and takes the wingman's button.
         feature.SetMission(12);
         Assert.False(feature.ChangePlaneAllowed(0));
         Assert.False(feature.ChangePlaneAllowed(1));
@@ -411,6 +411,66 @@ public class CampaignFeatureTests
         Assert.True(feature.GrantMissionAircraft());
         Assert.Equal(2, feature.Profile.SelectedPlane);
         Assert.Equal(3, feature.Profile.Planes.Count);
+    }
+
+    [Fact]
+    public void MissionSeventeenOffersEveryOwnedAutogyroWithTheMinxAsTheDefault()
+    {
+        var (feature, _, _) = Open();
+        feature.ContinuePlayer(Pilot);
+        var planes = feature.Profile!.Planes;
+        planes.Add(new OwnedPlane { Name = "Gyro", Airframe = 0 });
+        planes.Add(new OwnedPlane { Name = "Fury", Airframe = 7 });
+        feature.SetMission(16);
+
+        // The first entry grants the Minx and seats the pilot in it.
+        Assert.True(feature.GrantMissionAircraft());
+        Assert.Equal("Minx", planes[feature.Profile.SelectedPlane].Name);
+
+        // Every autogyro is the pilot's to pick, the bought one beside the Minx, and nothing else.
+        Assert.Equal(new[] { "Gyro", "Minx" }, planes.Where(feature.PilotMayFly).Select(p => p.Name).OrderBy(n => n));
+        Assert.True(feature.ChangePlaneAllowed(0));
+
+        // A picked autogyro survives the next entry; a plane from another mission gives way to the Minx.
+        feature.Profile.SelectedPlane = planes.FindIndex(p => p.Name == "Gyro");
+        Assert.False(feature.GrantMissionAircraft());
+        Assert.Equal("Gyro", planes[feature.Profile.SelectedPlane].Name);
+        feature.Profile.SelectedPlane = planes.FindIndex(p => p.Name == "Fury");
+        Assert.True(feature.GrantMissionAircraft());
+        Assert.Equal("Minx", planes[feature.Profile.SelectedPlane].Name);
+
+        // Every other mission keeps the original's rules: any plane, and mission 13's own grant.
+        feature.SetMission(12);
+        Assert.All(planes, plane => Assert.True(feature.PilotMayFly(plane)));
+        Assert.False(feature.ChangePlaneAllowed(0));
+    }
+
+    [Fact]
+    public void MissionSeventeenWithTheMinxGoneSeatsAnOwnedAutogyroAndOffersTheChange()
+    {
+        var (feature, _, _) = Open();
+        feature.ContinuePlayer(Pilot);
+        var profile = feature.Profile!;
+        profile.GrantedAircraft.Add(0);
+        profile.Planes.Add(new OwnedPlane { Name = "Gyro", Airframe = 0 });
+        profile.SelectedPlane = 0;
+        feature.SetMission(16);
+
+        // Seated in a Devastator with one autogyro free, the button shows before the grant runs.
+        Assert.True(feature.ChangePlaneAllowed(0));
+        Assert.True(feature.GrantMissionAircraft());
+        Assert.Equal("Gyro", profile.Planes[profile.SelectedPlane].Name);
+        Assert.False(feature.ChangePlaneAllowed(0));
+    }
+
+    [Fact]
+    public void ACoopGuestOnMissionSeventeenMayFlyAnyPlane()
+    {
+        var (feature, _, _) = Open();
+        feature.OpenGuest("Zachary", 16, Words(("Minx", 0, 0), ("Kestrel", 8, Free)), 1);
+        feature.SetMission(16);
+
+        Assert.All(feature.Profile!.Planes, plane => Assert.True(feature.PilotMayFly(plane)));
     }
 
     [Fact]

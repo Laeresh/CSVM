@@ -1377,7 +1377,7 @@ internal static class DestroyChoreographySuites
     // replica rig cannot see a defect that only the staged neighbours or the pre-warm can cause,
     // which is why this arm exists beside the one above.
     [Suite("nitro-boost-flown-rig",
-        "a nitro engage on the rig WorldEffectsFactory builds for a session, reached through FlightController's own step with the command held: the boost engages, nitro_boost anchors on the flown airframe rather than a staged neighbour, and its nitropuffN exhaust puffers are emitting on the aircraft's own exhaust nodes")]
+        "a nitro engage on the rig WorldEffectsFactory builds for a session, reached through FlightController's own step with the command held: the boost engages, nitro_boost anchors on the flown airframe rather than a staged neighbour, and its nitropuffN exhaust puffers are emitting on the aircraft's own exhaust nodes, and a choke drops the running boost through the next step")]
     internal static void NitroBoostFlownRig(TestContext ctx)
     {
         const string model = "player_warhawk";
@@ -1484,6 +1484,13 @@ internal static class DestroyChoreographySuites
                 // burst that outlives that is a stop this runtime dropped, not a longer boost.
                 ctx.Check(lastEmit is >= 55 and <= 65,
                     $"{model}: …and stop at the def's own ANIMATION_OFFSET 1 stop, one second in lastEmit={lastEmit}");
+
+                // A choke releases the running boost through the next flight step, as the
+                // original's engine setter does; the command arm alone would keep it burning.
+                player.TryChokeEngine(1f);
+                player.SimStep(Dt);
+                ctx.Check(!player.Nitro.Boosting && player.Nitro.ReleasedThisTick,
+                    $"{model}: a choke drops the running boost with its release edge boosting={player.Nitro.Boosting} released={player.Nitro.ReleasedThisTick}");
             }
             finally
             {

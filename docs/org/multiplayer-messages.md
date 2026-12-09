@@ -412,6 +412,22 @@ one-seat join always carried), then two reserved bytes. The original needs none 
 out no seat. The ask carries a seat and nothing else: the original's client takes its own
 respawn, while here the host owns every placement and answers the ask with a spawn event.
 
+The remake's `0x0f` is its own 44-byte layout (`Net/NetMessages.cs`, `AircraftStateMessage`): seat
+at 4, a flags byte at 5, the sequence at 6, then position, attitude, velocity, lever and surfaces.
+The flags byte carries bit 0 nitro (the owner's `NitroSystem.Boosting`), bit 1 the headlight and
+bit 2 the owner's `snd_nitro` loop as its own machine plays it (`FlightController.NitroLoop`):
+a person's cockpit sustain, which runs while the boost animation is alive, or a bot's positional
+loop, which the AI arm's calls key. A step that runs no nitro (a wreck, a held seat, a start
+count) sends it clear. The copy sounds its loop while the sampled bit is set, so each edge lands
+within about two steps of the owner's at the 3-step sample cadence. A late sample's
+extrapolation keeps the last sampled bit. Past `RemotePoseBuffer.ExtrapolationCapSeconds`, or on
+a finish screen or start count that steps no pose, the copy stops re-keying, and the loop runs
+down over `NitroSystem.LoopKeyedSeconds`. The `0x45` AI
+state's bit 1 carries the same for a host-flown AI. Boosting alone cannot drive the copy's loop:
+the loop outlives the boost after an engine loss in the boost's first second, and an AI's loop
+follows its arm's calls rather than the flag. A reader masks out the bits it does not know, so an
+older reader reads the rest unchanged.
+
 `0x17` is the one original id the remake widens. The original's twelve bytes carry a clock and a
 reason, which is all a client that runs its own countdown needs. The remake's twenty carry the
 remaining time, both limits, the reason and the host's session clock, because a guest here runs
@@ -547,7 +563,7 @@ the list: they reactivate blocks built dormant, whose ordinals already stand.
 
 | Id | Message | Class | Carries |
 |---|---|---|---|
-| `0x45` | AI state | unreliable, on the event channel | ordinal, per-AI sequence, pose, velocity, lever, surfaces, a flags byte (bit 0 nitro, bit 1 the nitro maneuver still running) (48 bytes) |
+| `0x45` | AI state | unreliable, on the event channel | ordinal, per-AI sequence, pose, velocity, lever, surfaces, a flags byte (bit 0 nitro, bit 1 the owner's sounding nitro loop, as for `0x0f`; a reader masks out the bits it does not know, so an older reader reads the rest unchanged) (48 bytes) |
 | `0x46` | AI fire | unreliable | ordinal, weapon index, muzzle, aim (28 bytes) |
 | `0x47` | AI hit | reliable, guest to host | ordinal, shooter seat, weapon, damage share, part, impact in the AI's body space (28 bytes) |
 | `0x48` | World event | reliable, host to all | code, subject, argument, value (16 bytes) |
