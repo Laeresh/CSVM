@@ -83,9 +83,7 @@ public static class MenuChapters
         {
             if (chapter == code)
             {
-                // A leading ] marks some lobby rows and is not drawn (docs/formats/strings.md).
-                string word = strings is { IsTranslation: true } ? strings.Text(id).Trim().TrimStart(']') : "";
-                return word.Length > 0 ? word : english;
+                return strings?.Word(id, english) ?? english;
             }
         }
 
