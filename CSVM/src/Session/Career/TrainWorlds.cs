@@ -17,10 +17,10 @@ public static class TrainWorlds
     // The release tier's TrainWorldsSolvedTests solves every (biome, coast) row and prints this table fresh when it drifts.
     private static readonly (string Biome, bool Coast, int[] Routed)[] Table =
     {
-        ("appalachia", false, new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30 }),
+        ("appalachia", false, new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30 }),
         ("plains", false, new[] { 1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 23, 24, 25, 28, 29, 30 }),
         ("desert", false, new[] { 2, 4, 5, 6, 7, 8, 10, 11, 12, 14, 15, 17, 19, 21, 22 }),
-        ("desert", true, new[] { 4, 9, 14, 15, 16, 27, 29 }),
+        ("desert", true, new[] { 4, 9, 14, 15, 16, 17, 27, 29 }),
     };
 
     /// <summary>The rows the table holds: a biome and its coast layout. A biome missing here lays no rail (the islands').</summary>

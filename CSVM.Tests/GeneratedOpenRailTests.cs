@@ -125,30 +125,36 @@ public class GeneratedOpenRailTests
         Assert.NotEmpty(GeneratedTunnelTests.Check(g, ground));
     }
 
-    /// <summary>Seeds 1 to 60 of the Plains, the desert, its coast and the ridge-and-valley biome. On the open route no tunnel
-    /// stretch stays unbuilt; beside a river one stays unbuilt only over a hill.</summary>
+    /// <summary>The short bores a hill too narrow or too short for a full one takes, on both routes, hold the same rules.</summary>
+    [Theory]
+    [Trait("Tier", "Release")]
+    [InlineData("desert", 53, false, 12392f)]
+    [InlineData("desert", 54, false, 2232f)]
+    [InlineData("desert", 15, true, 11204f)]
+    [InlineData("appalachia", 10, false, 7346f)]
+    [InlineData("appalachia", 16, false, 7853f)]
+    [InlineData("appalachia", 19, false, 10930f)]
+    [InlineData("appalachia", 24, false, 9616f)]
+    [InlineData("appalachia", 41, false, 13363f)]
+    [InlineData("appalachia", 41, false, 19742f)]
+    public void AShortBoreHolds(string biome, int seed, bool coast, float from)
+    {
+        var (g, ground) = GeneratedTunnelTests.Applied(seed, biome, coast);
+        Assert.Contains(g.Lines!.Rail!.Tunnels, s => s.Pieces != null && MathF.Abs(s.From - from) < 1f);
+        Assert.NotEmpty(GeneratedTunnelTests.Check(g, ground, s => MathF.Abs(s.From - from) < 1f));
+    }
+
+    /// <summary>Seeds 1 to 60 of the Plains, the desert, its coast and the ridge-and-valley biome: every tunnel stretch is built.</summary>
     [Fact]
     [Trait("Tier", "Release")]
-    public void NoTunnelStretchIsLeftOverFlatGround()
+    public void NoTunnelStretchIsLeftUnbuilt()
     {
         foreach (var (biome, coast) in new[] { ("plains", false), ("desert", false), ("desert", true), ("appalachia", false) })
         {
-            var t = BiomeProfile.Named(biome)!.Lines;
             for (int seed = 1; seed <= 60; seed++)
             {
-                var g = Solve(biome, seed, coast);
-                if (g.Lines?.Rail is not { } rail)
-                {
-                    continue;
-                }
-                foreach (var s in rail.Tunnels.Where(s => s.Pieces == null))
-                {
-                    string at = $"{biome}{(coast ? " coast" : string.Empty)} {seed} tunnel at {s.From:0} m";
-                    Assert.True(t.RailRoute != BiomeProfile.LineTune.OpenRoute, $"{at} is unbuilt");
-                    float rise = Enumerable.Range(0, (int)((s.To - s.From) / 16f) + 1).Select(i => GeneratedLines.At(rail.Line, s.From + (i * 16f)))
-                        .Max(q => g.HeightAt(q.At.X, q.At.Y) - q.Water);
-                    Assert.True(rise > t.RailTunnelDepth / 3f, $"{at} is unbuilt over ground rising only {rise:0.0} m");
-                }
+                var s = Solve(biome, seed, coast).Lines?.Rail?.Tunnels.Where(s => s.Pieces == null).Cast<GeneratedRail.Span?>().FirstOrDefault();
+                Assert.True(s == null, $"{biome}{(coast ? " coast" : string.Empty)} {seed} tunnel at {s?.From:0} m is unbuilt");
             }
         }
     }

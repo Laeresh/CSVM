@@ -78,13 +78,13 @@ public class GeneratedTunnelTests
         return (gz.Generated!, triangles);
     }
 
-    internal static string Check(GeneratedWorld.Grid g, List<Vector3[]> ground)
+    internal static string Check(GeneratedWorld.Grid g, List<Vector3[]> ground, Func<GeneratedRail.Span, bool>? which = null)
     {
         var rail = g.Lines!.Rail!;
         var (half, wall, rise) = SetPieceKit.Bore(false);
         var report = new List<string>();
         // The border block's images fold onto these, so the inner square's tunnels are checked.
-        foreach (var s in rail.Tunnels.Where(s => s.Pieces != null && rail.Nearest(s.Start.X, s.Start.Z, 1f) is { } e && MathF.Abs(e.Point.Along - s.From) < 1f))
+        foreach (var s in rail.Tunnels.Where(s => s.Pieces != null && rail.Nearest(s.Start.X, s.Start.Z, 1f) is { } e && MathF.Abs(e.Point.Along - s.From) < 1f && (which?.Invoke(s) ?? true)))
         {
             string at = $"seed {g.Seed} tunnel at {s.From:0} m";
             float length = s.To - s.From;
@@ -126,7 +126,8 @@ public class GeneratedTunnelTests
             }
 
             // Nothing placed in a cutting; the portal's cut ends within its reach.
-            foreach (var o in g.Objects.Where(o => !s.Pieces!.Any(p => p.Model == o.Name)))
+            // Every tunnel's own pieces stand at its faces; a neighbouring bore's are not this one's fault.
+            foreach (var o in g.Objects.Where(o => !rail.Tunnels.Any(t => t.Pieces != null && t.Pieces.Any(p => p.Model == o.Name))))
             {
                 Assert.False(rail.OnBed(o.Position.X, o.Position.Z) && rail.Faces.Any(f => f.At.DistanceTo(new Vector2(o.Position.X, o.Position.Z)) < 120f),
                     $"{at}: {o.Name} stands in a portal's cutting");
@@ -203,7 +204,8 @@ public class GeneratedTunnelTests
                 var inTo = to.Second.OriginTransform.AffineInverse() * from.Second.OriginTransform;
                 var (xa, xb) = (from.Second.OriginTransform.Basis.X, to.Second.OriginTransform.Basis.X);
                 float turn = MathF.Abs(MathF.Sin(new Vector2(xa.X, xa.Z).AngleTo(new Vector2(xb.X, xb.Z))));
-                float grade = MathF.Abs(MathF.Tan(Mathf.DegToRad(to.Second.Pitch)));
+                // Where the grade changes at the joint, as at a portal on a vertical curve, the steeper floor sets the step.
+                float grade = Math.Max(MathF.Abs(MathF.Tan(Mathf.DegToRad(to.Second.Pitch))), MathF.Abs(MathF.Tan(Mathf.DegToRad(from.Second.Pitch))));
                 foreach (var (y, z) in new[] { (0f, half), (0f, -half), (crown, 0f) })
                 {
                     var q = inTo * new Vector3(x, y, z);

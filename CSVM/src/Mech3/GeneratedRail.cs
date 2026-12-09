@@ -173,8 +173,8 @@ public sealed class GeneratedRail
     public IReadOnlyList<Span> Viaducts => _viaducts;
 
     /// <summary>Where the line runs deeper than the tunnel depth under the ground, a tunnel's place. It is built where the
-    /// ground covers the bore, its ends the portals' faces. On the open route a stretch no bore takes is plain track. Beside a
-    /// river it is plain track where the cut has taken its hill, and a hill is left unbuilt.</summary>
+    /// ground covers the bore, a narrow or short hill by a short bore, its ends the portals' faces. On the open route a
+    /// stretch no bore takes is plain track. Beside a river so is one whose hill the cut has taken.</summary>
     public IReadOnlyList<Span> Tunnels => _tunnels;
 
     /// <summary>Each creek crossing's bridge.</summary>
@@ -341,8 +341,9 @@ public sealed class GeneratedRail
                 cut = n.Point.Water - PortalFloor;
             }
             plain = Math.Max(onFloor ? cut : Math.Min(plain, cut), hill);
-            // Past the floor's open end the cutting's end wall rises over the bed where a 64 m quad leans on the hill.
-            if (!behind && !onFloor && plain > y - (_t.RailGrade * Math.Max(0f, -s)) - PortalFloor && Nearest(x, z, HalfWidth + Shoulder) is { } m)
+            // Past the floor's open end the cutting's end wall rises over the bed where a 64 m quad leans on the hill. That
+            // reaches a quad's diagonal past the floor's end.
+            if (!behind && !onFloor && s > -CutReach - (GeneratedWorld.MeshMetres * 1.5f) && plain > y - (_t.RailGrade * Math.Max(0f, -s)) - PortalFloor && Nearest(x, z, HalfWidth + Shoulder) is { } m)
             {
                 plain = Math.Min(plain, m.Point.Water - PortalFloor);
             }
@@ -1528,13 +1529,19 @@ public sealed class GeneratedRail
             pieces.Select(p => p with { Along = p.Along - from }).ToList());
     }
 
-    // Builds each tunnel stretch a bore can take. On the open route a stretch no bore takes is dropped, and Grade cuts it
-    // as plain track. The river's line keeps it for PlainTrack.
+    // Builds each tunnel stretch a bore can take. A hill too narrow to cover the walls or too short for two linings takes a
+    // short bore. It needs cover over the middle alone and one lining. PortalGround's hills close the ground over its walls. On the
+    // open route a stretch no bore takes is dropped, and Grade cuts it as plain track; the river's line keeps it for PlainTrack.
     private void BuildTunnels(float[] h)
     {
+        float inner = _grid.HalfExtent - _grid.BorderMetres;
         for (int k = _tunnels.Count - 1; k >= 0; k--)
         {
-            if (Tunnel(_tunnels[k], h) is { } built)
+            // No short bore in the border block: its folded ground leaves the narrow hill open over the bore at the mirror.
+            var s = _tunnels[k];
+            bool inside = _points.Where(q => q.Along >= s.From && q.Along <= s.To)
+                .All(q => Math.Max(MathF.Abs(q.At.X - _grid.Centre.X), MathF.Abs(q.At.Y - _grid.Centre.Y)) < inner);
+            if ((Tunnel(s, h, true, 2) ?? (inside ? Tunnel(s, h, false, 1) : null)) is { } built)
             {
                 _tunnels[k] = built;
             }
@@ -1551,15 +1558,15 @@ public sealed class GeneratedRail
         _tunnels.RemoveAll(s => s.Pieces == null && _points.Where(q => q.Along >= s.From && q.Along <= s.To)
             .All(q => new[] { -HalfWidth, 0f, HalfWidth }.All(o => Drawn(h, q.At + (new Vector2(-q.Direction.Y, q.Direction.X) * o)) - q.Water <= FlatOver)));
 
-    // The built tunnel in the stretch `s`. It takes the longest run whose drawn ground keeps the bore's cover over its middle
-    // and walls. That run is trimmed to whole lining segments about its middle; null where it holds fewer than two.
-    private Span? Tunnel(Span s, float[] h)
+    // The built tunnel in the stretch `s`. It takes the longest run whose drawn ground keeps the bore's cover over its middle,
+    // and over its walls where `walls`. That run is trimmed to whole lining segments about its middle; null under `least`.
+    private Span? Tunnel(Span s, float[] h, bool walls, int least)
     {
         var at = _points.Where(q => q.Along >= s.From && q.Along <= s.To).ToList();
         var covered = Runs(at.Count, k =>
         {
             var side = new Vector2(-at[k].Direction.Y, at[k].Direction.X) * (Bore.HalfWidth + Lining);
-            return new[] { at[k].At - side, at[k].At, at[k].At + side }.All(q => Drawn(h, q) - at[k].Water >= Cover);
+            return (walls ? new[] { at[k].At - side, at[k].At, at[k].At + side } : new[] { at[k].At }).All(q => Drawn(h, q) - at[k].Water >= Cover);
         });
         if (covered.Count == 0)
         {
@@ -1568,7 +1575,7 @@ public sealed class GeneratedRail
         var (ks, ke) = covered.MaxBy(r => r.To - r.From);
         float run = at[ke].Along - at[ks].Along;
         int segments = (int)((run - (2f * SetPieceKit.PortalDepth)) / SetPieceKit.Segment);
-        if (segments < 2)
+        if (segments < least)
         {
             return null;
         }

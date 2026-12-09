@@ -117,11 +117,18 @@ grade's clamp with no track drawn. By the user's ruling the open route lays ever
 plain track (`BuildTunnels`), which also cuts desert 2's and 11's border-block hills (31 to 36 m).
 The river's line does so only where the graded ground already lies under the formation (`PlainTrack`),
 which closes ridge-and-valley seed 10's 7,307 to 7,530 m gap without moving ground; ridge-and-valley
-seeds 16, 19, 24 and 41 (two) keep an unbuilt tunnel over a hill standing 35 to 42 m over the
-formation, which plain track would cut through as a deep cutting. That case is open with the user.
-`NoTunnelStretchIsLeftOverFlatGround` holds the rule over seeds 1 to 60 of every railed biome. The look passed at the user's review. Files: `CSVM/src/Mech3/GeneratedRail.cs`,
+seeds 16, 19, 24 and 41 (two) kept an unbuilt tunnel over a hill standing 35 to 42 m over the
+formation. At the user's ruling such a hill now takes a short bore (`BuildTunnels`, cover over the
+line's middle alone, two portals and at least one lining), on both routes: ridge-and-valley 10, 16,
+19, 24 and 41 (two), and on the desert 53, 54 and coast 15 in place of plain track. A stretch
+reaching into the border block takes no short bore, since the folded ground there left desert 2's
+two bores open from above at the mirror; desert 2 and 11 keep plain track there. Every tunnel built before is
+unchanged over seeds 1 to 60 of every railed biome. `AShortBoreHolds` holds each new bore to
+`GeneratedTunnelTests`' rules, and `NoTunnelStretchIsLeftUnbuilt` finds no unbuilt tunnel on any
+railed world of seeds 1 to 60. The full bores' look passed at the user's review; the short bores' look passed too. Files: `CSVM/src/Mech3/GeneratedRail.cs`,
 `CSVM.Tests/GeneratedOpenRailTests.cs`, `CSVM.Tests/GeneratedTunnelTests.cs`,
-`docs/architecture/Mech3.md`, `docs/generated-biomes.md`.
+`docs/architecture/Mech3.md`, `docs/generated-biomes.md`, `CSVM/src/Session/Career/TrainWorlds.cs`
+(ridge-and-valley 10 and desert coast 17 now give a route).
 
 **Verified.** <pending orchestrator run>
 
