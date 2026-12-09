@@ -1574,7 +1574,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
 
         var lines = layers.Lines;
         AddText(screen, lines, "IA_T_TABLETITLE", TitleFont);
-        AddText(screen, lines, "IA_T_TABLEINSTR", InstructionFont);
+        AddText(screen, lines, "IA_T_TABLEINSTR", InstructionFont, fit: true);
         AddText(screen, lines, "IA_T_STORYINSTR", InstructionFont);
         AddText(screen, lines, "IA_T_STORYTITLE", StoryFont, _iaStoryTitle);
         AddText(screen, lines, "IA_T_PLAYERLABEL", InstructionFont);
@@ -1839,7 +1839,9 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         }
     }
 
-    private void AddText(MenuLayoutScreen screen, List<BoardLine> lines, string key, float size, string? text = null)
+    // A fitted block steps its size down to stay inside its authored box: German's longer table
+    // instructions need a third line the box has no room for, and ran into the contents list.
+    private void AddText(MenuLayoutScreen screen, List<BoardLine> lines, string key, float size, string? text = null, bool fit = false)
     {
         if (screen.Widget(key) is not { } widget)
         {
@@ -1853,7 +1855,10 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         }
 
         lines.Add(new BoardLine(words, widget.Int("X"), widget.Int("Y"), widget.Int("Width"), size,
-            IsWhite(widget) ? BoardInk.Dialog : BoardInk.Heading, -1, false, Justify(widget)));
+            IsWhite(widget) ? BoardInk.Dialog : BoardInk.Heading, -1, false, Justify(widget))
+        {
+            Height = fit ? widget.Int("Height") : 0f,
+        });
     }
 
     private UiStrings LoadoutStrings => _host.MenuStrings;
