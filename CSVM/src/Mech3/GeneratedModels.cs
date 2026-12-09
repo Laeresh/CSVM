@@ -26,6 +26,10 @@ public sealed partial class GeneratedModels : Node
     /// meshes hand over to their boxes between 400 and 600 m (VegetationModels.NearM, FarM); this switches in the middle.</summary>
     public const float LodMetres = 500f;
 
+    /// <summary>Metres two coupled cars' boxes overlap. A rolling-stock box ends at its coupler's tip, and the knuckles meet 0.08 m
+    /// short of it.</summary>
+    public const float CouplerOverlap = 0.16f;
+
     /// <summary>The concrete elevator's painted names: <c>elevator_concrete</c> is the first, <c>elevator_concrete_2</c>
     /// on the others, each its own file with the same shape and wreck.</summary>
     public const int ElevatorNames = 4;

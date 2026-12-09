@@ -19,8 +19,8 @@ internal sealed partial class Train : Node
     /// <summary>TUNE. The speed a train runs at, metres a second (about 34 mph).</summary>
     internal const float Speed = 15f;
 
-    /// <summary>TUNE. Metres along the line between one car's end and the next car's.</summary>
-    internal const float Coupling = 0.5f;
+    /// <summary>Metres along the line between one car's end and the next car's: less than none, their couplers' heads meet.</summary>
+    internal const float Coupling = -GeneratedModels.CouplerOverlap;
 
     /// <summary>TUNE. The cars a train runs, locomotive first: the coal train the rolling stock's renders stand.</summary>
     internal static readonly IReadOnlyList<string> Consist = new[] { "locomotive", "hopper_loaded", "hopper_loaded", "hopper_empty", "boxcar", "caboose" };

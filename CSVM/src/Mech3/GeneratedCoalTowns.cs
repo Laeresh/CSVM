@@ -126,13 +126,16 @@ public static class GeneratedCoalTowns
         _ = new[] { 150f, 180f, 210f }.Any(v => plan.Building("mine_portal", ut - (o * 20f), vt + v, t.WorksRise));
 
         // Hoppers: loaded under the tipple, a string of empties waiting inward of it, on some sidings an engine at their head.
-        foreach (float x in new[] { -13f, 0f, 13f })
+        // The cars stand coupled; the engine's tender meets the last car and its pilot faces on down the siding.
+        float pitch = Boxes["hopper_empty"].X1 - Boxes["hopper_empty"].X0 - GeneratedModels.CouplerOverlap;
+        foreach (float x in new[] { -pitch, 0f, pitch })
             plan.Car("hopper_loaded", ut + (o * x));
-        float at = ut - (o * 26f);
-        for (int n = rng.Next(3, 7); n > 0 && MathF.Abs(at) < half - 7f; n--, at -= o * 13.2f)
+        float at = ut - (o * 2f * pitch);
+        for (int n = rng.Next(3, 7); n > 0 && MathF.Abs(at) < half - 7f; n--, at -= o * pitch)
             plan.Car("hopper_empty", at);
-        if (rng.Next(2) == 0 && MathF.Abs(at - (o * 6f)) < half - 13f)
-            plan.Car("locomotive", at - (o * 6f));
+        float engine = at + (o * pitch) - (o * (Boxes["hopper_empty"].X1 - Boxes["locomotive"].X0 - GeneratedModels.CouplerOverlap));
+        if (rng.Next(2) == 0 && MathF.Abs(engine) < half - 13f)
+            plan.Car("locomotive", engine, reverse: o > 0);
 
         // By the track, a metre off its bed: the depot and the water tower. Above them on the street, the store and church.
         float bed = rail.HalfWidth + GeneratedRail.Shoulder + 1f;
@@ -372,11 +375,11 @@ public static class GeneratedCoalTowns
         }
 
         // A car on the siding at u, standing on its rails.
-        public void Car(string model, float u)
+        public void Car(string model, float u, bool reverse = false)
         {
             var p = World(u, 0f);
             Models.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, new Vector3(p.X, _y, p.Y),
-                Mathf.RadToDeg(MathF.Atan2(_along.Y, _along.X)), Boxes[model].X1, Origin: true));
+                Mathf.RadToDeg(MathF.Atan2(_along.Y, _along.X)) + (reverse ? 180f : 0f), MathF.Max(Boxes[model].X1, -Boxes[model].X0), Origin: true));
         }
 
         // A building facing the track at (u, v), if its footprint is clear and rises no more than rise metres. Unless it is
