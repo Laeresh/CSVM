@@ -48,6 +48,16 @@ public sealed class LightingTableTests
     }
 
     [Fact]
+    public void TheTerrainBakeScalesTheStrengthAndCapsAtFullShade()
+    {
+        var tune = ZoneLighting.Default.Over(new Dictionary<string, float> { ["shadow_strength"] = 0.25f });
+        Assert.Equal(0.25f, tune.TerrainShadowStrength);
+        Assert.Equal(0.75f, (tune with { TerrainShadowScale = 3f }).TerrainShadowStrength);
+        Assert.Equal(1f, (tune with { TerrainShadowScale = 4f, ShadowStrength = 0.5f }).TerrainShadowStrength);
+        Assert.Equal(0f, (tune with { TerrainShadowScale = 0f }).TerrainShadowStrength);
+    }
+
+    [Fact]
     public void AMissionBlockReadsThroughItsChapter()
     {
         var table = LightingTable.Parse("""
