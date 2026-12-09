@@ -42,7 +42,8 @@ public sealed record MatchSpec
 
     /// <summary>The co-op guests an authored mission's enemy aircraft are scaled for
     /// (<see cref="Flight.Hangar.Difficulty.CoopGuestFactor"/>). Set once the session's roster is
-    /// known (<see cref="SessionSpec.WithCoopGuests"/>); 0 on every other flight.</summary>
+    /// known (<see cref="SessionSpec.WithCoopGuests"/>); 0 on every other flight, offline split-screen
+    /// included, whose pilots already fly on half the screen.</summary>
     public int CoopGuests { get; private set; }
 
     /// <summary><c>--vs-kills=N</c>: the kill target that ends a match early. Default 5; 0

@@ -665,7 +665,8 @@ Action from an `InstantActionDef`. The generator works in five steps.
    A unique contract or scenario, a Legends act and a co-op campaign mission instead multiply each
    enemy aircraft's armour and health by half again per guest, one and a half times for one guest
    and twice for two (`Difficulty.CoopGuestFactor`). A guest is every human seat past the first, a
-   split-screen pane on either machine included. Friendly aircraft, zeppelins, trains, turrets and
+   split-screen pane on either machine included. The scale needs a networked session: split-screen
+   alone on one machine flies at 1.0, since each pilot already has half the screen. Friendly aircraft, zeppelins, trains, turrets and
    ground targets keep theirs.
 4. **Roll the modifiers.** Weather, a hidden ambush, a third party arriving (a rival gang going for the same prize), a
    double-cross (the employer's own planes turn on the gang at the end). Each modifier changes the
