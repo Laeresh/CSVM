@@ -592,16 +592,16 @@ public sealed partial class ComposedBoardView : Control
     // Greedy word wrap in one face at one size: the words that fit a width, in order. Each authored
     // line break starts a new line, and an empty paragraph stands as an empty line. A single word
     // longer than the width stands on its own line rather than being broken mid-word. A paragraph's
-    // leading spaces are its indent and are kept.
+    // leading spaces are its indent and are kept. Japanese text breaks between characters.
     private static IEnumerable<string> Wrap(Font font, string text, int points, float width)
     {
         foreach (var paragraph in text.Replace("\r", string.Empty).Split('\n'))
         {
             var line = new StringBuilder();
             bool first = true;
-            foreach (var word in paragraph.Split(' '))
+            foreach (var (word, spaced) in LineBreaks.Pieces(paragraph))
             {
-                string candidate = first ? word : line + " " + word;
+                string candidate = first ? word : line + (spaced ? " " : string.Empty) + word;
                 if (!first && line.ToString().Trim().Length > 0
                     && font.GetStringSize(candidate, HorizontalAlignment.Left, -1f, points).X > width)
                 {
