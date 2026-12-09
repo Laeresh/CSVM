@@ -225,6 +225,21 @@ public class GeneratedMapTests
             .Where(m => m.Item2 != null).ToDictionary(m => m.f, m => m.Item2!.Value);
     }
 
+    /// <summary>LaidGround casts a field crop to its Field. So the six field crops form one block with Field's numbers
+    /// and no other crop.</summary>
+    [Fact]
+    public void FieldCropsShareFieldNumbers()
+    {
+        var fields = Enum.GetValues<GeneratedWorld.Field>().Where(f => f != GeneratedWorld.Field.None).ToList();
+        foreach (var field in fields)
+        {
+            Assert.Equal((int)field, (int)Enum.Parse<GeneratedFarms.Crop>(field.ToString()));
+        }
+
+        var block = Enum.GetValues<GeneratedFarms.Crop>().Where(c => c >= GeneratedFarms.Crop.WheatRipe && c <= GeneratedFarms.Crop.Hay);
+        Assert.Equal(fields.Select(f => f.ToString()).OrderBy(n => n), block.Select(c => c.ToString()).OrderBy(n => n));
+    }
+
     private static byte[] Flat(Godot.Color c, int w) =>
         Enumerable.Range(0, w * w * 3).Select(k => (byte)((k % 3 == 0 ? c.R : k % 3 == 1 ? c.G : c.B) * 255f)).ToArray();
 }

@@ -214,7 +214,8 @@ public static class GeneratedCoalTowns
         // The first crest's middle is a cut corner, where the drawn top stands the heap's height over the ground.
         var top = 0.5f * (heaps[0].A + heaps[0].B);
         return new Town(k, plan.Origin, d, plan.Up, plan.Models, heaps, new Vector3(top.X, g.HeightAt(top.X, top.Y) + heaps[0].Height, top.Y),
-            plan.Footprints, g.Profile.CoalTowns.ForestClear) { Rows = laid };
+            plan.Footprints, g.Profile.CoalTowns.ForestClear)
+        { Rows = laid };
     }
 
     // Whether two heaps' feet keep apart.

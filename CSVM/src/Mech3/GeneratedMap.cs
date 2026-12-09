@@ -287,12 +287,8 @@ public static class GeneratedMap
         {
             GeneratedFarms.Crop.Yard => YardKey,
             GeneratedFarms.Crop.Dirt => p.Camps.DirtTexture,
-            GeneratedFarms.Crop.WheatRipe => FieldGround(g, GeneratedWorld.Field.WheatRipe),
-            GeneratedFarms.Crop.WheatYoung => FieldGround(g, GeneratedWorld.Field.WheatYoung),
-            GeneratedFarms.Crop.Fallow => FieldGround(g, GeneratedWorld.Field.Fallow),
-            GeneratedFarms.Crop.Stubble => FieldGround(g, GeneratedWorld.Field.Stubble),
-            GeneratedFarms.Crop.Corn => FieldGround(g, GeneratedWorld.Field.Corn),
-            GeneratedFarms.Crop.Hay => FieldGround(g, GeneratedWorld.Field.Hay),
+            // A field crop shares Field's numbering.
+            >= GeneratedFarms.Crop.WheatRipe and <= GeneratedFarms.Crop.Hay => FieldGround(g, (GeneratedWorld.Field)plot.Crop),
             _ => null,
         } is { } crop)
         {
@@ -326,6 +322,10 @@ public static class GeneratedMap
 
         return grid.PlotAt(x, z) is { Crop: GeneratedFarms.Crop.Lane } lane ? Math.Min(best, MathF.Abs(lane.Centre(new Vector2(x, z)))) : best;
     }
+
+    // The quad holding a world point.
+    internal static (int Qx, int Qz) QuadOf(GeneratedWorld.Grid grid, float x, float z) =>
+        ((int)MathF.Floor((x - grid.Centre.X + grid.HalfExtent) / GeneratedWorld.MeshMetres), (int)MathF.Floor((z - grid.Centre.Y + grid.HalfExtent) / GeneratedWorld.MeshMetres));
 
     /// <summary>Recolours an RGB8 map of <paramref name="grid"/>, <paramref name="w"/> pixels a side. It recolours where the
     /// world lays a ground (<see cref="LaidGround"/>) or draws a track (<see cref="RoadDistance"/>). Each such pixel
@@ -793,8 +793,6 @@ public static class GeneratedMap
     private static bool Mixed(GeneratedWorld.Grid grid, int qx, int qz) =>
         grid.PlotsOn(qx, qz) != null || grid.Outline(qx, qz) != null || grid.GravelAt(qx, qz) || grid.RunIn(qx, qz) != null
         || (grid.Drought && grid.FieldAt(qx, qz) != GeneratedWorld.Field.None) || Sides.Any(s => grid.TrackAt(qx, qz, s.Dx, s.Dz));
-    private static (int Qx, int Qz) QuadOf(GeneratedWorld.Grid grid, float x, float z) =>
-        ((int)MathF.Floor((x - grid.Centre.X + grid.HalfExtent) / GeneratedWorld.MeshMetres), (int)MathF.Floor((z - grid.Centre.Y + grid.HalfExtent) / GeneratedWorld.MeshMetres));
 
     private static string? FieldGround(BiomeProfile.GroundNames g, GeneratedWorld.Field field) => field switch
     {
