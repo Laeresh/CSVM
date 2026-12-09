@@ -264,6 +264,9 @@ public sealed class CareerDirector
     /// fit go for its buildings, lost when <see cref="CareerSorties.SiteLost"/> holds (B19).</summary>
     public bool GroundDefence => Contract.Job == JobType.GroundDefence;
 
+    /// <summary>Whether a friendly hull flies in this sortie's job: false on an ambush on the way (C21, C22), which has none.</summary>
+    public bool Hulled => Mission.OnTheWay is not (DefenceKind.Crossing or DefenceKind.Overland);
+
     /// <summary>Whether this sortie is a smuggling run (B12): its route flown under a ceiling inside <see cref="SmuggleClock"/>.</summary>
     public bool Smuggling => Contract.Job == JobType.Smuggling;
 
@@ -341,9 +344,6 @@ public sealed class CareerDirector
 
     // The seat a guest's machine flies, which its host gave it.
     private CareerSeatSpec? OwnSeat => Seats.FirstOrDefault(s => s.Guest == LocalSeat);
-
-    /// <summary>Whether a friendly hull flies in this sortie's job: false on an ambush on the way (C21, C22), which has none.</summary>
-    internal bool Hulled => Mission.OnTheWay is not (DefenceKind.Crossing or DefenceKind.Overland);
 
     // The jobs whose enemies are raiders on a friendly hull: torpedoes aboard, each ranking its own targets.
     private bool Raid => (Defence && Hulled) || ClientDefence || Escort;
