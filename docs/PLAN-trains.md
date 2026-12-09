@@ -1,0 +1,348 @@
+# Trains on the generated rails
+
+**ACTIVE PLAN** (written 2026-12-09). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+This plan delivers #496: a train of a locomotive and cars that runs a generated world's rail, and
+two career jobs built around it, defending a client's train and attacking an enemy one. It first
+builds the viaducts and tunnels the Plains and the desert record and leave unbuilt, so a train can
+run the whole line in every biome that lays a rail. The ridge-and-valley biome's viaduct and tunnels
+are already built (PLAN-appalachia-biome F17).
+
+Out of scope: a train in the rescue job, which goes to a new issue (D31); the rolling stock's moving
+parts, smoke and gun cars, which are #499; the parked cars at coal towns, which stay scenery. #496
+was re-verified in this session against the issue (open, labelled blocked) and the code: its
+blockers are gone, since genworld landed on main (6b867de33), F17 built the ridge-and-valley spans
+and #473's rescue job is closed. The `blocked` label is stale.
+
+## Milestone goal
+
+- The Plains and the desert build every viaduct and tunnel their rail records; no generated rail
+  has a gap.
+- A train runs a generated world's line from one end (or a siding) to the other end (or a siding),
+  following its curves and grades, over its viaducts and bridges and through its tunnels. Each car
+  is a target with its own damage pool and wreck; a destroyed locomotive stops the train.
+- A port's board offers a defend-train job (won if the client's train arrives, lost if it is
+  destroyed) and an attack-train job (won by stopping or destroying the enemy train before the end
+  of its route) over a world with a rail.
+- No existing roll moves: every pinned `--career-seed=` sortie keeps its job, threat and seed.
+
+**The rolling stock stays the static models it is today, moved whole.** Turning wheels, rods,
+smoke and gun cars are #499's; this plan moves each car as one body.
+
+## Decisions (2026-12-09)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | A train cannot cross a stretch of line the Plains and the desert record as a viaduct or tunnel and leave unbuilt. How is a route chosen? | **Build the gaps first** (Wave A). Routes then run the whole line in every biome with a rail; no route avoids a gap. |
+| 2 | A coal town's siding holds parked cars. A train that starts or ends there? | **Uses the main track beside the siding.** The parked cars stay scenery; coal towns are unchanged. |
+| 3 | The rescue variant (#473's job)? | **A new issue, not this plan.** The campaign has two train pickups with their own animations; the new issue reuses those or builds its own version (D31). |
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, the Plains and desert spans
+
+1. ☐ The open route builds its tunnels
+2. ☐ The open route builds its viaducts
+
+### Wave B, the moving train
+
+11. ☐ A train runs a generated line, car by car, and stops when its locomotive dies
+12. ☐ A train's route: line ends and sidings, the main track at a coal town
+
+### Wave C, the train jobs
+
+21. ☐ The board knows whether a port's world has a rail without solving it
+22. ☐ The defend-train job
+23. ☐ The attack-train job
+24. ☐ The jobs' briefing, prose, factions and UI
+
+### Wave D, close-out
+
+31. ☐ File the train-rescue issue
+32. ☐ Owed checks and closing #496
+
+## Dependency and parallelism notes
+
+Wave A blocks B11's whole-line verify outside the ridge-and-valley biome, but B11 can be built and
+checked on that biome first. B12 needs B11. C21 is independent of A and B. C22 and C23 need B11, B12
+and C21; they contend on `ContractBoard.cs`, `MissionGenerator.cs`, `CareerDirector.cs` and
+`CareerBriefing.cs`, so run them in order, never in parallel worktrees. C24 follows C22 and C23. A1
+and A2 both edit `GeneratedRail.cs`; run them in order. D32 is last.
+
+---
+
+# Wave A, the Plains and desert spans
+
+## A1 ☐ The open route builds its tunnels
+
+**Goal.** Every tunnel the Plains or desert rail records stands as a bore with portals and carries
+the track, as the ridge-and-valley biome's do.
+
+**Evidence (confidence: traced).** The open route records its tunnels with `SpanOf`, no pieces
+(`CSVM/src/Mech3/GeneratedRail.cs:1200`, in `AddTunnels`, called from `PlanOpen` at `:1094`). The
+river route turns each recorded tunnel into a built one with `Tunnel(s, h)` (`:779`); `Tunnel`
+(`:1523`) is not river-specific. A span with `Pieces == null` draws no track (`Unbuilt`, `:194`;
+`GeneratedTrack.cs:137`, `:231`).
+
+**Approach.** Apply the `Tunnel(_tunnels[k], h) ?? _tunnels[k]` loop in `PlanOpen` after
+`AddTunnels`, then check what the river route does around a built tunnel that the open route does
+not: the portal faces (`_faces`), the cutting and the hill closed behind a portal (the F17 commits
+015af4e6c, 98dd66813, e045fd344; #568's fix 31ad25adc). <TODO: which of the river route's grading
+steps the open route lacks for a built bore.>
+
+**Model recommendation.** High: terrain carving and a look the user judges.
+
+**Verify.** <TODO: the Plains and desert seeds whose rail records a tunnel (count them over seeds
+1 to 60), a capture at each portal, `GeneratedOpenRailTests` extended to assert no built-tunnel
+gap.> The look is the user's (montage and AskUserQuestion).
+
+**⚠ Traps.** A tunnel `Tunnel` cannot cover stays unbuilt (it returns null), which would leave a
+gap; decide with the user what the route does there (relay the line, or no rail on that world).
+Generated-world goldens move with this item by design; name them in the commit.
+
+## A2 ☐ The open route builds its viaducts
+
+**Goal.** Every viaduct the Plains or desert rail records stands as a viaduct and carries the track.
+
+**Evidence (confidence: traced).** `PlanOpen` finds its viaduct runs (a run more than
+`RailRoute.SpanDepth` over the ground, `ViaductDeep` at its deepest, two bays long), grades each
+straight from end to end "as the kit's bays need" and records it with `SpanOf`, no pieces
+(`GeneratedRail.cs:1069-1092`). The builder `Viaduct(ks, ke, water, width, h)` (`:1508`) builds on
+"the straight, level run" between two points, its datum the first point's height; the river route
+calls it at `:765` after relaying the line square to the river (`PlaceViaduct`, `:1386`).
+
+**Approach.** <TODO: whether an open route's viaduct run is straight in plan; if not, the route is
+relaid straight over it as `PlaceViaduct` does, or the builder learns a graded or curved deck.> The
+open route's deck is graded, while `Viaduct` takes one datum; read `SetPieceKit.Viaduct` for what a
+graded deck needs.
+
+**Model recommendation.** High: geometry the kit does not yet do, and a look the user judges.
+
+**Verify.** <TODO: the seeds with an open-route viaduct, a capture of each, the end fills and
+track meeting the deck at both ends.> The look is the user's.
+
+**⚠ Traps.** A dry-ground viaduct has no water: `Viaduct`'s `water` argument sets the arches'
+springing over it (`datum - water`), so pass the ground's lowest point, as `PlanOpen` already
+records (`under.Min(k => g[k])`). F17's decisions 87 to 90 (PLAN-appalachia-biome, read back from
+git) record the user's calls on the end fills and the embankment's texture.
+
+# Wave B, the moving train
+
+## B11 ☐ A train runs a generated line, car by car, and stops when its locomotive dies
+
+**Goal.** A locomotive and its cars move along a generated rail at a set speed, each car posed on
+the track at its own point, and each a target with the model's damage pool and wreck. A destroyed
+locomotive stops the train.
+
+**Evidence (confidence: traced).** No code moves a placed generated model today. The rolling stock
+is `GeneratedModels` `locomotive` (40 HP, a blast), `boxcar`, `caboose`, `hopper_empty`,
+`hopper_loaded`, `log_car` (20 HP each) (`Mech3/GeneratedModels.cs:116-216`). The recipe for a
+destructible made at sortie time is `SupplyDump.Battery` (`Session/Career/SupplyDump.cs:134-151`)
+with its `Kit`/`Own` template (`:232-282`) and `FlakBattery.Build` (`FlakBattery.cs:33-62`):
+`BuildSubtree`, `GeneratedModels.StandAt`, `IndexNames`, `GeneratedModels.Wire` (`:385`), which
+returns the pool. A car's pose on the line is `GeneratedLines.At(rail.Line, along)`
+(`GeneratedLines.cs:92-104`), heading `atan2(d.Y, d.X)`, grade from the formation height
+(`.Water`) over a short step; `PlacedObject(..., Pitch:).OriginTransform` (`GeneratedWorld.cs:2441`)
+builds the basis. A mover writes the pose and `RenderPoses.Record` as `ZeppelinRuntime.Place` does
+(`Session/World/ZeppelinRuntime.cs:791-796`) and writes `pool.Velocity` each step
+(`StepPartVelocities`, `:754-770`; `DestructibleRegistry.cs:272`) for the gun's lead. Collision
+bodies are children of the model (`SceneBuilder.AttachCollision`, `:1854`) and follow it.
+
+**Approach.** A career-owned mover in the `Pickup.cs` shape (composed on the director, spawned at
+`Begin`, stepped in `Step`). Each car stands at the head's `along` less its offset, so it follows
+the curve on its own. Place the train on the formation plus the track's 0.35 m crest
+(`GeneratedTrack.cs:25`). A car that dies stops where it is; the cars behind a dead car stop with
+it. <TODO: the train's speed and consist (which cars, how many): TUNE, set on first look.> <TODO:
+co-op: how a guest sees the train (the zeppelin's `ZeppelinReplica` is the pattern).> <TODO: a CLI
+way to watch a train outside a contract, for the verify.>
+
+**Model recommendation.** High: new runtime mover touching damage, render poses and the sim step.
+
+**Verify.** A unit test that the cars' poses lie on the line across a curve and a grade, and that a
+dead locomotive's speed is zero next step. A `--det` run on a ridge-and-valley seed with a tunnel
+and the viaduct, the train crossing both. <TODO: the seed, and the suite that runs it.>
+
+**⚠ Traps.** A car's wreck effects (debris, topple, smoke) anchor at death, so a wreck must not move.
+Runtime copies are not mirrored by `MapEdgeExtender` and not merged with the world, which is right
+for a mover. A suite runs in one frame and may miss a collider;
+settle collider claims in a live `--fly` session.
+
+## B12 ☐ A train's route: line ends and sidings, the main track at a coal town
+
+**Goal.** A train's start and end are each a line end or a siding; at a coal town's siding it stops
+on the main track beside it (decision 2).
+
+**Evidence (confidence: traced).** `rail.Sidings` (`GeneratedRail.cs:180`), each
+`Siding(From, To, Side, Middle, Heading, Length)` (`:1835`); coal towns stand at sidings
+(`Grid.CoalTowns`, `GeneratedCoalTowns.Lay`, `:74-135`). The line's length is
+`rail.Line.Points[^1].Along`; it runs downstream as the river does.
+
+**Approach.** A route is a pair of `along` values on the main line, drawn on the contract's seed.
+<TODO: whether a train ever runs onto a siding that has no town, or always keeps the main track.>
+<TODO: the shortest route a job accepts.>
+
+**Model recommendation.** Medium.
+
+**Verify.** A unit test over solved grids of each biome that every route's ends are line ends or
+sidings and its whole length is built (no `Unbuilt` along it, once Wave A lands).
+
+# Wave C, the train jobs
+
+## C21 ☐ The board knows whether a port's world has a rail without solving it
+
+**Goal.** The board offers a train job only where the port's generated world has a rail, decided
+without building the world.
+
+**Evidence (confidence: traced).** Whether a world has a rail is decided in two steps: the line
+layer's hashes (`GeneratedLines.cs:290-307`: layer 800 against `seed_share`, then for an open route
+layer 850 against `RailShare`), then `GeneratedRail.Lay`/`LayOpen` succeeding
+(`GeneratedRail.cs:387-400`), which may still return null. Profiles: appalachia `rail_share` 1,
+river route; desert 0.85 and plains 0.67, open route; islands 0. The air race gates on a
+precomputed list (`GeneratedRaceCourses.WorldsOf`, `GeneratedRaceCourses.cs:33`). An unhostable
+job today is caught late: `MissionGenerator.Generate` returns null and `CareerDirector.TryCreate`
+(`:426-430`) flies without a sortie.
+
+**Approach.** <TODO: a cheap predicate from the hashes alone, with a test against solved grids
+showing how often `Lay` still fails; or a precomputed list as `GeneratedRaceCourses` has.>
+
+**Model recommendation.** Medium.
+
+**Verify.** A unit test comparing the predicate with `GeneratedSites.Solve(biome, seed)` over seeds
+1 to 60 of each biome.
+
+**⚠ Traps.** Do not solve a grid on the board: a board rolls many offers.
+
+## C22 ☐ The defend-train job
+
+**Goal.** A client's train runs its route under raider attack; the job is won if it arrives and
+lost if it is destroyed.
+
+**Evidence (confidence: traced).** The analogue is `JobType.Escort` (a client zeppelin on a route,
+`ContractBoard.cs:36-38`): `MissionGenerator.Generate` builds two raider waves with `Raid`
+(`:905-936`) and `Objectives = EscortHull` (`:215-217`); the director loses on the client hull
+(`CareerDirector.cs:1009-1014`) and `Finish` writes `SortieResult.HullLost` (`:1195-1300`). The
+GroundDefence raiders' gunner rating (`Opposition.cs:599-611`) is the pattern for raiders that
+attack a ground target. A job appended after `Rescue` is never drawn by `JobOf` (`ContractBoard.cs:280-306`)
+and reaches the board only through a conversion stream (`:158-176`, chain `:307-312`, air-race
+exclusion `:320`). Every place a new `JobType` member must be handled is listed in C24.
+
+**Approach.** Append `TrainDefence` to `JobType`. Convert offers on its own stream, gated on C21 and
+`CareerSorties.CanFly`. Carry the rail on the `SiteCatalogue` (built in `GeneratedSites.From`,
+which already reads `grid.Lines?.Rail` at `:201-216`) and the train's route on `MissionSpec` beside
+`Client`. <TODO: the conversion chance: TUNE.> <TODO: whether the train is an `ObjectiveKind` of its
+own or reuses `EscortHull`'s arrival rule.>
+
+**Model recommendation.** High: many files, and the pinned-seed rule.
+
+**Verify.** The pinned-seed tests: `CareerRescueTests.cs:23-69`'s pattern (every other offer rolls as
+before with the chance at 0; every pinned seed keeps its first offer's job), and
+`CareerFactionsTests.cs:176-193` (job, threat, seed). A `career-train-defence` suite in
+`CareerSuites.cs` as `career-escort` (`:1534-1549`).
+
+**⚠ Traps.** A new stream must leave every pinned seed's first offer unconverted;
+`RescueStream` was renamed until it did. `CareerRescueTests.cs:54` counts open offers as
+`Job is not (Recon or Smuggling)`; place the new conversion after Rescue in the chain or update it.
+`CareerGeneratedWorldsTests.cs:88/129/189/262` require every job `CanFly` allows to appear on each
+biome's board within 200 days, and `CareerSuites.cs:1777` flies every job on the islands and the
+desert; the islands have no rail, so `CanFly` must say no there.
+
+## C23 ☐ The attack-train job
+
+**Goal.** An enemy train runs its route under escort or flak; the job is won by stopping or
+destroying it before the end of its route.
+
+**Evidence (confidence: traced).** The analogue is `JobType.ZeppelinAssault`: `MissionGenerator.Escorted`
+(`:700-735`) builds the escort ring and buys the hull's value out of the budget; the objective is
+`DestroyZeppelin` (`Site.IsMet`, `Site.cs:387-403`). Flak is a `TargetPlacement(FlakPrefab, …)`
+bought out of the budget (Strike `:1204`); the ridge-and-valley biome names its own battery in its
+profile's `sortie` group (`Site.PlaceBattery`, `:872-898`), elsewhere `FlakBattery.Build`.
+
+**Approach.** Append `TrainAttack`, on its own stream as C22. Won when the locomotive is dead or the
+train stopped before its end. <TODO: escort, flak or both; flak beside the track moves with nothing,
+so where along the route it stands.>
+
+**Model recommendation.** High.
+
+**Verify.** As C22: the pinned-seed tests and a `career-train-attack` suite as
+`career-zeppelin-assault` (`CareerSuites.cs:1382-1400`).
+
+## C24 ☐ The jobs' briefing, prose, factions and UI
+
+**Goal.** Both jobs read right everywhere a job is named, and every switch over `JobType` handles
+them.
+
+**Evidence (confidence: traced).** The places a new member must reach: `CareerSorties.CanFly`
+(`:137-143`); `MissionGenerator` (`Generate` `:201-224`, default Strike; `IsRaid` `:309`; `WithLoop`
+`:461/475/487`; `ClearSpawns` `:248`; guards `:360/376/500/557`); `CareerBriefing` (`:44-79`,
+`Title` `:144`, `Primary` `:173`, `Objective` `:188`); `CareerDirector` (flags `:246-268`,
+`Raid`/`Guarding` `:346-349`, `Begin` `:750`, loss checks `:951-1023`, facts `:1165`); `Opposition`
+(`:124`, `:558`, `:580`, `:602-611`, `:776`); `Site` (`:181`, `:184`, `:193`, `:329-383`, `:387`);
+`CareerTunes` (`FeeFactor` `:1528-1537`, `BonusJobs` `:383-388`, `BonusSuits` `:1587-1590`,
+`CodeBreakingJobs` `:139`, `CivilianJobs` `:1366`); `ContractModifiers` (`:183`, `:229`);
+`Factions` (`RivalJobs` `:49-51`, `:182`); `Heat` (`:40-91`); `Jobs` (`:107-111`, `:289`);
+`Scenario` (`:111-114`, `:130`); `ScenarioMission` (`:64-65`, `:102`, `:188`); `UniqueContracts`
+(`:34-39`); `Rivals` (`:260`, `:518`); `Articles` (`:85`); `Pickup` (`:171`); UI
+`CareerDebriefPage.cs:85-170`, `CareerSortiePages.cs:356,417`, `CareerContractsContent.cs:49,126`,
+`CareerPoseAid.cs`; data `career_prose.json` (generator `CSVM/data/career_prose.py`) and
+`career_factions.json`. Tests that enumerate `JobType`: `CareerProseTests.cs:54` (story and tail for
+every job and faction kind), `CareerSpawnRulesTests.cs:24`, `CareerSmugglingTests.cs:91`,
+`CareerLegendsTests.cs:55`, `CareerNationRivalsTests.cs:107`. These line numbers are from one read
+of main at 8a57169bb; re-find each before editing.
+
+**Approach.** Handle each place in the commit that adds the member it concerns (C22 or C23); this
+item is the sweep that nothing was missed, plus the prose. <TODO: which factions offer train jobs.>
+
+**Model recommendation.** Medium.
+
+**Verify.** The unit tests above, green.
+
+# Wave D, close-out
+
+## D31 ☐ File the train-rescue issue
+
+**Goal.** A `backlog` issue for a rescue job whose pickup is a train (decision 3).
+
+**Approach.** The body names the campaign's two train pickups and their animations as the thing to
+reuse, or the choice to build a version of our own, and #473's rescue job as the base. <TODO: which
+campaign missions hold the two train pickups.>
+
+**Model recommendation.** Medium.
+
+**Verify.** The issue exists and #496's close comment names it.
+
+## D32 ☐ Owed checks and closing #496
+
+**Goal.** #496 closes with its "Done when" met.
+
+**Approach.** The at-the-controls checks owed by A1, A2, B11, C22 and C23 run as one batch at the end.
+Then close #496 through the `close-backlog-item` skill, naming #499
+for the rolling stock's moving parts.
+
+**Model recommendation.** Medium.
+
+**Verify.** #496's three "Done when" lines, each with its evidence in the closing commit.
