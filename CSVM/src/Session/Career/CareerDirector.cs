@@ -342,8 +342,11 @@ public sealed class CareerDirector
     // The seat a guest's machine flies, which its host gave it.
     private CareerSeatSpec? OwnSeat => Seats.FirstOrDefault(s => s.Guest == LocalSeat);
 
+    /// <summary>Whether a friendly hull flies in this sortie's job: false on an ambush on the way (C21, C22), which has none.</summary>
+    internal bool Hulled => Mission.OnTheWay is not (DefenceKind.Crossing or DefenceKind.Overland);
+
     // The jobs whose enemies are raiders on a friendly hull: torpedoes aboard, each ranking its own targets.
-    private bool Raid => Defence || ClientDefence || Escort;
+    private bool Raid => (Defence && Hulled) || ClientDefence || Escort;
 
     // The jobs that build a client's hull and are lost with it.
     private bool Guarding => ClientDefence || Escort;
