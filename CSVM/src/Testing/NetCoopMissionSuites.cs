@@ -134,7 +134,7 @@ internal static class NetCoopMissionSuites
     {
         var mission = Mission(ctx);
         var stock = StockLoadouts.Load();
-        string profiles = Path.Combine(ProjectSettings.GlobalizePath("user://"), "Profiles");
+        string profiles = Path.Combine(UserData.Root, "Profiles");
         var before = Snapshot(profiles);
 
         var mesh = LoopbackTransport.Mesh(3, new LoopbackConditions(0.03, 0.01, 0.25), new Random(2403));

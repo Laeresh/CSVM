@@ -52,6 +52,19 @@ public static class UserData
         }
     }
 
+    /// <summary>Points every store at <paramref name="folder"/>, emptied first. A test run's suites
+    /// see only the files they write themselves, never the player's profiles, which may change mid-run.</summary>
+    public static void Isolate(string folder)
+    {
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        Directory.CreateDirectory(folder);
+        _root = folder;
+    }
+
     /// <summary>The portable folder for a run rooted at <paramref name="runRoot"/>, or null when
     /// neither <see cref="PortableFlag"/> nor <see cref="MarkerFile"/> asks for one. A repo run
     /// puts it under the git-ignored <c>.scratch/</c>, as <see cref="Log.DirectoryFor"/> does.</summary>
