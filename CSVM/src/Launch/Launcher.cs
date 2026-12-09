@@ -298,6 +298,12 @@ public partial class Launcher : Node3D
         _spec = _cli;
         // Before anything opens a store: every one of them resolves against this folder.
         UserData.Settle(repoRoot, _exported, OS.GetCmdlineUserArgs());
+        if (_cli.Probes.RunTests)
+        {
+            // shortcut: one folder per process accumulates under .scratch, swept by CleanScratch.ps1 rather than on exit.
+            UserData.Isolate(Path.Combine(repoRoot, ".scratch", "test-userdata", OS.GetProcessId().ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
         Tooling.ShaderDiagnostics.Enabled = _spec.Labs.DebugShaders;
         MouseCapture.ScriptedLaunch = _cli.IsScripted || _cli.Det;
         foreach (var note in _spec.Warnings)
