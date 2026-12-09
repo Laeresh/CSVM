@@ -79,7 +79,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the train jobs
 
-21. ☐ The board knows whether a port's world has a rail without solving it
+21. ☑ The board knows whether a port's world has a rail without solving it
 22. ☐ The defend-train job
 23. ☐ The attack-train job
 24. ☐ The jobs' briefing, prose, factions and UI
@@ -265,7 +265,15 @@ captures of the smoke from the side and from behind. The look and the listen are
 
 # Wave C, the train jobs
 
-## C21 ☐ The board knows whether a port's world has a rail without solving it
+## C21 ☑ The board knows whether a port's world has a rail without solving it
+
+**Landed.** `CSVM/src/Session/Career/TrainWorlds.cs` is a committed table of the generated worlds a train job may fly: per row (a biome and its coast layout) the seeds of 1 to `TrainWorlds.Seeds` (30) whose solved world gives `Train.Route` a route. `TrainWorlds.WorldsOf(biome)` lists them in table order (appalachia 29 worlds, plains 23, desert 15 landlocked and 7 on a coast; the islands none), as `GeneratedRaceCourses.WorldsOf` lists a biome's race worlds. **A train job takes one of these as its `Contract.Generated`, as the air race takes a course's world** (`ContractBoard.cs`, `Generated: raced`), drawn on its own stream; the board's gate is `WorldsOf(port.Biome).Count > 0`. A world with no route is never offered, so no job falls back at build time. `TrainWorldsSolvedTests` (Release tier, 120 solves, 4.6 min) solves every row and fails on drift, printing the fresh rows to paste over the table; `TrainWorldsTests` (Quick) checks the table's shape. Wave A or any change to the rail, the ground or `Train.Route` reruns it and regenerates the table (Wave A should add desert worlds, not drop any).
+
+Why a table and not the line rolls: a contract's own world seed is `dice.Range(0, 0, int.MaxValue)` (`Port.StageFor`), an open space, so a table of the offer's own worlds is impossible; but the hash-only predicate (layer 800 against `seed_share`, 850 against `rail_share`, 700 for the river route's ridges) was built and measured against solved grids over seeds 1 to 60, and it admits far too much. It never refused a railed world, but the desert's rolls admitted 52 worlds of which 35 lay a rail and 30 route; on a coast 52 admitted, 18 railed, 16 routed. `GeneratedRail.LayOpen` fails on solved heights, which no roll predicts. The job therefore flies a listed world, not the offer's rolled one, and the predicate was dropped.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The board offers a train job only where the port's generated world has a rail, decided
 without building the world.
@@ -279,8 +287,8 @@ precomputed list (`GeneratedRaceCourses.WorldsOf`, `GeneratedRaceCourses.cs:33`)
 job today is caught late: `MissionGenerator.Generate` returns null and `CareerDirector.TryCreate`
 (`:426-430`) flies without a sortie.
 
-**Approach.** <TODO: a cheap predicate from the hashes alone, with a test against solved grids
-showing how often `Lay` still fails; or a precomputed list as `GeneratedRaceCourses` has.>
+**Approach.** ~~TODO: a cheap predicate from the hashes alone, or a precomputed list~~ (answered
+under Landed: a precomputed list; the hashes admit a third of the desert's worlds wrongly).
 
 **Model recommendation.** Medium.
 
