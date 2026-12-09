@@ -74,6 +74,9 @@ public sealed partial class ComposedBoardView : Control
     private const int BoldWeight = 700;
     private const int FullStretch = 100;
 
+    // Wrapped lines by font, text, size and width (see Wrap).
+    private static readonly Dictionary<(ulong, string, int, float), List<string>> Wraps = new();
+
     private readonly Dictionary<string, Texture2D?> _textures = new();
 
     // Loose art Warm is decoding on a worker, which Load takes on its first draw.
@@ -639,8 +642,6 @@ public sealed partial class ComposedBoardView : Control
             return lines;
         }
     }
-
-    private static readonly Dictionary<(ulong, string, int, float), List<string>> Wraps = new();
 
     private static IEnumerable<string> WrapLines(Font font, string text, int points, float width)
     {
