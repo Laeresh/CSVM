@@ -15,6 +15,8 @@ namespace CSVM.Tests;
 /// </summary>
 public class InteriorEyeTests
 {
+    private const float MainCameraNear = 0.05f;
+
     private static readonly Lazy<GameZ> Planes = new(() =>
         GameZ.Load(SessionPaths.PreferUnzipped(Path.Combine(TestData.ExtractedRoot!, "planes.zip"))));
 
@@ -44,6 +46,76 @@ public class InteriorEyeTests
         var (camera, _) = Flight.Camera.CameraController.FirstPersonPose(Vector3.Zero, Basis.Identity, marker);
         Assert.True(mount.Basis.IsEqualApprox(Basis.Identity.Scaled(Vector3.One * PlaneBuilder.InteriorScale)), $"{plane}: mount basis {mount.Basis}");
         Assert.True((mount * marker).IsEqualApprox(camera), $"{plane}: the interior's eye lands at {mount * marker}, the camera at {camera}");
+    }
+
+    // The Brigand's eye stands 13 mm before an untextured shell wall facing it. The main camera's
+    // near plane (Godot's 0.05 m default) clips it; a pass near plane under 13 mm drew it over the whole view.
+    [ExtractedDataTheory]
+    [MemberData(nameof(Airframes))]
+    public void TheCockpitPassClipsEveryWallTheEyeStandsAgainst(string plane)
+    {
+        var gamez = Planes.Value;
+        var eye = MarkerRig.FindNamedMarker(gamez, plane, "cockpit_camera");
+        float wall = float.MaxValue;
+        Walk(gamez, Interior(gamez, plane), Transform3D.Identity, (corners, _) =>
+        {
+            for (int k = 1; k + 1 < corners.Count; k++)
+            {
+                wall = Mathf.Min(wall, FacingDistance(eye, corners[0], corners[k], corners[k + 1]));
+            }
+        });
+        float metres = wall * PlaneBuilder.InteriorScale;
+        Assert.True(metres < Flight.Hud.CockpitOverlay.NearPlane || metres >= MainCameraNear,
+            $"{plane}: a wall faces the eye {metres * 1000f:0} mm away, past the pass's {Flight.Hud.CockpitOverlay.NearPlane * 1000f:0} mm near plane");
+    }
+
+    // The eye's distance in front of the triangle when its foot lands inside it, else infinity.
+    private static float FacingDistance(Vector3 eye, Vector3 a, Vector3 b, Vector3 c)
+    {
+        var n = (b - a).Cross(c - a);
+        if (n.LengthSquared() < 1e-12f)
+        {
+            return float.MaxValue;
+        }
+
+        n = n.Normalized();
+        float d = (eye - a).Dot(n);
+        var q = eye - (n * d);
+        bool inside = (b - a).Cross(q - a).Dot(n) >= 0 && (c - b).Cross(q - b).Dot(n) >= 0 && (a - c).Cross(q - c).Dot(n) >= 0;
+        return inside && d > 0f ? d : float.MaxValue;
+    }
+
+    private static GameZNode Interior(GameZ gamez, string plane)
+    {
+        var root = gamez.FindByName(plane) ?? throw new InvalidOperationException($"{plane} not in planes.zbd");
+        foreach (int child in root.Children)
+        {
+            if (gamez.Nodes[child].Name.Equals("cockpit1", StringComparison.OrdinalIgnoreCase))
+            {
+                return gamez.Nodes[child];
+            }
+        }
+
+        throw new InvalidOperationException($"{plane} has no cockpit1");
+    }
+
+    // Every polygon under node, its corners in the interior's frame.
+    private static void Walk(GameZ gamez, GameZNode node, Transform3D parent, Action<System.Collections.Generic.List<Vector3>, GameZPolygon> visit)
+    {
+        var at = parent * (node.Local ?? Transform3D.Identity);
+        if (node.MeshIndex >= 0 && node.MeshIndex < gamez.Meshes.Count)
+        {
+            var mesh = gamez.Meshes[node.MeshIndex];
+            foreach (var polygon in mesh.Polygons)
+            {
+                visit(polygon.VertexIndices.ConvertAll(v => at * mesh.Vertices[v]), polygon);
+            }
+        }
+
+        foreach (int child in node.Children)
+        {
+            Walk(gamez, gamez.Nodes[child], at, visit);
+        }
     }
 
     private static Vector3 GlassCentre(GameZ gamez, string plane)
