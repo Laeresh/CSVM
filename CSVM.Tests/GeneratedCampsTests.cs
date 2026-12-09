@@ -84,8 +84,9 @@ public class GeneratedCampsTests
         Assert.True(hideouts > 0 && towns > 0, $"{hideouts} hideout and {towns} town strikes");
     }
 
-    /// <summary>Every coal town on seed 1 has a road joining the lane network in a flared T. One crosses the rail at a level
-    /// crossing. Every lumber camp's track joins it, the one whose track ended just short of a lane included.</summary>
+    /// <summary>Every coal town on seed 1 has a road joining the lane network in a flared T. One runs on as its main street
+    /// between its house rows. One crosses the rail at a level crossing. Every lumber camp's track joins it, the one whose
+    /// track ended just short of a lane included.</summary>
     [Fact]
     public void SeedOneLinksEveryTownAndCamp()
     {
@@ -94,7 +95,8 @@ public class GeneratedCampsTests
         Assert.All(g.Camps.Where(c => c.Strip == null), c => Assert.True(c.Plots.Count > 2, $"the lumber camp at ({c.Origin.X:0},{c.Origin.Y:0}) keeps its unjoined track"));
     }
 
-    /// <summary>Every coal town on seed 12 has a road joining the lane network in a flared T.</summary>
+    /// <summary>Every coal town on seed 12 has a road joining the lane network in a flared T, one running on between its
+    /// house rows.</summary>
     [Fact]
     [Trait("Tier", "Release")]
     public void SeedTwelveLinksEveryTown() => TownRoads(ParallelRidgesTests.Solve(12), _out);
@@ -130,13 +132,15 @@ public class GeneratedCampsTests
         _out.WriteLine($"hideouts/camps per seed: {string.Join(", ", counts)}");
     }
 
-    // Each coal town's road: its mouth widens onto another block's lane or a camp's road. Each road piece over the rail's bed
-    // runs square to the rail, off a siding, on ground at the formation's level. Returns the crossings.
+    // Each coal town's road: its mouth widens onto another block's lane or a camp's road, and none stands on a building. At
+    // least one runs in a street. Each road piece over the rail's bed runs square to the rail, off a siding, on ground at
+    // the formation's level. Returns the crossings.
     private static int TownRoads(GeneratedWorld.Grid g, ITestOutputHelper output)
     {
         var rail = g.Lines!.Rail!;
         float w = 0.5f * g.Profile.Roads.Width;
         Assert.NotEmpty(g.CoalTowns);
+        int streets = 0;
         foreach (var town in g.CoalTowns)
         {
             string at = $"seed {g.Seed} coal town at ({town.Origin.X:0},{town.Origin.Y:0})";
@@ -148,7 +152,28 @@ public class GeneratedCampsTests
             var mouth = road.Plots.MaxBy(q => MathF.Max(q.Road!.HalfA, q.Road.HalfB))!.Road!;
             Assert.True(others.Any(o => o.Holds(mouth.A.X, mouth.A.Y) || o.Holds(mouth.B.X, mouth.B.Y)), $"{at}: its road's flared mouth meets no lane");
             output.WriteLine($"{at}: road of {road.Plots.Count} pieces, {road.Plots.Sum(q => q.Road!.A.DistanceTo(q.Road.B)):0} m");
+
+            // No road's middle or edge, read every 2 m, stands on a building. A piece whose middle has a house above it and
+            // one below it, or the first row above and none below, runs in a street.
+            Vector2 Frame(Vector2 p) => new((p - town.Origin).Dot(town.Along), (p - town.Origin).Dot(town.Up));
+            foreach (var q in road.Plots.Select(q => q.Road!))
+            {
+                for (float s = 0f; s <= 1f; s += 2f / MathF.Max(q.A.DistanceTo(q.B), 2f))
+                {
+                    var c = q.A.Lerp(q.B, s);
+                    var side = q.SideA.Lerp(q.SideB, s);
+                    foreach (var p in new[] { c, c + side, c - side })
+                        Assert.DoesNotContain(g.CoalTowns, t => t.Footprints.Any(f => f.HasPoint(new Vector2((p - t.Origin).Dot(t.Along), (p - t.Origin).Dot(t.Up)))));
+                }
+            }
+            bool Beside(IReadOnlyList<Rect2> row, Vector2 m, bool above) => row.Any(f => f.Position.X <= m.X && f.End.X >= m.X && (above ? f.Position.Y > m.Y : f.End.Y < m.Y));
+            int street = road.Plots.Select(q => Frame(q.Middle))
+                .Count(m => Enumerable.Range(0, town.Rows.Count).Any(r => Beside(town.Rows[r], m, true) && (r == 0 ? !town.Rows.Any(row => Beside(row, m, false)) : Beside(town.Rows[r - 1], m, false))));
+            if (street > 0)
+                streets++;
+            output.WriteLine($"{at}: {street} of its road's pieces run in a street between its buildings");
         }
+        Assert.True(streets > 0, $"seed {g.Seed}: no town's road runs in a street");
         int crossings = 0;
         // The roads Link lays: each town's, and each joined camp's.
         var pieces = g.Farms.Where(f => f.Yard == null && g.CoalTowns.Any(t => t.Origin == f.Origin)).SelectMany(f => f.Plots)

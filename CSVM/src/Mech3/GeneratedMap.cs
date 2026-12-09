@@ -186,8 +186,10 @@ public static class GeneratedMap
         var keys = cells.Select(c => TileKey(c.Heights, c.Ground, textures)).ToList();
         var (drawn, tile) = VertexHeights(grid, cells.ConvertAll(c => c.Heights), tiles.Samples, tiles.Quads);
         // The lines' own drawing joins the key, so a course that keeps the ground's heights still draws anew.
-        string lines = grid.Lines == null ? string.Empty : string.Join(";", grid.Lines.All.Select(l => $"{l.Kind}:{l.Points.Count}:{l.Points[^1].Along:R}:{l.Points[^1].Water:R}"));
-        string file = Path.Combine(root, $"{grid.Profile.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects, drawn, grid.Profile.ToJson() + lines + TexturesKey(hd, laid.Select(l => l.Bytes)))}.png");
+        string lines = grid.Lines == null ? string.Empty : string.Join(";", grid.Lines.All.Select(l => FormattableString.Invariant($"{l.Kind}:{l.Points.Count}:{l.Points[^1].Along:R}:{l.Points[^1].Water:R}")));
+        // So do the plots Lay paints, so a changed field or road plan draws anew.
+        string plots = string.Join(";", grid.Farms.SelectMany(f => f.Plots).Select(p => $"{p.Crop}:{string.Join(",", p.Corners.Select(c => FormattableString.Invariant($"{c.X:R},{c.Y:R}")))}"));
+        string file = Path.Combine(root, $"{grid.Profile.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects, drawn, grid.Profile.ToJson() + lines + plots + TexturesKey(hd, laid.Select(l => l.Bytes)))}.png");
         if (File.Exists(file))
         {
             Log.Info("world", $"generated map: seed {grid.Seed} cached at {file}, keyed in {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms");

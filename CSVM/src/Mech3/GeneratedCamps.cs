@@ -35,8 +35,8 @@ public static class GeneratedCamps
     // TUNE. Metres a levelled zone keeps off a line's carve or the rail's earthwork, and off a coal town's buildings.
     private const float LineKeep = 16f, TownKeep = 80f;
 
-    // TUNE. Metres past a coal town's buildings its road starts.
-    private const float TownRoad = 20f;
+    // TUNE. Metres past a coal town's buildings its road starts. Then the least a street's edge keeps off a house.
+    private const float TownRoad = 20f, StreetKeep = 2f;
 
     // TUNE. Metres the farms keep off a camp's ground, and between a strip's edge and the hideout's nearest building.
     private const float KeepMargin = 12f, StripGap = 25f;
@@ -128,10 +128,9 @@ public static class GeneratedCamps
     }
 
     /// <summary>Joins each lumber camp and coal town to the farms' lanes by a road planned as theirs are. A camp's track meeting
-    /// a lane ends there in a junction, the rest a second spur. One meeting none runs on to the nearest lane, else by the
-    /// rail. A town's road leaves its far side for the nearest open lane point or a joined camp's road, else by the rail.
-    /// None crosses a field or water no ford crosses, and the rail only at a level crossing; a hideout keeps its quiet ground.
-    /// Returns the camps, the farms given way to the new roads and each town's road as a block with no field.</summary>
+    /// a lane ends there in a junction, the rest a second spur. One meeting none runs to the nearest lane, else by the rail.
+    /// A town's road does too, from its main street where its house rows leave room, else from past the town. None crosses a
+    /// field or water no ford crosses, and the rail only at a level crossing; a hideout keeps its quiet ground. Returns the camps, the farms given way to the new roads and each town's road as a block with no field.</summary>
     internal static (List<Camp> Camps, List<GeneratedFarms.Farm> Farms, List<GeneratedFarms.Farm> Towns) Link(GeneratedWorld.Grid g, List<Camp> camps,
         IReadOnlyList<GeneratedFarms.Farm> farms)
     {
@@ -167,19 +166,75 @@ public static class GeneratedCamps
         {
             float u0 = town.Footprints.Min(f => f.Position.X), u1 = town.Footprints.Max(f => f.End.X), v1 = town.Footprints.Max(f => f.End.Y);
             var starts = new[] { u0, 0.5f * (u0 + u1), u1 }.Select(u => town.Origin + (town.Along * u) + (town.Up * (v1 + TownRoad)))
-                .Concat(new[] { u0 - TownRoad, u1 + TownRoad }.Select(u => town.Origin + (town.Along * u) + (town.Up * (0.5f * v1))));
-            var best = starts.SelectMany(s => Near(s, lanes, reach).Select(n => (From: s, n.At, n.Lane))).OrderBy(c => c.From.DistanceTo(c.At))
-                .FirstOrDefault(c => Free(g, c.From, c.At, w, rt.JunctionRadius, camps, null));
-            var way = best.Lane != null ? new Way(new[] { best.From, best.At }, best.Lane) : null;
-            var roads = way?.Plan(g, camps, null);
-            if (roads == null && (way = ByRail(g, starts.ToList(), lanes, camps, null, reach)) != null)
-                roads = way.Plan(g, camps, null);
-            if (way == null || roads == null)
+                .Concat(new[] { u0 - TownRoad, u1 + TownRoad }.Select(u => town.Origin + (town.Along * u) + (town.Up * (0.5f * v1)))).ToList();
+
+            // A road from a street's start runs on into the town as its main street, the street's stations before the way out.
+            // A street a house blocks is shortened from its inner end, down to two stations.
+            (Way, List<GeneratedRoads.Road>)? Into(Way? way, List<Vector2[]> streets)
+            {
+                if (way == null)
+                    return null;
+                if (streets.Count == 0)
+                    return way.Plan(g, camps, null) is { } plain ? (way, plain) : null;
+                var street = streets.First(s => s[^1].DistanceTo(way.Points[0]) < 0.01f);
+                for (int k = 0; street.Length - k >= 3; k++)
+                {
+                    var inner = street.Skip(k).SkipLast(1).ToArray();
+                    var whole = way with { Points = inner.Concat(way.Points).ToArray(), Headings = way.Headings == null ? null : inner.Select(_ => (Vector2?)null).Concat(way.Headings).ToArray(), Home = town };
+                    if (whole.Plan(g, camps, null) is { } roads)
+                        return (whole, roads);
+                }
+                return null;
+            }
+            (Way, List<GeneratedRoads.Road>)? Out(List<Vector2[]> streets, List<Vector2> from)
+            {
+                var best = from.SelectMany(s => Near(s, lanes, reach).Select(n => (From: s, n.At, n.Lane))).OrderBy(c => c.From.DistanceTo(c.At))
+                    .FirstOrDefault(c => Free(g, c.From, c.At, w, rt.JunctionRadius, camps, null));
+                return Into(best.Lane != null ? new Way(new[] { best.From, best.At }, best.Lane) : null, streets) ?? Into(ByRail(g, from, lanes, camps, null, reach), streets);
+            }
+            // A street between the rows first, then one before them, then a road from the town's edge.
+            (Way, List<GeneratedRoads.Road>)? Run(bool front) => Streets(town, w, front).ToList() is { Count: > 0 } streets ? Out(streets, streets.Select(s => s[^1]).ToList()) : null;
+            if ((Run(false) ?? Run(true) ?? Out(new(), starts)) is not (Way way, List<GeneratedRoads.Road> roads))
                 continue;
             towns.Add(new GeneratedFarms.Farm(town.Origin, town.Along, town.Up, 0f, 0f, 0f, Drawn(roads, way.Points[0]), null, town.Up,
                 Array.Empty<GeneratedWorld.PlacedObject>()));
         }
         return (linked, GeneratedFarms.GiveWay(farms, made, rt), towns);
+    }
+
+    // A town's streets in world points, each running out either way: between each two neighbouring house rows, or in
+    // front before the first row. A station stands at each upper house, between rows where the lower row has one beside
+    // it, then the road's start TownRoad past the town. A station lies midway between the lower side's backs and the upper row's fronts on the
+    // stretch to its neighbours. In front it lies at most the road and twice StreetKeep before the fronts. A street runs in
+    // from its start to the first station too narrow for the road and StreetKeep either side.
+    private static IEnumerable<Vector2[]> Streets(GeneratedCoalTowns.Town town, float half, bool front)
+    {
+        float from = town.Footprints.Min(f => f.Position.X) - TownRoad, to = town.Footprints.Max(f => f.End.X) + TownRoad;
+        Vector2 World(float u, float v) => town.Origin + (town.Along * u) + (town.Up * v);
+        var others = town.Footprints.Where(f => !town.Rows.Any(row => row.Contains(f))).ToList();
+        foreach (int r in front ? Enumerable.Range(0, Math.Min(town.Rows.Count, 1)) : Enumerable.Range(1, Math.Max(town.Rows.Count - 1, 0)))
+        {
+            var (low, high) = (front ? others : town.Rows[r - 1], town.Rows[r]);
+            var us = new List<float>();
+            foreach (float u in high.Select(f => f.GetCenter().X).Order())
+            {
+                if ((front || low.Any(f => f.Position.X <= u && f.End.X >= u)) && (us.Count == 0 || u - us[^1] >= 1f))
+                    us.Add(u);
+            }
+            var stations = us.Select((u, i) =>
+            {
+                float a = i == 0 ? u : us[i - 1], b = i == us.Count - 1 ? u : us[i + 1];
+                float hi = high.Where(f => f.End.X > a && f.Position.X < b).Min(f => f.Position.Y);
+                float lo = low.Where(f => f.End.X > a && f.Position.X < b).Select(f => f.End.Y).Append(front ? hi - (2f * (half + (2f * StreetKeep))) : float.MinValue).Max();
+                return (At: new Vector2(u, 0.5f * (lo + hi)), Wide: hi - lo >= 2f * (half + StreetKeep));
+            }).ToList();
+            foreach (bool up in new[] { true, false })
+            {
+                var run = (up ? Enumerable.Reverse(stations) : stations).TakeWhile(s => s.Wide).Reverse().Select(s => s.At).ToList();
+                if (run.Count >= 2)
+                    yield return run.Select(s => World(s.X, s.Y)).Append(World(up ? to : from, run[^1].Y)).ToArray();
+            }
+        }
     }
 
     // The floor points a hideout's strip may centre on, nearest a valley's quiet end first. A quiet end lies well inside
@@ -454,7 +509,8 @@ public static class GeneratedCamps
         for (float along = 0f; along < rail.Line.Points[^1].Along; along += GeneratedTrack.PoleSpacing)
         {
             var on = GeneratedLines.At(rail.Line, along);
-            if (!starts.Any(s => s.DistanceTo(on.At) < reach))
+            // No node beside a viaduct or tunnel, whose ground the legs, with no slope test, would climb over.
+            if (!starts.Any(s => s.DistanceTo(on.At) < reach) || rail.Unbuilt(along))
             {
                 run += at.Count > 0 && at[^1].Run == run ? 1 : 0;
                 continue;
@@ -599,9 +655,9 @@ public static class GeneratedCamps
     }
 
     // Whether a point is open ground for a road, the rail aside. It lies in the map's inner square, off rock, pads, plots
-    // other than lanes, the other camps' ground and the towns. Water and a line's bed are open only at a ford. A camp's own
-    // yard is open.
-    private static bool Open(GeneratedWorld.Grid g, Vector2 p, List<Camp> camps, Camp? self)
+    // other than lanes, the other camps' ground and the towns. A home town keeps only StreetKeep. Water and a line's bed are
+    // open only at a ford. A camp's own yard is open.
+    private static bool Open(GeneratedWorld.Grid g, Vector2 p, List<Camp> camps, Camp? self, GeneratedCoalTowns.Town? home = null)
     {
         if (self != null && self.Plots[0].Holds(p.X, p.Y))
             return true;
@@ -611,7 +667,7 @@ public static class GeneratedCamps
             || ((g.WaterAt(p.X, p.Y) || (g.Lines?.OnLineBed(p.X, p.Y) ?? false)) && !Ford(g, p))
             || g.RockAt(p.X, p.Y) || (g.Face?.RockAt(p.X, p.Y) ?? false) || g.PadAt(p.X, p.Y)
             || camps.Any(k => k != self && (k.Reach.HasPoint(p) || (k.Quiet?.Holds(p.X, p.Y) ?? false)))
-            || g.CoalTowns.Any(town => town.Bounds.HasPoint(p) && town.Distance(p) < KeepMargin)
+            || g.CoalTowns.Any(town => town.Bounds.HasPoint(p) && town.Distance(p) < (ReferenceEquals(town, home) ? StreetKeep : KeepMargin))
             || (g.PlotsOn(qx, qz)?.Any(o => o.Crop != GeneratedFarms.Crop.Lane && o.Holds(p.X, p.Y)) ?? false));
     }
 
@@ -840,6 +896,9 @@ public static class GeneratedCamps
         // The heading pinned at each point, null where none is.
         public Vector2?[]? Headings { get; init; }
 
+        // The town whose street the way runs in, open to it up to StreetKeep off its buildings.
+        public GeneratedCoalTowns.Town? Home { get; init; }
+
         // The roads planned along the way, a spur onto the lane at its end. The drawn road's middle and edges are read every
         // 4 m. Null where one leaves open ground (Open) off the rail, or meets the rail's bed or shoulder other than square.
         public List<GeneratedRoads.Road>? Plan(GeneratedWorld.Grid g, List<Camp> camps, Camp? self)
@@ -866,7 +925,7 @@ public static class GeneratedCamps
                     {
                         float t = MathF.Min(d / len, 1f);
                         var (c, side) = (p.Lerp(q, t), new Vector2(-dir.Y, dir.X) * Mathf.Lerp(r.Half[i], r.Half[i + 1], t));
-                        if (!new[] { c, c + side, c - side }.All(at => g.Lines?.Rail is { } rail && OnRail(rail, at) ? Square(rail, at, dir) : Open(g, at, camps, self)))
+                        if (!new[] { c, c + side, c - side }.All(at => g.Lines?.Rail is { } rail && OnRail(rail, at) ? Square(rail, at, dir) : Open(g, at, camps, self, Home)))
                             return null;
                     }
                 }
