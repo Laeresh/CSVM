@@ -27,6 +27,7 @@ public sealed class MouseCapture
 
     private static readonly System.Collections.Generic.HashSet<object> Panels = new();
     private static bool? _realDisplay;
+    private static bool _pointerInside;
     private Vector2 _pendingCursor;
     private Vector2 _pendingLook;
 
@@ -42,9 +43,10 @@ public sealed class MouseCapture
     public static bool ScriptedLaunch { get; set; }
 
     /// <summary><see cref="DrawnPointer(bool)"/> for this process, confined on a real display in a
-    /// launch nobody scripted. The display is read once, on the first call.</summary>
+    /// launch nobody scripted, while the OS pointer stands over the window's client area. The
+    /// display is read once, on the first call.</summary>
     public static Input.MouseModeEnum DrawnPointerMode =>
-        DrawnPointer(Allowed(_realDisplay ??= DisplayServer.GetName() != "headless", det: false, ScriptedLaunch));
+        DrawnPointer(_pointerInside && Allowed(_realDisplay ??= DisplayServer.GetName() != "headless", det: false, ScriptedLaunch));
 
     /// <summary>Whether the mouse is held right now.</summary>
     public bool Holding { get; private set; }
@@ -52,6 +54,19 @@ public sealed class MouseCapture
     /// <summary>Where the virtual cursor stands in the pane, in pane pixels, meaningless while
     /// nothing is held.</summary>
     public Vector2 Cursor { get; private set; }
+
+    /// <summary>Records whether the OS pointer is over the window's client area, and moves a drawn-pointer
+    /// screen's mode to match. ⚠ A title-bar click focuses the window and Godot clips a confined pointer
+    /// into the client area below. The drag follows the pointer, so the window walks down the screen.
+    /// The confine therefore waits until the pointer has entered the client area.</summary>
+    public static void PointerInside(bool inside)
+    {
+        _pointerInside = inside;
+        if (Input.MouseMode is Input.MouseModeEnum.Hidden or Input.MouseModeEnum.ConfinedHidden)
+        {
+            Input.MouseMode = DrawnPointerMode;
+        }
+    }
 
     /// <summary>Whether a session may take the mouse at all. ⚠ Guarded on a real display and on
     /// nobody being at the controls: the hidden test desktop and every <c>--det</c> run must leave
