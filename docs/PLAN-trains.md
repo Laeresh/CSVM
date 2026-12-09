@@ -12,7 +12,7 @@ run the whole line in every biome that lays a rail. The ridge-and-valley biome's
 are already built (PLAN-appalachia-biome F17).
 
 Out of scope: a train in the rescue job, which goes to a new issue (D31); the rolling stock's moving
-parts, smoke and gun cars, which are #499; the parked cars at coal towns, which stay scenery. #496
+parts and gun cars, which are #499 (the stack smoke is B13 here); the parked cars at coal towns, which stay scenery. #496
 was re-verified in this session against the issue (open, labelled blocked) and the code: its
 blockers are gone, since genworld landed on main (6b867de33), F17 built the ridge-and-valley spans
 and #473's rescue job is closed. The `blocked` label is stale.
@@ -39,6 +39,8 @@ smoke and gun cars are #499's; this plan moves each car as one body.
 | 1 | A train cannot cross a stretch of line the Plains and the desert record as a viaduct or tunnel and leave unbuilt. How is a route chosen? | **Build the gaps first** (Wave A). Routes then run the whole line in every biome with a rail; no route avoids a gap. |
 | 2 | A coal town's siding holds parked cars. A train that starts or ends there? | **Uses the main track beside the siding.** The parked cars stay scenery; coal towns are unchanged. |
 | 3 | The rescue variant (#473's job)? | **A new issue, not this plan.** The campaign has two train pickups with their own animations; the new issue reuses those or builds its own version (D31). |
+| 4 | The train's sound? | **The original's** (`snd_train`, `snd_train2`, `snd_train_derail`), read from the player's files like every other sound. |
+| 5 | The stack's smoke? | **Our own**, from `GeneratedEffects`, as the generated rolling stock's death effects are. |
 
 ## Ground rules
 
@@ -73,6 +75,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ☑ A train runs a generated line, car by car, and stops when its locomotive dies
 12. ☑ A train's route: line ends and sidings, the main track at a coal town
+13. ☐ The train's sound and stack smoke
 
 ### Wave C, the train jobs
 
@@ -234,6 +237,31 @@ on the main track beside it (decision 2).
 
 **Verify.** A unit test over solved grids of each biome that every route's ends are line ends or
 sidings and its whole length is built (no `Unbuilt` along it, once Wave A lands).
+
+## B13 ☐ The train's sound and stack smoke
+
+**Goal.** A running locomotive is heard where it is and smokes from its stack; a destroyed one plays the derail sound.
+
+**Evidence (confidence: traced).** The original's global sound banks hold `train.wav`, `train2.wav` and
+`train_derail.wav` (`extracted/soundsh/`, `extracted/soundsl/`), registered as `snd_train`, `snd_train2` and
+`snd_train_derail` (`extracted/zrdr/sounds.zrd.json:1749-1774`). Our own effects are `GeneratedEffects`
+(`CSVM/src/Mech3/GeneratedEffects.cs`), which already has a standing stack smoke (`StackSmoke`, `:38`) and the death
+effects the rolling stock uses.
+
+**Approach.** Sound from the original (decision 4): the running loop on the locomotive at its position while it moves,
+`snd_train_derail` at its death. <TODO: which of `snd_train` and `snd_train2` is the running loop and which a one-shot,
+by listening; how a chapter plays a positional loop on a moving node.> Smoke of our own (decision 5): a stack smoke at
+the locomotive's stack, emitted while it runs and left behind as it moves, from `GeneratedEffects`. <TODO: the stack's
+position on the locomotive model (`CSVM/data/appalachia_models/appalachia.py`, `locomotive()`); whether
+`StackSmoke` reads as a running engine's puffs or needs a train smoke of its own.> The rolling stock's moving parts
+and gun cars stay #499's.
+
+**Model recommendation.** High: a positional loop on a mover and a look the user judges.
+
+**Verify.** A recording through `--write-movie` of a `--debug-train` run (the sound needs `--volume=1.0`), and
+captures of the smoke from the side and from behind. The look and the listen are the user's.
+
+**⚠ Traps.** A probe's recording may be silent if the volume is not set; read its peaks before judging the sound.
 
 # Wave C, the train jobs
 
