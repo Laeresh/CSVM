@@ -395,7 +395,7 @@ public sealed class CampaignScrapbookPage : CampaignPage
 
         rows.Add(RowKind.ViewAllMissions);
         rows.Add(RowKind.ReturnToCabin);
-        for (int i = 0; i < ScrapRows().Count; i++)
+        for (int i = 0, n = ScrapRows().Count; i < n; i++)
         {
             rows.Add(RowKind.Scrap);
         }
@@ -546,6 +546,11 @@ public sealed class CampaignScrapbookPage : CampaignPage
             : null;
     }
 
+    // The menu asks each row's kind, text and button every frame. Each answer rebuilds the row
+    // list, and re-reading the spread per answer held the book page near 200 fps.
+    private (CampaignProfileDef?, int, int, int, bool) scrapRowsKey;
+    private IReadOnlyList<ScrapbookScrap>? scrapRows;
+
     // The shown spread's openable scraps, in item order -- the row order the cursor steps.
     private IReadOnlyList<ScrapbookScrap> ScrapRows()
     {
@@ -556,8 +561,15 @@ public sealed class CampaignScrapbookPage : CampaignPage
 
         var (mission, spread) = Position();
         int bestMask = Result()?.Best.CompletedMask ?? 0;
-        return ScrapbookComposition.Openable(
-            Flow.DataRoot, mission, spread, bestMask, Flow.CapturePath, Flow.Cheats.RevealAll);
+        var key = (Flow.Profile, mission, spread, bestMask, Flow.Cheats.RevealAll);
+        if (scrapRows == null || !scrapRowsKey.Equals(key))
+        {
+            scrapRows = ScrapbookComposition.Openable(
+                Flow.DataRoot, mission, spread, bestMask, Flow.CapturePath, Flow.Cheats.RevealAll);
+            scrapRowsKey = key;
+        }
+
+        return scrapRows;
     }
 
     private ScrapbookScrap? ScrapAt(int row)
