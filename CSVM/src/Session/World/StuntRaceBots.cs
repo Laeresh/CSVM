@@ -46,6 +46,9 @@ internal sealed class StuntRaceBots
     private readonly BotOrderLog _log = new();
     private readonly Dictionary<int, int> _respawns = new();
 
+    // #322 research: each bot's pace for the race (its form) and the stream its entry wobble draws on.
+    private readonly Dictionary<int, (DangerZoneRail.Pace Form, float Wobble, Random Rng)> _form = new();
+
     // Each bot's runs started and entries cleared at its last crash return (Rejoin), and the bots down
     // since their last return.
     private readonly Dictionary<int, (int Runs, int Cleared)> _returnedAt = new();
@@ -100,6 +103,7 @@ internal sealed class StuntRaceBots
         long paced = StartupProfile.Mark();
         var byStats = new Dictionary<PlaneStats, DangerZoneRail.Pace>(ReferenceEqualityComparer.Instance);
         var seated = new List<(int Seat, FlightController Bot, AiPilot Pilot, StuntMission Run, DangerZoneRail.Pace Pace)>();
+        var forms = new Dictionary<int, (DangerZoneRail.Pace, float, Random)>();
         for (int seat = 0; seat < seats.Count && seat < roster.Count; seat++)
         {
             if (seats[seat].Controller is { IsBotSeat: true, Pilot: { } pilot, Modes.Stunt: { } run } bot)
@@ -110,8 +114,12 @@ internal sealed class StuntRaceBots
                     byStats[stats] = pace = StuntBotObjective.RailPaceFor(stats);
                 }
 
+                var formRng = new Random(Rng.IntSeedFor($"{Rng.StuntBotForm}{seat}"));
+                float form = System.Environment.GetEnvironmentVariable("CSVM_RACE_FORM") == "0" ? 1f : FormFor(roster[seat].Skill, formRng);
+                pace = Scaled(pace, form);
+                forms[seat] = (pace, WobbleFor(roster[seat].Skill), formRng);
                 seated.Add((seat, bot, pilot, run, pace));
-                Log.Info("flight", $"stunt race: bot seat {seat} rails at {pace.CruiseMps / PhysicsConstants.MphToMs:0} mph, turning at {pace.TurnMps2 / 9.81f:0.0} g");
+                Log.Info("flight", $"stunt race: bot seat {seat} rails at {pace.CruiseMps / PhysicsConstants.MphToMs:0} mph, turning at {pace.TurnMps2 / 9.81f:0.0} g (form {form:0.00})");
             }
         }
 
@@ -147,8 +155,39 @@ internal sealed class StuntRaceBots
             bots.Add((seat, objective));
         }
 
-        return new StuntRaceBots(race, seats, bots, sawWorld, lead);
+        var made = new StuntRaceBots(race, seats, bots, sawWorld, lead);
+        foreach (var (seat, f) in forms)
+        {
+            made._form[seat] = f;
+        }
+
+        return made;
     }
+
+    // #322 research: a bot's form for the race, a share of its plane's pace. Its tier sets the mean
+    // and the spread, so a sharp veteran in a slower plane can beat a dull one in a faster plane.
+    internal static float FormFor(NetBotSkill tier, Random rng)
+    {
+        var (mean, spread) = tier switch
+        {
+            NetBotSkill.Ace => (0.97f, 0.03f),
+            NetBotSkill.Veteran => (0.92f, 0.05f),
+            _ => (0.85f, 0.07f),
+        };
+        return mean + (spread * (float)((rng.NextDouble() * 2.0) - 1.0));
+    }
+
+    // #322 research: how far one entry's pace strays from the race's form, either way, as a share.
+    internal static float WobbleFor(NetBotSkill tier) => tier switch
+    {
+        NetBotSkill.Ace => 0.02f,
+        NetBotSkill.Veteran => 0.04f,
+        _ => 0.06f,
+    };
+
+    // A pace at a share of another: its cruise and corner speeds scale by the share, its ramp by its cube.
+    internal static DangerZoneRail.Pace Scaled(DangerZoneRail.Pace pace, float share) =>
+        pace with { CruiseMps = pace.CruiseMps * share, TurnMps2 = pace.TurnMps2 * share * share, RateMps2 = pace.RateMps2 * share * share * share };
 
     /// <summary>One step of every bot, before the seats step. A bot behind its count, down, or in a
     /// race that ended takes no order.</summary>
@@ -192,6 +231,13 @@ internal sealed class StuntRaceBots
 
             var order = BotObjective ? objective.Decide(run.Zones, at, bot.WorldVelocity, pilot.ZoneRun != null)
                 : new StuntBotOrder(StuntBotLeg.None, -1, at, false, BotOrderLog.ObjectiveOff);
+            if (order.Start != StuntBotStart.None && order.Ribbon is { IsCourseEntry: true } && _form.TryGetValue(seat, out var form)
+                && System.Environment.GetEnvironmentVariable("CSVM_RACE_FORM") != "0")
+            {
+                float share = 1f + (form.Wobble * (float)((form.Rng.NextDouble() * 2.0) - 1.0));
+                pilot.RailPace = Scaled(form.Form, share);
+            }
+
             if (order.Start == StuntBotStart.Join)
             {
                 pilot.RejoinDangerZone(order.Ribbon!, at, bot.GlobalTransform.Basis.Orthonormalized(), bot.WorldVelocity, "race bot joins the entry's line");

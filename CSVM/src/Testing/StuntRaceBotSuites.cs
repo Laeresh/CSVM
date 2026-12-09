@@ -434,6 +434,76 @@ internal static class StuntRaceBotSuites
         }
     }
 
+    // #322 research: who wins a mixed field, race after race. Not a gate; it notes standings only.
+    [Suite("stunt-race-bot-field",
+        "#322 research: a local C3 Valley_Run race of six veteran bots in six planes, flown under eight seeds; "
+        + "notes every bot's run times and the standings of each race")]
+    internal static void FieldStandings(TestContext ctx)
+    {
+        const string chapter = "C3";
+        Course(ctx, chapter);
+        string[] planes = ["player_fury", "player_peacemaker", "player_warhawk", "player_brigand", "player_bhawk", "player_pfighter"];
+        var field = planes.Select((p, i) => new VsBotEntry(p, NetBotSkill.Veteran, 0, p["player_".Length..])).ToArray();
+        float window = 300f;
+        var wins = new Dictionary<string, int>();
+        for (ulong s = 0; s < 8; s++)
+        {
+            var spec = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), chapter, new[] { "player_pfighter" },
+                MenuMode.Stunt, vsTimeMinutes: 5, missionType: DogfightMissionType.StuntRace, bots: field, course: "Valley_Run");
+            var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
+            var ambient = NetCombatSuites.Ambient.Save();
+            var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, Seed + (s * 7919UL), roster);
+            try
+            {
+                var session = end.Session;
+                if (session.RaceDirector is not { Race: { } race })
+                {
+                    ctx.Check(false, $"the field race builds");
+                    return;
+                }
+
+                var seats = session.SeatRigs.Select(r => r.Controller).ToArray();
+                var times = Enumerable.Range(0, seats.Length).Select(_ => new List<float>()).ToArray();
+                var done = new bool[seats.Length];
+                int limit = Steps(window);
+                for (int step = 1; step <= limit && !race.Ended; step++)
+                {
+                    StepTimed(session, step);
+                    for (int i = 1; i < seats.Length; i++)
+                    {
+                        if (seats[i]?.Modes.Stunt is { } run)
+                        {
+                            if (run.AllComplete && !done[i])
+                            {
+                                times[i].Add(run.Elapsed);
+                            }
+
+                            done[i] = run.AllComplete;
+                        }
+                    }
+                }
+
+                var standing = Enumerable.Range(1, seats.Length - 1)
+                    .Select(i => (Racer: race.Of(i)!, Times: times[i]))
+                    .OrderBy(r => r.Racer.BestTime ?? float.MaxValue).ToList();
+                wins[standing[0].Racer.Callsign] = wins.GetValueOrDefault(standing[0].Racer.Callsign) + 1;
+                for (int p = 0; p < standing.Count; p++)
+                {
+                    var (racer, t) = standing[p];
+                    ctx.Note($"[field seed {s}] {p + 1}. {racer.Callsign}: best {Time(racer)}, runs {string.Join(" ", t.Select(x => x.ToString("0.0")))}");
+                }
+            }
+            finally
+            {
+                end.Close();
+                ambient.Restore();
+            }
+        }
+
+        ctx.Note($"[field] wins: {string.Join(", ", wins.Select(w => $"{w.Key} {w.Value}"))}");
+        ctx.Check(true, $"the field raced");
+    }
+
     [Suite("stunt-race-bot-course-blocker",
         "a local C2 stunt race of one pane and one ace bot, the bot handed a suite course of one reverse entry "
         + "whose line runs through a weapon-hit structure a Danger Zone route runs into: the line's cast strikes "
