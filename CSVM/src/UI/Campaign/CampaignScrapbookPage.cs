@@ -61,6 +61,11 @@ public sealed class CampaignScrapbookPage : CampaignPage
     // the tab the original's own SB_STATCARD frame 1 default puts in front.
     private bool _bestToDate;
 
+    // The menu asks each row's kind, text and button every frame. Each answer rebuilds the row
+    // list, and re-reading the spread per answer held the book page near 200 fps.
+    private (CampaignProfileDef?, int, int, int, bool) _scrapRowsKey;
+    private IReadOnlyList<ScrapbookScrap>? _scrapRows;
+
     /// <summary>Binds the page to its flow.</summary>
     public CampaignScrapbookPage(CampaignFlow flow)
         : base(flow)
@@ -395,7 +400,7 @@ public sealed class CampaignScrapbookPage : CampaignPage
 
         rows.Add(RowKind.ViewAllMissions);
         rows.Add(RowKind.ReturnToCabin);
-        for (int i = 0; i < ScrapRows().Count; i++)
+        for (int i = 0, n = ScrapRows().Count; i < n; i++)
         {
             rows.Add(RowKind.Scrap);
         }
@@ -556,8 +561,15 @@ public sealed class CampaignScrapbookPage : CampaignPage
 
         var (mission, spread) = Position();
         int bestMask = Result()?.Best.CompletedMask ?? 0;
-        return ScrapbookComposition.Openable(
-            Flow.DataRoot, mission, spread, bestMask, Flow.CapturePath, Flow.Cheats.RevealAll);
+        var key = (Flow.Profile, mission, spread, bestMask, Flow.Cheats.RevealAll);
+        if (_scrapRows == null || !_scrapRowsKey.Equals(key))
+        {
+            _scrapRows = ScrapbookComposition.Openable(
+                Flow.DataRoot, mission, spread, bestMask, Flow.CapturePath, Flow.Cheats.RevealAll);
+            _scrapRowsKey = key;
+        }
+
+        return _scrapRows;
     }
 
     private ScrapbookScrap? ScrapAt(int row)

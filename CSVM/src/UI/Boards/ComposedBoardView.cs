@@ -74,6 +74,9 @@ public sealed partial class ComposedBoardView : Control
     private const int BoldWeight = 700;
     private const int FullStretch = 100;
 
+    // Wrapped lines by font, text, size and width (see Wrap).
+    private static readonly Dictionary<(ulong, string, int, float), List<string>> Wraps = new();
+
     private readonly Dictionary<string, Texture2D?> _textures = new();
 
     // Loose art Warm is decoding on a worker, which Load takes on its first draw.
@@ -617,7 +620,30 @@ public sealed partial class ComposedBoardView : Control
     // line break starts a new line, and an empty paragraph stands as an empty line. A single word
     // longer than the width stands on its own line rather than being broken mid-word. A paragraph's
     // leading spaces are its indent and are kept. Japanese text breaks between characters.
-    private static IEnumerable<string> Wrap(Font font, string text, int points, float width)
+    private static IReadOnlyList<string> Wrap(Font font, string text, int points, float width)
+    {
+        // Each redraw fits a block by wrapping it once per candidate size. Japanese measures one
+        // glyph per piece, so an uncached scrapbook article cost about 90 ms a redraw.
+        var key = (font.GetInstanceId(), text, points, width);
+        lock (Wraps)
+        {
+            if (Wraps.TryGetValue(key, out var cached))
+            {
+                return cached;
+            }
+
+            if (Wraps.Count >= 512)
+            {
+                Wraps.Clear();
+            }
+
+            var lines = WrapLines(font, text, points, width).ToList();
+            Wraps[key] = lines;
+            return lines;
+        }
+    }
+
+    private static IEnumerable<string> WrapLines(Font font, string text, int points, float width)
     {
         // Each piece is measured alone and the widths summed. Measuring the growing line instead
         // shapes a new string per piece, and Japanese breaks into a piece per character.
