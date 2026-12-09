@@ -3305,18 +3305,19 @@ public partial class GameSession : Node3D
             : null;
     }
 
-    // The production ground sampler StartGrid probes its slots with: the world height under a point,
+    // The production ground sampler StartGrid samples its slots with: the world height under a point,
     // or null when the physics space answered nothing.
     // ⚠ Report null, never a fabricated height: the anchor is an authored, flyable point, and a
     // made-up correction would move a field for no reason. This is the only place that knows
-    // what an empty probe means. The warning below fires over open water, which has no collider,
+    // what an empty ray means. The warning below fires over open water, which has no collider,
     // and is a tripwire for a changed build order over land.
     private Func<Vector3, float?> GroundSampler()
     {
         bool warned = false;
+        var world = new GodotWorldQuery(this);
         return at =>
         {
-            if (GetWorld3D()?.DirectSpaceState is { } space && StartGrid.GroundUnder(space, at) is { } y)
+            if (StartGrid.GroundUnder(world, at) is { } y)
             {
                 return y;
             }

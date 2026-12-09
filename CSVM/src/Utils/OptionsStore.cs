@@ -519,7 +519,7 @@ public sealed class OptionsStore
                 AutoHeadTurn = ReadFlag(root, "autoHeadTurn"),
                 // A file from before the level reads its Leading Aim box: checked is Strong, unchecked Original.
                 AimAssist = ReadShaped(root, "aimAssist", AimAssistSetting.IsWord)
-                    ?? ReadFlag(root, "leadingAimAssist") switch { true => "strong", false => AimAssistSetting.Default, null => null },
+                    ?? ReadFlag(root, "leadingAimAssist") switch { true => AimAssistSetting.WordOf(AimAssistLevel.Strong), false => AimAssistSetting.Default, null => null },
                 LeadMarker = ReadFlag(root, "leadMarker"),
                 ThrottlePlate = ReadFlag(root, "throttlePlate"),
                 HudMode = ReadShaped(root, "hudMode", HudModeSetting.Lookup.IsWord),

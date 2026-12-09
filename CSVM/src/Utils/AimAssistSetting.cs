@@ -26,8 +26,11 @@ public static class AimAssistSetting
     /// <summary>The word a launch with nothing saved runs, the original's assist.</summary>
     public const string Default = "original";
 
-    /// <summary>The words in the order the row offers them, index for index with
-    /// <see cref="AimAssistLevel"/> plus one.</summary>
+    /// <summary>The levels in the order the row offers them.</summary>
+    public static readonly IReadOnlyList<AimAssistLevel> Levels =
+        new[] { AimAssistLevel.Off, AimAssistLevel.Original, AimAssistLevel.Strong };
+
+    /// <summary>The word for each of <see cref="Levels"/>, index for index.</summary>
     public static readonly IReadOnlyList<string> Words = new[] { "off", Default, "strong" };
 
     /// <summary>What the row shows for each of <see cref="Words"/>.</summary>
@@ -38,10 +41,10 @@ public static class AimAssistSetting
 
     /// <summary>The level <paramref name="word"/> spells, Original for a null or unknown word.</summary>
     public static AimAssistLevel LevelOf(string? word) =>
-        IndexOf(word) is var at and >= 0 ? (AimAssistLevel)(at - 1) : AimAssistLevel.Original;
+        IndexOf(word) is var at and >= 0 ? Levels[at] : AimAssistLevel.Original;
 
     /// <summary>The word for <paramref name="level"/>.</summary>
-    public static string WordOf(AimAssistLevel level) => Words[(int)level + 1];
+    public static string WordOf(AimAssistLevel level) => Words[((IList<AimAssistLevel>)Levels).IndexOf(level)];
 
     private static int IndexOf(string? word) => word == null ? -1 : ((IList<string>)Words).IndexOf(word);
 }

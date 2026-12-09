@@ -42,7 +42,7 @@ public static class Difficulty
         team != AimAssist.PlayerTeam && team != AimAssist.NeutralTeam;
 
     /// <summary>What a co-op flight's guests multiply an enemy aircraft's armour and health maxima
-    /// by, after the tier. Half again per guest, 1.0 with none. CSVM's own rule, not a decode:
+    /// by, after the tier. Half again per guest, 1.0 with none. A remake-only rule, not a decode:
     /// the original has no co-op, and an authored mission's spawns cannot grow with the field.</summary>
     public static float CoopGuestFactor(int guests) => 1f + (0.5f * Math.Max(0, guests));
 

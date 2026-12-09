@@ -1196,7 +1196,7 @@ which only raises the slots. The bound wingman airframe is passed as the roster 
 blocks do not collide and are left out; in the shipped data the nearest is 113 m from any slot,
 and the nearest surface hull 1966 m. The shift is capped at `MaxShiftSpacings`, four slot
 spacings (240 m): a four-seat line's span plus one spacing, so the field still opens beside the
-authored start. The cap is a judgement, not a decode. The engine suite
+authored start. The cap is a remake-only rule, not a decode. The engine suite
 `campaign-coop-start-grid-all` walks every campaign mission in its built world, with the starts
 listed as above and the field lifted over the built colliders. Every mission clears inside the cap
 at two, three and four seats, and five move: C3/M02 100, 130 and 160 m; C1B/M03 10, 40 and 70 m;
@@ -1207,7 +1207,7 @@ clears at 80 m with nothing to spare. C1C/M01, C1/M05 and C4/M05 start over open
 carries no collider, so their fields are not lifted. When no line inside the cap clears, the least-bad line is flown
 only if its nearest AI start is at least `MinFallbackGainM` (20 m, a quarter of the clearance)
 farther than the centred line's; otherwise the field stays on the centred `PLAYER_INIT` line.
-Either way a warning is logged. The 20 m is a judgement: about a second of flight, below which
+Either way a warning is logged. The 20 m is a remake-only rule: about a second of flight, below which
 moving the field changes nothing a pilot could act on. No shipped mission reaches this fallback.
 At the 18 m/s nearly every `PLAYER_INIT` starts on
 ([spawns](../formats/spawns.md)), 80 m is about four and a half seconds of flight. ⚠ The check is

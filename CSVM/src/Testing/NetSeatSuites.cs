@@ -535,7 +535,6 @@ internal static class NetSeatSuites
         owner.RestoreCharge(charge);
         var sent = new (bool Nitro, bool Loop)[NitroSteps];
         var heard = new bool[NitroSteps];
-        float keyed = 0f;
         for (int i = 0; i < NitroSteps; i++)
         {
             owner.BeginStep();
@@ -544,8 +543,8 @@ internal static class NetSeatSuites
             else if (i >= maneuverSteps)
                 owner.AiSet(false, false, Dt);
             owner.Advance(Dt, false);
-            keyed = owner.LoopRefreshedThisTick ? NitroSystem.LoopKeyedSeconds : Math.Max(0f, keyed - Dt);
-            heard[i] = keyed > 0f;
+            owner.KeyLoop(Dt);
+            heard[i] = owner.LoopKeyedS > 0f;
             sent[i] = (owner.Boosting, heard[i]);
         }
         return (sent, heard);

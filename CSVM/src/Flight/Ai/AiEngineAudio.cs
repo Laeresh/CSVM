@@ -166,8 +166,7 @@ public sealed partial class AiEngineAudio : Node3D
     /// cadence is the state machine's own call pattern and not a length invented here. Decode:
     /// docs/org/flightModel.md, "Nitro".</summary>
     public void RefreshNitroLoop(bool refreshed, float dt) =>
-        KeyNitroLoop(refreshed ? NitroSystem.LoopKeyedSeconds
-            : _nitroKeyedS > 0f ? _nitroKeyedS - dt : _nitroKeyedS);
+        KeyNitroLoop(NitroSystem.LoopKeyAfter(_nitroKeyedS, refreshed, dt));
 
     /// <summary>A remote copy's loop, on while its owner's sampled loop is on and off as soon as
     /// it is off. On keeps a full key, so a copy whose samples stop runs it down through

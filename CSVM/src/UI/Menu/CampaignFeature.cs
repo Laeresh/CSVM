@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
@@ -351,21 +352,6 @@ public sealed class CampaignFeature : IMenuFeature
 
     // Whether MissionSeq is the mission whose pilot takes any autogyro rather than the granted one.
     private bool AutogyroMission => MissionSeq + 1 == AutogyroOrdinal;
-
-    // How many planes the pilot could really pick on this mission (PilotCanTake).
-    private int PilotChoices
-    {
-        get
-        {
-            int count = 0;
-            for (int i = 0; i < (Profile?.Planes.Count ?? 0); i++)
-            {
-                count += PilotCanTake(Profile!, i) ? 1 : 0;
-            }
-
-            return count;
-        }
-    }
 
     /// <summary>Whether one character may be typed into a player name: the original's
     /// alphanumeric-and-space rule (langui 707). Restricting the alphabet this far is also what
@@ -729,7 +715,7 @@ public sealed class CampaignFeature : IMenuFeature
     /// <see cref="ChangePlaneCount"/> is under the floor.</summary>
     public bool ChangePlaneAllowed(int slot) => IsGuest
         ? slot == 0 && (Profile?.Planes.Count ?? 0) >= GuestChangePlaneFloor
-        : slot == 0 && AutogyroMission ? Profile is { } profile && PilotChoices >= (SeatedMayFly(profile) ? 2 : 1)
+        : slot == 0 && AutogyroMission ? Profile is { } profile && PilotChoices(profile).Count() >= (SeatedMayFly(profile) ? 2 : 1)
         : (slot != 0 || !GrantMission) && ChangePlaneCount >= ChangePlaneFloor;
 
     /// <summary>Whether the seated pilot may fly <paramref name="plane"/> on the current mission:
@@ -1463,19 +1449,20 @@ public sealed class CampaignFeature : IMenuFeature
         PilotMayFly(profile.Planes[i]) && Field.HolderOf(0, profile.Planes[i]) < 0
         && !(MissionHasWingman && SeatedPairClashes(i, profile.WingmanPlane));
 
-    // The first plane the pilot could really pick (PilotCanTake), or -1.
-    private int FirstPilotChoice(CampaignProfileDef profile)
+    // The planes the pilot could really pick on this mission (PilotCanTake), in list order.
+    private IEnumerable<int> PilotChoices(CampaignProfileDef profile)
     {
         for (int i = 0; i < profile.Planes.Count; i++)
         {
             if (PilotCanTake(profile, i))
             {
-                return i;
+                yield return i;
             }
         }
-
-        return -1;
     }
+
+    // The first plane the pilot could really pick, or -1.
+    private int FirstPilotChoice(CampaignProfileDef profile) => PilotChoices(profile).DefaultIfEmpty(-1).First();
 
     // Whether the pilot's seated plane is one PilotMayFly allows.
     private bool SeatedMayFly(CampaignProfileDef profile) =>

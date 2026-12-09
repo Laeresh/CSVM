@@ -93,8 +93,8 @@ internal static class CoopStartGridSuites
             Func<string, IReadOnlyList<Node3D>> findNodes = name => world.Runtime.FindNodes(name);
             var ai = CampaignRosterPlan.AircraftStarts(ctx.Zrdr, chapterZrdr, missionZrdr, findNodes, wingmanNode);
             moved.AddRange(MovedBlocks(ctx, chapterZrdr, missionZrdr, findNodes, wingmanNode));
-            var space = ctx.Host.GetWorld3D().DirectSpaceState;
-            Func<Vector3, float?> ground = at => StartGrid.GroundUnder(space, at);
+            var query = new GodotWorldQuery(ctx.Host);
+            Func<Vector3, float?> ground = at => StartGrid.GroundUnder(query, at);
             float anchorY = SpawnPoints.LoadPlayerInit(missionZrdr)?.Spawn.Position.Y ?? float.NaN;
             var picker = new SpawnPicker(SessionSpec.Parse(Array.Empty<string>()));
             var line = new StringBuilder($"{chapter}/{missionName}: {ai.Count} AI start(s), {moved.Count} moved by the world;");

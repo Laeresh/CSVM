@@ -40,15 +40,16 @@ public sealed class StartGrid : IFlightStarts
     /// not a decode; every shipped mission clears inside it (docs/org/aiPilot.md).</summary>
     public const int MaxShiftSpacings = 4;
 
-    /// <summary>TUNE: the least gain in nearest-AI metres, over the centred line, that moves a field
-    /// no line inside the cap clears. Below it the field stays centred. A judgement: about a
-    /// second of flight at a <c>PLAYER_INIT</c> speed (docs/org/aiPilot.md).</summary>
+    /// <summary>The least gain in nearest-AI metres, over the centred line, that moves a field no
+    /// line inside the cap clears. Below it the field stays centred. A remake-only value with no
+    /// original behind it: about a second of flight at a <c>PLAYER_INIT</c> speed
+    /// (docs/org/aiPilot.md).</summary>
     public const float MinFallbackGainM = AiClearanceM / 4f;
 
-    // The ground probe's column round a slot, metres. It starts above the slot, so a slot fanned
+    // The ground ray's column round a slot, metres. It starts above the slot, so a slot fanned
     // into a hillside finds the surface rather than the terrain it is buried in.
-    private const float ProbeAboveM = 2000f;
-    private const float ProbeBelowM = 20000f;
+    private const float RayAboveM = 2000f;
+    private const float RayBelowM = 20000f;
 
     // The sideways search's step, metres.
     private const float ShiftStepM = 10f;
@@ -71,14 +72,12 @@ public sealed class StartGrid : IFlightStarts
     }
 
     /// <summary>The world height under <paramref name="at"/>, or null when the column hit nothing.
-    /// The production sampler's cast. ⚠ World layer only, never aircraft: a placement pick must not
+    /// The production sampler's ray. ⚠ World layer only, never aircraft: a placement pick must not
     /// stack a slot on a plane.</summary>
-    public static float? GroundUnder(PhysicsDirectSpaceState3D space, Vector3 at)
-    {
-        var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
-            at + (Vector3.Up * ProbeAboveM), at - (Vector3.Up * ProbeBelowM), CollisionLayers.World));
-        return hit.Count > 0 ? hit["position"].AsVector3().Y : null;
-    }
+    public static float? GroundUnder(IWorldQuery world, Vector3 at) =>
+        world.Ray(at + (Vector3.Up * RayAboveM), at - (Vector3.Up * RayBelowM), CollisionLayers.World, null, out var hit)
+            ? hit.Position.Y
+            : null;
 
     /// <summary>The whole field as one starting line across the anchor heading: slot <c>i</c> of
     /// <c>n</c> sits <c>(i - (n-1)/2) * SlotSpacing</c> metres from the anchor. A field of two or
@@ -170,7 +169,7 @@ public sealed class StartGrid : IFlightStarts
     }
 
     // One candidate line, moved `shift` metres across the heading and lifted as one. It also
-    // returns the lift and how many slots the ground probe missed.
+    // returns the lift and how many slots the ground ray missed.
     private (Vector3[] Slots, float Lift, int Unprobed) Layout(Vector3 anchorPos, Vector3 across,
         int playerCount, float spacing, float clearance, float shift)
     {

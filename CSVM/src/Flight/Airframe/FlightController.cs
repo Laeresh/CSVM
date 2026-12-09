@@ -345,9 +345,6 @@ public partial class FlightController : Node3D
     private bool _groundBlowLoggedFirst;         // verification breadcrumb: ground blow's first repelling hit
     private bool _gunLoopOn;                     // the firing loop sound is currently playing
     private bool _aiNitroArmed;                  // the current AI nitro maneuver already engaged
-    private int _engineNitroCalls;               // engine-out setter calls since the last nitro step
-    private bool _nitroEngineWasOut;             // the engine the last nitro step saw, for the restore's call
-    private float _nitroKeyedS;                  // an AI's keyed nitro loop, as its AiEngineAudio keys it
     private bool _nitroLoopOn;                   // NitroLoop's backing field, set only by a step that ran the nitro
     private bool[] _gunLoggedFirst = Array.Empty<bool>(); // verification breadcrumb: each group logs its first live round once
     private int _rocketsLaunched;                // verification breadcrumb: the first few launches log their pylon
@@ -523,7 +520,7 @@ public partial class FlightController : Node3D
             if (!value)
             {
                 _heldPinned = false;   // a later re-hold pins wherever the plane is then
-                _engineNitroCalls = 0; // chokes taken during the hold are dropped when it ends
+                Nitro.DropEngineCalls(); // chokes taken during the hold are dropped when it ends
             }
         }
     }
@@ -1173,9 +1170,7 @@ public partial class FlightController : Node3D
         if (zoneReturn?.NitroCharge is { } charge)
             Nitro.RestoreCharge(charge);
         _aiNitroArmed = false;
-        _engineNitroCalls = 0;
-        _nitroKeyedS = 0f;
-        _nitroEngineWasOut = false;
+        Nitro.ForgetEngine();
         Presentation.SpeedCue?.Reset();
         Presentation.WindStreaks?.Reset();
         _model.Reset(placePos, placeAttitude, _spawnSpeed, _throttle);
@@ -1738,7 +1733,7 @@ public partial class FlightController : Node3D
         // here and made in the nitro step, which clears any edge raised outside it unread. A
         // remote copy steps no nitro of its own, so it counts none.
         if (!RemoteOwned)
-            _engineNitroCalls++;
+            Nitro.CountEngineCall();
         if (!wasDead && _model.EngineDead)
             Log.Info("weapons", $"engine choked on P{PlayerIndex + 1} for {seconds:0.0} s");
         // On the choking frame, as the original's edge sits inside the mask setter itself rather
@@ -2512,12 +2507,7 @@ public partial class FlightController : Node3D
         // The step opens by clearing last step's edges, so the arms below can raise this step's
         // and the reads at the bottom still see them.
         Nitro.BeginStep();
-        // The choke's expiry goes through the same engine setter as the choke, release included.
-        if (_nitroEngineWasOut && !engineOut)
-            _engineNitroCalls++;
-        _nitroEngineWasOut = engineOut;
-        for (; _engineNitroCalls > 0; _engineNitroCalls--)
-            Nitro.EngineLost(dt);
+        Nitro.ReplayEngineCalls(engineOut, dt);
         if (IsHumanPiloted)
             Nitro.HumanCommand(NitroPressed(), engineOut, dt);
         else if (Pilot?.Machine is { Executor.Maneuver.Nitro: true } or { NitroClosing: true })
@@ -2533,8 +2523,8 @@ public partial class FlightController : Node3D
             Nitro.AiSet(false, engineOut, dt);
         }
         Nitro.Advance(dt, engineOut);
-        _nitroKeyedS = Nitro.LoopRefreshedThisTick ? NitroSystem.LoopKeyedSeconds : Math.Max(0f, _nitroKeyedS - dt);
-        _nitroLoopOn = IsHumanPiloted ? Nitro.BoostAnimAlive : _nitroKeyedS > 0f;
+        Nitro.KeyLoop(dt);
+        _nitroLoopOn = IsHumanPiloted ? Nitro.BoostAnimAlive : Nitro.LoopKeyedS > 0f;
         // Engage nitro ends with the boost: the tank's cutoff, a refused engage, or the engine.
         if (!Nitro.Boosting && Pilot?.Machine is { NitroClosing: true } closer)
             closer.EndNitroClose("no boost left");
@@ -3369,8 +3359,7 @@ public partial class FlightController : Node3D
             return;
         _lifecycle.TickTimers(dt);
         // A copy steps no nitro of its own, so a later return to local ownership starts clean.
-        _engineNitroCalls = 0;
-        _nitroEngineWasOut = false;
+        Nitro.ForgetEngine();
         if (!received.TrySample(out var pose))
         {
             Presentation.EngineAudio?.RefreshNitroLoop(false, dt);

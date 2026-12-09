@@ -197,7 +197,7 @@ multiply a hostile vehicle's armour and health maxima
 ([../org/vehicleDamage.md](../org/vehicleDamage.md)), and shift that pilot's nine skill ratings
 before they interpolate ([../org/aiControlLaw.md](../org/aiControlLaw.md)). `AppliesTo` owns the one
 gate both stand behind, which is hostility, so a neutral takes neither; `FactorForSpawn` and
-`SkillRatingForSpawn` are the two answers, the second exempting an `ace` block. `FactorForSpawn` also multiplies in `CoopGuestFactor`, CSVM's own half again per co-op guest, behind the same gate. `Parse` takes both
+`SkillRatingForSpawn` are the two answers, the second exempting an `ace` block. `FactorForSpawn` also multiplies in `CoopGuestFactor`, a remake-only rule of half again per co-op guest, behind the same gate. `Parse` takes both
 shipped vocabularies, which name the same three tiers. Read `PlaneStats.cs` next.
 
 ## src/Flight/Weapons/TanglerChoke.cs
@@ -1428,9 +1428,9 @@ refilled at 1/s always, so a burn nets 3/s and runs 9.5 s from full to the 5 % c
 `HumanCommand` engages on a held command only from a 99 % tank and re-asserts the flag until the
 cutoff; `AiSet` has no engage line and fires once per nitro-flagged maneuver. Both refuse an
 engine-out aircraft and a re-engage while the boost or decay animation is alive; `EngineLost` is the
-engine setter's release, made on every choke and restore. `Installed` is the injector, and the `...ThisTick` edges are
+engine setter's release, made on every choke and restore (`CountEngineCall`, replayed in the step). `Installed` is the injector, and the `...ThisTick` edges are
 what `FlightController.AdvanceNitro` turns into the shake kick, the two defs and the keyed
-`snd_nitro` loop. `RestoreCharge` puts back a tap return's snapshot. Decode: [flightModel](../org/flightModel.md).
+`snd_nitro` loop, whose countdown `LoopKeyAfter` is shared with `AiEngineAudio`. `RestoreCharge` puts back a tap return's snapshot. Decode: [flightModel](../org/flightModel.md).
 
 ## src/Flight/Airframe/Headlight.cs
 The headlight, a remake-only forward cone of light a human pilot switches, drawn under Enhanced graphics
