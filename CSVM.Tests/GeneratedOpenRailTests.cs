@@ -112,6 +112,47 @@ public class GeneratedOpenRailTests
         AssertViaducts(Desert.Value, "desert", false);
     }
 
+    /// <summary>The desert's tunnels (seed 44 inland, seed 17 on the coast) are built as the ridge-and-valley biome's are.
+    /// Each holds whole segments and open mouths, with the hill closed behind each face and the track drawn up to it.</summary>
+    [Theory]
+    [Trait("Tier", "Release")]
+    [InlineData(44, false)]
+    [InlineData(17, true)]
+    public void TheOpenRouteBuildsItsTunnels(int seed, bool coast)
+    {
+        var (g, ground) = GeneratedTunnelTests.Applied(seed, "desert", coast);
+        Assert.Contains(g.Lines!.Rail!.Tunnels, s => s.Pieces != null);
+        Assert.NotEmpty(GeneratedTunnelTests.Check(g, ground));
+    }
+
+    /// <summary>Seeds 1 to 60 of the Plains, the desert, its coast and the ridge-and-valley biome. On the open route no tunnel
+    /// stretch stays unbuilt; beside a river one stays unbuilt only over a hill.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void NoTunnelStretchIsLeftOverFlatGround()
+    {
+        foreach (var (biome, coast) in new[] { ("plains", false), ("desert", false), ("desert", true), ("appalachia", false) })
+        {
+            var t = BiomeProfile.Named(biome)!.Lines;
+            for (int seed = 1; seed <= 60; seed++)
+            {
+                var g = Solve(biome, seed, coast);
+                if (g.Lines?.Rail is not { } rail)
+                {
+                    continue;
+                }
+                foreach (var s in rail.Tunnels.Where(s => s.Pieces == null))
+                {
+                    string at = $"{biome}{(coast ? " coast" : string.Empty)} {seed} tunnel at {s.From:0} m";
+                    Assert.True(t.RailRoute != BiomeProfile.LineTune.OpenRoute, $"{at} is unbuilt");
+                    float rise = Enumerable.Range(0, (int)((s.To - s.From) / 16f) + 1).Select(i => GeneratedLines.At(rail.Line, s.From + (i * 16f)))
+                        .Max(q => g.HeightAt(q.At.X, q.At.Y) - q.Water);
+                    Assert.True(rise > t.RailTunnelDepth / 3f, $"{at} is unbuilt over ground rising only {rise:0.0} m");
+                }
+            }
+        }
+    }
+
     /// <summary>Two to four sidings of 200 to 400 m, each with its heading and side, on track never steeper than 0.2 %.</summary>
     [Fact]
     public void TheSidingsAreLevel()

@@ -292,7 +292,7 @@ kept below the zenith.
   it passes with the bench left for a rail (`Gaps`), and its narrowest valley reach for a dam (`Narrowest`). A dam
   floods a level lake behind it (`Flood`), read back by `Lakes`, `LakeAt` and `WaterAt`; `--debug-lake` shows one.
 - A rail line a mission can follow or strike: its course and grade (`GeneratedLines.Rail`), its creek and wash bridges,
-  its sidings with place and heading (`Sidings`), the built viaduct and tunnel with their pieces, and an open route's spans a later item builds.
+  its sidings with place and heading (`Sidings`), the built viaduct and tunnel with their pieces, and an open route's viaducts a later item builds.
 - A port flying the biome (`career_ports.json`): Barstow the desert, Waimea the islands, Amarillo the plains, Bluefield the ridge-and-valley. Its board
   offers only the biome's contracts, and every other port of its region adds one about every sixth offer. Its region is
   one of the existing `CareerRegion` names, the nearest on the map; its nation is the atlas polygon it stands in, a

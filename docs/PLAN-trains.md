@@ -68,7 +68,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the Plains and desert spans
 
-1. ☐ The open route builds its tunnels
+1. ☑ The open route builds its tunnels
 2. ☐ The open route builds its viaducts
 
 ### Wave B, the moving train
@@ -101,7 +101,31 @@ and A2 both edit `GeneratedRail.cs`; run them in order. D32 is last.
 
 # Wave A, the Plains and desert spans
 
-## A1 ☐ The open route builds its tunnels
+## A1 ☑ The open route builds its tunnels
+
+**Landed.** `PlanOpen` builds each recorded tunnel with `Tunnel` after the span-length check, so the
+route a world takes is unchanged; the portals, cuttings, hill and drawn track follow from the shared
+code. `PortalGround` lets a bore shorter than two hills (`HillReach` each) keep its hills at full
+rise to its middle, where the 64 m ground between the two cut portals otherwise sagged under the
+crown (desert 44's 104 m bore), and past a cutting floor's open end it holds the bed at the line's
+height, where a 64 m quad leaning on the hill lifted the end wall over the track (desert coast 17). The desert builds two tunnels over seeds 1 to 60 (44 inland, 17 on
+the coast); `GeneratedOpenRailTests.TheOpenRouteBuildsItsTunnels` holds them to
+`GeneratedTunnelTests`' rules, which now also require the track drawn up to each face. Every stretch `Tunnel` returns null for is a real drawn hill
+(31 to 67 m over the formation before the grade) too narrow to cover the bore's walls or too short
+for two linings. Short ones (desert 53, 54, coast 15, ridge-and-valley 10) had been cut flat by the
+grade's clamp with no track drawn. By the user's ruling the open route lays every such stretch as
+plain track (`BuildTunnels`), which also cuts desert 2's and 11's border-block hills (31 to 36 m).
+The river's line does so only where the graded ground already lies under the formation (`PlainTrack`),
+which closes ridge-and-valley seed 10's 7,307 to 7,530 m gap without moving ground; ridge-and-valley
+seeds 16, 19, 24 and 41 (two) keep an unbuilt tunnel over a hill standing 35 to 42 m over the
+formation, which plain track would cut through as a deep cutting. That case is open with the user.
+`NoTunnelStretchIsLeftOverFlatGround` holds the rule over seeds 1 to 60 of every railed biome. The look passed at the user's review. Files: `CSVM/src/Mech3/GeneratedRail.cs`,
+`CSVM.Tests/GeneratedOpenRailTests.cs`, `CSVM.Tests/GeneratedTunnelTests.cs`,
+`docs/architecture/Mech3.md`, `docs/generated-biomes.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Every tunnel the Plains or desert rail records stands as a bore with portals and carries
 the track, as the ridge-and-valley biome's do.
@@ -116,13 +140,17 @@ river route turns each recorded tunnel into a built one with `Tunnel(s, h)` (`:7
 `AddTunnels`, then check what the river route does around a built tunnel that the open route does
 not: the portal faces (`_faces`), the cutting and the hill closed behind a portal (the F17 commits
 015af4e6c, 98dd66813, e045fd344; #568's fix 31ad25adc). <TODO: which of the river route's grading
-steps the open route lacks for a built bore.>
+steps the open route lacks for a built bore.> None: `Grade`, `Keep`, the clamp, `AddImages`' faces and
+`GeneratedWorld`'s portal quads all read `_tunnels`/`Faces` on either route. The one gap was a short
+bore's middle (see Landed).
 
 **Model recommendation.** High: terrain carving and a look the user judges.
 
-**Verify.** <TODO: the Plains and desert seeds whose rail records a tunnel (count them over seeds
+**Verify.** ~~<TODO: the Plains and desert seeds whose rail records a tunnel (count them over seeds
 1 to 60), a capture at each portal, `GeneratedOpenRailTests` extended to assert no built-tunnel
-gap.> The look is the user's (montage and AskUserQuestion).
+gap.>~~ Seeds 1 to 60: the Plains record no tunnel (41 railed); the desert inland records three
+(44 built; 53 and 54 now plain track; 35 railed), the desert coast two (17 built; 15 now plain
+track; 18 railed), counting the inner square only. The look is the user's (montage and AskUserQuestion).
 
 **⚠ Traps.** A tunnel `Tunnel` cannot cover stays unbuilt (it returns null), which would leave a
 gap; decide with the user what the route does there (relay the line, or no rail on that world).

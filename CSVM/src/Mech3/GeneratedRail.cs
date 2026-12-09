@@ -129,6 +129,9 @@ public sealed class GeneratedRail
     // Metres a portal's cutting floor lies under the formation: just under the bore's floor, so the two never fight.
     private const float PortalFloor = 0.05f;
 
+    // Metres the drawn ground may stand over the formation's middle and edges along an unbuilt tunnel laid as plain track.
+    private const float FlatOver = 0.01f;
+
     // The hill raised over the bore behind a portal, metres over the formation, and how far in it reaches.
     private const float HillRise = 28f, HillReach = 160f;
 
@@ -169,8 +172,9 @@ public sealed class GeneratedRail
     /// <summary>Where the line crosses the river, a viaduct's place, left unbuilt.</summary>
     public IReadOnlyList<Span> Viaducts => _viaducts;
 
-    /// <summary>Where the line runs deeper than the tunnel depth under the ground, a tunnel's place. Beside a river it is
-    /// built where the ground covers the bore, its ends the portals' faces; elsewhere it is left unbuilt.</summary>
+    /// <summary>Where the line runs deeper than the tunnel depth under the ground, a tunnel's place. It is built where the
+    /// ground covers the bore, its ends the portals' faces. On the open route a stretch no bore takes is plain track. Beside a
+    /// river it is plain track where the cut has taken its hill, and a hill is left unbuilt.</summary>
     public IReadOnlyList<Span> Tunnels => _tunnels;
 
     /// <summary>Each creek crossing's bridge.</summary>
@@ -326,8 +330,10 @@ public sealed class GeneratedRail
             // The cutting's floor stands at the bore's own floor, so the track bed meets both at the ballast's toe.
             float cut = y - PortalFloor - (_t.RailGrade * Math.Max(0f, -s)) + (CutSlope * Math.Max(Math.Max(0f, c - wide), Math.Max(s - FaceClear, -s - CutReach)));
             // Behind the step the hill stands at its full rise over the bore at once. GeneratedWorld cuts the ground at the step.
+            // A short bore's two hills meet at full rise at its middle. The 64 m ground between its cut portals sags under the crown.
             bool behind = s >= StepBehind;
-            float hill = behind ? floor + Math.Min(HillRise, CutSlope * (reach - s)) - (CutSlope * Math.Max(0f, c - HeadwallHalf)) : float.MinValue;
+            float rise = reach < HillReach && s <= reach ? HillRise : Math.Min(HillRise, CutSlope * (reach - s));
+            float hill = behind ? floor + rise - (CutSlope * Math.Max(0f, c - HeadwallHalf)) : float.MinValue;
             bool onFloor = s > -CutReach && !behind && c < wide;
             if (onFloor && Nearest(x, z, wide + 8f) is { } n)
             {
@@ -335,6 +341,11 @@ public sealed class GeneratedRail
                 cut = n.Point.Water - PortalFloor;
             }
             plain = Math.Max(onFloor ? cut : Math.Min(plain, cut), hill);
+            // Past the floor's open end the cutting's end wall rises over the bed where a 64 m quad leans on the hill.
+            if (!behind && !onFloor && plain > y - (_t.RailGrade * Math.Max(0f, -s)) - PortalFloor && Nearest(x, z, HalfWidth + Shoulder) is { } m)
+            {
+                plain = Math.Min(plain, m.Point.Water - PortalFloor);
+            }
         }
         return plain;
     }
@@ -774,11 +785,9 @@ public sealed class GeneratedRail
         {
             creekCrossings.AddRange(GeneratedLines.Crossings(Line, creek).Where(c => c.AlongA < _inside.From || c.AlongA > _inside.To).Select(c => (creek, c.AlongA, c.AlongB)));
         }
-        for (int k = 0; k < _tunnels.Count; k++)
-        {
-            _tunnels[k] = Tunnel(_tunnels[k], h) ?? _tunnels[k];
-        }
+        BuildTunnels(h);
         Grade(h);
+        PlainTrack(h);
         foreach (var (creek, along, creekAlong) in creekCrossings.Where(c => !Unbuilt(c.Along)))
         {
             AddBridge(creek, along, creekAlong);
@@ -1024,7 +1033,7 @@ public sealed class GeneratedRail
     }
 
     // The open route's line from its planned points. It is graded over its washes on bridges, levelled at its sidings and
-    // carried over deep ground on a viaduct. Its tunnels, earthwork and sidings follow as the river's line has them.
+    // carried over deep ground on a viaduct. Its tunnels are built, and its earthwork and sidings follow, as the river line's are.
     private bool PlanOpen(List<Vector2> p, float[] h)
     {
         int count = p.Count;
@@ -1099,6 +1108,7 @@ public sealed class GeneratedRail
         {
             return false;
         }
+        BuildTunnels(h);
         foreach (var (ks, ke) in washes.Where(r => !Unbuilt(alongs[r.From]) && !Unbuilt(alongs[r.To])))
         {
             AddWashBridge(alongs[ks], alongs[ke]);
@@ -1517,6 +1527,29 @@ public sealed class GeneratedRail
         return new Span(a.Along + from, a.Along + to, new Vector3(start.X, datum, start.Y), new Vector3(end.X, datum, end.Y), Heading(dir), Heading(dir), water, width,
             pieces.Select(p => p with { Along = p.Along - from }).ToList());
     }
+
+    // Builds each tunnel stretch a bore can take. On the open route a stretch no bore takes is dropped, and Grade cuts it
+    // as plain track. The river's line keeps it for PlainTrack.
+    private void BuildTunnels(float[] h)
+    {
+        for (int k = _tunnels.Count - 1; k >= 0; k--)
+        {
+            if (Tunnel(_tunnels[k], h) is { } built)
+            {
+                _tunnels[k] = built;
+            }
+            else if (_t.RailRoute == BiomeProfile.LineTune.OpenRoute)
+            {
+                _tunnels.RemoveAt(k);
+            }
+        }
+    }
+
+    // After the grade, an unbuilt tunnel whose drawn ground lies under the formation throughout is laid as plain track. The
+    // cut has taken its short hill, so this moves no ground.
+    private void PlainTrack(float[] h) =>
+        _tunnels.RemoveAll(s => s.Pieces == null && _points.Where(q => q.Along >= s.From && q.Along <= s.To)
+            .All(q => new[] { -HalfWidth, 0f, HalfWidth }.All(o => Drawn(h, q.At + (new Vector2(-q.Direction.Y, q.Direction.X) * o)) - q.Water <= FlatOver)));
 
     // The built tunnel in the stretch `s`. It takes the longest run whose drawn ground keeps the bore's cover over its middle
     // and walls. That run is trimmed to whole lining segments about its middle; null where it holds fewer than two.
