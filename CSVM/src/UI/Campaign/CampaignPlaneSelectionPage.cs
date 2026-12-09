@@ -201,7 +201,7 @@ public sealed class CampaignPlaneSelectionPage : CampaignPage
                 float drop = slot * SlotDrop;
                 var (headX, headY, headWidth) = layout.Box(
                     Section, slot == 0 ? "PS_T_PILOT" : "PS_T_WINGMAN", ComboX, HeadingY + drop, 94f);
-                lines.Add(new BoardLine(slot == 0 ? "PILOT" : "WINGMAN", headX, headY, headWidth, 15, BoardInk.Heading));
+                lines.Add(new BoardLine(slot == 0 ? Flow.Strings.Word(1012, "PILOT") : Flow.Strings.Word(1013, "WINGMAN"), headX, headY, headWidth, 15, BoardInk.Heading));
                 if (PlaneFor(slot) is not { } plane)
                 {
                     continue;

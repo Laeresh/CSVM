@@ -162,26 +162,27 @@ public static class CampaignScrapbookResults
 
     /// <summary>The results card's own placeholder for a page whose mission has no recorded
     /// attempt yet: langui 1219, at the outcome line's own row.</summary>
-    public static BoardLine NotYetFlown(CampaignLayout? layout = null)
+    public static BoardLine NotYetFlown(CampaignLayout? layout = null, UiStrings? strings = null)
     {
         var (x, y) = (layout ?? CampaignLayout.Fallback).At(Section, "SB_T_COMPLETETITLE", TitleX, OutcomeY);
-        return new BoardLine(NotYetFlownText, x, y, 0, RowFont, BoardInk.Heading, Italic: true);
+        return new BoardLine(Word(strings, 1219, NotYetFlownText), x, y, 0, RowFont, BoardInk.Heading, Italic: true);
     }
 
     /// <summary>The outcome line, the heading and the four drawn rows (title then value), each at
     /// its own <c>SB_T_*</c> row. Time is <c>mm:ss</c> off milliseconds, truncated the way
     /// <c>FUN_00419630</c> writes it. The hit ratio is hits over shots as a percentage. It
     /// truncates toward zero the way the screen's own <c>ftol</c> call does, never rounding.</summary>
-    public static IReadOnlyList<BoardLine> Rows(MissionResult result, bool bestToDate, CampaignLayout? layout = null)
+    public static IReadOnlyList<BoardLine> Rows(
+        MissionResult result, bool bestToDate, CampaignLayout? layout = null, UiStrings? strings = null)
     {
         ArgumentNullException.ThrowIfNull(result);
         var run = bestToDate ? result.Best : result.Latest;
-        return Rows(Won(result, bestToDate), run.TimeMs, run.Shots, run.Hits, run.Money, PlanesDowned(result, bestToDate), layout);
+        return Rows(Won(result, bestToDate), run.TimeMs, run.Shots, run.Hits, run.Money, PlanesDowned(result, bestToDate), layout, strings);
     }
 
     /// <summary>The same block over plain values, for a page with no campaign record behind it.</summary>
     public static IReadOnlyList<BoardLine> Rows(bool won, int timeMs, int shots, int hits, int money, int planesDowned,
-        CampaignLayout? layout = null)
+        CampaignLayout? layout = null, UiStrings? strings = null)
     {
         layout ??= CampaignLayout.Fallback;
         int totalSeconds = timeMs / 1000;
@@ -191,16 +192,18 @@ public static class CampaignScrapbookResults
 
         var lines = new List<BoardLine>
         {
-            Heading(layout, "SB_T_COMPLETETITLE", won ? MissionCompletedText : MissionFailedText, OutcomeY),
-            Heading(layout, "SB_T_RESULTSTITLE", ResultsHeadingText, HeadingY),
+            Heading(layout, "SB_T_COMPLETETITLE", won ? Word(strings, 1213, MissionCompletedText) : Word(strings, 1214, MissionFailedText), OutcomeY),
+            Heading(layout, "SB_T_RESULTSTITLE", Word(strings, 1202, ResultsHeadingText), HeadingY),
         };
-        AddRow(lines, layout, "SB_T_TIMETITLE", RunTimeTitle, "SB_T_TIME", $"{minutes:00}:{seconds:00}", TimeY);
-        AddRow(lines, layout, "SB_T_HITTITLE", GunHitRatioTitle, "SB_T_HIT", $"{hitRatio}%", HitsY);
-        AddRow(lines, layout, "SB_T_CASHTITLE", CashEarnedTitle, "SB_T_CASH", $"${money}", CashY);
-        AddRow(lines, layout, "SB_T_PLANESTITLE", PlanesDownedTitle, "SB_T_PLANES",
+        AddRow(lines, layout, "SB_T_TIMETITLE", Word(strings, 1203, RunTimeTitle), "SB_T_TIME", $"{minutes:00}:{seconds:00}", TimeY);
+        AddRow(lines, layout, "SB_T_HITTITLE", Word(strings, 1205, GunHitRatioTitle), "SB_T_HIT", $"{hitRatio}%", HitsY);
+        AddRow(lines, layout, "SB_T_CASHTITLE", Word(strings, 1206, CashEarnedTitle), "SB_T_CASH", $"${money}", CashY);
+        AddRow(lines, layout, "SB_T_PLANESTITLE", Word(strings, 1207, PlanesDownedTitle), "SB_T_PLANES",
             planesDowned.ToString(CultureInfo.InvariantCulture), PlanesY);
         return lines;
     }
+
+    private static string Word(UiStrings? strings, int id, string english) => strings?.Word(id, english) ?? english;
 
     private static BoardLine Heading(CampaignLayout layout, string key, string text, float fallbackY)
     {
@@ -515,8 +518,8 @@ public sealed class CampaignPreviousMissionsPage : CampaignPage
     /// authored positions inside the row.</summary>
     public override string RowText(int row) => ButtonAt(row) switch
     {
-        BoardButton.ViewMission => "VIEW SELECTED",
-        BoardButton.ReplayMission => "REPLAY MISSION",
+        BoardButton.ViewMission => Flow.Strings.Word(1128, "VIEW SELECTED"),
+        BoardButton.ReplayMission => Flow.Strings.Word(1129, "REPLAY MISSION"),
         BoardButton.CurrentMission => Flow.Strings.Text(1200, "Current Mission"),
         BoardButton.ReturnToCabin => "RETURN TO CABIN",
         _ => string.Empty,

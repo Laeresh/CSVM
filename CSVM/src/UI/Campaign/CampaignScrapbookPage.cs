@@ -124,11 +124,11 @@ public sealed class CampaignScrapbookPage : CampaignPage
 
             if (Result() is not { } result)
             {
-                lines.Add(CampaignScrapbookResults.NotYetFlown(Flow.Layout));
+                lines.Add(CampaignScrapbookResults.NotYetFlown(Flow.Layout, Flow.Strings));
                 return lines;
             }
 
-            lines.AddRange(CampaignScrapbookResults.Rows(result, _bestToDate, Flow.Layout));
+            lines.AddRange(CampaignScrapbookResults.Rows(result, _bestToDate, Flow.Layout, Flow.Strings));
             lines.AddRange(CampaignScrapbookResults.StampLabels(result, _bestToDate, Flow.Layout));
             return lines;
         }
@@ -242,7 +242,7 @@ public sealed class CampaignScrapbookPage : CampaignPage
     /// strips, so only the labelled plaques need text here.</summary>
     public override string RowText(int row) => KindAt(row) switch
     {
-        RowKind.Replay => "REPLAY MISSION",
+        RowKind.Replay => Flow.Strings.Word(1129, "REPLAY MISSION"),
         RowKind.BestTab when _bestToDate => TabLabel(RowKind.BestTab),
         RowKind.MostTab when !_bestToDate => TabLabel(RowKind.MostTab),
         RowKind.CurrentMission => Flow.Strings.Text(1200, "Current Mission"),
