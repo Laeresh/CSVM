@@ -374,17 +374,13 @@ public sealed class WeatherRig
     /// <summary>Gets the fvol volumes <see cref="SetFogVolumes"/> handed in, empty until then.</summary>
     public IReadOnlyList<FogVolumeBox> FogVolumes => _fogVolumes;
 
-    /// <summary>Gets how dark terrain and object shadows fall, 1 fully shaded and 0 none: the bake's share
-    /// (csky_terrain_shadow_strength) and the sun's shadow-map opacity. The zone apply sets it from
-    /// <see cref="ZoneLighting.ShadowStrength"/>.</summary>
+    /// <summary>Gets how dark object shadows fall, the sun's shadow-map opacity, 1 fully shaded and 0 none.
+    /// The zone apply sets it from <see cref="ZoneLighting.ShadowStrength"/>, and the terrain bake's
+    /// share from <see cref="ZoneLighting.TerrainShadowStrength"/>.</summary>
     public float ShadowStrength
     {
         get => _sun.ShadowOpacity;
-        private set
-        {
-            _sun.ShadowOpacity = value;
-            Effects.TerrainShadow.Strength = value;
-        }
+        private set => _sun.ShadowOpacity = value;
     }
 
     /// <summary>Gets the volumetric clouds' light shaft intensity, the zone tune's
@@ -1868,8 +1864,10 @@ public sealed class WeatherRig
             Scaled(fog.SunAmbient, fog.SunColorAmbient));
         // Both modes, so a switch to Original puts the untuned 1 back; an untouched strength writes nothing.
         var tune = Tuning(fog);
-        if (ShadowStrength != tune.ShadowStrength || Effects.TerrainShadow.Strength != tune.ShadowStrength)
+        if (ShadowStrength != tune.ShadowStrength)
             ShadowStrength = tune.ShadowStrength;
+        if (Effects.TerrainShadow.Strength != tune.TerrainShadowStrength)
+            Effects.TerrainShadow.Strength = tune.TerrainShadowStrength;
         GodRays = tune.GodRays;
         if (GraphicsMode.Enhanced)
             ApplyEnhancedLighting(fog);
