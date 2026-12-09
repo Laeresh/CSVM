@@ -121,7 +121,8 @@ internal sealed class Opposition
     private IReadOnlyList<CareerSeatSpec> Rebels => _session.World.CareerSortie?.Rebels ?? Array.Empty<CareerSeatSpec>();
 
     // The jobs whose enemies are raiders on a friendly hull: torpedoes aboard, each ranking its own targets.
-    private bool Raid => _director.Defence || _director.ClientDefence || _director.Escort;
+    // An ambush on the way has no hull to torpedo, so its raiders fly their stock fit at the gang.
+    private bool Raid => (_director.Defence && _director.Hulled) || _director.ClientDefence || _director.Escort;
 
     // The trip event's hunters fly every raider as a bounty hunter.
     private bool HuntersEvent => _director.Contract.Event == EventSortieKind.Hunters;
