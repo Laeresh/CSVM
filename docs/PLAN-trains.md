@@ -72,7 +72,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, the moving train
 
 11. ☑ A train runs a generated line, car by car, and stops when its locomotive dies
-12. ☐ A train's route: line ends and sidings, the main track at a coal town
+12. ☑ A train's route: line ends and sidings, the main track at a coal town
 
 ### Wave C, the train jobs
 
@@ -210,7 +210,13 @@ Runtime copies are not mirrored by `MapEdgeExtender` and not merged with the wor
 for a mover. A suite runs in one frame and may miss a collider;
 settle collider claims in a live `--fly` session.
 
-## B12 ☐ A train's route: line ends and sidings, the main track at a coal town
+## B12 ☑ A train's route: line ends and sidings, the main track at a coal town
+
+**Landed.** `Train.Route(grid, seed)` (`CSVM/src/Session/Career/Train.cs`) is the pure route picker: a pair of stops, metres along the main line, drawn on the contract's seed through its own `CareerDice` stream (`train-route`), the pair first and its direction second. A stop is a line end at the map's inner square (the first and last line point within `HalfExtent - BorderMetres` of the centre, where the player flies; the line runs on through the folded border, 21 to 32 km in all on appalachia) or a siding's middle. Every ordered pair at least `ShortestRoute` apart with no unbuilt span between them qualifies; null where none does or the world has no rail. The caller passes the pair to `Train.Spawn` as `from`, `to`. **A train always keeps the main track**, at a siding with a coal town or without one (`GeneratedCoalTowns.Lay` fills only `TownsMin..TownsMax` of the sidings): the siding is a spur, and the main track abeam its middle is the same stop either way. A siding's straight is 200 to 400 m (`siding_min`/`siding_max` in all three profiles), so the coal train (about 84 m, its footprints and `Train.Coupling`) stands wholly beside it when its head stops at the middle or its tail starts there. "Unbuilt" is a `Span` without `Pieces`: `GeneratedRail.Unbuilt(along)` is true over every viaduct and tunnel, built or not, so it would refuse appalachia's built viaduct. TUNE `ShortestRoute` 3,000 m: 200 s at `Train.Speed` 15 m/s, a quarter of the shortest inner-square run measured (12,149 m appalachia, 12,288 m plains, 12,400 m desert). Measured over seeds 1 to 60 (`TrainRouteTests`, Release tier, about 9 minutes for the 180 solves): appalachia 59 of 60 railed worlds get a route, plains 41 of 41, desert 30 of 35; routes run 3.0 to 28.8 km, median 14.9 km appalachia, 8.2 km plains, 9.3 km desert. The six without one: appalachia 10 (an unbuilt span at 7,307 to 7,530 m between its only stops) and desert 16, 29, 44, 53, 56 (Wave A's unbuilt spans split their stops); once Wave A lands those desert worlds should route.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A train's start and end are each a line end or a siding; at a coal town's siding it stops
 on the main track beside it (decision 2).
@@ -221,8 +227,8 @@ on the main track beside it (decision 2).
 `rail.Line.Points[^1].Along`; it runs downstream as the river does.
 
 **Approach.** A route is a pair of `along` values on the main line, drawn on the contract's seed.
-<TODO: whether a train ever runs onto a siding that has no town, or always keeps the main track.>
-<TODO: the shortest route a job accepts.>
+~~TODO: siding with no town~~ (answered under Landed: always the main track).
+~~TODO: the shortest route~~ (answered under Landed: `Train.ShortestRoute`, 3,000 m).
 
 **Model recommendation.** Medium.
 

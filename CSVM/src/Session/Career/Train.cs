@@ -22,6 +22,9 @@ internal sealed partial class Train : Node
     /// <summary>Metres along the line between one car's end and the next car's: less than none, their couplers' heads meet.</summary>
     internal const float Coupling = -GeneratedModels.CouplerOverlap;
 
+    /// <summary>TUNE. The shortest route a train runs, metres along the line.</summary>
+    internal const float ShortestRoute = 3000f;
+
     /// <summary>TUNE. The cars a train runs, locomotive first: the coal train the rolling stock's renders stand.</summary>
     internal static readonly IReadOnlyList<string> Consist = new[] { "locomotive", "hopper_loaded", "hopper_loaded", "hopper_empty", "boxcar", "caboose" };
 
@@ -143,6 +146,31 @@ internal sealed partial class Train : Node
             train.Place(car, 0f);
         Log.Info("core", $"train {number}: {cars.Count} car(s), {length:0} m, from {from:0} to {to:0} m of {end:0} at {speed:0.#} m/s");
         return train;
+    }
+
+    /// <summary>A route for a train on <paramref name="grid"/>'s rail, drawn on <paramref name="seed"/>: its start and end, metres
+    /// along the line. Each is a line end at the map's inner square, where a player flies, or a siding's middle. There the train
+    /// stands on the main track beside the parked cars. The two lie at least <see cref="ShortestRoute"/> apart with no unbuilt
+    /// viaduct or tunnel between them. Null where the world has no rail or no such pair.</summary>
+    internal static (float From, float To)? Route(GeneratedWorld.Grid grid, ulong seed)
+    {
+        if (grid.Lines?.Rail is not { } rail)
+            return null;
+        float inner = grid.HalfExtent - grid.BorderMetres;
+        var inside = rail.Line.Points.Where(p => Math.Max(MathF.Abs(p.At.X - grid.Centre.X), MathF.Abs(p.At.Y - grid.Centre.Y)) <= inner).ToList();
+        if (inside.Count == 0)
+            return null;
+        var stops = rail.Sidings.Select(s => 0.5f * (s.From + s.To)).Append(inside[0].Along).Append(inside[^1].Along).Order().ToList();
+        var gaps = rail.Viaducts.Concat(rail.Tunnels).Where(s => s.Pieces == null).ToList();
+        var routes = (from a in stops
+                      from b in stops
+                      where b - a >= ShortestRoute && !gaps.Any(s => s.To >= a && s.From <= b)
+                      select (a, b)).ToList();
+        if (routes.Count == 0)
+            return null;
+        var dice = CareerDice.For(seed, "train-route");
+        var (from, to) = routes[dice.Range(0, 0, routes.Count - 1)];
+        return dice.Range(1, 0, 1) == 0 ? (from, to) : (to, from);
     }
 
     /// <summary>The transform standing a car on <paramref name="line"/>, its front along its own +X. Its rear end, <paramref name="x0"/>
