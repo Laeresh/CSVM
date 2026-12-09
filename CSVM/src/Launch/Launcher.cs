@@ -989,10 +989,19 @@ public partial class Launcher : Node3D
         if (what == (int)NotificationApplicationFocusOut)
         {
             _audio.SetFocusMuted(true);
+            MouseCapture.PointerInside(false);
         }
         else if (what == (int)NotificationApplicationFocusIn)
         {
             _audio.SetFocusMuted(false);
+        }
+        else if (what == (int)NotificationWMMouseEnter)
+        {
+            MouseCapture.PointerInside(true);
+        }
+        else if (what == (int)NotificationWMMouseExit)
+        {
+            MouseCapture.PointerInside(false);
         }
         else if (what == (int)NotificationWMCloseRequest)
         {

@@ -214,11 +214,11 @@ public sealed class CampaignAmmoPage : CampaignPage
                 layout.Box(Section, "OL_T_ROCKETDESCTITLE", DescColumnX, RocketDescTitleY, DescTitleWidth);
             var lines = new List<BoardLine>
             {
-                new("AMMO SELECTION", TitleX, titleY, titleWidth, TitleFont, BoardInk.Heading),
-                new("AMMUNITION", ammoX, ammoY, ammoWidth, HeadingFont, BoardInk.Heading),
+                new(Flow.Strings.Word(1021, "AMMO SELECTION"), TitleX, titleY, titleWidth, TitleFont, BoardInk.Heading),
+                new(Flow.Strings.Word(1022, "AMMUNITION"), ammoX, ammoY, ammoWidth, HeadingFont, BoardInk.Heading),
                 new(Flow.Strings.Text(AmmoCaptionLabel, " (by gun group):"),
                     ammoNoteX, ammoNoteY, ammoNoteWidth, CaptionFont, BoardInk.Detail),
-                new("ROCKETS", rocketX, rocketY, rocketWidth, HeadingFont, BoardInk.Heading),
+                new(Flow.Strings.Word(1023, "ROCKETS"), rocketX, rocketY, rocketWidth, HeadingFont, BoardInk.Heading),
                 new(Flow.Strings.Text(RocketCaptionLabel, " (underwing hardpoints):"),
                     rocketNoteX, rocketNoteY, rocketNoteWidth, CaptionFont, BoardInk.Detail),
                 new(Flow.Strings.Text(AmmoDescTitleLabel, "AMMO DESCRIPTION"),
