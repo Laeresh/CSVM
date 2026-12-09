@@ -2156,8 +2156,10 @@ corn close up (decision 81). The build time is open.**
   `Plan` flares onto them (`onto`): a camp's track meeting a lane ends there in a junction, its way on
   past the lane a second spur, and one meeting none runs on to the nearest lane point within
   `track_reach` that it meets at 45 degrees or more over open ground. A town's road leaves 20 m past
-  its buildings the same way. No road crosses the rail, a field or water no ford crosses, and a
-  hideout keeps its quiet ground. The profile's `roads` group (`width` 7 m, `turn_radius`,
+  its buildings the same way, a joined camp's road counting as a lane. A camp or town no straight way
+  reaches goes by the rail: along either side of it, 24 m from its middle, and over it square at a
+  level crossing where the ground lies at the formation's level, off a siding, a bridge, a viaduct and
+  a tunnel. No road crosses a field or water no ford crosses, and a hideout keeps its quiet ground. The profile's `roads` group (`width` 7 m, `turn_radius`,
   `junction_radius`, `keep` 0, `sliver`, `texture`) stands in all four profiles, zero outside this
   biome.
 - **Forest.** `ForestCover` lays no forest in a field (`Clear` is 0 there) and keeps woodlots
@@ -2205,10 +2207,10 @@ windrows.
 - Treeless hedges and pasture read lime green against the yellow meadow under Enhanced.
 - **Lanes.** The user has not judged the eased starts and the flared T junctions by eye. Beside an
   eased start the field it crosses keeps the side away from the valley lane, so a wedge of meadow
-  lies between the curve and the lane. A coal town across a river from every lane has no road, as no
-  road bridges a river; on seed 1 neither town has one, and one lumber camp keeps its unjoined track. A
-  town's road waits for a later round: a road bridge over the river or a level crossing over the
-  rail (#573). No other biome lays roads yet;
+  lies between the curve and the lane. Every coal town on seeds 1 and 12 has a road; one across a
+  river from every lane on its own side of the rail would have none, as no road bridges a river. A
+  level crossing's ribbon runs under the track's ballast and rails, with no planks or sign. No other
+  biome lays roads yet;
   one that does needs plot grounds in its palette (`Palette.Plots`), as the farms' have.
 - Round 4 was not captured under original graphics. Nothing is seen in motion, on the Deck or at the
   controls, and the farm buildings' destruction is not flown.
@@ -2767,8 +2769,6 @@ Tables, logs and picture pairs: `Z:\CSVM\.scratchKeep\appalachia-brief\g20\` (`d
   cell crossing is not among them.
 - **The Deck's budget.** Under Off the meadow (17.3 ms) and the town (17.0 ms) stay over 16.6 ms in the
   afternoon, and in the mist the crest, the meadow, the river, the town and the viaduct (16.8 to 19.1 ms).
-- **The coal towns' roads (#573).** A coal town across the river from every lane has no road: no road
-  bridges a river or crosses the rail.
 - **The mist's stripes (#569).** Flying into the valley mist shows a level line and stripes at its top.
 - **The user's look at Off on the Deck (decision 39).** The user has not judged the forest's Off tier on
   the Deck itself; it is retuned then if it reads too bare.

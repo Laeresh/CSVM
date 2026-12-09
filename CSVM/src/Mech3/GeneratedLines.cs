@@ -139,8 +139,12 @@ public sealed class GeneratedLines
         (Nearest(x, z, margin + Reach) is { } n && n.Distance - (0.5f * n.Point.Width) - Carved(n.Line.Kind) < margin) || (Rail?.Near(x, z, margin) ?? false);
 
     /// <summary>Whether a world point lies on a line's drawn bed, its water and fade, in a lake, or on the rail's bed.</summary>
-    public bool OnBed(float x, float z) =>
-        (NearestIndexed(x, z, Reach) is { } n && n.Distance <= (0.5f * n.Point.Width) + Fade(n)) || LakeAt(x, z) != null || (Rail?.OnBed(x, z) ?? false);
+    public bool OnBed(float x, float z) => OnLineBed(x, z) || (Rail?.OnBed(x, z) ?? false);
+
+    /// <summary>Whether a world point lies on a line's drawn bed, its water and fade, or in a lake: <see cref="OnBed"/> but
+    /// the rail's.</summary>
+    public bool OnLineBed(float x, float z) =>
+        (NearestIndexed(x, z, Reach) is { } n && n.Distance <= (0.5f * n.Point.Width) + Fade(n)) || LakeAt(x, z) != null;
 
     /// <summary>The water's height at a world point: a lake's level, else the height of the line whose water covers it.
     /// Null on dry ground.</summary>

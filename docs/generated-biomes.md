@@ -182,8 +182,9 @@ kept below the zenith.
   nodes and links, and the profile's `roads` block (`width`, `turn_radius`, `junction_radius`, `keep`, `sliver`,
   `texture`) sets how it plans them. Corners round on arcs, a T junction's mouth flares, and a road is cut into convex
   pieces the ground mesh cuts as it cuts a field, its picture running in metres along and across it, so no curve or
-  joint shows a seam. The farms' lanes and the coal towns' and camps' tracks are its roads. No road crosses a river or
-  the rail yet (#573), and the other biomes carry the block with every value 0.
+  joint shows a seam. The farms' lanes and the coal towns' and camps' tracks are its roads. A town or camp road no
+  straight way reaches runs beside the rail and over it square at a level crossing; no road crosses a river, and the
+  other biomes carry the block with every value 0.
 - Lumber camps and pirate hideouts are laid before the farms (`GeneratedCamps`, the profile's `camps` group, all 0
   outside appalachia). A lumber camp stands below a cut-over on the nearest ground that levels, its yard in packed dirt
   (`appalachia_strip`), and a dirt track runs from it to a valley floor or the rail; the fields keep off the track and the

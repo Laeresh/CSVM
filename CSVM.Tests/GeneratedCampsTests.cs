@@ -84,6 +84,21 @@ public class GeneratedCampsTests
         Assert.True(hideouts > 0 && towns > 0, $"{hideouts} hideout and {towns} town strikes");
     }
 
+    /// <summary>Every coal town on seed 1 has a road joining the lane network in a flared T. One crosses the rail at a level
+    /// crossing. Every lumber camp's track joins it, the one whose track ended just short of a lane included.</summary>
+    [Fact]
+    public void SeedOneLinksEveryTownAndCamp()
+    {
+        var g = One.Value;
+        Assert.True(TownRoads(g, _out) > 0, "seed 1 lays no level crossing");
+        Assert.All(g.Camps.Where(c => c.Strip == null), c => Assert.True(c.Plots.Count > 2, $"the lumber camp at ({c.Origin.X:0},{c.Origin.Y:0}) keeps its unjoined track"));
+    }
+
+    /// <summary>Every coal town on seed 12 has a road joining the lane network in a flared T.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void SeedTwelveLinksEveryTown() => TownRoads(ParallelRidgesTests.Solve(12), _out);
+
     /// <summary>The desert, the islands and the Plains lay none.</summary>
     [Fact]
     public void OtherBiomesLayNone()
@@ -113,6 +128,46 @@ public class GeneratedCampsTests
             }
         }
         _out.WriteLine($"hideouts/camps per seed: {string.Join(", ", counts)}");
+    }
+
+    // Each coal town's road: its mouth widens onto another block's lane or a camp's road. Each road piece over the rail's bed
+    // runs square to the rail, off a siding, on ground at the formation's level. Returns the crossings.
+    private static int TownRoads(GeneratedWorld.Grid g, ITestOutputHelper output)
+    {
+        var rail = g.Lines!.Rail!;
+        float w = 0.5f * g.Profile.Roads.Width;
+        Assert.NotEmpty(g.CoalTowns);
+        foreach (var town in g.CoalTowns)
+        {
+            string at = $"seed {g.Seed} coal town at ({town.Origin.X:0},{town.Origin.Y:0})";
+            var road = g.Farms.FirstOrDefault(f => f.Origin == town.Origin && f.Yard == null && f.Plots.Count > 0);
+            Assert.True(road != null, $"{at} has no road");
+            var others = g.Farms.Where(f => f != road).SelectMany(f => f.Plots).Concat(g.Camps.SelectMany(c => c.Plots))
+                .Where(p => p.Crop == GeneratedFarms.Crop.Lane).ToList();
+            Assert.Contains(road.Plots, q => MathF.Max(q.Road!.HalfA, q.Road.HalfB) > w + 1f);
+            var mouth = road.Plots.MaxBy(q => MathF.Max(q.Road!.HalfA, q.Road.HalfB))!.Road!;
+            Assert.True(others.Any(o => o.Holds(mouth.A.X, mouth.A.Y) || o.Holds(mouth.B.X, mouth.B.Y)), $"{at}: its road's flared mouth meets no lane");
+            output.WriteLine($"{at}: road of {road.Plots.Count} pieces, {road.Plots.Sum(q => q.Road!.A.DistanceTo(q.Road.B)):0} m");
+        }
+        int crossings = 0;
+        // The roads Link lays: each town's, and each joined camp's.
+        var pieces = g.Farms.Where(f => f.Yard == null && g.CoalTowns.Any(t => t.Origin == f.Origin)).SelectMany(f => f.Plots)
+            .Concat(g.Camps.Where(c => c.Plots.Count > 2).SelectMany(c => c.Plots)).Where(q => q.Road != null);
+        foreach (var q in pieces.Where(q => q.Corners.Append(q.Middle).Any(c => rail.OnBed(c.X, c.Y))))
+        {
+            string at = $"seed {g.Seed}: a road piece at ({q.Middle.X:0},{q.Middle.Y:0}) touching the rail's bed";
+            var found = rail.Nearest(q.Middle.X, q.Middle.Y, 30f);
+            Assert.True(found != null, $"{at} lies off the rail's line");
+            var near = found.Value;
+            Assert.True(MathF.Abs(q.Road!.Dir.Dot(near.Point.Direction)) < 0.1f, $"{at} meets it at a slant");
+            Assert.True(rail.SidingAt(near.Point.Along, 1f) == null && rail.SidingAt(near.Point.Along, -1f) == null, $"{at} crosses a siding");
+            if (!rail.OnBed(q.Middle.X, q.Middle.Y))
+                continue;
+            Assert.True(MathF.Abs(g.HeightAt(q.Middle.X, q.Middle.Y) - near.Point.Water) <= 1f, $"{at} lies off the formation's level");
+            output.WriteLine($"seed {g.Seed}: level crossing piece at ({q.Middle.X:0},{q.Middle.Y:0})");
+            crossings++;
+        }
+        return crossings;
     }
 
     private static void Check(GeneratedWorld.Grid g, ITestOutputHelper output, float step)

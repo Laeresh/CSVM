@@ -180,10 +180,13 @@ public class GeneratedFarmsTests
             // A field overlaps no other plot; lanes meet and cross one another.
             if (plot.Field)
                 Assert.Single(plots, o => o.Holds(plot.Middle.X, plot.Middle.Y));
+            // A road piece square over the rail, its middle on the rail's bed, is a level crossing: it may lie on that bed.
+            bool crossing = plot.Road is { } road && lines.Rail is { } rail && rail.OnBed(plot.Middle.X, plot.Middle.Y)
+                && rail.Nearest(plot.Middle.X, plot.Middle.Y, 30f) is { } r && MathF.Abs(road.Dir.Dot(r.Point.Direction)) < 0.1f;
             foreach (var p in Samples(plot, step))
             {
                 string where = $"seed {g.Seed} {plot.Crop} at ({p.X:0},{p.Y:0})";
-                Assert.False(g.WaterAt(p.X, p.Y) || lines.OnBed(p.X, p.Y), $"{where} lies on water or a bed");
+                Assert.False(g.WaterAt(p.X, p.Y) || lines.OnLineBed(p.X, p.Y) || (lines.Rail?.OnBed(p.X, p.Y) == true && !crossing), $"{where} lies on water or a bed");
                 Assert.False(g.Face?.RockAt(p.X, p.Y) ?? g.RockAt(p.X, p.Y), $"{where} lies on rock");
                 Assert.False(g.PadAt(p.X, p.Y), $"{where} lies on a pad");
                 Assert.False(g.CoalTowns.Any(town => town.Distance(p) < 1f), $"{where} lies in a coal town");
