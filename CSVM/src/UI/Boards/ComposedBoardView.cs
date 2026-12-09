@@ -225,7 +225,7 @@ public sealed partial class ComposedBoardView : Control
         float pitch = line.Leading > 0f ? line.Leading : font.GetHeight(points) / fit.Scale;
         if (line.Width <= 0f || line.Text.Length == 0)
         {
-            return pitch;
+            return Breaks(line.Text).Length * pitch;
         }
 
         int rows = 0;
@@ -249,7 +249,7 @@ public sealed partial class ComposedBoardView : Control
         float pitch = line.Leading > 0f ? line.Leading : font.GetHeight(points) / fit.Scale;
         IEnumerable<string> parts = line.Width > 0f
             ? Wrap(font, line.Text, points, fit.Length(line.Width))
-            : new[] { line.Text };
+            : Breaks(line.Text);
         float baseline = line.Y + (points / fit.Scale);
         float ascent = font.GetAscent(points) / fit.Scale;
         float tall = ascent + (font.GetDescent(points) / fit.Scale);
@@ -642,6 +642,9 @@ public sealed partial class ComposedBoardView : Control
             return lines;
         }
     }
+
+    // A row's own line breaks, which a string-table row carries as \n.
+    private static string[] Breaks(string text) => text.Replace("\r", string.Empty).Split('\n');
 
     private static IEnumerable<string> WrapLines(Font font, string text, int points, float width)
     {
@@ -1127,7 +1130,14 @@ public sealed partial class ComposedBoardView : Control
 
         if (line.Width <= 0f)
         {
-            DrawString(font, at, line.Text, HorizontalAlignment.Left, -1f, points, InkOf(line));
+            // An unwrapped line still breaks where its string-table row does; DrawString draws one line.
+            float step = line.Leading > 0f ? fit.Length(line.Leading) : font.GetHeight(points);
+            foreach (var part in Breaks(line.Text))
+            {
+                DrawString(font, at, part, HorizontalAlignment.Left, -1f, points, InkOf(line));
+                at.Y += step;
+            }
+
             return;
         }
 
