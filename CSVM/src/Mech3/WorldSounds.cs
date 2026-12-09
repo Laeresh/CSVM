@@ -232,10 +232,11 @@ public sealed partial class WorldSounds : Node3D
     /// <summary>Fires a one-shot <c>SOUND</c> at a world point on the definition's bus, a player that
     /// frees itself when the clip ends. A <see cref="SoundGroup"/> name resolves to one member by
     /// weight first. <paramref name="pitch"/> is the cutscene fast-forward's rate, and
-    /// <paramref name="host"/> the AT_NODE the swap block tests. Null when unknown or never
+    /// <paramref name="host"/> the AT_NODE the swap block tests. With <paramref name="once"/> a LOOPED
+    /// definition plays through once. Null when unknown or never
     /// prewarmed (<see cref="Prewarm"/>). Radio lines play on <see cref="MissionRadio"/> instead.</summary>
-    public string? PlayOneShot(string name, Vector3 worldPos, Random rng, float pitch = 1f, Node3D? host = null) =>
-        Spawn(name, worldPos, rng, pitch, host);
+    public string? PlayOneShot(string name, Vector3 worldPos, Random rng, float pitch = 1f, Node3D? host = null, bool once = false) =>
+        Spawn(name, worldPos, rng, pitch, host, once);
 
     /// <summary>Attaches an emitter to the world node that gives it its position, the reader's
     /// <c>OBJECT_ADD_CHILD</c> or the compiled event's <c>AT_NODE</c>.</summary>
@@ -451,7 +452,7 @@ public sealed partial class WorldSounds : Node3D
         return (best, which);
     }
 
-    private string? Spawn(string name, Vector3 worldPos, Random rng, float pitch, Node3D? host)
+    private string? Spawn(string name, Vector3 worldPos, Random rng, float pitch, Node3D? host, bool once)
     {
         string resolved = _groups.TryGetValue(name, out var group)
             ? group.Pick(rng) ?? name
@@ -485,9 +486,9 @@ public sealed partial class WorldSounds : Node3D
         {
             return null;
         }
-        if (swapped != null && stream is AudioStreamWav { LoopMode: not AudioStreamWav.LoopModeEnum.Disabled } looping)
+        if ((swapped != null || once) && stream is AudioStreamWav { LoopMode: not AudioStreamWav.LoopModeEnum.Disabled } looping)
         {
-            stream = PlayedOnce(swapped, looping);
+            stream = PlayedOnce(resolved, looping);
         }
 
         float rate = Mathf.Max(0.01f, pitch);

@@ -25,12 +25,20 @@ internal sealed partial class Train : Node
     /// <summary>TUNE. The shortest route a train runs, metres along the line.</summary>
     internal const float ShortestRoute = 3000f;
 
+    /// <summary>The original's running loop, the sound C1's train engine carries (C4's carries <c>snd_train2</c>), and the
+    /// sound it names a derailment. Both are LOOPED in its definitions; the derailment plays through once.</summary>
+    internal const string RunningSound = "snd_train", DerailSound = "snd_train_derail";
+
     /// <summary>TUNE. The cars a train runs, locomotive first: the coal train the rolling stock's renders stand.</summary>
     internal static readonly IReadOnlyList<string> Consist = new[] { "locomotive", "hopper_loaded", "hopper_loaded", "hopper_empty", "boxcar", "caboose" };
+
+    /// <summary>The top of the locomotive's stack in its own frame, its front along +X (appalachia.py, locomotive()).</summary>
+    internal static readonly Vector3 StackTop = new(4.3f, 4.58f, 0f);
 
     // Throws are seeded by a model's index; trains take indices past the flak batteries' block, a block each.
     private const int IndexBase = 3_000_000, IndexBlock = 64;
 
+    private readonly AnimRuntime _world;
     private readonly GeneratedRail _rail;
     private readonly List<Car> _cars;
     private readonly float _to, _speed;
@@ -42,9 +50,13 @@ internal sealed partial class Train : Node
     // The viaduct or tunnel span the head is in, for the log.
     private GeneratedRail.Span? _in;
 
-    private Train(GeneratedRail rail, List<Car> cars, float head, float to, float speed)
+    // The running loop's emitter, null where the world has no sounds; and seconds to the next call of the stack smoke.
+    private object? _loop;
+    private float _smokeIn;
+
+    private Train(AnimRuntime world, GeneratedRail rail, List<Car> cars, float head, float to, float speed)
     {
-        (_rail, _cars, Head, _to, _speed) = (rail, cars, head, to, speed);
+        (_world, _rail, _cars, Head, _to, _speed) = (world, rail, cars, head, to, speed);
         _sign = to >= head ? 1 : -1;
         _moving = cars.Count;
     }
@@ -140,10 +152,16 @@ internal sealed partial class Train : Node
         }
 
         int sign = to >= from ? 1 : -1;
-        var train = new Train(rail, cars, from + (sign * length), to, speed) { Name = "mover" };
+        var train = new Train(world, rail, cars, from + (sign * length), to, speed) { Name = "mover" };
         holder.AddChild(train);
         foreach (var car in cars)
             train.Place(car, 0f);
+        if (world.Sounds is { } sounds && sounds.Create(RunningSound) is { } loop)
+        {
+            sounds.Attach(loop, cars[0].Root, StackTop);
+            sounds.SetActive(loop, true);
+            train._loop = loop;
+        }
         Log.Info("core", $"train {number}: {cars.Count} car(s), {length:0} m, from {from:0} to {to:0} m of {end:0} at {speed:0.#} m/s");
         return train;
     }
@@ -207,6 +225,11 @@ internal sealed partial class Train : Node
             _cars[k].Pool.Velocity = Vector3.Zero;
         if (coupled < _moving)
             Log.Info("core", $"train: {_moving - coupled} car(s) stopped behind dead '{_cars[coupled].Root.Name}' at {Head:0} m{(coupled == 0 ? ", the locomotive is dead" : "")}");
+        if (coupled == 0 && _moving > 0)
+        {
+            Silence();
+            _world.Sounds?.PlayOneShot(DerailSound, _cars[0].Root.GlobalTransform * StackTop, Random.Shared, once: true);
+        }
         _moving = coupled;
         if (_moving == 0 || Arrived || dt <= 0f)
             return;
@@ -215,12 +238,28 @@ internal sealed partial class Train : Node
         for (int k = 0; k < _moving; k++)
             Place(_cars[k], dt);
         LogSpans();
+        _smokeIn -= dt;
+        if (_smokeIn <= 0f)
+        {
+            // The smoke rides the engine and leaves its puffs where they were thrown.
+            _smokeIn += GeneratedEffects.TrainSmokeEvery;
+            var engine = _cars[0].Root;
+            _world.ExternalEffect?.Invoke(GeneratedEffects.TrainSmoke, engine.GlobalTransform * StackTop, engine, true);
+        }
         if (Head != _to)
             return;
         Arrived = true;
+        Silence();
         foreach (var car in _cars.Take(_moving))
             car.Pool.Velocity = Vector3.Zero;
         Log.Info("core", $"train: arrived at {Head:0} m with {_moving} of {_cars.Count} car(s)");
+    }
+
+    // Stops the running loop; the stack smoke ends with its last call.
+    private void Silence()
+    {
+        if (_loop != null)
+            _world.Sounds?.SetActive(_loop, false);
     }
 
     // Stands a car at its place behind the head and sets its pool's velocity, which the guns lead, from its move.

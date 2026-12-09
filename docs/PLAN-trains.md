@@ -75,7 +75,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ☑ A train runs a generated line, car by car, and stops when its locomotive dies
 12. ☑ A train's route: line ends and sidings, the main track at a coal town
-13. ☐ The train's sound and stack smoke
+13. ☑ The train's sound and stack smoke
 
 ### Wave C, the train jobs
 
@@ -266,7 +266,27 @@ on the main track beside it (decision 2).
 **Verify.** A unit test over solved grids of each biome that every route's ends are line ends or
 sidings and its whole length is built (no `Unbuilt` along it, once Wave A lands).
 
-## B13 ☐ The train's sound and stack smoke
+## B13 ☑ The train's sound and stack smoke
+
+**Landed.** A running locomotive carries the original's `snd_train` loop and smokes from its stack; at a stop (arrived or
+dead) the loop goes off and the smoke ends within a second, and its death plays `snd_train_derail` once
+(`CSVM/src/Session/Career/Train.cs`). The loop is a `WorldSounds` emitter attached to the locomotive's root at `StackTop`
+(4.3, 4.58, 0), the stack's lip in `appalachia.py` `locomotive()` (`cylinder(body, 4.3, 0, 0.4, 4.3, 4.58, ...)`, +X the
+pilot); `WorldSounds.PlayOneShot` gained `once`, which plays a LOOPED definition through once (the swap block's
+`PlayedOnce` copy), since all three train sounds are LOOPED. `GameSession` prewarms both on a generated world, because a
+train spawns after the sound archive closes. Which loop: both `snd_train` and `snd_train2` are running loops in the
+original, neither a one-shot: C1's `train.zrd` attaches `snd_train` to `passenger_trengine` (`SOUND_NODE`,
+`OBJECT_ACTIVE_STATE ACTIVE`, `OBJECT_ADD_CHILD`), C4's `rockyxpress.zrd` attaches `snd_train2` to `enjun` the same way;
+`snd_train_derail` is in no chapter's data. `snd_train` is a 4.5 s ADPCM loop, `snd_train2` a 0.9 s PCM one; the train
+plays `snd_train`, the longer loop. `StackSmoke` is a factory chimney's slow 3 to 4 m plume, so the smoke is a new
+`GeneratedEffects.TrainSmoke`: dark puffs of 1.2 to 1.8 m thrown up at 7 m/s every 0.12 s, growing fivefold over 3.5
+to 5 s, one call emitting `TrainSmokeEvery` (1 s), ten copies. `Train.Step` calls it every second through
+`AnimRuntime.ExternalEffect` riding the locomotive (follow), and the puffs, world-space particles, stay where they were
+thrown. `--debug-train` now builds the world-effects runtime a plane-less freecam lacks, as `--destroy` does. A generated biome's sky dome (`Session/World/BiomeSky.cs` `Dome`) drew last among the transparents, sorted by its centre at the camera, and painted the sky over every puff in front of it, so the plume was cut along the ridge line and vanished against open sky; the dome now draws at the minimum render priority. Every puffer of a generated world stood behind its sky the same way. TUNE: every `TrainSmoke` number, `TrainSmokeEvery`. Co-op is not built (as B11).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A running locomotive is heard where it is and smokes from its stack; a destroyed one plays the derail sound.
 
@@ -277,11 +297,10 @@ sidings and its whole length is built (no `Unbuilt` along it, once Wave A lands)
 effects the rolling stock uses.
 
 **Approach.** Sound from the original (decision 4): the running loop on the locomotive at its position while it moves,
-`snd_train_derail` at its death. <TODO: which of `snd_train` and `snd_train2` is the running loop and which a one-shot,
-by listening; how a chapter plays a positional loop on a moving node.> Smoke of our own (decision 5): a stack smoke at
-the locomotive's stack, emitted while it runs and left behind as it moves, from `GeneratedEffects`. <TODO: the stack's
-position on the locomotive model (`CSVM/data/appalachia_models/appalachia.py`, `locomotive()`); whether
-`StackSmoke` reads as a running engine's puffs or needs a train smoke of its own.> The rolling stock's moving parts
+`snd_train_derail` at its death. ~~TODO: which loop~~ (answered under Landed: both
+are running loops; `snd_train`). Smoke of our own (decision 5): a stack smoke at
+the locomotive's stack, emitted while it runs and left behind as it moves, from `GeneratedEffects`. ~~TODO: the stack's
+position; StackSmoke or a train smoke~~ (answered under Landed: `StackTop`, a `TrainSmoke` of its own). The rolling stock's moving parts
 and gun cars stay #499's.
 
 **Model recommendation.** High: a positional loop on a mover and a look the user judges.

@@ -40,6 +40,14 @@ public static class GeneratedEffects
     /// <summary>Seconds a standing smoke emits per call. Its puffs live no longer, so two calls overlap.</summary>
     public const float StandingEvery = 8f;
 
+    /// <summary>A running locomotive's stack: short dark puffs thrown up hard and left behind in the air as the engine
+    /// moves on. Its caller rides it on the engine and calls it again every <see cref="TrainSmokeEvery"/> seconds while
+    /// the engine runs, so it ends within that of a stop.</summary>
+    public const string TrainSmoke = "apfx_train_smoke";
+
+    /// <summary>TUNE. Seconds a locomotive's smoke emits per call.</summary>
+    public const float TrainSmokeEvery = 1f;
+
     // The gamez name a sprite file's stem draws under, the prefix GeneratedModels gives every texture of ours.
     private const string Tex = "pm_";
 
@@ -158,6 +166,20 @@ public static class GeneratedEffects
                 Ramp = new[]
                 {
                     (0f, Rgba(150, 146, 140, 0f)), (0.02f, Rgba(150, 146, 140, 0.55f)), (0.5f, Rgba(172, 171, 170, 0.38f)), (1f, Rgba(195, 195, 197, 0f)),
+                },
+            }),
+        }),
+        // Ten copies: a call's puffs outlive it by their life, so about seven calls overlap on one engine.
+        new(TrainSmoke, 10, new[]
+        {
+            (0f, TrainSmokeEvery, new Puff("stack", Smoke)
+            {
+                Every = 0.12f, Size = (1.2f, 1.8f), Life = (3.5f, 5f), Growth = 5f, Friction = 0.7f, Spread = 0.25f,
+                Up = new Vector3(0f, 7f, 0f), VelMin = new Vector3(-0.8f, -1f, -0.8f), VelMax = new Vector3(0.8f, 1.5f, 0.8f),
+                Push = Lean * 0.5f, WindShare = ColumnWind, Fades = true, Far = SmokeFar, Soft = true,
+                Ramp = new[]
+                {
+                    (0f, Rgba(48, 46, 44, 0f)), (0.04f, Rgba(44, 42, 41, 0.85f)), (0.4f, Rgba(76, 75, 74, 0.55f)), (1f, Rgba(128, 128, 131, 0f)),
                 },
             }),
         }),

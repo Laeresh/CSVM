@@ -79,6 +79,10 @@ public class GeneratedEffectsTests
             Assert.InRange(GeneratedEffects.SecondsOf(name), GeneratedEffects.StandingEvery, (2f * GeneratedEffects.StandingEvery) + 1f);
             Assert.True(GeneratedEffects.SlotsOf(name) >= 2);
         }
+
+        // A locomotive's smoke is called every TrainSmokeEvery seconds; every call still emitting or puffing has a copy.
+        Assert.True(GeneratedEffects.SlotsOf(GeneratedEffects.TrainSmoke)
+            >= MathF.Ceiling(GeneratedEffects.SecondsOf(GeneratedEffects.TrainSmoke) / GeneratedEffects.TrainSmokeEvery));
     }
     /// <summary>A program gains our definitions only where the gamez holds their anchor roots, and the world-effects
     /// bind list names them only then. The program it was given stays as it was.</summary>
