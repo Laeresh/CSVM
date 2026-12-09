@@ -122,5 +122,8 @@ public class SubtitlesTests
         Assert.Equal(new[] { "aaa bb", "cccc", "dddddddddd", "e" },
             SubtitleLine.Wrap("aaa bb  cccc dddddddddd e", 6f, t => t.Length));
         Assert.Empty(SubtitleLine.Wrap("   ", 6f, t => t.Length));
+        // Japanese runs without spaces and breaks between characters, never before 。 or after 「.
+        Assert.Equal(new[] { "宝のあり", "かを守", "る。「援", "軍」", "MKIII" },
+            SubtitleLine.Wrap("宝のありかを守る。「援軍」 MKIII", 4f, t => t.Length));
     }
 }

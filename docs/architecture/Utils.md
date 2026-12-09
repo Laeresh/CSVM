@@ -47,6 +47,13 @@ coordinates (`Projectile`'s rounds) reads `Fraction` and interpolates its own pa
 opens every physics callback, so nothing the simulation seeds from a node's transform can observe
 a drawn one. Realtime only; elsewhere `Fraction` is 1 and every path is an identity rewrite.
 
+## src/Utils/LineBreaks.cs
+Where a line of text may break. A space is always a break; between two characters where either is
+Japanese or Chinese (U+2E80 and up) is one too, since the localized game data writes those without
+spaces. The kinsoku rules hold a closing mark or small kana off the start of a line and an opening
+bracket off its end. `ComposedBoardView` (newspapers, briefings, map objectives) and `SubtitleLine`
+wrap greedily over these pieces.
+
 ## src/Utils/Log.cs
 The diagnostic log: `Log.Info("world", $"…")` and its `Warn` / `Error` / `Debug` siblings over a
 fixed category vocabulary and four levels, with two sinks that have different jobs. The console is
