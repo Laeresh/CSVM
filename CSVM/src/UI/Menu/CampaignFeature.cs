@@ -641,6 +641,10 @@ public sealed class CampaignFeature : IMenuFeature
             }
 
             profile = CampaignProfileDef.NewProfile(name);
+
+            // The starting pair's names come from the install's language, as the original's do.
+            profile.Planes[0].Name = Strings.Text(511, profile.Planes[0].Name).TrimStart(']');
+            profile.Planes[1].Name = Strings.Text(512, profile.Planes[1].Name).TrimStart(']');
             store.Save(profile);
             RefreshRoster();
         }
