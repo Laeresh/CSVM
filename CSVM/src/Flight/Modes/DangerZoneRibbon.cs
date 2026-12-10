@@ -393,6 +393,13 @@ public sealed class DangerZoneRail
     // How finely CornerSpeed samples the run ahead, metres.
     private const float CornerLookStepM = 10f;
 
+    // Remake-only rule (#322): the nose points along the rail's own motion, offset closing included.
+    // The plane turns onto the line rather than sliding sideways onto it. The path stays the decoded
+    // one. CSVM_RACE_NOSE=0 keeps the decoded frame.
+    private const float NoseRatePerS = 3f;
+    private static readonly bool NoseOnTrackOn = System.Environment.GetEnvironmentVariable("CSVM_RACE_NOSE") != "0";
+    private readonly bool _noseOnTrack;
+
     private Vector3 _point;
     private Vector3 _offset;
     private Vector3 _offsetVelocity;
@@ -405,6 +412,7 @@ public sealed class DangerZoneRail
     {
         Run = run;
         Paced = pace ?? Pace.Decoded;
+        _noseOnTrack = NoseOnTrackOn;
         _point = run.Point;
         _offset = position - _point;
         _offsetVelocity = velocity - (run.Direction * speed);
@@ -467,13 +475,6 @@ public sealed class DangerZoneRail
         if (Run.Done)
             return false;
         var direction = Run.Direction;
-        var target = Run.Ribbon.KnifeEdge ? KnifeFrame(direction, Run.Curvature) : RailFrame(direction, Run.Curvature);
-        float rate = Run.OnLastSegment ? ExitAttitudeRatePerS : AttitudeRatePerS;
-        float blend = Mathf.Min(1f, rate * dt);
-        Attitude = blend >= 1f
-            ? target
-            : new Basis(Attitude.GetRotationQuaternion().Slerp(target.GetRotationQuaternion(), blend));
-
         float cruise = Mathf.Min(Mathf.Min(Paced.CruiseMps, CornerSpeed()) - (ClimbSpeedPenaltyMps * direction.Y), SpeedCap);
         Speed = Mathf.MoveToward(Speed, cruise, (Speed > cruise ? Paced.BrakeMps2 : Paced.RateMps2) * dt);
 
@@ -485,8 +486,22 @@ public sealed class DangerZoneRail
         float closing = Mathf.Min(1f, _sinceLock * OffsetRampPerS) * OffsetClosingRateMps * dt;
         _offsetVelocity = Shrink(_offsetVelocity, closing);
         _offset = Shrink(_offset, closing);
+        var was = Position;
         Position = _point + _offset;
         _sinceLock += dt;
+
+        var nose = direction;
+        if (_noseOnTrack && dt > 0f && (Position - was).LengthSquared() > 1e-4f)
+        {
+            nose = (Position - was).Normalized();
+        }
+
+        var target = Run.Ribbon.KnifeEdge ? KnifeFrame(nose, Run.Curvature) : RailFrame(nose, Run.Curvature);
+        float rate = Run.OnLastSegment ? ExitAttitudeRatePerS : _noseOnTrack ? NoseRatePerS : AttitudeRatePerS;
+        float blend = Mathf.Min(1f, rate * dt);
+        Attitude = blend >= 1f
+            ? target
+            : new Basis(Attitude.GetRotationQuaternion().Slerp(target.GetRotationQuaternion(), blend));
 
         Run.Advance(dt * Speed);
         return !Run.Done;
