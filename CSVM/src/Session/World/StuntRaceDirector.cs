@@ -46,9 +46,10 @@ internal sealed class StuntRaceDirector
 
     /// <summary>The race of a stunt run over <paramref name="zoneCount"/> danger zones, or null when
     /// the run flies alone. <paramref name="openLink"/> wires it to the network before the roster.
-    /// The roster feeds each local seat's run through that link.</summary>
+    /// The roster feeds each local seat's run through that link. In a <paramref name="lapRace"/> the
+    /// first racer home starts the final run.</summary>
     internal static StuntRaceDirector? TryCreate(SessionSpec spec, int zoneCount, Field field,
-        Func<StuntRace, NetRaceLink?> openLink)
+        Func<StuntRace, NetRaceLink?> openLink, bool lapRace = false)
     {
         // A stunt run races once it has a second seat, a network guest's included. A lobby Stunt
         // Race races even a host left alone.
@@ -61,7 +62,7 @@ internal sealed class StuntRaceDirector
         // run as the final run, and the last wakes the board.
         var race = new StuntRace(spec.Labs.DebugScoreboard ? 0f : spec.Match.StuntRaceMinutes * 60f, zoneCount)
         {
-            FirstFinishStartsFinal = StuntMission.RaceLaps > 1,
+            FirstFinishStartsFinal = lapRace,
         };
         var director = new StuntRaceDirector(spec, field, race, openLink(race));
         if (director.Link is { } link)

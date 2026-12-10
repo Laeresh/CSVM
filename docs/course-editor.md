@@ -65,6 +65,11 @@ which way round.
 see. A blank title shows the name. **New** clears the editor and starts an empty course under the
 typed name.
 
+The **type** list makes the course a **Time trial** or a **Race** of 2 to 10 laps. A time trial
+ranks each racer's best run of the window. In a race a run flies the sequence once per lap, and the
+first racer home starts the final run: racers still flying have its two minutes to finish. The file
+keeps the count as `"laps"`, and a hand-edited file may ask up to 99.
+
 **2. Place the gates.** Choose **Pylon gate**, **Balloon ring** or **Tower gate** under **Left click places**, face
 the way the racer should fly, and click the spot. Over the sea, the click lands on the water. A new
 gate faces the way the camera faces, and it joins the sequence flown that way.
@@ -122,7 +127,8 @@ Stunt Flying, and on a lobby's Mission Options for a Stunt Race. A course needs 
 in its sequence to be flown.
 
 Best times are kept per course and per plane. Moving a gate, changing the sequence, moving the
-start or renaming the course starts a fresh set of best times. Changing only the title keeps them.
+start, changing the laps or renaming the course starts a fresh set of best times. Changing only the
+title keeps them.
 
 ## Sharing a course
 

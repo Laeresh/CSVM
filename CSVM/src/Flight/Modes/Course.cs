@@ -65,6 +65,9 @@ public sealed record Course(
     /// <summary>The format version written into every file. A file naming a later one is rejected.</summary>
     public const int Version = 1;
 
+    /// <summary>The most laps a file's <c>laps</c> may ask.</summary>
+    public const int MostLaps = 99;
+
     /// <summary>The file's <c>kind</c> token of each <see cref="CourseGateKind"/>, indexed by it.</summary>
     public static readonly string[] KindTokens = { "pylons", "ring", "towers" };
 
@@ -85,6 +88,14 @@ public sealed record Course(
     /// the list from the host's own JSON, so both ends hold the same one.</summary>
     public IReadOnlyList<int>? Planes { get; init; }
 
+    /// <summary>The file's optional <c>laps</c>, how many times a run flies the sequence; 1 where it has none.
+    /// One lap is a time trial, the best run of the window ranked. More is a lap race: the first racer
+    /// home starts the final run. In <see cref="Hash"/> above one, so a race keeps its own board.</summary>
+    public int Laps { get; init; } = 1;
+
+    /// <summary>Whether the course is a lap race (<see cref="Laps"/> above one), not a time trial.</summary>
+    public bool IsLapRace => Laps > 1;
+
     /// <summary>What every screen calls the course: <see cref="Title"/>, or <see cref="Name"/> where it is blank.</summary>
     public string DisplayName => string.IsNullOrWhiteSpace(Title) ? Name : Title;
 
@@ -92,8 +103,8 @@ public sealed record Course(
     /// (<see cref="GeneratedWorld.ParseCourseFolder"/>) and its JSON repeats; null for a chapter's course.</summary>
     public GeneratedStage? World => GeneratedWorld.ParseCourseFolder(Chapter);
 
-    /// <summary>A stable hex digest of the gate pool (in file order, ids left out), the sequence and
-    /// the start point. The name, title, planes, chapter and gate ids are not in it. The score key adds the
+    /// <summary>A stable hex digest of the gate pool (in file order, ids left out), the sequence, the
+    /// start point and laps above one. The name, title, planes, chapter and gate ids are not in it. The score key adds the
     /// name and chapter (<see cref="ScoreStore.KeyFor"/>), and any moved gate starts a fresh board.</summary>
     public string Hash
     {
@@ -116,6 +127,12 @@ public sealed record Course(
                 {
                     w.Write(Gates.Select(g => g.Id).ToList().IndexOf(entry.GateId));
                     w.Write((int)entry.Direction);
+                }
+
+                // A time trial writes nothing, so every course from before laps keeps its board.
+                if (IsLapRace)
+                {
+                    w.Write(Laps);
                 }
             }
 
@@ -196,6 +213,12 @@ public sealed record Course(
             }
 
             var planes = root.TryGetProperty("planes", out var listed) ? ReadPlanes(listed) : null;
+            int laps = 1;
+            if (root.TryGetProperty("laps", out var lapped)
+                && (lapped.ValueKind != JsonValueKind.Number || !lapped.TryGetInt32(out laps) || laps < 1 || laps > MostLaps))
+            {
+                throw new FormatException($"course \"laps\" is not a whole number from 1 to {MostLaps}");
+            }
             var start = Field(root, "start", "course");
             var gates = new List<CourseGate>();
             foreach (var g in Field(root, "gates", "course").EnumerateArray())
@@ -229,6 +252,7 @@ public sealed record Course(
             {
                 Title = title,
                 Planes = planes,
+                Laps = laps,
             };
         }
         catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException)
@@ -286,8 +310,8 @@ public sealed record Course(
         Net.RaceStandingMessage.Carries(course.Sequence.Count) && WordFor(0, course).Fits;
 
     /// <summary>The course as indented JSON, the shape <see cref="Parse"/> reads. The top level holds
-    /// <c>version</c>, <c>title</c> and <c>planes</c> (stock nodes) where set, <c>start</c>
-    /// {<c>pos</c>, <c>heading</c>}, <c>gates</c> and <c>sequence</c>.
+    /// <c>version</c>, <c>start</c> {<c>pos</c>, <c>heading</c>}, <c>gates</c> and <c>sequence</c>.
+    /// Where set it holds <c>title</c>, <c>planes</c> (stock nodes) and <c>laps</c> above one.
     /// A gate is {<c>id</c>, <c>kind</c> <c>pylons</c>|<c>ring</c>, <c>pos</c>, <c>heading</c>} plus
     /// <c>width</c> and <c>height</c>, or <c>diameter</c>. An entry is {<c>gate</c>, <c>dir</c>
     /// <c>forward</c>|<c>reverse</c>}, and a position is [x, y, z].</summary>
@@ -325,6 +349,11 @@ public sealed record Course(
                 }
 
                 w.WriteEndArray();
+            }
+
+            if (IsLapRace)
+            {
+                w.WriteNumber("laps", Laps);
             }
 
             w.WriteStartObject("start");
