@@ -436,12 +436,13 @@ internal static class StuntRaceBotSuites
 
     // #322 research: who wins a mixed field, race after race. Not a gate; it notes standings only.
     [Suite("stunt-race-bot-field",
-        "#322 research: a local C3 Valley_Run race of six veteran bots in six planes, flown under eight seeds; "
-        + "notes every bot's run times and the standings of each race")]
+        "#322 research: a local race of six veteran bots in six planes (CSVM_RACE_PLANE one plane) over the course "
+        + "CSVM_RACE_COURSE names, flown under eight seeds; notes every bot's run times and the standings of each race. "
+        + "Skips with CSVM_RACE_COURSE unset")]
     internal static void FieldStandings(TestContext ctx)
     {
         // CSVM_RACE_COURSE names <chapter>/<course>; CSVM_RACE_LAPS a lap count, each run then a race's whole.
-        string[] named = (System.Environment.GetEnvironmentVariable("CSVM_RACE_COURSE") is { Length: > 0 } c ? c : "C3/Valley_Run").Split('/');
+        string[] named = Researched().Split('/');
         string chapter = named[0];
         int laps = int.TryParse(System.Environment.GetEnvironmentVariable("CSVM_RACE_LAPS"), out int l) ? l : 1;
         Course(ctx, Mech3.GeneratedWorld.ParseCourseFolder(chapter) is { } generated ? Mech3.BiomeProfile.Named(generated.Biome)!.Chapter : chapter);
@@ -520,13 +521,18 @@ internal static class StuntRaceBotSuites
         ctx.Check(true, $"the field raced");
     }
 
+    // #322 research: the course CSVM_RACE_COURSE names, <chapter>/<course>. Unset, the research suites
+    // skip, so a complete run leaves their minutes of racing out.
+    private static string Researched() => System.Environment.GetEnvironmentVariable("CSVM_RACE_COURSE") is { Length: > 0 } c && c.Contains('/')
+        ? c : throw new SuiteSkippedException("#322 research: set CSVM_RACE_COURSE=<chapter>/<course> to run it");
+
     // #322 research: lays an easy eight-gate oval on the flattest ground near a generated world's middle.
     [Suite("stunt-race-course-author",
         "#322 research: opens CSVM_RACE_COURSE over its world, casts the ground under ovals about the middle, "
         + "and writes the flattest as a course of pylons on the ground and rings 50 m up to the shard's scratch")]
     internal static void AuthorOval(TestContext ctx)
     {
-        string[] named = (System.Environment.GetEnvironmentVariable("CSVM_RACE_COURSE") ?? "PLAINS-1/Plains_Oval").Split('/');
+        string[] named = Researched().Split('/');
         string chapter = named[0];
         Course(ctx, Mech3.GeneratedWorld.ParseCourseFolder(chapter) is { } generated ? Mech3.BiomeProfile.Named(generated.Biome)!.Chapter : chapter);
         var spec = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), chapter, new[] { "player_pfighter" },
