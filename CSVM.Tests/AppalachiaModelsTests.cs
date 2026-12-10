@@ -18,7 +18,11 @@ public class AppalachiaModelsTests
     {
         "company_house", "company_house_2", "company_house_3", "company_store", "church", "depot", "water_tower", "tipple", "headframe", "powerhouse",
         "hopper_loaded", "hopper_empty", "boxcar", "caboose", "locomotive", "flak_pit", "dump_stack", "dump_tarp", "dump_drums",
+        "flak_car", "quad_car",
     };
+
+    // The models carrying a gun: the biome battery and the train's two gun cars.
+    private static readonly string[] Gunned = { "flak_pit", "flak_car", "quad_car" };
 
     /// <summary>Every coal-town model is placeable from the set's folder, with hit points and effects. A company-house paint is the company house.</summary>
     [Fact]
@@ -83,47 +87,57 @@ public class AppalachiaModelsTests
         Assert.Null(GeneratedModels.SmokeOf("tipple"));
     }
 
-    /// <summary>The flak pit's file carries its traverse and gun meshes and marks the three rig points where
-    /// <see cref="GeneratedModels"/> builds the gunner's site. No model but it and the Plains battery has a rig.</summary>
+    /// <summary>Each gunned file carries its traverse and gun meshes and marks the three rig points where
+    /// <see cref="GeneratedModels"/> builds the gunner's site. No model but these and the Plains battery has a rig.</summary>
     [Fact]
-    public void TheBatteryMarksItsRigWhereTheDefinitionHoldsIt()
+    public void EachGunMarksItsRigWhereTheDefinitionHoldsIt()
     {
-        var (nodes, _) = Gltf(Path.Combine(GeneratedModels.AppalachiaFolder, "flak_pit.glb.bin"));
-        Assert.Contains("turret0", nodes);
-        Assert.Contains("gun0", nodes);
-        var rig = GeneratedModels.RigOf("flak_pit");
-        Assert.NotNull(rig);
-        byte[] bytes = File.ReadAllBytes(Path.Combine(GeneratedModels.AppalachiaFolder, "flak_pit.glb.bin"));
-        using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(bytes, 20, BitConverter.ToInt32(bytes, 12)));
-        foreach (var (name, want) in new[] { ("turret", rig.Yaw), ("gun", rig.Pitch), ("firepoint", rig.Muzzle) })
+        foreach (string model in Gunned)
         {
-            var node = doc.RootElement.GetProperty("nodes").EnumerateArray().Single(n => n.GetProperty("name").GetString() == name);
-            float[] at = node.GetProperty("translation").EnumerateArray().Select(v => v.GetSingle()).ToArray();
-            Assert.Equal(want.X, at[0], 3);
-            Assert.Equal(want.Y, at[1], 3);
-            Assert.Equal(want.Z, at[2], 3);
+            var (nodes, _) = Gltf(Path.Combine(GeneratedModels.AppalachiaFolder, model + ".glb.bin"));
+            Assert.Contains("turret0", nodes);
+            Assert.Contains("gun0", nodes);
+            var rig = GeneratedModels.RigOf(model);
+            Assert.NotNull(rig);
+            byte[] bytes = File.ReadAllBytes(Path.Combine(GeneratedModels.AppalachiaFolder, model + ".glb.bin"));
+            using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(bytes, 20, BitConverter.ToInt32(bytes, 12)));
+            foreach (var (name, want) in new[] { ("turret", rig.Yaw), ("gun", rig.Pitch), ("firepoint", rig.Muzzle) })
+            {
+                var node = doc.RootElement.GetProperty("nodes").EnumerateArray().Single(n => n.GetProperty("name").GetString() == name);
+                float[] at = node.GetProperty("translation").EnumerateArray().Select(v => v.GetSingle()).ToArray();
+                Assert.Equal(want.X, at[0], 3);
+                Assert.Equal(want.Y, at[1], 3);
+                Assert.Equal(want.Z, at[2], 3);
+            }
+            Assert.True(rig.Muzzle.Z < rig.Pitch.Z, $"{model}: the barrel lies along -Z at no elevation");
         }
-        Assert.True(rig.Muzzle.Z < rig.Pitch.Z, "the barrel lies along -Z at no elevation");
         Assert.Equal(30f, GeneratedModels.HealthOf("flak_pit"));
-        Assert.All(GeneratedModels.Names.Where(n => GeneratedModels.BaseOf(n) is not ("flak_pit" or "flak_battery")), n => Assert.Null(GeneratedModels.RigOf(n)));
+        Assert.All(GeneratedModels.Names.Where(n => !Gunned.Contains(GeneratedModels.BaseOf(n)) && GeneratedModels.BaseOf(n) != "flak_battery"),
+            n => Assert.Null(GeneratedModels.RigOf(n)));
     }
 
-    /// <summary>The chapter AA gunner binds the battery's site <c>aagun</c>. Exactly one standalone entry's NODES take
-    /// the name, each <c>*</c> one optional digit. Its PARTS are the site's <c>turret</c>, <c>gun</c> and <c>firepoint</c>.</summary>
+    /// <summary>Each gun's site binds one standalone ai.zrd entry, each <c>*</c> of its NODES one optional digit. The battery
+    /// and the flak car take the chapter AA gunner. The four-barrel car takes the original's train gunner, held at 20 to 80
+    /// degrees. Every entry's PARTS are the site's <c>turret</c>, <c>gun</c> and <c>firepoint</c>.</summary>
     [ExtractedDataFact]
-    public void TheChapterAaGunnerBindsTheBatterySite()
+    public void EachGunSiteBindsItsGunner()
     {
         var defs = TurretDefs.Load(TestZrdr.Root);
-        bool Takes(string pattern) => System.Text.RegularExpressions.Regex.IsMatch("aagun",
-            "^" + System.Text.RegularExpressions.Regex.Escape(pattern.Replace("*", "\u0001")).Replace("\u0001", "\\d?") + "$",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        var binding = defs.All.Where(d => d.NodePatterns.Any(p => p.Count == 1 && Takes(p[0]))).ToList();
-        var def = Assert.Single(binding);
-        Assert.Equal("MSG_TUR_AAA", def.Title);
-        Assert.Equal(("turret", "gun"), (def.YawNode, def.PitchNode));
-        Assert.Equal(new[] { "firepoint" }, def.Firepoints);
-        Assert.Null(def.YawMinDeg);
-        Assert.Null(def.PitchMinDeg);
+        foreach (var (model, title) in new[] { ("flak_pit", "MSG_TUR_AAA"), ("flak_car", "MSG_TUR_AAA"), ("quad_car", "MSG_TUR_TRAIN") })
+        {
+            string site = GeneratedModels.RigOf(model)!.Site;
+            bool Takes(string pattern) => System.Text.RegularExpressions.Regex.IsMatch(site,
+                "^" + System.Text.RegularExpressions.Regex.Escape(pattern.Replace("*", "\u0001")).Replace("\u0001", "\\d?") + "$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var def = Assert.Single(defs.All.Where(d => d.NodePatterns.Any(p => p.Count == 1 && Takes(p[0]))));
+            Assert.Equal(title, def.Title);
+            Assert.Equal(("turret", "gun"), (def.YawNode, def.PitchNode));
+            Assert.Equal(new[] { "firepoint" }, def.Firepoints);
+            Assert.Null(def.YawMinDeg);
+        }
+        var train = defs.All.Single(d => d.Title == "MSG_TUR_TRAIN");
+        Assert.Equal(20f, train.PitchMinDeg);
+        Assert.Equal(80f, train.PitchMaxDeg);
     }
 
     // A model's texture stem after ap_: the flak pit's file draws the textures it was baked with as flak_battery.

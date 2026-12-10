@@ -106,6 +106,11 @@ public sealed partial class GeneratedModels : Node
     // The biome flak pit's gunner rig (sortie.py's BATTERY_RIG): the traverse pivot, the trunnions and the muzzle.
     private static readonly Rig BatteryRig = new(new Vector3(0f, 0.9f, 0f), new Vector3(0f, 1.75f, 0f), new Vector3(0f, 1.75f, -4.05f));
 
+    // The train's gun cars' rigs (sortie.py's FLAK_CAR_RIG and QUAD_CAR_RIG). The four-barrel car's site binds the original's
+    // train gunner (ai.zrd MSG_TUR_TRAIN: NODES tcargun**, its slug gun held between 20 and 80 degrees of elevation).
+    private static readonly Rig FlakCarRig = new(new Vector3(0f, 2.65f, 0f), new Vector3(0f, 3.925f, 0f), new Vector3(0f, 3.925f, -6.075f));
+    private static readonly Rig QuadCarRig = new(new Vector3(1.2f, 3.15f, 0f), new Vector3(1.2f, 3.9f, 0f), new Vector3(1.2f, 3.9f, -2.5f), "tcargun");
+
     // Stacked timber and fences catch without a fireball and smoulder long.
     private static readonly ModelEffects Timber = Ours(Prop, GeneratedEffects.DebrisDust, GeneratedEffects.TimberFire, GeneratedEffects.TimberSmoke);
 
@@ -190,6 +195,9 @@ public sealed partial class GeneratedModels : Node
         ["dump_stack"] = new(10f, 20f, 12f, Ammo, true),
         ["dump_tarp"] = new(15f, 0f, 0f, Small, true),
         ["dump_drums"] = new(15f, 0f, 0f, Fuel, true),
+        // The train's gun cars (sortie.py) take a car's hit points; their ready rounds cook off.
+        ["flak_car"] = new(40f, 0f, 0f, Ammo, true, Gun: FlakCarRig),
+        ["quad_car"] = new(40f, 0f, 0f, Ammo, true, Gun: QuadCarRig),
         ["viaduct_bay"] = Landmark,
         ["viaduct_pier_4"] = Landmark,
         ["viaduct_pier_8"] = Landmark,
@@ -1087,7 +1095,7 @@ public sealed partial class GeneratedModels : Node
             return node.Index;
         }
 
-        // A biome battery's site the chapter AA gun's gunner binds (ai.zrd MSG_TUR_AAA: NODES aagun**, PARTS turret, gun, firepoint).
+        // A biome gun's site its gunner binds by the rig's site name (ai.zrd MSG_TUR_AAA's aagun**, MSG_TUR_TRAIN's tcargun**; PARTS turret, gun, firepoint).
         // The traverse draws turret0 at its pivot, the gun draws gun0 at the trunnions. It hangs under the healthy group, so the death swap takes the gunner down with it.
         private int GunSite(string file, Dictionary<string, List<Part>> parts, Rig rig)
         {
@@ -1102,7 +1110,7 @@ public sealed partial class GeneratedModels : Node
             int muzzle = At(Group("firepoint", true), rig.Muzzle - rig.Pitch);
             int gun = At(Group("gun", true, Drawn("gun", rig.Pitch), muzzle), rig.Pitch - rig.Yaw);
             int turret = At(Group("turret", true, Drawn("turret", rig.Yaw), gun), rig.Yaw);
-            return Group("aagun", true, turret);
+            return Group(rig.Site, true, turret);
         }
 
         // The Plains battery's node holding its traverse ring on its pivot, the gun on its trunnion and the muzzle, each
@@ -1203,8 +1211,9 @@ public sealed partial class GeneratedModels : Node
         Rig? Gun = null);
 
     /// <summary>A gun's pivots in the model's frame: the traverse ring's, the trunnion's and the muzzle's. The file's
-    /// <c>turret</c> and <c>gun</c> meshes hang on the first two, barrel along -Z.</summary>
-    internal sealed record Rig(Vector3 Yaw, Vector3 Pitch, Vector3 Muzzle);
+    /// <c>turret</c> and <c>gun</c> meshes hang on the first two, barrel along -Z. A biome gun's site takes <paramref name="Site"/>,
+    /// the name its ai.zrd gunner's NODES bind.</summary>
+    internal sealed record Rig(Vector3 Yaw, Vector3 Pitch, Vector3 Muzzle, string Site = "aagun");
 
     // One surface of a file node: its material stem, whether it is cut out, and its triangles.
     private sealed record Part(string Material, bool Cutout, Vector3[] Points, Vector3[] Normals, Vector2[] Uvs, int[] Triangles);

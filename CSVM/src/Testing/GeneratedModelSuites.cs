@@ -121,14 +121,14 @@ internal static class GeneratedModelSuites
         if (rig != null)
         {
             // The gunner's site under the healthy group, its three parts at the rig's points.
-            var site = healthy.FindChild("aagun", recursive: false, owned: false) as Node3D;
+            var site = healthy.FindChild(rig.Site, recursive: false, owned: false) as Node3D;
             var turret = site?.FindChild("turret", recursive: false, owned: false) as Node3D;
             var barrel = turret?.FindChild("gun", recursive: false, owned: false) as Node3D;
             var muzzle = barrel?.FindChild("firepoint", recursive: false, owned: false) as Node3D;
             ctx.Check(muzzle != null && turret!.Position.IsEqualApprox(rig.Yaw) && (turret.Position + barrel!.Position).IsEqualApprox(rig.Pitch)
                     && (turret.Position + barrel.Position + muzzle.Position).IsEqualApprox(rig.Muzzle)
                     && new[] { turret, barrel }.All(n => n.FindChild("pm_near", recursive: false, owned: false) is Node3D { Position: var p } && p.IsZeroApprox()),
-                $"{name} builds its gun site aagun > turret > gun > firepoint at the rig's points under {GeneratedModels.HealthyName}");
+                $"{name} builds its gun site {rig.Site} > turret > gun > firepoint at the rig's points under {GeneratedModels.HealthyName}");
         }
 
         var fx = GeneratedModels.EffectsOf(name);

@@ -33,11 +33,15 @@ internal sealed partial class Train : Node
     /// every car's pool carries in its owner tree.</summary>
     internal const string BiasPattern = HolderPrefix + "*";
 
-    /// <summary>The car of <see cref="Consist"/> whose roof carries a train attack's flak gun.</summary>
-    internal const string GunCar = "boxcar";
-
     /// <summary>TUNE. The cars a train runs, locomotive first: the coal train the rolling stock's renders stand.</summary>
     internal static readonly IReadOnlyList<string> Consist = new[] { "locomotive", "hopper_loaded", "hopper_loaded", "hopper_empty", "boxcar", "caboose" };
+
+    /// <summary>TUNE. A train attack's enemy train: the coal train with a four-barrel car behind the locomotive. The big flak car
+    /// runs ahead of the caboose.</summary>
+    internal static readonly IReadOnlyList<string> Armed = new[] { "locomotive", "quad_car", "hopper_loaded", "hopper_loaded", "hopper_empty", "boxcar", "flak_car", "caboose" };
+
+    /// <summary>The guns <see cref="Armed"/> carries, one to each gun car.</summary>
+    internal static readonly int ArmedGuns = Armed.Count(m => GeneratedModels.RigOf(m) != null);
 
     /// <summary>The top of the locomotive's stack in its own frame, its front along +X (appalachia.py, locomotive()).</summary>
     internal static readonly Vector3 StackTop = new(4.3f, 4.58f, 0f);

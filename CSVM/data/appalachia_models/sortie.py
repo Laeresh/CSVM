@@ -8,6 +8,11 @@ gun0 the cradle and barrel that elevate about the trunnions, the barrel along -Z
 empties turret, gun and firepoint mark the traverse pivot, the trunnions and the muzzle;
 GeneratedModels' rig holds the same points (BATTERY_RIG).
 
+The train's gun cars (#499) stand on appalachia.py's trucks and couplers, wheels on y = 0, the length along X:
+flak_car carries the battery's gun at FLAK_SCALE on an armoured flatcar, binding the same gunner; quad_car is an
+armoured wagon whose four-barrel mount binds the original's train gunner (MSG_TUR_TRAIN, NODES tcargun**). Each file
+carries turret0, gun0 and the three empties as the battery's does, at its rig (RIGS).
+
 The dump parts stand in for the Plains' set in SupplyDump's layout: dump_stack for crate_stack (the
 counted stack), dump_tarp for tent_wall and dump_drums for tent_bell. Each footprint is the part's it
 replaces, so the layout keeps its spacing.
@@ -45,17 +50,27 @@ MATS = F.MATS + [
     ("crate_olive", "distressed_painted_planks", 1.6, (1.0, 1.0, 1.0), (0.33, 0.34, 0.24), 0.85),
     ("brass", None, 1.0, (0.60, 0.45, 0.20), None, 0.0),
     ("stencil", None, 1.0, (0.80, 0.78, 0.70), None, 0.0),
+    # The gun cars' armour: weathered field grey over rust.
+    ("armour", "rusty_metal_sheet", 2.0, (1.0, 1.0, 1.0), (0.31, 0.32, 0.30), 0.9),
 ]
 M = {name: i for i, (name, *_) in enumerate(MATS)}
 CH = M["char"]
 K.configure([t for _, _, t, *_ in MATS], CH)
 BD, RO = M["burlap_dark"], M["rope"]
 BU, GO, CO, BR, TM, ST, SH, EA = M["burlap"], M["gun_olive"], M["crate_olive"], M["brass"], M["timber"], M["steel"], M["shade"], M["earth"]
-LU, CV = M["lumber"], M["canvas"]
+LU, CV, AR = M["lumber"], M["canvas"], M["armour"]
 
 # The gunner's binding: the traverse pivot, the trunnions and the muzzle in the battery's frame.
 # GeneratedModels' rig for flak_pit holds the same three points.
 BATTERY_RIG = {"turret": (0.0, 0.9, 0.0), "gun": (0.0, 1.75, 0.0), "firepoint": (0.0, 1.75, -4.05)}
+
+# The gun cars' rigs in each car's frame (wheels on y = 0, the length along X); GeneratedModels' rigs hold the same.
+# The flak car carries the battery's gun at FLAK_SCALE on its deck; the quad car's mount turns in its roof tub at QUAD_X.
+FLAK_SCALE, FLAK_DECK = 1.5, 1.3
+FLAK_CAR_RIG = {k: (x * FLAK_SCALE, y * FLAK_SCALE + FLAK_DECK, z * FLAK_SCALE) for k, (x, y, z) in BATTERY_RIG.items()}
+QUAD_ROOF, QUAD_X = 3.1, 1.2
+QUAD_CAR_RIG = {"turret": (QUAD_X, QUAD_ROOF + 0.05, 0.0), "gun": (QUAD_X, QUAD_ROOF + 0.8, 0.0), "firepoint": (QUAD_X, QUAD_ROOF + 0.8, -2.5)}
+RIGS = {"flak_pit": BATTERY_RIG, "flak_car": FLAK_CAR_RIG, "quad_car": QUAD_CAR_RIG}
 
 # The pit's sandbag ring: its inner radius, the courses and each bag's size; the entrance faces +Z.
 RING_IN, COURSE, BAG_L, BAG_W = 3.05, 0.175, 0.62, 0.42
@@ -477,6 +492,190 @@ def dump_drums():
     return md
 
 
+# ---- the train's gun cars (#499): a flatcar with the big flak gun, an armoured car with a four-barrel mount
+
+CAR_L, CAR_TRUCKS = 6.1, (-4.5, 4.5)
+
+
+def scaled(src, f, lift=0.0):
+    return moved(src, np.eye(3) * f, (0, lift, 0))
+
+
+def tube_z(m, x, y, r0, r1, d0, d1, k, n=8, cap=None):
+    """A tube along -Z from d0 to d1 metres ahead of (x, y, 0)."""
+    t = Mesh()
+    A.frustum(t, 0, 0, r0, r1, 0, d1 - d0, n, k, top=cap)
+    put(m, t, rot(rx=-90), (x, y, -d0))
+
+
+def flat_deck(m, hw, deck):
+    """A steel flatcar on two trucks: its plank deck at deck, the side and centre sills, both ends' gear and the brake."""
+    for x in CAR_TRUCKS:
+        A.truck(m, x)
+    box(m, -CAR_L, CAR_L, deck - 0.12, deck, -hw, hw, TM, bottom=True)
+    for s in (-1, 1):
+        a, b = sorted((s * (hw - 0.12), s * hw))
+        box(m, -CAR_L, CAR_L, deck - 0.5, deck - 0.12, a, b, A.TI, bottom=True)
+    box(m, -CAR_L, CAR_L, deck - 0.5, deck - 0.12, -0.25, 0.25, A.TI, bottom=True)
+    A.car_end_gear(m, CAR_L, 1.15, hw)
+    A.brake_gear(m, 1.15)
+
+
+def flak_car():
+    """A 40-foot steel flatcar made a flak wagon: armour drop-sides and ends round its plank deck, the battery's AA gun
+    at FLAK_SCALE on a cruciform base in the middle, ready-round lockers at both ends and a railing at the brake end.
+    It dies into a burnt car off its trucks, the gun and its mount thrown down beside it."""
+    rng = seeded("flak_car")
+    md = Model()
+    n = md.near
+    L, hw, D, S = CAR_L, 1.45, FLAK_DECK, FLAK_SCALE
+    wall = D + 1.0
+    ty, gy = FLAK_CAR_RIG["turret"][1], FLAK_CAR_RIG["gun"][1]
+    flat_deck(n, hw, D)
+    for s in (-1, 1):
+        a, b = sorted((s * (hw - 0.07), s * hw))
+        box(n, -L, L, D, wall, a, b, AR)
+        for x in np.linspace(-L + 0.4, L - 0.4, 9):
+            K.obox(n, (x, D, s * hw), (0, 0, s), -0.05, 0.05, 0, wall - D, 0, 0.05, AR)
+        a, b = sorted((s * (L - 0.07), s * L))
+        box(n, a, b, D, wall, -hw + 0.07, hw - 0.07, AR)
+    # The gun's cruciform base and pedestal.
+    box(n, -2.4, 2.4, D, D + 0.14, -0.16, 0.16, GO)
+    box(n, -0.16, 0.16, D, D + 0.14, -1.3, 1.3, GO)
+    A.frustum(n, 0, 0, 0.62 * S, 0.42 * S, D, ty - 0.15 * S, 8, GO)
+    A.frustum(n, 0, 0, 0.5 * S, 0.5 * S, ty - 0.15 * S, ty, 12, ST, top=ST)
+    # Ready rounds: a locker and a rack of rounds at each end, boxes stacked beside.
+    for s in (-1, 1):
+        x = s * (L - 1.1)
+        box(n, x - 0.45, x + 0.45, D, D + 0.85, -hw + 0.1, -hw + 0.75, AR)
+        for i in range(6):
+            shell(n, x - 0.4 + i * 0.16, D, 0.55)
+        ammo_box(n, (x, D, 0.95), 90 + rng.uniform(-6, 6))
+        ammo_box(n, (x + s * 0.6, D, 0.2), rng.uniform(-6, 6))
+    for z in np.linspace(-hw + 0.2, hw - 0.2, 4):
+        beam(n, (L - 0.2, wall, z), (L - 0.2, wall + 0.9, z), A.TI, 0.04)
+    beam(n, (L - 0.2, wall + 0.9, -hw + 0.2), (L - 0.2, wall + 0.9, hw - 0.2), A.TI, 0.04)
+    md.turret = scaled(gun_mount(), S, D)
+    md.gun = scaled(gun_barrel(), S, D)
+
+    f = md.far
+    A.stock_far(md, L, 1.15, wall, hw, AR, CAR_TRUCKS)
+    A.frustum(f, 0, 0, 0.6 * S, 0.45 * S, wall, gy, 6, GO, top=GO)
+    box(f, -0.14, 0.14, gy - 0.14, gy + 0.14, -5.2, 1.3, GO)
+    md.cols.append(col_box(-0.8, 0.8, D, ty + 0.1, -0.8, 0.8))
+
+    A.car_wreck(md, L, hw, 1.15, wall, AR, rng, trucks=CAR_TRUCKS, ribs=4)
+    W = md.wreck
+    put(W, A.lay(A.charred(scaled(gun_barrel(), S), rng, 0.45), rot(ry=70, rz=4), (0.5, 0, 3.6), sink=0.06))
+    put(W, A.lay(A.charred(scaled(gun_mount(), S), rng, 0.5), rot(rz=-75, ry=20), (-3.0, 0, 3.2)))
+    for i in range(6):
+        b = Mesh()
+        ammo_box(b, (0, 0, 0), 0, CH if rng.uniform() < 0.6 else CO)
+        put(W, A.lay(b, rot(rng.uniform(-30, 30), rng.uniform(0, 360), rng.uniform(-60, 60)), (rng.uniform(-5, 5), 0, rng.uniform(2.0, 4.5))))
+    return md
+
+
+def shield_plate(m, cx, a0, a1, r0, r1, y0, y1, k, t=0.05):
+    """One plate of an open tub's wall between angles a0 and a1, r0 at y0 leaning out to r1 at y1: both faces and the rim."""
+    c0, s0, c1, s1 = math.cos(a0), math.sin(a0), math.cos(a1), math.sin(a1)
+    mid = ((c0 + c1) / 2, 0.0, (s0 + s1) / 2)
+    for r_lo, r_hi, out in ((r0, r1, mid), (r0 - t, r1 - t, tuple(-v for v in mid))):
+        poly(m, [(cx + r_lo * c0, y0, r_lo * s0), (cx + r_lo * c1, y0, r_lo * s1), (cx + r_hi * c1, y1, r_hi * s1), (cx + r_hi * c0, y1, r_hi * s0)], k, out)
+    poly(m, [(cx + r1 * c0, y1, r1 * s0), (cx + r1 * c1, y1, r1 * s1), (cx + (r1 - t) * c1, y1, (r1 - t) * s1), (cx + (r1 - t) * c0, y1, (r1 - t) * s0)], k, UP)
+
+
+def quad_mount():
+    """The four-barrel mount's traverse (turret0): its turntable, the eight-sided shield turning with it and open at the
+    back for the crew, the side brackets carrying the trunnions, the layer's seat and the sight post."""
+    t = Mesh()
+    cx, ty, _ = QUAD_CAR_RIG["turret"]
+    py = QUAD_CAR_RIG["gun"][1]
+    A.frustum(t, cx, 0, 1.15, 1.15, ty, ty + 0.08, 12, ST, top=ST)
+    for i in range(8):
+        a0, a1 = math.radians(22.5 + 45 * i), math.radians(67.5 + 45 * i)
+        if abs(math.degrees((a0 + a1) / 2) - 90) < 1:
+            continue
+        shield_plate(t, cx, a0, a1, 1.25, 1.35, ty, ty + 0.85, AR)
+    for s in (-1, 1):
+        box(t, cx + s * 0.45 - 0.04, cx + s * 0.45 + 0.04, ty + 0.08, py + 0.12, -0.35, 0.35, GO)
+        cap = Mesh()
+        A.frustum(cap, 0, 0, 0.09, 0.09, 0, 0.08, 8, GO, top=GO)
+        put(t, cap, rot(rz=-90 * s), (cx + s * 0.49, py, 0))
+    beam(t, (cx + 0.15, ty + 0.08, 0.5), (cx + 0.15, ty + 0.5, 0.7), GO, 0.06)
+    box(t, cx - 0.05, cx + 0.35, ty + 0.5, ty + 0.56, 0.55, 0.85, GO)
+    box(t, cx - 0.05, cx + 0.35, ty + 0.56, ty + 0.9, 0.82, 0.86, GO)
+    return t
+
+
+def quad_guns():
+    """The four automatic cannon on their cradle (gun0): two receivers each side of the trunnions, their barrels along
+    -Z with flash hiders, the side magazines and the ring sight over the cradle."""
+    g = Mesh()
+    cx, py, mz = QUAD_X, QUAD_CAR_RIG["gun"][1], -QUAD_CAR_RIG["firepoint"][2]
+    box(g, cx - 0.4, cx + 0.4, py - 0.1, py + 0.1, -0.3, 0.45, GO, bottom=True)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = cx + sx * 0.2, py + sy * 0.16
+            box(g, x - 0.07, x + 0.07, y - 0.07, y + 0.07, -0.5, 0.55, GO, bottom=True)
+            tube_z(g, x, y, 0.032, 0.032, 0.5, mz - 0.18, ST)
+            tube_z(g, x, y, 0.05, 0.045, mz - 0.18, mz, ST, cap=SH)
+            box(g, x + sx * 0.07, x + sx * 0.2, y - 0.05, y + 0.13, -0.3, 0.1, ST)
+    beam(g, (cx, py + 0.1, -0.2), (cx, py + 0.42, -0.2), ST, 0.03)
+    ring = Mesh()
+    K.spoked(ring, (0, 0, 0), 0.16, ST, n=12, spokes=4, t=0.015)
+    put(g, ring, None, (cx, py + 0.52, -0.2))
+    return g
+
+
+def quad_car():
+    """An armoured flak wagon 12.2 m over its end sills: a hull of riveted plate with sloped ends, its skirts hiding the
+    trucks, side doors and vision slits, an open eight-sided tub on the roof carrying the four-barrel mount and a
+    commander's cupola at the other end. It dies into its burnt hull off its trucks, the mount thrown down beside it."""
+    rng = seeded("quad_car")
+    md = Model()
+    n = md.near
+    L, hw, y0, R = CAR_L, 1.5, 0.62, QUAD_ROOF
+    prof = [(-L, y0), (L, y0), (L, 2.3), (L - 1.1, R), (-L + 1.1, R), (-L, 2.3)]
+    for x in CAR_TRUCKS:
+        A.truck(n, x)
+    K.prism(n, prof, -hw, hw, AR, AR, bottom=True)
+    A.car_end_gear(n, L, 1.15, hw, brake=False)
+    for s in (-1, 1):
+        # The plate seams, the door with its hinges, the vision slits.
+        for y in (y0 + 0.05, 1.5, 2.25):
+            K.obox(n, (0, y, s * hw), (0, 0, s), -L + 0.05, L - 0.05, 0, 0.06, 0, 0.025, AR)
+        K.obox(n, (-1.4, y0 + 0.25, s * hw), (0, 0, s), -0.45, 0.45, 0, 1.75, 0, 0.04, AR)
+        for y in (y0 + 0.6, y0 + 1.6):
+            K.obox(n, (-1.4 + 0.5 * s, y, s * hw), (0, 0, s), -0.08, 0.08, 0, 0.12, 0, 0.06, A.TI)
+        for x in (-4.3, 1.2, 3.8):
+            K.patch(n, SH, (x, 2.0, s * hw), (0, 0, s), 0.4, 0.06, lift=0.01)
+            K.obox(n, (x, 2.06, s * hw), (0, 0, s), -0.3, 0.3, 0, 0.04, 0, 0.08, AR)
+    # The tub's collar on the roof and the commander's cupola with its hatch.
+    A.frustum(n, QUAD_X, 0, 1.4, 1.4, R, R + 0.05, 8, AR, top=AR, phase=22.5)
+    A.frustum(n, -3.4, 0, 0.55, 0.5, R, R + 0.55, 8, AR, top=AR, phase=22.5)
+    A.frustum(n, -3.4, 0, 0.36, 0.36, R + 0.55, R + 0.62, 10, AR, top=AR)
+    md.turret = quad_mount()
+    md.gun = quad_guns()
+
+    f = md.far
+    K.prism(f, prof, -hw, hw, AR, AR)
+    for x in CAR_TRUCKS:
+        box(f, x - 1.2, x + 1.2, 0, y0, -0.95, 0.95, A.TI, top=False)
+    A.frustum(f, QUAD_X, 0, 1.3, 1.35, R, R + 0.85, 8, AR, top=SH, phase=22.5)
+    A.frustum(f, -3.4, 0, 0.55, 0.5, R, R + 0.55, 6, AR, top=AR)
+    md.cols += [col_box(-L - 0.5, L + 0.5, 0, R, -hw, hw), col_box(QUAD_X - 1.4, QUAD_X + 1.4, R, R + 0.9, -1.4, 1.4)]
+
+    def fallen_roof(h, x0, x1, y):
+        p = [(x0 + 0.2, y - 1.1, -hw + 0.15), (x1 - 0.2, y - 0.5, -hw + 0.15), (x1 - 0.2, y - 0.3, hw - 0.15), (x0 + 0.2, y - 1.4, hw - 0.15)]
+        poly(h, p, AR, (0, 1, 0))
+        poly(h, p, CH, (0, -1, 0))
+    A.car_wreck(md, L, hw, y0, R, AR, rng, roof=fallen_roof, trucks=CAR_TRUCKS)
+    gun = quad_mount()
+    put(gun, quad_guns())
+    put(md.wreck, A.lay(A.charred(gun, rng, 0.5), rot(rz=-70, ry=35), (0.5, 0, 3.4)))
+    return md
+
+
 # ---- the table: (file, builder, label, standing atlas size, wreck atlas size)
 
 MODELS = [
@@ -485,6 +684,8 @@ MODELS = [
     ("dump_stack", dump_stack, "Supply dump: stacked boxes on pallets", 512, 256),
     ("dump_tarp", dump_tarp, "Supply dump: tarpaulin shelter", 512, 256),
     ("dump_drums", dump_drums, "Supply dump: fuel drums", 512, 256),
+    ("flak_car", flak_car, "Gun car: flatcar with the big flak gun", 1024, 512),
+    ("quad_car", quad_car, "Gun car: armoured wagon with a four-barrel mount", 1024, 512),
 ]
 
 
@@ -525,6 +726,7 @@ def main():
     mats = [B.material(p) for p in photos(folder)]
     col_mat = bpy.data.materials.new("collision")
     B.setup(ao_distance=3.5)
+    built = {}
     for name, build, label, near_size, wreck_size in MODELS:
         if args.only and name not in args.only:
             continue
@@ -542,9 +744,9 @@ def main():
         B.bake("ap_" + name, [pick["near0"] + moving, pick["far"]], near_size, args.out, everything, A.look, shrink=pick["far"])
         B.bake("ap_" + name + "_wreck", [pick["wreck_near0"] + pick["debris"], pick["wreck_far"]], wreck_size,
                args.out, everything, A.look, normal=False, shrink=pick["wreck_far"])
-        if name == "flak_pit":
+        if name in RIGS:
             # The gunner's three points: empties, (x, -z, y) in Blender's frame.
-            for mark_name, (x, y, z) in BATTERY_RIG.items():
+            for mark_name, (x, y, z) in RIGS[name].items():
                 mark = bpy.data.objects.new(mark_name, None)
                 mark.location = (x, -z, y)
                 bpy.context.scene.collection.objects.link(mark)
@@ -561,6 +763,27 @@ def main():
                   sum(d.triangles() for d in md.debris), len(md.wreck_cols), path, os.path.getsize(path)))
         for o in objs:
             o.name = name + "|" + role[o]
+        built[name] = objs
+    if args.render:
+        render(built, os.path.join(args.render, "sortie"))
+
+
+def render(built, out):
+    """Each model's cells on the coal-town sheet's ground and light: standing with its gun from both sides, far and wreck."""
+    import appalachia_render as R
+    os.makedirs(out, exist_ok=True)
+    scene, cam = R._setup()
+    everything = [o for objs in built.values() for o in objs]
+    for name, objs in built.items():
+        near = [o for o in objs if R._role(o) in ("near0", "turret0", "gun0")]
+        wreck = [o for o in objs if R._role(o) == "wreck_near0" or R._role(o).startswith("debris")]
+        frame = R._bounds(near + wreck)
+        for side, az in (("intact", 35), ("intact_back", 215)):
+            R._aim(cam, frame, az, 20, fill=0.8)
+            R._shot(scene, os.path.join(out, "%s__%s.png" % (name, side)), everything, near)
+        R._aim(cam, frame, 35, 20, fill=0.8)
+        R._shot(scene, os.path.join(out, name + "__far.png"), everything, [o for o in objs if R._role(o) == "far"])
+        R._shot(scene, os.path.join(out, name + "__wreck.png"), everything, wreck)
 
 
 if __name__ == "__main__":
