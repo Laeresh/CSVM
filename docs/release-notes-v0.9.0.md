@@ -248,7 +248,7 @@ repository's `SECURITY.md` rather than an issue.
 ### Thanks
 
 - Thanks to **@SVMungMan** for the T.16000M and TWCS Throttle report and its logs (#437).
-- Thanks to **groundzero0** on Discord for testing the Japanese edition and reporting its line breaks, untranslated labels, text size and scrapbook frame rate.
+- Thanks to **groundzero0** on Discord for testing the Japanese edition and reporting its line breaks, untranslated labels and text size.
 
 ### AI assistance disclosure
 
