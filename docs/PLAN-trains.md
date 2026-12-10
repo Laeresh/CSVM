@@ -46,6 +46,7 @@ smoke and gun cars are #499's; this plan moves each car as one body.
 | 8 | An open-route viaduct whose bend no relay can straighten? | **The line is not laid there** and the route is planned again; a world whose every course needs such a span has no rail. |
 | 9 | A tunnel stretch with no hill, or one too narrow for a full bore? | **Plain track** where the ground is flat or the stretch reaches the border block; **a short tunnel** where a hill stands inside the inner square. |
 | 10 | Does the attack job's escort follow the train? | **Orbits the train: its circle moves with the locomotive.** |
+| 11 | Does the attack job's escort wait at the train until the gang comes near? | **No: it starts awake** and engages at once, as a zeppelin assault's escort does; it circles the train while it has no one to fight. |
 
 ## Ground rules
 
