@@ -25,6 +25,26 @@ public class CourseDraftTests
     }
 
     [Fact]
+    public void LapsMakeTheDraftALapRaceAndOneMakesItATimeTrialAgain()
+    {
+        var draft = Draft();
+        int changes = 0;
+        draft.Changed += () => changes++;
+
+        Assert.True(draft.SetLaps(3));
+        Assert.Equal(3, draft.Course.Laps);
+        Assert.Contains("\"laps\": 3", draft.Course.ToJson(), System.StringComparison.Ordinal);
+        Assert.False(draft.SetLaps(0));
+        Assert.False(draft.SetLaps(Course.MostLaps + 1));
+        Assert.Equal(3, draft.Course.Laps);
+        Assert.Equal(1, changes);
+
+        // ABLE-TO-FAIL CONTROL: one lap is a time trial again, its file naming no laps.
+        Assert.True(draft.SetLaps(1));
+        Assert.DoesNotContain("laps", draft.Course.ToJson(), System.StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PlanesAreRefusedOneAtATimeTheLastOneStaysAndAdmittingAllDropsTheList()
     {
         var draft = Draft();

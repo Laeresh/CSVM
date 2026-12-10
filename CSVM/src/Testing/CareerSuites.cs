@@ -1569,11 +1569,11 @@ internal static class CareerSuites
     }
 
     [Suite("career-train-attack",
-        "a train attack over the Appalachia world 1 (contract seed 1): the enemy train of six cars stands at the start of its run on the "
+        "a train attack over the Appalachia world 1 (contract seed 1): the armed train stands at the start of its run on the "
         + "enemy team, every car's pool in the AI's structure list and the captain's rounds passing on it, an assault's escort floor in the "
-        + "air and a flak gun of the biome's battery awake on its boxcar's roof. The train runs at its speed with the gun riding it, a minute on its "
-        + "escort still circles the locomotive, and the "
-        + "gun fires at the captain flown past. The locomotive destroyed stops every car and wins it. A second flight's train arriving at "
+        + "air and each gun car's gun awake. The train runs at its speed with the guns riding it, a minute on its "
+        + "escort still circles the locomotive, and both "
+        + "guns fire at the captain flown past. The locomotive destroyed stops every car and wins it. A second flight's train arriving at "
         + "the end of its run loses it unpaid. The train with its escort and flak, and stopped, are photographed for the user")]
     internal static void CareerTrainAttack(TestContext ctx)
     {
@@ -6105,7 +6105,7 @@ internal static class CareerSuites
 
         var listed = new AimCandidateSet();
         listed.AddMissionStructures(world.Destructibles);
-        ctx.Check(train.Cars.Count == Train.Consist.Count && !train.Arrived && !train.Stopped
+        ctx.Check(train.Cars.Count == Train.Armed.Count && !train.Arrived && !train.Stopped
                 && train.Cars.All(c => c.Pool.Team == InstantActionRuntime.EnemyTeam && listed.Structures.Any(s => s.Source == c.Pool)),
             $"the train's {train.Cars.Count} cars stand on the enemy team {InstantActionRuntime.EnemyTeam}, each in the AI's structure list, head at {train.Head:0} m");
 
@@ -6115,14 +6115,14 @@ internal static class CareerSuites
         ctx.Check(gun != null && train.Cars.All(c => gate?.Invoke(c.Pool.DamageNode, gun, captain.Team) ?? true),
             $"the captain's team {captain.Team} {gun?.Id} pass on all {train.Cars.Count} of the train's pools (gate {(gate == null ? "none" : "installed")})");
 
-        var car = train.Cars.First(c => c.Model == Train.GunCar);
-        var battery = career.Site.Targets.FirstOrDefault(t => t.Prefab == MissionGenerator.FlakPrefab && car.Root.IsAncestorOf(t.Copy));
-        ctx.Check(battery is { Guns.Count: > 0 } && battery.Guns.All(g => g.Activated && g.Alive && g.Team == InstantActionRuntime.EnemyTeam),
-            $"a flak gun rides the {car.Root.Name}: {battery?.Copy.Name}, {battery?.Guns.Count ?? 0} gun(s) {string.Join("/", battery?.Guns.Select(g => $"{(g.Activated ? "awake" : "asleep")} team {g.Team}") ?? Array.Empty<string>())}");
-        return battery is { Guns.Count: > 0 } ? (train, battery) : null;
+        var gunned = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab && train.Cars.Any(c => c.Root == t.Copy && c.Pool == t.Pool)).ToList();
+        ctx.Check(gunned.Count == Train.ArmedGuns && gunned.All(t => t.Guns.Count == 1 && t.Guns.All(g => g.Activated && g.Alive && g.Team == InstantActionRuntime.EnemyTeam)),
+            $"each gun car carries its gun: {string.Join(", ", gunned.Select(t => $"{t.Copy.Name} {string.Join("/", t.Guns.Select(g => $"{g.Def.Title} {(g.Activated ? "awake" : "asleep")} team {g.Team}"))}"))}");
+        var battery = gunned.FirstOrDefault(t => t.Copy.Name.ToString().Contains("flak_car", StringComparison.Ordinal));
+        return battery is { Guns.Count: > 0 } && gunned.Count == Train.ArmedGuns ? (train, battery) : null;
     }
 
-    // The train runs at its speed with its gun riding the boxcar, and the gun fires at the captain flown past it. The locomotive
+    // The train runs at its speed with its gun cars, and both guns fire at the captain flown past them. The locomotive
     // destroyed stops every car and wins it. The train under its escort and flak, and stopped, are photographed for the user.
     private static void StopTheTrain(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
@@ -6134,6 +6134,10 @@ internal static class CareerSuites
         PastTheLaunch(session);
         var gun = battery.Guns[0];
         var (head, at) = (train.Head, gun.WorldPosition);
+        var engine = train.Cars[0].Root;
+        Node3D Part(Node3D car, string name) => (Node3D)car.FindChild(name, recursive: true, owned: false);
+        var (axle, rods, truck) = (Part(engine, "axle0"), Part(engine, "rods1"), Part(train.Cars[1].Root, "truck0"));
+        var (axleWas, rodsWas) = (axle.Transform, rods.Position);
         for (int i = 0; i < 120; i++)
         {
             train.Step(GameClock.FixedDt);
@@ -6141,6 +6145,9 @@ internal static class CareerSuites
         }
 
         float ran = Math.Abs(train.Head - head), expected = Train.Speed * 120 * GameClock.FixedDt;
+        float turned = Mathf.AngleDifference(axleWas.Basis.GetEuler().Z, axle.Transform.Basis.GetEuler().Z), want = Mathf.AngleDifference(0f, -ran / axle.Position.Y);
+        ctx.Check(Mathf.Abs(turned - want) < 0.01f && rods.Position.DistanceTo(rodsWas) > 0.01f,
+            $"the drivers turn {turned:0.000} rad over {ran:0.0} m ({want:0.000} expected), the coupling rod moved {rods.Position.DistanceTo(rodsWas):0.000} m");
         ctx.Check(Math.Abs(ran - expected) < 0.5f && Math.Abs(gun.WorldPosition.DistanceTo(at) - ran) < 2f && Math.Abs(gun.PlatformVelocity.Length() - Train.Speed) < 1.5f,
             $"the train runs {ran:0.0} m in 120 steps ({expected:0.0} expected), its gun {gun.WorldPosition.DistanceTo(at):0.0} m with it at {gun.PlatformVelocity.Length():0.0} m/s");
 
@@ -6151,10 +6158,12 @@ internal static class CareerSuites
         var pilots = career.Opposition.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft.Pilot).OfType<AiPilot>().ToList();
         pilots.ForEach(p => p.Tether = (start, 0f));
         var track = new List<string>();
+        float swivel = 0f;
         for (int i = 0; i < 3600; i++)
         {
             train.Step(GameClock.FixedDt);
             StepLive(session);
+            swivel = Math.Max(swivel, Mathf.Abs(truck.Transform.Basis.GetEuler().Y));
             if (i % 600 == 599)
             {
                 var now = train.Cars[0].Root.GlobalPosition;
@@ -6163,6 +6172,7 @@ internal static class CareerSuites
         }
 
         ctx.Note($"escort to locomotive over the minute: {string.Join(", ", track)}");
+        ctx.Check(swivel > 0.002f, $"the car behind the locomotive turns its front truck up to {Mathf.RadToDeg(swivel):0.00} degrees on the minute's curves");
         TrainMarked(ctx, session, captain, train, "Destroy");
 
         pilots.ForEach(p => p.Tether = null);
@@ -6175,13 +6185,15 @@ internal static class CareerSuites
         var mount = battery.Copy.GlobalPosition;
         var from = mount + new Vector3(0f, 150f, 350f);
         captain.WarpTo(from, MissionGenerator.HeadingTo(from, mount), 60f);
-        for (int i = 0; i < 600 && gun.ShotsFired == 0; i++)
+        var all = career.Site.Targets.Where(t => train.Cars.Any(c => c.Root == t.Copy)).SelectMany(t => t.Guns).ToList();
+        for (int i = 0; i < 600 && all.Any(g => g.ShotsFired == 0); i++)
         {
             train.Step(GameClock.FixedDt);
             session._Process(GameClock.FixedDt);
         }
 
-        ctx.Check(gun.ShotsFired > 0, $"the train's flak gun fires {gun.ShotsFired} round(s) of {gun.Weapon.Id} at the captain flown past it (gate {gun.Gate})");
+        ctx.Check(all.Count == Train.ArmedGuns && all.All(g => g.ShotsFired > 0),
+            $"the train's guns fire at the captain flown past them: {string.Join(", ", all.Select(g => $"{g.Def.Title} {g.ShotsFired} round(s) of {g.Weapon.Id} (gate {g.Gate})"))}");
         for (int i = 0; i < 6; i++)
         {
             train.Step(GameClock.FixedDt);
@@ -6190,10 +6202,26 @@ internal static class CareerSuites
 
         PhotographEnemyTrain(ctx, session, career, train, "flak", "the enemy train with an escort over it and its flak firing");
 
+        // A gun car killed on the moving train takes its gun down with it and stands as its wreck.
+        var quad = train.Cars.First(c => c.Model == "quad_car");
+        var quadGuns = career.Site.Targets.Where(t => t.Copy == quad.Root).SelectMany(t => t.Guns).ToList();
+        world.DamageAt(quad.Pool.Anchor, quad.Pool.MaxHealth * 10f, captain.PlayerIndex);
+        for (int i = 0; i < 6; i++)
+        {
+            train.Step(GameClock.FixedDt);
+            session._Process(GameClock.FixedDt);
+        }
+
+        var wreck = quad.Root.FindChild(GeneratedModels.DestroyedName, recursive: true, owned: false) as Node3D;
+        ctx.Check(quad.Pool.Status == DestructibleRegistry.State.Destroyed && quadGuns.Count == 1 && quadGuns.All(g => !g.Alive) && wreck is { Visible: true },
+            $"the killed {quad.Root.Name} takes its {quadGuns.Count} gun down (alive {string.Join("/", quadGuns.Select(g => g.Alive))}) and shows its wreck ({wreck?.Visible})");
+
         world.DamageAt(train.Cars[0].Pool.Anchor, train.Cars[0].Pool.MaxHealth * 10f, captain.PlayerIndex);
         train.Step(GameClock.FixedDt);
         float stoppedAt = train.Head;
+        var (axleStopped, truckStopped) = (axle.Transform, truck.Transform);
         train.Step(1f);
+        ctx.Check(axle.Transform == axleStopped && truck.Transform == truckStopped, $"the stopped train's drivers and trucks stand still");
         ctx.Check(train.Stopped && train.Head == stoppedAt && train.Cars.All(c => c.Pool.Velocity == Vector3.Zero),
             $"the dead locomotive stops every car at {train.Head:0} m (stopped {train.Stopped})");
         career.Step(GameClock.FixedDt);
@@ -6229,11 +6257,11 @@ internal static class CareerSuites
             $"the train arriving at {train.Head:0} m loses the train attack unpaid ({career.Ending}): {HudLines(captain)}");
     }
 
-    // The enemy train's boxcar from its flank, an escort held over it, for the user.
+    // The enemy train's flak car from its flank, an escort held over it, for the user.
     private static void PhotographEnemyTrain(TestContext ctx, GameSession session, CareerDirector career, Train train, string name, string caption)
     {
         var escort = career.Opposition.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
-        var car = train.Cars.First(c => c.Model == Train.GunCar).Root;
+        var car = train.Cars.First(c => c.Model == "flak_car").Root;
         var at = car.GlobalPosition;
         var ahead = car.GlobalTransform.Basis.X.Normalized();
         var side = ahead.Cross(Vector3.Up).Normalized();

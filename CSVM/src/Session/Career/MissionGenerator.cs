@@ -1108,7 +1108,7 @@ public static class MissionGenerator
         return Raid(contract, spot, wingmen, tunes, draw) with { Train = run, Objectives = new[] { new MissionObjective(ObjectiveKind.TrainSafe, true) } };
     }
 
-    // An assault's escort ring and reserve on the enemy train's start, the flak gun riding it bought as a strike's battery. Its stop is
+    // An assault's escort ring and reserve on the enemy train's start, each of its gun cars bought as a strike's battery. Its stop is
     // the one primary. Null where the world's rail gives no run.
     private static MissionSpec? TrainAttack(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
     {
@@ -1118,7 +1118,7 @@ public static class MissionGenerator
         }
 
         var centre = run.Start with { Y = Mathf.Max(run.Start.Y, tunes.MinStartAltitude) };
-        return Escorted(contract, centre, tunes.FlakBatteryValue, wingmen, tunes, draw, new MissionObjective(ObjectiveKind.StopTrain, true)) with { Train = run };
+        return Escorted(contract, centre, tunes.FlakBatteryValue * Train.ArmedGuns, wingmen, tunes, draw, new MissionObjective(ObjectiveKind.StopTrain, true)) with { Train = run };
     }
 
     // Wanted checkpoints on the world's landmarks and settlements, else on its ground candidates. The flight starts StartDistance off

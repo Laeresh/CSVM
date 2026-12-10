@@ -441,10 +441,9 @@ internal static class StuntRaceBotSuites
         + "Skips with CSVM_RACE_COURSE unset")]
     internal static void FieldStandings(TestContext ctx)
     {
-        // CSVM_RACE_COURSE names <chapter>/<course>; CSVM_RACE_LAPS a lap count, each run then a race's whole.
+        // CSVM_RACE_COURSE names <chapter>/<course>, whose laps make each run a race's whole.
         string[] named = Researched().Split('/');
         string chapter = named[0];
-        int laps = int.TryParse(System.Environment.GetEnvironmentVariable("CSVM_RACE_LAPS"), out int l) ? l : 1;
         Course(ctx, Mech3.GeneratedWorld.ParseCourseFolder(chapter) is { } generated ? Mech3.BiomeProfile.Named(generated.Biome)!.Chapter : chapter);
         string[] planes = ["player_fury", "player_peacemaker", "player_warhawk", "player_brigand", "player_bhawk", "player_pfighter"];
         if (System.Environment.GetEnvironmentVariable("CSVM_RACE_PLANE") is { Length: > 0 } one)
@@ -472,14 +471,6 @@ internal static class StuntRaceBotSuites
                 }
 
                 var seats = session.SeatRigs.Select(r => r.Controller).ToArray();
-                foreach (var seat in seats)
-                {
-                    if (seat?.Modes.Stunt is { } lapped)
-                    {
-                        lapped.Laps = laps;
-                    }
-                }
-
                 var times = Enumerable.Range(0, seats.Length).Select(_ => new List<float>()).ToArray();
                 var done = new bool[seats.Length];
                 int limit = Steps(window);
