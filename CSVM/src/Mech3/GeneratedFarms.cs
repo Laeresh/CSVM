@@ -833,6 +833,9 @@ public static class GeneratedFarms
     /// ground's colour is multiplied by <see cref="Tone"/>, and its picture's rows run along <see cref="Rows"/>.</summary>
     public sealed record Plot(Vector2[] Corners, Crop Crop, Color Tone, Vector2 Rows)
     {
+        // Each side's unit direction, which Inside reads for every sample.
+        private readonly Vector2[] _sides = Enumerable.Range(0, Corners.Length).Select(k => (Corners[(k + 1) % Corners.Length] - Corners[k]).Normalized()).ToArray();
+
         /// <summary>Per side, whether the meadow lies past it rather than another plot; null on a plot that is no field.</summary>
         public bool[]? Open { get; init; }
 
@@ -870,9 +873,7 @@ public static class GeneratedFarms
         /// <summary>How far inside side <paramref name="k"/> a world point lies, metres: 0 on it, negative outside.</summary>
         public float Inside(int k, float x, float z)
         {
-            var a = Corners[k];
-            var d = (Corners[(k + 1) % Corners.Length] - a).Normalized();
-            return d.Cross(new Vector2(x, z) - a);
+            return _sides[k].Cross(new Vector2(x, z) - Corners[k]);
         }
 
         /// <summary>How far inside the outline a world point lies, its nearest side's <see cref="Inside"/>: negative outside.</summary>

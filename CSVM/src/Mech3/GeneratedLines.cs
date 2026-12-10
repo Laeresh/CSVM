@@ -45,11 +45,12 @@ public sealed class GeneratedLines
     private readonly List<GapPlan> _gapPlans = new();
     private readonly Dictionary<(int, int), List<(int Line, int Segment)>> _cells = new();
     private readonly List<Lake> _lakes = new();
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int), (float Edge, float Faded)> _clearance = new();
+    private readonly SquareCache<(float Edge, float Faded)> _clearance;
 
     private GeneratedLines(GeneratedWorld.Grid grid, ParallelRidges? ridges, BiomeProfile.LineTune tune, IReadOnlyList<Rect2> held)
     {
         _grid = grid;
+        _clearance = new SquareCache<(float Edge, float Faded)>(grid, ClearMetres, Clearance);
         _field = ridges;
         _t = tune;
         _held = held;
@@ -558,7 +559,7 @@ public sealed class GeneratedLines
     {
         var q = Fold(x, z);
         var square = ((int)MathF.Floor(q.X / ClearMetres), (int)MathF.Floor(q.Y / ClearMetres));
-        var (edge, faded) = _clearance.GetOrAdd(square, Clearance);
+        var (edge, faded) = _clearance[square];
         bool line = (edge < margin || faded <= 0f) && NearestIndexed(x, z, Reach) is { } n && (n.Distance <= (0.5f * n.Point.Width) + Fade(n) || n.Distance - (0.5f * n.Point.Width) < margin);
         return line || LakeAt(x, z) != null || (Rail?.OnBed(x, z) ?? false);
     }
@@ -1359,4 +1360,35 @@ public sealed class GeneratedLines
 
     // A course before its water is laid.
     private sealed record Course(LineKind Kind, List<Vector2> Points, List<float> Widths, List<float> Floors, List<bool> Gaps, int Into);
+
+    /// <summary>A memo of one value per <c>square</c>-metre square over a grid, filled on first read. A square off the grid
+    /// is computed each time. Lock-free: racing readers compute the same value, and either write stands.</summary>
+    internal sealed class SquareCache<T>
+    {
+        private readonly System.Runtime.CompilerServices.StrongBox<T>?[] _cells;
+        private readonly int _x0, _z0, _side;
+        private readonly Func<(int X, int Z), T> _fill;
+
+        public SquareCache(GeneratedWorld.Grid grid, float square, Func<(int X, int Z), T> fill)
+        {
+            _x0 = (int)MathF.Floor((grid.Centre.X - grid.HalfExtent) / square) - 1;
+            _z0 = (int)MathF.Floor((grid.Centre.Y - grid.HalfExtent) / square) - 1;
+            _side = (int)MathF.Ceiling(2f * grid.HalfExtent / square) + 3;
+            _cells = new System.Runtime.CompilerServices.StrongBox<T>?[_side * _side];
+            _fill = fill;
+        }
+
+        public T this[(int X, int Z) square]
+        {
+            get
+            {
+                int i = square.X - _x0, j = square.Z - _z0;
+                if ((uint)i >= (uint)_side || (uint)j >= (uint)_side)
+                    return _fill(square);
+                return (_cells[(j * _side) + i] ??= new System.Runtime.CompilerServices.StrongBox<T>(_fill(square))).Value!;
+            }
+        }
+
+        public void Clear() => Array.Clear(_cells);
+    }
 }
