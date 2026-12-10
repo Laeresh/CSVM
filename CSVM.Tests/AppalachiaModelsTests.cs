@@ -134,6 +134,8 @@ public class AppalachiaModelsTests
             Assert.Equal(("turret", "gun"), (def.YawNode, def.PitchNode));
             Assert.Equal(new[] { "firepoint" }, def.Firepoints);
             Assert.Null(def.YawMinDeg);
+            if (title == "MSG_TUR_AAA")
+                Assert.Null(def.PitchMinDeg);
         }
         var train = defs.All.Single(d => d.Title == "MSG_TUR_TRAIN");
         Assert.Equal(20f, train.PitchMinDeg);

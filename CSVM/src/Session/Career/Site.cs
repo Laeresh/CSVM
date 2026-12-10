@@ -1003,7 +1003,7 @@ internal sealed class Site
         || ClientTrain?.Cars.Any(c => c.Root == inst.Anchor || c.Root.IsAncestorOf(inst.Anchor)) == true;
 
     // A train job's train at the start of its run. A defence's cars stand on the player's team, so the raiders rank them and the
-    // gang's rounds are refused on them (GateSiteFire). An attack's stand on the enemy's, in the gang's structure list, a flak gun aboard.
+    // gang's rounds are refused on them (GateSiteFire). An attack's stand on the enemy's, in the gang's structure list, its gun cars armed.
     private void PlaceTrain(AnimRuntime? world, SceneBuilder? scene, GameZ gamez, TurretEmplacementRuntime? guns)
     {
         if (_director.Mission.Train is not { } run)

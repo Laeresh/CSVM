@@ -6192,6 +6192,20 @@ internal static class CareerSuites
 
         PhotographEnemyTrain(ctx, session, career, train, "flak", "the enemy train with an escort over it and its flak firing");
 
+        // A gun car killed on the moving train takes its gun down with it and stands as its wreck.
+        var quad = train.Cars.First(c => c.Model == "quad_car");
+        var quadGuns = career.Site.Targets.Where(t => t.Copy == quad.Root).SelectMany(t => t.Guns).ToList();
+        world.DamageAt(quad.Pool.Anchor, quad.Pool.MaxHealth * 10f, captain.PlayerIndex);
+        for (int i = 0; i < 6; i++)
+        {
+            train.Step(GameClock.FixedDt);
+            session._Process(GameClock.FixedDt);
+        }
+
+        var wreck = quad.Root.FindChild(GeneratedModels.DestroyedName, recursive: true, owned: false) as Node3D;
+        ctx.Check(quad.Pool.Status == DestructibleRegistry.State.Destroyed && quadGuns.Count == 1 && quadGuns.All(g => !g.Alive) && wreck is { Visible: true },
+            $"the killed {quad.Root.Name} takes its {quadGuns.Count} gun down (alive {string.Join("/", quadGuns.Select(g => g.Alive))}) and shows its wreck ({wreck?.Visible})");
+
         world.DamageAt(train.Cars[0].Pool.Anchor, train.Cars[0].Pool.MaxHealth * 10f, captain.PlayerIndex);
         train.Step(GameClock.FixedDt);
         float stoppedAt = train.Head;
