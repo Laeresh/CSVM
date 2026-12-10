@@ -619,7 +619,7 @@ internal sealed class Opposition
             pilot.Gunner.Disengaged = flight.Net >= 0 || leashed;
             if (OnTheGround)
             {
-                // B19: the site's buildings or the train's cars stay ranked with the gang in reach, and the bias pulls the pick to them.
+                // The site's buildings or the train's cars stay ranked with the gang in reach, and the bias pulls the pick to them.
                 pilot.Gunner.StructuresWithAircraft = true;
                 pilot.Gunner.RatingBiases = new[] { new AiRatingBias(_director.TrainDefence ? Train.BiasPattern : Site.SiteBiasPattern, CareerTunes.Default.GroundDefenceSiteBias, null) };
             }

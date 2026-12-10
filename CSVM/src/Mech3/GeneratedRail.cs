@@ -91,8 +91,7 @@ public sealed class GeneratedRail
     // Metres either side of a bent span over which a nudge onto its chord eases out.
     private const float RelayEase = 400f;
 
-    // Metres an open route's viaduct end fill may lift the drawn ground at an abutment's pier line. The fill lifts the 64 m
-    // quads it shares with that line, up to 9 m on seeds 1 to 60.
+    // Metres an open route's viaduct end fill may lift the drawn ground at an abutment's pier line, over the quads it shares with it.
     private const float FillLiftsGround = 10f;
 
     // The most metres of viaduct and tunnel an open route may need. Land that asks more, or a viaduct deeper than the kit's piers reach, lays no rail.
