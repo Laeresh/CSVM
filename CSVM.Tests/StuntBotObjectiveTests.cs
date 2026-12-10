@@ -48,7 +48,7 @@ public class StuntBotObjectiveTests
     /// <summary>Per shipped course, the zone ends whose rail run needs a lead-in, and its metres.</summary>
     private static Dictionary<string, string> LeadIns => new()
     {
-        ["C1"] = "dzpath3 50",
+        ["C1"] = "dzpath3 50, dzpath3 far 50",
         ["C1B"] = "dzpath6 50, dzpath7 50",
         ["C2"] = "dzpath1 far 50, dzpath4 150, dzpath4 far 50, dzpath5 50, dzpath5 far 50, dzpath7 50, dzpath8 50, dzpath9 far 50",
         ["C3"] = "dzpath4 100, dzpath4 far 50",
