@@ -107,7 +107,8 @@ public sealed record Scenario(
     /// <summary>A patrolling flight's engage range (the airframe attack range) and leash when unset, and the least and most either may be, in metres.</summary>
     public const int DefaultEngage = 2000, DefaultLeash = 3000, MinReach = 200, MaxReach = 20000;
 
-    /// <summary>The jobs a scenario may fly: every board job but the air race and the rescue.</summary>
+    /// <summary>The jobs a scenario may fly: every board job but the air race, the rescue and the train jobs.
+    /// A train runs only on a listed world (<see cref="TrainWorlds"/>).</summary>
     public static readonly IReadOnlyList<JobType> Jobs = new[]
     {
         JobType.Patrol, JobType.Strike, JobType.GroundDefence, JobType.Defence, JobType.ClientDefence, JobType.Escort,

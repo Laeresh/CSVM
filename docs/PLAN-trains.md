@@ -84,7 +84,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 21. ☑ The board knows whether a port's world has a rail without solving it
 22. ☑ The defend-train job
 23. ☑ The attack-train job
-24. ☐ The jobs' briefing, prose, factions and UI
+24. ☑ The jobs' briefing, prose, factions and UI
 
 ### Wave D, close-out
 
@@ -418,7 +418,13 @@ train stopped before its end. ~~TODO: escort, flak or both~~ (answered under Lan
 **Verify.** As C22: the pinned-seed tests and a `career-train-attack` suite as
 `career-zeppelin-assault` (`CareerSuites.cs:1382-1400`).
 
-## C24 ☐ The jobs' briefing, prose, factions and UI
+## C24 ☑ The jobs' briefing, prose, factions and UI
+
+**Landed.** Every `switch`, `is JobType.` and `== JobType.` over the enum in `CSVM/src` handles `TrainDefence` and `TrainAttack` on purpose; C22 and C23 had reached every place but one comment. The default arms that take them read right: no prize, boarding or capture (`CaptureInsteadOfDestroy`, `CodeBreakingJobs`, `CivilianJobs`: a train is armed and nothing is robbed, so neither job breaks a Loyal hand's code nor counts as a civilian job; heat comes from the target faction as on an assault), no gasbag bonus (`NoTransportLost`), no loop (`WithLoop`), the default fee and pay (`CareerState`, the debrief's fee and bonus rows), third parties as on every job, and no rival take (`Rivals.Take` skips a generated world's offer). The debrief, contracts list and sortie pages name both jobs through `CareerBriefing.Title`, `Primary` and `Objective`, and the chart pins through `CareerSortiePages.Sites`. The scenario editor offers neither job (`Scenario.Jobs`, whose comment now says why: a train runs only on a listed world), so `ScenarioMission` and `UniqueContracts` never see one. Which factions offer them (`career_factions.json`): a train defence the corporations, the security companies and the nations, each with a train of its own or a client's to guard; a train attack the pirate gangs, the corporations, the Hollywood Knight militia and the nations. A train defence's target is a pirate gang where the employer has one; a train attack's is any enemy of the employer, so a pirate gang's train can be the target, as a gang's zeppelin is on an assault. Files: `Scenario.cs`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Both jobs read right everywhere a job is named, and every switch over `JobType` handles
 them.
@@ -442,7 +448,7 @@ every job and faction kind), `CareerSpawnRulesTests.cs:24`, `CareerSmugglingTest
 of main at 8a57169bb; re-find each before editing.
 
 **Approach.** Handle each place in the commit that adds the member it concerns (C22 or C23); this
-item is the sweep that nothing was missed, plus the prose. <TODO: which factions offer train jobs.>
+item is the sweep that nothing was missed, plus the prose. ~~TODO: which factions offer train jobs~~ (answered under Landed).
 
 **Model recommendation.** Medium.
 
