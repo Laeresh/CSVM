@@ -128,8 +128,8 @@ public class GeneratedOpenRailTests
     /// <summary>The short bores a hill too narrow or too short for a full one takes, on both routes, hold the same rules.</summary>
     [Theory]
     [Trait("Tier", "Release")]
-    [InlineData("desert", 53, false, 12392f)]
-    [InlineData("desert", 54, false, 2232f)]
+    [InlineData("desert", 53, false, 12384f)]
+    [InlineData("desert", 54, false, 2237f)]
     [InlineData("desert", 15, true, 11204f)]
     [InlineData("appalachia", 10, false, 7346f)]
     [InlineData("appalachia", 16, false, 7853f)]
@@ -144,19 +144,46 @@ public class GeneratedOpenRailTests
         Assert.NotEmpty(GeneratedTunnelTests.Check(g, ground, s => MathF.Abs(s.From - from) < 1f));
     }
 
-    /// <summary>Seeds 1 to 60 of the Plains, the desert, its coast and the ridge-and-valley biome: every tunnel stretch is built.</summary>
+    /// <summary>Seeds 1 to 60 of the Plains, the desert, its coast and the ridge-and-valley biome: every viaduct span and
+    /// tunnel stretch is built.</summary>
     [Fact]
     [Trait("Tier", "Release")]
-    public void NoTunnelStretchIsLeftUnbuilt()
+    public void NoSpanIsLeftUnbuilt()
     {
         foreach (var (biome, coast) in new[] { ("plains", false), ("desert", false), ("desert", true), ("appalachia", false) })
         {
             for (int seed = 1; seed <= 60; seed++)
             {
-                var s = Solve(biome, seed, coast).Lines?.Rail?.Tunnels.Where(s => s.Pieces == null).Cast<GeneratedRail.Span?>().FirstOrDefault();
-                Assert.True(s == null, $"{biome}{(coast ? " coast" : string.Empty)} {seed} tunnel at {s?.From:0} m is unbuilt");
+                var rail = Solve(biome, seed, coast).Lines?.Rail;
+                var v = rail?.Viaducts.Where(s => s.Pieces == null).Cast<GeneratedRail.Span?>().FirstOrDefault();
+                var t = rail?.Tunnels.Where(s => s.Pieces == null).Cast<GeneratedRail.Span?>().FirstOrDefault();
+                Assert.True(v == null, $"{biome}{(coast ? " coast" : string.Empty)} {seed} viaduct at {v?.From:0} m is unbuilt");
+                Assert.True(t == null, $"{biome}{(coast ? " coast" : string.Empty)} {seed} tunnel at {t?.From:0} m is unbuilt");
             }
         }
+    }
+
+    /// <summary>The open route's viaducts over seeds 1 to 60 of the Plains, the desert and its coast hold the ridge-and-valley
+    /// biome's rules over dry ground. Whole bays stand on a straight, level span. Each foot is in the ground within the kit's
+    /// bury limit. The track meets the deck at each abutment. A span on the border block's mirror runs on as its image.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void TheOpenRouteBuildsItsViaducts()
+    {
+        int built = 0;
+        foreach (var (biome, coast) in new[] { ("plains", false), ("desert", false), ("desert", true) })
+        {
+            for (int seed = 1; seed <= 60; seed++)
+            {
+                var g = Solve(biome, seed, coast);
+                if (g.Lines?.Rail?.Viaducts.Any(s => s.Pieces != null) == true)
+                {
+                    GeneratedViaductTests.Check(g);
+                    built++;
+                }
+            }
+        }
+        Assert.True(built >= 20, $"{built} open-route worlds build a viaduct");
     }
 
     /// <summary>Two to four sidings of 200 to 400 m, each with its heading and side, on track never steeper than 0.2 %.</summary>
@@ -183,7 +210,7 @@ public class GeneratedOpenRailTests
         foreach (string biome in new[] { "plains", "desert" })
         {
             int railed = Enumerable.Range(1, 60).Count(seed => Solve(biome, seed).Lines?.Rail != null);
-            Assert.InRange(railed, 35, 47);
+            Assert.InRange(railed, 34, 47);
         }
     }
 
@@ -403,7 +430,9 @@ public class GeneratedOpenRailTests
             Assert.True(v.To - v.From >= (2f * SetPieceKit.Pitch) + (2f * SetPieceKit.AbutmentBack), $"seed {g.Seed} viaduct {v.To - v.From:F0} m");
             Assert.InRange(MathF.Max(v.Start.Y, v.End.Y) - v.Water, 25f, RailRoute.SpanMost);
             Assert.True(v.Width > 0f, $"seed {g.Seed} viaduct records no deep run");
-            foreach (var q in rail.Line.Points.Where(q => q.Along > v.From + (0.25f * (v.To - v.From)) && q.Along < v.To - (0.25f * (v.To - v.From))))
+            // The ground round an abutment's foot is lifted through the 64 m quads it stands in, so a short span keeps less.
+            float keep = MathF.Max(0.25f * (v.To - v.From), SetPieceKit.AbutmentBack + 64f);
+            foreach (var q in rail.Line.Points.Where(q => q.Along > v.From + keep && q.Along < v.To - keep))
             {
                 Assert.True(MathF.Abs(g.HeightAt(q.At.X, q.At.Y) - bare.HeightAt(q.At.X, q.At.Y)) < 0.01f, $"seed {g.Seed} ground moved under a viaduct at {q.Along:F0} m");
             }

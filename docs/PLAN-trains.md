@@ -43,6 +43,8 @@ smoke and gun cars are #499's; this plan moves each car as one body.
 | 5 | The stack's smoke? | **Our own**, from `GeneratedEffects`, as the generated rolling stock's death effects are. |
 | 6 | What guards the enemy train in the attack job? | **An escort and a flak gun riding the train.** Fighters fly a zeppelin assault's escort ring, floor and reserve; a flak battery is carried on one of the cars, moving with it and firing as a chapter AA gun does. It is a stand-in until #499 builds real gun cars, so it stays small. |
 | 7 | The attack job's pacing? | **As the defence's**: the same capped run of 4 to 8 minutes (`Train.Run`, `TrainRunMostMinutes` at `Train.Speed`), the train already under way. |
+| 8 | An open-route viaduct whose bend no relay can straighten? | **The line is not laid there** and the route is planned again; a world whose every course needs such a span has no rail. |
+| 9 | A tunnel stretch with no hill, or one too narrow for a full bore? | **Plain track** where the ground is flat or the stretch reaches the border block; **a short tunnel** where a hill stands inside the inner square. |
 
 ## Ground rules
 
@@ -71,7 +73,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, the Plains and desert spans
 
 1. ☑ The open route builds its tunnels
-2. ☐ The open route builds its viaducts
+2. ☑ The open route builds its viaducts
 
 ### Wave B, the moving train
 
@@ -165,7 +167,35 @@ track; 18 railed), counting the inner square only. The look is the user's (monta
 gap; decide with the user what the route does there (relay the line, or no rail on that world).
 Generated-world goldens move with this item by design; name them in the commit.
 
-## A2 ☐ The open route builds its viaducts
+## A2 ☑ The open route builds its viaducts
+
+**Landed.** `PlanOpen` builds every viaduct span it records with `Viaduct`, passing the span's lowest ground
+as the water, so the arches spring over dry ground and no starling stands. The kit's deck is straight and level,
+so each span is levelled at its mean height inside the grade's cone (at the mirror's height where it reaches
+one), and a span the course curves over is relaid and the course planned again, up to three times
+(`Relaid`): a gentle bend is nudged square onto its chord, easing out over 400 m (`Nudged`), else the chord
+meets the line by arcs a tenth over `rail_radius` (`Path`), and a span near a mirror takes the straight lead on
+back over it. A course whose bent span no relay straightens lays no rail, as one deeper than the piers reach
+already does (an open question for the user, below). A span ending on the border block's mirror is laid by the
+kit as the whole run through the mirror and keeps its own side, with no abutment, end fill or graded fill at the
+mirror (`Span.Abutted`); its image stands the rest. Each span is levelled inside the grade's cone of the spans
+levelled before it. The kit reads the drawn ground 10 m higher than it lies (`FillLiftsGround`: the end fill lifts
+the 64 m quads at an abutment's pier line by up to 9 m) and, in the border block, the higher of the ground and its
+image's; `FitPiers` then lengthens any pier short of the drawn ground. A span by a mirror whose bays there the kit
+drops is carried on an embankment. Seeds 1 to 60: 23 worlds build 42 viaduct spans (images included), none
+unbuilt (50 unbuilt before): plains 5, 11, 13, 27, 38; desert 16, 17, 22, 29, 34, 44, 46, 48, 49, 53, 54, 56;
+coast 16, 27, 32, 33, 47, 53. Three worlds change course: desert 11's relaid course needs more than
+1,200 m of span and every other course is refused, so it lays no rail; desert 56's relays cannot straighten
+two spans, and its next course builds; plains 27, which laid no rail before, now lays one over a mirror span
+levelled to 50.3 m deep, under the piers' 55 m. The ridge-and-valley biome's 60 viaducts and lines are identical before and after
+(span dump). Files: `CSVM/src/Mech3/GeneratedRail.cs`, `RailRoute.cs` (`Barring` internal),
+`SetPieceKit.cs` (`Pier`), `GeneratedTrack.cs`, `GeneratedSettlements.cs` (`Lays`), `GeneratedFences.cs`,
+`CSVM.Tests/GeneratedTunnelTests.cs`, `GeneratedSettlementsTests.cs`, `GeneratedTreesTests.cs`, `GeneratedWorldTests.cs`, `CSVM.Tests/GeneratedOpenRailTests.cs`, `CSVM.Tests/GeneratedViaductTests.cs`,
+`docs/architecture/Mech3.md`, `docs/generated-biomes.md`, `CSVM/src/Session/Career/TrainWorlds.cs`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Every viaduct the Plains or desert rail records stands as a viaduct and carries the track.
 
@@ -176,15 +206,21 @@ straight from end to end "as the kit's bays need" and records it with `SpanOf`, 
 "the straight, level run" between two points, its datum the first point's height; the river route
 calls it at `:765` after relaying the line square to the river (`PlaceViaduct`, `:1386`).
 
-**Approach.** <TODO: whether an open route's viaduct run is straight in plan; if not, the route is
-relaid straight over it as `PlaceViaduct` does, or the builder learns a graded or curved deck.> The
+**Approach.** ~~<TODO: whether an open route's viaduct run is straight in plan; if not, the route is
+relaid straight over it as `PlaceViaduct` does, or the builder learns a graded or curved deck.>~~ Of the 34
+distinct spans recorded before (images not counted), 19 were straight and 15 curved (1.2 to 72 m off their
+chord, up to 45 degrees of turn); all but those at a mirror were graded (to 1.5 %). Plains 4 worlds, desert 13,
+coast 6; none in the ridge-and-valley biome, whose route builds its own. The course is relaid straight and the
+span levelled; the kit learns no curve or grade. The
 open route's deck is graded, while `Viaduct` takes one datum; read `SetPieceKit.Viaduct` for what a
 graded deck needs.
 
 **Model recommendation.** High: geometry the kit does not yet do, and a look the user judges.
 
-**Verify.** <TODO: the seeds with an open-route viaduct, a capture of each, the end fills and
-track meeting the deck at both ends.> The look is the user's.
+**Verify.** ~~<TODO: the seeds with an open-route viaduct, a capture of each, the end fills and
+track meeting the deck at both ends.>~~ The seeds are listed under Landed; `TheOpenRouteBuildsItsViaducts`
+holds each to `GeneratedViaductTests`' rules (track meeting the deck at each abutment included) and
+`NoSpanIsLeftUnbuilt` finds none unbuilt. The look is the user's (captures of every new viaduct).
 
 **⚠ Traps.** A dry-ground viaduct has no water: `Viaduct`'s `water` argument sets the arches'
 springing over it (`datum - water`), so pass the ground's lowest point, as `PlanOpen` already

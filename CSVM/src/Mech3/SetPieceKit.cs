@@ -120,10 +120,7 @@ public static class SetPieceKit
         {
             float at = first + (k * Pitch), depth = Depth(ground, length, at), need = depth - Spring;
             if (need > 0f)
-            {
-                int h = Fit(PierHeights, need);
-                pieces.Add(new Piece($"viaduct_pier_{h}", at, 0f, -Spring - h, 0f));
-            }
+                pieces.Add(Pier(at, need));
             // The starling's walls run 6 m under the water and 2.4 m over it.
             if (depth > water + 0.5f)
                 pieces.Add(new Piece("viaduct_starling", at, 0f, -water - 6f, 0f));
@@ -132,6 +129,14 @@ public static class SetPieceKit
         pieces.Add(new Piece("signal_box", start - BoxBack, BoxAcross, float.NaN, 0f));
         pieces.Add(new Piece("water_tower", start - TowerBack, TowerAcross, float.NaN, 0f));
         return pieces;
+    }
+
+    /// <summary>The shortest pier reaching <paramref name="need"/> metres under the springing at <paramref name="along"/>
+    /// metres along a viaduct's span, the tallest where none does.</summary>
+    public static Piece Pier(float along, float need)
+    {
+        int h = Fit(PierHeights, need);
+        return new Piece($"viaduct_pier_{h}", along, 0f, -Spring - h, 0f);
     }
 
     /// <summary>The tunnel over a straight span <paramref name="length"/> metres long: a portal at each end facing out

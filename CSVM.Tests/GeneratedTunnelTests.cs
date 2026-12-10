@@ -126,8 +126,10 @@ public class GeneratedTunnelTests
             }
 
             // Nothing placed in a cutting; the portal's cut ends within its reach.
-            // Every tunnel's own pieces stand at its faces; a neighbouring bore's are not this one's fault.
-            foreach (var o in g.Objects.Where(o => !rail.Tunnels.Any(t => t.Pieces != null && t.Pieces.Any(p => p.Model == o.Name))))
+            // Every tunnel's own pieces stand at its faces; a neighbouring bore's are not this one's fault. A viaduct's stand on
+            // the line itself, which runs on into the cutting.
+            foreach (var o in g.Objects.Where(o => !rail.Tunnels.Any(t => t.Pieces != null && t.Pieces.Any(p => p.Model == o.Name))
+                && !(SetPieceKit.IsWork(o.Name) && rail.Viaducts.Any(v => v.Pieces != null && v.Pieces.Any(p => p.Model == o.Name)))))
             {
                 Assert.False(rail.OnBed(o.Position.X, o.Position.Z) && rail.Faces.Any(f => f.At.DistanceTo(new Vector2(o.Position.X, o.Position.Z)) < 120f),
                     $"{at}: {o.Name} stands in a portal's cutting");

@@ -255,7 +255,7 @@ public sealed partial class GeneratedTrack : Node3D
             var mid = Frame(rail, 0.5f * (s.From + s.To)).At;
             float water = grid.Lines!.River is { } river && grid.Lines.NearestOn(river, mid.X, mid.Y) is { } w ? w.Point.Water : float.MinValue;
             bool Shows(int[] q) => q.Any(c => pool[c].Position.Y > Math.Max(water, grid.HeightAt(pool[c].Position.X, pool[c].Position.Z)));
-            foreach (var (deckEnd, inward) in new[] { (s.From, 1f), (s.To, -1f) })
+            foreach (var (deckEnd, inward) in new[] { (s.From, 1f), (s.To, -1f) }.Where(e => s.Abutted(e.Item2 > 0f)))
             {
                 int[]? last = null;
                 var rows = ConeRows.Concat(Enumerable.Range(1, ConeSteps).Select(k => SetPieceKit.AbutmentBack + (k * ConeStep)))
