@@ -244,6 +244,7 @@ public partial class FlightController : Node3D
                                                       // ANIMATION_OFFSET 1.5, so this is one whole authored
                                                       // reaction per scrape rather than a restart per frame
     private const float PropIdleSpin = 0.4f;    // blur discs still turn at zero throttle (windmilling)
+    private const float RemoteGunLeaseFloorS = 0.25f; // shortest hold a fire event gives a copy's gun loop, s
 
     // Everything this pane draws for its pilot. Always present, so no site has to ask whether
     // there is a HUD: an aircraft with no readouts built simply has a module that draws nothing.
@@ -1667,6 +1668,23 @@ public partial class FlightController : Node3D
     public void TakeRemoteDeath(int? killer) =>
         Destroy(_model.Position, "a remote kill", "center", killer);
 
+    /// <summary>A round this copy's owner fired, as its fire event spawns it here. A gun's round
+    /// keeps the copy's positional gun loop sounding for a lease; a rocket or smoke launch keys
+    /// nothing. ⚠ Never run <c>FireControl</c> on a copy for this: it would spawn every round a
+    /// second time.</summary>
+    public void HearRemoteFire(WeaponDef weapon)
+    {
+        if (!RemoteOwned || Crashed || !weapon.IsGun || weapon.LoopedSoundName == null)
+        {
+            return;
+        }
+        // Two round intervals bridge a late event. The floor covers rounds that arrive in
+        // batches at this machine's network poll.
+        float lease = weapon.FireRate > 0f ? Mathf.Max(RemoteGunLeaseFloorS, 2f / weapon.FireRate) : RemoteGunLeaseFloorS;
+        _gunLoopOn = true;
+        Presentation.WeaponAudio?.RenewGunLoop(weapon.LoopedSoundName, lease);
+    }
+
     /// <summary>Plays the damage stages off this copy's ledger once its owner's numbers have been
     /// mirrored into it, as a local intake does after its spend. A copy out of play shows nothing,
     /// since its wreck is already playing and its respawn resets it. A ledger full again after
@@ -2042,6 +2060,10 @@ public partial class FlightController : Node3D
                 }
             }
             ApplyFireOutcome(Weapons.Fire.Step(dt, fireInputs));
+        }
+        else if (RemoteOwned)
+        {
+            Presentation.WeaponAudio?.StepLease(dt);
         }
         Weapons.Ordnance?.Update(Weapons.InfiniteAmmo);   // hide a pylon's mounted rocket the moment it fired its last
 
