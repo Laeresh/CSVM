@@ -248,6 +248,16 @@ internal static class SupplyDump
         return new Kit(gamez, new SceneBuilder(gamez, textures, fullbright: true, generateCollision: true, cullBackfaces: true), roots.GetValueOrDefault);
     }
 
+    /// <summary>Where <paramref name="models"/> are copied from on <paramref name="gamez"/>: the world's own where it built every
+    /// one, else our own set built once off the world (#464). Null where the files are missing.</summary>
+    internal static Kit? KitFor(GameZ gamez, SceneBuilder scene, params string[] models)
+    {
+        if (models.All(m => GeneratedModels.TemplateOf(gamez, m) != null))
+            return new Kit(gamez, scene, m => GeneratedModels.TemplateOf(gamez, m));
+        string key = string.Join(",", models);
+        return OwnKits.TryGetValue(key, out var kit) ? kit : OwnKits[key] = Own(models, string.Join(", ", models));
+    }
+
     // The first spot in fixed rings round `from`, its middle first, that suits target k. It is clear, apart from every
     // other target and fits the placer's rules.
     private static Vector3? Nearest(List<PlacedTarget> settled, int k, Vector3 from, Func<float, float, bool> clear, IGroundProbe ground, CareerTunes tunes, float reach, bool spaced)
@@ -270,16 +280,6 @@ internal static class SupplyDump
 
     // The model a dump's shared part is built from on gamez: the generated biome's own (BiomeProfile.Sortie), else the part.
     private static string PartOf(GameZ gamez, string part) => gamez.Generated?.Profile.Sortie.DumpPart(part) ?? part;
-
-    // Where models are copied from on gamez: the world's own where it built every one, else our own set loaded off the
-    // world (#464). Null where the files are missing.
-    private static Kit? KitFor(GameZ gamez, SceneBuilder scene, params string[] models)
-    {
-        if (models.All(m => GeneratedModels.TemplateOf(gamez, m) != null))
-            return new Kit(gamez, scene, m => GeneratedModels.TemplateOf(gamez, m));
-        string key = string.Join(",", models);
-        return OwnKits.TryGetValue(key, out var kit) ? kit : OwnKits[key] = Own(models, string.Join(", ", models));
-    }
 
     // A post-and-rail pen round the dump, a square open on one side. Scenery only: no collision, no pool, so it takes no
     // part in the chain or the count. Its posts stand on the ground probe.

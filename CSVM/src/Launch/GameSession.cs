@@ -923,6 +923,16 @@ public partial class GameSession : Node3D
                 }
             }
             LoadProgress.Report(LoadStep.PlayerRigs);
+            // --debug-train: a train on the generated rail outside a contract, before --destroy so that can kill a car.
+            if (_spec.Labs.DebugTrain is { } route && state.WorldRuntime is { } trainWorld && state.WorldScene is { } trainScene
+                && state.Gamez is { Generated.Lines.Rail: { } rail } trainGamez)
+            {
+                float end = rail.Line.Points[^1].Along;
+                // A plane-less freecam builds no world-effects runtime, and the stack smoke plays through it.
+                _worldEffectsFactory.EnsureWorldEffects(trainGamez, trainScene, state.Textures, state.CrashProgram!, trainWorld);
+                Session.Career.Train.Spawn(trainWorld, trainGamez, trainScene, rail, route.ElementAtOrDefault(0), route.Length > 1 ? route[1] : end,
+                    route.Length > 2 ? route[2] : Session.Career.Train.Speed, Session.Career.Train.Consist, 0);
+            }
             _probes!.Destroy(state, _worldEffectsFactory, _labs?.Spectator);
             _probes.ForceObjective(state, _campaign);
             LogBuildSummary(state, sw);
@@ -1983,8 +1993,10 @@ public partial class GameSession : Node3D
                 SoundsOutliveBuild = state.SoundsOutliveBuild,
                 VoiceClipNames = voiceClips,
                 // The mission's own WAKEUP_SOUND_GROUP/COMPLETED_SOUND_GROUP names, never
-                // referenced by the anim program, so nothing else would prewarm them (D33).
-                ExtraPrewarmNames = _campaign?.Script.SoundGroupNames(),
+                // referenced by the anim program, so nothing else would prewarm them (D33). A
+                // generated world's train sounds too: a train spawns after the build.
+                ExtraPrewarmNames = state.Gamez.Generated == null ? _campaign?.Script.SoundGroupNames()
+                    : [.. _campaign?.Script.SoundGroupNames() ?? [], Session.Career.Train.RunningSound, Session.Career.Train.DerailSound],
                 // The lab's quiet stage: ambient playback deferred to its A toggle, staged templates
                 // relocated onto the call site. Safe this early, since a quiet-stage bootstrap
                 // dispatches only RESET_STATEs and never consults it.

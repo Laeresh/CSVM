@@ -10,9 +10,9 @@ using Xunit.Abstractions;
 namespace CSVM.Tests;
 
 /// <summary>The rail's built tunnels (<see cref="GeneratedRail.Tunnels"/>, built from <see cref="SetPieceKit.Tunnel"/>) on
-/// applied appalachia worlds. The bore is whole lining segments, and no drawn ground stands in it or in front of a mouth.
+/// applied appalachia worlds; the open route's are checked in GeneratedOpenRailTests. The bore is whole lining segments, and no drawn ground stands in it or in front of a mouth.
 /// The ground over its middle stays drawn, and nothing is placed in a portal's cutting. At a mouth the track bed lies on
-/// the cutting's floor, which meets the portal's. Engine-free.</summary>
+/// the cutting's floor, which meets the portal's, and the drawn track runs up to each face. Engine-free.</summary>
 public class GeneratedTunnelTests
 {
     // The largest plane's span and height, metres (the Balmoral, read from its flight model's box).
@@ -57,11 +57,13 @@ public class GeneratedTunnelTests
         Assert.InRange(built, 20, 34);
     }
 
-    private static (GeneratedWorld.Grid, List<Vector3[]>) Applied(int seed)
+    // A biome's world, appalachia unless named, applied over the hand-built one, with its new ground's triangles.
+    internal static (GeneratedWorld.Grid, List<Vector3[]>) Applied(int seed, string biome = "appalachia", bool coast = false)
     {
         var gz = GeneratedWorldTests.HandBuiltWorld(out _, out _, out _);
         int before = gz.Meshes.Count;
-        GeneratedWorld.Apply(gz, seed, SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "appalachia.json")), ParallelRidgesTests.Profile));
+        var profile = biome == "appalachia" ? ParallelRidgesTests.Profile : BiomeProfile.Named(biome)!;
+        GeneratedWorld.Apply(gz, seed, SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, biome + ".json")), profile), coast: coast);
         var triangles = new List<Vector3[]>();
         foreach (var mesh in gz.Meshes.Skip(before))
         {
@@ -76,13 +78,13 @@ public class GeneratedTunnelTests
         return (gz.Generated!, triangles);
     }
 
-    private static string Check(GeneratedWorld.Grid g, List<Vector3[]> ground)
+    internal static string Check(GeneratedWorld.Grid g, List<Vector3[]> ground, Func<GeneratedRail.Span, bool>? which = null)
     {
         var rail = g.Lines!.Rail!;
         var (half, wall, rise) = SetPieceKit.Bore(false);
         var report = new List<string>();
         // The border block's images fold onto these, so the inner square's tunnels are checked.
-        foreach (var s in rail.Tunnels.Where(s => s.Pieces != null && rail.Nearest(s.Start.X, s.Start.Z, 1f) is { } e && MathF.Abs(e.Point.Along - s.From) < 1f))
+        foreach (var s in rail.Tunnels.Where(s => s.Pieces != null && rail.Nearest(s.Start.X, s.Start.Z, 1f) is { } e && MathF.Abs(e.Point.Along - s.From) < 1f && (which?.Invoke(s) ?? true)))
         {
             string at = $"seed {g.Seed} tunnel at {s.From:0} m";
             float length = s.To - s.From;
@@ -124,12 +126,15 @@ public class GeneratedTunnelTests
             }
 
             // Nothing placed in a cutting; the portal's cut ends within its reach.
-            foreach (var o in g.Objects.Where(o => !s.Pieces!.Any(p => p.Model == o.Name)))
+            // Every tunnel's own pieces stand at its faces; a neighbouring bore's are not this one's fault. A viaduct's stand on
+            // the line itself, which runs on into the cutting.
+            foreach (var o in g.Objects.Where(o => !rail.Tunnels.Any(t => t.Pieces != null && t.Pieces.Any(p => p.Model == o.Name))
+                && !(SetPieceKit.IsWork(o.Name) && rail.Viaducts.Any(v => v.Pieces != null && v.Pieces.Any(p => p.Model == o.Name)))))
             {
                 Assert.False(rail.OnBed(o.Position.X, o.Position.Z) && rail.Faces.Any(f => f.At.DistanceTo(new Vector2(o.Position.X, o.Position.Z)) < 120f),
                     $"{at}: {o.Name} stands in a portal's cutting");
             }
-            var forest = ForestCover.Of(g)!;
+            var forest = ForestCover.Of(g);
             foreach (var f in rail.Faces)
             {
                 for (float back = 0f; back <= 64f; back += 8f)
@@ -137,7 +142,7 @@ public class GeneratedTunnelTests
                     for (float across = -40f; across <= 40f; across += 8f)
                     {
                         var q = f.At - (f.In * back) + (new Vector2(-f.In.Y, f.In.X) * across);
-                        Assert.True(forest.DensityAt(q.X, q.Y) == 0f, $"{at}: forest {back:0} m before a face, {across:0} m across");
+                        Assert.True((forest?.DensityAt(q.X, q.Y) ?? 0f) == 0f, $"{at}: forest {back:0} m before a face, {across:0} m across");
                     }
                 }
                 var far = f.At - (f.In * 300f);
@@ -158,10 +163,13 @@ public class GeneratedTunnelTests
     {
         var portals = rail.BoreOf(s).Where(o => o.Name.StartsWith("tunnel_portal", StringComparison.Ordinal)).Select(o => o.Position).ToList();
         // The skirts' vertices, Part (1, 0): a skirt's first column is the formation's edge.
-        var track = GeneratedTrack.Build(g).Values.SelectMany(p => p.Vertices).Where(v => v.Part.X == 1f).Select(v => v.Position).ToList();
+        var vertices = GeneratedTrack.Build(g).Values.SelectMany(p => p.Vertices).ToList();
+        var track = vertices.Where(v => v.Part.X == 1f).Select(v => v.Position).ToList();
         foreach (var f in rail.Faces.Where(f => portals.Any(p => new Vector2(p.X, p.Z).DistanceTo(f.At) < 1f)))
         {
             var portal = portals.First(p => new Vector2(p.X, p.Z).DistanceTo(f.At) < 1f);
+            // The drawn track runs up to the face, so the bore leaves no gap in the line.
+            Assert.True(vertices.Any(v => v.Part.X == 0f && new Vector2(v.Position.X, v.Position.Z).DistanceTo(f.At) < rail.HalfWidth + 0.5f), $"{at}: no track drawn at a face");
             var mouth = near.Where(t => t.Any(v => new Vector2(v.X, v.Z).DistanceTo(f.At) < 120f)).ToList();
             float? Ground(Vector2 q) => mouth.Select(t => Over(t, q)).FirstOrDefault(y => y != null);
             var front = f.At - (f.In * 0.5f);
@@ -198,7 +206,8 @@ public class GeneratedTunnelTests
                 var inTo = to.Second.OriginTransform.AffineInverse() * from.Second.OriginTransform;
                 var (xa, xb) = (from.Second.OriginTransform.Basis.X, to.Second.OriginTransform.Basis.X);
                 float turn = MathF.Abs(MathF.Sin(new Vector2(xa.X, xa.Z).AngleTo(new Vector2(xb.X, xb.Z))));
-                float grade = MathF.Abs(MathF.Tan(Mathf.DegToRad(to.Second.Pitch)));
+                // Where the grade changes at the joint, as at a portal on a vertical curve, the steeper floor sets the step.
+                float grade = Math.Max(MathF.Abs(MathF.Tan(Mathf.DegToRad(to.Second.Pitch))), MathF.Abs(MathF.Tan(Mathf.DegToRad(from.Second.Pitch))));
                 foreach (var (y, z) in new[] { (0f, half), (0f, -half), (crown, 0f) })
                 {
                     var q = inTo * new Vector3(x, y, z);

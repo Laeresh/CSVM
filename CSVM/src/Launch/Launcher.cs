@@ -1141,6 +1141,12 @@ public partial class Launcher : Node3D
 
     public override void _Process(double delta)
     {
+        if (ProcessEnd.MainWindowDestroyed())
+        {
+            Log.Info("core", $"exit: the window is gone without a close request, quitting");
+            BlankAndQuit();
+            return;
+        }
         UI.Boards.TypedText.Live.Stamp(Engine.GetProcessFrames());
         // The --run-tests clock is the only one this node owns; the session node advances its own
         // at the very top of the frame (ProcessPriority -1000, one notch ahead of this).

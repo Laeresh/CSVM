@@ -705,6 +705,16 @@ internal sealed class InspectionLabs
                     }
                 }
             },
+            CollectRides = into =>
+            {
+                foreach (var ai in aiPlanes())
+                {
+                    if (ai is { InPlay: true } && ai.Pilot?.Patrol is { } patrol)
+                    {
+                        into.Add(new AiNetRide(patrol.Net, patrol.Carry(Vector3.Zero)));
+                    }
+                }
+            },
             // An anchored net is drawn where it actually is, not where the file says. Zero until
             // the rigs are built, which is before anything flies it.
             TrailerOffsetOf = net => trailers()?.OffsetOf(net) ?? Vector3.Zero,

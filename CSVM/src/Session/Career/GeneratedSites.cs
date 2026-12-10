@@ -218,6 +218,11 @@ public static class GeneratedSites
         var catalogue = Build(grid.Paths, new GridProbe(grid), Refused, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
             p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls, marks, grid.Pads,
             settlements, valleys, grid.Profile.ValleyClearance, passes);
+        if (grid.Lines?.Rail != null)
+        {
+            catalogue = catalogue.WithTrain(seed => Train.Run(grid, seed, (tunes ?? CareerTunes.Default).TrainRunMostMinutes * 60f * Train.Speed));
+        }
+
         var strips = grid.Camps.Where(c => c.Strip != null).ToList();
         if (strips.Count == 0)
         {

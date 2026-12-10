@@ -220,6 +220,8 @@ public static class MissionGenerator
             JobType.Smuggling => Smuggling(contract, catalogue, wingmen, tunes, draw),
             JobType.AirRace => null,
             JobType.Rescue => Rescue(contract, catalogue, wingmen, tunes, draw),
+            JobType.TrainDefence => TrainDefence(contract, catalogue, wingmen, tunes, draw),
+            JobType.TrainAttack => TrainAttack(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
         }) is { } spec ? Cleared((scenario != null ? ScenarioMission.Fly(spec, scenario, tunes, catalogue) : UniqueContracts.Fly(spec, contract, tunes, catalogue)) with { Event = contract.Event, Preset = contract.Preset, Scenario = scenario ?? UniqueContracts.ScenarioOf(contract) }) : null;
 
@@ -306,7 +308,7 @@ public static class MissionGenerator
     }
 
     /// <summary>Whether <paramref name="job"/> flies <see cref="Raid"/>: raiders flying in on a centre the gang defends.</summary>
-    public static bool IsRaid(JobType job) => job is JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence or JobType.Rescue;
+    public static bool IsRaid(JobType job) => job is JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence or JobType.Rescue or JobType.TrainDefence;
 
     /// <summary><paramref name="spec"/> with the studio's camera plane (B16) in <see cref="MissionSpec.ThirdParties"/>: a
     /// <see cref="CareerTunes.CameraPlaneAirframe"/> on the gang's team from the start. It waits 300 m behind the flight's start, <paramref name="aside"/> metres aside.</summary>
@@ -696,13 +698,15 @@ public static class MissionGenerator
     }
 
     // B12, B11: the hull flies its record's route from its record's position and costs ZeppelinHullValue.
-    // The rest buys its escort, a ring about the hull, and the reserve, which stands in for its hangar.
-    private static MissionSpec Escorted(Contract contract, ZeppelinSite hull, int wingmen, CareerTunes tunes, Draws draw, params MissionObjective[] objectives)
+    private static MissionSpec Escorted(Contract contract, ZeppelinSite hull, int wingmen, CareerTunes tunes, Draws draw, params MissionObjective[] objectives) =>
+        Escorted(contract, hull.Position, tunes.ZeppelinHullValue, wingmen, tunes, draw, objectives) with { EnemyZeppelin = hull };
+
+    // The target at centre is bought for cost out of the budget. The rest buys its escort, a ring about it, and the reserve.
+    private static MissionSpec Escorted(Contract contract, Vector3 centre, int cost, int wingmen, CareerTunes tunes, Draws draw, params MissionObjective[] objectives)
     {
-        var centre = hull.Position;
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
-        var bought = BuyAir(Math.Max(0, budget - tunes.ZeppelinHullValue), contract, tunes, draw);
+        var bought = BuyAir(Math.Max(0, budget - cost), contract, tunes, draw);
         int escorts = bought.Count(b => b.Wave == EnemyWave.Initial);
 
         // #433: the hull's cost leaves a low threat's escort a single plane. The floor tops the escort up past the
@@ -731,7 +735,7 @@ public static class MissionGenerator
         }
 
         var spec = Spec(contract, centre, start, heading, wingmen, null, placed, new List<TargetPlacement>(), objectives.ToList(), ReserveTrigger.TimeElapsed, budget, tunes);
-        return spec with { EnemyZeppelin = hull, Spent = spec.Spent + tunes.ZeppelinHullValue };
+        return spec with { Spent = spec.Spent + cost };
     }
 
     // Patrol-shaped: the ace leads the first wave on a route. Its escort is bought from the budget
@@ -1089,6 +1093,32 @@ public static class MissionGenerator
         var spot = site.Position with { Y = Mathf.Max(site.Position.Y, tunes.MinStartAltitude) };
         var objectives = new[] { new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: 0), new MissionObjective(ObjectiveKind.PickUp, true) };
         return Raid(contract, spot, wingmen, tunes, draw) with { Waypoints = new[] { spot }, Objectives = objectives, Pickup = site };
+    }
+
+    // A raid's two waves on the client's train, at the start of its run on the contract's seed (SiteCatalogue.Train). Its arrival is the
+    // one primary; the waves are no objective. Null where the world's rail gives no run.
+    private static MissionSpec? TrainDefence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        if (catalogue.Train?.Invoke(contract.Seed) is not { } run)
+        {
+            return null;
+        }
+
+        var spot = run.Start with { Y = Mathf.Max(run.Start.Y, tunes.MinStartAltitude) };
+        return Raid(contract, spot, wingmen, tunes, draw) with { Train = run, Objectives = new[] { new MissionObjective(ObjectiveKind.TrainSafe, true) } };
+    }
+
+    // An assault's escort ring and reserve on the enemy train's start, the flak gun riding it bought as a strike's battery. Its stop is
+    // the one primary. Null where the world's rail gives no run.
+    private static MissionSpec? TrainAttack(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        if (catalogue.Train?.Invoke(contract.Seed) is not { } run)
+        {
+            return null;
+        }
+
+        var centre = run.Start with { Y = Mathf.Max(run.Start.Y, tunes.MinStartAltitude) };
+        return Escorted(contract, centre, tunes.FlakBatteryValue, wingmen, tunes, draw, new MissionObjective(ObjectiveKind.StopTrain, true)) with { Train = run };
     }
 
     // Wanted checkpoints on the world's landmarks and settlements, else on its ground candidates. The flight starts StartDistance off

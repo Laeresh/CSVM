@@ -195,7 +195,8 @@ void fragment() {{
     public static Node3D Dome(WeatherState weather, string zone)
     {
         ShaderCensus.Note(DomeShader);
-        var material = new ShaderMaterial { Shader = new Shader { Code = DomeShader } };
+        // Drawn first among the transparents. Sorted by its centre, the camera, it would paint over every puff before the sky.
+        var material = new ShaderMaterial { Shader = new Shader { Code = DomeShader }, RenderPriority = (int)RenderingServer.MaterialRenderPriorityMin };
         var z = weather.Zone(zone);
         var sun = SunDirection(z);
         material.SetShaderParameter("zenith", weather.Zenith ?? z.FogColor);

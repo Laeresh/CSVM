@@ -823,14 +823,13 @@ picture is of what the engine will select, not of the material data: the id is s
 while the displayed name comes from the texture-derived class, and the two can disagree.
 
 ## src/UI/Overlays/AiNetsOverlay.cs
-The AI patrol-net overlay (key F13, `--debug-ainets` scripts it), added to every chapter world by
-the session's world stage. Draws each net in a stable id-derived colour, edges as segments off the
-edge list, sphere markers per node and one label per net, all depth-tested; nets load lazily on the
-first toggle and the census goes to the world log. A HUD field narrows the drawn set by name prefix.
-It also draws live leashes from each AI aircraft to the node its follower is flying at, filled by a
-supplier the session hands in rather than by the overlay knowing anything about aircraft. An
-anchored net draws where it actually is, the trailer offset applied per frame as the root's
-position, so nothing is rebuilt. The key range: [../controls.md](../controls.md).
+The AI patrol-net overlay (key F13, `--debug-ainets` scripts it) in every chapter world. Each net
+in a stable id-derived colour, edges off the edge list, a sphere per node and a label, depth-tested;
+nets load on the first toggle, the census to the world log, and a HUD field narrows them by prefix.
+Suppliers from the session, not aircraft knowledge, give each AI's live leash to the node it flies
+at and every net an AI flies that was not loaded (a career ring), drawn each frame where its
+follower carries it. A loaded anchored net moves by its trailer offset as its root's position, so
+nothing is rebuilt. The key range: [../controls.md](../controls.md).
 
 ## src/UI/Overlays/ClassOverlay.cs
 The colour-by-class overlay (key H, `--debug-classoverlay` scripts it) over the same modes as

@@ -6,6 +6,8 @@ plays the original game from your own retail install, and neither download conta
 ### What you can play
 
 - **The campaign**, with its cabin, briefing and flight-check screens and its cutscene films.
+- **A career mode** the original never had: a pirate air gang on its own zeppelin, flying
+  generated contracts across the five regions and four generated landscapes, alone or in co-op.
 - **Instant Action's** four mission types, free flight, and the **Stunt Race** for one to four
   players, over the Danger Zones or an air race course.
 - **Splitscreen Campaign Co-op, Dogfight and Stunt Race** for 2 to 4 players on one machine.
@@ -18,6 +20,49 @@ plays the original game from your own retail install, and neither download conta
 - **PC VR headsets** on Windows, seated, as an experimental mode.
 
 ### New in v0.9.0
+
+**Career mode**
+
+The **CAREER** door on the main menu opens an open-ended career, a remake-only mode. You captain a
+pirate air gang from your own zeppelin, which is also the career's home screen.
+
+- **The loop:** travel between ports on a chart of the five regions, take a contract from the
+  port's board, pick the flight's pilots, planes and loads, fly the sortie, and pay for the
+  ammunition, fuel, repairs, wages and upkeep out of what it earned. Days pass with travel, repairs
+  and refits, and the ledger pays its bills every week.
+- **Contracts:** patrols, strikes, bounties on a named ace, duels, the defence of a client's
+  zeppelin, assaults on an enemy zeppelin, cargo raids you can board, recon runs, smuggling runs,
+  rescues of a downed pilot, and air races with a stake on the result. Ambushes interrupt a trip,
+  and the 19 Instant Action missions appear as unique contracts.
+- **The gang:** wingmen are pilots you hire, pay and train on the tabletop game's six stats, who can
+  be wounded or killed. Planes are bought, salvaged, refitted and repaired in the hangar, and a
+  broker deals in what the market lacks. You give the flight orders with `U`, `I`, `O` and `P`, or
+  Y plus the d-pad on a pad.
+- **The sky remembers:** standing with each nation, heat with the law, rival gangs with their aces,
+  and alliances between pirate gangs carry from contract to contract.
+- **Legends:** the story campaign's missions sit on the career's calendar as five optional acts,
+  flown with your own gang and planes.
+- **Options** when a career starts: the starting region and position, the economy, pilot death,
+  second chances and Ironman.
+- **Co-op:** up to three friends join a career over the network as wingmen. The host can let a
+  guest act in the hangar, the market and the crew, and guests follow the host's voyage on their
+  own chart.
+
+**Generated worlds**
+
+Four ports on the career's chart fly over generated landscapes instead of a chapter world: desert
+mesas at Barstow, the Garden Isles at Waimea, the Texas Panhandle's plains at Amarillo, and the
+Appalachian ridges at Bluefield, with rail lines, a viaduct and a tunnel you can fly through, coal
+towns, farms, lumber camps, pirate hideouts and morning valley mist. Each contract lays its own
+world from a seed. Air race courses can be laid over a generated world, and the Ridge Run course
+flies one.
+
+**Career scenarios**
+
+A scenario is a hand-made career mission, which a port's board then offers as a unique contract.
+CSVM has an editor for them: start it with `-- --scenario-editor` on the command line, lay the
+mission out on a chart, fly it as a test flight, and share it as one file from `Mods/Scenarios/`.
+`docs/scenario-editor.md` in the repository is the guide.
 
 **Plane mods**
 
@@ -57,6 +102,29 @@ build one, its cockpit included.
 - **Reduce Flashing:** a new row on Game Options turns off the lights that flash with gunfire: the
   muzzles, the rounds in flight and the gun hits. It is meant for players sensitive to flashing
   light.
+- **Aim Assist:** the Leading Aim checkbox is now a choice of Off, Original or Strong. Original is
+  the original game's gun assist and the default; Strong is the former Leading Aim; Off fires along
+  the nose.
+- **Head Tracking:** a new row on Game Options lets [opentrack](https://github.com/opentrack/opentrack)
+  aim the pilot's head in the Cockpit and Nose views, from a webcam, a phone or an IR clip.
+  `docs/controls.md` in the repository has the opentrack settings.
+
+**Sound**
+
+- Looped sounds no longer click where they wrap.
+- A fresh install sets Music and Voice above Effects in the original's balance, and a limiter keeps
+  many sounds at once from clipping.
+- Weapon fire and hits play at their authored volume and range and pan with their position, a
+  sound the original marks as flat keeps its level at any distance, and each sound plays on the
+  Effects, Music or Voice level its definition names.
+- The mission radio leaves the original's short gap between lines and plays on under the pause menu,
+  and the battle music no longer ends during a pause.
+- A damaged engine's loop starts only when an engine zone is hit, another player's plane in a
+  network game plays its engine, and its nitro sounds as its owner hears it.
+- Under Enhanced Sound, the Spruce Goose plays its own engine sound, which the original shipped and
+  never used.
+- For modders, `config.json` and a sound pack's `enhanced_sound.json` can set any sound's volume
+  and falloff.
 
 **Bots**
 
@@ -65,6 +133,11 @@ build one, its cockpit included.
 
 **Other changes**
 
+- **Air race gates:** ring gates use a zeppelin ring model, and tower gates are solid chequered
+  towers.
+- Under Enhanced, the ocean's V-shaped wake waves behind ships are back.
+- F12 screenshots are listed in `Screenshots/screenshots.csv` with the world and camera position
+  of each.
 - Under Enhanced, C5's traffic drives the highway too.
 - Under Flash and Sonic weapons, the target marker disappears while the wash blinds you.
 - A short CSVM logo card follows the engine's splash at startup. Any press skips it.
@@ -72,6 +145,9 @@ build one, its cockpit included.
 - The menu screens keep the mouse inside the window.
 - Mission loads, the hangar and the first shots of a flight stutter less: weapon models, effects and
   plane previews are prepared ahead of time.
+- Enhanced loads are shorter: the shaders are built beside the load instead of after it (the first
+  frame on the Steam Deck came in 5 to 7 s late, now under half a second), and C5's city and C3's
+  ground cover build faster.
 
 ### Fixed in v0.9.0
 
@@ -79,6 +155,10 @@ build one, its cockpit included.
 
 - The Thrustmaster T.16000M stick and TWCS Throttle are read as flight sticks, so the throttle lever
   and the throttle's buttons can be bound (#437).
+- An axis bound on a look or camera row keeps its analog response instead of acting as a switch
+  (#434).
+- B on a splitscreen guest's pad asks before it removes that player (#498).
+- The Devastator's canards roll the right way (#511).
 
 **Campaign and co-op**
 
@@ -86,6 +166,29 @@ build one, its cockpit included.
   start (CM03, #422).
 - Quitting a Free Flight or a local Dogfight returns you to the screen you started it from instead
   of the main menu (#419).
+- Flying through a danger zone sounds the camera shutter, on every danger zone of the world (#456).
+- CM16: Sparks's rescue film plays its radio lines and no longer ends on Nathan's failure line
+  (#457), and the Pandora's turrets no longer
+  shoot the train's own engine (#521).
+- CM17 lets you fly any autogyro you own.
+- CM19: the Pandora's crane keeps loading torpedoes, and the Black Hat fortress's parked planes
+  stay hidden under the cloud cover (#523, #530).
+- CM22: the ladder pickup turns with the zeppelin (#517).
+- Two full volleys no longer burst a zeppelin's gas bag, so the Gemini, Dark Derby and Dante take
+  as long to sink a friendly zeppelin as their broadsides should (#516).
+- After a mid-air collision, a dive into the sea crashes the plane instead of moving it back to the
+  start (#514).
+- The flat cockpit view draws the cockpit from the original's eye point, so the gunsight sits on
+  the guns (#510), and the Brigand's cockpit view shows its panel again.
+- Offline splitscreen co-op keeps enemy planes at their normal strength; network co-op makes them
+  tougher with each guest.
+
+**Multiplayer**
+
+- A custom plane over its weight limit is refused, and the stock Hellhound and Balmoral loads now
+  stay within theirs (#461).
+- A host is better protected against misbehaving guests and the master server's replies, and a
+  broken mod or locked HD pack is skipped with a warning instead of stopping the game.
 
 **Graphics**
 
@@ -94,6 +197,11 @@ build one, its cockpit included.
 - Enhanced vegetation no longer grows in the water where an island is switched off (C3, #421),
   inside the rearm and Capture the Flag hangars, or within 5 m of a building (#420).
 - The headlight shadows everything in its 400 m beam.
+- The exported build no longer draws dark squares on the sea under Global Illumination (#384).
+- Smoke trails no longer streak in a line between a zeppelin's engines or between explosions
+  (#443).
+- HD texture replacements no longer show stripes at their edges, and a later HD pack's file
+  replaces an earlier pack's file of the same name whatever its image format.
 
 **Menus**
 
@@ -101,6 +209,26 @@ build one, its cockpit included.
 - The plane builder's description box scrolls its text with the scrollbar beside it, not over it.
 - In C5 multiplayer, the target cycle reaches the rearm station, and under Enhanced it answers E as
   well as R (#397).
+- Dragging the window by its title bar no longer walks it down the screen.
+- Alt+F4 on a load screen that Windows marks as not responding quits the game.
+
+**Translated editions**
+
+- Japanese text wraps between characters, in the menus and in subtitles, instead of running off the
+  board.
+- Japanese menu text draws at the original's size instead of about a fifth larger.
+- On a translated install, the starting planes' names, Instant Action's mission names, planes,
+  militias, skill levels and labels, and the campaign's flight check, ammo, plane selection and
+  scrapbook results labels come from the game's own string table instead of staying English.
+- A string-table row's own line break is kept, so German's "Abgeschossene Flugzeuge insgesamt" no
+  longer runs together and into its value.
+- German Instant Action's instruction above the mission list fits its box instead of overlapping
+  the first mission.
+
+**Performance**
+
+- The scrapbook page and its zoomed articles no longer slow the game down; a Japanese article
+  dropped to about 10 frames a second while the mouse moved.
 
 This is still an early build. Neither download is code-signed, so Windows SmartScreen warns you the
 first time you run the Windows build; the `README.md` inside each download says how to check the
@@ -248,6 +376,9 @@ repository's `SECURITY.md` rather than an issue.
 ### Thanks
 
 - Thanks to **@SVMungMan** for the T.16000M and TWCS Throttle report and its logs (#437).
+- Thanks to **@youennmereljourdan** for the silent danger zones report (#456).
+- Thanks to **@StealthRook** for the report of Nathan's wrong line in CM16 (#457).
+- Thanks to **groundzero0** on Discord for testing the Japanese edition and reporting its line breaks, untranslated labels and text size.
 
 ### AI assistance disclosure
 

@@ -879,7 +879,7 @@ public class GeneratedWorldTests
         var grid = gz.Generated!;
 
         // A quarter turn carries (100, 300) to (1024 - 300, 100) in the box at cell (5, 7).
-        Assert.Equal(2, grid.Objects.Count);
+        Assert.Equal(2, grid.Objects.Count(o => o.Kind == SeamTiles.TileObject.NodeKind));
         var at = new Vector2(GeneratedWorld.Centre.X - 8192f + (5 * 1024f) + 724f, GeneratedWorld.Centre.Y - 8192f + (7 * 1024f) + 100f);
         int copy = Assert.Single(world.PartitionNodes!, i => gz.Nodes[i].Name == "hut");
         Assert.Equal("hut", gz.Nodes[copy].Name);

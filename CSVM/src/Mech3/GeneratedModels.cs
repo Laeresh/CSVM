@@ -26,6 +26,10 @@ public sealed partial class GeneratedModels : Node
     /// meshes hand over to their boxes between 400 and 600 m (VegetationModels.NearM, FarM); this switches in the middle.</summary>
     public const float LodMetres = 500f;
 
+    /// <summary>Metres two coupled cars' boxes overlap. A rolling-stock box ends at its coupler's tip, and the knuckles meet 0.08 m
+    /// short of it.</summary>
+    public const float CouplerOverlap = 0.16f;
+
     /// <summary>The concrete elevator's painted names: <c>elevator_concrete</c> is the first, <c>elevator_concrete_2</c>
     /// on the others, each its own file with the same shape and wreck.</summary>
     public const int ElevatorNames = 4;
@@ -141,11 +145,11 @@ public sealed partial class GeneratedModels : Node
         ["tipple"] = new(120f, 0f, 0f, Works, true),
         ["headframe"] = new(100f, 0f, 0f, Works, true),
         ["powerhouse"] = new(80f, 0f, 0f, Works, true, new Vector3(14.5f, 42f, 0f)),
-        ["hopper_loaded"] = new(20f, 0f, 0f, Small, true),
-        ["hopper_empty"] = new(20f, 0f, 0f, Small, true),
-        ["boxcar"] = new(20f, 0f, 0f, Small, true),
-        ["caboose"] = new(20f, 0f, 0f, Small, true),
-        ["locomotive"] = new(40f, 20f, 15f, Engine, true),
+        ["hopper_loaded"] = new(40f, 0f, 0f, Small, true),
+        ["hopper_empty"] = new(40f, 0f, 0f, Small, true),
+        ["boxcar"] = new(40f, 0f, 0f, Small, true),
+        ["caboose"] = new(40f, 0f, 0f, Small, true),
+        ["locomotive"] = new(200f, 20f, 15f, Engine, true),
         // The set pieces' works, all TUNE; the landmarks they serve stand.
         ["hydro_powerhouse"] = new(150f, 0f, 0f, Works, true),
         ["transformer_yard"] = new(60f, 25f, 15f, Works, true),
@@ -543,6 +547,20 @@ public sealed partial class GeneratedModels : Node
     /// <summary>A model's gun rig, or null for a model with no gun.</summary>
     internal static Rig? RigOf(string model) => Specs[BaseOf(model)].Gun;
 
+    /// <summary>The standing model's box in its own frame, from its near mesh, or null where its file is missing.</summary>
+    internal static Aabb? Footprint(string model)
+    {
+        if (Read(model) is not { } file || !file.TryGetValue("near0", out var near))
+            return null;
+        Aabb? box = null;
+        foreach (var part in near)
+        {
+            foreach (var p in part.Points)
+                box = box is { } b ? b.Expand(p) : new Aabb(p, Vector3.Zero);
+        }
+        return box;
+    }
+
     private static GeneratedModels? Wire(AnimRuntime runtime, Node3D root, IReadOnlyList<(Placed Placed, Node3D Anchor)> anchored, int seed, int asked)
     {
         if (anchored.Count == 0)
@@ -595,20 +613,6 @@ public sealed partial class GeneratedModels : Node
 
     // The gamez texture name of a model texture stem, prefixed so no chapter texture answers it.
     private static string TextureOf(string stem) => "pm_" + stem;
-
-    // The standing model's box in its own frame, from its near mesh.
-    private static Aabb? Footprint(string model)
-    {
-        if (Read(model) is not { } file || !file.TryGetValue("near0", out var near))
-            return null;
-        Aabb? box = null;
-        foreach (var part in near)
-        {
-            foreach (var p in part.Points)
-                box = box is { } b ? b.Expand(p) : new Aabb(p, Vector3.Zero);
-        }
-        return box;
-    }
 
     // The model whose file a placed name is read from: the name without its borrowed-effects suffix.
     private static string FileOf(string model) =>

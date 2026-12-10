@@ -1067,6 +1067,22 @@ public sealed record CareerTunes
     /// <summary>A rescue's fee over the board's band. Provisional, the user to confirm.</summary>
     public double RescueFeeFactor { get; init; } = 1.3;
 
+    /// <summary>TUNE. The share of a railed biome port's offers a train defence takes (<see cref="ContractBoard.TrainDefenceStream"/>). It is
+    /// under each drawn job's even share, so it stays rarer. Provisional, the user to confirm.</summary>
+    public double TrainDefenceChance { get; init; } = 0.05;
+
+    /// <summary>TUNE. The longest a train job's run lasts at <see cref="Train.Speed"/>: a longer route starts the train this far before
+    /// its end. A route shorter than <see cref="TrainRunLeastMinutes"/> stays as it is. Provisional, the user to confirm.</summary>
+    public float TrainRunMostMinutes { get; init; } = 8f;
+
+    /// <summary>TUNE. The shortest run a train job aims for. A route cannot be lengthened, so one under it, down to
+    /// <see cref="Train.ShortestRoute"/>, runs as it is. Provisional, the user to confirm.</summary>
+    public float TrainRunLeastMinutes { get; init; } = 4f;
+
+    /// <summary>TUNE. The share of a railed biome port's offers a train attack takes (<see cref="ContractBoard.TrainAttackStream"/>), of
+    /// those the train defence leaves. Provisional, the user to confirm.</summary>
+    public double TrainAttackChance { get; init; } = 0.05;
+
     /// <summary>Days a downed wingman's rescue stays on the moored board after the sortie's days. Provisional, the user to confirm.</summary>
     public int RescueExpiryDays { get; init; } = 4;
 
@@ -1524,12 +1540,12 @@ public sealed record CareerTunes
     public (int Min, int Max) FeeBand(int threat) => FeeBands[Math.Clamp(threat, 1, FeeBands.Count) - 1];
 
     /// <summary>What a <paramref name="job"/> contract's fee is over the board's band. It is 1 but for a bounty, a duel, an assault, the three
-    /// defences and a smuggling run.</summary>
+    /// defences, a train defence and a smuggling run.</summary>
     public double FeeFactor(JobType job) => job switch
     {
         JobType.Bounty => BountyFeeFactor,
         JobType.Duel => DuelFeeFactor,
-        JobType.ClientDefence or JobType.Escort or JobType.GroundDefence => ClientDefenceFeeFactor,
+        JobType.ClientDefence or JobType.Escort or JobType.GroundDefence or JobType.TrainDefence => ClientDefenceFeeFactor,
         JobType.ZeppelinAssault => ZeppelinAssaultFeeFactor,
         JobType.Smuggling => SmugglingFeeFactor,
         JobType.AirRace => 0.0,
@@ -1583,11 +1599,11 @@ public sealed record CareerTunes
 
     /// <summary>Whether a <paramref name="kind"/> bonus suits a <paramref name="job"/> contract (<see cref="BonusJobs"/>).
     /// A duel's hit rate takes the weapon kill's place (full-board decision 15); a base defence, paying no fee, carries none.
-    /// An escort's timed primary leaves no finish time to beat.</summary>
+    /// An escort's timed primary and a train's run leave no finish time to beat.</summary>
     public bool BonusSuits(BonusKind kind, JobType job) =>
         job != JobType.Defence
         && !(kind == BonusKind.WeaponKill && job == JobType.Duel)
-        && !(kind == BonusKind.UnderTime && job == JobType.Escort)
+        && !(kind == BonusKind.UnderTime && job is JobType.Escort or JobType.TrainDefence)
         && (!BonusJobs.TryGetValue(kind, out var jobs) || jobs.Contains(job));
 
     /// <summary>The price of one rocket of <paramref name="weaponId"/>.</summary>
