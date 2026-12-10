@@ -474,8 +474,8 @@ internal sealed class Opposition
     // The target gang's ally, by the party the generator named (MissionGenerator.WithThirdParties).
     private static bool IsAlly(EnemyFlight flight) => flight.Wave == EnemyWave.Third && flight.Party == ThirdParty.Ally;
 
-    // A recon or scenario plane's holding circle about a point, at its height.
-    private static AiNet Orbit(Vector3 at, float radius)
+    // A recon or scenario plane's holding circle about a point, at its height, carried by its trailer where one is given.
+    private static AiNet Orbit(Vector3 at, float radius, AiNetTrailer? trailer = null)
     {
         const int nodes = 8;
         return new AiNet
@@ -484,6 +484,7 @@ internal sealed class Opposition
             Name = "recon_net",
             Nodes = Enumerable.Range(0, nodes).Select(i => new AiNetNode(at + (new Vector3(MathF.Sin(MathF.Tau * i / nodes), 0f, MathF.Cos(MathF.Tau * i / nodes)) * radius), Array.Empty<float>())).ToList(),
             Edges = Enumerable.Range(0, nodes).Select(i => (i, (i + 1) % nodes)).ToList(),
+            Trailer = trailer,
         };
     }
 
@@ -530,6 +531,14 @@ internal sealed class Opposition
         }
     }
 
+    // Where the enemy locomotive stands, plus lead: an orbit's trailer target, so the ring's middle rides the locomotive.
+    // Before the train is placed the ring stands where it was authored; a freed locomotive leaves it where it was last.
+    private Func<Vector3?> Locomotive(Vector3 lead)
+    {
+        Vector3? last = null;
+        return () => last = _director.Site.EnemyTrain?.Cars[0].Root is { } loco && GodotObject.IsInstanceValid(loco) ? loco.GlobalPosition + lead : last;
+    }
+
     // The ace wears its own militia's paint; every other enemy its flight's livery, and a third
     // party its own. A third party joining later waits inert; one on the gang's team escorts the captain.
     private void SpawnEnemy(InstantActionDirector.ActorBuildInputs inputs, EnemyFlight flight, PaintScheme? livery)
@@ -547,9 +556,18 @@ internal sealed class Opposition
         // A waypoint patrol's group holds its leg back toward the oncoming flight, not the area's centre.
         var pilot = AiPilot.HoldingCourse(hold, flight.Leg >= 0 ? flight.Position + start.Forward : centre);
         AiNet? patrol = null;
+        Func<Vector3?>? rides = null;
+        // A train attack's escort and reserve circle the enemy locomotive, their ring carried with it as an anchored net is.
+        bool train = _director.TrainAttack && flight.Wave is EnemyWave.Initial or EnemyWave.Reserve && flight.Route == null;
         if (flight.Route != null && Routes.FirstOrDefault(r => r.Net == flight.Route) is { } route)
         {
             patrol = NetOf(route);
+        }
+        else if (train)
+        {
+            var about = _director.Mission.Centre with { Y = hold.Y };
+            patrol = Orbit(about, _director.Tunes.DefenderRing, new AiNetTrailer(0, null));
+            rides = Locomotive(patrol.Nodes[0].Position - about);
         }
         else if (flight.Ring > 0f)
         {
@@ -565,7 +583,7 @@ internal sealed class Opposition
 
         if (patrol != null)
         {
-            pilot.Patrol = new AiNetFollower(patrol, Rng.NewSystemRandom(Rng.Ai));
+            pilot.Patrol = new AiNetFollower(patrol, Rng.NewSystemRandom(Rng.Ai), trailerTarget: rides);
         }
 
         // A leashed plane starts asleep, as a recon net's does, until the gang comes within its engage range.

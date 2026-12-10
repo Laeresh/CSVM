@@ -1571,7 +1571,8 @@ internal static class CareerSuites
     [Suite("career-train-attack",
         "a train attack over the Appalachia world 1 (contract seed 1): the enemy train of six cars stands at the start of its run on the "
         + "enemy team, every car's pool in the AI's structure list and the captain's rounds passing on it, an assault's escort floor in the "
-        + "air and a flak gun of the biome's battery awake on its boxcar's roof. The train runs at its speed with the gun riding it, and the "
+        + "air and a flak gun of the biome's battery awake on its boxcar's roof. The train runs at its speed with the gun riding it, a minute on its "
+        + "escort still circles the locomotive, and the "
         + "gun fires at the captain flown past. The locomotive destroyed stops every car and wins it. A second flight's train arriving at "
         + "the end of its run loses it unpaid. The train with its escort and flak, and stopped, are photographed for the user")]
     internal static void CareerTrainAttack(TestContext ctx)
@@ -6113,6 +6114,24 @@ internal static class CareerSuites
         ctx.Check(Math.Abs(ran - expected) < 0.5f && Math.Abs(gun.WorldPosition.DistanceTo(at) - ran) < 2f && Math.Abs(gun.PlatformVelocity.Length() - Train.Speed) < 1.5f,
             $"the train runs {ran:0.0} m in 120 steps ({expected:0.0} expected), its gun {gun.WorldPosition.DistanceTo(at):0.0} m with it at {gun.PlatformVelocity.Length():0.0} m/s");
 
+        // The escort circles the locomotive, not the start it left. A zero tether (a recon net's sleep) holds it off the captain.
+        // A minute on, every escort flies within its ring and a margin of it. Woken again after.
+        var start = train.Cars[0].Root.GlobalPosition;
+        var pilots = career.Opposition.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft.Pilot).OfType<AiPilot>().ToList();
+        pilots.ForEach(p => p.Tether = (start, 0f));
+        for (int i = 0; i < 3600; i++)
+        {
+            train.Step(GameClock.FixedDt);
+            StepLive(session);
+        }
+
+        pilots.ForEach(p => p.Tether = null);
+
+        var loco = train.Cars[0].Root.GlobalPosition;
+        var escort = career.Opposition.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial && e.Aircraft.InPlay).Select(e => Flat(e.Aircraft.WorldPosition, loco)).ToList();
+        ctx.Check(Flat(loco, start) > 500f && escort.Count > 0 && escort.All(d => d < CareerTunes.Default.DefenderRing * 1.5f),
+            $"a minute on, the locomotive {Flat(loco, start):0} m from where it was, its {escort.Count} escort fly {string.Join(", ", escort.Select(d => $"{d:0}"))} m off it (ring {CareerTunes.Default.DefenderRing:0} m)");
+
         var mount = battery.Copy.GlobalPosition;
         var from = mount + new Vector3(0f, 150f, 350f);
         captain.WarpTo(from, MissionGenerator.HeadingTo(from, mount), 60f);
@@ -6146,6 +6165,8 @@ internal static class CareerSuites
         }
 
         PhotographEnemyTrain(ctx, session, career, train, "stopped", "the enemy train stopped, its locomotive destroyed");
+
+        static float Flat(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
     }
 
     // The train reaching the end of its run with its locomotive running loses the attack unpaid, the train's own loss line on the HUD.
