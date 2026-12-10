@@ -59,7 +59,10 @@ internal sealed class StuntRaceDirector
 
         // A --debug-scoreboard race closes its window at once: its staggered forced finishes then
         // run as the final run, and the last wakes the board.
-        var race = new StuntRace(spec.Labs.DebugScoreboard ? 0f : spec.Match.StuntRaceMinutes * 60f, zoneCount);
+        var race = new StuntRace(spec.Labs.DebugScoreboard ? 0f : spec.Match.StuntRaceMinutes * 60f, zoneCount)
+        {
+            FirstFinishStartsFinal = StuntMission.RaceLaps > 1,
+        };
         var director = new StuntRaceDirector(spec, field, race, openLink(race));
         if (director.Link is { } link)
         {
