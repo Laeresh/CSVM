@@ -106,7 +106,7 @@ public static class GeneratedWorld
     // shortcut: one entry, held until the next solve (a grid's memory stays alive past its session). Upgrade to a
     // session-scoped handoff if that memory matters.
     private static readonly object SolvedLock = new();
-    private static (SeamTiles Tiles, string Key, Grid Grid)? _solved;
+    private static (SeamTiles Tiles, string Key, Lazy<Grid> Grid)? _solved;
 
     /// <summary>A flat base pad's size (PLAN-generated-biomes C15). Small holds a few buildings on about 100 m, medium a
     /// settlement on 300 m, large a small city on 1 km.</summary>
@@ -502,20 +502,19 @@ public static class GeneratedWorld
         // The set is SeamTiles.Load's one instance, so a set parsed with another profile never matches.
         string key = $"{seed}|{coast}|{string.Join(";", pins ?? Array.Empty<TileSolver.Pin>())}"
             + $"|{(saved == null ? "" : string.Join(",", saved.Cells) + "/" + string.Join(",", saved.Pins))}";
+        // A caller arriving while the briefing's solve still runs waits for it rather than solving the same grid alongside.
+        Lazy<Grid> solve;
         lock (SolvedLock)
         {
             if (_solved is { } last && ReferenceEquals(last.Tiles, tiles) && last.Key == key)
             {
-                Log.Info("world", $"generated world: seed {seed} grid reused from the last solve");
-                return last.Grid;
+                Log.Info("world", $"generated world: seed {seed} grid {(last.Grid.IsValueCreated ? "reused from" : "waited on")} the last solve");
+                return last.Grid.Value;
             }
+            solve = new Lazy<Grid>(() => SolveFresh(tiles, seed, pins, coast, saved), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+            _solved = (tiles, key, solve);
         }
-        var grid = SolveFresh(tiles, seed, pins, coast, saved);
-        lock (SolvedLock)
-        {
-            _solved = (tiles, key, grid);
-        }
-        return grid;
+        return solve.Value;
     }
 
     /// <summary>The chapter's vegetation <paramref name="entry"/> for <paramref name="profile"/>'s biome: its sand set at the
