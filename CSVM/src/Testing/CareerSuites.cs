@@ -5984,6 +5984,7 @@ internal static class CareerSuites
         float ran = Math.Abs(train.Head - head), expected = Train.Speed * 120 * GameClock.FixedDt;
         ctx.Check(Math.Abs(ran - expected) < 0.5f && train.Cars[0].Pool.Velocity.Length() is > Train.Speed - 0.5f and < Train.Speed + 0.5f,
             $"the train runs {ran:0.0} m in 120 steps ({expected:0.0} expected), its engine's pool at {train.Cars[0].Pool.Velocity.Length():0.0} m/s");
+        TrainMarked(ctx, session, captain, train, "Defend");
         PhotographTrain(ctx, session, career, train);
 
         void Down(IEnumerable<FlightController> raiders)
@@ -6003,6 +6004,32 @@ internal static class CareerSuites
         ctx.Check(!train.Arrived && !train.Stopped && career.Ending is { PrimaryMet: true, CaptainDown: false } ending && !ending.Result.HullLost
                 && HudLines(captain).Contains("MISSION COMPLETED"),
             $"every raider down wins it with the train under way at {train.Head:0} m of its run to {career.Mission.Train?.To:0} ({career.Ending}): {HudLines(captain)}");
+        TrainUnmarked(ctx, captain, "the defence won");
+    }
+
+    // The train's locomotive marked for the captain on the moving engine, an objective on the train's team selected once.
+    private static void TrainMarked(TestContext ctx, GameSession session, FlightController captain, Train train, string action)
+    {
+        // The frame's targeting pass, which a suite's session step does not reach, then the director's pick.
+        captain._Process(GameClock.FixedDt);
+        StepLive(session);
+        captain._Process(GameClock.FixedDt);
+        var feed = new List<AimCandidate>();
+        captain.Targeting.Objectives?.Invoke(feed);
+        var mark = feed.FirstOrDefault(c => c.Source is ObjectiveSite { Node: Site.TrainSite });
+        var engine = train.Cars[0];
+        float off = mark.Source is ObjectiveSite at ? at.Position.DistanceTo(engine.Root.GlobalPosition) : float.NaN;
+        ctx.Check(mark.Source is ObjectiveSite { Objective: true } site && mark.Live && mark.Team == engine.Pool.Team && site.CategoryFor(captain.Team) == action
+                && off < engine.Length && captain.Targeting.Selection?.Current?.Source == site,
+            $"the locomotive is marked for the captain as '{(mark.Source as ObjectiveSite)?.DisplayName}' / '{(mark.Source as ObjectiveSite)?.CategoryFor(captain.Team)}' on team {mark.Team}, {off:0.0} m off its root, selected {captain.Targeting.Selection?.Current?.Name ?? "nothing"}");
+    }
+
+    // The locomotive's marker leaves the captain's cycle once the train job is settled.
+    private static void TrainUnmarked(TestContext ctx, FlightController captain, string why)
+    {
+        var feed = new List<AimCandidate>();
+        captain.Targeting.Objectives?.Invoke(feed);
+        ctx.Check(!feed.Any(c => c.Source is ObjectiveSite { Node: Site.TrainSite }), $"{why}, the locomotive is marked no more");
     }
 
     // The locomotive destroyed stops the whole train where it is and loses the sortie unpaid.
@@ -6117,13 +6144,23 @@ internal static class CareerSuites
         // The escort circles the locomotive, not the start it left. A zero tether (a recon net's sleep) holds it off the captain.
         // A minute on, every escort flies within its ring and a margin of it. Woken again after.
         var start = train.Cars[0].Root.GlobalPosition;
+        TrainMarked(ctx, session, captain, train, "Destroy");
         var pilots = career.Opposition.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft.Pilot).OfType<AiPilot>().ToList();
         pilots.ForEach(p => p.Tether = (start, 0f));
+        var track = new List<string>();
         for (int i = 0; i < 3600; i++)
         {
             train.Step(GameClock.FixedDt);
             StepLive(session);
+            if (i % 600 == 599)
+            {
+                var now = train.Cars[0].Root.GlobalPosition;
+                track.Add(Log.Format($"{(i + 1) * GameClock.FixedDt:0} s: {string.Join("/", career.Opposition.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial && e.Aircraft.InPlay).Select(e => Log.Format($"{Flat(e.Aircraft.WorldPosition, now):0}")))} m"));
+            }
         }
+
+        ctx.Note($"escort to locomotive over the minute: {string.Join(", ", track)}");
+        TrainMarked(ctx, session, captain, train, "Destroy");
 
         pilots.ForEach(p => p.Tether = null);
 
@@ -6159,6 +6196,7 @@ internal static class CareerSuites
         career.Step(GameClock.FixedDt);
         ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false } ending && !ending.Result.HullLost && HudLines(captain).Contains("MISSION COMPLETED"),
             $"the dead locomotive wins the train attack ({career.Ending}): {HudLines(captain)}");
+        TrainUnmarked(ctx, captain, "the locomotive dead");
         for (int i = 0; i < 90; i++)
         {
             session._Process(GameClock.FixedDt);

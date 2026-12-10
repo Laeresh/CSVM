@@ -968,6 +968,7 @@ public sealed class CareerDirector
         var gang = GangFlight.Flying.Concat(Seats.Where(s => s.Guest != null).Select(s => SeatAircraft?.Invoke(s.Guest!.Value)).OfType<FlightController>()).ToList();
         Site.StepRoute(gang);
         Site.MarkWaypoint(_rigs);
+        Site.MarkTrain(_rigs);
         // B12: an alert before the waves, so the first releases the patrol this step; none once the drop is made. Only seated
         // planes are watched, since a wingman's AI flies its own height.
         bool running = Smuggling && Site.Reached < Mission.Waypoints.Count;
@@ -1694,6 +1695,7 @@ public sealed class CareerDirector
 
         Site.MarkBoarding(_rigs);
         Site.MarkWaypoint(_rigs);
+        Site.MarkTrain(_rigs);
     }
 
     // Whether a co-op guest's plane is still in play on this machine, its own or a copy.

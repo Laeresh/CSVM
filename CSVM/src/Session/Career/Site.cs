@@ -26,6 +26,10 @@ internal sealed class Site
     /// <summary>The objective site an assault or a cargo raid marks on its surrendered prize's dock.</summary>
     internal const string BoardingSite = "career_boarding";
 
+    /// <summary>The objective site a train job marks on its locomotive, the attack's target or the defence's charge, on the moving
+    /// engine until the train stops or arrives.</summary>
+    internal const string TrainSite = "career_locomotive";
+
     /// <summary>The docking film's episode on the session's cutscene host (<see cref="BeginDockingFilm"/>).</summary>
     internal const string DockingFilm = "career_docking";
 
@@ -108,6 +112,9 @@ internal sealed class Site
 
     // The waypoint the first pane's plane last had selected, so each next one is selected once.
     private int _waypointMarked = -1;
+
+    // Whether the first pane's plane has had the train's locomotive selected once.
+    private bool _trainMarked;
 
     // A recon checkpoint's ground height under its middle, sampled once the world stands.
     private float[]? _floors;
@@ -202,6 +209,9 @@ internal sealed class Site
 
     // A recon's and a smuggling run's checkpoints are zones under a ceiling, a patrol's waypoints a radius alone.
     private bool Zoned => _director.Mission.Job is JobType.Recon or JobType.Smuggling;
+
+    // The sortie's train still under way: built, its locomotive alive, short of its run's end and the sortie not over.
+    private bool TrainRunning => (ClientTrain ?? EnemyTrain) != null && TrainState?.Invoke() is { Arrived: false, Stopped: false } && _director.Ending == null;
 
     /// <summary>Whether a destructible rooted at <paramref name="root"/>, standing at <paramref name="at"/>, is one of
     /// <paramref name="camp"/>'s own generated models: a generated root within the camp's radius.</summary>
@@ -337,7 +347,8 @@ internal sealed class Site
     /// the enemy's and dropped from the cycle once destroyed. A near sortie adds the hookup cone's
     /// wide end (<see cref="Mooring.DockSite"/>), the gang's, shown while the way home is open. An
     /// assault or a raid marks its prize until it strikes, then its dock (<see cref="BoardingSite"/>).
-    /// Every sortie adds the way out (<see cref="CareerDirector.WayOut"/>), shown while it is open, and a waypoint patrol or a recon its next waypoint.</summary>
+    /// Every sortie adds the way out (<see cref="CareerDirector.WayOut"/>), shown while it is open, and a waypoint patrol or a recon its next waypoint.
+    /// A train job marks its locomotive on the moving engine while the train runs.</summary>
     internal ObjectiveSites? Sites(Messages messages)
     {
         var dumps = _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab)
@@ -354,6 +365,13 @@ internal sealed class Site
         {
             keys.Add(prize);
             keys.Add(BoardingSite);
+        }
+
+        // Read live: the train is placed with the world, which may stand after these sites are bound.
+        Train? Running() => ClientTrain ?? EnemyTrain;
+        if (_director.Mission.Train != null)
+        {
+            keys.Add(TrainSite);
         }
 
         // A win with no hookup ends at the map's edge, marked once it opens.
@@ -374,9 +392,11 @@ internal sealed class Site
 
         // A prize with no engine that can die strikes on its escort alone, so it is marked with no action.
         bool engineGoal = PrizeEngines != 0;
-        return new ObjectiveSites(messages, MissionTargets.Objectives(keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : key == prize ? _target : null)
+        return new ObjectiveSites(messages, MissionTargets.Objectives(keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : key == prize ? _target : key == TrainSite ? Running()?.Cars[0].Root : null)
         {
-            Sides = key => dumps.TryGetValue(key, out var t)
+            Sides = key => key == TrainSite && Running() != null
+                ? new SiteSide(_director.TrainDefence ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam, "Locomotive", "Defend", "Destroy", CategoryId.Other, CategoryId.Destroy, Shown: TrainRunning)
+                : dumps.TryGetValue(key, out var t)
                 ? new SiteSide(SiteTeam, MissionGenerator.TargetPrefabs.Contains(t.Prefab) ? "Supply Dump" : "Pirate Base", "Defend", "Destroy", CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
                 : key == Mooring.DockSite && _director.Mooring.DockEntry?.Invoke() is { } entry
                     ? new SiteSide(AimAssist.PlayerTeam, messages.Get("MSG_OBJ_KLONDIKEHOOK"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _director.HookOpen, At: entry)
@@ -633,6 +653,15 @@ internal sealed class Site
         if (_waypointMarked != Reached && Reached < _director.Mission.Waypoints.Count && rigs.Count > 0 && rigs[0].Controller?.Targeting.Selection?.Select(WaypointSite) == true)
         {
             _waypointMarked = Reached;
+        }
+    }
+
+    /// <summary>A train job's locomotive selected for the first pane's plane once its target pool offers it, once.</summary>
+    internal void MarkTrain(IReadOnlyList<PlayerRig> rigs)
+    {
+        if (!_trainMarked && TrainRunning && rigs.Count > 0 && rigs[0].Controller?.Targeting.Selection?.Select(TrainSite) == true)
+        {
+            _trainMarked = true;
         }
     }
 

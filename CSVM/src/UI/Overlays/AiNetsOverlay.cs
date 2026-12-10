@@ -16,6 +16,10 @@ namespace CSVM.UI.Overlays;
 /// while pursuing or evading; a held leash draws dimmed.</summary>
 public readonly record struct AiNetLeash(Vector3 From, Vector3 To, int NetId, bool Steering);
 
+/// <summary>A net an AI aircraft flies that no file or lane list holds, such as a career ring built at
+/// the spawn, and how far its follower carries it from its authored coordinates right now.</summary>
+public readonly record struct AiNetRide(AiNet Net, Vector3 Offset);
+
 /// <summary>
 /// The AI patrol-net overlay (key F13, flag <c>--debug-ainets</c>): draws the chapter's
 /// <c>ne0NNNNN</c> waypoint graphs (docs/formats/ai-nets.md), data the original never renders.
@@ -38,6 +42,8 @@ public sealed partial class AiNetsOverlay : Node
 
     private readonly List<AiNetLeash> _leashes = new();
     private readonly HashSet<int> _drawnIds = new();
+    private readonly List<AiNetRide> _rides = new();
+    private readonly HashSet<AiNet> _ridesDrawn = new(ReferenceEqualityComparer.Instance);
     private readonly List<(AiNet Net, Node3D Root)> _anchored = new();
 
     private List<AiNet>? _nets;
@@ -73,6 +79,12 @@ public sealed partial class AiNetsOverlay : Node
     /// session (the overlay knows nothing about aircraft) and called once per frame while the
     /// overlay is up. Null draws no leashes, which is every session that has no AI.</summary>
     public Action<List<AiNetLeash>>? CollectLeashes { get; init; }
+
+    /// <summary>Fills the caller's list with every net an AI aircraft flies right now, each with its
+    /// follower's live offset. A net the overlay loaded draws as itself; any other is drawn each frame
+    /// where its follower carries it, so a ring riding a moving target is shown riding it. Null draws
+    /// only the loaded nets.</summary>
+    public Action<List<AiNetRide>>? CollectRides { get; init; }
 
     /// <summary>How far this net's nodes sit from their authored coordinates right now: the
     /// trailer offset an anchored net rides its target by (supplied by the session from
@@ -336,9 +348,10 @@ public sealed partial class AiNetsOverlay : Node
         CollectLeashes?.Invoke(_leashes);
         int drawn = 0, steering = 0;
         mesh.SurfaceBegin(Mesh.PrimitiveType.Lines);
+        var flown = DrawRides(mesh);
         foreach (var leash in _leashes)
         {
-            if (_drawnIds.Count > 0 && !_drawnIds.Contains(leash.NetId))
+            if (_drawnIds.Count > 0 && !_drawnIds.Contains(leash.NetId) && !flown.Contains(leash.NetId))
             {
                 continue; // its net is filtered out of the drawn set
             }
@@ -371,6 +384,53 @@ public sealed partial class AiNetsOverlay : Node
                 : ", no plane on a net");
         }
     }
+
+    // The flown nets the overlay did not load, drawn where their followers carry them this frame, each
+    // instance once however many planes share it, with a tick at every node. Answers their ids, whose
+    // leashes then draw.
+    private HashSet<int> DrawRides(ImmediateMesh mesh)
+    {
+        var ids = new HashSet<int>();
+        _rides.Clear();
+        _ridesDrawn.Clear();
+        CollectRides?.Invoke(_rides);
+        string prefix = _filterEdit?.Text.Trim() ?? "";
+        foreach (var (net, offset) in _rides)
+        {
+            if (_nets!.Contains(net) || !_ridesDrawn.Add(net) || !Wanted(net.Name, prefix))
+            {
+                continue;
+            }
+
+            ids.Add(net.Id);
+            var color = ColorOf(net.Id);
+            foreach (var (a, b) in net.Edges)
+            {
+                if (a >= 0 && b >= 0 && a < net.Nodes.Count && b < net.Nodes.Count)
+                {
+                    mesh.SurfaceSetColor(color);
+                    mesh.SurfaceAddVertex(net.Nodes[a].Position + offset);
+                    mesh.SurfaceSetColor(color);
+                    mesh.SurfaceAddVertex(net.Nodes[b].Position + offset);
+                }
+            }
+
+            foreach (var node in net.Nodes)
+            {
+                mesh.SurfaceSetColor(color);
+                mesh.SurfaceAddVertex(node.Position + offset);
+                mesh.SurfaceSetColor(color);
+                mesh.SurfaceAddVertex(node.Position + offset + (Vector3.Up * LeashTick));
+            }
+        }
+
+        return ids;
+    }
+
+    // The CLI's names and the HUD field's prefix, as the loaded nets are narrowed.
+    private bool Wanted(string name, string prefix) =>
+        (Filter.Length == 0 || Array.Exists(Filter.Split(',', StringSplitOptions.TrimEntries), t => string.Equals(t, name, StringComparison.OrdinalIgnoreCase)))
+        && name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
 
     private void Build(List<AiNet> nets)
     {
