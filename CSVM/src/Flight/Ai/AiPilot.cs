@@ -113,6 +113,9 @@ public sealed class AiPilot
     /// the rail.</summary>
     public DangerZoneRail.Pace? RailPace;
 
+    /// <summary>Whether the rail is still sliding this bot onto its line (<see cref="DangerZoneRail.Sliding"/>).</summary>
+    public bool RailSliding => _rail?.Sliding ?? false;
+
     /// <summary>#322 research: hands that write the stick and lever themselves, or null. A step they
     /// answer flies in place of every order and mode here; a step they answer null the law flies.</summary>
     public Func<FlightModel, float, FlightInput?>? Hands;

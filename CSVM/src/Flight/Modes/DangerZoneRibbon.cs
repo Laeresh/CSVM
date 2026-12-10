@@ -441,6 +441,9 @@ public sealed class DangerZoneRail
 
     public float Speed { get; private set; }
 
+    /// <summary>Whether the rail is still sliding the plane onto its line, over a metre off it.</summary>
+    public bool Sliding => _offset.LengthSquared() > 1f;
+
     /// <summary>The frame the rail asks for at the cursor: nose along the direction of travel and
     /// the wings banked so "up" points into the bend; a straight stretch keeps world up.</summary>
     public static Basis RailFrame(Vector3 direction, Vector3 curvature)

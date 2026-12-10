@@ -332,9 +332,10 @@ internal sealed class StuntRaceBots
 
             // The gunner takes the nearest target of the zone the bot steers for or runs. With no
             // zone it holds no target and never fires, since a race's rounds have nothing else to strike.
+            // It holds fire too while the rail slides the bot onto its line, its nose off the line (#322).
             if (pilot.Gunner is { } gunner)
             {
-                gunner.Target = order.Zone >= 0 && bot.Destructibles is { } structures
+                gunner.Target = order.Zone >= 0 && !pilot.RailSliding && bot.Destructibles is { } structures
                     ? Nearest(bot, run.Zones[order.Zone], structures) : null;
             }
 
