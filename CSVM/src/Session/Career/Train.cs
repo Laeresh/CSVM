@@ -49,7 +49,10 @@ internal sealed partial class Train : Node
     /// <summary>The top of the locomotive's stack in its own frame, its front along +X (appalachia.py, locomotive()).</summary>
     internal static readonly Vector3 StackTop = new(4.3f, 4.58f, 0f);
 
-    private const string HolderPrefix = "train", MainDriver = "axle2";
+    private const string HolderPrefix = "train";
+
+    // The driver the main rod turns, whose centre is each side's crank centre (appalachia.py, locomotive()).
+    private const string MainDriver = "axle2";
 
     // Throws are seeded by a model's index; trains take indices past the flak batteries' block, a block each.
     private const int IndexBase = 3_000_000, IndexBlock = 64;

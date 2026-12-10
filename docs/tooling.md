@@ -1073,7 +1073,7 @@ A car's moving parts are file nodes of their own beside `near0`, drawn in the mo
 (`Model.parts`): each truck with its wheels (`truck0`, `truck1`), and on the locomotive each pair
 of drivers (`axle0` to `axle3`) and each side's coupling rod, main rod and crosshead (`rods0`,
 `main0`, `head0` the -Z side). `GeneratedModels` stands each as a node of its name at its parts'
-middle, and its footprint takes them, so a standing car stands as before.
+middle, and its footprint takes them, so a car stands on its wheels.
 
 The farms, lumber camps and hideouts are `farms.py` beside it (`-Species farms`), on the same
 blocks, bake and table (its `MATS` extends `appalachia.py`'s): a farmstead (stone farmhouse in two

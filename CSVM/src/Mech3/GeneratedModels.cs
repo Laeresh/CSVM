@@ -569,7 +569,7 @@ public sealed partial class GeneratedModels : Node
     internal static IEnumerable<string> MovingOf(string model) => Read(model)?.Keys.Where(IsMoving) ?? Enumerable.Empty<string>();
 
     private static bool IsMoving(string node) => node.TrimEnd("0123456789".ToCharArray()) is "truck" or "axle" or "rods" or "main" or "head"
-        && node.Length > 0 && char.IsDigit(node[^1]);
+        && char.IsDigit(node[^1]);
 
     private static Aabb? Box(IEnumerable<Part> parts)
     {
@@ -1074,7 +1074,7 @@ public sealed partial class GeneratedModels : Node
                 Node(UnlitName, o.Name, stand, "unlit", false, false),
                 Specs[intact].Gun is not { } rig ? null : Specs[intact].Appalachia ? GunSite(o.Name, stand, rig) : Gun(o.Name, stand, rig),
             };
-            standing.AddRange(stand.Keys.Where(IsMoving).Select(k => (int?)Moving(o.Name, stand, k)));
+            standing.AddRange(stand.Keys.Where(IsMoving).Select(k => (int?)MovingPart(o.Name, stand, k)));
             int healthy = Group(HealthyName, true, standing.ToArray());
             var destroyedChildren = new List<int?>
             {
@@ -1128,7 +1128,7 @@ public sealed partial class GeneratedModels : Node
         }
 
         // A moving part's node standing at its parts' middle, the mesh drawn about it, which Train poses.
-        private int Moving(string file, Dictionary<string, List<Part>> parts, string node)
+        private int MovingPart(string file, Dictionary<string, List<Part>> parts, string node)
         {
             var pivot = Box(parts[node])!.Value.GetCenter();
             var drawn = Node("pm_near", file, parts, node, false, false, at: pivot);

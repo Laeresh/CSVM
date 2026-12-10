@@ -87,7 +87,6 @@ public class TrainTests
         Assert.Equal(60f, Train.Advance(50f, 60f, 15f));
     }
 
-    // The point stands on the crest over metres `along` of the line, within `tolerance` metres.
     /// <summary>On the quarter circle each truck of a car turns to the track's tangent under it, the two to opposite sides. On a
     /// straight neither turns.</summary>
     [Fact]
@@ -147,6 +146,7 @@ public class TrainTests
                 new Vector2(MathF.Cos(a), MathF.Sin(a)), i, 0f, false);
         }).ToList(), -1, 0f);
 
+    // The point stands on the crest over metres `along` of the line, within `tolerance` metres.
     private static void AssertOn(GeneratedLines.Line line, Vector3 point, float along, float tolerance)
     {
         var p = GeneratedLines.At(line, along);

@@ -116,7 +116,7 @@ internal static class GeneratedModelSuites
         // named for the rig (FlakBatteryTests).
         var rig = GeneratedModels.FolderOf(name) == GeneratedModels.AppalachiaFolder ? GeneratedModels.RigOf(name) : null;
         // Each moving part (a truck, a driver, a rod) draws a near mesh of its own under a node of its name. The footprint still
-        // takes it, so a car stands on its wheels as it did when they were one mesh.
+        // takes it, so a car stands on its wheels.
         var moving = GeneratedModels.MovingOf(name).ToList();
         ctx.Check(moving.All(m => healthy.FindChild(m, recursive: false, owned: false) is Node3D n && n.GetChildCount() == 1)
                 && (moving.Count == 0 || Mathf.Abs(GeneratedModels.Footprint(name)!.Value.Position.Y) < 0.02f),
