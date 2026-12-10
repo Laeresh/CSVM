@@ -17,6 +17,8 @@ namespace CSVM.Mech3;
 /// </summary>
 public sealed class SeamTiles
 {
+    private static readonly Dictionary<string, SeamTiles> Loaded = new(StringComparer.Ordinal);
+
     private SeamTiles(float cellMetres, int samples, int quads, IReadOnlyList<Tile> tiles, BiomeProfile? profile)
     {
         CellMetres = cellMetres;
@@ -51,20 +53,23 @@ public sealed class SeamTiles
             return null;
         }
         string path = $"{BiomeProfile.Folder}/{profile.Biome}.json";
-        if (!Godot.FileAccess.FileExists(path))
+        // One instance per shipped set, as BiomeProfile.Named keeps its profiles, so GeneratedWorld.Solve can know it again.
+        lock (Loaded)
         {
-            Utils.Log.Error("world", $"generated world: {path} not found");
-            return null;
+            if (Loaded.TryGetValue(path, out var known))
+            {
+                return known;
+            }
         }
-        try
+        var tiles = LoadFile(path, profile);
+        if (tiles != null)
         {
-            return Parse(Encoding.UTF8.GetString(Godot.FileAccess.GetFileAsBytes(path)), profile);
+            lock (Loaded)
+            {
+                Loaded[path] = tiles;
+            }
         }
-        catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException or KeyNotFoundException)
-        {
-            Utils.Log.Error("world", $"generated world: {path} unreadable: {e.Message}");
-            return null;
-        }
+        return tiles;
     }
 
     /// <summary>Parses a tile file's text, laid with <paramref name="profile"/>, no file IO and no engine call. Throws on a
@@ -246,6 +251,24 @@ public sealed class SeamTiles
             (width, depth) = (depth, width);
         }
         return (x, z);
+    }
+
+    private static SeamTiles? LoadFile(string path, BiomeProfile profile)
+    {
+        if (!Godot.FileAccess.FileExists(path))
+        {
+            Utils.Log.Error("world", $"generated world: {path} not found");
+            return null;
+        }
+        try
+        {
+            return Parse(Encoding.UTF8.GetString(Godot.FileAccess.GetFileAsBytes(path)), profile);
+        }
+        catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException or KeyNotFoundException)
+        {
+            Utils.Log.Error("world", $"generated world: {path} unreadable: {e.Message}");
+            return null;
+        }
     }
 
     private static TileObject ReadObject(JsonElement o) => new(

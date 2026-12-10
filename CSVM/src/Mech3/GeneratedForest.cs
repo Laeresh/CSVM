@@ -160,6 +160,17 @@ public sealed partial class GeneratedForest : Node3D
         return forest;
     }
 
+    /// <summary>Builds the canopy sheets <see cref="Copy"/> will ask for over <paramref name="sources"/> at once. The
+    /// surfaces build on the thread pool, as the streamed cells' do.</summary>
+    public void PrepareCopies(IEnumerable<Rect2> sources)
+    {
+        var wanted = sources.Where(r => !_edgeSheets.ContainsKey(r.Position)).DistinctBy(r => r.Position).ToList();
+        var built = new SurfaceCell[wanted.Count];
+        System.Threading.Tasks.Parallel.For(0, wanted.Count, k => built[k] = BuildSurface(Sheet, wanted[k].Position.X, wanted[k].Position.Y, wanted[k].Size.X));
+        for (int k = 0; k < wanted.Count; k++)
+            _edgeSheets[wanted[k].Position] = built[k].Uv.Any(u => u.X > 0f) ? SurfaceMesh(built[k]) : null;
+    }
+
     /// <summary>The canopy sheet over the border cell <paramref name="source"/>, moved by <paramref name="mirror"/> for
     /// the map edge. The forest then carries on over the repeated ground as far as the haze shows it. Null where the
     /// cell stands bare.</summary>
