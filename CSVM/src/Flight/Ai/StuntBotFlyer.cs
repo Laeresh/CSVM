@@ -52,7 +52,14 @@ public sealed class StuntBotFlyer
     private const float MostTrimM = 15f;
     private const float TrimWithinM = 15f;
 
+    // #322 research: a bridge's heights are laid for the rail, packed where its cubic puts them. The
+    // hands re-lay them: straight toward the entry line's height at a slope the plane holds, met
+    // PlanMeetM short of the opening. Then they ride that line, where the rail's hand-over reads it.
+    private const float PlanSlope = 0.3f;
+    private const float PlanMeetM = 200f;
+
     private DangerZoneRibbon? _preparedLine;
+    private (float FromS, float FromY, float ToS, float ToY, float Slope)? _plan;
     private DangerZoneRibbon? _preparedNext;
     private float _cornerSpeed = float.PositiveInfinity;
     private float _heightTrim;
@@ -61,6 +68,9 @@ public sealed class StuntBotFlyer
     /// objective's bridge onto it. Its last two vertices are the opening and the run-out end. Set when the
     /// objective starts a run; the hands let go of it themselves (<see cref="Next"/>).</summary>
     public DangerZoneRibbon? Line { get; set; }
+
+    /// <summary>#322 research: the entry a bridge leads onto, whose height the hands' plan meets.</summary>
+    public DangerZoneRibbon? Entry { get; set; }
 
     /// <summary>The entry's line after that, or null: the bend into it sets the corner speed.</summary>
     public DangerZoneRibbon? NextLine { get; set; }
@@ -102,6 +112,13 @@ public sealed class StuntBotFlyer
 
     public float Above { get; private set; }
 
+    /// <summary>#322 research: the plan's rise and slope, and how far above its planned height the plane stood, at the last step.</summary>
+    public string PlanNote => _plan is { } p ? $"plan rise {p.ToY - p.FromY:0} m over {p.ToS - p.FromS:0} m at {p.Slope:0.00}, {PlanAbove:0} m above it, {_planEnd:0} m above the plan's end height" : "no plan";
+
+    public float PlanAbove { get; private set; }
+
+    private float _planEnd;
+
     /// <summary>Why the hands last let go of a line, for the log.</summary>
     public string LetGo { get; private set; } = "";
 
@@ -132,6 +149,19 @@ public sealed class StuntBotFlyer
             _preparedLine = line;
             _preparedNext = NextLine;
             _cornerSpeed = CornerSpeed();
+            _plan = null;
+            if (!line.IsCourseEntry)
+            {
+                var laid = new Track(line);
+                float from = laid.Along(live.Position);
+                float to = laid.InM - PlanMeetM;
+                if (to > from + 1f)
+                {
+                    float toY = EntryHeight(laid, to);
+                    float slope = Mathf.Max(PlanSlope, Mathf.Abs(toY - live.Position.Y) / (to - from));
+                    _plan = (from, live.Position.Y, to, toY, slope);
+                }
+            }
         }
 
         var track = new Track(line);
@@ -195,8 +225,40 @@ public sealed class StuntBotFlyer
             _heightTrim = Mathf.Clamp(_heightTrim - (Above * TrimPerS * dt), -MostTrimM, MostTrimM);
         }
 
-        aim.Y = track.PointAt(Mathf.Min(s + heightAhead, cap)).Y + _heightTrim;
+        PlanAbove = live.Position.Y - Height(track, s);
+        _planEnd = _plan is { } p ? live.Position.Y - p.ToY : 0f;
+        aim.Y = Height(track, Mathf.Min(s + heightAhead, cap)) + _heightTrim;
         return aim;
+    }
+
+    // The track's height at `s`, or the hands' re-laid bridge height short of where it meets the line.
+    private float Height(in Track track, float s)
+    {
+        if (_plan is not { } p)
+        {
+            return track.PointAt(s).Y;
+        }
+
+        if (s >= p.ToS)
+        {
+            return EntryHeight(track, s);
+        }
+
+        float rise = p.ToY - p.FromY;
+        return p.FromY + (Mathf.Sign(rise) * Mathf.Min(Mathf.Abs(rise), p.Slope * Mathf.Max(0f, s - p.FromS)));
+    }
+
+    // The entry line's height nearest the track's point at `s`, or the track's own without an entry.
+    private float EntryHeight(in Track track, float s)
+    {
+        var point = track.PointAt(s);
+        if (Entry is not { } entry)
+        {
+            return point.Y;
+        }
+
+        var (segment, t) = entry.NearestTo(point, 5f);
+        return entry.PointAt(segment, t).Y;
     }
 
     // The speed the plane can take the bend from this line's opening into the next at, on a circle through

@@ -56,7 +56,7 @@ internal sealed class StuntRaceBots
 
     // #322 research: how far short of an opening the rail takes the bot back, metres. Then the least
     // room a bridge must leave the hands before that.
-    private const float HandoverM = 250f;
+    private const float HandoverM = 150f;
     private const float HandsLeastM = 150f;
 
     // #322 research: CSVM_RACE_MISTAKES=1 draws a mistake for a hand-flown leg. CSVM_RACE_QUEUE=1
@@ -66,9 +66,7 @@ internal sealed class StuntRaceBots
     private static readonly bool ReturnOn = System.Environment.GetEnvironmentVariable("CSVM_RACE_RETURN") == "1";
     private const float QueueGapM = 40f;
 
-    // #322 research: the steepest bridge the hands fly, rise over run; the rail flies a steeper one.
-    // Then, per seat, the entry it was last returned short of: its next try there is on the rail.
-    private const float HandsSteepest = 0.3f;
+    // #322 research: per seat, the entry it was last returned short of: its next try there is on the rail.
     private readonly Dictionary<int, int> _returnedBefore = new();
     private const float QueueFloorMps = 40f;
     private int _mistakes;
@@ -303,11 +301,11 @@ internal sealed class StuntRaceBots
 
             if (HandsOn && order.Start == StuntBotStart.Join && order.Ribbon is { IsCourseEntry: false } bridge
                 && run.Zones[order.Zone].Route is { Opening: { } bridged } && at.DistanceTo(bridged) > HandoverM + HandsLeastM
-                && Mathf.Abs(bridged.Y - at.Y) < HandsSteepest * new Vector2(bridged.X - at.X, bridged.Z - at.Z).Length()
                 && _returnedBefore.GetValueOrDefault(seat, -1) != order.Zone
                 && _hands.TryGetValue(seat, out var hands))
             {
                 pilot.LeaveDangerZone("race bot flies the bridge by hand");
+                hands.Flyer.Entry = run.Zones[order.Zone].Route;
                 hands.Flyer.Line = bridge;
                 hands.Flyer.Cleared = true;
                 hands.Flyer.NextLine = order.Zone + 1 < run.Zones.Count ? run.Zones[order.Zone + 1].Route : null;
@@ -390,7 +388,7 @@ internal sealed class StuntRaceBots
             return false;
         }
 
-        Log.Info("flight", $"stunt race: bot seat {seat} takes the rail at {line.Name}, {new Vector3(at.X - on.X, 0f, at.Z - on.Z).Length():0} m beside the line, {at.Y - on.Y:0} m above it, swerved {hands.Flyer.Swerves} steps");
+        Log.Info("flight", $"stunt race: bot seat {seat} takes the rail at {line.Name}, {new Vector3(at.X - on.X, 0f, at.Z - on.Z).Length():0} m beside the line, {at.Y - on.Y:0} m above it, swerved {hands.Flyer.Swerves} steps; {hands.Flyer.PlanNote}, {bot.WorldVelocity.Length():0} m/s");
         hands.Flyer.Swerves = 0;
         pilot.RejoinDangerZone(line, at, bot.GlobalTransform.Basis.Orthonormalized(), bot.WorldVelocity, "race bot hands over to the rail");
         return false;
