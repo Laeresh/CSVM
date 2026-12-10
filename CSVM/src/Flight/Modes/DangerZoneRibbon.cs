@@ -397,6 +397,10 @@ public sealed class DangerZoneRail
     // The plane turns onto the line rather than sliding sideways onto it. The path stays the decoded
     // one. CSVM_RACE_NOSE=0 keeps the decoded frame.
     private const float NoseRatePerS = 3f;
+
+    // Remake-only rule (#322): the slide slows to a stop at this rate, m/s². Halting at full closing
+    // speed read as striking a wall in the air.
+    private const float SlideEaseMps2 = 30f;
     private static readonly bool NoseOnTrackOn = System.Environment.GetEnvironmentVariable("CSVM_RACE_NOSE") != "0";
     private readonly bool _noseOnTrack;
 
@@ -485,7 +489,7 @@ public sealed class DangerZoneRail
         _offset += _offsetVelocity * dt;
         float closing = Mathf.Min(1f, _sinceLock * OffsetRampPerS) * OffsetClosingRateMps * dt;
         _offsetVelocity = Shrink(_offsetVelocity, closing);
-        _offset = Shrink(_offset, closing);
+        _offset = Shrink(_offset, _noseOnTrack ? Mathf.Min(closing, Mathf.Sqrt(2f * SlideEaseMps2 * _offset.Length()) * dt) : closing);
         var was = Position;
         Position = _point + _offset;
         _sinceLock += dt;
