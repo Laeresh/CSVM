@@ -399,7 +399,7 @@ public sealed class DangerZoneRail
     // to a stop at SlideEaseMps2: halting at full closing speed read as striking a wall in the air.
     // CSVM_RACE_NOSE=0 keeps the decoded rail.
     private const float NoseRatePerS = 3f;
-    private const float SlideEaseMps2 = 30f;
+    private const float SlideEaseMps2 = 60f;
     private const float TurnSmoothingPerS = 6f;
 
     // The share of a coordinated turn's bank the frame shows, and the most, degrees. The closing pulls
