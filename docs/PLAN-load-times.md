@@ -45,38 +45,53 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, regression check
 
-1. ☐ Check whether `43eae84da` slowed the unit tests: the landing battery took 334 s against its
+1. ☑ Check whether `43eae84da` slowed the unit tests: the landing battery took 334 s against its
    300 s limit, units 118 s against 75 s. Evidence: lead-only. Compare `RunTests.ps1 -SkipEngine
    -SkipGoldens` unit time on `43eae84da^1` and `43eae84da`, back to back. Suspects: the parallel
    chunk build, `ForestCover.Survey` and `GeneratedForest.PrepareCopies` competing with xUnit's own
    parallelism in the generated-world tests. If it is ours, fix it (cap the degree of parallelism, or
    run the inner loop serially under tests); if not, the overrun is the landing gate's to settle by
    moving suites to the release tier, never by raising the limit.
+   **Outcome:** not ours. Two alternating rounds of `-SkipEngine -SkipGoldens`: CSVM.Tests took
+   2 m 24 s / 2 m 16 s at `6ac837088` and 2 m 0 s / 2 m 3 s at `43eae84da`.
 
 ### Wave B, solve off the critical path
 
-2. ☐ Start the grid solve on a worker thread as soon as a sortie's seed is known, so the world build
+2. ☑ Start the grid solve on a worker thread as soon as a sortie's seed is known, so the world build
    finds it cached. Evidence: traced-to-code. `GeneratedWorld.Solve` keeps one grid keyed on the
    `SeamTiles.Load` instance and its arguments; the solve makes no Godot call. Seed known at the
    contract board (`CareerSortiePages`, which already solves for the briefing) and at the launch
    (`GameSession`'s `Generated`). The cache must let a second caller wait on the running solve
    rather than start its own. Saves about 8 s (setup) on a career load.
+   **Done on `perf-605b`:** the cache holds a `Lazy<Grid>`, so a caller during a running solve waits
+   on it (`GeneratedSolveCacheTests`). A menu sortie's briefing solve now covers the launch. A CLI
+   launch gains nothing from an early start, since the solve starts at once there; not done.
 
 ### Wave C, exact cheap fixes
 
-3. ☐ `HangarFootprints.Pieces`: cache each mesh's connected-piece grouping, so shared model meshes
+3. ☑ `HangarFootprints.Pieces`: cache each mesh's connected-piece grouping, so shared model meshes
    are not unioned again for every placed copy. Evidence: traced-to-code, 1.4 s walk.
-4. ☐ Viaduct site search (`GeneratedRail.PlaceViaduct`, `Holds`, `Spills`, `Dry`): 2.7 s a solve.
+   **Done on `perf-605b`:** grouping cached per mesh in `Of`; `Hull` keeps Distinct+stable-sort order
+   without LINQ. Footprints 1.46 s to 1.23 s and 2.06 s to 1.88 s in back-to-back pairs.
+4. ☑ Viaduct site search (`GeneratedRail.PlaceViaduct`, `Holds`, `Spills`, `Dry`): 2.7 s a solve.
    Cache `Dry`/`Wet` by exact point, or run the cheap abutment tests before `Spills`. Evidence:
    traced-to-code for the cost, lead-only for which fix keeps the order of tries and so the site.
-5. ☐ `ForestCover.Calibrate`'s four surveys and `GeneratedForest`'s own: share one survey where the
+   **Done on `perf-605b`:** a point cache never hits (bays move the pier 22.5 m, rows step 4 m).
+   Instead each turn's sites run in parallel, `ParallelLoopState.Break` keeping the first fit in
+   order. `gamez` 13.8 s to 10.6 s and 15.2 s to 12.2 s in back-to-back pairs (appalachia seed 1).
+   Wave B and C kept all 16 maps and 8 `--fly` frames identical to main.
+5. ❌ `ForestCover.Calibrate`'s four surveys and `GeneratedForest`'s own: share one survey where the
    gains have not moved it. Evidence: lead-only, 1.7 s forest creation.
+   **Disproven:** each pass reads the gains the last one moved, and the forest's and the census's
+   surveys stand at other points (grid centre, the eye), so none can be shared exactly.
 
 ### Wave D, investigate before fixing
 
 6. ☐ Texture uploads, about 4 s inside `ImageTexture.CreateFromImage` from
    `SceneBuilder.BuildMaterial`. Log texture count and sizes first; decide only once it is known
-   whether it is count, size (HD packs) or render-thread sync. Evidence: lead-only.
+   whether it is count, size (HD packs) or render-thread sync. Evidence: lead-only. The 4 s was
+   profiled on a run that read the HD pack; a `--det` run (every `--screenshot` probe) reads none
+   and still spends about 4.5 s in `world`, so measure both.
 7. ☐ Farm blocks (2.3 s) and camps (1.6 s) in the solve: profile `GeneratedFarms.LayBlock` and
    `GeneratedCamps.Lay`. Both lay in a fixed random order, so any fix must keep that order.
    Evidence: lead-only.
