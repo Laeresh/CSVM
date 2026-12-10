@@ -238,6 +238,7 @@ public sealed class StuntRace
     private float _openingSeconds;
     private float _openingElapsed;
     private double _windowElapsed;
+    private double _finalFrom;
     private int _shed;    // Revision's share from racers no longer in the field
 
     /// <param name="windowSeconds">The window's length from the opening GO to time up.</param>
@@ -255,6 +256,10 @@ public sealed class StuntRace
     public event Action<Racer>? BestImproved;
 
     public float WindowSeconds { get; }
+
+    /// <summary>#322 research: a lap race, whose first completed run is the winner's whole race and
+    /// starts the final run at once, as time up does.</summary>
+    public bool FirstFinishStartsFinal { get; init; }
 
     public int ZoneCount { get; }
 
@@ -285,7 +290,7 @@ public sealed class StuntRace
 
     /// <summary>Seconds of the final-run stretch left while it runs, zero otherwise.</summary>
     public float FinalRunLeft => Phase == StuntRacePhase.FinalRun
-        ? Mathf.Max(0f, (float)(WindowSeconds + FinalRunCap - _windowElapsed))
+        ? Mathf.Max(0f, (float)(_finalFrom + FinalRunCap - _windowElapsed))
         : 0f;
 
     /// <summary>Whether a run may start or rerun now: only while the window is open.</summary>
@@ -406,7 +411,7 @@ public sealed class StuntRace
             case StuntRacePhase.FinalRun:
                 _windowElapsed += dt;
                 // ⚠ Never on a replica: the cap is the host's to decide, and its ending arrives.
-                if (!Replicated && _windowElapsed >= WindowSeconds + FinalRunCap)
+                if (!Replicated && _windowElapsed >= _finalFrom + FinalRunCap)
                     End();
                 break;
         }
@@ -446,7 +451,11 @@ public sealed class StuntRace
         if (Phase == StuntRacePhase.Opening)
             return CatchUpOpening(phase == StuntRacePhase.Opening ? elapsed : double.PositiveInfinity, stepSeconds);
         if (phase == StuntRacePhase.FinalRun && Phase == StuntRacePhase.Open)
+        {
+            // The host's final run may start before time up; a step's lateness off is the replica's error.
             Phase = StuntRacePhase.FinalRun;
+            _finalFrom = Math.Min(elapsed, WindowSeconds);
+        }
         if (phase == Phase)
             _windowElapsed = elapsed;
         return 0f;
@@ -532,6 +541,12 @@ public sealed class StuntRace
             $"stunt race: {racer.Tag} run {racer.RunsFinished} in {StuntMission.FormatTime(runTime)}{(best ? ", best so far" : "")} ({racer.PlaneDisplay})");
         if (best)
             BestImproved?.Invoke(racer);
+        if (FirstFinishStartsFinal && Phase == StuntRacePhase.Open)
+        {
+            TimeUp();
+            return;
+        }
+
         EndIfNoRunLeft();
     }
 
@@ -630,8 +645,9 @@ public sealed class StuntRace
     private void TimeUp()
     {
         Phase = StuntRacePhase.FinalRun;
+        _finalFrom = _windowElapsed;
         int running = _racers.FindAll(r => r.InRun).Count;
-        Log.Info("flight", $"stunt race: time up, {running} run(s) in progress may finish inside {FinalRunCap:0} s");
+        Log.Info("flight", $"stunt race: {(_windowElapsed < WindowSeconds ? "the first racer is home" : "time up")}, {running} run(s) in progress may finish inside {FinalRunCap:0} s");
         EndIfNoRunLeft();
     }
 

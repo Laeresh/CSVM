@@ -393,10 +393,28 @@ public sealed class DangerZoneRail
     // How finely CornerSpeed samples the run ahead, metres.
     private const float CornerLookStepM = 10f;
 
+    // Remake-only rule (#322): the frame flies the rail's own motion, nose along it and wings banked
+    // for its turn, so the roll stays continuous. The decoded frame held the nose on the ribbon and
+    // banked fully into its bend, so planes strafed and rolled over. The slide onto the line slows
+    // to a stop at SlideEaseMps2: halting at full closing speed read as striking a wall in the air.
+    // CSVM_RACE_NOSE=0 keeps the decoded rail.
+    private const float NoseRatePerS = 3f;
+    private const float SlideEaseMps2 = 60f;
+    private const float TurnSmoothingPerS = 6f;
+
+    // The share of a coordinated turn's bank the frame shows, and the most, degrees. The closing pulls
+    // 4 to 5 g, and its full bank rolled planes 80 degrees and back within half a second.
+    private const float BankShare = 0.5f;
+    private const float MostBankDeg = 60f;
+    private static readonly bool NoseOnTrackOn = System.Environment.GetEnvironmentVariable("CSVM_RACE_NOSE") != "0";
+    private readonly bool _noseOnTrack;
+
     private Vector3 _point;
     private Vector3 _offset;
     private Vector3 _offsetVelocity;
     private float _sinceLock;
+    private Vector3 _motion;
+    private Vector3 _turn;
 
     /// <summary>Locks the run at the aeroplane's present state. The run then closes out its offset from
     /// the rail point and the velocity the rail motion does not account for. Its speed walks toward
@@ -405,6 +423,8 @@ public sealed class DangerZoneRail
     {
         Run = run;
         Paced = pace ?? Pace.Decoded;
+        _noseOnTrack = NoseOnTrackOn;
+        _motion = velocity;
         _point = run.Point;
         _offset = position - _point;
         _offsetVelocity = velocity - (run.Direction * speed);
@@ -421,9 +441,16 @@ public sealed class DangerZoneRail
 
     public Vector3 Position { get; private set; }
 
+    /// <summary>#322 research: the most this rail may fly this step, m/s: a race bot queued behind
+    /// a slower one.</summary>
+    public float SpeedCap { get; set; } = float.MaxValue;
+
     public Basis Attitude { get; private set; }
 
     public float Speed { get; private set; }
+
+    /// <summary>Whether the rail is still sliding the plane onto its line, over a metre off it.</summary>
+    public bool Sliding => _offset.LengthSquared() > 1f;
 
     /// <summary>The frame the rail asks for at the cursor: nose along the direction of travel and
     /// the wings banked so "up" points into the bend; a straight stretch keeps world up.</summary>
@@ -463,26 +490,41 @@ public sealed class DangerZoneRail
         if (Run.Done)
             return false;
         var direction = Run.Direction;
-        var target = Run.Ribbon.KnifeEdge ? KnifeFrame(direction, Run.Curvature) : RailFrame(direction, Run.Curvature);
-        float rate = Run.OnLastSegment ? ExitAttitudeRatePerS : AttitudeRatePerS;
-        float blend = Mathf.Min(1f, rate * dt);
-        Attitude = blend >= 1f
-            ? target
-            : new Basis(Attitude.GetRotationQuaternion().Slerp(target.GetRotationQuaternion(), blend));
-
-        float cruise = Mathf.Min(Paced.CruiseMps, CornerSpeed()) - (ClimbSpeedPenaltyMps * direction.Y);
+        float cruise = Mathf.Min(Mathf.Min(Paced.CruiseMps, CornerSpeed()) - (ClimbSpeedPenaltyMps * direction.Y), SpeedCap);
         Speed = Mathf.MoveToward(Speed, cruise, (Speed > cruise ? Paced.BrakeMps2 : Paced.RateMps2) * dt);
 
-        // The rail point trails the cursor through a short exponential, and the residual offset
-        // coasts on its own velocity while both shrink at the ramped closing rate.
-        float keep = Mathf.Exp(-PointSmoothingPerS * dt);
+        // The point trails the cursor through a short exponential; the offset coasts and shrinks at
+        // the ramped closing rate. The flown rail skips the exponential, whose point froze the lock.
+        float keep = _noseOnTrack ? 0f : Mathf.Exp(-PointSmoothingPerS * dt);
         _point = Run.Point + ((_point - Run.Point) * keep);
         _offset += _offsetVelocity * dt;
         float closing = Mathf.Min(1f, _sinceLock * OffsetRampPerS) * OffsetClosingRateMps * dt;
         _offsetVelocity = Shrink(_offsetVelocity, closing);
-        _offset = Shrink(_offset, closing);
+        _offset = Shrink(_offset, _noseOnTrack ? Mathf.Min(closing, Mathf.Sqrt(2f * SlideEaseMps2 * _offset.Length()) * dt) : closing);
+
+        var was = Position;
         Position = _point + _offset;
         _sinceLock += dt;
+
+        Basis target;
+        if (_noseOnTrack && dt > 0f && (Position - was).LengthSquared() > 1e-4f)
+        {
+            var motion = (Position - was) / dt;
+            _turn = _turn.Lerp((motion - _motion) / dt, Mathf.Min(1f, TurnSmoothingPerS * dt));
+            _motion = motion;
+            var nose = motion.Normalized();
+            target = Run.Ribbon.KnifeEdge ? KnifeFrame(nose, Run.Curvature) : FlownFrame(nose, _turn);
+        }
+        else
+        {
+            target = Run.Ribbon.KnifeEdge ? KnifeFrame(direction, Run.Curvature) : RailFrame(direction, Run.Curvature);
+        }
+
+        float rate = Run.OnLastSegment ? ExitAttitudeRatePerS : _noseOnTrack ? NoseRatePerS : AttitudeRatePerS;
+        float blend = Mathf.Min(1f, rate * dt);
+        Attitude = blend >= 1f
+            ? target
+            : new Basis(Attitude.GetRotationQuaternion().Slerp(target.GetRotationQuaternion(), blend));
 
         Run.Advance(dt * Speed);
         return !Run.Done;
@@ -531,6 +573,19 @@ public sealed class DangerZoneRail
         }
 
         return fastest;
+    }
+
+    // The frame a coordinated turn takes: nose along the motion, "up" along the lift the turn needs,
+    // its acceleration less gravity, across the nose.
+    private static Basis FlownFrame(Vector3 nose, Vector3 accel)
+    {
+        var level = Vector3.Up - (nose * nose.Y);
+        level = level.LengthSquared() > 1e-6f ? level.Normalized() : Vector3.Back;
+        var side = accel - (nose * accel.Dot(nose)) - (level * accel.Dot(level));
+        float bank = Mathf.Min(Mathf.Atan(side.Length() * BankShare / 9.81f), Mathf.DegToRad(MostBankDeg));
+        var up = side.LengthSquared() > 1e-6f ? (level * Mathf.Cos(bank)) + (side.Normalized() * Mathf.Sin(bank)) : level;
+        var right = up.Cross(-nose).Normalized();
+        return new Basis(right, up, -nose).Orthonormalized();
     }
 
     private static Vector3 Shrink(Vector3 v, float by)

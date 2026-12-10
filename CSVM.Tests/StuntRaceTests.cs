@@ -161,6 +161,40 @@ public class StuntRaceTests
     }
 
     [Fact]
+    public void ALapRacesFirstFinishStartsTheFinalRunAsTimeUpDoes()
+    {
+        foreach (bool laps in new[] { true, false })
+        {
+            var race = new StuntRace(600f, 1) { FirstFinishStartsFinal = laps };
+            race.Add(0, "Bloodhawk");
+            var b = race.Add(1, "Kestrel");
+            race.BeginOpening(0f);
+            race.RunStarted(0);
+            race.RunStarted(1);
+            Advance(race, 90f);
+            race.ZoneCleared(0, 0, 90f);
+            race.RunFinished(0, 90f);
+            if (!laps)
+            {
+                // ABLE-TO-FAIL CONTROL: a time trial's first finish leaves the window open.
+                Assert.Equal(StuntRacePhase.Open, race.Phase);
+                continue;
+            }
+
+            Assert.Equal(StuntRacePhase.FinalRun, race.Phase);
+            Assert.Equal(StuntRace.FinalRunCap, race.FinalRunLeft, 3);
+            Assert.False(race.MayStartRun);
+            Assert.False(race.MayRespawn);
+            Advance(race, StuntRace.FinalRunCap - 1f);
+            Assert.Equal(StuntRacePhase.FinalRun, race.Phase);
+            race.ZoneCleared(1, 0, 209f);
+            race.RunFinished(1, 209f);
+            Assert.Equal(209f, b.BestTime);
+            Assert.True(race.Ended);
+        }
+    }
+
+    [Fact]
     public void TheFinalRunEndsAtTheCapAndARunStillGoingThenDoesNotCount()
     {
         var race = new StuntRace(1f, 3);

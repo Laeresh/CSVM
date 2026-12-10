@@ -113,6 +113,10 @@ public sealed class AiPilot
     /// the rail.</summary>
     public DangerZoneRail.Pace? RailPace;
 
+    /// <summary>#322 research: hands that write the stick and lever themselves, or null. A step they
+    /// answer flies in place of every order and mode here; a step they answer null the law flies.</summary>
+    public Func<FlightModel, float, FlightInput?>? Hands;
+
     /// <summary>A bot seat's ready torpedo's speed, m/s, or null. The host sets it each step. Against a
     /// gas bag the pursuit then steers on that round's own lead, not the 860 m/s gun solution, so the
     /// bot launches far out. A remake-only rule, since the original seats no bots.
@@ -177,6 +181,9 @@ public sealed class AiPilot
     // The net leg being flown when the run started, kept so the exit's re-seat can refuse it.
     private int _zoneEntryLegFrom = -1;
     private int _zoneEntryLegTo = -1;
+
+    /// <summary>Whether the rail is still sliding this bot onto its line (<see cref="DangerZoneRail.Sliding"/>).</summary>
+    public bool RailSliding => _rail?.Sliding ?? false;
 
     /// <summary>The danger-zone run in progress, from the approach through the rail to the exit;
     /// null between runs.</summary>
@@ -324,10 +331,10 @@ public sealed class AiPilot
     /// downward. A dead-on one goes right of the ground track, as
     /// <see cref="ClimbOutAim(Vector3, Vector3)"/> does. ⚠ Remake-only rule (docs/org/aiPilot.md).</summary>
     public static Vector3 AvoidAim(Vector3 aim, Vector3 pos, Vector3 velocity, Vector3 otherPos,
-        Vector3 otherVelocity)
+        Vector3 otherVelocity, float bubbleM = AvoidBubbleM)
     {
         var toOther = otherPos - pos;
-        float depth = ConflictDepth(toOther, otherVelocity - velocity, out var miss);
+        float depth = ConflictDepth(toOther, otherVelocity - velocity, out var miss, bubbleM);
         float speed = velocity.Length();
         if (depth <= 0f || speed < 1e-3f)
             return aim;
@@ -364,7 +371,7 @@ public sealed class AiPilot
     /// The pair must be closing, and the predicted separation inside <see cref="AvoidBubbleM"/>.
     /// The out value is the other aircraft's offset at the closest approach, or at the horizon.
     /// The closure is the other aircraft's velocity less the pilot's own.</summary>
-    public static float ConflictDepth(Vector3 toOther, Vector3 closure, out Vector3 miss)
+    public static float ConflictDepth(Vector3 toOther, Vector3 closure, out Vector3 miss, float bubbleM = AvoidBubbleM)
     {
         miss = default;
         float closing = -toOther.Dot(closure);
@@ -372,7 +379,7 @@ public sealed class AiPilot
         if (closing <= 0f)
             return 0f;
         miss = toOther + (closure * Mathf.Min(closing / closureSq, AvoidHorizonS));
-        return Mathf.Max(0f, 1f - (miss.Length() / AvoidBubbleM));
+        return Mathf.Max(0f, 1f - (miss.Length() / bubbleM));
     }
 
     /// <summary>The stun handler's entry (decoded: <c>FUN_004200d0</c>): hands off the stick for
@@ -453,6 +460,23 @@ public sealed class AiPilot
     /// <summary>Locks the pilot onto <paramref name="ribbon"/> where it passes nearest, running the
     /// way the nose points. A pilot set back onto a route so rides it out of the zone. The lock is at
     /// once, since the approach's crash check would climb it out of a slot. False with no machine.</summary>
+    /// <summary>#322 research: caps the rail in hand this step, m/s; float.MaxValue lifts the cap.</summary>
+    public void CapRail(float mps)
+    {
+        if (_rail != null)
+            _rail.SpeedCap = mps;
+    }
+
+    /// <summary>#322 research: ends the danger-zone run in hand, so hands may fly the next leg.</summary>
+    public void LeaveDangerZone(string why)
+    {
+        ZoneRun?.Release();
+        ZoneRun = null;
+        _rail = null;
+        RailPose = null;
+        Machine?.Enter(AiMode.Patrol, why);
+    }
+
     public bool RejoinDangerZone(DangerZoneRibbon ribbon, Vector3 at, Basis attitude, Vector3 velocity, string why)
     {
         if (Machine is not { } machine)
@@ -472,6 +496,9 @@ public sealed class AiPilot
     /// one node read is a turret or structure quarry's position, which lives on its node alone.</summary>
     public FlightInput Next(FlightModel model, float dt)
     {
+        if (Hands?.Invoke(model, dt) is { } hands)
+            return hands;
+
         // A rearm run takes no quarry, so the machine reverts any chase on this step. An objective
         // run keeps its quarry, which only its guns pursue.
         var objective = ObjectiveRun is { Flying: true } named ? named : null;
