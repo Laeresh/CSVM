@@ -41,8 +41,8 @@ internal sealed class StuntRaceBots
     private const float HandoverM = 150f;
     private const float HandsLeastM = 150f;
 
-    // #322 research: with CSVM_RACE_QUEUE=1, a bot holds on a gate's rail behind a slower one there
-    // within QueueGapM metres. It slows to no less than QueueFloorMps.
+    // Remake-only: a bot holds on a gate's rail behind a slower one there within QueueGapM metres. It
+    // slows to no less than QueueFloorMps.
     private const float QueueGapM = 40f;
     private const float QueueFloorMps = 40f;
 
@@ -50,16 +50,17 @@ internal sealed class StuntRaceBots
     // Ramses Tomb wall. The Hollywood sign's letters frame dzpath7's gate as closely, and stand.
     private static readonly string[] OptionalTargets = ["ramses"];
 
-    // #322 research: CSVM_RACE_HANDS=0 leaves every bridge on the rail. CSVM_RACE_MISTAKES=1 draws a
-    // mistake for a hand-flown leg. CSVM_RACE_RETURN=1 returns a bot a hand-over refused.
+    // Each =0 turns its part off. CSVM_RACE_HANDS leaves every bridge on the rail. CSVM_RACE_MISTAKES
+    // draws no hand-flown mistake. CSVM_RACE_QUEUE holds no bot behind another. #322 research:
+    // CSVM_RACE_RETURN=1 returns a bot a hand-over refused.
     private static readonly bool HandsOn = System.Environment.GetEnvironmentVariable("CSVM_RACE_HANDS") != "0";
-    private static readonly bool MistakesOn = System.Environment.GetEnvironmentVariable("CSVM_RACE_MISTAKES") == "1";
-    private static readonly bool QueueOn = System.Environment.GetEnvironmentVariable("CSVM_RACE_QUEUE") == "1";
+    private static readonly bool MistakesOn = System.Environment.GetEnvironmentVariable("CSVM_RACE_MISTAKES") != "0";
+    private static readonly bool QueueOn = System.Environment.GetEnvironmentVariable("CSVM_RACE_QUEUE") != "0";
     private static readonly bool ReturnOn = System.Environment.GetEnvironmentVariable("CSVM_RACE_RETURN") == "1";
 
-    // #322 research: the hands' racer bubble, metres, CSVM_RACE_BUBBLE; 0 or unset swings never.
+    // Remake-only: the hands' racer bubble, metres, CSVM_RACE_BUBBLE to change it; 0 swings never.
     private static readonly float BubbleM = float.TryParse(System.Environment.GetEnvironmentVariable("CSVM_RACE_BUBBLE"),
-        System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float bubble) ? bubble : 0f;
+        System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float bubble) ? bubble : 40f;
 
     private readonly StuntRace _race;
     private readonly IReadOnlyList<PlayerRig> _seats;

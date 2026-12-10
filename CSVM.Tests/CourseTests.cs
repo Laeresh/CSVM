@@ -177,6 +177,29 @@ public class CourseTests
     }
 
     [Fact]
+    public void LapsRoundTripMakeALapRaceAndMoveTheHashOnlyAboveOne()
+    {
+        var race = Parse(Json.Replace("\"version\": 1,", "\"version\": 1, \"laps\": 3,", StringComparison.Ordinal));
+        var again = Parse(race.ToJson());
+
+        Assert.Equal(3, race.Laps);
+        Assert.True(race.IsLapRace);
+        Assert.Equal(3, again.Laps);
+        Assert.Equal(race.ToJson(), again.ToJson());
+        Assert.Contains("\"laps\": 3", race.ToJson(), StringComparison.Ordinal);
+        Assert.NotEqual(Parse(Json).Hash, race.Hash);
+        Assert.NotEqual(race.Hash, (race with { Laps = 4 }).Hash);
+
+        // ABLE-TO-FAIL CONTROL: no field, or "laps": 1, is a time trial that writes none and keeps the old hash.
+        var trial = Parse(Json);
+        var one = Parse(Json.Replace("\"version\": 1,", "\"version\": 1, \"laps\": 1,", StringComparison.Ordinal));
+        Assert.Equal(1, trial.Laps);
+        Assert.False(trial.IsLapRace || one.IsLapRace);
+        Assert.DoesNotContain("laps", trial.ToJson(), StringComparison.Ordinal);
+        Assert.Equal(trial.Hash, one.Hash);
+    }
+
+    [Fact]
     public void ACommandLineLaunchOnAPlaneTheCourseRefusesIsRefusedAndItsRandomBotsDrawAroundIt()
     {
         var limited = Json.Replace("\"version\": 1,", "\"version\": 1, \"planes\": [\"player_fury\"],", StringComparison.Ordinal);
@@ -262,6 +285,10 @@ public class CourseTests
     [InlineData("\"version\": 1,", "\"version\": 1, \"planes\": [\"player_fury\", \"Fury\"],", "names unknown plane \"Fury\", expected one of player_autogyro")]
     [InlineData("\"version\": 1,", "\"version\": 1, \"planes\": [7],", "names unknown plane \"7\"")]
     [InlineData("\"version\": 1,", "\"version\": 1, \"planes\": [\"player_fury\", \"PLAYER_FURY\"],", "names \"PLAYER_FURY\" twice")]
+    [InlineData("\"version\": 1,", "\"version\": 1, \"laps\": 0,", "course \"laps\" is not a whole number from 1 to 99")]
+    [InlineData("\"version\": 1,", "\"version\": 1, \"laps\": 100,", "course \"laps\" is not a whole number from 1 to 99")]
+    [InlineData("\"version\": 1,", "\"version\": 1, \"laps\": 2.5,", "course \"laps\" is not a whole number from 1 to 99")]
+    [InlineData("\"version\": 1,", "\"version\": 1, \"laps\": \"3\",", "course \"laps\" is not a whole number from 1 to 99")]
     public void RejectsAMalformedFileWithAReason(string from, string to, string reason)
     {
         Assert.Contains(from, Json, StringComparison.Ordinal);

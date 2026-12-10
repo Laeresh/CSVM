@@ -5,6 +5,7 @@
     "biome": "desert",
     "seed": 1
   },
+  "laps": 3,
   "start": {
     "pos": [
       -5244.0,

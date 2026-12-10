@@ -2492,7 +2492,7 @@ public partial class GameSession : Node3D
                     SeatRigs = _seatRigs,
                     Panes = _rigs,
                     NetSeats = _wire.Seats,
-                }, _wire.WireRace);
+                }, _wire.WireRace, lapRace: stuntZones.Course?.IsLapRace == true);
                 race = _raceDirector?.Race;
             }
             if (stuntZones != null && iaStunt && !_spec.Kind.Stunt)
