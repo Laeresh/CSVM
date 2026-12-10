@@ -103,6 +103,11 @@ public static class GeneratedWorld
 
     private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
+    // shortcut: one entry, held until the next solve (a grid's memory stays alive past its session). Upgrade to a
+    // session-scoped handoff if that memory matters.
+    private static readonly object SolvedLock = new();
+    private static (SeamTiles Tiles, string Key, Grid Grid)? _solved;
+
     /// <summary>A flat base pad's size (PLAN-generated-biomes C15). Small holds a few buildings on about 100 m, medium a
     /// settlement on 300 m, large a small city on 1 km.</summary>
     public enum PadSize
@@ -511,31 +516,6 @@ public static class GeneratedWorld
             _solved = (tiles, key, grid);
         }
         return grid;
-    }
-
-    // shortcut: one entry, held until the next solve (a grid's memory stays alive past its session). Upgrade to a
-    // session-scoped handoff if that memory matters.
-    private static readonly object SolvedLock = new();
-    private static (SeamTiles Tiles, string Key, Grid Grid)? _solved;
-
-    private static Grid SolveFresh(SeamTiles tiles, int seed, IReadOnlyList<TileSolver.Pin>? pins, bool coast, SavedGrid? saved)
-    {
-        var kept = saved?.In(tiles, ChunksPerSide);
-        if (saved != null && kept == null)
-        {
-            Log.Warn("world", $"generated world: the saved grid names a tile or cell this set no longer has, solving seed {seed} again");
-        }
-        int border = BorderCells(tiles.Profile!);
-        if (kept == null)
-        {
-            // The large pads go down after the fill on a draw of their own, so a world laying none keeps its grid.
-            var allow = SeaAllowed(tiles, seed, coast);
-            var pads = tiles.Profile!.Pads;
-            int large = new Random(unchecked((seed * 7919) + 43)).Next(pads.LargeMin, Math.Max(pads.LargeMin, pads.LargeMax) + 1);
-            kept = TileSolver.Lay(tiles, TileSolver.Solve(tiles, ChunksPerSide, seed, border, pins, allow), ChunksPerSide, border,
-                tiles.Tiles.Select(t => t.Name).ToList().IndexOf(PadTile), large, seed, allow);
-        }
-        return new Grid(tiles, kept, seed, border);
     }
 
     /// <summary>The chapter's vegetation <paramref name="entry"/> for <paramref name="profile"/>'s biome: its sand set at the
@@ -1010,6 +990,26 @@ public static class GeneratedWorld
         gamez.Nodes.Add(holder);
         gamez.TablesGrew();
         return dropped.Count;
+    }
+
+    private static Grid SolveFresh(SeamTiles tiles, int seed, IReadOnlyList<TileSolver.Pin>? pins, bool coast, SavedGrid? saved)
+    {
+        var kept = saved?.In(tiles, ChunksPerSide);
+        if (saved != null && kept == null)
+        {
+            Log.Warn("world", $"generated world: the saved grid names a tile or cell this set no longer has, solving seed {seed} again");
+        }
+        int border = BorderCells(tiles.Profile!);
+        if (kept == null)
+        {
+            // The large pads go down after the fill on a draw of their own, so a world laying none keeps its grid.
+            var allow = SeaAllowed(tiles, seed, coast);
+            var pads = tiles.Profile!.Pads;
+            int large = new Random(unchecked((seed * 7919) + 43)).Next(pads.LargeMin, Math.Max(pads.LargeMin, pads.LargeMax) + 1);
+            kept = TileSolver.Lay(tiles, TileSolver.Solve(tiles, ChunksPerSide, seed, border, pins, allow), ChunksPerSide, border,
+                tiles.Tiles.Select(t => t.Name).ToList().IndexOf(PadTile), large, seed, allow);
+        }
+        return new Grid(tiles, kept, seed, border);
     }
 
     // The borrowed chapter's ground textures, each answered by the biome's own (data/generated_ground). Then the biome's

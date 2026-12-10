@@ -268,39 +268,6 @@ public sealed class GeneratedLines
         return best;
     }
 
-    /// <summary>A test whether a world point lies under <paramref name="metres"/> of any of <paramref name="lines"/>, as
-    /// <see cref="DistanceTo"/> reads it, through a segment index built once. A search that asks many points uses it.</summary>
-    internal Func<float, float, bool> WithinOf(IReadOnlyList<Line> lines, float metres)
-    {
-        var cells = new Dictionary<(int, int), List<(Line Line, int Segment)>>();
-        foreach (var line in lines)
-        {
-            for (int s = 0; s + 1 < line.Points.Count; s++)
-            {
-                var (a, b) = (line.Points[s].At, line.Points[s + 1].At);
-                int x0 = (int)MathF.Floor((Math.Min(a.X, b.X) - metres) / CellMetres), x1 = (int)MathF.Floor((Math.Max(a.X, b.X) + metres) / CellMetres);
-                int z0 = (int)MathF.Floor((Math.Min(a.Y, b.Y) - metres) / CellMetres), z1 = (int)MathF.Floor((Math.Max(a.Y, b.Y) + metres) / CellMetres);
-                for (int cz = z0; cz <= z1; cz++)
-                {
-                    for (int cx = x0; cx <= x1; cx++)
-                    {
-                        if (!cells.TryGetValue((cx, cz), out var list))
-                        {
-                            cells[(cx, cz)] = list = new List<(Line, int)>();
-                        }
-                        list.Add((line, s));
-                    }
-                }
-            }
-        }
-        return (x, z) =>
-        {
-            var q = Fold(x, z);
-            return cells.TryGetValue(((int)MathF.Floor(q.X / CellMetres), (int)MathF.Floor(q.Y / CellMetres)), out var list)
-                && list.Exists(c => Distance(c.Line, c.Segment, q) < metres);
-        };
-    }
-
     /// <summary>A dam's place: the point of <paramref name="line"/> where the valley is narrowest <paramref name="rise"/>
     /// metres above the water. It reads every 256 m, out of the gaps and the border block. Width is that span across the
     /// course, read off the solved ground.</summary>
@@ -363,6 +330,39 @@ public sealed class GeneratedLines
             from.Add(points.Count - 1);
         }
         return (even, from);
+    }
+
+    /// <summary>A test whether a world point lies under <paramref name="metres"/> of any of <paramref name="lines"/>, as
+    /// <see cref="DistanceTo"/> reads it, through a segment index built once. A search that asks many points uses it.</summary>
+    internal Func<float, float, bool> WithinOf(IReadOnlyList<Line> lines, float metres)
+    {
+        var cells = new Dictionary<(int, int), List<(Line Line, int Segment)>>();
+        foreach (var line in lines)
+        {
+            for (int s = 0; s + 1 < line.Points.Count; s++)
+            {
+                var (a, b) = (line.Points[s].At, line.Points[s + 1].At);
+                int x0 = (int)MathF.Floor((Math.Min(a.X, b.X) - metres) / CellMetres), x1 = (int)MathF.Floor((Math.Max(a.X, b.X) + metres) / CellMetres);
+                int z0 = (int)MathF.Floor((Math.Min(a.Y, b.Y) - metres) / CellMetres), z1 = (int)MathF.Floor((Math.Max(a.Y, b.Y) + metres) / CellMetres);
+                for (int cz = z0; cz <= z1; cz++)
+                {
+                    for (int cx = x0; cx <= x1; cx++)
+                    {
+                        if (!cells.TryGetValue((cx, cz), out var list))
+                        {
+                            cells[(cx, cz)] = list = new List<(Line, int)>();
+                        }
+                        list.Add((line, s));
+                    }
+                }
+            }
+        }
+        return (x, z) =>
+        {
+            var q = Fold(x, z);
+            return cells.TryGetValue(((int)MathF.Floor(q.X / CellMetres), (int)MathF.Floor(q.Y / CellMetres)), out var list)
+                && list.Exists(c => Distance(c.Line, c.Segment, q) < metres);
+        };
     }
 
     /// <summary>A line's point nearest a world point, folded, through the index; null past its reach.</summary>
