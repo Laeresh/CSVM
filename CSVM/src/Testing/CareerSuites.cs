@@ -4011,6 +4011,9 @@ internal static class CareerSuites
         ctx.Check(career.Defence && career.GangHull == null && mission.Centre == centre
                 && mission.ReserveTrigger == ReserveTrigger.HalfFirstWaveDown && first > 0 && mission.Enemies.Count > first,
             $"a {mission.Job} on the way: {first} raiders in the first wave, {mission.Enemies.Count - first} in the second, about ({mission.Centre.X:0},{mission.Centre.Y:0},{mission.Centre.Z:0})");
+        var raiders = career.Opposition.Enemies.Select(e => e.Aircraft).ToList();
+        ctx.Check(raiders.All(r => r.Weapons.Loadout?.Hardpoints.Any(h => h.Weapon.DamagesZeppelin) != true && r.Pilot?.Gunner?.PrimaryTargetName == "player"),
+            $"no raider carries {tunes.DefenceRaiderOrdnance} with no hull to hit, each after the player ({string.Join(", ", raiders.Select(r => $"{r.Name}: {r.Weapons.Loadout?.Hardpoints.Count(h => h.Weapon.DamagesZeppelin)} pylon(s), {r.Pilot?.Gunner?.PrimaryTargetName ?? "own pick"}"))})");
         FlyLive(session, 2f);
         ctx.Check(captain.InPlay && captain.WorldPosition.Y > tunes.MinStartAltitude * 0.5f && captain.WorldVelocity.Length() > 20f,
             $"the captain flies {captain.WorldPosition.Y:0} m up at {captain.WorldVelocity.Length():0} m/s two seconds in");

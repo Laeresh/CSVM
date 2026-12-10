@@ -45,6 +45,9 @@ public sealed class CareerSortieDraft
     // the chart frame.
     private static readonly BoardCrop OpenSeaCrop = new(250, 150, 500, 495);
 
+    // The last contract's generated world, solved and its map drawn off the main thread, so a briefing re-entered solves nothing.
+    private static (ulong Seed, GeneratedStage Stage, System.Threading.Tasks.Task<(SeamTiles? Tiles, GeneratedWorld.Grid? Grid)> World)? _world;
+
     private readonly Func<string, int> _cluster;
     private readonly Func<string, WeaponDef?>? _weapon;
 
@@ -217,10 +220,8 @@ public sealed class CareerSortieDraft
                 data.LoadChapter(world, CareerDirector.HostMission).ChapterZrdr, data.LoadMissionZrdr);
             if (stage != null)
             {
-                var tiles = SeamTiles.Load(stage.Biome);
-                // The same pins and coast as the flight's world build, so a strike's base is where the map shows it.
-                var grid = GeneratedWorld.Solve(tiles, stage.Seed, GeneratedSites.PinsFor(contract, tiles, stage.Coast), stage.Coast, stage.Grid)
-                    ?? throw new InvalidOperationException($"no {stage.Biome} tile set fits the generated world");
+                var (tiles, solved) = World(contract)!.GetAwaiter().GetResult();
+                var grid = solved ?? throw new InvalidOperationException($"no {stage.Biome} tile set fits the generated world");
                 if (stage.Grid == null)
                 {
                     career.KeepGrid(grid.Saved);
@@ -254,6 +255,10 @@ public sealed class CareerSortieDraft
 
         return new CareerSortieDraft(career, mission, map, cluster, chart, contract, weapon, loans: SortieOrder.Loans(contract, career.Stock));
     }
+
+    /// <summary>Starts solving <paramref name="contract"/>'s generated world off the main thread, so its briefing opens
+    /// without the wait. Nothing for a contract over an original world.</summary>
+    public static void Warm(Contract? contract) => World(contract);
 
     /// <summary>The draft for the running Legends act's next mission (C22): its <c>cm_sequence</c> entry and its long name
     /// off <paramref name="strings"/>. Its original briefing comes too: the map, the reveal run to its end, the objectives
@@ -768,6 +773,36 @@ public sealed class CareerSortieDraft
 
         Career.Save();
         return lines;
+    }
+
+    // The contract's world task, started once per contract and stage. The same pins and coast as the flight's world build, so
+    // a strike's base is where the map shows it. The map is drawn too where its tile pictures are cached; a missing one renders on the main thread in Open.
+    private static System.Threading.Tasks.Task<(SeamTiles? Tiles, GeneratedWorld.Grid? Grid)>? World(Contract? contract)
+    {
+        if (contract?.Generated is not { } stage)
+        {
+            return null;
+        }
+
+        var key = stage with { Grid = null };
+        if (_world is { } w && w.Seed == contract.Seed && w.Stage == key)
+        {
+            return w.World;
+        }
+
+        var task = System.Threading.Tasks.Task.Run(() =>
+        {
+            var tiles = SeamTiles.Load(stage.Biome);
+            var grid = GeneratedWorld.Solve(tiles, stage.Seed, GeneratedSites.PinsFor(contract, tiles, stage.Coast), stage.Coast, stage.Grid);
+            if (grid != null)
+            {
+                GeneratedMap.Ensure(tiles!, grid, render: false);
+            }
+
+            return (tiles, grid);
+        });
+        _world = (contract.Seed, key, task);
+        return task;
     }
 
     // Where a point falls on the map's sheet, on its window or past it.

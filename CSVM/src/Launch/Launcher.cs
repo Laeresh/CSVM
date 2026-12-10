@@ -298,6 +298,12 @@ public partial class Launcher : Node3D
         _spec = _cli;
         // Before anything opens a store: every one of them resolves against this folder.
         UserData.Settle(repoRoot, _exported, OS.GetCmdlineUserArgs());
+        if (_cli.Probes.RunTests)
+        {
+            // shortcut: one folder per process accumulates under .scratch, swept by CleanScratch.ps1 rather than on exit.
+            UserData.Isolate(Path.Combine(repoRoot, ".scratch", "test-userdata", OS.GetProcessId().ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
         Tooling.ShaderDiagnostics.Enabled = _spec.Labs.DebugShaders;
         MouseCapture.ScriptedLaunch = _cli.IsScripted || _cli.Det;
         foreach (var note in _spec.Warnings)
@@ -989,10 +995,19 @@ public partial class Launcher : Node3D
         if (what == (int)NotificationApplicationFocusOut)
         {
             _audio.SetFocusMuted(true);
+            MouseCapture.PointerInside(false);
         }
         else if (what == (int)NotificationApplicationFocusIn)
         {
             _audio.SetFocusMuted(false);
+        }
+        else if (what == (int)NotificationWMMouseEnter)
+        {
+            MouseCapture.PointerInside(true);
+        }
+        else if (what == (int)NotificationWMMouseExit)
+        {
+            MouseCapture.PointerInside(false);
         }
         else if (what == (int)NotificationWMCloseRequest)
         {
@@ -1126,6 +1141,12 @@ public partial class Launcher : Node3D
 
     public override void _Process(double delta)
     {
+        if (ProcessEnd.MainWindowDestroyed())
+        {
+            Log.Info("core", $"exit: the window is gone without a close request, quitting");
+            BlankAndQuit();
+            return;
+        }
         UI.Boards.TypedText.Live.Stamp(Engine.GetProcessFrames());
         // The --run-tests clock is the only one this node owns; the session node advances its own
         // at the very top of the frame (ProcessPriority -1000, one notch ahead of this).

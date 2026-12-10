@@ -270,6 +270,9 @@ public sealed class CareerDirector
     /// <summary>Whether this sortie stops an enemy train before the end of its run: won with its locomotive, lost as it arrives.</summary>
     public bool TrainAttack => Contract.Job == JobType.TrainAttack;
 
+    /// <summary>Whether a friendly hull flies in this sortie's job: false on an ambush on the way (C21, C22), which has none.</summary>
+    public bool Hulled => Mission.OnTheWay is not (DefenceKind.Crossing or DefenceKind.Overland);
+
     /// <summary>Whether this sortie is a smuggling run (B12): its route flown under a ceiling inside <see cref="SmuggleClock"/>.</summary>
     public bool Smuggling => Contract.Job == JobType.Smuggling;
 
@@ -349,7 +352,7 @@ public sealed class CareerDirector
     private CareerSeatSpec? OwnSeat => Seats.FirstOrDefault(s => s.Guest == LocalSeat);
 
     // The jobs whose enemies are raiders on a friendly hull: torpedoes aboard, each ranking its own targets.
-    private bool Raid => Defence || ClientDefence || Escort;
+    private bool Raid => (Defence && Hulled) || ClientDefence || Escort;
 
     // The jobs that build a client's hull and are lost with it.
     private bool Guarding => ClientDefence || Escort;

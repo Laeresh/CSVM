@@ -214,7 +214,7 @@ public sealed class CampaignFlightCheckPage : CampaignPage
 
     /// <summary>The screen's own heading, which names the player on a guest's check: the sequence
     /// runs in one window, so the heading is the only thing that says whose turn it is.</summary>
-    public string Heading => Player > 0 ? $"FLIGHT CHECK P{Player + 1}" : "FLIGHT CHECK";
+    public string Heading => Player > 0 ? $"{Flow.Strings.Word(1011, "FLIGHT CHECK")} P{Player + 1}" : Flow.Strings.Word(1011, "FLIGHT CHECK");
 
     private bool HasWingman => _wingmanOverride ?? Flow.MissionHasWingman;
 
@@ -393,8 +393,8 @@ public sealed class CampaignFlightCheckPage : CampaignPage
             float fallbackY = row.Slot == 0 ? PilotTableY : WingmanTableY;
             var (gunX, gunY, gunWidth) = layout.Box(Section, "FC_T_GUNTITLE" + crew, GunColumnX, fallbackY, TableWidth);
             var (rocketX, rocketY, rocketWidth) = layout.Box(Section, "FC_T_ROCKETTITLE" + crew, RocketColumnX, fallbackY, TableWidth);
-            lines.Add(new BoardLine("GUNS", gunX, gunY, gunWidth, 12, BoardInk.Heading));
-            lines.Add(new BoardLine("ROCKETS", rocketX, rocketY, rocketWidth, 12, BoardInk.Heading));
+            lines.Add(new BoardLine(Flow.Strings.Word(1015, "GUNS"), gunX, gunY, gunWidth, 12, BoardInk.Heading));
+            lines.Add(new BoardLine(Flow.Strings.Word(1016, "ROCKETS"), rocketX, rocketY, rocketWidth, 12, BoardInk.Heading));
             lines.Add(new BoardLine(row.Guns, gunX, gunY + TableGap, gunWidth, TableFont, BoardInk.Row));
             lines.Add(new BoardLine(row.Rockets, rocketX, rocketY + TableGap, rocketWidth, TableFont, BoardInk.Row));
         }
@@ -447,15 +447,15 @@ public sealed class CampaignFlightCheckPage : CampaignPage
             // A guest picks out of copies of the hangar and the stock Devastator. Neither of
             // FLIGHTCHECK.SCRIPT's plane-change gates applies, since both are rules about the
             // seated profile's own aircraft.
-            AddSlot(rows, Flow.Field.Plane(Player), slot: PilotSlot, heading: "PILOT", changePlane: true);
+            AddSlot(rows, Flow.Field.Plane(Player), slot: PilotSlot, heading: Flow.Strings.Word(1012, "PILOT"), changePlane: true);
         }
         else
         {
-            AddSlot(rows, PlaneAt(profile, profile.SelectedPlane), slot: PilotSlot, heading: "PILOT",
+            AddSlot(rows, PlaneAt(profile, profile.SelectedPlane), slot: PilotSlot, heading: Flow.Strings.Word(1012, "PILOT"),
                 changePlane: Flow.Feature.ChangePlaneAllowed(PilotSlot));
             if (HasWingman)
             {
-                AddSlot(rows, WingmanPlane(profile), slot: WingmanSlot, heading: "WINGMAN",
+                AddSlot(rows, WingmanPlane(profile), slot: WingmanSlot, heading: Flow.Strings.Word(1013, "WINGMAN"),
                     changePlane: Flow.Feature.ChangePlaneAllowed(WingmanSlot));
             }
         }
@@ -488,12 +488,12 @@ public sealed class CampaignFlightCheckPage : CampaignPage
         var (guns, rockets) = WeaponColumns(plane);
         rows.Add(new FlightRow($"{heading}   {SlotLabel(plane)}",
             LoadoutBlock(plane), FlightRowKind.Info, slot, plane.Airframe, guns, rockets));
-        rows.Add(new FlightRow("CHANGE AMMO", string.Empty, FlightRowKind.ChangeAmmo, slot));
+        rows.Add(new FlightRow(Flow.Strings.Word(1002, "CHANGE AMMO"), string.Empty, FlightRowKind.ChangeAmmo, slot));
         if (changePlane)
         {
             // The plaque carries its label alone, the original's own FC_B_CHANGEPLANE: the plane
             // it would name is already written on the info row directly above.
-            rows.Add(new FlightRow("CHANGE PLANE", string.Empty, FlightRowKind.ChangePlane, slot));
+            rows.Add(new FlightRow(Flow.Strings.Word(1001, "CHANGE PLANE"), string.Empty, FlightRowKind.ChangePlane, slot));
         }
     }
 

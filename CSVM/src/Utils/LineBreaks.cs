@@ -33,6 +33,21 @@ public static class LineBreaks
         }
     }
 
+    /// <summary>Whether any character is Japanese or Chinese, which a text measure sizes and breaks
+    /// differently from Latin text.</summary>
+    public static bool HasWide(string text)
+    {
+        foreach (char c in text)
+        {
+            if (Wide(c))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // CJK ideographs, kana and fullwidth forms all sit at or above the CJK radicals block.
     private static bool Wide(char c) => c >= '⺀';
 }

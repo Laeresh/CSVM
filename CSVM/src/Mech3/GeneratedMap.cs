@@ -170,8 +170,9 @@ public static class GeneratedMap
 
     /// <summary>The cached map file of <paramref name="grid"/>, rendering and assembling what the cache lacks. Null,
     /// logged, where a missing tile cannot render. ⚠ Do not call it inside the launch's own setup, only from a frame or a
-    /// deferred call. A render there reads back black, which is refused rather than cached.</summary>
-    public static string? Ensure(SeamTiles tiles, GeneratedWorld.Grid grid)
+    /// deferred call. A render there reads back black, which is refused rather than cached. Without
+    /// <paramref name="render"/> a missing tile picture returns null unlogged instead, which makes it safe off the main thread.</summary>
+    public static string? Ensure(SeamTiles tiles, GeneratedWorld.Grid grid, bool render = true)
     {
         ArgumentNullException.ThrowIfNull(tiles);
         ArgumentNullException.ThrowIfNull(grid);
@@ -219,7 +220,7 @@ public static class GeneratedMap
         long rendered = System.Diagnostics.Stopwatch.GetTimestamp();
         if (missing.Count > 0)
         {
-            if (Render(missing, files, tiles, grid.Profile) is not { } shots)
+            if (!render || Render(missing, files, tiles, grid.Profile) is not { } shots)
             {
                 return null;
             }

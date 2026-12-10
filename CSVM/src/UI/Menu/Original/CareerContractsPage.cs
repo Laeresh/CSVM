@@ -70,6 +70,7 @@ internal sealed class CareerContractsPage : CareerActionPage
                 if (Career.Accept(picked.Id, _terms))
                 {
                     (_pick, _terms) = (null, Negotiation.None);
+                    CareerSortieDraft.Warm(taking.Jobs.ActiveContract);
                 }
 
                 break;

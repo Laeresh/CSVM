@@ -35,6 +35,10 @@ public sealed partial class ComposedBoardView : Control
     // is therefore this many pixels, and LanguiFace.Pixels is the same ratio.
     private const float PixelsPerPoint = 96f / 72f;
 
+    // Japanese glyphs fill their whole em. At a tag's size they stand about a fifth larger than the
+    // original's Japanese face draws them, measured on its flight check objectives.
+    private const float WideScale = 0.85f;
+
     // The controls hint and the focused row's description. Neither is the original's chrome, which
     // said both with a mouse pointer; a pad player has no pointer, so the board says it in words.
     private const float HintFont = 12f;
@@ -69,6 +73,9 @@ public sealed partial class ComposedBoardView : Control
     private const int RegularWeight = 400;
     private const int BoldWeight = 700;
     private const int FullStretch = 100;
+
+    // Wrapped lines by font, text, size and width (see Wrap).
+    private static readonly Dictionary<(ulong, string, int, float), List<string>> Wraps = new();
 
     private readonly Dictionary<string, Texture2D?> _textures = new();
 
@@ -186,9 +193,25 @@ public sealed partial class ComposedBoardView : Control
     {
         ArgumentNullException.ThrowIfNull(fit);
         ArgumentNullException.ThrowIfNull(font);
-        int points = Mathf.Max(1, Mathf.RoundToInt(fit.Length(size)));
-        return (text, width) => font.GetMultilineStringSize(
-            text, HorizontalAlignment.Left, fit.Length(width), points) / fit.Scale;
+        return (text, width) =>
+        {
+            int points = Points(fit, size, text);
+            if (!LineBreaks.HasWide(text))
+            {
+                return font.GetMultilineStringSize(text, HorizontalAlignment.Left, fit.Length(width), points) / fit.Scale;
+            }
+
+            // Godot's own wrap finds no break in Japanese, so a Japanese entry is measured as it draws.
+            float widest = 0f;
+            int rows = 0;
+            foreach (var part in Wrap(font, text, points, fit.Length(width)))
+            {
+                widest = Math.Max(widest, font.GetStringSize(part, HorizontalAlignment.Left, -1f, points).X);
+                rows++;
+            }
+
+            return new Vector2(widest, rows * font.GetHeight(points)) / fit.Scale;
+        };
     }
 
     /// <summary>How tall a line's wrapped block draws, in authored pixels, at the size and pitch it
@@ -198,11 +221,11 @@ public sealed partial class ComposedBoardView : Control
     {
         ArgumentNullException.ThrowIfNull(font);
         ArgumentNullException.ThrowIfNull(line);
-        int points = Mathf.Max(1, Mathf.RoundToInt(fit.Length(line.Size)));
+        int points = Points(fit, line.Size, line.Text);
         float pitch = line.Leading > 0f ? line.Leading : font.GetHeight(points) / fit.Scale;
         if (line.Width <= 0f || line.Text.Length == 0)
         {
-            return pitch;
+            return Breaks(line.Text).Length * pitch;
         }
 
         int rows = 0;
@@ -222,11 +245,11 @@ public sealed partial class ComposedBoardView : Control
         ArgumentNullException.ThrowIfNull(fit);
         ArgumentNullException.ThrowIfNull(font);
         ArgumentNullException.ThrowIfNull(line);
-        int points = Mathf.Max(1, Mathf.RoundToInt(fit.Length(line.Size)));
+        int points = Points(fit, line.Size, line.Text);
         float pitch = line.Leading > 0f ? line.Leading : font.GetHeight(points) / fit.Scale;
         IEnumerable<string> parts = line.Width > 0f
             ? Wrap(font, line.Text, points, fit.Length(line.Width))
-            : new[] { line.Text };
+            : Breaks(line.Text);
         float baseline = line.Y + (points / fit.Scale);
         float ascent = font.GetAscent(points) / fit.Scale;
         float tall = ascent + (font.GetDescent(points) / fit.Scale);
@@ -589,28 +612,72 @@ public sealed partial class ComposedBoardView : Control
     private static Vector2 Pivot(BoardPicture picture, Vector2 span) =>
         picture.FromCorner ? Vector2.Zero : span / 2f;
 
+    // A line's face size in screen points: its authored pixels, less for Japanese (WideScale).
+    private static int Points(BoardFit fit, float size, string text) =>
+        Mathf.Max(1, Mathf.RoundToInt(fit.Length(size) * (LineBreaks.HasWide(text) ? WideScale : 1f)));
+
     // Greedy word wrap in one face at one size: the words that fit a width, in order. Each authored
     // line break starts a new line, and an empty paragraph stands as an empty line. A single word
     // longer than the width stands on its own line rather than being broken mid-word. A paragraph's
     // leading spaces are its indent and are kept. Japanese text breaks between characters.
-    private static IEnumerable<string> Wrap(Font font, string text, int points, float width)
+    private static IReadOnlyList<string> Wrap(Font font, string text, int points, float width)
     {
+        // Each redraw fits a block by wrapping it once per candidate size. Japanese measures one
+        // glyph per piece, so an uncached scrapbook article cost about 90 ms a redraw.
+        var key = (font.GetInstanceId(), text, points, width);
+        lock (Wraps)
+        {
+            if (Wraps.TryGetValue(key, out var cached))
+            {
+                return cached;
+            }
+
+            if (Wraps.Count >= 512)
+            {
+                Wraps.Clear();
+            }
+
+            var lines = WrapLines(font, text, points, width).ToList();
+            Wraps[key] = lines;
+            return lines;
+        }
+    }
+
+    // A row's own line breaks, which a string-table row carries as \n.
+    private static string[] Breaks(string text) => text.Replace("\r", string.Empty).Split('\n');
+
+    private static IEnumerable<string> WrapLines(Font font, string text, int points, float width)
+    {
+        // Each piece is measured alone and the widths summed. Measuring the growing line instead
+        // shapes a new string per piece, and Japanese breaks into a piece per character.
+        float space = font.GetStringSize(" ", HorizontalAlignment.Left, -1f, points).X;
         foreach (var paragraph in text.Replace("\r", string.Empty).Split('\n'))
         {
             var line = new StringBuilder();
+            float used = 0f;
             bool first = true;
+            bool inked = false;
             foreach (var (word, spaced) in LineBreaks.Pieces(paragraph))
             {
-                string candidate = first ? word : line + (spaced ? " " : string.Empty) + word;
-                if (!first && line.ToString().Trim().Length > 0
-                    && font.GetStringSize(candidate, HorizontalAlignment.Left, -1f, points).X > width)
+                float wide = word.Length == 0 ? 0f : font.GetStringSize(word, HorizontalAlignment.Left, -1f, points).X;
+                float joined = first ? wide : used + (spaced ? space : 0f) + wide;
+                if (!first && inked && joined > width)
                 {
                     yield return line.ToString();
                     line.Clear().Append(word);
+                    used = wide;
+                    inked = word.Trim().Length > 0;
                     continue;
                 }
 
-                line.Clear().Append(candidate);
+                if (!first && spaced)
+                {
+                    line.Append(' ');
+                }
+
+                line.Append(word);
+                used = joined;
+                inked |= word.Trim().Length > 0;
                 first = false;
             }
 
@@ -1047,7 +1114,7 @@ public sealed partial class ComposedBoardView : Control
         }
 
         line = Fitted(fit, font, line);
-        int points = Mathf.Max(1, Mathf.RoundToInt(fit.Length(line.Size)));
+        int points = Points(fit, line.Size, line.Text);
         var at = new Vector2(fit.X(line.X), fit.Y(line.Y) + points);
         DrawCaret(fit, font, line, points);
         if (line.Glyph is { } control)
@@ -1063,7 +1130,14 @@ public sealed partial class ComposedBoardView : Control
 
         if (line.Width <= 0f)
         {
-            DrawString(font, at, line.Text, HorizontalAlignment.Left, -1f, points, InkOf(line));
+            // An unwrapped line still breaks where its string-table row does; DrawString draws one line.
+            float step = line.Leading > 0f ? fit.Length(line.Leading) : font.GetHeight(points);
+            foreach (var part in Breaks(line.Text))
+            {
+                DrawString(font, at, part, HorizontalAlignment.Left, -1f, points, InkOf(line));
+                at.Y += step;
+            }
+
             return;
         }
 
@@ -1091,6 +1165,18 @@ public sealed partial class ComposedBoardView : Control
             BoardJustify.Center => HorizontalAlignment.Center,
             _ => HorizontalAlignment.Left,
         };
+        if (LineBreaks.HasWide(line.Text))
+        {
+            // Godot's own wrap finds no break in Japanese; each line is placed as the multiline draw would.
+            foreach (var part in Wrap(font, line.Text, points, fit.Length(line.Width)))
+            {
+                DrawString(font, at, part, justify, fit.Length(line.Width), points, InkOf(line));
+                at.Y += font.GetHeight(points);
+            }
+
+            return;
+        }
+
         DrawMultilineString(font, at, line.Text, justify, fit.Length(line.Width),
             points, -1, InkOf(line));
     }
