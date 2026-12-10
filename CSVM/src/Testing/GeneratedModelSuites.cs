@@ -115,20 +115,26 @@ internal static class GeneratedModelSuites
         // A biome battery's turning traverse and gun each draw a near mesh of their own. The Plains battery's are
         // named for the rig (FlakBatteryTests).
         var rig = GeneratedModels.FolderOf(name) == GeneratedModels.AppalachiaFolder ? GeneratedModels.RigOf(name) : null;
-        ctx.Check(near.Count == (rig == null ? 2 : 4) && far.Count == 2 && near.All(m => m.VisibilityRangeEnd == GeneratedModels.LodMetres)
+        // Each moving part (a truck, a driver, a rod) draws a near mesh of its own under a node of its name. The footprint still
+        // takes it, so a car stands on its wheels.
+        var moving = GeneratedModels.MovingOf(name).ToList();
+        ctx.Check(moving.All(m => healthy.FindChild(m, recursive: false, owned: false) is Node3D n && n.GetChildCount() == 1)
+                && (moving.Count == 0 || Mathf.Abs(GeneratedModels.Footprint(name)!.Value.Position.Y) < 0.02f),
+            $"{name} stands its {moving.Count} moving part(s) under {GeneratedModels.HealthyName}, its footprint from {GeneratedModels.Footprint(name)?.Position.Y:0.00} m");
+        ctx.Check(near.Count == (rig == null ? 2 : 4) + moving.Count && far.Count == 2 && near.All(m => m.VisibilityRangeEnd == GeneratedModels.LodMetres)
                 && far.All(m => m.VisibilityRangeBegin == GeneratedModels.LodMetres),
             $"{name} hands its near and wreck meshes ({near.Count}) over to their far ones ({far.Count}) at {GeneratedModels.LodMetres} m");
         if (rig != null)
         {
             // The gunner's site under the healthy group, its three parts at the rig's points.
-            var site = healthy.FindChild("aagun", recursive: false, owned: false) as Node3D;
+            var site = healthy.FindChild(rig.Site, recursive: false, owned: false) as Node3D;
             var turret = site?.FindChild("turret", recursive: false, owned: false) as Node3D;
             var barrel = turret?.FindChild("gun", recursive: false, owned: false) as Node3D;
             var muzzle = barrel?.FindChild("firepoint", recursive: false, owned: false) as Node3D;
             ctx.Check(muzzle != null && turret!.Position.IsEqualApprox(rig.Yaw) && (turret.Position + barrel!.Position).IsEqualApprox(rig.Pitch)
                     && (turret.Position + barrel.Position + muzzle.Position).IsEqualApprox(rig.Muzzle)
                     && new[] { turret, barrel }.All(n => n.FindChild("pm_near", recursive: false, owned: false) is Node3D { Position: var p } && p.IsZeroApprox()),
-                $"{name} builds its gun site aagun > turret > gun > firepoint at the rig's points under {GeneratedModels.HealthyName}");
+                $"{name} builds its gun site {rig.Site} > turret > gun > firepoint at the rig's points under {GeneratedModels.HealthyName}");
         }
 
         var fx = GeneratedModels.EffectsOf(name);

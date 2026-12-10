@@ -106,6 +106,11 @@ public sealed partial class GeneratedModels : Node
     // The biome flak pit's gunner rig (sortie.py's BATTERY_RIG): the traverse pivot, the trunnions and the muzzle.
     private static readonly Rig BatteryRig = new(new Vector3(0f, 0.9f, 0f), new Vector3(0f, 1.75f, 0f), new Vector3(0f, 1.75f, -4.05f));
 
+    // The train's gun cars' rigs (sortie.py's FLAK_CAR_RIG and QUAD_CAR_RIG). The four-barrel car's site binds the original's
+    // train gunner (ai.zrd MSG_TUR_TRAIN: NODES tcargun**, its slug gun held between 20 and 80 degrees of elevation).
+    private static readonly Rig FlakCarRig = new(new Vector3(0f, 2.65f, 0f), new Vector3(0f, 3.925f, 0f), new Vector3(0f, 3.925f, -6.075f));
+    private static readonly Rig QuadCarRig = new(new Vector3(1.2f, 3.15f, 0f), new Vector3(1.2f, 3.9f, 0f), new Vector3(1.2f, 3.9f, -2.5f), "tcargun");
+
     // Stacked timber and fences catch without a fireball and smoulder long.
     private static readonly ModelEffects Timber = Ours(Prop, GeneratedEffects.DebrisDust, GeneratedEffects.TimberFire, GeneratedEffects.TimberSmoke);
 
@@ -190,6 +195,9 @@ public sealed partial class GeneratedModels : Node
         ["dump_stack"] = new(10f, 20f, 12f, Ammo, true),
         ["dump_tarp"] = new(15f, 0f, 0f, Small, true),
         ["dump_drums"] = new(15f, 0f, 0f, Fuel, true),
+        // The train's gun cars (sortie.py) take a car's hit points; their ready rounds cook off.
+        ["flak_car"] = new(40f, 0f, 0f, Ammo, true, Gun: FlakCarRig),
+        ["quad_car"] = new(40f, 0f, 0f, Ammo, true, Gun: QuadCarRig),
         ["viaduct_bay"] = Landmark,
         ["viaduct_pier_4"] = Landmark,
         ["viaduct_pier_8"] = Landmark,
@@ -547,17 +555,27 @@ public sealed partial class GeneratedModels : Node
     /// <summary>A model's gun rig, or null for a model with no gun.</summary>
     internal static Rig? RigOf(string model) => Specs[BaseOf(model)].Gun;
 
-    /// <summary>The standing model's box in its own frame, from its near mesh, or null where its file is missing.</summary>
+    /// <summary>The standing model's box in its own frame, from its near mesh and its moving parts, or null where its file is missing.</summary>
     internal static Aabb? Footprint(string model)
     {
-        if (Read(model) is not { } file || !file.TryGetValue("near0", out var near))
+        if (Read(model) is not { } file || !file.ContainsKey("near0"))
             return null;
+        return Box(file.Where(kv => kv.Key == "near0" || IsMoving(kv.Key)).SelectMany(kv => kv.Value));
+    }
+
+    /// <summary>The file nodes of <paramref name="model"/> that move on a running train, in file order. A car has its trucks
+    /// (<c>truck0</c>). The locomotive adds its drivers (<c>axle0</c>) and each side's rods and crosshead (<c>rods0</c>, <c>main0</c>,
+    /// <c>head0</c>). Each stands in the built model as a node of its name at its parts' middle, drawn about it.</summary>
+    internal static IEnumerable<string> MovingOf(string model) => Read(model)?.Keys.Where(IsMoving) ?? Enumerable.Empty<string>();
+
+    private static bool IsMoving(string node) => node.TrimEnd("0123456789".ToCharArray()) is "truck" or "axle" or "rods" or "main" or "head"
+        && char.IsDigit(node[^1]);
+
+    private static Aabb? Box(IEnumerable<Part> parts)
+    {
         Aabb? box = null;
-        foreach (var part in near)
-        {
-            foreach (var p in part.Points)
-                box = box is { } b ? b.Expand(p) : new Aabb(p, Vector3.Zero);
-        }
+        foreach (var p in parts.SelectMany(part => part.Points))
+            box = box is { } b ? b.Expand(p) : new Aabb(p, Vector3.Zero);
         return box;
     }
 
@@ -1048,12 +1066,16 @@ public sealed partial class GeneratedModels : Node
             if (!Specs.ContainsKey(intact) || Read(o.Name) is not { } stand || Read(intact) is not { } wreck
                 || Footprint(o.Name) is not { } box)
                 return null;
-            int healthy = Group(HealthyName, true,
+            var standing = new List<int?>
+            {
                 Node("pm_near", o.Name, stand, "near0", false, false),
                 Node("pm_collision", o.Name, stand, "collision", false, true),
                 Node(FarName, o.Name, stand, "far", false, false),
                 Node(UnlitName, o.Name, stand, "unlit", false, false),
-                Specs[intact].Gun is not { } rig ? null : Specs[intact].Appalachia ? GunSite(o.Name, stand, rig) : Gun(o.Name, stand, rig));
+                Specs[intact].Gun is not { } rig ? null : Specs[intact].Appalachia ? GunSite(o.Name, stand, rig) : Gun(o.Name, stand, rig),
+            };
+            standing.AddRange(stand.Keys.Where(IsMoving).Select(k => (int?)MovingPart(o.Name, stand, k)));
+            int healthy = Group(HealthyName, true, standing.ToArray());
             var destroyedChildren = new List<int?>
             {
                 Node("pm_wreck", intact, wreck, "wreck_near0", derelict, false),
@@ -1087,7 +1109,7 @@ public sealed partial class GeneratedModels : Node
             return node.Index;
         }
 
-        // A biome battery's site the chapter AA gun's gunner binds (ai.zrd MSG_TUR_AAA: NODES aagun**, PARTS turret, gun, firepoint).
+        // A biome gun's site its gunner binds by the rig's site name (ai.zrd MSG_TUR_AAA's aagun**, MSG_TUR_TRAIN's tcargun**; PARTS turret, gun, firepoint).
         // The traverse draws turret0 at its pivot, the gun draws gun0 at the trunnions. It hangs under the healthy group, so the death swap takes the gunner down with it.
         private int GunSite(string file, Dictionary<string, List<Part>> parts, Rig rig)
         {
@@ -1102,7 +1124,19 @@ public sealed partial class GeneratedModels : Node
             int muzzle = At(Group("firepoint", true), rig.Muzzle - rig.Pitch);
             int gun = At(Group("gun", true, Drawn("gun", rig.Pitch), muzzle), rig.Pitch - rig.Yaw);
             int turret = At(Group("turret", true, Drawn("turret", rig.Yaw), gun), rig.Yaw);
-            return Group("aagun", true, turret);
+            return Group(rig.Site, true, turret);
+        }
+
+        // A moving part's node standing at its parts' middle, the mesh drawn about it, which Train poses.
+        private int MovingPart(string file, Dictionary<string, List<Part>> parts, string node)
+        {
+            var pivot = Box(parts[node])!.Value.GetCenter();
+            var drawn = Node("pm_near", file, parts, node, false, false, at: pivot);
+            if (drawn is { } d)
+                _gamez.Nodes[d].Local = Transform3D.Identity;
+            int group = Group(node, true, drawn);
+            _gamez.Nodes[group].Local = new Transform3D(Basis.Identity, pivot);
+            return group;
         }
 
         // The Plains battery's node holding its traverse ring on its pivot, the gun on its trunnion and the muzzle, each
@@ -1203,8 +1237,9 @@ public sealed partial class GeneratedModels : Node
         Rig? Gun = null);
 
     /// <summary>A gun's pivots in the model's frame: the traverse ring's, the trunnion's and the muzzle's. The file's
-    /// <c>turret</c> and <c>gun</c> meshes hang on the first two, barrel along -Z.</summary>
-    internal sealed record Rig(Vector3 Yaw, Vector3 Pitch, Vector3 Muzzle);
+    /// <c>turret</c> and <c>gun</c> meshes hang on the first two, barrel along -Z. A biome gun's site takes <paramref name="Site"/>,
+    /// the name its ai.zrd gunner's NODES bind.</summary>
+    internal sealed record Rig(Vector3 Yaw, Vector3 Pitch, Vector3 Muzzle, string Site = "aagun");
 
     // One surface of a file node: its material stem, whether it is cut out, and its triangles.
     private sealed record Part(string Material, bool Cutout, Vector3[] Points, Vector3[] Normals, Vector2[] Uvs, int[] Triangles);

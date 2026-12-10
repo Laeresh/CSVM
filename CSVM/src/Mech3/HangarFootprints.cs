@@ -104,7 +104,21 @@ public sealed class HangarFootprints
     /// <summary>The convex hull of a point set, counter-clockwise; empty for fewer than three distinct points.</summary>
     public static Vector2[] Hull(IEnumerable<Vector2> points)
     {
-        var p = points.Distinct().OrderBy(v => v.X).ThenBy(v => v.Y).ToList();
+        // As Distinct().OrderBy(X).ThenBy(Y): first occurrences, a stable sort on X then Y, without the LINQ pipeline.
+        var seen = new HashSet<Vector2>();
+        var order = new List<(Vector2 V, int At)>();
+        foreach (var v in points)
+        {
+            if (seen.Add(v))
+                order.Add((v, order.Count));
+        }
+        order.Sort((a, b) =>
+        {
+            int c = a.V.X.CompareTo(b.V.X);
+            c = c != 0 ? c : a.V.Y.CompareTo(b.V.Y);
+            return c != 0 ? c : a.At.CompareTo(b.At);
+        });
+        var p = order.ConvertAll(o => o.V);
         if (p.Count < 3)
             return Array.Empty<Vector2>();
         var hull = new List<Vector2>();
@@ -226,13 +240,16 @@ public sealed class HangarFootprints
         var pieces = gamez.Generated?.PavedOutlines().ToList() ?? new List<Vector2[]>();
         if (owner.Count == 0 && pieces.Count == 0)
             return None;
+        var groups = new Dictionary<GameZMesh, int[][]>(ReferenceEqualityComparer.Instance);
         VegetationGround.WalkWorld(gamez, worldName, (node, mesh, xf) =>
         {
             if (!owner.TryGetValue(node.Index, out int h))
                 return;
             if (h < 0)
             {
-                pieces.AddRange(Pieces(mesh, xf));
+                if (!groups.TryGetValue(mesh, out var grouped))
+                    groups[mesh] = grouped = Groups(mesh);
+                pieces.AddRange(Pieces(mesh, xf, grouped));
                 return;
             }
             foreach (var v in mesh.Vertices)
@@ -245,7 +262,15 @@ public sealed class HangarFootprints
     }
 
     /// <summary>The XZ hull of each connected piece of a mesh, vertices joined by sharing a polygon, placed by <paramref name="xf"/>.</summary>
-    internal static IEnumerable<Vector2[]> Pieces(GameZMesh mesh, Transform3D xf)
+    internal static IEnumerable<Vector2[]> Pieces(GameZMesh mesh, Transform3D xf) => Pieces(mesh, xf, Groups(mesh));
+
+    // The hulls of the pieces Groups found, placed by xf.
+    private static IEnumerable<Vector2[]> Pieces(GameZMesh mesh, Transform3D xf, int[][] groups) =>
+        groups.Select(g => g.Select(v => xf * mesh.Vertices[v]).Select(p => new Vector2(p.X, p.Z)).ToList())
+            .Select(p => Hull(p) is { Length: > 0 } hull ? hull : Hull(p.SelectMany(Thick)));
+
+    // A mesh's drawn vertices grouped into connected pieces, in Pieces' order. A shared mesh is grouped once per walk.
+    private static int[][] Groups(GameZMesh mesh)
     {
         int n = mesh.Vertices.Count;
         var root = Enumerable.Range(0, n).ToArray();
@@ -265,8 +290,7 @@ public sealed class HangarFootprints
                 root[Find(v)] = Find(corners[0]);
         }
         // A vertex no polygon draws is a helper point, never a piece; a drawn piece flat in XZ is a pole.
-        return Enumerable.Range(0, n).Where(v => drawn[v]).GroupBy(Find).Select(g => g.Select(v => xf * mesh.Vertices[v]).Select(p => new Vector2(p.X, p.Z)).ToList())
-            .Select(p => Hull(p) is { Length: > 0 } hull ? hull : Hull(p.SelectMany(Thick)));
+        return Enumerable.Range(0, n).Where(v => drawn[v]).GroupBy(Find).Select(g => g.ToArray()).ToArray();
     }
 
     // A corner widened by 0.25 m each way, so a pole, a line in XZ, still keeps a hull.
