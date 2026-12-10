@@ -92,6 +92,8 @@ public static class Rng
     // Each stunt race bot's own approach (StuntRaceBots), one stream per seat with the seat appended.
     // It stands apart from the fluffs, so drawing it moves none of them.
     public const string StuntBotApproaches = "stuntapproach";
+    // Each stunt race bot's form and its entry-by-entry wobble (StuntRaceBots), one stream per seat.
+    public const string StuntBotForm = "stuntform";
     // The bail-out roll at every aircraft's down (FlightController.BailedOut). Its own stream, not the
     // voice's: the fact must not depend on whether a session built a voice to cry it.
     public const string Bail = "bail";

@@ -248,8 +248,8 @@ public sealed class GeneratedLines
         {
             for (int k = 0; k + 1 < line.Points.Count; k++)
             {
-                var n = Project(line, k, q);
-                best = n.Distance <= within && (best == null || n.Distance < best.Value.Distance) ? n : best;
+                float d = Distance(line, k, q);
+                best = d <= within && (best == null || d < best.Value.Distance) ? Project(line, k, q) : best;
             }
         }
         return best;
@@ -263,7 +263,7 @@ public sealed class GeneratedLines
         float best = float.MaxValue;
         for (int k = 0; k + 1 < line.Points.Count; k++)
         {
-            best = Math.Min(best, Project(line, k, q).Distance);
+            best = Math.Min(best, Distance(line, k, q));
         }
         return best;
     }
@@ -332,15 +332,56 @@ public sealed class GeneratedLines
         return (even, from);
     }
 
+    /// <summary>A test whether a world point lies under <paramref name="metres"/> of any of <paramref name="lines"/>, as
+    /// <see cref="DistanceTo"/> reads it, through a segment index built once. A search that asks many points uses it.</summary>
+    internal Func<float, float, bool> WithinOf(IReadOnlyList<Line> lines, float metres)
+    {
+        var cells = new Dictionary<(int, int), List<(Line Line, int Segment)>>();
+        foreach (var line in lines)
+        {
+            for (int s = 0; s + 1 < line.Points.Count; s++)
+            {
+                var (a, b) = (line.Points[s].At, line.Points[s + 1].At);
+                int x0 = (int)MathF.Floor((Math.Min(a.X, b.X) - metres) / CellMetres), x1 = (int)MathF.Floor((Math.Max(a.X, b.X) + metres) / CellMetres);
+                int z0 = (int)MathF.Floor((Math.Min(a.Y, b.Y) - metres) / CellMetres), z1 = (int)MathF.Floor((Math.Max(a.Y, b.Y) + metres) / CellMetres);
+                for (int cz = z0; cz <= z1; cz++)
+                {
+                    for (int cx = x0; cx <= x1; cx++)
+                    {
+                        if (!cells.TryGetValue((cx, cz), out var list))
+                        {
+                            cells[(cx, cz)] = list = new List<(Line, int)>();
+                        }
+                        list.Add((line, s));
+                    }
+                }
+            }
+        }
+        return (x, z) =>
+        {
+            var q = Fold(x, z);
+            return cells.TryGetValue(((int)MathF.Floor(q.X / CellMetres), (int)MathF.Floor(q.Y / CellMetres)), out var list)
+                && list.Exists(c => Distance(c.Line, c.Segment, q) < metres);
+        };
+    }
+
     /// <summary>A line's point nearest a world point, folded, through the index; null past its reach.</summary>
     internal Nearby? NearestOn(Line line, float x, float z)
     {
         var q = Fold(x, z);
         Nearby? best = null;
-        foreach (var (_, k) in Candidates(q).Where(c => c.Line == line.Id))
+        if (!_cells.TryGetValue(((int)MathF.Floor(q.X / CellMetres), (int)MathF.Floor(q.Y / CellMetres)), out var list))
         {
-            var n = Project(line, k, q);
-            best = best == null || n.Distance < best.Value.Distance ? n : best;
+            return null;
+        }
+        foreach (var (l, k) in list)
+        {
+            if (l != line.Id)
+            {
+                continue;
+            }
+            float d = Distance(line, k, q);
+            best = best == null || d < best.Value.Distance ? Project(line, k, q) : best;
         }
         return best;
     }
@@ -496,10 +537,10 @@ public sealed class GeneratedLines
         var best = new Dictionary<int, Nearby>();
         foreach (var (l, k) in Candidates(q))
         {
-            var n = Project(_lines[l], k, q);
-            if (!best.TryGetValue(l, out var was) || n.Distance < was.Distance)
+            float d = Distance(_lines[l], k, q);
+            if (!best.TryGetValue(l, out var was) || d < was.Distance)
             {
-                best[l] = n;
+                best[l] = Project(_lines[l], k, q);
             }
         }
         float keep = 1f;
@@ -624,6 +665,15 @@ public sealed class GeneratedLines
         return p.DistanceTo(a + (d * f));
     }
 
+    // Project's distance alone, by the same arithmetic, so a search builds the point only for the nearest.
+    private static float Distance(Line line, int k, Vector2 q)
+    {
+        var (a, b) = (line.Points[k].At, line.Points[k + 1].At);
+        var along = b - a;
+        float f = along.LengthSquared() > 0f ? Math.Clamp((q - a).Dot(along) / along.LengthSquared(), 0f, 1f) : 0f;
+        return q.DistanceTo(a.Lerp(b, f));
+    }
+
     // The point on segment k of a line nearest q, its distance and side.
     private static Nearby Project(Line line, int k, Vector2 q)
     {
@@ -722,8 +772,8 @@ public sealed class GeneratedLines
         }
         foreach (var (l, k) in list)
         {
-            var n = Project(_lines[l], k, q);
-            best = n.Distance <= within && (best == null || n.Distance < best.Value.Distance) ? n : best;
+            float d = Distance(_lines[l], k, q);
+            best = d <= within && (best == null || d < best.Value.Distance) ? Project(_lines[l], k, q) : best;
         }
         return best;
     }
@@ -768,10 +818,10 @@ public sealed class GeneratedLines
             {
                 continue;
             }
-            var n = Project(_lines[l], k, q);
-            if (!seen.TryGetValue(l, out var was) || n.Distance < was.Distance)
+            float d = Distance(_lines[l], k, q);
+            if (!seen.TryGetValue(l, out var was) || d < was.Distance)
             {
-                seen[l] = n;
+                seen[l] = Project(_lines[l], k, q);
             }
         }
         foreach (var n in seen.Values)

@@ -1008,6 +1008,7 @@ internal sealed class SessionNet
         // own pick and no seat is named on the wire.
         pool.Spawn(weapon, new Transform3D(rig.Attitude, fire.Origin),
             rig.WorldVelocity, rig.PlayerIndex, null, fire.Direction, rig.Team);
+        rig.HearRemoteFire(weapon);
     }
 
     // The hit-authority fork, asked of every strike on a seat before a point of damage is spent. True

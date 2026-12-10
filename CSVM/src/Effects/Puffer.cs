@@ -638,6 +638,17 @@ public sealed partial class Puffer : Node3D
         if (w == 0 || h == 0)
             return 0f;
         float sum = 0f;
+        if (img.GetFormat() == Image.Format.Rgba8)
+        {
+            // Mip 0's bytes read here as GetPixel decodes them, without a call into the engine per texel.
+            byte[] data = img.GetData();
+            for (int k = 0; k < w * h * 4; k += 4)
+            {
+                float r = (float)(data[k] / 255.0), g = (float)(data[k + 1] / 255.0), b = (float)(data[k + 2] / 255.0), a = (float)(data[k + 3] / 255.0);
+                sum += (0.2126f * r + 0.7152f * g + 0.0722f * b) * a;
+            }
+            return sum / (w * h);
+        }
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {

@@ -50,10 +50,10 @@ public class StuntBotObjectiveTests
     {
         ["C1"] = "",
         ["C1B"] = "dzpath6 50, dzpath7 50",
-        ["C2"] = "dzpath4 50",
+        ["C2"] = "dzpath4 50, dzpath4 far 50, dzpath5 far 50",
         ["C3"] = "dzpath4 100, dzpath4 far 50",
-        ["C4"] = "dzpath7 50, dzpath9 50, dzpath11 150, dzpath11 far 100, dzpath12 50",
-        ["C5"] = "dzpath14 200, dzpath14 far 150, dzpath15 200, dzpath15 far 150, dzpath16 50, dzpath16 far 50",
+        ["C4"] = "dzpath3 50, dzpath3 far 50, dzpath4 50, dzpath7 50, dzpath9 50, dzpath11 200, dzpath11 far 150, dzpath12 50, dzpath13 50, dzpath13 far 50",
+        ["C5"] = "dzpath14 250, dzpath14 far 200, dzpath15 250, dzpath15 far 200, dzpath16 50, dzpath16 far 50",
     };
 
     [Fact]

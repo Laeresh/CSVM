@@ -759,6 +759,13 @@ entry alone, one way, its line taking no row, and may join the line at once (`St
 flies a full `CruiseThrottle` and rails at its plane's top speed, slowing for bends at its plane's turn (`RailPaceFor`); its tier sets the odds of a fluff. `Session/World/StuntRaceBots.cs` feeds it. Rule and values:
 [../org/aiPilot.md](../org/aiPilot.md) "Stunt race bots"; read `StuntBotObjectiveTests.cs`.
 
+## src/Flight/Ai/StuntBotFlyer.cs
+A stunt race bot's hands on the stick between gates (#322 prototype, engine-free): a proportional
+bank-and-pull law toward a look-ahead point on the objective's bridge, flown on the flight model, the
+lever idling inside the turn circle or above the corner speed of the bend after. An optional racer
+bubble swings the aim wide through `AiPilot.AvoidAim`. `AiPilot.Hands` carries its stick;
+`Session/World/StuntRaceBots.cs` hands the bot back to the rail 250 m short of the opening.
+
 ## src/Flight/Ai/PursuitQuarry.cs
 The flight law's snapshot of `AiGunner.Target` for one step, whatever its class: position, velocity,
 the nose axis of an aircraft or zero for a turret or structure, the aircraft-only facts the merge

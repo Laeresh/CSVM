@@ -84,6 +84,10 @@ public static class VegetationModels
 
     private static readonly Dictionary<(bool Lit, bool Fogged, bool Canopy, bool Gain, bool Scaled), Shader> Shaders = new();
 
+    // shortcut: held until HdModels.Current changes, so a chapter's models stay in memory after it; clear per session if that matters.
+    private static readonly Dictionary<(string, string, Vector3?, float), Model?> Imported = new();
+    private static object? _importedFor;
+
     // ponytail: the map edge's model copies cast none, and no option or live switch reaches it.
 
     private static Shader? _forestShader;
@@ -170,20 +174,24 @@ public static class VegetationModels
     /// <see cref="Grade"/>'s.</summary>
     public static Model? ForMean(string chapter, string species, Vector3? cardMean, float maxChroma = MaxChroma)
     {
-        string key = $"{chapter.ToUpperInvariant()}/{species}";
-        string shipped = $"{CanopyClumps.ShippedRoot}/{key}.glb.bin";
-        var sources = new[]
+        // One import per model and grade while the same HD set is current: a forest asks for each several times.
+        var memo = (chapter.ToUpperInvariant(), species, cardMean, maxChroma);
+        lock (Imported)
         {
-            HdModels.Current.Vegetation(key),
-            FileAccess.FileExists(shipped) ? (new HdModel(FileAccess.GetFileAsBytes(shipped), true, null), shipped) : null,
-        };
-        foreach (var source in sources)
-        {
-            if (source is { } s && Import(s.Model, s.Source, cardMean, maxChroma) is { } model)
-                return model;
+            if (!ReferenceEquals(_importedFor, HdModels.Current))
+            {
+                Imported.Clear();
+                _importedFor = HdModels.Current;
+            }
+            if (Imported.TryGetValue(memo, out var known))
+                return known;
         }
-
-        return null;
+        var imported = ImportFor(chapter, species, cardMean, maxChroma);
+        lock (Imported)
+        {
+            Imported[memo] = imported;
+        }
+        return imported;
     }
 
     /// <summary>A material drawing <paramref name="model"/> as a card of the given render flags and width in
@@ -399,6 +407,24 @@ public static class VegetationModels
     {
         double c = v / 255.0;
         return (float)(c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4));
+    }
+
+    private static Model? ImportFor(string chapter, string species, Vector3? cardMean, float maxChroma)
+    {
+        string key = $"{chapter.ToUpperInvariant()}/{species}";
+        string shipped = $"{CanopyClumps.ShippedRoot}/{key}.glb.bin";
+        var sources = new[]
+        {
+            HdModels.Current.Vegetation(key),
+            FileAccess.FileExists(shipped) ? (new HdModel(FileAccess.GetFileAsBytes(shipped), true, null), shipped) : null,
+        };
+        foreach (var source in sources)
+        {
+            if (source is { } s && Import(s.Model, s.Source, cardMean, maxChroma) is { } model)
+                return model;
+        }
+
+        return null;
     }
 
     // The first mesh of the file and its first surface's base-colour texture, mipmapped. A model is one mesh of

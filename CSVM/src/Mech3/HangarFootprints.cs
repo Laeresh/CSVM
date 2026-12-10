@@ -24,7 +24,8 @@ public sealed class HangarFootprints
     private const int GrowSides = 16;
 
     private readonly List<Vector2[]> _outlines;
-    private readonly List<Vector2[]> _grown;
+    private readonly Vector2[]?[] _grown;
+    private readonly float _growR;
     private readonly int _hangars;
     private readonly Dictionary<(int X, int Z), List<int>> _cells = new();
 
@@ -37,11 +38,20 @@ public sealed class HangarFootprints
         _outlines.AddRange((buildings ?? Array.Empty<Vector2[]>()).Where(o => o.Length >= 3));
         Clearance = Math.Max(clearance, 0f);
         float r = Clearance / MathF.Cos(MathF.PI / GrowSides);
-        _grown = _outlines.Select(o => r <= 0f ? o : Hull(o.SelectMany(v => Enumerable.Range(0, GrowSides)
-            .Select(k => v + (Vector2.Right.Rotated(MathF.Tau * k / GrowSides) * r))))).ToList();
-        for (int k = 0; k < _grown.Count; k++)
+        _growR = r;
+        // Grown on first read (Grown): only the triangle queries read a grown outline. Its box is the outline's grown by
+        // r, since GrowSides is a multiple of four and so reaches each axis.
+        _grown = new Vector2[]?[_outlines.Count];
+        for (int k = 0; k < _outlines.Count; k++)
         {
-            Vector2 lo = _grown[k].Aggregate((m, v) => m.Min(v)), hi = _grown[k].Aggregate((m, v) => m.Max(v));
+            Vector2 lo = _outlines[k][0], hi = lo;
+            foreach (var v in _outlines[k])
+            {
+                lo = lo.Min(v);
+                hi = hi.Max(v);
+            }
+            float g = Math.Max(r, 0f);
+            (lo, hi) = (lo - new Vector2(g, g), hi + new Vector2(g, g));
             for (int cz = Cell(lo.Y); cz <= Cell(hi.Y); cz++)
             {
                 for (int cx = Cell(lo.X); cx <= Cell(hi.X); cx++)
@@ -68,7 +78,7 @@ public sealed class HangarFootprints
 
     /// <summary>The outlines grown by <see cref="Clearance"/>, fanned into triangles, three corners each at height zero,
     /// for a clip that cuts by XZ alone.</summary>
-    public IReadOnlyList<Vector3> Triangles => Fan(Enumerable.Range(0, _grown.Count));
+    public IReadOnlyList<Vector3> Triangles => Fan(Enumerable.Range(0, _grown.Length));
 
     /// <summary>Whether a node is a building to <paramref name="names"/>: one equal to its name, or one ending in
     /// <c>*</c> its name starts with, ignoring case.</summary>
@@ -94,7 +104,21 @@ public sealed class HangarFootprints
     /// <summary>The convex hull of a point set, counter-clockwise; empty for fewer than three distinct points.</summary>
     public static Vector2[] Hull(IEnumerable<Vector2> points)
     {
-        var p = points.Distinct().OrderBy(v => v.X).ThenBy(v => v.Y).ToList();
+        // As Distinct().OrderBy(X).ThenBy(Y): first occurrences, a stable sort on X then Y, without the LINQ pipeline.
+        var seen = new HashSet<Vector2>();
+        var order = new List<(Vector2 V, int At)>();
+        foreach (var v in points)
+        {
+            if (seen.Add(v))
+                order.Add((v, order.Count));
+        }
+        order.Sort((a, b) =>
+        {
+            int c = a.V.X.CompareTo(b.V.X);
+            c = c != 0 ? c : a.V.Y.CompareTo(b.V.Y);
+            return c != 0 ? c : a.At.CompareTo(b.At);
+        });
+        var p = order.ConvertAll(o => o.V);
         if (p.Count < 3)
             return Array.Empty<Vector2>();
         var hull = new List<Vector2>();
@@ -216,13 +240,16 @@ public sealed class HangarFootprints
         var pieces = gamez.Generated?.PavedOutlines().ToList() ?? new List<Vector2[]>();
         if (owner.Count == 0 && pieces.Count == 0)
             return None;
+        var groups = new Dictionary<GameZMesh, int[][]>(ReferenceEqualityComparer.Instance);
         VegetationGround.WalkWorld(gamez, worldName, (node, mesh, xf) =>
         {
             if (!owner.TryGetValue(node.Index, out int h))
                 return;
             if (h < 0)
             {
-                pieces.AddRange(Pieces(mesh, xf));
+                if (!groups.TryGetValue(mesh, out var grouped))
+                    groups[mesh] = grouped = Groups(mesh);
+                pieces.AddRange(Pieces(mesh, xf, grouped));
                 return;
             }
             foreach (var v in mesh.Vertices)
@@ -235,7 +262,15 @@ public sealed class HangarFootprints
     }
 
     /// <summary>The XZ hull of each connected piece of a mesh, vertices joined by sharing a polygon, placed by <paramref name="xf"/>.</summary>
-    internal static IEnumerable<Vector2[]> Pieces(GameZMesh mesh, Transform3D xf)
+    internal static IEnumerable<Vector2[]> Pieces(GameZMesh mesh, Transform3D xf) => Pieces(mesh, xf, Groups(mesh));
+
+    // The hulls of the pieces Groups found, placed by xf.
+    private static IEnumerable<Vector2[]> Pieces(GameZMesh mesh, Transform3D xf, int[][] groups) =>
+        groups.Select(g => g.Select(v => xf * mesh.Vertices[v]).Select(p => new Vector2(p.X, p.Z)).ToList())
+            .Select(p => Hull(p) is { Length: > 0 } hull ? hull : Hull(p.SelectMany(Thick)));
+
+    // A mesh's drawn vertices grouped into connected pieces, in Pieces' order. A shared mesh is grouped once per walk.
+    private static int[][] Groups(GameZMesh mesh)
     {
         int n = mesh.Vertices.Count;
         var root = Enumerable.Range(0, n).ToArray();
@@ -255,8 +290,7 @@ public sealed class HangarFootprints
                 root[Find(v)] = Find(corners[0]);
         }
         // A vertex no polygon draws is a helper point, never a piece; a drawn piece flat in XZ is a pole.
-        return Enumerable.Range(0, n).Where(v => drawn[v]).GroupBy(Find).Select(g => g.Select(v => xf * mesh.Vertices[v]).Select(p => new Vector2(p.X, p.Z)).ToList())
-            .Select(p => Hull(p) is { Length: > 0 } hull ? hull : Hull(p.SelectMany(Thick)));
+        return Enumerable.Range(0, n).Where(v => drawn[v]).GroupBy(Find).Select(g => g.ToArray()).ToArray();
     }
 
     // A corner widened by 0.25 m each way, so a pole, a line in XZ, still keeps a hull.
@@ -286,6 +320,10 @@ public sealed class HangarFootprints
 
     private static int Cell(float v) => (int)MathF.Floor(v / CellM);
 
-    private IReadOnlyList<Vector3> Fan(IEnumerable<int> outlines) => outlines.Select(k => _grown[k]).SelectMany(o => Enumerable.Range(1, o.Length - 2)
+    // A benign race under parallel readers: each computes the same hull.
+    private Vector2[] Grown(int k) => _grown[k] ??= _growR <= 0f ? _outlines[k] : Hull(_outlines[k].SelectMany(v => Enumerable.Range(0, GrowSides)
+        .Select(s => v + (Vector2.Right.Rotated(MathF.Tau * s / GrowSides) * _growR))));
+
+    private IReadOnlyList<Vector3> Fan(IEnumerable<int> outlines) => outlines.Select(Grown).SelectMany(o => Enumerable.Range(1, o.Length - 2)
         .SelectMany(i => new[] { o[0], o[i], o[i + 1] })).Select(p => new Vector3(p.X, 0f, p.Y)).ToList();
 }

@@ -59,7 +59,8 @@ internal static class NetSeatSuites
         + "owner's sent lever and whose nitro loop sounds the owner's sent loop, a bot's copy "
         + "blipping and tailing, a person's copy sounding its owner's cockpit sustain through an "
         + "early engine loss, a late sample keeping it and a starved copy running it down, a respawn stopping the owner's sustain, a crashed owner sending no loop and none "
-        + "sounding past the cull, while the local "
+        + "sounding past the cull, and whose gun loop the owner's gun fire events hold and a rocket's "
+        + "leaves silent, while the local "
         + "seat in the same build has all of them and keeps its cockpit audio instead; a "
         + "bot seat this host flies is built paneless the same way, with no menu pick and no pose "
         + "buffer, steered by an armed AI pilot under its own seat index, its ordnance on the "
@@ -300,6 +301,32 @@ internal static class NetSeatSuites
             }
             ctx.Check(streamed && !copy.Presentation.EngineAudio.NitroSounding,
                 $"and a copy whose owner stops sending lets its nitro loop run down (streamed {streamed}, after {copy.Presentation.EngineAudio.NitroSounding})");
+
+            // The owner's trigger reaches a copy only as fire events, one per round. A second of
+            // them holds the gun loop as one span, and it falls silent a lease after the last.
+            var weapons = WeaponDefs.Load(ctx.Zrdr, null);
+            var gun = weapons.All.First(w => w.IsGun && w.FireRate > 0f && w.LoopedSoundName is { } n && soundDefs.ContainsKey(n));
+            var rocket = weapons.All.First(w => w.IsRocket);
+            var gunVoice = copy.Presentation.WeaponAudio!;
+            ears[0] = copy.WorldPosition + (Vector3.Up * 100f);
+            int roundSteps = Mathf.Max(1, Mathf.RoundToInt(60f / gun.FireRate));
+            var gunHeard = new bool[240];
+            for (int step = 0; step < gunHeard.Length; step++)
+            {
+                if (step < 60 && step % roundSteps == 0)
+                    copy.HearRemoteFire(gun);
+                copy.SimStep(1f / 60f);
+                copy._Process(1f / 60f);
+                gunHeard[step] = gunVoice.LoopSounding;
+            }
+            int lastHeard = Array.LastIndexOf(gunHeard, true);
+            ctx.Check(gunHeard[0] && Spans(gunHeard) == 1 && lastHeard >= 59 && lastHeard < gunHeard.Length - 1,
+                $"a copy's gun loop sounds through its owner's fire events and stops after them ({gun.Id} at {gun.FireRate:0.#}/s: {Spans(gunHeard)} spans, last heard step {lastHeard})");
+            copy.HearRemoteFire(rocket);
+            copy.SimStep(1f / 60f);
+            copy._Process(1f / 60f);
+            ctx.Check(!gunVoice.LoopSounding,
+                $"ABLE-TO-FAIL CONTROL: a rocket's fire event keys no gun loop ({rocket.Id}, sounding {gunVoice.LoopSounding})");
 
             ctx.Note($"{roster.Length} seats ({NetSeats.MaxPlayers} admitted, tables {NetSeats.SeatCapacity} wide), 1 pane, entries {string.Join(", ", entries)}");
         }

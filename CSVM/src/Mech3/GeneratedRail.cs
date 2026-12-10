@@ -265,8 +265,8 @@ public sealed class GeneratedRail
         GeneratedLines.Nearby? best = null;
         foreach (int k in list)
         {
-            var n = Project(k, q);
-            best = n.Distance <= within && (best == null || n.Distance < best.Value.Distance) ? n : best;
+            float d = Distance(k, q);
+            best = d <= within && (best == null || d < best.Value.Distance) ? Project(k, q) : best;
         }
         return best;
     }
@@ -569,7 +569,16 @@ public sealed class GeneratedRail
         var middle = new Vector2((square.X + 0.5f) * ClearMetres, (square.Z + 0.5f) * ClearMetres);
         if (!_cells.TryGetValue(((int)MathF.Floor(middle.X / CellMetres), (int)MathF.Floor(middle.Y / CellMetres)), out var list))
             return float.MaxValue;
-        return list.Count == 0 ? float.MaxValue : list.Min(k => Project(k, middle).Distance) - (ClearMetres * 0.7072f);
+        return list.Count == 0 ? float.MaxValue : list.Min(k => Distance(k, middle)) - (ClearMetres * 0.7072f);
+    }
+
+    // Project's distance alone, by the same arithmetic, so a search looks up the line point only for the nearest.
+    private float Distance(int k, Vector2 q)
+    {
+        var (a, b) = (_points[k].At, _points[k + 1].At);
+        var along = b - a;
+        float f = along.LengthSquared() > 0f ? Math.Clamp((q - a).Dot(along) / along.LengthSquared(), 0f, 1f) : 0f;
+        return q.DistanceTo(a.Lerp(b, f));
     }
 
     private GeneratedLines.Nearby Project(int k, Vector2 q)
@@ -1434,64 +1443,79 @@ public sealed class GeneratedRail
         float Dry(Vector2 q) => _lines.NearestOn(river, q.X, q.Y) is { } r ? r.Distance - (0.5f * r.Point.Width) : float.MaxValue;
         bool Clear(Vector2 q) => Dry(q) > WaterInner;
         int Nearest(Vector2 q) => Enumerable.Range(0, p.Count).MinBy(k => p[k].DistanceSquaredTo(q));
-        var creeks = _lines.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek).ToList();
+        var nearCreek = _lines.WithinOf(_lines.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek).ToList(), CreekClear);
         var sites = Enumerable.Range(8, Math.Max(rp.Count - 16, 0)).Where(j => j % 4 == 0 && MathF.Abs(rp[j].Along - crossing) <= SiteReach)
             .OrderBy(j => MathF.Abs(rp[j].Along - crossing)).ToList();
+        // Each site of a turn is tried on its own, so the turn's sites run in parallel. Break keeps every site before a
+        // fitting one tried, so the first that fits in the sequential order is the one taken.
+        (List<Vector2>, List<int>, int, int, float)? Site(int j, float turn)
+        {
+            var c = rp[j].At;
+            var t = (rp[j + 4].At - rp[j - 4].At).Normalized();
+            float w = Enumerable.Range(j - 8, 17).Max(i => rp[i].Width), sine = MathF.Sin(Mathf.DegToRad(turn));
+            int least = Math.Max(2, (int)MathF.Ceiling(((0.5f * w) + AbutmentClear) * 2f / (sine * SetPieceKit.Pitch)));
+            int kc = Nearest(c);
+            if (least > ViaductBays || kc < 40 || kc > p.Count - 41)
+            {
+                return null;
+            }
+            // The deck runs downstream from the line's bank before the crossing to its bank after.
+            float before = MathF.Sign(t.Cross(p[kc - 40] - c));
+            var d = t.Rotated(Mathf.DegToRad(turn) * -before);
+            bool Holds(int bays)
+            {
+                float pier = 0.5f * bays * SetPieceKit.Pitch, reach = pier + SetPieceKit.AbutmentBack + Step;
+                // A creek bridge cannot stand against an abutment, so no creek runs within CreekClear past either one.
+                bool creek = new[] { -1f, 1f }.Any(e => Enumerable.Range(0, (int)((reach - pier + CreekClear) / 8f) + 1)
+                    .Select(k => c + (d * e * (pier + (k * 8f)))).Any(q => nearCreek(q.X, q.Y)));
+                return !creek && new[] { -1f, 1f }.All(e => Dry(c + (d * e * pier)) >= AbutmentClear && Dry(c + (d * e * reach)) >= AbutmentClear
+                    && !Spills(river, c + (d * e * pier), -d * e, rp[j].Water, h) && !RaisesWater(c + (d * e * pier), rp[j].Water, h));
+            }
+            // At a skew an end fill's slope can reach the water beside its abutment; another bay carries the deck past it.
+            int fit = Enumerable.Range(least, ViaductBays - least + 1).FirstOrDefault(Holds);
+            if (fit == 0)
+            {
+                return null;
+            }
+            float half = (0.5f * fit * SetPieceKit.Pitch) + SetPieceKit.AbutmentBack + Step;
+            Vector2 a = c - (d * half), b = c + (d * half);
+            int ka = Nearest(a), kb = Nearest(b);
+            List<Vector2>? first = null, last = null;
+            int i1 = -1, i2 = -1;
+            for (int r = 6; r <= 60 && first == null && ka - r >= 4; r += 4)
+            {
+                (first, i1) = (Path(p[ka - r], Direction(p, ka - r), a, d, radius, Clear), ka - r);
+            }
+            for (int r = 6; r <= 60 && first != null && last == null && kb + r < p.Count - 4; r += 4)
+            {
+                (last, i2) = (Path(b, d, p[kb + r], Direction(p, kb + r), radius, Clear), kb + r);
+            }
+            if (first == null || last == null || i1 >= i2)
+            {
+                return null;
+            }
+            int steps = (int)MathF.Round(2f * half / Step);
+            var deck = Enumerable.Range(1, steps - 1).Select(k => a.Lerp(b, (float)k / steps));
+            var run = first.Concat(deck).Concat(last).ToList();
+            int m = run.Count;
+            var src = Enumerable.Range(0, m).Select(k => source[i1 + (int)MathF.Round(k * (i2 - i1) / (m - 1f))]);
+            return (p.Take(i1).Concat(run).Concat(p.Skip(i2 + 1)).ToList(), source.Take(i1).Concat(src).Concat(source.Skip(i2 + 1)).ToList(),
+                i1 + first.Count - 1, i1 + first.Count - 1 + steps, rp[j].Along);
+        }
         for (float turn = 90f; turn >= SiteTurnLeast; turn -= 5f)
         {
-            foreach (int j in sites)
+            var tried = new (List<Vector2>, List<int>, int, int, float)?[sites.Count];
+            System.Threading.Tasks.Parallel.For(0, sites.Count, (k, state) =>
             {
-                var c = rp[j].At;
-                var t = (rp[j + 4].At - rp[j - 4].At).Normalized();
-                float w = Enumerable.Range(j - 8, 17).Max(i => rp[i].Width), sine = MathF.Sin(Mathf.DegToRad(turn));
-                int least = Math.Max(2, (int)MathF.Ceiling(((0.5f * w) + AbutmentClear) * 2f / (sine * SetPieceKit.Pitch)));
-                int kc = Nearest(c);
-                if (least > ViaductBays || kc < 40 || kc > p.Count - 41)
+                tried[k] = Site(sites[k], turn);
+                if (tried[k] != null)
                 {
-                    continue;
+                    state.Break();
                 }
-                // The deck runs downstream from the line's bank before the crossing to its bank after.
-                float before = MathF.Sign(t.Cross(p[kc - 40] - c));
-                var d = t.Rotated(Mathf.DegToRad(turn) * -before);
-                bool Holds(int bays)
-                {
-                    float pier = 0.5f * bays * SetPieceKit.Pitch, reach = pier + SetPieceKit.AbutmentBack + Step;
-                    // A creek bridge cannot stand against an abutment, so no creek runs within CreekClear past either one.
-                    bool creek = new[] { -1f, 1f }.Any(e => Enumerable.Range(0, (int)((reach - pier + CreekClear) / 8f) + 1)
-                        .Select(k => c + (d * e * (pier + (k * 8f)))).Any(q => creeks.Any(l => _lines.DistanceTo(l, q.X, q.Y) < CreekClear)));
-                    return !creek && new[] { -1f, 1f }.All(e => Dry(c + (d * e * pier)) >= AbutmentClear && Dry(c + (d * e * reach)) >= AbutmentClear
-                        && !Spills(river, c + (d * e * pier), -d * e, rp[j].Water, h) && !RaisesWater(c + (d * e * pier), rp[j].Water, h));
-                }
-                // At a skew an end fill's slope can reach the water beside its abutment; another bay carries the deck past it.
-                int fit = Enumerable.Range(least, ViaductBays - least + 1).FirstOrDefault(Holds);
-                if (fit == 0)
-                {
-                    continue;
-                }
-                float half = (0.5f * fit * SetPieceKit.Pitch) + SetPieceKit.AbutmentBack + Step;
-                Vector2 a = c - (d * half), b = c + (d * half);
-                int ka = Nearest(a), kb = Nearest(b);
-                List<Vector2>? first = null, last = null;
-                int i1 = -1, i2 = -1;
-                for (int r = 6; r <= 60 && first == null && ka - r >= 4; r += 4)
-                {
-                    (first, i1) = (Path(p[ka - r], Direction(p, ka - r), a, d, radius, Clear), ka - r);
-                }
-                for (int r = 6; r <= 60 && first != null && last == null && kb + r < p.Count - 4; r += 4)
-                {
-                    (last, i2) = (Path(b, d, p[kb + r], Direction(p, kb + r), radius, Clear), kb + r);
-                }
-                if (first == null || last == null || i1 >= i2)
-                {
-                    continue;
-                }
-                int steps = (int)MathF.Round(2f * half / Step);
-                var deck = Enumerable.Range(1, steps - 1).Select(k => a.Lerp(b, (float)k / steps));
-                var run = first.Concat(deck).Concat(last).ToList();
-                int m = run.Count;
-                var src = Enumerable.Range(0, m).Select(k => source[i1 + (int)MathF.Round(k * (i2 - i1) / (m - 1f))]);
-                return (p.Take(i1).Concat(run).Concat(p.Skip(i2 + 1)).ToList(), source.Take(i1).Concat(src).Concat(source.Skip(i2 + 1)).ToList(),
-                    i1 + first.Count - 1, i1 + first.Count - 1 + steps, rp[j].Along);
+            });
+            if (tried.FirstOrDefault(t => t != null) is { } found)
+            {
+                return found;
             }
         }
         return null;
