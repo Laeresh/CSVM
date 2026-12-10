@@ -1207,6 +1207,10 @@ def powerhouse():
 
 # ---- rolling stock: wheels on y = 0 (the rail top), the length along X
 
+# The locomotive's crank pins: their radius on the drivers and each side's angle at rest, the -Z side first (quartered).
+# Train.cs holds the same to drive the rods.
+LOCO_CRANK_R, LOCO_CRANKS = 0.32, (math.pi / 2, 0.0)
+
 def truck(m, x, r=0.42, k=TI):
     """A freight truck centred at x: four wheels on two axles 1.7 m apart, treads 1.5 m apart; each
     side an arch-bar frame with its journal boxes and spring nest, the bolster and the brake beams."""
@@ -1383,8 +1387,7 @@ def hopper(name):
             heap(body, M["coal"], cx, 0.0, 1.15, y1 + 0.65, rng, n=8, y=y1 - 0.12)
     truck(gear[0], -3.6)
     truck(gear[1], 3.6)
-    for g in gear:
-        put(md.near, g)
+    md.parts.update(("truck%d" % i, g) for i, g in enumerate(gear))
     put(md.near, body)
 
     def coal_top(f):
@@ -1467,8 +1470,7 @@ def boxcar():
     side_ladders(body, L, 0.9, y1, hw, TI)
     truck(gear[0], -4.5)
     truck(gear[1], 4.5)
-    for g in gear:
-        put(md.near, g)
+    md.parts.update(("truck%d" % i, g) for i, g in enumerate(gear))
     put(md.near, body)
 
     def roof(f):
@@ -1527,8 +1529,7 @@ def caboose():
     brake_gear(body, y0 - 0.2)
     truck(gear[0], -2.7)
     truck(gear[1], 2.7)
-    for g in gear:
-        put(md.near, g)
+    md.parts.update(("truck%d" % i, g) for i, g in enumerate(gear))
     put(md.near, body)
 
     def top(f):
@@ -1645,16 +1646,21 @@ def locomotive():
             beam(body, (2.4, 1.15 + dy, s * 1.12), (0.6, 1.15 + dy, s * 1.12), ST, 0.05)
     g = gear[0]
     drivers = (-3.4, -1.85, -0.3, 1.25)
+    axles = [Mesh() for _ in drivers]
     for s in (-1, 1):
-        crank = 0.0 if s > 0 else math.pi / 2
+        # Each side's rods and crosshead are parts of their own: rods0, main0, head0 the -Z side.
+        side = (s + 1) // 2
+        crank = LOCO_CRANKS[side]
+        rods, main, cross = Mesh(), Mesh(), Mesh()
         pins = []
-        for x in drivers:
-            driver(g, (x, 0.7, s * 0.75), 0.7, 0.14, LB, s, crank)
-            pins.append((x + 0.32 * math.cos(crank), 0.7 + 0.32 * math.sin(crank), s * 0.92))
-        beam(g, pins[0], pins[-1], ST, 0.09)
-        head = (1.6 + 0.32 * math.cos(crank), 1.15, s * 1.02)
-        box(g, head[0] - 0.2, head[0] + 0.2, 1.0, 1.3, s * 1.02 - 0.09, s * 1.02 + 0.09, ST, bottom=True)
-        beam(g, head, (pins[2][0], pins[2][1], s * 1.02), ST, 0.11)
+        for x, ax in zip(drivers, axles):
+            driver(ax, (x, 0.7, s * 0.75), 0.7, 0.14, LB, s, crank)
+            pins.append((x + LOCO_CRANK_R * math.cos(crank), 0.7 + LOCO_CRANK_R * math.sin(crank), s * 0.92))
+        beam(rods, pins[0], pins[-1], ST, 0.09)
+        head = (1.6 + LOCO_CRANK_R * math.cos(crank), 1.15, s * 1.02)
+        box(cross, head[0] - 0.2, head[0] + 0.2, 1.0, 1.3, s * 1.02 - 0.09, s * 1.02 + 0.09, ST, bottom=True)
+        beam(main, head, (pins[2][0], pins[2][1], s * 1.02), ST, 0.11)
+        md.parts.update({"rods%d" % side: rods, "main%d" % side: main, "head%d" % side: cross})
         box(g, -3.4, 1.25, 0.62, 0.78, s * 0.86 - 0.04, s * 0.86 + 0.04, LB, bottom=True)
         # Brake shoes behind the drivers, the Walschaerts gear: the link, radius and eccentric rods.
         for x in drivers:
@@ -1694,11 +1700,11 @@ def locomotive():
     coupler(body, T0 - 0.2, -1, y=0.88, k=TI)
     truck(gear[1], -13.8)
     truck(gear[2], -9.0)
-    body = moved(body, None, (BX, 0, 0))
-    gear = [moved(g, None, (BX, 0, 0)) for g in gear]
-    for g in gear:
-        put(md.near, g)
-    put(md.near, body)
+    md.parts.update(("axle%d" % i, ax) for i, ax in enumerate(axles))
+    md.parts.update({"truck0": gear[1], "truck1": gear[2]})
+    md.parts = {name: moved(p, None, (BX, 0, 0)) for name, p in md.parts.items()}
+    put(md.near, moved(gear[0], None, (BX, 0, 0)))
+    put(md.near, moved(body, None, (BX, 0, 0)))
     f = md.far
     drum_x(f, -4.0 + BX, 3.9 + BX, 2.75, 0, 0.95, LB, n=6)
     drum_x(f, 3.9 + BX, 5.0 + BX, 2.75, 0, 0.99, SB, n=6)
@@ -1846,7 +1852,8 @@ def main():
         pick = {r: [o for o in objs if role[o] == r or (r == "debris" and role[o].startswith("debris"))]
                 for r in ("near0", "far", "wreck_near0", "wreck_far", "debris")}
         everything = list(bpy.context.scene.objects)
-        B.bake("ap_" + name, [pick["near0"], pick["far"]], near_size, args.out, everything, look, shrink=pick["far"])
+        parts = [o for o in objs if role[o] in md.parts]
+        B.bake("ap_" + name, [pick["near0"] + parts, pick["far"]], near_size, args.out, everything, look, shrink=pick["far"])
         if wreck_size:
             B.bake("ap_" + name + "_wreck", [pick["wreck_near0"] + pick["debris"], pick["wreck_far"]], wreck_size,
                    args.out, everything, look, normal=False, shrink=pick["wreck_far"])

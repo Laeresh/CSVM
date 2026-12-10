@@ -71,7 +71,7 @@ public enum JobType
     TrainDefence,
 
     /// <summary>Stop an enemy train (<see cref="MissionSpec.Train"/>) before the end of its run. It flies an assault's escort ring and
-    /// reserve, and a flak gun rides one of its cars. Won as its locomotive dies, lost as it arrives or with the captain. Converted
+    /// reserve, and its gun cars fire on the captain. Won as its locomotive dies, lost as it arrives or with the captain. Converted
     /// as <see cref="TrainDefence"/> is, at <see cref="CareerTunes.TrainAttackChance"/> on <see cref="ContractBoard.TrainAttackStream"/>.</summary>
     TrainAttack,
 }

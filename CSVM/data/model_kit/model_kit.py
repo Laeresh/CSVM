@@ -207,6 +207,8 @@ class Model:
     def __init__(self):
         self.near, self.far, self.cols = Mesh(), Mesh(), []
         self.wreck, self.wreck_far, self.debris, self.wreck_cols = Mesh(), Mesh(), [], []
+        # Moving parts drawn in the model's frame, each its own file node (a rolling stock's truck0, axle0, rods0).
+        self.parts = {}
 
     def turn(self, deg):
         for m in [self.near, self.far, self.wreck, self.wreck_far] + self.cols + self.debris + self.wreck_cols:
@@ -320,6 +322,7 @@ def disc(m, k, c, r, n=12):
 def objects(md, mats, col_mat, wreck=True):
     objs = [cb.to_object("near0", md.near, 0, mats), cb.to_object("far", md.far, 0, mats)]
     objs += [cb.to_object("collision%d" % i, c, 0, col_mat) for i, c in enumerate(md.cols)]
+    objs += [cb.to_object(name, m, 0, mats) for name, m in md.parts.items()]
     if wreck:
         objs += [cb.to_object("wreck_near0", md.wreck, 0, mats), cb.to_object("wreck_far", md.wreck_far, 0, mats)]
         objs += [cb.to_object("debris%d" % i, d, 0, mats) for i, d in enumerate(md.debris)]

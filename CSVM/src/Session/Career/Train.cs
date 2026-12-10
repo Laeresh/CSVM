@@ -33,19 +33,32 @@ internal sealed partial class Train : Node
     /// every car's pool carries in its owner tree.</summary>
     internal const string BiasPattern = HolderPrefix + "*";
 
-    /// <summary>The car of <see cref="Consist"/> whose roof carries a train attack's flak gun.</summary>
-    internal const string GunCar = "boxcar";
+    /// <summary>The locomotive's crank pins' radius on the drivers (appalachia.py's LOCO_CRANK_R).</summary>
+    internal const float CrankRadius = 0.32f;
 
     /// <summary>TUNE. The cars a train runs, locomotive first: the coal train the rolling stock's renders stand.</summary>
     internal static readonly IReadOnlyList<string> Consist = new[] { "locomotive", "hopper_loaded", "hopper_loaded", "hopper_empty", "boxcar", "caboose" };
+
+    /// <summary>TUNE. A train attack's enemy train: the coal train with a four-barrel car behind the locomotive. The big flak car
+    /// runs ahead of the caboose.</summary>
+    internal static readonly IReadOnlyList<string> Armed = new[] { "locomotive", "quad_car", "hopper_loaded", "hopper_loaded", "hopper_empty", "boxcar", "flak_car", "caboose" };
+
+    /// <summary>The guns <see cref="Armed"/> carries, one to each gun car.</summary>
+    internal static readonly int ArmedGuns = Armed.Count(m => GeneratedModels.RigOf(m) != null);
 
     /// <summary>The top of the locomotive's stack in its own frame, its front along +X (appalachia.py, locomotive()).</summary>
     internal static readonly Vector3 StackTop = new(4.3f, 4.58f, 0f);
 
     private const string HolderPrefix = "train";
 
+    // The driver the main rod turns, whose centre is each side's crank centre (appalachia.py, locomotive()).
+    private const string MainDriver = "axle2";
+
     // Throws are seeded by a model's index; trains take indices past the flak batteries' block, a block each.
     private const int IndexBase = 3_000_000, IndexBlock = 64;
+
+    // Each side's crank angle at rest, the -Z side first, quartered (appalachia.py's LOCO_CRANKS); its main rod drives MainDriver.
+    private static readonly float[] Cranks = { MathF.PI / 2f, 0f };
 
     private readonly AnimRuntime _world;
     private readonly GeneratedRail _rail;
@@ -58,6 +71,9 @@ internal sealed partial class Train : Node
 
     // The viaduct or tunnel span the head is in, for the log.
     private GeneratedRail.Span? _in;
+
+    // Metres the head has run, which turns the drivers.
+    private float _run;
 
     // The running loop's emitter, null where the world has no sounds; and seconds to the next call of the stack smoke.
     private object? _loop;
@@ -156,7 +172,7 @@ internal sealed partial class Train : Node
                 holder.QueueFree();
                 return null;
             }
-            cars.Add(new Car(consist[k], roots[k], pool, boxes[k]!.Value.Position.X, boxes[k]!.Value.Size.X, offset));
+            cars.Add(new Car(consist[k], roots[k], pool, boxes[k]!.Value.Position.X, boxes[k]!.Value.Size.X, offset, Gear.Of(roots[k], consist[k])));
             offset += boxes[k]!.Value.Size.X + Coupling;
         }
 
@@ -237,6 +253,27 @@ internal sealed partial class Train : Node
     internal static float Advance(float head, float to, float metres) =>
         to >= head ? Math.Min(head + metres, to) : Math.Max(head - metres, to);
 
+    /// <summary>The yaw in a car's frame (<paramref name="pose"/>) that turns a truck at metres <paramref name="along"/> to the track's
+    /// tangent there, the car running toward <paramref name="sign"/>.</summary>
+    internal static float Swivel(GeneratedLines.Line line, Transform3D pose, float along, int sign)
+    {
+        var t = GeneratedLines.At(line, along + (0.5f * sign)).At - GeneratedLines.At(line, along - (0.5f * sign)).At;
+        var local = pose.Basis.Inverse() * new Vector3(t.X, 0f, t.Y);
+        return MathF.Atan2(-local.Z, local.X);
+    }
+
+    /// <summary>One side's rods with the drivers turned <paramref name="turn"/> radians from rest, in the locomotive's (x, y). It returns
+    /// the coupling rod's move, the crosshead's slide from <paramref name="head"/> and the main rod's turn about the crosshead. The main
+    /// driver's centre is <paramref name="centre"/>, its crank at <paramref name="crank"/> at rest.</summary>
+    internal static (Vector2 Rod, float Head, float Main) Crank(Vector2 centre, Vector2 head, float crank, float turn)
+    {
+        Vector2 Pin(float a) => centre + (CrankRadius * new Vector2(MathF.Cos(a), MathF.Sin(a)));
+        var (pin0, pin) = (Pin(crank), Pin(crank + turn));
+        float length = pin0.DistanceTo(head), dy = head.Y - pin.Y;
+        float x = pin.X + MathF.Sqrt(Math.Max((length * length) - (dy * dy), 0f));
+        return (pin - pin0, x - head.X, (pin - new Vector2(x, head.Y)).Angle() - (pin0 - head).Angle());
+    }
+
     /// <summary>Runs the train <paramref name="dt"/> seconds. A car dead since the last step stops, with every car behind it.</summary>
     internal void Step(float dt)
     {
@@ -254,7 +291,9 @@ internal sealed partial class Train : Node
         if (_moving == 0 || Arrived || dt <= 0f)
             return;
 
+        float was = Head;
         Head = Advance(Head, _to, _speed * dt);
+        _run += MathF.Abs(Head - was);
         for (int k = 0; k < _moving; k++)
             Place(_cars[k], dt);
         LogSpans();
@@ -288,6 +327,7 @@ internal sealed partial class Train : Node
         float front = Head - (_sign * car.Offset);
         var was = car.Root.Position;
         car.Root.Transform = PoseOf(_rail.Line, front, front - (_sign * car.Length), car.X0);
+        car.Gear.Pose(_rail.Line, car.Root.Transform, front - (_sign * car.Length), car.X0, _sign, _run);
         RenderPoses.Record(car.Root);
         car.Pool.Velocity = dt > 0f ? (car.Root.Position - was) / dt : Vector3.Zero;
     }
@@ -307,6 +347,63 @@ internal sealed partial class Train : Node
 
     private string Kind(GeneratedRail.Span s) => _rail.Tunnels.Contains(s) ? "tunnel" : "viaduct";
 
-    /// <summary>One car: its model, root, pool, its rear end and length along its own +X, and the metres from the head to its front.</summary>
-    internal sealed record Car(string Model, Node3D Root, DestructibleRegistry.Instance Pool, float X0, float Length, float Offset);
+    /// <summary>One car: its model, root and pool, its rear end and length along its own +X, the metres from the head to its front.
+    /// Its moving parts are its gear.</summary>
+    internal sealed record Car(string Model, Node3D Root, DestructibleRegistry.Instance Pool, float X0, float Length, float Offset, Gear Gear);
+
+    /// <summary>A car's moving parts (<see cref="GeneratedModels.MovingOf"/>), each at its rest pose. The trucks swivel to the track under
+    /// them. The locomotive's drivers turn with the metres run and drive each side's rods. A car's wheels turn with its truck only.</summary>
+    internal sealed class Gear
+    {
+        private readonly List<(Node3D Node, Transform3D Home)> _trucks = new(), _axles = new();
+        private readonly List<(Node3D Rods, Node3D Main, Node3D Head, Transform3D RodsRest, Transform3D MainRest, Transform3D HeadRest, float Crank)> _sides = new();
+        private Vector2 _centre;
+
+        /// <summary>The moving parts standing under <paramref name="root"/>, a copy of <paramref name="model"/>.</summary>
+        internal static Gear Of(Node3D root, string model)
+        {
+            var gear = new Gear();
+            Node3D? Find(string name) => root.FindChild(name, recursive: true, owned: false) as Node3D;
+            foreach (string name in GeneratedModels.MovingOf(model))
+            {
+                if (Find(name) is not { } node)
+                    continue;
+                if (name.StartsWith("truck", StringComparison.Ordinal))
+                    gear._trucks.Add((node, node.Transform));
+                else if (name.StartsWith("axle", StringComparison.Ordinal))
+                    gear._axles.Add((node, node.Transform));
+            }
+            if (Find(MainDriver) is { } main)
+                gear._centre = new Vector2(main.Position.X, main.Position.Y);
+            for (int side = 0; side < Cranks.Length; side++)
+            {
+                if (Find($"rods{side}") is { } rods && Find($"main{side}") is { } rod && Find($"head{side}") is { } head)
+                    gear._sides.Add((rods, rod, head, rods.Transform, rod.Transform, head.Transform, Cranks[side]));
+            }
+            return gear;
+        }
+
+        /// <summary>Poses the parts of a car standing at <paramref name="pose"/>, its rear end <paramref name="x0"/> at metres
+        /// <paramref name="back"/>, running toward <paramref name="sign"/>, its train <paramref name="run"/> metres on.</summary>
+        internal void Pose(GeneratedLines.Line line, Transform3D pose, float back, float x0, int sign, float run)
+        {
+            foreach (var (node, rest) in _trucks)
+                node.Transform = new Transform3D(new Basis(Vector3.Up, Swivel(line, pose, back + (sign * (rest.Origin.X - x0)), sign)), rest.Origin);
+            foreach (var (node, rest) in _axles)
+                node.Transform = new Transform3D(new Basis(Vector3.Back, -run / rest.Origin.Y), rest.Origin);
+            if (_axles.Count == 0)
+                return;
+            float turn = -run / _axles[0].Home.Origin.Y;
+            foreach (var s in _sides)
+            {
+                var head = new Vector2(s.HeadRest.Origin.X, s.HeadRest.Origin.Y);
+                var (rod, dx, main) = Crank(_centre, head, s.Crank, turn);
+                s.Rods.Transform = s.RodsRest.Translated(new Vector3(rod.X, rod.Y, 0f));
+                s.Head.Transform = s.HeadRest.Translated(new Vector3(dx, 0f, 0f));
+                var spin = new Basis(Vector3.Back, main);
+                var about = new Vector3(head.X, head.Y, s.MainRest.Origin.Z);
+                s.Main.Transform = new Transform3D(spin, about + new Vector3(dx, 0f, 0f) + (spin * (s.MainRest.Origin - about)));
+            }
+        }
+    }
 }

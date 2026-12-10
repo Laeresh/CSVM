@@ -60,7 +60,7 @@ public static class CareerBriefing
                 JobType.Exhibition => Inv($"Exhibition, threat {spec.Threat} of 5: fly the danger zones in order for the studio's cameras."),
                 JobType.Rescue => Inv($"Rescue, threat {spec.Threat} of 5: a pilot is down at waypoint 1. A pickup lands there once you arrive, waits {tunes.RescueWaitSeconds:0} seconds and leaves. Lose it and the rescue is lost."),
                 JobType.TrainDefence => Inv($"Train defence, threat {spec.Threat} of 5: raiders are after the client's train on its run{RunKm(spec)}. Lose the locomotive and the fee is lost."),
-                JobType.TrainAttack => Inv($"Train attack, threat {spec.Threat} of 5: stop the enemy train on its run{RunKm(spec)}. Kill its locomotive before it gets through; a flak gun rides its boxcar."),
+                JobType.TrainAttack => Inv($"Train attack, threat {spec.Threat} of 5: stop the enemy train on its run{RunKm(spec)}. Kill its locomotive before it gets through; two gun cars guard it."),
                 _ => Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),
             },
             spec.Job == JobType.Duel

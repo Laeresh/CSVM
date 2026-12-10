@@ -1003,7 +1003,7 @@ internal sealed class Site
         || ClientTrain?.Cars.Any(c => c.Root == inst.Anchor || c.Root.IsAncestorOf(inst.Anchor)) == true;
 
     // A train job's train at the start of its run. A defence's cars stand on the player's team, so the raiders rank them and the
-    // gang's rounds are refused on them (GateSiteFire). An attack's stand on the enemy's, in the gang's structure list, a flak gun aboard.
+    // gang's rounds are refused on them (GateSiteFire). An attack's stand on the enemy's, in the gang's structure list, its gun cars armed.
     private void PlaceTrain(AnimRuntime? world, SceneBuilder? scene, GameZ gamez, TurretEmplacementRuntime? guns)
     {
         if (_director.Mission.Train is not { } run)
@@ -1014,7 +1014,7 @@ internal sealed class Site
         bool client = _director.TrainDefence;
         string whose = client ? "the client's" : "the enemy";
         if (world == null || scene == null || gamez.Generated?.Lines?.Rail is not { } rail
-            || Train.Spawn(world, gamez, scene, rail, run.From, run.To, Train.Speed, Train.Consist, 1) is not { } train)
+            || Train.Spawn(world, gamez, scene, rail, run.From, run.To, Train.Speed, client ? Train.Consist : Train.Armed, 1) is not { } train)
         {
             Log.Warn("core", $"career: {whose} train did not build, the {CareerBriefing.Title(_director.Contract.Job).ToLowerInvariant()} cannot be won");
             return;
@@ -1034,44 +1034,29 @@ internal sealed class Site
         else
         {
             EnemyTrain = train;
-            MountBattery(train, world, scene, gamez, guns);
+            WakeGunCars(train, guns);
         }
 
         Log.Info("core", $"career: {whose} train runs {run.From:0} to {run.To:0} m along the rail, {train.Cars.Count} car(s) on team {team}");
     }
 
-    // shortcut: one flak gun stands on the boxcar's roof as a stand-in, until #499 builds the rolling stock's gun cars.
-    // It is the biome's own battery or ours, as a strike's flak, and rides the car; its gun leads from its own moved position.
-    private void MountBattery(Train train, AnimRuntime world, SceneBuilder scene, GameZ gamez, TurretEmplacementRuntime? guns)
+    // Each gun car's gun is adopted, put on the enemy team and woken. It rides its car as a child, leads from its own moved
+    // position and dies with the car's pool, which is the target's.
+    private void WakeGunCars(Train train, TurretEmplacementRuntime? guns)
     {
-        if (train.Cars.FirstOrDefault(c => c.Model == Train.GunCar) is not { } car || GeneratedModels.Footprint(car.Model) is not { } box)
+        foreach (var car in train.Cars.Where(c => GeneratedModels.RigOf(c.Model) != null))
         {
-            Log.Warn("core", $"career: the enemy train has no '{Train.GunCar}' to carry its flak gun");
-            return;
-        }
+            IReadOnlyList<TurretController> adopted = guns?.Adopt(car.Root) ?? Array.Empty<TurretController>();
+            int woke = 0;
+            if (adopted.Count > 0)
+            {
+                guns!.SetTeamUnder(car.Root, InstantActionRuntime.EnemyTeam);
+                woke = guns.SetActivatedUnder(car.Root, true);
+            }
 
-        var holder = new Node3D { Name = $"{TargetHolder}{_targets.Count}", Position = new Vector3(box.GetCenter().X, box.End.Y, box.GetCenter().Z) };
-        car.Root.AddChild(holder);
-        (Node3D Copy, DestructibleRegistry.Instance? Pool)? built = gamez.Generated?.Profile.Sortie.Battery is { } model
-            ? SupplyDump.Battery(holder, world, scene, gamez, model, _targets.Count)
-            : FlakBattery.Build(holder, world, gamez.Generated?.Seed ?? 0, 0) is { } own ? (own.Root, own.Pool) : null;
-        if (built is not { } battery)
-        {
-            car.Root.RemoveChild(holder);
-            holder.QueueFree();
-            return;
+            _targets.Add(new CareerTarget(MissionGenerator.FlakPrefab, car.Root, car.Pool, adopted));
+            Log.Info("core", $"career: the enemy train's {car.Root.Name} carries {adopted.Count} gun(s), {woke} woken on team {InstantActionRuntime.EnemyTeam}");
         }
-
-        IReadOnlyList<TurretController> adopted = guns?.Adopt(battery.Copy) ?? Array.Empty<TurretController>();
-        int woke = 0;
-        if (adopted.Count > 0)
-        {
-            guns!.SetTeamUnder(battery.Copy, InstantActionRuntime.EnemyTeam);
-            woke = guns.SetActivatedUnder(battery.Copy, true);
-        }
-
-        _targets.Add(new CareerTarget(MissionGenerator.FlakPrefab, battery.Copy, battery.Pool, adopted));
-        Log.Info("core", $"career: a flak gun rides the enemy train's {car.Root.Name}, {battery.Pool?.MaxHealth ?? 0f:0} HP, {adopted.Count} gun(s) adopted, {woke} woken on team {InstantActionRuntime.EnemyTeam}");
     }
 
     private void FindHulls(Node3D hull) => Zeppelins ??= RuntimeOf(hull);
