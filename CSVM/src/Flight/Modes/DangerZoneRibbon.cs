@@ -421,6 +421,10 @@ public sealed class DangerZoneRail
 
     public Vector3 Position { get; private set; }
 
+    /// <summary>#322 research: the most this rail may fly this step, m/s: a race bot queued behind
+    /// a slower one.</summary>
+    public float SpeedCap { get; set; } = float.MaxValue;
+
     public Basis Attitude { get; private set; }
 
     public float Speed { get; private set; }
@@ -470,7 +474,7 @@ public sealed class DangerZoneRail
             ? target
             : new Basis(Attitude.GetRotationQuaternion().Slerp(target.GetRotationQuaternion(), blend));
 
-        float cruise = Mathf.Min(Paced.CruiseMps, CornerSpeed()) - (ClimbSpeedPenaltyMps * direction.Y);
+        float cruise = Mathf.Min(Mathf.Min(Paced.CruiseMps, CornerSpeed()) - (ClimbSpeedPenaltyMps * direction.Y), SpeedCap);
         Speed = Mathf.MoveToward(Speed, cruise, (Speed > cruise ? Paced.BrakeMps2 : Paced.RateMps2) * dt);
 
         // The rail point trails the cursor through a short exponential, and the residual offset

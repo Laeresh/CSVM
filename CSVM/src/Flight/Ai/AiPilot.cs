@@ -457,6 +457,13 @@ public sealed class AiPilot
     /// <summary>Locks the pilot onto <paramref name="ribbon"/> where it passes nearest, running the
     /// way the nose points. A pilot set back onto a route so rides it out of the zone. The lock is at
     /// once, since the approach's crash check would climb it out of a slot. False with no machine.</summary>
+    /// <summary>#322 research: caps the rail in hand this step, m/s; float.MaxValue lifts the cap.</summary>
+    public void CapRail(float mps)
+    {
+        if (_rail != null)
+            _rail.SpeedCap = mps;
+    }
+
     /// <summary>#322 research: ends the danger-zone run in hand, so hands may fly the next leg.</summary>
     public void LeaveDangerZone(string why)
     {

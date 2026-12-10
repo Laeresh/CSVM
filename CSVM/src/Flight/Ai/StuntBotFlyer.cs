@@ -78,6 +78,11 @@ public sealed class StuntBotFlyer
     /// <summary>#322 research: the fullest lever these hands open, the bot's form for the race.</summary>
     public float MaxLever { get; init; } = 1f;
 
+    /// <summary>#322 research: seconds left of a late turn-in, the wings held level, and of a lift off the lever.</summary>
+    public float LateS { get; set; }
+
+    public float LiftS { get; set; }
+
     /// <summary>#322 research: the racer on this bot's deepest predicted conflict, or null.</summary>
     public (Vector3 Position, Vector3 Velocity)? Intruder { get; set; }
 
@@ -114,6 +119,14 @@ public sealed class StuntBotFlyer
             return null;
         }
 
+        // #322 research: a mistake drawn for this leg. A late turn-in holds the wings level, a lift
+        // idles the lever, each for its seconds.
+        if (LateS > 0f)
+        {
+            LateS -= dt;
+            return new FlightInput { Throttle = MaxLever };
+        }
+
         if (!ReferenceEquals(line, _preparedLine) || !ReferenceEquals(NextLine, _preparedNext))
         {
             _preparedLine = line;
@@ -139,7 +152,8 @@ public sealed class StuntBotFlyer
         }
 
         var input = Closing(live, aim);
-        input.Throttle = Lever(live, track, aim);
+        input.Throttle = LiftS > 0f ? 0f : Lever(live, track, aim);
+        LiftS -= dt;
         StepTicks += Stopwatch.GetTimestamp() - start;
         return input;
     }

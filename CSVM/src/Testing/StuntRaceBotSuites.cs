@@ -443,7 +443,12 @@ internal static class StuntRaceBotSuites
         const string chapter = "C3";
         Course(ctx, chapter);
         string[] planes = ["player_fury", "player_peacemaker", "player_warhawk", "player_brigand", "player_bhawk", "player_pfighter"];
-        var field = planes.Select((p, i) => new VsBotEntry(p, NetBotSkill.Veteran, 0, p["player_".Length..])).ToArray();
+        if (System.Environment.GetEnvironmentVariable("CSVM_RACE_PLANE") is { Length: > 0 } one)
+        {
+            planes = planes.Select((_, i) => one).ToArray();
+        }
+
+        var field = planes.Select((p, i) => new VsBotEntry(p, NetBotSkill.Veteran, 0, $"{p["player_".Length..]}{i + 1}")).ToArray();
         float window = 300f;
         var wins = new Dictionary<string, int>();
         for (ulong s = 0; s < 8; s++)
