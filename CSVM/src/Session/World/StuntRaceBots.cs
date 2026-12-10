@@ -63,7 +63,13 @@ internal sealed class StuntRaceBots
     // holds a bot on a gate's rail behind a slower one on that gate, within QueueGapM metres.
     private static readonly bool MistakesOn = System.Environment.GetEnvironmentVariable("CSVM_RACE_MISTAKES") == "1";
     private static readonly bool QueueOn = System.Environment.GetEnvironmentVariable("CSVM_RACE_QUEUE") == "1";
+    private static readonly bool ReturnOn = System.Environment.GetEnvironmentVariable("CSVM_RACE_RETURN") == "1";
     private const float QueueGapM = 40f;
+
+    // #322 research: the steepest bridge the hands fly, rise over run; the rail flies a steeper one.
+    // Then, per seat, the entry it was last returned short of: its next try there is on the rail.
+    private const float HandsSteepest = 0.3f;
+    private readonly Dictionary<int, int> _returnedBefore = new();
     private const float QueueFloorMps = 40f;
     private int _mistakes;
     private int _queuedSteps;
@@ -297,6 +303,8 @@ internal sealed class StuntRaceBots
 
             if (HandsOn && order.Start == StuntBotStart.Join && order.Ribbon is { IsCourseEntry: false } bridge
                 && run.Zones[order.Zone].Route is { Opening: { } bridged } && at.DistanceTo(bridged) > HandoverM + HandsLeastM
+                && Mathf.Abs(bridged.Y - at.Y) < HandsSteepest * new Vector2(bridged.X - at.X, bridged.Z - at.Z).Length()
+                && _returnedBefore.GetValueOrDefault(seat, -1) != order.Zone
                 && _hands.TryGetValue(seat, out var hands))
             {
                 pilot.LeaveDangerZone("race bot flies the bridge by hand");
@@ -369,6 +377,15 @@ internal sealed class StuntRaceBots
         var on = line.PointAt(segment, t);
         if (at.DistanceTo(on) > DangerZoneRibbon.LockRangeM)
         {
+            // #322 research: CSVM_RACE_RETURN=1 puts it back at the gate it cleared last instead.
+            if (ReturnOn && _race.MayRespawn)
+            {
+                Log.Info("flight", $"stunt race: bot seat {seat} is {at.DistanceTo(on):0} m off {line.Name}'s line at the hand-over, so it returns to its last gate");
+                _returnedBefore[seat] = hands.Zone;
+                bot.ReturnToLastZone();
+                return true;
+            }
+
             Log.Info("flight", $"stunt race: bot seat {seat} is {at.DistanceTo(on):0} m off {line.Name}'s line at the hand-over, so it goes round");
             return false;
         }

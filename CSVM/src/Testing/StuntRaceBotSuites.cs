@@ -440,8 +440,11 @@ internal static class StuntRaceBotSuites
         + "notes every bot's run times and the standings of each race")]
     internal static void FieldStandings(TestContext ctx)
     {
-        const string chapter = "C3";
-        Course(ctx, chapter);
+        // CSVM_RACE_COURSE names <chapter>/<course>; CSVM_RACE_LAPS a lap count, each run then a race's whole.
+        string[] named = (System.Environment.GetEnvironmentVariable("CSVM_RACE_COURSE") is { Length: > 0 } c ? c : "C3/Valley_Run").Split('/');
+        string chapter = named[0];
+        int laps = int.TryParse(System.Environment.GetEnvironmentVariable("CSVM_RACE_LAPS"), out int l) ? l : 1;
+        Course(ctx, Mech3.GeneratedWorld.ParseCourseFolder(chapter) is { } generated ? Mech3.BiomeProfile.Named(generated.Biome)!.Chapter : chapter);
         string[] planes = ["player_fury", "player_peacemaker", "player_warhawk", "player_brigand", "player_bhawk", "player_pfighter"];
         if (System.Environment.GetEnvironmentVariable("CSVM_RACE_PLANE") is { Length: > 0 } one)
         {
@@ -454,7 +457,7 @@ internal static class StuntRaceBotSuites
         for (ulong s = 0; s < 8; s++)
         {
             var spec = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), chapter, new[] { "player_pfighter" },
-                MenuMode.Stunt, vsTimeMinutes: 5, missionType: DogfightMissionType.StuntRace, bots: field, course: "Valley_Run");
+                MenuMode.Stunt, vsTimeMinutes: 5, missionType: DogfightMissionType.StuntRace, bots: field, course: named[1]);
             var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
             var ambient = NetCombatSuites.Ambient.Save();
             var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, Seed + (s * 7919UL), roster);
@@ -468,6 +471,14 @@ internal static class StuntRaceBotSuites
                 }
 
                 var seats = session.SeatRigs.Select(r => r.Controller).ToArray();
+                foreach (var seat in seats)
+                {
+                    if (seat?.Modes.Stunt is { } lapped)
+                    {
+                        lapped.Laps = laps;
+                    }
+                }
+
                 var times = Enumerable.Range(0, seats.Length).Select(_ => new List<float>()).ToArray();
                 var done = new bool[seats.Length];
                 int limit = Steps(window);
@@ -507,6 +518,86 @@ internal static class StuntRaceBotSuites
 
         ctx.Note($"[field] wins: {string.Join(", ", wins.Select(w => $"{w.Key} {w.Value}"))}");
         ctx.Check(true, $"the field raced");
+    }
+
+    // #322 research: lays an easy eight-gate oval on the flattest ground near a generated world's middle.
+    [Suite("stunt-race-course-author",
+        "#322 research: opens CSVM_RACE_COURSE over its world, casts the ground under ovals about the middle, "
+        + "and writes the flattest as a course of pylons on the ground and rings 50 m up to the shard's scratch")]
+    internal static void AuthorOval(TestContext ctx)
+    {
+        string[] named = (System.Environment.GetEnvironmentVariable("CSVM_RACE_COURSE") ?? "PLAINS-1/Plains_Oval").Split('/');
+        string chapter = named[0];
+        Course(ctx, Mech3.GeneratedWorld.ParseCourseFolder(chapter) is { } generated ? Mech3.BiomeProfile.Named(generated.Biome)!.Chapter : chapter);
+        var spec = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), chapter, new[] { "player_pfighter" },
+            MenuMode.Stunt, vsTimeMinutes: 5, missionType: DogfightMissionType.StuntRace, bots: new[] { new VsBotEntry("player_fury", NetBotSkill.Veteran, 0, "fury") }, course: named[1]);
+        var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
+        var ambient = NetCombatSuites.Ambient.Save();
+        var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, Seed, roster);
+        try
+        {
+            if (end.Session.SeatRigs.FirstOrDefault()?.Controller is not { } probe)
+            {
+                ctx.Check(false, $"the course's world builds (course {spec.Kind.Course?.Name ?? "none"}, refusal {spec.Kind.CourseRefusal ?? "none"}, built {end.Built}, stage {spec.World.Stage}, roster {roster?.Length ?? 0})");
+                return;
+            }
+
+            SyncWorld(end.Session);
+            float Ground(float x, float z) => probe.WorldStruckAlong(new Vector3(x, 3000f, z), new Vector3(x, -500f, z))?.At.Y ?? float.NaN;
+            const float a = 900f, b = 550f;
+            var best = (Range: float.MaxValue, X: 0f, Z: 0f);
+            for (float dx = -3000f; dx <= 3000f; dx += 1000f)
+            {
+                for (float dz = -3000f; dz <= 3000f; dz += 1000f)
+                {
+                    float cx = Mech3.GeneratedWorld.Centre.X + dx, cz = Mech3.GeneratedWorld.Centre.Y + dz;
+                    var heights = Enumerable.Range(0, 72).Select(k => Ground(cx + (a * Mathf.Cos(k * Mathf.Tau / 72f)), cz + (b * Mathf.Sin(k * Mathf.Tau / 72f)))).ToList();
+                    float range = heights.Any(float.IsNaN) ? float.MaxValue : heights.Max() - heights.Min();
+                    ctx.Note($"[author] centre ({cx:0}, {cz:0}): ground {(heights.Any(float.IsNaN) ? "unseen" : $"{heights.Min():0} to {heights.Max():0} m")}");
+                    if (range < best.Range)
+                    {
+                        best = (range, cx, cz);
+                    }
+                }
+            }
+
+            ctx.Check(best.Range < 200f, $"[author] an oval's ground varies under 200 m (best {best.Range:0} m at ({best.X:0}, {best.Z:0}))");
+            var gates = new List<string>();
+            var sequence = new List<string>();
+            string Num(float v) => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            (float X, float Z, float Heading) At(float t)
+            {
+                float tx = -a * Mathf.Sin(t), tz = b * Mathf.Cos(t);
+                return (best.X + (a * Mathf.Cos(t)), best.Z + (b * Mathf.Sin(t)), Mathf.RadToDeg(Mathf.Atan2(-tx, -tz)));
+            }
+
+            for (int k = 0; k < 8; k++)
+            {
+                var (x, z, heading) = At(k * Mathf.Pi / 4f);
+                string id = k % 2 == 0 ? $"p{(k / 2) + 1}" : $"r{(k / 2) + 1}";
+                float high = new[] { -30f, 0f, 30f }.Max(o => Ground(x + (o * Mathf.Cos(Mathf.DegToRad(heading))), z - (o * Mathf.Sin(Mathf.DegToRad(heading)))));
+                gates.Add(k % 2 == 0
+                    ? $"{{\"id\":\"{id}\",\"kind\":\"pylons\",\"pos\":[{Num(x)},{Num(Ground(x, z))},{Num(z)}],\"heading\":{Num(heading)},\"width\":40,\"height\":30}}"
+                    : $"{{\"id\":\"{id}\",\"kind\":\"ring\",\"pos\":[{Num(x)},{Num(high + 50f)},{Num(z)}],\"heading\":{Num(heading)},\"diameter\":40}}");
+                sequence.Add($"{{\"gate\":\"{id}\",\"dir\":\"forward\"}}");
+            }
+
+            var (sx, sz, sh) = At(0f);
+            float r = Mathf.DegToRad(sh);
+            float startX = sx + (Mathf.Sin(r) * 600f), startZ = sz + (Mathf.Cos(r) * 600f);
+            string world = Mech3.GeneratedWorld.ParseCourseFolder(chapter) is { } w ? $"\"world\":{{\"biome\":\"{w.Biome}\",\"seed\":{w.Seed}}}," : "";
+            string json = $"{{\"version\":1,\"title\":\"{named[1].Replace('_', ' ')}\",{world}\"start\":{{\"pos\":[{Num(startX)},{Num(Ground(startX, startZ) + 60f)},{Num(startZ)}],\"heading\":{Num(sh)}}},"
+                + $"\"gates\":[{string.Join(",", gates)}],\"sequence\":[{string.Join(",", sequence)}]}}";
+            string path = System.IO.Path.Combine(ctx.ScratchDir, $"{named[1]}.json");
+            System.IO.Directory.CreateDirectory(ctx.ScratchDir);
+            System.IO.File.WriteAllText(path, json);
+            ctx.Note($"[author] wrote {path}");
+        }
+        finally
+        {
+            end.Close();
+            ambient.Restore();
+        }
     }
 
     [Suite("stunt-race-bot-course-blocker",
