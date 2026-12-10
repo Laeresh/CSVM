@@ -521,11 +521,6 @@ internal static class StuntRaceBotSuites
         ctx.Check(true, $"the field raced");
     }
 
-    // #322 research: the course CSVM_RACE_COURSE names, <chapter>/<course>. Unset, the research suites
-    // skip, so a complete run leaves their minutes of racing out.
-    private static string Researched() => System.Environment.GetEnvironmentVariable("CSVM_RACE_COURSE") is { Length: > 0 } c && c.Contains('/')
-        ? c : throw new SuiteSkippedException("#322 research: set CSVM_RACE_COURSE=<chapter>/<course> to run it");
-
     // #322 research: lays an easy eight-gate oval on the flattest ground near a generated world's middle.
     [Suite("stunt-race-course-author",
         "#322 research: opens CSVM_RACE_COURSE over its world, casts the ground under ovals about the middle, "
@@ -1009,6 +1004,11 @@ internal static class StuntRaceBotSuites
     }
 
     private static int Steps(float seconds) => Mathf.RoundToInt(seconds / GameClock.FixedDt);
+
+    // #322 research: the course CSVM_RACE_COURSE names, <chapter>/<course>. Unset, the research suites
+    // skip, so a complete run leaves their minutes of racing out.
+    private static string Researched() => System.Environment.GetEnvironmentVariable("CSVM_RACE_COURSE") is { Length: > 0 } c && c.Contains('/')
+        ? c : throw new SuiteSkippedException("#322 research: set CSVM_RACE_COURSE=<chapter>/<course> to run it");
 
     // A step with the session clock advanced first, as a frame does: a course gate moves on it.
     private static void StepTimed(GameSession session, int step)

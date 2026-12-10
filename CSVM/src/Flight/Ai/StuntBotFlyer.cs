@@ -60,6 +60,8 @@ public sealed class StuntBotFlyer
 
     private DangerZoneRibbon? _preparedLine;
     private (float FromS, float FromY, float ToS, float ToY, float Slope)? _plan;
+    private float _planEnd;
+
     private DangerZoneRibbon? _preparedNext;
     private float _cornerSpeed = float.PositiveInfinity;
     private float _heightTrim;
@@ -116,8 +118,6 @@ public sealed class StuntBotFlyer
     public string PlanNote => _plan is { } p ? $"plan rise {p.ToY - p.FromY:0} m over {p.ToS - p.FromS:0} m at {p.Slope:0.00}, {PlanAbove:0} m above it, {_planEnd:0} m above the plan's end height" : "no plan";
 
     public float PlanAbove { get; private set; }
-
-    private float _planEnd;
 
     /// <summary>Why the hands last let go of a line, for the log.</summary>
     public string LetGo { get; private set; } = "";

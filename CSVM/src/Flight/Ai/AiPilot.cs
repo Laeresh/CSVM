@@ -113,9 +113,6 @@ public sealed class AiPilot
     /// the rail.</summary>
     public DangerZoneRail.Pace? RailPace;
 
-    /// <summary>Whether the rail is still sliding this bot onto its line (<see cref="DangerZoneRail.Sliding"/>).</summary>
-    public bool RailSliding => _rail?.Sliding ?? false;
-
     /// <summary>#322 research: hands that write the stick and lever themselves, or null. A step they
     /// answer flies in place of every order and mode here; a step they answer null the law flies.</summary>
     public Func<FlightModel, float, FlightInput?>? Hands;
@@ -184,6 +181,9 @@ public sealed class AiPilot
     // The net leg being flown when the run started, kept so the exit's re-seat can refuse it.
     private int _zoneEntryLegFrom = -1;
     private int _zoneEntryLegTo = -1;
+
+    /// <summary>Whether the rail is still sliding this bot onto its line (<see cref="DangerZoneRail.Sliding"/>).</summary>
+    public bool RailSliding => _rail?.Sliding ?? false;
 
     /// <summary>The danger-zone run in progress, from the approach through the rail to the exit;
     /// null between runs.</summary>

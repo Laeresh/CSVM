@@ -471,19 +471,6 @@ public sealed class DangerZoneRail
         return new Basis(right, up, -direction).Orthonormalized();
     }
 
-    // The frame a coordinated turn takes: nose along the motion, "up" along the lift the turn needs,
-    // its acceleration less gravity, across the nose.
-    private static Basis FlownFrame(Vector3 nose, Vector3 accel)
-    {
-        var level = Vector3.Up - (nose * nose.Y);
-        level = level.LengthSquared() > 1e-6f ? level.Normalized() : Vector3.Back;
-        var side = accel - (nose * accel.Dot(nose)) - (level * accel.Dot(level));
-        float bank = Mathf.Min(Mathf.Atan(side.Length() * BankShare / 9.81f), Mathf.DegToRad(MostBankDeg));
-        var up = side.LengthSquared() > 1e-6f ? (level * Mathf.Cos(bank)) + (side.Normalized() * Mathf.Sin(bank)) : level;
-        var right = up.Cross(-nose).Normalized();
-        return new Basis(right, up, -nose).Orthonormalized();
-    }
-
     /// <summary>Remake-only: the frame a <see cref="DangerZoneRibbon.KnifeEdge"/> ribbon asks for, the nose
     /// along the direction and "up" level to its right, so the wings stand upright.</summary>
     /// <remarks>⚠ Do not turn "up" toward the bend: where a line's bend changes side, the frame would roll
@@ -586,6 +573,19 @@ public sealed class DangerZoneRail
         }
 
         return fastest;
+    }
+
+    // The frame a coordinated turn takes: nose along the motion, "up" along the lift the turn needs,
+    // its acceleration less gravity, across the nose.
+    private static Basis FlownFrame(Vector3 nose, Vector3 accel)
+    {
+        var level = Vector3.Up - (nose * nose.Y);
+        level = level.LengthSquared() > 1e-6f ? level.Normalized() : Vector3.Back;
+        var side = accel - (nose * accel.Dot(nose)) - (level * accel.Dot(level));
+        float bank = Mathf.Min(Mathf.Atan(side.Length() * BankShare / 9.81f), Mathf.DegToRad(MostBankDeg));
+        var up = side.LengthSquared() > 1e-6f ? (level * Mathf.Cos(bank)) + (side.Normalized() * Mathf.Sin(bank)) : level;
+        var right = up.Cross(-nose).Normalized();
+        return new Basis(right, up, -nose).Orthonormalized();
     }
 
     private static Vector3 Shrink(Vector3 v, float by)
