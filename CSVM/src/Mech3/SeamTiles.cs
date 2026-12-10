@@ -51,6 +51,29 @@ public sealed class SeamTiles
             return null;
         }
         string path = $"{BiomeProfile.Folder}/{profile.Biome}.json";
+        // One instance per shipped set, as BiomeProfile.Named keeps its profiles, so GeneratedWorld.Solve can know it again.
+        lock (Loaded)
+        {
+            if (Loaded.TryGetValue(path, out var known))
+            {
+                return known;
+            }
+        }
+        var tiles = LoadFile(path, profile);
+        if (tiles != null)
+        {
+            lock (Loaded)
+            {
+                Loaded[path] = tiles;
+            }
+        }
+        return tiles;
+    }
+
+    private static readonly Dictionary<string, SeamTiles> Loaded = new(StringComparer.Ordinal);
+
+    private static SeamTiles? LoadFile(string path, BiomeProfile profile)
+    {
         if (!Godot.FileAccess.FileExists(path))
         {
             Utils.Log.Error("world", $"generated world: {path} not found");

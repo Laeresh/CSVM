@@ -311,13 +311,25 @@ public sealed class ForestCover
         var species = new Dictionary<string, float>();
         var classes = new Dictionary<string, float>();
         int stems = 0, slots = 0;
-        for (int j = j0; j < j0 + count; j += 2)
+        // The rows read TreeAt alone, so they run in parallel; each row's trees join in scan order, as one loop adds them.
+        int rows = count <= 0 ? 0 : ((count - 1) / 2) + 1;
+        var found = new List<Tree>[rows];
+        System.Threading.Tasks.Parallel.For(0, rows, r =>
         {
+            int j = j0 + (2 * r);
+            var row = new List<Tree>();
             for (int i = i0; i < i0 + count; i += 2)
             {
-                slots++;
-                if (TreeAt(i, j) is not { Growth: Growth.Standing } t)
-                    continue;
+                if (TreeAt(i, j) is { Growth: Growth.Standing } t)
+                    row.Add(t);
+            }
+            found[r] = row;
+        });
+        foreach (var row in found)
+        {
+            slots += rows;
+            foreach (var t in row)
+            {
                 stems++;
                 species[Species[t.Species].Name] = species.GetValueOrDefault(Species[t.Species].Name) + 1;
                 classes[t.Class] = classes.GetValueOrDefault(t.Class) + 1;

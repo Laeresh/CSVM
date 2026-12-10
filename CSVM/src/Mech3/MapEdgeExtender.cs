@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Text.Json;
 using CSVM.Utils;
 using Godot;
@@ -579,6 +580,9 @@ public sealed partial class MapEdgeExtender : Node3D
         bool all = _whole;
         _whole = false;
         int built = 0, spent = 0;
+        // A whole window's forest sheets build together first, in parallel, rather than cell by cell in the loop below.
+        if (all && _forest != null)
+            _forest.PrepareCopies(_pending.Skip(_next).Select(p => SourceRect(p.Cell.Item1, p.Cell.Item2)));
         for (; _next < _pending.Count; _next++)
         {
             var (_, cell, groundOnly) = _pending[_next];
@@ -753,6 +757,14 @@ public sealed partial class MapEdgeExtender : Node3D
         }
     }
 
+    // The in-map cell an extension cell copies, in world XZ.
+    private Rect2 SourceRect(int ix, int iz)
+    {
+        var (sx, _) = FoldAxis(ix, _cols, _blockCells, _repeat);
+        var (sz, _) = FoldAxis(iz, _rows, _blockCells, _repeat);
+        return new Rect2(_x0 + (sx * _tileX), _z0 + (sz * _tileZ), _tileX, _tileZ);
+    }
+
     // One extension cell's copy of its source cell's clumps or stones, moved as the cell's ground is.
     private void AddCopy(Node3D cell, int ix, int iz, Func<Rect2, Transform3D, Node3D?>? copy)
     {
@@ -760,7 +772,7 @@ public sealed partial class MapEdgeExtender : Node3D
             return;
         var (sx, fx) = FoldAxis(ix, _cols, _blockCells, _repeat);
         var (sz, fz) = FoldAxis(iz, _rows, _blockCells, _repeat);
-        var source = new Rect2(_x0 + (sx * _tileX), _z0 + (sz * _tileZ), _tileX, _tileZ);
+        var source = SourceRect(ix, iz);
         if (copy(source, MirrorTransform(ix, iz, sx, fx, sz, fz)) is { } node)
             cell.AddChild(node);
     }

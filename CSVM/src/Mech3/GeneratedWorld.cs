@@ -368,27 +368,37 @@ public static class GeneratedWorld
         int shipped = gamez.Nodes.Count;
         var cells = new List<List<int>>(ChunksPerSide * ChunksPerSide);
         var palms = new List<ClutterBuilder.TemplateTriangle>();
-        for (int row = 0; row < ChunksPerSide; row++)
+        // Each chunk reads the solved grid alone, so the chunks build in parallel and join in row order as before.
+        bool farTwins = profile.GroundEdges.FarMetres.Any(m => m > 0f);
+        int firstNode = gamez.Nodes.Count, chunks = ChunksPerSide * ChunksPerSide;
+        var built = new (GameZMesh Near, GameZMesh? Far, List<ClutterBuilder.TemplateTriangle> Palms)[chunks];
+        System.Threading.Tasks.Parallel.For(0, chunks, k =>
         {
-            for (int col = 0; col < ChunksPerSide; col++)
+            int col = k % ChunksPerSide, row = k / ChunksPerSide;
+            var own = new List<ClutterBuilder.TemplateTriangle>();
+            var near = BuildChunk(terrain, col, row, palette, own, firstNode + k);
+            var far = farTwins ? BuildChunk(terrain, col, row, palette, new List<ClutterBuilder.TemplateTriangle>(), firstNode + k, far: true) : null;
+            built[k] = (near, far, own);
+        });
+        for (int k = 0; k < chunks; k++)
+        {
+            var (near, far, own) = built[k];
+            palms.AddRange(own);
+            gamez.Meshes.Add(near);
+            var node = new GameZNode
             {
-                var mesh = BuildChunk(terrain, col, row, palette, palms, gamez.Nodes.Count);
-                gamez.Meshes.Add(mesh);
-                var node = new GameZNode
-                {
-                    Kind = "Object3d",
-                    Name = $"gen_{col:00}_{row:00}",
-                    MeshIndex = gamez.Meshes.Count - 1,
-                    Index = gamez.Nodes.Count,
-                };
-                if (profile.GroundEdges.FarMetres.Any(m => m > 0f))
-                {
-                    gamez.Meshes.Add(BuildChunk(terrain, col, row, palette, new List<ClutterBuilder.TemplateTriangle>(), node.Index, far: true));
-                    node.FarMeshIndex = gamez.Meshes.Count - 1;
-                }
-                gamez.Nodes.Add(node);
-                cells.Add(new List<int> { node.Index });
+                Kind = "Object3d",
+                Name = $"gen_{k % ChunksPerSide:00}_{k / ChunksPerSide:00}",
+                MeshIndex = gamez.Meshes.Count - 1,
+                Index = gamez.Nodes.Count,
+            };
+            if (far != null)
+            {
+                gamez.Meshes.Add(far);
+                node.FarMeshIndex = gamez.Meshes.Count - 1;
             }
+            gamez.Nodes.Add(node);
+            cells.Add(new List<int> { node.Index });
         }
         terrain.TemplateGround = palms;
         // The chapter's volcano def binds on its root node, which left with the chapter's ground. An empty node of its name
@@ -483,6 +493,33 @@ public static class GeneratedWorld
         {
             return null;
         }
+        // The career's site catalogue, the briefing and the world build each ask for one sortie's grid; it is solved once.
+        // The set is SeamTiles.Load's one instance, so a set parsed with another profile never matches.
+        string key = $"{seed}|{coast}|{string.Join(";", pins ?? Array.Empty<TileSolver.Pin>())}"
+            + $"|{(saved == null ? "" : string.Join(",", saved.Cells) + "/" + string.Join(",", saved.Pins))}";
+        lock (SolvedLock)
+        {
+            if (_solved is { } last && ReferenceEquals(last.Tiles, tiles) && last.Key == key)
+            {
+                Log.Info("world", $"generated world: seed {seed} grid reused from the last solve");
+                return last.Grid;
+            }
+        }
+        var grid = SolveFresh(tiles, seed, pins, coast, saved);
+        lock (SolvedLock)
+        {
+            _solved = (tiles, key, grid);
+        }
+        return grid;
+    }
+
+    // shortcut: one entry, held until the next solve (a grid's memory stays alive past its session). Upgrade to a
+    // session-scoped handoff if that memory matters.
+    private static readonly object SolvedLock = new();
+    private static (SeamTiles Tiles, string Key, Grid Grid)? _solved;
+
+    private static Grid SolveFresh(SeamTiles tiles, int seed, IReadOnlyList<TileSolver.Pin>? pins, bool coast, SavedGrid? saved)
+    {
         var kept = saved?.In(tiles, ChunksPerSide);
         if (saved != null && kept == null)
         {

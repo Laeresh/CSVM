@@ -170,6 +170,32 @@ public static class VegetationModels
     /// <see cref="Grade"/>'s.</summary>
     public static Model? ForMean(string chapter, string species, Vector3? cardMean, float maxChroma = MaxChroma)
     {
+        // One import per model and grade while the same HD set is current: a forest asks for each several times.
+        var memo = (chapter.ToUpperInvariant(), species, cardMean, maxChroma);
+        lock (Imported)
+        {
+            if (!ReferenceEquals(_importedFor, HdModels.Current))
+            {
+                Imported.Clear();
+                _importedFor = HdModels.Current;
+            }
+            if (Imported.TryGetValue(memo, out var known))
+                return known;
+        }
+        var imported = ImportFor(chapter, species, cardMean, maxChroma);
+        lock (Imported)
+        {
+            Imported[memo] = imported;
+        }
+        return imported;
+    }
+
+    // shortcut: held until HdModels.Current changes, so a chapter's models stay in memory after it; clear per session if that matters.
+    private static readonly Dictionary<(string, string, Vector3?, float), Model?> Imported = new();
+    private static object? _importedFor;
+
+    private static Model? ImportFor(string chapter, string species, Vector3? cardMean, float maxChroma)
+    {
         string key = $"{chapter.ToUpperInvariant()}/{species}";
         string shipped = $"{CanopyClumps.ShippedRoot}/{key}.glb.bin";
         var sources = new[]
