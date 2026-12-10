@@ -515,6 +515,8 @@ off `train01`.
 **Goal.** #496 closes with its "Done when" met.
 
 **Approach.** The at-the-controls checks owed by A1, A2, B11, C22 and C23 run as one batch at the end.
+C22 and C23 are flown with `--career-seed=1 --career-job=train-defence` (or `train-attack`) on
+`--stage=generated:appalachia,1`, the flag `--career-job=` turning the seed's first offer into the train job.
 Then close #496 through the `close-backlog-item` skill, naming #499
 for the rolling stock's moving parts.
 

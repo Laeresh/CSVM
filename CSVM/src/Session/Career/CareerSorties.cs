@@ -265,7 +265,7 @@ public static class CareerSorties
                 return (UniqueContracts.Offer(preset, port, seed, 1, CareerTunes.Default), Math.Min(SeedWingmen, seated));
             }
 
-            var first = ContractBoard.FirstOffer(seed);
+            var first = SeedOffer(spec, seed);
             return (spec.World.CareerSortie is { } fresh
                 ? first with { Support = fresh.Support, DoubleCross = fresh.DoubleCross, Event = (EventSortieKind?)fresh.Event, Job = fresh.Event != null ? (JobType)fresh.Job : first.Job }
                 : first, Math.Min(SeedWingmen, seated));
@@ -280,6 +280,32 @@ public static class CareerSorties
         }
 
         return null;
+    }
+
+    /// <summary>The first offer of the board <paramref name="seed"/> seeds, turned into the job <c>--career-job=</c> names
+    /// (a <see cref="JobType"/> in kebab case) over the world the launch flies. A job that world cannot fly, a train job off a
+    /// <see cref="TrainWorlds.WorldsOf"/> world among them, warns and keeps the plain offer.</summary>
+    public static Contract SeedOffer(SessionSpec spec, ulong seed)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        var first = ContractBoard.FirstOffer(seed);
+        if (spec.World.CareerJob is not { } name)
+        {
+            return first;
+        }
+
+        var world = spec.World;
+        var stage = world.GeneratedBiome is { } biome && world.GeneratedSeed is { } at ? new GeneratedStage(biome, at, world.GeneratedCoast) : null;
+        JobType? job = Enum.GetValues<JobType>().Select(j => (JobType?)j)
+            .FirstOrDefault(j => string.Equals(j.ToString(), name.Replace("-", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase));
+        if (job is not { } named || !CanFly(stage != null ? world.Chapter : first.Chapter, named)
+            || (named is JobType.TrainDefence or JobType.TrainAttack && (stage == null || !TrainWorlds.WorldsOf(stage.Biome).Contains(stage))))
+        {
+            Log.Warn("core", $"--career-job={name} is no job this launch's world can fly (a train job needs a train world's --stage=generated:), flying the plain offer");
+            return first;
+        }
+
+        return first with { Job = named, Generated = stage };
     }
 
     /// <summary>A contract and its wingmen as the plain values a launch spec carries, with no seats. Its generated world
@@ -581,7 +607,7 @@ public static class CareerSorties
         }
 
         var seats = FreshGangSeats(stock());
-        var seated = spec.WithCareerSortie(SortieOf(ContractBoard.FirstOffer(seed), SeedWingmen) with { Seats = seats });
+        var seated = spec.WithCareerSortie(SortieOf(SeedOffer(spec, seed), SeedWingmen) with { Seats = seats });
         return seats.Count == 0 ? seated
             : seated.WithSeatedAircraft(StockAirframes.Node(seats[0].Build.Airframe), seats[0].Build, seats[0].Fit);
     }

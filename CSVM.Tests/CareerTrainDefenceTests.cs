@@ -27,6 +27,23 @@ public class CareerTrainDefenceTests
     private static readonly TrainRun Run = new(1000f, 9000f, new Vector3(500f, 120f, -300f), new Vector3(6500f, 140f, 2000f));
 
     [Fact]
+    public void ACareerJobFlag_TurnsTheSeedsFirstOffer_IntoATrainJob_OnlyOverATrainWorld()
+    {
+        var first = ContractBoard.FirstOffer(1);
+        Contract Flown(params string[] args) => CareerSorties.ContractFor(SessionSpec.Parse(args))!.Value.Contract;
+
+        var defence = Flown("--career-seed=1", "--career-job=train-defence", "--stage=generated:appalachia,1");
+        Assert.Equal(first with { Job = JobType.TrainDefence, Generated = new GeneratedStage("appalachia", 1, false) }, defence);
+        Assert.Equal(JobType.TrainAttack, Flown("--career-seed=1", "--career-job=train-attack", "--stage=generated:appalachia,1").Job);
+
+        // No train world, no flag, or no such job: the plain offer.
+        Assert.Equal(first, Flown("--career-seed=1", "--career-job=train-defence"));
+        Assert.Equal(first, Flown("--career-seed=1", "--career-job=train-defence", "--stage=generated:islands,1"));
+        Assert.Equal(first, Flown("--career-seed=1", "--career-job=nonsense", "--stage=generated:appalachia,1"));
+        Assert.Equal(first, Flown("--career-seed=1", "--stage=generated:appalachia,1"));
+    }
+
+    [Fact]
     public void TheBoard_ConvertsOnItsOwnStream_OnlyWhereTheBiomeHasATrainWorld_AndEveryOtherOfferRollsAsBefore()
     {
         var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0 };
