@@ -257,8 +257,8 @@ the track at its own point, and each a target with the model's damage pool and w
 locomotive stops the train.
 
 **Evidence (confidence: traced).** No code moves a placed generated model today. The rolling stock
-is `GeneratedModels` `locomotive` (40 HP, a blast), `boxcar`, `caboose`, `hopper_empty`,
-`hopper_loaded`, `log_car` (20 HP each) (`Mech3/GeneratedModels.cs:116-216`). The recipe for a
+is `GeneratedModels` `locomotive` (200 HP, a blast), `boxcar`, `caboose`, `hopper_empty`,
+`hopper_loaded` (40 HP each), `log_car` (20 HP) (`Mech3/GeneratedModels.cs:116-216`). The recipe for a
 destructible made at sortie time is `SupplyDump.Battery` (`Session/Career/SupplyDump.cs:134-151`)
 with its `Kit`/`Own` template (`:232-282`) and `FlakBattery.Build` (`FlakBattery.cs:33-62`):
 `BuildSubtree`, `GeneratedModels.StandAt`, `IndexNames`, `GeneratedModels.Wire` (`:385`), which
