@@ -758,6 +758,7 @@ internal sealed class NetWorldLink
 
         pool.Spawn(weapon, new Transform3D(ai.Attitude, fire.Origin), ai.WorldVelocity, ai.PlayerIndex,
             null, fire.Direction, ai.Team);
+        ai.HearRemoteFire(weapon);
     }
 
     private void TakeWorldEvent(in WorldEventMessage e)
