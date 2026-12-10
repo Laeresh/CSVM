@@ -88,7 +88,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, close-out
 
-31. ☐ File the train-rescue issue
+31. ☑ File the train-rescue issue
 32. ☐ Owed checks and closing #496
 
 ## Dependency and parallelism notes
@@ -450,13 +450,16 @@ item is the sweep that nothing was missed, plus the prose. <TODO: which factions
 
 # Wave D, close-out
 
-## D31 ☐ File the train-rescue issue
+## D31 ☑ File the train-rescue issue
 
 **Goal.** A `backlog` issue for a rescue job whose pickup is a train (decision 3).
 
 **Approach.** The body names the campaign's two train pickups and their animations as the thing to
-reuse, or the choice to build a version of our own, and #473's rescue job as the base. <TODO: which
-campaign missions hold the two train pickups.>
+reuse, or the choice to build a version of our own, and #473's rescue job as the base. The two are CM07's rope-ladder
+pickup off the caboose (`train_on_track` calling `pickup_timing`) and CM16's armoured-car pickup
+off `train01`.
+
+**Landed.** Filed as #604.
 
 **Model recommendation.** Medium.
 
