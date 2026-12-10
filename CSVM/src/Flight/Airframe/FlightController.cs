@@ -1933,7 +1933,9 @@ public partial class FlightController : Node3D
                 ProbeGroundBlow(ref input);  // reads the pose this step ENTERED with, as the original does
             input.AiGroundBlowScale = !groundBlowReady ? -1f
                 : _lifecycle.PostDropGroundBlowActive ? 0.15f : 1f;
-            input.NearestHumanDistSqM = NearestHumanDistSqM();
+            // #322 research: a race flies the full model everywhere. The far-field plant was the original
+            // game's saving for an aircraft nobody watches, and it flies a racer at top speed off its nose.
+            input.NearestHumanDistSqM = Modes.Racing ? 0f : NearestHumanDistSqM();
             AdvanceNitro(dt);
             input.Boost = Nitro.Boosting;
             _lastInput = input;

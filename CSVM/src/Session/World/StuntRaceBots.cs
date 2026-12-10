@@ -49,6 +49,20 @@ internal sealed class StuntRaceBots
     // #322 research: each bot's pace for the race (its form) and the stream its entry wobble draws on.
     private readonly Dictionary<int, (DangerZoneRail.Pace Form, float Wobble, Random Rng)> _form = new();
 
+    // #322 research: each bot's hands, which fly a bridge between entries on the flight model, and the
+    // entry each is flying toward. CSVM_RACE_HANDS=0 leaves every bridge on the rail.
+    private readonly Dictionary<int, (StuntBotFlyer Flyer, int Zone)> _hands = new();
+    private static readonly bool HandsOn = System.Environment.GetEnvironmentVariable("CSVM_RACE_HANDS") != "0";
+
+    // #322 research: how far short of an opening the rail takes the bot back, metres. Then the least
+    // room a bridge must leave the hands before that.
+    private const float HandoverM = 250f;
+    private const float HandsLeastM = 150f;
+
+    // #322 research: the hands' racer bubble, metres, CSVM_RACE_BUBBLE; 0 or unset swings never.
+    private static readonly float BubbleM = float.TryParse(System.Environment.GetEnvironmentVariable("CSVM_RACE_BUBBLE"),
+        System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float bubble) ? bubble : 0f;
+
     // Each bot's runs started and entries cleared at its last crash return (Rejoin), and the bots down
     // since their last return.
     private readonly Dictionary<int, (int Runs, int Cleared)> _returnedAt = new();
@@ -103,7 +117,8 @@ internal sealed class StuntRaceBots
         long paced = StartupProfile.Mark();
         var byStats = new Dictionary<PlaneStats, DangerZoneRail.Pace>(ReferenceEqualityComparer.Instance);
         var seated = new List<(int Seat, FlightController Bot, AiPilot Pilot, StuntMission Run, DangerZoneRail.Pace Pace)>();
-        var forms = new Dictionary<int, (DangerZoneRail.Pace, float, Random)>();
+        var forms = new Dictionary<int, (DangerZoneRail.Pace Form, float Wobble, Random Rng)>();
+        var byStatsTop = new Dictionary<int, float>();
         for (int seat = 0; seat < seats.Count && seat < roster.Count; seat++)
         {
             if (seats[seat].Controller is { IsBotSeat: true, Pilot: { } pilot, Modes.Stunt: { } run } bot)
@@ -116,6 +131,7 @@ internal sealed class StuntRaceBots
 
                 var formRng = new Random(Rng.IntSeedFor($"{Rng.StuntBotForm}{seat}"));
                 float form = System.Environment.GetEnvironmentVariable("CSVM_RACE_FORM") == "0" ? 1f : FormFor(roster[seat].Skill, formRng);
+                byStatsTop[seat] = pace.CruiseMps;
                 pace = Scaled(pace, form);
                 forms[seat] = (pace, WobbleFor(roster[seat].Skill), formRng);
                 seated.Add((seat, bot, pilot, run, pace));
@@ -159,6 +175,22 @@ internal sealed class StuntRaceBots
         foreach (var (seat, f) in forms)
         {
             made._form[seat] = f;
+            var (lo, hi) = roster[seat].Skill switch
+            {
+                NetBotSkill.Ace => (1.6f, 2.0f),
+                NetBotSkill.Veteran => (1.6f, 2.6f),
+                _ => (1.8f, 3.2f),
+            };
+            float share = f.Form.CruiseMps / byStatsTop[seat];
+            var flyer = new StuntBotFlyer
+            {
+                TurnMps2 = f.Form.TurnMps2,
+                LookAhead = lo + ((hi - lo) * (float)f.Rng.NextDouble()),
+                MaxLever = share * share * share,
+                BubbleM = BubbleM,
+            };
+            made._hands[seat] = (flyer, -1);
+            Log.Info("flight", $"stunt race: bot seat {seat} hands look {flyer.LookAhead:0.0} s ahead");
         }
 
         return made;
@@ -217,6 +249,12 @@ internal sealed class StuntRaceBots
             if (_respawns.GetValueOrDefault(seat) != bot.RespawnCount)
             {
                 _respawns[seat] = bot.RespawnCount;
+                if (_hands.TryGetValue(seat, out var reset))
+                {
+                    reset.Flyer.Reset();
+                    pilot.Hands = null;
+                }
+
                 objective.Returned();
                 Rejoin(seat, bot, run, at, _crashed.Remove(seat));
                 at = bot.WorldPosition;
@@ -229,6 +267,11 @@ internal sealed class StuntRaceBots
                 continue;
             }
 
+            if (FlyHands(seat, pilot, run, bot, at))
+            {
+                continue;
+            }
+
             var order = BotObjective ? objective.Decide(run.Zones, at, bot.WorldVelocity, pilot.ZoneRun != null)
                 : new StuntBotOrder(StuntBotLeg.None, -1, at, false, BotOrderLog.ObjectiveOff);
             if (order.Start != StuntBotStart.None && order.Ribbon is { IsCourseEntry: true } && _form.TryGetValue(seat, out var form)
@@ -238,7 +281,18 @@ internal sealed class StuntRaceBots
                 pilot.RailPace = Scaled(form.Form, share);
             }
 
-            if (order.Start == StuntBotStart.Join)
+            if (HandsOn && order.Start == StuntBotStart.Join && order.Ribbon is { IsCourseEntry: false } bridge
+                && run.Zones[order.Zone].Route is { Opening: { } bridged } && at.DistanceTo(bridged) > HandoverM + HandsLeastM
+                && _hands.TryGetValue(seat, out var hands))
+            {
+                pilot.LeaveDangerZone("race bot flies the bridge by hand");
+                hands.Flyer.Line = bridge;
+                hands.Flyer.Cleared = true;
+                hands.Flyer.NextLine = order.Zone + 1 < run.Zones.Count ? run.Zones[order.Zone + 1].Route : null;
+                _hands[seat] = (hands.Flyer, order.Zone);
+                pilot.Hands = hands.Flyer.Next;
+            }
+            else if (order.Start == StuntBotStart.Join)
             {
                 pilot.RejoinDangerZone(order.Ribbon!, at, bot.GlobalTransform.Basis.Orthonormalized(), bot.WorldVelocity, "race bot joins the entry's line");
             }
@@ -266,6 +320,62 @@ internal sealed class StuntRaceBots
                 Log.Info("flight", $"stunt race: bot seat {seat} {order.Why}{zone}");
             }
         }
+    }
+
+    // #322 research: while the seat's hands fly a bridge, the objective takes no order. Within HandoverM
+    // of the opening the rail takes the entry's own line where it passes nearest. Hands that let go
+    // early hand the bot back to the objective. True while the hands still fly.
+    private bool FlyHands(int seat, AiPilot pilot, StuntMission run, FlightController bot, Vector3 at)
+    {
+        if (!_hands.TryGetValue(seat, out var hands) || pilot.Hands == null)
+        {
+            return false;
+        }
+
+        if (hands.Flyer.Line == null || hands.Zone < 0 || run.Zones[hands.Zone].Route is not { Opening: { } opening } line)
+        {
+            Log.Info("flight", $"stunt race: bot seat {seat} hands let go ({hands.Flyer.LetGo})");
+            pilot.Hands = null;
+            return false;
+        }
+
+        if (at.DistanceTo(opening) > HandoverM)
+        {
+            hands.Flyer.Intruder = BubbleM > 0f ? Deepest(seat, at, bot.WorldVelocity) : null;
+            return true;
+        }
+
+        hands.Flyer.Line = null;
+        pilot.Hands = null;
+        var (segment, t) = line.NearestTo(at);
+        var on = line.PointAt(segment, t);
+        Log.Info("flight", $"stunt race: bot seat {seat} takes the rail at {line.Name}, {new Vector3(at.X - on.X, 0f, at.Z - on.Z).Length():0} m beside the line, {at.Y - on.Y:0} m above it, swerved {hands.Flyer.Swerves} steps");
+        hands.Flyer.Swerves = 0;
+        pilot.RejoinDangerZone(line, at, bot.GlobalTransform.Basis.Orthonormalized(), bot.WorldVelocity, "race bot hands over to the rail");
+        return false;
+    }
+
+    // #322 research: the racer on the seat's deepest predicted conflict inside BubbleM, bots and people alike.
+    private (Vector3, Vector3)? Deepest(int seat, Vector3 at, Vector3 velocity)
+    {
+        (Vector3, Vector3)? deepest = null;
+        float worst = 0f;
+        for (int i = 0; i < _seats.Count; i++)
+        {
+            if (i == seat || _seats[i].Controller is not { Crashed: false } other || !GodotObject.IsInstanceValid(other))
+            {
+                continue;
+            }
+
+            float depth = AiPilot.ConflictDepth(other.WorldPosition - at, other.WorldVelocity - velocity, out _, BubbleM);
+            if (depth > worst)
+            {
+                worst = depth;
+                deepest = (other.WorldPosition, other.WorldVelocity);
+            }
+        }
+
+        return deepest;
     }
 
     /// <summary>The live weapon-hit structures <paramref name="zone"/>'s bots shoot: any optional
