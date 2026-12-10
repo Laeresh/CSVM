@@ -250,7 +250,7 @@ public sealed class StuntMission
 
     /// <summary>#322 research: how many times a run flies its sequence before it is complete,
     /// its clock running on. 1 is a time trial's single run.</summary>
-    public int Laps { get; set; } = 1;
+    public int Laps { get; set; } = int.TryParse(System.Environment.GetEnvironmentVariable("CSVM_RACE_LAPS"), out int laps) && laps > 0 ? laps : 1;
 
     /// <summary>#322 research: whole laps flown in this run.</summary>
     public int LapsDone { get; private set; }
