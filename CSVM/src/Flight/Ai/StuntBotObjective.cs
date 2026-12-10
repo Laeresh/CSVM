@@ -170,6 +170,10 @@ public sealed class StuntBotObjective
     // The handle lengths a bridge's cubic tries, as shares of the bot's reach to the opening.
     private static readonly float[] BridgeHandleShares = { 0.4f, 0.3f, 0.5f };
 
+    // Remake-only: how far off a gate's axis, degrees, a bridge may cross it, least first. A 40 m gate
+    // cut at 30 degrees is still 35 m wide across the bot's track.
+    private static readonly float[] BridgeCutsDeg = { 0f, 15f, 30f };
+
     private readonly Random _rng;
     private int _zone = -1;
     private bool _farEnd;
@@ -607,16 +611,29 @@ public sealed class StuntBotObjective
             return null;
         }
 
+        // Square to the gate first, then cutting it at an angle toward the bot, as a pilot takes a tight course.
         List<Vector3>? points = null;
-        foreach (float share in BridgeHandleShares)
+        var toward = Flat(opening - at).Normalized();
+        foreach (float cut in BridgeCutsDeg)
         {
-            points = Curve(at, at + (velocity.Normalized() * (reach * share)), opening - (arrive * (reach * share)), opening, Mathf.CeilToInt(reach / BridgeStepM));
-            if (Flyable(points))
+            var a = arrive.Rotated(Vector3.Up, Mathf.DegToRad(cut));
+            var b = arrive.Rotated(Vector3.Up, -Mathf.DegToRad(cut));
+            var cutArrive = a.Dot(toward) >= b.Dot(toward) ? a : b;
+            foreach (float share in BridgeHandleShares)
+            {
+                points = Curve(at, at + (velocity.Normalized() * (reach * share)), opening - (cutArrive * (reach * share)), opening, Mathf.CeilToInt(reach / BridgeStepM));
+                if (Flyable(points))
+                {
+                    break;
+                }
+
+                points = null;
+            }
+
+            if (points != null)
             {
                 break;
             }
-
-            points = null;
         }
 
         if (points == null)

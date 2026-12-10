@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "title": "Plains Oval",
+  "world": {
+    "biome": "plains",
+    "seed": 1
+  },
+  "start": {
+    "pos": [
+      -8244.0,
+      257.6,
+      -5744.0
+    ],
+    "heading": 180.0
+  },
+  "gates": [
+    {
+      "id": "p1",
+      "kind": "pylons",
+      "pos": [
+        -8244.0,
+        193.1,
+        -5144.0
+      ],
+      "heading": 180.0,
+      "width": 40,
+      "height": 30
+    },
+    {
+      "id": "r1",
+      "kind": "ring",
+      "pos": [
+        -8507.6,
+        242.9,
+        -4755.1
+      ],
+      "heading": 121.4,
+      "diameter": 40
+    },
+    {
+      "id": "p2",
+      "kind": "pylons",
+      "pos": [
+        -9144.0,
+        191.3,
+        -4594.0
+      ],
+      "heading": 90.0,
+      "width": 40,
+      "height": 30
+    },
+    {
+      "id": "r2",
+      "kind": "ring",
+      "pos": [
+        -9780.4,
+        252.1,
+        -4755.1
+      ],
+      "heading": 58.6,
+      "diameter": 40
+    },
+    {
+      "id": "p3",
+      "kind": "pylons",
+      "pos": [
+        -10044.0,
+        198.5,
+        -5144.0
+      ],
+      "heading": -0.0,
+      "width": 40,
+      "height": 30
+    },
+    {
+      "id": "r3",
+      "kind": "ring",
+      "pos": [
+        -9780.4,
+        245.9,
+        -5532.9
+      ],
+      "heading": -58.6,
+      "diameter": 40
+    },
+    {
+      "id": "p4",
+      "kind": "pylons",
+      "pos": [
+        -9144.0,
+        202.0,
+        -5694.0
+      ],
+      "heading": -90.0,
+      "width": 40,
+      "height": 30
+    },
+    {
+      "id": "r4",
+      "kind": "ring",
+      "pos": [
+        -8507.6,
+        245.8,
+        -5532.9
+      ],
+      "heading": -121.4,
+      "diameter": 40
+    }
+  ],
+  "sequence": [
+    {
+      "gate": "p1",
+      "dir": "forward"
+    },
+    {
+      "gate": "r1",
+      "dir": "forward"
+    },
+    {
+      "gate": "p2",
+      "dir": "forward"
+    },
+    {
+      "gate": "r2",
+      "dir": "forward"
+    },
+    {
+      "gate": "p3",
+      "dir": "forward"
+    },
+    {
+      "gate": "r3",
+      "dir": "forward"
+    },
+    {
+      "gate": "p4",
+      "dir": "forward"
+    },
+    {
+      "gate": "r4",
+      "dir": "forward"
+    }
+  ]
+}
