@@ -508,10 +508,15 @@ def tube_z(m, x, y, r0, r1, d0, d1, k, n=8, cap=None):
     put(m, t, rot(rx=-90), (x, y, -d0))
 
 
+def trucks(md):
+    """The car's two trucks, each a moving part of its own (truck0, truck1)."""
+    for i, x in enumerate(CAR_TRUCKS):
+        md.parts["truck%d" % i] = Mesh()
+        A.truck(md.parts["truck%d" % i], x)
+
+
 def flat_deck(m, hw, deck):
-    """A steel flatcar on two trucks: its plank deck at deck, the side and centre sills, both ends' gear and the brake."""
-    for x in CAR_TRUCKS:
-        A.truck(m, x)
+    """A steel flatcar's plank deck at deck, the side and centre sills, both ends' gear and the brake."""
     box(m, -CAR_L, CAR_L, deck - 0.12, deck, -hw, hw, TM, bottom=True)
     for s in (-1, 1):
         a, b = sorted((s * (hw - 0.12), s * hw))
@@ -532,6 +537,7 @@ def flak_car():
     wall = D + 1.0
     ty, gy = FLAK_CAR_RIG["turret"][1], FLAK_CAR_RIG["gun"][1]
     flat_deck(n, hw, D)
+    trucks(md)
     for s in (-1, 1):
         a, b = sorted((s * (hw - 0.07), s * hw))
         box(n, -L, L, D, wall, a, b, AR)
@@ -636,8 +642,7 @@ def quad_car():
     n = md.near
     L, hw, y0, R = CAR_L, 1.5, 0.62, QUAD_ROOF
     prof = [(-L, y0), (L, y0), (L, 2.3), (L - 1.1, R), (-L + 1.1, R), (-L, 2.3)]
-    for x in CAR_TRUCKS:
-        A.truck(n, x)
+    trucks(md)
     K.prism(n, prof, -hw, hw, AR, AR, bottom=True)
     A.car_end_gear(n, L, 1.15, hw, brake=False)
     for s in (-1, 1):
@@ -741,7 +746,8 @@ def main():
         pick = {r: [o for o in objs if role[o] == r or (r == "debris" and role[o].startswith("debris"))]
                 for r in ("near0", "far", "wreck_near0", "wreck_far", "debris")}
         everything = list(bpy.context.scene.objects)
-        B.bake("ap_" + name, [pick["near0"] + moving, pick["far"]], near_size, args.out, everything, A.look, shrink=pick["far"])
+        parts = [o for o in objs if role[o] in md.parts]
+        B.bake("ap_" + name, [pick["near0"] + moving + parts, pick["far"]], near_size, args.out, everything, A.look, shrink=pick["far"])
         B.bake("ap_" + name + "_wreck", [pick["wreck_near0"] + pick["debris"], pick["wreck_far"]], wreck_size,
                args.out, everything, A.look, normal=False, shrink=pick["wreck_far"])
         if name in RIGS:

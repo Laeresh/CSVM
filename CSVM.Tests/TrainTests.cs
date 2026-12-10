@@ -88,6 +88,65 @@ public class TrainTests
     }
 
     // The point stands on the crest over metres `along` of the line, within `tolerance` metres.
+    /// <summary>On the quarter circle each truck of a car turns to the track's tangent under it, the two to opposite sides. On a
+    /// straight neither turns.</summary>
+    [Fact]
+    public void TrucksSwivelToTheTrackUnderThem()
+    {
+        const float radius = 200f;
+        var line = Curve(radius);
+        float back = 100f, front = back + Length;
+        var pose = Train.PoseOf(line, front, back, X0);
+        var yaws = new[] { X0 + 2.6f, X0 + Length - 2.6f }.Select(x =>
+        {
+            float along = back + (x - X0), yaw = Train.Swivel(line, pose, along, 1);
+            var axis = pose.Basis * new Basis(Vector3.Up, yaw) * Vector3.Right;
+            var t = GeneratedLines.At(line, along).At - GeneratedLines.At(line, along - 0.5f).At;
+            float off = Mathf.RadToDeg(Mathf.Abs(new Vector2(axis.X, axis.Z).AngleTo(t)));
+            Assert.True(off < 0.3f, $"the truck at {x:0.0} m stands {off:0.00} degrees off the track");
+            return yaw;
+        }).ToArray();
+        Assert.True(yaws[0] * yaws[1] < 0f && MathF.Abs(yaws[0]) > 0.01f, $"the trucks turn {yaws[0]:0.000} and {yaws[1]:0.000} rad");
+        var straight = Curve(1e7f);
+        Assert.Equal(0f, Train.Swivel(straight, Train.PoseOf(straight, front, back, X0), back + 2f, 1), 3);
+    }
+
+    /// <summary>The locomotive's rods follow the crank. None moves at rest or a whole turn on. The coupling rod circles at the crank's
+    /// radius, the crosshead slides only along its guide, and the main rod keeps its length.</summary>
+    [Fact]
+    public void TheRodsFollowTheCrank()
+    {
+        var (centre, head) = (new Vector2(4.45f, 0.7f), new Vector2(6.35f, 1.15f));
+        foreach (float crank in new[] { 0f, MathF.PI / 2f })
+        {
+            var pin0 = centre + (Train.CrankRadius * new Vector2(MathF.Cos(crank), MathF.Sin(crank)));
+            float length = pin0.DistanceTo(head);
+            foreach (float turn in new[] { 0f, MathF.Tau })
+            {
+                var still = Train.Crank(centre, head, crank, turn);
+                Assert.True(still.Rod.Length() < 1e-4f && MathF.Abs(still.Head) < 1e-4f && MathF.Abs(Mathf.AngleDifference(0f, still.Main)) < 1e-4f, $"at {turn:0.00} rad");
+            }
+            for (float turn = 0.1f; turn < MathF.Tau; turn += 0.37f)
+            {
+                var (rod, dx, main) = Train.Crank(centre, head, crank, turn);
+                var pin = pin0 + rod;
+                Assert.Equal(Train.CrankRadius, pin.DistanceTo(centre), 4);
+                Assert.Equal(length, pin.DistanceTo(head + new Vector2(dx, 0f)), 4);
+                var rest = pin0 - head;
+                Assert.Equal((pin - head - new Vector2(dx, 0f)).Angle(), rest.Angle() + main, 4);
+            }
+        }
+    }
+
+    // A quarter circle of the given radius, flat, one point a metre.
+    private static GeneratedLines.Line Curve(float radius) =>
+        new(0, GeneratedLines.LineKind.River, Enumerable.Range(0, 315).Select(i =>
+        {
+            float a = i / radius;
+            return new GeneratedLines.LinePoint(new Vector2(radius * MathF.Sin(a), radius * (1f - MathF.Cos(a))), 100f, 8f,
+                new Vector2(MathF.Cos(a), MathF.Sin(a)), i, 0f, false);
+        }).ToList(), -1, 0f);
+
     private static void AssertOn(GeneratedLines.Line line, Vector3 point, float along, float tolerance)
     {
         var p = GeneratedLines.At(line, along);

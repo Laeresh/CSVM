@@ -6134,6 +6134,10 @@ internal static class CareerSuites
         PastTheLaunch(session);
         var gun = battery.Guns[0];
         var (head, at) = (train.Head, gun.WorldPosition);
+        var engine = train.Cars[0].Root;
+        Node3D Part(Node3D car, string name) => (Node3D)car.FindChild(name, recursive: true, owned: false);
+        var (axle, rods, truck) = (Part(engine, "axle0"), Part(engine, "rods1"), Part(train.Cars[1].Root, "truck0"));
+        var (axleWas, rodsWas) = (axle.Transform, rods.Position);
         for (int i = 0; i < 120; i++)
         {
             train.Step(GameClock.FixedDt);
@@ -6141,6 +6145,9 @@ internal static class CareerSuites
         }
 
         float ran = Math.Abs(train.Head - head), expected = Train.Speed * 120 * GameClock.FixedDt;
+        float turned = Mathf.AngleDifference(axleWas.Basis.GetEuler().Z, axle.Transform.Basis.GetEuler().Z), want = Mathf.AngleDifference(0f, -ran / axle.Position.Y);
+        ctx.Check(Mathf.Abs(turned - want) < 0.01f && rods.Position.DistanceTo(rodsWas) > 0.01f,
+            $"the drivers turn {turned:0.000} rad over {ran:0.0} m ({want:0.000} expected), the coupling rod moved {rods.Position.DistanceTo(rodsWas):0.000} m");
         ctx.Check(Math.Abs(ran - expected) < 0.5f && Math.Abs(gun.WorldPosition.DistanceTo(at) - ran) < 2f && Math.Abs(gun.PlatformVelocity.Length() - Train.Speed) < 1.5f,
             $"the train runs {ran:0.0} m in 120 steps ({expected:0.0} expected), its gun {gun.WorldPosition.DistanceTo(at):0.0} m with it at {gun.PlatformVelocity.Length():0.0} m/s");
 
@@ -6151,10 +6158,12 @@ internal static class CareerSuites
         var pilots = career.Opposition.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft.Pilot).OfType<AiPilot>().ToList();
         pilots.ForEach(p => p.Tether = (start, 0f));
         var track = new List<string>();
+        float swivel = 0f;
         for (int i = 0; i < 3600; i++)
         {
             train.Step(GameClock.FixedDt);
             StepLive(session);
+            swivel = Math.Max(swivel, Mathf.Abs(truck.Transform.Basis.GetEuler().Y));
             if (i % 600 == 599)
             {
                 var now = train.Cars[0].Root.GlobalPosition;
@@ -6163,6 +6172,7 @@ internal static class CareerSuites
         }
 
         ctx.Note($"escort to locomotive over the minute: {string.Join(", ", track)}");
+        ctx.Check(swivel > 0.002f, $"the car behind the locomotive turns its front truck up to {Mathf.RadToDeg(swivel):0.00} degrees on the minute's curves");
         TrainMarked(ctx, session, captain, train, "Destroy");
 
         pilots.ForEach(p => p.Tether = null);
@@ -6209,7 +6219,9 @@ internal static class CareerSuites
         world.DamageAt(train.Cars[0].Pool.Anchor, train.Cars[0].Pool.MaxHealth * 10f, captain.PlayerIndex);
         train.Step(GameClock.FixedDt);
         float stoppedAt = train.Head;
+        var (axleStopped, truckStopped) = (axle.Transform, truck.Transform);
         train.Step(1f);
+        ctx.Check(axle.Transform == axleStopped && truck.Transform == truckStopped, $"the stopped train's drivers and trucks stand still");
         ctx.Check(train.Stopped && train.Head == stoppedAt && train.Cars.All(c => c.Pool.Velocity == Vector3.Zero),
             $"the dead locomotive stops every car at {train.Head:0} m (stopped {train.Stopped})");
         career.Step(GameClock.FixedDt);

@@ -17,6 +17,8 @@ import bpy
 from mathutils import Vector
 
 W, H = 800, 560
+# The moving parts' node names, without their numbers.
+MOVING = ("truck", "axle", "rods", "main", "head")
 LENS = 50.0
 
 
@@ -91,7 +93,9 @@ def _shot(scene, path, everything, show):
 
 
 def _role(o):
-    return o.name.split("|", 1)[1]
+    """The file node an object writes; a moving part (truck0, axle0, rods0) draws with near0."""
+    r = o.name.split("|", 1)[1]
+    return "near0" if r.rstrip("0123456789") in MOVING else r
 
 
 def _copies(objs, at, rz):

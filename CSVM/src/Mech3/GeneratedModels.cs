@@ -555,17 +555,27 @@ public sealed partial class GeneratedModels : Node
     /// <summary>A model's gun rig, or null for a model with no gun.</summary>
     internal static Rig? RigOf(string model) => Specs[BaseOf(model)].Gun;
 
-    /// <summary>The standing model's box in its own frame, from its near mesh, or null where its file is missing.</summary>
+    /// <summary>The standing model's box in its own frame, from its near mesh and its moving parts, or null where its file is missing.</summary>
     internal static Aabb? Footprint(string model)
     {
-        if (Read(model) is not { } file || !file.TryGetValue("near0", out var near))
+        if (Read(model) is not { } file || !file.ContainsKey("near0"))
             return null;
+        return Box(file.Where(kv => kv.Key == "near0" || IsMoving(kv.Key)).SelectMany(kv => kv.Value));
+    }
+
+    /// <summary>The file nodes of <paramref name="model"/> that move on a running train, in file order. A car has its trucks
+    /// (<c>truck0</c>). The locomotive adds its drivers (<c>axle0</c>) and each side's rods and crosshead (<c>rods0</c>, <c>main0</c>,
+    /// <c>head0</c>). Each stands in the built model as a node of its name at its parts' middle, drawn about it.</summary>
+    internal static IEnumerable<string> MovingOf(string model) => Read(model)?.Keys.Where(IsMoving) ?? Enumerable.Empty<string>();
+
+    private static bool IsMoving(string node) => node.TrimEnd("0123456789".ToCharArray()) is "truck" or "axle" or "rods" or "main" or "head"
+        && node.Length > 0 && char.IsDigit(node[^1]);
+
+    private static Aabb? Box(IEnumerable<Part> parts)
+    {
         Aabb? box = null;
-        foreach (var part in near)
-        {
-            foreach (var p in part.Points)
-                box = box is { } b ? b.Expand(p) : new Aabb(p, Vector3.Zero);
-        }
+        foreach (var p in parts.SelectMany(part => part.Points))
+            box = box is { } b ? b.Expand(p) : new Aabb(p, Vector3.Zero);
         return box;
     }
 
@@ -1056,12 +1066,16 @@ public sealed partial class GeneratedModels : Node
             if (!Specs.ContainsKey(intact) || Read(o.Name) is not { } stand || Read(intact) is not { } wreck
                 || Footprint(o.Name) is not { } box)
                 return null;
-            int healthy = Group(HealthyName, true,
+            var standing = new List<int?>
+            {
                 Node("pm_near", o.Name, stand, "near0", false, false),
                 Node("pm_collision", o.Name, stand, "collision", false, true),
                 Node(FarName, o.Name, stand, "far", false, false),
                 Node(UnlitName, o.Name, stand, "unlit", false, false),
-                Specs[intact].Gun is not { } rig ? null : Specs[intact].Appalachia ? GunSite(o.Name, stand, rig) : Gun(o.Name, stand, rig));
+                Specs[intact].Gun is not { } rig ? null : Specs[intact].Appalachia ? GunSite(o.Name, stand, rig) : Gun(o.Name, stand, rig),
+            };
+            standing.AddRange(stand.Keys.Where(IsMoving).Select(k => (int?)Moving(o.Name, stand, k)));
+            int healthy = Group(HealthyName, true, standing.ToArray());
             var destroyedChildren = new List<int?>
             {
                 Node("pm_wreck", intact, wreck, "wreck_near0", derelict, false),
@@ -1111,6 +1125,18 @@ public sealed partial class GeneratedModels : Node
             int gun = At(Group("gun", true, Drawn("gun", rig.Pitch), muzzle), rig.Pitch - rig.Yaw);
             int turret = At(Group("turret", true, Drawn("turret", rig.Yaw), gun), rig.Yaw);
             return Group(rig.Site, true, turret);
+        }
+
+        // A moving part's node standing at its parts' middle, the mesh drawn about it, which Train poses.
+        private int Moving(string file, Dictionary<string, List<Part>> parts, string node)
+        {
+            var pivot = Box(parts[node])!.Value.GetCenter();
+            var drawn = Node("pm_near", file, parts, node, false, false, at: pivot);
+            if (drawn is { } d)
+                _gamez.Nodes[d].Local = Transform3D.Identity;
+            int group = Group(node, true, drawn);
+            _gamez.Nodes[group].Local = new Transform3D(Basis.Identity, pivot);
+            return group;
         }
 
         // The Plains battery's node holding its traverse ring on its pivot, the gun on its trunnion and the muzzle, each

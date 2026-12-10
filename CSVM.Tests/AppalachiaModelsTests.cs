@@ -87,6 +87,22 @@ public class AppalachiaModelsTests
         Assert.Null(GeneratedModels.SmokeOf("tipple"));
     }
 
+    /// <summary>Every car's file carries two trucks of its own that swivel, the locomotive's adding its four drivers and each side's
+    /// rods and crosshead. No other coal-town file has a moving part.</summary>
+    [Fact]
+    public void EveryCarCarriesItsMovingParts()
+    {
+        string[] rods = { "axle0", "axle1", "axle2", "axle3", "rods0", "rods1", "main0", "main1", "head0", "head1" };
+        string[] stock = { "hopper_loaded", "hopper_empty", "boxcar", "caboose", "locomotive", "flak_car", "quad_car" };
+        bool Moving(string n) => System.Text.RegularExpressions.Regex.IsMatch(n, "^(truck|axle|rods|main|head)[0-9]+$");
+        foreach (string model in Expected.Where(m => GeneratedModels.BaseOf(m) == m))
+        {
+            var (nodes, _) = Gltf(Path.Combine(GeneratedModels.AppalachiaFolder, model + ".glb.bin"));
+            var want = !stock.Contains(model) ? Array.Empty<string>() : new[] { "truck0", "truck1" }.Concat(model == "locomotive" ? rods : Array.Empty<string>());
+            Assert.Equal(want.Order(), nodes.Where(Moving).Order());
+        }
+    }
+
     /// <summary>Each gunned file carries its traverse and gun meshes and marks the three rig points where
     /// <see cref="GeneratedModels"/> builds the gunner's site. No model but these and the Plains battery has a rig.</summary>
     [Fact]

@@ -115,7 +115,13 @@ internal static class GeneratedModelSuites
         // A biome battery's turning traverse and gun each draw a near mesh of their own. The Plains battery's are
         // named for the rig (FlakBatteryTests).
         var rig = GeneratedModels.FolderOf(name) == GeneratedModels.AppalachiaFolder ? GeneratedModels.RigOf(name) : null;
-        ctx.Check(near.Count == (rig == null ? 2 : 4) && far.Count == 2 && near.All(m => m.VisibilityRangeEnd == GeneratedModels.LodMetres)
+        // Each moving part (a truck, a driver, a rod) draws a near mesh of its own under a node of its name. The footprint still
+        // takes it, so a car stands on its wheels as it did when they were one mesh.
+        var moving = GeneratedModels.MovingOf(name).ToList();
+        ctx.Check(moving.All(m => healthy.FindChild(m, recursive: false, owned: false) is Node3D n && n.GetChildCount() == 1)
+                && (moving.Count == 0 || Mathf.Abs(GeneratedModels.Footprint(name)!.Value.Position.Y) < 0.02f),
+            $"{name} stands its {moving.Count} moving part(s) under {GeneratedModels.HealthyName}, its footprint from {GeneratedModels.Footprint(name)?.Position.Y:0.00} m");
+        ctx.Check(near.Count == (rig == null ? 2 : 4) + moving.Count && far.Count == 2 && near.All(m => m.VisibilityRangeEnd == GeneratedModels.LodMetres)
                 && far.All(m => m.VisibilityRangeBegin == GeneratedModels.LodMetres),
             $"{name} hands its near and wreck meshes ({near.Count}) over to their far ones ({far.Count}) at {GeneratedModels.LodMetres} m");
         if (rig != null)
