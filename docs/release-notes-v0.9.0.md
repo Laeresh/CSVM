@@ -102,6 +102,24 @@ build one, its cockpit included.
 - In C5 multiplayer, the target cycle reaches the rearm station, and under Enhanced it answers E as
   well as R (#397).
 
+**Translated editions**
+
+- Japanese text wraps between characters, in the menus and in subtitles, instead of running off the
+  board.
+- Japanese menu text draws at the original's size instead of about a fifth larger.
+- On a translated install, the starting planes' names, Instant Action's mission names, planes,
+  militias, skill levels and labels, and the campaign's flight check, ammo, plane selection and
+  scrapbook results labels come from the game's own string table instead of staying English.
+- A string-table row's own line break is kept, so German's "Abgeschossene Flugzeuge insgesamt" no
+  longer runs together and into its value.
+- German Instant Action's instruction above the mission list fits its box instead of overlapping
+  the first mission.
+
+**Performance**
+
+- The scrapbook page and its zoomed articles no longer slow the game down; a Japanese article
+  dropped to about 10 frames a second while the mouse moved.
+
 This is still an early build. Neither download is code-signed, so Windows SmartScreen warns you the
 first time you run the Windows build; the `README.md` inside each download says how to check the
 file against the SHA-256 below instead.
