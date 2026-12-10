@@ -5,9 +5,16 @@ using Xunit;
 
 namespace CSVM.Tests;
 
+/// <summary>Runs alone: <see cref="GeneratedWorld.Solve"/> keeps one grid, which another test's solve replaces.</summary>
+[CollectionDefinition(nameof(GeneratedSolveCache), DisableParallelization = true)]
+public class GeneratedSolveCache
+{
+}
+
 /// <summary><see cref="GeneratedWorld.Solve"/> keeps its last grid, so the briefing, the career and the world build of one
 /// sortie solve it once. Engine-free.</summary>
 [Trait("Tier", "Quick")]
+[Collection(nameof(GeneratedSolveCache))]
 public class GeneratedSolveCacheTests
 {
     /// <summary>Callers that ask for one grid at once share one solve: each gets the same instance.</summary>
