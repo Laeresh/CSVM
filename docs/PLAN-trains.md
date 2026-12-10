@@ -93,7 +93,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave D, close-out
 
 31. ☑ File the train-rescue issue
-32. ☐ Owed checks and closing #496
+32. ☑ Owed checks and closing #496
 
 ## Dependency and parallelism notes
 
@@ -513,7 +513,7 @@ off `train01`.
 
 **Verify.** The issue exists and #496's close comment names it.
 
-## D32 ☐ Owed checks and closing #496
+## D32 ☑ Owed checks and closing #496
 
 **Goal.** #496 closes with its "Done when" met.
 
