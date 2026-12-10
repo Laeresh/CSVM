@@ -1493,6 +1493,116 @@
         ]
       }
     },
+    "TrainAttack": {
+      "Corporation": {
+        "story": [
+          "Last quarter {target} undercut our bid on a freight contract, then bragged about it to every client we had left. Now it has a train running {place}, loaded with the goods that contract pays for. We want its locomotive wrecked before the run is done, so the whole market learns who can't deliver. Your fee is {fee}.",
+          "We had a shipment of aircraft engines lifted from our own yard, and the trail leads straight to {target}. Our engines are riding its train {place}, bound for a buyer who will bolt them onto planes that compete with ours. Kill the locomotive before that train finishes its run. It carries a flak gun and flies with a fighter escort, which tells you what the cargo is worth.",
+          "Let me be candid, Captain: our shareholders are laughing at us. The head of our board was promised that {target} would never move freight through our market, and its train is doing exactly that {place}. Destroy the locomotive and stop it short, and we'll pay you {fee} to restore our dignity.",
+          "There is a debt on our books that {target} refuses to honor. We built its planes on credit, and it answered our invoices with a very rude telegram. Its train {place} is hauling the goods meant to bankroll its next purchase from our competitor. Break the locomotive, and we collect in the only currency left to us.",
+          "Our analysts have seen the manifest, and it is bad news for business. The train {target} is running {place} carries tooling for a fighter factory that would put ours out of the market. If it reaches the end of the line, we're finished as a going concern. Wreck its locomotive, escort and flak gun notwithstanding.",
+          "You may have heard that {target} stole our new wing design. What you haven't heard is that the drawings and the men's work built from them are now aboard a train {place}, headed for the production sheds. We want that locomotive scrap before the run is over. We'll pay {fee}, and consider it cheap.",
+          "I don't usually take things personally, but {target_epithet} shot up our sales exhibition in front of our best customers. Now it expects to roll a trainload of its own wares {place} to those very same buyers. You will stop that train by destroying its locomotive. A client who never receives the goods tends to come back to us.",
+          "Business is a contest, and {target} has been cheating at it. It bought off our rail agent and took our slot on the line, and its train is using it {place} to carry the goods that will lock up the contract. Knock out the locomotive before the run ends. We'd like our rival to explain that to its customers.",
+          "We received a letter from {target_epithet} suggesting we pay for protection or watch our sales dry up. Its answer to our refusal is a train of armaments rolling {place}, meant for the very outfit that plans to raid our hangars. Stop it on the line by blowing its locomotive apart. We pay {fee} for the job, and not a cent to extortionists.",
+          "Every airframe {target} sells is one we don't, and it is about to sell a great many. The parts are on a train {place}, with fighters overhead and a flak gun riding along to guard them. Put the locomotive out of commission before the train gets where it's going. Call it a market correction."
+        ],
+        "tail": [
+          "Head {direction} and you'll find the train {place}. Go for the locomotive, and mind the flak gun on one of the cars.",
+          "Your course lies to the {direction}. The train belongs to {target}, and it has fighters watching over it, so don't expect a quiet approach.",
+          "Fly due {direction}, Captain. Stop that locomotive before the train completes its run, or there's nothing to bill us for.",
+          "Point your noses {direction} until you spot the smoke from the engine. The escort will try to draw you off, but the locomotive is what we're buying.",
+          "You'll want to head {direction}, where {target} is running its train {place}. Watch for the flak gun when you line up your pass.",
+          "The line is off to the {direction}. Get past the fighters, wreck the locomotive, and leave {target} to sweep up the pieces."
+        ]
+      },
+      "Militia": {
+        "story": [
+          "Our grocers paid good money for the goods in those freight cars, and {target} took them off our own siding while our boys were still pulling on their boots. Now it's hauling them home behind a locomotive, with fighters overhead and a flak gun on one of the cars. Wreck that engine {place} and the whole haul stops dead where we can argue about it. We scraped together {fee}, and some of it came out of the widows' picnic fund.",
+          "There's a train running {place} with enough shells aboard to knock every chimney in {port} flat, and {target} means to unload them at the end of the line. We aren't going to sit on our porches and wait for delivery. Kill the locomotive before it finishes the run. Mind the fighter escort, and mind the flak gun riding along with the cargo.",
+          "You should have heard the way {target_epithet} laughed at us on the open wireless. Said the {port} militia couldn't stop a milk cart! Well, {target} has a train rolling {place}, all dressed up with fighters and a flak gun, and we want its locomotive blown to scrap before it gets where it's going. We can't do it with what we fly, much as it galls me to say so.",
+          "We lent {target} a locomotive's worth of good coal through a hard winter, on a handshake. It paid us back with a rude telegram, and now it's burning that coal to run a train {place}. If we can't have what we're owed, it can't have an engine. Smash it before the run is over, and we'll pay you {fee}, which is more than we ever got from them that borrowed.",
+          "Every town that let a train like this one through has woken up with a garrison in its square. {target} is moving one {place} right now, and the end of its line is much too close to {port} for any honest citizen's liking. Stop the locomotive and that army walks. The escort fighters and the flak gun will object, so object back harder.",
+          "My own militia took a licking from {target} trying to hold the depot, and I've still got the bruises to show the city council. The loot went onto a train, and that train is chugging along {place} as proud as you please. We want the engine destroyed before it pulls in. It's {fee} to you, and the look on their faces comes free to me.",
+          "Folks in {port} built this town with their own blistered hands, and they don't care to be told they'll pay tribute for the privilege. {target} says otherwise, and it's sending a train {place} loaded with the guns to make its point. Put that locomotive out of business before the line runs out. We're not rich, but we're stubborn, and we've passed the hat to raise {fee}.",
+          "For years we've been racing {target} to be the power on this stretch of country, and now it's got a shiny new train running {place} to show everybody who won. I say a train without an engine is just a row of sheds. Blow that locomotive apart before it finishes its trip, fighters and flak gun be hanged.",
+          "I'll give it to you straight: our treasury is a cigar box and the box is mostly cigars. But {target} is hauling our stolen winter stores {place}, and if that train gets home, {port} goes hungry. Wreck the locomotive before it does. We can manage {fee}, and we'll manage it with our hats off."
+        ],
+        "tail": [
+          "Head {direction} and you'll pick up the smoke {place}. Hit the locomotive before the train runs out of line.",
+          "Your course is due {direction}. Watch for the flak gun on the cars, and don't let the fighters keep you off that engine.",
+          "The train's off to the {direction} of us, {place}. Go spoil its trip.",
+          "Point your noses {direction} and follow the rails. The engine is what we're paying for, so don't waste your lead on the scenery.",
+          "You'll find {target} to the {direction}, puffing along as if it owned the country. Teach it different."
+        ]
+      },
+      "Nation": {
+        "story": [
+          "Our government has long regarded the rail line {place} as a matter of some delicacy, for {target} runs its war stores along it with a freedom that offends every principle of sovereignty. A train is now making that run, and we should consider it most regrettable if it arrived. We ask you to destroy its locomotive before the journey is concluded, mindful that it travels under fighter escort with a flak gun mounted on one of its cars. The treasury has set aside {fee} for your discretion.",
+          "There remains the matter of a shipment of ours, which {target} saw fit to seize and has since declined, in the most insulting terms, to return. It now rides by rail {place}, bound for a destination where it would be quite beyond our recovery. If we cannot have it, duty requires that it not be delivered. Break the locomotive before the line ends, and do not trouble yourself unduly over the feelings of its fighter escort or its flak gunners.",
+          "I am instructed to say that our ambassador was received by {target} with laughter. The same government now parades a guarded train {place}, confident that nobody would dare lay a finger upon it. We wish that confidence corrected. You will wreck its locomotive short of its destination, in spite of the fighters above it and the flak gun it carries, and you will receive {fee}.",
+          "Certain obligations were solemnly undertaken between our nation and {target}, and ours alone have been honoured. The debt stands unpaid, while the money that should have settled it has evidently gone into arms now travelling by train {place}. We have concluded that the account must be closed by other means. Stop that train by destroying its locomotive, whatever its escorting fighters and flak gun may have to say on the subject.",
+          "You will appreciate that a nation cannot openly fire upon a neighbour's railway without what my colleagues call consequences. A private concern such as yours labours under no such inconvenience. {target} is moving a train {place} laden with the means of our future coercion, and its locomotive must not survive the run. Expect fighters in attendance and a flak gun aboard; expect also {fee}, quietly paid.",
+          "For too long {target_epithet} has described our border defences as ornamental. It now means to prove the point by running a troop train {place}, under our very noses, to strengthen its hand against us. We cannot permit the demonstration to succeed. Destroy the locomotive before the train completes its run, and teach its fighter escort and flak crew a proper respect for sovereignty.",
+          "Our intelligence service reports that a train belonging to {target} is carrying heavy guns intended for positions facing our frontier. Once emplaced, they would make our independence a polite fiction. The train is presently {place}, and it is there that we wish its travels to end. Put its locomotive out of existence, past the fighter escort and the flak car, and the nation will pay you {fee}.",
+          "The railway {place} was built with our capital, until {target} expelled our engineers and declared the whole enterprise its own. It has now had the effrontery to send a heavily guarded train down that very line. We should like to register a formal protest, and we should like you to deliver it to the locomotive. The fighter escort and the flak gun will doubtless attempt to refuse receipt.",
+          "It is my unhappy duty to inform you that {target_epithet} has made off with the contents of our state armoury. The plunder is travelling home by rail {place}, and {target} no doubt intends to turn it upon us at the first convenient opportunity. We require the train halted before it gets there, which means destroying its locomotive despite its fighters and its flak. The sum of {fee} reflects the depth of our embarrassment.",
+          "Forgive my candour, but this concerns the honour of our air service. Our own squadrons were charged with stopping the military trains of {target}, and they returned with nothing but excuses and damaged machines. Another such train is now running {place}, its escort fighters and flak gunners evidently expecting a similar afternoon's amusement. Disappoint them by destroying the locomotive before the run is done."
+        ],
+        "tail": [
+          "Your course lies to the {direction}. Find the train {place} and see that its locomotive proceeds no further.",
+          "You will head {direction} until you raise the railway. We trust you to know a locomotive when you see one, and to mind the flak gun riding behind it.",
+          "The train will be found to the {direction}, {place}. Strike the locomotive before it completes its run.",
+          "Fly due {direction}, if you please. {target} has furnished the train with a fighter escort and a flak gun, so I advise against a leisurely approach.",
+          "Proceed {direction} and intercept the train on its line. Should anyone ask on whose authority you act, we would be grateful if you could not recall.",
+          "Steer {direction} from here. The sovereign interest requires that the locomotive of {target} never arrive."
+        ]
+      },
+      "PirateGang": {
+        "story": [
+          "Remember when {target} lifted our crates and laughed about it all over {port}? Well, the same outfit has a train rolling {place}, and I want its locomotive blown to scrap before it finishes the run. They got a flak gun bolted to one of the cars and fighters riding herd, so they know we're sore. Good. There's {fee} in it for you, so go make 'em choke on that laugh.",
+          "I owe a fella in {port} a pile of dough, and he ain't the patient type. He's also got a bone to pick with {target}, and he'll tear up my marker if their train never makes the end of the line. So you're gonna bust its locomotive {place}, escort and flak be damned. My neck's on this one, pal, so don't get cute.",
+          "Word is {target_epithet} has been bragging that nobody can touch its trains. Ain't that sweet? We're gonna touch one real hard {place}, right in the locomotive, and leave it sitting dead on the rails. Swat the fighters, duck the flak, and collect {fee} for shutting those big mouths.",
+          "Here's the skinny: {target} sent us a note saying we'd better quit flying near its rails, or else. Nobody tells us where to fly! We answer by wrecking the locomotive on its train {place} before it gets where it's going. It's got fighters and a flak gun along, which tells me somebody over there knew that note was a dumb idea.",
+          "That gold-plated rat outfit, {target}, beat us out of a fat hauling contract by telling the client our flyers couldn't hit a barn. Now its train is chugging along {place}, carrying that very job. Kill the locomotive before the run's done, and the client can see who can hit what. I'm putting up {fee} outta pure spite.",
+          "I had a real sweet racket going in {port} till {target} muscled in and started moving goods by rail. Every train that pulls in on schedule takes bread outta our mouths. So this one don't pull in. Smoke its locomotive {place}, and mind the flak car, 'cause they ain't shipping that stuff unguarded.",
+          "You see this hat? It had a feather in it till one of the flyers from {target} shot it clean off and sent me the pieces in a box. Now I want something of theirs in pieces, and a locomotive will do nicely. Catch their train {place}, chew through the escort, and stop it cold.",
+          "We paid good money to {target} for safe passage, and what'd we get? Jumped, robbed and left looking like chumps. So we're taking the refund outta its railroad: wreck the locomotive on that train {place} before it makes the last stop. There's {fee} waiting for you when it's scrap.",
+          "Business is business, sweetheart. Somebody with deep pockets in {port} wants a train belonging to {target} stuck on the tracks, and I didn't ask why once I heard {fee}. You'll find it {place} with fighters overhead and a flak gun on one of the cars. Punch out the locomotive and we all eat steak.",
+          "Nobody makes a monkey outta us, but {target_epithet} sure tried when it ran our own stolen cargo right under our noses on a slow freight. It's pulling the same stunt again, and this time we got wise. Hit the train {place} and blast the locomotive so that rotten outfit learns {target} can't thumb its nose at us."
+        ],
+        "tail": [
+          "Point your nose {direction} and follow the rails till you spot the smoke. Wreck that locomotive before the train finishes its run.",
+          "You'll find 'em {place}, off to the {direction}. Watch for the flak car, hotshot.",
+          "Head {direction} and look for a train with fighters buzzing over it. The engine's your meal ticket, so don't waste all your lead on the escort.",
+          "It's due {direction} of us, chugging along like it owns the joint. Go show {target} it don't.",
+          "Swing {direction} till you pick up the tracks {place}. Kill the engine and that whole parade stops dead.",
+          "Get your crate in the air and head {direction}. {target} has a gun on that train, so don't fly up to it fat and lazy."
+        ]
+      },
+      "SecurityCompany": {
+        "story": [
+          "We insured a payroll that {target} lifted from our strongroom, and our underwriters have made it clear whose problem that is. The money is now riding a train {place}. Destroy the locomotive before the run ends, and we recover the cargo from a standing target. Your fee is {fee}, payable on a dead engine.",
+          "Our firm held a protection contract on a rail yard until {target} walked in and drove off with our client's machine tools. The client is suing. Those tools are aboard a train now moving {place}, and it must not complete its run. Kill the engine, and mind the fighter escort and the flak car.",
+          "Let me be candid, Captain: {target_epithet} made fools of us. It sent our manager a photograph of our own guard post, empty, with its compliments painted on the door. We have since learned that {target} is running a prize train {place}, and we want it left dead on the rails with its locomotive in pieces.",
+          "We have received a written threat from {target}. It states that the guns on its next train are meant for our front gate. Our counsel advises that we not wait to test the claim. Stop that train {place} by destroying its locomotive, and we will pay {fee}.",
+          "A debt is a debt. {target_epithet} signed for our escort services, collected its cargo safely, and then declined to pay. It is now shipping that same cargo by rail {place}. Wreck the locomotive so the goods go nowhere until our account is settled.",
+          "We and {target} bid on the same freight concession, and we lost to a competitor who dynamited our trucks. The first train under that concession is rolling {place}. If it fails to arrive, the contract reverts to open bidding. You will see that its locomotive does not survive the trip.",
+          "One of our guards is being held aboard a train that {target} is running {place}. If it reaches the end of its line, our people cannot get to the captive. Destroy the locomotive and nothing else; we will not answer for damage to the other cars. The escort and the flak gun are your concern.",
+          "Our reputation rests on one sentence: nothing we guard stays stolen. Lately {target} has put that sentence in doubt, loading our client's bullion onto a train bound out {place}. Stop it short of its destination by putting the locomotive out of existence. The fee is {fee}, and our discretion is included.",
+          "Intelligence we paid dearly for says {target} is moving forged deeds to our client's property by rail. Once that train finishes its run, the papers are filed and our client is a trespasser in their own house. We need the locomotive destroyed {place}. How you handle the escort is a matter for your own liability.",
+          "Some months ago {target_epithet} derailed a train under our protection and left us to explain it to the widows and the insurers. We have not forgotten. Now {target} has a train of its own on the line {place}, and we want its engine blown apart before it gets where it is going. For that we will pay {fee}."
+        ],
+        "tail": [
+          "Head {direction} and pick up the rail line {place}. Follow it until you find the train, then go for the locomotive.",
+          "Your heading is due {direction}. Expect fighters around the train and a flak gun on one of the cars; we accept no liability for either.",
+          "The train is to the {direction}. Destroy the engine before it reaches the end of its run, or there is nothing for us to pay for.",
+          "Fly {direction} until you sight the smoke from the locomotive. That is your target; the rest of the train is secondary.",
+          "You will find {target} {place}, to the {direction} of us. Watch the flak car on your approach and put your fire into the engine.",
+          "Take your people {direction}. A damaged train that keeps rolling does not satisfy the terms, so finish the locomotive."
+        ]
+      }
+    },
     "TrainDefence": {
       "Corporation": {
         "story": [

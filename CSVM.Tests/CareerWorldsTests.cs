@@ -28,10 +28,10 @@ public class CareerWorldsTests
 
             bool thin = port.World is "C1B" or "C1C" or "C2B";
             // Thin worlds ship no target model, so no strike, ground defence, recon, smuggling run or rescue. Every world rolls every other job.
-            // An air race only at an original world's port that ships a course, a train defence only where the biome has a train world.
-            var every = new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.GroundDefence, JobType.Recon, JobType.Smuggling, JobType.AirRace, JobType.Rescue, JobType.TrainDefence }
+            // An air race only at an original world's port that ships a course, a train job only where the biome has a train world.
+            var every = new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.GroundDefence, JobType.Recon, JobType.Smuggling, JobType.AirRace, JobType.Rescue, JobType.TrainDefence, JobType.TrainAttack }
                 .Where(j => j != JobType.AirRace || (port.Biome == null && CareerSorties.CanFly(port.World, JobType.AirRace)))
-                .Where(j => j != JobType.TrainDefence || (port.Biome != null && TrainWorlds.WorldsOf(port.Biome).Count > 0));
+                .Where(j => j is not (JobType.TrainDefence or JobType.TrainAttack) || (port.Biome != null && TrainWorlds.WorldsOf(port.Biome).Count > 0));
             Assert.Equal((thin ? every.Where(j => j is not (JobType.Strike or JobType.GroundDefence or JobType.Recon or JobType.Smuggling or JobType.Rescue)) : every).ToArray(), jobs.Order().ToArray());
         }
     }

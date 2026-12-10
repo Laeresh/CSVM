@@ -28,7 +28,7 @@ public class CareerReconTests
     public void TheBoard_ConvertsItsReconShareOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
     {
         // No gang's hire or air race, which a recon's job would otherwise forgo.
-        var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0 };
+        var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 0 };
         var before = tunes with { ReconChance = 0 };
         int hostable = 0, recon = 0;
         foreach (var port in CareerPorts.All)

@@ -146,8 +146,12 @@ internal sealed class Site
     /// <summary>A train defence's client train, spawned by <see cref="PlaceTargets"/>; null elsewhere and where it did not build.</summary>
     internal Train? ClientTrain { get; private set; }
 
-    /// <summary>Whether the client's train has arrived and whether its locomotive is dead, as the director reads them each step; null
-    /// with no train. The placer reads <see cref="ClientTrain"/>; a test with no engine sets its own.</summary>
+    /// <summary>A train attack's enemy train, spawned by <see cref="PlaceTargets"/> with its flak gun aboard; null elsewhere and where it
+    /// did not build.</summary>
+    internal Train? EnemyTrain { get; private set; }
+
+    /// <summary>Whether the sortie's train has arrived and whether its locomotive is dead, as the director reads them each step; null
+    /// with no train. The placer reads the train it spawned; a test with no engine sets its own.</summary>
     internal Func<(bool Arrived, bool Stopped)>? TrainState { get; set; }
 
     /// <summary>Whether the prize has struck its colours (B13).</summary>
@@ -250,7 +254,7 @@ internal sealed class Site
     {
         Ground = scene != null ? WorldGroundProbe.ForScene(query, scene) : null;
         AdoptCamp(world);
-        PlaceTrain(world, scene, gamez);
+        PlaceTrain(world, scene, gamez, guns);
         if (_director.Mission.Targets.Count == 0)
         {
             return _targets.Count > 0 ? $" + {_targets.Count} career targets" : "";
@@ -407,6 +411,7 @@ internal sealed class Site
         ObjectiveKind.HookCrate => Crate?.Carried == true,
         ObjectiveKind.LeaveArea => Reached > _director.Mission.Waypoints.Count,
         ObjectiveKind.PickUp => _director.Pickup.Left,
+        ObjectiveKind.StopTrain => TrainState?.Invoke() is { Stopped: true },
         ObjectiveKind.TrainSafe => TrainState?.Invoke().Arrived == true
             || (_director.Opposition.Enemies.Count > 0 && _director.Opposition.Enemies.All(e => _down.Contains(e.Aircraft))),
         _ => _director.Opposition.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
@@ -968,29 +973,76 @@ internal sealed class Site
         _targets.Any(t => t.Copy == inst.Anchor || t.Copy.IsAncestorOf(inst.Anchor))
         || ClientTrain?.Cars.Any(c => c.Root == inst.Anchor || c.Root.IsAncestorOf(inst.Anchor)) == true;
 
-    // A train defence's client train at the start of its run. Every car's pool stands on the player's team, so the raiders rank it
-    // and the gang's rounds are refused on it (GateSiteFire).
-    private void PlaceTrain(AnimRuntime? world, SceneBuilder? scene, GameZ gamez)
+    // A train job's train at the start of its run. A defence's cars stand on the player's team, so the raiders rank them and the
+    // gang's rounds are refused on them (GateSiteFire). An attack's stand on the enemy's, in the gang's structure list, a flak gun aboard.
+    private void PlaceTrain(AnimRuntime? world, SceneBuilder? scene, GameZ gamez, TurretEmplacementRuntime? guns)
     {
         if (_director.Mission.Train is not { } run)
         {
             return;
         }
 
+        bool client = _director.TrainDefence;
+        string whose = client ? "the client's" : "the enemy";
         if (world == null || scene == null || gamez.Generated?.Lines?.Rail is not { } rail
             || Train.Spawn(world, gamez, scene, rail, run.From, run.To, Train.Speed, Train.Consist, 1) is not { } train)
         {
-            Log.Warn("core", $"career: the client's train did not build, the train defence cannot be won");
+            Log.Warn("core", $"career: {whose} train did not build, the {CareerBriefing.Title(_director.Contract.Job).ToLowerInvariant()} cannot be won");
             return;
         }
 
+        int team = client ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam;
         foreach (var car in train.Cars)
         {
-            car.Pool.Team = AimAssist.PlayerTeam;
+            car.Pool.Team = team;
         }
 
-        (ClientTrain, TrainState) = (train, () => (train.Arrived, train.Stopped));
-        Log.Info("core", $"career: the client's train runs {run.From:0} to {run.To:0} m along the rail, {train.Cars.Count} car(s) on team {AimAssist.PlayerTeam}");
+        TrainState = () => (train.Arrived, train.Stopped);
+        if (client)
+        {
+            ClientTrain = train;
+        }
+        else
+        {
+            EnemyTrain = train;
+            MountBattery(train, world, scene, gamez, guns);
+        }
+
+        Log.Info("core", $"career: {whose} train runs {run.From:0} to {run.To:0} m along the rail, {train.Cars.Count} car(s) on team {team}");
+    }
+
+    // shortcut: one flak gun stands on the boxcar's roof as a stand-in, until #499 builds the rolling stock's gun cars.
+    // It is the biome's own battery or ours, as a strike's flak, and rides the car; its gun leads from its own moved position.
+    private void MountBattery(Train train, AnimRuntime world, SceneBuilder scene, GameZ gamez, TurretEmplacementRuntime? guns)
+    {
+        if (train.Cars.FirstOrDefault(c => c.Model == Train.GunCar) is not { } car || GeneratedModels.Footprint(car.Model) is not { } box)
+        {
+            Log.Warn("core", $"career: the enemy train has no '{Train.GunCar}' to carry its flak gun");
+            return;
+        }
+
+        var holder = new Node3D { Name = $"{TargetHolder}{_targets.Count}", Position = new Vector3(box.GetCenter().X, box.End.Y, box.GetCenter().Z) };
+        car.Root.AddChild(holder);
+        (Node3D Copy, DestructibleRegistry.Instance? Pool)? built = gamez.Generated?.Profile.Sortie.Battery is { } model
+            ? SupplyDump.Battery(holder, world, scene, gamez, model, _targets.Count)
+            : FlakBattery.Build(holder, world, gamez.Generated?.Seed ?? 0, 0) is { } own ? (own.Root, own.Pool) : null;
+        if (built is not { } battery)
+        {
+            car.Root.RemoveChild(holder);
+            holder.QueueFree();
+            return;
+        }
+
+        IReadOnlyList<TurretController> adopted = guns?.Adopt(battery.Copy) ?? Array.Empty<TurretController>();
+        int woke = 0;
+        if (adopted.Count > 0)
+        {
+            guns!.SetTeamUnder(battery.Copy, InstantActionRuntime.EnemyTeam);
+            woke = guns.SetActivatedUnder(battery.Copy, true);
+        }
+
+        _targets.Add(new CareerTarget(MissionGenerator.FlakPrefab, battery.Copy, battery.Pool, adopted));
+        Log.Info("core", $"career: a flak gun rides the enemy train's {car.Root.Name}, {battery.Pool?.MaxHealth ?? 0f:0} HP, {adopted.Count} gun(s) adopted, {woke} woken on team {InstantActionRuntime.EnemyTeam}");
     }
 
     private void FindHulls(Node3D hull) => Zeppelins ??= RuntimeOf(hull);

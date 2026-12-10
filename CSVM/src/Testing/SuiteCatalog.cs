@@ -287,6 +287,7 @@ public static class SuiteCatalog
         "career-shipped-scenarios",
         "career-smuggling",
         "career-sortie",
+        "career-train-attack",
         "career-train-defence",
         "career-unique-contracts",
         "career-waypoint-patrol",

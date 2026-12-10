@@ -33,6 +33,9 @@ internal sealed partial class Train : Node
     /// every car's pool carries in its owner tree.</summary>
     internal const string BiasPattern = HolderPrefix + "*";
 
+    /// <summary>The car of <see cref="Consist"/> whose roof carries a train attack's flak gun.</summary>
+    internal const string GunCar = "boxcar";
+
     /// <summary>TUNE. The cars a train runs, locomotive first: the coal train the rolling stock's renders stand.</summary>
     internal static readonly IReadOnlyList<string> Consist = new[] { "locomotive", "hopper_loaded", "hopper_loaded", "hopper_empty", "boxcar", "caboose" };
 

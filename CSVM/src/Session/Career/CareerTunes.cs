@@ -1071,13 +1071,17 @@ public sealed record CareerTunes
     /// under each drawn job's even share, so it stays rarer. Provisional, the user to confirm.</summary>
     public double TrainDefenceChance { get; init; } = 0.05;
 
-    /// <summary>TUNE. The longest a train defence's run lasts at <see cref="Train.Speed"/>: a longer route starts the train this far before
+    /// <summary>TUNE. The longest a train job's run lasts at <see cref="Train.Speed"/>: a longer route starts the train this far before
     /// its end. A route shorter than <see cref="TrainRunLeastMinutes"/> stays as it is. Provisional, the user to confirm.</summary>
     public float TrainRunMostMinutes { get; init; } = 8f;
 
-    /// <summary>TUNE. The shortest run a train defence aims for. A route cannot be lengthened, so one under it, down to
+    /// <summary>TUNE. The shortest run a train job aims for. A route cannot be lengthened, so one under it, down to
     /// <see cref="Train.ShortestRoute"/>, runs as it is. Provisional, the user to confirm.</summary>
     public float TrainRunLeastMinutes { get; init; } = 4f;
+
+    /// <summary>TUNE. The share of a railed biome port's offers a train attack takes (<see cref="ContractBoard.TrainAttackStream"/>), of
+    /// those the train defence leaves. Provisional, the user to confirm.</summary>
+    public double TrainAttackChance { get; init; } = 0.05;
 
     /// <summary>Days a downed wingman's rescue stays on the moored board after the sortie's days. Provisional, the user to confirm.</summary>
     public int RescueExpiryDays { get; init; } = 4;

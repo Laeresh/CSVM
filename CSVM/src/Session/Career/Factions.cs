@@ -45,10 +45,11 @@ public sealed class Factions
     /// the rival. Its name keeps every pinned suite seed's first offer unconverted.</summary>
     public const string RivalStream = "nation-rival";
 
-    /// <summary>The jobs whose target a rival nation can be: its patrols, airfields, zeppelins and the raiders on a client.</summary>
+    /// <summary>The jobs whose target a rival nation can be: its patrols, airfields, zeppelins, trains and the raiders on a client.</summary>
     public static readonly IReadOnlyList<JobType> RivalJobs = new[]
     {
         JobType.Patrol, JobType.Strike, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.ClientDefence, JobType.GroundDefence, JobType.TrainDefence,
+        JobType.TrainAttack,
     };
 
     private const int EmployerDraw = 0;

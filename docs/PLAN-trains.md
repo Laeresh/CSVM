@@ -41,6 +41,8 @@ smoke and gun cars are #499's; this plan moves each car as one body.
 | 3 | The rescue variant (#473's job)? | **A new issue, not this plan.** The campaign has two train pickups with their own animations; the new issue reuses those or builds its own version (D31). |
 | 4 | The train's sound? | **The original's** (`snd_train`, `snd_train2`, `snd_train_derail`), read from the player's files like every other sound. |
 | 5 | The stack's smoke? | **Our own**, from `GeneratedEffects`, as the generated rolling stock's death effects are. |
+| 6 | What guards the enemy train in the attack job? | **An escort and a flak gun riding the train.** Fighters fly a zeppelin assault's escort ring, floor and reserve; a flak battery is carried on one of the cars, moving with it and firing as a chapter AA gun does. It is a stand-in until #499 builds real gun cars, so it stays small. |
+| 7 | The attack job's pacing? | **As the defence's**: the same capped run of 4 to 8 minutes (`Train.Run`, `TrainRunMostMinutes` at `Train.Speed`), the train already under way. |
 
 ## Ground rules
 
@@ -81,7 +83,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 21. ☑ The board knows whether a port's world has a rail without solving it
 22. ☑ The defend-train job
-23. ☐ The attack-train job
+23. ☑ The attack-train job
 24. ☐ The jobs' briefing, prose, factions and UI
 
 ### Wave D, close-out
@@ -390,7 +392,14 @@ before with the chance at 0; every pinned seed keeps its first offer's job), and
 biome's board within 200 days, and `CareerSuites.cs:1777` flies every job on the islands and the
 desert; the islands have no rail, so `CanFly` must say no there.
 
-## C23 ☐ The attack-train job
+## C23 ☑ The attack-train job
+
+**Landed.** `JobType.TrainAttack`, appended after `TrainDefence`. It converts an own or neighbour offer the train defence leaves at `CareerTunes.TrainAttackChance` on `ContractBoard.TrainAttackStream` (`"board-train-attack"`), gated as C22 is (`TrainWorlds.WorldsOf(port.Biome)`, `CareerSorties.CanFly`), and flies one of the biome's train worlds through `WorldOf`; no air race takes it. The start port has no biome, so every pinned `--career-seed=` first offer keeps its job, threat and seed (`CareerTrainAttackTests` at a chance of 1). By the user's rulings (decisions 6 and 7): `MissionGenerator.TrainAttack` is the zeppelin assault's `Escorted` template, now taking a centre and a cost, on the start of the contract's `TrainRun` (C22's capped run, 4 to 8 minutes): its escort ring at `DefenderRing`, the escort floor of threat plus `MinHullEscortOverThreat` and the reserve, with `FlakBatteryValue` off the budget for the gun the train carries. The assault's draws are unchanged. One primary, the new `ObjectiveKind.StopTrain`, met as the locomotive dies (`Train.Stopped`); the director loses the sortie, "THE TRAIN GETS THROUGH", unpaid and without `HullLost`, the step the train arrives or when no train built. `Site.PlaceTrain` spawns it as `EnemyTrain`, every car on the enemy team and so in the gang's structure list, its rounds not gated. The flak gun rides the roof of `Train.GunCar` (the boxcar): a holder under the car's root at its footprint's top, holding the biome's own battery (`Profile.Sortie.Battery`, appalachia's `flak_pit`, through `SupplyDump.Battery`) or ours (`FlakBattery.Build`), adopted and woken on the enemy team as a strike's flak. **A battery moves as a child of a moving car with no change to the turret code**: `TurretController` reads its yaw base from the parent's global basis each step, and a world emplacement's `PlatformVelocity` is the decoded moving-platform estimate (its own position differenced per step), which its lead and the aim candidates use. The gun's platform for its own rounds is its holder (`PlatformOf` takes the site's parent), so its rounds are not owned by the car under it. Destroying a car other than the locomotive pays nothing: a cargo raid's spoils need a prize and a boarding, which a train has neither of, so it stays out. Every C24 switch is handled: briefing lines (the run's km and minutes, the escort line), title "Train attack", primary and objective, the chart pin at the train's start, the fee band at 1.0 (no factor: no torpedoes are needed), the finish-time bonus and an ambush allowed as on an assault, `Factions.RivalJobs`, and `TrainAttack` in the jobs of every faction hiring a zeppelin assault or a cargo raid (the pirate gangs, the corporations, the Hollywood Knight militia and the nations; the security companies hire neither), and the prose (`career_prose.py` gained the job; its five cells written by the generator). TUNE `TrainAttackChance` 0.05, `Train.GunCar` the boxcar. Co-op is not built (as B11). Files: `ContractBoard.cs`, `CareerTunes.cs`, `CareerSorties.cs`, `MissionGenerator.cs`, `MissionSpec.cs`, `Site.cs`, `Train.cs`, `CareerDirector.cs`, `CareerBriefing.cs`, `Factions.cs`, `CareerSortiePages.cs`, the career data, `CareerSuites.cs` (`career-train-attack`, release tier), `CareerTrainAttackTests`, docs.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
 
 **Goal.** An enemy train runs its route under escort or flak; the job is won by stopping or
 destroying it before the end of its route.
@@ -402,8 +411,7 @@ bought out of the budget (Strike `:1204`); the ridge-and-valley biome names its 
 profile's `sortie` group (`Site.PlaceBattery`, `:872-898`), elsewhere `FlakBattery.Build`.
 
 **Approach.** Append `TrainAttack`, on its own stream as C22. Won when the locomotive is dead or the
-train stopped before its end. <TODO: escort, flak or both; flak beside the track moves with nothing,
-so where along the route it stands.>
+train stopped before its end. ~~TODO: escort, flak or both~~ (answered under Landed: both, decision 6; the flak rides the boxcar).
 
 **Model recommendation.** High.
 

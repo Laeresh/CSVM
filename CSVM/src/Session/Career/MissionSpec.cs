@@ -134,6 +134,10 @@ public enum ObjectiveKind
     /// <summary>A train defence's primary: <see cref="MissionSpec.Train"/> reaches the end of its run, or every raider is down, with its
     /// locomotive running. Its own kind, since <see cref="EscortHull"/>'s clock does not apply to a train.</summary>
     TrainSafe,
+
+    /// <summary>A train attack's primary: the locomotive of <see cref="MissionSpec.Train"/> destroyed before the train reaches the end
+    /// of its run.</summary>
+    StopTrain,
 }
 
 /// <summary>Pilot skill of an enemy flight, lowest first. The AI's parameters map from it on the
@@ -233,7 +237,8 @@ public sealed record MissionSpec
     /// <summary>A rescue's pickup site and the heading of its run, its one waypoint; null elsewhere.</summary>
     public PickupSite? Pickup { get; init; }
 
-    /// <summary>A train defence's run on its world's rail, the client's train spawned at its start on the player's team; null elsewhere.</summary>
+    /// <summary>A train job's run on its world's rail, the train spawned at its start. A defence's train is the player's team's, an
+    /// attack's the enemy's. Null elsewhere.</summary>
     public TrainRun? Train { get; init; }
 
     public required IReadOnlyList<MissionObjective> Objectives { get; init; }

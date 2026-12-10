@@ -69,6 +69,11 @@ public enum JobType
     /// with its locomotive or the captain. A port whose biome has a train world (<see cref="TrainWorlds"/>) converts
     /// <see cref="CareerTunes.TrainDefenceChance"/> of its offers on <see cref="ContractBoard.TrainDefenceStream"/>, each flying one of them.</summary>
     TrainDefence,
+
+    /// <summary>Stop an enemy train (<see cref="MissionSpec.Train"/>) before the end of its run. It flies an assault's escort ring and
+    /// reserve, and a flak gun rides one of its cars. Won as its locomotive dies, lost as it arrives or with the captain. Converted
+    /// as <see cref="TrainDefence"/> is, at <see cref="CareerTunes.TrainAttackChance"/> on <see cref="ContractBoard.TrainAttackStream"/>.</summary>
+    TrainAttack,
 }
 
 /// <summary>The kind of employer that offers a contract; <see cref="Factions.KindsOf"/> names the
@@ -184,6 +189,9 @@ public sealed class ContractBoard
     /// world converts one, which the start port, every pinned suite seed's board, never is.</summary>
     public const string TrainDefenceStream = "board-train-defence";
 
+    /// <summary>The dice stream deciding whether an offer is a train attack, keyed and gated as <see cref="TrainDefenceStream"/>.</summary>
+    public const string TrainAttackStream = "board-train-attack";
+
     /// <summary>The dice stream drawing a train job's world from its biome's <see cref="TrainWorlds.WorldsOf"/>, keyed by the contract's seed.</summary>
     public const string TrainWorldStream = "train world";
 
@@ -218,12 +226,12 @@ public sealed class ContractBoard
     }
 
     /// <summary>The generated world an offer of <paramref name="job"/> seeded <paramref name="seed"/> flies at <paramref name="port"/>, null at an
-    /// original world's port. A train defence flies one of its biome's <see cref="TrainWorlds.WorldsOf"/>, drawn on <see cref="TrainWorldStream"/>.
+    /// original world's port. A train job flies one of its biome's <see cref="TrainWorlds.WorldsOf"/>, drawn on <see cref="TrainWorldStream"/>.
     /// A rolled world's rail may give no route. Any other job flies <see cref="Port.StageFor"/>.</summary>
     public static GeneratedStage? WorldOf(Port port, JobType job, ulong seed, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(port);
-        if (job == JobType.TrainDefence && port.Biome != null && TrainWorlds.WorldsOf(port.Biome) is { Count: > 0 } worlds)
+        if (job is JobType.TrainDefence or JobType.TrainAttack && port.Biome != null && TrainWorlds.WorldsOf(port.Biome) is { Count: > 0 } worlds)
         {
             return worlds[CareerDice.For(seed, TrainWorldStream).Range(0, 0, worlds.Count - 1)];
         }
@@ -322,7 +330,7 @@ public sealed class ContractBoard
     // weighted toward the floor: the lower of two draws over [floor, 5], or when the gang's fame reaches, the
     // higher. The employer's standing then sets the terms from the same draws. A trusted one offers the
     // higher threat draw, and its support rolls on a stream of its own. A neutral one keeps the roll as it fell.
-    // A recon, a smuggling run, a rescue, a train defence, an air race and a pirate's hire convert on their own dice, keeping every draw.
+    // A recon, smuggling run, rescue, train job, air race and pirate's hire convert on their own dice, keeping every draw.
     private static Contract Roll(CareerDice dice, ulong careerSeed, int id, bool reach, Port port, int day, CareerTunes tunes, Standing? standing, Rivals? rivals)
     {
         int floor = tunes.ThreatFloorOf(port.Region);
@@ -339,7 +347,10 @@ public sealed class ContractBoard
                     : trainWorlds.Count > 0 && CareerSorties.CanFly(port.World, JobType.TrainDefence)
                         && CareerDice.For(careerSeed, TrainDefenceStream, id).Unit(0) < tunes.TrainDefenceChance
                         ? JobType.TrainDefence
-                        : JobOf(jobs, dice);
+                        : trainWorlds.Count > 0 && CareerSorties.CanFly(port.World, JobType.TrainAttack)
+                            && CareerDice.For(careerSeed, TrainAttackStream, id).Unit(0) < tunes.TrainAttackChance
+                            ? JobType.TrainAttack
+                            : JobOf(jobs, dice);
         int threat = reach ? Math.Max(low, high) : Math.Min(low, high);
         int expires = day + dice.Range(5, tunes.MinExpiryDays, tunes.MaxExpiryDays);
         ulong seed = dice.Next(6);
@@ -347,7 +358,7 @@ public sealed class ContractBoard
         // An air race pays only its purse, so it carries no fee, target, terms or betrayal; the world's owner hosts it.
         // A generated world's port races over a world some course was laid on, never one it rolls.
         var raceWorlds = port.Biome == null ? null : GeneratedRaceCourses.WorldsOf(port.Biome);
-        if (job is not (JobType.Recon or JobType.Smuggling or JobType.Rescue or JobType.TrainDefence)
+        if (job is not (JobType.Recon or JobType.Smuggling or JobType.Rescue or JobType.TrainDefence or JobType.TrainAttack)
             && (raceWorlds == null ? CareerSorties.CanFly(port.World, JobType.AirRace) : raceWorlds.Count > 0)
             && CareerDice.For(careerSeed, AirRaceStream, id).Unit(0) < tunes.AirRaceChance)
         {

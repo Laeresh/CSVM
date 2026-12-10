@@ -16,7 +16,7 @@ namespace CSVM.Tests;
 public class CareerTrainDefenceTests
 {
     // Every --career-seed= a suite, a menu aid or a unit test pins, whose first offer must keep its job (CareerAirRaceTests' list).
-    private static readonly ulong[] PinnedSeeds =
+    internal static readonly ulong[] PinnedSeeds =
     {
         0, 1, 3, 5, 7, 8, 9, 10, 15, 32, 38, 42, 46, 47, 50, 51, 63, 70, 108, 129, 136, 166, 179, 183, 284, 360, 399, 598, 623, 656, 662, 1707, 2198,
         7711, 7717, 14136, 41414, 51234, 0xFAC7, 0x0B7_1095, 0x0badcafe0bad1dea, 0x1A0_3A4, 0x1E6_E2D5, 0x2E_99, 0x4A_01, 0x4A_03, 0x4A_06,

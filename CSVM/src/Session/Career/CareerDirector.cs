@@ -267,6 +267,9 @@ public sealed class CareerDirector
     /// <summary>Whether this sortie keeps a client's train running to the end of its run: raiders on its cars, lost with its locomotive.</summary>
     public bool TrainDefence => Contract.Job == JobType.TrainDefence;
 
+    /// <summary>Whether this sortie stops an enemy train before the end of its run: won with its locomotive, lost as it arrives.</summary>
+    public bool TrainAttack => Contract.Job == JobType.TrainAttack;
+
     /// <summary>Whether this sortie is a smuggling run (B12): its route flown under a ceiling inside <see cref="SmuggleClock"/>.</summary>
     public bool Smuggling => Contract.Job == JobType.Smuggling;
 
@@ -1024,6 +1027,15 @@ public sealed class CareerDirector
         {
             Log.Info("core", $"career: {(Site.TrainState == null ? "no client train runs" : "the client's locomotive is destroyed")} after {_elapsed:0.0} s, the train defence is lost");
             Finish(captainDown: false, hullLost: true);
+            return;
+        }
+
+        // A train attack is lost as the train arrives with its locomotive running, or with no train to stop.
+        if (TrainAttack && (Site.TrainState is not { } run || run().Arrived))
+        {
+            Log.Info("core", $"career: {(Site.TrainState == null ? "no enemy train runs" : "the enemy train reaches the end of its run")} after {_elapsed:0.0} s, the train attack is lost");
+            Post("THE TRAIN GETS THROUGH");
+            Finish(captainDown: Relaunch.Offered != null);
             return;
         }
 
