@@ -265,8 +265,8 @@ public sealed class GeneratedRail
         GeneratedLines.Nearby? best = null;
         foreach (int k in list)
         {
-            var n = Project(k, q);
-            best = n.Distance <= within && (best == null || n.Distance < best.Value.Distance) ? n : best;
+            float d = Distance(k, q);
+            best = d <= within && (best == null || d < best.Value.Distance) ? Project(k, q) : best;
         }
         return best;
     }
@@ -569,7 +569,16 @@ public sealed class GeneratedRail
         var middle = new Vector2((square.X + 0.5f) * ClearMetres, (square.Z + 0.5f) * ClearMetres);
         if (!_cells.TryGetValue(((int)MathF.Floor(middle.X / CellMetres), (int)MathF.Floor(middle.Y / CellMetres)), out var list))
             return float.MaxValue;
-        return list.Count == 0 ? float.MaxValue : list.Min(k => Project(k, middle).Distance) - (ClearMetres * 0.7072f);
+        return list.Count == 0 ? float.MaxValue : list.Min(k => Distance(k, middle)) - (ClearMetres * 0.7072f);
+    }
+
+    // Project's distance alone, by the same arithmetic, so a search looks up the line point only for the nearest.
+    private float Distance(int k, Vector2 q)
+    {
+        var (a, b) = (_points[k].At, _points[k + 1].At);
+        var along = b - a;
+        float f = along.LengthSquared() > 0f ? Math.Clamp((q - a).Dot(along) / along.LengthSquared(), 0f, 1f) : 0f;
+        return q.DistanceTo(a.Lerp(b, f));
     }
 
     private GeneratedLines.Nearby Project(int k, Vector2 q)
@@ -1434,7 +1443,7 @@ public sealed class GeneratedRail
         float Dry(Vector2 q) => _lines.NearestOn(river, q.X, q.Y) is { } r ? r.Distance - (0.5f * r.Point.Width) : float.MaxValue;
         bool Clear(Vector2 q) => Dry(q) > WaterInner;
         int Nearest(Vector2 q) => Enumerable.Range(0, p.Count).MinBy(k => p[k].DistanceSquaredTo(q));
-        var creeks = _lines.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek).ToList();
+        var nearCreek = _lines.WithinOf(_lines.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek).ToList(), CreekClear);
         var sites = Enumerable.Range(8, Math.Max(rp.Count - 16, 0)).Where(j => j % 4 == 0 && MathF.Abs(rp[j].Along - crossing) <= SiteReach)
             .OrderBy(j => MathF.Abs(rp[j].Along - crossing)).ToList();
         for (float turn = 90f; turn >= SiteTurnLeast; turn -= 5f)
@@ -1458,7 +1467,7 @@ public sealed class GeneratedRail
                     float pier = 0.5f * bays * SetPieceKit.Pitch, reach = pier + SetPieceKit.AbutmentBack + Step;
                     // A creek bridge cannot stand against an abutment, so no creek runs within CreekClear past either one.
                     bool creek = new[] { -1f, 1f }.Any(e => Enumerable.Range(0, (int)((reach - pier + CreekClear) / 8f) + 1)
-                        .Select(k => c + (d * e * (pier + (k * 8f)))).Any(q => creeks.Any(l => _lines.DistanceTo(l, q.X, q.Y) < CreekClear)));
+                        .Select(k => c + (d * e * (pier + (k * 8f)))).Any(q => nearCreek(q.X, q.Y)));
                     return !creek && new[] { -1f, 1f }.All(e => Dry(c + (d * e * pier)) >= AbutmentClear && Dry(c + (d * e * reach)) >= AbutmentClear
                         && !Spills(river, c + (d * e * pier), -d * e, rp[j].Water, h) && !RaisesWater(c + (d * e * pier), rp[j].Water, h));
                 }
