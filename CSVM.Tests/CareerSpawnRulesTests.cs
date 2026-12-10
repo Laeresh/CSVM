@@ -46,6 +46,7 @@ public class CareerSpawnRulesTests
     [InlineData(JobType.ClientDefence)]
     [InlineData(JobType.Escort)]
     [InlineData(JobType.GroundDefence)]
+    [InlineData(JobType.TrainDefence)]
     public void ARaidsFirstWave_ComesOnAFlank_AndReachesTheCentreItsHeadStartAfterTheGang(JobType job)
     {
         for (ulong seed = 1; seed <= 150; seed++)
@@ -186,7 +187,7 @@ public class CareerSpawnRulesTests
     private static Contract Contract(JobType job, int threat, ulong seed) =>
         new(1, job, EmployerKind.Militia, threat, 1000, 0, 5, seed);
 
-    // The ambush tests' three nets, with a mooring, a client hull and an enemy hull.
+    // The ambush tests' three nets, with a mooring, a client hull, an enemy hull and a train's run.
     private static SiteCatalogue Catalogue()
     {
         var nets = new List<AiNet>();
@@ -205,6 +206,6 @@ public class CareerSpawnRulesTests
         {
             new ZeppelinSite(new Vector3(1000f, 130f, -2000f), 0f, "Net", SiteCatalogue.PandoraNode, "M04"),
             new ZeppelinSite(new Vector3(-3000f, 500f, 4000f), 0f, "IAZep", SiteCatalogue.ClientFallbackNode, CareerDirector.HostMission),
-        });
+        }).WithTrain(_ => new TrainRun(0f, 6000f, new Vector3(2000f, 100f, 1000f), new Vector3(8000f, 100f, 1000f)));
     }
 }

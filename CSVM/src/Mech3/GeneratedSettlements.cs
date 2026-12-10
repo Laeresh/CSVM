@@ -70,6 +70,9 @@ public static class GeneratedSettlements
     /// <summary>A model's half footprint (x, z) in its own frame, front along +z.</summary>
     public static Vector2 HalfOf(string model) => Halves[GeneratedModels.BaseOf(model)];
 
+    /// <summary>Whether <paramref name="model"/> is one a settlement lays, with a footprint <see cref="HalfOf"/> knows.</summary>
+    public static bool Lays(string model) => Halves.ContainsKey(GeneratedModels.BaseOf(model));
+
     /// <summary>Lays the settlements on <paramref name="g"/>'s survey grid, appending their models to <paramref name="objects"/>
     /// and clearing their yards. Draws on its own seeded stream, so nothing else the grid lays moves.</summary>
     internal static List<Settlement> Lay(GeneratedWorld.Grid g, List<GeneratedWorld.PlacedObject> objects)

@@ -60,6 +60,9 @@ public sealed record WorldSpec
     /// all four skills at this rating, to compare a poor pilot with a top one. Null keeps the fresh
     /// gang's rolled skills.</summary>
     public int? CareerWingmanSkill { get; private set; }
+    /// <summary><c>--career-job=&lt;job&gt;</c>: a <see cref="CareerSeed"/> sortie flies this job, a job type's name in kebab case, in place
+    /// of its first offer's, as given. Null when the flag was absent.</summary>
+    public string? CareerJob { get; private set; }
     /// <summary>Set only by <see cref="SessionSpec.FromCareer"/> and <see cref="WithCareerSortie"/>: the
     /// sortie a career's flight check launches. Null on every command-line launch, which names a seed instead.</summary>
     public CareerSortieSpec? CareerSortie { get; private set; }
@@ -334,6 +337,7 @@ public sealed record WorldSpec
                 notes.Add(new SessionSpec.Note("core", $"--career-seed={val} is not a whole number, ignoring it"));
             }
         }
+        else if (arg.StartsWith("--career-job=")) { CareerJob = arg["--career-job=".Length..]; }
         else if (arg.StartsWith("--career-wingman-skill="))
         {
             string val = arg["--career-wingman-skill=".Length..];

@@ -27,7 +27,7 @@ public class GeneratedSettlementsTests
             var g = GeneratedWorld.Solve(plains, seed)!;
             var s = g.Profile.Settlements;
             var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
-            var models = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind).Select(o => (o.Name, Box: Box(o))).ToList();
+            var models = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && GeneratedSettlements.Lays(o.Name)).Select(o => (o.Name, Box: Box(o))).ToList();
             Assert.NotEmpty(models);
             for (int i = 0; i < models.Count; i++)
             {
@@ -215,7 +215,7 @@ public class GeneratedSettlementsTests
                 Assert.True(open, $"seed {seed}: a run-in island at {x0 + (start.I * 2f)},{z0 + (start.J * 2f)} quad {start.I >> 5},{start.J >> 5} size {size}");
             }
 
-            foreach (var o in g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind))
+            foreach (var o in g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && GeneratedSettlements.Lays(o.Name)))
             {
                 var box = Box(o);
                 Assert.DoesNotContain(Corners(box).Append(box.GetCenter()), c => g.FieldUnder(c.X, c.Y) != GeneratedWorld.Field.None);

@@ -30,7 +30,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
     private const float StoryPitch = 13f;
 
     // A story glyph's width for the wrap's estimate, as a share of its type: over the widest mean career-story-fit measures.
-    private const float StoryGlyph = 0.52f;
+    private const float StoryGlyph = 0.55f;
     private const float FlowGap = 4f;
     private const float PointsY = 372f;
     private const float TermsDrop = 18f;

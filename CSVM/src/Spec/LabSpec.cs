@@ -47,6 +47,10 @@ public sealed record LabSpec
     /// level stands that many metres over the water there, 20 by default. Null = flag absent.</summary>
     public float? DebugLake { get; private set; }
 
+    /// <summary><c>--debug-train[=from:to[:speed]]</c>: a generated world with a rail runs a train along it, its tail from
+    /// metres <c>from</c> toward <c>to</c>. Null = flag absent; empty = the whole line downstream at the train's own speed.</summary>
+    public float[]? DebugTrain { get; private set; }
+
     /// <summary><c>--debug-crops=rows|crossed</c>: a biome profile's crops draw as the crop rows' cards or the crossed
     /// wheat cards. Null = flag absent, the profile's own look.</summary>
     public string? DebugCrops { get; private set; }
@@ -350,6 +354,8 @@ public sealed record LabSpec
         else if (arg == "--debug-lake") { DebugLake ??= 20f; }
         else if (arg.StartsWith("--debug-lake=") && float.TryParse(arg["--debug-lake=".Length..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float rise)) { DebugLake = rise; }
         else if (arg.StartsWith("--debug-models=")) { DebugModels = arg["--debug-models=".Length..]; }
+        else if (arg == "--debug-train") { DebugTrain ??= Array.Empty<float>(); }
+        else if (arg.StartsWith("--debug-train=")) { DebugTrain = arg["--debug-train=".Length..].Split(':').Select(v => float.Parse(v, NumberStyles.Float, CultureInfo.InvariantCulture)).ToArray(); }
         else if (arg.StartsWith("--debug-crops=")) { DebugCrops = arg["--debug-crops=".Length..]; }
         else if (arg == "--debug-ainets") { DebugAiNets ??= ""; }
         else if (arg.StartsWith("--debug-ainets=")) { DebugAiNets = arg["--debug-ainets=".Length..]; }

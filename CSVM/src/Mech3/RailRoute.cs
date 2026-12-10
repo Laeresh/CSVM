@@ -161,6 +161,10 @@ internal static class RailRoute
         return o;
     }
 
+    // Whether the line may not run over a world point: the sea or its beach, or a held box and its margin.
+    internal static bool Barring(GeneratedWorld.Grid grid, GeneratedLines lines, float[] h, Vector2 p) =>
+        lines.Ground(h, p.X, p.Y) < grid.Profile.BeachTop + 2f || lines.Guard(lines.Fold(p.X, p.Y)) < 1f;
+
     // A route's points every 16 m from mirror to mirror. Null where it crosses barred ground, or where `broad` and a curve
     // falls short of the profile's least radius.
     private static List<Vector2>? Path(GeneratedWorld.Grid grid, GeneratedLines lines, BiomeProfile.LineTune t, float[] h, bool alongX, List<Vector2> points, bool broad = false) =>
@@ -224,10 +228,6 @@ internal static class RailRoute
         }
         return o;
     }
-
-    // Whether the line may not run over a world point: the sea or its beach, or a held box and its margin.
-    private static bool Barring(GeneratedWorld.Grid grid, GeneratedLines lines, float[] h, Vector2 p) =>
-        lines.Ground(h, p.X, p.Y) < grid.Profile.BeachTop + 2f || lines.Guard(lines.Fold(p.X, p.Y)) < 1f;
 
     // The cheapest path over the lattice from the map edge at -inner to the one at +inner along the axis. Each step costs
     // its length, more over a wash, and the square of the climb past the grade. Null where every path is barred.

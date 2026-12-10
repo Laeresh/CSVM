@@ -110,7 +110,8 @@ public static class GeneratedFences
         foreach (var farm in g.Settlements.Where(Fenced))
         {
             var yard = farm.Area;
-            var models = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && yard.Grow(10f).HasPoint(new Vector2(o.Position.X, o.Position.Z)))
+            // A viaduct's pieces and its station stand by the track, which trackNear keeps the fence off.
+            var models = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && GeneratedSettlements.Lays(o.Name) && yard.Grow(10f).HasPoint(new Vector2(o.Position.X, o.Position.Z)))
                 .Select(o => (o.Name, Box: Footprint(o))).ToList();
             var near = Cells(trees.Select(t => new Vector2(t.At.X, t.At.Z)).Where(t => yard.Grow(10f).HasPoint(t)));
             // Cheapest test first; each is pure, so the order moves no answer.

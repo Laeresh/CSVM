@@ -40,6 +40,8 @@ JOBS = {  # JobType -> what the job is, for the prompt. Defence is never on a bo
     "GroundDefence": "defend the employer's ground site against raider waves",
     "Recon": "fly low over each of the target's marked sites to see what stands there, then leave; shooting down fighters is not asked",
     "Rescue": "hold the site where a downed pilot waits while a pickup plane lands, waits and flies him out; lost if the pickup is shot down",
+    "TrainDefence": "keep the employer's train running along its line to the end of its run against raider waves; lose the locomotive and the fee is lost",
+    "TrainAttack": "stop an enemy train on its line before the end of its run by destroying its locomotive, past its fighter escort and the flak gun riding one of its cars",
     "Smuggling": "fly a cargo low past the target's patrols through marked checkpoints to a drop, against the clock; each time it is spotted the fee is cut",
 }
 EVENTS = {  # EventSortieKind -> what happens; told by the player's own crew, not an employer.

@@ -369,7 +369,7 @@ public sealed class CareerSortieDraft
     }
 
     /// <summary>Where <paramref name="objective"/> can be pinned before the flight, in world X and Z. That is a strike's
-    /// targets, a waypoint, the ace, the first wave's flights, the enemy hull or the client's. The ace with its own objective leaves
+    /// targets, a waypoint, the ace, the first wave's flights, the enemy hull or the client's, or a train's end or start. The ace with its own objective leaves
     /// the wave's. The reserve comes in during the flight, so its objective has none.</summary>
     public static IReadOnlyList<(float X, float Z)> Sites(MissionSpec mission, MissionObjective objective)
     {
@@ -389,6 +389,8 @@ public sealed class CareerSortieDraft
             ObjectiveKind.DestroyWave when objective.Wave == EnemyWave.Initial => First(e => !(ace && e.Ace)),
             ObjectiveKind.DestroyCannons or ObjectiveKind.DestroyZeppelin or ObjectiveKind.CaptureCargo => Hull(mission.EnemyZeppelin),
             ObjectiveKind.EscortHull => Hull(mission.Client),
+            ObjectiveKind.TrainSafe when mission.Train is { } run => new[] { (run.End.X, run.End.Z) },
+            ObjectiveKind.StopTrain when mission.Train is { } run => new[] { (run.Start.X, run.Start.Z) },
             ObjectiveKind.ReachWaypoint when objective.Site >= 0 && objective.Site < mission.Waypoints.Count =>
                 new[] { (mission.Waypoints[objective.Site].X, mission.Waypoints[objective.Site].Z) },
             _ => Array.Empty<(float, float)>(),

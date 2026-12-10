@@ -223,7 +223,7 @@ kept below the zenith.
 - The Plains and the desert lay a rail with no river (`rail_route` `open`, `RailRoute`) on about two worlds in three
   (`rail_share`, seeded per world); a world without one keeps its ground exactly. The line joins two opposite map edges
   on long tangents and broad curves (`rail_curve`), round pins, large pads and the sea, rides each wash floor on a girder
-  bridge and spans deep ground on a recorded viaduct where the land forces one. A profile with `rail_bends` (the Plains,
+  bridge and spans deep ground on a stone viaduct where the land forces one, straight and level, its arches springing over dry ground; a span the course curves over is relaid straight, and a course no relay straightens lays no rail. A profile with `rail_bends` (the Plains,
   3) bends a straighter course: two or three seeded waypoints on alternate sides, each moved to cheaper ground within
   500 m, kept only if every curve holds `rail_radius`; the sidings lie on the tangents between. A course that needs more than 1.2 km of
   viaduct and tunnel inside the map, or a viaduct anywhere deeper than the kit's piers reach, lays no rail. Its sites come after it: pads,
@@ -292,7 +292,7 @@ kept below the zenith.
   it passes with the bench left for a rail (`Gaps`), and its narrowest valley reach for a dam (`Narrowest`). A dam
   floods a level lake behind it (`Flood`), read back by `Lakes`, `LakeAt` and `WaterAt`; `--debug-lake` shows one.
 - A rail line a mission can follow or strike: its course and grade (`GeneratedLines.Rail`), its creek and wash bridges,
-  its sidings with place and heading (`Sidings`), the built viaduct and tunnel with their pieces, and an open route's spans a later item builds.
+  its sidings with place and heading (`Sidings`), the built viaducts and tunnels with their pieces.
 - A port flying the biome (`career_ports.json`): Barstow the desert, Waimea the islands, Amarillo the plains, Bluefield the ridge-and-valley. Its board
   offers only the biome's contracts, and every other port of its region adds one about every sixth offer. Its region is
   one of the existing `CareerRegion` names, the nearest on the map; its nation is the atlas polygon it stands in, a

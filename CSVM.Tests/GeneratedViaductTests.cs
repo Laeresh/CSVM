@@ -43,17 +43,17 @@ public class GeneratedViaductTests
         Assert.Equal(40, carried);
     }
 
-    // Whether both abutments of the viaduct stand off the river's water.
-    private static bool Carries(GeneratedWorld.Grid g, GeneratedRail.Span s) =>
-        new[] { s.Start, s.End }.All(e => g.Lines!.NearestOn(g.Lines.River!, e.X, e.Z) is not { } r || r.Distance > 0.5f * r.Point.Width);
-
-    private static string Check(GeneratedWorld.Grid g)
+    /// <summary>The rules over each built viaduct <paramref name="which"/> takes, every one on the grid by default. Over dry
+    /// ground there are no water rules. A span ending on the border block's mirror has no abutment there. Its whole bays
+    /// run on to the mirror, where its image carries the deck on.</summary>
+    internal static string Check(GeneratedWorld.Grid g, Func<GeneratedRail.Span, bool>? which = null)
     {
         var lines = g.Lines!;
         var rail = lines.Rail!;
-        var river = lines.River!;
-        var forest = ForestCover.Of(g)!;
-        var built = rail.Viaducts.Where(s => s.Pieces != null).ToList();
+        var river = lines.River;
+        var forest = ForestCover.Of(g);
+        float lineEnd = rail.Line.Points[^1].Along;
+        var built = rail.Viaducts.Where(s => s.Pieces != null && s.From >= 0f && s.To <= lineEnd && (which?.Invoke(s) ?? true)).ToList();
         var tris = GeneratedTrack.Build(g).Values.SelectMany(piece => Enumerable.Range(0, piece.Indices.Count / 3)
             .Select(k => (A: piece.Vertices[piece.Indices[3 * k]].Position, B: piece.Vertices[piece.Indices[(3 * k) + 1]].Position, C: piece.Vertices[piece.Indices[(3 * k) + 2]].Position))).ToList();
         Assert.True(built.Count >= 1, $"seed {g.Seed}: no viaduct");
@@ -67,14 +67,18 @@ public class GeneratedViaductTests
             var dir = (new Vector2(s.End.X, s.End.Z) - start).Normalized();
             Vector2 On(float along) => start + (dir * along);
 
-            // Whole bays from abutment to abutment, the deck from wing wall end to wing wall end.
+            // Whole bays from abutment to abutment, the deck from wing wall end to wing wall end. An end on the mirror takes
+            // the bays on to within half a bay of it.
+            bool first = s.Abutted(true), last = s.Abutted(false);
+            Assert.True(first || last, $"{at}: no abutment");
             var abutments = pieces.Where(p => p.Model == "viaduct_abutment").Select(p => p.Along).OrderBy(a => a).ToArray();
-            Assert.Equal(2, abutments.Length);
-            Assert.Equal(SetPieceKit.AbutmentBack, abutments[0], 0.01f);
-            Assert.Equal(length - SetPieceKit.AbutmentBack, abutments[1], 0.01f);
-            int bays = (int)MathF.Round((abutments[1] - abutments[0]) / SetPieceKit.Pitch);
+            Assert.Equal((first ? 1 : 0) + (last ? 1 : 0), abutments.Length);
             var bayAt = pieces.Where(p => p.Model == "viaduct_bay").Select(p => p.Along).OrderBy(a => a).ToArray();
-            Assert.Equal(Enumerable.Range(0, bays).Select(j => abutments[0] + ((j + 0.5f) * SetPieceKit.Pitch)), bayAt, new Near(0.01f));
+            int bays = bayAt.Length;
+            float line0 = first ? SetPieceKit.AbutmentBack : bayAt[0] - (0.5f * SetPieceKit.Pitch);
+            Assert.Equal(Enumerable.Range(0, bays).Select(j => line0 + ((j + 0.5f) * SetPieceKit.Pitch)), bayAt, new Near(0.01f));
+            Assert.True(last ? MathF.Abs(line0 + (bays * SetPieceKit.Pitch) - (length - SetPieceKit.AbutmentBack)) < 0.01f : line0 + (bays * SetPieceKit.Pitch) >= length - (0.5f * SetPieceKit.Pitch) - 0.01f, $"{at}: the bays stop short of the deck's end");
+            Assert.True(first || line0 <= (0.5f * SetPieceKit.Pitch) + 0.01f, $"{at}: the bays start short of the mirror");
             Assert.Equal(datum, s.End.Y);
 
             // The line runs straight and level over it and meets its ends within the grade, so the deck has no step.
@@ -96,10 +100,15 @@ public class GeneratedViaductTests
             var feet = new List<string>();
             for (int k = 0; k <= bays; k++)
             {
-                float a = abutments[0] + (k * SetPieceKit.Pitch), ground = Ground(a);
-                float pier = k == 0 || k == bays ? SetPieceKit.AbutmentDepth - SetPieceKit.Spring
-                    : pieces.Where(p => p.Model.StartsWith("viaduct_pier_", StringComparison.Ordinal) && MathF.Abs(p.Along - a) < 0.1f)
-                        .Select(p => float.Parse(p.Model["viaduct_pier_".Length..], System.Globalization.CultureInfo.InvariantCulture)).DefaultIfEmpty(0f).Single();
+                float a = line0 + (k * SetPieceKit.Pitch), ground = Ground(a);
+                var piers = pieces.Where(p => p.Model.StartsWith("viaduct_pier_", StringComparison.Ordinal) && MathF.Abs(p.Along - a) < 0.1f).ToList();
+                // A pier line on the mirror or past it stands in the span it is mirrored from.
+                if (((k == 0 && !first) || (k == bays && !last)) && (piers.Count == 0 || a < -0.01f || a > length + 0.01f))
+                {
+                    continue;
+                }
+                float pier = (k == 0 && first) || (k == bays && last) ? SetPieceKit.AbutmentDepth - SetPieceKit.Spring
+                    : piers.Select(p => float.Parse(p.Model["viaduct_pier_".Length..], System.Globalization.CultureInfo.InvariantCulture)).DefaultIfEmpty(0f).Single();
                 float springing = datum - SetPieceKit.Spring;
                 Assert.True(ground >= springing - pier - 0.5f, $"{at}: pier line {k} floats {springing - pier - ground:0.0} m over the ground (formation {datum:0.0}, ground {ground:0.0})");
                 Assert.True(ground <= springing + SetPieceKit.MaxBury + 0.01f, $"{at}: pier line {k}'s arch feet buried {ground - springing:0.0} m");
@@ -112,7 +121,7 @@ public class GeneratedViaductTests
                 for (float across = -12f; across <= 12f; across += 6f)
                 {
                     var q = On(a) + (new Vector2(-dir.Y, dir.X) * across);
-                    Assert.True(forest.DensityAt(q.X, q.Y) == 0f, $"{at}: forest at {a:0} m, {across:0} m across");
+                    Assert.True(forest == null || forest.DensityAt(q.X, q.Y) == 0f, $"{at}: forest at {a:0} m, {across:0} m across");
                     Assert.True(g.PlotAt(q.X, q.Y) == null, $"{at}: a plot at {a:0} m, {across:0} m across");
                 }
             }
@@ -128,15 +137,25 @@ public class GeneratedViaductTests
             // No track in the air. From the abutment's back to 150 m out, the drawn track or earth lies within 0.3 m of the formation.
             // It is read over the middle every 4 m.
             var near = tris.Where(t => new[] { t.A, t.B, t.C }.Any(v => (new Vector2(v.X, v.Z) - On(0.5f * length)).Length() < length + 400f)).ToList();
-            foreach (var (deckEnd, inward) in new[] { (s.From, 1f), (s.To, -1f) })
+            foreach (var (deckEnd, inward) in new[] { (s.From, 1f), (s.To, -1f) }.Where(e => s.Abutted(e.Item2 > 0f)))
             {
                 for (float e = AbutmentBody; e >= -150f; e -= 4f)
                 {
                     float a = deckEnd + (inward * e);
+                    if (rail.Tunnels.Any(t => t.Pieces != null && a > t.From && a < t.To))
+                    {
+                        continue; // a bore beside the span draws no ground under its track
+                    }
                     var p = GeneratedLines.At(rail.Line, a);
                     float drawn = Drawn(near, p.At);
                     Assert.True(drawn >= p.Water - 0.3f, $"{at}: the track at {a:0} m ({e:0} m into the span) stands {p.Water - drawn:0.0} m over what is drawn under it");
                 }
+            }
+
+            if (river == null)
+            {
+                report.Add($"seed {g.Seed}: ({s.Start.X:0},{s.Start.Y:0},{s.Start.Z:0}) to ({s.End.X:0},{s.End.Z:0}), {length:0} m, {bays} bays, {abutments.Length} abutments, formation {datum - s.Water:0.0} m over the lowest ground, feet over the springing {string.Join(" ", feet)}");
+                continue;
             }
 
             // No earth over the river. Each drawn point under the formation near the deck lies under the level of any river water there.
@@ -185,6 +204,10 @@ public class GeneratedViaductTests
         }
         return string.Join("\n", report);
     }
+
+    // Whether both abutments of the viaduct stand off the river's water.
+    private static bool Carries(GeneratedWorld.Grid g, GeneratedRail.Span s) =>
+        new[] { s.Start, s.End }.All(e => g.Lines!.NearestOn(g.Lines.River!, e.X, e.Z) is not { } r || r.Distance > 0.5f * r.Point.Width);
 
     // The highest drawn triangle over a world point, or minus infinity where none is.
     private static float Drawn(List<(Vector3 A, Vector3 B, Vector3 C)> tris, Vector2 p)

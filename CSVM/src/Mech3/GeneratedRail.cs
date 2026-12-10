@@ -83,6 +83,17 @@ public sealed class GeneratedRail
     // short pier. There an arch reads as a bridge, not as an arcade standing on the ground.
     private const float ViaductDeep = 25f;
 
+    // Metres a point of an open route's viaduct span may stand off the chord between its ends. The kit's deck is straight.
+    // A bent span is relaid on a chord this many metres longer at each end, at most this many times.
+    private const float StraightOff = 0.05f, RelayMargin = 64f;
+    private const int RelaysMost = 3;
+
+    // Metres either side of a bent span over which a nudge onto its chord eases out.
+    private const float RelayEase = 400f;
+
+    // Metres an open route's viaduct end fill may lift the drawn ground at an abutment's pier line, over the quads it shares with it.
+    private const float FillLiftsGround = 10f;
+
     // The most metres of viaduct and tunnel an open route may need. Land that asks more, or a viaduct deeper than the kit's piers reach, lays no rail.
     private const float OpenSpansMost = 1200f;
 
@@ -129,6 +140,9 @@ public sealed class GeneratedRail
     // Metres a portal's cutting floor lies under the formation: just under the bore's floor, so the two never fight.
     private const float PortalFloor = 0.05f;
 
+    // Metres the drawn ground may stand over the formation's middle and edges along an unbuilt tunnel laid as plain track.
+    private const float FlatOver = 0.01f;
+
     // The hill raised over the bore behind a portal, metres over the formation, and how far in it reaches.
     private const float HillRise = 28f, HillReach = 160f;
 
@@ -169,8 +183,9 @@ public sealed class GeneratedRail
     /// <summary>Where the line crosses the river, a viaduct's place, left unbuilt.</summary>
     public IReadOnlyList<Span> Viaducts => _viaducts;
 
-    /// <summary>Where the line runs deeper than the tunnel depth under the ground, a tunnel's place. Beside a river it is
-    /// built where the ground covers the bore, its ends the portals' faces; elsewhere it is left unbuilt.</summary>
+    /// <summary>Where the line runs deeper than the tunnel depth under the ground, a tunnel's place. It is built where the
+    /// ground covers the bore, a narrow or short hill by a short bore, its ends the portals' faces. On the open route a
+    /// stretch no bore takes is plain track. Beside a river so is one whose hill the cut has taken.</summary>
     public IReadOnlyList<Span> Tunnels => _tunnels;
 
     /// <summary>Each creek crossing's bridge.</summary>
@@ -326,8 +341,10 @@ public sealed class GeneratedRail
             // The cutting's floor stands at the bore's own floor, so the track bed meets both at the ballast's toe.
             float cut = y - PortalFloor - (_t.RailGrade * Math.Max(0f, -s)) + (CutSlope * Math.Max(Math.Max(0f, c - wide), Math.Max(s - FaceClear, -s - CutReach)));
             // Behind the step the hill stands at its full rise over the bore at once. GeneratedWorld cuts the ground at the step.
+            // A short bore's two hills meet at full rise at its middle. The 64 m ground between its cut portals sags under the crown.
             bool behind = s >= StepBehind;
-            float hill = behind ? floor + Math.Min(HillRise, CutSlope * (reach - s)) - (CutSlope * Math.Max(0f, c - HeadwallHalf)) : float.MinValue;
+            float rise = reach < HillReach && s <= reach ? HillRise : Math.Min(HillRise, CutSlope * (reach - s));
+            float hill = behind ? floor + rise - (CutSlope * Math.Max(0f, c - HeadwallHalf)) : float.MinValue;
             bool onFloor = s > -CutReach && !behind && c < wide;
             if (onFloor && Nearest(x, z, wide + 8f) is { } n)
             {
@@ -335,6 +352,12 @@ public sealed class GeneratedRail
                 cut = n.Point.Water - PortalFloor;
             }
             plain = Math.Max(onFloor ? cut : Math.Min(plain, cut), hill);
+            // Past the floor's open end the cutting's end wall rises over the bed where a 64 m quad leans on the hill. That
+            // reaches a quad's diagonal past the floor's end.
+            if (!behind && !onFloor && s > -CutReach - (GeneratedWorld.MeshMetres * 1.5f) && plain > y - (_t.RailGrade * Math.Max(0f, -s)) - PortalFloor && Nearest(x, z, HalfWidth + Shoulder) is { } m)
+            {
+                plain = Math.Min(plain, m.Point.Water - PortalFloor);
+            }
         }
         return plain;
     }
@@ -396,7 +419,8 @@ public sealed class GeneratedRail
 
     /// <summary>Lays a rail across open country with no river (<see cref="RailRoute"/>) and grades the solved heights
     /// <paramref name="h"/> to its formation. A wash it crosses is bridged, a fill deeper than a viaduct's springing is a
-    /// viaduct's span. Null where every route is barred or needs more than OpenSpansMost of viaduct and tunnel.</summary>
+    /// viaduct's span, straight and level. Null where every route is barred, needs more than OpenSpansMost of viaduct and tunnel, or
+    /// curves over a span its relays cannot straighten.</summary>
     internal static GeneratedRail? LayOpen(GeneratedWorld.Grid grid, GeneratedLines lines, BiomeProfile.LineTune tune, float[] h)
     {
         // The routes in RailRoute's order, the first one that plans. A failed plan grades nothing.
@@ -774,11 +798,9 @@ public sealed class GeneratedRail
         {
             creekCrossings.AddRange(GeneratedLines.Crossings(Line, creek).Where(c => c.AlongA < _inside.From || c.AlongA > _inside.To).Select(c => (creek, c.AlongA, c.AlongB)));
         }
-        for (int k = 0; k < _tunnels.Count; k++)
-        {
-            _tunnels[k] = Tunnel(_tunnels[k], h) ?? _tunnels[k];
-        }
+        BuildTunnels(h);
         Grade(h);
+        PlainTrack(h);
         foreach (var (creek, along, creekAlong) in creekCrossings.Where(c => !Unbuilt(c.Along)))
         {
             AddBridge(creek, along, creekAlong);
@@ -1024,8 +1046,8 @@ public sealed class GeneratedRail
     }
 
     // The open route's line from its planned points. It is graded over its washes on bridges, levelled at its sidings and
-    // carried over deep ground on a viaduct. Its tunnels, earthwork and sidings follow as the river's line has them.
-    private bool PlanOpen(List<Vector2> p, float[] h)
+    // carried over deep ground on a viaduct. Its tunnels are built, and its earthwork and sidings follow, as the river line's are.
+    private bool PlanOpen(List<Vector2> p, float[] h, int relays = 0)
     {
         int count = p.Count;
         var alongs = new float[count];
@@ -1068,16 +1090,29 @@ public sealed class GeneratedRail
         Limit(y, alongs, _t.RailGrade);
 
         // A run standing more than a viaduct's depth over the ground, ViaductDeep at its deepest and two bays long, is a
-        // viaduct's span. Its grade runs straight from end to end, as the kit's bays need.
+        // viaduct's span. The kit's deck is straight: a span the line curves over is relaid on its chord and planned again.
         var spans = Runs(count, k => y[k] - g[k] > RailRoute.SpanDepth)
             .Where(r => alongs[r.To] - alongs[r.From] >= (2f * SetPieceKit.Pitch) + (2f * SetPieceKit.AbutmentBack)
                 && Enumerable.Range(r.From, r.To - r.From + 1).Max(k => y[k] - g[k]) >= ViaductDeep).ToList();
+        var bent = spans.Where(r => Enumerable.Range(r.From, r.To - r.From + 1).Any(k => MathF.Abs((p[k] - p[r.From]).Cross((p[r.To] - p[r.From]).Normalized())) > StraightOff)).ToList();
+        if (bent.Count > 0)
+        {
+            // A course whose span no relay straightens lays no rail, as one deeper than the piers reach does.
+            return relays < RelaysMost && Relaid(p, bent, h) is { } relaid && PlanOpen(relaid, h, relays + 1);
+        }
+        // Level, as the kit's bays are, at the mean height; a span on a mirror or overlapping a level reach at its level. Its height
+        // keeps within the grade of every other level reach, a span levelled before it included, so each stays level.
         foreach (var (ks, ke) in spans)
         {
-            for (int k = ks + 1; k < ke; k++)
+            float at = ks == 0 ? y[0] : ke == count - 1 ? y[^1] : level.Where(r => r.From <= ke && r.To >= ks).Select(r => y[r.From])
+                .DefaultIfEmpty(Enumerable.Range(ks, ke - ks + 1).Average(m => y[m])).First();
+            foreach (var (from, to) in level.Where(r => r.To < ks || r.From > ke))
             {
-                y[k] = Mathf.Lerp(y[ks], y[ke], (alongs[k] - alongs[ks]) / (alongs[ke] - alongs[ks]));
+                float gap = to < ks ? alongs[ks] - alongs[to] : alongs[from] - alongs[ke], held = y[from];
+                at = Math.Min(Math.Max(at, held - (_t.RailGrade * gap)), held + (_t.RailGrade * gap));
             }
+            Level(y, alongs, ks, ke, at);
+            level.Add((ks, ke));
         }
         for (int k = 0; k < count; k++)
         {
@@ -1099,6 +1134,15 @@ public sealed class GeneratedRail
         {
             return false;
         }
+        // Each span is built over its dry ground.
+        for (int k = 0; k < spans.Count; k++)
+        {
+            var (ks, ke) = spans[k];
+            _viaducts[k] = Viaduct(ks, ke, _viaducts[k].Water, _viaducts[k].Width, h, ks == 0 ? -1 : ke == count - 1 ? 1 : 0, true);
+        }
+        // A span by a mirror whose bays there would bury their feet is carried on an embankment instead.
+        _viaducts.RemoveAll(v => !v.Pieces!.Any(q => q.Model == "viaduct_bay"));
+        BuildTunnels(h);
         foreach (var (ks, ke) in washes.Where(r => !Unbuilt(alongs[r.From]) && !Unbuilt(alongs[r.To])))
         {
             AddWashBridge(alongs[ks], alongs[ke]);
@@ -1106,6 +1150,7 @@ public sealed class GeneratedRail
         Grade(h);
         LaySidings();
         AddImages();
+        FitPiers(h);
         return true;
     }
 
@@ -1156,11 +1201,11 @@ public sealed class GeneratedRail
         return reaches;
     }
 
-    // Sets points k to km to their mean height. The rest is held within the grade's cone of that level reach, which keeps
+    // Sets points k to km to their mean height, or to `at`. The rest is held within the grade's cone of that level reach, which keeps
     // the line within the grade throughout.
-    private void Level(float[] y, float[] alongs, int k, int km)
+    private void Level(float[] y, float[] alongs, int k, int km, float? at = null)
     {
-        float level = Enumerable.Range(k, km - k + 1).Average(m => y[m]);
+        float level = at ?? Enumerable.Range(k, km - k + 1).Average(m => y[m]);
         for (int m = 0; m < y.Length; m++)
         {
             float off = _t.RailGrade * (m < k ? alongs[k] - alongs[m] : m > km ? alongs[m] - alongs[km] : 0f);
@@ -1504,29 +1549,208 @@ public sealed class GeneratedRail
     }
 
     // The built viaduct on the straight, level run from point ks to ke over the ground `h`. The span is trimmed to the kit's
-    // deck between its wing walls' ends. There the drawn track meets the deck's own track at the formation.
-    private Span Viaduct(int ks, int ke, float water, float width, float[] h)
+    // deck between its wing walls' ends. There the drawn track meets the deck's own track at the formation. A run whose end
+    // `mirror` lies on a mirror (-1 its first, 1 its last) goes on as its own image there. The kit lays the whole run.
+    // The span keeps this side's pieces, its end on the mirror, and the image stands the rest. `drawn` reads the drawn ground.
+    private Span Viaduct(int ks, int ke, float water, float width, float[] h, int mirror = 0, bool drawn = false)
     {
         var (a, b) = (_points[ks], _points[ke]);
-        float length = b.Along - a.Along, datum = a.Water;
-        var depth = Enumerable.Range(0, 41).Select(i => a.At.Lerp(b.At, i / 40f)).Select(q => datum - _lines.Ground(h, q.X, q.Y)).ToArray();
+        float run = b.Along - a.Along, datum = a.Water, length = mirror == 0 ? run : 2f * run, offset = mirror < 0 ? run : 0f;
+        float Run(float f) => mirror < 0 ? MathF.Abs((2f * f) - 1f) : mirror > 0 ? 1f - MathF.Abs(1f - (2f * f)) : f;
+        // Over dry ground the kit reads the drawn ground every 4 m, raised by what the end fills will lift it. So no end
+        // bay's arch feet stand buried in a rise. FitPiers stands the piers on the graded ground.
+        int n = drawn ? (int)(length / 4f) : 40;
+        var depth = Enumerable.Range(0, n + 1).Select(i => a.At.Lerp(b.At, Run((float)i / n)))
+            .Select(q => drawn ? datum - Mirrored(h, q) - FillLiftsGround : datum - _lines.Ground(h, q.X, q.Y)).ToArray();
         var pieces = SetPieceKit.Viaduct(length, depth, datum - water);
-        float from = pieces[0].Along - SetPieceKit.AbutmentBack, to = pieces[1].Along + SetPieceKit.AbutmentBack;
+        float from = mirror < 0 ? run : pieces[0].Along - SetPieceKit.AbutmentBack, to = mirror > 0 ? run : pieces[1].Along + SetPieceKit.AbutmentBack;
+        if (mirror != 0 && pieces.Take(2).All(p => p.Along > from - 0.01f && p.Along < to + 0.01f))
+        {
+            // The kit dropped the bays by the mirror, so an embankment runs up to the rest: it is carried on the bank too.
+            pieces.Clear();
+        }
         var dir = (b.At - a.At).Normalized();
-        var (start, end) = (a.At + (dir * from), a.At + (dir * to));
-        return new Span(a.Along + from, a.Along + to, new Vector3(start.X, datum, start.Y), new Vector3(end.X, datum, end.Y), Heading(dir), Heading(dir), water, width,
-            pieces.Select(p => p with { Along = p.Along - from }).ToList());
+        var (start, end) = (a.At + (dir * (from - offset)), a.At + (dir * (to - offset)));
+        return new Span(a.Along + from - offset, a.Along + to - offset, new Vector3(start.X, datum, start.Y), new Vector3(end.X, datum, end.Y), Heading(dir), Heading(dir), water, width,
+            pieces.Where(p => float.IsNaN(p.Y) || (p.Along > from - 0.01f && p.Along < to + 0.01f)).Select(p => p with { Along = p.Along - from }).ToList());
     }
 
-    // The built tunnel in the stretch `s`. It takes the longest run whose drawn ground keeps the bore's cover over its middle
-    // and walls. That run is trimmed to whole lining segments about its middle; null where it holds fewer than two.
-    private Span? Tunnel(Span s, float[] h)
+    // The drawn ground at `q`, or in the border block its image's across the mirror where that is higher. The image stands
+    // the same pieces on the border's own ground, which is not the inner ground mirrored.
+    private float Mirrored(float[] h, Vector2 q)
+    {
+        float ground = Drawn(h, q), inner = _grid.HalfExtent - _grid.BorderMetres;
+        foreach (var e in new[] { _points[0].At, _points[^1].At })
+        {
+            var o = e - _grid.Centre;
+            bool alongX = MathF.Abs(o.X) >= MathF.Abs(o.Y);
+            float across = alongX ? q.X - _grid.Centre.X : q.Y - _grid.Centre.Y, side = alongX ? o.X : o.Y;
+            if (MathF.Abs(across) >= inner && MathF.Sign(across) == MathF.Sign(side))
+            {
+                ground = Math.Max(ground, Drawn(h, alongX ? new Vector2((2f * e.X) - q.X, q.Y) : new Vector2(q.X, (2f * e.Y) - q.Y)));
+            }
+        }
+        return ground;
+    }
+
+    // The line `p` with each bent run relaid straight on a chord RelayMargin past its ends. Arcs a tenth over the radius
+    // limit meet it from the line before and after, kept off barred ground. A run near a mirror takes the straight lead
+    // there on back over it instead. Null where no arc fits.
+    private List<Vector2>? Relaid(List<Vector2> p, List<(int From, int To)> runs, float[] h)
+    {
+        int margin = (int)(RelayMargin / Step);
+        float radius = 1.1f * _t.RailRadius;
+        bool Keep(Vector2 q) => !RailRoute.Barring(_grid, _lines, h, q);
+        float Between(List<Vector2> q, int from, int to) => Enumerable.Range(from, to - from).Sum(k => q[k].DistanceTo(q[k + 1]));
+        var q = p.ToList();
+        // The last run first, so the earlier runs' points keep their places.
+        foreach (var (ks, ke) in runs.OrderByDescending(r => r.From))
+        {
+            int ka = ks - margin, kb = ke + margin, n = q.Count;
+            bool head = ka < 8, tail = kb > n - 9;
+            if (head && tail)
+            {
+                return null;
+            }
+            var (a, b) = (q[Math.Max(ka, 0)], q[Math.Min(kb, n - 1)]);
+            var d = (b - a).Normalized();
+            if (!head && !tail && Nudged(q, ka, kb, radius, Keep) is { } nudged)
+            {
+                q = nudged;
+                continue;
+            }
+            if (head)
+            {
+                (a, d) = (q[0], Direction(q, 0));
+                b = a + (d * Between(q, 0, kb));
+            }
+            else if (tail)
+            {
+                (b, d) = (q[^1], Direction(q, n - 1));
+                a = b - (d * Between(q, ka, n - 1));
+            }
+            List<Vector2>? first = head ? new List<Vector2> { a } : null, last = tail ? new List<Vector2> { b } : null;
+            int i1 = head ? 0 : -1, i2 = tail ? n - 1 : -1;
+            for (int r = 6; r <= 60 && first == null && ka - r >= 4; r += 4)
+            {
+                (first, i1) = (Path(q[ka - r], Direction(q, ka - r), a, d, radius, Keep), ka - r);
+            }
+            for (int r = 6; r <= 60 && first != null && last == null && kb + r < n - 4; r += 4)
+            {
+                (last, i2) = (Path(b, d, q[kb + r], Direction(q, kb + r), radius, Keep), kb + r);
+            }
+            if (first == null || last == null)
+            {
+                return null;
+            }
+            int steps = Math.Max(1, (int)MathF.Round(a.DistanceTo(b) / Step));
+            var chord = Enumerable.Range(1, steps - 1).Select(k => a.Lerp(b, (float)k / steps));
+            q = q.Take(i1).Concat(first).Concat(chord).Concat(last).Concat(q.Skip(i2 + 1)).ToList();
+        }
+        return q;
+    }
+
+    // The line `q` with points ka to kb moved square onto their chord. The move eases out over RelayEase either side, so
+    // a gentle bend moves least. Null where a curve comes under `radius` or a point onto barred ground.
+    private List<Vector2>? Nudged(List<Vector2> q, int ka, int kb, float radius, Func<Vector2, bool> keep)
+    {
+        int ease = (int)(RelayEase / Step), from = ka - ease, to = kb + ease;
+        if (from < 8 || to > q.Count - 9)
+        {
+            return null;
+        }
+        var (a, d) = (q[ka], (q[kb] - q[ka]).Normalized());
+        var side = new Vector2(-d.Y, d.X);
+        var moved = q.ToList();
+        for (int k = from; k <= to; k++)
+        {
+            float w = k < ka ? Mathf.SmoothStep(0f, 1f, (float)(k - from) / ease) : k > kb ? Mathf.SmoothStep(0f, 1f, (float)(to - k) / ease) : 1f;
+            moved[k] = q[k] - (side * (q[k] - a).Dot(side) * w);
+        }
+        bool holds = Enumerable.Range(from - 4, to - from + 9).All(k => keep(moved[k]) && Radius(moved[k - 4], moved[k], moved[k + 4]) >= radius);
+        return holds ? moved : null;
+    }
+
+    // Each built viaduct's piers on the drawn ground `h`. The kit fits them to the ungraded ground its samples read. An
+    // image stands on its own side of the mirror. A pier line whose foot would float takes the pier its ground needs.
+    private void FitPiers(float[] h)
+    {
+        for (int k = 0; k < _viaducts.Count; k++)
+        {
+            var s = _viaducts[k];
+            if (s.Pieces == null)
+            {
+                continue;
+            }
+            var start = new Vector2(s.Start.X, s.Start.Z);
+            var dir = (new Vector2(s.End.X, s.End.Z) - start).Normalized();
+            float length = s.To - s.From, springing = s.Start.Y - SetPieceKit.Spring;
+            var pieces = s.Pieces.ToList();
+            var abutments = pieces.Where(p => p.Model == "viaduct_abutment").Select(p => p.Along).ToList();
+            var lines = pieces.Where(p => p.Model == "viaduct_bay").SelectMany(p => new[] { p.Along - (0.5f * SetPieceKit.Pitch), p.Along + (0.5f * SetPieceKit.Pitch) })
+                .Where(a => a > -0.01f && a < length + 0.01f && abutments.All(b => MathF.Abs(b - a) > 0.1f)).DistinctBy(a => MathF.Round(a)).ToList();
+            foreach (float a in lines)
+            {
+                var foot = start + (dir * a);
+                float need = springing - Drawn(h, foot);
+                int at = pieces.FindIndex(p => p.Model.StartsWith("viaduct_pier_", StringComparison.Ordinal) && MathF.Abs(p.Along - a) < 0.1f);
+                // A pier line on the mirror stands in the span it is mirrored from; its image gains none.
+                bool mirror = a < 0.01f || a > length - 0.01f;
+                if (need > (at < 0 ? 0f : -SetPieceKit.Spring - pieces[at].Y) && !(mirror && at < 0))
+                {
+                    var pier = SetPieceKit.Pier(at < 0 ? a : pieces[at].Along, need);
+                    if (at < 0)
+                    {
+                        pieces.Add(pier);
+                    }
+                    else
+                    {
+                        pieces[at] = pier;
+                    }
+                }
+            }
+            _viaducts[k] = s with { Pieces = pieces };
+        }
+    }
+
+    // Builds each tunnel stretch a bore can take. A hill too narrow to cover the walls or too short for two linings takes a
+    // short bore. It needs cover over the middle alone and one lining. PortalGround's hills close the ground over its walls. On the
+    // open route a stretch no bore takes is dropped, and Grade cuts it as plain track; the river's line keeps it for PlainTrack.
+    private void BuildTunnels(float[] h)
+    {
+        float inner = _grid.HalfExtent - _grid.BorderMetres;
+        for (int k = _tunnels.Count - 1; k >= 0; k--)
+        {
+            // No short bore in the border block: its folded ground leaves the narrow hill open over the bore at the mirror.
+            var s = _tunnels[k];
+            bool inside = _points.Where(q => q.Along >= s.From && q.Along <= s.To)
+                .All(q => Math.Max(MathF.Abs(q.At.X - _grid.Centre.X), MathF.Abs(q.At.Y - _grid.Centre.Y)) < inner);
+            if ((Tunnel(s, h, true, 2) ?? (inside ? Tunnel(s, h, false, 1) : null)) is { } built)
+            {
+                _tunnels[k] = built;
+            }
+            else if (_t.RailRoute == BiomeProfile.LineTune.OpenRoute)
+            {
+                _tunnels.RemoveAt(k);
+            }
+        }
+    }
+
+    // After the grade, an unbuilt tunnel whose drawn ground lies under the formation throughout is laid as plain track. The
+    // cut has taken its short hill, so this moves no ground.
+    private void PlainTrack(float[] h) =>
+        _tunnels.RemoveAll(s => s.Pieces == null && _points.Where(q => q.Along >= s.From && q.Along <= s.To)
+            .All(q => new[] { -HalfWidth, 0f, HalfWidth }.All(o => Drawn(h, q.At + (new Vector2(-q.Direction.Y, q.Direction.X) * o)) - q.Water <= FlatOver)));
+
+    // The built tunnel in the stretch `s`. It takes the longest run whose drawn ground keeps the bore's cover over its middle,
+    // and over its walls where `walls`. That run is trimmed to whole lining segments about its middle; null under `least`.
+    private Span? Tunnel(Span s, float[] h, bool walls, int least)
     {
         var at = _points.Where(q => q.Along >= s.From && q.Along <= s.To).ToList();
         var covered = Runs(at.Count, k =>
         {
             var side = new Vector2(-at[k].Direction.Y, at[k].Direction.X) * (Bore.HalfWidth + Lining);
-            return new[] { at[k].At - side, at[k].At, at[k].At + side }.All(q => Drawn(h, q) - at[k].Water >= Cover);
+            return (walls ? new[] { at[k].At - side, at[k].At, at[k].At + side } : new[] { at[k].At }).All(q => Drawn(h, q) - at[k].Water >= Cover);
         });
         if (covered.Count == 0)
         {
@@ -1535,7 +1759,7 @@ public sealed class GeneratedRail
         var (ks, ke) = covered.MaxBy(r => r.To - r.From);
         float run = at[ke].Along - at[ks].Along;
         int segments = (int)((run - (2f * SetPieceKit.PortalDepth)) / SetPieceKit.Segment);
-        if (segments < 2)
+        if (segments < least)
         {
             return null;
         }
@@ -1600,20 +1824,28 @@ public sealed class GeneratedRail
         return false;
     }
 
-    // A built viaduct's image between `from` and `to` along the mirrored line: its pieces run back from its far end, turned about.
+    // A built span's image between `from` and `to` along the mirrored line: its pieces run back from its far end, turned about.
+    // A viaduct's image cut off at the grid's edge keeps its place on the straight past it and only the pieces on the grid. A
+    // viaduct piece on the mirror stands once, in the span it is mirrored from.
     private Span ImageOf(Span s, float from, float to)
     {
+        float end = Line.Points[^1].Along, length = to - from;
+        bool viaduct = s.Pieces!.Any(p => p.Model.StartsWith("viaduct", StringComparison.Ordinal));
         var (a, b) = (GeneratedLines.At(Line, from), GeneratedLines.At(Line, to));
-        float heading = Heading((b.At - a.At).Normalized()), length = to - from;
+        var dir = (b.At - a.At).Normalized();
+        var (start, finish) = viaduct ? (a.At - (dir * Math.Max(-from, 0f)), b.At + (dir * Math.Max(to - end, 0f))) : (a.At, b.At);
+        float heading = Heading(dir);
         return s with
         {
             From = from,
             To = to,
-            Start = new Vector3(a.At.X, s.Start.Y, a.At.Y),
-            End = new Vector3(b.At.X, s.Start.Y, b.At.Y),
+            Start = new Vector3(start.X, s.Start.Y, start.Y),
+            End = new Vector3(finish.X, s.Start.Y, finish.Y),
             StartHeading = heading,
             EndHeading = heading,
-            Pieces = s.Pieces!.Select(p => p with { Along = length - p.Along, Heading = p.Heading + 180f }).ToList(),
+            Pieces = s.Pieces!.Where(p => !viaduct || (MathF.Abs(p.Along) > 0.01f && MathF.Abs(p.Along - length) > 0.01f
+                    && from + length - p.Along >= 0f && from + length - p.Along <= end))
+                .Select(p => p with { Along = length - p.Along, Heading = p.Heading + 180f }).ToList(),
         };
     }
 
@@ -1647,7 +1879,9 @@ public sealed class GeneratedRail
         float keep = 1f;
         foreach (var s in _viaducts)
         {
-            float beyond = Math.Max(s.From - along, along - s.To);
+            // A built span's end on a mirror has no abutment: its image carries the deck on.
+            float beyond = s.Pieces == null ? Math.Max(s.From - along, along - s.To)
+                : Math.Max(s.Abutted(true) ? s.From - along : float.MinValue, s.Abutted(false) ? along - s.To : float.MinValue);
             keep *= s.Pieces != null ? Mathf.SmoothStep(-16f, 16f, beyond) : Mathf.SmoothStep(0f, 32f, beyond);
         }
         // A built tunnel's cut stops at its faces; PortalGround shapes the ground at each face.
@@ -1825,7 +2059,16 @@ public sealed class GeneratedRail
     /// its start along the straight to its end, the formation their datum. A built tunnel's run along the line, each on
     /// the formation where it stands. An unbuilt span has none.</summary>
     public readonly record struct Span(float From, float To, Vector3 Start, Vector3 End, float StartHeading, float EndHeading, float Water, float Width,
-        IReadOnlyList<SetPieceKit.Piece>? Pieces = null);
+        IReadOnlyList<SetPieceKit.Piece>? Pieces = null)
+    {
+        /// <summary>Whether a built viaduct's start, else its end, stands on an abutment. An end on the border block's mirror has
+        /// none: the deck goes on as its image.</summary>
+        public bool Abutted(bool start)
+        {
+            float at = start ? SetPieceKit.AbutmentBack : To - From - SetPieceKit.AbutmentBack;
+            return Pieces != null && Pieces.Any(p => p.Model == "viaduct_abutment" && MathF.Abs(p.Along - at) < 0.01f);
+        }
+    }
 
     /// <summary>A creek bridge: the creek's line id, metres along the rail from and to, and its count of equal spans.</summary>
     public readonly record struct Bridge(int Creek, float From, float To, int Spans);

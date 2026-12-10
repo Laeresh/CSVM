@@ -18,11 +18,14 @@ public sealed partial class GeneratedTrack : Node3D
     /// <summary>Metres between telegraph poles, which stand at odd multiples of half this along the line.</summary>
     internal const float PoleSpacing = 45f;
 
+    /// <summary>The ballast crest's height over the formation, where a car's wheels stand.</summary>
+    internal const float CrestHeight = 0.35f;
+
     // The track picture's metres across (its u) and along (one repeat of four ties); rail_textures.py draws them.
     private const float TextureAcross = 8f, TextureAlong = 2.2f;
 
-    // The ballast crest's half width and height over the formation, and its toe's half width.
-    private const float Crest = 1.9f, CrestHeight = 0.35f, Toe = 2.9f;
+    // The ballast crest's half width over the formation, and its toe's half width.
+    private const float Crest = 1.9f, Toe = 2.9f;
 
     // Metres from the middle to each rail's head (half the 1.435 m gauge and half a head).
     private const float RailOffset = 0.7525f;
@@ -252,7 +255,7 @@ public sealed partial class GeneratedTrack : Node3D
             var mid = Frame(rail, 0.5f * (s.From + s.To)).At;
             float water = grid.Lines!.River is { } river && grid.Lines.NearestOn(river, mid.X, mid.Y) is { } w ? w.Point.Water : float.MinValue;
             bool Shows(int[] q) => q.Any(c => pool[c].Position.Y > Math.Max(water, grid.HeightAt(pool[c].Position.X, pool[c].Position.Z)));
-            foreach (var (deckEnd, inward) in new[] { (s.From, 1f), (s.To, -1f) })
+            foreach (var (deckEnd, inward) in new[] { (s.From, 1f), (s.To, -1f) }.Where(e => s.Abutted(e.Item2 > 0f)))
             {
                 int[]? last = null;
                 var rows = ConeRows.Concat(Enumerable.Range(1, ConeSteps).Select(k => SetPieceKit.AbutmentBack + (k * ConeStep)))
