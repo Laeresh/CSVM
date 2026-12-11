@@ -27,22 +27,6 @@ public class GeneratedViaductTests
     [Fact]
     [Trait("Tier", "Quick")]
     public void TheViaductHolds() => _out.WriteLine(Check(ParallelRidgesTests.SeedOne.Value));
-    /// <summary>Seeds 13 to 40 each bridge the river on a viaduct that holds the rules; <see cref="AppalachiaSweepTests"/>
-    /// holds seeds 1 to 12 on the worlds it solves. It reports the arch openings over the water and how far the abutments
-    /// stand off it.</summary>
-    [Fact]
-    [Trait("Tier", "Release")]
-    public void ViaductsHoldOverSeeds()
-    {
-        int carried = 0;
-        foreach (int seed in Enumerable.Range(13, 28))
-        {
-            var g = ParallelRidgesTests.Solve(seed);
-            _out.WriteLine(Check(g));
-            carried += g.Lines!.Rail!.Viaducts.Any(s => s.Pieces != null && Carries(g, s)) ? 1 : 0;
-        }
-        Assert.Equal(28, carried);
-    }
 
     /// <summary>The rules over each built viaduct <paramref name="which"/> takes, every one on the grid by default. Over dry
     /// ground there are no water rules. A span ending on the border block's mirror has no abutment there. Its whole bays

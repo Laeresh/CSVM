@@ -14,7 +14,7 @@ public static class TrainWorlds
     /// <summary>The world seeds the table covers, from 1.</summary>
     public const int Seeds = 30;
 
-    // The release tier's TrainWorldsSolvedTests solves every (biome, coast) row and prints this table fresh when it drifts.
+    // The release tier's railed-world sweeps solve every (biome, coast) row and print a row fresh when it drifts.
     private static readonly (string Biome, bool Coast, int[] Routed)[] Table =
     {
         ("appalachia", false, new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30 }),

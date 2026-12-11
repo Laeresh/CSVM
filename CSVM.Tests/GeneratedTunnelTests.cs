@@ -34,36 +34,14 @@ public class GeneratedTunnelTests
         _out.WriteLine(Check(g, ground));
     }
 
-    /// <summary>Seeds 1 to 40: about two in three build a tunnel, and every built one holds the rules. It reports each
-    /// one's length and the Balmoral's clearance in the bore.</summary>
-    [Fact]
-    [Trait("Tier", "Release")]
-    public void TunnelsHoldOverSeeds()
-    {
-        int built = 0, unbuilt = 0;
-        foreach (int seed in Enumerable.Range(1, 40))
-        {
-            var (g, ground) = Applied(seed);
-            var rail = g.Lines?.Rail;
-            if (rail == null)
-            {
-                continue;
-            }
-            built += rail.Tunnels.Any(s => s.Pieces != null) ? 1 : 0;
-            unbuilt += rail.Tunnels.Count(s => s.Pieces == null);
-            _out.WriteLine(Check(g, ground));
-        }
-        _out.WriteLine($"{built} of 40 seeds build a tunnel, {unbuilt} stretches left unbuilt");
-        Assert.InRange(built, 20, 34);
-    }
-
-    // A biome's world, appalachia unless named, applied over the hand-built one, with its new ground's triangles.
-    internal static (GeneratedWorld.Grid, List<Vector3[]>) Applied(int seed, string biome = "appalachia", bool coast = false)
+    // A biome's world, appalachia unless named, applied over the hand-built one, with its new ground's triangles. A
+    // `solved` grid of the same seed and biome is applied as it stands, so it is not solved again.
+    internal static (GeneratedWorld.Grid, List<Vector3[]>) Applied(int seed, string biome = "appalachia", bool coast = false, GeneratedWorld.Grid? solved = null)
     {
         var gz = GeneratedWorldTests.HandBuiltWorld(out _, out _, out _);
         int before = gz.Meshes.Count;
         var profile = biome == "appalachia" ? ParallelRidgesTests.Profile : BiomeProfile.Named(biome)!;
-        GeneratedWorld.Apply(gz, seed, SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, biome + ".json")), profile), coast: coast);
+        GeneratedWorld.Apply(gz, seed, SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, biome + ".json")), profile), coast: coast, solved: solved);
         var triangles = new List<Vector3[]>();
         foreach (var mesh in gz.Meshes.Skip(before))
         {

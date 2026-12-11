@@ -66,6 +66,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ A1 `-Quick` leaves out the release tier (#607)
 2. ☑ A2 One Appalachia sweep builds each seed's world once
 3. ☑ A3 The open-rail sweeps share their worlds
+4. ☑ A4 The railed-world sweeps share their worlds
 
 ### Wave B, engine suites
 
@@ -209,6 +210,33 @@ those of seeds 1 to 20; the coast pass stays its own 20 builds.
 
 **⚠ Traps.** `Solve(biome, seed)` and `Solve(biome, seed, coast)` may differ by default; check the
 non-coast overload builds the same world before sharing it.
+
+## A4 ☑ The railed-world sweeps share their worlds
+
+**Landed.** Two release tests solve each railed (biome, coast, seed) world once. `OpenRouteSweepTests`
+(`RailedWorldSweepTests.cs`) is A3's sweep of the Plains, the desert and its coast, seeds 1 to 60, plus each
+world's train route (`RailedWorlds.AssertRoute`, now on the coast too) and its `TrainWorlds` row.
+`AppalachiaSweepTests` takes seeds 1 to 60. Every seed is checked for no span unbuilt, the route, and the
+table row on seeds 1 to 30. Seeds 1 to 40 add the viaduct rules with both abutments off the river, and the
+tunnel rules with 20 to 34 built. A2's layer checks stay on seeds 1 to 12, with the seed-9 skip and the
+re-solve of seeds 1 and 2. The tunnel rules need the applied world, so `GeneratedWorld.Apply` takes the
+grid already solved (`solved`). Seeds run four at a time (`Parallel.ForEach`, one seed per hand-out), since
+a range split would cut the tunnel count unevenly (9, 10 and 4 built in 1 to 12, 13 to 26 and 27 to 40).
+Deleted: `TrainRouteTests.EveryRouteRunsBuiltTrackBetweenStops`,
+`TrainWorldsSolvedTests.TheTableListsEveryRoutedWorld`, `GeneratedViaductTests.ViaductsHoldOverSeeds`,
+`GeneratedOpenRailTests.NoSpanIsLeftUnbuilt`, `GeneratedOpenRailTests.TheOpenRouteHoldsOverManySeeds` (moved)
+and `GeneratedTunnelTests.TunnelsHoldOverSeeds`. No check lost.
+
+**Verified.** <pending orchestrator run>. The agent's run, the two classes side by side with nothing
+else running: `AppalachiaSweepTests` 193 s, `OpenRouteSweepTests` 110 s, both passing; 23 of 40 seeds
+build a tunnel. A route's shortest length raised tenfold turned both red, then green once restored.
+
+**Goal.** No railed world is solved twice across the release unit sweeps.
+
+**Evidence (confidence: traced).** Seven release tests solved the same worlds: about 608 world solves
+(TrainRoute 180, TrainWorlds 120, OpenRoute 180, NoSpan 48, Viaduct 28, Tunnel 40, Appalachia 12) of 240
+distinct ones, 2,172 s of test time under the battery. Now 240 solves, plus the other worlds A2's checks
+build (pinned, undammed, re-solved, the open route's bare worlds).
 
 # Wave B, engine suites
 
