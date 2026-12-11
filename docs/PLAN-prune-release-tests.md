@@ -72,7 +72,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☑ B11 One suite for the graphics option switches
 12. ☑ B12 Prune the vegetation, canopy, ground cover, city and cloud suites
 13. ☑ B13 Prune the bot stunt race suites
-14. ☐ B14 The train jobs share one suite
+14. ☑ B14 The train jobs share one suite
 15. ☐ B15 `career-worlds` stops being the slowest shard
 16. ☐ B16 The release windowed shard stops holding the other shards back
 
@@ -358,7 +358,29 @@ seen at once.
 
 **⚠ Traps.** <TODO: none known>
 
-## B14 ☐ The train jobs share one suite
+## B14 ☑ The train jobs share one suite
+
+**Landed.** `career-train` replaces `career-train-defence` and `career-train-attack`
+(`CareerSuites.cs`). The session build was the cost: each sortie's `loaded chapter C2 world` line
+read 16.7 to 17.9 s, and the two suites flew four sorties (a win and a loss per job), about 70 of
+their 87 s. A sortie ends once, so each ending needs a session of its own. The two flown losses
+are gone: each loss is the director's rule on the train's state, which
+`CareerTrainDefenceTests.ADeadLocomotive_LosesItUnpaid_AndSoDoesNoTrainAtAll` and
+`CareerTrainAttackTests.TheTrainArriving_LosesIt_AndSoDoesNoTrainAtAll` step, unpaid included. What
+the flown losses added beyond those was the HUD loss line, which a player sees at once, a dead
+locomotive stopping every car, which the attack's win still checks on the armed train, and a train
+reaching the end of its run, which the defence now checks after its win. The photographs for the
+user went, with the 96 steps flown only to frame them, and the suite left `headlessPhotos`. The
+escort's minute stays: its check is the escort flying after the moving locomotive, which a shorter
+span cannot tell from circling the start.
+
+**Verified.** `RunTests.ps1 -SkipUnits -SkipGoldens -Release -Suite career-train` passes 1 of 1
+suite, headless, in 46.6 s, against the two suites' 87 s in the last release log and 379 s in the
+old weights. The arrival check cut to 10 steps goes red ("the train runs on to arrive at 5362 m, the
+end of its run at 12297"). The `SuiteCatalog` unit tests pass, 11 of 11. Whether the suite makes a
+shader text headless that no windowed process compiles shows only in the full `-Release` run.
+
+**Original approach (kept for reference).**
 
 **Goal.** `career-train-attack` and `career-train-defence` run as one suite building Appalachia
 world 1 once.
