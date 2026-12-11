@@ -122,6 +122,26 @@ public sealed class CustomPlaneStore
             WriteInts(w, "colours", def.PaintColours);
             WriteInts(w, "shades", def.PaintShades);
             WriteInts(w, "decals", new[] { def.NoseDecal, def.TailDecal, def.WingDecal });
+
+            // Written only when a slot wears its own picture, so every other plane's file is unchanged.
+            if (Array.Exists(def.CustomDecals, d => d != null))
+            {
+                w.WriteStartArray("customDecals");
+                foreach (var pixels in def.CustomDecals)
+                {
+                    if (pixels != null)
+                    {
+                        w.WriteBase64StringValue(Mech3.DecalPixels.Deflate(pixels));
+                    }
+                    else
+                    {
+                        w.WriteNullValue();
+                    }
+                }
+
+                w.WriteEndArray();
+            }
+
             w.WriteEndObject();
 
             // Written only while the plane is waiting for the campaign's EXPORT. Absence is what a
@@ -230,6 +250,7 @@ public sealed class CustomPlaneStore
                     ReadInts(paint, "colours", def.PaintColours);
                     ReadInts(paint, "shades", def.PaintShades);
                     ReadDecals(def, paint);
+                    ReadCustomDecals(def, paint);
                 }
             }
 
@@ -380,6 +401,27 @@ public sealed class CustomPlaneStore
         def.NoseDecal = decals[0];
         def.TailDecal = decals[1];
         def.WingDecal = decals[2];
+    }
+
+    // A slot whose text is not a deflated decal keeps its index, as a slot never given a picture does.
+    private static void ReadCustomDecals(CustomPlaneDef def, JsonElement paint)
+    {
+        if (!paint.TryGetProperty("customDecals", out var arr) || arr.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        int slot = 0;
+        foreach (var value in arr.EnumerateArray())
+        {
+            if (slot >= def.CustomDecals.Length)
+            {
+                break;
+            }
+
+            def.CustomDecals[slot++] = value.ValueKind == JsonValueKind.String && value.TryGetBytesFromBase64(out var deflated)
+                && Mech3.DecalPixels.TryInflate(deflated, out var pixels) ? pixels : null;
+        }
     }
 
     // Version 1 stored free RGB triples and three "pick" dwords. The picks were the decal indices

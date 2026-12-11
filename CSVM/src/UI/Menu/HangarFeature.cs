@@ -339,9 +339,15 @@ public sealed class HangarFeature : IMenuFeature
     {
         ArgumentNullException.ThrowIfNull(plane);
         int next = Math.Clamp(decal, 0, HangarPaintTables.DecalCount - 1);
-        if (Decal(plane, slot) == next)
+        bool own = slot is >= 0 and < HangarPaintTables.Slots && plane.CustomDecals[slot] != null;
+        if (Decal(plane, slot) == next && !own)
         {
             return false;
+        }
+
+        if (own)
+        {
+            plane.CustomDecals[slot] = null;
         }
 
         switch (slot)
@@ -670,6 +676,23 @@ public sealed class HangarFeature : IMenuFeature
 
     /// <summary>Sets a decal slot (0 nose, 1 tail, 2 wing) to a texture of the 00-49 set.</summary>
     public bool SetDecal(int slot, int decal) => SetDecal(Scratch, slot, decal);
+
+    /// <summary>Puts a player's own picture (<see cref="Mech3.DecalPixels"/>) on a decal slot, over
+    /// its index.</summary>
+    public bool SetCustomDecal(int slot, byte[] pixels)
+    {
+        ArgumentNullException.ThrowIfNull(pixels);
+        if (slot is < 0 or >= HangarPaintTables.Slots || ReferenceEquals(Scratch.CustomDecals[slot], pixels))
+        {
+            return false;
+        }
+
+        Scratch.CustomDecals[slot] = pixels;
+        return true;
+    }
+
+    /// <summary>The player's own picture a decal slot wears, or null.</summary>
+    public byte[]? CustomDecal(int slot) => slot is >= 0 and < HangarPaintTables.Slots ? Scratch.CustomDecals[slot] : null;
 
     /// <summary>One decal slot's texture index, or <see cref="CustomPlaneDef.KeepDecal"/>.</summary>
     public int Decal(int slot) => Decal(Scratch, slot);
@@ -1092,6 +1115,11 @@ public sealed class HangarFeature : IMenuFeature
             plane.ArmourNose, plane.ArmourTail, plane.ArmourLeftWing, plane.ArmourRightWing,
             plane.NoseDecal, plane.TailDecal, plane.WingDecal,
         };
+        foreach (var pixels in plane.CustomDecals)
+        {
+            fields.Add(pixels == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(pixels));
+        }
+
         for (int slot = 0; slot < HangarPaintTables.Slots; slot++)
         {
             fields.Add(plane.PaintColours[slot]);

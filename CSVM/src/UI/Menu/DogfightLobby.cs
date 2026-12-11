@@ -933,6 +933,10 @@ public sealed class DogfightLobby
     /// plane rules stand as the type change found them.</summary>
     public bool SetAllowCustomPlanes(bool allow) => !IsStuntRace(_options) && ChangeRules(_rules with { AllowCustom = allow });
 
+    /// <summary>Checks or clears Allow Custom Decals, the remake's switch for relaying players' own
+    /// decals. Refused on a guest.</summary>
+    public bool SetAllowCustomDecals(bool allow) => ChangeRules(_rules with { AllowDecals = allow });
+
     /// <summary>Checks or clears Outlaw Components, which puts the outlaw list in force. A toggle
     /// either way empties the list in the same round, as the original's 5044 does. Refused on a
     /// guest and in a Stunt Race.</summary>
@@ -1710,9 +1714,9 @@ public sealed class DogfightLobby
         {
             // Each seat's build goes before its pick, so the host never reads a Ready without the
             // plane behind it.
-            if (_picks[local].FollowBuild(local) is { } built)
+            if (_picks[local].FollowBuild(local, Rules.AllowDecals) is { } built)
             {
-                _wire.Tell(_hostPeer, built);
+                _wire.TellBuild(_hostPeer, built.Seat, built.Build);
             }
 
             bool first = local == 0;
@@ -1764,15 +1768,17 @@ public sealed class DogfightLobby
 
         // This seat's build as the host should hold it, or null when it already does. ⚠ Name the
         // seat's own place; under one byte for all, a second seat's build overwrites the first's.
-        public PlaneBuildMessage? FollowBuild(int local)
+        // Its own pictures leave this machine only while the host allows them.
+        public PlaneBuildMessage? FollowBuild(int local, bool decals)
         {
-            if (Equals(Build, _buildSent))
+            var build = decals ? Build : Build?.Copy(decals: false);
+            if (Equals(build, _buildSent))
             {
                 return null;
             }
 
-            _buildSent = Build?.Copy();
-            return new PlaneBuildMessage(PlaneBuildMessage.MineAt(local), Build);
+            _buildSent = build?.Copy();
+            return new PlaneBuildMessage(PlaneBuildMessage.MineAt(local), build);
         }
     }
 }

@@ -110,13 +110,15 @@ public static class CustomPlaneBuild
     public static PaintScheme PaintFor(CustomPlaneDef def, string patternName)
     {
         ArgumentNullException.ThrowIfNull(def);
-        return PaintFor(patternName, def.Colour1, def.Colour2, def.Colour3, def.NoseDecal, def.TailDecal, def.WingDecal);
+        return PaintFor(patternName, def.Colour1, def.Colour2, def.Colour3, def.NoseDecal, def.TailDecal, def.WingDecal, def.CustomDecals);
     }
 
     /// <summary>The <see cref="PaintFor(CustomPlaneDef, string)"/> livery from the record's resolved
-    /// fields, for a caller holding them without a record (the hangar's live plane picture).</summary>
+    /// fields, for a caller holding them without a record (the hangar's live plane picture). The
+    /// slots' own pictures are copied, so a later edit of the record does not repaint this livery.</summary>
     public static PaintScheme PaintFor(
-        string patternName, PaintColour colour1, PaintColour colour2, PaintColour colour3, int noseDecal, int tailDecal, int wingDecal) => new()
+        string patternName, PaintColour colour1, PaintColour colour2, PaintColour colour3, int noseDecal, int tailDecal, int wingDecal,
+        IReadOnlyList<byte[]?>? customDecals = null) => new()
         {
             Pattern = patternName,
             Color1 = PaintScheme.FromBytes(colour1.R, colour1.G, colour1.B),
@@ -125,6 +127,7 @@ public static class CustomPlaneBuild
             NoseDecal = noseDecal,
             TailDecal = tailDecal,
             WingDecal = wingDecal,
+            CustomDecals = customDecals?.Any(d => d != null) == true ? customDecals.ToArray() : null,
         };
 
     /// <summary>The pylons two hardpoint counts open: the left wing's first <paramref name="left"/>

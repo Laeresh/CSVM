@@ -119,6 +119,7 @@ public sealed class PlaneInstance
         copy.PaintPattern = Enumerable.Range(0, CustomPlaneDef.MaxPaintPattern + 1)
             .FirstOrDefault(p => !HangarPaintTables.Default.Available(p, copy.Airframe));
         copy.NoseDecal = copy.TailDecal = copy.WingDecal = CustomPlaneDef.KeepDecal;
+        System.Array.Clear(copy.CustomDecals);
         return copy;
     }
 

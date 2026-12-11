@@ -208,6 +208,10 @@ public enum NetMessageType : ushort
     /// <summary>A co-op host's career sortie, its launch spec whole, sent to every guest before the
     /// session's opener so each generates the same sortie.</summary>
     CoopCareer = 0x006F,
+
+    /// <summary>One part of a seat's custom decal pixels, sent just before that seat's plane build.
+    /// </summary>
+    PlaneDecal = 0x0070,
 }
 
 /// <summary>Which campaign film a <see cref="CoopFilmMessage"/> names.</summary>
@@ -1807,6 +1811,7 @@ public static class NetMessage
         NetMessageType.LobbyCourse => LobbyCourseMessage.Reliability,
         NetMessageType.ModSet => ModSetMessage.Reliability,
         NetMessageType.CoopCareer => CoopCareerMessage.Reliability,
+        NetMessageType.PlaneDecal => PlaneDecalMessage.Reliability,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "no such message type"),
     };
 

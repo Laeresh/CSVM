@@ -424,6 +424,16 @@ asks (`TeamLaunchRefusal`): Restrict Number of Teams' bounds, two players and tw
 teamless, and sizes within one, splitscreen seats weighed as players. `NetTeamAction` is the
 original's `0x1a` subtypes. Decode: [../org/multiplayer-messages.md](../org/multiplayer-messages.md).
 
+## src/Net/NetDecalMessages.cs
+A seat's own decal pictures (#561). `PlaneDecalMessage` carries one part of one slot's deflated pixels,
+60,000 bytes at most, five parts at most, under the seat byte its `PlaneBuildMessage` uses and sent just
+before it. `NetDecalInbox` takes a peer's parts in order, part 0 starting the slot over, and inflates the
+last through `Mech3/DecalPixels.TryInflate`; a fault drops the slot and warns once per peer. `Dress`
+moves the whole pictures onto the build that follows. A host takes a guest's parts under that guest's own
+seat bytes only. Whether pictures fly is the host's `NetPlaneRules.AllowDecals`, off by default;
+`Launch/SeatFields.cs` strips them otherwise, and from every co-op build. Tests: `CSVM.Tests/CustomDecalTests.cs`,
+the `net-custom-planes` suite.
+
 ## src/Net/NetPlaneMessages.cs
 Custom planes on the wire. `NetPlaneBuild` is one plane's airframe, engine, armour, hardpoints, guns
 and paint as the saved record holds them, and `PlaneBuildMessage` carries one: a guest seat's pick under

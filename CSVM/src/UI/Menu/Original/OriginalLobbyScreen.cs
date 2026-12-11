@@ -116,6 +116,10 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
     /// only while the type is Capture the Flag.</summary>
     public const string FlagHomeKey = "MPL_C_FLAGHOME";
 
+    /// <summary>Allow Custom Decals, the host's switch the original lacks, which relays players' own
+    /// decal pictures.</summary>
+    public const string DecalsKey = "MPL_C_DECALS";
+
     /// <summary>The prefix of a team count box's arrows: <c>MIN+</c>, <c>MIN-</c>, <c>MAX+</c> and
     /// <c>MAX-</c> follow it.</summary>
     public const string TeamArrowPrefix = "MPL_B_TEAMS_";
@@ -511,6 +515,8 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
 
     // The view draws a plain line's baseline at its top plus its size.
     private float TeamsBaseline => TeamsY + (_text.Regular(10099)?.Pixels ?? MultiplayerBoardText.TextFallback);
+
+    private float PlanesBaseline => PageY + 227f + (_text.Regular(10101)?.Pixels ?? MultiplayerBoardText.TextFallback);
 
     // The lobby while the outlaw list stands over its tab page, else null.
     private DogfightLobby? Outlawing => _outlaw.IsOpen ? Lobby : null;
@@ -913,6 +919,9 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
                 return null;
             case FlagHomeKey:
                 lobby?.SetFlagHomeToCapture(!lobby.Options.FlagHomeToCapture);
+                return null;
+            case DecalsKey:
+                lobby?.SetAllowCustomDecals(!lobby.Rules.AllowDecals);
                 return null;
             case TeamKey:
                 PressTeam(lobby);
@@ -1985,6 +1994,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         rows.Add(Arrow(TeamArrowPrefix + "MAX-", OriginalScrollBar.DownArt, PageX + 429f, PageY + 161f, counts && options.MaxTeams > options.MinTeams));
         LivesRows(rows, options, BoxText(LivesKey, lobby), rules);
         rows.Add(Check(CustomPlanesKey, CheckArt, PageX + 241f, PageY + 247f, 150f, 11f, rules));
+        rows.Add(Check(DecalsKey, CheckArt, PageX + 293f, PlanesBaseline - 11f, 165f, 11f, live));
         rows.Add(Check(OutlawKey, CheckArt, PageX + 265f, PageY + 262f, 150f, 11f, rules));
         // Live on either end while the tick stands and greyed while it is clear, a Ready host's
         // included. The mission script's refresh 1015 mails 2 or 1 to it on that alone.
@@ -2528,6 +2538,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         return key switch
         {
             CustomPlanesKey => lobby?.Rules.AllowCustom == true,
+            DecalsKey => lobby?.Rules.AllowDecals == true,
             OutlawKey => lobby?.Rules.Outlawing == true,
             ReadyKey => lobby?.Ready == true,
             _ => lobby != null && Ticked(key, lobby.Options),
@@ -2546,6 +2557,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
 
             // No langui row words it, so the fallback is always what shows.
             FlagHomeKey => (-1, "Own Flag Home to Capture"),
+            DecalsKey => (-1, "Allow Custom Decals"),
             LimitedLivesKey => (10110, "Limited Lives"),
             AutoRespawnKey => (10111, "Auto Respawn"),
             CustomPlanesKey => (10112, "Allow Custom Planes"),
@@ -2563,14 +2575,18 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         {
             float lift = row.Key == AutoRespawnKey ? 3f : 2f;
             var line = _text.Line(id, word, row.X + (row.Key is TimeRadioKey or ScoreRadioKey ? 25f : 20f), row.Y - lift, 0f,
-                row.Enabled || row.Key is TimeRadioKey or ScoreRadioKey or TeamsKey or FlagHomeKey or LimitedLivesKey or AutoRespawnKey or CustomPlanesKey or OutlawKey
+                row.Enabled || row.Key is TimeRadioKey or ScoreRadioKey or TeamsKey or FlagHomeKey or LimitedLivesKey or AutoRespawnKey or CustomPlanesKey or OutlawKey or DecalsKey
                     ? Black
                     : TabDisabled);
 
-            // A pixel under its siblings, the own-flag-home label ends inside the page on the Teams
-            // heading's baseline. It sits 3 px nearer its box than theirs, so the box reads as its
-            // own, not the heading's. A fixed size, so it scales with the window as its siblings do.
-            layers.Lines.Add(row.Key == FlagHomeKey ? line with { X = row.X + 17f, Size = line.Size - 1f, Y = TeamsBaseline - line.Size + 1f } : line);
+            // A pixel under its siblings, the own-flag-home label ends on the Teams heading's baseline.
+            // It sits 3 px nearer its box, which reads as its own. Allow Custom Decals does so on Planes'.
+            layers.Lines.Add(row.Key switch
+            {
+                FlagHomeKey => line with { X = row.X + 17f, Size = line.Size - 1f, Y = TeamsBaseline - line.Size + 1f },
+                DecalsKey => line with { X = row.X + 17f, Size = line.Size - 1f, Y = PlanesBaseline - line.Size + 1f },
+                _ => line,
+            });
         }
     }
 

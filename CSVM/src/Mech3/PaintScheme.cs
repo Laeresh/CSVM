@@ -39,6 +39,10 @@ public sealed class PaintScheme
     public int TailDecal = -1;
     public int WingDecal = -1;
 
+    /// <summary>A player's own picture per decal slot, nose, tail and wing, worn over the index:
+    /// 256x256 RGBA8 pixels (<c>DecalPixels</c>), or null. Null as a whole for none.</summary>
+    public byte[]?[]? CustomDecals;
+
     // player_fortune ships a pattern name and NO colours (they live engine-side, wherever the
     // pattern defaults are kept, still not located), so the catalog entry has to supply them.
     // Red / black / white, the same shape every shipped scheme has (identity colour, dark

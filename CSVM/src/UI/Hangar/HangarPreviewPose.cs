@@ -29,12 +29,14 @@ public enum HangarPreviewFocus
 /// What the hangar's live plane picture shows, engine-free: the airframe, the two wings' hardpoint
 /// counts and the paint. Guns, engine and armour are left out, since the flown model shows none of
 /// them. Value equality lets the stage rebuild, rehang or repaint only on the field that moved, and
-/// <see cref="FocusFor"/> names where the camera looks after an edit.
+/// <see cref="FocusFor"/> names where the camera looks after an edit. A slot's own picture is
+/// compared by reference, as the hangar sets one picture's pixels whole.
 /// </summary>
 public sealed record HangarPreviewPose(
     int Airframe, int LeftHardpoints, int RightHardpoints, int Pattern,
     PaintColour Colour1, PaintColour Colour2, PaintColour Colour3,
-    int NoseDecal, int TailDecal, int WingDecal, string? Mod = null)
+    int NoseDecal, int TailDecal, int WingDecal, string? Mod = null,
+    byte[]? NoseOwn = null, byte[]? TailOwn = null, byte[]? WingOwn = null)
 {
     /// <summary>The planes.zbd node the stage builds: the mod's own root, else the stock airframe's.</summary>
     public string Node => Mod ?? StockAirframes.Node(Airframe);
@@ -44,11 +46,13 @@ public sealed record HangarPreviewPose(
     /// from the build's own.</summary>
     public static HangarPreviewPose Of(CustomPlaneDef build, int airframe, string? mod = null) => new(
         airframe, build.LeftHardpoints, build.RightHardpoints, build.PaintPattern,
-        build.Colour1, build.Colour2, build.Colour3, build.NoseDecal, build.TailDecal, build.WingDecal, mod);
+        build.Colour1, build.Colour2, build.Colour3, build.NoseDecal, build.TailDecal, build.WingDecal, mod,
+        build.CustomDecals[0], build.CustomDecals[1], build.CustomDecals[2]);
 
     /// <summary>The livery the flown plane would wear, <see cref="CustomPlaneBuild.PaintFor(CustomPlaneDef, string)"/>'s.</summary>
     public PaintScheme? Paint() => CustomPlaneBuild.PaintFor(
-        CustomPlaneBuild.PatternName(Pattern), Colour1, Colour2, Colour3, NoseDecal, TailDecal, WingDecal);
+        CustomPlaneBuild.PatternName(Pattern), Colour1, Colour2, Colour3, NoseDecal, TailDecal, WingDecal,
+        new[] { NoseOwn, TailOwn, WingOwn });
 
     /// <summary>Whether <paramref name="other"/> wears the same paint, whatever its airframe and stores.</summary>
     public bool SamePaint(HangarPreviewPose other) =>
@@ -66,9 +70,9 @@ public sealed record HangarPreviewPose(
 
         return before.LeftHardpoints != after.LeftHardpoints ? HangarPreviewFocus.LeftWing
             : before.RightHardpoints != after.RightHardpoints ? HangarPreviewFocus.RightWing
-            : before.NoseDecal != after.NoseDecal ? HangarPreviewFocus.Nose
-            : before.TailDecal != after.TailDecal ? HangarPreviewFocus.Tail
-            : before.WingDecal != after.WingDecal ? HangarPreviewFocus.Wing
+            : before.NoseDecal != after.NoseDecal || before.NoseOwn != after.NoseOwn ? HangarPreviewFocus.Nose
+            : before.TailDecal != after.TailDecal || before.TailOwn != after.TailOwn ? HangarPreviewFocus.Tail
+            : before.WingDecal != after.WingDecal || before.WingOwn != after.WingOwn ? HangarPreviewFocus.Wing
             : HangarPreviewFocus.None;
     }
 }
