@@ -127,6 +127,10 @@ public static class DumpGameFiles
                 File.WriteAllBytes(Path.Combine(dir, Path.ChangeExtension(name, ".png")), PngWriter.EncodeRgba(tga.Width, tga.Height, tga.Rgba));
                 written++;
             }
+            else if (name.EndsWith(".BM", StringComparison.Ordinal) && PaintBitmap.Load(rof.Read(path)) is { } bm)
+            {
+                written += WritePattern(bm, Path.Combine(dir, "patterns", Path.GetFileName(Path.GetDirectoryName(path)!).ToUpperInvariant()), Path.GetFileNameWithoutExtension(name));
+            }
         }
 
         File.WriteAllText(Path.Combine(dir, "paint.json"), ToJson(PaintIndex(game)));
@@ -139,6 +143,38 @@ public static class DumpGameFiles
 
     /// <summary>A model as its dump's JSON writes it.</summary>
     internal static string ToJson<T>(T value) => JsonSerializer.Serialize(value, Json);
+
+    // A pattern skin's layers as top-down PNGs (the .BM is bottom-up): shading, slot masks as R/G/B, any overlay.
+    private static int WritePattern(PaintBitmap bm, string dir, string skin)
+    {
+        int w = bm.Width, h = bm.Height;
+        var shading = new byte[w * h * 3];
+        var masks = new byte[w * h * 3];
+        var overlay = bm.HasOverlay ? new byte[w * h * 4] : null;
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                int i = (y * w) + x, j = ((h - 1 - y) * w) + x;
+                Buffer.BlockCopy(bm.Shading, j * 3, shading, i * 3, 3);
+                (masks[i * 3], masks[(i * 3) + 1], masks[(i * 3) + 2]) = (bm.Slot1[j], bm.Slot2[j], bm.Slot3[j]);
+                if (overlay != null)
+                {
+                    Buffer.BlockCopy(bm.Overlay!, j * 4, overlay, i * 4, 4);
+                }
+            }
+        }
+
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, skin + "_shading.png"), PngWriter.EncodeRgb(w, h, shading));
+        File.WriteAllBytes(Path.Combine(dir, skin + "_mask.png"), PngWriter.EncodeRgb(w, h, masks));
+        if (overlay != null)
+        {
+            File.WriteAllBytes(Path.Combine(dir, skin + "_overlay.png"), PngWriter.EncodeRgba(w, h, overlay));
+        }
+
+        return overlay != null ? 3 : 2;
+    }
 
     private static int WriteOne(IGameFileSource game, string file, string outDir)
     {
