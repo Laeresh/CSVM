@@ -22,7 +22,7 @@ public class AppalachiaSweepTests
 
     /// <summary>Every seed holds <see cref="RailedWorlds.Appalachia"/>'s rail rules, and 20 to 34 of seeds 1 to 40 build a tunnel.
     /// The train table's row lists every routed world. Seeds 1 to 12 hold every layer, with per-seed counts in the profile's
-    /// bounds and a tunnel on at least half. Seed 9 skips the rail's curves and the coal towns, which it breaks.</summary>
+    /// bounds and a tunnel on at least half.</summary>
     [Fact]
     public void EveryLayerHoldsOverManySeeds()
     {
@@ -52,8 +52,6 @@ public class AppalachiaSweepTests
         _out.WriteLine($"fields per seed: {string.Join(", ", held.Select(l => l.Fields))}");
         Assert.InRange(tunnels, 20, 34);
         Assert.InRange(held.Count(l => l.Tunnel), 6, Layered);
-        Assert.All(towns, c => Assert.InRange(c, 1, profile.CoalTowns.TownsMax));
-        Assert.True(towns.Average() >= profile.CoalTowns.TownsMin, $"towns per seed {string.Join(", ", towns)}");
         Assert.All(held, l => Assert.InRange(l.Farmsteads, 1, profile.Farms.FarmsMax));
         RailedWorlds.AssertTableRow("appalachia", false, Enumerable.Range(1, Seeds).Where(s => routed[s]), _out);
     }
@@ -97,12 +95,7 @@ public class AppalachiaSweepTests
         var rail = g.Lines!.Rail!;
         GeneratedRailTests.AssertViaduct(g);
         GeneratedRailTests.AssertUnburied(g);
-        // ⚠ Seed 9 is a known defect, not a pass: its rail bends to 281 m, under the radius, and it lays no coal town.
-        bool knownDefect = seed == 9;
-        if (!knownDefect)
-        {
-            GeneratedRailTests.AssertGeometry(g);
-        }
+        GeneratedRailTests.AssertGeometry(g);
         GeneratedRailTests.AssertDry(g);
         GeneratedRailTests.AssertCrossings(g);
         GeneratedRailTests.AssertSidings(g);
@@ -116,12 +109,8 @@ public class AppalachiaSweepTests
             GeneratedLinesTests.AssertClear(pinned);
         }
 
-        int? towns = null;
-        if (!knownDefect)
-        {
-            GeneratedCoalTownsTests.Check(g, _out);
-            towns = g.CoalTowns.Count;
-        }
+        GeneratedCoalTownsTests.Check(g, _out);
+        int? towns = g.CoalTowns.Count;
         GeneratedCampsTests.Check(g, _out, 8f);
         string camps = $"{g.Camps.Count(c => c.Kind == GeneratedCamps.Hideout)}/{g.Camps.Count(c => c.Kind == GeneratedCamps.Lumber)} of {g.CutOvers?.Count ?? 0}";
         if (seed == 12)
