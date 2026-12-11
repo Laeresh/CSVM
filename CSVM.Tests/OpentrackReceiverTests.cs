@@ -13,7 +13,7 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class OpentrackReceiverTests
 {
-    /// <summary>Yaw and pitch, the fourth and fifth doubles, become azimuth and elevation in
+    /// <summary>Yaw (negated) and pitch, the fourth and fifth doubles, become azimuth and elevation in
     /// radians; any other length, or a NaN, is no pose.</summary>
     [Fact]
     public void ADatagramBecomesTheHeadsTwoAngles()
@@ -21,7 +21,7 @@ public class OpentrackReceiverTests
         var aim = OpentrackReceiver.Parse(Datagram(30d, 10d, 45d));
         Assert.NotNull(aim);
         Assert.Equal(Mathf.DegToRad(10f), aim!.Value.Elevation, 5);
-        Assert.Equal(Mathf.DegToRad(30f), aim.Value.Azimuth, 5);
+        Assert.Equal(Mathf.DegToRad(-30f), aim.Value.Azimuth, 5);
         Assert.Null(OpentrackReceiver.Parse(new byte[47]));
         Assert.Null(OpentrackReceiver.Parse(new byte[49]));
         Assert.Null(OpentrackReceiver.Parse(Datagram(double.NaN, 0d)));
@@ -39,14 +39,14 @@ public class OpentrackReceiverTests
         sender.Send(Datagram(5d, 0d), OpentrackReceiver.DatagramBytes, to);
         sender.Send(Datagram(20d, 15d), OpentrackReceiver.DatagramBytes, to);
         (float Elevation, float Azimuth)? aim = null;
-        for (int i = 0; i < 200 && (aim == null || aim.Value.Azimuth < Mathf.DegToRad(19f)); i++)
+        for (int i = 0; i < 200 && (aim == null || aim.Value.Azimuth > Mathf.DegToRad(-19f)); i++)
         {
             System.Threading.Thread.Sleep(5);
             aim = receiver.Poll();
         }
 
         Assert.NotNull(aim);
-        Assert.Equal(Mathf.DegToRad(20f), aim!.Value.Azimuth, 5);
+        Assert.Equal(Mathf.DegToRad(-20f), aim!.Value.Azimuth, 5);
         Assert.Equal(Mathf.DegToRad(15f), aim.Value.Elevation, 5);
     }
 

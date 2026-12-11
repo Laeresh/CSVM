@@ -38,7 +38,8 @@ public sealed class OpentrackReceiver : IDisposable
     public int Port => ((IPEndPoint)_client.Client.LocalEndPoint!).Port;
 
     /// <summary>One datagram as the head's (elevation, azimuth) in radians: pitch up is elevation
-    /// up and yaw is azimuth, positive left. Null for any length but <see cref="DatagramBytes"/>
+    /// up. Azimuth is positive left and opentrack's yaw positive right, so yaw is negated. Null
+    /// for any length but <see cref="DatagramBytes"/>
     /// or a non-finite angle.</summary>
     public static (float Elevation, float Azimuth)? Parse(ReadOnlySpan<byte> datagram)
     {
@@ -54,7 +55,7 @@ public sealed class OpentrackReceiver : IDisposable
             return null;
         }
 
-        return (Mathf.DegToRad((float)pitch), Mathf.DegToRad((float)yaw));
+        return (Mathf.DegToRad((float)pitch), -Mathf.DegToRad((float)yaw));
     }
 
     /// <summary>The cockpit head's tracked aim this frame. It is null while the option is off, the
