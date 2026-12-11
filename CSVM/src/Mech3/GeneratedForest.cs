@@ -1021,7 +1021,8 @@ public sealed partial class GeneratedForest : Node3D
             + "    ALBEDO = forest_graded(csky_srgb_to_linear(base)) * mix(1.0, tl / forest_tile_lum, forest_tile_bump) * forest_tile_gain * forest_surface_tint * jitter * csky_vegetation_light * csky_world_light_at(CAMERA_POSITION_WORLD);\n"
             + "    vec2 sun_pair = csky_vegetation_sun;\n"
             + "    float lit = csky_vegetation_vertex_light_at(n, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3);\n"
-            + "    ALBEDO *= forest_sun(lit) * mix(1.0, lit, forest_sheen) * v_shade;\n"
+            // MSAA shades a distant sliver at the pixel centre outside it, where v_shade extrapolates below zero: a black dot.
+            + "    ALBEDO *= forest_sun(lit) * mix(1.0, lit, forest_sheen) * max(v_shade, vec3(0.0));\n"
             + "    ALBEDO = forest_finish(ALBEDO);\n"
             + CanopyFogLines + "}\n";
         var image = new Image();
