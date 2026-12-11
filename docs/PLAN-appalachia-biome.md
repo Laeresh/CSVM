@@ -2769,7 +2769,6 @@ Tables, logs and picture pairs: `Z:\CSVM\.scratchKeep\appalachia-brief\g20\` (`d
   cell crossing is not among them.
 - **The Deck's budget.** Under Off the meadow (17.3 ms) and the town (17.0 ms) stay over 16.6 ms in the
   afternoon, and in the mist the crest, the meadow, the river, the town and the viaduct (16.8 to 19.1 ms).
-- **The mist's stripes (#569).** Flying into the valley mist shows a level line and stripes at its top.
 - **The user's look at Off on the Deck (decision 39).** The user has not judged the forest's Off tier on
   the Deck itself; it is retuned then if it reads too bare.
 - **The owed checks at the controls.** The river's sparkle in motion (decision 48), the effects in
