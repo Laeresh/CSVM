@@ -36,6 +36,14 @@ const GATES: Gate[] = [
     timeout: 15000,
     level: "error",
   },
+  // Whether a command runs sed in place on Windows is CheckShellEdit.ps1's decision.
+  {
+    script: "CheckShellEdit.ps1",
+    reason: "sed -i rewrites CRLF files LF on Windows",
+    fallback: "Edit the file with the edit tool instead of sed -i",
+    timeout: 15000,
+    level: "error",
+  },
   // Commit content checks (encoding, item IDs, golden prose, comment caps, doc entries), written
   // once in CheckCommitContent.ps1 for every harness. The gate decides what is a commit.
   {

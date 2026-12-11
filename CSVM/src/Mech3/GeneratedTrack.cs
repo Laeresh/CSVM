@@ -104,7 +104,10 @@ public sealed partial class GeneratedTrack : Node3D
         ImageTexture? Load(string stem) => GeneratedWorld.ReadPng($"{GeneratedWorld.TextureFolder}/{stem}.png.bin") is { } image ? Mipmapped(image) : null;
         string name = grid.Profile.Lines.RailTexture;
         var poles = Poles(grid);
-        var track = new GeneratedTrack(pieces, poles, Material(Load(name), Load(name + "_far"), Load(grid.Profile.Grounds.Sand.Texture), grid.Profile.Lines.RailDetail));
+        // The slopes take the ground's own picture and normal map, from the folder the ground reads, so they match it.
+        ImageTexture? Ground(string stem) => GeneratedWorld.ReadPng($"{GeneratedWorld.GroundFolder}{stem}.png.bin") is { } image ? Mipmapped(image) : null;
+        string sand = grid.Profile.Grounds.Sand.Texture;
+        var track = new GeneratedTrack(pieces, poles, Material(Load(name), Load(name + "_far"), Ground(sand), Ground(sand + "_normal"), grid.Profile.Lines.RailDetail));
         int verts = pieces.Values.Sum(p => p.Vertices.Count), tris = pieces.Values.Sum(p => p.Indices.Count / 3);
         Log.Info("world", $"generated track: {rail.Line.Points[^1].Along:F0} m, {rail.Bridges.Count} bridges, {rail.Sidings.Count} sidings, {rail.Viaducts.Count} viaducts and {rail.Tunnels.Count} tunnels unbuilt, {poles.Values.Sum(p => p.Count)} poles, {pieces.Count} cells, {verts} vertices, {tris} triangles, ms={watch.ElapsedMilliseconds}");
         return track;
@@ -325,7 +328,9 @@ public sealed partial class GeneratedTrack : Node3D
             var tone = GeneratedWorld.Shade(grid, new Vector3(p.X, h, p.Y), Vector3.Up);
             int f = g > y + 0.5f ? 6 : 3;
             var tint = SkirtRuns[c] * stretch <= 2f ? new Color(Srgb(k[0]), Srgb(k[1]), Srgb(k[2])) : new Color(tone.R * k[f], tone.G * k[f + 1], tone.B * k[f + 2]);
-            pool.Add(new Vertex(new Vector3(p.X, h, p.Y), Vector3.Up, Vector2.Zero, new Vector2(1f, 0f), tint));
+            // The ground picture top-down at the ground's own metres, as the ground's UV is, so the bank's toe shows no seam.
+            var uv = (p / GeneratedWorld.MetresPerRepeat) + GeneratedWorld.GroundUvOffset;
+            pool.Add(new Vertex(new Vector3(p.X, h, p.Y), Vector3.Up, uv, new Vector2(1f, 0f), tint));
         }
     }
 
@@ -480,7 +485,7 @@ public sealed partial class GeneratedTrack : Node3D
         return TextureUpload.Create(image);
     }
 
-    private static ShaderMaterial Material(Texture2D? track, Texture2D? far, Texture2D? ground, float detail)
+    private static ShaderMaterial Material(Texture2D? track, Texture2D? far, Texture2D? ground, Texture2D? normal, float detail)
     {
         string code = ShaderCode();
         ShaderCensus.Note(code);
@@ -492,6 +497,8 @@ public sealed partial class GeneratedTrack : Node3D
             material.SetShaderParameter("far_tex", far);
         if (ground != null)
             material.SetShaderParameter("ground_tex", ground);
+        if (normal != null)
+            material.SetShaderParameter("ground_normal_tex", normal);
         return material;
     }
 
@@ -506,10 +513,12 @@ public sealed partial class GeneratedTrack : Node3D
         return $@"shader_type spatial;
 render_mode cull_disabled;
 {SceneBuilder.AtmosphereInclude}
+{SceneBuilder.MipBiasInclude}
 {(shadows ? SceneBuilder.TerrainShadowInclude : "")}
 uniform sampler2D track_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D far_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D ground_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D ground_normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float rail_detail = 0.0;
 varying vec3 v_world;
 varying vec3 v_normal;
@@ -556,14 +565,17 @@ void fragment() {{
         col = mix(col, vec3(0.6, 0.58, 0.55), rail);
         metal = max(metal, rail);
     }} else if (UV2.x < 1.5) {{
-        // The ground picture mapped top-down at the ground's own metres, as the ground's is, so the bank's toe shows no seam.
-        // Its tone is the ground's, in sRGB as the ground's vertex colour is. The sun term the ground bakes per vertex
-        // (GeneratedWorld.Shade) is read here off the bank's own slope.
-        vec2 m = v_world.xz / {F(GeneratedWorld.MetresPerRepeat)} + vec2({F(GeneratedWorld.GroundUvOffset.X)}, {F(GeneratedWorld.GroundUvOffset.Y)});
+        // UV is the ground's own (AddSkirt). The tone is the ground's, in sRGB as the ground's vertex colour is. The sun
+        // term the ground bakes per vertex (GeneratedWorld.Shade) is read here off the bank's own slope.
+        vec2 m = UV;
         float sun = {F(GeneratedWorld.ShadeFloor)} + {F(1f - GeneratedWorld.ShadeFloor)} * clamp(dot(v_normal, vec3({F(GeneratedWorld.SunDir.X)}, {F(GeneratedWorld.SunDir.Y)}, {F(GeneratedWorld.SunDir.Z)})) / {F(GeneratedWorld.SunDir.Y)}, 0.0, 1.0);
         col = texture(ground_tex, m).rgb * pow(tint * sun, vec3(2.2)) * csky_fine_detail(ground_tex, m, rail_detail, length(v_world - CAMERA_POSITION_WORLD));
     }}
     ALBEDO = col;
+    // The ground's normal map on the slopes, outside the branches as its screen derivatives need; other parts keep theirs.
+    vec3 flat_normal = NORMAL;
+{SceneBuilder.GroundNormalBump}
+    NORMAL = abs(UV2.x - 1.0) < 0.5 ? NORMAL : flat_normal;
     ROUGHNESS = mix(0.95, 0.3, metal);
     METALLIC = 0.7 * metal;
     SPECULAR = 0.5;

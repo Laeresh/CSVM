@@ -255,8 +255,8 @@ public sealed class CameraController
     /// <summary>The pilot's head: snap, free-look and the center key, smoothed to the angles
     /// <see cref="FirstPersonView"/> aims with and <see cref="Chase"/> swings by. ONE head for
     /// every view, as the original has (docs/org/cameraViews.md), so a bearing taken in the cockpit
-    /// is the bearing the chase camera shows; only its elevation floor changes with the view
-    /// placing the frame (<see cref="StepHead"/>). The host steps it on the SIM clock.</summary>
+    /// is the bearing the chase camera shows. The host steps it on the SIM clock
+    /// (<see cref="StepHead"/>).</summary>
     public HeadLook Head { get; } = new HeadLook();
 
     /// <summary>Whether the SELECTED view is one of the two first-person ones, what the anim
@@ -422,14 +422,12 @@ public sealed class CameraController
         return write;
     }
 
-    /// <summary>One frame of the pilot's head, the original's controller (<c>FUN_0042d010</c>). The
-    /// placing view hands its elevation floor: level in the cockpit,
-    /// <see cref="HeadLook.ChaseElevationFloor"/> on the chase camera. ⚠ The look-behind steps this
-    /// head only in first person, to dead astern while held. The chase look-behind is a rigid pose of
-    /// its own. Under a headset, which owns the head, it stays level and forward and reads no input.</summary>
-    public void StepHead(float dt, in HeadLookInput input, float elevationFloor)
+    /// <summary>One frame of the pilot's head, the original's controller (<c>FUN_0042d010</c>).
+    /// ⚠ The look-behind steps this head only in first person, to dead astern while held. The chase
+    /// look-behind is a rigid pose of its own. Under a headset, which owns the head, it stays level
+    /// and forward and reads no input.</summary>
+    public void StepHead(float dt, in HeadLookInput input)
     {
-        Head.ElevationFloor = elevationFloor;
         if (_headset == null)
         {
             Head.Step(dt, input);

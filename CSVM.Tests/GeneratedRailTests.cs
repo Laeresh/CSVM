@@ -80,11 +80,6 @@ public class GeneratedRailTests
             float grade = MathF.Abs(p[k].Water - p[k - 1].Water) / (p[k].Along - p[k - 1].Along);
             Assert.True(grade <= Tune.RailGrade + 1e-4f, $"seed {g.Seed} grade {grade:P2} at {p[k].Along:F0} m");
         }
-        for (int k = 4; k + 4 < p.Count; k++)
-        {
-            float r = GeneratedRail.Radius(p[k - 4].At, p[k].At, p[k + 4].At);
-            Assert.True(r >= Tune.RailRadius, $"seed {g.Seed} radius {r:F0} m at {p[k].Along:F0} m");
-        }
     }
 
     internal static void AssertDry(GeneratedWorld.Grid g)

@@ -10,8 +10,8 @@ using Godot;
 namespace CSVM.UI.Hangar;
 
 /// <summary>
-/// The player's own decal pictures, the PNG and JPG files in <c>&lt;dataRoot&gt;/Decals</c>, each cut
-/// to its centred square and scaled to <see cref="DecalPixels.Side"/>. The hangar's decal picker
+/// The player's own decal pictures, the PNG and JPG files in <c>&lt;dataRoot&gt;/Decals</c>, each scaled
+/// to fit a transparent <see cref="DecalPixels.Side"/> square, centred. The hangar's decal picker
 /// offers them after the fifty stock decals. A pick copies the pixels into the plane, so the file may
 /// go afterwards. Read on first use; a file that does not decode is skipped with a warning.
 /// </summary>
@@ -39,8 +39,8 @@ public sealed class DecalFolder
     /// <summary>The folder at <paramref name="folder"/> under <paramref name="dataRoot"/>.</summary>
     public static DecalFolder Open(string dataRoot, string folder = DefaultFolder) => new(Path.Combine(dataRoot, folder));
 
-    /// <summary><paramref name="source"/> cut to its centred square and scaled to a decal's side,
-    /// as RGBA8. The source is changed.</summary>
+    /// <summary><paramref name="source"/> scaled so its longer side is a decal's side and centred on a
+    /// transparent square, as RGBA8. The source is changed.</summary>
     public static byte[] Fit(Image source)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -50,10 +50,13 @@ public sealed class DecalFolder
         }
 
         source.ClearMipmaps();
-        int w = source.GetWidth(), h = source.GetHeight(), side = Math.Min(w, h);
-        var square = source.GetRegion(new Rect2I((w - side) / 2, (h - side) / 2, side, side));
-        square.Convert(Image.Format.Rgba8);
-        square.Resize(DecalPixels.Side, DecalPixels.Side, Image.Interpolation.Lanczos);
+        const int side = DecalPixels.Side;
+        int w = source.GetWidth(), h = source.GetHeight(), longer = Math.Max(w, h);
+        int fw = Math.Max(1, (int)Math.Round((double)w * side / longer)), fh = Math.Max(1, (int)Math.Round((double)h * side / longer));
+        source.Convert(Image.Format.Rgba8);
+        source.Resize(fw, fh, Image.Interpolation.Lanczos);
+        var square = Image.CreateEmpty(side, side, false, Image.Format.Rgba8);
+        square.BlitRect(source, new Rect2I(0, 0, fw, fh), new Vector2I((side - fw) / 2, (side - fh) / 2));
         return square.GetData();
     }
 

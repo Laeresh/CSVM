@@ -56,7 +56,7 @@ caption under it. The page decodes and the board owns the one Godot texture; the
 
 ## src/UI/Hangar/DecalFolder.cs
 The player's own decal pictures: the PNG and JPG files in `<dataRoot>/Decals` (`--decals=`), read once by
-name, each cut to its centred square and scaled to 256x256 RGBA8. A file that does not decode is skipped
+name, each scaled so its longer side is 256 and centred on a transparent 256x256 RGBA8 square. A file that does not decode is skipped
 with a warning. The hangar's decal picker (`Menu/Original/OriginalHangarScreen.cs`) lists them after the
 fifty stock decals; picking one stores its pixels on the plane. `--det` and test runs read no folder
 unless `--decals=` names one. Tests: the `net-custom-planes` suite paints them; the picker is posed by

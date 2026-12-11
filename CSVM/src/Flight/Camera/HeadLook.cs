@@ -44,10 +44,9 @@ public readonly record struct HeadLookInput(
 /// set through whichever <see cref="LookMode"/> is live. The SHOWN angles are where it actually
 /// looks, chasing exponentially at the decoded rates, and <see cref="CameraController"/> poses the
 /// view from them. Elevation is 0 at level and +π/2 straight up, clamped to
-/// <see cref="ElevationFloor"/>..π/2, the floor the placing view sets. Azimuth is 0 straight ahead
-/// and positive to the left, CLAMPED to ±π, the original's own stop at dead astern. Both bounds
-/// bind the original's relative paths (snap, free-look, center); the look stick in either mode
-/// carries its own lower bound, see <see cref="PadAimTargets"/>.</summary>
+/// <see cref="MinElevation"/>..<see cref="MaxElevation"/>. Azimuth is 0 straight ahead and
+/// positive to the left, CLAMPED to ±π, the original's own stop at dead astern. The snap-mode look
+/// stick carries a tighter envelope of its own, see <see cref="PadAimTargets"/>.</summary>
 public sealed class HeadLook
 {
     /// <summary>Free-look pan rate, rad/s, in whichever direction the input points
@@ -67,14 +66,10 @@ public sealed class HeadLook
     /// every caller of the controller.</summary>
     public const float MaxElevation = Mathf.Pi / 2f;
 
-    /// <summary>The elevation floor a first-person frame sets: level. The head never looks below
-    /// the horizon there (docs/org/cameraViews.md, head-look controller).</summary>
-    public const float FirstPersonElevationFloor = 0f;
-
-    /// <summary>The elevation floor a chase-camera frame sets: straight down, the literal
-    /// <c>0xbfc90fdb</c> the chase placement passes the controller, so the view can look below
-    /// level as well as above it (docs/org/cameraViews.md).</summary>
-    public const float ChaseElevationFloor = -Mathf.Pi / 2f;
+    /// <summary>The lowest the head looks: straight down, the literal <c>0xbfc90fdb</c> the original's
+    /// chase placement passes the controller. The original floors its cockpit head at level
+    /// (docs/org/cameraViews.md). The remake gives every view the chase camera's floor.</summary>
+    public const float MinElevation = -Mathf.Pi / 2f;
 
     /// <summary>The snap elevation for a diagonal direction: 45° up (<c>0.7853982</c>).</summary>
     public const float DiagonalElevation = Mathf.Pi / 4f;
@@ -119,16 +114,10 @@ public sealed class HeadLook
 
     private bool _padlockKeyDown;
 
-    /// <summary>The floor this head starts on; the placing view sets it per frame afterwards.
-    /// </summary>
-    public HeadLook(float elevationFloor = FirstPersonElevationFloor) =>
-        ElevationFloor = elevationFloor;
-
     /// <summary>Consulted on a <see cref="LookMode.Snap"/> frame with no look input, and on a
     /// <see cref="LookMode.Padlock"/> frame with nothing selected. The original's autohead gate is
     /// those two arms and no other. Its answer becomes the targets directly, with only the azimuth
-    /// clamped: elevation passes <see cref="ElevationFloor"/> on purpose, since autohead's own
-    /// floor is below level. Null (the default) returns the idle head to straight ahead.
+    /// clamped. Null (the default) returns the idle head to straight ahead.
     /// ⚠ Never consulted in <see cref="LookMode.FreeLook"/>.</summary>
     public Func<(float Elevation, float Azimuth)?>? IdleAim { get; set; }
 
@@ -148,14 +137,6 @@ public sealed class HeadLook
     /// <see cref="LookMode.FreeLook"/> alone. The chase swing reads it and stands aside while it
     /// holds, since the stick then turns that view through this head.</summary>
     public bool PadRates => Mode == LookMode.FreeLook;
-
-    /// <summary>The lowest elevation this head may be told to look at:
-    /// <see cref="FirstPersonElevationFloor"/> in the cockpit and <see cref="ChaseElevationFloor"/>
-    /// on the chase camera. Settable rather than fixed because the original's one head serves both
-    /// placements and they differ only in this, so the view placing the frame sets it before
-    /// <see cref="Step"/> (<see cref="CameraController.StepHead"/>). A lowered target above the new
-    /// floor is left alone; the next input path re-clamps it.</summary>
-    public float ElevationFloor { get; set; }
 
     /// <summary>Whether the head is at rest, straight ahead and level, to within a tenth of a
     /// degree. A released head decays toward centre asymptotically and never lands on it exactly,
@@ -202,10 +183,8 @@ public sealed class HeadLook
     }
 
     /// <summary>The snap mode's pad mapping: stick position IS head position, scaled by the shared
-    /// <see cref="PadLookYawMaxDeg"/>/<see cref="PadLookPitchMaxDeg"/> envelope. Deliberately
-    /// ignores <see cref="ElevationFloor"/>, which bounds the original's relative controls. First
-    /// person floors those at level, which would leave the lower half of an absolute stick's travel
-    /// inert. Pure; <paramref name="right"/> is +right, <paramref name="up"/> +up,
+    /// <see cref="PadLookYawMaxDeg"/>/<see cref="PadLookPitchMaxDeg"/> envelope, a UX call tighter
+    /// than the head's own bounds. Pure; <paramref name="right"/> is +right, <paramref name="up"/> +up,
     /// both expected in [−1, 1].</summary>
     public static (float Elevation, float Azimuth) PadAimTargets(float right, float up) =>
         (Mathf.Clamp(up, -1f, 1f) * Mathf.DegToRad(PadLookPitchMaxDeg),
@@ -213,8 +192,8 @@ public sealed class HeadLook
 
     /// <summary>The padlock bearing: a target offset in the PLANE's own frame becomes the head's
     /// two angles. Elevation is off the horizontal plane, azimuth about the up axis. The law has
-    /// no rate limit and no smoothing of its own, since the shown angles do all of it. Its one
-    /// bound is the placing view's floor (docs/org/cameraViews.md, padlock). Pure;
+    /// no rate limit, no smoothing and no bound of its own, since the shown angles do all of it
+    /// (docs/org/cameraViews.md, padlock). Pure;
     /// <paramref name="localOffset"/> is +right, +up, +aft.</summary>
     public static (float Elevation, float Azimuth) PadlockTargets(Vector3 localOffset) =>
         (Mathf.Atan2(localOffset.Y,
@@ -240,7 +219,7 @@ public sealed class HeadLook
     /// at the present <see cref="Airframe.FlightModel.BodyRates"/>. The lead is a half-angle, so a capped
     /// lead turns by twice its magnitude, as the plant's own step does. The head therefore leads
     /// into a turn and centres as the rates die (docs/org/cameraViews.md, "Autohead"). Elevation
-    /// floors at <paramref name="minPitch"/>, below <see cref="ElevationFloor"/> on purpose.
+    /// floors at <paramref name="minPitch"/>.
     /// ⚠ Not the linear velocity: that lags the nose and aims the head outside a turn.</summary>
     public static (float Elevation, float Azimuth) AutoheadTarget(
         Vector3 bodyRates, float turnTime, float turnMax, float minPitch)
@@ -390,17 +369,14 @@ public sealed class HeadLook
         }
     }
 
-    // The padlock frame: the selected target's bearing becomes the targets outright, with only the
-    // placing view's floor applied. A target below a cockpit head therefore holds at level. With
-    // nothing selected the original zeroes both angles and hands the frame to the idle rule, the
-    // same autohead arm a released snap direction reaches.
+    // The padlock frame: the selected target's bearing becomes the targets outright, a target below
+    // included. With nothing selected the original zeroes both angles and hands the frame to the
+    // idle rule, the same autohead arm a released snap direction reaches.
     private void PadlockFrame()
     {
         if (TargetOffset?.Invoke() is { } offset)
         {
-            var (elevation, azimuth) = PadlockTargets(offset);
-            TargetElevation = Mathf.Max(elevation, ElevationFloor);
-            TargetAzimuth = azimuth;
+            (TargetElevation, TargetAzimuth) = PadlockTargets(offset);
         }
         else if (IdleAim?.Invoke() is { } idle)
         {
@@ -453,16 +429,13 @@ public sealed class HeadLook
     }
 
     // Free-look's pad law: the filtered deflection scales the decoded pan rate. Capped at full
-    // length, so a square gate's corner turns no faster than its edge. Its floor is the lower of the
-    // view's floor and the snap aim's lower edge, for the reason PadAimTargets gives.
+    // length, so a square gate's corner turns no faster than its edge.
     private void PadRate(float dt)
     {
         float right = _padFilter.X, up = _padFilter.Y;
         float length = Mathf.Sqrt((right * right) + (up * up));
         float step = FreeLookRate * dt / Mathf.Max(1f, length);
-        float floor = Mathf.Min(ElevationFloor, -Mathf.DegToRad(PadLookPitchMaxDeg));
-        TargetElevation = Mathf.Clamp(TargetElevation + (step * up), floor, MaxElevation);
-        TargetAzimuth = ClampAzimuth(TargetAzimuth - (step * right));
+        SetTargets(TargetElevation + (step * up), TargetAzimuth - (step * right));
     }
 
     // Integrate the targets at the fixed pan rate along the input direction. The direction is
@@ -481,7 +454,7 @@ public sealed class HeadLook
 
     private void SetTargets(float elevation, float azimuth)
     {
-        TargetElevation = Mathf.Clamp(elevation, ElevationFloor, MaxElevation);
+        TargetElevation = Mathf.Clamp(elevation, MinElevation, MaxElevation);
         TargetAzimuth = ClampAzimuth(azimuth);
     }
 }
