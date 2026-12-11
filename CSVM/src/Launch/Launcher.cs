@@ -2597,6 +2597,12 @@ public partial class Launcher : Node3D
         }
 
         StepSortieSeed();
+        // ⚠ A debrief's FLY AGAIN comes back through the menu, whose return closed a solo race's field: seat it again.
+        if (_spec.World.CareerRace != null)
+        {
+            _net.SeatLocalField(_spec, _paths.Data.Messages, Flight.Modes.CourseLibrary.ForLaunch(_paths.DataRoot, _spec.Det));
+        }
+
         Log.Info("core", $"restart: rebuilding {_spec.World.Chapter} / {_spec.ModeName} from the same settings");
         BeginLaunch();
     }
