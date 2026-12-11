@@ -73,7 +73,7 @@ and rolls with every tilt. `Live` is set by `Launch/XrSession.cs` before any wor
 each sprite then emits a stereo text posed by `csky_facade_spherical` toward the eye: the puffer
 sprites (`EmitterRenderer`), the heat shimmer, the snow flakes and the Enhanced cloud-field grade.
 The flat texts are untouched, and the moon's one facade text (`WorldBuilder`) faces the eye on every
-path. Suite `xr-sprite-facing`; golden `c1-moon-xr-sim`.
+path. Suite `xr-sprite-facing`.
 ## src/Mech3/ZoneGate.cs
 The original's per-node visibility gate (`FUN_0056c430`). `FUN_004d62d0` arms the camera each frame
 with the zone set `{0, camera weather state}`; the walk draws a node iff its gamez `zone_id` is

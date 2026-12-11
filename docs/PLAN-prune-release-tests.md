@@ -78,7 +78,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, golden shots and the measurement
 
-21. ☐ C21 Trim the release golden shots
+21. ☑ C21 Trim the release golden shots
 22. ☐ C22 Measure `-Release` before and after
 
 ## Dependency and parallelism notes
@@ -440,7 +440,18 @@ wall time against the "before" run.
 
 # Wave C, golden shots and the measurement
 
-## C21 ☐ Trim the release golden shots
+## C21 ☑ Trim the release golden shots
+
+**Landed.** The manifest drops ten `-xr-sim` shots (`c1-cockpit-xr-sim-enhanced`, `-far`, `-aft`,
+`stage-gunsight-xr-sim`, `c3-flare-xr-sim`, `c1-moon-xr-sim`, `campaign-intro-xr-sim`,
+`stage-markers-xr-sim`, `stage-race-ghost-xr-sim`, `c1-spyglass-xr-sim`) and two coast shots
+(`c2-beach-enhanced`, `c3-coast-enhanced`): 42 shots become 30, 29 release-only become 17. The
+goldens README, `docs/org/cameraViews.md`, `docs/verification.md` GOLD-21, `docs/architecture/Mech3.md`
+and `XrSpriteSuites` no longer name them. `CheckGoldenProse.ps1` passes.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Of the 13 release `*-xr-sim` shots, three remain; the four Enhanced coast and ocean shots
 become two.

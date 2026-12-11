@@ -58,13 +58,11 @@ uses_alpha_antialiasing)` in its forward clustered `uses_alpha_pass`), then draw
 A mesh with two cutout textures, or a cutout and a blend, therefore ties at its overlapping edge
 pixels. The input list is the instance cull's output, which the threaded cull assembles with an
 unordered page merge, so it changes with the worker pool's size and with the scenario's instance
-count and layout, on screen or off. With `threading/worker_pool/max_threads=2`, three of the seven
+count and layout, on screen or off. With `threading/worker_pool/max_threads=2`, two of the
 Enhanced shots move. `c1-rocket-hit-enhanced` moves 5 pixels by one level at the radio tower's
 cutouts; a build without the coverage arm renders that shot to one hash at both pool sizes.
 `c1-lake-enhanced` moves 344 pixels by up to two levels on the waterfall edge's two blended layers
-(one texture, one layer double-sided and one not). `c1-cockpit-xr-sim-enhanced` moves 14 pixels by
-one level, located by pixel position alone on the stereo interior's gauge faces, and 10 pixels in
-the build without the coverage arm. The tower shot also moves at most other pool sizes and with
+(one texture, one layer double-sided and one not). The tower shot also moves at most other pool sizes and with
 seven or fifty extra invisible instances parked 100 km below the map; `c1-waterfall` and
 `c1-stunt-marker` move at the pool size of 2 as well. A single-threaded cull makes the pool size
 irrelevant, but the tie still follows the list's order. For a fixed scene and a fixed pool the
@@ -116,8 +114,8 @@ when last, against how many runs were clean (`docs/tooling.md`).
 Each entry's `exercises` field says what that shot covers and carries its measured
 frame-sensitivity — frame N against N+1, which is
 the check that a pose has any animated surface in it at all (SHOT-12: a pose that renders identically
-twice proves nothing, because most poses show nothing that moves). Ten shots move on a one-frame
-perturbation (`c1-flight-kill` 78.07 %, `c1-cockpit-xr-sim` 19.82 %, `c1-cockpit-xr-sim-aft` 8.37 %, `campaign-4p-grid` 73.79 %, `c1-cockpit` 43.35 %,
+twice proves nothing, because most poses show nothing that moves). Nine shots move on a one-frame
+perturbation (`c1-flight-kill` 78.07 %, `c1-cockpit-xr-sim` 19.82 %, `campaign-4p-grid` 73.79 %, `c1-cockpit` 43.35 %,
 `empty-stage` 12.21 %, `c4-snow` 3.74 %, `campaign-intro-fill` 3.89 %, `c1c-rain` 2.50 %,
 `c1-waterfall` 1.28 %); the rest are geometry-and-shading shots and say so.
 
@@ -141,14 +139,9 @@ side by side at 640x720 each, so the shot keeps the manifest's 1280x720, through
 shader variants and the XR origin a headset session uses. The runner needs nothing extra: its
 launch helper gives a shot whose args carry `--xr-sim` the feature tag those variants need.
 Canvas layers draw nothing in stereo (SHOT-44), so the shot has no HUD. A stereo session never
-builds the cockpit pass and draws the interior in the main world whatever the flag says;
-`c1-cockpit-xr-sim-aft` flies without `--no-cockpit-pass`, with the stand-in head 10 cm aft of the
-eye, where the head plate the stereo interior leaves out would otherwise fill both eyes.
-`stage-gunsight-xr-sim` holds the sight glass over the empty stage's sky, where the collimated
-reticle sits on the same eye-local pixel in both eyes and the glass and the sight body keep their own
-disparity.
+builds the cockpit pass and draws the interior in the main world whatever the flag says.
 
-**Twenty-nine shots are release-only** (`"release": true`): every `-xr-sim` shot, every Enhanced
+**Seventeen shots are release-only** (`"release": true`): every `-xr-sim` shot, every Enhanced
 shot but `c1-lake-enhanced`, `viewer-bhawk`, `empty-stage`, `c1-debris-rest`, `c1-stunt-marker`,
 `campaign-4p-grid`, `campaign-intro-fill` and `menu-original-flag`. Only `RunTests.ps1 -Release`
 renders them, so between releases a change to the stereo path, the Enhanced C5 city or coasts, the

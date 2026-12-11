@@ -977,7 +977,7 @@ stands; the mark gets no gain there.
 interior stands every geometry at the world origin, so their sort depths tie below float32's step at
 kilometres out. The renderer's order then moved whenever another transparent joined the frame: the
 HUD panel's fully discarded quad moved the reticle's lines by up to 4 levels on 272 pixels of
-`c1-cockpit-xr-sim-aft`. `GunsightReticle.SortAfterGlassM` gives the overlay a sorting offset of its
+a stereo cockpit golden 12.8 km out. `GunsightReticle.SortAfterGlassM` gives the overlay a sorting offset of its
 own, which `XrCockpit` keeps on top of the lift's, so the reticle always draws after the glass and
 every other interior transparent. It is the nearest blended surface on its rays, so last is the
 right place. With the panel's quad drawn against left out of every camera, the reticle's region is
