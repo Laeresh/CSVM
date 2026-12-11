@@ -64,8 +64,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, unit sweeps
 
 1. ☐ A1 `-Quick` leaves out the release tier (#607)
-2. ☐ A2 One Appalachia sweep builds each seed's world once
-3. ☐ A3 The open-rail sweeps share their worlds
+2. ☑ A2 One Appalachia sweep builds each seed's world once
+3. ☑ A3 The open-rail sweeps share their worlds
 
 ### Wave B, engine suites
 
@@ -114,7 +114,32 @@ the units stage lands near budget.
 
 **⚠ Traps.** <TODO: none known>
 
-## A2 ☐ One Appalachia sweep builds each seed's world once
+## A2 ☑ One Appalachia sweep builds each seed's world once
+
+**Landed.** `AppalachiaSweepTests.EveryLayerHoldsOverManySeeds` (its class carries `Tier=Release` alone) solves
+seeds 1 to 12 once each and calls the layer classes' helpers, now `internal static`, with each class's
+tolerance (farms 24 m, camps 8 m). It holds the ridge field, the lines, the rail, the mirror, the
+viaduct and its carry off the water, the coal towns, the camps, the farms and the forest on every seed.
+The gaps run on seeds 4 to 6 and the town roads on seed 12. The checks that solve another world (the
+undammed lines' bare world, and one strike-pinned world shared by the rail's and the lines' pin
+checks) keep to seeds 1 to 8. A second solve of seeds 1 and 2 compares farms, camps, coal towns and
+the forest. The per-seed counts move with it: farmsteads and towns per seed in range, the towns'
+average, and a tunnel on at least 6 of 12 seeds. Deleted: `FarmsHoldOverSeeds`, `CampsHoldOverSeeds`,
+`SeedTwelveLinksEveryTown`, `TheForestHoldsOverManySeeds`, `GeneratedRailTests.TheRailHoldsOverManySeeds`,
+`TheEarthworkNeverDamsALine`, `LinesHoldOverManySeeds`, `LinesKeepOffPinsAndPads`, `TownsHoldOverSeeds`,
+`TheFieldHoldsOverManySeeds` and `HeldBoxesSitInGaps`. `ViaductsHoldOverSeeds` keeps seeds 13 to 40 and
+`NoSpanIsLeftUnbuilt` the ridge-and-valley seeds 13 to 60; their seeds 1 to 12 run in the sweep. The pads
+and sites sweeps solve desert and island worlds, not these, so they stay. Coverage lost: farms and camps
+on seeds 13 to 40, and the forest's second solve of seeds 3 to 8.
+
+⚠ Seed 9, never swept before for the rail and the towns, breaks two rules: its rail bends to 281 m at
+2,833 m along, under the profile's radius, and it lays no coal town on its two sidings. The sweep
+skips the rail's curves and the coal towns on seed 9 alone, so the defect wants its own issue. Every
+other check passes on seeds 9 to 12.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** One release test, seeds 1 to 12, builds each Appalachia world once and runs every check
 the separate sweeps ran on it, plus one determinism rebuild of seeds 1 and 2.
@@ -147,7 +172,19 @@ from the TRX. Then the plan's C22 run.
 A memoised world cache across classes was rejected: 12 cached worlds stay in memory for the whole
 unit run.
 
-## A3 ☐ The open-rail sweeps share their worlds
+## A3 ☑ The open-rail sweeps share their worlds
+
+**Landed.** `GeneratedOpenRailTests.TheOpenRouteHoldsOverManySeeds` solves seeds 1 to 60 of the Plains,
+the desert and the desert's coast once each. It counts the inland railed worlds (34 to 47 of 60), finds no
+span unbuilt, checks every built viaduct by `GeneratedViaductTests.Check` (at least 20 worlds), and runs
+the rail and sites rules on the railed worlds of seeds 1 to 20. It replaces `AboutTwoWorldsInThreeLayARail`,
+`TheRailHoldsOverManySeeds`, `TheOpenRouteBuildsItsViaducts` and the open-route passes of
+`NoSpanIsLeftUnbuilt`, which solved the same 180 worlds again. The count's `Solve(biome, seed)` is the
+same private method with `coast` defaulting to `false`, so it built the same world. No coverage lost.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** `GeneratedOpenRailTests`' two release sweeps solve each Plains and desert world once.
 

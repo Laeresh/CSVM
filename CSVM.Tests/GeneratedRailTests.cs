@@ -36,11 +36,6 @@ public class GeneratedRailTests
     [Fact]
     public void TheBedIsNeverUnderWater() => AssertDry(One.Value);
 
-    /// <summary>Where the rail passes, the ground at a line's water is no higher than with no rail laid, unless it stays under the water.</summary>
-    [Fact]
-    [Trait("Tier", "Release")]
-    public void TheEarthworkNeverDamsALine() => AssertNoDam(One.Value);
-
     /// <summary>Every place the line meets water lies on a creek bridge or a recorded viaduct or tunnel span.</summary>
     [Fact]
     public void EveryCrossingHasABridgeOrASpan() => AssertCrossings(One.Value);
@@ -70,37 +65,14 @@ public class GeneratedRailTests
     [Fact]
     public void EachSidingLeavesOnATurnout() => GeneratedOpenRailTests.AssertTurnouts(One.Value);
 
-    /// <summary>The same rules on seeds 1 to 8, and a tunnel on at least four of them (about two seeds in three).</summary>
-    [Fact]
-    [Trait("Tier", "Release")]
-    public void TheRailHoldsOverManySeeds()
-    {
-        int tunnels = 0;
-        for (int seed = 1; seed <= 8; seed++)
-        {
-            var g = ParallelRidgesTests.Solve(seed);
-            tunnels += g.Lines!.Rail!.Tunnels.Count > 0 ? 1 : 0;
-            AssertViaduct(g);
-            AssertUnburied(g);
-            AssertGeometry(g);
-            AssertDry(g);
-            AssertNoDam(g);
-            AssertCrossings(g);
-            AssertSidings(g);
-            GeneratedOpenRailTests.AssertMirrors(g);
-            AssertClear(SolvePinned(seed));
-        }
-        Assert.InRange(tunnels, 4, 8);
-    }
-
-    private static GeneratedWorld.Grid SolvePinned(int seed)
+    internal static GeneratedWorld.Grid SolvePinned(int seed)
     {
         var tiles = SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "appalachia.json")), ParallelRidgesTests.Profile);
         var strike = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, (ulong)seed);
         return GeneratedWorld.Solve(tiles, seed, GeneratedSites.PinsFor(strike, tiles, false), false)!;
     }
 
-    private static void AssertGeometry(GeneratedWorld.Grid g)
+    internal static void AssertGeometry(GeneratedWorld.Grid g)
     {
         var p = g.Lines!.Rail!.Line.Points;
         for (int k = 1; k < p.Count; k++)
@@ -115,7 +87,7 @@ public class GeneratedRailTests
         }
     }
 
-    private static void AssertDry(GeneratedWorld.Grid g)
+    internal static void AssertDry(GeneratedWorld.Grid g)
     {
         var lines = g.Lines!;
         var rail = lines.Rail!;
@@ -129,7 +101,7 @@ public class GeneratedRailTests
         }
     }
 
-    private static void AssertNoDam(GeneratedWorld.Grid g)
+    internal static void AssertNoDam(GeneratedWorld.Grid g)
     {
         var lines = g.Lines!;
         var rail = lines.Rail!;
@@ -145,14 +117,7 @@ public class GeneratedRailTests
         }
     }
 
-    // The same world with no rail laid: its 64 m mesh already stands over a creek's water here and there.
-    private static GeneratedWorld.Grid Bare(int seed)
-    {
-        var profile = ParallelRidgesTests.Profile;
-        profile = profile with { Lines = profile.Lines with { RailShare = 0 } };
-        return GeneratedWorld.Solve(SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "appalachia.json")), profile), seed)!;
-    }
-    private static void AssertCrossings(GeneratedWorld.Grid g)
+    internal static void AssertCrossings(GeneratedWorld.Grid g)
     {
         var lines = g.Lines!;
         var rail = lines.Rail!;
@@ -162,7 +127,7 @@ public class GeneratedRailTests
         }
     }
 
-    private static void AssertViaduct(GeneratedWorld.Grid g)
+    internal static void AssertViaduct(GeneratedWorld.Grid g)
     {
         var lines = g.Lines!;
         var rail = lines.Rail!;
@@ -173,7 +138,7 @@ public class GeneratedRailTests
         Assert.True(v.Width > 0f, $"seed {g.Seed} viaduct records no river width");
     }
 
-    private static void AssertUnburied(GeneratedWorld.Grid g)
+    internal static void AssertUnburied(GeneratedWorld.Grid g)
     {
         var rail = g.Lines!.Rail!;
         foreach (var q in rail.Line.Points.Where(q => !rail.Tunnels.Any(s => q.Along >= s.From && q.Along <= s.To)))
@@ -186,7 +151,7 @@ public class GeneratedRailTests
         }
     }
 
-    private static void AssertSidings(GeneratedWorld.Grid g)
+    internal static void AssertSidings(GeneratedWorld.Grid g)
     {
         var rail = g.Lines!.Rail!;
         Assert.InRange(rail.Sidings.Count, Tune.SidingsMin, Tune.SidingsMax);
@@ -197,7 +162,7 @@ public class GeneratedRailTests
         }
     }
 
-    private static void AssertClear(GeneratedWorld.Grid g)
+    internal static void AssertClear(GeneratedWorld.Grid g)
     {
         Assert.NotEmpty(g.Pinned);
         var rail = g.Lines!.Rail!;
@@ -208,6 +173,14 @@ public class GeneratedRailTests
                 Assert.True(Outside(box, p.At) >= Tune.PinMargin + rail.HalfWidth, $"seed {g.Seed} rail passes {Outside(box, p.At):F0} m from a pin");
             }
         }
+    }
+
+    // The same world with no rail laid: its 64 m mesh already stands over a creek's water here and there.
+    private static GeneratedWorld.Grid Bare(int seed)
+    {
+        var profile = ParallelRidgesTests.Profile;
+        profile = profile with { Lines = profile.Lines with { RailShare = 0 } };
+        return GeneratedWorld.Solve(SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "appalachia.json")), profile), seed)!;
     }
 
     private static bool Built(GeneratedRail rail, float along) => !rail.Unbuilt(along) && !rail.Bridges.Any(b => along >= b.From && along <= b.To);

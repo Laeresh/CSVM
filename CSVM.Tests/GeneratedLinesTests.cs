@@ -1,8 +1,6 @@
 using System;
-using System.IO;
 using System.Linq;
 using CSVM.Mech3;
-using CSVM.Session.Career;
 using Godot;
 using Xunit;
 
@@ -14,8 +12,6 @@ namespace CSVM.Tests;
 public class GeneratedLinesTests
 {
     private static readonly Lazy<GeneratedWorld.Grid> One = ParallelRidgesTests.SeedOne;
-
-    private static readonly Lazy<GeneratedWorld.Grid> Pinned = new(() => SolvePinned(2));
 
     private static BiomeProfile.LineTune Tune => ParallelRidgesTests.Profile.Lines;
 
@@ -81,41 +77,7 @@ public class GeneratedLinesTests
     [Fact]
     public void TheBorderFoldsTheLines() => AssertFold(One.Value);
 
-    /// <summary>No line's bed or carve comes within the pin margin of a pinned site, or onto a pad.</summary>
-    [Fact]
-    [Trait("Tier", "Release")]
-    public void LinesKeepOffPinsAndPads()
-    {
-        Assert.NotEmpty(Pinned.Value.Pinned);
-        AssertClear(Pinned.Value);
-        AssertClear(One.Value);
-    }
-
-    /// <summary>The same rules on seeds 1 to 8, free and pinned.</summary>
-    [Fact]
-    [Trait("Tier", "Release")]
-    public void LinesHoldOverManySeeds()
-    {
-        for (int seed = 1; seed <= 8; seed++)
-        {
-            var g = ParallelRidgesTests.Solve(seed);
-            AssertFalls(g);
-            AssertGaps(g);
-            AssertJoins(g);
-            AssertFold(g);
-            AssertClear(g);
-            AssertClear(SolvePinned(seed));
-        }
-    }
-
-    private static GeneratedWorld.Grid SolvePinned(int seed)
-    {
-        var tiles = SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "appalachia.json")), ParallelRidgesTests.Profile);
-        var strike = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, (ulong)seed);
-        return GeneratedWorld.Solve(tiles, seed, GeneratedSites.PinsFor(strike, tiles, false), false)!;
-    }
-
-    private static void AssertFalls(GeneratedWorld.Grid g)
+    internal static void AssertFalls(GeneratedWorld.Grid g)
     {
         var lines = g.Lines!;
         foreach (var line in lines.All)
@@ -137,7 +99,7 @@ public class GeneratedLinesTests
         Assert.True(dry < p.Count / 20, $"seed {g.Seed}: ground over the water at {dry} of {p.Count} river points");
     }
 
-    private static void AssertGaps(GeneratedWorld.Grid g)
+    internal static void AssertGaps(GeneratedWorld.Grid g)
     {
         var lines = g.Lines!;
         var f = g.ParallelRidges!;
@@ -152,7 +114,7 @@ public class GeneratedLinesTests
         }
     }
 
-    private static void AssertJoins(GeneratedWorld.Grid g)
+    internal static void AssertJoins(GeneratedWorld.Grid g)
     {
         var lines = g.Lines!;
         foreach (var creek in lines.All.Where(l => l.Into >= 0))
@@ -164,7 +126,7 @@ public class GeneratedLinesTests
         }
     }
 
-    private static void AssertFold(GeneratedWorld.Grid g)
+    internal static void AssertFold(GeneratedWorld.Grid g)
     {
         var lines = g.Lines!;
         float half = g.HalfExtent, block = g.BorderMetres;
@@ -190,7 +152,7 @@ public class GeneratedLinesTests
         }
     }
 
-    private static void AssertClear(GeneratedWorld.Grid g)
+    internal static void AssertClear(GeneratedWorld.Grid g)
     {
         var lines = g.Lines!;
         var pads = g.Pads.Select(p => new Rect2(p.Position.X - p.Radius, p.Position.Z - p.Radius, 2f * p.Radius, 2f * p.Radius));

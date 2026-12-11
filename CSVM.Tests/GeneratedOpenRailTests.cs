@@ -144,46 +144,60 @@ public class GeneratedOpenRailTests
         Assert.NotEmpty(GeneratedTunnelTests.Check(g, ground, s => MathF.Abs(s.From - from) < 1f));
     }
 
-    /// <summary>Seeds 1 to 60 of the Plains, the desert, its coast and the ridge-and-valley biome: every viaduct span and
-    /// tunnel stretch is built.</summary>
+    /// <summary>Seeds 13 to 60 of the ridge-and-valley biome: every viaduct span and tunnel stretch is built.
+    /// <see cref="AppalachiaSweepTests"/> holds seeds 1 to 12, <see cref="TheOpenRouteHoldsOverManySeeds"/> the open route.</summary>
     [Fact]
     [Trait("Tier", "Release")]
     public void NoSpanIsLeftUnbuilt()
     {
-        foreach (var (biome, coast) in new[] { ("plains", false), ("desert", false), ("desert", true), ("appalachia", false) })
+        for (int seed = 13; seed <= 60; seed++)
         {
-            for (int seed = 1; seed <= 60; seed++)
-            {
-                var rail = Solve(biome, seed, coast).Lines?.Rail;
-                var v = rail?.Viaducts.Where(s => s.Pieces == null).Cast<GeneratedRail.Span?>().FirstOrDefault();
-                var t = rail?.Tunnels.Where(s => s.Pieces == null).Cast<GeneratedRail.Span?>().FirstOrDefault();
-                Assert.True(v == null, $"{biome}{(coast ? " coast" : string.Empty)} {seed} viaduct at {v?.From:0} m is unbuilt");
-                Assert.True(t == null, $"{biome}{(coast ? " coast" : string.Empty)} {seed} tunnel at {t?.From:0} m is unbuilt");
-            }
+            AssertNoSpanUnbuilt(Solve("appalachia", seed), $"appalachia {seed}");
         }
     }
 
-    /// <summary>The open route's viaducts over seeds 1 to 60 of the Plains, the desert and its coast hold the ridge-and-valley
-    /// biome's rules over dry ground. Whole bays stand on a straight, level span. Each foot is in the ground within the kit's
-    /// bury limit. The track meets the deck at each abutment. A span on the border block's mirror runs on as its image.</summary>
+    /// <summary>Seeds 1 to 60 of the Plains, the desert and its coast, each solved once. About two inland worlds in three lay a
+    /// rail, no span is left unbuilt, and every built viaduct holds <see cref="GeneratedViaductTests"/>' rules over dry ground.
+    /// On seeds 1 to 20 every railed world holds the rules above and the sites keep off its earthwork.</summary>
     [Fact]
     [Trait("Tier", "Release")]
-    public void TheOpenRouteBuildsItsViaducts()
+    public void TheOpenRouteHoldsOverManySeeds()
     {
-        int built = 0;
+        int viaducts = 0;
         foreach (var (biome, coast) in new[] { ("plains", false), ("desert", false), ("desert", true) })
         {
+            int railed = 0;
             for (int seed = 1; seed <= 60; seed++)
             {
                 var g = Solve(biome, seed, coast);
-                if (g.Lines?.Rail?.Viaducts.Any(s => s.Pieces != null) == true)
+                AssertNoSpanUnbuilt(g, $"{biome}{(coast ? " coast" : string.Empty)} {seed}");
+                if (g.Lines?.Rail == null)
+                {
+                    continue;
+                }
+                railed++;
+                if (g.Lines.Rail.Viaducts.Any(s => s.Pieces != null))
                 {
                     GeneratedViaductTests.Check(g);
-                    built++;
+                    viaducts++;
                 }
+                if (seed > 20)
+                {
+                    continue;
+                }
+                AssertGeometry(g);
+                AssertDry(g);
+                AssertPads(g);
+                AssertUnburied(g);
+                AssertWashes(g);
+                AssertViaducts(g, biome, coast);
+                AssertSidings(g);
+                AssertSites(g);
+                AssertMirrors(g);
             }
+            Assert.True(coast || railed is >= 34 and <= 47, $"{biome}: {railed} of 60 worlds lay a rail");
         }
-        Assert.True(built >= 20, $"{built} open-route worlds build a viaduct");
+        Assert.True(viaducts >= 20, $"{viaducts} open-route worlds build a viaduct");
     }
 
     /// <summary>Two to four sidings of 200 to 400 m, each with its heading and side, on track never steeper than 0.2 %.</summary>
@@ -201,45 +215,6 @@ public class GeneratedOpenRailTests
     /// <summary>A world that rolls no rail solves to the ground it had before the open route: no lines at all.</summary>
     [Fact]
     public void AnUnrailedWorldLaysNothing() => Assert.Null(Solve("plains", 6).Lines);
-
-    /// <summary>About two worlds in three lay a rail, over seeds 1 to 60 of each biome inland.</summary>
-    [Fact]
-    [Trait("Tier", "Release")]
-    public void AboutTwoWorldsInThreeLayARail()
-    {
-        foreach (string biome in new[] { "plains", "desert" })
-        {
-            int railed = Enumerable.Range(1, 60).Count(seed => Solve(biome, seed).Lines?.Rail != null);
-            Assert.InRange(railed, 34, 47);
-        }
-    }
-
-    /// <summary>The same rules and the sites' over seeds 1 to 20 of the Plains, the desert and the desert's coast.</summary>
-    [Fact]
-    [Trait("Tier", "Release")]
-    public void TheRailHoldsOverManySeeds()
-    {
-        foreach (var (biome, coast) in new[] { ("plains", false), ("desert", false), ("desert", true) })
-        {
-            for (int seed = 1; seed <= 20; seed++)
-            {
-                var g = Solve(biome, seed, coast);
-                if (g.Lines?.Rail == null)
-                {
-                    continue;
-                }
-                AssertGeometry(g);
-                AssertDry(g);
-                AssertPads(g);
-                AssertUnburied(g);
-                AssertWashes(g);
-                AssertViaducts(g, biome, coast);
-                AssertSidings(g);
-                AssertSites(g);
-                AssertMirrors(g);
-            }
-        }
-    }
 
     /// <summary>Each end reaches the grid's edge. Where it crosses the border block's middle the line meets it square. It runs
     /// level over 128 m either side and goes on as its own mirror image.</summary>
@@ -308,6 +283,16 @@ public class GeneratedOpenRailTests
                 }
             }
         }
+    }
+
+    /// <summary>No viaduct span or tunnel stretch of the world's rail, if it lays one, is left unbuilt.</summary>
+    internal static void AssertNoSpanUnbuilt(GeneratedWorld.Grid g, string world)
+    {
+        var rail = g.Lines?.Rail;
+        var v = rail?.Viaducts.Where(s => s.Pieces == null).Cast<GeneratedRail.Span?>().FirstOrDefault();
+        var t = rail?.Tunnels.Where(s => s.Pieces == null).Cast<GeneratedRail.Span?>().FirstOrDefault();
+        Assert.True(v == null, $"{world} viaduct at {v?.From:0} m is unbuilt");
+        Assert.True(t == null, $"{world} tunnel at {t?.From:0} m is unbuilt");
     }
 
     private static GeneratedWorld.Grid Solve(string biome, int seed, bool coast = false, IReadOnlyList<TileSolver.Pin>? pins = null) =>

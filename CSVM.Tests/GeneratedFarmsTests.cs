@@ -73,37 +73,6 @@ public class GeneratedFarmsTests
         Assert.Empty(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!.Farms);
     }
 
-    /// <summary>Seeds 1 to 40 hold the checks, sampled more coarsely, and each lays farmsteads within the profile's bound. A
-    /// second solve of two of them lays the same farms. Seeds 1 to 5 report their open floor's farmed share.</summary>
-    [Fact]
-    [Trait("Tier", "Release")]
-    public void FarmsHoldOverSeeds()
-    {
-        var counts = new List<int>();
-        var fields = new List<int>();
-        foreach (int seed in Enumerable.Range(1, 40))
-        {
-            var g = ParallelRidgesTests.Solve(seed);
-            Check(g, _out, 24f);
-            counts.Add(g.Farms.Count(f => f.Yard != null));
-            fields.Add(g.Farms.Sum(f => f.Fields.Count()));
-            if (seed <= 5)
-            {
-                var (share, farmed) = FloorShare(g);
-                _out.WriteLine($"seed {seed}: {share:P0} of the open floor in fields, {farmed:P0} farmed");
-            }
-            if (seed <= 2)
-            {
-                var again = ParallelRidgesTests.Solve(seed);
-                Assert.Equal(g.Farms.SelectMany(f => f.Models), again.Farms.SelectMany(f => f.Models));
-                Assert.Equal(g.Farms.SelectMany(f => f.Plots).SelectMany(p => p.Corners), again.Farms.SelectMany(f => f.Plots).SelectMany(p => p.Corners));
-            }
-        }
-        _out.WriteLine($"farmsteads per seed: {string.Join(", ", counts)}");
-        _out.WriteLine($"fields per seed: {string.Join(", ", fields)}");
-        Assert.All(counts, c => Assert.InRange(c, 1, ParallelRidgesTests.Profile.Farms.FarmsMax));
-    }
-
     // The share of the open valley floor in fields, and in any plot, sampled every 32 m. Open floor lies off water, beds,
     // rock, pads and towns, and the line keep off a line or the rail. It is no steeper than a field may lie, outside the
     // woodlots and within the floor rise of the nearest floor point. The same reading serves every round of the layout.
@@ -150,7 +119,7 @@ public class GeneratedFarmsTests
         return (fields / (float)Math.Max(open, 1), farmed / (float)Math.Max(open, 1));
     }
 
-    private static void Check(GeneratedWorld.Grid g, ITestOutputHelper output, float step)
+    internal static void Check(GeneratedWorld.Grid g, ITestOutputHelper output, float step)
     {
         var t = g.Profile.Farms;
         var lines = g.Lines!;

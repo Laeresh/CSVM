@@ -32,31 +32,7 @@ public class GeneratedCoalTownsTests
         Assert.Empty(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!.CoalTowns);
     }
 
-    /// <summary>Seeds 1 to 8 hold the checks and the count keeps within the profile's bounds. A second solve of two of them
-    /// lays the same towns.</summary>
-    [Fact]
-    [Trait("Tier", "Release")]
-    public void TownsHoldOverSeeds()
-    {
-        var counts = new List<int>();
-        foreach (int seed in Enumerable.Range(1, 8))
-        {
-            var g = ParallelRidgesTests.Solve(seed);
-            Check(g, _out);
-            counts.Add(g.CoalTowns.Count);
-            if (seed <= 2)
-            {
-                var again = ParallelRidgesTests.Solve(seed);
-                Assert.Equal(g.CoalTowns.SelectMany(t => t.Models), again.CoalTowns.SelectMany(t => t.Models));
-                Assert.Equal(g.CoalTowns.SelectMany(t => t.Heaps), again.CoalTowns.SelectMany(t => t.Heaps));
-            }
-        }
-        _out.WriteLine($"towns per seed: {string.Join(", ", counts)}");
-        Assert.All(counts, c => Assert.InRange(c, 1, ParallelRidgesTests.Profile.CoalTowns.TownsMax));
-        Assert.True(counts.Average() >= ParallelRidgesTests.Profile.CoalTowns.TownsMin, $"towns per seed {string.Join(", ", counts)}");
-    }
-
-    private static void Check(GeneratedWorld.Grid g, ITestOutputHelper output)
+    internal static void Check(GeneratedWorld.Grid g, ITestOutputHelper output)
     {
         var t = g.Profile.CoalTowns;
         var rail = g.Lines!.Rail!;
