@@ -1,0 +1,154 @@
+# The macOS zip of a release. Only a macOS runner has the Metal device the preset's Shader Baker
+# needs, so a Mac skips the minutes of pipeline compiling an export from Windows leaves it, and
+# codesign there writes entitlements the kernel accepts. PublishRelease.ps1 dispatches this on the
+# commit it builds, waits for it, and downloads the artifact; the run name carries the nonce it
+# finds the run by.
+name: macOS release export
+run-name: macOS export ${{ inputs.commit }} ${{ inputs.nonce }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The full commit SHA to build
+        required: true
+      nonce:
+        description: Set by PublishRelease.ps1 to find this run
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: macos-15
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GODOT_RELEASE: 4.7-stable
+      GODOT_ZIP: Godot_v4.7-stable_mono_macos.universal.zip
+      GODOT_TPZ: Godot_v4.7-stable_mono_export_templates.tpz
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Download and verify Godot and its templates
+        run: |
+          $base = "https://github.com/godotengine/godot/releases/download/$env:GODOT_RELEASE"
+          Set-Location $HOME
+          foreach ($f in $env:GODOT_ZIP, $env:GODOT_TPZ, 'SHA512-SUMS.txt') {
+            curl -fsSL --retry 3 -o $f "$base/$f"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          foreach ($f in $env:GODOT_ZIP, $env:GODOT_TPZ) {
+            $rows = @(Get-Content SHA512-SUMS.txt | Where-Object { ($_ -split '\s+')[-1].TrimStart('*') -eq $f })
+            if ($rows.Count -ne 1) { throw "SHA512-SUMS.txt lists $f $($rows.Count) times, not once" }
+            if ((Get-FileHash -Algorithm SHA512 $f).Hash -ne ($rows[0] -split '\s+')[0]) { throw "$f does not match SHA512-SUMS.txt" }
+          }
+          # ditto keeps the app bundle's modes and symlinks; the templates' folder level is dropped.
+          ditto -x -k $env:GODOT_ZIP godot
+          $templates = "$HOME/Library/Application Support/Godot/export_templates/4.7.stable.mono"
+          New-Item -ItemType Directory -Force $templates | Out-Null
+          unzip -q -j $env:GODOT_TPZ 'templates/*' -d $templates
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $app = @(Get-ChildItem godot -Directory -Filter *.app)
+          if ($app.Count -ne 1) { throw "The Godot zip holds $($app.Count) apps, not one" }
+          $exe = @(Get-ChildItem "$($app[0].FullName)/Contents/MacOS" -File)[0].FullName
+          "GODOT=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: WebRTC extension
+        # The script stages in $env:TEMP, which macOS does not set.
+        env:
+          TEMP: ${{ runner.temp }}
+        run: ./scripts/InstallWebRtc.ps1
+
+      - name: Build
+        run: dotnet build CSVM/CSVM.sln --nologo
+
+      - name: Import
+        run: |
+          & $env:GODOT --headless --path CSVM --import
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      # The bake needs a live Metal device, so this runs with a window, not --headless (see
+      # ExportRelease.ps1). Godot's own signer is off: its entitlements blob is one the kernel
+      # refuses, and codesign signs below.
+      - name: Export with the Shader Baker
+        run: |
+          $preset = 'CSVM/export_presets.cfg'
+          $text = (Get-Content $preset -Raw).Replace('shader_baker/enabled=false', 'shader_baker/enabled=true').Replace('codesign/codesign=1', 'codesign/codesign=0')
+          Set-Content $preset $text -NoNewline
+          New-Item -ItemType Directory -Force out | Out-Null
+          & $env:GODOT --path CSVM --rendering-driver metal --rendering-method forward_plus --export-release macOS "$PWD/out/CSVM.zip" 2>&1 | Tee-Object out/export.log
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path out/export.log -Pattern 'baking_shaders' -Quiet)) { throw 'The export baked no shaders' }
+
+      - name: Sign and package
+        env:
+          TEMP: ${{ runner.temp }}
+        run: |
+          $version = ([regex]::Match((Get-Content CSVM/project.godot -Raw), '(?m)^config/version="([^"]+)"')).Groups[1].Value
+          if (-not $version) { throw 'No config/version in CSVM/project.godot' }
+          $webRtc = ./scripts/InstallWebRtc.ps1 -Root $PWD -Verify
+          Set-Location out
+          ditto -x -k CSVM.zip stage
+          # Nested code first, then the app itself with the hardened runtime and the .NET entitlements.
+          codesign --force --deep --sign - stage/CSVM.app
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          codesign --force --sign - --options runtime --entitlements ../packaging/macos-entitlements.plist stage/CSVM.app
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          codesign --verify --deep --strict --verbose=2 stage/CSVM.app
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item ../packaging/README-macos.md stage/README.md
+          Copy-Item ../packaging/LICENSE stage/LICENSE
+          Copy-Item ../packaging/LICENSE-thirdparty-macos.txt stage/LICENSE-thirdparty.txt
+          New-Item -ItemType Directory -Force stage/LICENSE-webrtc | Out-Null
+          Copy-Item ../CSVM/addons/webrtc_native/LICENSE.* stage/LICENSE-webrtc/
+          $lib = @(Get-ChildItem stage/CSVM.app -Recurse -File -Filter 'libwebrtc_native.macos.template_release.universal.dylib')
+          if ($lib.Count -ne 1) { throw "CSVM.app holds $($lib.Count) webrtc libraries, not one" }
+          $libSha = (Get-FileHash $lib[0].FullName -Algorithm SHA256).Hash.ToLower()
+          # The same provenance ExportRelease.ps1's Write-BuildInfo states; PublishRelease.ps1 checks
+          # that it names the commit and refuses the word for a dirty tree.
+          @"
+          CSVM build provenance
+          =====================
+
+          Every binary in this archive is built from public source. These are the commits.
+
+          CSVM.app, with the .NET runtimes in Contents/Resources/data_CSVM_macos_*/
+            version:  $version
+            source:   https://github.com/Laeresh/CSVM
+            commit:   $env:GITHUB_SHA
+            worktree: clean
+            shaders:  baked on a GitHub macOS runner, run $env:GITHUB_RUN_ID
+
+          $($lib[0].Name)
+            version:  webrtc-native $($webRtc.Version), the godotengine release as published
+            source:   https://github.com/godotengine/webrtc-native  (tag $($webRtc.Version), its
+                      libdatachannel, libjuice and other submodules at the commits that tag pins)
+            sha256:   $libSha
+
+          CSVM's own licence is LICENSE (GPL-3). The notices for the third-party software
+          inside the executable, including the Godot engine and the .NET runtime, are in
+          LICENSE-thirdparty.txt. The WebRTC library's licences
+          are in LICENSE-webrtc/; libdatachannel and libjuice are under the MPL-2.0,
+          whose source is the tag above.
+          "@ | Set-Content stage/BUILD-INFO.txt
+          $zip = "CSVM-v$version-macos.zip"
+          Set-Location stage
+          ditto -c -k --keepParent CSVM.app "../$zip"
+          zip -q -r "../$zip" README.md LICENSE LICENSE-thirdparty.txt LICENSE-webrtc BUILD-INFO.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: csvm-macos
+          if-no-files-found: error
+          path: out/CSVM-v*-macos.zip
