@@ -268,8 +268,6 @@ public static class VegetationModels
             + $"    float fa = clamp((fd - mix({ForestBandsParam}.x, {ForestBandsParam}.y - fw.x, fj)) / fw.x, 0.0, 1.0);\n"
             + $"    float fb = clamp((fd - mix({ForestBandsParam}.z, {ForestBandsParam}.w - fw.y, fj)) / fw.y, 0.0, 1.0);\n"
             + $"    v_far = 1.0 - clamp((fd - mix({ForestEndParam}.x, {ForestEndParam}.y - fw.z, fj)) / fw.z, 0.0, 1.0);\n"
-            // A last-tier stand-in (negative girth) shrinks away over its end fade instead of stippling.
-            + $"    if ({ForestTierParam} == 2 && MODEL_MATRIX[2].z < 0.0) {{\n        v *= v_far;\n        v_far = step(0.004, v_far);\n    }}\n"
             + "    v_card = v_far * fa;\n"
             + "    v_card2 = v_far * fb;\n"
             + "    v_hand = fb;\n"
