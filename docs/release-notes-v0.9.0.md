@@ -380,6 +380,8 @@ repository's `SECURITY.md` rather than an issue.
 - Thanks to **@SVMungMan** for the T.16000M and TWCS Throttle report and its logs (#437).
 - Thanks to **@youennmereljourdan** for the silent danger zones report (#456).
 - Thanks to **@StealthRook** for the report of Nathan's wrong line in CM16 (#457).
+- Thanks to **@MiG41Flatpack** for reporting the macOS build's startup failure and testing the
+  fixed build on a MacBook Air (#365, #408).
 - Thanks to **groundzero0** on Discord for testing the Japanese edition and reporting its line breaks, untranslated labels and text size.
 
 ### AI assistance disclosure
