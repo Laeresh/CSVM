@@ -64,7 +64,10 @@ internal sealed class MapSheets
     // into data).
     private static readonly Dictionary<string, (float X, float Y)> Spread = new()
     {
-        ["la-push"] = (2f, 8f), ["astoria"] = (0f, 12f), ["catalina"] = (8f, 24f), ["barstow"] = (14f, -6f),
+        ["la-push"] = (2f, 8f),
+        ["astoria"] = (0f, 12f),
+        ["catalina"] = (8f, 24f),
+        ["barstow"] = (14f, -6f),
     };
 
     // The ports named on the chart, each placed on its pins; PaintCareerChart.py's LABELS holds the same table.
