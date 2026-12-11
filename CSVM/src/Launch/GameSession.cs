@@ -3345,7 +3345,7 @@ public partial class GameSession : Node3D
     }
 
     // Every player's own position: the flown aircraft where a rig has a bound FlightController,
-    // that rig's camera otherwise. ⚠ One shared snapshot behind both PlayerPositions consumers, so
+    // that rig's camera otherwise. A spectating pane reads its camera, the watcher's ear. ⚠ One shared snapshot behind both PlayerPositions consumers, so
     // EXECUTION_BY_RANGE and PLAYER_RANGE cannot answer "who is nearest" differently.
     private IReadOnlyList<Vector3> PlayerPositionsSnapshot()
     {
@@ -3357,7 +3357,7 @@ public partial class GameSession : Node3D
         if (_rigs.Count == 0)
             _playerPositions[0] = _camera!.GlobalPosition;
         for (int i = 0; i < _rigs.Count; i++)
-            _playerPositions[i] = _rigs[i].Controller is { } fc
+            _playerPositions[i] = _rigs[i].Controller is { Spectating: false } fc
                 ? fc.GlobalPosition
                 : _rigs[i].Camera.GlobalPosition;
         return _playerPositions;

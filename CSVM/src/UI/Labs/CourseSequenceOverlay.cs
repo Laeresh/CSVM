@@ -8,7 +8,7 @@ namespace CSVM.UI.Labs;
 
 /// <summary>
 /// The course lab's drawing of the sequence over the world. Each used gate's entry numbers float over it,
-/// "2, 5" for a gate flown twice. One line joins the gates' opening middles in sequence order.
+/// "2, 5" for a gate flown twice. One line joins the gates' opening middles in sequence order, back to the first in a lap race.
 /// The line carries an arrowhead halfway along each leg, and a short arrow through each entry's gate the
 /// way that entry flies it. It is drawn through the ground and the fog, as the selection box is. It is
 /// redrawn only when the course changes, so the gates' idle bob of about a metre is not followed.
@@ -73,6 +73,14 @@ public sealed partial class CourseSequenceOverlay : Node3D
                 }
 
                 previous = centre;
+            }
+
+            // A lap race closes on its first entry, so the line runs back to it.
+            var first = CourseDraft.Centre(course.Gates.First(g => g.Id == course.Sequence[0].GateId));
+            if (course.IsLapRace && previous is { } last && last.DistanceTo(first) > MinLegM)
+            {
+                Line(mesh, last, first);
+                Head(mesh, (last + first) * 0.5f, (first - last).Normalized());
             }
 
             mesh.SurfaceEnd();

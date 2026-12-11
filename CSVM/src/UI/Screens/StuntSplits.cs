@@ -41,7 +41,6 @@ public static class StuntSplits
         ResultsBoard.AddCell(grid, "SPLIT", header, ResultsBoard.HeaderColor, HorizontalAlignment.Right, timeW);
         ResultsBoard.AddCell(grid, "TIME", header, ResultsBoard.HeaderColor, HorizontalAlignment.Right, timeW);
 
-        float prev = 0f;
         int n = 1;
         foreach (var z in run.Mission.InCompletionOrder())
         {
@@ -50,11 +49,10 @@ public static class StuntSplits
             ResultsBoard.AddCell(grid, name, font, ResultsBoard.RowColor, HorizontalAlignment.Left, nameW);
             if (z.Completed)
             {
-                ResultsBoard.AddCell(grid, StuntMission.FormatTime(z.CompletedAt - prev), font,
+                ResultsBoard.AddCell(grid, StuntMission.FormatTime(z.SegmentTime), font,
                     ResultsBoard.RowColor, HorizontalAlignment.Right, timeW);
                 ResultsBoard.AddCell(grid, StuntMission.FormatTime(z.CompletedAt), font,
                     ResultsBoard.RowColor, HorizontalAlignment.Right, timeW);
-                prev = z.CompletedAt;
             }
             else
             {
