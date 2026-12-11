@@ -31,7 +31,7 @@ This is an early build; the release page lists what is known broken in it.
 
 ## Download and play
 
-You need Windows 10 or 11, 64-bit, a graphics card with a working Vulkan or Direct3D 12 driver,
+You need Windows 10 or 11, 64-bit (or a Mac, see below), a graphics card with a working Vulkan or Direct3D 12 driver,
 and a retail Crimson Skies install, the game's disc or an image of it. Nothing else: the .NET
 runtime the engine needs is inside the download, so there is no runtime or framework to install.
 
@@ -48,6 +48,29 @@ runtime the engine needs is inside the download, so there is no runtime or frame
 the zip as the `README.md` beside `CSVM.exe`: the SHA-256 to check the download against, the
 Windows SmartScreen warning an unsigned download raises, where your logs and saved games live,
 and what to read when the game vanishes after it starts.
+
+### On a Mac (experimental)
+
+The release also carries `CSVM-v<version>-macos.zip`, a universal `CSVM.app` for Apple Silicon
+and Intel Macs. It needs the same game files as the Windows build.
+
+1. Download the zip and double-click it, then move the unpacked folder somewhere you can write
+   to, such as `Documents`. Logs and screenshots are written next to `CSVM.app`.
+2. The app is not notarized by Apple, so macOS refuses to open it at first. Open Terminal and
+   clear the download mark, dragging `CSVM.app` into the window in place of the path:
+
+   ```
+   xattr -dr com.apple.quarantine ~/Documents/CSVM/CSVM.app
+   ```
+
+3. Double-click `CSVM.app`. It asks for the game's folder or a disc image, as on Windows.
+4. A flight stick needs SDL2 from Homebrew (`brew install sdl2`); a gamepad, the keyboard and
+   the mouse do not.
+
+A MacBook Air has no fan, so it gets warm during a long flight and macOS slows it down to cool
+it, which lowers the frame rate. A lower Render Scale or Shadow Quality on the VIDEO page keeps
+it cooler. [`packaging/README-macos.md`](packaging/README-macos.md) ships in the zip and is the
+long form of these steps.
 
 ## Reporting a problem, and contributing
 

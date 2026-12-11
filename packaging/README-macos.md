@@ -8,10 +8,11 @@ game files.
 engine. Everything you see and hear in the game is read from your own copy of the original
 game.
 
-**The macOS build is experimental.** It is built from the same source as the Windows build,
-but the project has no Mac to try it on. On a Mac the engine draws through Metal, which the
-Windows and Linux builds never use, so a graphics fault or a crash at startup is possible.
-A report from your Mac is how such a problem becomes known.
+**The macOS build is experimental.** It is built from the same source as the Windows build
+and has been played on an Apple Silicon MacBook Air, but the project's own testing runs on
+Windows and Linux. On a Mac the engine draws through Metal, which the Windows and Linux builds
+never use, so a graphics fault on another Mac is possible. A report from your Mac is how such a
+problem becomes known.
 
 ## Where this download comes from
 
@@ -62,8 +63,10 @@ download it again from the link above.
    folders side by side) or an image of the disc. Your copy is only read, never modified,
    and CSVM remembers your choice.
 
-The first flight in each place may pause briefly while the Mac compiles the graphics
-shaders; later flights reuse them.
+A MacBook Air has no fan, so a long flight makes it warm to the touch, and macOS then lowers
+its speed to cool it, which shows as a lower frame rate. That is normal for the machine. A
+lower Render Scale or Shadow Quality on the VIDEO page, or turning Enhanced Graphics off,
+keeps it cooler.
 
 ## If something goes wrong
 

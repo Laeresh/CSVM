@@ -461,7 +461,10 @@ device, and Godot refuses an arm64 export unless `project.godot` imports ETC2/AS
 imports no texture, so the setting costs nothing). On macOS the exported build's root is the folder
 holding `CSVM.app`, not the executable's `Contents/MacOS` (`Config.ExportRoot`), so logs,
 screenshots and the game-file copy sit beside the app. The result is
-`.scratch\CSVM-v<version>-macos.zip`; `PublishRelease.ps1` does not publish it.
+`.scratch\CSVM-v<version>-macos.zip`, a local build for testing. The released macOS zip comes
+from `.github/workflows/macos-release.yml` instead ("Publishing a release"), which exports on a
+GitHub macOS runner with the Shader Baker on, so a Mac starts with its Metal pipelines baked, and
+signs with Apple's own `codesign`.
 
 **The version has one home: `application/config/version` in `CSVM/project.godot`.** Bump it there
 and nowhere else. The engine reads it at startup for the log's first line and the menu's corner
@@ -585,15 +588,19 @@ does not run it and does not check that it ran.
 **`PublishRelease.ps1` (repo root)** is the publish, from one run: it reads the version from
 `CSVM/project.godot`, runs `ExportRelease.ps1 -Linux`, checks the zip and the tarball that came
 out, computes their SHA-256s, creates the annotated tag on the commit that was built, pushes it, and
-creates the GitHub release with both archives as its assets. Every release carries both platforms,
-so publishing needs the WSL Debian distro that `-Linux` above describes. The pre-release flag
+creates the GitHub release with the archives as its assets. Every release carries three
+platforms, so publishing needs the WSL Debian distro that `-Linux` above describes. The macOS zip
+is built by `.github/workflows/macos-release.yml`: the script dispatches it on the built commit
+before the local export starts, waits for it after the Linux check, downloads the zip, and reads
+its `BUILD-INFO.txt` like the other two. The runner checks the commit out from origin, so the script
+refuses a HEAD that is not on `origin/main`: push main before publishing. The pre-release flag
 stays off, because a build that is hidden from the repository's Latest badge is not the one a
 visitor lands on. Because the tag, the executables' stamped version, the archives' names, the
 published checksums and the notes all come out of that single run, none of them can disagree with
 another.
 
 Each archive is uploaded twice: under its versioned name, and as a byte-identical copy named
-`CSVM-win64.zip` or `CSVM-linux-x64.tar.gz`, staged in `.scratch\latest\`. GitHub serves
+`CSVM-win64.zip`, `CSVM-linux-x64.tar.gz` or `CSVM-macos.zip`, staged in `.scratch\latest\`. GitHub serves
 `releases/latest/download/<name>` from the release marked Latest, so a link to a version-free name
 always fetches the newest build; the Lutris install script follows the latest release that way. The
 notes say the copies share the published checksums.
