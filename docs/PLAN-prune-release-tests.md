@@ -73,7 +73,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 12. ☑ B12 Prune the vegetation, canopy, ground cover, city and cloud suites
 13. ☑ B13 Prune the bot stunt race suites
 14. ☑ B14 The train jobs share one suite
-15. ☐ B15 `career-worlds` stops being the slowest shard
+15. ☑ B15 `career-worlds` stops being the slowest shard
 16. ☐ B16 The release windowed shard stops holding the other shards back
 
 ### Wave C, golden shots and the measurement
@@ -399,7 +399,28 @@ spans or drop the photographs taken for the user (`:6069`, `:6274`).
 
 **⚠ Traps.** <TODO: none known>
 
-## B15 ☐ `career-worlds` stops being the slowest shard
+## B15 ☑ `career-worlds` stops being the slowest shard
+
+**Landed.** `career-worlds` is six release suites over shared helpers in `CareerSuites.cs`:
+`career-worlds-c1-c1b`, `-c1c-c2`, `-c2b-c3` and `-c4-c5` build each original world once for its
+land and pickup lists (each world's entry against the committed files; on drift the committed file
+with those worlds' lists in place goes to the scratch folder, named by the worlds) and its target
+copies, then fly its threat 3 strike or patrol near the mooring: every specced enemy and target
+placed, flak copies armed, a strike's targets the placer's spacing apart, the co-op guest slots
+clear. `career-worlds-desert` and `career-worlds-islands` fly every sortie kind on their generated
+world with the buried-object and guest-slot checks. `career-land-sites` is folded into
+`career-worlds-c2b-c3`, which builds C3 for the same measurement. Dropped as seen at once at the
+controls: the flak, supply dump and wide photographs; a strike's battery firing at the captain and
+its wreck; the dumps' crate models, Supply Dump marking and the destroyed dumps meeting the strike;
+each world's ground defence, cargo raid and escort sorties; the Appalachia strike and ground
+defence's own models (#470); the Plains and desert flak sorties; the briefing opening on every
+world. The suites run headless, so they leave `headlessPhotos`.
+
+**Verified.** <pending orchestrator run>. The agent's run: `-Release -Filter career-worlds` passes 6
+of 6 headless with clean engine errors: `-c1-c1b` 11.5 s, `-c1c-c2` 7.2 s, `-c2b-c3` 11.5 s, `-c4-c5`
+18.3 s, `-desert` 48.0 s, `-islands` 69.0 s, 165.4 s in all against `career-worlds`' 373 s.
+
+**Original approach (kept for reference).**
 
 **Goal.** `career-worlds` (373 s) no longer sets the engine stage's floor.
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using CSVM.Bindings;
 using CSVM.Effects;
 using CSVM.Flight.Ai;
@@ -105,12 +106,27 @@ internal static class CareerSuites
     // How many strike seeds the land suite stands in the built world.
     private const ulong StrikeSurvey = 50;
 
-    // The contract seed each world's sortie in career-worlds flies.
+    // The contract seed each world's sortie in the career-worlds suites flies.
     private const ulong WorldSeed = 1;
 
-    // #470: career-worlds' sorties over Appalachia, a contract seed and a world seed whose strike and ground defence buy flak.
-    private const ulong AppalachiaSeed = 1;
-    private const int AppalachiaWorld = 1;
+    // What a career-worlds suite checks on each original world it names.
+    private const string OriginalWorldWhat = "one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly the world's "
+        + "ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn over them "
+        + "loses a target to placement; CSVM/data/career_pickup_sites.json lists exactly its land candidates holding a rescue pickup's "
+        + "run, and a world offering rescues holds one; its target models copy, die through their own death sequence and leave the "
+        + "original standing, a flak gun's copy adopting its emplacement; a threat 3 strike (a patrol on a world with no target model), "
+        + "the first seed near the mooring, builds headless with every specced enemy spawned, every target placed with its own pool, "
+        + "each flak copy armed and a strike's targets the placer's spacing apart, and stands the Pandora alone at the mooring on the "
+        + "player's team; every co-op guest seat's slot off the trapeze's drop stands below the hull's lowest live collision and over "
+        + "the ground or sea, touching no collider within the largest gang airframe's bound radius, apart from the other seats' slots "
+        + "and the captain's line out, and a guest in any gang airframe leaves it at the launch speed or more, above its stall speed; "
+        + "on a land or pickup mismatch the committed file with these worlds' measured lists is written to the scratch folder";
+
+    // What a career-worlds suite checks on the generated world it names.
+    private const string GeneratedWorldWhat = "every sortie kind but the trains' and the air race, and a base defence at its port and on "
+        + "an overland trip, builds none of the borrowed chapter's own objects off its partition (by gamez index) but the sortie's "
+        + "hulls, and stands every target, hull keel at bow, middle and stern, and aircraft on or above the ground; one launched from "
+        + "a moored hull keeps every co-op guest seat's slot clear, as on the original worlds";
 
     // How far under a generated world's ground a placed object may read, metres: float slack on the mesh's own triangles.
     private const float GeneratedGroundTie = 0.5f;
@@ -243,40 +259,6 @@ internal static class CareerSuites
         // The mission-override form, which is never cached: this suite adds nodes to the world.
         ctx.RequireZrdrEntry(ctx.Zrdr, "ai.json");
         ctx.WithWorld(Hawaii, collision: true, "M01", world => CopyAndKillModels(ctx, world));
-    }
-
-    [Suite("career-land-sites",
-        "CSVM/data/career_land_sites.json lists exactly the C3 ground candidates the built world's ground probe finds on land, "
-        + "so a generated strike, chosen before any world is built, never aims at the sea, and 50 threat 3 strikes drawn over land "
-        + "keep every target through the placer's slope and clearance rules; CSVM/data/career_pickup_sites.json lists exactly the C3 land candidates "
-        + "whose ground holds a rescue pickup's run, each on its heading; on a mismatch C3's measured list is written to the scratch folder "
-        + "(the release tier's career-worlds measures every world)")]
-    internal static void CareerLandSitesMatchTheWorld(TestContext ctx)
-    {
-        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
-        var catalogue = CareerSorties.HarvestSites(Hawaii, ctx.Zrdr, ctx.ChapterZrdr(Hawaii), ctx.Data.LoadMissionZrdr);
-        ctx.WithWorld(Hawaii, collision: true, world =>
-        {
-            var (land, pickups) = MeasureLand(ctx, world, catalogue);
-            var committed = CareerLandSites.Load(System.IO.Path.Combine(ctx.RepoRoot, "CSVM", "data", "career_land_sites.json"));
-            var listed = committed.OnLand(Hawaii, catalogue);
-            if (!committed.Knows(Hawaii) || !listed.GroundCandidates.SequenceEqual(land))
-            {
-                System.IO.Directory.CreateDirectory(ctx.ScratchDir);
-                string fresh = System.IO.Path.Combine(ctx.ScratchDir, "career_land_sites.json");
-                System.IO.File.WriteAllText(fresh, CareerLandSites.Write(new Dictionary<string, IEnumerable<GroundCandidate>> { [Hawaii] = land }));
-                ctx.Check(false, $"the committed {Hawaii} land sites differ from the world; its measured list is at {fresh}");
-            }
-
-            // The file rounds a heading to the degree, as the measure's headings already are.
-            if (!listed.Pickups.Select(p => (p.Position.X, p.Position.Z, p.HeadingDeg)).SequenceEqual(pickups.Select(p => (p.Site.X, p.Site.Z, MathF.Round(p.HeadingDeg)))))
-            {
-                System.IO.Directory.CreateDirectory(ctx.ScratchDir);
-                string fresh = System.IO.Path.Combine(ctx.ScratchDir, "career_pickup_sites.json");
-                System.IO.File.WriteAllText(fresh, CareerLandSites.WritePickups(new Dictionary<string, IEnumerable<(GroundCandidate, float)>> { [Hawaii] = pickups }));
-                ctx.Check(false, $"the committed {Hawaii} pickup sites differ from the world; its measured list is at {fresh}");
-            }
-        });
     }
 
     [Suite("career-placement-spawns",
@@ -1705,37 +1687,32 @@ internal static class CareerSuites
         }
     }
 
-    [Suite("career-worlds",
-        "the career on all eight worlds, one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly each "
-        + "world's ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn "
-        + "over them loses a target to placement; CSVM/data/career_pickup_sites.json lists exactly the land candidates holding a rescue "
-        + "pickup's run, and every world offering rescues holds one; each world's target models copy, die through their own death sequence and leave "
-        + "the original standing, a flak gun's copy adopting its emplacement; a threat 3 strike (a patrol on a world with no target "
-        + "model) builds headless with every specced enemy spawned and every target placed; its flak copies the world's AA gun "
-        + "where CareerSorties.ModelFor names one, else stands our own flak_battery, as a gunless world's ground defence and a "
-        + "generated Plains and desert strike and ground defence do; a strike's battery fires at the captain flown past it, and "
-        + "every battery destroyed shows its wreck with its gun dead; "
-        + "its supply dumps stand our own crate models, never the world's building (#464), counted on the enemy team, marked "
-        + "Supply Dump, and destroyed they meet the strike; "
-        + "each world's sortie is the first seed near its mooring, and stands the Pandora alone at the mooring on the player's team; "
-        + "there, and on every generated sortie below, launched from a moored hull, every co-op guest seat's slot off the trapeze's drop "
-        + "stands below the hull's lowest live collision and over the ground or sea, touching no collider within "
-        + "the largest gang airframe's bound radius, apart from the other seats' slots and the captain's line out, and a guest in any gang "
-        + "airframe leaves it at the launch speed or more, above its stall speed; "
-        + "each world's cargo raid (B11) builds its transport woken and shown on the enemy team with its escort about it; "
-        + "each world's escort (B14) builds its client's hull woken and shown on the player's team, flying its record's route; "
-        + "a threat 3 strike and ground defence over Appalachia (#470) place the biome's own flak batteries, each gun adopted and awake "
-        + "on the dumps' team, and its own dump parts, no C2 model; a battery killed shows its wreck and its gun dies; "
-        + "every sortie kind on a generated islands and desert world, a base defence at its port and on an overland trip among them, builds none of the borrowed chapter's own objects off its "
-        + "partition (by gamez index) but the sortie's hulls, and stands every target, hull keel at bow, middle and stern, and aircraft on or above the ground; "
-        + "a scratch career's patrol opens its briefing on every world with a generated sortie and a map; on a land mismatch the "
-        + "measured file is written to the scratch folder")]
-    internal static void CareerWorlds(TestContext ctx)
+    [Suite("career-worlds-c1-c1b", "the career on C1 and C1B, " + OriginalWorldWhat)]
+    internal static void CareerWorldsC1(TestContext ctx) => OriginalWorlds(ctx, "C1", "C1B");
+
+    [Suite("career-worlds-c1c-c2", "the career on C1C and C2, " + OriginalWorldWhat)]
+    internal static void CareerWorldsC1C(TestContext ctx) => OriginalWorlds(ctx, "C1C", "C2");
+
+    [Suite("career-worlds-c2b-c3", "the career on C2B and C3, " + OriginalWorldWhat)]
+    internal static void CareerWorldsC2B(TestContext ctx) => OriginalWorlds(ctx, "C2B", "C3");
+
+    [Suite("career-worlds-c4-c5", "the career on C4 and C5, " + OriginalWorldWhat)]
+    internal static void CareerWorldsC4(TestContext ctx) => OriginalWorlds(ctx, "C4", "C5");
+
+    [Suite("career-worlds-desert", "the career on a generated desert world (stage 1): " + GeneratedWorldWhat)]
+    internal static void CareerWorldsDesert(TestContext ctx) => GeneratedWorldSorties(ctx, "desert", 1);
+
+    [Suite("career-worlds-islands", "the career on a generated islands world (stage 1591015971): " + GeneratedWorldWhat)]
+    internal static void CareerWorldsIslands(TestContext ctx) => GeneratedWorldSorties(ctx, "islands", 1591015971);
+
+    // Each world's land lists, its target models' copies and one threat 3 sortie near its mooring. One built world serves the lists
+    // and the copies. The suites take two worlds each, so the shard balancer can spread them.
+    private static void OriginalWorlds(TestContext ctx, params string[] chapters)
     {
         ctx.RequireZrdrEntry(ctx.Zrdr, "ai.json");
         var measured = new Dictionary<string, IEnumerable<GroundCandidate>>();
         var pickups = new Dictionary<string, IEnumerable<(GroundCandidate, float)>>();
-        foreach (string chapter in Worlds)
+        foreach (string chapter in chapters)
         {
             ctx.RequireData(ctx.ChapterGamez(chapter), $"{chapter}'s world");
             var catalogue = CareerSorties.HarvestSites(chapter, ctx.Zrdr, ctx.ChapterZrdr(chapter), ctx.Data.LoadMissionZrdr);
@@ -1756,83 +1733,68 @@ internal static class CareerSuites
 
             FlySortie(ctx, seed, (c, s, career, captain) =>
             {
-                PlacesEveryTarget(c, s, career, captain);
+                PlacesEveryTarget(c, s, career);
                 c.Check(career.Mission.Zeppelin != null, $"{chapter} flies a sortie near its mooring (seed {seed}), so its zeppelin was checked");
                 GuestSlotsClear(c, s, career);
             }, OnWorld(chapter, job, seed), chapter);
-            if (strikes && CareerSorties.ModelFor(chapter, MissionGenerator.FlakPrefab) == null)
-            {
-                // A ground defence's flak on a world with no gun of its own is our battery too.
-                FlySortie(ctx, WorldSeed, PlacesEveryTarget, OnWorld(chapter, JobType.GroundDefence, WorldSeed), chapter);
-            }
-
-            FlySortie(ctx, WorldSeed, TransportBuilt, OnWorld(chapter, JobType.CargoRaid, WorldSeed), chapter);
-            FlySortie(ctx, WorldSeed, (c, s, career, captain) => CheckClient(c, s, career, captain), OnWorld(chapter, JobType.Escort, WorldSeed), chapter);
         }
 
-        // #470: Appalachia borrows C2, which ships no gun, and names its own battery and dump.
-        foreach (var job in new[] { JobType.Strike, JobType.GroundDefence })
-        {
-            var contract = Job(job, AppalachiaSeed, "C2") with { Generated = new GeneratedStage("appalachia", AppalachiaWorld, false) };
-            FlySortie(ctx, contract.Seed, OwnSortieModels, Flying(contract), contract.Chapter);
-        }
-
-        // A generated desert's and Plains' strike and ground defence, over the chapter each borrows, stand our own flak
-        // batteries. The Plains stage is the one LowHullSorties flies;
-        // any stage serves, since each places flak.
-        foreach (var (biome, stage) in new[] { ("plains", 1357640977), ("desert", 1) })
-        {
-            string borrowed = BiomeProfile.Named(biome)!.Chapter;
-            ctx.RequireData(ctx.ChapterGamez(borrowed), $"{borrowed}'s world");
-            foreach (var job in new[] { JobType.Strike, JobType.GroundDefence })
-            {
-                var sortie = Job(job, WorldSeed, borrowed) with { Generated = new GeneratedStage(biome, stage, false) };
-                FlySortie(ctx, WorldSeed, Flak, Flying(sortie), borrowed);
-            }
-        }
-
-        // Every sortie kind on a generated islands and desert world. Of the borrowed chapter's own objects only the hulls it flies
-        // are built, and what it places stands on or above the ground. Neither world gives a train a route; career-train flies one.
-        int generatedMoorings = 0;
-        foreach (var (biome, stage) in new[] { ("islands", 1591015971), ("desert", 1) })
-        {
-            string borrowed = BiomeProfile.Named(biome)!.Chapter;
-            var gamez = ctx.ChapterGamez(borrowed);
-            ctx.RequireData(gamez, $"{borrowed}'s world");
-            var objects = GeneratedWorld.ChapterObjects(gamez!, gamez!.FindByName("world1")!).Select(i => (i, gamez.Nodes[i].Name)).ToList();
-            foreach (var job in Enum.GetValues<JobType>().Where(j => j is not (JobType.Defence or JobType.AirRace or JobType.TrainDefence or JobType.TrainAttack)))
-            {
-                var sortie = Job(job, WorldSeed, borrowed) with { Generated = new GeneratedStage(biome, stage, false) };
-                FlySortie(ctx, WorldSeed, (c, s, career, captain) =>
-                {
-                    NothingBuried(c, s, career, captain, objects);
-                    if (career.Mooring.Trapeze != null)
-                    {
-                        generatedMoorings++;
-                        GuestSlotsClear(c, s, career);
-                    }
-                }, Flying(sortie), borrowed);
-            }
-
-            // A base defence flies a generated world at its port (an ambush, the gang's hull moored) and on an overland trip.
-            foreach (var kind in new[] { DefenceKind.Ambush, DefenceKind.Overland })
-            {
-                var defence = Job(JobType.Defence, WorldSeed, borrowed) with { Generated = new GeneratedStage(biome, stage, false) };
-                FlySortie(ctx, WorldSeed, (c, s, career, captain) => NothingBuried(c, s, career, captain, objects), Flying(defence, kind), borrowed);
-            }
-        }
-
-        ctx.Note($"{generatedMoorings} generated sortie(s) launch from a moored hull, their guest slots checked");
-        OpenBriefings(ctx);
+        // A shard's suites share one scratch folder, so the file is named by its worlds. It is the committed file with these
+        // worlds' measured lists in place, ready to copy over it.
         foreach (var (file, fresh) in new[] { ("career_land_sites.json", CareerLandSites.Write(measured)), ("career_pickup_sites.json", CareerLandSites.WritePickups(pickups)) })
         {
             string path = System.IO.Path.Combine(ctx.RepoRoot, "CSVM", "data", file);
-            if (!System.IO.File.Exists(path) || System.IO.File.ReadAllText(path).Replace("\r\n", "\n") != fresh)
+            var committed = System.IO.File.Exists(path) ? Lists(System.IO.File.ReadAllText(path)) : new();
+            var lists = Lists(fresh);
+            var drifted = chapters.Where(c => !committed.TryGetValue(c, out var listed) || JsonSerializer.Serialize(listed) != JsonSerializer.Serialize(lists[c])).ToList();
+            if (drifted.Count > 0)
             {
-                ctx.WriteArtifact(file, fresh);
-                ctx.Check(false, $"the committed {file} differs from the worlds; the measured file is in {ctx.ScratchDir}");
+                foreach (string c in chapters)
+                {
+                    committed[c] = lists[c];
+                }
+
+                string name = $"{string.Join("-", chapters)}.{file}";
+                ctx.WriteArtifact(name, JsonSerializer.Serialize(new SortedDictionary<string, int[][]>(committed, StringComparer.Ordinal)) + "\n");
+                ctx.Check(false, $"the committed {file} differs from {string.Join(", ", drifted)}; the file with their measured lists is {name} in {ctx.ScratchDir}");
             }
         }
+
+        static Dictionary<string, int[][]> Lists(string json) => JsonSerializer.Deserialize<Dictionary<string, int[][]>>(json) ?? new();
+    }
+
+    // Every sortie kind on a generated world. Of the borrowed chapter's own objects only the hulls it flies are built, and what
+    // it places stands on or above the ground. The world gives no train a route; career-train flies one.
+    private static void GeneratedWorldSorties(TestContext ctx, string biome, int stage)
+    {
+        ctx.RequireZrdrEntry(ctx.Zrdr, "ai.json");
+        string borrowed = BiomeProfile.Named(biome)!.Chapter;
+        var gamez = ctx.ChapterGamez(borrowed);
+        ctx.RequireData(gamez, $"{borrowed}'s world");
+        var objects = GeneratedWorld.ChapterObjects(gamez!, gamez!.FindByName("world1")!).Select(i => (i, gamez.Nodes[i].Name)).ToList();
+        int moorings = 0;
+        foreach (var job in Enum.GetValues<JobType>().Where(j => j is not (JobType.Defence or JobType.AirRace or JobType.TrainDefence or JobType.TrainAttack)))
+        {
+            var sortie = Job(job, WorldSeed, borrowed) with { Generated = new GeneratedStage(biome, stage, false) };
+            FlySortie(ctx, WorldSeed, (c, s, career, captain) =>
+            {
+                NothingBuried(c, s, career, captain, objects);
+                if (career.Mooring.Trapeze != null)
+                {
+                    moorings++;
+                    GuestSlotsClear(c, s, career);
+                }
+            }, Flying(sortie), borrowed);
+        }
+
+        // A base defence flies a generated world at its port (an ambush, the gang's hull moored) and on an overland trip.
+        foreach (var kind in new[] { DefenceKind.Ambush, DefenceKind.Overland })
+        {
+            var defence = Job(JobType.Defence, WorldSeed, borrowed) with { Generated = new GeneratedStage(biome, stage, false) };
+            FlySortie(ctx, WorldSeed, (c, s, career, captain) => NothingBuried(c, s, career, captain, objects), Flying(defence, kind), borrowed);
+        }
+
+        ctx.Note($"{biome}: {moorings} sortie(s) launch from a moored hull, their guest slots checked");
     }
 
     // The catalogue's ground candidates world's ground probe finds on land. A strike drawn over them,
@@ -1924,7 +1886,7 @@ internal static class CareerSuites
         }
     }
 
-    // A threat 3 job of seed on chapter, the contract career-worlds flies.
+    // A threat 3 job of seed on chapter, the contract the career-worlds suites fly.
     private static Contract Job(JobType job, ulong seed, string chapter) => new(0, job, EmployerKind.Broker, 3, 0, 0, 0, seed, chapter);
 
     // A fresh gang flying a threat 3 job of seed on chapter, the menu's way in.
@@ -2416,8 +2378,9 @@ internal static class CareerSuites
         }
     }
 
-    // Every specced target stands with its own pool, each flak copy's guns awake on the enemy team.
-    private static void PlacesEveryTarget(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    // Every specced target stands with its own pool, each flak copy's guns awake on the enemy team. D31: a strike's targets, a
+    // moved dump's too, keep the placer's spacing from one another, so no two pens overlap.
+    private static void PlacesEveryTarget(TestContext ctx, GameSession session, CareerDirector career)
     {
         string chapter = session.Spec.World.Chapter;
         var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
@@ -2425,74 +2388,18 @@ internal static class CareerSuites
         ctx.Check(career.Site.Targets.Count == specced && career.Site.Targets.All(t => t.Pool != null && t.Copy.IsInsideTree())
                 && flak.All(f => f.Guns.Count > 0 && f.Guns.All(g => g.Activated && g.Team == (career.GroundDefence ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam))),
             $"{chapter}'s {career.Contract.Job}: {career.Site.Targets.Count} of {specced} specced targets stand with their own pools, {flak.Count} flak copies armed ({string.Join(", ", career.Site.Targets.Select(t => t.Copy.Name))})");
-        if (career.Contract.Job is JobType.Strike or JobType.GroundDefence)
-        {
-            Flak(ctx, session, career, captain);
-        }
-
-        if (career.Contract.Job == JobType.Strike)
-        {
-            OwnDumps(ctx, session, career, destroy: true);
-        }
-    }
-
-    // Every flak battery copies the world's own AA gun where it ships one (CareerSorties.ModelFor). Elsewhere it stands our generated
-    // battery, its gun adopted as a chapter gun's. On a strike that battery fires at the captain flown past it. Destroyed, it
-    // shows its wreck and its gun dies. The battery is photographed standing and wrecked for the user.
-    private static void Flak(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
-    {
-        string place = session.Spec.World.GeneratedBiome ?? session.Spec.World.Chapter;
-        var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
-        string? world = session.Spec.World.GeneratedSeed == null ? CareerSorties.ModelFor(session.Spec.World.Chapter, MissionGenerator.FlakPrefab) : null;
-        bool Ours(CareerTarget t) => t.Pool?.Anchor == t.Copy && t.Copy.Name.ToString().StartsWith(FlakBattery.RootPrefix, StringComparison.Ordinal)
-            && t.Copy.FindChild(GeneratedModels.HealthyName, recursive: false, owned: false) != null;
-        int team = career.GroundDefence ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam;
-        ctx.Check(flak.Count > 0 && flak.All(f => (world == null ? Ours(f) : f.Copy.Name == world && !Ours(f)) && f.Guns.Count > 0 && f.Guns.All(g => g.Activated && g.Team == team)),
-            $"{place}'s {career.Contract.Job} stands {flak.Count} flak batteries, each {world ?? "our own flak_battery"} ({string.Join(", ", flak.Select(f => $"{f.Copy.Name}: {f.Guns.Count} gun(s), {f.Pool?.MaxHealth ?? 0f:0} HP"))})");
-        if (flak.FirstOrDefault(Ours) is not { Guns.Count: > 0 } battery || session.WorldRuntime is not { } runtime)
+        if (career.Contract.Job != JobType.Strike)
         {
             return;
         }
 
-        var gun = battery.Guns[0];
-        var at = battery.Copy.GlobalPosition;
-        if (!career.GroundDefence)
-        {
-            PastTheLaunch(session);
-            var from = at + new Vector3(0f, 150f, 350f);
-            captain.WarpTo(from, MissionGenerator.HeadingTo(from, at), 60f);
-            for (int i = 0; i < 600 && gun.ShotsFired == 0; i++)
-            {
-                session._Process(GameClock.FixedDt);
-            }
-
-            ctx.Check(gun.ShotsFired > 0, $"{place}'s battery {battery.Copy.Name} fires {gun.ShotsFired} round(s) of {gun.Weapon.Id} at the captain flown past it (gate {gun.Gate}, tracking {(gun.TargetSource == captain ? "the captain" : gun.TargetSource?.ToString() ?? "nothing")})");
-        }
-
-        Photo($"flak-{place}");
-        Destroy(runtime, battery);
-        for (int i = 0; i < 30; i++)
-        {
-            session._Process(GameClock.FixedDt);
-        }
-
-        var healthy = (Node3D)battery.Copy.FindChild(GeneratedModels.HealthyName, recursive: false, owned: false);
-        var wreck = (Node3D)battery.Copy.FindChild(GeneratedModels.DestroyedName, recursive: false, owned: false);
-        ctx.Check(battery.Destroyed && !healthy.IsVisibleInTree() && wreck.IsVisibleInTree() && !gun.Alive,
-            $"{place}'s battery destroyed shows its wreck ({wreck.IsVisibleInTree()}), hides its gun ({healthy.IsVisibleInTree()}) and silences it (alive {gun.Alive})");
-        Photo($"flak-{place}-wreck");
-
-        void Photo(string name)
-        {
-            var eye = Transform3D.Identity.Translated(at + new Vector3(11f, 6f, 9f)).LookingAt(at + (Vector3.Up * 1.5f), Vector3.Up);
-            if (Photograph(ctx, session, eye, 50f) is { } shot)
-            {
-                string png = System.IO.Path.Combine(ctx.ScratchDir, "career-worlds", $"{name}.png");
-                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(png)!);
-                shot.SavePng(png);
-                ctx.Note($"{place}'s flak battery: {png}");
-            }
-        }
+        var standing = career.Site.Moves.Select(m => m.Standing).ToList();
+        var close = standing.SelectMany((a, i) => standing.Skip(i + 1).Select(b => (a, b,
+                Gap: new Vector2(a.Position.X - b.Position.X, a.Position.Z - b.Position.Z).Length()
+                    - GroundPlacer.Footprint(a.Prefab, CareerTunes.Default) - GroundPlacer.Footprint(b.Prefab, CareerTunes.Default))))
+            .OrderBy(p => p.Gap).FirstOrDefault();
+        ctx.Check(standing.Count < 2 || close.Gap >= -0.01f,
+            $"{chapter}'s targets keep the placer's spacing; the closest pair, {close.a.Prefab} and {close.b.Prefab}, stand {close.Gap:0.0} m beyond their footprints");
     }
 
     // Of the chapter's own objects, by gamez index, a generated world builds only the hulls the sortie flies. A tile object
@@ -2535,8 +2442,8 @@ internal static class CareerSuites
     }
 
     // #464: every supply dump stands our own models, never the world's building. Its counted stack is on the site's team,
-    // marked "Supply Dump". Destroyed, every dump meets the strike's sites.
-    private static void OwnDumps(TestContext ctx, GameSession session, CareerDirector career, bool destroy)
+    // marked "Supply Dump".
+    private static void OwnDumps(TestContext ctx, GameSession session, CareerDirector career)
     {
         string chapter = session.Spec.World.Chapter;
         var dumps = career.Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
@@ -2547,94 +2454,6 @@ internal static class CareerSuites
         ctx.Check(dumps.Count > 0 && dumps.All(Ours) && dumps.All(t => t.Pool!.Team == InstantActionRuntime.EnemyTeam)
                 && dumps.All(t => sides?.Sides?.Invoke(Site.KeyOf(t)) is { Name: "Supply Dump" }),
             $"{chapter}'s {dumps.Count} supply dump(s) stand our own models, not {world}, counted on the enemy team and marked Supply Dump ({string.Join(", ", dumps.Select(t => $"{t.Copy.Name}: {t.Pool?.Anchor.Name} of {t.Copy.GetChildCount()} part(s), {t.Pool?.MaxHealth:0} HP"))})");
-        if (!destroy || session.WorldRuntime is not { } runtime)
-        {
-            return;
-        }
-
-        // #464's look: the dump on each chapter world moved furthest to clear ground (D31), for the user. Seen steeply from
-        // above, so a city block's buildings hide no dump and the ground round it shows.
-        // D31: a moved dump keeps the placer's spacing from every other target, so no two pens overlap.
-        var standing = career.Site.Moves.Select(m => m.Standing).ToList();
-        var close = standing.SelectMany((a, i) => standing.Skip(i + 1).Select(b => (a, b,
-                Gap: new Vector2(a.Position.X - b.Position.X, a.Position.Z - b.Position.Z).Length()
-                    - GroundPlacer.Footprint(a.Prefab, CareerTunes.Default) - GroundPlacer.Footprint(b.Prefab, CareerTunes.Default))))
-            .OrderBy(p => p.Gap).FirstOrDefault();
-        ctx.Check(standing.Count < 2 || close.Gap >= -0.01f,
-            $"{chapter}'s targets keep the placer's spacing; the closest pair, {close.a.Prefab} and {close.b.Prefab}, stand {close.Gap:0.0} m beyond their footprints");
-        ctx.Note($"{chapter}'s closest targets, {close.a.Prefab} and {close.b.Prefab}, stand {close.Gap:0.0} m beyond their footprints");
-        static float Moved((PlacedTarget Drawn, PlacedTarget Standing) m) =>
-            new Vector2(m.Standing.Position.X - m.Drawn.Position.X, m.Standing.Position.Z - m.Drawn.Position.Z).Length();
-        if (career.Site.Moves.Where(m => m.Drawn.Prefab != MissionGenerator.FlakPrefab).OrderByDescending(Moved).Take(1).ToList() is [var furthest])
-        {
-            var at = furthest.Standing.Position;
-            var eye = Transform3D.Identity.Translated(at + new Vector3(30f, 110f, 25f)).LookingAt(at + (Vector3.Up * 3f), Vector3.Up);
-            if (Photograph(ctx, session, eye, 50f) is { } shot)
-            {
-                string png = System.IO.Path.Combine(ctx.ScratchDir, "career-worlds", $"dump-{chapter}.png");
-                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(png)!);
-                shot.SavePng(png);
-                ctx.Note($"{chapter}'s supply dump, {Moved(furthest):0} m from its drawn spot: {png}");
-            }
-
-            // A dump moved far is also seen from behind it, wide, looking back over its drawn spot, the shore or the rails it left.
-            var from = furthest.Drawn.Position;
-            var back = new Vector3(at.X - from.X, 0f, at.Z - from.Z);
-            if (Moved(furthest) > 50f
-                && Photograph(ctx, session, Transform3D.Identity.Translated(at + (back.Normalized() * 120f) + (Vector3.Up * 160f)).LookingAt(at.Lerp(from, 0.6f), Vector3.Up), 70f) is { } wide)
-            {
-                string png = System.IO.Path.Combine(ctx.ScratchDir, "career-worlds", $"dump-{chapter}-wide.png");
-                wide.SavePng(png);
-                ctx.Note($"{chapter}'s moved dump, wide, its drawn spot beyond it: {png}");
-            }
-        }
-
-        foreach (var dump in dumps)
-        {
-            Destroy(runtime, dump);
-        }
-
-        var sites = career.Mission.Objectives.Where(o => o.Kind == ObjectiveKind.DestroyTargets).ToList();
-        ctx.Check(dumps.All(t => t.Destroyed) && sites.Count > 0 && sites.All(career.Site.IsMet),
-            $"{chapter}'s dumps destroyed meet the strike's {sites.Count} site objective(s)");
-    }
-
-    // #470: a sortie over a biome that names its own models places its battery and dump parts and no chapter model. Each
-    // battery's gun is adopted, awake on the dumps' team; one killed shows its wreck and takes its gun down with it.
-    private static void OwnSortieModels(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
-    {
-        var sortie = BiomeProfile.Named(session.Spec.World.GeneratedBiome ?? "-")?.Sortie;
-        var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
-        var dumps = career.Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
-        int team = dumps.FirstOrDefault()?.Pool?.Team ?? -1;
-        string? chapterModel = CareerSorties.ModelFor(session.Spec.World.Chapter, MissionGenerator.TargetPrefabs[0]);
-        bool NoChapterModel(CareerTarget t) => t.Copy.FindChild(chapterModel ?? "-", recursive: true, owned: false) == null;
-        ctx.Check(sortie?.Battery is { } battery && flak.Count > 0 && flak.Count == career.Mission.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)
-                && flak.All(f => f.Pool is { MaxHealth: 30f } && f.Pool.Anchor.Name.ToString() == $"pm_{battery}_battery" && f.Guns.Count == 1
-                    && f.Guns.All(g => g.Activated && g.Alive && g.Team == team)),
-            $"{career.Contract.Job} over {session.Spec.World.GeneratedBiome}: {flak.Count} of the biome's own batteries, each with one gun awake on team {team} ({string.Join(", ", flak.Select(f => $"{f.Pool?.Anchor.Name}: {f.Pool?.MaxHealth:0} HP, {f.Guns.Count} gun(s) {string.Join("/", f.Guns.Select(g => $"{(g.Activated ? "awake" : "asleep")} team {g.Team}"))}"))})");
-        // A struck pirate base stands its own generated models as the targets beside any dump.
-        bool camp = MissionGenerator.OwnTargets(career.Mission.Settlement);
-        bool Own(CareerTarget d) => d.Pool?.Anchor.Name.ToString() is { } name
-            && name.StartsWith(camp ? "pm_" : $"pm_{sortie?.DumpPart("crate_stack")}_dump", StringComparison.Ordinal);
-        ctx.Check(sortie != null && dumps.Count > 0 && dumps.All(Own) && career.Site.Targets.All(NoChapterModel),
-            $"its {dumps.Count} dump(s) stand the biome's own parts and no target holds {chapterModel} ({string.Join(", ", dumps.Select(d => $"{d.Pool?.Anchor.Name} of {d.Copy.GetChildCount()} part(s)"))})");
-        if (flak.FirstOrDefault() is not { Pool: not null } first || session.WorldRuntime is not { } runtime)
-        {
-            return;
-        }
-
-        Destroy(runtime, first);
-        for (int i = 0; i < 60; i++)
-        {
-            runtime.Advance(1f / 60f);
-        }
-
-        var healthy = first.Copy.FindChild(GeneratedModels.HealthyName, recursive: true, owned: false) as Node3D;
-        var wreck = first.Copy.FindChild(GeneratedModels.DestroyedName, recursive: true, owned: false) as Node3D;
-        ctx.Check(first.Destroyed && first.Guns.All(g => !g.Alive) && healthy is { Visible: false } && wreck is { Visible: true }
-                && flak.Skip(1).All(f => f.Guns.All(g => g.Alive)),
-            $"a battery killed shows its wreck and its gun dies with it (destroyed {first.Destroyed}, gun alive {first.Guns.Any(g => g.Alive)}, healthy shown {healthy?.Visible}, wreck shown {wreck?.Visible}), the others stand");
     }
 
     // A near sortie's zeppelin: the mooring's hull first, shown at its seat, every pool and gun on it on
@@ -2791,41 +2610,6 @@ internal static class CareerSuites
             $"the far {career.Contract.Job} (seed {career.Contract.Seed}) has no zeppelin of the gang's (runtime {(session.ZeppelinHulls == null ? "not built" : $"holding {session.ZeppelinHulls.NodeAt(0)}")})");
         ctx.Check((hulls.Count > 0 || session.Spec.World.GeneratedSeed != null) && hulls.All(h => !h.IsVisibleInTree()),
             $"its {hulls.Count} {SiteCatalogue.PandoraNode} node(s) are hidden, none built on a generated world");
-    }
-
-    // A scratch career's patrol, which every world hosts, opens its briefing on each world.
-    private static void OpenBriefings(TestContext ctx)
-    {
-        // A rerun in the same scratch folder would find these gang names taken and Start would refuse them.
-        string dir = System.IO.Path.Combine(ctx.ScratchDir, "careers");
-        if (System.IO.Directory.Exists(dir))
-        {
-            System.IO.Directory.Delete(dir, true);
-        }
-
-        var store = new CareerStore(dir);
-        for (ulong seed = 1; seed <= 20; seed++)
-        {
-            ulong flag = seed;
-            var feature = new CareerFeature(() => store, () => StockLoadouts.Load(), () => flag);
-            feature.Start($"Worlds Gang {seed}");
-            if (feature.Current!.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Patrol) is not { } patrol)
-            {
-                continue;
-            }
-
-            feature.Accept(patrol.Id);
-            foreach (string chapter in Worlds)
-            {
-                var draft = CareerSortieDraft.Open(feature, ctx.Data, chapter);
-                ctx.Check(draft.Mission is { Job: JobType.Patrol } && draft.Map != null && draft.Briefing.Count > 0 && draft.Briefing.All(l => l.Length > 0),
-                    $"{chapter}'s briefing opens on a generated patrol over the map {draft.Map?.Bitmap}: {string.Join(" / ", draft.Briefing)}");
-            }
-
-            return;
-        }
-
-        ctx.Check(false, $"a scratch career within 20 seeds offers a patrol");
     }
 
     // A copy of world model name dies through its own death sequence, leaving the original
@@ -4459,7 +4243,7 @@ internal static class CareerSuites
     private static void StrikeSites(TestContext ctx, GameSession session, CareerDirector career, bool all)
     {
         PastTheLaunch(session);
-        OwnDumps(ctx, session, career, destroy: false);
+        OwnDumps(ctx, session, career);
         var sites = career.Mission.Objectives.Where(o => o.Kind == ObjectiveKind.DestroyTargets).ToList();
         var standing = career.Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
         ctx.Check(sites.Count >= 2 && sites.All(o => o.Primary) && sites.Select(o => o.Site).SequenceEqual(Enumerable.Range(0, sites.Count)),
@@ -6926,10 +6710,6 @@ internal static class CareerSuites
             ctx.Note($"{session.Spec.World.Chapter}'s transport {host.Name}: {montage}");
         }
     }
-
-    // The release tier's per-world raid: each world's transport builds on the enemy team with its escort.
-    private static void TransportBuilt(TestContext ctx, GameSession session, CareerDirector career, FlightController captain) =>
-        RaidHull(ctx, session, career);
 
     // Each flown hull's lowest keel clearance along the net its follower flies, measured on its drawn model in the flown world.
     // A held hull holds its seat on a one-node net, which is checked, and its clearance is noted only.
