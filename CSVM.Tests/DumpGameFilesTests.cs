@@ -105,6 +105,8 @@ public class DumpGameFilesTests
             var ui = Path.Combine(dir, "ui");
             Assert.True(File.Exists(Path.Combine(ui, "PX_P_DECALS.png")));
             Assert.Equal(0, Directory.GetFiles(ui, "PX_ICON_*.png").Length % 4);
+            Assert.True(File.Exists(Path.Combine(ui, "patterns", "FORTUNE", "FUR_FUSALAGE1_shading.png")));
+            Assert.True(File.Exists(Path.Combine(ui, "patterns", "FORTUNE", "FUR_FUSALAGE1_mask.png")));
             using var index = Json(dir, "ui", "paint.json");
             Assert.Equal(11, index.RootElement.GetProperty("Airframes").GetArrayLength());
             var british = index.RootElement.GetProperty("Militias").EnumerateArray().Single(m => m.GetProperty("Name").GetString() == "British");
