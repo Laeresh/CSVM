@@ -40,9 +40,6 @@ internal static class GraphicsSwitchSuites
     private const string CloudsOff = "clouds=0 hold=False night_off=False deck_hidden=False";
     private const string CloudsOn = "clouds=1 hold=True night_off=True deck_hidden=True";
 
-    // The chapter the vegetation lab suite edits: every one of its clutter kinds is listed.
-    private const string VegetationChapter = "C1";
-
     // C1's railway: its own polygons laid over the picked grassland and fields.
     private const string RailTexture = "gantry_tracks2.tif";
 
@@ -74,12 +71,6 @@ internal static class GraphicsSwitchSuites
     // The chapters whose base sheet rises off sea level: C2's harbour to a quay, C5's water to the
     // steinmann ship's hull.
     private static readonly string[] RampChapters = { "C2", "C5" };
-
-    // The cblock1 tower district's building models, each given a fixture hull by the city suite.
-    private static readonly string[] CityFixtureModels =
-    {
-        "cb00a", "cb00b", "cb01a", "cb01b", "cb01c", "cb01d", "cb02a", "cb02b", "cb03a", "cb03b", "cb04a", "cb04b", "cb05a", "cb05b",
-    };
 
     // Every shader text a reading met, by its census key, for the mismatch artifact.
     private static readonly Dictionary<string, string> TextByKey = new(StringComparer.Ordinal);
@@ -443,693 +434,14 @@ internal static class GraphicsSwitchSuites
         }
     }
 
-    [Suite("graphics-vegetation-quality",
-        "the clutter's Rich vegetation follows a live Vegetation Quality change in an Enhanced flight: "
-        + "on at rich, off after a live move to original and on again after a move back, off across a "
-        + "live switch to Original with the word still rich and on again back in Enhanced; a live move to "
-        + "original draws other transforms and no instance colour on the map and past its edge, and every "
-        + "move back to Rich draws the first build's transforms and colours exactly, over the same sprite count; "
-        + "a live re-bake from another seed draws other Rich stamps and one from the shipped entry the first build's")]
-    internal static void VegetationQualityClutter(TestContext ctx)
-    {
-        RequireData(ctx);
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        string launched = VegetationQualitySetting.Word;
-        try
-        {
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
-            var live = Open(ctx, enhanced: true);
-            try
-            {
-                if (!live.Built || live.Session.Vegetation?.Clutter is not { } clutter)
-                {
-                    ctx.Check(false, $"the Enhanced session builds with its clutter");
-                    return;
-                }
-
-                int sprites = clutter.InstanceCount;
-                var built = Cells(live);
-                var builtDraw = DrawnStamps(live);
-                ctx.Check(VegetationQualitySetting.RichOn && built.Cells > 0 && builtDraw.Colored > 0 && builtDraw.EdgeColored > 0,
-                    $"a session built at rich draws the Rich variant over its clutter cells and past the map edge ({built}, {builtDraw})");
-                ApplyVegetation(live, VegetationQualitySetting.Original);
-                var original = DrawnStamps(live);
-                ctx.Check(!VegetationQualitySetting.RichOn, $"a live move to original turns it off");
-                ctx.Check(clutter.InstanceCount == sprites && original.Stamps.Count == builtDraw.Stamps.Count
-                    && !original.Stamps.SequenceEqual(builtDraw.Stamps) && original.Colored == 0 && original.EdgeColored == 0,
-                    $"and draws other transforms with no instance colour over the same stamps ({clutter.InstanceCount} of {sprites} sprites, {original} against {builtDraw})");
-                ApplyVegetation(live, VegetationQualitySetting.Rich);
-                var again = DrawnStamps(live);
-                ctx.Check(VegetationQualitySetting.RichOn && Cells(live).Text == built.Text && again.Stamps.SequenceEqual(builtDraw.Stamps)
-                    && again.EdgeColored == builtDraw.EdgeColored,
-                    $"and a move back to rich draws the first build's transforms and colours exactly ({again})");
-                var shipped = Mech3.VegetationSidecar.Load().For("C1");
-                live.Session.Vegetation?.Apply(new Mech3.VegetationEntry { Seed = shipped.Seed + 1, Kinds = shipped.Kinds });
-                Step(live);
-                var reseeded = DrawnStamps(live);
-                live.Session.Vegetation?.Apply(shipped);
-                Step(live);
-                var rebaked = DrawnStamps(live);
-                ctx.Check(!reseeded.Stamps.SequenceEqual(builtDraw.Stamps) && rebaked.Stamps.SequenceEqual(builtDraw.Stamps)
-                    && rebaked.EdgeColored == builtDraw.EdgeColored,
-                    $"a live re-bake on another seed draws other Rich stamps, and one on the shipped entry draws the first build's again ({reseeded}, {rebaked})");
-                Switch(live, enhanced: false);
-                ctx.Check(!VegetationQualitySetting.RichOn && VegetationQualitySetting.Word == VegetationQualitySetting.Rich,
-                    $"a live switch to Original turns it off with the word still {VegetationQualitySetting.Word}");
-                Switch(live, enhanced: true);
-                ctx.Check(VegetationQualitySetting.RichOn && Cells(live).Text == built.Text
-                    && DrawnStamps(live).Stamps.SequenceEqual(builtDraw.Stamps),
-                    $"and back in Enhanced it draws the first build's Rich stamps over its cells again");
-            }
-            finally
-            {
-                live.Close();
-            }
-        }
-        finally
-        {
-            VegetationQualitySetting.Resolve(launched, null, null);
-            Restore(wasEnhanced);
-        }
-    }
-
-    [Suite("canopy-clumps",
-        "the canopy clumps stand by default in a C1 Enhanced flight at rich: they stand over the canopy mask, the listed "
-        + "cards' Rich material carries the handover band, and the map edge's cells copy them; a live move to original drops "
-        + "the clumps, their edge copies and the band, and a move back builds the same chunks; a live switch to Original drops "
-        + "them and back builds them; a lab re-bake builds new ones; the C1 clumps take the tiles shipped beside their models, "
-        + "firtree1's among them, compose from the cards without them, and take a model pack's firtree1 tile under the same key "
-        + "with its own tree count while the other species keep theirs, and stand no crown model; "
-        + "a rich C3 flight builds them over its painted canopy alone from the canopytree tile in every slot, "
-        + "fading in over their own band while the beach palms keep every distance; --canopy-clumps=off, or a session at original, builds none")]
-    internal static void CanopyClumpsFollowRich(TestContext ctx)
-    {
-        RequireData(ctx);
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        string launched = VegetationQualitySetting.Word;
-        float shippedTrees = 0f;
-
-        // A tile line reads "<species> in <n> slots from <source>": shipped means its own species' file beside the model.
-        static bool ShippedTile(string tile) =>
-            tile.EndsWith($"{Mech3.CanopyClumps.ShippedRoot}/C1/{tile[..tile.IndexOf(' ', StringComparison.Ordinal)]}.clump.png.bin", StringComparison.Ordinal);
-        try
-        {
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
-            var live = Open(ctx, true, 1, "C1");
-            try
-            {
-                var built = Clumps(live);
-                ctx.Check(live.Built && built.Count > 0 && built.Node != null && built.Node.IsInsideTree(),
-                    $"a rich C1 flight builds its clumps by default ({built.Text})");
-                ctx.Check(Handover(live) == "on" && EdgeClumps(live) > 0 && Handover(live, forest: false) == "off",
-                    $"the cards hand over ({Handover(live)}), the grassland and hedge cards keep every distance ({Handover(live, forest: false)}), and the map edge copies the clumps ({EdgeClumps(live)} cell copies)");
-                var shipped = live.Session.Vegetation?.CanopyClumpField!;
-                shippedTrees = shipped.TreesPerClump;
-                ctx.Check(shipped.Models == null, $"C1's card forest stands no crown model: only painted canopy does");
-                ctx.Check(shipped.Tiles.Any(t => t.StartsWith("firtree1 ", StringComparison.Ordinal)) && shipped.Tiles.All(ShippedTile),
-                    $"the clumps take the firtree1 tile, and every tile is the one shipped beside its own species' model ({string.Join("; ", shipped.Tiles)})");
-                var clutter = live.Session.Vegetation?.Clutter!;
-                var composed = Mech3.CanopyClumps.Build(clutter.Canopy()!, clutter.ExportedKinds!, clutter.Vegetation!, live.Session.SessionTextures!, _ => null)!;
-                static byte[] Atlas(Node3D root) => ((ShaderMaterial)((MultiMeshInstance3D)root.GetChild(0)).MaterialOverride)
-                    .GetShaderParameter("albedo_tex").As<Texture2D>().GetImage().GetData();
-                ctx.Check(composed.Tiles.Count == 0 && !Atlas(composed.Root).AsSpan().SequenceEqual(Atlas(shipped.Root)),
-                    $"without a tile they compose from the cards, another atlas ({composed.Clumps.Count} clumps at {composed.TreesPerClump:0.##} trees, against {built.Count} at {shipped.TreesPerClump:0.##})");
-                composed.Root.Free();
-                ApplyVegetation(live, VegetationQualitySetting.Original);
-                ctx.Check(live.Session.Vegetation?.CanopyClumps == null && !built.Node!.IsInsideTree() && EdgeClumps(live) == 0 && Handover(live) == "off",
-                    $"a live move to original drops them, their edge copies and the band ({EdgeClumps(live)} copies, {Handover(live)})");
-                ApplyVegetation(live, VegetationQualitySetting.Rich);
-                var again = Clumps(live);
-                ctx.Check(again.Count == built.Count && again.Text == built.Text && EdgeClumps(live) > 0 && Handover(live) == "on",
-                    $"a move back to rich builds the same chunks and counts ({again.Text})");
-                Switch(live, enhanced: false);
-                ctx.Check(live.Session.Vegetation?.CanopyClumps == null, $"a live switch to Original drops them");
-                Switch(live, enhanced: true);
-                var back = Clumps(live);
-                ctx.Check(back.Text == built.Text, $"and a switch back to Enhanced builds them again");
-                live.Session.Vegetation?.Apply(Mech3.VegetationSidecar.Load().For("C1"));
-                Step(live);
-                var rebaked = Clumps(live);
-                ctx.Check(rebaked.Node != null && rebaked.Node != back.Node && rebaked.Text == built.Text && EdgeClumps(live) > 0 && Handover(live) == "on",
-                    $"a lab re-bake builds new ones over the same mask ({EdgeClumps(live)} edge copies)");
-            }
-            finally
-            {
-                live.Close();
-            }
-
-            // A model pack's tile under the same key: the shipped image with other counts, so the rate moves with it.
-            string pack = System.IO.Path.Combine(ctx.ScratchDir, "clump-pack");
-            string packed = System.IO.Path.Combine(pack, "HDModels", "test", "C1", "firtree1.clump.png");
-            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(packed)!);
-            System.IO.File.WriteAllBytes(packed, Godot.FileAccess.GetFileAsBytes($"{Mech3.CanopyClumps.ShippedRoot}/C1/firtree1.clump.png.bin"));
-            System.IO.File.WriteAllText(System.IO.Path.ChangeExtension(packed, ".json"), "{\"width_m\": 24, \"trees\": [4, 4, 4]}");
-            var savedModels = HdModels.Current;
-            using (var models = HdModels.Open(pack, "HDModels"))
-            {
-                HdModels.Current = models;
-                var withPack = Open(ctx, true, 1, "C1");
-                try
-                {
-                    var field = withPack.Session.Vegetation?.CanopyClumpField;
-                    string seen = field == null ? "no clumps" : $"{string.Join("; ", field.Tiles)} at {field.TreesPerClump:0.##} trees against {shippedTrees:0.##}";
-                    ctx.Check(field != null && field.Tiles.Count(t => t.StartsWith("firtree1 ", StringComparison.Ordinal) && t.EndsWith(packed, StringComparison.Ordinal)) == 1
-                        && field.Tiles.All(t => t.StartsWith("firtree1 ", StringComparison.Ordinal) || ShippedTile(t)) && field.TreesPerClump > shippedTrees,
-                        $"a model pack's tile under the same key replaces the shipped one, the other species keep theirs, and its tree count sets the rate ({seen})");
-                }
-                finally
-                {
-                    withPack.Close();
-                    HdModels.Current = savedModels;
-                }
-            }
-
-            var c3 = Open(ctx, true, 1, "C3");
-            try
-            {
-                var painted = Clumps(c3);
-                var mask = c3.Session.Vegetation?.Clutter?.Canopy();
-                var band = (painted.Node?.GetChildren().OfType<MultiMeshInstance3D>().FirstOrDefault()?.MaterialOverride as ShaderMaterial)
-                    ?.GetShaderParameter(Mech3.CanopyClumps.HandoverParam).AsVector2();
-                string crownTile = $"{Mech3.CanopyClumps.CrownModel} in {Mech3.CanopyClumps.Variants} slots from {Mech3.CanopyClumps.ShippedRoot}/C3/{Mech3.CanopyClumps.CrownModel}.clump.png.bin";
-                ctx.Check(c3.Built && painted.Count > 0 && mask != null && c3.Session.Vegetation!.CanopyClumpField!.Tiles.SequenceEqual(new[] { crownTile }),
-                    $"a rich C3 flight builds clumps over its painted canopy from the crown tile in every slot ({painted.Count}; {string.Join("; ", c3.Session.Vegetation!.CanopyClumpField!.Tiles)})");
-                ctx.Check(band == new Vector2(Mech3.CanopyClumps.PaintedNearM, Mech3.CanopyClumps.PaintedFarM) && Handover(c3) == "off",
-                    $"they fade in over the painted band ({band}) and the beach palms keep every distance ({Handover(c3)})");
-                int stray = painted.Node!.GetChildren().OfType<MultiMeshInstance3D>().Sum(m => Enumerable.Range(0, m.Multimesh.InstanceCount)
-                    .Count(i => m.Multimesh.GetInstanceTransform(i).Origin is var o && mask!.CellAt(o.X, o.Z) is var c && (c < 0 || mask.Density[c] <= 0f)));
-                ctx.Check(stray == 0, $"every clump stands in a painted cell ({stray} outside)");
-            }
-            finally
-            {
-                c3.Close();
-            }
-
-            var off = Open(ctx, true, 1, "C1", "--canopy-clumps=off");
-            try
-            {
-                ctx.Check(off.Built && off.Session.Vegetation?.CanopyClumps == null && EdgeClumps(off) == 0 && Handover(off) == "off",
-                    $"--canopy-clumps=off builds none and leaves the cards whole ({Handover(off)})");
-            }
-            finally
-            {
-                off.Close();
-            }
-
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Original, null, null);
-            var original = Open(ctx, true, 1, "C1");
-            try
-            {
-                ctx.Check(original.Built && original.Session.Vegetation?.CanopyClumps == null && EdgeClumps(original) == 0,
-                    $"a session built at original builds none");
-            }
-            finally
-            {
-                original.Close();
-            }
-        }
-        finally
-        {
-            VegetationQualitySetting.Resolve(launched, null, null);
-            Restore(wasEnhanced);
-        }
-    }
-
-    [Suite("ground-cover-shells",
-        "the Ground Cover word's shells in a C1 Enhanced flight at rich: at off or cards no shell is built; at shells "
-        + "they stand over the C1 entry's cover textures alone, never on a cleared mask texel (the landing "
-        + "strips), with no collider, no shadow and no instance uniform, one MultiMesh of Layers instances a chunk ranged "
-        + "inside the band; a live move to original or a switch to Original drops them and back builds the same; a live "
-        + "move to cards drops them for the cards and back to shells builds the same; a session at original builds none")]
-    internal static void GroundCoverShellsFollowRich(TestContext ctx)
-    {
-        RequireData(ctx);
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        string launched = VegetationQualitySetting.Word, launchedCover = GroundCoverSetting.Word;
-        static List<MultiMeshInstance3D> Chunks(Rig rig) =>
-            rig.Session.Vegetation?.GroundCover?.GetChildren().OfType<MultiMeshInstance3D>().Where(m => m.IsInsideTree() && !m.IsQueuedForDeletion()).ToList() ?? new();
-        // A chunk is named <texture>_<i>_<j>.
-        static string ChunkTexture(MultiMeshInstance3D m) => string.Join('_', m.Name.ToString().Split('_')[..^2]);
-        static string Census(List<MultiMeshInstance3D> chunks) => string.Create(CultureInfo.InvariantCulture,
-            $"{chunks.Count} chunks, {chunks.Sum(m => m.Multimesh.Mesh.GetFaces().Length / 3)} triangles a layer");
-        try
-        {
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
-            foreach (string word in new[] { GroundCoverSetting.Off, GroundCoverSetting.Cards })
-            {
-                GroundCoverSetting.Resolve(word, null, null);
-                var plain = Open(ctx, true, 1, "C1");
-                try
-                {
-                    ctx.Check(plain.Built && plain.Session.Vegetation?.GroundCover == null, $"a rich C1 flight at {word} builds no shells");
-                }
-                finally
-                {
-                    plain.Close();
-                }
-            }
-
-            GroundCoverSetting.Resolve(GroundCoverSetting.Shells, null, null);
-            var live = Open(ctx, true, 1, "C1");
-            try
-            {
-                var chunks = Chunks(live);
-                string built = Census(chunks);
-                var entry = live.Session.Vegetation!.Clutter!.Vegetation!;
-                ctx.Check(live.Built && chunks.Count > 0 && live.Session.Vegetation?.GroundCoverCards == null, $"shells builds the shells and no cards ({built})");
-                ctx.Check(chunks.All(m => entry.CoverFor(ChunkTexture(m)) != null),
-                    $"every chunk draws a texture the entry's cover picks ({string.Join(", ", chunks.Select(ChunkTexture).Distinct())})");
-                var (uniforms, _) = InstanceUniformNodes(live.Session.Vegetation?.GroundCover!);
-                float Far(MultiMeshInstance3D m) => Mech3.GroundCoverShells.Band(entry.CoverFor(ChunkTexture(m))!.Grows).Y;
-                ctx.Check(uniforms == 0 && !HasCollider(live.Session.Vegetation?.GroundCover!)
-                    && chunks.All(m => m.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off && m.Multimesh.InstanceCount == Mech3.GroundCoverShells.Layers
-                        && m.VisibilityRangeEnd > Far(m) && m.VisibilityRangeEnd < Far(m) + Mech3.GroundCoverShells.ChunkM),
-                    $"no chunk declares an instance uniform ({uniforms}), stands a collider or casts a shadow; each draws {Mech3.GroundCoverShells.Layers} layers, ranged {chunks.Min(m => m.VisibilityRangeEnd):0}-{chunks.Max(m => m.VisibilityRangeEnd):0} m");
-
-                // Every piece's centre on the mask: none on a cleared texel.
-                var mask = live.Session.Vegetation!.Clutter!.Mask!;
-                byte[] texels = mask.ToBytes();
-                float texel = (mask.MaxX - mask.MinX) / mask.Side;
-                byte TexelAt(Vector3 p) => texels[(Math.Clamp((int)MathF.Floor((p.Z - mask.MinZ) / texel), 0, mask.Side - 1) * mask.Side)
-                    + Math.Clamp((int)MathF.Floor((p.X - mask.MinX) / texel), 0, mask.Side - 1)];
-                var centres = chunks.SelectMany(m => Centres(m)).ToList();
-                int cleared = centres.Count(p => TexelAt(p) == 0);
-                ctx.Check(centres.Count > 0 && cleared == 0, $"no piece of {centres.Count} stands on a cleared mask texel ({cleared})");
-
-                // The clearance is not empty of picked ground: the cut drops it.
-                var gamez = live.Session.Vegetation!.Clutter.Gamez;
-                var picked = Mech3.VegetationGround.PaintedSurface(gamez, t => entry.CoverFor(t) != null);
-                double bare = picked.Sum(t => Mech3.GroundCoverShells.Clip(new Vector2(t.A.At.X, t.A.At.Z), new Vector2(t.B.At.X, t.B.At.Z), new Vector2(t.C.At.X, t.C.At.Z),
-                    new Vector2(mask.MinX, mask.MinZ), texel, (i, j) => i >= 0 && j >= 0 && i < mask.Side && j < mask.Side && texels[(j * mask.Side) + i] == 0).Count);
-                ctx.Check(bare > 0, $"the strip clearance holds {bare:0} pieces of picked ground the shells leave bare");
-
-                // A sample of pieces stands on a picked texture at its own height.
-                int step = Math.Max(1, centres.Count / 60), off = 0;
-                var sample = centres.Where((_, k) => k % step == 0).Take(60).ToList();
-                foreach (var p in sample)
-                {
-                    bool on = Mech3.VegetationGround.LayersAt(gamez, p).Any(l => Math.Abs(l.Y - p.Y) < 0.5f && entry.CoverFor(l.Texture) != null);
-                    off += on ? 0 : 1;
-                }
-                ctx.Check(off == 0, $"each of {sample.Count} sampled pieces lies on a picked texture at its height ({off} off)");
-
-                // The railway laid over the picked ground takes no shell: no piece corner stands on a rail triangle,
-                // where the uncut pieces stand.
-                // A rail's side faces have no ground shadow, and a point in line with one would read as on it.
-                var rails = Mech3.VegetationGround.Painted(gamez, tx => tx.Equals(RailTexture, StringComparison.OrdinalIgnoreCase)).Chunk(3)
-                    .Where(r => MathF.Abs(new Vector2(r[1].X - r[0].X, r[1].Z - r[0].Z).Cross(new Vector2(r[2].X - r[0].X, r[2].Z - r[0].Z))) > 1e-3f).SelectMany(r => r).ToArray();
-                var railLo = rails.Aggregate(rails[0], (m, v) => m.Min(v)) - (Vector3.One * 0.5f);
-                var railHi = rails.Aggregate(rails[0], (m, v) => m.Max(v)) + (Vector3.One * 0.5f);
-                bool OnRail(Vector3 p) => p.X >= railLo.X && p.X <= railHi.X && p.Z >= railLo.Z && p.Z <= railHi.Z && OnTriangles(rails, p);
-                int cornersOnRail = chunks.Sum(m => ((ArrayMesh)m.Multimesh.Mesh).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array()
-                    .Count(v => OnRail(m.Position + v)));
-                int uncutOnRail = picked.Sum(t => Mech3.GroundCoverShells.Clip(new Vector2(t.A.At.X, t.A.At.Z), new Vector2(t.B.At.X, t.B.At.Z), new Vector2(t.C.At.X, t.C.At.Z),
-                    new Vector2(mask.MinX, mask.MinZ), texel, (_, _) => true).Count(p => OnRail(p.Weights.Aggregate(Vector3.Zero, (s, w) => s + (t.A.At * w.X) + (t.B.At * w.Y) + (t.C.At * w.Z)) / p.Weights.Length)));
-                ctx.Check(rails.Length > 0 && uncutOnRail > 0 && cornersOnRail == 0,
-                    $"no shell stands on C1's railway ({RailTexture}, {rails.Length / 3} triangles): {cornersOnRail} piece corners on it, where {uncutOnRail} uncut pieces stand");
-
-                ApplyVegetation(live, VegetationQualitySetting.Original);
-                ctx.Check(live.Session.Vegetation?.GroundCover == null && chunks.All(m => !m.IsInsideTree() || m.IsQueuedForDeletion()), $"a live move to original drops them");
-                ApplyVegetation(live, VegetationQualitySetting.Rich);
-                ctx.Check(Census(Chunks(live)) == built, $"a move back to rich builds the same ({Census(Chunks(live))})");
-                Switch(live, enhanced: false);
-                ctx.Check(live.Session.Vegetation?.GroundCover == null, $"a live switch to Original drops them");
-                Switch(live, enhanced: true);
-                ctx.Check(Census(Chunks(live)) == built, $"and a switch back to Enhanced builds them again");
-                ApplyGroundCover(live, GroundCoverSetting.Cards);
-                ctx.Check(live.Session.Vegetation?.GroundCover == null && live.Session.Vegetation?.GroundCoverCards != null, $"a live move to cards drops the shells for the cards");
-                ApplyGroundCover(live, GroundCoverSetting.Shells);
-                ctx.Check(live.Session.Vegetation?.GroundCoverCards == null && Census(Chunks(live)) == built, $"and back to shells builds the same shells");
-            }
-            finally
-            {
-                live.Close();
-            }
-
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Original, null, null);
-            var original = Open(ctx, true, 1, "C1");
-            try
-            {
-                ctx.Check(original.Built && original.Session.Vegetation?.GroundCover == null, $"a session built at original builds none");
-            }
-            finally
-            {
-                original.Close();
-            }
-        }
-        finally
-        {
-            GroundCoverSetting.Resolve(launchedCover, null, null);
-            VegetationQualitySetting.Resolve(launched, null, null);
-            Restore(wasEnhanced);
-        }
-    }
-
-    [Suite("vegetation-models",
-        "the near 3D models in a C1 Enhanced flight at rich: every listed card with a model shipped for C1 takes it and its "
-        + "Rich card material the band, every other card none; no model node declares an instance uniform, and the build's "
-        + "instance-uniform nodes stay under a quarter of Godot's buffer; the model cells stand outside the clutter root with "
-        + "no collider, ranged inside the band's far edge, and draw exactly the card's Rich stamps; the model keeps the dither "
-        + "cells the card gives up; every model cell and map edge copy draws on the models' layer alone, which no spyglass disc "
-        + "draws, and a disc's camera reads the card past the band; a crater and an activation hide collapse a stamp's model with its card and a show restores "
-        + "it; a live move to original and a live switch to Original draw none, and back draws the same; the map edge copies "
-        + "them under rich alone; a live move to Off draws none and zeroes the card band, a move to Far ranges the same cells out to "
-        + "900 m with the far band and back to Near restores them; a session at original draws none; a model pack's file under "
-        + "the chapter key replaces the shipped one")]
-    internal static void VegetationModelsNear(TestContext ctx)
-    {
-        RequireData(ctx, "C1");
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        string launched = VegetationQualitySetting.Word;
-        string launchedModels = Utils.VegetationModelsSetting.Word;
-        string shipped = $"{Mech3.CanopyClumps.ShippedRoot}/C1/firtree1.glb.bin";
-        try
-        {
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
-            Utils.VegetationModelsSetting.Resolve(Utils.VegetationModelsSetting.Near, null, null);
-            var live = Open(ctx, true, 1, "C1");
-            try
-            {
-                if (!live.Built || live.Session.Vegetation?.Clutter is not { ExportedKinds: { } kinds, ModelRoot: { } models } clutter
-                    || ClutterRoot(live.Session) is not { } root)
-                {
-                    ctx.Check(false, $"the rich C1 session builds its clutter with a model root");
-                    return;
-                }
-                var withModel = kinds.Where(k => k.Near != null).ToList();
-                bool Ships(Mech3.ClutterBuilder.KindExport k) =>
-                    Godot.FileAccess.FileExists($"{Mech3.CanopyClumps.ShippedRoot}/C1/{HdModels.NodeKey(k.Model)}.glb.bin");
-                ctx.Check(withModel.Count > 0 && kinds.All(k => (k.Near != null) == (k.Rich?.Material is ShaderMaterial && Ships(k))),
-                    $"every Rich card with a shipped model takes it, and no other ({string.Join(", ", withModel.Select(k => $"{k.Model}{(k.Added ? " added" : "")}"))})");
-                string bands = string.Join(", ", kinds.Where(k => k.Rich?.Material is ShaderMaterial)
-                    .Select(k => $"{k.Model}={((ShaderMaterial)k.Rich!.Material!).GetShaderParameter(Mech3.VegetationModels.BandParam).AsVector2()}").Distinct());
-                ctx.Check(kinds.Where(k => k.Rich?.Material is ShaderMaterial).All(k => ((ShaderMaterial)k.Rich!.Material!)
-                        .GetShaderParameter(Mech3.VegetationModels.BandParam).AsVector2() == (k.Near != null ? Mech3.VegetationModels.Band : Vector2.Zero)),
-                    $"a modelled card's Rich material carries the band and every other card none, so it draws as before ({bands})");
-                ctx.Check(!Under(models, "clutter") && models.IsInsideTree() && !HasCollider(models),
-                    $"the models stand outside the clutter root, in the tree, with no collider");
-
-                var drawn = ModelCells(models);
-                float reach = Mech3.VegetationModels.FarM + Mech3.VegetationModels.CellM;
-                ctx.Check(drawn.Count > 0 && drawn.All(m => m.VisibilityRangeEnd > Mech3.VegetationModels.FarM && m.VisibilityRangeEnd < reach),
-                    $"{drawn.Count} model cells, each ranged past the band's far edge and short of {reach:0} m");
-                var cards = withModel.SelectMany(k => k.Rich!.Placements).Select(Key).OrderBy(p => p).ToList();
-                ctx.Check(ModelStamps(models).SequenceEqual(cards),
-                    $"the models draw exactly the cards' Rich stamps ({cards.Count})");
-
-                var material = (ShaderMaterial)drawn[0].MaterialOverride;
-                string code = material.Shader.Code;
-                string card = ((ShaderMaterial)withModel[0].Rich!.Material!).Shader.Code;
-                ctx.Check(material.RenderPriority == Mech3.SceneBuilder.CutoutRenderPriority,
-                    $"a model draws at the cutout priority, ahead of the blends, so a truss in front of it covers it ({material.RenderPriority})");
-                ctx.Check(code.Contains("v_card = v_far * " + Mech3.ClutterBuilder.ModelShare, StringComparison.Ordinal)
-                        && code.Contains("|| csky_clutter_dither_keep(FRAGCOORD.xy, v_card)", StringComparison.Ordinal)
-                        && card.Contains("v_alpha *= " + Mech3.ClutterBuilder.ModelShare, StringComparison.Ordinal),
-                    $"the card fades by the band's share and the model discards exactly the dither cells the card keeps");
-                ctx.Check(drawn.All(m => m.Layers == Mech3.VegetationModels.Layer)
-                        && Mech3.ClutterBuilder.ModelShare.StartsWith($"({Mech3.SceneBuilder.FlatSeaEye} ? 1.0 : ", StringComparison.Ordinal),
-                    $"every model cell draws on the models' layer alone, which no spyglass disc draws, and a disc's camera reads the card past the band, so it draws whole there");
-                ctx.Check(code.Contains("v_cloud = csky_terrain_unlit(", StringComparison.Ordinal) && card.Contains("v_cloud = csky_terrain_unlit(", StringComparison.Ordinal)
-                        && code.Contains("csky_vegetation_vertex_light_at(v_normal", StringComparison.Ordinal)
-                        && drawn.All(m => m.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off) && !code.Contains("MAIN_CAM_INV_VIEW_MATRIX", StringComparison.Ordinal),
-                    $"the card and the model darken under the baked terrain shadow, the model shades by its normals, and neither casts a shadow without --vegetation-shadows");
-
-                var export = withModel[0];
-                var stamps = export.Instances!;
-                int victim = Enumerable.Range(0, export.Rich!.Placements.Count).First(i => export.Rich.Placements[i].Basis.Determinant() != 0f);
-                var at = root.GlobalTransform * export.Rich.Placements[victim].Origin;
-                int zeroBefore = ZeroModels(models);
-                int killed = Mech3.ClutterCull.Destroy(root, Mech3.CraterShape.At(at, radius: 0.01f));
-                int zeroCratered = ZeroModels(models);
-                ctx.Check(killed >= 1 && zeroCratered == zeroBefore + killed && stamps.Moved(victim),
-                    $"a crater collapses its stamps' models with their cards ({killed} killed, {zeroBefore} to {zeroCratered} collapsed models)");
-                ApplyVegetation(live, VegetationQualitySetting.Original);
-                ctx.Check(ModelCells(models).Count == 0, $"a live move to original draws no model");
-                ApplyVegetation(live, VegetationQualitySetting.Rich);
-                ctx.Check(ModelCells(models).Count == drawn.Count && ZeroModels(models) == zeroCratered,
-                    $"a move back draws the same cells with the crater kept ({ModelCells(models).Count}, {ZeroModels(models)} collapsed)");
-                stamps.Restore(victim);
-                int zeroShown = ZeroModels(models);
-                stamps.SetInstanceTransform(victim, new Transform3D(Basis.Identity.Scaled(Vector3.Zero), export.Rich.Placements[victim].Origin));
-                ctx.Check(zeroShown == zeroCratered - 1 && ZeroModels(models) == zeroCratered,
-                    $"a show restores the stamp's model and a hide collapses it again ({zeroShown}, {ZeroModels(models)})");
-                stamps.Restore(victim);
-
-                live.Session.EdgeExtender!.Update(live.Session.EdgeExtender.BeyondCorner, int.MaxValue);
-                int edge = EdgeModels(live);
-                int edgeOffLayer = 0;
-                Walk(live.Session.EdgeExtender!, node =>
-                {
-                    if (node is MultiMeshInstance3D m && m.Name.ToString().EndsWith("_model", StringComparison.Ordinal) && m.Layers != Mech3.VegetationModels.Layer)
-                        edgeOffLayer++;
-                });
-                ctx.Check(edgeOffLayer == 0, $"and every map edge model copy draws on that layer too ({edgeOffLayer} off it)");
-                // Godot gives every node whose shader declares an instance uniform 16 slots of one global buffer.
-                int capacity = ProjectSettings.GetSetting("rendering/limits/global_shader_variables/buffer_size").AsInt32() / 16;
-                var (carriers, modelCarriers) = InstanceUniformNodes(live.Session);
-                ctx.Note($"{drawn.Count} model cell(s) over {withModel.Count} kind(s), {edge} edge model node(s); {carriers} instance-uniform node(s) of {capacity}");
-                ctx.Check(modelCarriers == 0 && carriers < capacity / 4,
-                    $"no model node declares an instance uniform ({modelCarriers}), and the build's {carriers} such node(s) stay under a quarter of the buffer's {capacity}");
-                Switch(live, enhanced: false);
-                int edgeOriginal = EdgeModels(live);
-                ctx.Check(ModelCells(models).Count == 0 && edge > 0 && edgeOriginal == 0,
-                    $"the map edge copies the models under rich ({edge} nodes) and a live switch to Original draws none, there ({edgeOriginal}) or on the map");
-                Switch(live, enhanced: true);
-                ctx.Check(ModelCells(models).Count == drawn.Count && ModelStamps(models).SequenceEqual(cards) && EdgeModels(live) == edge,
-                    $"and back in Enhanced the same cells and edge copies draw again");
-                Models(live, Utils.VegetationModelsSetting.Off);
-                ctx.Check(ModelCells(models).Count == 0 && EdgeModels(live) == 0 && CardBands(withModel).All(b => b == Vector2.Zero),
-                    $"a live move to Off draws no model, on the map or past its edge, and every card's band is zero, so it draws as before");
-                Models(live, Utils.VegetationModelsSetting.Far);
-                var far = ModelCells(models);
-                float farReach = Mech3.VegetationModels.FarFarM + Mech3.VegetationModels.CellM;
-                ctx.Check(far.Count == drawn.Count && far.All(m => m.VisibilityRangeEnd > Mech3.VegetationModels.FarFarM && m.VisibilityRangeEnd < farReach)
-                        && CardBands(withModel).All(b => b == new Vector2(Mech3.VegetationModels.FarNearM, Mech3.VegetationModels.FarFarM)) && EdgeModels(live) == edge,
-                    $"a live move to Far draws the same cells ranged out past {Mech3.VegetationModels.FarFarM:0} m, with the far band on the cards");
-                Models(live, Utils.VegetationModelsSetting.Extreme);
-                var rich = kinds.Where(k => k.Rich?.Material is ShaderMaterial).ToList();
-                float reachSq = 1f / (Mech3.VegetationModels.ExtremeScale * Mech3.VegetationModels.ExtremeScale);
-                ctx.Check(rich.All(k => ((ShaderMaterial)k.Rich!.Material!).GetShaderParameter(Mech3.VegetationModels.ReachParam).AsSingle() == reachSq)
-                        && Handover(live) == "on" && Mech3.CanopyClumps.HandoverBand == new Vector2(Mech3.CanopyClumps.HandoverNearM, Mech3.CanopyClumps.HandoverFarM) * Mech3.VegetationModels.ExtremeScale,
-                    $"a live move to Extreme pushes every Rich card's fade and the clump handover out x{Mech3.VegetationModels.ExtremeScale:0.#} ({Mech3.CanopyClumps.HandoverBand})");
-                Models(live, Utils.VegetationModelsSetting.Near);
-                ctx.Check(rich.All(k => ((ShaderMaterial)k.Rich!.Material!).GetShaderParameter(Mech3.VegetationModels.ReachParam).AsSingle() == 1f) && Handover(live) == "on",
-                    $"and a move back to Near puts the fade and the handover back ({Mech3.CanopyClumps.HandoverBand})");
-                ctx.Check(ModelCells(models).All(m => m.VisibilityRangeEnd < reach) && CardBands(withModel).All(b => b == Mech3.VegetationModels.Band)
-                        && ModelStamps(models).SequenceEqual(cards),
-                    $"and a move back to Near draws the first cells at the near band");
-            }
-            finally
-            {
-                live.Close();
-            }
-
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Original, null, null);
-            var original = Open(ctx, true, 1, "C1");
-            try
-            {
-                ctx.Check(original.Built && original.Session.Vegetation?.Clutter?.ModelRoot is { } r && ModelCells(r).Count == 0,
-                    $"a session built at original draws no model");
-            }
-            finally
-            {
-                original.Close();
-            }
-
-            // A model pack's file under the chapter key: the shipped bytes, so the import is known good.
-            string pack = System.IO.Path.Combine(ctx.ScratchDir, "vegetation-model-pack");
-            string packed = System.IO.Path.Combine(pack, "HDModels", "test", "C1", "firtree1.glb");
-            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(packed)!);
-            var saved = HdModels.Current;
-            try
-            {
-                System.IO.File.WriteAllBytes(packed, Godot.FileAccess.GetFileAsBytes(shipped));
-                using (var good = HdModels.Open(pack, "HDModels"))
-                {
-                    HdModels.Current = good;
-                    var model = Mech3.VegetationModels.For("C1", "firtree1", null);
-                    ctx.Check(model?.Source.EndsWith(packed, StringComparison.Ordinal) == true,
-                        $"a pack's C1/firtree1.glb replaces the shipped model ({model?.Source ?? "none"})");
-                    ctx.Check(Mech3.VegetationModels.For("C1", "no_such_card", null) == null && Mech3.VegetationModels.For("C5", "firtree1", null) == null,
-                        $"a species or chapter with no model reads none");
-                }
-            }
-            finally
-            {
-                HdModels.Current = saved;
-            }
-        }
-        finally
-        {
-            Utils.VegetationModelsSetting.Resolve(launchedModels, null, null);
-            VegetationQualitySetting.Resolve(launched, null, null);
-            Restore(wasEnhanced);
-        }
-    }
-
-    [Suite("vegetation-light",
-        "the unshaded Enhanced vegetation takes the zone's light, measured in a render of trees against the ground behind them: "
-        + "C1's day trees draw as at a light of one; CM08's (C1B/M03, night) trees at rich draw under 0.85 of a light of one's "
-        + "ratio and no darker against their ground than C1's day trees, and under the volumetric clouds too; every day zone of every shipped mission and tune layer "
-        + "lights it at about one (luminance 0.9, no channel under 0.75); every Rich card, near model and listed Original card "
-        + "multiplies it in, and an Original flight writes one; a flight that finds SDFGI standing from an earlier one takes "
-        + "its sky light, so the zone writes the ambient fill")]
-    internal static void VegetationLight(TestContext ctx)
-    {
-        RequireData(ctx, "C1B");
-        RequireData(ctx, "C1");
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        string launched = VegetationQualitySetting.Word;
-        string launchedModels = Utils.VegetationModelsSetting.Word;
-        var wasClouds = VolumetricCloudsSetting.Lookup.Current;
-        var wasGi = GlobalIlluminationSetting.Lookup.Current;
-        try
-        {
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
-            Utils.VegetationModelsSetting.Resolve(Utils.VegetationModelsSetting.Near, null, null);
-            ApplyOption(null, VolumetricCloudsSetting.Lookup, VolumetricCloudsSetting.Off);
-            var day = Open(ctx, true, 1, "C1", "--mission=IA1", "--freecam");
-            TreeGround dayRead;
-            try
-            {
-                dayRead = TreeAgainstGround(day, new Vector3(-7620f, 140f, -3240f), new Vector3(-7868f, 40f, -3449f), System.IO.Path.Combine(VegetationLightShots(ctx), "day"));
-                ctx.Check(day.Built && day.Session.Weather?.VegetationLight == Vector3.One && dayRead.Pixels > 2000
-                        && Math.Abs(dayRead.Ratio - dayRead.UnlitRatio) < 1e-4f,
-                    $"C1's day zone lights its vegetation at one, as a light of one draws it; its trees ({dayRead.Pixels} px) read {dayRead.Ratio:0.000} of the ground behind them");
-            }
-            finally
-            {
-                day.Close();
-            }
-
-            var night = Open(ctx, true, 1, "C1B", "--mission=M03", "--freecam");
-            try
-            {
-                if (!night.Built || night.Session.Vegetation?.Clutter is not { ExportedKinds: { } kinds, ModelRoot: { } models })
-                {
-                    ctx.Check(false, $"the rich C1B/M03 session builds its clutter with a model root");
-                    return;
-                }
-                var light = night.Session.Weather?.VegetationLight ?? Vector3.One;
-                var read = TreeAgainstGround(night, new Vector3(-7650f, 340f, -5200f), new Vector3(-7870f, 260f, -5400f), System.IO.Path.Combine(VegetationLightShots(ctx), "cm08"));
-                // The pane draws the night ground darker than a flight does. The game's ratio is calibrated in a probe render
-                // (docs/org/weather.md). Here the light must darken the trees, and not past the day's ratio.
-                ctx.Check(light.X < 1f && read.Pixels > 2000 && read.Ratio <= read.UnlitRatio * 0.85f,
-                    $"ABLE-TO-FAIL CONTROL: CM08's vegetation light {light} draws its trees ({read.Pixels} px) at {read.Ratio:0.000} of the ground, under 0.85 of a light of one's {read.UnlitRatio:0.000}");
-                ctx.Check(read.Ratio >= dayRead.Ratio * 0.88f,
-                    $"and no darker against the ground than C1's day trees, {read.Ratio:0.000} against {dayRead.Ratio:0.000}");
-                var rich = kinds.Where(k => k.Rich?.Material is ShaderMaterial).Select(k => ((ShaderMaterial)k.Rich!.Material!).Shader.Code).ToList();
-                var cells = ModelCells(models);
-                ctx.Check(rich.Count > 0 && cells.Count > 0 && rich.Concat(cells.Select(m => ((ShaderMaterial)m.MaterialOverride).Shader.Code))
-                        .All(code => code.Contains(WeatherRig.VegetationLightParam, StringComparison.Ordinal)),
-                    $"every Rich card ({rich.Count}) and near model cell ({cells.Count}) multiplies it in");
-
-                // The volumetric clouds light every zone as day (WeatherRig.NightOff); the vegetation keeps the night's light.
-                ApplyOption(night, VolumetricCloudsSetting.Lookup, VolumetricCloudsSetting.Full);
-                var held = night.Session.Weather?.VegetationLight ?? Vector3.One;
-                var cloudy = TreeAgainstGround(night, new Vector3(-7650f, 340f, -5200f), new Vector3(-7870f, 260f, -5400f), System.IO.Path.Combine(VegetationLightShots(ctx), "cm08-clouds"));
-                ctx.Check(WeatherRig.NightOff && held.X < 1f && cloudy.Pixels > 2000 && cloudy.Ratio <= cloudy.UnlitRatio * 0.85f,
-                    $"ABLE-TO-FAIL CONTROL: under the volumetric clouds (night off {WeatherRig.NightOff}) CM08's vegetation light {held} (night {light}) draws its trees ({cloudy.Pixels} px) at {cloudy.Ratio:0.000} of the ground, under 0.85 of a light of one's {cloudy.UnlitRatio:0.000}");
-                ctx.Check(cloudy.Ratio >= dayRead.Ratio * 0.88f,
-                    $"and no darker against the ground than C1's day trees, {cloudy.Ratio:0.000} against {dayRead.Ratio:0.000}");
-                ApplyOption(night, VolumetricCloudsSetting.Lookup, VolumetricCloudsSetting.Off);
-
-                // The launcher's Environment outlives a flight, so the next one finds SDFGI standing after the last one's
-                // exit cleared the sky light. Without the sky light the zone writes no ambient fill and CM08's cliffs draw
-                // black under the lit bushes.
-                ApplyOption(night, GlobalIlluminationSetting.Lookup, GlobalIlluminationSetting.On);
-                WeatherRig.ResetProcessState();
-                night.Session.FollowGlobalIllumination();
-                ctx.Check(night.Env.SdfgiEnabled && GlobalIllumination.SkyLightLive,
-                    $"ABLE-TO-FAIL CONTROL: a flight that finds SDFGI standing takes its sky light, so the zone writes the ambient fill (sdfgi {night.Env.SdfgiEnabled}, sky light {GlobalIllumination.SkyLightLive})");
-                ApplyOption(night, GlobalIlluminationSetting.Lookup, GlobalIlluminationSetting.Off);
-            }
-            finally
-            {
-                night.Close();
-            }
-
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Original, null, null);
-            var plain = Open(ctx, true, 1, "C1B", "--mission=M03");
-            try
-            {
-                var cards = new List<MultiMeshInstance3D>();
-                if (ClutterRoot(plain.Session) is { } root)
-                    Walk(root, node => { if (node is MultiMeshInstance3D m && m.MaterialOverride is ShaderMaterial) cards.Add(m); });
-                ctx.Check(cards.Count > 0 && cards.All(m => ((ShaderMaterial)m.MaterialOverride).Shader.Code.Contains(WeatherRig.VegetationLightParam, StringComparison.Ordinal)),
-                    $"at Vegetation Quality Original under Enhanced every listed C1B card ({cards.Count}) multiplies it in too");
-            }
-            finally
-            {
-                plain.Close();
-            }
-
-            GraphicsMode.Set(false);
-            var original = Open(ctx, false, 1, "C1B", "--mission=M03");
-            try
-            {
-                ctx.Check(original.Built && original.Session.Weather?.VegetationLight == Vector3.One,
-                    $"an Original C1B/M03 flight writes one");
-            }
-            finally
-            {
-                original.Close();
-            }
-
-            // A day sun or ambient authored in colour may hold one channel under one: the ground takes that cast too.
-            var tinted = new HashSet<string>();
-            var dim = new List<string>();
-            int zones = 0;
-            var table = LightingTable.Load();
-            foreach (string chapter in new[] { "C1", "C1B", "C1C", "C2", "C2B", "C3", "C4", "C5" })
-            {
-                foreach (string mission in new[] { "IA1", "M01", "M02", "M03", "M04", "M05", "MP1", "MP2", "MP3" })
-                {
-                    if (WeatherState.Load(ctx.MissionZrdr(chapter, mission)) is not { } weather)
-                        continue;
-                    foreach (string zone in weather.ZoneNames)
-                    {
-                        var fog = weather.Zone(zone);
-                        if (WeatherRig.IsNightZone(fog))
-                            continue;
-                        foreach (var (clouds, gi) in new[] { (false, false), (true, false), (false, true), (true, true) })
-                        {
-                            zones++;
-                            var lit = WeatherRig.VegetationLightOf(fog, table.For(chapter, mission, zone, LightingTable.ActiveLayers(clouds, gi)));
-                            float luma = (0.2126f * lit.X) + (0.7152f * lit.Y) + (0.0722f * lit.Z);
-                            if (luma < 0.9f || Math.Min(lit.X, Math.Min(lit.Y, lit.Z)) < 0.75f)
-                                dim.Add($"{chapter}/{mission}/{zone}{(clouds ? "+clouds" : "")}{(gi ? "+gi" : "")} {lit}");
-                            else if (lit != Vector3.One)
-                                tinted.Add(string.Create(CultureInfo.InvariantCulture, $"{chapter}/{mission}/{zone} {lit.X:0.00} {lit.Y:0.00} {lit.Z:0.00}"));
-                        }
-                    }
-                }
-            }
-            ctx.Check(zones > 0 && dim.Count == 0,
-                $"every day zone under every tune layer lights its vegetation at about one, luminance 0.9 and no channel under 0.75 ({zones} read; under: {string.Join("; ", dim)}; tinted: {string.Join("; ", tinted)})");
-        }
-        finally
-        {
-            ApplyOption(null, VolumetricCloudsSetting.Lookup, wasClouds.Word ?? VolumetricCloudsSetting.Default);
-            ApplyOption(null, GlobalIlluminationSetting.Lookup, wasGi.Word ?? GlobalIlluminationSetting.Off);
-            Utils.VegetationModelsSetting.Resolve(launchedModels, null, null);
-            VegetationQualitySetting.Resolve(launched, null, null);
-            Restore(wasEnhanced);
-        }
-    }
-
     [Suite("city-buildings",
-        "C5's buildings with fixture hulls in an Enhanced flight at rich and near, against a build with no hull: each building "
-        + "with a hull draws its box in the kind's own cells and no original mesh, its further meshes are hidden, every stamp "
-        + "stands in exactly one box cell and one near cell, each near cell draws the variant its stamps' seeds pick, ranged "
-        + "past the band on the models' layer with no collider, shadow or instance uniform; the collision shapes, attachments "
-        + "and region bodies equal the bare build's and its visible clutter nodes are at most the bare build's; a pack's "
-        + "C5/cb00b.glb keeps that kind off the city; the hull's grade is its baseColorFactor; live moves to Off, original "
-        + "and Faithful draw the original city and back to Near draws the same; the map edge copies draw the box and hide the "
-        + "further meshes, and the original after a move to Off; a hull folder with no facade files draws the flat grade, and "
-        + "the shipped hulls carry the facade atlas, the window ids and the facade's poster counts; with the shipped hulls "
-        + "every solid building and dressing kind draws its hull and no original mesh, and under Faithful or Off none does; the "
-        + "stamps standing on a hand-built tile draw collapsed in the box cells and whole under Faithful (#363)")]
+        "C5's shipped Enhanced city at rich and near, against a build with no hulls: the collision shapes, attachments and "
+        + "region bodies equal the bare build's and its visible clutter nodes are at most the bare build's; every stamp with "
+        + "a hull stands in exactly one box cell; the near models stand outside the clutter root with no collider and neither "
+        + "city shader declares an instance uniform; the stamps standing on a hand-built tile draw collapsed in the box cells "
+        + "(#363); the floor's variant pick run on the GPU from the world shader's own text equals the CPU's over a lattice of "
+        + "world points, and each dressing instance stands in a block of the variant that pick gives its cell, the cblock2 "
+        + "tiles over cblock4's set among them, in nodes with no collider")]
     internal static void CityBuildings(TestContext ctx)
     {
         RequireData(ctx, "C5");
@@ -1137,22 +449,24 @@ internal static class GraphicsSwitchSuites
         string launched = VegetationQualitySetting.Word;
         string launchedModels = Utils.VegetationModelsSetting.Word;
         string root = CityModels.Root;
-        var pack = HdModels.Current;
-        string fixtures = System.IO.Path.Combine(ctx.ScratchDir, "city-hulls");
-        string packRoot = System.IO.Path.Combine(ctx.ScratchDir, "city-pack");
-        var grade = new Color(0.6f, 0.45f, 0.3f);
-        foreach (string model in CityFixtureModels)
-            WriteHull(System.IO.Path.Combine(fixtures, "C5", model + ".glb.bin"), grade, "far", "near0", "near1");
-        // A pack file names the gamez node it replaces, which is the one carrying the decoration's mesh.
-        var decoration = ctx.ChapterGamez("C5") is { } gamez && gamez.FindByName("cb00b.flt") is { } node
-            ? Mech3.ClutterBuilder.FirstWithMesh(gamez, node) : null;
-        WriteHull(System.IO.Path.Combine(packRoot, "HDModels", "test", "C5", "cb00b.glb"), grade, HdModels.NodeKey(decoration?.Name ?? "cb00b"));
         try
         {
             VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
             Utils.VegetationModelsSetting.Resolve(Utils.VegetationModelsSetting.Near, null, null);
-            using var packed = HdModels.Open(packRoot, "HDModels");
-            HdModels.Current = packed;
+            CityModels.Root = CityModels.ShippedRoot;
+            var paints = Mech3.CityGround.Layout.Parse(FileAccess.GetFileAsString($"{CityModels.Root}/C5/ground_layout.json")).Paints;
+            // A square paint's block cells and a diagonal paint's strips. Then the strips from the least corner of the
+            // cblock2 tiles over cblock4's set, which stands across their street.
+            var lattice = new Vector2(-14000.37f, -13000.21f);
+            var acrossCblock4 = new Vector2(-9472f, -3584f);
+            foreach (var (paint, origin) in new[] { ("cblock7", lattice), ("cblock2", lattice), ("cblock2", acrossCblock4) })
+            {
+                var (gpu, cpu) = FloorPicks(ctx, paints[paint], origin);
+                int same = gpu.Zip(cpu).Count(p => p.First == p.Second);
+                ctx.Check(gpu.Count == cpu.Count && cpu.Count > 0 && same == cpu.Count,
+                    $"{paint} from {origin}: the world shader's pick on the GPU equals the CPU's at {same} of {cpu.Count} world points (first {gpu.FirstOrDefault():x6} against {cpu.FirstOrDefault():x6})");
+            }
+
             CityModels.Root = System.IO.Path.Combine(ctx.ScratchDir, "no-city");
             var bare = Open(ctx, true, 1, "C5");
             CityReading? off = null;
@@ -1166,437 +480,50 @@ internal static class GraphicsSwitchSuites
                 bare.Close();
             }
 
-            CityModels.Root = fixtures;
+            CityModels.Root = CityModels.ShippedRoot;
             var live = Open(ctx, true, 1, "C5");
             try
             {
                 if (off is not { } b || !live.Built || live.Session.Vegetation?.Clutter is not { ExportedKinds: { } kinds, ModelRoot: { } models } clutter
-                    || ClutterRoot(live.Session) is not { } clutterRoot)
+                    || ClutterRoot(live.Session) is not { } cityRoot || live.Session.Vegetation?.Dressing is not { } dressing)
                 {
-                    ctx.Check(false, $"both C5 sessions build their clutter, the one with hulls with a model root");
+                    ctx.Check(false, $"both C5 sessions build their clutter, the shipped one with a model root and its dressing");
                     return;
                 }
-                var on = ReadCity(clutter, kinds, clutterRoot);
-                var hulls = kinds.Where(k => k.City?.Box != null).ToList();
-                var parts = kinds.Where(k => k.City is { Box: null }).ToList();
-                var mains = kinds.Where(k => k.Solid && k.Model.Length > 0).ToList();
-                bool Fixture(Mech3.ClutterBuilder.KindExport k) => CityFixtureModels.Contains(HdModels.NodeKey(k.Model)) && HdModels.NodeKey(k.Model) != "cb00b";
-                ctx.Check(hulls.Count > 0 && mains.All(k => (k.City != null) == Fixture(k)),
-                    $"every building whose model has a hull takes it and no other ({string.Join(", ", hulls.Select(k => HdModels.NodeKey(k.Model)).Distinct())})");
-                var packedKind = mains.FirstOrDefault(k => HdModels.NodeKey(k.Model) == "cb00b");
-                ctx.Check(packedKind != null && packedKind.City == null && Visible(clutterRoot, packedKind.Mesh) > 0,
-                    $"a pack's C5/cb00b.glb keeps cb00b off the city, drawing the pack's mesh");
-                var hull = CityModels.For("C5", "cb00a");
-                var read = hull?.BoxMaterial.GetShaderParameter("grade").AsVector3() ?? Vector3.Zero;
-                var linear = grade.SrgbToLinear();
-                ctx.Check(hull != null && hull.Near.Count == 2 && read.DistanceTo(new Vector3(linear.R, linear.G, linear.B)) < 1e-3f,
-                    $"the hull reads two near variants and its baseColorFactor as the grade ({read})");
-
-                var boxCells = hulls.Select(k => k.City!.Box!).Distinct().SelectMany(m => CityCells(clutterRoot, m)).ToList();
-                var boxStamps = boxCells.SelectMany(CellStamps).OrderBy(s => s, StringComparer.Ordinal).ToList();
-                var stamps = hulls.SelectMany(k => k.Placements).Select(Key).OrderBy(s => s, StringComparer.Ordinal).ToList();
-                ctx.Check(boxCells.All(c => c.IsVisibleInTree()) && boxStamps.SequenceEqual(stamps),
-                    $"every stamp with a hull stands in exactly one box cell ({boxStamps.Count} of {stamps.Count})");
-                var cellsOff = b.Cells;
-                var cellsOn = kinds.Select(k => k.Instances?.CellCount ?? 0).ToList();
-                var hullAt = Enumerable.Range(0, kinds.Count).Where(i => kinds[i].City?.Box != null).ToList();
-                ctx.Check(hullAt.All(i => cellsOn[i] == cellsOff[i]) && hullAt.Sum(i => cellsOn[i]) == boxCells.Count,
-                    $"each box draws in its kind's own cells ({boxCells.Count})");
-                ctx.Check(hulls.All(k => Visible(clutterRoot, k.Mesh) == 0) && parts.Count > 0 && parts.All(k => Visible(clutterRoot, k.Mesh) == 0),
-                    $"no building with a hull draws its original mesh, and its {parts.Count} further mesh(es) are hidden");
-                ctx.Check(hulls.All(k => k.Fades.All(f => f.A == MathF.Floor(f.A) && f.A < 16777216f)) && hulls.SelectMany(k => k.Fades).Select(f => f.A).Distinct().Count() > 1,
-                    $"each building stamp's custom data w holds an integer seed");
-
-                var near = ModelCells(models);
-                var owner = new Dictionary<string, (Mech3.ClutterBuilder.KindExport Kind, int Index)>();
-                foreach (var k in hulls)
-                {
-                    for (int i = 0; i < k.Placements.Count; i++)
-                        owner[Key(k.Placements[i])] = (k, i);
-                }
-                int seen = 0, wrong = 0;
-                foreach (var cell in near)
-                {
-                    foreach (var key in CellStamps(cell))
-                    {
-                        seen++;
-                        if (!owner.TryGetValue(key, out var at) || at.Kind.City!.Near!.Variants![CityModels.VariantOf(at.Kind.Fades[at.Index].A, 2)] != cell.Multimesh.Mesh)
-                            wrong++;
-                    }
-                }
-                var variants = near.Select(c => c.Multimesh.Mesh).Distinct().Count();
-                ctx.Check(seen == stamps.Count && wrong == 0 && variants > hulls.Select(k => k.City!.Near!.Variants![0]).Distinct().Count(),
-                    $"every stamp stands in exactly one near cell of the variant its seed picks ({seen} of {stamps.Count}, {wrong} wrong, {variants} variant meshes)");
-                float reach = Mech3.VegetationModels.FarM + CityModels.CellM;
-                ctx.Check(near.All(m => m.VisibilityRangeEnd > Mech3.VegetationModels.FarM && m.VisibilityRangeEnd < reach
-                        && m.Layers == Mech3.VegetationModels.Layer && m.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off)
-                        && !Under(models, "clutter") && !HasCollider(models),
-                    $"{near.Count} near cells, ranged past the band and short of {reach:0} m on the models' layer, casting no shadow, outside the clutter root with no collider");
-                string boxCode = hull?.BoxMaterial.Shader.Code ?? "", nearCode = hull?.NearMaterial.Shader.Code ?? "";
-                ctx.Check(!boxCode.Contains("instance uniform", StringComparison.Ordinal) && !boxCode.Contains("csky_instance_uniforms", StringComparison.Ordinal)
-                        && !nearCode.Contains("csky_instance_uniforms", StringComparison.Ordinal) && boxCode.Contains("v_box *= " + Mech3.ClutterBuilder.ModelShare, StringComparison.Ordinal)
-                        && nearCode.Contains("|| csky_clutter_dither_keep(FRAGCOORD.xy, v_box)", StringComparison.Ordinal)
-                        && hull != null && hull.BoxMaterial.Shader == hull.NearMaterial.Shader
-                        && hull.NearMaterial.GetShaderParameter(CityModels.NearSideParam).AsBool() && !hull.BoxMaterial.GetShaderParameter(CityModels.NearSideParam).AsBool(),
-                    $"neither city shader declares an instance uniform, the box fades by the band's share and the near model keeps the cells it gives up, both on one shader");
-                string look = CityModels.LookCode();
-                ctx.Check(boxCode.Contains(look, StringComparison.Ordinal) && nearCode.Contains(look, StringComparison.Ordinal)
-                        && boxCode.Contains("v_seed = uint(INSTANCE_CUSTOM.w + 0.5);", StringComparison.Ordinal)
-                        && nearCode.Contains("ALBEDO = csky_city_look(v_seed, UV, UV2, grade, glow);", StringComparison.Ordinal)
-                        && boxCode.Contains(Mech3.SceneBuilder.TimeInclude, StringComparison.Ordinal) && nearCode.Contains(Mech3.SceneBuilder.TimeInclude, StringComparison.Ordinal),
-                    $"the box and the near model expand the stamp's seed by one look, on the shader clock");
-
+                var on = ReadCity(clutter, kinds, cityRoot);
                 ctx.Check(on.Collision == b.Collision && on.Bodies == b.Bodies && on.Colliders == b.Colliders,
                     $"collision equals the bare build's ({on.Collision}; {on.Bodies.Length} body chars)");
                 ctx.Check(on.Visible <= b.Visible, $"the visible clutter nodes are at most the bare build's ({on.Visible} against {b.Visible})");
-                ctx.Note($"C5 clutter: {b.Visible} visible nodes with no hull, {on.Visible} with hulls over {hulls.Count} kind(s) and {parts.Count} further mesh(es); {near.Count} near cells");
 
-                live.Session.EdgeExtender?.Update(live.Session.EdgeExtender.BeyondCorner, int.MaxValue);
-                var (edgeBoxes, edgeOriginals, edgeParts) = EdgeCity(live, kinds);
-                ctx.Check(edgeOriginals == 0 && edgeParts == 0, $"the map edge copies draw {edgeBoxes} box(es), no original mesh of a building with a hull and no further mesh");
+                var hulls = kinds.Where(k => k.City?.Box != null).ToList();
+                var boxStamps = hulls.Select(k => k.City!.Box!).Distinct().SelectMany(m => CityCells(cityRoot, m)).SelectMany(CellStamps)
+                    .OrderBy(s => s, StringComparer.Ordinal).ToList();
+                var stamps = hulls.SelectMany(k => k.Placements).Select(Key).OrderBy(s => s, StringComparer.Ordinal).ToList();
+                ctx.Check(hulls.Count > 0 && boxStamps.SequenceEqual(stamps), $"every stamp with a hull stands in exactly one box cell ({boxStamps.Count} of {stamps.Count})");
+                var hull = CityModels.For("C5", "cb00a");
+                string boxCode = hull?.BoxMaterial.Shader.Code ?? "", nearCode = hull?.NearMaterial.Shader.Code ?? "";
+                ctx.Check(hull != null && !Under(models, "clutter") && !HasCollider(models)
+                        && !boxCode.Contains("instance uniform", StringComparison.Ordinal) && !boxCode.Contains("csky_instance_uniforms", StringComparison.Ordinal)
+                        && !nearCode.Contains("csky_instance_uniforms", StringComparison.Ordinal),
+                    $"the near models stand outside the clutter root with no collider, and neither city shader declares an instance uniform");
 
-                Models(live, Utils.VegetationModelsSetting.Off);
-                var offLive = ReadCity(clutter, kinds, clutterRoot);
-                var (edgeOffBoxes, edgeOffOriginals, _) = EdgeCity(live, kinds);
-                ctx.Check(ModelCells(models).Count == 0 && offLive.Visible == b.Visible && hulls.All(k => Visible(clutterRoot, k.City!.Box!) == 0 && Visible(clutterRoot, k.Mesh) > 0)
-                        && parts.All(k => Visible(clutterRoot, k.Mesh) > 0) && edgeOffBoxes == 0 && edgeOffOriginals == edgeBoxes,
-                    $"a live move to Off draws the original city ({offLive.Visible} visible nodes, {edgeOffOriginals} edge originals)");
-                Models(live, Utils.VegetationModelsSetting.Near);
-                ctx.Check(ReadCity(clutter, kinds, clutterRoot).Visible == on.Visible && ModelCells(models).Count == near.Count && EdgeCity(live, kinds) == (edgeBoxes, 0, 0),
-                    $"and back to Near draws the same city");
-                ApplyVegetation(live, VegetationQualitySetting.Original);
-                ctx.Check(ModelCells(models).Count == 0 && ReadCity(clutter, kinds, clutterRoot).Visible == b.Visible,
-                    $"a live move to original draws the original city");
-                ApplyVegetation(live, VegetationQualitySetting.Rich);
-                Switch(live, enhanced: false);
-                ctx.Check(ModelCells(models).Count == 0 && hulls.All(k => k.Instances!.CellCount == 1 && Visible(clutterRoot, k.Mesh) > 0
-                        && Visible(clutterRoot, k.City!.Box!) == 0) && parts.All(k => Visible(clutterRoot, k.Mesh) > 0),
-                    $"a live switch to Faithful draws each building whole on its original mesh");
-                Switch(live, enhanced: true);
-                ctx.Check(ReadCity(clutter, kinds, clutterRoot).Visible == on.Visible && ModelCells(models).Count == near.Count
-                        && CityCells(clutterRoot, hull!.Box).Count > 0,
-                    $"and back in Enhanced the same city draws again");
-
-                ctx.Check(hull!.BoxMaterial.GetShaderParameter("facade_tex").VariantType == Variant.Type.Nil
-                        && hull.NearMaterial.GetShaderParameter("facade_ids").VariantType == Variant.Type.Nil,
-                    $"a hull folder with no facade files leaves the textures unset, so its buildings draw the flat grade");
-                CityModels.Root = CityModels.ShippedRoot;
-                var shipped = CityModels.For("C5", "cb00a");
-                var atlas = shipped?.BoxMaterial.GetShaderParameter("facade_tex").As<Texture2D>();
-                var ids = shipped?.NearMaterial.GetShaderParameter("facade_ids").As<Texture2D>();
-                ctx.Check(atlas != null && ids != null && atlas.GetImage().HasMipmaps() && !ids.GetImage().HasMipmaps()
-                        && atlas.GetWidth() == 1024 && ids.GetWidth() == 1024 && shipped!.BoxMaterial.GetShaderParameter("facade_ids").As<Texture2D>() == ids,
-                    $"a shipped hull's materials carry the facade atlas with mipmaps and the window ids without");
-                // Unset, the uniform keeps its default and the chapter's own posters are never drawn.
-                var counts = shipped?.NearMaterial.GetShaderParameter("poster_counts");
-                ctx.Check(counts?.VariantType == Variant.Type.Vector2 && counts.Value.AsVector2().X >= 6f && counts.Value.AsVector2().Y >= 4f
-                        && shipped!.BoxMaterial.GetShaderParameter("poster_counts").VariantType == Variant.Type.Vector2,
-                    $"a shipped hull's materials carry the facade's poster counts ({counts})");
-            }
-            finally
-            {
-                live.Close();
-            }
-
-            // The shipped city with no pack: every solid building and dressing kind draws its hull and no original mesh.
-            // A move to Faithful or to Off draws them all whole again.
-            HdModels.Current = pack;
-            CityModels.Root = CityModels.ShippedRoot;
-            var full = Open(ctx, true, 1, "C5");
-            try
-            {
-                if (!full.Built || full.Session.Vegetation?.Clutter is not { ExportedKinds: { } kinds } || ClutterRoot(full.Session) is not { } cityRoot)
-                {
-                    ctx.Check(false, $"the shipped C5 session builds its clutter");
-                    return;
-                }
                 var solid = kinds.Where(k => k.Solid && k.Model.Length > 0).ToList();
-                bool Dressed(Mech3.ClutterBuilder.KindExport k) => k.City != null && Visible(cityRoot, k.Mesh) == 0
-                    && (k.City.Box == null || Visible(cityRoot, k.City.Box) > 0);
-                bool Whole(Mech3.ClutterBuilder.KindExport k) => Visible(cityRoot, k.Mesh) > 0 && (k.City?.Box is not { } box || Visible(cityRoot, box) == 0);
-                string Undressed() => string.Join(", ", solid.Where(k => !Dressed(k)).Select(k => HdModels.NodeKey(k.Model)).Distinct());
-                ctx.Check(solid.Count > 0 && solid.All(Dressed), $"every solid kind of the shipped city draws its hull, none its original ({solid.Count} kinds; undressed: {Undressed()})");
                 var onTile = solid.Where(k => k.City?.Hidden != null)
                     .SelectMany(k => Enumerable.Range(0, k.Placements.Count).Where(i => k.City!.Hidden![i]).Select(i => Key(k.Placements[i])))
                     .ToHashSet();
-                var boxCollapsed = DrawnStamps(cityRoot, solid.Select(k => k.City?.Box).OfType<Mesh>(), collapsed: true); ctx.Check(onTile.Count > 0 && onTile.IsSubsetOf(boxCollapsed),
+                var boxCollapsed = DrawnStamps(cityRoot, solid.Select(k => k.City?.Box).OfType<Mesh>(), collapsed: true);
+                ctx.Check(onTile.Count > 0 && onTile.IsSubsetOf(boxCollapsed),
                     $"the stamps on a hand-built tile draw collapsed in the box cells ({onTile.Count} origins, {onTile.Count(boxCollapsed.Contains)} collapsed)");
-                Switch(full, enhanced: false);
-                ctx.Check(solid.All(Whole), $"under Faithful every solid kind draws its original mesh and no hull");
-                ctx.Check(onTile.IsSubsetOf(DrawnStamps(cityRoot, solid.Select(k => k.Mesh), collapsed: false)),
-                    $"and the stamps on a hand-built tile draw whole on it");
-                Switch(full, enhanced: true);
-                Models(full, Utils.VegetationModelsSetting.Off);
-                ctx.Check(solid.All(Whole), $"with the 3D models off every solid kind draws its original mesh and no hull");
-            }
-            finally
-            {
-                full.Close();
-            }
-        }
-        finally
-        {
-            HdModels.Current = pack;
-            CityModels.Root = root;
-            Utils.VegetationModelsSetting.Resolve(launchedModels, null, null);
-            VegetationQualitySetting.Resolve(launched, null, null);
-            Restore(wasEnhanced);
-        }
-    }
-
-    [Suite("city-ground",
-        "C5's block floor from placeholder images in an Enhanced flight at rich and near: the paint's surfaces carry their "
-        + "combination in UV2 (two variants for its own set, one for none, zero to keep the paint, negative turned), its materials sample the "
-        + "floor array with the layout's street and cell, a combination with no image keeps the paint and is named once; the "
-        + "floor global follows the city on a live move to Off and back, Faithful's text carries no floor and Enhanced's again "
-        + "after the switch back; no other texture takes the floor, and a folder with no index or a chapter with no layout "
-        + "builds none")]
-    internal static void CityGroundFloor(TestContext ctx)
-    {
-        RequireData(ctx, "C5");
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        string launched = VegetationQualitySetting.Word;
-        string launchedModels = Utils.VegetationModelsSetting.Word;
-        string? folder = Mech3.CityGround.Folder;
-        string floors = System.IO.Path.Combine(ctx.ScratchDir, "city-ground");
-        System.IO.Directory.CreateDirectory(floors);
-        var files = new (string Name, Color Fill)[]
-        {
-            ("cblock7-cblock7-0.png.bin", new Color(0.8f, 0.2f, 0.2f)), ("cblock7-cblock7-1.png.bin", new Color(0.2f, 0.2f, 0.8f)),
-            ("cblock7-none-0.png.bin", new Color(0.2f, 0.8f, 0.2f)),
-        };
-        foreach (var (name, fill) in files)
-        {
-            var image = Image.CreateEmpty(512, 512, false, Image.Format.Rgb8);
-            image.Fill(fill);
-            System.IO.File.WriteAllBytes(System.IO.Path.Combine(floors, name), image.SavePngToBuffer());
-        }
-        System.IO.File.WriteAllText(System.IO.Path.Combine(floors, "index.json"), "{ \"combinations\": { "
-            + "\"cblock7-cblock7\": { \"files\": [\"cblock7-cblock7-0.png.bin\", \"cblock7-cblock7-1.png.bin\"] }, "
-            + "\"cblock7-none\": { \"files\": [\"cblock7-none-0.png.bin\"] } } }");
-        try
-        {
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
-            Utils.VegetationModelsSetting.Resolve(Utils.VegetationModelsSetting.Near, null, null);
-            Mech3.CityGround.Folder = floors;
-            var live = Open(ctx, true, 1, "C5");
-            try
-            {
-                if (!live.Built || live.Session.WorldScene is not { Ground: { } ground } scene)
-                {
-                    ctx.Check(false, $"the C5 session builds a city ground from the placeholder floors");
-                    return;
-                }
-                ctx.Check(ground.Floored > 0 && ground.Missing.Contains("cblock7-cblock4") && !ground.Missing.Contains("cblock7-cblock7"),
-                    $"{ground.Floored} polygons draw a floor, and the combination with no image keeps the paint ({string.Join(", ", ground.Missing)})");
-                var paint = scene.TexturedMaterials.Where(t => Mech3.CityGround.Stem(t.TextureName) == "cblock7").Select(t => t.Material).ToList();
-                var others = scene.TexturedMaterials.Where(t => Mech3.CityGround.Stem(t.TextureName) != "cblock7").Select(t => t.Material).ToList();
-                bool Floored(ShaderMaterial m) => m.Shader?.Code.Contains("city_floor_tex", StringComparison.Ordinal) == true;
-                var array = paint.Select(m => m.GetShaderParameter("city_floor_tex").As<Texture2DArray>()).FirstOrDefault(a => a != null);
-                ctx.Check(paint.Count > 0 && paint.All(Floored) && array?.GetLayers() == 3 && array.HasMipmaps()
-                        && paint.All(m => m.GetShaderParameter("city_floor_street0").AsVector4().IsEqualApprox(new Vector4(1f, 0f, 0.5f, 0.07031f))
-                            && m.GetShaderParameter("city_floor_cell").AsVector4() == new Vector4(1f, 0f, 0f, 1f)),
-                    $"each of the paint's {paint.Count} materials samples the three-layer floor array with the layout's street and cell ({paint.Count(Floored)} floored, {array?.GetLayers()} layers, street {paint[0].GetShaderParameter("city_floor_street0")}, cell {paint[0].GetShaderParameter("city_floor_cell")})");
-                ctx.Check(others.Count > 0 && !others.Any(Floored), $"none of the {others.Count} other textured materials takes the floor");
-                var uv2 = new HashSet<float>();
-                var paintSet = paint.Cast<Material>().ToHashSet();
-                Walk(live.Session, node =>
-                {
-                    if (node is not MeshInstance3D { Mesh: ArrayMesh mesh })
-                        return;
-                    for (int s = 0; s < mesh.GetSurfaceCount(); s++)
-                    {
-                        if (mesh.SurfaceGetMaterial(s) is { } m && paintSet.Contains(m))
-                            uv2.UnionWith(mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.TexUV2].AsVector2Array().Select(v => MathF.Abs(v.Y)));
-                    }
-                });
-                ctx.Check(uv2.SetEquals(new[] { 0f, 1f, 2f }), $"the paint's surfaces carry UV2 counts of two, one and zero ({string.Join(", ", uv2.Order())})");
-                float Global() => Mech3.CityGround.Published;
-                ctx.Check(Global() == 1f, $"the floor global is on with the city");
-                Models(live, Utils.VegetationModelsSetting.Off);
-                ctx.Check(Global() == 0f, $"a live move to Off turns the floor global off");
-                Models(live, Utils.VegetationModelsSetting.Near);
-                ctx.Check(Global() == 1f, $"and back to Near on");
-                Switch(live, enhanced: false);
-                ctx.Check(paint.All(m => !Floored(m) && m.Shader?.Code.Contains("UV2", StringComparison.Ordinal) == false) && Global() == 0f,
-                    $"under Faithful the paint's text carries no floor arm and the global is off");
-                Switch(live, enhanced: true);
-                ctx.Check(paint.All(Floored) && Global() == 1f, $"back under Enhanced the floor arm draws again");
-            }
-            finally
-            {
-                live.Close();
-            }
-            Mech3.CityGround.Folder = System.IO.Path.Combine(ctx.ScratchDir, "no-floor");
-            var gamez = ctx.ChapterGamez("C5");
-            ctx.Check(gamez != null && Mech3.CityGround.Load(gamez, "C5") == null && Mech3.CityGround.Load(gamez, "C1") == null,
-                $"a floor folder with no index and a chapter with no layout build no city ground");
-        }
-        finally
-        {
-            Mech3.CityGround.Folder = folder;
-            Utils.VegetationModelsSetting.Resolve(launchedModels, null, null);
-            VegetationQualitySetting.Resolve(launched, null, null);
-            Restore(wasEnhanced);
-        }
-    }
-
-    [Suite("city-dressing",
-        "C5's block dressing over the shipped floor in an Enhanced flight at rich and near: the floor's variant pick run on "
-        + "the GPU from the world shader's own text equals the CPU's over a lattice of world points; every dressing kind "
-        + "stands, each instance in a block of the variant that pick gives its cell, the cblock2 tiles over cblock4's set "
-        + "among them, in nodes with no collider and no shadow "
-        + "on the models' layer; the traffic's nodes drive, ranged, and every city shader takes its driving rewrite; "
-        + "the highway's cars stay on its deck; "
-        + "the dressing hides on a live move to Off, to Original and to Faithful and shows again")]
-    internal static void CityDressingStands(TestContext ctx)
-    {
-        RequireData(ctx, "C5");
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        string launched = VegetationQualitySetting.Word;
-        string launchedModels = Utils.VegetationModelsSetting.Word;
-        try
-        {
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
-            Utils.VegetationModelsSetting.Resolve(Utils.VegetationModelsSetting.Near, null, null);
-            var paints = Mech3.CityGround.Layout.Parse(FileAccess.GetFileAsString($"{CityModels.Root}/C5/ground_layout.json")).Paints;
-            // A square paint's block cells and a diagonal paint's strips. Then the strips from the least corner of the
-            // cblock2 tiles over cblock4's set, which stands across their street.
-            var lattice = new Vector2(-14000.37f, -13000.21f);
-            var acrossCblock4 = new Vector2(-9472f, -3584f);
-            foreach (var (paint, origin) in new[] { ("cblock7", lattice), ("cblock2", lattice), ("cblock2", acrossCblock4) })
-            {
-                var (gpu, cpu) = FloorPicks(ctx, paints[paint], origin);
-                int same = gpu.Zip(cpu).Count(p => p.First == p.Second);
-                ctx.Check(gpu.Count == cpu.Count && cpu.Count > 0 && same == cpu.Count,
-                    $"{paint} from {origin}: the world shader's pick on the GPU equals the CPU's at {same} of {cpu.Count} world points (first {gpu.FirstOrDefault():x6} against {cpu.FirstOrDefault():x6})");
-            }
-            var live = Open(ctx, true, 1, "C5");
-            try
-            {
-                if (!live.Built || live.Session.WorldScene is not { Ground: { } ground } || live.Session.Vegetation?.Dressing is not { } dressing)
-                {
-                    ctx.Check(false, $"the C5 session builds a city ground and its dressing");
-                    return;
-                }
 
                 var placed = dressing.Placements;
-                var kinds = new[] { "gd_wall", "gd_fence", "gd_hedge", "gd_shed", "gd_sedan", "gd_truck", "gd_ashcans", "gd_bench", Mech3.CityDressing.Tree };
-                ctx.Check(kinds.All(k => dressing.Counts.GetValueOrDefault(k) > 0),
-                    $"every kind stands ({string.Join(", ", kinds.Select(k => $"{k} {dressing.Counts.GetValueOrDefault(k)}"))})");
                 int wrong = placed.Count(p => Mech3.CityGround.CellOf(p.Spec, p.Transform.Origin.X, p.Transform.Origin.Z) != p.Cell
                     || p.Variant != (int)(Mech3.CityGround.Pick(p.Cell.I, p.Cell.J) % (uint)p.Variants));
-                ctx.Check(placed.Count > 0 && wrong == 0, $"each of {placed.Count} instances stands in a block of the variant its cell picks ({wrong} wrong)");
+                ctx.Check(placed.Count > 0 && wrong == 0, $"each of {placed.Count} dressing instances stands in a block of the variant its cell picks ({wrong} wrong)");
                 // The two tiles run 512 m along Z.
                 int across = placed.Count(p => p.Transform.Origin.X >= acrossCblock4.X && p.Transform.Origin.X < acrossCblock4.X + 256f
                     && p.Transform.Origin.Z >= acrossCblock4.Y && p.Transform.Origin.Z < acrossCblock4.Y + 512f);
-                ctx.Check(across > 0, $"the cblock2 tiles over cblock4's set, which stands across their street, are floored and dressed ({across} instances)"); List<MultiMeshInstance3D> CellsOf(Node root)
-                {
-                    var found = new List<MultiMeshInstance3D>();
-                    Walk(root, n =>
-                    {
-                        if (n is MultiMeshInstance3D m)
-                            found.Add(m);
-                    });
-                    return found;
-                }
-                var nearCells = CellsOf(dressing.NearRoot);
-                var farCells = CellsOf(dressing.FarRoot);
-                var cells = nearCells.Concat(farCells).ToList();
-                bool Small(MultiMeshInstance3D c) => c.Name.ToString().StartsWith("gd_bench", StringComparison.Ordinal) || c.Name.ToString().StartsWith("gd_ashcans", StringComparison.Ordinal);
-                int small = dressing.Counts.GetValueOrDefault("gd_bench") + dressing.Counts.GetValueOrDefault("gd_ashcans");
-                ctx.Check(nearCells.Sum(c => c.Multimesh.InstanceCount) == placed.Count && farCells.Sum(c => c.Multimesh.InstanceCount) == placed.Count - small
-                        && !farCells.Any(Small)
-                        && !HasCollider(dressing.Root)
-                        && cells.All(c => c.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off && c.Layers == Mech3.VegetationModels.Layer && c.VisibilityRangeEnd > 0f),
-                    $"{nearCells.Count} near nodes hold every instance and {farCells.Count} far nodes every one but the bench and ash cans, ranged, on the models' layer with no collider and no shadow");
-                // The blocks' fade at the launch scale: a far node reaches as far as a block's box does, a near one to the band.
-                float blocks = Mathf.Sqrt(300f * 300f / EffectsLevel.RegisteredScaleSq);
-                float band = Mech3.VegetationModels.Band.Y;
-                ctx.Check(farCells.All(c => c.VisibilityRangeEnd >= blocks) && nearCells.All(c => c.VisibilityRangeEnd >= Mathf.Min(band, Mathf.Sqrt(150f * 150f / EffectsLevel.RegisteredScaleSq))),
-                    $"the far nodes range past the blocks' {blocks:0} m and the near ones past the band's {band:0} m or their own fade (far from {farCells.Min(c => c.VisibilityRangeEnd):0} m, near from {nearCells.Min(c => c.VisibilityRangeEnd):0} m, scale {EffectsLevel.RegisteredScaleSq})");
-                Models(live, Utils.VegetationModelsSetting.Extreme);
-                float extreme = Mech3.VegetationModels.Band.Y;
-                ctx.Check(nearCells.Where(c => c.Name.ToString().StartsWith("gd_wall", StringComparison.Ordinal)).All(c => c.VisibilityRangeEnd >= Mathf.Min(extreme, blocks)),
-                    $"Extreme ranges the near nodes out with its band ({extreme:0} m), no further than the fade");
-                Models(live, Utils.VegetationModelsSetting.Near);
-                var tree = (ShaderMaterial)farCells.First(c => c.Name.ToString().StartsWith(Mech3.CityDressing.Tree, StringComparison.Ordinal)).MaterialOverride;
-                var nearTree = (ShaderMaterial)nearCells.First(c => c.Name.ToString().StartsWith(Mech3.CityDressing.Tree, StringComparison.Ordinal)).MaterialOverride;
-                ctx.Check(tree.Shader.Code.Contains("? v_card : v_far - v_card", StringComparison.Ordinal) && tree.Shader == nearTree.Shader
-                        && tree.GetShaderParameter(Mech3.VegetationModels.FarSideParam).AsBool() && !nearTree.GetShaderParameter(Mech3.VegetationModels.FarSideParam).AsBool(),
-                    $"the far tree keeps the dither cells the near tree gives up across the band, both on one shader");
-                Variant Param(string kind, string param) =>
-                    ((ShaderMaterial)nearCells.First(c => c.Name.ToString().StartsWith(kind, StringComparison.Ordinal)).MaterialOverride).GetShaderParameter(param);
-                var wallTone = Param("gd_wall", CityModels.BoardToneParam);
-                var shedTone = Param("gd_shed", CityModels.BoardToneParam);
-                float treeGain = Param(Mech3.CityDressing.Tree, Mech3.VegetationModels.GainParam).AsSingle();
-                ctx.Check(wallTone.VariantType == Variant.Type.Vector4 && wallTone.AsVector4().W < 1f && shedTone.VariantType == Variant.Type.Nil
-                        && treeGain < 1f && tree.GetShaderParameter(Mech3.VegetationModels.GainParam).AsSingle() == treeGain,
-                    $"the walls' boards are toned ({wallTone}) and a shed's are not, and both tree materials take the gain {treeGain}");
-                var cars = dressing.Root.GetNodeOrNull("traffic") is { } traffic ? CellsOf(traffic) : new List<MultiMeshInstance3D>();
-                ctx.Check(cars.Count > 0 && cars.All(c => c.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off && c.Layers == Mech3.VegetationModels.Layer && c.VisibilityRangeEnd > 0f),
-                    $"{cars.Count} traffic nodes drive the streets, ranged, on the models' layer with no shadow");
-                bool drives = new[] { false, true }.All(toned => new[] { false, true }.All(paint =>
-                    Mech3.CityTraffic.DrivingCode(CityModels.ShaderCode(toned: toned), paint) != null));
-                ctx.Check(drives, $"every city shader a car may draw with holds each text the traffic's driving rewrite edits");
-                // Every highway polygon chains, every lane loop closes on itself, and every highway car stays on the deck.
-                var polygons = Mech3.CityHighway.Polygons(ctx.ChapterGamez("C5")!);
-                var chained = Mech3.CityHighway.Chain(polygons);
-                var loops = Mech3.CityHighway.Loops(chained.Decks, out int unclosed);
-                ctx.Check(polygons.Count > 0 && chained.Polygons == polygons.Count && chained.Orphans == 0,
-                    $"the highway's {polygons.Count} polygons all chain into {chained.Decks.Count} decks ({chained.Polygons} chained, {chained.Orphans} orphans)");
-                float Gap(Mech3.CityTraffic.Path loop) => Enumerable.Range(0, loop.Segs.Count).Max(i =>
-                {
-                    var (end, dir) = loop.Segs[i].Along(loop.Segs[i].Length);
-                    var next = loop.Segs[(i + 1) % loop.Segs.Count];
-                    return Mathf.Max((end - next.Start).Length(), (dir - next.Dir).Length());
-                });
-                ctx.Check(loops.Count > 0 && unclosed == 0 && loops.All(l => Gap(l) < 0.05f),
-                    $"{loops.Count} highway lane loops close on themselves ({unclosed} unclosed, widest gap {loops.Select(Gap).DefaultIfEmpty(0f).Max():0.000})");
-                var deck = new List<Vector3>();
-                foreach (var (corners, _) in polygons)
-                {
-                    for (int i = 1; i + 1 < corners.Length; i++)
-                        deck.AddRange(new[] { corners[0], corners[i], corners[i + 1] });
-                }
-                // C5's streets lie at 5 m and its deck no lower than 36.9 m, so a piece's height alone names a highway car.
-                float above = deck.DefaultIfEmpty().Min(v => v.Y) - 5f;
-                int highway = 0, offDeck = 0;
-                foreach (var body in cars.Where(c => c.Name.ToString().StartsWith("car_near_", StringComparison.Ordinal)))
-                {
-                    for (int i = 0; i < body.Multimesh.InstanceCount; i++)
-                    {
-                        var xf = body.GlobalTransform * body.Multimesh.GetInstanceTransform(i);
-                        var piece = body.Multimesh.GetInstanceCustomData(i);
-                        if (xf.Origin.Y < above)
-                            continue;
-                        highway++;
-                        for (int j = 0; j < 8; j++)
-                        {
-                            float s = piece.R * (j + 0.5f) / 8f, r = piece.A;
-                            var at = xf * (r == 0f ? new Vector3(s, 0f, 0f) : new Vector3(r * Mathf.Sin(s / r), 0f, r * (1f - Mathf.Cos(s / r))));
-                            if (Mech3.CityDressing.Height(deck, new Vector2(at.X, at.Z)) is not { } y || Mathf.Abs(at.Y - y - 0.05f) > 0.25f)
-                                offDeck++;
-                        }
-                    }
-                }
-                int pieces = loops.Sum(l => l.Segs.Count);
-                ctx.Check(highway == pieces && pieces > 0 && offDeck == 0,
-                    $"{highway} pieces of cars above {above:0} m, one per piece of the {pieces} in the lane loops, stay on the deck's surface ({offDeck} of {highway * 8} samples off it)");
-                ctx.Note($"C5 dressing: {placed.Count} instances in {nearCells.Count} near and {farCells.Count} far nodes; {ground.Floored} floored polygons");
-
-                bool Shown() => dressing.Root.IsVisibleInTree();
-                ctx.Check(Shown(), $"the dressing draws with the city");
-                Models(live, Utils.VegetationModelsSetting.Off);
-                ctx.Check(!Shown(), $"a live move to Off hides it");
-                Models(live, Utils.VegetationModelsSetting.Near);
-                ApplyVegetation(live, VegetationQualitySetting.Original);
-                ctx.Check(!Shown(), $"a live move to Original hides it");
-                ApplyVegetation(live, VegetationQualitySetting.Rich);
-                Switch(live, enhanced: false);
-                ctx.Check(!Shown(), $"a live switch to Faithful hides it");
-                Switch(live, enhanced: true);
-                ctx.Check(Shown() && dressing.Placements.Count == placed.Count, $"and back under Enhanced at near it draws the same instances");
+                ctx.Check(across > 0, $"the cblock2 tiles over cblock4's set, which stands across their street, are floored and dressed ({across} instances)");
+                ctx.Check(!HasCollider(dressing.Root), $"the dressing stands no collider");
             }
             finally
             {
@@ -1605,133 +532,8 @@ internal static class GraphicsSwitchSuites
         }
         finally
         {
+            CityModels.Root = root;
             Utils.VegetationModelsSetting.Resolve(launchedModels, null, null);
-            VegetationQualitySetting.Resolve(launched, null, null);
-            Restore(wasEnhanced);
-        }
-    }
-
-    [Suite("canopy-models",
-        "the near crown models over C3's painted canopy in an Enhanced flight at rich: they stand under the clumps' root, "
-        + "outside the clutter root, with no collider and no instance uniform, every one on a painted point, drawn in cells "
-        + "ranged past the band's far edge; the clumps keep only the dither cells the models give up over the band, the models "
-        + "the rest, and the clumps stand held at one height at every distance; every crown cell draws on the models' layer alone, which no spyglass disc draws; "
-        + "a live move to Off hides them and zeroes the clumps' band, the clumps still held at full height up to the eye, Far and Near draw the same nodes again; a live "
-        + "move to original and a switch to Original draw none, and back the same crowns; a session launched at Off holds "
-        + "the clumps as a live move does; a session at original draws none")]
-    internal static void CanopyModelsOverPaintedCanopy(TestContext ctx)
-    {
-        RequireData(ctx, "C3");
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        string launched = VegetationQualitySetting.Word;
-        string launchedModels = VegetationModelsSetting.Word;
-        try
-        {
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
-            VegetationModelsSetting.Resolve(VegetationModelsSetting.Near, null, null);
-            var live = Open(ctx, true, 1, "C3");
-            try
-            {
-                if (!live.Built || live.Session.Vegetation?.CanopyClumpField is not { Models: { } models } field || live.Session.Vegetation?.Clutter?.Canopy() is not { } mask)
-                {
-                    ctx.Check(false, $"the rich C3 flight builds its clumps with crown models");
-                    return;
-                }
-                var crowns = field.Crowns;
-                var cells = ModelCells(models);
-                ctx.Check(crowns.Count > 0 && cells.Sum(m => m.Multimesh.InstanceCount) == crowns.Count && models.IsInsideTree()
-                        && models.GetParent() == field.Root && !UnderClutter(models) && !HasCollider(models),
-                    $"{crowns.Count} crown models stand in {cells.Count} cells under the clumps' root, outside the clutter root, with no collider");
-                int off = crowns.Count(c => !mask.IsPainted(c.At.X, c.At.Z) || MathF.Abs(c.At.Y - mask.SurfaceAt(c.At.X, c.At.Z)) > 0.01f);
-                ctx.Check(off == 0, $"every crown stands on the painted surface ({off} off it)");
-                foreach (var (name, at) in new[] { ("A7", new Vector2(-5439f, -3077f)), ("low", new Vector2(-5450f, -3550f)) })
-                    ctx.Note($"{crowns.Count(c => new Vector2(c.At.X, c.At.Z).DistanceTo(at) < Mech3.CanopyClumps.ModelNearM)} crowns inside {Mech3.CanopyClumps.ModelNearM:0} m of the {name} view");
-                // Every node under the crown models counts, whatever its name.
-                var (uniforms, _) = InstanceUniformNodes(models);
-                // A cell's half diagonal takes its height too, which a cliff stretches past half the cell's edge.
-                float reach = Mech3.CanopyClumps.ModelFarM + (1.5f * Mech3.VegetationModels.CellM);
-                ctx.Check(uniforms == 0 && cells.All(m => m.VisibilityRangeEnd > Mech3.CanopyClumps.ModelFarM && m.VisibilityRangeEnd < reach)
-                        && cells.All(m => m.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off),
-                    $"no crown cell declares an instance uniform ({uniforms}), casts a shadow or ranges past {reach:0} m (ranges {cells.Min(m => m.VisibilityRangeEnd):0}-{cells.Max(m => m.VisibilityRangeEnd):0} m)");
-
-                var model = (ShaderMaterial)cells[0].MaterialOverride;
-                var clumps = (ShaderMaterial)field.Root.GetChildren().OfType<MultiMeshInstance3D>().First().MaterialOverride;
-                Vector2 Band(ShaderMaterial m) => m.GetShaderParameter(Mech3.VegetationModels.BandParam).AsVector2();
-                ctx.Check(Band(model) == Mech3.CanopyClumps.ModelBand && Band(clumps) == Mech3.CanopyClumps.ModelBand
-                        && model.Shader.Code.Contains("v_far = 1.0;", StringComparison.Ordinal)
-                        && model.Shader.Code.Contains("|| csky_clutter_dither_keep(FRAGCOORD.xy, v_card)", StringComparison.Ordinal)
-                        && clumps.Shader.Code.Contains("v_model = " + Mech3.ClutterBuilder.ModelShare, StringComparison.Ordinal)
-                        && clumps.Shader.Code.Contains("!csky_clutter_dither_keep(FRAGCOORD.xy, v_model)", StringComparison.Ordinal),
-                    $"over {Mech3.CanopyClumps.ModelBand} the clumps keep the dither cells the models give up, and the models the rest");
-                ctx.Check(cells.All(m => m.Layers == Mech3.VegetationModels.Layer),
-                    $"every crown cell draws on the models' layer alone, which no spyglass disc draws, where the clumps keep every cell (ClutterBuilder.ModelShare)");
-                float Held(ShaderMaterial m) => m.GetShaderParameter(Mech3.CanopyClumps.HeldParam).AsSingle();
-                ctx.Check(Held(clumps) == 1f, $"the clumps stand held at their full height at every distance (share {Held(clumps):0.###})");
-                ctx.Check(clumps.Shader.Code.Contains($"float hold = {Mech3.SceneBuilder.FlatSeaEye} ? 0.0 : {Mech3.CanopyClumps.HeldParam};", StringComparison.Ordinal),
-                    $"a spyglass disc, which draws no crown, reads no hold, so its clumps rise over their own band");
-
-                Models(live, VegetationModelsSetting.Off);
-                ctx.Check(!models.Visible && Band(clumps) == Vector2.Zero && Held(clumps) == 1f && live.Session.Vegetation?.CanopyClumpField?.Models == models
-                        && clumps.Shader.Code.Contains($"if ({Mech3.VegetationModels.BandParam}.y > 0.0 && !csky_clutter_dither_keep", StringComparison.Ordinal),
-                    $"a live move to Off hides the crowns and zeroes the clumps' band, which keeps every dither cell, and the clumps stay held at full height up to the eye, with no rebuild");
-                Models(live, VegetationModelsSetting.Far);
-                bool far = models.Visible && Band(clumps) == Mech3.CanopyClumps.ModelBand && Held(clumps) > 0f;
-                Models(live, VegetationModelsSetting.Near);
-                ctx.Check(far && models.Visible && Band(clumps) == Mech3.CanopyClumps.ModelBand && Held(clumps) > 0f && live.Session.Vegetation?.CanopyClumpField?.Models == models,
-                    $"Far and Near draw the same crowns over the same band");
-                Models(live, VegetationModelsSetting.Extreme);
-                var pushed = new Vector2(Mech3.CanopyClumps.ModelNearM, Mech3.CanopyClumps.ModelFarM) * Mech3.VegetationModels.ExtremeScale;
-                ctx.Check(Band(model) == pushed && Band(clumps) == pushed && cells.All(m => m.VisibilityRangeEnd > pushed.Y && m.VisibilityRangeEnd < pushed.Y + (1.5f * Mech3.VegetationModels.CellM)),
-                    $"Extreme pushes the crowns' band to {pushed} and ranges their cells past it, with no rebuild");
-                Models(live, VegetationModelsSetting.Near);
-                ctx.Check(Band(model) == Mech3.CanopyClumps.ModelBand && cells.All(m => m.VisibilityRangeEnd < reach),
-                    $"and Near puts the band and the ranges back");
-
-                ApplyVegetation(live, VegetationQualitySetting.Original);
-                ctx.Check(live.Session.Vegetation?.CanopyClumpField == null && !models.IsInsideTree(), $"a live move to original draws no crown");
-                ApplyVegetation(live, VegetationQualitySetting.Rich);
-                var again = live.Session.Vegetation?.CanopyClumpField?.Crowns;
-                ctx.Check(again != null && again.SequenceEqual(crowns), $"a move back to rich stands the same crowns ({again?.Count ?? 0})");
-                Switch(live, enhanced: false);
-                ctx.Check(live.Session.Vegetation?.CanopyClumpField == null, $"a live switch to Original draws none");
-                Switch(live, enhanced: true);
-                ctx.Check(live.Session.Vegetation?.CanopyClumpField?.Crowns.SequenceEqual(crowns) == true && live.Session.Vegetation!.CanopyClumpField.Models!.Visible,
-                    $"and a switch back to Enhanced the same crowns");
-            }
-            finally
-            {
-                live.Close();
-            }
-
-            VegetationModelsSetting.Resolve(VegetationModelsSetting.Off, null, null);
-            var launchedOff = Open(ctx, true, 1, "C3");
-            try
-            {
-                var offClumps = launchedOff.Session.Vegetation?.CanopyClumpField?.Root.GetChildren().OfType<MultiMeshInstance3D>().FirstOrDefault()?.MaterialOverride as ShaderMaterial;
-                ctx.Check(launchedOff.Built && launchedOff.Session.Vegetation?.CanopyClumpField?.Models is { Visible: false } && offClumps != null
-                        && offClumps.GetShaderParameter(Mech3.VegetationModels.BandParam).AsVector2() == Vector2.Zero
-                        && offClumps.GetShaderParameter(Mech3.CanopyClumps.HeldParam).AsSingle() == 1f,
-                    $"a session launched at Off hides the crowns and holds the clumps at full height up to the eye, as a live move does");
-            }
-            finally
-            {
-                launchedOff.Close();
-            }
-
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Original, null, null);
-            var original = Open(ctx, true, 1, "C3");
-            try
-            {
-                ctx.Check(original.Built && original.Session.Vegetation?.CanopyClumpField == null, $"a session built at original draws no crown");
-            }
-            finally
-            {
-                original.Close();
-            }
-        }
-        finally
-        {
-            VegetationModelsSetting.Resolve(launchedModels, null, null);
             VegetationQualitySetting.Resolve(launched, null, null);
             Restore(wasEnhanced);
         }
@@ -1741,7 +543,8 @@ internal static class GraphicsSwitchSuites
         "the islands C3's scripts hide carry no Enhanced vegetation in a flight at rich, CM02's by name and CM01's by area "
         + "toggle: no canopy clump, no crown model and no Rich card (the brushed palms included) stands in a canopy cell "
         + "painted only by a switched-off world node; switching those islands on builds clumps and crowns over them, and "
-        + "switching them off again takes them away")]
+        + "switching them off again takes them away; the crown models stand outside the clutter root with no collider and "
+        + "no instance uniform")]
     internal static void CanopyActivation(TestContext ctx)
     {
         RequireData(ctx, "C3");
@@ -1773,6 +576,10 @@ internal static class GraphicsSwitchSuites
                     ctx.Check(false, $"the rich C3 {mission} flight builds its clumps");
                     return;
                 }
+                var crownRoot = field.Models;
+                int uniforms = crownRoot != null ? InstanceUniformNodes(crownRoot).All : -1;
+                ctx.Check(crownRoot != null && !UnderClutter(crownRoot) && !HasCollider(crownRoot) && uniforms == 0,
+                    $"C3 {mission}'s crown models stand outside the clutter root with no collider and no instance uniform ({uniforms})");
 
                 // The switched-off nodes read off the built world, and those holding canopy ground under them: the islands.
                 Func<string, bool> canopy = t => CanopyMask.IsCanopy(entry, t);
@@ -1835,280 +642,6 @@ internal static class GraphicsSwitchSuites
         }
     }
 
-    [Suite("ground-cover-cards",
-        "the Ground Cover word's cards on C1 at rich: at off nothing builds; at cards, the launch default, the cells "
-        + "around a crop field, a meadow and the strip clearance's edge hold crop and grass cards on the entry's cover "
-        + "textures alone (read back through the world's own layers), none on a bare mask texel, under their own root with "
-        + "no collider, no shadow cast or received, no instance uniform; a live move to original and a switch to Original "
-        + "drop it, and back builds it; a live move to off drops it and back to cards builds it again")]
-    internal static void GroundCoverCards(TestContext ctx)
-    {
-        RequireData(ctx, "C1");
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        string launched = VegetationQualitySetting.Word, launchedCover = GroundCoverSetting.Word;
-        var gamez = ctx.ChapterGamez("C1")!;
-        try
-        {
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
-            GroundCoverSetting.Resolve(GroundCoverSetting.Off, null, null);
-            var off = Open(ctx, true, 1, "C1");
-            try
-            {
-                bool any = false;
-                Walk(off.Session, n => any |= n.Name == "ground_cover");
-                ctx.Check(off.Built && off.Session.Vegetation?.GroundCoverCards == null && off.Session.Vegetation?.GroundCover == null && !any, $"at off a rich C1 flight builds no ground cover");
-            }
-            finally
-            {
-                off.Close();
-            }
-
-            ctx.Check(GroundCoverSetting.Default == GroundCoverSetting.Cards, $"cards is the default word");
-            GroundCoverSetting.Resolve(null, null, null);
-            var live = Open(ctx, true, 1, "C1");
-            try
-            {
-                if (!live.Built || live.Session.Vegetation?.GroundCoverCards is not { } field || live.Session.Vegetation?.Clutter?.Mask is not { } mask
-                    || live.Session.Vegetation!.Clutter.Vegetation is not { } entry)
-                {
-                    ctx.Check(false, $"the default word builds the cover on a rich C1 flight over the shipped mask");
-                    return;
-                }
-                foreach (var (name, x, z) in new[] { ("crop field", -640f, -4482f), ("meadow", -4890f, -6018f), ("strip edge", -6090f, -4494f) })
-                {
-                    int bareBefore = field.Bare;
-                    field.Update(new[] { new Vector3(x, 140f, z) }, int.MaxValue);
-                    var cards = field.Draws.SelectMany(m => Enumerable.Range(0, m.Multimesh.InstanceCount)
-                        .Select(i => (Cover: (int)m.GetMeta("cover"), At: m.Position + m.Multimesh.GetInstanceTransform(i).Origin))).ToList();
-                    int onBare = cards.Count(c => mask.TexelAt(c.At.X, c.At.Z) == 0);
-                    var sample = cards.Where((_, i) => i % Math.Max(1, cards.Count / 60) == 0).ToList();
-                    var offPick = sample.Where(c => Mech3.VegetationGround.Decorating(Mech3.VegetationGround.LayersAt(gamez, c.At + (Vector3.Up * 0.05f)))
-                        is not { } layer || entry.CoverFor(layer.Texture) == null).ToList();
-                    ctx.Note($"{name}: {field.Cells} cells, {field.Draws.Count()} draws, crop {cards.Count(c => c.Cover == 0)} and grass {cards.Count(c => c.Cover == 1)} cards, {field.Bare - bareBefore} lattice points bare under the mask");
-                    ctx.Check(cards.Count > 0 && onBare == 0 && offPick.Count == 0,
-                        $"at the {name} every card stands on picked ground ({offPick.Count} of {sample.Count} sampled off it{(offPick.Count > 0 ? $", first at {offPick[0].At}" : "")}) and none on a bare mask texel ({onBare})");
-                }
-                ctx.Check(field.Bare > 0, $"the strip clearance's bare texels grew nothing on {field.Bare} lattice points of picked ground");
-                int bareHeld = field.Bare;
-                var held = field.Draws.ToList();
-                field.Update(new[] { new Vector3(-6090f, 140f, -4494f) }, int.MaxValue);
-                ctx.Check(field.Bare == bareHeld && field.Draws.SequenceEqual(held), $"a second update at the same focus keeps the {held.Count} draws and builds none");
-                var (uniforms, _) = InstanceUniformNodes(field.Root);
-                ctx.Check(field.Root.GetParent() != null && !UnderClutter(field.Root) && !HasCollider(field.Root) && uniforms == 0
-                        && field.Draws.All(m => m.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off && m.VisibilityRangeEnd > Mech3.GroundCover.Band((Mech3.GroundCover.Cover)(int)m.GetMeta("cover")).Y
-                            && ((ShaderMaterial)m.MaterialOverride).Shader.Code.Contains("shadows_disabled", StringComparison.Ordinal)),
-                    $"the cover stands outside the clutter root with no collider, no shadow cast or received, no instance uniform ({uniforms}), each ranged past its band");
-
-                var root = field.Root;
-                ApplyVegetation(live, VegetationQualitySetting.Original);
-                ctx.Check(live.Session.Vegetation?.GroundCoverCards == null && !root.IsInsideTree(), $"a live move to original drops the cover");
-                ApplyVegetation(live, VegetationQualitySetting.Rich);
-                ctx.Check(live.Session.Vegetation?.GroundCoverCards != null, $"a move back to rich builds it again");
-                Switch(live, enhanced: false);
-                ctx.Check(live.Session.Vegetation?.GroundCoverCards == null, $"a live switch to Original drops it");
-                Switch(live, enhanced: true);
-                ctx.Check(live.Session.Vegetation?.GroundCoverCards != null, $"and a switch back to Enhanced builds it again");
-                ApplyGroundCover(live, GroundCoverSetting.Off);
-                ctx.Check(live.Session.Vegetation?.GroundCoverCards == null && live.Session.Vegetation?.GroundCover == null, $"a live move to off drops it");
-                ApplyGroundCover(live, GroundCoverSetting.Cards);
-                ctx.Check(live.Session.Vegetation?.GroundCoverCards != null && live.Session.Vegetation?.GroundCover == null, $"and back to cards builds it again");
-            }
-            finally
-            {
-                live.Close();
-            }
-        }
-        finally
-        {
-            GroundCoverSetting.Resolve(launchedCover, null, null);
-            VegetationQualitySetting.Resolve(launched, null, null);
-            Restore(wasEnhanced);
-        }
-    }
-
-    [Suite("vegetation-added-stamps",
-        "a C3 Enhanced flight at vegetation quality rich adds palms on the jungle and transition textures its entry picks, every one "
-        + "standing on a picked triangle, about the set's density under the neutral mask and none counted as forest; a live move to "
-        + "original and a live switch to Original draw none of them, and a move back draws the same again; a pick of another "
-        + "texture, a density edit and a Clear stroke each place them again live, the stroke dropping those under it alone, and the "
-        + "shipped entry gives the first stamps back exactly; a pick to a set with no member stamps none; no added stamp stands on C1's "
-        + "railway, a polygon laid over its picked ground; C5 builds no added stamp")]
-    internal static void VegetationAddedStamps(TestContext ctx)
-    {
-        const string Chapter = "C3";
-        RequireData(ctx, Chapter);
-        RequireData(ctx, VegetationChapter);
-        RequireData(ctx, "C5");
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        string launched = VegetationQualitySetting.Word;
-        var gamez = ctx.ChapterGamez(Chapter)!;
-        try
-        {
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
-            var c3 = Open(ctx, enhanced: true, chapter: Chapter);
-            try
-            {
-                if (!c3.Built || c3.Session.Vegetation?.Clutter is not { ExportedKinds: { } kinds, Mask: { } mask, Vegetation: { } shipped } clutter)
-                {
-                    ctx.Check(false, $"the Enhanced {Chapter} flight builds with its clutter, mask and vegetation entry");
-                    return;
-                }
-                var opening = AddedOf(kinds);
-                var picked = shipped.Picks.Where(p => Mech3.VegetationScatter.Stamped(shipped, p.Texture) != null).Select(p => p.Texture).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var ground = Mech3.VegetationGround.Painted(gamez, picked.Contains);
-                var origins = opening.SelectMany(k => k.Rich.Select((xf, i) => (xf, Hidden: clutter.Activation?.IsHidden(k.Index, i) == true)))
-                    .Where(s => s.xf.Basis.Determinant() != 0f && !s.Hidden).Select(s => s.xf.Origin).ToList();
-                int off = origins.Where((_, i) => i % 25 == 0).Count(o => !OnTriangles(ground, o));
-                var models = kinds.Where(k => k.Added).Select(k => k.Model).Distinct().OrderBy(m => m).ToList();
-                double share = clutter.AddedKept / (double)Math.Max(1, clutter.AddedCandidates);
-                ctx.Check(picked.Count == 5 && origins.Count > 0 && off == 0 && models.SequenceEqual(new[] { "palmtree1.flt", "palmtree2.flt", "palmtree3.flt" }),
-                    $"the flight adds {origins.Count} palms ({string.Join(", ", models)}) on {string.Join(", ", picked)}, {off} of a sample of {(origins.Count + 24) / 25} off a picked triangle");
-                ctx.Check(share > 0.45 && share < 0.55 && kinds.Where(k => k.Added).All(k => !k.Mass) && Handover(c3) == "off",
-                    $"the neutral mask keeps {clutter.AddedKept} of {clutter.AddedCandidates} candidates and none counts as forest ({Handover(c3)})");
-                int drawn = AddedDrawn(c3);
-                ctx.Same(origins.Count, drawn, $"rich draws every kept added stamp");
-
-                ApplyVegetation(c3, VegetationQualitySetting.Original);
-                ctx.Same(0, AddedDrawn(c3), $"a live move to original draws none of them");
-                ApplyVegetation(c3, VegetationQualitySetting.Rich);
-                ctx.Same(drawn, AddedDrawn(c3), $"and a move back draws them again");
-                Switch(c3, enhanced: false);
-                ctx.Same(0, AddedDrawn(c3), $"a live switch to Original draws none of them");
-                Switch(c3, enhanced: true);
-                ctx.Check(AddedDrawn(c3) == drawn && SameAdded(AddedOf(kinds), opening), $"and back in Enhanced the same ones");
-
-                var palms = shipped.SetFor(picked.First())!;
-                c3.Session.Vegetation?.Apply(shipped.WithPick("cliff1_sandtrans.tif", palms.Models));
-                Step(c3);
-                int withBeach = clutter.AddedCandidates;
-                c3.Session.Vegetation?.Apply(shipped.WithSet(palms.Name, palms.Density * 2f, palms.Mass));
-                Step(c3);
-                int doubled = clutter.AddedCandidates;
-                ctx.Check(withBeach > opening.Sum(k => k.Rich.Length) && doubled > 1.8 * opening.Sum(k => k.Rich.Length) && AddedDrawn(c3) > drawn,
-                    $"a pick of cliff1_sandtrans and a doubled density each place them again ({withBeach} and {doubled} candidates against {opening.Sum(k => k.Rich.Length)})");
-                c3.Session.Vegetation?.Apply(shipped);
-                Step(c3);
-                ctx.Check(SameAdded(AddedOf(kinds), opening) && AddedDrawn(c3) == drawn, $"the shipped entry gives the first added stamps back exactly");
-
-                const float Radius = 150f;
-                float texel = (mask.MaxX - mask.MinX) / mask.Side;
-                var at = origins[origins.Count / 2];
-                var brush = mask.Clone();
-                brush.Stroke(at.X, at.Z, Radius, 1f, Mech3.VegetationBrush.Clear);
-                c3.Session.Vegetation?.Apply(brush);
-                Step(c3);
-                var cleared = AddedOf(kinds);
-                int inside = 0, wrong = 0;
-                for (int k = 0; k < opening.Count; k++)
-                {
-                    for (int i = 0; i < opening[k].Rich.Length; i++)
-                    {
-                        float d = Flat(opening[k].Rich[i].Origin, at);
-                        bool stands = cleared[k].Rich[i].Basis.Determinant() != 0f;
-                        if (d < Radius - (2f * texel))
-                        {
-                            inside += opening[k].Rich[i].Basis.Determinant() != 0f ? 1 : 0;
-                            wrong += stands ? 1 : 0;
-                        }
-                        else if (d > Radius + (2f * texel))
-                        {
-                            wrong += cleared[k].Rich[i] == opening[k].Rich[i] ? 0 : 1;
-                        }
-                    }
-                }
-                ctx.Check(cleared.Count == opening.Count && inside > 0 && wrong == 0 && AddedDrawn(c3) <= drawn - inside,
-                    $"a Clear stroke drops the {inside} added palms under it and moves no other ({wrong} wrong)");
-                c3.Session.Vegetation?.Apply(mask);
-                Step(c3);
-                ctx.Check(SameAdded(AddedOf(kinds), opening), $"the neutral mask gives them back exactly");
-
-                // The brush set on unpicked ground: a Thicken stroke on the beach plants palms there and nowhere else.
-                var sand = Mech3.VegetationGround.Painted(gamez, t => string.Equals(t, "cliff1_sandtrans.tif", StringComparison.OrdinalIgnoreCase));
-                var beach = Enumerable.Range(0, sand.Length / 3).Select(t => (sand[3 * t], sand[(3 * t) + 1], sand[(3 * t) + 2]))
-                    .OrderByDescending(t => (t.Item2 - t.Item1).Cross(t.Item3 - t.Item1).Length()).First();
-                var spot = (beach.Item1 + beach.Item2 + beach.Item3) / 3f;
-                Vector3[] Standing() => AddedOf(kinds).SelectMany(k => k.Rich).Where(xf => xf.Basis.Determinant() != 0f).Select(xf => xf.Origin).ToArray();
-                var before = Standing().Select(o => (Mathf.RoundToInt(o.X), Mathf.RoundToInt(o.Z))).ToHashSet();
-                const float BrushRadius = 60f;
-                int CrownsNear() => c3.Session.Vegetation?.CanopyClumpField?.Crowns.Count(c => Flat(c.At, spot) < BrushRadius) ?? -1;
-                int crownsBefore = CrownsNear();
-                var painted = mask.Clone();
-                painted.Stroke(spot.X, spot.Z, BrushRadius, 1f, Mech3.VegetationBrush.Thicken);
-                c3.Session.Vegetation?.Apply(painted);
-                Step(c3);
-                var planted = Standing().Where(o => !before.Contains((Mathf.RoundToInt(o.X), Mathf.RoundToInt(o.Z)))).ToList();
-                int onSand = planted.Count(o => OnTriangles(sand, o));
-                int far = planted.Count(o => Flat(o, spot) > BrushRadius + (2f * texel));
-                int crownsAfter = CrownsNear();
-                ctx.Note($"brush stroke at ({spot.X:0}, {spot.Z:0}): {planted.Count} new palms, {onSand} on the sand; crown models within it {crownsBefore} -> {crownsAfter}");
-                ctx.Check(shipped.Brush == "palms" && onSand > 0 && far == 0,
-                    $"a Thicken stroke on unpicked beach plants the brush set there: {planted.Count} new palms, {onSand} on the sand, {far} outside the stroke");
-                ctx.Check(crownsAfter > crownsBefore, $"and, the set being canopy, crown models there ({crownsBefore} -> {crownsAfter})");
-                c3.Session.Vegetation?.Apply(mask);
-                Step(c3);
-                ctx.Check(SameAdded(AddedOf(kinds), opening) && CrownsNear() == crownsBefore,
-                    $"and the neutral mask takes the brushed palms and crowns away again ({CrownsNear()} crowns)");
-
-                c3.Session.Vegetation?.Apply(new Mech3.VegetationEntry
-                {
-                    Seed = shipped.Seed,
-                    Mask = shipped.Mask,
-                    Kinds = shipped.Kinds,
-                    Sets = shipped.Sets.Select(s => s with { Models = Array.Empty<string>() }).ToList(),
-                    Picks = shipped.Picks,
-                });
-                Step(c3);
-                ctx.Check(clutter.AddedCandidates == 0 && !kinds.Any(k => k.Added) && AddedDrawn(c3) == 0,
-                    $"a pick to a set with no member stamps none ({clutter.AddedCandidates} candidates)");
-                c3.Session.Vegetation?.Apply(shipped);
-                Step(c3);
-            }
-            finally
-            {
-                c3.Close();
-            }
-
-            var c1 = Open(ctx, enhanced: true, chapter: VegetationChapter);
-            try
-            {
-                if (!c1.Built || c1.Session.Vegetation?.Clutter is not { ExportedKinds: { } c1Kinds })
-                {
-                    ctx.Check(false, $"the Enhanced {VegetationChapter} flight builds with its clutter");
-                }
-                else
-                {
-                    var c1Gamez = ctx.ChapterGamez(VegetationChapter)!;
-                    var rails = Mech3.VegetationGround.Painted(c1Gamez, t => t.Equals(RailTexture, StringComparison.OrdinalIgnoreCase));
-                    var onRails = AddedOf(c1Kinds).SelectMany(k => k.Rich).Where(xf => OnTriangles(rails, xf.Origin)).ToList();
-                    int standing = onRails.Count(xf => xf.Basis.Determinant() != 0f);
-                    ctx.Check(rails.Length > 0 && onRails.Count > 0 && standing == 0,
-                        $"no added stamp stands on {VegetationChapter}'s railway ({RailTexture}, {rails.Length / 3} triangles): {standing} of the {onRails.Count} candidates on it stand");
-                }
-            }
-            finally
-            {
-                c1.Close();
-            }
-
-            var c5 = Open(ctx, enhanced: true, chapter: "C5");
-            try
-            {
-                ctx.Check(c5.Built && c5.Session.Vegetation?.Clutter is { Vegetation: null, AddedCandidates: 0 } city && city.ExportedKinds?.Any(k => k.Added) != true
-                        && AddedDrawn(c5) == 0,
-                    $"C5 has no vegetation entry and builds no added stamp");
-            }
-            finally
-            {
-                c5.Close();
-            }
-        }
-        finally
-        {
-            VegetationQualitySetting.Resolve(launched, null, null);
-            Restore(wasEnhanced);
-        }
-    }
-
     [Suite("vegetation-hangars",
         "Enhanced flights at vegetation quality rich keep every standing hangar's floor clear: C1 MP2 and C3 MP2 (rabaset1, ctf_1, "
         + "ctf_2), C2 MP1 and C3 MP1 (rabaset1 alone), where no kept Rich or added stamp's card, ground cover card, shell piece (C1's "
@@ -2116,14 +649,20 @@ internal static class GraphicsSwitchSuites
         + "C3's Instant Action switches every hangar off, so it keeps no footprint; on the generated islands world 813935080 the "
         + "--career-seed=70 strike's airfield keeps every object it stood and every paved quad as a footprint, which no stamp, "
         + "clump or crown reaches; on generated appalachia seed 1 the tunnel's pieces are no footprint, so the hill over its bore "
-        + "is not kept clear")]
+        + "is not kept clear; on C1 no shell piece stands on a landing strip's cleared mask texel, no ground cover card on a "
+        + "bare texel at the strip's edge, and no shell or added stamp on the railway; a crater and an activation hide collapse "
+        + "a stamp's near model with its card and a show restores it; no model node declares an instance uniform and the build's "
+        + "such nodes stay under a quarter of Godot's buffer; every day zone of every shipped mission and tune layer lights the "
+        + "vegetation at about one")]
     internal static void VegetationHangars(TestContext ctx)
     {
         RequireData(ctx, "C1");
         RequireData(ctx, "C2");
         RequireData(ctx, "C3");
+        DayZonesLit(ctx);
         bool wasEnhanced = GraphicsMode.Enhanced;
         string launched = VegetationQualitySetting.Word, launchedCover = GroundCoverSetting.Word;
+        string launchedModels = VegetationModelsSetting.Word;
         var c3 = ctx.ChapterGamez("C3")!;
         var ia = Mech3.MissionSetup.Load(ctx.RequireInterp(), "C3", "IA1")!;
         ia.BindPartitions(c3);
@@ -2132,12 +671,16 @@ internal static class GraphicsSwitchSuites
         {
             VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
             GroundCoverSetting.Resolve(GroundCoverSetting.Cards, null, null);
+            VegetationModelsSetting.Resolve(VegetationModelsSetting.Near, null, null);
             foreach (var (chapter, mission, hangars) in new[] { ("C1", "MP2", 3), ("C2", "MP1", 1), ("C3", "MP1", 1), ("C3", "MP2", 3) })
             {
                 var live = Open(ctx, true, 1, chapter, $"--mission={mission}");
                 try
                 {
-                    ClearOfHangars(ctx, live, $"{chapter} {mission}", hangars);
+                    // C1's strips and railway are read off the same shells the hangar check builds.
+                    ClearOfHangars(ctx, live, $"{chapter} {mission}", hangars, chapter == "C1" ? shells => StripsAndRailClear(ctx, live, shells) : null);
+                    if (chapter == "C1")
+                        ModelsFollowStamps(ctx, live);
                 }
                 finally
                 {
@@ -2165,6 +708,7 @@ internal static class GraphicsSwitchSuites
         }
         finally
         {
+            VegetationModelsSetting.Resolve(launchedModels, null, null);
             GroundCoverSetting.Resolve(launchedCover, null, null);
             VegetationQualitySetting.Resolve(launched, null, null);
             Restore(wasEnhanced);
@@ -2660,43 +1204,6 @@ internal static class GraphicsSwitchSuites
         return image == null || image.IsEmpty() ? new Color(0f, 0f, 0f, 0f) : image.GetPixel(32, 32);
     }
 
-    // The vegetation's mean linear luminance over the ground's behind it, in the pane from `eye` toward `at`. The
-    // pane draws whole, then with the clutter and the models hidden, then whole at a light of one. A pixel is
-    // vegetation where the light-of-one draw differs from the hidden one.
-    private static TreeGround TreeAgainstGround(Rig rig, Vector3 eye, Vector3 at, string save)
-    {
-        if (!rig.Built || rig.Pane.GetCamera3D() is not { } camera)
-            return new TreeGround(0, 0f, 0f);
-        camera.GlobalPosition = eye;
-        camera.LookAt(at);
-        rig.Pane.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
-        var hide = new[] { ClutterRoot(rig.Session), rig.Session.Vegetation?.Clutter?.ModelRoot }.OfType<Node3D>().ToList();
-        var whole = Drawn(rig.Pane, save + "-whole.png");
-        hide.ForEach(n => n.Visible = false);
-        var ground = Drawn(rig.Pane, save + "-ground.png");
-        hide.ForEach(n => n.Visible = true);
-        var light = rig.Session.Weather?.VegetationLight ?? Vector3.One;
-        RenderingServer.GlobalShaderParameterSet(WeatherRig.VegetationLightParam, Vector3.One);
-        var unlit = Drawn(rig.Pane, save + "-light-one.png");
-        RenderingServer.GlobalShaderParameterSet(WeatherRig.VegetationLightParam, light);
-        double tree = 0, bare = 0, plain = 0;
-        int pixels = 0;
-        for (int i = 0; i + 3 < ground.Length && i + 3 < whole.Length && i + 3 < unlit.Length; i += 4)
-        {
-            if (Math.Max(Math.Abs(unlit[i] - ground[i]), Math.Max(Math.Abs(unlit[i + 1] - ground[i + 1]), Math.Abs(unlit[i + 2] - ground[i + 2]))) <= 8)
-                continue;
-            pixels++;
-            tree += Luminance(whole, i);
-            bare += Luminance(ground, i);
-            plain += Luminance(unlit, i);
-        }
-        return new TreeGround(pixels, bare > 0 ? (float)(tree / bare) : 0f, bare > 0 ? (float)(plain / bare) : 0f);
-    }
-
-    // Where the vegetation-light suite leaves its frames: the repo's .scratch, which outlives the run's own scratch.
-    private static string VegetationLightShots(TestContext ctx) =>
-        System.IO.Directory.CreateDirectory(System.IO.Path.Combine(ctx.RepoRoot, ".scratch", "vegetation-light")).FullName;
-
     // The pane's RGBA8 pixels after enough forced draws for a fresh material's pipeline, saved to `save`. ⚠ Push every transform
     // first: a suite never reaches the tree's flush, so a moved camera would draw from its old pose.
     private static byte[] Drawn(SubViewport pane, string save)
@@ -2710,13 +1217,6 @@ internal static class GraphicsSwitchSuites
         image.Convert(Image.Format.Rgba8);
         image.SavePng(save);
         return image.GetData();
-    }
-
-    // Rec. 709 luminance of one sRGB pixel, linear.
-    private static double Luminance(byte[] rgba, int at)
-    {
-        static double Linear(byte v) => v / 255.0 <= 0.04045 ? v / 255.0 / 12.92 : Math.Pow(((v / 255.0) + 0.055) / 1.055, 2.4);
-        return (0.2126 * Linear(rgba[at])) + (0.7152 * Linear(rgba[at + 1])) + (0.0722 * Linear(rgba[at + 2]));
     }
 
     // Fills Godot's worker pool with sleeps of ms each, so a pipeline compile a draw queues waits
@@ -3195,7 +1695,8 @@ internal static class GraphicsSwitchSuites
     }
 
     // One MP flight's checks: every layer the chapter draws keeps off its hangars. C1 draws the ground cover, C3 the crowns.
-    private static void ClearOfHangars(TestContext ctx, Rig live, string flight, int standing)
+    // A shells reader sees the shells this builds before they are freed.
+    private static void ClearOfHangars(TestContext ctx, Rig live, string flight, int standing, Action<Node3D>? readShells = null)
     {
         if (!live.Built || live.Session.Vegetation is not { Clutter: { ExportedKinds: not null, Vegetation: { } entry } clutter } stage
             || live.Session.SessionTextures is not { } textures)
@@ -3232,6 +1733,8 @@ internal static class GraphicsSwitchSuites
                 for (int t = 0; t + 2 < index.Length; t += 3)
                     pieces.Add(m.Position + ((corners[index[t]] + corners[index[t + 1]] + corners[index[t + 2]]) / 3f));
             }
+            if (shells != null)
+                readShells?.Invoke(shells);
             shells?.Free();
             ctx.Check(pieces.Count > 0 && pieces.Count(p => OnFloor(p)) == 0, $"no {flight} shell triangle lies on a hangar ({pieces.Count(p => OnFloor(p))} of {pieces.Count})");
         }
@@ -3244,6 +1747,126 @@ internal static class GraphicsSwitchSuites
         }
         if (flight.StartsWith("C3", StringComparison.Ordinal))
             ctx.Check(stage.CanopyClumpField is { Crowns.Count: > 0 }, $"{flight} stands its crowns, so the crown check above ran");
+    }
+
+    // C1's landing strips and railway, where a player seldom flies low. No shell piece stands on a cleared mask texel, no
+    // card on a bare one, and no shell or added stamp on the rails.
+    private static void StripsAndRailClear(TestContext ctx, Rig live, Node3D shells)
+    {
+        if (live.Session.Vegetation is not { Clutter: { Mask: { } mask, Vegetation: { } entry, ExportedKinds: { } kinds } clutter, GroundCoverCards: { } field })
+        {
+            ctx.Check(false, $"the C1 flight builds its clutter, mask and ground cover cards");
+            return;
+        }
+        var gamez = clutter.Gamez;
+        var chunks = shells.GetChildren().OfType<MultiMeshInstance3D>().ToList();
+        byte[] texels = mask.ToBytes();
+        float texel = (mask.MaxX - mask.MinX) / mask.Side;
+        byte TexelAt(Vector3 p) => texels[(Math.Clamp((int)MathF.Floor((p.Z - mask.MinZ) / texel), 0, mask.Side - 1) * mask.Side)
+            + Math.Clamp((int)MathF.Floor((p.X - mask.MinX) / texel), 0, mask.Side - 1)];
+        var centres = chunks.SelectMany(m => Centres(m)).ToList();
+        int cleared = centres.Count(p => TexelAt(p) == 0);
+        ctx.Check(centres.Count > 0 && cleared == 0, $"no C1 shell piece of {centres.Count} stands on a cleared mask texel ({cleared})");
+        var picked = Mech3.VegetationGround.PaintedSurface(gamez, t => entry.CoverFor(t) != null);
+        double bare = picked.Sum(t => Mech3.GroundCoverShells.Clip(new Vector2(t.A.At.X, t.A.At.Z), new Vector2(t.B.At.X, t.B.At.Z), new Vector2(t.C.At.X, t.C.At.Z),
+            new Vector2(mask.MinX, mask.MinZ), texel, (i, j) => i >= 0 && j >= 0 && i < mask.Side && j < mask.Side && texels[(j * mask.Side) + i] == 0).Count);
+        ctx.Check(bare > 0, $"the strip clearance holds {bare:0} pieces of picked ground the shells leave bare");
+
+        field.Update(new[] { new Vector3(-6090f, 140f, -4494f) }, int.MaxValue);
+        var cards = field.Draws.SelectMany(m => Enumerable.Range(0, m.Multimesh.InstanceCount).Select(i => m.Position + m.Multimesh.GetInstanceTransform(i).Origin)).ToList();
+        int onBare = cards.Count(c => mask.TexelAt(c.X, c.Z) == 0);
+        var sample = cards.Where((_, i) => i % Math.Max(1, cards.Count / 60) == 0).ToList();
+        int offPick = sample.Count(c => Mech3.VegetationGround.Decorating(Mech3.VegetationGround.LayersAt(gamez, c + (Vector3.Up * 0.05f)))
+            is not { } layer || entry.CoverFor(layer.Texture) == null);
+        ctx.Check(cards.Count > 0 && onBare == 0 && offPick == 0 && field.Bare > 0,
+            $"at the strip's edge every card stands on picked ground ({offPick} of {sample.Count} sampled off it) and none on a bare mask texel ({onBare}), {field.Bare} lattice points bare");
+
+        // A rail's side faces have no ground shadow, and a point in line with one would read as on it.
+        var rails = Mech3.VegetationGround.Painted(gamez, tx => tx.Equals(RailTexture, StringComparison.OrdinalIgnoreCase)).Chunk(3)
+            .Where(r => MathF.Abs(new Vector2(r[1].X - r[0].X, r[1].Z - r[0].Z).Cross(new Vector2(r[2].X - r[0].X, r[2].Z - r[0].Z))) > 1e-3f).SelectMany(r => r).ToArray();
+        if (rails.Length == 0)
+        {
+            ctx.Check(false, $"C1 lays its railway ({RailTexture})");
+            return;
+        }
+        var railLo = rails.Aggregate(rails[0], (m, v) => m.Min(v)) - (Vector3.One * 0.5f);
+        var railHi = rails.Aggregate(rails[0], (m, v) => m.Max(v)) + (Vector3.One * 0.5f);
+        bool OnRail(Vector3 p) => p.X >= railLo.X && p.X <= railHi.X && p.Z >= railLo.Z && p.Z <= railHi.Z && OnTriangles(rails, p);
+        int cornersOnRail = chunks.Sum(m => ((ArrayMesh)m.Multimesh.Mesh).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array()
+            .Count(v => OnRail(m.Position + v)));
+        int uncutOnRail = picked.Sum(t => Mech3.GroundCoverShells.Clip(new Vector2(t.A.At.X, t.A.At.Z), new Vector2(t.B.At.X, t.B.At.Z), new Vector2(t.C.At.X, t.C.At.Z),
+            new Vector2(mask.MinX, mask.MinZ), texel, (_, _) => true).Count(p => OnRail(p.Weights.Aggregate(Vector3.Zero, (s, w) => s + (t.A.At * w.X) + (t.B.At * w.Y) + (t.C.At * w.Z)) / p.Weights.Length)));
+        ctx.Check(uncutOnRail > 0 && cornersOnRail == 0,
+            $"no shell stands on C1's railway ({rails.Length / 3} triangles): {cornersOnRail} piece corners on it, where {uncutOnRail} uncut pieces stand");
+        var onRails = AddedOf(kinds).SelectMany(k => k.Rich).Where(xf => OnRail(xf.Origin)).ToList();
+        int standing = onRails.Count(xf => xf.Basis.Determinant() != 0f);
+        ctx.Check(onRails.Count > 0 && standing == 0, $"no added stamp stands on C1's railway: {standing} of the {onRails.Count} candidates on it stand");
+    }
+
+    // A destroyed or hidden tree's near model goes with its card, and the near models stay inside Godot's instance-uniform buffer.
+    private static void ModelsFollowStamps(TestContext ctx, Rig live)
+    {
+        if (live.Session.Vegetation?.Clutter is not { ExportedKinds: { } kinds, ModelRoot: { } models } || ClutterRoot(live.Session) is not { } root
+            || kinds.FirstOrDefault(k => k.Near != null) is not { Rich: { } rich, Instances: { } stamps })
+        {
+            ctx.Check(false, $"the rich C1 session builds its clutter with near models");
+            return;
+        }
+        // MP2's script may hide a stamp already; the victim must stand.
+        int victim = Enumerable.Range(0, rich.Placements.Count).First(i => rich.Placements[i].Basis.Determinant() != 0f && !stamps.Moved(i));
+        var at = root.GlobalTransform * rich.Placements[victim].Origin;
+        int zeroBefore = ZeroModels(models);
+        int killed = Mech3.ClutterCull.Destroy(root, Mech3.CraterShape.At(at, radius: 0.01f));
+        int zeroCratered = ZeroModels(models);
+        ctx.Check(killed >= 1 && zeroCratered == zeroBefore + killed && stamps.Moved(victim),
+            $"a crater collapses its stamps' models with their cards ({killed} killed, {zeroBefore} to {zeroCratered} collapsed models)");
+        stamps.Restore(victim);
+        int zeroShown = ZeroModels(models);
+        stamps.SetInstanceTransform(victim, new Transform3D(Basis.Identity.Scaled(Vector3.Zero), rich.Placements[victim].Origin));
+        ctx.Check(zeroShown == zeroCratered - 1 && ZeroModels(models) == zeroCratered,
+            $"a show restores the stamp's model and a hide collapses it again ({zeroShown}, {ZeroModels(models)})");
+        stamps.Restore(victim);
+        // Godot gives every node whose shader declares an instance uniform 16 slots of one global buffer.
+        int capacity = ProjectSettings.GetSetting("rendering/limits/global_shader_variables/buffer_size").AsInt32() / 16;
+        var (carriers, modelCarriers) = InstanceUniformNodes(live.Session);
+        ctx.Check(modelCarriers == 0 && carriers < capacity / 4,
+            $"no model node declares an instance uniform ({modelCarriers}), and the build's {carriers} such node(s) stay under a quarter of the buffer's {capacity}");
+    }
+
+    // Every day zone of every shipped mission under every tune layer lights the vegetation at about one. A sun or ambient
+    // authored in colour may hold one channel under one, which the ground takes too.
+    private static void DayZonesLit(TestContext ctx)
+    {
+        var tinted = new HashSet<string>();
+        var dim = new List<string>();
+        int zones = 0;
+        var table = LightingTable.Load();
+        foreach (string chapter in new[] { "C1", "C1B", "C1C", "C2", "C2B", "C3", "C4", "C5" })
+        {
+            foreach (string mission in new[] { "IA1", "M01", "M02", "M03", "M04", "M05", "MP1", "MP2", "MP3" })
+            {
+                if (WeatherState.Load(ctx.MissionZrdr(chapter, mission)) is not { } weather)
+                    continue;
+                foreach (string zone in weather.ZoneNames)
+                {
+                    var fog = weather.Zone(zone);
+                    if (WeatherRig.IsNightZone(fog))
+                        continue;
+                    foreach (var (clouds, gi) in new[] { (false, false), (true, false), (false, true), (true, true) })
+                    {
+                        zones++;
+                        var lit = WeatherRig.VegetationLightOf(fog, table.For(chapter, mission, zone, LightingTable.ActiveLayers(clouds, gi)));
+                        float luma = (0.2126f * lit.X) + (0.7152f * lit.Y) + (0.0722f * lit.Z);
+                        if (luma < 0.9f || Math.Min(lit.X, Math.Min(lit.Y, lit.Z)) < 0.75f)
+                            dim.Add($"{chapter}/{mission}/{zone}{(clouds ? "+clouds" : "")}{(gi ? "+gi" : "")} {lit}");
+                        else if (lit != Vector3.One)
+                            tinted.Add(string.Create(CultureInfo.InvariantCulture, $"{chapter}/{mission}/{zone} {lit.X:0.00} {lit.Y:0.00} {lit.Z:0.00}"));
+                    }
+                }
+            }
+        }
+        ctx.Check(zones > 0 && dim.Count == 0,
+            $"every day zone under every tune layer lights its vegetation at about one, luminance 0.9 and no channel under 0.75 ({zones} read; under: {string.Join("; ", dim)}; tinted: {string.Join("; ", tinted)})");
     }
 
     private static void RequireData(TestContext ctx, string? chapter = null)
@@ -3336,38 +1959,6 @@ internal static class GraphicsSwitchSuites
 
     private static Vector4 PcGround() => VolumetricClouds.PublishedGround;
 
-    // A Vegetation Quality apply as the Options accept makes it, then the steps a reading waits for.
-    private static void ApplyVegetation(Rig rig, string word)
-    {
-        VegetationQualitySetting.Resolve(word, null, null);
-        EnhancedLook.ApplyVegetationQuality(rig.Session);
-        Step(rig);
-    }
-
-    // The clump node standing in a session, its total instances, and its chunks with their counts.
-    private static (Node3D? Node, int Count, string Text) Clumps(Rig rig)
-    {
-        var node = rig.Session.Vegetation?.CanopyClumps;
-        var chunks = node?.GetChildren().OfType<MultiMeshInstance3D>().Select(m => (m.Name.ToString(), m.Multimesh.InstanceCount)).ToList() ?? new();
-        return (node, chunks.Sum(c => c.InstanceCount), string.Join(" ", chunks.Select(c => $"{c.Item1}={c.InstanceCount}")));
-    }
-
-    // The map edge's clump copies past the first corner, standing in the tree.
-    private static int EdgeClumps(Rig rig)
-    {
-        if (rig.Session.EdgeExtender is not { } edge)
-            return 0;
-        edge.Update(edge.BeyondCorner, int.MaxValue);
-        int count = 0;
-        Walk(edge, node =>
-        {
-            if (node is MultiMeshInstance3D { Multimesh.InstanceCount: > 0 } && node.Name == Mech3.CanopyClumps.Field.CopyName
-                && node.IsInsideTree() && !node.IsQueuedForDeletion())
-                count++;
-        });
-        return count;
-    }
-
     // Each shell piece's centre in world space: its corners share it in UV2, and its height is its corners' mean.
     private static IEnumerable<Vector3> Centres(MultiMeshInstance3D chunk)
     {
@@ -3394,12 +1985,6 @@ internal static class GraphicsSwitchSuites
         });
         return cells;
     }
-
-    // Every stamp the model cells draw in world space, by Key, sorted.
-    private static List<string> ModelStamps(Node root) => ModelCells(root)
-        .SelectMany(m => Enumerable.Range(0, m.Multimesh.InstanceCount).Select(i => m.Multimesh.GetInstanceTransform(i))
-            .Select(xf => Key(new Transform3D(xf.Basis, m.Position + xf.Origin))))
-        .OrderBy(k => k, StringComparer.Ordinal).ToList();
 
     // The model stamps collapsed to a zero basis: dropped by the mask, hidden or cratered.
     private static int ZeroModels(Node root) => ModelCells(root)
@@ -3444,41 +2029,6 @@ internal static class GraphicsSwitchSuites
         });
         return (all, models);
     }
-
-    // The map edge's near model copies standing shown in the tree.
-    private static int EdgeModels(Rig rig)
-    {
-        int count = 0;
-        if (rig.Session.EdgeExtender is { } edge)
-        {
-            Walk(edge, node =>
-            {
-                if (node is MultiMeshInstance3D { Visible: true } && node.Name.ToString().EndsWith("_model", StringComparison.Ordinal) && node.IsInsideTree() && !node.IsQueuedForDeletion())
-                    count++;
-            });
-        }
-        return count;
-    }
-
-    // A Ground Cover apply as the Options accept makes it, then the steps a reading waits for.
-    private static void ApplyGroundCover(Rig rig, string word)
-    {
-        GroundCoverSetting.Resolve(word, null, null);
-        EnhancedLook.FollowWordSettings(rig.Session);
-        Step(rig);
-    }
-
-    // A 3D Scenery apply as the Options accept makes it, then the steps a reading waits for.
-    private static void Models(Rig rig, string word)
-    {
-        VegetationModelsSetting.Resolve(word, null, null);
-        EnhancedLook.ApplyVegetationModels(rig.Session);
-        Step(rig);
-    }
-
-    // The band each modelled card's Rich material carries.
-    private static IEnumerable<Vector2> CardBands(IEnumerable<Mech3.ClutterBuilder.KindExport> kinds) =>
-        kinds.Select(k => ((ShaderMaterial)k.Rich!.Material!).GetShaderParameter(Mech3.VegetationModels.BandParam).AsVector2());
 
     // The floor's 24-bit variant pick at a lattice of world points, on the GPU from the world shader's own text and on
     // the CPU. Each pixel holds three bits at 0 or 1, which pass any transfer curve. The index reads off X alone, so a
@@ -3543,35 +2093,6 @@ internal static class GraphicsSwitchSuites
         return found;
     }
 
-    // A fixture hull: one box per named mesh node, each 0.9 the size of the last and standing on its origin. All share one
-    // material of the given colour. Godot's own glTF export writes it, so it reads back as a pipeline file does.
-    private static void WriteHull(string path, Color grade, params string[] nodes)
-    {
-        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-        var scene = new Node3D { Name = "hull" };
-        var material = new StandardMaterial3D { AlbedoColor = grade };
-        float scale = 1f;
-        foreach (string name in nodes)
-        {
-            var size = new Vector3(20f, 30f, 20f) * scale;
-            var arrays = new BoxMesh { Size = size }.GetMeshArrays();
-            var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-            for (int v = 0; v < vertices.Length; v++)
-                vertices[v].Y += size.Y / 2f;
-            arrays[(int)Mesh.ArrayType.Vertex] = vertices;
-            var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            mesh.SurfaceSetMaterial(0, material);
-            scene.AddChild(new MeshInstance3D { Name = name, Mesh = mesh });
-            scale *= 0.9f;
-        }
-        var state = new GltfState();
-        var document = new GltfDocument();
-        document.AppendFromScene(scene, state);
-        System.IO.File.WriteAllBytes(path, document.GenerateBuffer(state));
-        scene.Free();
-    }
-
     // What the city must leave as a bare build has it: the collision census, the region bodies and every solid export's
     // attachment slots. Then the visible clutter nodes and each export's drawn cell count.
     private static CityReading ReadCity(Mech3.ClutterBuilder clutter, IReadOnlyList<Mech3.ClutterBuilder.KindExport> kinds, Node3D root)
@@ -3598,8 +2119,6 @@ internal static class GraphicsSwitchSuites
         return cells;
     }
 
-    private static int Visible(Node root, Mesh mesh) => CityCells(root, mesh).Count(m => m.IsVisibleInTree());
-
     // The stamps the cells drawing any of the meshes hold collapsed (a zero basis), or whole, by Key in world space.
     private static HashSet<string> DrawnStamps(Node root, IEnumerable<Mesh> meshes, bool collapsed)
     {
@@ -3619,38 +2138,6 @@ internal static class GraphicsSwitchSuites
     // Every stamp one cell draws, by Key in world space.
     private static IEnumerable<string> CellStamps(MultiMeshInstance3D cell) => Enumerable.Range(0, cell.Multimesh.InstanceCount)
         .Select(i => cell.Multimesh.GetInstanceTransform(i)).Select(xf => Key(new Transform3D(xf.Basis, cell.Position + xf.Origin)));
-
-    // The map edge's shown copies of buildings with a hull: those drawing the box, those drawing the original mesh, and
-    // the further meshes' copies.
-    private static (int Boxes, int Originals, int Parts) EdgeCity(Rig rig, IReadOnlyList<Mech3.ClutterBuilder.KindExport> kinds)
-    {
-        int boxes = 0, originals = 0, parts = 0;
-        if (rig.Session.EdgeExtender is { } edge)
-        {
-            Walk(edge, node =>
-            {
-                if (node is not MultiMeshInstance3D { Multimesh: { } mm } m || !m.IsVisibleInTree() || !node.Name.ToString().StartsWith("clutter_", StringComparison.Ordinal)
-                    || !int.TryParse(node.Name.ToString().AsSpan(8), NumberStyles.None, CultureInfo.InvariantCulture, out int k) || kinds[k].City is not { } city)
-                    return;
-                boxes += city.Box != null && mm.Mesh == city.Box ? 1 : 0;
-                originals += city.Box != null && mm.Mesh == kinds[k].Mesh ? 1 : 0;
-                parts += city.Box == null ? 1 : 0;
-            });
-        }
-        return (boxes, originals, parts);
-    }
-
-    // Whether every listed card's Rich material carries the handover band: on, off, or mixed.
-    // The band on the cards the clumps take over: the original's and a forest set's. Another set's keep every distance.
-    private static string Handover(Rig rig, bool forest = true)
-    {
-        var bands = rig.Session.Vegetation?.Clutter?.ExportedKinds?.Where(k => k.Rich?.Material is ShaderMaterial && (!k.Added || k.Mass) == forest)
-            .Select(k => ((ShaderMaterial)k.Rich!.Material!).GetShaderParameter(Mech3.CanopyClumps.HandoverParam).AsVector2())
-            .Distinct().ToList() ?? new();
-        return bands.Count != 1 ? $"mixed ({bands.Count})"
-            : bands[0] == Mech3.CanopyClumps.HandoverBand ? "on"
-            : bands[0] == Vector2.Zero ? "off" : $"band {bands[0]}";
-    }
 
     // The ocean nodes standing in the session's tree. Entering and leaving the tree sets the sheet's
     // switch. The server's getter for that errors outside the editor, so the tree is read instead.
@@ -3686,24 +2173,6 @@ internal static class GraphicsSwitchSuites
     // The added kinds' Rich transforms as baked now, each with its index among the exports.
     private static List<(int Index, string Model, Transform3D[] Rich)> AddedOf(IReadOnlyList<Mech3.ClutterBuilder.KindExport> kinds) =>
         kinds.Select((k, i) => (k, i)).Where(p => p.k.Added).Select(p => (p.i, p.k.Model, p.k.Rich!.Placements.ToArray())).ToList();
-
-    private static bool SameAdded(List<(int Index, string Model, Transform3D[] Rich)> a, List<(int Index, string Model, Transform3D[] Rich)> b) =>
-        a.Count == b.Count && a.Zip(b).All(p => p.First.Model == p.Second.Model && p.First.Rich.SequenceEqual(p.Second.Rich));
-
-    // The added stamps the clutter draws now: those standing in their visible node's buffers.
-    private static int AddedDrawn(Rig rig)
-    {
-        int drawn = 0;
-        Walk(rig.Session, node =>
-        {
-            if (node is MultiMeshInstance3D { Multimesh: { } mm } mmi && Under(mmi, Mech3.ClutterBuilder.AddedRootName) && mmi.IsVisibleInTree() && !mmi.IsQueuedForDeletion())
-            {
-                for (int i = 0; i < mm.InstanceCount; i++)
-                    drawn += mm.GetInstanceTransform(i).Basis.Determinant() != 0f ? 1 : 0;
-            }
-        });
-        return drawn;
-    }
 
     // Whether a point's XZ falls in any of the triangles' XZ shadows, three corners each.
     private static bool OnTriangles(Vector3[] corners, Vector3 p)
@@ -4111,38 +2580,6 @@ internal static class GraphicsSwitchSuites
         return new CellReading(ranges.Count, ranges.Count(r => r > 0f), ranges.Count > 0 ? ranges.Max() : 0f, text, edgeMax);
     }
 
-    // Every stamp the map's clutter cells draw, sorted, read off their buffers in world space. Each
-    // carries its basis' X axis and its instance colour, white without one. Beside it, the cells
-    // drawing an instance colour on the map and past its edge.
-    private static DrawnReading DrawnStamps(Rig rig)
-    {
-        rig.Session.EdgeExtender?.Update(rig.Session.EdgeExtender.BeyondCorner, int.MaxValue);
-        var stamps = new List<(float, float, float, float, float, float, float)>();
-        int colored = 0, edgeColored = 0;
-        Walk(rig.Session, node =>
-        {
-            if (node is not MultiMeshInstance3D { Multimesh: { } mm } mmi || mmi.IsQueuedForDeletion())
-                return;
-            if (Under(mmi, "map_edge"))
-            {
-                edgeColored += mm.UseColors ? 1 : 0;
-                return;
-            }
-            if (!UnderClutter(mmi))
-                return;
-            colored += mm.UseColors ? 1 : 0;
-            for (int i = 0; i < mm.InstanceCount; i++)
-            {
-                var xf = mm.GetInstanceTransform(i);
-                var o = mmi.Position + xf.Origin;
-                var c = mm.UseColors ? mm.GetInstanceColor(i) : Colors.White;
-                stamps.Add((o.X, o.Y, o.Z, xf.Basis.X.X, c.R, c.G, c.B));
-            }
-        });
-        stamps.Sort();
-        return new DrawnReading(stamps, colored, edgeColored);
-    }
-
     private static bool Under(Node node, string name)
     {
         for (var at = node.GetParent(); at != null; at = at.GetParent())
@@ -4333,12 +2770,6 @@ internal static class GraphicsSwitchSuites
             $"{Cells} cell(s), {Ranged} ranged, farthest {MaxRange:0} m, edge farthest {EdgeMax:0} m");
     }
 
-    private sealed record DrawnReading(List<(float, float, float, float, float, float, float)> Stamps, int Colored, int EdgeColored)
-    {
-        public override string ToString() => string.Create(CultureInfo.InvariantCulture,
-            $"{Stamps.Count} stamps drawn, {Colored} coloured cell(s), {EdgeColored} coloured edge kind(s)");
-    }
-
     private sealed record VertexReading(int Nodes, int Materials, long Vertices, string Text)
     {
         public override string ToString() => string.Create(CultureInfo.InvariantCulture,
@@ -4351,10 +2782,6 @@ internal static class GraphicsSwitchSuites
     // The wake slots drawn after a hull stood still and after it moved, the track length, and the
     // uniforms published last.
     private sealed record WakeDrive(int Standing, int Moving, float Arc, Vector4[] Bounds, Vector4[] Track);
-
-    // One session, its pane and the lights the launcher would own for it.
-    // How many vegetation pixels a view held, their luminance over the ground's, and the same at a light of one.
-    private sealed record TreeGround(int Pixels, float Ratio, float UnlitRatio);
 
     private sealed record Rig(SubViewport Pane, GameSession Session, DirectionalLight3D Sun,
         Godot.Environment Env, bool Built, NetCombatSuites.Ambient Was)

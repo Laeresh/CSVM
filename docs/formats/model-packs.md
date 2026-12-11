@@ -314,12 +314,9 @@ than the one this machine draws its store on.
   copy with its wing materials renamed keeps on its wings the painted skin the export embedded.
 - The clump tile rules are `Mech3/ClumpTile.cs` (the sources and the sidecar), `Extraction/HdModels.cs`
   (the keys) and `Mech3/CanopyClumps.cs` (`Slots`, `MeanTrees`, the decode), covered by
-  `CSVM.Tests/ClumpTileTests.cs`, `HdModelsTests.cs` and `CanopyClumpsTests.cs` and by the
-  `canopy-clumps` suite, which reads the shipped `firtree1` tile on C1, composes without it, and
-  takes a pack's tile with other counts at a higher tree count a clump.
+  `CSVM.Tests/ClumpTileTests.cs`, `HdModelsTests.cs` and `CanopyClumpsTests.cs`.
 - The vegetation model rules are `Mech3/VegetationModels.cs` and `Extraction/HdModels.cs`
-  (`Vegetation`), covered by `CSVM.Tests/VegetationModelsTests.cs`, `HdModelsTests.cs` and the
-  `vegetation-models` suite, which reads the shipped `firtree1` on C1 and a pack's under the same key.
+  (`Vegetation`), covered by `CSVM.Tests/VegetationModelsTests.cs` and `HdModelsTests.cs`.
 - The `rig.json` schema and its checks are CSVM's own; the marker frame and pylon sides are the
   original's ([markers.md](markers.md)).
 - The `paint/` folder and the `tint` section are CSVM's own (`Mech3/AirframeLivery.cs`). The

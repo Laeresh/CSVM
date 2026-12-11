@@ -70,7 +70,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, engine suites
 
 11. ☑ B11 One suite for the graphics option switches
-12. ☐ B12 Prune the vegetation, canopy, ground cover, city and cloud suites
+12. ☑ B12 Prune the vegetation, canopy, ground cover, city and cloud suites
 13. ☐ B13 Prune the bot stunt race suites
 14. ☐ B14 The train jobs share one suite
 15. ☐ B15 `career-worlds` stops being the slowest shard
@@ -214,7 +214,34 @@ flight. Update `SuiteCatalog.ReleaseTier`, the registration counts, and the weig
 **⚠ Traps.** `graphics-shader-twins` may guard shader text compilation rather than a switch; check
 before merging it.
 
-## B12 ☐ Prune the vegetation, canopy, ground cover, city and cloud suites
+## B12 ☑ Prune the vegetation, canopy, ground cover, city and cloud suites
+
+**Landed.** Seventeen release suites become five, one a family: `vegetation-hangars` (vegetation and
+ground cover), `canopy-activation`, `city-buildings`, `cloud-field-fade` and `clutter-activation`
+(unchanged). `vegetation-hangars` keeps its hangar, airfield and bore checks and, on the C1 MP2
+flight it already builds, takes the checks of spots a player seldom flies low over: no shell piece on
+a landing strip's cleared mask texel, no card on a bare texel at the strip's edge, no shell or added
+stamp on the railway; with them a crater's and a hide's collapse of a near model, the instance-uniform
+budget, and the data sweep of every day zone's vegetation light. `canopy-activation` adds the crown
+models' collider and instance-uniform check. `city-buildings` now builds C5 twice (bare and shipped,
+three before) and keeps the collision equal to the bare build's, the visible node bound, one box cell
+a stamp, the hand-built tiles (#363), and from `city-dressing` the GPU floor pick against the CPU's,
+each dressing instance's block and no collider. `cloud-field-fade` keeps the counts, faces, bands and
+sampler, and takes from `cloud-puffs` the Enhanced field placing every card where the faithful one
+does, twice. Deleted whole: `graphics-vegetation-quality`, `canopy-clumps`, `canopy-models`,
+`canopy-mask`, `vegetation-models`, `vegetation-light`, `vegetation-added-stamps`,
+`ground-cover-cards`, `ground-cover-shells`, `city-dressing`, `city-ground`, `cloud-puffs`. Checks
+lost, each a look seen at once with Enhanced on, a live option move seen in the menu at once, or a
+seldom used lab or pack: every live Vegetation Quality, Ground Cover, 3D Scenery and graphics switch
+round trip; the lab re-bakes and brush strokes; model and clump tile packs and fixture hulls; the
+clump, crown, model and cover look (bands, handover, dither, layers, shadows, density, C3 coverage,
+fir height); the night tree light renders and the SDFGI sky light hand-over; the C3 palms' textures,
+C5's lack of added stamps; the city facade, floor, traffic and highway cars; the cloud card pose,
+vertex light, jitter and puff pool; the C1 placed clouds.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** One suite per family is left in the release tier for Enhanced vegetation, canopy, ground
 cover, city and clouds.
