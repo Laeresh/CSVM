@@ -29,6 +29,9 @@ public sealed class GeneratedLines
     // A ribbon part's side within a 64 m quad, metres; a quad splits into Parts x Parts of them.
     private const int Parts = 4;
 
+    // An edge sheet's width over its height (appalachia_gravel_edge: 256 x 64, its HD 1024 x 256).
+    private const float EdgeAspect = 4f;
+
     private readonly GeneratedWorld.Grid _grid;
     private readonly ParallelRidges? _field;
     private readonly BiomeProfile.LineTune _t;
@@ -482,7 +485,7 @@ public sealed class GeneratedLines
     /// <summary>Adds the bed ribbon over one 64 m ground quad to <paramref name="mesh"/> at priority 1. The water's width draws
     /// in <paramref name="bed"/>, fading out over the bank in <paramref name="bank"/>. Corners and normals are the
     /// quad's in BuildChunk's order. Its parts split low corner to high as the quad does, so the ribbon lies on the ground.</summary>
-    internal void AddBed(GameZMesh mesh, Vector3[] corners, Vector3[] normals, Func<Vector3, Vector3, Color> colour, int bed, int bank, float repeat, Vector2 offset)
+    internal void AddBed(GameZMesh mesh, Vector3[] corners, Vector3[] normals, Func<Vector3, Vector3, Color> colour, int bed, int bank)
     {
         var low = corners[0];
         float size = corners[2].X - low.X, part = size / Parts;
@@ -514,17 +517,18 @@ public sealed class GeneratedLines
                 }
                 float hw = 0.5f * n.Point.Width, fade = Fade(n);
                 var line = n.Line;
-                // The bank's mud stays off a steep wall, where its fade would smear down the slope.
+                // The bank's edge stays off a steep wall, where its fade would smear down the slope.
                 bool steep = Normal(Point((a + 0.5f) / Parts, (b + 0.5f) / Parts)).Y < 0.9f;
                 float f0 = (float)a / Parts, f1 = (float)(a + 1) / Parts, g0 = (float)b / Parts, g1 = (float)(b + 1) / Parts;
                 foreach (var tri in new[] { new[] { (f0, g0), (f0, g1), (f1, g1) }, new[] { (f0, g0), (f1, g1), (f1, g0) } })
                 {
                     var v = tri.Select(c => Point(c.Item1, c.Item2)).Select(p => (P: p, S: Signed(line, p.X, p.Z))).ToList();
-                    Emit(mesh, Clip(Clip(v, s => s + hw), s => hw - s), bed, colour, Normal, c => new Vector2((c.P.X / repeat) + offset.X, (c.P.Z / repeat) + offset.Y));
+                    // The bank sheet is the bed texture's top quarter, so the bed picks up at the sheet's last row and the join shows no break.
+                    Emit(mesh, Clip(Clip(v, s => s + hw), s => hw - s), bed, colour, Normal, c => new Vector2(BankU(line, c.P, fade), (1f + ((hw - MathF.Abs(c.S)) / fade)) / EdgeAspect));
                     if (steep)
                         continue;
-                    Emit(mesh, Clip(Clip(v, s => s + hw + fade), s => -s - hw), bank, colour, Normal, c => new Vector2((c.P.X + c.P.Z) / size, 1f + ((c.S + hw) / fade)));
-                    Emit(mesh, Clip(Clip(v, s => s - hw), s => hw + fade - s), bank, colour, Normal, c => new Vector2((c.P.X + c.P.Z) / size, 1f - ((c.S - hw) / fade)));
+                    Emit(mesh, Clip(Clip(v, s => s + hw + fade), s => -s - hw), bank, colour, Normal, c => new Vector2(BankU(line, c.P, fade), 1f + ((c.S + hw) / fade)));
+                    Emit(mesh, Clip(Clip(v, s => s - hw), s => hw + fade - s), bank, colour, Normal, c => new Vector2(BankU(line, c.P, fade), 1f - ((c.S - hw) / fade)));
                 }
             }
         }
@@ -751,6 +755,9 @@ public sealed class GeneratedLines
     // The signed distance from a world point, folded, to a line through the index: above 0 to the right looking downstream.
     // A point past the index's reach reads as far off.
     private float Signed(Line line, float x, float z) => NearestOn(line, x, z) is { } b ? b.Distance * b.Side : 1e4f;
+
+    // The bank edge's U runs down the line, its 4:1 sheet at the texel size its V has across the fade, so nothing streaks.
+    private float BankU(Line line, Vector3 p, float fade) => (NearestOn(line, p.X, p.Z)?.Point.Along ?? 0f) / (EdgeAspect * fade);
 
     private IEnumerable<(int Line, int Segment)> Candidates(Vector2 q) =>
         _cells.TryGetValue(((int)MathF.Floor(q.X / CellMetres), (int)MathF.Floor(q.Y / CellMetres)), out var list) ? list : Enumerable.Empty<(int, int)>();
