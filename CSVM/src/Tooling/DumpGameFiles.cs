@@ -111,7 +111,7 @@ public static class DumpGameFiles
     }
 
     /// <summary>The UI archive's paint screen art as PNG in <c>ui/</c>: every <c>PX_ICON</c> layer
-    /// and the decal strip (docs/formats/paint.md), for tools/livery-editor.html.</summary>
+    /// and the decal strip (docs/formats/paint.md), for scripts/livery-editor.html.</summary>
     internal static int WritePaintArt(IGameFileSource? game, string outDir)
     {
         var rof = RofFiles.Open(game);
