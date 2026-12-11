@@ -302,18 +302,33 @@ levels, the slider's own key step, which multiplies `s` by about 1.15.
 The Game Options **Head Tracking** row (`--head-tracking=on`) lets
 [opentrack](https://github.com/opentrack/opentrack) aim the pilot's head in the
 Cockpit and Nose views. Opentrack runs beside the game with any of its trackers
-(a webcam, a phone, an IR clip). In opentrack, set the output to **UDP over
-network**, open its settings and set the address to `127.0.0.1` and the port to
-`4242`. Another port goes in the `headLook.trackingPort` config key and is read
-from the next start.
+(a webcam, a phone, an IR clip). No vJoy device is needed.
 
-Only yaw and pitch are read, the two angles the head has. The head looks no
-further round than dead astern. While
+Setting up opentrack:
+
+1. **Input:** pick your tracker and check that opentrack's preview moves with
+   your head.
+2. **Output:** pick **UDP over network**. Open its settings (the hammer button)
+   and set the IP address to `127.0.0.1` and the port to `4242`.
+3. **Mapping:** keep Yaw and Pitch. The game reads no other axis, so X, Y, Z
+   and Roll can stay as they are. Shape the curves to taste: the head turns as
+   far as the curve's output says.
+4. **Options → Output:** leave every axis uninverted and unswapped. Opentrack's
+   own signs are the ones the game expects.
+5. **Options → Shortcuts:** bind a key to **Center**. Recentre with it, not with
+   the game's centre key.
+6. Press **Start** in opentrack, tick **Head Tracking** on Game Options, and fly
+   in the Cockpit or Nose view.
+
+Another port goes in the `headLook.trackingPort` config key and is read from the
+next start.
+
+Only yaw and pitch are read, the two angles the head has. The head looks from
+straight down to straight up and no further round than dead astern. While
 packets arrive the tracker's aim replaces the look stick's; a held numpad
 direction, Look Back and Track Target still win. When opentrack stops sending,
 the other look controls take the head back within a quarter second. The chase
-view ignores the tracker, and so does a headset flight. Recentre in opentrack,
-not with the game's centre key.
+view ignores the tracker, and so does a headset flight.
 
 ## Assisted controls
 
