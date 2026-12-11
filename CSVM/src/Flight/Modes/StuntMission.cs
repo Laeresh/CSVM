@@ -266,10 +266,6 @@ public sealed class StuntMission
     /// <summary>Whole laps flown in this run. A lap closes on crossing the first entry again.</summary>
     public int LapsDone { get; private set; }
 
-    /// <summary>Whether <paramref name="z"/>, just crossed, is a lap race's first crossing of its first
-    /// entry: the start line, which no lap's times compare with.</summary>
-    public bool OnStartLine(StuntZone z) => Laps > 1 && LapsDone == 0 && z.CompletionOrder == 0;
-
     public int TotalCount => _zones.Count;
 
     public IReadOnlyList<StuntZone> Zones => _zones;
@@ -622,6 +618,10 @@ public sealed class StuntMission
         }
         _lastPlanePos = planePos;
     }
+
+    /// <summary>Whether <paramref name="z"/>, just crossed, is a lap race's first crossing of its first
+    /// entry: the start line, which no lap's times compare with.</summary>
+    public bool OnStartLine(StuntZone z) => Laps > 1 && LapsDone == 0 && z.CompletionOrder == 0;
 
     /// <summary>The pilot was placed rather than flown there, a respawn, so the next
     /// <see cref="Update"/> starts a fresh segment instead of testing the jump against every gate.
