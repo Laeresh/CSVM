@@ -161,7 +161,7 @@ public sealed class GeneratedRail
     private readonly List<Bridge> _bridges = new();
     private readonly List<Siding> _sidings = new();
     private readonly Dictionary<(int, int), List<int>> _cells = new();
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int), float> _clearance = new();
+    private readonly GeneratedLines.SquareCache<float> _clearance;
 
     // Each built portal: its face's middle, the unit way into the bore, the formation's height there and its hill's reach.
     private readonly List<(Vector2 At, Vector2 In, float Y, float Hill)> _faces = new();
@@ -172,6 +172,7 @@ public sealed class GeneratedRail
     private GeneratedRail(GeneratedWorld.Grid grid, GeneratedLines lines, BiomeProfile.LineTune tune)
     {
         _grid = grid;
+        _clearance = new GeneratedLines.SquareCache<float>(grid, ClearMetres, Clearance);
         _lines = lines;
         _t = tune;
     }
@@ -278,7 +279,7 @@ public sealed class GeneratedRail
         var q = _grid.Centre + new Vector2(GeneratedWorld.FoldBorder(x - _grid.Centre.X, _grid.HalfExtent, _grid.BorderMetres),
             GeneratedWorld.FoldBorder(z - _grid.Centre.Y, _grid.HalfExtent, _grid.BorderMetres));
         var square = ((int)MathF.Floor(q.X / ClearMetres), (int)MathF.Floor(q.Y / ClearMetres));
-        return _clearance.GetOrAdd(square, Clearance) <= within && Nearest(x, z, within) != null;
+        return _clearance[square] <= within && Nearest(x, z, within) != null;
     }
 
     /// <summary>The built viaducts' pieces stood in the world, each by its own origin on the deck's datum. The works, a

@@ -221,6 +221,13 @@ Decodes the original's `.BM` paint patterns from the UI archive's `ASSETS/GRAPHI
 aircraft, a pattern being per plane; `Skin()` caches per (pattern, skin) so several aircraft in one
 session share a decode. `.BM` layout: [../formats/rof.md](../formats/rof.md).
 
+## src/Mech3/DecalPixels.cs
+A player's own decal picture, engine-free: exactly 256x256 RGBA8, 262,144 bytes. `Deflate` packs one
+for the wire and the saved plane, cached per array. `TryInflate` refuses anything over `MaxDeflated`
+going in, and anything that does not inflate to exactly `Bytes` coming out, so a hostile stream costs
+one bounded buffer. `PlanePainter.cs` paints a scheme's `CustomDecals` slot in place of its stock
+decal. Tests: `CSVM.Tests/CustomDecalTests.cs`.
+
 ## src/Mech3/PlanePainter.cs
 Applies a `PaintScheme` to one aircraft: composites its skins from the pattern's region masks and
 swaps the three decal placeholders. `SkinNameFor` decides which `.BM` a model texture is painted

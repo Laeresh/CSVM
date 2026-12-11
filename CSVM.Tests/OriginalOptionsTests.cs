@@ -187,6 +187,11 @@ public class OriginalOptionsTests
         Down(host);
         Assert.Equal(OriginalGameOptionsPage.HeadTrackingKey, host.FocusedKey);
 
+        // The remake-only Hide Others' Decals, OFF while nothing is saved, so its first press hides them.
+        Down(host);
+        Assert.Equal(OriginalGameOptionsPage.OthersDecalsKey, host.FocusedKey);
+        Accept(host);
+
         // The remake-only Modding Folder row, Off while nothing is saved and nothing is offered.
         Down(host);
         Assert.Equal(OriginalGameOptionsPage.ModFolderKey, host.FocusedKey);
@@ -206,6 +211,7 @@ public class OriginalOptionsTests
         Assert.False(exit.KeepCameraZoom);
         Assert.Equal(FlagMarksSetting.Off, exit.Words[FlagMarksSetting.Lookup]);
         Assert.Equal(ReduceFlashingSetting.On, exit.Words[ReduceFlashingSetting.Lookup]);
+        Assert.Equal(OthersDecalsSetting.Hide, exit.Words[OthersDecalsSetting.Lookup]);
         Assert.True(exit.NearestAfterKill);
         Assert.True(exit.Rumble);
         Assert.Equal("cockpit", exit.DefaultView);
@@ -1116,7 +1122,7 @@ public class OriginalOptionsTests
                 OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.SpyglassScaleKey,
                 OriginalGameOptionsPage.BracketScaleKey,
                 OriginalGameOptionsPage.KeepCameraZoomKey, OriginalGameOptionsPage.FlagMarksKey, OriginalGameOptionsPage.ReduceFlashingKey,
-                OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.ModFolderKey,
+                OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.OthersDecalsKey, OriginalGameOptionsPage.ModFolderKey,
                 OriginalGameOptionsPage.AcceptKey, OriginalGameOptionsPage.CancelKey,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.UpSuffix,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.DownSuffix,
@@ -1780,13 +1786,13 @@ public class OriginalOptionsTests
                 OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.SpyglassScaleKey,
                 OriginalGameOptionsPage.BracketScaleKey,
                 OriginalGameOptionsPage.KeepCameraZoomKey, OriginalGameOptionsPage.FlagMarksKey, OriginalGameOptionsPage.ReduceFlashingKey,
-                OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.ModFolderKey,
+                OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.OthersDecalsKey, OriginalGameOptionsPage.ModFolderKey,
                 OriginalGameOptionsPage.AcceptKey, OriginalGameOptionsPage.CancelKey,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.UpSuffix,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.DownSuffix,
             },
             rows.Select(r => r.Key));
-        // Four rows stand in the window at a time, one to a frame, the twelve below it unseen until it scrolls.
+        // Four rows stand in the window at a time, one to a frame, the thirteen below it unseen until it scrolls.
         RowsAreClearOfEachOther(host, rows.Where(r => r.Visible).ToArray(), "GAME OPTIONS", 8);
         for (int i = 0; i < 4; i++)
         {

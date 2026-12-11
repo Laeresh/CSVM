@@ -60,6 +60,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/PaintScheme.cs`, one aircraft livery: pattern + 3 colours + 3 decals, parsed from vehicle.json or drawn at random.
 - `src/Mech3/PatternLibrary.cs`, decodes the original's `.BM` paint patterns from the extracted ROF archive; `PatternsFor` lists a plane's liveries.
 - `src/Mech3/PlanePainter.cs`, applies a `PaintScheme` to one aircraft: composites skins from the pattern's region masks, tints a mod's surfaces, swaps decals.
+- `src/Mech3/DecalPixels.cs`, a player's own decal as 256x256 RGBA8 pixels, and the deflate it crosses the wire and the saved plane in, inflated only to exactly that size.
 - `src/Mech3/MilitiaFits.cs`, the militia table read once against vehicle.json: each militia's pattern and the def it flies an airframe as, which paint and arm a bot seat.
 - `src/Mech3/MilitiaPaint.cs`, each militia's paint pattern by display name, which is all a militia decides on Instant Action.
 - `src/Mech3/PropParts.cs`, classifies prop/rotor nodes by name; spin axis + rate from the original anims (props Z, rotor Y).
@@ -573,6 +574,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Hangar/PlaneFit.cs`, what one campaign aircraft carries, resolved from its hangar build or its airframe's stock fit; engine-free.
 - `src/UI/Hangar/HangarArt.cs`, one decoded picture a page asks its board to draw, with the caption under it.
 - `src/UI/Hangar/HangarPreviewPose.cs`, what the hangar's live 3D plane shows under Enhanced and where an edit swings its camera; engine-free.
+- `src/UI/Hangar/DecalFolder.cs`, the player's `Decals` folder: its PNG and JPG files cut to a centred square at 256x256, the hangar picker's tiles after the stock fifty.
 - `src/UI/Hangar/HangarPreviewCamera.cs`, the live plane picture's turntable, focus swing and drag orbit; engine-free.
 - `src/UI/Hangar/HangarPreviewStage.cs`, the live plane picture's own-world SubViewport: model, rockets, paint and lights.
 - `src/UI/Hangar/HangarBlueprint.cs`, the refit blueprint's offscreen top view in white edge lines, in either graphics mode, and its pins through the same view.
@@ -826,6 +828,7 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/RenderScaleSetting.cs`, the render scale: the saved/config `WordSetting` lookup over 50 to 200 percent of native, capped at native under FSR 2.2, resolved once at launch for the four 3D viewports.
 - `src/Utils/VrRenderScaleSetting.cs`, the headset's render scale: the flag/saved `WordSetting` lookup over 50 to 125 percent of the runtime's eye size, applied live as OpenXR's multiplier.
 - `src/Utils/VrVignetteSetting.cs`, the headset's comfort vignette (off, mild, strong): the flag/saved `WordSetting` lookup over off and the level the comfort quads read.
+- `src/Utils/OthersDecalsSetting.cs`, whether other players' own decal pictures are drawn: the flag/saved `WordSetting` lookup over show, read as a seat's build is made.
 - `src/Utils/HeadTrackingSetting.cs`, the Head Tracking option (off, on) and its port key: the flag/saved/config `WordSetting` lookup that lets opentrack aim the cockpit head.
 - `src/Utils/SpyglassScaleSetting.cs`, the player's spyglass size (100 to 200 percent): the registered `WordSetting` and the factor the flat disc is drawn at.
 - `src/Utils/BracketScaleSetting.cs`, the player's bracket size (100 to 200 percent): the registered `WordSetting` and the factor the flat on-screen target box is drawn at.
@@ -1291,6 +1294,7 @@ original's own message set, with ids and guarantees, is in [`org/multiplayer-mes
 - `src/Net/MasterRegistration.cs`, a host's listing on the master server: the first send once the socket opens, a change at once, the rest on the heartbeat, and the code back.
 - `src/Net/MasterDirectory.cs`, the games list's master-server half: a fetch at most every five seconds, each listed game a row joined by its code, and the listing a host's advert makes.
 - `src/Net/NetMessages.cs`, the message vocabulary: one struct per message, each declaring its type word and reliability class, over a shared four-byte header.
+- `src/Net/NetDecalMessages.cs`, a seat's own decal picture in up to five parts, and the inbox that takes them in order and hands a whole picture to that seat's build.
 - `src/Net/NetWorldMessages.cs`, the host-owned world's messages: an AI's pose, fire and hit claim, a generator launch, a zeppelin's and a surface vehicle's path sample, and the world event.
 - `src/Net/NetCoopMessages.cs`, the co-op boards' lobby messages: the host's flow one guest follows (screen, mission, round, Ready mask, hangar, result), the host's campaign films, its hangar with each plane's holder, and a guest's plane pick and Ready under a round.
 - `src/Net/NetDogfightMessages.cs`, the Multiplayer Lobby's messages: the host's options under a round, the player list, one chat line, the team action and team list, a Stunt Race host's course, and Capture the Flag's ask and flag table.

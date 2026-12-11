@@ -201,9 +201,17 @@ public sealed class PlanePainter
 
     // <prefix>_noselogo / _taillogo / _winglogo are 16x16 placeholders, never artwork: the
     // engine swaps the chosen 64x64 decal onto these slots at load. Both are alpha=Full, so
-    // the substitution does not disturb SceneBuilder's alpha classification.
+    // the substitution does not disturb SceneBuilder's alpha classification. A player's own
+    // picture is this painter's alone, as no other plane wears it.
     private ImageTexture? DecalFor(int slot)
     {
+        if (_scheme.CustomDecals?[slot] is { Length: DecalPixels.Bytes } pixels)
+        {
+            var own = Image.CreateFromData(DecalPixels.Side, DecalPixels.Side, false, Image.Format.Rgba8, pixels);
+            own.GenerateMipmaps();
+            return TextureUpload.Create(own);
+        }
+
         if (DecalTextureName(slot) is not { } texName)
             return null;
         var made = Decals.GetOrCreateValue(_textures);
@@ -344,7 +352,7 @@ public sealed class PlanePainter
             Image? img = null;
             if (slot >= 0)
             {
-                if (DecalTextureName(slot) is { } texName && _textures.UploadsFourBitAlpha(texName))
+                if (_scheme.CustomDecals?[slot] == null && DecalTextureName(slot) is { } texName && _textures.UploadsFourBitAlpha(texName))
                     img = DecalImage(texName);
             }
             else if (_textures.UploadsFourBitAlpha(baseName))

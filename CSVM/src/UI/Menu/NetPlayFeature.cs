@@ -665,7 +665,9 @@ public sealed class NetPlayFeature : IMenuFeature
         {
             for (int seat = 0; seat < bySeat.Count && seat < PlaneBuildMessage.LowestMine; seat++)
             {
-                _transport.Tell(peer, new PlaneBuildMessage((byte)seat, bySeat[seat]));
+                // shortcut: every guest gets every seat's decals again, its own included; add a hash
+                // handshake if launch traffic in a full lobby is a problem.
+                _transport.TellBuild(peer, (byte)seat, bySeat[seat]);
             }
         }
     }

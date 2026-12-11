@@ -448,6 +448,12 @@ Whether a Capture the Flag pane marks the flags and bases that matter beside its
 `--flag-marks=`, the saved `flagMarks` word, the `hud.flagMarks` key, then `on`. It has no live-apply hook: the HUD
 reads `Drawn` every frame. The GAME OPTIONS page shows it as the Flag Markers checkbox under Keep Camera Zoom.
 
+## src/Utils/OthersDecalsSetting.cs
+Whether other players' own decal pictures are drawn: `show` or `hide`, a remake-only option. It resolves as
+`FlagMarksSetting` does: `--others-decals=`, the saved `othersDecals` word, the `net.othersDecals` key, then
+`show`. `Launch/SeatFields.SeatBuildFor` reads `Hidden` as it builds another seat's plane, which then wears
+its stock decals. The GAME OPTIONS page shows it as the Hide Others' Decals checkbox under Head Tracking.
+
 ## src/Utils/AimAssistSetting.cs
 The gun aim assist level, `AimAssistLevel` Off, Original or Strong, and its words `off`, `original` and `strong`.
 It is no registered word setting: the level reaches each human seat through the spec (`--aim-assist=`, then the

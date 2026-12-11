@@ -193,6 +193,7 @@ public sealed class LiveryResolver
             NoseDecal = _aircraft.PaintDecalOverride?[0] ?? scheme.NoseDecal,
             TailDecal = _aircraft.PaintDecalOverride?[1] ?? scheme.TailDecal,
             WingDecal = _aircraft.PaintDecalOverride?[2] ?? scheme.WingDecal,
+            CustomDecals = scheme.CustomDecals,
         };
     }
 }

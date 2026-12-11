@@ -267,7 +267,7 @@ public static class HangarBlueprint
 
     // The drawing reads no paint, so a repaint keeps its picture rather than the page's stand-in until a render lands.
     private static HangarPreviewPose Unpainted(HangarPreviewPose pose) =>
-        pose with { Pattern = 0, Colour1 = default, Colour2 = default, Colour3 = default, NoseDecal = 0, TailDecal = 0, WingDecal = 0 };
+        pose with { Pattern = 0, Colour1 = default, Colour2 = default, Colour3 = default, NoseDecal = 0, TailDecal = 0, WingDecal = 0, NoseOwn = null, TailOwn = null, WingOwn = null };
 
     // The plane built and drawn once in a viewport of its own, as ModPlaneArt renders a mod's pictures.
     private static Blueprint? Render(Node host, GameData data, HangarPreviewPose pose)

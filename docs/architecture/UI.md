@@ -54,6 +54,14 @@ One picture a page asks its board to draw: a decoded TGA (blueprint, icon, paint
 caption under it. The page decodes and the board owns the one Godot texture; the campaign pages
 (Campaign/Campaign*Page.cs) return it from their Art and RowArt.
 
+## src/UI/Hangar/DecalFolder.cs
+The player's own decal pictures: the PNG and JPG files in `<dataRoot>/Decals` (`--decals=`), read once by
+name, each cut to its centred square and scaled to 256x256 RGBA8. A file that does not decode is skipped
+with a warning. The hangar's decal picker (`Menu/Original/OriginalHangarScreen.cs`) lists them after the
+fifty stock decals; picking one stores its pixels on the plane. `--det` and test runs read no folder
+unless `--decals=` names one. Tests: the `net-custom-planes` suite paints them; the picker is posed by
+`--menu=plane-paint:decals --decals=<folder>`.
+
 ## src/UI/Hangar/HangarPreviewPose.cs
 What the hangar's live 3D plane picture shows under Enhanced, engine-free: the airframe or plane mod, the two
 hardpoint counts and the paint, as a value record the hub composes off its scratch build

@@ -589,6 +589,11 @@ public partial class Launcher : Node3D
         {
             Flight.Hangar.ModPlanes.Current = Flight.Hangar.ModPlanes.Open(dataRoot, modsFolder);
         }
+        // The decal pictures follow the same rule, so no suite or golden reads a player's folder.
+        if ((_spec.Host.Decals ?? (_spec.Det || _spec.Probes.RunTests ? null : UI.Hangar.DecalFolder.DefaultFolder)) is { Length: > 0 } decals)
+        {
+            UI.Hangar.DecalFolder.Current = UI.Hangar.DecalFolder.Open(dataRoot, decals);
+        }
         // After the asset shape, which the unpacked-folder preference reads. The chapter-dependent
         // gamez/texture/mission paths resolve per session in StartSession.
         // A synthetic tree's build bound the Original shell's view to its root; its game data takes that view.
