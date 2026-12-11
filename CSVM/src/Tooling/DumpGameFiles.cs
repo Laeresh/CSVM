@@ -70,7 +70,72 @@ public static class DumpGameFiles
             return false;
         }
 
-        return Write(game, outDir, files);
+        bool ok = Write(game, outDir, files);
+        return game != null && WrotePaintArt(game, outDir) && ok;
+    }
+
+    private static bool WrotePaintArt(IGameFileSource game, string outDir)
+    {
+        try
+        {
+            Log.Info("core", $"--dump: the paint screen's art, {WritePaintArt(game, outDir)} files");
+            return true;
+        }
+        catch (InvalidOperationException e)
+        {
+            Log.Error("core", $"--dump: the paint screen's art does not read: {e.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>The UI archive's paint screen art as PNG in <c>ui/</c>: every <c>PX_ICON</c> layer
+    /// and the decal strip (docs/formats/paint.md), for tools/livery-editor.html.</summary>
+    internal static int WritePaintArt(IGameFileSource? game, string outDir)
+    {
+        var rof = RofFiles.Open(game);
+        string dir = Path.Combine(outDir, "ui");
+        int written = 0;
+        foreach (string path in rof.Files)
+        {
+            string name = Path.GetFileName(path).ToUpperInvariant();
+            if ((name.StartsWith("PX_ICON_", StringComparison.Ordinal) || name == "PX_P_DECALS.TGA")
+                && rof.Read(path) is { } bytes && TgaImage.Decode(bytes) is { } tga)
+            {
+                Directory.CreateDirectory(dir);
+                File.WriteAllBytes(Path.Combine(dir, Path.ChangeExtension(name, ".png")), PngWriter.EncodeRgba(tga.Width, tga.Height, tga.Rgba));
+                written++;
+            }
+        }
+
+        File.WriteAllText(Path.Combine(dir, "paint.json"), ToJson(PaintIndex(game)));
+        return written + 1;
+    }
+
+    // The airframe names in icon order, and each militia's airframes and career scheme (Opposition's militia paint).
+    private static object PaintIndex(IGameFileSource? game)
+    {
+        var zrdr = ZrdrSet.Load(game, "ZBD/zrdr.zbd");
+        var byMilitia = MilitiaPaint.PatternByMilitia(zrdr, Messages.Load(game));
+        var catalog = PaintScheme.LoadCatalog(zrdr);
+        var names = InstantAction.Airframes.Select(a => a.Name).ToList();
+        static int Byte(float v) => (int)Math.Round(v * 255f);
+        return new
+        {
+            Airframes = names,
+            Militias = InstantAction.Militias.Select(m =>
+            {
+                var scheme = MilitiaPaint.PatternFor(byMilitia, m.Name) is { } pattern
+                    ? catalog.Find(c => string.Equals(c.Pattern, pattern, StringComparison.OrdinalIgnoreCase)) : null;
+                return new
+                {
+                    m.Name,
+                    Airframes = m.Aircraft.Select(a => names.IndexOf(a)).ToList(),
+                    Pattern = scheme?.Pattern.ToLowerInvariant(),
+                    Colors = scheme == null ? null : new[] { scheme.Color1, scheme.Color2, scheme.Color3 }.Select(c => new[] { Byte(c.R), Byte(c.G), Byte(c.B) }).ToList(),
+                    Decals = scheme == null ? null : new[] { scheme.NoseDecal, scheme.TailDecal, scheme.WingDecal },
+                };
+            }).ToList(),
+        };
     }
 
     /// <summary>Dumps the game-relative <paramref name="files"/> into <paramref name="outDir"/>,
