@@ -1263,7 +1263,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             }
         }
 
-        _hangarListTop = Math.Clamp(_hangarListTop, 0, Math.Max(0, count - window));
+        // A grid's last row may be partial, so its top rounds up to a whole row, not down.
+        int lastTop = Math.Max(0, count - window);
+        _hangarListTop = Math.Clamp(_hangarListTop, 0, lastTop + ((list.Columns - (lastTop % list.Columns)) % list.Columns));
         _hangarListTop -= _hangarListTop % list.Columns;
         var up = StripArt(widget.Art, 3);
         var down = StripArt(widget.Art, 4);
