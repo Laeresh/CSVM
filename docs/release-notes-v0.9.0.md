@@ -107,7 +107,9 @@ build one, its cockpit included.
   the nose.
 - **Head Tracking:** a new row on Game Options lets [opentrack](https://github.com/opentrack/opentrack)
   aim the pilot's head in the Cockpit and Nose views, from a webcam, a phone or an IR clip.
-  `docs/controls.md` in the repository has the opentrack settings.
+  `docs/controls.md` in the repository has a setup guide.
+- **Looking down:** the Cockpit and Nose views look below level with every look control, the mouse,
+  the numpad, the look stick, padlock and the head tracker, where the original stopped at level.
 
 **Sound**
 
