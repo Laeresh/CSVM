@@ -59,6 +59,9 @@ public struct FlightHudState
     /// does something right now.</summary>
     public bool AutoLandOffered;
 
+    /// <summary>Whether the offered auto-land button leaves the area instead (<c>FlightController.AutoLandLeaves</c>).</summary>
+    public bool AutoLandLeaves;
+
     /// <summary>Whether the respawn button would actually bring this pilot back right now, copied
     /// from <c>FlightController.RespawnOffered</c>. It is false out of lives, after a final
     /// campaign crash, in a race's final run, and for a held seat. A prompt naming a control that does nothing is the same defect as a
@@ -191,6 +194,10 @@ public sealed class FlightHud
     /// <c>Respawn</c> binding at all. <see cref="CrashPrompt"/> is where it lands.</summary>
     public ControlLine RespawnPrompt = ControlLine.Empty;
 
+    /// <summary>The auto-land line in remake-only wording for a button that leaves the area, from
+    /// <see cref="ComposeLeavePrompt"/>, drawn in <see cref="AutoLandPrompt"/>'s place.</summary>
+    public ControlLine LeavePrompt = ControlLine.Empty;
+
     // The pipper's placement and smoothing are decoded (docs/org/aim-assist.md "What the pipper
     // follows"); no TUNE left in them.
     private const float ReticleFlightTime = 0.5f;      // s of flight the pipper marks
@@ -210,6 +217,8 @@ public sealed class FlightHud
     // the control name fills today and a control glyph can fill instead.
     private const string RespawnPressTemplate = "Press %1 to respawn";
     private const string RespawnClickTemplate = "Click %1 to respawn";
+    private const string LeavePressTemplate = "Press %1 to leave";
+    private const string LeaveClickTemplate = "Click %1 to leave";
     private const float DamageFlashTime = 2.5f;        // s the text block shows the impact line
     private const float AglRayLength = 1000f;          // m the altimeter's down ray reaches
 
@@ -362,17 +371,22 @@ public sealed class FlightHud
     /// reach is bound. Which binding a side names, and the fallback to the other side, belong to
     /// <see cref="ActiveDevice.PromptBinding"/>.</summary>
     public static ControlLine ComposeRespawnPrompt(IReadOnlyList<Binding> bindings, bool readsKeyboard,
-        DeviceSide side, bool onStick = false)
+        DeviceSide side, bool onStick = false, string press = RespawnPressTemplate, string click = RespawnClickTemplate)
     {
         if (ActiveDevice.PromptBinding(bindings, side, readsKeyboard, onStick) is not { } binding)
         {
             return ControlLine.Empty;
         }
 
-        return ControlLine.Compose(
-            binding.Control.Kind == ControlKind.Mouse ? RespawnClickTemplate : RespawnPressTemplate,
-            binding);
+        return ControlLine.Compose(binding.Control.Kind == ControlKind.Mouse ? click : press, binding);
     }
+
+
+    /// <summary>The leave prompt for a seat holding the auto-land <paramref name="bindings"/>, worded and
+    /// filled as <see cref="ComposeRespawnPrompt"/> is.</summary>
+    public static ControlLine ComposeLeavePrompt(IReadOnlyList<Binding> bindings, bool readsKeyboard,
+        DeviceSide side, bool onStick = false) =>
+        ComposeRespawnPrompt(bindings, readsKeyboard, side, onStick, LeavePressTemplate, LeaveClickTemplate);
 
     /// <summary>The gun gauge's selected-slot readout: the SELECTED firable group's ammo and short
     /// weapon name and the belt fraction per firable group (<paramref name="slotsOut"/>, cleared
@@ -599,7 +613,7 @@ public sealed class FlightHud
         UpdateReticle(in state);
         if (AutoDock != null)
         {
-            AutoDock.Prompt = ShowsAutoLandPrompt(in state) ? AutoLandPrompt : ControlLine.Empty;
+            AutoDock.Prompt = !ShowsAutoLandPrompt(in state) ? ControlLine.Empty : state.AutoLandLeaves ? LeavePrompt : AutoLandPrompt;
         }
         if (CrashPrompt != null)
         {

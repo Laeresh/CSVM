@@ -108,6 +108,9 @@ public partial class FlightController : Node3D
     /// aircraft, fed once a frame by the session that owns the trigger. Drives the HUD prompt.</summary>
     public bool AutoLandOffered;
 
+    /// <summary>Whether <see cref="AutoLandOffered"/> leaves the area rather than docking (a career win with no hookup), so the prompt says so.</summary>
+    public bool AutoLandLeaves;
+
     /// <summary>Run at the end of every <see cref="Respawn"/>, once the new pose stands, for what
     /// the seat's assembler owes a fresh airframe beyond the reset here. A bot seat starts its AI
     /// pilot over on it. Null, the default, adds nothing, and a mission AI keeps its orders through
@@ -2773,6 +2776,7 @@ public partial class FlightController : Node3D
             AvailableLoadFactor = _model.AvailableLoadFactor,
             Stalled = _model.isStalled(),
             AutoLandOffered = AutoLandOffered,
+            AutoLandLeaves = AutoLandLeaves,
             RespawnOffered = RespawnOffered,
             WallDt = wallDt,
             SimDt = simDt,
@@ -3544,6 +3548,8 @@ public partial class FlightController : Node3D
             _strings, FlightKeymap.Bindings(InputAction.AutoLand), Seat.UseKeyboard, side, onStick);
         _pilotHud.RespawnPrompt = FlightHud.ComposeRespawnPrompt(
             FlightKeymap.Bindings(InputAction.Respawn), Seat.UseKeyboard, side, onStick);
+        _pilotHud.LeavePrompt = FlightHud.ComposeLeavePrompt(
+            FlightKeymap.Bindings(InputAction.AutoLand), Seat.UseKeyboard, side, onStick);
     }
 
     // The two chat commands, edge-read off the keyboard half alone: typing a line takes a keyboard,

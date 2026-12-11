@@ -291,6 +291,9 @@ public sealed class CareerDirector
     /// objectives are met (<see cref="EdgePoint"/>). Crossing that edge's line ends the sortie. Null until then, and on a sortie that can hook up.</summary>
     public Vector3? WayOut { get; private set; }
 
+    /// <summary>Whether the auto-dock button leaves through the open way out: a win with no hookup, on the host.</summary>
+    public bool FlyOutOffered => !Replicated && WayOut != null && Ending == null;
+
     /// <summary>The edge <see cref="WayOut"/> stands inside, whose line alone ends the sortie.</summary>
     internal MapEdge ExitEdge { get; private set; }
 
@@ -555,6 +558,16 @@ public sealed class CareerDirector
         }
 
         Finish(captainDown: _captainOut, quit: true);
+    }
+
+    /// <summary>The auto-dock button pressed while <see cref="FlyOutOffered"/>: ends the win as crossing the way out's line does.</summary>
+    public void FlyOut()
+    {
+        if (FlyOutOffered)
+        {
+            Log.Info("core", $"career: auto-dock flies out after {_elapsed:0.0} s");
+            Finish(captainDown: _captainOut);
+        }
     }
 
     /// <summary>The career's tunes for <paramref name="spec"/>'s sortie. Only pilot death and Ironman ride the spec, since no
