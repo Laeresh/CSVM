@@ -137,9 +137,9 @@ internal static class CameraZoomSuites
     // Free-look entered on its key, then one frame of the centre key.
     private static void Centre(CameraController cam)
     {
-        cam.StepHead(Dt, new HeadLookInput(0f, 0f, 0f, 0f, false, SelectFreeLookMode: true), HeadLook.ChaseElevationFloor);
-        cam.StepHead(Dt, new HeadLookInput(0f, 0f, 0f, 0f, false), HeadLook.ChaseElevationFloor);
-        cam.StepHead(Dt, new HeadLookInput(0f, 0f, 0f, 0f, true), HeadLook.ChaseElevationFloor);
+        cam.StepHead(Dt, new HeadLookInput(0f, 0f, 0f, 0f, false, SelectFreeLookMode: true));
+        cam.StepHead(Dt, new HeadLookInput(0f, 0f, 0f, 0f, false));
+        cam.StepHead(Dt, new HeadLookInput(0f, 0f, 0f, 0f, true));
     }
 
     // A scratch options store holding only what the case sets.

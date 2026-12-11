@@ -423,10 +423,6 @@ internal static class LookStickSuites
         StringBuilder report)
     {
         var settled = OffsetDir(ctx.Camera, plane);
-        ctx.Check(plane.Head is { } floored
-            && Mathf.Abs(floored.ElevationFloor - HeadLook.ChaseElevationFloor) < 1e-6f,
-            $"a chase frame floors the head at the decoded {HeadLook.ChaseElevationFloor:0.0000} rad (read {plane.Head?.ElevationFloor:0.0000})");
-
         plane.Look.PinnedView = SnapDigit;
         Step(clock, plane, PanFrames);
         float panRad = plane.Head?.Azimuth ?? 0f;

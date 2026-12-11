@@ -635,8 +635,7 @@ public partial class FlightController : Node3D
     public bool CockpitView => ViewMode == PilotViewMode.Cockpit;
 
     /// <summary>The one head every view of this pilot's aircraft is placed by, or null on an AI rig,
-    /// which has no camera. Read by the suites: the angles it has settled at and the elevation floor
-    /// the last placed frame handed it are what say which view's law ran.</summary>
+    /// which has no camera. Read by the suites: the angles it has settled at say which view's law ran.</summary>
     public HeadLook? Head => _cam?.Head;
 
     /// <summary>This pilot's camera controller, or null on an AI rig. The VR seat reads what its
@@ -2329,7 +2328,7 @@ public partial class FlightController : Node3D
                 // as the original does. This arm therefore sits above the look-behind cut below.
                 _cam.StepHead(simDt, !Pause.SheetOverFlight && _cam.BackActive()
                     ? new HeadLookInput(0f, -1f, 0f, 0f, false, ForceSnap: true)
-                    : Look.Read(Pause.SheetOverFlight), HeadLook.FirstPersonElevationFloor);
+                    : Look.Read(Pause.SheetOverFlight));
                 _cam.FirstPersonView(_renderPose, simDt, ControlScheme == Bindings.ControlScheme.Assisted);
                 _cam.ApplyFirstPersonFov();
                 firstPersonPose = true;
@@ -2345,7 +2344,7 @@ public partial class FlightController : Node3D
                 // The one head on the chase floor: the numpad, centre key and mouse swing this view,
                 // and so does the stick in free-look. Otherwise the stick swings the finished chase
                 // pose absolutely (CameraController.PadSwing).
-                _cam.StepHead(simDt, Look.Read(Pause.SheetOverFlight, chase: true), HeadLook.ChaseElevationFloor);
+                _cam.StepHead(simDt, Look.Read(Pause.SheetOverFlight, chase: true));
                 // A headset's chase takes no swing: the player's own head is the look-around.
                 var swing = _cam.Headset == null
                     ? Look.StepChase(simDt, Pause.SheetOverFlight, !_cam.Head.PadRates)
