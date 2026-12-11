@@ -147,6 +147,10 @@ public sealed class CustomPlaneDef
     /// <summary>Wing decal, 0-49 or <see cref="KeepDecal"/> (record +0x64).</summary>
     public int WingDecal { get; set; } = KeepDecal;
 
+    /// <summary>Remake-only: each decal slot's own picture, nose, tail and wing, as
+    /// <see cref="Mech3.DecalPixels"/> pixels, or null. A picture is worn over its slot's index.</summary>
+    public byte[]?[] CustomDecals { get; } = new byte[]?[HangarPaintTables.Slots];
+
     /// <summary>Per-gun-slot ammunition pick, in <c>Session.Campaign.OwnedPlane.Ammo</c>'s own encoding, or
     /// <see cref="NoAmmoPick"/> for a slot the campaign never fitted. Optional in the stored file:
     /// the campaign's EXPORT is what writes it, so a plane built in the hangar carries none and
@@ -316,6 +320,11 @@ public sealed class CustomPlaneDef
         NoseDecal = ClampDecal(NoseDecal);
         TailDecal = ClampDecal(TailDecal);
         WingDecal = ClampDecal(WingDecal);
+        for (int slot = 0; slot < CustomDecals.Length; slot++)
+        {
+            CustomDecals[slot] = CustomDecals[slot] is { Length: Mech3.DecalPixels.Bytes } pixels ? pixels : null;
+        }
+
         return this;
     }
 

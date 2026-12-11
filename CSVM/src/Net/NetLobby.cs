@@ -56,6 +56,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     private readonly Dictionary<int, CoopFit> _seatFits = new();
     private readonly Dictionary<int, NetPlaneBuild?[]> _pickBuilds = new();
     private readonly Dictionary<int, NetPlaneBuild?> _seatBuilds = new();
+    private readonly NetDecalInbox _decals = new();
     private readonly List<int> _unpicked = new();
     private readonly List<CoopHangarMessage?> _hangar = new();
     private readonly Dictionary<(byte Chapter, int Node), CoopPersistMessage> _persisted = new();
@@ -67,7 +68,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     private readonly List<int> _deafToCallOff = new();
 
     // Wide enough for the widest lobby message, a course at its limit.
-    private readonly byte[] _scratch = new byte[Math.Max(Math.Max(Math.Max(DogfightRosterMessage.Size, LobbyTeamsMessage.Size), LobbyCourseMessage.MaxSize), ModSetMessage.MaxSize)];
+    private readonly byte[] _scratch = new byte[Math.Max(Math.Max(Math.Max(Math.Max(DogfightRosterMessage.Size, LobbyTeamsMessage.Size), LobbyCourseMessage.MaxSize), ModSetMessage.MaxSize), PlaneDecalMessage.MaxSize)];
 
     // Whether this end was handed its own mods, a host's. It then never takes a peer's set, so no
     // guest can push one through it.
@@ -463,6 +464,24 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         _inner.Send(peer, _scratch.AsSpan(0, length), T.Reliability);
     }
 
+    /// <summary>Sends <paramref name="build"/> under <paramref name="seat"/> to <paramref name="peer"/>,
+    /// each custom decal's parts first, so the build arrives wearing them.</summary>
+    public void TellBuild(int peer, byte seat, NetPlaneBuild? build)
+    {
+        for (int slot = 0; build != null && slot < NetPlaneBuild.PaintSlots; slot++)
+        {
+            if (build.CustomDecals[slot] is { } pixels)
+            {
+                foreach (var part in PlaneDecalMessage.For(seat, slot, pixels))
+                {
+                    Tell(peer, part);
+                }
+            }
+        }
+
+        Tell(peer, new PlaneBuildMessage(seat, build));
+    }
+
     /// <inheritdoc/>
     public void Disconnect(int peer) => _inner.Disconnect(peer);
 
@@ -712,6 +731,18 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         if (PlaneBuildMessage.TryRead(payload, out var built))
         {
             TakeBuild(peer, built);
+            return true;
+        }
+
+        // ⚠ A host files a guest's parts under that guest's own seat bytes alone. Any other byte would
+        // let one guest hold up to 256 seats' decals here.
+        if (PlaneDecalMessage.TryRead(payload, out var decal))
+        {
+            if (!_hosting || PlaneBuildMessage.LocalOf(decal.Seat) >= 0)
+            {
+                _decals.Take(peer, decal);
+            }
+
             return true;
         }
 
@@ -976,12 +1007,18 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         _careerPicks.Remove(peer);
         _careerRequests.RemoveAll(r => r.Peer == peer);
         _pickBuilds.Remove(peer);
+        _decals.Forget(peer);
     }
 
     // A guest's own build goes with its seat's pick, by peer and place. A host's build names a seat
     // of its launch.
     private void TakeBuild(int peer, PlaneBuildMessage built)
     {
+        if (built.Build is { } build)
+        {
+            _decals.Dress(peer, built.Seat, build);
+        }
+
         int local = PlaneBuildMessage.LocalOf(built.Seat);
         if (local < 0)
         {

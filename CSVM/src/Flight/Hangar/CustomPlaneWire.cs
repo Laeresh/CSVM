@@ -48,6 +48,7 @@ public static class CustomPlaneWire
         build.Decals[0] = Decal(def.NoseDecal);
         build.Decals[1] = Decal(def.TailDecal);
         build.Decals[2] = Decal(def.WingDecal);
+        def.CustomDecals.CopyTo(build.CustomDecals, 0);
         return build;
     }
 
@@ -94,6 +95,7 @@ public static class CustomPlaneWire
         {
             def.PaintColours[slot] = build.Colours[slot];
             def.PaintShades[slot] = build.Shades[slot];
+            def.CustomDecals[slot] = build.CustomDecals[slot];
         }
 
         return def.Clamp();

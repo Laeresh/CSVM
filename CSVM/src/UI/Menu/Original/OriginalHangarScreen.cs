@@ -1505,17 +1505,23 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 Swatch: i => Tint(tables.Resolve(colour, i)));
         }
 
+        // The player's own pictures follow the fifty stock decals, one tile each.
         if (OriginalWidgets.Indexed(key, "PT_D_DECALS") is { } decalSlot && decalSlot < HangarPaintTables.Slots)
         {
-            var decals = new string[HangarPaintTables.DecalCount];
+            const int stock = HangarPaintTables.DecalCount;
+            var own = UI.Hangar.DecalFolder.Current;
+            var decals = new string[stock + own.Pictures.Count];
             for (int i = 0; i < decals.Length; i++)
             {
-                string name = tables.DecalName(i);
+                string name = i < stock ? tables.DecalName(i) : own.Pictures[i - stock].Name;
                 decals[i] = name.Length == 0 ? i.ToString("00", CultureInfo.InvariantCulture) : name;
             }
 
+            int worn = own.IndexOf(hangar.CustomDecal(decalSlot));
             return new HangarList(
-                decals, hangar.Decal(decalSlot), i => hangar.SetDecal(decalSlot, i), Tile: i => i,
+                decals, worn >= 0 ? stock + worn : hangar.Decal(decalSlot),
+                i => _ = i < stock ? hangar.SetDecal(decalSlot, i) : hangar.SetCustomDecal(decalSlot, own.Pictures[i - stock].Pixels),
+                Tile: i => i < stock ? i : null, Picture: i => i >= stock && i - stock < own.Pictures.Count ? own.Pictures[i - stock].Shown : null,
                 Columns: HangarPaintTables.DecalGridColumns);
         }
 
@@ -2288,11 +2294,22 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 layers.Pictures.Add(new BoardPicture(sheet, row.X + 2f, row.Y + ((row.Height - tileSize.Height) / 2f), tile));
                 return;
             }
+
+            if (list.Picture?.Invoke(list.Current) is { } picture)
+            {
+                float side = DecalArt() is { } stockSheet ? StripSize(stockSheet, DecalTile, DecalTile).Height : DecalTile;
+                layers.Pictures.Add(OwnDecal(picture, row.X + 2f, row.Y + ((row.Height - side) / 2f), side));
+                return;
+            }
         }
 
         layers.Lines.Add(new BoardLine(row.Label, row.X + 4f, row.Y + 1f, Math.Max(1f, row.Width - arrowWidth - 6f), HubItemFont,
             focused ? BoardInk.RowFocused : BoardInk.Row, index));
     }
+
+    // A player's own decal picture drawn as a square tile of the stock tiles' side.
+    private BoardPicture OwnDecal(Godot.Image picture, float x, float y, float side) =>
+        new(new BoardArt(BoardArtLibrary.Held, "own decal", 1, picture), x, y, Width: side, Height: side);
 
     // The decal sheet, the paint section's own fifty-frame pane.
     private BoardArt? DecalArt()
@@ -2342,7 +2359,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
         if (top < bottom)
         {
-            panelFills.Add(new BoardFill(left, top, panelWidth, bottom - top, 0xE6, 0xDA, 0xBE, 0.97f));
+            panelFills.Add(new BoardFill(left, top, panelWidth, bottom - top, 0xE6, 0xDA, 0xBE, grid != null ? 1f : 0.97f));
             panelFills.Add(new BoardFill(left, top, panelWidth, bottom - top, 0, 0, 0, 1f, Border: true));
         }
 
@@ -2376,6 +2393,18 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             if (index >= 0 && list.Swatch?.Invoke(index) is { } swatch)
             {
                 panelFills.Add(new BoardFill(item.X + 2f, item.Y + 2f, item.Width - 4f, item.Height - 4f, swatch.R, swatch.G, swatch.B));
+                continue;
+            }
+
+            if (index >= 0 && list.Picture?.Invoke(index) is { } picture)
+            {
+                float side = grid?.Tile ?? (sheet != null ? StripSize(sheet, DecalTile, DecalTile).Height : DecalTile);
+                panelPictures.Add(OwnDecal(picture, item.X, item.Y + (grid == null ? (item.Height - side) / 2f : 0f), side));
+                if (grid == null)
+                {
+                    panelLines.Add(new BoardLine(item.Label, item.X + side + 6f, item.Y + 2f, Math.Max(1f, item.Width - side - 8f), DescFont, BoardInk.Row, i));
+                }
+
                 continue;
             }
 
@@ -2464,5 +2493,5 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     private sealed record HangarList(
         IReadOnlyList<string> Items, int Current, Action<int> Select,
         Func<int, BoardTint?>? Swatch = null, Func<int, int?>? Tile = null,
-        Func<int, HangarBill>? BillWith = null, int Columns = 1);
+        Func<int, HangarBill>? BillWith = null, int Columns = 1, Func<int, Godot.Image?>? Picture = null);
 }

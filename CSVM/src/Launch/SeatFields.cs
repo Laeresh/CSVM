@@ -232,6 +232,7 @@ internal static class SeatFields
     /// <paramref name="customs"/> in menu order. Each guest seat takes the build its lobby pick sent
     /// for that seat when <paramref name="rules"/> admit it. Without rules a guest's pick seats no
     /// build; a co-op guest's comes from its host's hangar instead (<see cref="CoopSeatBuilds"/>).
+    /// Custom decals stay on a build only under rules that allow them.
     /// </summary>
     internal static Net.NetPlaneBuild?[] SeatBuildsFor(IReadOnlyList<Net.NetSeat> roster,
         IReadOnlyList<Flight.Hangar.CustomPlaneDef?> customs, Net.INetTransport wire, Net.NetPlaneRules? rules)
@@ -268,13 +269,18 @@ internal static class SeatFields
             builds[seat] = build;
         }
 
+        for (int seat = 0; seat < builds.Length && rules is not { AllowDecals: true }; seat++)
+        {
+            builds[seat] = builds[seat]?.Copy(decals: false);
+        }
+
         return builds;
     }
 
     /// <summary>A co-op host's custom planes, by seat, null for a stock one. Its own seats take
     /// <paramref name="customs"/> in menu order. Each guest's seat takes the build of the hangar
     /// plane it flies, never one the guest brought. A guest's seats are matched in order, so each
-    /// of a machine's players flies its own plane.</summary>
+    /// of a machine's players flies its own plane. Co-op relays no custom decals.</summary>
     internal static Net.NetPlaneBuild?[] CoopSeatBuilds(IReadOnlyList<Net.NetSeat> roster,
         IReadOnlyList<Flight.Hangar.CustomPlaneDef?> customs, UI.Menu.NetPlayFeature door, Net.INetTransport wire)
     {
@@ -297,7 +303,7 @@ internal static class SeatFields
             {
                 if (guest.Peer == roster[seat].PeerId && guest.Local == local)
                 {
-                    builds[seat] = guest.Build;
+                    builds[seat] = guest.Build?.Copy(decals: false);
                 }
             }
         }
@@ -307,14 +313,15 @@ internal static class SeatFields
 
     /// <summary>The custom plane a seat flown elsewhere carries: from <paramref name="launched"/> on
     /// the host that launched it, or the host's word through <paramref name="door"/> on a guest.
-    /// Null for a stock seat.</summary>
+    /// Null for a stock seat. Its custom decals are dropped while the player hides others'
+    /// (<see cref="OthersDecalsSetting"/>).</summary>
     internal static Flight.Hangar.CustomPlaneDef? SeatBuildFor(int seat, IReadOnlyList<Net.NetPlaneBuild?>? launched,
         UI.Menu.NetPlayFeature? door)
     {
         var build = launched != null
             ? seat >= 0 && seat < launched.Count ? launched[seat] : null
             : door?.SeatBuilds.TryGetValue(seat, out var told) == true ? told : null;
-        return Flight.Hangar.CustomPlaneWire.Def(build, door?.Mods);
+        return Flight.Hangar.CustomPlaneWire.Def(OthersDecalsSetting.Hidden ? build?.Copy(decals: false) : build, door?.Mods);
     }
 
     /// <summary>A lobby's team names by team number, the form a session reads them in.</summary>

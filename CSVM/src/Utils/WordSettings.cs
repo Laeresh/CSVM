@@ -32,6 +32,7 @@ public static class WordSettings
         GlobalIlluminationSetting.Lookup,
         SpeedWispsSetting.Lookup,
         FlagMarksSetting.Lookup,
+        OthersDecalsSetting.Lookup,
         ReduceFlashingSetting.Lookup,
         HeadTrackingSetting.Lookup,
         SpyglassScaleSetting.Lookup,

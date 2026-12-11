@@ -98,6 +98,10 @@ public sealed record HostSpec
     /// its <c>Planes</c> folder holds the plane mods. Empty reads none. Null when absent.</summary>
     public string? Mods { get; private set; }
 
+    /// <summary><c>--decals=</c>: the decal pictures folder in place of <c>Decals</c>, under the data
+    /// root unless rooted. It survives <c>--det</c>, as <c>--mods=</c> does.</summary>
+    public string? Decals { get; private set; }
+
     /// <summary><c>--hd-sounds=</c>: the sound pack folder, under the data root unless rooted. Empty
     /// reads no pack. Null when absent, which leaves config.json's <c>sounds.hd</c>.</summary>
     public string? HdSounds { get; private set; }
@@ -164,6 +168,7 @@ public sealed record HostSpec
         else if (arg.StartsWith("--hd-models=")) { HdModels = arg["--hd-models=".Length..]; }
         else if (arg == "--no-hd-models") { NoHdModels = true; }
         else if (arg.StartsWith("--mods=")) { Mods = arg["--mods=".Length..]; }
+        else if (arg.StartsWith("--decals=")) { Decals = arg["--decals=".Length..]; }
         else if (arg.StartsWith("--hd-sounds=")) { HdSounds = arg["--hd-sounds=".Length..]; }
         else if (arg.StartsWith("--mod-folder=")) { ModFolder = arg["--mod-folder=".Length..]; }
         else if (arg.StartsWith("--hitch-inject="))
