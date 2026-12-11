@@ -7,7 +7,7 @@ using Xunit;
 namespace CSVM.Tests;
 
 /// <summary>
-/// A race's flying start (#606): every seat's place on the start circle, and the count's walk round
+/// A race's flying start: every seat's place on the start circle, and the count's walk round
 /// it on rails to that place at GO.
 /// </summary>
 public class StartCircleTests

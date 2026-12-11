@@ -861,7 +861,7 @@ apart from its logging. `ForCourse` builds the strict-order run over a `Course` 
 Read `TargetSelection` for how a pilot picks a zone, `StuntRunHud` for the rest of what a run draws, and `StuntScoreboard` for what it scores. Coverage of the course run: `CSVM.Tests/CourseRunTests.cs`.
 
 ## src/Flight/Modes/StartCircle.cs
-A race's flying start (#606), engine-free and remake-only. `Places` puts each seat on a level
+A race's flying start, engine-free and remake-only. `Places` puts each seat on a level
 circle of `RadiusM`, tangent to the course start with its centre to the left: seat 0 on the start
 itself, the others evenly spaced behind it, so the field is apart at GO. Ground sampled round the
 circle lifts it whole to `ClearanceM`. `SharedSpawnStarts` hands each seat its place as

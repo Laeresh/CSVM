@@ -501,7 +501,7 @@ internal static class FlightInputHandoffSuites
     }
 
     [Suite("race-start-circle",
-        "a race opening on the start circle (#606) over C1/IA1's zones on a 71.5 m/s spawn: the count "
+        "a race opening on the start circle over C1/IA1's zones on a 71.5 m/s spawn: the count "
         + "walks the seat round the circle at its radius, banked into the turn, and GO lands it on its "
         + "own place along the circle at the spawn speed; a respawn after GO still comes back to the "
         + "course start, and a plain count walks the straight line")]

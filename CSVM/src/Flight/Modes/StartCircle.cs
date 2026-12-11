@@ -8,7 +8,7 @@ namespace CSVM.Flight.Modes;
 public readonly record struct StartCirclePlace(Vector3 Pos, Vector3 LookAt, Vector3 Centre);
 
 /// <summary>
-/// A race's flying start (#606), a remake-only rule. The circle is level and tangent to the course's
+/// A race's flying start, a remake-only rule. The circle is level and tangent to the course's
 /// start pose, with its centre to the left. The opening count walks every seat round it to its own
 /// place at GO (<see cref="StartCount.WalkPose"/>). Seat 0 takes the start pose itself and the others
 /// stand evenly spaced behind it, so the field is apart at GO. Every machine computes the same places

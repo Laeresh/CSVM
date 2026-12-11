@@ -37,7 +37,7 @@ public sealed class SharedSpawnStarts : IFlightStarts
         var starts = new FlightStart[playerCount];
         for (int i = 0; i < playerCount; i++)
             starts[i] = start with { Opening = circle[i] };
-        Log.Info("flight", $"spawn [race] all {playerCount} pilots start from the one point ({pos.X:0},{pos.Y:0},{pos.Z:0})");
+        Log.Info("flight", $"spawn [race] all {playerCount} pilots respawn on the one point, the opening spread round the start circle ({pos.X:0},{pos.Y:0},{pos.Z:0})");
         return starts;
     }
 }
