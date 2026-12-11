@@ -44,7 +44,7 @@ public static class OthersDecalsSetting
         SavedField = "othersDecals",
         LogName = "others_decals",
         Labels = OthersDecalsSetting.Labels,
-        Detail = static _ => "Other players' own decals in multiplayer. They are not checked by anyone.",
+        Detail = static _ => "Show other players' planes with stock decals.",
         Shown = static _ => Word,
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default, null),
         Take = static resolved =>

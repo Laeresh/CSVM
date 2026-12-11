@@ -32,7 +32,7 @@ public static class DecalPixels
         ArgumentNullException.ThrowIfNull(pixels);
         if (pixels.Length != Bytes)
         {
-            throw new ArgumentException($"a decal is {Bytes} bytes, not {pixels.Length}", nameof(pixels));
+            throw new ArgumentException(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"a decal is {Bytes} bytes, not {pixels.Length}"), nameof(pixels));
         }
 
         return Deflated.GetValue(pixels, static p =>

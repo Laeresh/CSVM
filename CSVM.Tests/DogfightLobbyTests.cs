@@ -191,6 +191,26 @@ public sealed class DogfightLobbyTests
     }
 
     [Fact]
+    public void AGuestsOwnDecalLeavesItOnlyOnceTheHostAllowsThem()
+    {
+        var (host, guests, _) = Lobbies(2);
+        var guest = guests[0];
+        var build = new NetPlaneBuild { Name = "Bee", Airframe = 2, Engine = 1 };
+        build.CustomDecals[1] = new byte[CSVM.Mech3.DecalPixels.Bytes];
+        Assert.True(host.SetAllowCustomPlanes(true));
+        Assert.True(guest.PickCustom(build, default));
+        Settle(host, guests);
+        var wire = (NetLobby)Steps[host][0];
+        Assert.Equal("Bee", wire.BuildAt(1, 0)?.Name);
+        Assert.Null(wire.BuildAt(1, 0)!.CustomDecals[1]);
+
+        // ABLE-TO-FAIL CONTROL: ticking Allow Custom Decals sends the picture after all.
+        Assert.True(host.SetAllowCustomDecals(true));
+        Settle(host, guests);
+        Assert.Equal(build, wire.BuildAt(1, 0));
+    }
+
+    [Fact]
     public void EachSeatOfAMachineFliesItsOwnCustomPlaneUnderTheHostsRules()
     {
         var (host, guests, _) = Lobbies(2, "Lucy", localSeats: 2, guestSeats: 2);

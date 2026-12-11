@@ -1714,7 +1714,7 @@ public sealed class DogfightLobby
         {
             // Each seat's build goes before its pick, so the host never reads a Ready without the
             // plane behind it.
-            if (_picks[local].FollowBuild(local) is { } built)
+            if (_picks[local].FollowBuild(local, Rules.AllowDecals) is { } built)
             {
                 _wire.TellBuild(_hostPeer, built.Seat, built.Build);
             }
@@ -1768,15 +1768,17 @@ public sealed class DogfightLobby
 
         // This seat's build as the host should hold it, or null when it already does. ⚠ Name the
         // seat's own place; under one byte for all, a second seat's build overwrites the first's.
-        public PlaneBuildMessage? FollowBuild(int local)
+        // Its own pictures leave this machine only while the host allows them.
+        public PlaneBuildMessage? FollowBuild(int local, bool decals)
         {
-            if (Equals(Build, _buildSent))
+            var build = decals ? Build : Build?.Copy(decals: false);
+            if (Equals(build, _buildSent))
             {
                 return null;
             }
 
-            _buildSent = Build?.Copy();
-            return new PlaneBuildMessage(PlaneBuildMessage.MineAt(local), Build);
+            _buildSent = build?.Copy();
+            return new PlaneBuildMessage(PlaneBuildMessage.MineAt(local), build);
         }
     }
 }
