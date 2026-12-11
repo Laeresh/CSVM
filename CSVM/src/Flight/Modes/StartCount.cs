@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Flight.Airframe;
 using Godot;
 
 namespace CSVM.Flight.Modes;
@@ -33,6 +34,9 @@ public sealed class StartCount
 {
     /// <summary>How long GO stands after the hand-over, seconds. TUNE at the controls.</summary>
     public const float GoSeconds = 1f;
+
+    /// <summary>How long a circle walk takes to roll its wings level before GO, seconds.</summary>
+    public const float LevelSeconds = 1f;
 
     /// <summary>The text GO shows.</summary>
     public const string GoLabel = "GO";
@@ -140,15 +144,30 @@ public sealed class StartCount
 
     /// <summary>Where the walk puts the aircraft now: back along the spawn heading by the spawn speed
     /// times <see cref="Remaining"/>, at the spawn attitude. ⚠ Answers the spawn pose itself, not a
-    /// sum that lands on it, once nothing remains. GO must be today's spawn state bit for bit.</summary>
-    public (Vector3 Position, Basis Attitude) WalkPose(Vector3 spawnPos, Basis spawnAttitude, float spawnSpeed)
+    /// sum that lands on it, once nothing remains. GO must be today's spawn state bit for bit.
+    /// Given <paramref name="circleCentre"/>, the walk runs back round a level circle about it instead
+    /// (<see cref="StartCircle"/>), banked for the turn and levelling over the last
+    /// <see cref="LevelSeconds"/>.</summary>
+    public (Vector3 Position, Basis Attitude) WalkPose(Vector3 spawnPos, Basis spawnAttitude, float spawnSpeed,
+        Vector3? circleCentre = null)
     {
         float remaining = Remaining;
         if (remaining <= 0f)
             return (spawnPos, spawnAttitude);
         // The flight model's own nose, so the walk runs down the velocity it takes at GO.
         var nose = -spawnAttitude.Orthonormalized().Z;
-        return (spawnPos - (nose * (spawnSpeed * remaining)), spawnAttitude);
+        if (circleCentre is not { } centre)
+            return (spawnPos - (nose * (spawnSpeed * remaining)), spawnAttitude);
+        var radial = spawnPos - centre;
+        float radius = radial.Length();
+        // +1 for a left turn, the centre on the nose's left.
+        float turn = Vector3.Up.Cross(radial).Dot(nose) >= 0f ? 1f : -1f;
+        var back = new Basis(Vector3.Up, -turn * spawnSpeed * remaining / radius);
+        // A level, coordinated turn's bank at the game's arcade gravity.
+        float bank = Mathf.Atan(spawnSpeed * spawnSpeed / (PhysicsConstants.NomGravity * radius))
+            * Mathf.Min(1f, remaining / LevelSeconds);
+        var attitude = new Basis(back * nose, -turn * bank) * (back * spawnAttitude);
+        return (centre + (back * radial), attitude);
     }
 
     private int PhaseAt(float elapsed)

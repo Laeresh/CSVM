@@ -187,7 +187,7 @@ internal sealed class StuntRaceDirector
             if (seat.Modes.RerunCount != null)
             {
                 opening = StartCount.Opening(ReadySeconds);
-                seat.BeginStartCount(opening);
+                seat.BeginStartCount(opening, onCircle: true);
             }
         }
 

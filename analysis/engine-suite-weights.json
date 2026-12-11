@@ -641,6 +641,7 @@
     "puffer-wind": 0.01,
     "race-ghost-fade": 0.003,
     "race-presence": 0.532,
+    "race-start-circle": 0.41,
     "ranked-pool-carried-turret-dedup": 0.058,
     "reduce-flashing": 0.3,
     "remote-airframe": 0.087,
