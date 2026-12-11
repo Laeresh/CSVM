@@ -1461,7 +1461,7 @@ public static class GeneratedWorld
                 if (palette.Bed >= 0)
                 {
                     t.Lines!.AddBed(mesh, corners.Select(c => mesh.Vertices[c]).ToArray(), corners.Select(c => mesh.Normals[c]).ToArray(), (v, n) => Shade(t, v, n),
-                        palette.Bed, palette.Bank, MetresPerRepeat, UvOffset);
+                        palette.Bed, palette.Bank);
                 }
                 // A shore quad dips under the sea, which covers it, so the water's edge follows the slope.
                 if (shore)
