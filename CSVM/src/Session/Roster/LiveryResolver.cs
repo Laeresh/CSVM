@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Mech3;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -193,7 +194,12 @@ public sealed class LiveryResolver
             NoseDecal = _aircraft.PaintDecalOverride?[0] ?? scheme.NoseDecal,
             TailDecal = _aircraft.PaintDecalOverride?[1] ?? scheme.TailDecal,
             WingDecal = _aircraft.PaintDecalOverride?[2] ?? scheme.WingDecal,
-            CustomDecals = scheme.CustomDecals,
+            CustomDecals = _aircraft.PaintDecalOverride == null ? scheme.CustomDecals : OverridePictures(),
         };
     }
+
+    // A --paint-decal= slot naming a picture wears it, "none" a blank; an index slot drops the scheme's picture.
+    private byte[]?[]? OverridePictures() => _aircraft.PaintDecalPictures is { } names
+        ? names.Select(n => n == null ? null : string.Equals(n, "none", StringComparison.OrdinalIgnoreCase) ? DecalPixels.Blank : DecalPixels.Named(n)).ToArray()
+        : null;
 }

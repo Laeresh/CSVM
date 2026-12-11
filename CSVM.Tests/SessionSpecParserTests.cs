@@ -149,6 +149,9 @@ public class SessionSpecParserTests
         Assert.Equal(new[] { 4, 4, 4 }, AircraftSpec.ParsePaintDecals("4"));
         Assert.Equal(new[] { 1, 2, 2 }, AircraftSpec.ParsePaintDecals("1,2"));
         Assert.Equal(new[] { 1, 2, 3 }, AircraftSpec.ParsePaintDecals("1,2,3"));
+        Assert.Equal(new[] { 21, -1, -1 }, AircraftSpec.ParsePaintDecals("21,none,hollywood roundel"));
+        Assert.Equal(new[] { null, "none", "hollywood roundel" }, AircraftSpec.ParsePaintDecalPictures("21,none,hollywood roundel"));
+        Assert.Null(AircraftSpec.ParsePaintDecalPictures("1,2,3"));
     }
 
     /// <summary>A damage preset is part:fraction; a value above 1 reads as a percent, and everything

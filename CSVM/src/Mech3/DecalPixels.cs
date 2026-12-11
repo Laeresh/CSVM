@@ -23,6 +23,9 @@ public static class DecalPixels
     /// under it, and the wire's parts (<c>Net.PlaneDecalMessage</c>) carry at least this many.</summary>
     public const int MaxDeflated = 300000;
 
+    /// <summary>A fully transparent decal: worn over a slot's logo, it shows nothing.</summary>
+    public static readonly byte[] Blank = new byte[Bytes];
+
     // Each pixel array's deflated bytes, so a host relaying one decal to every guest deflates it once.
     private static readonly ConditionalWeakTable<byte[], byte[]> Deflated = new();
 
