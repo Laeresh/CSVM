@@ -29,6 +29,13 @@ if (Test-Path -LiteralPath $godot -PathType Leaf) {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
+# No in-place sed on Windows, which rewrites a CRLF file LF; the decision is CheckShellEdit.ps1's.
+$sedGuard = Join-Path $here 'scripts/CheckShellEdit.ps1'
+if (Test-Path -LiteralPath $sedGuard -PathType Leaf) {
+    & $sedGuard -Command $command
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+
 # No trigger of its own. Whether a command is a commit is the gate's decision, made once in
 # CheckCommitContent.ps1 and covered by its self-test. The three harnesses each used to test for
 # 'git\s+commit' here, which required the two words to be adjacent and so skipped the gate

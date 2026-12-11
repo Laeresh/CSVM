@@ -22,7 +22,9 @@ changes `CSVM/`.
   PowerShell here-string sent to Bash, a heredoc or `/dev/null` sent to PowerShell); (2) the Godot
   guard, [`CheckGodotCommand.ps1`](scripts/CheckGodotCommand.ps1):
   a command that runs `Godot_v4*.exe` directly is blocked, launch through `RunProbe.ps1`, which
-  admits it against the memory ledger (`MemoryLedger.ps1 status`); (3) the content gate,
+  admits it against the memory ledger (`MemoryLedger.ps1 status`); (3) the sed guard,
+  [`CheckShellEdit.ps1`](scripts/CheckShellEdit.ps1): on Windows `sed -i` is blocked, since Git
+  Bash's sed writes a CRLF file back LF and `Land.ps1` then sees a dirty tree; (4) the content gate,
   [`CheckCommitContent.ps1`](scripts/CheckCommitContent.ps1), before a commit. After
   an Edit or Write,
   `CheckCommentCaps.ps1 -Hook` reports an over-cap comment in a `.cs` file and
