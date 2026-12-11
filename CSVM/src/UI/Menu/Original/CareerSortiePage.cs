@@ -208,7 +208,7 @@ internal class CareerSortiePage
         var motion = Chrome.Motion;
         if (state != null)
         {
-            CareerChartPage.Sheets.Compose(layers, Career.Nations, state.Voyage.Moored, null, motion.Bob);
+            CareerChartPage.Sheets.Compose(layers, state.Voyage.Moored, null, motion.Bob);
         }
 
         var sheet = ComposeSheet(Map, Title, motion.Unroll, ComposeMap);

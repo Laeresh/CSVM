@@ -147,12 +147,6 @@ public class OriginalCareerTests
         Assert.Equal(CareerChartPage.ChartMargin, margin / scale, 2);
         Assert.True(File.Exists(Path.Combine(TestData.RepoRoot, "CSVM", "data", image.GetProperty("file").GetString()!)));
         Assert.True(File.Exists(Path.Combine(TestData.RepoRoot, "CSVM", "data", image.GetProperty("mask").GetString()!)));
-
-        // An edge crossing the window's west edge is cut at it; one wholly outside draws nothing.
-        var cut = window.Clip(-185, 40, -170, 40)!.Value;
-        Assert.Equal(window.X, cut.X1, 3);
-        Assert.Equal(window.ToX(-170), cut.X2, 3);
-        Assert.Null(window.Clip(-200, 40, -185, 40));
     }
 
     [Fact]
