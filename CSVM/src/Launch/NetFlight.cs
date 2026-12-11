@@ -143,7 +143,7 @@ internal sealed class NetFlight
     /// <summary>An ended stunt race's table as the lobby's Game Scores draws it, a pilot who left
     /// marked; null for no race or one still running.</summary>
     public static IReadOnlyList<RaceTableRow>? RaceLanding(Flight.Modes.StuntRace? race) =>
-        race is { Ended: true } ? UI.Menu.Original.OriginalRaceTable.Rows(race.Standings(), race.ZoneCount) : null;
+        race is { Ended: true } ? UI.Menu.Original.OriginalRaceTable.Rows(race.Standings(), race.ZoneCount, race.Laps) : null;
 
     /// <summary>Whether a lobby Dogfight guest's host left its flight. The door, stepped in
     /// flight, has failed on a close notice or a lost link.</summary>

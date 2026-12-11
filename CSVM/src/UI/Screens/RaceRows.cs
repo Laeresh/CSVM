@@ -22,8 +22,8 @@ public sealed record RaceRow(Racer Racer, string Place, string Name, string Airc
 public static class RaceRows
 {
     /// <summary>The field in <paramref name="standings"/>' order, the first the winner whose best the
-    /// gaps run to. <paramref name="zoneCount"/> is the course's.</summary>
-    public static IReadOnlyList<RaceRow> Of(IReadOnlyList<Racer> standings, int zoneCount)
+    /// gaps run to. <paramref name="zoneCount"/> and <paramref name="laps"/> are the course's.</summary>
+    public static IReadOnlyList<RaceRow> Of(IReadOnlyList<Racer> standings, int zoneCount, int laps = 1)
     {
         ArgumentNullException.ThrowIfNull(standings);
         float? winner = standings.Count > 0 ? standings[0].BestTime : null;
@@ -32,10 +32,23 @@ public static class RaceRows
         {
             var r = standings[i];
             rows.Add(new RaceRow(r, StuntRace.Ordinal(i + 1), NameText(r), r.PlaneDisplay, BestText(r, zoneCount), GapText(r, winner),
-                string.Format(CultureInfo.InvariantCulture, "{0}/{1}", r.RunsFinished, r.RunsStarted)));
+                RunsText(r, laps)));
         }
 
         return rows;
+    }
+
+    /// <summary>The runs column's title, "Runs", or "Lap" over a lap race; each board cases it its own way.</summary>
+    public static string RunsTitle(int laps) => laps > 1 ? "Lap" : "Runs";
+
+    /// <summary>A board's runs column for one pilot: runs finished of runs started, or over a lap race
+    /// the lap flown of <paramref name="laps"/>, "2/3".</summary>
+    public static string RunsText(Racer racer, int laps)
+    {
+        ArgumentNullException.ThrowIfNull(racer);
+        return laps > 1
+            ? string.Format(CultureInfo.InvariantCulture, "{0}/{1}", Math.Min(racer.LapsDone + (racer.InRun && !racer.OnApproach ? 1 : 0), laps), laps)
+            : string.Format(CultureInfo.InvariantCulture, "{0}/{1}", racer.RunsFinished, racer.RunsStarted);
     }
 
     /// <summary>A board's name for one pilot: the callsign, marked when the pilot left the race.</summary>

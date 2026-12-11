@@ -1321,7 +1321,7 @@ internal static class CareerSuites
     [Suite("career-bounty-duel",
         "a --career-seed= duel (seed 284) and bounty (seed 598) on C3 (B15): each spawns its target Broadway Bomber's roster ace (B12), "
         + "the one a fresh career of the seed hunts, on the enemy team "
-        + "with its name, its nine stats from its four skills, its militia's paint and an objective marker. The duel seats no "
+        + "with its name, its nine stats from its four skills and an objective marker. The duel seats no "
         + "wingman, starts the ace 2 km ahead head-on at the captain's altitude with stock guns and empty pylons, keeps the "
         + "captain's rocket rack hung but empty, and the captain's down ends it unpaid with a spare aboard and no relaunch "
         + "offered. With every hidden item revealed, the duel's hit-rate bonus (B18) is on the HUD and its down meets none. The bounty's ace leads an escort on its route, and the ace down then a quit pays the primary. The career "
@@ -5310,10 +5310,11 @@ internal static class CareerSuites
             .WithSeatedAircraft(StockAirframes.Node(seats[0].Build.Airframe), seats[0].Build, fit);
     }
 
-    // The ace as B15 spawns it: on the enemy team, named, on its pilot's stats, marked, in its faction's or militia's paint.
+    // The ace as B15 spawns it: on the enemy team, named, on its pilot's stats, marked. Its paint follows the
+    // shipped liveries, so FactionPaint.Ace's unit tests own it on synthetic paint.
     private static FlightController? CheckAce(TestContext ctx, GameSession session, CareerDirector career)
     {
-        if (career.Mission.Ace is not { } ace || career.Opposition.Enemies.Where(e => e.Flight.Ace).SingleOrDefault() is not { Aircraft: { } plane } enemy)
+        if (career.Mission.Ace is not { } ace || career.Opposition.Enemies.Where(e => e.Flight.Ace).Select(e => e.Aircraft).SingleOrDefault() is not { } plane)
         {
             ctx.Check(false, $"the {career.Contract.Job} spawns its one ace ({career.Opposition.Enemies.Count(e => e.Flight.Ace)} flagged)");
             return null;
@@ -5321,18 +5322,10 @@ internal static class CareerSuites
 
         var skills = AiSkills.Load(ctx.Zrdr);
         var want = ace.Stats(CareerTunes.Default);
-
-        // A faction with its own paint dresses its ace in it, unless the faction keeps the ace's own (#489).
-        var factionPaint = Factions.Shipped.Of(enemy.Flight.Faction ?? career.Contract.TargetFaction)?.Paint;
-        string? pattern = factionPaint is { AceOwnPaint: false }
-            ? factionPaint.Pattern
-            : MilitiaPaint.PatternFor(MilitiaPaint.PatternByMilitia(ctx.Zrdr, ctx.Data.Messages), ace.Militia);
         ctx.Check(plane.Stats?.NodeName == ace.Node && plane.Stats.AiTitle == ace.Name && plane.Team == InstantActionRuntime.EnemyTeam && plane.ObjectiveTarget,
             $"the ace {plane.Stats?.AiTitle} ({ace.Name} wanted) on the readout flies {plane.Stats?.NodeName} ({ace.Node}) on team {plane.Team}, objective marker {plane.ObjectiveTarget}");
         ctx.Check(NetBotSkillSuites.ArmedOn(plane, want, skills),
             $"the ace is armed on its skills {string.Join("/", ace.Skills)}: dead-eye {plane.Pilot?.Gunner?.DeadEyeAngleDeg:0.00}, natural touch {plane.Pilot?.Machine?.NaturalTouch}");
-        ctx.Check(pattern == null ? plane.Presentation.Scheme == null : plane.Presentation.Scheme?.Pattern == pattern,
-            $"the ace wears {ace.Militia}'s paint ({plane.Presentation.Scheme?.Pattern ?? "shipped skins"}, {pattern ?? "shipped skins"} wanted)");
         PhotographAce(ctx, session, career, plane);
         return plane;
     }
