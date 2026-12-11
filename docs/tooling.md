@@ -128,7 +128,7 @@ killed at it, and one that never stops writing is killed at the ceiling.
 **A selection that matches nothing is a failure**: `-Suite`, `-Filter` and `-UnitFilter` each fail
 their stage naming the term, rather than reporting a green zero.
 
-**`-Quick` is the broad partial gate**: build, the quick unit tier (`--filter Tier=Quick`), the
+**`-Quick` is the broad partial gate**: build, the quick unit tier (`--filter "Tier=Quick&Tier!=Release"`), the
 quick engine tier (`--run-tests=tier:quick`), no goldens and no hitch. Membership of both tiers is
 checked in, as the `[Trait("Tier", "Quick")]` classes and `SuiteCatalog.QuickTier`. An explicit
 `-Suite`/`-Filter` unions with the engine tier and a `-UnitFilter` replaces the unit tier. Quick

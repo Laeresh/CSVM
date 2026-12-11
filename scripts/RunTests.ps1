@@ -146,7 +146,7 @@
     shards of this or a concurrent run open one port; at most 10 processes (docs/tooling.md).
 
 .PARAMETER Quick
-    The broad partial confidence gate: build, the quick unit tier (Tier=Quick), the quick engine
+    The broad partial confidence gate: build, the quick unit tier (Tier=Quick&Tier!=Release), the quick engine
     tier (--run-tests=tier:quick), and nothing else. Goldens and hitch are skipped and every
     omitted surface is named in the summary's "not checked:" lines. Membership of both tiers is
     checked in -- SuiteCatalog.QuickTier and the [Trait("Tier", "Quick")] classes -- and chosen by
@@ -349,7 +349,8 @@ if ($Quick) {
 }
 $EngineSelector = ($SelectorTerms -join ",")
 if ($Quick -and -not $UnitFilter) {
-    $UnitFilter = "Tier=Quick"
+    # A class's Quick trait reaches its release sweeps too (xUnit merges class and method traits).
+    $UnitFilter = "Tier=Quick&Tier!=Release"
 }
 $SkipGoldensNow = ($SkipGoldens -or $Quick)
 # Perf/hitch only: "original" appends nothing, so the default arg lists are byte-identical
