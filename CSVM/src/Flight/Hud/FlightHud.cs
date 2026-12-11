@@ -381,6 +381,7 @@ public sealed class FlightHud
         return ControlLine.Compose(binding.Control.Kind == ControlKind.Mouse ? click : press, binding);
     }
 
+
     /// <summary>The leave prompt for a seat holding the auto-land <paramref name="bindings"/>, worded and
     /// filled as <see cref="ComposeRespawnPrompt"/> is.</summary>
     public static ControlLine ComposeLeavePrompt(IReadOnlyList<Binding> bindings, bool readsKeyboard,
