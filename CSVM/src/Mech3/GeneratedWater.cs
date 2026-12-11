@@ -15,11 +15,15 @@ namespace CSVM.Mech3;
 /// </summary>
 public sealed partial class GeneratedWater : Node3D
 {
+    /// <summary>The name of a cell's copy past the map edge (<see cref="Copy"/>).</summary>
+    public const string CopyName = "water";
+
     /// <summary>The pictures under data/generated_ground (water_textures.py writes them).</summary>
     internal const string NormalTexture = "water_normal", FoamTexture = "water_foam";
 
-    /// <summary>The name of a cell's copy past the map edge (<see cref="Copy"/>).</summary>
-    public const string CopyName = "water";
+    /// <summary>Metres the drawn water stands over its line's carved bed. The 64 m ground mesh cannot climb to the water at
+    /// its edge, so the bed is carved flat past it. Water at the line's level would hang over that floor.</summary>
+    internal const float Lip = 0.3f;
 
     // Seconds the flowing pattern takes to pass one repeat, each a whole share of csky_time's hour so its wrap lands on an
     // identical frame. Across, metres a repeat. At a pool's speed the two layers' repeats are about square.
@@ -27,10 +31,6 @@ public sealed partial class GeneratedWater : Node3D
 
     // The water's metres along a line between its points (GeneratedLines' step).
     private const float Step = 16f;
-
-    /// <summary>Metres the drawn water stands over its line's carved bed. The 64 m ground mesh cannot climb to the water at
-    /// its edge, so the bed is carved flat past it. Water at the line's level would hang over that floor.</summary>
-    internal const float Lip = 0.3f;
 
     // Ribbon columns across a river and a creek.
     private const int RiverColumns = 16, CreekColumns = 4;
