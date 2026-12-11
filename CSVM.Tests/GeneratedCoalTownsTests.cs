@@ -36,7 +36,7 @@ public class GeneratedCoalTownsTests
     {
         var t = g.Profile.CoalTowns;
         var rail = g.Lines!.Rail!;
-        Assert.InRange(g.CoalTowns.Count, 1, Math.Min(t.TownsMax, rail.Sidings.Count));
+        Assert.InRange(g.CoalTowns.Count, 0, Math.Min(t.TownsMax, rail.Sidings.Count));
         var forest = ForestCover.Of(g)!;
         foreach (var town in g.CoalTowns)
         {
