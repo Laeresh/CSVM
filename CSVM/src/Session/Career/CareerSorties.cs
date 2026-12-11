@@ -47,7 +47,7 @@ public static class CareerSorties
     private const string ScenarioGuestRefusal = "a scenario guest flies a spare";
 
     // Each world's model per prefab, one whose copy gets its own damage pool and death sequence; a
-    // gun's copy also adopts its AA emplacement. The career-worlds suite checks each. A supply dump stands
+    // gun's copy also adopts its AA emplacement. The career-worlds suites check each. A supply dump stands
     // our own models (SupplyDump, #464). Its entry names the worlds that offer strikes, and the copy placed
     // where our files are missing. C1B, C1C and C2B ship no such model. C2 and C5 ship no such gun, so our own
     // battery stands there (FlakBattery).

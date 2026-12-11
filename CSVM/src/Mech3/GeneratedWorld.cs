@@ -236,15 +236,15 @@ public static class GeneratedWorld
         return added;
     }
 
-    /// <summary>Swaps <paramref name="gamez"/>'s ground for the biome <paramref name="tiles"/> are laid with, as they
-    /// solve for <paramref name="seed"/> around <paramref name="pins"/>, in place, with a sea
-    /// along -z when <paramref name="coast"/>. A tile object or paint naming another chapter reads that chapter's world
-    /// through <paramref name="chapters"/>, once, and lets it go. A <paramref name="saved"/> grid is laid as <see cref="Solve"/> rules.
-    /// <paramref name="debugModels"/> stands a row of generated models at the first pad, for <c>--debug-models</c>. Only
-    /// <paramref name="placed"/> chapter objects are built (<see cref="DropChapterObjects"/>). ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
+    /// <summary>Swaps <paramref name="gamez"/>'s ground for the biome <paramref name="tiles"/> are laid with, as they solve for <paramref name="seed"/>
+    /// around <paramref name="pins"/>, in place, with a sea along -z when <paramref name="coast"/>. A tile object or paint naming another chapter reads
+    /// that chapter's world through <paramref name="chapters"/>, once, and lets it go. A <paramref name="saved"/> grid is laid as <see cref="Solve"/> rules,
+    /// and a <paramref name="solved"/> one of these arguments as given. The <paramref name="debugModels"/> stand in a row at the first pad,
+    /// for <c>--debug-models</c>. Only <paramref name="placed"/> chapter objects are built (<see cref="DropChapterObjects"/>).
+    /// ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
     public static GameZ? Apply(GameZ? gamez, int seed, SeamTiles? tiles, IReadOnlyList<TileSolver.Pin>? pins = null, bool coast = false,
         Func<string, GameZ?>? chapters = null, SavedGrid? saved = null, IReadOnlyList<string>? debugModels = null,
-        IEnumerable<string>? placed = null)
+        IEnumerable<string>? placed = null, Grid? solved = null)
     {
         if (gamez?.FindByName("world1") is not { Kind: "World", HasArea: true } world
             || world.PartitionCellNodes is not { } oldCells)
@@ -275,7 +275,7 @@ public static class GeneratedWorld
             Log.Error("world", $"generated world: {profile.Chapter} has no sea material, the sea draws as sand");
         }
         var (waterMetres, waterTint) = WaterLook(gamez, water);
-        var terrain = Solve(tiles, seed, pins, coast, saved)!;
+        var terrain = solved ?? Solve(tiles, seed, pins, coast, saved)!;
         var donors = new Donors(gamez, chapters, profile.Chapter);
         // A material per paint texture the placed tiles lay, from a chapter this install holds.
         var paints = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);

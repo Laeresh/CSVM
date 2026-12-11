@@ -115,7 +115,7 @@ public sealed class ClearGroundTests
         Assert.True(beside.DistanceTo(new Vector2(0f, 40f)) >= GroundPlacer.Footprint(dump.Prefab, Tunes) + ClearGround.CrateReach);
     }
 
-    // career-worlds' C1 dump was drawn on gantry_tracks2 laid over terpat03. career-crate-hook's C3 dump was drawn on
+    // career-worlds-c1-c1b's C1 dump was drawn on gantry_tracks2 laid over terpat03. career-crate-hook's C3 dump was drawn on
     // shore2 under the wtr00000 sheet. The probe reads both as plain ground.
     [ExtractedDataTheory]
     [InlineData("C1", -5242f, -6157f, -5222f, -6157f)]

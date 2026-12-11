@@ -42,6 +42,11 @@ internal static class GeneratedModelSuites
         var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true };
         ctx.Host.AddChild(stage);
         ctx.Host.AddChild(runtime);
+        // The standing range is measured from the current camera; one left by an earlier suite in the shard can stand anywhere.
+        var before = ctx.Host.GetViewport()?.GetCamera3D();
+        var eye = new Camera3D { Name = "generated_models_eye" };
+        stage.AddChild(eye);
+        eye.MakeCurrent();
         try
         {
             var scene = new SceneBuilder(gamez, textures, generateCollision: true);
@@ -88,6 +93,8 @@ internal static class GeneratedModelSuites
             runtime.Free();
             stage.Free();
             textures.Dispose();
+            if (GodotObject.IsInstanceValid(before))
+                before!.MakeCurrent();
         }
 
         Bound(ctx);

@@ -10,7 +10,7 @@ namespace CSVM.Session.Career;
 
 /// <summary>
 /// Which ground candidates stand on land, per chapter, as measured in the built world by the
-/// <c>career-land-sites</c> suite and committed in <c>CSVM/data/career_land_sites.json</c>. The
+/// <c>career-worlds</c> suites and committed in <c>CSVM/data/career_land_sites.json</c>. The
 /// generator reads it before the world exists, so a strike never aims at the sea and the briefing
 /// matches what flies. A chapter the file does not list keeps every candidate, and the placer
 /// drops what the world refuses. The same suites measure which land candidates hold a rescue's pickup run

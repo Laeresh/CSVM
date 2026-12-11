@@ -85,29 +85,10 @@ public class ParallelRidgesTests
     [Fact]
     public void TheLinesAgreeWithTheGround() => AssertLines(One.Value);
 
-    /// <summary>The same checks over many seeds.</summary>
-    [Fact]
-    [Trait("Tier", "Release")]
-    public void TheFieldHoldsOverManySeeds()
-    {
-        for (int seed = 2; seed <= 12; seed++)
-        {
-            var g = Solve(seed);
-            AssertParallel(g);
-            AssertFloors(g);
-            AssertAsymmetric(g);
-            AssertLines(g);
-        }
-    }
-
     internal static GeneratedWorld.Grid Solve(int seed) =>
         GeneratedWorld.Solve(SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "appalachia.json")), Profile), seed)!;
 
-    private static float Across(ParallelRidges f, GeneratedWorld.Grid g, Vector3 p) => new Vector2(p.X - g.Centre.X, p.Z - g.Centre.Y).Dot(f.Across);
-
-    private static float AlongOf(ParallelRidges f, GeneratedWorld.Grid g, Vector3 p) => new Vector2(p.X - g.Centre.X, p.Z - g.Centre.Y).Dot(f.Along);
-
-    private static void AssertParallel(GeneratedWorld.Grid g)
+    internal static void AssertParallel(GeneratedWorld.Grid g)
     {
         var f = g.ParallelRidges!;
         var t = Profile.ParallelRidges;
@@ -124,7 +105,7 @@ public class ParallelRidgesTests
     }
 
     // Each floor between two full ridges, sampled across the strike every 16 m at the valley line's points.
-    private static void AssertFloors(GeneratedWorld.Grid g)
+    internal static void AssertFloors(GeneratedWorld.Grid g)
     {
         var f = g.ParallelRidges!;
         var t = Profile.ParallelRidges;
@@ -182,7 +163,7 @@ public class ParallelRidgesTests
     }
 
     // From a crest point each way across the strike to the floor: the steep side is the shorter run, on the same side for all.
-    private static void AssertAsymmetric(GeneratedWorld.Grid g)
+    internal static void AssertAsymmetric(GeneratedWorld.Grid g)
     {
         var f = g.ParallelRidges!;
         var t = Profile.ParallelRidges;
@@ -229,12 +210,7 @@ public class ParallelRidgesTests
         Assert.InRange(median, t.SteepShare - 0.08f, t.SteepShare + 0.08f);
     }
 
-    // A held box reaches its hold metres past a large pad's set piece, up to three cells across.
-    private static bool NearPad(GeneratedWorld.Grid g, Vector3 p) =>
-        g.Pads.Any(pad => new Vector2(pad.Position.X - p.X, pad.Position.Z - p.Z).Length() < pad.Radius + 2800f)
-        || g.Pinned.Any(box => box.Grow(1000f).HasPoint(new Vector2(p.X, p.Z)));
-
-    private static void AssertLines(GeneratedWorld.Grid g)
+    internal static void AssertLines(GeneratedWorld.Grid g)
     {
         var f = g.ParallelRidges!;
         var t = Profile.ParallelRidges;
@@ -311,6 +287,15 @@ public class ParallelRidgesTests
             Assert.True(MathF.Abs(drop - v.Fall) <= Math.Max(0.05f * v.Fall, 1e-5f), $"valley {v.Below} falls {drop:F5}, not {v.Fall:F5}");
         }
     }
+
+    private static float Across(ParallelRidges f, GeneratedWorld.Grid g, Vector3 p) => new Vector2(p.X - g.Centre.X, p.Z - g.Centre.Y).Dot(f.Across);
+
+    private static float AlongOf(ParallelRidges f, GeneratedWorld.Grid g, Vector3 p) => new Vector2(p.X - g.Centre.X, p.Z - g.Centre.Y).Dot(f.Along);
+
+    // A held box reaches its hold metres past a large pad's set piece, up to three cells across.
+    private static bool NearPad(GeneratedWorld.Grid g, Vector3 p) =>
+        g.Pads.Any(pad => new Vector2(pad.Position.X - p.X, pad.Position.Z - p.Z).Length() < pad.Radius + 2800f)
+        || g.Pinned.Any(box => box.Grow(1000f).HasPoint(new Vector2(p.X, p.Z)));
 }
 
 /// <summary>The gaps the ridge field cuts where a ridge meets a held box. Seed 8's large pad needs one.</summary>
@@ -328,15 +313,7 @@ public class ParallelRidgeGapsTests
         AssertGapped(Eight.Value);
     }
 
-    /// <summary>The same on the other seeds whose large pad sat on a ridge, which the steering and bends cleared.</summary>
-    [Theory]
-    [Trait("Tier", "Release")]
-    [InlineData(4)]
-    [InlineData(5)]
-    [InlineData(6)]
-    public void HeldBoxesSitInGaps(int seed) => AssertGapped(ParallelRidgesTests.Solve(seed));
-
-    private static void AssertGapped(GeneratedWorld.Grid g)
+    internal static void AssertGapped(GeneratedWorld.Grid g)
     {
         var f = g.ParallelRidges!;
         var t = ParallelRidgesTests.Profile.ParallelRidges;

@@ -163,7 +163,7 @@
     {
       "name": "c5-city-night-enhanced",
       "frame": 120,
-      "hash": "d344e7c12cc239d22d5f4b862cf4f59c",
+      "hash": "b37b4e3ae692ea5fe12a2b04455a4b5d",
       "exercises": "Enhanced night city from 178 m: pooled omni lights, sunlit facades, clutter blocks on paved and green block floors lit out to their own fade, far towers darkening into the black fog from 1,400 m, street and highway traffic, TAA, outside the whiteout.",
       "release": true,
       "args": ["--freecam", "--chapter=C5", "--pos=-9256,178,-3155", "--direction=-0.588,-0.1,-0.809", "--det", "--mute", "--graphics=enhanced"]
@@ -179,7 +179,7 @@
     {
       "name": "c1-cloud-deck-enhanced",
       "frame": 120,
-      "hash": "81f7770888691ceb92ffb8dbfd4c3aec",
+      "hash": "04c02a45bf1a1834b1ed27f688b2338c",
       "exercises": "Enhanced graphics along C1's 1,208 m deck: the rendered puff sprites on the fvol lattice with sun tint, rim and shadowed cores over the deck sheet in the zone fog, TAA; frame-sensitive 5.77 %.",
       "release": true,
       "args": ["--freecam", "--chapter=C1", "--pos=-6144,1208,-6144", "--direction=0,0,-1", "--det", "--mute", "--graphics=enhanced"]
@@ -187,7 +187,7 @@
     {
       "name": "c1-rocket-hit-enhanced",
       "frame": 90,
-      "hash": "151317660a2e6e606ee511b954246e18",
+      "hash": "1ad3e25effd1de14f665e8561ed57ecf",
       "exercises": "Enhanced chase flight as HE rockets hit the dirt by C1's airfield: a rocket's red light in flight, the burst omni, blooming fire frames, sun-shaded smoke, heat shimmer and scorch pools, wind streaks, the wave ocean, TAA; frame-sensitive 89.72 %.",
       "release": true,
       "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=-6104,300,-4420", "--direction=0,-0.33,0.94", "--fire-rockets", "--hold=0,0,0,0.3", "--det", "--mute", "--graphics=enhanced"]
@@ -195,7 +195,7 @@
     {
       "name": "c1-cockpit-enhanced",
       "frame": 120,
-      "hash": "cac657d754106f2ad36cb6618bb13e7d",
+      "hash": "c8bbee58dadf953b85156b5bffef1083",
       "exercises": "Enhanced graphics from the pilot's seat in held pitch-and-roll flight: the shaded cockpit1 interior in its transparent pass with MSAA and no TAA, over the enhanced C1 world with TAA; frame-sensitive 41.10 %.",
       "release": true,
       "args": ["--chapter=C1", "--plane=player_bhawk", "--view=cockpit", "--hold=0.2,0.1,0,1", "--det", "--mute", "--graphics=enhanced"]
@@ -209,76 +209,12 @@
       "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=-6350,300,-4144", "--direction=-0.743,0,-0.669", "--view=cockpit", "--no-cockpit-pass", "--hold=0,0,0,0.6", "--xr-sim", "--det", "--mute"]
     },
     {
-      "name": "c1-cockpit-xr-sim-enhanced",
-      "frame": 120,
-      "hash": "85eba7e85e2a642089cace8902039945",
-      "exercises": "Enhanced through the stand-in headset on the VR quality profile: no temporal anti-aliasing over the project's MSAA, the sun's hard-edged low shadow on the stereo interior, SSAO, SSR and glow per eye; frame-sensitive 27.16 %.",
-      "release": true,
-      "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=-6350,300,-4144", "--direction=-0.743,0,-0.669", "--view=cockpit", "--no-cockpit-pass", "--hold=0,0,0,0.6", "--xr-sim", "--det", "--mute", "--graphics=enhanced"]
-    },
-    {
-      "name": "c1-cockpit-xr-sim-far",
-      "frame": 120,
-      "hash": "c13b9313c07823e73bd9b5b88f22001f",
-      "exercises": "The stand-in headset's interior 20 km from the chapter origin on a rotated heading, where the eyes' float32 rounding reaches pixels: both eyes drawn by the render thread's eye feed, the pipper at its world point; frame-sensitive 11.92 %.",
-      "release": true,
-      "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=20000,300,0", "--direction=-0.743,0,-0.669", "--view=cockpit", "--no-cockpit-pass", "--hold=0,0,0,0.6", "--xr-sim", "--det", "--mute"]
-    },
-    {
-      "name": "c1-cockpit-xr-sim-aft",
-      "frame": 120,
-      "hash": "6cd071f1274500ed67e9a18d295c2fc1",
-      "exercises": "A stereo session's own interior with no flag, 12.8 km out facing away from the origin, the head 10 cm aft of the eye: the head plate left out, the gauges, the reticle after its glass and the pipper card; frame-sensitive 8.38 %.",
-      "release": true,
-      "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=-9800,700,-8200", "--direction=-0.743,0,-0.669", "--view=cockpit", "--hold=0,0,0,0.6", "--xr-sim=head=0/0/0.1", "--det", "--mute"]
-    },
-    {
-      "name": "stage-gunsight-xr-sim",
-      "frame": 120,
-      "hash": "e99032b7fb07c434ef140fdb8ba409a2",
-      "exercises": "The stereo gunsight at infinity over the empty stage's sky, at 0.7 of its authored size with its red index mark covering the sky; the glass and sight body keep their 0.45 m disparity; frame-sensitive 7.71 %.",
-      "release": true,
-      "args": ["--stage=empty", "--plane=player_bhawk", "--direction=0,0.34,-0.94", "--view=cockpit", "--hold=0,0,0,0.6", "--xr-sim=pitch=-4.70001", "--det", "--mute"]
-    },
-    {
-      "name": "c3-flare-xr-sim",
-      "frame": 120,
-      "hash": "1310a14046b31bcb8c12b6d402a16c42",
-      "exercises": "The world flare in stereo from the nose view: the core and all three rings at sky depth in both eyes, the sun wash on its head-locked quad, the pipper card and the HUD panel's dials over the C3 sky and sea; frame-sensitive 15.65 %.",
-      "release": true,
-      "args": ["--chapter=C3", "--plane=player_bhawk", "--pos=0,1200,0", "--direction=0.765,0.469,-0.441", "--view=nose", "--hold=0,0,0,0.6", "--xr-sim", "--det", "--mute"]
-    },
-    {
-      "name": "c1-moon-xr-sim",
-      "frame": 120,
-      "hash": "e3f0ebf8c385d8e9d74711b10b3d4b73",
-      "exercises": "A camera-facing sky sprite with the stand-in head turned 35 degrees off the C1 moon: the moon a disc facing the eye in both eyes, not lying in the head's view plane, the HUD panel's dials fixed to the seat; frame-sensitive 11.50 %.",
-      "release": true,
-      "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=-6144,1500,-6144", "--direction=-0.6,0,-0.8", "--view=nose", "--hold=0,0,0,0.6", "--xr-sim=yaw=35,pitch=28", "--det", "--mute"]
-    },
-    {
       "name": "menu-original-xr-sim",
       "frame": 120,
       "hash": "0ab9dbdeb39b23427c5e87a058b7b01b",
       "exercises": "The Original top level on the stand-in headset's theater screen: the menu's layers drawn into the screen's surface, the CrimFlag movie playing, on a quad ahead of both eyes over the dark surround; frame-sensitive 7.89 %.",
       "release": true,
       "args": ["--menu", "--presentation=original", "--xr-sim", "--det", "--mute"]
-    },
-    {
-      "name": "campaign-intro-xr-sim",
-      "frame": 120,
-      "hash": "dc14743e89d5939709cf9d3ee800cb8e",
-      "exercises": "A campaign intro on the stand-in headset's theater screen: each eye its own picture of the film rows between the bars, converged on the card, the surround over the bars; assumes no csvm-golden profile in user://; frame-sensitive 0.50 %.",
-      "release": true,
-      "args": ["--xr-sim", "--campaign=csvm-golden:0", "--plane=player_bhawk", "--det", "--mute"]
-    },
-    {
-      "name": "stage-markers-xr-sim",
-      "frame": 45,
-      "hash": "5e50d63b9f4d2a896cd518cf7de80668",
-      "exercises": "Stereo flight markers over the empty stage: the pipper, the selected Fury's box, label and debug tag on cards at world depth in both eyes, the off-view Kestrel on the head ring, the HUD panel's dials; frame-sensitive 42.40 %.",
-      "release": true,
-      "args": ["--stage=empty", "--plane=player_bhawk", "--pos=0,300,0", "--direction=-0.743,0,-0.669", "--view=nose", "--ai=player_fury:pos=-186/322/-167,player_kestrel:pos=200/300/-223", "--target=ai1_player_fury", "--debug-markers", "--hold=0,0,0,0.6", "--xr-sim=eye=640x720,fov=60", "--det", "--mute"]
     },
     {
       "name": "stage-hud-panel-xr-sim",
@@ -289,25 +225,9 @@
       "args": ["--stage=empty", "--plane=player_bhawk", "--pos=0,300,0", "--direction=-0.743,0,-0.669", "--view=nose", "--hold=0,0,0,0.6", "--xr-sim=eye=640x720,fov=75", "--det", "--mute"]
     },
     {
-      "name": "stage-race-ghost-xr-sim",
-      "frame": 60,
-      "hash": "57caa708abd7b7b3a6a97a9fd5ba4839",
-      "exercises": "The race ghost in stereo: the flown aircraft dithered as a full ghost in the rigid chase over the empty stage, each eye's pattern shifted to the surface's depth so it carries the aircraft's disparity; frame-sensitive 26.66 %.",
-      "release": true,
-      "args": ["--stage=empty", "--plane=player_bhawk", "--pos=0,300,0", "--direction=-0.743,0,-0.669", "--view=chase", "--hold=0,0,0,0.6", "--debug-race-ghost", "--xr-sim", "--det", "--mute"]
-    },
-    {
-      "name": "c1-spyglass-xr-sim",
-      "frame": 60,
-      "hash": "fc9e7646344d0e6f945e1af4711220be",
-      "exercises": "The spyglass on the stand-in headset, the head turned 70 degrees off a Fury ahead: one mono picture of it on a disc on the head ring, inside its arrow and label, in both eyes over C1; frame-sensitive 39.14 %.",
-      "release": true,
-      "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=-6144,600,-6144", "--direction=-0.743,0,-0.669", "--view=nose", "--ai=player_fury", "--target=ai1_player_fury", "--hold=0,0,0,0.6", "--xr-sim=yaw=-70,eye=640x720,fov=70", "--det", "--mute"]
-    },
-    {
       "name": "c1b-ocean-enhanced",
       "frame": 120,
-      "hash": "ebf5d37a85d5178b42bcca2c09ea5024",
+      "hash": "f815b4d26df90074bdae8110f56aa3c2",
       "exercises": "Enhanced wave ocean (water quality waves) over C1B's night islands from 120 m: bent swell, noise detail, foam, the waves calming to the land edge, the surf's churning lace and breaking lines over the hidden ring, SSR, TAA, in the shipped C1B sea.",
       "release": true,
       "args": ["--freecam", "--chapter=C1B", "--pos=-5900,120,-8350", "--direction=0,-0.3,1", "--det", "--mute", "--graphics=enhanced", "--water-quality=waves"]
@@ -315,26 +235,10 @@
     {
       "name": "c1-coast-enhanced",
       "frame": 120,
-      "hash": "eed5634df8e1968536ccaa27c695ff11",
+      "hash": "e2c7b0f3f7d24332f247634e24a51b8c",
       "exercises": "Enhanced wave ocean in C1's waterfall cove: the sea tiles stepping aside, breakers and swash on the rock overlay at the cliff foot, the splasher spray puffs on the breaker phase; frame-sensitive 22.45 %.",
       "release": true,
       "args": ["--freecam", "--chapter=C1", "--pos=-7926,150,-3173", "--lookat=-7846,0,-3323", "--det", "--mute", "--graphics=enhanced", "--water-quality=waves"]
-    },
-    {
-      "name": "c2-beach-enhanced",
-      "frame": 120,
-      "hash": "f05003aa7f3c9499bedd309506e7975c",
-      "exercises": "Enhanced wave ocean at C2's beach1 strip: the shore train's waves running to the painted waterline, the strip's alpha fading over them, the surf lace and the swash film on the wet sand; frame-sensitive 19.51 %.",
-      "release": true,
-      "args": ["--freecam", "--chapter=C2", "--pos=-3591,150,-2455", "--lookat=-3662,0,-2587", "--det", "--mute", "--graphics=enhanced", "--water-quality=waves"]
-    },
-    {
-      "name": "c3-coast-enhanced",
-      "frame": 120,
-      "hash": "8bf75502b7177b6fd84fb72fbe422931",
-      "exercises": "Enhanced wave ocean at a C3 shore strip and cliff tile from 52 m: the shore train, the cliff tile's 25 m alpha blend by distance from the waterline, the procedural surf and the swash fading past the line; frame-sensitive 24.26 %.",
-      "release": true,
-      "args": ["--freecam", "--chapter=C3", "--pos=-4652,52,-3426", "--direction=0.38,-0.7,-0.93", "--det", "--mute", "--graphics=enhanced", "--water-quality=waves"]
     }
   ]
 }

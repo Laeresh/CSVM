@@ -95,12 +95,6 @@ public class GeneratedCampsTests
         Assert.All(g.Camps.Where(c => c.Strip == null), c => Assert.True(c.Plots.Count > 2, $"the lumber camp at ({c.Origin.X:0},{c.Origin.Y:0}) keeps its unjoined track"));
     }
 
-    /// <summary>Every coal town on seed 12 has a road joining the lane network in a flared T, one running on between its
-    /// house rows.</summary>
-    [Fact]
-    [Trait("Tier", "Release")]
-    public void SeedTwelveLinksEveryTown() => TownRoads(ParallelRidgesTests.Solve(12), _out);
-
     /// <summary>The desert, the islands and the Plains lay none.</summary>
     [Fact]
     public void OtherBiomesLayNone()
@@ -110,32 +104,10 @@ public class GeneratedCampsTests
         Assert.Empty(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!.Camps);
     }
 
-    /// <summary>Seeds 1 to 40 hold the rules, sampled more coarsely, each with its hideouts in the profile's range. A second
-    /// solve of two of them lays the same camps.</summary>
-    [Fact]
-    [Trait("Tier", "Release")]
-    public void CampsHoldOverSeeds()
-    {
-        var counts = new List<string>();
-        foreach (int seed in Enumerable.Range(1, 40))
-        {
-            var g = ParallelRidgesTests.Solve(seed);
-            Check(g, _out, 8f);
-            counts.Add($"{g.Camps.Count(c => c.Kind == GeneratedCamps.Hideout)}/{g.Camps.Count(c => c.Kind == GeneratedCamps.Lumber)} of {g.CutOvers?.Count ?? 0}");
-            if (seed <= 2)
-            {
-                var again = ParallelRidgesTests.Solve(seed);
-                Assert.Equal(g.Camps.SelectMany(c => c.Models), again.Camps.SelectMany(c => c.Models));
-                Assert.Equal(g.Camps.SelectMany(c => c.Plots).SelectMany(p => p.Corners), again.Camps.SelectMany(c => c.Plots).SelectMany(p => p.Corners));
-            }
-        }
-        _out.WriteLine($"hideouts/camps per seed: {string.Join(", ", counts)}");
-    }
-
     // Each coal town's road: its mouth widens onto another block's lane or a camp's road, and none stands on a building. At
     // least one runs in a street. Each road piece over the rail's bed runs square to the rail, off a siding, on ground at
     // the formation's level. Returns the crossings.
-    private static int TownRoads(GeneratedWorld.Grid g, ITestOutputHelper output)
+    internal static int TownRoads(GeneratedWorld.Grid g, ITestOutputHelper output)
     {
         var rail = g.Lines!.Rail!;
         float w = 0.5f * g.Profile.Roads.Width;
@@ -195,7 +167,7 @@ public class GeneratedCampsTests
         return crossings;
     }
 
-    private static void Check(GeneratedWorld.Grid g, ITestOutputHelper output, float step)
+    internal static void Check(GeneratedWorld.Grid g, ITestOutputHelper output, float step)
     {
         var t = g.Profile.Camps;
         var lines = g.Lines!;

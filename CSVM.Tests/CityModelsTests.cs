@@ -40,8 +40,7 @@ public sealed class CityModelsTests
     }
 
     /// <summary>The look rolls single windows and whole floors on the shader clock, never Godot's TIME, so a fixed
-    /// step pins its frame. Its text is the same at every call, and the <c>city-buildings</c> suite checks that both
-    /// materials carry it.</summary>
+    /// step pins its frame. Its text is the same at every call.</summary>
     [Fact]
     public void TheLookRollsWindowsAndFloorsOnTheShaderClock()
     {
