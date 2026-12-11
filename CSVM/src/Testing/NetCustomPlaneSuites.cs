@@ -34,13 +34,15 @@ internal static class NetCustomPlaneSuites
         + "its own place and the host's outlaw list refuses the guest's second seat's alone. Once "
         + "admitted, both machines build all four planes alike, the host's off its launch builds. Under "
         + "Allow Custom Decals each machine paints the other's own 256x256 decal picture, and hiding "
-        + "others' decals leaves a remote seat's off")]
+        + "others' decals leaves a remote seat's off. A wide folder picture keeps its shape, centred on a "
+        + "transparent square")]
     internal static void CustomPlanesCross(TestContext ctx)
     {
         var spec = NetCombatSuites.MatchSpec(ctx, out _);
         var ambient = NetCombatSuites.Ambient.Save();
         try
         {
+            FolderFit(ctx);
             Gates(ctx);
             Flight(ctx, spec);
             SecondSeat(ctx, spec);
@@ -133,6 +135,17 @@ internal static class NetCustomPlaneSuites
     }
 
     // The rules alone, over two doors: each option refuses what the original's Ready check refuses.
+    private static void FolderFit(TestContext ctx)
+    {
+        var wide = Godot.Image.CreateEmpty(512, 128, false, Godot.Image.Format.Rgba8);
+        wide.Fill(new Godot.Color(1f, 0f, 0f));
+        byte[] fit = CSVM.UI.Hangar.DecalFolder.Fit(wide);
+        int At(int x, int y) => fit[(((y * Mech3.DecalPixels.Side) + x) * 4) + 3];
+        ctx.Check(fit.Length == Mech3.DecalPixels.Side * Mech3.DecalPixels.Side * 4 && At(128, 128) == 255 && At(0, 128) == 255 && At(255, 128) == 255
+                && At(128, 0) == 0 && At(128, 80) == 0 && At(128, 176) == 0 && At(128, 255) == 0,
+            $"[folder] a 512x128 picture fills the 256 width and a centred 64-row band, the rest transparent (alpha {At(128, 128)}, {At(0, 128)}, {At(128, 80)}, {At(128, 176)})");
+    }
+
     private static void Gates(TestContext ctx)
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(4201));
