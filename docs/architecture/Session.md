@@ -59,13 +59,15 @@ and the `MinFallbackGainM` fallback: [aiPilot](../org/aiPilot.md) "The co-op sta
 The anchor is `SpawnPicker`'s (`PLAYER_INIT`, the Instant Action lists, `--pos`), heading its
 look-at pair, so `--direction` survives. Terrain is injected (`GameSession.GroundSampler()`); slot
 spacing and ground clearance are TUNE values. Multiplayer campaign sessions alone use it; a stunt
-race starts every pilot on one point (`SharedSpawnStarts`), solo and Dogfight keep their own paths.
+race respawns every pilot on one point (`SharedSpawnStarts`), solo and Dogfight keep their own paths.
 
 ## src/Session/Roster/SharedSpawnStarts.cs
-A time-attack race's `IFlightStarts`: every pilot on the one spawn player 1 takes, position,
-heading, throttle and speed alike, so every run starts in the same state. The spawn itself is
-`SpawnPicker`'s, so the mission list, `PLAYER_INIT` and `--pos` hold. Safe only because racers do
-not collide. `GameSession` builds it for a race outside `--det`, which keeps the plain walk.
+A race's `IFlightStarts`: every pilot respawns on the one spawn player 1 takes, position,
+heading, throttle and speed alike. Each start also carries its seat's `StartCircle` place
+(`FlightStart.Opening`), where the window's opening count leaves it, apart from the field. The
+spawn itself is `SpawnPicker`'s, so the mission list, `PLAYER_INIT` and `--pos` hold. Sharing the
+respawn point is safe only because racers do not collide. `GameSession` builds it for a race
+outside `--det`, which keeps the plain walk, with its ground sampler for the circle's clearance.
 
 ## src/Session/InstantAction/InstantActionDirector.cs
 The engine side of one Instant Action mission, behind `GameSession`'s one nullable `_iaDirector`

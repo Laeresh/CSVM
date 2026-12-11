@@ -860,12 +860,21 @@ null where a mission authors none), `Update` requires both polygon-plane crossin
 apart from its logging. `ForCourse` builds the strict-order run over a `Course` (null for an empty sequence): one zone per sequence entry (`Gate n`), so every consumer above reads it unchanged, `Update` tests only entry `CompletedCount` through its `CourseAperture` at `GateMotion(pool index, SimSeconds())` (identity until wired; `SimSeconds` is `GameClock.Time`), the clock starts on the first entry, `CollectTargets` offers the next entry alone, each entry's `Route` is a line through its gate's opening the way it is flown (`EntryLeadInM` before, `EntryRunOutM` past, both remake-only, following `GateMotion` at `SimSeconds()`) for a race bot to ride, which `FitLines` lays clear of the world for that bot's own airframe, turned, tilted or knife-edge, `ReturnPose` is the last gate's centre on that line, and `AddPenalty` adds to a running clock with `PenaltyCount`. Each course step also tests every gate's `CourseElements` touch volumes, at the same motion, against a sphere of the `planeRadius` `Update` is passed (`FlightController` passes `AircraftBody.BoundRadius`): a per-gate bounding-sphere reject, then each element, debounced per element by an inside flag, so a touch counts on entering and again only after leaving. A touch calls `AddPenalty(TouchPenaltySeconds)` and raises `ElementTouched` with a `CourseTouch`, also before the first entry and on the finishing step, where no time is added. A finished run tests nothing; a Danger Zone run never tests touches. `PlanePosition` is where the last step had the plane, which `CourseVisuals`' wrong-side cross reads.
 Read `TargetSelection` for how a pilot picks a zone, `StuntRunHud` for the rest of what a run draws, and `StuntScoreboard` for what it scores. Coverage of the course run: `CSVM.Tests/CourseRunTests.cs`.
 
+## src/Flight/Modes/StartCircle.cs
+A race's flying start (#606), engine-free and remake-only. `Places` puts each seat on a level
+circle of `RadiusM`, tangent to the course start with its centre to the left: seat 0 on the start
+itself, the others evenly spaced behind it, so the field is apart at GO. Ground sampled round the
+circle lifts it whole to `ClearanceM`. `SharedSpawnStarts` hands each seat its place as
+`FlightStart.Opening`, and `FlightController.BeginStartCount(onCircle: true)` walks to it on a race
+window's opening count only; every respawn still comes back to the course start.
+Coverage: `CSVM.Tests/StartCircleTests.cs`.
+
 ## src/Flight/Modes/StartCount.cs
 A run's start count, engine-free and one per seat: `Begin` takes the figures (`Rerun` is 3, 2, 1;
 `Opening` puts READY first for a race window), `Advance` steps it on the sim dt and answers a beat
 per figure and GO, and `Figure` is what the HUD draws, GO lingering for `GoSeconds`. `WalkPose` is
 the kinematic walk the aircraft rides meanwhile, back along the spawn nose by the spawn speed times
-the time left, answering the spawn pose itself at GO. `StuntRunControl` owns and steps it, holding
+the time left (or banked round a `StartCircle`), answering the spawn pose itself at GO. `StuntRunControl` owns and steps it, holding
 the run clock until the step after GO; `StuntRunHud` draws the figure and `FlightAudio.OnStartCount`
 sounds it. `CatchUp` moves a network guest's opening on to its host's.
 Coverage: `CSVM.Tests/StartCountTests.cs`, suite `stunt-start-count`.
