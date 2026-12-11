@@ -947,7 +947,7 @@ internal static class CareerSuites
     [Suite("career-mooring",
         "a --career-seed= patrol on C3 far from the mooring (seed 10) builds no zeppelin and shows no Pandora hull, and with a spare "
         + "plane aboard the captain's down ends it at once with no relaunch offered and the HUD saying why; its win with no hookup opens a way out on the line inside "
-        + "the nearest map edge still ahead, named by its compass side and marked for the captain, and crossing that line ends it won with the captain's kill counted; every other career "
+        + "the nearest map edge still ahead, named by its compass side, marked for the captain and offering the auto-dock button, and crossing that line or pressing that button ends it won with the captain's kill counted; every other career "
         + "flight checks its sortie's zeppelin, and a near one (seed 14136, seed 70) stands the mooring's Pandora alone at its record's seat, "
         + "every damage pool and gun on it on the player's team")]
     internal static void CareerMooring(TestContext ctx)
@@ -961,7 +961,8 @@ internal static class CareerSuites
                     && HudLines(captain).Contains("NO RELAUNCH: NO ZEPPELIN ON THE MAP", StringComparison.Ordinal),
                 $"the far sortie ends at the captain's down with {career.Relaunch.Spares.Count} spare aboard and no relaunch offered, the HUD saying why ({career.Ending}; {HudLines(captain)})");
         }, SeatSpare);
-        FlySortie(ctx, FarSeed, FlyOutAtTheEdge, wayOut: true);
+        FlySortie(ctx, FarSeed, (c, session, career, captain) => FlyOutAtTheEdge(c, session, career, captain, press: false), wayOut: true);
+        FlySortie(ctx, FarSeed, (c, session, career, captain) => FlyOutAtTheEdge(c, session, career, captain, press: true), wayOut: true);
     }
 
     [Suite("career-hookup",
@@ -6765,8 +6766,8 @@ internal static class CareerSuites
         }
     }
 
-    // A far win: the objectives met open the way out at the map's edge, and crossing its line ends the sortie won.
-    private static void FlyOutAtTheEdge(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    // A far win opens the way out at the map's edge; crossing its line, or the auto-dock button, ends the sortie won.
+    private static void FlyOutAtTheEdge(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, bool press)
     {
         ctx.Check(career.MapArea is { Size: { X: > 0f, Y: > 0f } } && !career.Mooring.HookArmed,
             $"the session hands the far sortie world1's area ({career.MapArea}) and arms no hookup ({career.Mooring.HookArmed})");
@@ -6801,6 +6802,19 @@ internal static class CareerSuites
             $"every enemy down opens the way out on the inset line, selected for the captain, and ends nothing yet (way out {career.WayOut}, selected {TargetPool.TargetLabel(marker?.Source)}, ending {career.Ending}; {HudLines(captain)})");
         career.Step(1f);
         ctx.Check(career.Ending == null, $"ABLE-TO-FAIL CONTROL: a second on, short of the line, the sortie still flies ({career.Ending})");
+        ctx.Check(captain.AutoLandOffered, $"the open way out offers the captain the auto-dock button ({captain.AutoLandOffered})");
+
+        if (press)
+        {
+            captain.AutoLand = true;
+            StepLive(session);
+            captain.AutoLand = false;
+            ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false, Quit: false } pressed && pressed.Result.Ferried == false,
+                $"the auto-dock button short of the line ends it won with nothing ferried (ending {career.Ending})");
+            StepLive(session);
+            ctx.Check(!captain.AutoLandOffered, $"the ended sortie offers the button no more ({captain.AutoLandOffered})");
+            return;
+        }
 
         if (career.WayOut is not { } exit)
         {

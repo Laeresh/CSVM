@@ -4096,7 +4096,10 @@ public partial class GameSession : Node3D
             }
 
             session._wire.Starts?.Step();
-            if (session._landings is not { } landings)
+
+            // A win with no zeppelin to dock on: the same button leaves through the way out.
+            var career = session._career is { FlyOutOffered: true } c ? c : null;
+            if (session._landings == null && session._career == null)
             {
                 return;
             }
@@ -4107,7 +4110,11 @@ public partial class GameSession : Node3D
             {
                 if (rig.Controller is { } flown)
                 {
-                    flown.AutoLandOffered = open && landings.OffersAutoLandTo(rig.Index);
+                    flown.AutoLandOffered = career != null || (open && session._landings?.OffersAutoLandTo(rig.Index) == true);
+                    if (career != null && flown.AutoLandPressed())
+                    {
+                        career.FlyOut();
+                    }
                 }
             }
         }
