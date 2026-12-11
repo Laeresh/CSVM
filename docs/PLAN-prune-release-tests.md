@@ -74,6 +74,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 13. ☐ B13 Prune the bot stunt race suites
 14. ☐ B14 The train jobs share one suite
 15. ☐ B15 `career-worlds` stops being the slowest shard
+16. ☐ B16 The release windowed shard stops holding the other shards back
 
 ### Wave C, golden shots and the measurement
 
@@ -263,6 +264,28 @@ user (`:2500`, `:2584`, `:2596`).
 **Model recommendation.** high.
 
 **Verify.** The split suites pass; their weights in `analysis/engine-suite-weights.json`.
+
+**⚠ Traps.** <TODO: none known>
+
+## B16 ☐ The release windowed shard stops holding the other shards back
+
+**Goal.** Under `-Release` the headless shards run beside the windowed shard instead of after it.
+
+**Evidence (confidence: direction-sound).** The memory ledger's `engine-shard` kind (`-Release`'s
+windowed shard, `scripts/RunTests.ps1:689`) has recorded peaks of 25 to 35 GB
+(`%TEMP%\csvm-mem\history.json`), so its estimate is 38.7 GB (`scripts/MemoryLedgerCore.ps1`,
+highest of the last 20 peaks plus 10 percent). On the 63 GB development machine the 3 GB headless
+shards were then not admissible: the "before" run of C22 printed `memory: still waiting 1079s, syn
+needs 3.0 GB, -3.7 GB admissible` with one Godot process running. Why one windowed process grows to
+35 GB is not measured.
+
+**Approach.** <TODO: read the "before" run's windowed shard logs for its suites and memory growth;
+then split the windowed release catalog into more, smaller shards, or find what accumulates>
+
+**Model recommendation.** high.
+
+**Verify.** The "after" run of C22 prints no long memory wait in the engine stage, and the stage's
+wall time against the "before" run.
 
 **⚠ Traps.** <TODO: none known>
 
