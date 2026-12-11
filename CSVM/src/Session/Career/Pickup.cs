@@ -240,7 +240,7 @@ internal sealed class Pickup
             // The leg into the stop is done, so the run's last leg, the take-off, waits out the pickup's time on the ground.
             _landed = true;
             _run.Frozen = true;
-            _post("THE PICKUP IS DOWN");
+            _post("THE PICKUP TOUCHED DOWN");
             Log.Info("core", $"career: the pickup lands after {_elapsed():0.0} s");
         }
         else if (_run.Frozen && (_waited += dt) >= tunes.RescueWaitSeconds)
