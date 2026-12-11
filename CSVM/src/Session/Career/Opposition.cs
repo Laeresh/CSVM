@@ -174,8 +174,9 @@ internal sealed class Opposition
     /// then each third party in its own. Called after the wingmen, so the spawn order stays captain, wingmen, enemies, third parties.</summary>
     internal void Spawn(InstantActionDirector.ActorBuildInputs inputs)
     {
-        var livery = _session.World.CareerSortie?.Livery is { } militia ? MilitiaScheme(inputs, militia) : null;
-        Log.Info("core", $"career: the enemies fly {_session.World.CareerSortie?.Livery ?? "no faction"}'s livery ({(livery == null ? "shipped skins" : "militia paint")})");
+        var sortie = _session.World.CareerSortie;
+        var livery = FactionScheme(inputs, sortie?.Target, sortie?.Livery);
+        Log.Info("core", $"career: the enemies fly {sortie?.Target ?? sortie?.Livery ?? "no faction"}'s livery ({(livery == null ? "shipped skins" : Factions.Shipped.Of(sortie?.Target)?.Paint != null ? "faction paint" : "militia paint")})");
         var liveries = new Dictionary<string, PaintScheme?>();
         foreach (var flight in _director.Mission.Enemies)
         {
@@ -190,6 +191,12 @@ internal sealed class Opposition
         // B11: each third party in its own faction's livery, shipped skins for none; a scenario's allied flight in its militia's.
         foreach (var flight in _director.Mission.ThirdParties)
         {
+            if (flight.Livery == null && Factions.Shipped.Of(flight.Faction)?.Paint is { } paint)
+            {
+                SpawnEnemy(inputs, flight, paint.Scheme(DecalPixels.Named));
+                continue;
+            }
+
             string? own = flight.Livery ?? Factions.Shipped.Of(flight.Faction)?.Livery;
             if (own != null && !liveries.ContainsKey(own))
             {
@@ -515,6 +522,10 @@ internal sealed class Opposition
         return fit;
     }
 
+    // The faction's own paint where it has one, else its militia's.
+    private static PaintScheme? FactionScheme(InstantActionDirector.ActorBuildInputs inputs, string? faction, string? militia) =>
+        Factions.Shipped.Of(faction)?.Paint is { } paint ? paint.Scheme(DecalPixels.Named) : militia == null ? null : MilitiaScheme(inputs, militia);
+
     // A militia's pattern in its shipped colours, as an Instant Action wave is painted; null
     // keeps the shipped skins (Broadway Bomber names no pattern).
     private static PaintScheme? MilitiaScheme(InstantActionDirector.ActorBuildInputs inputs, string militia)
@@ -606,7 +617,9 @@ internal sealed class Opposition
         // B13: a flight rated by stats flies them unshifted (Hard is the unscaled tier), an unset one at the airframe's def.
         int rating = flight.Stats is { } stats ? InstantActionRuntime.RepresentativeRating(stats) : RatingOf(flight.Skill);
         var ace = AceOf(flight);
-        var scheme = ace == null ? livery : MilitiaScheme(inputs, ace.Militia);
+        // A guest's ace is of the guest's own rivals, so it wears its militia's paint alone.
+        var paint = Factions.Shipped.Of(flight.Faction ?? (flight.GuestAce >= 0 ? null : _session.World.CareerSortie?.Target))?.Paint;
+        var scheme = ace == null ? livery : FactionPaint.Ace(paint, paint?.Scheme(DecalPixels.Named), MilitiaScheme(inputs, ace.Militia));
         var skills = flight.Stats ?? ace?.Stats(CareerTunes.Default);
         var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(flight.Airframe), flight.Position,
             flight.Position + start.Forward, pilot, scheme, flight.Team,
@@ -620,7 +633,7 @@ internal sealed class Opposition
 
         if (ace != null)
         {
-            Log.Info("core", $"career: the ace {ace.Name}{(ace.Roster is { } id ? $" (roster ace {id})" : "")} in a {ace.Node} of {ace.Militia} on team {flight.Team} ({(scheme == null ? "shipped skins" : "militia paint")}), skills {string.Join("/", ace.Skills)}{(_director.Duel ? ", guns only" : "")}");
+            Log.Info("core", $"career: the ace {ace.Name}{(ace.Roster is { } id ? $" (roster ace {id})" : "")} in a {ace.Node} of {ace.Militia} on team {flight.Team} ({(scheme == null ? "shipped skins" : (paint == null ? "militia paint" : "faction paint"))}), skills {string.Join("/", ace.Skills)}{(_director.Duel ? ", guns only" : "")}");
         }
 
         if (third)

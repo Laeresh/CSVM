@@ -43,6 +43,10 @@ public sealed class PaintScheme
     /// 256x256 RGBA8 pixels (<c>DecalPixels</c>), or null. Null as a whole for none.</summary>
     public byte[]?[]? CustomDecals;
 
+    /// <summary>The pattern a plane wears in these colours when <see cref="Pattern"/> ships no skins
+    /// for it, null to paint its decals only (<see cref="PlanePainter.PatternMissesAircraft"/>).</summary>
+    public string? WhereMissing;
+
     // player_fortune ships a pattern name and NO colours (they live engine-side, wherever the
     // pattern defaults are kept, still not located), so the catalog entry has to supply them.
     // Red / black / white, the same shape every shipped scheme has (identity colour, dark
@@ -184,6 +188,9 @@ public sealed class PaintScheme
             WingDecal = ChainDecal(chain, "paint_decal3", 7),
         };
     }
+
+    /// <summary>A copy to change without touching a scheme other planes wear. The custom pictures are shared.</summary>
+    public PaintScheme Copy() => (PaintScheme)MemberwiseClone();
 
     public Color ColorFor(int slot) => slot switch { 0 => Color1, 1 => Color2, _ => Color3 };
 

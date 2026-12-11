@@ -594,6 +594,8 @@ public partial class Launcher : Node3D
         {
             UI.Hangar.DecalFolder.Current = UI.Hangar.DecalFolder.Open(dataRoot, decals);
         }
+
+        Mech3.DecalPixels.Named = name => System.Linq.Enumerable.FirstOrDefault(UI.Hangar.DecalFolder.Current.Pictures, p => p.Name == name)?.Pixels;
         // After the asset shape, which the unpacked-folder preference reads. The chapter-dependent
         // gamez/texture/mission paths resolve per session in StartSession.
         // A synthetic tree's build bound the Original shell's view to its root; its game data takes that view.

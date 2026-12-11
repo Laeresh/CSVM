@@ -247,6 +247,62 @@ public class CareerFactionsTests
         Assert.All(home, h => Assert.True(gangs[h] > 2 * others.Max(o => o.Value), $"{h} {gangs[h]} against {string.Join(", ", others)}"));
     }
 
+    [Fact]
+    public void APaint_IsReadAndPainted_ItsPicturesLookedUpByName()
+    {
+        var table = Factions.Parse("""
+            { "factions": [ { "id": "texas", "kind": "Nation", "livery": null, "enemies": ["x"], "jobs": ["Patrol"],
+              "paint": { "pattern": "british", "colors": [[10, 20, 30], [40, 50, 60], [70, 80, 90]], "decals": [21, 7, 8],
+                         "pictures": [null, "star", "gone"], "aceOwnDecals": true } } ] }
+            """);
+        var paint = table.Of("texas")!.Paint!;
+        var star = new byte[4];
+        var scheme = paint.Scheme(name => name == "star" ? star : null);
+
+        Assert.Equal("british", scheme.Pattern);
+        Assert.Equal(PaintScheme.FromBytes(40, 50, 60), scheme.Color2);
+        Assert.Equal((21, 7, 8), (scheme.NoseDecal, scheme.TailDecal, scheme.WingDecal));
+        Assert.Equal(new byte[]?[] { null, star, null }, scheme.CustomDecals);
+        Assert.Equal(FactionPaint.WhereMissing, scheme.WhereMissing);
+        Assert.False(paint.AceOwnPaint);
+        Assert.True(paint.AceOwnDecals);
+    }
+
+    [Theory]
+    [InlineData(false, false, "fortune", 1)]
+    [InlineData(true, false, "blackhat", 1)]
+    [InlineData(false, true, "fortune", 30)]
+    [InlineData(true, true, "blackhat", 30)]
+    public void AnAce_WearsTheFactionPaint_SaveWhatItsFlagsKeepItsOwn(bool ownPaint, bool ownDecals, string pattern, int nose)
+    {
+        var paint = new FactionPaint { AceOwnPaint = ownPaint, AceOwnDecals = ownDecals };
+        var faction = new PaintScheme { Pattern = "fortune", NoseDecal = 1 };
+        var own = new PaintScheme { Pattern = "blackhat", NoseDecal = 30 };
+
+        var ace = FactionPaint.Ace(paint, faction, own)!;
+
+        Assert.Equal((pattern, nose), (ace.Pattern, ace.NoseDecal));
+        Assert.Equal(("fortune", 1, "blackhat", 30), (faction.Pattern, faction.NoseDecal, own.Pattern, own.NoseDecal));
+        Assert.Same(own, FactionPaint.Ace(null, null, own));
+        Assert.Equal("fortune", FactionPaint.Ace(new FactionPaint { AceOwnDecals = true }, faction, null)!.Pattern);
+    }
+
+    [Fact]
+    public void EveryShippedPaint_NamesAPattern_ThreeColours_AndStockDecals()
+    {
+        string[] patterns = { "fortune", "blake", "hughes", "medusas", "blckswan", "studio", "british", "broadway", "blackhat", "sactrust", "german", "itstaxi", "hollywd", "cccp" };
+        Assert.All(Table.All.Where(f => f.Paint != null), f =>
+        {
+            var paint = f.Paint!;
+            Assert.Contains(paint.Pattern, patterns);
+            Assert.Equal(3, paint.Colors.Count);
+            Assert.All(paint.Colors, c => Assert.True(c.Length == 3 && c.All(v => v is >= 0 and <= 255), f.Id));
+            Assert.Equal(3, paint.Decals.Count);
+            Assert.All(paint.Decals, d => Assert.InRange(d, 0, 49));
+            Assert.True((paint.Pictures?.Count ?? 0) <= 3, f.Id);
+        });
+    }
+
     /// <summary>Binds <see cref="Factions.Shipped"/> to the repository's file before any test runs.</summary>
     [ModuleInitializer]
     internal static void BindShipped() =>

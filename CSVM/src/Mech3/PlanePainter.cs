@@ -57,6 +57,13 @@ public sealed class PlanePainter
         _scheme = scheme;
         _prefix = skinPrefix;
         _livery = livery;
+        if (scheme.WhereMissing is { } fallback && PatternMissesAircraft)
+        {
+            _scheme = scheme.Copy();
+            _scheme.Pattern = fallback;
+            _scheme.WhereMissing = null;
+        }
+
         lock (Live)
         {
             Live.RemoveAll(w => !w.TryGetTarget(out _));
