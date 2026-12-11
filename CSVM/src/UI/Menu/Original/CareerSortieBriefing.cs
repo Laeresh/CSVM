@@ -259,7 +259,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         var layers = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
         if (draft.Career.Current is { } state)
         {
-            CareerChartPage.Sheets.Compose(layers, draft.Career.Nations, state.Voyage.Moored, null);
+            CareerChartPage.Sheets.Compose(layers, state.Voyage.Moored, null);
         }
 
         var sheet = ComposeSheet(draft.Window(MapWindow.Width / MapWindow.Height), draft.ChartName, 1f, (window, on) =>

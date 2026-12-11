@@ -107,7 +107,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
     /// <summary>The chart's one sheet on the 1067-wide table below the rail, with Hawaii in its true place. The hub's
     /// notes lie on the open Pacific west of the coast. A degree of longitude is drawn three quarters as long as one of
     /// latitude, true near 41 N. The window matches <c>CSVM/data/career_map_ground.json</c>, which
-    /// <c>scripts/CropCareerMapGround.ps1</c> cut the sheet to.</summary>
+    /// <c>scripts/PaintCareerChart.py</c> paints the sheet in.</summary>
     public static MapWindow Chart { get; } = new(-179, -57, 9, 55, 18f, 65f, 1030f, 518f);
 
     /// <summary>The chart's sheets, which the sortie sheet and the refit's table draw too.</summary>
@@ -326,7 +326,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
         if (!ComposeLeg(table, state))
         {
-            CareerChartPage.Sheets.Compose(table, Career.Nations, state.Voyage.Moored, _pick is { } pick ? CareerPorts.All[pick] : null,
+            CareerChartPage.Sheets.Compose(table, state.Voyage.Moored, _pick is { } pick ? CareerPorts.All[pick] : null,
                 Chrome.Motion.Bob, Chrome.Motion.Pulse, Chrome.Motion.March);
         }
     }
@@ -476,7 +476,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
         if (!ComposeLeg(layers, state))
         {
-            CareerChartPage.Sheets.Compose(layers, Career.Nations, state.Voyage.Moored, null, Chrome.Motion.Bob);
+            CareerChartPage.Sheets.Compose(layers, state.Voyage.Moored, null, Chrome.Motion.Bob);
         }
 
         ComposePaper(state, null, Array.Empty<OriginalRow>(), -1, layers);
@@ -696,7 +696,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
         }
 
         var (from, to) = (CareerChartPage.Sheets.Lifted(at.From), CareerChartPage.Sheets.Lifted(at.To));
-        CareerChartPage.Sheets.Compose(layers, Career.Nations, state.Voyage.Moored, at.To, 0f, null, Chrome.Motion.March,
+        CareerChartPage.Sheets.Compose(layers, state.Voyage.Moored, at.To, 0f, null, Chrome.Motion.March,
             (from.X + ((to.X - from.X) * at.Share), from.Y + ((to.Y - from.Y) * at.Share)), MapSheets.Course(from, to));
         return true;
     }
