@@ -463,11 +463,9 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheChart_LaysTheWideSheetBelowTheRail_WithANationRowSetOfItsOwn()
+    public void TheChart_LaysTheWideSheetBelowTheRail()
     {
-        var nations = CareerNations.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_nations.json"));
-        var shell = Bridge(out _, nations: () => nations);
-        var board = shell.Compose();
+        var board = Bridge(out _).Compose();
         var chart = CareerChartPage.Chart;
 
         // One sheet: the map and its paper, below the rail and inside the table.
@@ -475,11 +473,6 @@ public class OriginalLogbookTests
         Assert.Equal(CSVM.UI.Campaign.CareerSortieDraft.ChartArt, sheet.Art.Name);
         Assert.True(sheet.Y >= CareerLogbookChrome.RailHeight && sheet.Y + sheet.Height <= BoardFit.AuthoredHeight, $"{sheet.Y}+{sheet.Height}");
         Assert.True(sheet.X >= 0f && sheet.X + sheet.Width <= 1066f, $"{sheet.X}+{sheet.Width}");
-
-        // The chart's nation rows lie inside its window.
-        var rows = board.Fills.Where(f => f.Height == 1f && !f.Border).ToList();
-        Assert.True(rows.Count > 1000, $"{rows.Count} nation rows");
-        Assert.All(rows, f => Assert.True(f.X >= chart.X && f.X + f.Width <= chart.X + chart.Width + 0.01f && f.Y >= chart.Y && f.Y < chart.Y + chart.Height));
 
         // Every port, Kapuai too, stands on the one sheet, clear of its edges, with a tag's width beside it.
         foreach (var port in CareerPorts.All)
@@ -497,37 +490,32 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheChart_NamesEachNationAndRegion_AndLaysTheCitiesOverTheNamesAndBorders()
+    public void TheChart_NamesItsPortsInTheChartSerif_AndLaysTheCitiesOverTheNames()
     {
-        var nations = CareerNations.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_nations.json"));
-        var board = Bridge(out _, nations: () => nations).Compose();
-        var chart = CareerChartPage.Chart;
+        var board = Bridge(out _).Compose();
+        (float X, float Y) Pin(string id) => CareerChartPage.Sheets.PinAt(CareerPorts.All.First(p => p.Id == id));
+        BoardLine Named(string text) => Assert.Single(board.Lines, l => l.Text == text);
+        float Middle(BoardLine line) => line.X + (line.Width / 2f);
 
-        // The large nations' names stand on their own land, inside the chart, each once.
-        foreach (string nation in new[] { "Republic of Texas", "Industrial States of America", "Confederation of Dixie", "Estados Unidos de Mexico" })
+        // Each name once, bold, in the chart's own serif.
+        foreach (string text in new[] { "KAPUAI", "NORTHWEST", "LOS ANGELES", "AMARILLO", "MANHATTAN" })
         {
-            var line = Assert.Single(board.Lines, l => l.Text == nation);
-            float x = line.X + (line.Width / 2f), y = line.Y + (line.Size / 2f);
-            Assert.True(x >= chart.X && x <= chart.X + chart.Width && y >= chart.Y && y <= chart.Y + chart.Height, nation);
-            double lon = chart.West + ((x - chart.X) / chart.Width * (chart.East - chart.West)), lat = chart.North - ((y - chart.Y) / chart.Height * (chart.North - chart.South));
-            Assert.Equal(nation, nations.NationAt(lat, lon));
+            var line = Named(text);
+            Assert.True(line.Bold && line.Face == LanguiFace.Chart(bold: true), text);
         }
 
-        // Each region's name in bold capitals under its lowest city, about its cities' middle.
-        foreach (var region in CareerPorts.All.GroupBy(p => p.Region))
-        {
-            var pins = region.Select(CareerChartPage.Sheets.PinAt).ToList();
-            var line = Assert.Single(board.Lines, l => l.Text == CareerWords.Words(region.Key).ToUpperInvariant());
-            Assert.True(line.Bold && line.Y > pins.Max(p => p.Y), line.Text);
-            Assert.Equal(pins.Average(p => p.X), line.X + (line.Width / 2f), 1);
-        }
+        // Under its pin, west of it, or between two pins.
+        Assert.True(Named("KAPUAI").Y > Pin("kapuai").Y);
+        Assert.Equal(Pin("kapuai").X, Middle(Named("KAPUAI")), 1);
+        Assert.True(Middle(Named("NORTHWEST")) < Pin("neah-bay").X - 30f, $"{Middle(Named("NORTHWEST"))}");
+        float between = Named("LOS ANGELES").Y + (Named("LOS ANGELES").Size / 2f);
+        Assert.InRange(between, Pin("hollywood").Y, Pin("catalina").Y);
 
-        // The cities are a page over the borders and the names.
+        // The cities are a page over the names.
         var order = board.InDrawOrder().ToList();
-        int border = order.FindLastIndex(s => s is BoardStroke { R: 60, G: 40, B: 30 });
-        int name = order.FindLastIndex(s => s is BoardLine { Text: "Republic of Texas" });
+        int name = order.FindLastIndex(s => s is BoardLine { Text: "MANHATTAN" });
         int city = order.FindIndex(s => s is BoardFill { R: 160, G: 20, B: 20 });
-        Assert.True(border < city && name < city, $"border {border}, name {name}, city {city}");
+        Assert.True(name < city, $"name {name}, city {city}");
     }
 
     [Fact]
@@ -693,9 +681,11 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { Back = true, OnPad = true });
         Assert.Equal(Port("hollywood"), shell.FocusedKey);
 
-        // East along the coast and across: Barstow beside Hollywood, then Amarillo, Bluefield and Manhattan, and back west the
-        // same way. North of Amarillo is Sky Haven, and south of Sky Haven, Amarillo. South of Hollywood is Catalina, west of it Waimea.
+        // East along the coast and across: Barstow beside Hollywood, then Sky Haven, Amarillo, Bluefield and Manhattan, and back
+        // west. Barstow's pin stands nudged north-east, so Sky Haven is its nearer east. North of Amarillo is Sky Haven, and
+        // south of Sky Haven, Amarillo. South of Hollywood is Catalina, west of it Waimea.
         Walk(1, 0, "barstow");
+        Walk(1, 0, "sky-haven");
         Walk(1, 0, "amarillo");
         Walk(1, 0, "bluefield");
         Walk(1, 0, "manhattan");

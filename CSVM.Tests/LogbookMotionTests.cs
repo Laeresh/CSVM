@@ -251,20 +251,19 @@ public class LogbookMotionTests
     {
         var moored = CSVM.Session.Career.CareerPorts.All[0];
         var picked = CSVM.Session.Career.CareerPorts.All[^1];
-        var nations = CSVM.Session.Career.CareerNations.None;
         var none = new BoardLayers();
-        CareerChartPage.Sheets.Compose(none, nations, moored, null, march: 0f);
+        CareerChartPage.Sheets.Compose(none, moored, null, march: 0f);
         Assert.Empty(none.Strokes);
 
         // At rest the route still runs, its dashes where a march of 0 puts them.
         var still = new BoardLayers();
-        CareerChartPage.Sheets.Compose(still, nations, moored, picked, march: new LogbookMotion(LogbookMotion.Settled).March);
+        CareerChartPage.Sheets.Compose(still, moored, picked, march: new LogbookMotion(LogbookMotion.Settled).March);
         Assert.NotEmpty(still.Strokes);
 
         // Half a second in, the dashes stand that share of a run further on. A 3 px march moves every dash 3 px toward the port.
         Assert.Equal(0.5 / LogbookMotion.MarchTime * LogbookMotion.MarchRun, new LogbookMotion(0.5).March, 3);
         var moved = new BoardLayers();
-        CareerChartPage.Sheets.Compose(moved, nations, moored, picked, march: 3f);
+        CareerChartPage.Sheets.Compose(moved, moored, picked, march: 3f);
         var (to, from) = (CareerChartPage.Sheets.PinAt(picked), CareerChartPage.Sheets.PinAt(moored));
         float Along(BoardStroke s) => ((s.X1 - from.X) * (to.X - from.X)) + ((s.Y1 - from.Y) * (to.Y - from.Y));
         float length = MathF.Sqrt(((to.X - from.X) * (to.X - from.X)) + ((to.Y - from.Y) * (to.Y - from.Y)));

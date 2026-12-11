@@ -5310,10 +5310,10 @@ internal static class CareerSuites
             .WithSeatedAircraft(StockAirframes.Node(seats[0].Build.Airframe), seats[0].Build, fit);
     }
 
-    // The ace as B15 spawns it: on the enemy team, named, on its pilot's stats, marked, in its militia's paint.
+    // The ace as B15 spawns it: on the enemy team, named, on its pilot's stats, marked, in its faction's or militia's paint.
     private static FlightController? CheckAce(TestContext ctx, GameSession session, CareerDirector career)
     {
-        if (career.Mission.Ace is not { } ace || career.Opposition.Enemies.Where(e => e.Flight.Ace).Select(e => e.Aircraft).SingleOrDefault() is not { } plane)
+        if (career.Mission.Ace is not { } ace || career.Opposition.Enemies.Where(e => e.Flight.Ace).SingleOrDefault() is not { Aircraft: { } plane } enemy)
         {
             ctx.Check(false, $"the {career.Contract.Job} spawns its one ace ({career.Opposition.Enemies.Count(e => e.Flight.Ace)} flagged)");
             return null;
@@ -5321,7 +5321,12 @@ internal static class CareerSuites
 
         var skills = AiSkills.Load(ctx.Zrdr);
         var want = ace.Stats(CareerTunes.Default);
-        string? pattern = MilitiaPaint.PatternFor(MilitiaPaint.PatternByMilitia(ctx.Zrdr, ctx.Data.Messages), ace.Militia);
+
+        // A faction with its own paint dresses its ace in it, unless the faction keeps the ace's own (#489).
+        var factionPaint = Factions.Shipped.Of(enemy.Flight.Faction ?? career.Contract.TargetFaction)?.Paint;
+        string? pattern = factionPaint is { AceOwnPaint: false }
+            ? factionPaint.Pattern
+            : MilitiaPaint.PatternFor(MilitiaPaint.PatternByMilitia(ctx.Zrdr, ctx.Data.Messages), ace.Militia);
         ctx.Check(plane.Stats?.NodeName == ace.Node && plane.Stats.AiTitle == ace.Name && plane.Team == InstantActionRuntime.EnemyTeam && plane.ObjectiveTarget,
             $"the ace {plane.Stats?.AiTitle} ({ace.Name} wanted) on the readout flies {plane.Stats?.NodeName} ({ace.Node}) on team {plane.Team}, objective marker {plane.ObjectiveTarget}");
         ctx.Check(NetBotSkillSuites.ArmedOn(plane, want, skills),
