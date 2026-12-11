@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using CSVM.Mech3;
 using CSVM.Utils;
 
 namespace CSVM.Session.Career;
@@ -21,9 +22,81 @@ public enum FactionKind
 /// <summary>One faction of the table. Its <see cref="Livery"/> is the Instant Action militia its planes
 /// are painted as, null for the shipped skins. Its <see cref="Enemies"/> are faction ids. Its
 /// <see cref="Jobs"/> are the jobs it offers as an employer. A nation's <see cref="RivalNations"/> are the nation ids it
-/// hires the gang against (F51), drawn apart from its enemies so no enemy draw moves.</summary>
+/// hires the gang against (F51), drawn apart from its enemies so no enemy draw moves. Its <see cref="Paint"/>, where it
+/// has one, is worn over its livery's paint; the livery still names its airframes.</summary>
 public sealed record Faction(string Id, string Name, FactionKind Kind, string? Livery, IReadOnlyList<string> Enemies, IReadOnlyList<JobType> Jobs,
-    IReadOnlyList<string>? RivalNations = null);
+    IReadOnlyList<string>? RivalNations = null, FactionPaint? Paint = null);
+
+/// <summary>A faction's own livery (#489): a pattern, three 0-255 colours (body, dark trim, light trim) and three
+/// stock decals (nose, tail, wing). A plane the pattern ships no skins for wears <see cref="WhereMissing"/>.
+/// A slot's <see cref="Pictures"/> name is a picture of the player's decal folder worn over its decal where
+/// that file exists. Its aces wear their own militia's paint or decals where the flags say so.</summary>
+public sealed class FactionPaint
+{
+    /// <summary>The pattern a plane wears where the faction's ships no skins for it; it covers every airframe.</summary>
+    public const string WhereMissing = "fortune";
+
+    public string Pattern { get; set; } = WhereMissing;
+
+    public List<int[]> Colors { get; set; } = new();
+
+    public List<int> Decals { get; set; } = new();
+
+    public List<string?>? Pictures { get; set; }
+
+    public bool AceOwnPaint { get; set; }
+
+    public bool AceOwnDecals { get; set; }
+
+    /// <summary>What an ace flies: <paramref name="faction"/>, with its own militia's <paramref name="own"/> paint or
+    /// decals where the flags say so. Null for the shipped skins.</summary>
+    public static PaintScheme? Ace(FactionPaint? paint, PaintScheme? faction, PaintScheme? own)
+    {
+        if (paint == null || faction == null || (paint.AceOwnPaint && paint.AceOwnDecals))
+        {
+            return own;
+        }
+
+        var basis = paint.AceOwnPaint ? own : faction;
+        if (basis == null)
+        {
+            return null;
+        }
+
+        var scheme = basis.Copy();
+        if ((paint.AceOwnDecals ? own : faction) is { } decals)
+        {
+            (scheme.NoseDecal, scheme.TailDecal, scheme.WingDecal, scheme.CustomDecals) = (decals.NoseDecal, decals.TailDecal, decals.WingDecal, decals.CustomDecals);
+        }
+
+        return scheme;
+    }
+
+    /// <summary>The scheme a plane of the faction wears, each named picture looked up through <paramref name="picture"/>.</summary>
+    public PaintScheme Scheme(Func<string, byte[]?> picture)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        var pictures = Enumerable.Range(0, 3).Select(i => Pictures?.ElementAtOrDefault(i) is { Length: > 0 } name ? picture(name) : null).ToArray();
+        return new PaintScheme
+        {
+            Pattern = Pattern,
+            Color1 = Color(0),
+            Color2 = Color(1),
+            Color3 = Color(2),
+            NoseDecal = Decal(0),
+            TailDecal = Decal(1),
+            WingDecal = Decal(2),
+            CustomDecals = pictures.Any(p => p != null) ? pictures : null,
+            WhereMissing = WhereMissing,
+        };
+    }
+
+    private int Decal(int slot) => slot < Decals.Count ? Decals[slot] : -1;
+
+    // A missing colour repeats the one before, as --paint-color= does.
+    private Godot.Color Color(int slot) => Colors.Count == 0 ? PaintScheme.FromBytes(223, 0, 41)
+        : Colors[Math.Min(slot, Colors.Count - 1)] is { Length: >= 3 } c ? PaintScheme.FromBytes(c[0], c[1], c[2]) : PaintScheme.FromBytes(0, 0, 0);
+}
 
 /// <summary>
 /// The career's factions, read from the committed <c>CSVM/data/career_factions.json</c>, so a later
@@ -88,7 +161,7 @@ public sealed class Factions
         var doc = JsonSerializer.Deserialize<Doc>(json, Json) ?? new Doc();
         return new Factions((doc.Factions ?? new List<Row>())
             .Where(r => !string.IsNullOrEmpty(r.Id))
-            .Select(r => new Faction(r.Id!, r.Name ?? r.Id!, r.Kind, r.Livery, r.Enemies ?? new List<string>(), r.Jobs ?? new List<JobType>(), r.RivalNations)));
+            .Select(r => new Faction(r.Id!, r.Name ?? r.Id!, r.Kind, r.Livery, r.Enemies ?? new List<string>(), r.Jobs ?? new List<JobType>(), r.RivalNations, r.Paint)));
     }
 
     /// <summary>The committed file, or <see cref="None"/> when it is missing or unreadable.</summary>
@@ -238,5 +311,7 @@ public sealed class Factions
         public List<JobType>? Jobs { get; set; }
 
         public List<string>? RivalNations { get; set; }
+
+        public FactionPaint? Paint { get; set; }
     }
 }
