@@ -121,7 +121,7 @@ public static class DumpGameFiles
         static int Byte(float v) => (int)Math.Round(v * 255f);
         return new
         {
-            Airframes = names,
+            Airframes = InstantAction.Airframes.Select(a => new { a.Name, a.Node }).ToList(),
             Militias = InstantAction.Militias.Select(m =>
             {
                 var scheme = MilitiaPaint.PatternFor(byMilitia, m.Name) is { } pattern

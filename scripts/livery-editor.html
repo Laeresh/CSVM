@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Faction liveries</title>
+<!-- #489: each career faction's paint in CSVM/data/career_factions.json. Open the repo (or a worktree) root;
+     the art comes from that tree's .scratch/dump/ui (the --dump probe), the pictures from its Decals folder. -->
+<style>
+  :root { color-scheme: dark; --bg: #16181c; --panel: #1f2228; --line: #343843; --text: #e4e6ea; --dim: #9097a3; --accent: #d9a441; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--text); display: grid; grid-template-columns: 240px 1fr; height: 100vh; }
+  header { grid-column: 1 / 3; display: flex; gap: 12px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  #status { color: var(--dim); margin-left: auto; }
+  button, select { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { border-color: var(--accent); }
+  nav { overflow: auto; border-right: 1px solid var(--line); }
+  nav h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 12px 12px 4px; }
+  nav button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; padding: 5px 12px; }
+  nav button.on { background: var(--panel); box-shadow: inset 3px 0 var(--accent); }
+  .chips { display: inline-flex; }
+  .chips i { width: 10px; height: 14px; display: block; }
+  .chips.none i { background: repeating-linear-gradient(45deg, #444 0 2px, transparent 2px 4px); }
+  main { overflow: auto; padding: 14px 18px; }
+  main h2 { margin: 0 0 12px; font-size: 20px; }
+  .row { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 16px; }
+  fieldset { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px 12px; margin: 0; }
+  legend { color: var(--dim); padding: 0 4px; }
+  label { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  input[type=color] { width: 44px; height: 28px; border: 1px solid var(--line); background: none; padding: 0; }
+  .decal { display: grid; grid-template-columns: 60px 66px 1fr; gap: 8px; align-items: center; margin: 6px 0; }
+  .tile { width: 66px; height: 66px; background-color: #2a2e36; background-repeat: no-repeat; border: 1px solid var(--line); border-radius: 3px; cursor: pointer; }
+  .tile.pic { background-size: contain; background-position: center; }
+  .picker { display: grid; grid-template-columns: repeat(10, 66px); gap: 4px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; margin-top: 6px; }
+  .picker .tile.on { outline: 2px solid var(--accent); }
+  .planes { display: flex; flex-wrap: wrap; gap: 14px; }
+  figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; width: 252px; }
+  figure canvas { width: 240px; height: 225px; display: block; }
+  figcaption { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 4px; }
+  .badge { font-size: 11px; color: #111; background: var(--accent); border-radius: 3px; padding: 0 5px; }
+  .muted { color: var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Faction liveries</h1>
+  <button id="open" class="primary">Open repo folder</button>
+  <button id="save" disabled>Save</button>
+  <span id="status"></span>
+</header>
+<nav id="list"></nav>
+<main id="edit"></main>
+<script>
+"use strict";
+const SLOTS = ["Body", "Dark trim", "Light trim"];
+const DECAL_SLOTS = ["Nose", "Tail", "Wing"];
+const FORTUNE = "fortune";
+const FACTIONS_PATH = ["CSVM", "data", "career_factions.json"];
+const S = { root: null, text: "", factions: [], patterns: [], swatches: [], decalNames: [], index: null, art: new Map(), strip: null, pictures: new Map(), current: 0, dirty: new Set() };
+const $ = (sel, el = document) => el.querySelector(sel);
+const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.flat().filter(k => k != null)); return e; };
+const hex = c => "#" + c.map(v => v.toString(16).padStart(2, "0")).join("");
+const rgb = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
+const status = t => $("#status").textContent = t;
+
+async function fileAt(dir, parts) {
+  for (const p of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(p);
+  return dir.getFileHandle(parts.at(-1));
+}
+async function readText(parts) { return (await (await fileAt(S.root, parts)).getFile()).text(); }
+async function dirAt(parts) { let d = S.root; for (const p of parts) d = await d.getDirectoryHandle(p); return d; }
+function loadImage(blob) { return new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = URL.createObjectURL(blob); }); }
+
+$("#open").onclick = async () => {
+  try {
+    S.root = await window.showDirectoryPicker({ mode: "readwrite" });
+    S.text = await readText(FACTIONS_PATH);
+    S.factions = JSON.parse(S.text).factions;
+    const patterns = JSON.parse(await readText(["CSVM", "data", "hangar_patterns.json"]));
+    S.patterns = patterns.patterns; S.decalNames = patterns.decals;
+    S.swatches = JSON.parse(await readText(["CSVM", "data", "hangar_swatches.json"]));
+    await loadArt();
+    await loadPictures();
+    S.dirty.clear(); S.current = 0;
+    $("#save").disabled = false;
+    render();
+  } catch (e) { if (e.name !== "AbortError") status(e.message); }
+};
+
+async function loadArt() {
+  S.art.clear(); S.strip = null; S.index = null;
+  let ui;
+  try { ui = await dirAt([".scratch", "dump", "ui"]); } catch { status("Art missing: .scratch/dump/ui"); return; }
+  S.index = JSON.parse(await (await (await ui.getFileHandle("paint.json")).getFile()).text());
+  for await (const [name, handle] of ui.entries()) {
+    if (name.startsWith("PX_ICON_")) S.art.set(name, await loadImage(await handle.getFile()));
+  }
+  S.strip = URL.createObjectURL(await (await ui.getFileHandle("PX_P_DECALS.png")).getFile());
+  status(`${S.art.size} layers`);
+}
+
+async function loadPictures() {
+  S.pictures.clear();
+  let dir;
+  try { dir = await S.root.getDirectoryHandle("Decals"); } catch { return; }
+  for await (const [name, handle] of dir.entries()) {
+    if (/\.(png|jpe?g)$/i.test(name)) S.pictures.set(name.replace(/\.[^.]+$/, ""), URL.createObjectURL(await handle.getFile()));
+  }
+}
+
+// The hangar's own resolver: a pattern's default colour is its swatch row's shade.
+function patternDefaults(name) {
+  const p = S.patterns.find(x => x.name === name);
+  const colors = p.colours.map((c, i) => { const row = S.swatches[c]; return row.shades.length ? row.shades[Math.min(Math.max(p.shades[i], 0), row.shades.length - 1)] : row.base; });
+  return { pattern: name, colors, decals: [...p.decals] };
+}
+
+function militiaOf(f) { return S.index?.Militias.find(m => m.Name === f.livery); }
+function airframesOf(f) { const m = militiaOf(f); return m ? m.Airframes : (S.index?.Airframes ?? []).map((_, i) => i); }
+// What the faction flies today, its own paint else its militia's shipped scheme.
+function shown(f) {
+  if (f.paint) return f.paint;
+  const m = militiaOf(f);
+  return m?.Pattern ? { pattern: m.Pattern, colors: m.Colors, decals: m.Decals } : null;
+}
+function patternIndex(name) { return S.patterns.findIndex(p => p.name === name); }
+function hasArt(airframe, pattern) { return S.art.has(`PX_ICON_${airframe}_${patternIndex(pattern)}_0.png`); }
+
+function render() {
+  const nav = $("#list"); nav.replaceChildren();
+  let kind = null;
+  S.factions.forEach((f, i) => {
+    if (f.kind !== kind) { kind = f.kind; nav.append(h("h2", { textContent: kind.replace(/([a-z])([A-Z])/g, "$1 $2") })); }
+    const p = shown(f);
+    const chips = h("span", { className: "chips" + (p ? "" : " none") }, [0, 1, 2].map(s => h("i", { style: p ? `background:${hex(p.colors[s])}` : "" })));
+    nav.append(h("button", { className: i === S.current ? "on" : "", onclick: () => { S.current = i; render(); } }, chips, f.name + (S.dirty.has(f.id) ? " •" : "")));
+  });
+  renderFaction();
+}
+
+function renderFaction() {
+  const f = S.factions[S.current];
+  const main = $("#edit"); main.replaceChildren(h("h2", { textContent: f.name }));
+  const p = f.paint;
+  if (!p) {
+    main.append(h("p", { className: "muted", textContent: shown(f) ? `${f.livery} paint` : "Shipped skins" }));
+    main.append(h("button", { className: "primary", textContent: "Add paint", onclick: () => { change(f, structuredClone(shown(f) ?? patternDefaults(FORTUNE))); } }));
+    main.append(planes(f));
+    return;
+  }
+
+  const pattern = h("select", { onchange: e => change(f, { ...patternDefaults(e.target.value), pictures: p.pictures, aceOwnPaint: p.aceOwnPaint, aceOwnDecals: p.aceOwnDecals }) },
+    S.patterns.map(x => h("option", { value: x.name, textContent: x.name, selected: x.name === p.pattern })));
+  const colours = h("fieldset", {}, h("legend", { textContent: "Colours" }),
+    SLOTS.map((name, s) => h("label", {}, h("input", { type: "color", value: hex(p.colors[s]), oninput: e => { p.colors[s] = rgb(e.target.value); touched(f); } }), name)));
+  const decals = h("fieldset", {}, h("legend", { textContent: "Decals" }), DECAL_SLOTS.map((name, s) => decalRow(f, p, name, s)));
+  const aces = h("fieldset", {}, h("legend", { textContent: "Aces" }),
+    flag(f, p, "aceOwnPaint", "Own paint"), flag(f, p, "aceOwnDecals", "Own decals"));
+  main.append(
+    h("div", { className: "row" }, h("fieldset", {}, h("legend", { textContent: "Pattern" }), pattern), colours, decals, aces,
+      h("button", { textContent: "Remove paint", onclick: () => change(f, null) })),
+    planes(f));
+}
+
+function flag(f, p, key, text) {
+  return h("label", {}, h("input", { type: "checkbox", checked: !!p[key], onchange: e => { if (e.target.checked) p[key] = true; else delete p[key]; touched(f); } }), text);
+}
+
+function stockTile(index, onclick, on) {
+  const t = h("div", { className: "tile" + (on ? " on" : ""), title: S.decalNames[index] ?? index, onclick });
+  if (S.strip) Object.assign(t.style, { backgroundImage: `url(${S.strip})`, backgroundPosition: `0 ${-66 * index}px` });
+  return t;
+}
+
+function decalRow(f, p, name, s) {
+  const picture = p.pictures?.[s] ?? null;
+  const pick = h("div");
+  const shownTile = picture && S.pictures.has(picture)
+    ? h("div", { className: "tile pic", title: picture, style: `background-image:url(${S.pictures.get(picture)})` })
+    : stockTile(p.decals[s]);
+  shownTile.onclick = () => {
+    if (pick.firstChild) { pick.replaceChildren(); return; }
+    const choose = (decal, pic) => { p.decals[s] = decal; setPicture(p, s, pic); touched(f, true); };
+    pick.append(h("div", { className: "picker" },
+      S.decalNames.map((_, i) => stockTile(i, () => choose(i, null), !picture && i === p.decals[s])),
+      [...S.pictures].map(([n, url]) => h("div", { className: "tile pic" + (n === picture ? " on" : ""), title: n, style: `background-image:url(${url})`, onclick: () => choose(p.decals[s], n) }))));
+  };
+  const fallback = picture ? h("label", { className: "muted" }, "Without picture", stockSelect(p, s, f)) : h("span", { className: "muted", textContent: S.decalNames[p.decals[s]] ?? "" });
+  return h("div", {}, h("div", { className: "decal" }, h("span", { textContent: name }), shownTile, fallback), pick);
+}
+
+function stockSelect(p, s, f) {
+  return h("select", { onchange: e => { p.decals[s] = +e.target.value; touched(f, true); } },
+    S.decalNames.map((n, i) => h("option", { value: i, textContent: n, selected: i === p.decals[s] })));
+}
+
+function setPicture(p, s, name) {
+  const pics = p.pictures ?? [null, null, null];
+  pics[s] = name;
+  if (pics.some(x => x)) p.pictures = pics; else delete p.pictures;
+}
+
+function planes(f) {
+  const p = shown(f);
+  const box = h("div", { className: "planes" });
+  if (!S.index) return box;
+  for (const a of airframesOf(f)) {
+    const plane = S.index.Airframes[a];
+    const pattern = p && (hasArt(a, p.pattern) ? p.pattern : FORTUNE);
+    const canvas = h("canvas", { width: 358, height: 335 });
+    if (p) composite(canvas, a, pattern, p.colors);
+    const fell = p && pattern !== p.pattern;
+    box.append(h("figure", {}, canvas, h("figcaption", {},
+      h("span", {}, plane.Name, " ", fell ? h("span", { className: "badge", textContent: FORTUNE }) : null),
+      p ? h("button", { textContent: "Copy launch", onclick: e => copyLaunch(e.target, plane.Node, pattern, p) }) : null)));
+  }
+  return box;
+}
+
+// The paint screen's composite: masks 1-3 alpha-over in slot order, each in its colour, then the detail plate.
+function composite(canvas, airframe, pattern, colors) {
+  const ctx = canvas.getContext("2d");
+  const base = `PX_ICON_${airframe}_${patternIndex(pattern)}_`;
+  const layer = document.createElement("canvas"); layer.width = canvas.width; layer.height = canvas.height;
+  const lc = layer.getContext("2d");
+  for (let s = 1; s <= 3; s++) {
+    const img = S.art.get(`${base}${s}.png`); if (!img) continue;
+    lc.globalCompositeOperation = "source-over"; lc.clearRect(0, 0, layer.width, layer.height); lc.drawImage(img, 0, 0);
+    lc.globalCompositeOperation = "source-in"; lc.fillStyle = hex(colors[s - 1]); lc.fillRect(0, 0, layer.width, layer.height);
+    ctx.drawImage(layer, 0, 0);
+  }
+  const plate = S.art.get(`${base}0.png`); if (plate) ctx.drawImage(plate, 0, 0);
+}
+
+function copyLaunch(button, node, pattern, p) {
+  const line = `.\\RunDev.ps1 -- --viewer --plane=${node} --paint=${pattern} "--paint-color=${p.colors.map(c => c.join(",")).join("/")}" "--paint-decal=${p.decals.join(",")}"`;
+  navigator.clipboard.writeText(line).then(() => { button.textContent = "Copied"; setTimeout(() => button.textContent = "Copy launch", 1200); });
+}
+
+function change(f, paint) { if (paint) f.paint = paint; else delete f.paint; touched(f, true); }
+// Colour drags repaint the planes and the chip only, so the picker keeps its focus.
+function touched(f, rebuild = false) {
+  S.dirty.add(f.id);
+  if (rebuild) { render(); return; }
+  const fresh = planes(f); $(".planes").replaceWith(fresh);
+  const chips = $("#list button.on .chips");
+  if (chips) chips.querySelectorAll("i").forEach((i, s) => i.style.background = hex(f.paint.colors[s]));
+}
+
+// One line per paint, inside its faction's row, so the rest of the hand-laid file keeps its form.
+function paintJson(p) {
+  const list = a => "[" + a.map(v => Array.isArray(v) ? list(v) : JSON.stringify(v)).join(", ") + "]";
+  const parts = [`"pattern": ${JSON.stringify(p.pattern)}`, `"colors": ${list(p.colors)}`, `"decals": ${list(p.decals)}`];
+  if (p.pictures) parts.push(`"pictures": ${list(p.pictures)}`);
+  if (p.aceOwnPaint) parts.push(`"aceOwnPaint": true`);
+  if (p.aceOwnDecals) parts.push(`"aceOwnDecals": true`);
+  return "{ " + parts.join(", ") + " }";
+}
+
+function rowSpan(text, id) {
+  const start = text.indexOf(`{ "id": ${JSON.stringify(id)}`);
+  if (start < 0) throw new Error(`${id}: no row`);
+  let depth = 0, inString = false;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (inString) { if (c === "\\") i++; else if (c === '"') inString = false; continue; }
+    if (c === '"') inString = true; else if (c === "{") depth++; else if (c === "}" && --depth === 0) return [start, i + 1];
+  }
+  throw new Error(`${id}: unclosed row`);
+}
+
+function withPaints(text) {
+  for (const f of S.factions) {
+    const [start, end] = rowSpan(text, f.id);
+    let row = text.slice(start, end).replace(/,\n\s*"paint": \{[^\n]*\}(?= \}$)/, "");
+    if (f.paint) row = row.replace(/ \}$/, `,\n      "paint": ${paintJson(f.paint)} }`);
+    text = text.slice(0, start) + row + text.slice(end);
+  }
+  JSON.parse(text);
+  return text;
+}
+
+$("#save").onclick = async () => {
+  try {
+    const handle = await fileAt(S.root, FACTIONS_PATH);
+    const onDisk = await (await handle.getFile()).text();
+    if (onDisk !== S.text && !confirm("career_factions.json changed on disk. Overwrite its paint?")) return;
+    const text = withPaints(onDisk);
+    const w = await handle.createWritable(); await w.write(text); await w.close();
+    S.text = text; S.dirty.clear(); render();
+    status("Saved");
+  } catch (e) { status(e.message); }
+};
+
+window.onbeforeunload = e => { if (S.dirty.size) e.preventDefault(); };
+</script>
+</body>
+</html>
