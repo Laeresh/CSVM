@@ -23,7 +23,7 @@ public sealed class CityGround
     public const string OnParam = "csky_city_ground";
 
     /// <summary>The variant pick of a world point, <c>w</c> its XZ over 256, under the cell uniforms. <see cref="Pick"/>
-    /// is its CPU twin. The <c>city-dressing</c> suite runs this text on the GPU against it.</summary>
+    /// is its CPU twin. The <c>city-buildings</c> suite runs this text on the GPU against it.</summary>
     internal const string PickCode = """
         uint csky_city_floor_hash(uint x) {
             x ^= x >> 16u;

@@ -81,6 +81,10 @@ $MemDeferredExitCode = 3
 # The engine's own refusal below the floor; must equal MemoryAdmission.TripwireExitCode.
 $MemTripwireExitCode = 75
 $MemHistoryDepth = 20
+# A kind learned only from a full -Release run gets one peak per release, and the release catalog
+# changes between them, so its estimate reads only its latest peaks: older ones describe a catalog
+# that no longer exists and would hold every other shard back behind it.
+$MemEstimateDepth = @{ "engine-shard" = 3 }
 # A full shard's peaks vary by a few percent across runs, so a wider margin only reserves memory
 # no launch ever touches.
 $MemEstimateMargin = 1.10
@@ -173,8 +177,8 @@ function Read-MemHistory {
 
 <#
 .SYNOPSIS
-The estimate per kind in GB: the highest of the kind's last 20 recorded peaks plus 10 percent,
-never below the kind's seed.
+The estimate per kind in GB: the highest of the kind's last 20 recorded peaks (its
+$MemEstimateDepth, where it has one) plus 10 percent, never below the kind's seed.
 #>
 function Get-MemEstimates {
     param([hashtable]$History = (Read-MemHistory))
@@ -182,6 +186,9 @@ function Get-MemEstimates {
     foreach ($kind in $MemSeedGB.Keys) { $est[$kind] = $MemSeedGB[$kind] }
     foreach ($kind in $History.Keys) {
         $peaks = @($History[$kind] | ForEach-Object { [double]$_.gb })
+        if ($MemEstimateDepth.Contains($kind) -and $peaks.Count -gt $MemEstimateDepth[$kind]) {
+            $peaks = $peaks[($peaks.Count - $MemEstimateDepth[$kind])..($peaks.Count - 1)]
+        }
         if ($peaks.Count -gt 0) {
             $learned = [math]::Round(($peaks | Measure-Object -Maximum).Maximum * $MemEstimateMargin, 2)
             $est[$kind] = if ($MemSeedGB.Contains($kind)) { [math]::Max($learned, [double]$MemSeedGB[$kind]) } else { $learned }

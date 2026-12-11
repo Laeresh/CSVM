@@ -213,31 +213,12 @@ public class ForestCoverTests
         Assert.Equal(VegetationModelsSetting.Near, VegetationModelsSetting.Default);
     }
 
-    /// <summary>The same rules on seeds 1 to 8, each forest the same when its world is solved again.</summary>
-    [Fact]
-    [Trait("Tier", "Release")]
-    public void TheForestHoldsOverManySeeds()
-    {
-        for (int seed = 1; seed <= 8; seed++)
-        {
-            var grid = ParallelRidgesTests.Solve(seed);
-            var cover = ForestCover.Of(grid)!;
-            AssertClear(grid, cover);
-            AssertMask(grid, cover);
-            AssertCuts(grid, cover);
-            var again = ForestCover.Of(ParallelRidgesTests.Solve(seed))!;
-            var c = Crest(grid);
-            Assert.Equal(cover.TreesIn(c.X, c.Y, 512f), again.TreesIn(c.X, c.Y, 512f));
-            Assert.Equal(cover.CutOvers, again.CutOvers);
-        }
-    }
-
     // The crest point nearest the middle, under closed forest.
-    private static Vector2 Crest(GeneratedWorld.Grid g) =>
+    internal static Vector2 Crest(GeneratedWorld.Grid g) =>
         g.RidgeLines.SelectMany(r => r.Crest).Select(p => new Vector2(p.X, p.Z)).MinBy(p => p.DistanceTo(g.Centre));
 
     // Squares round every place trees must keep off, and every kept tree in them checked against the rule it must keep.
-    private static void AssertClear(GeneratedWorld.Grid g, ForestCover cover)
+    internal static void AssertClear(GeneratedWorld.Grid g, ForestCover cover)
     {
         var t = g.Profile.Forest;
         var lines = g.Lines!;
@@ -281,7 +262,7 @@ public class ForestCoverTests
 
     // On 64 m squares through the middle 4 km: no standing tree where the mask is 0, closed squares stocked, open ones empty.
     // The forest is neither wall to wall nor sparse.
-    private static void AssertMask(GeneratedWorld.Grid g, ForestCover cover)
+    internal static void AssertMask(GeneratedWorld.Grid g, ForestCover cover)
     {
         const float sq = 64f;
         int closed = 0, open = 0, squares = 0;
@@ -314,7 +295,7 @@ public class ForestCoverTests
         Assert.InRange(open / (float)squares, 0.03f, 0.5f);
     }
 
-    private static void AssertCuts(GeneratedWorld.Grid g, ForestCover cover)
+    internal static void AssertCuts(GeneratedWorld.Grid g, ForestCover cover)
     {
         var t = g.Profile.Forest;
         Assert.InRange(cover.CutOvers.Count, 1, t.CutsMax);

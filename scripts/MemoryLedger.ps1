@@ -125,6 +125,9 @@ if ($SelfTest) {
         $wantPeaks = if ($onWindows) { 1 } else { 0 }
         $peaks = (Read-MemHistory)["engine-shard"]
         Assert-Mem ($(if ($peaks) { @($peaks).Count } else { 0 }) -eq $wantPeaks) "an unmarked engine-shard peak is not recorded, a full shard's is"
+        Add-MemHistory -Kind "engine-shard" -PeakGB 30 -Worktree "selftest"
+        for ($i = 1; $i -le 3; $i++) { Add-MemHistory -Kind "engine-shard" -PeakGB 10 -Worktree "selftest" }
+        Assert-Mem ((Get-MemEstimateGB -Kind "engine-shard") -eq [math]::Round(10 * $MemEstimateMargin, 2)) "a release shard's estimate reads its last 3 peaks alone"
 
         Assert-Mem ((Get-MemKind @("--run-tests=quick")) -eq "engine-suites" -and (Get-MemKind @("--det", "--graphics=enhanced", "--frames=9")) -eq "capture-enhanced") "kinds classify from the user arguments"
         Assert-Mem ((Test-MemNonInteractive @("--frames=9")) -and -not (Test-MemNonInteractive @("--plane=player_bhawk"))) "interactive play is not admitted"

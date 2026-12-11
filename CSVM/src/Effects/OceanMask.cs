@@ -27,11 +27,11 @@ internal sealed class OceanMask
     /// <summary>The filtered sea coverage below which the ocean discards a fragment. The base sheet's
     /// hide (<c>csky_ocean.gdshaderinc</c>) steps aside only at or above it, so every texel has one
     /// owner. The grid shader is written from it; the include spells it as a literal, which the
-    /// graphics-ocean-switch suite holds to it.</summary>
+    /// graphics-live-switch suite holds to it.</summary>
     public const float SeaThreshold = 0.02f;
 
     /// <summary>The height either side of y = 0 within which the base sheet's hide clears the sheet
-    /// over the sea. The include spells it as a literal, which the graphics-ocean-switch suite holds to it.</summary>
+    /// over the sea. The include spells it as a literal, which the graphics-live-switch suite holds to it.</summary>
     public const float HideHeight = 0.25f;
 
     /// <summary>The highest a base-sheet triangle with its foot at sea level may rise and still be a
