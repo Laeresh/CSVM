@@ -651,10 +651,42 @@ internal static class MenuHangarSuites
             $"a wheel notch moves the window one row of five ({top} -> {scrolled.Top})");
         Press(host, seat, Back);
         ctx.Check(shell.Hangar!.OpenHangarDropdown == null, $"Back closes the grid ({shell.Hangar!.OpenHangarDropdown})");
+        OwnDecalReachable(ctx, host, seat, shell, fit);
         var tab = Row(shell, here == OriginalScreen.HangarArmor ? "PX_B_ARMOR" : "PX_B_AIRFRAME")!;
         Click(host, seat, Pointer(fit, tab.X + 5f, tab.Y + 5f, pressed: true, clicked: true));
         ctx.Check(shell.Screen == here, $"and the hub is left on the tab this page found ({shell.Screen})");
     }
+    // One folder picture makes 51 tiles, the last alone on an eleventh row, which the window must
+    // still reach. Fifty stock tiles fill whole rows, so only an own picture exposes the last row.
+    private static void OwnDecalReachable(TestContext ctx, MenuHost host, ScriptedSeat seat, OriginalShell shell, BoardFit fit)
+    {
+        var stock = DecalFolder.Current;
+        try
+        {
+            string dir = Directory.CreateDirectory(Path.Combine(ctx.ScratchDir, "decal-grid-" + Guid.NewGuid().ToString("N"))).FullName;
+            var picture = Godot.Image.CreateEmpty(8, 8, false, Godot.Image.Format.Rgba8);
+            picture.Fill(Godot.Colors.Red);
+            picture.SavePng(Path.Combine(dir, "own.png"));
+            DecalFolder.Current = new DecalFolder(dir);
+            var closed = Row(shell, "PT_D_DECALS0")!;
+            Click(host, seat, Pointer(fit, closed.X + 5f, closed.Y + 5f, pressed: true, clicked: true));
+            for (int i = 0; i < 12; i++)
+            {
+                Press(host, seat, new MenuCommands { Pointer = new MenuPointer(fit.X(500f), fit.Y(400f), false, false, 1) });
+            }
+
+            int shown = shell.Rows.Count(r => r.Visible && r.Kind == OriginalRowKind.ListRow);
+            var window = GridWindow(shell, "PT_D_DECALS0");
+            ctx.Check(window.Count == 11 && window.Top == window.LastTop && shown == 6,
+                $"with one own picture the wheel reaches the eleventh row, its lone tile under the last stock row ({window.Count} rows, top {window.Top} of {window.LastTop}, {shown} tiles)");
+            Press(host, seat, Back);
+        }
+        finally
+        {
+            DecalFolder.Current = stock;
+        }
+    }
+
 
     // The armour tab's body runs past its box, which is what the authored S widget's slider and
     // arrows are for. The whole box becomes a window the wheel moves, figures included. Its slider
