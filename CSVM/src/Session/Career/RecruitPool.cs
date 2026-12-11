@@ -45,7 +45,7 @@ public sealed class RecruitPool
             // Two streams, so the role and trait draws never share an index with CrewMember.Roll's.
             var pick = CareerDice.For(careerSeed, "recruit-pick", week, slot);
             var role = pick.Unit(0) < tunes.RecruitPilotShare ? CrewRole.Pilot : GroundRoles[pick.Range(1, 0, GroundRoles.Length - 1)];
-            var member = CrewMember.Roll(role, CareerDice.For(careerSeed, "recruits", week, slot), band, tunes);
+            var member = CrewMember.Roll(role, CareerDice.For(careerSeed, "recruits", week, slot), band, tunes, taken: _slots.Select(m => m.Name).ToList());
             if (member.IsPilot)
             {
                 for (int t = 0; t < Traits.Length; t++)

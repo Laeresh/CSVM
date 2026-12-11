@@ -23,6 +23,9 @@ public sealed class Hands
 
     public CrewMember Captain => _crew.First(c => c.Role == CrewRole.Captain);
 
+    /// <summary>The crew's names, which a rolled newcomer's given name and callsign keep clear of.</summary>
+    public IReadOnlyCollection<string> Names => _crew.Select(c => c.Name).ToList();
+
     /// <summary>The id the next enlisted member takes; ids are never reused.</summary>
     public int NextCrewId { get; private set; }
 
@@ -262,7 +265,7 @@ public sealed class Hands
     internal void EnlistStartingCrew()
     {
         int n = 0;
-        CrewMember Roll(CrewRole role) => CrewMember.Roll(role, CareerDice.For(_career.Seed, "start-crew", n++), Tunes.StartingSkill, Tunes);
+        CrewMember Roll(CrewRole role) => CrewMember.Roll(role, CareerDice.For(_career.Seed, "start-crew", n++), Tunes.StartingSkill, Tunes, taken: Names);
         Enlist(Roll(CrewRole.Captain));
         for (int i = 1; i < _career.Planes.Count; i++)
         {
