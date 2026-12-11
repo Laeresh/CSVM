@@ -115,6 +115,10 @@ players only where the host ticks Allow Custom Decals, and nobody checks them: s
 have the rights to. Hide Others' Decals on Options' GAME OPTIONS page shows other players' planes with
 stock decals.
 
+**Editors.** [`docs/guides/`](docs/guides/) walks through CSVM's editors: air race courses
+(`--course-edit=`), career scenarios (`--scenario-editor`) and, from a source checkout, the career
+factions' paint (`scripts/livery-editor.html`).
+
 ### Build and run
 
 ```
