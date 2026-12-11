@@ -5,6 +5,7 @@
     "biome": "plains",
     "seed": 1
   },
+  "laps": 3,
   "start": {
     "pos": [
       -8244.0,

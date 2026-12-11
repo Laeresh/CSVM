@@ -315,6 +315,20 @@ public sealed class CourseDraft
         Changed?.Invoke();
     }
 
+    /// <summary>Sets how many times a run flies the sequence: 1 a time trial, more a lap race.
+    /// Refused outside 1 to <see cref="Course.MostLaps"/>.</summary>
+    public bool SetLaps(int laps)
+    {
+        if (laps < 1 || laps > Course.MostLaps)
+        {
+            return false;
+        }
+
+        Course = Course with { Laps = laps };
+        Changed?.Invoke();
+        return true;
+    }
+
     /// <summary>Admits or refuses stock airframe <paramref name="airframe"/>. Admitting all eleven
     /// drops the list, so the file names none. Refused outside the eleven and for the last one admitted.</summary>
     public bool SetAdmitted(int airframe, bool admitted)
