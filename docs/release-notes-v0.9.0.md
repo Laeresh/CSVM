@@ -1,7 +1,7 @@
 ## CSVM v0.9.0
 
 CSVM is a fan-made remake engine for **Crimson Skies** (2000, Zipper Interactive / Microsoft). It
-plays the original game from your own retail install, and neither download contains any game data.
+plays the original game from your own retail install, and no download contains any game data.
 
 ### What you can play
 
@@ -20,6 +20,12 @@ plays the original game from your own retail install, and neither download conta
 - **PC VR headsets** on Windows, seated, as an experimental mode.
 
 ### New in v0.9.0
+
+**A macOS build**
+
+The release carries a third download, `CSVM-v0.9.0-macos.zip`, an experimental universal `CSVM.app`
+that runs natively on Apple Silicon and Intel Macs. It draws through Metal, with its shaders built
+ahead of time, so a flight does not pause to compile them.
 
 **Career mode**
 
@@ -232,8 +238,9 @@ build one, its cockpit included.
 - The scrapbook page and its zoomed articles no longer slow the game down; a Japanese article
   dropped to about 10 frames a second while the mouse moved.
 
-This is still an early build. Neither download is code-signed, so Windows SmartScreen warns you the
-first time you run the Windows build; the `README.md` inside each download says how to check the
+This is still an early build. No download is code-signed by a publisher, so Windows SmartScreen
+warns you the first time you run the Windows build, and macOS refuses to open the app until you
+clear its download mark (see Setup); the `README.md` inside each download says how to check the
 file against the SHA-256 below instead.
 
 ### What you need
@@ -258,7 +265,15 @@ file against the SHA-256 below instead.
 - For a flight stick only, the system's SDL2 library (`libSDL2-2.0.so.0`). SteamOS and most desktop
   distributions have it already.
 
-**Both:** about 1 GB of free disk space only if you copy the game files beside CSVM. Nothing else
+**macOS (experimental):**
+
+- A Mac with Apple Silicon or an Intel processor. The build has been played on a MacBook Air M4.
+- The same game files as on Linux: the folder a Windows install creates, or the disc or an image
+  of it.
+- For a flight stick only, SDL2 from Homebrew (`brew install sdl2`). Gamepads, the keyboard and
+  the mouse do not need it.
+
+**All three:** about 1 GB of free disk space only if you copy the game files beside CSVM. Nothing else
 has to be installed; the .NET runtime the engine needs and the WebRTC library internet play uses
 are inside the download.
 
@@ -266,13 +281,23 @@ are inside the download.
 
 1. Unzip or unpack the download into a folder of its own. The Linux tarball's files sit at its
    root, so make the folder first (`README-linux.md` has the commands).
-2. Start `CSVM.exe` (Windows) or `CSVM.x86_64` (Linux). If it does not find your game files by
+2. Start `CSVM.exe` (Windows), `CSVM.x86_64` (Linux) or `CSVM.app` (macOS). If it does not find your game files by
    itself, it asks for them. Choose **Copy, then play** or **Play**.
 3. Pick a mode, chapter and plane in the menu.
 
 On the Steam Deck, add `CSVM.x86_64` to Steam as a non-Steam game, leave the compatibility tool off,
 and start it the first time in Desktop mode to choose the game files. After that it starts from Game
 mode like any other game. `README-linux.md` has the steps.
+
+On a Mac, move the unpacked folder somewhere you can write to, such as `Documents`, since logs are
+written next to `CSVM.app`. The app is not notarized by Apple, so before the first start open
+Terminal and clear its download mark, dragging `CSVM.app` into the window in place of the path:
+
+```
+xattr -dr com.apple.quarantine ~/Documents/CSVM/CSVM.app
+```
+
+The `README.md` in the macOS zip has the long form.
 
 **Coming from v0.8.0 or earlier:** unpack v0.9.0 into a new folder. Your saved games, settings and
 custom planes live outside the game folder and carry over. Move whatever you keep beside the old
@@ -346,7 +371,16 @@ here.
   pad or the keyboard in the headset's menus.
 - **Cutscenes:** something close to the camera at the left or right edge of the picture is cut off
   by the screen's edge. The campaign films play flat on the screen, as they were made.
-- **Linux:** VR is Windows only.
+- **Linux and macOS:** VR is Windows only.
+
+**macOS**
+
+- **Experimental:** the build has been played on one Mac, a MacBook Air M4. Metal is a renderer
+  the Windows and Linux builds never use, so a graphics fault on another Mac is possible; a report
+  with the log helps.
+- **Heat:** a MacBook Air has no fan, so it warms up during a long flight and macOS slows it down
+  to cool it, which lowers the frame rate. A lower Render Scale or Shadow Quality on the VIDEO page
+  keeps it cooler.
 
 **Network play**
 
@@ -370,7 +404,7 @@ here.
 
 Bugs go in an issue through the bug report form at
 <https://github.com/Laeresh/CSVM/issues/new?template=bug_report.yml>. It asks for your system
-(Windows, Linux or Steam Deck), the build version and the newest file in the `logs` folder beside
+(Windows, Linux, Steam Deck or macOS), the build version and the newest file in the `logs` folder beside
 the executable, which between them usually identify a fault without a round trip. The page icon
 beside the version number in the menu opens that folder. Security problems go through the
 repository's `SECURITY.md` rather than an issue.
