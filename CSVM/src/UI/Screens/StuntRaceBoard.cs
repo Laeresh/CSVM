@@ -71,7 +71,7 @@ public sealed partial class StuntRaceBoard : ResultsBoard
     private void OnRaceCompleted()
     {
         var standings = _race.Standings();
-        var rows = RaceRows.Of(standings, _race.ZoneCount);
+        var rows = RaceRows.Of(standings, _race.ZoneCount, _race.Laps);
         _rows.Clear();
         foreach (var row in rows)
             _rows.Add($"{row.Place}  {row.Name}  {row.Aircraft}  {row.Best}  {row.Gap}  {row.Runs}");
@@ -107,7 +107,7 @@ public sealed partial class StuntRaceBoard : ResultsBoard
         AddCell(grid, "AIRCRAFT", header, HeaderColor, HorizontalAlignment.Left, planeW);
         AddCell(grid, "BEST", header, HeaderColor, HorizontalAlignment.Right, bestW);
         AddCell(grid, "GAP", header, HeaderColor, HorizontalAlignment.Right, gapW);
-        AddCell(grid, "RUNS", header, HeaderColor, HorizontalAlignment.Right, runsW);
+        AddCell(grid, RaceRows.RunsTitle(_race.Laps).ToUpperInvariant(), header, HeaderColor, HorizontalAlignment.Right, runsW);
 
         int font = (int)(RowFont * s);
         for (int i = 0; i < rows.Count; i++)

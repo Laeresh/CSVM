@@ -161,6 +161,36 @@ public class StuntRaceTests
     }
 
     [Fact]
+    public void ALapRacesBoardReadsTheLapFlownOfItsLaps()
+    {
+        var race = new StuntRace(600f, 2) { Laps = 2 };
+        var a = race.Add(0, "Bloodhawk");
+        race.BeginOpening(0f);
+        Assert.Equal("0/2", RaceRows.RunsText(a, race.Laps));
+        race.RunStarted(0);
+        race.ZoneCleared(0, 0, 1f);
+        race.ZoneCleared(0, 1, 10f);
+        Assert.Equal("1/2", RaceRows.RunsText(a, race.Laps));
+        race.ZoneCleared(0, 0, 20f); // the first zone again closes lap 1
+        race.ZoneCleared(0, 1, 30f);
+        Assert.Equal("2/2", RaceRows.RunsText(a, race.Laps));
+        race.ZoneCleared(0, 0, 40f);
+        race.RunFinished(0, 40f);
+
+        Assert.Equal(2, a.LapsDone);
+        Assert.Equal("2/2", RaceRows.RunsText(a, race.Laps));
+        Assert.Equal("Lap", RaceRows.RunsTitle(race.Laps));
+        Assert.Equal("1/1", RaceRows.RunsText(a, 1)); // ABLE-TO-FAIL CONTROL: a time trial's runs
+
+        // The lap count crosses the wire in the line's spare word.
+        var line = new Net.RaceStandingMessage(0, 0, false, true, 1, 1, 40f, 40f, 2, 2, new[] { 1f, 10f }, lapsDone: 2);
+        var bytes = new byte[line.Size];
+        line.Write(bytes);
+        Assert.True(Net.RaceStandingMessage.TryRead(bytes, out var read));
+        Assert.Equal(2, read.LapsDone);
+    }
+
+    [Fact]
     public void ALapRacesFirstFinishStartsTheFinalRunAsTimeUpDoes()
     {
         foreach (bool laps in new[] { true, false })

@@ -307,7 +307,7 @@ internal sealed class NetRaceLink
         return new RaceStandingMessage((byte)racer.Index, (byte)_race.Window, line.InRun, line.BestTime != null,
             (ushort)Math.Min(line.RunsStarted, ushort.MaxValue), (ushort)Math.Min(line.RunsFinished, ushort.MaxValue),
             line.BestTime ?? 0f, line.TimeToMostZones, (byte)Math.Min(line.MostZones, byte.MaxValue),
-            (byte)Math.Min(line.CurrentZones, byte.MaxValue), splits, line.Left);
+            (byte)Math.Min(line.CurrentZones, byte.MaxValue), splits, line.Left, (ushort)Math.Min(line.LapsDone, ushort.MaxValue));
     }
 
     // A call is taken only from the end that may make it: a rerun or the lobby from the host, a
@@ -463,7 +463,7 @@ internal sealed class NetRaceLink
         }
 
         _race.TakeLine(line.Seat, new RacerLine(line.InRun, line.RunsStarted, line.RunsFinished,
-            line.Completed ? line.BestTime : null, line.MostZones, line.TimeToMostZones, line.CurrentZones, splits, line.Left));
+            line.Completed ? line.BestTime : null, line.MostZones, line.TimeToMostZones, line.CurrentZones, splits, line.Left, line.LapsDone));
         Lines++;
     }
 

@@ -64,7 +64,7 @@ public sealed record RaceResultsSheet(
             splits.Add(new RaceSplitRow(racer.Callsign, cells, racer.Left));
         }
 
-        return new RaceResultsSheet(OriginalRaceTable.Rows(standings, race.ZoneCount), names, splits, context, exitLabel, withheld);
+        return new RaceResultsSheet(OriginalRaceTable.Rows(standings, race.ZoneCount, race.Laps), names, splits, context, exitLabel, withheld);
     }
 }
 

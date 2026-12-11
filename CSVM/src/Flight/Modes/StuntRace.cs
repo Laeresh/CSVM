@@ -28,7 +28,7 @@ public enum StuntRacePhase
 /// holds the counts, the best or furthest run, the ranking run's splits and whether the pilot left.</summary>
 public readonly record struct RacerLine(
     bool InRun, int RunsStarted, int RunsFinished, float? BestTime, int MostZones, float TimeToMostZones,
-    int CurrentZones, IReadOnlyList<float?> Splits, bool Left = false);
+    int CurrentZones, IReadOnlyList<float?> Splits, bool Left = false, int LapsDone = 0);
 
 /// <summary>One pilot of a time-attack stunt race: their best completed run, their furthest run,
 /// and the run they are flying now. Every field is fed through <see cref="StuntRace"/>'s event
@@ -87,6 +87,10 @@ public sealed class Racer
     /// <summary>Zones the run in progress has cleared.</summary>
     public int CurrentZones { get; private set; }
 
+    /// <summary>Laps the run in progress, or the last run, has closed: each crossing of the first
+    /// zone again once every zone is cleared.</summary>
+    public int LapsDone { get; private set; }
+
     public bool Finished => BestTime != null;
 
     /// <summary>Whether the pilot left the race. The record stays on the boards and ranks as it
@@ -109,7 +113,7 @@ public sealed class Racer
 
     /// <summary>This record as a network host sends it.</summary>
     public RacerLine Line() => new(InRun, RunsStarted, RunsFinished, BestTime, MostZones, TimeToMostZones,
-        CurrentZones, Splits.ToArray(), Left);
+        CurrentZones, Splits.ToArray(), Left, LapsDone);
 
     internal void Leave()
     {
@@ -132,6 +136,7 @@ public sealed class Racer
         OnApproach = false;
         RunsStarted++;
         CurrentZones = 0;
+        LapsDone = 0;
         Array.Clear(_current);
         Revision++;
     }
@@ -148,6 +153,13 @@ public sealed class Racer
     // A first clearing of a course zone in the run in progress; the furthest run follows it.
     internal bool ClearZone(int zone, float runTime)
     {
+        if (InRun && !OnApproach && zone == 0 && CurrentZones == _current.Length)
+        {
+            LapsDone++;
+            Revision++;
+            return false;
+        }
+
         if (!InRun || OnApproach || zone < 0 || zone >= _current.Length || _current[zone] != null)
             return false;
         _current[zone] = runTime;
@@ -186,6 +198,7 @@ public sealed class Racer
         MostZones = line.MostZones;
         TimeToMostZones = line.TimeToMostZones;
         CurrentZones = line.CurrentZones;
+        LapsDone = line.LapsDone;
         Left |= line.Left;
         var into = line.BestTime != null ? _best : _furthest;
         Array.Clear(into);
@@ -205,6 +218,7 @@ public sealed class Racer
         InRun = false;
         OnApproach = false;
         CurrentZones = 0;
+        LapsDone = 0;
         Array.Clear(_current);
         Array.Clear(_best);
         Array.Clear(_furthest);
@@ -260,6 +274,9 @@ public sealed class StuntRace
     /// <summary>#322 research: a lap race, whose first completed run is the winner's whole race and
     /// starts the final run at once, as time up does.</summary>
     public bool FirstFinishStartsFinal { get; init; }
+
+    /// <summary>The course's laps, which a run flies whole; 1 on a time trial.</summary>
+    public int Laps { get; init; } = 1;
 
     public int ZoneCount { get; }
 

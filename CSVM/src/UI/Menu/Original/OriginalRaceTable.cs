@@ -77,11 +77,11 @@ public static class OriginalRaceTable
 
     /// <summary>The field in <paramref name="standings"/>' order as table rows, each column
     /// <see cref="RaceRows"/>' words. A pilot who left goes unsuffixed, since the page greys the row.
-    /// <paramref name="zoneCount"/> is the course's.</summary>
-    public static IReadOnlyList<RaceTableRow> Rows(IReadOnlyList<Racer> standings, int zoneCount)
+    /// <paramref name="zoneCount"/> and <paramref name="laps"/> are the course's.</summary>
+    public static IReadOnlyList<RaceTableRow> Rows(IReadOnlyList<Racer> standings, int zoneCount, int laps = 1)
     {
         var rows = new List<RaceTableRow>();
-        foreach (var row in RaceRows.Of(standings, zoneCount))
+        foreach (var row in RaceRows.Of(standings, zoneCount, laps))
         {
             rows.Add(new RaceTableRow($"{row.Place}  {row.Racer.Callsign}", row.Aircraft, row.Best, row.Gap, row.Runs, row.Left));
         }
