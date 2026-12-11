@@ -52,10 +52,15 @@ public sealed class ScoreStore
     /// Zone run's is null, and its entry carries no penalties.</summary>
     public static int? PenaltiesOf(StuntMission run) => run.Course != null ? run.PenaltyCount : null;
 
-    /// <summary>The split times a run records beside its best: a course run's clock at each sequence
-    /// entry, penalties so far included, in sequence order. A Danger Zone run's is null.</summary>
+    /// <summary>The split times a run records beside its best: a course run's clock into the lap at
+    /// each sequence entry (<see cref="StuntZone.LapTime"/>), in sequence order. Penalties so far
+    /// are included. A lap race's are its last lap's, the first entry's the lap's whole time. A Danger Zone run's is null.</summary>
     public static float[]? SplitsOf(StuntMission run) =>
-        run.Course != null ? run.Zones.Select(z => z.CompletedAt).ToArray() : null;
+        run.Course != null ? run.Zones.Select(z => z.LapTime).ToArray() : null;
+
+    /// <summary>The time a course run took to each sequence entry from the crossing before
+    /// (<see cref="StuntZone.SegmentTime"/>), in sequence order.</summary>
+    public static float[] SegmentsOf(StuntMission run) => run.Zones.Select(z => z.SegmentTime).ToArray();
 
     /// <summary>The time each sequence entry took from the one before, the first's from the clock's
     /// start: the steps between <paramref name="splits"/>. A penalty counts in the segment it landed in.</summary>
@@ -98,12 +103,12 @@ public sealed class ScoreStore
         Field(key, "segments")?.AsFloat32Array() is { Length: > 0 } segments ? segments
         : GetSplits(key) is { } splits ? SegmentsOf(splits) : null;
 
-    /// <summary>Records each segment of <paramref name="splits"/>, a run's clock at the entries flown
+    /// <summary>Records each of <paramref name="segments"/>, a run's segments for the entries flown
     /// so far, that beats the stored one, persisting immediately when any does.</summary>
-    public void RecordSegments(string key, float[] splits)
+    public void RecordSegments(string key, float[] segments)
     {
         Reread();
-        if (FasterSegments(GetSegments(key), SegmentsOf(splits)) is not { } faster)
+        if (FasterSegments(GetSegments(key), segments) is not { } faster)
             return;
         var entry = _data.TryGetValue(key, out var v) && v.VariantType == Variant.Type.Dictionary
             ? v.AsGodotDictionary()

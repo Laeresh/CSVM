@@ -3248,6 +3248,11 @@ public partial class FlightController : Node3D
             turret.Voice?.Stop();
         Presentation.EngineAudio?.Stop();
         Presentation.WeaponAudio?.Stop();
+        // The pilot's own flat loops too: an inert aircraft's _Process no longer steps them, so they
+        // would drone on; back in play, FlightAudio.Update restarts them.
+        Presentation.Audio?.SetOutOfFlight(true);
+        Presentation.Audio?.StopGunLoop();
+        Presentation.Audio?.StopNitroLoop();
     }
 
     // The authored crash camera: hard-cut to the static elevated vantage and hide the HUD, both

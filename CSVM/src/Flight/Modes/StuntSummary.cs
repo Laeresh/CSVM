@@ -24,20 +24,14 @@ public readonly record struct StuntSummary(StuntMission Mission, float Total, fl
     public IReadOnlyList<string> Lines()
     {
         var lines = new List<string>();
-        float prev = 0f;
         int n = 1;
         foreach (var z in Mission.InCompletionOrder())
         {
             string name = z.Description.Length > 0 ? z.Description
                 : z.MarkerText().Length > 0 ? z.MarkerText() : z.DzName;
             lines.Add(z.Completed
-                ? $"{n}.  {name}   {StuntMission.FormatTime(z.CompletedAt - prev)}   {StuntMission.FormatTime(z.CompletedAt)}"
+                ? $"{n}.  {name}   {StuntMission.FormatTime(z.SegmentTime)}   {StuntMission.FormatTime(z.CompletedAt)}"
                 : $"{n}.  {name}   -   -");
-            if (z.Completed)
-            {
-                prev = z.CompletedAt;
-            }
-
             n++;
         }
 

@@ -162,16 +162,17 @@ public sealed partial class StuntRunHud : Control
     public static float? SegmentDelta(StuntMission run, StuntZone z, float[]? bestSegments)
     {
         int n = z.CompletionOrder;
-        if (run.Course == null || bestSegments == null || n < 0 || n >= bestSegments.Length)
+        if (run.Course == null || bestSegments == null || n < 0 || n >= bestSegments.Length || run.OnStartLine(z))
             return null;
-        return z.CompletedAt - (n > 0 ? run.Zones[n - 1].CompletedAt : 0f) - bestSegments[n];
+        return z.SegmentTime - bestSegments[n];
     }
 
     /// <summary>Seconds course entry <paramref name="z"/> was crossed behind the best run's split
-    /// there, negative ahead. Null on a Danger Zone run or with no stored split for it.</summary>
+    /// there, negative ahead, both into the lap (<see cref="StuntZone.LapTime"/>). Null on a Danger
+    /// Zone run, on a lap race's start line, or with no stored split for it.</summary>
     public static float? SplitDelta(StuntMission run, StuntZone z, float[]? best) =>
-        run.Course != null && best != null && z.CompletionOrder >= 0 && z.CompletionOrder < best.Length
-            ? z.CompletedAt - best[z.CompletionOrder]
+        run.Course != null && best != null && z.CompletionOrder >= 0 && z.CompletionOrder < best.Length && !run.OnStartLine(z)
+            ? z.LapTime - best[z.CompletionOrder]
             : null;
 
     /// <summary>A split delta as the flash prints it, to the tenth: "-0.8" ahead, "+1.3" behind,
@@ -315,7 +316,8 @@ public sealed partial class StuntRunHud : Control
         _flash = FlashDuration;
         _flashPieces = FlashPieces(_mission, z, _bestSplits, _bestSegments);
         _flashText = string.Concat(_flashPieces.Select(p => p.Text));
-        _store?.RecordSegments(ScoreKey, ScoreStore.SplitsOf(_mission)![..(z.CompletionOrder + 1)]);
+        if (!_mission.OnStartLine(z))
+            _store?.RecordSegments(ScoreKey, ScoreStore.SegmentsOf(_mission)[..(z.CompletionOrder + 1)]);
     }
 
     // The cleared flash on one line centred on anchor, piece by piece. Behind draws in the penalty

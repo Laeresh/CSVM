@@ -72,14 +72,12 @@ public sealed partial class StuntScoreboard : ResultsBoard
         Log.Info("flight", $"stunt: run complete {StuntMission.FormatTime(total)}{bestSuffix}");
         // Log the split table too (the splits are otherwise only visible on the rendered board,
         // this makes a run's scoring reviewable from the headless log).
-        float prev = 0f;
         int n = 1;
         foreach (var z in _mission.InCompletionOrder())
         {
             string name = z.Description.Length > 0 ? z.Description : z.DzName;
             Log.Info("flight",
-                $"  split {n}. {name}: +{StuntMission.FormatTime(z.CompletedAt - prev)} (@ {StuntMission.FormatTime(z.CompletedAt)})");
-            prev = z.CompletedAt;
+                $"  split {n}. {name}: +{StuntMission.FormatTime(z.SegmentTime)} (@ {StuntMission.FormatTime(z.CompletedAt)})");
             n++;
         }
         Populate(new StuntSummary(_mission, total, prevBest, newBest));
