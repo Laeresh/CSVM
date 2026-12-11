@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Bindings;
 using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
@@ -31,7 +30,6 @@ internal static class StuntRaceBotSuites
     private const int BotSeat = 1;
 
     private const string Callsign = "Racer";
-    private const string Rival = "Rival";
 
     // A window long enough for the longest course, minutes: the race may not end before the bot does.
     private const int WindowMinutes = 16;
@@ -50,7 +48,7 @@ internal static class StuntRaceBotSuites
     private const float ShieldedStartM = 400f;
     private const float ShieldedSeconds = 120f;
 
-    // The shipped course the course suites fly, in its chapter.
+    // The shipped course the course blocker suite flies, in its chapter.
     private const string CourseChapter = "C2";
     private const string CourseName = "Hollywood_Track_1";
 
@@ -65,7 +63,8 @@ internal static class StuntRaceBotSuites
         + "faster than the rail check's top lock speed; crashed "
         + "once after its second zone it returns unattended to that zone's exit with its zones and clock "
         + "kept; it completes the run inside the window and the race board shows its time under its "
-        + "callsign; once done it starts another run while the window is open; and the ABLE-TO-FAIL "
+        + "callsign; once done it starts another run while the window is open; crashed in that run after "
+        + "time up, it stays down past its crash camera's time with its run stopped and is handed no view; and the ABLE-TO-FAIL "
         + "CONTROL, the same bot with its objective off, clears no zone and completes no run in the steps "
         + "the first took")]
     internal static void ABotFliesTheCourseAndPostsATime(TestContext ctx)
@@ -106,330 +105,6 @@ internal static class StuntRaceBotSuites
         }
         finally
         {
-            ambient.Restore();
-        }
-    }
-
-    [Suite("stunt-race-bot-menu",
-        "a menu launch of Instant Action Stunt Flying on C1 by one seat, with one bot row left on the join board: "
-        + "with the race toggle on, the exit carries the row, which makes the run a race; the session seats "
-        + "the bot after the pane under the row's callsign, racing on its own run of the course, and it clears "
-        + "a Danger Zone; ABLE-TO-FAIL CONTROL: with the toggle off, its default, the same exit carries no row "
-        + "and its spec seats no bot, a solo run, and a squadron mission carries no row with the toggle on")]
-    internal static void AMenuStuntRunTakesTheJoinBoardsBots(TestContext ctx)
-    {
-        const string cell = "menu";
-        string chapter = Course(ctx, "C1");
-        var setup = new PlayerSetupFeature();
-        setup.Bots.CallsignPool = Session.Roster.BotSeats.CallsignPool(ctx.Data.Messages);
-        setup.AddBot();
-        int row = setup.Bots.Rows[0].Id;
-        setup.RenameBot(row, Callsign);
-        setup.Bots.SetSkill(row, NetBotSkill.Ace);
-        var ia = InstantActionFeature.ForGameData(ctx.Data);
-        ia.SelectEnvironment(InstantActionFeature.Environments.ToList().FindIndex(e => e.Code == chapter));
-        ia.ConfirmEnvironment();
-        var seats = new[] { new MenuSeatChoice("player_pfighter", Array.Empty<int>()) };
-        ia.SelectMissionType(ia.MissionTypes.ToList().FindIndex(m => m.Key == InstantActionFeature.StuntKey));
-        var solo = ia.BuildExit(seats, bots: setup.Bots.LaunchEntries());
-        var soloSpec = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), solo.Chapter,
-            solo.Seats.Select(s => s.PlaneNode).ToArray(), solo.Mode, solo.InstantAction, bots: solo.Bots);
-        ctx.Check(!ia.RaceBots && solo.Bots == null && soloSpec is { Kind.Stunt: true, Match.VsBots.Count: 0 },
-            $"ABLE-TO-FAIL CONTROL: [{cell}] with the race toggle off the Stunt Flying exit leaves the row on the board, a solo run ({solo.Bots?.Count ?? 0} row(s), {soloSpec.Match.VsBots.Count} bot(s))");
-        ia.RaceBots = true;
-        ia.SelectMissionType(ia.MissionTypes.ToList().FindIndex(m => m.Key == "dogfight_squadron"));
-        ctx.Check(ia.BuildExit(seats, bots: setup.Bots.LaunchEntries()).Bots == null,
-            $"ABLE-TO-FAIL CONTROL: [{cell}] a squadron mission carries no bot row, the toggle on");
-        ia.SelectMissionType(ia.MissionTypes.ToList().FindIndex(m => m.Key == InstantActionFeature.StuntKey));
-        var exit = ia.BuildExit(seats, bots: setup.Bots.LaunchEntries());
-        var spec = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), exit.Chapter,
-            exit.Seats.Select(s => s.PlaneNode).ToArray(), exit.Mode, exit.InstantAction, bots: exit.Bots);
-        ctx.Check(exit.Bots is { Count: 1 } && spec is { Kind.Stunt: true, Match.VsBots.Count: 1 },
-            $"[{cell}] with the race toggle on the Stunt Flying exit carries the join board's row into the spec ({exit.Bots?.Count ?? 0} row(s), {spec.Match.VsBots.Count} bot(s))");
-        var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
-        ctx.Check(roster is { Length: 2 } && roster[BotSeat] is { IsBot: true, Callsign: Callsign },
-            $"[{cell}] the launch seats the pane and then the row's bot '{Callsign}'");
-        if (roster == null)
-        {
-            return;
-        }
-
-        var ambient = NetCombatSuites.Ambient.Save();
-        var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, Seed, roster);
-        try
-        {
-            var session = end.Session;
-            var bot = end.Built && session.SeatRigs.Count > BotSeat ? session.SeatRigs[BotSeat].Controller : null;
-            ctx.Check(end.Built && session.RaceDirector?.Race?.Of(BotSeat)?.Callsign == Callsign && session.RaceDirector?.Bots != null && bot is { Modes.Stunt: not null },
-                $"[{cell}] the Instant Action session races the bot under its callsign on its own run");
-            if (session.RaceDirector?.Race?.Of(BotSeat) is not { } racer || session.RaceDirector?.Bots == null)
-            {
-                return;
-            }
-
-            int limit = Steps(session.RaceDirector!.Race.WindowSeconds);
-            int steps = 0;
-            while (racer.MostZones == 0 && steps < limit)
-            {
-                Step(session, ++steps);
-            }
-
-            ctx.Check(racer.MostZones > 0, $"[{cell}] the bot clears a Danger Zone ({racer.MostZones} zone(s), {steps} steps)");
-        }
-        finally
-        {
-            end.Close();
-            ambient.Restore();
-        }
-    }
-
-    [Suite("stunt-race-bot-final-run",
-        "a local C1 stunt race of one pane and two ace bots, its window run down to time up after the opening: "
-        + "the pane, crashed with half its crash camera's time left in the window, is still down with the "
-        + "prompt offered when time up arrives (the control), and on the next step the prompt is withdrawn and "
-        + "its run stops, and a tap returns nothing; the first bot, crashed in the final run, stays down past "
-        + "its crash camera's time with its run stopped and is handed no view, while the pane, past its own "
-        + "crash camera's time, spectates the second bot, the only racer its target key offers; the second "
-        + "bot's crash stops the last run and ends the race, every seat down and nobody respawned")]
-    internal static void AFinalRunKeepsEveryCrashDown(TestContext ctx)
-    {
-        const string cell = "final run";
-        string chapter = Course(ctx, "C1");
-        var spec = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), chapter, new[] { "player_pfighter" },
-            MenuMode.Stunt, vsTimeMinutes: WindowMinutes, missionType: DogfightMissionType.StuntRace,
-            bots: new[] { new VsBotEntry("player_fury", NetBotSkill.Ace, 0, Callsign), new VsBotEntry("player_fury", NetBotSkill.Ace, 0, Rival) });
-        var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
-        if (roster is not { Length: 3 })
-        {
-            ctx.Check(false, $"[{cell}] the local launch seats a pane and two bots ({roster?.Length ?? 0} seat(s))");
-            return;
-        }
-
-        var ambient = NetCombatSuites.Ambient.Save();
-        var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, Seed, roster);
-        try
-        {
-            var session = end.Session;
-            var seats = end.Built ? session.SeatRigs.Select(r => r.Controller).ToArray() : Array.Empty<FlightController?>();
-            if (session.RaceDirector?.Race is not { } race || seats is not [{ Modes.Stunt: { } paneRun } pane, { Modes.Stunt: { } firstRun, IsBotSeat: true } first, { Modes.Stunt: not null, IsBotSeat: true } second])
-            {
-                ctx.Check(false, $"[{cell}] the session builds a race of a pane and two bots, each on its own run");
-                return;
-            }
-
-            pane.Seat.UseKeyboard = false;
-            pane.Seat.PadDevices = Array.Empty<int>();
-            pane.HoldActionForTest(InputAction.Respawn, false);
-            int steps = 0;
-            void Run(int n)
-            {
-                for (int i = 0; i < n && !race.Ended; i++)
-                {
-                    Step(session, ++steps);
-                }
-            }
-
-            while (!(race.Phase == StuntRacePhase.Open && race.Racers.All(r => r.InRun)) && steps < Steps(WaitSeconds))
-            {
-                Run(1);
-            }
-
-            // Half the crash camera's time short of time up, so the prompt still stands when it arrives.
-            race.Advance(race.TimeLeft - (pane.CrashCameraSeconds / 2f));
-            bool flying = !pane.Crashed;
-            pane.DebugForceCrash();
-            var respawns = seats.Select(s => s!.RespawnCount).ToArray();
-            bool offered = true;
-            while (race.Phase == StuntRacePhase.Open && steps < Steps(WaitSeconds * 2f))
-            {
-                offered &= pane.Crashed && pane.RespawnOffered;
-                Run(1);
-            }
-
-            ctx.Check(flying && offered && race.Phase == StuntRacePhase.FinalRun && race.Racers.All(r => r.InRun),
-                $"ABLE-TO-FAIL CONTROL: [{cell}] the pane, crashed short of time up, is down with the prompt offered until time up arrives, every racer in a run ({race.Phase}, flying before={flying}, offered throughout={offered})");
-
-            Run(1);
-            bool withdrawn = pane.Crashed && !pane.RespawnOffered && paneRun.Stopped && !race.Of(PaneSeat)!.InRun;
-            pane.HoldActionForTest(InputAction.Respawn, true);
-            Run(2);
-            pane.HoldActionForTest(InputAction.Respawn, false);
-            Run(1);
-            ctx.Check(withdrawn && pane.Crashed && pane.RespawnCount == respawns[PaneSeat] && !race.Ended,
-                $"[{cell}] on the step after time up the prompt is withdrawn and the pane's run stops, and a tap returns nothing (withdrawn={withdrawn}, stopped={paneRun.Stopped}, crashed={pane.Crashed}, {pane.RespawnCount - respawns[PaneSeat]} respawn(s))");
-
-            first.DebugForceCrash();
-            Run(Steps(Mathf.Max(pane.CrashCameraSeconds, first.CrashCameraSeconds)) + 10);
-            ctx.Check(first.Crashed && first.RespawnCount == respawns[BotSeat] && firstRun.Stopped && !race.Of(BotSeat)!.InRun
-                      && race.Of(BotSeat + 1)!.InRun && !race.Ended,
-                $"[{cell}] the first bot's crash in the final run stays down past its crash camera's time and stops its run, the race running on ({first.RespawnCount - respawns[BotSeat]} respawn(s), stopped={firstRun.Stopped}, ended={race.Ended})");
-            var watcher = session.SpectatorCameras.Count == 1 ? session.SpectatorCameras[0] : null;
-            var candidates = watcher?.LockCandidates?.Invoke().ToList();
-            ctx.Check(!first.Spectating && !first.CameraOwned && pane.Spectating && ReferenceEquals(watcher?.Follow, second)
-                      && candidates is { Count: 1 } && ReferenceEquals(candidates[0], second),
-                $"[{cell}] the bot is handed no view, while the pane spectates the second bot, the only racer its target key offers ({session.SpectatorCameras.Count} spectator(s), bot spectating={first.Spectating}, pane spectating={pane.Spectating}, {candidates?.Count} offered)");
-
-            second.DebugForceCrash();
-            Run(Steps(WaitSeconds));
-            ctx.Check(race.Ended && seats.All(s => s!.Crashed) && seats.Select(s => s!.RespawnCount).SequenceEqual(respawns)
-                      && race.Racers.All(r => !r.InRun),
-                $"[{cell}] the second bot's crash stops the last run and ends the race, every seat down and nobody respawned (ended={race.Ended}, crashed {string.Join("/", seats.Select(s => s!.Crashed))}, in a run {string.Join("/", race.Racers.Select(r => r.InRun))})");
-        }
-        finally
-        {
-            end.Close();
-            ambient.Restore();
-        }
-    }
-
-    [Suite("net-stunt-race-bot",
-        "a two-machine Stunt Race from the lobby's options over a clean loopback, the host's roster "
-        + "carrying an ace bot after the guest: the host flies the bot and the guest flies none; the bot "
-        + "completes a run of the course on the host, and the guest's race board shows the same time "
-        + "under the bot's callsign, carried by the host's racer line")]
-    internal static void ANetworkBotPostsItsTimeOnEveryBoard(TestContext ctx)
-    {
-        const string cell = "network";
-        string chapter = Course(ctx, "C1");
-        var options = new DogfightOptionsMessage(1, (byte)DogfightLobby.EnvironmentOf(chapter), (byte)DogfightMissionType.StuntRace,
-            DogfightVictory.Time, 5, DogfightLobby.DefaultScore, false, DogfightLobby.DefaultLives, false);
-        var rules = DogfightLobby.RulesOf(options);
-        var spec = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), DogfightLobby.ChapterOf(options.Environment),
-            new[] { "player_pfighter" }, DogfightLobby.LaunchMode(options), vsTimeMinutes: rules.TimeLimitMinutes, missionType: rules.MissionType);
-        var roster = NetCombatSuites.Roster(2, spec).Append(NetSeats.Bot(0, 2, Callsign, "player_fury", NetBotSkill.Ace)).ToArray();
-        NetSeats.Validate(roster, hostPeer: 0);
-        var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(9571));
-        var ambient = NetCombatSuites.Ambient.Save();
-        var ends = new List<NetCombatSuites.Ends>();
-        try
-        {
-            for (int i = 0; i < 2; i++)
-            {
-                ends.Add(NetCombatSuites.Ends.Open(ctx, spec, mesh[i], isHost: i == 0, Seed + (ulong)i, i == 0 ? roster : null));
-            }
-
-            var peers = ends.Select(e => e.Session).ToArray();
-            ctx.Check(ends.All(e => e.Built) && peers.All(p => p.RaceDirector?.Race != null),
-                $"[{cell}] both machines build {chapter}'s IA1 race ({string.Join(", ", ends.Select(e => e.Built))})");
-            if (!ends.All(e => e.Built) || peers[0].RaceDirector?.Race is not { } hostRace || peers[1].RaceDirector?.Race is not { } guestRace)
-            {
-                return;
-            }
-
-            var flown = peers[0].SeatRigs.Count > 2 ? peers[0].SeatRigs[2].Controller : null;
-            var copy = peers[1].SeatRigs.Count > 2 ? peers[1].SeatRigs[2].Controller : null;
-            ctx.Check(peers[0].RaceDirector?.Bots != null && flown is { Pilot: not null, Modes.Stunt: not null },
-                $"[{cell}] the host flies the bot on its own run of the course");
-            ctx.Check(peers[1].RaceDirector?.Bots == null && copy is { Pilot: null, Modes.Stunt: null, RemoteOwned: true },
-                $"ABLE-TO-FAIL CONTROL: [{cell}] the guest flies no bot and times no run for it");
-            if (hostRace.Of(2) is not { } hostRacer || guestRace.Of(2) is not { } guestRacer)
-            {
-                ctx.Check(false, $"[{cell}] both races hold the bot's racer");
-                return;
-            }
-
-            int limit = Steps(hostRace.WindowSeconds + StuntRace.FinalRunCap);
-            int steps = 0;
-            while (guestRacer.BestTime == null && steps < limit)
-            {
-                steps++;
-                foreach (var peer in peers)
-                {
-                    Step(peer, steps);
-                }
-            }
-
-            ctx.Check(hostRacer.BestTime is > 0f && guestRacer.BestTime == hostRacer.BestTime,
-                $"[{cell}] the bot's run on the host reaches the guest's board (host {Time(hostRacer)}, guest {Time(guestRacer)}, {steps} steps)");
-            var row = RaceRows.Of(guestRace.Standings(), guestRace.ZoneCount).FirstOrDefault(r => r.Racer.Index == 2);
-            ctx.Check(row != null && row.Name == Callsign && row.Best == Time(hostRacer),
-                $"[{cell}] the guest's race board shows it under the bot's callsign ({row?.Place} {row?.Name} {row?.Best})");
-        }
-        finally
-        {
-            foreach (var end in Enumerable.Reverse(ends))
-            {
-                end.Close();
-            }
-
-            ambient.Restore();
-        }
-    }
-
-    [Suite("stunt-race-bot-course",
-        "a local stunt race of one pane and two ace bots on the shipped C2/Hollywood_Track_1 course, its sim "
-        + "clock advancing every step: the race flies the shipped file and each entry's line takes no row of "
-        + "the run table, which offers no far end; each bot clears every entry in sequence order, each the "
-        + "way the entry names, and crosses both balloon rings while they stand away from rest; each "
-        + "completes a run inside the window and starts another while it is open")]
-    internal static void BotsFlyACourseInOrder(TestContext ctx)
-    {
-        const string cell = "course";
-        string chapter = Course(ctx, CourseChapter);
-        var spec = CourseRace(ctx, chapter, new VsBotEntry("player_fury", NetBotSkill.Ace, 0, Callsign), new VsBotEntry("player_fury", NetBotSkill.Ace, 0, Rival));
-        var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
-        if (roster is not { Length: 3 })
-        {
-            ctx.Check(false, $"[{cell}] the local launch seats a pane and two bots ({roster?.Length ?? 0} seat(s))");
-            return;
-        }
-
-        var ambient = NetCombatSuites.Ambient.Save();
-        var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, Seed, roster);
-        try
-        {
-            var session = end.Session;
-            var seats = end.Built ? session.SeatRigs.Select(r => r.Controller).ToArray() : Array.Empty<FlightController?>();
-            if (session.RaceDirector is not { Race: { } race, Bots: { } bots }
-                || seats is not [_, { Modes.Stunt: { Course: { } course } firstRun } first, { Modes.Stunt: { } secondRun, IsBotSeat: true } second])
-            {
-                ctx.Check(false, $"[{cell}] the session builds a race of a pane and two bots, each on its own run of the course");
-                return;
-            }
-
-            var shipped = new CourseLibrary(CourseLibrary.ShippedRoot, null).Load(chapter, CourseName, out string error);
-            ctx.Check(shipped != null && course.Name == CourseName && course.Hash == shipped.Hash,
-                $"[{cell}] the race flies the shipped {chapter}/{CourseName}, {course.Sequence.Count} entries (hash {course.Hash}, shipped {shipped?.Hash} {error})");
-            var table = StuntBotObjective.RunsFrom(firstRun.Zones, blocked: null);
-            ctx.Check(bots.RunsSawWorld && firstRun.Zones.All(z => z.Route is { IsCourseEntry: true }) && table.Count == 0,
-                $"[{cell}] every entry has its own line, which takes no row of the run table ({table.Count} rows), and the table's world ray struck the built world");
-            LinesClear(ctx, firstRun, first);
-
-            var start = GameClock.Current?.Time ?? 0.0;
-            var watched = new[] { Watch(first, firstRun, course), Watch(second, secondRun, course) };
-            var racers = new[] { race.Of(BotSeat)!, race.Of(BotSeat + 1)! };
-            int limit = Steps(race.WindowSeconds + StuntRace.FinalRunCap);
-            int steps = 0;
-            while (racers.Any(r => r.RunsFinished == 0) && steps < limit)
-            {
-                StepTimed(session, ++steps);
-            }
-
-            double clock = (GameClock.Current?.Time ?? 0.0) - start;
-            ctx.Check(clock > 60.0, $"ABLE-TO-FAIL CONTROL: [{cell}] the sim clock the rings move on advanced {CourseFlight.Seconds((float)clock)} s over {steps} steps");
-            for (int b = 0; b < racers.Length; b++)
-            {
-                var w = watched[b];
-                ctx.Note($"[{cell}] {racers[b].Callsign}: entries in the order cleared {string.Join(", ", w.Order)}, best {Time(racers[b])}, {steps} steps");
-                ctx.Check(racers[b].RunsFinished >= 1 && w.Order.Count >= course.Sequence.Count && w.OutOfOrder == 0,
-                    $"[{cell}] {racers[b].Callsign} completes a run of all {course.Sequence.Count} entries in sequence order (best {Time(racers[b])}, {w.Order.Count} cleared, {w.OutOfOrder} out of order)");
-                ctx.Check(w.WrongWay == 0, $"[{cell}] {racers[b].Callsign} crosses every entry the way it names ({w.WrongWay} the other way)");
-                ctx.Check(w.Rings >= 2 && w.RingsMoved == w.Rings,
-                    $"[{cell}] {racers[b].Callsign} crosses the balloon rings while they stand away from rest ({w.RingsMoved} of {w.Rings} ring crossings moved)");
-            }
-
-            int rerun = 0;
-            while (racers.Any(r => r.RunsStarted < 2) && race.MayStartRun && rerun < Steps(WaitSeconds))
-            {
-                StepTimed(session, ++rerun);
-            }
-
-            ctx.Check(racers.All(r => r.RunsStarted >= 2),
-                $"[{cell}] once done each bot starts another run while the window is open ({string.Join("/", racers.Select(r => r.RunsStarted))} started, window open {race.MayStartRun})");
-        }
-        finally
-        {
-            end.Close();
             ambient.Restore();
         }
     }
@@ -705,39 +380,6 @@ internal static class StuntRaceBotSuites
         return (course, way);
     }
 
-    // Each entry's line from its first vertex to its gate, probed through the built world. A note, since
-    // a bot may still clear a gate whose straight clips a roof.
-    private static void LinesClear(TestContext ctx, StuntMission run, FlightController bot)
-    {
-        var probed = run.Zones.Select(z => z.Route!).Select(l => (l.Name, Blocked: bot.WorldBlocksLine(l.End(false), l.Opening!.Value)));
-        ctx.Note($"[course] entry lines from their first vertex to the gate: {string.Join(", ", probed.Select(p => $"{p.Name} {(p.Blocked ? "BLOCKED" : "clear")}"))}");
-    }
-
-    // A bot run's entries as they are cleared: the order, the way each was crossed, and where each
-    // balloon ring stood against rest.
-    private static Crossings Watch(FlightController bot, StuntMission run, Course course)
-    {
-        var seen = new Crossings();
-        run.ZoneCompleted += zone =>
-        {
-            int i = run.Zones.ToList().IndexOf(zone);
-            var entry = course.Sequence[i];
-            int g = course.Gates.ToList().FindIndex(x => x.Id == entry.GateId);
-            var gate = course.Gates[g];
-            seen.Order.Add($"{zone.DzName}:{gate.Id}@{CourseFlight.Seconds(zone.CompletedAt)}");
-            seen.OutOfOrder += i == zone.CompletionOrder ? 0 : 1;
-            var way = gate.FlownWay(entry.Direction);
-            seen.WrongWay += zone.ExitTravel.Dot(way) > 0f ? 0 : 1;
-            if (gate.Kind == CourseGateKind.BalloonRing)
-            {
-                seen.Rings++;
-                var live = CourseMotion.Rest(gate) * run.GateMotion(g, run.SimSeconds());
-                seen.RingsMoved += live.Origin.DistanceTo(gate.Position) > 0.05f ? 1 : 0;
-            }
-        };
-        return seen;
-    }
-
     // The live structures any zone's bots shoot: those its route runs into, and any optional target.
     private static List<DestructibleRegistry.Instance> Targets(StuntMission run, FlightController bot) =>
         bot.Destructibles is { } structures
@@ -854,7 +496,34 @@ internal static class StuntRaceBotSuites
 
         ctx.Check(racer.RunsStarted == 2,
             $"[{cell}] once done it starts another run while the window is open ({racer.RunsStarted} started, window open {race.MayStartRun}, {rerun} steps)");
+        FinalRunCrash(ctx, session, race, bot);
         return steps;
+    }
+
+    // Time up with the bot in its rerun, then a crash. A bot's own auto-respawn must still honour the
+    // final run's refusal, and a seat with no pane takes no spectator view.
+    private static void FinalRunCrash(TestContext ctx, GameSession session, StuntRace race, FlightController bot)
+    {
+        const string cell = "final run";
+        var run = bot.Modes.Stunt!;
+        var racer = race.Of(BotSeat)!;
+        race.Advance(race.TimeLeft);
+        int steps = 0;
+        while (race.Phase == StuntRacePhase.Open && steps < Steps(WaitSeconds))
+        {
+            Step(session, ++steps);
+        }
+
+        bool racing = race.Phase == StuntRacePhase.FinalRun && racer.InRun && !bot.Crashed;
+        int respawns = bot.RespawnCount;
+        bot.DebugForceCrash();
+        for (int i = 0; i < Steps(bot.CrashCameraSeconds) + 10; i++)
+        {
+            Step(session, ++steps);
+        }
+
+        ctx.Check(racing && bot.Crashed && bot.RespawnCount == respawns && run.Stopped && !racer.InRun && !bot.Spectating && !bot.CameraOwned,
+            $"[{cell}] the bot, crashed in its run after time up, stays down past its crash camera's time with its run stopped and is handed no view (in a run at time up={racing}, {bot.RespawnCount - respawns} respawn(s), stopped={run.Stopped}, spectating={bot.Spectating}, camera owned={bot.CameraOwned})");
     }
 
     // Every lead-in the course's zones would take from either end, probed along its straight through
@@ -1033,19 +702,5 @@ internal static class StuntRaceBotSuites
                 PhysicsServer3D.BodySetState(body.GetRid(), PhysicsServer3D.BodyState.Transform, body.GlobalTransform);
             }
         }
-    }
-
-    // One bot run's entries as they are cleared (Watch).
-    private sealed class Crossings
-    {
-        public List<string> Order { get; } = new();
-
-        public int OutOfOrder { get; set; }
-
-        public int WrongWay { get; set; }
-
-        public int Rings { get; set; }
-
-        public int RingsMoved { get; set; }
     }
 }

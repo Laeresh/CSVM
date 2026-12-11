@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Bindings;
+using CSVM.Display;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
@@ -16,7 +17,7 @@ using Godot;
 namespace CSVM.Testing;
 
 /// <summary>A network stunt race on the wire, on <see cref="NetCombatSuites"/>'s rig. Two sessions
-/// launch from the lobby's options over a loopback with latency, once clean and once lossy. The
+/// launch from the lobby's options over a loopback with latency, clean or lossy. The
 /// guest times and reports its own runs. The host keeps the window, the board and the end, which
 /// the guest's board replicates.</summary>
 internal static class NetStuntRaceSuites
@@ -24,6 +25,9 @@ internal static class NetStuntRaceSuites
     private const ulong HostSeed = 0xC0FFEE95UL;
 
     private const string RaceChapter = "C1";
+
+    // The race window the host types into the Time box of the lobby launches, in minutes.
+    private const int RaceMinutes = 7;
 
     // One way on the link, six steps at the fixed step. A guest released by the host's start word
     // then opens its window visibly late unless it catches up.
@@ -60,8 +64,8 @@ internal static class NetStuntRaceSuites
     private static readonly int TapFrames = Mathf.RoundToInt(TapHoldButton.PadHoldSeconds / GameClock.FixedDt) - 2;
 
     [Suite("net-stunt-race-wire",
-        "a two-machine Stunt Race from the lobby's options over a 100 ms loopback, then the same over one "
-        + "with jitter and loss: the guest is released late but its opening count catches up and both "
+        "a two-machine Stunt Race from the lobby's options over a 100 ms loopback with jitter and loss: "
+        + "the guest is released late but its opening count catches up and both "
         + "windows open on the host's step; both boards hold both pilots; the guest's own run reaches the "
         + "host's board and comes back to the guest's with its splits, and the host's run reaches the "
         + "guest's; both boards agree on the order and the best splits before and after a final run; the "
@@ -85,7 +89,7 @@ internal static class NetStuntRaceSuites
         var ambient = NetCombatSuites.Ambient.Save();
         try
         {
-            Race(ctx, "clean", new LoopbackConditions(Latency, 0.0, 0.0), 9501, opensWithin: 1);
+            // Lossy only: every other suite here opens its window on a clean link within one step.
             Race(ctx, "lossy", new LoopbackConditions(Latency, 0.02, 0.25), 9502, opensWithin: 2);
         }
         finally
@@ -98,10 +102,9 @@ internal static class NetStuntRaceSuites
         "a two-machine Stunt Race's end over a 100 ms loopback: at the window's end the host's board offers "
         + "Restart and Lobby, the guest's says it waits for the host and offers Leave, and the guest's own "
         + "restart is refused; the host's Restart opens the next window on both machines, both "
-        + "openings on one step with each local seat back on the spawn, an old window's line dropped; a guest "
+        + "openings on one step with each local seat on its own start circle place, an old window's line dropped; a guest "
         + "leaving mid-window keeps its best, ranked and marked left on the host's board, and its aeroplane "
-        + "goes from the host's world, while the host's race runs on alone to the window's end; on a second "
-        + "pair, the host's Lobby takes the guest to the lobby with the same race table on both machines")]
+        + "goes from the host's world, while the host's race runs on alone to the window's end")]
     internal static void ANetworkRaceEndsOnTheHostsWord(TestContext ctx)
     {
         ZrdrSet missionZrdr = ctx.MissionZrdr(RaceChapter, SessionSpec.StuntRaceMission);
@@ -114,7 +117,6 @@ internal static class NetStuntRaceSuites
         try
         {
             EndWindow(ctx);
-            EndLobby(ctx);
         }
         finally
         {
@@ -123,7 +125,17 @@ internal static class NetStuntRaceSuites
     }
 
     [Suite("net-stunt-race-respawn",
-        "a two-machine Stunt Race over a 100 ms loopback, the respawn control pressed in flight on the "
+        "a two-machine Stunt Race launched through the lobby's own options on the Airfield with a 7 minute "
+        + "Time box and Limited Lives left ticked, over a 100 ms loopback: both machines fly C1's IA1 with no "
+        + "lives limit, no Instant Action mission, no AI and no Dogfight match, load the same Danger Zone "
+        + "course, put each remote seat on the one spawn and start each local seat's opening count round the "
+        + "start circle, both machines giving each seat the same place, the two apart, "
+        + "and build a race holding both pilots with a 420 s window under the seats' callsigns, the guest's a "
+        + "replica of the host's; every aircraft on either machine races with its loadout, out of every "
+        + "round's reach; each machine stamps its own seat's ghost with that seat's first-person layer and "
+        + "the remote seat's with the layer every camera draws; at its window's opening each local seat "
+        + "stands on its own place; a race still running lands no table. Then "
+        + "the respawn control pressed in flight on the "
         + "host's and the guest's own seats: the wire leaves a race's control live and the seat asks "
         + "nobody for its return; a tap puts each seat abeam the exit of the Danger Zone it cleared "
         + "last, zones and clock kept and no count run, and the other machine's copy follows it there; "
@@ -134,7 +146,8 @@ internal static class NetStuntRaceSuites
         + "flies again near its owner; in the final run the tap in flight is refused and a crash stays "
         + "down, stopping its run on the host, and past the crash camera's time the host's pane "
         + "spectates the guest's copy, in play there, its run HUD naming the guest's pilot; the last one "
-        + "ends the race on both machines")]
+        + "ends the race on both machines, and the host's Lobby then takes the guest to the lobby with the "
+        + "same race table on both machines")]
     internal static void ANetworkRaceRespawnsInFlight(TestContext ctx)
     {
         const string cell = "respawn";
@@ -145,7 +158,8 @@ internal static class NetStuntRaceSuites
         ctx.RequireData(missionZrdr, $"{RaceChapter}/{SessionSpec.StuntRaceMission} zrdr");
 
         var ambient = NetCombatSuites.Ambient.Save();
-        var ends = OpenEnds(ctx, 9505, new int[2]);
+        var exited = new int[2];
+        var ends = OpenEnds(ctx, 9505, exited);
         try
         {
             if (Seats(ctx, cell, ends) is not { } s)
@@ -153,6 +167,7 @@ internal static class NetStuntRaceSuites
                 return;
             }
 
+            Launched(ctx, s.Peers);
             var spawn = s.Peers[0].SeatRigs[1].Controller!.WorldPosition;
             var seats = new[] { s.Host, s.Guest };
             var runs = new[] { s.HostRun, s.GuestRun };
@@ -162,7 +177,10 @@ internal static class NetStuntRaceSuites
             ctx.Check(seats.All(p => p.Rule == RespawnRule.FreeFlight),
                 $"[{cell}] the wire leaves both race seats on the free-flight rule, in-flight respawn live and asked of nobody ({string.Join(", ", seats.Select(p => p.Rule.ToString()))})");
 
-            Opening(ctx, cell, s.Peers, s.HostRace, s.GuestRace, 1);
+            var go = new Vector3[2];
+            Opening(ctx, cell, s.Peers, s.HostRace, s.GuestRace, 1, go);
+            AtPlaces(ctx, cell, s.Peers, go);
+            ctx.Check(NetFlight.RaceLanding(s.HostRace) == null, $"ABLE-TO-FAIL CONTROL: [{cell}] a race still running lands no table");
             Steps(s.Peers, 30);
             if (runs.Any(r => r.TotalCount < 2))
             {
@@ -231,6 +249,7 @@ internal static class NetStuntRaceSuites
             }
 
             FinalRunCrashes(ctx, cell, s, seats, runs, names);
+            Lobby(ctx, s, exited);
         }
         finally
         {
@@ -243,14 +262,17 @@ internal static class NetStuntRaceSuites
         }
     }
 
-    [Suite("net-stunt-race-photo",
-        "a two-machine Stunt Race with a host's bot over a 100 ms loopback: while the host's pilot, then "
-        + "the guest's, stands in photo mode from the pause sheet, the bot flies on in both worlds and "
-        + "both race windows keep counting down")]
-    internal static void ARaceFliesOnUnderPhotoMode(TestContext ctx)
+    [Suite("net-stunt-race-bot",
+        "a two-machine Stunt Race over a 100 ms loopback, the host's roster carrying a bot after the guest: "
+        + "the host flies the bot on its own run of the course and the guest flies none and times no run "
+        + "for it, both boards holding it under its callsign; while the host's pilot, then the guest's, "
+        + "stands in photo mode from the pause sheet, the bot flies on in both worlds and both race windows "
+        + "keep counting down")]
+    internal static void ANetworkRaceBotFliesOnUnderPhotoMode(TestContext ctx)
     {
-        const string cell = "photo";
+        const string cell = "bot";
         const int botSeat = 2;
+        const string botCallsign = "bot";
         ZrdrSet missionZrdr = ctx.MissionZrdr(RaceChapter, SessionSpec.StuntRaceMission);
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -258,7 +280,7 @@ internal static class NetStuntRaceSuites
         ctx.RequireData(missionZrdr, $"{RaceChapter}/{SessionSpec.StuntRaceMission} zrdr");
 
         var ambient = NetCombatSuites.Ambient.Save();
-        var ends = OpenEnds(ctx, 9506, new int[2], roster => roster.Append(NetSeats.Bot(0, botSeat, "bot", roster[0].PlaneNode)).ToArray());
+        var ends = OpenEnds(ctx, 9506, new int[2], roster => roster.Append(NetSeats.Bot(0, botSeat, botCallsign, roster[0].PlaneNode)).ToArray());
         try
         {
             if (Seats(ctx, cell, ends) is not { } s)
@@ -266,10 +288,15 @@ internal static class NetStuntRaceSuites
                 return;
             }
 
-            Opening(ctx, cell, s.Peers, s.HostRace, s.GuestRace, 1);
             var bots = new[] { s.Peers[0].SeatRigs[botSeat].Controller!, s.Peers[1].SeatRigs[botSeat].Controller! };
-            ctx.Check(bots[0].IsBotSeat && s.Peers[0].RaceDirector?.Bots != null,
-                $"[{cell}] the host flies a race bot in seat {botSeat}");
+            ctx.Check(bots[0] is { IsBotSeat: true, Pilot: not null, Modes.Stunt: not null } && s.Peers[0].RaceDirector?.Bots != null,
+                $"[{cell}] the host flies the bot in seat {botSeat} on its own run of the course");
+            ctx.Check(s.Peers[1].RaceDirector?.Bots == null && bots[1] is { Pilot: null, Modes.Stunt: null, RemoteOwned: true },
+                $"ABLE-TO-FAIL CONTROL: [{cell}] the guest flies no bot and times no run for it");
+            ctx.Check(new[] { s.HostRace, s.GuestRace }.All(r => r.Of(botSeat)?.Callsign == botCallsign),
+                $"[{cell}] both boards hold the bot under its callsign ({s.HostRace.Of(botSeat)?.Callsign} | {s.GuestRace.Of(botSeat)?.Callsign})");
+
+            Opening(ctx, cell, s.Peers, s.HostRace, s.GuestRace, 1);
             Frames(s.Peers, 120);
             for (int machine = 0; machine < 2; machine++)
             {
@@ -495,7 +522,6 @@ internal static class NetStuntRaceSuites
                 return;
             }
 
-            var spawn = s.Peers[0].SeatRigs[1].Controller!.WorldPosition;
             Opening(ctx, cell, s.Peers, s.HostRace, s.GuestRace, 1);
             FlyBoth(s, hostGap: HostGap, guestGap: GuestFirstGap);
             CourseFlight.Until(s.Peers, () => s.GuestRace.Of(0)!.RunsFinished == 1 && s.GuestRace.Of(1)!.RunsFinished == 1);
@@ -515,7 +541,7 @@ internal static class NetStuntRaceSuites
             ctx.Check(s.GuestRace.Ended && s.HostRace.Ended && s.GuestRace.Window == 0 && s.HostRace.Window == 0,
                 $"[{cell}] the guest's own restart opens no window anywhere ({s.HostRace.Phase} {s.HostRace.Window}/{s.GuestRace.Phase} {s.GuestRace.Window})");
 
-            Reopen(ctx, cell, s, spawn, hostBoard, guestBoard);
+            Reopen(ctx, cell, s, hostBoard, guestBoard);
             Leaving(ctx, cell, s, exits, hostBoard);
         }
         finally
@@ -528,8 +554,8 @@ internal static class NetStuntRaceSuites
     }
 
     // The host's Restart reaches the guest as a call ahead of the new window's lines. Both races go
-    // to window 1 and both boards retire. Both openings end on one step, each local seat on the spawn.
-    private static void Reopen(TestContext ctx, string cell, RaceSeats s, Vector3 spawn,
+    // to window 1 and both boards retire. Both openings end on one step, each local seat on its place.
+    private static void Reopen(TestContext ctx, string cell, RaceSeats s,
         UI.Menu.Original.OriginalRaceBoard? hostBoard, UI.Menu.Original.OriginalRaceBoard? guestBoard)
     {
         s.Host.Modes.RerunRace!();
@@ -570,8 +596,7 @@ internal static class NetStuntRaceSuites
             $"[{cell}] the host's Restart opens window 1 on both machines, the guest's on the host's call ({s.HostRace.Window}/{s.GuestRace.Window})");
         ctx.Check(opened.All(o => o >= 0) && opened[1] >= opened[0] && opened[1] - opened[0] <= 1,
             $"[{cell}] both new openings end on the host's step or the guest's one after, never before ({opened[0]}, {opened[1]})");
-        ctx.Check(at.All(p => p.DistanceTo(spawn) < SpawnReach),
-            $"[{cell}] each local seat stands on the shared spawn at its GO ({string.Join(", ", at.Select(p => $"{p.DistanceTo(spawn):0.0} m"))})");
+        AtPlaces(ctx, cell, s.Peers, at);
         ctx.Check(s.HostRace.Racers.All(r => r.RunsStarted == 0 && r.BestTime == null) && s.GuestRace.Racers.All(r => r.RunsStarted == 0 && r.BestTime == null),
             $"[{cell}] and both boards start the new window empty");
 
@@ -616,44 +641,177 @@ internal static class NetStuntRaceSuites
 
     // The host's Lobby from an ended race: the guest's link hears the call, and both machines land
     // the same race table.
-    private static void EndLobby(TestContext ctx)
+    private static void Lobby(TestContext ctx, RaceSeats s, int[] exits)
     {
         const string cell = "lobby";
-        var exits = new int[2];
-        var ends = OpenEnds(ctx, 9504, exits);
-        try
+        var guestLink = s.Peers[1].Wire.Race!;
+        ctx.Check(s.HostRace.Ended && s.GuestRace.Ended && !guestLink.LobbyCalled && exits.All(e => e == 0),
+            $"ABLE-TO-FAIL CONTROL: [{cell}] with both races ended nobody is called to the lobby before the host leaves the board (ended {s.HostRace.Ended}/{s.GuestRace.Ended})");
+
+        s.Peers[0].LeaveFlight();
+        bool called = CourseFlight.Until(s.Peers, () => guestLink.LobbyCalled);
+        var here = NetFlight.RaceLanding(s.HostRace);
+        var there = NetFlight.RaceLanding(s.GuestRace);
+        ctx.Check(exits[0] == 1 && called && s.Peers[0].Wire.Race!.CallsTaken == 0,
+            $"[{cell}] the host's Lobby leaves its flight and calls the guest to the lobby ({exits[0]} exit, called={called})");
+        ctx.Check(here is { Count: 2 } && there != null && here.SequenceEqual(there),
+            $"[{cell}] and both machines land the same table ({Table(here)} | {Table(there)})");
+    }
+
+    // The launch as the lobby makes it, read off both machines before any step. It covers the spec,
+    // the course, the spawn, the race, every aircraft's race presence and the ghost stamps.
+    private static void Launched(TestContext ctx, GameSession[] peers)
+    {
+        const string cell = "launch";
+        ctx.Check(peers.All(p => p.Spec is
         {
-            if (Seats(ctx, cell, ends) is not { } s)
+            World.Chapter: RaceChapter, World.Mission: SessionSpec.StuntRaceMission, Kind.Stunt: true, Kind.Versus: false,
+            Match.MissionType: DogfightMissionType.StuntRace, Match.StuntRaceMinutes: RaceMinutes, World.IaDef: null, Match.VsLives: 0
+        }),
+            $"[{cell}] the lobby's options launch C1's IA1 as a {RaceMinutes} minute race with no lives limit on both machines ({peers[0].Spec.World.Chapter}/{peers[0].Spec.World.Mission}, {peers[0].Spec.Match.MissionType}, {peers[0].Spec.Match.StuntRaceMinutes} min, {peers[0].Spec.Match.VsLives} lives)");
+        ctx.Check(peers.All(p => p.InstantAction == null && p.AiAircraftCount == 0 && p.Dogfight == null && p.Generators == null),
+            $"[{cell}] neither machine flies an Instant Action mission, an AI aircraft or a Dogfight match ({string.Join(" | ", peers.Select(p => $"{p.InstantAction != null} {p.AiAircraftCount} {p.Dogfight != null}"))})");
+
+        var courses = new List<string>();
+        for (int machine = 0; machine < 2; machine++)
+        {
+            var own = peers[machine].SeatRigs[machine].Controller;
+            courses.Add(own?.Modes.Stunt is { } run ? string.Join("/", run.Zones.Select(z => z.Description)) : "none");
+        }
+
+        int zones = peers[0].SeatRigs[0].Controller?.Modes.Stunt?.TotalCount ?? 0;
+        ctx.Check(zones > 0 && courses[0] == courses[1] && peers[1].SeatRigs[1].Controller?.Modes.Stunt?.TotalCount == zones,
+            $"[{cell}] both machines load the same {zones}-zone course ({courses[0]} | {courses[1]})");
+        ctx.Check(peers.All(p => p.SeatRigs.Count == 2) && peers[0].SeatRigs[1].Controller?.Modes.Stunt == null && peers[1].SeatRigs[0].Controller?.Modes.Stunt == null,
+            $"[{cell}] and neither runs the course for the seat its other machine flies");
+
+        // A seat flown elsewhere stands on the one spawn. This machine's own seat starts the opening
+        // count's walk round the start circle, at its radius, to its own place (StartCircle).
+        var spawn = peers[0].SeatRigs[1].Controller!.WorldPosition;
+        var walks = new List<string>();
+        bool walking = peers[1].SeatRigs[0].Controller!.WorldPosition.DistanceTo(spawn) < 0.01f;
+        for (int seat = 0; seat < 2; seat++)
+        {
+            var own = peers[seat].SeatRigs[seat].Controller!;
+            var place = own.OpeningCircle;
+            float offRadius = place is { } p ? Mathf.Abs(own.WorldPosition.DistanceTo(p.Centre) - StartCircle.RadiusM) : float.PositiveInfinity;
+            float behind = place is { } q ? own.WorldPosition.DistanceTo(q.Pos) : 0f;
+            walking &= offRadius < 0.05f && behind > 1f;
+            walks.Add($"seat {seat} {offRadius:0.000} m off the radius, {behind:0} m short of its place");
+        }
+
+        ctx.Check(walking,
+            $"[{cell}] both machines put each remote seat on the one spawn and start each local seat's count on the start circle ({string.Join(", ", walks)})");
+        Places(ctx, cell, peers);
+
+        Raced(ctx, cell, peers, NetCombatSuites.Roster(2, peers[0].Spec));
+        Armed(ctx, cell, peers);
+        Ghosts(ctx, cell, peers);
+    }
+
+    // Both machines give each seat the same place on the start circle, so a copy and its owner agree,
+    // and the two places stand apart.
+    private static void Places(TestContext ctx, string cell, GameSession[] peers)
+    {
+        var places = new StartCirclePlace?[2];
+        bool agree = true;
+        for (int seat = 0; seat < 2; seat++)
+        {
+            places[seat] = peers[seat].SeatRigs[seat].Controller!.OpeningCircle;
+            agree &= places[seat] != null && places[seat] == peers[1 - seat].SeatRigs[seat].Controller!.OpeningCircle;
+        }
+
+        float apart = places[0] is { } a && places[1] is { } b ? a.Pos.DistanceTo(b.Pos) : 0f;
+        ctx.Check(agree && apart > StartCircle.RadiusM,
+            $"[{cell}] both machines give each seat the same start circle place, the two {apart:0} m apart");
+    }
+
+    // Each machine's own seat at its window's opening stands on its own start circle place.
+    private static void AtPlaces(TestContext ctx, string cell, GameSession[] peers, Vector3[] at)
+    {
+        var off = Enumerable.Range(0, 2)
+            .Select(seat => peers[seat].SeatRigs[seat].Controller!.OpeningCircle is { } p ? at[seat].DistanceTo(p.Pos) : float.PositiveInfinity).ToArray();
+        ctx.Check(off.All(d => d < SpawnReach),
+            $"[{cell}] each local seat stands on its own start circle place at its GO ({string.Join(", ", off.Select(d => $"{d:0.0} m"))})");
+    }
+
+    // Each machine's race holds both seats under their callsigns with the lobby's window. Only its own
+    // seat records a best here and is timed here; the guest's race is the host's replica.
+    private static void Raced(TestContext ctx, string cell, GameSession[] peers, IReadOnlyList<NetSeat> roster)
+    {
+        var read = new List<string>();
+        bool both = true;
+        for (int machine = 0; machine < peers.Length; machine++)
+        {
+            var race = peers[machine].SeatRigs[machine].Controller?.Modes.Race;
+            var other = peers[machine].SeatRigs[1 - machine].Controller;
+            both &= race is { Racers.Count: 2 } && race.WindowSeconds == RaceMinutes * 60f && race.Replicated == (machine == 1)
+                && race.Racers.Select(r => (r.Index, r.Callsign)).SequenceEqual(roster.Select(s => (s.SeatIndex, s.Callsign)))
+                && race.Of(machine)!.ScoreKey.Length > 0 && race.Of(1 - machine)!.ScoreKey.Length == 0 && other?.Modes.Race == null;
+            read.Add(race == null ? "none" : $"{race.WindowSeconds:0}s {string.Join("+", race.Racers.Select(r => $"{r.Index}:{r.Callsign}"))}{(race.Replicated ? " replica" : "")}");
+        }
+
+        ctx.Check(both, $"[{cell}] each machine's race holds both seats with a {RaceMinutes * 60} s window under their callsigns, the guest's a replica ({string.Join(" | ", read)})");
+    }
+
+    // Every aircraft on both machines races out of every round's reach, with its loadout and no
+    // carried gunner.
+    private static void Armed(TestContext ctx, string cell, GameSession[] peers)
+    {
+        var all = peers.SelectMany(p => p.SeatRigs.Select(r => r.Controller!)).ToArray();
+        ctx.Check(all.All(c => c.Modes.Racing && !c.Shootable && c.Weapons.Loadout != null && (c.Weapons.Turrets == null || c.Weapons.Turrets.Length == 0)),
+            $"[{cell}] every aircraft on either machine races unshootable with its loadout and no carried gunner ({string.Join(", ", all.Select(c => $"{c.Modes.Racing}/{c.Shootable}/{c.Weapons.Loadout != null}"))})");
+    }
+
+    // The ghost stamp on each machine. Its own seat names that seat's first-person layer. The seat
+    // flown elsewhere names the layer every camera draws, so no camera there takes it for its own.
+    private static void Ghosts(TestContext ctx, string cell, GameSession[] peers)
+    {
+        var read = new List<string>();
+        bool stamped = true;
+        for (int machine = 0; machine < peers.Length; machine++)
+        {
+            for (int seat = 0; seat < 2; seat++)
             {
-                return;
+                uint want = seat == machine ? SplitScreen.FirstPersonLayer(seat) : CullLayers.EveryCameraLayer;
+                var (right, wrong) = Stamps(peers[machine].SeatRigs[seat].Controller!.PlaneModel!, want);
+                stamped &= right > 0 && wrong == 0;
+                read.Add($"m{machine}s{seat} {right}/{wrong}");
+            }
+        }
+
+        ctx.Check(stamped, $"[{cell}] each machine stamps its own seat with that seat's layer and the remote seat with the every-camera layer (right/wrong: {string.Join(", ", read)})");
+    }
+
+    // How many mesh instances under a model carry an armed ghost naming the layer, and how many another.
+    private static (int Right, int Wrong) Stamps(Node model, uint layer)
+    {
+        int right = 0, wrong = 0;
+        var pending = new Stack<Node>();
+        pending.Push(model);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            foreach (var child in node.GetChildren())
+            {
+                pending.Push(child);
             }
 
-            Opening(ctx, cell, s.Peers, s.HostRace, s.GuestRace, 1);
-            FlyBoth(s, hostGap: HostGap, guestGap: GuestFirstGap);
-            CourseFlight.Until(s.Peers, () => s.GuestRace.Of(0)!.RunsFinished == 1 && s.GuestRace.Of(1)!.RunsFinished == 1);
-            ctx.Check(NetFlight.RaceLanding(s.HostRace) == null, $"ABLE-TO-FAIL CONTROL: [{cell}] a race still running lands no table");
-            CloseWindow(s);
-            CourseFlight.Until(s.Peers, () => s.HostRace.Ended && s.GuestRace.Ended);
-            var guestLink = s.Peers[1].Wire.Race!;
-            ctx.Check(!guestLink.LobbyCalled && exits.All(e => e == 0),
-                $"ABLE-TO-FAIL CONTROL: [{cell}] nobody is called to the lobby before the host leaves the board");
-
-            s.Peers[0].LeaveFlight();
-            bool called = CourseFlight.Until(s.Peers, () => guestLink.LobbyCalled);
-            var here = NetFlight.RaceLanding(s.HostRace);
-            var there = NetFlight.RaceLanding(s.GuestRace);
-            ctx.Check(exits[0] == 1 && called && s.Peers[0].Wire.Race!.CallsTaken == 0,
-                $"[{cell}] the host's Lobby leaves its flight and calls the guest to the lobby ({exits[0]} exit, called={called})");
-            ctx.Check(here is { Count: 2 } && there != null && here.SequenceEqual(there),
-                $"[{cell}] and both machines land the same table ({Table(here)} | {Table(there)})");
-        }
-        finally
-        {
-            foreach (var end in Enumerable.Reverse(ends))
+            if (node is MeshInstance3D mi && mi.GetInstanceShaderParameter(RaceGhost.Param) is { VariantType: Variant.Type.Vector4 } stamp
+                && stamp.AsVector4() is { W: 1f } armed)
             {
-                end.Close();
+                if ((uint)armed.X == layer)
+                {
+                    right++;
+                }
+                else
+                {
+                    wrong++;
+                }
             }
         }
+
+        return (right, wrong);
     }
 
     // 120 frames on both machines, one machine's pilot in photo mode or flying. The bot flies on in
@@ -695,12 +853,13 @@ internal static class NetStuntRaceSuites
         }
     }
 
-    // Two sessions from the lobby's options over a clean 100 ms loopback, each exit counted.
+    // Two sessions from the lobby's options over a clean 100 ms loopback, each exit counted. The Time
+    // box differs from the type's default and Limited Lives is ticked, which a race must ignore.
     // `seated` reshapes the host's roster.
     private static List<NetCombatSuites.Ends> OpenEnds(TestContext ctx, int seed, int[] exits, Func<NetSeat[], NetSeat[]>? seated = null)
     {
         var options = new DogfightOptionsMessage(1, (byte)DogfightLobby.EnvironmentOf(RaceChapter), (byte)DogfightMissionType.StuntRace,
-            DogfightVictory.Time, 5, DogfightLobby.DefaultScore, false, DogfightLobby.DefaultLives, false);
+            DogfightVictory.Time, RaceMinutes, DogfightLobby.DefaultScore, true, DogfightLobby.DefaultLives, false);
         var rules = DogfightLobby.RulesOf(options);
         var spec = SessionSpec.FromMenu(SessionSpec.Parse(RaceArgs(ctx)), DogfightLobby.ChapterOf(options.Environment),
             new[] { "player_pfighter" }, DogfightLobby.LaunchMode(options), vsTimeMinutes: rules.TimeLimitMinutes,
@@ -780,7 +939,9 @@ internal static class NetStuntRaceSuites
 
     // Steps both machines until each has released its start and opened its window. The guest hears
     // the host's start word a link later, so only its catch-up puts its window on the host's step.
-    private static void Opening(TestContext ctx, string cell, GameSession[] peers, StuntRace hostRace, StuntRace guestRace, int within)
+    // Each own seat's position as its window opens goes into `at`.
+    private static void Opening(TestContext ctx, string cell, GameSession[] peers, StuntRace hostRace, StuntRace guestRace, int within,
+        Vector3[]? at = null)
     {
         var released = new[] { -1, -1 };
         var opened = new[] { -1, -1 };
@@ -798,6 +959,10 @@ internal static class NetStuntRaceSuites
                 if (opened[machine] < 0 && races[machine].MayStartRun)
                 {
                     opened[machine] = step;
+                    if (at != null)
+                    {
+                        at[machine] = peers[machine].SeatRigs[machine].Controller!.WorldPosition;
+                    }
                 }
             }
         }

@@ -1937,7 +1937,7 @@ it reuses. A stunt race's bots (`Flight/Ai/StuntBotObjective.cs`, stepped by
    course passes over the gate rather than the line's start. A balloon ring's line moves with the
    ring, read at the run's sim time as the aperture is. The cone, steering, tiers, return ride and
    shooting along the line are those above.
-   Regressions: the `stunt-race-bot-course` and `stunt-race-bot-course-blocker` suites, and
+   Regressions: the `stunt-race-bot-course-blocker` suite, `StuntBotObjectiveTests` and
    `CourseRunTests`.
 
 A bot is seated by a lobby's Stunt Race, by `--stunt` with `--vs-bots=` or `--vs-bot=`, or by the

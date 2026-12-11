@@ -71,7 +71,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ☑ B11 One suite for the graphics option switches
 12. ☑ B12 Prune the vegetation, canopy, ground cover, city and cloud suites
-13. ☐ B13 Prune the bot stunt race suites
+13. ☑ B13 Prune the bot stunt race suites
 14. ☐ B14 The train jobs share one suite
 15. ☐ B15 `career-worlds` stops being the slowest shard
 16. ☐ B16 The release windowed shard stops holding the other shards back
@@ -301,7 +301,44 @@ the controls.
 
 **⚠ Traps.** <TODO: none known>
 
-## B13 ☐ Prune the bot stunt race suites
+## B13 ☑ Prune the bot stunt race suites
+
+**Landed.** The local bot family is `stunt-race-bot` and `stunt-race-bot-gate`; the network stunt
+race family is four suites on one world pair each.
+
+- `stunt-race-bot-menu`: deleted. The toggle shows at once in the menu, the unit test
+  `AStuntRunCarriesTheJoinBoardsBotsOnlyWithTheRaceToggleOn` covers the exit and its spec, and
+  `stunt-race-bot` covers the seated bot.
+- `stunt-race-bot-final-run`: deleted. The bot crashed after time up, staying down with its run
+  stopped and taking no view, moved into `stunt-race-bot`. The pane's prompt withdrawn at time up
+  shows at once, the pane spectating is in the gate's `stunt-race-time-attack` and
+  `stunt-race-spectate`, and the last crash ending the race is in `StuntRaceTests`.
+- `stunt-race-bot-course`: deleted. Out-of-order and wrong-way crossings counting nothing is in
+  `CourseRunTests`, an entry's line taking no run-table row in `StuntBotObjectiveTests`, ring motion
+  in `CourseMotionTests`, and a bot flying an entry against its heading in the gate's
+  `stunt-race-bot-course-blocker`. Lost: two ace bots completing the shipped
+  C2/Hollywood_Track_1, a seldom played mode whose failure shows as a bot posting no time.
+- `net-stunt-race-bot` and `net-stunt-race-photo` built the same race (a host's bot after the
+  guest) and are one suite, `net-stunt-race-bot`: the host flies the bot, the guest flies none, both
+  boards hold its callsign, and it flies on under photo mode. Lost: the bot's full run timed onto
+  the guest's board, which rides the same racer line `net-stunt-race-wire` checks for the host.
+- `net-stunt-race-wire` keeps its lossy race only; every other net stunt race suite opens its
+  window on a clean link within one step.
+- `net-lobby-stunt-race` and `net-stunt-race-end`'s Lobby pair built the same lobby race as
+  `net-stunt-race-respawn`, which now launches from the lobby's 7 minute, Limited Lives options,
+  reads the launch before its first step and ends on the host's Lobby call. Lost: both windows
+  opening on the very same step over a perfect link.
+- The network suites read the start circle (#606): each local seat starts its opening count at the
+  circle's radius, both machines give each seat the same place, and at its window's opening each
+  local seat stands on its own place, in `-respawn`'s opening and `-end`'s Restart. A seat's
+  return and a rerun still stand on the shared spawn.
+
+**Verified.** <pending orchestrator run>. The agent's run: `stunt-race-bot` 52.9 s,
+`stunt-race-bot-gate` 12.0, `net-stunt-race-bot` 10.8, `net-stunt-race-respawn` 8.7,
+`net-stunt-race-wire` 4.6, `net-stunt-race-end` 4.6, all passing; the folded checks in
+`stunt-race-bot`, `net-stunt-race-bot` and `net-stunt-race-respawn` each went red when broken.
+
+**Original approach (kept for reference).**
 
 **Goal.** `stunt-race-bot` and `stunt-race-bot-gate` remain; the rest of the family is merged into
 them or deleted.
