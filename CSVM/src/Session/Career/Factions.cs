@@ -48,25 +48,6 @@ public sealed class FactionPaint
 
     public bool AceOwnDecals { get; set; }
 
-    /// <summary>The scheme a plane of the faction wears, each named picture looked up through <paramref name="picture"/>.</summary>
-    public PaintScheme Scheme(Func<string, byte[]?> picture)
-    {
-        ArgumentNullException.ThrowIfNull(picture);
-        var pictures = Enumerable.Range(0, 3).Select(i => Pictures?.ElementAtOrDefault(i) is { Length: > 0 } name ? picture(name) : null).ToArray();
-        return new PaintScheme
-        {
-            Pattern = Pattern,
-            Color1 = Color(0),
-            Color2 = Color(1),
-            Color3 = Color(2),
-            NoseDecal = Decal(0),
-            TailDecal = Decal(1),
-            WingDecal = Decal(2),
-            CustomDecals = pictures.Any(p => p != null) ? pictures : null,
-            WhereMissing = WhereMissing,
-        };
-    }
-
     /// <summary>What an ace flies: <paramref name="faction"/>, with its own militia's <paramref name="own"/> paint or
     /// decals where the flags say so. Null for the shipped skins.</summary>
     public static PaintScheme? Ace(FactionPaint? paint, PaintScheme? faction, PaintScheme? own)
@@ -89,6 +70,25 @@ public sealed class FactionPaint
         }
 
         return scheme;
+    }
+
+    /// <summary>The scheme a plane of the faction wears, each named picture looked up through <paramref name="picture"/>.</summary>
+    public PaintScheme Scheme(Func<string, byte[]?> picture)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        var pictures = Enumerable.Range(0, 3).Select(i => Pictures?.ElementAtOrDefault(i) is { Length: > 0 } name ? picture(name) : null).ToArray();
+        return new PaintScheme
+        {
+            Pattern = Pattern,
+            Color1 = Color(0),
+            Color2 = Color(1),
+            Color3 = Color(2),
+            NoseDecal = Decal(0),
+            TailDecal = Decal(1),
+            WingDecal = Decal(2),
+            CustomDecals = pictures.Any(p => p != null) ? pictures : null,
+            WhereMissing = WhereMissing,
+        };
     }
 
     private int Decal(int slot) => slot < Decals.Count ? Decals[slot] : -1;
