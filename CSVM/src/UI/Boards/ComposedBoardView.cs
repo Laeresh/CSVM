@@ -72,6 +72,9 @@ public sealed partial class ComposedBoardView : Control
     // The OpenType weight and stretch classes a langui face is looked up at.
     private const int RegularWeight = 400;
     private const int BoldWeight = 700;
+
+    // The chart serif's file, read as bytes like PromptFont so an export packs it without an import.
+    private const string ChartSerifPath = "res://data/librebaskerville.ttf.bin";
     private const int FullStretch = 100;
 
     // Wrapped lines by font, text, size and width (see Wrap).
@@ -450,6 +453,17 @@ public sealed partial class ComposedBoardView : Control
 
         int weight = face.Bold ? BoldWeight : RegularWeight;
         Font? font = null;
+
+        // The chart serif ships with the game as a variable font, whose weight axis gives the bold.
+        if (face.Family == LanguiFace.ChartSerif && Godot.FileAccess.FileExists(ChartSerifPath))
+        {
+            var file = new FontFile { Data = Godot.FileAccess.GetFileAsBytes(ChartSerifPath), GenerateMipmaps = true };
+            var wght = TextServerManager.GetPrimaryInterface().NameToTag("wght");
+            font = face.Bold ? new FontVariation { BaseFont = file, VariationOpentype = new Godot.Collections.Dictionary { [wght] = BoldWeight } } : file;
+            _faces[face.Tag] = font;
+            return font;
+        }
+
         if (OS.GetSystemFontPath(face.Family, weight, FullStretch, face.Italic).Length > 0)
         {
             // ⚠ Keep the mipmaps. Only then does Godot upload a copy of the glyph atlas it writes to.

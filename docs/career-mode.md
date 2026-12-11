@@ -198,8 +198,9 @@ drawn from the nation polygons committed in `CSVM/data/career_nations.json`, whi
 atlas "An Atlas of Shattered States" (`Crimson Skies Timeline.kmz`, a local file that stays out of
 the repo); the file's header names the atlas. Each nation is a named list of lat/long rings, so the
 career can colour, outline and label it at runtime (standing, heat, a rival's territory). The
-nations lie semi-transparent over a ground cut from Natural Earth's public-domain hypsometric
-raster by `scripts/CropCareerMapGround.ps1`, in a plain latitude/longitude window. The Chart is one
+Chart's sheet is painted from them by `scripts/PaintCareerChart.py` as a printed political map,
+the nations' names on it, over Natural Earth's public-domain coasts and relief, in a plain
+latitude/longitude window. The Chart is one
 sheet from 179 W to 57 W and 9 N to 55 N, Hawaii in its true place, a degree of longitude drawn three
 quarters as long as one of latitude, true near 41 N. The map's
 playable regions are the five the

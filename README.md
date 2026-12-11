@@ -201,6 +201,11 @@ with, endorsed by, or sponsored by Microsoft or Zipper Interactive.
 - **PromptFont** by Yukari "Shinmera" Hafner
   ([github.com/Shinmera/promptfont](https://github.com/Shinmera/promptfont)) draws the
   controller button pictures.
+- **Libre Baskerville** by Pablo Impallari and Rodrigo Fuenzalida
+  ([github.com/impallari/Libre-Baskerville](https://github.com/impallari/Libre-Baskerville)) sets
+  the career chart's names.
+- **Natural Earth** ([naturalearthdata.com](https://www.naturalearthdata.com)) supplies the
+  public-domain coasts, lakes, rivers and relief the career chart is painted from.
 - **Poly Haven** ([polyhaven.com](https://polyhaven.com)) supplies the CC0 photo materials in
   the coal-town, set-piece and farm models (`CSVM/data/appalachia_models/MATERIALS.md`).
 - The libraries a release bundles, with their licences, are listed in
