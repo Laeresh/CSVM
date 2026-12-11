@@ -1,0 +1,304 @@
+# Prune the release test run
+
+**ACTIVE PLAN** (written 2026-12-11). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+`RunTests.ps1 -Release` has grown long enough that the user dreads it. Moving slow work to the
+release tier only moves the cost, so this plan shrinks the release tier itself: it merges tests that
+rebuild the same worlds, and prunes tests of minor features, seldom used features, and features a
+player sees at once when the user plays the build. It also lands the `-Quick` filter fix of #607,
+whose cause is the same release-tier sweeps. The landing gate's content is out of scope except where
+a merge touches a gate test; the gate's 300 s limit and its own budget are unchanged.
+
+Sections B and C were scoped from suite names, descriptions and timings, not from the suites' code.
+Each of their items starts by reading the suites it names, and keeps any check a player would not
+notice at the controls (placement on rarely flown worlds, state that only shows in co-op).
+
+## Milestone goal
+
+- The Appalachia seed sweeps build each world once, and the unit stage of a `-Release` run is no
+  longer held up by one 12-minute test.
+- `-Quick` runs no release-tier unit test (#607).
+- The release engine tier and the release golden shots lose the suites and shots that test what the
+  user sees at once when playing, or modes seldom played, with similar suites merged.
+- A measured `-Release` run before and after, quoted in the closing commit.
+
+**No suite moves into the release tier in this plan.** The point is to shrink the release run, not
+to rebalance it against the gate.
+
+## Decisions (2026-12-11)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Prune criteria | **Minor things, seldom used features, and what the user notices at once while playing the build**, in the user's words; similar tests are merged. |
+| 2 | Which of the four proposals | **All of them**, the user's call on the proposal list. |
+| 3 | Appalachia sweep seed count | **Seeds 1 to 12**; farms and camps drop from 40 seeds, the only coverage lost in A2. |
+| 4 | Release golden VR shots kept | **`c1-cockpit-xr-sim`, `menu-original-xr-sim`, `stage-hud-panel-xr-sim`**; the coast and ocean Enhanced shots go from four to two. |
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, unit sweeps
+
+1. ☐ A1 `-Quick` leaves out the release tier (#607)
+2. ☐ A2 One Appalachia sweep builds each seed's world once
+3. ☐ A3 The open-rail sweeps share their worlds
+
+### Wave B, engine suites
+
+11. ☐ B11 One suite for the graphics option switches
+12. ☐ B12 Prune the vegetation, canopy, ground cover, city and cloud suites
+13. ☐ B13 Prune the bot stunt race suites
+14. ☐ B14 The train jobs share one suite
+15. ☐ B15 `career-worlds` stops being the slowest shard
+
+### Wave C, golden shots and the measurement
+
+21. ☐ C21 Trim the release golden shots
+22. ☐ C22 Measure `-Release` before and after
+
+## Dependency and parallelism notes
+
+C22's "before" run comes first, on the plan branch before any item lands. A1, A2 and A3 touch
+`scripts/RunTests.ps1` and different test classes; A2 and A3 can run in parallel. B11 to B15 each
+edit their own suite files, but all of them edit `CSVM/src/Testing/SuiteCatalog.cs` (the release
+list) and `SuiteCatalogTests` registration counts: run them two at a time, and re-count the
+registrations after every merge. C21 edits `analysis/goldens/manifest.json` alone. C22's "after"
+run is the last item. One battery at a time: no complete run while a test-running agent is active.
+
+---
+
+# Wave A, unit sweeps
+
+## A1 ☐ `-Quick` leaves out the release tier (#607)
+
+**Goal.** `RunTests.ps1 -Quick` runs no `[Trait("Tier", "Release")]` test, and its unit stage is
+back near its 15 s budget.
+
+**Evidence (confidence: traced).** #607: xUnit gives a test its class's traits and its own, so a
+release sweep in one of 22 `Tier=Quick` classes matches the quick filter. The last quick run took
+639 s for units, almost all of it release sweeps (this session's TRX parse of
+`.claude/worktrees/agent-a09b77fbba2d6b0f8/.scratch/testresults/units.trx`).
+
+**Approach.** `$UnitFilter` for `-Quick` in `scripts/RunTests.ps1` becomes `Tier=Quick&Tier!=Release`,
+as #607 states. Check that a filter matching nothing still fails the stage.
+
+**Model recommendation.** medium, low effort; a one-line filter change with a measured check.
+
+**Verify.** `-Quick` twice: the unit count drops by the release tests' count (52 in that run) and
+the units stage lands near budget.
+
+**⚠ Traps.** <TODO: none known>
+
+## A2 ☐ One Appalachia sweep builds each seed's world once
+
+**Goal.** One release test, seeds 1 to 12, builds each Appalachia world once and runs every check
+the separate sweeps ran on it, plus one determinism rebuild of seeds 1 and 2.
+
+**Evidence (confidence: direction-sound).** Seven release sweeps call `ParallelRidgesTests.Solve(seed)`
+on their own, about 150 world builds at about 14 s each (`TheFieldHoldsOverManySeeds`: 11 builds,
+155 s): `GeneratedFarmsTests.FarmsHoldOverSeeds` (seeds 1 to 40, 729 s),
+`GeneratedCampsTests.CampsHoldOverSeeds` (1 to 40, 513 s), `ForestCoverTests.TheForestHoldsOverManySeeds`
+(1 to 8, each built twice, 277 s), `GeneratedRailTests.TheRailHoldsOverManySeeds` (1 to 8, 246 s),
+`GeneratedLinesTests.LinesHoldOverManySeeds` (1 to 8 plus pinned worlds, 221 s),
+`GeneratedCoalTownsTests.TownsHoldOverSeeds` (1 to 8, 176 s),
+`ParallelRidgesTests.TheFieldHoldsOverManySeeds` (2 to 12, 155 s). Other release tests that sweep
+the same worlds (`GeneratedRailTests.TheEarthworkNeverDamsALine`, the `GeneratedPadsTests` and
+`GeneratedSitesTests` sweeps) are candidates to fold in. The estimate, about 2,300 s down to about
+200 s, is TUNE until A2's measurement.
+
+**Approach.** A new release test (in `ParallelRidgesTests` or its own class) loops seeds 1 to 12,
+solves once, and calls each class's existing check helpers, made `internal static` where they are
+private. The seven sweeps are deleted. Each class's per-seed count assertions (farms per seed, towns
+per seed) move with them. Worlds built pinned (`GeneratedLinesTests.SolvePinned`) stay their own
+build. Keep the forest's determinism check of the same seed built twice.
+
+**Model recommendation.** high; the helpers carry state (`ITestOutputHelper`, tolerances such as
+`Check(g, _out, 24f)`) that must move whole.
+
+**Verify.** The new test passes; break one helper's invariant on purpose and see it fail; its time
+from the TRX. Then the plan's C22 run.
+
+**⚠ Traps.** Some helpers take a per-class tolerance argument (farms 24 m, camps 8 m); keep each.
+A memoised world cache across classes was rejected: 12 cached worlds stay in memory for the whole
+unit run.
+
+## A3 ☐ The open-rail sweeps share their worlds
+
+**Goal.** `GeneratedOpenRailTests`' two release sweeps solve each Plains and desert world once.
+
+**Evidence (confidence: direction-sound).** `AboutTwoWorldsInThreeLayARail` solves seeds 1 to 60
+of two biomes (116 s); `TheRailHoldsOverManySeeds` solves seeds 1 to 20 of the Plains, the desert
+and the desert's coast (119 s), the same Plains and desert worlds.
+
+**Approach.** One test: over seeds 1 to 60 count the railed worlds, and run the rail assertions on
+those of seeds 1 to 20; the coast pass stays its own 20 builds.
+
+**Model recommendation.** medium.
+
+**Verify.** Passes; its time from the TRX.
+
+**⚠ Traps.** `Solve(biome, seed)` and `Solve(biome, seed, coast)` may differ by default; check the
+non-coast overload builds the same world before sharing it.
+
+# Wave B, engine suites
+
+## B11 ☐ One suite for the graphics option switches
+
+**Goal.** The release graphics switch suites run as one suite on one world.
+
+**Evidence (confidence: lead-only).** Release suites `graphics-live-switch` (15.4 s),
+`graphics-ocean-switch`, `graphics-flare-switch`, `graphics-coast-hide`, `graphics-view-distance`,
+`graphics-water-quality`, `graphics-shadow-decals`, `graphics-terrain-shadow`,
+`graphics-shader-twins`, about 110 s in `analysis/engine-suite-weights.json`. An option that fails to
+switch shows at once in the menu.
+
+**Approach.** Read each suite. Merge those that build a world and flip one option into one suite
+that builds once and flips each; delete the ones that only assert a look the user sees on the first
+flight. Update `SuiteCatalog.ReleaseTier`, the registration counts, and the weights file.
+
+**Model recommendation.** high; judging which checks a player would not see takes reading.
+
+**Verify.** The merged suite passes, and a deliberately broken switch fails it.
+
+**⚠ Traps.** `graphics-shader-twins` may guard shader text compilation rather than a switch; check
+before merging it.
+
+## B12 ☐ Prune the vegetation, canopy, ground cover, city and cloud suites
+
+**Goal.** One suite per family is left in the release tier for Enhanced vegetation, canopy, ground
+cover, city and clouds.
+
+**Evidence (confidence: lead-only).** About 360 s: `vegetation-added-stamps` 38.8,
+`ground-cover-shells` 32.5, `graphics-vegetation-quality` 32.0, `city-buildings` 28.0,
+`canopy-clumps` 25.3, `vegetation-hangars` 22.6, `canopy-models` 19.8, `vegetation-light` 16.4,
+`vegetation-models` 15.2, `ground-cover-cards` 13.7, `city-dressing` 11.1, `cloud-field-fade` 9.3,
+`clutter-activation` 7.8, `canopy-mask` 7.6, `city-ground` 7.2, `canopy-activation` 6.9,
+`cloud-puffs` 6.5 (seconds, weights file).
+
+**Approach.** Read each suite. Delete checks of a look the user sees at once; keep placement checks
+on worlds the user rarely flies (a tree on a runway, a building over a road), merged into the
+family's one suite.
+
+**Model recommendation.** high.
+
+**Verify.** The kept suites pass; list in the report each deleted check and why it is visible at
+the controls.
+
+**⚠ Traps.** <TODO: none known>
+
+## B13 ☐ Prune the bot stunt race suites
+
+**Goal.** `stunt-race-bot` and `stunt-race-bot-gate` remain; the rest of the family is merged into
+them or deleted.
+
+**Evidence (confidence: lead-only).** `net-stunt-race-bot` 57.8 s, `stunt-race-bot` 47.0,
+`stunt-race-bot-course` 18.5, `stunt-race-bot-gate` 10.7, `stunt-race-bot-final-run` 9.8,
+`stunt-race-bot-menu` 7.6. A bot in a stunt race is a seldom played mode; `-menu` checks a toggle
+seen at once.
+
+**Approach.** Read `CSVM/src/Testing/StuntRaceBotSuites.cs`. Fold any check of `-course` and
+`-final-run` that only a long race would show into `stunt-race-bot`; delete `-menu`; decide whether
+`net-stunt-race-bot` covers anything the local suite and the net gate suites do not.
+
+**Model recommendation.** high.
+
+**Verify.** The kept suites pass.
+
+**⚠ Traps.** <TODO: none known>
+
+## B14 ☐ The train jobs share one suite
+
+**Goal.** `career-train-attack` and `career-train-defence` run as one suite building Appalachia
+world 1 once.
+
+**Evidence (confidence: lead-only).** 190 s and 189 s; both fly contract seed 1 over Appalachia
+world 1 (`CSVM/src/Testing/CareerSuites.cs:1556`, `:1571`). How much of each is the world build
+and how much flight is not measured.
+
+**Approach.** Read both; measure the build share from the suite's `build=` log line first. If the
+build dominates, one suite runs both flights on one world; if flight dominates, shorten the flown
+spans or drop the photographs taken for the user (`:6069`, `:6274`).
+
+**Model recommendation.** high.
+
+**Verify.** The suite passes; its time against the two.
+
+**⚠ Traps.** <TODO: none known>
+
+## B15 ☐ `career-worlds` stops being the slowest shard
+
+**Goal.** `career-worlds` (373 s) no longer sets the engine stage's floor.
+
+**Evidence (confidence: lead-only).** It builds all eight worlds and flies a sortie on each
+(`CSVM/src/Testing/CareerSuites.cs:1718`), and photographs flak batteries and supply dumps for the
+user (`:2500`, `:2584`, `:2596`).
+
+**Approach.** Drop the photographs, which are for the user's eyes, and split the remainder per world
+(or per pair) so the balancer can spread it.
+
+**Model recommendation.** high.
+
+**Verify.** The split suites pass; their weights in `analysis/engine-suite-weights.json`.
+
+**⚠ Traps.** <TODO: none known>
+
+# Wave C, golden shots and the measurement
+
+## C21 ☐ Trim the release golden shots
+
+**Goal.** Of the 13 release `*-xr-sim` shots, three remain; the four Enhanced coast and ocean shots
+become two.
+
+**Evidence (confidence: traced).** `analysis/goldens/manifest.json`: 29 release shots, 13 of them
+`*-xr-sim`; `c1b-ocean-enhanced`, `c1-coast-enhanced`, `c2-beach-enhanced`, `c3-coast-enhanced`.
+
+**Approach.** Keep `c1-cockpit-xr-sim`, `menu-original-xr-sim`, `stage-hud-panel-xr-sim`; keep
+`c1b-ocean-enhanced` and `c1-coast-enhanced`. Delete the others with their pinned images and any
+ledger rows (`scripts/GoldenLedger.ps1`).
+
+**Model recommendation.** medium, low effort.
+
+**Verify.** `CheckGoldenProse.ps1` passes; a `-Release -SkipUnits -SkipEngine` golden stage passes.
+
+**⚠ Traps.** <TODO: check whether a kept shot's `exercises` prose names a deleted shot>
+
+## C22 ☐ Measure `-Release` before and after
+
+**Goal.** Two measured `-Release` runs, before the first item lands and after the last, with each
+stage's wall time quoted in the closing commit.
+
+**Evidence (confidence: lead-only).** No complete `-Release` run is on disk; the plan's estimates
+come from TRX per-test times and suite weights.
+
+**Approach.** The orchestrator runs `.\scripts\RunTests.ps1 -Release` on the plan branch with no
+agent active, once at the start and once at the end.
+
+**Model recommendation.** orchestrator, no agent.
+
+**Verify.** Both runs green, or each failure named.
+
+**⚠ Traps.** One battery at a time; gaming mode defers a run.
