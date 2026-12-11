@@ -31,6 +31,7 @@
   input[type=color] { width: 44px; height: 28px; border: 1px solid var(--line); background: none; padding: 0; }
   .decal { display: grid; grid-template-columns: 60px 66px 1fr; gap: 8px; align-items: center; margin: 6px 0; }
   .tile { width: 66px; height: 66px; background-color: #2a2e36; background-repeat: no-repeat; border: 1px solid var(--line); border-radius: 3px; cursor: pointer; }
+  .tile.none { display: grid; place-items: center; color: var(--dim); }
   .tile.pic { background-size: contain; background-position: center; }
   .picker { display: grid; grid-template-columns: repeat(10, 66px); gap: 4px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; margin-top: 6px; }
   .picker .tile.on { outline: 2px solid var(--accent); }
@@ -56,6 +57,8 @@
 const SLOTS = ["Body", "Dark trim", "Light trim"];
 const DECAL_SLOTS = ["Nose", "Tail", "Wing"];
 const FORTUNE = "fortune";
+const NO_DECAL = -1;
+const decalName = i => i === NO_DECAL ? "None" : S.decalNames[i] ?? "";
 const FACTIONS_PATH = ["CSVM", "data", "career_factions.json"];
 const S = { root: null, text: "", factions: [], patterns: [], swatches: [], decalNames: [], index: null, art: new Map(), strip: null, pictures: new Map(), current: 0, dirty: new Set() };
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -168,7 +171,8 @@ function flag(f, p, key, text) {
 }
 
 function stockTile(index, onclick, on) {
-  const t = h("div", { className: "tile" + (on ? " on" : ""), title: S.decalNames[index] ?? index, onclick });
+  if (index === NO_DECAL) return h("div", { className: "tile none" + (on ? " on" : ""), textContent: "None", onclick });
+  const t = h("div", { className: "tile" + (on ? " on" : ""), title: decalName(index), onclick });
   if (S.strip) Object.assign(t.style, { backgroundImage: `url(${S.strip})`, backgroundPosition: `0 ${-66 * index}px` });
   return t;
 }
@@ -183,16 +187,16 @@ function decalRow(f, p, name, s) {
     if (pick.firstChild) { pick.replaceChildren(); return; }
     const choose = (decal, pic) => { p.decals[s] = decal; setPicture(p, s, pic); touched(f, true); };
     pick.append(h("div", { className: "picker" },
-      S.decalNames.map((_, i) => stockTile(i, () => choose(i, null), !picture && i === p.decals[s])),
+      [NO_DECAL, ...S.decalNames.keys()].map(i => stockTile(i, () => choose(i, null), !picture && i === p.decals[s])),
       [...S.pictures].map(([n, url]) => h("div", { className: "tile pic" + (n === picture ? " on" : ""), title: n, style: `background-image:url(${url})`, onclick: () => choose(p.decals[s], n) }))));
   };
-  const fallback = picture ? h("label", { className: "muted" }, "Without picture", stockSelect(p, s, f)) : h("span", { className: "muted", textContent: S.decalNames[p.decals[s]] ?? "" });
+  const fallback = picture ? h("label", { className: "muted" }, "Without picture", stockSelect(p, s, f)) : h("span", { className: "muted", textContent: decalName(p.decals[s]) });
   return h("div", {}, h("div", { className: "decal" }, h("span", { textContent: name }), shownTile, fallback), pick);
 }
 
 function stockSelect(p, s, f) {
   return h("select", { onchange: e => { p.decals[s] = +e.target.value; touched(f, true); } },
-    S.decalNames.map((n, i) => h("option", { value: i, textContent: n, selected: i === p.decals[s] })));
+    [NO_DECAL, ...S.decalNames.keys()].map(i => h("option", { value: i, textContent: decalName(i), selected: i === p.decals[s] })));
 }
 
 function setPicture(p, s, name) {

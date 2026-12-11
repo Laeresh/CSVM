@@ -264,6 +264,8 @@ public class CareerFactionsTests
         Assert.Equal((21, 7, 8), (scheme.NoseDecal, scheme.TailDecal, scheme.WingDecal));
         Assert.Equal(new byte[]?[] { null, star, null }, scheme.CustomDecals);
         Assert.Equal(FactionPaint.WhereMissing, scheme.WhereMissing);
+        var bare = new FactionPaint { Decals = { 21, FactionPaint.NoDecal, 7 } }.Scheme(_ => null);
+        Assert.Equal(new[] { false, true, false }, bare.CustomDecals!.Select(d => d != null && d.Length == DecalPixels.Bytes && d.All(b => b == 0)));
         Assert.False(paint.AceOwnPaint);
         Assert.True(paint.AceOwnDecals);
     }
@@ -298,7 +300,7 @@ public class CareerFactionsTests
             Assert.Equal(3, paint.Colors.Count);
             Assert.All(paint.Colors, c => Assert.True(c.Length == 3 && c.All(v => v is >= 0 and <= 255), f.Id));
             Assert.Equal(3, paint.Decals.Count);
-            Assert.All(paint.Decals, d => Assert.InRange(d, 0, 49));
+            Assert.All(paint.Decals, d => Assert.InRange(d, FactionPaint.NoDecal, 49));
             Assert.True((paint.Pictures?.Count ?? 0) <= 3, f.Id);
         });
     }

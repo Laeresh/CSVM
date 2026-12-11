@@ -36,6 +36,11 @@ public sealed class FactionPaint
     /// <summary>The pattern a plane wears where the faction's ships no skins for it; it covers every airframe.</summary>
     public const string WhereMissing = "fortune";
 
+    /// <summary>A decal slot showing nothing: a transparent picture over the plane's own logo.</summary>
+    public const int NoDecal = -1;
+
+    private static readonly byte[] Blank = new byte[DecalPixels.Bytes];
+
     public string Pattern { get; set; } = WhereMissing;
 
     public List<int[]> Colors { get; set; } = new();
@@ -76,7 +81,8 @@ public sealed class FactionPaint
     public PaintScheme Scheme(Func<string, byte[]?> picture)
     {
         ArgumentNullException.ThrowIfNull(picture);
-        var pictures = Enumerable.Range(0, 3).Select(i => Pictures?.ElementAtOrDefault(i) is { Length: > 0 } name ? picture(name) : null).ToArray();
+        var pictures = Enumerable.Range(0, 3).Select(i => Pictures?.ElementAtOrDefault(i) is { Length: > 0 } name ? picture(name) : null)
+            .Select((p, i) => p ?? (Decal(i) == NoDecal ? Blank : null)).ToArray();
         return new PaintScheme
         {
             Pattern = Pattern,
@@ -91,7 +97,7 @@ public sealed class FactionPaint
         };
     }
 
-    private int Decal(int slot) => slot < Decals.Count ? Decals[slot] : -1;
+    private int Decal(int slot) => slot < Decals.Count ? Decals[slot] : NoDecal;
 
     // A missing colour repeats the one before, as --paint-color= does.
     private Godot.Color Color(int slot) => Colors.Count == 0 ? PaintScheme.FromBytes(223, 0, 41)
