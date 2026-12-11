@@ -163,7 +163,7 @@
     {
       "name": "c5-city-night-enhanced",
       "frame": 120,
-      "hash": "d344e7c12cc239d22d5f4b862cf4f59c",
+      "hash": "b37b4e3ae692ea5fe12a2b04455a4b5d",
       "exercises": "Enhanced night city from 178 m: pooled omni lights, sunlit facades, clutter blocks on paved and green block floors lit out to their own fade, far towers darkening into the black fog from 1,400 m, street and highway traffic, TAA, outside the whiteout.",
       "release": true,
       "args": ["--freecam", "--chapter=C5", "--pos=-9256,178,-3155", "--direction=-0.588,-0.1,-0.809", "--det", "--mute", "--graphics=enhanced"]
@@ -179,7 +179,7 @@
     {
       "name": "c1-cloud-deck-enhanced",
       "frame": 120,
-      "hash": "81f7770888691ceb92ffb8dbfd4c3aec",
+      "hash": "04c02a45bf1a1834b1ed27f688b2338c",
       "exercises": "Enhanced graphics along C1's 1,208 m deck: the rendered puff sprites on the fvol lattice with sun tint, rim and shadowed cores over the deck sheet in the zone fog, TAA; frame-sensitive 5.77 %.",
       "release": true,
       "args": ["--freecam", "--chapter=C1", "--pos=-6144,1208,-6144", "--direction=0,0,-1", "--det", "--mute", "--graphics=enhanced"]
@@ -187,7 +187,7 @@
     {
       "name": "c1-rocket-hit-enhanced",
       "frame": 90,
-      "hash": "151317660a2e6e606ee511b954246e18",
+      "hash": "1ad3e25effd1de14f665e8561ed57ecf",
       "exercises": "Enhanced chase flight as HE rockets hit the dirt by C1's airfield: a rocket's red light in flight, the burst omni, blooming fire frames, sun-shaded smoke, heat shimmer and scorch pools, wind streaks, the wave ocean, TAA; frame-sensitive 89.72 %.",
       "release": true,
       "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=-6104,300,-4420", "--direction=0,-0.33,0.94", "--fire-rockets", "--hold=0,0,0,0.3", "--det", "--mute", "--graphics=enhanced"]
@@ -195,7 +195,7 @@
     {
       "name": "c1-cockpit-enhanced",
       "frame": 120,
-      "hash": "cac657d754106f2ad36cb6618bb13e7d",
+      "hash": "c8bbee58dadf953b85156b5bffef1083",
       "exercises": "Enhanced graphics from the pilot's seat in held pitch-and-roll flight: the shaded cockpit1 interior in its transparent pass with MSAA and no TAA, over the enhanced C1 world with TAA; frame-sensitive 41.10 %.",
       "release": true,
       "args": ["--chapter=C1", "--plane=player_bhawk", "--view=cockpit", "--hold=0.2,0.1,0,1", "--det", "--mute", "--graphics=enhanced"]
@@ -227,7 +227,7 @@
     {
       "name": "c1b-ocean-enhanced",
       "frame": 120,
-      "hash": "ebf5d37a85d5178b42bcca2c09ea5024",
+      "hash": "f815b4d26df90074bdae8110f56aa3c2",
       "exercises": "Enhanced wave ocean (water quality waves) over C1B's night islands from 120 m: bent swell, noise detail, foam, the waves calming to the land edge, the surf's churning lace and breaking lines over the hidden ring, SSR, TAA, in the shipped C1B sea.",
       "release": true,
       "args": ["--freecam", "--chapter=C1B", "--pos=-5900,120,-8350", "--direction=0,-0.3,1", "--det", "--mute", "--graphics=enhanced", "--water-quality=waves"]
