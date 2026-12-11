@@ -74,7 +74,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 13. ☑ B13 Prune the bot stunt race suites
 14. ☑ B14 The train jobs share one suite
 15. ☑ B15 `career-worlds` stops being the slowest shard
-16. ☐ B16 The release windowed shard stops holding the other shards back
+16. ☑ B16 The release windowed shard stops holding the other shards back
 
 ### Wave C, golden shots and the measurement
 
@@ -445,7 +445,21 @@ user (`:2500`, `:2584`, `:2596`).
 
 **⚠ Traps.** <TODO: none known>
 
-## B16 ☐ The release windowed shard stops holding the other shards back
+## B16 ☑ The release windowed shard stops holding the other shards back
+
+**Landed.** The pruning of B12 to B15 shortened the windowed release shard from 1,187 s to 501 s
+and its peak from 27.0 to 23.2 GB. The ledger estimates `engine-shard` from its last 3 peaks
+(`$MemEstimateDepth` in `scripts/MemoryLedgerCore.ps1`, a self-test assertion, `docs/tooling.md`),
+since it learns once per release and peaks of 33 to 35 GB from an older catalog held its estimate at
+38.7 GB. The machine bounds the rest: the "after" run had 39 GB available and an 8 GB floor, and the
+windowed shard (about 25.5 GB booked) beside six headless shards of 4 to 5 GB needs about 50 GB, so
+one or two headless shards run beside it and the others after it. Splitting the windowed shard was
+not attempted: its memory is mostly shader variants every windowed process compiles for itself.
+
+**Verified.** `MemoryLedger.ps1 -SelfTest` passes under PowerShell 7 and 5.1. The engine-stage gain
+shows on the next `-Release` run, once the history holds peaks of the current catalog.
+
+**Original approach (kept for reference).**
 
 **Goal.** Under `-Release` the headless shards run beside the windowed shard instead of after it.
 

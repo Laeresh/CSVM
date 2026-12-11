@@ -1385,7 +1385,9 @@ enough free.
 - **Learned estimates.** Every launch admitted by a script records its peak private bytes (read
   from a handle the ledger holds on the process, after it exits or is killed) under its kind in
   `history.json`; the estimate is the highest of the kind's last 20 peaks plus 10 percent, and
-  never below the kind's seed. An `engine-*` kind's peak is recorded only from
+  never below the kind's seed. `engine-shard`, `-Release`'s windowed shard, reads its last 3
+  peaks alone: it learns once per release, and an older catalog's peak would hold every headless
+  shard back. An `engine-*` kind's peak is recorded only from
   the windowed shard or a headless shard of a complete `RunTests.ps1` run under the default
   shard plan (the default `-Shards`, gaming mode off, no `-RealData`): a filtered shard stays small,
   any other plan hands a shard a different share of the catalog, and the alone shard and the
