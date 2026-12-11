@@ -270,22 +270,6 @@ public sealed class CrewMember
         return pilot;
     }
 
-    /// <summary>The first entry of <paramref name="pool"/> from <paramref name="start"/> on, wrapping, that is not
-    /// <paramref name="used"/>; the start entry when every one is.</summary>
-    private static string Unused(string[] pool, int start, Func<string, bool> used)
-    {
-        for (int i = 0; i < pool.Length; i++)
-        {
-            string entry = pool[(start + i) % pool.Length];
-            if (!used(entry))
-            {
-                return entry;
-            }
-        }
-
-        return pool[start];
-    }
-
     /// <summary>The six stats of a four-skill rating (gunnery, airmanship, nerve, teamwork), each at the skill that fed it.
     /// Gunnery gives QuickDraw and DeadEye, airmanship SteadyHand and NaturalTouch, nerve Constitution and SixthSense.
     /// Teamwork feeds only the hidden Talker (<see cref="HiddenFromFour"/>). A save with four skills and a rolled ace convert by it.</summary>
@@ -377,5 +361,21 @@ public sealed class CrewMember
     {
         ArgumentNullException.ThrowIfNull(tunes);
         return tunes.LevelExperience[Math.Min(Level, tunes.LevelExperience.Count - 1)];
+    }
+
+    /// <summary>The first entry of <paramref name="pool"/> from <paramref name="start"/> on, wrapping, that is not
+    /// <paramref name="used"/>; the start entry when every one is.</summary>
+    private static string Unused(string[] pool, int start, Func<string, bool> used)
+    {
+        for (int i = 0; i < pool.Length; i++)
+        {
+            string entry = pool[(start + i) % pool.Length];
+            if (!used(entry))
+            {
+                return entry;
+            }
+        }
+
+        return pool[start];
     }
 }
