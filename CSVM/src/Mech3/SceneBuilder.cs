@@ -255,7 +255,7 @@ public sealed class SceneBuilder
     /// <summary>The ground normal arm's fragment lines, after ALBEDO. The map stores x along +u and y along +v
     /// (<c>ground_textures.py</c>). The frame is read off screen derivatives, so a mirrored repeat turns its frame with
     /// its UVs. ⚠ Keep them outside any branch: they read screen derivatives.</summary>
-    internal const string GroundNormalLines = $$"""
+    internal const string GroundNormalBump = $$"""
             vec3 gn_dp1 = dFdx(VERTEX);
             vec3 gn_dp2 = dFdy(VERTEX);
             vec2 gn_duv1 = dFdx(UV);
@@ -268,6 +268,10 @@ public sealed class SceneBuilder
             float gn_s = sign(dot(cross(gn_dp1, gn_dp2), gn_n)) * inversesqrt(max(max(dot(gn_t, gn_t), dot(gn_b, gn_b)), 1e-20));
             vec3 gn_m = texture(ground_normal_tex, UV, csky_mip_bias).rgb * 2.0 - 1.0;
             NORMAL = normalize(gn_n * gn_m.z + (gn_t * gn_m.x + gn_b * gn_m.y) * (gn_s * {{GroundNormalStrength}}));
+        """;
+
+    /// <summary><see cref="GroundNormalBump"/> and the fine detail on <c>albedo_tex</c>.</summary>
+    internal const string GroundNormalLines = GroundNormalBump + "\n" + """
             if (ground_detail > 0.0) {
                 ALBEDO *= csky_fine_detail(albedo_tex, UV, ground_detail, length(VERTEX));
             }
