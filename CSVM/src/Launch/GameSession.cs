@@ -2156,6 +2156,7 @@ public partial class GameSession : Node3D
             {
                 _plane.AddChild(_edgeExtender);
                 _edgeExtender.SetForest(session.Forest);
+                _edgeExtender.SetWater(session.Water);
                 Log.Info("world", $"map edge: rolling tile window active, block {_edgeExtender.BlockCells} cell(s), {(_edgeExtender.RepeatInsteadOfMirror ? "repeat" : "mirror (NOT what the original does)")}");
             }
 

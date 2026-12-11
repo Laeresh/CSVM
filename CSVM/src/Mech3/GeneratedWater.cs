@@ -8,15 +8,22 @@ namespace CSVM.Mech3;
 
 /// <summary>
 /// The water on a generated world's lines and lakes (<see cref="GeneratedLines"/>), cut into the world's 1,024 m cells. A
-/// ribbon runs along each river and creek at its water height, and a level sheet lies over each lake. Its own shader, not
+/// ribbon runs along each river and creek a lip over its carved bed, and a level sheet lies over each lake. Its own shader, not
 /// the sea's: the ocean's grid follows the eye at y = 0. The ribbon's vertices carry the line's frame, so the surface flows at
 /// the line's speed and shoals, bars and foams where the line says. Its colliders are water, as the sea's.
 /// Module entry: docs/architecture/Mech3.md on src/Mech3/GeneratedWater.cs.
 /// </summary>
 public sealed partial class GeneratedWater : Node3D
 {
+    /// <summary>The name of a cell's copy past the map edge (<see cref="Copy"/>).</summary>
+    public const string CopyName = "water";
+
     /// <summary>The pictures under data/generated_ground (water_textures.py writes them).</summary>
     internal const string NormalTexture = "water_normal", FoamTexture = "water_foam";
+
+    /// <summary>Metres the drawn water stands over its line's carved bed. The 64 m ground mesh cannot climb to the water at
+    /// its edge, so the bed is carved flat past it. Water at the line's level would hang over that floor.</summary>
+    internal const float Lip = 0.3f;
 
     // Seconds the flowing pattern takes to pass one repeat, each a whole share of csky_time's hour so its wrap lands on an
     // identical frame. Across, metres a repeat. At a pool's speed the two layers' repeats are about square.
@@ -28,13 +35,16 @@ public sealed partial class GeneratedWater : Node3D
     // Ribbon columns across a river and a creek.
     private const int RiverColumns = 16, CreekColumns = 4;
 
-    private readonly List<MeshInstance3D> _meshes = new();
+    // Each cell's mesh, which its copies past the edge share; the tier's material lies on the mesh so they follow it.
+    private readonly Dictionary<(int, int), ArrayMesh> _cells = new();
+    private readonly GeneratedWorld.Grid _grid;
     private readonly ShaderMaterial _rich, _plain;
     private bool? _richOn;
 
-    private GeneratedWater(IReadOnlyDictionary<(int, int), Piece> pieces, Texture2D? normal, Texture2D? foam)
+    private GeneratedWater(GeneratedWorld.Grid grid, IReadOnlyDictionary<(int, int), Piece> pieces, Texture2D? normal, Texture2D? foam)
     {
         Name = "generated_water";
+        _grid = grid;
         _rich = Material(true, normal, foam);
         _plain = Material(false, normal, foam);
         foreach (var ((cx, cz), piece) in pieces.OrderBy(p => p.Key))
@@ -48,7 +58,7 @@ public sealed partial class GeneratedWater : Node3D
                 GIMode = GeometryInstance3D.GIModeEnum.Disabled,
             };
             AddChild(instance);
-            _meshes.Add(instance);
+            _cells[(cx, cz)] = mesh;
             if (piece.Collider() is { Length: > 0 } faces)
             {
                 var body = new StaticBody3D { Name = $"water_col_{cx}_{cz}" };
@@ -74,11 +84,25 @@ public sealed partial class GeneratedWater : Node3D
         var pieces = Build(grid);
         Texture2D? Load(string stem) => GeneratedWorld.ReadPng($"{GeneratedWorld.TextureFolder}/{stem}.png.bin") is { } image
             ? Mipmapped(image) : null;
-        var water = new GeneratedWater(pieces, Load(NormalTexture), Load(FoamTexture));
+        var water = new GeneratedWater(grid, pieces, Load(NormalTexture), Load(FoamTexture));
         int verts = pieces.Values.Sum(p => p.Vertices.Count), tris = pieces.Values.Sum(p => p.Indices.Count / 3);
         Log.Info("world", $"generated water: {grid.Lines.All.Count} lines, {grid.Lines.Lakes.Count} lakes, {pieces.Count} cells, {verts} vertices, {tris} triangles, {water.GetChildCount() - pieces.Count} colliders, ms={watch.ElapsedMilliseconds}");
         return water;
     }
+
+    /// <summary>The water over the border cell <paramref name="source"/>, moved by <paramref name="mirror"/> for the map
+    /// edge, so a river runs on over the repeated ground. Null where the cell holds none. Drawn only: no collider.</summary>
+    public Node3D? Copy(Rect2 source, Transform3D mirror) =>
+        _cells.TryGetValue(Cell(_grid, source.GetCenter().X, source.GetCenter().Y), out var mesh)
+            ? new MeshInstance3D
+            {
+                Name = CopyName,
+                Mesh = mesh,
+                Transform = mirror,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                GIMode = GeometryInstance3D.GIModeEnum.Disabled,
+            }
+            : null;
 
     public override void _Process(double delta)
     {
@@ -102,9 +126,13 @@ public sealed partial class GeneratedWater : Node3D
         return pieces;
     }
 
-    // The 1,024 m cell a world point lies in.
-    private static (int, int) Cell(GeneratedWorld.Grid grid, float x, float z) =>
-        ((int)MathF.Floor((x - grid.Centre.X + grid.HalfExtent) / GeneratedWorld.ChunkMetres), (int)MathF.Floor((z - grid.Centre.Y + grid.HalfExtent) / GeneratedWorld.ChunkMetres));
+    // The 1,024 m cell a world point lies in, the edge cell past the grid.
+    private static (int, int) Cell(GeneratedWorld.Grid grid, float x, float z)
+    {
+        int last = (int)(2f * grid.HalfExtent / GeneratedWorld.ChunkMetres) - 1;
+        return (Math.Clamp((int)MathF.Floor((x - grid.Centre.X + grid.HalfExtent) / GeneratedWorld.ChunkMetres), 0, last),
+            Math.Clamp((int)MathF.Floor((z - grid.Centre.Y + grid.HalfExtent) / GeneratedWorld.ChunkMetres), 0, last));
+    }
 
     private static Piece PieceAt(Dictionary<(int, int), Piece> pieces, (int, int) cell) =>
         pieces.TryGetValue(cell, out var piece) ? piece : pieces[cell] = new Piece();
@@ -210,6 +238,15 @@ public sealed partial class GeneratedWater : Node3D
         }
 
         var stem = line.Into >= 0 ? lines.All[line.Into] : null;
+        // The drawn water, the lip over the bed; a creek's last 80 m fall on to its river's deeper bed. Never under the lip
+        // over the ground at the middle: it eases where the bed steps, and stands over a creek's level down a slope.
+        var drawn = new float[n];
+        for (int k = 0; k < n; k++)
+        {
+            float mouth = stem?.Kind == GeneratedLines.LineKind.River ? (t.Depth - t.CreekDepth) * Mathf.SmoothStep(80f, 10f, p[^1].Along - p[k].Along) : 0f;
+            drawn[k] = Math.Max(p[k].Water - deepest + Lip - mouth, grid.HeightAt(p[k].At.X, p[k].At.Y) + (river ? Lip : 0.15f));
+        }
+        var unfolded = new Dictionary<(int, bool, bool), int>();
         var (rows, first) = (new int[n], -1);
         for (int k = 0; k < n; k++)
         {
@@ -227,9 +264,6 @@ public sealed partial class GeneratedWater : Node3D
             // A wide reach holds a mid-channel bar, an island where it rises clear.
             float island = river && !p[k].Gap ? Mathf.SmoothStep(1.08f, 1.3f, p[k].Width / plain) * Mathf.SmoothStep(0.5f, 0.62f, grid.Fbm(p[k].Along, (line.Id * 911f) + 5f, 500f, 82, 2)) * (1f - rapid[k]) * (1f - bendShare) : 0f;
             var ledge = ledges.Count == 0 ? (Along: 1e5f, Skew: 0f, Chute: 0f) : ledges.MinBy(l => MathF.Abs(p[k].Along - l.Along));
-            // Down a slope the ground mesh is too coarse for a creek's few metres of channel and stands over its level. So a
-            // creek's water lies on the ground at its middle where that is higher.
-            float surface = Math.Max(p[k].Water, grid.HeightAt(p[k].At.X, p[k].At.Y) + 0.15f);
             for (int c = 0; c <= cols; c++)
             {
                 float o = -reach + (2f * reach * c / cols);
@@ -242,7 +276,7 @@ public sealed partial class GeneratedWater : Node3D
                 depth -= island * deepest * 1.8f * (1f - Mathf.SmoothStep(0.06f * hw, 0.32f * hw, MathF.Abs(o)));
                 var at = p[k].At + (o * side);
                 var sky = new Vector4(horizon[k].X, horizon[k].Y, p[k].Along - ledge.Along - (ledge.Skew * o), (o / Math.Max(hw, 1f)) - ledge.Chute);
-                var v = new Vertex(new Vector3(at.X, river ? p[k].Water : surface, at.Y), new Vector3(dir[k].X, 0f, dir[k].Y), new Vector2(tau[k], o), new Vector2(depth, e),
+                var v = new Vertex(new Vector3(at.X, drawn[k], at.Y), new Vector3(dir[k].X, 0f, dir[k].Y), new Vector2(tau[k], o), new Vector2(depth, e),
                     new Color(rapid[k], speed[k] / 4f, Riffle(k), river ? 0f : 0.5f), sky);
                 if (c == 0)
                     rows[k] = pool.Count;
@@ -256,14 +290,45 @@ public sealed partial class GeneratedWater : Node3D
             {
                 var corners = new[] { rows[k] + c, rows[k + 1] + c, rows[k + 1] + c + 1, rows[k] + c + 1 };
                 var mid = corners.Aggregate(Vector3.Zero, (s, i) => s + pool[i].Position) / 4f;
-                float water = Math.Min(p[k].Water, p[k + 1].Water);
+                float water = Math.Min(drawn[k], drawn[k + 1]);
                 // Under a lake the line's water is drowned; a creek's mouth inside its stem's water is the stem's.
                 if (corners.Any(i => lines.LakeAt(pool[i].Position.X, pool[i].Position.Z) is { } lake && water < lake.Level + 0.01f))
                     continue;
                 if (stem != null && lines.NearestOn(stem, mid.X, mid.Z) is { } s && s.Distance < 0.5f * s.Point.Width)
                     continue;
-                PieceAt(pieces, Cell(grid, mid.X, mid.Z)).AddQuad(pool, corners);
+                // Drawn on the bed the carve folds out of the line, and in the border block on its mirror too.
+                bool borderX = corners.Any(i => lines.InBorder(pool[i].Position.X - grid.Centre.X)), borderZ = corners.Any(i => lines.InBorder(pool[i].Position.Z - grid.Centre.Y));
+                for (int side = 0; side < 4; side++)
+                {
+                    bool farX = (side & 1) != 0, farZ = (side & 2) != 0;
+                    if ((farX && !borderX) || (farZ && !borderZ))
+                        continue;
+                    var placed = corners.Select(i => Unfolded(i, farX, farZ)).ToArray();
+                    // A mirror on one axis turns the quad over; its corners run the other way round to keep its face.
+                    placed = farX != farZ ? new[] { placed[0], placed[3], placed[2], placed[1] } : placed;
+                    var q = placed.Select(i => pool[i].Position).ToArray();
+                    // Squeezed onto the fold's middle, where the rounded fold reaches no further.
+                    if (MathF.Abs(new Vector2(q[2].X - q[0].X, q[2].Z - q[0].Z).Cross(new Vector2(q[3].X - q[1].X, q[3].Z - q[1].Z))) < 2f)
+                        continue;
+                    var at = (q[0] + q[1] + q[2] + q[3]) / 4f;
+                    PieceAt(pieces, Cell(grid, at.X, at.Z)).AddQuad(pool, placed);
+                }
             }
+        }
+
+        // A ribbon vertex moved by Unfold, made once a side.
+        int Unfolded(int i, bool farX, bool farZ)
+        {
+            var v = pool[i];
+            float ox = v.Position.X - grid.Centre.X, oz = v.Position.Z - grid.Centre.Y;
+            if (!farX && !farZ && !lines.InBorder(ox) && !lines.InBorder(oz))
+                return i;
+            if (unfolded.TryGetValue((i, farX, farZ), out int made))
+                return made;
+            var flow = new Vector3(farX ? -v.Flow.X : v.Flow.X, 0f, farZ ? -v.Flow.Z : v.Flow.Z);
+            float x = farX || lines.InBorder(ox) ? lines.Unfold(ox, farX) : ox, z = farZ || lines.InBorder(oz) ? lines.Unfold(oz, farZ) : oz;
+            pool.Add(v with { Position = new Vector3(grid.Centre.X + x, v.Position.Y, grid.Centre.Y + z), Flow = flow });
+            return unfolded[(i, farX, farZ)] = pool.Count - 1;
         }
     }
 
@@ -455,8 +520,8 @@ void fragment() {{
     private void Follow()
     {
         _richOn = Rich;
-        foreach (var mesh in _meshes)
-            mesh.MaterialOverride = _richOn.Value ? _rich : _plain;
+        foreach (var mesh in _cells.Values)
+            mesh.SurfaceSetMaterial(0, _richOn.Value ? _rich : _plain);
     }
 
     /// <summary>One water vertex: its place and the flow's direction (the tangent). Uv is seconds from the source and metres

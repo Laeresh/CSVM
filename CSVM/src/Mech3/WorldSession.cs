@@ -55,6 +55,9 @@ public sealed class WorldSession
     /// <summary>A generated world's forest cover (<see cref="GeneratedForest"/>), null where its profile lays none.</summary>
     public GeneratedForest? Forest { get; private set; }
 
+    /// <summary>A generated world's rivers, creeks and lakes (<see cref="GeneratedWater"/>), null where it has none.</summary>
+    public GeneratedWater? Water { get; private set; }
+
     /// <summary>A generated world's destructible models (<see cref="GeneratedModels"/>), null where none stands.</summary>
     public GeneratedModels? Models { get; private set; }
 
@@ -284,8 +287,9 @@ public sealed class WorldSession
         if (GeneratedFences.Create(gamez) is { } fences)
             root.AddChild(fences);
         // A generated world's rivers, creeks and lakes, with water colliders.
-        if (GeneratedWater.Create(gamez) is { } water)
-            root.AddChild(water);
+        s.Water = GeneratedWater.Create(gamez);
+        if (s.Water != null)
+            root.AddChild(s.Water);
         // A generated world's rail line, its bridges and its ground collider.
         if (GeneratedTrack.Create(gamez) is { } track)
             root.AddChild(track);
