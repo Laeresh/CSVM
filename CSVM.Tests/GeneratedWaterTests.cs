@@ -23,13 +23,15 @@ public class GeneratedWaterTests
         return (grid, lake, GeneratedWater.Build(grid));
     });
 
-    /// <summary>Every river and creek vertex inside its edge lies at the nearest line's water, or a creek's lifted to the ground at its middle. The flow's seconds never run
-    /// back, and no ribbon quad folds over itself at a bend.</summary>
+    /// <summary>Every river and creek vertex inside its edge lies the lip over its line's carved bed. A creek's falls to its
+    /// river's at the mouth, or lifts to the ground at its middle. The flow's seconds never run back, and no ribbon quad folds
+    /// over itself at a bend.</summary>
     [Fact]
     public void RibbonsLieOnTheWaterAndFlowDownstream()
     {
         var (grid, _, pieces) = World.Value;
         var lines = grid.Lines!;
+        var t = grid.Profile.Lines;
         int folded = 0, quads = 0;
         foreach (var piece in pieces.Values)
         {
@@ -37,7 +39,7 @@ public class GeneratedWaterTests
             foreach (var v in piece.Vertices.Where((v, i) => i % 9 == 0 && v.Look.A < 0.75f && v.Depth.Y > 0f))
             {
                 var near = lines.Nearest(v.Position.X, v.Position.Z, 400f);
-                Assert.True(near is { } n && (MathF.Abs(n.Point.Water - v.Position.Y) < 1.5f || (n.Line.Kind == GeneratedLines.LineKind.Creek && v.Position.Y > n.Point.Water && v.Position.Y < Math.Max(grid.HeightAt(n.Point.At.X, n.Point.At.Y), grid.HeightAt(v.Position.X, v.Position.Z)) + 3f)), $"water at {v.Position} is off its line");
+                Assert.True(near is { } n && OnBed(n, v.Position), $"water at {v.Position} is off its line");
             }
             for (int k = 0; k < piece.Indices.Count; k += 6)
             {
@@ -55,6 +57,29 @@ public class GeneratedWaterTests
         }
         Assert.True(quads > 1000, $"{quads} ribbon quads");
         Assert.True(folded <= quads / 500, $"{folded} of {quads} ribbon quads fold over");
+
+        bool OnBed(GeneratedLines.Nearby n, Vector3 at)
+        {
+            bool creek = n.Line.Kind == GeneratedLines.LineKind.Creek;
+            float drawn = n.Point.Water - (creek ? t.CreekDepth : t.Depth) + GeneratedWater.Lip;
+            return MathF.Abs(drawn - at.Y) < 1.5f
+                || (creek && at.Y > drawn - (t.Depth - t.CreekDepth) - 0.1f && at.Y < Math.Max(grid.HeightAt(n.Point.At.X, n.Point.At.Y), grid.HeightAt(at.X, at.Z)) + 3f);
+        }
+    }
+
+    /// <summary>The river's water lies on the ground it was carved into, so a low pass sees no gap under its edge. It does so
+    /// out to the map's edge. In the border block the carve folds, and the water follows it on to its mirror.</summary>
+    [Fact]
+    public void RiverWaterLiesOnItsBedToTheMapEdge()
+    {
+        var (grid, _, pieces) = World.Value;
+        var wet = pieces.Values.SelectMany(p => p.Vertices).Where(v => v.Look.A == 0f && v.Depth.Y > 0f).ToList();
+        float Over(GeneratedWater.Vertex v) => v.Position.Y - grid.HeightAt(v.Position.X, v.Position.Z);
+        Assert.True(wet.Count > 1000);
+        Assert.True(wet.Max(Over) < 1.2f, $"water stands {wet.Max(Over):0.0} m over the ground");
+        Assert.True(wet.Count(v => Over(v) < -0.5f) <= wet.Count / 1000, $"{wet.Count(v => Over(v) < -0.5f)} water vertices lie under the ground");
+        float reach = wet.Max(v => Math.Max(MathF.Abs(v.Position.X - grid.Centre.X), MathF.Abs(v.Position.Z - grid.Centre.Y)));
+        Assert.True(reach > grid.HalfExtent - 64f, $"the river's water ends {grid.HalfExtent - reach:0} m short of the map's edge");
     }
 
     /// <summary>The white water stands in each gap's rapid, which falls on the gap's downstream flank. It is seldom in a

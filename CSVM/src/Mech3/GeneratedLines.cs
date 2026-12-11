@@ -568,6 +568,18 @@ public sealed class GeneratedLines
     internal Vector2 Fold(float x, float z) => _grid.Centre + (_field?.Folded(x, z)
         ?? new Vector2(GeneratedWorld.FoldBorder(x - _grid.Centre.X, _grid.HalfExtent, _grid.BorderMetres), GeneratedWorld.FoldBorder(z - _grid.Centre.Y, _grid.HalfExtent, _grid.BorderMetres)));
 
+    // Fold's inverse on one axis: the grid offset short of the border block's middle that folds to `offset`, or with `far`
+    // its mirror past it. Past what the rounded fold reaches, the middle itself.
+    internal float Unfold(float offset, bool far)
+    {
+        float round = _field?.Round ?? 0f, d = _middle - MathF.Abs(offset);
+        float u = d >= round ? d : MathF.Sqrt(2f * round * Math.Max(d - (0.5f * round), 0f));
+        return MathF.CopySign(far ? _middle + u : _middle - u, offset);
+    }
+
+    // Whether a grid offset lies in the border block, where Unfold has a far side.
+    internal bool InBorder(float offset) => MathF.Abs(offset) > _inner;
+
     // Whether a world point lies in the border block, where the field and the lines are mirrored.
     internal bool Blocked(Vector2 p) => Math.Max(MathF.Abs(p.X - _grid.Centre.X), MathF.Abs(p.Y - _grid.Centre.Y)) > _inner;
 
