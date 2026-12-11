@@ -69,7 +69,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, engine suites
 
-11. ☐ B11 One suite for the graphics option switches
+11. ☑ B11 One suite for the graphics option switches
 12. ☐ B12 Prune the vegetation, canopy, ground cover, city and cloud suites
 13. ☐ B13 Prune the bot stunt race suites
 14. ☐ B14 The train jobs share one suite
@@ -167,7 +167,33 @@ non-coast overload builds the same world before sharing it.
 
 # Wave B, engine suites
 
-## B11 ☐ One suite for the graphics option switches
+## B11 ☑ One suite for the graphics option switches
+
+**Landed.** `graphics-live-switch` is the one switch suite. It keeps its fresh Original and fresh
+Enhanced builds of the default chapter (C1, now at water quality waves) and, on the Enhanced flight,
+also checks what a player does not see at once: the ocean leaves the tree on a switch to Original
+with the mask globals at their no-sea defaults, exactly one ocean stands after the switch back, the
+sheet hide's literals match `OceanMask`, a live
+View Distance round trip (Very Far, Unlimited, back) restores the first build's cells and edge
+copies, a live Water Quality flat-and-back builds exactly one ocean, and closing leaves no ocean.
+Deleted: `graphics-view-distance`, `graphics-water-quality`, `graphics-ocean-switch` (their unseen
+checks moved into the merged suite); `graphics-coast-hide`, `graphics-shadow-decals`,
+`graphics-terrain-shadow`, `graphics-flare-switch` and `post-processing-live` (a look the user sees
+at once on the first flight over those coasts, at the C2 tower, under the C3 cliff, when switching
+modes with the sun in view, or when flipping Post-processing; `vegetation-hangars` still reads the hangar placements).
+`graphics-shader-twins` stays its own suite: it guards that a switch compiles no new shader after
+the warm-up, which is shader compilation rather than a switch's result. Checks lost: a live View
+Distance move equal to a fresh Very Far build, a flat-water build and `--no-ocean` building no
+ocean, an Original-built flight switched to Enhanced, the GI and surf ring checks on the ocean, every painted-coast material and spray check, the
+eiffel2 decal and its ocean-mask bake reuse, the C3 terrain shadow bake texels, the C1 MP1
+hangar hand-over counters, and the flare rig's left-behind overlay count (C1 draws no flare, so
+the merged suite cannot read it).
+
+**Verified.** <pending orchestrator run>. The agent's run: `graphics-live-switch` 23.9 s and
+`graphics-shader-twins` 5.3 s, both green; with `EnhancedLook.ApplyWaterQuality`'s `Ocean.Follow()`
+commented out the merged suite went red on the flat-water check, then green again once restored.
+
+**Original approach (kept for reference).**
 
 **Goal.** The release graphics switch suites run as one suite on one world.
 

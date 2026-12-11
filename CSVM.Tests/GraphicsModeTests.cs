@@ -305,7 +305,7 @@ public class GraphicsModeTests
     }
 
     /// <summary>A sea tile's Original text is an unflagged water surface's. Its Enhanced arm, the base sheet's
-    /// mask hide, reads the water specular the unit-test host cannot build; graphics-coast-hide holds it.</summary>
+    /// mask hide, reads the water specular the unit-test host cannot build.</summary>
     [Fact]
     public void APaintedSeaTileKeepsItsOriginalText()
     {

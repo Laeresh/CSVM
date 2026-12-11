@@ -33,10 +33,6 @@ internal static class GraphicsSwitchSuites
     // The chapter these suites build the wave ocean on. Effects.Ocean.Covers lists every chapter it covers.
     private const string OceanChapter = "C1B";
 
-    // A sea chapter this suite opens at flat water quality, so no ocean builds over it. Its sheet still
-    // carries the hide under Enhanced, so a switch a closed session left on would hole its whole sea.
-    private const string FlatWaterChapter = "C2B";
-
     // The chapter the volumetric clouds suite flies: a deck under a cloud band, so every part of the slab draws.
     private const string CloudsChapter = "C1C";
 
@@ -46,12 +42,6 @@ internal static class GraphicsSwitchSuites
 
     // The chapter the vegetation lab suite edits: every one of its clutter kinds is listed.
     private const string VegetationChapter = "C1";
-
-    // The chapter whose cliff shades the waterline below it under its low sun.
-    private const string TerrainShadowChapter = "C3";
-
-    // C2's Eiffel Tower shadow decal (eiffel2 on g36353) lies on the water at y 0.00 to 0.04.
-    private const string DecalChapter = "C2";
 
     // C1's railway: its own polygons laid over the picked grassland and fields.
     private const string RailTexture = "gantry_tracks2.tif";
@@ -67,9 +57,6 @@ internal static class GraphicsSwitchSuites
 
     // The call in the base sheet's fragment-stage discard. The include line alone never matches it.
     private const string HideCall = "csky_ocean_hides_sea(";
-
-    // The opaque ramp's blend by world distance off the waterline, as the world shader writes it.
-    private const string RampLine = "ALPHA = smoothstep(-coast_reach, 0.0, csky_ocean_inland_at(v_ocean_pos.xz));";
 
     // Where the hide and its mask globals are declared.
     private const string OceanIncludePath = "res://shaders/csky_ocean.gdshaderinc";
@@ -94,18 +81,6 @@ internal static class GraphicsSwitchSuites
         "cb00a", "cb00b", "cb01a", "cb01b", "cb01c", "cb01d", "cb02a", "cb02b", "cb03a", "cb03b", "cb04a", "cb04b", "cb05a", "cb05b",
     };
 
-    // The painted coast textures each chapter lays (analysis/painted-coasts/FINDINGS.md). C1 has opaque tiles
-    // under a rock overlay pass, C2 a beach and a rock decal, C3 blended strips, shallows and opaque cliff tiles.
-    private static readonly (string Chapter, string[] Textures)[] PaintedCoastChapters =
-    {
-        ("C1", new[] { "cliff01_trans2", "water1_trans1", "water1_trans2" }),
-        ("C2", new[] { "beach1", "cliff01_trans2" }),
-        ("C3", new[] { "cliff1_watertrans", "cliff1_watertrans2", "shore1", "shore2", "shore_trans" }),
-    };
-
-    // The middle of the eiffel2 polygon on g36353.
-    private static readonly Vector3 EiffelDecalCentre = new(-6282f, 0f, -3621f);
-
     // Every shader text a reading met, by its census key, for the mismatch artifact.
     private static readonly Dictionary<string, string> TextByKey = new(StringComparer.Ordinal);
 
@@ -122,14 +97,22 @@ internal static class GraphicsSwitchSuites
         + "shader text a fresh build gives it, the rendered cloud puffs draw under Enhanced alone with "
         + "a fresh build's pool and tint, every alpha-plane texture, puffer atlas and painted skin holds the alpha depth a fresh build uploads (16 levels on the faithful path), the Environment's passes, tonemap and froxel fog and the "
         + "cockpit pass's copy match, the sun and the pass's light cast at the resolved shadow level "
-        + "under Enhanced and not at all on the faithful path, and no omni is left lit there")]
+        + "under Enhanced and not at all on the faithful path, and no omni is left lit there; at water quality waves the "
+        + "switch to Original takes the ocean out of the tree with the hide's mask globals at their no-sea defaults, "
+        + "and back in Enhanced exactly one ocean stands, the sheet's hide stepping aside at the coverage the ocean discards "
+        + "below; on the same flight a live View Distance move to Very Far reaches farther, Unlimited leaves no cell a range "
+        + "and back at the launch distance the cells are the first build's, the map edge's clutter copies following each "
+        + "move; a live Water Quality move to flat drops the ocean and back to waves builds exactly one; and closing the "
+        + "session leaves no ocean in the tree")]
     internal static void LiveSwitchRoundTrip(TestContext ctx)
     {
         RequireData(ctx);
         bool wasEnhanced = GraphicsMode.Enhanced;
+        string launchedWater = WaterQualitySetting.Word;
         try
         {
             ViewDistance.Set(null);
+            WaterQualitySetting.Resolve(WaterQualitySetting.Waves, null, null);
             // One session at a time. The shader caches are process-wide, so a second session open
             // beside the first would read the text the first one's mode wrote.
             var original = Open(ctx, enhanced: false);
@@ -149,6 +132,7 @@ internal static class GraphicsSwitchSuites
             }
 
             var enhanced = Open(ctx, enhanced: true);
+            Effects.Ocean? ocean;
             try
             {
                 if (!enhanced.Built)
@@ -158,14 +142,22 @@ internal static class GraphicsSwitchSuites
                 }
 
                 var freshEnhanced = Read(enhanced);
+                var cells = Cells(enhanced);
+                var builtFresh = FirstOcean(ctx.Host);
+                HideReadsTheMask(ctx, enhanced, builtFresh);
                 var stamps = MoveStamps(enhanced);
                 string movedHeld = StampsHeld(enhanced, stamps);
                 Switch(enhanced, false);
                 var switchedOriginal = Read(enhanced);
                 string originalHeld = StampsHeld(enhanced, stamps);
+                ctx.Check(OceansUnder(ctx.Host) == 0 && enhanced.Session.Ocean?.Built != true && Effects.OceanMask.Live == null,
+                    $"switched to Original the ocean leaves the tree and the hide's mask globals hold their no-sea defaults ({OceansUnder(ctx.Host)} under the host)");
                 Switch(enhanced, true);
                 var roundTrip = Read(enhanced);
                 string roundTripHeld = StampsHeld(enhanced, stamps);
+                ocean = FirstOcean(ctx.Host);
+                ctx.Check(builtFresh != null && ocean != null && !ReferenceEquals(ocean, builtFresh) && OceansUnder(ctx.Host) == 1 && Effects.OceanMask.Live != null,
+                    $"back in Enhanced the ocean is built again, exactly once, and hands its mask to the hide ({OceansUnder(ctx.Host)} under the host)");
                 ctx.Check(stamps != null && movedHeld.Length == 0 && originalHeld.Length == 0 && roundTripHeld.Length == 0,
                     $"a crater-flattened and a hidden stamp stay down through both switches, and every drawn clutter buffer holds every stamp as the world last wrote it ({stamps?.ToString() ?? "no clutter"}; {movedHeld}{originalHeld}{roundTripHeld})");
 
@@ -186,14 +178,37 @@ internal static class GraphicsSwitchSuites
                     $"and no world omni stays lit on the faithful path ({switchedOriginal.Omnis} switched, {freshOriginal.Omnis} fresh)");
                 ctx.WriteArtifact("test-graphics-live-switch.txt",
                     $"fresh original\n{freshOriginal}\nswitched original\n{switchedOriginal}\nfresh enhanced\n{freshEnhanced}\nround trip\n{roundTrip}\n");
+
+                EnhancedLook.ApplyViewDistance("veryfar", enhanced.Session);
+                var veryFar = Cells(enhanced);
+                EnhancedLook.ApplyViewDistance("unlimited", enhanced.Session);
+                var unlimited = Cells(enhanced);
+                EnhancedLook.ApplyViewDistance(ViewDistance.Default, enhanced.Session);
+                var cellsAgain = Cells(enhanced);
+                ctx.Check(cells.Ranged > 0 && veryFar.MaxRange > cells.MaxRange,
+                    $"a live move to Very Far reaches farther than the launch distance ({veryFar.MaxRange:0} m against {cells.MaxRange:0} m)");
+                ctx.Check(unlimited.Ranged == 0 && unlimited.Cells > 0, $"Unlimited leaves no cell a range ({unlimited})");
+                ctx.Check(veryFar.EdgeMax > cells.EdgeMax && cells.EdgeMax > 0f && unlimited.EdgeMax == 0f && cellsAgain.EdgeMax == cells.EdgeMax,
+                    $"the map edge's clutter copies follow each move ({cells.EdgeMax:0}, {veryFar.EdgeMax:0}, {unlimited.EdgeMax:0}, {cellsAgain.EdgeMax:0} m)");
+                ctx.Check(cellsAgain.Text == cells.Text, $"and back at the launch distance the cells are the first build's ({cellsAgain} against {cells})");
+
+                ApplyWater(enhanced, WaterQualitySetting.Flat);
+                string flat = OceanState(enhanced);
+                ApplyWater(enhanced, WaterQualitySetting.Waves);
+                ctx.Check(flat == "0 in tree" && enhanced.Session.Ocean?.Built == true && OceansUnder(ctx.Host) == 1,
+                    $"a live move to flat water drops the ocean ({flat}) and back to waves builds exactly one ({OceansUnder(ctx.Host)} under the host)");
+                ocean = FirstOcean(ctx.Host);
             }
             finally
             {
                 enhanced.Close();
             }
+            Left(ctx, ocean, "the switched Enhanced session");
+            ctx.Check(Effects.OceanMask.Live == null, $"and with the ocean gone the hide's mask globals hold their no-sea defaults");
         }
         finally
         {
+            WaterQualitySetting.Resolve(launchedWater, null, null);
             Restore(wasEnhanced);
         }
     }
@@ -271,243 +286,6 @@ internal static class GraphicsSwitchSuites
         }
         finally
         {
-            Restore(wasEnhanced);
-        }
-    }
-
-    [Suite("graphics-flare-switch",
-        "a flat C3 flight built in Enhanced draws the world flare rig; switched live to Original it "
-        + "drops that rig and draws the calibrated screen rig in its place, and switched back it draws "
-        + "the world rig again, each with one flare per pane and no overlay left behind on the pane")]
-    internal static void FlareFollowsSwitch(TestContext ctx)
-    {
-        RequireData(ctx);
-        ctx.RequireData(ctx.ChapterZrdr("C3"), $"C3 zrdr");
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        try
-        {
-            var rig = Open(ctx, enhanced: true, chapter: "C3", extra: "--fly");
-            try
-            {
-                if (!rig.Built)
-                {
-                    ctx.Check(false, $"the Enhanced C3 session builds");
-                    return;
-                }
-
-                int overlays = rig.Session.Rigs[0].WorldOverlays.Count;
-                FlareRig(ctx, rig, world: true, overlays, "fresh Enhanced");
-                Switch(rig, false);
-                FlareRig(ctx, rig, world: false, overlays + 1, "switched to Original");
-                Switch(rig, true);
-                FlareRig(ctx, rig, world: true, overlays, "switched back to Enhanced");
-            }
-            finally
-            {
-                rig.Close();
-            }
-        }
-        finally
-        {
-            Restore(wasEnhanced);
-        }
-    }
-
-    [Suite("post-processing-live",
-        "the Post-processing word on a C1 MP1 Enhanced flight: on grades the world's Environment and every cockpit pass's "
-        + "copy, a live move to off puts the bare AgX tonemap back on them and on again regrades them, and a switch "
-        + "to Original leaves no grade; at vegetation quality rich the same flight hands its standing rearm hangar's footprint to "
-        + "the vegetation, read off the builders' counters: the added stamps drop candidates on it and no kept Rich or added stamp's card reaches it, the ground cover cards and "
-        + "the canopy clumps hold the same footprints, and the cards built around a hangar leave some off its floor")]
-    internal static void PostProcessingFollowsLive(TestContext ctx)
-    {
-        RequireData(ctx);
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        var launched = PostProcessingSetting.Lookup.Current;
-        string launchedQuality = VegetationQualitySetting.Word, launchedCover = GroundCoverSetting.Word;
-        void Word(string word) =>
-            PostProcessingSetting.Lookup.ResolveFrom(word, null, new SettingContext(Det: true, Enhanced: true, Panes: 1));
-        try
-        {
-            Word(PostProcessingSetting.On);
-            VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
-            GroundCoverSetting.Resolve(GroundCoverSetting.Cards, null, null);
-            var rig = Open(ctx, true, 1, "C1", "--mission=MP1");
-            try
-            {
-                if (!rig.Built)
-                {
-                    ctx.Check(false, $"the Enhanced C1 session builds");
-                    return;
-                }
-
-                var envs = rig.Session.Rigs.Select(r => r.Controller?.Dressing.Pass?.Env).OfType<Godot.Environment>().Prepend(rig.Env).ToList();
-                bool Graded() => envs.All(e => e.AdjustmentEnabled && e.TonemapAgxContrast > 1f);
-                bool Bare() => envs.All(e => !e.AdjustmentEnabled && e.TonemapAgxContrast == 1f);
-                ctx.Check(Graded(), $"on grades {envs.Count} Environment(s) at build");
-                Word(PostProcessingSetting.Off);
-                EnhancedLook.FollowWordSettings(rig.Session);
-                ctx.Check(Bare(), $"a live move to off puts the bare tonemap back");
-                Word(PostProcessingSetting.On);
-                EnhancedLook.FollowWordSettings(rig.Session);
-                ctx.Check(Graded(), $"on again regrades");
-                HangarsHandedOver(ctx, rig);
-                Switch(rig, false);
-                ctx.Check(!rig.Env.AdjustmentEnabled, $"Original leaves no grade");
-            }
-            finally
-            {
-                rig.Close();
-            }
-        }
-        finally
-        {
-            PostProcessingSetting.Lookup.Take(launched.Word == null ? PostProcessingSetting.FallbackFor(det: false) : launched);
-            GroundCoverSetting.Resolve(launchedCover, null, null);
-            VegetationQualitySetting.Resolve(launchedQuality, null, null);
-            Restore(wasEnhanced);
-        }
-    }
-
-    [Suite("graphics-view-distance",
-        "the Enhanced clutter cells follow a live View Distance change: moved from Normal to Very Far "
-        + "the cells are cut and ranged as a session built at Very Far cuts them, farther than at "
-        + "Normal, Unlimited leaves no cell a visibility range, and back at Normal the cells are the "
-        + "first build's again; the map edge's clutter copies follow each move")]
-    internal static void ViewDistanceCells(TestContext ctx)
-    {
-        RequireData(ctx);
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        try
-        {
-            ViewDistance.Set("veryfar");
-            var built = Open(ctx, enhanced: true);
-            CellReading veryFarBuilt;
-            try
-            {
-                if (!built.Built)
-                {
-                    ctx.Check(false, $"the Very Far session builds");
-                    return;
-                }
-                veryFarBuilt = Cells(built);
-            }
-            finally
-            {
-                built.Close();
-            }
-
-            ViewDistance.Set("normal");
-            var live = Open(ctx, enhanced: true);
-            try
-            {
-                if (!live.Built)
-                {
-                    ctx.Check(false, $"the Normal session builds");
-                    return;
-                }
-
-                var normal = Cells(live);
-                EnhancedLook.ApplyViewDistance("veryfar", live.Session);
-                var veryFarLive = Cells(live);
-                EnhancedLook.ApplyViewDistance("unlimited", live.Session);
-                var unlimited = Cells(live);
-                EnhancedLook.ApplyViewDistance("normal", live.Session);
-                var normalAgain = Cells(live);
-
-                ctx.Check(normal.Ranged > 0, $"the Normal build ranges its cells ({normal})");
-                ctx.Check(veryFarLive.Text == veryFarBuilt.Text,
-                    $"a live move to Very Far cuts the cells a Very Far build cuts ({veryFarLive} against {veryFarBuilt})");
-                ctx.Check(veryFarLive.MaxRange > normal.MaxRange,
-                    $"and reaches farther than Normal ({veryFarLive.MaxRange:0} m against {normal.MaxRange:0} m)");
-                ctx.Check(unlimited.Ranged == 0 && unlimited.Cells > 0,
-                    $"Unlimited leaves no cell a range ({unlimited})");
-                ctx.Check(veryFarLive.EdgeMax > normal.EdgeMax && normal.EdgeMax > 0f && unlimited.EdgeMax == 0f
-                        && normalAgain.EdgeMax == normal.EdgeMax,
-                    $"the map edge's clutter copies follow each move ({normal.EdgeMax:0}, {veryFarLive.EdgeMax:0}, {unlimited.EdgeMax:0}, {normalAgain.EdgeMax:0} m)");
-                ctx.Check(normalAgain.Text == normal.Text,
-                    $"and back at Normal the cells are the first build's ({normalAgain} against {normal})");
-            }
-            finally
-            {
-                live.Close();
-            }
-        }
-        finally
-        {
-            Restore(wasEnhanced);
-        }
-    }
-
-    [Suite("graphics-water-quality",
-        "the C1B wave ocean follows a live Water Quality change in an Enhanced flight: built into the "
-        + "world's tree at waves, out of the tree after a live move to flat (its leaving resets the "
-        + "switch the flat sheet's sea draws on), and built again by a move back to waves; a session "
-        + "built at flat builds none, and --no-ocean still builds none at waves, live apply included")]
-    internal static void WaterQualityOcean(TestContext ctx)
-    {
-        RequireData(ctx, OceanChapter);
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        string launched = WaterQualitySetting.Word;
-        try
-        {
-            WaterQualitySetting.Resolve(WaterQualitySetting.Waves, null, null);
-            var live = Open(ctx, enhanced: true, chapter: OceanChapter);
-            try
-            {
-                if (!live.Built)
-                {
-                    ctx.Check(false, $"the Enhanced C1B session builds");
-                    return;
-                }
-
-                string built = OceanState(live);
-                ctx.Check(live.Session.Ocean?.Built == true && built == "1 in tree",
-                    $"at waves the session builds the ocean into its tree ({built})");
-                ApplyWater(live, WaterQualitySetting.Flat);
-                string flat = OceanState(live);
-                ctx.Check(live.Session.Ocean?.Built != true && flat == "0 in tree",
-                    $"a live move to flat drops it and the sheet draws its sea again ({flat})");
-                ApplyWater(live, WaterQualitySetting.Waves);
-                string again = OceanState(live);
-                ctx.Check(live.Session.Ocean?.Built == true && again == "1 in tree",
-                    $"and a move back to waves builds it again ({again})");
-            }
-            finally
-            {
-                live.Close();
-            }
-
-            WaterQualitySetting.Resolve(WaterQualitySetting.Flat, null, null);
-            var flatBuild = Open(ctx, enhanced: true, chapter: OceanChapter);
-            try
-            {
-                string none = OceanState(flatBuild);
-                ctx.Check(flatBuild.Built && flatBuild.Session.Ocean?.Built != true && none == "0 in tree",
-                    $"a session built at flat builds no ocean (built={flatBuild.Built}, {none})");
-            }
-            finally
-            {
-                flatBuild.Close();
-            }
-
-            WaterQualitySetting.Resolve(WaterQualitySetting.Waves, null, null);
-            var door = Open(ctx, enhanced: true, chapter: OceanChapter, extra: new[] { "--no-ocean" });
-            try
-            {
-                EnhancedLook.ApplyWaterQuality(door.Session);
-                string skipped = OceanState(door);
-                ctx.Check(door.Built && door.Session.Ocean?.Built != true && skipped == "0 in tree",
-                    $"and --no-ocean still builds none at waves, through a live apply as well (built={door.Built}, {skipped})");
-            }
-            finally
-            {
-                door.Close();
-            }
-        }
-        finally
-        {
-            WaterQualitySetting.Resolve(launched, null, null);
             Restore(wasEnhanced);
         }
     }
@@ -2148,348 +1926,6 @@ internal static class GraphicsSwitchSuites
         }
     }
 
-    [Suite("graphics-terrain-shadow",
-        "an Enhanced C3 build bakes the terrain's sun shadow over the shadowless ground's extent and publishes it: "
-        + "the waterline texel under the cliff at (-6860, 0, -5756) reads shaded through the published "
-        + "texture and an open-sea texel reads lit; switched to Original the globals hold their lit defaults")]
-    internal static void TerrainShadowBakes(TestContext ctx)
-    {
-        RequireData(ctx, TerrainShadowChapter);
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        try
-        {
-            ViewDistance.Set(null);
-            var rig = Open(ctx, enhanced: true, chapter: TerrainShadowChapter);
-            try
-            {
-                var bake = Effects.TerrainShadow.Live;
-                ctx.Check(rig.Built && bake != null && bake.Width >= 1024 && bake.Height >= 1024,
-                    $"an Enhanced {TerrainShadowChapter} build publishes a terrain shadow bake (built={rig.Built}, {bake?.Width}x{bake?.Height})");
-                if (bake == null)
-                    return;
-                float cliff = bake.SunAt(new Vector3(-6860f, 0f, -5756f));
-                float sea = bake.SunAt(new Vector3(-12000f, 0f, -3000f));
-                ctx.Note($"sun share at the cliff's waterline {cliff:0.###}, on the open sea {sea:0.###}; rect origin ({bake.Origin.X:0},{bake.Origin.Y:0}) size {bake.Size.X:0}x{bake.Size.Y:0}");
-                ctx.Check(cliff < 0.05f, $"the waterline texel under the cliff reads shaded ({cliff:0.###})");
-                ctx.Check(sea > 0.99f, $"the open-sea texel reads lit ({sea:0.###})");
-                Switch(rig, false);
-                ctx.Check(Effects.TerrainShadow.Live == null, $"switched to Original the terrain shadow globals hold their lit defaults");
-            }
-            finally
-            {
-                rig.Close();
-            }
-        }
-        finally
-        {
-            Restore(wasEnhanced);
-        }
-    }
-
-    [Suite("graphics-shadow-decals",
-        "the original's painted shadow decals hide while our shadow maps draw: an Enhanced C2 build at Ultra "
-        + "Shadow Quality and waves stands the eiffel2 decal as its own hidden instance beside g36353's mesh, "
-        + "and the shore mask under it reads sea with a shore distance; a live Shadow Quality Off shows every "
-        + "decal and rebuilds the ocean, whose mask reads the decal as land again; back at Ultra the decals hide "
-        + "and the first bake is reused; switched to Original they draw, and back to Enhanced they hide")]
-    internal static void ShadowDecalsFollowShadows(TestContext ctx)
-    {
-        RequireData(ctx, DecalChapter);
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        string launchedWater = WaterQualitySetting.Word;
-        string launchedShadow = ShadowQualitySetting.Word;
-        try
-        {
-            ViewDistance.Set(null);
-            WaterQualitySetting.Resolve(WaterQualitySetting.Waves, null, null);
-            ShadowQualitySetting.Resolve(ShadowQualitySetting.Ultra, null, null);
-            var rig = Open(ctx, enhanced: true, chapter: DecalChapter);
-            try
-            {
-                var scene = rig.Session.WorldScene;
-                var eiffel = scene == null ? null : EiffelDecal(scene);
-                if (!rig.Built || scene == null || eiffel == null || Effects.OceanMask.Live == null)
-                {
-                    ctx.Check(false, $"the Enhanced {DecalChapter} session builds its ocean and the eiffel2 decal (built={rig.Built}, decal={eiffel != null}, mask={Effects.OceanMask.Live != null})");
-                    return;
-                }
-                var mesh = (eiffel.GetParent() as Node3D)?.GetNodeOrNull<MeshInstance3D>("mesh");
-                ctx.Check(mesh?.Mesh is { } own && !Wears(scene, own, "eiffel2") && own.GetSurfaceCount() > 0 && mesh.Visible,
-                    $"ABLE-TO-FAIL CONTROL: g36353's own mesh still draws its other surfaces and carries no eiffel2 ({mesh?.Mesh?.GetSurfaceCount() ?? -1} surface(s))");
-                ctx.Check(scene.ShadowDecals.Count > 0 && scene.ShadowDecals.All(d => !d.Visible),
-                    $"at Ultra every decal instance is hidden ({scene.ShadowDecals.Count(d => d.Visible)} of {scene.ShadowDecals.Count} drawn)");
-                var first = Effects.OceanMask.Live;
-                var (seaR, seaG) = MaskTexel(first, EiffelDecalCentre);
-                ctx.Check(seaR == 255 && seaG > 0, $"the mask under the hidden decal reads sea with a shore distance (R {seaR}, G {seaG})");
-
-                ApplyShadowQuality(rig, ShadowQualitySetting.Off);
-                var off = Effects.OceanMask.Live;
-                ctx.Check(scene.ShadowDecals.All(d => d.Visible), $"at Shadow Quality Off every decal draws");
-                var (offR, offG) = off == null ? (-1, -1) : MaskTexel(off, EiffelDecalCentre);
-                ctx.Check(off != null && off != first && rig.Session.Ocean?.Built == true && offG == 0,
-                    $"the ocean is rebuilt over the drawn decal, whose texels read land again (rebuilt={off != null && off != first}, R {offR}, G {offG})");
-
-                ApplyShadowQuality(rig, ShadowQualitySetting.Ultra);
-                ctx.Check(scene.ShadowDecals.All(d => !d.Visible) && Effects.OceanMask.Live == first && first.Timing == "reused",
-                    $"back at Ultra the decals hide and the first bake is reused (timing {Effects.OceanMask.Live?.Timing})");
-
-                Switch(rig, false);
-                ctx.Check(scene.ShadowDecals.All(d => d.Visible), $"switched to Original every decal draws");
-                Switch(rig, true);
-                ctx.Check(scene.ShadowDecals.All(d => !d.Visible), $"back to Enhanced they hide again");
-            }
-            finally
-            {
-                rig.Close();
-            }
-        }
-        finally
-        {
-            WaterQualitySetting.Resolve(launchedWater, null, null);
-            ShadowQualitySetting.Resolve(launchedShadow, null, null);
-            Restore(wasEnhanced);
-        }
-    }
-
-    [Suite("graphics-ocean-switch",
-        "the C1B wave ocean follows a live graphics switch at water quality waves: an Enhanced build "
-        + "stands one ocean and every sea-level base sheet material and surf ring material carries the hide, which reads "
-        + "that ocean's mask and steps aside only at the coverage the ocean discards below, and neither "
-        + "the grid nor the hide acts for a spyglass disc's camera; "
-        + "switched to Original the ocean leaves the tree, the mask globals return to their no-sea "
-        + "defaults and the sheet carries a fresh Original "
-        + "build's text, with no hide on the sheet or the ring; back to Enhanced exactly one ocean stands, the ring hides "
-        + "again and the sheet carries a fresh Enhanced build's text; an Original build switched to Enhanced builds the "
-        + "ocean; a closed session leaves no ocean in the tree, and a following Enhanced C2B session "
-        + "at flat water quality builds none while its sheet still carries the hide")]
-    internal static void OceanFollowsSwitch(TestContext ctx)
-    {
-        RequireData(ctx, OceanChapter);
-        RequireData(ctx, FlatWaterChapter);
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        string launched = WaterQualitySetting.Word;
-        var report = new StringBuilder();
-        try
-        {
-            ViewDistance.Set(null);
-            WaterQualitySetting.Resolve(WaterQualitySetting.Waves, null, null);
-            SeaReading freshOriginal, originalToEnhanced;
-            Effects.Ocean? builtLive;
-            var original = Open(ctx, enhanced: false, chapter: OceanChapter);
-            try
-            {
-                if (!original.Built)
-                {
-                    ctx.Check(false, $"the Original C1B session builds");
-                    return;
-                }
-                freshOriginal = Sea(original);
-                Switch(original, true);
-                originalToEnhanced = Sea(original);
-                builtLive = FirstOcean(ctx.Host);
-            }
-            finally
-            {
-                original.Close();
-            }
-            ctx.Check(freshOriginal.Oceans == 0 && freshOriginal.Materials > 0 && freshOriginal.Drawn > 0 && freshOriginal.Hidden == 0,
-                $"an Original C1B build stands no ocean and its base sheet carries no hide ({freshOriginal})");
-            Ring(ctx, freshOriginal, enhanced: false, "an Original C1B build");
-            ctx.Check(originalToEnhanced.Oceans == 1 && originalToEnhanced.Hidden == originalToEnhanced.Materials,
-                $"switched to Enhanced it builds the ocean and hides the sheet ({originalToEnhanced})");
-            Ring(ctx, originalToEnhanced, enhanced: true, "the Original build switched to Enhanced");
-            Left(ctx, builtLive, "the Original build switched to Enhanced");
-            report.AppendLine($"fresh original\n{freshOriginal.Print()}\noriginal switched to enhanced\n{originalToEnhanced.Print()}");
-
-            var enhanced = Open(ctx, enhanced: true, chapter: OceanChapter);
-            Effects.Ocean? builtFresh;
-            try
-            {
-                if (!enhanced.Built)
-                {
-                    ctx.Check(false, $"the Enhanced C1B session builds");
-                    return;
-                }
-                var freshEnhanced = Sea(enhanced);
-                builtFresh = FirstOcean(ctx.Host);
-                ctx.Check(freshEnhanced.Oceans == 1 && enhanced.Session.Ocean?.Built == true && freshEnhanced.Materials > 0
-                        && freshEnhanced.Drawn > 0 && freshEnhanced.Hidden == freshEnhanced.Materials,
-                    $"an Enhanced C1B build stands one ocean and every base sheet material hides its sea-level fragments ({freshEnhanced})");
-                Ring(ctx, freshEnhanced, enhanced: true, "an Enhanced C1B build");
-                HideReadsTheMask(ctx, enhanced, builtFresh);
-                var grids = builtFresh?.GetChildren().OfType<MeshInstance3D>().ToList() ?? new();
-                ctx.Check(grids.Count > 0 && grids.All(g => g.GIMode == GeometryInstance3D.GIModeEnum.Disabled),
-                    $"the ocean's grids stay out of SDFGI's voxels, which blot the water dark next to the camera (#341; {string.Join(", ", grids.Select(g => $"{g.Name}={g.GIMode}"))})");
-                ctx.Check(enhanced.Session.Ocean?.Ocean?.ShaderText.Contains($"EMISSION = ALBEDO * {WeatherRig.GiAmbientFillParam}", StringComparison.Ordinal) == true,
-                    $"the ocean takes SDFGI's ambient floor, as the terrain does, so the sea is not left dark under GI (#341)");
-                ctx.Check(originalToEnhanced.Census == freshEnhanced.Census,
-                    $"the Original build switched to Enhanced carries a fresh Enhanced build's base sheet text");
-                ctx.Check(freshEnhanced.Census != freshOriginal.Census,
-                    $"ABLE-TO-FAIL CONTROL: the two modes' fresh base sheet texts differ");
-
-                Switch(enhanced, false);
-                var switchedOriginal = Sea(enhanced);
-                ctx.Check(switchedOriginal.Oceans == 0 && enhanced.Session.Ocean?.Built != true && OceansUnder(ctx.Host) == 0
-                        && builtFresh is { } dropped && (!GodotObject.IsInstanceValid(dropped) || !dropped.IsInsideTree()),
-                    $"switched to Original the ocean leaves the tree ({switchedOriginal}, {OceansUnder(ctx.Host)} under the host)");
-                ctx.Check(switchedOriginal.Hidden == 0 && switchedOriginal.Census == freshOriginal.Census,
-                    $"and the base sheet carries a fresh Original build's text, with no hide ({switchedOriginal.Hidden} hiding)");
-                Ring(ctx, switchedOriginal, enhanced: false, "switched to Original");
-                ctx.Check(Effects.OceanMask.Live == null,
-                    $"and the hide's mask globals hold their no-sea defaults again");
-
-                Switch(enhanced, true);
-                var roundTrip = Sea(enhanced);
-                var rebuilt = FirstOcean(ctx.Host);
-                ctx.Check(roundTrip.Oceans == 1 && OceansUnder(ctx.Host) == 1 && rebuilt != null && !ReferenceEquals(rebuilt, builtFresh),
-                    $"back to Enhanced the ocean is built again, exactly once ({roundTrip}, {OceansUnder(ctx.Host)} under the host)");
-                ctx.Check(roundTrip.Hidden == roundTrip.Materials && roundTrip.Census == freshEnhanced.Census,
-                    $"and the base sheet carries a fresh Enhanced build's text, hidden again ({roundTrip.Hidden} of {roundTrip.Materials} hiding)");
-                Ring(ctx, roundTrip, enhanced: true, "back to Enhanced");
-                ctx.Check(Effects.OceanMask.Live != null,
-                    $"and the rebuilt ocean hands its mask to the hide again");
-                report.AppendLine($"fresh enhanced\n{freshEnhanced.Print()}\nswitched original\n{switchedOriginal.Print()}\nround trip\n{roundTrip.Print()}");
-                builtFresh = rebuilt;
-            }
-            finally
-            {
-                enhanced.Close();
-            }
-            Left(ctx, builtFresh, "the round-tripped Enhanced session");
-            ctx.Check(Effects.OceanMask.Live == null,
-                $"and with the ocean gone the hide's mask globals hold their no-sea defaults");
-
-            WaterQualitySetting.Resolve(WaterQualitySetting.Flat, null, null);
-            var flat = Open(ctx, enhanced: true, chapter: FlatWaterChapter);
-            try
-            {
-                var sea = flat.Built ? Sea(flat) : null;
-                ctx.Check(flat.Built && flat.Session.Ocean?.Built != true
-                        && sea is { Oceans: 0 } && OceansUnder(ctx.Host) == 0,
-                    $"a following Enhanced {FlatWaterChapter} session at flat water builds no ocean (built={flat.Built}, {sea?.ToString() ?? "no reading"}, {OceansUnder(ctx.Host)} under the host)");
-                ctx.Check(sea is { Materials: > 0, Drawn: > 0 } && sea.Hidden == sea.Materials,
-                    $"and its drawn sheet carries the hide, so a switch left on would hole its sea ({sea?.ToString() ?? "no reading"})");
-                report.AppendLine($"flat water {FlatWaterChapter}\n{sea?.Print() ?? "no reading"}");
-            }
-            finally
-            {
-                flat.Close();
-            }
-            ctx.WriteArtifact("test-graphics-ocean-switch.txt", report.ToString());
-        }
-        finally
-        {
-            WaterQualitySetting.Resolve(launched, null, null);
-            Restore(wasEnhanced);
-        }
-    }
-
-    [Suite("graphics-coast-hide",
-        "under Enhanced at water quality waves only C1's sea tiles among the painted coasts of C1, C2 and C3 carry "
-        + "the mask's hide, so they step aside wherever the ocean draws and their rock overlay never opens onto "
-        + "nothing; C3's opaque cliff tiles blend out by world distance seaward of the waterline (the inland image), "
-        + "drawn just below the ground layer with a depth prepass for their land side, and C2's beach1 fades along its own "
-        + "UV with the fade the ocean mask's profile gives, C3's painted shallows (shore2) fade out whole, and the other strips and the cliff01_trans2 rock "
-        + "edge keep their alpha with no fade; the land "
-        + "ones stay on the matte arm; every profiled coast takes the breakers' swash and shore2 none, over a live inland "
-        + "image measuring land texels from the coastline; in C1 and C2 one cliff spray stands under the ocean at its cliff sites, no bare "
-        + "ones, none on C2's breakwaters across the beach, active only while the sea breaks surf, and C3's sea turns it off; at flat water no ocean or spray stands, so nothing steps aside "
-        + "and the cliff tiles' alpha stays 1; switched to Original no coast material reads the ocean at all, the cliff tiles write no alpha "
-        + "and no spray stands, at waves too")]
-    internal static void CoastHideFollowsSwitch(TestContext ctx)
-    {
-        foreach (var (chapter, _) in PaintedCoastChapters)
-            RequireData(ctx, chapter);
-        bool wasEnhanced = GraphicsMode.Enhanced;
-        string launched = WaterQualitySetting.Word;
-        var report = new StringBuilder();
-        try
-        {
-            foreach (var (chapter, textures) in PaintedCoastChapters)
-            {
-                WaterQualitySetting.Resolve(WaterQualitySetting.Waves, null, null);
-                var rig = Open(ctx, enhanced: true, chapter: chapter);
-                try
-                {
-                    if (!rig.Built)
-                    {
-                        ctx.Check(false, $"the Enhanced {chapter} session builds");
-                        continue;
-                    }
-                    var enhanced = Coasts(rig, Effects.OceanMask.Live?.CoastProfiles);
-                    ctx.Check(rig.Session.Ocean?.Built == true, $"{chapter} at waves stands its ocean");
-                    ctx.Check(textures.All(t => enhanced.Textures.Any(n => n.StartsWith(t + " ", StringComparison.OrdinalIgnoreCase))),
-                        $"{chapter} builds a material for every painted coast texture it lays ({enhanced.Names}, {string.Join(",", textures)} expected)");
-                    ctx.Check(enhanced.Materials > 0 && enhanced.Hidden == 0,
-                        $"{chapter} under Enhanced: no painted coast but a sea tile carries the mask's hide ({enhanced})");
-                    ctx.Check(enhanced.SeaHidden == enhanced.Sea && enhanced.Faded == enhanced.Faders && enhanced.KeptWhole == enhanced.Kept,
-                        $"{chapter} under Enhanced: sea tiles hide where the ocean draws, beach1 and shore2 fade by their UV, other strips keep their alpha ({enhanced})");
-                    ctx.Check(enhanced.Ramps == (chapter == "C3" ? enhanced.RampsBlended : 0) && (chapter != "C3" || enhanced.Ramps > 0),
-                        $"{chapter} under Enhanced with waves: every cliff tile blends out by world distance off the waterline, below the ground layer ({enhanced})");
-                    ctx.Check(enhanced.Land > 0 && enhanced.Matte == enhanced.Land,
-                        $"{chapter} under Enhanced: every land coast material stays matte ({enhanced})");
-                    ctx.Check(enhanced.Swashing > 0 && enhanced.SwashRight == enhanced.Land,
-                        $"{chapter} under Enhanced: every profiled coast takes the swash and the painted shallows none ({enhanced})");
-                    int inland = InlandTexels(Effects.OceanMask.Live);
-                    ctx.Check(inland > 0, $"{chapter}: the live mask's inland image measures {inland} land texel(s) within its reach of the coastline");
-                    report.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{chapter} inland texels within reach {inland}"));
-                    var sprays = Sprays(ctx.Host);
-                    var spray = sprays.Count == 1 ? sprays[0] : null;
-                    // C3's sea turns the spray off: its cliffs stand far behind the painted waterline.
-                    if (chapter == "C3")
-                    {
-                        ctx.Check(!sprays.Exists(s => s.Active) && rig.Session.Ocean?.Ocean?.Sea.Sprays == false,
-                            $"C3 under Enhanced at waves: its sea turns the cliff spray off, so none is active ({sprays.Count} sprays)");
-                    }
-                    else
-                    {
-                        int cliffs = Effects.OceanMask.Live?.Spray.Count(s => !s.Bare) ?? -1;
-                        ctx.Check(spray is { Drawn: Effects.CoastSpray.Default, Sites: > 0, Active: true } && spray.GetParent() is Effects.Ocean && spray.Sites == cliffs,
-                            $"{chapter} under Enhanced at waves: one cliff spray under the ocean, drawing {Effects.CoastSpray.Default} at its cliff sites alone, no bare ones ({sprays.Count} sprays, {spray?.Sites ?? 0} of {cliffs} cliff sites)");
-                        if (chapter == "C2")
-                        {
-                            // The harbour breakwaters' stacktop stone crosses beach1 at x -6430 and -6144; C2's cliff01 stands west of x -8300.
-                            var harbour = new Vector2(-6300f, -3350f);
-                            int atHarbour = Effects.OceanMask.Live?.Spray.Count(s => !s.Bare && s.At.DistanceTo(harbour) < 400f) ?? -1;
-                            ctx.Check(atHarbour == 0, $"C2: the breakwaters crossing the beach take no cliff site, being no cliff rock ({atHarbour} within 400 m of the harbour mouth)");
-                        }
-                    }
-                    if (spray != null && rig.Session.Ocean?.Ocean is { } ocean)
-                    {
-                        var sea = ocean.Sea;
-                        ocean.Apply(sea with { SurfWash = 0f, SurfLines = 0f });
-                        bool calm = !spray.Active;
-                        ocean.Apply(sea);
-                        ctx.Check(calm && spray.Active, $"{chapter}: a sea breaking no surf throws no spray, and its surf back throws it again");
-                        report.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{chapter} spray sites {spray.Sites}"));
-                    }
-                    ApplyWater(rig, WaterQualitySetting.Flat);
-                    ctx.Check(rig.Session.Ocean?.Built != true && OceansUnder(ctx.Host) == 0 && Sprays(ctx.Host).Count == 0,
-                        $"{chapter} at flat water stands no ocean and no spray, so the csky_ocean_on gate keeps every coast fragment and each cliff tile's alpha at 1");
-                    Switch(rig, false);
-                    var original = Coasts(rig, null);
-                    ctx.Check(original.Materials == enhanced.Materials && original.ReadsOcean == 0 && original.Swashing == 0,
-                        $"{chapter} switched to Original: no painted coast material reads the ocean ({original})");
-                    ctx.Check(original.Ramps == enhanced.Ramps && original.RampsOpaque == original.Ramps,
-                        $"{chapter} switched to Original: every cliff tile's text writes no alpha, so it draws opaque ({original})");
-                    ApplyWater(rig, WaterQualitySetting.Waves);
-                    ctx.Check(Sprays(ctx.Host).Count == 0, $"{chapter} under Original at waves: no cliff spray stands");
-                    report.AppendLine($"{chapter} enhanced  {enhanced}\n{chapter} original  {original}");
-                }
-                finally
-                {
-                    rig.Close();
-                }
-            }
-            ctx.WriteArtifact("test-graphics-coast-hide.txt", report.ToString());
-        }
-        finally
-        {
-            WaterQualitySetting.Resolve(launched, null, null);
-            Restore(wasEnhanced);
-        }
-    }
-
     [Suite("vegetation-added-stamps",
         "a C3 Enhanced flight at vegetation quality rich adds palms on the jungle and transition textures its entry picks, every one "
         + "standing on a picked triangle, about the set's density under the neutral mask and none counted as forest; a live move to "
@@ -3546,21 +2982,6 @@ internal static class GraphicsSwitchSuites
         EnhancedLook.ReapplyWordSettings("a suite's restore");
     }
 
-    // Which flare rig the session holds, with one flare per pane. The screen rig hangs two canvases on
-    // a pane's overlays and the world rig one, so the count shows a dropped rig's left behind.
-    private static void FlareRig(TestContext ctx, Rig rig, bool world, int overlays, string label)
-    {
-        var session = rig.Session;
-        int panes = session.Rigs.Count;
-        int worldCount = session.WorldFlare?.InstanceCount ?? -1, screenCount = session.ScreenFlare?.InstanceCount ?? -1;
-        ctx.Check(world ? worldCount == panes && session.ScreenFlare == null : screenCount == panes && session.WorldFlare == null,
-            $"{label}: the session draws the {(world ? "world" : "screen")} flare rig alone, one per pane (world {worldCount}, screen {screenCount}, {panes} pane(s))");
-        int quads = session.WorldFlare?.Quads().Count(q => q.Quad.IsInsideTree()) ?? 0;
-        ctx.Check(world ? quads > 0 : quads == 0, $"{label}: {quads} world flare quad(s) in the tree");
-        int held = session.Rigs[0].WorldOverlays.Count;
-        ctx.Check(held == overlays, $"{label}: pane 1 holds {held} world overlay(s), {overlays} expected");
-    }
-
     // One copy for the whole session, matching the session's sun after one frame of its own. The
     // sun stands on the layer the disc leaves out.
     private static void SunCopied(TestContext ctx, Rig rig, string label)
@@ -3677,27 +3098,6 @@ internal static class GraphicsSwitchSuites
 
     private static string Light(DirectionalLight3D light) => string.Create(CultureInfo.InvariantCulture,
         $"layers 0x{light.Layers:X5} casts {light.ShadowEnabled} energy {light.LightEnergy:0.###} colour {light.LightColor.ToHtml(false)} specular {light.LightSpecular:0.###} angular {light.LightAngularDistance:0.##} beam {-light.GlobalBasis.Z}");
-
-    // The vegetation's hand-over of a flight's standing hangars. The bake drops added stamps on them and keeps every
-    // Rich card off. The cards and clumps hold the same footprints, and cards built at a hangar leave some off.
-    private static void HangarsHandedOver(TestContext ctx, Rig rig)
-    {
-        if (rig.Session.Vegetation is not { Clutter: { } clutter, GroundCoverCards: { } cards, CanopyClumpField: { } clumps })
-        {
-            ctx.Check(false, $"the rich flight builds its clutter, ground cover cards and canopy clumps");
-            return;
-        }
-        var hangars = clutter.Hangars;
-        ctx.Check(hangars.HangarOutlines.Count == 1, $"the world session reads the one standing hangar off MP1's script ({hangars.HangarOutlines.Count})");
-        ctx.Check(clutter.AddedOffHangars > 0, $"the added stamps drop {clutter.AddedOffHangars} candidates on it");
-        StampsClear(ctx, clutter, "C1 MP1");
-        ctx.Check(ReferenceEquals(cards.Hangars, hangars) && ReferenceEquals(clumps.Hangars, hangars), $"the ground cover cards and the canopy clumps hold the same footprints");
-        // The rearm hangar, the smallest floor, stands on grass; one focus keeps the build to its cells.
-        var floor = hangars.HangarOutlines.OrderBy(o => Enumerable.Range(0, o.Length).Sum(i => o[i].Cross(o[(i + 1) % o.Length]))).First();
-        var centre = floor.Aggregate(Vector2.Zero, (s, v) => s + v) / floor.Length;
-        cards.Update(new[] { new Vector3(centre.X, 300f, centre.Y) }, int.MaxValue);
-        ctx.Check(cards.CardsOffHangars > 0, $"the cards built at the rearm hangar leave {cards.CardsOffHangars} off its floor");
-    }
 
     // No kept Rich or added stamp's card reaches a standing hangar, while some stand within 60 m of one. A card reaches
     // its half width, at the stamp's scale. The Rich bake is read off its placements, which hold where a counter reads none.
@@ -4270,17 +3670,6 @@ internal static class GraphicsSwitchSuites
         return count;
     }
 
-    private static List<Effects.CoastSpray> Sprays(Node root)
-    {
-        var found = new List<Effects.CoastSpray>();
-        Walk(root, node =>
-        {
-            if (node is Effects.CoastSpray spray && spray.IsInsideTree())
-                found.Add(spray);
-        });
-        return found;
-    }
-
     private static Effects.Ocean? FirstOcean(Node root)
     {
         Effects.Ocean? found = null;
@@ -4545,110 +3934,6 @@ internal static class GraphicsSwitchSuites
         return false;
     }
 
-    // The surf ring steps aside with the sheet: every ring material carries the hide under Enhanced, none under Original.
-    private static void Ring(TestContext ctx, SeaReading sea, bool enhanced, string what) =>
-        ctx.Check(sea.Surf > 0 && sea.SurfHidden == (enhanced ? sea.Surf : 0),
-            $"{what}: {(enhanced ? "every" : "no")} surf ring material carries the hide ({sea.SurfHidden} of {sea.Surf} hiding)");
-
-    // The land texels the inland image puts within its reach of the coastline, neither on it nor saturated.
-    private static int InlandTexels(Effects.OceanMask? mask)
-    {
-        if (mask?.InlandImage is not { } image)
-            return 0;
-        int n = 0;
-        foreach (byte b in image.GetData())
-            n += b > 128 && b < 255 ? 1 : 0;
-        return n;
-    }
-
-    // The painted coasts' materials as the world builder named them, with each texture's alpha arm. They are
-    // sorted into sea tiles, ramps (the opaque verdicts), strip faders (beach1, shore2) and kept strips, by how
-    // each gives way. A ramp blends by world distance only with its reach, depth prepass and priority below the
-    // ground layer. It is opaque when its text writes no alpha. A strip fader counts only with the fade
-    // `profiles` gives it. Also how many land ones keep the matte arm's roughness.
-    private static CoastReading Coasts(Rig rig, IReadOnlyDictionary<string, CoastProfile>? profiles)
-    {
-        var seen = new HashSet<ShaderMaterial>();
-        var textures = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        int hidden = 0, readsOcean = 0, sea = 0, seaHidden = 0, faders = 0, faded = 0, kept = 0, keptWhole = 0, land = 0, matte = 0, swashing = 0, swashRight = 0;
-        int ramps = 0, rampsBlended = 0, rampsOpaque = 0;
-        foreach (var (material, texture) in rig.Session.WorldScene?.TexturedMaterials ?? Array.Empty<(ShaderMaterial, string)>())
-        {
-            if (!Mech3.SceneBuilder.IsPaintedCoastTexture(texture) || !seen.Add(material))
-                continue;
-            string code = material.Shader?.Code ?? "";
-            string stem = System.IO.Path.GetFileNameWithoutExtension(texture);
-            bool ramp = rig.Session.WorldScene!.AlphaOf(material) == Mech3.SceneBuilder.TransparencyClass.None && !TextureArchive.IsPaintedSeaTile(stem);
-            string alpha = code.Contains("ALPHA_SCISSOR_THRESHOLD", StringComparison.Ordinal) ? "cutout"
-                : ramp ? "ramp"
-                : code.Contains("    ALPHA = ", StringComparison.Ordinal) ? "blended" : "opaque";
-            textures.Add($"{stem} {alpha}");
-            bool hides = code.Contains(HideCall, StringComparison.Ordinal);
-            readsOcean += code.Contains("csky_ocean", StringComparison.Ordinal) || code.Contains("coast_fade", StringComparison.Ordinal) ? 1 : 0;
-            if (TextureArchive.IsPaintedSeaTile(stem))
-            {
-                sea++;
-                seaHidden += hides ? 1 : 0;
-                continue;
-            }
-            hidden += hides ? 1 : 0;
-            land++;
-            matte += code.Contains("    ROUGHNESS = 1.0;", StringComparison.Ordinal) ? 1 : 0;
-            // A coast swashes when its text calls the swash and its material switches it on.
-            bool swashes = code.Contains("ALBEDO = csky_ocean_swash", StringComparison.Ordinal) && material.GetShaderParameter("coast_swash").AsSingle() > 0.5f;
-            swashing += swashes ? 1 : 0;
-            swashRight += profiles != null && swashes == Mech3.SceneBuilder.TakesSwash(stem, profiles) ? 1 : 0;
-            if (ramp)
-            {
-                ramps++;
-                rampsBlended += code.Contains(RampLine, StringComparison.Ordinal) && code.Contains(", depth_prepass_alpha;", StringComparison.Ordinal)
-                    && material.GetShaderParameter("coast_reach").AsSingle() == Mech3.SceneBuilder.CoastRampMetres
-                    && material.RenderPriority == Mech3.SceneBuilder.CoastRampRenderPriority ? 1 : 0;
-                rampsOpaque += !code.Contains("ALPHA", StringComparison.Ordinal) ? 1 : 0;
-                continue;
-            }
-            var fade = material.GetShaderParameter("coast_fade").AsVector4();
-            if (alpha != "opaque" && !Mech3.SceneBuilder.IsFadedStrip(stem))
-            {
-                kept++;
-                keptWhole += fade.W <= 0f ? 1 : 0;
-                continue;
-            }
-            faders++;
-            faded += code.Contains("coast_fade.w > 0.0", StringComparison.Ordinal) && fade.W > 0f
-                && profiles != null && fade == Mech3.SceneBuilder.FadeFor(stem, profiles) ? 1 : 0;
-        }
-        return new CoastReading(seen.Count, hidden, readsOcean, sea, seaHidden, faders, faded, kept, keptWhole, land, matte, textures, swashing, swashRight,
-            ramps, rampsBlended, rampsOpaque);
-    }
-
-    // The base sheet's materials as the world builder named them, by texture and shader text. Also
-    // how many carry the hide and are drawn, and the surf ring's materials and how many of them hide.
-    private static SeaReading Sea(Rig rig)
-    {
-        var sheet = new HashSet<ShaderMaterial>();
-        var surf = new HashSet<ShaderMaterial>();
-        var census = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        int hidden = 0, surfHidden = 0;
-        foreach (var (material, texture) in rig.Session.WorldScene?.TexturedMaterials ?? Array.Empty<(ShaderMaterial, string)>())
-        {
-            if (Mech3.SceneBuilder.IsSurfTexture(texture) && surf.Add(material))
-                surfHidden += material.Shader?.Code?.Contains(HideCall, StringComparison.Ordinal) == true ? 1 : 0;
-            if (!Mech3.SceneBuilder.IsOceanBaseTexture(texture) || !sheet.Add(material))
-                continue;
-            string code = material.Shader?.Code ?? "";
-            hidden += code.Contains(HideCall, StringComparison.Ordinal) ? 1 : 0;
-            Count(census, texture.ToLowerInvariant() + ":" + code.GetHashCode().ToString("x8", CultureInfo.InvariantCulture));
-        }
-        int drawn = 0;
-        Walk(rig.Session, node =>
-        {
-            if (node is GeometryInstance3D geometry && geometry.IsVisibleInTree())
-                drawn += Materials(geometry).Count(sheet.Contains);
-        });
-        return new SeaReading(OceansUnder(rig.Session), sheet.Count, hidden, drawn, Print(census), surf.Count, surfHidden);
-    }
-
     // The switch as the launcher makes it, then the steps a reading waits for.
     private static void Switch(Rig rig, bool enhanced)
     {
@@ -4660,39 +3945,6 @@ internal static class GraphicsSwitchSuites
     {
         for (int i = 0; i < Steps; i++)
             rig.Session._PhysicsProcess(GameClock.FixedDt);
-    }
-
-    // A Shadow Quality word applied live, as an Options apply reaches a flight in progress.
-    private static void ApplyShadowQuality(Rig rig, string word)
-    {
-        ShadowQualitySetting.Resolve(word, null, null);
-        ShadowQualitySetting.Lookup.Apply?.Invoke(new LiveWorld(rig.Sun, rig.Session));
-        Step(rig);
-    }
-
-    private static MeshInstance3D? EiffelDecal(Mech3.SceneBuilder scene) =>
-        scene.ShadowDecals.FirstOrDefault(d => d.Mesh is { } m && Wears(scene, m, "eiffel2")
-            && d.GetParent()?.GetMeta(Mech3.AnimRuntime.NameMeta, "").AsString() == "g36353");
-
-    private static bool Wears(Mech3.SceneBuilder scene, Mesh mesh, string texture)
-    {
-        var names = scene.TexturedMaterials.ToDictionary(t => (Material)t.Material, t => t.TextureName);
-        for (int s = 0; s < mesh.GetSurfaceCount(); s++)
-        {
-            if (mesh.SurfaceGetMaterial(s) is { } m && names.TryGetValue(m, out var name)
-                && string.Equals(System.IO.Path.GetFileNameWithoutExtension(name), texture, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-        return false;
-    }
-
-    // The mask's red (sea coverage) and green (shore distance) bytes under a world point.
-    private static (int R, int G) MaskTexel(Effects.OceanMask mask, Vector3 world)
-    {
-        int x = (int)Math.Floor((world.X - mask.Origin.X) / Effects.OceanMask.Cell);
-        int y = (int)Math.Floor((world.Z - mask.Origin.Y) / Effects.OceanMask.Cell);
-        var c = mask.Image.GetPixel(x, y);
-        return ((int)Math.Round(c.R * 255f), (int)Math.Round(c.G * 255f));
     }
 
     // One flight session in its own pane, lit as the launcher lights one. The sun and the
@@ -5065,27 +4317,6 @@ internal static class GraphicsSwitchSuites
     }
 
     private sealed record SheetReading(int Sampled, int Missed, int Casting, int Ramps, int RampMissed, float RampShortfall, Vector3? FlatSea, string Examples);
-
-    private sealed record CoastReading(int Materials, int Hidden, int ReadsOcean, int Sea, int SeaHidden, int Faders, int Faded,
-        int Kept, int KeptWhole, int Land, int Matte, IReadOnlyCollection<string> Textures, int Swashing, int SwashRight,
-        int Ramps, int RampsBlended, int RampsOpaque)
-    {
-        public string Names => string.Join(",", Textures);
-
-        public override string ToString() => string.Create(CultureInfo.InvariantCulture,
-            $"{Materials} painted coast material(s), {Hidden} other(s) with the mask hide, {ReadsOcean} reading the ocean; sea tiles {SeaHidden}/{Sea} hiding, "
-            + $"ramps {RampsBlended}/{Ramps} blending by distance and {RampsOpaque}/{Ramps} opaque, "
-            + $"strip faders {Faded}/{Faders} faded by the profile, kept strips {KeptWhole}/{Kept} with no fade; {Land} land, {Matte} matte; "
-            + $"{Swashing} swashing, {SwashRight}/{Land} as their profile says; {Names}");
-    }
-
-    private sealed record SeaReading(int Oceans, int Materials, int Hidden, int Drawn, string Census, int Surf, int SurfHidden)
-    {
-        public override string ToString() => string.Create(CultureInfo.InvariantCulture,
-            $"{Oceans} ocean(s), {Materials} base sheet material(s), {Hidden} hiding, {Drawn} drawn surface(s), {Surf} surf ring material(s), {SurfHidden} hiding");
-
-        public string Print() => $"  {this}\n  census {Census}";
-    }
 
     private sealed record CoverReading(string Order, int WorkFrame, bool HeldThroughStall, int Steps, bool Dropped,
         bool CoverInTree, bool HeldAfter, bool PausedAfter, int StepsAfter);
