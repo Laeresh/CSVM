@@ -68,7 +68,7 @@ flies one.
 A scenario is a hand-made career mission, which a port's board then offers as a unique contract.
 CSVM has an editor for them: start it with `-- --scenario-editor` on the command line, lay the
 mission out on a chart, fly it as a test flight, and share it as one file from `Mods/Scenarios/`.
-`docs/scenario-editor.md` in the repository is the guide.
+`docs/guides/scenario-editor.md` in the repository is the guide.
 
 **Plane mods**
 
