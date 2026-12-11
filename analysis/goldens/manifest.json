@@ -235,7 +235,7 @@
     {
       "name": "c1-coast-enhanced",
       "frame": 120,
-      "hash": "eed5634df8e1968536ccaa27c695ff11",
+      "hash": "e2c7b0f3f7d24332f247634e24a51b8c",
       "exercises": "Enhanced wave ocean in C1's waterfall cove: the sea tiles stepping aside, breakers and swash on the rock overlay at the cliff foot, the splasher spray puffs on the breaker phase; frame-sensitive 22.45 %.",
       "release": true,
       "args": ["--freecam", "--chapter=C1", "--pos=-7926,150,-3173", "--lookat=-7846,0,-3323", "--det", "--mute", "--graphics=enhanced", "--water-quality=waves"]
