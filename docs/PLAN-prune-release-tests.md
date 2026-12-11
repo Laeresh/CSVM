@@ -63,7 +63,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, unit sweeps
 
-1. ☐ A1 `-Quick` leaves out the release tier (#607)
+1. ☑ A1 `-Quick` leaves out the release tier (#607)
 2. ☑ A2 One Appalachia sweep builds each seed's world once
 3. ☑ A3 The open-rail sweeps share their worlds
 
@@ -94,7 +94,15 @@ run is the last item. One battery at a time: no complete run while a test-runnin
 
 # Wave A, unit sweeps
 
-## A1 ☐ `-Quick` leaves out the release tier (#607)
+## A1 ☑ `-Quick` leaves out the release tier (#607)
+
+**Landed.** `-Quick`'s unit filter is `Tier=Quick&Tier!=Release` (`scripts/RunTests.ps1`, its help
+and `docs/tooling.md`).
+
+**Verified.** `-Quick` on the plan branch: units 40.0 s, 2099 passed (639 s before), engine 18.5 s,
+PASS. The unit stage is still over its 15 s budget on the quick tier's own tests.
+
+**Original approach (kept for reference).**
 
 **Goal.** `RunTests.ps1 -Quick` runs no `[Trait("Tier", "Release")]` test, and its unit stage is
 back near its 15 s budget.
