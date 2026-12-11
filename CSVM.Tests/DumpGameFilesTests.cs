@@ -96,6 +96,31 @@ public class DumpGameFilesTests
     }
 
     [GameFilesFact]
+    public void ThePaintScreensArt_DumpsAsPng_FourLayersAPairAndTheDecalStrip()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "csvm-dump-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Assert.True(DumpGameFiles.WritePaintArt(GameFilesData.Source, dir) > 4);
+            var ui = Path.Combine(dir, "ui");
+            Assert.True(File.Exists(Path.Combine(ui, "PX_P_DECALS.png")));
+            Assert.Equal(0, Directory.GetFiles(ui, "PX_ICON_*.png").Length % 4);
+            using var index = Json(dir, "ui", "paint.json");
+            Assert.Equal(11, index.RootElement.GetProperty("Airframes").GetArrayLength());
+            var british = index.RootElement.GetProperty("Militias").EnumerateArray().Single(m => m.GetProperty("Name").GetString() == "British");
+            Assert.Equal("british", british.GetProperty("Pattern").GetString());
+            Assert.Equal(new[] { 2, 9 }, british.GetProperty("Airframes").EnumerateArray().Select(a => a.GetInt32()).Order());
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+    }
+
+    [GameFilesFact]
     [Trait("Tier", "Release")]
     public void ASmallSetDumpsAndReadsBack()
     {

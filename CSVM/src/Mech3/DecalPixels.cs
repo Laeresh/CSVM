@@ -26,6 +26,10 @@ public static class DecalPixels
     // Each pixel array's deflated bytes, so a host relaying one decal to every guest deflates it once.
     private static readonly ConditionalWeakTable<byte[], byte[]> Deflated = new();
 
+    /// <summary>The pixels of the player's own decal picture of this name (file name without its extension),
+    /// null for none. The launcher binds it to the run's decal folder; a test or <c>--det</c> run has none.</summary>
+    public static Func<string, byte[]?> Named { get; set; } = _ => null;
+
     /// <summary><paramref name="pixels"/> deflated. Throws unless they are exactly <see cref="Bytes"/>.</summary>
     public static byte[] Deflate(byte[] pixels)
     {
