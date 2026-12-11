@@ -250,7 +250,7 @@ public static class VegetationModels
         string Swap(string text, string from, string to) =>
             text.Contains(from, StringComparison.Ordinal) ? text.Replace(from, to, StringComparison.Ordinal) : throw new InvalidOperationException($"forest shader: '{from}' not found");
         code = Swap(code, $"uniform bool {FarSideParam} = false;", $"uniform bool {FarSideParam} = false;\n"
-            + $"uniform int {ForestTierParam} = 0;\nuniform vec4 {ForestBandsParam};\nuniform vec2 {ForestEndParam};\nuniform vec4 {WoodUvParam} = vec4(2.0);\nuniform vec3 {ForestThinParam} = vec3(1e6, 1e6, 1.0);\nuniform bool {CardMarkParam} = false;\nuniform bool {HandoffParam} = false;\nvarying flat float v_card2;\nvarying flat float v_hand;\n"
+            + $"uniform int {ForestTierParam} = 0;\nuniform vec4 {ForestBandsParam};\nuniform vec2 {ForestEndParam};\nuniform vec4 {WoodUvParam} = vec4(2.0);\nuniform vec3 {ForestThinParam} = vec3(1e6, 1e6, 1.0);\nuniform bool {CardMarkParam} = false;\nuniform bool {HandoffParam} = false;\nvarying flat float v_card2;\nvarying flat float v_hand;\nvarying flat float v_foot;\n"
             + ForestLookLines);
         if (Utils.ShadowQualitySetting.TerrainShadows)
         {
@@ -270,6 +270,7 @@ public static class VegetationModels
             + $"    v_far = 1.0 - clamp((fd - mix({ForestEndParam}.x, {ForestEndParam}.y - fw.z, fj)) / fw.z, 0.0, 1.0);\n"
             + "    v_card = v_far * fa;\n"
             + "    v_card2 = v_far * fb;\n"
+            + "    v_foot = origin.y;\n"
             + "    v_hand = fb;\n"
             + $"    keep = live * step(0.004, {ForestTierParam} == 0 ? v_far - v_card : {ForestTierParam} == 1 ? v_card - v_card2 : v_card2);\n"
             // Past the thin band a share of the trees drops, each at its own distance, and the rest widen to cover for them.
@@ -301,6 +302,9 @@ public static class VegetationModels
             "ALBEDO *= forest_sun(csky_vegetation_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3));");
         code = Swap(code, "* vec3(1.6, 1.5, 1.2);", "* vec3(1.6, 1.5, 1.2) * forest_light.z;");
         code = Swap(code, "    vec3 fog_world = (INV_VIEW_MATRIX", "    ALBEDO = forest_wood ? ALBEDO : forest_finish(ALBEDO);\n    vec3 fog_world = (INV_VIEW_MATRIX");
+        // ⚠ Under valley mist a tree fogs as the ground at its foot, as the canopy surface does. Read at its own height
+        // its crown stands dark in mist that whitens the ground, and its base pales into a white fringe.
+        code = Swap(code, "    float fog_amt = csky_fog_amount(fog_world", "    fog_world.y = csky_mist.z > 0.0 ? v_foot : fog_world.y;\n    float fog_amt = csky_fog_amount(fog_world");
         // Terrain-facing softened: the canopy takes its own normals, so the ground's nearest-texel N.L only shades it in part.
         code = code.Replace("csky_terrain_facing_at(MODEL_MATRIX", "forest_facing_at(MODEL_MATRIX", StringComparison.Ordinal)
             .Replace("v_cloud = csky_terrain_unlit(", "v_cloud = forest_unlit(", StringComparison.Ordinal);
