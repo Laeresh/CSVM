@@ -145,6 +145,9 @@ public static class GeneratedWorld
     /// <summary>The ground picture's UV offset, so the rail's skirts draw the same picture in the same place.</summary>
     internal static Vector2 GroundUvOffset => UvOffset;
 
+    /// <summary>The folder the ground's pictures are read from: the 1,024 px set while an HD pack is loaded.</summary>
+    internal static string GroundFolder => $"{TextureFolder}/{(Extraction.HdTextures.Current.Count > 0 ? "hd/" : "")}";
+
     /// <summary>The cells of the outer strip the map edge repeats over <paramref name="profile"/>'s borrowed chapter, where no
     /// multi-cell tile stands.</summary>
     public static int BorderCells(BiomeProfile profile) => MapEdgeExtender.DefaultBlockCells(profile.Chapter);
@@ -209,7 +212,7 @@ public static class GeneratedWorld
         var grounds = GroundTextures(grid.Profile);
         foreach (var (name, generated) in grounds)
         {
-            string folder = $"{TextureFolder}/{(hd ? "hd/" : "")}";
+            string folder = GroundFolder;
             if (ReadPng($"{folder}{generated}.png.bin") is not { } image)
             {
                 Log.Warn("world", $"generated world: no readable {folder}{generated}.png.bin, {name} keeps the chapter's texture");
