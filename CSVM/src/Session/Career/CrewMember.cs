@@ -115,12 +115,31 @@ public sealed class CrewMember
     {
         "Jack", "Betty", "Frank", "Rosa", "Hank", "Lou", "Mabel", "Eddie",
         "Vera", "Sam", "Ruby", "Buck", "Ida", "Walt", "June", "Gus",
+        "Clara", "Otis", "Hazel", "Amos", "Nell", "Floyd", "Edna", "Virgil",
+        "Opal", "Roscoe", "Lena", "Cyrus", "Pearl", "Elmer", "Dot", "Abe",
+        "Marta", "Ike", "Lottie", "Hector", "Fern", "Mack", "Inez", "Wes",
+        "Greta", "Tom", "Alma", "Chester", "Bea", "Luis", "Winnie", "Earl",
+        "Agnes", "Joe", "Myrtle", "Rufus", "Cora", "Nate", "Tillie", "Dex",
     };
 
     private static readonly string[] Surnames =
     {
         "Malone", "Kowalski", "Doyle", "Reyes", "Hartley", "Brennan", "Okafor", "Stroud",
         "Lindqvist", "Carver", "Moreau", "Quill", "Tanaka", "Haskins", "Vance", "Delgado",
+        "Pike", "Sullivan", "Nakamura", "Bianchi", "Fenwick", "Grady", "Horvath", "McCall",
+        "Ashby", "Benson", "Castellano", "Drummond", "Engstrom", "Fitch", "Gallo", "Harlan",
+        "Iverson", "Jansen", "Keogh", "Lomax", "Mendez", "Nash", "Oakley", "Petrakis",
+        "Rhodes", "Schultz", "Tolliver", "Ulrich", "Wade", "Yoder", "Zamora", "Becker",
+    };
+
+    // Distinct from the rival aces' nicknames (career_ace_names.json), so a callsign on the radio names our side.
+    private static readonly string[] Callsigns =
+    {
+        "Ace", "Bandit", "Bingo", "Boots", "Buzzard", "Chalk", "Cobra", "Comet",
+        "Corky", "Deuce", "Doc", "Dynamo", "Falcon", "Flash", "Gator", "Ghost",
+        "Hammer", "Hoss", "Jumbo", "Mustang", "Nickel", "Nitro", "Pepper", "Pistol",
+        "Rebel", "Rook", "Sarge", "Scooter", "Sparky", "Stinger", "Tiger", "Torch",
+        "Trapper", "Twister", "Vulture", "Wasp", "Wishbone", "Wrangler", "Yankee", "Zeke",
     };
 
     private readonly int[] _skills = new int[StatCount];
@@ -212,12 +231,23 @@ public sealed class CrewMember
     /// <summary>A new member of <paramref name="role"/> rolled from <paramref name="dice"/>: a name,
     /// each skill the role has within <paramref name="skill"/>, the tunes' wage for it and their
     /// starting morale. Not yet enlisted; traits are left to the caller. A <paramref name="name"/> given replaces the
-    /// rolled one and moves no other draw.</summary>
-    public static CrewMember Roll(CrewRole role, CareerDice dice, (int Min, int Max) skill, CareerTunes tunes, string? name = null)
+    /// rolled one and moves no other draw. A rolled name skips a given name or callsign already in <paramref name="taken"/>,
+    /// and a pilot's or captain's carries a callsign: "Ida 'Rook' Quill".</summary>
+    public static CrewMember Roll(
+        CrewRole role, CareerDice dice, (int Min, int Max) skill, CareerTunes tunes, string? name = null, IReadOnlyCollection<string>? taken = null)
     {
         ArgumentNullException.ThrowIfNull(tunes);
-        name ??= FormattableString.Invariant(
-            $"{GivenNames[dice.Range(0, 0, GivenNames.Length - 1)]} {Surnames[dice.Range(1, 0, Surnames.Length - 1)]}");
+        if (name == null)
+        {
+            taken ??= Array.Empty<string>();
+            string given = Unused(GivenNames, dice.Range(0, 0, GivenNames.Length - 1), g => taken.Any(t => t.StartsWith(g + " ", StringComparison.Ordinal)));
+            string surname = Surnames[dice.Range(1, 0, Surnames.Length - 1)];
+
+            // Draw 8 sits past the pilot's six stat draws (2 to 7).
+            name = role is CrewRole.Pilot or CrewRole.Captain
+                ? $"{given} '{Unused(Callsigns, dice.Range(8, 0, Callsigns.Length - 1), c => taken.Any(t => t.Contains($"'{c}'", StringComparison.Ordinal)))}' {surname}"
+                : $"{given} {surname}";
+        }
         if (role == CrewRole.Captain)
         {
             return new CrewMember(name, role) { Morale = tunes.StartingMorale };
@@ -331,5 +361,21 @@ public sealed class CrewMember
     {
         ArgumentNullException.ThrowIfNull(tunes);
         return tunes.LevelExperience[Math.Min(Level, tunes.LevelExperience.Count - 1)];
+    }
+
+    /// <summary>The first entry of <paramref name="pool"/> from <paramref name="start"/> on, wrapping, that is not
+    /// <paramref name="used"/>; the start entry when every one is.</summary>
+    private static string Unused(string[] pool, int start, Func<string, bool> used)
+    {
+        for (int i = 0; i < pool.Length; i++)
+        {
+            string entry = pool[(start + i) % pool.Length];
+            if (!used(entry))
+            {
+                return entry;
+            }
+        }
+
+        return pool[start];
     }
 }

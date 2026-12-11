@@ -513,7 +513,7 @@ public sealed class Jobs
 
         if (pick.Joins is { } role && !hands.QuartersFull)
         {
-            var hand = hands.Enlist(CrewMember.Roll(role, CareerDice.For(_career.Seed, "event-crew", day), Tunes.RecruitSkill, Tunes));
+            var hand = hands.Enlist(CrewMember.Roll(role, CareerDice.For(_career.Seed, "event-crew", day), Tunes.RecruitSkill, Tunes, taken: hands.Names));
             ledger.Earn(day, LedgerCategory.Event, 0, FormattableString.Invariant($"{hand.Name} joined the crew at {_career.Voyage.Moored.Name}"));
         }
 

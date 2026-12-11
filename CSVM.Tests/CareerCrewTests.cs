@@ -55,7 +55,21 @@ public class CareerCrewTests
         });
         Assert.InRange(state.Hands.Crew[3].Skill, 3, 4);
         Assert.Equal(state.Hands.Crew.Sum(c => c.Wage), state.Hands.WageBill);
-        Assert.All(state.Hands.Crew, c => Assert.Matches(@"^\w+ \w+$", c.Name));
+        Assert.All(state.Hands.Crew, c => Assert.Matches(c.IsGroundCrew ? @"^\w+ \w+$" : @"^\w+ '\w+' \w+$", c.Name));
+    }
+
+    [Fact]
+    public void RolledNames_NeverRepeatAGivenNameOrCallsign()
+    {
+        var tunes = CareerTunes.Default;
+        var names = new List<string>();
+        for (int n = 0; n < 40; n++)
+        {
+            names.Add(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(Seed, "test", n), (3, 3), tunes, taken: names).Name);
+        }
+
+        Assert.Equal(names.Count, names.Select(s => s.Split(' ')[0]).Distinct().Count());
+        Assert.Equal(names.Count, names.Select(s => s.Split(' ')[1]).Distinct().Count());
     }
 
     [Fact]
