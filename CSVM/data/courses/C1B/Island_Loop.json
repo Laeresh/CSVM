@@ -1,6 +1,7 @@
 {
   "version": 1,
   "title": "Island Loop",
+  "laps": 2,
   "start": {
     "pos": [-5691, 50, -5443.9],
     "heading": 151.4
