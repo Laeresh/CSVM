@@ -179,8 +179,8 @@ failed-build box's words.
 
 ## src/Extraction/PackIndex.cs
 The enumeration both HD pack folders share: every zip and subfolder under the folder read in place,
-in name order, each with its own top folder dropped and filtered to the caller's extensions. Files
-within one pack also load in name order, and a later file wins its key. The caller's key function
+in name order, each with its own top folder dropped and filtered to the caller's extensions. Its folders come
+from `Utils/ModFolders.cs`. Files within one pack also load in name order, and a later file wins its key. The caller's key function
 names or refuses each file, and the index owns the open zips and the locked read. A zip entry named
 with backslashes reads as one named with slashes, and a damaged entry or locked file reads as null
 with a warning, never an exception; a whole zip that does not open (not a zip, held by another
@@ -188,7 +188,7 @@ process, no access) is skipped the same way. Engine-free; read
 `HdTextures.cs`, `HdModels.cs` and `HdSounds.cs` next. Coverage: `CSVM.Tests/PackIndexTests.cs`.
 
 ## src/Extraction/HdTextures.cs
-The HD texture packs a player drops into `<dataRoot>/HD` (`textures.hd`, `--hd=`; a `--det` run reads none unless `--hd=` names one), over `PackIndex.cs`. A path left with a folder replaces
+The HD texture packs a player drops into `<dataRoot>/Mods/HD` (`textures.hd`, `--hd=`; a `--det` run reads none unless `--hd=` names one), over `PackIndex.cs`. A path left with a folder replaces
 that texture of that archive (`ForWorld` by the `TextureSet.Archive` name, `ForRimage` for the menu art) or that UI archive file under `rof/` (`ForRof`, by its `RofFiles` path), matched without case or
 extension, and a bare name replaces that world texture in every archive. `C3/rtexture12/cliff01.png` therefore beats `cliff01.png` in C3 alone,
 the way a pack carries a chapter's own version of a name chapters share. A pack file carrying the
@@ -196,7 +196,7 @@ original's own extension beats one that does not (`PackIndex.ReadPath`), so a pa
 `SB_03_01_BASE.png` (the scrapbook page) and `SB_03_01_BASE.jpg` (its zoom). Engine-free; `Mech3/HdArt.cs` decodes and sizes what it returns. Coverage: `CSVM.Tests/HdTexturesTests.cs`.
 
 ## src/Extraction/HdModels.cs
-The HD model packs in `<dataRoot>/HDModels` (`models.hd`, `--hd-models=`, off with
+The HD model packs in `<dataRoot>/Mods/HDModels` (`models.hd`, `--hd-models=`, off with
 `--no-hd-models`; a `--det` run reads none unless the flag names one), over `PackIndex.cs`. It maps a
 gamez node name to a `.glb` from a zip or subfolder, or a loose `.gltf` with its path, by airframe
 (`planes/<airframe>/<node>`), chapter (`C3/<node>`) or bare name, the more specific winning; a gamez ancestor's file comes first (`Mech3/SceneBuilder.cs`). Names
@@ -206,7 +206,7 @@ reading it, which `Mech3/HdModelMeshes.cs` caches on. An airframe is its model n
 files (`<chapter>/<card>.clump.png`, `.clump.json`, `.clump.side.png`) for `Mech3/ClumpTile.cs`, keyed with their extension, so `KeyFor` never reaches one. `Holding` is a lookup of one in-memory model under one key, a plane mod's `plane.glb` as its airframe's root file (`Mech3/ModAirframes.cs`). Engine-free, apart from the texture folder. Coverage: `CSVM.Tests/HdModelsTests.cs`.
 
 ## src/Extraction/HdSounds.cs
-The sound packs in `<dataRoot>/HDSounds` (`sounds.hd`, `--hd-sounds=`; `FolderFor` holds the rule
+The sound packs in `<dataRoot>/Mods/HDSounds` (`sounds.hd`, `--hd-sounds=`; `FolderFor` holds the rule
 that a `--det` run reads none unless the flag names one), over `PackIndex.cs`. A `.wav` or `.ogg`
 keys by its file name's stem alone, so it replaces the original WAV of that name from any folder,
 and `Sniff` reads the container from the bytes. A pack's top-level `enhanced_sound.json` is the
@@ -215,7 +215,7 @@ override, the last pack's winning, and `OverridePath` is null when it sits in a 
 volume, range and swap blocks) and `Flight/Audio/EnhancedSoundTuning.cs` (`Reload`, `WithPack`) read it. Engine-free. Coverage: `CSVM.Tests/HdSoundsTests.cs`.
 
 ## src/Extraction/Subtitles.cs
-The subtitle table in `<dataRoot>/Subtitles` (`subtitles`; a `--det` run reads none): every
+The subtitle table in `<dataRoot>/Mods/Subtitles` (`subtitles`; a `--det` run reads none): every
 `*.json` in the folder or inside a `*.zip` there, in name order, maps a WAV name to its speaker and
 words, or to timed segments for a long clip, keyed as `HdSounds.KeyFor` keys a sound. `At(wav,
 seconds)` answers the line showing that far into the clip. The original ships no transcript, so an

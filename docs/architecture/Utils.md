@@ -570,6 +570,12 @@ nearest, which would hand the player an aspect ratio they did not pick; a `Pinne
 Options screens draw the size row dead under it. `Apply` sizes only a windowed window and re-centres it, a resize growing off-screen; Godot's exclusive
 fullscreen keeps the screen's size on Windows and switches no display mode, so the chosen size becomes the render target through `Window.ContentScaleSize`.
 
+## src/Utils/ModFolders.cs
+`Existing` resolves a mod folder name to the folders that exist, in load order. `Mods/<name>` also
+reads the older `<name>` beside `Mods`, first, so a file in `Mods` wins; any other name is one folder.
+`PackIndex.cs`, `Subtitles.cs` and `UI/Hangar/DecalFolder.cs` read through it. Coverage:
+`CSVM.Tests/ModFoldersTests.cs`.
+
 ## src/Utils/MonitorSetting.cs
 The screen the window sits on. `Screens` labels the machine's screens one per index, "Screen 0 (1920x1080)"
 off the engine's own zero-based index so the page, the options file and the log line name a screen the same
