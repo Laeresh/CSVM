@@ -6802,7 +6802,10 @@ internal static class CareerSuites
             $"every enemy down opens the way out on the inset line, selected for the captain, and ends nothing yet (way out {career.WayOut}, selected {TargetPool.TargetLabel(marker?.Source)}, ending {career.Ending}; {HudLines(captain)})");
         career.Step(1f);
         ctx.Check(career.Ending == null, $"ABLE-TO-FAIL CONTROL: a second on, short of the line, the sortie still flies ({career.Ending})");
-        ctx.Check(captain.AutoLandOffered, $"the open way out offers the captain the auto-dock button ({captain.AutoLandOffered})");
+        captain._Process(GameClock.FixedDt);
+        ctx.Check(captain.AutoLandOffered && captain.PilotHud.AutoDock?.Line.StartsWith("Press ", StringComparison.Ordinal) == true
+                && captain.PilotHud.AutoDock.Line.EndsWith(" to leave", StringComparison.Ordinal),
+            $"the open way out offers the captain the auto-dock button, worded as leaving ('{captain.PilotHud.AutoDock?.Line}')");
 
         if (press)
         {

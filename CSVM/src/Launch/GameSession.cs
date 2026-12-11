@@ -4111,6 +4111,7 @@ public partial class GameSession : Node3D
                 if (rig.Controller is { } flown)
                 {
                     flown.AutoLandOffered = career != null || (open && session._landings?.OffersAutoLandTo(rig.Index) == true);
+                    flown.AutoLandLeaves = career != null;
                     if (career != null && flown.AutoLandPressed())
                     {
                         career.FlyOut();
