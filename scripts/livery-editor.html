@@ -238,7 +238,7 @@ function composite(canvas, airframe, pattern, colors) {
 }
 
 function copyLaunch(button, node, pattern, p) {
-  const line = `.\\RunDev.ps1 -- --viewer --plane=${node} --paint=${pattern} "--paint-color=${p.colors.map(c => c.join(",")).join("/")}" "--paint-decal=${p.decals.join(",")}"`;
+  const line = `.\\RunDev.ps1 -- --viewer --plane=${node} --paint=${pattern} "--paint-color=${p.colors.map(c => c.join(",")).join("/")}" "--paint-decal=${p.decals.map((d, s) => p.pictures?.[s] ?? (d === NO_DECAL ? "none" : d)).join(",")}"`;
   navigator.clipboard.writeText(line).then(() => { button.textContent = "Copied"; setTimeout(() => button.textContent = "Copy launch", 1200); });
 }
 

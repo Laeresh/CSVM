@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
@@ -186,6 +187,9 @@ public sealed record AircraftSpec
     public IReadOnlyList<string>? PaintNames { get; private set; }
     public IReadOnlyList<Color>? PaintColorOverride { get; private set; }
     public IReadOnlyList<int>? PaintDecalOverride { get; private set; }
+
+    /// <summary>The <c>--paint-decal=</c> slots naming a decal-folder picture, or <c>none</c> for no decal; null for an index.</summary>
+    public IReadOnlyList<string?>? PaintDecalPictures { get; private set; }
     public ulong PaintSeed { get; private set; }
     public bool PaintSeedExplicit { get; private set; }
 
@@ -254,17 +258,13 @@ public sealed record AircraftSpec
     }
 
     /// <summary>Parse <c>--paint-decal=</c>: up to three comma-separated indices (nose / tail /
-    /// wing); a missing slot repeats the last one given.</summary>
-    public static int[] ParsePaintDecals(string spec)
-    {
-        var parts = spec.Split(',', StringSplitOptions.TrimEntries);
-        var outd = new int[3];
-        for (int i = 0; i < 3; i++)
-        {
-            outd[i] = int.Parse(parts[Math.Min(i, parts.Length - 1)]);
-        }
-        return outd;
-    }
+    /// wing); a missing slot repeats the last one given. A slot naming a picture reads -1.</summary>
+    public static int[] ParsePaintDecals(string spec) =>
+        DecalSlots(spec).Select(p => int.TryParse(p, out int index) ? index : -1).ToArray();
+
+    /// <summary>The <c>--paint-decal=</c> slots that name a picture rather than an index, null for none.</summary>
+    public static string?[]? ParsePaintDecalPictures(string spec) =>
+        DecalSlots(spec).Select(p => int.TryParse(p, out _) ? null : p).ToArray() is var names && names.Any(n => n != null) ? names : null;
 
     /// <summary>Parse <c>--damage=</c> presets: "nose:0.25,leftwing:40", part:fraction pairs,
     /// values &gt; 1 read as percent. Malformed pairs are skipped, and appended to
@@ -332,7 +332,7 @@ public sealed record AircraftSpec
         }
         else if (arg.StartsWith("--paint=")) { PaintNames = arg["--paint=".Length..].Split(',', StringSplitOptions.TrimEntries); }
         else if (arg.StartsWith("--paint-color=")) { PaintColorOverride = ParsePaintColors(arg["--paint-color=".Length..]); }
-        else if (arg.StartsWith("--paint-decal=")) { PaintDecalOverride = ParsePaintDecals(arg["--paint-decal=".Length..]); }
+        else if (arg.StartsWith("--paint-decal=")) { PaintDecalOverride = ParsePaintDecals(arg["--paint-decal=".Length..]); PaintDecalPictures = ParsePaintDecalPictures(arg["--paint-decal=".Length..]); }
         else if (arg.StartsWith("--paint-seed=")) { PaintSeed = ulong.Parse(arg["--paint-seed=".Length..]); PaintSeedExplicit = true; }
         else if (arg.StartsWith("--loadout=")) { LoadoutOverride = arg["--loadout=".Length..]; }
         else if (arg == "--infinite-ammo")
@@ -522,4 +522,10 @@ public sealed record AircraftSpec
     }
 
     private static float Flt(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+
+    private static string[] DecalSlots(string spec)
+    {
+        var parts = spec.Split(',', StringSplitOptions.TrimEntries);
+        return Enumerable.Range(0, 3).Select(i => parts[Math.Min(i, parts.Length - 1)]).ToArray();
+    }
 }

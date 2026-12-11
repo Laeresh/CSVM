@@ -39,8 +39,6 @@ public sealed class FactionPaint
     /// <summary>A decal slot showing nothing: a transparent picture over the plane's own logo.</summary>
     public const int NoDecal = -1;
 
-    private static readonly byte[] Blank = new byte[DecalPixels.Bytes];
-
     public string Pattern { get; set; } = WhereMissing;
 
     public List<int[]> Colors { get; set; } = new();
@@ -82,7 +80,7 @@ public sealed class FactionPaint
     {
         ArgumentNullException.ThrowIfNull(picture);
         var pictures = Enumerable.Range(0, 3).Select(i => Pictures?.ElementAtOrDefault(i) is { Length: > 0 } name ? picture(name) : null)
-            .Select((p, i) => p ?? (Decal(i) == NoDecal ? Blank : null)).ToArray();
+            .Select((p, i) => p ?? (Decal(i) == NoDecal ? DecalPixels.Blank : null)).ToArray();
         return new PaintScheme
         {
             Pattern = Pattern,
