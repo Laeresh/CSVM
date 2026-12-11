@@ -2535,7 +2535,7 @@ public partial class GameSession : Node3D
                 state.Zrdr, state.ChapterZrdr, state.MissionZrdr,
                 state.WorldRuntime is { } gridWorld ? name => gridWorld.FindNodes(name) : null,
                 _campaign?.WingmanNode))
-            : race != null && !_spec.Det ? new SharedSpawnStarts(_spawnPicker)
+            : race != null && !_spec.Det ? new SharedSpawnStarts(_spawnPicker, GroundSampler())
             : _spawnPicker;
         // ⚠ No count under --det, the shared start's rule: a scripted run and every pinned golden
         // stay byte-identical because no count is ever begun. A race opens on its own count.

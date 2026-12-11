@@ -737,6 +737,7 @@ internal sealed class HumanFlightAdapter
         controller.Setup(new FlightModel(stats, aiForcePath: !controller.IsHumanPiloted),
             paneless ? null : rig.Camera, camParams, start.Pos, start.LookAt,
             start.ThrottleFrac, start.SpeedMps, cockpitCameraOffset: planeBuilder.CockpitCameraOffset);
+        controller.OpeningCircle = start.Opening;
         // A bot holds the course it spawned on until its gunner finds a quarry. Armed before the
         // tree takes it, since its first step reads the gunner and the mode machine.
         if (botPilot != null)
@@ -769,7 +770,7 @@ internal sealed class HumanFlightAdapter
             };
         }
         if (controller.Modes.RerunCount != null && _human.FirstStartCount is { } firstCount)
-            controller.BeginStartCount(firstCount); // a run's first start is a start like any other
+            controller.BeginStartCount(firstCount, onCircle: true); // a run's first start is a start like any other
         // The Danger Zone eye, framed off the airframe's own chase distance and aimed at the pose
         // the controller draws, which is the controller node's own transform.
         if (!paneless)

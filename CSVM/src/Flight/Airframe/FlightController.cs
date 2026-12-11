@@ -300,6 +300,9 @@ public partial class FlightController : Node3D
     private Basis _spawnAttitude;
     private float _spawnThrottle = FallbackSpawnThrottle;
     private float _spawnSpeed = FallbackSpawnSpeed;
+
+    // The start-circle place the running count walks to, null for the spawn pose's straight walk.
+    private StartCirclePlace? _walkCircle;
     private float _throttle;                     // the live lever (+0x128), slewing toward the next
     private float _throttleSetting;              // the commanded lever (+0x124) the controls write
     private float _leverGap;                     // commanded minus live, read before this step's slew
@@ -477,6 +480,10 @@ public partial class FlightController : Node3D
     /// A mission's <c>DEDG</c> walk reads it off the human rig alone; the AI members are counted
     /// off their roster plans.</summary>
     public int? Group { get; set; }
+
+    /// <summary>This seat's place on a race's start circle, which an opening count walks to
+    /// (<see cref="BeginStartCount"/>). Null outside a race.</summary>
+    public StartCirclePlace? OpeningCircle { get; set; }
 
     /// <summary>This aircraft carries the mission's objective marker (the roster block's own
     /// <c>aiv</c> slot 37, the original's entity <c>+0x4d</c>), so its ordinary candidate sorts
@@ -1077,9 +1084,11 @@ public partial class FlightController : Node3D
     /// <summary>Starts a start count of <paramref name="phases"/> on this seat now, from the spawn
     /// pose a respawn just set. The aircraft goes to the walk's first point and rides it to that
     /// pose at GO. Until then the controls are held and the run clock stands at zero. A race
-    /// begins every seat on one step for a shared opening count.</summary>
-    public void BeginStartCount(IReadOnlyList<StartCountPhase> phases)
+    /// begins every seat on one step for a shared opening count. <paramref name="onCircle"/> walks
+    /// to <see cref="OpeningCircle"/> instead, where one is set.</summary>
+    public void BeginStartCount(IReadOnlyList<StartCountPhase> phases, bool onCircle = false)
     {
+        _walkCircle = onCircle ? OpeningCircle : null;
         _run.BeginCount(phases);
         PlaceOnStartWalk();
         _simPrev = _simCurr;
@@ -3358,7 +3367,9 @@ public partial class FlightController : Node3D
     // and the lever the respawn set. The GO step so leaves exactly the state a respawn leaves.
     private void PlaceOnStartWalk()
     {
-        var (pos, attitude) = _run.WalkPose(_spawnPos, _spawnAttitude, _spawnSpeed);
+        var (pos, attitude) = _walkCircle is { } place
+            ? _run.WalkPose(place.Pos, AimAttitude(place.Pos, place.LookAt, _spawnAttitude), _spawnSpeed, place.Centre)
+            : _run.WalkPose(_spawnPos, _spawnAttitude, _spawnSpeed);
         _model.Reset(pos, attitude, _spawnSpeed, _throttle);
         _lastInput = default;
         _simCurr = _renderPose = new Transform3D(_model.Attitude, _model.Position);
