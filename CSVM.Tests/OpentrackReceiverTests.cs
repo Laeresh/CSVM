@@ -50,8 +50,8 @@ public class OpentrackReceiverTests
         Assert.Equal(Mathf.DegToRad(15f), aim.Value.Elevation, 5);
     }
 
-    /// <summary>The tracked aim beats the look stick in snap and free-look, clamped to the cockpit's
-    /// level floor. A held snap direction and padlock still win.</summary>
+    /// <summary>The tracked aim beats the look stick in snap and free-look, below level too. A held
+    /// snap direction and padlock still win.</summary>
     [Fact]
     public void TheTrackedAimSetsTheTargetsUnderTheEnvelope()
     {
@@ -62,7 +62,7 @@ public class OpentrackReceiverTests
         Assert.Equal(Mathf.DegToRad(-40f), head.TargetAzimuth, 5);
 
         head.Step(1f / 60f, new HeadLookInput(0f, 0f, 0f, 0f, false, Tracked: (Mathf.DegToRad(-30f), 0f)));
-        Assert.Equal(0f, head.TargetElevation);
+        Assert.Equal(Mathf.DegToRad(-30f), head.TargetElevation, 5);
 
         head.Step(1f / 60f, new HeadLookInput(1f, 0f, 0f, 0f, false, Tracked: tracked));
         Assert.Equal(-Mathf.Pi / 2f, head.TargetAzimuth, 5);
