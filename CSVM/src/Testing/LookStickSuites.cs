@@ -425,7 +425,7 @@ internal static class LookStickSuites
         var settled = OffsetDir(ctx.Camera, plane);
         ctx.Check(plane.Head is { } floored
             && Mathf.Abs(floored.ElevationFloor - HeadLook.ChaseElevationFloor) < 1e-6f,
-            $"a chase frame floors the head at the decoded {HeadLook.ChaseElevationFloor:0.0000} rad rather than first person's level floor (read {plane.Head?.ElevationFloor:0.0000})");
+            $"a chase frame floors the head at the decoded {HeadLook.ChaseElevationFloor:0.0000} rad (read {plane.Head?.ElevationFloor:0.0000})");
 
         plane.Look.PinnedView = SnapDigit;
         Step(clock, plane, PanFrames);
@@ -498,10 +498,8 @@ internal static class LookStickSuites
         // starboard and above, the same sign the snap sortie above reads for a leftward azimuth.
         ctx.Check(held.X > 0.5f && held.Y > 0.3f,
             $"the chase camera swinging with it, opposite the target so both stay in frame (dir {Fmt(held)})");
-        // The chase floor is what lets the head follow a target BELOW the aeroplane; the cockpit's
-        // level floor would hold this same bearing flat, which is the pair's whole difference.
         ctx.Check((plane.Head?.Elevation ?? 0f) < -0.1f,
-            $"below level, which only the chase floor allows (elevation {plane.Head?.Elevation:0.###} rad)");
+            $"below level, following the target BELOW the aeroplane (elevation {plane.Head?.Elevation:0.###} rad)");
 
         Press(clock, plane, InputAction.TrackTarget);
         ctx.Check(plane.Head?.Mode == LookMode.Snap,

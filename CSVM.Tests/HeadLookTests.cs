@@ -88,19 +88,13 @@ public class HeadLookTests
         Assert.Equal(Mathf.DegToRad(azimuthDeg), azimuth, Tol);
     }
 
-    // An absolute stick with first person's decoded level floor would leave the bottom half of its
-    // travel inert, so the pad path carries its own symmetric bound instead. The floor still binds
-    // every other path, asserted below.
+    // The pad path carries its own symmetric bound: a held stick stops at the snap aim's lower edge.
     [Fact]
-    public void ThePadLooksBelowLevelWhereTheOtherPathsCannot()
+    public void ThePadLooksDownToItsOwnBound()
     {
-        var head = new HeadLook();          // first person: ElevationFloor 0, level
+        var head = new HeadLook();
         HoldStick(head, 0f, -1f);           // held, so the stick's own lag has arrived
         Assert.Equal(Mathf.DegToRad(-HeadLook.PadLookPitchMaxDeg), head.TargetElevation, Tol);
-
-        head = new HeadLook();
-        head.Step(0.5f, Free(0f, -1f));     // the decoded relative path stops at the floor
-        Assert.Equal(0f, head.TargetElevation, Tol);
     }
 
     // Precedence: the discrete commands stay on top of a standing absolute aim, and a centred
@@ -295,12 +289,11 @@ public class HeadLookTests
         Assert.True(head.TargetAzimuth < further - 0.5f, $"read {head.TargetAzimuth} after {further}");
     }
 
-    // In first person the stick looks below level after J, down to the snap aim's own lower edge.
-    // The numpad and the mouse pan keep the original's level floor.
-    // Straight up, dead astern and the chase camera's straight-down floor bound it as they bound
-    // the pan. The snap stick's own reach is ThePadLooksBelowLevelWhereTheOtherPathsCannot.
+    // In first person the stick, the numpad and the mouse pan all look down to the view's
+    // straight-down floor after J. Straight up and dead astern bound the stick as they bound the
+    // pan. The snap stick's own reach is ThePadLooksDownToItsOwnBound.
     [Fact]
-    public void InFreeLookTheStickLooksDownToTheSnapAimsEdgeWhereThePansStopAtLevel()
+    public void InFreeLookTheStickAndThePansLookDownToTheFloor()
     {
         var head = new HeadLook();
         head.Step(StepDt, SmoothKey);
@@ -310,13 +303,13 @@ public class HeadLookTests
         }
 
         Assert.Equal(LookMode.FreeLook, head.Mode);
-        Assert.Equal(Mathf.DegToRad(-HeadLook.PadLookPitchMaxDeg), head.TargetElevation, Tol);
+        Assert.Equal(HeadLook.FirstPersonElevationFloor, head.TargetElevation, Tol);
 
         foreach (var down in new[] { Snap(0f, -1f), Free(0f, -1f) })   // Kp2, the mouse pan
         {
             var pan = new HeadLook();
             pan.Step(StepDt, SmoothKey);
-            pan.Step(0.5f, down);
+            pan.Step(2f, down);
             Assert.Equal(LookMode.FreeLook, pan.Mode);
             Assert.Equal(HeadLook.FirstPersonElevationFloor, pan.TargetElevation, Tol);
         }
@@ -454,7 +447,7 @@ public class HeadLookTests
     }
 
     [Fact]
-    public void FreeLookNeverDrivesTheHeadBelowLevelOrPastStraightUp()
+    public void FreeLookNeverDrivesTheHeadPastStraightDownOrStraightUp()
     {
         var head = new HeadLook();
         for (int i = 0; i < 60; i++)
@@ -466,15 +459,15 @@ public class HeadLookTests
         {
             head.Step(0.1f, Free(0f, -1f));
         }
-        Assert.Equal(0f, head.TargetElevation, Tol);
+        Assert.Equal(-Mathf.Pi / 2f, head.TargetElevation, Tol);
     }
 
     // The chase camera's own floor, the literal the chase placement passes the original's
-    // controller: the same head pans a further quarter turn down there than it can in the cockpit.
+    // controller: straight down. The remake gives the cockpit the same floor.
     [Fact]
     public void TheChaseFloorLetsTheSameHeadLookStraightDown()
     {
-        Assert.Equal(0f, HeadLook.FirstPersonElevationFloor);
+        Assert.Equal(HeadLook.ChaseElevationFloor, HeadLook.FirstPersonElevationFloor);
         Assert.Equal(-Mathf.Pi / 2f, HeadLook.ChaseElevationFloor, Tol);
 
         var head = new HeadLook(HeadLook.ChaseElevationFloor);
@@ -485,8 +478,8 @@ public class HeadLookTests
         Assert.Equal(HeadLook.ChaseElevationFloor, head.TargetElevation, Tol);
     }
 
-    // The floor is per frame, not per head: the placing view sets it every step, which is how one
-    // shared head can be floored at level in the cockpit and at straight down on the chase camera.
+    // The floor is per frame, not per head: the placing view sets it every step, so raising it
+    // lifts a head already below it.
     [Fact]
     public void TheFloorFollowsTheViewThatPlacesTheFrame()
     {
@@ -494,7 +487,7 @@ public class HeadLookTests
         head.Step(0.5f, Free(0f, -1f));
         Assert.True(head.TargetElevation < -0.9f);
 
-        head.ElevationFloor = HeadLook.FirstPersonElevationFloor;
+        head.ElevationFloor = 0f;
         head.Step(0.1f, Free(0f, -1f));
         Assert.Equal(0f, head.TargetElevation, Tol);
     }
@@ -1077,14 +1070,14 @@ public class HeadLookTests
         Assert.Equal(Mathf.Pi / 2f, head.Azimuth, 1e-3f);
     }
 
-    // The only bound the padlock law carries is the placing view's own floor. A target below a
-    // cockpit head holds at level, while the chase camera's head follows it down.
+    // The only bound the padlock law carries is the placing view's own floor. A cockpit head and
+    // the chase camera's head both follow a target below down.
     [Fact]
     public void TheViewsFloorIsTheOnlyClampAPadlockedHeadTakes()
     {
         var cockpit = Padlocked(new Vector3(0f, -100f, -100f));
         cockpit.Step(0.1f, Idle);
-        Assert.Equal(HeadLook.FirstPersonElevationFloor, cockpit.TargetElevation, Tol);
+        Assert.Equal(-Mathf.Pi / 4f, cockpit.TargetElevation, Tol);
 
         var chase = Padlocked(new Vector3(0f, -100f, -100f), HeadLook.ChaseElevationFloor);
         chase.Step(0.1f, Idle);

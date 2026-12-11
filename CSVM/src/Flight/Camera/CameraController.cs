@@ -423,8 +423,8 @@ public sealed class CameraController
     }
 
     /// <summary>One frame of the pilot's head, the original's controller (<c>FUN_0042d010</c>). The
-    /// placing view hands its elevation floor: level in the cockpit,
-    /// <see cref="HeadLook.ChaseElevationFloor"/> on the chase camera. ⚠ The look-behind steps this
+    /// placing view hands its elevation floor, straight down in the cockpit (a remake change) and
+    /// on the chase camera. ⚠ The look-behind steps this
     /// head only in first person, to dead astern while held. The chase look-behind is a rigid pose of
     /// its own. Under a headset, which owns the head, it stays level and forward and reads no input.</summary>
     public void StepHead(float dt, in HeadLookInput input, float elevationFloor)

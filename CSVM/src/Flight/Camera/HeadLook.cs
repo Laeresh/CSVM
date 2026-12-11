@@ -67,9 +67,10 @@ public sealed class HeadLook
     /// every caller of the controller.</summary>
     public const float MaxElevation = Mathf.Pi / 2f;
 
-    /// <summary>The elevation floor a first-person frame sets: level. The head never looks below
-    /// the horizon there (docs/org/cameraViews.md, head-look controller).</summary>
-    public const float FirstPersonElevationFloor = 0f;
+    /// <summary>The elevation floor a first-person frame sets: straight down, as on the chase camera.
+    /// The original floors the cockpit head at level (docs/org/cameraViews.md); the remake lets it
+    /// look down.</summary>
+    public const float FirstPersonElevationFloor = -Mathf.Pi / 2f;
 
     /// <summary>The elevation floor a chase-camera frame sets: straight down, the literal
     /// <c>0xbfc90fdb</c> the chase placement passes the controller, so the view can look below
@@ -391,7 +392,7 @@ public sealed class HeadLook
     }
 
     // The padlock frame: the selected target's bearing becomes the targets outright, with only the
-    // placing view's floor applied. A target below a cockpit head therefore holds at level. With
+    // placing view's floor applied, so the head follows a target below. With
     // nothing selected the original zeroes both angles and hands the frame to the idle rule, the
     // same autohead arm a released snap direction reaches.
     private void PadlockFrame()
