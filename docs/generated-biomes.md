@@ -223,8 +223,17 @@ kept below the zenith.
   straight way reaches runs beside the rail and over it square at a level crossing; no road crosses a river, and the
   other biomes carry the block with every value 0.
 - Lumber camps and pirate hideouts are laid before the farms (`GeneratedCamps`, the profile's `camps` group, all 0
-  outside appalachia). They need valley floor lines but no farms: a profile that lays them names `camps.dirt_texture`,
-  `farms.fringe_texture` and the roads' width and picture. A lumber camp stands below a cut-over on the nearest ground that levels, its yard in packed dirt
+  outside appalachia). They need no farms: a profile that lays them names `camps.dirt_texture`,
+  `farms.fringe_texture` and the roads' width and picture. Two keys name where each looks for ground, `""` where none is laid:
+  - `camps.camp_search` is `cut_overs` (the closed forest's, which lie by a rail or a river) or `open_ground`.
+  - `camps.hideout_search` is `valley_floors` (needs `parallel_ridges`) or `open_ground`.
+
+  `open_ground` works in every biome. It tries points all over the map in a seeded order, as the base pads do, and takes
+  dry ground off pads, landforms, fields, the rail and everything standing. How many worlds find room depends on
+  the land: raise `strip_cut` and `strip_grade` for hills, and lower `hideout_keep` and `hideout_remote` for a small or a
+  settled map. A lumber camp on open ground has a track to the rail where one lies within `track_reach`; with no rail or valley
+  floor that near it has none. A search the profile rules out is refused at load.
+- In appalachia a lumber camp stands below a cut-over on the nearest ground that levels, its yard in packed dirt
   (`appalachia_strip`), and a dirt track runs from it to a valley floor or the rail; the fields keep off the track and the
   valley lane crosses it. A hideout stands at a dead mine near a quiet valley's end, away from the towns, the rail and
   the lumber camps, beside a dirt landing strip whose ground is levelled a quad's diagonal past its edges, so the 64 m

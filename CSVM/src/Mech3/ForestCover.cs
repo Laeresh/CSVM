@@ -339,6 +339,9 @@ public sealed class ForestCover
         return (slots == 0 ? 0f : stems / (slots * _t.Spacing * _t.Spacing / 10000f), species.ToDictionary(e => e.Key, e => e.Value / total), classes.ToDictionary(e => e.Key, e => e.Value / total));
     }
 
+    // Whether the grid's seed and profile lay a forest.
+    internal static bool Lays(GeneratedWorld.Grid g) => g.Profile.Forest is { SeedShare: > 0 } t && Hash(g.Seed, 0, 0, 77) < t.SeedShare;
+
     internal static uint Hash(int i, int j, uint seed, uint salt)
     {
         uint h = ((uint)i * 0x9E3779B1u) ^ ((uint)j * 0x85EBCA77u) ^ (seed * 0xC2B2AE3Du) ^ (salt * 0x27D4EB2Fu);
@@ -494,9 +497,6 @@ public sealed class ForestCover
         }
         return o;
     }
-
-    // Whether the grid's seed and profile lay a forest.
-    private static bool Lays(GeneratedWorld.Grid g) => g.Profile.Forest is { SeedShare: > 0 } t && Hash(g.Seed, 0, 0, 77) < t.SeedShare;
 
     // The tree a kept slot holds: species, colour, size and turn.
     private Tree Make(int i, int j, float x, float z, Growth growth, float density)

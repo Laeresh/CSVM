@@ -43,7 +43,7 @@ user. Visible uses of the shared features are issues of their own.
 ## What the code holds
 
 No code path asks for a biome by name; every profile carries every feature group, at 0 where unused.
-Four ties stood before the waves; B2 removed the first, B3 the second and C4 the fourth. D6 freed the farms of the third, so the camps are left:
+Four ties stood before the waves; B2 removed the first, B3 the second and C4 the fourth. D6 freed the farms and D7 the camps of the third, so none is left:
 
 | Tie | Where |
 |---|---|
@@ -99,7 +99,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave D, Ground sources
 
 6. ☑ D6 Named lines for farms to follow
-7. ☐ D7 A shared search that finds and levels ground for any footprint
+7. ☑ D7 A shared search that finds and levels ground for any footprint
 
 ### Wave E, The remaining features
 
@@ -299,7 +299,7 @@ Every line is handed over as a valley's floor is: points 64 m apart, each with t
 
 A lane's rounded end reaches 3.5 m past its block. On a section line that is past a quad's edge, where rock or a track may begin, so the end is now cut square there too. No shipped world on seeds 1 to 40 changes by it.
 
-**⚠ For later items.** Section lines have room only where `fields.pasture_share` leaves quarter sections open; the Plains' own 0.04 leaves little (F10). A farm's lane runs beside the survey track of its section line, 11.5 m from its middle, as a second dirt road, and 22 of 51 farmsteads on the test's Plains have a lane, where Appalachia's seed 1 has 22 of 37 (F10 should look at both). The farms take 900 m either side of a line, so a grid of one-mile sections fills with blocks: on the Plains with half its land open and every section line followed, the farms take about 3.5 s to lay and cover 61 km2. Set `reach`, or follow fewer kinds (F10). `farms_max` caps the farmsteads, not the blocks. Camps and hideouts still need `ValleyLines` (D7). A coal town's road joins the lanes only within `camps.track_reach`, which is 0 in a biome without camps (E8).
+**⚠ For later items.** Section lines have room only where `fields.pasture_share` leaves quarter sections open; the Plains' own 0.04 leaves little (F10). A farm's lane runs beside the survey track of its section line, 11.5 m from its middle, as a second dirt road, and 22 of 51 farmsteads on the test's Plains have a lane, where Appalachia's seed 1 has 22 of 37 (F10 should look at both). The farms take 900 m either side of a line, so a grid of one-mile sections fills with blocks: on the Plains with half its land open and every section line followed, the farms take about 3.5 s to lay and cover 61 km2. Set `reach`, or follow fewer kinds (F10). `farms_max` caps the farmsteads, not the blocks. A coal town's road joins the lanes only within `camps.track_reach`, which is 0 in a biome without camps (E8).
 
 **Verified.** The world hashes match the baseline on seeds 1 to 40 over all biomes, and again on seeds 1 to 6 in the orchestrator's own run. Unit tests: 10814 passed. The 13 golden shots are identical. Nobody has looked at these farms in the game (F10).
 
@@ -315,9 +315,34 @@ A lane's rounded end reaches 3.5 m past its block. On a section line that is pas
 
 **⚠ Traps.** The farm rules measure height over the valley floor (`floor_above`), which means something else beside a raised rail. A floor runs downhill at even steps; another line may not. The survey grid's fields already cover the ground at section lines.
 
-## D7 ☐ A shared search that finds and levels ground for any footprint
+## D7 ☑ A shared search that finds and levels ground for any footprint
 
 **Goal.** Camps and hideouts find their own site in a biome with no valleys or forest.
+
+**Landed.** Two keys in `camps` name where each kind looks for ground: `camp_search` is `cut_overs` or `open_ground`, `hideout_search` is `valley_floors` or `open_ground`. Appalachia names the first of each, and the biomes that lay none name `""`. `BiomeProfile.Parse` refuses an unknown search, a missing one where the kind is laid, and one the profile's worlds can never hold (cut-overs need a closed forest with cuts and a river or rail, valley floors need parallel ridges), that last one with the maxima at 0 too.
+
+`open_ground` is the pads' walk: `Grid.SeededSites` gives points 256 m apart in a seeded hash order, and `FieldPads`, the camps and the hideouts each use it on a layer of their own. It draws nothing from the camps' stream. The two levelling steps stay apart. A pad is round and takes one height. A camp's ground is a set of boxes on a tilted plane and was already written for any footprint. Joining them would move shipped pads or only add code.
+
+Every sample that moves must be ground a pad may take (`Grid.OpenAt`): 5 m over the beach, off channel beds, rock, water and paving. It also keeps off a cone's, the butte's and a mesa's foot, and 80 m (`TownKeep`) off a pin, a large pad's box and every standing model. The camps' own test keeps it off all pads, places, lines, survey fields and tracks, as in a valley. Nothing moves a pad. Sites go into C4's record as before.
+
+- **A lumber camp with no cut-over.** Spots within `track_reach` of the rail come first. Such a camp faces the rail and must have a track to it. A track may not cross a survey track. Any other camp faces downhill with its logs uphill, as below a cut-over, and has no track unless a valley floor is in reach. Camps stand `track_reach` apart.
+- **A hideout with no valley.** It keeps `hideout_keep` off towns, the rail and lumber camps, and `hideout_spacing` off the next. Its strip runs along the contour, else across it or at 45 degrees. Both approaches must be open, by the same test read every 4 m instead of 16. No model may stand in its quiet ground and no camp's dirt may reach into it. Survey fields may lie there, since on the Plains they cover almost everything, but never on the strip, the overruns or the yard.
+- **Plants.** Appalachia's forest clears its camps. Where no forest lays, `DensityMask` keeps plants off the camps and the strips' departure runs, or the islands' jungle would stand on them.
+- **Other readers.** `GeneratedSites`, the mission generator, the career, `Link` and the farms read a camp's kind, strip and plots, and none assumes a valley. They needed no change.
+
+How many of seeds 1 to 20 find room, with Appalachia's `camps` values except where named:
+
+| Biome | Worlds with a hideout | Hideouts | Worlds with a lumber camp | Camps, with a track |
+|---|---|---|---|---|
+| Plains | 12 | 23 | 20 | 49, 4 |
+| Desert | 20 | 60 | 20 | 49, 16 |
+| Islands (`strip_cut` 16, `strip_grade` 0.03, `hideout_keep` 900) | 9 | 13 | 20 | 49, 0 |
+
+**⚠ For later items.** On the Plains the fields fill most of the land, so 8 of 20 worlds have no hideout, and the search then tries the whole map: a solve takes about 1.6 s on average where it took 0.65 s (F10). With Appalachia's own values only 1 of 20 island worlds gets a hideout. `strip_cut` 25, `strip_grade` 0.03 and `hideout_keep` 900 gave 18, at the cost of deeper cuttings (F10). Where a rail bends round a camp, two of its points lie about as near, and the track may leave by the camp's side (one world in 400). A mission that needs a hideout must still allow for a world with none. A camp without a track stays off the roads, since `Link` joins tracks. Where a forest lays in another biome it must clear the camps as Appalachia's does, since `DensityMask` leaves that to it (E9). Nobody has looked at these camps in the game (F10).
+
+**Verified.** The world hashes match the baseline on seeds 1 to 40 over all biomes, pads included, and again on seeds 1 to 6 in the orchestrator's own run. Unit tests: 10820 passed. The 13 golden shots are identical.
+
+**Original approach (kept for reference).**
 
 **Evidence (confidence: direction-sound).** `FieldPads`, `PadLevel` and `Level` (`GeneratedWorld.cs:4403-4491`) search in a seeded order for even, dry ground and level it inside a round rim. A hideout needs a 480 m strip with 150 m overrun, open approaches and buildings beside it. A lumber camp stands at a forest cut-over (`GeneratedCamps.cs:78`).
 

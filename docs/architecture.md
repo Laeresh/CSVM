@@ -102,7 +102,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/GeneratedRoads.cs`, roads planned on a graph of nodes and links: corners rounded on a turn radius, Bezier eases, flared T junctions, drawn as ribbons of ground pieces whose picture runs along the road.
 - `src/Mech3/GeneratedFarms.cs`, farm blocks along the lines of a generated world its profile names (valley floors, rivers, rails, section lines): irregular field strips of the profile's field grounds, hedges and lanes, cut into the ground mesh along their own sides, and farmsteads at a spacing.
 - `src/Mech3/GeneratedCoalTowns.cs`, coal towns at a generated world's rail sidings (mine works, company houses, store, church, depot) and their spoil heaps raised into the ground.
-- `src/Mech3/GeneratedCamps.cs`, lumber camps below a generated world's cut-overs and pirate hideouts with a levelled dirt landing strip on its valley floors.
+- `src/Mech3/GeneratedCamps.cs`, a generated world's lumber camps and its pirate hideouts with a levelled dirt landing strip, at its cut-overs and valley floors or on open ground.
 - `src/Mech3/GeneratedTrees.cs`, a generated world's shelterbelts and farmstead trees: rows along some section lines and round farms, dead trees at derelict yards, never solid, the stand-ins alone with Rich off.
 - `src/Mech3/TakenGround.cs`, the one record on a generated world's grid of the ground its features took, which every later placer asks before it takes its own.
 - `src/Mech3/GeneratedKits.cs`, the named layouts of generated models a biome profile picks from by share: farmsteads, camps, hideouts, mines, bases, barns and the roles of the towns.

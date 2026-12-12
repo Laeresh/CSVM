@@ -167,6 +167,51 @@ public class GeneratedCampsTests
         return crossings;
     }
 
+    // A hideout's strip has its size and grade, lies flat on its plane and is dirt off water, lines, rock and pads. No ground
+    // stands over the approach at either end. Returns the most it stands off its plane and over the approach.
+    internal static (float Worst, float Rise) AssertStrip(GeneratedWorld.Grid g, GeneratedCamps.Strip strip, float overrun, string at, float step)
+    {
+        var t = g.Profile.Camps;
+        // The strip: its size, its grade, and flat to a few centimetres on the drawn ground between the samples.
+        Assert.Equal(t.StripLength, strip.Length, 0.1f);
+        Assert.Equal(t.StripWidth, strip.Width);
+        Assert.True(MathF.Abs(strip.B.Y - strip.A.Y) / strip.Length <= t.StripGrade + 1e-4f, $"{at}: the strip's grade");
+        var along = strip.Along;
+        var across = new Vector2(-along.Y, along.X);
+        var a = new Vector2(strip.A.X, strip.A.Z);
+        float worst = 0f;
+        for (float u = 0f; u <= strip.Length; u += step * 0.37f)
+        {
+            for (float v = -0.5f * strip.Width; v <= 0.5f * strip.Width; v += step * 0.41f)
+            {
+                var p = a + (along * u) + (across * v);
+                worst = Math.Max(worst, MathF.Abs(g.HeightAt(p.X, p.Y) - strip.PlaneAt(p)));
+                string where = $"{at}: the strip at ({p.X:0},{p.Y:0})";
+                Assert.False(g.WaterAt(p.X, p.Y) || (g.Lines is { } lines && (lines.OnBed(p.X, p.Y) || lines.Near(p.X, p.Y, 0f))), $"{where} lies on water or a line");
+                Assert.False(g.RockAt(p.X, p.Y) || (g.Face?.RockAt(p.X, p.Y) ?? false) || g.PadAt(p.X, p.Y), $"{where} lies on rock or a pad");
+                Assert.True(g.PlotAt(p.X, p.Y) is { Crop: GeneratedFarms.Crop.Dirt }, $"{where} is not dirt");
+                Assert.DoesNotContain(g.CoalTowns, town => town.Distance(p) < 1f);
+            }
+        }
+        Assert.True(worst <= 0.03f, $"{at}: the strip stands {worst:0.000} m off its plane");
+
+        float rise = 0f;
+        foreach (var (end, dir, top) in new[] { (a, -along, strip.A.Y), (new Vector2(strip.B.X, strip.B.Z), along, strip.B.Y) })
+        {
+            for (float s = 0f; s <= overrun + t.ApproachMetres; s += step)
+            {
+                foreach (float v in new[] { -0.5f * strip.Width, 0f, 0.5f * strip.Width })
+                {
+                    var p = end + (dir * s) + (across * v);
+                    float over = g.HeightAt(p.X, p.Y) - top - (s * t.ApproachSlope);
+                    rise = Math.Max(rise, over);
+                    Assert.True(over <= 0.1f, $"{at}: ground at ({p.X:0},{p.Y:0}) stands {over:0.0} m over the approach");
+                }
+            }
+        }
+        return (worst, rise);
+    }
+
     internal static void Check(GeneratedWorld.Grid g, ITestOutputHelper output, float step)
     {
         var t = g.Profile.Camps;
@@ -207,28 +252,10 @@ public class GeneratedCampsTests
             Assert.DoesNotContain(g.CoalTowns, town => town.Distance(camp.Origin) < t.HideoutKeep);
             Assert.DoesNotContain(camps, c => c.Origin.DistanceTo(camp.Origin) < t.HideoutKeep);
 
-            // The strip: its size, its grade, and flat to a few centimetres on the drawn ground between the samples.
-            Assert.Equal(t.StripLength, strip.Length, 0.1f);
-            Assert.Equal(t.StripWidth, strip.Width);
-            Assert.True(MathF.Abs(strip.B.Y - strip.A.Y) / strip.Length <= t.StripGrade + 1e-4f, $"{at}: the strip's grade");
             var along = strip.Along;
             var across = new Vector2(-along.Y, along.X);
             var a = new Vector2(strip.A.X, strip.A.Z);
-            float worst = 0f;
-            for (float u = 0f; u <= strip.Length; u += step * 0.37f)
-            {
-                for (float v = -0.5f * strip.Width; v <= 0.5f * strip.Width; v += step * 0.41f)
-                {
-                    var p = a + (along * u) + (across * v);
-                    worst = Math.Max(worst, MathF.Abs(g.HeightAt(p.X, p.Y) - strip.PlaneAt(p)));
-                    string where = $"{at}: the strip at ({p.X:0},{p.Y:0})";
-                    Assert.False(g.WaterAt(p.X, p.Y) || lines.OnBed(p.X, p.Y) || lines.Near(p.X, p.Y, 0f), $"{where} lies on water or a line");
-                    Assert.False(Rock(p) || g.PadAt(p.X, p.Y), $"{where} lies on rock or a pad");
-                    Assert.True(g.PlotAt(p.X, p.Y) is { Crop: GeneratedFarms.Crop.Dirt }, $"{where} is not dirt");
-                    Assert.DoesNotContain(g.CoalTowns, town => town.Distance(p) < 1f);
-                }
-            }
-            Assert.True(worst <= 0.03f, $"{at}: the strip stands {worst:0.000} m off its plane");
+            var (worst, rise) = AssertStrip(g, strip, camp.Overrun, at, step);
 
             // Planes park on flat open ground off the strip and its buildings.
             var park = new Vector2(strip.Parking.X, strip.Parking.Z);
@@ -255,20 +282,6 @@ public class GeneratedCampsTests
                     var p = a + (along * u) + (across * v);
                     Assert.True(forest.DensityAt(p.X, p.Y) == 0f, $"{at}: a tree at ({p.X:0},{p.Y:0}) on the strip or its overrun");
                     Assert.DoesNotContain(g.Objects, o => new Vector2(o.Position.X - p.X, o.Position.Z - p.Y).Length() < o.Radius);
-                }
-            }
-            float rise = 0f;
-            foreach (var (end, dir, top) in new[] { (a, -along, strip.A.Y), (new Vector2(strip.B.X, strip.B.Z), along, strip.B.Y) })
-            {
-                for (float s = 0f; s <= camp.Overrun + t.ApproachMetres; s += step)
-                {
-                    foreach (float v in new[] { -0.5f * strip.Width, 0f, 0.5f * strip.Width })
-                    {
-                        var p = end + (dir * s) + (across * v);
-                        float over = g.HeightAt(p.X, p.Y) - top - (s * t.ApproachSlope);
-                        rise = Math.Max(rise, over);
-                        Assert.True(over <= 0.1f, $"{at}: ground at ({p.X:0},{p.Y:0}) stands {over:0.0} m over the approach");
-                    }
                 }
             }
             // A valley lane runs up the hideout's valley. A patrol route takes only a window's longest joined lanes, so it is

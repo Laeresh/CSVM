@@ -232,6 +232,8 @@ public sealed record BiomeProfile
         CheckFarmLines(p);
         CheckKits(p, "camps.camp_kits", p.Camps.CampsMax > 0, p.Camps.CampKits, GeneratedKits.LumberCamps.Keys);
         CheckKits(p, "camps.hideout_kits", p.Camps.HideoutsMax > 0, p.Camps.HideoutKits, GeneratedKits.Hideouts.Keys);
+        CheckSearch(p, "camps.camp_search", p.Camps.CampsMax > 0, p.Camps.CampSearch, GeneratedCamps.CampSearches);
+        CheckSearch(p, "camps.hideout_search", p.Camps.HideoutsMax > 0, p.Camps.HideoutSearch, GeneratedCamps.HideoutSearches);
         if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Corn, g.Hay, g.Yard }
             .Any(l => l?.Cover is { } c && !Enum.TryParse<GroundCover.Cover>(c, ignoreCase: true, out _)))
         {
@@ -357,6 +359,23 @@ public sealed record BiomeProfile
         if (p.Farms.Lines.Distinct().Count() != p.Farms.Lines.Count || (p.Farms.FarmsMax > 0 && p.Farms.Lines.Count == 0))
         {
             throw new JsonException($"the {p.Biome} profile's farms.lines names each kind of line once, and at least one where farms_max lays any");
+        }
+    }
+
+    // Refuses a search for ground the placer does not know, one no world of the profile can hold, and a feature laid with no search.
+    private static void CheckSearch(BiomeProfile p, string key, bool lays, string search, IReadOnlyDictionary<string, (Func<BiomeProfile, bool> Held, string Needs)> known)
+    {
+        if (search.Length == 0 && !lays)
+        {
+            return;
+        }
+        if (!known.TryGetValue(search, out var found))
+        {
+            throw new JsonException($"the {p.Biome} profile's {key} names '{search}', which is no search of that kind: {string.Join(", ", known.Keys)}");
+        }
+        if (!found.Held(p))
+        {
+            throw new JsonException($"the {p.Biome} profile's {key} names {search}, and its worlds hold no such ground without {found.Needs}");
         }
     }
 
@@ -1263,8 +1282,8 @@ public sealed record BiomeProfile
         public required string Texture { get; init; }
     }
 
-    /// <summary>Lumber camps and pirate hideouts on the valley floors (<see cref="GeneratedCamps"/>): <see cref="CampsMin"/> to
-    /// <see cref="CampsMax"/> camps at the forest's cut-overs, <see cref="HideoutsMin"/> to <see cref="HideoutsMax"/> hideouts, each
+    /// <summary>Lumber camps and pirate hideouts (<see cref="GeneratedCamps"/>): <see cref="CampsMin"/> to
+    /// <see cref="CampsMax"/> camps, <see cref="HideoutsMin"/> to <see cref="HideoutsMax"/> hideouts, each
     /// with a dirt landing strip. They draw in the farms' fringe and the roads' picture, farms laid or not. Each key is listed in docs/architecture/Mech3.md.
     /// Both maxima 0 lay none.</summary>
     public sealed record CampTune
@@ -1272,6 +1291,11 @@ public sealed record BiomeProfile
         /// <summary>The <see cref="GeneratedKits.LumberCamps"/> and the <see cref="GeneratedKits.Hideouts"/> laid, with a share each.</summary>
         public required IReadOnlyDictionary<string, double> CampKits { get; init; }
         public required IReadOnlyDictionary<string, double> HideoutKits { get; init; }
+
+        /// <summary>Where the camps and the hideouts look for their ground, by name (<see cref="GeneratedCamps.CampSearches"/>,
+        /// <see cref="GeneratedCamps.HideoutSearches"/>), empty where none are laid.</summary>
+        public required string CampSearch { get; init; }
+        public required string HideoutSearch { get; init; }
         public required int CampsMin { get; init; }
         public required int CampsMax { get; init; }
         public required float CampCut { get; init; }
