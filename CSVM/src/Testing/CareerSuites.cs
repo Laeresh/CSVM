@@ -1539,6 +1539,10 @@ internal static class CareerSuites
         ctx.Check(borrowed.Count > 0, $"{machine}: {chapter}'s {career.Contract.Job} borrows a hull from another mission ({career.Mission.Client?.Node}, {career.Mission.EnemyZeppelin?.Node})");
         foreach (var site in borrowed)
         {
+            // Our own hull flies on the borrowed record's route, and the borrowed hull stays switched off.
+            if (new[] { career.EnemyHull, career.ClientHull }.Any(h => h?.Node == CargoHull.Node))
+                continue;
+
             if (session.WorldRuntime is not { } world || world.FindNodes(site.Node).FirstOrDefault() is not { } hull || ctx.Data.LoadMissionAnim(chapter, site.Mission) is not { } own)
             {
                 ctx.Check(false, $"{machine}: {chapter}'s {site.Node} and {site.Mission}'s animation archive are built");
@@ -5826,6 +5830,24 @@ internal static class CareerSuites
             top.SavePng(png);
             ctx.Note($"a dorsal turret (teams {string.Join(",", turrets.Select(t => t.Team))}): {png}");
         }
+        // A shot reaches each part: a ray from outboard meets a collider under the part before anything else.
+        string Struck(Node3D part, Vector3 from, Vector3 to)
+        {
+            using var hit = host.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, to, CollisionLayers.World));
+            return hit.Count > 0 && hit["collider"].As<Node>() is { } struck ? (part.IsAncestorOf(struck) ? "ok" : host.GetPathTo(struck).ToString()) : "nothing";
+        }
+
+        var pod = session.WorldRuntime!.FindNodes("reng2", host)[0];
+        var boss = pod.FindChild("reng2_hub", recursive: true, owned: false) as Node3D ?? pod;
+        string onEngine = Struck(pod, boss.GlobalPosition + (host.GlobalBasis.X.Normalized() * 60f), boss.GlobalPosition);
+        string onTurret = turrets.Count > 0 ? Struck(turrets[0].Site!, turrets[0].WorldPosition + (Vector3.Up * 60f), turrets[0].WorldPosition) : "no turret";
+        ctx.Check(onEngine == "ok" && onTurret == "ok", $"a shot from outboard strikes an engine ({onEngine}) and a turret ({onTurret})");
+        static List<string> Stray(Node3D hull) => hull.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>()
+            .Where(m => m.IsVisibleInTree() && hull.GetPathTo(m).ToString() is var path && (path.Contains("collision", StringComparison.Ordinal) || path.Contains('@', StringComparison.Ordinal) || (path.StartsWith("mid", StringComparison.Ordinal) && m.VisibilityRangeBegin <= 0f)))
+            .Select(m => hull.GetPathTo(m).ToString()).ToList();
+        var stray = Stray(host);
+        ctx.Check(stray.Count == 0, $"no collision hull and no unranged stand-in is drawn [{string.Join(", ", stray.Take(6))}]");
+
         if (turrets.Count > 0)
             session.WorldRuntime!.DamageAt(turrets[0].Site!, 1000f, captain.PlayerIndex);
         FlyLive(session, 0.3f);
@@ -5928,6 +5950,8 @@ internal static class CareerSuites
             var painted = CargoHull.Build(stand, session.WorldRuntime, Factions.Shipped.Of(owner), session.SessionTextures, fitted);
             bool Up(string part) => painted?.FindChild(part, recursive: false, owned: false) is Node3D n && n.Visible;
             int logos = painted?.GetChildren().OfType<Node3D>().Count(n => n.Name.ToString().StartsWith("logo", StringComparison.Ordinal) && n.Visible) ?? 0;
+            var astray = painted == null ? new List<string>() : Stray(painted);
+            ctx.Check(astray.Count == 0, $"seed {fitted}'s hull draws no collision hull and no unranged stand-in [{string.Join(", ", astray.Take(6))}]");
             bool hooked = painted?.FindChild("hookpoint", recursive: true, owned: false)?.GetParent()?.GetParent()?.Name == "crane_" + want.Crane;
             ctx.Check(logos == 4 && hooked && new[] { "side", "trapeze", "stern" }.All(c => Up("crane_" + c) == (c == want.Crane))
                     && Up("deck") == want.Deck && new[] { "fins", "fins_flat", "fins_steep", "fins_long", "fins_swept", "fins_arc", "fins_h" }.All(t => Up(t) == (t == want.Tail)),

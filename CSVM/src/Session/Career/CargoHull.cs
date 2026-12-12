@@ -281,7 +281,7 @@ internal static class CargoHull
             var canvas = hull.FindChild(part, recursive: false, owned: false);
             if (canvas?.FindChild("body", recursive: false, owned: false) is { } body)
                 canvas = body;
-            foreach (var mesh in canvas?.FindChildren("*", nameof(MeshInstance3D), false, false).OfType<MeshInstance3D>().Append(canvas as MeshInstance3D).OfType<MeshInstance3D>() ?? Enumerable.Empty<MeshInstance3D>())
+            foreach (var mesh in canvas?.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Append(canvas as MeshInstance3D).OfType<MeshInstance3D>() ?? Enumerable.Empty<MeshInstance3D>())
                 mesh.MaterialOverlay = _weave;
         }
     }

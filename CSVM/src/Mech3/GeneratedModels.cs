@@ -1156,7 +1156,7 @@ public sealed partial class GeneratedModels : Node
         }
 
         /// <summary>Appends <paramref name="model"/> as a root named <paramref name="name"/>, its children the file's
-        /// nodes under their own names, so a record can name them. A drawn part's hull is its solid child:
+        /// nodes under their own names, so a record can name them. A part with a hull is a group of its mesh, named <c>skin</c>, and the hull:
         /// <c>col_&lt;part&gt;</c>, a <c>col_&lt;part&gt;0..n</c> run, or <paramref name="hullOf"/>'s. The other
         /// <c>collision</c> hulls stand on the root, and each mark is an empty node. A part <paramref name="shown"/>
         /// refuses is built switched off; one it answers null for is not built. A node <paramref name="parentOf"/>
@@ -1180,13 +1180,18 @@ public sealed partial class GeneratedModels : Node
 
             foreach (string part in parts.Keys.Where(k => !k.StartsWith("col", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal))
             {
-                if (shown(part) is not { } on || Node(parents.Contains(part) ? "body" : part, model, parts, part, false, false) is not { } drawn)
+                if (shown(part) is not { } on)
                     continue;
-                foreach (string hull in new[] { "col_" + part, hullOf(part) }.OfType<string>())
-                {
-                    if (taken.Add(hull) && Node("pm_collision", model, parts, hull, false, true) is { } solid)
-                        _gamez.Nodes[drawn].Children.Add(solid);
-                }
+                var solids = new[] { "col_" + part, hullOf(part) }.OfType<string>().Where(taken.Add)
+                    .Select(hull => Node("pm_collision_" + hull, model, parts, hull, false, true)).Where(solid => solid != null).ToArray();
+                string named = parents.Contains(part) ? "body" : part;
+                if (Node(solids.Length > 0 ? "skin" : named, model, parts, part, false, false) is not { } drawn)
+                    continue;
+
+                // A drawn mesh is not solid, and neither is anything under it, so its hulls stand beside it in a group.
+                // Each hull's name is its own: Godot renames a second sibling of one name, and HideHulls reads the name.
+                if (solids.Length > 0)
+                    drawn = Group(named, true, solids.Prepend(drawn).ToArray());
                 int top = parents.Contains(part) ? Group(part, true, drawn) : drawn;
                 _gamez.Nodes[top].Active = on;
                 byName[part] = top;
@@ -1195,7 +1200,7 @@ public sealed partial class GeneratedModels : Node
             foreach (var (part, index) in byName.OrderBy(kv => kv.Key, StringComparer.Ordinal))
                 Place(part, index);
             foreach (string hull in parts.Keys.Where(k => k.StartsWith("collision", StringComparison.Ordinal) && !taken.Contains(k)))
-                children.Add(Node("pm_collision", model, parts, hull, false, true));
+                children.Add(Node("pm_collision_" + hull, model, parts, hull, false, true));
             foreach (var (mark, at) in Marks[FileOf(model)])
             {
                 int node = Group(mark, true);
