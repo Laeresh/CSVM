@@ -72,7 +72,7 @@ One JSON object, UTF-8, `format: 1`. Keys are spelt with case as below.
 | `format` | Required, the whole number 1. |
 | `name` | Required. 1 to 80 characters, not blank, no control character. |
 | `world` | Required, an object: [`world`](#world). |
-| `job` | Required. One of `Patrol`, `Strike`, `GroundDefence`, `Defence`, `ClientDefence`, `Escort`, `ZeppelinAssault`, `CargoRaid`, `Bounty`, `Duel`, `Recon`, `Smuggling`, `Exhibition` (the career's jobs less the air race and the rescue). |
+| `job` | Required. One of `Patrol`, `Strike`, `GroundDefence`, `Defence`, `ClientDefence`, `Escort`, `ZeppelinAssault`, `CargoRaid`, `Bounty`, `Duel`, `Recon`, `Smuggling`, `Exhibition` (the career's jobs less the air race and the rescue). `Exhibition` is refused on a map with no danger zones: `C1C`, `C2B` and every biome. |
 | `briefing` | At most 4000 characters; line breaks and tabs allowed, no other control character. Absent, empty. The career's briefing gives the `name`, then each non-blank line of it, after its first line. |
 | `placement` | `here` (the markers place the sortie) or `generated` (the career's generator places it). Absent, `here`. |
 | `gang` | An object: [`gang`](#gang). Absent, every seat open and no wingman seat. |

@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
@@ -107,6 +108,7 @@ internal static class NetCoopCareerSuites
             SameSortie(ctx, host, guest, hostEnd, guestEnd);
             GuestSeat(ctx, seated, host, guest, hostEnd, guestEnd);
             PausedOnTheChart(ctx, hostEnd, guestEnd, ends, doors);
+            ZonesFollowed(ctx, host, guest, ends, doors);
             GuestFights(ctx, seated, host, guest, hostEnd, guestEnd, ends, doors);
         });
 
@@ -1019,6 +1021,17 @@ internal static class NetCoopCareerSuites
             : Array.Empty<int>();
         ctx.Check(worn.Length == 4 && worn.SequenceEqual(seat.ZoneDamage) && worn.Sum() > 0,
             $"the guest's plane carries the wingman plane's wear ([{string.Join(",", worn)}] of [{string.Join(",", seat.ZoneDamage)}])");
+    }
+
+    // An exhibition's danger zones flown reach the guest by the host's word, whichever they are. The patrol borrows a show for it.
+    private static void ZonesFollowed(TestContext ctx, CareerDirector host, CareerDirector guest, Ends[] ends, NetPlayFeature[] doors)
+    {
+        ExhibitionShow Show() => new(StuntMission.Load(ctx.ChapterGamez(Hawaii)!, ctx.MissionZrdr(Hawaii, CareerDirector.HostMission), ctx.Data.Messages)!);
+        (host.Site.Show, guest.Site.Show) = (Show(), Show());
+        host.Site.FollowShow(0b1010);
+        Fly(SettleSteps, ends, doors);
+        ctx.Check(guest.Site.Show!.Flown == 0b1010 && guest.Ending == null, $"the guest holds the host's zones flown, the second and the fourth ({guest.Site.Show.Flown:x})");
+        (host.Site.Show, guest.Site.Show) = (null, null);
     }
 
     // Each end's pause charts its own plane and the other human's, and follows both, as neither pause stops the world.

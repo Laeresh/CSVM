@@ -138,6 +138,9 @@ public enum ObjectiveKind
     /// <summary>A train attack's primary: the locomotive of <see cref="MissionSpec.Train"/> destroyed before the train reaches the end
     /// of its run.</summary>
     StopTrain,
+
+    /// <summary>Fly through both gates of every danger zone of the world, in any order, an exhibition's primary (<see cref="ExhibitionShow"/>).</summary>
+    FlyZones,
 }
 
 /// <summary>Pilot skill of an enemy flight, lowest first. The AI's parameters map from it on the

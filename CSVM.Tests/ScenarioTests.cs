@@ -276,6 +276,23 @@ public class ScenarioTests
         Assert.Equal(8 + BiomeProfile.Known.Count, Scenario.Maps.Count);
     }
 
+    [Fact]
+    public void AnExhibition_IsRefusedOnAMapWithNoDangerZones()
+    {
+        foreach (string map in Scenario.Maps)
+        {
+            bool zones = CSVM.UI.Menu.MenuChapters.DangerZonesFor(map);
+            var read = Scenario.Read((UniqueContracts.ScenarioOf(InstantAction.Presets[1]) with { Map = map, Seed = BiomeProfile.Known.Contains(map) ? 1 : null }).Write());
+            Assert.Equal(zones, read.Scenario != null);
+            Assert.Equal(zones, Scenario.CanHost(map, JobType.Exhibition));
+            Assert.True(Scenario.CanHost(map, JobType.Patrol));
+            if (!zones)
+            {
+                Assert.Equal(new[] { $"job: {map} has no danger zones for an exhibition" }, read.Reasons);
+            }
+        }
+    }
+
     private static JsonObject Json() => JsonNode.Parse(Full.Write())!.AsObject();
 
     private static JsonObject Flight(JsonObject o, int i = 0) => o["enemies"]!["flights"]![i]!.AsObject();
