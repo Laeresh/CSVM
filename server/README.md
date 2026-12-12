@@ -236,7 +236,7 @@ bounds.
 Each TURN credential lets its holder take up to coturn's `user-quota` (4) relay ports until it
 expires. At the defaults one address can pin about 500 ports (10 credentials an hour for 12 hours),
 half of the range's 1000. Raising `TurnMintsPerHour` or `TurnCredentialMinutes` raises that figure, so
-widen the range, its firewall rule and `total-quota` with them. `max-bps` (200 kB/s each way) caps one
+widen the range, its firewall rule and `total-quota` with them. `max-bps` (1 MB/s each way) caps one
 relayed session, not the server's total. Do not shorten `TurnCredentialMinutes` to save ports: the game
 is handed its credential once per join and coturn refuses a refresh past its expiry, so a shorter one
 ends long relayed matches.
