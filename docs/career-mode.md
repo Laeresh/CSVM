@@ -414,9 +414,9 @@ tabletop game's six pilot stats, 0 to 9, each setting the original AI's stat of 
 | Constitution | Const | The chance to bail out when downed |
 | QuickDraw | Draw | How oblique a shot the pilot takes, and so how many rounds and rockets it spends |
 | DeadEye | Eye | Aim error |
-| SteadyHand | Hand | How steadily the pilot flies a manoeuvre |
+| SteadyHand | Hand | The chance to hold its attack when hit rather than break off |
 | NaturalTouch | Touch | Which manoeuvres the pilot can fly |
-| SixthSense | Sense | Sensing an attacker |
+| SixthSense | Sense | The chance to follow a target that evades rather than be stunned, and slightly stronger control inputs |
 
 The original AI's other three stats are hidden: DareDevil (how readily it breaks into a manoeuvre),
 StunRecovery (recovering from a hit) and Talker (how often it speaks, and how quickly it answers an
