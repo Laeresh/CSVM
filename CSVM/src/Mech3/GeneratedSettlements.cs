@@ -320,7 +320,18 @@ public static class GeneratedSettlements
 
     /// <summary>One settlement: its kind, its middle and the ground it claims (a barn's covers its approach). Its front is
     /// the way a farm's house or a barn's passage faces. A farm's lane is the quad side it lays.</summary>
-    public readonly record struct Settlement(string Kind, Vector2 Centre, Rect2 Area, Vector2 Front, (int Qx, int Qz, int Dx, int Dz) Lane = default);
+    public readonly record struct Settlement(string Kind, Vector2 Centre, Rect2 Area, Vector2 Front, (int Qx, int Qz, int Dx, int Dz) Lane = default)
+        : TakenGround.IPlace
+    {
+        /// <inheritdoc/>
+        public Rect2 Bounds => Area;
+
+        /// <inheritdoc/>
+        public bool IsTown => Kind == Town;
+
+        /// <inheritdoc/>
+        public float Distance(Vector2 p) => p.DistanceTo(p.Clamp(Area.Position, Area.End));
+    }
 
     // A layout frame on the grid: an origin on a quad corner, u along a grid axis and v across it, in metres.
     private readonly record struct Frame(Vector2 O, (int X, int Z) U, (int X, int Z) V)

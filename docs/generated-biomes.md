@@ -173,6 +173,12 @@ kept below the zenith.
   names none (`{}`). An unknown name, a share not above 0 and a group that lays its feature from no kit are refused at
   load. A new kit goes in `GeneratedKits`, and each model it lays states its footprint in `GeneratedModels.Specs`
   (`Foot`). Naming a second kit adds a draw, which moves every world of that biome.
+- Features keep off each other through one record, `Grid.Taken` (`TakenGround`), never by one placer naming another. A
+  new placer asks it before it takes ground: `g.Taken.Near(p, metres)` with a clearance of its own for the towns,
+  farmsteads and barns, and `g.Taken.OnPlot(p, metres)` for the plots of camps, farms and lanes where it runs after
+  those. When its pass is done, the `Grid` constructor enters what it laid: buildings as a place (`Places`), ground that
+  holds its own clearance as plots (`Kept`), and ways a lane may cross (`Crossed`). A placer keeps its own features apart
+  itself and enters nothing it gave up. Pads, pins, rivers, the rail and yard quads keep their own records, which it asks too.
 - Coal towns stand at the rail's sidings (`GeneratedCoalTowns`, the profile's `coal_towns` group, all 0 outside
   appalachia), in world space on their own seeded stream after the settlements: the mine's tipple over the siding,
   its works up toward the ridge, the depot by the track and rows of company houses along the contour. Their spoil
