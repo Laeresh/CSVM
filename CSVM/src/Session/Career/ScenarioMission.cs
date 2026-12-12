@@ -20,7 +20,7 @@ public static class ScenarioMission
     /// markers move the start and the area, and <see cref="Arrive"/> then lays its waves on their legs and entries. Its enemy flights, if any, replace the
     /// generated enemies but an ace's, that too when a flight marked ace leads with its own (<see cref="MissionSpec.Ace"/>). Wave 1 rings the centre (or
     /// the enemy hull), each later wave a reserve stage joining on its <see cref="Scenario.Waves"/> trigger, else the scenario's. A patrol's every wave is a primary after its
-    /// waypoints, an exhibition's first; every other job keeps its generated objectives. Its zeppelins and allies take the career's hulls and support flight
+    /// waypoints, an exhibition's the danger zones alone; every other job keeps its generated objectives. Its zeppelins and allies take the career's hulls and support flight
     /// (<see cref="Hulls"/>, <see cref="Allied"/>); a generated scenario with no flight, a preset's duel, is <paramref name="spec"/> itself.</summary>
     public static MissionSpec Fly(MissionSpec spec, Scenario scenario, CareerTunes tunes, SiteCatalogue? catalogue = null)
     {
@@ -62,7 +62,8 @@ public static class ScenarioMission
         var waves = scenario.Job switch
         {
             JobType.Patrol when reserve => new[] { new MissionObjective(ObjectiveKind.DestroyWave, true), new MissionObjective(ObjectiveKind.DestroyWave, true, EnemyWave.Reserve) },
-            JobType.Patrol or JobType.Exhibition => new[] { new MissionObjective(ObjectiveKind.DestroyWave, true) },
+            JobType.Patrol => new[] { new MissionObjective(ObjectiveKind.DestroyWave, true) },
+            JobType.Exhibition => new[] { new MissionObjective(ObjectiveKind.FlyZones, true) },
             _ => null,
         };
         var flown = spec with

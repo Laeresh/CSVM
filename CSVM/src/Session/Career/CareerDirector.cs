@@ -142,6 +142,9 @@ public sealed class CareerDirector
     // The objective markers as the host last sent them, or as a guest last took them.
     private int _marks;
 
+    // An exhibition's danger zones flown, as last sent to the guests.
+    private int _zonesSent;
+
     // G62: each guest's plane held out of play while the captain hangs on the trapeze, with its wingman seat.
     private List<(FlightController Plane, int Wing)> _waiting = new();
 
@@ -751,13 +754,14 @@ public sealed class CareerDirector
     /// objective (<see cref="MissionGenerator.WithCrate"/>), so no other objective's index moves.</summary>
     internal void DropCrate() => Mission = Mission with { Objectives = Mission.Objectives.Where(o => o.Kind != ObjectiveKind.HookCrate).ToList() };
 
-    /// <summary>An exhibition flies <paramref name="zones"/>, the world's danger zones as the launch placed them, in order
+    /// <summary>An exhibition flies <paramref name="zones"/>, the world's danger zones as the launch read them, in any order
     /// (<see cref="UniqueContracts.WithZones"/>). Called before the actors are built; every other sortie is left as it is.</summary>
-    internal void FlyZones(IReadOnlyList<Vector3> zones)
+    internal void FlyZones(StuntMission zones)
     {
-        Mission = UniqueContracts.WithZones(Mission, zones);
+        Mission = UniqueContracts.WithZones(Mission, zones.Zones.Select(z => z.Position).ToList());
         if (Mission.Job == JobType.Exhibition)
         {
+            Site.Show = new ExhibitionShow(zones);
             Log.Info("core", $"career: the exhibition flies {Mission.Waypoints.Count} danger zone(s)");
         }
     }
@@ -888,6 +892,7 @@ public sealed class CareerDirector
         if (!Replicated)
         {
             SendMarks();
+            SendZones();
             // Ahead of the ending's return, so a plane mid-roll at the ending still flies off its strip.
             Opposition.StepTakeOffs(dt);
         }
@@ -1142,6 +1147,9 @@ public sealed class CareerDirector
             case NetWorldEvent.CareerMarks when Replicated:
                 FollowMarks(word.Subject, word.Argument, word.Value);
                 break;
+            case NetWorldEvent.CareerZones when Replicated && Ending == null:
+                Site.FollowShow(word.Argument);
+                break;
             case NetWorldEvent.CareerFilm:
                 FollowFilm(word.Subject, word.Argument);
                 break;
@@ -1295,7 +1303,7 @@ public sealed class CareerDirector
             WeatherFlown = Mission.WeatherMission != null,
             Alerts = Site.Alerts,
             Zones = Mission.Waypoints.Count,
-            ZonesFlown = Math.Min(Site.Reached, Mission.Waypoints.Count),
+            ZonesFlown = Site.Show?.Count ?? Math.Min(Site.Reached, Mission.Waypoints.Count),
             GasbagsLost = alive >= 0 ? GangHull!.Healthy.Count - alive : 0,
             HullLost = hullLost,
             Prizes = Site.Capture == null ? new() : new() { Site.Capture },
@@ -1668,6 +1676,18 @@ public sealed class CareerDirector
         var at = WayOut ?? Vector3.Zero;
         SendWord(new WorldEventMessage((ushort)NetWorldEvent.CareerMarks, (ushort)marks, BitConverter.SingleToInt32Bits(at.Y),
             ExitEdge is MapEdge.West or MapEdge.East ? at.Z : at.X));
+    }
+
+    // An exhibition's danger zones flown, to every guest whenever one more is.
+    private void SendZones()
+    {
+        if (Site.Show is not { } show || show.Flown == _zonesSent || SendWord == null)
+        {
+            return;
+        }
+
+        _zonesSent = show.Flown;
+        SendWord(new WorldEventMessage((ushort)NetWorldEvent.CareerZones, 0, _zonesSent, 0f));
     }
 
     // The host's markers on a guest, each with the host's line: the prize struck or boarded, the hook open, the way out.

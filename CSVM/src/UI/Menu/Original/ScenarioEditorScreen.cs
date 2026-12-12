@@ -1052,7 +1052,7 @@ public sealed partial class ScenarioEditorScreen : Control
         var world = Pick(maps.Select(m => $"{WorldName(m)} ({m})").ToList(), maps.ToList().IndexOf(_s.Map), i =>
         {
             _chartPick = null;
-            Set(_s with { Map = maps[i], Seed = IsBiome(maps[i]) ? _s.Seed ?? 1 : null }, true);
+            Set(_s with { Map = maps[i], Seed = IsBiome(maps[i]) ? _s.Seed ?? 1 : null, Job = Scenario.CanHost(maps[i], _s.Job) ? _s.Job : JobType.Patrol }, true);
         });
         world.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         var line = Row(Heading("World"), world);
@@ -1072,7 +1072,8 @@ public sealed partial class ScenarioEditorScreen : Control
         }
 
         _doc.AddChild(line);
-        var job = Pick(Scenario.Jobs.Select(CareerBriefing.Title).ToList(), Scenario.Jobs.ToList().IndexOf(_s.Job), i => Set(_s with { Job = Scenario.Jobs[i] }, true));
+        var jobs = Scenario.Jobs.Where(j => Scenario.CanHost(_s.Map, j)).ToList();
+        var job = Pick(jobs.Select(CareerBriefing.Title).ToList(), jobs.IndexOf(_s.Job), i => Set(_s with { Job = jobs[i] }, true));
         job.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _doc.AddChild(Row(Heading("Job"), job));
 

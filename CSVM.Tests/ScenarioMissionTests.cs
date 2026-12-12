@@ -474,6 +474,7 @@ public class ScenarioMissionTests
         {
             JobType.ZeppelinAssault => spec.Objectives,
             JobType.Patrol when reserve => new[] { new MissionObjective(ObjectiveKind.DestroyWave, true), new MissionObjective(ObjectiveKind.DestroyWave, true, EnemyWave.Reserve) },
+            JobType.Exhibition => new[] { new MissionObjective(ObjectiveKind.FlyZones, true) },
             _ => new[] { new MissionObjective(ObjectiveKind.DestroyWave, true) },
         };
         return spec with

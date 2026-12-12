@@ -3952,6 +3952,25 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void AnExhibitionsDangerZones_ArePinnedEach_WithNoNumberOrRoute()
+    {
+        var map = new EscapeMap("c2map", new BriefingPoint(16, 19), new EscapeRect(211, 51, 784, 551), new EscapeRect(-4000, 4000, 4000, -4000));
+        var mission = Sortie(JobType.Exhibition) with
+        {
+            PlayerStart = new Godot.Vector3(-3000f, 0f, 2000f),
+            Waypoints = new[] { new Godot.Vector3(-1000f, 400f, -500f), new Godot.Vector3(2000f, 400f, -1500f), new Godot.Vector3(500f, 400f, 2500f) },
+            Objectives = new[] { new MissionObjective(ObjectiveKind.FlyZones, true) },
+        };
+        var layers = new BoardLayers();
+        Assert.Equal(3, CareerSortieBriefing.ComposePins(map, layers, mission).Count);
+
+        // The start's own mark is every stroke there is: no line leads to a zone or between two.
+        var bare = new BoardLayers();
+        CareerSortieBriefing.ComposePins(map, bare, mission with { Waypoints = Array.Empty<Godot.Vector3>() });
+        Assert.Equal(bare.Strokes.Count, layers.Strokes.Count);
+    }
+
+    [Fact]
     public void AWaypointPastTheChartsWindow_IsPinnedAtItsEdge()
     {
         var map = new EscapeMap("c2map", new BriefingPoint(16, 19), new EscapeRect(211, 51, 784, 551), new EscapeRect(-4000, 4000, 4000, -4000));
