@@ -167,8 +167,8 @@ public static class UniqueContracts
             : MissionGenerator.WithCameraPlane(MissionGenerator.WithCameraPlane(spec, tunes, 200f), tunes, -200f);
     }
 
-    /// <summary><paramref name="spec"/>, an exhibition, flying <paramref name="zones"/> in order: each a waypoint and a primary. The
-    /// danger zones stand in the world's mesh, so only the launch can place them. Every other job, or no zones, keeps its spec.</summary>
+    /// <summary><paramref name="spec"/>, an exhibition, flying <paramref name="zones"/> in any order: each a waypoint, all of them one primary. The
+    /// danger zones stand in the world's mesh, so the caller reads them there. Every other job, or no zones, keeps its spec.</summary>
     public static MissionSpec WithZones(MissionSpec spec, IReadOnlyList<Vector3> zones)
     {
         ArgumentNullException.ThrowIfNull(spec);
@@ -176,7 +176,7 @@ public static class UniqueContracts
         return spec.Job != JobType.Exhibition || zones.Count == 0 ? spec : spec with
         {
             Waypoints = zones.ToList(),
-            Objectives = Enumerable.Range(0, zones.Count).Select(k => new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: k)).ToList(),
+            Objectives = new[] { new MissionObjective(ObjectiveKind.FlyZones, true) },
         };
     }
 

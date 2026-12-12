@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.InstantAction;
@@ -76,6 +77,10 @@ internal sealed class Site
 
     // A waypoint patrol's next waypoint, one key whose marker moves on as each is reached.
     private const string WaypointSite = "career_waypoint";
+
+    // An exhibition's open danger zones are this plus their index, each its own marker.
+    private const string ZoneSite = "career_zone_";
+    private const string FlyThroughLabel = "MSG_OBJ_FLYTHROUGH";
 
     private readonly CareerDirector _director;
     private readonly SessionSpec _session;
@@ -170,6 +175,9 @@ internal sealed class Site
 
     /// <summary>How many of the mission's waypoints the gang has reached, in order; a guest's is its host's word.</summary>
     internal int Reached { get; private set; }
+
+    /// <summary>An exhibition's danger zones, null on every other sortie.</summary>
+    internal ExhibitionShow? Show { get; set; }
 
     /// <summary>How many alerts a smuggling run's gang has raised over its ceiling (<see cref="StepCeiling"/>); the host's alone.</summary>
     internal int Alerts { get; private set; }
@@ -377,10 +385,16 @@ internal sealed class Site
         // A win with no hookup ends at the map's edge, marked once it opens.
         keys.Add(CareerDirector.ExitSite);
         var route = _director.Mission.Waypoints;
-        if (route.Count > 0)
+        if (Show is { } show)
+        {
+            keys.AddRange(show.Zones.Select((_, k) => ZoneKey(k)));
+        }
+        else if (route.Count > 0)
         {
             keys.Add(WaypointSite);
         }
+
+        var zoneOf = (Show?.Zones ?? Array.Empty<StuntZone>()).Select((_, k) => k).ToDictionary(ZoneKey, StringComparer.OrdinalIgnoreCase);
 
         // A recon's checkpoint is marked on its ground, so its range reads as the place; a smuggling run's at its ceiling.
         bool recon = Zoned;
@@ -394,7 +408,10 @@ internal sealed class Site
         bool engineGoal = PrizeEngines != 0;
         return new ObjectiveSites(messages, MissionTargets.Objectives(keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : key == prize ? _target : key == TrainSite ? Running()?.Cars[0].Root : null)
         {
-            Sides = key => key == TrainSite && Running() != null
+            Sides = key => zoneOf.TryGetValue(key, out int zone)
+                ? new SiteSide(AimAssist.PlayerTeam, ZoneName(Show!.Zones[zone]), messages.Get(FlyThroughLabel), "", TargetRef.CategoryOf(FlyThroughLabel), CategoryId.None,
+                    Shown: !Show.IsFlown(zone) && _director.Ending == null, At: Show.Zones[zone].Position)
+                : key == TrainSite && Running() != null
                 ? new SiteSide(_director.TrainDefence ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam, "Locomotive", "Defend", "Destroy", CategoryId.Other, CategoryId.Destroy, Shown: TrainRunning)
                 : dumps.TryGetValue(key, out var t)
                 ? new SiteSide(SiteTeam, MissionGenerator.TargetPrefabs.Contains(t.Prefab) ? "Supply Dump" : "Pirate Base", "Defend", "Destroy", CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
@@ -428,6 +445,7 @@ internal sealed class Site
         // B14: the hull still flying at the time, or nothing left to threaten it. A reserve not yet released is not down.
         ObjectiveKind.EscortHull => _elapsed() >= CareerTunes.Default.EscortSeconds || (_director.Opposition.Enemies.Count > 0 && _director.Opposition.Enemies.All(e => _down.Contains(e.Aircraft))),
         ObjectiveKind.ReachWaypoint => Reached > objective.Site,
+        ObjectiveKind.FlyZones => Show is { } show && show.Count == show.Zones.Count,
         ObjectiveKind.HookCrate => Crate?.Carried == true,
         ObjectiveKind.LeaveArea => Reached > _director.Mission.Waypoints.Count,
         ObjectiveKind.PickUp => _director.Pickup.Left,
@@ -572,12 +590,27 @@ internal sealed class Site
         Reached = reached;
     }
 
+    /// <summary>A co-op guest's danger zones flown, by its host's word.</summary>
+    internal void FollowShow(int flown)
+    {
+        if (Show != null)
+        {
+            PostZones(Show.Follow(flown));
+        }
+    }
+
     /// <summary>The next waypoint reached once a plane among <paramref name="gang"/> flies within <see cref="CareerTunes.WaypointRadius"/> of
     /// it on the ground plane, the earlier ones first. A recon's checkpoint takes <see cref="CareerTunes.CheckpointRadius"/> and its
     /// <see cref="Ceiling"/>, as a smuggling run's does. Past a recon's last, every human-piloted plane flying <see cref="CareerTunes.ReconLeave"/> clear of it
     /// counts one more, the leaving.</summary>
     internal void StepRoute(IEnumerable<FlightController> gang)
     {
+        if (Show != null)
+        {
+            PostZones(Show.Step(gang));
+            return;
+        }
+
         var route = _director.Mission.Waypoints;
         var tunes = CareerTunes.Default;
         bool zoned = Zoned;
@@ -650,7 +683,7 @@ internal sealed class Site
     /// <summary>The next waypoint selected for the first pane's plane once its target pool offers it, once for each waypoint.</summary>
     internal void MarkWaypoint(IReadOnlyList<PlayerRig> rigs)
     {
-        if (_waypointMarked != Reached && Reached < _director.Mission.Waypoints.Count && rigs.Count > 0 && rigs[0].Controller?.Targeting.Selection?.Select(WaypointSite) == true)
+        if (Show == null && _waypointMarked != Reached && Reached < _director.Mission.Waypoints.Count && rigs.Count > 0 && rigs[0].Controller?.Targeting.Selection?.Select(WaypointSite) == true)
         {
             _waypointMarked = Reached;
         }
@@ -810,6 +843,10 @@ internal sealed class Site
         }
     }
 
+    private static string ZoneKey(int zone) => FormattableString.Invariant($"{ZoneSite}{zone}");
+
+    private static string ZoneName(StuntZone zone) => zone.Description.Length > 0 ? zone.Description : "Danger Zone";
+
     // One target as a copy of its world model, in a holder of its own. Copies keep the model's name,
     // which the animation index reads, and never clash as siblings.
     private CareerTarget? PlaceCopy(PlacedTarget placed, int team, AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez, TurretEmplacementRuntime? guns)
@@ -939,6 +976,16 @@ internal sealed class Site
 
         Log.Info("core", $"career: {placed.Prefab} of generated '{model}' at ({placed.Position.X:0},{placed.Position.Y:0},{placed.Position.Z:0}) yaw {placed.YawDeg:0}, {built.Pool?.MaxHealth ?? 0f:0} HP, {adopted.Count} gun(s) adopted, {woke} woken on team {team}");
         return new CareerTarget(placed.Prefab, built.Copy, built.Pool, adopted, placed.Site);
+    }
+
+    // Each zone newly flown on every pane's HUD, with the count.
+    private void PostZones(IReadOnlyList<StuntZone> flown)
+    {
+        foreach (var zone in flown)
+        {
+            _post($"{ZoneName(zone).ToUpperInvariant()}: DANGER ZONES FLOWN {Show!.Count} OF {Show.Zones.Count}");
+            Log.Info("core", $"career: danger zone {zone.DzName} flown after {_elapsed():0.0} s, {Show.Count} of {Show.Zones.Count}");
+        }
     }
 
     // D31: a strike with a crate to hook stands it by its first site's first dump on clear, flat, dry ground

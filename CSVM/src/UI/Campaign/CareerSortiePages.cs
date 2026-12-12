@@ -243,6 +243,12 @@ public sealed class CareerSortieDraft
                 (map, chart) = OpenSea(mission) ? OpenSeaChart(mission!) : (mission != null ? MapFor(data.Zrdr, world, mission) : null, null);
             }
 
+            if (mission?.Job == JobType.Exhibition && data.LoadChapter(world, CareerDirector.HostMission).Gamez is { } gamez
+                && StuntMission.Load(gamez, data.LoadMissionZrdr(world, CareerDirector.HostMission), data.Messages) is { } show)
+            {
+                mission = UniqueContracts.WithZones(mission, show.Zones.Select(z => z.Position).ToList());
+            }
+
             var weapons = WeaponDefs.Load(data.Zrdr);
             cluster = id => weapons.Get(id)?.ClusterSize ?? 0;
             weapon = weapons.Get;
@@ -393,17 +399,23 @@ public sealed class CareerSortieDraft
             ObjectiveKind.StopTrain when mission.Train is { } run => new[] { (run.Start.X, run.Start.Z) },
             ObjectiveKind.ReachWaypoint when objective.Site >= 0 && objective.Site < mission.Waypoints.Count =>
                 new[] { (mission.Waypoints[objective.Site].X, mission.Waypoints[objective.Site].Z) },
+            ObjectiveKind.FlyZones => mission.Waypoints.Select(w => (w.X, w.Z)).ToList(),
             _ => Array.Empty<(float, float)>(),
         };
     }
 
     /// <summary>Where <paramref name="sites"/> are pinned in world X and Z, with how many each pin stands for. A pin stands on
     /// each of the mission's pads its sites stand on, and one at the middle of the rest. Off the pads, as on every chapter
-    /// world, that is one pin at the middle of them all.</summary>
+    /// world, that is one pin at the middle of them all. An exhibition's danger zones each keep their own.</summary>
     public static IReadOnlyList<(float X, float Z, int Count)> PinGroups(MissionSpec mission, IReadOnlyList<(float X, float Z)> sites)
     {
         ArgumentNullException.ThrowIfNull(mission);
         ArgumentNullException.ThrowIfNull(sites);
+        if (mission.Job == JobType.Exhibition)
+        {
+            return sites.Select(s => (s.X, s.Z, 1)).ToList();
+        }
+
         bool On(PadSite pad, (float X, float Z) s) => new Godot.Vector2(s.X - pad.Position.X, s.Z - pad.Position.Z).Length() <= pad.Radius;
         var groups = mission.Pads.Select(pad => (pad.Position.X, pad.Position.Z, Count: sites.Count(s => On(pad, s)))).Where(g => g.Count > 0).ToList();
         var rest = sites.Where(s => !mission.Pads.Any(pad => On(pad, s))).ToList();

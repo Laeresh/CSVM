@@ -419,6 +419,10 @@ public enum NetWorldEvent : ushort
     /// <summary>A host zeppelin's broadside cannon started its deploy or retract. The subject is the zeppelin's
     /// placement index and the argument the cannon's index in its broadside. The value is 1 for a deploy, 0 for a retract.</summary>
     ZeppelinCannon = 14,
+
+    /// <summary>A co-op exhibition's danger zones flown on the host, sent when one more is. The argument is a bit each, by the
+    /// zone's place in the mission's <c>dzones</c> list.</summary>
+    CareerZones = 15,
 }
 
 /// <summary>Why a pilot died, the original's own cause word
