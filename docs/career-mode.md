@@ -1401,11 +1401,11 @@ says so.
 
 | # | Question | Decision |
 |---|---|---|
-| 1 | Do the flight orders belong in phase 2 | **Yes, all four**, since Teamwork and Hothead mean nothing without them |
+| 1 | Do the flight orders belong in phase 2 | **Yes, all four**, since Talker and Hothead need orders to act on |
 | 2 | Pilot growth | **Experience, and the traits Gunslinger, Careful and Hothead**; Greedy, Loyal and Ace of another gang wait for phase 5 |
 | 3 | Ground crew roles | **Mechanic, Quartermaster, Surgeon**; gunner and navigator in phase 3, radio operator in phase 4 |
 | 4 | Pilot skills to the AI | Pilots are rated on the six tabletop stats, each setting the AI stat of its name; DareDevil, StunRecovery and Talker are rolled once per pilot, saved and hidden (see [Pilots](#pilots)) |
-| 5 | Nerve's "runs home damaged" | **Original stats only**; a damaged wingman fights on, withdrawal comes with the relaunch in phase 3 |
+| 5 | Whether a damaged wingman runs home | **Original stats only**; a damaged wingman fights on, withdrawal comes with the relaunch in phase 3 |
 | 6 | What decides "bailed" | **The voice dispatcher's Constitution roll** becomes the bail-out fact, carried on the down event into the result, so the cry matches the injury roll; capture waits for phase 4 |
 | 7 | The captain's injury | **Rolls, never dies**: killed becomes badly hurt; while out, the calendar skips to recovery with wages, debt payments and interest charged |
 | 8 | Hiring | **A weekly pool rolled from the seed**: pilots and the three roles, a fixed asking wage by skill and role (pilots $150 to $900, crew $100 to $400 a week), no signing fee, free firing; the wage bill is the sum of wages |
@@ -1422,7 +1422,7 @@ says so.
 | 19 | How many picks | **Set by the contract's skulls** (a tune); a pick goes into the hold or sells at once at 40 %, on a salvage page after the debrief |
 | 20 | A picked airframe | **Bare, in the enemy's paint, zones whole**; its engine and guns are separate picks |
 | 21 | Order controls | **Four bindable actions**; on a pad, held Y plus a d-pad direction (Y is respawn, used only when crashed), on the keyboard four free keys; each order shows as a HUD message |
-| 22 | How Teamwork weights an order | **Always obeyed, after a delay**; a Hothead ignores Cover. The hidden Talker sets the delay and how tight a Cover escort holds |
+| 22 | How a pilot's stats weight an order | **Always obeyed, after a delay**; a Hothead ignores Cover. The hidden Talker sets the delay and how tight a Cover escort holds |
 | 23 | The frame-budget proof | **No perf item**: a headless suite flies the seeded worst case once; the user's multiplayer sessions with 15 bots and zeppelins are the budget evidence; the roadmap's frame-budget line is struck |
 | 24 | Version 1 saves | **Migrated**: the starting crew from the seed, an empty parts hold, each plane's paint kept; a unit test pins the upgrade |
 | 25 | A gang without a role | **Phase 1's tunes apply** (repair cost and days, catalogue prices, a base recovery time); a hired member improves on them by skill; the starting gang has a mechanic |
