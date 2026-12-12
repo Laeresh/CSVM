@@ -21,7 +21,7 @@ public readonly record struct HdSound(byte[] Bytes, HdSoundFormat Format, string
 
 /// <summary>
 /// Replacement sounds read through a <see cref="PackIndex"/> from the sound pack folder
-/// (<c>sounds.hd</c>, <c>--hd-sounds=</c>, default <c>HDSounds</c>). A <c>.wav</c> or <c>.ogg</c>
+/// (<c>sounds.hd</c>, <c>--hd-sounds=</c>, default <c>Mods/HDSounds</c>). A <c>.wav</c> or <c>.ogg</c>
 /// replaces the original WAV of its file name, matched without case, extension or folder, so
 /// <c>Explosion_1.ogg</c> replaces <c>explosion_1.wav</c>. A pack's top-level
 /// <c>enhanced_sound.json</c> overrides the shipped Enhanced Sound values, the last pack's
@@ -33,7 +33,7 @@ public sealed class HdSounds : IDisposable
     public const string OverrideName = "enhanced_sound.json";
 
     /// <summary>The folder a launch with nothing configured reads.</summary>
-    public const string DefaultFolder = "HDSounds";
+    public const string DefaultFolder = "Mods/HDSounds";
 
     /// <summary>The <c>config.json</c> key naming the folder.</summary>
     public const string ConfigKey = "sounds.hd";

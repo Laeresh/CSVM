@@ -271,7 +271,7 @@ public sealed class ModPlanes
     public const string ModelFile = "plane.glb";
 
     /// <summary>The mods folder under the data root, the one <c>--mods=</c> replaces.</summary>
-    public const string DefaultFolder = "Mods";
+    public const string DefaultFolder = ModFolders.Root;
 
     private const string TurretsKey = "turrets";
 

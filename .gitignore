@@ -121,3 +121,6 @@ analysis/capture-rigs/*-log.txt
 
 # The user's loose working files (reference images and the like), never committed
 /tmp/
+
+# A probe path split at its drive colon (--screenshot=Z:\...) writes the capture here: game art.
+/CSVM/Z

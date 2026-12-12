@@ -19,7 +19,7 @@ namespace CSVM.Extraction;
 public sealed class Subtitles
 {
     /// <summary>The folder a launch with nothing configured reads.</summary>
-    public const string DefaultFolder = "Subtitles";
+    public const string DefaultFolder = "Mods/Subtitles";
 
     /// <summary>The <c>config.json</c> key naming the folder.</summary>
     public const string ConfigKey = "subtitles";
@@ -43,15 +43,14 @@ public sealed class Subtitles
     public static Subtitles Open(string dataRoot, string folder)
     {
         var clips = new Dictionary<string, Segment[]>(StringComparer.Ordinal);
-        string dir = Path.Combine(dataRoot, folder);
-        if (!Directory.Exists(dir))
+        var dirs = ModFolders.Existing(dataRoot, folder);
+        if (dirs.Count == 0)
         {
             return new(clips);
         }
 
-        var sources = new List<string>(Directory.GetFiles(dir, "*.json"));
-        sources.AddRange(Directory.GetFiles(dir, "*.zip"));
-        sources.Sort(StringComparer.OrdinalIgnoreCase);
+        var sources = dirs.SelectMany(dir => Directory.GetFiles(dir, "*.json").Concat(Directory.GetFiles(dir, "*.zip"))
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase));
         foreach (var source in sources)
         {
             if (!source.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
@@ -80,7 +79,7 @@ public sealed class Subtitles
             }
         }
 
-        Log.Info("sound", $"subtitles: {clips.Count} clips from {dir}");
+        Log.Info("sound", $"subtitles: {clips.Count} clips from {string.Join(" and ", dirs)}");
         return new(clips);
     }
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Faction liveries</title>
 <!-- #489: each career faction's paint in CSVM/data/career_factions.json. Open the repo (or a worktree) root;
-     the art comes from that tree's .scratch/dump/ui (the --dump probe), the pictures from its Decals folder. -->
+     the art comes from that tree's .scratch/dump/ui (the --dump probe), the pictures from its Mods/Decals folder and the older Decals. -->
 <style>
   :root { color-scheme: dark; --bg: #16181c; --panel: #1f2228; --line: #343843; --text: #e4e6ea; --dim: #9097a3; --accent: #d9a441; }
   * { box-sizing: border-box; }
@@ -105,10 +105,12 @@ async function loadArt() {
 
 async function loadPictures() {
   S.pictures.clear();
-  let dir;
-  try { dir = await S.root.getDirectoryHandle("Decals"); } catch { return; }
-  for await (const [name, handle] of dir.entries()) {
-    if (/\.(png|jpe?g)$/i.test(name)) S.pictures.set(name.replace(/\.[^.]+$/, ""), URL.createObjectURL(await handle.getFile()));
+  for (const path of [["Decals"], ["Mods", "Decals"]]) {
+    let dir;
+    try { dir = await dirAt(path); } catch { continue; }
+    for await (const [name, handle] of dir.entries()) {
+      if (/\.(png|jpe?g)$/i.test(name)) S.pictures.set(name.replace(/\.[^.]+$/, ""), URL.createObjectURL(await handle.getFile()));
+    }
   }
 }
 

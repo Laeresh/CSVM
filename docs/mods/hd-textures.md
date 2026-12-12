@@ -7,11 +7,11 @@ mementos.
 
 ## A pack
 
-- Packs live in `HD` under the data root (`textures.hd` in `config.json`, `--hd=<folder>` for one
+- Packs live in `Mods/HD` under the data root; the older `HD` is read before it (`textures.hd` in `config.json`, `--hd=<folder>` for one
   launch). A `--det` run reads none unless `--hd=` names one.
 - A pack is a subfolder or a `.zip` in that folder. Its own top folder is dropped, so
-  `HD/my-decals/21ace_star.png` and a zip entry `my-decals/21ace_star.png` both key `21ace_star`.
-  A file lying directly in `HD` is not a pack and is not read; a zip needs one top folder.
+  `Mods/HD/my-decals/21ace_star.png` and a zip entry `my-decals/21ace_star.png` both key `21ace_star`.
+  A file lying directly in `Mods/HD` is not a pack and is not read; a zip needs one top folder.
 - Packs load in name order and a later one wins a name it shares, so a small pack named after a
   large one (`zz-my-decals` beside `CS-HD-Pack.zip`) overrides it.
 - Names match without case. PNG and JPG are read. Texels with alpha 0 are blackened on load, so a

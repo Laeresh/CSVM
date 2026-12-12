@@ -573,12 +573,12 @@ public partial class Launcher : Node3D
         SubtitlesSetting.ApplySaved(_spec.Det);
         // Before any texture loads. A deterministic run reads no pack, so no golden depends on what
         // one machine dropped in; --hd= survives it, for a probe.
-        if ((_spec.Host.Hd ?? (_spec.Det ? null : Config.GetString("textures.hd", "HD"))) is { } hdFolder)
+        if ((_spec.Host.Hd ?? (_spec.Det ? null : Config.GetString("textures.hd", "Mods/HD"))) is { } hdFolder)
         {
             HdTextures.Current = HdTextures.Open(dataRoot, hdFolder);
         }
         // The model packs follow the same rule, and --no-hd-models beats every folder name.
-        if (!_spec.Host.NoHdModels && (_spec.Host.HdModels ?? (_spec.Det ? null : Config.GetString("models.hd", "HDModels"))) is { } modelFolder)
+        if (!_spec.Host.NoHdModels && (_spec.Host.HdModels ?? (_spec.Det ? null : Config.GetString("models.hd", "Mods/HDModels"))) is { } modelFolder)
         {
             HdModels.Current = HdModels.Open(dataRoot, modelFolder);
         }
