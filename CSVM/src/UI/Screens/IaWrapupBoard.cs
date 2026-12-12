@@ -2,6 +2,7 @@ using CSVM.Display;
 using CSVM.Flight.Modes;
 using CSVM.Session.InstantAction;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.UI.Screens;
@@ -20,15 +21,6 @@ namespace CSVM.UI.Screens;
 /// </summary>
 public sealed partial class IaWrapupBoard : ResultsBoard, IIaWrapupBoard
 {
-    // The shipped row titles, langui ids 1134-1137 (docs/formats/instant-action.md "The wrap-up
-    // screen"), literal text, not read off ui_strings.json at runtime. That table comes from the
-    // UI archive, not one of the five archives a session build opens (Mech3/SessionArchives.cs).
-    // Six lines are stable enough not to earn a reader of their own here.
-    private const string TimeTitle = "Time to Complete Mission";
-    private const string DestroyedTitle = "Enemies Shot Down";
-    private const string ZonesTitle = "Danger Zones Completed";
-    private const string ShotsTitle = "Shot %";
-
     // The board's own sizes, chrome type scale rungs at the boards' 720p reference, scaled by
     // window height. They are VersusBoard's, so the two shared boards read as one screen.
     private static readonly float TitleFont = ChromeType.InReference(ChromeSize.Heading, ReferenceHeight);
@@ -43,6 +35,17 @@ public sealed partial class IaWrapupBoard : ResultsBoard, IIaWrapupBoard
     // A mission that has ended stays ended: no live flag ever clears, so the shell never retires
     // this board, only OnRestartChosen below does.
     protected override bool StillEnded => true;
+
+    private static string ShotsTitle => Lines.Text("wrapup.shots");
+
+    private static string ZonesTitle => Lines.Text("wrapup.zones");
+
+    private static string DestroyedTitle => Lines.Text("wrapup.downed");
+
+    // The shipped row titles, langui ids 1134-1137 (docs/formats/instant-action.md "The wrap-up
+    // screen"), from the remake's own text tables. The install's string table comes from the UI
+    // archive, not one of the five archives a session build opens (Mech3/SessionArchives.cs).
+    private static string TimeTitle => Lines.Text("wrapup.time");
 
     /// <summary>Builds the (hidden) board. Add it to a <c>CanvasLayer</c> above the splitscreen
     /// panes; the caller calls <see cref="Present"/> once, from the mission runtime's
@@ -102,7 +105,7 @@ public sealed partial class IaWrapupBoard : ResultsBoard, IIaWrapupBoard
 
         // The shipped screen has no outcome text; the original never lost a mission with lives
         // to run out. This stands in as the headline, in VersusBoard's shape.
-        string title = won ? "MISSION COMPLETE" : "MISSION FAILED";
+        string title = won ? Lines.Text("board.won") : Lines.Text("board.lost");
         var titleColor = won ? WonColor : LostColor;
         body.AddChild(Centered(Label(title, (int)(TitleFont * s), titleColor)));
         body.AddChild(Centered(Label(_context, (int)(ContextFont * s), ContextColor)));

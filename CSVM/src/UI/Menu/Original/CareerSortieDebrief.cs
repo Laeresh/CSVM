@@ -6,6 +6,7 @@ using CSVM.Display;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
 namespace CSVM.UI.Menu.Original;
@@ -50,10 +51,10 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     private static readonly BoardTint MetInk = new(34, 92, 46);
 
     // The debrief's rail: the report and the salvage, each a screen of its own, so every door into them lands here.
-    private static readonly (string Label, OriginalScreen Screen)[] Flow =
+    private static readonly (string Word, string Line, OriginalScreen Screen)[] Flow =
     {
-        ("DEBRIEF", OriginalScreen.CareerDebrief),
-        ("SALVAGE", OriginalScreen.CareerSalvage),
+        ("DEBRIEF", "career_sortie.debrief", OriginalScreen.CareerDebrief),
+        ("SALVAGE", "career_sortie.salvage", OriginalScreen.CareerSalvage),
     };
 
     private readonly CareerClipboard<DebriefSheet> _clip;
@@ -79,7 +80,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     protected override (BoardPicture Picture, EscapeRect World)? Map => Chart()?.Window(MapWindow.Width / MapWindow.Height);
 
     /// <summary>The report's plate and the salvage's.</summary>
-    protected override IReadOnlyList<(string Label, OriginalScreen Screen)> Rail => Flow;
+    protected override IReadOnlyList<(string Word, string Line, OriginalScreen Screen)> Rail => Flow;
 
     /// <summary>The flown sortie's chart's name.</summary>
     protected override string? Title => Chart()?.ChartName;
@@ -117,13 +118,13 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     public static IReadOnlyList<(string Text, string Value, bool Head)> Report(CareerDebriefWord word, int? guest)
     {
         ArgumentNullException.ThrowIfNull(word);
-        var lines = new List<(string, string, bool)> { ("OBJECTIVES", string.Empty, true) };
+        var lines = new List<(string, string, bool)> { (Lines.Text("career_sortie.objectives"), string.Empty, true) };
         lines.AddRange(word.Objectives.Select(l => (l, string.Empty, false)));
-        lines.Add(("THE FLIGHT", string.Empty, true));
+        lines.Add((Lines.Text("career_sortie.the_flight"), string.Empty, true));
         lines.AddRange(word.FlightFor(guest).Select(l => (l, string.Empty, false)));
-        lines.Add(("THE BILL", string.Empty, true));
+        lines.Add((Lines.Text("career_sortie.the_bill"), string.Empty, true));
         lines.AddRange(word.Bill.Select(r => (r.Title, r.Value, false)));
-        lines.Add(("RESULTS", string.Empty, true));
+        lines.Add((Lines.Text("career_sortie.results"), string.Empty, true));
         lines.AddRange(word.Results.Select(r => (r.Title, r.Value, false)));
         return lines;
     }
@@ -234,11 +235,11 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         int count = Router.FlyAgain ? 3 : 2, slot = 0;
         if (Router.FlyAgain)
         {
-            rows.Add(CareerClipboard<DebriefSheet>.Plaque(FlyAgainKey, "FLY AGAIN", slot++, count, true));
+            rows.Add(CareerClipboard<DebriefSheet>.Plaque(FlyAgainKey, Lines.Text("career_sortie.fly_again"), slot++, count, true));
         }
 
-        rows.Add(CareerClipboard<DebriefSheet>.Plaque(QueueAllKey, "QUEUE ALL", slot++, count, queue));
-        rows.Add(CareerClipboard<DebriefSheet>.Plaque(ContinueKey, Guest ? "CO-OP" : PoolWaits ? "SALVAGE" : "TO THE CHART", slot, count, true));
+        rows.Add(CareerClipboard<DebriefSheet>.Plaque(QueueAllKey, Lines.Text("career.queue_all"), slot++, count, queue));
+        rows.Add(CareerClipboard<DebriefSheet>.Plaque(ContinueKey, PoolWaits ? Lines.Text("career_sortie.salvage") : Lines.Text("career_sortie.to_the_chart"), slot, count, true));
     }
 
     /// <summary>CONTINUE and QUEUE ALL as the debrief board's, FLY AGAIN leaving for the restart; TAKE, SELL and DONE on
@@ -346,7 +347,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
                     came.X + (RingRadius * (float)Math.Cos(a1)), came.Y + (RingRadius * (float)Math.Sin(a1)), Alarm.R, Alarm.G, Alarm.B));
             }
 
-            Write(layers, "AMBUSH", came.X + RingRadius + 3f, came.Y - 6f, 80f, DetailSize, bold: true, Alarm);
+            Write(layers, Lines.Text("career.ambush"), came.X + RingRadius + 3f, came.Y - 6f, 80f, DetailSize, bold: true, Alarm);
         }
 
         var pins = CareerSortieBriefing.ComposePins(window, layers, mission, Chrome.Motion);
@@ -369,7 +370,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
             card.Strokes.Add(new BoardStroke(x1, y1, x2, y2, ink.R, ink.G, ink.B) { Width = 1.5f });
         }
 
-        card.Lines.Add(new BoardLine(met ? "MET" : "MISSED", left, BoardLine.InkCentredTop(top, height, size), width, size, BoardInk.Row,
+        card.Lines.Add(new BoardLine(met ? Lines.Text("career_sortie.met") : Lines.Text("career_sortie.missed"), left, BoardLine.InkCentredTop(top, height, size), width, size, BoardInk.Row,
             Justify: BoardJustify.Center, Bold: true, Colour: ink));
         layers.AddPage(card, 0f);
     }
@@ -384,7 +385,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     // The report: its heading with the outcome, each line that shows with its value against the right, and the bar.
     private void ComposeReport(string outcome, IReadOnlyList<(string Text, string Value, bool Head)> report, BoardLayers layers)
     {
-        CareerClipboard<DebriefSheet>.Heading(layers, "AFTER-ACTION REPORT", outcome);
+        CareerClipboard<DebriefSheet>.Heading(layers, Lines.Text("career_sortie.after_action_report"), outcome);
         float x = CareerClipboard<DebriefSheet>.WritingX, width = CareerClipboard<DebriefSheet>.WritingWidth;
         foreach (int n in _report.Shown(report.Count, LinePitch))
         {
@@ -405,7 +406,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     {
         if (Guest)
         {
-            rows.Add(CareerClipboard<DebriefSheet>.Plaque(CareerSortieDebrief.SalvageDoneKey, "CO-OP", 0, 1, true));
+            rows.Add(CareerClipboard<DebriefSheet>.Plaque(CareerSortieDebrief.SalvageDoneKey, Lines.Text("career_sortie.to_the_chart"), 0, 1, true));
             return;
         }
 
@@ -416,14 +417,14 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
             {
                 string at = i.ToString(CultureInfo.InvariantCulture);
                 float y = _clip.List.Y(i, ItemPitch);
-                rows.Add(new OriginalRow(CareerSortieDebrief.SalvageTakePrefix + at, "TAKE", OriginalRowKind.ListRow, TakeX, y, TakeWidth, ItemPitch - 6f,
+                rows.Add(new OriginalRow(CareerSortieDebrief.SalvageTakePrefix + at, Lines.Text("career_sortie.take"), OriginalRowKind.ListRow, TakeX, y, TakeWidth, ItemPitch - 6f,
                     CareerSalvageContent.TakeRefusal(state, items[i]) == null, 0, null));
                 rows.Add(new OriginalRow(CareerSortieDebrief.SalvageSellPrefix + at, CareerSalvageContent.SellText(state, items[i]), OriginalRowKind.ListRow, SellX, y,
                     SellWidth, ItemPitch - 6f, true, 0, null));
             }
         }
 
-        rows.Add(CareerClipboard<DebriefSheet>.Plaque(CareerSortieDebrief.SalvageDoneKey, "DONE", 0, 1, true));
+        rows.Add(CareerClipboard<DebriefSheet>.Plaque(CareerSortieDebrief.SalvageDoneKey, Lines.Text("career_sortie.done"), 0, 1, true));
     }
 
     // The salvage sheet: its heading with the picks left, each item's name over why it cannot be taken, its two cells.
@@ -440,7 +441,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
             return;
         }
 
-        CareerClipboard<DebriefSheet>.Heading(layers, "SALVAGE", CareerSalvageContent.PicksLine(state));
+        CareerClipboard<DebriefSheet>.Heading(layers, Lines.Text("career_sortie.salvage"), CareerSalvageContent.PicksLine(state));
         float x = CareerClipboard<DebriefSheet>.WritingX;
         var items = state.Spoils.Salvage;
         _clip.List.ComposeBar(layers, items.Count, ItemPitch);
@@ -458,14 +459,14 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         foreach (var row in rows.Where(r => r.Kind == OriginalRowKind.ListRow))
         {
             bool sell = row.Key.StartsWith(CareerSortieDebrief.SalvageSellPrefix, StringComparison.Ordinal);
-            Write(layers, sell ? "SELL " + row.Label : row.Label, row.X + 4f, row.Y + 7f, row.Width - 8f, RowSize, bold: true, row.Enabled ? Ink : Faded);
+            Write(layers, sell ? Lines.Format("career.sell", row.Label) : row.Label, row.X + 4f, row.Y + 7f, row.Width - 8f, RowSize, bold: true, row.Enabled ? Ink : Faded);
         }
     }
 
     // A co-op guest's sheet: its host's pool, each item's name beside its sale price, read-only.
     private void ComposeGuestPool(BoardLayers layers, IReadOnlyList<(string Title, string Value)> pool)
     {
-        CareerClipboard<DebriefSheet>.Heading(layers, "SALVAGE", string.Empty);
+        CareerClipboard<DebriefSheet>.Heading(layers, Lines.Text("career_sortie.salvage"), string.Empty);
         float x = CareerClipboard<DebriefSheet>.WritingX, width = CareerClipboard<DebriefSheet>.WritingWidth;
         _clip.List.ComposeBar(layers, pool.Count, ItemPitch);
         foreach (int i in _clip.List.Shown(pool.Count, ItemPitch))

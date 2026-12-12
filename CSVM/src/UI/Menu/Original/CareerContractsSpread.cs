@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Display;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerContractsContent;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
@@ -89,11 +90,11 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
             rows.Add(TermRow(CareerContractsPage.MoreRowPrefix, t, "+", TermButton + 6f, y, terms.Points < state.Jobs.NegotiationPointsFor(bargain)));
         }
 
-        rows.Add(FootPlaque(CareerContractsPage.AcceptKey, "ACCEPT", 0, 3, Picked(state, pick) != null && AcceptRefusal(state) == null));
+        rows.Add(FootPlaque(CareerContractsPage.AcceptKey, Lines.Text("career_contracts.accept"), 0, 3, Picked(state, pick) != null && AcceptRefusal(state) == null));
         // A raid not yet taken flies as the skip row's FIGHT THE RAIDERS, live while the career runs.
         bool raid = state.Jobs.ActiveContract == null && Job(state) != null && !state.Finished;
-        rows.Add(FootPlaque(CareerContractsPage.FlyKey, "FLY", 1, 3, state.Jobs.CanFlyContract || raid));
-        rows.Add(FootPlaque(CareerContractsPage.AbandonKey, "ABANDON", 2, 3, state.Jobs.ActiveContract != null));
+        rows.Add(FootPlaque(CareerContractsPage.FlyKey, Lines.Text("career.fly"), 1, 3, state.Jobs.CanFlyContract || raid));
+        rows.Add(FootPlaque(CareerContractsPage.AbandonKey, Lines.Text("career_contracts.abandon"), 2, 3, state.Jobs.ActiveContract != null));
     }
 
     /// <inheritdoc/>
@@ -153,7 +154,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         var weather = Career.Weather;
         var offers = state.Voyage.Board.Offers;
         float left = TextX(right: false), right = TextX(right: true);
-        ComposeHeading(layers, "CONTRACT BOARD", right: false);
+        ComposeHeading(layers, Lines.Text("career_contracts.contract_board"), right: false);
         _offers.ComposeCount(layers, offers.Count, OfferPitch);
         _offers.ComposeBar(layers, offers.Count, OfferPitch);
         foreach (int i in _offers.Shown(offers.Count, OfferPitch))
@@ -163,7 +164,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
             Write(layers, BoardTerms(state, offers[i], weather), left, y + DetailPitch, TextWidth, DetailSize, bold: false, Faded);
         }
 
-        ComposeHeading(layers, "THE JOB", right: true);
+        ComposeHeading(layers, Lines.Text("career_contracts.the_job"), right: true);
         var (pick, terms) = _board.Bargain;
         var picked = Picked(state, pick);
         var job = Job(state) ?? picked;
@@ -297,7 +298,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
             CareerStandingSpread.Gauge(layers, standing, state.Tunes.StandingTierFloors, x, top + SideGaugeDrop);
             if (CareerStandingSpread.RivalOf(state, faction) is { } rival)
             {
-                Write(layers, "Rival gang. " + CareerReputationContent.Gang(state, rival, Career.AirframeLabel)[1], x, top + SideGangDrop,
+                Write(layers, Lines.Format("career_contracts.rival_gang", CareerReputationContent.Gang(state, rival, Career.AirframeLabel)[1]), x, top + SideGangDrop,
                     TextWidth, ChromeType.Size(ChromeSize.Note), bold: false, Faded);
             }
 

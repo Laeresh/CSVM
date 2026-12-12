@@ -344,7 +344,7 @@ public sealed class WebRtcTransport : INetTransport, INetLink, INetPeerAddress, 
                     remote.LeftAt = double.IsNaN(remote.LeftAt) ? _clock : remote.LeftAt;
                     break;
                 case MasterWire.Error or MasterWire.Closed when !_host && !_linked:
-                    Fail(message.Why ?? "the host's game is gone");
+                    Fail(message.Why ?? Lines.Text("net.game_gone"));
                     break;
             }
         }
@@ -363,7 +363,7 @@ public sealed class WebRtcTransport : INetTransport, INetLink, INetPeerAddress, 
         {
             if (!_linked)
             {
-                Fail(_socket.Fault.Length > 0 ? _socket.Fault : "the master server closed the join");
+                Fail(_socket.Fault.Length > 0 ? _socket.Fault : Lines.Text("net.master_closed_join"));
             }
 
             _socket.Dispose();
@@ -423,14 +423,14 @@ public sealed class WebRtcTransport : INetTransport, INetLink, INetPeerAddress, 
         var error = _peer.CreateClient(self);
         if (error != Error.Ok)
         {
-            Fail($"cannot open a WebRTC guest: {error}");
+            Fail(Lines.Format("net.webrtc_guest", error));
             return;
         }
 
         _local = self;
         if (Connect(1, ice) == null)
         {
-            Fail("cannot open a WebRTC connection to the host");
+            Fail(Lines.Text("net.webrtc_connect"));
         }
     }
 
@@ -497,7 +497,7 @@ public sealed class WebRtcTransport : INetTransport, INetLink, INetPeerAddress, 
         {
             if (!_linked && Fault.Length == 0 && _clock >= JoinTimeoutSeconds)
             {
-                Fail($"no link to the host in {JoinTimeoutSeconds:0} seconds");
+                Fail(Lines.Format("net.no_link", JoinTimeoutSeconds));
             }
 
             return;
@@ -566,7 +566,7 @@ public sealed class WebRtcTransport : INetTransport, INetLink, INetPeerAddress, 
 
                 if (!_host && _linked)
                 {
-                    Fail("the link to the host dropped");
+                    Fail(Lines.Text("net.link_dropped"));
                 }
             }
         }

@@ -4,6 +4,7 @@ using System.Globalization;
 using CSVM.Bindings;
 using CSVM.Sticks;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -34,11 +35,6 @@ public sealed class OriginalKeysPage : IOriginalOptionsPage
 
     /// <summary>How many category tabs the page authors.</summary>
     public const int TabCount = 7;
-
-    /// <summary>The sentence after the page's authored description, naming the clear gesture the
-    /// original page has no word for (<see cref="ClearCell"/>). ⚠ Keep it short: the authored
-    /// description fills most of the plate's two lines, and a third runs onto CANCEL CHANGES.</summary>
-    public const string ClearHint = "Delete clears the control.";
 
     // The three control cells' key prefixes, each followed by the action's index in the standing tab.
     private const string CellA = "KB:A:";
@@ -73,7 +69,6 @@ public sealed class OriginalKeysPage : IOriginalOptionsPage
     // The Stick column is a remake-only column, so no widget authors it. The plate paints two
     // dividers, leaving three panels, and the Control A panel's right half is the one space its keys
     // leave empty. The column stands there, ending short of the divider before Control B.
-    private const string StickHead = "Stick";
     private const float StickX = 535f;
     private const float StickWidth = 77f;
     private const float ColumnGap = 4f;
@@ -145,9 +140,10 @@ public sealed class OriginalKeysPage : IOriginalOptionsPage
         InputAction.OrderCoverMe, InputAction.OrderEngageAtWill, InputAction.OrderUseRockets,
     };
 
-    private static readonly string[] TabNames =
+    private static readonly string[] TabKeys =
     {
-        "Movement", "Throttle", "Weapons", "Targeting", "Views 1", "Views 2", "Other",
+        "controls.tab_movement", "controls.tab_throttle", "controls.tab_weapons", "controls.tab_targeting",
+        "controls.tab_views_1", "controls.tab_views_2", "controls.tab_other",
     };
 
     private static readonly ControlsTab[] Tabs = BuildTabs();
@@ -177,6 +173,11 @@ public sealed class OriginalKeysPage : IOriginalOptionsPage
     /// <summary>The seven category tabs and the rows each one lists, in the order the page draws
     /// them.</summary>
     public static IReadOnlyList<ControlsTab> ControlTabs => Tabs;
+
+    /// <summary>The sentence after the page's authored description, naming the clear gesture the
+    /// original page has no word for (<see cref="ClearCell"/>). ⚠ Keep it short: the authored
+    /// description fills most of the plate's two lines, and a third runs onto CANCEL CHANGES.</summary>
+    public static string ClearHint => Lines.Text("controls.clear_hint");
 
     /// <summary>Which category tab the page is standing on.</summary>
     public int Tab => _tab;
@@ -515,7 +516,7 @@ public sealed class OriginalKeysPage : IOriginalOptionsPage
             }
         }
 
-        lines.Add(new BoardLine(StickHead, page.StickX, page.HeadY, page.StickWidth, HeadFont,
+        lines.Add(new BoardLine(Lines.Text("controls.stick_head"), page.StickX, page.HeadY, page.StickWidth, HeadFont,
             BoardInk.Row, -1, false, BoardJustify.Left, Bold: true));
         var tab = Tabs[_tab];
         lines.Add(new BoardLine(tab.Name, page.ActionX, page.ListY, page.ActionWidth, RowFont,
@@ -586,7 +587,7 @@ public sealed class OriginalKeysPage : IOriginalOptionsPage
     // leave over. A tab claims each action once, which the page's own unit test pins.
     private static ControlsTab[] BuildTabs()
     {
-        var tabs = new ControlsTab[TabNames.Length];
+        var tabs = new ControlsTab[TabKeys.Length];
         var claimed = new HashSet<InputAction>();
         for (int i = 0; i < FlightGroups.Length; i++)
         {
@@ -597,7 +598,7 @@ public sealed class OriginalKeysPage : IOriginalOptionsPage
                 rows.Add(new ControlsTabRow(InputContext.Flight, action));
             }
 
-            tabs[i] = new ControlsTab(TabNames[i], rows);
+            tabs[i] = new ControlsTab(TabKeys[i], rows);
         }
 
         var other = new List<ControlsTabRow>();
@@ -618,7 +619,7 @@ public sealed class OriginalKeysPage : IOriginalOptionsPage
             }
         }
 
-        tabs[^1] = new ControlsTab(TabNames[^1], other);
+        tabs[^1] = new ControlsTab(TabKeys[^1], other);
         return tabs;
     }
 
@@ -819,8 +820,13 @@ public sealed class OriginalKeysPage : IOriginalOptionsPage
     /// port holds three keymaps. One tab can therefore list rows from more than one of them.</summary>
     public readonly record struct ControlsTabRow(InputContext Context, InputAction Action);
 
-    /// <summary>One category tab of the page: the word on its button and the rows it lists.</summary>
-    public sealed record ControlsTab(string Name, IReadOnlyList<ControlsTabRow> Rows);
+    /// <summary>One category tab of the page: the key of the word on its button and the rows it
+    /// lists.</summary>
+    public sealed record ControlsTab(string Key, IReadOnlyList<ControlsTabRow> Rows)
+    {
+        /// <summary>The word on the tab's button.</summary>
+        public string Name => Lines.Text(Key);
+    }
 
     // The page's row shape in authored pixels. It is the list's corner, its pitch, and the rows it
     // shows under the category heading. The four columns, the head line, and the scrollbar's own

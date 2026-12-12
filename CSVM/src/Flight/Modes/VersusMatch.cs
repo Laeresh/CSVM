@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Utils;
 
 namespace CSVM.Flight.Modes;
 
@@ -157,7 +158,7 @@ public sealed class VersusMatch
     public string TeamName(int team) =>
         _teamNames.TryGetValue(team, out var name) && name.Length > 0
             ? name
-            : "Team " + team.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            : Lines.Format("match.team", team);
 
     /// <summary>The sum of a team's members' scores, the number its score target is read against.
     /// </summary>

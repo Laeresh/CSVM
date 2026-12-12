@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Display;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -34,10 +35,11 @@ internal sealed class MapSheets
     private const float CityFoot = 3f;
 
     // A glyph's mean width as a share of its type's size, which estimates a name's width. A name under a pin stands
-    // LabelDrop under its city; one west of a pin ends LabelGap short of it.
+    // LabelDrop under its city; one west of a pin ends LabelGap short of it. One east starts LabelGapEast past it.
     private const float NameGlyph = 0.6f;
     private const float LabelDrop = 2f;
     private const float LabelGap = 28f;
+    private const float LabelGapEast = 11f;
 
     // The pause sheet's own zeppelin icon (escape.zrd's MYZEP), 49 by 165 px nose up, shrunk to the
     // map's scale. Moored it lies level just above its port's city.
@@ -70,16 +72,6 @@ internal sealed class MapSheets
         ["barstow"] = (14f, -6f),
     };
 
-    // The ports named on the chart, each placed on its pins; PaintCareerChart.py's LABELS holds the same table.
-    private static readonly (string Text, string[] Ids, LabelPlace Place)[] PortLabels =
-    {
-        ("KAPUAI", new[] { "kapuai" }, LabelPlace.Below),
-        ("NORTHWEST", new[] { "neah-bay" }, LabelPlace.West),
-        ("LOS ANGELES", new[] { "hollywood", "catalina" }, LabelPlace.Between),
-        ("AMARILLO", new[] { "amarillo" }, LabelPlace.Below),
-        ("MANHATTAN", new[] { "manhattan" }, LabelPlace.Below),
-    };
-
     private readonly (MapWindow Window, string Art, float Margin)[] _sheets;
 
     /// <summary>The sheets, each a window, its art and its paper margin in authored pixels.</summary>
@@ -89,11 +81,12 @@ internal sealed class MapSheets
         _sheets = sheets.Length > 0 ? sheets : throw new ArgumentException("A map needs a sheet", nameof(sheets));
     }
 
-    // Where a port's name stands: under its pin's city, west of its pin, or centred between its pins.
+    // Where a port's name stands: under its pin's city, west or east of its pin, or centred between its pins.
     private enum LabelPlace
     {
         Below,
         West,
+        East,
         Between,
     }
 
@@ -229,11 +222,21 @@ internal sealed class MapSheets
             Face: LanguiFace.Chart(bold: true), Colour: CareerLogbookChrome.Ink);
     }
 
+    // The ports named on the chart, each placed on its pins; PaintCareerChart.py's LABELS holds the same table.
+    private static (string Text, string[] Ids, LabelPlace Place)[] PortLabels() => new[]
+    {
+        ("KAPUAI", new[] { "kapuai" }, LabelPlace.Below),
+        (Lines.Text("shell.chart_northwest"), new[] { "neah-bay" }, LabelPlace.West),
+        ("LOS ANGELES", new[] { "hollywood", "catalina" }, LabelPlace.Between),
+        ("SKY HAVEN", new[] { "sky-haven" }, LabelPlace.East),
+        ("MANHATTAN", new[] { "manhattan" }, LabelPlace.Below),
+    };
+
     // The ports' names in bold capitals, each placed on its pins as PortLabels says.
     private IEnumerable<BoardLine> PortNames()
     {
         float size = ChromeType.Size(ChromeSize.Caption);
-        foreach (var (text, ids, place) in PortLabels)
+        foreach (var (text, ids, place) in PortLabels())
         {
             var ports = ids.Select(id => CareerPorts.All.First(p => p.Id == id)).ToList();
             var pins = ports.Select(PinAt).ToList();
@@ -242,6 +245,7 @@ internal sealed class MapSheets
             yield return place switch
             {
                 LabelPlace.West => Name(text, x - LabelGap - (inked / 2f), BoardLine.InkCentredTop(y, 0f, size), size, window),
+                LabelPlace.East => Name(text, x, BoardLine.InkCentredTop(y, 0f, size), size, window) with { X = x + LabelGapEast, Justify = BoardJustify.Left },
                 LabelPlace.Between => Name(text, x, BoardLine.InkCentredTop(y, 0f, size), size, window),
                 _ => Name(text, x, pins.Max(p => p.Y) + CityFoot + LabelDrop, size, window),
             };

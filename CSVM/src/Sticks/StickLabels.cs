@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Bindings;
+using CSVM.Utils;
 
 namespace CSVM.Sticks;
 
@@ -59,7 +60,7 @@ public static class StickLabels
         if (!StickModel.TryFromDevice(device, out var model))
             return null;
         string? name = nameOf(model);
-        return string.IsNullOrWhiteSpace(name) ? "Stick " + model : name.Trim();
+        return string.IsNullOrWhiteSpace(name) ? Lines.Format("controls.stick", model) : name.Trim();
     }
 
     private static string Column(Binding binding, Func<StickModel, string?> nameOf, bool withModel)

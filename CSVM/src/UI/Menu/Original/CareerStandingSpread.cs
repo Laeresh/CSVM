@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Display;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 using static CSVM.UI.Menu.Original.CareerReputationContent;
 
@@ -106,8 +107,8 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
 
         var gauged = Gauged(state);
         var (factions, gangs) = Split(state, gauged);
-        ComposeHeading(layers, "STANDING", right: false);
-        ComposeHeading(layers, "RIVALS", right: true);
+        ComposeHeading(layers, Lines.Text("career.standing"), right: false);
+        ComposeHeading(layers, Lines.Text("career.rivals"), right: true);
         _factions.ComposeBar(layers, factions.Count, FactionPitch);
         _gangs.ComposeBar(layers, gangs.Count, GangPitch(state));
         float note = ChromeType.Size(ChromeSize.Note);

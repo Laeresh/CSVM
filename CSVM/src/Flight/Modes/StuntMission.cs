@@ -405,7 +405,7 @@ public sealed class StuntMission
                 Position = centre,
                 GreenGate = marker,
                 RedGate = marker,
-                Description = $"Gate {i + 1}",
+                Description = Lines.Format("race.gate", i + 1),
             });
         }
 

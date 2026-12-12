@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Utils;
 using HeatRules = CSVM.Session.Career.Heat;
 
 namespace CSVM.Session.Career;
@@ -62,7 +63,7 @@ public sealed class Voyage
         var to = CareerPorts.Of(portId);
         if (to == null || to == Moored)
         {
-            return new Trip(0, 0, to == null ? "Unknown port" : "Already moored here");
+            return new Trip(0, 0, to == null ? Lines.Text("career_chart.unknown_port") : Lines.Text("career_chart.already_moored_here"));
         }
 
         double days = CareerTravel.BaseDays(CareerTravel.Km(Moored, to), c.Tunes) * c.Zeppelin.TravelDaysFactor * c.Hands.NavigatorDaysFactor;
@@ -70,16 +71,16 @@ public sealed class Voyage
         trip = trip with { Fuel = (int)Math.Round(trip.Days * c.Tunes.FuelPerDay * c.Zeppelin.FuelPerDayFactor, MidpointRounding.AwayFromZero) };
         return trip with
         {
-            Refusal = c.Finished ? "The career is over"
-                : c.Jobs.PendingDefence != null ? "Raiders are closing in"
-                : Held != null ? "The zeppelin is under way"
-                : c.Jobs.PendingEvent != null ? "An event waits for an answer"
-                : c.Jobs.ActiveContract != null ? "Fly the contract or abandon it first"
-                : c.Legends.Running is { } act && to.Region != act.Act.Region ? "The act keeps the zeppelin in " + act.Act.Region
-                : c.Zeppelin.InYard ? "The shipyard is at work"
-                : !to.Lawless && c.Standing.Of(to.Nation) < c.Tunes.MooringRefusedBelow ? (Factions.Shipped.Of(to.Nation)?.Name ?? to.Nation) + " refuses the zeppelin a mooring"
-                : c.Notoriety.PortsClosed && HeatRules.Lawful(to, Factions.Shipped) ? "The law has closed the port"
-                : !c.Ledger.CanAfford(trip.Fuel) ? "Not enough cash for fuel"
+            Refusal = c.Finished ? Lines.Text("career.the_career_is_over")
+                : c.Jobs.PendingDefence != null ? Lines.Text("career_chart.raiders_are_closing_in")
+                : Held != null ? Lines.Text("career.the_zeppelin_is_under")
+                : c.Jobs.PendingEvent != null ? Lines.Text("career_chart.an_event_waits_for")
+                : c.Jobs.ActiveContract != null ? Lines.Text("career_chart.fly_the_contract_or")
+                : c.Legends.Running is { } act && to.Region != act.Act.Region ? Lines.Format("career_chart.the_act_keeps_the", act.Act.Region)
+                : c.Zeppelin.InYard ? Lines.Text("career_chart.the_shipyard_is_at")
+                : !to.Lawless && c.Standing.Of(to.Nation) < c.Tunes.MooringRefusedBelow ? Lines.Format("career_chart.refuses_the_zeppelin_a", Factions.Shipped.Of(to.Nation)?.Name ?? to.Nation)
+                : c.Notoriety.PortsClosed && HeatRules.Lawful(to, Factions.Shipped) ? Lines.Text("career_chart.the_law_has_closed")
+                : !c.Ledger.CanAfford(trip.Fuel) ? Lines.Text("career_chart.not_enough_cash_for")
                 : null,
         };
     }

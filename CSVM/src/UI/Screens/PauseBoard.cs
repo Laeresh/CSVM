@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CSVM.Display;
 using CSVM.Flight.Modes;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.UI.Screens;
@@ -73,7 +74,7 @@ public sealed partial class PauseBoard : Control
         var board = new PauseBoard
         {
             _state = state,
-            _exitLabel = exitsToMenu ? "Exit to Menu" : "Quit Game",
+            _exitLabel = exitsToMenu ? Lines.Text("board.menu") : ResultsBoard.QuitLabel,
             _inputFor = inputFor,
         };
         board._center = ResultsBoard.BuildShell(board);
@@ -145,25 +146,25 @@ public sealed partial class PauseBoard : Control
         string ownerTag = Net.NetSeats.PlayerTag(owner);
         var ownerColor = SplitScreen.PlayerColor(owner);
 
-        body.AddChild(ResultsBoard.Centered(ResultsBoard.Label("PAUSED", (int)(TitleFont * s), ResultsBoard.TitleColor)));
-        body.AddChild(ResultsBoard.Centered(ResultsBoard.Label($"{ownerTag} paused", (int)(ContextFont * s), ownerColor)));
+        body.AddChild(ResultsBoard.Centered(ResultsBoard.Label(Lines.Text("board.paused"), (int)(TitleFont * s), ResultsBoard.TitleColor)));
+        body.AddChild(ResultsBoard.Centered(ResultsBoard.Label(Lines.Format("board.paused_by", ownerTag), (int)(ContextFont * s), ownerColor)));
 
         // A fresh menu each pause: the cursor starts on Resume, so a stray confirm on a board that
         // just appeared cannot restart or leave the session. The owner's own reader drives it, and
         // the options row stands only where a leaf was built for it to open.
         var rows = new List<(BoardMenuItem Item, string Label)>
         {
-            (BoardMenuItem.Resume, "Resume"),
-            (BoardMenuItem.Photo, "Photo Mode"),
+            (BoardMenuItem.Resume, Lines.Text("board.resume")),
+            (BoardMenuItem.Photo, Lines.Text("board.photo")),
         };
         if (Preferences != null)
         {
-            rows.Add((BoardMenuItem.Preferences, "Preferences"));
+            rows.Add((BoardMenuItem.Preferences, Lines.Text("board.preferences")));
         }
 
         if (Restart != null)
         {
-            rows.Add((BoardMenuItem.Restart, "Restart"));
+            rows.Add((BoardMenuItem.Restart, Lines.Text("board.restart")));
         }
 
         rows.Add((BoardMenuItem.Exit, _exitLabel));

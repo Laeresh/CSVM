@@ -97,7 +97,7 @@ public sealed partial class ShotViewer : Control
         _picture.Texture = TextureUpload.Create(image, callerKeeps: true);
         float scale = IsInsideTree() ? Mathf.Max(1f, GetViewportRect().Size.Y / 720f) : 1f;
         _caption.AddThemeFontSizeOverride("font_size", Mathf.RoundToInt(CaptionFont * scale));
-        _caption.Text = $"{shot.DzName}   ·   {StuntMission.FormatTime(shot.At)}   ·   Esc (pad B) close";
+        _caption.Text = $"{shot.DzName}   ·   {StuntMission.FormatTime(shot.At)}   ·   {Lines.Text("board.shot_close")}";
         Shot = shot;
         Visible = true;
         return true;

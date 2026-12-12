@@ -298,9 +298,9 @@ public sealed class ControlsFeature : IMenuFeature
         var opened = _openProfilesFolder?.Invoke();
         Status = opened?.Outcome switch
         {
-            FolderOpenOutcome.Opened => $"Opened {opened.Value.Path}. Deadzones are edited per binding in these files.",
+            FolderOpenOutcome.Opened => Lines.Format("controls.folder_opened", opened.Value.Path),
             FolderOpenOutcome.Refused => FolderButtonText.DesktopModeOnly,
-            _ => "The stick profiles folder could not be opened.",
+            _ => Lines.Text("controls.folder_failed"),
         };
     }
 
@@ -327,7 +327,7 @@ public sealed class ControlsFeature : IMenuFeature
         {
             Capturing = false;
             _capture = null;
-            Status = "Cancelled.";
+            Status = Lines.Text("controls.cancelled");
             return true;
         }
 
@@ -350,7 +350,7 @@ public sealed class ControlsFeature : IMenuFeature
         _capture = _stickCapture = new ControlCapture(
             seat.PadOf(_context), seat.ReadsKeyboard, Focused, sticksOnly: true);
         _capture.Arm(seat.Devices.For(_context));
-        Status = $"Move or press a stick control for {BindingLabels.Name(Focused)}.";
+        Status = Lines.Format("controls.press_stick", BindingLabels.Name(Focused));
     }
 
     /// <summary>Proposes a stick control in place of the focused action's binding on the same stick
@@ -392,8 +392,7 @@ public sealed class ControlsFeature : IMenuFeature
         }
 
         Pending = new RebindSteal(Focused, binding, losers);
-        Status = $"{BindingLabels.Describe(binding)} is bound to {BindingLabels.Clause(losers)}. "
-            + "Accept takes it; Back leaves it alone.";
+        Status = Lines.Format("controls.already_bound", BindingLabels.Describe(binding), BindingLabels.Clause(losers));
         return true;
     }
 
@@ -414,7 +413,7 @@ public sealed class ControlsFeature : IMenuFeature
         if (Pending is null)
             return;
         Pending = null;
-        Status = "Left alone.";
+        Status = Lines.Text("controls.left_alone");
     }
 
     /// <summary>Drops the highlighted control from the focused action, touching no other action.
@@ -432,7 +431,7 @@ public sealed class ControlsFeature : IMenuFeature
         var losers = new List<InputAction> { Focused };
         if (dropped.Control.Kind == ControlKind.FullAxis && AxisPairs.PartnerOf(Focused) is { } partner)
             losers.Add(partner);
-        Status = $"{BindingLabels.Clause(losers)} lost {BindingLabels.Describe(dropped)}.";
+        Status = Lines.Format("controls.binding_lost", BindingLabels.Clause(losers), BindingLabels.Describe(dropped));
     }
 
     /// <summary>Puts one of this seat's contexts back to the shipped defaults, in the working copy.
@@ -443,7 +442,12 @@ public sealed class ControlsFeature : IMenuFeature
         ResetMap(_seats[_player], _context);
         _slot = 0;
         MarkDirty();
-        Status = $"{ContextName(_context)} defaults restored. Accept to keep them.";
+        Status = Lines.Text(_context switch
+        {
+            InputContext.Flight => "controls.flying_restored",
+            InputContext.Menu => "controls.menu_restored",
+            _ => "controls.camera_restored",
+        });
     }
 
     /// <summary>Puts this seat's whole keymap back to the shipped defaults, every context at once,
@@ -458,7 +462,7 @@ public sealed class ControlsFeature : IMenuFeature
 
         _slot = 0;
         MarkDirty();
-        Status = "Every control set restored to defaults. Accept to keep them.";
+        Status = Lines.Text("controls.all_restored");
     }
 
     /// <summary>Commits every changed seat's working copy into the maps its polling sites hold, then
@@ -489,7 +493,7 @@ public sealed class ControlsFeature : IMenuFeature
         Pending = null;
         Capturing = false;
         _capture = null;
-        Status = "Changes accepted.";
+        Status = Lines.Text("controls.accepted");
     }
 
     /// <summary>Throws away every seat's staged edits, a reset included, and re-stages from the live
@@ -501,7 +505,7 @@ public sealed class ControlsFeature : IMenuFeature
 
         _dirty.Clear();
         ResetCursor();
-        Status = "Changes cancelled.";
+        Status = Lines.Text("controls.changes_cancelled");
     }
 
     /// <summary>Drops the capture, the pending steal and the status line, leaving the staged edits
@@ -534,10 +538,10 @@ public sealed class ControlsFeature : IMenuFeature
     {
         string name = BindingLabels.Name(row);
         if (AxisPairs.IsAbsolute(row))
-            return $"Press a control for {name}, or push a stick lever to full throttle.";
+            return Lines.Format("controls.press_lever", name);
         if (AxisPairs.TakesFullAxis(row))
-            return $"Press a control for {name}, or move a stick axis toward {name}.";
-        return $"Press a control for {name}.";
+            return Lines.Format("controls.press_axis", name);
+        return Lines.Format("controls.press", name);
     }
 
     private static int IndexOf(IReadOnlyList<Binding> bindings, Binding binding)
@@ -550,13 +554,6 @@ public sealed class ControlsFeature : IMenuFeature
 
         return -1;
     }
-
-    private static string ContextName(InputContext context) => context switch
-    {
-        InputContext.Flight => "Flying",
-        InputContext.Menu => "Menu",
-        _ => "Free camera",
-    };
 
     // A list with the hand controllers' bindings left out unless the screen shows them. They sit last
     // on a shipped row, so the slots a flat screen shows keep their places in the full list.
@@ -592,9 +589,8 @@ public sealed class ControlsFeature : IMenuFeature
         _slot = Math.Max(0, IndexOf(FocusedBindings, binding));
         MarkDirty();
         Status = stolen.Count == 0
-            ? $"{BindingLabels.Name(Focused)} is now {BindingLabels.Describe(binding)}."
-            : $"{BindingLabels.Name(Focused)} is now {BindingLabels.Describe(binding)}. "
-                + $"{BindingLabels.Clause(stolen)} lost it.";
+            ? Lines.Format("controls.now", BindingLabels.Name(Focused), BindingLabels.Describe(binding))
+            : Lines.Format("controls.now_stolen", BindingLabels.Name(Focused), BindingLabels.Describe(binding), BindingLabels.Clause(stolen));
     }
 
     private void MarkDirty() => _dirty.Add(_player);

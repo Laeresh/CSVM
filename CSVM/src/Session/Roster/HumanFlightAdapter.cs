@@ -891,7 +891,7 @@ internal sealed class HumanFlightAdapter
                 // keyed by ScoreStore.KeyFor in user://stunt_scores.json, the key a race run
                 // records under too.
                 controller.Modes.Scoreboard = stuntBoard(controller.Modes.Stunt, planeDisplay,
-                    $"{_policy.Chapter}   ·   {PlaneRoster.Humanize(_policy.Scenario)}",
+                    $"{_policy.Chapter}   ·   {PlaneRoster.ScenarioLabel(_policy.Scenario)}",
                     scoreKey, controller.Rerun, capture);
                 Log.Info("flight", $"stunt scoreboard: splits + best time (key '{scoreKey}')");
             }

@@ -528,12 +528,12 @@ public sealed class CampaignProfileStore
         }
         catch (ArgumentException)
         {
-            return $"'{name}' cannot be a profile directory name";
+            return Lines.Format("campaign.profile_bad_name", name);
         }
 
         if (!File.Exists(path))
         {
-            return $"no such profile ({path} does not exist)";
+            return Lines.Format("campaign.profile_missing", path);
         }
 
         if (Load(name) != null)
@@ -543,10 +543,8 @@ public sealed class CampaignProfileStore
 
         int stored = StoredVersion(path);
         return stored < 0
-            ? $"{path} is not readable as a profile"
-            : string.Create(
-                CultureInfo.InvariantCulture,
-                $"{path} is schema version {stored}, and this build reads version {Version}");
+            ? Lines.Format("campaign.profile_unreadable", path)
+            : Lines.Format("campaign.profile_version", path, stored, Version);
     }
 
     /// <summary>Writes <paramref name="def"/> to <see cref="DirOf"/>, creating the directory on

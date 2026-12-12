@@ -299,7 +299,7 @@ public sealed partial class HudMessages : Control
     /// the other team's. Remake-only: the original announces a capture by voice and score text
     /// alone, and its table has no such row.</summary>
     public static string CaptureLine(string team, int scored, int other) =>
-        FormattableString.Invariant($"{team} scores! {scored} - {other}");
+        Lines.Format("hud.capture", team, scored, other);
 
     /// <summary>Posts <see cref="CaptureLine"/> into one pane's stack in its default colour, as
     /// the flag lines are.</summary>
@@ -318,7 +318,7 @@ public sealed partial class HudMessages : Control
     /// null winner. Remake-only: the original's second line there is row 7005 "Time" or 7006
     /// "Score", and its table has no winner row (docs/org/multiplayer-scoring.md).</summary>
     public static string WinnerLine(string? winner) =>
-        winner is { Length: > 0 } name ? $"{name} Wins" : "Draw";
+        winner is { Length: > 0 } name ? Lines.Format("hud.wins", name) : Lines.Text("hud.draw");
 
     /// <summary>Posts a time or score end, "Game Over:" above <paramref name="result"/>, a
     /// <see cref="WinnerLine"/>, as <see cref="PostAllAlone"/> posts reason 4's. A null result

@@ -18,14 +18,6 @@ namespace CSVM.UI.Screens;
 /// </summary>
 public sealed partial class VersusBoard : ResultsBoard
 {
-    /// <summary>The line a network guest's board draws in place of its Restart row
-    /// (<see cref="ResultsBoard.RestartWithheld"/>): the host restarts the round for every machine.</summary>
-    public const string HostCallsTheRematch = "The host calls the rematch";
-
-    /// <summary>The tag after a computer pilot's callsign on its row, the same word the lobby and
-    /// Game Scores tag a bot with. Remake-only rule: the original has no bots.</summary>
-    public const string BotTag = "BOT";
-
     // The board's sizes, chrome type scale rungs at the boards' 720p reference, scaled by
     // window height.
     private static readonly float TitleFont = ChromeType.InReference(ChromeSize.Heading, ReferenceHeight);
@@ -37,6 +29,14 @@ public sealed partial class VersusBoard : ResultsBoard
     private System.Func<int> _winner = null!;
     private string _context = "";
     private System.Collections.Generic.IReadOnlyList<Net.NetSeat>? _seats;
+
+    /// <summary>The tag after a computer pilot's callsign on its row, the same word the lobby and
+    /// Game Scores tag a bot with. Remake-only rule: the original has no bots.</summary>
+    public static string BotTag => Lines.Text("match.bot");
+
+    /// <summary>The line a network guest's board draws in place of its Restart row
+    /// (<see cref="ResultsBoard.RestartWithheld"/>): the host restarts the round for every machine.</summary>
+    public static string HostCallsTheRematch => Lines.Text("match.host_rematch");
 
     /// <summary>The headline the board last drew, empty before the match first ended.</summary>
     public string Headline { get; private set; } = "";
@@ -72,8 +72,8 @@ public sealed partial class VersusBoard : ResultsBoard
     /// the end named, <see cref="VersusMatch.Winner"/> where none is given.</summary>
     public static string Title(VersusMatch match, System.Collections.Generic.IReadOnlyList<Net.NetSeat>? seats = null, int? winner = null) =>
         match.NameOf(winner ?? match.Winner(), seat => Net.NetSeats.SeatName(seats, seat)) is { } name
-            ? $"{name.ToUpperInvariant()} WINS"
-            : "DRAW";
+            ? Lines.Format("match.wins", name.ToUpperInvariant())
+            : Lines.Text("match.draw");
 
     /// <summary>Raises the board over its ended match, once the end's lines have been up.
     /// </summary>
@@ -126,9 +126,9 @@ public sealed partial class VersusBoard : ResultsBoard
         int killsW = (int)(80f * s), deathsW = (int)(80f * s);
         AddCell(grid, "", (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Left, rankW);
         AddCell(grid, "", (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Left, tagW);
-        AddCell(grid, "SCORE", (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Right, scoreW);
-        AddCell(grid, "KILLS", (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Right, killsW);
-        AddCell(grid, "DEATHS", (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Right, deathsW);
+        AddCell(grid, Lines.Text("match.score"), (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Right, scoreW);
+        AddCell(grid, Lines.Text("match.kills"), (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Right, killsW);
+        AddCell(grid, Lines.Text("match.deaths"), (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Right, deathsW);
 
         foreach (var st in standings)
         {

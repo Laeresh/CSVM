@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
 namespace CSVM.UI.Menu.Original;
@@ -68,7 +69,7 @@ internal sealed class CareerLedgerSpread : CareerLogbookPage
         }
 
         float left = TextX(right: false), right = TextX(right: true);
-        ComposeHeading(layers, "THIS WEEK", right: false);
+        ComposeHeading(layers, Lines.Text("career.this_week"), right: false);
         var (moneyIn, moneyOut) = CareerLedgerContent.Week(state);
         Write(layers, moneyIn, left, BodyTop, TextWidth, RowSize, bold: true);
         Write(layers, moneyOut, left, BodyTop + LinePitch, TextWidth, RowSize, bold: true);
@@ -80,9 +81,9 @@ internal sealed class CareerLedgerSpread : CareerLogbookPage
             y += LinePitch;
         }
 
-        ComposeHeading(layers, "THE LEDGER", right: true);
-        Write(layers, "Cash " + CareerWords.Money(state.Ledger.Cash), right, BodyTop, TextWidth, RowSize, bold: true);
-        Write(layers, "Debt " + CareerWords.Money(state.Ledger.Debt), right, BodyTop + LinePitch, TextWidth, RowSize, bold: true);
+        ComposeHeading(layers, Lines.Text("career.the_ledger"), right: true);
+        Write(layers, Lines.Format("career.cash", CareerWords.Money(state.Ledger.Cash)), right, BodyTop, TextWidth, RowSize, bold: true);
+        Write(layers, Lines.Format("career.debt", CareerWords.Money(state.Ledger.Debt)), right, BodyTop + LinePitch, TextWidth, RowSize, bold: true);
         var entries = CareerLedgerContent.Entries(state);
         _entries.ComposeBar(layers, entries.Count, EntryPitch);
         foreach (int n in _entries.Shown(entries.Count, EntryPitch))

@@ -258,7 +258,7 @@ internal sealed class Opposition
 
             NetsWoken++;
             Log.Info("core", $"career: {spotter.Name} {Flat(spotter.WorldPosition - centre):0} m off wakes recon net {net.Key + 1} ({asleep.Count} aircraft) at {spotter.WorldPosition.Y:0} m{(Low(spotter) ? ", flying low" : "")} after {_elapsed():0.0} s");
-            _post("SPOTTED!");
+            _post(Lines.Text("career_flight.spotted"));
         }
 
         static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
@@ -777,7 +777,7 @@ internal sealed class Opposition
                 Log.Info("core", $"career: friendly {ai.Name} of {flight.Faction ?? (flight.Camera ? "the studio" : "no faction")} down after {_elapsed():0.0} s");
                 if (flight.Camera)
                 {
-                    _post("THE STUDIO'S CAMERA PLANE IS DOWN");
+                    _post(Lines.Text("career_flight.the_studios_camera_plane"));
                 }
 
                 return;
@@ -845,7 +845,7 @@ internal sealed class Opposition
         Log.Info("core", $"career: reserve {(stage == 0 ? string.Empty : $"stage {stage} ")}released after {_elapsed():0.0} s ({_director.Mission.StageJoins.ElementAtOrDefault(stage)?.When.ToString() ?? _director.Mission.ReserveTrigger.ToString()}), {released} aircraft");
         if (released > 0)
         {
-            _post("ENEMY RESERVE INBOUND");
+            _post(Lines.Text("career_flight.enemy_reserve_inbound"));
         }
     }
 
@@ -880,7 +880,7 @@ internal sealed class Opposition
 
         AmbushAt = ambush.Count > 0 ? (ambush.Average(a => a.Flight.Position.X), ambush.Average(a => a.Flight.Position.Z)) : null;
         Log.Info("core", $"career: ambush released after {_elapsed():0.0} s, {ambush.Count} aircraft{(_director.Mission.AmbushRevealed ? ", as the radio called it" : "")}");
-        _post("AMBUSH!");
+        _post(Lines.Text("career_flight.ambush"));
     }
 
     // B13: the employer's flight turns hostile with DOUBLE-CROSS! on the HUD. Near the zeppelin the hookup opens at once, the way home.
@@ -894,10 +894,10 @@ internal sealed class Opposition
         }
 
         Log.Info("core", $"career: the double-cross turns after {_elapsed():0.0} s, {cross.Count} aircraft of {_director.Contract.EmployerFaction}{(_director.Mission.DoubleCrossRevealed ? ", as the radio called it" : "")}");
-        _post("DOUBLE-CROSS!");
+        _post(Lines.Text("career_flight.double_cross"));
         if (_director.Mooring.HookArmed)
         {
-            _post("HOOK UP ON THE ZEPPELIN");
+            _post(Lines.Text("career_flight.hook_up_on_the"));
             Log.Info("core", $"career: the hookup opens to escape the double-cross ({_director.Mooring.OpenHook()} definition(s))");
         }
     }
@@ -913,8 +913,8 @@ internal sealed class Opposition
             }
 
             Log.Info("core", $"career: a third party joins after {_elapsed():0.0} s on team {party.Key.Team}, {party.Count()} aircraft");
-            _post(party.Key.Ally ? "ALLIED GANG INBOUND" : party.Key.Team == AimAssist.PlayerTeam ? "FRIENDLY FLIGHT INBOUND"
-                : party.Key.Team == MissionGenerator.ThirdTeam ? "RIVAL GANG INBOUND, HOSTILE TO ALL" : "BOUNTY HUNTERS INBOUND");
+            _post(party.Key.Ally ? Lines.Text("career_flight.allied_gang_inbound") : party.Key.Team == AimAssist.PlayerTeam ? Lines.Text("career_flight.friendly_flight_inbound")
+                : party.Key.Team == MissionGenerator.ThirdTeam ? Lines.Text("career_flight.rival_gang_inbound_hostile") : Lines.Text("career_flight.bounty_hunters_inbound"));
         }
     }
 

@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using CSVM.Mech3;
 using CSVM.Net;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Modes;
@@ -159,7 +160,7 @@ public sealed record Course(
 
     /// <summary>The sentence a menu shows for a course that cannot launch, <paramref name="why"/> its reason.</summary>
     public static string RefusalText(string chapter, string name, string why) =>
-        $"The course {chapter}/{name} cannot be flown: {why}.";
+        Lines.Format("shell.course_refused", chapter, name, why);
 
     /// <summary>Why the course refuses a launch seating <paramref name="planes"/>, stock nodes, or
     /// null where it admits each. A node outside the eleven passes, as a bot's does.</summary>
@@ -169,7 +170,7 @@ public sealed record Course(
         {
             if (IdOf(plane) is { } airframe && !Admits(airframe))
             {
-                return $"it admits only {string.Join(", ", Planes!.Select(a => Nodes[a]))}, not {plane}";
+                return Lines.Format("shell.course_admits", string.Join(", ", Planes!.Select(a => Nodes[a])), plane);
             }
         }
 
@@ -270,7 +271,7 @@ public sealed record Course(
         var course = Parse(chapter, name, json, out error);
         if (course != null && !string.Equals(course.Hash, hash, StringComparison.OrdinalIgnoreCase))
         {
-            error = $"its gates hash to {course.Hash}, not the {hash} the host sent";
+            error = Lines.Format("shell.course_hash", course.Hash, hash);
             return null;
         }
 
@@ -284,7 +285,7 @@ public sealed record Course(
     {
         if (word is not { } sent)
         {
-            refusal = "the host's course has not arrived";
+            refusal = Lines.Text("shell.course_missing");
             return null;
         }
 

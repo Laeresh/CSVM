@@ -47,8 +47,8 @@ public static class AntiAliasingSetting
     {
         SavedField = "antiAliasing",
         LogName = "anti_aliasing",
-        Labels = new[] { "Off", "FXAA", "SMAA", "TAA", "FSR 2.2" },
-        Detail = static _ => "Select how edges are smoothed. FSR 2.2 also upscales a Render Scale below 100%. Applies at once.",
+        LabelSource = static () => new[] { Lines.Text("settings.off"), "FXAA", "SMAA", "TAA", "FSR 2.2" },
+        Detail = static _ => Lines.Text("settings.antialiasing_detail"),
         Shown = DefaultFor,
         // FSR 2.2 refuses a scale above native, so the scale standing there moves to native.
         Picked = static (staged, word) =>

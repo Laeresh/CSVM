@@ -1,9 +1,9 @@
 using System;
-using System.Globalization;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
 using CSVM.UI.Campaign;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -14,9 +14,9 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 internal static class CareerPlanePickContent
 {
-    /// <summary>The picker's heading: the captain's plane or a wingman's.</summary>
-    public static string Heading(int seat) =>
-        seat == 0 ? "CAPTAIN'S PLANE" : string.Format(CultureInfo.InvariantCulture, "WINGMAN {0}'S PLANE", seat);
+    /// <summary>The picker's heading: the captain's plane, a wingman's or a guest's spare (<see cref="CareerSortieDraft.IsSpare"/>).</summary>
+    public static string Heading(CareerSortieDraft sortie, int seat) =>
+        (sortie ?? throw new ArgumentNullException(nameof(sortie))).IsSpare(seat) ? Lines.Text("career_sortie.spare_plane_caps") : seat == 0 ? Lines.Text("career_sortie.captains_plane") : Lines.Format("career_sortie.wingman_s_plane", seat);
 
     /// <summary>A picker row's three cells: the plane's name, its airframe, and its state. The state is fit for
     /// <paramref name="seat"/>, the seat another holds it in, or why it is grounded.</summary>
@@ -27,10 +27,11 @@ internal static class CareerPlanePickContent
         ArgumentNullException.ThrowIfNull(sortie);
         var p = state.Planes[plane];
         int seated = sortie.Picks.FindIndex(s => s.Plane == plane);
-        string where = seated == seat ? "fit, this seat"
-            : seated == 0 ? "fit, the captain's"
-            : seated > 0 ? string.Format(CultureInfo.InvariantCulture, "fit, wingman {0}'s", seated)
-            : "fit";
+        string where = seated == seat ? Lines.Text("career_sortie.fit_this_seat")
+            : seated == 0 ? Lines.Text("career_sortie.fit_the_captains")
+            : sortie.IsSpare(seated) ? Lines.Text("career_sortie.fit_a_guests")
+            : seated > 0 ? Lines.Format("career_sortie.fit_wingman_s", seated)
+            : Lines.Text("career_sortie.fit");
         return string.Join('\t', p.Build.Name, career.AirframeLabel(p.Build.Airframe), sortie.CanSeatPlane(plane) ? where : State(state, plane));
     }
 
@@ -40,14 +41,14 @@ internal static class CareerPlanePickContent
     {
         ArgumentNullException.ThrowIfNull(state);
         var p = state.Planes[plane];
-        return !p.CanFly ? "grounded: " + GroundedWhy(p) : state.Jobs.EventRebels.Any(r => r.Plane == plane) ? "flies against the gang" : "fit";
+        return !p.CanFly ? Lines.Format("career_sortie.grounded", GroundedWhy(p)) : state.Jobs.EventRebels.Any(r => r.Plane == plane) ? Lines.Text("career_sortie.flies_against_the_gang_mark") : Lines.Text("career_sortie.fit");
     }
 
     // Why a plane cannot fly, in the order its grounding is undone: the shop, the engine, then an
     // armoured zone shot through.
     private static string GroundedWhy(PlaneInstance p) =>
-        p.InShop ? "in the shop"
-        : p.Build.Engine == CustomPlaneDef.EngineNone ? "no engine"
-        : p.DamagedParts.HasFlag(PlaneParts.Engine) ? "engine damaged"
-        : "armour shot through";
+        p.InShop ? Lines.Text("career_sortie.in_the_shop")
+        : p.Build.Engine == CustomPlaneDef.EngineNone ? Lines.Text("career_sortie.no_engine")
+        : p.DamagedParts.HasFlag(PlaneParts.Engine) ? Lines.Text("career_sortie.engine_damaged")
+        : Lines.Text("career_sortie.armour_shot_through");
 }

@@ -304,7 +304,7 @@ internal sealed class LiveSettings
             Run();
             return true;
         }
-        string subject = enhanced ? "SWITCHING TO ENHANCED GRAPHICS" : "SWITCHING TO ORIGINAL GRAPHICS";
+        string subject = enhanced ? Lines.Text("shell.switch_enhanced") : Lines.Text("shell.switch_original");
         _cover = SwitchCover.Begin(_host, _switchScreen(subject), flying.Pause, GameClock.Current, Run, why);
         return true;
     }

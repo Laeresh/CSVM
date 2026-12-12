@@ -30,7 +30,7 @@ public static class MonitorSetting
     /// <summary>The screens a caller with no engine to ask can offer: one, unnamed by size. A shell
     /// composed without an engine (an engine-free test) is the only such caller; a run at the
     /// controls goes through <see cref="Screens"/> and gets the machine's own.</summary>
-    public static readonly ScreenList Unknown = new(new[] { Label(0, 0, 0) }, 0);
+    public static ScreenList Unknown => new(new[] { Label(0, 0, 0) }, 0);
 
     /// <summary>Every screen the engine reports, labelled by index and size, falling back to the
     /// screen the window already stands on, which on a launch that has moved nothing is the primary.
@@ -55,7 +55,7 @@ public static class MonitorSetting
     /// the same way.</summary>
     public static string Label(int index, int width, int height)
     {
-        string at = "Screen " + Word(index);
+        string at = Lines.Format("settings.screen", Word(index));
         return width > 0 && height > 0 ? at + " (" + OptionsStore.FormatResolution(width, height) + ")" : at;
     }
 

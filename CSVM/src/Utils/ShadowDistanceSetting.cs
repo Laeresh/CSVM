@@ -30,15 +30,15 @@ public static class ShadowDistanceSetting
     /// <summary>Every word, the cheaper first, the order the Options row offers them.</summary>
     public static readonly IReadOnlyList<string> Words = new[] { Normal, Far, Extreme };
 
-    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Normal", "Far", "Extreme" };
-
     /// <summary>The setting's registry entry, beaten by <c>--shadow-distance=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
 
     // TUNE. Multiples of the zone's shadow distance, index for index with Words. The far cascade's
     // texels grow with it: about 2 m at Extreme on an 8192 atlas, still sharp under a zeppelin.
     private static readonly float[] Scales = { 1f, 1.5f, 2f };
+
+    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.normal", "settings.far", "settings.extreme");
 
     /// <summary>The word the run resolved, <see cref="Default"/> until the launch resolves it.</summary>
     public static string Word { get; private set; } = Default;
@@ -61,11 +61,11 @@ public static class ShadowDistanceSetting
     {
         SavedField = "shadowDistance",
         LogName = "shadow_distance",
-        Labels = ShadowDistanceSetting.Labels,
+        LabelSource = static () => ShadowDistanceSetting.Labels,
         EnhancedOnly = true,
         Detail = static enhanced => enhanced
-            ? "How far the sun casts shadows, so a far zeppelin shades the ground. Farther costs frame rate. Applies at once."
-            : "Enhanced Graphics only. The original world casts no sun shadows.",
+            ? Lines.Text("settings.shadow_distance_detail")
+            : Lines.Text("settings.sun_shadow_original"),
         Shown = static _ => Word,
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default),
         Take = static resolved =>

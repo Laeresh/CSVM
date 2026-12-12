@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using CSVM.Session.Career;
 using CSVM.UI.Campaign;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerCrewContent;
 
 namespace CSVM.UI.Menu.Original;
@@ -66,9 +67,9 @@ internal sealed class CareerCrewPage : CareerActionPage
         }
 
         Host.RaiseDialog(
-            "Fire " + member.Name + "? They leave the gang for good.",
+            Lines.Format("career_crew.fire_they_leave_the", member.Name),
             DialogIcon.Query,
-            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, "Fire", () => Career.Fire(member.Id)),
-            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, "Keep", null));
+            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, Lines.Text("career_crew.fire"), () => Career.Fire(member.Id)),
+            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, Lines.Text("career.keep"), null));
     }
 }

@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using CSVM.Session.Career;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerWords;
 
 namespace CSVM.UI.Menu.Original;
@@ -20,7 +20,7 @@ internal static class CareerLedgerContent
     {
         ArgumentNullException.ThrowIfNull(state);
         return state.Ledger.Entries.Reverse().GroupBy(e => (e.Day, e.Category))
-            .Select(g => (string.Format(CultureInfo.InvariantCulture, "day {0}  {1}", g.Key.Day, Words(g.Key.Category)),
+            .Select(g => (Lines.Format("career.ledger_day", g.Key.Day, Words(g.Key.Category)),
                 Amount(g.Sum(e => e.Cash), g.Sum(e => e.Debt)), Cost(g.Sum(e => e.Cash), g.Sum(e => e.Debt)))).ToList();
     }
 
@@ -28,7 +28,7 @@ internal static class CareerLedgerContent
     public static (string In, string Out) Week(CareerState state)
     {
         var week = ThisWeek(state);
-        return ("In " + Money(week.Where(e => e.Cash > 0).Sum(e => e.Cash)), "Out " + Money(-week.Where(e => e.Cash < 0).Sum(e => e.Cash)));
+        return (Lines.Format("career.in", Money(week.Where(e => e.Cash > 0).Sum(e => e.Cash))), Lines.Format("career.out", Money(-week.Where(e => e.Cash < 0).Sum(e => e.Cash))));
     }
 
     /// <summary>This week's entries totalled by category: money in first, then money out, then debt moved with no cash.
@@ -48,7 +48,7 @@ internal static class CareerLedgerContent
     }
 
     // A bill charged with no cash left writes a $0 line before its arrears, which read "debt $0" otherwise.
-    private static string Amount(int cash, int debt) => cash != 0 || debt == 0 ? Money(cash) : "debt " + Money(debt);
+    private static string Amount(int cash, int debt) => cash != 0 || debt == 0 ? Money(cash) : Lines.Format("career.debt_note", Money(debt));
 
     // Cash paid out, or debt added with none paid.
     private static bool Cost(int cash, int debt) => cash < 0 || (cash == 0 && debt > 0);

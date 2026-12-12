@@ -5,6 +5,7 @@ using CSVM.Mech3;
 using CSVM.Session.Campaign;
 using CSVM.UI.Boards;
 using CSVM.UI.Hangar;
+using CSVM.Utils;
 
 namespace CSVM.UI.Campaign;
 
@@ -40,20 +41,15 @@ public sealed class CampaignCabinPage : CampaignPage
     // langui 3450 + row, the long mission names uiData 2038 answers the list with.
     private const int MissionNameId = 3450;
 
-    // The disabled-Next-Mission reason. Not a decoded langui id: docs/formats/strings.md's
-    // 1200-1219 mission-results block has no "campaign finished" row, and uiData 2600 (the
-    // original's own gate) is a boolean with no accompanying message string.
-    private const string FinishedReason = "Every mission in the campaign has been completed.";
-
     // The five buttons, in the original's own creation order (docs/formats/campaign-screens.md,
     // "The cabin"). SAVE GAME is deactivated there and never drawn here.
-    private static readonly string[] Rows =
+    private static readonly string[] RowKeys =
     {
-        "Next Mission",
-        "Previous Missions",
-        "Plane Construction",
-        "Return to Main Menu",
-        "Change Memento",
+        "campaign.next_mission",
+        "campaign.previous_missions",
+        "campaign.plane_construction",
+        "campaign.return_to_main_menu",
+        "campaign.change_memento",
     };
 
     // The cabin scene, decoded on first sight and kept: one 800x600 PNG per session, and a miss
@@ -78,7 +74,7 @@ public sealed class CampaignCabinPage : CampaignPage
 
     /// <summary>The five buttons, and the mission pull-down after them once the cabin's typed word
     /// has shown it.</summary>
-    public override int RowCount => Rows.Length + (MissionList() == null ? 0 : 1);
+    public override int RowCount => RowKeys.Length + (MissionList() == null ? 0 : 1);
 
     /// <inheritdoc/>
     /// <remarks>The cabin scene, <c>PC_BackGround.png</c>, through <see cref="PngImage"/>. The
@@ -134,7 +130,7 @@ public sealed class CampaignCabinPage : CampaignPage
 
     /// <summary>The cheat's pull-down, or null while the word has not been typed. Its pick is the
     /// mission NEXT MISSION launches in place of the campaign's own position.</summary>
-    public override CampaignCombo? Combo(int row) => row == Rows.Length ? MissionList() : null;
+    public override CampaignCombo? Combo(int row) => row == RowKeys.Length ? MissionList() : null;
 
     /// <inheritdoc/>
     public override BoardButtonRef Button(int row) => row switch
@@ -148,7 +144,7 @@ public sealed class CampaignCabinPage : CampaignPage
     };
 
     /// <inheritdoc/>
-    public override string RowText(int row) => row < Rows.Length ? Rows[row] : string.Empty;
+    public override string RowText(int row) => row < RowKeys.Length ? Lines.Text(RowKeys[row]) : string.Empty;
 
     /// <inheritdoc/>
     public override string Detail(int row)
@@ -156,20 +152,20 @@ public sealed class CampaignCabinPage : CampaignPage
         var profile = Flow.Profile;
         if (profile == null)
         {
-            return "No player is selected";
+            return Lines.Text("campaign.no_player_selected");
         }
 
         return row switch
         {
-            _ when row == Rows.Length => "Chooses the mission NEXT MISSION launches",
-            0 when CampaignProgression.Complete(profile) => FinishedReason,
-            0 => "Opens the briefing for the next mission",
+            _ when row == RowKeys.Length => Lines.Text("campaign.mission_list_detail"),
+            0 when CampaignProgression.Complete(profile) => Lines.Text("campaign.finished"),
+            0 => Lines.Text("campaign.next_mission_detail"),
             1 => CampaignProgression.CompletedSeqs(profile).Count == 0
-                ? "No missions finished yet"
-                : "Review or replay a finished mission",
-            2 => "Buy, sell and fit aircraft",
-            4 => "Choose the picture on the cabin wall",
-            _ => "Leaves the campaign for the main menu",
+                ? Lines.Text("campaign.no_missions_finished")
+                : Lines.Text("campaign.previous_missions_detail"),
+            2 => Lines.Text("campaign.plane_construction_detail"),
+            4 => Lines.Text("campaign.change_memento_detail"),
+            _ => Lines.Text("campaign.return_to_main_menu_detail"),
         };
     }
 
@@ -183,7 +179,7 @@ public sealed class CampaignCabinPage : CampaignPage
             return true;
         }
 
-        if (row == Rows.Length && MissionList() is { } missions)
+        if (row == RowKeys.Length && MissionList() is { } missions)
         {
             return PickMission(missions);
         }
@@ -193,7 +189,8 @@ public sealed class CampaignCabinPage : CampaignPage
             case 0:
                 if (CampaignProgression.Complete(profile))
                 {
-                    Flow.SetMessage(FinishedReason);
+                    // The original has no message for this: its gate, uiData 2600, is a bare boolean.
+                    Flow.SetMessage(Lines.Text("campaign.finished"));
                     return true;
                 }
 

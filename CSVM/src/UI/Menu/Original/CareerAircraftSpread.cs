@@ -74,8 +74,8 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
         }
 
         float x = TextX(right: false);
-        rows.Add(new OriginalRow(BuyKey, "BUY", OriginalRowKind.TextButton, x, SubTabY, SubTabWidth, SubTabHeight, true, 0, null));
-        rows.Add(new OriginalRow(SellKey, "SELL", OriginalRowKind.TextButton, x + SubTabWidth + SubTabGap, SubTabY, SubTabWidth, SubTabHeight, true, 0, null));
+        rows.Add(new OriginalRow(BuyKey, Utils.Lines.Text("career_market.buy"), OriginalRowKind.TextButton, x, SubTabY, SubTabWidth, SubTabHeight, true, 0, null));
+        rows.Add(new OriginalRow(SellKey, Utils.Lines.Text("career_market.sell"), OriginalRowKind.TextButton, x + SubTabWidth + SubTabGap, SubTabY, SubTabWidth, SubTabHeight, true, 0, null));
         var lines = Lines(state);
         foreach (int i in _table.Shown(lines.Count, RowPitch))
         {
@@ -95,7 +95,7 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
                     TextWidth, FootPlaqueHeight, ask[i].Why == null, 0, null));
             }
 
-            rows.Add(FootPlaque(CareerPortPage.TradeRowPrefix + Index(ask.Count - 1), "CANCEL", 1, 2, true));
+            rows.Add(FootPlaque(CareerPortPage.TradeRowPrefix + Index(ask.Count - 1), Utils.Lines.Text("career_market.cancel"), 1, 2, true));
             return;
         }
 
@@ -108,12 +108,12 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
         bool live = line.Why == null;
         if (line.KeepKey is { } keep)
         {
-            rows.Add(FootPlaque(line.Key, "SELL", 0, 2, live));
-            rows.Add(FootPlaque(keep, "KEEP", 1, 2, true));
+            rows.Add(FootPlaque(line.Key, Utils.Lines.Text("career_market.sell"), 0, 2, live));
+            rows.Add(FootPlaque(keep, Utils.Lines.Text("career_market.keep"), 1, 2, true));
         }
         else
         {
-            rows.Add(FootPlaque(line.Key, _sell ? "SELL" : "BUY", 1, 2, live));
+            rows.Add(FootPlaque(line.Key, _sell ? Utils.Lines.Text("career_market.sell") : Utils.Lines.Text("career_market.buy"), 1, 2, live));
         }
     }
 
@@ -204,18 +204,18 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
 
         float left = TextX(right: false), right = TextX(right: true);
         var lines = Lines(state);
-        ComposeHeading(layers, _sell ? "THE DECK" : "AIRCRAFT ON OFFER", right: false);
+        ComposeHeading(layers, _sell ? Utils.Lines.Text("career_market.the_deck") : Utils.Lines.Text("career_market.aircraft_on_offer"), right: false);
 
         // The count's place on the heading line: a week's few airframes never fill BUY's table, so the two never meet.
         if (!_sell)
         {
-            layers.Lines.Add(new BoardLine("Markup " + Index(state.Market.PlaneMarkup) + " %", left, HeadingTop + 6f, TextWidth, DetailSize, BoardInk.Row,
+            layers.Lines.Add(new BoardLine(Utils.Lines.Format("career_market.markup", Index(state.Market.PlaneMarkup)), left, HeadingTop + 6f, TextWidth, DetailSize, BoardInk.Row,
                 Justify: BoardJustify.Right, Colour: Faded));
         }
 
         _table.ComposeCount(layers, lines.Count, RowPitch);
         _table.ComposeBar(layers, lines.Count, RowPitch);
-        ComposeCells(layers, new[] { _sell ? string.Empty : "Shelf", "Plane", "Price" }, left, BodyTop, Faded, bold: true);
+        ComposeCells(layers, new[] { _sell ? string.Empty : Utils.Lines.Text("career_market.shelf"), Utils.Lines.Text("career_market.plane"), Utils.Lines.Text("career.price") }, left, BodyTop, Faded, bold: true);
         if (_port.Keeping is { } keeping)
         {
             ComposeQuestion(layers, state, keeping, right);
@@ -231,7 +231,7 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
         var plane = line.Plane;
         string type = Career.AirframeLabel(plane.Build.Airframe);
         ComposeHeading(layers, _sell ? plane.Build.Name : type, right: true);
-        Write(layers, line.KeepKey != null ? "PRIZE: a " + type + " found aboard a prize" : _sell ? type + " on the deck" : line.Used ? type + ", used" : type + " in its stock fit",
+        Write(layers, line.KeepKey != null ? Utils.Lines.Format("career_market.prize_a_found_aboard", type) : _sell ? Utils.Lines.Format("career_market.on_the_deck", type) : line.Used ? Utils.Lines.Format("career_market.plane_used", type) : Utils.Lines.Format("career_market.in_its_stock_fit", type),
             right, BodyTop, TextWidth, DetailSize, bold: false, Faded);
 
         // No art of the planes yet: a plain box holds the picture's place.
@@ -247,7 +247,7 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
         }
 
         Block(layers, new[] { CareerHangarContent.ConditionLine(state, plane) }, right, ConditionTop, TextWidth, 13f);
-        Write(layers, (_sell ? "The port pays " : "Price ") + Cells(line.Text)[2], right, PriceTop, TextWidth, RowSize, bold: true);
+        Write(layers, _sell ? Utils.Lines.Format("career_market.the_port_pays", Cells(line.Text)[2]) : Utils.Lines.Format("career_market.price_of", Cells(line.Text)[2]), right, PriceTop, TextWidth, RowSize, bold: true);
         if (line.Why is { } why)
         {
             Write(layers, why + ".", right, RefusalY, TextWidth, DetailSize, bold: false, Alarm);
@@ -313,9 +313,9 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
     {
         layers.Fills.Add(new BoardFill(RightPageX + 10f, PageY + 6f, PageWidth - 20f, PageHeight - 8f, Paper.R, Paper.G, Paper.B));
         layers.Fills.Add(new BoardFill(RightPageX + 10f, PageY + 6f, PageWidth - 20f, PageHeight - 8f, 58, 47, 31, Border: true));
-        ComposeHeading(layers, "THE DECK IS FULL", right: true);
+        ComposeHeading(layers, Utils.Lines.Text("career_market.the_deck_is_full"), right: true);
         var found = state.Spoils.FoundPlanes[keeping];
-        Block(layers, new[] { "Sell a plane to keep " + found.Build.Name + "." }, x, BodyTop, TextWidth, 14f);
+        Block(layers, new[] { Utils.Lines.Format("career_market.sell_a_plane_to", found.Build.Name) }, x, BodyTop, TextWidth, 14f);
         var ask = CareerPortContent.TradeLines(Career, state, market: false, keeping, _ => { });
         if (ask.Find(a => a.Why != null).Why is { } why)
         {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using CSVM.Display;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Hud;
@@ -12,15 +13,15 @@ namespace CSVM.Flight.Hud;
 /// <see cref="FlightHud.AttachRelaunch"/>.</summary>
 public sealed partial class RelaunchHud : Control
 {
-    /// <summary>The line under the open list: the sortie allows one relaunch.</summary>
-    public const string OneRelaunch = "One relaunch per sortie";
-
     private const int RefFontSize = 48;     // the prompt line's own size
     private const float RowPitch = 1.3f;    // one list row under the line, in the font's line heights
 
     // The prompt line's pale yellow for the line and the pick, a dimmer white for the other rows.
     private static readonly Color LineColor = new(1f, 1f, 64f / 255f);
     private static readonly Color RowColor = new(0.9f, 0.9f, 0.9f, 0.8f);
+
+    /// <summary>The line under the open list: the sortie allows one relaunch.</summary>
+    public static string OneRelaunch => Lines.Text("hud.one_relaunch");
 
     /// <summary>The line drawn, empty for none.</summary>
     public ControlLine Line { get; private set; } = ControlLine.Empty;
@@ -39,13 +40,13 @@ public sealed partial class RelaunchHud : Control
         int seconds = Math.Max(0, (int)MathF.Ceiling(secondsLeft));
         if (open)
         {
-            return ControlLine.Plain(string.Create(CultureInfo.InvariantCulture, $"Select a plane or fail the mission, {seconds} s"));
+            return ControlLine.Plain(Lines.Format("hud.relaunch_select", seconds));
         }
 
-        string tail = string.Create(CultureInfo.InvariantCulture, $" for a spare plane, {seconds} s");
+        string tail = Lines.Format("hud.relaunch_tail", seconds);
         if (respawn.IsEmpty)
         {
-            return ControlLine.Plain("Relaunch" + tail);
+            return ControlLine.Plain(Lines.Text("hud.relaunch") + tail);
         }
 
         return respawn.Glyph is { } glyph
@@ -54,7 +55,7 @@ public sealed partial class RelaunchHud : Control
     }
 
     /// <summary>The picked <paramref name="spare"/>'s line while its airframe is built.</summary>
-    public static ControlLine Launching(string spare) => ControlLine.Plain("Launching " + spare);
+    public static ControlLine Launching(string spare) => ControlLine.Plain(Lines.Format("hud.launching", spare));
 
     /// <summary>Shows <paramref name="line"/> over <paramref name="rows"/> with row
     /// <paramref name="pick"/> marked.</summary>

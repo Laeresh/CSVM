@@ -118,9 +118,9 @@ HAND = {
 
 # Pins nudged apart on the chart in authored px, as MapSheets.Spread draws them.
 SPREAD = {'la-push': (2, 8), 'astoria': (0, 12), 'catalina': (8, 24), 'barstow': (14, -6)}
-# The chart's port names as MapSheets.PortLabels places them: below a pin, west of it, or between pins.
+# The chart's port names as MapSheets.PortLabels places them: below a pin, west or east of it, or between pins.
 LABELS = [('KAPUAI', ['kapuai'], 'below'), ('NORTHWEST', ['neah-bay'], 'west'), ('LOS ANGELES', ['hollywood', 'catalina'], 'between'),
-          ('AMARILLO', ['amarillo'], 'below'), ('MANHATTAN', ['manhattan'], 'below')]
+          ('SKY HAVEN', ['sky-haven'], 'east'), ('MANHATTAN', ['manhattan'], 'below')]
 
 
 def split_name(name):
@@ -328,6 +328,8 @@ def main():
         w = len(text) * 0.6 * 30 / 2 + 16                                   # half the label's ink, caption size in image px
         if place == 'west':
             db.rectangle([cx - 20 - 2 * w, cy - 22, cx - 4, cy + 22], fill=255)
+        elif place == 'east':
+            db.rectangle([cx + 4, cy - 22, cx + 20 + 2 * w, cy + 22], fill=255)
         elif place == 'between':
             db.rectangle([cx - w, cy - 22, cx + w, cy + 22], fill=255)
         else:

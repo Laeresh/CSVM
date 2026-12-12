@@ -5,6 +5,7 @@ using CSVM.Session.Campaign;
 using CSVM.UI.Boards;
 using CSVM.UI.Hangar;
 using CSVM.UI.Menu;
+using CSVM.Utils;
 
 namespace CSVM.UI.Campaign;
 
@@ -193,7 +194,7 @@ public sealed class CampaignPlaneSelectionPage : CampaignPage
             var (missionX, missionY, missionWidth) = layout.Box(Section, "PS_T_MISSIONINFO", MissionX, MissionY, MissionWidth);
             var lines = new List<BoardLine>
             {
-                new("PLANE SELECTION", titleX, titleY, titleWidth, TitleFont, BoardInk.Heading),
+                new(Flow.Strings.Word(1017, "PLANE SELECTION"), titleX, titleY, titleWidth, TitleFont, BoardInk.Heading),
                 new(Title, missionX, missionY, missionWidth, 15, BoardInk.Detail, Italic: true),
             };
             for (int slot = 0; slot < ActiveSlots; slot++)
@@ -283,8 +284,8 @@ public sealed class CampaignPlaneSelectionPage : CampaignPage
         {
             PlaneRowKind.Pick => _combos[rows[row].Slot].Text,
             PlaneRowKind.Export => Flow.Strings.Text(ExportLabel, "Export"),
-            PlaneRowKind.Accept => "ACCEPT SELECTIONS",
-            _ => "CANCEL SELECTIONS",
+            PlaneRowKind.Accept => Lines.Text("campaign.accept_selections"),
+            _ => Lines.Text("campaign.cancel_selections"),
         };
     }
 
@@ -299,10 +300,10 @@ public sealed class CampaignPlaneSelectionPage : CampaignPage
 
         return rows[row].Kind switch
         {
-            PlaneRowKind.Pick => "Choose the aircraft this crew slot flies",
-            PlaneRowKind.Export => "Copies this plane and its loadout to Instant Action and multiplayer",
-            PlaneRowKind.Accept => "Keeps these aircraft and returns to the flight check",
-            _ => "Leaves both crew slots flying what they flew",
+            PlaneRowKind.Pick => Lines.Text("campaign.pick_plane_detail"),
+            PlaneRowKind.Export => Lines.Text("campaign.export_plane_detail"),
+            PlaneRowKind.Accept => Lines.Text("campaign.accept_selections_detail"),
+            _ => Lines.Text("campaign.cancel_selections_detail"),
         };
     }
 
@@ -574,7 +575,11 @@ public sealed class CampaignPlaneSelectionPage : CampaignPage
     private void AddRatings(List<BoardLine> lines, OwnedPlane plane, int slot)
     {
         var ratings = PlaneRatings.For(FitOf(plane));
-        string[] labels = { "TOP SPEED:", "ARMOR:", "AGILITY:", "OFFENSE:" };
+        string[] labels =
+        {
+            Flow.Strings.Word(1018, "TOP SPEED:"), Flow.Strings.Word(1019, "ARMOR:"),
+            Flow.Strings.Word(1020, "AGILITY:"), Flow.Strings.Word(1132, "OFFENSE:"),
+        };
         string[] keys = { "PS_T_TOPSPEED", "PS_T_ARMOR", "PS_T_AGILITY", "PS_T_OFFENSE" };
         string crew = slot == 0 ? "P" : "W";
         float drop = slot * SlotDrop;

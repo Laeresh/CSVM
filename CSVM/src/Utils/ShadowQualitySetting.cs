@@ -210,11 +210,11 @@ public static class ShadowQualitySetting
     {
         SavedField = "shadowQuality",
         LogName = "shadow_quality",
-        Labels = new[] { "Off", "Low", "Medium", "High", "Ultra" },
+        LabelSource = static () => Lines.Texts("settings.off", "settings.low", "settings.medium", "settings.high", "settings.ultra"),
         EnhancedOnly = true,
         Detail = static enhanced => enhanced
-            ? "Select how the sun's shadows are drawn. Lower levels run faster. Seen once the choices are applied."
-            : "Enhanced Graphics only. The original world casts no sun shadows.",
+            ? Lines.Text("settings.shadow_quality_detail")
+            : Lines.Text("settings.sun_shadow_original"),
         // ⚠ The rows read the resolved word and never the machine's fallback: a unit test has no
         // renderer to ask.
         Shown = static _ => Word,

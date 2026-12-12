@@ -5,6 +5,7 @@ using System.Linq;
 using CSVM.Display;
 using CSVM.Flight.Hud;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Modes;
@@ -48,8 +49,6 @@ public sealed partial class StuntRunHud : Control
     private static readonly Color HudBlue = MarkerDraw.HudBlue;
     private static readonly Color HudGreen = new(0.60f, 1f, 0.70f); // completion feedback
     private static readonly Color HudPenalty = new(1f, 0.45f, 0.35f); // time added to a course run
-
-    private static readonly string[] TimeUpLines = { "TIME UP" };
 
     // The two status lines as last built, and what each was built from: both draw every frame,
     // and the leaderboard's sorts the field. No key starts equal to a live one.
@@ -95,7 +94,9 @@ public sealed partial class StuntRunHud : Control
     public Func<Racer?>? WatchedRacer { get; set; }
 
     /// <summary>The line under the leaderboard naming the racer watched, or null for none.</summary>
-    public string? WatchingLine => WatchedRacer?.Invoke() is { } racer ? $"WATCHING {racer.Callsign}" : null;
+    public string? WatchingLine => WatchedRacer?.Invoke() is { } racer ? Lines.Format("race.watching", racer.Callsign) : null;
+
+    private static string[] TimeUpLines => new[] { Lines.Text("race.time_up") };
 
     /// <summary>The status lines' font size at HUD scale <paramref name="s"/>, never rounded down
     /// to 0, since a quarter-height 4P pane scales hard.</summary>
@@ -110,15 +111,14 @@ public sealed partial class StuntRunHud : Control
     /// <summary>The run-status line: the clock and zones cleared, or on a course
     /// <see cref="CourseStatusLine"/>.</summary>
     public static string StatusLine(StuntMission run) => run.Course == null
-        ? $"{StuntMission.FormatTime(run.Elapsed)}    ZONES {run.CompletedCount}/{run.TotalCount}"
+        ? Lines.Format("race.zones", StuntMission.FormatTime(run.Elapsed), run.CompletedCount, run.TotalCount)
         : CourseStatusLine(run.Elapsed, run.CompletedCount, run.TotalCount, run.PenaltyCount);
 
     /// <summary>A course run's status line: the clock, then the sequence entry to fly next counted
     /// from 1, the last once all are flown. Any time its penalties added follows.</summary>
     public static string CourseStatusLine(float elapsed, int completed, int total, int penalties)
     {
-        string line = string.Create(CultureInfo.InvariantCulture,
-            $"{StuntMission.FormatTime(elapsed)}    GATE {Math.Min(completed + 1, total)}/{total}");
+        string line = Lines.Format("race.gates", StuntMission.FormatTime(elapsed), Math.Min(completed + 1, total), total);
         return penalties > 0 ? $"{line}    {PenaltyText(penalties * CourseElements.TouchPenaltySeconds)}" : line;
     }
 
@@ -138,10 +138,10 @@ public sealed partial class StuntRunHud : Control
     public static (string Text, bool Behind)[] FlashPieces(StuntMission run, StuntZone z, float[]? best, float[]? bestSegments)
     {
         if (run.Course == null)
-            return new[] { (z.Description.Length > 0 ? $"{z.Description} CLEARED" : "DANGER ZONE CLEARED", false) };
+            return new[] { (z.Description.Length > 0 ? Lines.Format("race.cleared", z.Description) : Lines.Text("race.zone_cleared"), false) };
         var pieces = new List<(string Text, bool Behind)>(5)
         {
-            (string.Create(CultureInfo.InvariantCulture, $"GATE {z.CompletionOrder + 1}  {StuntMission.FormatTime(z.CompletedAt)}"), false),
+            (Lines.Format("race.gate_flash", z.CompletionOrder + 1, StuntMission.FormatTime(z.CompletedAt)), false),
         };
         string gap = "  ";
         foreach (var delta in new[] { SegmentDelta(run, z, bestSegments), SplitDelta(run, z, best) })
@@ -343,18 +343,18 @@ public sealed partial class StuntRunHud : Control
     {
         if (_mission.Course != null && Race?.Of(PlayerIndex) == null)
         {
-            var course = new List<string>(3) { "COURSE COMPLETE", StuntMission.FormatTime(_mission.Elapsed) };
+            var course = new List<string>(3) { Lines.Text("race.course_complete"), StuntMission.FormatTime(_mission.Elapsed) };
             if (_mission.PenaltyCount > 0)
-                course.Add($"PENALTIES {PenaltyText(_mission.PenaltyCount * CourseElements.TouchPenaltySeconds)}");
+                course.Add(Lines.Format("race.penalty_line", PenaltyText(_mission.PenaltyCount * CourseElements.TouchPenaltySeconds)));
             return course.ToArray();
         }
 
         if (Race?.Of(PlayerIndex) is not { } me)
-            return new[] { "ALL DANGER ZONES CLEARED", StuntMission.FormatTime(_mission.Elapsed) };
-        var lines = new List<string>(3) { "RUN COMPLETE", StuntMission.FormatTime(_mission.Elapsed) };
+            return new[] { Lines.Text("race.all_cleared"), StuntMission.FormatTime(_mission.Elapsed) };
+        var lines = new List<string>(3) { Lines.Text("race.run_complete"), StuntMission.FormatTime(_mission.Elapsed) };
         if (me.BestTime is { } best)
-            lines.Add(best == _mission.Elapsed ? "BEST RUN" : $"BEST {StuntMission.FormatTime(best)}");
-        lines.Add(Race.MayStartRun ? "hold respawn to fly again" : "TIME UP");
+            lines.Add(best == _mission.Elapsed ? Lines.Text("race.best_run") : Lines.Format("race.best", StuntMission.FormatTime(best)));
+        lines.Add(Race.MayStartRun ? Lines.Text("race.fly_again") : Lines.Text("race.time_up"));
         return lines.ToArray();
     }
 

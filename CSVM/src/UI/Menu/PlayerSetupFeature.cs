@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Spec;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu;
 
@@ -81,10 +82,6 @@ public sealed class PlayerSetupFeature : IMenuFeature
     /// <summary>How many seats may join, the splitscreen rig's own maximum.</summary>
     public const int MaxSeats = 4;
 
-    /// <summary>What a screen says where VR's one seat refuses a second: the join board's closed
-    /// entries and a local Dogfight's gate.</summary>
-    public const string VrOneSeat = "VR mode flies one seat: no splitscreen. A Dogfight takes a bot or goes over the network.";
-
     private readonly List<PlayerSeat> _seats = new();
     private readonly SourceView _sources;
     private IReadOnlyList<MenuAircraft> _roster = Array.Empty<MenuAircraft>();
@@ -94,6 +91,10 @@ public sealed class PlayerSetupFeature : IMenuFeature
     {
         _sources = new SourceView(_seats);
     }
+
+    /// <summary>What a screen says where VR's one seat refuses a second: the join board's closed
+    /// entries and a local Dogfight's gate.</summary>
+    public static string VrOneSeat => Lines.Text("lobby.vr_one_seat");
 
     /// <summary>The joined seats, seat 0 first.</summary>
     public IReadOnlyList<PlayerSeat> Seats => _seats;

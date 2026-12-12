@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CSVM.Display;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -26,12 +27,12 @@ internal class CareerSortiePage
     /// <summary>The roll's frame's left on the sheet's frame, where an unrolling blueprint's roll lands too.</summary>
     internal const float RollAt = RollX - RollMargin + SheetMargin;
 
-    /// <summary>The sortie's steps in rail order: each one's word and its screen. The Chart is the hub.</summary>
-    internal static readonly (string Label, OriginalScreen Screen)[] Steps =
+    /// <summary>The sortie's steps in rail order: each one's key word, the key of its line and its screen. The Chart is the hub.</summary>
+    internal static readonly (string Word, string Line, OriginalScreen Screen)[] Steps =
     {
-        ("CHART", OriginalScreen.CareerBridge),
-        ("BRIEFING", OriginalScreen.CareerBriefing),
-        ("FLIGHT CHECK", OriginalScreen.CareerFlightCheck),
+        ("CHART", "career.chart", OriginalScreen.CareerBridge),
+        ("BRIEFING", "career_sortie.briefing", OriginalScreen.CareerBriefing),
+        ("FLIGHT CHECK", "career_sortie.flight_check", OriginalScreen.CareerFlightCheck),
     };
 
     // The sortie sheet's and the roll's frames round their bodies, and the roll's body on the sheet's (slots.json).
@@ -100,7 +101,7 @@ internal class CareerSortiePage
     protected virtual bool DocumentSlides => false;
 
     /// <summary>The rail's steps, the sortie's (<see cref="Steps"/>) by default.</summary>
-    protected virtual IReadOnlyList<(string Label, OriginalScreen Screen)> Rail => Steps;
+    protected virtual IReadOnlyList<(string Word, string Line, OriginalScreen Screen)> Rail => Steps;
 
     /// <summary>The name the title card writes, where the chart is (<see cref="CareerSortieDraft.ChartName"/>); none
     /// lays no card.</summary>
@@ -109,10 +110,10 @@ internal class CareerSortiePage
     private int Current => RailStep(Chrome.Host.Screen);
 
     /// <summary>The row key of step <paramref name="step"/>.</summary>
-    public static string StepKey(int step) => Key(Steps[step].Label);
+    public static string StepKey(int step) => Key(Steps[step].Word);
 
-    /// <summary>The row key of a step worded <paramref name="label"/>.</summary>
-    public static string Key(string label) => StepKeyPrefix + label.Replace(' ', '_');
+    /// <summary>The row key of the step whose key word is <paramref name="word"/>.</summary>
+    public static string Key(string word) => StepKeyPrefix + word.Replace(' ', '_');
 
     /// <summary>Whether the page draws <paramref name="screen"/>: its own by default.</summary>
     public virtual bool Shows(OriginalScreen screen) => screen == Screen;
@@ -124,7 +125,7 @@ internal class CareerSortiePage
         var rail = Rail;
         for (int i = 0; i < rail.Count; i++)
         {
-            rows.Add(new OriginalRow(Key(rail[i].Label), rail[i].Label, OriginalRowKind.TextButton, CareerLogbookChrome.TabX + (i * StepPitch),
+            rows.Add(new OriginalRow(Key(rail[i].Word), Lines.Text(rail[i].Line), OriginalRowKind.TextButton, CareerLogbookChrome.TabX + (i * StepPitch),
                 CareerLogbookChrome.TabY, StepWidth, CareerLogbookChrome.TabHeight, StepLive(i), 0, null));
         }
 
@@ -139,7 +140,7 @@ internal class CareerSortiePage
         int step = -1;
         for (int i = 0; i < rail.Count && step < 0; i++)
         {
-            step = Key(rail[i].Label) == row.Key ? i : -1;
+            step = Key(rail[i].Word) == row.Key ? i : -1;
         }
 
         if (step < 0)
@@ -362,6 +363,6 @@ internal class CareerSortiePage
         }
 
         Chrome.Host.Open(screen);
-        Chrome.Host.FocusKey(Key(Rail[step].Label));
+        Chrome.Host.FocusKey(Key(Rail[step].Word));
     }
 }

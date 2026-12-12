@@ -412,9 +412,9 @@ internal sealed class Site
                 ? new SiteSide(AimAssist.PlayerTeam, ZoneName(Show!.Zones[zone]), messages.Get(FlyThroughLabel), "", TargetRef.CategoryOf(FlyThroughLabel), CategoryId.None,
                     Shown: !Show.IsFlown(zone) && _director.Ending == null, At: Show.Zones[zone].Position)
                 : key == TrainSite && Running() != null
-                ? new SiteSide(_director.TrainDefence ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam, "Locomotive", "Defend", "Destroy", CategoryId.Other, CategoryId.Destroy, Shown: TrainRunning)
+                ? new SiteSide(_director.TrainDefence ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam, Lines.Text("career_flight.locomotive"), Lines.Text("career_flight.defend"), Lines.Text("career_flight.destroy"), CategoryId.Other, CategoryId.Destroy, Shown: TrainRunning)
                 : dumps.TryGetValue(key, out var t)
-                ? new SiteSide(SiteTeam, MissionGenerator.TargetPrefabs.Contains(t.Prefab) ? "Supply Dump" : "Pirate Base", "Defend", "Destroy", CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
+                ? new SiteSide(SiteTeam, MissionGenerator.TargetPrefabs.Contains(t.Prefab) ? Lines.Text("career_flight.supply_dump") : Lines.Text("career_flight.pirate_base"), Lines.Text("career_flight.defend"), Lines.Text("career_flight.destroy"), CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
                 : key == Mooring.DockSite && _director.Mooring.DockEntry?.Invoke() is { } entry
                     ? new SiteSide(AimAssist.PlayerTeam, messages.Get("MSG_OBJ_KLONDIKEHOOK"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _director.HookOpen, At: entry)
                     : key == BoardingSite && Dock is { } point
@@ -423,10 +423,10 @@ internal sealed class Site
                             ? new SiteSide(InstantActionRuntime.EnemyTeam, messages.Get(_director.CargoRaid ? TransportLabel : PrizeLabel), "", engineGoal ? messages.Get(DisableLabel) : "", CategoryId.None, engineGoal ? TargetRef.CategoryOf(DisableLabel) : CategoryId.None,
                                 Shown: !_surrendered && Zeppelins?.IsDead(prize) != true)
                             : key == CareerDirector.ExitSite
-                                ? new SiteSide(AimAssist.PlayerTeam, "Way Out", messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel), CategoryId.None,
+                                ? new SiteSide(AimAssist.PlayerTeam, Lines.Text("career_flight.way_out"), messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel), CategoryId.None,
                                     Shown: _director.WayOut != null && _director.Ending == null, At: _director.WayOut ?? Vector3.Zero)
                                 : key == WaypointSite
-                                    ? new SiteSide(AimAssist.PlayerTeam, $"{(recon ? "Checkpoint" : "Waypoint")} {Next() + 1}", messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel),
+                                    ? new SiteSide(AimAssist.PlayerTeam, recon ? Lines.Format("career_flight.checkpoint", Next() + 1) : Lines.Format("career_flight.waypoint", Next() + 1), messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel),
                                         CategoryId.None, Shown: Reached < route.Count && _director.Ending == null, At: recon ? route[Next()] with { Y = MarkY(Next()) } : route[Next()])
                                     : null,
         };
@@ -729,9 +729,9 @@ internal sealed class Site
             if (Boarding.Surrenders(engines, dead, total, _director.Opposition.Enemies.Count, down, tunes))
             {
                 _surrendered = Zeppelins.Surrender(prize.Node);
-                string dock = _hookpoint != null ? "ITS CRANE HOOK" : _bay != null ? "ITS CARGO BAY" : "IT";
-                _post($"BOARD UNDER {dock}");
-                Log.Info("core", $"career: the prize {prize.Node} strikes its colours after {_elapsed():0.0} s ({(engines ? "its engines dead" : $"its escort of {_director.Opposition.Enemies.Count} down and {dead} of {total} engines")}), boarded from astern under {dock.ToLowerInvariant()} on {Boarding.Approach.Anim}'s approach");
+                string dock = _hookpoint != null ? "its crane hook" : _bay != null ? "its cargo bay" : "it";
+                _post(_hookpoint != null ? Lines.Text("career_flight.board_under_its_crane") : _bay != null ? Lines.Text("career_flight.board_under_its_cargo") : Lines.Text("career_flight.board_under_it"));
+                Log.Info("core", $"career: the prize {prize.Node} strikes its colours after {_elapsed():0.0} s ({(engines ? "its engines dead" : $"its escort of {_director.Opposition.Enemies.Count} down and {dead} of {total} engines")}), boarded from astern under {dock} on {Boarding.Approach.Anim}'s approach");
             }
 
             return;
@@ -743,7 +743,7 @@ internal sealed class Site
         bool fast = rigs.Any(r => r.Controller is { InPlay: true } p && Boarding.TooFast(ApproachFrame!.Value, p.WorldPosition, p.Attitude, p.WorldVelocity.Length()));
         if (fast && !_tooFast)
         {
-            _post("TOO FAST TO BOARD");
+            _post(Lines.Text("career_flight.too_fast_to_board"));
         }
 
         _tooFast = fast;
@@ -760,7 +760,7 @@ internal sealed class Site
                     _director.SendDocking(rig.Index);
                 }
 
-                _post(_docking != null ? "THE CRANE HOOKS YOU ON: THE ZEPPELIN IS BOARDED" : "THE ZEPPELIN IS BOARDED");
+                _post(_docking != null ? Lines.Text("career_flight.the_crane_hooks_you") : Lines.Text("career_flight.the_zeppelin_is_boarded"));
                 Log.Info("core", $"career: {plane.Name} boards the prize {prize.Node} after {_elapsed():0.0} s, {_capture.Captives} prisoner(s) taken{(_docking != null ? Log.Format($", docking on its crane for {_docking.Seconds:0.0} s") : "")}");
                 return;
             }
@@ -821,7 +821,7 @@ internal sealed class Site
         if (_target != null && !_broadsideOpen && !_surrendered && gang.Any(a => a.InPlay && a.WorldPosition.DistanceTo(_target.GlobalPosition) <= (_director.EnemyHull!.CannonFireRange ?? 0f)))
         {
             _broadsideOpen = Zeppelins!.SetCannonsEngaged(_director.EnemyHull!.Node, true, "the zeppelin assault, the flight in range");
-            _post("THE ZEPPELIN OPENS ITS GUN PORTS");
+            _post(Lines.Text("career_flight.the_zeppelin_opens_its"));
         }
     }
 
@@ -845,7 +845,7 @@ internal sealed class Site
 
     private static string ZoneKey(int zone) => FormattableString.Invariant($"{ZoneSite}{zone}");
 
-    private static string ZoneName(StuntZone zone) => zone.Description.Length > 0 ? zone.Description : "Danger Zone";
+    private static string ZoneName(StuntZone zone) => zone.Description.Length > 0 ? zone.Description : Lines.Text("career_flight.danger_zone");
 
     // One target as a copy of its world model, in a holder of its own. Copies keep the model's name,
     // which the animation index reads, and never clash as siblings.
@@ -983,7 +983,7 @@ internal sealed class Site
     {
         foreach (var zone in flown)
         {
-            _post($"{ZoneName(zone).ToUpperInvariant()}: DANGER ZONES FLOWN {Show!.Count} OF {Show.Zones.Count}");
+            _post(Lines.Format("career_flight.danger_zones_flown", ZoneName(zone).ToUpperInvariant(), Show!.Count, Show.Zones.Count));
             Log.Info("core", $"career: danger zone {zone.DzName} flown after {_elapsed():0.0} s, {Show.Count} of {Show.Zones.Count}");
         }
     }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
+using CSVM.Utils;
 
 namespace CSVM.Session.Career;
 
@@ -70,7 +71,7 @@ public sealed class Broker
     public IReadOnlyList<Deal> Deals => _career.Voyage.Held != null ? Array.Empty<Deal>() : DealsAt(_career.Voyage.Moored);
 
     /// <summary>Why the broker trades nothing here, null while one is in port and the zeppelin moored.</summary>
-    public string? Refusal => _career.Voyage.Held != null ? "The zeppelin is under way" : !_career.Market.BrokerInPort ? "No broker in port" : null;
+    public string? Refusal => _career.Voyage.Held != null ? Lines.Text("career.the_zeppelin_is_under") : !_career.Market.BrokerInPort ? Lines.Text("career_market.no_broker_in_port") : null;
 
     /// <summary>How far the radio hears of deals, in km: the radio room's <see cref="CareerTunes.RadioDealReachKm"/> plus
     /// <see cref="CareerTunes.RadioDealReachPerSkillKm"/> per point of the best fit operator's skill; 0 with none aboard.</summary>

@@ -4,6 +4,7 @@ using System.Globalization;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Campaign;
 
@@ -251,22 +252,22 @@ public sealed class CampaignScrapbookPage : CampaignPage
         RowKind.BestTab when _bestToDate => TabLabel(RowKind.BestTab),
         RowKind.MostTab when !_bestToDate => TabLabel(RowKind.MostTab),
         RowKind.CurrentMission => Flow.Strings.Text(1200, "Current Mission"),
-        RowKind.ViewAllMissions => "VIEW ALL MISSIONS",
-        RowKind.ReturnToCabin => "RETURN TO CABIN",
+        RowKind.ViewAllMissions => Lines.Text("campaign.view_all_missions"),
+        RowKind.ReturnToCabin => Lines.Text("campaign.return_to_cabin"),
         _ => string.Empty,
     };
 
     /// <inheritdoc/>
     public override string Detail(int row) => KindAt(row) switch
     {
-        RowKind.Replay => "Flies this mission again",
-        RowKind.BestTab => "The best run of this mission so far",
-        RowKind.MostTab => "The last run of this mission",
-        RowKind.PrevPage => Previous() != null ? "Back a page" : "Back to the mission overview",
-        RowKind.NextPage => "Forward a page",
-        RowKind.CurrentMission => "Jump to the current mission",
-        RowKind.ViewAllMissions => "The mission overview",
-        RowKind.ReturnToCabin => "Back to the cabin",
+        RowKind.Replay => Lines.Text("campaign.replay_mission_detail"),
+        RowKind.BestTab => Lines.Text("campaign.best_run_detail"),
+        RowKind.MostTab => Lines.Text("campaign.last_run_detail"),
+        RowKind.PrevPage => Previous() != null ? Lines.Text("campaign.page_back_detail") : Lines.Text("campaign.to_overview_detail"),
+        RowKind.NextPage => Lines.Text("campaign.page_forward_detail"),
+        RowKind.CurrentMission => Lines.Text("campaign.current_mission_detail"),
+        RowKind.ViewAllMissions => Lines.Text("campaign.overview_detail"),
+        RowKind.ReturnToCabin => Lines.Text("campaign.to_cabin_detail"),
         _ => ScrapAt(row) is { } scrap ? ScrapHint(scrap) : string.Empty,
     };
 
@@ -365,7 +366,7 @@ public sealed class CampaignScrapbookPage : CampaignPage
             }
         }
 
-        return "Look closer";
+        return Lines.Text("campaign.look_closer");
     }
 
     // The rows this page offers right now, in the order the cursor steps them. Only the widgets

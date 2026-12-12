@@ -1271,7 +1271,7 @@ public sealed partial class ScenarioEditorScreen : Control
                 for (int r = 0; r < CareerWords.PilotStats.Length; r++)
                 {
                     int rating = r;
-                    var (word, tip) = CareerWords.PilotStats[rating];
+                    var (_, word, tip) = CareerWords.PilotStats[rating];
                     var name = Text(word);
                     name.MouseFilter = MouseFilterEnum.Pass;
                     var pick = Pick(choices, ratings[rating] is { } v ? v + 1 : 0, i =>

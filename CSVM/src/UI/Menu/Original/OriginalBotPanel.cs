@@ -9,6 +9,7 @@ using CSVM.Net;
 using CSVM.Session.Roster;
 using CSVM.UI.Boards;
 using CSVM.UI.Hangar;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -65,7 +66,6 @@ internal sealed class OriginalBotPanel
 
     private static readonly BoardTint Black = new(0, 0, 0);
     private static readonly BoardTint Greyed = new(128, 128, 128);
-    private static readonly string[] RatingLabels = { "TOP SPEED:", "ARMOR:", "AGILITY:", "OFFENSE:" };
     private static readonly string[] RatingWords = { "Poor", "Fair", "Average", "Good", "Excellent" };
 
     // The picked row's fill and a box's own, the Multiplayer Lobby's.
@@ -561,8 +561,8 @@ internal sealed class OriginalBotPanel
     // The block's own words: its title and how to use it, which a bot row's absence changes.
     private void ComposeBlock(BoardLayers layers)
     {
-        layers.Lines.Add(_text.Line(-1, "Bots", PageX, BlockY, 0f, Black, faceId: HeadingFace));
-        string hint = _setup.Bots.Count > 0 ? "Dogfight or stunt race. Pick a bot to edit it." : "Dogfight or stunt race. Add one to fly against.";
+        layers.Lines.Add(_text.Line(-1, Lines.Text("lobby.bots"), PageX, BlockY, 0f, Black, faceId: HeadingFace));
+        string hint = _setup.Bots.Count > 0 ? Lines.Text("lobby.bots_edit_hint") : Lines.Text("lobby.bots_add_hint");
         layers.Lines.Add(_text.Line(-1, hint, PageX + 50f, BlockY + 3f, 0f, Black, faceId: HintFace));
     }
 
@@ -570,18 +570,18 @@ internal sealed class OriginalBotPanel
     // stock plane's caption, icon and ratings, or says a Random plane is drawn at launch.
     private void ComposeEditor(DogfightBot bot, BoardLayers layers)
     {
-        layers.Lines.Add(_text.Line(-1, "Edit Bot", PageX, EditorY, 0f, Black, faceId: EditorFace));
-        string[] labels = { "Callsign", "Plane", "Skill" };
-        for (int i = 0; i < labels.Length; i++)
+        layers.Lines.Add(_text.Line(-1, Lines.Text("lobby.edit_bot"), PageX, EditorY, 0f, Black, faceId: EditorFace));
+        var fields = Lines.Texts("lobby.callsign", "lobby.plane", "lobby.skill");
+        for (int i = 0; i < fields.Count; i++)
         {
-            layers.Lines.Add(_text.Line(-1, labels[i], PageX, FieldTop + (i * FieldPitch), 0f, Black, faceId: LabelFace));
+            layers.Lines.Add(_text.Line(-1, fields[i], PageX, FieldTop + (i * FieldPitch), 0f, Black, faceId: LabelFace));
         }
 
         string caption = _text.Word(10566, "Plane:") + " " + (bot.RandomPlane ? MultiplayerBoardText.RandomPlaneWord : _text.Word(10565, "Stock"));
         layers.Lines.Add(_text.Line(-1, caption, PageX, PlaneY, 0f, Black, faceId: BoxFace));
         if (bot.RandomPlane)
         {
-            layers.Lines.Add(_text.Line(-1, "Drawn at launch", PageX, PlaneY + 15f, 0f, Black, faceId: BoxFace));
+            layers.Lines.Add(_text.Line(-1, Lines.Text("lobby.drawn_at_launch"), PageX, PlaneY + 15f, 0f, Black, faceId: BoxFace));
             return;
         }
 
@@ -589,10 +589,11 @@ internal sealed class OriginalBotPanel
         layers.Lines.Add(_text.Line(bot.ModAirframe != null ? -1 : 3000 + bot.Airframe, BotAirframeName(bot), PageX, PlaneY + 15f, 300f, Black, faceId: BoxFace));
         layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Ui, IconArt, IconFrames), PageX + 20f, IconY, bot.Airframe));
         var ratings = PlaneRatings.For(PlaneFit.For(bot.Airframe, null, _stock()?.ForModel(StockAirframes.Node(bot.Airframe))));
-        for (int i = 0; i < RatingLabels.Length; i++)
+        var labels = MultiplayerBoardText.RatingLabels;
+        for (int i = 0; i < labels.Count; i++)
         {
             int at = Math.Clamp(ratings[i], 0, RatingWords.Length - 1);
-            string text = $"{RatingLabels[i]}  {_text.Word(501 + at, RatingWords[at])}";
+            string text = $"{labels[i]}  {_text.Word(501 + at, RatingWords[at])}";
             layers.Lines.Add(_text.Line(1008, string.Empty, PageX, RatingsY + (RatingPitch * i), 0f, Black, text: text));
         }
     }

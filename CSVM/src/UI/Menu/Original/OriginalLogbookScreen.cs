@@ -7,6 +7,7 @@ using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.Spec;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -44,19 +45,19 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         Array.ConvertAll(new[] { "log_open", "leaf_turn", "sheet_flip", "log_board_left", "log_board_right", "page_left", "page_right" },
             CareerLogbookChrome.ArtPath);
 
-    /// <summary>The ten tabs in rail order: each one's word and the screen it opens.</summary>
-    internal static readonly (string Label, OriginalScreen Screen)[] Tabs =
+    /// <summary>The ten tabs in rail order: each one's key word, the key of its line and the screen it opens.</summary>
+    internal static readonly (string Word, string Line, OriginalScreen Screen)[] Tabs =
     {
-        ("CHART", OriginalScreen.CareerBridge),
-        ("CONTRACTS", OriginalScreen.CareerContracts),
-        ("HANGAR", OriginalScreen.CareerHangar),
-        ("CREW", OriginalScreen.CareerCrew),
-        ("MARKET", OriginalScreen.CareerPort),
-        ("AIRCRAFT", OriginalScreen.CareerAircraft),
-        ("ZEPPELIN", OriginalScreen.CareerZeppelin),
-        ("STANDING", OriginalScreen.CareerReputation),
-        ("LEDGER", OriginalScreen.CareerLedger),
-        ("TIMELINE", OriginalScreen.CareerTimeline),
+        ("CHART", "career.chart", OriginalScreen.CareerBridge),
+        ("CONTRACTS", "career.contracts", OriginalScreen.CareerContracts),
+        ("HANGAR", "career.hangar", OriginalScreen.CareerHangar),
+        ("CREW", "career.crew", OriginalScreen.CareerCrew),
+        ("MARKET", "career.market", OriginalScreen.CareerPort),
+        ("AIRCRAFT", "career.aircraft", OriginalScreen.CareerAircraft),
+        ("ZEPPELIN", "career.zeppelin", OriginalScreen.CareerZeppelin),
+        ("STANDING", "career.standing", OriginalScreen.CareerReputation),
+        ("LEDGER", "career.ledger", OriginalScreen.CareerLedger),
+        ("TIMELINE", "career.timeline", OriginalScreen.CareerTimeline),
     };
 
     // The log_open strip's rig (logbook_scene.py). The plate's middle on the shut cover lies across from the spine and up from the
@@ -107,6 +108,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     // The spread the closed log opens: the last one shown, Contracts before any.
     private int _last = 1;
+
+    // A guest's arrival on its CO-OP page, which the host's Chart takes over once the host's career is here (StepGuest).
+    private bool _landing;
 
     // Where the logbook stood when last composed, which the next screen's arrival is read against.
     private (LogbookPlace Place, OriginalScreen Screen) _seen = (LogbookPlace.Off, OriginalScreen.TopLevel);
@@ -234,7 +238,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         : page.Spread ? LogbookPlace.Spread : LogbookPlace.Refit;
 
     /// <summary>The row key of tab <paramref name="tab"/>.</summary>
-    public static string TabKey(int tab) => TabKeyPrefix + Tabs[tab].Label;
+    public static string TabKey(int tab) => TabKeyPrefix + Tabs[tab].Word;
 
     /// <summary>Whether <paramref name="aid"/> is a <c>--menu=career[:page]</c> value, whose career store must be a scratch one.</summary>
     public static bool IsAid(string? aid) => CareerPoseAid.IsAid(aid);
@@ -628,7 +632,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         _last = Tab > 0 ? Tab : _last;
         for (int i = 0; i < Tabs.Length; i++)
         {
-            rows.Add(CareerLogbookChrome.TabRow(TabKey(i), Tabs[i].Label, i) with { Enabled = !Closed(i) });
+            rows.Add(CareerLogbookChrome.TabRow(TabKey(i), Lines.Text(Tabs[i].Line), i) with { Enabled = !Closed(i) });
         }
 
         if (page.Spread)
@@ -731,7 +735,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return null;
         }
 
-        int tab = Array.FindIndex(Tabs, t => TabKeyPrefix + t.Label == row.Key);
+        int tab = Array.FindIndex(Tabs, t => TabKeyPrefix + t.Word == row.Key);
         if (tab >= 0)
         {
             OpenTab(tab);
@@ -782,9 +786,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
         else if (Tab == 0 && _career.Current is { } state)
         {
-            _host.RaiseDialog("Close the log of " + state.Name + "?", Campaign.DialogIcon.Query,
-                new OriginalDialogAnswer(OriginalShell.DialogYesKey, Campaign.CampaignBoards.DialogLeftKey, "OK", () => Leave(state.Name)),
-                new OriginalDialogAnswer(OriginalShell.DialogNoKey, Campaign.CampaignBoards.DialogRightKey, "Cancel", null));
+            _host.RaiseDialog(Lines.Format("career.close_the_log_of", state.Name), Campaign.DialogIcon.Query,
+                new OriginalDialogAnswer(OriginalShell.DialogYesKey, Campaign.CampaignBoards.DialogLeftKey, Lines.Text("career.ok"), () => Leave(state.Name)),
+                new OriginalDialogAnswer(OriginalShell.DialogNoKey, Campaign.CampaignBoards.DialogRightKey, Lines.Text("career.cancel"), null));
         }
         else
         {
@@ -914,8 +918,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         return _sortie.ShowDebrief(debrief);
     }
 
-    /// <summary>Opens the guest's page on a door joined to a career host (<see cref="NetPlayFeature.FollowsCareer"/>).
-    /// False, opening nothing, off such a door.</summary>
+    /// <summary>Opens the guest's page on a door joined to a career host (<see cref="NetPlayFeature.FollowsCareer"/>). The
+    /// host's Chart opens over it once the host's career has arrived. False, opening nothing, off such a door.</summary>
     public bool OpenGuest()
     {
         if (_net() is not { IsCoopGuest: true, FollowsCareer: true })
@@ -928,6 +932,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         _host.CloseDialog();
         _host.Open(OriginalScreen.CareerGuest);
         _host.FocusKey(CareerGuestPage.LeaveKey);
+        _landing = true;
         return true;
     }
 
@@ -949,6 +954,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         if (_net() is not { IsCoopHost: true, Released: false } door || _career.Current is not { } state)
         {
+            // A door that closes under an act's draft takes its guests' seats along.
+            _sortie.Sortie?.SeatSpareGuests(0);
             return false;
         }
 
@@ -1000,6 +1007,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             _career.Close();
         }
 
+        // ⚠ A debrief left standing keeps FollowsHost true, and the shell then reopens the games list every frame.
+        _sortie.DropGuest();
         _career.Relay = null;
     }
 
@@ -1040,15 +1049,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             StepCoop();
             if (door.Fault.Length > 0)
             {
-                _host.RaiseDialog($"The network did not open: {door.Fault}", Campaign.DialogIcon.Warning,
-                    new OriginalDialogAnswer(OriginalShell.DialogYesKey, Campaign.CampaignBoards.DialogLeftKey, "OK", null));
+                _host.RaiseDialog(Lines.Format("career.the_network_did_not", door.Fault), Campaign.DialogIcon.Warning,
+                    new OriginalDialogAnswer(OriginalShell.DialogYesKey, Campaign.CampaignBoards.DialogLeftKey, Lines.Text("career.ok"), null));
             }
         });
     }
-
-    /// <summary>C22's seam for a Legends act's launch with its co-op guests (<see cref="CareerSortieHost.LegendsLaunch"/>).</summary>
-    internal LegendsMissionExit? LegendsLaunch(int seq, CareerSortieSpec sortie, IReadOnlyList<MenuSeatChoice> seats, IReadOnlyList<int>? picks,
-        out string? refusal) => _sortie.LegendsLaunch(seq, sortie, seats, picks, out refusal);
 
     /// <summary>C22's seam for a Legends debrief: tells the guests the mission's result and its fee.</summary>
     internal void TellGuests(SortieEnding ending, int fee) => _sortie.TellGuests(ending, fee);
@@ -1365,7 +1370,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         float near = StripCamera / (StripCamera - z);
         var words = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
         var half = (CareerLogbookChrome.RightPageX, CareerLogbookChrome.LogY, CareerLogbookChrome.LogHalf, CareerLogbookChrome.LogHeight);
-        CareerLogbookChrome.ComposeCoverWords(words, half, "FLIGHT LOG", _career.Current?.Name ?? string.Empty);
+        CareerLogbookChrome.ComposeCoverWords(words, half, Lines.Text("career.flight_log"), _career.Current?.Name ?? string.Empty);
         words.Pivot = (CareerLogbookChrome.RightPageX + PlateRun, PlateMiddleY);
         words.Scale = near * slant;
         words.Shift = ((x * near) - PlateRun, 0f);
@@ -1381,7 +1386,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         layers.AddPage(shade, 0f);
         var cover = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
         var half = (CareerLogbookChrome.RightPageX, CareerLogbookChrome.LogY, CareerLogbookChrome.LogHalf, CareerLogbookChrome.LogHeight);
-        CareerLogbookChrome.ComposeCover(cover, LogbookMotion.Lerp(CareerChartPage.ClosedLog, half, p), "FLIGHT LOG", _career.Current?.Name ?? string.Empty);
+        CareerLogbookChrome.ComposeCover(cover, LogbookMotion.Lerp(CareerChartPage.ClosedLog, half, p), Lines.Text("career.flight_log"), _career.Current?.Name ?? string.Empty);
         layers.AddPage(cover, 0f);
     }
 
@@ -1773,6 +1778,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             Hangar.LeaveRefit();
             _host.Open(OriginalScreen.CareerGuest);
             _host.FocusKey(CareerGuestPage.LeaveKey);
+            _landing = true;
+            return true;
+        }
+
+        if (_landing && _host is { Screen: OriginalScreen.CareerGuest, DialogOpen: false } && !sortie && _career.Current != null)
+        {
+            _landing = false;
+            OpenTab(0);
             return true;
         }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Net;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu;
 
@@ -1326,11 +1327,11 @@ public sealed class NetPlayFeature : IMenuFeature
         }
         else if (_link?.LinkState == NetLinkState.Down)
         {
-            Fail(_link.LinkFault is { Length: > 0 } why ? $"{JoinName}: {why}" : $"{JoinName} refused the join");
+            Fail(_link.LinkFault is { Length: > 0 } why ? $"{JoinName}: {why}" : Lines.Format("net.join_refused", JoinName));
         }
         else if (_joining >= timeout)
         {
-            Fail($"{JoinName} did not answer in {timeout:0} seconds");
+            Fail(Lines.Format("net.join_timeout", JoinName, timeout));
         }
     }
 

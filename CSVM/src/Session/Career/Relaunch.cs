@@ -75,7 +75,7 @@ internal sealed class Relaunch
             // Said on the HUD, since a refused relaunch otherwise reads as a sortie that simply failed.
             if (refusal != null && !duel)
             {
-                _post("NO RELAUNCH: " + refusal.ToUpperInvariant());
+                _post(Lines.Format("career_flight.no_relaunch", refusal.ToUpperInvariant()));
             }
 
             return false;

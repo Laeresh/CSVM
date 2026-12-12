@@ -363,10 +363,10 @@ public sealed class Jobs
 
         LaunchLegends = legends;
 
-        Launch = order.Seats.Select(s => new PlaneReport
+        Launch = order.Flown.Select((s, i) => new PlaneReport
         {
             Plane = s.Plane,
-            Pilot = s.Pilot.Id,
+            Pilot = i < order.Seats.Count ? s.Pilot.Id : null,
             RoundsFired = s.Guns.OfType<GunLoad>().GroupBy(g => g.Line).ToDictionary(g => g.Key, g => g.Sum(l => l.Rounds)),
             RocketsFired = s.Pylons.OfType<RocketLoad>().GroupBy(r => r.Weapon, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.Sum(r => r.Rockets), StringComparer.Ordinal),

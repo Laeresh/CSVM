@@ -32,14 +32,15 @@ ahead of time, so a flight does not pause to compile them.
 The **CAREER** door on the main menu opens an open-ended career, a remake-only mode. You captain a
 pirate air gang from your own zeppelin, which is also the career's home screen.
 
-- **The loop:** travel between ports on a chart of the five regions, take a contract from the
-  port's board, pick the flight's pilots, planes and loads, fly the sortie, and pay for the
+- **The loop:** travel between ports on a painted political map of the five regions, take a
+  contract from the port's board, pick the flight's pilots, planes and loads, fly the sortie, and pay for the
   ammunition, fuel, repairs, wages and upkeep out of what it earned. Days pass with travel, repairs
   and refits, and the ledger pays its bills every week.
 - **Contracts:** patrols, strikes, bounties on a named ace, duels, the defence of a client's
   zeppelin, assaults on an enemy zeppelin, cargo raids you can board, recon runs, smuggling runs,
-  rescues of a downed pilot, and air races with a stake on the result. Ambushes interrupt a trip,
-  and the 19 Instant Action missions appear as unique contracts.
+  rescues of a downed pilot, and air races with a stake on the result. Ports with a railway also
+  offer a train to defend, or an enemy train with gun cars to stop. Ambushes interrupt a trip, and
+  the 19 Instant Action missions appear as unique contracts.
 - **The gang:** wingmen are pilots you hire, pay and train on the tabletop game's six stats, who can
   be wounded or killed. Planes are bought, salvaged, refitted and repaired in the hangar, and a
   broker deals in what the market lacks. You give the flight orders with `U`, `I`, `O` and `P`, or
@@ -59,9 +60,9 @@ pirate air gang from your own zeppelin, which is also the career's home screen.
 Four ports on the career's chart fly over generated landscapes instead of a chapter world: desert
 mesas at Barstow, the Garden Isles at Waimea, the Texas Panhandle's plains at Amarillo, and the
 Appalachian ridges at Bluefield, with rail lines, a viaduct and a tunnel you can fly through, coal
-towns, farms, lumber camps, pirate hideouts and morning valley mist. Each contract lays its own
-world from a seed. Air race courses can be laid over a generated world, and the Ridge Run course
-flies one.
+towns, farms, lumber camps, pirate hideouts and morning valley mist. Trains run
+on the rails. Each contract lays its own world from a seed. Air race courses can be laid over a generated world, and the Ridge Run, Desert
+Oval and Plains Oval courses fly one each.
 
 **Career scenarios**
 
@@ -79,6 +80,31 @@ folder or a zip. In multiplayer every player needs the host's mods with identica
 that differs is refused with the mod named. `docs/mods/plane-mods.md` in the repository says how to
 build one, its cockpit included.
 
+**Stunt Race**
+
+- **Lap races:** an air race course can be flown over several laps. The first racer home starts the
+  final run, which gives the others two minutes to finish, and the score boards show each racer's
+  lap. Ridge Run, Desert Oval and Plains Oval are three laps, and Island Loop, with a reworked
+  course, is two, so its best times start fresh. The course editor sets the laps of your own
+  courses (`docs/guides/course-editor.md` in the repository).
+- **Flying start:** a race opens with the field spread round a circle and flying, so nobody starts
+  on top of anybody else.
+- **Race bots** fly the stretches between gates on the flight model, make mistakes, queue behind a slower bot
+  at a gate and keep their distance from other racers.
+
+**German and Japanese**
+
+The text the original game never had, such as the options, the multiplayer pages, the race boards
+and the flight messages, follows the language of your install in German and Japanese. The career
+is in English only.
+
+**Mod folders**
+
+Packs, subtitle tables and decals now go into the `Mods` folder: `Mods/HD`, `Mods/HDModels`, `Mods/HDSounds`,
+`Mods/Subtitles` and `Mods/Decals`, beside `Mods/Planes` and `Mods/Scenarios`. The older `HD`,
+`HDModels`, `HDSounds` and `Subtitles` folders are still read, and a file in `Mods` wins over the
+same file in an older folder.
+
 **Hangar**
 
 - **A live 3D plane:** under Enhanced graphics, the plane builder shows a 3D model of the plane you
@@ -88,9 +114,15 @@ build one, its cockpit included.
 - **Paint:** a paint pattern brings its company decals with it, and a new plane starts in the
   Fortune Hunters' colours. Paint skins keep the original's shading where the pattern leaves the
   plane unpainted.
+- **Your own decals:** PNG and JPG pictures in `Mods/Decals/` appear in the decal picker after the
+  stock ones.
 
 **Multiplayer**
 
+- **Custom decals:** other players see your own decals where the host ticks **Allow Custom Decals**
+  in the lobby, which starts unticked. Nobody checks the pictures, so share only what you have the
+  rights to. **Hide Others' Decals** on Game Options shows other players' planes with stock decals.
+  Campaign and career co-op do not share them.
 - **A host who quits a game in flight** takes everybody back to the lobby instead of leaving the
   guests in an empty world.
 - **The start hold:** Esc asks before you leave. A guest returns to the Multiplayer Games list, and
@@ -128,7 +160,7 @@ build one, its cockpit included.
 - The mission radio leaves the original's short gap between lines and plays on under the pause menu,
   and the battle music no longer ends during a pause.
 - A damaged engine's loop starts only when an engine zone is hit, another player's plane in a
-  network game plays its engine, and its nitro sounds as its owner hears it.
+  network game plays its engine and guns, and its nitro sounds as its owner hears it.
 - Under Enhanced Sound, the Spruce Goose plays its own engine sound, which the original shipped and
   never used.
 - For modders, `config.json` and a sound pack's `enhanced_sound.json` can set any sound's volume
@@ -302,8 +334,8 @@ The `README.md` in the macOS zip has the long form.
 **Coming from v0.8.0 or earlier:** unpack v0.9.0 into a new folder. Your saved games, settings and
 custom planes live outside the game folder and carry over. Move whatever you keep beside the old
 executable into the new folder: a copy of the game files (`CrimsonSkiesGame`, `GAME` or an `.iso`),
-`HD`, `HDModels` and `HDSounds` packs, plane mods, a `Courses` folder, a `config.json`, and in
-portable mode `portable.txt` and `userdata`.
+the `HD`, `HDModels`, `HDSounds` and `Subtitles` folders (they work where they are, or inside
+`Mods`), a `Courses` folder, a `config.json`, and in portable mode `portable.txt` and `userdata`.
 
 ### Multiplayer
 
@@ -390,8 +422,12 @@ here.
 
 **General**
 
-- **Race bots:** on a course they ride fixed lines through the gates instead of flying them on the
-  flight model (#322).
+- **Race bots:** they ride a fixed line through each gate instead of flying it on the flight model
+  (#322).
+- **Generated worlds:** the Appalachian ridges take about half a minute to load on the development
+  PC, and longer on a slower one.
+- **Japanese text:** the remake's own Japanese lines have not been checked by a Japanese speaker. A
+  report of a wrong or awkward line helps.
 - **Performance:** on the Steam Deck, splitscreen under Enhanced Graphics runs well below 60 frames
   per second, and C3's Rich jungle canopy costs a solo flight 3.5 to 5.5 ms a frame. Vegetation set
   to Original or 3D Scenery Off gives that back.
@@ -417,6 +453,7 @@ repository's `SECURITY.md` rather than an issue.
 - Thanks to **@MiG41Flatpack** for reporting the macOS build's startup failure and testing the
   fixed build on a MacBook Air (#365, #408).
 - Thanks to **groundzero0** on Discord for testing the Japanese edition and reporting its line breaks, untranslated labels and text size.
+- Thanks to **Unknown_Bulldog** for providing new models for the air race towers and rings.
 
 ### AI assistance disclosure
 

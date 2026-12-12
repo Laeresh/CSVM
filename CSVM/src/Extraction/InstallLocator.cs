@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using CSVM.Utils;
 
 namespace CSVM.Extraction;
 
@@ -144,9 +145,6 @@ public sealed record InstallSearchRoots(
 /// and candidate order: <c>docs/architecture/Extraction.md</c>.</summary>
 public static class InstallLocator
 {
-    /// <summary>The sentence every message ends on, naming the folder the player should pick.</summary>
-    public const string ExpectedFolder = "the folder that holds the ZBD and GOSDATA folders side by side";
-
     // The install's own folder below each place a copy is normally found.
     private const string InstallFolder = "Microsoft Games/Crimson Skies";
 
@@ -157,6 +155,9 @@ public static class InstallLocator
     // How many nested link targets Canonical follows, the kernel's own symlink limit. A link
     // pointing below itself stops there rather than recursing forever.
     private const int MaxLinkDepth = 40;
+
+    /// <summary>The sentence every message ends on, naming the folder the player should pick.</summary>
+    public static string ExpectedFolder => Lines.Text("source.expected_folder");
 
     /// <summary>The directory <paramref name="relativePath"/> names under <paramref name="root"/>,
     /// matching each segment without regard to case, or null when any segment is absent. An exact
@@ -183,7 +184,7 @@ public static class InstallLocator
         if (folder.Length == 0)
         {
             return new InstallCheck(InstallCheckKind.Missing, folder, null,
-                $"No folder was chosen. Choose your Crimson Skies install folder, {ExpectedFolder}.");
+                Lines.Format("source.none_chosen", ExpectedFolder));
         }
 
         if (File.Exists(folder) && folder.EndsWith(".iso", StringComparison.OrdinalIgnoreCase))
@@ -194,7 +195,7 @@ public static class InstallLocator
         if (!Directory.Exists(folder))
         {
             return new InstallCheck(InstallCheckKind.Missing, folder, null,
-                $"The folder '{folder}' does not exist. Choose your Crimson Skies install folder, {ExpectedFolder}.");
+                Lines.Format("source.no_folder", folder, ExpectedFolder));
         }
 
         if (HasCabinets(ResolveDirectory(folder, "GAME/ZBD")) || HasCabinets(ResolveDirectory(folder, "ZBD")))
@@ -208,37 +209,32 @@ public static class InstallLocator
             if (!HasArchives(zbd))
             {
                 return new InstallCheck(InstallCheckKind.EmptyZbd, folder, null,
-                    $"The folder '{zbd}' holds no .zbd archives, so there is nothing to read. '{folder}' looks like an "
-                    + $"incomplete Crimson Skies install. Reinstall the game, or choose a complete install: {ExpectedFolder}.");
+                    Lines.Format("source.no_archives", zbd, folder, ExpectedFolder));
             }
 
             return HasChapterArchives(zbd)
                 ? new InstallCheck(InstallCheckKind.Install, folder, folder, null)
                 : new InstallCheck(InstallCheckKind.NoChapters, folder, null,
-                    $"The folder '{zbd}' has no chapter folders (C1, C2, C3 and the others), so no mission could be flown. "
-                    + $"'{folder}' looks like a partial install. Install the game in full, "
-                    + $"then choose that install: {ExpectedFolder}.");
+                    Lines.Format("source.no_chapters", zbd, folder, ExpectedFolder));
         }
 
         if (InstallAbove(folder) is { } above)
         {
             return new InstallCheck(InstallCheckKind.InsideInstall, folder, above,
-                $"'{folder}' is inside your Crimson Skies install. Choose '{above}' instead, {ExpectedFolder}.");
+                Lines.Format("source.inside", folder, above, ExpectedFolder));
         }
 
         if (InstallBelow(folder, HoldsInstallDepth) is { } below)
         {
             return new InstallCheck(InstallCheckKind.HoldsInstall, folder, below,
-                $"'{folder}' holds your Crimson Skies install rather than being it. Choose '{below}' instead, {ExpectedFolder}.");
+                Lines.Format("source.above", folder, below, ExpectedFolder));
         }
 
         return zbd == null
             ? new InstallCheck(InstallCheckKind.NoZbd, folder, null,
-                $"Expected a ZBD folder in '{folder}', but it is not there, so it does not look like a Crimson Skies install. "
-                + $"Open your install until you see the ZBD and GOSDATA folders side by side, and choose {ExpectedFolder}.")
+                Lines.Format("source.no_zbd", folder, ExpectedFolder))
             : new InstallCheck(InstallCheckKind.NoAssets, folder, null,
-                $"Expected the game's UI assets in GOSDATA/ASSETS under '{folder}', but that folder is not there, so it does not "
-                + $"look like a complete Crimson Skies install. Choose {ExpectedFolder}.");
+                Lines.Format("source.no_assets", folder, ExpectedFolder));
     }
 
     /// <summary>Every install found where the game is normally put, best guess first, without

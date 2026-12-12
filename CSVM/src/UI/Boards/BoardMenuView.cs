@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using CSVM.Bindings;
 using CSVM.Display;
 using CSVM.UI.Screens;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.UI.Boards;
@@ -115,7 +116,7 @@ public sealed partial class BoardMenuView : VBoxContainer
     // results board draws a legend and none of them can be dismissed.
     private static IReadOnlyList<ControlLine> Legend(MenuInput input) => new[]
     {
-        input.Hint("%1  Select", InputAction.MenuDown),
-        input.Hint("%1  Confirm", InputAction.MenuAccept),
+        input.Hint(Lines.Text("board.hint_select"), InputAction.MenuDown),
+        input.Hint(Lines.Text("board.hint_confirm"), InputAction.MenuAccept),
     };
 }

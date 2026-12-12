@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using CSVM.Flight.Modes;
+using CSVM.Utils;
 
 namespace CSVM.UI.Screens;
 
@@ -39,7 +40,7 @@ public static class RaceRows
     }
 
     /// <summary>The runs column's title, "Runs", or "Lap" over a lap race; each board cases it its own way.</summary>
-    public static string RunsTitle(int laps) => laps > 1 ? "Lap" : "Runs";
+    public static string RunsTitle(int laps) => laps > 1 ? Lines.Text("race.lap") : Lines.Text("race.runs");
 
     /// <summary>A board's runs column for one pilot: runs finished of runs started, or over a lap race
     /// the lap flown of <paramref name="laps"/>, "2/3".</summary>
@@ -79,6 +80,6 @@ public static class RaceRows
             return winner is { } w && best > w ? StuntRace.FormatGap(best - w) : "";
         }
 
-        return racer.MostZones > 0 ? "at " + StuntMission.FormatTime(racer.TimeToMostZones) : "";
+        return racer.MostZones > 0 ? Lines.Format("race.at", StuntMission.FormatTime(racer.TimeToMostZones)) : "";
     }
 }

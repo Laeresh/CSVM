@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Spec;
+using CSVM.Utils;
 
 namespace CSVM.Launch;
 
@@ -14,15 +15,13 @@ namespace CSVM.Launch;
 /// </summary>
 public static class XrRelaunch
 {
-    /// <summary>What the menu tells the player when this launch asked for OpenXR and Godot did not
-    /// start it. The game then plays flat; the runtime's own reason is in Godot's engine log.</summary>
-    public const string FallbackNotice =
-        "VR mode is on, but no headset started, so the game plays flat. Start the headset and its "
-        + "OpenXR runtime (SteamVR or Virtual Desktop) and launch again, or turn VR mode off in Options.";
-
     private const string EngineFlag = "--xr-mode";
     private const string UserArgsSeparator = "--";
     private const string SkipIntroFlag = "--skip-intro";
+
+    /// <summary>What the menu tells the player when this launch asked for OpenXR and Godot did not
+    /// start it. The game then plays flat; the runtime's own reason is in Godot's engine log.</summary>
+    public static string FallbackNotice => Lines.Text("shell.vr_fallback");
 
     /// <summary>The <c>--xr-mode</c> given ahead of the user arguments: true for <c>on</c>, false
     /// for <c>off</c>, null when absent or <c>default</c>. The arguments are the process's own,
@@ -75,10 +74,8 @@ public static class XrRelaunch
     /// <summary>What the menu tells the player when the game could not start its new process to
     /// switch VR mode <paramref name="on"/> or off. This process carries on as it was.</summary>
     public static string StartFailedNotice(bool on) => on
-        ? "VR mode is on, but the game could not start again in the headset, so it plays flat. "
-          + "Launch it again, or turn VR mode off in Options."
-        : "VR mode is off, but the game could not start again without the headset, so it stays "
-          + "in VR until it is launched again.";
+        ? Lines.Text("shell.vr_start_failed")
+        : Lines.Text("shell.vr_stop_failed");
 
     /// <summary>The notice the menu owes the player at its next show, or null. A failed start
     /// toward <paramref name="failedStart"/> wins; otherwise <see cref="FallbackNotice"/> where

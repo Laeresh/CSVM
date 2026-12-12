@@ -4,6 +4,7 @@ using CSVM.Flight.Modes;
 using CSVM.Session.InstantAction;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
+using CSVM.Utils;
 
 namespace CSVM.UI.Screens;
 
@@ -56,15 +57,6 @@ public static class InstantActionWrapupPage
 
     /// <summary>The gap between two further lines on one post-it, against their own face.</summary>
     public const float ExtraSpacing = 2f;
-
-    // The shipped titles, langui 1133-1137. Literal text for the reason IaWrapupBoard's own copies
-    // are. The table ui_strings.json comes from the UI archive, not one of the archives a session
-    // opens. Five lines do not earn a reader of their own here.
-    private const string TitleText = "Instant Action";
-    private const string TimeTitle = "Time to Complete Mission";
-    private const string DestroyedTitle = "Enemies Shot Down";
-    private const string ZonesTitle = "Danger Zones Completed";
-    private const string ShotsTitle = "Shot %";
 
     // The authored geometry, [@IA_WrapUp@]'s own, as the fallback beside every layout read. It
     // carries the heading, the title column, the value column, the four brushstroke panes and the
@@ -145,6 +137,18 @@ public static class InstantActionWrapupPage
     /// <summary>The most lines one post-it carries: as many planned pitches as fit a square one
     /// between its glue strip and its foot.</summary>
     public static int PostItCapacity => (int)((PostItSide - PostItHead - PostItFoot) / LinePitch);
+
+    private static string ShotsTitle => Lines.Text("wrapup.shots");
+
+    private static string ZonesTitle => Lines.Text("wrapup.zones");
+
+    private static string DestroyedTitle => Lines.Text("wrapup.downed");
+
+    private static string TimeTitle => Lines.Text("wrapup.time");
+
+    // The shipped titles, langui 1133-1137, from the remake's own text tables for the reason
+    // IaWrapupBoard's are.
+    private static string TitleText => Lines.Text("wrapup.title");
 
     /// <summary>The heading and the four title/value pairs, each at its own <c>IAWU_T_*</c> row.
     /// The four values are the snapshot's own and are never recomputed here.</summary>

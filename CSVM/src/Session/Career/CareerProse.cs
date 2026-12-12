@@ -24,9 +24,6 @@ public sealed partial class CareerProse
     /// <summary>The dice stream every pick is drawn on, keyed by the contract's seed.</summary>
     public const string Stream = "prose";
 
-    private static readonly string[] CompassPoints =
-        { "north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest" };
-
     private static CareerProse? _shipped;
 
     private readonly JsonElement _root;
@@ -43,6 +40,8 @@ public sealed partial class CareerProse
         get => _shipped ??= Load();
         internal set => _shipped = value;
     }
+
+    private static string[] CompassPoints => new[] { Lines.Text("career.north"), Lines.Text("career.northeast"), Lines.Text("career.east"), Lines.Text("career.southeast"), Lines.Text("career.south"), Lines.Text("career.southwest"), Lines.Text("career.west"), Lines.Text("career.northwest") };
 
     public static CareerProse Parse(string json) => new(JsonDocument.Parse(json).RootElement.Clone());
 
@@ -197,11 +196,11 @@ public sealed partial class CareerProse
         var port = state.Jobs.PendingDefence ?? state.Voyage.Moored;
         var slots = new Dictionary<string, string[]>(StringComparer.Ordinal) { ["port"] = new[] { port.Name } };
         string? party = CareerSorties.DefenceFaction(kind, port, state.Notoriety.HeatRegion, contract.Seed);
-        Add(slots, "raiders", party != null ? Names(party) : kind is DefenceKind.Collectors or DefenceKind.Hunt ? Array.Empty<string>() : new[] { "raiders under no flag" });
+        Add(slots, "raiders", party != null ? Names(party) : kind is DefenceKind.Collectors or DefenceKind.Hunt ? Array.Empty<string>() : new[] { Lines.Text("career.raiders_under_no_flag") });
         Add(slots, "place", kind switch
         {
             DefenceKind.Crossing => Array.Empty<string>(),
-            DefenceKind.Overland => CareerPorts.PlaceOf(contract.Generated) is { } land ? new[] { "over " + land } : Array.Empty<string>(),
+            DefenceKind.Overland => CareerPorts.PlaceOf(contract.Generated) is { } land ? new[] { Lines.Format("career.over", land) } : Array.Empty<string>(),
             _ => Texts("ports", port.Id, "areas"),
         });
         Add(slots, "crew", state.Hands.Crew.Select(c => c.Name).ToArray());

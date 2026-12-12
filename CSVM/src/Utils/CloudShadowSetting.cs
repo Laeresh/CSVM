@@ -32,11 +32,11 @@ public static class CloudShadowSetting
     /// <summary>Every word, the cheaper first, the order the Options row offers them.</summary>
     public static readonly IReadOnlyList<string> Words = new[] { Off, On };
 
-    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Off", "On" };
-
     /// <summary>The setting's registry entry, beaten by <c>--cloud-shadows=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
+
+    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.off", "settings.on");
 
     /// <summary>The word the run resolved, <see cref="Default"/> until the launch resolves it.</summary>
     public static string Word { get; private set; } = Default;
@@ -53,13 +53,13 @@ public static class CloudShadowSetting
     {
         SavedField = "cloudShadows",
         LogName = "cloud_shadows",
-        Labels = CloudShadowSetting.Labels,
+        LabelSource = static () => CloudShadowSetting.Labels,
         EnhancedOnly = true,
         Detail = static enhanced => !enhanced
-            ? "Enhanced Graphics only: the original world casts no cloud shadow."
+            ? Lines.Text("settings.cloud_shadow_original")
             : ShadowQualitySetting.TerrainShadows
-                ? "Soft shadows of passing clouds drift over the ground and the water by day. Applies at once."
-                : "Terrain shadows only: this launch runs --terrain-shadows=off, so no cloud shadow draws.",
+                ? Lines.Text("settings.cloud_shadow_detail")
+                : Lines.Text("settings.cloud_shadow_no_terrain"),
         Shown = static _ => Word,
         Fallback = static context => FallbackFor(context.Det),
         Take = static resolved =>

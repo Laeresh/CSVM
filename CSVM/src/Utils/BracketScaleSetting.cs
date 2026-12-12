@@ -47,8 +47,8 @@ public static class BracketScaleSetting
     {
         SavedField = "bracketScale",
         LogName = "bracket_scale",
-        Labels = BracketScaleSetting.Labels,
-        Detail = static _ => "Draw the brackets around an on-screen target larger.",
+        LabelSource = static () => BracketScaleSetting.Labels,
+        Detail = static _ => Lines.Text("settings.bracket_scale_detail"),
         Shown = static _ => Default,
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default, null),
         Take = static resolved =>

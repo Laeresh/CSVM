@@ -125,7 +125,7 @@ public sealed class CareerDirector
     // window's end (Hand).
     private bool _homeward;
 
-    // A co-op duel's captain down while a guest still flies: the duel goes on until every human is down.
+    // The captain is down for good while a co-op guest still flies: the sortie goes on until every human is down.
     private bool _captainOut;
 
     // B12: whether a smuggling run's last minute has been posted.
@@ -364,7 +364,7 @@ public sealed class CareerDirector
     private bool Guarding => ClientDefence || Escort;
 
     // The HUD's line for a defended client lost.
-    private string LostLine => GroundDefence ? "THE SITE IS LOST" : TrainDefence ? "THE TRAIN IS LOST" : "THE ZEPPELIN IS LOST";
+    private string LostLine => GroundDefence ? Lines.Text("career_flight.the_site_is_lost") : TrainDefence ? Lines.Text("career_flight.the_train_is_lost") : Lines.Text("career_flight.the_zeppelin_is_lost");
 
     /// <summary>The director for a career launch, or null outside one. A catalogue or spec that
     /// cannot be built warns and flies without a sortie, as a failed <c>--ia=</c> load does. The
@@ -622,7 +622,7 @@ public sealed class CareerDirector
     }
 
     /// <summary>The HUD line naming the way out's <paramref name="edge"/>: "LEAVE THE AREA TO THE NORTH".</summary>
-    internal static string LeaveLine(MapEdge edge) => "LEAVE THE AREA TO THE " + edge.ToString().ToUpperInvariant();
+    internal static string LeaveLine(MapEdge edge) => Lines.Format("career_flight.leave_the_area_to", edge.ToString().ToUpperInvariant());
 
     /// <summary>Whether <paramref name="at"/> stands on or past the line <paramref name="inset"/> inside <paramref name="area"/>'s
     /// <paramref name="edge"/>.</summary>
@@ -702,7 +702,7 @@ public sealed class CareerDirector
         // B13: hooked up out of a double-cross, the sortie ends won with the employer's flight still up.
         if (!_homeward && HookOpen)
         {
-            Finish(captainDown: false);
+            Finish(captainDown: _captainOut);
         }
 
         if (!_homeward)
@@ -848,33 +848,33 @@ public sealed class CareerDirector
 
         foreach (var objective in Mission.Objectives)
         {
-            Post($"{(objective.Primary ? "PRIMARY" : "SECONDARY")}: {CareerBriefing.Objective(objective).ToUpperInvariant()}");
+            Post(objective.Primary ? Lines.Format("career_flight.primary", CareerBriefing.Objective(objective).ToUpperInvariant()) : Lines.Format("career_flight.secondary", CareerBriefing.Objective(objective).ToUpperInvariant()));
         }
 
         foreach (var bonus in Mission.Bonuses.Take(Mission.RevealedBonuses))
         {
-            Post($"BONUS: {CareerBriefing.Bonus(bonus).ToUpperInvariant()}");
+            Post(Lines.Format("career_flight.bonus", CareerBriefing.Bonus(bonus).ToUpperInvariant()));
         }
 
         if (Mission.AmbushRevealed)
         {
-            Post("RADIO: AMBUSH EXPECTED");
+            Post(Lines.Text("career_flight.radio_ambush_expected"));
         }
 
         if (Mission.DoubleCrossRevealed)
         {
-            Post("RADIO: DOUBLE-CROSS EXPECTED");
+            Post(Lines.Text("career_flight.radio_double_cross_expected"));
         }
 
         if (Contract.Event == EventSortieKind.CameraPlane && Opposition.ThirdParties.Any(t => t.Flight.Camera))
         {
-            Post("BONUS: KEEP THE STUDIO'S CAMERA PLANE FLYING");
+            Post(Lines.Text("career_flight.bonus_keep_the_studios"));
         }
 
         // B12: no HUD shows a career clock, so the run's time and its last minute are posted.
         if (Smuggling)
         {
-            Post($"MAKE THE DROP IN {CareerBriefing.Clock(SmuggleClock)}, UNDER {Tunes.SmuggleCeiling:0} M");
+            Post(Lines.Format("career_flight.make_the_drop_in", CareerBriefing.Clock(SmuggleClock), Tunes.SmuggleCeiling));
         }
 
         if (_rigs.Count > 0 && _rigs[0].Controller is { } captain)
@@ -942,7 +942,7 @@ public sealed class CareerDirector
         if (Smuggling && !_lastMinute && Site.Reached < Mission.Waypoints.Count && SmuggleClock - _elapsed <= 60f)
         {
             _lastMinute = true;
-            Post("ONE MINUTE TO THE DROP");
+            Post(Lines.Text("career_flight.one_minute_to_the"));
         }
 
         if (Replicated)
@@ -956,7 +956,7 @@ public sealed class CareerDirector
 
         if (_captainOut && !GuestsUp())
         {
-            Log.Info("core", $"career: every human is down after {_elapsed:0.0} s, the duel is lost");
+            Log.Info("core", $"career: every human is down after {_elapsed:0.0} s");
             Finish(captainDown: true);
             return;
         }
@@ -973,15 +973,15 @@ public sealed class CareerDirector
         if (down > _dumpsDown)
         {
             _dumpsDown = down;
-            Post(GroundDefence ? $"THE SITE LOSES A BUILDING, {dumps.Count - down} OF {dumps.Count} STANDING"
-                : down < dumps.Count ? $"TARGET DESTROYED, {dumps.Count - down} OF {dumps.Count} LEFT" : "LAST TARGET DESTROYED");
+            Post(GroundDefence ? Lines.Format("career_flight.the_site_loses_a", dumps.Count - down, dumps.Count)
+                : down < dumps.Count ? Lines.Format("career_flight.target_destroyed_of_left", dumps.Count - down, dumps.Count) : Lines.Text("career_flight.last_target_destroyed"));
         }
 
         // B19: the site is lost past the loss share, checked beside the client hull's loss.
         if (GroundDefence && CareerSorties.SiteLost(dumps.Count, down, Tunes))
         {
             Log.Info("core", $"career: the site loses {down} of {dumps.Count} buildings after {_elapsed:0.0} s, the ground defence is lost");
-            Finish(captainDown: false, hullLost: true);
+            Finish(captainDown: _captainOut, hullLost: true);
             return;
         }
 
@@ -997,7 +997,7 @@ public sealed class CareerDirector
         var alerter = running ? Site.StepCeiling(dt, seated) : null;
         if (alerter != null)
         {
-            Post($"SPOTTED OVER THE CEILING, ALERT {Site.Alerts}");
+            Post(Lines.Format("career_flight.spotted_over_the_ceiling", Site.Alerts));
         }
 
         Opposition.StepWaves();
@@ -1016,16 +1016,16 @@ public sealed class CareerDirector
         Pickup.Step(dt, Site.Reached > 0);
         if (Pickup.Lost || Pickup.Stranded)
         {
-            Post(Pickup.Lost ? "THE PICKUP IS SHOT DOWN" : "NO PICKUP CAN COME IN");
-            Finish(captainDown: Relaunch.Offered != null);
+            Post(Pickup.Lost ? Lines.Text("career_flight.the_pickup_is_shot") : Lines.Text("career_flight.no_pickup_can_come"));
+            Finish(captainDown: _captainOut || Relaunch.Offered != null);
             return;
         }
 
         if (running && _elapsed >= SmuggleClock)
         {
             Log.Info("core", $"career: the smuggling run is out of time after {_elapsed:0.0} s, {Site.Reached} of {Mission.Waypoints.Count} checkpoints reached");
-            Post("OUT OF TIME");
-            Finish(captainDown: Relaunch.Offered != null);
+            Post(Lines.Text("career_flight.out_of_time"));
+            Finish(captainDown: _captainOut || Relaunch.Offered != null);
             return;
         }
 
@@ -1033,14 +1033,14 @@ public sealed class CareerDirector
         if (Defence && GangHull != null && Site.Zeppelins?.IsDead(GangHull.Node) == true)
         {
             Log.Info("core", $"career: the gang's {GangHull.Node} falls after {_elapsed:0.0} s, the base defence is lost");
-            Finish(captainDown: false, hullLost: true);
+            Finish(captainDown: _captainOut, hullLost: true);
             return;
         }
 
         if (Guarding && ClientHull != null && Site.Zeppelins?.IsDead(ClientHull.Node) == true)
         {
             Log.Info("core", $"career: the client's {ClientHull.Node} falls after {_elapsed:0.0} s, the {CareerBriefing.Title(Contract.Job).ToLowerInvariant()} is lost");
-            Finish(captainDown: false, hullLost: true);
+            Finish(captainDown: _captainOut, hullLost: true);
             return;
         }
 
@@ -1048,7 +1048,7 @@ public sealed class CareerDirector
         if (TrainDefence && (Site.TrainState is not { } train || train().Stopped))
         {
             Log.Info("core", $"career: {(Site.TrainState == null ? "no client train runs" : "the client's locomotive is destroyed")} after {_elapsed:0.0} s, the train defence is lost");
-            Finish(captainDown: false, hullLost: true);
+            Finish(captainDown: _captainOut, hullLost: true);
             return;
         }
 
@@ -1056,8 +1056,8 @@ public sealed class CareerDirector
         if (TrainAttack && (Site.TrainState is not { } run || run().Arrived))
         {
             Log.Info("core", $"career: {(Site.TrainState == null ? "no enemy train runs" : "the enemy train reaches the end of its run")} after {_elapsed:0.0} s, the train attack is lost");
-            Post("THE TRAIN GETS THROUGH");
-            Finish(captainDown: Relaunch.Offered != null);
+            Post(Lines.Text("career_flight.the_train_gets_through"));
+            Finish(captainDown: _captainOut || Relaunch.Offered != null);
             return;
         }
 
@@ -1065,8 +1065,8 @@ public sealed class CareerDirector
         if (CargoRaid && EnemyHull != null && Site.Zeppelins?.IsDead(EnemyHull.Node) == true)
         {
             Log.Info("core", $"career: the transport {EnemyHull.Node} falls after {_elapsed:0.0} s, its cargo lost with it");
-            Post("THE TRANSPORT FALLS, ITS CARGO LOST");
-            Finish(captainDown: Relaunch.Offered != null);
+            Post(Lines.Text("career_flight.the_transport_falls_its"));
+            Finish(captainDown: _captainOut || Relaunch.Offered != null);
             return;
         }
 
@@ -1081,11 +1081,11 @@ public sealed class CareerDirector
             if (!_met.Contains(i) && Site.IsMet(objective))
             {
                 _met.Add(i);
-                Post($"{(objective.Primary ? "PRIMARY" : "SECONDARY")} COMPLETE: {CareerBriefing.Objective(objective).ToUpperInvariant()}");
+                Post(objective.Primary ? Lines.Format("career_flight.primary_complete", CareerBriefing.Objective(objective).ToUpperInvariant()) : Lines.Format("career_flight.secondary_complete", CareerBriefing.Objective(objective).ToUpperInvariant()));
                 Log.Info("core", $"career: objective met after {_elapsed:0.0} s: {CareerBriefing.Objective(objective)} ({(objective.Primary ? "primary" : "secondary")})");
                 if (i + 1 < Mission.Objectives.Count && Mission.Objectives[i + 1] is { Kind: ObjectiveKind.LeaveArea } leave && !Site.IsMet(leave))
                 {
-                    Post($"PRIMARY: {CareerBriefing.Objective(leave).ToUpperInvariant()}");
+                    Post(Lines.Format("career_flight.primary", CareerBriefing.Objective(leave).ToUpperInvariant()));
                 }
             }
         }
@@ -1104,7 +1104,7 @@ public sealed class CareerDirector
             else
             {
                 // The wingmen finishing it while the captain waits on the relaunch is still a down.
-                Finish(captainDown: Relaunch.Offered != null);
+                Finish(captainDown: _captainOut || Relaunch.Offered != null);
             }
         }
 
@@ -1112,8 +1112,8 @@ public sealed class CareerDirector
         if (Ending == null && Mission.Event == EventSortieKind.Mutiny && _elapsed >= Tunes.DeserterEscapeSeconds)
         {
             Log.Info("core", $"career: the deserters still flying get away after {_elapsed:0.0} s");
-            Post("THE DESERTERS GET AWAY");
-            Finish(captainDown: Relaunch.Offered != null);
+            Post(Lines.Text("career_flight.the_deserters_get_away"));
+            Finish(captainDown: _captainOut || Relaunch.Offered != null);
         }
     }
 
@@ -1344,20 +1344,20 @@ public sealed class CareerDirector
             }
         }
 
-        Post(primary ? "MISSION COMPLETED" : hullLost ? LostLine : "MISSION FAILED");
+        Post(primary ? Lines.Text("career_flight.mission_completed") : hullLost ? LostLine : Lines.Text("career_flight.mission_failed"));
         foreach (var (bonus, i) in bonusesMet)
         {
             Log.Info("core", $"career: bonus met: {CareerBriefing.Bonus(bonus)} ({(i < Mission.RevealedBonuses ? "revealed" : "hidden")})");
             if (i < Mission.RevealedBonuses)
             {
-                Post($"BONUS COMPLETE: {CareerBriefing.Bonus(bonus).ToUpperInvariant()}");
+                Post(Lines.Format("career_flight.bonus_complete", CareerBriefing.Bonus(bonus).ToUpperInvariant()));
             }
         }
 
         if (homeward)
         {
             _homeward = true;
-            Post("HOOK UP ON THE ZEPPELIN");
+            Post(Lines.Text("career_flight.hook_up_on_the"));
             int opened = Mooring.OpenHook();
             Log.Info("core", $"career: flying home, {_flyOut:0} s to hook up on the zeppelin before the planes are ferried; '{Mooring.OpenForHookup}' opens it ({opened} definition(s))");
             return;
@@ -1383,7 +1383,7 @@ public sealed class CareerDirector
         Ended?.Invoke(Ending);
     }
 
-    // The captain down offers the relaunch where it can (zeppelin-travel decision 15), else ends the sortie. On the
+    // The captain down offers the relaunch where it can (zeppelin-travel decision 15), else CaptainLost. On the
     // way home it is no hookup, so the planes are ferried.
     private void CaptainDown()
     {
@@ -1401,18 +1401,9 @@ public sealed class CareerDirector
 
         if (!_homeward)
         {
-            // A co-op duel is lost only when every human is down (Step); the captain's pane watches the rest meanwhile.
-            if (Duel && Ending == null && GuestsUp())
-            {
-                _captainOut = true;
-                Log.Info("core", $"career: the captain is down after {_elapsed:0.0} s, a guest still flies the duel");
-                HoldDown();
-                return;
-            }
-
             if (!Relaunch.Offer(Mooring.Trapeze != null, GangFlight.CaptainInjury ?? InjuryOutcome.Unhurt, Duel, _elapsed))
             {
-                Finish(captainDown: true);
+                CaptainLost();
             }
 
             return;
@@ -1430,7 +1421,22 @@ public sealed class CareerDirector
         Hand(hooked: false);
     }
 
-    // The standing offer's step: a pick relaunches, an expired offer ends the sortie as a down.
+    // The captain down with no relaunch. In co-op the sortie ends only when every human is down (Step), and the
+    // captain's pane watches the guests still up meanwhile.
+    private void CaptainLost()
+    {
+        if (Ending != null || !GuestsUp())
+        {
+            Finish(captainDown: true);
+            return;
+        }
+
+        _captainOut = true;
+        Log.Info("core", $"career: the captain is down after {_elapsed:0.0} s, a guest still flies");
+        HoldDown();
+    }
+
+    // The standing offer's step: a pick relaunches, an expired offer is a down with no relaunch.
     private void StepOffer(float dt)
     {
         if (Relaunch.Step(dt) is { } pick)
@@ -1455,7 +1461,8 @@ public sealed class CareerDirector
                 return;
             }
 
-            Finish(captainDown: true);
+            Relaunch.Close();
+            CaptainLost();
         }
     }
 
@@ -1481,7 +1488,7 @@ public sealed class CareerDirector
         Mooring.HangOnTrapeze(plane, Mooring.LaunchSpeed);
         GangFlight.PrepareCaptain();
         WireCaptain(plane);
-        Post($"RELAUNCH: {seat.Build.Name.ToUpperInvariant()}");
+        Post(Lines.Format("career_flight.relaunch", seat.Build.Name.ToUpperInvariant()));
         Log.Info("core", $"career: the captain relaunches in plane {seat.Plane} ({seat.Build.Name}) after {_elapsed:0.0} s, the swap {swapMs:0} ms, the launch {clock.Elapsed.TotalMilliseconds - swapMs:0} ms");
 
         // Every guest rebuilds its copy of the captain's seat in the same spare.
@@ -1657,7 +1664,7 @@ public sealed class CareerDirector
             }
         }
 
-        Post(primary ? "MISSION COMPLETED" : hullLost ? LostLine : "MISSION FAILED");
+        Post(primary ? Lines.Text("career_flight.mission_completed") : hullLost ? LostLine : Lines.Text("career_flight.mission_failed"));
         Log.Info("core", $"career: the host's sortie is over after {elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}");
     }
 
@@ -1704,7 +1711,7 @@ public sealed class CareerDirector
         if ((rose & HookMark) != 0)
         {
             Mooring.OpenHook();
-            Post("HOOK UP ON THE ZEPPELIN");
+            Post(Lines.Text("career_flight.hook_up_on_the"));
         }
 
         if ((rose & ExitMark) != 0 && MapArea is { } area)

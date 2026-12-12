@@ -1,0 +1,13 @@
+{
+  "danger_zones": "Danger Zones",
+  "minutes": "{0} minutes",
+  "dogfight_ace": "Dogfighting an Ace",
+  "dogfight_squadron": "Dogfighting a Squadron",
+  "stunt_flying": "Stunt Flying",
+  "zeppelin_run": "Attacking a Zeppelin",
+  "race_time": "Race Time:",
+  "race_bots": "Bots:",
+  "course": "Course:",
+  "join_board": "[join board ...]",
+  "import_planes": "Import Planes"
+}

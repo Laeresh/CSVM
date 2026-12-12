@@ -6,6 +6,7 @@ using CSVM.Mech3;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
 using CSVM.UI.Hangar;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -433,7 +434,6 @@ public sealed partial class OriginalShell
         private static readonly BoardButton[] BrowsingPlaques =
             { BoardButton.AcceptSelections, BoardButton.CancelSelections };
 
-        private static readonly string[] RatingLabels = { "TOP SPEED:", "ARMOR:", "AGILITY:", "OFFENSE:" };
         private static readonly string[] RatingKeys = { "PS_T_TOPSPEEDP", "PS_T_ARMORP", "PS_T_AGILITYP", "PS_T_OFFENSEP" };
         private static readonly string[] RatingWords = { "Poor", "Fair", "Average", "Good", "Excellent" };
         private static readonly int[] Calibres = { 70, 60, 50, 40, 30 };
@@ -470,15 +470,15 @@ public sealed partial class OriginalShell
 
         public CampaignScreen Screen => CampaignScreen.PlaneSelection;
 
-        public string Title => "PLANE SELECTION";
+        public string Title => Lines.Text("lobby.plane_selection");
 
         public int RowCount => Plaques.Length + 1;
 
         public int OpeningRow => 0;
 
         public string Footer => List.Open
-            ? "↑↓  Choose       Enter / A  Select       Esc / B  Leave"
-            : "Enter / A  Confirm       Esc / B  Change";
+            ? Lines.Text("lobby.seat_footer_list")
+            : Lines.Text("lobby.seat_footer");
 
         public HangarArt? Art => null;
 
@@ -555,10 +555,11 @@ public sealed partial class OriginalShell
                 var fit = PlaneFit.For(
                     airframe, row.Custom, stock != null ? ModPlanes.Current.StockFitFor(stock, row.Node) : null);
                 var ratings = PlaneRatings.For(fit);
-                for (int i = 0; i < RatingLabels.Length; i++)
+                var labels = MultiplayerBoardText.RatingLabels;
+                for (int i = 0; i < labels.Count; i++)
                 {
                     var (x, y, width) = layout.Box(Section, RatingKeys[i], RatingX, RatingY + (i * RatingPitch), RatingWidth);
-                    lines.Add(new BoardLine($"{RatingLabels[i]}   {RatingWord(ratings[i])}", x, y, width, BodyFont, BoardInk.Row));
+                    lines.Add(new BoardLine($"{labels[i]}   {RatingWord(ratings[i])}", x, y, width, BodyFont, BoardInk.Row));
                 }
 
                 var (weaponsX, weaponsY, weaponsWidth) = layout.Box(Section, "PS_A_PLANEWEAPONSP", WeaponsX, RatingY, WeaponsWidth);
@@ -597,9 +598,9 @@ public sealed partial class OriginalShell
 
         public string RowText(int row) => Button(row).Button switch
         {
-            BoardButton.ChangeAmmo => "WEAPON LOADOUT",
-            BoardButton.AcceptSelections => "ACCEPT SELECTIONS",
-            BoardButton.CancelSelections => "CANCEL SELECTIONS",
+            BoardButton.ChangeAmmo => Lines.Text("lobby.weapon_loadout"),
+            BoardButton.AcceptSelections => Lines.Text("lobby.accept_selections"),
+            BoardButton.CancelSelections => Lines.Text("lobby.cancel_selections"),
             _ => List.Text,
         };
 
@@ -619,8 +620,8 @@ public sealed partial class OriginalShell
         {
             string device = _seat.Source.DeviceLabel;
             return _seat.Locked
-                ? $"P{player}  {device}   A again to confirm, B to change"
-                : $"P{player}  {device}   choose your aircraft";
+                ? Lines.Format("lobby.seat_confirm", player, device)
+                : Lines.Format("lobby.seat_choose", player, device);
         }
 
         // Every seat but the one picking, with what it stands at: the aircraft it has taken, READY
@@ -638,7 +639,7 @@ public sealed partial class OriginalShell
                 }
 
                 string name = seats[i].Cursor < roster.Count ? roster[seats[i].Cursor].Name : string.Empty;
-                string standing = seats[i].Confirmed ? $"{name}  READY" : seats[i].Locked ? name : "waiting";
+                string standing = seats[i].Confirmed ? Lines.Format("lobby.seat_ready", name) : seats[i].Locked ? name : Lines.Text("lobby.seat_waiting");
                 parts.Add($"P{i + 1}  {standing}");
             }
 

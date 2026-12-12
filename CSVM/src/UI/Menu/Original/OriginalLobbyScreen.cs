@@ -13,6 +13,7 @@ using CSVM.Spec;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
 using CSVM.UI.Hangar;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -78,11 +79,6 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
 
     /// <summary>The Mission Type box.</summary>
     public const string TypeKey = "MPL_D_TYPE";
-
-    /// <summary>The line under the Type box for a Stunt Race, the remake-only type, so no string
-    /// table id carries it. It is written in the register of the original's three.</summary>
-    public const string StuntRaceDescription =
-        "Race the chapter's Danger Zone course against the clock. Fly as many runs as the time allows. The fastest complete run wins.";
 
     /// <summary>The remake-only Course box under the Type box: the Danger Zones or an authored
     /// course. Both ends see it for a Stunt Race in a chapter with courses, live on the host.</summary>
@@ -225,18 +221,6 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
     /// <summary>Lets the picked bot go, back to the pilot's own plane.</summary>
     public const string BotDoneKey = "MPL_BOT_B_DONE";
 
-    /// <summary>The line pinned over a guest's chat while its host flies a match the guest joined
-    /// too late for. Remake-only rule: no langui line says what happens next.</summary>
-    public const string MatchInProgress = "The host's match is under way. You take a seat when it ends.";
-
-    /// <summary>The tag a bot's row carries in the player list's Ready column, where a person's
-    /// Ready mark stands, and beside its name on Game Scores. Remake-only rule: the original has no
-    /// bots.</summary>
-    public const string BotTag = "BOT";
-
-    /// <summary>The bot team box's first item, which hands the bot to the lobby's balancing.</summary>
-    public const string AutoTeam = "Auto";
-
     /// <summary>How many rows the player list shows.</summary>
     public const int VisiblePlayers = 11;
 
@@ -316,7 +300,6 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         "Kestrel", "Peacemaker", "Warhawk",
     };
 
-    private static readonly string[] RatingLabels = { "TOP SPEED:", "ARMOR:", "AGILITY:", "OFFENSE:" };
     private static readonly string[] RatingWords = { "Poor", "Fair", "Average", "Good", "Excellent" };
     private static readonly int[] Calibres = { 70, 60, 50, 40, 30 };
     // The string table's three types; Stunt Race, the fourth, is the remake's and has no id.
@@ -424,6 +407,22 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         Join,
         Leave,
     }
+
+    /// <summary>The line under the Type box for a Stunt Race, the remake-only type, so no string
+    /// table id carries it. It is written in the register of the original's three.</summary>
+    public static string StuntRaceDescription => Lines.Text("lobby.stunt_race_description");
+
+    /// <summary>The line pinned over a guest's chat while its host flies a match the guest joined
+    /// too late for. Remake-only rule: no langui line says what happens next.</summary>
+    public static string MatchInProgress => Lines.Text("lobby.match_in_progress");
+
+    /// <summary>The tag a bot's row carries in the player list's Ready column, where a person's
+    /// Ready mark stands, and beside its name on Game Scores. Remake-only rule: the original has no
+    /// bots.</summary>
+    public static string BotTag => Lines.Text("lobby.bot_tag");
+
+    /// <summary>The bot team box's first item, which hands the bot to the lobby's balancing.</summary>
+    public static string AutoTeam => Lines.Text("lobby.auto_team");
 
     /// <summary>The tab showing.</summary>
     public LobbyTab Tab { get; private set; } = LobbyTab.Mission;
@@ -566,7 +565,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         net.OpenDogfightHost(NetSeats.MaxPlayers - 1);
         if (net.Dogfight == null)
         {
-            _host.RaiseDialog(net.Fault.Length > 0 ? net.Fault : "The game could not be hosted.", DialogIcon.Warning,
+            _host.RaiseDialog(net.Fault.Length > 0 ? net.Fault : Lines.Text("lobby.not_hosted"), DialogIcon.Warning,
                 new OriginalDialogAnswer(OriginalShell.DialogOkKey, CampaignBoards.DialogCenterKey, _text.Word(100, "OK"), null));
             return;
         }
@@ -1342,8 +1341,8 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         header = bots switch
         {
             0 => header,
-            1 => $"{header} + 1 bot",
-            _ => $"{header} + {bots.ToString(CultureInfo.InvariantCulture)} bots",
+            1 => Lines.Format("lobby.players_bots_one", header),
+            _ => Lines.Format("lobby.players_bots_many", header, bots),
         };
 
         layers.Lines.Add(_text.Line(10046, "MULTIPLAYER LOBBY", 60f, 22f, 0f, Black, text: title));
@@ -1502,10 +1501,11 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Ui, IconArt, IconFrames), PageX + 251f, PageY + 102f, airframe));
         var fit = PlaneFit.For(airframe, null, def);
         var ratings = PlaneRatings.For(fit);
-        for (int i = 0; i < RatingLabels.Length; i++)
+        var labels = MultiplayerBoardText.RatingLabels;
+        for (int i = 0; i < labels.Count; i++)
         {
             int at = Math.Clamp(ratings[i], 0, RatingWords.Length - 1);
-            string text = $"{RatingLabels[i]}  {_text.Word(501 + at, RatingWords[at])}";
+            string text = $"{labels[i]}  {_text.Word(501 + at, RatingWords[at])}";
             layers.Lines.Add(_text.Line(1008, string.Empty, PageX + 225f, PageY + 170f + (15f * i), 0f, Black, text: text));
         }
 
@@ -1564,7 +1564,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
             }
         }
 
-        return "No team";
+        return Lines.Text("lobby.no_team");
     }
 
     // A team count box's arrow, the script's BG and CG beside the box: 16 by 11, four frames.
@@ -1802,12 +1802,12 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         string text = _text.Word(10517, "You cannot select Ready yet.");
         if (lobby.RefusesCourse)
         {
-            text += $" The host's course cannot be flown here: {lobby.CourseRefusal}.";
+            text += " " + Lines.Format("lobby.course_refused", lobby.CourseRefusal);
         }
 
         if (lobby.NeedsTeam)
         {
-            text += $" {DogfightLobby.TeamFirstHint}.";
+            text += " " + Lines.Text("lobby.team_first_sentence");
         }
 
         foreach (var refusal in lobby.ReadyRefusals)
@@ -2482,7 +2482,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
                 break;
             case CourseKey:
                 // No langui row names a course, so the word is the remake's, in Mission Type's face.
-                layers.Lines.Add(_text.Line(-1, "Course", row.X, row.Y - 20f, 0f, Black, faceId: 10097));
+                layers.Lines.Add(_text.Line(-1, Lines.Text("lobby.course"), row.X, row.Y - 20f, 0f, Black, faceId: 10097));
                 break;
             case var gun when gun.StartsWith(GunKeyPrefix, StringComparison.Ordinal):
                 layers.Lines.Add(_text.Line(1008, string.Empty, row.X, row.Y - 23f, 0f, Black, text: GunTitle((OriginalWidgets.Indexed(gun, GunKeyPrefix) ?? -1))));
@@ -2556,8 +2556,8 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
             TeamsKey => (10108, "Restrict Number of Teams"),
 
             // No langui row words it, so the fallback is always what shows.
-            FlagHomeKey => (-1, "Own Flag Home to Capture"),
-            DecalsKey => (-1, "Allow Custom Decals"),
+            FlagHomeKey => (-1, Lines.Text("lobby.flag_home")),
+            DecalsKey => (-1, Lines.Text("lobby.custom_decals")),
             LimitedLivesKey => (10110, "Limited Lives"),
             AutoRespawnKey => (10111, "Auto Respawn"),
             CustomPlanesKey => (10112, "Allow Custom Planes"),
@@ -2618,12 +2618,12 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
 
             // The local lobby's launch takes LAUNCH!'s word; its way out, remake-only, takes none.
             OriginalShell.FlyKey => (10102, "LAUNCH!"),
-            OriginalShell.BackKey => (-1, "Back"),
+            OriginalShell.BackKey => (-1, Lines.Text("lobby.back")),
 
             // The bot plaques are remake-only, so no langui row words them.
-            AddBotKey => (-1, "Add Bot"),
-            FillKey => (-1, "Fill to"),
-            RemoveBotKey => (-1, "Remove"),
+            AddBotKey => (-1, Lines.Text("lobby.add_bot")),
+            FillKey => (-1, Lines.Text("lobby.fill_to")),
+            RemoveBotKey => (-1, Lines.Text("lobby.remove_bot")),
             _ => (0, string.Empty),
         };
 
@@ -2696,10 +2696,10 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         layers.Lines.Add(_text.Line(10109, "to", PageX + 367f, PageY + 154f, 0f, Black));
 
         // The bot controls' heading in the section headings' face, and on the host how to edit one.
-        layers.Lines.Add(_text.Line(-1, "Bots", PageX + 25f, BotsY, 0f, Black, faceId: 10099));
+        layers.Lines.Add(_text.Line(-1, Lines.Text("lobby.bots"), PageX + 25f, BotsY, 0f, Black, faceId: 10099));
         if (lobby.IsHost)
         {
-            layers.Lines.Add(_text.Line(-1, "Pick a bot's row to edit it.", PageX + 25f, BotsY + 60f, 200f, Black, faceId: 10123));
+            layers.Lines.Add(_text.Line(-1, Lines.Text("lobby.pick_bot_row"), PageX + 25f, BotsY + 60f, 200f, Black, faceId: 10123));
         }
     }
 
@@ -2707,9 +2707,9 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
     // as the pilot's own page shows one, or a line saying a Random plane is drawn at launch.
     private void ComposeBot(DogfightBot bot, BoardLayers layers)
     {
-        layers.Lines.Add(_text.Line(-1, "Edit Bot", PageX + 11f, PageY + 43f, 0f, Black, faceId: 10114));
-        string[] labels = { "Callsign", "Plane", "Skill", "Team" };
-        for (int i = 0; i < labels.Length; i++)
+        layers.Lines.Add(_text.Line(-1, Lines.Text("lobby.edit_bot"), PageX + 11f, PageY + 43f, 0f, Black, faceId: 10114));
+        var labels = Lines.Texts("lobby.callsign", "lobby.plane", "lobby.skill", "lobby.team");
+        for (int i = 0; i < labels.Count; i++)
         {
             layers.Lines.Add(_text.Line(-1, labels[i], PageX + 11f, PageY + 68f + (46f * i), 0f, Black, faceId: BotLabelFace));
         }
@@ -2718,7 +2718,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         {
             layers.Lines.Add(_text.Line(10566, "Plane:", PageX + 225f, PageY + 75f, 0f, Black,
                 text: _text.Word(10566, "Plane:") + " " + MultiplayerBoardText.RandomPlaneWord, faceId: BotFace));
-            layers.Lines.Add(_text.Line(-1, "Drawn at launch", PageX + 225f, PageY + 90f, 220f, Black, faceId: BotFace));
+            layers.Lines.Add(_text.Line(-1, Lines.Text("lobby.drawn_at_launch"), PageX + 225f, PageY + 90f, 220f, Black, faceId: BotFace));
             return;
         }
 
