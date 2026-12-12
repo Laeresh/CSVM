@@ -56,16 +56,16 @@ public static class GeneratedFarms
     }
 
     /// <summary>Lays the farm blocks along <paramref name="g"/>'s valley floors and appends their farmsteads to
-    /// <paramref name="objects"/>, keeping off the plots in <paramref name="keeps"/>. Draws on its own seeded stream, so
-    /// nothing else the grid lays moves.</summary>
-    internal static List<Farm> Lay(GeneratedWorld.Grid g, List<GeneratedWorld.PlacedObject> objects, IReadOnlyList<Plot> keeps, IReadOnlyList<Plot> paths)
+    /// <paramref name="objects"/>, off the ground taken before them (<see cref="TakenGround"/>). Draws on its own seeded
+    /// stream, so nothing else the grid lays moves.</summary>
+    internal static List<Farm> Lay(GeneratedWorld.Grid g, List<GeneratedWorld.PlacedObject> objects)
     {
         var t = g.Profile.Farms;
         var rng = new Random(unchecked((g.Seed * 7919) + 67));
         var taken = new PlotIndex();
-        foreach (var keep in keeps)
+        foreach (var keep in g.Taken.Kept)
             taken.Add(keep);
-        foreach (var path in paths)
+        foreach (var path in g.Taken.Crossed)
             taken.AddCrossable(path);
         var blocks = new List<Farm>();
         int farmsteads = 0;
@@ -109,7 +109,7 @@ public static class GeneratedFarms
 
         // Each field's sides open to the meadow, once every plot is laid; a rim fades the meadow in over those alone.
         var all = new PlotIndex();
-        foreach (var plot in blocks.SelectMany(b => b.Plots).Concat(paths))
+        foreach (var plot in blocks.SelectMany(b => b.Plots).Concat(g.Taken.Crossed))
             all.Add(plot);
         return blocks.ConvertAll(b => b with { Plots = b.Plots.Select(p => p.Field ? p with { Open = OpenSides(p, all) } : p).ToList() });
     }
@@ -141,6 +141,23 @@ public static class GeneratedFarms
         var d = (b - a).Normalized();
         var n = new Vector2(-d.Y, d.X) * half;
         return Plot.Of(new GeneratedRoads.Piece(a, b, n, n, half, half, 0f, a.DistanceTo(b), half));
+    }
+
+    // Whether two convex plots overlap by more than 5 cm, past rounding: a separating axis among either's sides, else overlap.
+    internal static bool Overlap(Plot a, Plot b)
+    {
+        if (!a.Bounds.Intersects(b.Bounds))
+            return false;
+        foreach (var (p, q) in new[] { (a, b), (b, a) })
+        {
+            for (int k = 0; k < p.Corners.Length; k++)
+            {
+                int e = k;
+                if (q.Corners.All(c => p.Inside(e, c.X, c.Y) < 0.05f))
+                    return false;
+            }
+        }
+        return true;
     }
 
     // What of a field or hedge lies past either edge of each road piece reaching into it. A field keeps only its largest
@@ -562,23 +579,6 @@ public static class GeneratedFarms
         return false;
     }
 
-    // Whether two convex plots overlap by more than 5 cm, past rounding: a separating axis among either's sides, else overlap.
-    private static bool Overlap(Plot a, Plot b)
-    {
-        if (!a.Bounds.Intersects(b.Bounds))
-            return false;
-        foreach (var (p, q) in new[] { (a, b), (b, a) })
-        {
-            for (int k = 0; k < p.Corners.Length; k++)
-            {
-                int e = k;
-                if (q.Corners.All(c => p.Inside(e, c.X, c.Y) < 0.05f))
-                    return false;
-            }
-        }
-        return true;
-    }
-
     // An outline's area, positive wound counter-clockwise, taken about its first corner.
     private static float Area(Vector2[] c) => 0.5f * Enumerable.Range(1, Math.Max(0, c.Length - 2)).Sum(k => (c[k] - c[0]).Cross(c[k + 1] - c[0]));
 
@@ -770,7 +770,7 @@ public static class GeneratedFarms
         return hi - lo <= t.YardRise;
     }
 
-    // Whether a field may lie at a world point: in the map's inner square, off water, beds, rail, pads, pins, rock, towns
+    // Whether a field may lie at a world point: in the map's inner square, off water, beds, rail, pads, pins, rock, places
     // and earlier plots. A field (slopes) also needs gentle ground near the floor line, outside the woodlots. The cheap
     // tests go first, the look through the lines' index last.
     private static bool Arable(GeneratedWorld.Grid g, Vector2 p, float spine, PlotIndex taken, bool slopes, bool crossing = false)
@@ -790,7 +790,7 @@ public static class GeneratedFarms
             || g.Pinned.Any(b => b.Grow(60f).HasPoint(p)) || (g.Face?.RockAt(p.X, p.Y) ?? g.RockAt(p.X, p.Y)))
             return false;
         int qx = (int)MathF.Floor((p.X - g.Centre.X + g.HalfExtent) / GeneratedWorld.MeshMetres), qz = (int)MathF.Floor((p.Y - g.Centre.Y + g.HalfExtent) / GeneratedWorld.MeshMetres);
-        if (g.YardAt(qx, qz) || g.CoalTowns.Any(town => town.Bounds.Grow(t.TownKeep).HasPoint(p) && town.Distance(p) < t.TownKeep))
+        if (g.YardAt(qx, qz) || g.Taken.Near(p, t.TownKeep))
             return false;
         // The water's bed and edge in one look through the lines' index, then the rail. Near's carve margin would keep
         // fields a river's whole regraded bank away.

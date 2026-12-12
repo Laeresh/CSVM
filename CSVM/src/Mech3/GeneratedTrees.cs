@@ -21,6 +21,9 @@ public sealed class GeneratedTrees
 
     private const float Q = GeneratedWorld.MeshMetres;
 
+    // Metres a belt keeps off a place's whole ground and off a camp's or farm's plots.
+    private const float PlaceKeep = 10f;
+
     // TUNE. The trees' authored fade in metres, stretched by the clutter fade scale. A belt still reads from a few
     // kilometres up.
     private static readonly Vector2 FadeMin = new(4000f, 5000f), FadeMax = new(4500f, 5500f);
@@ -111,7 +114,7 @@ public sealed class GeneratedTrees
             lines.Where(l => l.Level == 2 && l.Edge > border && l.Edge < n - border).Select(l => l.Edge).ToArray();
         var xs = Sections(g.SurveyX);
         var zs = Sections(g.SurveyZ);
-        var claims = g.Settlements.Select(s => s.Area.Grow(10f)).ToList();
+        var claims = g.Taken.Places.Select(k => k.Bounds.Grow(PlaceKeep)).ToList();
 
         // Section-line belts, one draw per mile of line between crossings, on a seeded side.
         foreach (var (lines, across, alongX) in new[] { (xs, zs, false), (zs, xs, true) })
@@ -142,7 +145,7 @@ public sealed class GeneratedTrees
             var yard = farm.Area;
             if (farm.Kind == GeneratedSettlements.Farm && rng.NextDouble() < t.FarmBeltShare)
             {
-                var own = claims.Where(c => !c.Encloses(yard)).ToList();
+                var own = claims.Where(c => c != yard.Grow(PlaceKeep)).ToList();
                 if (farm.Front != new Vector2(0f, -1f))
                     Belt(g, t, yard.Position + new Vector2(-24f, 0f), new Vector2(yard.End.X + 24f, yard.Position.Y), new Vector2(0f, -1f), t.RowsMin, rng, own, trees, 6f);
                 if (farm.Front != new Vector2(-1f, 0f))
@@ -158,14 +161,15 @@ public sealed class GeneratedTrees
         (t.BeltShare > 0 && t.RowsMax > 0) || (t.FarmBeltShare > 0 && t.RowsMin > 0) || t.YardTreesMax > 0 || t.DeadMax > 0;
 
     /// <summary>Whether a tree may stand at <paramref name="p"/>: inside the border strip, on a clear quad that is no yard.
-    /// The quad is no steeper than the tune's slope, off every claim and a line's bed, and no nearer a track than its clearance.</summary>
+    /// The quad is no steeper than the tune's slope, off every claim, plot and line's bed, and no nearer a track than its
+    /// clearance.</summary>
     internal static bool Clear(GeneratedWorld.Grid g, BiomeProfile.TreeTune t, Vector2 p, IReadOnlyList<Rect2> claims)
     {
         int border = (int)MathF.Round(g.BorderMetres / Q);
         int qx = (int)MathF.Floor((p.X - g.Centre.X + g.HalfExtent) / Q), qz = (int)MathF.Floor((p.Y - g.Centre.Y + g.HalfExtent) / Q);
         return qx >= border && qz >= border && qx < g.Quads - border && qz < g.Quads - border && g.SettleClear(qx, qz) && !g.YardAt(qx, qz)
             && g.QuadSlope(qx, qz) <= t.MaxSlope && !claims.Any(c => c.HasPoint(p)) && !GeneratedSettlements.TrackNear(g, p, t.TrackClear)
-            && !(g.Lines?.OnBed(p.X, p.Y) ?? false);
+            && !(g.Lines?.OnBed(p.X, p.Y) ?? false) && !g.Taken.OnPlot(p, PlaceKeep);
     }
 
     // Rows parallel to a to b, stepping out along outward from the tune's offset (or offset). The middle rows are tall
