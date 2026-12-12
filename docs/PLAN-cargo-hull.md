@@ -1,0 +1,418 @@
+# Cargo hull: a CSVM-authored cargo zeppelin (#589)
+
+**ACTIVE PLAN** (written 2026-12-12). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+This plan builds one CSVM-authored rigid cargo airship and flies it on career cargo raids in place
+of C2's `cargozep2`, C5's `cargozep3` and the `multiplayer1zep` fallback, and as the client hull of
+escort and client defence on the fallback worlds. The hull has 8 destructible engines, five gas
+bags whose canvas burns away, light turrets, its owner's faction colours and logo, three crane
+positions and an optional landing deck. It starts with a live Blender blockout that the user
+judges before any generator or game code is written.
+
+The plan draws one `backlog` issue, #589, read in this session and open
+(`<TODO: re-verify still-open against gh issue view 589 --json state + the code>` before wave C).
+Its scope was widened by a grilling in the session that wrote this plan; the Decisions table is
+that record. Out of scope: boarding by landing on the deck (its own issue), C3's `cargozep1`, the
+client hulls of C3 to C5, and any change to plane liveries or faction paint data.
+
+## Milestone goal
+
+- A C2 or C5 cargo raid can strike its prize on engines with a visible engine kill, and the
+  briefing and HUD name the engine goal there again.
+- Every cargo raid outside C3 boards at a crane hook, at one of three positions drawn by the
+  contract seed.
+- The hull wears its owner's three colours and logo in one of four paint layouts.
+- A dead gas bag burns its envelope section down to the rib frame, and a hull past its loss
+  threshold sinks.
+- Escort and client defence on the fallback worlds protect the cargo hull in the employer's
+  colours.
+
+**The hull is one generated model with data-driven liveries and fittings, never a model per
+faction or per world.** A new faction or a new world costs no asset work.
+
+## Decisions (2026-12-12)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Which cargo raids fly the hull | **All but C3**: it replaces `cargozep2` in C2, `cargozep3` in C5 and the `multiplayer1zep` fallback. C3 keeps `cargozep1`, whose engines work |
+| 2 | Whose colours | **The hull's owner**: the contract's target faction on a raid, the employer as a client hull |
+| 3 | Where the colours come from | **Existing data only**: the hangar pattern table (`CSVM/data/hangar_patterns.json`) for the 12 skin-only factions, the `paint` entry of `career_factions.json` for the 7 map nations. The user: "The colors can be taken from the custom planes hangar paint jobs" |
+| 4 | How the livery is applied | **Several baked masks, tinted at run time**: one neutral atlas, one three-channel mask per layout, the faction's three colours tint it, the logo sits on named quads |
+| 5 | Paint layouts | **Four, by faction kind**: nations wear flag bands, corporations a company stripe with a logo panel, security companies and the militia a plain hull with coloured bow and fins, pirate gangs a ragged dazzle. Logo on both flanks and the upper fin |
+| 6 | Hook variants | **Position and approach**: side crane, ventral trapeze, stern boom, each with its own `hookpoint` |
+| 7 | Landing deck | **Modelled, boarding later**: a dorsal deck fitting with collision; landing on it as a boarding is a separate issue |
+| 8 | Fitting draw | **Seeded**: the contract seed picks one crane position at equal odds, and about one hull in four also carries the deck. Client hulls draw the same way |
+| 9 | Engines | **8, four a side, wreck swap**: a kill stops the propeller, swaps the nacelle to a wreck mesh, bursts once and trails smoke |
+| 10 | Hull defences | **Five gas bags and two to four light machine-gun turrets**, each turret destructible and a secondary. No broadside |
+| 11 | Hull death | **Per-bag sections, then sinks**, with the user's addition: "use some kind of burning paper effect for it if possible". A dead bag's canvas dissolves along a noise front with an ember edge and leaves the rib frame |
+| 12 | Design | **Original proportions, new detail**: the size and outline class of `cargozep2`, with denser detail (ribbed panels, keel freight gallery, outrigger nacelles, control car, ladders, rigging) |
+| 13 | Quality bar | **The Appalachian recipe sized up**: a 4K hull atlas, a 2K fittings atlas, normal maps, and near, mid and far meshes. The user judges review renders, then the hull in flight |
+| 14 | Client hull | **Fallback worlds too**: the hull replaces `multiplayer1zep` as the client hull of escort and client defence where no cargo hull is authored; those jobs are retuned |
+| 15 | Prototype | **Live blockout, then script**: a blockout in the user's open Blender at true size in flat faction colours; once the user picks, the shapes are rewritten as a headless generator |
+
+Provisional values, the user to confirm at the controls: the turret count (2 to 4), the deck odds
+(1 in 4), the triangle figures (near 60 to 80 thousand, far under 5 thousand), and the size of the
+escort retune.
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, Blender blockout
+
+1. ☐ Measure `cargozep2`: bounds, engine and hook positions
+2. ☐ Live blockout of the hull at true size
+3. ☐ Blockout of the fittings: three cranes and the deck
+4. ☐ Four paint layouts in flat faction colours, and the user's picks
+
+### Wave B, generator and bake
+
+5. ☐ Headless generator for the hull with its node contract
+6. ☐ Bake: atlases, normal maps, layout masks, rib frame
+
+### Wave C, the hull in game
+
+7. ☐ The hull flies as a zeppelin from its own record
+8. ☐ 8 engine pools and the engine kill
+9. ☐ Five gas bags, the burning envelope and the fall
+10. ☐ Light turrets
+11. ☐ Cargo raids fly the hull, and C2 and C5 regain the engine goal
+
+### Wave D, liveries
+
+12. ☐ A faction resolves to three colours and a logo
+13. ☐ The hull shader tints the layout mask and places the logo
+
+### Wave E, fittings
+
+14. ☐ Seeded crane position, and the boarding follows its `hookpoint`
+15. ☐ The deck on one hull in four, and the deck boarding issue
+
+### Wave F, client hull
+
+16. ☐ The hull as the client hull on the fallback worlds, with the retune
+
+## Dependency and parallelism notes
+
+A1 blocks A2. A2 to A4 are one live Blender session and end at the user's picks, which block wave
+B. B5 blocks B6 and wave C. C7 blocks C8 to C11 and waves D to F. C8, C9 and C10 all edit the
+zeppelin runtime (`CSVM/src/Session/World/ZeppelinRuntime.cs`), so they run in sequence. D12 is
+pure and can run beside wave C. E14 and F16 both touch `SiteCatalogue.cs` and run in sequence
+after C11.
+
+---
+
+# Wave A, Blender blockout
+
+## A1 ☐ Measure `cargozep2`: bounds, engine and hook positions
+
+**Goal.** The blockout starts from measured numbers: `cargozep2`'s length, beam and height, its 14
+engine node positions, and the crane hook position of a hull that has one.
+
+**Evidence (confidence: traced).** No size for `cargozep2` or `multiplayer1zep` is written down in
+the repo. Engine node names are in `extracted/C2/M05/zrdr/zeppelins.zrd.json:89` (`leng11..leng42`,
+`reng11..reng42`); their positions live only in the gamez model. The crane nodes are `zcrane_hook`,
+`hookpoint` and `cg_manual_hook` (`CSVM/src/Session/Career/Boarding.cs:38-40`).
+
+**Approach.** Read the node transforms and mesh bounds of `cargozep2` (C2) and of C4/M03's crane
+hull with the repo's existing model reader. `<TODO: name the reader or CLI that prints a gamez
+model's node positions>`. Record the figures in this item's landing commit.
+
+**Model recommendation.** Medium; a lookup and a measurement.
+
+**Verify.** The printed bounds agree with the hull's size against a known plane in a `--freecam`
+capture of C2.
+
+## A2 ☐ Live blockout of the hull at true size
+
+**Goal.** The user can orbit a true-size blockout in their open Blender: a five-section ribbed
+envelope, fins, a keel freight gallery with cargo doors, a control car, 8 outrigger nacelles (four
+a side) and the turret mounts.
+
+**Evidence (confidence: lead-only).** Decisions 9, 10, 12 and 15. The shapes are the session's
+agreement, not a decode.
+
+**Approach.** Build through the Blender MCP connection (Blender 5.3.1) from Python, in small
+parametric steps so the code ports to B5. One collection for the hull, one per fitting. No
+textures, no bake.
+
+**Model recommendation.** High; the item is look judgement at every step.
+
+**Verify.** The user's own judgement on renders from the escort ring distance and from under the
+hook, per the repo's rule that a look is the user's call.
+
+**⚠ Traps.** The blockout is throwaway. The `.blend` is not a source file and does not enter the
+repo.
+
+## A3 ☐ Blockout of the fittings: three cranes and the deck
+
+**Goal.** The side crane, the ventral trapeze, the stern boom and the dorsal landing deck each sit
+on the blockout as a separate collection that can be shown or hidden, with an empty at each hook
+point.
+
+**Evidence (confidence: traced for the hook geometry, lead-only for the shapes).** The approach
+hangs under the hook about 85 m out from the hull (`docs/career-mode.md:786`), inside a 60 degree
+cone astern at 50 to 220 mph (`Boarding.cs:9-65`), with `HookToApproach` (0, 2.7, 0) at `:40`.
+
+**Approach.** Place each fitting's hook empty so a plane on the astern approach clears the
+envelope, the fins and the nacelles. The deck carries arrestor wires and a deck crane as detail.
+
+**Model recommendation.** High.
+
+**Verify.** A plane-sized box flown along each approach in the blockout clears the hull. The user
+picks or rejects each fitting.
+
+**⚠ Traps.** The 85 m offset belongs to the side crane. The trapeze and the boom need their own
+approach geometry, which E14 implements; record the offsets chosen here.
+
+## A4 ☐ Four paint layouts in flat faction colours, and the user's picks
+
+**Goal.** The blockout shows each of the four layouts (decision 5) in at least two factions'
+colours with the logo quads placed, and the user has said which shapes, fittings and layouts go
+forward.
+
+**Evidence (confidence: traced).** Every faction resolves to three colours and a logo: 12 through
+`CSVM/data/hangar_patterns.json` (`colours`, `shades`, `decals`), 7 through `paint` in
+`CSVM/data/career_factions.json`.
+
+**Approach.** Flat materials per mask channel, coloured from the two data files. Ask the look
+questions with a montage after the renders.
+
+**Model recommendation.** High.
+
+**Verify.** The user's picks, recorded in the landing commit.
+
+**⚠ Traps.** A hangar pattern entry stores colour and shade indices into the swatch table
+(`CSVM/data/hangar_swatches.json`), not RGB; resolve them as `HangarPaintTables` does.
+
+# Wave B, generator and bake
+
+## B5 ☐ Headless generator for the hull with its node contract
+
+**Goal.** `MakeVegetationModel.ps1 -Folder generated_models -Species cargo_hull` writes the hull's
+glb with near, mid and far meshes and every named node the game needs.
+
+**Evidence (confidence: traced).** The generated models are headless Blender Python generators on
+`CSVM/data/model_kit/model_kit.py`, in `CSVM/data/generated_models/` (`coal_town.py`, `farms.py`,
+`sortie.py`). Their node contract (`near0`, `far`, `collision0..n`, `wreck_near0`, `debris0..n`,
+`turret0`/`gun0`, `smoke0`) is in `docs/tooling.md:1015-1110`.
+
+**Approach.** Port A2 to A4's Python into `cargo_hull.py`. Name nodes for the 8 engines, five
+envelope sections, the rib frame, turrets, each fitting and its `hookpoint`, and the logo quads.
+`<TODO: whether the contract admits a mid mesh, or the loader needs one added>`.
+
+**Model recommendation.** Medium.
+
+**Verify.** The generator's render cells, reviewed by the user, and a test beside
+`CoalTownModelsTests` that the hull's definition is complete.
+
+## B6 ☐ Bake: atlases, normal maps, layout masks, rib frame
+
+**Goal.** The hull has a neutral 4K atlas, a 2K fittings atlas, their normal maps, four
+three-channel layout masks and a textured rib frame.
+
+**Evidence (confidence: traced).** `model_bake.py` bakes Poly Haven photos in Cycles into one atlas
+per model with a wreck atlas and a half-size normal map; sources are listed in
+`generated_models/MATERIALS.md`.
+
+**Approach.** Extend the bake for two atlases per model and for mask outputs. `<TODO: read
+model_bake.py for what a second atlas and a mask pass need>`.
+
+**Model recommendation.** Medium.
+
+**Verify.** `analysis/plains-models/check_materials.py` passes, and the user judges renders at the
+hook distance.
+
+# Wave C, the hull in game
+
+## C7 ☐ The hull flies as a zeppelin from its own record
+
+**Goal.** The hull spawns from a zeppelin record of its own, flies a route, collides and can be
+targeted.
+
+**Evidence (confidence: traced).** Model packs cannot add nodes or pools to an original hull
+(`docs/formats/model-packs.md:73`, `:256-267`); generated models are the only authored glbs whose
+named nodes become gameplay (`CSVM/src/Mech3/GeneratedModels.cs:611-616`). Zeppelin records are
+read in `CSVM/src/Mech3/Zeppelins.cs`.
+
+**Approach.** `<TODO: read how a generated plains stage rebuilds cargozep2 with pooled engines, and
+how ZeppelinRuntime binds a record to a model, before choosing where the authored hull's record
+lives>`.
+
+**Model recommendation.** High; it joins two model systems.
+
+**Verify.** A targeted run of a generated world's cargo raid shows the hull on its route. `<TODO:
+the suite name>`.
+
+## C8 ☐ 8 engine pools and the engine kill
+
+**Goal.** Each engine takes damage and dies with the kill sequence of decision 9, and the hull
+strikes its colours by the existing rule.
+
+**Evidence (confidence: traced).** Engine pools come only from destructible defs
+(`CSVM/src/Session/World/ZeppelinRuntime.cs:1044-1061`); `PooledEngines` is at `:207` and
+`ZeppelinEnginesDisabled` at `:126-131`, `:1127-1131`. No engine has a destroy animation today.
+
+**Approach.** Give each nacelle a destructible def, and on its death stop the propeller, swap to
+the wreck nacelle and start its `smoke0`.
+
+**Model recommendation.** Medium.
+
+**Verify.** Suite `career-raid-engines` (`CSVM/src/Testing/CareerSuites.cs:1446-1464`) and
+`CareerCargoRaidTests`.
+
+## C9 ☐ Five gas bags, the burning envelope and the fall
+
+**Goal.** A dead gas bag burns its envelope section away to the rib frame, and a hull past its
+loss threshold sinks and sheds debris.
+
+**Evidence (confidence: lead-only).** Decision 11. Gas bags are record entries with hit points and
+a destroy animation (`Zeppelins.cs:13`), which an authored model does not have.
+
+**Approach.** A dissolve in the hull shader per section: a noise threshold that advances over a
+few seconds, an emissive edge, and the rib frame underneath. The fall reuses the zeppelin's
+existing fall. `<TODO: where the existing fall and the loss threshold live>`.
+
+**Model recommendation.** High; a look the user judges.
+
+**Verify.** A montage of one section burning, put to the user.
+
+## C10 ☐ Light turrets
+
+**Goal.** The hull's turrets track and fire on enemy planes, each can be destroyed, and each
+counts as a secondary on a raid.
+
+**Evidence (confidence: traced).** The generated models rig `turret0`/`gun0` with the empties
+`turret`, `gun` and `firepoint` (`docs/tooling.md:1015-1110`).
+
+**Approach.** `<TODO: whether the generated models' turret rig runs on a moving parent>`.
+
+**Model recommendation.** Medium.
+
+**Verify.** `<TODO>`.
+
+## C11 ☐ Cargo raids fly the hull, and C2 and C5 regain the engine goal
+
+**Goal.** Decision 1 holds in game, and C2's and C5's briefing, marker and HUD name the engine
+goal.
+
+**Evidence (confidence: traced).** `SiteCatalogue.CargoOf`
+(`CSVM/src/Session/Career/SiteCatalogue.cs:154-158`, `:312-318`), `ClientFallbackNode` at `:74`,
+`EngineFreeHulls` (`CSVM/src/Session/Career/CareerBriefing.cs:20`), the comment at
+`Site.cs:172-174`, `CareerCargoRaidTests.cs:188`.
+
+**Approach.** Point the raid's transport at the new hull outside C3, delete `EngineFreeHulls` and
+its branches, and update the cargo raid row of `docs/career-mode.md:581`.
+
+**Model recommendation.** Medium.
+
+**Verify.** `CareerCargoRaidTests`, `career-raid-engines`, then `-Quick`.
+
+**⚠ Traps.** `Site.Pose` hides C2/M05's story cargo pods (`Site.cs:549-554`); check whether that
+still applies once `cargozep2` is not the raid's hull.
+
+# Wave D, liveries
+
+## D12 ☐ A faction resolves to three colours and a logo
+
+**Goal.** One pure function gives any of the 19 factions its three RGB colours and logo decal
+index.
+
+**Evidence (confidence: traced).** As A4. The faction's `livery` field names its pattern's skin
+(`Black Hat` for `blackhat`); `<TODO: the existing mapping from a livery name to a pattern entry,
+if one exists>`.
+
+**Approach.** Reuse `HangarPaintTables` for the colour resolve. Unit-test all 19.
+
+**Model recommendation.** Medium.
+
+**Verify.** A unit test that every faction in `career_factions.json` resolves to three colours and
+a logo.
+
+## D13 ☐ The hull shader tints the layout mask and places the logo
+
+**Goal.** A hull wears its owner's colours in its kind's layout, with the logo on both flanks and
+the upper fin.
+
+**Evidence (confidence: lead-only).** Decisions 2, 4 and 5.
+
+**Approach.** One hull shader: albedo from the neutral atlas, tint from the mask and three colour
+uniforms, the layout picked by `EmployerKind`. Logo quads take the decal texture from the hangar's
+00 to 49 set.
+
+**Model recommendation.** Medium.
+
+**Verify.** A montage of four hulls, one per layout, put to the user.
+
+# Wave E, fittings
+
+## E14 ☐ Seeded crane position, and the boarding follows its `hookpoint`
+
+**Goal.** The contract seed picks one of three crane positions, only that fitting shows, and the
+boarding approach and marker follow its hook.
+
+**Evidence (confidence: traced).** The dock is the `hookpoint` node, else `cargobay`
+(`Site.cs:53`, `:571-572`); the approach is in `Boarding.cs:9-65`.
+
+**Approach.** A dice stream of its own, so no other roll moves. Per-fitting approach offsets from
+A3.
+
+**Model recommendation.** Medium.
+
+**Verify.** A test that a seed gives the same fitting twice, and a boarding per fitting. `<TODO:
+the boarding suite>`.
+
+## E15 ☐ The deck on one hull in four, and the deck boarding issue
+
+**Goal.** About one hull in four carries the deck with collision, and a `backlog` issue describes
+boarding by landing on it.
+
+**Evidence (confidence: lead-only).** Decisions 7 and 8.
+
+**Approach.** The same dice stream as E14. The deck boarding is #616.
+
+**Model recommendation.** Medium.
+
+**Verify.** A test on the odds over many seeds.
+
+# Wave F, client hull
+
+## F16 ☐ The hull as the client hull on the fallback worlds, with the retune
+
+**Goal.** Escort and client defence on worlds without an authored cargo hull protect the new hull
+in the employer's colours, and remain winnable.
+
+**Evidence (confidence: traced for the hull rule, lead-only for the retune).** The client hull
+rule and its hulls are in `docs/career-mode.md:584`; `multiplayer1zep`'s broadside fires on the
+raiders today, and the cargo hull has light turrets only.
+
+**Approach.** Switch the fallback, then retune raider waves or the loss threshold. `<TODO: the
+tune fields>`.
+
+**Model recommendation.** High; balance the user judges.
+
+**Verify.** The escort and client defence suites, then the user at the controls. `<TODO: the suite
+names>`.
