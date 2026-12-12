@@ -1377,8 +1377,7 @@ fixed and the batch goes on; tuning notes go to the issues for after the landing
 10. **A co-op act.** The host picks a hangar spare for the guest, the guest flies beside the authored
     wingman, and a downed guest spectates.
 11. **A base defence and a ground defence**, the events and the defences each once more as a last
-    look before main. Known open: the base defence briefing (#468) and the borrowed zeppelin's
-    destroyed meshes (#469).
+    look before main.
 
 **Verify.** The user's verdicts, quoted in the run log.
 
