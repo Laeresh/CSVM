@@ -602,9 +602,13 @@ public static class GeneratedWorld
         float x0 = grid.Centre.X - grid.HalfExtent, z0 = grid.Centre.Y - grid.HalfExtent, texel = 2f * grid.HalfExtent / MaskSide;
         var bytes = new byte[MaskSide * MaskSide];
         bool reefs = grid.Profile.Reefs.Metres > 0f, beach = grid.Profile.BeachBlend > 0f;
-        // A forest clears a camp, a strip's departure runs and a coal town itself; elsewhere no plant stands within a texel of one.
-        var camps = ForestCover.Lays(grid) ? Array.Empty<GeneratedCamps.Camp>() : grid.Camps;
-        var towns = ForestCover.Lays(grid) ? Array.Empty<GeneratedCoalTowns.Town>() : grid.CoalTowns;
+        // No plant stands within a texel of a camp, a strip's departure runs or a coal town. Under a forest the plants thin by
+        // its cover. A biome that grows no plant of its own has nothing to clear.
+        var plants = grid.Profile.Plants;
+        bool grows = plants.SandPerHa > 0 || plants.ScrubPerHa > 0 || plants.BedBushesPerHa > 0 || plants.BedTreesPerHa > 0;
+        var camps = grows ? grid.Camps : Array.Empty<GeneratedCamps.Camp>();
+        var towns = grows ? grid.CoalTowns : Array.Empty<GeneratedCoalTowns.Town>();
+        var forest = grows ? ForestCover.Of(grid)?.Raster(texel, out _) : null;
         for (int j = 0; j < MaskSide; j++)
         {
             for (int i = 0; i < MaskSide; i++)
@@ -617,7 +621,8 @@ public static class GeneratedWorld
                     || (grid.Lines?.OnBed(x, z) ?? false)
                     || camps.Any(c => c.Reach.HasPoint(new Vector2(x, z)) && (c.Keeps.Any(k => k.Depth(x, z) > -texel) || c.Distance(new Vector2(x, z)) < texel))
                     || towns.Any(c => c.Bounds.HasPoint(new Vector2(x, z)) && c.Distance(new Vector2(x, z)) < texel);
-                bytes[(j * MaskSide) + i] = none ? (byte)0 : (byte)Math.Min(255, (int)MathF.Round(grid.Density(x, z) * VegetationMask.NeutralByte));
+                float open = forest == null ? 1f : 1f - (forest[2 * ((j * MaskSide) + i)] / 255f);
+                bytes[(j * MaskSide) + i] = none ? (byte)0 : (byte)Math.Min(255, (int)MathF.Round(grid.Density(x, z) * open * VegetationMask.NeutralByte));
             }
         }
 
@@ -2916,6 +2921,7 @@ public static class GeneratedWorld
                 }
             }
             Objects = objects;
+            TileObjects = objects.Count;
             Paths = paths;
             Landmarks = cones.ConvertAll(c => new Landmark(c.Active ? VolcanoKind : ConeKind, new Vector3(c.X, HeightAt(c.X, c.Z), c.Z), Foot(c), c.Pad));
             Pads = pads.ConvertAll(p => p with { Position = p.Position with { Y = HeightAt(p.Position.X, p.Position.Z) } });
@@ -2929,7 +2935,7 @@ public static class GeneratedWorld
                 LayFields();
                 Settlements = GeneratedSettlements.Lay(this, objects);
                 Taken.Places.AddRange(Settlements.Cast<TakenGround.IPlace>());
-                if (camped || _profile.Farms.FarmsMax > 0 || _profile.CoalTowns.TownsMax > 0)
+                if (camped || _profile.Farms.FarmsMax > 0 || _profile.CoalTowns.TownsMax > 0 || ForestCover.Lays(this))
                 {
                     EnterSurvey();
                 }
@@ -3139,6 +3145,9 @@ public static class GeneratedWorld
 
         /// <summary>The active volcano, its position the vent its puffers emit at; null on a seed without one.</summary>
         public Landmark? Volcano => Landmarks.Count > 0 && Landmarks[0].Kind == VolcanoKind ? Landmarks[0] : null;
+
+        /// <summary>How many of <see cref="Objects"/>, the first, the tiles themselves stand. The rest belong to the features laid after.</summary>
+        internal int TileObjects { get; }
 
         /// <summary>The farmsteads either layout laid, the survey grid's first, which the fences and trees stand at.</summary>
         internal IEnumerable<GeneratedFarms.Farmstead> Farmsteads => Settlements

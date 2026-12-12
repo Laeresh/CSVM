@@ -148,7 +148,7 @@
     "track_clear": 0, "max_slope": 0, "yard_trees_min": 0, "yard_trees_max": 0, "dead_min": 0, "dead_max": 0
   },
   "forest": {
-    "models": "APPALACHIA", "seed_share": 1, "spacing": 4.4, "min_spacing": 3.4, "gap_block": 250, "gap_share": 0.3,
+    "models": "APPALACHIA", "floor": "appalachia_litter", "seed_share": 1, "spacing": 4.4, "min_spacing": 3.4, "gap_block": 250, "gap_share": 0.3,
     "crest_pine": 1.6, "hollow_hemlock": 1.4, "pine_clump_metres": 70, "snag_gain": 1, "rock_pine": 0.45, "rock_wobble": 12,
     "rock_margin": 18, "rock_keep": 0.45, "patch_metres": [280, 110, 60], "class_hue": [0, 0, 0, -13], "class_value": [1, 0.8, 0.9, 0.95],
     "jitter": 0.1, "conifer_jitter": 0.16, "age_metres": [330, 120], "age_spread": 0.28, "riparian_pale": 0.35,

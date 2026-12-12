@@ -52,8 +52,8 @@ Four ties stood before the waves; B2 removed the first, B3 the second and C4 the
 | Farms and camps run only where `ValleyLines` is filled, which only the parallel ridges do | `GeneratedWorld.cs:2937`, `:2945` |
 | Placers check the other placers they know by name | `GeneratedFarms.cs:793`; `GeneratedCamps.cs:139`, `:228`, `:294`, `:423` |
 
-One picture is named in code: the forest's litter (`GeneratedForest.cs:365`). E8 moved the tree belts' species
-into the profile.
+No picture or species of a biome is named in the placers' code any more. E8 moved the tree belts' species into the
+profile, and E9 the forest floor's picture.
 
 The grid lays its features in this order, after the landforms and pads: survey fields, settlements, rail
 viaducts and tunnels, coal towns, camps, farms, then the roads that link them.
@@ -104,7 +104,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave E, The remaining features
 
 8. ☑ E8 Towns, coal towns and tree belts in any biome that can hold them
-9. ☐ E9 The closed forest cover in any biome
+9. ☑ E9 The closed forest cover in any biome
 
 ### Wave F, Proof
 
@@ -396,9 +396,50 @@ How many of seeds 1 to 20 hold a coal town, with Appalachia's `coal_towns` value
 
 **⚠ Traps.** Coal towns look up the slope for their works and house rows; on a flat plain that direction is arbitrary. #601 plans to change the house rows, which moves Appalachia's worlds on purpose: land it before this item or after the plan, never between a baseline and its check.
 
-## E9 ☐ The closed forest cover in any biome
+## E9 ☑ The closed forest cover in any biome
 
 **Goal.** A profile that names a tree set gets a closed forest with its own forest floor.
+
+**Landed.** `forest.floor` names the picture that darkens the ground under the trees, and Appalachia names the one that stood in code (`appalachia_litter`). It is the only new key. A profile that names `models`, `floor` and a `seed_share` above 0 gets a forest on any land.
+
+What the forest no longer needs of ridges and valleys:
+
+- **Where it closes.** The height over the lowest ground in `floor_window` works on any land. On flat land no height closes it, so a profile raises `woodlot_share` and `woodlot_metres` and gets patches with edges of their own, or sets `open_below` far below 0 for a forest everywhere. Both keys were there.
+- **The heading.** Fencerows run along the world's axes where no ridges give a strike, which is how a survey grid lies. A cut-over runs along its own slope there.
+- **The crown colours.** They are tuned on a survey of the forest, taken round the middle crest. Without ridges it was taken round the world's middle, which may be sea or bare, and every class then rose to its most, the dead trees with it. It is now taken round the best covered of points 1 km apart.
+- **The tree set.** A set without red, bronze or gold crowns draws. The weights still know oak, maple, poplar, pine, hemlock and chestnut by name, as `palette.json` writes them; any other species weighs by its share. These are names of trees, not of a biome, and a role key would have changed the shipped file.
+
+**What it clears.** Coal towns, camps, strips with their departure runs, valley farms, roads, the rail, beds, pads and pins cleared already and need nothing of Appalachia. New are:
+
+- the survey's fields and tracks, asked of `Taken.Survey`, which is now also entered where a forest lays;
+- every settlement's whole ground with a barn's approach (`Settlement.Area`), with an edge frayed outward;
+- dry washes, and the beach by height, so its edge follows a contour;
+- the models the tiles stand, and a volcanic cone's pad.
+
+Trees may stand on a mesa, a butte or a cone off its rock. An airfield stands only where a pin puts it, and the pin clears it. The grid records no race gate, so there is none to ask; a course's gates stand where its author put them. Cut-overs keep off settlements, fields, tracks, washes and the beach, so a cut slope's brush is drawn on none.
+
+**Beside other plants.** The biome's own plants thin by the forest's cover (`DensityMask`). They also keep off camps, strips and coal towns under a forest: before this, D7's and E8's rule left that to the forest, which clears only its own trees. Appalachia grows no plant of its own, so its mask is the same. A belt stands only where the cover is at most a half. With Rich vegetation off nothing of the forest is drawn within 250 m, as in Appalachia, and there the chapter's own plants stand everywhere.
+
+**Refusals.** `BiomeProfile.Parse` refuses a forest with no tree set, no floor picture, a length that divides at 0, no far canopy distance for a 3D Scenery word, or cut-overs with no rail or river to lie by.
+
+**Cost to lay**, seeds 1 and 2, on a desktop that other work was loading:
+
+| World | Cover | Trees | Cover built | Canopy mask |
+|---|---|---|---|---|
+| Appalachia | 61 %, 63 % | 5.0 M, 5.2 M | 0.1 s | 0.4 to 0.6 s |
+| Plains, patches | 26 %, 22 % | 2.1 M, 1.7 M | 0.1 s | 0.2 s |
+| Plains, closed everywhere | 53 %, 44 % | 4.3 M, 3.5 M | 0.2 to 0.3 s | 0.2 s |
+| Desert, patches and slopes | 67 %, 66 % | 5.5 M, 5.3 M | 0.1 s | 0.2 to 0.3 s |
+| Desert, closed everywhere | 82 %, 81 % | 6.7 M, 6.6 M | 0.1 s | 0.2 s |
+| Islands, patches and slopes | 15 %, 16 % | 1.3 M | 0.1 s | under 0.1 s |
+
+The trees are counted over the whole map; a frame draws those near the camera. The densest 252 m square holds 2,120 to 2,150 trees in every one of these worlds, so no view is denser than Appalachia's. The plants' mask takes 0.2 to 0.5 s more where the biome grows plants.
+
+**⚠ For later items.** F10: the Plains test world holds one barn in open fields, so a montage of a barn's approach through forest wants the desert. Without a `rock_face` the rock's edge is its 64 m quads', and the forest's edge shows their steps; `rock_wobble` 32 breaks them up where Appalachia's 12 does not, and lets a few trees stand up to 32 m onto drawn rock. The Plains have almost no slope steep enough for a cut-over (3 on seeds 1 to 12), so their lumber camps use `open_ground`. A survey track through the forest is a 9 m gap, and the far canopy, whose mask has 16 m texels, may close over it. The map draws no forest in any biome: Appalachia's shows its woodland ground, another biome's shows nothing. The forest's frame cost was measured on the Steam Deck for Appalachia alone. `ForestCover` picks crown colours for autumn; another season needs a tree set of its own. Seven clearings and two high views of a Plains and a desert world were drawn in the engine and look right (`.scratch/shared-features/E9/mix/`, made by `mix.ps1`, which swaps `SharedForestTests.Patchy`'s profile in and back); nobody has flown one.
+
+**Verified.** The hash check over seeds 1 to 40 reports no line differs, Appalachia's forest cover, trees and cut-overs included, and the orchestrator's own run over seeds 1 to 6 agrees. Units pass (10828), `-Quick` passes and the 13 goldens are identical. Each of 19 clearing rules was taken out once and failed a test. The forest tour's shots prove nothing: two renders of the same code differ in 26 of 29, and so do the shots before and after, by similar amounts.
+
+**Original approach (kept for reference).**
 
 **Evidence (confidence: direction-sound).** The profile's `forest` group already names the model folder. The litter picture is fixed in code, and the heading falls back to 0 without ridges (`ForestCover.cs:91`, `:113`).
 
