@@ -3457,9 +3457,10 @@ public class OriginalLogbookTests
             }
 
             Run(10);
-            if (on == "log")
+            if (on == "page")
             {
-                Press(guestShell, CareerGuestPage.LogKey);
+                guestShell.Logbook.Back();
+                Assert.Equal(OriginalScreen.CareerGuest, guestShell.Screen);
             }
             else if (on == "debrief")
             {
