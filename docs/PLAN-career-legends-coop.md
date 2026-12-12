@@ -1386,3 +1386,12 @@ for the Legends briefing with its narration and animation (#474). Notes beside t
 blueprint flickers on a colour change (#475); a generated islands world's airfield is overgrown
 (#476). Step 9 passes. Step 10 fails: the act could not launch, the guest could not ready (G59).
 Wave G holds the co-op run's notes; step 11 waits.
+
+Step 10 flown again launches and flies. Its notes, each built and owed a look with a guest:
+- A guest lands on the host's Chart once the host's career has arrived, not on the CO-OP page.
+- An act's guest has a seat of its own on the flight check, in a spare, and picks that plane and its
+  loads off the host's hold. G59's "no seat, slug and no rockets" no longer holds.
+- A co-op contract ends when every human is down, as an act and a duel do. The captain's wreck and
+  injury settle at the debrief as ever.
+- The guest lost the act's end to its link: a 7 s wifi reassociation outlasted ENet's 5 s timeout
+  floor. The floor is 15 s.

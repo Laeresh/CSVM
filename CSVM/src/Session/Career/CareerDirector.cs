@@ -125,7 +125,7 @@ public sealed class CareerDirector
     // window's end (Hand).
     private bool _homeward;
 
-    // A co-op duel's captain down while a guest still flies: the duel goes on until every human is down.
+    // The captain is down for good while a co-op guest still flies: the sortie goes on until every human is down.
     private bool _captainOut;
 
     // B12: whether a smuggling run's last minute has been posted.
@@ -702,7 +702,7 @@ public sealed class CareerDirector
         // B13: hooked up out of a double-cross, the sortie ends won with the employer's flight still up.
         if (!_homeward && HookOpen)
         {
-            Finish(captainDown: false);
+            Finish(captainDown: _captainOut);
         }
 
         if (!_homeward)
@@ -956,7 +956,7 @@ public sealed class CareerDirector
 
         if (_captainOut && !GuestsUp())
         {
-            Log.Info("core", $"career: every human is down after {_elapsed:0.0} s, the duel is lost");
+            Log.Info("core", $"career: every human is down after {_elapsed:0.0} s");
             Finish(captainDown: true);
             return;
         }
@@ -981,7 +981,7 @@ public sealed class CareerDirector
         if (GroundDefence && CareerSorties.SiteLost(dumps.Count, down, Tunes))
         {
             Log.Info("core", $"career: the site loses {down} of {dumps.Count} buildings after {_elapsed:0.0} s, the ground defence is lost");
-            Finish(captainDown: false, hullLost: true);
+            Finish(captainDown: _captainOut, hullLost: true);
             return;
         }
 
@@ -1017,7 +1017,7 @@ public sealed class CareerDirector
         if (Pickup.Lost || Pickup.Stranded)
         {
             Post(Pickup.Lost ? Lines.Text("career_flight.the_pickup_is_shot") : Lines.Text("career_flight.no_pickup_can_come"));
-            Finish(captainDown: Relaunch.Offered != null);
+            Finish(captainDown: _captainOut || Relaunch.Offered != null);
             return;
         }
 
@@ -1025,7 +1025,7 @@ public sealed class CareerDirector
         {
             Log.Info("core", $"career: the smuggling run is out of time after {_elapsed:0.0} s, {Site.Reached} of {Mission.Waypoints.Count} checkpoints reached");
             Post(Lines.Text("career_flight.out_of_time"));
-            Finish(captainDown: Relaunch.Offered != null);
+            Finish(captainDown: _captainOut || Relaunch.Offered != null);
             return;
         }
 
@@ -1033,14 +1033,14 @@ public sealed class CareerDirector
         if (Defence && GangHull != null && Site.Zeppelins?.IsDead(GangHull.Node) == true)
         {
             Log.Info("core", $"career: the gang's {GangHull.Node} falls after {_elapsed:0.0} s, the base defence is lost");
-            Finish(captainDown: false, hullLost: true);
+            Finish(captainDown: _captainOut, hullLost: true);
             return;
         }
 
         if (Guarding && ClientHull != null && Site.Zeppelins?.IsDead(ClientHull.Node) == true)
         {
             Log.Info("core", $"career: the client's {ClientHull.Node} falls after {_elapsed:0.0} s, the {CareerBriefing.Title(Contract.Job).ToLowerInvariant()} is lost");
-            Finish(captainDown: false, hullLost: true);
+            Finish(captainDown: _captainOut, hullLost: true);
             return;
         }
 
@@ -1048,7 +1048,7 @@ public sealed class CareerDirector
         if (TrainDefence && (Site.TrainState is not { } train || train().Stopped))
         {
             Log.Info("core", $"career: {(Site.TrainState == null ? "no client train runs" : "the client's locomotive is destroyed")} after {_elapsed:0.0} s, the train defence is lost");
-            Finish(captainDown: false, hullLost: true);
+            Finish(captainDown: _captainOut, hullLost: true);
             return;
         }
 
@@ -1057,7 +1057,7 @@ public sealed class CareerDirector
         {
             Log.Info("core", $"career: {(Site.TrainState == null ? "no enemy train runs" : "the enemy train reaches the end of its run")} after {_elapsed:0.0} s, the train attack is lost");
             Post(Lines.Text("career_flight.the_train_gets_through"));
-            Finish(captainDown: Relaunch.Offered != null);
+            Finish(captainDown: _captainOut || Relaunch.Offered != null);
             return;
         }
 
@@ -1066,7 +1066,7 @@ public sealed class CareerDirector
         {
             Log.Info("core", $"career: the transport {EnemyHull.Node} falls after {_elapsed:0.0} s, its cargo lost with it");
             Post(Lines.Text("career_flight.the_transport_falls_its"));
-            Finish(captainDown: Relaunch.Offered != null);
+            Finish(captainDown: _captainOut || Relaunch.Offered != null);
             return;
         }
 
@@ -1104,7 +1104,7 @@ public sealed class CareerDirector
             else
             {
                 // The wingmen finishing it while the captain waits on the relaunch is still a down.
-                Finish(captainDown: Relaunch.Offered != null);
+                Finish(captainDown: _captainOut || Relaunch.Offered != null);
             }
         }
 
@@ -1113,7 +1113,7 @@ public sealed class CareerDirector
         {
             Log.Info("core", $"career: the deserters still flying get away after {_elapsed:0.0} s");
             Post(Lines.Text("career_flight.the_deserters_get_away"));
-            Finish(captainDown: Relaunch.Offered != null);
+            Finish(captainDown: _captainOut || Relaunch.Offered != null);
         }
     }
 
@@ -1383,7 +1383,7 @@ public sealed class CareerDirector
         Ended?.Invoke(Ending);
     }
 
-    // The captain down offers the relaunch where it can (zeppelin-travel decision 15), else ends the sortie. On the
+    // The captain down offers the relaunch where it can (zeppelin-travel decision 15), else CaptainLost. On the
     // way home it is no hookup, so the planes are ferried.
     private void CaptainDown()
     {
@@ -1401,18 +1401,9 @@ public sealed class CareerDirector
 
         if (!_homeward)
         {
-            // A co-op duel is lost only when every human is down (Step); the captain's pane watches the rest meanwhile.
-            if (Duel && Ending == null && GuestsUp())
-            {
-                _captainOut = true;
-                Log.Info("core", $"career: the captain is down after {_elapsed:0.0} s, a guest still flies the duel");
-                HoldDown();
-                return;
-            }
-
             if (!Relaunch.Offer(Mooring.Trapeze != null, GangFlight.CaptainInjury ?? InjuryOutcome.Unhurt, Duel, _elapsed))
             {
-                Finish(captainDown: true);
+                CaptainLost();
             }
 
             return;
@@ -1430,7 +1421,22 @@ public sealed class CareerDirector
         Hand(hooked: false);
     }
 
-    // The standing offer's step: a pick relaunches, an expired offer ends the sortie as a down.
+    // The captain down with no relaunch. In co-op the sortie ends only when every human is down (Step), and the
+    // captain's pane watches the guests still up meanwhile.
+    private void CaptainLost()
+    {
+        if (Ending != null || !GuestsUp())
+        {
+            Finish(captainDown: true);
+            return;
+        }
+
+        _captainOut = true;
+        Log.Info("core", $"career: the captain is down after {_elapsed:0.0} s, a guest still flies");
+        HoldDown();
+    }
+
+    // The standing offer's step: a pick relaunches, an expired offer is a down with no relaunch.
     private void StepOffer(float dt)
     {
         if (Relaunch.Step(dt) is { } pick)
@@ -1455,7 +1461,8 @@ public sealed class CareerDirector
                 return;
             }
 
-            Finish(captainDown: true);
+            Relaunch.Close();
+            CaptainLost();
         }
     }
 

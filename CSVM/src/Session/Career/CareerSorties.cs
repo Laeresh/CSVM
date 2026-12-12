@@ -406,8 +406,7 @@ public static class CareerSorties
             : null;
     }
 
-    /// <summary>The gang planes a Legends act's co-op guests, or a contract's guests no wingman seat takes, fly, one per guest
-    /// in join order. The host picks each in <paramref name="picks"/>, or leaves it <see cref="Campaign.CoopPlanePool.Unpicked"/>.
+    /// <summary>The gang planes a contract's co-op guests no wingman seat takes fly, one per guest in join order. The host picks each in <paramref name="picks"/>, or leaves it <see cref="Campaign.CoopPlanePool.Unpicked"/>.
     /// They settle among the spares as the campaign's co-op settles its hangar (<see cref="Campaign.CoopPlanePool.Resolve"/>).
     /// A spare can fly and <paramref name="sortie"/> seats it nowhere; a guest left without one flies a <see cref="LoanerSeat"/>
     /// on <paramref name="stock"/>. Each loads slug and no rockets and carries no pilot. Null with <paramref name="refusal"/> for a
@@ -433,9 +432,23 @@ public static class CareerSorties
     /// stock plane (<see cref="Campaign.CoopPlanePool.StockAirframe"/>) as an unworn loan (<see cref="SortieOrder.Loan"/>) on slug. Its plane is <see cref="SortieOrder.LoanPlane"/>, so the result settles no gang plane for it.</summary>
     public static CareerSeatSpec LoanerSeat(int seat, StockLoadouts? stock)
     {
+        return SeatOf(new PlaneInstance(LoanerBuild(stock)), SortieOrder.LoanPlane(seat), Slug());
+    }
+
+    /// <summary>The build a <see cref="LoanerSeat"/> flies.</summary>
+    public static CustomPlaneDef LoanerBuild(StockLoadouts? stock)
+    {
         string node = StockAirframes.Node(Campaign.CoopPlanePool.StockAirframe);
-        var build = SortieOrder.Loan(Mech3.InstantAction.Airframes.First(a => a.Node == node).Name, stock)!;
-        return SeatOf(new PlaneInstance(build), SortieOrder.LoanPlane(seat), Slug());
+        return SortieOrder.Loan(Mech3.InstantAction.Airframes.First(a => a.Node == node).Name, stock)!;
+    }
+
+    /// <summary>The co-op guests' seats of a Legends <paramref name="order"/> (<see cref="SortieOrder.Guests"/>), in join
+    /// order, each with its picked loads and no pilot.</summary>
+    public static List<CareerSeatSpec> GuestSeatsOf(CareerState career, SortieOrder order)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(order);
+        return order.Guests.Select(s => SeatOf(s.Loan is { } loan ? new PlaneInstance(loan) : career.Planes[s.Plane], s.Plane, s.Fit())).ToList();
     }
 
     /// <summary><paramref name="sortie"/> with each of <paramref name="guests"/>, network seats in join order, in the spare at
