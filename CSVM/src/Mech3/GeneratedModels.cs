@@ -377,8 +377,9 @@ public sealed partial class GeneratedModels : Node
 
     /// <summary>Puts every texture <paramref name="stems"/> names into <paramref name="archive"/> under its gamez
     /// name; a missing file warns and draws the archive's fallback. A baked atlas is a JPEG and takes its
-    /// <c>_n</c> normal map, which only the Enhanced world-lit arm draws. A tiling material is a PNG and has none.</summary>
-    public static int AddTextures(TextureArchive archive, IEnumerable<string> stems)
+    /// <c>_n</c> normal map, which only the Enhanced world-lit arm draws. A tiling material is a PNG and has none.
+    /// <paramref name="repaint"/> may answer another picture for a stem's.</summary>
+    public static int AddTextures(TextureArchive archive, IEnumerable<string> stems, Func<string, Image, Image>? repaint = null)
     {
         int added = 0;
         foreach (string stem in stems)
@@ -391,7 +392,7 @@ public sealed partial class GeneratedModels : Node
                 Log.Warn("world", $"generated models: no readable {path}");
                 continue;
             }
-            archive.AddGenerated(TextureOf(stem), TextureOf(stem), image, baked ? ReadJpg($"{Folder}/{stem}_n.jpg.bin") : null);
+            archive.AddGenerated(TextureOf(stem), TextureOf(stem), repaint?.Invoke(stem, image) ?? image, baked ? ReadJpg($"{Folder}/{stem}_n.jpg.bin") : null);
             added++;
         }
         return added;
@@ -591,6 +592,9 @@ public sealed partial class GeneratedModels : Node
 
     // Hides the hull meshes of a model built outside Wire (AddNamed's), as Wire does for its own.
     internal static void HideHullsOf(Node3D root) => HideHulls(root);
+
+    // A baked picture of the models' folder that no material names, such as a livery mask.
+    internal static Image? Picture(string stem) => ReadJpg($"{Folder}/{stem}.jpg.bin");
 
     /// <summary>The file nodes of <paramref name="model"/> that move on a running train, in file order. A car has its trucks
     /// (<c>truck0</c>). The locomotive adds its drivers (<c>axle0</c>) and each side's rods and crosshead (<c>rods0</c>, <c>main0</c>,

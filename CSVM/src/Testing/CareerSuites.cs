@@ -1431,7 +1431,7 @@ internal static class CareerSuites
         + "pool, so it has no engine share, and it is marked 'Cargo Zeppelin' with no action and briefed on its escort "
         + "alone while C3's still names its engines) and the captain boards on its crane through the same film. "
         + "A fourth flies a generated world's raid, whose transport is the career's own cargo_hull, built with every engine and gas "
-        + "bag its record names and each engine pooled; its four turrets are awake on its team and one shot dead goes quiet, one engine shot dead gives way to its wreck, a gas bag shot dead burns its canvas off the frame, and three bags down kill the hull, which sinks. Each transport is photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
+        + "bag its record names and each engine pooled; its four turrets are awake on its team and one shot dead goes quiet, one engine shot dead gives way to its wreck, a gas bag shot dead burns its canvas off the frame, and three bags down kill the hull, which sinks. One hull per livery layout is built in a faction's colours and photographed. Each transport is photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
         + "camera1 on its own script under the transport, the captain's hook out on the crane and retracted after, and the marker "
         + "reads the campaign's own 'Cargo Crane' / 'Dock' (#432). C3's raid launches from the gang's zeppelin and C2's flies far from it")]
     internal static void CareerCargoRaid(TestContext ctx)
@@ -5879,6 +5879,17 @@ internal static class CareerSuites
         ctx.Check(session.ZeppelinHulls.IsDead(def.Node) && host.GlobalPosition.Y < height - 20f,
             $"three bags down kill the hull ({session.ZeppelinHulls.IsDead(def.Node)}), and it sinks ({height:0} to {host.GlobalPosition.Y:0} m in 8 s)");
         Shot(Wide(), "hull-sinking");
+
+        // One hull per livery layout, in a faction's colours, photographed for the user.
+        foreach (string owner in new[] { "black-hat", "blake-aviation", "sacred-trust", "Pacifica" })
+        {
+            var stand = new Node3D { Position = host.GlobalPosition + new Vector3(0f, 2500f, 0f) };
+            session.WorldRuntime.WorldRoot!.AddChild(stand);
+            bool built = CargoHull.Build(stand, session.WorldRuntime, Factions.Shipped.Of(owner)) != null;
+            ctx.Check(built, $"a cargo hull builds in {owner}'s colours");
+            Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(330f, 60f, -330f)).LookingAt(stand.Position, Vector3.Up), "livery-" + owner.Replace(' ', '-'));
+            stand.Visible = false;
+        }
     }
 
     // The client's train stands on the player's team at the start of its run, the gang's rounds refused on every car.

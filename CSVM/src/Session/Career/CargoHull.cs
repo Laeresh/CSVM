@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
@@ -32,7 +33,16 @@ internal static class CargoHull
 
     private static readonly string[] Engines = { "leng1", "leng2", "leng3", "leng4", "reng1", "reng2", "reng3", "reng4" };
 
+    // A skin-only faction's hangar paint pattern, by its livery (hangar_patterns.json's names).
+    private static readonly Dictionary<string, string> Patterns = new()
+    {
+        ["Black Hat"] = "blackhat", ["Black Swan"] = "blckswan", ["Medusa"] = "medusas", ["Broadway Bomber"] = "broadway",
+        ["Blake Aviation"] = "blake", ["Hughes Aviation"] = "hughes", ["Sacred Trust"] = "sactrust", ["Studio Security"] = "studio",
+        ["Hollywood Knight"] = "hollywd", ["British"] = "british", ["Russian"] = "cccp", ["German"] = "german",
+    };
+
     private static SupplyDump.Kit? _kit;
+    private static string? _owner;
     private static ShaderMaterial? _disc;
 
     /// <summary><paramref name="borrowed"/>'s route, pose, motion and team on our hull: five gas bags of which three
@@ -51,11 +61,27 @@ internal static class CargoHull
         CannonHealth = Array.Empty<ZeppelinCannonHealth>(),
     };
 
-    /// <summary>Builds the hull under <paramref name="parent"/> and indexes its names, so the zeppelin runtime finds it.
-    /// It shows the cross tail and the side crane. Null where the model's file is missing.</summary>
-    public static Node3D? Build(Node3D parent, AnimRuntime world)
+    /// <summary><paramref name="faction"/>'s three hull colours (body, dark trim, light trim) and its logo's decal:
+    /// its own paint where it has one, else its livery's hangar pattern. Null where neither resolves.</summary>
+    public static (PaintColour[] Colours, int Logo)? Livery(Faction faction, HangarPaintTables tables)
     {
-        _kit ??= Own();
+        // A pattern's nose decal is the shared roundel, so the tail's is the faction's own where there is one.
+        static int Logo(IReadOnlyList<int> decals) => decals.Count > 1 && decals[1] >= 0 ? decals[1] : decals.Count > 0 ? decals[0] : -1;
+        if (faction.Paint is { Colors.Count: >= 3 } paint)
+            return (paint.Colors.Take(3).Select(c => new PaintColour((byte)c[0], (byte)c[1], (byte)c[2])).ToArray(), Logo(paint.Decals));
+        return faction.Livery != null && Patterns.TryGetValue(faction.Livery, out string? name)
+            && tables.Patterns.FirstOrDefault(p => p.Name == name) is { Colours.Count: >= 3, Shades.Count: >= 3 } entry
+            ? (Enumerable.Range(0, 3).Select(i => tables.Resolve(entry.Colours[i], entry.Shades[i])).ToArray(), Logo(entry.Decals))
+            : null;
+    }
+
+    /// <summary>Builds the hull under <paramref name="parent"/> and indexes its names, so the zeppelin runtime finds it.
+    /// It shows the cross tail and the side crane, in <paramref name="owner"/>'s colours. Null where the model's file is missing.</summary>
+    public static Node3D? Build(Node3D parent, AnimRuntime world, Faction? owner)
+    {
+        // One painted kit is kept: a session flies one raid, and each kit holds a 4K atlas.
+        if (_kit == null || _owner != owner?.Id)
+            (_kit, _owner) = (Own(owner), owner?.Id);
         if (_kit?.Template(Node) is not { } template
             || _kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(_kit.Gamez, n), applyActive: true) is not { } hull)
         {
@@ -201,14 +227,54 @@ internal static class CargoHull
         node.Length > 5 && node[5] == '_' && Engines.Contains(node[..5]) ? node[..5]
         : node.StartsWith("frame", StringComparison.Ordinal) ? "envelope" + node["frame".Length..] : null;
 
-    private static SupplyDump.Kit? Own()
+    // The hull's atlas under owner's colours. Each channel of its kind's layout mask takes one colour.
+    // shortcut: tinted on the CPU as the texture loads, about 16 million texels.
+    // Upgrade to a hull shader with D13's canvas weave.
+    private static Image Painted(Image atlas, Faction owner)
+    {
+        string layout = owner.Kind switch
+        {
+            FactionKind.PirateGang => "pirate",
+            FactionKind.Corporation => "corporation",
+            FactionKind.SecurityCompany => "security",
+            _ => "nation",
+        };
+        if (Livery(owner, HangarPaintTables.Default) is not { } livery || GeneratedModels.Picture($"{Node}_mask_{layout}") is not { } mask)
+        {
+            Log.Warn("core", $"career: no livery for {owner.Id}'s cargo hull, it flies unpainted");
+            return atlas;
+        }
+
+        atlas.Convert(Image.Format.Rgb8);
+        mask.Convert(Image.Format.Rgb8);
+        if (mask.GetSize() != atlas.GetSize())
+            mask.Resize(atlas.GetWidth(), atlas.GetHeight());
+        byte[] pixels = atlas.GetData(), weights = mask.GetData();
+        var colours = livery.Colours.Select(c => new[] { c.R, c.G, c.B }).ToArray();
+        for (int i = 0; i < pixels.Length; i += 3)
+        {
+            for (int c = 0; c < 3; c++)
+            {
+                // Each mask channel pulls the texel from white toward its colour; the canvas photo multiplies through.
+                int value = pixels[i + c];
+                for (int k = 0; k < 3; k++)
+                    value = value * (255 + ((colours[k][c] - 255) * weights[i + k] / 255)) / 255;
+                pixels[i + c] = (byte)value;
+            }
+        }
+
+        Log.Info("core", $"career: cargo hull painted as {owner.Id}, layout {layout}, colours {string.Join(" ", livery.Colours.Select(c => $"{c.R},{c.G},{c.B}"))}, logo {livery.Logo}");
+        return Image.CreateFromData(atlas.GetWidth(), atlas.GetHeight(), false, Image.Format.Rgb8, pixels);
+    }
+
+    private static SupplyDump.Kit? Own(Faction? owner)
     {
         var gamez = new GameZ();
         var builder = new GeneratedModels.Builder(gamez);
         if (builder.AddNamed(Node, Node, Shown, HullOf, ParentOf) is not { } root)
             return null;
         var textures = new TextureArchive(TextureSet.Empty);
-        int loaded = GeneratedModels.AddTextures(textures, builder.Stems);
+        int loaded = GeneratedModels.AddTextures(textures, builder.Stems, (stem, image) => stem == Node && owner != null ? Painted(image, owner) : image);
         Log.Info("core", $"career: cargo hull model read, {loaded} of {builder.Stems.Count} textures");
         var node = gamez.Nodes[root];
         return new SupplyDump.Kit(gamez, new SceneBuilder(gamez, textures, fullbright: true, generateCollision: true, cullBackfaces: true), _ => node);

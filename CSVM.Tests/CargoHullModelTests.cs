@@ -16,6 +16,20 @@ public class CargoHullModelTests
 
     private static readonly string[] Layouts = { "nation", "corporation", "security", "pirate" };
 
+    /// <summary>Every shipped faction resolves to three hull colours and a logo decal of the hangar's set.</summary>
+    [Fact]
+    public void EveryFactionHasAHullLivery()
+    {
+        var tables = CSVM.Flight.Hangar.HangarPaintTables.Default;
+        Assert.Equal(19, CSVM.Session.Career.Factions.Shipped.All.Count);
+        foreach (var faction in CSVM.Session.Career.Factions.Shipped.All)
+        {
+            var livery = CSVM.Session.Career.CargoHull.Livery(faction, tables);
+            Assert.True(livery is { Colours.Length: 3 }, faction.Id);
+            Assert.InRange(livery!.Value.Logo, 0, CSVM.Flight.Hangar.HangarPaintTables.DecalCount - 1);
+        }
+    }
+
     /// <summary>The file holds every node the generator's docstring names.</summary>
     [Fact]
     public void TheFileHoldsEveryNamedPart()

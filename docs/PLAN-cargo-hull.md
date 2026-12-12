@@ -103,8 +103,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, liveries
 
-12. ☐ A faction resolves to three colours and a logo
-13. ☐ The hull shader tints the layout mask and places the logo
+12. ☑ A faction resolves to three colours and a logo
+13. ◐ The hull shader tints the layout mask and places the logo
 
 ### Wave E, fittings
 
@@ -383,36 +383,30 @@ raid does not show. The seeded crane choice stays with E14.
 
 # Wave D, liveries
 
-## D12 ☐ A faction resolves to three colours and a logo
+## D12 ☑ A faction resolves to three colours and a logo
 
-**Goal.** One pure function gives any of the 19 factions its three RGB colours and logo decal
-index.
+**Landed.** `CargoHull.Livery(faction, tables)` gives three colours (body, dark trim, light trim) and a logo
+decal index. A faction with a `paint` entry uses its colours and decals. A skin-only faction's `livery` names its
+hangar pattern through a twelve-row table in `CargoHull` (`Black Hat` to `blackhat`), resolved through
+`HangarPaintTables`. The logo is the tail decal where there is one, else the nose decal, since a pattern's nose
+decal is the shared roundel.
 
-**Evidence (confidence: traced).** As A4. The faction's `livery` field names its pattern's skin
-(`Black Hat` for `blackhat`); `<TODO: the existing mapping from a livery name to a pattern entry,
-if one exists>`.
+**Verified.** `CargoHullModelTests.EveryFactionHasAHullLivery`: all 19 factions resolve to three colours and a
+decal index inside the hangar's 50.
 
-**Approach.** Reuse `HangarPaintTables` for the colour resolve. Unit-test all 19.
+## D13 ◐ The hull is tinted through its layout mask, the logo is open
 
-**Model recommendation.** Medium.
+**Landed, the look is the user's to judge.** A raid's hull wears its contract's target faction's colours. As the
+hull's textures load, `CargoHull.Painted` multiplies the neutral atlas by the three colours through the three
+channels of its kind's layout mask (pirate, corporation, security, and nation for a militia or a nation). One
+painted kit is kept per session. A contract that names no faction flies unpainted.
 
-**Verify.** A unit test that every faction in `career_factions.json` resolves to three colours and
-a logo.
+**Verified.** Suite `career-cargo-raid` builds one hull per layout (Black Hat, Blake Aviation, Sacred Trust,
+Pacifica) and photographs each; the montage was put to the user.
 
-## D13 ☐ The hull shader tints the layout mask and places the logo
-
-**Goal.** A hull wears its owner's colours in its kind's layout, with the logo on both flanks and
-the upper fin.
-
-**Evidence (confidence: lead-only).** Decisions 2, 4 and 5.
-
-**Approach.** One hull shader, with a tiling canvas weave over the atlas near the camera (B6: the atlas alone is about 6 texels a metre): albedo from the neutral atlas, tint from the mask and three colour
-uniforms, the layout picked by `EmployerKind`. Logo quads take the decal texture from the hangar's
-00 to 49 set.
-
-**Model recommendation.** Medium.
-
-**Verify.** A montage of four hulls, one per layout, put to the user.
+Open: the tint runs on the CPU, about 3 s per hull in a debug build, at mission load (a `shortcut:` comment).
+The logo quads (`logo_*`) are not built and no decal is placed. The tiling canvas weave near the camera needs
+the hull shader this item first named. The nacelles' and fittings' atlas takes no colour.
 
 # Wave E, fittings
 
