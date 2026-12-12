@@ -18,8 +18,14 @@ internal static class CargoHull
     private const float BagHp = 120f;
     private const float EngineHp = 30f;
 
+    // How long a dead gas bag's canvas takes to burn off its frame.
+    private const float BurnSeconds = 5f;
+
     // cargo_hull.py's propeller(): the blades reach 7.4 m from the hub.
     private const float BladeRadius = 7.4f;
+
+    // cargo_hull.py's SECT: the five envelope sections' ends along the hull, bow first.
+    private static readonly float[] Sections = { -333f, -194f, -64f, 64f, 194f, 333f };
 
     private static readonly string[] Engines = { "leng1", "leng2", "leng3", "leng4", "reng1", "reng2", "reng3", "reng4" };
 
@@ -36,6 +42,7 @@ internal static class CargoHull
         Gasbags = Enumerable.Range(0, 5).Select(i => new ZeppelinGasbag($"envelope{i}", BagHp, null)).ToArray(),
         Engines = Engines,
         EngineHp = EngineHp,
+        Sinks = true,
         LeftCannons = Array.Empty<ZeppelinCannon>(),
         RightCannons = Array.Empty<ZeppelinCannon>(),
         CannonHealth = Array.Empty<ZeppelinCannonHealth>(),
@@ -63,9 +70,20 @@ internal static class CargoHull
                 continue;
             var hub = (nacelle.FindChild(engine + "_hub", recursive: false, owned: false) as Node3D)?.Position ?? Vector3.Zero;
             world.Destructibles.Register(
-                GeneratedModels.PartDefinition(engine, EngineHp, hub, new[] { "body", engine + "_prop" }, new[] { engine + "_wreck" }), nacelle, EngineHp);
+                GeneratedModels.PartDefinition(engine, EngineHp, new[] { hub }, new[] { "body", engine + "_prop" }, new[] { engine + "_wreck" }), nacelle, EngineHp);
             if (nacelle.FindChild(engine + "_prop", recursive: false, owned: false) is Node3D prop)
                 Spin(prop, hub);
+        }
+
+        // A dead gas bag burns its section's canvas off the frame: fire along its back and both flanks.
+        for (int i = 0; i < Sections.Length - 1; i++)
+        {
+            if (hull.FindChild($"envelope{i}", recursive: false, owned: false) is not Node3D section)
+                continue;
+            float z = (Sections[i] + Sections[i + 1]) * 0.5f, reach = (Sections[i + 1] - Sections[i]) * 0.3f;
+            var fires = new[] { new Vector3(0f, 34f, z), new Vector3(40f, 4f, z - reach), new Vector3(-40f, 4f, z + reach) };
+            world.Destructibles.Register(
+                GeneratedModels.PartDefinition($"envelope{i}", BagHp, fires, new[] { "body" }, new[] { $"frame{i}" }, BurnSeconds), section, BagHp);
         }
 
         Log.Info("core", $"career: cargo hull built of {hull.GetChildCount()} named part(s)");
@@ -120,8 +138,10 @@ internal static class CargoHull
         part.StartsWith("envelope", StringComparison.Ordinal) ? "collision" + part["envelope".Length..] : null;
 
     // An engine's propeller, wreck and hub mark hang under its nacelle, whose pool's death swaps them.
+    // A section's frame hangs under its envelope the same way.
     private static string? ParentOf(string node) =>
-        node.Length > 5 && node[5] == '_' && Engines.Contains(node[..5]) ? node[..5] : null;
+        node.Length > 5 && node[5] == '_' && Engines.Contains(node[..5]) ? node[..5]
+        : node.StartsWith("frame", StringComparison.Ordinal) ? "envelope" + node["frame".Length..] : null;
 
     private static SupplyDump.Kit? Own()
     {

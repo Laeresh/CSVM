@@ -533,10 +533,13 @@ public sealed partial class GeneratedModels : Node
 
     /// <summary>A destructible part's definition, built in code. It plays the original's stage smoke and fire as it
     /// weakens. Its death hides the nodes <paramref name="off"/>, shows <paramref name="on"/> and bursts with smoke at
-    /// <paramref name="at"/>. Every node is a child of the pool's own node.</summary>
-    internal static AnimDefinition PartDefinition(string name, float health, Vector3 at, IReadOnlyList<string> off, IReadOnlyList<string> on)
+    /// each of <paramref name="at"/>. Every node is a child of the pool's own node. With <paramref name="fade"/> the
+    /// hidden nodes burn away over that many seconds under a building's fireballs.</summary>
+    internal static AnimDefinition PartDefinition(string name, float health, IReadOnlyList<Vector3> at, IReadOnlyList<string> off, IReadOnlyList<string> on, float fade = 0f)
     {
-        var mid = new Dictionary<string, object?> { ["x"] = at.X, ["y"] = at.Y, ["z"] = at.Z };
+        Dictionary<string, object?> At(Vector3 p) => new() { ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z };
+        var mid = At(at[0]);
+        var bursts = fade > 0f ? Building.Death : Prop.Death;
         string anchor = off[0];
         var damage = new List<object?>
         {
@@ -548,10 +551,22 @@ public sealed partial class GeneratedModels : Node
             Event("Else", new()),
             Event("Endif", new()),
         };
-        var death = off.Select(n => (object?)Active(n, false)).Concat(on.Select(n => (object?)Active(n, true))).ToList();
-        for (int i = 0; i < Prop.Death.Count; i++)
-            death.Add(Call(Prop.Death[i], on[0], mid, i == 0 ? 0f : 0.1f));
+        var death = on.Select(n => (object?)Active(n, true)).ToList();
+        death.AddRange(off.Select(n => (object?)(fade > 0f ? Fade(n, fade) : Active(n, false))));
+
+        // A fade holds the events after it for its whole run. A burning part's bursts are therefore timed from
+        // the sequence's start, and play across the fade.
+        for (int i = 0; i < at.Count * bursts.Count; i++)
+        {
+            var burst = Call(bursts[i % bursts.Count], on[0], At(at[i / bursts.Count]), i == 0 ? 0f : 0.1f);
+            if (fade > 0f)
+                burst["start"] = new Dictionary<string, object?> { ["offset"] = "Sequence", ["time"] = fade * i / (at.Count * bursts.Count) };
+            death.Add(burst);
+        }
+
         death.Add(Call(Prop.Smoke, on[0], mid, 0.2f));
+        if (fade > 0f)
+            death.AddRange(off.Select(n => (object?)Active(n, false)));
         var def = new Dictionary<string, object?>
         {
             ["name"] = "pm_" + name,
@@ -561,7 +576,8 @@ public sealed partial class GeneratedModels : Node
             ["local_nodes_only"] = true,
             ["reset_state"] = new Dictionary<string, object?>
             {
-                ["events"] = off.Select(n => (object?)Active(n, true)).Concat(on.Select(n => (object?)Active(n, false))).ToList(),
+                ["events"] = off.Select(n => (object?)Active(n, true)).Concat(on.Select(n => (object?)Active(n, false)))
+                    .Concat(fade > 0f ? off.Select(n => (object?)Event("ObjectOpacityState", new() { ["node"] = n, ["state"] = false })) : Array.Empty<object?>()).ToList(),
             },
             ["sequences"] = new List<object?>
             {
@@ -780,6 +796,16 @@ public sealed partial class GeneratedModels : Node
         };
         return AnimDefinition.Parse(new AnimData(def), "generated:" + model);
     }
+
+    // A node's subtree fading out over the seconds (OBJECT_OPACITY_FROM_TO), which also drops its colliders at the end.
+    private static Dictionary<string, object?> Fade(string node, float seconds) =>
+        Event("ObjectOpacityFromTo", new()
+        {
+            ["node"] = node,
+            ["opacity_from"] = new Dictionary<string, object?> { ["opacity"] = 1f },
+            ["opacity_to"] = new Dictionary<string, object?> { ["opacity"] = 0f },
+            ["run_time"] = seconds,
+        });
 
     private static Dictionary<string, object?> Active(string node, bool state) =>
         Event("ObjectActiveState", new() { ["node"] = node, ["state"] = state });

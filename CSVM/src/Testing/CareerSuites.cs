@@ -1431,7 +1431,7 @@ internal static class CareerSuites
         + "pool, so it has no engine share, and it is marked 'Cargo Zeppelin' with no action and briefed on its escort "
         + "alone while C3's still names its engines) and the captain boards on its crane through the same film. "
         + "A fourth flies a generated world's raid, whose transport is the career's own cargo_hull, built with every engine and gas "
-        + "bag its record names and each engine pooled; one engine shot dead gives way to its wreck. Each transport is photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
+        + "bag its record names and each engine pooled; one engine shot dead gives way to its wreck, a gas bag shot dead burns its canvas off the frame, and three bags down kill the hull, which sinks. Each transport is photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
         + "camera1 on its own script under the transport, the captain's hook out on the crane and retracted after, and the marker "
         + "reads the campaign's own 'Cargo Crane' / 'Dock' (#432). C3's raid launches from the gang's zeppelin and C2's flies far from it")]
     internal static void CareerCargoRaid(TestContext ctx)
@@ -5809,8 +5809,17 @@ internal static class CareerSuites
         const string Engine = "reng2";
         bool Drawn(string node) => session.WorldRuntime!.FindNodes(node, host).FirstOrDefault() is { } n && n.IsVisibleInTree();
         bool ran = Drawn("body") && Drawn(Engine + "_prop") && !Drawn(Engine + "_wreck");
+        var routed = new List<string>();
+        var play = session.WorldRuntime!.ExternalEffect;
+        session.WorldRuntime.ExternalEffect = (name, at, node, tracks) =>
+        {
+            routed.Add($"{name}@{(at - host.GlobalPosition).Length():0}m");
+            return play?.Invoke(name, at, node, tracks) ?? false;
+        };
         session.WorldRuntime!.DamageAt(session.WorldRuntime.FindNodes(Engine, host)[0], 1000f, captain.PlayerIndex);
-        FlyLive(session, 0.5f);
+        FlyLive(session, 0.3f);
+        ctx.Check(routed.Any(r => r.StartsWith("small_fireball", StringComparison.Ordinal)), $"{Engine}'s death bursts at its hub [{string.Join(",", routed)}]");
+        routed.Clear();
         var nacelle = session.WorldRuntime.FindNodes(Engine, host)[0];
         bool body = nacelle.FindChild("body", recursive: false, owned: false) is Node3D b && b.Visible;
         ctx.Check(ran && !body && !Drawn(Engine + "_prop") && Drawn(Engine + "_wreck"),
@@ -5822,6 +5831,38 @@ internal static class CareerSuites
             shot.SavePng(png);
             ctx.Note($"{Engine} dead beside its running neighbours: {png}");
         }
+
+        // A gas bag shot dead burns its canvas off the frame; the third one down kills the hull, which then sinks.
+        void Shot(Transform3D from, string name)
+        {
+            if (Photograph(ctx, session, from, 55f) is { } image)
+            {
+                string png = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid/cargo-hull", name + ".png");
+                image.SavePng(png);
+                ctx.Note($"{name}: {png}");
+            }
+        }
+
+        Transform3D Wide() => Transform3D.Identity.Translated(host.ToGlobal(new Vector3(430f, 90f, -330f))).LookingAt(host.GlobalPosition, Vector3.Up);
+        var bag = session.WorldRuntime.FindNodes("envelope2", host)[0];
+        session.WorldRuntime.DamageAt(bag, 1000f, captain.PlayerIndex);
+        FlyLive(session, 2.5f);
+        Shot(Wide(), "bag-burning");
+        ctx.Check(routed.Any(r => r.StartsWith("large_fireball", StringComparison.Ordinal)), $"envelope2 burns under fireballs [{string.Join(",", routed)}]");
+        session.WorldRuntime.ExternalEffect = play;
+        FlyLive(session, 5f);
+        bool canvas = bag.FindChild("body", recursive: false, owned: false) is Node3D skin && skin.Visible;
+        ctx.Check(!canvas && Drawn("frame2") && !session.ZeppelinHulls!.IsDead(def.Node),
+            $"envelope2 dead: its canvas is gone ({!canvas}), its frame shows ({Drawn("frame2")}) and the hull lives on four bags ({!session.ZeppelinHulls.IsDead(def.Node)})");
+        Shot(Wide(), "bag-burnt");
+        foreach (string other in new[] { "envelope0", "envelope4" })
+            session.WorldRuntime.DamageAt(session.WorldRuntime.FindNodes(other, host)[0], 1000f, captain.PlayerIndex);
+        FlyLive(session, 1f);
+        float height = host.GlobalPosition.Y;
+        FlyLive(session, 8f);
+        ctx.Check(session.ZeppelinHulls.IsDead(def.Node) && host.GlobalPosition.Y < height - 20f,
+            $"three bags down kill the hull ({session.ZeppelinHulls.IsDead(def.Node)}), and it sinks ({height:0} to {host.GlobalPosition.Y:0} m in 8 s)");
+        Shot(Wide(), "hull-sinking");
     }
 
     // The client's train stands on the player's team at the start of its run, the gang's rounds refused on every car.

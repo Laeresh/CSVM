@@ -31,6 +31,13 @@ public sealed partial class ZeppelinRuntime : Node
     /// (<c>ZeppelinsTests.TheWorstShippedTurnBreaksOutRatherThanOrbits</c>).</summary>
     public const float ArrivalFloorM = 50f;
 
+    // A killed hull of our own (ZeppelinDef.Sinks) sinks this long before it is switched off. Its sink grows and
+    // tops out at these rates (m/s2, m/s), and it settles toward this nose-down pitch.
+    private const float SinkSeconds = 45f;
+    private const float SinkAccel = 1.2f;
+    private const float SinkSpeed = 22f;
+    private const float SinkPitchRad = -0.21f;
+
     private readonly List<LiveZeppelin> _live = new();
 
     // The world's own name-to-node lookup, the general table the original resolves a record's
@@ -720,6 +727,24 @@ public sealed partial class ZeppelinRuntime : Node
                     Log.Info("flight", $"zep: '{zep.Def.Node}' at ({p.X:0},{p.Y:0},{p.Z:0}) speed {zep.Motion.Speed:0.#}/{zep.Motion.EffectiveMaxSpeed:0.#} m/s pitch {Mathf.RadToDeg(zep.Motion.PitchRad):0.#}° toward node {zep.Motion.Follower.CurrentIndex}{(zep.Motion.Follower.Holding ? ", holding on its stop point" : "")}");
                 }
             }
+            if (zep.Dead && zep.Def.Sinks && zep.SinkTime < SinkSeconds)
+            {
+                // A killed hull of our own loses its lift: it noses down, slows and sinks faster each second.
+                zep.SinkTime += dt;
+                float speed = zep.Motion.Speed * MathF.Max(0f, 1f - (0.2f * dt));
+                float pitch = Mathf.MoveToward(zep.Motion.PitchRad, SinkPitchRad, 0.02f * dt);
+                var ahead = new Vector3(-Mathf.Sin(zep.Motion.YawRad), 0f, -Mathf.Cos(zep.Motion.YawRad)) * speed;
+                var at = zep.Motion.Position + ((ahead + (Vector3.Down * MathF.Min(SinkSpeed, SinkAccel * zep.SinkTime))) * dt);
+                zep.Motion.Follow(at, zep.Motion.YawRad, pitch, speed);
+                Place(zep.Host, at, zep.Motion.YawRad, pitch);
+                if (zep.SinkTime >= SinkSeconds)
+                {
+                    // shortcut: no ground probe here, so the hull sinks for a fixed time and is switched off.
+                    // Upgrade when a wreck should lie on the ground.
+                    AnimRuntime.SetSubtreeActive(zep.Host, false);
+                }
+            }
+
             StepPartVelocities(zep, dt);
             if (!zep.Dead && zep.SealRate > 0f)
             {
@@ -1235,6 +1260,9 @@ public sealed partial class ZeppelinRuntime : Node
         /// <summary>An animation motion owns the hull's transform channel: the follower is
         /// parked and writes nothing until the motion ends (see <c>Resume</c>).</summary>
         public bool Scripted { get; set; }
+
+        // Seconds a killed hull whose record sinks it has been sinking.
+        public float SinkTime { get; set; }
 
         public ZeppelinDamage? Damage { get; set; }
 

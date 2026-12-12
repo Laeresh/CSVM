@@ -97,7 +97,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 7. ☑ The hull flies as a zeppelin from its own record
 8. ◐ 8 engine pools and the engine kill
-9. ☐ Five gas bags, the burning envelope and the fall
+9. ◐ Five gas bags, the burning envelope and the fall
 10. ☐ Light turrets
 11. ☐ Cargo raids fly the hull, and C2 and C5 regain the engine goal
 
@@ -337,21 +337,19 @@ propeller, photographed beside its running neighbours. `career-raid-engines` poo
 Open: whether the death's smoke trails behind the moving hull has not been watched, and the blur disc's
 strength is a tune.
 
-## C9 ☐ Five gas bags, the burning envelope and the fall
+## C9 ◐ 5 gas bags, the burning envelope and the fall
 
-**Goal.** A dead gas bag burns its envelope section away to the rib frame, and a hull past its
-loss threshold sinks and sheds debris.
+**Landed, the look is the user's to judge.** Each `envelope<i>` is a group holding its canvas (`body`) and its
+`frame<i>`. Its pool's death shows the frame and fades the canvas out over 5 s under the original's large
+fireballs at three points of the section. The record sets `ZeppelinDef.Sinks`: a killed hull noses down to 12
+degrees, slows and sinks at up to 22 m/s for 45 s, then is switched off.
 
-**Evidence (confidence: lead-only).** Decision 11. Gas bags are record entries with hit points and
-a destroy animation (`Zeppelins.cs:13`), which an authored model does not have.
+**Verified.** Suite `career-cargo-raid`: one bag dead leaves its frame showing and the hull alive, the death
+routes its fireballs, and three bags down kill the hull, which loses height. Pictures of the burnt section
+and the sinking hull are taken; the suite's still camera draws no effects, so the fire is unwatched.
 
-**Approach.** A dissolve in the hull shader per section: a noise threshold that advances over a
-few seconds, an emissive edge, and the rib frame underneath. The fall reuses the zeppelin's
-existing fall. `<TODO: where the existing fall and the loss threshold live>`.
-
-**Model recommendation.** High; a look the user judges.
-
-**Verify.** A montage of one section burning, put to the user.
+Open: the hull has no ground probe, so it does not come to rest as a wreck (a `shortcut:` comment in
+`ZeppelinRuntime`). The canvas fades evenly instead of burning from a front. `debris*` is not thrown.
 
 ## C10 ☐ Light turrets
 
