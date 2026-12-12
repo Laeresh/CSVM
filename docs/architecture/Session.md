@@ -288,7 +288,8 @@ The cutscene skip over the wire, one per network session with a cutscene host. O
 broadcasts every skip `CutsceneController.Skipped` reports, its own and the guests' asks it took,
 and takes an ask only from the machine that owns the seat. On a guest it binds `SkipAsked`, so a
 skip input sends the ask and ends nothing locally, and hands each skip the host sends to
-`TakeSkip`, which ends only the episode the key and ordinal name. Layout and episode naming:
+`TakeSkip`, which ends only the episode the key and ordinal name. Either end sets
+`SharedAcrossMachines`, which turns the held fast-forward off. Layout and episode naming:
 [../org/multiplayer-messages.md](../org/multiplayer-messages.md).
 
 ## src/Session/World/NetChatLink.cs

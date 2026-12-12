@@ -1297,7 +1297,14 @@ Three properties make it a fast-forward rather than a cut:
 
 ⚠ **It is never offered where the original arms a real skip.** Callback 20 clears the rate as it
 sets `Skippable`, so an intro takes the key press as the force-stop the original performs and
-nothing else. The `campaign-cutscene-fast-forward` suite plays CM02's capture at both rates over
+nothing else.
+
+⚠ **It is never offered in a network session.** Each machine plays the episode on its own clock, so
+a raised rate would end the film for one player while the others still watch. A skip stays, because
+it ends the episode on every machine
+([../../org/multiplayer-messages.md](../../org/multiplayer-messages.md), "Cutscene skip").
+
+The `campaign-cutscene-fast-forward` suite plays CM02's capture at both rates over
 its built world and reads the two against each other.
 
 ## The intro defs' eight dispatches
