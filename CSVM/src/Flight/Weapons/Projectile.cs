@@ -1153,6 +1153,26 @@ public sealed partial class ProjectilePool : Node3D
         }
     }
 
+    /// <summary>Bursts <paramref name="weapon"/> at a point no round flew to, owned by nobody: the
+    /// animation data's <c>DETONATE_WEAPON</c>. The surface just under the point picks the impact
+    /// row; with none there the burst is splash alone.
+    /// Decode: docs/org/ordnanceTypes.md, "A burst a script sets off".</summary>
+    public void Detonate(WeaponDef weapon, Vector3 point)
+    {
+        _coverRay.From = point + Vector3.Up;
+        _coverRay.To = point + Vector3.Down * (0.1f * (weapon.ImpactProximity ?? 0f));
+        _coverRay.Exclude = NoExclude;
+        using var hit = GetWorld3D()?.DirectSpaceState?.IntersectRay(_coverRay);
+        if (hit is { Count: > 0 })
+        {
+            Impact(weapon, point, hit["collider"].As<Node>(), (Vector3)hit["normal"], Vector3.Down, (int)hit["shape"]);
+            return;
+        }
+
+        ApplyDamage(weapon, ImpactOutcome.Resolve(weapon, SurfaceRegistry.Default, modelResolved: false,
+            hasEffectsRuntime: EffectSink != null), point, Vector3.Up, null, NoShooter, AimAssist.NeutralTeam);
+    }
+
     /// <summary>Fires one round of <paramref name="weapon"/> from the muzzle transform, along
     /// <paramref name="aimDir"/> or the muzzle axis, carrying what <see cref="InheritedAtLaunch"/>
     /// allows of <paramref name="inheritVel"/>. Drops the round silently if the pool is full.
