@@ -14,17 +14,7 @@ namespace CSVM.Session.Career;
 /// </summary>
 public static class CareerBriefing
 {
-    // The enemy hulls, as chapter world/node, whose record engines carry no damage pool on that world, so none of them can die.
-    // The briefing is written before the world is built, so it cannot read ZeppelinRuntime.PooledEngines; career-raid-engines
-    // pins this table against it on every world.
-    private static readonly HashSet<string> EngineFreeHulls = new(StringComparer.OrdinalIgnoreCase) { "C2/cargozep2", "C5/cargozep3" };
-
     private static string[] CompassPoints => new[] { Utils.Lines.Text("career.north"), Utils.Lines.Text("career.northeast"), Utils.Lines.Text("career.east"), Utils.Lines.Text("career.southeast"), Utils.Lines.Text("career.south"), Utils.Lines.Text("career.southwest"), Utils.Lines.Text("career.west"), Utils.Lines.Text("career.northwest") };
-
-    /// <summary>Whether <paramref name="spec"/>'s enemy hull has an engine that can die, so its briefing names an engine goal.
-    /// True with no enemy hull, and with no chapter world (a generated stage or a hand-built spec).</summary>
-    public static bool EngineGoal(MissionSpec spec) =>
-        spec.EnemyZeppelin is not { } hull || spec.ChapterWorld is not { } world || !EngineFreeHulls.Contains(world + "/" + hull.Node);
 
     /// <summary>The briefing, one sentence a line.</summary>
     public static IReadOnlyList<string> Lines(MissionSpec spec)
@@ -51,8 +41,7 @@ public static class CareerBriefing
                 JobType.Duel => Utils.Lines.Format("career_sortie.situation_duel", spec.Threat),
                 JobType.ClientDefence => Utils.Lines.Format("career_sortie.situation_client_defence", spec.Threat, spec.Client?.Node ?? Utils.Lines.Text("career_sortie.zeppelin")),
                 JobType.ZeppelinAssault => Utils.Lines.Format("career_sortie.situation_zeppelin_assault", spec.Threat, spec.EnemyZeppelin?.Node ?? Utils.Lines.Text("career_sortie.zeppelin")),
-                JobType.CargoRaid when EngineGoal(spec) => Utils.Lines.Format("career_sortie.situation_cargo_raid_engines", spec.Threat, spec.EnemyZeppelin?.Node ?? Utils.Lines.Text("career_sortie.zeppelin")),
-                JobType.CargoRaid => Utils.Lines.Format("career_sortie.situation_cargo_raid", spec.Threat, spec.EnemyZeppelin?.Node ?? Utils.Lines.Text("career_sortie.zeppelin")),
+                JobType.CargoRaid => Utils.Lines.Format("career_sortie.situation_cargo_raid_engines", spec.Threat, spec.EnemyZeppelin?.Node ?? Utils.Lines.Text("career_sortie.zeppelin")),
                 JobType.Escort => Utils.Lines.Format("career_sortie.situation_escort", spec.Threat, spec.Client?.Node ?? Utils.Lines.Text("career_sortie.zeppelin")),
                 JobType.GroundDefence => Utils.Lines.Format("career_sortie.situation_ground_defence", spec.Threat),
                 JobType.Recon => Utils.Lines.Format("career_sortie.situation_recon", spec.Threat, spec.Waypoints.Count, tunes.CheckpointRadius, tunes.CheckpointCeiling),

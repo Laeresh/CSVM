@@ -1447,11 +1447,10 @@ internal static class CareerSuites
     }
 
     [Suite("career-raid-engines",
-        "every world's cargo raid transport, flown at --career-seed=1: the briefing, written before the world is built, names the "
-        + "engine goal exactly where the built hull pools an engine (ZeppelinRuntime.PooledEngines), which pins CareerBriefing's "
-        + "table of hulls with none (C2's cargozep2, C5's cargozep3). On C3 the escort down alone holds M01's cargozep1's colours, "
-        + "and half its pooled engines dead with it strikes them; on C5 the escort down alone strikes M03's cargozep3. A generated "
-        + "plains raid's cargozep2, rebuilt with its engines pooled, keeps the engine goal")]
+        "every world's cargo raid transport, flown at --career-seed=1: the built hull pools every engine its record names "
+        + "(ZeppelinRuntime.PooledEngines), C3's cargozep1 its own and every other world's our cargo hull's eight, so each "
+        + "briefing's engine goal holds. On C3 and C5 the escort down alone holds the transport's colours, and half its pooled "
+        + "engines dead with it strikes them")]
     internal static void CareerRaidEngines(TestContext ctx)
     {
         foreach (string chapter in Worlds)
@@ -6604,8 +6603,8 @@ internal static class CareerSuites
         }
 
         int? pooled = hulls.PooledEngines(def.Node);
-        bool goal = CareerBriefing.EngineGoal(career.Mission);
-        ctx.Note($"{chapter}'s raid transport {def.Node}: {pooled} of {def.Engines.Count} record engines pooled, engine goal {goal}");
+        const bool goal = true;
+        ctx.Note($"{chapter}'s raid transport {def.Node}: {pooled} of {def.Engines.Count} record engines pooled");
         ctx.Check(pooled is { } n && (n > 0) == goal && career.Site.PrizeEngines == n,
             $"{chapter}'s {def.Node}: {pooled} of its {def.Engines.Count} record engines pooled (the site counts {career.Site.PrizeEngines}), briefed {(goal ? "with" : "without")} the engine goal");
         if (!strike || pooled is not { } count)
@@ -6793,7 +6792,7 @@ internal static class CareerSuites
         int index = hulls.LiveCount - 1;
         var host = world.FindNodes(def.Node).First();
         string chapter = session.Spec.World.Chapter;
-        ctx.Check(hulls.NodeAt(index) == site.Node && !hulls.IsDormant(def.Node) && host.IsVisibleInTree(),
+        ctx.Check(hulls.NodeAt(index) == def.Node && !hulls.IsDormant(def.Node) && host.IsVisibleInTree(),
             $"{chapter}'s transport {hulls.NodeAt(index)} from {site.Mission} is hull {index} of {hulls.LiveCount}, woken {!hulls.IsDormant(def.Node)}, shown {host.IsVisibleInTree()}");
         var parts = new List<HullPart>();
         hulls.CollectHullParts(index, parts);
@@ -6820,11 +6819,11 @@ internal static class CareerSuites
         var (_, def, hulls, world, _, host, parts) = raid;
         var burnt = new[] { "burnpl1", "burnpr1", "gasbagleft", "gasbagright", "destroyed", "brokenzep" }
             .SelectMany(n => world.FindNodes(n, host)).Where(n => n.IsVisibleInTree()).Select(n => n.Name.ToString()).ToList();
-        var whole = world.FindNodes("panels", host);
-        ctx.Check(burnt.Count == 0 && whole.Count > 0 && whole.All(n => n.IsVisibleInTree()),
+        var whole = Enumerable.Range(0, 5).SelectMany(i => world.FindNodes($"envelope{i}", host)).ToList();
+        ctx.Check(burnt.Count == 0 && whole.Count == 5 && whole.All(n => n.IsVisibleInTree()),
             $"{RaidWorld}'s {def.Node} stands whole: {whole.Count(n => n.IsVisibleInTree())} of {whole.Count} panel sets shown, burnt or broken parts shown: {(burnt.Count == 0 ? "none" : string.Join(", ", burnt))}");
-        PrizeMarked(ctx, captain, def.Node, host, "MSG_TRGT_CARGO_ZEP", engineGoal: false);
-        RaidBriefed(ctx, career, def.Node, engineGoal: false);
+        PrizeMarked(ctx, captain, def.Node, host, "MSG_TRGT_CARGO_ZEP", engineGoal: true);
+        RaidBriefed(ctx, career, def.Node, engineGoal: true);
 
         var at = host.GlobalPosition;
         var side = host.GlobalTransform.Basis.X.Normalized();

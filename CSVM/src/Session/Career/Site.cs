@@ -170,7 +170,7 @@ internal sealed class Site
     internal bool Surrendered => _surrendered;
 
     /// <summary>The prize's engines that can die, null until <see cref="FindPrize"/> finds its hull. A record engine with no
-    /// pool (C2's cargozep2) cannot, and a prize of none is marked with no engine goal.</summary>
+    /// pool cannot, and a prize of none is marked with no engine goal.</summary>
     internal int? PrizeEngines { get; private set; }
 
     /// <summary>How many of the mission's waypoints the gang has reached, in order; a guest's is its host's word.</summary>
@@ -1197,7 +1197,8 @@ internal sealed class Site
             var hookup = new List<Mech3.Anim.ScriptPlayback> { new(world, carriage, ride) };
             foreach (var (node, name) in new[] { (crane, Crane), (hook, CraneHook) })
             {
-                if (Script(DockingCrane, name) is { } script)
+                // Our own hull's crane is a fixed arm, which the film's crane poses do not fit.
+                if (site._target?.Name != CargoHull.Node && Script(DockingCrane, name) is { } script)
                 {
                     hookup.Add(new(world, node, script));
                 }

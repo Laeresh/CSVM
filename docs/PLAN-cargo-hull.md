@@ -99,7 +99,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 8. ◐ 8 engine pools and the engine kill
 9. ◐ Five gas bags, the burning envelope and the fall
 10. ◐ Light turrets
-11. ☐ Cargo raids fly the hull, and C2 and C5 regain the engine goal
+11. ☑ Cargo raids fly the hull, and C2 and C5 regain the engine goal
 
 ### Wave D, liveries
 
@@ -365,25 +365,21 @@ shot dead reads dead and the other three live. A dorsal turret is photographed o
 Open: nobody has watched them track and fire, the ventral pair's upside-down aim is unwatched, a dead turret
 leaves no wreck (the cupola disappears), and whether each counts as a raid secondary is unchecked.
 
-## C11 ☐ Cargo raids fly the hull, and C2 and C5 regain the engine goal
+## C11 ☑ Cargo raids fly the hull, and C2 and C5 regain the engine goal
 
-**Goal.** Decision 1 holds in game, and C2's and C5's briefing, marker and HUD name the engine
-goal.
+**Landed.** `CareerDirector` flies `CargoHull` on every cargo raid outside C3, on the borrowed record's route.
+`CareerBriefing.EngineFreeHulls`, `EngineGoal` and the engine-free briefing line are gone: every raid briefs the
+engine kill. The hull carries a `hookpoint` on its side crane (`crane_side` > `hook_side` > `hookpoint`, at
+the model's `hookpoint_side` mark), so the boarding docks there and plays the docking film. The film's crane
+poses are skipped on our hull, whose crane is a fixed arm. `docs/career-mode.md`'s cargo raid row names the hull.
 
-**Evidence (confidence: traced).** `SiteCatalogue.CargoOf`
-(`CSVM/src/Session/Career/SiteCatalogue.cs:154-158`, `:312-318`), `ClientFallbackNode` at `:74`,
-`EngineFreeHulls` (`CSVM/src/Session/Career/CareerBriefing.cs:20`), the comment at
-`Site.cs:172-174`, `CareerCargoRaidTests.cs:188`.
+**Verified.** `career-raid-engines`: 8 of 8 engines pooled on C1, C1B, C1C, C2, C2B, C4, C5 and the generated
+stage, 14 of 14 on C3's cargozep1. `career-cargo-raid`: C2's raid flies the hull, marked "Disable Engines",
+its escort and half its engines down strike it, the captain rides its crane on the film and the boarding wins.
+`CareerCargoRaidTests` pass.
 
-**Approach.** Point the raid's transport at the new hull outside C3, delete `EngineFreeHulls` and
-its branches, and update the cargo raid row of `docs/career-mode.md:581`.
-
-**Model recommendation.** Medium.
-
-**Verify.** `CareerCargoRaidTests`, `career-raid-engines`, then `-Quick`.
-
-**⚠ Traps.** `Site.Pose` hides C2/M05's story cargo pods (`Site.cs:549-554`); check whether that
-still applies once `cargozep2` is not the raid's hull.
+The trap of `Site.Pose` hiding C2/M05's story pods no longer bites: the pods hang under `cargozep2`, which the
+raid does not show. The seeded crane choice stays with E14.
 
 # Wave D, liveries
 

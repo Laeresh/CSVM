@@ -66,6 +66,17 @@ internal static class CargoHull
         hull.Name = Node;
         GeneratedModels.HideHullsOf(hull);
         var sites = Enumerable.Range(0, Turrets).Select(i => Rig(hull, i)).OfType<Node3D>().ToList();
+
+        // The boarding's dock is a node named hookpoint, two levels under its crane (Site.DockingRun).
+        if (hull.FindChild("crane_side", recursive: false, owned: false) is Node3D crane && hull.FindChild("hookpoint_side", recursive: false, owned: false) is Node3D point)
+        {
+            var hook = new Node3D { Name = "hook_side" };
+            crane.AddChild(hook);
+            hull.RemoveChild(point);
+            hook.AddChild(point);
+            point.Name = "hookpoint";
+            point.SetMeta(AnimRuntime.NameMeta, "hookpoint");
+        }
         parent.AddChild(hull);
         world.IndexNames(hull);
         foreach (var site in sites)
