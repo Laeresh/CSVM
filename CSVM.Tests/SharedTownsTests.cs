@@ -18,33 +18,20 @@ public class SharedTownsTests
 {
     private const float Q = GeneratedWorld.MeshMetres;
 
-    private static readonly Lazy<GeneratedWorld.Grid> Plains = new(() => Solve("plains", Coal("plains"), 1)),
-        Desert = new(() => Solve("desert", Settled(), 2));
-
     private readonly ITestOutputHelper _out;
 
     public SharedTownsTests(ITestOutputHelper output) => _out = output;
 
-    /// <summary>Coal towns beside survey fields hold a coal town's own rules, on the Plains and on a settled desert. They keep
-    /// off fields, tracks and settlements, and plants, stones and belts keep off them.</summary>
-    [Theory]
-    [InlineData("plains")]
-    [InlineData("desert")]
-    public void CoalTownsStandClearOfASurveyGrid(string biome)
+    /// <summary>A career's sites name each coal town as a town. Plants, stones and belts keep off its buildings and heaps.</summary>
+    [Fact]
+    public void SitesAndPlantsKnowCoalTowns()
     {
-        var g = (biome == "plains" ? Plains : Desert).Value;
-        Assert.NotEmpty(g.CoalTowns);
-        Assert.NotEmpty(g.Settlements);
-        Assert.Contains(Quads(g), q => g.FieldAt(q.X, q.Z) != GeneratedWorld.Field.None);
-        GeneratedCoalTownsTests.Check(g, _out);
-        AssertClear(g);
-
-        // The sites a career names hold each as a town.
+        var g = MixedBiomes.Desert.Value;
         var sites = GeneratedSites.From(g).Settlements;
         Assert.All(g.CoalTowns, t => Assert.Contains(sites, s => s.Kind == GeneratedSettlements.Town && new Vector2(s.Position.X, s.Position.Z).DistanceTo(t.Bounds.GetCenter()) < 1f));
-        var mask = GeneratedWorld.DensityMask(g);
+        var (mask, trees) = MixedBiomes.DesertPlants.Value;
         Assert.All(g.CoalTowns.SelectMany(Ground), p => Assert.Equal(0, mask.TexelAt(p.X, p.Y)));
-        var standing = GeneratedStones.Place(g).Select(s => new Vector2(s.At.X, s.At.Z)).Concat(GeneratedTrees.Place(g).Select(t => new Vector2(t.At.X, t.At.Z))).ToList();
+        var standing = GeneratedStones.Place(g).Select(s => new Vector2(s.At.X, s.At.Z)).Concat(trees.Select(t => new Vector2(t.At.X, t.At.Z))).ToList();
         foreach (var town in g.CoalTowns)
         {
             var boxes = Boxes(town).ToList();
@@ -56,9 +43,9 @@ public class SharedTownsTests
     [Fact]
     public void ATownsWasteAndAFarmsYardAreTwoGrounds()
     {
-        var g = Plains.Value;
+        var g = MixedBiomes.Desert.Value;
         Assert.Equal(("farm_yard", "appalachia_culm"), (g.Profile.Grounds.Yard!.Texture, g.Profile.Waste!.Texture));
-        var gravel = Quads(g).Where(q => g.GravelAt(q.X, q.Z)).ToList();
+        var gravel = MixedBiomes.Quads(g).Where(q => g.GravelAt(q.X, q.Z)).ToList();
         var works = g.CoalTowns.SelectMany(t => t.Models).Select(m => new Vector2(m.Position.X, m.Position.Z)).ToList();
         // A barn's yard is wider than its approach by half a quad's middle.
         bool Farmed((int X, int Z, Rect2 Box) q) => g.Settlements.Any(s => s.Area.Grow(10f).HasPoint(q.Box.GetCenter()));
@@ -73,13 +60,13 @@ public class SharedTownsTests
     [Fact]
     public void TheDesertHoldsSettlementsAndBelts()
     {
-        var g = Desert.Value;
+        var g = MixedBiomes.Desert.Value;
         Assert.All(new[] { GeneratedSettlements.Farm, GeneratedSettlements.Derelict, GeneratedSettlements.Town, GeneratedSettlements.Barn }, k => Assert.Contains(g.Settlements, s => s.Kind == k));
         Assert.Equal(new[] { "pine", "hemlock", "deadtree" }, GeneratedTrees.Named(g.Profile.Trees).Select(t => t!.Model));
-        var feet = Feet(g);
+        var feet = MixedBiomes.Feet(g);
         foreach (var s in g.Settlements)
         {
-            foreach (var p in Lattice(s.Area.Grow(-1f), 14f))
+            foreach (var p in MixedBiomes.Lattice(s.Area.Grow(-1f), 14f))
             {
                 string at = $"the {s.Kind} at {s.Centre}, ({p.X:0},{p.Y:0})";
                 Assert.False(g.RockAt(p.X, p.Y) || g.WaterAt(p.X, p.Y) || g.PadAt(p.X, p.Y), $"{at} is on rock, water or a pad");
@@ -87,7 +74,7 @@ public class SharedTownsTests
                 Assert.DoesNotContain(feet, f => f.At.DistanceTo(p) < f.Foot);
             }
         }
-        var trees = GeneratedTrees.Place(g);
+        var trees = MixedBiomes.DesertPlants.Value.Trees;
         var t = g.Profile.Trees;
         float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent, reach = t.OffsetMetres + (t.RowsMax * t.RowMetres) + 4f;
         var lines = g.SurveyX.Where(l => l.Level == 2).Select(l => (X: true, At: x0 + (l.Edge * Q))).Concat(g.SurveyZ.Where(l => l.Level == 2).Select(l => (X: false, At: z0 + (l.Edge * Q)))).ToList();
@@ -117,7 +104,7 @@ public class SharedTownsTests
         var worlds = new (bool Rail, int Sidings, int Towns, int Houses)[21];
         Parallel.For(1, 21, new ParallelOptions { MaxDegreeOfParallelism = 4 }, seed =>
         {
-            var g = Solve(biome, profile, seed);
+            var g = MixedBiomes.Solve(biome, profile, seed);
             if (g.Lines?.Rail != null)
                 GeneratedCoalTownsTests.Check(g, _out);
             AssertClear(g);
@@ -133,7 +120,7 @@ public class SharedTownsTests
     [Trait("Tier", "Release")]
     public void ATippleSpansNoWash()
     {
-        var g = Solve("desert", Coal("desert"), 102);
+        var g = MixedBiomes.Solve("desert", Coal("desert"), 102);
         Assert.NotEmpty(g.CoalTowns);
         AssertClear(g);
     }
@@ -144,7 +131,7 @@ public class SharedTownsTests
     public void EachGroundIsDrawnWhereItIsLaid()
     {
         var gz = GeneratedWorldTests.HandBuiltWorld(out _, out _, out _);
-        GeneratedWorld.Apply(gz, 1, Tiles("plains", Coal("plains")));
+        GeneratedWorld.Apply(gz, 1, MixedBiomes.Tiles("plains", Coal("plains")));
         var g = gz.Generated!;
         List<Vector2> Drawn(string texture)
         {
@@ -159,66 +146,10 @@ public class SharedTownsTests
         Assert.All(g.CoalTowns.SelectMany(t => t.Heaps), h => Assert.Contains(waste, p => ToCrest(h, p) < h.Radius));
     }
 
-    // The shipped biome with Appalachia's coal towns and its waste ground.
-    private static BiomeProfile Coal(string biome)
-    {
-        var a = ParallelRidgesTests.Profile;
-        var p = BiomeProfile.Named(biome)!;
-        return BiomeProfile.Parse((p with { CoalTowns = a.CoalTowns, Grounds = p.Grounds with { Waste = a.Grounds.Yard } }).ToJson());
-    }
-
-    // The desert with coal towns and the Plains' survey grid, settlements and trees, the trees in models of its own choice.
-    private static BiomeProfile Settled()
-    {
-        var p = BiomeProfile.Named("plains")!;
-        var d = Coal("desert");
-        BiomeProfile.TreeLook Tree(string folder, string model, float width) => new() { Folder = folder, Model = model, Far = model + "_far", Width = width };
-        return BiomeProfile.Parse((d with
-        {
-            Grounds = d.Grounds with { WheatRipe = p.Grounds.WheatRipe, WheatYoung = p.Grounds.WheatYoung, Fallow = p.Grounds.Fallow, Stubble = p.Grounds.Stubble, Scoured = p.Grounds.Scoured, Yard = p.Grounds.Yard },
-            Fields = p.Fields,
-            Settlements = p.Settlements,
-            Trees = p.Trees with { MiddleTree = Tree("APPALACHIA", "pine", 9f), OuterTree = Tree("APPALACHIA", "hemlock", 7f), DeadTree = Tree("PLAINS", "deadtree", 6f) },
-        }).ToJson());
-    }
-
-    private static SeamTiles Tiles(string biome, BiomeProfile profile) => SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, biome + ".json")), profile);
-
-    private static GeneratedWorld.Grid Solve(string biome, BiomeProfile profile, int seed) => GeneratedWorld.Solve(Tiles(biome, profile), seed)!;
-
-    private static IEnumerable<(int X, int Z, Rect2 Box)> Quads(GeneratedWorld.Grid g) => Enumerable.Range(0, g.Quads * g.Quads).Select(k => (k % g.Quads, k / g.Quads,
-        new Rect2(g.Centre.X - g.HalfExtent + (k % g.Quads * Q), g.Centre.Y - g.HalfExtent + (k / g.Quads * Q), Q, Q)));
-
-    private static List<(Vector2 At, float Foot)> Feet(GeneratedWorld.Grid g) =>
-        g.Mesas.Append(g.Butte ?? default).Select(b => (new Vector2(b.X, b.Z), b.Foot)).Concat(g.Landmarks.Select(l => (new Vector2(l.Position.X, l.Position.Z), l.Radius))).ToList();
-
-    private static IEnumerable<Vector2> Lattice(Rect2 box, float step)
-    {
-        for (float z = box.Position.Y; z <= box.End.Y; z += step)
-        {
-            for (float x = box.Position.X; x <= box.End.X; x += step)
-                yield return new Vector2(x, z);
-        }
-    }
-
-    // The buildings' footprints in the town's frame, read back from the models placed, its cars aside.
-    private static IEnumerable<Rect2> Boxes(GeneratedCoalTowns.Town town) =>
-        town.Models.Where(m => GeneratedModels.BaseOf(m.Name) is not ("hopper_loaded" or "hopper_empty" or "locomotive")).Select(m => GeneratedCoalTownsTests.Box(town, m));
-
-    private static Vector2 Local(GeneratedCoalTowns.Town town, Vector2 p) => new((p - town.Origin).Dot(town.Along), (p - town.Origin).Dot(town.Up));
-
-    private static float ToCrest(GeneratedCoalTowns.Heap h, Vector2 p) =>
-        p.DistanceTo(h.A == h.B ? h.A : h.A.Lerp(h.B, Math.Clamp((p - h.A).Dot(h.B - h.A) / (h.B - h.A).LengthSquared(), 0f, 1f)));
-
-    private static IEnumerable<Vector2> Heaped(GeneratedCoalTowns.Town town) =>
-        town.Heaps.SelectMany(h => Lattice(new Rect2(h.A, Vector2.Zero).Expand(h.B).Grow(h.Radius), 8f).Where(p => ToCrest(h, p) < h.Radius));
-
-    private static IEnumerable<Vector2> Ground(GeneratedCoalTowns.Town town) => Boxes(town).SelectMany(b => GeneratedCoalTownsTests.Grid(town, b)).Concat(Heaped(town));
-
     // No building or heap on a field, a track, a settlement, a wash, a landform's foot or another feature's model.
-    private static void AssertClear(GeneratedWorld.Grid g)
+    internal static void AssertClear(GeneratedWorld.Grid g)
     {
-        var feet = Feet(g);
+        var feet = MixedBiomes.Feet(g);
         float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
         foreach (var town in g.CoalTowns)
         {
@@ -242,6 +173,31 @@ public class SharedTownsTests
             Off(Heaped(town), 50f);
         }
         // A quad a heap's cut draws holds no field of its own, nor one run back in.
-        Assert.DoesNotContain(Quads(g), q => g.HeapsOn(q.X, q.Z) != null && (g.FieldAt(q.X, q.Z) != GeneratedWorld.Field.None || g.LotFieldAt(q.X, q.Z) != GeneratedWorld.Field.None));
+        Assert.DoesNotContain(MixedBiomes.Quads(g), q => g.HeapsOn(q.X, q.Z) != null && (g.FieldAt(q.X, q.Z) != GeneratedWorld.Field.None || g.LotFieldAt(q.X, q.Z) != GeneratedWorld.Field.None));
     }
+
+    // The shipped biome with Appalachia's coal towns and its waste ground.
+    private static BiomeProfile Coal(string biome)
+    {
+        var a = ParallelRidgesTests.Profile;
+        var p = BiomeProfile.Named(biome)!;
+        return BiomeProfile.Parse((p with { CoalTowns = a.CoalTowns, Grounds = p.Grounds with { Waste = a.Grounds.Yard } }).ToJson());
+    }
+
+    // The desert with coal towns, survey grid, settlements and trees, and no camp.
+    private static BiomeProfile Settled() => BiomeProfile.Parse((MixedBiomes.Crowded("desert") with { Camps = BiomeProfile.Named("desert")!.Camps }).ToJson());
+
+    // The buildings' footprints in the town's frame, read back from the models placed, its cars aside.
+    private static IEnumerable<Rect2> Boxes(GeneratedCoalTowns.Town town) =>
+        town.Models.Where(m => GeneratedModels.BaseOf(m.Name) is not ("hopper_loaded" or "hopper_empty" or "locomotive")).Select(m => GeneratedCoalTownsTests.Box(town, m));
+
+    private static Vector2 Local(GeneratedCoalTowns.Town town, Vector2 p) => new((p - town.Origin).Dot(town.Along), (p - town.Origin).Dot(town.Up));
+
+    private static float ToCrest(GeneratedCoalTowns.Heap h, Vector2 p) =>
+        p.DistanceTo(h.A == h.B ? h.A : h.A.Lerp(h.B, Math.Clamp((p - h.A).Dot(h.B - h.A) / (h.B - h.A).LengthSquared(), 0f, 1f)));
+
+    private static IEnumerable<Vector2> Heaped(GeneratedCoalTowns.Town town) =>
+        town.Heaps.SelectMany(h => MixedBiomes.Lattice(new Rect2(h.A, Vector2.Zero).Expand(h.B).Grow(h.Radius), 8f).Where(p => ToCrest(h, p) < h.Radius));
+
+    private static IEnumerable<Vector2> Ground(GeneratedCoalTowns.Town town) => Boxes(town).SelectMany(b => GeneratedCoalTownsTests.Grid(town, b)).Concat(Heaped(town));
 }

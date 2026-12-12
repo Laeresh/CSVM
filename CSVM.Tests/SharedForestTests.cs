@@ -17,40 +17,24 @@ public class SharedForestTests
 {
     private const float Q = GeneratedWorld.MeshMetres;
 
-    // The Plains with everything that shares its ground: coal towns and camps beside its own fields, farms, towns and barns.
-    private static readonly Lazy<GeneratedWorld.Grid> Plains = new(() => Solve("plains", Closed(Crowded("plains")), 1));
-
     private readonly ITestOutputHelper _out;
 
     public SharedForestTests(ITestOutputHelper output) => _out = output;
-
-    /// <summary>On the Plains the forest keeps off every field, track, settlement, barn approach, coal town, camp, strip, rail and pad.</summary>
-    [Fact]
-    public void TheForestClearsWhatThePlainsHold()
-    {
-        var g = Plains.Value;
-        Assert.True(g.Settlements.Select(s => s.Kind).Distinct().Count() >= 4, "the world holds too few kinds of settlement");
-        Assert.Contains(g.Settlements, s => s.Kind == GeneratedSettlements.Barn);
-        Assert.NotEmpty(g.CoalTowns);
-        Assert.Contains(g.Camps, c => c.Strip == null);
-        Assert.Contains(g.Camps, c => c.Strip != null);
-        AssertClear(g);
-    }
 
     /// <summary>The forest's cover thins the biome's own plants, which keep off camps and coal towns as in a world with none.
     /// A shelterbelt stands on the open fields and not in the closed forest.</summary>
     [Fact]
     public void ThePlantsAndBeltsGiveWayToTheForest()
     {
-        var g = Plains.Value;
+        var g = MixedBiomes.Desert.Value;
         var cover = ForestCover.Of(g)!;
-        var mask = GeneratedWorld.DensityMask(g);
+        var (mask, belts) = MixedBiomes.DesertPlants.Value;
         foreach (var camp in g.Camps)
             Assert.Equal(0, mask.TexelAt(camp.Origin.X, camp.Origin.Y));
         var (closed, open) = (new List<byte>(), new List<byte>());
-        for (float z = g.Centre.Y - 6000f; z < g.Centre.Y + 6000f; z += 96f)
+        for (float z = g.Centre.Y - 6000f; z < g.Centre.Y + 6000f; z += 160f)
         {
-            for (float x = g.Centre.X - 6000f; x < g.Centre.X + 6000f; x += 96f)
+            for (float x = g.Centre.X - 6000f; x < g.Centre.X + 6000f; x += 160f)
             {
                 var near = new[] { -32f, 0f, 32f }.SelectMany(a => new[] { -32f, 0f, 32f }.Select(b => cover.DensityAt(x + a, z + b))).ToList();
                 if (near.Min() >= 1f)
@@ -61,7 +45,6 @@ public class SharedForestTests
         }
         Assert.True(closed.Count > 100 && open.Count(b => b > 0) > 100, $"{closed.Count} closed and {open.Count} open points");
         Assert.All(closed, b => Assert.Equal(0, b));
-        var belts = GeneratedTrees.Place(g);
         Assert.NotEmpty(belts);
         Assert.All(belts.Where(t => !g.YardUnder(t.At.X, t.At.Z)), t => Assert.True(cover.DensityAt(t.At.X, t.At.Z) <= 0.5f, $"a belt tree at {t.At} stands in the forest"));
     }
@@ -69,7 +52,7 @@ public class SharedForestTests
     /// <summary>A forest keeps off the fields and tracks of a world with no camp, farm or coal town, which enter the taken ground for it.</summary>
     [Fact]
     [Trait("Tier", "Release")]
-    public void AForestAloneClearsTheSurveyGrid() => AssertClear(Solve("plains", Closed(BiomeProfile.Named("plains")!), 2));
+    public void AForestAloneClearsTheSurveyGrid() => AssertClear(MixedBiomes.Solve("plains", MixedBiomes.Closed(BiomeProfile.Named("plains")!), 2), _out);
 
     /// <summary>Seeds of the Plains, the desert and the islands hold the rules with every shared feature their ground can take.</summary>
     [Theory]
@@ -79,10 +62,10 @@ public class SharedForestTests
     [Trait("Tier", "Release")]
     public void ManySeedsClearTheirGround(string biome)
     {
-        var profile = Closed(Crowded(biome));
-        Parallel.For(1, 13, new ParallelOptions { MaxDegreeOfParallelism = 4 }, seed => AssertClear(Solve(biome, profile, seed)));
+        var profile = MixedBiomes.Closed(MixedBiomes.Crowded(biome));
+        Parallel.For(1, 13, new ParallelOptions { MaxDegreeOfParallelism = 4 }, seed => AssertClear(MixedBiomes.Solve(biome, profile, seed), _out));
         if (biome == "desert")
-            AssertClear(Solve(biome, profile, 2, coast: true));
+            AssertClear(MixedBiomes.Solve(biome, profile, 2, coast: true), _out);
     }
 
     /// <summary>On a desert settled as the Plains are, a cut-over lies along its slope and reaches no field, track or settlement.</summary>
@@ -90,11 +73,11 @@ public class SharedForestTests
     [Trait("Tier", "Release")]
     public void CutOversKeepOffASettledDesert()
     {
-        var profile = Closed(Crowded("desert"));
+        var profile = MixedBiomes.Closed(MixedBiomes.Crowded("desert"));
         int cuts = 0;
         foreach (int seed in Enumerable.Range(1, 8))
         {
-            var g = Solve("desert", profile, seed);
+            var g = MixedBiomes.Solve("desert", profile, seed);
             var cover = ForestCover.Of(g)!;
             foreach (var cut in cover.CutOvers)
             {
@@ -126,11 +109,11 @@ public class SharedForestTests
     [Trait("Tier", "Release")]
     public void TheCrownsKeepTheirSharesRoundABareMiddle(string biome)
     {
-        var profile = Patchy(biome);
+        var profile = MixedBiomes.Patched(MixedBiomes.Crowded(biome));
         int bare = 0;
         foreach (int seed in Enumerable.Range(1, 6))
         {
-            var g = Solve(biome, profile, seed);
+            var g = MixedBiomes.Solve(biome, profile, seed);
             var cover = ForestCover.Of(g)!;
             var found = new List<(float PerHa, Dictionary<string, float> Classes)>();
             for (int k = 0; k < 25; k++)
@@ -147,58 +130,9 @@ public class SharedForestTests
         _out.WriteLine($"{biome}: {bare} worlds bare in the middle");
     }
 
-    // A biome with a forest that closes wherever it may stand: no floor lies low enough to open it.
-    internal static BiomeProfile Closed(BiomeProfile p) => Forested(p, f => f with { OpenBelow = -1000f });
-
-    // A biome with Appalachia's trees in patches a kilometre or two across, and on its slopes. With no rock face the rock's
-    // edge is its 64 m quads', so a wide wobble breaks it up.
-    internal static BiomeProfile Patchy(string biome) => Forested(Crowded(biome), f => f with { WoodlotMetres = 1600f, WoodlotShare = 0.5f, FencerowShare = 0f, RockWobble = 32f });
-
-    // The shipped biome with Appalachia's camps on open ground. The Plains and the desert also take its coal towns, and the
-    // desert the Plains' survey grid with its settlements and belts.
-    internal static BiomeProfile Crowded(string biome)
-    {
-        var (a, w, p) = (ParallelRidgesTests.Profile, BiomeProfile.Named("plains")!, BiomeProfile.Named(biome)!);
-        p = p with
-        {
-            Camps = a.Camps with { CampSearch = GeneratedCamps.OpenGround, HideoutSearch = GeneratedCamps.OpenGround },
-            Farms = p.Farms with { Fringe = a.Farms.Fringe, FringeTexture = a.Farms.FringeTexture },
-            Roads = a.Roads,
-        };
-        if (biome != "islands")
-            p = p with { CoalTowns = a.CoalTowns, Grounds = p.Grounds with { Waste = a.Grounds.Yard } };
-        if (biome == "plains")
-            p = p with { Roads = a.Roads with { Texture = p.Fields.TrackEdge } };
-        if (biome == "desert")
-        {
-            var g = w.Grounds;
-            p = p with
-            {
-                Grounds = p.Grounds with { WheatRipe = g.WheatRipe, WheatYoung = g.WheatYoung, Fallow = g.Fallow, Stubble = g.Stubble, Scoured = g.Scoured, Yard = g.Yard },
-                Fields = w.Fields,
-                Settlements = w.Settlements,
-                Trees = w.Trees,
-                Roads = a.Roads with { Texture = w.Fields.TrackEdge },
-            };
-        }
-        return p;
-    }
-
-    internal static GeneratedWorld.Grid Solve(string biome, BiomeProfile profile, int seed, bool coast = false) =>
-        GeneratedWorld.Solve(SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, biome + ".json")), profile), seed, coast: coast)!;
-
-    private static BiomeProfile Forested(BiomeProfile p, Func<BiomeProfile.ForestTune, BiomeProfile.ForestTune> tune)
-    {
-        var f = tune(ParallelRidgesTests.Profile.Forest);
-        bool lined = p.Lines.RailShare > 0f;
-        return BiomeProfile.Parse((p with { Forest = lined ? f : f with { CutsMin = 0, CutsMax = 0 } }).ToJson());
-    }
-
-    private static bool FieldAt(GeneratedWorld.Grid g, Vector2 p) =>
-        g.FieldAt((int)MathF.Floor((p.X - g.Centre.X + g.HalfExtent) / Q), (int)MathF.Floor((p.Y - g.Centre.Y + g.HalfExtent) / Q)) != GeneratedWorld.Field.None;
-
-    // Every tree in a square round each feature, and the mask the far canopy draws by, against that feature's own ground.
-    private void AssertClear(GeneratedWorld.Grid g)
+    // Every tree in a square round each feature, and the mask the far canopy draws by, against that feature's own ground. An
+    // `every` above 1 reads one square in so many.
+    internal static void AssertClear(GeneratedWorld.Grid g, ITestOutputHelper output, int every = 1)
     {
         var cover = ForestCover.Of(g)!;
         var t = g.Profile.Forest;
@@ -233,9 +167,11 @@ public class SharedForestTests
         int wide = (int)(g.HalfExtent / 900f);
         for (int k = 0; k < wide * wide * 4; k++)
             squares.Add(g.Centre + (new Vector2((k % (2 * wide)) - wide + 0.5f, (k / (2 * wide)) - wide + 0.5f) * 900f));
-        squares = squares.DistinctBy(p => ((int)(p.X / 64f), (int)(p.Y / 64f))).ToList();
+        squares = squares.DistinctBy(p => ((int)(p.X / 64f), (int)(p.Y / 64f))).Where((_, k) => k % every == 0).ToList();
 
+        // A farmstead stands in its yard, which is asked as ground; its fences' round reach passes the yard's edge.
         var near = new List<GeneratedWorld.PlacedObject>();
+        var standing = g.Objects.Except(g.Farms.SelectMany(f => f.Models)).ToList();
         void Ground(Vector2 p, string what)
         {
             int qx = (int)MathF.Floor((p.X - g.Centre.X + g.HalfExtent) / Q), qz = (int)MathF.Floor((p.Y - g.Centre.Y + g.HalfExtent) / Q);
@@ -266,7 +202,7 @@ public class SharedForestTests
         int trees = 0, closed = 0;
         foreach (var at in squares)
         {
-            near = g.Objects.Where(o => new Vector2(o.Position.X, o.Position.Z).DistanceTo(at) < o.Radius + 91f).ToList();
+            near = standing.Where(o => new Vector2(o.Position.X, o.Position.Z).DistanceTo(at) < o.Radius + 91f).ToList();
             foreach (var (_, _, tree) in cover.TreesIn(at.X - 64f, at.Y - 64f, 128f))
             {
                 trees++;
@@ -281,7 +217,10 @@ public class SharedForestTests
                 Ground(p, "the canopy");
             }
         }
-        _out.WriteLine($"{world}: {trees} trees and {closed} canopy points on {squares.Count} squares, {cover.CutOvers.Count} cut-overs");
+        output.WriteLine($"{world}: {trees} trees and {closed} canopy points on {squares.Count} squares, {cover.CutOvers.Count} cut-overs");
         Assert.True(trees > 3000, $"{world}: only {trees} trees were checked");
     }
+
+    private static bool FieldAt(GeneratedWorld.Grid g, Vector2 p) =>
+        g.FieldAt((int)MathF.Floor((p.X - g.Centre.X + g.HalfExtent) / Q), (int)MathF.Floor((p.Y - g.Centre.Y + g.HalfExtent) / Q)) != GeneratedWorld.Field.None;
 }

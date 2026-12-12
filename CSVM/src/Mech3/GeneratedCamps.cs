@@ -784,8 +784,9 @@ public static class GeneratedCamps
         }
 
         // The cut test is cheap and refuses most tries, so the clearance runs only on a zone that passes it. The flat part
-        // goes first, where a river refuses it soonest.
-        return flat.TrueForAll(Free) && eased.TrueForAll(Free);
+        // goes first, where a river refuses it soonest. A survey track is narrower than Step, so the boxes are asked whole.
+        return flat.TrueForAll(Free) && eased.TrueForAll(Free) && !zone.Boxes.Select(k => k.Box.Grow(k.Grow))
+            .Any(b => g.Taken.Survey.Overlaps(Rect(zone.O, zone.A, zone.B, b.Position.X, b.End.X, b.Position.Y, b.End.Y, GeneratedFarms.Crop.Dirt)));
 
         bool Free(Vector2 p) => Clear(g, p, camps) && (!open || g.OpenAt(p.X, p.Y, TownKeep));
     }
