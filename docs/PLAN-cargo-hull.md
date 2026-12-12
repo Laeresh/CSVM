@@ -272,7 +272,7 @@ glb with near, mid and far meshes and every named node the game needs.
 `sortie.py`). Their node contract (`near0`, `far`, `collision0..n`, `wreck_near0`, `debris0..n`,
 `turret0`/`gun0`, `smoke0`) is in `docs/tooling.md:1015-1110`.
 
-**Approach.** Port A2 to A4's Python into `cargo_hull.py`. Name nodes for the 8 engines, five
+**Approach.** Port A2 to A4's Python into `cargo_hull.py`. The blockout's boxes are placeholders for position and size, and the generator replaces each with built structure: the envelope gets rib hoops, stringers and panel seams; the gallery gets a girder frame, recessed cargo doors on rails, window mullions, a catwalk and ladders; the cargo hold gets ribbed plating, corner posts, a framed bay with hinged doors and a winch gantry; the deck gets planking on visible cross-beams and trusses, a railed island with a bridge, wire sheaves and tie-down rings. B6's bake then adds the material detail (canvas weave, rivets, plank grain, rust, oil and soot) through the colour, relief and normal maps. Name nodes for the 8 engines, five
 envelope sections, the rib frame, turrets, each fitting and its `hookpoint`, and the logo quads.
 `<TODO: whether the contract admits a mid mesh, or the loader needs one added>`.
 
