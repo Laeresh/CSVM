@@ -77,6 +77,7 @@ $ProjectDir = Join-Path $RepoRoot "CSVM"
 # Same resolution as RunDev.ps1: tools/ is git-ignored, so a git worktree checkout has no
 # Godot; CSVM_DATA_ROOT names the primary tree to borrow it from.
 . (Join-Path $PSScriptRoot "GodotPath.ps1")
+$GodotArgs = Join-SplitArgs $GodotArgs
 $GodotExe = Get-GodotExe -RepoRoot $RepoRoot
 if (-not (Test-Path $GodotExe)) {
     throw "Godot not found at $GodotExe -- see PROJECT_CONTEXT.md for the tools/ setup."

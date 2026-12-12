@@ -89,7 +89,7 @@ if (-not $env:SDL_JOYSTICK_DIRECTINPUT) { $env:SDL_JOYSTICK_DIRECTINPUT = "0" }
 
 # Forward any args as-is (none = the launchscreen; an explicit content arg bypasses it).
 $UserArgs = @()
-if ($GameArgs.Count -gt 0) { $UserArgs += $GameArgs }
+if ($GameArgs.Count -gt 0) { $UserArgs += Join-SplitArgs $GameArgs }
 
 # The engine's own default is silent (--volume=0, since 2026-08-05) so scripted runs never
 # sound by accident. This is the "play the game" entry point, so it asks for sound explicitly

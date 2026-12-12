@@ -159,7 +159,7 @@ if ($LASTEXITCODE -ne 0) {
 if (-not $env:SDL_JOYSTICK_DIRECTINPUT) { $env:SDL_JOYSTICK_DIRECTINPUT = "0" }
 
 $UserArgs = @()
-if ($args.Count -gt 0) { $UserArgs += $args }
+if ($args.Count -gt 0) { $UserArgs += Join-SplitArgs $args }
 
 # The engine's own default is silent (--volume=0, since 2026-08-05) so scripted runs never
 # sound by accident. This dev entry point is interactive, so it asks for sound explicitly

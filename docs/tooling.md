@@ -1272,7 +1272,8 @@ What runs and how it differs from Windows:
   GitHub marks the PR merged once `main` holds its commits. Never merge it on GitHub: that puts a
   commit on `main` no complete battery passed.
 - **Quote a selector with a colon** (`'--run-tests=suite:x'`) from bash too: PowerShell splits a
-  `-x:y` token at the colon before the script sees it.
+  `-x:y` token at the colon before the script sees it. `RunProbe.ps1`, `RunGame.ps1` and
+  `RunDev.ps1` join the halves again (`Join-SplitArgs`); `RunTests.ps1` does not.
 
 ## Scripted launches
 
