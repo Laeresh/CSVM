@@ -342,14 +342,16 @@ strength is a tune.
 **Landed, the look is the user's to judge.** Each `envelope<i>` is a group holding its canvas (`body`) and its
 `frame<i>`. Its pool's death shows the frame and fades the canvas out over 5 s under the original's large
 fireballs at three points of the section. The record sets `ZeppelinDef.Sinks`: a killed hull noses down to 12
-degrees, slows and sinks at up to 22 m/s for 45 s, then is switched off.
+degrees, slows and sinks at up to 22 m/s until its keel meets the ground, water or a building, and lies there.
+`CareerDirector` gives the runtime its ground probe (`ZeppelinRuntime.GroundUnder`, `KeelClearance.Under`); the keel
+is probed at the bow, the middle and the stern.
 
 **Verified.** Suite `career-cargo-raid`: one bag dead leaves its frame showing and the hull alive, the death
-routes its fireballs, and three bags down kill the hull, which loses height. Pictures of the burnt section
+routes its fireballs, and three bags down kill the hull, which loses height, comes to rest and stays shown. Pictures of the burnt section
 and the sinking hull are taken; the suite's still camera draws no effects, so the fire is unwatched.
 
-Open: the hull has no ground probe, so it does not come to rest as a wreck (a `shortcut:` comment in
-`ZeppelinRuntime`). The canvas fades evenly instead of burning from a front. `debris*` is not thrown.
+Open: the wreck keeps its nose-down pitch where it lies and is not levelled to the slope. The canvas fades
+evenly instead of burning from a front. `debris*` is not thrown.
 
 ## C10 ◐ Light turrets
 
@@ -405,7 +407,8 @@ painted kit is kept per session. A contract that names no faction flies unpainte
 Pacifica) and photographs each; the montage was put to the user.
 
 Open: the tint runs on the CPU, about 3 s per hull in a debug build, at mission load (a `shortcut:` comment).
-The logo quads (`logo_*`) are not built and no decal is placed. The tiling canvas weave near the camera needs
+The logo is on: the faction's decal, from the session's texture archive (`FindByDecalIndex`), on both flanks and
+both faces of the upper fin, drawn unshaded and so unfogged at a distance. The tiling canvas weave near the camera needs
 the hull shader this item first named. The nacelles' and fittings' atlas takes no colour.
 
 # Wave E, fittings

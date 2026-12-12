@@ -1180,6 +1180,11 @@ public sealed class CareerDirector
 
         var hosts = new List<Node3D>();
         zeppelins.CollectHosts(hosts);
+        if (hosts.Count > 0)
+        {
+            var under = KeelClearance.Under(new GodotWorldQuery(hosts[0]), hosts);
+            zeppelins.GroundUnder = at => under(at).Top;
+        }
         foreach (var (node, found) in flown)
         {
             if (found is not { } host || zeppelins.MotionFor(node) is not { } motion)

@@ -268,7 +268,13 @@ def taper_box(m, x, y0, y1, z0, z1, f, k):
 
 # ---- the fins
 
-FIN_SPAN = 86.0
+FIN = 0.75          # both tails at three quarters of their first size, about the stern
+FIN_SPAN = 86.0 * FIN
+
+
+def fin_z(z, pivot=280.0):
+    return pivot + (z - pivot) * FIN
+
 SECTION = [(0.0, 0.0), (0.08, 0.7), (0.25, 1.0), (0.6, 1.0), (0.85, 0.55), (1.0, 0.0)]
 
 
@@ -284,16 +290,16 @@ def fin_specs(kind):
             st = []
             for f in (0.05, 0.3, 0.55, 0.75, 0.9, 0.97, 0.995):
                 e = math.sqrt(1.0 - f * f)
-                st.append((84.0 * f, 262.0 + 20.0 * f - 48.0 * e, 262.0 + 20.0 * f + 48.0 * e, 4.0 * min(1.0, e / 0.6)))
+                st.append((84.0 * FIN * f, fin_z(262.0 + 20.0 * f - 48.0 * e), fin_z(262.0 + 20.0 * f + 48.0 * e), 4.0 * FIN * min(1.0, e / 0.6)))
             specs.append((V((0.0, 0.0, 0.0)), d, V((-d[1], d[0], 0.0)), st))
         return specs
     for s in (-1, 1):
-        plane = [(FIN_SPAN * f, 222.0 + 40.0 * f * f, 312.0 - 6.0 * f * f, 6.0 - 3.0 * f) for f in (0.05, 0.35, 0.65, 0.85, 1.0)]
+        plane = [(FIN_SPAN * f, fin_z(222.0 + 40.0 * f * f), fin_z(312.0 - 6.0 * f * f), (6.0 - 3.0 * f) * FIN) for f in (0.05, 0.35, 0.65, 0.85, 1.0)]
         specs.append((V((0.0, 0.0, 0.0)), V((s, 0.0, 0.0)), V((0.0, 1.0, 0.0)), plane))
         plate = []
         for h in (-34.0, -30.0, -20.0, 0.0, 20.0, 30.0, 34.0):
             e = math.sqrt(1.0 - (h / 35.0) ** 2)
-            plate.append((h, 262.0 + 28.0 * (1 - e), 318.0 - 10.0 * (1 - e), 0.6 + 2.4 * e))
+            plate.append((h * FIN, fin_z(262.0 + 28.0 * (1 - e), 290.0), fin_z(318.0 - 10.0 * (1 - e), 290.0), (0.6 + 2.4 * e) * FIN))
         specs.append((V((s * FIN_SPAN, 0.0, 0.0)), V((0.0, 1.0, 0.0)), V((s, 0.0, 0.0)), plate))
     return specs
 
@@ -328,7 +334,7 @@ def fins(kind):
 # ---- the keel gallery, the cargo hold and the control car
 
 GAL = dict(x=13.0, y0=-62.0, y1=-48.0, z0=-210.0, z1=150.0)
-HOLD = dict(x=24.0, y0=-83.0, y1=-61.5, z0=48.8, z1=112.8)
+HOLD = dict(x=24.0, y0=-83.0, y1=-61.5, z0=-32.0, z1=32.0)     # amidships, under the hull's centre of lift
 CAR = dict(x=7.0, y0=-54.0, y1=-45.0, z0=-284.0, z1=-240.0)
 
 
@@ -549,7 +555,7 @@ def turret_guns(i):
 # ---- the fittings
 
 HOOK_SIDE = (85.1, -73.0, 46.3)       # cargozep2's own hookpoint
-HOOK_TRAPEZE = (0.0, -96.5, 80.8)
+HOOK_TRAPEZE = (0.0, -96.5, 0.0)
 HOOK_STERN = (0.0, -28.2, 375.0)
 DECK_Y, DECK_Z0, DECK_Z1, DECK_X = 52.0, -90.0, 110.0, 15.0
 DECKPOINT = (0.0, DECK_Y + 0.6, 80.0)
@@ -735,7 +741,7 @@ def logo_flank(side, half=17.0, phi=math.radians(30.0), n=12):
 
 def logo_fin(side, kind, half=9.0):
     """A square over the flat of a fin's section: the cross tail's upper fin, or the H tail's end plate."""
-    x, y, z = (2.3, 52.0, 270.3) if kind == "cross" else (FIN_SPAN + 1.8, 0.0, 286.0)
+    x, y, z = (1.9, 48.0, 277.0) if kind == "cross" else (FIN_SPAN + 1.5, 0.0, 290.0)
     m = Mesh()
     q, uv = [], []
     for u, v in ((0, 0), (1, 0), (1, 1), (0, 1)):
@@ -1190,10 +1196,10 @@ def render(obj, out, model_dir):
     for name, d, dist in (("hull__starboard", (1, 0.12, 0), 1100), ("hull__bow_quarter", (0.8, 0.3, -1), 1000), ("hull__stern_below", (0.7, -0.35, 1), 1000), ("hull__above", (0.25, 1, 0.5), 1000)):
         aim((0, -10, 0), d, dist)
         shot(name)
-    for name, target, d, dist in (("fit__crane_side", (50, -58, 46), (0.7, -0.15, 1), 150), ("fit__crane_trapeze", (0, -84, 81), (0.6, -0.45, 1), 90),
+    for name, target, d, dist in (("fit__crane_side", (50, -58, 46), (0.7, -0.15, 1), 150), ("fit__crane_trapeze", (0, -84, 0), (0.6, -0.45, 1), 90),
                                   ("fit__crane_stern", (0, -8, 345), (1, 0.25, 0.6), 130),
                                   ("fit__engine", tuple(engine_at(1, 1)), (1, 0.2, 0.9), 60), ("fit__gallery", (13, -55, -60), (1, -0.1, 0.5), 110),
-                                  ("fit__hold", (0, -72, 81), (1, -0.25, -0.8), 130), ("fit__car", (0, -50, -262), (1, -0.1, -0.9), 90)):
+                                  ("fit__hold", (0, -72, 0), (1, -0.25, -0.8), 130), ("fit__car", (0, -50, -262), (1, -0.1, -0.9), 90)):
         aim(target, d, dist)
         shot(name)
     show(decked)

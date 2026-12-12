@@ -19,6 +19,9 @@ internal static class CargoHull
     private const float BagHp = 120f;
     private const float EngineHp = 30f;
 
+    // cargo_hull.py's hold: its floor is the hull's lowest part, this far under the node.
+    private const float Keel = 84f;
+
     private const float TurretHp = 40f;
     private const int Turrets = 4;
 
@@ -55,7 +58,7 @@ internal static class CargoHull
         Gasbags = Enumerable.Range(0, 5).Select(i => new ZeppelinGasbag($"envelope{i}", BagHp, null)).ToArray(),
         Engines = Engines,
         EngineHp = EngineHp,
-        Sinks = true,
+        SinkKeel = Keel,
         LeftCannons = Array.Empty<ZeppelinCannon>(),
         RightCannons = Array.Empty<ZeppelinCannon>(),
         CannonHealth = Array.Empty<ZeppelinCannonHealth>(),
@@ -77,7 +80,7 @@ internal static class CargoHull
 
     /// <summary>Builds the hull under <paramref name="parent"/> and indexes its names, so the zeppelin runtime finds it.
     /// It shows the cross tail and the side crane, in <paramref name="owner"/>'s colours. Null where the model's file is missing.</summary>
-    public static Node3D? Build(Node3D parent, AnimRuntime world, Faction? owner)
+    public static Node3D? Build(Node3D parent, AnimRuntime world, Faction? owner, TextureArchive? decals = null)
     {
         // One painted kit is kept: a session flies one raid, and each kit holds a 4K atlas.
         if (_kit == null || _owner != owner?.Id)
@@ -91,6 +94,16 @@ internal static class CargoHull
 
         hull.Name = Node;
         GeneratedModels.HideHullsOf(hull);
+
+        // The owner's logo, a decal of the hangar's set, on both flanks and both faces of the upper fin.
+        var logo = owner != null && Livery(owner, HangarPaintTables.Default) is { } livery && decals?.FindByDecalIndex(livery.Logo) is { } decal
+            && decals.FindImage(decal) is { } picture ? Decal(picture) : null;
+        foreach (var panel in hull.GetChildren().OfType<Node3D>().Where(n => n.Name.ToString().StartsWith("logo", StringComparison.Ordinal)))
+        {
+            panel.Visible = logo != null;
+            foreach (var mesh in panel.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>())
+                mesh.MaterialOverride = logo;
+        }
         var sites = Enumerable.Range(0, Turrets).Select(i => Rig(hull, i)).OfType<Node3D>().ToList();
 
         // The boarding's dock is a node named hookpoint, two levels under its crane (Site.DockingRun).
@@ -207,12 +220,30 @@ internal static class CargoHull
         });
     }
 
+    private static StandardMaterial3D Decal(Image picture)
+    {
+        picture.GenerateMipmaps();
+        return new StandardMaterial3D
+        {
+            AlbedoTexture = ImageTexture.CreateFromImage(picture),
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+            AlphaScissorThreshold = 0.5f,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+
+            // The panels' v runs up and a picture's rows run down.
+            Uv1Scale = new Vector3(1f, -1f, 1f),
+            Uv1Offset = new Vector3(0f, 1f, 0f),
+        };
+    }
+
     // What the hull draws: false builds a part switched off for a later swap, null leaves it out.
     private static bool? Shown(string part) => part switch
     {
         "mid" or "far" or "mid_deck" => null,
         "fins_h" or "deck" or "crane_trapeze" or "crane_stern" => false,
-        _ when part.StartsWith("logo", StringComparison.Ordinal) || part.StartsWith("debris", StringComparison.Ordinal) => null,
+        "logo_finh_r" or "logo_finh_l" => null,
+        _ when part.StartsWith("debris", StringComparison.Ordinal) => null,
         _ when part.StartsWith("frame", StringComparison.Ordinal) || part.EndsWith("_wreck", StringComparison.Ordinal) => false,
         _ => true,
     };

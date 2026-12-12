@@ -31,12 +31,15 @@ public sealed partial class ZeppelinRuntime : Node
     /// (<c>ZeppelinsTests.TheWorstShippedTurnBreaksOutRatherThanOrbits</c>).</summary>
     public const float ArrivalFloorM = 50f;
 
-    // A killed hull of our own (ZeppelinDef.Sinks) sinks this long before it is switched off. Its sink grows and
+    // A killed hull of our own (ZeppelinDef.SinkKeel) with no ground under it sinks this long before it is switched off. Its sink grows and
     // tops out at these rates (m/s2, m/s), and it settles toward this nose-down pitch.
     private const float SinkSeconds = 45f;
     private const float SinkAccel = 1.2f;
     private const float SinkSpeed = 22f;
     private const float SinkPitchRad = -0.21f;
+
+    // How far ahead of and behind its node a sinking hull's keel is probed.
+    private const float SinkReach = 300f;
 
     private readonly List<LiveZeppelin> _live = new();
 
@@ -150,6 +153,10 @@ public sealed partial class ZeppelinRuntime : Node
     /// <summary>Whether a round damages no part of a hull on its own team (zeppelin-travel decision 26, living-sky B11). A career's gang
     /// is refused on its own hull and a client's, an assault's target only by its own side. False blocks nothing.</summary>
     public bool OwnTeamRefused { get; set; }
+
+    /// <summary>The height of the ground, water or a building under a world point. A sinking hull of our own
+    /// (<see cref="ZeppelinDef.SinkKeel"/>) comes to rest on it. Null in a build that gives none.</summary>
+    public Func<Vector3, float>? GroundUnder { get; set; }
 
     /// <summary>The record's authored team as an engine team id, or null on the 42 of 58 records
     /// authoring none. The parser's three names mint ids in the one shared team space,
@@ -727,22 +734,35 @@ public sealed partial class ZeppelinRuntime : Node
                     Log.Info("flight", $"zep: '{zep.Def.Node}' at ({p.X:0},{p.Y:0},{p.Z:0}) speed {zep.Motion.Speed:0.#}/{zep.Motion.EffectiveMaxSpeed:0.#} m/s pitch {Mathf.RadToDeg(zep.Motion.PitchRad):0.#}° toward node {zep.Motion.Follower.CurrentIndex}{(zep.Motion.Follower.Holding ? ", holding on its stop point" : "")}");
                 }
             }
-            if (zep.Dead && zep.Def.Sinks && zep.SinkTime < SinkSeconds)
+            if (zep.Dead && zep.Def.SinkKeel is { } keel && !zep.Rested && (GroundUnder != null || zep.SinkTime < SinkSeconds))
             {
                 // A killed hull of our own loses its lift: it noses down, slows and sinks faster each second.
                 zep.SinkTime += dt;
                 float speed = zep.Motion.Speed * MathF.Max(0f, 1f - (0.2f * dt));
                 float pitch = Mathf.MoveToward(zep.Motion.PitchRad, SinkPitchRad, 0.02f * dt);
-                var ahead = new Vector3(-Mathf.Sin(zep.Motion.YawRad), 0f, -Mathf.Cos(zep.Motion.YawRad)) * speed;
-                var at = zep.Motion.Position + ((ahead + (Vector3.Down * MathF.Min(SinkSpeed, SinkAccel * zep.SinkTime))) * dt);
-                zep.Motion.Follow(at, zep.Motion.YawRad, pitch, speed);
-                Place(zep.Host, at, zep.Motion.YawRad, pitch);
-                if (zep.SinkTime >= SinkSeconds)
+                var bow = new Vector3(-Mathf.Sin(zep.Motion.YawRad), 0f, -Mathf.Cos(zep.Motion.YawRad));
+                var at = zep.Motion.Position + (((bow * speed) + (Vector3.Down * MathF.Min(SinkSpeed, SinkAccel * zep.SinkTime))) * dt);
+                if (GroundUnder is { } ground)
                 {
-                    // shortcut: no ground probe here, so the hull sinks for a fixed time and is switched off.
-                    // Upgrade when a wreck should lie on the ground.
+                    // The keel at the bow, the middle and the stern: the first to meet the ground stops the wreck there.
+                    float sunk = new[] { -SinkReach, 0f, SinkReach }.Max(along =>
+                        ground(at + (bow * along)) - (at.Y + (MathF.Sin(pitch) * along) - keel));
+                    if (sunk >= 0f)
+                    {
+                        at.Y += sunk;
+                        speed = 0f;
+                        zep.Rested = true;
+                        Log.Info("flight", $"zep: '{zep.Def.Node}' comes to rest at ({at.X:0},{at.Y:0},{at.Z:0}) after {zep.SinkTime:0.0} s");
+                    }
+                }
+                else if (zep.SinkTime >= SinkSeconds)
+                {
+                    // No world to rest on (a build with no ground probe): the wreck is switched off.
                     AnimRuntime.SetSubtreeActive(zep.Host, false);
                 }
+
+                zep.Motion.Follow(at, zep.Motion.YawRad, pitch, speed);
+                Place(zep.Host, at, zep.Motion.YawRad, pitch);
             }
 
             StepPartVelocities(zep, dt);
@@ -1263,6 +1283,9 @@ public sealed partial class ZeppelinRuntime : Node
 
         // Seconds a killed hull whose record sinks it has been sinking.
         public float SinkTime { get; set; }
+
+        // The sinking hull's keel has met the ground, and it lies there.
+        public bool Rested { get; set; }
 
         public ZeppelinDamage? Damage { get; set; }
 
