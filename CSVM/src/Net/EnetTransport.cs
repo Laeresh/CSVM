@@ -604,9 +604,10 @@ public sealed class EnetTransport : INetTransport, INetLink, INetPeerAddress, ID
     public readonly record struct Keepalive(
         int TimeoutLimit, int TimeoutMinimumMs, int TimeoutMaximumMs, double CeilingSeconds, bool Service = true)
     {
-        /// <summary>What a match runs on: Godot's own ENet timeouts, set explicitly on every peer,
-        /// and a five-minute ceiling, far past the longest measured mission load.</summary>
-        public static Keepalive Shipped => new(32, 5000, 30000, 300.0);
+        /// <summary>What a match runs on, set explicitly on every peer: Godot's own ENet limit and maximum. Its 5 s
+        /// floor is raised to ride out a wifi reassociation, measured at 7 s. The five-minute ceiling is far past
+        /// the longest measured mission load.</summary>
+        public static Keepalive Shipped => new(32, 15000, 30000, 300.0);
     }
 
     // One ENet socket and the two handlers it raises into this carrier, kept so Close can unhook

@@ -239,7 +239,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         }
 
         rows.Add(CareerClipboard<DebriefSheet>.Plaque(QueueAllKey, Lines.Text("career.queue_all"), slot++, count, queue));
-        rows.Add(CareerClipboard<DebriefSheet>.Plaque(ContinueKey, Guest ? Lines.Text("career.co_op") : PoolWaits ? Lines.Text("career_sortie.salvage") : Lines.Text("career_sortie.to_the_chart"), slot, count, true));
+        rows.Add(CareerClipboard<DebriefSheet>.Plaque(ContinueKey, PoolWaits ? Lines.Text("career_sortie.salvage") : Lines.Text("career_sortie.to_the_chart"), slot, count, true));
     }
 
     /// <summary>CONTINUE and QUEUE ALL as the debrief board's, FLY AGAIN leaving for the restart; TAKE, SELL and DONE on
@@ -406,7 +406,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     {
         if (Guest)
         {
-            rows.Add(CareerClipboard<DebriefSheet>.Plaque(CareerSortieDebrief.SalvageDoneKey, Lines.Text("career.co_op"), 0, 1, true));
+            rows.Add(CareerClipboard<DebriefSheet>.Plaque(CareerSortieDebrief.SalvageDoneKey, Lines.Text("career_sortie.to_the_chart"), 0, 1, true));
             return;
         }
 

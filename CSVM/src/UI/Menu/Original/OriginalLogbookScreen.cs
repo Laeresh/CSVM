@@ -109,6 +109,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // The spread the closed log opens: the last one shown, Contracts before any.
     private int _last = 1;
 
+    // A guest's arrival on its CO-OP page, which the host's Chart takes over once the host's career is here (StepGuest).
+    private bool _landing;
+
     // Where the logbook stood when last composed, which the next screen's arrival is read against.
     private (LogbookPlace Place, OriginalScreen Screen) _seen = (LogbookPlace.Off, OriginalScreen.TopLevel);
 
@@ -915,8 +918,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         return _sortie.ShowDebrief(debrief);
     }
 
-    /// <summary>Opens the guest's page on a door joined to a career host (<see cref="NetPlayFeature.FollowsCareer"/>).
-    /// False, opening nothing, off such a door.</summary>
+    /// <summary>Opens the guest's page on a door joined to a career host (<see cref="NetPlayFeature.FollowsCareer"/>). The
+    /// host's Chart opens over it once the host's career has arrived. False, opening nothing, off such a door.</summary>
     public bool OpenGuest()
     {
         if (_net() is not { IsCoopGuest: true, FollowsCareer: true })
@@ -929,6 +932,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         _host.CloseDialog();
         _host.Open(OriginalScreen.CareerGuest);
         _host.FocusKey(CareerGuestPage.LeaveKey);
+        _landing = true;
         return true;
     }
 
@@ -950,6 +954,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         if (_net() is not { IsCoopHost: true, Released: false } door || _career.Current is not { } state)
         {
+            // A door that closes under an act's draft takes its guests' seats along.
+            _sortie.Sortie?.SeatSpareGuests(0);
             return false;
         }
 
@@ -1046,10 +1052,6 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             }
         });
     }
-
-    /// <summary>C22's seam for a Legends act's launch with its co-op guests (<see cref="CareerSortieHost.LegendsLaunch"/>).</summary>
-    internal LegendsMissionExit? LegendsLaunch(int seq, CareerSortieSpec sortie, IReadOnlyList<MenuSeatChoice> seats, IReadOnlyList<int>? picks,
-        out string? refusal) => _sortie.LegendsLaunch(seq, sortie, seats, picks, out refusal);
 
     /// <summary>C22's seam for a Legends debrief: tells the guests the mission's result and its fee.</summary>
     internal void TellGuests(SortieEnding ending, int fee) => _sortie.TellGuests(ending, fee);
@@ -1774,6 +1776,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             Hangar.LeaveRefit();
             _host.Open(OriginalScreen.CareerGuest);
             _host.FocusKey(CareerGuestPage.LeaveKey);
+            _landing = true;
+            return true;
+        }
+
+        if (_landing && _host is { Screen: OriginalScreen.CareerGuest, DialogOpen: false } && !sortie && _career.Current != null)
+        {
+            _landing = false;
+            OpenTab(0);
             return true;
         }
 
