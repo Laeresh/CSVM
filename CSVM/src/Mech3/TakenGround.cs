@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace CSVM.Mech3;
@@ -33,6 +34,10 @@ internal sealed class TakenGround
     /// <summary>Plots a lane may cross and nothing else may be laid on: the camps' tracks, then every lane.</summary>
     public List<GeneratedFarms.Plot> Crossed { get; } = new();
 
+    /// <summary>The survey grid's fields and tracks, their clearance inside their outline, entered where valley farms or camps
+    /// may lie beside them. Not among <see cref="Kept"/>, since a tree belt stands on a survey field.</summary>
+    public GeneratedFarms.PlotIndex Survey { get; } = new();
+
     /// <summary>Whether a world point lies in a place or nearer than <paramref name="metres"/> to one, <paramref name="except"/> aside.</summary>
     public bool Near(Vector2 p, float metres, IPlace? except = null)
     {
@@ -45,15 +50,16 @@ internal sealed class TakenGround
         return false;
     }
 
-    /// <summary>Whether a world point lies on a kept or crossed plot or nearer than <paramref name="metres"/> to one's sides.</summary>
-    public bool OnPlot(Vector2 p, float metres)
+    /// <summary>Whether a world point lies on a kept or crossed plot or nearer than <paramref name="metres"/> to one's sides,
+    /// <paramref name="except"/> aside.</summary>
+    public bool OnPlot(Vector2 p, float metres, IReadOnlyList<GeneratedFarms.Plot>? except = null)
     {
         // shortcut: a scan of every plot, for the few thousand points a tree belt asks; index the plots by quad before a hot loop asks.
         foreach (var plots in new[] { Kept, Crossed })
         {
             foreach (var plot in plots)
             {
-                if (plot.Bounds.Grow(metres).HasPoint(p) && plot.Depth(p.X, p.Y) > -metres)
+                if (plot.Bounds.Grow(metres).HasPoint(p) && plot.Depth(p.X, p.Y) > -metres && !(except?.Any(e => ReferenceEquals(e, plot)) ?? false))
                     return true;
             }
         }

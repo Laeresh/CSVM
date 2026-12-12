@@ -317,19 +317,19 @@ public static class GeneratedWorld
         }
         if (terrain.Farms.Count > 0)
         {
-            // The field grounds by GeneratedFarms.Crop. A pasture, a lane and a hedge draw the meadow's picture under
+            // The field grounds by GeneratedFarms.Crop, -1 for one a profile with camps alone leaves out. A pasture, a lane and a hedge draw the meadow's picture under
             // materials of their own, so no natural edge strips. A hedge's tone greens it. The verge is meadow round a yard.
-            var f = profile.Farms;
+            int Laid(string? texture) => string.IsNullOrEmpty(texture) ? -1 : AddMaterial(gamez, texture, sand);
+            var (yard, yardEdge) = profile.FarmYard;
             palette = palette with
             {
-                Plots = new[] { AddMaterial(gamez, g.Sand.Replaces!, sand), AddMaterial(gamez, g.WheatRipe!.Texture, sand), AddMaterial(gamez, g.WheatYoung!.Texture, sand),
-                    AddMaterial(gamez, g.Fallow!.Texture, sand), AddMaterial(gamez, g.Stubble!.Texture, sand), g.Corn != null ? AddMaterial(gamez, g.Corn.Texture, sand) : -1,
-                    g.Hay != null ? AddMaterial(gamez, g.Hay.Texture, sand) : -1, AddMaterial(gamez, g.Sand.Replaces!, sand), AddMaterial(gamez, g.Sand.Replaces!, sand),
-                    AddMaterial(gamez, f.YardTexture, sand), terrain.Camps.Count > 0 ? AddMaterial(gamez, profile.Camps.DirtTexture, sand) : -1 },
+                Plots = new[] { AddMaterial(gamez, g.Sand.Replaces!, sand), Laid(g.WheatRipe?.Texture), Laid(g.WheatYoung?.Texture),
+                    Laid(g.Fallow?.Texture), Laid(g.Stubble?.Texture), Laid(g.Corn?.Texture), Laid(g.Hay?.Texture), AddMaterial(gamez, g.Sand.Replaces!, sand), AddMaterial(gamez, g.Sand.Replaces!, sand),
+                    Laid(yard), terrain.Camps.Count > 0 ? AddMaterial(gamez, profile.Camps.DirtTexture, sand) : -1 },
                 PlotVerge = AddMaterial(gamez, g.Sand.Replaces!, sand),
-                PlotFringe = AddMaterial(gamez, f.FringeTexture, sand),
-                PlotYardEdge = AddMaterial(gamez, f.YardTexture + "_edge", sand),
-                PlotTrack = AddMaterial(gamez, profile.Roads.Texture, sand),
+                PlotFringe = AddMaterial(gamez, profile.Farms.FringeTexture, sand),
+                PlotYardEdge = Laid(yardEdge),
+                PlotTrack = AddMaterial(gamez, profile.TrackPicture, sand),
             };
         }
         if (terrain.Fielded)
@@ -342,7 +342,7 @@ public static class GeneratedWorld
                 Scoured = AddMaterial(gamez, g.Scoured!.Texture, sand),
                 Yard = g.Yard != null ? AddMaterial(gamez, g.Yard.Texture, sand) : -1,
                 YardEdge = g.Yard?.Edge != null ? AddMaterial(gamez, g.Yard.Edge, sand) : -1,
-                TrackEdge = AddMaterial(gamez, profile.Fields.TrackEdge, sand),
+                TrackEdge = AddMaterial(gamez, profile.TrackPicture, sand),
                 TrackJunction = AddMaterial(gamez, profile.Fields.TrackJunction, sand),
             };
         }
@@ -2910,6 +2910,10 @@ public static class GeneratedWorld
                 LayFields();
                 Settlements = GeneratedSettlements.Lay(this, objects);
                 Taken.Places.AddRange(Settlements.Cast<TakenGround.IPlace>());
+                if (ValleyLines.Count > 0)
+                {
+                    EnterSurvey();
+                }
             }
             if (_lines?.Rail is { } carried)
             {
@@ -3113,6 +3117,11 @@ public static class GeneratedWorld
 
         /// <summary>The active volcano, its position the vent its puffers emit at; null on a seed without one.</summary>
         public Landmark? Volcano => Landmarks.Count > 0 && Landmarks[0].Kind == VolcanoKind ? Landmarks[0] : null;
+
+        /// <summary>The farmsteads either layout laid, the survey grid's first, which the fences and trees stand at.</summary>
+        internal IEnumerable<GeneratedFarms.Farmstead> Farmsteads => Settlements
+            .Where(s => s.Kind is GeneratedSettlements.Farm or GeneratedSettlements.Derelict or GeneratedSettlements.Base)
+            .Select(s => GeneratedFarms.Farmstead.Of(this, s)).Concat(Farms.Where(f => f.Yard != null).Select(f => GeneratedFarms.Farmstead.Of(this, f)));
 
         /// <summary>The ground the features laid so far took, which every later placer asks before it takes its own.</summary>
         internal TakenGround Taken { get; } = new();
@@ -3887,6 +3896,13 @@ public static class GeneratedWorld
             return FieldAt(qx, qz) != Field.None ? FieldAt(qx, qz) : RunsIn(x, z, qx, qz) ? LotFieldAt(qx, qz) : Field.None;
         }
 
+        /// <summary>What either layout laid at a world point: a plot's crop, lane, yard or dirt, else the survey grid's field or
+        /// yard gravel. Null where the tile's own ground draws. A survey track is a side of its quad (<see cref="TrackAt"/>).</summary>
+        internal GeneratedFarms.Crop? LaidAt(float x, float z) =>
+            PlotAt(x, z) is { } plot ? plot.Crop
+                : FieldUnder(x, z) is var field && field != Field.None ? (GeneratedFarms.Crop)field // a field crop shares Field's numbering
+                : YardField(x, z) > 0f ? GeneratedFarms.Crop.Yard : null;
+
         /// <summary>Whether a point draws the drought's scoured earth: a field, a lot's run-in one included, where the scour reaches.</summary>
         internal bool ScouredAt(float x, float z)
         {
@@ -4185,6 +4201,42 @@ public static class GeneratedWorld
                 scour.Sort();
                 float share = Mathf.Lerp(f.ScouredMin, f.ScouredMax, Hash(Seed, 0, 369));
                 _scourCut = scour[Math.Clamp((int)((1f - share) * scour.Count), 0, scour.Count - 1)];
+            }
+        }
+
+        // The fields, a row's run of quads each, and the tracks enter the taken ground. Their outline holds the clearance a
+        // valley farm keeps off another field.
+        private void EnterSurvey()
+        {
+            const float Keep = 1f, TrackHalf = 3.5f;
+            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
+            void Enter(Rect2 b, GeneratedFarms.Crop crop) => Taken.Survey.Add(GeneratedFarms.Plot.Of(
+                new[] { b.Position, new Vector2(b.End.X, b.Position.Y), b.End, new Vector2(b.Position.X, b.End.Y) }, crop, Colors.White, Vector2.Right));
+            for (int qz = 0; qz < _quads; qz++)
+            {
+                for (int qx = 0; qx < _quads; qx++)
+                {
+                    float x = x0 + (qx * MeshMetres), z = z0 + (qz * MeshMetres);
+                    if (TrackAt(qx, qz, 1, 0))
+                    {
+                        Enter(new Rect2(x + MeshMetres, z, 0f, MeshMetres).Grow(TrackHalf + Keep), GeneratedFarms.Crop.Lane);
+                    }
+                    if (TrackAt(qx, qz, 0, 1))
+                    {
+                        Enter(new Rect2(x, z + MeshMetres, MeshMetres, 0f).Grow(TrackHalf + Keep), GeneratedFarms.Crop.Lane);
+                    }
+                    var field = FieldAt(qx, qz);
+                    if (field == Field.None || FieldAt(qx - 1, qz) == field)
+                    {
+                        continue;
+                    }
+                    int end = qx + 1;
+                    while (FieldAt(end, qz) == field)
+                    {
+                        end++;
+                    }
+                    Enter(new Rect2(x, z, (end - qx) * MeshMetres, MeshMetres).Grow(Keep), (GeneratedFarms.Crop)field);
+                }
             }
         }
 

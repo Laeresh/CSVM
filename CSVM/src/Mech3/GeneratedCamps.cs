@@ -422,7 +422,7 @@ public static class GeneratedCamps
                     continue;
                 if (((g.WaterAt(p.X, p.Y) || (g.Lines?.OnBed(p.X, p.Y) ?? false)) && !Ford(g, p)) || g.RockAt(p.X, p.Y) || (g.Face?.RockAt(p.X, p.Y) ?? false) || g.PadAt(p.X, p.Y)
                     || camps.Any(c => c != camp && (c.Reach.HasPoint(p) || (c.Quiet?.Holds(p.X, p.Y) ?? false)))
-                    || g.Taken.Near(p, KeepMargin))
+                    || g.Taken.Near(p, KeepMargin) || g.Taken.Survey.Holds(p, 0f))
                     return false;
             }
         }
@@ -645,7 +645,7 @@ public static class GeneratedCamps
             || g.RockAt(p.X, p.Y) || (g.Face?.RockAt(p.X, p.Y) ?? false) || g.PadAt(p.X, p.Y)
             || camps.Any(k => k != self && (k.Reach.HasPoint(p) || (k.Quiet?.Holds(p.X, p.Y) ?? false)))
             || g.Taken.Near(p, KeepMargin, home) || (home != null && home.Bounds.HasPoint(p) && home.Distance(p) < StreetKeep)
-            || (g.PlotsOn(qx, qz)?.Any(o => o.Crop != GeneratedFarms.Crop.Lane && o.Holds(p.X, p.Y)) ?? false));
+            || g.Taken.Survey.Holds(p, 0f) || (g.PlotsOn(qx, qz)?.Any(o => o.Crop != GeneratedFarms.Crop.Lane && o.Holds(p.X, p.Y)) ?? false));
     }
 
     // Whether a point lies on the rail's bed or within its shoulder of the middle.
@@ -734,7 +734,7 @@ public static class GeneratedCamps
             || (g.Face?.RockAt(p.X, p.Y) ?? false) || g.Pads.Any(pad => new Vector2(pad.Position.X - p.X, pad.Position.Z - p.Y).Length() < (1.15f * pad.Radius) + 40f)
             || g.Pinned.Any(b => b.Grow(60f).HasPoint(p)))
             return false;
-        if (g.Taken.Near(p, TownKeep) || camps.Any(c => c.Reach.HasPoint(p)))
+        if (g.Taken.Near(p, TownKeep) || g.Taken.Survey.Holds(p, 0f) || camps.Any(c => c.Reach.HasPoint(p)))
             return false;
 
         // Ground raised under an earlier strip's approach would stand in its glide path.

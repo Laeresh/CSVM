@@ -111,7 +111,7 @@
     "half_track_share": 0, "track_slope": 0, "track_edge": "", "track_junction": ""
   },
   "settlements": {
-    "farm_kits": {}, "base_kits": {}, "town_kits": {}, "barn_kits": {},
+    "farm_kits": {}, "base_kits": {}, "town_kits": {}, "barn_kits": {}, "fences": false,
     "farms_per_section": 0, "derelict_share": 0, "drought_lean": 0, "settle_slope": 0, "towns_min": 0, "towns_max": 0, "town_slope": 0,
     "bases_min": 0, "bases_max": 0, "barns_min": 0, "barns_max": 0, "barn_approach": 0
   },
@@ -121,7 +121,7 @@
     "heap_height_min": 0, "heap_height_max": 0, "heap_radius_min": 0, "heap_radius_max": 0, "ridge_share": 0, "forest_clear": 0
   },
   "farms": {
-    "kits": {},
+    "kits": {}, "fences": false,
     "farms_max": 0, "farmstead_spacing": 0, "block_min": 0, "block_max": 0, "strip_min": 0, "strip_max": 0, "strip_wander": 0, "strip_bend": 0, "bend_step": 0,
     "field_min": 0, "field_max": 0, "end_tilt": 0, "reach": 0, "floor_above": 0, "max_slope": 0, "line_keep": 0, "town_keep": 0,
     "pasture_share": 0, "pasture_tone": 0, "tone_spread": 0, "yard_rise": 0, "hedge_share": 0, "hedge_width": 0, "hedge_tone": 0,

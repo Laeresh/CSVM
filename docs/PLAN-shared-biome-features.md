@@ -94,7 +94,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, Shared placement
 
 4. ☑ C4 One record of taken ground
-5. ☐ C5 Fields, crops, yards, fences and roads from shared inputs
+5. ☑ C5 Fields, crops, yards, fences and roads from shared inputs
 
 ### Wave D, Ground sources
 
@@ -230,7 +230,7 @@ Pairs that never met take what the asker keeps off its other neighbours. A coal 
 
 These stay by name: the roads that run into their home town's streets; each placer's own features, which it keeps apart while it lays them (a survey grid's claims, hideout spacing, a camp's box and strip approach, the farms' own plot index); roads over the plots as drawn (`PlotsOn`); yard quads (`YardAt`), which were a shared record already; and the forest's clearing, where each feature has its own frayed shape. `ForestCover` is unchanged.
 
-**⚠ For later items.** A valley block that finds no field leaves its yard's margin in the farms' own index, and a later block may keep off it in a shipped world, so that index is not the record. The survey grid's fields and tracks are not in the record, since a settlement stands on the fields and clears them (C5, D6). The forest keeps off a settlement's yard quads but not a barn's approach (E9). A feature laid before the camps that enters `Kept` or `Crossed` is not asked by them: they ask `Places` alone (D7).
+**⚠ For later items.** A valley block that finds no field leaves its yard's margin in the farms' own index, and a later block may keep off it in a shipped world, so that index is not the record. The survey grid's fields and tracks stand apart from `Kept` in a list of their own (`Survey`, C5), since a settlement stands on the fields and clears them and a belt grows on them. The forest keeps off a settlement's yard quads but not a barn's approach (E9). A feature laid before the camps that enters `Kept` or `Crossed` is not asked by them: they ask `Places` alone (D7).
 
 **Verified.** The world hashes match over every biome on seeds 1 to 40, and the orchestrator's own run matches on seeds 1 to 6. `TakenGroundTests` lays coal towns on the Plains, and camps and valley farms among settlements; each of its checks fails with the record's answer taken out. Build times stay within the spread between runs. No picture of a mixed world was looked at (F10).
 
@@ -246,9 +246,28 @@ These stay by name: the roads that run into their home town's streets; each plac
 
 **⚠ Traps.** Clearances differ by pair and by purpose (`TownKeep`, `KeepMargin`, `StreetKeep`, `HideoutKeep`), so one distance per feature changes worlds. Some ground may be crossed but not built on, such as a camp's track. Heights are levelled while placing, and a rejected hideout restores them.
 
-## C5 ☐ Fields, crops, yards, fences and roads from shared inputs
+## C5 ☑ Fields, crops, yards, fences and roads from shared inputs
 
 **Goal.** Either field layout grows any crop, and either can have the other's yards, fences and tracks.
+
+**Landed.** Most inputs were shared already, so no key moved and no saved profile or career changes. Both layouts take a field's kind from the `fields` shares and its picture from `grounds`. `BiomeProfile.TrackPicture` is the one picture of a survey track and of a road, named by `fields.track_edge` or `roads.texture`; two different names are refused. `BiomeProfile.FarmYard` is a valley farmstead's yard, `farms.yard_texture` or else `grounds.yard`. It stays two keys because Appalachia's `grounds.yard` is the coal towns' waste.
+
+Both layouts say what they laid in one form. `Grid.LaidAt(x, z)` gives the crop, lane, yard or camp dirt at a point, and the map reads it. `Grid.Farmsteads` lists every farmstead as a `GeneratedFarms.Farmstead`: its kind, its yard, front and gate in the yard's own frame, and its plots. The fences and trees iterate it, so a turned valley yard takes the survey yard's rules. A new key, `fences`, stands in `settlements` and in `farms`: true for the Plains' settlements, false everywhere else. Yard trees and belts follow the `trees` counts, which Appalachia holds at 0.
+
+A profile lays camps without farms. It needs no crop and no yard, only the dirt, the fringe and a road's width and picture. `Grid.Taken.Survey` holds the survey's fields and tracks on a world with valley lines, with the 1 m a valley farm keeps off another field; the farms, the camps and their roads keep off it, and no valley lane crosses a survey track.
+
+**What stays in two forms.**
+
+- The mesh reads whole quads for a survey field and cut plots for a valley one (`FieldAt` and `PlotsOn` in `BuildChunk`). One form would cut each survey quad along its sides for nothing.
+- The ground cover reads pictures, not layouts. The survey's tracks and yards are paint over a field's own polygons, so `Grid.Bare` masks them, and a plot's yard is ground of its own.
+- A track beside a point stays a quad side or a plot's middle line (`GeneratedMap.RoadDistance`).
+- A fringe edges valley fields and camp dirt alone. A survey field has no soft rim.
+
+**⚠ For later items.** Stones keep off a survey field and stand on a valley one, and a sortie's supply dump reads the survey's grounds alone (`GeneratedStones`, `SupplyDump.OneGround`). Both are what Appalachia ships, so asking `LaidAt` there changes its worlds. Yard trees and belts are one `trees` group: a profile with both layouts gives them to both. A survey field lies only on a tile's own sand (`SettleClear`), which few of Appalachia's valley floors are, so a mix of both on ridges has little survey ground. In a world with survey settlements and coal towns `grounds.yard` is both the farmyard and the waste (E8). D6's lines along a survey's section lines would be refused by `Taken.Survey`, wherever a track runs on one.
+
+**Verified.** The world hashes match the baseline on seeds 1 to 40 over all biomes, and again on seeds 1 to 6 in the orchestrator's own run. Unit tests: 10805 passed. The 13 golden shots are identical, and two Plains farms and one Appalachia farm captured before and after are pixel-identical.
+
+**Original approach (kept for reference).**
 
 **Evidence (confidence: traced).** Field grounds are already shared: Appalachia draws the Plains' wheat, fallow and stubble, and `field_corn` and `field_hay` belong to no biome. `GeneratedRoads` knows no biome. The survey grid's fields are whole 64 m quads (`LayFields`); the farms' are cut plots (`GeneratedFarms.Plot`). Profile validation ties groups together (`BiomeProfile.cs:198-211`).
 
