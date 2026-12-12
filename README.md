@@ -109,7 +109,9 @@ archive the folder holds from there and everything else from the game files; [`d
 A new plane is a plane mod in `Mods/Planes/`: [`docs/mods/plane-mods.md`](docs/mods/plane-mods.md) walks through
 preparing a model for it. [`docs/mods/hd-textures.md`](docs/mods/hd-textures.md) covers HD texture
 packs that replace a plane decal or a cabin memento.
-PNG and JPG files in `Decals/` beside the game files are your own decals: the hangar's decal
+Texture packs go in `Mods/HD/`, model packs in `Mods/HDModels/`, sound packs in `Mods/HDSounds/` and
+subtitle tables in `Mods/Subtitles/`. The same folders beside `Mods/` are still read.
+PNG and JPG files in `Mods/Decals/` beside the game files are your own decals: the hangar's decal
 picker lists them after the stock ones, cut to a square at 256x256. In multiplayer they reach other
 players only where the host ticks Allow Custom Decals, and nobody checks them: share only pictures you
 have the rights to. Hide Others' Decals on Options' GAME OPTIONS page shows other players' planes with
