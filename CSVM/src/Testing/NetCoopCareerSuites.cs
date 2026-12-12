@@ -95,7 +95,7 @@ internal static class NetCoopCareerSuites
         + "guest's door hears the host's sortie and builds the same mission, AI spawn order and zeppelin from it with no "
         + "career of its own; the guest flies the AI wingman's seat in that plane with its carried wear, and neither end "
         + "spawns that wingman; its damage and spent rounds reach the host as report words, its crash rolls no injury and "
-        + "offers the zeppelin's spare, its pick is an ask the host grants, and both ends fly its seat in the spare; its "
+        + "offers the zeppelin's spare; each end's pause charts its own plane and the other's, and follows both as they fly on; its pick is an ask the host grants, and both ends fly its seat in the spare; its "
         + "kill claim downs an enemy the host credits to the spare, a second crash offers no second relaunch and hands the "
         + "guest's pane a spectator following the captain, whose move keys fly it free and whose target key locks it back "
         + "on, sending nothing more than as long idle and changing neither sortie (#480; photographed for the user), the captain "
@@ -106,6 +106,7 @@ internal static class NetCoopCareerSuites
         {
             SameSortie(ctx, host, guest, hostEnd, guestEnd);
             GuestSeat(ctx, seated, host, guest, hostEnd, guestEnd);
+            PausedOnTheChart(ctx, hostEnd, guestEnd, ends, doors);
             GuestFights(ctx, seated, host, guest, hostEnd, guestEnd, ends, doors);
         });
 
@@ -1025,6 +1026,25 @@ internal static class NetCoopCareerSuites
             : Array.Empty<int>();
         ctx.Check(worn.Length == 4 && worn.SequenceEqual(seat.ZoneDamage) && worn.Sum() > 0,
             $"the guest's plane carries the wingman plane's wear ([{string.Join(",", worn)}] of [{string.Join(",", seat.ZoneDamage)}])");
+    }
+
+    // Each end's pause charts its own plane and the other human's, and follows both, as neither pause stops the world.
+    private static void PausedOnTheChart(TestContext ctx, Ends hostEnd, Ends guestEnd, Ends[] ends, NetPlayFeature[] doors)
+    {
+        foreach (var (who, end, own) in new[] { ("the host's pause", hostEnd, 0), ("the guest's pause", guestEnd, 1) })
+        {
+            var mine = end.Session.SeatRigs[own].Controller!;
+            var other = end.Session.SeatRigs[1 - own].Controller!;
+            end.Session.Pause!.TryToggle(0);
+            CareerSuites.CheckChart(ctx, end.Session, who, mine, other);
+            // This harness steps no scene tree, so the host's own node stands while its sim flies; the other plane's node moves on both ends.
+            var from = other.GlobalPosition;
+            Fly(30, ends, doors);
+            end.Session.Boards!.PauseSheetBoard!._Process(1.0);
+            ctx.Check(other.GlobalPosition.DistanceTo(from) > 5f, $"{who} leaves its world running ({other.GlobalPosition.DistanceTo(from):0} m flown)");
+            CareerSuites.CheckChart(ctx, end.Session, who + ", half a second on,", mine, other);
+            end.Session.Pause.ForceResume();
+        }
     }
 
     // The guest's kill, damage, spent rounds and crash, then the host's ending, folded into the host's result.

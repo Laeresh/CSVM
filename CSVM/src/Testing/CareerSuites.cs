@@ -250,6 +250,13 @@ internal static class CareerSuites
         NoPath,
     }
 
+    /// <summary>Career orders whose chart is the world itself, X and Z as they are, so a suite reads a plane's position off the pause board.</summary>
+    internal static CSVM.UI.Boards.ComposedBoard PlainChart { get; } = new(Array.Empty<CSVM.UI.Boards.BoardPicture>(),
+        Array.Empty<CSVM.UI.Boards.BoardStroke>(), Array.Empty<CSVM.UI.Boards.BoardLine>(), Array.Empty<CSVM.UI.Boards.BoardPlaque>())
+    {
+        ChartAt = (x, z) => (x, z),
+    };
+
     [Suite("career-target-copy",
         "a strike target copied from a placed Hawaii model (camp building unit31, AA gun aagun01) gets a damage pool "
         + "of its own at the def's health, dies through its own death sequence to its destroyed pose, and leaves the "
@@ -667,6 +674,11 @@ internal static class CareerSuites
             var orders = CSVM.UI.Menu.Original.CareerSortieBriefing.Orders(draft);
             var lines = orders.Lines.Concat(orders.Overlays.SelectMany(p => p.Lines)).Select(l => l.Text).ToList();
             ctx.Check(orders.AuthoredWidth == CSVM.Display.BoardFit.WideWidth, $"{job}: the orders board is wide ({orders.AuthoredWidth})");
+            var start = draft.Mission!.PlayerStart;
+            var map = CSVM.UI.Menu.Original.CareerSortiePage.MapWindow;
+            bool Inside((float X, float Y)? at) => at is { } p && p.X >= map.X && p.X <= map.X + map.Width && p.Y >= map.Y && p.Y <= map.Y + map.Height;
+            ctx.Check(Inside(orders.ChartAt?.Invoke(start.X, start.Z)) && Inside(orders.ChartAt?.Invoke(1e6f, -1e6f)),
+                $"{job}: the chart places a plane at the start and holds one far past it at the edge ({orders.ChartAt?.Invoke(start.X, start.Z)}, {orders.ChartAt?.Invoke(1e6f, -1e6f)})");
             ctx.Check(lines.Contains("SORTIE ORDERS") && lines.Contains("1"), $"{job}: the board writes the slip and pin 1: {string.Join(" | ", lines.Take(8))}");
         }
 
@@ -894,15 +906,30 @@ internal static class CareerSuites
         }
     }
 
+    /// <summary>Checks that <paramref name="session"/>'s standing pause board charts <paramref name="own"/> in the ownship
+    /// art and exactly <paramref name="wingmen"/> in the grey, each where it flies now. The session stands on <see cref="PlainChart"/>.</summary>
+    internal static void CheckChart(TestContext ctx, GameSession session, string who, FlightController own, params FlightController[] wingmen)
+    {
+        var planes = (session.Boards?.PauseSheetBoard?.Shown?.Overlays ?? Array.Empty<CSVM.UI.Boards.BoardPanel>()).SelectMany(p => p.Pictures).ToList();
+        List<Vector2> At(string art) => planes.Where(p => p.Art.Name == art).Select(p => new Vector2(p.X, p.Y)).ToList();
+        bool Stands(List<Vector2> shown, FlightController plane) =>
+            shown.Any(at => at.DistanceTo(new Vector2(plane.GlobalPosition.X, plane.GlobalPosition.Z)) < 0.5f);
+        var mine = At(CSVM.UI.Overlays.MissionMap.OwnShipArt);
+        var others = At(CSVM.UI.Overlays.MissionMap.WingmanArt);
+        ctx.Check(mine.Count == 1 && Stands(mine, own) && others.Count == wingmen.Length && wingmen.All(w => Stands(others, w)),
+            $"{who} charts its own plane at [{string.Join(" ", mine)}] and {wingmen.Length} wingman(s) at [{string.Join(" ", others)}]");
+    }
+
     [Suite("career-orders",
         "the captain's four flight orders on a --career-seed= patrol's AI wingman, issued programmatically: the wingman starts "
         + "on Cover, an order shows on the captain's d-pad with no HUD line and takes hold only after the pilot's Talker delay; Engage at will frees "
         + "the escort to chase, Use rockets shortens the rocket wait, Attack my target puts the captain's target on the gunner, "
         + "Cover holds the Talker leash and turns on an enemy attacking the captain, then on one attacking the wingman; a Hothead starts on Engage at will, "
-        + "ignores Cover and obeys Attack my target")]
+        + "ignores Cover and obeys Attack my target. The pause's chart shows the captain and that wingman, and a downed wingman leaves it")]
     internal static void CareerOrders(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, PatrolSeed, PausedOnTheChart);
         FlySortie(ctx, PatrolSeed, ObeyOrders);
         FlySortie(ctx, PatrolSeed, HotheadIgnoresCoverMe, SeatHothead);
     }
@@ -4111,6 +4138,7 @@ internal static class CareerSuites
             MenuPads = null,
             ExitSession = () => { },
             RestartSession = () => { },
+            CareerOrders = PlainChart,
         });
         pane.AddChild(session);
         try
@@ -6849,6 +6877,19 @@ internal static class CareerSuites
         var seats = sortie.Seats!.ToList();
         seats[1] = seats[1] with { Pilot = seats[1].Pilot! with { Traits = seats[1].Pilot!.Traits | (int)PilotTraits.Hothead } };
         return seated.WithCareerSortie(sortie with { Seats = seats });
+    }
+
+    // The pause board's chart holds the captain in the ownship art and each wingman still flying in the grey one.
+    private static void PausedOnTheChart(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        PastTheLaunch(session);
+        var wingman = career.GangFlight.Wingmen.Single();
+        session.Pause!.TryToggle(0);
+        CheckChart(ctx, session, "the captain's pause", captain, wingman);
+        session.Pause.ForceResume();
+        wingman.DebugForceCrash();
+        session.Pause.TryToggle(0);
+        CheckChart(ctx, session, "with the wingman down, the captain's pause", captain);
     }
 
     // wingmen-market decisions 21 and 22 on the one wingman, each order given the way the captain's input gives it.
