@@ -474,7 +474,7 @@ def nacelle(side, n):
     beam(m, (x0, y0, z - 5.0), (x - side * 3.0, y, z - 4.0), FS, 0.8)
     beam(m, (x0, y0, z + 5.0), (x - side * 3.0, y, z + 4.0), FS, 0.8)
     yu = y0 + 34.0   # the upper strut meets the envelope above the waist
-    beam(m, (side * RX * k * 0.985 * math.sqrt(1.0 - (yu / (RY * k)) ** 2), yu, z), (x - side * 1.0, y + 4.0, z), FS, 0.6)
+    beam(m, (side * RX * k * 0.985 * math.sqrt(1.0 - (yu / (RY * k)) ** 2), yu, z), (x - side * 1.0, y + 3.0, z), FS, 0.6)   # ends inside the cowl, which is 4 m in radius here
     lattice(m, [(x0, y0, z - 5.0), (x0, y0, z + 5.0)], [(x - side * 3.0, y, z - 4.0), (x - side * 3.0, y, z + 4.0)], FG, 6, t=0.2, lace=0.2)
     return m
 

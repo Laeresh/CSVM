@@ -69,6 +69,9 @@ public sealed partial class GeneratedModels : Node
 
     private static readonly Dictionary<string, Dictionary<string, List<Part>>?> Files = new(StringComparer.Ordinal);
 
+    // A model file's meshless nodes (its marks) and where each stands, filled by Read.
+    private static readonly Dictionary<string, Dictionary<string, Vector3>> Marks = new(StringComparer.Ordinal);
+
     // The original's standard stage pair and the mineshack's death burst (docs/formats/destructibles.md).
     private static readonly ModelEffects Building = new("sputter_black_smoke_obj", "sputter_fire_smoke_obj",
         new[] { "large_fireball", "great_balls_of_fire", "large_black_smokeball" });
@@ -531,6 +534,9 @@ public sealed partial class GeneratedModels : Node
     /// <summary>The file nodes of <paramref name="model"/> that move on a running train, in file order. A car has its trucks
     /// (<c>truck0</c>). The locomotive adds its drivers (<c>axle0</c>) and each side's rods and crosshead (<c>rods0</c>, <c>main0</c>,
     /// <c>head0</c>). Each stands in the built model as a node of its name at its parts' middle, drawn about it.</summary>
+    // Hides the hull meshes of a model built outside Wire (AddNamed's), as Wire does for its own.
+    internal static void HideHullsOf(Node3D root) => HideHulls(root);
+
     internal static IEnumerable<string> MovingOf(string model) => Read(model)?.Keys.Where(IsMoving) ?? Enumerable.Empty<string>();
 
     private static bool IsMoving(string node) => node.TrimEnd("0123456789".ToCharArray()) is "truck" or "axle" or "rods" or "main" or "head"
@@ -617,8 +623,11 @@ public sealed partial class GeneratedModels : Node
         {
             parts = new Dictionary<string, List<Part>>(StringComparer.Ordinal);
             var meshes = state.GetMeshes();
+            var marks = Marks[model] = new Dictionary<string, Vector3>(StringComparer.Ordinal);
             foreach (var node in state.GetNodes())
             {
+                if (node.Mesh < 0)
+                    marks[node.OriginalName] = node.Position;
                 if (node.Mesh < 0 || node.Mesh >= meshes.Count || meshes[node.Mesh].Mesh is not { } importer)
                     continue;
                 var list = new List<Part>();
@@ -1069,6 +1078,40 @@ public sealed partial class GeneratedModels : Node
                 Stems.UnionWith(GeneratedEffects.Stems);
             }
             return root.Index;
+        }
+
+        /// <summary>Appends <paramref name="model"/> as a root named <paramref name="name"/>, its children the file's
+        /// nodes under their own names, so a record can name them. A drawn part's hull is its solid child:
+        /// <c>col_&lt;part&gt;</c>, a <c>col_&lt;part&gt;0..n</c> run, or <paramref name="hullOf"/>'s. The other
+        /// <c>collision</c> hulls stand on the root, and each mark is an empty node. A part <paramref name="shown"/>
+        /// refuses is built switched off; one it answers null for is not built.</summary>
+        public int? AddNamed(string model, string name, Func<string, bool?> shown, Func<string, string?> hullOf)
+        {
+            if (Read(model) is not { } parts)
+                return null;
+            var children = new List<int?>();
+            var taken = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string part in parts.Keys.Where(k => !k.StartsWith("col", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal))
+            {
+                if (shown(part) is not { } on || Node(part, model, parts, part, false, false) is not { } drawn)
+                    continue;
+                _gamez.Nodes[drawn].Active = on;
+                foreach (string hull in new[] { "col_" + part, hullOf(part) }.OfType<string>())
+                {
+                    if (taken.Add(hull) && Node("pm_collision", model, parts, hull, false, true) is { } solid)
+                        _gamez.Nodes[drawn].Children.Add(solid);
+                }
+                children.Add(drawn);
+            }
+            foreach (string hull in parts.Keys.Where(k => k.StartsWith("collision", StringComparison.Ordinal) && !taken.Contains(k)))
+                children.Add(Node("pm_collision", model, parts, hull, false, true));
+            foreach (var (mark, at) in Marks[FileOf(model)])
+            {
+                int node = Group(mark, true);
+                _gamez.Nodes[node].Local = new Transform3D(Basis.Identity, at);
+                children.Add(node);
+            }
+            return Group(name, true, children.ToArray());
         }
 
         private int Group(string name, bool active, params int?[] children)

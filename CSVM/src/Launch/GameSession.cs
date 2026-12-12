@@ -2842,6 +2842,9 @@ public partial class GameSession : Node3D
         // --zeppelins, before --generators below so a zeppelin generator's min_altitude gate reads
         // the flown host's live Y from the first step.
         bool iaZeppelinRun = iaRt?.IsZeppelinRun ?? false;
+        // Our own cargo hull is no chapter node: it is built here, before the zeppelin runtime resolves its hosts.
+        if (_career?.Hulls.Any(h => h.Def.Node == Session.Career.CargoHull.Node) == true && state.WorldRuntime is { } hullWorld && _worldRoot != null)
+            Session.Career.CargoHull.Build(hullWorld.WorldRoot ?? _worldRoot, hullWorld);
         _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs, _career?.Hulls);
 
         // Instant Action's own zeppelin switch (the director's phase, between the --zeppelins and

@@ -95,7 +95,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the hull in game
 
-7. ☐ The hull flies as a zeppelin from its own record
+7. ☑ The hull flies as a zeppelin from its own record
 8. ☐ 8 engine pools and the engine kill
 9. ☐ Five gas bags, the burning envelope and the fall
 10. ☐ Light turrets
@@ -304,24 +304,23 @@ hook distance.
 
 # Wave C, the hull in the game
 
-## C7 ☐ The hull flies as a zeppelin from its own record
+## C7 ☑ The hull flies as a zeppelin from its own record
 
-**Goal.** The hull spawns from a zeppelin record of its own, flies a route, collides and can be
-targeted.
+**Landed.** `CargoHull.Record` makes the hull's record from the borrowed hull's (route, pose, motion, team),
+naming the model's own nodes: gas bags `envelope0` to `envelope4` (120 hit points, three must survive) and the
+eight engines with 30 hit points each through the new `ZeppelinDef.EngineHp`. `CargoHull.Build` copies the model
+into the world before `BuildZeppelins`, through `GeneratedModels.Builder.AddNamed`, which keeps every file node
+under its own name with its collision hull beneath it. A generated world's cargo raid flies it; chapter worlds
+follow in C11. Engine pools came with this item, because a hull with no pooled engine strikes its colours on
+its first step.
 
-**Evidence (confidence: traced).** Model packs cannot add nodes or pools to an original hull
-(`docs/formats/model-packs.md:73`, `:256-267`); generated models are the only authored glbs whose
-named nodes become gameplay (`CSVM/src/Mech3/GeneratedModels.cs:611-616`). Zeppelin records are
-read in `CSVM/src/Mech3/Zeppelins.cs`.
+**Verified.** Suites `career-cargo-raid` (a fourth flight, which photographs the hull) and
+`career-raid-engines` (8 of 8 engines pooled, engine goal briefed).
 
-**Approach.** `<TODO: read how a generated plains stage rebuilds cargozep2 with pooled engines, and
-how ZeppelinRuntime binds a record to a model, before choosing where the authored hull's record
-lives>`.
-
-**Model recommendation.** High; it joins two model systems.
-
-**Verify.** A targeted run of a generated world's cargo raid shows the hull on its route. `<TODO:
-the suite name>`.
+Left for later items: the hull draws its full mesh at every distance (`mid` and `far` are not built), it is
+lit flat and unpainted until D13, it shows the cross tail and the side crane until E14, boarding docks at the
+hull itself until E14 gives it a `hookpoint`, and nothing falls or burns until C9 (no generic fall exists in
+`ZeppelinRuntime`; an original hull's fall is its own authored definition).
 
 ## C8 ☐ 8 engine pools and the engine kill
 

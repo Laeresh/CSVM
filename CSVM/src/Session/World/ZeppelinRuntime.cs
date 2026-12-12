@@ -1046,7 +1046,7 @@ public sealed partial class ZeppelinRuntime : Node
         int pooled = 0;
         foreach (var engine in def.Engines)
         {
-            var inst = ExistingPool(runtime, zep.Host, engine);
+            var inst = ZonePool(runtime, zep.Host, engine, def.EngineHp, null);
             zep.EngineZones[engine] = inst;
             if (inst != null)
             {

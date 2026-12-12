@@ -432,6 +432,9 @@ public sealed class CareerDirector
                 enemy = Zeppelins.Load(missionZrdr(world, target.Mission)).FirstOrDefault(d => d.Node.Equals(target.Node, StringComparison.OrdinalIgnoreCase)) is { } record
                     ? record with { Targets = new[] { "player" } }
                     : null;
+                // A generated world's cargo raid flies our own hull on the borrowed record's route (PLAN-cargo-hull C7).
+                if (enemy != null && contract.Job == JobType.CargoRaid && grid != null)
+                    enemy = CargoHull.Record(enemy);
                 Log.Info("core", $"career: the {CareerBriefing.Title(contract.Job).ToLowerInvariant()}'s {target.Node} from {target.Mission} at ({target.Position.X:0},{target.Position.Y:0},{target.Position.Z:0}) on net {target.Net}{(enemy == null ? ", but its record cannot be read: nothing to bring down" : "")}");
             }
         }

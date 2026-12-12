@@ -1430,7 +1430,8 @@ internal static class CareerSuites
         + "with no burnt or broken part shown and M05's hanging pods hidden, its escort down strikes it (none of its engines carries a "
         + "pool, so it has no engine share, and it is marked 'Cargo Zeppelin' with no action and briefed on its escort "
         + "alone while C3's still names its engines) and the captain boards on its crane through the same film. "
-        + "Both transports are photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
+        + "A fourth flies a generated world's raid, whose transport is the career's own cargo_hull, built with every engine and gas "
+        + "bag its record names and each engine pooled. Each transport is photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
         + "camera1 on its own script under the transport, the captain's hook out on the crane and retracted after, and the marker "
         + "reads the campaign's own 'Cargo Crane' / 'Dock' (#432). C3's raid launches from the gang's zeppelin and C2's flies far from it")]
     internal static void CareerCargoRaid(TestContext ctx)
@@ -1441,6 +1442,8 @@ internal static class CareerSuites
         FlySortie(ctx, RaidSeed, DestroyTheTransport);
         ctx.RequireData(ctx.ChapterGamez(RaidWorld), $"{RaidWorld}'s world");
         FlySortie(ctx, RaidSeed, PhotographTransport, OnWorld(RaidWorld, JobType.CargoRaid, RaidSeed), RaidWorld);
+        var generated = LowHullSorties[^1];
+        FlySortie(ctx, generated.Seed, OurHullFlies, Flying(generated), generated.Chapter);
     }
 
     [Suite("career-raid-engines",
@@ -5786,6 +5789,21 @@ internal static class CareerSuites
         {
             ctx.Note($"the client shot: no image, the process draws nothing");
         }
+    }
+
+    // A generated world's raid flies the career's own hull, built under its record's name with every named zone and
+    // engine found on it. It is photographed for the user.
+    private static void OurHullFlies(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var host = session.WorldRuntime?.FindNodes(CargoHull.Node).FirstOrDefault();
+        ctx.Check(career.EnemyHull?.Node == CargoHull.Node && host != null,
+            $"a generated world's cargo raid flies the career's own hull (record {career.EnemyHull?.Node ?? "none"}, built {host != null})");
+        if (host == null || career.EnemyHull is not { } def)
+            return;
+        var missing = def.Engines.Concat(def.Gasbags.Select(g => g.Node)).Where(n => session.WorldRuntime!.FindNodes(n, host).Count == 0).ToList();
+        ctx.Check(missing.Count == 0, $"every engine and gas bag the record names is a node of the hull (missing: {string.Join(", ", missing)})");
+        ctx.Check(session.ZeppelinHulls?.PooledEngines(def.Node) == def.Engines.Count, $"each of its {def.Engines.Count} engines carries a pool");
+        PhotographClient(ctx, session, career, host.GlobalPosition, "career-cargo-raid/cargo-hull");
     }
 
     // The client's train stands on the player's team at the start of its run, the gang's rounds refused on every car.
