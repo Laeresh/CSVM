@@ -1961,6 +1961,7 @@ internal static class NetCombatSuites
                 ExitSession = exitSession ?? (() => { }),
                 VersusLobbyLanding = lobbyLanding,
                 RestartSession = () => { },
+                CareerOrders = spec.World.Career ? CareerSuites.PlainChart : null,
                 NetSeats = isHost ? roster : null,
                 NetTransport = transport,
                 NetHost = isHost && transport != null,

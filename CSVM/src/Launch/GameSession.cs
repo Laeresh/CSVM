@@ -1501,6 +1501,11 @@ public partial class GameSession : Node3D
         _legends?.Step(_rigs.Count > 0 ? _rigs[0].Controller : null, _campaign?.Roster.GetValueOrDefault(CampaignDirector.WingmanName),
             seat => seat >= 0 && seat < _seatRigs.Count ? _seatRigs[seat].Controller : null);
 
+    // Every plane that can fly beside a career's player: each human seat's, and the AI wingmen's or the Legends mission's.
+    private IEnumerable<FlightController?> CareerWingmen() =>
+        (_career?.GangFlight.Wingmen ?? new List<FlightController>()).Append(_campaign?.Roster.GetValueOrDefault(CampaignDirector.WingmanName))
+            .Concat(_seatRigs.Select(r => r.Controller));
+
     // A launch with no menu has nothing to take over on black, so the fade lifts under the pause
     // board. Its Restart rebuilds the sortie and its Exit leaves, as after a crash.
     private void OfferRestartAfterFlyOut()
@@ -2630,6 +2635,7 @@ public partial class GameSession : Node3D
             InstantAction = _iaDirector?.Runtime,
             Teamed = VersusDirector.SeatTeams(_spec.Kind, _wire.Seats) != null,
             World = state.WorldRuntime,
+            Wingmen = _career != null || _legends != null ? CareerWingmen : null,
         }, RestartOffered ? Rerun : null);
         BuildCockpitPasses();
         FollowSpyglassSun();
