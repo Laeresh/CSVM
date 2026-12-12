@@ -96,7 +96,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, the hull in game
 
 7. ☑ The hull flies as a zeppelin from its own record
-8. ☐ 8 engine pools and the engine kill
+8. ◐ 8 engine pools and the engine kill
 9. ☐ Five gas bags, the burning envelope and the fall
 10. ☐ Light turrets
 11. ☐ Cargo raids fly the hull, and C2 and C5 regain the engine goal
@@ -322,22 +322,20 @@ lit flat and unpainted until D13, it shows the cross tail and the side crane unt
 hull itself until E14 gives it a `hookpoint`, and nothing falls or burns until C9 (no generic fall exists in
 `ZeppelinRuntime`; an original hull's fall is its own authored definition).
 
-## C8 ☐ 8 engine pools and the engine kill
+## C8 ◐ 8 engine pools and the engine kill
 
-**Goal.** Each engine takes damage and dies with the kill sequence of decision 9, and the hull
-strikes its colours by the existing rule.
+**Landed, the look is the user's to judge.** Each engine is a group (`leng1`) holding its nacelle (`body`),
+propeller, wreck and hub mark. `CargoHull.Build` registers its pool on a code-built definition
+(`GeneratedModels.PartDefinition`): the original's stage smoke and fire as it weakens, and at its death the
+nacelle and propeller hidden, the wreck shown, a small fireball and black smoke at the hub. A running engine
+hides its blades and draws a blur disc on the hub, from a shader, since the hull's atlases carry no alpha. The
+hull strikes its colours by the existing rule.
 
-**Evidence (confidence: traced).** Engine pools come only from destructible defs
-(`CSVM/src/Session/World/ZeppelinRuntime.cs:1044-1061`); `PooledEngines` is at `:207` and
-`ZeppelinEnginesDisabled` at `:126-131`, `:1127-1131`. No engine has a destroy animation today.
+**Verified.** Suite `career-cargo-raid`: an engine shot dead shows its wreck in place of its nacelle and
+propeller, photographed beside its running neighbours. `career-raid-engines` pools 8 of 8.
 
-**Approach.** Give each nacelle a destructible def, and on its death stop the propeller, swap to
-the wreck nacelle and start its `smoke0`. A running engine hides `<name>_prop` and draws a blended blur disc on `<name>_hub` (7.4 radius), as a plane's propeller does (`PlaneBuilder.IsPropBlurTexture`); the disc is drawn by a shader, since the hull's atlases carry no alpha. A stopped or dead engine shows the blades.
-
-**Model recommendation.** Medium.
-
-**Verify.** Suite `career-raid-engines` (`CSVM/src/Testing/CareerSuites.cs:1446-1464`) and
-`CareerCargoRaidTests`.
+Open: whether the death's smoke trails behind the moving hull has not been watched, and the blur disc's
+strength is a tune.
 
 ## C9 ☐ Five gas bags, the burning envelope and the fall
 

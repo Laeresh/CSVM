@@ -531,12 +531,53 @@ public sealed partial class GeneratedModels : Node
         return Box(file.Where(kv => kv.Key == "near0" || IsMoving(kv.Key)).SelectMany(kv => kv.Value));
     }
 
-    /// <summary>The file nodes of <paramref name="model"/> that move on a running train, in file order. A car has its trucks
-    /// (<c>truck0</c>). The locomotive adds its drivers (<c>axle0</c>) and each side's rods and crosshead (<c>rods0</c>, <c>main0</c>,
-    /// <c>head0</c>). Each stands in the built model as a node of its name at its parts' middle, drawn about it.</summary>
+    /// <summary>A destructible part's definition, built in code. It plays the original's stage smoke and fire as it
+    /// weakens. Its death hides the nodes <paramref name="off"/>, shows <paramref name="on"/> and bursts with smoke at
+    /// <paramref name="at"/>. Every node is a child of the pool's own node.</summary>
+    internal static AnimDefinition PartDefinition(string name, float health, Vector3 at, IReadOnlyList<string> off, IReadOnlyList<string> on)
+    {
+        var mid = new Dictionary<string, object?> { ["x"] = at.X, ["y"] = at.Y, ["z"] = at.Z };
+        string anchor = off[0];
+        var damage = new List<object?>
+        {
+            Event("If", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = 0f } }),
+            Event("Elseif", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = health * 0.3f } }),
+            Call(Prop.Fire, anchor, mid),
+            Event("Elseif", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = health * 0.6f } }),
+            Call(Prop.Smoke, anchor, mid),
+            Event("Else", new()),
+            Event("Endif", new()),
+        };
+        var death = off.Select(n => (object?)Active(n, false)).Concat(on.Select(n => (object?)Active(n, true))).ToList();
+        for (int i = 0; i < Prop.Death.Count; i++)
+            death.Add(Call(Prop.Death[i], on[0], mid, i == 0 ? 0f : 0.1f));
+        death.Add(Call(Prop.Smoke, on[0], mid, 0.2f));
+        var def = new Dictionary<string, object?>
+        {
+            ["name"] = "pm_" + name,
+            ["anim_name"] = "pm_" + name,
+            ["activation"] = "WeaponHit",
+            ["health"] = health,
+            ["local_nodes_only"] = true,
+            ["reset_state"] = new Dictionary<string, object?>
+            {
+                ["events"] = off.Select(n => (object?)Active(n, true)).Concat(on.Select(n => (object?)Active(n, false))).ToList(),
+            },
+            ["sequences"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["name"] = "DAMAGE_SEQUENCE", ["seq_state"] = "Initial", ["events"] = damage },
+            },
+            ["unknown_seq"] = new Dictionary<string, object?> { ["name"] = "destroy_" + name, ["seq_state"] = "Initial", ["events"] = death },
+        };
+        return AnimDefinition.Parse(new AnimData(def), "generated:" + name);
+    }
+
     // Hides the hull meshes of a model built outside Wire (AddNamed's), as Wire does for its own.
     internal static void HideHullsOf(Node3D root) => HideHulls(root);
 
+    /// <summary>The file nodes of <paramref name="model"/> that move on a running train, in file order. A car has its trucks
+    /// (<c>truck0</c>). The locomotive adds its drivers (<c>axle0</c>) and each side's rods and crosshead (<c>rods0</c>, <c>main0</c>,
+    /// <c>head0</c>). Each stands in the built model as a node of its name at its parts' middle, drawn about it.</summary>
     internal static IEnumerable<string> MovingOf(string model) => Read(model)?.Keys.Where(IsMoving) ?? Enumerable.Empty<string>();
 
     private static bool IsMoving(string node) => node.TrimEnd("0123456789".ToCharArray()) is "truck" or "axle" or "rods" or "main" or "head"
@@ -1084,32 +1125,48 @@ public sealed partial class GeneratedModels : Node
         /// nodes under their own names, so a record can name them. A drawn part's hull is its solid child:
         /// <c>col_&lt;part&gt;</c>, a <c>col_&lt;part&gt;0..n</c> run, or <paramref name="hullOf"/>'s. The other
         /// <c>collision</c> hulls stand on the root, and each mark is an empty node. A part <paramref name="shown"/>
-        /// refuses is built switched off; one it answers null for is not built.</summary>
-        public int? AddNamed(string model, string name, Func<string, bool?> shown, Func<string, string?> hullOf)
+        /// refuses is built switched off; one it answers null for is not built. A node <paramref name="parentOf"/>
+        /// names a parent for hangs under that part, whose own mesh then draws on a child named <c>body</c>.</summary>
+        public int? AddNamed(string model, string name, Func<string, bool?> shown, Func<string, string?> hullOf, Func<string, string?> parentOf)
         {
             if (Read(model) is not { } parts)
                 return null;
             var children = new List<int?>();
             var taken = new HashSet<string>(StringComparer.Ordinal);
+            var byName = new Dictionary<string, int>(StringComparer.Ordinal);
+            var parents = parts.Keys.Concat(Marks[FileOf(model)].Keys).Select(parentOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
+
+            void Place(string node, int index)
+            {
+                if (parentOf(node) is { } parent && byName.TryGetValue(parent, out int under))
+                    _gamez.Nodes[under].Children.Add(index);
+                else
+                    children.Add(index);
+            }
+
             foreach (string part in parts.Keys.Where(k => !k.StartsWith("col", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal))
             {
-                if (shown(part) is not { } on || Node(part, model, parts, part, false, false) is not { } drawn)
+                if (shown(part) is not { } on || Node(parents.Contains(part) ? "body" : part, model, parts, part, false, false) is not { } drawn)
                     continue;
-                _gamez.Nodes[drawn].Active = on;
                 foreach (string hull in new[] { "col_" + part, hullOf(part) }.OfType<string>())
                 {
                     if (taken.Add(hull) && Node("pm_collision", model, parts, hull, false, true) is { } solid)
                         _gamez.Nodes[drawn].Children.Add(solid);
                 }
-                children.Add(drawn);
+                int top = parents.Contains(part) ? Group(part, true, drawn) : drawn;
+                _gamez.Nodes[top].Active = on;
+                byName[part] = top;
             }
+            // Parents sort before their own nodes (leng1 before leng1_prop), so each is built by the time it is asked for.
+            foreach (var (part, index) in byName.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                Place(part, index);
             foreach (string hull in parts.Keys.Where(k => k.StartsWith("collision", StringComparison.Ordinal) && !taken.Contains(k)))
                 children.Add(Node("pm_collision", model, parts, hull, false, true));
             foreach (var (mark, at) in Marks[FileOf(model)])
             {
                 int node = Group(mark, true);
                 _gamez.Nodes[node].Local = new Transform3D(Basis.Identity, at);
-                children.Add(node);
+                Place(mark, node);
             }
             return Group(name, true, children.ToArray());
         }

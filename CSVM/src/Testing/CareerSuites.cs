@@ -1431,7 +1431,7 @@ internal static class CareerSuites
         + "pool, so it has no engine share, and it is marked 'Cargo Zeppelin' with no action and briefed on its escort "
         + "alone while C3's still names its engines) and the captain boards on its crane through the same film. "
         + "A fourth flies a generated world's raid, whose transport is the career's own cargo_hull, built with every engine and gas "
-        + "bag its record names and each engine pooled. Each transport is photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
+        + "bag its record names and each engine pooled; one engine shot dead gives way to its wreck. Each transport is photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
         + "camera1 on its own script under the transport, the captain's hook out on the crane and retracted after, and the marker "
         + "reads the campaign's own 'Cargo Crane' / 'Dock' (#432). C3's raid launches from the gang's zeppelin and C2's flies far from it")]
     internal static void CareerCargoRaid(TestContext ctx)
@@ -5804,6 +5804,24 @@ internal static class CareerSuites
         ctx.Check(missing.Count == 0, $"every engine and gas bag the record names is a node of the hull (missing: {string.Join(", ", missing)})");
         ctx.Check(session.ZeppelinHulls?.PooledEngines(def.Node) == def.Engines.Count, $"each of its {def.Engines.Count} engines carries a pool");
         PhotographClient(ctx, session, career, host.GlobalPosition, "career-cargo-raid/cargo-hull");
+
+        // An engine shot dead: its nacelle and propeller give way to its wreck, and the hull counts one engine fewer.
+        const string Engine = "reng2";
+        bool Drawn(string node) => session.WorldRuntime!.FindNodes(node, host).FirstOrDefault() is { } n && n.IsVisibleInTree();
+        bool ran = Drawn("body") && Drawn(Engine + "_prop") && !Drawn(Engine + "_wreck");
+        session.WorldRuntime!.DamageAt(session.WorldRuntime.FindNodes(Engine, host)[0], 1000f, captain.PlayerIndex);
+        FlyLive(session, 0.5f);
+        var nacelle = session.WorldRuntime.FindNodes(Engine, host)[0];
+        bool body = nacelle.FindChild("body", recursive: false, owned: false) is Node3D b && b.Visible;
+        ctx.Check(ran && !body && !Drawn(Engine + "_prop") && Drawn(Engine + "_wreck"),
+            $"{Engine} runs with its nacelle and propeller drawn ({ran}); dead, its wreck replaces them (body {body}, propeller {Drawn(Engine + "_prop")}, wreck {Drawn(Engine + "_wreck")})");
+        var eye = Transform3D.Identity.Translated(nacelle.ToGlobal(new Vector3(140f, -10f, 110f))).LookingAt(host.ToGlobal(new Vector3(60f, -26f, 5f)), Vector3.Up);
+        if (Photograph(ctx, session, eye, 40f) is { } shot)
+        {
+            string png = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid/cargo-hull", "engine-dead.png");
+            shot.SavePng(png);
+            ctx.Note($"{Engine} dead beside its running neighbours: {png}");
+        }
     }
 
     // The client's train stands on the player's team at the start of its run, the gang's rounds refused on every car.

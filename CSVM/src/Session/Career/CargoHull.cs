@@ -18,9 +18,13 @@ internal static class CargoHull
     private const float BagHp = 120f;
     private const float EngineHp = 30f;
 
+    // cargo_hull.py's propeller(): the blades reach 7.4 m from the hub.
+    private const float BladeRadius = 7.4f;
+
     private static readonly string[] Engines = { "leng1", "leng2", "leng3", "leng4", "reng1", "reng2", "reng3", "reng4" };
 
     private static SupplyDump.Kit? _kit;
+    private static ShaderMaterial? _disc;
 
     /// <summary><paramref name="borrowed"/>'s route, pose, motion and team on our hull: five gas bags of which three
     /// must survive, eight pooled engines, no broadside.</summary>
@@ -53,8 +57,52 @@ internal static class CargoHull
         GeneratedModels.HideHullsOf(hull);
         parent.AddChild(hull);
         world.IndexNames(hull);
+        foreach (string engine in Engines)
+        {
+            if (hull.FindChild(engine, recursive: false, owned: false) is not Node3D nacelle)
+                continue;
+            var hub = (nacelle.FindChild(engine + "_hub", recursive: false, owned: false) as Node3D)?.Position ?? Vector3.Zero;
+            world.Destructibles.Register(
+                GeneratedModels.PartDefinition(engine, EngineHp, hub, new[] { "body", engine + "_prop" }, new[] { engine + "_wreck" }), nacelle, EngineHp);
+            if (nacelle.FindChild(engine + "_prop", recursive: false, owned: false) is Node3D prop)
+                Spin(prop, hub);
+        }
+
         Log.Info("core", $"career: cargo hull built of {hull.GetChildCount()} named part(s)");
         return hull;
+    }
+
+    // A running engine shows a blur disc on its hub in place of its blades, as a plane's propeller does. The disc
+    // hangs under the propeller's node, so the engine's death hides it with the blades.
+    private static void Spin(Node3D prop, Vector3 hub)
+    {
+        foreach (var blades in prop.GetChildren().OfType<MeshInstance3D>())
+            blades.Visible = false;
+        _disc ??= new ShaderMaterial
+        {
+            Shader = new Shader
+            {
+                Code = """
+                    shader_type spatial;
+                    render_mode blend_mix, cull_disabled, unshaded, depth_draw_never, shadows_disabled;
+                    void fragment() {
+                        vec2 p = UV * 2.0 - 1.0;
+                        float r = length(p);
+                        float streak = 0.5 + 0.5 * sin(atan(p.y, p.x) * 3.0 + TIME * 37.0);
+                        ALBEDO = vec3(0.06);
+                        ALPHA = smoothstep(1.0, 0.93, r) * smoothstep(0.1, 0.17, r) * (0.16 + 0.1 * streak);
+                    }
+                    """,
+            },
+        };
+        prop.AddChild(new MeshInstance3D
+        {
+            Name = "blur",
+            Mesh = new QuadMesh { Size = new Vector2(BladeRadius * 2f, BladeRadius * 2f) },
+            MaterialOverride = _disc,
+            Position = hub,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
     }
 
     // What the hull draws: false builds a part switched off for a later swap, null leaves it out.
@@ -71,11 +119,15 @@ internal static class CargoHull
     private static string? HullOf(string part) =>
         part.StartsWith("envelope", StringComparison.Ordinal) ? "collision" + part["envelope".Length..] : null;
 
+    // An engine's propeller, wreck and hub mark hang under its nacelle, whose pool's death swaps them.
+    private static string? ParentOf(string node) =>
+        node.Length > 5 && node[5] == '_' && Engines.Contains(node[..5]) ? node[..5] : null;
+
     private static SupplyDump.Kit? Own()
     {
         var gamez = new GameZ();
         var builder = new GeneratedModels.Builder(gamez);
-        if (builder.AddNamed(Node, Node, Shown, HullOf) is not { } root)
+        if (builder.AddNamed(Node, Node, Shown, HullOf, ParentOf) is not { } root)
             return null;
         var textures = new TextureArchive(TextureSet.Empty);
         int loaded = GeneratedModels.AddTextures(textures, builder.Stems);
