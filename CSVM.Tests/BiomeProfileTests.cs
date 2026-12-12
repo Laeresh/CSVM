@@ -115,6 +115,22 @@ public class BiomeProfileTests
         BiomeProfile.Parse(Json(biome switch { "appalachia" => "valley_floors rivers rails", "plains" => "rails section_lines", _ => string.Empty }));
     }
 
+    /// <summary>An unknown search for a camp's ground, a missing one and one the profile's worlds can never hold are refused. The
+    /// message names the profile, the key and what is missing. Open ground is taken in every biome.</summary>
+    [Theory]
+    [InlineData("plains", "camps.camp_search", "cut_overs", "closed forest")]
+    [InlineData("plains", "camps.hideout_search", "valley_floors", "parallel ridges")]
+    [InlineData("appalachia", "camps.camp_search", "valley_floors", "cut_overs, open_ground")]
+    [InlineData("appalachia", "camps.hideout_search", "", "valley_floors, open_ground")]
+    public void ACampSearchAWorldCannotHoldIsRefused(string biome, string key, string search, string says)
+    {
+        var p = BiomeProfile.Named(biome)!;
+        string Json(string s) => (p with { Camps = key.EndsWith("camp_search", StringComparison.Ordinal) ? p.Camps with { CampSearch = s } : p.Camps with { HideoutSearch = s } }).ToJson();
+        string refused = Assert.Throws<JsonException>(() => BiomeProfile.Parse(Json(search))).Message;
+        Assert.All(new[] { biome, key, says }, part => Assert.Contains(part, refused));
+        BiomeProfile.Parse(Json(GeneratedCamps.OpenGround));
+    }
+
     /// <summary>A ground naming a cover adds a cards-only pick on the texture its quads carry, with its height and keep.
     /// It comes ahead of the chapter's own picks. The desert names none, and a cover that is not a cover kind is refused.</summary>
     [Fact]
