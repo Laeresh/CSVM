@@ -41,6 +41,11 @@ public sealed partial class ZeppelinRuntime : Node
     // How far ahead of and behind its node a sinking hull's keel is probed.
     private const float SinkReach = 300f;
 
+    // A grounded wreck's skid (m/s2), and how fast it turns (rad/s) and drops (m/s) onto the slope.
+    private const float SettleBrake = 6f;
+    private const float SettleTurn = 0.06f;
+    private const float SettleSpeed = 10f;
+
     private readonly List<LiveZeppelin> _live = new();
 
     // The world's own name-to-node lookup, the general table the original resolves a record's
@@ -744,15 +749,29 @@ public sealed partial class ZeppelinRuntime : Node
                 var at = zep.Motion.Position + (((bow * speed) + (Vector3.Down * MathF.Min(SinkSpeed, SinkAccel * zep.SinkTime))) * dt);
                 if (GroundUnder is { } ground)
                 {
-                    // The keel at the bow, the middle and the stern: the first to meet the ground stops the wreck there.
-                    float sunk = new[] { -SinkReach, 0f, SinkReach }.Max(along =>
-                        ground(at + (bow * along)) - (at.Y + (MathF.Sin(pitch) * along) - keel));
-                    if (sunk >= 0f)
+                    // The ground under the keel at the stern, the middle and the bow.
+                    float stern = ground(at - (bow * SinkReach)), middle = ground(at), nose = ground(at + (bow * SinkReach));
+                    if (!zep.Grounded)
                     {
-                        at.Y += sunk;
-                        speed = 0f;
-                        zep.Rested = true;
-                        Log.Info("flight", $"zep: '{zep.Def.Node}' comes to rest at ({at.X:0},{at.Y:0},{at.Z:0}) after {zep.SinkTime:0.0} s");
+                        float sunk = MathF.Max(middle - at.Y, MathF.Max(stern - (at.Y - (MathF.Sin(pitch) * SinkReach)), nose - (at.Y + (MathF.Sin(pitch) * SinkReach)))) + keel;
+                        zep.Grounded = sunk >= 0f;
+                        at.Y += MathF.Max(0f, sunk);
+                    }
+                    else
+                    {
+                        // Its first end down, the wreck skids to a stop and settles until both ends lie on the slope.
+                        // A rise between them holds its middle up instead.
+                        float slope = MathF.Atan2(nose - stern, 2f * SinkReach);
+                        float lies = MathF.Max((nose + stern) * 0.5f, middle) + keel;
+                        speed = Mathf.MoveToward(zep.Motion.Speed, 0f, SettleBrake * dt);
+                        pitch = Mathf.MoveToward(zep.Motion.PitchRad, slope, SettleTurn * dt);
+                        at = zep.Motion.Position + (bow * speed * dt);
+                        at.Y = Mathf.MoveToward(zep.Motion.Position.Y, lies, SettleSpeed * dt);
+                        if (speed == 0f && Mathf.IsEqualApprox(pitch, slope) && Mathf.IsEqualApprox(at.Y, lies))
+                        {
+                            zep.Rested = true;
+                            Log.Info("flight", $"zep: '{zep.Def.Node}' lies at ({at.X:0},{at.Y:0},{at.Z:0}), pitch {Mathf.RadToDeg(pitch):0.0}, after {zep.SinkTime:0.0} s");
+                        }
                     }
                 }
                 else if (zep.SinkTime >= SinkSeconds)
@@ -1284,7 +1303,9 @@ public sealed partial class ZeppelinRuntime : Node
         // Seconds a killed hull whose record sinks it has been sinking.
         public float SinkTime { get; set; }
 
-        // The sinking hull's keel has met the ground, and it lies there.
+        // The sinking hull's keel has met the ground at one point, and then it lies along the ground.
+        public bool Grounded { get; set; }
+
         public bool Rested { get; set; }
 
         public ZeppelinDamage? Damage { get; set; }

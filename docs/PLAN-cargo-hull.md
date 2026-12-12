@@ -344,13 +344,14 @@ strength is a tune.
 fireballs at three points of the section. The record sets `ZeppelinDef.Sinks`: a killed hull noses down to 12
 degrees, slows and sinks at up to 22 m/s until its keel meets the ground, water or a building, and lies there.
 `CareerDirector` gives the runtime its ground probe (`ZeppelinRuntime.GroundUnder`, `KeelClearance.Under`); the keel
-is probed at the bow, the middle and the stern.
+is probed at the bow, the middle and the stern. The first point down grounds it; it then skids to a stop and
+pivots until both ends lie on the slope, or its middle on a rise between them.
 
 **Verified.** Suite `career-cargo-raid`: one bag dead leaves its frame showing and the hull alive, the death
 routes its fireballs, and three bags down kill the hull, which loses height, comes to rest and stays shown. Pictures of the burnt section
 and the sinking hull are taken; the suite's still camera draws no effects, so the fire is unwatched.
 
-Open: the wreck keeps its nose-down pitch where it lies and is not levelled to the slope. The canvas fades
+Open: the wreck does not roll, so on a slope across its beam one flank hangs. The canvas fades
 evenly instead of burning from a front. `debris*` is not thrown.
 
 ## C10 ◐ Light turrets

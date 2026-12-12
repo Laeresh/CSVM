@@ -5881,15 +5881,21 @@ internal static class CareerSuites
         Shot(Wide(), "hull-sinking");
 
         // It sinks until its keel meets the ground, and lies there.
-        for (int i = 0; i < 90 && host.GlobalPosition.Y < height; i++)
+        for (int i = 0; i < 90; i++)
         {
-            height = host.GlobalPosition.Y;
+            var before = host.GlobalTransform;
             FlyLive(session, 1f);
+            if (host.GlobalTransform.IsEqualApprox(before))
+                break;
         }
 
         var lies = host.GlobalPosition;
         FlyLive(session, 1f);
-        ctx.Check(host.GlobalPosition.IsEqualApprox(lies) && host.IsVisibleInTree(), $"the wreck comes to rest and stays shown at {lies.Y:0} m");
+        // Both ends of its keel (cargo_hull.py's hold floor, 84 m under the node) lie near the ground.
+        float Off(float along) => host.ToGlobal(new Vector3(0f, -84f, along)).Y - session.ZeppelinHulls.GroundUnder!(host.ToGlobal(new Vector3(0f, 0f, along)));
+        float atBow = Off(-300f), atStern = Off(300f), amid = Off(0f);
+        ctx.Check(host.GlobalPosition.IsEqualApprox(lies) && host.IsVisibleInTree() && MathF.Min(amid, MathF.Max(MathF.Abs(atBow), MathF.Abs(atStern))) < 3f,
+            $"the wreck comes to rest and stays shown at {lies.Y:0} m, its keel {atBow:0.0} m off the ground at the bow, {amid:0.0} m amidships and {atStern:0.0} m at the stern");
         Shot(Transform3D.Identity.Translated(lies + new Vector3(420f, 160f, -420f)).LookingAt(lies, Vector3.Up), "hull-wreck");
 
         // One hull per livery layout, in a faction's colours, photographed for the user.
