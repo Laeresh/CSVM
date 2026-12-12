@@ -3417,6 +3417,93 @@ public class OriginalLogbookTests
         }
     }
 
+    // A career host that closes its network sends its guest to the games list once, whatever page the guest is on. The box
+    // saying why stands across frames, so the mouse can press it, and the main menu stays up afterwards.
+    [Theory]
+    [InlineData("page")]
+    [InlineData("log")]
+    [InlineData("sortie")]
+    [InlineData("debrief")]
+    public void ACareerHostClosingItsNetwork_LandsTheGuestOnTheGamesListOnce(string on)
+    {
+        var shell = Checked(out var career);
+        var guestShell = Shell(out var followed, out _);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        guestShell.StandInNetDoor(guest);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                guestShell.StepNet(0.0);
+            }
+        }
+
+        try
+        {
+            var contract = career.Current!.Jobs.ActiveContract!;
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            guest.OpenJoin();
+            Run(40);
+            Assert.True(guestShell.Logbook!.OpenGuest());
+            if (on != "sortie")
+            {
+                shell.Logbook.OpenTab(1);
+            }
+
+            Run(10);
+            if (on == "log")
+            {
+                Press(guestShell, CareerGuestPage.LogKey);
+            }
+            else if (on == "debrief")
+            {
+                var result = new SortieResult { PrimaryMet = true };
+                var outcome = career.CompleteSortie(contract, result)!;
+                Assert.True(shell.Logbook.ShowDebrief(new CareerDebriefReturn(contract, new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 300f, result), outcome)));
+            }
+
+            Run(10);
+            Assert.True(guestShell.Logbook.FollowsHost);
+            Assert.Equal(on == "debrief", guestShell.Logbook.Sortie.HeardDebrief != null);
+            Assert.Equal(on == "sortie", guestShell.Logbook.Sortie.HostDraft != null);
+
+            host.Close();
+            for (int i = 0; i < 40 && guest.Stage != NetDoorStage.Failed; i++)
+            {
+                guestShell.StepNet(0.0);
+            }
+
+            Assert.Equal(NetDoorStage.Failed, guest.Stage);
+            guestShell.StepNet(0.0);
+            Assert.Equal(OriginalScreen.Connection, guestShell.Screen);
+            var box = guestShell.Dialog;
+            Assert.Equal(guest.Fault, box?.Message);
+            guestShell.StepNet(0.0);
+            Assert.Same(box, guestShell.Dialog);
+            Assert.False(guestShell.Logbook.FollowsHost);
+            Assert.False(followed.Following);
+            Assert.Null(guestShell.Logbook.Sortie.HostDraft);
+
+            Press(guestShell, OriginalShell.DialogOkKey);
+            guestShell.Open(OriginalScreen.TopLevel);
+            guestShell.StepNet(0.0);
+            Assert.Equal(OriginalScreen.TopLevel, guestShell.Screen);
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
     [Fact]
     public void TheFlightCheck_IsTheRosterClipboard_FourSeatsWithTheCaptainsPilotCellClosed()
     {

@@ -216,6 +216,17 @@ internal sealed class CareerSortieHost
                 ? state.Spoils.Salvage.Select(i => (CareerSalvageContent.Name(_career, i), CareerSalvageContent.SellText(state, i))).ToList() : null,
         };
 
+    /// <summary>Drops what this co-op guest shows of its host, the draft and the debrief, once its link has ended.</summary>
+    internal void DropGuest()
+    {
+        if (HostDraft != null)
+        {
+            DropDraft();
+        }
+
+        HeardDebrief = null;
+    }
+
     /// <summary>On a co-op guest back from a flight: takes the host's debrief of the round its flow shows, once. True when
     /// one arrived that this guest has not opened.</summary>
     internal bool HearDebrief(NetPlayFeature door)
@@ -395,7 +406,7 @@ internal sealed class CareerSortieHost
         {
             if (HostDraft != null)
             {
-                (_briefed, _sortie, _ammo, HostDraft, _heard) = (_sortie, null, null, null, null);
+                DropDraft();
                 _career.Close();
             }
 
@@ -687,4 +698,7 @@ internal sealed class CareerSortieHost
         unseated == 0 || _career.Current is not { } state ? null
         : CareerSorties.GuestSpares(state, CareerSorties.SortieOf(order with { Spares = Array.Empty<SeatOrder>() }, state),
             Enumerable.Repeat(Session.Campaign.CoopPlanePool.Unpicked, unseated).ToList(), _career.Stock, out _);
+
+    // The host's briefing left: its draft goes, and stays only as the chart a debrief draws.
+    private void DropDraft() => (_briefed, _sortie, _ammo, HostDraft, _heard) = (_sortie, null, null, null, null);
 }
