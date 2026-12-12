@@ -35,7 +35,7 @@ public static class HudLayoutSetting
     /// <summary>The lookup over <see cref="Words"/>. No config key is read and no flag beats it.</summary>
     public static readonly WordSetting Lookup = new("hud.layout", Words);
 
-    private static readonly string[] LabelWords = { "Original", "Sides", "Custom" };
+    private static IReadOnlyList<string> LabelWords => Lines.Texts("settings.original", "settings.sides", "settings.custom");
 
     /// <summary>The layout the running process places its outside views' instruments by, Original
     /// until a launch, an apply or the editor stores another.</summary>
@@ -57,7 +57,7 @@ public static class HudLayoutSetting
     public static string WordOf(HudLayoutKind kind) => Words[(int)kind];
 
     /// <summary>The message-stack line a saved edit posts, e.g. <c>HUD Layout: Custom</c>.</summary>
-    public static string Line(HudLayoutKind kind) => "HUD Layout: " + LabelWords[(int)kind];
+    public static string Line(HudLayoutKind kind) => Lines.Format("settings.hud_layout_line", LabelWords[(int)kind]);
 
     /// <summary>The word the sources resolve to: <paramref name="savedWord"/>, then
     /// <see cref="Default"/>.</summary>

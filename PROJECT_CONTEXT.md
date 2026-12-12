@@ -91,6 +91,8 @@ previews, debug dumps, golden-test captures, etc., always write them into
 - **UI text is labels, figures, and refusals.** A refusal stands only where the player would otherwise try
   and fail. No sentence explains a feature, a rule, a side effect or what is missing; the
   [`stop-describing-ui`](.claude/skills/stop-describing-ui/SKILL.md) skill applies this rule to a screen.
+- **A player-facing line of the remake's own lives in `CSVM/data/text/<language>/<area>.json`**, read
+  through `Lines`, never as a literal in C#. `en` holds every key; a line added there gets its `de` and `ja` too.
 - **Log through `Log`, never `GD.Print`, `GD.PushWarning` or `GD.PushError`.** Only `Log` reaches
   the file sink and the `--log=` filter, so a line printed or pushed past it is invisible to every
   scripted run and suite. Report a failure with `Log.Warn` or `Log.Error`.

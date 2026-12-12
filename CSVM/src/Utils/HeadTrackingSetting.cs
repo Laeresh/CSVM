@@ -34,7 +34,7 @@ public static class HeadTrackingSetting
     public static readonly IReadOnlyList<string> Words = new[] { Off, On };
 
     /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Off", "On" };
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.off", "settings.on");
 
     /// <summary>The setting's registry entry, beaten by <c>--head-tracking=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
@@ -49,8 +49,8 @@ public static class HeadTrackingSetting
     {
         SavedField = "headTracking",
         LogName = "head_tracking",
-        Labels = HeadTrackingSetting.Labels,
-        Detail = static _ => "Aim your head in the cockpit with opentrack.",
+        LabelSource = static () => HeadTrackingSetting.Labels,
+        Detail = static _ => Lines.Text("settings.head_tracking_detail"),
         Shown = static _ => Word,
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default, null),
         Take = static resolved =>

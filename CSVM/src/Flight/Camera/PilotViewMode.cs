@@ -96,9 +96,9 @@ public static class PilotView
     /// </summary>
     public static string Label(PilotViewMode mode) => mode switch
     {
-        PilotViewMode.Cockpit => "Cockpit",
-        PilotViewMode.Nose => "First Person",
-        _ => "Exterior",
+        PilotViewMode.Cockpit => Lines.Text("options.view_cockpit"),
+        PilotViewMode.Nose => Lines.Text("options.view_nose"),
+        _ => Lines.Text("options.view_exterior"),
     };
 
     /// <summary>The mode's name for a log line and for <c>--view=</c>, lower case, so the

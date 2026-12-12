@@ -39,7 +39,7 @@ public static class GroundCoverSetting
     public static readonly IReadOnlyList<string> Words = new[] { Off, Shells, Cards };
 
     /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Off", "Shells", "Cards" };
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.off", "settings.shells", "settings.cards");
 
     /// <summary>The setting's registry entry, beaten by <c>--ground-cover=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
@@ -63,11 +63,11 @@ public static class GroundCoverSetting
     {
         SavedField = "groundCover",
         LogName = "ground_cover",
-        Labels = GroundCoverSetting.Labels,
+        LabelSource = static () => GroundCoverSetting.Labels,
         EnhancedOnly = true,
         Detail = static enhanced => enhanced
-            ? "Rich vegetation only: grass and crops near you, drawn as Cards or Shells. Applies at once."
-            : "Enhanced Graphics only: the original world draws no grass.",
+            ? Lines.Text("settings.ground_cover_detail")
+            : Lines.Text("settings.ground_cover_original"),
         Shown = static _ => Word,
         // ⚠ Ask the renderer only off --det: a unit test reads FallbackFor, having no renderer.
         Fallback = static context =>

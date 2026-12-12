@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -79,20 +80,20 @@ public sealed class OriginalAudioPage : IOriginalOptionsPage
     // word, so a row reads a never-set field as the shipped default rather than as a first word.
     private static readonly AudioOption[] Options =
     {
-        new(MasterKey, MenuMixLevel.Master, "Master", "AP_T_MusicTitle", null, "AP_T_MusicDesc",
-            "Set the overall volume of all sounds.", 266f, 278f,
+        new(MasterKey, MenuMixLevel.Master, "options.audio_master", "AP_T_MusicTitle", null, "AP_T_MusicDesc",
+            "options.audio_master_detail", 266f, 278f,
             c => c.AudioMaster ?? CSVM.Utils.AudioMix.DefaultMaster,
             (c, v) => c.AudioMaster = v),
-        new(MusicKey, MenuMixLevel.Music, "Music Volume", "AP_T_MVolTitle", "AP_S_MVOLUME", "AP_T_MVolDesc",
-            "Set the volume of the in-game music.", 324f, 332f,
+        new(MusicKey, MenuMixLevel.Music, "options.audio_music", "AP_T_MVolTitle", "AP_S_MVOLUME", "AP_T_MVolDesc",
+            "options.audio_music_detail", 324f, 332f,
             c => c.AudioMusic ?? CSVM.Utils.AudioMix.DefaultMusic,
             (c, v) => c.AudioMusic = v),
-        new(EffectsKey, MenuMixLevel.Effects, "Effects Volume", "AP_T_EVolTitle", "AP_S_EVOLUME", "AP_T_EVolDesc",
-            "Set the volume of the sound effects.", 381f, 387f,
+        new(EffectsKey, MenuMixLevel.Effects, "options.audio_effects", "AP_T_EVolTitle", "AP_S_EVOLUME", "AP_T_EVolDesc",
+            "options.audio_effects_detail", 381f, 387f,
             c => c.AudioEffects ?? CSVM.Utils.AudioMix.DefaultEffects,
             (c, v) => c.AudioEffects = v),
-        new(VoiceKey, MenuMixLevel.Voice, "Voice Volume", "AP_T_VVolTitle", "AP_S_VVOLUME", "AP_T_VVolDesc",
-            "Set the volume of the voices.", 434f, 442f,
+        new(VoiceKey, MenuMixLevel.Voice, "options.audio_voice", "AP_T_VVolTitle", "AP_S_VVOLUME", "AP_T_VVolDesc",
+            "options.audio_voice_detail", 434f, 442f,
             c => c.AudioVoice ?? CSVM.Utils.AudioMix.DefaultVoice,
             (c, v) => c.AudioVoice = v),
     };
@@ -102,12 +103,12 @@ public sealed class OriginalAudioPage : IOriginalOptionsPage
     // never set, so flipping the mode flips an untouched Hit Confirm with it.
     private static readonly AudioSwitch[] Switches =
     {
-        new(SoundModeKey, "Enhanced Sound",
-            "Remix the engine and hit sounds so the throttle and every hit read clearly.",
+        new(SoundModeKey, "options.enhanced_sound",
+            "options.enhanced_sound_detail",
             c => c.SoundEnhancedOn,
             (c, on) => c.SoundMode = on ? CSVM.Utils.SoundModeSetting.Enhanced : CSVM.Utils.SoundModeSetting.Original),
-        new(HitConfirmKey, "Hit Confirm",
-            "Sound a hit when your guns strike an enemy aircraft.",
+        new(HitConfirmKey, "options.hit_confirm",
+            "options.hit_confirm_detail",
             c => c.HitConfirmOn,
             (c, on) => c.HitConfirm = on),
     };
@@ -224,7 +225,7 @@ public sealed class OriginalAudioPage : IOriginalOptionsPage
             for (int i = 0; i < Switches.Length; i++)
             {
                 var toggle = Switches[i];
-                rows.Add(_host.PlaqueRow(toggle.Key, $"{toggle.Title} {(toggle.Read(_choices) ? "ON" : "OFF")}", Options.Length + i, true, 0));
+                rows.Add(_host.PlaqueRow(toggle.Key, $"{toggle.Title} {Lines.Text(toggle.Read(_choices) ? "options.switch_on" : "options.switch_off")}", Options.Length + i, true, 0));
             }
 
             _chrome.AddFallbackPlaques(rows, AcceptKey, CancelKey, Options.Length + Switches.Length);
@@ -442,15 +443,24 @@ public sealed class OriginalAudioPage : IOriginalOptionsPage
     // title and description fall back to, and how the store field is read and written follow. The
     // description is a fixed string, since no level says anything the thumb does not already show.
     private sealed record AudioOption(
-        string Key, MenuMixLevel Level, string Title, string TitleKey, string? ControlKey,
-        string DescriptionKey, string Description, float TitleY, float DescY,
-        Func<OptionsChoices, int> Read, Action<OptionsChoices, int> Write);
+        string Key, MenuMixLevel Level, string TitleLine, string TitleKey, string? ControlKey,
+        string DescriptionKey, string DescriptionLine, float TitleY, float DescY,
+        Func<OptionsChoices, int> Read, Action<OptionsChoices, int> Write)
+    {
+        public string Title => Lines.Text(TitleLine);
+
+        public string Description => Lines.Text(DescriptionLine);
+    }
 
     // One switch: its key, title and description, and how the staged switch is read and written.
     private sealed record AudioSwitch(
-        string Key, string Title, string Description,
+        string Key, string TitleLine, string DescriptionLine,
         Func<OptionsChoices, bool> Read, Action<OptionsChoices, bool> Write)
     {
+        public string Title => Lines.Text(TitleLine);
+
+        public string Description => Lines.Text(DescriptionLine);
+
         public void Flip(OptionsChoices choices) => Write(choices, !Read(choices));
     }
 

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CSVM.Utils;
 
 /// <summary>
@@ -21,7 +23,7 @@ public static class ViewDistance
     public static readonly string[] Words = { "normal", "far", "veryfar", "unlimited" };
 
     /// <summary>What a screen shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly string[] Labels = { "Normal", "Far", "Very Far", "Unlimited" };
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.normal", "settings.far", "settings.very_far", "settings.unlimited");
 
     /// <summary>The setting's registry entry, beaten by <c>--view-distance=</c>. Its row stops at
     /// either end.</summary>
@@ -29,11 +31,11 @@ public static class ViewDistance
     {
         SavedField = "viewDistance",
         LogName = "view_distance",
-        Labels = ViewDistance.Labels,
+        LabelSource = static () => ViewDistance.Labels,
         EnhancedOnly = true,
         Detail = static enhanced => enhanced
-            ? "How far scenery, smoke and fire draw before they fade; the haze stays. Applies at once."
-            : "Enhanced Graphics only: choose Enhanced above to set how far scenery, smoke and fire draw.",
+            ? Lines.Text("settings.view_distance_detail")
+            : Lines.Text("settings.view_distance_original"),
         Shown = static _ => Default,
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default),
         Take = static resolved =>

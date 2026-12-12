@@ -81,9 +81,9 @@ public static class Difficulty
     /// <summary>The campaign selector's own label for a tier, for a log line or a menu row.</summary>
     public static string Label(int difficulty) => Clamp(difficulty) switch
     {
-        Normal => "Normal",
-        Hard => "Hard",
-        _ => "Hardest",
+        Normal => Lines.Text("options.difficulty_normal"),
+        Hard => Lines.Text("options.difficulty_hard"),
+        _ => Lines.Text("options.difficulty_hardest"),
     };
 
     /// <summary>The tier's word as the options file and the <c>--difficulty=</c> flag spell it

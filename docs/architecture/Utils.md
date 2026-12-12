@@ -54,6 +54,14 @@ spaces. The kinsoku rules hold a closing mark or small kana off the start of a l
 bracket off its end. `ComposedBoardView` (newspapers, briefings, map objectives) and `SubtitleLine`
 wrap greedily over these pieces.
 
+## src/Utils/Lines.cs
+The remake's own player-facing lines: `Lines.Text("lobby.team_first")` reads `team_first` from
+`CSVM/data/text/<language>/lobby.json`, `Lines.Format` fills its `{0}` slots, and `Lines.Texts` reads
+a list. The launch binds the language from the install's string table
+([`src/Mech3/UiStrings.cs`](Mech3.md)), the system's language only while there are no game files. A
+line the language lacks reads in English, so a new language is a new folder and one arm in `Use` and
+`OfResource`. The original's own rows come from `UiStrings` and `Messages` instead.
+
 ## src/Utils/Log.cs
 The diagnostic log: `Log.Info("world", $"…")` and its `Warn` / `Error` / `Debug` siblings over a
 fixed category vocabulary and four levels, with two sinks that have different jobs. The console is

@@ -31,7 +31,7 @@ public static class ShadowDistanceSetting
     public static readonly IReadOnlyList<string> Words = new[] { Normal, Far, Extreme };
 
     /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Normal", "Far", "Extreme" };
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.normal", "settings.far", "settings.extreme");
 
     /// <summary>The setting's registry entry, beaten by <c>--shadow-distance=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
@@ -61,11 +61,11 @@ public static class ShadowDistanceSetting
     {
         SavedField = "shadowDistance",
         LogName = "shadow_distance",
-        Labels = ShadowDistanceSetting.Labels,
+        LabelSource = static () => ShadowDistanceSetting.Labels,
         EnhancedOnly = true,
         Detail = static enhanced => enhanced
-            ? "How far the sun casts shadows, so a far zeppelin shades the ground. Farther costs frame rate. Applies at once."
-            : "Enhanced Graphics only. The original world casts no sun shadows.",
+            ? Lines.Text("settings.shadow_distance_detail")
+            : Lines.Text("settings.sun_shadow_original"),
         Shown = static _ => Word,
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default),
         Take = static resolved =>

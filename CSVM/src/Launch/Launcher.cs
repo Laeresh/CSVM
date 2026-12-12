@@ -1987,6 +1987,11 @@ public partial class Launcher : Node3D
             _paths.Data.Planes?.ApplyShippedPolygonPatches("planes");
         }
 
+        // With no game files only the source screen shows, in the player's own language. A scripted
+        // run reads English there on every machine.
+        Lines.Use(_paths.Game != null || _spec.Host.SyntheticData ? Lines.OfResource(UiStrings.TryLoad(_paths.DataRoot)?.Language ?? 0)
+            : _spec.Det || _spec.IsScripted ? Lines.English : OS.GetLocaleLanguage());
+        Log.Info("ui", $"lines: language={Lines.Language}");
         BindModPlanes();
     }
 

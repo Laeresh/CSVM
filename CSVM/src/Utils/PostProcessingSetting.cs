@@ -31,7 +31,7 @@ public static class PostProcessingSetting
     public static readonly IReadOnlyList<string> Words = new[] { Off, On };
 
     /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Off", "On" };
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.off", "settings.on");
 
     /// <summary>The setting's registry entry, beaten by <c>--post-processing=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
@@ -51,11 +51,11 @@ public static class PostProcessingSetting
     {
         SavedField = "postProcessing",
         LogName = "post_processing",
-        Labels = PostProcessingSetting.Labels,
+        LabelSource = static () => PostProcessingSetting.Labels,
         EnhancedOnly = true,
         Detail = static enhanced => enhanced
-            ? "Raise the contrast and colour of the lit world. Applies at once."
-            : "Enhanced Graphics only: the original world is not graded.",
+            ? Lines.Text("settings.post_processing_detail")
+            : Lines.Text("settings.post_processing_original"),
         Shown = static _ => Word,
         Fallback = static context => FallbackFor(context.Det),
         Take = static resolved =>

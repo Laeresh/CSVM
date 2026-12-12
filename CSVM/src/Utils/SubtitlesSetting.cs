@@ -28,7 +28,7 @@ public static class SubtitlesSetting
     /// <summary>The lookup over <see cref="Words"/>. No config key is read and no flag beats it.</summary>
     public static readonly WordSetting Lookup = new("hud.subtitles", Words);
 
-    private static readonly string[] LabelWords = { "Off", "Low", "High" };
+    private static IReadOnlyList<string> LabelWords => Lines.Texts("settings.off", "settings.low", "settings.high");
 
     /// <summary>The word the running process shows subtitles by, <see cref="Default"/> until a launch
     /// or an apply stores another.</summary>

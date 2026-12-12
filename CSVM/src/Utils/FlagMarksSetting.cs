@@ -28,7 +28,7 @@ public static class FlagMarksSetting
     public static readonly IReadOnlyList<string> Words = new[] { Off, On };
 
     /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Off", "On" };
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.off", "settings.on");
 
     /// <summary>The setting's registry entry, beaten by <c>--flag-marks=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
@@ -43,8 +43,8 @@ public static class FlagMarksSetting
     {
         SavedField = "flagMarks",
         LogName = "flag_marks",
-        Labels = FlagMarksSetting.Labels,
-        Detail = static _ => "In Capture the Flag, mark the enemy flag, your own flag while it is away, and your base while you carry a flag.",
+        LabelSource = static () => FlagMarksSetting.Labels,
+        Detail = static _ => Lines.Text("settings.flag_marks_detail"),
         Shown = static _ => Word,
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default, null),
         Take = static resolved =>

@@ -34,7 +34,7 @@ public static class HudModeSetting
     /// <summary>The lookup over <see cref="Words"/>. No config key is read and no flag beats it.</summary>
     public static readonly WordSetting Lookup = new("hud.mode", Words);
 
-    private static readonly string[] LabelWords = { "Full", "Minimal", "None" };
+    private static IReadOnlyList<string> LabelWords => Lines.Texts("settings.full", "settings.minimal", "settings.none");
 
     /// <summary>The mode the running process draws its outside views in, Full until a launch, an
     /// apply or the cycle key stores another.</summary>
@@ -59,7 +59,7 @@ public static class HudModeSetting
     public static bool Textless(HudMode mode, bool cockpitView) => mode == HudMode.None && !cockpitView;
 
     /// <summary>The message-stack line one press of the cycle key posts, e.g. <c>HUD: Minimal</c>.</summary>
-    public static string Line(HudMode mode) => "HUD: " + LabelWords[(int)mode];
+    public static string Line(HudMode mode) => Lines.Format("settings.hud_mode_line", LabelWords[(int)mode]);
 
     /// <summary>The word the sources resolve to: <paramref name="savedWord"/>, then
     /// <see cref="Default"/>.</summary>

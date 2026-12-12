@@ -44,7 +44,7 @@ public static class VegetationQualitySetting
     public static readonly IReadOnlyList<string> Words = new[] { Original, Rich };
 
     /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Original", "Rich" };
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.original", "settings.rich");
 
     /// <summary>The setting's registry entry, beaten by <c>--vegetation-quality=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
@@ -88,11 +88,11 @@ public static class VegetationQualitySetting
     {
         SavedField = "vegetationQuality",
         LogName = "vegetation_quality",
-        Labels = VegetationQualitySetting.Labels,
+        LabelSource = static () => VegetationQualitySetting.Labels,
         EnhancedOnly = true,
         Detail = static enhanced => enhanced
-            ? "Original draws the original's trees and bushes; Rich adds detail to them. Applies at once."
-            : "Enhanced Graphics only: the original world's vegetation is always as authored.",
+            ? Lines.Text("settings.vegetation_detail")
+            : Lines.Text("settings.vegetation_original"),
         Shown = static _ => Word,
         // ⚠ Ask the renderer only off --det: a unit test reads FallbackFor, having no renderer.
         Fallback = static context =>

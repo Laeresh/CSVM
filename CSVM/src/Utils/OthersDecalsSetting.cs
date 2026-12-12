@@ -28,7 +28,7 @@ public static class OthersDecalsSetting
     public static readonly IReadOnlyList<string> Words = new[] { Show, Hide };
 
     /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Off", "On" };
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.off", "settings.on");
 
     /// <summary>The setting's registry entry, beaten by <c>--others-decals=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
@@ -43,8 +43,8 @@ public static class OthersDecalsSetting
     {
         SavedField = "othersDecals",
         LogName = "others_decals",
-        Labels = OthersDecalsSetting.Labels,
-        Detail = static _ => "Show other players' planes with stock decals.",
+        LabelSource = static () => OthersDecalsSetting.Labels,
+        Detail = static _ => Lines.Text("settings.others_decals_detail"),
         Shown = static _ => Word,
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default, null),
         Take = static resolved =>
