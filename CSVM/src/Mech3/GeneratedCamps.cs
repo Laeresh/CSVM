@@ -6,7 +6,7 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// Lumber camps below the forest's cut-overs and pirate hideouts with a dirt landing strip (PLAN-appalachia-biome F16).
+/// Lumber camps and pirate hideouts with a dirt landing strip (PLAN-appalachia-biome F16).
 /// The <see cref="GeneratedWorld.Grid"/> lays them before the farms, on a seeded stream of their own. Each stands on ground
 /// levelled to a plane. Its dirt is drawn as farm plots in the farms' yard and lane grounds. Counts and sizes come from
 /// <see cref="BiomeProfile.CampTune"/>.
@@ -16,6 +16,9 @@ public static class GeneratedCamps
 {
     /// <summary>The kinds a <see cref="Camp"/> is.</summary>
     public const string Lumber = "lumber_camp", Hideout = "hideout";
+
+    /// <summary>The search both kinds may use: the base pads' walk over the map for dry, level ground of their own.</summary>
+    public const string OpenGround = "open_ground";
 
     // The hideout's plane shelter, before which a strip's parking point lies.
     private const string Shelter = "plane_shelter";
@@ -65,9 +68,31 @@ public static class GeneratedCamps
     // A hideout site's score added on a valley with a coal town, a lumber camp or the rail, so a quiet valley comes first.
     private const float BusyValley = 10000f;
 
-    /// <summary>Lays the lumber camps below <paramref name="g"/>'s cut-overs, each with its track, then the hideouts on its
-    /// valley floors, levelling their ground. Appends their models to <paramref name="objects"/>. Draws on its own seeded
-    /// stream.</summary>
+    // The hash layers of the open ground walks' orders, and metres either side of a site its slope is read at.
+    private const int CampLayer = 350, HideoutLayer = 351;
+    private const float SlopeReach = 128f;
+
+    /// <summary>Where lumber camps may look for ground, by the name <c>camps.camp_search</c> gives it. Each has what a profile
+    /// needs for its worlds to hold any, as a test and in words.</summary>
+    internal static IReadOnlyDictionary<string, (Func<BiomeProfile, bool> Held, string Needs)> CampSearches { get; } =
+        new Dictionary<string, (Func<BiomeProfile, bool>, string)>(StringComparer.Ordinal)
+        {
+            // ForestCover plans its cut-overs by a siding or a creek alone.
+            ["cut_overs"] = (p => p.Forest.SeedShare > 0 && p.Forest.CutsMax > 0 && (GeneratedFarms.Lines["rivers"].Held(p) || GeneratedFarms.Lines["rails"].Held(p)),
+                "a closed forest with cut-overs, and a river or a rail they lie by"),
+            [OpenGround] = (_ => true, string.Empty),
+        };
+
+    /// <inheritdoc cref="CampSearches"/>
+    internal static IReadOnlyDictionary<string, (Func<BiomeProfile, bool> Held, string Needs)> HideoutSearches { get; } =
+        new Dictionary<string, (Func<BiomeProfile, bool>, string)>(StringComparer.Ordinal)
+        {
+            ["valley_floors"] = (GeneratedFarms.Lines["valley_floors"].Held, GeneratedFarms.Lines["valley_floors"].Needs),
+            [OpenGround] = (_ => true, string.Empty),
+        };
+
+    /// <summary>Lays the lumber camps, then the hideouts, on the ground <paramref name="g"/>'s profile has each look for, levelling
+    /// it. Appends their models to <paramref name="objects"/>. Draws on its own seeded stream.</summary>
     internal static List<Camp> Lay(GeneratedWorld.Grid g, List<GeneratedWorld.PlacedObject> objects)
     {
         var t = g.Profile.Camps;
@@ -75,7 +100,9 @@ public static class GeneratedCamps
         var camps = new List<Camp>();
         int lumber = rng.Next(t.CampsMin, Math.Max(t.CampsMin, t.CampsMax) + 1);
         // The largest cut-overs first: each holds one camp, and a camp that will not fit leaves its turn to the next.
-        foreach (var cut in (g.CutOvers ?? Array.Empty<ForestCover.CutOver>()).OrderByDescending(c => c.Radii.X * c.Radii.Y).ToList())
+        var cuts = t.CampSearch == OpenGround ? Enumerable.Repeat((ForestCover.CutOver?)null, lumber)
+            : (g.CutOvers ?? Array.Empty<ForestCover.CutOver>()).OrderByDescending(c => c.Radii.X * c.Radii.Y).Select(c => (ForestCover.CutOver?)c).ToList();
+        foreach (var cut in cuts)
         {
             if (camps.Count >= lumber)
                 break;
@@ -83,13 +110,12 @@ public static class GeneratedCamps
                 camps.Add(camp);
         }
         int hideouts = rng.Next(t.HideoutsMin, Math.Max(t.HideoutsMin, t.HideoutsMax) + 1), laid = 0;
-        foreach (var (floor, k) in HideoutSites(g, rng, camps))
+        foreach (var (at, along) in t.HideoutSearch == OpenGround ? OpenSites(g, camps) : HideoutSites(g, rng, camps))
         {
             if (laid >= hideouts)
                 break;
-            var at = new Vector2(floor[k].X, floor[k].Z);
             if (!camps.Any(c => c.Strip != null && c.Origin.DistanceTo(at) < t.HideoutSpacing)
-                && LayHideout(g, floor, k, GeneratedKits.Pick(GeneratedKits.Hideouts, t.HideoutKits, rng), camps) is { } camp)
+                && LayHideout(g, at, along, GeneratedKits.Pick(GeneratedKits.Hideouts, t.HideoutKits, rng), camps) is { } camp)
             {
                 camps.Add(camp);
                 laid++;
@@ -217,46 +243,64 @@ public static class GeneratedCamps
 
     private static float Reach(string model) => GeneratedModels.FootingOf(model)!.CampReach;
 
-    // The floor points a hideout's strip may centre on, nearest a valley's quiet end first. A quiet end lies well inside
-    // the map, where the valley stops below a ridge's nose. Each point is far from the towns, the rail and the lumber
-    // camps. A valley that holds none of them comes before one that does.
-    private static IEnumerable<(IReadOnlyList<Vector3> Floor, int K)> HideoutSites(GeneratedWorld.Grid g, Random rng, List<Camp> lumber)
+    // Whether a point lies within `keep` of a town, the rail or a lumber camp.
+    private static bool Busy(GeneratedWorld.Grid g, List<Camp> lumber, Vector2 p, float keep) => g.Taken.Places.Any(k => k.IsTown && k.Distance(p) < keep)
+        || lumber.Any(c => c.Origin.DistanceTo(p) < keep) || (g.Lines?.Rail?.Within(p.X, p.Y, keep) ?? false);
+
+    // The way the ground falls at a point, zero where it lies level.
+    private static Vector2 Fall(GeneratedWorld.Grid g, Vector2 p) => new Vector2(g.HeightAt(p.X - SlopeReach, p.Y) - g.HeightAt(p.X + SlopeReach, p.Y),
+        g.HeightAt(p.X, p.Y - SlopeReach) - g.HeightAt(p.X, p.Y + SlopeReach)).Normalized();
+
+    // The points of the map a hideout's strip may centre on, in a seeded order, far from the towns, the rail and the lumber
+    // camps. The strip runs along the contour, as a valley's floor does, so the buildings stand uphill, else across or aslant.
+    private static IEnumerable<(Vector2 At, Vector2 Along)> OpenSites(GeneratedWorld.Grid g, List<Camp> lumber) =>
+        g.SeededSites(0f, HideoutLayer).Where(p => !Busy(g, lumber, p, g.Profile.Camps.HideoutKeep)).SelectMany(p =>
+        {
+            var along = Fall(g, p) is var f && f != Vector2.Zero ? f.Orthogonal() : Vector2.Right;
+            return new[] { 0f, 0.5f, 0.25f, -0.25f }.Select(turn => (p, along.Rotated(turn * MathF.PI)));
+        });
+
+    // The floor points a hideout's strip may centre on and the floor's way there, nearest a valley's quiet end first. A quiet
+    // end lies well inside the map, where the valley stops below a ridge's nose. Each point is far from the towns, the rail
+    // and the lumber camps. A valley that holds none of them comes before one that does.
+    private static IEnumerable<(Vector2 At, Vector2 Along)> HideoutSites(GeneratedWorld.Grid g, Random rng, List<Camp> lumber)
     {
         var t = g.Profile.Camps;
         float inner = g.HalfExtent - g.BorderMetres - EdgeKeep;
         bool Inside(Vector3 p) => MathF.Abs(p.X - g.Centre.X) < inner && MathF.Abs(p.Z - g.Centre.Y) < inner;
-        bool Busy(Vector2 p, float keep) => g.Taken.Places.Any(k => k.IsTown && k.Distance(p) < keep) || lumber.Any(c => c.Origin.DistanceTo(p) < keep)
-            || (g.Lines?.Rail?.Within(p.X, p.Y, keep) ?? false);
-        var sites = new List<(IReadOnlyList<Vector3>, int, float)>();
+        var sites = new List<(Vector2, Vector2, float)>();
         foreach (var valley in g.ValleyLines)
         {
             var floor = valley.Floor;
             var ends = new[] { 0, floor.Count - 1 }.Where(e => Inside(floor[e])).ToArray();
-            float busy = Enumerable.Range(0, floor.Count / 4).Any(i => Busy(new Vector2(floor[4 * i].X, floor[4 * i].Z), 0.5f * t.HideoutKeep)) ? BusyValley : 0f;
+            float busy = Enumerable.Range(0, floor.Count / 4).Any(i => Busy(g, lumber, new Vector2(floor[4 * i].X, floor[4 * i].Z), 0.5f * t.HideoutKeep)) ? BusyValley : 0f;
             // Every other floor point: a strip moved 128 m along still overlaps the last try by most of its length.
             for (int k = 4; k + 4 < floor.Count; k += 2)
             {
                 var p = new Vector2(floor[k].X, floor[k].Z);
-                if (!Inside(floor[k]) || Busy(p, t.HideoutKeep))
+                if (!Inside(floor[k]) || Busy(g, lumber, p, t.HideoutKeep))
                     continue;
                 float quiet = ends.Length > 0 ? ends.Min(e => Math.Abs(k - e)) * Q : 8000f;
-                sites.Add((floor, k, busy + quiet + (600f * (float)rng.NextDouble())));
+                sites.Add((p, new Vector2(floor[k + 3].X - floor[k - 3].X, floor[k + 3].Z - floor[k - 3].Z).Normalized(), busy + quiet + (600f * (float)rng.NextDouble())));
             }
         }
         return sites.OrderBy(s => s.Item3).Select(s => (s.Item1, s.Item2));
     }
 
-    // A hideout on floor point k: the strip along the floor there or off it to either side. Its buildings stand beside it
-    // where the ground rises. Null where none fits; the heights are then as they were.
-    private static Camp? LayHideout(GeneratedWorld.Grid g, IReadOnlyList<Vector3> floor, int k, (string Model, Vector2 Offset)[] kit, List<Camp> camps)
+    // A hideout at a site: the strip along the way given there, or off it to either side. Its buildings stand beside it where
+    // the ground rises. Null where none fits; the heights are then as they were.
+    private static Camp? LayHideout(GeneratedWorld.Grid g, Vector2 site, Vector2 along, (string Model, Vector2 Offset)[] kit, List<Camp> camps)
     {
         var t = g.Profile.Camps;
-        var along = new Vector2(floor[k + 3].X - floor[k - 3].X, floor[k + 3].Z - floor[k - 3].Z).Normalized();
+        bool open = t.HideoutSearch == OpenGround;
         var normal = new Vector2(-along.Y, along.X);
         float half = 0.5f * t.StripLength, w = 0.5f * t.StripWidth;
         foreach (float off in new[] { 0f, 100f, -100f, 200f, -200f })
         {
-            var c = new Vector2(floor[k].X, floor[k].Z) + (normal * off);
+            var c = site + (normal * off);
+            // The strip's middle and ends refuse most tries, before its whole ground is read.
+            if (open && new[] { 0f, -half, half }.Select(u => c + (along * u)).Any(p => !Clear(g, p, camps) || !g.OpenAt(p.X, p.Y, TownKeep)))
+                continue;
             float up = g.HeightAt(c.X + (normal.X * 250f), c.Y + (normal.Y * 250f)) >= g.HeightAt(c.X - (normal.X * 250f), c.Y - (normal.Y * 250f)) ? 1f : -1f;
             var b = normal * up;
 
@@ -294,9 +338,10 @@ public static class GeneratedCamps
             // that is no town keeps out of the quiet ground, as a farm does.
             if (camps.SelectMany(k => k.Plots.Skip(1)).Any(track => Crosses(track, quiet)) || g.Taken.Places.Any(k => k.IsTown ? k.Distance(origin) < t.HideoutKeep
                     : GeneratedFarms.Overlap(quiet, Rect(Vector2.Zero, Vector2.Right, Vector2.Down, k.Bounds.Position.X, k.Bounds.End.X, k.Bounds.Position.Y, k.Bounds.End.Y, GeneratedFarms.Crop.Lane)))
-                || camps.Any(k => k.Strip == null && k.Origin.DistanceTo(origin) < t.HideoutKeep))
+                || camps.Any(k => (k.Strip == null && k.Origin.DistanceTo(origin) < t.HideoutKeep) || GeneratedFarms.Overlap(quiet, k.Plots[0]))
+                || (open && g.Objects.Any(o => quiet.Holds(o.Position.X, o.Position.Z))))
                 continue;
-            if (!Fits(g, zone, t.StripCut, camps) || !Fits(g, new Zone(c, along, b, new[] { (new Rect2(-half - t.StripOverrun, -w, 2f * (half + t.StripOverrun), 2f * w), 0f) }, 0f, 0f), float.MaxValue, camps))
+            if (!Fits(g, zone, t.StripCut, camps, open) || !Fits(g, new Zone(c, along, b, new[] { (new Rect2(-half - t.StripOverrun, -w, 2f * (half + t.StripOverrun), 2f * w), 0f) }, 0f, 0f), float.MaxValue, camps, open))
                 continue;
             var heights = g.SaveHeights();
             Level(g, zone);
@@ -316,15 +361,27 @@ public static class GeneratedCamps
         return null;
     }
 
-    // A lumber camp below a cut-over, on the nearest spot lower than its middle where the yard levels within the profile's
-    // cut and grade. A track must reach a valley floor or the rail from it. Its log side faces the cut.
-    private static Camp? LayCamp(GeneratedWorld.Grid g, ForestCover.CutOver cut, (string Model, Vector2 Offset)[] kit, List<Camp> camps)
+    // The points of the map a lumber camp may stand on, a track's reach from the other camps, in a seeded order. Those in that
+    // reach of the rail come first, facing it, and must have a track to it. The rest face downhill, as below a cut-over.
+    private static IEnumerable<(Vector2 At, Vector2 Front, bool Tracked)> OpenSpots(GeneratedWorld.Grid g, List<Camp> camps)
+    {
+        float reach = g.Profile.Camps.TrackReach;
+        return g.SeededSites(0f, CampLayer).Where(p => camps.All(c => c.Origin.DistanceTo(p) >= reach))
+            .Select(p => (At: p, Rail: g.Lines?.Rail?.Nearest(p.X, p.Y, reach)?.Point.At)).OrderBy(s => s.Rail == null).Select(s =>
+            {
+                var front = s.Rail is { } rail ? (rail - s.At).Normalized() : Fall(g, s.At);
+                return (s.At, front != Vector2.Zero ? front : Vector2.Down, s.Rail != null);
+            });
+    }
+
+    // Every spot of a lattice round a cut-over lower than its middle, nearest its edge first, facing away from it. Each must
+    // have a track, to a valley floor or the rail.
+    private static IEnumerable<(Vector2 At, Vector2 Front, bool Tracked)> SpotsBelow(GeneratedWorld.Grid g, ForestCover.CutOver cut)
     {
         var t = g.Profile.Camps;
         var c = cut.Centre;
         float top = g.HeightAt(c.X, c.Y), reach = Math.Max(cut.Radii.X, cut.Radii.Y) + FootWalk;
-        var box = BoxOf(kit);
-        // Every spot on a lattice round the cut, nearest its edge first; the cut's own middle stays forest-cleared ground.
+        // The cut's own middle stays forest-cleared ground.
         // A spot with no valley floor or rail in a track's reach is passed over before its ground is read.
         var floors = g.ValleyLines.SelectMany(v => v.Floor).Select(f => new Vector2(f.X, f.Z)).Where(f => f.DistanceTo(c) < reach + t.TrackReach).ToList();
         var spots = new List<(Vector2 At, float Order)>();
@@ -340,9 +397,17 @@ public static class GeneratedCamps
                 spots.Add((o, d));
             }
         }
-        foreach (var (o, _) in spots.OrderBy(s => s.Order))
+        return spots.OrderBy(s => s.Order).Select(s => (s.At, (s.At - c).Normalized(), true));
+    }
+
+    // A lumber camp on the first spot below a cut-over, or on open ground where there is none. Its yard levels within the
+    // profile's cut and grade, and its track, where it must have one, gets through. Its log side faces the cut.
+    private static Camp? LayCamp(GeneratedWorld.Grid g, ForestCover.CutOver? cut, (string Model, Vector2 Offset)[] kit, List<Camp> camps)
+    {
+        var t = g.Profile.Camps;
+        var box = BoxOf(kit);
+        foreach (var (o, down, tracked) in cut is { } below ? SpotsBelow(g, below) : OpenSpots(g, camps))
         {
-            var down = (o - c).Normalized();
             var x = Side(down);
             // The yard's plane: the ground's own fall down it, by least squares, held to the profile's grade.
             float su = 0f, sh = 0f, suu = 0f, suh = 0f;
@@ -357,19 +422,22 @@ public static class GeneratedCamps
                 }
             }
             float grade = Math.Clamp(((n * suh) - (su * sh)) / ((n * suu) - (su * su)), -t.CampGrade, t.CampGrade);
-            // The zone's frame runs away from the cut, so its plane tilts along that way.
+            // The zone's frame runs out of the camp's front, so its plane tilts along that way.
             var zone = new Zone(o, down, x, new[] { (new Rect2(box.Position.Y, box.Position.X, box.Size.Y, box.Size.X), YardGrow) }, (sh / n) - (grade * su / n), grade);
-            if (!Fits(g, zone, t.CampCut, camps))
+            if (!Fits(g, zone, t.CampCut, camps, cut == null))
                 continue;
             var plots = new List<GeneratedFarms.Plot> { Rect(o, x, down, box.Position.X, box.End.X, box.Position.Y, box.End.Y, GeneratedFarms.Crop.Dirt) };
             var keeps = new List<GeneratedFarms.Plot> { Rect(o, x, down, box.Position.X - KeepMargin, box.End.X + KeepMargin, box.Position.Y - KeepMargin, box.End.Y + KeepMargin, GeneratedFarms.Crop.Lane) };
             // A spot no track reaches is passed over. The track reads no heights, so the ground levels once it is found.
             // A camp also stands off a place's whole ground, not only its buildings, so it never reads as part of a town.
             var bare = new Camp(Lumber, o, down, Models(g, kit, o, down), plots, keeps, null, t.CampClear, 0f);
-            if (g.Taken.Places.Any(k => k.Bounds.Intersects(bare.Bounds)) || Track(g, bare, box.End.Y, camps) is not { } track)
+            if (g.Taken.Places.Any(k => k.Bounds.Intersects(bare.Bounds)))
+                continue;
+            var track = Track(g, bare, box.End.Y, camps);
+            if (track == null && tracked)
                 continue;
             Level(g, zone);
-            return new Camp(Lumber, o, down, Models(g, kit, o, down), plots.Append(track).ToList(), keeps, null, t.CampClear, 0f) { Cut = cut };
+            return new Camp(Lumber, o, down, Models(g, kit, o, down), track != null ? plots.Append(track).ToList() : plots, keeps, null, t.CampClear, 0f) { Cut = cut };
         }
         return null;
     }
@@ -669,14 +737,16 @@ public static class GeneratedCamps
         && lines.Nearest(p.X, p.Y, FordWidth) is { } n && n.Point.Width <= FordWidth;
 
     // Whether a strip's approach is open at both ends. No ground stands over a line rising at the approach slope from the
-    // strip's end. It is read on the middle and both edges, through the overrun and beyond.
+    // strip's end. It is read on the middle and both edges, through the overrun and beyond. Open ground is read closer,
+    // since a lone butte's wall rises metres between two samples.
     private static bool Approaches(GeneratedWorld.Grid g, Zone zone, float half, float w, float overrun)
     {
         var t = g.Profile.Camps;
+        float step = t.HideoutSearch == OpenGround ? 4f : Step;
         foreach (float e in new[] { -1f, 1f })
         {
             float top = zone.Plane(e * half);
-            for (float s = 0f; s <= overrun + t.ApproachMetres; s += Step)
+            for (float s = 0f; s <= overrun + t.ApproachMetres; s += step)
             {
                 foreach (float v in new[] { -w, 0f, w })
                 {
@@ -690,7 +760,8 @@ public static class GeneratedCamps
     }
 
     // Whether a zone's ground may be levelled: each sample it moves clear, and each flat one within `cut` of the plane.
-    private static bool Fits(GeneratedWorld.Grid g, Zone zone, float cut, List<Camp> camps)
+    // With `open` each is also ground Grid.OpenAt gives.
+    private static bool Fits(GeneratedWorld.Grid g, Zone zone, float cut, List<Camp> camps, bool open)
     {
         var w = zone.World(Ease);
         var (flat, eased) = (new List<Vector2>(), new List<Vector2>());
@@ -714,7 +785,9 @@ public static class GeneratedCamps
 
         // The cut test is cheap and refuses most tries, so the clearance runs only on a zone that passes it. The flat part
         // goes first, where a river refuses it soonest.
-        return flat.TrueForAll(p => Clear(g, p, camps)) && eased.TrueForAll(p => Clear(g, p, camps));
+        return flat.TrueForAll(Free) && eased.TrueForAll(Free);
+
+        bool Free(Vector2 p) => Clear(g, p, camps) && (!open || g.OpenAt(p.X, p.Y, TownKeep));
     }
 
     // Each height sample in the zone set to its plane, eased back to the ground over Ease metres past the flat part.
@@ -847,7 +920,7 @@ public static class GeneratedCamps
     public sealed record Camp(string Kind, Vector2 Origin, Vector2 Front, IReadOnlyList<GeneratedWorld.PlacedObject> Models, IReadOnlyList<GeneratedFarms.Plot> Plots,
         IReadOnlyList<GeneratedFarms.Plot> Keeps, Strip? Strip, float Clear, float Overrun)
     {
-        /// <summary>The cut-over a lumber camp stands below.</summary>
+        /// <summary>The cut-over a lumber camp stands below, null on open ground.</summary>
         public ForestCover.CutOver? Cut { get; init; }
 
         /// <summary>A hideout's quiet ground: the box no farm or track enters, the floor in it left to scattered trees.</summary>

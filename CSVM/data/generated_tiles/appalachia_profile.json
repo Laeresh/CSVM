@@ -137,7 +137,7 @@
   },
   "roads": { "width": 7, "turn_radius": 25, "junction_radius": 8, "keep": 0, "sliver": 40, "texture": "dirt_track_edge" },
   "camps": {
-    "camp_kits": { "lumber_camp": 1 }, "hideout_kits": { "hideout": 1 },
+    "camp_kits": { "lumber_camp": 1 }, "hideout_kits": { "hideout": 1 }, "camp_search": "cut_overs", "hideout_search": "valley_floors",
     "camps_min": 2, "camps_max": 3, "camp_cut": 6, "camp_grade": 0.08, "camp_clear": 20, "track_reach": 900,
     "hideouts_min": 2, "hideouts_max": 4, "hideout_keep": 1800, "hideout_spacing": 3000, "hideout_clear": 3, "hideout_remote": 600,
     "strip_length": 480, "strip_width": 40, "strip_overrun": 150, "departure_metres": 300, "strip_grade": 0.015, "strip_cut": 8,

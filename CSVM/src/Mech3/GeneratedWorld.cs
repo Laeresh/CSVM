@@ -599,6 +599,8 @@ public static class GeneratedWorld
         float x0 = grid.Centre.X - grid.HalfExtent, z0 = grid.Centre.Y - grid.HalfExtent, texel = 2f * grid.HalfExtent / MaskSide;
         var bytes = new byte[MaskSide * MaskSide];
         bool reefs = grid.Profile.Reefs.Metres > 0f, beach = grid.Profile.BeachBlend > 0f;
+        // A forest clears a camp and a strip's departure runs itself; elsewhere no plant stands within a texel of either.
+        var camps = ForestCover.Lays(grid) ? Array.Empty<GeneratedCamps.Camp>() : grid.Camps;
         for (int j = 0; j < MaskSide; j++)
         {
             for (int i = 0; i < MaskSide; i++)
@@ -608,7 +610,8 @@ public static class GeneratedWorld
                 // A blended beach keeps them off its sand, as C3's beaches are bare below the forest's edge. A base pad and a yard's gravel are clearings.
                 float h = grid.HeightAt(x, z);
                 bool none = (reefs && (h <= 0f || grid.LagoonIsletAt(x, z))) || (beach && h < grid.Profile.BeachTop) || grid.PadAt(x, z) || grid.YardField(x, z) > -YardEdgeMetres
-                    || (grid.Lines?.OnBed(x, z) ?? false);
+                    || (grid.Lines?.OnBed(x, z) ?? false)
+                    || camps.Any(c => c.Reach.HasPoint(new Vector2(x, z)) && (c.Keeps.Any(k => k.Depth(x, z) > -texel) || c.Distance(new Vector2(x, z)) < texel));
                 bytes[(j * MaskSide) + i] = none ? (byte)0 : (byte)Math.Min(255, (int)MathF.Round(grid.Density(x, z) * VegetationMask.NeutralByte));
             }
         }
@@ -2905,12 +2908,13 @@ public static class GeneratedWorld
             {
                 (RidgeLines, ValleyLines) = _ridged.Lines(this);
             }
+            bool camped = _profile.Camps.CampsMax + _profile.Camps.HideoutsMax > 0;
             if (Hash(Seed, 0, 360) < _profile.Fields.SeedShare)
             {
                 LayFields();
                 Settlements = GeneratedSettlements.Lay(this, objects);
                 Taken.Places.AddRange(Settlements.Cast<TakenGround.IPlace>());
-                if (ValleyLines.Count > 0 || _profile.Farms.FarmsMax > 0)
+                if (camped || _profile.Farms.FarmsMax > 0)
                 {
                     EnterSurvey();
                 }
@@ -2938,7 +2942,7 @@ public static class GeneratedWorld
             }
             // The camps level their ground before the farms take it, the cut-overs planned first on the ground they read.
             var camps = new List<GeneratedCamps.Camp>();
-            if (_profile.Camps.CampsMax + _profile.Camps.HideoutsMax > 0 && ValleyLines.Count > 0)
+            if (camped)
             {
                 CutOvers = ForestCover.PlanCutOvers(this);
                 camps = GeneratedCamps.Lay(this, objects);
@@ -3246,6 +3250,28 @@ public static class GeneratedWorld
 
         /// <summary>Whether a world point lies on a base pad's level ground, out to its ragged rim's middle (C15).</summary>
         internal bool PadAt(float x, float z) => Pads.Any(p => new Vector2(p.Position.X - x, p.Position.Z - z).Length() < 1.15f * p.Radius);
+
+        /// <summary>World points 256 m apart in an order seeded by <paramref name="layer"/>, each <paramref name="clear"/> metres or
+        /// more inside the border strip. The pads look for ground there, as does a camp with no valley or cut-over.</summary>
+        internal IEnumerable<Vector2> SeededSites(float clear, int layer)
+        {
+            int margin = _fold + (int)MathF.Ceiling(clear / Spacing);
+            var sites = new List<(float Rank, Vector2 At)>();
+            for (int j = margin; j < Samples - margin; j += 8)
+            {
+                for (int i = margin; i < Samples - margin; i += 8)
+                {
+                    sites.Add((Hash(i, j, layer), new Vector2(Centre.X - HalfExtent + (i * Spacing), Centre.Y - HalfExtent + (j * Spacing))));
+                }
+            }
+            return sites.OrderBy(s => s.Rank).Select(s => s.At);
+        }
+
+        /// <summary>Whether a feature with no line or cut-over to stand by may level a world point. It is dry ground as a pad's, off the
+        /// landforms, and <paramref name="keep"/> metres off every pin, large pad's outpost and model standing there.</summary>
+        internal bool OpenAt(float x, float z, float keep) => DryAt(x, z, HeightAt(x, z)) && !NearLandform(x, z, 0f)
+            && !_held.Exists(b => b.Grow(keep).HasPoint(new Vector2(x, z)))
+            && !Objects.Any(o => new Vector2(o.Position.X - x, o.Position.Z - z).Length() < o.Radius + keep);
 
         /// <summary>A world point's signed distance to the drawn waterline, metres: below 0 on land, above under the sea. Exact
         /// within two quads of the waterline, <see cref="float.MaxValue"/> (signed) past them.</summary>
@@ -4449,7 +4475,7 @@ public static class GeneratedWorld
             return cones;
         }
 
-        // The small and medium pads (C15): sites 256 m apart in a seeded order, medium first, a seeded count of each. A site's
+        // The small and medium pads (C15) at SeededSites, medium first, a seeded count of each. A site's
         // ground out to its fade stands over the beach, off rock, paving and beds, rising no more than the profile's relief.
         // It keeps off held boxes, cones and other pads. Its ground is levelled at its middle's mean, its scrub turned to sand.
         private void FieldPads(List<Pad> pads, float holdBeyond)
@@ -4459,28 +4485,16 @@ public static class GeneratedWorld
             {
                 int count = Math.Min(max, min + (int)(Hash(Seed, (int)size, 310) * (max - min + 1)));
                 float outer = (1.3f * metres) + t.FadeMetres;
-                int margin = _fold + (int)MathF.Ceiling(outer / Spacing);
-                var sites = new List<(float Rank, int I, int J)>();
-                for (int j = margin; j < Samples - margin && count > 0; j += 8)
-                {
-                    for (int i = margin; i < Samples - margin; i += 8)
-                    {
-                        sites.Add((Hash(i, j, 311 + (int)size), i, j));
-                    }
-                }
                 int laid = 0;
-                foreach (var (_, i, j) in sites.OrderBy(s => s.Rank))
+                foreach (var (x, z) in SeededSites(outer, 311 + (int)size))
                 {
                     if (laid >= count)
                     {
                         break;
                     }
-                    float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
                     if (pads.Exists(p => new Vector2(p.Position.X - x, p.Position.Z - z).Length() < t.Spacing)
                         || Enumerable.Range(0, _held.Count).Any(k => Hold(k, x, z, outer + holdBeyond) > 0f)
-                        || _cones.Exists(c => new Vector2(c.X - x, c.Z - z).Length() < Foot(c) + outer)
-                        || (Butte is { } b && new Vector2(b.X - x, b.Z - z).Length() < b.Foot + outer)
-                        || Mesas.Any(m => new Vector2(m.X - x, m.Z - z).Length() < m.Foot + outer)
+                        || NearLandform(x, z, outer)
                         || (_lines?.Near(x, z, outer) ?? false)
                         || PadLevel(x, z, metres, outer, t.Relief) is not { } level)
                     {
@@ -4493,6 +4507,15 @@ public static class GeneratedWorld
             }
         }
 
+        // Whether ground at height h stands 5 m over the beach, off channel beds, rock, water and paving.
+        private bool DryAt(float x, float z, float h) =>
+            h >= _profile.BeachTop + 5f && Bilinear(_wash, x, z) <= 0f && GroundUnder(x, z) is not (Ground.Rock or Ground.Water or Ground.Paved);
+
+        // Whether a world point lies within `metres` of a cone's, the butte's or a mesa's foot.
+        private bool NearLandform(float x, float z, float metres) => _cones.Exists(c => new Vector2(c.X - x, c.Z - z).Length() < Foot(c) + metres)
+            || (Butte is { } b && new Vector2(b.X - x, b.Z - z).Length() < b.Foot + metres)
+            || Mesas.Any(m => new Vector2(m.X - x, m.Z - z).Length() < m.Foot + metres);
+
         // The mean height within a pad's radius at (x, z), or null where its ground out to `outer` fails FieldPads' rules.
         private float? PadLevel(float x, float z, float metres, float outer, float relief)
         {
@@ -4503,7 +4526,7 @@ public static class GeneratedWorld
                 for (int k = 0; k < (r > 0f ? 16 : 1); k++)
                 {
                     float px = x + (r * MathF.Cos(k * MathF.PI / 8f)), pz = z + (r * MathF.Sin(k * MathF.PI / 8f)), h = Bilinear(_h, px, pz);
-                    if (h < _profile.BeachTop + 5f || Bilinear(_wash, px, pz) > 0f || GroundUnder(px, pz) is Ground.Rock or Ground.Water or Ground.Paved)
+                    if (!DryAt(px, pz, h))
                     {
                         return null;
                     }
