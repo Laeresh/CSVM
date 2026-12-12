@@ -15,6 +15,7 @@ origin at the envelope's middle. The hull is the size and outline class of C2's 
   empties turret0_at (traverse pivot), gun0_at (trunnions) and firepoint0. 0 and 1 are dorsal, 2 and 3 ventral.
 - crane_side, crane_trapeze, crane_stern, deck: the four fittings, with the empties hookpoint_side,
   hookpoint_trapeze, hookpoint_stern and deckpoint. A hull shows one crane, and the deck or not.
+- fins_flat, fins_steep, fins_long, fins_swept, fins_arc: five more cross tails a hull may wear in place of fins.
 - fins_h: the H tail a decked hull wears in place of fins, with its own logo_finh_r and logo_finh_l.
 - logo_r, logo_l, logo_fin_r, logo_fin_l: the owner's logo on each flank and each face of the upper fin, their
   UV 0..1 across the square, material logo.
@@ -269,7 +270,7 @@ def taper_box(m, x, y0, y1, z0, z1, f, k):
 
 # ---- the fins
 
-FIN = 0.75          # both tails at three quarters of their first size, about the stern
+FIN = 0.75          # the H tail at three quarters of its first size, about the stern
 FIN_SPAN = 86.0 * FIN
 
 
@@ -279,19 +280,34 @@ def fin_z(z, pivot=280.0):
 SECTION = [(0.0, 0.0), (0.08, 0.7), (0.25, 1.0), (0.6, 1.0), (0.85, 0.55), (1.0, 0.0)]
 
 
+TIP = 48.0          # a cross tail's fins stop under the envelope's greatest radius, RY
+RUDDER = 14.0       # the rudder's chord, drawn as a dark hinge line
+SLAB = [(0.0, 0.0), (0.04, 0.7), (0.12, 1.0), (0.8, 1.0), (0.93, 0.55), (1.0, 0.0)]
+# The cross tails, one rolled per hull: a fin's (leading z, trailing z) at the share f of its span, e = sqrt(1 - f * f).
+TAILS = {
+    "fins": lambda f, e: (312.0 - 62.0 * e, 322.0 - 6.0 * (1 - e)),        # rounded
+    "fins_flat": lambda f, e: (210.0 + 75.0 * f, 320.0),                   # a long raked edge under a flat top
+    "fins_steep": lambda f, e: (245.0 + 40.0 * f, 322.0),                  # short and upright
+    "fins_long": lambda f, e: (195.0 + 75.0 * f, 338.0),                   # its rudder past the stern
+    "fins_swept": lambda f, e: (215.0 + 75.0 * f, 300.0 + 28.0 * f),       # the rudder raked aft
+    "fins_arc": lambda f, e: (222.0 + 55.0 * (1 - e), 320.0),              # a flat top over a rounded leading edge
+}
+
+
 def fin_specs(kind):
-    """The two tails, each fin as (origin, span axis, thickness axis, stations of span, leading z, trailing z,
-    thickness). "cross" is four rounded fins. "h" is a tailplane each side with an end plate on its tip, which
-    leaves the deck's approach over the stern clear."""
+    """A tail's fins, each as (origin, span axis, thickness axis, stations of span, leading z, trailing z,
+    thickness). A TAILS kind is four fins in a cross. "fins_h" is a tailplane each side with an end plate on its
+    tip, which leaves the deck's approach over the stern clear."""
     specs = []
-    if kind == "cross":
+    if kind in TAILS:
         for q in range(4):
             phi = math.pi / 2 * q
             d = V((math.cos(phi), math.sin(phi), 0.0))
             st = []
             for f in (0.05, 0.3, 0.55, 0.75, 0.9, 0.97, 0.995):
                 e = math.sqrt(1.0 - f * f)
-                st.append((84.0 * FIN * f, fin_z(262.0 + 20.0 * f - 48.0 * e), fin_z(262.0 + 20.0 * f + 48.0 * e), 4.0 * FIN * min(1.0, e / 0.6)))
+                le, te = TAILS[kind](f, e)
+                st.append((TIP * f, le, te, 3.0 * min(1.0, e / 0.5) if kind == "fins" else 3.0))
             specs.append((V((0.0, 0.0, 0.0)), d, V((-d[1], d[0], 0.0)), st))
         return specs
     for s in (-1, 1):
@@ -305,11 +321,12 @@ def fin_specs(kind):
     return specs
 
 
-def fin(m, spec, k, coarse=False):
-    """One fin lofted through its stations on a symmetric section, flat over its middle, closed at both ends."""
+def fin(m, spec, k, coarse=False, sec=SECTION, hinge=0.0):
+    """One fin lofted through its stations on a symmetric section, flat over its middle, closed at both ends.
+    hinge draws a rudder's hinge line that far ahead of the trailing edge, on both faces."""
     o, d, p, stations = spec
-    sec = [(0.0, 0.0), (0.3, 1.0), (1.0, 0.0)] if coarse else SECTION
     if coarse:
+        sec = [(0.0, 0.0), (0.3, 1.0), (1.0, 0.0)]
         stations = [stations[0], stations[len(stations) // 2], stations[-1]]
     loops = []
     for h, le, te, t in stations:
@@ -323,12 +340,31 @@ def fin(m, spec, k, coarse=False):
             poly(m, q, k, sum(q) / 4 - mid)
     poly(m, loops[0], k, -d)
     poly(m, loops[-1], k, d)
+    if hinge and not coarse:
+        def line(station, sign):
+            h, le, te, t = station
+            out = []
+            for z in (te - hinge - 0.8, te - hinge):
+                c = (z - le) / (te - le)
+                if c < 0.1:
+                    return None
+                w = next(w0 + (w1 - w0) * (c - c0) / (c1 - c0) for (c0, w0), (c1, w1) in zip(sec, sec[1:]) if c <= c1)
+                out.append(o + d * h + p * (sign * (t / 2 * w + 0.06)) + V((0.0, 0.0, z)))
+            return out
+        for a, b in zip(stations, stations[1:]):
+            for sign in (1, -1):
+                qa, qb = line(a, sign), line(b, sign)
+                if qa and qb:
+                    poly(m, [qa[0], qa[1], qb[1], qb[0]], DK, p * sign)
 
 
 def fins(kind):
     m = Mesh()
     for spec in fin_specs(kind):
-        fin(m, spec, CV)
+        if kind in TAILS:
+            fin(m, spec, CV, sec=SLAB, hinge=RUDDER)
+        else:
+            fin(m, spec, CV)
     return m
 
 
@@ -747,7 +783,8 @@ def logo_flank(side, half=17.0, phi=math.radians(30.0), n=12):
 
 def logo_fin(side, kind, half=9.0):
     """A square over the flat of a fin's section: the cross tail's upper fin, or the H tail's end plate."""
-    x, y, z = (1.9, 48.0, 277.0) if kind == "cross" else (FIN_SPAN + 1.5, 0.0, 290.0)
+    x, y, z = (1.9, 33.0, 293.4) if kind == "cross" else (FIN_SPAN + 1.5, 0.0, 290.0)
+    half = 8.0 if kind == "cross" else half       # inside the flat every cross tail shares
     m = Mesh()
     q, uv = [], []
     for u, v in ((0, 0), (1, 0), (1, 1), (0, 1)):
@@ -819,8 +856,8 @@ def part_collisions():
     c["col_crane_trapeze"] = K.col_box(-9.6, 9.6, HOLD["y0"] - 9.4, HOLD["y0"], HOOK_TRAPEZE[2] - 8.0, HOOK_TRAPEZE[2] + 8.0)
     c["col_crane_stern"] = K.col_box(-3.0, 3.0, -4.0, 8.5, 300.0, 379.0)
     c["col_deck"] = K.col_box(-DECK_X - 3.0, DECK_X + 3.0, DECK_Y - 1.5, DECK_Y, DECK_Z0, DECK_Z1 + 9.0)
-    for kind, name in (("cross", "fins"), ("h", "fins_h")):
-        for i, spec in enumerate(fin_specs(kind)):
+    for name in list(TAILS) + ["fins_h"]:
+        for i, spec in enumerate(fin_specs(name)):
             c["col_%s%d" % (name, i)] = Mesh()
             fin(c["col_%s%d" % (name, i)], spec, 0, coarse=True)
     c["col_deck_island"] = K.col_box(DECK_X - 2.0, DECK_X + 4.0, DECK_Y, DECK_Y + 8.0, -41.0, -19.0)
@@ -1046,7 +1083,8 @@ def build():
     control_car(near)
     for i in range(4):
         turret_seat(near, i)
-    hull_set = {"near0": near, "fins": fins("cross"), "fins_h": fins("h"), "mid": mid(), "far": stand_in(12, 10)}
+    hull_set = {"near0": near, "fins_h": fins("fins_h"), "mid": mid(), "far": stand_in(12, 10)}
+    hull_set.update({name: fins(name) for name in TAILS})
     for si in range(5):
         hull_set["envelope%d" % si] = envelope(si)
         hull_set["frame%d" % si] = frame(si)
@@ -1106,7 +1144,8 @@ def main():
     everything = list(bpy.context.scene.objects)
 
     envelopes = [obj["envelope%d" % i] for i in range(5)]
-    for o in envelopes + [obj["fins"], obj["fins_h"]]:
+    tails = [obj[n] for n in TAILS if n != "fins"]
+    for o in envelopes + [obj["fins"], obj["fins_h"]] + tails:
         weld(o)
         o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons))
         o.data.set_sharp_from_angle(angle=math.radians(40.0))
@@ -1115,9 +1154,9 @@ def main():
     stand = [obj["mid"], obj["far"]]
     solid = [obj["near0"], obj["fins"]] + envelopes
     # The frame shows only through a burnt section, so it takes a stand-in's share of the atlas and leaves the canvas the rest.
-    B.bake(NAME, [solid, [obj["fins_h"]], frames, [obj["mid"]], [obj["far"]]], args.hull_size, args.out, everything, look, shrink=stand + frames)
+    B.bake(NAME, [solid, [obj["fins_h"]]] + [[t] for t in tails] + [frames, [obj["mid"]], [obj["far"]]], args.hull_size, args.out, everything, look, shrink=stand + frames)
     canvas_faces = {n: [k in (CV, TP) for _, _, k in hull_set[n].faces] for n in hull_set}
-    bake_masks(B, solid + [obj["fins_h"]] + stand, canvas_faces, args.out, everything)
+    bake_masks(B, solid + [obj["fins_h"]] + tails + stand, canvas_faces, args.out, everything)
     live = [obj[n] for n in fit if not n.endswith("_wreck") and not n.startswith("debris") and n != "mid_deck"]
     wrecks = [obj[n] for n in fit if n.endswith("_wreck")]
     loose = [obj[n] for n in fit if n.startswith("debris")]
@@ -1213,6 +1252,10 @@ def render(obj, out, model_dir):
     for name, target, d, dist in (("fit__deck", (0, 52, 10), (0.6, 0.5, 1), 260), ("hull__h_tail", (0, 10, 150), (0.6, 0.35, 1), 520)):
         aim(target, d, dist)
         shot(name)
+    for tail in TAILS:
+        show([n for n in every if n != "fins"] + [tail, "logo_fin_r"])
+        aim((0, 0, 285), (1, 0.08, 0.25), 300)
+        shot("hull__tail_" + tail)
     # A burnt section: the middle one's canvas off, its frame showing.
     show([n for n in every if n != "envelope2"] + ["frame2"])
     aim((0, 0, 0), (1, 0.2, 0.35), 520)

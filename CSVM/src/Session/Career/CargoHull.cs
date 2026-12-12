@@ -62,6 +62,9 @@ internal static class CargoHull
 
     private static readonly string[] Cranes = { "side", "trapeze", "stern" };
 
+    // cargo_hull.py's cross tails (TAILS).
+    private static readonly string[] Tails = { "fins", "fins_flat", "fins_steep", "fins_long", "fins_swept", "fins_arc" };
+
     private static SupplyDump.Kit? _kit;
     private static string? _owner;
     private static ShaderMaterial? _weave;
@@ -124,9 +127,10 @@ internal static class CargoHull
         }
 
         // The seed's fittings: one crane, and the deck with the H tail that leaves its approach clear.
-        var (fitting, decked) = Fittings(seed);
-        Show("fins", !decked);
-        foreach (string part in new[] { "fins_h", "deck", "mid_deck" })
+        var (fitting, decked, tail) = Fittings(seed);
+        foreach (string other in Tails.Append("fins_h"))
+            Show(other, other == tail);
+        foreach (string part in new[] { "deck", "mid_deck" })
             Show(part, decked);
 
         // The owner's logo on both flanks and both faces of the tail the hull wears.
@@ -178,17 +182,19 @@ internal static class CargoHull
                 GeneratedModels.PartDefinition($"envelope{i}", BagHp, fires, new[] { "body" }, new[] { $"frame{i}" }, BurnSeconds), section, BagHp);
         }
 
-        Log.Info("core", $"career: cargo hull built of {hull.GetChildCount()} named part(s), crane {fitting}, {(decked ? "decked with the H tail" : "cross tail")}, seed {seed}");
+        Log.Info("core", $"career: cargo hull built of {hull.GetChildCount()} named part(s), crane {fitting}, tail {tail}{(decked ? ", decked" : string.Empty)}, seed {seed}");
         return hull;
     }
 
-    /// <summary>The fittings <paramref name="seed"/> gives a hull: one of the three cranes, and the landing deck on one
-    /// hull in four. The hash is its own, so no other roll moves.</summary>
-    internal static (string Crane, bool Deck) Fittings(ulong seed)
+    /// <summary>The fittings <paramref name="seed"/> gives a hull: one of the three cranes, the landing deck on one
+    /// hull in four, and its tail. A decked hull wears the H tail, any other one of the six cross tails.
+    /// The hash is its own, so no other roll moves.</summary>
+    internal static (string Crane, bool Deck, string Tail) Fittings(ulong seed)
     {
         ulong dice = (seed + 0x9E3779B97F4A7C15UL) * 0xBF58476D1CE4E5B9UL;
         dice ^= dice >> 31;
-        return (Cranes[(int)(dice % (ulong)Cranes.Length)], (dice >> 8) % 4 == 0);
+        bool deck = (dice >> 8) % 4 == 0;
+        return (Cranes[(int)(dice % (ulong)Cranes.Length)], deck, deck ? "fins_h" : Tails[(int)((dice >> 16) % (ulong)Tails.Length)]);
     }
 
     // Turret i as a gun site the chapter's AA gunner binds (GeneratedModels.GunSite's shape): aagun > healthy >
@@ -270,7 +276,7 @@ internal static class CargoHull
                     """,
             },
         };
-        foreach (string part in new[] { "envelope0", "envelope1", "envelope2", "envelope3", "envelope4", "fins", "fins_h" })
+        foreach (string part in Tails.Concat(new[] { "envelope0", "envelope1", "envelope2", "envelope3", "envelope4", "fins_h" }))
         {
             var canvas = hull.FindChild(part, recursive: false, owned: false);
             if (canvas?.FindChild("body", recursive: false, owned: false) is { } body)
@@ -317,6 +323,7 @@ internal static class CargoHull
     private static bool? Shown(string part) => part switch
     {
         "fins_h" or "deck" or "mid_deck" or "crane_trapeze" or "crane_stern" => false,
+        _ when part.StartsWith("fins_", StringComparison.Ordinal) => false,
         _ when part.StartsWith("debris", StringComparison.Ordinal) => null,
         _ when part.StartsWith("frame", StringComparison.Ordinal) || part.EndsWith("_wreck", StringComparison.Ordinal) => false,
         _ => true,

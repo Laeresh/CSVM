@@ -1117,7 +1117,7 @@ gamez one, metres, Y up, the bow toward -Z, starboard +X, the origin at the enve
 666 long, 104 beam and 98 tall, the outline class of C2's `cargozep2`. The script's docstring is the node
 contract. Every node is drawn in the model's frame:
 
-- `near0` (gallery, cargo hold, control car, turret seats), the tails `fins` (four fins in a cross) and
+- `near0` (gallery, cargo hold, control car, turret seats), the cross tails `fins`, `fins_flat`, `fins_steep`, `fins_long`, `fins_swept` and `fins_arc` (a hull wears one) and
   `fins_h` (an H tail, which leaves the approach to a deck clear), `envelope0` to `envelope4` (the canvas
   sections, bow first) and `frame0` to `frame4` (the ribs a burnt section leaves).
 - `leng1` to `leng4` and `reng1` to `reng4`, each with `<name>_prop`, `<name>_wreck` and the empty `<name>_hub`

@@ -42,6 +42,8 @@ public class CargoHullModelTests
         }
 
         Assert.InRange(drawn.Count(d => d.Deck), 70, 130);
+        Assert.All(drawn, d => Assert.Equal(d.Deck, d.Tail == "fins_h"));
+        Assert.Equal(7, drawn.Select(d => d.Tail).Distinct().Count());
     }
 
     /// <summary>The file holds every node the generator's docstring names.</summary>
@@ -49,7 +51,7 @@ public class CargoHullModelTests
     public void TheFileHoldsEveryNamedPart()
     {
         var (nodes, _) = Gltf(Path.Combine(GeneratedModels.Folder, Name + ".glb.bin"));
-        string[] wanted = new[] { "near0", "fins", "fins_h", "mid", "far", "mid_deck", "collision0", "debris0" }
+        string[] wanted = new[] { "near0", "fins", "fins_flat", "fins_steep", "fins_long", "fins_swept", "fins_arc", "fins_h", "mid", "far", "mid_deck", "collision0", "debris0" }
             .Concat(Enumerable.Range(0, 5).SelectMany(i => new[] { $"envelope{i}", $"frame{i}" }))
             .Concat(from side in new[] { "l", "r" } from n in Enumerable.Range(1, 4) from part in new[] { string.Empty, "_prop", "_wreck", "_hub" }
                     select $"{side}eng{n}{part}")

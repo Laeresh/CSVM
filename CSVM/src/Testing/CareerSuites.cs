@@ -5921,7 +5921,8 @@ internal static class CareerSuites
             var stand = new Node3D { Position = host.GlobalPosition + new Vector3(0f, 2500f, 0f) };
             session.WorldRuntime.WorldRoot!.AddChild(stand);
             // Seeds that between them fly each crane and the deck.
-            ulong fitted = (ulong)Enumerable.Range(0, 4000).First(i => CargoHull.Fittings((ulong)i) == (new[] { "side", "trapeze", "stern", "side" }[liveries], liveries == 3));
+            ulong fitted = (ulong)Enumerable.Range(0, 4000).First(i => CargoHull.Fittings((ulong)i) is var f && f.Crane == new[] { "side", "trapeze", "stern", "side" }[liveries] && f.Deck == (liveries == 3)
+                && (f.Deck || f.Tail == new[] { "fins_flat", "fins_swept", "fins_arc" }[liveries]));
             var want = CargoHull.Fittings(fitted);
             liveries++;
             var painted = CargoHull.Build(stand, session.WorldRuntime, Factions.Shipped.Of(owner), session.SessionTextures, fitted);
@@ -5929,8 +5930,8 @@ internal static class CareerSuites
             int logos = painted?.GetChildren().OfType<Node3D>().Count(n => n.Name.ToString().StartsWith("logo", StringComparison.Ordinal) && n.Visible) ?? 0;
             bool hooked = painted?.FindChild("hookpoint", recursive: true, owned: false)?.GetParent()?.GetParent()?.Name == "crane_" + want.Crane;
             ctx.Check(logos == 4 && hooked && new[] { "side", "trapeze", "stern" }.All(c => Up("crane_" + c) == (c == want.Crane))
-                    && Up("deck") == want.Deck && Up("fins_h") == want.Deck && Up("fins") != want.Deck,
-                $"seed {fitted}'s cargo hull builds in {owner}'s colours with its logo on {logos} panel(s), its {want.Crane} crane alone carrying the hookpoint ({hooked}), {(want.Deck ? "decked under the H tail" : "under the cross tail")}");
+                    && Up("deck") == want.Deck && new[] { "fins", "fins_flat", "fins_steep", "fins_long", "fins_swept", "fins_arc", "fins_h" }.All(t => Up(t) == (t == want.Tail)),
+                $"seed {fitted}'s cargo hull builds in {owner}'s colours with its logo on {logos} panel(s), its {want.Crane} crane alone carrying the hookpoint ({hooked}), {(want.Deck ? "decked" : "no deck")}, its tail {want.Tail} alone shown");
             Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(-420f, -60f, 260f)).LookingAt(stand.Position + new Vector3(0f, -20f, 80f), Vector3.Up), "port-" + owner.Replace(' ', '-'));
             Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(470f, 90f, 150f)).LookingAt(stand.Position + new Vector3(0f, 0f, 60f), Vector3.Up), "livery-" + owner.Replace(' ', '-'));
             Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(160f, 60f, 0f)).LookingAt(stand.Position + new Vector3(0f, 25f, 0f), Vector3.Up), "logo-" + owner.Replace(' ', '-'));

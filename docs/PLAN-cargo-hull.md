@@ -438,6 +438,10 @@ trapeze and the stern crane both are unwatched.
 `mid_deck` and the H tail `fins_h` in place of `fins`, wears its fin logos on the H tail's end plates, and its
 deck and island are solid (`col_deck`, `col_deck_island`). Landing on the deck as a boarding is #616.
 
+A hull without the deck wears one of six cross tails the same hash rolls (`fins`, `fins_flat`, `fins_steep`,
+`fins_long`, `fins_swept`, `fins_arc`; `TAILS` in `cargo_hull.py`). Their fins stop under the envelope's greatest
+radius and each carries a rudder's hinge line.
+
 **Verified.** The unit test above (about a quarter of 400 seeds decked) and the suite's decked hull, photographed.
 
 # Wave F, client hull
