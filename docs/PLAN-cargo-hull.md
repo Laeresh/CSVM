@@ -90,8 +90,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, generator and bake
 
-5. ☐ Headless generator for the hull with its node contract
-6. ☐ Bake: atlases, normal maps, layout masks, rib frame
+5. ◐ Headless generator for the hull with its node contract
+6. ◐ Bake: atlases, normal maps, layout masks, rib frame
 
 ### Wave C, the hull in game
 
@@ -109,7 +109,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave E, fittings
 
 14. ☐ Seeded crane position, and the boarding follows its `hookpoint`
-15. ☐ The deck on one hull in four, and the deck boarding issue
+15. ☐ The deck on one hull in four with the H tail, and the deck boarding issue
 
 ### Wave F, client hull
 
@@ -262,43 +262,47 @@ questions with a montage after the renders.
 
 # Wave B, generator and bake
 
-## B5 ☐ Headless generator for the hull with its node contract
+## B5 ◐ Headless generator for the hull with its node contract
 
-**Goal.** `MakeVegetationModel.ps1 -Folder generated_models -Species cargo_hull` writes the hull's
-glb with near, mid and far meshes and every named node the game needs.
+**Built, the user's look at the render cells is open.** `CSVM/data/generated_models/cargo_hull.py`
+writes `models/cargo_hull.glb.bin`; its docstring and the cargo hull section of `docs/tooling.md`
+are the node contract. `CargoHullModelTests` pins the named parts. What differs from the blockout:
 
-**Evidence (confidence: traced).** The generated models are headless Blender Python generators on
-`CSVM/data/model_kit/model_kit.py`, in `CSVM/data/generated_models/` (`coal_town.py`, `farms.py`,
-`sortie.py`). Their node contract (`near0`, `far`, `collision0..n`, `wreck_near0`, `debris0..n`,
-`turret0`/`gun0`, `smoke0`) is in `docs/tooling.md:1015-1110`.
+- The envelope is round and smooth-shaded, with a doped tape over every other ring. Each of the
+  five sections carries a closed, domed gas bag end on both sides, so a burnt neighbour shows a
+  sealed bag.
+- Two tails: `fins` (four rounded fins in a cross, symmetric section) and `fins_h` (an H tail,
+  which leaves the approach to a deck clear). A decked hull wears `fins_h`. Each tail has its own
+  logo squares and collision hulls, and the stand-ins `mid` and `far` carry no tail, so the game
+  shows the chosen tail at every distance.
+- Each crane ends in a folding arm after the Pandora's (`pzhookup_crane` in C2: two box segments
+  through an elbow, a scissor brace) with a closed triangular hoop at its `hookpoint`.
+- Window frames on the gallery and the control car are flat faces under the glass, and the control
+  car has two rows of windows in its nose.
+- The file has `mid` and `far` stand-ins as its own nodes; C7 decides the distances they show at.
 
-**Approach.** Port A2 to A4's Python into `cargo_hull.py`. The blockout's boxes are placeholders for position and size, and the generator replaces each with built structure: the envelope gets rib hoops, stringers and panel seams; the gallery gets a girder frame, recessed cargo doors on rails, window mullions, a catwalk and ladders; the cargo hold gets ribbed plating, corner posts, a framed bay with hinged doors and a winch gantry; the deck gets planking on visible cross-beams and trusses, a railed island with a bridge, wire sheaves and tie-down rings. B6's bake then adds the material detail (canvas weave, rivets, plank grain, rust, oil and soot) through the colour, relief and normal maps. Name nodes for the 8 engines, five
-envelope sections, the rib frame, turrets, each fitting and its `hookpoint`, and the logo quads.
-`<TODO: whether the contract admits a mid mesh, or the loader needs one added>`.
+**Verify.** The generator's render cells, reviewed by the user, and `CargoHullModelTests`.
 
-**Model recommendation.** Medium.
+**Original approach (kept for reference).** Port A2 to A4's Python into `cargo_hull.py`, replacing
+each blockout box with built structure, and name nodes for the 8 engines, five envelope sections,
+the rib frame, turrets, each fitting and its `hookpoint`, and the logo quads.
 
-**Verify.** The generator's render cells, reviewed by the user, and a test beside
-`CoalTownModelsTests` that the hull's definition is complete.
+## B6 ◐ Bake: atlases, normal maps, layout masks, rib frame
 
-## B6 ☐ Bake: atlases, normal maps, layout masks, rib frame
+**Built, the user's look at the render cells is open.** `model_bake.py` is used as it stands: one
+`bake` call per atlas (`cargo_hull` at 4K, `cargo_hull_fit` at 2K, each with its normal map), with
+the rib frame and the stand-ins at a reduced share of the hull atlas. The four layout masks are
+written by `bake_masks` in `cargo_hull.py` from a baked position pass on the hull atlas's UV.
+`check_materials.py` passes over the models folder.
 
-**Goal.** The hull has a neutral 4K atlas, a 2K fittings atlas, their normal maps, four
-three-channel layout masks and a textured rib frame.
-
-**Evidence (confidence: traced).** `model_bake.py` bakes Poly Haven photos in Cycles into one atlas
-per model with a wreck atlas and a half-size normal map; sources are listed in
-`generated_models/MATERIALS.md`.
-
-**Approach.** Extend the bake for two atlases per model and for mask outputs. `<TODO: read
-model_bake.py for what a second atlas and a mask pass need>`.
-
-**Model recommendation.** Medium.
+The hull atlas gives the envelope about 6 texels a metre, which is soft at the hook distance. The
+close-up canvas weave is a tiling detail in the hull shader (D13); the atlas carries weathering,
+occlusion and the paint's layout.
 
 **Verify.** `analysis/plains-models/check_materials.py` passes, and the user judges renders at the
 hook distance.
 
-# Wave C, the hull in game
+# Wave C, the hull in the game
 
 ## C7 ☐ The hull flies as a zeppelin from its own record
 
@@ -411,7 +415,7 @@ the upper fin.
 
 **Evidence (confidence: lead-only).** Decisions 2, 4 and 5.
 
-**Approach.** One hull shader: albedo from the neutral atlas, tint from the mask and three colour
+**Approach.** One hull shader, with a tiling canvas weave over the atlas near the camera (B6: the atlas alone is about 6 texels a metre): albedo from the neutral atlas, tint from the mask and three colour
 uniforms, the layout picked by `EmployerKind`. Logo quads take the decal texture from the hangar's
 00 to 49 set.
 
