@@ -3011,9 +3011,10 @@ void light() {{
         // The original's own aircraft light: unshaded, the per-vertex sun term times the authored
         // colour, clamped, then the texel (docs/org/vertexLighting.md). No Godot light reaches it.
         bool sunLit = sunVertexLit && !GraphicsMode.Enhanced;
-        // The coverage arm samples albedo_tex for its edge derivative, so an untextured cutout keeps
-        // the plain scissor. The archive cannot produce one, since a verdict needs a texture.
-        bool coverage = scissor && textured && GraphicsMode.Enhanced && !noAlphaCoverage;
+        // The coverage arm samples albedo_tex for its edge derivative, so an untextured cutout keeps the scissor.
+        // ⚠ Never on an aircraft: coverage draws in the transparent pass, which writes no motion vectors,
+        // so TAA smears a turning plane's decals (docs/org/textures.md).
+        bool coverage = scissor && textured && GraphicsMode.Enhanced && !noAlphaCoverage && !shaded;
         // Enhanced reads scroll, fog and an aircraft's lit flag as uniforms, so those keys share a text. Each text
         // costs the first TAA frame its advanced variants. A zero scroll_rate leaves UV exact.
         // ⚠ Keep fog as text on the world-lit arm. Its FOG write takes the surface out of the froxel fog.
