@@ -498,16 +498,17 @@ public class OriginalLogbookTests
         float Middle(BoardLine line) => line.X + (line.Width / 2f);
 
         // Each name once, bold, in the chart's own serif.
-        foreach (string text in new[] { "KAPUAI", "NORTHWEST", "LOS ANGELES", "AMARILLO", "MANHATTAN" })
+        foreach (string text in new[] { "KAPUAI", "NORTHWEST", "LOS ANGELES", "SKY HAVEN", "MANHATTAN" })
         {
             var line = Named(text);
             Assert.True(line.Bold && line.Face == LanguiFace.Chart(bold: true), text);
         }
 
-        // Under its pin, west of it, or between two pins.
+        // Under its pin, west or east of it, or between two pins.
         Assert.True(Named("KAPUAI").Y > Pin("kapuai").Y);
         Assert.Equal(Pin("kapuai").X, Middle(Named("KAPUAI")), 1);
         Assert.True(Middle(Named("NORTHWEST")) < Pin("neah-bay").X - 30f, $"{Middle(Named("NORTHWEST"))}");
+        Assert.True(Named("SKY HAVEN").X > Pin("sky-haven").X + 6f, $"{Named("SKY HAVEN").X}");
         float between = Named("LOS ANGELES").Y + (Named("LOS ANGELES").Size / 2f);
         Assert.InRange(between, Pin("hollywood").Y, Pin("catalina").Y);
 
