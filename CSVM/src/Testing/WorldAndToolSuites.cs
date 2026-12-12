@@ -245,7 +245,7 @@ internal static class WorldAndToolSuites
         "Enhanced Graphics only: every cutout surface of the built world, and every clutter sprite "
         + "card, carries the alpha-to-coverage render mode with the edge built-ins that feed it, the "
         + "edge offset at 0 so it sits on the scissor's own threshold, no "
-        + "blended surface carries either, and the faithful presentation compiles the same world "
+        + "blended surface carries either, no aircraft cutout does (TAA would smear its decals), and the faithful presentation compiles the same world "
         + "with no coverage token anywhere")]
     internal static void AlphaCoverageText(TestContext ctx)
     {
@@ -254,6 +254,7 @@ internal static class WorldAndToolSuites
         {
             Utils.GraphicsMode.Resolve(Utils.GraphicsMode.EnhancedWord);
             CoverageTextArm(ctx, enhanced: true);
+            AircraftCoverageTextArm(ctx);
             Utils.GraphicsMode.Resolve(Utils.GraphicsMode.Default);
             CoverageTextArm(ctx, enhanced: false);
         }
@@ -3887,6 +3888,27 @@ internal static class WorldAndToolSuites
             ctx.Same(0, blendsCovered,
                 $"{mode}: blended shaders carrying any coverage token={blendsCovered} of {blends}");
         });
+    }
+
+    // An aircraft's decals stay in the opaque pass, which writes the motion vectors TAA reads.
+    private static void AircraftCoverageTextArm(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        TextureSet texturesPath = ctx.ChapterTextures("C1");
+        ctx.RequireData(texturesPath, $"C1 textures");
+        using var textures = new TextureArchive(texturesPath);
+        var plane = new PlaneBuilder(ctx.Planes, textures).Build("player_bhawk");
+        try
+        {
+            var cutouts = ShaderTextUnder(plane).Where(s => s.Code.Contains("ALPHA_SCISSOR_THRESHOLD")).ToList();
+            ctx.Check(cutouts.Count > 0, $"enhanced: the Bloodhawk builds cutout surfaces, cutout={cutouts.Count}");
+            ctx.Same(0, cutouts.Count(s => s.Code.Contains("alpha_to_coverage") || s.Code.Contains("ALPHA_ANTIALIASING_EDGE")),
+                $"enhanced: aircraft cutout shaders carrying any coverage token, of {cutouts.Count}");
+        }
+        finally
+        {
+            plane.Free();
+        }
     }
 
     // The clutter sprite cards' texts, from a builder of their own: the harness world is built
