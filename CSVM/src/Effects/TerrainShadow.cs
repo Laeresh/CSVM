@@ -66,7 +66,7 @@ internal sealed partial class TerrainShadow : Node
 
     /// <summary>Gets or sets the share of the sun the bake takes under full shade, 1 by default
     /// (<c>WeatherRig.ShadowStrength</c>). It writes the strength global and keeps the
-    /// value for <see cref="SunAt"/>, since the renderer reads no global back outside the editor.</summary>
+    /// value, since the renderer reads no global back outside the editor.</summary>
     public static float Strength
     {
         get => _strength;
@@ -184,29 +184,6 @@ internal sealed partial class TerrainShadow : Node
         RenderingServer.GlobalShaderParameterSet(MapParam, baked.Texture);
         RenderingServer.GlobalShaderParameterSet(RectParam, new Vector4(Origin.X, Origin.Y, 1f / Size.X, 1f / Size.Y));
         RenderingServer.GlobalShaderParameterSet(SoftParam, Soft(baked));
-    }
-
-    /// <summary>The sun's share at a world point under the published orientation, 1 lit, 1 - <see cref="Strength"/>
-    /// shaded, read as <c>csky_terrain_baked_sun</c> reads the texture. Off the rect, or with the defaults
-    /// published for the orientation, 1.</summary>
-    public float SunAt(Vector3 world)
-    {
-        if (!ShadowQualitySetting.Sun.Cast || !_baked.TryGetValue(_orientation, out var baked))
-            return 1f;
-        float u = (world.X - Origin.X) / Size.X, v = (world.Z - Origin.Y) / Size.Y;
-        if (u < 0f || v < 0f || u > 1f || v > 1f)
-            return 1f;
-        float tx = (u * Width) - 0.5f, ty = (v * Height) - 0.5f;
-        int ix = (int)Math.Floor(tx), iy = (int)Math.Floor(ty);
-        float fx = tx - ix, fy = ty - iy;
-        var image = baked.Texture.GetImage();
-        var a = Texel(image, ix, iy);
-        var b = Texel(image, ix + 1, iy);
-        var c = Texel(image, ix, iy + 1);
-        var d = Texel(image, ix + 1, iy + 1);
-        var texel = a.Lerp(b, fx).Lerp(c.Lerp(d, fx), fy);
-        var soft = Soft(baked);
-        return TerrainShadowRaster.Lit(texel.X, texel.Y, world.Y, soft.X, soft.Y, Strength);
     }
 
     public override void _EnterTree() => Publish(_orientation);

@@ -49,7 +49,7 @@ Open these ports, and nothing else besides SSH:
 | 80 | TCP | Caddy, the certificate challenge and the redirect to HTTPS |
 | 443 | TCP | Caddy, HTTPS for the games list and the WebSocket |
 | 3478 | UDP and TCP | coturn, STUN and TURN |
-| 49160 to 49200 | UDP | coturn's relay range (`min-port`/`max-port` in `coturn/turnserver.conf`) |
+| 49160 to 50159 | UDP | coturn's relay range (`min-port`/`max-port` in `coturn/turnserver.conf`) |
 
 With `ufw`:
 
@@ -59,7 +59,7 @@ sudo ufw allow 80/tcp
 sudo ufw allow 443/tcp
 sudo ufw allow 3478/udp
 sudo ufw allow 3478/tcp
-sudo ufw allow 49160:49200/udp
+sudo ufw allow 49160:50159/udp
 sudo ufw enable
 ```
 
@@ -234,11 +234,12 @@ closes, so guessing at a Private game's code costs a socket per guess, which `So
 bounds.
 
 Each TURN credential lets its holder take up to coturn's `user-quota` (4) relay ports until it
-expires, and the relay range holds 41, so `TurnMintsPerHour` slows one address down rather than
-keeping it below the whole range: at the defaults one address can still pin most of the ports
-within its first hour. `TurnCredentialMinutes` is not the lever either, since the game is handed
-its credential once per join and coturn refuses a refresh past its expiry, so a shorter one ends
-long relayed matches.
+expires. At the defaults one address can pin about 500 ports (10 credentials an hour for 12 hours),
+half of the range's 1000. Raising `TurnMintsPerHour` or `TurnCredentialMinutes` raises that figure, so
+widen the range, its firewall rule and `total-quota` with them. `max-bps` (200 kB/s each way) caps one
+relayed session, not the server's total. Do not shorten `TurnCredentialMinutes` to save ports: the game
+is handed its credential once per join and coturn refuses a refresh past its expiry, so a shorter one
+ends long relayed matches.
 
 ## Without Docker
 

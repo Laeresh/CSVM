@@ -323,11 +323,6 @@ public sealed class FlightModel
     /// <see cref="UsesAiForcePath"/>: an aircraft crosses the boundary in both directions.</summary>
     public bool FarFieldPlant { get; private set; }
 
-    /// <summary>Airspeed as a fraction of fd_speed, the airframe-independent speed scale the
-    /// authored stats are quoted on. ⚠ NOT a stall cue: neither threshold reads it. The lamp gates
-    /// on <see cref="AvailableLoadFactor"/> and the nose-drop on <see cref="StallSpeed"/>.</summary>
-    public float StallFraction => Stats.FdSpeed > 0f ? Speed / Stats.FdSpeed : 0f;
-
     /// <summary>The speed (m/s) below which the wings' maximum available lift, the same aerodynamic
     /// ceiling <see cref="Step"/> caps lift with, can no longer equal the aircraft's weight: the
     /// solution of <c>clMax(V)·q(V)·RefArea = VehWeight</c> at a LOAD FACTOR OF EXACTLY 1.

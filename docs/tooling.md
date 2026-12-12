@@ -146,7 +146,8 @@ held. The plain complete run on stamped content prints `already green` with the 
 and stage lines and exits 0; any other argument runs, and `-Force` is the one that changes nothing
 else. `CheckPushGreen.ps1` is git's pre-push hook over the same key: a push to `refs/heads/main`
 whose commit carries no stamp exits 1 and names the commit, and `git push --no-verify` skips it
-(a landing over a waived red). `-Install` copies `scripts/hooks/pre-push` into the common git
+(a landing over a waived red). A stamped push then runs the content checks over what it adds to the
+remote's main, the range CI compares, so an over-long comment stops here. `-Install` copies `scripts/hooks/pre-push` into the common git
 directory's `hooks/`, `-Commit <rev>` asks about one commit, and `-SelfTest` drives keys, stamps
 and the hook against a throwaway repository. The stamp says the content passed on this machine with
 its game data; it does not cover `scripts/`, so a change to the runner itself is checked with

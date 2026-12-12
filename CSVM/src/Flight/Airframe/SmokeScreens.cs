@@ -171,9 +171,6 @@ public sealed class SmokeScreens
         _wash = wash;
     }
 
-    /// <summary>The tunables every screen runs on.</summary>
-    public SmokeScreenTunables Tunables => _tunables;
-
     /// <summary>Where a screen gets its smoke. Settable rather than a constructor argument because
     /// the registry is built with the wash sink, before the chapter's textures and anim program
     /// exist; left null the screens run with no visual, which is what a headless run wants.</summary>

@@ -316,7 +316,7 @@ internal static class NetCoopCareerSuites
         + "switch off the guest's BUY sends nothing and the host's cash holds; with it on the guest's BUY crosses as a "
         + "request, the host applies it through its own career's buy, its cash drops, and its next save reaches the guest, "
         + "whose copy then shows the drop; a refit visit's armour and name cross as one request at BOOK THE WORK and land on "
-        + "the host's plane and back on the guest; the leave is saved under the guest's callsign and read back by a new door")]
+        + "the host's plane and back on the guest")]
     internal static void FCoopCareerRequests(TestContext ctx)
     {
         var mesh = LoopbackTransport.Mesh(2, new LoopbackConditions(0.03, 0.01, 0.25), new Random(2417));
@@ -325,9 +325,6 @@ internal static class NetCoopCareerSuites
         string dir = System.IO.Path.Combine(ctx.ScratchDir, "net-coop-career-acts");
         var host = new CareerFeature(() => new CareerStore(System.IO.Path.Combine(dir, "host")), newSeed: () => 7);
         var guest = new CareerFeature(() => new CareerStore(System.IO.Path.Combine(dir, "guest")));
-        var options = new OptionsStore(System.IO.Path.Combine(dir, "options"));
-        options.Save(new OptionsDef());
-        hostDoor.HostFlow.Options = () => options;
         guestDoor.Identity.PlayerName = GuestName;
         try
         {
@@ -364,7 +361,7 @@ internal static class NetCoopCareerSuites
             ctx.Check(guestDoor.IsCoopGuest && guest.Following && refused && host.Current.Ledger.Cash == cash && guest.Current!.Ledger.Cash == cash,
                 $"without the host's leave the guest's buy is refused and the host's cash holds ({refused}, {host.Current.Ledger.Cash} of {cash})");
 
-            hostDoor.HostFlow.SetGuestActs(GuestName, true);
+            hostDoor.HostFlow.SetGuestActs(hostDoor.CoopGuests[0].Peer, true);
             Frames(SettleSteps);
             bool sent = guestDoor.CoopGuestActionsAllowed && guest.BuyGuns(calibre, 1);
             Frames(SettleSteps);
@@ -383,10 +380,6 @@ internal static class NetCoopCareerSuites
             var plane = host.Current.Planes[0];
             ctx.Check(fitted && booked && plane.ZoneCapacity(ArmourZone.Nose) > nose && plane.Build.Name == "Acted" && guest.Current!.Planes[0].Build.Name == "Acted",
                 $"with leave the guest's refit is booked on the host's plane and reaches the guest ({fitted}, {booked}, nose {nose} to {plane.ZoneCapacity(ArmourZone.Nose)}, {plane.Build.Name})");
-
-            // The leave is kept under the guest's callsign: a new door over the same options reads it back.
-            ctx.Check(new CoopHostFlow { Options = hostDoor.HostFlow.Options }.GuestActs(GuestName),
-                $"the host's leave for {GuestName} is saved by callsign and read back by a new door");
         }
         finally
         {

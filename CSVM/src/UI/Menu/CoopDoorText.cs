@@ -30,19 +30,8 @@ public enum CopyWay
 /// </summary>
 public static class CoopDoorText
 {
-    /// <summary>The waiting board's heading.</summary>
-    public const string WaitingHeading = "CAMPAIGN CO-OP";
-
     /// <summary>The waiting board's one row, which closes the link.</summary>
     public const string LeaveRow = "Leave the session";
-
-    /// <summary>The Network board's last row once a campaign host has answered, in place of the
-    /// Dogfight's way on to the map.</summary>
-    public const string WaitRow = "Continue → Wait for the host";
-
-    /// <summary>The press that opens and closes the door on a campaign board, as its footers name
-    /// it.</summary>
-    public const string TogglePress = "L / Y  Network";
 
     /// <summary>A guest's word when its host closed the session and said so.</summary>
     public const string HostClosed = "Host closed the game";
@@ -63,10 +52,6 @@ public static class CoopDoorText
 
     /// <summary>A guest's word while a host that asks a password has not admitted it yet.</summary>
     public const string AwaitingAdmission = "Waiting for the host to accept the password ...";
-
-    /// <summary>Why a co-op host's FLY MISSION does not leave yet: a seated guest is not Ready. The
-    /// Original host greys the button instead, so these words are remake-only.</summary>
-    public const string GuestsNotReady = "Waiting for every guest to be Ready.";
 
     /// <summary>The games list's Status for a game that asks a password, the original's langui
     /// 10141.</summary>

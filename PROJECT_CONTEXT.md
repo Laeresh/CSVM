@@ -181,7 +181,7 @@ One line each, **the game files, the launch scripts and the release scripts are 
   `analysis/goldens/`, shared by every worktree. The plain complete run on stamped content prints
   `already green` and exits 0 without running (`-Force` runs it), so main after a merge of a
   stamped tree costs nothing. The pre-push hook (`CheckPushGreen.ps1`) refuses a push to main whose
-  tip carries no stamp; `-Commit <rev>` asks about one commit.
+  tip carries no stamp or whose new lines fail the content checks; `-Commit <rev>` asks about one commit.
 - **A landing over a red battery carries a waiver in its own commit body**, one line per failing
   suite: `Waiver: <suite> (owned by #N): <why the landing does not wait for it>`. The
   owner is the open issue that tracks the failure, filed before the landing if nothing tracks it

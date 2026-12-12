@@ -684,7 +684,8 @@ public sealed class CareerStore
 
             return state;
         }
-        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException)
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException
+            or IndexOutOfRangeException)
         {
             return null;
         }
@@ -745,6 +746,9 @@ public sealed class CareerStore
 
     /// <summary>The file a career named <paramref name="name"/> saves to.</summary>
     public string PathFor(string name) => Path.Combine(_dir, CustomPlaneStore.FileKey(name) + Extension);
+
+    /// <summary>Whether a file stands where <paramref name="name"/> saves to, readable or not.</summary>
+    public bool HasFile(string name) => File.Exists(PathFor(name));
 
     /// <summary>When the career <paramref name="name"/> was last saved: its file's write time, local. The save holds no time of its own.</summary>
     public DateTime SavedAt(string name) => File.GetLastWriteTime(PathFor(name));

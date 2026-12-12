@@ -14,13 +14,6 @@ namespace CSVM.Effects;
 /// </summary>
 public sealed partial class WindStreaks : Node3D
 {
-    /// <summary>The master opacity the authored speed-cue wisps would be multiplied by when the
-    /// streaks draw over them. 1 draws them unchanged, which is what ships: whether Enhanced dims
-    /// them is the user's pick off this item's montage. Applying a value below 1 needs the puffer
-    /// renderer's own master alpha, which does not exist yet and belongs to the wisps' own tuning
-    /// item, so this constant records the decision rather than performing it.</summary>
-    public const float AuthoredWispAlphaScale = 1f;
-
     /// <summary>The <c>config.json</c> switch for the streaks, a bool.</summary>
     public const string Key = "graphics.windStreaks";
 

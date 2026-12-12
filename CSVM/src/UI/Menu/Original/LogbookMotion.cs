@@ -84,9 +84,6 @@ internal sealed class LogbookMotion
     public const double PinTime = 0.35;
     public const double PinStagger = 0.12;
 
-    /// <summary>The stopwatches' places in the pins' stagger, after five pins, as the prototype's weights.</summary>
-    public const int WeightIndex = 5;
-
     /// <summary>The document's drop on an unroll and on a step. A dropping slip lands as the unroll does; a sliding clipboard comes
     /// in over the whole unroll. The user: "Move Mission Map and clipboard at the same time".</summary>
     public const double DocumentTime = 0.45;
