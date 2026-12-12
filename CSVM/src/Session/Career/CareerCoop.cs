@@ -8,6 +8,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Spec;
+using static CSVM.Utils.JsonRead;
 
 namespace CSVM.Session.Career;
 
@@ -61,6 +62,10 @@ public sealed record CareerDebriefChart((int Id, ulong Seed)? Contract, IReadOnl
 /// </summary>
 public static class CareerCoop
 {
+    /// <summary>The most characters <see cref="Unpack"/> gives. A whole career is far shorter, and 58 KB off a hostile host
+    /// can unpack to 45 million.</summary>
+    public const int MaxUnpacked = 4 * 1024 * 1024;
+
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = false };
 
     /// <summary>The word a co-op host's launch of <paramref name="spec"/> sends, or null outside a career sortie or act. The
@@ -211,7 +216,7 @@ public static class CareerCoop
             return new CareerCoopWord(o.GetProperty("chapter").GetString() ?? string.Empty,
                 o.TryGetProperty("careerSeed", out var careerSeed) ? careerSeed.GetUInt64() : null, sortie, Int(o, "legends"));
         }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or IndexOutOfRangeException)
         {
             return null;
         }
@@ -231,14 +236,26 @@ public static class CareerCoop
         return Convert.ToBase64String(packed.ToArray());
     }
 
-    /// <summary>The text <see cref="Pack"/> packed, or null for one that does not unpack.</summary>
+    /// <summary>The text <see cref="Pack"/> packed, or null for one that does not unpack or passes <see cref="MaxUnpacked"/>.</summary>
     public static string? Unpack(string packed)
     {
         try
         {
             using var zip = new System.IO.Compression.GZipStream(new MemoryStream(Convert.FromBase64String(packed)), System.IO.Compression.CompressionMode.Decompress);
             using var text = new StreamReader(zip, Encoding.UTF8);
-            return text.ReadToEnd();
+            var read = new StringBuilder();
+            var buffer = new char[8192];
+            for (int n; (n = text.Read(buffer)) > 0;)
+            {
+                if (read.Length + n > MaxUnpacked)
+                {
+                    return null;
+                }
+
+                read.Append(buffer, 0, n);
+            }
+
+            return read.ToString();
         }
         catch (Exception e) when (e is FormatException or InvalidDataException or ArgumentNullException)
         {
@@ -475,7 +492,7 @@ public static class CareerCoop
             using var doc = JsonDocument.Parse(json);
             return read(doc.RootElement);
         }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or IndexOutOfRangeException)
         {
             return default;
         }
@@ -625,17 +642,6 @@ public static class CareerCoop
     private static int? Int(JsonElement o, string name) => o.TryGetProperty(name, out var v) ? v.GetInt32() : null;
 
     private static string? Text(JsonElement o, string name) => o.TryGetProperty(name, out var v) ? v.GetString() : null;
-
-    private static void WriteInts(Utf8JsonWriter w, string name, IEnumerable<int> values)
-    {
-        w.WriteStartArray(name);
-        foreach (int v in values)
-        {
-            w.WriteNumberValue(v);
-        }
-
-        w.WriteEndArray();
-    }
 
     private static void WriteStrings(Utf8JsonWriter w, string name, IEnumerable<string?> values)
     {

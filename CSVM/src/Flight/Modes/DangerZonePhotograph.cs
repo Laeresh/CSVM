@@ -53,9 +53,6 @@ public sealed partial class DangerZonePhotograph : SubViewport
     /// <summary>Where the eye stood for the last photograph. Read by the suite.</summary>
     public Transform3D Eye => _camera.Transform;
 
-    /// <summary>The cull mask the last photograph was drawn through. Read by the suite.</summary>
-    public uint PhotoCullMask => _camera.CullMask;
-
     /// <summary>Whether a request is waiting for its frame to be drawn or read.</summary>
     public bool Busy => _pending != null;
 

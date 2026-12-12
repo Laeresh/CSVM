@@ -112,9 +112,6 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     /// <summary>Whether typed characters feed the refit's name box.</summary>
     internal bool CapturingText => _refit?.CapturingText ?? false;
 
-    /// <summary>Whether the hold's spread shows in the deck's place.</summary>
-    internal bool ShowsHold => _hold;
-
     /// <summary>Back on a refit drops its lifted sheet, or puts the career back and takes the blueprint up, asking first when
     /// it changed (<see cref="AskLeave"/>). On the hold it turns back to the deck.</summary>
     public override bool Back()

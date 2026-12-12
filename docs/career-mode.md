@@ -1024,9 +1024,9 @@ shows, as the host's Chart glides it, to the same port and day, and the moored n
 days and fuel. The saved careers either side of it carry the trip (the fuel paid on the departure day
 proves one), so no word of its own crosses. Any other save, another save of the gang at another port
 included, lands the zeppelin moored, as does a guest on another page. The host's CO-OP page carries one switch per seated guest, `<CALLSIGN> ACTS`. The
-host's machine keeps each switch under the guest's callsign in its options (`netGuestsActing` in
-`options.json`), so a returning player finds it as the host left it, across doors and restarts; a
-callsign never switched on, and a guest with none, has no leave. While a guest's switch is on, that
+switch belongs to the guest's connection and starts off. It holds between sorties and ends when the
+guest leaves or the host closes the network, so a returning player is switched on again. It never
+goes by callsign, since a guest types its own and could take a trusted one's. While a guest's switch is on, that
 guest acts as the host does on the Hangar, Crew and Market tabs: each press goes to the host as a
 request, the host applies it through
 its own career's action, its refusals included, and saves, and the save reaches every guest. A REFIT
@@ -1034,7 +1034,7 @@ visit fits the guest's own copy, which holds still under the host's saves until 
 THE WORK sends the visit's picks as one request, which the host replays in order on that plane and
 books, and one refused pick puts the host's career back as the visit found it. SCRAP IT sends
 nothing, and so does a visit still open when the host opens a sortie or the guest leaves the tabs.
-Callsigns match in any case, and the host keeps the 32 it gave leave to most recently. A guest never writes the career itself. The host drops every request from a guest whose
+A guest never writes the career itself. The host drops every request from a guest whose
 switch is off, and refuses one pressed on a save older than its career, whose plane, recruit or
 captive may since have moved; the guest presses again on the newer save.
 

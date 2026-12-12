@@ -795,11 +795,7 @@ void fragment() {
     /// ground normals read with <see cref="ShadowlessMeshes"/> (<c>Effects.TerrainShadow</c>).</summary>
     public List<MeshInstance3D> CastingMeshes { get; } = new();
 
-    /// <summary>The <c>decal</c> instances drawing <see cref="ShadowDecalTextures"/>, beside their node's
-    /// <c>mesh</c>. Read by the suites.</summary>
-    public IReadOnlyList<MeshInstance3D> ShadowDecals => _shadowDecals;
-
-    /// <summary>Gets whether <see cref="ShadowDecals"/> are hidden; a decal built later takes it.</summary>
+    /// <summary>Gets whether the shadow decals (<see cref="ShadowDecalTextures"/>) are hidden; a decal built later takes it.</summary>
     public bool ShadowDecalsHidden { get; private set; }
 
     /// <summary>Whether this builder has drawn any placed cloud sprite, in either mode. A pooled swap is
@@ -1073,9 +1069,6 @@ void fragment() {
     /// pack's surface. The mesh takes the original's winding (<see cref="HdModelMeshes.Reversed"/>).</summary>
     public Material OwnModelMaterial(BaseMaterial3D? source) =>
         PackMaterial(source, null, 0, doubleSided: false, clampUv: false, UvClampAxes.None, lit: true, fogged: true, clutterFade: false);
-
-    /// <summary>The built mesh of the gamez mesh <paramref name="meshIndex"/>, drawn for <paramref name="node"/>.</summary>
-    public ArrayMesh? MeshAt(int meshIndex, GameZNode node) => GetMesh(meshIndex, node: node);
 
     /// <summary>Applies the 3D Scenery word's ground distances (<see cref="BiomeProfile.GroundEdgeTune"/>) to every tile
     /// built so far. They say where its edge overlays stop and where its far version takes over.</summary>
@@ -1357,7 +1350,7 @@ void light() {{
         }
     }
 
-    /// <summary>Hides or shows every <see cref="ShadowDecals"/> instance, and returns whether that
+    /// <summary>Hides or shows every shadow decal instance, and returns whether that
     /// changed anything. A decal's node keeps its own visibility, which the mission anims drive.</summary>
     internal bool FollowShadowDecals(bool hidden)
     {

@@ -42,6 +42,34 @@ public class CareerFeatureTests
     }
 
     [Fact]
+    public void AnUnreadableSave_KeepsItsName_AndIsNotOverwritten()
+    {
+        var (feature, store) = Feature();
+        feature.Start("Rusty Gulls");
+        string newer = File.ReadAllText(store.PathFor("Rusty Gulls")).Replace($"\"version\": {CareerStore.Version}", "\"version\": 99");
+        File.WriteAllText(store.PathFor("Rusty Gulls"), newer);
+        feature.Close();
+
+        Assert.Empty(feature.Careers);
+        Assert.False(feature.Start("rusty gulls"));
+        Assert.Equal(newer, File.ReadAllText(store.PathFor("Rusty Gulls")));
+    }
+
+    [Fact]
+    public void ASaveWithAZoneMissing_LeavesTheOtherCareersListed()
+    {
+        var (feature, store) = Feature();
+        feature.Start("Rusty Gulls");
+        feature.Start("Night Owls");
+        var save = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(store.PathFor("Night Owls")))!;
+        save["planes"]![0]!["zoneDamage"]!.AsArray().RemoveAt(3);
+        File.WriteAllText(store.PathFor("Night Owls"), save.ToJsonString());
+        feature.Close();
+
+        Assert.Equal(new[] { "Rusty Gulls" }, feature.Careers);
+    }
+
+    [Fact]
     public void Actions_SaveTheCareer()
     {
         var (feature, store) = Feature();

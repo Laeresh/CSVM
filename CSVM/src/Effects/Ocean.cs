@@ -86,9 +86,6 @@ public sealed partial class Ocean : Node3D
     /// <summary>The sea the ocean draws, clamped.</summary>
     public SeaState Sea { get; private set; }
 
-    /// <summary>The grids' shader text, as the sea last wrote it.</summary>
-    public string ShaderText => _material.Shader.Code;
-
     /// <summary><c>--debug-wake</c>: the speed in m/s and the turn in degrees a second. The first wake
     /// ship on the water sails at them from where it stands, along its own -Z. Null leaves hulls alone.</summary>
     public Vector2? DebugDrive { get; set; }

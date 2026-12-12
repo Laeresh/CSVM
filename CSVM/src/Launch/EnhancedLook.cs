@@ -221,24 +221,6 @@ public static class EnhancedLook
         LogVegetationModels();
     }
 
-    /// <summary>The resolved <see cref="VegetationModelsSetting"/> word on the running world. The clutter is
-    /// drawn again with no rebuild: its near models on or off, their cells ranged at the word's band.</summary>
-    public static void ApplyVegetationModels(GameSession? session)
-    {
-        session?.Vegetation?.Follow();
-        LogVegetationModels();
-    }
-
-    /// <summary>The resolved <see cref="VegetationQualitySetting"/> word on the running world: the
-    /// session's clutter is drawn again, reading <see cref="VegetationQualitySetting.RichOn"/>.
-    /// Original mode draws the original's clutter whatever the word, and a later switch to Enhanced
-    /// recuts it under the word standing then.</summary>
-    public static void ApplyVegetationQuality(GameSession? session)
-    {
-        session?.Vegetation?.Follow();
-        LogVegetationQuality();
-    }
-
     /// <summary>The resolved <see cref="WaterQualitySetting"/> word on the running world: the session
     /// builds the wave ocean or drops it, and with it the flat sheet's hole. Original mode moves
     /// nothing, and a later switch to Enhanced builds what the word asks for.</summary>

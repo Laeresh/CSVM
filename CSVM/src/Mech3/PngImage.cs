@@ -38,23 +38,6 @@ public static class PngImage
         }
     }
 
-    /// <summary>Reads a PNG's <c>gAMA</c> value, or null when it is absent or the file is not a PNG.</summary>
-    public static uint? TryReadGamma(string path)
-    {
-        try
-        {
-            return File.Exists(path) ? ReadGamma(File.ReadAllBytes(path)) : null;
-        }
-        catch (IOException)
-        {
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
-
     /// <summary>Decodes one PNG, or null for anything outside this decoder's coverage.</summary>
     public static TgaImage? Decode(byte[] png)
     {
