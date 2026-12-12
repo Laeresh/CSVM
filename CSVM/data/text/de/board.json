@@ -13,5 +13,7 @@
   "lost": "MISSION FEHLGESCHLAGEN",
   "shot_close": "Esc (Pad B) schließen",
   "objectives": "Ziele",
-  "photo_help": "FOTOMODUS   ·   RMT / rechter Stick umsehen   ·   WASD/QE fliegen   ·   F (Pad X) Ziel fixieren   ·   Esc (Pad B) Menü"
+  "photo_help": "FOTOMODUS   ·   RMT / rechter Stick umsehen   ·   WASD/QE fliegen   ·   F (Pad X) Ziel fixieren   ·   Esc (Pad B) Menü",
+  "hint_select": "%1  Auswählen",
+  "hint_confirm": "%1  Bestätigen"
 }

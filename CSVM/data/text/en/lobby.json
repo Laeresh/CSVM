@@ -81,5 +81,13 @@
   "race_pilot": "Pilot",
   "race_best": "Best",
   "race_gap": "Gap",
-  "race_runs": "Runs"
+  "race_runs": "Runs",
+  "any_pad": "any pad",
+  "no_device": "no device",
+  "pad": "pad {0}",
+  "pads": "{0} pads",
+  "keyboard": "keyboard",
+  "keyboard_and": "keyboard + {0}",
+  "net_mark": " net",
+  "ready_mark": " ready"
 }

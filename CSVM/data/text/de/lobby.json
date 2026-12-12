@@ -16,8 +16,8 @@
   "edit_bot": "Bot bearbeiten",
   "drawn_at_launch": "Beim Start ausgelost",
   "bots": "Bots",
-  "bots_edit_hint": "Luftkampf oder Stunt-Rennen. Wähle einen Bot zum Bearbeiten.",
-  "bots_add_hint": "Luftkampf oder Stunt-Rennen. Füge einen Gegner hinzu.",
+  "bots_edit_hint": "Wähle einen Bot zum Bearbeiten.",
+  "bots_add_hint": "Für Luftkampf oder Stunt-Rennen.",
   "stunt_race_description": "Fliege die Gefahrenzonen des Kapitels gegen die Uhr. Fliege so viele Durchgänge, wie die Zeit zulässt. Der schnellste vollständige Durchgang gewinnt.",
   "match_in_progress": "Das Match des Hosts läuft. Du steigst ein, wenn es endet.",
   "bot_tag": "BOT",
@@ -81,5 +81,13 @@
   "race_pilot": "Pilot",
   "race_best": "Beste",
   "race_gap": "Abstand",
-  "race_runs": "Läufe"
+  "race_runs": "Läufe",
+  "any_pad": "jedes Pad",
+  "no_device": "kein Gerät",
+  "pad": "Pad {0}",
+  "pads": "{0} Pads",
+  "keyboard": "Tastatur",
+  "keyboard_and": "Tastatur + {0}",
+  "net_mark": " Netz",
+  "ready_mark": " bereit"
 }

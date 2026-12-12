@@ -1,4 +1,5 @@
 using CSVM.Display;
+using CSVM.Utils;
 
 namespace CSVM.UI.Boards;
 
@@ -31,11 +32,11 @@ public static class SeatStrip
 
     /// <summary>What follows a remote guest's tag on the chip strip. A guest at another machine holds
     /// a seat but no pane here, and the chip says which kind a player is.</summary>
-    public const string RemoteMark = " net";
+    public static string RemoteMark => Lines.Text("lobby.net_mark");
 
     /// <summary>What follows a co-op guest's tag on the chip strip once it is Ready for the launch,
     /// in place of <see cref="RemoteMark"/>.</summary>
-    public const string ReadyMark = " ready";
+    public static string ReadyMark => Lines.Text("lobby.ready_mark");
 
     /// <summary>The ink seat <paramref name="index"/>'s chip takes. It resolves to the player's
     /// identity colour rather than to the screen's palette, since the four colours must read the

@@ -25,5 +25,9 @@
   "mission_not_loaded": "Die Mission konnte nicht geladen werden. Das Log nennt den Grund: Öffne es mit dem Symbol \"{0}\" neben der Versionsnummer.",
   "no_chapter_worlds": "Die Spieldateien in '{0}' enthalten keine Kapitelwelten, daher kann keine Mission geflogen werden. Verweise CSVM auf eine vollständige Installation von Crimson Skies, {1}, oder auf die Spiel-CD.",
   "course_too_long": "ihre {0} Einträge überschreiten die {1} eines Netzwerkrennens",
-  "course_empty": "ihre Reihenfolge ist leer"
+  "course_empty": "ihre Reihenfolge ist leer",
+  "course_refused": "Die Strecke {0}/{1} kann nicht geflogen werden: {2}.",
+  "course_admits": "sie lässt nur {0} zu, nicht {1}",
+  "course_hash": "ihre Tore ergeben den Hash {0}, nicht {1} wie beim Host",
+  "course_missing": "die Strecke des Hosts ist nicht angekommen"
 }

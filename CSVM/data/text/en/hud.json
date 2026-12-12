@@ -22,5 +22,6 @@
   "relaunch_tail": " for a spare plane, {0} s",
   "relaunch": "Relaunch",
   "launching": "Launching {0}",
-  "skipped": "{0} SKIPPED"
+  "skipped": "{0} SKIPPED",
+  "clock": "{0} o'clock"
 }

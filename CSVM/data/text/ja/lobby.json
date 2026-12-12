@@ -81,5 +81,13 @@
   "race_pilot": "パイロット",
   "race_best": "ベスト",
   "race_gap": "差",
-  "race_runs": "周回"
+  "race_runs": "周回",
+  "any_pad": "どのパッドでも",
+  "no_device": "デバイスなし",
+  "pad": "パッド {0}",
+  "pads": "パッド{0}台",
+  "keyboard": "キーボード",
+  "keyboard_and": "キーボード + {0}",
+  "net_mark": "（ネット）",
+  "ready_mark": "（準備完了）"
 }

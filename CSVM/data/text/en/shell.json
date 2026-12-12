@@ -25,5 +25,9 @@
   "mission_not_loaded": "The mission could not be loaded. The log says why: open it with the \"{0}\" icon beside the version number.",
   "no_chapter_worlds": "The game files at '{0}' hold no chapter worlds, so no mission can be flown. Point CSVM at a full install of Crimson Skies, {1}, or at the game disc.",
   "course_too_long": "its {0} sequence entries pass the {1} a network race carries",
-  "course_empty": "its sequence is empty"
+  "course_empty": "its sequence is empty",
+  "course_refused": "The course {0}/{1} cannot be flown: {2}.",
+  "course_admits": "it admits only {0}, not {1}",
+  "course_hash": "its gates hash to {0}, not the {1} the host sent",
+  "course_missing": "the host's course has not arrived"
 }

@@ -254,12 +254,12 @@ public sealed class MenuInput
     {
         get
         {
-            string pads = Pads == null ? "any pad"
+            string pads = Pads == null ? Lines.Text("lobby.any_pad")
                 : Pads.Length == 0 ? ""
-                : Pads.Length == 1 ? $"pad {Pads[0]}" : $"{Pads.Length} pads";
+                : Pads.Length == 1 ? Lines.Format("lobby.pad", Pads[0]) : Lines.Format("lobby.pads", Pads.Length);
             if (Keyboard)
-                return pads.Length == 0 ? "keyboard" : $"keyboard + {pads}";
-            return pads.Length == 0 ? "no device" : pads;
+                return pads.Length == 0 ? Lines.Text("lobby.keyboard") : Lines.Format("lobby.keyboard_and", pads);
+            return pads.Length == 0 ? Lines.Text("lobby.no_device") : pads;
         }
     }
 

@@ -2706,7 +2706,7 @@ public partial class GameSession : Node3D
         if (_raceDirector is { } raceDirector)
         {
             var zoneNames = stuntZones!.Zones.Select(z => z.Description).ToList();
-            string context = $"{_spec.World.Chapter}   ·   {PlaneRoster.Humanize(_spec.World.Scenario)}";
+            string context = $"{_spec.World.Chapter}   ·   {PlaneRoster.ScenarioLabel(_spec.World.Scenario)}";
             raceDirector.Wire(new StuntRaceDirector.WireInputs
             {
                 FirstCount = firstCount,
@@ -2733,7 +2733,7 @@ public partial class GameSession : Node3D
             // guest's board says why it offers no Restart, except in Zeppelin vs Zeppelin, where each
             // machine's own Restart takes it to the lobby. Every board waits out the end's hold.
             var board = toScores == null
-                ? boards.BuildDogfightBoard(dogfight.Match, $"{_spec.World.Chapter}   ·   {PlaneRoster.Humanize(_spec.World.Scenario)}",
+                ? boards.BuildDogfightBoard(dogfight.Match, $"{_spec.World.Chapter}   ·   {PlaneRoster.ScenarioLabel(_spec.World.Scenario)}",
                     dogfight.Restart,
                     dogfight.RematchIsTheHosts && _spec.Match.MissionType != DogfightMissionType.ZeppelinVsZeppelin ? VersusBoard.HostCallsTheRematch : null,
                     () => dogfight.DecidedWinner)

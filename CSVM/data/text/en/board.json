@@ -13,5 +13,7 @@
   "lost": "MISSION FAILED",
   "shot_close": "Esc (pad B) close",
   "objectives": "Objectives",
-  "photo_help": "PHOTO MODE   ·   RMB / right stick look   ·   WASD/QE fly   ·   F (pad X) lock target   ·   Esc (pad B) menu"
+  "photo_help": "PHOTO MODE   ·   RMB / right stick look   ·   WASD/QE fly   ·   F (pad X) lock target   ·   Esc (pad B) menu",
+  "hint_select": "%1  Select",
+  "hint_confirm": "%1  Confirm"
 }

@@ -22,5 +22,6 @@
   "relaunch_tail": " für ein Ersatzflugzeug, {0} s",
   "relaunch": "Neustart",
   "launching": "{0} startet",
-  "skipped": "{0} ÜBERSPRUNGEN"
+  "skipped": "{0} ÜBERSPRUNGEN",
+  "clock": "{0} Uhr"
 }
