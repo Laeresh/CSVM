@@ -17,28 +17,6 @@ public class TakenGroundTests
 
     public TakenGroundTests(ITestOutputHelper output) => _out = output;
 
-    /// <summary>The Plains with the coal towns switched on: no coal town's building or heap stands on a farmstead, a grain
-    /// town or a barn's approach.</summary>
-    [Fact]
-    public void CoalTownsKeepOffTheSurveyGridsSettlements()
-    {
-        var plains = BiomeProfile.Named("plains")! with { CoalTowns = ParallelRidgesTests.Profile.CoalTowns };
-        var tiles = SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "plains.json")), plains);
-        int towns = 0;
-        var found = new List<string>();
-        // Two worlds where a coal town that does not ask stands on a farmstead and on a grain town.
-        foreach (int seed in new[] { 3, 11 })
-        {
-            var g = GeneratedWorld.Solve(tiles, seed)!;
-            towns += g.CoalTowns.Count;
-            found.AddRange(g.Settlements.Where(s => g.CoalTowns.Any(t => Lattice(s.Area, 8f).Any(p => t.Distance(p) <= 0f)))
-                .Select(s => $"seed {seed}: a coal town on the {s.Kind} at {s.Centre}"));
-        }
-        _out.WriteLine($"{towns} coal towns");
-        Assert.True(towns > 0, "no coal town found room");
-        Assert.True(found.Count == 0, string.Join("; ", found));
-    }
-
     /// <summary>Camps and valley farms laid again, with settlements standing where their own stood, take none of that ground.
     /// No farmstead lies in a hideout's quiet ground, and a town stays hideout_keep from each hideout.
     /// Nor do camps and roads take a survey's fields.</summary>

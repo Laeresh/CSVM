@@ -195,7 +195,7 @@ public class FarmLayoutsTests
         Assert.Equal("dirt_track_edge", (p with { Fields = p.Fields with { TrackEdge = string.Empty } }).TrackPicture);
         Assert.Throws<System.Text.Json.JsonException>(() => BiomeProfile.Parse((p with { Roads = p.Roads with { Texture = "farm_yard_edge" } }).ToJson()));
         Assert.Equal(("farm_yard", "farm_yard_edge"), p.FarmYard);
-        Assert.Equal(("appalachia_culm", "appalachia_culm_edge"), (p with { Farms = p.Farms with { YardTexture = string.Empty } }).FarmYard);
+        Assert.Equal(("plain", "plain_edge"), (p with { Grounds = p.Grounds with { Yard = new() { Texture = "plain", Edge = "plain_edge" } }, Farms = p.Farms with { YardTexture = string.Empty } }).FarmYard);
     }
 
     // The Plains with Appalachia's valley farms along `lines`, half its quarter sections left to them. The
@@ -245,7 +245,7 @@ public class FarmLayoutsTests
         var p = BiomeProfile.Named("plains")!;
         return BiomeProfile.Parse((a with
         {
-            Grounds = a.Grounds with { Scoured = p.Grounds.Scoured },
+            Grounds = a.Grounds with { Scoured = p.Grounds.Scoured, Yard = p.Grounds.Yard, Waste = a.Grounds.Yard },
             // Smaller fields on steeper ground than the Plains', so the survey takes part of each valley.
             Fields = p.Fields with { SectionMetres = 512f, MaxSlope = 0.3f, TrackSlope = 0.3f, BedAbove = 1f, KeepShare = 0.5f, PastureShare = 0,
                 WheatShare = 0.15, FallowShare = 0.1, CornShare = 0.35, HayShare = 0.3 },

@@ -179,14 +179,17 @@ kept below the zenith.
   those. When its pass is done, the `Grid` constructor enters what it laid: buildings as a place (`Places`), ground that
   holds its own clearance as plots (`Kept`), and ways a lane may cross (`Crossed`). A placer keeps its own features apart
   itself and enters nothing it gave up. The survey grid's fields and tracks are in `Survey`, which the valley
-  farms and camps ask with `g.Taken.Survey.Holds(p, 0f)`, their clearance being inside the plots. Pads, pins, rivers, the rail and yard quads keep their own records, which it asks too.
+  farms, camps and coal towns ask with `g.Taken.Survey.Holds(p, 0f)`, their clearance being inside the plots. Pads, pins, rivers, the rail and yard quads keep their own records, which it asks too.
 - Coal towns stand at the rail's sidings (`GeneratedCoalTowns`, the profile's `coal_towns` group, all 0 outside
   appalachia), in world space on their own seeded stream after the settlements: the mine's tipple over the siding,
-  its works up toward the ridge, the depot by the track and rows of company houses along the contour. Their spoil
+  its works on the side away from the main line, the depot by the track and rows of company houses along the contour. Their spoil
   heaps are world-space cones and ridges the ground's height reads over the 64 m mesh: a heap's quads are cut into
   8 m cells lifted onto it, so the drawn ground, its collider and every height query come to its point or crest. They
-  are kept off the rail's graded strip and every building's ground, and drawn in the profile's `yard` ground
-  (`appalachia_culm` in appalachia).
+  are kept off the rail's graded strip and every building's ground, and drawn in the profile's `waste` ground, or its
+  `yard` where it names none (`appalachia_culm` in appalachia). A biome needs a rail with sidings to lay them, and names
+  `grounds.waste` where `grounds.yard` is a farmstead's; a profile without either is refused at load.
+- Settlements and section-line tree belts need the survey grid (`fields.seed_share` above 0). The `trees` group names the
+  model of each role (`middle_tree`, `outer_tree`, `dead_tree`), so a biome plants its own species.
 - Valley farms come after the coal towns (`GeneratedFarms`, the profile's `farms` group, all 0 outside appalachia). Their fields draw the shared field grounds: the Plains' wheat, fallow and stubble pictures and `field_ground.py`'s `field_corn` and `field_hay`, which no biome owns; a profile grows corn or hay by naming the ground and a `fields` share.
   Each farm is a block on a line, cut into strips across it, each turned a few degrees off the
   others. Each strip holds pasture, hay and corn fields where the floor is open, flat and out of the woodlots, kept
@@ -207,8 +210,9 @@ kept below the zenith.
   - **Crops.** Both draw a field's kind by the `fields` shares (`wheat_share`, `fallow_share`, `corn_share`,
     `hay_share`, stubble the rest) and its picture and cover from the kind's `grounds` entry. Corn and hay need theirs
     named. Pasture is each layout's own (`fields.pasture_share` per quarter section, `farms.pasture_share` per field).
-  - **Yards.** `grounds.yard` is the farmyard of both. A biome whose coal towns take it for their waste names the valley
-    farms' own in `farms.yard_texture`, with its edge under the same stem and `_edge`.
+  - **Yards.** `grounds.yard` is the farmyard of both, and `grounds.waste` a coal town's ground beside it. A biome whose
+    coal towns take `grounds.yard` names the valley farms' own in `farms.yard_texture`, with its edge under the same stem
+    and `_edge`.
   - **Tracks.** `fields.track_edge` or `roads.texture` names the one picture of every track, lane and road.
   - **Fences.** `settlements.fences` and `farms.fences` stand one at each farmstead of that layout.
   - **Trees.** `trees.farm_belt_share`, `yard_trees_*` and `dead_*` count for every farmstead of either layout.

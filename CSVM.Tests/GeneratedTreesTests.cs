@@ -61,7 +61,7 @@ public class GeneratedTreesTests
             var trees = GeneratedTrees.Place(g);
             // SequenceEqual, not Assert.Equal: xunit's collection compare took seconds over the thousands of trees.
             Assert.True(trees.SequenceEqual(GeneratedTrees.Place(g)), $"seed {seed}: a second placing differs");
-            Assert.Contains(trees, x => x.Species == GeneratedTrees.Species.Cedar);
+            Assert.Contains(trees, x => x.Species == GeneratedTrees.Species.Outer);
             Assert.Contains(trees, x => x.Species == GeneratedTrees.Species.Dead);
             var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
             var sections = g.SurveyX.Where(l => l.Level == 2).Select(l => low.X + (l.Edge * Q)).ToList();

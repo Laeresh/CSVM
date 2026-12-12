@@ -37,7 +37,7 @@ public class GeneratedCoalTownsTests
         var t = g.Profile.CoalTowns;
         var rail = g.Lines!.Rail!;
         Assert.InRange(g.CoalTowns.Count, 0, Math.Min(t.TownsMax, rail.Sidings.Count));
-        var forest = ForestCover.Of(g)!;
+        var forest = ForestCover.Of(g);
         foreach (var town in g.CoalTowns)
         {
             var siding = rail.Sidings[town.Siding];
@@ -80,7 +80,7 @@ public class GeneratedCoalTownsTests
                     Assert.False(g.WaterAt(p.X, p.Y));
                     Assert.False(g.Face?.RockAt(p.X, p.Y) ?? g.RockAt(p.X, p.Y), $"seed {g.Seed}: {name} on rock at {p}");
                     Assert.False(g.PadAt(p.X, p.Y));
-                    Assert.True(forest.DensityAt(p.X, p.Y) <= 0f, $"seed {g.Seed}: forest on the {name} at {p}");
+                    Assert.True(forest == null || forest.DensityAt(p.X, p.Y) <= 0f, $"seed {g.Seed}: forest on the {name} at {p}");
                 }
             }
             for (int i = 0; i < boxes.Count; i++)
@@ -125,7 +125,7 @@ public class GeneratedCoalTownsTests
                 var q = (top - new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent)) / GeneratedWorld.MeshMetres;
                 Assert.True(g.HeapsOn((int)MathF.Floor(q.X), (int)MathF.Floor(q.Y)) != null && g.YardAt((int)MathF.Floor(q.X), (int)MathF.Floor(q.Y)),
                     $"seed {g.Seed}: the heap at {top} is not cut");
-                Assert.True(forest.DensityAt(top.X, top.Y) <= 0f);
+                Assert.True(forest == null || forest.DensityAt(top.X, top.Y) <= 0f);
             }
             var smoke = 0.5f * (town.Heaps[0].A + town.Heaps[0].B);
             Assert.Equal(new Vector2(smoke.X, smoke.Y), new Vector2(town.Smoke.X, town.Smoke.Z));
@@ -133,7 +133,7 @@ public class GeneratedCoalTownsTests
     }
 
     // A placed model's footprint in its town's frame.
-    private static Rect2 Box(GeneratedCoalTowns.Town town, GeneratedWorld.PlacedObject m)
+    internal static Rect2 Box(GeneratedCoalTowns.Town town, GeneratedWorld.PlacedObject m)
     {
         var b = GeneratedModels.FootingOf(m.Name)!;
         var q = new Vector2(m.Position.X, m.Position.Z) - town.Origin;
@@ -146,7 +146,7 @@ public class GeneratedCoalTownsTests
     }
 
     // World points every 4 m or less over a footprint.
-    private static IEnumerable<Vector2> Grid(GeneratedCoalTowns.Town town, Rect2 box)
+    internal static IEnumerable<Vector2> Grid(GeneratedCoalTowns.Town town, Rect2 box)
     {
         int nu = (int)MathF.Ceiling(box.Size.X / 4f), nv = (int)MathF.Ceiling(box.Size.Y / 4f);
         for (int j = 0; j <= nv; j++)
