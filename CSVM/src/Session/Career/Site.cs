@@ -1145,13 +1145,22 @@ internal sealed class Site
         // The slowest a plane leaves the hook, so one boarded nearly stalled still flies off.
         private const float MinLeaveSpeed = 30f;
 
+        // How long our own hull's docking shot runs before the cut.
+        private const float PanSeconds = 4f;
+
         private readonly AnimRuntime _world;
         private readonly FlightController _plane;
         private readonly Node3D _carriage;
         private readonly List<Mech3.Anim.ScriptPlayback> _hookup;
-        private readonly SiScript _ride;
-        private readonly SiScript _leave;
+        private readonly SiScript? _ride;
+        private readonly SiScript? _leave;
         private readonly float _speed;
+
+        // Our own hull's shot in place of the film: the hull the camera pans away to, null on the film.
+        private Node3D? _pan;
+
+        // Where the plane hooked on, in that hull's frame.
+        private Transform3D _left;
         private Mech3.Anim.ScriptPlayback? _unhook;
         private float _t;
 
@@ -1161,7 +1170,7 @@ internal sealed class Site
         private SiScript? _leaveShot;
         private Mech3.Anim.ScriptPlayback? _leaveCamera;
 
-        private DockingRun(AnimRuntime world, FlightController plane, Node3D carriage, List<Mech3.Anim.ScriptPlayback> hookup, SiScript ride, SiScript leave)
+        private DockingRun(AnimRuntime world, FlightController plane, Node3D carriage, List<Mech3.Anim.ScriptPlayback> hookup, SiScript? ride, SiScript? leave)
         {
             _world = world;
             _plane = plane;
@@ -1173,11 +1182,45 @@ internal sealed class Site
         }
 
         // The film's length: the ride on the hook, then the release.
-        public float Seconds => _ride.Duration + _leave.Duration;
+        public float Seconds => _ride != null && _leave != null ? _ride.Duration + _leave.Duration : PanSeconds;
 
         // The film started on plane, or null where the world or the install lacks it, so the boarding takes no time.
         public static DockingRun? Start(Site site, FlightController plane)
         {
+            // C4/M03's film rides its own crane into its own hull and films it from that hull's bay. On ours the plane
+            // flies the start of the film's ride, watched from astern, and the shot cuts before the ride enters the hull.
+            if (site._world is { } ours && site._target is { } own && own.Name == CargoHull.Node)
+            {
+                var start = new Transform3D(plane.GlobalBasis.Orthonormalized(), plane.GlobalPosition);
+                var held = new Node3D { Name = DockingCarriage };
+                var moves = new List<Mech3.Anim.ScriptPlayback>();
+                var reel = site._director.MissionAnim?.Invoke(DockingWorld, DockingMission);
+                if (site._hookpoint is { } dock && reel?.Defs.FirstOrDefault(d => d.AnimName == DockingHookup) is { } hooking
+                    && hooking.SiScriptIds.Select(reel.Script).FirstOrDefault(s => s?.ObjectName == "player") is { } flown)
+                {
+                    dock.AddChild(held);
+                    moves.Add(new(ours, held, flown));
+                }
+                else
+                {
+                    own.AddChild(held);
+                    held.GlobalTransform = start;
+                }
+
+                plane.Held = !plane.RemoteOwned;
+                Mooring.SwingHook(ours, true);
+                var shot = new DockingRun(ours, plane, held, moves, null, null) { _pan = own, _left = own.GlobalTransform.AffineInverse() * start };
+                if (site.BeginDockingFilm?.Invoke() == true)
+                {
+                    shot._endFilm = site.EndDockingFilm;
+                    shot._camera = ours.FindNodes(CutsceneController.CameraNode).FirstOrDefault();
+                }
+
+                shot.Step(0f);
+                Log.Info("core", $"career: {plane.Name} docks on our hull's crane, {PanSeconds:0.#} s {(moves.Count > 0 ? "of the film's ride" : "held still")}{(shot._camera == null ? ", no camera" : string.Empty)}");
+                return shot;
+            }
+
             if (site._world is not { } world || site._hookpoint is not { } point || point.GetParent() is not Node3D hook
                 || hook.GetParent() is not Node3D crane || site._director.MissionAnim?.Invoke(DockingWorld, DockingMission) is not { } film)
             {
@@ -1235,6 +1278,26 @@ internal sealed class Site
         public bool Step(float dt)
         {
             _t += dt;
+            if (_pan != null || _ride == null || _leave == null)
+            {
+                foreach (var playback in _hookup)
+                {
+                    playback.Seek(_t);
+                }
+
+                Place();
+                if (_camera != null && _pan != null)
+                {
+                    // From astern and outboard of where the plane hooked on, the view follows it up to the hull.
+                    var at = _carriage.GlobalPosition;
+                    var outboard = (at - _pan.GlobalPosition) with { Y = 0f };
+                    var eye = (_pan.GlobalTransform * _left.Origin) + (_pan.GlobalBasis * _left.Basis.Z * 38f) + (outboard.Normalized() * 16f) + (Vector3.Up * 7f);
+                    _camera.GlobalTransform = Transform3D.Identity.Translated(eye).LookingAt(at, Vector3.Up);
+                }
+
+                return _t >= PanSeconds;
+            }
+
             if (_t < _ride.Duration)
             {
                 foreach (var playback in _hookup)
@@ -1246,7 +1309,7 @@ internal sealed class Site
             {
                 if (_unhook == null)
                 {
-                    _unhook = new(_world, _carriage, _leave);
+                    _unhook = new(_world, _carriage, _leave!);
                     _leaveCamera = _camera != null && _leaveShot != null ? new(_world, _camera, _leaveShot) : null;
                     Mooring.SwingHook(_world, false);
                 }
@@ -1265,6 +1328,13 @@ internal sealed class Site
         {
             _endFilm?.Invoke();
             _endFilm = null;
+            if (_pan != null)
+            {
+                // The cut hands the plane back where it hooked on, clear of the hull.
+                _carriage.GlobalTransform = _pan.GlobalTransform * _left;
+                Mooring.SwingHook(_world, false);
+            }
+
             if (_plane.Held)
             {
                 Place();

@@ -535,12 +535,12 @@ public sealed partial class GeneratedModels : Node
     /// <summary>A destructible part's definition, built in code. It plays the original's stage smoke and fire as it
     /// weakens. Its death hides the nodes <paramref name="off"/>, shows <paramref name="on"/> and bursts with smoke at
     /// each of <paramref name="at"/>. Every node is a child of the pool's own node. With <paramref name="fade"/> the
-    /// hidden nodes burn away over that many seconds under a building's fireballs.</summary>
+    /// hidden nodes burn away over that many seconds under a works' blasts. The bursts are our own effects.</summary>
     internal static AnimDefinition PartDefinition(string name, float health, IReadOnlyList<Vector3> at, IReadOnlyList<string> off, IReadOnlyList<string> on, float fade = 0f)
     {
         Dictionary<string, object?> At(Vector3 p) => new() { ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z };
         var mid = At(at[0]);
-        var bursts = fade > 0f ? Building.Death : Prop.Death;
+        var bursts = fade > 0f ? Works.Death : Small.Death;
         string anchor = off[0];
         var damage = new List<object?>
         {

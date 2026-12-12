@@ -5839,6 +5839,8 @@ internal static class CareerSuites
 
         var pod = session.WorldRuntime!.FindNodes("reng2", host)[0];
         var boss = pod.FindChild("reng2_hub", recursive: true, owned: false) as Node3D ?? pod;
+        float off = session.WorldRuntime.Destructibles.All.First(i => i.Anchor == pod).Centre.DistanceTo(boss.GlobalPosition);
+        ctx.Check(off < 1f, $"the gun assist's aim point of an engine is its hub ({off:0.0} m off)");
         string onEngine = Struck(pod, boss.GlobalPosition + (host.GlobalBasis.X.Normalized() * 60f), boss.GlobalPosition);
         string onTurret = turrets.Count > 0 ? Struck(turrets[0].Site!, turrets[0].WorldPosition + (Vector3.Up * 60f), turrets[0].WorldPosition) : "no turret";
         ctx.Check(onEngine == "ok" && onTurret == "ok", $"a shot from outboard strikes an engine ({onEngine}) and a turret ({onTurret})");
@@ -5868,7 +5870,7 @@ internal static class CareerSuites
         };
         session.WorldRuntime!.DamageAt(session.WorldRuntime.FindNodes(Engine, host)[0], 1000f, captain.PlayerIndex);
         FlyLive(session, 0.3f);
-        ctx.Check(routed.Any(r => r.StartsWith("small_fireball", StringComparison.Ordinal)), $"{Engine}'s death bursts at its hub [{string.Join(",", routed)}]");
+        ctx.Check(routed.Any(r => r.StartsWith(GeneratedEffects.SmallBlast, StringComparison.Ordinal)), $"{Engine}'s death bursts at its hub [{string.Join(",", routed)}]");
         routed.Clear();
         var nacelle = session.WorldRuntime.FindNodes(Engine, host)[0];
         bool body = nacelle.FindChild("body", recursive: false, owned: false) is Node3D b && b.Visible;
@@ -5898,7 +5900,7 @@ internal static class CareerSuites
         session.WorldRuntime.DamageAt(bag, 1000f, captain.PlayerIndex);
         FlyLive(session, 2.5f);
         Shot(Wide(), "bag-burning");
-        ctx.Check(routed.Any(r => r.StartsWith("large_fireball", StringComparison.Ordinal)), $"envelope2 burns under fireballs [{string.Join(",", routed)}]");
+        ctx.Check(routed.Any(r => r.StartsWith(GeneratedEffects.LargeBlast, StringComparison.Ordinal)), $"envelope2 burns under fireballs [{string.Join(",", routed)}]");
         session.WorldRuntime.ExternalEffect = play;
         FlyLive(session, 5f);
         bool canvas = bag.FindChild("body", recursive: false, owned: false) is Node3D skin && skin.Visible;
@@ -6961,10 +6963,34 @@ internal static class CareerSuites
 
         WarpOnApproach(captain, career.Site.ApproachFrame!.Value);
         StepLive(session);
-        FlyLive(session, 4f);
+        // Our own hull cuts the film's ride short under a camera of its own (Site.DockingRun).
+        bool ours = def.Node == CargoHull.Node;
+        FlyLive(session, ours ? 0.5f : 4f);
         var on = hook.GlobalPosition;
         ctx.Check(career.Site.OnTheCrane && captain.Held, $"the captain rides {def.Node}'s crane on the docking film (held {captain.Held})");
-        float reach = DockingFilmed(ctx, session, captain, host, System.IO.Path.Combine(where, "docking-film"));
+        float reach = 0f;
+        if (ours)
+        {
+            var before = captain.GlobalPosition - host.GlobalPosition;
+            FlyLive(session, 2.5f);
+            var eye = session.SeatRigs[0].Camera;
+            float moved = (captain.GlobalPosition - host.GlobalPosition).DistanceTo(before);
+            bool seen = !eye.IsPositionBehind(captain.GlobalPosition) && eye.GlobalPosition.DistanceTo(captain.GlobalPosition) is > 15f and < 120f;
+            ctx.Check(session.Cutscene is { Playing: true, Skippable: false } && captain.Inert && moved > 0.5f && seen,
+                $"our hull's docking shot plays unskippable ({session.Cutscene?.Playing}), the plane moved {moved:0.0} m on the film's ride, in front of the camera ({seen}, {eye.GlobalPosition.DistanceTo(captain.GlobalPosition):0} m off)");
+            if (Photograph(ctx, session, eye.GlobalTransform, eye.Fov) is { } frame)
+            {
+                string png = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid", where, "docking-film.png");
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(png)!);
+                frame.SavePng(png);
+                ctx.Note($"our hull's docking shot: {png}");
+            }
+        }
+        else
+        {
+            reach = DockingFilmed(ctx, session, captain, host, System.IO.Path.Combine(where, "docking-film"));
+        }
+
         Shoot("transport-docking", on + (side * 70f) + (Vector3.Down * 25f), on);
         Shoot("transport-docking-wide", at + (side * 260f) + (Vector3.Down * 60f), at);
         for (float t = 0f; t < HookupSeconds && career.Ending == null; t += GameClock.FixedDt)
@@ -6974,7 +7000,16 @@ internal static class CareerSuites
 
         ctx.Check(career.Ending is { PrimaryMet: true } && !captain.Held,
             $"the crane lets the captain go and the boarding wins the raid on {where} ({career.Ending})");
-        DockingEnded(ctx, session, captain, reach);
+        if (ours)
+        {
+            FlyLive(session, 1f);
+            ctx.Check(session.Cutscene is not { Playing: true } && captain.GlobalPosition.DistanceTo(host.GlobalPosition) > 60f,
+                $"after the cut the shot is over and the captain flies clear of the hull ({captain.GlobalPosition.DistanceTo(host.GlobalPosition):0} m from its middle)");
+        }
+        else
+        {
+            DockingEnded(ctx, session, captain, reach);
+        }
 
         if (images.Count > 0)
         {

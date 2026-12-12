@@ -165,8 +165,9 @@ internal static class CargoHull
             if (hull.FindChild(engine, recursive: false, owned: false) is not Node3D nacelle)
                 continue;
             var hub = (nacelle.FindChild(engine + "_hub", recursive: false, owned: false) as Node3D)?.Position ?? Vector3.Zero;
+            // The nacelle's drawn box takes in its pylon, whose middle is 14 m above the engine.
             world.Destructibles.Register(
-                GeneratedModels.PartDefinition(engine, EngineHp, new[] { hub }, new[] { "body", engine + "_prop" }, new[] { engine + "_wreck" }), nacelle, EngineHp);
+                GeneratedModels.PartDefinition(engine, EngineHp, new[] { hub }, new[] { "body", engine + "_prop" }, new[] { engine + "_wreck" }), nacelle, EngineHp).CentreOn(hub);
             if (nacelle.FindChild(engine + "_prop", recursive: false, owned: false) is Node3D prop)
                 Spin(prop, hub);
         }
