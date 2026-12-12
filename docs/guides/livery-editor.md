@@ -38,15 +38,15 @@ defaults.
 - **Pattern** picks the paint scheme. Picking one loads its default colours and decals.
 - **Colours** sets the Body, Dark trim and Light trim colours.
 - **Decals** sets the Nose, Tail and Wing decals. Click a decal to open the picker: None, the fifty
-  stock decals, then the pictures in the repository's `Decals` folder. Click it again to close it.
+  stock decals, then the pictures in the repository's `Mods/Decals` folder. Click it again to close it.
 - **Aces** lets the faction's aces keep their own paint (**Own paint**) or their own decals (**Own
   decals**). With both off, aces wear the faction's paint like everyone else.
 - **Remove paint** takes the faction's paint away, so its planes wear their militia's paint again.
 
 ### Pictures as decals
 
-A picture from the `Decals` folder is saved by its file name, without the extension. The game looks
-for a picture of that name in the player's decal folder (`Decals` under the data root, or the folder
+A picture from the `Mods/Decals` folder is saved by its file name, without the extension. The game looks
+for a picture of that name in the player's decal folder (`Mods/Decals` under the data root, or the folder
 `--decals=` names). For a player who doesn't have it, **Without picture** sets the stock decal used
 instead.
 
