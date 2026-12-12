@@ -5,6 +5,7 @@ using CSVM.Net;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
 using CSVM.UI.Screens;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -571,7 +572,7 @@ public sealed class OriginalNetInfoBox
                 fills.Add(new BoardFill(row.X, row.Y, row.Width, row.Height, 0, 0, 0, Border: true));
                 lines.Add(_text.Line(10530, string.Empty, row.X, row.Y + 5f, row.Width,
                     row.Enabled ? Black : MultiplayerBoardText.LabelDisabled, BoardJustify.Center, row.Label));
-                lines.Add(_text.Line(10029, string.Empty, row.X + LabelDx, row.Y + LabelDy, 0f, Black, text: "Listing"));
+                lines.Add(_text.Line(10029, string.Empty, row.X + LabelDx, row.Y + LabelDy, 0f, Black, text: Lines.Text("lobby.listing")));
                 break;
             case MoreKey:
             case FewerKey:

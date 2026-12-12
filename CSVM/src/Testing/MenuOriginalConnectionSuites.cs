@@ -1512,7 +1512,7 @@ internal static class MenuOriginalConnectionSuites
                 CampaignAidProfiles.Store(seeded: true, progressed: true), CampaignAidProfiles.Planes());
             host.Shell.Campaign.ShowCabin(CampaignAidProfiles.Pilot);
             OpenForTheMatch(ctx, host, hostDoor);
-            ctx.Check(Row(host.Shell, OriginalCampaignScreen.CoopBootKey) is { Enabled: false, Label: CoopDoorText.BootButton },
+            ctx.Check(Row(host.Shell, OriginalCampaignScreen.CoopBootKey) is { Enabled: false } boot && boot.Label == CoopDoorText.BootButton,
                 $"ABLE-TO-FAIL CONTROL: the cabin's BOOT is greyed while no guest is seated ({Row(host.Shell, OriginalCampaignScreen.CoopBootKey)?.Enabled})");
             JoinThroughTheList(ctx, nathan, ends, 1, "the first guest");
             JoinThroughTheList(ctx, sheila, ends, 2, "the second guest");
@@ -2087,7 +2087,7 @@ internal static class MenuOriginalConnectionSuites
         ClickRow(ctx, host, OriginalShell.MultiplayerKey);
         ClickRow(ctx, host, OriginalConnectionScreen.CreateKey);
         var box = host.Shell.NetInfo;
-        ctx.Check(Row(host.Shell, OriginalNetInfoBox.ListingKey) is { Enabled: true, Label: CoopDoorText.PublicWord },
+        ctx.Check(Row(host.Shell, OriginalNetInfoBox.ListingKey) is { Enabled: true } open && open.Label == CoopDoorText.PublicWord,
             $"with a master server set the Listing chooser is live, on Public ({Row(host.Shell, OriginalNetInfoBox.ListingKey)?.Enabled})");
         ClickRow(ctx, host, OriginalNetInfoBox.ListingKey);
         bool flipped = box.Draft.Private == true && Row(host.Shell, OriginalNetInfoBox.PrivateKey) is { Enabled: false };
@@ -2187,7 +2187,7 @@ internal static class MenuOriginalConnectionSuites
         box.Draft.GameName = LobbyGame;
         // No master server is set on this door, so the chooser stands greyed and takes nothing.
         var listing = Row(host.Shell, OriginalNetInfoBox.ListingKey);
-        ctx.Check(listing is { Enabled: false, Label: CoopDoorText.PublicWord } && Row(host.Shell, OriginalNetInfoBox.PrivateKey) is { Enabled: false },
+        ctx.Check(listing is { Enabled: false } && listing.Label == CoopDoorText.PublicWord && Row(host.Shell, OriginalNetInfoBox.PrivateKey) is { Enabled: false },
             $"a Dogfight's GAME INFORMATION with no master server greys its Listing chooser on Public ({listing?.Enabled}, {listing?.Label})");
         ClickRow(ctx, host, OriginalNetInfoBox.ListingKey);
         var rows = new List<OriginalRow>();
@@ -3554,7 +3554,7 @@ internal static class MenuOriginalConnectionSuites
         ClickRow(ctx, host, OriginalLobbyScreen.TypeKey);
         string race = OriginalLobbyScreen.TypeKey + ":" + ((int)DogfightMissionType.StuntRace).ToString(System.Globalization.CultureInfo.InvariantCulture);
         ctx.Check(host.Shell.Lobby.OpenDropdown == OriginalLobbyScreen.TypeKey
-                  && Row(host.Shell, race) is { Enabled: true, Label: DogfightLobby.StuntRaceName }
+                  && Row(host.Shell, race) is { Enabled: true } offered && offered.Label == DogfightLobby.StuntRaceName
                   && Row(host.Shell, OriginalLobbyScreen.TypeKey + ":4") == null,
             $"the Type list offers Stunt Race as its fourth and last row ('{Row(host.Shell, race)?.Label}')");
         ClickRow(ctx, host, race);
@@ -3568,7 +3568,7 @@ internal static class MenuOriginalConnectionSuites
         ctx.Check(picked && lobby.Options is { Environment: 1, TimeMinutes: DogfightLobby.StuntRaceDefaultMinutes, Victory: DogfightVictory.Time }
                   && heard is { Environment: 1, TimeMinutes: DogfightLobby.StuntRaceDefaultMinutes },
             $"Stunt Race leaves Above the Clouds for Hawaii with Time at 5, on both ends ({lobby.Options.MissionType}/{heard.MissionType}, environment {heard.Environment}, time {heard.TimeMinutes})");
-        ctx.Check(Row(guest.Shell, OriginalLobbyScreen.TypeKey) is { Label: DogfightLobby.StuntRaceName }
+        ctx.Check(Row(guest.Shell, OriginalLobbyScreen.TypeKey)?.Label == DogfightLobby.StuntRaceName
                   && Draws(host.Shell.Compose(), OriginalLobbyScreen.StuntRaceDescription)
                   && Draws(guest.Shell.Compose(), OriginalLobbyScreen.StuntRaceDescription)
                   && !Draws(guest.Shell.Compose(), "Dogfight to the death."),
@@ -3643,12 +3643,12 @@ internal static class MenuOriginalConnectionSuites
         const string Sample = "sample_out_and_back";
         const string Title = "Airfield Out and Back";
         string key = OriginalLobbyScreen.CourseKey;
-        ctx.Check(Row(guest.Shell, key) is { Enabled: false, Label: InstantActionFeature.DangerZonesLabel } && Row(host.Shell, key) is { Enabled: true }
+        ctx.Check(Row(guest.Shell, key) is { Enabled: false } shown && shown.Label == InstantActionFeature.DangerZonesLabel && Row(host.Shell, key) is { Enabled: true }
                   && !Draws(guest.Shell.Compose(), OriginalLobbyScreen.StuntRaceDescription)
                   && !Draws(host.Shell.Compose(), OriginalLobbyScreen.StuntRaceDescription),
             $"before a pick both ends show the Course box in the description's place, the guest's greyed on the Danger Zones ('{Row(guest.Shell, key)?.Label}', enabled {Row(guest.Shell, key)?.Enabled})");
         ClickRow(ctx, host, key);
-        ctx.Check(Row(host.Shell, key + ":0") is { Label: InstantActionFeature.DangerZonesLabel } && Row(host.Shell, key + ":1") is { Enabled: true, Label: Title }
+        ctx.Check(Row(host.Shell, key + ":0")?.Label == InstantActionFeature.DangerZonesLabel && Row(host.Shell, key + ":1") is { Enabled: true, Label: Title }
                   && Row(host.Shell, key + ":2") == null,
             $"the host's Course list offers the Danger Zones, then the shipped course by title ('{Row(host.Shell, key + ":0")?.Label}', '{Row(host.Shell, key + ":1")?.Label}')");
         ClickRow(ctx, host, key + ":1");
@@ -3798,7 +3798,7 @@ internal static class MenuOriginalConnectionSuites
             Pump(host);
         }
 
-        ctx.Check(CSVM.Launch.NetFlight.VersusGuestFlightOver(guest.Door) && guest.Door.Fault is CoopDoorText.HostClosed or CoopDoorText.HostLeft,
+        ctx.Check(CSVM.Launch.NetFlight.VersusGuestFlightOver(guest.Door) && (guest.Door.Fault == CoopDoorText.HostClosed || guest.Door.Fault == CoopDoorText.HostLeft),
             $"the host leaving the race ends the guest's flight ({guest.Door.Stage}, {guest.Door.Fault})");
         guest.Host.Show(new LobbyReturn(Array.Empty<DogfightScore>()));
         Pump(guest);
@@ -4348,7 +4348,7 @@ internal static class MenuOriginalConnectionSuites
     {
         ctx.Check(host.Shell.Screen == OriginalScreen.CampaignCabin, $"the host is seated in the cabin ({host.Shell.Screen})");
         var plaque = Row(host.Shell, OriginalCampaignScreen.CoopDoorKey);
-        ctx.Check(plaque is { Enabled: true, Label: CoopDoorText.HostCoopButton },
+        ctx.Check(plaque is { Enabled: true } && plaque.Label == CoopDoorText.HostCoopButton,
             $"the cabin carries a live {CoopDoorText.HostCoopButton} plaque ({plaque?.Label})");
         ctx.Check(!Draws(host.Shell.Compose(), "NETWORK OPEN"), $"and draws no band while the door is shut");
         ClickRow(ctx, host, OriginalCampaignScreen.CoopDoorKey);

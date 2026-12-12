@@ -2009,7 +2009,7 @@ public sealed class OriginalPresentation : IMenuPresentation
 
         if (_folderPicker == null)
         {
-            _folderPicker = SourceScreen.NewFolderPicker("Choose a modding folder of unzbd output");
+            _folderPicker = SourceScreen.NewFolderPicker(Lines.Text("shell.choose_mod_folder"));
             _folderPicker.Chosen = folder =>
             {
                 if (shell.Options.GameOptions.TakeFolder(folder) is { } warning)

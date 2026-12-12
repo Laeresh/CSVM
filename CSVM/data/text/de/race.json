@@ -34,7 +34,7 @@
   "go": "LOS",
   "ready": "BEREIT",
   "gate": "Tor {0}",
-  "results": "ERGEBNISSE DES KUNSTFLUGRENNENS",
+  "results": "STUNT-RENNEN: ERGEBNISSE",
   "pilot_column": "PILOT",
   "aircraft_column": "FLUGZEUG",
   "best_column": "BESTZEIT",
@@ -44,5 +44,5 @@
   "lap": "Runde",
   "runs": "Läufe",
   "at": "bei {0}",
-  "stunt_complete": "KUNSTFLUG GESCHAFFT"
+  "stunt_complete": "STUNTFLUG GESCHAFFT"
 }

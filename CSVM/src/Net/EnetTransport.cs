@@ -174,7 +174,7 @@ public sealed class EnetTransport : INetTransport, INetLink, INetPeerAddress, ID
             peer.Dispose();
             if (opened.Count == 0)
             {
-                throw new InvalidOperationException($"cannot host on {address}:{port}: {error}");
+                throw new InvalidOperationException(Lines.Format("net.cannot_host", address, port, error));
             }
 
             Log.Warn("core", $"net: host socket on {address} port {port} did not open ({error}); hosting without it");
@@ -421,7 +421,7 @@ public sealed class EnetTransport : INetTransport, INetLink, INetPeerAddress, ID
         if (error != Error.Ok)
         {
             peer.Dispose();
-            throw new InvalidOperationException($"cannot join {address}:{port}: {error}");
+            throw new InvalidOperationException(Lines.Format("net.cannot_join", address, port, error));
         }
 
         return new EnetTransport(new[] { peer }, keepalive ?? Keepalive.Shipped, int.MaxValue);

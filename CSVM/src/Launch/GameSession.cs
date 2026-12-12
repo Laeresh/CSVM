@@ -1761,8 +1761,7 @@ public partial class GameSession : Node3D
             }
             else if (_wire.Link != null && !Net.RaceStandingMessage.Carries(course.Sequence.Count))
             {
-                refusal = string.Create(CultureInfo.InvariantCulture,
-                    $"its {course.Sequence.Count} sequence entries pass the {Net.RaceStandingMessage.MaxZones} a network race carries");
+                refusal = Lines.Format("shell.course_too_long", course.Sequence.Count, Net.RaceStandingMessage.MaxZones);
             }
             else if (SeatFields.CoursePlaneRefusal(_spec, course) is { } planes)
             {
@@ -1770,7 +1769,7 @@ public partial class GameSession : Node3D
             }
             else if (StuntMission.ForCourse(course) is not { } run)
             {
-                refusal = "its sequence is empty";
+                refusal = Lines.Text("shell.course_empty");
             }
             else
             {

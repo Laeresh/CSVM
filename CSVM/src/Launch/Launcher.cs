@@ -1555,9 +1555,8 @@ public partial class Launcher : Node3D
     // The words of Original's failed-build box. Game files with no chapter world fail every flight
     // the same way, so it names the fix; anything else is the log's to explain.
     private string FailedBuildWarning() => _spec.Host.SyntheticData || SessionPaths.HasAnyChapterWorld(_paths.Game)
-        ? $"The mission could not be loaded. The log says why: open it with the \"{UI.Screens.BuildStamp.LogsTooltip}\" icon beside the version number."
-        : $"The game files at '{_paths.Game?.Location}' hold no chapter worlds, so no mission can be flown. "
-            + $"Point CSVM at a full install of Crimson Skies, {Extraction.InstallLocator.ExpectedFolder}, or at the game disc.";
+        ? Lines.Format("shell.mission_not_loaded", UI.Screens.BuildStamp.LogsTooltip)
+        : Lines.Format("shell.no_chapter_worlds", _paths.Game?.Location, Extraction.InstallLocator.ExpectedFolder);
 
     // A build that throws counts as one that failed. The caller's own failure path then takes the
     // load screen down and returns a menu launch to the menu. An escaped exception would leave the

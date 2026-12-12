@@ -21,7 +21,7 @@ namespace CSVM.Launch;
 internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
 {
     /// <summary>The load screen's line under an authored course's name, the rule the HUD leaves to it.</summary>
-    public const string CourseNote = "Fly through every gate in order.";
+    public static string CourseNote => Lines.Text("shell.course_note");
 
     /// <summary>What the load and pause screens call this flight. An Instant Action mission takes the
     /// wizard's own name for it ("Attacking a Zeppelin"), an authored course its title, anything else
@@ -38,7 +38,7 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
             return Mech3.InstantAction.MissionTypeLabel(def.MissionType);
         }
         return launch.Match.MissionType == DogfightMissionType.StuntRace ? DogfightLobby.StuntRaceName
-            : launch.Kind.Versus ? "Dogfight" : "Free Flight";
+            : launch.Kind.Versus ? Lines.Text("net.dogfight") : Lines.Text("shell.free_flight");
     }
 
     /// <summary>The display name of the authored course the launch flies, read from the library the

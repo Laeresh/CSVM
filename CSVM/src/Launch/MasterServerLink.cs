@@ -121,7 +121,7 @@ public static class MasterServerLink
             {
                 if (!_cancel.IsCancellationRequested)
                 {
-                    _fault = $"the master server is unreachable: {e.Message}";
+                    _fault = Lines.Format("net.master_unreachable", e.Message);
                 }
             }
             finally
@@ -143,13 +143,13 @@ public static class MasterServerLink
                 var frame = await MasterFrames.ReceiveAsync(socket, buffer, _cancel.Token).ConfigureAwait(false);
                 if (frame.End == MasterFrameEnd.TooBig)
                 {
-                    _fault = "the master server sent a message past the size limit";
+                    _fault = Lines.Text("net.master_too_big");
                     return;
                 }
 
                 if (frame.End == MasterFrameEnd.Closed)
                 {
-                    _fault = "the master server closed the connection";
+                    _fault = Lines.Text("net.master_closed");
                     return;
                 }
 
