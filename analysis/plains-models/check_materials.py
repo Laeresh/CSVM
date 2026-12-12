@@ -1,9 +1,10 @@
-"""Checks the plains models' wreck material rule (CSVM/data/plains_models/plains.py docstring) on
+"""Checks the farm-town models' wreck material rule (CSVM/data/generated_models/farm_town.py docstring) on
 the exported GLBs: every wreck_near0, wreck_far and debris material is one the intact near0 uses or
 `char`; for a model with a derelict variant each such material has a `_derelict` twin texture, the
-derelict file carries no wreck, and its near0 uses no material that has a twin.
+derelict file carries no wreck, and its near0 uses no material that has a twin. A model with a baked
+atlas (a .jpg.bin) keeps its wreck on an atlas of its own, so the rule does not cover it.
 
-    python analysis/plains-models/check_materials.py CSVM/data/plains_models/models
+    python analysis/plains-models/check_materials.py CSVM/data/generated_models/models
 """
 
 import glob
@@ -37,6 +38,8 @@ def main(folder):
             continue
         n = nodes(path)
         intact = n["near0"]
+        if any(os.path.exists(os.path.join(folder, m + ".jpg.bin")) for m in intact):
+            continue
         wreck = set().union(*(m for k, m in n.items() if k.startswith(("wreck_near", "wreck_far", "debris"))))
         errs = ["%s not in the intact set" % m for m in sorted(wreck - intact - {"char"})]
         der = os.path.join(folder, name + "_derelict.glb.bin")

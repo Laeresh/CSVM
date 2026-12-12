@@ -88,10 +88,10 @@ public class BiomeProfileTests
         var plains = BiomeProfile.Named("plains")!;
         var picks = GeneratedWorld.CoverPicks(plains);
         Assert.Equal(new CoverPick("terpat04.tif", GroundCover.Cover.Grass, CardsOnly: true, Height: 0.7f, Keep: 0.6f), picks.Single(p => p.Texture == "terpat04.tif"));
-        Assert.Equal(new CoverPick("plains_wheat_ripe.tif", GroundCover.Cover.Wheat, CardsOnly: true, Height: 0.8f), picks.Single(p => p.Texture == "plains_wheat_ripe.tif"));
-        Assert.DoesNotContain(picks, p => p.Texture.StartsWith("plains_fallow", StringComparison.Ordinal) || p.Texture.StartsWith("plains_scoured", StringComparison.Ordinal));
-        var chapter = new VegetationEntry { Cover = new[] { new CoverPick("plains_wheat_ripe.tif", GroundCover.Cover.Grass) } };
-        Assert.Equal(GroundCover.Cover.Wheat, GeneratedWorld.Vegetation(plains, chapter).CoverFor("plains_wheat_ripe.tif")!.Grows);
+        Assert.Equal(new CoverPick("field_wheat_ripe.tif", GroundCover.Cover.Wheat, CardsOnly: true, Height: 0.8f), picks.Single(p => p.Texture == "field_wheat_ripe.tif"));
+        Assert.DoesNotContain(picks, p => p.Texture.StartsWith("field_fallow", StringComparison.Ordinal) || p.Texture.StartsWith("plains_scoured", StringComparison.Ordinal));
+        var chapter = new VegetationEntry { Cover = new[] { new CoverPick("field_wheat_ripe.tif", GroundCover.Cover.Grass) } };
+        Assert.Equal(GroundCover.Cover.Wheat, GeneratedWorld.Vegetation(plains, chapter).CoverFor("field_wheat_ripe.tif")!.Grows);
         Assert.Empty(GeneratedWorld.CoverPicks(BiomeProfile.Named("desert")!));
         // The corn's rows, tassels and stretched art pass through; the hay keeps the defaults.
         var farm = GeneratedWorld.CoverPicks(BiomeProfile.Named("appalachia")!);
@@ -99,7 +99,7 @@ public class BiomeProfileTests
         Assert.True(corn.RowM > 0f && corn.TopTint != null && corn.TopFrom < 1f && corn.ArtSpanM > 0f);
         var hay = farm.Single(p => p.Texture == "field_hay.tif");
         Assert.True(hay.RowM == 0f && hay.TopTint == null && hay.TopFrom == 1f && hay.ArtSpanM == 0f);
-        string json = File.ReadAllText(DesertPath).Replace("\"texture\": \"desert_paved\"", "\"texture\": \"desert_paved\", \"cover\": \"hay\"");
+        string json = File.ReadAllText(DesertPath).Replace("\"texture\": \"airfield_paved\"", "\"texture\": \"airfield_paved\", \"cover\": \"hay\"");
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json));
         Assert.Equal(GroundCover.Cover.Crop, GeneratedWorld.CoverPicks(BiomeProfile.Parse(json.Replace("\"cover\": \"hay\"", "\"cover\": \"crop\""))).Single().Grows);
     }

@@ -216,15 +216,6 @@ public class GeneratedMapTests
         }
     }
 
-    // The mean colour of every ground picture the map reads for a grid, from the repo's own textures.
-    private static Dictionary<string, Godot.Color> LaidMeans(GeneratedWorld.Grid grid)
-    {
-        var g = grid.Profile.Grounds;
-        return GeneratedMap.LaidFiles(grid.Profile).Concat(new[] { g.Sand.Texture, g.Scrub.Texture, g.Rock.Texture, g.Paved.Texture }).Distinct()
-            .Select(f => (f, GeneratedMap.MeanOf(File.ReadAllBytes(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_ground", f + ".png.bin")))))
-            .Where(m => m.Item2 != null).ToDictionary(m => m.f, m => m.Item2!.Value);
-    }
-
     /// <summary>LaidGround casts a field crop to its Field. So the six field crops form one block with Field's numbers
     /// and no other crop.</summary>
     [Fact]
@@ -238,6 +229,15 @@ public class GeneratedMapTests
 
         var block = Enum.GetValues<GeneratedFarms.Crop>().Where(c => c >= GeneratedFarms.Crop.WheatRipe && c <= GeneratedFarms.Crop.Hay);
         Assert.Equal(fields.Select(f => f.ToString()).OrderBy(n => n), block.Select(c => c.ToString()).OrderBy(n => n));
+    }
+
+    // The mean colour of every ground picture the map reads for a grid, from the repo's own textures.
+    private static Dictionary<string, Godot.Color> LaidMeans(GeneratedWorld.Grid grid)
+    {
+        var g = grid.Profile.Grounds;
+        return GeneratedMap.LaidFiles(grid.Profile).Concat(new[] { g.Sand.Texture, g.Scrub.Texture, g.Rock.Texture, g.Paved.Texture }).Distinct()
+            .Select(f => (f, GeneratedMap.MeanOf(File.ReadAllBytes(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_ground", f + ".png.bin")))))
+            .Where(m => m.Item2 != null).ToDictionary(m => m.f, m => m.Item2!.Value);
     }
 
     private static byte[] Flat(Godot.Color c, int w) =>

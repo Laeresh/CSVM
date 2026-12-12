@@ -149,7 +149,8 @@ def main(recipe, argv):
     # A biome drawn before its profile is written takes every file name from its FILES.
     if os.path.exists(profile):
         with open(profile, encoding="utf-8") as f:
-            grounds = json.load(f)["grounds"]
+            # A key with no picture, such as `detail`, is no ground.
+            grounds = {k: g for k, g in json.load(f)["grounds"].items() if isinstance(g, dict)}
     # Kinds drawn before the world lays them name their files in the recipe, as the profile would.
     grounds = getattr(recipe, "FILES", {}) | grounds
     kinds = [kind for group in recipe.GROUPS for kind in group]

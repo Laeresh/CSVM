@@ -11,10 +11,10 @@
     "paved": { "texture": "appalachia_cinder", "edge": "appalachia_cinder_edge" },
     "beach": { "texture": "appalachia_gravel", "edge": "appalachia_gravel_edge" },
     "yard": { "texture": "appalachia_culm", "edge": "appalachia_culm_edge" },
-    "wheat_ripe": { "texture": "plains_wheat_ripe", "cover": "wheat", "cover_height": 0.8 },
-    "wheat_young": { "texture": "plains_wheat_young", "cover": "wheat", "cover_height": 0.45 },
-    "fallow": { "texture": "plains_fallow" },
-    "stubble": { "texture": "plains_stubble" },
+    "wheat_ripe": { "texture": "field_wheat_ripe", "cover": "wheat", "cover_height": 0.8 },
+    "wheat_young": { "texture": "field_wheat_young", "cover": "wheat", "cover_height": 0.45 },
+    "fallow": { "texture": "field_fallow" },
+    "stubble": { "texture": "field_stubble" },
     "corn": { "texture": "field_corn", "cover": "wheat", "cover_height": 2.4, "cover_min_saturation": 0.35, "cover_rows": 2,
       "cover_top_tint": [0.48, 0.38, 0.22], "cover_top_from": 0.82, "cover_art_span": 12 },
     "hay": { "texture": "field_hay", "cover": "wheat", "cover_height": 0.45, "cover_min_saturation": 0.52 }
@@ -130,9 +130,9 @@
     "farms_max": 60, "farmstead_spacing": 1500, "block_min": 256, "block_max": 512, "strip_min": 30, "strip_max": 130, "strip_wander": 0.6, "strip_bend": 14, "bend_step": 160,
     "field_min": 120, "field_max": 360, "end_tilt": 0.35, "reach": 900, "floor_above": 24, "max_slope": 0.07, "line_keep": 22, "town_keep": 60,
     "pasture_share": 0.3, "pasture_tone": 0.9, "tone_spread": 0.15, "yard_rise": 3, "hedge_share": 0.4, "hedge_width": 3, "hedge_tone": 0.6,
-    "fringe": 5, "fringe_texture": "appalachia_meadow_edge", "yard_texture": "plains_yard"
+    "fringe": 5, "fringe_texture": "appalachia_meadow_edge", "yard_texture": "farm_yard"
   },
-  "roads": { "width": 7, "turn_radius": 25, "junction_radius": 8, "keep": 0, "sliver": 40, "texture": "plains_track_edge" },
+  "roads": { "width": 7, "turn_radius": 25, "junction_radius": 8, "keep": 0, "sliver": 40, "texture": "dirt_track_edge" },
   "camps": {
     "camps_min": 2, "camps_max": 3, "camp_cut": 6, "camp_grade": 0.08, "camp_clear": 20, "track_reach": 900,
     "hideouts_min": 2, "hideouts_max": 4, "hideout_keep": 1800, "hideout_spacing": 3000, "hideout_clear": 3, "hideout_remote": 600,

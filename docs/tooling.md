@@ -836,7 +836,7 @@ window and never with the blender-mcp tools, which drive the user's live Blender
   stand-in (one cone; the trunk and first limbs, drawn from the same limb list) on one atlas, and
   `cottonwood` with `cottonwood_far`, `citytree.py`'s builders (imported, its `main` runs only as a
   script) at a broader crown in pale dusty olive on an atlas of its own. Its
-  files were written under Blender 5.3 (`-Blender`), as the Plains models were.
+  files were written under Blender 5.3 (`-Blender`), as the farm-town models were.
   `appalachiatree.py` builds the ridge-and-valley forest under `APPALACHIA/`, seven species (oak,
   maple, hickory, poplar, pine, hemlock and a dead chestnut snag) in three tiers each: a `_hero` near
   model with a branched skeleton and a crown of alpha-tested leaf-cluster cards, a middle model
@@ -1012,38 +1012,40 @@ each original beside every near variant and its far box (`--exposure=K` lifts th
 dark massing reads, `--scale=S` sets pixels per metre). The previews hold original pixels and are
 never committed.
 
-## Plains models (`MakeVegetationModel.ps1 -Folder plains_models -Species plains`)
+## Farm-town models (`MakeVegetationModel.ps1 -Folder generated_models -Species farm_town`)
 
-The generated Plains biome's buildings and props (farmhouse, gambrel barn, windmill, grain bin, the
-fly-through barn, timber and concrete elevators, three stores, two town houses, wall and bell tents,
-crate, crate stack, and the career's flak battery) are original models built headless in Blender from
-`CSVM/data/plains_models/`: `plains.py` holds the shapes and the export on `city_blender.py`'s
-builder, `plains_textures.py` paints the textures (numpy), `plains_render.py` renders the review
-cells. Output is `CSVM/data/plains_models/models/<model>.glb.bin` with its `<material>.png.bin`
-textures beside it (no embedded images). `plains.py`'s docstring is the contract for the
-destructible path:
+The generated worlds' models are one catalogue, `CSVM/data/generated_models/`: a generator script
+per group of models, every model and picture in `models/`, the effects' sprites in `effects/`. A
+biome names the models it places, and no name in the folder is a biome's. The farm town and camp
+props (farmhouse, gambrel barn, windmill, grain bin, the fly-through barn, timber and concrete
+elevators, three stores, two town houses, wall and bell tents, crate, crate stack, and the career's
+flak battery) are original models built headless in Blender from `farm_town.py`, which holds the
+shapes and the export on `city_blender.py`'s builder, `farm_town_textures.py` paints the textures
+(numpy), `farm_town_render.py` renders the review cells. Output is `models/<model>.glb.bin` with its
+`<material>.png.bin` textures beside it (no embedded images). `farm_town.py`'s docstring is the
+contract for the destructible path:
 
 - Nodes, unmoved in the model frame, front facing +Z: `near0` and `far` standing, `collision0..n`
   convex hulls (material `collision`), `wreck_near0` and `wreck_far`, `debris0..n` loose wreck
   pieces where they come to rest, `wreck_collision0..n`. The fly-through barn's hulls leave its
   34 x 15 m passage open.
-- A gun adds `turret0` and `gun0`, its traverse ring and its gun, unmoved too, its barrels along -Z. Their pivots and the muzzle are `FLAK_*` in `plains.py` and the model's `GeneratedModels` `Rig`, which must agree.
+- A gun adds `turret0` and `gun0`, its traverse ring and its gun, unmoved too, its barrels along -Z. Their pivots and the muzzle are `FLAK_*` in `farm_town.py` and the model's `GeneratedModels` `Rig`, which must agree.
 - A wreck and its debris use only the intact model's materials plus `char`. A model with a
   derelict variant has `<model>_derelict.glb.bin` (near, far and collision only) whose materials are
   the intact ones' `<stem>_derelict` twins; the engine shows the intact file's wreck with the twins
   swapped in when the derelict variant dies, so a wreck keeps its parent's paint. `char` is never
-  swapped. `py -I analysis/plains-models/check_materials.py CSVM/data/plains_models/models` checks
+  swapped. `py -I analysis/plains-models/check_materials.py CSVM/data/generated_models/models` checks
   the rule; `analysis/plains-models/montage.py` lays out the review montage.
 - `*.cutout` materials are alpha-masked and double-sided, as in the city models.
-- A new material goes at the end of `plains.py`'s `MATS`, so every earlier material keeps its index and
+- A new material goes at the end of `farm_town.py`'s `MATS`, so every earlier material keeps its index and
   the other models' files keep their bytes. The concrete elevator's (`silo_concrete`, `band_paint`,
   `coop_sign`, `ladder.cutout`, then `coop_sign_2` to `_4`) are the last; each name board reads a made-up
-  co-op's or grain company's name, drawn from `plains_textures.py`'s own block letters, on its own file
+  co-op's or grain company's name, drawn from `farm_town_textures.py`'s own block letters, on its own file
   (`elevator_concrete`, `elevator_concrete_2` to `_4`) with the same shape and wreck.
 
 The shared building blocks (faces mapped in metres, boxes, prisms, beams, hulls, the wreck parts,
 windows, doors, stairs, railings, trestle bents, wheels) live in `CSVM/data/model_kit/model_kit.py`,
-lifted out of `plains.py` with the Plains files byte-identical; a generator calls `configure()` with
+and were lifted out of `farm_town.py`; a generator calls `configure()` with
 its material tiles and its `char` index. `model_bake.py` beside it bakes photo materials in Cycles.
 
 ## Ordnance models (`MakeVegetationModel.ps1 -Folder ordnance_models -Species glidebomb`)
@@ -1053,19 +1055,19 @@ its material tiles and its `char` index. `model_bake.py` beside it bakes photo m
 `wing_r` and `wing_l`, each wing's node origin on the pivot pin, held open in the file; the game folds
 them (`GlidebombModel`). The gamez frame holds, nose toward -Z, and the materials are plain colours.
 
-## Coal-town models (`MakeVegetationModel.ps1 -Folder appalachia_models -Species appalachia`)
+## Coal-town models (`MakeVegetationModel.ps1 -Folder generated_models -Species coal_town`)
 
 The ridge-and-valley biome's 1930s coal town (the mine, company houses in three paints, company
-store, church, depot, water tower, two hoppers, boxcar, caboose and a 2-8-0 with its tender) is built by `CSVM/data/appalachia_models/appalachia.py` on `model_kit`, with the Plains node
+store, church, depot, water tower, two hoppers, boxcar, caboose and a 2-8-0 with its tender) is built by `CSVM/data/generated_models/coal_town.py` on `model_kit`, with the farm town's node
 contract above. Its faces wear CC0 Poly Haven photos (`MATERIALS.md` beside the script) read from
 `--photos`, a folder outside the repo; `model_bake.py` unwraps each model's near and far meshes into
 one atlas and its wreck into another, bakes the photos' colour, Cycles ambient occlusion, a ground
-grime band and the photo normals' relief into `ap_<model>.jpg.bin` and `ap_<model>_wreck.jpg.bin`,
-and writes the tangent normal map at half size as `ap_<model>_n.jpg.bin`, scaled for the ground
+grime band and the photo normals' relief into `<model>.jpg.bin` and `<model>_wreck.jpg.bin`,
+and writes the tangent normal map at half size as `<model>_n.jpg.bin`, scaled for the ground
 normal arm's strength. Only the baked JPEGs and the `.glb.bin` files are in the repo. Original mode
 draws the colour atlas alone, so occlusion and relief are baked into it; Enhanced adds the normal
 map. A JPEG keeps no APP1 or ICC block, which Godot's loader refuses. `--render <dir>` writes the
-contact-sheet cells under a hazy afternoon (`appalachia_render.py`). Rolling stock stands with its
+contact-sheet cells under a hazy afternoon (`coal_town_render.py`). Rolling stock stands with its
 wheels on y = 0, the rail top, on standard gauge. Stencilled lettering is a material of its own:
 `lettering()` paints invented initials and a number from a built-in 5 by 7 stencil font over a crop
 of the car's paint photo, mapped once over its patch.
@@ -1084,28 +1086,27 @@ of drivers (`axle0` to `axle3`) and each side's coupling rod, main rod and cross
 middle, and its footprint takes them, so a car stands on its wheels.
 
 The farms, lumber camps and hideouts are `farms.py` beside it (`-Species farms`), on the same
-blocks, bake and table (its `MATS` extends `appalachia.py`'s): a farmstead (stone farmhouse in two
+blocks, bake and table (its `MATS` extends `coal_town.py`'s): a farmstead (stone farmhouse in two
 paints, bank barn with its ramp toward -Z, springhouse, corn crib, silo, chicken house, wagon shed,
 pump and trough, a worm fence and a wire fence with a gate), a lumber camp (sawmill with `smoke0` on
 its boiler stack, log deck, lumber stacks, bunkhouse, cookhouse, stable, A-frame loader, a log car on
 standard gauge) and a hideout at a dead mine (collapsed tipple, boarded portal in its hillside, still,
 plane shelter for the Balmoral, fuel dump, lookout, radio mast). `farmhouse_2` holds no wreck and
 reads `farmhouse`'s. `FARMSTEAD`, `CAMP` and `HIDEOUT` in the script and `GeneratedModels.Complexes`
-(`farmstead`, `lumber_camp`, `hideout`) hold the same offsets; the hideout adds the Plains' tents and
-crates. `--only` names the models to write; the script never writes another generator's files.
+(`farmstead`, `lumber_camp`, `hideout`) hold the same offsets; the hideout adds `farm_town.py`'s
+tents and crates. `--only` names the models to write; the script never writes another generator's files.
 
 The career sortie's own models (#470) are `sortie.py` beside it (`-Species sortie`), on `farms.py`'s
-blocks and bake: a flak battery (a sandbagged pit with a gun of about three inches on a pedestal mount
+blocks and bake: `flak_pit` (a sandbagged pit with a gun of about three inches on a pedestal mount
 and an ammunition stack outside it) and the dump's three parts, `dump_stack`, `dump_tarp` and
 `dump_drums`. The battery's file adds `turret0` (the mount that traverses) and `gun0` (the cradle
 and barrel along -Z, which elevate) beside `near0`, and three empties, `turret`, `gun` and
 `firepoint`, at the traverse pivot, the trunnions and the muzzle. Its `BATTERY_RIG` and
-`GeneratedModels`' rig hold the same points, which `AppalachiaModelsTests` compares. The train's
-gun cars (#499) are there too, on `appalachia.py`'s trucks and couplers: `flak_car`, a flatcar with
+`GeneratedModels`' rig hold the same points, which `CoalTownModelsTests` compares. The train's
+gun cars (#499) are there too, on `coal_town.py`'s trucks and couplers: `flak_car`, a flatcar with
 armour sides carrying the battery's gun at `FLAK_SCALE`, and `quad_car`, an armoured wagon with a
 four-barrel mount turning in an open roof tub. Each file marks its rig as the battery's does
-(`FLAK_CAR_RIG`, `QUAD_CAR_RIG`). `--only` writes just the named models: a bare run rebakes
-`flak_pit`, whose committed file draws the `ap_flak_battery` textures. `--render <folder>` writes
+(`FLAK_CAR_RIG`, `QUAD_CAR_RIG`). `--only` writes just the named models. `--render <folder>` writes
 each model's cells to `<folder>/sortie/`.
 
 ## `tools/` (git-ignored)

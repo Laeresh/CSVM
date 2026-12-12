@@ -11,7 +11,7 @@ by 90 degrees by swapping its quads' u and v (the ground normal arm reads its fr
 picture is drawn. Every period is a divisor of the 256 m repeat, so the rows tile.
 
 The kinds plains_profile.json names are keyed by their role there: prairie is sand, breaks earth rock, drift sand beach
-(the scrub role borrows the drift's files, the paving the desert's), the field kinds by their own names. Run it to write the Plains' pictures: python plains_ground.py; ground_textures.py says what a recipe
+(the scrub role borrows the drift's files, the paving desert_ground.py's), the field kinds by their own names. Run it to write the Plains' pictures: python plains_ground.py; ground_textures.py says what a recipe
 provides.
 """
 
@@ -283,7 +283,7 @@ def junction(rng):
     return np.dstack([np.clip(rgb, 0, 1), np.clip(alpha, 0, 1)])
 
 
-OVERLAYS = {"plains_track_edge": track, "plains_track_junction": junction}
+OVERLAYS = {"dirt_track_edge": track, "dirt_track_junction": junction}
 
 GROUNDS = {"sand": prairie, "rock": breaks, "wheat_ripe": wheat("wheat_ripe"), "wheat_young": wheat("wheat_young"),
            "fallow": fallow, "stubble": stubble, "scoured": scoured, "beach": drift, "yard": yard}

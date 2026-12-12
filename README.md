@@ -213,7 +213,7 @@ with, endorsed by, or sponsored by Microsoft or Zipper Interactive.
 - **Natural Earth** ([naturalearthdata.com](https://www.naturalearthdata.com)) supplies the
   public-domain coasts, lakes, rivers and relief the career chart is painted from.
 - **Poly Haven** ([polyhaven.com](https://polyhaven.com)) supplies the CC0 photo materials in
-  the coal-town, set-piece and farm models (`CSVM/data/appalachia_models/MATERIALS.md`).
+  the coal-town, set-piece and farm models (`CSVM/data/generated_models/MATERIALS.md`).
 - The libraries a release bundles, with their licences, are listed in
   [`packaging/LICENSE-thirdparty.txt`](packaging/LICENSE-thirdparty.txt).
 

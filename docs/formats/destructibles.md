@@ -426,7 +426,7 @@ Two death-sequence shapes the registry's per-instance state has to track beyond 
 
 ## Generated models
 
-Our generated models (`data/plains_models`, and the coal town, farms, lumber camps and hideouts in `data/appalachia_models`) are no chapter object, so no shipped definition binds
+Our generated models (`data/generated_models`) are no chapter object, so no shipped definition binds
 them. `GeneratedModels.Wire` registers a definition built in code on each placed root with
 `Destructibles.Register`, after the bootstrap, as `ZeppelinRuntime` registers a zone it has no def
 for. A set piece's landmark (the viaduct, tunnel and dam pieces, `GeneratedModels.Stands`) has no hit points and takes none. The definition is a reader-shaped `AnimDefinition` parsed from the compiled schema above, with
@@ -446,24 +446,24 @@ The effect names are each model's one `ModelEffects` record: `sputter_black_smok
 `large_black_smokeball`. Every one is a world-effects name (`EffectCatalogue.EffectAnimNames`) and
 ships in every chapter's `cam_anim`, so a model's effects resolve whichever chapter a biome borrows.
 
-A set may instead name effects of our own (`GeneratedEffects`, the `apfx_` names). Every destructible
-model of the coal-town set does, by class; its damage stages stay the chapter pair, and the Plains'
-models keep the chapter sets.
+A set may instead name effects of our own (`GeneratedEffects`, the `genfx_` names). Every destructible
+model with a baked atlas does, by class; its damage stages stay the chapter pair, and the models of
+tiling materials (`farm_town.py`'s) keep the chapter sets.
 
 | Class | Death | Models |
 |---|---|---|
-| House | `apfx_house_blast`, `apfx_house_fire`, `apfx_house_smoke` | houses, the store, church, depot, signal box, vent house, barn, camp buildings, plane shelter |
-| Works | `apfx_large_blast`, `apfx_large_fire`, `apfx_large_smoke` | tipple, headframe, powerhouse, sawmill, hydro powerhouse, transformer yard, tipple ruin |
-| Small | `apfx_small_blast`, `apfx_small_fire`, `apfx_small_smoke` | the cars of a train, sheds and small props |
-| Engine | `apfx_house_blast`, `apfx_small_fire`, `apfx_house_smoke` | locomotive |
-| Fuel | `apfx_oil_blast`, `apfx_oil_fire`, `apfx_oil_smoke`, then three `apfx_small_blast` | fuel dump, still |
-| Timber | `apfx_timber_fire`, `apfx_timber_smoke`, no fireball | log deck, lumber stacks, tie stack, fences |
-| Mast | `apfx_small_fire`; the model tips over whole and lands in `apfx_collapse_dust` | pylon, radio mast, lookout, water tower, silo |
+| House | `genfx_house_blast`, `genfx_house_fire`, `genfx_house_smoke` | houses, the store, church, depot, signal box, vent house, barn, camp buildings, plane shelter |
+| Works | `genfx_large_blast`, `genfx_large_fire`, `genfx_large_smoke` | tipple, headframe, powerhouse, sawmill, hydro powerhouse, transformer yard, tipple ruin |
+| Small | `genfx_small_blast`, `genfx_small_fire`, `genfx_small_smoke` | the cars of a train, sheds and small props |
+| Engine | `genfx_house_blast`, `genfx_small_fire`, `genfx_house_smoke` | locomotive |
+| Fuel | `genfx_oil_blast`, `genfx_oil_fire`, `genfx_oil_smoke`, then three `genfx_small_blast` | fuel dump, still |
+| Timber | `genfx_timber_fire`, `genfx_timber_smoke`, no fireball | log deck, lumber stacks, tie stack, fences |
+| Mast | `genfx_small_fire`; the model tips over whole and lands in `genfx_collapse_dust` | pylon, radio mast, lookout, water tower, silo |
 
 A blast is a flash, a hot core, lumps that grow out of it and embers that bounce. A fire is flames
 on the wreck that die down, with sparks. A smoke is a first ball, a column that leans with height
 and is lit warm at its base, then thin smoke. Each is a definition built in code over
-`PUFFER_STATE` events that draw our own sprites (`data/appalachia_models/effects.py`), anchored on a
+`PUFFER_STATE` events that draw our own sprites (`data/generated_models/effects.py`), anchored on a
 parentless root of its own name. `GeneratedModels.Builder` appends those roots to the gamez when it
 places a model that names one, and `WorldEffectsFactory` adds the definitions to the program the
 world-effects runtime binds (`GeneratedEffects.Extend`), so they are pooled and placed as a
@@ -485,7 +485,7 @@ pool takes the copy called longest ago, whose fire or smoke ends at once. A debr
 dust is skipped while its pool is full instead, since ending another piece's dust in mid air
 shows and a missing puff does not.
 
-A standing smoke (`apfx_stack_smoke`, `apfx_heap_smoke`) is one 8 s stretch of emission, called
+A standing smoke (`genfx_stack_smoke`, `genfx_heap_smoke`) is one 8 s stretch of emission, called
 again as it stops (`GeneratedModels.StepStanding`), so no instance outlives its pool copy. A
 model's `smoke0` point (`GeneratedModels.SmokeOf`: the powerhouse's, the sawmill's and the vent
 house's stack) smokes while the model stands, and `GeneratedModels.Stand` stands one at a world
@@ -520,12 +520,12 @@ Hit points follow the comparable chapter destructible's `HEALTH`:
 | pump_trough, fence_split, fence_wire | 5 | as a crate (TUNE) |
 | flak_pit | 30 | C1 `aagun**` (`turrets\aa_gun.zrd`); ammunition cooking off. Its gun site takes the chapter AA gunner, and the copy's names are indexed without the pool of the chapter definition its name matches |
 | flak_car, quad_car | 40 | a car's (TUNE); ammunition cooking off. The flak car's gun site `aagun` takes the chapter AA gunner, the quad car's `tcargun` the original's train gunner (`MSG_TUR_TRAIN`, the 60-calibre slug gun held at 20 to 80 degrees of elevation) |
-| dump_stack, dump_tarp, dump_drums | 10, 15, 15 | the Plains crate_stack, tent_wall and tent_bell they stand in for; the stack a 20 m blast of 12 |
+| dump_stack, dump_tarp, dump_drums | 10, 15, 15 | the crate_stack, tent_wall and tent_bell they stand in for; the stack a 20 m blast of 12 |
 
 Two things no chapter definition authors are done in code on the definition's death
 (`AnimRuntime.DestructibleDamaged`): the wreck's `debris` pieces are thrown from 0.6 of the
 model's height to where they lie, on an arc and a spin drawn from the world seed and the model's
-index. A model whose set names a landing effect (`ModelEffects.Landing`, `apfx_debris_dust`)
+index. A model whose set names a landing effect (`ModelEffects.Landing`, `genfx_debris_dust`)
 throws them with weight instead (`GeneratedModels.Arc`): each piece starts
 inside the body on the side it will lie, flies under gravity, lands short of its rest pose where
 it calls the landing effect, bounces once and settles; a longer piece rises less and turns less.

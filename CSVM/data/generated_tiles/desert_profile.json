@@ -8,7 +8,7 @@
     "sand": { "replaces": "terpat04", "texture": "desert_sand", "bare": "desert_sand_bare" },
     "scrub": { "replaces": "terpat01", "texture": "desert_scrub", "bare": "desert_scrub_bare", "edge": "desert_scrub_edge" },
     "rock": { "replaces": "cliff01", "texture": "desert_rock", "edge": "desert_rock_edge" },
-    "paved": { "texture": "desert_paved" },
+    "paved": { "texture": "airfield_paved" },
     "beach": { "texture": "desert_beach", "edge": "desert_beach_edge" }
   },
   "rock_slope": 0.7,

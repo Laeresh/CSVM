@@ -10,7 +10,7 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>The farms, lumber camps and hideouts in <c>data/appalachia_models</c> (<c>farms.py</c>), read off the files
+/// <summary>The farms, lumber camps and hideouts in <c>data/generated_models</c> (<c>farms.py</c>), read off the files
 /// without the engine. Each model's nodes, textures and definition are checked, and the three groups.</summary>
 [Trait("Tier", "Quick")]
 public class FarmModelsTests
@@ -22,14 +22,13 @@ public class FarmModelsTests
         "log_car", "tipple_ruin", "mine_portal", "still", "plane_shelter", "fuel_dump", "lookout", "radio_mast",
     };
 
-    /// <summary>Each model is placeable from the set's folder with hit points and effects. The second farmhouse is the first.</summary>
+    /// <summary>Each model is placeable with hit points and effects. The second farmhouse is the first.</summary>
     [Fact]
     public void EveryModelHasACompleteDefinition()
     {
         foreach (string name in Expected)
         {
             Assert.Contains(name, GeneratedModels.Names);
-            Assert.Equal(GeneratedModels.AppalachiaFolder, GeneratedModels.FolderOf(name));
             Assert.True(GeneratedModels.HealthOf(name) > 0f, name);
             var fx = GeneratedModels.EffectsOf(name);
             Assert.False(string.IsNullOrEmpty(fx.Smoke) || string.IsNullOrEmpty(fx.Fire) || fx.Death.Count == 0, name);
@@ -44,12 +43,12 @@ public class FarmModelsTests
     {
         foreach (string name in Expected)
         {
-            var (nodes, materials) = Gltf(Path.Combine(GeneratedModels.AppalachiaFolder, name + ".glb.bin"));
+            var (nodes, materials) = Gltf(Path.Combine(GeneratedModels.Folder, name + ".glb.bin"));
             Assert.Contains("near0", nodes);
             Assert.Contains("far", nodes);
             Assert.Contains("collision0", nodes);
-            Assert.Contains("ap_" + name, materials);
-            Assert.True(File.Exists(Path.Combine(GeneratedModels.AppalachiaFolder, $"ap_{name}_n.jpg.bin")), name);
+            Assert.Contains(name, materials);
+            Assert.True(File.Exists(Path.Combine(GeneratedModels.Folder, $"{name}_n.jpg.bin")), name);
             if (GeneratedModels.BaseOf(name) != name)
             {
                 Assert.DoesNotContain("wreck_near0", nodes);
@@ -58,9 +57,9 @@ public class FarmModelsTests
             Assert.Contains("wreck_near0", nodes);
             Assert.Contains("wreck_far", nodes);
             Assert.Contains("wreck_collision0", nodes);
-            Assert.Contains($"ap_{name}_wreck", materials);
+            Assert.Contains($"{name}_wreck", materials);
             foreach (string m in materials.Where(m => m != "collision"))
-                Assert.True(File.Exists(Path.Combine(GeneratedModels.AppalachiaFolder, m + ".jpg.bin")), $"{name}: {m}");
+                Assert.True(File.Exists(Path.Combine(GeneratedModels.Folder, m + ".jpg.bin")), $"{name}: {m}");
         }
     }
 
@@ -68,7 +67,7 @@ public class FarmModelsTests
     [Fact]
     public void TheSawmillStackMouthIsMarked()
     {
-        byte[] bytes = File.ReadAllBytes(Path.Combine(GeneratedModels.AppalachiaFolder, "sawmill.glb.bin"));
+        byte[] bytes = File.ReadAllBytes(Path.Combine(GeneratedModels.Folder, "sawmill.glb.bin"));
         using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(bytes, 20, BitConverter.ToInt32(bytes, 12)));
         var node = doc.RootElement.GetProperty("nodes").EnumerateArray().Single(n => n.GetProperty("name").GetString() == "smoke0");
         float[] at = node.GetProperty("translation").EnumerateArray().Select(v => v.GetSingle()).ToArray();
@@ -86,10 +85,10 @@ public class FarmModelsTests
     [InlineData("hideout", "HIDEOUT")]
     public void EachGroupMatchesTheGenerator(string complex, string table)
     {
-        string py = File.ReadAllText(Path.Combine(Path.GetDirectoryName(GeneratedModels.AppalachiaFolder)!, "farms.py"));
+        string py = File.ReadAllText(Path.Combine(Path.GetDirectoryName(GeneratedModels.Folder)!, "farms.py"));
         var pairs = Table(py, table);
         if (table == "HIDEOUT")
-            pairs = pairs.Concat(Table(py, "HIDEOUT_PLAINS")).ToArray();
+            pairs = pairs.Concat(Table(py, "HIDEOUT_TENTS")).ToArray();
         var parts = GeneratedModels.Complexes[complex];
         Assert.Equal(pairs.Select(p => p.Model), parts.Select(p => p.Model));
         foreach (var ((model, x, z), part) in pairs.Zip(parts))
