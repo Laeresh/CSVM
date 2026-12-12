@@ -177,7 +177,8 @@ public class UniqueContractsTests
                     var zones = new[] { new Vector3(0f, 300f, 0f), new Vector3(1000f, 300f, 0f), new Vector3(2000f, 300f, 0f) };
                     var show = UniqueContracts.WithZones(UniqueContracts.WithCameras(spec, Tunes), zones);
                     Assert.Equal(zones, show.Waypoints);
-                    Assert.Equal(Enumerable.Range(0, 3).Select(k => new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: k)), show.Objectives);
+                    Assert.Equal(new[] { new MissionObjective(ObjectiveKind.FlyZones, true) }, show.Objectives);
+                    Assert.Equal(spec.Objectives, show.Objectives);
                     Assert.Equal(2, show.ThirdParties.Count(t => t.Camera && t.Team == AimAssist.PlayerTeam && t.Airframe == Tunes.CameraPlaneAirframe));
                     break;
             }

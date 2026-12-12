@@ -22,7 +22,7 @@ internal sealed class CareerCoopPage
     /// <summary>The plaque back to the Chart.</summary>
     public const string ChartKey = "LB_COOP_CHART";
 
-    /// <summary>A guest machine's switch for its leave to act, ahead of its place among <see cref="GuestNames"/>.</summary>
+    /// <summary>A guest machine's switch for its leave to act, ahead of its place among <see cref="GuestMachines"/>.</summary>
     public const string GuestsKey = "LB_GUESTS_ACT_";
 
     // The player list's line pitch, the switches' top under the longest list, and their pitch and height.
@@ -51,13 +51,13 @@ internal sealed class CareerCoopPage
         Session,
     }
 
-    /// <summary>The switch of guest machine <paramref name="guest"/>, its place among <see cref="GuestNames"/>.</summary>
+    /// <summary>The switch of guest machine <paramref name="guest"/>, its place among <see cref="GuestMachines"/>.</summary>
     public static string GuestKey(int guest) => GuestsKey + guest.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>A co-op host's seated guest machines by callsign, each machine's first seat, in seating order; none off a host's door.</summary>
-    public static IReadOnlyList<string> GuestNames(NetPlayFeature? door) => door is { IsCoopHost: true }
-        ? door.CoopGuests.Where(g => g.Local == 0).Select(g => g.Name).ToList()
-        : Array.Empty<string>();
+    /// <summary>A co-op host's seated guest machines, each machine's first seat, in seating order; none off a host's door.</summary>
+    public static IReadOnlyList<CoopGuest> GuestMachines(NetPlayFeature? door) => door is { IsCoopHost: true }
+        ? door.CoopGuests.Where(g => g.Local == 0).ToList()
+        : Array.Empty<CoopGuest>();
 
     /// <summary>The player list of <paramref name="door"/>: the host, then every seat it gave a guest, by player number.</summary>
     public static List<string> Lines(NetPlayFeature door)
@@ -78,20 +78,18 @@ internal sealed class CareerCoopPage
         return lines;
     }
 
-    /// <summary>One switch per guest machine on the sheet, then HOST CO-OP or CLOSE NETWORK and CHART under the board.
-    /// A guest with no callsign has nothing its leave could be kept under, so its switch greys.</summary>
+    /// <summary>One switch per guest machine on the sheet, then HOST CO-OP or CLOSE NETWORK and CHART under the board.</summary>
     public void BuildRows(List<OriginalRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
         var door = _net();
-        var names = GuestNames(door);
-        for (int i = 0; i < names.Count; i++)
+        var guests = GuestMachines(door);
+        for (int i = 0; i < guests.Count; i++)
         {
-            bool named = !string.IsNullOrWhiteSpace(names[i]);
-            string who = named ? names[i].Trim().ToUpperInvariant() : Utils.Lines.Text("career.guest_caps");
-            string label = door!.HostFlow.GuestActs(names[i]) ? Utils.Lines.Format("career.acts_on", who) : Utils.Lines.Format("career.acts_off", who);
+            string who = string.IsNullOrWhiteSpace(guests[i].Name) ? Utils.Lines.Text("career.guest_caps") : guests[i].Name.Trim().ToUpperInvariant();
+            string label = Utils.Lines.Format(door!.HostFlow.GuestActs(guests[i].Peer) ? "career.acts_on" : "career.acts_off", who);
             rows.Add(new OriginalRow(GuestKey(i), label, OriginalRowKind.TextButton, CareerClipboard<CoopSheet>.WritingX,
-                CareerClipboard<CoopSheet>.Sheet.Y + SwitchTop + (i * SwitchPitch), CareerClipboard<CoopSheet>.WritingWidth, SwitchHeight, named, 0, null));
+                CareerClipboard<CoopSheet>.Sheet.Y + SwitchTop + (i * SwitchPitch), CareerClipboard<CoopSheet>.WritingWidth, SwitchHeight, true, 0, null));
         }
 
         // A door the games list opened stays its own, greyed here as the cabin greys its HOST CO-OP.
@@ -105,9 +103,10 @@ internal sealed class CareerCoopPage
     {
         ArgumentNullException.ThrowIfNull(row);
         var door = _net();
-        if (OriginalWidgets.Indexed(row.Key, GuestsKey) is { } guest && GuestNames(door).ElementAtOrDefault(guest) is { } name)
+        if (OriginalWidgets.Indexed(row.Key, GuestsKey) is { } guest && guest < GuestMachines(door).Count)
         {
-            door!.HostFlow.SetGuestActs(name, !door.HostFlow.GuestActs(name));
+            int peer = GuestMachines(door)[guest].Peer;
+            door!.HostFlow.SetGuestActs(peer, !door.HostFlow.GuestActs(peer));
         }
     }
 

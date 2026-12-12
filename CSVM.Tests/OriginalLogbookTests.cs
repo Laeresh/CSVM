@@ -3952,6 +3952,25 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void AnExhibitionsDangerZones_ArePinnedEach_WithNoNumberOrRoute()
+    {
+        var map = new EscapeMap("c2map", new BriefingPoint(16, 19), new EscapeRect(211, 51, 784, 551), new EscapeRect(-4000, 4000, 4000, -4000));
+        var mission = Sortie(JobType.Exhibition) with
+        {
+            PlayerStart = new Godot.Vector3(-3000f, 0f, 2000f),
+            Waypoints = new[] { new Godot.Vector3(-1000f, 400f, -500f), new Godot.Vector3(2000f, 400f, -1500f), new Godot.Vector3(500f, 400f, 2500f) },
+            Objectives = new[] { new MissionObjective(ObjectiveKind.FlyZones, true) },
+        };
+        var layers = new BoardLayers();
+        Assert.Equal(3, CareerSortieBriefing.ComposePins(map, layers, mission).Count);
+
+        // The start's own mark is every stroke there is: no line leads to a zone or between two.
+        var bare = new BoardLayers();
+        CareerSortieBriefing.ComposePins(map, bare, mission with { Waypoints = Array.Empty<Godot.Vector3>() });
+        Assert.Equal(bare.Strokes.Count, layers.Strokes.Count);
+    }
+
+    [Fact]
     public void AWaypointPastTheChartsWindow_IsPinnedAtItsEdge()
     {
         var map = new EscapeMap("c2map", new BriefingPoint(16, 19), new EscapeRect(211, 51, 784, 551), new EscapeRect(-4000, 4000, 4000, -4000));
@@ -5821,6 +5840,31 @@ public class OriginalLogbookTests
         Assert.Contains("PERSONNEL FILE", Lines(shell));
         Assert.Equal(cells[1].Key, shell.FocusedKey);
         AssertTagLinesWhole(shell, CareerCrewContent.TraitTip(state, pilot, PilotTraits.Loyal));
+    }
+
+    [Fact]
+    public void TheCrewSpread_TagsEachSkillOnAPilotsFile_AndARecruitsSkillLine()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        int slot = state.Voyage.Recruits.Candidates.ToList().FindIndex(r => r.IsPilot);
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        string Key(int owner, int s) => CareerCrewSpread.SkillRowPrefix + ((owner * 8) + s).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(slot >= 0, "the seeded pool holds a pilot");
+        ((IOriginalScreenHost)shell).FocusKey(Key(slot, 0));
+        Assert.Equal(Key(slot, 0), shell.FocusedKey);
+        AssertTagLinesWhole(shell, CareerCrewContent.SkillsTip());
+
+        int index = state.Hands.Crew.ToList().FindIndex(c => c.IsPilot);
+        Press(shell, CareerCrewSpread.MemberRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        for (int s = 0; s < CareerCrewContent.Skills.Length; s++)
+        {
+            ((IOriginalScreenHost)shell).FocusKey(Key(CareerCrewSpread.FileOwner, s));
+            AssertTagLinesWhole(shell, CareerCrewContent.SkillTip(s));
+        }
+
+        Press(shell, Key(CareerCrewSpread.FileOwner, 0));
+        Assert.Contains("PERSONNEL FILE", Lines(shell));
     }
 
     [Fact]

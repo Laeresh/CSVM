@@ -345,8 +345,7 @@ public sealed class CampaignProfileStore
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
-            int version = ReadInt(root, "version", -1);
-            if (root.ValueKind != JsonValueKind.Object || version != Version)
+            if (root.ValueKind != JsonValueKind.Object || ReadInt(root, "version", -1) != Version)
             {
                 return null;
             }
@@ -773,36 +772,6 @@ public sealed class CampaignProfileStore
         obj.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String
             ? v.GetString() ?? string.Empty
             : string.Empty;
-
-    private static void WriteInts(Utf8JsonWriter w, string key, IReadOnlyList<int> values)
-    {
-        w.WriteStartArray(key);
-        foreach (int value in values)
-        {
-            w.WriteNumberValue(value);
-        }
-
-        w.WriteEndArray();
-    }
-
-    private static void ReadInts(JsonElement obj, string key, int[] into)
-    {
-        if (!obj.TryGetProperty(key, out var arr) || arr.ValueKind != JsonValueKind.Array)
-        {
-            return;
-        }
-
-        int i = 0;
-        foreach (var value in arr.EnumerateArray())
-        {
-            if (i >= into.Length)
-            {
-                break;
-            }
-
-            into[i++] = value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int v) ? v : 0;
-        }
-    }
 
     // The profile in that directory, carrying the folder it came from. A file whose own name
     // resolves elsewhere takes the folder's name. The roster, a later Load and every DirFor caller

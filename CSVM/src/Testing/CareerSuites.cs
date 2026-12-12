@@ -8,9 +8,11 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.Session.InstantAction;
 using CSVM.Session.World;
@@ -249,6 +251,13 @@ internal static class CareerSuites
         Captain,
         NoPath,
     }
+
+    /// <summary>Career orders whose chart is the world itself, X and Z as they are, so a suite reads a plane's position off the pause board.</summary>
+    internal static CSVM.UI.Boards.ComposedBoard PlainChart { get; } = new(Array.Empty<CSVM.UI.Boards.BoardPicture>(),
+        Array.Empty<CSVM.UI.Boards.BoardStroke>(), Array.Empty<CSVM.UI.Boards.BoardLine>(), Array.Empty<CSVM.UI.Boards.BoardPlaque>())
+    {
+        ChartAt = (x, z) => (x, z),
+    };
 
     [Suite("career-target-copy",
         "a strike target copied from a placed Hawaii model (camp building unit31, AA gun aagun01) gets a damage pool "
@@ -667,6 +676,11 @@ internal static class CareerSuites
             var orders = CSVM.UI.Menu.Original.CareerSortieBriefing.Orders(draft);
             var lines = orders.Lines.Concat(orders.Overlays.SelectMany(p => p.Lines)).Select(l => l.Text).ToList();
             ctx.Check(orders.AuthoredWidth == CSVM.Display.BoardFit.WideWidth, $"{job}: the orders board is wide ({orders.AuthoredWidth})");
+            var start = draft.Mission!.PlayerStart;
+            var map = CSVM.UI.Menu.Original.CareerSortiePage.MapWindow;
+            bool Inside((float X, float Y)? at) => at is { } p && p.X >= map.X && p.X <= map.X + map.Width && p.Y >= map.Y && p.Y <= map.Y + map.Height;
+            ctx.Check(Inside(orders.ChartAt?.Invoke(start.X, start.Z)) && Inside(orders.ChartAt?.Invoke(1e6f, -1e6f)),
+                $"{job}: the chart places a plane at the start and holds one far past it at the edge ({orders.ChartAt?.Invoke(start.X, start.Z)}, {orders.ChartAt?.Invoke(1e6f, -1e6f)})");
             ctx.Check(lines.Contains("SORTIE ORDERS") && lines.Contains("1"), $"{job}: the board writes the slip and pin 1: {string.Join(" | ", lines.Take(8))}");
         }
 
@@ -894,15 +908,30 @@ internal static class CareerSuites
         }
     }
 
+    /// <summary>Checks that <paramref name="session"/>'s standing pause board charts <paramref name="own"/> in the ownship
+    /// art and exactly <paramref name="wingmen"/> in the grey, each where it flies now. The session stands on <see cref="PlainChart"/>.</summary>
+    internal static void CheckChart(TestContext ctx, GameSession session, string who, FlightController own, params FlightController[] wingmen)
+    {
+        var planes = (session.Boards?.PauseSheetBoard?.Shown?.Overlays ?? Array.Empty<CSVM.UI.Boards.BoardPanel>()).SelectMany(p => p.Pictures).ToList();
+        List<Vector2> At(string art) => planes.Where(p => p.Art.Name == art).Select(p => new Vector2(p.X, p.Y)).ToList();
+        bool Stands(List<Vector2> shown, FlightController plane) =>
+            shown.Any(at => at.DistanceTo(new Vector2(plane.GlobalPosition.X, plane.GlobalPosition.Z)) < 0.5f);
+        var mine = At(CSVM.UI.Overlays.MissionMap.OwnShipArt);
+        var others = At(CSVM.UI.Overlays.MissionMap.WingmanArt);
+        ctx.Check(mine.Count == 1 && Stands(mine, own) && others.Count == wingmen.Length && wingmen.All(w => Stands(others, w)),
+            $"{who} charts its own plane at [{string.Join(" ", mine)}] and {wingmen.Length} wingman(s) at [{string.Join(" ", others)}]");
+    }
+
     [Suite("career-orders",
         "the captain's four flight orders on a --career-seed= patrol's AI wingman, issued programmatically: the wingman starts "
         + "on Cover, an order shows on the captain's d-pad with no HUD line and takes hold only after the pilot's Talker delay; Engage at will frees "
         + "the escort to chase, Use rockets shortens the rocket wait, Attack my target puts the captain's target on the gunner, "
         + "Cover holds the Talker leash and turns on an enemy attacking the captain, then on one attacking the wingman; a Hothead starts on Engage at will, "
-        + "ignores Cover and obeys Attack my target")]
+        + "ignores Cover and obeys Attack my target. The pause's chart shows the captain and that wingman, and a downed wingman leaves it")]
     internal static void CareerOrders(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, PatrolSeed, PausedOnTheChart);
         FlySortie(ctx, PatrolSeed, ObeyOrders);
         FlySortie(ctx, PatrolSeed, HotheadIgnoresCoverMe, SeatHothead);
     }
@@ -1662,7 +1691,7 @@ internal static class CareerSuites
     [Suite("career-unique-contracts",
         "two --career-seed= sorties on C1 from seed 10, each forced to a unique contract's Instant Action preset. Hat Trick: a patrol "
         + "against the preset's three Black Hat Warhawks at veteran, all in the first wave; downed, they win the sortie and the settlement "
-        + "pays the fee. Swan's Gauntlet: an exhibition over IA1's danger zones, each a primary waypoint, with the preset's four Black Swan "
+        + "pays the fee. Swan's Gauntlet: an exhibition over IA1's danger zones, flown in any order through both gates by one person, with the preset's four Black Swan "
         + "Furies at ace and the studio's two camera autogyros on the gang's team; every zone flown wins it and the settlement pays the "
         + "whole fee and the exhibition's fame")]
     internal static void CareerUniqueContracts(TestContext ctx)
@@ -2353,22 +2382,40 @@ internal static class CareerSuites
         }
     }
 
-    // An exhibition: IA1's danger zones in order, filmed by two camera autogyros, every one flown for the whole fee.
+    // An exhibition: IA1's danger zones, last first, filmed by two camera autogyros, every one flown for the whole fee.
     private static void FlyTheShow(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         FliesThePreset(ctx, career, 9, JobType.Exhibition);
         var zones = career.Mission.Waypoints;
         var cameras = career.Opposition.ThirdParties.Where(t => t.Flight.Camera).Select(t => t.Aircraft).ToList();
-        ctx.Check(zones.Count > 0 && career.Mission.Objectives.Count == zones.Count && career.Mission.Objectives.All(o => o is { Kind: ObjectiveKind.ReachWaypoint, Primary: true }),
-            $"the exhibition flies {zones.Count} danger zone(s), each a primary waypoint");
+        var show = career.Site.Show;
+        ctx.Check(show != null && show.Zones.Count == zones.Count && career.Mission.Objectives.SequenceEqual(new[] { new MissionObjective(ObjectiveKind.FlyZones, true) }),
+            $"the exhibition flies {zones.Count} danger zone(s), all of them its one primary");
+        if (show == null)
+        {
+            return;
+        }
+
         ctx.Check(cameras.Count == 2 && cameras.All(c => c is { Team: AimAssist.PlayerTeam, InPlay: true } && c.Pilot?.Escort is { FreeToEngage: false })
                 && !HudLines(captain).Contains("CAMERA PLANE", StringComparison.Ordinal),
             $"two camera autogyros fly on the gang's team, never free to engage, and no camera bonus is posted ({cameras.Count} cameras; {HudLines(captain)})");
         PastTheLaunch(session);
-        for (int k = 0; k < zones.Count && career.Ending == null; k++)
+        int[] sent = { 0 };
+        career.SendWord = word => sent[0] = (NetWorldEvent)word.Code == NetWorldEvent.CareerZones ? word.Argument : sent[0];
+        HalfZonesCountNothing(ctx, career, captain, show);
+        for (int k = zones.Count - 1; k >= 0 && career.Ending == null; k--)
         {
-            captain.WarpTo(zones[k], MissionGenerator.HeadingTo(zones[k], zones[Math.Min(k + 1, zones.Count - 1)]), 60f);
-            career.Step(1f / 60f);
+            CrossGate(captain, show.Zones[k].RedGate, () => career.Step(1f / 60f));
+            CrossGate(captain, show.Zones[k].GreenGate, () => career.Step(1f / 60f));
+            if (k == zones.Count - 1)
+            {
+                career.Step(1f / 60f);
+                var open = new List<AimCandidate>();
+                career.Site.Sites(ctx.Data.Messages)!.Collect(open);
+                ctx.Check(show.Count == 1 && show.IsFlown(k) && sent[0] == 1 << k && open.Count == zones.Count - 1 && career.Ending == null,
+                    $"the last zone of the list counts first: {show.Count} flown, {open.Count} still marked, the guests told {sent[0]:x}");
+                ctx.Check(HudLines(captain).Contains($"DANGER ZONES FLOWN 1 OF {zones.Count}", StringComparison.Ordinal), $"the HUD counts it ({HudLines(captain)})");
+            }
         }
 
         ctx.Check(career.Ending is { PrimaryMet: true, Result: { ZonesFlown: var flown, Zones: var all } } && flown == all && all == zones.Count,
@@ -2376,6 +2423,57 @@ internal static class CareerSuites
         if (career.Ending != null)
         {
             Settle(ctx, career, 1.0);
+        }
+    }
+
+    // Passing over a zone's marker, one gate alone, a wingman's AI, a zone split between two people and one broken by a down.
+    private static void HalfZonesCountNothing(TestContext ctx, CareerDirector career, FlightController captain, ExhibitionShow show)
+    {
+        var zone = show.Zones[0];
+        void Step() => career.Step(1f / 60f);
+        captain.WarpTo(zone.Position + new Vector3(0f, 150f, 0f), 0f, 60f);
+        Step();
+        ctx.Check(show.Count == 0, $"150 m over a zone's marker flies nothing ({show.Count})");
+        CrossGate(captain, zone.GreenGate, Step);
+        CrossGate(captain, zone.GreenGate, Step);
+        ctx.Check(show.Count == 0, $"one gate flown twice is no zone ({show.Count})");
+
+        var wingman = career.GangFlight.Gang.Skip(1).Select(g => g.Aircraft).FirstOrDefault();
+        if (wingman == null)
+        {
+            ctx.Check(false, $"the exhibition flies a wingman");
+            return;
+        }
+
+        CrossGate(wingman, zone.GreenGate, Step);
+        CrossGate(wingman, zone.RedGate, Step);
+        ctx.Check(show.Count == 0, $"a wingman's AI flies no zone ({show.Count})");
+
+        // The wingman's plane as a second person's, on a show of its own.
+        var split = new ExhibitionShow(StuntMission.Load(ctx.ChapterGamez("C1")!, ctx.MissionZrdr("C1", CareerDirector.HostMission), ctx.Data.Messages)!);
+        var both = new[] { captain, wingman };
+        void StepBoth() => split.Step(both);
+        wingman.IsHumanPiloted = true;
+        CrossGate(captain, zone.GreenGate, StepBoth);
+        CrossGate(wingman, zone.RedGate, StepBoth);
+        ctx.Check(split.Count == 0, $"a zone's gates split between two people are no zone ({split.Count})");
+        wingman.Inert = true;
+        StepBoth();
+        wingman.Inert = false;
+        CrossGate(wingman, zone.GreenGate, StepBoth);
+        ctx.Check(split.Count == 0, $"a gate flown before a down does not count after it ({split.Count})");
+        CrossGate(wingman, zone.RedGate, StepBoth);
+        ctx.Check(split.Count == 1, $"a second person's whole zone counts for the gang ({split.Count})");
+        wingman.IsHumanPiloted = false;
+    }
+
+    // The plane stood just short of the gate and just past it, a step at each.
+    private static void CrossGate(FlightController plane, StuntGate gate, Action step)
+    {
+        foreach (float side in new[] { -2f, 2f })
+        {
+            plane.WarpTo(gate.Center + (gate.Normal * side), 0f, 60f);
+            step();
         }
     }
 
@@ -4111,6 +4209,7 @@ internal static class CareerSuites
             MenuPads = null,
             ExitSession = () => { },
             RestartSession = () => { },
+            CareerOrders = PlainChart,
         });
         pane.AddChild(session);
         try
@@ -6849,6 +6948,19 @@ internal static class CareerSuites
         var seats = sortie.Seats!.ToList();
         seats[1] = seats[1] with { Pilot = seats[1].Pilot! with { Traits = seats[1].Pilot!.Traits | (int)PilotTraits.Hothead } };
         return seated.WithCareerSortie(sortie with { Seats = seats });
+    }
+
+    // The pause board's chart holds the captain in the ownship art and each wingman still flying in the grey one.
+    private static void PausedOnTheChart(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        PastTheLaunch(session);
+        var wingman = career.GangFlight.Wingmen.Single();
+        session.Pause!.TryToggle(0);
+        CheckChart(ctx, session, "the captain's pause", captain, wingman);
+        session.Pause.ForceResume();
+        wingman.DebugForceCrash();
+        session.Pause.TryToggle(0);
+        CheckChart(ctx, session, "with the wingman down, the captain's pause", captain);
     }
 
     // wingmen-market decisions 21 and 22 on the one wingman, each order given the way the captain's input gives it.

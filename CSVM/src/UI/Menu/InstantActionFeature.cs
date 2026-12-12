@@ -299,9 +299,6 @@ public sealed class InstantActionFeature : IMenuFeature
         throw new ArgumentException($"'{militiaName}' is not an Instant Action militia", nameof(militiaName));
     }
 
-    /// <summary>The airframe row carrying a display name, or -1.</summary>
-    public static int AirframeIndex(string name) => Array.IndexOf(AirframeNames, name);
-
     /// <summary>A lives value as a screen writes it: Unlimited at zero, else the count. One
     /// vocabulary, so every screen names the same setting the same way.</summary>
     public static string LivesLabel(int lives) =>

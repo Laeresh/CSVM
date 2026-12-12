@@ -636,6 +636,10 @@ public sealed class ComposedBoard
     /// <see cref="BoardFit.WideWidth"/> for a career screen. The height is 600 either way.</summary>
     public int AuthoredWidth { get; init; } = BoardFit.AuthoredWidth;
 
+    /// <summary>Where a world X and Z stand on the board's chart, a point past it held inside its edge. Null for a board
+    /// that places no aircraft.</summary>
+    public Func<float, float, (float X, float Y)>? ChartAt { get; init; }
+
     /// <summary>The strip frame a plaque draws. A four-frame strip inks the state into the art
     /// itself; a one-frame plaque keeps frame 0 and changes its label's font instead, which is
     /// what the briefing's <c>BtnLabelNormal</c>/<c>Rollover</c>/<c>Activate</c> triad is.</summary>

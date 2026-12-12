@@ -1021,30 +1021,6 @@ public sealed class CampaignFeature : IMenuFeature
         return lostTo;
     }
 
-    /// <summary>Steps a co-op guest's own pick by <paramref name="dir"/> through its planes,
-    /// wrapping and passing over any plane an earlier seat holds. The plane flies its stored fit.
-    /// False when no other plane may be picked.</summary>
-    public bool StepGuestPlane(int dir)
-    {
-        if (!IsGuest || dir == 0 || Profile is not { Planes.Count: > 0 } profile)
-        {
-            return false;
-        }
-
-        int count = profile.Planes.Count;
-        for (int step = 1; step < count; step++)
-        {
-            int at = (((profile.SelectedPlane + (Math.Sign(dir) * step)) % count) + count) % count;
-            if (at >= _guestHangar.Count || !LostToEarlier(_guestHangar[at]))
-            {
-                profile.SelectedPlane = at;
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>Whether a co-op host's launch waits: its last local check is showing and a seated
     /// guest is not Ready under the current round. False off a co-op host's door.</summary>
     public bool CoopLaunchWaits(NetPlayFeature? net) =>

@@ -72,11 +72,6 @@ public sealed class HangarFeature : IMenuFeature
     /// <summary>The GUNS dropdown's row count: five calibres single, five twinned, No Gun.</summary>
     public const int GunCycleRows = 11;
 
-    /// <summary>The prefix a presentation puts on a row the wallet cannot cover. A mark only:
-    /// the row stays pickable, since the decoded flow refuses at the purchase and never at the
-    /// part (docs/org/hangar.md, "The cash note").</summary>
-    public const string UnaffordableMark = "✕ ";
-
     // Beyond letters and digits: the separators a plane name uses. Every one is legal in a
     // filename, which is what keeps the store's own sanitisation from rewriting a typed name.
     private const string NamePunctuation = " -'";
@@ -155,11 +150,7 @@ public sealed class HangarFeature : IMenuFeature
 
     /// <summary>Whether a build is open: a store was handed in by <see cref="Open"/> and neither
     /// <see cref="Discard"/> nor a commit has ended it.</summary>
-    public bool IsOpen => Store != null || InPlace;
-
-    /// <summary>Whether the open build is a plane edited in place (<see cref="OpenInPlace"/>), which
-    /// nothing commits.</summary>
-    public bool InPlace { get; private set; }
+    public bool IsOpen => Store != null;
 
     /// <summary>The build store the open build reads and commits into, or null when none is open.</summary>
     public CustomPlaneStore? Store { get; private set; }
@@ -388,25 +379,10 @@ public sealed class HangarFeature : IMenuFeature
     {
         Store = store ?? throw new ArgumentNullException(nameof(store));
         Wallet = wallet;
-        InPlace = false;
         BuiltPlaneName = null;
         Message = string.Empty;
         StartNewPlane();
         ReadRoster();
-    }
-
-    /// <summary>Opens <paramref name="plane"/> itself as the build, not a copy, with no store and no
-    /// wallet: every pick edits the plane, and nothing is committed. The career's hangar opens its
-    /// planes this way, its own operations owning the priced parts.</summary>
-    public void OpenInPlace(CustomPlaneDef plane)
-    {
-        ArgumentNullException.ThrowIfNull(plane);
-        Discard();
-        InPlace = true;
-        Scratch = plane;
-        EditingName = plane.Name;
-        AirframeChosen = true;
-        RememberAsOpened();
     }
 
     /// <summary>Starts a fresh build with nothing committed. No airframe is chosen, so the airframe
@@ -1007,24 +983,10 @@ public sealed class HangarFeature : IMenuFeature
             : line;
     }
 
-    /// <summary>The money on hand as the construction screens show it over a wallet, langui 1149
-    /// (<c>$$$ on Hand:</c>) with the funds, or "" on a wallet-free door, where nothing is drawn.</summary>
-    public string WalletLine() =>
-        Wallet is { } wallet
-            ? Strings.Text(1149, "$$$ on Hand:") + " $" + wallet.Funds.ToString(CultureInfo.InvariantCulture)
-            : string.Empty;
-
     /// <summary>Whether a build priced at <paramref name="cost"/> is beyond the wallet; always false
     /// on a wallet-free door. ⚠ Never gate a pick on this: the decoded flow refuses at the purchase
     /// (callback 2264), and hiding what cannot be afforded yet hides what is being saved toward.</summary>
     public bool Unaffordable(int cost) => Wallet is { } wallet && !wallet.CanAfford(cost);
-
-    /// <summary>The build's total cost were <paramref name="airframe"/> picked, every other pick
-    /// kept: what the wallet would have to cover after that row.</summary>
-    public int CostWithAirframe(int airframe) => BillWithAirframe(airframe).Total.Cost;
-
-    /// <summary>The build's total cost were <paramref name="engine"/> picked.</summary>
-    public int CostWithEngine(int engine) => BillWithEngine(engine).Total.Cost;
 
     /// <summary>The build's total cost were zone <paramref name="zone"/> at <paramref name="units"/>.
     /// A wing row prices both wings, since picking on either moves the other.</summary>
@@ -1096,7 +1058,6 @@ public sealed class HangarFeature : IMenuFeature
     {
         Store = null;
         Wallet = null;
-        InPlace = false;
         Saved = Array.Empty<CustomPlaneDef>();
         _taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         BuiltPlaneName = null;

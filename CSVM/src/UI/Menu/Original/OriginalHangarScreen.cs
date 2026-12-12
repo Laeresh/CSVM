@@ -285,9 +285,6 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     /// <summary>The name the last completed build saved under, or null when none has this session.</summary>
     public string? LastBuiltPlane => _builtPlane;
 
-    /// <summary>The tab the hub last showed, which SELL PLANES and Back on the totals page return to.</summary>
-    public OriginalScreen HangarTab => _hangarTab;
-
     /// <summary>Whether the screen showing is the plane-construction hub, a tab or the purchase
     /// page: where the cash figure and the hub's own name box stand.</summary>
     public bool IsHub => IsHangarTab || _host.Screen == OriginalScreen.HangarPurchase;

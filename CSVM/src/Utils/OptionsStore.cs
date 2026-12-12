@@ -290,10 +290,6 @@ public sealed class OptionsDef
     /// </summary>
     public string? NetMasterServer { get; set; }
 
-    /// <summary>The co-op players, by callsign, whom this machine's career host lets act on its career
-    /// (<c>UI.Menu.CoopHostFlow.GuestActs</c>), oldest given first. A name not listed has no leave. Null is "never set".</summary>
-    public string[]? NetGuestsActing { get; set; }
-
     /// <summary>Whether the game starts in a PC VR headset through OpenXR. Godot starts OpenXR only
     /// with the engine, so a launch that did not ask for it restarts itself
     /// (<c>Launch/XrRelaunch.cs</c>). Null is "never set" and reads as off. ⚠ Read only where that
@@ -448,21 +444,6 @@ public sealed class OptionsStore
             WriteNumber(w, "netVoice", def.NetVoice);
             Write(w, "netGameName", def.NetGameName);
             Write(w, "netMasterServer", def.NetMasterServer);
-            if (def.NetGuestsActing is { } acting)
-            {
-                w.WriteStartArray("netGuestsActing");
-                foreach (string name in acting)
-                {
-                    w.WriteStringValue(name);
-                }
-
-                w.WriteEndArray();
-            }
-            else
-            {
-                w.WriteNull("netGuestsActing");
-            }
-
             WriteFlag(w, "vrMode", def.VrMode);
             Write(w, "vrRenderScale", def.VrRenderScale);
             Write(w, "vrVignette", def.VrVignette);
@@ -548,10 +529,6 @@ public sealed class OptionsStore
                         : null,
                 NetGameName = ReadShaped(root, "netGameName", static v => v.Length <= NameLimit),
                 NetMasterServer = ReadShaped(root, "netMasterServer", static v => MasterAddress.Parse(v) != null),
-                NetGuestsActing = root.TryGetProperty("netGuestsActing", out var acting) && acting.ValueKind == JsonValueKind.Array
-                    ? acting.EnumerateArray().Where(n => n.ValueKind == JsonValueKind.String && n.GetString()!.Length is > 0 and <= NameLimit)
-                        .Select(n => n.GetString()!).ToArray()
-                    : null,
                 VrMode = ReadFlag(root, "vrMode"),
                 VrRenderScale = ReadShaped(root, "vrRenderScale", VrRenderScaleSetting.Lookup.IsWord),
                 VrVignette = ReadShaped(root, "vrVignette", VrVignetteSetting.Lookup.IsWord),

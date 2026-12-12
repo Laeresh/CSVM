@@ -416,7 +416,7 @@ the saved `vegetationQuality` word, the `graphics.vegetationQuality` key, then `
 `FallbackFor(integrated, panes)`: `original` on an integrated GPU (the Steam Deck) drawing two or more panes, under
 `default_integrated_gpu_panes`, and `rich` otherwise, whatever the OS. A splitscreen session resolves it again (`WordSettings.FollowPanes`).
 The clutter reads `RichOn`, the word and the Enhanced mode together, never the word alone, so the faithful path stays Original.
-A live change runs `EnhancedLook.ApplyVegetationQuality`, which has `Launch/VegetationStage.cs` recut the clutter and the map edge's copies
+A live change runs `EnhancedLook.FollowWordSettings`, which has `Launch/VegetationStage.cs` recut the clutter and the map edge's copies
 (`Follow`); a mode switch recuts them too. The VIDEO page shows it as the Vegetation dropdown under View Distance.
 
 ## src/Utils/VegetationModelsSetting.cs
@@ -425,7 +425,7 @@ How far the Rich vegetation draws its near 3D models (`Mech3/VegetationModels.cs
 `veryfar` and `extreme` also push the Rich cards' fade, their cells' ranges, the clump handover and C3's crown models out 1.5x or 2x
 (`VegetationModels.Reach`), so the models stand where cards still draw; other clutter keeps the View Distance fade. It resolves as `VegetationQualitySetting` does: `--vegetation-models=`,
 the saved `vegetationModels` word, the `graphics.vegetationModels` key, then `near` on every machine and under `--det`, the Steam Deck
-included. A live change runs `EnhancedLook.ApplyVegetationModels`, which recuts the clutter with no rebuild: the model cells drop
+included. A live change runs `EnhancedLook.FollowWordSettings`, which recuts the clutter with no rebuild: the model cells drop
 or stand and take the word's range, the cards and models take its band. The VIDEO page shows it as the 3D Scenery dropdown under
 Vegetation, since a word other than `off` also draws C5's script-built city (`Mech3/CityModels.cs`).
 

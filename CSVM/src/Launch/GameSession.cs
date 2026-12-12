@@ -205,8 +205,6 @@ public partial class GameSession : Node3D
     // The FBFX_COLOR_FROM_TO wash, one ramp per rendered view, painted into the pane(s) the burst
     // was near.
     private UI.Boards.ScreenFlash? _screenFlash;
-    // The stereo session's full-view colour layers (_xrHead), null in a flat session.
-    private Display.HeadLockedQuads? _headQuads;
     // The active smoke screens (D18): laid by the SMOKE_SCREEN fire path, walked over every rig
     // and AI plane each sim step, washing humans through _screenFlash and stunning AI pilots.
     private SmokeScreens? _smokeScreens;
@@ -459,10 +457,6 @@ public partial class GameSession : Node3D
     /// <summary>The spyglass discs' shadowless copy of the sun, null outside an Enhanced flight.
     /// Read by the suite.</summary>
     internal Flight.Camera.SpyglassSun? SpyglassSun => _spyglassSun;
-
-    /// <summary>The stereo session's head-locked colour quads, null in a flat session. Read by the
-    /// suites.</summary>
-    internal Display.HeadLockedQuads? HeadQuads => _headQuads;
 
     /// <summary>The world flare rig, null where the session drew the screen rig or no flare. Read by
     /// the suites.</summary>
@@ -1507,6 +1501,11 @@ public partial class GameSession : Node3D
         _legends?.Step(_rigs.Count > 0 ? _rigs[0].Controller : null, _campaign?.Roster.GetValueOrDefault(CampaignDirector.WingmanName),
             seat => seat >= 0 && seat < _seatRigs.Count ? _seatRigs[seat].Controller : null);
 
+    // Every plane that can fly beside a career's player: each human seat's, and the AI wingmen's or the Legends mission's.
+    private IEnumerable<FlightController?> CareerWingmen() =>
+        (_career?.GangFlight.Wingmen ?? new List<FlightController>()).Append(_campaign?.Roster.GetValueOrDefault(CampaignDirector.WingmanName))
+            .Concat(_seatRigs.Select(r => r.Controller));
+
     // A launch with no menu has nothing to take over on black, so the fade lifts under the pause
     // board. Its Restart rebuilds the sortie and its Exit leaves, as after a crash.
     private void OfferRestartAfterFlyOut()
@@ -2455,49 +2454,7 @@ public partial class GameSession : Node3D
         StartupProfile.Record("weapon_models", modelMark);
         Log.Info("weapons", $"projectiles: pre-warmed {warmedModels} flyout/impact model(s) in {System.Diagnostics.Stopwatch.GetElapsedTime(modelMark).TotalMilliseconds:0} ms");
 
-        // Stunt run: the mission's danger-zone objectives, positions resolved against this chapter
-        // world's gamez. Parsed once for the session; each player then races an independent copy.
-        StuntMission? stuntZones = null;
-        StuntRace? race = null;
-        CourseVisuals? courseVisuals = null;
-        // An Instant Action stunt_flying mission IS a stunt run: the mission type asks for the
-        // zones, so --stunt is not the tester's flag to remember on an --ia= launch.
-        bool iaStunt = _iaDirector?.IsStuntRun ?? false;
-        bool wantStunt = _spec.Kind.Stunt || iaStunt;
-        if (wantStunt && _spec.World.EmptyStage)
-        {
-            Log.Info("flight", $"--stunt has no danger zones on the empty stage (no mission, no world), flying free");
-        }
-        else if (wantStunt)
-        {
-            stuntZones = _courseRun ?? StuntMission.Load(state.Gamez, state.MissionZrdr, state.Data.Messages);
-            if (_courseRun?.Course is { } course)
-            {
-                // The gates drawn where they are scored: both read CourseMotion on the sim clock. The
-                // cuts and the run cues wait for the roster, which seats every run.
-                courseVisuals = CourseVisuals.Build(course);
-                _worldRoot!.AddChild(courseVisuals);
-            }
-
-            if (stuntZones == null)
-                // Expected for the chapters whose IA1 has no dzones (C1C, C2B), a data
-                // fact, not a fault, so a plain line (log hygiene: no stack traces).
-                Log.Info("flight", $"--stunt: no danger zones for {_spec.World.Chapter}/{_spec.World.Mission}, flying free");
-            else
-            {
-                // A network race opens its link here, before the roster, which feeds each local
-                // seat's run through it.
-                _raceDirector = StuntRaceDirector.TryCreate(_spec, stuntZones.TotalCount, new StuntRaceDirector.Field
-                {
-                    SeatRigs = _seatRigs,
-                    Panes = _rigs,
-                    NetSeats = _wire.Seats,
-                }, _wire.WireRace, laps: stuntZones.Course?.Laps ?? 1);
-                race = _raceDirector?.Race;
-            }
-            if (stuntZones != null && iaStunt && !_spec.Kind.Stunt)
-                Log.Info("flight", $"ia: stunt_flying, {stuntZones.TotalCount} danger zone(s) from {_spec.World.Chapter}/{_spec.World.Mission}, the mission type's own objective");
-        }
+        var (stuntZones, race, courseVisuals) = LoadStuntRun(state);
 
         // Dogfight (--vs): built here, before the rigs, for the reason Race is. HumanFlightAdapter
         // binds every pane's VersusStatusLine to this one instance. The score/respawn plumbing that
@@ -2677,6 +2634,7 @@ public partial class GameSession : Node3D
             InstantAction = _iaDirector?.Runtime,
             Teamed = VersusDirector.SeatTeams(_spec.Kind, _wire.Seats) != null,
             World = state.WorldRuntime,
+            Wingmen = _career != null || _legends != null ? CareerWingmen : null,
         }, RestartOffered ? Rerun : null);
         BuildCockpitPasses();
         FollowSpyglassSun();
@@ -2833,11 +2791,11 @@ public partial class GameSession : Node3D
                 RegisterVoice = voices.RegisterAi,
             });
         }
-        // An exhibition's checkpoints are the world's danger zones, which only this world's gamez places.
+        // An exhibition flies the world's danger zones, read off this world's gamez.
         if (_career?.Mission.Job == JobType.Exhibition && state.Gamez is { } showWorld
             && StuntMission.Load(showWorld, state.MissionZrdr, state.Data.Messages) is { } show)
         {
-            _career.FlyZones(show.Zones.Select(z => z.Position).ToList());
+            _career.FlyZones(show);
         }
 
         // The career sortie's wingmen and enemies, at the same point: the wingmen read P1's pose.
@@ -2854,47 +2812,11 @@ public partial class GameSession : Node3D
                 RegisterVoice = voices.RegisterAi,
             });
         }
-        // The campaign's roster build, at the same point and for the same reason: every block is
-        // placed against the built human field, and the leader pass names the player rig.
-        if (_campaign is { } campaignRoster)
+        if (_campaign != null)
         {
-            int grafted = 0;
-            var surfaceVehicles = EnsureSurfaceVehicles(state);
-            state.What += campaignRoster.BuildRoster(new CampaignDirector.RosterInputs
-            {
-                SpawnSurface = surfaceVehicles != null
-                    ? (plan, pos, forward) => surfaceVehicles.Spawn(plan, pos, forward)
-                    : null,
-                ChapterZrdr = worldBindings.ChapterZrdr,
-                MissionZrdr = state.MissionZrdr,
-                Zrdr = state.Zrdr,
-                MinAiActiveDist = voices.MinAiActiveDist(),
-                Player = () => _rigs.Count > 0 ? _rigs[0].Controller : null,
-                PlayerAirframe = flightRoster.FlyingAirframeOf(0),
-                NetTrailers = netTrailers,
-                FindNodes = worldBindings.WorldRuntime is { } rosterWorld
-                    ? name => rosterWorld.FindNodes(name)
-                    : null,
-                Spawn = (plan, pos, look, pilot) => flightRoster.SpawnAi(
-                    CampaignRosterPlan.SpawnFor(plan, pos, look, pilot)),
-                AttachMarkers = state.WorldRuntime is { } markerWorld
-                    && state.WorldScene is { } markerScene && state.Gamez is { } markerGamez
-                    ? (block, rig) => grafted +=
-                        RosterMarkers.Attach(markerGamez, markerScene, markerWorld, block, rig)
-                    : null,
-                RegisterVoice = voices.RegisterAi,
-                Rng = Rng.NewSystemRandom(Rng.Ai),
-            });
-            // ⚠ The first bind ran before any roster rig existed, so a row whose approach node the
-            // graft above has just created was dropped there. Re-bound here, and only when
-            // something was grafted, so a mission that adds nothing keeps one bind and one log line.
-            if (grafted > 0 && _landings != null && _cutscene != null
-                && state.WorldRuntime is { } landingWorld && state.Landings is { } landingRows)
-            {
-                _landings.Bind(landingWorld, landingRows, _cutscene, () => _seatRigs);
-                _ladder?.Bind(landingWorld, _cutscene, () => _seatRigs, state.Pickups);
-            }
+            BuildCampaignRoster(state, _campaign, flightRoster, voices, netTrailers);
         }
+
         // After every roster build, because a staged prop's livery is the one its own aeroplane's
         // rig resolved and that rig does not exist earlier.
         PaintStagedAircraft(state);
@@ -2980,61 +2902,9 @@ public partial class GameSession : Node3D
         // Loaded before the graph is armed rather than with the readouts below: a SET_HELP_LABEL
         // write reaches a marker-carrying aircraft through the director, which needs the table.
         var objectiveMessages = _campaign != null ? state.Data.Messages : null;
-        _campaign?.Attach(new CampaignDirector.WorldInputs
+        if (_campaign != null)
         {
-            Runtime = state.WorldRuntime,
-            Turrets = _turretEmplacements,
-            Generators = _generators,
-            Zeppelins = _zeppelins,
-            SurfaceVehicles = _surfaceVehicles,
-            // The campaign's danger-zone gates are chapter-world geometry, so the
-            // tracker needs the built gamez to resolve its dzpathN subtrees.
-            Gamez = state.Gamez,
-            Strings = objectiveMessages,
-            Sounds = state.WorldRuntime?.Sounds,
-            Projectiles = _projectiles,
-            ListenerPosition = () => _rigs.Count > 0 && _rigs[0].Controller is { } pilot
-                ? pilot.WorldPosition
-                : Vector3.Zero,
-            PlayerAircraft = () => _rigs.Count > 0 ? _rigs[0].Controller : null,
-            // P1's Danger Zone photograph, taken the way the stunt camera takes its own. It goes
-            // through the pilot's posed eye, or, with no frames drawn, off the seat's pane.
-            PlayerPane = landed => _rigs.Count != 0
-                && (_rigs[0].Controller?.Modes.Photograph is { } eye && DangerZonePhotograph.Drawable
-                    ? eye.Request(landed)
-                    : PaneReadback.Request(_rigs[0].Viewport ?? (IsInsideTree() ? GetViewport() : null), landed)),
-            Humans = HumanAircraft,
-            Aircraft = AllAircraft,
-            // The flight's Danger Zone praise (id 15), elected on P1's team. The original raises
-            // it in the zone's completion routine, for the local player's vehicle alone.
-            DangerZoneSpoken = () =>
-            {
-                if (voices.Voice is { } voice && _rigs.Count > 0 && _rigs[0].Controller is { } flown)
-                {
-                    voice.DangerZoneCompleted(flown);
-                }
-            },
-            // The camera's shutter, on P1's own-ship audio: the photograph is always P1's.
-            DangerZoneCamera = () =>
-            {
-                if (_rigs.Count > 0 && _rigs[0].Controller is { } flown)
-                {
-                    flown.Presentation.Audio?.OnDangerZoneCamera();
-                }
-            },
-            BeginSpectate = BeginCampaignSpectate,
-            Rng = Rng.NewSystemRandom(Rng.Ai),
-        });
-        if (_campaign is { HasDangerZones: true } && _rigs.Count > 0 && _rigs[0].Controller?.Modes.Photograph is { } photo)
-        {
-            photo.Warm();
-        }
-
-        // The launch hook's CALLBACK codes, taken after the generator runtime's own bind so the
-        // director sits ahead of it and the rest of the chain still answers everything else.
-        if (state.WorldRuntime is { } callbackRuntime)
-        {
-            _campaign?.BindCallbackHost(callbackRuntime);
+            AttachCampaign(state, _campaign, voices, objectiveMessages);
         }
 
         _wire.WireDirector(_campaign, _worldRuntime);
@@ -3102,6 +2972,160 @@ public partial class GameSession : Node3D
         else
         {
             state.What += $" + '{iaOverride ?? _spec.Aircraft.PlaneName}' flying";
+        }
+    }
+
+    // The session's stunt course or race, null where the flight has none, and the course's drawn gates.
+    private (StuntMission? Zones, StuntRace? Race, CourseVisuals? Visuals) LoadStuntRun(BuildState state)
+    {
+        // Stunt run: the mission's danger-zone objectives, positions resolved against this chapter
+        // world's gamez. Parsed once for the session; each player then races an independent copy.
+        StuntMission? stuntZones = null;
+        StuntRace? race = null;
+        CourseVisuals? courseVisuals = null;
+        // An Instant Action stunt_flying mission IS a stunt run. The mission type asks for the
+        // zones, so an --ia= launch needs no --stunt.
+        bool iaStunt = _iaDirector?.IsStuntRun ?? false;
+        bool wantStunt = _spec.Kind.Stunt || iaStunt;
+        if (wantStunt && _spec.World.EmptyStage)
+        {
+            Log.Info("flight", $"--stunt has no danger zones on the empty stage (no mission, no world), flying free");
+        }
+        else if (wantStunt)
+        {
+            stuntZones = _courseRun ?? StuntMission.Load(state.Gamez, state.MissionZrdr, state.Data.Messages);
+            if (_courseRun?.Course is { } course)
+            {
+                // The gates drawn where they are scored: both read CourseMotion on the sim clock. The
+                // cuts and the run cues wait for the roster, which seats every run.
+                courseVisuals = CourseVisuals.Build(course);
+                _worldRoot!.AddChild(courseVisuals);
+            }
+
+            if (stuntZones == null)
+                // Expected for the chapters whose IA1 has no dzones (C1C, C2B). It is a data
+                // fact, not a fault, so a plain line with no stack trace.
+                Log.Info("flight", $"--stunt: no danger zones for {_spec.World.Chapter}/{_spec.World.Mission}, flying free");
+            else
+            {
+                // A network race opens its link here, before the roster, which feeds each local
+                // seat's run through it.
+                _raceDirector = StuntRaceDirector.TryCreate(_spec, stuntZones.TotalCount, new StuntRaceDirector.Field
+                {
+                    SeatRigs = _seatRigs,
+                    Panes = _rigs,
+                    NetSeats = _wire.Seats,
+                }, _wire.WireRace, laps: stuntZones.Course?.Laps ?? 1);
+                race = _raceDirector?.Race;
+            }
+            if (stuntZones != null && iaStunt && !_spec.Kind.Stunt)
+                Log.Info("flight", $"ia: stunt_flying, {stuntZones.TotalCount} danger zone(s) from {_spec.World.Chapter}/{_spec.World.Mission}, the mission type's own objective");
+        }
+
+        return (stuntZones, race, courseVisuals);
+    }
+
+    // The campaign's roster build, after the human field: every block is placed against it, and the
+    // leader pass names the player rig.
+    private void BuildCampaignRoster(BuildState state, CampaignDirector campaignRoster, FlightRoster flightRoster,
+        SessionVoices voices, NetTrailerTargets netTrailers)
+    {
+        int grafted = 0;
+        var surfaceVehicles = EnsureSurfaceVehicles(state);
+        state.What += campaignRoster.BuildRoster(new CampaignDirector.RosterInputs
+        {
+            SpawnSurface = surfaceVehicles != null
+                ? (plan, pos, forward) => surfaceVehicles.Spawn(plan, pos, forward)
+                : null,
+            ChapterZrdr = state.ChapterZrdr,
+            MissionZrdr = state.MissionZrdr,
+            Zrdr = state.Zrdr,
+            MinAiActiveDist = voices.MinAiActiveDist(),
+            Player = () => _rigs.Count > 0 ? _rigs[0].Controller : null,
+            PlayerAirframe = flightRoster.FlyingAirframeOf(0),
+            NetTrailers = netTrailers,
+            FindNodes = state.WorldRuntime is { } rosterWorld
+                ? name => rosterWorld.FindNodes(name)
+                : null,
+            Spawn = (plan, pos, look, pilot) => flightRoster.SpawnAi(
+                CampaignRosterPlan.SpawnFor(plan, pos, look, pilot)),
+            AttachMarkers = state.WorldRuntime is { } markerWorld
+                && state.WorldScene is { } markerScene && state.Gamez is { } markerGamez
+                ? (block, rig) => grafted +=
+                    RosterMarkers.Attach(markerGamez, markerScene, markerWorld, block, rig)
+                : null,
+            RegisterVoice = voices.RegisterAi,
+            Rng = Rng.NewSystemRandom(Rng.Ai),
+        });
+        // ⚠ The first bind ran before any roster rig existed, so a row whose approach node the
+        // graft above has just created was dropped there. Re-bound here, and only when
+        // something was grafted, so a mission that adds nothing keeps one bind and one log line.
+        if (grafted > 0 && _landings != null && _cutscene != null
+            && state.WorldRuntime is { } landingWorld && state.Landings is { } landingRows)
+        {
+            _landings.Bind(landingWorld, landingRows, _cutscene, () => _seatRigs);
+            _ladder?.Bind(landingWorld, _cutscene, () => _seatRigs, state.Pickups);
+        }
+    }
+
+    // Hands the campaign's objectives graph every runtime a directive can touch, and the launch hook's callbacks.
+    private void AttachCampaign(BuildState state, CampaignDirector campaign, SessionVoices voices, Messages? objectiveMessages)
+    {
+        campaign.Attach(new CampaignDirector.WorldInputs
+        {
+            Runtime = state.WorldRuntime,
+            Turrets = _turretEmplacements,
+            Generators = _generators,
+            Zeppelins = _zeppelins,
+            SurfaceVehicles = _surfaceVehicles,
+            // The campaign's danger-zone gates are chapter-world geometry, so the
+            // tracker needs the built gamez to resolve its dzpathN subtrees.
+            Gamez = state.Gamez,
+            Strings = objectiveMessages,
+            Sounds = state.WorldRuntime?.Sounds,
+            Projectiles = _projectiles,
+            ListenerPosition = () => _rigs.Count > 0 && _rigs[0].Controller is { } pilot
+                ? pilot.WorldPosition
+                : Vector3.Zero,
+            PlayerAircraft = () => _rigs.Count > 0 ? _rigs[0].Controller : null,
+            // P1's Danger Zone photograph, taken the way the stunt camera takes its own. It goes
+            // through the pilot's posed eye, or, with no frames drawn, off the seat's pane.
+            PlayerPane = landed => _rigs.Count != 0
+                && (_rigs[0].Controller?.Modes.Photograph is { } eye && DangerZonePhotograph.Drawable
+                    ? eye.Request(landed)
+                    : PaneReadback.Request(_rigs[0].Viewport ?? (IsInsideTree() ? GetViewport() : null), landed)),
+            Humans = HumanAircraft,
+            Aircraft = AllAircraft,
+            // The flight's Danger Zone praise (id 15), elected on P1's team. The original raises
+            // it in the zone's completion routine, for the local player's vehicle alone.
+            DangerZoneSpoken = () =>
+            {
+                if (voices.Voice is { } voice && _rigs.Count > 0 && _rigs[0].Controller is { } flown)
+                {
+                    voice.DangerZoneCompleted(flown);
+                }
+            },
+            // The camera's shutter, on P1's own-ship audio: the photograph is always P1's.
+            DangerZoneCamera = () =>
+            {
+                if (_rigs.Count > 0 && _rigs[0].Controller is { } flown)
+                {
+                    flown.Presentation.Audio?.OnDangerZoneCamera();
+                }
+            },
+            BeginSpectate = BeginCampaignSpectate,
+            Rng = Rng.NewSystemRandom(Rng.Ai),
+        });
+        if (campaign.HasDangerZones && _rigs.Count > 0 && _rigs[0].Controller?.Modes.Photograph is { } photo)
+        {
+            photo.Warm();
+        }
+
+        // The launch hook's CALLBACK codes, taken after the generator runtime's own bind so the
+        // director sits ahead of it. The rest of the chain still answers everything else.
+        if (state.WorldRuntime is { } callbackRuntime)
+        {
+            campaign.BindCallbackHost(callbackRuntime);
         }
     }
 
@@ -3517,7 +3541,6 @@ public partial class GameSession : Node3D
         quads.Follow(Display.HeadLockedQuads.Tier.SunWash, () => _sky?.WorldFlare?.WashFor(0) ?? clear);
         quads.Follow(Display.HeadLockedQuads.Tier.MissionEndFade,
             () => new Color(0f, 0f, 0f, _campaign?.LeavingFade ?? _career?.LeavingFade ?? 0f));
-        _headQuads = quads;
         Log.Info("flight", $"stereo: whiteout, flash, sun wash and mission-end fade drawn as head-locked quads");
     }
 

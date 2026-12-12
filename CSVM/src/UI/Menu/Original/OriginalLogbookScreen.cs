@@ -1051,9 +1051,6 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     internal LegendsMissionExit? LegendsLaunch(int seq, CareerSortieSpec sortie, IReadOnlyList<MenuSeatChoice> seats, IReadOnlyList<int>? picks,
         out string? refusal) => _sortie.LegendsLaunch(seq, sortie, seats, picks, out refusal);
 
-    /// <summary>C22's seam for greying a Legends launch: why the joined guests have no spare, null when they do.</summary>
-    internal string? LegendsGuestRefusal(CareerSortieSpec sortie, IReadOnlyList<int>? picks) => _sortie.LegendsRefusal(sortie, picks, out _);
-
     /// <summary>C22's seam for a Legends debrief: tells the guests the mission's result and its fee.</summary>
     internal void TellGuests(SortieEnding ending, int fee) => _sortie.TellGuests(ending, fee);
 

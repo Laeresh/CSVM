@@ -414,9 +414,9 @@ tabletop game's six pilot stats, 0 to 9, each setting the original AI's stat of 
 | Constitution | Const | The chance to bail out when downed |
 | QuickDraw | Draw | How oblique a shot the pilot takes, and so how many rounds and rockets it spends |
 | DeadEye | Eye | Aim error |
-| SteadyHand | Hand | How steadily the pilot flies a manoeuvre |
+| SteadyHand | Hand | The chance to hold its attack when hit rather than break off |
 | NaturalTouch | Touch | Which manoeuvres the pilot can fly |
-| SixthSense | Sense | Sensing an attacker |
+| SixthSense | Sense | The chance to follow a target that evades rather than be stunned, and slightly stronger control inputs |
 
 The original AI's other three stats are hidden: DareDevil (how readily it breaks into a manoeuvre),
 StunRecovery (recovering from a hit) and Talker (how often it speaks, and how quickly it answers an
@@ -595,7 +595,7 @@ offer expires.
 | **Ground defence** | Defend a client's ground site against two raider waves on their stock fit (HE rockets and guns), the second once half the first is down. The site is a strike's cluster drawn within 800 m: two to five supply dumps on the player's team, with the flak a strike would buy at that threat (C1, C3 and C4 ship a gun) as the client's own, free to the raid. The gang's rounds never damage the site. The raiders rank their own targets with the site's buildings favoured and stay on them while the gang is in reach. Won with every raider down; lost unpaid when more than half its dumps fall (2 of 2, 2 of 3, 3 of 4, 3 of 5), or the captain is down with no relaunch. Offered where a strike is (C1, C2, C3, C4, C5), never with an ambush. Pays the fee band times 1.3 | the strike's cluster and placer on the player's team, the client defence's raid |
 | **Air race wager** | The whole wing flies a shipped Stunt Race course against three rival bots of the threat's skill (threat 1 and 2 novices, 3 and 4 veterans, 5 aces) in a 5-minute window: the captain in its own plane, each co-op guest in the wingman's seat it took, and each other wingman as a bot of the rivals' skill in its plane's airframe. The flight check takes the stake before the launch, in $500 steps from $500 up to the cash on hand, never over $5,000. The purse pays by the best place any wing member holds with a finished run at the race's end: first four times the stake, second twice, third the stake back. The captain's crash or quit before the race's end ends it at once and loses the stake, since no place is final until the end. A guest who disconnects keeps its finished run on the board, and it counts for the wing. Under Ironman a quit stays the saved launch's failure. A tenth of the offers at a port of C1, C1B, C2, C3, C4 or C5 (never a generated biome's) become air races on a dice stream of their own, each the world owner's, with no fee, target or terms. The course is drawn by the contract's seed from the world's shipped courses (C3 has two). A race moves no standing, heat, flier or plane damage, and dropping one costs no standing. Its Restart is a career sortie's, offered only under second chances, and its best times are not kept in the stunt scores. On a co-op host the host settles the race, each guest's run reaching it through the network race | the stunt race, its course runner and bots |
 | **Duel** | An honour challenge: the captain alone against the contract's rolled ace, 2 km apart head-on, guns only (each co-op guest flies beside the captain against an ace of its own, see [Co-op](#co-op); the AI wingmen stay aboard and the captain's rockets on their racks); no relaunch, and losing pays nothing. Pays the fee band times 1.2 | Instant Action's `dogfight_ace` as the precedent, the career's enemy spawn as the single bot |
-| **Exhibition** | A unique contract's stunt show: fly the world's `IA1` danger zones in order, each a primary waypoint, while the studio's two camera autogyros fly alongside on the gang's team and the preset's waves try to spoil it. The fee and 3 fame are paid by the share of zones flown, a met primary or not. Offered only as a stunt preset's unique contract | Instant Action's `stunt_flying` zones, the camera plane's escort |
+| **Exhibition** | A unique contract's stunt show: fly the world's `IA1` danger zones in any order, all of them one primary, while the studio's two camera autogyros fly alongside on the gang's team and the preset's waves try to spoil it. The fee and 3 fame are paid by the share of zones flown, a met primary or not. A zone counts once one person has flown through both its gates; the gang's people share the zones flown, an AI wingman flies none, and a down drops a half-flown zone but no flown one. Offered only as a unique contract, a stunt preset's or a scenario's | Instant Action's `stunt_flying` zones, the camera plane's escort |
 
 ### Unique contracts
 
@@ -1024,9 +1024,9 @@ shows, as the host's Chart glides it, to the same port and day, and the moored n
 days and fuel. The saved careers either side of it carry the trip (the fuel paid on the departure day
 proves one), so no word of its own crosses. Any other save, another save of the gang at another port
 included, lands the zeppelin moored, as does a guest on another page. The host's CO-OP page carries one switch per seated guest, `<CALLSIGN> ACTS`. The
-host's machine keeps each switch under the guest's callsign in its options (`netGuestsActing` in
-`options.json`), so a returning player finds it as the host left it, across doors and restarts; a
-callsign never switched on, and a guest with none, has no leave. While a guest's switch is on, that
+switch belongs to the guest's connection and starts off. It holds between sorties and ends when the
+guest leaves or the host closes the network, so a returning player is switched on again. It never
+goes by callsign, since a guest types its own and could take a trusted one's. While a guest's switch is on, that
 guest acts as the host does on the Hangar, Crew and Market tabs: each press goes to the host as a
 request, the host applies it through
 its own career's action, its refusals included, and saves, and the save reaches every guest. A REFIT
@@ -1034,7 +1034,7 @@ visit fits the guest's own copy, which holds still under the host's saves until 
 THE WORK sends the visit's picks as one request, which the host replays in order on that plane and
 books, and one refused pick puts the host's career back as the visit found it. SCRAP IT sends
 nothing, and so does a visit still open when the host opens a sortie or the guest leaves the tabs.
-Callsigns match in any case, and the host keeps the 32 it gave leave to most recently. A guest never writes the career itself. The host drops every request from a guest whose
+A guest never writes the career itself. The host drops every request from a guest whose
 switch is off, and refuses one pressed on a save older than its career, whose plane, recruit or
 captive may since have moved; the guest presses again on the newer save.
 
@@ -1401,11 +1401,11 @@ says so.
 
 | # | Question | Decision |
 |---|---|---|
-| 1 | Do the flight orders belong in phase 2 | **Yes, all four**, since Teamwork and Hothead mean nothing without them |
+| 1 | Do the flight orders belong in phase 2 | **Yes, all four**, since Talker and Hothead need orders to act on |
 | 2 | Pilot growth | **Experience, and the traits Gunslinger, Careful and Hothead**; Greedy, Loyal and Ace of another gang wait for phase 5 |
 | 3 | Ground crew roles | **Mechanic, Quartermaster, Surgeon**; gunner and navigator in phase 3, radio operator in phase 4 |
 | 4 | Pilot skills to the AI | Pilots are rated on the six tabletop stats, each setting the AI stat of its name; DareDevil, StunRecovery and Talker are rolled once per pilot, saved and hidden (see [Pilots](#pilots)) |
-| 5 | Nerve's "runs home damaged" | **Original stats only**; a damaged wingman fights on, withdrawal comes with the relaunch in phase 3 |
+| 5 | Whether a damaged wingman runs home | **Original stats only**; a damaged wingman fights on, withdrawal comes with the relaunch in phase 3 |
 | 6 | What decides "bailed" | **The voice dispatcher's Constitution roll** becomes the bail-out fact, carried on the down event into the result, so the cry matches the injury roll; capture waits for phase 4 |
 | 7 | The captain's injury | **Rolls, never dies**: killed becomes badly hurt; while out, the calendar skips to recovery with wages, debt payments and interest charged |
 | 8 | Hiring | **A weekly pool rolled from the seed**: pilots and the three roles, a fixed asking wage by skill and role (pilots $150 to $900, crew $100 to $400 a week), no signing fee, free firing; the wage bill is the sum of wages |
@@ -1422,7 +1422,7 @@ says so.
 | 19 | How many picks | **Set by the contract's skulls** (a tune); a pick goes into the hold or sells at once at 40 %, on a salvage page after the debrief |
 | 20 | A picked airframe | **Bare, in the enemy's paint, zones whole**; its engine and guns are separate picks |
 | 21 | Order controls | **Four bindable actions**; on a pad, held Y plus a d-pad direction (Y is respawn, used only when crashed), on the keyboard four free keys; each order shows as a HUD message |
-| 22 | How Teamwork weights an order | **Always obeyed, after a delay**; a Hothead ignores Cover. The hidden Talker sets the delay and how tight a Cover escort holds |
+| 22 | How a pilot's stats weight an order | **Always obeyed, after a delay**; a Hothead ignores Cover. The hidden Talker sets the delay and how tight a Cover escort holds |
 | 23 | The frame-budget proof | **No perf item**: a headless suite flies the seeded worst case once; the user's multiplayer sessions with 15 bots and zeppelins are the budget evidence; the roadmap's frame-budget line is struck |
 | 24 | Version 1 saves | **Migrated**: the starting crew from the seed, an empty parts hold, each plane's paint kept; a unit test pins the upgrade |
 | 25 | A gang without a role | **Phase 1's tunes apply** (repair cost and days, catalogue prices, a base recovery time); a hired member improves on them by skill; the starting gang has a mechanic |

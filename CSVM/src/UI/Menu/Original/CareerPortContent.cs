@@ -41,11 +41,6 @@ internal static class CareerPortContent
     public static int Price(CareerState state, (AmmoLine? Rounds, string? Rocket) item) =>
         item.Rounds is { } line ? state.Market.PackageBuyPrice(line) : state.Market.RackBuyPrice(item.Rocket!);
 
-    /// <summary>A shelf line's cells: the packages or racks left, the name and the price.</summary>
-    public static string ShelfText(CareerFeature career, CareerState state, (AmmoLine? Rounds, string? Rocket) item) => item.Rounds is { } line
-        ? Cells(state.Voyage.Shelf.PackagesOf(line), RoundsName(career, line), Price(state, item))
-        : Cells(state.Voyage.Shelf.RacksOf(item.Rocket!, state.Tunes), career.RocketLabel(item.Rocket!), Price(state, item));
-
     /// <summary>A press on a shelf line: one package of its rounds, or one rack.</summary>
     public static bool Buy(CareerFeature career, (AmmoLine? Rounds, string? Rocket) item) =>
         item.Rounds is { } line ? career.BuyRounds(line, 1) : career.BuyRockets(item.Rocket!, 1);
@@ -62,10 +57,6 @@ internal static class CareerPortContent
     public static string? BrokerLine(CareerState state) => state.Market.BrokerInPort
         ? Lines.Format("career_market.broker_in_port_parts", state.Tunes.BrokerSellRate)
         : null;
-
-    /// <summary>The sale page's line under its heading: what the port pays, and the broker's rate while one is in port.</summary>
-    public static string SalePays(CareerState state) =>
-        Lines.Format("career_market.port_pays", state.Tunes.SellRate, BrokerLine(state) is { } broker ? " " + broker : string.Empty);
 
     /// <summary>The logbook Aircraft tab's table, BUY's or <paramref name="sell"/>'s. BUY is the shelf's new airframes, then its used
     /// offers, each the plane it sells as. SELL is the found planes marked PRIZE, then the gang's planes. Each line keeps its

@@ -34,19 +34,8 @@ public static class CoopDoorText
     // The longest line a host is told why it has no code in, so a long fault fits the band.
     private const int InternetLineLimit = 76;
 
-    /// <summary>The waiting board's heading.</summary>
-    public static string WaitingHeading => Lines.Text("net.waiting_heading");
-
     /// <summary>The waiting board's one row, which closes the link.</summary>
     public static string LeaveRow => Lines.Text("net.leave_row");
-
-    /// <summary>The Network board's last row once a campaign host has answered, in place of the
-    /// Dogfight's way on to the map.</summary>
-    public static string WaitRow => Lines.Text("net.wait_row");
-
-    /// <summary>The press that opens and closes the door on a campaign board, as its footers name
-    /// it.</summary>
-    public static string TogglePress => Lines.Text("net.toggle_press");
 
     /// <summary>A guest's word when its host closed the session and said so.</summary>
     public static string HostClosed => Lines.Text("net.host_closed");
@@ -67,10 +56,6 @@ public static class CoopDoorText
 
     /// <summary>A guest's word while a host that asks a password has not admitted it yet.</summary>
     public static string AwaitingAdmission => Lines.Text("net.awaiting_admission");
-
-    /// <summary>Why a co-op host's FLY MISSION does not leave yet: a seated guest is not Ready. The
-    /// Original host greys the button instead, so these words are remake-only.</summary>
-    public static string GuestsNotReady => Lines.Text("net.guests_not_ready");
 
     /// <summary>The games list's Status for a game that asks a password, the original's langui
     /// 10141.</summary>

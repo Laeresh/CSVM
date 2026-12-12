@@ -69,7 +69,6 @@
   "a_shipyard": "{0}, {1}: a shipyard",
   "no_shipyard": "{0}, {1}: no shipyard",
   "broker_in_port_parts": "Broker in port: parts sell at {0:P0}.",
-  "port_pays": "Port pays {0:P0}{1}",
   "prize": "PRIZE",
   "airframe_used": "{0} airframe, used",
   "sell_to_keep": "Sell {0} to keep {1}",

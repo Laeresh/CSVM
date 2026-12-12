@@ -160,5 +160,6 @@
   "zeppelin": "ZEPPELIN",
   "ledger": "LEDGER",
   "timeline": "TIMELINE",
-  "hours": "{0} h"
+  "hours": "{0} h",
+  "that_names_save_does": "That name's save does not open"
 }

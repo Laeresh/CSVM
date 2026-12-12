@@ -1,0 +1,295 @@
+# Shared biome features: one catalogue and shared placement inputs for every generated biome (#539)
+
+**ACTIVE PLAN** (written 2026-12-12). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+This plan makes the generated biomes' features shared building blocks that any biome's profile can
+turn on. It is a restructure with no visible result: every world a shipped biome lays stays the
+same. #539 was read open on 2026-12-12 and the ties it describes were checked against the code the
+same day. The original maps are out of scope (#614), as are the Plains' new farm look (#613), rivers
+and creeks on land without ridges (#452) and plane and weapon effects (#495).
+
+## Milestone goal
+
+- One catalogue holds the generated models, their effects and the kits built from them, with no biome in its names.
+- A biome's profile names the kits each feature is built from, with a share for each.
+- A placer finds its ground through shared inputs, so it runs on any land that has what it needs.
+- Every placer records the ground it takes in one place and keeps off what the others took.
+- Tests lay mixed biomes, such as the Plains with valley-style farms and the desert with a coal town.
+
+**No shipped world changes.** A step that cannot keep the worlds identical stops and goes back to the
+user. Visible uses of the shared features are issues of their own.
+
+## Decisions (2026-12-12)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | What the plan delivers | **An invisible restructure first.** Visible changes are later issues |
+| 2 | Techniques that exist twice (farms, fields, dirt roads) | **Shared inputs and outputs.** Both layouts stay as styles a profile picks; they share their ground sources, kits, field kinds and one record of what they place |
+| 3 | Proof that a feature can move | **Test-only mixed profiles**, plus one montage per mix for the user's information. Nothing of them ships |
+| 4 | Where camps, hideouts and farms find ground without valley lines | **The pads' search-and-level step, plus lines.** Camps and hideouts search for ground of their own with any footprint and never take a mission's pad. Farms follow named lines that exist: valley floors, rivers, rails, section lines. Appalachia keeps its valley search |
+| 5 | How a profile chooses models | **Named kits**, each a set of models with its layout, and a share for each kit. No swapping of single models |
+| 6 | Original maps and other game modes | **A separate issue** (#614). This plan only moves the effects into the shared catalogue |
+| 7 | Which features must be portable | **All except rivers and creeks**, which wait for #452 |
+| 8 | Landing | **Each step lands on local main** through `Land.ps1` once its hashes match |
+| 9 | Stage order and random streams | **Unchanged** |
+| 10 | What identical means | **Shapes, positions and pictures.** File, texture and material names may change |
+| 11 | A profile asking for what its world cannot hold | **Refused with a clear error** where the profile alone shows it, such as coal towns with no rail |
+| 12 | The hash check | **Runs during the plan only**, outside the permanent battery |
+| 13 | Splitting up `GeneratedWorld.cs` | **Not a goal** |
+
+## What the code holds
+
+No code path asks for a biome by name; every profile carries every feature group, at 0 where unused.
+Four ties remain:
+
+| Tie | Where |
+|---|---|
+| Two model sets split by an `Appalachia` flag, an `ap_` texture prefix and a folder each; the effects' sprites in `appalachia_models/effects` | `GeneratedModels.cs:45`, `:253`, `:256`, `:306`; `GeneratedEffects.cs:195` |
+| Model names, layouts and footprints in the placers | `GeneratedModels.Complexes`; `GeneratedSettlements.cs:30`; `GeneratedCoalTowns.cs:45`; `GeneratedFarms.cs:40`; `GeneratedCamps.cs:69` |
+| Farms and camps run only where `ValleyLines` is filled, which only the parallel ridges do | `GeneratedWorld.cs:2906`, `:2935`, `:2942` |
+| Placers check the other placers they know by name | `GeneratedFarms.cs:807`; `GeneratedCamps.cs:166`, `:249`, `:315`, `:444` |
+
+Two pictures or species are named in code: the forest's litter (`GeneratedForest.cs:365`) and the tree
+belts' `PLAINS` species (`GeneratedTrees.cs:31`).
+
+The grid lays its features in this order, after the landforms and pads: survey fields, settlements, rail
+viaducts and tunnels, coal towns, camps, farms, then the roads that link them.
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, Baseline
+
+1. ☑ A1 World hashes of all four biomes, with everything a placer lays
+
+### Wave B, Catalogue and kits
+
+2. ☐ B2 One model and effect catalogue with no biome in its names
+3. ☐ B3 Kits: models with their layout, named by the profile
+
+### Wave C, Shared placement
+
+4. ☐ C4 One record of taken ground
+5. ☐ C5 Fields, crops, yards, fences and roads from shared inputs
+
+### Wave D, Ground sources
+
+6. ☐ D6 Named lines for farms to follow
+7. ☐ D7 A shared search that finds and levels ground for any footprint
+
+### Wave E, The remaining features
+
+8. ☐ E8 Towns, coal towns and tree belts in any biome that can hold them
+9. ☐ E9 The closed forest cover in any biome
+
+### Wave F, Proof
+
+10. ☐ F10 Mixed biomes in tests, a montage each, and the guide
+
+## Dependency and parallelism notes
+
+Items run in listed order, one at a time: nearly all edit `GeneratedWorld.cs` or `BiomeProfile.cs`. A1
+blocks everything. B3 needs B2. C5, D6, D7, E8 and E9 need C4's record. F10 needs all of them.
+
+Each item lands before the next starts. When another branch changes a shipped world on main, take a new
+baseline from main before the next item's check.
+
+---
+
+# Wave A, Baseline
+
+## A1 ☑ World hashes of all four biomes, with everything a placer lays
+
+**Goal.** One command hashes every shipped biome's worlds and compares them with a saved baseline.
+
+**Landed.** `pwsh -File .scratch\shared-features\hash\HashWorlds.ps1` in the plan's worktree hashes the desert (landlocked and coastal), the islands, the Plains and Appalachia on seeds 1 to 40 and compares them with `baseline.txt` beside it, made from `dc1a1bf32`. It prints each line that differs and exits 1 on a difference, 2 when the run failed. `-Tree <checkout>` hashes another checkout, `-Fast` takes seeds 1 to 6, `-Worlds plains,appalachia` takes some worlds, and `-Save` writes a new baseline. The full set takes 5 to 6 minutes, over half of it Appalachia; `-Fast` takes about 90 seconds. Copies of the script, its test, the rename map and the baseline are in `Z:\CSVM\.scratchKeep\shared-features-hash\`. The test is copied into `CSVM.Tests/` for each run and removed after it.
+
+Each world has one line a part. The parts are the mesh, the placed models as the world draws them, materials, heights, grounds, landforms, pads, objects, rivers, the rail with its viaducts and tunnels, survey fields and tracks, yards, settlements, coal towns with footprints and heaps, camps with plots, keeps and strips, farms with fields, hedges and yards, roads, sites, stones, plants, tree belts, fences, the forest's cuts, mask and every tree, the track and water meshes, and the grounds the map lays. The solved parts are hashed again under a strike's pins. Lines that belong to no seed cover every picture, every model file's geometry and its materials, each model's spec and effects, each kit's layout, the supply dumps, the tree belts' species and every profile value. A new profile value is listed but is not a difference.
+
+`renames.txt` beside the script maps old names to new ones (`texture|model|effect|folder <old> <new>`), and every name is hashed as its old one. Each rename in a later item adds its line there. When an item changes an API the test reads, adapt the read in `WorldHashScratchTests.cs.txt` and leave what it writes, so the baseline stands.
+
+**⚠ What it cannot see.** These need the engine: a derelict's built wreck with its `_derelict` paint, which is looked up by file name; the drawn forest cells and the forest floor's picture name, fixed in `GeneratedForest.cs`; the map's tile pictures, object marks and river lines; shaders, colliders, the border copies of the map edge and the models' animation definitions; and picture names fixed in the code that creates the track, water and fence materials. B2 and E9 change some of these, so their shots have to show them.
+
+**Verified.** The orchestrator ran the command again on seeds 1 to 6 (5942 lines): no line differs. No code changed, so no battery ran.
+
+**Original approach (kept for reference).**
+
+**Evidence (confidence: traced).** The test the Appalachia plan used is kept at `Z:\CSVM\.scratchKeep\appalachia-brief\g20\hashes\G20OtherBiomeHashTests.cs.txt`. It covers the desert (landlocked and coastal), the islands and the Plains on seeds 1 to 40: mesh, grid with its placed objects, stones, sites, a strike's pinned world and plants. It leaves out Appalachia, the farms' plots and lanes, camps, coal towns, tree belts, fences and the forest cover.
+
+**Approach.** Restore it as a temporary test in the plan's worktree. Add Appalachia and the missing outputs. Pass file, texture and material names through a rename map, so a rename shows no difference and a wrong picture still does. Compare picture bytes by content.
+
+**Model recommendation.** <TODO: capability tier, not settled in the grilling>
+
+**Verify.** Two runs on unchanged main match. A one-value change to a profile and a swapped picture each show as a difference. Record the run time.
+
+**⚠ Traps.** It writes render-side parts (trees, fences, forest) that no world hash covered before. A part that differs between two runs of the same build must be fixed or left out before it can prove anything. The test never lands on main.
+
+---
+
+# Wave B, Catalogue and kits
+
+## B2 ☐ One model and effect catalogue with no biome in its names
+
+**Goal.** Every generated model, effect and shared ground picture is found in one place, whichever biome uses it.
+
+**Evidence (confidence: traced).** See the first tie above. The Appalachia set's textures are JPEG with a normal map each; the Plains set's are PNG with none (`GeneratedModels.cs:418-426`). Both sets' tests and the Blender scripts name the folders.
+
+**Approach.** Merge `plains_models/` and `appalachia_models/` into one folder, the generator scripts with them. Replace the `Appalachia` flag with what it really selects: the texture format and the gun site. Drop `ap_` and `apfx_` from names. Rename a ground picture only where more than one biome draws it. Model names stay. Update `TestData`, the model tests, the generator scripts, `docs/tooling.md` and `docs/architecture/Mech3.md`.
+
+**Model recommendation.** <TODO: capability tier, not settled in the grilling>
+
+**Verify.** A1's hashes match through the rename map. `--debug-models=` shots of every model before and after are identical.
+
+**⚠ Traps.** Material names sit inside the `.glb.bin` files, so a texture rename must rewrite them; rebuilding in Blender may change bytes that should not move. `ap_` is also a prefix in the original game's data (`ap_ground_effect`, `ap_radiotwr`), so never rename by search and replace. `Landmark` specs carry the flag too. A derelict's wreck finds its `_derelict` paint by asking for the file in `GeneratedModels.Folder`, and a wrong folder or name falls back to the plain paint without an error. A1's hashes do not see that, so the shots must include the four derelicts' wrecks. A farm's yard edge picture is named in code as the profile's `yard_texture` plus `_edge` (`GeneratedWorld.cs:331`, `:1031`), and a ground's normal map and levels are its name plus `_normal`, `_1` and `_2` (`:222-224`), so a ground picture's whole family is renamed together.
+
+## B3 ☐ Kits: models with their layout, named by the profile
+
+**Goal.** A profile says which farmsteads, towns, camps and bases a biome gets, and how often each.
+
+**Evidence (confidence: traced).** `GeneratedModels.Complexes` already holds four such layouts (mine, farmstead, lumber camp, hideout). The Plains' farmstead layouts, its base and its towns are tables in `GeneratedSettlements`, and the coal town's rows and buildings are in `GeneratedCoalTowns.LayTown`. Footprints are typed by hand in four tables.
+
+**Approach.** Put footprints on the catalogue's models, one per model. Move each layout into a kit in the catalogue. Each feature group in the profile names its kits and shares, and the four profiles name what they lay today. A test checks that every named kit exists and that its models do.
+
+**Model recommendation.** <TODO: capability tier, not settled in the grilling>
+
+**Verify.** A1's hashes match.
+
+**⚠ Traps.** The four footprint tables use different forms (half sizes, boxes, radii) and may disagree for one model; the values in use must survive. Choosing a kit must draw no random number where a profile names only one, or every later draw moves. The kit layout of `farmstead` is repeated in `farms.py`.
+
+---
+
+# Wave C, Shared placement
+
+## C4 ☐ One record of taken ground
+
+**Goal.** Every placer keeps off what any other placer took, without knowing which one it was.
+
+**Evidence (confidence: traced).** See the fourth tie above. Settlements mark whole quads (`YardAt`), coal towns answer `Distance`, camps hand plots to the farms.
+
+**Approach.** A record on the grid takes each feature's ground as plots with the clearance others must keep. Placers ask it in place of their checks by name. Each existing pair keeps its clearance and its distance rule.
+
+**Model recommendation.** <TODO: capability tier, not settled in the grilling>
+
+**Verify.** A1's hashes match. A unit test lays two features that never met before and finds no overlap.
+
+**⚠ Traps.** Clearances differ by pair and by purpose (`TownKeep`, `KeepMargin`, `StreetKeep`, `HideoutKeep`), so one distance per feature changes worlds. Some ground may be crossed but not built on, such as a camp's track. Heights are levelled while placing, and a rejected hideout restores them.
+
+## C5 ☐ Fields, crops, yards, fences and roads from shared inputs
+
+**Goal.** Either field layout grows any crop, and either can have the other's yards, fences and tracks.
+
+**Evidence (confidence: traced).** Field grounds are already shared: Appalachia draws the Plains' wheat, fallow and stubble, and `field_corn` and `field_hay` belong to no biome. `GeneratedRoads` knows no biome. The survey grid's fields are whole 64 m quads (`LayFields`); the farms' are cut plots (`GeneratedFarms.Plot`). Profile validation ties groups together (`BiomeProfile.cs:198-211`).
+
+**Approach.** Both layouts read their crop shares from one place and write what they laid in one form, so the mesh, map, cover, fences and trees ask one question. Keep both layouts and both ways of drawing them. A camp no longer needs farms in its profile.
+
+**Model recommendation.** <TODO: capability tier, not settled in the grilling>
+
+**Verify.** A1's hashes match.
+
+**⚠ Traps.** A technique on whole quads does not fit cut plots without being extended; copying it makes a second one beside the first. `BiomeProfile.cs:208` refuses camps without farms because camps draw in the farms' lane ground.
+
+---
+
+# Wave D, Ground sources
+
+## D6 ☐ Named lines for farms to follow
+
+**Goal.** Valley-style farms can be laid along any line a world already has.
+
+**Evidence (confidence: direction-sound).** `GeneratedFarms.Lay` walks `ValleyLines` and reads only each valley's floor points (`GeneratedFarms.cs:87-94`), so any line of points can stand in. Rivers, creeks and rails are in `GeneratedLines`, section lines in `SurveyX` and `SurveyZ`. How farms look along a rail or a section line has not been tried.
+
+**Approach.** One list of lines by kind. The profile's farm group names the kinds it follows, and Appalachia names valley floors alone.
+
+**Model recommendation.** <TODO: capability tier, not settled in the grilling>
+
+**Verify.** A1's hashes match. A unit test lays farms along a rail and along a section line.
+
+**⚠ Traps.** The farm rules measure height over the valley floor (`floor_above`), which means something else beside a raised rail. A floor runs downhill at even steps; another line may not. The survey grid's fields already cover the ground at section lines.
+
+## D7 ☐ A shared search that finds and levels ground for any footprint
+
+**Goal.** Camps and hideouts find their own site in a biome with no valleys or forest.
+
+**Evidence (confidence: direction-sound).** `FieldPads`, `PadLevel` and `Level` (`GeneratedWorld.cs:4392-4480`) search in a seeded order for even, dry ground and level it inside a round rim. A hideout needs a 480 m strip with 150 m overrun, open approaches and buildings beside it. A lumber camp stands at a forest cut-over (`GeneratedCamps.cs:106`).
+
+**Approach.** Lift the search out of `FieldPads` so it takes a footprint. The profile says whether camps and hideouts use today's search or the shared one. Appalachia keeps today's. Sites go into C4's record.
+
+**Model recommendation.** <TODO: capability tier, not settled in the grilling>
+
+**Verify.** A1's hashes match, pads included. A unit test finds hideout sites on the Plains and the desert over seeds 1 to 20 and reports how many worlds get one.
+
+**⚠ Traps.** Never place on an existing pad: a world has 1 to 6 and strikes and ground defences use them. Pads are laid before the fields and the rail's sites, and a later search must not move them. Levelling a long strip across a slope needs a grade, not one height.
+
+---
+
+# Wave E, The remaining features
+
+## E8 ☐ Towns, coal towns and tree belts in any biome that can hold them
+
+**Goal.** A profile with a rail can lay coal towns, and one with fields can lay Plains-style towns and tree belts.
+
+**Evidence (confidence: direction-sound).** Coal towns need only the rail's sidings (`GeneratedCoalTowns.Lay`), and the Plains and the desert lay a rail with sidings on some worlds. Settlements run only on a survey grid, and tree belts use its lines. The belts' species are fixed in code.
+
+**Approach.** Move the species into the profile. Remove what else ties these to their biome, with B3's kits and C4's record in place. Refuse a profile with coal towns and no rail.
+
+**Model recommendation.** <TODO: capability tier, not settled in the grilling>
+
+**Verify.** A1's hashes match, tree belts included.
+
+**⚠ Traps.** Coal towns look up the slope for their works and house rows; on a flat plain that direction is arbitrary. #601 plans to change the house rows, which moves Appalachia's worlds on purpose: land it before this item or after the plan, never between a baseline and its check.
+
+## E9 ☐ The closed forest cover in any biome
+
+**Goal.** A profile that names a tree set gets a closed forest with its own forest floor.
+
+**Evidence (confidence: direction-sound).** The profile's `forest` group already names the model folder. The litter picture is fixed in code, and the heading falls back to 0 without ridges (`ForestCover.cs:91`, `:113`).
+
+**Approach.** Take the litter picture from the profile. Find and remove any other dependence on ridges or valley floors, such as the height over the valley floor that opens the forest.
+
+**Model recommendation.** <TODO: capability tier, not settled in the grilling>
+
+**Verify.** A1's hashes match, forest cover included. Appalachia shots at the forest tour's poses are identical before and after.
+
+**⚠ Traps.** The forest is render-side, so a world hash alone never showed a change in it. Its frame cost was accepted for Appalachia on the Steam Deck, not for any other biome.
+
+---
+
+# Wave F, Proof
+
+## F10 ☐ Mixed biomes in tests, a montage each, and the guide
+
+**Goal.** Each shared feature is shown working in a biome that never had it.
+
+**Evidence (confidence: lead-only).** Agreed in the grilling; no mix has been laid yet.
+
+**Approach.** Tests build a profile from a shipped one with other groups switched on. The mixes: the Plains with valley-style farms, the stone farm kit, corn and a forest; the desert with a coal town, a hideout and a lumber camp; the islands with farms and a hideout. They check that the features are laid, stand on valid ground and do not overlap. Make one montage per mix. Rewrite `docs/generated-biomes.md` around the shared features, close #539 and unblock #613.
+
+**Model recommendation.** <TODO: capability tier, not settled in the grilling>
+
+**Verify.** The mixed tests pass and can fail: a removed clearance breaks one. The complete battery passes.
+
+**⚠ Traps.** The montages inform and gate nothing. Passing tests show correct placement, not a good look. Keep each test near 5 s and share one solved world per class; sweeps over many seeds go to the release tier. No mixed profile goes into `generated_tiles/`, where `BiomeProfile.Known` would offer it as a biome.

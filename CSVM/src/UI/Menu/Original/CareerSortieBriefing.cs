@@ -53,6 +53,9 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     private const float PinFrame = 38f;
     private const float PinHead = 22f;
 
+    // Half a plane icon, the room one held at the window's edge keeps.
+    private const float PlaneHalf = 16f;
+
     private static readonly BoardTint PinInk = new(255, 255, 255);
     private static readonly BoardTint Graphite = new(58, 52, 46);
 
@@ -84,9 +87,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(mission);
-        _ = window.TryProject(mission.PlayerStart.X, mission.PlayerStart.Z, out var at);
-        float inset = MarkRadius + 1f;
-        return (Math.Clamp(at.X, window.ScreenX0 + inset, window.ScreenX1 - inset), Math.Clamp(at.Y, window.ScreenY0 + inset, window.ScreenY1 - inset));
+        return Held(window, mission.PlayerStart.X, mission.PlayerStart.Z, MarkRadius + 1f);
     }
 
     /// <summary>The pencilled start mark and its line to the first pinned objective. Then numbered pins on each objective's
@@ -123,14 +124,17 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             }
         }
 
+        // An exhibition's danger zones are one objective flown in any order, so their pins carry no number and no line leads to one.
+        bool anyOrder = mission.Job == JobType.Exhibition;
+
         // The first pin, then the line to it, which the other pins keep clear of so it never runs under one.
         (float X, float Y)? first = null;
         var spots = new List<(int Objective, float X, float Y)>();
         for (int n = 0; n < objectives.Count; n++)
         {
-            var spot = Place(layers, (pins, motion, n), placed, "pin_objective", objectives[n].At, Number(objectives[n].Index), objectives[n].Count);
+            var spot = Place(layers, (pins, motion, n), placed, "pin_objective", objectives[n].At, anyOrder ? null : Number(objectives[n].Index), objectives[n].Count);
             spots.Add((objectives[n].Index, spot.X, spot.Y));
-            if (n == 0)
+            if (n == 0 && !anyOrder)
             {
                 first = spot;
                 float dx = spot.X - start.X, dy = spot.Y - start.Y, length = MathF.Sqrt((dx * dx) + (dy * dy));
@@ -263,8 +267,11 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             CareerChartPage.Sheets.Compose(layers, state.Voyage.Moored, null);
         }
 
+        EscapeMap? chart = null;
         var sheet = ComposeSheet(draft.Window(MapWindow.Width / MapWindow.Height), draft.ChartName, 1f, (window, on) =>
         {
+            // A story's window is measured in board pixels, so no world point stands in it.
+            chart = draft.Story == null ? window : null;
             if (draft.Story is { } story)
             {
                 ComposeStory(window, on, story);
@@ -282,6 +289,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             backdrop: layers.Backdrop, fills: layers.Fills, overlays: layers.Overlays)
         {
             AuthoredWidth = layers.AuthoredWidth,
+            ChartAt = chart is { } shown ? (x, z) => Held(shown, x, z, PlaneHalf) : null,
         };
     }
 
@@ -500,6 +508,13 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         }
 
         return clumps.ConvertAll(c => c.Members);
+    }
+
+    // A world point in the window, one past it held `inset` inside its edge.
+    private static (float X, float Y) Held(EscapeMap window, float x, float z, float inset)
+    {
+        _ = window.TryProject(x, z, out var at);
+        return (Math.Clamp(at.X, window.ScreenX0 + inset, window.ScreenX1 - inset), Math.Clamp(at.Y, window.ScreenY0 + inset, window.ScreenY1 - inset));
     }
 
     // The mean world position of some sites, an objective's pin.

@@ -27,6 +27,16 @@ internal static class CareerCrewContent
     /// <summary>Skill <paramref name="s"/>'s word (an index into <see cref="Skills"/>), as the raise rows write it.</summary>
     public static string SkillWord(int s) => SkillWords[s];
 
+    /// <summary>Skill <paramref name="s"/>'s tag: its full name, then what a higher rating does.</summary>
+    public static string[] SkillTip(int s)
+    {
+        var (_, name, tip) = PilotStats.Single(p => p.Skill == Skills[s]);
+        return new[] { name, tip };
+    }
+
+    /// <summary>The tag of a line that writes all six skills: each one's word and what a higher rating does.</summary>
+    public static string[] SkillsTip() => Skills.Select((_, s) => SkillWords[s] + ": " + SkillTip(s)[1]).Prepend(Lines.Text("career_crew.skills_line")).ToArray();
+
     /// <summary>Whether a raise row is live: a stat point to spend, below the top rating.</summary>
     public static bool CanRaise(CareerState state, CrewMember member, PilotSkill skill) =>
         member.StatPoints > 0 && member[skill] < CrewMember.MaxSkill;

@@ -128,7 +128,7 @@ public sealed class CareerFeature : IMenuFeature
         string key = CustomPlaneStore.FileKey(trimmed);
         return Careers.Any(c => string.Equals(CustomPlaneStore.FileKey(c), key, StringComparison.OrdinalIgnoreCase))
             ? Lines.Text("career.a_gang_of_that")
-            : null;
+            : _store().HasFile(trimmed) ? Lines.Text("career.that_names_save_does") : null;
     }
 
     /// <summary>Starts and saves a new career named <paramref name="name"/> on <paramref name="options"/>, the defaults

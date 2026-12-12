@@ -28,9 +28,6 @@ public sealed partial class ScoresOverlay : Control
     private const float RefCellWidth = 24f;
     private const int RefFontSize = 36;
     private const int FaceWeight = 600;
-    private const float RefPad = 20f;
-    private const float RefColumnGap = 26f;
-    private const float RefRowGap = 6f;
 
     // hudNetPlay's ink is 255, 250, 66. The handler's table holds the flag colours of teams 1 and 2,
     // read as the GDI colour words the console's scorecolors packs.

@@ -843,7 +843,7 @@ internal sealed class NetWorldLink
                 }
 
                 break;
-            case NetWorldEvent.CareerEnded or NetWorldEvent.CareerRelaunch or NetWorldEvent.CareerMarks or NetWorldEvent.CareerFilm:
+            case NetWorldEvent.CareerEnded or NetWorldEvent.CareerRelaunch or NetWorldEvent.CareerMarks or NetWorldEvent.CareerZones or NetWorldEvent.CareerFilm:
                 TakeCareerWord(e);
                 break;
         }

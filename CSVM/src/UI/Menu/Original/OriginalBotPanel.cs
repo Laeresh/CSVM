@@ -42,7 +42,6 @@ internal sealed class OriginalBotPanel
 
     // The Bots block: its title and hint, the plaques with the count box, then the rows.
     private const float BlockY = 280f;
-    private const float HintY = 300f;
     private const float ControlsY = 318f;
     private const float PlaqueGap = 6f;
     private const float CountWidth = 30f;

@@ -90,11 +90,6 @@ public sealed class OriginalPresentation : IMenuPresentation
     /// door, on its first category tab.</summary>
     public const string KeysAid = "keys";
 
-    /// <summary>The KEYS aid's argument that stands the page on its last category, the one whose
-    /// rows outrun the list's window. Any other category name works the same way, spaces and case
-    /// ignored, so every tab has a shot of its own.</summary>
-    public const string KeysOtherAid = "other";
-
     /// <summary>The suffix after a KEYS aid's category, <c>keys:movement:sticks</c>. It poses long
     /// and shared captions on the first rows (<see cref="OriginalKeysPage.PoseStickCaptions"/>),
     /// so the cells' marquee is shot with no stick connected.</summary>

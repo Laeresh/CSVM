@@ -538,10 +538,6 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         _controls = controls;
         _net = net;
         _netOptions = netOptions;
-        if (net != null)
-        {
-            net.HostFlow.Options = netOptions;
-        }
 
         _profiles = profiles;
         Data = data ?? Spec.GameData.Empty;
@@ -632,11 +628,6 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
     /// <summary>The row under the pointer, or -1.</summary>
     public int Hover => _hover;
-
-    /// <summary>Whether the pointer wears the active bitmap. Set on an enter or a leave and on
-    /// nothing else, so it can disagree with <see cref="Hover"/> on a screen the pointer did not
-    /// move onto.</summary>
-    public bool PointerLive => _pointerLive;
 
     /// <summary>The key of the row a press is holding, or "". It fires when the button comes up
     /// still on it and never otherwise.</summary>
@@ -740,10 +731,6 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
     /// <summary>The list whose thumb the pointer is dragging, or null.</summary>
     public string? Dragging => _drag?.Key;
-
-    /// <summary>The slider row the pointer is dragging, or null. Kept apart from
-    /// <see cref="Dragging"/> so a drag can never change which of the two it belongs to.</summary>
-    public string? DraggingSlider => _slider.Held;
 
     /// <summary>The pointer's last authored position, or null when the seat has none.</summary>
     public (float X, float Y)? Pointer => _pointer;

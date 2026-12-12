@@ -15,7 +15,7 @@
   "situation_ground_defence": "Ground defence, threat {0} of 5: raiders are coming for the client's site. Lose more than half its buildings and the fee is lost.",
   "situation_recon": "Recon, threat {0} of 5: {1} checkpoints, each passed within {2:0} m and under {3:0} m over its ground.",
   "situation_smuggling_run": "Smuggling run, threat {0} of 5: {1} checkpoints to the drop inside {2}, under {3:0} m over the ground the whole way.",
-  "situation_exhibition": "Exhibition, threat {0} of 5: fly the danger zones in order for the studio's cameras.",
+  "situation_exhibition": "Exhibition, threat {0} of 5: fly the danger zones in any order for the studio's cameras.",
   "situation_rescue": "Rescue, threat {0} of 5: a pilot is down at waypoint 1. A pickup lands there once you arrive, waits {1:0} seconds and leaves. Lose it and the rescue is lost.",
   "situation_train_defence": "Train defence, threat {0} of 5: raiders are after the client's train on its run{1}. Lose the locomotive and the fee is lost.",
   "situation_train_attack": "Train attack, threat {0} of 5: stop the enemy train on its run{1}. Kill its locomotive before it gets through; two gun cars guard it.",
@@ -317,5 +317,6 @@
   "debrief": "DEBRIEF",
   "fire_rate": "FIRE",
   "no_charge": "free",
-  "pilot_free": "free"
+  "pilot_free": "free",
+  "fly_every_danger_zone": "fly through every danger zone, in any order"
 }

@@ -37,7 +37,11 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     /// by its owner times eight plus the trait's bit: a recruit's slot, or <see cref="FileOwner"/> for the open file.</summary>
     public const string TraitRowPrefix = "LW_TRAIT_";
 
-    /// <summary>The trait cells' owner for the open file, a member's or a captive's.</summary>
+    /// <summary>A pilot's skill cell, which wears the skill's tag while focused and does nothing pressed. It is indexed as
+    /// the traits are: the open file has a cell a skill, a recruit one over the whole skill line.</summary>
+    public const string SkillRowPrefix = "LW_SKILL_";
+
+    /// <summary>The trait and skill cells' owner for the open file, a member's or a captive's.</summary>
     internal const int FileOwner = ShownRecruits;
 
     /// <summary>The file's stat rows: the four pilot skills fill four, and two stay ruled and empty for more.</summary>
@@ -190,7 +194,9 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
                     controls[(3 * held) + k].Why == null, 0, null));
             }
 
-            rows.AddRange(TraitRows(CaptiveRecruit(state, held).Traits, FileOwner, InX, FileTop, InWidth));
+            var recruit = CaptiveRecruit(state, held);
+            rows.AddRange(FileSkillRows(recruit));
+            rows.AddRange(TraitRows(recruit.Traits, FileOwner, InX, FileTop, InWidth));
             return;
         }
 
@@ -202,6 +208,10 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
                 rows.Add(new OriginalRow(CareerCrewPage.HireRowPrefix + i.ToString(CultureInfo.InvariantCulture), Utils.Lines.Text("career_crew.hire"), OriginalRowKind.TextButton,
                     right + TextWidth - HireWidth, BodyTop + (i * RecruitPitch) - 1f, HireWidth, HireHeight, HireRefusal(state, recruits[i]) == null, 0, null));
                 rows.AddRange(TraitRows(recruits[i].Traits, i, right, BodyTop + (i * RecruitPitch) + RecruitLinesDrop, TextWidth));
+                if (recruits[i].IsPilot)
+                {
+                    rows.Add(SkillRow(i, 0, Utils.Lines.Text("career_crew.skills_line"), right, BodyTop + (i * RecruitPitch) + RecruitLinesDrop + RecruitLinePitch, TextWidth, RecruitLinePitch));
+                }
             }
 
             return;
@@ -224,6 +234,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
                 OriginalRowKind.TextButton, InX + InWidth - RaiseWidth, StatTop + (s * StatPitch), RaiseWidth, StatPitch - 4f, CanRaise(state, member, Skills[s]), 0, null));
         }
 
+        rows.AddRange(FileSkillRows(member));
         rows.AddRange(TraitRows(member.Traits, FileOwner, InX, FileTop, InWidth));
     }
 
@@ -242,7 +253,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     public override void Activate(OriginalRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
-        if (OriginalWidgets.Indexed(row.Key, TraitRowPrefix) is not null)
+        if (OnlyTags(row))
         {
             return;
         }
@@ -432,8 +443,8 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
             layers.AddPage(tag, 0f);
         }
 
-        // A focused trait's tag says what it does. Every trait stands on the right page, so it hangs on the left beside it.
-        if (focus >= 0 && focus < rows.Count && !Chrome.Host.DialogOpen && TraitTipOf(state, rows[focus]) is { } tip)
+        // A focused trait's or skill's tag says what it does. Every one stands on the right page, so it hangs on the left beside it.
+        if (focus >= 0 && focus < rows.Count && !Chrome.Host.DialogOpen && (TraitTipOf(state, rows[focus]) ?? SkillTipOf(rows[focus])) is { } tip)
         {
             var row = rows[focus];
             float height = TagHeightFor(tip), y = Math.Clamp(row.Y + (row.Height / 2f) - (height / 2f), BodyTop, PageFoot - height);
@@ -461,8 +472,8 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
             return;
         }
 
-        // A trait's word is the page's or the card's writing; its focus shows as its tag.
-        if (!OnSheet(row) && row.Key != SheetKey && OriginalWidgets.Indexed(row.Key, TraitRowPrefix) is null)
+        // A trait's or skill's word is the page's or the card's writing; its focus shows as its tag.
+        if (!OnSheet(row) && row.Key != SheetKey && !OnlyTags(row))
         {
             Chrome.ComposePlaque(row, focused, layers);
         }
@@ -517,6 +528,22 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         return held.Select((t, k) => new OriginalRow(TraitRowPrefix + ((owner * 8) + BitOperations.Log2((uint)t)).ToString(CultureInfo.InvariantCulture),
             CareerWords.Words(t), OriginalRowKind.ListRow, x + width - ((held.Length - k) * cell), y + 1f, cell, FilePitch - 2f, true, 0, null));
     }
+
+    private static OriginalRow SkillRow(int owner, int skill, string label, float x, float y, float width, float height) =>
+        new(SkillRowPrefix + ((owner * 8) + skill).ToString(CultureInfo.InvariantCulture), label, OriginalRowKind.ListRow, x, y, width, height, true, 0, null);
+
+    // The open file's skill cells, each over its word and pips and clear of its RAISE; none for anyone but a pilot.
+    private static IEnumerable<OriginalRow> FileSkillRows(CrewMember member) => member.IsPilot
+        ? Skills.Select((_, s) => SkillRow(FileOwner, s, SkillWord(s), InX, StatTop + (s * StatPitch), InWidth - RaiseWidth - 4f, StatPitch - 4f))
+        : Enumerable.Empty<OriginalRow>();
+
+    // The tag of the skill cell a row is, or null for any other row.
+    private static string[]? SkillTipOf(OriginalRow row) => OriginalWidgets.Indexed(row.Key, SkillRowPrefix) is not { } at ? null
+        : at / 8 == FileOwner ? SkillTip(at % 8) : SkillsTip();
+
+    // Whether a row is a trait or skill cell, which only wears a tag.
+    private static bool OnlyTags(OriginalRow row) =>
+        OriginalWidgets.Indexed(row.Key, TraitRowPrefix) is not null || OriginalWidgets.Indexed(row.Key, SkillRowPrefix) is not null;
 
     // Each trait cell's word on its line, in the ink: the cells are live where the line's other words are not.
     private static void WriteTraits(IReadOnlyList<OriginalRow> rows, BoardLayers layers)

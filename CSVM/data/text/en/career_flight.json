@@ -58,5 +58,7 @@
   "too_fast_to_board": "TOO FAST TO BOARD",
   "the_crane_hooks_you": "THE CRANE HOOKS YOU ON: THE ZEPPELIN IS BOARDED",
   "the_zeppelin_is_boarded": "THE ZEPPELIN IS BOARDED",
-  "the_zeppelin_opens_its": "THE ZEPPELIN OPENS ITS GUN PORTS"
+  "the_zeppelin_opens_its": "THE ZEPPELIN OPENS ITS GUN PORTS",
+  "danger_zone": "Danger Zone",
+  "danger_zones_flown": "{0}: DANGER ZONES FLOWN {1} OF {2}"
 }

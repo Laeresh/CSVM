@@ -22,6 +22,21 @@ internal static class CareerWords
     internal static string NoMechanic => Lines.Text("career.no_mechanic_aboard");
     internal static string QuartersFull => Lines.Text("career.the_crew_quarters_are");
 
+    /// <summary>The AI pilot's nine stats in <see cref="Mech3.AiSkillVector"/>'s order: the career's skill, the name, and what a
+    /// higher rating does. Three stats have no career skill.</summary>
+    internal static (PilotSkill? Skill, string Name, string Tip)[] PilotStats => new (PilotSkill?, string, string)[]
+    {
+        (null, Lines.Text("career_crew.dare_devil"), Lines.Text("career_crew.dare_devil_tip")),
+        (PilotSkill.NaturalTouch, Lines.Text("career_crew.natural_touch"), Lines.Text("career_crew.natural_touch_tip")),
+        (PilotSkill.SixthSense, Lines.Text("career_crew.sixth_sense"), Lines.Text("career_crew.sixth_sense_tip")),
+        (PilotSkill.DeadEye, Lines.Text("career_crew.dead_eye"), Lines.Text("career_crew.dead_eye_tip")),
+        (PilotSkill.QuickDraw, Lines.Text("career_crew.quick_draw"), Lines.Text("career_crew.quick_draw_tip")),
+        (PilotSkill.SteadyHand, Lines.Text("career_crew.steady_hand"), Lines.Text("career_crew.steady_hand_tip")),
+        (null, Lines.Text("career_crew.stun_recovery"), Lines.Text("career_crew.stun_recovery_tip")),
+        (null, Lines.Text("career_crew.talker"), Lines.Text("career_crew.talker_tip")),
+        (PilotSkill.Constitution, Lines.Text("career_crew.constitution"), Lines.Text("career_crew.constitution_tip")),
+    };
+
     // The engine sizes' words.
     private static string[] EngineSizes => new[] { Lines.Text("career.light"), Lines.Text("career.medium"), Lines.Text("career.heavy") };
 
