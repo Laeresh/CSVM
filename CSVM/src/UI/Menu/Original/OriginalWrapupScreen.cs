@@ -6,6 +6,7 @@ using CSVM.Session.InstantAction;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
 using CSVM.UI.Screens;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -121,7 +122,7 @@ public sealed class OriginalWrapupScreen : IOriginalScreenModule
 
         if (_layout.Widget(WrapupSection, ContinueKey) == null)
         {
-            rows.Add(_host.PlaqueRow(ContinueKey, "CONTINUE", 0, true, 0));
+            rows.Add(_host.PlaqueRow(ContinueKey, Lines.Text("shell.door_continue"), 0, true, 0));
             return;
         }
 
@@ -197,7 +198,7 @@ public sealed class OriginalWrapupScreen : IOriginalScreenModule
         ArgumentNullException.ThrowIfNull(layers);
         if (_snapshot is not { } shown || _layout.Widget(WrapupSection, ContinueKey) == null)
         {
-            _host.ComposePlainPage("INSTANT ACTION", rows, focus, layers);
+            _host.ComposePlainPage(Lines.Text("shell.instant_action"), rows, focus, layers);
             return;
         }
 

@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Flight.Modes;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -49,7 +50,7 @@ public sealed record RaceResultsSheet(
         var names = new List<string>(race.ZoneCount);
         for (int zone = 0; zone < race.ZoneCount; zone++)
         {
-            names.Add(zone < zoneNames.Count && zoneNames[zone].Length > 0 ? zoneNames[zone] : $"Zone {zone + 1}");
+            names.Add(zone < zoneNames.Count && zoneNames[zone].Length > 0 ? zoneNames[zone] : Lines.Format("lobby.race_zone", zone + 1));
         }
 
         var splits = new List<RaceSplitRow>(standings.Count);
@@ -108,18 +109,6 @@ public static class OriginalRaceResults
 
     /// <summary>The zone bar's right arrow.</summary>
     public const int ZonesRightRow = 8;
-
-    /// <summary>The words the Restart plaque carries.</summary>
-    public const string RestartLabel = "Restart";
-
-    /// <summary>The words the Photo Mode plaque carries.</summary>
-    public const string PhotoLabel = "Photo Mode";
-
-    /// <summary>The title in the lobby's title box, where the lobby writes its own name.</summary>
-    public const string Title = "STUNT RACE RESULTS";
-
-    /// <summary>The zone key's heading, where the lobby counts its players.</summary>
-    public const string ZoneHeading = "Danger Zones";
 
     /// <summary>The zone key's rows per column, the lobby's eleven visible players.</summary>
     public const int ZoneRows = 11;
@@ -182,6 +171,18 @@ public static class OriginalRaceResults
     private static readonly int[] WithheldSlots = { PhotoRow, ExitRow };
 
     private static readonly BoardTint Black = new(0, 0, 0);
+
+    /// <summary>The words the Restart plaque carries.</summary>
+    public static string RestartLabel => Lines.Text("lobby.race_restart");
+
+    /// <summary>The words the Photo Mode plaque carries.</summary>
+    public static string PhotoLabel => Lines.Text("lobby.race_photo");
+
+    /// <summary>The title in the lobby's title box, where the lobby writes its own name.</summary>
+    public static string Title => Lines.Text("lobby.race_results");
+
+    /// <summary>The zone key's heading, where the lobby counts its players.</summary>
+    public static string ZoneHeading => Lines.Text("instant.danger_zones");
 
     /// <summary>The scores page's scroll bar, <see cref="OriginalRaceTable.ScrollBar"/> at the page.</summary>
     public static OriginalScrollBar ScoresBar => OriginalRaceTable.ScrollBar(PageX, PageY);

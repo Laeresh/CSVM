@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CSVM.Mech3;
+using CSVM.Utils;
 
 namespace CSVM.Session.Career;
 
@@ -110,7 +111,7 @@ public static class CareerPorts
         ports ??= All;
         string? place = ports.FirstOrDefault(p => p.Biome == stage.Biome)?.Place
             ?? (BiomeProfile.Named(stage.Biome) is { } profile ? ports.FirstOrDefault(p => p.Biome == null && p.World == profile.Chapter)?.Name : null);
-        return place == null ? null : place + (stage.Coast ? " coast" : string.Empty);
+        return place == null ? null : stage.Coast ? Lines.Format("career.coast", place) : place;
     }
 
     /// <summary>The ports of <paramref name="json"/> in its order. An unknown key or region, a row without an id,

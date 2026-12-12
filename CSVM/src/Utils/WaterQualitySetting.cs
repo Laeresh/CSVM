@@ -36,11 +36,11 @@ public static class WaterQualitySetting
     /// <summary>Every word, the cheaper first, the order the Options row offers them.</summary>
     public static readonly IReadOnlyList<string> Words = new[] { Flat, Waves };
 
-    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Flat", "Waves" };
-
     /// <summary>The setting's registry entry, beaten by <c>--water-quality=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
+
+    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.flat", "settings.waves");
 
     /// <summary>The word the run resolved, <see cref="Default"/> until <see cref="Resolve"/> runs. The
     /// Options row shows it when nothing is saved, and the session's ocean follows it.</summary>
@@ -94,11 +94,11 @@ public static class WaterQualitySetting
     {
         SavedField = "waterQuality",
         LogName = "water_quality",
-        Labels = WaterQualitySetting.Labels,
+        LabelSource = static () => WaterQualitySetting.Labels,
         EnhancedOnly = true,
         Detail = static enhanced => enhanced
-            ? "Flat draws the original's sea; Waves draws a swell in its place. Flat runs faster. Applies at once."
-            : "Enhanced Graphics only: the original world's sea is always flat.",
+            ? Lines.Text("settings.water_detail")
+            : Lines.Text("settings.water_original"),
         Shown = static _ => Word,
         Fallback = static context =>
         {

@@ -199,7 +199,7 @@ internal sealed class CareerPoseAid
                 state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
                 state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
                 var told = state.Voyage.Board.Offers.Where(o => o.Job != JobType.Duel)
-                    .OrderByDescending(o => CareerContractsContent.Revealed(state, o, _career.Weather).Any(l => l.StartsWith("Bonus: ", StringComparison.Ordinal)))
+                    .OrderByDescending(o => CareerContractsContent.RevealedBonuses(state, o, _career.Weather).Count > 0)
                     .ThenByDescending(o => CareerContractsContent.Story(state, o, _career.Weather)?.Length ?? 0).First();
                 state.Jobs.Accept(told.Id, new Negotiation(1, 1, 0));
                 _router.OpenSortie(CareerSortieDraft.Open(_career, _host.Data));

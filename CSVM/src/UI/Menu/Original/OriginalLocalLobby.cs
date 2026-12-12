@@ -8,6 +8,7 @@ using CSVM.Session.Roster;
 using CSVM.Spec;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.OriginalLobbyScreen;
 
 namespace CSVM.UI.Menu.Original;
@@ -23,12 +24,6 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 public sealed class OriginalLocalLobby : IOriginalScreenModule
 {
-    /// <summary>The hint while a Dogfight is short of its second pilot.</summary>
-    public const string SecondPilotHint = "Dogfight needs a second seat or a bot, from the JOIN BOARD";
-
-    /// <summary>The hint once the screen can launch.</summary>
-    public const string ReadyHint = "LAUNCH! when ready";
-
     private readonly IOriginalScreenHost _host;
     private readonly OriginalLobbyScreen _lobby;
     private readonly PlayerSetupFeature _setup;
@@ -62,6 +57,12 @@ public sealed class OriginalLocalLobby : IOriginalScreenModule
         _stock = stock ?? throw new ArgumentNullException(nameof(stock));
         _walkSeats = walkSeats ?? throw new ArgumentNullException(nameof(walkSeats));
     }
+
+    /// <summary>The hint while a Dogfight is short of its second pilot.</summary>
+    public static string SecondPilotHint => Lines.Text("lobby.second_pilot");
+
+    /// <summary>The hint once the screen can launch.</summary>
+    public static string ReadyHint => Lines.Text("lobby.launch_when_ready");
 
     /// <summary>The tab showing, Mission Options or Select Plane.</summary>
     public LobbyTab Tab { get; private set; } = LobbyTab.Mission;
@@ -299,7 +300,7 @@ public sealed class OriginalLocalLobby : IOriginalScreenModule
         bool rules = Versus;
         if (Tab == LobbyTab.Mission)
         {
-            MapRows(rows, _lobby.ChapterWord(_chapters[Map].Code), Versus ? _lobby.TypeWord((int)DogfightMissionType.Deathmatch) : "Free Flight", true, false);
+            MapRows(rows, _lobby.ChapterWord(_chapters[Map].Code), Versus ? _lobby.TypeWord((int)DogfightMissionType.Deathmatch) : Lines.Text("shell.free_flight"), true, false);
             VictoryRows(rows, options, BoxValue(TimeKey), BoxValue(ScoreKey), rules, rules);
             LivesRows(rows, options, BoxValue(LivesKey), rules);
         }
@@ -421,7 +422,7 @@ public sealed class OriginalLocalLobby : IOriginalScreenModule
         }
 
         return _setup.Seats.Count >= PlayerSetupFeature.MaxSeats
-            ? "Four seats signed on, the maximum. " + ReadyHint
+            ? Lines.Text("lobby.four_seats_ready")
             : ReadyHint;
     }
 
@@ -432,7 +433,7 @@ public sealed class OriginalLocalLobby : IOriginalScreenModule
     {
         var seats = _setup.Seats;
         var bots = Versus ? _setup.Bots.Rows : Array.Empty<DogfightBot>();
-        _lobby.ComposeListHead(layers, Versus ? "DOGFIGHT" : "FREE FLIGHT", seats.Count, bots.Count, PlayerSetupFeature.MaxSeats);
+        _lobby.ComposeListHead(layers, Versus ? Lines.Text("shell.door_dogfight") : Lines.Text("shell.door_free_flight"), seats.Count, bots.Count, PlayerSetupFeature.MaxSeats);
         var roster = _setup.Roster;
         int count = Math.Min(VisiblePlayers, seats.Count + bots.Count);
         for (int slot = 0; slot < count; slot++)

@@ -4,6 +4,7 @@ using CSVM.Flight.Modes;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -54,15 +55,8 @@ public static class OriginalRaceTable
     private const int NameFace = 10573;
     private const int NumberFace = 10574;
 
-    // The aircraft's header, right-aligned in the name column's header box. No string of the
-    // install words a race column, so every header here is remake-only.
-    private const string AircraftHeader = "Aircraft";
-
     // The aircraft keeps this far clear of the name column's right-hand rule.
     private const float AircraftInset = 4f;
-
-    // The race's header in each page column. The fifth is empty: the race has no fifth figure.
-    private static readonly string[] Headers = { "Pilot", "Best", "Gap", "Runs", "" };
 
     // Each row cell's offset from the row corner and width: the name column then four centred ones.
     private static readonly (float X, float Width)[] Cells =
@@ -114,15 +108,16 @@ public static class OriginalRaceTable
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(strings);
         ArgumentNullException.ThrowIfNull(layers);
+        var headers = Lines.Texts("lobby.race_pilot", "lobby.race_best", "lobby.race_gap", "lobby.race_runs");
         var name = HeaderBoxes[0];
-        layers.Lines.Add(Line(strings, name.Id, Headers[0], pageX + name.X, pageY + name.Y, name.Width, BoardJustify.Left));
-        layers.Lines.Add(Line(strings, name.Id, AircraftHeader, pageX + name.X, pageY + name.Y, name.Width, BoardJustify.Right));
+        layers.Lines.Add(Line(strings, name.Id, headers[0], pageX + name.X, pageY + name.Y, name.Width, BoardJustify.Left));
+        layers.Lines.Add(Line(strings, name.Id, Lines.Text("lobby.race_aircraft"), pageX + name.X, pageY + name.Y, name.Width, BoardJustify.Right));
         for (int column = 1; column < HeaderBoxes.Length; column++)
         {
             var (id, x, y, width) = HeaderBoxes[column];
-            if (Headers[column].Length > 0)
+            if (column < headers.Count)
             {
-                layers.Lines.Add(Line(strings, id, Headers[column], pageX + x, pageY + y, width, BoardJustify.Center));
+                layers.Lines.Add(Line(strings, id, headers[column], pageX + x, pageY + y, width, BoardJustify.Center));
             }
         }
 

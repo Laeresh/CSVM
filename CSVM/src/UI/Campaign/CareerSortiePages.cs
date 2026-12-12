@@ -10,6 +10,7 @@ using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
 using CSVM.UI.Overlays;
+using CSVM.Utils;
 
 namespace CSVM.UI.Campaign;
 
@@ -37,9 +38,6 @@ public sealed class CareerSortieDraft
     // The campaign briefing board's authored size, which a story mission's map and reveal are placed on.
     private const int StoryWidth = 800;
     private const int StoryHeight = 600;
-
-    // Each AmmoKind's abbreviation, the game's IDS_AMMOABBRNAME (langui 3365).
-    private static readonly string[] GunShort = { "Slug", "DD", "AP", "EX" };
 
     // TUNE. A crossing's chart: plain open Pacific off the logbook chart's art, in its pixels. It is as tall for its width as
     // the chart frame.
@@ -126,7 +124,7 @@ public sealed class CareerSortieDraft
     /// port flying the chapter's world. Null with no contract or no such port.</summary>
     public string? ChartName => Story is { } story ? Port(story.Mission.ChapterFolder)
         : Contract is not { } c ? null
-        : OpenSea(Mission) ? HeldTrip(State) ?? "Open sea"
+        : OpenSea(Mission) ? HeldTrip(State) ?? Lines.Text("career_sortie.open_sea")
         : CareerPorts.PlaceOf(c.Generated) ?? Port(CareerSorties.ChapterOf(c));
 
     /// <summary>The briefing's lines: the employer's story alone where the prose pool has one. Else the generated text in
@@ -148,7 +146,7 @@ public sealed class CareerSortieDraft
 
             if (Mission == null)
             {
-                return new[] { "No sortie could be generated from this chapter's data." };
+                return new[] { Lines.Text("career_sortie.no_sortie_could_be") };
             }
 
             // The employer's story says the job, its sides and where to go, so it stands alone. A scenario's own briefing
@@ -162,12 +160,12 @@ public sealed class CareerSortieDraft
             var lines = CareerBriefing.Lines(Mission).SkipLast(Mission.Objectives.Count).ToList();
             if (CareerPorts.PlaceOf(State.Jobs.ActiveContract?.Generated) is { } place)
             {
-                lines.Insert(1, "Over " + place + ".");
+                lines.Insert(1, Lines.Format("career_sortie.over_place", place));
             }
 
             if (Mission.Zeppelin != null)
             {
-                lines.Add("Zeppelin near");
+                lines.Add(Lines.Text("career_sortie.zeppelin_near"));
             }
 
             return lines;
@@ -192,6 +190,9 @@ public sealed class CareerSortieDraft
             return (Name(c.EmployerFaction), Name(target));
         }
     }
+
+    // Each AmmoKind's abbreviation, the game's IDS_AMMOABBRNAME (langui 3365).
+    private static string[] GunShort => new[] { Lines.Text("career_sortie.slug"), Lines.Text("career_sortie.dd"), Lines.Text("career_sortie.ap"), Lines.Text("career_sortie.ex") };
 
     /// <summary>The draft for <paramref name="career"/>'s active contract, or a settled <paramref name="flown"/> one for the
     /// debrief's pose, on <paramref name="chapter"/> or else the contract's world. The chapter's sites are harvested from its
@@ -719,16 +720,16 @@ public sealed class CareerSortieDraft
     {
         ArgumentNullException.ThrowIfNull(pick);
         var before = Picks.ToList();
-        string? refusal = pick.Plane != Picks[seat].Plane && !CanSeatPlane(pick.Plane) ? "That plane cannot fly"
-            : pick.Plane != Picks[seat].Plane && PlayerPlaneHolder(seat, pick.Plane, guestFlies) >= 0 ? "Another seat flies that plane"
-            : PilotHolder(seat, pick.Pilot) >= 0 ? "Another seat's pilot"
-            : pick.Pilot != null && !CanSwapPilot(seat, pick.Pilot) ? "That pilot cannot fly"
+        string? refusal = pick.Plane != Picks[seat].Plane && !CanSeatPlane(pick.Plane) ? Lines.Text("career_sortie.that_plane_cannot_fly")
+            : pick.Plane != Picks[seat].Plane && PlayerPlaneHolder(seat, pick.Plane, guestFlies) >= 0 ? Lines.Text("career_sortie.another_seat_flies_that")
+            : PilotHolder(seat, pick.Pilot) >= 0 ? Lines.Text("career_sortie.another_seats_pilot")
+            : pick.Pilot != null && !CanSwapPilot(seat, pick.Pilot) ? Lines.Text("career_sortie.that_pilot_cannot_fly")
             : null;
         if (refusal == null)
         {
             SeatPlane(seat, pick.Plane);
             Picks[seat] = Picks[seat] with { Pilot = pick.Pilot ?? Picks[seat].Pilot, Guns = pick.Guns.ToArray(), Pylons = pick.Pylons.ToArray() };
-            refusal = Allows(seat, Picks[seat]) ? null : "The hold cannot load that";
+            refusal = Allows(seat, Picks[seat]) ? null : Lines.Text("career_sortie.the_hold_cannot_load");
         }
 
         if (refusal != null)
@@ -827,7 +828,7 @@ public sealed class CareerSortieDraft
     // A rocket's dropdown word as the load cell writes it: AP and HE as initials; "Rear flash" overruns the column, so R-Flash.
     private static string RocketShort(string label) => label switch
     {
-        "Rear flash" => "R-Flash",
+        "Rear flash" => Lines.Text("career_sortie.r_flash"),
         _ when label.Contains(' ', StringComparison.Ordinal) || label.Contains('-', StringComparison.Ordinal) =>
             string.Concat(label.Split(' ', '-').Select(w => char.ToUpperInvariant(w[0]))),
         _ => label,
@@ -837,7 +838,7 @@ public sealed class CareerSortieDraft
     private static bool OpenSea(MissionSpec? mission) => mission is { OnTheWay: DefenceKind.Crossing };
 
     // The trip raiders held, from its port to the one the zeppelin moors at on departure; null with none held.
-    private static string? HeldTrip(CareerState state) => state.Voyage.Held is { From: var from } ? from.Name + " to " + state.Voyage.Moored.Name : null;
+    private static string? HeldTrip(CareerState state) => state.Voyage.Held is { From: var from } ? Lines.Format("career_sortie.trip", from.Name, state.Voyage.Moored.Name) : null;
 
     // The name of the port that flies chapter world `world`, the title card's for a chapter's chart.
     // A story mission's chapter folder is lower case ("c3"), the ports' worlds upper.
@@ -951,7 +952,7 @@ public sealed record LegendsBriefing(CampaignMission Mission, string Name, strin
     /// <summary>Story mission <paramref name="seq"/>'s long name, langui <c>3450 + seq</c> as the campaign's screens read it,
     /// else "Mission N".</summary>
     public static string NameOf(UiStrings? strings, int seq) =>
-        strings?.Text(3450 + seq, string.Empty) is { Length: > 0 } text ? text : string.Create(CultureInfo.InvariantCulture, $"Mission {seq + 1}");
+        strings?.Text(3450 + seq, string.Empty) is { Length: > 0 } text ? text : Lines.Format("career.mission", seq + 1);
 
     /// <summary><paramref name="reveal"/>'s pictures, the back ones first, and its strokes as they stand now.</summary>
     public static (IReadOnlyList<BoardPicture> Pictures, IReadOnlyList<BoardStroke> Strokes) Frame(BriefingReveal reveal)
@@ -1020,12 +1021,12 @@ public sealed class CareerAmmoPage
         if (row < Groups)
         {
             var gun = Build.Guns[row];
-            return string.Create(CultureInfo.InvariantCulture, $"Gun {row + 1}, {Calibre(gun.Calibre ?? 0)}{(gun.Twin ? " twin" : string.Empty)}");
+            return gun.Twin ? Lines.Format("career_sortie.gun_twin", row + 1, Calibre(gun.Calibre ?? 0)) : Lines.Format("career_sortie.gun", row + 1, Calibre(gun.Calibre ?? 0));
         }
 
         int cell = row - Groups;
-        return string.Create(CultureInfo.InvariantCulture,
-            $"{(cell < CustomPlaneDef.MaxHardpointsPerWing ? "Left" : "Right")} wing {(cell % CustomPlaneDef.MaxHardpointsPerWing) + 1}");
+        int place = (cell % CustomPlaneDef.MaxHardpointsPerWing) + 1;
+        return cell < CustomPlaneDef.MaxHardpointsPerWing ? Lines.Format("career_sortie.left_wing", place) : Lines.Format("career_sortie.right_wing", place);
     }
 
     /// <summary>What entry <paramref name="entry"/> of row <paramref name="row"/>'s field loads: a gun group's round on its
@@ -1106,7 +1107,7 @@ public sealed class CareerAmmoPage
             _rockets[c] = ids;
 
             // The kept rocket the hold cannot fill stays picked, never set to None; its greyed count of 0 says it flies empty.
-            _fields[Groups + c].Load(ids.Select(id => id == null ? "None" : Draft.Career.RocketLabel(id)).ToList(), ids.IndexOf(pick.Pylons[c]));
+            _fields[Groups + c].Load(ids.Select(id => id == null ? Lines.Text("career.none") : Draft.Career.RocketLabel(id)).ToList(), ids.IndexOf(pick.Pylons[c]));
             _fields[Groups + c].Allowed = entry => Draft.Allows(Draft.AmmoSeat, With(null, null, (cell, _rockets[cell][entry])), cell);
         }
 

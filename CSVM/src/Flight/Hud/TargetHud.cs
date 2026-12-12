@@ -6,6 +6,7 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Weapons;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Hud;
@@ -878,7 +879,7 @@ public sealed partial class TargetHud : Control
     {
         if (mark.Style == WorldMarkStyle.Selected)
         {
-            LabelLines(mark.Target, $"{clockHour} o'clock", into, keepSlots: false);
+            LabelLines(mark.Target, Lines.Format("hud.clock", clockHour), into, keepSlots: false);
             return;
         }
 
@@ -946,7 +947,7 @@ public sealed partial class TargetHud : Control
         return Flight.Camera.OrbitCamera.MergedAabb(node).Size.Length() * 0.5f;
     }
 
-    private static string EdgeTag(string tag, int clockHour) => $"{tag}  {clockHour} o'clock";
+    private static string EdgeTag(string tag, int clockHour) => $"{tag}  {Lines.Format("hud.clock", clockHour)}";
 
     // The four rows the original draws RED (docs/org/targeting.md "Colour").
     private static bool IsDestructive(CategoryId id) =>

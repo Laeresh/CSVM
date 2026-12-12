@@ -6,6 +6,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Net;
 using CSVM.Session.Roster;
 using CSVM.Spec;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu;
 
@@ -82,14 +83,6 @@ public sealed class DogfightLobby
 
     /// <summary>How many types the Type box lists: the string table's three and Stunt Race.</summary>
     public const int TypeCount = 4;
-
-    /// <summary>The Type box's word for Stunt Race, a remake-only mode, so no string table id
-    /// names it.</summary>
-    public const string StuntRaceName = "Stunt Race";
-
-    /// <summary>What the Ready box says while a teamless pilot may not stand Ready
-    /// (<see cref="NeedsTeam"/>), remake-only words.</summary>
-    public const string TeamFirstHint = "Pick a team first";
 
     /// <summary>The Time box's value when the Type turns to Stunt Race, the race window's default.
     /// </summary>
@@ -170,6 +163,14 @@ public sealed class DogfightLobby
         _hostPeer = hostPeer;
         _teams = new NetTeamBook(team => _bots.Rows.Any(bot => bot.Team == team));
     }
+
+    /// <summary>The Type box's word for Stunt Race, a remake-only mode, so no string table id
+    /// names it.</summary>
+    public static string StuntRaceName => Lines.Text("lobby.stunt_race");
+
+    /// <summary>What the Ready box says while a teamless pilot may not stand Ready
+    /// (<see cref="NeedsTeam"/>), remake-only words.</summary>
+    public static string TeamFirstHint => Lines.Text("lobby.team_first");
 
     /// <summary>The Mission Options a lobby opens on: a Deathmatch on the first environment, won on
     /// <see cref="DefaultTimeMinutes"/> with <see cref="DefaultScore"/> in the Score box. A local
@@ -550,8 +551,8 @@ public sealed class DogfightLobby
         TeamLaunchRefusal.TooManyTeams => "There are too many teams.",
         TeamLaunchRefusal.TooFewTeams => "Each player must be on one of two teams to play.",
         TeamLaunchRefusal.NotEnoughPlayers => "There are not enough players in the game.",
-        TeamLaunchRefusal.Teamless => "Every player must be on a team to play.",
-        TeamLaunchRefusal.Unbalanced => "The teams must not differ by more than one player.",
+        TeamLaunchRefusal.Teamless => Lines.Text("lobby.teamless"),
+        TeamLaunchRefusal.Unbalanced => Lines.Text("lobby.unbalanced"),
         _ => string.Empty,
     };
 

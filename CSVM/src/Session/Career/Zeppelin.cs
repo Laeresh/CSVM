@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Utils;
 
 namespace CSVM.Session.Career;
 
@@ -116,7 +117,7 @@ public sealed class Zeppelin
 
     /// <summary>Why <see cref="Upgrade"/> refuses <paramref name="module"/>, or null when it takes it.</summary>
     public string? UpgradeRefusal(ZeppelinModule module) =>
-        Level(module) >= MaxLevel ? "At its top level" : YardRefusal(UpgradeQuote(module).Cost);
+        Level(module) >= MaxLevel ? Lines.Text("career_zeppelin.at_its_top_level") : YardRefusal(UpgradeQuote(module).Cost);
 
     /// <summary>Pays <see cref="UpgradeQuote"/> and sets the moored shipyard raising <paramref name="module"/>
     /// a level, which applies when its days pass. The zeppelin cannot travel meanwhile; contracts still
@@ -136,7 +137,7 @@ public sealed class Zeppelin
 
     /// <summary>Why <see cref="RepairGasCells"/> refuses, or null when it takes the job.</summary>
     public string? GasCellsRepairRefusal() =>
-        !GasCellsWrecked ? "The gas cells are sound" : YardRefusal(Tunes.GasCellsRepairCost);
+        !GasCellsWrecked ? Lines.Text("career_zeppelin.the_gas_cells_are") : YardRefusal(Tunes.GasCellsRepairCost);
 
     /// <summary>Pays the shipyard to mend the wrecked gas cells over the tunes' days, taking them out of
     /// the mechanic's queue. It holds the shipyard as an upgrade does. Refused for any <see cref="GasCellsRepairRefusal"/>.</summary>
@@ -191,10 +192,10 @@ public sealed class Zeppelin
 
     // The shipyard takes one job at a time, only at a shipyard port, and only one cash covers.
     private string? YardRefusal(int cost) =>
-        _career.Finished ? "The career is over"
-        : _career.Voyage.Held != null ? "The zeppelin is under way"
-        : !_career.Voyage.Moored.Shipyard ? "No shipyard at this port"
-        : InYard ? "The shipyard is already at work"
-        : !_career.Ledger.CanAfford(cost) ? "Not enough cash"
+        _career.Finished ? Lines.Text("career.the_career_is_over")
+        : _career.Voyage.Held != null ? Lines.Text("career.the_zeppelin_is_under")
+        : !_career.Voyage.Moored.Shipyard ? Lines.Text("career_zeppelin.no_shipyard_at_this")
+        : InYard ? Lines.Text("career_zeppelin.the_shipyard_is_already")
+        : !_career.Ledger.CanAfford(cost) ? Lines.Text("career.not_enough_cash")
         : null;
 }

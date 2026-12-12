@@ -1,6 +1,6 @@
 using System;
-using System.Globalization;
 using CSVM.Session.Career;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerWords;
 
 namespace CSVM.UI.Menu.Original;
@@ -20,7 +20,7 @@ internal static class CareerSalvageContent
 
     /// <summary>The picks left, under the take column's heading.</summary>
     public static string PicksLine(CareerState state) =>
-        string.Format(CultureInfo.InvariantCulture, "Take into the hold: {0} pick(s) left.", state.Spoils.SalvagePicks);
+        Lines.Format("career_sortie.take_into_the_hold", state.Spoils.SalvagePicks);
 
     /// <summary>A salvage item in the port's words for its part.</summary>
     public static string Name(CareerFeature career, SalvageItem item)
@@ -29,12 +29,12 @@ internal static class CareerSalvageContent
         ArgumentNullException.ThrowIfNull(item);
         return item.Kind switch
         {
-            SalvageKind.Gun => GunName(new GunStock(item.Gun.Calibre ?? 0)) + (item.Gun.Twin ? ", twin" : string.Empty),
+            SalvageKind.Gun => GunName(new GunStock(item.Gun.Calibre ?? 0)) is var gun && item.Gun.Twin ? Lines.Format("career_sortie.gun_twin_item", gun) : gun,
             SalvageKind.Engine => EngineName(EngineStock.Of(item.Airframe, item.Engine)),
-            SalvageKind.Rockets => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", item.Rockets, career.RocketLabel(item.Rocket)),
+            SalvageKind.Rockets => Lines.Format("career.count_of", item.Rockets, career.RocketLabel(item.Rocket)),
             // One package, as the market sells them; a count would push the name into the TAKE column.
             SalvageKind.Rounds => RoundsName(career, item.Line),
-            _ => career.AirframeLabel(item.Airframe) + " airframe",
+            _ => Lines.Format("career.airframe", career.AirframeLabel(item.Airframe)),
         };
     }
 }

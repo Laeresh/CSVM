@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using CSVM.Session.Career;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerWords;
 
 namespace CSVM.UI.Menu.Original;
@@ -19,7 +20,7 @@ internal static class CareerBridgeContent
     {
         ArgumentNullException.ThrowIfNull(state);
         return state.Finished ? CareerFeature.Over.ToUpperInvariant()
-            : state is { Voyage.Held: not null, Jobs.PendingDefence: null } ? "CONTINUE TRAVEL"
+            : state is { Voyage.Held: not null, Jobs.PendingDefence: null } ? Lines.Text("career_chart.continue_travel")
             : SkipLabel(state.NextEvent(), state.Legends.Next?.Act.Region);
     }
 
@@ -33,21 +34,21 @@ internal static class CareerBridgeContent
     public static string ActLine(ActState act)
     {
         ArgumentNullException.ThrowIfNull(act);
-        return string.Format(CultureInfo.InvariantCulture, "Legends: {0} act, mission {1} of {2}", Words(act.Act.Region), act.Next + 1, act.Act.Missions.Count);
+        return Lines.Format("career_chart.legends_act_mission_of", Words(act.Act.Region), act.Next + 1, act.Act.Missions.Count);
     }
 
     /// <summary>The warned act's line: its region and day, "Legends: Hawaii act, day 21".</summary>
     public static string WarnedLine(ActState act)
     {
         ArgumentNullException.ThrowIfNull(act);
-        return string.Format(CultureInfo.InvariantCulture, "Legends: {0} act, day {1}", Words(act.Act.Region), act.Day);
+        return Lines.Format("career_chart.legends_act_day", Words(act.Act.Region), act.Day);
     }
 
     /// <summary>FLY THE ACT's row, live while nothing else waits and the career runs; null with no act running.</summary>
     public static (string Label, bool Live)? FlyAct(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return Act(state) == null ? null : ("FLY THE ACT", CanWait(state));
+        return Act(state) == null ? null : (Lines.Text("career_chart.fly_the_act"), CanWait(state));
     }
 
     /// <summary>The pending event sortie's row, live while nothing else waits. Null with none, for the
@@ -61,7 +62,7 @@ internal static class CareerBridgeContent
         }
 
         bool free = CanWait(state) && (state.Jobs.ActiveContract == null || state.Jobs.ActiveContract.Event == sortie);
-        return ("FLY THE EVENT: " + Words(sortie).ToUpperInvariant(), free);
+        return (Lines.Format("career_chart.fly_the_event", Words(sortie).ToUpperInvariant()), free);
     }
 
     /// <summary>Whether WAIT A DAY is live: no base defence or event pending, no trip held, the career not over.</summary>
@@ -91,13 +92,13 @@ internal static class CareerBridgeContent
 
     /// <summary>An offer's second line, its employer and expiry.</summary>
     internal static string OfferTerms(Contract c) =>
-        string.Format(CultureInfo.InvariantCulture, "{0}, until day {1}", c.Employer, c.ExpiresOn);
+        Lines.Format("career_chart.until_day", c.Employer, c.ExpiresOn);
 
     /// <summary>A plane's bridge line: ready or damaged when it can fly, else why it cannot.</summary>
-    internal static string PlaneStatus(PlaneInstance p) => p.Build.Name + (
-        p.CanFly ? (p.NeedsRepair ? ", damaged" : ", ready")
-        : p.InShop ? ", in the shop"
-        : ", grounded");
+    internal static string PlaneStatus(PlaneInstance p) =>
+        p.CanFly ? (p.NeedsRepair ? Lines.Format("career_chart.damaged", p.Build.Name) : Lines.Format("career_chart.ready", p.Build.Name))
+        : p.InShop ? Lines.Format("career_chart.in_the_shop", p.Build.Name)
+        : Lines.Format("career_chart.grounded", p.Build.Name);
 
     // The bridge's skip row, naming the event it skips to and the days: "SKIP TO PAYDAY (3 DAYS)". The next Legends act's
     // warning and day name its region. Raiders closing in turn it into the base defence's flight check, an event into its box.
@@ -105,24 +106,25 @@ internal static class CareerBridgeContent
     {
         if (next.Kind == CareerEventKind.BaseDefence)
         {
-            return "FIGHT THE RAIDERS";
+            return Lines.Text("career_chart.fight_the_raiders");
         }
 
         if (next.Kind == CareerEventKind.Event)
         {
-            return "ANSWER THE EVENT";
+            return Lines.Text("career_chart.answer_the_event");
         }
 
         string what = next.Kind switch
         {
-            CareerEventKind.ShopDone => next.Plane.ToUpperInvariant() + " OUT OF SHOP",
-            CareerEventKind.CaptainFit => "CAPTAIN FIT",
-            CareerEventKind.UpgradeDone => "SHIPYARD DONE",
-            CareerEventKind.BaseDefence => "RAIDERS",
-            CareerEventKind.LegendsWarning => "LEGENDS WARNING",
-            CareerEventKind.LegendsAct when act is { } region => Words(region).ToUpperInvariant() + " ACT",
-            _ => "PAYDAY",
+            CareerEventKind.ShopDone => Lines.Format("career_chart.out_of_shop", next.Plane.ToUpperInvariant()),
+            CareerEventKind.CaptainFit => Lines.Text("career_chart.captain_fit"),
+            CareerEventKind.UpgradeDone => Lines.Text("career_chart.shipyard_done"),
+            CareerEventKind.BaseDefence => Lines.Text("career_chart.raiders"),
+            CareerEventKind.LegendsWarning => Lines.Text("career_chart.legends_warning"),
+            CareerEventKind.LegendsAct when act is { } region => Lines.Format("career_chart.act", Words(region).ToUpperInvariant()),
+            _ => Lines.Text("career_chart.payday"),
         };
-        return string.Format(CultureInfo.InvariantCulture, "SKIP TO {0} ({1} DAY{2})", what, next.Days, next.Days == 1 ? string.Empty : "S");
+        return next.Days == 1 ? Lines.Format("career_chart.skip_to_1_day", what)
+            : Lines.Format("career_chart.skip_to_days", what, next.Days);
     }
 }

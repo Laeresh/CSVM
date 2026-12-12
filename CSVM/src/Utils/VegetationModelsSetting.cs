@@ -41,11 +41,11 @@ public static class VegetationModelsSetting
     /// <summary>Every word, the cheaper first, the order the Options row offers them.</summary>
     public static readonly IReadOnlyList<string> Words = new[] { Off, Near, Far, VeryFar, Extreme };
 
-    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Off", "Near", "Far", "Very Far", "Extreme" };
-
     /// <summary>The setting's registry entry, beaten by <c>--vegetation-models=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
+
+    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.off", "settings.near", "settings.far", "settings.very_far", "settings.extreme");
 
     /// <summary>The word the run resolved, <see cref="Default"/> until <see cref="Resolve"/> runs.</summary>
     public static string Word { get; private set; } = Default;
@@ -74,11 +74,11 @@ public static class VegetationModelsSetting
     {
         SavedField = "vegetationModels",
         LogName = "vegetation_models",
-        Labels = VegetationModelsSetting.Labels,
+        LabelSource = static () => VegetationModelsSetting.Labels,
         EnhancedOnly = true,
         Detail = static enhanced => enhanced
-            ? "Rich vegetation only: trees, crowns and city buildings in 3D. Applies at once."
-            : "Enhanced Graphics only: the original world keeps its tree cards and buildings.",
+            ? Lines.Text("settings.vegetation_models_detail")
+            : Lines.Text("settings.vegetation_models_original"),
         Shown = static _ => Word,
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default, null),
         Take = static resolved =>

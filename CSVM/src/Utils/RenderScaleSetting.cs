@@ -38,8 +38,8 @@ public static class RenderScaleSetting
     {
         SavedField = "renderScale",
         LogName = "render_scale",
-        Labels = DisplayWords.RenderScaleChoices.Select(w => w + "%").ToArray(),
-        Detail = static _ => "Render the world below native to spare the GPU, or above it for cleaner edges. Applies at once.",
+        LabelSource = static () => DisplayWords.RenderScaleChoices.Select(w => w + "%").ToArray(),
+        Detail = static _ => Lines.Text("settings.render_scale_detail"),
         Shown = static _ => Default,
         Offered = static (staged, enhanced) => ChoicesFor(AntiAliasingSetting.Lookup.Standing(staged, enhanced)),
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default),

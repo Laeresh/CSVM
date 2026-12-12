@@ -89,7 +89,7 @@ public sealed partial class StuntScoreboard : ResultsBoard
         float s = BoardScale();
         var body = BeginPanel(s);
 
-        body.AddChild(Centered(Label("STUNT FLYING COMPLETE", (int)(TitleFont * s), TitleColor)));
+        body.AddChild(Centered(Label(Lines.Text("race.stunt_complete"), (int)(TitleFont * s), TitleColor)));
         string ctx = _context.Length > 0 ? $"{_context}   ·   {_planeDisplay}" : _planeDisplay;
         body.AddChild(Centered(Label(ctx, (int)(ContextFont * s), ContextColor)));
         body.AddChild(Separator(s));

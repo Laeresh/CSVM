@@ -1,4 +1,5 @@
 using System;
+using CSVM.Utils;
 
 namespace CSVM.Net;
 
@@ -53,7 +54,7 @@ public sealed class MasterRegistration
 
         if (message.T == MasterWire.Error && Code == null)
         {
-            _refused = message.Why ?? "the master server refused the game";
+            _refused = message.Why ?? Lines.Text("net.master_refused");
             return true;
         }
 

@@ -5,6 +5,7 @@ using System.Linq;
 using CSVM.Display;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -193,20 +194,20 @@ internal sealed class CareerChartPage : CareerLogbookPage
         if (_pick is { } pick)
         {
             var (tx, ty) = TagAt(CareerPorts.All[pick]);
-            rows.Add(new OriginalRow(CareerChartPage.TravelKey, "TRAVEL", OriginalRowKind.TextButton, tx + 10f, ty + TagHeight - Pad - PlaqueHeight + 4f,
+            rows.Add(new OriginalRow(CareerChartPage.TravelKey, Lines.Text("career_chart.travel"), OriginalRowKind.TextButton, tx + 10f, ty + TagHeight - Pad - PlaqueHeight + 4f,
                 100f, PlaqueHeight - 4f, CareerMapContent.CanTravel(state, pick), 0, null));
         }
 
         // The bridge's own rows under the moored note, its keys kept. SCUTTLE is the roster's (CareerRosterShelf).
         var plaques = new List<(string Key, string Label, bool Enabled)>
         {
-            (CareerBridgePage.WaitKey, "WAIT A DAY", CareerBridgeContent.CanWait(state)),
+            (CareerBridgePage.WaitKey, Lines.Text("career.wait_a_day"), CareerBridgeContent.CanWait(state)),
             (CareerBridgePage.SkipKey, CareerBridgeContent.SkipLabel(state), !state.Finished),
         };
         // A taken defence or event sortie has its own row above, so FLY stands for a board contract only.
         if (state.Jobs.ActiveContract is { Job: not JobType.Defence, Event: null })
         {
-            plaques.Add((CareerBridgePage.FlyKey, "FLY", state.Jobs.CanFlyContract));
+            plaques.Add((CareerBridgePage.FlyKey, Lines.Text("career.fly"), state.Jobs.CanFlyContract));
         }
 
         if (CareerBridgeContent.EventSortie(state) is { } sortie)
@@ -217,7 +218,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
         if (CareerBridgeContent.FlyAct(state) is { } act)
         {
             plaques.Add((CareerBridgePage.ActKey, act.Label, act.Live));
-            plaques.Add((CareerBridgePage.GiveUpKey, "GIVE UP THE ACT", !state.Finished));
+            plaques.Add((CareerBridgePage.GiveUpKey, Lines.Text("career_chart.give_up_the_act_caps"), !state.Finished));
         }
 
         for (int i = 0; i < plaques.Count; i++)
@@ -226,18 +227,18 @@ internal sealed class CareerChartPage : CareerLogbookPage
                 ColumnX, ColumnY + MooredHeight + 8f + (i * PlaquePitch), ColumnWidth, PlaqueHeight, plaques[i].Enabled, 0, null));
         }
 
-        rows.Add(new OriginalRow(OriginalLogbookScreen.ClosedLogKey, "FLIGHT LOG", OriginalRowKind.TextButton,
+        rows.Add(new OriginalRow(OriginalLogbookScreen.ClosedLogKey, Lines.Text("career.flight_log"), OriginalRowKind.TextButton,
             ClosedLog.X, ClosedLog.Y, ClosedLog.Width, ClosedLog.Height, true, 0, null));
 
         // The guest page is a guest's way back, so a followed career's Chart has none.
         if (Router.Door is { IsCoopGuest: false })
         {
-            rows.Add(new OriginalRow(CoopKey, "CO-OP", OriginalRowKind.TextButton, CoopPlaque.X, CoopPlaque.Y, CoopPlaque.Width, CoopPlaque.Height, true, 0, null));
+            rows.Add(new OriginalRow(CoopKey, Lines.Text("career.co_op"), OriginalRowKind.TextButton, CoopPlaque.X, CoopPlaque.Y, CoopPlaque.Width, CoopPlaque.Height, true, 0, null));
         }
 
-        rows.Add(new OriginalRow(ComingKey, "COMING EVENTS", OriginalRowKind.TextButton, ComingNote.X, ComingNote.Y, ComingNote.Width,
+        rows.Add(new OriginalRow(ComingKey, Lines.Text("career_chart.coming_events"), OriginalRowKind.TextButton, ComingNote.X, ComingNote.Y, ComingNote.Width,
             Fitted(ComingNote.Height, CareerChartContent.Coming(state).Count), true, 0, null));
-        rows.Add(new OriginalRow(OrdersKey, "STANDING ORDERS", OriginalRowKind.TextButton, Telegram.X, Telegram.Y, Telegram.Width, Telegram.Height, true, 0, null));
+        rows.Add(new OriginalRow(OrdersKey, Lines.Text("career_chart.standing_orders"), OriginalRowKind.TextButton, Telegram.X, Telegram.Y, Telegram.Width, Telegram.Height, true, 0, null));
     }
 
     /// <inheritdoc/>
@@ -405,7 +406,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(at);
         ArgumentNullException.ThrowIfNull(layers);
-        var watches = new[] { ("Heat", state.Notoriety.Heat, -4f), ("Fame", state.Notoriety.Fame, 3f) };
+        var watches = new[] { (Lines.Text("career.heat"), state.Notoriety.Heat, -4f), (Lines.Text("career.fame"), state.Notoriety.Fame, 3f) };
         for (int i = 0; i < watches.Length; i++)
         {
             // Each lies tilted about its face's pivot, the case's (56, 86).
@@ -485,7 +486,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
             return;
         }
 
-        var closed = new OriginalRow(OriginalLogbookScreen.ClosedLogKey, "FLIGHT LOG", OriginalRowKind.TextButton,
+        var closed = new OriginalRow(OriginalLogbookScreen.ClosedLogKey, Lines.Text("career.flight_log"), OriginalRowKind.TextButton,
             ClosedLog.X, ClosedLog.Y, ClosedLog.Width, ClosedLog.Height, false, 0, null);
         // Laid as a page, as on the Chart, so the cities' strokes on the sheet stay under its cover.
         var cover = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
@@ -647,9 +648,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
     {
         float caption = ChromeType.Size(ChromeSize.Caption), note = ChromeType.Size(ChromeSize.Note);
         var motion = Chrome.Motion;
-        Paper(motion, layers, 0, -2f, "telegram", 213f, 108f, Telegram, "STANDING ORDERS", caption,
+        Paper(motion, layers, 0, -2f, "telegram", 213f, 108f, Telegram, Lines.Text("career_chart.standing_orders"), caption,
             CareerChartContent.Orders(state, seq => Campaign.LegendsBriefing.NameOf(Chrome.Host.MenuStrings, seq)), fit: false);
-        Paper(motion, layers, 1, 1.5f, "note", 206f, 166f, ComingNote, "COMING EVENTS", caption, CareerChartContent.Coming(state), fit: true);
+        Paper(motion, layers, 1, 1.5f, "note", 206f, 166f, ComingNote, Lines.Text("career_chart.coming_events"), caption, CareerChartContent.Coming(state), fit: true);
         var figures = CareerChartContent.Figures(state);
         Paper(motion, layers, 2, -1f, "note", 206f, 166f, FiguresNote, figures[0], note, figures.Skip(1).ToList(), fit: true);
         ComposeWatches(layers, state, Watches, (i, card) => DropNote(motion, card, 3 + i), motion.Hands);

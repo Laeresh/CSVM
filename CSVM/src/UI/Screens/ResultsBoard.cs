@@ -2,6 +2,7 @@ using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.UI.Screens;
@@ -23,9 +24,6 @@ public abstract partial class ResultsBoard : Control
     // The window height every board metric is stated at, the reference a chrome type scale rung
     // converts into for a board (ChromeType.InReference).
     internal const float ReferenceHeight = 720f;
-
-    /// <summary>The exit row's words on a board launched from the command line, where it quits.</summary>
-    internal const string QuitLabel = "Quit Game";
 
     // The shared board style: one palette so every board reads as the same screen. All TUNE.
     internal static readonly Color TitleColor = new(0.93f, 0.96f, 1f);
@@ -62,6 +60,9 @@ public abstract partial class ResultsBoard : Control
     /// The halt is never dropped and no result is spent, so this is the one row that leaves the
     /// board's own state exactly as it found it.</summary>
     public System.Action? PhotoMode { get; set; }
+
+    /// <summary>The exit row's words on a board launched from the command line, where it quits.</summary>
+    internal static string QuitLabel => Lines.Text("board.quit");
 
     /// <summary>The standard menu while it is up, or null, the test harness's way to drive the
     /// activation routing without a device.</summary>
@@ -256,7 +257,7 @@ public abstract partial class ResultsBoard : Control
         string? exitLabel = null)
     {
         _state = state;
-        _exitLabel = exitLabel ?? (exitsToMenu ? "Exit to Menu" : QuitLabel);
+        _exitLabel = exitLabel ?? (exitsToMenu ? Lines.Text("board.menu") : QuitLabel);
         _inputFor = inputFor;
         _center = BuildShell(this);
         _viewer = ShotViewer.Build(clickCloses: true);
@@ -322,15 +323,15 @@ public abstract partial class ResultsBoard : Control
             body.AddChild(Centered(_withheld));
             menu = new BoardMenu(
                 dismissable: false,
-                (BoardMenuItem.Photo, "Photo Mode"),
+                (BoardMenuItem.Photo, Lines.Text("board.photo")),
                 (BoardMenuItem.Exit, _exitLabel));
         }
         else
         {
             menu = new BoardMenu(
                 dismissable: false,
-                (BoardMenuItem.Photo, "Photo Mode"),
-                (BoardMenuItem.Restart, "Restart"),
+                (BoardMenuItem.Photo, Lines.Text("board.photo")),
+                (BoardMenuItem.Restart, Lines.Text("board.restart")),
                 (BoardMenuItem.Exit, _exitLabel));
         }
 

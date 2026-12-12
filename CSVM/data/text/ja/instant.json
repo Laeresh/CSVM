@@ -1,0 +1,13 @@
+{
+  "danger_zones": "デンジャーゾーン",
+  "minutes": "{0}分",
+  "dogfight_ace": "エースとの空中戦",
+  "dogfight_squadron": "飛行隊との空中戦",
+  "stunt_flying": "スタント飛行",
+  "zeppelin_run": "ツェッペリン攻撃",
+  "race_time": "レース時間:",
+  "race_bots": "ボット:",
+  "course": "コース:",
+  "join_board": "[参加ボード...]",
+  "import_planes": "機体をインポート"
+}

@@ -7,6 +7,7 @@ using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
 using CSVM.UI.Screens;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
 namespace CSVM.UI.Menu.Original;
@@ -55,9 +56,6 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     // Half a plane icon, the room one held at the window's edge keeps.
     private const float PlaneHalf = 16f;
 
-    // What an empty section reads.
-    private const string None = "None.";
-
     private static readonly BoardTint PinInk = new(255, 255, 255);
     private static readonly BoardTint Graphite = new(58, 52, 46);
 
@@ -79,6 +77,9 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
 
     /// <summary>The draft's map cut to the window's shape.</summary>
     protected override (BoardPicture Picture, EscapeRect World)? Map => Router.Draft?.Window(MapWindow.Width / MapWindow.Height);
+
+    // What an empty section reads.
+    private static string None => Lines.Text("career_sortie.none");
 
     /// <summary>Where the start mark stands in <paramref name="window"/>: the sortie's start. A start past the window's
     /// edge is held inside it, so the line still points its way.</summary>
@@ -239,17 +240,17 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             return terms;
         }
 
-        string Name(string? id) => id == null ? "the gang itself" : Factions.Shipped.Of(id)?.Name ?? id;
-        terms.Add(string.Format(CultureInfo.InvariantCulture, "Fee {0}, fame +{1}", CareerWords.Money(state.Legends.Scaled(mission.Fee)), mission.Fame));
+        string Name(string? id) => id == null ? Lines.Text("career_sortie.the_gang_itself") : Factions.Shipped.Of(id)?.Name ?? id;
+        terms.Add(Lines.Format("career_sortie.fee_fame", CareerWords.Money(state.Legends.Scaled(mission.Fee)), mission.Fame));
         if (act.Act.Missions[^1] == mission)
         {
-            terms.Add("Act bonus " + CareerWords.Money(state.Legends.Scaled(act.Act.Bonus)));
+            terms.Add(Lines.Format("career_sortie.act_bonus_of", CareerWords.Money(state.Legends.Scaled(act.Act.Bonus))));
         }
 
-        terms.Add("For " + Name(mission.Employer) + ", against " + Name(mission.Target));
+        terms.Add(Lines.Format("career_sortie.for_against", Name(mission.Employer), Name(mission.Target)));
         foreach (var reward in Session.Campaign.CampaignProgression.MissionRewards.Where(r => r.Ordinal == seq + 1 && r.AwardsAircraft))
         {
-            terms.Add("Plane: " + reward.Name);
+            terms.Add(Lines.Format("career_sortie.plane", reward.Name));
         }
 
         return terms;
@@ -324,15 +325,15 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         var slip = Card(SlipTilt, Slip.X + (Slip.Width / 2f), Slip.Y + (Slip.Height / 2f));
         slip.Pictures.Add(Picture("orders_slip", Slip.X - SlipMargin, Slip.Y - SlipMargin, 408f, 483f));
         float x = Slip.X + Inset, width = Slip.Width - (2f * Inset);
-        Write(slip, "SORTIE ORDERS", x, Slip.Y + 12f, width, RowSize, bold: true);
+        Write(slip, Lines.Text("career_sortie.sortie_orders"), x, Slip.Y + 12f, width, RowSize, bold: true);
         // THE JOB's head, so a raid met on the way heads AMBUSH here as on CONTRACTS.
         CareerContractsSpread.ComposeHead(slip, CareerContractsContent.JobHead(draft.State, job, draft.Career.Weather), x, Slip.Y + 34f, width, DetailSize, Ink);
 
         float text = Slip.Y + 54f;
         // Raiders that fly no faction's flag still name the defence's target, as CONTRACTS' raid lines do.
         var (employer, target) = draft.Sides;
-        target ??= job.Job == JobType.Defence ? "raiders under no flag" : null;
-        foreach (string side in new[] { employer is null ? null : "Employer: " + employer, target is null ? null : "Target: " + target }.OfType<string>())
+        target ??= job.Job == JobType.Defence ? Lines.Text("career.raiders_under_no_flag") : null;
+        foreach (string side in new[] { employer is null ? null : Lines.Format("career_sortie.employer", employer), target is null ? null : Lines.Format("career_sortie.target", target) }.OfType<string>())
         {
             Write(slip, side, x, text, width, DetailSize, bold: false);
             text += Pitch;
@@ -401,13 +402,13 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     /// <summary>FLIGHT CHECK and BACK TO THE LOG under the slip, REPLAY between them while a Legends briefing plays.</summary>
     protected override void DocumentRows(List<OriginalRow> rows)
     {
-        var keys = new List<(string Key, string Label)> { (FlightCheckKey, "FLIGHT CHECK") };
+        var keys = new List<(string Key, string Label)> { (FlightCheckKey, Lines.Text("career_sortie.flight_check")) };
         if (Router.Draft?.Story?.Playing != null)
         {
-            keys.Add((ReplayKey, "REPLAY"));
+            keys.Add((ReplayKey, Lines.Text("career_sortie.replay")));
         }
 
-        keys.Add((LogKey, Router.Sortie.Following ? "LEAVE" : "BACK TO THE LOG"));
+        keys.Add((LogKey, Router.Sortie.Following ? Lines.Text("career.leave") : Lines.Text("career_sortie.back_to_the_log")));
         float width = (Slip.Width - ((keys.Count - 1) * FootPlaqueGap)) / keys.Count, y = Slip.Y + Slip.Height + 10f;
         for (int i = 0; i < keys.Count; i++)
         {
@@ -527,11 +528,11 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         var slip = Card(SlipTilt, Slip.X + (Slip.Width / 2f), Slip.Y + (Slip.Height / 2f));
         slip.Pictures.Add(Picture("orders_slip", Slip.X - SlipMargin, Slip.Y - SlipMargin, 408f, 483f));
         float x = Slip.X + Inset, width = Slip.Width - (2f * Inset);
-        Write(slip, "SORTIE ORDERS", x, Slip.Y + 12f, width, RowSize, bold: true);
+        Write(slip, Lines.Text("career_sortie.sortie_orders"), x, Slip.Y + 12f, width, RowSize, bold: true);
         Write(slip, story.Name, x, Slip.Y + 34f, width, DetailSize, bold: true);
         var terms = StoryTerms(draft.State, story.Mission.Seq);
         float foot = Slip.Y + Slip.Height - 12f - Pitch - (Math.Max(1, terms.Count) * Pitch), top = Slip.Y + 54f;
-        Write(slip, "OBJECTIVES", x, top, width, DetailSize, bold: true);
+        Write(slip, Lines.Text("career_sortie.objectives"), x, top, width, DetailSize, bold: true);
         // A playing briefing writes each line as its reveal reaches it, as the campaign briefing's note fills in.
         string objectives = story.Playing?.Reveal is { } reveal
             ? string.Join("\n", reveal.RevealedObjectives.Where(i => i >= 0 && i < story.Objectives.Count).Select(i => story.Objectives[i]))
@@ -540,7 +541,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         {
             Height = foot - Gap - top - Pitch,
         });
-        Write(slip, "TERMS", x, foot, width, DetailSize, bold: true);
+        Write(slip, Lines.Text("career_sortie.terms"), x, foot, width, DetailSize, bold: true);
         for (int i = 0; i < terms.Count; i++)
         {
             Write(slip, terms[i], x, foot + Pitch + (i * Pitch), width, DetailSize, bold: false);
@@ -556,21 +557,19 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     {
         var state = draft.State;
         var weather = draft.Career.Weather;
-        var revealed = CareerContractsContent.Revealed(state, job, weather);
-        const string Bonus = "Bonus: ";
         var objectives = (draft.Mission?.Objectives ?? Array.Empty<MissionObjective>())
-            .Select((o, i) => Number(i) + "  " + (o.Primary ? "Primary: " : "Secondary: ") + CareerBriefing.Objective(o))
-            .Concat(revealed.Where(l => l.StartsWith(Bonus, StringComparison.Ordinal)).Select(l => char.ToUpperInvariant(l[Bonus.Length]) + l[(Bonus.Length + 1)..])).ToList();
+            .Select((o, i) => string.Concat(Number(i), "  ", o.Primary ? Lines.Format("career_sortie.primary_order", CareerBriefing.Objective(o)) : Lines.Format("career_sortie.secondary_order", CareerBriefing.Objective(o))))
+            .Concat(CareerContractsContent.RevealedBonuses(state, job, weather).Select(l => char.ToUpperInvariant(l[0]) + l[1..])).ToList();
         var m = CareerContractsContent.Modifiers(state, job, weather);
-        var threats = revealed.Where(l => !l.StartsWith(Bonus, StringComparison.Ordinal)).ToList();
+        var threats = CareerContractsContent.RevealedThreats(state, job, weather);
         if (m.Weather is { } w)
         {
-            threats.Add("Weather: " + w.Label);
+            threats.Add(Lines.Format("career_sortie.weather", w.Label));
         }
 
         if (m.Night)
         {
-            threats.Add("Night");
+            threats.Add(Lines.Text("career_sortie.night"));
         }
 
         var terms = Enumerable.Range(0, CareerContractsContent.TermWords.Length)
@@ -579,13 +578,13 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         var sections = new List<(string, List<string>)>();
         if (objectives.Count > 0)
         {
-            sections.Add(("OBJECTIVES", objectives));
+            sections.Add((Lines.Text("career_sortie.objectives"), objectives));
         }
 
-        sections.Add(("KNOWN THREATS", threats.Count > 0 ? threats : new List<string> { None }));
+        sections.Add((Lines.Text("career_sortie.known_threats"), threats.Count > 0 ? threats : new List<string> { None }));
         if (terms.Count > 0)
         {
-            sections.Add(("TERMS", terms));
+            sections.Add((Lines.Text("career_sortie.terms"), terms));
         }
 
         return sections;

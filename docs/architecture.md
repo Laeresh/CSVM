@@ -811,6 +811,7 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/MasterAddress.cs`, a master server's address as the option and the flag spell it, and the URLs of its paths, the socket's under the WebSocket scheme.
 - `src/Utils/LocalNetworks.cs`, the IPv4 address and mask of every adapter that is up, read from the system for the LAN search, outside `Net` because that may not name `System.Net`.
 - `src/Utils/LineBreaks.cs`, where text may wrap: at spaces and between Japanese characters under the kinsoku rules, shared by the board and subtitle wraps.
+- `src/Utils/Lines.cs`, the remake's own player-facing lines by key, from `data/text/<language>/<area>.json`, in the install's language with English as the fallback.
 - `src/Utils/Log.cs`, the diagnostic log: a fixed category vocabulary over four levels, a filtered console and an always-complete file sink (`.scratch/logs/`, `logs/` in an exported build).
 - `src/Utils/MeasuredRenderTime.cs`, the root viewport's measured render CPU and GPU times, published by the render thread so a frame reads them without waiting for it.
 - `src/Utils/MasterVolume.cs`, the developer gain on bus 0: `--volume=` over the `audio.volume` key over silence in a repo run, resolution only, with the player's mix a separate product underneath it.

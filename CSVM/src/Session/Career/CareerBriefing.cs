@@ -14,13 +14,12 @@ namespace CSVM.Session.Career;
 /// </summary>
 public static class CareerBriefing
 {
-    private static readonly string[] CompassPoints =
-        { "north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest" };
-
     // The enemy hulls, as chapter world/node, whose record engines carry no damage pool on that world, so none of them can die.
     // The briefing is written before the world is built, so it cannot read ZeppelinRuntime.PooledEngines; career-raid-engines
     // pins this table against it on every world.
     private static readonly HashSet<string> EngineFreeHulls = new(StringComparer.OrdinalIgnoreCase) { "C2/cargozep2", "C5/cargozep3" };
+
+    private static string[] CompassPoints => new[] { Utils.Lines.Text("career.north"), Utils.Lines.Text("career.northeast"), Utils.Lines.Text("career.east"), Utils.Lines.Text("career.southeast"), Utils.Lines.Text("career.south"), Utils.Lines.Text("career.southwest"), Utils.Lines.Text("career.west"), Utils.Lines.Text("career.northwest") };
 
     /// <summary>Whether <paramref name="spec"/>'s enemy hull has an engine that can die, so its briefing names an engine goal.
     /// True with no enemy hull, and with no chapter world (a generated stage or a hand-built spec).</summary>
@@ -37,58 +36,59 @@ public static class CareerBriefing
         int reserve = spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve && e.Stage == 0);
         var tunes = CareerTunes.Default;
         string ace = spec.Ace is { } rolled
-            ? Inv($"The ace {rolled.Name} flies a {Mech3.InstantAction.Airframes[rolled.Airframe].Name} in {rolled.Militia} paint")
-            : spec.Event == EventSortieKind.PilotDuel ? "Your own pilot flies their own plane" : "The ace";
+            ? Utils.Lines.Format("career_sortie.the_ace_flies_a", rolled.Name, Mech3.InstantAction.Airframes[rolled.Airframe].Name, rolled.Militia)
+            : spec.Event == EventSortieKind.PilotDuel ? Utils.Lines.Text("career_sortie.your_own_pilot_flies") : Utils.Lines.Text("career_sortie.the_ace");
         var lines = new List<string>
         {
             spec.Job switch
             {
                 JobType.Defence => spec.OnTheWay switch
                 {
-                    DefenceKind.Crossing => Inv($"Ambush, threat {spec.Threat} of 5: raiders jump the flight over the open sea."),
-                    DefenceKind.Overland => Inv($"Ambush, threat {spec.Threat} of 5: raiders jump the flight over open country."),
-                    _ => Inv($"Base defence, threat {spec.Threat} of 5: raiders are closing in on the zeppelin."),
+                    DefenceKind.Crossing => Utils.Lines.Format("career_sortie.situation_ambush_sea", spec.Threat),
+                    DefenceKind.Overland => Utils.Lines.Format("career_sortie.situation_ambush_land", spec.Threat),
+                    _ => Utils.Lines.Format("career_sortie.situation_base_defence", spec.Threat),
                 },
-                JobType.Duel => Inv($"Duel, threat {spec.Threat} of 5: one plane each, guns only."),
-                JobType.ClientDefence => Inv($"Client defence, threat {spec.Threat} of 5: raiders are closing in on the client's {spec.Client?.Node ?? "zeppelin"}. Lose it and the fee is lost."),
-                JobType.ZeppelinAssault => Inv($"Zeppelin assault, threat {spec.Threat} of 5: bring down the {spec.EnemyZeppelin?.Node ?? "zeppelin"}. Only torpedoes reach its gas bags; its engines take any gun."),
-                JobType.CargoRaid => Inv($"Cargo raid, threat {spec.Threat} of 5: the {spec.EnemyZeppelin?.Node ?? "zeppelin"} carries cargo. {(EngineGoal(spec) ? "Kill its engines, or its escort and half its engines," : "Shoot down its escort")} until it strikes, then board it from astern. Bring it down and the cargo is lost."),
-                JobType.Escort => Inv($"Escort, threat {spec.Threat} of 5: raiders are after the client's {spec.Client?.Node ?? "zeppelin"} on its route. Lose it and the fee is lost."),
-                JobType.GroundDefence => Inv($"Ground defence, threat {spec.Threat} of 5: raiders are coming for the client's site. Lose more than half its buildings and the fee is lost."),
-                JobType.Recon => Inv($"Recon, threat {spec.Threat} of 5: {spec.Waypoints.Count} checkpoints, each passed within {tunes.CheckpointRadius:0} m and under {tunes.CheckpointCeiling:0} m over its ground."),
-                JobType.Smuggling => Inv($"Smuggling run, threat {spec.Threat} of 5: {spec.Waypoints.Count} checkpoints to the drop inside {Clock(MissionGenerator.SmuggleClock(spec, tunes))}, under {tunes.SmuggleCeiling:0} m over the ground the whole way."),
-                JobType.Exhibition => Inv($"Exhibition, threat {spec.Threat} of 5: fly the danger zones in any order for the studio's cameras."),
-                JobType.Rescue => Inv($"Rescue, threat {spec.Threat} of 5: a pilot is down at waypoint 1. A pickup lands there once you arrive, waits {tunes.RescueWaitSeconds:0} seconds and leaves. Lose it and the rescue is lost."),
-                JobType.TrainDefence => Inv($"Train defence, threat {spec.Threat} of 5: raiders are after the client's train on its run{RunKm(spec)}. Lose the locomotive and the fee is lost."),
-                JobType.TrainAttack => Inv($"Train attack, threat {spec.Threat} of 5: stop the enemy train on its run{RunKm(spec)}. Kill its locomotive before it gets through; two gun cars guard it."),
-                _ => Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),
+                JobType.Duel => Utils.Lines.Format("career_sortie.situation_duel", spec.Threat),
+                JobType.ClientDefence => Utils.Lines.Format("career_sortie.situation_client_defence", spec.Threat, spec.Client?.Node ?? Utils.Lines.Text("career_sortie.zeppelin")),
+                JobType.ZeppelinAssault => Utils.Lines.Format("career_sortie.situation_zeppelin_assault", spec.Threat, spec.EnemyZeppelin?.Node ?? Utils.Lines.Text("career_sortie.zeppelin")),
+                JobType.CargoRaid when EngineGoal(spec) => Utils.Lines.Format("career_sortie.situation_cargo_raid_engines", spec.Threat, spec.EnemyZeppelin?.Node ?? Utils.Lines.Text("career_sortie.zeppelin")),
+                JobType.CargoRaid => Utils.Lines.Format("career_sortie.situation_cargo_raid", spec.Threat, spec.EnemyZeppelin?.Node ?? Utils.Lines.Text("career_sortie.zeppelin")),
+                JobType.Escort => Utils.Lines.Format("career_sortie.situation_escort", spec.Threat, spec.Client?.Node ?? Utils.Lines.Text("career_sortie.zeppelin")),
+                JobType.GroundDefence => Utils.Lines.Format("career_sortie.situation_ground_defence", spec.Threat),
+                JobType.Recon => Utils.Lines.Format("career_sortie.situation_recon", spec.Threat, spec.Waypoints.Count, tunes.CheckpointRadius, tunes.CheckpointCeiling),
+                JobType.Smuggling => Utils.Lines.Format("career_sortie.situation_smuggling_run", spec.Threat, spec.Waypoints.Count, Clock(MissionGenerator.SmuggleClock(spec, tunes)), tunes.SmuggleCeiling),
+                JobType.Exhibition => Utils.Lines.Format("career_sortie.situation_exhibition", spec.Threat),
+                JobType.Rescue => Utils.Lines.Format("career_sortie.situation_rescue", spec.Threat, tunes.RescueWaitSeconds),
+                JobType.TrainDefence => Utils.Lines.Format("career_sortie.situation_train_defence", spec.Threat, RunKm(spec)),
+                JobType.TrainAttack => Utils.Lines.Format("career_sortie.situation_train_attack", spec.Threat, RunKm(spec)),
+                _ => Utils.Lines.Format("career_sortie.contract_threat_of_5", spec.Job, spec.Threat),
             },
             spec.Job == JobType.Duel
-                ? Inv($"{ace} and waits {2f * km:0.0} km ahead, head-on at your altitude.")
-                : Inv($"The area lies {km:0.0} km {CompassPoint(bearing)} of your start, bearing {bearing:000}."),
+                ? Utils.Lines.Format("career_sortie.and_waits_km_ahead", ace, 2f * km)
+                : Utils.Lines.Format("career_sortie.the_area_lies_km", km, CompassPoint(bearing), bearing),
             spec.Job switch
             {
-                JobType.Patrol => Inv($"{first} enemy aircraft on the patrol route."),
-                JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence or JobType.Rescue or JobType.TrainDefence => Inv($"{first} raiders in the first wave."),
-                JobType.Bounty => first > 1 ? Inv($"{ace}, with {first - 1} escort on the patrol route.") : Inv($"{ace}, alone on the patrol route."),
-                JobType.Duel => "Your wingmen stay aboard and your rockets on their racks.",
-                JobType.ZeppelinAssault => Inv($"It flies with {first} enemy aircraft as escort, and its broadside opens once you close in."),
-                JobType.CargoRaid => Inv($"It flies its route with {first} enemy aircraft as escort."),
-                JobType.TrainAttack => Inv($"It runs with {first} enemy aircraft as escort."),
-                JobType.Recon => Inv($"{first} enemy aircraft wait off the checkpoints."),
-                JobType.Smuggling => Inv($"Over {tunes.SmuggleGrace:0} seconds above the ceiling raises an alert, each cutting the pay by {tunes.SmuggleAlertCut * 100:0} %."),
-                JobType.Exhibition => Inv($"{first} enemy aircraft are out to spoil the show."),
-                _ => Inv($"{first} enemy aircraft defending the targets."),
+                JobType.Patrol => Utils.Lines.Format("career_sortie.enemy_aircraft_on_the", first),
+                JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence or JobType.Rescue or JobType.TrainDefence => Utils.Lines.Format("career_sortie.raiders_in_the_first", first),
+                JobType.Bounty => first > 1 ? Utils.Lines.Format("career_sortie.with_escort_on_the", ace, first - 1) : Utils.Lines.Format("career_sortie.alone_on_the_patrol", ace),
+                JobType.Duel => Utils.Lines.Text("career_sortie.your_wingmen_stay_aboard"),
+                JobType.ZeppelinAssault => Utils.Lines.Format("career_sortie.it_flies_with_enemy", first),
+                JobType.CargoRaid => Utils.Lines.Format("career_sortie.it_flies_its_route", first),
+                JobType.TrainAttack => Utils.Lines.Format("career_sortie.it_runs_with_enemy", first),
+                JobType.Recon => Utils.Lines.Format("career_sortie.enemy_aircraft_wait_off", first),
+                JobType.Smuggling => Utils.Lines.Format("career_sortie.over_seconds_above_the", tunes.SmuggleGrace, tunes.SmuggleAlertCut * 100),
+                JobType.Exhibition => Utils.Lines.Format("career_sortie.enemy_aircraft_are_out", first),
+                _ => Utils.Lines.Format("career_sortie.enemy_aircraft_defending_the", first),
             },
         };
         if (reserve > 0)
         {
             lines.Add(spec.ReserveTrigger switch
             {
-                ReserveTrigger.TimeElapsed => Inv($"A reserve of {reserve} aircraft comes in {spec.ReserveDelaySeconds} seconds after the start, or as soon as the first wave is down."),
-                ReserveTrigger.HalfFirstWaveDown => Inv($"A second wave of {reserve} raiders comes in once half the first is down."),
-                ReserveTrigger.Alert => Inv($"A patrol of {reserve} aircraft hunts you from the first alert."),
-                _ => Inv($"A reserve of {reserve} aircraft comes in once the first target is destroyed."),
+                ReserveTrigger.TimeElapsed => Utils.Lines.Format("career_sortie.a_reserve_of_aircraft", reserve, spec.ReserveDelaySeconds),
+                ReserveTrigger.HalfFirstWaveDown => Utils.Lines.Format("career_sortie.a_second_wave_of", reserve),
+                ReserveTrigger.Alert => Utils.Lines.Format("career_sortie.a_patrol_of_aircraft", reserve),
+                _ => Utils.Lines.Format("career_sortie.a_reserve_of_aircraft_comes", reserve),
             });
         }
 
@@ -100,14 +100,14 @@ public static class CareerBriefing
         if (targets.Count > 0 && spec.Job == JobType.GroundDefence)
         {
             lines.Add(flak > 0
-                ? Inv($"The client's site: {string.Join(", ", targets)}, with {Noun(MissionGenerator.FlakPrefab, flak)} of its own.")
-                : Inv($"The client's site: {string.Join(", ", targets)}."));
+                ? Utils.Lines.Format("career_sortie.the_clients_site_with", string.Join(", ", targets), Noun(MissionGenerator.FlakPrefab, flak))
+                : Utils.Lines.Format("career_sortie.the_clients_site", string.Join(", ", targets)));
         }
         else if (targets.Count > 0)
         {
             lines.Add(flak > 0
-                ? Inv($"Targets: {string.Join(", ", targets)}, guarded by {Noun(MissionGenerator.FlakPrefab, flak)}.")
-                : Inv($"Targets: {string.Join(", ", targets)}."));
+                ? Utils.Lines.Format("career_sortie.targets_guarded_by", string.Join(", ", targets), Noun(MissionGenerator.FlakPrefab, flak))
+                : Utils.Lines.Format("career_sortie.targets", string.Join(", ", targets)));
         }
 
         // B16: what the event sortie adds to its job.
@@ -115,21 +115,21 @@ public static class CareerBriefing
         {
             lines.Insert(1, kind switch
             {
-                EventSortieKind.PilotDuel => "A quarrel in the gang, settled in the air at the first down.",
-                EventSortieKind.Mutiny => Inv($"The deserters are making off with {first} of the gang's planes. Down them before {(int)CareerTunes.Default.DeserterEscapeSeconds / 60} minutes are out, or they are gone."),
-                EventSortieKind.CameraPlane => "The studio's camera plane flies with you; bring it through to a met primary for the studio's bonus.",
-                _ => "Bounty hunters are circling the mooring.",
+                EventSortieKind.PilotDuel => Utils.Lines.Text("career_sortie.a_quarrel_in_the"),
+                EventSortieKind.Mutiny => Utils.Lines.Format("career_sortie.the_deserters_are_making", first, (int)CareerTunes.Default.DeserterEscapeSeconds / 60),
+                EventSortieKind.CameraPlane => Utils.Lines.Text("career_sortie.the_studios_camera_plane"),
+                _ => Utils.Lines.Text("career_sortie.bounty_hunters_are_circling"),
             });
         }
 
         // A unique contract names its preset and each wave as the preset sets it up.
         if (UniqueContracts.PresetOf(spec.Preset) is { } preset)
         {
-            lines.Insert(1, Inv($"Unique: {preset.Name}."));
-            lines.InsertRange(2, preset.Waves.Select((w, k) => Inv($"Wave {k + 1}: {w.Count} {w.Militia} {w.Aircraft}, {w.Skill}.")));
+            lines.Insert(1, Utils.Lines.Format("career_sortie.unique", preset.Name));
+            lines.InsertRange(2, preset.Waves.Select((w, k) => Utils.Lines.Format("career_sortie.wave", k + 1, w.Count, w.Militia, w.Aircraft, w.Skill)));
             if (spec.Job == JobType.Exhibition && spec.Waypoints.Count > 0)
             {
-                lines.Add(Inv($"Zones: {spec.Waypoints.Count}."));
+                lines.Add(Utils.Lines.Format("career_sortie.zones", spec.Waypoints.Count));
             }
         }
 
@@ -139,23 +139,23 @@ public static class CareerBriefing
             lines.InsertRange(1, scenario.Briefing.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Prepend(scenario.Name));
         }
 
-        lines.AddRange(spec.Objectives.Select(o => $"{(o.Primary ? "Primary" : "Secondary")}: {Objective(o)}."));
+        lines.AddRange(spec.Objectives.Select(o => o.Primary ? Utils.Lines.Format("career_sortie.primary", Objective(o)) : Utils.Lines.Format("career_sortie.secondary", Objective(o))));
         return lines;
     }
 
     /// <summary>A <paramref name="job"/>'s name as a board heads it.</summary>
     public static string Title(JobType job) => job switch
     {
-        JobType.Defence => "Base defence",
-        JobType.ClientDefence => "Client defence",
-        JobType.ZeppelinAssault => "Zeppelin assault",
-        JobType.CargoRaid => "Cargo raid",
-        JobType.GroundDefence => "Ground defence",
-        JobType.Smuggling => "Smuggling run",
-        JobType.AirRace => "Air race",
-        JobType.Rescue => "Rescue",
-        JobType.TrainDefence => "Train defence",
-        JobType.TrainAttack => "Train attack",
+        JobType.Defence => Utils.Lines.Text("career_sortie.base_defence"),
+        JobType.ClientDefence => Utils.Lines.Text("career_sortie.client_defence"),
+        JobType.ZeppelinAssault => Utils.Lines.Text("career_sortie.zeppelin_assault"),
+        JobType.CargoRaid => Utils.Lines.Text("career_sortie.cargo_raid"),
+        JobType.GroundDefence => Utils.Lines.Text("career_sortie.ground_defence"),
+        JobType.Smuggling => Utils.Lines.Text("career_sortie.smuggling_run"),
+        JobType.AirRace => Utils.Lines.Text("career_sortie.air_race"),
+        JobType.Rescue => Utils.Lines.Text("career_sortie.rescue"),
+        JobType.TrainDefence => Utils.Lines.Text("career_sortie.train_defence"),
+        JobType.TrainAttack => Utils.Lines.Text("career_sortie.train_attack"),
         _ => job.ToString(),
     };
 
@@ -164,13 +164,13 @@ public static class CareerBriefing
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(tunes);
-        string course = CareerSorties.RaceCourse(contract)?.Replace('_', ' ') ?? "no course";
-        var purses = tunes.AirRacePurses.Select((p, i) => Inv($"{Flight.Modes.StuntRace.Ordinal(i + 1)} {p:0.#}x"));
+        string course = CareerSorties.RaceCourse(contract)?.Replace('_', ' ') ?? Utils.Lines.Text("career_sortie.no_course");
+        var purses = tunes.AirRacePurses.Select((p, i) => Inv($"{Ordinal(i + 1)} {p:0.#}x"));
         return new[]
         {
-            Inv($"Air race, threat {contract.Threat} of 5: {course}, best run in {tunes.AirRaceMinutes} minutes."),
-            Inv($"{tunes.AirRaceRivals} rivals."),
-            "Purse: " + string.Join(", ", purses) + " the stake.",
+            Utils.Lines.Format("career_sortie.situation_air_race", contract.Threat, course, tunes.AirRaceMinutes),
+            Utils.Lines.Format("career_sortie.rivals", tunes.AirRaceRivals),
+            Utils.Lines.Format("career_sortie.purse_the_stake", string.Join(", ", purses)),
         };
     }
 
@@ -195,33 +195,42 @@ public static class CareerBriefing
     /// <summary>What <paramref name="objective"/> asks, in the briefing's words.</summary>
     public static string Objective(MissionObjective objective) => objective.Kind switch
     {
-        ObjectiveKind.DestroyTargets when objective.Site >= 0 => Inv($"destroy every ground target at site {objective.Site + 1}"),
-        ObjectiveKind.DestroyTargets => "destroy every ground target",
-        ObjectiveKind.DestroyAce => "shoot down the ace",
-        ObjectiveKind.DestroyCannons => "destroy the zeppelin's cannons",
-        ObjectiveKind.DestroyZeppelin => "bring the hull down or capture it",
-        ObjectiveKind.CaptureCargo => "board the transport once it strikes and take its cargo",
-        ObjectiveKind.ReachWaypoint when objective.Site < 0 => "reach the drop in time",
-        ObjectiveKind.ReachWaypoint => Inv($"reach waypoint {objective.Site + 1}"),
-        ObjectiveKind.FlyZones => "fly through every danger zone, in any order",
-        ObjectiveKind.HookCrate => "hook the loose crate by the supply dump and carry it home",
-        ObjectiveKind.LeaveArea => Inv($"fly {CareerTunes.Default.ReconLeave / 1000f:0.#} km clear of the last checkpoint"),
-        ObjectiveKind.FinishRace => "finish in a paying place",
-        ObjectiveKind.PickUp => "keep the pickup flying until it has the pilot and leaves the area",
-        ObjectiveKind.TrainSafe => "keep the client's locomotive running until the train reaches the end of its run or every raider is down",
-        ObjectiveKind.StopTrain => "destroy the enemy train's locomotive before the train reaches the end of its run",
-        ObjectiveKind.EscortHull => Inv($"keep the client's zeppelin flying for {(int)CareerTunes.Default.EscortSeconds / 60}:{(int)CareerTunes.Default.EscortSeconds % 60:00}, or down every raider"),
-        _ => objective.Wave == EnemyWave.Reserve ? "shoot down the reserve fighters" : "shoot down the enemy fighters",
+        ObjectiveKind.DestroyTargets when objective.Site >= 0 => Utils.Lines.Format("career_sortie.destroy_every_target_at", objective.Site + 1),
+        ObjectiveKind.DestroyTargets => Utils.Lines.Text("career_sortie.destroy_every_target"),
+        ObjectiveKind.DestroyAce => Utils.Lines.Text("career_sortie.shoot_down_the_ace"),
+        ObjectiveKind.DestroyCannons => Utils.Lines.Text("career_sortie.destroy_the_zeppelins_cannons"),
+        ObjectiveKind.DestroyZeppelin => Utils.Lines.Text("career_sortie.bring_the_hull_down"),
+        ObjectiveKind.CaptureCargo => Utils.Lines.Text("career_sortie.board_the_transport_once"),
+        ObjectiveKind.ReachWaypoint when objective.Site < 0 => Utils.Lines.Text("career_sortie.reach_the_drop_in"),
+        ObjectiveKind.ReachWaypoint => Utils.Lines.Format("career_sortie.reach_waypoint", objective.Site + 1),
+        ObjectiveKind.FlyZones => Utils.Lines.Text("career_sortie.fly_every_danger_zone"),
+        ObjectiveKind.HookCrate => Utils.Lines.Text("career_sortie.hook_the_loose_crate"),
+        ObjectiveKind.LeaveArea => Utils.Lines.Format("career_sortie.fly_km_clear_of", CareerTunes.Default.ReconLeave / 1000f),
+        ObjectiveKind.FinishRace => Utils.Lines.Text("career_sortie.finish_in_a_paying"),
+        ObjectiveKind.PickUp => Utils.Lines.Text("career_sortie.keep_the_pickup_flying"),
+        ObjectiveKind.TrainSafe => Utils.Lines.Text("career_sortie.keep_the_clients_locomotive"),
+        ObjectiveKind.StopTrain => Utils.Lines.Text("career_sortie.destroy_the_enemy_trains"),
+        ObjectiveKind.EscortHull => Utils.Lines.Format("career_sortie.keep_the_clients_zeppelin", (int)CareerTunes.Default.EscortSeconds / 60, (int)CareerTunes.Default.EscortSeconds % 60),
+        _ => objective.Wave == EnemyWave.Reserve ? Utils.Lines.Text("career_sortie.shoot_down_the_reserve") : Utils.Lines.Text("career_sortie.shoot_down_the_enemy"),
     };
 
     /// <summary>What <paramref name="bonus"/> asks, in the board's, the HUD's and the debrief's words.</summary>
     public static string Bonus(BonusObjective bonus) => bonus.Kind switch
     {
-        BonusKind.NoTransportLost => "no gasbag lost",
-        BonusKind.UnderTime => Inv($"finish under {bonus.Seconds / 60}:{bonus.Seconds % 60:00}"),
-        BonusKind.CaptureInsteadOfDestroy => "capture instead of destroy",
-        BonusKind.WeaponKill => bonus.Weapon == BonusWeapon.Guns ? "a kill with guns" : "a kill with rockets",
-        _ => Inv($"a gun hit rate above {CareerTunes.Default.DuelHitRate * 100:0} %"),
+        BonusKind.NoTransportLost => Utils.Lines.Text("career_sortie.no_gasbag_lost"),
+        BonusKind.UnderTime => Utils.Lines.Format("career_sortie.finish_under", bonus.Seconds / 60, bonus.Seconds % 60),
+        BonusKind.CaptureInsteadOfDestroy => Utils.Lines.Text("career_sortie.capture_instead_of_destroy"),
+        BonusKind.WeaponKill => bonus.Weapon == BonusWeapon.Guns ? Utils.Lines.Text("career_sortie.a_kill_with_guns") : Utils.Lines.Text("career_sortie.a_kill_with_rockets"),
+        _ => Utils.Lines.Format("career_sortie.a_gun_hit_rate", CareerTunes.Default.DuelHitRate * 100),
+    };
+
+    /// <summary>A race's finishing place: 1 reads "1st".</summary>
+    internal static string Ordinal(int place) => place switch
+    {
+        1 => Utils.Lines.Text("career_sortie.place_1"),
+        2 => Utils.Lines.Text("career_sortie.place_2"),
+        3 => Utils.Lines.Text("career_sortie.place_3"),
+        _ => Utils.Lines.Format("career_sortie.place_n", place),
     };
 
     /// <summary><paramref name="seconds"/> as minutes and seconds, rounded down: 247.9 reads "4:07".</summary>
@@ -246,6 +255,6 @@ public static class CareerBriefing
 
     // A train's run in kilometres and minutes at its speed, empty with no run.
     private static string RunKm(MissionSpec spec) => spec.Train is { } run
-        ? Inv($" of {MathF.Abs(run.To - run.From) / 1000f:0.0} km, about {MathF.Abs(run.To - run.From) / Train.Speed / 60f:0} minutes")
+        ? Utils.Lines.Format("career_sortie.train_run", MathF.Abs(run.To - run.From) / 1000f, MathF.Abs(run.To - run.From) / Train.Speed / 60f)
         : "";
 }

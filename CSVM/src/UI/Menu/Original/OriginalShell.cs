@@ -1648,7 +1648,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
                 layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Ui, logo.Art[0], logo.Frames), logo.Int("X"), logo.Int("Y")));
             }
 
-            layers.Lines.Add(new BoardLine("OPTIONS", OptionsX, OptionsTop - 44f, 0f, HeadingFont, BoardInk.Heading));
+            layers.Lines.Add(new BoardLine(Lines.Text("shell.options_heading"), OptionsX, OptionsTop - 44f, 0f, HeadingFont, BoardInk.Heading));
             return;
         }
 
@@ -1885,12 +1885,12 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         switch (_screen)
         {
             case OriginalScreen.TopLevel:
-                rows.Add(TextButton(FreeFlightKey, "FREE FLIGHT", DoorX, DoorY, true, 0));
-                rows.Add(TextButton(DogfightKey, "DOGFIGHT", DoorX, DogfightDoorY, true, 0));
-                rows.Add(TextButton(JoinBoardKey, "JOIN BOARD", DoorX, JoinBoardDoorY, true, 0));
+                rows.Add(TextButton(FreeFlightKey, Lines.Text("shell.door_free_flight"), DoorX, DoorY, true, 0));
+                rows.Add(TextButton(DogfightKey, Lines.Text("shell.door_dogfight"), DoorX, DogfightDoorY, true, 0));
+                rows.Add(TextButton(JoinBoardKey, Lines.Text("shell.door_join_board"), DoorX, JoinBoardDoorY, true, 0));
                 if (Logbook != null)
                 {
-                    rows.Add(TextButton(CareerKey, "CAREER", DoorX, CareerDoorY, true, 0));
+                    rows.Add(TextButton(CareerKey, Lines.Text("shell.door_career"), DoorX, CareerDoorY, true, 0));
                 }
 
                 var main = _layout.Screen(OriginalAvailability.MainMenuSection);
@@ -1936,10 +1936,10 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         var screen = _layout.Screen(PreferencesSection);
         if (screen == null)
         {
-            rows.Add(TextButton(OriginalOptionsScreen.GameOptionsDoorKey, "GAME OPTIONS", OptionsX, OptionsTop, true, 0));
-            rows.Add(TextButton(OriginalOptionsScreen.AudioDoorKey, "AUDIO", OptionsX, OptionsTop + OptionsPitch, true, 0));
-            rows.Add(TextButton(OriginalOptionsScreen.VideoDoorKey, "VIDEO", OptionsX, OptionsTop + (2f * OptionsPitch), true, 0));
-            rows.Add(TextButton(BackKey, "BACK", OptionsX, OptionsTop + (3f * OptionsPitch), true, 0));
+            rows.Add(TextButton(OriginalOptionsScreen.GameOptionsDoorKey, Lines.Text("shell.door_game_options"), OptionsX, OptionsTop, true, 0));
+            rows.Add(TextButton(OriginalOptionsScreen.AudioDoorKey, Lines.Text("shell.door_audio"), OptionsX, OptionsTop + OptionsPitch, true, 0));
+            rows.Add(TextButton(OriginalOptionsScreen.VideoDoorKey, Lines.Text("shell.door_video"), OptionsX, OptionsTop + (2f * OptionsPitch), true, 0));
+            rows.Add(TextButton(BackKey, Lines.Text("shell.door_back"), OptionsX, OptionsTop + (3f * OptionsPitch), true, 0));
             return;
         }
 
@@ -1957,7 +1957,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         }
         else
         {
-            rows.Add(TextButton(BackKey, "BACK", OptionsX, OptionsTop, true, 0));
+            rows.Add(TextButton(BackKey, Lines.Text("shell.door_back"), OptionsX, OptionsTop, true, 0));
         }
     }
 

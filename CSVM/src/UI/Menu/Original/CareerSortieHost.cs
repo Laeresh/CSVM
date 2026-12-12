@@ -5,6 +5,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
 using CSVM.Spec;
 using CSVM.UI.Campaign;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -532,7 +533,7 @@ internal sealed class CareerSortieHost
         string? refusal = null;
         return draft.Order(out refusal) is { } order && CareerSorties.LegendsOf(draft.State, order, out refusal) is { } sortie
             ? LegendsRefusal(sortie, null, out _)
-            : refusal ?? "No order";
+            : refusal ?? Lines.Text("career_sortie.no_order");
     }
 
     /// <summary>The guest flying the sortie's seat <paramref name="seat"/> as the launch would seat it, null for none.</summary>
@@ -554,10 +555,10 @@ internal sealed class CareerSortieHost
         string? refusal = null;
         if (_sortie?.Order(out refusal) is not { } order)
         {
-            return refusal ?? "no sortie";
+            return refusal ?? Lines.Text("career_sortie.no_sortie");
         }
 
-        return OrderSeat(seat) is { } at ? CareerSorties.GuestRefusal(order, at) : "no pilot flies this plane";
+        return OrderSeat(seat) is { } at ? CareerSorties.GuestRefusal(order, at) : Lines.Text("career_sortie.no_pilot_flies_this");
     }
 
     /// <summary>Seats guest <paramref name="slot"/> on the sortie's seat <paramref name="seat"/>. A guest pinned there before
@@ -634,7 +635,7 @@ internal sealed class CareerSortieHost
     // that another guest flies, is refused with why; a host's later pin overrides it until the guest asks again.
     private string? TakeSeat(int slot, int seat)
     {
-        if ((GuestRefusal(seat) ?? (GuestAt(seat) is { } other && other.Slot != slot ? "a guest already flies it" : null)) is { } refusal)
+        if ((GuestRefusal(seat) ?? (GuestAt(seat) is { } other && other.Slot != slot ? Lines.Text("career_sortie.a_guest_already_flies") : null)) is { } refusal)
         {
             return refusal;
         }
@@ -648,7 +649,7 @@ internal sealed class CareerSortieHost
             }
         }
 
-        return SeatGuest(seat, slot) ? null : "no seat";
+        return SeatGuest(seat, slot) ? null : Lines.Text("career_sortie.no_seat_mark");
     }
 
     // The draft seat guest `slot` flies, 0 for none.

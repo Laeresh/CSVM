@@ -47,8 +47,8 @@ public static class SpyglassScaleSetting
     {
         SavedField = "spyglassScale",
         LogName = "spyglass_scale",
-        Labels = SpyglassScaleSetting.Labels,
-        Detail = static _ => "Draw the round picture of an off-screen target larger.",
+        LabelSource = static () => SpyglassScaleSetting.Labels,
+        Detail = static _ => Lines.Text("settings.spyglass_scale_detail"),
         Shown = static _ => Default,
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default, null),
         Take = static resolved =>

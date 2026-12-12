@@ -97,14 +97,6 @@ public sealed record LoadSheet(
 /// </summary>
 public static class LoadScreens
 {
-    /// <summary>What Esc on a guest's held load screen asks: leaving the match for the games list.
-    /// The remake's own words, since the original's start barrier offers no way out.</summary>
-    public const string GuestLeaveQuestion = "Leave this game and go back to the games list?";
-
-    /// <summary>What Esc on a host's held load screen asks: calling the start off for everybody.
-    /// </summary>
-    public const string HostLeaveQuestion = "Call this game off and take every player back to the lobby?";
-
     // The menus' focus mark round a messagebox answer (OriginalShell.FocusBox), in the layout's
     // DISABLED grey at three quarters. It stands three pixels clear, so the strip's art cannot cover it.
     private const byte FocusGrey = 188;
@@ -174,6 +166,14 @@ public static class LoadScreens
     // and its scrapbook's notes write in. The larger size goes where a band has room for it.
     private static readonly LanguiFace HandLarge = LanguiFace.Parse("VIN18")!.Value;
     private static readonly LanguiFace HandSmall = LanguiFace.Parse("VIN14")!.Value;
+
+    /// <summary>What Esc on a host's held load screen asks: calling the start off for everybody.
+    /// </summary>
+    public static string HostLeaveQuestion => Lines.Text("match.host_leave");
+
+    /// <summary>What Esc on a guest's held load screen asks: leaving the match for the games list.
+    /// The remake's own words, since the original's start barrier offers no way out.</summary>
+    public static string GuestLeaveQuestion => Lines.Text("match.guest_leave");
 
     /// <summary>The board a node holds before it has one of its own, drawing nothing.</summary>
     public static ComposedBoard Empty { get; } = new(
@@ -317,8 +317,8 @@ public static class LoadScreens
     {
         ArgumentNullException.ThrowIfNull(messages);
         string players = tally is { } count
-            ? string.Create(CultureInfo.InvariantCulture, $"other players ({count.Loaded}/{count.Total})")
-            : "other players";
+            ? Lines.Format("match.other_players_count", count.Loaded, count.Total)
+            : Lines.Text("match.other_players");
         return messages.Format(WaitingKey, players);
     }
 
@@ -355,9 +355,9 @@ public static class LoadScreens
         var buttons = new[]
         {
             new Campaign.CampaignBoards.DialogButton(
-                Campaign.CampaignBoards.DialogLeftKey, "Yes", ComposedBoard.PlaqueFrame(4, lit == 0, false), ComposedBoard.DialogInk(false)),
+                Campaign.CampaignBoards.DialogLeftKey, Lines.Text("board.yes"), ComposedBoard.PlaqueFrame(4, lit == 0, false), ComposedBoard.DialogInk(false)),
             new Campaign.CampaignBoards.DialogButton(
-                Campaign.CampaignBoards.DialogRightKey, "No", ComposedBoard.PlaqueFrame(4, lit == 1, false), ComposedBoard.DialogInk(false)),
+                Campaign.CampaignBoards.DialogRightKey, Lines.Text("board.no"), ComposedBoard.PlaqueFrame(4, lit == 1, false), ComposedBoard.DialogInk(false)),
         };
         var (x, y, width, height) = AnswerAt(focus, strip);
         var mark = new BoardFill(

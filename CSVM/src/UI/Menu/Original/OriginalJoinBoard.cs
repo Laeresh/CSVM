@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CSVM.Display;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -220,8 +221,8 @@ public sealed class OriginalJoinBoard : IOriginalScreenModule
 
         // CONTINUE first, so the board opens with the focus on the press that keeps the manifest
         // rather than on the one that drops it.
-        rows.Add(Plaque(ContinueKey, "CONTINUE", ContinueX, PlaqueY));
-        rows.Add(Plaque(BackKey, "BACK", BackX, PlaqueY));
+        rows.Add(Plaque(ContinueKey, Lines.Text("shell.door_continue"), ContinueX, PlaqueY));
+        rows.Add(Plaque(BackKey, Lines.Text("shell.door_back"), BackX, PlaqueY));
         rows.AddRange(bots);
     }
 
@@ -276,8 +277,8 @@ public sealed class OriginalJoinBoard : IOriginalScreenModule
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(layers);
         layers.Backdrop.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Ui, Background), 0f, 0f));
-        layers.Lines.Add(new BoardLine("CREW MANIFEST", ManifestX, ManifestY, 0f, HeadingFont, BoardInk.Heading, Bold: true));
-        string subtitle = Roster?.Closed(1) == true ? "one seat while VR mode is on" : "four seats, no stowaways";
+        layers.Lines.Add(new BoardLine(Lines.Text("lobby.manifest"), ManifestX, ManifestY, 0f, HeadingFont, BoardInk.Heading, Bold: true));
+        string subtitle = Roster?.Closed(1) == true ? Lines.Text("lobby.manifest_vr") : Lines.Text("lobby.manifest_four");
         layers.Lines.Add(new BoardLine(subtitle, ManifestX, SubtitleY, 0f, SmallFont, BoardInk.Detail, Italic: true));
         for (int entry = 0; entry < Entries; entry++)
         {
@@ -302,8 +303,8 @@ public sealed class OriginalJoinBoard : IOriginalScreenModule
         // An open list stands alone in the rows, so the plaques under it are drawn as they stand.
         if (_bots.OpenDropdown != null)
         {
-            _host.ComposeGenericRow(Plaque(ContinueKey, "CONTINUE", ContinueX, PlaqueY), false, false, -1, layers);
-            _host.ComposeGenericRow(Plaque(BackKey, "BACK", BackX, PlaqueY), false, false, -1, layers);
+            _host.ComposeGenericRow(Plaque(ContinueKey, Lines.Text("shell.door_continue"), ContinueX, PlaqueY), false, false, -1, layers);
+            _host.ComposeGenericRow(Plaque(BackKey, Lines.Text("shell.door_back"), BackX, PlaqueY), false, false, -1, layers);
         }
     }
 
@@ -323,10 +324,10 @@ public sealed class OriginalJoinBoard : IOriginalScreenModule
     // The bot plaques' words, remake-only as the lobby's are, in the board's capitals.
     private static string PlaqueLabel(string key) => key switch
     {
-        AddBotKey => "ADD BOT",
-        FillKey => "FILL TO",
-        RemoveBotKey => "REMOVE",
-        BotDoneKey => "ACCEPT",
+        AddBotKey => Lines.Text("lobby.door_add_bot"),
+        FillKey => Lines.Text("lobby.door_fill_to"),
+        RemoveBotKey => Lines.Text("lobby.door_remove_bot"),
+        BotDoneKey => Lines.Text("lobby.door_accept"),
         _ => string.Empty,
     };
 
@@ -358,23 +359,23 @@ public sealed class OriginalJoinBoard : IOriginalScreenModule
             BoardInk.Dialog, Justify: BoardJustify.Center, Bold: true));
         if (!signed && roster?.Closed(entry) == true)
         {
-            layers.Lines.Add(new BoardLine("closed seat", WordsX, y + DeviceDrop, WordsWidth, DeviceFont,
+            layers.Lines.Add(new BoardLine(Lines.Text("lobby.closed_seat"), WordsX, y + DeviceDrop, WordsWidth, DeviceFont,
                 BoardInk.Detail, Italic: true));
-            layers.Lines.Add(new BoardLine("VR mode flies one seat", WordsX, y + StatusDrop, 0f,
+            layers.Lines.Add(new BoardLine(Lines.Text("lobby.closed_seat_vr"), WordsX, y + StatusDrop, 0f,
                 SmallFont, BoardInk.Detail, Italic: true));
         }
         else if (signed)
         {
             layers.Lines.Add(new BoardLine(roster!.Device(entry), WordsX, y + DeviceDrop, WordsWidth, DeviceFont,
                 BoardInk.Row, Italic: true));
-            layers.Lines.Add(new BoardLine("signed on", WordsX, y + StatusDrop, 0f, SmallFont,
+            layers.Lines.Add(new BoardLine(Lines.Text("lobby.signed_on"), WordsX, y + StatusDrop, 0f, SmallFont,
                 BoardInk.Detail, Italic: true));
         }
         else
         {
-            layers.Lines.Add(new BoardLine("open seat", WordsX, y + DeviceDrop, WordsWidth, DeviceFont,
+            layers.Lines.Add(new BoardLine(Lines.Text("lobby.open_seat"), WordsX, y + DeviceDrop, WordsWidth, DeviceFont,
                 BoardInk.Detail, Italic: true));
-            layers.Lines.Add(new BoardLine(BoardLine.GlyphSlot + " to sign on", WordsX, y + StatusDrop, 0f,
+            layers.Lines.Add(new BoardLine(Lines.Format("lobby.to_sign_on", BoardLine.GlyphSlot), WordsX, y + StatusDrop, 0f,
                 SmallFont, BoardInk.Detail, Italic: true)
             {
                 Glyph = ControlGlyphs.PadA,
@@ -387,15 +388,15 @@ public sealed class OriginalJoinBoard : IOriginalScreenModule
 
     private void ComposeArticles(BoardLayers layers)
     {
-        layers.Lines.Add(new BoardLine("ARTICLES OF THE CREW", ArticlesX, ArticlesY, 0f, ArticlesFont,
+        layers.Lines.Add(new BoardLine(Lines.Text("lobby.articles"), ArticlesX, ArticlesY, 0f, ArticlesFont,
             BoardInk.Heading, Bold: true));
-        Article(layers, "First " + BoardLine.GlyphSlot + " takes the captain's chair.",
+        Article(layers, Lines.Format("lobby.article_first", BoardLine.GlyphSlot),
             ControlGlyphs.PadA, ArticleTop);
-        Article(layers, BoardLine.GlyphSlot + " and your name goes in the log.",
+        Article(layers, Lines.Format("lobby.article_join", BoardLine.GlyphSlot),
             ControlGlyphs.PadA, ArticleTop + ArticlePitch);
-        Article(layers, BoardLine.GlyphSlot + " and you walk the plank.",
+        Article(layers, Lines.Format("lobby.article_leave", BoardLine.GlyphSlot),
             ControlGlyphs.PadB, ArticleTop + (2f * ArticlePitch));
-        Article(layers, "Captain, press " + BoardLine.GlyphSlot + " to cast off.",
+        Article(layers, Lines.Format("lobby.article_cast_off", BoardLine.GlyphSlot),
             ControlGlyphs.PadStart, CastOffY);
     }
 

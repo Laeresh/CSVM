@@ -1,6 +1,7 @@
 using System;
 using CSVM.Display;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.UI.Overlays;
@@ -41,8 +42,7 @@ public sealed partial class PhotoModeHud : CanvasLayer
         };
         hud._hint = new Label
         {
-            Text = "PHOTO MODE   ·   RMB / right stick look   ·   WASD/QE fly   ·   "
-                 + "F (pad X) lock target   ·   Esc (pad B) menu",
+            Text = Lines.Text("board.photo_help"),
             Position = new Vector2(18f, 14f),
             Modulate = new Color(0.78f, 0.9f, 1f),
         };

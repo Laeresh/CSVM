@@ -34,7 +34,7 @@ public static class AimAssistSetting
     public static readonly IReadOnlyList<string> Words = new[] { "off", Default, "strong" };
 
     /// <summary>What the row shows for each of <see cref="Words"/>.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Off", "Original", "Strong" };
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.off", "settings.original", "settings.strong");
 
     /// <summary>Whether <paramref name="word"/> is one of <see cref="Words"/>.</summary>
     public static bool IsWord(string? word) => IndexOf(word) >= 0;

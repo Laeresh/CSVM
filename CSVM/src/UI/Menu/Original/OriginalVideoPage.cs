@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -117,10 +118,6 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
     private const float BarWidth = 16f;
     private const float BarArrowHeight = 12f;
 
-    private static readonly string[] GraphicsWords = { "FAITHFUL", "ENHANCED" };
-
-    private static readonly string[] OffOnWords = { "Off", "On" };
-
     // The seven authored dropdown lines, top to bottom. The dropdown rows scroll through them as a
     // window, so a row takes the widgets of whichever line it stands on.
     private static readonly VideoSlot[] DropSlots =
@@ -138,48 +135,48 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
     // description, a control and the words of the store field it reads and writes.
     private static readonly VideoOption[] Dropdowns =
     {
-        new(MonitorKey, "Monitor", null,
-            _ => "Select the monitor the game opens on.",
+        new(MonitorKey, "options.monitor", null,
+            _ => Lines.Text("options.monitor_detail"),
             OriginalRowKind.Dropdown, c => c.Screens.Labels, c => c.MonitorAt,
             (c, i) => c.MonitorIndex = CSVM.Utils.MonitorSetting.Word(i)),
-        new(ResolutionKey, "Resolution", null,
+        new(ResolutionKey, "options.resolution", null,
             ResolutionDescription,
             OriginalRowKind.Dropdown, c => c.Sizes.Words, c => c.ResolutionAt,
             (c, i) => c.Resolution = c.Sizes.Words[i],
             c => !c.ResolutionPinned),
-        new(DisplayModeKey, "Display Mode", null,
-            _ => "Select how the window sits on the screen.",
+        new(DisplayModeKey, "options.display_mode", null,
+            _ => Lines.Text("options.display_mode_detail"),
             OriginalRowKind.Dropdown, _ => DisplaySettingRows.DisplayModeLabels, c => c.DisplayModeAt,
             (c, i) => c.DisplayMode = CSVM.Utils.DisplayWords.DisplayModes[i], HeadsetRow: false),
-        new(VrVignetteKey, "Comfort Vignette", null,
+        new(VrVignetteKey, "options.vr_vignette", null,
             _ => DisplaySettingRows.VrVignetteDetail,
             OriginalRowKind.Dropdown, _ => CSVM.Utils.VrVignetteSetting.Labels(),
             c => DisplaySettingRows.WordIndex(CSVM.Utils.VrVignetteSetting.Words, c.VrVignette, CSVM.Utils.VrVignetteSetting.Default),
             (c, i) => c.VrVignette = CSVM.Utils.VrVignetteSetting.Words[i], HeadsetRow: true),
-        new(VSyncKey, "V-Sync", null,
-            _ => "Select the frame pacing.",
+        new(VSyncKey, "options.vsync", null,
+            _ => Lines.Text("options.vsync_detail"),
             OriginalRowKind.Dropdown, _ => DisplaySettingRows.VSyncLabels, c => c.VSyncAt,
             (c, i) => c.VSync = CSVM.Utils.DisplayWords.VSyncChoices[i], HeadsetRow: false),
-        new(VrRenderScaleKey, "VR Render Scale", null,
+        new(VrRenderScaleKey, "options.vr_render_scale", null,
             _ => DisplaySettingRows.VrRenderScaleDetail,
             OriginalRowKind.Dropdown, _ => CSVM.Utils.VrRenderScaleSetting.Labels(),
             c => DisplaySettingRows.WordIndex(CSVM.Utils.VrRenderScaleSetting.Words, c.VrRenderScale, CSVM.Utils.VrRenderScaleSetting.Default),
             (c, i) => c.VrRenderScale = CSVM.Utils.VrRenderScaleSetting.Words[i], HeadsetRow: true),
-        Word(RenderScaleKey, CSVM.Utils.RenderScaleSetting.Lookup, "Render Scale"),
-        Word(AntiAliasingKey, CSVM.Utils.AntiAliasingSetting.Lookup, "Anti-aliasing"),
-        Word(ShadowQualityKey, CSVM.Utils.ShadowQualitySetting.Lookup, "Shadow Quality"),
-        Word(ViewDistanceKey, CSVM.Utils.ViewDistance.Lookup, "View Distance"),
-        Word(VegetationQualityKey, CSVM.Utils.VegetationQualitySetting.Lookup, "Vegetation"),
-        Word(VegetationModelsKey, CSVM.Utils.VegetationModelsSetting.Lookup, "3D Scenery"),
-        Word(GroundCoverKey, CSVM.Utils.GroundCoverSetting.Lookup, "Ground Cover"),
-        Word(CloudShadowsKey, CSVM.Utils.CloudShadowSetting.Lookup, "Cloud Shadows"),
-        Word(ShadowDistanceKey, CSVM.Utils.ShadowDistanceSetting.Lookup, "Shadow Distance"),
-        Word(PostProcessingKey, CSVM.Utils.PostProcessingSetting.Lookup, "Post-processing"),
-        Word(VolumetricCloudsKey, CSVM.Utils.VolumetricCloudsSetting.Lookup, "Volumetric Clouds"),
-        Word(CloudGlowKey, CSVM.Utils.CloudGlowSetting.Lookup, "Cloud Glow"),
-        Word(GlobalIlluminationKey, CSVM.Utils.GlobalIlluminationSetting.Lookup, "Global Illumination"),
-        Word(SpeedWispsKey, CSVM.Utils.SpeedWispsSetting.Lookup, "Speed Wisps"),
-        new(VrModeKey, "VR Mode", null,
+        Word(RenderScaleKey, CSVM.Utils.RenderScaleSetting.Lookup, "options.render_scale"),
+        Word(AntiAliasingKey, CSVM.Utils.AntiAliasingSetting.Lookup, "options.antialiasing"),
+        Word(ShadowQualityKey, CSVM.Utils.ShadowQualitySetting.Lookup, "options.shadow_quality"),
+        Word(ViewDistanceKey, CSVM.Utils.ViewDistance.Lookup, "options.view_distance"),
+        Word(VegetationQualityKey, CSVM.Utils.VegetationQualitySetting.Lookup, "options.vegetation"),
+        Word(VegetationModelsKey, CSVM.Utils.VegetationModelsSetting.Lookup, "options.scenery"),
+        Word(GroundCoverKey, CSVM.Utils.GroundCoverSetting.Lookup, "options.ground_cover"),
+        Word(CloudShadowsKey, CSVM.Utils.CloudShadowSetting.Lookup, "options.cloud_shadows"),
+        Word(ShadowDistanceKey, CSVM.Utils.ShadowDistanceSetting.Lookup, "options.shadow_distance"),
+        Word(PostProcessingKey, CSVM.Utils.PostProcessingSetting.Lookup, "options.post_processing"),
+        Word(VolumetricCloudsKey, CSVM.Utils.VolumetricCloudsSetting.Lookup, "options.volumetric_clouds"),
+        Word(CloudGlowKey, CSVM.Utils.CloudGlowSetting.Lookup, "options.cloud_glow"),
+        Word(GlobalIlluminationKey, CSVM.Utils.GlobalIlluminationSetting.Lookup, "options.gi"),
+        Word(SpeedWispsKey, CSVM.Utils.SpeedWispsSetting.Lookup, "options.speed_wisps"),
+        new(VrModeKey, "options.vr_mode", null,
             _ => DisplaySettingRows.VrModeDetail(OperatingSystem.IsWindows()), OriginalRowKind.Dropdown, _ => OffOnWords,
             c => c.VrMode == true ? 1 : 0,
             (c, i) => c.VrMode = i == 1,
@@ -194,11 +191,11 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
     // The two checkboxes, fixed on the short authored lines under the window.
     private static readonly VideoOption[] Checks =
     {
-        Check(WaterQualityKey, CSVM.Utils.WaterQualitySetting.Lookup, "Ocean Waves",
+        Check(WaterQualityKey, CSVM.Utils.WaterQualitySetting.Lookup, "options.ocean_waves",
             new("VP_T_ClutterTitle", "VP_B_CLUTTER", "VP_T_ClutterDESC"),
-            c => c.Enhanced ? "Draw a swell on the sea." : "Enhanced Graphics only."),
-        new(GraphicsKey, "Enhanced Graphics", new("VP_T_ShadowsTitle", "VP_B_SHADOWS", "VP_T_ShadowsDESC"),
-            _ => "Select the lit world.", OriginalRowKind.Radio, _ => GraphicsWords,
+            c => c.Enhanced ? Lines.Text("options.ocean_waves_detail") : Lines.Text("options.enhanced_only")),
+        new(GraphicsKey, "options.enhanced_graphics", new("VP_T_ShadowsTitle", "VP_B_SHADOWS", "VP_T_ShadowsDESC"),
+            _ => Lines.Text("options.enhanced_graphics_detail"), OriginalRowKind.Radio, _ => GraphicsWords,
             c => c.Enhanced ? 1 : 0,
             (c, i) => c.Graphics = i == 1 ? CSVM.Utils.GraphicsMode.EnhancedWord : CSVM.Utils.GraphicsMode.Default,
             _ => !CSVM.Utils.GraphicsMode.SwitchLocked),
@@ -292,6 +289,10 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
     string IOriginalOptionsPage.AcceptKey => AcceptKey;
 
     string IOriginalOptionsPage.CancelKey => CancelKey;
+
+    private static IReadOnlyList<string> OffOnWords => Lines.Texts("settings.off", "settings.on");
+
+    private static IReadOnlyList<string> GraphicsWords => Lines.Texts("options.faithful", "options.enhanced");
 
     // The dropdowns the page walks now. Under a headset its comfort rows stand in the places of two
     // settings it has no use for.
@@ -520,8 +521,8 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
 
     // A dropdown row bound to a registered word setting by its key. The setting gives the words,
     // labels, description and gate; the page gives the title.
-    private static VideoOption Word(string key, CSVM.Utils.WordSetting setting, string title) =>
-        new(key, title, null,
+    private static VideoOption Word(string key, CSVM.Utils.WordSetting setting, string titleLine) =>
+        new(key, titleLine, null,
             c => setting.Detail(c.Enhanced), OriginalRowKind.Dropdown,
             c => c.Offered(setting).Select(setting.Label).ToArray(), c => c.At(setting),
             (c, i) => c.Pick(setting, c.Offered(setting)[i]),
@@ -529,9 +530,9 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
 
     // A checkbox over a two-word setting on its own authored line, ticked on the second word. The
     // setting's own description names both words, so the page gives the box's.
-    private static VideoOption Check(string key, CSVM.Utils.WordSetting setting, string title, VideoSlot slot,
+    private static VideoOption Check(string key, CSVM.Utils.WordSetting setting, string titleLine, VideoSlot slot,
         Func<OptionsChoices, string> description) =>
-        new(key, title, slot,
+        new(key, titleLine, slot,
             description, OriginalRowKind.Radio,
             c => c.Offered(setting).Select(setting.Label).ToArray(), c => c.At(setting),
             (c, i) => c.Pick(setting, c.Offered(setting)[i]),
@@ -541,6 +542,7 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
     private static string FirstSentence(string text)
     {
         int end = text.IndexOf(". ", StringComparison.Ordinal);
+        end = end < 0 ? text.IndexOf('\u3002') : end;
         return end < 0 ? text : text[..(end + 1)];
     }
 
@@ -570,12 +572,12 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
     {
         if (choices.ResolutionPinned)
         {
-            return "Borderless runs at the desktop's size. Pick Windowed or Fullscreen to choose one.";
+            return Lines.Text("options.resolution_pinned");
         }
 
         return choices.DisplayMode == CSVM.Utils.DisplayWords.Fullscreen
-            ? "Select the size the game draws at, scaled up to fill the screen."
-            : "Select the window size.";
+            ? Lines.Text("options.resolution_fullscreen")
+            : Lines.Text("options.resolution_window");
     }
 
     // The line whose box a row wears: a dropdown's unscrolled line, the rows past the window taking
@@ -765,12 +767,14 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
     // shows, how it is read and written, and whether the row is live follow. The words come off the
     // choices too, the resolution row's being enumerated per screen rather than held as an array.
     private sealed record VideoOption(
-        string Key, string Title, VideoSlot? Fixed,
+        string Key, string TitleLine, VideoSlot? Fixed,
         Func<OptionsChoices, string> Description, OriginalRowKind Kind,
         Func<OptionsChoices, IReadOnlyList<string>> Words,
         Func<OptionsChoices, int> Read, Action<OptionsChoices, int> Write,
         Func<OptionsChoices, bool>? Live = null, bool? HeadsetRow = null)
     {
+        public string Title => Lines.Text(TitleLine);
+
         // Whether the row takes a press at all. A row another setting owns the value of is dead.
         // The cursor walks past it, the pointer cannot arm it, and it draws in its disabled frame.
         // Every other unavailable row on these pages already does that.

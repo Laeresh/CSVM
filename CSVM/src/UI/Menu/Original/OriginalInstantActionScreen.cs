@@ -7,6 +7,7 @@ using CSVM.Mech3;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
 using CSVM.UI.Hangar;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -161,16 +162,14 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     private const float LivesLabelX = 420f;
     private const string LivesLabelText = "Lives:";
 
-    // The race time box's own width and title, which the section authors no row for either. Its
+    // The race time box's own width. The section authors no row for the box or its title. Its
     // line is the lives box's, the two never showing together.
     private const float RaceTimeWidth = 110f;
-    private const string RaceTimeLabelText = "Race Time:";
 
-    // The race toggle's width, title and two values, authored by no row. It shares the race time
-    // box's line, ending where the mission dropdown ends. Its title is short so both fit in the
-    // column; "Race Bots:" and a 60 px box would run past the column's frame.
+    // The race toggle's width. No row authors the box, its title or its two values. It shares the
+    // race time box's line, ending where the mission dropdown ends. Its title is short so both fit
+    // in the column; "Race Bots:" and a 60 px box would run past the column's frame.
     private const float RaceBotsWidth = 45f;
-    private const string RaceBotsLabelText = "Bots:";
 
     // The gap between two boxes on one line where the wingman row cannot be read.
     private const float FallbackBoxGap = 15f;
@@ -178,18 +177,15 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     // The Course box, alone on the setup stack's next clear line after the race time box's. As
     // wide as the mission dropdown, a course name being free text.
     private const float CourseWidth = 210f;
-    private const string CourseLabelText = "Course:";
 
     // The join board door, written in the "[continued ...]" note's idiom on that note's line, at
     // the title column. The setup stack has no clear line left for it.
-    private const string JoinBoardLabelText = "[join board ...]";
     private const string ContinuedKey = "IA_T_CONTINUED";
     private const float JoinBoardWidth = 82f;
 
     // The Import plaque: the screen's own label-drawn paper strip (Weapon Loadout's), on the
     // desk left of Build Custom Plane, where the shipped screen draws nothing. The strip is 132
     // pixels wide, too narrow for "Import from Crimson Skies".
-    private const string ImportLabelText = "Import Planes";
     private const float ImportGap = 12f;
 
     // A widget's size when the layout row is missing or its art cannot be measured.
@@ -201,8 +197,6 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     private const float FallbackButtonHeight = 42f;
 
     private static readonly string[] WaveKeyPrefixes = { "IA_D_NENEMY", "IA_D_EGROUP", "IA_D_DIFFICULTY", "IA_D_PLANEE" };
-
-    private static readonly string[] RaceBotsRows = { "Off", "On" };
 
     private readonly InstantActionFeature _instantAction;
     private readonly PlayerSetupFeature _setup;
@@ -963,7 +957,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
 
             if (_openJoinBoard != null && screen.Widget(ContinuedKey) is { } note)
             {
-                rows.Add(new OriginalRow(JoinBoardKey, JoinBoardLabelText, OriginalRowKind.TextButton, LivesTitleX(screen), note.Int("Y"),
+                rows.Add(new OriginalRow(JoinBoardKey, Lines.Text("instant.join_board"), OriginalRowKind.TextButton, LivesTitleX(screen), note.Int("Y"),
                     JoinBoardWidth, note.Int("Height", (int)FallbackItemHeight), true, 1, null));
             }
         }
@@ -1046,7 +1040,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     private DropdownList RaceBotsDropdown()
     {
         var ia = _instantAction;
-        return new DropdownList(RaceBotsRows, ia.RaceBots ? 1 : 0, _ => true, i => ia.RaceBots = i == 1);
+        return new DropdownList(Lines.Texts("settings.off", "settings.on"), ia.RaceBots ? 1 : 0, _ => true, i => ia.RaceBots = i == 1);
     }
 
     // The Course list: the feature's rows, the Danger Zones first where the chapter ships them.
@@ -1199,7 +1193,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         var art = StripArt(paper.Art, 0, paper.Frames);
         var size = StripSize(art, FallbackButtonWidth, FallbackButtonHeight);
         var buildSize = StripSize(StripArt(build.Art, 0, build.Frames), FallbackButtonWidth, FallbackButtonHeight);
-        rows.Add(new OriginalRow(ImportKey, ImportLabelText, OriginalRowKind.TextButton,
+        rows.Add(new OriginalRow(ImportKey, Lines.Text("instant.import_planes"), OriginalRowKind.TextButton,
             build.Int("X") - ImportGap - size.Width, build.Int("Y") + ((buildSize.Height - size.Height) / 2f),
             size.Width, size.Height, _host.CanBuildPlane, 0, art));
     }
@@ -1596,17 +1590,17 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
             if (RaceTimeShown)
             {
                 // Titled the lives box's way, its words remake-only since no langui row has any.
-                lines.Add(new BoardLine(RaceTimeLabelText, LivesTitleX(screen), RaceTimeBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
+                lines.Add(new BoardLine(Lines.Text("instant.race_time"), LivesTitleX(screen), RaceTimeBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
             }
 
             if (RaceBotsShown)
             {
-                lines.Add(new BoardLine(RaceBotsLabelText, RaceBotsTitleX(screen), RaceBotsBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
+                lines.Add(new BoardLine(Lines.Text("instant.race_bots"), RaceBotsTitleX(screen), RaceBotsBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
             }
 
             if (CourseShown)
             {
-                lines.Add(new BoardLine(CourseLabelText, LivesTitleX(screen), CourseBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
+                lines.Add(new BoardLine(Lines.Text("instant.course"), LivesTitleX(screen), CourseBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
             }
 
             AddText(screen, lines, "IA_T_ENEMY0", LabelFont);

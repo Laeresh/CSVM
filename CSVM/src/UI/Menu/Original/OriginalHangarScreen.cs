@@ -206,20 +206,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     private const int HardpointsNameString = 1151;
     private const int PaintNameString = 1152;
 
-    // What the wallet-free inventory calls removing a plane, on the button, over the page and in
-    // the confirm. A remake-only word, as the hub's export strips are. Nothing is paid for a
-    // wallet-free build, so the shipped Sell words all read wrong, and the table carries no delete
-    // word.
-    private const string DeleteLabel = "Delete";
-    private const string DeletePrompt = "Delete a Plane";
-    private const string DeleteQuestion = "Are you sure you want to delete it?";
-
-    // A remake-only word too. The paper strip is 117 pixels wide, too narrow for "Import from
-    // Crimson Skies", so the result line names the game instead.
-    private const string ImportLabel = "Import";
-
     private static readonly Regex FontTag = new(@"\[[A-Za-z0-9]+\]", RegexOptions.Compiled);
 
+    // Langui 501 to 505, Poor to Excellent.
     private static readonly string[] RatingWords = { "Poor", "Fair", "Average", "Good", "Excellent" };
 
     private static readonly (OriginalScreen Screen, string Key, string Section)[] Tabs =
@@ -453,8 +442,6 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
         return words;
     }
-
-    private static string Rating(int stars) => RatingWords[Math.Clamp(stars, 0, RatingWords.Length - 1)];
 
     private static string ListKey(string key, int index) => key + ":" + index.ToString(CultureInfo.InvariantCulture);
 
@@ -842,6 +829,12 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     private void AddPane(MenuLayoutScreen screen, List<BoardPicture> pictures, string key) =>
         OriginalWidgets.AddPane(screen, pictures, key, _host.Measure);
 
+    private string Rating(int stars)
+    {
+        int at = Math.Clamp(stars, 0, RatingWords.Length - 1);
+        return _hangar?.Strings.Text(501 + at, RatingWords[at]) ?? RatingWords[at];
+    }
+
     // Enters one of the hub's screens. The tabs remember themselves for the inventory's Done and
     // the totals page's Back, and no list stays open across the change.
     private void ShowHangarScreen(OriginalScreen screen)
@@ -1205,14 +1198,14 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         AddStrip(screen, rows, InventorySellKey, OriginalRowKind.TextButton, _hangar.Saved.Count > 0, 0);
         if (_hangar.Wallet == null)
         {
-            // Wallet-free the removal is a delete, and there is nowhere to export to. The export
-            // door's own store is the one the shared pickers already read. So no Export row is
-            // built, Sell takes the delete word, and the Export strip carries the import instead.
-            Relabel(rows, InventorySellKey, DeleteLabel);
+            // Wallet-free the removal is a delete, since nothing was paid, and there is nowhere to
+            // export to. So Sell takes the delete word and the Export strip carries the import.
+            // That paper strip is 117 pixels wide, so its word stays short.
+            Relabel(rows, InventorySellKey, Lines.Text("hangar.delete"));
             AddStrip(screen, rows, InventoryExportKey, OriginalRowKind.TextButton, true, 0);
             if (rows.Count > 0 && rows[^1].Key == InventoryExportKey)
             {
-                rows[^1] = rows[^1] with { Key = InventoryImportKey, Label = ImportLabel };
+                rows[^1] = rows[^1] with { Key = InventoryImportKey, Label = Lines.Text("hangar.import") };
             }
         }
         else
@@ -1541,7 +1534,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
         var plane = _hangar.Saved[_inventoryIndex];
         string question = _hangar.Wallet == null
-            ? $"This {_hangar.AirframeShortName(_hangar.AirframeRowOf(plane))} will be removed from your hangar.  {DeleteQuestion}"
+            ? Lines.Format("hangar.delete_question", _hangar.AirframeShortName(_hangar.AirframeRowOf(plane)))
             : _hangar.Strings.Format(700, _hangar.AirframeShortName(_hangar.AirframeRowOf(plane)), _hangar.Price(plane).Total.Cost);
         if (question.Length == 0)
         {
@@ -1834,13 +1827,13 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
         if (hub.Widget("PX_T_AGILITY") is { } agility)
         {
-            lines.Add(new BoardLine("AGILITY:  " + Rating(bill.AgilityStars), agility.Int("X"), agility.Int("Y"), 0f, HubTextFont, BoardInk.Dialog));
+            lines.Add(new BoardLine(hangar.Strings.Word(1020, "AGILITY:") + "  " + Rating(bill.AgilityStars), agility.Int("X"), agility.Int("Y"), 0f, HubTextFont, BoardInk.Dialog));
             ComposeBar(hub, layers.Pictures, "PX_P_AD", bill.AgilityStars);
         }
 
         if (hub.Widget("PX_T_ARMOR") is { } armour)
         {
-            lines.Add(new BoardLine("ARMOR:  " + Rating(bill.ArmourStars), armour.Int("X"), armour.Int("Y"), 0f, HubTextFont, BoardInk.Dialog));
+            lines.Add(new BoardLine(hangar.Strings.Word(1019, "ARMOR:") + "  " + Rating(bill.ArmourStars), armour.Int("X"), armour.Int("Y"), 0f, HubTextFont, BoardInk.Dialog));
             ComposeBar(hub, layers.Pictures, "PX_P_SI", bill.ArmourStars);
         }
     }
@@ -2134,7 +2127,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         var lines = layers.Lines;
         AddHangarText(screen, lines, "HA_T_TITLE", HubTitleFont, BoardInk.Heading);
         AddHangarText(screen, lines, "HA_T_PROMPT", HubLabelFont, BoardInk.Row,
-            hangar.Wallet == null ? DeletePrompt : null);
+            hangar.Wallet == null ? Lines.Text("hangar.delete_prompt") : null);
         if (_inventoryIndex >= 0 && _inventoryIndex < hangar.Saved.Count)
         {
             var plane = hangar.Saved[_inventoryIndex];
@@ -2149,8 +2142,8 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             // there and none to HA_T_PILOTPLANE, which the shipped build authors and never draws.
             // The wide row starts the line inside the box and wraps it onto the pull-down.
             InventoryLine(screen, lines, "HA_T_PLANE", PlaneLine(hangar, plane), HubLabelFont, InventoryPlaneRow);
-            InventoryLine(screen, lines, "HA_T_AGILITYP", "AGILITY: " + Rating(bill.AgilityStars), HubTextFont);
-            InventoryLine(screen, lines, "HA_T_ARMORP", "ARMOR: " + Rating(bill.ArmourStars), HubTextFont);
+            InventoryLine(screen, lines, "HA_T_AGILITYP", hangar.Strings.Word(1020, "AGILITY:") + " " + Rating(bill.AgilityStars), HubTextFont);
+            InventoryLine(screen, lines, "HA_T_ARMORP", hangar.Strings.Word(1019, "ARMOR:") + " " + Rating(bill.ArmourStars), HubTextFont);
             // ⚠ Draw no Value row without a wallet. A sale is what 1258 prices, and a plane built on
             // the export door is never bought, so it is deleted rather than sold. What the cabin path
             // supplies and this one cannot is left out, never invented (docs/org/menu-inventory.md).

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
+using CSVM.Utils;
 
 namespace CSVM.Session.Career;
 
@@ -96,10 +97,10 @@ public sealed class Workshop
 
     /// <summary>Why <see cref="QueueRepair"/> refuses plane <paramref name="index"/>, or null when it takes it.</summary>
     public string? QueueRepairRefusal(int index) =>
-        _career.Finished ? "The career is over"
-        : QueuedForRepair(index) ? "In the queue"
-        : !Planes[index].NeedsRepair ? "Nothing to repair"
-        : !_career.Ledger.CanAfford(ShopQuote(index).Cost) && _career.AnyPlaneCanFly ? "Not enough cash"
+        _career.Finished ? Lines.Text("career.the_career_is_over")
+        : QueuedForRepair(index) ? Lines.Text("career_refit.in_the_queue")
+        : !Planes[index].NeedsRepair ? Lines.Text("career_refit.nothing_to_repair")
+        : !_career.Ledger.CanAfford(ShopQuote(index).Cost) && _career.AnyPlaneCanFly ? Lines.Text("career.not_enough_cash")
         : null;
 
     /// <summary>Queues every plane <see cref="QueueRepair"/> takes, in the gang's order, and returns how many it queued.</summary>
@@ -443,7 +444,7 @@ public sealed class Workshop
 
         if (!zones.All(z => presses * HangarEconomy.ArmourUnitsPerStep >= plane.ZoneDamage(z)))
         {
-            FitRefusal = "The armour taken off is damaged: repair it first";
+            FitRefusal = Lines.Text("career_refit.the_armour_taken_off");
             return false;
         }
 
@@ -661,8 +662,8 @@ public sealed class Workshop
         var after = CustomPlaneStore.Deserialize(CustomPlaneStore.Serialize(plane.Build))!;
         change(after);
         FitRefusal = Overweight(after, HangarEconomy.Price(plane.Build, null).Total.Weight)
-            ? "The plane would be overweight"
-            : cost > 0 && !_career.Pay(LedgerCategory.Fitting, cost, plane.Build.Name) ? "Not enough cash"
+            ? Lines.Text("career_refit.the_plane_would_be")
+            : cost > 0 && !_career.Pay(LedgerCategory.Fitting, cost, plane.Build.Name) ? Lines.Text("career.not_enough_cash")
             : null;
         if (FitRefusal != null)
         {

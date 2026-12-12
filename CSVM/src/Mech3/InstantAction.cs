@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Mech3;
@@ -203,10 +204,10 @@ public static class InstantAction
     /// verbatim rather than throwing: it is a label, not a lookup anything branches on.</summary>
     public static string MissionTypeLabel(string missionType) => missionType.ToLowerInvariant() switch
     {
-        "dogfight_ace" => "Dogfighting an Ace",
-        "dogfight_squadron" => "Dogfighting a Squadron",
-        "stunt_flying" => "Stunt Flying",
-        "zeppelin_run" => "Attacking a Zeppelin",
+        "dogfight_ace" => Lines.Text("instant.dogfight_ace"),
+        "dogfight_squadron" => Lines.Text("instant.dogfight_squadron"),
+        "stunt_flying" => Lines.Text("instant.stunt_flying"),
+        "zeppelin_run" => Lines.Text("instant.zeppelin_run"),
         _ => missionType,
     };
 

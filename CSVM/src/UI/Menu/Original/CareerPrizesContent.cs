@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using CSVM.Session.Career;
 using static CSVM.UI.Menu.Original.CareerWords;
@@ -33,15 +32,15 @@ internal static class CareerPrizesContent
             {
                 int index = i;
                 string name = state.Planes[i].Build.Name;
-                lines.Add((Cells(null, "SELL " + name, state.Market.PlaneSalePrice(i)), state.Market.CanSellPlane(i) || kept.CanFly ? null : NoFlier, () => KeepFound(keep, index),
-                    new[] { "Sell " + name + " to keep " + kept.Build.Name, "It is sold whole." }));
+                lines.Add((Cells(null, Utils.Lines.Format("career.sell", name), state.Market.PlaneSalePrice(i)), state.Market.CanSellPlane(i) || kept.CanFly ? null : NoFlier, () => KeepFound(keep, index),
+                    new[] { Utils.Lines.Format("career_market.sell_to_keep", name, kept.Build.Name), Utils.Lines.Text("career_market.it_is_sold_whole") }));
             }
 
-            lines.Add((Blank("CANCEL"), null, () =>
+            lines.Add((Blank(Utils.Lines.Text("career_market.cancel")), null, () =>
             {
                 ask(null);
                 return true;
-            }, new[] { "Keep no plane yet", "The found plane waits." }));
+            }, new[] { Utils.Lines.Text("career_market.keep_no_plane_yet"), Utils.Lines.Text("career_market.the_found_plane_waits") }));
             return lines;
         }
 
@@ -51,12 +50,12 @@ internal static class CareerPrizesContent
             var plane = state.Spoils.FoundPlanes[i];
             var tag = new[]
             {
-                plane.Build.Name + ", found aboard a prize",
-                career.AirframeLabel(plane.Build.Airframe) + " in its stock fit",
+                Utils.Lines.Format("career_market.found_aboard_a_prize", plane.Build.Name),
+                Utils.Lines.Format("career_market.in_its_stock_fit", career.AirframeLabel(plane.Build.Airframe)),
             };
-            tag = state.HangarFull ? tag.Append("The deck is full").ToArray() : tag;
-            lines.Add((Cells(null, plane.Build.Name + ": SELL IT", state.Spoils.FoundPlaneSalePrice(i)), null, () => career.SellFoundPlane(index), tag));
-            lines.Add((Blank(plane.Build.Name + ": KEEP IT"), null, () => AskKeep(index), tag));
+            tag = state.HangarFull ? tag.Append(Utils.Lines.Text("career_market.the_deck_is_full_page")).ToArray() : tag;
+            lines.Add((Cells(null, Utils.Lines.Format("career_market.sell_it", plane.Build.Name), state.Spoils.FoundPlaneSalePrice(i)), null, () => career.SellFoundPlane(index), tag));
+            lines.Add((Blank(Utils.Lines.Format("career_market.keep_it", plane.Build.Name)), null, () => AskKeep(index), tag));
         }
 
         lines.AddRange(ZeppelinLines(career, state));
@@ -65,11 +64,11 @@ internal static class CareerPrizesContent
             int price = state.Market.CargoPrice(kind);
             var tag = new[]
             {
-                string.Format(CultureInfo.InvariantCulture, "{0}, {1} crate(s) in the hold", Words(kind), n),
-                string.Format(CultureInfo.InvariantCulture, "{0} a crate here, base {1}", Money(price), Money(Cargo.BasePrice(kind, state.Tunes))),
+                Utils.Lines.Format("career_market.crate_s_in_the", Words(kind), n),
+                Utils.Lines.Format("career_market.a_crate_here_base", Money(price), Money(Cargo.BasePrice(kind, state.Tunes))),
             };
-            lines.Add((Cells(n, Words(kind) + " crate", price), null, () => career.SellCargo(kind, 1), tag));
-            lines.Add((Cells(n, Words(kind) + ", ALL", n * price), null, () => career.SellCargo(kind, n), tag));
+            lines.Add((Cells(n, Utils.Lines.Format("career_market.crate_one", Words(kind)), price), null, () => career.SellCargo(kind, 1), tag));
+            lines.Add((Cells(n, Utils.Lines.Format("career_market.crate_all", Words(kind)), n * price), null, () => career.SellCargo(kind, n), tag));
         }
 
         lines.AddRange(CaptiveLines(career, state));
@@ -112,9 +111,9 @@ internal static class CareerPrizesContent
             int index = i;
             var prize = state.Spoils.ZeppelinPrizes[i];
             int ransom = prize.Ransom(state.Tunes);
-            var tag = new[] { "Captured zeppelin " + prize.Node, "Sold for " + Money(prize.Price) + " or ransomed for " + Money(ransom) };
-            lines.Add((Cells(null, "Zeppelin: SELL", prize.Price), null, () => career.SettleZeppelinPrize(index, ransom: false), tag));
-            lines.Add((Cells(null, "Zeppelin: RANSOM", ransom), null, () => career.SettleZeppelinPrize(index, ransom: true), tag));
+            var tag = new[] { Utils.Lines.Format("career.captured_zeppelin", prize.Node), Utils.Lines.Format("career_market.sold_for_or_ransomed", Money(prize.Price), Money(ransom)) };
+            lines.Add((Cells(null, Utils.Lines.Text("career_market.zeppelin_sell"), prize.Price), null, () => career.SettleZeppelinPrize(index, ransom: false), tag));
+            lines.Add((Cells(null, Utils.Lines.Text("career_market.zeppelin_ransom"), ransom), null, () => career.SettleZeppelinPrize(index, ransom: true), tag));
         }
 
         return lines;
@@ -146,11 +145,11 @@ internal static class CareerPrizesContent
             var captive = state.Spoils.Captives[i];
             string name = captive.Name(career.Names);
             string? flew = Factions.Shipped.Of(captive.Faction)?.Name ?? captive.Faction;
-            string joins = captive.Ace != null ? "the rival ace" : captive.Rank == CaptiveRank.Pilot ? "the pilot" : "the hand";
+            string recruit = captive.Ace != null ? Utils.Lines.Text("career_market.recruit_the_rival_ace") : captive.Rank == CaptiveRank.Pilot ? Utils.Lines.Text("career_market.recruit_the_pilot") : Utils.Lines.Text("career_market.recruit_the_hand");
             var tag = CaptiveTip(state, captive, name, flew);
-            lines.Add((Cells(null, "RANSOM " + name, captive.Ransom), over, () => career.RansomCaptive(index), tag));
-            lines.Add((Blank("RECRUIT " + joins), over ?? (state.Hands.QuartersFull ? QuartersFull : null), () => career.RecruitCaptive(index), tag));
-            lines.Add((Blank(flew == null ? "RELEASE" : "RELEASE to " + flew), over, () => career.ReleaseCaptive(index), tag));
+            lines.Add((Cells(null, Utils.Lines.Format("career_market.ransom", name), captive.Ransom), over, () => career.RansomCaptive(index), tag));
+            lines.Add((Blank(recruit), over ?? (state.Hands.QuartersFull ? QuartersFull : null), () => career.RecruitCaptive(index), tag));
+            lines.Add((Blank(flew == null ? Utils.Lines.Text("career.release") : Utils.Lines.Format("career_market.release_to", flew)), over, () => career.ReleaseCaptive(index), tag));
         }
 
         return lines;
@@ -167,15 +166,16 @@ internal static class CareerPrizesContent
         var lines = new List<string>
         {
             name,
-            (ace ? "A rival's named ace" : captive.Rank == CaptiveRank.Pilot ? "A prize's captain" : "One of a prize's crew") + (flew == null ? string.Empty : ", " + flew),
-            string.Format(CultureInfo.InvariantCulture, "Recruit: a {0} at morale {1}", captive.Rank == CaptiveRank.Pilot ? "pilot" : "ground hand", t.CaptiveRecruitMorale),
+            (ace ? Utils.Lines.Text("career_market.a_rivals_named_ace") : captive.Rank == CaptiveRank.Pilot ? Utils.Lines.Text("career_market.a_prizes_captain") : Utils.Lines.Text("career_market.one_of_a_prizes")) + (flew == null ? string.Empty : ", " + flew),
+            captive.Rank == CaptiveRank.Pilot ? Utils.Lines.Format("career_market.recruit_a_pilot_at", t.CaptiveRecruitMorale)
+                : Utils.Lines.Format("career_market.recruit_a_ground_hand", t.CaptiveRecruitMorale),
             flew == null
-                ? string.Format(CultureInfo.InvariantCulture, "Release: +{0} fame", t.CaptiveReleaseFame)
-                : string.Format(CultureInfo.InvariantCulture, "Release: +{0} standing, +{1} fame", t.CaptiveReleaseStanding, t.CaptiveReleaseFame),
+                ? Utils.Lines.Format("career_market.release_fame", t.CaptiveReleaseFame)
+                : Utils.Lines.Format("career_market.release_standing_fame", t.CaptiveReleaseStanding, t.CaptiveReleaseFame),
         };
         if (ace)
         {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "Grudge +{0} on a recruit, -{1} on a release", t.CaptiveRecruitGrudge, t.CaptiveReleaseGrudgeCut));
+            lines.Add(Utils.Lines.Format("career_market.grudge_on_a_recruit", t.CaptiveRecruitGrudge, t.CaptiveReleaseGrudgeCut));
         }
 
         return lines.ToArray();

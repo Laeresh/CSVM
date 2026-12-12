@@ -5,6 +5,7 @@ using System.Linq;
 using CSVM.Display;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -278,7 +279,7 @@ internal sealed class CareerLogbookChrome
             Bold: true, Colour: Brass)
         { Marquee = true });
         layers.Lines.Add(new BoardLine(
-            string.Format(CultureInfo.InvariantCulture, "Day {0}, week {1}", day ?? state.Day, ((day ?? state.Day) / CareerTunes.DaysPerWeek) + 1),
+            Lines.Format("career.day_week", day ?? state.Day, ((day ?? state.Day) / CareerTunes.DaysPerWeek) + 1),
             GangX, DayY, 142f - (2f * GangX), small, BoardInk.Row, Colour: RailText));
         float odo = ChromeType.Size(ChromeSize.Body);
         layers.Fills.Add(new BoardFill(CashRight - OdoWidth, 12f, OdoWidth, 24f, 11, 11, 11));
@@ -838,7 +839,7 @@ internal sealed class CareerLogbookChrome
             if (count > rows)
             {
                 _top = Math.Clamp(Seen()._top, 0, count - rows);
-                layers.Lines.Add(new BoardLine(string.Format(CultureInfo.InvariantCulture, "{0} to {1} of {2}", _top + 1, _top + rows, count),
+                layers.Lines.Add(new BoardLine(Lines.Format("career.list_range", _top + 1, _top + rows, count),
                     _x, HeadingTop + 6f, _width, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
             }
         }

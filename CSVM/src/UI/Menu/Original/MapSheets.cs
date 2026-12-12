@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Display;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -68,16 +69,6 @@ internal sealed class MapSheets
         ["astoria"] = (0f, 12f),
         ["catalina"] = (8f, 24f),
         ["barstow"] = (14f, -6f),
-    };
-
-    // The ports named on the chart, each placed on its pins; PaintCareerChart.py's LABELS holds the same table.
-    private static readonly (string Text, string[] Ids, LabelPlace Place)[] PortLabels =
-    {
-        ("KAPUAI", new[] { "kapuai" }, LabelPlace.Below),
-        ("NORTHWEST", new[] { "neah-bay" }, LabelPlace.West),
-        ("LOS ANGELES", new[] { "hollywood", "catalina" }, LabelPlace.Between),
-        ("AMARILLO", new[] { "amarillo" }, LabelPlace.Below),
-        ("MANHATTAN", new[] { "manhattan" }, LabelPlace.Below),
     };
 
     private readonly (MapWindow Window, string Art, float Margin)[] _sheets;
@@ -229,11 +220,21 @@ internal sealed class MapSheets
             Face: LanguiFace.Chart(bold: true), Colour: CareerLogbookChrome.Ink);
     }
 
+    // The ports named on the chart, each placed on its pins; PaintCareerChart.py's LABELS holds the same table.
+    private static (string Text, string[] Ids, LabelPlace Place)[] PortLabels() => new[]
+    {
+        ("KAPUAI", new[] { "kapuai" }, LabelPlace.Below),
+        (Lines.Text("shell.chart_northwest"), new[] { "neah-bay" }, LabelPlace.West),
+        ("LOS ANGELES", new[] { "hollywood", "catalina" }, LabelPlace.Between),
+        ("AMARILLO", new[] { "amarillo" }, LabelPlace.Below),
+        ("MANHATTAN", new[] { "manhattan" }, LabelPlace.Below),
+    };
+
     // The ports' names in bold capitals, each placed on its pins as PortLabels says.
     private IEnumerable<BoardLine> PortNames()
     {
         float size = ChromeType.Size(ChromeSize.Caption);
-        foreach (var (text, ids, place) in PortLabels)
+        foreach (var (text, ids, place) in PortLabels())
         {
             var ports = ids.Select(id => CareerPorts.All.First(p => p.Id == id)).ToList();
             var pins = ports.Select(PinAt).ToList();

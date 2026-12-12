@@ -15,7 +15,11 @@ namespace CSVM.UI.Menu;
 public readonly record struct InstantActionEnvironment(string Code);
 
 /// <summary>One mission type: its label and the <c>ia.json</c> <c>mission_type</c> key.</summary>
-public readonly record struct InstantActionMissionType(string Label, string Key);
+public readonly record struct InstantActionMissionType(string Key)
+{
+    /// <summary>The wizard's name for the type.</summary>
+    public string Label => InstantAction.MissionTypeLabel(Key);
+}
 
 /// <summary>One stock airframe: its display name and the planes.zbd node the launch builds.</summary>
 public readonly record struct InstantActionAirframe(string Name, string Node);
@@ -59,10 +63,6 @@ public sealed class InstantActionFeature : IMenuFeature
     /// <summary>The lives stepper's cap.</summary>
     public const int MaxLives = 9;
 
-    /// <summary>The Course option's row for the original's own stunt run, offered where the
-    /// chapter ships Danger Zones.</summary>
-    public const string DangerZonesLabel = "Danger Zones";
-
     // The seven environments in the decoded dropdown order (FUN_004174d0), which is not the
     // alphabetic chapter order. C1C is the chapter Instant Action omits.
     private static readonly InstantActionEnvironment[] EnvironmentRows =
@@ -74,10 +74,7 @@ public sealed class InstantActionFeature : IMenuFeature
     // order; the labels come from one place so no screen names a mission its own way.
     private static readonly InstantActionMissionType[] MissionTypeRows =
     {
-        new(InstantAction.MissionTypeLabel(AceKey), AceKey),
-        new(InstantAction.MissionTypeLabel("dogfight_squadron"), "dogfight_squadron"),
-        new(InstantAction.MissionTypeLabel(StuntKey), StuntKey),
-        new(InstantAction.MissionTypeLabel("zeppelin_run"), "zeppelin_run"),
+        new(AceKey), new("dogfight_squadron"), new(StuntKey), new("zeppelin_run"),
     };
 
     // The eleven airframes in the langui 3700 order, which the original stores an aircraft as an
@@ -119,6 +116,10 @@ public sealed class InstantActionFeature : IMenuFeature
         _loadCourse = loadCourse ?? ((_, _) => null);
         Discard();
     }
+
+    /// <summary>The Course option's row for the original's own stunt run, offered where the
+    /// chapter ships Danger Zones.</summary>
+    public static string DangerZonesLabel => Lines.Text("instant.danger_zones");
 
     /// <summary>The seven environments in the decoded dropdown order.</summary>
     public static IReadOnlyList<InstantActionEnvironment> Environments => EnvironmentRows;
@@ -301,11 +302,11 @@ public sealed class InstantActionFeature : IMenuFeature
     /// <summary>A lives value as a screen writes it: Unlimited at zero, else the count. One
     /// vocabulary, so every screen names the same setting the same way.</summary>
     public static string LivesLabel(int lives) =>
-        lives <= 0 ? "Unlimited" : lives.ToString(CultureInfo.InvariantCulture);
+        lives <= 0 ? Lines.Text("settings.unlimited") : lives.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>A race window as a screen writes it, the count with its unit.</summary>
     public static string RaceWindowLabel(int minutes) =>
-        minutes.ToString(CultureInfo.InvariantCulture) + " minutes";
+        Lines.Format("instant.minutes", minutes);
 
     /// <summary>One wave slot as the <see cref="InstantActionWave"/> the def stores: the empty
     /// wave at 0 enemies whatever the cursors, so an unconfigured slot matches an omitted

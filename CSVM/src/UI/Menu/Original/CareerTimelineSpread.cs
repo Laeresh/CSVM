@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
 namespace CSVM.UI.Menu.Original;
@@ -34,7 +35,7 @@ internal sealed class CareerTimelineSpread : CareerLogbookPage
         ArgumentNullException.ThrowIfNull(rows);
         if (Career.Current is { } state)
         {
-            rows.Add(FootPlaque(CareerBridgePage.WaitKey, "WAIT A DAY", 0, 2, CareerBridgeContent.CanWait(state)));
+            rows.Add(FootPlaque(CareerBridgePage.WaitKey, Lines.Text("career.wait_a_day"), 0, 2, CareerBridgeContent.CanWait(state)));
             rows.Add(FootPlaque(CareerBridgePage.SkipKey, CareerBridgeContent.SkipLabel(state), 1, 2, !state.Finished));
         }
     }
@@ -57,7 +58,7 @@ internal sealed class CareerTimelineSpread : CareerLogbookPage
         var entries = CareerTimelineContent.Entries(state);
         var (now, next) = CareerTimelineContent.Weeks(state);
         var later = entries.Where(e => e.Day > next.Last)
-            .Select(e => string.Format(CultureInfo.InvariantCulture, "Later, day {0}: {1}", e.Day, e.Text)).ToList();
+            .Select(e => Lines.Format("career.later_day", e.Day, e.Text)).ToList();
         ComposeWeek(layers, state, entries, now, right: false, Array.Empty<string>(), PageFoot);
         ComposeWeek(layers, state, entries, next, right: true, later, PageFoot - FootPlaqueHeight - FootPlaqueGap);
     }
@@ -77,10 +78,10 @@ internal sealed class CareerTimelineSpread : CareerLogbookPage
         foreach (var (day, facts) in days)
         {
             bool today = day == state.Day;
-            Write(layers, "Day " + day.ToString(CultureInfo.InvariantCulture), x, y, DayColumn - 4f, RowSize, bold: true, today ? Alarm : null);
+            Write(layers, Lines.Format("career.day_head", day.ToString(CultureInfo.InvariantCulture)), x, y, DayColumn - 4f, RowSize, bold: true, today ? Alarm : null);
             if (today && facts.Count == 0)
             {
-                Write(layers, "Moored at " + state.Voyage.Moored.Name, factX, y + 1f, factWidth, DetailSize, bold: false, Faded);
+                Write(layers, Lines.Format("career.moored_at", state.Voyage.Moored.Name), factX, y + 1f, factWidth, DetailSize, bold: false, Faded);
             }
 
             float fact = y + 1f;

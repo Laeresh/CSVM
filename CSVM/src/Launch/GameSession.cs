@@ -1760,8 +1760,7 @@ public partial class GameSession : Node3D
             }
             else if (_wire.Link != null && !Net.RaceStandingMessage.Carries(course.Sequence.Count))
             {
-                refusal = string.Create(CultureInfo.InvariantCulture,
-                    $"its {course.Sequence.Count} sequence entries pass the {Net.RaceStandingMessage.MaxZones} a network race carries");
+                refusal = Lines.Format("shell.course_too_long", course.Sequence.Count, Net.RaceStandingMessage.MaxZones);
             }
             else if (SeatFields.CoursePlaneRefusal(_spec, course) is { } planes)
             {
@@ -1769,7 +1768,7 @@ public partial class GameSession : Node3D
             }
             else if (StuntMission.ForCourse(course) is not { } run)
             {
-                refusal = "its sequence is empty";
+                refusal = Lines.Text("shell.course_empty");
             }
             else
             {
@@ -2665,7 +2664,7 @@ public partial class GameSession : Node3D
         if (_raceDirector is { } raceDirector)
         {
             var zoneNames = stuntZones!.Zones.Select(z => z.Description).ToList();
-            string context = $"{_spec.World.Chapter}   ·   {PlaneRoster.Humanize(_spec.World.Scenario)}";
+            string context = $"{_spec.World.Chapter}   ·   {PlaneRoster.ScenarioLabel(_spec.World.Scenario)}";
             raceDirector.Wire(new StuntRaceDirector.WireInputs
             {
                 FirstCount = firstCount,
@@ -2692,7 +2691,7 @@ public partial class GameSession : Node3D
             // guest's board says why it offers no Restart, except in Zeppelin vs Zeppelin, where each
             // machine's own Restart takes it to the lobby. Every board waits out the end's hold.
             var board = toScores == null
-                ? boards.BuildDogfightBoard(dogfight.Match, $"{_spec.World.Chapter}   ·   {PlaneRoster.Humanize(_spec.World.Scenario)}",
+                ? boards.BuildDogfightBoard(dogfight.Match, $"{_spec.World.Chapter}   ·   {PlaneRoster.ScenarioLabel(_spec.World.Scenario)}",
                     dogfight.Restart,
                     dogfight.RematchIsTheHosts && _spec.Match.MissionType != DogfightMissionType.ZeppelinVsZeppelin ? VersusBoard.HostCallsTheRematch : null,
                     () => dogfight.DecidedWinner)

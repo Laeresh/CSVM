@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
+using CSVM.Utils;
 
 namespace CSVM.Session.Career;
 
@@ -30,7 +31,7 @@ public sealed class Market
     public int PlaneMarkup => PlaneMarkupOf(_career.Voyage.PortAt(_career.Voyage.Moored.Id)!.Seed, _career.Week, Tunes);
 
     /// <summary>Why REARM buys nothing at all, null while it may: the market is closed while raiders hold the trip (B14).</summary>
-    public string? RearmRefusal => _career.Voyage.Held != null ? "The zeppelin is under way" : null;
+    public string? RearmRefusal => _career.Voyage.Held != null ? Lines.Text("career.the_zeppelin_is_under") : null;
 
     /// <summary>The crates the cargo hold has room for.</summary>
     public int CargoRoom => Math.Max(0, _career.Zeppelin.CargoHoldCap - _career.Spoils.CrateCount);
@@ -132,8 +133,8 @@ public sealed class Market
             int per = line is { } l ? PortShelf.RoundsPerPackage(l.Calibre) : Tunes.RocketRack(rocket!);
             int packages = (lacking + per - 1) / per;
             int cost = packages * (line is { } priced ? PackageBuyPrice(priced) : RackBuyPrice(rocket!));
-            string? why = packages > (line is { } stocked ? shelf.PackagesOf(stocked) : shelf.RacksOf(rocket!, Tunes)) ? "the shelf is short"
-                : cost > cash ? "the cash is short" : null;
+            string? why = packages > (line is { } stocked ? shelf.PackagesOf(stocked) : shelf.RacksOf(rocket!, Tunes)) ? Lines.Text("career_market.the_shelf_is_short")
+                : cost > cash ? Lines.Text("career_market.the_cash_is_short") : null;
             cash -= why == null ? cost : 0;
             lines.Add(new RearmLine(line, rocket, packages, cost, why));
         }

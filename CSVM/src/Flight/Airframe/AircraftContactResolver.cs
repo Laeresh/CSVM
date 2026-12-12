@@ -196,7 +196,7 @@ public sealed class AircraftContactResolver
         {
             outcome = outcome with
             {
-                DamageFlashText = $"⚠ IMPACT {struckPart.ToUpperInvariant()} {state.Fraction * 100f:0}%",
+                DamageFlashText = Lines.Format("hud.impact", struckPart.ToUpperInvariant(), state.Fraction * 100f),
             };
             Log.Info("flight",
                 $"graze ({contact.Part}→{struckPart}): {contact.ColliderName} vn={vn:0.0} m/s dmg={outcome.HealthDamage:0.0} armor={state.Armor:0.0}/{state.Def.MaxArmor:0} hp={state.Hp:0.0}/{state.Def.MaxHp:0} hull={striker.Ledger.WholeHealth:0.0}/{striker.Ledger.WholeHealthMax:0}");

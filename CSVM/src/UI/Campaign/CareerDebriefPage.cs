@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using CSVM.Session.Career;
+using CSVM.Utils;
 
 namespace CSVM.UI.Campaign;
 
@@ -77,23 +78,23 @@ public sealed class CareerDebriefPage
             var result = _ending.Result;
             var rounds = result.Planes.SelectMany(p => p.RoundsFired).Where(r => r.Value > 0)
                 .GroupBy(r => r.Key).OrderBy(g => g.Key.Calibre).ThenBy(g => g.Key.Kind)
-                .Select(g => (_roundsName(g.Key) + " fired", Count(g.Sum(r => r.Value))));
+                .Select(g => (Lines.Format("career_sortie.fired", _roundsName(g.Key)), Count(g.Sum(r => r.Value))));
             var rockets = result.Planes.SelectMany(p => p.RocketsFired).Where(r => r.Value > 0)
                 .GroupBy(r => r.Key, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
-                .Select(g => (_rocketName(g.Key) + " fired", Count(g.Sum(r => r.Value))));
+                .Select(g => (Lines.Format("career_sortie.fired", _rocketName(g.Key)), Count(g.Sum(r => r.Value))));
             // A base defence pays no fee; what the raiders took and the cells' state stand under it.
             var defence = _contract?.Job != JobType.Defence ? Array.Empty<(string, string)>() : new[]
             {
-                ("Plundered", Money(_outcome.Plunder)),
-                ("Gas cells", _outcome.CellsWrecked ? "wrecked" : "sound"),
+                (Lines.Text("career_sortie.plundered"), Money(_outcome.Plunder)),
+                (Lines.Text("career_sortie.gas_cells"), _outcome.CellsWrecked ? Lines.Text("career_sortie.wrecked") : Lines.Text("career_sortie.sound")),
             };
 
             // A Legends mission pays its fee and, on the act's last, the bonus; its story plane follows the pay.
             var pay = Legends is { } legends
-                ? new[] { ("Legends fee", Money(legends.Fee)), ("Act bonus", Money(legends.Bonus)) }
-                    .Concat(legends.Plane is { } plane ? new[] { ("Plane kept", plane.Build.Name) } : Array.Empty<(string, string)>())
-                : _contract?.Job == JobType.AirRace ? new[] { ("Stake", Money(_outcome.Stake)), ("Purse", Money(_outcome.Fee)) }
-                : new[] { ("Contract fee", Money(_outcome.Fee)), ("Secondary bonus", Money(_outcome.Bonus)) };
+                ? new[] { (Lines.Text("career_sortie.legends_fee"), Money(legends.Fee)), (Lines.Text("career_sortie.act_bonus"), Money(legends.Bonus)) }
+                    .Concat(legends.Plane is { } plane ? new[] { (Lines.Text("career_sortie.plane_kept"), plane.Build.Name) } : Array.Empty<(string, string)>())
+                : _contract?.Job == JobType.AirRace ? new[] { (Lines.Text("career_sortie.stake"), Money(_outcome.Stake)), (Lines.Text("career_sortie.purse"), Money(_outcome.Fee)) }
+                : new[] { (Lines.Text("career_sortie.contract_fee"), Money(_outcome.Fee)), (Lines.Text("career_sortie.secondary_bonus"), Money(_outcome.Bonus)) };
             return pay.Concat(defence).Concat(rounds).Concat(rockets).Concat(StandingRows()).ToList();
         }
     }
@@ -118,7 +119,7 @@ public sealed class CareerDebriefPage
 
     private static string Signed(int n) => n.ToString("+0;-0;0", CultureInfo.InvariantCulture);
 
-    private static string FactionName(string? id) => id == null ? "Someone" : Factions.NameOf(id);
+    private static string FactionName(string? id) => id == null ? Lines.Text("career_sortie.someone") : Factions.NameOf(id);
 
     // A goods kind in words: MachineParts reads "Machine parts".
     private static string GoodsWords(GoodsKind kind) =>
@@ -127,13 +128,14 @@ public sealed class CareerDebriefPage
     // The flier and what the crash did to them; the captain's skip is told on the left page.
     private static string InjuryLine(CrewInjury injury)
     {
-        string who = injury.Member.Role == CrewRole.Captain ? "Captain" : injury.Member.Name;
+        string who = injury.Member.Role == CrewRole.Captain ? Lines.Text("career_sortie.captain") : injury.Member.Name;
         return injury.Outcome switch
         {
-            InjuryOutcome.Unhurt => who + ": unhurt",
-            InjuryOutcome.Killed => who + ": killed",
-            InjuryOutcome.Wounded => string.Create(CultureInfo.InvariantCulture, $"{who}: wounded, {injury.Days} day{(injury.Days == 1 ? "" : "s")}"),
-            _ => string.Create(CultureInfo.InvariantCulture, $"{who}: badly hurt, {injury.Days} days"),
+            InjuryOutcome.Unhurt => Lines.Format("career_sortie.unhurt", who),
+            InjuryOutcome.Killed => Lines.Format("career_sortie.killed", who),
+            InjuryOutcome.Wounded when injury.Days == 1 => Lines.Format("career_sortie.wounded_1_day", who),
+            InjuryOutcome.Wounded => Lines.Format("career_sortie.wounded_days", who, injury.Days),
+            _ => Lines.Format("career_sortie.badly_hurt_days", who, injury.Days),
         };
     }
 
@@ -145,60 +147,67 @@ public sealed class CareerDebriefPage
         {
             // A Legends mission: its act, its name on a line of its own (a long one fills the line), then met or not. The
             // story's own objectives are the campaign's.
-            yield return "Legends, " + (Legends?.Act.Act.Region.ToString() ?? "the story") + " act" + (MissionName != null ? ":" : ".");
+            string region = Legends?.Act.Act.Region.ToString() ?? Lines.Text("career_sortie.the_story");
+            yield return MissionName != null ? Lines.Format("career_sortie.legends_act_mission", region) : Lines.Format("career_sortie.legends_act", region);
             if (MissionName is { } name)
             {
                 yield return name + ".";
             }
 
-            yield return _ending.PrimaryMet ? "Mission met." : "Mission not met.";
+            yield return _ending.PrimaryMet ? Lines.Text("career_sortie.mission_met") : Lines.Text("career_sortie.mission_not_met");
         }
         else
         {
-            yield return string.Create(CultureInfo.InvariantCulture, $"{CareerBriefing.Title(_contract.Job)} contract, threat {_contract.Threat} of 5.");
-            yield return (_ending.PrimaryMet ? "Primary met: " : "Primary not met: ") + CareerBriefing.Objective(CareerBriefing.Primary(_contract.Job)) + ".";
+            yield return Lines.Format("career_sortie.contract_threat_of_5", CareerBriefing.Title(_contract.Job), _contract.Threat);
+            string primary = CareerBriefing.Objective(CareerBriefing.Primary(_contract.Job));
+            yield return _ending.PrimaryMet ? Lines.Format("career_sortie.primary_met", primary) : Lines.Format("career_sortie.primary_not_met", primary);
             if (_contract.Job == JobType.Smuggling)
             {
-                yield return string.Create(CultureInfo.InvariantCulture, $"Alerts raised: {_ending.Result.Alerts}, the fee paid at {_state.Tunes.SmugglePay(_ending.Result.Alerts) * 100:0} %.");
+                yield return Lines.Format("career_sortie.alerts_raised_the_fee", _ending.Result.Alerts, _state.Tunes.SmugglePay(_ending.Result.Alerts) * 100);
             }
 
             if (_contract.Job == JobType.AirRace)
             {
-                yield return _ending.Result.RacePlace > 0 ? "Finished " + Flight.Modes.StuntRace.Ordinal(_ending.Result.RacePlace) + "." : "No finish.";
+                yield return _ending.Result.RacePlace > 0 ? Lines.Format("career_sortie.finished", CareerBriefing.Ordinal(_ending.Result.RacePlace)) : Lines.Text("career_sortie.no_finish");
             }
 
             if (_contract.Job == JobType.Exhibition)
             {
-                yield return string.Create(CultureInfo.InvariantCulture,
-                    $"Danger zones flown: {_ending.Result.ZonesFlown} of {_ending.Result.Zones}, the fee paid at {CareerTunes.ExhibitionPay(_ending.Result) * 100:0} %.");
+                yield return Lines.Format("career_sortie.danger_zones_flown_of", _ending.Result.ZonesFlown, _ending.Result.Zones, CareerTunes.ExhibitionPay(_ending.Result) * 100);
             }
         }
 
         foreach (var met in _ending.Met.Where(o => !o.Primary))
         {
-            yield return "Secondary met: " + CareerBriefing.Objective(met) + ".";
+            yield return Lines.Format("career_sortie.secondary_met", CareerBriefing.Objective(met));
         }
 
         // Every bonus, met or not; a hidden one is named here for the first time.
         foreach (var b in _outcome.Bonuses)
         {
-            yield return (b.Met ? "Bonus met: " : "Bonus missed: ") + CareerBriefing.Bonus(b.Objective)
-                + (b.Met ? ", " + Money(b.Objective.Pay) : "") + (b.Revealed ? "." : " (hidden).");
+            string bonus = CareerBriefing.Bonus(b.Objective);
+            yield return (b.Met, b.Revealed) switch
+            {
+                (true, true) => Lines.Format("career_sortie.bonus_met", bonus, Money(b.Objective.Pay)),
+                (true, false) => Lines.Format("career_sortie.bonus_met_hidden", bonus, Money(b.Objective.Pay)),
+                (false, true) => Lines.Format("career_sortie.bonus_missed", bonus),
+                _ => Lines.Format("career_sortie.bonus_missed_hidden", bonus),
+            };
         }
 
         if (_ending.CaptainDown)
         {
-            yield return "The captain was shot down.";
+            yield return Lines.Text("career_sortie.the_captain_was_shot");
         }
 
         if (_ending.Quit)
         {
-            yield return _ending.PrimaryMet ? "The sortie was cut short" : "The sortie was abandoned, a failure.";
+            yield return _ending.PrimaryMet ? Lines.Text("career_sortie.the_sortie_was_cut") : Lines.Text("career_sortie.the_sortie_was_abandoned");
         }
 
         if (_state.Hands.CaptainDaysToFit > 0)
         {
-            yield return "Captain laid up";
+            yield return Lines.Text("career_sortie.captain_laid_up");
         }
 
         foreach (string line in Events())
@@ -213,18 +222,18 @@ public sealed class CareerDebriefPage
     {
         if (_ending.PrimaryMet && _contract != null && ContractModifiers.Roll(_contract, CareerWeather.None, _state.Tunes).DoubleCross)
         {
-            yield return "Double-cross: " + FactionName(_contract.EmployerFaction) + "'s own flight turned on the gang.";
+            yield return Lines.Format("career_sortie.double_cross_s_own", FactionName(_contract.EmployerFaction));
         }
 
         foreach (var (id, fate) in _outcome.Aces)
         {
             var ace = _state.Rivals.Ace(id);
-            string who = ace == null ? "A rival's ace" : FactionName(ace.Gang) + "'s ace " + ace.Name;
-            yield return who + fate switch
+            string who = ace == null ? Lines.Text("career_sortie.a_rivals_ace") : Lines.Format("career_sortie.s_ace", FactionName(ace.Gang), ace.Name);
+            yield return fate switch
             {
-                AceFate.Killed => " was killed.",
-                AceFate.Captured => " bailed out into the brig.",
-                _ => " escaped, and will be back.",
+                AceFate.Killed => Lines.Format("career_sortie.was_killed", who),
+                AceFate.Captured => Lines.Format("career_sortie.bailed_out_into_the", who),
+                _ => Lines.Format("career_sortie.escaped_and_will_be", who),
             };
         }
 
@@ -232,23 +241,23 @@ public sealed class CareerDebriefPage
         {
             yield return kind switch
             {
-                ThirdParty.Hunters => "Bounty hunters of " + FactionName(faction) + " came after the gang.",
-                ThirdParty.PirateHunters => FactionName(faction) + "'s pirate hunters flew on the gang's side.",
-                ThirdParty.Rival => FactionName(faction) + " joined the fight, hostile to all.",
-                ThirdParty.Ally => FactionName(faction) + " flew in for its ally.",
-                _ => FactionName(faction) + " sent a support flight.",
+                ThirdParty.Hunters => Lines.Format("career_sortie.bounty_hunters_of_came", FactionName(faction)),
+                ThirdParty.PirateHunters => Lines.Format("career_sortie.s_pirate_hunters_flew", FactionName(faction)),
+                ThirdParty.Rival => Lines.Format("career_sortie.joined_the_fight_hostile", FactionName(faction)),
+                ThirdParty.Ally => Lines.Format("career_sortie.flew_in_for_its", FactionName(faction)),
+                _ => Lines.Format("career_sortie.sent_a_support_flight", FactionName(faction)),
             };
         }
 
         // The bounty hunters downed cool the gang's heat, and every one flown has lost the trail for now.
         if (Heat.HunterRelief(_ending.Result, _state.Tunes) is > 0 and var relief)
         {
-            yield return $"{_ending.Result.EnemyDowns.Count(d => d.Hunter && d.ByGang)} bounty hunter(s) shot down cooled the heat by {relief}. The hunters have lost the trail for {_state.Notoriety.HuntersQuietDays} days.";
+            yield return Lines.Format("career_sortie.bounty_hunter_s_shot", _ending.Result.EnemyDowns.Count(d => d.Hunter && d.ByGang), relief, _state.Notoriety.HuntersQuietDays);
         }
 
         if (_state.Finished)
         {
-            yield return (_state.CaptainKilled ? "The captain was killed." : "The collectors took the zeppelin.") + " The career is over.";
+            yield return _state.CaptainKilled ? Lines.Text("career_sortie.the_captain_was_killed") : Lines.Text("career_sortie.the_collectors_took_the");
         }
     }
 
@@ -261,7 +270,7 @@ public sealed class CareerDebriefPage
         var sides = new[] { _contract?.EmployerFaction, _contract?.TargetFaction }.OfType<string>().Where(moved.ContainsKey).ToList();
         if (moved.Count > 0)
         {
-            yield return ("Standing", string.Empty);
+            yield return (Lines.Text("career_sortie.standing"), string.Empty);
         }
 
         foreach (string id in sides)
@@ -276,12 +285,12 @@ public sealed class CareerDebriefPage
 
         if (_outcome.Heat != 0)
         {
-            yield return ("Heat", Signed(_outcome.Heat));
+            yield return (Lines.Text("career.heat"), Signed(_outcome.Heat));
         }
 
         if ((Legends?.Fame ?? 0) + _outcome.Fame is not 0 and var fame)
         {
-            yield return ("Fame", Signed(fame));
+            yield return (Lines.Text("career.fame"), Signed(fame));
         }
     }
 
@@ -293,46 +302,46 @@ public sealed class CareerDebriefPage
         {
             foreach (var (kind, n) in prizes.Stowed)
             {
-                yield return string.Create(CultureInfo.InvariantCulture, $"Stowed in the hold: {n} x {GoodsWords(kind)}");
+                yield return Lines.Format("career_sortie.stowed_in_the_hold", n, GoodsWords(kind));
             }
 
             foreach (var (kind, n) in prizes.SoldAtOnce)
             {
-                yield return string.Create(CultureInfo.InvariantCulture, $"Hold full, sold: {n} x {GoodsWords(kind)}");
+                yield return Lines.Format("career_sortie.hold_full_sold_x", n, GoodsWords(kind));
             }
 
             if (prizes.SoldAtOnceCash > 0)
             {
-                yield return "    at once for " + Money(prizes.SoldAtOnceCash);
+                yield return Lines.Format("career_sortie.at_once_for", Money(prizes.SoldAtOnceCash));
             }
 
             foreach (var plane in prizes.Found)
             {
                 bool waits = _state.Spoils.FoundPlanes.Contains(plane);
-                yield return "Found " + plane.Build.Name + (waits ? ", the deck full" : ", now on the deck");
+                yield return waits ? Lines.Format("career_sortie.found_the_deck_full", plane.Build.Name) : Lines.Format("career_sortie.found_now_on_the", plane.Build.Name);
                 if (waits)
                 {
-                    yield return "    sell or keep it on the AIRCRAFT tab";
+                    yield return Lines.Text("career_sortie.sell_or_keep_it");
                 }
             }
         }
 
         foreach (var zeppelin in _ending.Result.Prizes.Where(p => p.Kind == PrizeKind.Zeppelin))
         {
-            yield return "Captured zeppelin " + zeppelin.Node;
-            yield return "    sell or ransom it on the ZEPPELIN tab";
+            yield return Lines.Format("career.captured_zeppelin", zeppelin.Node);
+            yield return Lines.Text("career_sortie.sell_or_ransom_it");
         }
 
         if (_outcome.Captives is { } captives)
         {
             foreach (var captive in captives.Held)
             {
-                yield return "Brig: " + captive.Name(Names) + (captive.Rank == CaptiveRank.Pilot ? ", pilot" : ", crew");
+                yield return captive.Rank == CaptiveRank.Pilot ? Lines.Format("career_sortie.brig_pilot", captive.Name(Names)) : Lines.Format("career_sortie.brig_crew", captive.Name(Names));
             }
 
             if (captives.Released.Count > 0)
             {
-                yield return string.Create(CultureInfo.InvariantCulture, $"{captives.Released.Count} released, the brig full");
+                yield return Lines.Format("career_sortie.released_the_brig_full", captives.Released.Count);
             }
         }
     }
@@ -346,8 +355,8 @@ public sealed class CareerDebriefPage
         int? gone = _ending.Result.Planes.FirstOrDefault(r => _outcome.Traitor != null && r.Pilot == _ending.Result.Turned && !r.Crashed)?.Plane;
         if (traitor != null && !report.Crashed)
         {
-            yield return (_state.LastPairing.FirstOrDefault(p => p.Value == report.Pilot).Key ?? "A plane") + ": gone with the traitor";
-            yield return "    " + traitor.Member.Name + (traitor.Rival is { } rival ? " joined " + FactionName(rival) : " flew off with it");
+            yield return Lines.Format("career_sortie.gone_with_the_traitor", _state.LastPairing.FirstOrDefault(p => p.Value == report.Pilot).Key ?? Lines.Text("career_sortie.a_plane"));
+            yield return traitor.Rival is { } rival ? Lines.Format("career_sortie.crew_joined", traitor.Member.Name, FactionName(rival)) : Lines.Format("career_sortie.flew_off_with_it", traitor.Member.Name);
             yield break;
         }
 
@@ -355,50 +364,54 @@ public sealed class CareerDebriefPage
         if (index < 0)
         {
             // B14: a loan is no hangar plane, so it has no repair line.
-            yield return string.Create(CultureInfo.InvariantCulture, $"Loaned plane: {report.Kills} kill(s), armour lost {report.ZoneDamage.Sum()}");
+            yield return Lines.Format("career_sortie.loaned_plane_kill_s", report.Kills, report.ZoneDamage.Sum());
         }
         else
         {
             var plane = _state.Planes[index];
-            yield return string.Create(CultureInfo.InvariantCulture, $"{plane.Build.Name}: {report.Kills} kill(s), armour lost {report.ZoneDamage.Sum()}");
+            yield return Lines.Format("career_sortie.kill_s_armour_lost", plane.Build.Name, report.Kills, report.ZoneDamage.Sum());
             if (!report.Crashed && report.PartsHit != PlaneParts.None)
             {
-                yield return "    " + report.PartsHit.ToString().Replace("Gun", "gun ", StringComparison.Ordinal).Replace("Engine", "engine", StringComparison.Ordinal) + " hit";
+                yield return Lines.Format("career_sortie.parts_hit", report.PartsHit.ToString().Replace("Gun", "gun ", StringComparison.Ordinal).Replace("Engine", "engine", StringComparison.Ordinal));
             }
 
             // A wreck has every part damaged, so its fate stands in for the list.
-            string fate = report.Crashed ? "a wreck, " : string.Empty;
             var (cost, hours) = _state.Workshop.ShopQuote(index);
-            string queued = _state.Workshop.QueuedForRepair(index) ? ", queued" : string.Empty;
-            yield return !plane.NeedsRepair ? "    nothing to repair"
-                : string.Create(CultureInfo.InvariantCulture, $"    {fate}repair {Money(cost)}, {hours} h{queued}");
+            yield return (plane.NeedsRepair, report.Crashed, _state.Workshop.QueuedForRepair(index)) switch
+            {
+                (false, _, _) => Lines.Text("career_sortie.nothing_to_repair"),
+                (_, true, true) => Lines.Format("career_sortie.wreck_repair_queued", Money(cost), hours),
+                (_, true, false) => Lines.Format("career_sortie.wreck_repair", Money(cost), hours),
+                (_, false, true) => Lines.Format("career_sortie.plane_repair_queued", Money(cost), hours),
+                _ => Lines.Format("career_sortie.plane_repair", Money(cost), hours),
+            };
         }
         foreach (var injury in _outcome.Injuries.Where(i => i.Member.Id == report.Pilot))
         {
             yield return "    " + InjuryLine(injury);
             if (injury.SkillLost is { } skill)
             {
-                yield return string.Create(CultureInfo.InvariantCulture, $"    {skill} down a point");
+                yield return Lines.Format("career_sortie.down_a_point", skill);
             }
         }
 
         if (report.Pilot is { } pilot && _outcome.Downed.Contains(pilot))
         {
-            yield return "    Down behind the lines, rescue on the board";
+            yield return Lines.Text("career_sortie.down_behind_the_lines");
         }
         else if (report.Pilot is { } lost && _outcome.Lost.Contains(lost))
         {
-            yield return "    Down behind the lines, lost";
+            yield return Lines.Text("career_sortie.down_behind_the_lines_lost");
         }
 
         // A traitor shot down rolls no injury: its fate stands in its place.
         if (traitor != null)
         {
-            yield return "    Traitor " + traitor.Member.Name + traitor.Fate switch
+            yield return traitor.Fate switch
             {
-                AceFate.Killed => ": killed",
-                AceFate.Captured => ": in the brig",
-                _ => ": got away",
+                AceFate.Killed => Lines.Format("career_sortie.traitor_killed", traitor.Member.Name),
+                AceFate.Captured => Lines.Format("career_sortie.traitor_in_the_brig", traitor.Member.Name),
+                _ => Lines.Format("career_sortie.traitor_got_away", traitor.Member.Name),
             };
         }
     }

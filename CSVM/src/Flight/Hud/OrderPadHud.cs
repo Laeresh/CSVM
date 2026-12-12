@@ -1,4 +1,5 @@
 using CSVM.Bindings;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Hud;
@@ -38,12 +39,12 @@ public sealed partial class OrderPadHud : Control
     };
 
     // The order each arm carries, matching the d-pad bindings, and the label it reads.
-    private static readonly (FlightOrder Order, string Label, Vector2 Arm)[] Arms =
+    private static readonly (FlightOrder Order, string Line, Vector2 Arm)[] Arms =
     {
-        (FlightOrder.AttackMyTarget, "ATTACK", Vector2.Up),
-        (FlightOrder.CoverMe, "COVER", Vector2.Down),
-        (FlightOrder.UseRockets, "ROCKETS", Vector2.Left),
-        (FlightOrder.EngageAtWill, "ENGAGE", Vector2.Right),
+        (FlightOrder.AttackMyTarget, "hud.order_attack", Vector2.Up),
+        (FlightOrder.CoverMe, "hud.order_cover", Vector2.Down),
+        (FlightOrder.UseRockets, "hud.order_rockets", Vector2.Left),
+        (FlightOrder.EngageAtWill, "hud.order_engage", Vector2.Right),
     };
 
     private bool _drawn;
@@ -88,8 +89,9 @@ public sealed partial class OrderPadHud : Control
 
         var font = GetThemeDefaultFont();
         int fontSize = Mathf.Max(1, Mathf.RoundToInt(RefFontSize * s * HudMetrics.StatusTextScale));
-        foreach (var (order, label, dir) in Arms)
+        foreach (var (order, line, dir) in Arms)
         {
+            string label = Lines.Text(line);
             // The arm past the centre square, lit while its order stands and brighter while pressed.
             var tip = c + (dir * arm);
             var extent = (dir.Abs() * (arm - half)) + (new Vector2(dir.Y, dir.X).Abs() * 2f * half);

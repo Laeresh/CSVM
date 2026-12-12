@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Campaign;
 
@@ -153,16 +154,16 @@ public sealed class CampaignScrapbookZoomPage : CampaignPage
     /// <inheritdoc/>
     public override string RowText(int row) => row switch
     {
-        CloseRow => "RETURN",
-        ExportRow => "EXPORT TO DESKTOP",
+        CloseRow => Lines.Text("campaign.return"),
+        ExportRow => Lines.Text("campaign.export_to_desktop"),
         _ => string.Empty,
     };
 
     /// <inheritdoc/>
     public override string Detail(int row) => row switch
     {
-        CloseRow => "Back to the page",
-        ExportRow => "Saves this image to your desktop",
+        CloseRow => Lines.Text("campaign.to_page_detail"),
+        ExportRow => Lines.Text("campaign.export_detail"),
         _ => string.Empty,
     };
 

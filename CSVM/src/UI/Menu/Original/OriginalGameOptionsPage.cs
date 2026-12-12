@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Display;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -85,10 +86,6 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     /// output read from the next start (<c>Spec.ModdingFolder</c>).</summary>
     public const string ModFolderKey = "MODFOLDER";
 
-    /// <summary>The Modding Folder list's last item, which asks for the folder picker rather than
-    /// naming a folder. No sideways step lands on it.</summary>
-    public const string ChooseFolderWord = "Choose folder...";
-
     /// <summary>The window the option rows scroll through, its arrows keyed under it.</summary>
     public const string WindowKey = "GO_WINDOW";
 
@@ -142,28 +139,6 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     // measure it from. A band opens one band above the head crop's bottom edge.
     private const float BandInsetFallback = 14f;
 
-    // The three IDS_DIFFICULTY rows as the campaign selector labels them.
-    private static readonly string[] DifficultyWords =
-    {
-        CSVM.Flight.Hangar.Difficulty.Label(CSVM.Flight.Hangar.Difficulty.Normal),
-        CSVM.Flight.Hangar.Difficulty.Label(CSVM.Flight.Hangar.Difficulty.Hard),
-        CSVM.Flight.Hangar.Difficulty.Label(CSVM.Flight.Hangar.Difficulty.Hardest),
-    };
-
-    // The Default View dropdown's own three items, the words and the order the original's list
-    // carries. They come from CSVM.Flight.Camera.PilotView.Selectable and .Label, decoded from uiData 2127
-    // in crimson.exe (docs/org/menu-inventory.md holds the addresses).
-    private static readonly string[] DefaultViewWords =
-    {
-        CSVM.Flight.Camera.PilotView.Label(CSVM.Flight.Camera.PilotView.Selectable[0]),
-        CSVM.Flight.Camera.PilotView.Label(CSVM.Flight.Camera.PilotView.Selectable[1]),
-        CSVM.Flight.Camera.PilotView.Label(CSVM.Flight.Camera.PilotView.Selectable[2]),
-    };
-
-    // The checkbox's two words, in the order its eight-frame strip reads them: index 0 unchecked,
-    // index 1 checked. Only the page with no section draws them, as a text button's label.
-    private static readonly string[] SwitchWords = { "OFF", "ON" };
-
     // The page's options in their authored row order. Each is a title, a control, a description
     // and the words of the store field it reads and writes. A page never saves. The apply exit
     // carries every choice, and LiveSettings.Persist writes the options file for it.
@@ -171,95 +146,95 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     // The setting scales enemy armour and health at spawn and nothing about how the enemy flies.
     private static readonly GameOption[] AllOptions =
     {
-        new(DifficultyKey, "Difficulty", _ => "Select the difficulty level for a solo campaign.",
+        new(DifficultyKey, "options.difficulty", _ => Lines.Text("options.difficulty_detail"),
             OriginalRowKind.Dropdown, _ => DifficultyWords,
             c => CSVM.Flight.Hangar.Difficulty.Clamp(c.Difficulty),
             (c, i) => c.Difficulty = CSVM.Flight.Hangar.Difficulty.Clamp(i)),
-        new(DefaultViewKey, "Default View", _ => "Select your default view.",
+        new(DefaultViewKey, "options.default_view", _ => Lines.Text("options.default_view_detail"),
             OriginalRowKind.Dropdown, _ => DefaultViewWords,
             c => IndexOfView(c.DefaultViewMode),
             (c, i) => c.DefaultView = CSVM.Flight.Camera.PilotView.Name(
                 CSVM.Flight.Camera.PilotView.Selectable[Math.Clamp(i, 0, CSVM.Flight.Camera.PilotView.Selectable.Count - 1)])),
-        new(AutoHeadTurnKey, "Auto Head Turn",
-            _ => "Select to turn your head automatically as your aircraft turns.",
+        new(AutoHeadTurnKey, "options.auto_head_turn",
+            _ => Lines.Text("options.auto_head_turn_detail"),
             OriginalRowKind.Radio, _ => SwitchWords,
             c => c.AutoHeadTurnOn ? 1 : 0,
             (c, i) => c.AutoHeadTurn = i == 1),
-        new(NearestAfterKillKey, "Next Target",
-            _ => "Take the nearest target after a kill instead of the first of the list.",
+        new(NearestAfterKillKey, "options.next_target",
+            _ => Lines.Text("options.next_target_detail"),
             OriginalRowKind.Radio, _ => SwitchWords,
             c => c.NearestAfterKillOn ? 1 : 0,
             (c, i) => c.NearestAfterKill = i == 1),
-        new(RumbleKey, "Rumble",
-            _ => "Rumble the gamepad for guns, launches, hits, the nitro and a dive past the rated maximum.",
+        new(RumbleKey, "options.rumble",
+            _ => Lines.Text("options.rumble_detail"),
             OriginalRowKind.Radio, _ => SwitchWords,
             c => c.RumbleOn ? 1 : 0,
             (c, i) => c.Rumble = i == 1),
-        new(AimAssistKey, "Aim Assist", _ => string.Empty,
+        new(AimAssistKey, "options.aim_assist", _ => string.Empty,
             OriginalRowKind.Dropdown, _ => CSVM.Utils.AimAssistSetting.Labels,
             c => DisplaySettingRows.WordIndex(CSVM.Utils.AimAssistSetting.Words, c.AimAssist, CSVM.Utils.AimAssistSetting.Default),
             (c, i) => c.AimAssist = CSVM.Utils.AimAssistSetting.Words[Math.Clamp(i, 0, CSVM.Utils.AimAssistSetting.Words.Count - 1)]),
-        new(LeadMarkerKey, "Lead Marker",
-            _ => "Mark where to aim to hit the tracked enemy.",
+        new(LeadMarkerKey, "options.lead_marker",
+            _ => Lines.Text("options.lead_marker_detail"),
             OriginalRowKind.Radio, _ => SwitchWords,
             c => c.LeadMarkerOn ? 1 : 0,
             (c, i) => c.LeadMarker = i == 1),
-        new(ThrottlePlateKey, "Throttle Plate",
-            _ => "Show the throttle lever beside the speedometer.",
+        new(ThrottlePlateKey, "options.throttle_plate",
+            _ => Lines.Text("options.throttle_plate_detail"),
             OriginalRowKind.Radio, _ => SwitchWords,
             c => c.ThrottlePlateOn ? 1 : 0,
             (c, i) => c.ThrottlePlate = i == 1),
-        new(HudModeKey, "HUD Mode",
-            _ => "Outside the cockpit, Minimal swaps the dials for text; None keeps the pipper, lead marker, messages and prompts.",
+        new(HudModeKey, "options.hud_mode",
+            _ => Lines.Text("options.hud_mode_detail"),
             OriginalRowKind.Dropdown, _ => CSVM.Utils.HudModeSetting.Labels(),
             c => DisplaySettingRows.WordIndex(CSVM.Utils.HudModeSetting.Words, c.HudMode, CSVM.Utils.HudModeSetting.Default),
             (c, i) => c.HudMode = CSVM.Utils.HudModeSetting.Words[Math.Clamp(i, 0, CSVM.Utils.HudModeSetting.Words.Count - 1)]),
-        new(HudLayoutKey, "HUD Layout",
-            _ => "Sides moves the dials and throttle plate out to the screen's edges; Custom is placed with Shift+F2 in flight.",
+        new(HudLayoutKey, "options.hud_layout",
+            _ => Lines.Text("options.hud_layout_detail"),
             OriginalRowKind.Dropdown, _ => CSVM.Utils.HudLayoutSetting.Labels(),
             c => DisplaySettingRows.WordIndex(CSVM.Utils.HudLayoutSetting.Words, c.HudLayout, CSVM.Utils.HudLayoutSetting.Default),
             (c, i) => c.HudLayout = CSVM.Utils.HudLayoutSetting.Words[Math.Clamp(i, 0, CSVM.Utils.HudLayoutSetting.Words.Count - 1)]),
-        new(SpyglassScaleKey, "Spyglass Size",
+        new(SpyglassScaleKey, "options.spyglass_size",
             _ => CSVM.Utils.SpyglassScaleSetting.Lookup.Detail(false),
             OriginalRowKind.Dropdown, _ => CSVM.Utils.SpyglassScaleSetting.Labels,
             c => c.At(CSVM.Utils.SpyglassScaleSetting.Lookup),
             (c, i) => c.Pick(CSVM.Utils.SpyglassScaleSetting.Lookup, c.Offered(CSVM.Utils.SpyglassScaleSetting.Lookup)[i])),
-        new(BracketScaleKey, "Bracket Size",
+        new(BracketScaleKey, "options.bracket_size",
             _ => CSVM.Utils.BracketScaleSetting.Lookup.Detail(false),
             OriginalRowKind.Dropdown, _ => CSVM.Utils.BracketScaleSetting.Labels,
             c => c.At(CSVM.Utils.BracketScaleSetting.Lookup),
             (c, i) => c.Pick(CSVM.Utils.BracketScaleSetting.Lookup, c.Offered(CSVM.Utils.BracketScaleSetting.Lookup)[i])),
-        new(KeepCameraZoomKey, "Keep Camera Zoom",
-            _ => "Keep the chase view's zoom through view changes, missions and restarts.",
+        new(KeepCameraZoomKey, "options.keep_zoom",
+            _ => Lines.Text("options.keep_zoom_detail"),
             OriginalRowKind.Radio, _ => SwitchWords,
             c => c.KeepCameraZoomOn ? 1 : 0,
             (c, i) => c.KeepCameraZoom = i == 1),
-        new(FlagMarksKey, "Flag Markers",
+        new(FlagMarksKey, "options.flag_markers",
             _ => CSVM.Utils.FlagMarksSetting.Lookup.Detail(false),
             OriginalRowKind.Radio, _ => SwitchWords,
             c => c.At(CSVM.Utils.FlagMarksSetting.Lookup),
             (c, i) => c.Pick(CSVM.Utils.FlagMarksSetting.Lookup, c.Offered(CSVM.Utils.FlagMarksSetting.Lookup)[i])),
-        new(ReduceFlashingKey, "Reduce Flashing",
+        new(ReduceFlashingKey, "options.reduce_flashing",
             _ => CSVM.Utils.ReduceFlashingSetting.Lookup.Detail(false),
             OriginalRowKind.Radio, _ => SwitchWords,
             c => c.At(CSVM.Utils.ReduceFlashingSetting.Lookup),
             (c, i) => c.Pick(CSVM.Utils.ReduceFlashingSetting.Lookup, c.Offered(CSVM.Utils.ReduceFlashingSetting.Lookup)[i])),
-        new(HeadTrackingKey, "Head Tracking",
+        new(HeadTrackingKey, "options.head_tracking",
             _ => CSVM.Utils.HeadTrackingSetting.Lookup.Detail(false),
             OriginalRowKind.Radio, _ => SwitchWords,
             c => c.At(CSVM.Utils.HeadTrackingSetting.Lookup),
             (c, i) => c.Pick(CSVM.Utils.HeadTrackingSetting.Lookup, c.Offered(CSVM.Utils.HeadTrackingSetting.Lookup)[i])),
-        new(OthersDecalsKey, "Hide Others' Decals",
+        new(OthersDecalsKey, "options.others_decals",
             _ => CSVM.Utils.OthersDecalsSetting.Lookup.Detail(false),
             OriginalRowKind.Radio, _ => SwitchWords,
             c => c.At(CSVM.Utils.OthersDecalsSetting.Lookup),
             (c, i) => c.Pick(CSVM.Utils.OthersDecalsSetting.Lookup, c.Offered(CSVM.Utils.OthersDecalsSetting.Lookup)[i])),
-        new(SubtitlesKey, "Subtitles",
-            _ => "Show the words of the radio and the briefings. High puts them at the top of the screen in flight.",
+        new(SubtitlesKey, "options.subtitles",
+            _ => Lines.Text("options.subtitles_detail"),
             OriginalRowKind.Dropdown, _ => CSVM.Utils.SubtitlesSetting.Labels(),
             c => DisplaySettingRows.WordIndex(CSVM.Utils.SubtitlesSetting.Words, c.Subtitles, CSVM.Utils.SubtitlesSetting.Default),
             (c, i) => c.Subtitles = CSVM.Utils.SubtitlesSetting.Words[Math.Clamp(i, 0, CSVM.Utils.SubtitlesSetting.Words.Count - 1)]),
-        new(ModFolderKey, "Modding Folder", ModFolderDescription,
+        new(ModFolderKey, "options.mod_folder", ModFolderDescription,
             OriginalRowKind.Dropdown, ModFolderWords,
             c => c.ModFolder is { } folder ? 1 + IndexOfFolder(c.ModFolders, folder) : 0,
             (c, i) => c.ModFolder = i <= 0 ? null : c.ModFolders[Math.Min(i, c.ModFolders.Count) - 1]),
@@ -288,6 +263,10 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
         _choices = choices ?? throw new ArgumentNullException(nameof(choices));
         _host = chrome.Host;
     }
+
+    /// <summary>The Modding Folder list's last item, which asks for the folder picker rather than
+    /// naming a folder. No sideways step lands on it.</summary>
+    public static string ChooseFolderWord => Lines.Text("options.choose_folder");
 
     /// <summary>The page's open option list's key, or null when none is open.</summary>
     public string? OpenOption => _open;
@@ -346,6 +325,28 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
 
     string IOriginalOptionsPage.CancelKey => CancelKey;
 
+    // The checkbox's two words, in the order its eight-frame strip reads them: index 0 unchecked,
+    // index 1 checked. Only the page with no section draws them, as a text button's label.
+    private static IReadOnlyList<string> SwitchWords => Lines.Texts("options.switch_off", "options.switch_on");
+
+    // The Default View dropdown's own three items, the words and the order the original's list
+    // carries. They come from CSVM.Flight.Camera.PilotView.Selectable and .Label, decoded from uiData 2127
+    // in crimson.exe (docs/org/menu-inventory.md holds the addresses).
+    private static string[] DefaultViewWords => new[]
+    {
+        CSVM.Flight.Camera.PilotView.Label(CSVM.Flight.Camera.PilotView.Selectable[0]),
+        CSVM.Flight.Camera.PilotView.Label(CSVM.Flight.Camera.PilotView.Selectable[1]),
+        CSVM.Flight.Camera.PilotView.Label(CSVM.Flight.Camera.PilotView.Selectable[2]),
+    };
+
+    // The three IDS_DIFFICULTY rows as the campaign selector labels them.
+    private static string[] DifficultyWords => new[]
+    {
+        CSVM.Flight.Hangar.Difficulty.Label(CSVM.Flight.Hangar.Difficulty.Normal),
+        CSVM.Flight.Hangar.Difficulty.Label(CSVM.Flight.Hangar.Difficulty.Hard),
+        CSVM.Flight.Hangar.Difficulty.Label(CSVM.Flight.Hangar.Difficulty.Hardest),
+    };
+
     // The options the page offers this launch.
     private static GameOption[] Options => CSVM.Extraction.Subtitles.Current.Count > 0 ? AllOptions : NoSubtitles;
 
@@ -388,7 +389,7 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
         _choices.PickModFolder(mods.Root);
         return mods.HoldsAny()
             ? null
-            : $"{mods.Root} holds no unzbd output CSVM reads yet. It is still chosen, and read from the next start.";
+            : Lines.Format("options.mod_folder_empty", mods.Root);
     }
 
     /// <summary>Opens the page with one named row focused rather than its first, the screenshot
@@ -591,12 +592,12 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
 
     // Off, then each offered folder by its own name; the description names the whole path.
     private static IReadOnlyList<string> ModFolderWords(OptionsChoices choices) =>
-        new[] { "Off" }.Concat(choices.ModFolders.Select(f => System.IO.Path.GetFileName(f) is { Length: > 0 } name ? name : f)).ToArray();
+        new[] { Lines.Text("settings.off") }.Concat(choices.ModFolders.Select(f => System.IO.Path.GetFileName(f) is { Length: > 0 } name ? name : f)).ToArray();
 
     // The folder's whole path, and that a change waits for the next start, the game data being read once.
     private static string ModFolderDescription(OriginalGameOptionsPage page) => page.ModFolderChoice is { } folder
-        ? $"From the next start, read unzbd output from {folder}."
-        : "Read the game files alone, or from the next start a folder of unzbd output in their place.";
+        ? Lines.Format("options.mod_folder_next", folder)
+        : Lines.Text("options.mod_folder_detail");
 
     private static int IndexOfFolder(IReadOnlyList<string> folders, string folder)
     {
@@ -965,9 +966,12 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
         BoardArt? Down, (float Width, float Height) DownSize, BoardArt? Thumb);
 
     private sealed record GameOption(
-        string Key, string Title, Func<OriginalGameOptionsPage, string> Description, OriginalRowKind Kind,
+        string Key, string TitleLine, Func<OriginalGameOptionsPage, string> Description, OriginalRowKind Kind,
         Func<OptionsChoices, IReadOnlyList<string>> Words,
-        Func<OptionsChoices, int> Read, Action<OptionsChoices, int> Write);
+        Func<OptionsChoices, int> Read, Action<OptionsChoices, int> Write)
+    {
+        public string Title => Lines.Text(TitleLine);
+    }
 
     // The page's row shape in authored pixels, every number off the section's own widgets. It is
     // the title column, the first row's line and every row's own line. The dropdown box, the

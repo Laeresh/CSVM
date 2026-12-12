@@ -69,10 +69,10 @@ internal sealed class CareerCoopPage
             return lines;
         }
 
-        lines.Add("Player 1: " + door.Identity.PlayerName);
+        lines.Add(Utils.Lines.Format("career.player_1", door.Identity.PlayerName));
         foreach (var guest in door.CoopGuests)
         {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "Player {0}: {1}", guest.Slot + 1, string.IsNullOrWhiteSpace(guest.Name) ? "Guest" : guest.Name.Trim()));
+            lines.Add(Utils.Lines.Format("career.player_seat", guest.Slot + 1, string.IsNullOrWhiteSpace(guest.Name) ? Utils.Lines.Text("career.guest") : guest.Name.Trim()));
         }
 
         return lines;
@@ -86,8 +86,8 @@ internal sealed class CareerCoopPage
         var guests = GuestMachines(door);
         for (int i = 0; i < guests.Count; i++)
         {
-            string name = string.IsNullOrWhiteSpace(guests[i].Name) ? "GUEST" : guests[i].Name.Trim().ToUpperInvariant();
-            string label = $"{name} ACTS: {(door!.HostFlow.GuestActs(guests[i].Peer) ? "ON" : "OFF")}";
+            string who = string.IsNullOrWhiteSpace(guests[i].Name) ? Utils.Lines.Text("career.guest_caps") : guests[i].Name.Trim().ToUpperInvariant();
+            string label = Utils.Lines.Format(door!.HostFlow.GuestActs(guests[i].Peer) ? "career.acts_on" : "career.acts_off", who);
             rows.Add(new OriginalRow(GuestKey(i), label, OriginalRowKind.TextButton, CareerClipboard<CoopSheet>.WritingX,
                 CareerClipboard<CoopSheet>.Sheet.Y + SwitchTop + (i * SwitchPitch), CareerClipboard<CoopSheet>.WritingWidth, SwitchHeight, true, 0, null));
         }
@@ -95,7 +95,7 @@ internal sealed class CareerCoopPage
         // A door the games list opened stays its own, greyed here as the cabin greys its HOST CO-OP.
         rows.Add(CareerClipboard<CoopSheet>.Plaque(NetworkKey, door is { IsCoopHost: true } ? CoopDoorText.CloseNetworkButton : CoopDoorText.HostCoopButton, 0, 2,
             door is { IsCoopHost: true } || door?.Stage is NetDoorStage.Shut or NetDoorStage.Failed));
-        rows.Add(CareerClipboard<CoopSheet>.Plaque(ChartKey, "CHART", 1, 2, true));
+        rows.Add(CareerClipboard<CoopSheet>.Plaque(ChartKey, Utils.Lines.Text("career.chart"), 1, 2, true));
     }
 
     /// <summary>A guest's switch turns its leave on or off.</summary>
@@ -119,8 +119,8 @@ internal sealed class CareerCoopPage
         var writing = _clip.Compose(layers);
         var door = _net();
         var lines = door == null ? new List<string>() : Lines(door);
-        CareerClipboard<CoopSheet>.Heading(writing, "CO-OP", lines.Count > 0
-            ? string.Format(CultureInfo.InvariantCulture, "{0} of {1} players", lines.Count, NetPlayFeature.CoopHumans) : string.Empty);
+        CareerClipboard<CoopSheet>.Heading(writing, Utils.Lines.Text("career.co_op"), lines.Count > 0
+            ? Utils.Lines.Format("career.of_players", lines.Count, NetPlayFeature.CoopHumans) : string.Empty);
         float y = CareerClipboard<CoopSheet>.Sheet.Y + 44f;
         foreach (string line in lines)
         {

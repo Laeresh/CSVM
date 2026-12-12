@@ -6,6 +6,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Session.Campaign;
 using CSVM.Spec;
+using CSVM.Utils;
 
 namespace CSVM.Session.Career;
 
@@ -112,7 +113,7 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(seats);
         ArgumentNullException.ThrowIfNull(cluster);
-        refusal = legends && career.Legends.Running?.NextMission == null ? "No act running" : Refusal(career, seats, legends, loans);
+        refusal = legends && career.Legends.Running?.NextMission == null ? Lines.Text("career_sortie.no_act_running") : Refusal(career, seats, legends, loans);
         if (refusal != null)
         {
             return null;
@@ -164,7 +165,7 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
                 int full = FullLoad(build.Guns[g], kind, cluster);
                 if (kind != AmmoKind.Slug && !Claim(rounds, line, full, career.Hold.RoundsOf(line)))
                 {
-                    uncovered = string.Create(CultureInfo.InvariantCulture, $"The hold lacks a full load of {kind} for plane {seat.Plane} gun {g + 1}");
+                    uncovered = Lines.Format("career_sortie.the_hold_lacks_a", kind, seat.Plane, g + 1);
                     return null;
                 }
 
@@ -302,57 +303,57 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
     {
         if (!legends && career.Jobs.ActiveContract == null)
         {
-            return "No contract taken";
+            return Lines.Text("career.no_contract_taken");
         }
 
         if (career.Hands.CaptainDaysToFit > 0 && (legends || !career.Jobs.CaptainMayFly))
         {
-            return string.Create(CultureInfo.InvariantCulture, $"The captain is hurt, fit in {career.Hands.CaptainDaysToFit} day{(career.Hands.CaptainDaysToFit == 1 ? "" : "s")}");
+            return career.Hands.CaptainDaysToFit == 1 ? Lines.Text("career_sortie.the_captain_is_hurt_fit") : Lines.Format("career_sortie.the_captain_is_hurt_fit_in", career.Hands.CaptainDaysToFit);
         }
 
         if (all.Count is 0 or > MaxSeats)
         {
-            return string.Create(CultureInfo.InvariantCulture, $"A sortie flies 1 to {MaxSeats} seats");
+            return Lines.Format("career_sortie.a_sortie_flies_1", MaxSeats);
         }
 
         if (loans != null && all.Count != loans.Count)
         {
-            return string.Create(CultureInfo.InvariantCulture, $"This sortie flies {loans.Count} seat{(loans.Count == 1 ? "" : "s")}");
+            return loans.Count == 1 ? Lines.Text("career_sortie.this_sortie_flies_1") : Lines.Format("career_sortie.this_sortie_flies_seats", loans.Count);
         }
 
         var seats = all.Where((_, i) => loans?[i] == null).ToList();
 
         if (seats.Any(s => s.Plane < 0 || s.Plane >= career.Planes.Count))
         {
-            return "A seat names no gang plane";
+            return Lines.Text("career_sortie.a_seat_names_no");
         }
 
         if (seats.Select(s => s.Plane).Distinct().Count() != seats.Count)
         {
-            return "Two seats name one plane";
+            return Lines.Text("career_sortie.two_seats_name_one");
         }
 
         if (seats.FirstOrDefault(s => !Offered(career.Planes[s.Plane])) is { } grounded)
         {
-            return string.Create(CultureInfo.InvariantCulture, $"{career.Planes[grounded.Plane].Build.Name} is grounded");
+            return Lines.Format("career_sortie.is_grounded", career.Planes[grounded.Plane].Build.Name);
         }
 
         // B16: a duel's opponent and a mutiny's deserters fly their planes against the gang.
         var rebels = career.Jobs.EventRebels;
         if (seats.FirstOrDefault(s => rebels.Any(r => r.Plane == s.Plane)) is { } taken)
         {
-            return career.Planes[taken.Plane].Build.Name + " flies against the gang";
+            return Lines.Format("career_sortie.flies_against_the_gang", career.Planes[taken.Plane].Build.Name);
         }
 
         var pilots = all.Skip(1).Select(s => s.Pilot).ToList();
         if (pilots.Any(p => p == null))
         {
-            return "A wingman seat has no pilot";
+            return Lines.Text("career_sortie.a_wingman_seat_has");
         }
 
         if (pilots.Distinct().Count() != pilots.Count)
         {
-            return "Two seats name one pilot";
+            return Lines.Text("career_sortie.two_seats_name_one_pilot");
         }
 
         foreach (int? id in pilots)
@@ -360,12 +361,12 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
             var member = career.Hands.Crew.FirstOrDefault(c => c.Id == id);
             if (member is not { IsPilot: true, IsFit: true })
             {
-                return member == null ? "A seat names no one on the crew" : member.Name + " cannot fly";
+                return member == null ? Lines.Text("career_sortie.a_seat_names_no_one") : Lines.Format("career_sortie.cannot_fly", member.Name);
             }
 
             if (rebels.Any(r => r.Member == member))
             {
-                return member.Name + " flies against the gang";
+                return Lines.Format("career_sortie.flies_against_the_gang", member.Name);
             }
         }
 

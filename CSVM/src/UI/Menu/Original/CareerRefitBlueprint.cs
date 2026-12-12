@@ -7,6 +7,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Hangar;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
 namespace CSVM.UI.Menu.Original;
@@ -118,8 +119,8 @@ internal static class CareerRefitBlueprint
         var bill = HangarEconomy.Price(plane.Build);
         var titles = new[]
         {
-            new[] { "REFIT SHEET", plane.Build.Name, state.Name },
-            new[] { "WEIGHT", string.Format(CultureInfo.InvariantCulture, "{0:N0} of {1:N0} lb", bill.Total.Weight, bill.Capacity) },
+            new[] { Lines.Text("career_refit.refit_sheet"), plane.Build.Name, state.Name },
+            new[] { Lines.Text("career_refit.weight"), Lines.Format("career_refit.weight_of", bill.Total.Weight, bill.Capacity) },
         };
         for (int t = 0; t < Titles.Length; t++)
         {
@@ -235,12 +236,12 @@ internal static class CareerRefitBlueprint
         // The nose's words above it. Under the tail stand each wing's armour beside the tail's, from its own wingtip, and
         // each wing's hardpoints under its armour.
         float foot = tail.Y + 2f;
-        labels.Add(("NOSE " + CareerHangarContent.ZoneWords(plane, ArmourZone.Nose), (nose.X, nose.Y - LabelPitch - 2f), BoardJustify.Center));
-        labels.Add(("TAIL " + CareerHangarContent.ZoneWords(plane, ArmourZone.Tail), (tail.X, foot), BoardJustify.Center));
-        labels.Add(("LEFT WING " + CareerHangarContent.ZoneWords(plane, ArmourZone.LeftWing), (port.X, foot), BoardJustify.Left));
-        labels.Add(("RIGHT WING " + CareerHangarContent.ZoneWords(plane, ArmourZone.RightWing), (starboard.X, foot), BoardJustify.Right));
-        labels.Add((string.Format(CultureInfo.InvariantCulture, "Left hardpoints: {0}", build.LeftHardpoints), (port.X, foot + LabelPitch), BoardJustify.Left));
-        labels.Add((string.Format(CultureInfo.InvariantCulture, "Right hardpoints: {0}", build.RightHardpoints), (starboard.X, foot + LabelPitch), BoardJustify.Right));
+        labels.Add((Lines.Format("career_refit.nose", CareerHangarContent.ZoneWords(plane, ArmourZone.Nose)), (nose.X, nose.Y - LabelPitch - 2f), BoardJustify.Center));
+        labels.Add((Lines.Format("career_refit.tail", CareerHangarContent.ZoneWords(plane, ArmourZone.Tail)), (tail.X, foot), BoardJustify.Center));
+        labels.Add((Lines.Format("career_refit.left_wing", CareerHangarContent.ZoneWords(plane, ArmourZone.LeftWing)), (port.X, foot), BoardJustify.Left));
+        labels.Add((Lines.Format("career_refit.right_wing", CareerHangarContent.ZoneWords(plane, ArmourZone.RightWing)), (starboard.X, foot), BoardJustify.Right));
+        labels.Add((Lines.Format("career_refit.left_hardpoints_count", build.LeftHardpoints), (port.X, foot + LabelPitch), BoardJustify.Left));
+        labels.Add((Lines.Format("career_refit.right_hardpoints_count", build.RightHardpoints), (starboard.X, foot + LabelPitch), BoardJustify.Right));
         ComposeList(heads, list, selected);
         ComposeLabels(heads, labels);
     }
@@ -249,7 +250,7 @@ internal static class CareerRefitBlueprint
     private static void ComposeList(BoardLayers heads, List<(int Slot, string Mark, string Words, bool Faded)> list, int? selected)
     {
         float y = Parts.Y;
-        Write(heads, "PARTS", Parts.X, y, Parts.Width, DetailSize, bold: true, Chalk);
+        Write(heads, Lines.Text("career.parts"), Parts.X, y, Parts.Width, DetailSize, bold: true, Chalk);
         y += LabelPitch + 8f;
         foreach (var (slot, mark, words, faded) in list)
         {
