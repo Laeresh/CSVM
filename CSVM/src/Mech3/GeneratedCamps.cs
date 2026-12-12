@@ -32,13 +32,13 @@ public static class GeneratedCamps
     // Metres between the samples a zone's ground is tested at.
     private const float Step = 16f;
 
-    // TUNE. Metres a levelled zone keeps off a line's carve or the rail's earthwork, and off a coal town's buildings.
+    // TUNE. Metres a levelled zone keeps off a line's carve or the rail's earthwork, and off a place's buildings.
     private const float LineKeep = 16f, TownKeep = 80f;
 
     // TUNE. Metres past a coal town's buildings its road starts. Then the least a street's edge keeps off a house.
     private const float TownRoad = 20f, StreetKeep = 2f;
 
-    // TUNE. Metres the farms keep off a camp's ground, and between a strip's edge and the hideout's nearest building.
+    // TUNE. Metres the farms keep off a camp's ground and a road off a place's buildings, and between a strip's edge and the hideout's nearest building.
     private const float KeepMargin = 12f, StripGap = 25f;
 
     // Metres past a hideout's buildings its grove reaches: ForestCover's 110 m and its fray.
@@ -218,14 +218,14 @@ public static class GeneratedCamps
     private static float Reach(string model) => GeneratedModels.FootingOf(model)!.CampReach;
 
     // The floor points a hideout's strip may centre on, nearest a valley's quiet end first. A quiet end lies well inside
-    // the map, where the valley stops below a ridge's nose. Each point is far from the coal towns, the rail and the lumber
+    // the map, where the valley stops below a ridge's nose. Each point is far from the towns, the rail and the lumber
     // camps. A valley that holds none of them comes before one that does.
     private static IEnumerable<(IReadOnlyList<Vector3> Floor, int K)> HideoutSites(GeneratedWorld.Grid g, Random rng, List<Camp> lumber)
     {
         var t = g.Profile.Camps;
         float inner = g.HalfExtent - g.BorderMetres - EdgeKeep;
         bool Inside(Vector3 p) => MathF.Abs(p.X - g.Centre.X) < inner && MathF.Abs(p.Z - g.Centre.Y) < inner;
-        bool Busy(Vector2 p, float keep) => g.CoalTowns.Any(town => town.Distance(p) < keep) || lumber.Any(c => c.Origin.DistanceTo(p) < keep)
+        bool Busy(Vector2 p, float keep) => g.Taken.Places.Any(k => k.IsTown && k.Distance(p) < keep) || lumber.Any(c => c.Origin.DistanceTo(p) < keep)
             || (g.Lines?.Rail?.Within(p.X, p.Y, keep) ?? false);
         var sites = new List<(IReadOnlyList<Vector3>, int, float)>();
         foreach (var valley in g.ValleyLines)
@@ -290,8 +290,10 @@ public static class GeneratedCamps
             float far = t.HideoutRemote;
             var quiet = Rect(c, along, b, Math.Min(-half - Math.Max(far, clear), grove.Position.X - far), Math.Max(half + Math.Max(far, clear), grove.End.X + far),
                 Math.Min(-w - far, grove.Position.Y - far), Math.Max(w + far, grove.End.Y + far), GeneratedFarms.Crop.Lane);
-            // The site point keeps hideout_keep from the towns and lumber camps; the buildings, off the strip, must too.
-            if (camps.SelectMany(k => k.Plots.Skip(1)).Any(track => Crosses(track, quiet)) || g.CoalTowns.Any(town => town.Distance(origin) < t.HideoutKeep)
+            // The site point keeps hideout_keep from the towns and lumber camps; the buildings, off the strip, must too. A place
+            // that is no town keeps out of the quiet ground, as a farm does.
+            if (camps.SelectMany(k => k.Plots.Skip(1)).Any(track => Crosses(track, quiet)) || g.Taken.Places.Any(k => k.IsTown ? k.Distance(origin) < t.HideoutKeep
+                    : GeneratedFarms.Overlap(quiet, Rect(Vector2.Zero, Vector2.Right, Vector2.Down, k.Bounds.Position.X, k.Bounds.End.X, k.Bounds.Position.Y, k.Bounds.End.Y, GeneratedFarms.Crop.Lane)))
                 || camps.Any(k => k.Strip == null && k.Origin.DistanceTo(origin) < t.HideoutKeep))
                 continue;
             if (!Fits(g, zone, t.StripCut, camps) || !Fits(g, new Zone(c, along, b, new[] { (new Rect2(-half - t.StripOverrun, -w, 2f * (half + t.StripOverrun), 2f * w), 0f) }, 0f, 0f), float.MaxValue, camps))
@@ -362,9 +364,9 @@ public static class GeneratedCamps
             var plots = new List<GeneratedFarms.Plot> { Rect(o, x, down, box.Position.X, box.End.X, box.Position.Y, box.End.Y, GeneratedFarms.Crop.Dirt) };
             var keeps = new List<GeneratedFarms.Plot> { Rect(o, x, down, box.Position.X - KeepMargin, box.End.X + KeepMargin, box.Position.Y - KeepMargin, box.End.Y + KeepMargin, GeneratedFarms.Crop.Lane) };
             // A spot no track reaches is passed over. The track reads no heights, so the ground levels once it is found.
-            // A camp also stands off a coal town's whole ground, not only its buildings, so it never reads as part of the town.
+            // A camp also stands off a place's whole ground, not only its buildings, so it never reads as part of a town.
             var bare = new Camp(Lumber, o, down, Models(g, kit, o, down), plots, keeps, null, t.CampClear, 0f);
-            if (g.CoalTowns.Any(town => town.Bounds.Intersects(bare.Bounds)) || Track(g, bare, box.End.Y, camps) is not { } track)
+            if (g.Taken.Places.Any(k => k.Bounds.Intersects(bare.Bounds)) || Track(g, bare, box.End.Y, camps) is not { } track)
                 continue;
             Level(g, zone);
             return new Camp(Lumber, o, down, Models(g, kit, o, down), plots.Append(track).ToList(), keeps, null, t.CampClear, 0f) { Cut = cut };
@@ -374,7 +376,7 @@ public static class GeneratedCamps
 
     // A straight dirt track over open ground from a lumber camp's front edge, `edge` metres from its middle. It ends at the
     // rail or a valley floor, where the farms' lane runs. It is laid before the farms, whose fields keep off it. No water,
-    // bed, rock, pad, coal town, other camp or hideout's quiet ground lies on its way.
+    // bed, rock, pad, place, other camp or hideout's quiet ground lies on its way.
     private static GeneratedFarms.Plot? Track(GeneratedWorld.Grid g, Camp camp, float edge, List<Camp> camps)
     {
         var t = g.Profile.Camps;
@@ -420,7 +422,7 @@ public static class GeneratedCamps
                     continue;
                 if (((g.WaterAt(p.X, p.Y) || (g.Lines?.OnBed(p.X, p.Y) ?? false)) && !Ford(g, p)) || g.RockAt(p.X, p.Y) || (g.Face?.RockAt(p.X, p.Y) ?? false) || g.PadAt(p.X, p.Y)
                     || camps.Any(c => c != camp && (c.Reach.HasPoint(p) || (c.Quiet?.Holds(p.X, p.Y) ?? false)))
-                    || g.CoalTowns.Any(town => town.Bounds.HasPoint(p) && town.Distance(p) < KeepMargin))
+                    || g.Taken.Near(p, KeepMargin))
                     return false;
             }
         }
@@ -629,7 +631,7 @@ public static class GeneratedCamps
     }
 
     // Whether a point is open ground for a road, the rail aside. It lies in the map's inner square, off rock, pads, plots
-    // other than lanes, the other camps' ground and the towns. A home town keeps only StreetKeep. Water and a line's bed are
+    // other than lanes, the other camps' ground and the places taken. A home town keeps only StreetKeep. Water and a line's bed are
     // open only at a ford. A camp's own yard is open.
     private static bool Open(Planning ctx, Vector2 p, GeneratedCoalTowns.Town? home = null)
     {
@@ -642,7 +644,7 @@ public static class GeneratedCamps
             || ((g.WaterAt(p.X, p.Y) || (g.Lines?.OnLineBed(p.X, p.Y) ?? false)) && !Ford(g, p))
             || g.RockAt(p.X, p.Y) || (g.Face?.RockAt(p.X, p.Y) ?? false) || g.PadAt(p.X, p.Y)
             || camps.Any(k => k != self && (k.Reach.HasPoint(p) || (k.Quiet?.Holds(p.X, p.Y) ?? false)))
-            || g.CoalTowns.Any(town => town.Bounds.HasPoint(p) && town.Distance(p) < (ReferenceEquals(town, home) ? StreetKeep : KeepMargin))
+            || g.Taken.Near(p, KeepMargin, home) || (home != null && home.Bounds.HasPoint(p) && home.Distance(p) < StreetKeep)
             || (g.PlotsOn(qx, qz)?.Any(o => o.Crop != GeneratedFarms.Crop.Lane && o.Holds(p.X, p.Y)) ?? false));
     }
 
@@ -724,7 +726,7 @@ public static class GeneratedCamps
     });
 
     // Whether a world point may be levelled: in the map's inner square, off water, rock, pads and pins. It also keeps off a
-    // line's carve, the rail's earthwork, the coal towns and the camps laid so far. Rock is the quads' role, which stays.
+    // line's carve, the rail's earthwork, the places taken and the camps laid so far. Rock is the quads' role, which stays.
     private static bool Clear(GeneratedWorld.Grid g, Vector2 p, List<Camp> camps)
     {
         float inner = g.HalfExtent - g.BorderMetres - Q;
@@ -732,7 +734,7 @@ public static class GeneratedCamps
             || (g.Face?.RockAt(p.X, p.Y) ?? false) || g.Pads.Any(pad => new Vector2(pad.Position.X - p.X, pad.Position.Z - p.Y).Length() < (1.15f * pad.Radius) + 40f)
             || g.Pinned.Any(b => b.Grow(60f).HasPoint(p)))
             return false;
-        if (g.CoalTowns.Any(town => town.Bounds.Grow(TownKeep).HasPoint(p) && town.Distance(p) < TownKeep) || camps.Any(c => c.Reach.HasPoint(p)))
+        if (g.Taken.Near(p, TownKeep) || camps.Any(c => c.Reach.HasPoint(p)))
             return false;
 
         // Ground raised under an earlier strip's approach would stand in its glide path.

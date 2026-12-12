@@ -30,6 +30,9 @@ public static class GeneratedCoalTowns
     // TUNE. Metres a building keeps off the main line's middle and a river's or creek's edge; metres between footprints.
     private const float RailKeep = 8f, WaterKeep = 20f, Gap = 2f;
 
+    // TUNE. Metres a building and a heap's surroundings keep off a pinned box, and off a place another placer laid.
+    private const float PinKeep = 30f, HeapPinKeep = 60f;
+
     // TUNE. The house rows' first front edge up from the siding, their pitch up the slope and along it, the most a row holds.
     private const float RowFront = 76f, RowPitch = 28f, HousePitch = 15f;
     private const int RowMost = 16;
@@ -251,8 +254,11 @@ public static class GeneratedCoalTowns
     /// siding and <see cref="Up"/> leaves the main line uphill. Then the models it placed and its heaps, the
     /// first smoking at <see cref="Smoke"/>. Its buildings' footprints are in that frame (u along, v up).</summary>
     public sealed record Town(int Siding, Vector2 Origin, Vector2 Along, Vector2 Up, IReadOnlyList<GeneratedWorld.PlacedObject> Models,
-        IReadOnlyList<Heap> Heaps, Vector3 Smoke, IReadOnlyList<Rect2> Footprints, float Clear)
+        IReadOnlyList<Heap> Heaps, Vector3 Smoke, IReadOnlyList<Rect2> Footprints, float Clear) : TakenGround.IPlace
     {
+        /// <inheritdoc/>
+        public bool IsTown => true;
+
         /// <summary>Each row of company houses up from the siding, nearest first: its houses' footprints in the frame, along it.</summary>
         public IReadOnlyList<IReadOnlyList<Rect2>> Rows { get; init; } = Array.Empty<IReadOnlyList<Rect2>>();
 
@@ -412,7 +418,7 @@ public static class GeneratedCoalTowns
                     float r = Heap.ToSegment(p, heap.A, heap.B) - heap.Radius;
                     if (r > 24f)
                         continue;
-                    if (!Clear(p, false) || _rail.Nearest(x, z, HeapRail) != null || _g.Pinned.Any(b => b.Grow(60f).HasPoint(p))
+                    if (!Clear(p, false) || _rail.Nearest(x, z, HeapRail) != null || _g.Pinned.Any(b => b.Grow(HeapPinKeep).HasPoint(p)) || _g.Taken.Near(p, HeapPinKeep)
                         || (_g.Lines is { } lines && lines.Nearest(x, z, 120f) is { } n && n.Line.Kind != GeneratedLines.LineKind.Rail && n.Distance - (0.5f * n.Point.Width) < 40f))
                         return false;
                     if (r <= 0f)
@@ -442,17 +448,17 @@ public static class GeneratedCoalTowns
                 _g.Yard((int)MathF.Floor((c.X - low.X) / Q), (int)MathF.Floor((c.Y - low.Y) / Q));
         }
 
-        // Whether a world point is inside the map's inner square, off water, rock and pads. A building also keeps off pins,
-        // the rail's beds and the water's edge.
+        // Whether a world point is inside the map's inner square, off water, rock, pads and the places taken. A building also
+        // keeps off pins, the rail's beds and the water's edge. The sidings keep the coal towns apart.
         private bool Clear(Vector2 p, bool building)
         {
             float inner = _g.HalfExtent - _g.BorderMetres - Q;
             if (MathF.Abs(p.X - _g.Centre.X) > inner || MathF.Abs(p.Y - _g.Centre.Y) > inner || _g.WaterAt(p.X, p.Y) || _g.PadAt(p.X, p.Y)
-                || (_g.Face?.RockAt(p.X, p.Y) ?? _g.RockAt(p.X, p.Y)))
+                || (_g.Face?.RockAt(p.X, p.Y) ?? _g.RockAt(p.X, p.Y)) || _g.Taken.Near(p, PinKeep))
                 return false;
             if (!building)
                 return true;
-            return !(_g.Lines?.OnBed(p.X, p.Y) ?? false) && _rail.Nearest(p.X, p.Y, RailKeep) == null && !_g.Pinned.Any(b => b.Grow(30f).HasPoint(p))
+            return !(_g.Lines?.OnBed(p.X, p.Y) ?? false) && _rail.Nearest(p.X, p.Y, RailKeep) == null && !_g.Pinned.Any(b => b.Grow(PinKeep).HasPoint(p))
                 && !(_g.Lines?.Nearest(p.X, p.Y, 60f) is { } n && n.Line.Kind != GeneratedLines.LineKind.Rail && n.Distance - (0.5f * n.Point.Width) < WaterKeep);
         }
 

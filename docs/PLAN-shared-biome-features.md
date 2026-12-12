@@ -43,17 +43,17 @@ user. Visible uses of the shared features are issues of their own.
 ## What the code holds
 
 No code path asks for a biome by name; every profile carries every feature group, at 0 where unused.
-Four ties stood before the waves; B2 removed the first and B3 the second, so two are left:
+Four ties stood before the waves; B2 removed the first, B3 the second and C4 the fourth, so the third is left:
 
 | Tie | Where |
 |---|---|
 | Two model sets split by an `Appalachia` flag, an `ap_` texture prefix and a folder each; the effects' sprites in `appalachia_models/effects` | `GeneratedModels.cs:45`, `:253`, `:256`, `:306`; `GeneratedEffects.cs:195` |
 | Model names, layouts and footprints in the placers | `GeneratedModels.Complexes`; `GeneratedSettlements.cs:30`; `GeneratedCoalTowns.cs:45`; `GeneratedFarms.cs:40`; `GeneratedCamps.cs:69` |
-| Farms and camps run only where `ValleyLines` is filled, which only the parallel ridges do | `GeneratedWorld.cs:2906`, `:2935`, `:2942` |
+| Farms and camps run only where `ValleyLines` is filled, which only the parallel ridges do | `GeneratedWorld.cs:2937`, `:2945` |
 | Placers check the other placers they know by name | `GeneratedFarms.cs:793`; `GeneratedCamps.cs:139`, `:228`, `:294`, `:423` |
 
 Two pictures or species are named in code: the forest's litter (`GeneratedForest.cs:365`) and the tree
-belts' `PLAINS` species (`GeneratedTrees.cs:31`).
+belts' `PLAINS` species (`GeneratedTrees.cs:34`).
 
 The grid lays its features in this order, after the landforms and pads: survey fields, settlements, rail
 viaducts and tunnels, coal towns, camps, farms, then the roads that link them.
@@ -93,7 +93,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, Shared placement
 
-4. ☐ C4 One record of taken ground
+4. ☑ C4 One record of taken ground
 5. ☐ C5 Fields, crops, yards, fences and roads from shared inputs
 
 ### Wave D, Ground sources
@@ -208,9 +208,33 @@ A model's footprint is stated once, on its `Specs` entry (`Footing`, read by `Fo
 
 # Wave C, Shared placement
 
-## C4 ☐ One record of taken ground
+## C4 ☑ One record of taken ground
 
 **Goal.** Every placer keeps off what any other placer took, without knowing which one it was.
+
+**Landed.** `Grid.Taken` (`TakenGround`) is the record. `Places` holds the survey grid's settlements and the coal towns, which state where they stand and leave the clearance to whoever asks: `Near(p, metres)`, or `Bounds` for the whole ground. `Kept` holds plots whose clearance is inside them (camps, quiet ground, then fields, yards and hedges), and `Crossed` the plots a lane may cross. The grid enters a pass's features when the pass is done, so a rejected one leaves nothing.
+
+Every existing pair keeps its number and its measure:
+
+| Asker | Keeps off | By |
+|---|---|---|
+| Valley farm | a place's buildings | `town_keep`, 60 m, to the footprint or heap |
+| Valley farm | a camp's kept and quiet ground, its track | 1 m to the plot; the valley lane crosses a track |
+| Camp's levelled ground | a place's buildings | `TownKeep`, 80 m |
+| Lumber camp | a place's whole ground | their bounds do not meet |
+| Camp track, camp or town road | a place's buildings | `KeepMargin`, 12 m; `StreetKeep`, 2 m, in a road's home town |
+| Hideout | a town | `hideout_keep`, 1800 m; half of it marks a valley busy |
+| Tree belt | a place's whole ground | 10 m to its bounds |
+
+Pairs that never met take what the asker keeps off its other neighbours. A coal town keeps off a settlement as off a pinned box, 30 m for a building and 60 m round a heap. Camps, roads and valley farms keep off a settlement by the numbers above. A hideout keeps `hideout_keep` from a main-street town only; a lone farmstead, base or barn must lie outside its quiet ground, as a valley farm must, since the Plains have a farm in every section. A tree belt keeps 10 m off every camp and farm plot and a coal town's bounds.
+
+These stay by name: the roads that run into their home town's streets; each placer's own features, which it keeps apart while it lays them (a survey grid's claims, hideout spacing, a camp's box and strip approach, the farms' own plot index); roads over the plots as drawn (`PlotsOn`); yard quads (`YardAt`), which were a shared record already; and the forest's clearing, where each feature has its own frayed shape. `ForestCover` is unchanged.
+
+**⚠ For later items.** A valley block that finds no field leaves its yard's margin in the farms' own index, and a later block may keep off it in a shipped world, so that index is not the record. The survey grid's fields and tracks are not in the record, since a settlement stands on the fields and clears them (C5, D6). The forest keeps off a settlement's yard quads but not a barn's approach (E9). A feature laid before the camps that enters `Kept` or `Crossed` is not asked by them: they ask `Places` alone (D7).
+
+**Verified.** The world hashes match over every biome on seeds 1 to 40, and the orchestrator's own run matches on seeds 1 to 6. `TakenGroundTests` lays coal towns on the Plains, and camps and valley farms among settlements; each of its checks fails with the record's answer taken out. Build times stay within the spread between runs. No picture of a mixed world was looked at (F10).
+
+**Original approach (kept for reference).**
 
 **Evidence (confidence: traced).** See the fourth tie above. Settlements mark whole quads (`YardAt`), coal towns answer `Distance`, camps hand plots to the farms.
 
@@ -234,7 +258,7 @@ A model's footprint is stated once, on its `Specs` entry (`Footing`, read by `Fo
 
 **Verify.** A1's hashes match.
 
-**⚠ Traps.** A technique on whole quads does not fit cut plots without being extended; copying it makes a second one beside the first. `BiomeProfile.cs:208` refuses camps without farms because camps draw in the farms' lane ground.
+**⚠ Traps.** The survey grid's fields and tracks are not in `Grid.Taken`, so a valley farm laid on a survey grid keeps off its settlements but not off those. A technique on whole quads does not fit cut plots without being extended; copying it makes a second one beside the first. `BiomeProfile.cs:208` refuses camps without farms because camps draw in the farms' lane ground.
 
 ---
 
@@ -258,7 +282,7 @@ A model's footprint is stated once, on its `Specs` entry (`Footing`, read by `Fo
 
 **Goal.** Camps and hideouts find their own site in a biome with no valleys or forest.
 
-**Evidence (confidence: direction-sound).** `FieldPads`, `PadLevel` and `Level` (`GeneratedWorld.cs:4392-4480`) search in a seeded order for even, dry ground and level it inside a round rim. A hideout needs a 480 m strip with 150 m overrun, open approaches and buildings beside it. A lumber camp stands at a forest cut-over (`GeneratedCamps.cs:78`).
+**Evidence (confidence: direction-sound).** `FieldPads`, `PadLevel` and `Level` (`GeneratedWorld.cs:4403-4491`) search in a seeded order for even, dry ground and level it inside a round rim. A hideout needs a 480 m strip with 150 m overrun, open approaches and buildings beside it. A lumber camp stands at a forest cut-over (`GeneratedCamps.cs:78`).
 
 **Approach.** Lift the search out of `FieldPads` so it takes a footprint. The profile says whether camps and hideouts use today's search or the shared one. Appalachia keeps today's. Sites go into C4's record.
 
@@ -292,7 +316,7 @@ A model's footprint is stated once, on its `Specs` entry (`Footing`, read by `Fo
 
 **Evidence (confidence: direction-sound).** The profile's `forest` group already names the model folder. The litter picture is fixed in code, and the heading falls back to 0 without ridges (`ForestCover.cs:91`, `:113`).
 
-**Approach.** Take the litter picture from the profile. Find and remove any other dependence on ridges or valley floors, such as the height over the valley floor that opens the forest.
+**Approach.** Take the litter picture from the profile. Find and remove any other dependence on ridges or valley floors, such as the height over the valley floor that opens the forest. Clear a fly-through barn's approach, which the forest does not know.
 
 **Model recommendation.** <TODO: capability tier, not settled in the grilling>
 

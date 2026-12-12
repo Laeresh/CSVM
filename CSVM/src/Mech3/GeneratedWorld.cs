@@ -2909,6 +2909,7 @@ public static class GeneratedWorld
             {
                 LayFields();
                 Settlements = GeneratedSettlements.Lay(this, objects);
+                Taken.Places.AddRange(Settlements.Cast<TakenGround.IPlace>());
             }
             if (_lines?.Rail is { } carried)
             {
@@ -2920,6 +2921,7 @@ public static class GeneratedWorld
             if (_profile.CoalTowns.TownsMax > 0 && _lines?.Rail is { } rail)
             {
                 CoalTowns = GeneratedCoalTowns.Lay(this, rail, objects);
+                Taken.Places.AddRange(CoalTowns);
                 // From here the heaps stand in the ground (HeightAt), drawn by their quads' finer cut.
                 foreach (var heap in CoalTowns.SelectMany(t => t.Heaps))
                 {
@@ -2936,13 +2938,13 @@ public static class GeneratedWorld
             {
                 CutOvers = ForestCover.PlanCutOvers(this);
                 camps = GeneratedCamps.Lay(this, objects);
+                Taken.Kept.AddRange(camps.SelectMany(c => c.Quiet is { } q ? c.Keeps.Append(q) : c.Keeps));
+                Taken.Crossed.AddRange(camps.SelectMany(c => c.Plots.Where(p => p.Crop == GeneratedFarms.Crop.Lane)));
             }
             // The farms after the towns, the rail and the camps, whose ground they keep off; their plots cut the quads they reach.
-            // A camp's track is a way the valley lane may cross, though no field lies on it.
             if (_profile.Farms.FarmsMax > 0 && ValleyLines.Count > 0)
             {
-                Farms = GeneratedFarms.Lay(this, objects, camps.SelectMany(c => c.Quiet is { } q ? c.Keeps.Append(q) : c.Keeps).ToList(),
-                    camps.SelectMany(c => c.Plots.Where(p => p.Crop == GeneratedFarms.Crop.Lane)).ToList());
+                Farms = GeneratedFarms.Lay(this, objects);
                 _plots = GeneratedFarms.Index(this, Farms);
                 // The camps' tracks and the coal towns' roads join the lanes, the fields giving way to them.
                 if (Farms.Count > 0)
@@ -2958,6 +2960,12 @@ public static class GeneratedWorld
                 Camps = camps;
                 Farms = Camps.Select(c => c.Ground).Concat(Farms).ToList();
                 _plots = GeneratedFarms.Index(this, Farms);
+            }
+            // The plots as drawn. The lanes among them hold the camps' tracks, drawn anew since those entered.
+            Taken.Crossed.Clear();
+            foreach (var plot in Farms.SelectMany(f => f.Plots))
+            {
+                (plot.Crop == GeneratedFarms.Crop.Lane ? Taken.Crossed : Taken.Kept).Add(plot);
             }
         }
 
@@ -3105,6 +3113,9 @@ public static class GeneratedWorld
 
         /// <summary>The active volcano, its position the vent its puffers emit at; null on a seed without one.</summary>
         public Landmark? Volcano => Landmarks.Count > 0 && Landmarks[0].Kind == VolcanoKind ? Landmarks[0] : null;
+
+        /// <summary>The ground the features laid so far took, which every later placer asks before it takes its own.</summary>
+        internal TakenGround Taken { get; } = new();
 
         /// <summary>Half the side of a crater's lip square round its vent, the crater's radius in whole mesh quads. C3's
         /// <c>crateredge</c> spans 128 m round its 112 m crater.</summary>
