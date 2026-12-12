@@ -52,8 +52,8 @@ Four ties stood before the waves; B2 removed the first, B3 the second and C4 the
 | Farms and camps run only where `ValleyLines` is filled, which only the parallel ridges do | `GeneratedWorld.cs:2937`, `:2945` |
 | Placers check the other placers they know by name | `GeneratedFarms.cs:793`; `GeneratedCamps.cs:139`, `:228`, `:294`, `:423` |
 
-Two pictures or species are named in code: the forest's litter (`GeneratedForest.cs:365`) and the tree
-belts' `PLAINS` species (`GeneratedTrees.cs:34`).
+One picture is named in code: the forest's litter (`GeneratedForest.cs:365`). E8 moved the tree belts' species
+into the profile.
 
 The grid lays its features in this order, after the landforms and pads: survey fields, settlements, rail
 viaducts and tunnels, coal towns, camps, farms, then the roads that link them.
@@ -103,7 +103,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave E, The remaining features
 
-8. ☐ E8 Towns, coal towns and tree belts in any biome that can hold them
+8. ☑ E8 Towns, coal towns and tree belts in any biome that can hold them
 9. ☐ E9 The closed forest cover in any biome
 
 ### Wave F, Proof
@@ -263,7 +263,7 @@ A profile lays camps without farms. It needs no crop and no yard, only the dirt,
 - A track beside a point stays a quad side or a plot's middle line (`GeneratedMap.RoadDistance`).
 - A fringe edges valley fields and camp dirt alone. A survey field has no soft rim.
 
-**⚠ For later items.** Stones keep off a survey field and stand on a valley one, and a sortie's supply dump reads the survey's grounds alone (`GeneratedStones`, `SupplyDump.OneGround`). Both are what Appalachia ships, so asking `LaidAt` there changes its worlds. Yard trees and belts are one `trees` group: a profile with both layouts gives them to both. A survey field lies only on a tile's own sand (`SettleClear`), which few of Appalachia's valley floors are, so a mix of both on ridges has little survey ground. In a world with survey settlements and coal towns `grounds.yard` is both the farmyard and the waste (E8). D6's lines along a survey's section lines would be refused by `Taken.Survey`, wherever a track runs on one.
+**⚠ For later items.** Stones keep off a survey field and stand on a valley one, and a sortie's supply dump reads the survey's grounds alone (`GeneratedStones`, `SupplyDump.OneGround`). Both are what Appalachia ships, so asking `LaidAt` there changes its worlds. Yard trees and belts are one `trees` group: a profile with both layouts gives them to both. A survey field lies only on a tile's own sand (`SettleClear`), which few of Appalachia's valley floors are, so a mix of both on ridges has little survey ground. In a world with survey settlements and coal towns the waste needs a ground of its own, `grounds.waste` (E8). D6's lines along a survey's section lines would be refused by `Taken.Survey`, wherever a track runs on one.
 
 **Verified.** The world hashes match the baseline on seeds 1 to 40 over all biomes, and again on seeds 1 to 6 in the orchestrator's own run. Unit tests: 10805 passed. The 13 golden shots are identical, and two Plains farms and one Appalachia farm captured before and after are pixel-identical.
 
@@ -358,9 +358,33 @@ How many of seeds 1 to 20 find room, with Appalachia's `camps` values except whe
 
 # Wave E, The remaining features
 
-## E8 ☐ Towns, coal towns and tree belts in any biome that can hold them
+## E8 ☑ Towns, coal towns and tree belts in any biome that can hold them
 
 **Goal.** A profile with a rail can lay coal towns, and one with fields can lay Plains-style towns and tree belts.
+
+**Landed.** Two additions to a profile, both optional, and no shipped key moved. `grounds.waste` is a coal town's ground; where it is empty the town draws `grounds.yard`, as Appalachia's does. `trees.middle_tree`, `outer_tree` and `dead_tree` name each role's model folder, model, far stand-in and width. The Plains name the cottonwood, cedar and dead tree that stood in code.
+
+- **Waste beside yards.** The ground mesh, the plant cover and the edge overlays pick the picture by quad (`Grid.WasteAt`). A town's works lay no gravel within two quads of a farmstead's, so no quad needs both.
+- **What a coal town keeps off.** The survey's fields and tracks (`Taken.Survey`), and washes, landforms and standing models (`Grid.UnbuiltAt`), besides what it kept off already. A heap's quads may hold no field or track, since they are cut and cleared whole. The tipple's floors are tested every 4 m, because its feet alone stepped over a wash (the desert's seed 102). Where no forest lays, `DensityMask` keeps plants off a town, and no stone stands in a house.
+- **On flat ground.** A town's uphill side is the side of its siding away from the main line. The rail decides it from the seed on open country, so it is the same on every solve. The rises a profile allows are limits, not needs, and level ground passes them. The mine portal brings its own mound.
+- **Roads.** A coal town joins the camps' and farms' roads only where they exist. Without them it has no road and stands at its rail.
+- **Settlements and belts on the desert.** The desert has no `ground_edges` length, and the field that keeps survey fields off rock and scrub divided by it, so no field was laid there. It now reads no warp at length 0.
+- **Refusals.** `BiomeProfile.Parse` refuses coal towns with no rail, no siding or no ground of their own, settlements and section-line belts with no survey grid, and a tree role the counts need that names no model. A named file that is missing draws none and is named in the log.
+- **Other readers.** `GeneratedSites` lists a coal town as a town with no biome in the rule, and elevators come from survey towns alone. Neither needed a change. `Taken.Places` already held both kinds of town.
+
+How many of seeds 1 to 20 hold a coal town, with Appalachia's `coal_towns` values:
+
+| Biome | Worlds with a rail | Worlds with a coal town | Towns, at sidings |
+|---|---|---|---|
+| Plains | 16 | 15 | 25, at 44 |
+| Desert | 13 | 13 | 25, at 37 |
+| Desert with the Plains' survey grid | 13 | 12 | 20, at 37 |
+
+**⚠ For later items.** A world with no rail has no coal town, so a mission that needs one must allow for that. On the desert's seed 58 one heap on a slope falls at 38.6 degrees, past the 38 the tests allow; the Plains and the desert with a survey grid hold the rules on seeds 1 to 120. Where a forest lays in another biome it must clear the coal towns as Appalachia's does, since `DensityMask` leaves that to it (E9). Nobody has looked at these towns, belts or grounds in the game (F10).
+
+**Verified.** The hash check over seeds 1 to 40 reports no line differs, and the orchestrator's own run over seeds 1 to 6 agrees. Units pass (10825), `-Quick` passes and the 13 goldens are identical. Each new rule but `Taken.Near` in the coal towns was taken out once and failed a test; the survey record covers that one on the seeds tried.
+
+**Original approach (kept for reference).**
 
 **Evidence (confidence: direction-sound).** Coal towns need only the rail's sidings (`GeneratedCoalTowns.Lay`), and the Plains and the desert lay a rail with sidings on some worlds. Settlements run only on a survey grid, and tree belts use its lines. The belts' species are fixed in code.
 

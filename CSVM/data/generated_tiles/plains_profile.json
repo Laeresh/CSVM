@@ -142,6 +142,9 @@
     "approach_slope": 0, "approach_metres": 0, "dirt_texture": ""
   },
   "trees": {
+    "middle_tree": { "folder": "PLAINS", "model": "cottonwood", "far": "cottonwood_far", "width": 11.5 },
+    "outer_tree": { "folder": "PLAINS", "model": "cedar", "far": "cedar_far", "width": 5 },
+    "dead_tree": { "folder": "PLAINS", "model": "deadtree", "far": "deadtree_far", "width": 6 },
     "belt_share": 0.15, "farm_belt_share": 0.5, "rows_min": 3, "rows_max": 5, "row_metres": 4.5, "tree_metres": 5, "offset_metres": 10,
     "track_clear": 8, "max_slope": 0.12, "yard_trees_min": 3, "yard_trees_max": 6, "dead_min": 1, "dead_max": 3
   },

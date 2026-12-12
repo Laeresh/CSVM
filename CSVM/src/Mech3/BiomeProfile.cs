@@ -169,6 +169,9 @@ public sealed record BiomeProfile
     internal (string Ground, string Edge) FarmYard => Farms.YardTexture.Length > 0 ? (Farms.YardTexture, Farms.YardTexture + "_edge")
         : (Grounds.Yard?.Texture ?? string.Empty, Grounds.Yard?.Edge ?? string.Empty);
 
+    /// <summary>The ground a coal town's spoil heaps and works draw: their own where the profile names it, else the yard's.</summary>
+    internal GroundLook? Waste => Grounds.Waste ?? Grounds.Yard;
+
     /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
     public static BiomeProfile? Named(string biome) =>
@@ -234,7 +237,8 @@ public sealed record BiomeProfile
         CheckKits(p, "camps.hideout_kits", p.Camps.HideoutsMax > 0, p.Camps.HideoutKits, GeneratedKits.Hideouts.Keys);
         CheckSearch(p, "camps.camp_search", p.Camps.CampsMax > 0, p.Camps.CampSearch, GeneratedCamps.CampSearches);
         CheckSearch(p, "camps.hideout_search", p.Camps.HideoutsMax > 0, p.Camps.HideoutSearch, GeneratedCamps.HideoutSearches);
-        if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Corn, g.Hay, g.Yard }
+        CheckTownsAndBelts(p);
+        if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Corn, g.Hay, g.Yard, g.Waste }
             .Any(l => l?.Cover is { } c && !Enum.TryParse<GroundCover.Cover>(c, ignoreCase: true, out _)))
         {
             throw new JsonException("a ground's cover is grass or crop");
@@ -379,6 +383,44 @@ public sealed record BiomeProfile
         }
     }
 
+    // Refuses coal towns with no siding to stand at or no ground of their own for their waste. Refuses settlements and
+    // section-line belts with no survey grid, and trees whose role names no model.
+    private static void CheckTownsAndBelts(BiomeProfile p)
+    {
+        var (s, t, rail) = (p.Settlements, p.Trees, GeneratedFarms.Lines["rails"]);
+        bool settled = s.FarmsPerSection > 0f || s.TownsMax > 0 || s.BasesMax > 0 || s.BarnsMax > 0;
+        bool belts = t.BeltShare > 0 || t.FarmBeltShare > 0;
+        int rows = Math.Max(t.RowsMin, t.RowsMax);
+        void Refuse(bool bad, string says)
+        {
+            if (bad)
+            {
+                throw new JsonException($"the {p.Biome} profile's {says}");
+            }
+        }
+
+        if (p.CoalTowns.TownsMax > 0)
+        {
+            Refuse(!rail.Held(p), $"coal_towns.towns_max lays coal towns, and its worlds hold no rail without {rail.Needs}");
+            Refuse(p.Lines.SidingsMax <= 0, "coal_towns.towns_max lays coal towns at sidings, and lines.sidings_max lays none");
+            Refuse(p.Waste == null, "coal_towns.towns_max lays coal towns, and neither grounds.waste nor grounds.yard names their waste");
+            Refuse(p.Grounds.Waste == null && (settled || (p.Farms.FarmsMax > 0 && p.Farms.YardTexture.Length == 0)),
+                "coal_towns.towns_max lays coal towns beside farm yards drawn in grounds.yard, so grounds.waste names the towns' own waste");
+        }
+        Refuse(p.Fields.SeedShare <= 0 && settled, "settlements lays settlements, and its worlds hold no survey grid without fields.seed_share");
+        Refuse(p.Fields.SeedShare <= 0 && t.BeltShare > 0, "trees.belt_share lays belts on section lines, and its worlds hold no survey grid without fields.seed_share");
+        foreach (var (key, look, stands) in new[]
+        {
+            ("middle_tree", t.MiddleTree, (belts && rows > 0) || t.YardTreesMax > 0),
+            ("outer_tree", t.OuterTree, belts && rows > 1),
+            ("dead_tree", t.DeadTree, t.DeadMax > 0),
+        })
+        {
+            Refuse(look == null ? stands : look.Folder.Length == 0 || look.Model.Length == 0 || look.Far.Length == 0 || look.Width <= 0f,
+                $"trees.{key} names a folder, a model, its far stand-in and a width above 0 where the trees counts stand any");
+        }
+    }
+
     // The numbers of a record type and the records nested in it, by reflection, so a new key needs no list kept beside it.
     private static List<(string Key, bool Whole)> NumbersOf(Type type, string prefix) =>
         type.GetProperties(BindingFlags.Public | BindingFlags.Instance).SelectMany(p =>
@@ -467,6 +509,10 @@ public sealed record BiomeProfile
         /// <summary>The ground a farm, pirate base or town yard draws (<see cref="GeneratedSettlements"/>); without it a
         /// yard draws bare prairie.</summary>
         public GroundLook? Yard { get; init; }
+
+        /// <summary>The waste a coal town's heaps and works draw (<see cref="GeneratedCoalTowns"/>). Without it they draw
+        /// <see cref="Yard"/>, so a biome with farm yards in that ground names both.</summary>
+        public GroundLook? Waste { get; init; }
     }
 
     /// <summary>A ground kind's texture and edge overlay (<c>data/generated_ground</c> file stems), the chapter texture it
@@ -1325,9 +1371,17 @@ public sealed record BiomeProfile
     /// Its first row stands <see cref="OffsetMetres"/> off its line. A farmstead's yard holds <see cref="YardTreesMin"/> to
     /// <see cref="YardTreesMax"/> trees, a derelict one's <see cref="DeadMin"/> to <see cref="DeadMax"/> dead ones. No tree
     /// stands within <see cref="TrackClear"/> metres of a track or on a quad steeper than <see cref="MaxSlope"/>.
-    /// All counts 0 stand none.</summary>
+    /// All counts 0 stand none, and a role nothing stands may be left out.</summary>
     public sealed record TreeTune
     {
+        /// <summary>A belt's middle rows and a living farmstead's yard.</summary>
+        public TreeLook? MiddleTree { get; init; }
+
+        /// <summary>A belt's outermost rows.</summary>
+        public TreeLook? OuterTree { get; init; }
+
+        /// <summary>The leafless trees of a derelict farm's or a pirate base's yard.</summary>
+        public TreeLook? DeadTree { get; init; }
         public required double BeltShare { get; init; }
         public required double FarmBeltShare { get; init; }
         public required int RowsMin { get; init; }
@@ -1341,6 +1395,18 @@ public sealed record BiomeProfile
         public required int YardTreesMax { get; init; }
         public required int DeadMin { get; init; }
         public required int DeadMax { get; init; }
+    }
+
+    /// <summary>One role's tree: its near model and far stand-in, file stems in a <see cref="Folder"/> of
+    /// <c>data/vegetation_models</c>, and its width in metres for the sun-side gain.</summary>
+    public sealed record TreeLook
+    {
+        public required string Folder { get; init; }
+        public required string Model { get; init; }
+        public required string Far { get; init; }
+
+        // Nullable, so the lab's number list (NumbersOf) leaves it out, as a GroundLook's are.
+        public required float? Width { get; init; }
     }
 
     /// <summary>The forest cover (<see cref="ForestCover"/>, drawn by <see cref="GeneratedForest"/>): where the trees of the

@@ -143,8 +143,9 @@ public sealed class GeneratedStones
                     // Kept off the quad's edges, where float rounding would put a stone in its neighbour.
                     float x = x0 + ((qx + 0.01f + (0.98f * Unit(grid.Seed, qx, qz, (i * 5) + 0))) * m);
                     float z = z0 + ((qz + 0.01f + (0.98f * Unit(grid.Seed, qx, qz, (i * 5) + 1))) * m);
-                    // A rock or shore quad dips under the sea. No stone stands in the water or at its edge, on a line's bed or on a yard.
-                    if (grid.HeightAt(x, z) < GeneratedWorld.DryAbove || (grid.Lines?.OnBed(x, z) ?? false) || grid.PlotAt(x, z) is { Crop: GeneratedFarms.Crop.Yard or GeneratedFarms.Crop.Dirt })
+                    // A rock or shore quad dips under the sea. No stone stands in the water or at its edge, on a line's bed, on a yard or in a coal town's house.
+                    if (grid.HeightAt(x, z) < GeneratedWorld.DryAbove || (grid.Lines?.OnBed(x, z) ?? false) || grid.PlotAt(x, z) is { Crop: GeneratedFarms.Crop.Yard or GeneratedFarms.Crop.Dirt }
+                        || grid.CoalTowns.Any(c => c.Bounds.HasPoint(new Vector2(x, z)) && c.Distance(new Vector2(x, z)) <= 0f))
                         continue;
                     if (talus && Unit(grid.Seed, qx, qz, -2 - i) >= face!.TalusShare(x, z))
                         continue;

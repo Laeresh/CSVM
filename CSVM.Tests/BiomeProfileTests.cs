@@ -115,6 +115,50 @@ public class BiomeProfileTests
         BiomeProfile.Parse(Json(biome switch { "appalachia" => "valley_floors rivers rails", "plains" => "rails section_lines", _ => string.Empty }));
     }
 
+    /// <summary>Coal towns with no rail, no siding or no waste ground of their own are refused, with the profile and the key. So
+    /// are settlements and section-line belts with no survey grid, and trees whose role names no model.</summary>
+    [Fact]
+    public void TownsAndBeltsAWorldCannotHoldAreRefused()
+    {
+        var (a, p) = (BiomeProfile.Named("appalachia")!, BiomeProfile.Named("plains")!);
+        var coal = p with { CoalTowns = a.CoalTowns, Grounds = p.Grounds with { Waste = a.Grounds.Yard } };
+        var bare = a with { Grounds = a.Grounds with { Waste = a.Grounds.Yard } };
+        BiomeProfile.Parse(coal.ToJson());
+        foreach (var (bad, key, says) in new (BiomeProfile, string, string)[]
+        {
+            (coal with { Lines = coal.Lines with { RailShare = 0f } }, "coal_towns.towns_max", "rail share"),
+            (coal with { Lines = coal.Lines with { SeedShare = 0f } }, "coal_towns.towns_max", "rail share"),
+            (coal with { Lines = coal.Lines with { SidingsMin = 0, SidingsMax = 0 } }, "coal_towns.towns_max", "lines.sidings_max"),
+            (coal with { Grounds = p.Grounds }, "coal_towns.towns_max", "grounds.waste"),
+            (a with { Grounds = a.Grounds with { Yard = null } }, "coal_towns.towns_max", "grounds.waste"),
+            (a with { Farms = a.Farms with { YardTexture = string.Empty } }, "coal_towns.towns_max", "grounds.waste"),
+            (bare with { Settlements = p.Settlements }, "settlements", "fields.seed_share"),
+            (bare with { Trees = p.Trees }, "trees.belt_share", "fields.seed_share"),
+            (p with { Trees = p.Trees with { MiddleTree = null } }, "trees.middle_tree", "model"),
+            (p with { Trees = p.Trees with { OuterTree = null } }, "trees.outer_tree", "model"),
+            (p with { Trees = p.Trees with { DeadTree = null } }, "trees.dead_tree", "model"),
+            (p with { Trees = p.Trees with { OuterTree = p.Trees.OuterTree! with { Model = string.Empty } } }, "trees.outer_tree", "model"),
+            (p with { Trees = p.Trees with { MiddleTree = p.Trees.MiddleTree! with { Width = 0f } } }, "trees.middle_tree", "width"),
+        })
+        {
+            string refused = Assert.Throws<JsonException>(() => BiomeProfile.Parse(bad.ToJson())).Message;
+            Assert.All(new[] { bad.Biome, key, says }, part => Assert.Contains(part, refused));
+        }
+        // What a count leaves out needs no name: one row stands no outer tree, and trees in valley yards need no survey grid.
+        BiomeProfile.Parse((p with { Trees = p.Trees with { RowsMin = 1, RowsMax = 1, OuterTree = null, DeadMin = 0, DeadMax = 0, DeadTree = null } }).ToJson());
+        BiomeProfile.Parse((a with { Trees = p.Trees with { BeltShare = 0 } }).ToJson());
+    }
+
+    /// <summary>Every tree a shipped profile names has its near model and its far stand-in.</summary>
+    [Fact]
+    public void EveryNamedTreeHasItsModels()
+    {
+        var looks = BiomeProfile.Known.SelectMany(b => GeneratedTrees.Named(BiomeProfile.Named(b)!.Trees)).OfType<BiomeProfile.TreeLook>().ToList();
+        Assert.Equal(3, looks.Count);
+        Assert.All(looks.SelectMany(l => new[] { (l.Folder, File: l.Model), (l.Folder, File: l.Far) }), f =>
+            Assert.True(File.Exists(Path.Combine(TestData.RepoRoot, "CSVM", "data", "vegetation_models", f.Folder, f.File + ".glb.bin")), $"no {f}"));
+    }
+
     /// <summary>An unknown search for a camp's ground, a missing one and one the profile's worlds can never hold are refused. The
     /// message names the profile, the key and what is missing. Open ground is taken in every biome.</summary>
     [Theory]
