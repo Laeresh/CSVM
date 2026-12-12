@@ -359,6 +359,17 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         }
 
         _clip.Lay(layers, writing);
+        // A focused cell or entry that writes a pilot's skills wears their tag, over the map beside the clipboard.
+        if (focus >= 0 && focus < rows.Count && !Chrome.Host.DialogOpen && ShowsSkills(draft, rows[focus]))
+        {
+            var row = rows[focus];
+            var tip = CareerCrewContent.SkillsTip();
+            float height = TagHeightFor(tip), middle = row.Y + (row.Height / 2f);
+            var tag = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+            ComposeTag(tag, CareerClipboard<FlightSheet>.Sheet.X - TagGap - TagWidth, Math.Clamp(middle - (height / 2f), PageY, PageFoot - height), tip, (row.X, middle), height);
+            layers.AddPage(tag, 0f);
+        }
+
         if (Router.Door is { IsCoopHost: true } door)
         {
             OriginalCampaignScreen.ComposeBand(CoopDoorText.HostBand(door), layers, BoardFit.AuthoredHeight - 8f);
@@ -473,6 +484,11 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             Height = height - 21f,
         });
     }
+
+    // Whether a row writes a pilot's skills: a wingman's cell no co-op guest flies, or a pilot in the pick list.
+    private bool ShowsSkills(CareerSortieDraft draft, OriginalRow row) => _clip.Lifted
+        ? _clip.Showing == FlightSheet.Pilots && OriginalWidgets.Indexed(row.Key, PickKeyPrefix) is { } entry && GuestEntry(entry) == null && Pilots[entry] != null
+        : OriginalWidgets.Indexed(row.Key, PilotKeyPrefix) is > 0 and { } seat && draft.Picks[seat].Pilot != null && Router.Sortie.GuestState(seat) == null;
 
     // A chit pick is written into the seat at once through the ammo board's ACCEPT, so its rules and refusals stay the board's.
     // A co-op guest's goes to its host at once.

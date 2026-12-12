@@ -61,9 +61,6 @@ public sealed partial class ScenarioEditorScreen : Control
     // The flat rating a tier's pilots switch to when their flight is given stats: the prototype's Rookie 3 to Ace 9.
     private static readonly int[] TierRating = { 3, 5, 7, 9 };
 
-    private static readonly string[] RatingNames =
-        { "Dare devil", "Natural touch", "Sixth sense", "Dead eye", "Quick draw", "Steady hand", "Stun recovery", "Talker", "Constitution" };
-
     private static readonly Color InkColour = Colour(CareerLogbookChrome.Ink);
     private static readonly Color FadedColour = Colour(CareerLogbookChrome.Faded);
     private static readonly Color AlarmColour = Colour(CareerLogbookChrome.Alarm);
@@ -679,6 +676,8 @@ public sealed partial class ScenarioEditorScreen : Control
         }
 
         theme.SetColor("font_color", "Label", InkColour);
+        theme.SetStylebox("panel", "TooltipPanel", Box(paper, Rule));
+        theme.SetColor("font_color", "TooltipLabel", InkColour);
         theme.SetConstant("separation", "VBoxContainer", Math.Max(1, Mathf.RoundToInt(fit.Length(3f))));
         theme.SetConstant("separation", "HBoxContainer", Math.Max(1, Mathf.RoundToInt(fit.Length(4f))));
         theme.SetConstant("h_separation", "HFlowContainer", Math.Max(1, Mathf.RoundToInt(fit.Length(4f))));
@@ -1232,7 +1231,7 @@ public sealed partial class ScenarioEditorScreen : Control
 
         int tier = f.Skill is { } s ? (int)s : tiers.Count - 1;
         fields.Add(("Pilots", "Skill", Pick(tiers, tier, i => Put(i == tiers.Count - 1
-            ? Now()[index] with { Skill = null, Stats = Vector(Enumerable.Repeat<int?>(TierRating[Now()[index].Skill is { } t ? (int)t : 1], RatingNames.Length).ToArray()) }
+            ? Now()[index] with { Skill = null, Stats = Vector(Enumerable.Repeat<int?>(TierRating[Now()[index].Skill is { } t ? (int)t : 1], CareerWords.PilotStats.Length).ToArray()) }
             : Now()[index] with { Skill = (SkillTier)i, Stats = null }))));
         if (enemy)
         {
@@ -1268,15 +1267,20 @@ public sealed partial class ScenarioEditorScreen : Control
                 var ratingGrid = new GridContainer { Columns = 4 };
                 var ratings = Ratings(stats);
                 var choices = Enumerable.Range(0, 10).Select(r => r.ToString(CultureInfo.InvariantCulture)).Prepend("own").ToList();
-                for (int r = 0; r < RatingNames.Length; r++)
+                for (int r = 0; r < CareerWords.PilotStats.Length; r++)
                 {
                     int rating = r;
-                    ratingGrid.AddChild(Text(RatingNames[rating]));
-                    ratingGrid.AddChild(Pick(choices, ratings[rating] is { } v ? v + 1 : 0, i =>
+                    var (word, tip) = CareerWords.PilotStats[rating];
+                    var name = Text(word);
+                    name.MouseFilter = MouseFilterEnum.Pass;
+                    var pick = Pick(choices, ratings[rating] is { } v ? v + 1 : 0, i =>
                     {
                         ratings[rating] = i == 0 ? null : i - 1;
                         Put(Now()[index] with { Stats = Vector(ratings) });
-                    }));
+                    });
+                    name.TooltipText = pick.TooltipText = tip;
+                    ratingGrid.AddChild(name);
+                    ratingGrid.AddChild(pick);
                 }
 
                 _doc.AddChild(ratingGrid);
