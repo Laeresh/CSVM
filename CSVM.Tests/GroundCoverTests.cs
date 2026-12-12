@@ -267,7 +267,7 @@ public sealed class GroundCoverTests
         foreach (bool turned in new[] { false, true })
         {
             Vector2 Uv(float x, float z) => turned ? new Vector2(z / 200f, x / 200f) : new Vector2(x / 200f, z / 200f);
-            var t = new CoverTriangle("plains_wheat_ripe.tif", Vector3.Zero, new Vector3(400f, 0f, 0f), new Vector3(0f, 0f, 400f),
+            var t = new CoverTriangle("field_wheat_ripe.tif", Vector3.Zero, new Vector3(400f, 0f, 0f), new Vector3(0f, 0f, 400f),
                 Uv(0f, 0f), Uv(400f, 0f), Uv(0f, 400f), Colors.White, Colors.White, Colors.White);
             var full = GroundCover.Ground.Prepare(t, Cover.Wheat, new GroundCover.Surface(rgba, 64, 64))!;
             var wheat = Place(full, 0f, 0f, out _)[(int)Cover.Wheat];

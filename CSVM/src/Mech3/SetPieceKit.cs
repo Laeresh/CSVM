@@ -6,7 +6,7 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// The set pieces as a kit of <c>data/appalachia_models/setpieces.py</c>'s fixed piece files. It says which stand where
+/// The set pieces as a kit of <c>data/generated_models/setpieces.py</c>'s fixed piece files. It says which stand where
 /// for a viaduct, a tunnel or a dam of a given length over a given ground. A span differs per world, so pieces are
 /// laid whole and the leftover is earthwork. Each piece is placed by its origin (<see cref="GeneratedWorld.PlacedObject.Origin"/>).
 /// The numbers here are the generator's; keep them in step.

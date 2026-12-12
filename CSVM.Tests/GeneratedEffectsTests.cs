@@ -103,17 +103,17 @@ public class GeneratedEffectsTests
         Assert.Empty(program.Defs);
     }
 
-    /// <summary>Every destructible model of the coal-town set names effects of our own for its death, by class, over
-    /// the chapter set it replaced. Every Plains model and every landmark names chapter effects alone.</summary>
+    /// <summary>Every destructible model with a baked atlas names effects of our own for its death, by class, over
+    /// the chapter set it replaced. Every model of tiling materials and every landmark names chapter effects alone.</summary>
     [Fact]
-    public void TheCoalTownModelsNameOurEffectsAndTheOthersTheChapters()
+    public void TheBakedModelsNameOurEffectsAndTheOthersTheChapters()
     {
         var building = GeneratedModels.EffectsOf("house");
         foreach (string name in GeneratedModels.Names)
         {
             var fx = GeneratedModels.EffectsOf(name);
             Assert.All(new[] { fx.Smoke, fx.Fire }, n => Assert.Contains(n, EffectCatalogue.EffectAnimNames));
-            if (GeneratedModels.FolderOf(name) != GeneratedModels.AppalachiaFolder || GeneratedModels.Stands(name))
+            if (!GeneratedCatalogueTests.Baked(name) || GeneratedModels.Stands(name))
             {
                 Assert.Null(fx.Landing);
                 Assert.Null(fx.Borrowed);
@@ -130,7 +130,6 @@ public class GeneratedEffectsTests
         Assert.Same(building, GeneratedModels.EffectsOf("company_house_borrowed"));
         Assert.Same(GeneratedModels.EffectsOf("company_house"), GeneratedModels.EffectsOf("company_house_3"));
         Assert.Equal("company_house", GeneratedModels.BaseOf("company_house_borrowed"));
-        Assert.Equal(GeneratedModels.AppalachiaFolder, GeneratedModels.FolderOf("company_house_borrowed"));
 
         // One model of each class.
         Assert.Contains(GeneratedEffects.HouseBlast, GeneratedModels.EffectsOf("company_house").Death);

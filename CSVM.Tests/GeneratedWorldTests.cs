@@ -63,7 +63,7 @@ public class GeneratedWorldTests
     {
         string path = Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains_profile.json");
         string json = File.ReadAllText(path).Replace("\"corn_share\": 0,", "\"corn_share\": 0.3,")
-            .Replace("\"stubble\": { \"texture\": \"plains_stubble\" },", "\"stubble\": { \"texture\": \"plains_stubble\" }, \"corn\": { \"texture\": \"field_corn\", \"cover\": \"crop\", \"cover_height\": 2.2 },");
+            .Replace("\"stubble\": { \"texture\": \"field_stubble\" },", "\"stubble\": { \"texture\": \"field_stubble\" }, \"corn\": { \"texture\": \"field_corn\", \"cover\": \"crop\", \"cover_height\": 2.2 },");
         var profile = BiomeProfile.Parse(json);
         Assert.Equal(0.3, profile.Fields.CornShare);
         Assert.Contains(GeneratedWorld.CoverPicks(profile), p => p.Texture == "field_corn.tif" && p.Grows == GroundCover.Cover.Crop);
@@ -133,7 +133,7 @@ public class GeneratedWorldTests
         Assert.InRange((float)wheat / fields, f.WheatShare - 0.05, f.WheatShare + 0.05);
 
         // Along a field quad's first side (x0, z0) to (x0, z1) u holds and v runs a quarter repeat, or the other way when turned.
-        var materials = new[] { "plains_wheat_ripe", "plains_wheat_young", "plains_fallow", "plains_stubble" }
+        var materials = new[] { "field_wheat_ripe", "field_wheat_young", "field_fallow", "field_stubble" }
             .Select(n => gz.Materials.FindIndex(m => m.TextureName == n + ".tif")).ToHashSet();
         int turned = 0, plain = 0;
         foreach (var mesh in gz.Meshes)
@@ -1283,7 +1283,7 @@ public class GeneratedWorldTests
         {
             var gz = HandBuiltWorld(out _, out _, out _);
             GeneratedWorld.Apply(gz, seed, plains);
-            int edge = gz.Materials.FindIndex(m => m.TextureName == "plains_yard_edge.tif"), yard = gz.Materials.FindIndex(m => m.TextureName == "plains_yard.tif");
+            int edge = gz.Materials.FindIndex(m => m.TextureName == "farm_yard_edge.tif"), yard = gz.Materials.FindIndex(m => m.TextureName == "farm_yard.tif");
             int passes = 0;
             // Pieces of a square metre and more: a cut leaves slivers no texel shows on. Measured from the first corner, as
             // float products of world coordinates give a millimetre sliver metres of area.
@@ -1315,7 +1315,7 @@ public class GeneratedWorldTests
             GeneratedWorld.Apply(gz, seed, plains);
             var g = gz.Generated!;
             int mat = gz.Materials.FindIndex(m => m.TextureName == "plains_scoured.tif");
-            var fields = new[] { "wheat_ripe", "wheat_young", "fallow", "stubble" }.ToDictionary(f => gz.Materials.FindIndex(m => m.TextureName == $"plains_{f}.tif"), f => f.Replace("_", string.Empty));
+            var fields = new[] { "wheat_ripe", "wheat_young", "fallow", "stubble" }.ToDictionary(f => gz.Materials.FindIndex(m => m.TextureName == $"field_{f}.tif"), f => f.Replace("_", string.Empty));
             var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
             foreach (var m in gz.Meshes)
             {

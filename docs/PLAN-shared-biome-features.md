@@ -43,7 +43,7 @@ user. Visible uses of the shared features are issues of their own.
 ## What the code holds
 
 No code path asks for a biome by name; every profile carries every feature group, at 0 where unused.
-Four ties remain:
+Four ties stood before the waves; B2 removed the first:
 
 | Tie | Where |
 |---|---|
@@ -88,7 +88,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, Catalogue and kits
 
-2. ☐ B2 One model and effect catalogue with no biome in its names
+2. ☑ B2 One model and effect catalogue with no biome in its names
 3. ☐ B3 Kits: models with their layout, named by the profile
 
 ### Wave C, Shared placement
@@ -152,9 +152,21 @@ Each world has one line a part. The parts are the mesh, the placed models as the
 
 # Wave B, Catalogue and kits
 
-## B2 ☐ One model and effect catalogue with no biome in its names
+## B2 ☑ One model and effect catalogue with no biome in its names
 
 **Goal.** Every generated model, effect and shared ground picture is found in one place, whichever biome uses it.
+
+**Landed.** `CSVM/data/generated_models/` holds every generated model: `models/` the files and their pictures, `effects/` the effects' sprites, and one generator script per group, named for what it builds (`farm_town.py`, `coal_town.py`, `farms.py`, `setpieces.py`, `sortie.py`, `effects.py`). `GeneratedModels` has one `Folder`. The `Appalachia` flag is gone: a stem with a `.jpg.bin` is a baked atlas and takes its `_n` normal map, any other is a tiling PNG, and a gun gets a gunner's site where its `Rig` names one (`Site`). The career's `flak_battery` names none, since `FlakBattery` binds it by its root.
+
+Renamed: the baked pictures lost `ap_` (the flak pit's are `flak_pit*`, after its model, as a rebake writes them), the effects are `genfx_*`, and the ground pictures more than one biome draws are `field_wheat_ripe`, `field_wheat_young`, `field_fallow`, `field_stubble`, `farm_yard`, `dirt_track_edge`, `dirt_track_junction` and `airfield_paved`, each with its whole family. Model names, tile names and the pictures one biome draws stay, so no saved career or scenario names anything that moved. The material names were rewritten inside the `.glb.bin` files; their geometry chunks and every picture keep their bytes. `renames.txt` beside the hash script holds every rename.
+
+`ground_textures.py` again writes the shared recipes' pictures: it stopped on the `detail` number that every profile's `grounds` holds. `GeneratedCatalogueTests` checks that every model's pictures, the derelict wrecks' paints included, are there.
+
+**⚠ For B3 and later.** A new picture may not take the stem of a chapter texture named `pm_<stem>` (`cock`, `damage`, `gun`, `winglet`), and no stem may have both a `.jpg.bin` and a `.png.bin`.
+
+**Verified.** The world hashes match over every biome on seeds 1 to 40 through the rename map, and the orchestrator's own run matches on seeds 1 to 6 (5942 lines). The shots of every model, standing and destroyed, the derelict wrecks and every effect class are pixel-identical before and after. Shots of a forested world need time to settle: taken at 30 frames they differ between two runs of one build, and settled they match.
+
+**Original approach (kept for reference).**
 
 **Evidence (confidence: traced).** See the first tie above. The Appalachia set's textures are JPEG with a normal map each; the Plains set's are PNG with none (`GeneratedModels.cs:418-426`). Both sets' tests and the Blender scripts name the folders.
 

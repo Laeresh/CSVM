@@ -1,4 +1,4 @@
-"""Lays out the plains model cells (CSVM/data/plains_models/plains_render.py) for the C5 verdict.
+"""Lays out the farm-town model cells (CSVM/data/generated_models/farm_town_render.py) for the C5 verdict.
 
 montage.png: every model in a row, intact | derelict | wreck | derelict wreck (the wreck on the derelict twins), two blocks side by side, then the
 fly-through barn end on with its gauge, the farmstead group and the town row. montage-ref.png:

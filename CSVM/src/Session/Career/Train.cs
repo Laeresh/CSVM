@@ -33,7 +33,7 @@ internal sealed partial class Train : Node
     /// every car's pool carries in its owner tree.</summary>
     internal const string BiasPattern = HolderPrefix + "*";
 
-    /// <summary>The locomotive's crank pins' radius on the drivers (appalachia.py's LOCO_CRANK_R).</summary>
+    /// <summary>The locomotive's crank pins' radius on the drivers (coal_town.py's LOCO_CRANK_R).</summary>
     internal const float CrankRadius = 0.32f;
 
     /// <summary>TUNE. The cars a train runs, locomotive first: the coal train the rolling stock's renders stand.</summary>
@@ -46,18 +46,18 @@ internal sealed partial class Train : Node
     /// <summary>The guns <see cref="Armed"/> carries, one to each gun car.</summary>
     internal static readonly int ArmedGuns = Armed.Count(m => GeneratedModels.RigOf(m) != null);
 
-    /// <summary>The top of the locomotive's stack in its own frame, its front along +X (appalachia.py, locomotive()).</summary>
+    /// <summary>The top of the locomotive's stack in its own frame, its front along +X (coal_town.py, locomotive()).</summary>
     internal static readonly Vector3 StackTop = new(4.3f, 4.58f, 0f);
 
     private const string HolderPrefix = "train";
 
-    // The driver the main rod turns, whose centre is each side's crank centre (appalachia.py, locomotive()).
+    // The driver the main rod turns, whose centre is each side's crank centre (coal_town.py, locomotive()).
     private const string MainDriver = "axle2";
 
     // Throws are seeded by a model's index; trains take indices past the flak batteries' block, a block each.
     private const int IndexBase = 3_000_000, IndexBlock = 64;
 
-    // Each side's crank angle at rest, the -Z side first, quartered (appalachia.py's LOCO_CRANKS); its main rod drives MainDriver.
+    // Each side's crank angle at rest, the -Z side first, quartered (coal_town.py's LOCO_CRANKS); its main rod drives MainDriver.
     private static readonly float[] Cranks = { MathF.PI / 2f, 0f };
 
     private readonly AnimRuntime _world;

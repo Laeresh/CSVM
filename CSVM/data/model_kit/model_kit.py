@@ -1,11 +1,11 @@
 """The shared model generator: building blocks every generated model script stands on.
 
-Lifted from plains_models/plains.py, whose output it must keep byte-identical: a face list on
+Lifted from generated_models/farm_town.py, whose output it must keep byte-identical: a face list on
 city_blender.Mesh in the gamez frame (metres, Y up, the front facing +Z), each face carrying its
 material as an index, planar faces mapped in metres over the material's tile (or face-normalised),
 convex collision hulls, the wreck's parts, and the objects a model file holds (near0, far,
-collision*, wreck_near0, wreck_far, debris*, wreck_collision*). docs/tooling.md, "Plains models",
-has the node contract; appalachia_models/appalachia.py adds the photo-material atlas bake
+collision*, wreck_near0, wreck_far, debris*, wreck_collision*). docs/tooling.md, "Farm-town models",
+has the node contract; generated_models/coal_town.py adds the photo-material atlas bake
 (model_bake.py).
 
 A generator calls configure() once with its material table's tile sizes and its char index before
@@ -216,7 +216,7 @@ class Model:
         return self
 
 
-# ---- wreck parts. Every piece takes an intact material or char (the rule in plains.py's docstring).
+# ---- wreck parts. Every piece takes an intact material or char (the rule in farm_town.py's docstring).
 
 def scorch(m, rect, s=1.2, y=0.05):
     """The burnt ground plate: the footprint grown s times about its centre."""
