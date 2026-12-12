@@ -295,7 +295,7 @@ mode. A remake-only rule.
 _Avoid_: hit marker, hit sound (the original's hits on the player's own aircraft)
 
 **Sound pack**:
-A zip or folder of replacement recordings in the `HDSounds` folder, each named after the original
+A zip or folder of replacement recordings in the `Mods/HDSounds` folder, each named after the original
 WAV it replaces, with an optional override of the Enhanced Sound values. Heard under Enhanced Sound
 alone.
 _Avoid_: sound mod, HD sound (for the mode)

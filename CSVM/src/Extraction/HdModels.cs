@@ -14,7 +14,7 @@ public readonly record struct HdRig(byte[] Bytes, string Source);
 
 /// <summary>
 /// Replacement meshes for gamez nodes, read through a <see cref="PackIndex"/> from the model folder
-/// (<c>models.hd</c>, <c>--hd-models=</c>, default <c>HDModels</c>). A <c>.glb</c> is read from zips
+/// (<c>models.hd</c>, <c>--hd-models=</c>, default <c>Mods/HDModels</c>). A <c>.glb</c> is read from zips
 /// and subfolders, a <c>.gltf</c> from subfolders only. Below each pack's top folder a key names one
 /// chapter (<c>C3/he_rocket</c>), one airframe (<c>planes/player_bhawk/prop1</c>) or all
 /// (<c>he_rocket</c>). The more specific key wins, an airframe is its model node, and its
