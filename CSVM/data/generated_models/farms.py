@@ -14,7 +14,7 @@ models to write. farmhouse_2 holds only near0, far and collision*: its wreck is 
 
 Each model is a destructible with a wreck and a far stand-in. A group stands about one point
 (FARMSTEAD, CAMP, HIDEOUT), each part in the group's frame at an (x, z) offset with no turn;
-GeneratedModels.Complexes holds the same offsets. The sawmill file adds smoke0 at its stack's mouth.
+GeneratedKits.Groups holds the same offsets. The sawmill file adds smoke0 at its stack's mouth.
 Frames, metres, Y up, the front facing +Z, the origin at the foot's middle.
 """
 
@@ -77,7 +77,7 @@ TM, ST, GL, BRK, TIN = M["timber"], M["steel"], M["glass"], M["brick"], M["tin"]
 FS, DR, SH, BA, LE, EA = M["fieldstone"], M["dressed"], M["shade"], M["bark"], M["log_end"], M["earth"]
 GREY, BRUSH = M["batten_grey"], M["brush"]
 
-# The groups: each part's (x, z) in the group's frame, the first at the origin. GeneratedModels.Complexes
+# The groups: each part's (x, z) in the group's frame, the first at the origin. GeneratedKits.Groups
 # holds the same, with farm_town.py's tents and crates added to the hideout.
 FARMSTEAD = {"farmhouse": (0.0, 0.0), "bank_barn": (-4.0, -46.0), "springhouse": (15.0, 7.0),
              "pump_trough": (9.0, -11.0), "silo": (17.0, -42.0), "corn_crib": (24.0, -22.0),
@@ -88,7 +88,7 @@ CAMP = {"sawmill": (0.0, 0.0), "log_deck": (-34.0, 2.0), "log_loader": (-34.0, -
 HIDEOUT = {"tipple_ruin": (0.0, 0.0), "mine_portal": (-6.0, -42.0), "still": (-32.0, 18.0),
            "plane_shelter": (46.0, 38.0), "fuel_dump": (72.0, 16.0), "lookout": (-26.0, -16.0),
            "radio_mast": (16.0, -24.0)}
-# farm_town.py's models a hideout borrows, at their offsets (GeneratedModels.Complexes; the renders stand their files).
+# farm_town.py's models a hideout borrows, at their offsets (GeneratedKits.Groups; the renders stand their files).
 HIDEOUT_TENTS = {"tent_wall": (-6.0, 26.0), "tent_bell": (8.0, 30.0), "crate_stack": (24.0, 24.0), "crate": (28.0, 20.0)}
 
 # The sawmill stack's mouth in the sawmill's frame, written as its file's smoke0 node.

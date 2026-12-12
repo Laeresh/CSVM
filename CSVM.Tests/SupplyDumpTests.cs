@@ -56,7 +56,7 @@ public class SupplyDumpTests
         }
 
         var own = BiomeProfile.Named("appalachia")!.Sortie;
-        float Radius(string m) => MathF.Max(GeneratedSettlements.HalfOf(m).X, GeneratedSettlements.HalfOf(m).Y);
+        float Radius(string m) => GeneratedModels.FootingOf(m)!.Reach;
         for (int seed = 0; seed < 200; seed++)
         {
             Assert.Equal(SupplyDump.Layout(seed), SupplyDump.Layout(seed, p => p));

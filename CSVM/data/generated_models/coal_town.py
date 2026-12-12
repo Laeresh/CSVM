@@ -704,7 +704,7 @@ def water_tower():
 # ---- the mine: the tipple, the headframe with its hoist house, and the powerhouse with its stack
 
 # Three files, each centred on its own origin so each stands, burns and falls alone, placed about one
-# point (the tipple's middle) at these (x, z) offsets. GeneratedModels' Complexes["mine"] holds the same.
+# point (the tipple's middle) at these (x, z) offsets. GeneratedKits.Groups["mine"] holds the same.
 MINE = {"tipple": (0.0, 0.0), "headframe": (-8.0, -84.0), "powerhouse": (26.0, -112.0)}
 # The loading tracks under the tipple, along X.
 TRACKS = (-4.65, 0.0, 4.65)

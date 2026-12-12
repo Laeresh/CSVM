@@ -14,7 +14,7 @@ namespace CSVM.Mech3;
 /// </summary>
 public static class GeneratedCamps
 {
-    /// <summary>The kinds a <see cref="Camp"/> is, each its model group in <see cref="GeneratedModels.Complexes"/>.</summary>
+    /// <summary>The kinds a <see cref="Camp"/> is.</summary>
     public const string Lumber = "lumber_camp", Hideout = "hideout";
 
     // The hideout's plane shelter, before which a strip's parking point lies.
@@ -65,34 +65,6 @@ public static class GeneratedCamps
     // A hideout site's score added on a valley with a coal town, a lumber camp or the rail, so a quiet valley comes first.
     private const float BusyValley = 10000f;
 
-    // Each part's reach from its point, metres: about its near mesh's half diagonal (farms.py).
-    private static readonly Dictionary<string, float> Reaches = new(StringComparer.Ordinal)
-    {
-        ["sawmill"] = 22f,
-        ["log_deck"] = 10f,
-        ["log_loader"] = 7f,
-        ["log_car"] = 8f,
-        ["lumber_stacks"] = 9f,
-        ["bunkhouse"] = 11f,
-        ["cookhouse"] = 9f,
-        ["camp_stable"] = 9f,
-        ["tipple_ruin"] = 20f,
-        ["mine_portal"] = 14f,
-        ["still"] = 5f,
-        ["plane_shelter"] = 21f,
-        ["fuel_dump"] = 6f,
-        ["lookout"] = 4f,
-        ["radio_mast"] = 6f,
-        ["tent_wall"] = 3f,
-        ["tent_bell"] = 3f,
-        ["crate_stack"] = 3f,
-        ["crate"] = 1f,
-    };
-
-    /// <summary>A group's box in its own frame (x from, x to, z from, z to), its front along +z: every part's reach round its offset.</summary>
-    public static Rect2 BoxOf(string kind) => GeneratedModels.Complexes[kind].Select(p => new Rect2(p.Offset, Vector2.Zero).Grow(Reaches[p.Model]))
-        .Aggregate((a, b) => a.Merge(b));
-
     /// <summary>Lays the lumber camps below <paramref name="g"/>'s cut-overs, each with its track, then the hideouts on its
     /// valley floors, levelling their ground. Appends their models to <paramref name="objects"/>. Draws on its own seeded
     /// stream.</summary>
@@ -107,7 +79,7 @@ public static class GeneratedCamps
         {
             if (camps.Count >= lumber)
                 break;
-            if (LayCamp(g, cut, camps) is { } camp)
+            if (LayCamp(g, cut, GeneratedKits.Pick(GeneratedKits.LumberCamps, t.CampKits, rng), camps) is { } camp)
                 camps.Add(camp);
         }
         int hideouts = rng.Next(t.HideoutsMin, Math.Max(t.HideoutsMin, t.HideoutsMax) + 1), laid = 0;
@@ -116,7 +88,8 @@ public static class GeneratedCamps
             if (laid >= hideouts)
                 break;
             var at = new Vector2(floor[k].X, floor[k].Z);
-            if (!camps.Any(c => c.Strip != null && c.Origin.DistanceTo(at) < t.HideoutSpacing) && LayHideout(g, floor, k, camps) is { } camp)
+            if (!camps.Any(c => c.Strip != null && c.Origin.DistanceTo(at) < t.HideoutSpacing)
+                && LayHideout(g, floor, k, GeneratedKits.Pick(GeneratedKits.Hideouts, t.HideoutKits, rng), camps) is { } camp)
             {
                 camps.Add(camp);
                 laid++;
@@ -238,6 +211,12 @@ public static class GeneratedCamps
         }
     }
 
+    // A kit's box in its own frame (x from, x to, z from, z to), its front along +z: every part's reach round its offset.
+    private static Rect2 BoxOf((string Model, Vector2 Offset)[] kit) => kit.Select(p => new Rect2(p.Offset, Vector2.Zero).Grow(Reach(p.Model)))
+        .Aggregate((a, b) => a.Merge(b));
+
+    private static float Reach(string model) => GeneratedModels.FootingOf(model)!.CampReach;
+
     // The floor points a hideout's strip may centre on, nearest a valley's quiet end first. A quiet end lies well inside
     // the map, where the valley stops below a ridge's nose. Each point is far from the coal towns, the rail and the lumber
     // camps. A valley that holds none of them comes before one that does.
@@ -269,7 +248,7 @@ public static class GeneratedCamps
 
     // A hideout on floor point k: the strip along the floor there or off it to either side. Its buildings stand beside it
     // where the ground rises. Null where none fits; the heights are then as they were.
-    private static Camp? LayHideout(GeneratedWorld.Grid g, IReadOnlyList<Vector3> floor, int k, List<Camp> camps)
+    private static Camp? LayHideout(GeneratedWorld.Grid g, IReadOnlyList<Vector3> floor, int k, (string Model, Vector2 Offset)[] kit, List<Camp> camps)
     {
         var t = g.Profile.Camps;
         var along = new Vector2(floor[k + 3].X - floor[k - 3].X, floor[k + 3].Z - floor[k - 3].Z).Normalized();
@@ -296,7 +275,7 @@ public static class GeneratedCamps
             float grade = Math.Clamp(((n * suh) - (su * sh)) / ((n * suu) - (su * su)), -t.StripGrade, t.StripGrade);
 
             // The buildings face the strip from beside it, their front edge StripGap off its edge.
-            var box = BoxOf(Hideout);
+            var box = BoxOf(kit);
             var front = -b;
             var origin = c + (b * (w + StripGap + box.End.Y));
             var zone = new Zone(c, along, b, new[]
@@ -325,24 +304,24 @@ public static class GeneratedCamps
                 continue;
             }
             // Planes stand in front of the shelter, on the levelled ground between it and the strip.
-            var shelter = GeneratedModels.Complexes[Hideout].First(p => p.Model == Shelter).Offset;
-            var park = origin + (Side(front) * shelter.X) + (front * (shelter.Y + Reaches[Shelter]));
+            var shelter = kit.First(p => p.Model == Shelter).Offset;
+            var park = origin + (Side(front) * shelter.X) + (front * (shelter.Y + Reach(Shelter)));
             var strip = new Strip(Point(g, c - (along * half)), Point(g, c + (along * half)), t.StripWidth, Point(g, park));
             var plots = new List<GeneratedFarms.Plot> { Rect(c, along, b, -half, half, -w, w, GeneratedFarms.Crop.Dirt) };
             var keeps = new List<GeneratedFarms.Plot> { Rect(c, along, b, -half - clear, half + clear, -w - KeepMargin, w + KeepMargin, GeneratedFarms.Crop.Lane) };
-            return new Camp(Hideout, origin, front, Models(g, Hideout, origin, front), plots, keeps, strip, t.HideoutClear, clear) { Quiet = quiet };
+            return new Camp(Hideout, origin, front, Models(g, kit, origin, front), plots, keeps, strip, t.HideoutClear, clear) { Quiet = quiet };
         }
         return null;
     }
 
     // A lumber camp below a cut-over, on the nearest spot lower than its middle where the yard levels within the profile's
     // cut and grade. A track must reach a valley floor or the rail from it. Its log side faces the cut.
-    private static Camp? LayCamp(GeneratedWorld.Grid g, ForestCover.CutOver cut, List<Camp> camps)
+    private static Camp? LayCamp(GeneratedWorld.Grid g, ForestCover.CutOver cut, (string Model, Vector2 Offset)[] kit, List<Camp> camps)
     {
         var t = g.Profile.Camps;
         var c = cut.Centre;
         float top = g.HeightAt(c.X, c.Y), reach = Math.Max(cut.Radii.X, cut.Radii.Y) + FootWalk;
-        var box = BoxOf(Lumber);
+        var box = BoxOf(kit);
         // Every spot on a lattice round the cut, nearest its edge first; the cut's own middle stays forest-cleared ground.
         // A spot with no valley floor or rail in a track's reach is passed over before its ground is read.
         var floors = g.ValleyLines.SelectMany(v => v.Floor).Select(f => new Vector2(f.X, f.Z)).Where(f => f.DistanceTo(c) < reach + t.TrackReach).ToList();
@@ -384,23 +363,23 @@ public static class GeneratedCamps
             var keeps = new List<GeneratedFarms.Plot> { Rect(o, x, down, box.Position.X - KeepMargin, box.End.X + KeepMargin, box.Position.Y - KeepMargin, box.End.Y + KeepMargin, GeneratedFarms.Crop.Lane) };
             // A spot no track reaches is passed over. The track reads no heights, so the ground levels once it is found.
             // A camp also stands off a coal town's whole ground, not only its buildings, so it never reads as part of the town.
-            var bare = new Camp(Lumber, o, down, Models(g, Lumber, o, down), plots, keeps, null, t.CampClear, 0f);
-            if (g.CoalTowns.Any(town => town.Bounds.Intersects(bare.Bounds)) || Track(g, bare, camps) is not { } track)
+            var bare = new Camp(Lumber, o, down, Models(g, kit, o, down), plots, keeps, null, t.CampClear, 0f);
+            if (g.CoalTowns.Any(town => town.Bounds.Intersects(bare.Bounds)) || Track(g, bare, box.End.Y, camps) is not { } track)
                 continue;
             Level(g, zone);
-            return new Camp(Lumber, o, down, Models(g, Lumber, o, down), plots.Append(track).ToList(), keeps, null, t.CampClear, 0f) { Cut = cut };
+            return new Camp(Lumber, o, down, Models(g, kit, o, down), plots.Append(track).ToList(), keeps, null, t.CampClear, 0f) { Cut = cut };
         }
         return null;
     }
 
-    // A straight dirt track over open ground from a lumber camp's front edge to the rail or a valley floor, where the farms'
-    // lane runs. It is laid before the farms, whose fields keep off it. No water, bed, rock, pad, coal town, other camp
-    // or hideout's quiet ground lies on its way.
-    private static GeneratedFarms.Plot? Track(GeneratedWorld.Grid g, Camp camp, List<Camp> camps)
+    // A straight dirt track over open ground from a lumber camp's front edge, `edge` metres from its middle. It ends at the
+    // rail or a valley floor, where the farms' lane runs. It is laid before the farms, whose fields keep off it. No water,
+    // bed, rock, pad, coal town, other camp or hideout's quiet ground lies on its way.
+    private static GeneratedFarms.Plot? Track(GeneratedWorld.Grid g, Camp camp, float edge, List<Camp> camps)
     {
         var t = g.Profile.Camps;
         float half = 0.5f * g.Profile.Roads.Width;
-        var start = camp.Origin + (camp.Front * (BoxOf(Lumber).End.Y - half));
+        var start = camp.Origin + (camp.Front * (edge - half));
         var ends = new List<Vector2>();
         foreach (var floor in g.ValleyLines.Select(v => v.Floor))
         {
@@ -764,15 +743,15 @@ public static class GeneratedCamps
         return g.Lines is not { } lines || !(lines.Near(p.X, p.Y, 0f) || lines.BedOrWithin(p.X, p.Y, LineKeep) || (lines.Rail?.Near(p.X, p.Y, LineKeep) ?? false));
     }
 
-    // A group's models at their offsets in the frame at origin facing front, each on the levelled ground.
-    private static List<GeneratedWorld.PlacedObject> Models(GeneratedWorld.Grid g, string kind, Vector2 origin, Vector2 front)
+    // A kit's models at their offsets in the frame at origin facing front, each on the levelled ground.
+    private static List<GeneratedWorld.PlacedObject> Models(GeneratedWorld.Grid g, (string Model, Vector2 Offset)[] kit, Vector2 origin, Vector2 front)
     {
         var x = Side(front);
         float heading = Mathf.RadToDeg(MathF.Atan2(-front.X, front.Y));
-        return GeneratedModels.Complexes[kind].Select(p =>
+        return kit.Select(p =>
         {
             var at = origin + (x * p.Offset.X) + (front * p.Offset.Y);
-            return new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, p.Model, new Vector3(at.X, g.HeightAt(at.X, at.Y), at.Y), heading, Reaches[p.Model]);
+            return new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, p.Model, new Vector3(at.X, g.HeightAt(at.X, at.Y), at.Y), heading, Reach(p.Model));
         }).ToList();
     }
 

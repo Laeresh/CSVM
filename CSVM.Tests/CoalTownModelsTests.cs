@@ -70,7 +70,7 @@ public class CoalTownModelsTests
     [Fact]
     public void TheMineStandsAsItsPartsWithTheStackMouthMarked()
     {
-        var parts = GeneratedModels.Complexes["mine"];
+        var parts = GeneratedKits.Groups["mine"];
         Assert.Equal(new[] { "tipple", "headframe", "powerhouse" }, parts.Select(p => p.Model));
         byte[] bytes = File.ReadAllBytes(Path.Combine(GeneratedModels.Folder, "powerhouse.glb.bin"));
         using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(bytes, 20, BitConverter.ToInt32(bytes, 12)));

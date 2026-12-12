@@ -237,7 +237,7 @@ public class GeneratedSettlementsTests
     // The model's footprint on the ground, its heading a quarter turn.
     private static Rect2 Box(GeneratedWorld.PlacedObject o)
     {
-        var half = GeneratedSettlements.HalfOf(o.Name);
+        var half = GeneratedModels.FootingOf(o.Name)!.Half;
         if (((int)MathF.Round(o.Heading / 90f) & 1) != 0)
             half = new Vector2(half.Y, half.X);
         return new Rect2(o.Position.X - half.X, o.Position.Z - half.Y, 2f * half.X, 2f * half.Y);

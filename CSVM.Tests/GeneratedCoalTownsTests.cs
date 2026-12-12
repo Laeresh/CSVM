@@ -135,7 +135,7 @@ public class GeneratedCoalTownsTests
     // A placed model's footprint in its town's frame.
     private static Rect2 Box(GeneratedCoalTowns.Town town, GeneratedWorld.PlacedObject m)
     {
-        var b = GeneratedCoalTowns.BoxOf(m.Name);
+        var b = GeneratedModels.FootingOf(m.Name)!;
         var q = new Vector2(m.Position.X, m.Position.Z) - town.Origin;
         float u = q.Dot(town.Along), v = q.Dot(town.Up);
         // The front (+z) faces down the frame's v; +x runs along u or against it.
