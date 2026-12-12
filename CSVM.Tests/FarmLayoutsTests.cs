@@ -9,12 +9,16 @@ using Xunit.Abstractions;
 
 namespace CSVM.Tests;
 
-/// <summary>The survey grid and the valley farms in one world, drawn from shared inputs, and camps in a world without farms.
+/// <summary>The survey grid and the valley farms in one world, drawn from shared inputs. Farms along a rail and section
+/// lines in a world with no valley, and camps in a world without farms.
 /// No shipped biome lays either. Engine-free.</summary>
 [Trait("Tier", "Quick")]
 public class FarmLayoutsTests
 {
     private static readonly Lazy<GeneratedWorld.Grid> Both = new(() => Solve(Mixed()));
+
+    private static readonly Lazy<GeneratedWorld.Grid> Plain = new(() => GeneratedWorld.Solve(
+        SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "plains.json")), Farmed("rails", "section_lines")), 1)!);
 
     private readonly ITestOutputHelper _out;
 
@@ -81,26 +85,71 @@ public class FarmLayoutsTests
     {
         var g = Both.Value;
         Assert.Contains(g.Farms, f => f.Fields.Any());
-        int near = 0;
-        var found = new List<string>();
-        var laid = Quads(g).Where(q => g.FieldAt(q.Qx, q.Qz) != GeneratedWorld.Field.None || g.TrackAt(q.Qx, q.Qz, 1, 0) || g.TrackAt(q.Qx, q.Qz, 0, 1)).ToList();
-        foreach (var plot in g.Farms.SelectMany(f => f.Plots))
+        AssertOffSurvey(g);
+    }
+
+    /// <summary>On the Plains, which have no valley, the farms lie in blocks along the rail and along section lines, square to them.
+    /// They keep off the rail, the survey's tracks and fields and one another.</summary>
+    [Fact]
+    public void FarmsFollowARailAndSectionLines()
+    {
+        var g = Plain.Value;
+        Assert.Empty(g.ValleyLines);
+        GeneratedFarmsTests.Check(g, _out, 16f);
+        AssertOffSurvey(g);
+        var rail = g.Lines!.Rail!;
+        float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
+        var sections = new[] { (g.SurveyX, true), (g.SurveyZ, false) }.SelectMany(s => s.Item1.Where(l => l.Level == 2).Select(l => (At: (s.Item2 ? x0 : z0) + (l.Edge * GeneratedWorld.MeshMetres), X: s.Item2))).ToList();
+        int byRail = 0, bySection = 0, beside = 0;
+        foreach (var farm in g.Farms)
         {
-            var reach = plot.Bounds.Grow(100f);
-            foreach (var (qx, qz, box) in laid.Where(q => q.Box.Intersects(reach)))
+            // A block's plots by its line: the nearest one's nearest corner.
+            float near = farm.Plots.Min(p => p.Corners.Min(c => (c - farm.Origin).Dot(farm.Side)));
+            beside += near < 60f ? 1 : 0;
+            if (sections.Any(s => MathF.Abs((s.X ? farm.Origin.X : farm.Origin.Y) - s.At) < 0.1f && MathF.Abs(s.X ? farm.Along.X : farm.Along.Y) < 1e-3f))
             {
-                bool field = g.FieldAt(qx, qz) != GeneratedWorld.Field.None;
-                near += field ? 1 : 0;
-                if (field && GeneratedFarms.Overlap(plot, Box(box)))
-                    found.Add($"a {plot.Crop} at {plot.Middle} on the field at {box.Position}");
-                if ((g.TrackAt(qx, qz, 1, 0) && GeneratedFarms.Overlap(plot, Box(new Rect2(box.End.X - 3f, box.Position.Y, 6f, box.Size.Y))))
-                    || (g.TrackAt(qx, qz, 0, 1) && GeneratedFarms.Overlap(plot, Box(new Rect2(box.Position.X, box.End.Y - 3f, box.Size.X, 6f)))))
-                    found.Add($"a {plot.Crop} at {plot.Middle} on a track by {box.Position}");
+                bySection++;
+                continue;
+            }
+            byRail++;
+            var n = rail.Nearest(farm.Origin.X, farm.Origin.Y, 1f);
+            Assert.True(n != null, $"a block at {farm.Origin} starts on no followed line");
+            Assert.True(farm.Along.Dot(n.Value.Point.Direction) > 0.9f, $"a block at {farm.Origin} lies across the rail");
+        }
+        _out.WriteLine($"{byRail} blocks by the rail, {bySection} by section lines, {beside} of them within 60 m");
+        Assert.True(byRail >= 5 && bySection >= 5, $"{byRail} blocks by the rail, {bySection} by section lines");
+        Assert.True(beside > 0.7f * g.Farms.Count, $"{beside} of {g.Farms.Count} blocks lie beside their line");
+    }
+
+    /// <summary>A rail's floor is the ground past its earthwork, not the formation on its fill or in its cut. Its points
+    /// lie 64 m apart, as a valley's floor has them. It breaks at every bridge, viaduct and tunnel. A section line's is the ground.</summary>
+    [Fact]
+    public void AFollowedLinesFloorIsTheGroundBesideIt()
+    {
+        var g = Plain.Value;
+        var rail = g.Lines!.Rail!;
+        var spans = rail.Viaducts.Concat(rail.Tunnels).Select(s => (s.From, s.To)).Concat(rail.Bridges.Select(b => (b.From, b.To))).ToList();
+        int cut = 0, fill = 0;
+        Assert.NotEmpty(spans);
+        foreach (var line in GeneratedFarms.Lines["rails"].Of(g))
+        {
+            float before = 0f;
+            for (int k = 0; k < line.Count; k++)
+            {
+                var p = new Vector2(line[k].X, line[k].Z);
+                Assert.True(k == 0 || MathF.Abs(p.DistanceTo(new Vector2(line[k - 1].X, line[k - 1].Z)) - 64f) < 1f);
+                var at = rail.Nearest(p.X, p.Y, 1f)!.Value.Point;
+                Assert.DoesNotContain(spans, s => k > 0 && s.To > before + 1f && s.From < at.Along - 1f);
+                before = at.Along;
+                var side = at.Direction.Orthogonal() * 140f;
+                float[] ground = { g.HeightAt(p.X + side.X, p.Y + side.Y), g.HeightAt(p.X - side.X, p.Y - side.Y) };
+                (cut, fill) = (cut + (at.Water < ground.Min() - 3f ? 1 : 0), fill + (at.Water > ground.Max() + 3f ? 1 : 0));
+                Assert.True(MathF.Abs(line[k].Y - ground.Min()) < 2f, $"the rail's floor at {p} is {line[k].Y:0.0}, the ground {ground[0]:0.0} and {ground[1]:0.0}, the formation {at.Water:0.0}");
             }
         }
-        _out.WriteLine($"{g.Farms.Sum(f => f.Fields.Count())} valley fields, {g.Camps.Count} camps, {near} plot and survey quad pairs within 100 m");
-        Assert.True(near > 100, $"{near} pairs lie near each other");
-        Assert.True(found.Count == 0, $"{found.Count}: {string.Join("; ", found.Take(8))}");
+        _out.WriteLine($"{cut} points in a cut, {fill} on a fill");
+        Assert.True(cut > 0 && fill > 0, $"{cut} points in a cut, {fill} on a fill");
+        Assert.All(GeneratedFarms.Lines["section_lines"].Of(g).SelectMany(l => l), p => Assert.Equal(g.HeightAt(p.X, p.Z), p.Y));
     }
 
     /// <summary>A profile lays camps with no farms, and names no crop and no yard for them. Their dirt, its fringe and their
@@ -166,6 +215,21 @@ public class FarmLayoutsTests
         }).ToJson());
     }
 
+    // The Plains with Appalachia's valley farms along `lines`, half its quarter sections left to them. The
+    // sections are larger and the blocks shallower, so the world holds few enough plots to check.
+    private static BiomeProfile Farmed(params string[] lines)
+    {
+        var a = ParallelRidgesTests.Profile;
+        var p = BiomeProfile.Named("plains")!;
+        return BiomeProfile.Parse((p with
+        {
+            Grounds = p.Grounds with { Corn = a.Grounds.Corn, Hay = a.Grounds.Hay },
+            Fields = p.Fields with { SectionMetres = 4800f, PastureShare = 0.5, WheatShare = 0.3, CornShare = 0.2, HayShare = 0.2 },
+            Farms = a.Farms with { Lines = lines, Reach = 250f },
+            Roads = a.Roads,
+        }).ToJson());
+    }
+
     private static SeamTiles Tiles(BiomeProfile profile) => SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "appalachia.json")), profile);
 
     private static GeneratedWorld.Grid Solve(BiomeProfile profile) => GeneratedWorld.Solve(Tiles(profile), 1)!;
@@ -183,4 +247,29 @@ public class FarmLayoutsTests
 
     private static GeneratedFarms.Plot Box(Rect2 b) => GeneratedFarms.Plot.Of(
         new[] { b.Position, new Vector2(b.End.X, b.Position.Y), b.End, new Vector2(b.Position.X, b.End.Y) }, GeneratedFarms.Crop.Lane, Colors.White, Vector2.Right);
+
+    // No plot lies on a survey field or a track's paint, and many lie near one.
+    private void AssertOffSurvey(GeneratedWorld.Grid g)
+    {
+        int near = 0;
+        var found = new List<string>();
+        var laid = Quads(g).Where(q => g.FieldAt(q.Qx, q.Qz) != GeneratedWorld.Field.None || g.TrackAt(q.Qx, q.Qz, 1, 0) || g.TrackAt(q.Qx, q.Qz, 0, 1)).ToList();
+        foreach (var plot in g.Farms.SelectMany(f => f.Plots))
+        {
+            var reach = plot.Bounds.Grow(100f);
+            foreach (var (qx, qz, box) in laid.Where(q => q.Box.Intersects(reach)))
+            {
+                bool field = g.FieldAt(qx, qz) != GeneratedWorld.Field.None;
+                near += field ? 1 : 0;
+                if (field && GeneratedFarms.Overlap(plot, Box(box)))
+                    found.Add($"a {plot.Crop} at {plot.Middle} on the field at {box.Position}");
+                if ((g.TrackAt(qx, qz, 1, 0) && GeneratedFarms.Overlap(plot, Box(new Rect2(box.End.X - 3f, box.Position.Y, 6f, box.Size.Y))))
+                    || (g.TrackAt(qx, qz, 0, 1) && GeneratedFarms.Overlap(plot, Box(new Rect2(box.Position.X, box.End.Y - 3f, box.Size.X, 6f)))))
+                    found.Add($"a {plot.Crop} at {plot.Middle} on a track by {box.Position}");
+            }
+        }
+        _out.WriteLine($"{g.Farms.Sum(f => f.Fields.Count())} valley fields, {g.Camps.Count} camps, {near} plot and survey quad pairs within 100 m");
+        Assert.True(near > 100, $"{near} pairs lie near each other");
+        Assert.True(found.Count == 0, $"{found.Count}: {string.Join("; ", found.Take(8))}");
+    }
 }

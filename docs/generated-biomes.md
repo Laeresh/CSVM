@@ -178,8 +178,8 @@ kept below the zenith.
   farmsteads and barns, and `g.Taken.OnPlot(p, metres)` for the plots of camps, farms and lanes where it runs after
   those. When its pass is done, the `Grid` constructor enters what it laid: buildings as a place (`Places`), ground that
   holds its own clearance as plots (`Kept`), and ways a lane may cross (`Crossed`). A placer keeps its own features apart
-  itself and enters nothing it gave up. The survey grid's fields and tracks are in `Survey`, which a placer on valley
-  floors asks with `g.Taken.Survey.Holds(p, 0f)`, their clearance being inside the plots. Pads, pins, rivers, the rail and yard quads keep their own records, which it asks too.
+  itself and enters nothing it gave up. The survey grid's fields and tracks are in `Survey`, which the valley
+  farms and camps ask with `g.Taken.Survey.Holds(p, 0f)`, their clearance being inside the plots. Pads, pins, rivers, the rail and yard quads keep their own records, which it asks too.
 - Coal towns stand at the rail's sidings (`GeneratedCoalTowns`, the profile's `coal_towns` group, all 0 outside
   appalachia), in world space on their own seeded stream after the settlements: the mine's tipple over the siding,
   its works up toward the ridge, the depot by the track and rows of company houses along the contour. Their spoil
@@ -188,11 +188,20 @@ kept below the zenith.
   are kept off the rail's graded strip and every building's ground, and drawn in the profile's `yard` ground
   (`appalachia_culm` in appalachia).
 - Valley farms come after the coal towns (`GeneratedFarms`, the profile's `farms` group, all 0 outside appalachia). Their fields draw the shared field grounds: the Plains' wheat, fallow and stubble pictures and `field_ground.py`'s `field_corn` and `field_hay`, which no biome owns; a profile grows corn or hay by naming the ground and a `fields` share.
-  Each farm is a block on a valley floor line, cut into strips across the valley, each turned a few degrees off the
+  Each farm is a block on a line, cut into strips across it, each turned a few degrees off the
   others. Each strip holds pasture, hay and corn fields where the floor is open, flat and out of the woodlots, kept
   off the water, the rail, pads, rock and the towns. A farmstead stands at the block's upper end with a dirt lane
   down between two strips. Fields are convex plots the ground mesh cuts along their sides, so no field edge follows
   a quad, and the forest keeps out of them and draws fencerows along a share of their sides.
+- `farms.lines` names the kinds of line the farms follow, in order (`GeneratedFarms.Lines`), and appalachia names
+  `valley_floors` alone. A biome that lays no farms names none (`[]`):
+  - `valley_floors` needs `parallel_ridges`.
+  - `rivers` needs those and `lines` on the river route.
+  - `rails` needs a rail share, on the open route or beside a river. Nothing is farmed along a bridge, a viaduct or a tunnel.
+  - `section_lines` needs the survey grid. The farms lie beside the section's track, on the quarter sections
+    `fields.pasture_share` leaves open, so a grid that fields nearly all its land leaves them no ground.
+  A kind the profile rules out is refused at load. `farms.floor_above` is the height a field may stand over its line's low
+  ground, which beside a rail is the land past the earthwork, not the formation. A new kind is one entry in that table.
 - The survey grid (`fields.seed_share` above 0) and the valley farms (`farms.farms_max` above 0) are two layouts over one
   set of inputs, and a profile may lay either or both:
   - **Crops.** Both draw a field's kind by the `fields` shares (`wheat_share`, `fallow_share`, `corn_share`,

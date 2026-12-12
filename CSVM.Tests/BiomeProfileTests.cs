@@ -96,6 +96,25 @@ public class BiomeProfileTests
         Assert.All(new[] { "plains", group, says }, part => Assert.Contains(part, refused));
     }
 
+    /// <summary>Farms follow lines a world of their profile can hold. A kind no table holds, one the profile rules out, one
+    /// named twice and farms with none are refused, with the profile and the key.</summary>
+    [Theory]
+    [InlineData("appalachia", "valley_floor", "'valley_floor'")]
+    [InlineData("appalachia", "section_lines", "survey grid")]
+    [InlineData("plains", "valley_floors", "parallel ridges")]
+    [InlineData("plains", "rivers", "river route")]
+    [InlineData("islands", "rails", "rail share")]
+    [InlineData("appalachia", "rails rails", "once")]
+    [InlineData("appalachia", "", "at least one")]
+    public void FarmLinesAWorldCannotHoldAreRefused(string biome, string kinds, string says)
+    {
+        var p = BiomeProfile.Named(biome)!;
+        string Json(string lines) => (p with { Farms = p.Farms with { Lines = lines.Split(' ', StringSplitOptions.RemoveEmptyEntries) } }).ToJson();
+        string refused = Assert.Throws<JsonException>(() => BiomeProfile.Parse(Json(kinds))).Message;
+        Assert.All(new[] { biome, "farms.lines", says }, part => Assert.Contains(part, refused));
+        BiomeProfile.Parse(Json(biome switch { "appalachia" => "valley_floors rivers rails", "plains" => "rails section_lines", _ => string.Empty }));
+    }
+
     /// <summary>A ground naming a cover adds a cards-only pick on the texture its quads carry, with its height and keep.
     /// It comes ahead of the chapter's own picks. The desert names none, and a cover that is not a cover kind is refused.</summary>
     [Fact]

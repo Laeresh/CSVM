@@ -43,7 +43,7 @@ user. Visible uses of the shared features are issues of their own.
 ## What the code holds
 
 No code path asks for a biome by name; every profile carries every feature group, at 0 where unused.
-Four ties stood before the waves; B2 removed the first, B3 the second and C4 the fourth, so the third is left:
+Four ties stood before the waves; B2 removed the first, B3 the second and C4 the fourth. D6 freed the farms of the third, so the camps are left:
 
 | Tie | Where |
 |---|---|
@@ -98,7 +98,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, Ground sources
 
-6. ☐ D6 Named lines for farms to follow
+6. ☑ D6 Named lines for farms to follow
 7. ☐ D7 A shared search that finds and levels ground for any footprint
 
 ### Wave E, The remaining features
@@ -283,9 +283,27 @@ A profile lays camps without farms. It needs no crop and no yard, only the dirt,
 
 # Wave D, Ground sources
 
-## D6 ☐ Named lines for farms to follow
+## D6 ☑ Named lines for farms to follow
 
 **Goal.** Valley-style farms can be laid along any line a world already has.
+
+**Landed.** `GeneratedFarms.Lines` is the one list of lines by kind: `valley_floors`, `rivers`, `rails` and `section_lines`. The new key `farms.lines` names the kinds a biome's farms follow, in order. Appalachia names `valley_floors`, and the biomes with no farms name none. `BiomeProfile.Parse` refuses an unknown kind, a kind named twice, farms with no kind, and a kind the profile's worlds can never hold, with the profile, the key and what is missing. It refuses that last one with `farms_max` at 0 too.
+
+Every line is handed over as a valley's floor is: points 64 m apart, each with the height of the low ground there.
+
+- **Height over the floor.** The rule measures a field's height over the straight chord between a block's two end points, and it caps only the ground above. Beside a rail the points stand at the lower of the natural ground past the earthwork on either side (132 m out, where a cut's easing ends), so a formation on a fill or in a cut does not count. A section line's points stand on the ground, so fields lie up to `floor_above` over it and anywhere below. A river's stand at its water.
+- **Bridges, viaducts and tunnels.** The rail is cut into pieces between them, so no block spans one.
+- **Point spacing.** The farm code turns a block's length into a count of points 64 m apart, needs five points for a line, and bends a chain by the points' normals. It needs no fall. A rail and a river are sampled every 64 m along their course. A section line is sampled at the quad corners.
+- **Lines close together.** One plot index serves every line, so the first kind named takes the ground and later blocks keep off it.
+- **Beside a track.** A block's fields and its lane keep off `Taken.Survey`, so a section line's farms lie either side of its track. A strip a crossing track or field cuts is left out, and no lane crosses a survey track.
+
+A lane's rounded end reaches 3.5 m past its block. On a section line that is past a quad's edge, where rock or a track may begin, so the end is now cut square there too. No shipped world on seeds 1 to 40 changes by it.
+
+**⚠ For later items.** Section lines have room only where `fields.pasture_share` leaves quarter sections open; the Plains' own 0.04 leaves little (F10). A farm's lane runs beside the survey track of its section line, 11.5 m from its middle, as a second dirt road, and 22 of 51 farmsteads on the test's Plains have a lane, where Appalachia's seed 1 has 22 of 37 (F10 should look at both). The farms take 900 m either side of a line, so a grid of one-mile sections fills with blocks: on the Plains with half its land open and every section line followed, the farms take about 3.5 s to lay and cover 61 km2. Set `reach`, or follow fewer kinds (F10). `farms_max` caps the farmsteads, not the blocks. Camps and hideouts still need `ValleyLines` (D7). A coal town's road joins the lanes only within `camps.track_reach`, which is 0 in a biome without camps (E8).
+
+**Verified.** The world hashes match the baseline on seeds 1 to 40 over all biomes, and again on seeds 1 to 6 in the orchestrator's own run. Unit tests: 10814 passed. The 13 golden shots are identical. Nobody has looked at these farms in the game (F10).
+
+**Original approach (kept for reference).**
 
 **Evidence (confidence: direction-sound).** `GeneratedFarms.Lay` walks `ValleyLines` and reads only each valley's floor points (`GeneratedFarms.cs:72-79`), so any line of points can stand in. Rivers, creeks and rails are in `GeneratedLines`, section lines in `SurveyX` and `SurveyZ`. How farms look along a rail or a section line has not been tried.
 

@@ -121,7 +121,7 @@
     "heap_height_min": 0, "heap_height_max": 0, "heap_radius_min": 0, "heap_radius_max": 0, "ridge_share": 0, "forest_clear": 0
   },
   "farms": {
-    "kits": {}, "fences": false,
+    "kits": {}, "lines": [], "fences": false,
     "farms_max": 0, "farmstead_spacing": 0, "block_min": 0, "block_max": 0, "strip_min": 0, "strip_max": 0, "strip_wander": 0, "strip_bend": 0, "bend_step": 0,
     "field_min": 0, "field_max": 0, "end_tilt": 0, "reach": 0, "floor_above": 0, "max_slope": 0, "line_keep": 0, "town_keep": 0,
     "pasture_share": 0, "pasture_tone": 0, "tone_spread": 0, "yard_rise": 0, "hedge_share": 0, "hedge_width": 0, "hedge_tone": 0,
