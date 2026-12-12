@@ -185,7 +185,7 @@
   "press": "Drücke ein Bedienelement für: {0}.",
   "now": "Neu belegt: {0} mit {1}.",
   "now_stolen": "Neu belegt: {0} mit {1}. Nicht mehr bei: {2}.",
-  "clear_hint": "Entf löscht die Belegung.",
+  "clear_hint": "Entf löscht.",
   "stick_head": "Stick",
   "tab_movement": "Steuerung",
   "tab_throttle": "Schub",
