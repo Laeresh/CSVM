@@ -1431,7 +1431,7 @@ internal static class CareerSuites
         + "pool, so it has no engine share, and it is marked 'Cargo Zeppelin' with no action and briefed on its escort "
         + "alone while C3's still names its engines) and the captain boards on its crane through the same film. "
         + "A fourth flies a generated world's raid, whose transport is the career's own cargo_hull, built with every engine and gas "
-        + "bag its record names and each engine pooled; one engine shot dead gives way to its wreck, a gas bag shot dead burns its canvas off the frame, and three bags down kill the hull, which sinks. Each transport is photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
+        + "bag its record names and each engine pooled; its four turrets are awake on its team and one shot dead goes quiet, one engine shot dead gives way to its wreck, a gas bag shot dead burns its canvas off the frame, and three bags down kill the hull, which sinks. Each transport is photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
         + "camera1 on its own script under the transport, the captain's hook out on the crane and retracted after, and the marker "
         + "reads the campaign's own 'Cargo Crane' / 'Dock' (#432). C3's raid launches from the gang's zeppelin and C2's flies far from it")]
     internal static void CareerCargoRaid(TestContext ctx)
@@ -5804,6 +5804,23 @@ internal static class CareerSuites
         ctx.Check(missing.Count == 0, $"every engine and gas bag the record names is a node of the hull (missing: {string.Join(", ", missing)})");
         ctx.Check(session.ZeppelinHulls?.PooledEngines(def.Node) == def.Engines.Count, $"each of its {def.Engines.Count} engines carries a pool");
         PhotographClient(ctx, session, career, host.GlobalPosition, "career-cargo-raid/cargo-hull");
+
+        // Its four turrets are the raid's guns: awake, on the hull's team, and one shot dead goes quiet.
+        var guns = new List<HullPart>();
+        session.ZeppelinHulls!.CollectHullParts(Enumerable.Range(0, session.ZeppelinHulls.LiveCount).First(i => session.ZeppelinHulls.NodeAt(i) == def.Node), guns);
+        var turrets = guns.Where(p => p.Kind == HullPartKind.Turret).Select(p => p.Source).OfType<TurretController>().ToList();
+        bool armed = turrets.Count == 4 && turrets.All(t => t.Alive && t.Activated && t.Team == InstantActionRuntime.EnemyTeam);
+        if (turrets.Count > 0 && Photograph(ctx, session, Transform3D.Identity.Translated(host.ToGlobal(new Vector3(45f, 75f, -120f))).LookingAt(turrets[0].WorldPosition, Vector3.Up), 30f) is { } top)
+        {
+            string png = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid/cargo-hull", "turret.png");
+            top.SavePng(png);
+            ctx.Note($"a dorsal turret (teams {string.Join(",", turrets.Select(t => t.Team))}): {png}");
+        }
+        if (turrets.Count > 0)
+            session.WorldRuntime!.DamageAt(turrets[0].Site!, 1000f, captain.PlayerIndex);
+        FlyLive(session, 0.3f);
+        ctx.Check(armed && !turrets[0].Alive && turrets.Skip(1).All(t => t.Alive),
+            $"{def.Node} carries {turrets.Count} turret(s), awake and alive ({armed}); one shot dead leaves {turrets.Count(t => t.Alive)} alive");
 
         // An engine shot dead: its nacelle and propeller give way to its wreck, and the hull counts one engine fewer.
         const string Engine = "reng2";

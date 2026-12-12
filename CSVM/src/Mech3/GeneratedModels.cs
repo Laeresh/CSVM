@@ -551,6 +551,7 @@ public sealed partial class GeneratedModels : Node
             Event("Else", new()),
             Event("Endif", new()),
         };
+        string site = on.Count > 0 ? on[0] : off[0];
         var death = on.Select(n => (object?)Active(n, true)).ToList();
         death.AddRange(off.Select(n => (object?)(fade > 0f ? Fade(n, fade) : Active(n, false))));
 
@@ -558,13 +559,13 @@ public sealed partial class GeneratedModels : Node
         // the sequence's start, and play across the fade.
         for (int i = 0; i < at.Count * bursts.Count; i++)
         {
-            var burst = Call(bursts[i % bursts.Count], on[0], At(at[i / bursts.Count]), i == 0 ? 0f : 0.1f);
+            var burst = Call(bursts[i % bursts.Count], site, At(at[i / bursts.Count]), i == 0 ? 0f : 0.1f);
             if (fade > 0f)
                 burst["start"] = new Dictionary<string, object?> { ["offset"] = "Sequence", ["time"] = fade * i / (at.Count * bursts.Count) };
             death.Add(burst);
         }
 
-        death.Add(Call(Prop.Smoke, on[0], mid, 0.2f));
+        death.Add(Call(Prop.Smoke, site, mid, 0.2f));
         if (fade > 0f)
             death.AddRange(off.Select(n => (object?)Active(n, false)));
         var def = new Dictionary<string, object?>

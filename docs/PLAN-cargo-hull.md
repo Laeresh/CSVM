@@ -98,7 +98,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 7. ☑ The hull flies as a zeppelin from its own record
 8. ◐ 8 engine pools and the engine kill
 9. ◐ Five gas bags, the burning envelope and the fall
-10. ☐ Light turrets
+10. ◐ Light turrets
 11. ☐ Cargo raids fly the hull, and C2 and C5 regain the engine goal
 
 ### Wave D, liveries
@@ -351,19 +351,19 @@ and the sinking hull are taken; the suite's still camera draws no effects, so th
 Open: the hull has no ground probe, so it does not come to rest as a wreck (a `shortcut:` comment in
 `ZeppelinRuntime`). The canvas fades evenly instead of burning from a front. `debris*` is not thrown.
 
-## C10 ☐ Light turrets
+## C10 ◐ Light turrets
 
-**Goal.** The hull's turrets track and fire on enemy planes, each can be destroyed, and each
-counts as a secondary on a raid.
+**Landed, the look is the user's to judge.** `CargoHull.Build` rigs each of the four turrets as a gun site of the
+shape the chapter's AA gunner binds (`aagun` > `healthy` > `turret` > `gun` > `firepoint`), at the model's
+`turret<i>_at`, `gun<i>_at` and `firepoint<i>` marks. A ventral turret's site hangs upside down, so its gunner
+elevates downward. Each site has a pool of 40 hit points whose death hides `healthy`, which silences the gunner.
+The zeppelin runtime puts the hull's team on them and the raid wakes them, as it does an original hull's guns.
 
-**Evidence (confidence: traced).** The generated models rig `turret0`/`gun0` with the empties
-`turret`, `gun` and `firepoint` (`docs/tooling.md:1015-1110`).
+**Verified.** Suite `career-cargo-raid`: four turrets under the hull, awake, alive and on the enemy team; one
+shot dead reads dead and the other three live. A dorsal turret is photographed on its seat.
 
-**Approach.** `<TODO: whether the generated models' turret rig runs on a moving parent>`.
-
-**Model recommendation.** Medium.
-
-**Verify.** `<TODO>`.
+Open: nobody has watched them track and fire, the ventral pair's upside-down aim is unwatched, a dead turret
+leaves no wreck (the cupola disappears), and whether each counts as a raid secondary is unchecked.
 
 ## C11 ☐ Cargo raids fly the hull, and C2 and C5 regain the engine goal
 

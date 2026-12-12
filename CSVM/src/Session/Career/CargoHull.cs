@@ -18,6 +18,9 @@ internal static class CargoHull
     private const float BagHp = 120f;
     private const float EngineHp = 30f;
 
+    private const float TurretHp = 40f;
+    private const int Turrets = 4;
+
     // How long a dead gas bag's canvas takes to burn off its frame.
     private const float BurnSeconds = 5f;
 
@@ -62,8 +65,14 @@ internal static class CargoHull
 
         hull.Name = Node;
         GeneratedModels.HideHullsOf(hull);
+        var sites = Enumerable.Range(0, Turrets).Select(i => Rig(hull, i)).OfType<Node3D>().ToList();
         parent.AddChild(hull);
         world.IndexNames(hull);
+        foreach (var site in sites)
+        {
+            world.Destructibles.Register(
+                GeneratedModels.PartDefinition(site.GetMeta("part").AsString(), TurretHp, new[] { Vector3.Zero }, new[] { "healthy" }, Array.Empty<string>()), site, TurretHp);
+        }
         foreach (string engine in Engines)
         {
             if (hull.FindChild(engine, recursive: false, owned: false) is not Node3D nacelle)
@@ -88,6 +97,44 @@ internal static class CargoHull
 
         Log.Info("core", $"career: cargo hull built of {hull.GetChildCount()} named part(s)");
         return hull;
+    }
+
+    // Turret i as a gun site the chapter's AA gunner binds (GeneratedModels.GunSite's shape): aagun > healthy >
+    // turret > gun > firepoint. A ventral turret's site hangs upside down, so its gunner elevates downward.
+    private static Node3D? Rig(Node3D hull, int i)
+    {
+        Node3D? Part(string name) => hull.FindChild(name, recursive: false, owned: false) as Node3D;
+        if (Part($"turret{i}") is not { } cupola || Part($"gun{i}") is not { } guns
+            || Part($"turret{i}_at") is not { } yaw || Part($"gun{i}_at") is not { } pitch || Part($"firepoint{i}") is not { } muzzle)
+            return null;
+
+        var roll = yaw.Position.Y < 0f ? new Basis(Vector3.Back, Mathf.Pi) : Basis.Identity;
+        Node3D Under(Node3D parent, string name, Vector3 at)
+        {
+            var node = new Node3D { Name = name, Position = roll.Inverse() * at };
+            node.SetMeta(AnimRuntime.NameMeta, name);
+            parent.AddChild(node);
+            return node;
+        }
+
+        // The meshes are drawn in the hull's frame, so each is set back by its moving node's rest pose.
+        void Draw(Node3D mesh, Node3D under, Vector3 pivot)
+        {
+            hull.RemoveChild(mesh);
+            under.AddChild(mesh);
+            mesh.Transform = new Transform3D(roll, pivot).AffineInverse();
+        }
+
+        var site = new Node3D { Name = "aagun", Transform = new Transform3D(roll, yaw.Position) };
+        site.SetMeta("part", $"turret{i}");
+        site.SetMeta(AnimRuntime.NameMeta, "aagun");
+        hull.AddChild(site, forceReadableName: true);
+        var turret = Under(Under(site, "healthy", Vector3.Zero), "turret", Vector3.Zero);
+        var gun = Under(turret, "gun", pitch.Position - yaw.Position);
+        Under(gun, "firepoint", muzzle.Position - pitch.Position);
+        Draw(cupola, turret, yaw.Position);
+        Draw(guns, gun, pitch.Position);
+        return site;
     }
 
     // A running engine shows a blur disc on its hub in place of its blades, as a plane's propeller does. The disc
