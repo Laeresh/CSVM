@@ -84,7 +84,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, Baseline
 
-1. ☐ A1 World hashes of all four biomes, with everything a placer lays
+1. ☑ A1 World hashes of all four biomes, with everything a placer lays
 
 ### Wave B, Catalogue and kits
 
@@ -122,9 +122,21 @@ baseline from main before the next item's check.
 
 # Wave A, Baseline
 
-## A1 ☐ World hashes of all four biomes, with everything a placer lays
+## A1 ☑ World hashes of all four biomes, with everything a placer lays
 
 **Goal.** One command hashes every shipped biome's worlds and compares them with a saved baseline.
+
+**Landed.** `pwsh -File .scratch\shared-features\hash\HashWorlds.ps1` in the plan's worktree hashes the desert (landlocked and coastal), the islands, the Plains and Appalachia on seeds 1 to 40 and compares them with `baseline.txt` beside it, made from `dc1a1bf32`. It prints each line that differs and exits 1 on a difference, 2 when the run failed. `-Tree <checkout>` hashes another checkout, `-Fast` takes seeds 1 to 6, `-Worlds plains,appalachia` takes some worlds, and `-Save` writes a new baseline. The full set takes 5 to 6 minutes, over half of it Appalachia; `-Fast` takes about 90 seconds. Copies of the script, its test, the rename map and the baseline are in `Z:\CSVM\.scratchKeep\shared-features-hash\`. The test is copied into `CSVM.Tests/` for each run and removed after it.
+
+Each world has one line a part. The parts are the mesh, the placed models as the world draws them, materials, heights, grounds, landforms, pads, objects, rivers, the rail with its viaducts and tunnels, survey fields and tracks, yards, settlements, coal towns with footprints and heaps, camps with plots, keeps and strips, farms with fields, hedges and yards, roads, sites, stones, plants, tree belts, fences, the forest's cuts, mask and every tree, the track and water meshes, and the grounds the map lays. The solved parts are hashed again under a strike's pins. Lines that belong to no seed cover every picture, every model file's geometry and its materials, each model's spec and effects, each kit's layout, the supply dumps, the tree belts' species and every profile value. A new profile value is listed but is not a difference.
+
+`renames.txt` beside the script maps old names to new ones (`texture|model|effect|folder <old> <new>`), and every name is hashed as its old one. Each rename in a later item adds its line there. When an item changes an API the test reads, adapt the read in `WorldHashScratchTests.cs.txt` and leave what it writes, so the baseline stands.
+
+**⚠ What it cannot see.** These need the engine: a derelict's built wreck with its `_derelict` paint, which is looked up by file name; the drawn forest cells and the forest floor's picture name, fixed in `GeneratedForest.cs`; the map's tile pictures, object marks and river lines; shaders, colliders, the border copies of the map edge and the models' animation definitions; and picture names fixed in the code that creates the track, water and fence materials. B2 and E9 change some of these, so their shots have to show them.
+
+**Verified.** The orchestrator ran the command again on seeds 1 to 6 (5942 lines): no line differs. No code changed, so no battery ran.
+
+**Original approach (kept for reference).**
 
 **Evidence (confidence: traced).** The test the Appalachia plan used is kept at `Z:\CSVM\.scratchKeep\appalachia-brief\g20\hashes\G20OtherBiomeHashTests.cs.txt`. It covers the desert (landlocked and coastal), the islands and the Plains on seeds 1 to 40: mesh, grid with its placed objects, stones, sites, a strike's pinned world and plants. It leaves out Appalachia, the farms' plots and lanes, camps, coal towns, tree belts, fences and the forest cover.
 
@@ -152,7 +164,7 @@ baseline from main before the next item's check.
 
 **Verify.** A1's hashes match through the rename map. `--debug-models=` shots of every model before and after are identical.
 
-**⚠ Traps.** Material names sit inside the `.glb.bin` files, so a texture rename must rewrite them; rebuilding in Blender may change bytes that should not move. `ap_` is also a prefix in the original game's data (`ap_ground_effect`, `ap_radiotwr`), so never rename by search and replace. `Landmark` specs carry the flag too.
+**⚠ Traps.** Material names sit inside the `.glb.bin` files, so a texture rename must rewrite them; rebuilding in Blender may change bytes that should not move. `ap_` is also a prefix in the original game's data (`ap_ground_effect`, `ap_radiotwr`), so never rename by search and replace. `Landmark` specs carry the flag too. A derelict's wreck finds its `_derelict` paint by asking for the file in `GeneratedModels.Folder`, and a wrong folder or name falls back to the plain paint without an error. A1's hashes do not see that, so the shots must include the four derelicts' wrecks. A farm's yard edge picture is named in code as the profile's `yard_texture` plus `_edge` (`GeneratedWorld.cs:331`, `:1031`), and a ground's normal map and levels are its name plus `_normal`, `_1` and `_2` (`:222-224`), so a ground picture's whole family is renamed together.
 
 ## B3 ☐ Kits: models with their layout, named by the profile
 
