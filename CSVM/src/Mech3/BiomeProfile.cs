@@ -229,6 +229,7 @@ public sealed record BiomeProfile
         CheckKits(p, "settlements.barn_kits", p.Settlements.BarnsMax > 0, p.Settlements.BarnKits, GeneratedKits.Barns.Keys);
         CheckKits(p, "coal_towns.kits", p.CoalTowns.TownsMax > 0, p.CoalTowns.Kits, GeneratedKits.CoalTowns.Keys);
         CheckKits(p, "farms.kits", p.Farms.FarmsMax > 0, p.Farms.Kits, GeneratedKits.Farmsteads.Keys);
+        CheckFarmLines(p);
         CheckKits(p, "camps.camp_kits", p.Camps.CampsMax > 0, p.Camps.CampKits, GeneratedKits.LumberCamps.Keys);
         CheckKits(p, "camps.hideout_kits", p.Camps.HideoutsMax > 0, p.Camps.HideoutKits, GeneratedKits.Hideouts.Keys);
         if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Corn, g.Hay, g.Yard }
@@ -336,6 +337,26 @@ public sealed record BiomeProfile
         if (kits.Values.Any(s => s <= 0.0) || (lays && kits.Count == 0))
         {
             throw new JsonException($"the {p.Biome} profile's {group} gives each kit a share above 0, and names one where its count lays any");
+        }
+    }
+
+    // Refuses a kind of line GeneratedFarms does not know, one no world of the profile holds, and farms with no line to follow.
+    private static void CheckFarmLines(BiomeProfile p)
+    {
+        foreach (string kind in p.Farms.Lines)
+        {
+            if (!GeneratedFarms.Lines.TryGetValue(kind, out var line))
+            {
+                throw new JsonException($"the {p.Biome} profile's farms.lines names '{kind}', which is no kind of line: {string.Join(", ", GeneratedFarms.Lines.Keys)}");
+            }
+            if (!line.Held(p))
+            {
+                throw new JsonException($"the {p.Biome} profile's farms.lines names {kind}, and its worlds hold none without {line.Needs}");
+            }
+        }
+        if (p.Farms.Lines.Distinct().Count() != p.Farms.Lines.Count || (p.Farms.FarmsMax > 0 && p.Farms.Lines.Count == 0))
+        {
+            throw new JsonException($"the {p.Biome} profile's farms.lines names each kind of line once, and at least one where farms_max lays any");
         }
     }
 
@@ -1182,13 +1203,16 @@ public sealed record BiomeProfile
         public required float ForestClear { get; init; }
     }
 
-    /// <summary>Farm blocks along the valley floors (<see cref="GeneratedFarms"/>), a farmstead about every
+    /// <summary>Farm blocks along a world's lines (<see cref="GeneratedFarms"/>), a farmstead about every
     /// <see cref="FarmsteadSpacing"/> metres, at most <see cref="FarmsMax"/>. A field's kind comes by the <see cref="FieldTune"/>
     /// shares, <see cref="PastureShare"/> of them pasture. Each key is listed in docs/architecture/Mech3.md. A <see cref="FarmsMax"/> of 0 lays none.</summary>
     public sealed record FarmTune
     {
         /// <summary>The <see cref="GeneratedKits.Farmsteads"/> a farmstead is built from, with a share each.</summary>
         public required IReadOnlyDictionary<string, double> Kits { get; init; }
+
+        /// <summary>The kinds of line the farms follow, in order (<see cref="GeneratedFarms.Lines"/>).</summary>
+        public required IReadOnlyList<string> Lines { get; init; }
 
         /// <summary>Whether <see cref="GeneratedFences"/> stands a fence at each farmstead.</summary>
         public required bool Fences { get; init; }

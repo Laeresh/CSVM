@@ -123,7 +123,7 @@ public class GeneratedFarmsTests
     {
         var t = g.Profile.Farms;
         var lines = g.Lines!;
-        var forest = ForestCover.Of(g)!;
+        var forest = ForestCover.Of(g);
         Assert.NotEmpty(g.Farms);
         // The camps' ground joins the farms', but GeneratedCampsTests holds it: a camp's track may ford a stream.
         var camp = g.Camps.SelectMany(c => c.Plots).ToHashSet(ReferenceEqualityComparer.Instance);
@@ -159,7 +159,7 @@ public class GeneratedFarmsTests
                 Assert.False(g.Face?.RockAt(p.X, p.Y) ?? g.RockAt(p.X, p.Y), $"{where} lies on rock");
                 Assert.False(g.PadAt(p.X, p.Y), $"{where} lies on a pad");
                 Assert.False(g.CoalTowns.Any(town => town.Distance(p) < 1f), $"{where} lies in a coal town");
-                if (plot.Crop != GeneratedFarms.Crop.Hedge)
+                if (forest != null && plot.Crop != GeneratedFarms.Crop.Hedge)
                     Assert.Equal(0f, forest.DensityAt(p.X, p.Y));
                 if (!plot.Field)
                     continue;

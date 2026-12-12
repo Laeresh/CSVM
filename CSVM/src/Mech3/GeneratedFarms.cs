@@ -6,11 +6,11 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// Valley farms on a ridge-and-valley world (PLAN-appalachia-biome F15), laid on their own seeded stream after the coal
-/// towns. Each valley floor line is farmed in a chain of blocks, each side, whose end sides lie on the floor's normals.
-/// A block is cut into strips of varied width across the valley, filled with fields of the profile's field grounds or
-/// pasture and hedged. A lane runs along the floor, and a farmstead stands up a lane from it. Plots are
-/// convex outlines the ground mesh cuts along (<see cref="GeneratedWorld"/>); module entry docs/architecture/Mech3.md.
+/// Farms along the lines the profile names (<see cref="Lines"/>), laid on their own seeded stream after the coal
+/// towns. Each line is farmed in a chain of blocks, each side, whose end sides lie on the line's normals. The rules call
+/// the line a valley's floor, whatever its kind. A block is cut into strips of varied width across it, filled with fields
+/// of the profile's field grounds or pasture and hedged. A lane runs along it, and a farmstead stands up a lane from it.
+/// Plots are convex outlines the ground mesh cuts along (<see cref="GeneratedWorld"/>); module entry docs/architecture/Mech3.md.
 /// </summary>
 public static class GeneratedFarms
 {
@@ -20,7 +20,7 @@ public static class GeneratedFarms
     // Metres between a lane's samples, under a creek's width.
     private const float LaneStep = 4f;
 
-    // Metres between the valley floor line's points (ParallelRidges.ValleyLine).
+    // Metres between a followed line's points, as a valley's floor has them (ParallelRidges.ValleyLine).
     private const float FloorStep = 64f;
 
     // Metres a field keeps past a base pad's apron (1.15 times its radius).
@@ -57,10 +57,25 @@ public static class GeneratedFarms
         Dirt,
     }
 
+    /// <summary>The lines farms may follow, by the name <c>farms.lines</c> gives a kind. Each has what a profile needs for
+    /// its worlds to hold one, as a test and in words, and the lines of a world. A line's points lie <see cref="FloorStep"/>
+    /// apart, each at the height of the low ground there, over which a field's height is measured.</summary>
+    internal static IReadOnlyDictionary<string, (Func<BiomeProfile, bool> Held, string Needs, Func<GeneratedWorld.Grid, IEnumerable<IReadOnlyList<Vector3>>> Of)> Lines { get; } =
+        new Dictionary<string, (Func<BiomeProfile, bool>, string, Func<GeneratedWorld.Grid, IEnumerable<IReadOnlyList<Vector3>>>)>(StringComparer.Ordinal)
+        {
+            ["valley_floors"] = (p => p.ParallelRidges.SeedShare > 0, "parallel ridges", g => g.ValleyLines.Select(v => v.Floor)),
+            ["rivers"] = (p => p.ParallelRidges.SeedShare > 0 && p.Lines.SeedShare > 0 && p.Lines.RailRoute != BiomeProfile.LineTune.OpenRoute,
+                "parallel ridges and lines on the river route", g => g.Lines?.River is { } river
+                    ? new[] { Walk(river, 0f, river.Points[^1].Along, p => p.Water) } : Array.Empty<IReadOnlyList<Vector3>>()),
+            ["rails"] = (p => p.Lines.SeedShare > 0 && p.Lines.RailShare > 0 && (p.ParallelRidges.SeedShare > 0 || p.Lines.RailRoute == BiomeProfile.LineTune.OpenRoute),
+                "a rail share, on the open route or beside a river", RailLines),
+            ["section_lines"] = (p => p.Fields.SeedShare > 0, "a survey grid", SectionLines),
+        };
+
     /// <summary>Whether <paramref name="model"/> is one a valley farmstead's kit holds.</summary>
     internal static bool Lays(string model) => Laid.Contains(GeneratedModels.BaseOf(model));
 
-    /// <summary>Lays the farm blocks along <paramref name="g"/>'s valley floors and appends their farmsteads to
+    /// <summary>Lays the farm blocks along <paramref name="g"/>'s lines of the profile's kinds and appends their farmsteads to
     /// <paramref name="objects"/>, off the ground taken before them (<see cref="TakenGround"/>). Draws on its own seeded
     /// stream, so nothing else the grid lays moves.</summary>
     internal static List<Farm> Lay(GeneratedWorld.Grid g, List<GeneratedWorld.PlacedObject> objects)
@@ -74,14 +89,13 @@ public static class GeneratedFarms
             taken.AddCrossable(path);
         var blocks = new List<Farm>();
         int farmsteads = 0;
-        foreach (var valley in g.ValleyLines)
+        foreach (var floor in t.Lines.SelectMany(kind => Lines[kind].Of(g)))
         {
             foreach (float side in new[] { 1f, -1f })
             {
-                // The first farmstead of a chain comes early, so a short valley still holds one.
+                // The first farmstead of a chain comes early, so a short line still holds one.
                 float since = t.FarmsteadSpacing * (float)rng.NextDouble();
                 (Vector2 At, Vector2 Heading, float Along)? lane = null;
-                var floor = valley.Floor;
                 for (int i = 1; i + 3 < floor.Count;)
                 {
                     int j = Math.Min(i + Math.Max(2, (int)MathF.Round(Mathf.Lerp(t.BlockMin, t.BlockMax, (float)rng.NextDouble()) / FloorStep)), floor.Count - 2);
@@ -237,7 +251,53 @@ public static class GeneratedFarms
         return new[] { 0.25f, 0.5f, 0.75f }.Count(f => !all.Holds(a + (d * f) + outward, 0f)) >= 2;
     }).ToArray();
 
-    // One block on floor points i to j of a valley, on the given side; null where no field fits.
+    // Points every FloorStep along a line from one distance to another, each at the height `height` gives.
+    private static IReadOnlyList<Vector3> Walk(GeneratedLines.Line line, float from, float to, Func<GeneratedLines.LinePoint, float> height)
+    {
+        var points = new List<Vector3>();
+        for (float along = from; along <= to; along += FloorStep)
+        {
+            var p = GeneratedLines.At(line, along);
+            points.Add(new Vector3(p.At.X, height(p), p.At.Y));
+        }
+        return points;
+    }
+
+    // The rail between its viaducts, tunnels and bridges, which nothing is farmed along. Its floor is the lower of the ground
+    // past its earthwork on either side, as the formation lies in a cut or on a fill.
+    private static IEnumerable<IReadOnlyList<Vector3>> RailLines(GeneratedWorld.Grid g)
+    {
+        if (g.Lines?.Rail is not { } rail)
+            yield break;
+        float Ground(GeneratedLines.LinePoint p)
+        {
+            var off = p.Direction.Orthogonal() * rail.Reach;
+            return Math.Min(g.HeightAt(p.At.X + off.X, p.At.Y + off.Y), g.HeightAt(p.At.X - off.X, p.At.Y - off.Y));
+        }
+        float from = 0f, end = rail.Line.Points[^1].Along;
+        foreach (var (start, stop) in rail.Viaducts.Concat(rail.Tunnels).Select(s => (s.From, s.To)).Concat(rail.Bridges.Select(b => (b.From, b.To))).Append((end, end)).OrderBy(s => s.Item1))
+        {
+            yield return Walk(rail.Line, from, start, Ground);
+            from = Math.Max(from, stop);
+        }
+    }
+
+    // The survey grid's section lines inside the map's border, on the ground at each quad's corner.
+    private static IEnumerable<IReadOnlyList<Vector3>> SectionLines(GeneratedWorld.Grid g)
+    {
+        int border = (int)MathF.Round(g.BorderMetres / GeneratedWorld.MeshMetres);
+        Vector3 Corner(int i, int j)
+        {
+            float x = g.Centre.X - g.HalfExtent + (i * GeneratedWorld.MeshMetres), z = g.Centre.Y - g.HalfExtent + (j * GeneratedWorld.MeshMetres);
+            return new Vector3(x, g.HeightAt(x, z), z);
+        }
+        IEnumerable<IReadOnlyList<Vector3>> Across(IEnumerable<(int Edge, int Level)> lines, Func<int, int, Vector3> at) =>
+            lines.Where(l => l.Level == 2 && l.Edge > border && l.Edge < g.Quads - border)
+                .Select(l => Enumerable.Range(border, g.Quads - (2 * border) + 1).Select(q => at(l.Edge, q)).ToList());
+        return Across(g.SurveyX, Corner).Concat(Across(g.SurveyZ, (edge, q) => Corner(q, edge)));
+    }
+
+    // One block on floor points i to j of a line, on the given side; null where no field fits.
     private static Farm? LayBlock(GeneratedWorld.Grid g, IReadOnlyList<Vector3> floor, int i, int j, float side, Random rng, PlotIndex taken,
         bool farmstead, ref (Vector2 At, Vector2 Heading, float Along)? laneEnd)
     {
@@ -361,7 +421,7 @@ public static class GeneratedFarms
         {
             bool corners = field.Corners.All(c => Arable(g, c + ((field.Middle - c).Normalized() * 0.5f), Spine((c - frame.Origin).Dot(frame.Along)), taken, slopes: true));
             if (corners && !taken.Overlaps(field) && !g.Taken.Survey.Overlaps(field) && !kept.Any(k => Overlap(k, field))
-                && !AnyInside(field, q => g.WaterAt(q.X, q.Y) || (g.Face?.RockAt(q.X, q.Y) ?? g.RockAt(q.X, q.Y)) || Slope(g, q) > t.MaxSlope + SlopeGrace))
+                && !AnyInside(field, q => g.WaterAt(q.X, q.Y) || Rock(g, q) || Slope(g, q) > t.MaxSlope + SlopeGrace))
                 kept.Add(field);
         }
         plots = kept;
@@ -567,6 +627,8 @@ public static class GeneratedFarms
         return MathF.Sqrt((dx * dx) + (dz * dz)) / 16f;
     }
 
+    private static bool Rock(GeneratedWorld.Grid g, Vector2 p) => g.Face?.RockAt(p.X, p.Y) ?? g.RockAt(p.X, p.Y);
+
     // Whether any point every 8 m inside a plot is one `bad` marks.
     private static bool AnyInside(Plot plot, Func<Vector2, bool> bad)
     {
@@ -701,13 +763,14 @@ public static class GeneratedFarms
             net.Link(node, net.Add(frame.World(side(up.Side, up.Top), up.Top)));
         }
         var roads = GeneratedRoads.Plan(net, rt);
-        // A floor lane's end no eased start meets rounds off on open ground. Where an earlier block's ground lies past it,
-        // it lies along the block's end side instead, as a square end would reach into that ground.
+        // A floor lane's end no eased start meets rounds off on open ground. Where an earlier block, rock,
+        // water or the survey lies past it, it lies along the block's end side instead.
         bool Free(GeneratedRoads.Road r, bool start)
         {
             var (p, d) = start ? (r.Line[0], (r.Line[0] - r.Line[1]).Normalized()) : (r.Line[^1], (r.Line[^1] - r.Line[^2]).Normalized());
             var n = new Vector2(-d.Y, d.X);
-            return new[] { d, (d + n).Normalized(), (d - n).Normalized() }.All(o => !taken.Holds(p + (o * w), 0f));
+            return new[] { d, (d + n).Normalized(), (d - n).Normalized() }.Select(o => p + (o * w))
+                .All(q => !taken.Holds(q, 0f) && !g.Taken.Survey.Holds(q, 0f) && !g.WaterAt(q.X, q.Y) && !Rock(g, q));
         }
         bool round0 = !linked && Free(roads[0], true), round1 = Free(roads[0], false);
         roads[0] = roads[0].Rounded(round0, round1);
@@ -798,7 +861,7 @@ public static class GeneratedFarms
                 return false;
         }
         if (g.PadAt(p.X, p.Y) || g.Pads.Any(pad => new Vector2(pad.Position.X - p.X, pad.Position.Z - p.Y).Length() < (1.15f * pad.Radius) + PadKeepMetres)
-            || g.Pinned.Any(b => b.Grow(60f).HasPoint(p)) || (g.Face?.RockAt(p.X, p.Y) ?? g.RockAt(p.X, p.Y)))
+            || g.Pinned.Any(b => b.Grow(60f).HasPoint(p)) || Rock(g, p))
             return false;
         int qx = (int)MathF.Floor((p.X - g.Centre.X + g.HalfExtent) / GeneratedWorld.MeshMetres), qz = (int)MathF.Floor((p.Y - g.Centre.Y + g.HalfExtent) / GeneratedWorld.MeshMetres);
         if (g.YardAt(qx, qz) || g.Taken.Near(p, t.TownKeep) || g.Taken.Survey.Holds(p, 0f))

@@ -200,8 +200,8 @@ public sealed class GeneratedRail
 
     /// <summary>The built portals' faces: each one's middle, the unit way into the bore, the formation's height and the hill's reach.</summary>
     public IReadOnlyList<(Vector2 At, Vector2 In, float Y, float Hill)> Faces => _faces;
-    // Metres from the middle the earthwork reaches: a cut reaches farther than a fill (CutCore).
-    private float Reach => HalfWidth + Math.Max(_t.RailCore, CutCore) + _t.RailEase;
+    /// <summary>Metres from the middle the earthwork reaches: a cut reaches farther than a fill.</summary>
+    internal float Reach => HalfWidth + Math.Max(_t.RailCore, CutCore) + _t.RailEase;
 
     // The least radius a siding's reach counts as straight on: past the route's own curves, so a siding lies on a tangent.
     private float Tangent => Math.Max(1500f, 2f * _t.RailCurve);

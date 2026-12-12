@@ -2910,7 +2910,7 @@ public static class GeneratedWorld
                 LayFields();
                 Settlements = GeneratedSettlements.Lay(this, objects);
                 Taken.Places.AddRange(Settlements.Cast<TakenGround.IPlace>());
-                if (ValleyLines.Count > 0)
+                if (ValleyLines.Count > 0 || _profile.Farms.FarmsMax > 0)
                 {
                     EnterSurvey();
                 }
@@ -2946,7 +2946,7 @@ public static class GeneratedWorld
                 Taken.Crossed.AddRange(camps.SelectMany(c => c.Plots.Where(p => p.Crop == GeneratedFarms.Crop.Lane)));
             }
             // The farms after the towns, the rail and the camps, whose ground they keep off; their plots cut the quads they reach.
-            if (_profile.Farms.FarmsMax > 0 && ValleyLines.Count > 0)
+            if (_profile.Farms.FarmsMax > 0)
             {
                 Farms = GeneratedFarms.Lay(this, objects);
                 _plots = GeneratedFarms.Index(this, Farms);
