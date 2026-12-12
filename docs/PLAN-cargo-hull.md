@@ -84,9 +84,9 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, Blender blockout
 
 1. ☑ Measure `cargozep2`: bounds, engine and hook positions
-2. ◐ Live blockout of the hull at true size
-3. ◐ Blockout of the fittings: three cranes and the deck
-4. ◐ Four paint layouts in flat faction colours, and the user's picks
+2. ☑ Live blockout of the hull at true size
+3. ☑ Blockout of the fittings: three cranes and the deck
+4. ☑ Four paint layouts in flat faction colours, and the user's picks
 
 ### Wave B, generator and bake
 
@@ -158,7 +158,23 @@ model's node positions>`. Record the figures in this item's landing commit.
 **Verify.** The printed bounds agree with the hull's size against a known plane in a `--freecam`
 capture of C2.
 
-## A2 ◐ Live blockout of the hull at true size
+## A2 ☑ Live blockout of the hull at true size
+
+**Landed.** The user accepted the blockout's proportions. Axes below are the game's (x beam, y up, z length, bow at -z).
+
+| Part | As blocked out |
+|---|---|
+| Envelope | one round hull, 32 sides, 666 long (z -333 to 333), half-beam 52, half-height 49; five sections split at z -194, -64, 64, 194; elliptic bow over the first 18 % of the length, full section to 55 %, then a taper to 7 % at the stern |
+| Fins | four, cruciform, z 205 to 318, 60 tall at the highest point |
+| Keel gallery | 26 wide, 14 tall, z -210 to 150 at y -55, with tapered ends, cargo doors every 40 and a window strip; struts every 37 that end on the envelope |
+| Cargo hold | 48 x 22 x 64 at (0, -72, 80.8), under the gallery |
+| Control car | 14 x 9 x 44 at (0, -44, -262) |
+| Engines | four a side at z -150, -50, 60, 165, on outriggers 14 outside the envelope at y -26; nacelle 18 long, propeller 15 across |
+| Turrets | dorsal at z -150 and 150 on the envelope's back, ventral under the gallery at z -205 and 150 |
+
+The user's changes to the first pass: the gallery was shortened and its struts made to reach the envelope, since they hung in the air aft.
+
+**Original approach (kept for reference).**
 
 **Goal.** The user can orbit a true-size blockout in their open Blender: a five-section ribbed
 envelope, fins, a keel freight gallery with cargo doors, a control car, 8 outrigger nacelles (four
@@ -179,7 +195,18 @@ hook, per the repo's rule that a look is the user's call.
 **⚠ Traps.** The blockout is throwaway. The `.blend` is not a source file and does not enter the
 repo.
 
-## A3 ◐ Blockout of the fittings: three cranes and the deck
+## A3 ☑ Blockout of the fittings: three cranes and the deck
+
+**Landed.** The user accepted all four fittings.
+
+| Fitting | As blocked out | `hookpoint` |
+|---|---|---|
+| Side crane | starboard lattice jib from a mast on the gallery at z 46.3, stayed to the envelope | (85.1, -73.0, 46.3), `cargozep2`'s own |
+| Hold trapeze | a short trapeze 9 under the cargo hold's floor, below an open bay 18 x 16 with a winch, so a hooked plane is drawn up into the hold (the user's change: the first pass hung a long trapeze aft of the hold) | (0, -96.5, 80.8) |
+| Stern boom | a lattice boom from the tail cone to z 376, with a railed gangway along it, a platform at its end and a ladder down to the hook (the gangway and ladder are the user's addition) | (0, -28.2, 375) |
+| Deck | 30 x 200 on the envelope's back at y 52, z -90 to 110, with a round-down aft, an island to starboard, four arrestor wires, side nets, a lift and a deck crane | none; `deckpoint` at (0, 52.6, 80) for #616 |
+
+**Original approach (kept for reference).**
 
 **Goal.** The side crane, the ventral trapeze, the stern boom and the dorsal landing deck each sit
 on the blockout as a separate collection that can be shown or hidden, with an empty at each hook
@@ -200,7 +227,20 @@ picks or rejects each fitting.
 **⚠ Traps.** The 85 m offset belongs to the side crane. The trapeze and the boom need their own
 approach geometry, which E14 implements; record the offsets chosen here.
 
-## A4 ◐ Four paint layouts in flat faction colours, and the user's picks
+## A4 ☑ Four paint layouts in flat faction colours, and the user's picks
+
+**Landed.** The user accepted all four layouts as drawn, shown on the Republic of Texas, Hughes Aviation, Sacred Trust and Black Hat.
+
+| Layout | Colour 1 | Colour 2 | Colour 3 |
+|---|---|---|---|
+| Nation, flag bands | the hull | two ring bands, z -100 to -34 and 34 to 100 | the ring between them, the bow cap forward of z -290, the fins |
+| Corporation, stripe and panel | the hull | a waist stripe within 10 degrees of the equator from z -300 to 260, the belly below -55 degrees, the fins | a panel on each upper flank, z -75 to 75 between 12 and 58 degrees, which carries the logo |
+| Security and militia, bow and fins | the bow forward of z -238, the tail aft of z 296, the fins | a ring behind the bow and one ahead of the tail | a thin ring behind the bow ring; the rest of the hull is bare canvas |
+| Pirate, dazzle | sawtooth bands about 75 long that cycle through the three colours, with one block in five swapped | as colour 1 | as colour 1, and the fins |
+
+The logo is a disc of radius 17 laid on the envelope's curve on each flank amidships at 30 degrees above the equator, and a disc of radius 10 on each face of the upper fin. The user's correction: the first pass floated the discs off the hull and above the fin.
+
+**Original approach (kept for reference).**
 
 **Goal.** The blockout shows each of the four layouts (decision 5) in at least two factions'
 colours with the logo quads placed, and the user has said which shapes, fittings and layouts go
