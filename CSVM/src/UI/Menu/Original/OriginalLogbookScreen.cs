@@ -1001,6 +1001,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             _career.Close();
         }
 
+        // ⚠ A debrief left standing keeps FollowsHost true, and the shell then reopens the games list every frame.
+        _sortie.DropGuest();
         _career.Relay = null;
     }
 
