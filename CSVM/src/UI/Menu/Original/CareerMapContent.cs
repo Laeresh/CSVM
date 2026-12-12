@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Session.Career;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerWords;
 
 namespace CSVM.UI.Menu.Original;
@@ -39,7 +40,7 @@ internal static class CareerMapContent
         var lines = new List<string> { port.Name, MarksLine };
         if (quote.Days > 0)
         {
-            lines.Add(Days(quote.Days) + ", fuel " + Money(quote.Fuel));
+            lines.Add(Lines.Format("career_chart.fuel", Days(quote.Days), Money(quote.Fuel)));
         }
 
         // The map's mark of the Legends act: a port in the running or warned act's region names it (C22).
@@ -61,16 +62,16 @@ internal static class CareerMapContent
     {
         ArgumentNullException.ThrowIfNull(state);
         bool held = state.Voyage.Held != null;
-        var lines = new List<string> { (held ? "Under way to " : "Moored at ") + state.Voyage.Moored.Name };
+        var lines = new List<string> { held ? Lines.Format("career_chart.under_way_to", state.Voyage.Moored.Name) : Lines.Format("career.moored_at", state.Voyage.Moored.Name) };
         if (trip is { } made && !held)
         {
-            lines.Add(Days(made.Days) + " passed on the way");
-            lines.Add("Fuel paid " + Money(made.Fuel));
+            lines.Add(Lines.Format("career_chart.passed_on_the_way", Days(made.Days)));
+            lines.Add(Lines.Format("career_chart.fuel_paid", Money(made.Fuel)));
         }
 
         if (state.Jobs.PendingDefence != null)
         {
-            lines.Add("Raiders are closing in!");
+            lines.Add(Lines.Text("career.raiders_are_closing_in"));
         }
 
         return lines;

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerWords;
 
 namespace CSVM.UI.Menu.Original;
@@ -53,18 +54,18 @@ internal static class CareerPortContent
     public static string PortLine(CareerState state)
     {
         var moored = state.Voyage.Moored;
-        return string.Format(CultureInfo.InvariantCulture, "{0}, {1}: {2}", moored.Name, Words(moored.Region), moored.Shipyard ? "a shipyard" : "no shipyard");
+        return moored.Shipyard ? Lines.Format("career_market.a_shipyard", moored.Name, Words(moored.Region))
+            : Lines.Format("career_market.no_shipyard", moored.Name, Words(moored.Region));
     }
 
     /// <summary>The broker's line under the port's while one is in port, else null.</summary>
     public static string? BrokerLine(CareerState state) => state.Market.BrokerInPort
-        ? string.Format(CultureInfo.InvariantCulture, "Broker in port: parts sell at {0:P0}.", state.Tunes.BrokerSellRate)
+        ? Lines.Format("career_market.broker_in_port_parts", state.Tunes.BrokerSellRate)
         : null;
 
     /// <summary>The sale page's line under its heading: what the port pays, and the broker's rate while one is in port.</summary>
     public static string SalePays(CareerState state) =>
-        string.Format(CultureInfo.InvariantCulture, "Port pays {0:P0}", state.Tunes.SellRate)
-        + (BrokerLine(state) is { } broker ? " " + broker : string.Empty);
+        Lines.Format("career_market.port_pays", state.Tunes.SellRate, BrokerLine(state) is { } broker ? " " + broker : string.Empty);
 
     /// <summary>The logbook Aircraft tab's table, BUY's or <paramref name="sell"/>'s. BUY is the shelf's new airframes, then its used
     /// offers, each the plane it sells as. SELL is the found planes marked PRIZE, then the gang's planes. Each line keeps its
@@ -87,7 +88,7 @@ internal static class CareerPortContent
             for (int i = 0; i < state.Voyage.Shelf.Used.Count; i++)
             {
                 var (plane, price) = Used(career, state, i);
-                lines.Add(new(Key(lines.Count), null, Cells(1, career.AirframeLabel(plane.Build.Airframe) + ", used", price), trade[lines.Count].Why, plane, Used: true));
+                lines.Add(new(Key(lines.Count), null, Cells(1, Lines.Format("career_market.plane_used", career.AirframeLabel(plane.Build.Airframe)), price), trade[lines.Count].Why, plane, Used: true));
             }
 
             return lines;
@@ -97,7 +98,7 @@ internal static class CareerPortContent
         var found = state.Spoils.FoundPlanes;
         for (int i = 0; i < found.Count; i++)
         {
-            lines.Add(new(Key(2 * i), Key((2 * i) + 1), "PRIZE" + Cells(null, found[i].Build.Name, state.Spoils.FoundPlaneSalePrice(i)), trade[2 * i].Why, found[i]));
+            lines.Add(new(Key(2 * i), Key((2 * i) + 1), string.Concat(Lines.Text("career_market.prize"), Cells(null, found[i].Build.Name, state.Spoils.FoundPlaneSalePrice(i))), trade[2 * i].Why, found[i]));
         }
 
         int planes = CareerPrizesContent.Lines(career, state, null, _ => { }).Count;
@@ -125,7 +126,7 @@ internal static class CareerPortContent
             foreach (var (airframe, n) in state.Voyage.Shelf.Airframes)
             {
                 int price = state.Market.PlaneBuyPrice(airframe, career.StockFit(airframe));
-                lines.Add((Cells(n, career.AirframeLabel(airframe) + " airframe", price), state.HangarFull ? DeckFull : Short(state, price),
+                lines.Add((Cells(n, Lines.Format("career.airframe", career.AirframeLabel(airframe)), price), state.HangarFull ? DeckFull : Short(state, price),
                     () => career.BuyAirframe(airframe)));
             }
 
@@ -133,7 +134,7 @@ internal static class CareerPortContent
             {
                 int index = i;
                 var (plane, price) = Used(career, state, i);
-                lines.Add((Cells(1, career.AirframeLabel(plane.Build.Airframe) + " airframe, used", price), state.HangarFull ? DeckFull : Short(state, price),
+                lines.Add((Cells(1, Lines.Format("career_market.airframe_used", career.AirframeLabel(plane.Build.Airframe)), price), state.HangarFull ? DeckFull : Short(state, price),
                     () => career.BuyUsedPlane(index)));
             }
 

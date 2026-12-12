@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
 namespace CSVM.UI.Menu.Original;
@@ -137,8 +138,8 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
 
         _yard = CareerZeppelinContent.Rows(Career, state);
         float left = TextX(right: false), right = TextX(right: true);
-        ComposeHeading(layers, "THE ZEPPELIN", right: false);
-        Cells(layers, "Level\tSystem\tDays\tPrice", left, BodyTop, Faded, bold: true);
+        ComposeHeading(layers, Lines.Text("career_zeppelin.the_zeppelin"), right: false);
+        Cells(layers, string.Join('\t', Lines.Text("career_zeppelin.level"), Lines.Text("career_zeppelin.system"), Lines.Text("career_zeppelin.days"), Lines.Text("career.price")), left, BodyTop, Faded, bold: true);
         var lines = CareerZeppelinContent.Lines(state);
         float top = ListTop + (_yard.Count * RowPitch) + 8f;
         for (int i = 0; i < lines.Count; i++)
@@ -148,7 +149,7 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
 
         if (state.Spoils.ZeppelinPrizes.Count > 0)
         {
-            Write(layers, "CAPTURED ZEPPELINS", left, PrizeTop(state, _yard.Count), TextWidth, DetailSize, bold: true);
+            Write(layers, Lines.Text("career_zeppelin.captured_zeppelins"), left, PrizeTop(state, _yard.Count), TextWidth, DetailSize, bold: true);
         }
 
         var picked = _yard.First(r => r.Module == _pick);
@@ -213,13 +214,13 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
     {
         var controls = new List<(string Key, string Label, string? Why)>
         {
-            (CareerPortPage.ModuleRowPrefix + ((int)_pick).ToString(CultureInfo.InvariantCulture), "UPGRADE", yard.First(r => r.Module == _pick).Why),
+            (CareerPortPage.ModuleRowPrefix + ((int)_pick).ToString(CultureInfo.InvariantCulture), Lines.Text("career_zeppelin.upgrade"), yard.First(r => r.Module == _pick).Why),
         };
         if (_pick == ZeppelinModule.GasCells)
         {
             controls.AddRange(yard.Where(r => r.Module == null).Select(r => r.InShop
-                ? (CareerPortPage.CellsQueueKey, "REPAIR IN SHOP", r.Why)
-                : (CareerPortPage.CellsYardKey, "REPAIR AT YARD", r.Why)));
+                ? (CareerPortPage.CellsQueueKey, Lines.Text("career_zeppelin.repair_in_shop_caps"), r.Why)
+                : (CareerPortPage.CellsYardKey, Lines.Text("career_zeppelin.repair_at_yard_caps"), r.Why)));
         }
 
         return controls;

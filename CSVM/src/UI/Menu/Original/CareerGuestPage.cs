@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using CSVM.Display;
 using CSVM.Net;
 using CSVM.UI.Boards;
@@ -62,9 +61,9 @@ internal sealed class CareerGuestPage
             return lines;
         }
 
-        lines.Add("Host: " + (door.Advert is { } advert ? CoopDoorText.GameName(advert) : string.Empty));
-        lines.Add(string.Format(CultureInfo.InvariantCulture, "Players: {0}", flow.Humans));
-        lines.Add("Status: " + (flow.Screen == NetCoopScreen.InMission ? "In flight" : "Waiting"));
+        lines.Add(Utils.Lines.Format("career.host", door.Advert is { } advert ? CoopDoorText.GameName(advert) : string.Empty));
+        lines.Add(Utils.Lines.Format("career.players", flow.Humans));
+        lines.Add(flow.Screen == NetCoopScreen.InMission ? Utils.Lines.Text("career.status_in_flight") : Utils.Lines.Text("career.status_waiting"));
         return lines;
     }
 
@@ -74,9 +73,9 @@ internal sealed class CareerGuestPage
         var lines = new List<string>();
         if (Result(flow) is { } result)
         {
-            lines.Add(result.Met ? "Mission completed" : "Mission failed");
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "Kills: {0}", result.Kills));
-            lines.Add("Fee: " + CareerWords.Money(result.Fee));
+            lines.Add(result.Met ? Utils.Lines.Text("career.mission_completed") : Utils.Lines.Text("career.mission_failed"));
+            lines.Add(Utils.Lines.Format("career.kills", result.Kills));
+            lines.Add(Utils.Lines.Format("career.fee", CareerWords.Money(result.Fee)));
         }
 
         return lines;
@@ -91,8 +90,8 @@ internal sealed class CareerGuestPage
     public void BuildRows(List<OriginalRow> rows, bool log)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        rows.Add(CareerClipboard<GuestSheet>.Plaque(LogKey, "FLIGHT LOG", 0, 2, log));
-        rows.Add(CareerClipboard<GuestSheet>.Plaque(LeaveKey, "LEAVE", 1, 2, true));
+        rows.Add(CareerClipboard<GuestSheet>.Plaque(LogKey, Utils.Lines.Text("career.flight_log"), 0, 2, log));
+        rows.Add(CareerClipboard<GuestSheet>.Plaque(LeaveKey, Utils.Lines.Text("career.leave"), 1, 2, true));
     }
 
     /// <summary>LEAVE asks first (<see cref="Back"/>).</summary>
@@ -116,8 +115,8 @@ internal sealed class CareerGuestPage
         }
 
         _host.RaiseDialog(CoopDoorText.LeaveQuestion, DialogIcon.Query,
-            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, "Yes", net.Close),
-            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, "No", null));
+            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, Utils.Lines.Text("career.yes"), net.Close),
+            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, Utils.Lines.Text("career.no"), null));
         return true;
     }
 
@@ -130,7 +129,7 @@ internal sealed class CareerGuestPage
         var writing = _clip.Compose(layers);
         var net = _net();
         var flow = net?.CoopFlow;
-        CareerClipboard<GuestSheet>.Heading(writing, "CO-OP", flow is { } f ? string.Format(CultureInfo.InvariantCulture, "Player {0}", f.Slot + 1) : string.Empty);
+        CareerClipboard<GuestSheet>.Heading(writing, Utils.Lines.Text("career.co_op"), flow is { } f ? Utils.Lines.Format("career.player_name", f.Slot + 1) : string.Empty);
         float x = CareerClipboard<GuestSheet>.WritingX, width = CareerClipboard<GuestSheet>.WritingWidth;
         float y = CareerClipboard<GuestSheet>.Sheet.Y + 44f;
         foreach (string line in net == null ? new List<string>() : Lines(net))
@@ -143,7 +142,7 @@ internal sealed class CareerGuestPage
         if (result.Count > 0)
         {
             y += ResultGap;
-            Write(writing, "LAST SORTIE", x, y, width, RowSize, bold: true);
+            Write(writing, Utils.Lines.Text("career.last_sortie"), x, y, width, RowSize, bold: true);
             foreach (string line in result)
             {
                 y += LinePitch;

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -14,22 +15,22 @@ namespace CSVM.UI.Menu.Original;
 internal static class CareerWords
 {
     // The refusals a page names for its greyed rows.
-    internal const string DeckFull = "The hangar deck is full";
-    internal const string NoFlier = "No other plane could fly";
-    internal const string NoCash = "Not enough cash";
-    internal const string QueuedCells = "In the mechanic's queue";
-    internal const string NoMechanic = "No mechanic aboard";
-    internal const string QuartersFull = "The crew quarters are full";
+    internal static string DeckFull => Lines.Text("career.the_hangar_deck_is");
+    internal static string NoFlier => Lines.Text("career.no_other_plane_could");
+    internal static string NoCash => Lines.Text("career.not_enough_cash");
+    internal static string QueuedCells => Lines.Text("career.in_the_mechanics_queue");
+    internal static string NoMechanic => Lines.Text("career.no_mechanic_aboard");
+    internal static string QuartersFull => Lines.Text("career.the_crew_quarters_are");
 
     // The engine sizes' words.
-    private static readonly string[] EngineSizes = { "light", "medium", "heavy" };
+    private static string[] EngineSizes => new[] { Lines.Text("career.light"), Lines.Text("career.medium"), Lines.Text("career.heavy") };
 
     /// <summary>An amount in dollars with thousands grouped, a minus before the sign.</summary>
     internal static string Money(int amount) =>
         string.Format(CultureInfo.InvariantCulture, amount < 0 ? "-${0:N0}" : "${0:N0}", Math.Abs((long)amount));
 
     /// <summary>A count of days with its word: "1 day", "3 days".</summary>
-    internal static string Days(int days) => string.Format(CultureInfo.InvariantCulture, days == 1 ? "{0} day" : "{0} days", days);
+    internal static string Days(int days) => Lines.Format(days == 1 ? "career.one_day" : "career.days", days);
 
     /// <summary>An enum value as words: DebtPayment reads "Debt payment".</summary>
     internal static string Words(Enum category) => string.Concat((category ?? throw new ArgumentNullException(nameof(category))).ToString()
@@ -65,12 +66,36 @@ internal static class CareerWords
 
     /// <summary>A gun stock by its calibre, marked when damaged.</summary>
     internal static string GunName(GunStock guns) =>
-        string.Format(CultureInfo.InvariantCulture, ".{0} gun{1}", HangarEconomy.Calibre(guns.Calibre), guns.Damaged ? ", damaged" : string.Empty);
+        guns.Damaged ? Lines.Format("career.gun_name_damaged", HangarEconomy.Calibre(guns.Calibre))
+            : Lines.Format("career.gun_name", HangarEconomy.Calibre(guns.Calibre));
 
     /// <summary>An engine by its size, its tier among the three and the nitrous the upper three ids add.</summary>
-    internal static string EngineName(EngineStock engine) => string.Format(
-        CultureInfo.InvariantCulture, "{0} engine {1}{2}{3}", EngineSizes.ElementAtOrDefault(engine.Size) ?? "?", (engine.Id % 3) + 1,
-        engine.Id >= 3 ? " nitrous" : string.Empty, engine.Damaged ? ", damaged" : string.Empty);
+    internal static string EngineName(EngineStock engine)
+    {
+        string size = EngineSizes.ElementAtOrDefault(engine.Size) ?? "?";
+        int tier = (engine.Id % 3) + 1;
+        return (engine.Id >= 3, engine.Damaged) switch
+        {
+            (true, true) => Lines.Format("career.engine_name_nitrous_damaged", size, tier),
+            (true, false) => Lines.Format("career.engine_name_nitrous", size, tier),
+            (false, true) => Lines.Format("career.engine_name_damaged", size, tier),
+            _ => Lines.Format("career.engine_name", size, tier),
+        };
+    }
+
+    /// <summary><see cref="EngineName"/> without the word engine, its size capitalised: "Medium 2".</summary>
+    internal static string ShortEngineName(EngineStock engine)
+    {
+        string size = EngineSizes.ElementAtOrDefault(engine.Size) is { } word ? char.ToUpperInvariant(word[0]) + word[1..] : "?";
+        int tier = (engine.Id % 3) + 1;
+        return (engine.Id >= 3, engine.Damaged) switch
+        {
+            (true, true) => Lines.Format("career.engine_short_nitrous_damaged", size, tier),
+            (true, false) => Lines.Format("career.engine_short_nitrous", size, tier),
+            (false, true) => Lines.Format("career.engine_short_damaged", size, tier),
+            _ => $"{size} {tier}",
+        };
+    }
 
     /// <summary>A line of rounds by its calibre and its kind's label in <paramref name="career"/>'s stock.</summary>
     internal static string RoundsName(CareerFeature career, AmmoLine line) =>

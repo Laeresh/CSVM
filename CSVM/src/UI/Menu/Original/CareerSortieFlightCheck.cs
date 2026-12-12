@@ -7,6 +7,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
 namespace CSVM.UI.Menu.Original;
@@ -211,7 +212,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
                     CareerClipboard<FlightSheet>.WritingX - 4f, _clip.List.Y(i, Pitch) - 2f, CareerClipboard<FlightSheet>.WritingWidth + 8f, Pitch - 2f, EntryLive(draft, i), 0, null));
             }
 
-            rows.Add(CareerClipboard<FlightSheet>.Plaque(RosterKey, "BACK TO THE ROSTER", 0, 2, true));
+            rows.Add(CareerClipboard<FlightSheet>.Plaque(RosterKey, Lines.Text("career_sortie.back_to_the_roster"), 0, 2, true));
             rows.Add(Following ? ReadyPlaque(1) : CareerClipboard<FlightSheet>.Plaque(LaunchKey, Launch(draft).Label, 1, 2, Launch(draft).Live));
             return;
         }
@@ -238,12 +239,12 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         if (Following)
         {
             rows.Add(ReadyPlaque(0));
-            rows.Add(CareerClipboard<FlightSheet>.Plaque(BriefingKey, "BRIEFING", 1, 2, true));
+            rows.Add(CareerClipboard<FlightSheet>.Plaque(BriefingKey, Lines.Text("career_sortie.briefing"), 1, 2, true));
             return;
         }
 
         rows.Add(CareerClipboard<FlightSheet>.Plaque(LaunchKey, Launch(draft).Label, 0, 2, Launch(draft).Live));
-        rows.Add(CareerClipboard<FlightSheet>.Plaque(BriefingKey, "BRIEFING", 1, 2, true));
+        rows.Add(CareerClipboard<FlightSheet>.Plaque(BriefingKey, Lines.Text("career_sortie.briefing"), 1, 2, true));
     }
 
     /// <summary>A cell lifts the roster to its seat's list, or opens the load. A pick seats its entry and drops the list.
@@ -451,18 +452,18 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
 
 
     private static string PilotName(CareerSortieDraft draft, int seat) =>
-        seat == 0 ? draft.State.Hands.Captain.Name : draft.State.Hands.Crew.FirstOrDefault(c => c.Id == draft.Picks[seat].Pilot)?.Name ?? "No pilot";
+        seat == 0 ? draft.State.Hands.Captain.Name : draft.State.Hands.Crew.FirstOrDefault(c => c.Id == draft.Picks[seat].Pilot)?.Name ?? Lines.Text("career_sortie.no_pilot");
 
     // Whether the draft flies an air race, whose stake cell stands under the seats.
     private static bool Racing(CareerSortieDraft draft) => draft.Contract?.Job == JobType.AirRace;
 
     // The stake cell's figures: the stake and the most it may be.
     private static string StakeWords(CareerSortieDraft draft) =>
-        string.Create(CultureInfo.InvariantCulture, $"${draft.Stake:N0} of ${draft.State.Jobs.MaxStake:N0}");
+        Lines.Format("career_sortie.cash_of", draft.Stake, draft.State.Jobs.MaxStake);
 
     // A seat as the plane picker names it.
     private static string SeatName(int seat) =>
-        seat == 0 ? "the captain's" : string.Format(CultureInfo.InvariantCulture, "wingman {0}'s", seat);
+        seat == 0 ? Lines.Text("career_sortie.the_captains") : Lines.Format("career_sortie.wingman_s", seat);
 
     // A cell's or entry's bold first line, then lines wrapped under it that shrink to the room left.
     private static void Cell(BoardLayers layers, string head, string body, float x, float y, float width, float height, bool live, BoardTint? state = null)
@@ -489,10 +490,10 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     private void ComposeRoster(CareerSortieDraft draft, BoardLayers layers)
     {
         int flying = draft.Picks.Where((p, seat) => seat == 0 || p.Pilot != null).Count();
-        CareerClipboard<FlightSheet>.Heading(layers, "FLIGHT ROSTER", string.Format(CultureInfo.InvariantCulture, "{0} of {1} seats fly", flying, SortieOrder.MaxSeats));
+        CareerClipboard<FlightSheet>.Heading(layers, Lines.Text("career_sortie.flight_roster"), Lines.Format("career_sortie.of_seats_fly", flying, SortieOrder.MaxSeats));
         var (pilot, plane, load) = Cells();
         float headY = CareerClipboard<FlightSheet>.Sheet.Y + 36f;
-        foreach (var (word, x, width) in new[] { ("PILOT", pilot.X, pilot.Width), ("PLANE", plane.X, plane.Width), ("LOAD", load.X, load.Width) })
+        foreach (var (word, x, width) in new[] { (Lines.Text("career_sortie.pilot"), pilot.X, pilot.Width), (Lines.Text("career_sortie.plane_caps"), plane.X, plane.Width), (Lines.Text("career_sortie.load"), load.X, load.Width) })
         {
             Write(layers, word, x + 2f, headY, width - 4f, DetailSize, bold: true, Faded);
         }
@@ -505,7 +506,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             Write(layers, (seat + 1).ToString(CultureInfo.InvariantCulture), left, y + 2f, NumberWidth, RowSize, bold: true);
             if (seat >= draft.Picks.Count)
             {
-                Write(layers, "No seat", pilot.X + 2f, y + 2f, right - pilot.X, DetailSize, bold: false, Faded);
+                Write(layers, Lines.Text("career_sortie.no_seat"), pilot.X + 2f, y + 2f, right - pilot.X, DetailSize, bold: false, Faded);
                 continue;
             }
 
@@ -514,8 +515,8 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             // The player flies the captain, so the cell states the seat's rule rather than skills. A co-op guest takes the
             // seat's pilot over: the cell names the guest, then the pilot and the guest's Ready mark.
             var human = seat > 0 ? Router.Sortie.GuestState(seat) : null;
-            string who = seat == 0 ? "Captain" : member == null ? "No pilot"
-                : human is { } g ? member.Name + "\n" + (g.Ready ? "Ready" : "Not ready") : Skills(member) + ".";
+            string who = seat == 0 ? Lines.Text("career_sortie.captain") : member == null ? Lines.Text("career_sortie.no_pilot")
+                : human is { } g ? string.Concat(member.Name, "\n", g.Ready ? Lines.Text("career_sortie.ready") : Lines.Text("career_sortie.not_ready")) : Skills(member) + ".";
             Cell(layers, Flier(seat) ?? PilotName(draft, seat), who, pilot.X, y, pilot.Width, SeatPitch - 6f, member != null);
             if (human is { Refusal: { } refused })
             {
@@ -523,7 +524,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             }
 
             var build = draft.BuildOf(pick.Plane);
-            string state = pick.Plane < 0 ? "Loaned plane" : CareerPlanePickContent.State(draft.State, pick.Plane);
+            string state = pick.Plane < 0 ? Lines.Text("career_sortie.loaned_plane") : CareerPlanePickContent.State(draft.State, pick.Plane);
             Cell(layers, build.Name, Career.AirframeLabel(build.Airframe) + "\n" + state, plane.X, y, plane.Width, SeatPitch - 6f, true,
                 pick.Plane < 0 || draft.CanSeatPlane(pick.Plane) ? null : Alarm);
             // Each gun's round beside a hardpoint's rocket, a row each. A plane with more than four rows writes them smaller
@@ -542,7 +543,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         if (Racing(draft))
         {
             layers.Strokes.Add(new BoardStroke(left, under - 3f, right, under - 3f, Faded.R, Faded.G, Faded.B, 0.5f) { Width = 1f });
-            Cell(layers, "STAKE", StakeWords(draft), pilot.X, under, pilot.Width, FootY - under, draft.Stake > 0);
+            Cell(layers, Lines.Text("career_sortie.stake_caps"), StakeWords(draft), pilot.X, under, pilot.Width, FootY - under, draft.Stake > 0);
         }
 
         if (draft.Order(out string? refusal) == null)
@@ -561,8 +562,8 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     {
         int seat = _clip.Subject, count = Count();
         bool pilots = _clip.Showing == FlightSheet.Pilots;
-        CareerClipboard<FlightSheet>.Heading(layers, pilots ? string.Format(CultureInfo.InvariantCulture, "WINGMAN {0}'S PILOT", seat) : CareerPlanePickContent.Heading(seat),
-            string.Format(CultureInfo.InvariantCulture, pilots ? "{0} pilots aboard" : "{0} planes on the deck", pilots ? Pilots.Count - 1 : count));
+        CareerClipboard<FlightSheet>.Heading(layers, pilots ? Lines.Format("career_sortie.wingman_s_pilot", seat) : CareerPlanePickContent.Heading(seat),
+            pilots ? Lines.Format("career_sortie.pilots_aboard", Pilots.Count - 1) : Lines.Format("career_sortie.planes_on_the_deck", count));
         float x = CareerClipboard<FlightSheet>.WritingX, width = CareerClipboard<FlightSheet>.WritingWidth;
         foreach (int i in _clip.List.Shown(count, Pitch))
         {
@@ -591,17 +592,17 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         {
             // A guest's state is the seat it flies, else why this seat takes none, as GuestRefusal greys a contract seat.
             int flies = Enumerable.Range(1, draft.Picks.Count - 1).FirstOrDefault(s => Router.Sortie.GuestAt(s)?.Slot == guest.Slot);
-            string why = Router.Sortie.GuestRefusal(seat) ?? (flies == seat ? "this seat" : flies > 0 ? SeatName(flies) : "no seat");
-            return ("Co-op guest", why);
+            string why = Router.Sortie.GuestRefusal(seat) ?? (flies == seat ? Lines.Text("career_sortie.this_seat") : flies > 0 ? SeatName(flies) : Lines.Text("career_sortie.no_seat_mark"));
+            return (Lines.Text("career_sortie.co_op_guest"), why);
         }
 
         if (Pilots[entry] is not { } pilot)
         {
-            return ("This plane stays home.", string.Empty);
+            return (Lines.Text("career_sortie.this_plane_stays_home"), string.Empty);
         }
 
         int seated = draft.Picks.FindIndex(p => p.Pilot == pilot.Id);
-        string state = !pilot.IsFit ? CareerCrewContent.ListLine(draft.State, pilot) : seated == seat ? "this seat" : seated > 0 ? SeatName(seated) : "free";
+        string state = !pilot.IsFit ? CareerCrewContent.ListLine(draft.State, pilot) : seated == seat ? Lines.Text("career_sortie.this_seat") : seated > 0 ? SeatName(seated) : Lines.Text("career_sortie.pilot_free");
         return (Skills(pilot), state);
     }
 
@@ -614,7 +615,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
 
     private string EntryName(CareerSortieDraft draft, int entry) => GuestEntry(entry) is { } guest ? CareerSortieHost.GuestName(guest)
         : _clip.Showing == FlightSheet.Pilots
-        ? Pilots[entry]?.Name ?? "No pilot"
+        ? Pilots[entry]?.Name ?? Lines.Text("career_sortie.no_pilot")
         : draft.State.Planes[entry].Build.Name;
 
     private bool EntryLive(CareerSortieDraft draft, int entry) => GuestEntry(entry) != null ? Router.Sortie.GuestRefusal(_clip.Subject) == null
@@ -643,7 +644,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
 
     // A co-op guest's READY in place of LAUNCH, CANCEL READY once it is Ready; live while the guest has a seat.
     private OriginalRow ReadyPlaque(int index) => CareerClipboard<FlightSheet>.Plaque(ReadyKey,
-        Router.Door?.CoopReady == true ? "CANCEL READY" : "READY", index, 2, Router.Sortie.OwnSeat != null);
+        Router.Door?.CoopReady == true ? Lines.Text("career_sortie.cancel_ready") : Lines.Text("career_sortie.ready_caps"), index, 2, Router.Sortie.OwnSeat != null);
 
     // The sortie being readied; a new one starts on the roster.
     private CareerSortieDraft? Current()
@@ -750,7 +751,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         if (_mount >= CustomPlaneDef.GunSlots)
         {
             const float actionWidth = 150f;
-            rows.Add(new OriginalRow(AllPylonsKey, "SAME ON EVERY HARDPOINT", OriginalRowKind.ListRow, x + width - actionWidth, MountY(mounts.Count) + HoldGap - 1f,
+            rows.Add(new OriginalRow(AllPylonsKey, Lines.Text("career_sortie.same_on_every_hardpoint"), OriginalRowKind.ListRow, x + width - actionWidth, MountY(mounts.Count) + HoldGap - 1f,
                 actionWidth, LinePitch, ammo.Loadout.Pylons[_mount - CustomPlaneDef.GunSlots] != null, 0, null));
         }
 
@@ -758,10 +759,10 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         {
             // REARM with the cost of what it buys, greyed while it buys nothing.
             var buys = Router.Draft!.RearmLines(Router.Sortie.Edits).Where(l => l.Short == null).ToList();
-            rows.Add(CareerClipboard<FlightSheet>.Plaque(RearmKey, buys.Count > 0 ? "REARM " + CareerWords.Money(buys.Sum(l => l.Cost)) : "REARM", 0, 2, buys.Count > 0));
+            rows.Add(CareerClipboard<FlightSheet>.Plaque(RearmKey, buys.Count > 0 ? Lines.Format("career_sortie.rearm", CareerWords.Money(buys.Sum(l => l.Cost))) : Lines.Text("career_sortie.rearm_caps"), 0, 2, buys.Count > 0));
         }
 
-        rows.Add(CareerClipboard<FlightSheet>.Plaque(RosterKey, "BACK TO THE ROSTER", 1, 2, true));
+        rows.Add(CareerClipboard<FlightSheet>.Plaque(RosterKey, Lines.Text("career_sortie.back_to_the_roster"), 1, 2, true));
     }
 
     // A chit press: a mount focuses it, a line of the hold sets the focused mount's load live, and the action fills every
@@ -811,9 +812,9 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     {
         int seat = _clip.Subject;
         var pick = ammo.Loadout;
-        CareerClipboard<FlightSheet>.Heading(layers, "ARMOURER'S CHIT",
-            string.Format(CultureInfo.InvariantCulture, "Seat {0}, {1}", seat + 1, draft.BuildOf(pick.Plane).Name));
-        TableLine(layers, MountColumns, 2, CareerClipboard<FlightSheet>.Sheet.Y + 36f, new[] { "MOUNT", "LOAD", "COUNT" }, Faded, bold: true);
+        CareerClipboard<FlightSheet>.Heading(layers, Lines.Text("career_sortie.armourers_chit"),
+            Lines.Format("career_sortie.seat", seat + 1, draft.BuildOf(pick.Plane).Name));
+        TableLine(layers, MountColumns, 2, CareerClipboard<FlightSheet>.Sheet.Y + 36f, new[] { Lines.Text("career_sortie.mount"), Lines.Text("career_sortie.load"), Lines.Text("career_sortie.count") }, Faded, bold: true);
         var mounts = Mounts(ammo);
         float x = CareerClipboard<FlightSheet>.WritingX - 4f, width = CareerClipboard<FlightSheet>.WritingWidth + 8f;
         for (int i = 0; i < mounts.Count; i++)
@@ -860,10 +861,10 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         var tunes = draft.State.Tunes;
         float x = CareerClipboard<FlightSheet>.WritingX - 4f, width = CareerClipboard<FlightSheet>.WritingWidth + 8f;
         bool guns = _mount < CustomPlaneDef.GunSlots;
-        Write(layers, "IN THE HOLD FOR " + ammo.Mount(_mount).ToUpperInvariant(), CareerClipboard<FlightSheet>.WritingX, head,
+        Write(layers, Lines.Format("career_sortie.in_the_hold_for", ammo.Mount(_mount).ToUpperInvariant()), CareerClipboard<FlightSheet>.WritingX, head,
             guns ? CareerClipboard<FlightSheet>.WritingWidth : CareerClipboard<FlightSheet>.WritingWidth - 156f, DetailSize, bold: true);
         // The smaller type keeps ARMOUR and HEALTH inside their figures' columns.
-        TableLine(layers, HoldColumns, 1, head + 18f, new[] { "LOAD", "ARMOUR", "HEALTH", guns ? "FIRE" : "BLAST", "LEFT", "PRICE" }, Faded, bold: true,
+        TableLine(layers, HoldColumns, 1, head + 18f, new[] { Lines.Text("career_sortie.load"), Lines.Text("career_sortie.armour"), Lines.Text("career_sortie.health"), guns ? Lines.Text("career_sortie.fire_rate") : Lines.Text("career_sortie.blast"), Lines.Text("career_sortie.left"), Lines.Text("career_sortie.price") }, Faded, bold: true,
             size: ChromeType.Size(ChromeSize.Note));
         foreach (int e in _hold.Shown(field.Entries.Count, LinePitch))
         {
@@ -876,9 +877,9 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             var (line, rocket) = ammo.EntryLoad(_mount, e);
             string? id = line is { } l ? SortieOrder.GunWeapon(l.Calibre, l.Kind) : rocket;
             var data = id == null ? null : draft.Weapon(id);
-            string left = line is { } held ? draft.Left(seat, pick, held)?.ToString(CultureInfo.InvariantCulture) ?? "no limit"
+            string left = line is { } held ? draft.Left(seat, pick, held)?.ToString(CultureInfo.InvariantCulture) ?? Lines.Text("career_sortie.no_limit")
                 : rocket != null ? draft.Left(seat, pick, rocket).ToString(CultureInfo.InvariantCulture) : string.Empty;
-            string price = line is { } bought ? (bought.Kind == AmmoKind.Slug ? "free" : CareerWords.Money(PortShelf.LotPrice(bought, tunes)) + "/100")
+            string price = line is { } bought ? (bought.Kind == AmmoKind.Slug ? Lines.Text("career_sortie.no_charge") : CareerWords.Money(PortShelf.LotPrice(bought, tunes)) + "/100")
                 : rocket != null ? CareerWords.Money(tunes.RocketPrice(rocket)) : string.Empty;
             TableLine(layers, HoldColumns, 1, y, new[] { field.Entries[e], Figure(data?.ArmorDamage), Figure(data?.HealthDamage),
                 guns ? Figure(data?.FireRate, "/s") : Figure(data?.ImpactProximity, " m"), left, price }, field.IsAllowed(e) ? Ink : Spent, bold: e == field.Selected);
@@ -890,6 +891,6 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     // LAUNCH, greyed while the picks make no order or a co-op guest is not Ready (as the campaign's FLY MISSION). A Legends launch greys too while a co-op guest's
     // pick is no spare. The refusal is the label.
     private (string Label, bool Live) Launch(CareerSortieDraft draft) =>
-        draft.Order(out _) == null ? ("LAUNCH", false) : Router.Sortie.LaunchRefusal() is { } refusal ? (refusal, false)
-            : Racing(draft) && draft.Stake < 1 ? ("NO CASH TO STAKE", false) : ("LAUNCH", Router.Sortie.GuestsReady);
+        draft.Order(out _) == null ? (Lines.Text("career_sortie.launch"), false) : Router.Sortie.LaunchRefusal() is { } refusal ? (refusal, false)
+            : Racing(draft) && draft.Stake < 1 ? (Lines.Text("career_sortie.no_cash_to_stake"), false) : (Lines.Text("career_sortie.launch"), Router.Sortie.GuestsReady);
 }

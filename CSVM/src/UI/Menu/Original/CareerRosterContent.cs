@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using CSVM.Session.Career;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -22,7 +23,7 @@ internal static class CareerRosterContent
     public static string GangLabel(CareerFeature career, string gang)
     {
         ArgumentNullException.ThrowIfNull(career);
-        return gang + (career.IsFinished(gang) ? " (finished)" : string.Empty);
+        return career.IsFinished(gang) ? Lines.Format("career.finished", gang) : gang;
     }
 
     /// <summary>A saved gang's figures on its open log: when it was last saved, its day, cash, planes and crew.</summary>
@@ -31,11 +32,11 @@ internal static class CareerRosterContent
         ArgumentNullException.ThrowIfNull(state);
         return new List<string>
         {
-            "Last saved " + saved.ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture),
-            string.Format(CultureInfo.InvariantCulture, "Day {0}, week {1}", state.Day, (state.Day / CareerTunes.DaysPerWeek) + 1),
-            "Cash " + CareerWords.Money(state.Ledger.Cash),
-            string.Format(CultureInfo.InvariantCulture, "Planes {0}", state.Planes.Count),
-            string.Format(CultureInfo.InvariantCulture, "Crew {0}", state.Hands.Crew.Count),
+            Lines.Format("career.last_saved", saved.ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture)),
+            Lines.Format("career.day_week", state.Day, (state.Day / CareerTunes.DaysPerWeek) + 1),
+            Lines.Format("career.cash", CareerWords.Money(state.Ledger.Cash)),
+            Lines.Format("career.plane_count", state.Planes.Count),
+            Lines.Format("career.crew_count", state.Hands.Crew.Count),
         };
     }
 
@@ -44,8 +45,8 @@ internal static class CareerRosterContent
     public static List<string> Options(CareerOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var lines = new List<string> { options.Region + ", " + Position(options.Position), options.Economy + " economy" };
-        lines.AddRange(new[] { (options.Ironman, "Ironman"), (!options.PilotDeath, "Pilot death off"), (!options.SecondChances && !options.Ironman, "Second chances off") }
+        var lines = new List<string> { string.Concat(options.Region.ToString(), ", ", Position(options.Position)), Lines.Format("career.economy_line", options.Economy) };
+        lines.AddRange(new[] { (options.Ironman, Lines.Text("career.ironman")), (!options.PilotDeath, Lines.Text("career.pilot_death_off")), (!options.SecondChances && !options.Ironman, Lines.Text("career.second_chances_off")) }
             .Where(f => f.Item1).Select(f => f.Item2));
         return lines;
     }
@@ -54,15 +55,15 @@ internal static class CareerRosterContent
     public static string OptionLine(CareerOptions options, int row)
     {
         ArgumentNullException.ThrowIfNull(options);
-        static string OnOff(bool on) => on ? "on" : "off";
+        static string OnOff(bool on) => on ? Lines.Text("career.on") : Lines.Text("career.off");
         return row switch
         {
-            0 => "Region: " + options.Region,
-            1 => "Position: " + Position(options.Position),
-            2 => "Economy: " + options.Economy,
-            3 => "Pilot death: " + OnOff(options.PilotDeath),
-            4 => "Second chances: " + OnOff(options.SecondChances),
-            _ => "Ironman: " + OnOff(options.Ironman),
+            0 => Lines.Format("career.region", options.Region),
+            1 => Lines.Format("career.position", Position(options.Position)),
+            2 => Lines.Format("career.economy_option", options.Economy),
+            3 => Lines.Format("career.pilot_death", OnOff(options.PilotDeath)),
+            4 => Lines.Format("career.second_chances", OnOff(options.SecondChances)),
+            _ => Lines.Format("career.ironman_option", OnOff(options.Ironman)),
         };
     }
 
@@ -126,7 +127,7 @@ internal static class CareerRosterContent
         return erase && draft.Length > 0 ? draft[..^1] : draft;
     }
 
-    private static string Position(StartingPosition position) => position == StartingPosition.DebtRidden ? "Debt-ridden" : position.ToString();
+    private static string Position(StartingPosition position) => position == StartingPosition.DebtRidden ? Lines.Text("career.debt_ridden") : position.ToString();
 
     private static T Cycle<T>(T value, int direction)
         where T : struct, Enum

@@ -1865,7 +1865,7 @@ public sealed class OriginalPresentation : IMenuPresentation
         }
 
         _shell.StepNet(0.0);
-        int at = Array.FindIndex(OriginalLogbookScreen.Tabs, t => string.Equals(t.Label, tab, StringComparison.OrdinalIgnoreCase));
+        int at = Array.FindIndex(OriginalLogbookScreen.Tabs, t => string.Equals(t.Word, tab, StringComparison.OrdinalIgnoreCase));
         if (at >= 0)
         {
             book.OpenTab(at);

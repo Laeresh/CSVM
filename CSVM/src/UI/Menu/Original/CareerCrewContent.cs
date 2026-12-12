@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using CSVM.Session.Career;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerWords;
 
 namespace CSVM.UI.Menu.Original;
@@ -21,7 +22,7 @@ internal static class CareerCrewContent
     public static readonly ArticlesMode[] ArticlesModes = Enum.GetValues<ArticlesMode>();
 
     // The pilot skills' words on the crew page.
-    private static readonly string[] SkillWords = { "Const", "Draw", "Eye", "Hand", "Touch", "Sense" };
+    private static string[] SkillWords => new[] { Lines.Text("career_crew.const"), Lines.Text("career_crew.draw"), Lines.Text("career_crew.eye"), Lines.Text("career_crew.hand"), Lines.Text("career_crew.touch"), Lines.Text("career_crew.sense") };
 
     /// <summary>Skill <paramref name="s"/>'s word (an index into <see cref="Skills"/>), as the raise rows write it.</summary>
     public static string SkillWord(int s) => SkillWords[s];
@@ -46,27 +47,27 @@ internal static class CareerCrewContent
         }
 
         var t = state.Tunes;
-        string mark = Articles.Leaves(member, t) ? ", leaving" : Articles.Angry(member, t) ? ", angry" : Articles.SkillPenalty(member, t) > 0 ? ", low" : string.Empty;
-        return (string.Format(CultureInfo.InvariantCulture, "morale {0}{1}", member.Morale, mark), mark.Length > 0);
+        string mark = Articles.Leaves(member, t) ? Lines.Text("career_crew.leaving") : Articles.Angry(member, t) ? Lines.Text("career_crew.angry") : Articles.SkillPenalty(member, t) > 0 ? Lines.Text("career_crew.low") : string.Empty;
+        return (Lines.Format("career_crew.morale", member.Morale, mark), mark.Length > 0);
     }
 
     /// <summary>What moved a member's morale last (G86), written under the morale cell; null before the first move.</summary>
     public static string? MoraleCauseWords(CrewMember member) => (member ?? throw new ArgumentNullException(nameof(member))).MoraleCause switch
     {
-        MoraleCause.Payday => "payday",
-        MoraleCause.Unpaid => "wages unpaid",
-        MoraleCause.Share => "share paid",
-        MoraleCause.Won => "job won",
-        MoraleCause.Failed => "job failed",
-        MoraleCause.Abandoned => "job dropped",
-        MoraleCause.WingmanDown => "wingman shot down",
-        MoraleCause.Killed => "comrade killed",
-        MoraleCause.CodeBroken => "code broken",
-        MoraleCause.LongTrip => "long trip",
-        MoraleCause.DuelWon => "duel won",
-        MoraleCause.DuelLost => "duel lost",
-        MoraleCause.Event => "an event",
-        MoraleCause.Recruited => "taken captive",
+        MoraleCause.Payday => Lines.Text("career_crew.payday"),
+        MoraleCause.Unpaid => Lines.Text("career_crew.wages_unpaid"),
+        MoraleCause.Share => Lines.Text("career_crew.share_paid"),
+        MoraleCause.Won => Lines.Text("career_crew.job_won"),
+        MoraleCause.Failed => Lines.Text("career_crew.job_failed"),
+        MoraleCause.Abandoned => Lines.Text("career_crew.job_dropped"),
+        MoraleCause.WingmanDown => Lines.Text("career_crew.wingman_shot_down"),
+        MoraleCause.Killed => Lines.Text("career_crew.comrade_killed"),
+        MoraleCause.CodeBroken => Lines.Text("career_crew.code_broken"),
+        MoraleCause.LongTrip => Lines.Text("career_crew.long_trip"),
+        MoraleCause.DuelWon => Lines.Text("career_crew.duel_won"),
+        MoraleCause.DuelLost => Lines.Text("career_crew.duel_lost"),
+        MoraleCause.Event => Lines.Text("career_crew.an_event"),
+        MoraleCause.Recruited => Lines.Text("career_crew.taken_captive"),
         _ => null,
     };
 
@@ -81,14 +82,13 @@ internal static class CareerCrewContent
         switch (member.Role)
         {
             case CrewRole.Captain:
-                lines.Add("Captain; " + Record(member));
+                lines.Add(Lines.Format("career_crew.captain", Record(member)));
                 break;
             case CrewRole.Pilot:
                 // The traits stand at this line's end, each a cell of its own with its tag (CareerCrewSpread).
-                lines.Add(string.Format(CultureInfo.InvariantCulture, "Pilot, {0} a week", Money(wage)));
-                lines.Add("Record: " + Record(member));
-                lines.Add(string.Format(CultureInfo.InvariantCulture, "Level {0}, exp {1} of {2}, points {3}", member.Level, member.Experience,
-                    member.NextLevelCost(state.Tunes), member.StatPoints));
+                lines.Add(Lines.Format("career_crew.pilot_a_week", Money(wage)));
+                lines.Add(Lines.Format("career_crew.record", Record(member)));
+                lines.Add(Lines.Format("career_crew.level_exp_of_points", member.Level, member.Experience, member.NextLevelCost(state.Tunes), member.StatPoints));
                 break;
             default:
                 lines.Add(GroundLine(member, wage));
@@ -97,11 +97,11 @@ internal static class CareerCrewContent
 
         if (member.Downed)
         {
-            lines.Add("Down behind the lines");
+            lines.Add(Lines.Text("career_crew.down_behind_the_lines"));
         }
         else if (!member.IsFit)
         {
-            lines.Add((member.Injury == InjuryState.Wounded ? "Wounded, " : "Badly hurt, ") + CareerWords.Days(member.InjuryDaysLeft) + " left");
+            lines.Add(member.Injury == InjuryState.Wounded ? Lines.Format("career_crew.wounded_left", CareerWords.Days(member.InjuryDaysLeft)) : Lines.Format("career_crew.badly_hurt_left", CareerWords.Days(member.InjuryDaysLeft)));
         }
 
         return lines;
@@ -119,7 +119,7 @@ internal static class CareerCrewContent
 
         return new List<string>
         {
-            string.Format(CultureInfo.InvariantCulture, "Pilot, {0} a week", Money(recruit.Wage)),
+            Lines.Format("career_crew.pilot_a_week", Money(recruit.Wage)),
             string.Join(" ", Skills.Select((s, i) => string.Format(CultureInfo.InvariantCulture, "{0} {1}", SkillWords[i], recruit[s]))),
         };
     }
@@ -127,16 +127,17 @@ internal static class CareerCrewContent
     /// <summary>The Articles line under the choices: those in force, and those signed with the day they take effect. The
     /// caller may add the <paramref name="hint"/> that a first-day choice takes effect at once; the Crew spread writes none.</summary>
     public static string ArticlesLine(CareerState state, bool hint = true) => state.Hands.ArticlesSigned is { } signed
-        ? string.Format(CultureInfo.InvariantCulture, "{0} in force; {1} from payday, day {2}.", state.Hands.ArticlesMode, signed, state.NextPayday)
-        : state.Hands.ArticlesMode + " in force." + (hint && state.Day == 0 ? " A choice takes effect now." : string.Empty);
+        ? Lines.Format("career_crew.in_force_from_payday", state.Hands.ArticlesMode, signed, state.NextPayday)
+        : hint && state.Day == 0 ? Lines.Format("career_crew.in_force_a_choice", state.Hands.ArticlesMode)
+        : Lines.Format("career_crew.in_force", state.Hands.ArticlesMode);
 
     /// <summary>The crew spread's heading: the crew against the quarters' bunks, as the hangar's heads its deck.</summary>
     public static string CrewHeading(CareerState state) =>
-        string.Format(CultureInfo.InvariantCulture, "THE CREW, {0} OF {1}", state.Hands.Crew.Count, state.Zeppelin.CrewQuartersCap);
+        Lines.Format("career_crew.the_crew_of", state.Hands.Crew.Count, state.Zeppelin.CrewQuartersCap);
 
     /// <summary>The weekly wage bill of the Articles in force, which each payday charges.</summary>
     public static string WageBillLine(CareerState state) =>
-        string.Format(CultureInfo.InvariantCulture, "Wage bill {0} a week", Money(state.Hands.WageBill));
+        Lines.Format("career_crew.wage_bill_a_week", Money(state.Hands.WageBill));
 
     /// <summary>A member's line under the name in the crew spread's list: the hurt member's injury, else the first caption line.</summary>
     public static string ListLine(CareerState state, CrewMember member)
@@ -151,9 +152,9 @@ internal static class CareerCrewContent
         ArgumentNullException.ThrowIfNull(t);
         return mode switch
         {
-            ArticlesMode.Shares => string.Format(CultureInfo.InvariantCulture, "No wage; {0:0.#} % of each fee and sale a hand", t.SharesShare * 100),
-            ArticlesMode.Mixed => string.Format(CultureInfo.InvariantCulture, "{0:0} % of the wage and {1:0.#} % a hand", t.MixedWageShare * 100, t.MixedShare * 100),
-            _ => "The full asking wage, no share",
+            ArticlesMode.Shares => Lines.Format("career_crew.no_wage_of_each", t.SharesShare * 100),
+            ArticlesMode.Mixed => Lines.Format("career_crew.of_the_wage_and", t.MixedWageShare * 100, t.MixedShare * 100),
+            _ => Lines.Text("career_crew.the_full_asking_wage"),
         };
     }
 
@@ -166,8 +167,8 @@ internal static class CareerCrewContent
         {
             mode.ToString(),
             ArticlesPay(t, mode),
-            string.Format(CultureInfo.InvariantCulture, "Greedy hands take x{0:0.##} of a share", t.GreedyShareFactor),
-            string.Format(CultureInfo.InvariantCulture, "Wage bill {0} a week", Money(state.Hands.Crew.Sum(c => Articles.WageOf(c, mode, t)))),
+            Lines.Format("career_crew.greedy_hands_take_x", t.GreedyShareFactor),
+            Lines.Format("career_crew.wage_bill_a_week", Money(state.Hands.Crew.Sum(c => Articles.WageOf(c, mode, t)))),
         };
     }
 
@@ -182,35 +183,34 @@ internal static class CareerCrewContent
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(member);
         var t = state.Tunes;
-        string F(string format, params object[] args) => string.Format(CultureInfo.InvariantCulture, format, args);
         string[] body = trait switch
         {
             PilotTraits.Gunslinger => new[]
             {
-                F("Aim +{0} and firing cone +{1} in flight, up to {2}", t.GunslingerDeadEyeBonus, t.GunslingerQuickDrawBonus, CrewMember.MaxSkill),
-                "Fires more rounds and rockets",
+                Lines.Format("career_crew.aim_and_firing_cone", t.GunslingerDeadEyeBonus, t.GunslingerQuickDrawBonus, CrewMember.MaxSkill),
+                Lines.Text("career_crew.fires_more_rounds_and"),
             },
-            PilotTraits.Careful => new[] { F("Repairs to the plane last flown cost {0:0} % less", (1 - t.CarefulRepairShare) * 100) },
-            PilotTraits.Hothead => new[] { "Starts each sortie on Engage at will", "Ignores Cover me; obeys every other order" },
+            PilotTraits.Careful => new[] { Lines.Format("career_crew.repairs_to_the_plane", (1 - t.CarefulRepairShare) * 100) },
+            PilotTraits.Hothead => new[] { Lines.Text("career_crew.starts_each_sortie_on"), Lines.Text("career_crew.ignores_cover_me_obeys") },
             PilotTraits.Greedy => new[]
             {
-                F("Asks x{0:0.##} the wage at hire", t.GreedyWageFactor),
-                F("Takes x{0:0.##} a share under Shares or Mixed", t.GreedyShareFactor),
+                Lines.Format("career_crew.asks_x_the_wage", t.GreedyWageFactor),
+                Lines.Format("career_crew.takes_x_a_share", t.GreedyShareFactor),
             },
             PilotTraits.Loyal => new[]
             {
-                "Never joins a mutiny, never turns traitor",
-                F("Loses {0} morale for each {1} flown", t.MoraleCodeBroken, string.Join(" or ", t.CodeBreakingJobs.Select(j => Words(j).ToLowerInvariant()))),
+                Lines.Text("career_crew.never_joins_a_mutiny"),
+                Lines.Format("career_crew.loses_morale_for_each", t.MoraleCodeBroken, string.Join(Lines.Text("career_crew.or"), t.CodeBreakingJobs.Select(j => Words(j).ToLowerInvariant()))),
             },
-            PilotTraits.RivalAce => new[] { "Flew as an ace for " + (Factions.Shipped.Of(member.Rival)?.Name ?? member.Rival ?? "a rival gang") },
+            PilotTraits.RivalAce => new[] { Lines.Format("career_crew.flew_as_an_ace", Factions.Shipped.Of(member.Rival)?.Name ?? member.Rival ?? Lines.Text("career_crew.a_rival_gang")) },
             _ => throw new ArgumentOutOfRangeException(nameof(trait), trait, "one trait, not none or several"),
         };
         return body.Prepend(Words(trait)).ToArray();
     }
 
     private static string Record(CrewMember member) =>
-        string.Format(CultureInfo.InvariantCulture, "sorties {0}, kills {1}, crashes {2}", member.Sorties, member.Kills, member.Crashes);
+        Lines.Format("career_crew.sorties_kills_crashes", member.Sorties, member.Kills, member.Crashes);
 
     private static string GroundLine(CrewMember member, int wage) =>
-        string.Format(CultureInfo.InvariantCulture, "{0}, skill {1}, {2} a week", member.Role, member.Skill, Money(wage));
+        Lines.Format("career_crew.skill_a_week", member.Role, member.Skill, Money(wage));
 }

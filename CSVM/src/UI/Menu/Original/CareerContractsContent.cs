@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using CSVM.Session.Career;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerWords;
 
 namespace CSVM.UI.Menu.Original;
@@ -16,11 +17,11 @@ namespace CSVM.UI.Menu.Original;
 internal static class CareerContractsContent
 {
     /// <summary>The negotiation terms in row order.</summary>
-    internal static readonly string[] TermWords = { "Fee", "Salvage", "Expenses", "No questions" };
+    internal static string[] TermWords => new[] { Lines.Text("career_contracts.fee"), Lines.Text("career_contracts.salvage"), Lines.Text("career_contracts.expenses"), Lines.Text("career_contracts.no_questions") };
 
     /// <summary>An offer's head line: the job, its threat, drawn as skulls (<see cref="CareerContractsSpread.ComposeHead"/>), and the fee.</summary>
     public static ContractHead OfferHead(Contract c, int threat, int fee) =>
-        new((UniqueContracts.NameOf(c) is { } name ? "Unique: " + name : CareerBriefing.Title(c.Job)).ToUpperInvariant(), threat, Money(fee));
+        new((UniqueContracts.NameOf(c) is { } name ? Lines.Format("career_contracts.unique", name) : CareerBriefing.Title(c.Job)).ToUpperInvariant(), threat, Money(fee));
 
     /// <summary>An offer's modifiers, pure in the contract's seed, so rolled where shown and never saved.</summary>
     public static ContractModifiers Modifiers(CareerState state, Contract c, CareerWeather weather) => ContractModifiers.Roll(c, weather, state.Tunes);
@@ -36,8 +37,8 @@ internal static class CareerContractsContent
     /// sides line names the employer, so only a broker's kind is said.</summary>
     public static string BoardTerms(CareerState state, Contract c, CareerWeather weather)
     {
-        string expiry = (c.Employer == EmployerKind.Broker ? "Broker, until day " : "Until day ") + c.ExpiresOn.ToString(CultureInfo.InvariantCulture);
-        return expiry + Sky(state, c, weather) + (CareerPorts.PlaceOf(c.Generated) is { } place ? "; Over " + place : string.Empty);
+        string expiry = c.Employer == EmployerKind.Broker ? Lines.Format("career_contracts.broker_until_day", c.ExpiresOn) : Lines.Format("career_contracts.until_day", c.ExpiresOn);
+        return expiry + Sky(state, c, weather) + (CareerPorts.PlaceOf(c.Generated) is { } place ? Lines.Format("career_contracts.over_place_clause", place) : string.Empty);
     }
 
     /// <summary>THE JOB the right page shows over any pick: the contract taken, else the raid closing in, which the skip row
@@ -50,7 +51,7 @@ internal static class CareerContractsContent
 
     /// <summary>A raid's head: an ambush met on the way, else a base defence, and its threat. It pays no fee.</summary>
     public static ContractHead RaidHead(CareerState state, Contract raid) => new(
-        state.Jobs.PendingDefenceKind is DefenceKind.Crossing or DefenceKind.Overland ? "AMBUSH" : CareerBriefing.Title(raid.Job).ToUpperInvariant(),
+        state.Jobs.PendingDefenceKind is DefenceKind.Crossing or DefenceKind.Overland ? Lines.Text("career.ambush") : CareerBriefing.Title(raid.Job).ToUpperInvariant(),
         raid.Threat, string.Empty);
 
     /// <summary>Whether the page offers the No questions term on <paramref name="c"/>: only where the job can draw heat
@@ -67,15 +68,15 @@ internal static class CareerContractsContent
         var kind = state.Jobs.PendingDefenceKind;
         string ground = kind switch
         {
-            DefenceKind.Crossing => "Over the open sea",
-            DefenceKind.Overland => "Over " + (CareerPorts.PlaceOf(raid.Generated) ?? "open country"),
-            _ => "Round the zeppelin at " + port.Name,
+            DefenceKind.Crossing => Lines.Text("career_contracts.over_the_open_sea"),
+            DefenceKind.Overland => CareerPorts.PlaceOf(raid.Generated) is { } place ? Lines.Format("career_contracts.over_place", place) : Lines.Text("career_contracts.over_open_country"),
+            _ => Lines.Format("career_contracts.round_the_zeppelin_at", port.Name),
         };
         return new List<string>
         {
-            CareerSorties.DefenceFaction(kind, port, state.Notoriety.HeatRegion, raid.Seed) is { } party ? "Raiders of " + Factions.NameOf(party) : "Raiders under no flag",
+            CareerSorties.DefenceFaction(kind, port, state.Notoriety.HeatRegion, raid.Seed) is { } party ? Lines.Format("career_contracts.raiders_of", Factions.NameOf(party)) : Lines.Text("career_contracts.raiders_under_no_flag"),
             ground + Sky(state, raid, weather),
-            "No fee",
+            Lines.Text("career_contracts.no_fee"),
         };
     }
 
@@ -84,33 +85,43 @@ internal static class CareerContractsContent
     {
         if (c.Downed is { } downed)
         {
-            return "Our pilot " + (state.Hands.Member(downed)?.Name ?? "down");
+            return state.Hands.Member(downed) is { } pilot ? Lines.Format("career_contracts.our_pilot", pilot.Name) : Lines.Text("career_contracts.our_pilot_down");
         }
 
         int tier = state.Standing.TierOf(c.EmployerFaction, state.Tunes);
         string employer = c.EmployerFaction == null ? string.Empty
             : Factions.NameOf(c.EmployerFaction) + (tier == Standing.Neutral ? string.Empty : " (" + CareerReputationContent.TierWords[tier] + ")");
-        return c.TargetFaction == null ? employer : employer.Length == 0 ? "Against " + Factions.NameOf(c.TargetFaction) : employer + " vs " + Factions.NameOf(c.TargetFaction);
+        return c.TargetFaction == null ? employer : employer.Length == 0 ? Lines.Format("career_contracts.against", Factions.NameOf(c.TargetFaction)) : Lines.Format("career_contracts.sides", employer, Factions.NameOf(c.TargetFaction));
     }
 
     /// <summary>The hidden items the radio reveals, the ambush or double-cross first, never more than Reveals allows.</summary>
-    public static List<string> Revealed(CareerState state, Contract c, CareerWeather weather)
+    public static List<string> Revealed(CareerState state, Contract c, CareerWeather weather) =>
+        RevealedThreats(state, c, weather).Concat(RevealedBonuses(state, c, weather).Select(b => Lines.Format("career_contracts.bonus", b))).ToList();
+
+    /// <summary>The ambush or double-cross the radio reveals.</summary>
+    public static List<string> RevealedThreats(CareerState state, Contract c, CareerWeather weather)
     {
         var m = Modifiers(state, c, weather);
         int shown = state.Jobs.Reveals(m.Hidden);
         var lines = new List<string>();
         if (m.AmbushShown(shown))
         {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "Ambush expected, +{0} threat", state.Tunes.AmbushThreatShift));
+            lines.Add(Lines.Format("career_contracts.ambush_expected_threat", state.Tunes.AmbushThreatShift));
         }
 
         if (m.DoubleCrossShown(shown))
         {
-            lines.Add("Double-cross expected");
+            lines.Add(Lines.Text("career_contracts.double_cross_expected"));
         }
 
-        lines.AddRange(m.BonusesShown(shown).Select(b => "Bonus: " + CareerBriefing.Bonus(b) + ", " + Money(b.Pay)));
         return lines;
+    }
+
+    /// <summary>The bonuses the radio reveals, each with its pay.</summary>
+    public static List<string> RevealedBonuses(CareerState state, Contract c, CareerWeather weather)
+    {
+        var m = Modifiers(state, c, weather);
+        return m.BonusesShown(state.Jobs.Reveals(m.Hidden)).Select(b => CareerBriefing.Bonus(b) + ", " + Money(b.Pay)).ToList();
     }
 
     /// <summary>The employer's story of <paramref name="c"/> with the fee the board shows, null with none in the pool.</summary>
@@ -136,17 +147,17 @@ internal static class CareerContractsContent
         lines.AddRange(Revealed(state, job, weather));
         if (state.Jobs.ActiveContract != null && job.Terms.Points > 0)
         {
-            lines.Add("Negotiated: " + string.Join(", ", TermWords.Select((w, t) => (Word: w, Points: Term(job.Terms, t)))
-                .Where(p => p.Points > 0).Select(p => p.Word + " " + p.Points.ToString(CultureInfo.InvariantCulture))));
+            lines.Add(Lines.Format("career_contracts.negotiated", string.Join(", ", TermWords.Select((w, t) => (Word: w, Points: Term(job.Terms, t)))
+                .Where(p => p.Points > 0).Select(p => p.Word + " " + p.Points.ToString(CultureInfo.InvariantCulture)))));
         }
 
         if (state.Jobs.ActiveContract != null && !state.AnyPlaneCanFly)
         {
-            lines.Add("No plane is fit to fly.");
+            lines.Add(Lines.Text("career_contracts.no_plane_is_fit"));
         }
         else if (state.Jobs.ActiveContract != null && !state.Jobs.CaptainMayFly)
         {
-            lines.Add("The captain is hurt, fit in " + CareerWords.Days(state.Hands.CaptainDaysToFit) + ".");
+            lines.Add(Lines.Format("career_contracts.the_captain_is_hurt", CareerWords.Days(state.Hands.CaptainDaysToFit)));
         }
 
         return lines;
@@ -159,15 +170,14 @@ internal static class CareerContractsContent
     /// <summary>Why ACCEPT is refused, as CareerState.Accept refuses: the career over, a waiting prize, raiders or an event.</summary>
     public static string? AcceptRefusal(CareerState state) =>
         state.Finished ? CareerFeature.Over
-        : state.Spoils.PrizePending ? "A captured prize waits"
-        : state.Jobs.PendingDefence != null ? "Raiders are closing in!"
-        : state.Jobs.PendingEvent != null ? "An event waits on the bridge."
+        : state.Spoils.PrizePending ? Lines.Text("career_contracts.a_captured_prize_waits")
+        : state.Jobs.PendingDefence != null ? Lines.Text("career.raiders_are_closing_in")
+        : state.Jobs.PendingEvent != null ? Lines.Text("career.an_event_waits_on")
         : null;
 
     /// <summary>The points left of an offer's negotiation, as the page's line reads them.</summary>
     public static string PointsLine(CareerState state, Contract picked, Negotiation terms) =>
-        string.Format(CultureInfo.InvariantCulture, "{0} of {1} negotiation points left",
-            state.Jobs.NegotiationPointsFor(picked) - terms.Points, state.Jobs.NegotiationPointsFor(picked));
+        Lines.Format("career_contracts.of_negotiation_points_left", state.Jobs.NegotiationPointsFor(picked) - terms.Points, state.Jobs.NegotiationPointsFor(picked));
 
     /// <summary>The points spent on a term, indexed as <see cref="TermWords"/>.</summary>
     public static int Term(Negotiation terms, int term) => term switch
@@ -196,9 +206,9 @@ internal static class CareerContractsContent
         term switch
         {
             0 => "+" + Money(terms.FeeOf(c.Fee, state.Tunes) - c.Fee),
-            1 => string.Format(CultureInfo.InvariantCulture, "+{0} pick(s)", terms.ExtraPicks(state.Tunes)),
-            2 => string.Format(CultureInfo.InvariantCulture, "{0:0} % of the costs paid", terms.ExpensesShare(state.Tunes) * 100),
-            _ => string.Format(CultureInfo.InvariantCulture, "{0:0} % less heat", (1 - terms.HeatShare(state.Tunes)) * 100),
+            1 => Lines.Format("career_contracts.pick_s", terms.ExtraPicks(state.Tunes)),
+            2 => Lines.Format("career_contracts.of_the_costs_paid", terms.ExpensesShare(state.Tunes) * 100),
+            _ => Lines.Format("career_contracts.less_heat", (1 - terms.HeatShare(state.Tunes)) * 100),
         });
 
     // What the employer's tier did to the offer, the fee shown and the points counted already, and a trusted one's support.
@@ -209,27 +219,27 @@ internal static class CareerContractsContent
         var terms = new List<string>();
         if (t.StandingFeeFactors[tier] != 1.0)
         {
-            terms.Add(string.Format(CultureInfo.InvariantCulture, "fee x{0:0.##}", t.StandingFeeFactors[tier]));
+            terms.Add(Lines.Format("career_contracts.fee_x", t.StandingFeeFactors[tier]));
         }
 
         if (t.StandingNegotiationPoints[tier] is var points and not 0)
         {
-            terms.Add(string.Format(CultureInfo.InvariantCulture, "{0:+0;-0} point{1}", points, Math.Abs(points) == 1 ? string.Empty : "s"));
+            terms.Add(Math.Abs(points) == 1 ? Lines.Format("career_contracts.one_point", points) : Lines.Format("career_contracts.points", points));
         }
 
         if (tier == Standing.Trusted)
         {
-            terms.Add("richer work");
+            terms.Add(Lines.Text("career_contracts.richer_work"));
         }
 
         if (terms.Count > 0)
         {
-            yield return "Standing terms: " + string.Join(", ", terms);
+            yield return Lines.Format("career_contracts.standing_terms", string.Join(", ", terms));
         }
 
         if (c.Support)
         {
-            yield return "A support flight joins the sortie";
+            yield return Lines.Text("career_contracts.a_support_flight_joins");
         }
     }
 
@@ -237,7 +247,7 @@ internal static class CareerContractsContent
     private static string Sky(CareerState state, Contract c, CareerWeather weather)
     {
         var m = Modifiers(state, c, weather);
-        return (m.Weather is { } w ? "; " + w.Label : string.Empty) + (m.Night ? "; Night" : string.Empty);
+        return (m.Weather is { } w ? "; " + w.Label : string.Empty) + (m.Night ? Lines.Text("career_contracts.night_clause") : string.Empty);
     }
 
     /// <summary>A job's head: its title, its threat in skulls and its fee, empty for a raid's.</summary>

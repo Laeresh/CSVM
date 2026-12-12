@@ -410,7 +410,7 @@ internal sealed class GangFlight
             _traitor = _wingmen.Find(w => w.Seat.Pilot?.Id == id && !w.Crashed && w.Aircraft.InPlay);
             if (_traitor != null)
             {
-                _post("RADIO: WINGMAN ON A PRIVATE CHANNEL", HudMessages.Side.Enemy);
+                _post(Lines.Text("career_flight.radio_wingman_on_a"), HudMessages.Side.Enemy);
                 Log.Info("core", $"career: wingman {_traitor.Aircraft.Name} (crew {id}) is heard on a private frequency after {_elapsed():0.0} s");
             }
         }
@@ -444,7 +444,7 @@ internal sealed class GangFlight
             }
         }
 
-        _post("YOUR WINGMAN HAS TURNED TRAITOR", HudMessages.Side.Enemy);
+        _post(Lines.Text("career_flight.your_wingman_has_turned"), HudMessages.Side.Enemy);
         Log.Info("core", $"career: wingman {ai.Name} turns traitor after {_elapsed():0.0} s, on team {ai.Team} after the captain");
     }
 

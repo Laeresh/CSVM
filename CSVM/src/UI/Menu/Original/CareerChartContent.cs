@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using CSVM.Session.Career;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerWords;
 
 namespace CSVM.UI.Menu.Original;
@@ -24,15 +24,15 @@ internal static class CareerChartContent
         ArgumentNullException.ThrowIfNull(state);
         if (state.Finished)
         {
-            return new List<string> { state.CaptainKilled ? "The captain was killed." : "The collectors took the zeppelin.", "The career is over." };
+            return new List<string> { state.CaptainKilled ? Lines.Text("career_chart.the_captain_was_killed") : Lines.Text("career_chart.the_collectors_took_the"), Lines.Text("career_chart.the_career_is_over") };
         }
 
         var act = CareerBridgeContent.Act(state) is { NextMission: { } seq } running
-            ? new List<string> { CareerBridgeContent.ActLine(running), mission?.Invoke(seq) ?? string.Format(CultureInfo.InvariantCulture, "Mission {0}", seq + 1) }
+            ? new List<string> { CareerBridgeContent.ActLine(running), mission?.Invoke(seq) ?? Lines.Format("career.mission", seq + 1) }
             : null;
         var lines = state.Jobs.ActiveContract is { } active
-            ? new List<string> { "Contract: " + CareerBridgeContent.OfferHead(active), CareerBridgeContent.OfferTerms(active) }
-            : act ?? new List<string> { "No contract taken" };
+            ? new List<string> { Lines.Format("career_chart.contract", CareerBridgeContent.OfferHead(active)), CareerBridgeContent.OfferTerms(active) }
+            : act ?? new List<string> { Lines.Text("career.no_contract_taken") };
         if (act != null && lines != act)
         {
             lines.InsertRange(0, act);
@@ -40,7 +40,7 @@ internal static class CareerChartContent
 
         if (state.Jobs.PendingEventSortie == EventSortieKind.CameraPlane)
         {
-            lines.Add("The studio's camera plane flies with the next contract");
+            lines.Add(Lines.Text("career_chart.the_studios_camera_plane"));
         }
 
         return lines;
@@ -54,24 +54,24 @@ internal static class CareerChartContent
         ArgumentNullException.ThrowIfNull(state);
         if (state.Finished)
         {
-            return new List<string> { "No payday comes any more" };
+            return new List<string> { Lines.Text("career.no_payday_comes_any") };
         }
 
         var lines = new List<string>();
         if (state.Jobs.PendingDefence != null)
         {
-            lines.Add("Raiders are closing in!");
+            lines.Add(Lines.Text("career.raiders_are_closing_in"));
         }
 
         if (state.Jobs.PendingEvent != null)
         {
-            lines.Add("An event waits on the bridge.");
+            lines.Add(Lines.Text("career.an_event_waits_on"));
         }
 
         // The stopwatch shows heat but not where the law hunts; the Reputation page's words for it.
         if (state.Notoriety.HuntedRegion is { } region)
         {
-            lines.Add("Hunted region: " + CareerWords.Words(region));
+            lines.Add(Lines.Format("career_chart.hunted_region", CareerWords.Words(region)));
         }
 
         if (CareerBridgeContent.Warned(state) is { } next)
@@ -79,20 +79,20 @@ internal static class CareerChartContent
             lines.Add(CareerBridgeContent.WarnedLine(next));
         }
 
-        lines.Add(string.Format(CultureInfo.InvariantCulture, "Next payday: day {0}", state.NextPayday));
+        lines.Add(Lines.Format("career_chart.next_payday_day", state.NextPayday));
         if (state.Workshop.NextDone() is { } done)
         {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "{0} out of shop: day {1}", done.Plane, state.Day + done.Days));
+            lines.Add(Lines.Format("career_chart.out_of_shop_day", done.Plane, state.Day + done.Days));
         }
 
         if (state.Hands.CaptainDaysToFit > 0)
         {
-            lines.Add("Captain hurt: fit to fly in " + CareerWords.Days(state.Hands.CaptainDaysToFit));
+            lines.Add(Lines.Format("career_chart.captain_hurt_fit_to", CareerWords.Days(state.Hands.CaptainDaysToFit)));
         }
 
         if (state.Zeppelin.Work is { } work)
         {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "Shipyard done: day {0}", state.Day + Math.Max(1, work.DaysLeft)));
+            lines.Add(Lines.Format("career_chart.shipyard_done_day", state.Day + Math.Max(1, work.DaysLeft)));
         }
 
         return lines;
@@ -102,6 +102,6 @@ internal static class CareerChartContent
     public static List<string> Figures(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return state.Planes.Select(CareerBridgeContent.PlaneStatus).Prepend("Debt " + Money(state.Ledger.Debt)).ToList();
+        return state.Planes.Select(CareerBridgeContent.PlaneStatus).Prepend(Lines.Format("career.debt", Money(state.Ledger.Debt))).ToList();
     }
 }

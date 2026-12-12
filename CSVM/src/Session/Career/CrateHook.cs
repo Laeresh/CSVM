@@ -81,7 +81,7 @@ internal sealed class CrateHook
             _lost = true;
             _crate.Visible = false;
             Log.Info("core", $"career: {Carrier.Name} is down, the hooked crate is lost with it");
-            return "THE CRATE IS LOST";
+            return Lines.Text("career_flight.the_crate_is_lost");
         }
 
         var flying = planes.Where(p => p.InPlay).ToList();

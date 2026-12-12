@@ -7,6 +7,7 @@ using CSVM.Display;
 using CSVM.Flight.Weapons;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
 namespace CSVM.UI.Menu.Original;
@@ -127,10 +128,10 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
         var item = items[pick];
         float right = TextX(right: true), half = (TextWidth - ButtonGap) / 2f;
         bool buys = CareerMarketContent.BuyCount(state, item, 1) > 0, sells = item.Held > 0;
-        rows.Add(Button(BuyKey, "BUY", right, BuyRowY, half, buys));
-        rows.Add(Button(BuyAllKey, "BUY ALL", right + half + ButtonGap, BuyRowY, half, buys));
-        rows.Add(Button(SellKey, "SELL", right, SellRowY, half, sells));
-        rows.Add(Button(SellAllKey, "SELL ALL", right + half + ButtonGap, SellRowY, half, sells));
+        rows.Add(Button(BuyKey, Lines.Text("career_market.buy"), right, BuyRowY, half, buys));
+        rows.Add(Button(BuyAllKey, Lines.Text("career_market.buy_all"), right + half + ButtonGap, BuyRowY, half, buys));
+        rows.Add(Button(SellKey, Lines.Text("career_market.sell"), right, SellRowY, half, sells));
+        rows.Add(Button(SellAllKey, Lines.Text("career_market.sell_all"), right + half + ButtonGap, SellRowY, half, sells));
     }
 
     /// <inheritdoc/>
@@ -247,13 +248,13 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
         float filterTop = BoardLine.InkCentredTop(SubTabY, SubTabHeight, DetailSize);
         ComposeHint(layers, Chrome.Host.Hint(InputAction.MenuPreviousFilter), left - SubTabGap, filterTop, DetailSize, leftEnd: true);
         ComposeHint(layers, Chrome.Host.Hint(InputAction.MenuNextFilter), left + TextWidth + SubTabGap, filterTop, DetailSize, leftEnd: false);
-        ComposeHeading(layers, "THE MARKET", right: false);
+        ComposeHeading(layers, Lines.Text("career_market.the_market"), right: false);
         _table.ComposeCount(layers, items.Count, RowPitch);
         _table.ComposeBar(layers, items.Count, RowPitch);
-        ComposeCells(layers, new[] { "Hold", "Item", "Shelf", "Price" }, left, BodyTop, Faded, bold: true);
+        ComposeCells(layers, new[] { Lines.Text("career_market.hold"), Lines.Text("career_market.item"), Lines.Text("career_market.shelf"), Lines.Text("career.price") }, left, BodyTop, Faded, bold: true);
         if (items.Count == 0)
         {
-            Write(layers, "Nothing to trade here.", left, ListTop, TextWidth, DetailSize, bold: false, Faded);
+            Write(layers, Lines.Text("career_market.nothing_to_trade_here"), left, ListTop, TextWidth, DetailSize, bold: false, Faded);
         }
 
         Write(layers, CareerPortContent.PortLine(state), right, PortTop, TextWidth, DetailSize, bold: false, Faded);
@@ -376,33 +377,33 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
     // The hold's, the shelf's and the price's lines and the planes the item fits, in the counts a package holds.
     private static IEnumerable<string> Facts(CareerState state, MarketItem item)
     {
-        string unit = item.Rounds != null ? "rounds" : item.Rocket != null ? "rockets" : string.Empty;
-        string Of(int n) => unit.Length == 0 ? string.Empty : string.Format(CultureInfo.InvariantCulture, " ({0:N0} {1})", n, unit);
-        yield return "In the hold: " + (item.Held > 0 ? CareerWords.Packages(item.Held, item.Per) + Of(item.Held) : "none");
-        yield return "On the shelf: " + (item.ShelfPackages > 0 ? item.ShelfPackages.ToString(CultureInfo.InvariantCulture) + Of(item.Shelf) : "none");
+        string Of(int n) => item.Rounds != null ? Lines.Format("career_market.rounds", n)
+            : item.Rocket != null ? Lines.Format("career_market.rockets", n)
+            : string.Empty;
+        yield return Lines.Format("career_market.in_the_hold", item.Held > 0 ? CareerWords.Packages(item.Held, item.Per) + Of(item.Held) : Lines.Text("career_market.none"));
+        yield return Lines.Format("career_market.on_the_shelf", item.ShelfPackages > 0 ? item.ShelfPackages.ToString(CultureInfo.InvariantCulture) + Of(item.Shelf) : Lines.Text("career_market.none"));
         if (item.Crate != null)
         {
-            yield return string.Format(CultureInfo.InvariantCulture, "Cargo hold: {0} of {1} crates", state.Spoils.CrateCount, state.Zeppelin.CargoHoldCap);
+            yield return Lines.Format("career_market.cargo_hold_of_crates", state.Spoils.CrateCount, state.Zeppelin.CargoHoldCap);
         }
 
         if (CareerMarketContent.BuyPrice(state, item) is { } price && item.ShelfPackages > 0)
         {
-            yield return "Price " + CareerWords.Money(price) + Per(item);
+            yield return Lines.Format("career_market.price_per", CareerWords.Money(price), Per(item));
         }
 
-        yield return "The port pays " + CareerWords.Money(CareerMarketContent.SalePrice(state, item))
-            + (item.Held > 0 && item.Held < item.Per ? Of(item.Held) : Per(item));
+        yield return Lines.Format("career_market.the_port_pays_per", CareerWords.Money(CareerMarketContent.SalePrice(state, item)), item.Held > 0 && item.Held < item.Per ? Of(item.Held) : Per(item));
         if (CareerMarketContent.Fits(state, item) is { } fits)
         {
-            yield return "Fits: " + (fits.Count > 0 ? string.Join(", ", fits) : "none of the gang's planes");
+            yield return Lines.Format("career_market.fits", fits.Count > 0 ? string.Join(", ", fits) : Lines.Text("career_market.none_of_the_gangs"));
         }
     }
 
     // " for 2,800 rounds", " for a rack of 3"; nothing for a part or a crate.
     private static string Per(MarketItem item) =>
-        item.Rounds != null ? string.Format(CultureInfo.InvariantCulture, " for {0:N0} rounds", item.Per)
-        : item.Rocket != null ? string.Format(CultureInfo.InvariantCulture, " for a rack of {0}", item.Per)
-        : item.Crate != null ? " a crate" : string.Empty;
+        item.Rounds != null ? Lines.Format("career_market.for_rounds", item.Per)
+        : item.Rocket != null ? Lines.Format("career_market.for_a_rack_of", item.Per)
+        : item.Crate != null ? Lines.Text("career_market.a_crate") : string.Empty;
 
     // The four cells: held right-aligned, the name after it, the shelf right-aligned before the price at the right edge.
     private static void ComposeCells(BoardLayers layers, IReadOnlyList<string> cells, float x, float y, BoardTint ink, bool bold)

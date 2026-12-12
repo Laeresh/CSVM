@@ -43,9 +43,6 @@ public static class CareerSorties
     /// <summary>The dice stream an air race's course is drawn on, keyed by the contract's seed.</summary>
     public const string RaceCourseStream = "air-race-course";
 
-    // A scenario's seats are its author's, so its guests fly seats added beside them (SeatGuests).
-    private const string ScenarioGuestRefusal = "a scenario guest flies a spare";
-
     // Each world's model per prefab, one whose copy gets its own damage pool and death sequence; a
     // gun's copy also adopts its AA emplacement. The career-worlds suites check each. A supply dump stands
     // our own models (SupplyDump, #464). Its entry names the worlds that offer strikes, and the copy placed
@@ -85,6 +82,9 @@ public static class CareerSorties
 
     /// <summary>The open-sea worlds a crossing's ambush may fly, in the install's order.</summary>
     public static IReadOnlyList<string> OpenSeaWorlds { get; } = OpenSea.Keys.Order(StringComparer.Ordinal).ToArray();
+
+    // A scenario's seats are its author's, so its guests fly seats added beside them (SeatGuests).
+    private static string ScenarioGuestRefusal => Lines.Text("career_sortie.a_scenario_guest_flies");
 
     /// <summary>The open-sea world a crossing's ambush seeded <paramref name="seed"/> flies, drawn on <see cref="OpenSeaStream"/>.</summary>
     public static string OpenSeaWorld(ulong seed) => OpenSeaWorlds[CareerDice.For(seed, OpenSeaStream).Range(0, 0, OpenSeaWorlds.Count - 1)];
@@ -372,12 +372,12 @@ public static class CareerSorties
         ArgumentNullException.ThrowIfNull(career);
         bool Flies(int plane) => plane >= 0 && plane < career.Planes.Count && SortieOrder.Offered(career.Planes[plane]);
         var flier = career.Hands.Crew.FirstOrDefault(c => c.Id == pilot);
-        refusal = career.Legends.Running?.NextMission == null ? "No act running"
-            : career.Hands.CaptainDaysToFit > 0 ? "The captain is hurt"
-            : !Flies(captain) ? "The captain's plane cannot fly"
+        refusal = career.Legends.Running?.NextMission == null ? Lines.Text("career_sortie.no_act_running")
+            : career.Hands.CaptainDaysToFit > 0 ? Lines.Text("career_sortie.the_captain_is_hurt")
+            : !Flies(captain) ? Lines.Text("career_sortie.the_captains_plane_cannot")
             : wingman is not { } seat ? null
-            : seat == captain || !Flies(seat) ? "The wingman's plane cannot fly"
-            : flier is not { IsPilot: true, IsFit: true } ? "No fit pilot for the wingman's plane"
+            : seat == captain || !Flies(seat) ? Lines.Text("career_sortie.the_wingmans_plane_cannot")
+            : flier is not { IsPilot: true, IsFit: true } ? Lines.Text("career_sortie.no_fit_pilot_for")
             : null;
         if (refusal != null)
         {
@@ -424,7 +424,7 @@ public static class CareerSorties
         // The pool compares by name; a plane's index is its unique name here, since two gang planes may share one.
         var planes = Campaign.CoopPlanePool.Resolve(spares.Select(p => p.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList(),
             picks.Select(p => p == Campaign.CoopPlanePool.Unpicked ? p : spares.IndexOf(p)).ToList());
-        refusal = picks.Any(p => p != Campaign.CoopPlanePool.Unpicked && !spares.Contains(p)) ? "A guest's plane is no spare" : null;
+        refusal = picks.Any(p => p != Campaign.CoopPlanePool.Unpicked && !spares.Contains(p)) ? Lines.Text("career_sortie.a_guests_plane_is") : null;
         return refusal != null ? null
             : planes.Select((p, i) => p >= 0 ? SeatOf(career.Planes[spares[p]], spares[p], Slug()) : LoanerSeat(gang + i, stock)).ToList();
     }
@@ -461,7 +461,7 @@ public static class CareerSorties
     /// scenario's seats stay as authored, its guests' added beside them.</summary>
     public static string? GuestRefusal(CareerSortieSpec sortie, int seat) =>
         (AuthoredScenario(sortie) ? ScenarioGuestRefusal : null) ?? GuestRefusal(sortie.Event, Math.Min(sortie.Wingmen, (sortie.Seats?.Count ?? 0) - 1), seat)
-        ?? (sortie.Seats![seat].Guest != null ? "a guest already flies it" : null);
+        ?? (sortie.Seats![seat].Guest != null ? Lines.Text("career_sortie.a_guest_already_flies") : null);
 
     /// <summary><see cref="GuestRefusal(CareerSortieSpec, int)"/> on a flight check's <paramref name="order"/> before its
     /// launch spec is built, which a page may ask every frame (phase 6 C23).</summary>
@@ -469,16 +469,16 @@ public static class CareerSorties
     {
         ArgumentNullException.ThrowIfNull(order);
         // A Legends order flies no contract; its guests take spares (GuestSpares), never its seats.
-        return order.Contract is not { } contract ? "a Legends guest flies a spare"
+        return order.Contract is not { } contract ? Lines.Text("career_sortie.a_legends_guest_flies")
             : AuthoredScenario(contract) ? ScenarioGuestRefusal
             : GuestRefusal((int?)contract.Event, Math.Min(order.Wingmen, order.Seats.Count - 1), seat);
     }
 
     /// <summary>The refusal of both overloads by the sortie's event and wingman seats, before any guest is seated.</summary>
     public static string? GuestRefusal(int? sortieEvent, int wingmen, int seat) =>
-        sortieEvent == (int)EventSortieKind.PilotDuel ? "a duel flies no wingman"
-        : seat == 0 ? "the captain's seat"
-        : seat < 0 || seat > wingmen ? "no wingman's seat"
+        sortieEvent == (int)EventSortieKind.PilotDuel ? Lines.Text("career_sortie.a_duel_flies_no")
+        : seat == 0 ? Lines.Text("career_sortie.the_captains_seat")
+        : seat < 0 || seat > wingmen ? Lines.Text("career_sortie.no_wingmans_seat")
         : null;
 
     /// <summary><paramref name="sortie"/> with the guest at network seat <paramref name="guest"/> flying wingman seat
@@ -722,12 +722,12 @@ public static class CareerSorties
     /// <summary>Why a downed captain is offered no relaunch (zeppelin-travel decision 15), or null when one is. The
     /// refusals: a duel, no gang zeppelin, the one relaunch used, no fit spare, a killed or badly hurt roll at the down.</summary>
     internal static string? RelaunchRefusal(bool zeppelin, bool used, int spares, InjuryOutcome injury, bool duel = false) =>
-        duel ? "a duel allows no relaunch"
-        : !zeppelin ? "no zeppelin on the map"
-        : used ? "the relaunch is used"
-        : spares == 0 ? "no fit spare plane aboard"
-        : injury == InjuryOutcome.Killed ? "the captain is killed"
-        : injury == InjuryOutcome.BadlyHurt ? "the captain is badly hurt"
+        duel ? Lines.Text("career_sortie.a_duel_allows_no")
+        : !zeppelin ? Lines.Text("career_sortie.no_zeppelin_on_the")
+        : used ? Lines.Text("career_sortie.the_relaunch_is_used")
+        : spares == 0 ? Lines.Text("career_sortie.no_fit_spare_plane")
+        : injury == InjuryOutcome.Killed ? Lines.Text("career_sortie.the_captain_is_killed")
+        : injury == InjuryOutcome.BadlyHurt ? Lines.Text("career_sortie.the_captain_is_badly")
         : null;
 
     // A Legends seat's loads until C22's page picks them: slug in the guns and nothing on the pylons.

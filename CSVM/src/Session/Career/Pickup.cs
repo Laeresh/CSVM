@@ -240,13 +240,13 @@ internal sealed class Pickup
             // The leg into the stop is done, so the run's last leg, the take-off, waits out the pickup's time on the ground.
             _landed = true;
             _run.Frozen = true;
-            _post("THE PICKUP TOUCHED DOWN");
+            _post(Lines.Text("career_flight.the_pickup_touched_down"));
             Log.Info("core", $"career: the pickup lands after {_elapsed():0.0} s");
         }
         else if (_run.Frozen && (_waited += dt) >= tunes.RescueWaitSeconds)
         {
             _run.Frozen = false;
-            _post("THE PICKUP IS TAKING OFF");
+            _post(Lines.Text("career_flight.the_pickup_is_taking"));
         }
 
         if (_run.Following)
@@ -301,7 +301,7 @@ internal sealed class Pickup
         plane.Activate(Path[0], Path[1]);
         plane.Held = true;
         plane.PlaceHeld(Path[0], Path[1]);
-        _post("THE PICKUP IS COMING IN");
+        _post(Lines.Text("career_flight.the_pickup_is_coming"));
         Log.Info("core", $"career: the pickup comes in after {_elapsed():0.0} s from {Path[0].Y - Path[2].Y:0} m over touchdown at {Path[2].Y:0} m, stop at {Path[3].Y:0} m");
     }
 }

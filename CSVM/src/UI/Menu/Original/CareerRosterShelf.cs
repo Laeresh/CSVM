@@ -5,6 +5,7 @@ using System.Linq;
 using CSVM.Display;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -122,7 +123,7 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
         {
             rows.Add(new OriginalRow(CareerRosterPage.NameKey, _roster.Draft, OriginalRowKind.TextField, left.X + Inset, left.Y + Inset + 48f,
                 left.Width - (2f * Inset), BoxHeight, true, 0, null));
-            rows.Add(new OriginalRow(CareerRosterPage.StartKey, "START", OriginalRowKind.TextButton, right.X + right.Width - Inset - width, y, width,
+            rows.Add(new OriginalRow(CareerRosterPage.StartKey, Lines.Text("career.start"), OriginalRowKind.TextButton, right.X + right.Width - Inset - width, y, width,
                 PlaqueHeight, Career.NameRefusal(_roster.Draft) == null, 0, null));
 
             // Each option row's two arrows, as the Contracts terms' minus and plus, level with the name box downward.
@@ -137,8 +138,8 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
             return;
         }
 
-        rows.Add(new OriginalRow(OpenKey, "OPEN", OriginalRowKind.TextButton, right.X + Inset, y, width, PlaqueHeight, _peek != null, 0, null));
-        rows.Add(new OriginalRow(ScuttleKey, "SCUTTLE", OriginalRowKind.TextButton, right.X + Inset + width + 8f, y, width, PlaqueHeight, true, 0, null));
+        rows.Add(new OriginalRow(OpenKey, Lines.Text("career.open"), OriginalRowKind.TextButton, right.X + Inset, y, width, PlaqueHeight, _peek != null, 0, null));
+        rows.Add(new OriginalRow(ScuttleKey, Lines.Text("career.scuttle"), OriginalRowKind.TextButton, right.X + Inset + width + 8f, y, width, PlaqueHeight, true, 0, null));
     }
 
     /// <inheritdoc/>
@@ -218,7 +219,7 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
                 bool empty = _roster.Draft.Length == 0;
                 if (!_blank)
                 {
-                    Chrome.ComposeSpine(layers, x, SpineY, blank: true, empty ? "Name the gang" : _roster.Draft, mark,
+                    Chrome.ComposeSpine(layers, x, SpineY, blank: true, empty ? Lines.Text("career.name_the_gang") : _roster.Draft, mark,
                         colour: empty ? CareerLogbookChrome.Faded : null);
                 }
             }
@@ -273,10 +274,10 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
         var (left, right) = Pages;
         float width = left.Width - (2f * Inset);
         CareerLogbookChrome.Write(log, _pick!.ToUpperInvariant(), left.X + Inset, left.Y + Inset, width, CareerLogbookChrome.RowSize, bold: true);
-        CareerLogbookChrome.Write(log, "WHAT'S NEXT", right.X + Inset, right.Y + Inset, width, CareerLogbookChrome.RowSize, bold: true);
+        CareerLogbookChrome.Write(log, Lines.Text("career.whats_next"), right.X + Inset, right.Y + Inset, width, CareerLogbookChrome.RowSize, bold: true);
         if (_peek is not { } peek)
         {
-            CareerLogbookChrome.Write(log, "The save does not read", left.X + Inset, left.Y + Inset + 26f, width, CareerLogbookChrome.DetailSize, bold: false);
+            CareerLogbookChrome.Write(log, Lines.Text("career.the_save_does_not"), left.X + Inset, left.Y + Inset + 26f, width, CareerLogbookChrome.DetailSize, bold: false);
             return;
         }
 
@@ -292,8 +293,8 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
     {
         var (left, right) = Pages;
         float width = left.Width - (2f * Inset);
-        CareerLogbookChrome.Write(log, "A NEW GANG", left.X + Inset, left.Y + Inset, width, CareerLogbookChrome.RowSize, bold: true);
-        CareerLogbookChrome.Write(log, "Name the gang:", left.X + Inset, left.Y + Inset + 28f, width, CareerLogbookChrome.DetailSize, bold: false);
+        CareerLogbookChrome.Write(log, Lines.Text("career.a_new_gang"), left.X + Inset, left.Y + Inset, width, CareerLogbookChrome.RowSize, bold: true);
+        CareerLogbookChrome.Write(log, Lines.Text("career.name_the_gang_prompt"), left.X + Inset, left.Y + Inset + 28f, width, CareerLogbookChrome.DetailSize, bold: false);
         float words = right.X + Inset + (2f * StepButton) + 12f;
         for (int i = 0; i < CareerRosterContent.OptionRows; i++)
         {

@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using CSVM.UI.Campaign;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -80,10 +81,10 @@ internal sealed class CareerBridgePage : CareerActionPage
         }
 
         Host.RaiseDialog(
-            "Give up the " + CareerWords.Words(act.Act.Region) + " act? Its missions left are not flown.",
+            Lines.Format("career_chart.give_up_the_act", CareerWords.Words(act.Act.Region)),
             DialogIcon.Query,
-            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, "Give up", () => Career.GiveUpAct()),
-            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, "Fly on", null));
+            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, Lines.Text("career_chart.give_up"), () => Career.GiveUpAct()),
+            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, Lines.Text("career_chart.fly_on"), null));
     }
 
     /// <summary>Raises a pending event as the message box, one button a choice, unless a box already stands.
@@ -120,14 +121,14 @@ internal sealed class CareerBridgePage : CareerActionPage
     internal void AskScuttle(string name)
     {
         Host.RaiseDialog(
-            "Scuttle " + name + "? The gang and its save are gone for good.",
+            Lines.Format("career_chart.scuttle_the_gang_and", name),
             DialogIcon.Query,
-            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, "Scuttle", () =>
+            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, Lines.Text("career_chart.scuttle"), () =>
             {
                 Career.Delete(name);
                 Host.Open(OriginalScreen.CareerRoster);
             }),
-            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, "Keep", null));
+            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, Lines.Text("career.keep"), null));
     }
 
     // The taken base defence's or event sortie's briefing, else CONTRACTS when the gang cannot fly it.

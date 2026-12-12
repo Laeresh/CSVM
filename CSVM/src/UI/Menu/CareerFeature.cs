@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Session.Career;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu;
 
@@ -18,9 +19,6 @@ public sealed class CareerFeature : IMenuFeature
 {
     /// <summary>The longest gang name, which is also the save file's name.</summary>
     public const int NameLimit = 24;
-
-    /// <summary>Why every action of a <see cref="CareerState.Finished"/> career is refused.</summary>
-    public const string Over = "The career is over";
 
     private readonly Func<CareerStore> _store;
     // ⚠ Read once. The Market tab asks for a stock fit or label many times a frame, and a read per ask held it near 6 fps.
@@ -60,6 +58,9 @@ public sealed class CareerFeature : IMenuFeature
         _weather = new Lazy<CareerWeather>(weather ?? (() => CareerWeather.None));
         _names = new Lazy<AceNames>(names ?? (() => AceNames.None));
     }
+
+    /// <summary>Why every action of a <see cref="CareerState.Finished"/> career is refused.</summary>
+    public static string Over => Lines.Text("career.the_career_is_over");
 
     /// <summary>The career open, or null.</summary>
     public CareerState? Current { get; private set; }
@@ -116,17 +117,17 @@ public sealed class CareerFeature : IMenuFeature
         string trimmed = (name ?? string.Empty).Trim();
         if (trimmed.Length == 0)
         {
-            return "Name the gang first";
+            return Lines.Text("career.name_the_gang_first");
         }
 
         if (trimmed.Length > NameLimit)
         {
-            return "That name is too long";
+            return Lines.Text("career.that_name_is_too");
         }
 
         string key = CustomPlaneStore.FileKey(trimmed);
         return Careers.Any(c => string.Equals(CustomPlaneStore.FileKey(c), key, StringComparison.OrdinalIgnoreCase))
-            ? "A gang of that name already flies"
+            ? Lines.Text("career.a_gang_of_that")
             : null;
     }
 
@@ -516,7 +517,7 @@ public sealed class CareerFeature : IMenuFeature
     /// message 12141 for the career's bomb, which no dropdown offers, or else the id.</summary>
     public string RocketLabel(string weaponId) =>
         _stock.Value?.Options.PylonOrdnance.FirstOrDefault(o => o.Id == weaponId).Label
-        ?? (weaponId == WeaponDefs.GlidebombId ? "Glidebomb" : weaponId);
+        ?? (weaponId == WeaponDefs.GlidebombId ? Lines.Text("career.glidebomb") : weaponId);
 
     /// <summary>Rocket <paramref name="weaponId"/>'s row in the Ammo Selection screen's rocket table, the index its langui
     /// strings take (<c>docs/formats/campaign-screens.md</c>). It is -1 where the table lacks it or none was read.</summary>

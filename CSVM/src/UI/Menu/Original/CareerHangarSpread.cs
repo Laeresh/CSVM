@@ -5,6 +5,7 @@ using System.Linq;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
+using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerHangarContent;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
@@ -67,11 +68,12 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     private const float ButtonTop = 1f;
     private const float ButtonGap = 4f;
 
-    private static readonly (string Prefix, string Label, float Width)[] TicketButtons =
+    // Each button's row key, the key of its line and its width.
+    private static readonly (string Prefix, string Line, float Width)[] TicketButtons =
     {
-        (CareerHangarPage.UpRowPrefix, "UP", 40f),
-        (CareerHangarPage.FirstRowPrefix, "FIRST", 52f),
-        (CareerHangarPage.DropRowPrefix, "DROP", 52f),
+        (CareerHangarPage.UpRowPrefix, "career_refit.up", 40f),
+        (CareerHangarPage.FirstRowPrefix, "career_refit.first", 52f),
+        (CareerHangarPage.DropRowPrefix, "career_refit.drop", 52f),
     };
 
     private static readonly float ButtonsWidth = TicketButtons.Sum(b => b.Width + ButtonGap);
@@ -178,11 +180,11 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
 
         if (_hold)
         {
-            rows.Add(new OriginalRow(HangarKey, "HANGAR", OriginalRowKind.TextButton, BackMarkX, MarkY, TabWidth, TabHeight, true, 0, null));
+            rows.Add(new OriginalRow(HangarKey, Lines.Text("career_refit.hangar"), OriginalRowKind.TextButton, BackMarkX, MarkY, TabWidth, TabHeight, true, 0, null));
             return;
         }
 
-        rows.Add(new OriginalRow(HoldKey, "HOLD", OriginalRowKind.TextButton, MarkX, MarkY, TabWidth, TabHeight, true, 0, null));
+        rows.Add(new OriginalRow(HoldKey, Lines.Text("career_refit.hold"), OriginalRowKind.TextButton, MarkX, MarkY, TabWidth, TabHeight, true, 0, null));
 
         float x = TextX(right: false), pitch = Pitch(state);
         for (int i = 0; i < state.Planes.Count; i++)
@@ -207,23 +209,23 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             rows.Add(CareerLogbookChrome.ListRow(TicketRowPrefix, n, tickets[n].Name, right + WordsX - 4f, y, tickets[n].Plane >= 0) with
             { Width = TextWidth - WordsX + 4f - (picked ? ButtonsWidth + ButtonGap : 0f), Height = TicketHeight });
             float bx = right + TextWidth - ButtonsWidth;
-            foreach (var (prefix, label, width) in picked ? TicketButtons : Array.Empty<(string, string, float)>())
+            foreach (var (prefix, line, width) in picked ? TicketButtons : Array.Empty<(string, string, float)>())
             {
                 bool live = prefix == CareerHangarPage.DropRowPrefix ? state.Workshop.QueuedForRepair(pick) : CanMoveUp(state, pick);
-                rows.Add(new OriginalRow(prefix + of, label, OriginalRowKind.TextButton, bx, y + ButtonTop, width, ButtonHeight, live, 0, null));
+                rows.Add(new OriginalRow(prefix + of, Lines.Text(line), OriginalRowKind.TextButton, bx, y + ButtonTop, width, ButtonHeight, live, 0, null));
                 bx += width + ButtonGap;
             }
         }
 
         // The queue's two over the refit's two. Stripping is the refit's take-off in one press, so it needs the hangar REFIT does.
-        rows.Add(FootPlaque(CareerHangarPage.QueueRowPrefix + of, "QUEUE REPAIR", 0, 2, state.Workshop.CanQueueRepair(pick)) with { Y = PageFoot - FootPlaqueHeight - UpperFoot });
-        rows.Add(FootPlaque(CareerHangarPage.QueueAllKey, "QUEUE ALL", 1, 2, CanQueueAll(state)) with { Y = PageFoot - FootPlaqueHeight - UpperFoot });
+        rows.Add(FootPlaque(CareerHangarPage.QueueRowPrefix + of, Lines.Text("career_refit.queue_repair"), 0, 2, state.Workshop.CanQueueRepair(pick)) with { Y = PageFoot - FootPlaqueHeight - UpperFoot });
+        rows.Add(FootPlaque(CareerHangarPage.QueueAllKey, Lines.Text("career.queue_all"), 1, 2, CanQueueAll(state)) with { Y = PageFoot - FootPlaqueHeight - UpperFoot });
         if (_hangar.CanRefit)
         {
-            rows.Add(FootPlaque(CareerHangarPage.RefitRowPrefix + of, "REFIT", 0, 2, true));
+            rows.Add(FootPlaque(CareerHangarPage.RefitRowPrefix + of, Lines.Text("career_refit.refit_caps"), 0, 2, true));
         }
 
-        rows.Add(FootPlaque(CareerHangarPage.StripRowPrefix + of, "STRIP ALL", 1, 2, _hangar.CanRefit && state.Workshop.CanStrip(pick)));
+        rows.Add(FootPlaque(CareerHangarPage.StripRowPrefix + of, Lines.Text("career_refit.strip_all"), 1, 2, _hangar.CanRefit && state.Workshop.CanStrip(pick)));
     }
 
     /// <inheritdoc/>
@@ -307,8 +309,8 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         if (_hold)
         {
             var (ammunition, parts) = Stock(Career, state);
-            ComposeStock(layers, "THE HOLD", ammunition, _ammunition, right: false);
-            ComposeStock(layers, "PARTS", parts, _parts, right: true);
+            ComposeStock(layers, Lines.Text("career_refit.the_hold"), ammunition, _ammunition, right: false);
+            ComposeStock(layers, Lines.Text("career.parts"), parts, _parts, right: true);
             return;
         }
 
@@ -336,7 +338,7 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         // The heading stands over the first ticket showing, or over the idle shop's one line.
         var tickets = Tickets(state);
         float head = (tickets.Count == 0 ? TicketsFoot - TicketPitch : TicketY(_tickets.Top, tickets.Count)) - QueueHeadDrop;
-        Write(layers, "SHOP QUEUE", right, head, TextWidth, DetailSize, bold: true);
+        Write(layers, Lines.Text("career_refit.shop_queue"), right, head, TextWidth, DetailSize, bold: true);
         layers.Lines.Add(new BoardLine(RateLine(state), right, head, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
         _tickets.ComposeBar(layers, tickets.Count, TicketPitch);
         foreach (int n in _tickets.Shown(tickets.Count, TicketPitch))
@@ -421,13 +423,13 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             then?.Invoke();
         }
 
-        string plane = Career.Current?.Planes.ElementAtOrDefault(refit.Plane)?.Build.Name ?? "the plane";
+        string plane = Career.Current?.Planes.ElementAtOrDefault(refit.Plane)?.Build.Name ?? Lines.Text("career_refit.the_plane");
         Chrome.Host.RaiseDialog(
-            "The work order on " + plane + " is not booked.",
+            Lines.Format("career_refit.the_work_order_on", plane),
             DialogIcon.Query,
-            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, "Book it", () => Leave(book: true)),
-            new OriginalDialogAnswer(OriginalShell.DialogOkKey, CampaignBoards.DialogCenterKey, "Scrap it", () => Leave(book: false)),
-            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, "Stay", null));
+            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, Lines.Text("career_refit.book_it"), () => Leave(book: true)),
+            new OriginalDialogAnswer(OriginalShell.DialogOkKey, CampaignBoards.DialogCenterKey, Lines.Text("career_refit.scrap_it"), () => Leave(book: false)),
+            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, Lines.Text("career_refit.stay"), null));
         return true;
     }
 

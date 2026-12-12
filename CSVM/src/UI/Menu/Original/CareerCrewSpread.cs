@@ -111,7 +111,6 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     private const float CaptiveGap = 6f;
 
     private static readonly BoardTint Paper = new(250, 246, 232);
-    private static readonly string[] CaptiveControls = { "RANSOM", "RECRUIT", "RELEASE" };
 
     private readonly Scroll _members;
     private readonly CareerPortPage _port;
@@ -135,6 +134,8 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         _port = port ?? throw new ArgumentNullException(nameof(port));
         _members = new(chrome, CareerLogbookChrome.ListKey, right: false, BodyTop, ListFoot);
     }
+
+    private static string[] CaptiveControls => new[] { Utils.Lines.Text("career_crew.ransom"), Utils.Lines.Text("career_crew.recruit"), Utils.Lines.Text("career.release") };
 
     /// <inheritdoc/>
     public override void BuildRows(List<OriginalRow> rows)
@@ -173,7 +174,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         }
         else
         {
-            rows.Add(FootPlaque(ChangeKey, "CHANGE", 2, 3, true, right: false));
+            rows.Add(FootPlaque(ChangeKey, Utils.Lines.Text("career_crew.change"), 2, 3, true, right: false));
         }
 
         // A captive's file: its paper, then RANSOM, RECRUIT and RELEASE at the title's end, keyed as the sale page's rows.
@@ -198,7 +199,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
             var recruits = state.Voyage.Recruits.Candidates;
             for (int i = 0; i < Math.Min(recruits.Count, ShownRecruits); i++)
             {
-                rows.Add(new OriginalRow(CareerCrewPage.HireRowPrefix + i.ToString(CultureInfo.InvariantCulture), "HIRE", OriginalRowKind.TextButton,
+                rows.Add(new OriginalRow(CareerCrewPage.HireRowPrefix + i.ToString(CultureInfo.InvariantCulture), Utils.Lines.Text("career_crew.hire"), OriginalRowKind.TextButton,
                     right + TextWidth - HireWidth, BodyTop + (i * RecruitPitch) - 1f, HireWidth, HireHeight, HireRefusal(state, recruits[i]) == null, 0, null));
                 rows.AddRange(TraitRows(recruits[i].Traits, i, right, BodyTop + (i * RecruitPitch) + RecruitLinesDrop, TextWidth));
             }
@@ -213,13 +214,13 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         string of = at.ToString(CultureInfo.InvariantCulture);
         if (member.Role != CrewRole.Captain)
         {
-            rows.Add(new OriginalRow(CareerCrewPage.FireRowPrefix + of, "FIRE", OriginalRowKind.TextButton, InX + InWidth - FireWidth, SheetY + 10f,
+            rows.Add(new OriginalRow(CareerCrewPage.FireRowPrefix + of, Utils.Lines.Text("career_crew.fire_caps"), OriginalRowKind.TextButton, InX + InWidth - FireWidth, SheetY + 10f,
                 FireWidth, 22f, true, 0, null));
         }
 
         for (int s = 0; member.IsPilot && s < Skills.Length; s++)
         {
-            rows.Add(new OriginalRow(CareerCrewPage.RaiseRowPrefix + ((at * Skills.Length) + s).ToString(CultureInfo.InvariantCulture), "RAISE",
+            rows.Add(new OriginalRow(CareerCrewPage.RaiseRowPrefix + ((at * Skills.Length) + s).ToString(CultureInfo.InvariantCulture), Utils.Lines.Text("career_crew.raise"),
                 OriginalRowKind.TextButton, InX + InWidth - RaiseWidth, StatTop + (s * StatPitch), RaiseWidth, StatPitch - 4f, CanRaise(state, member, Skills[s]), 0, null));
         }
 
@@ -382,8 +383,8 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         var captives = state.Spoils.Captives;
         if (captives.Count > 0)
         {
-            Write(layers, string.Format(CultureInfo.InvariantCulture, "THE BRIG, {0} OF {1}", captives.Count, state.Zeppelin.BrigCap), left, brig, TextWidth, DetailSize, bold: true);
-            layers.Lines.Add(new BoardLine("Ransom", left, brig, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
+            Write(layers, Utils.Lines.Format("career_crew.the_brig_of", captives.Count, state.Zeppelin.BrigCap), left, brig, TextWidth, DetailSize, bold: true);
+            layers.Lines.Add(new BoardLine(Utils.Lines.Text("career_crew.ransom_column"), left, brig, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
         }
 
         for (int i = 0; i < captives.Count; i++)
@@ -396,7 +397,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
             }
         }
 
-        Write(layers, "THE ARTICLES", left, ArticlesTop, TextWidth, DetailSize, bold: true);
+        Write(layers, Utils.Lines.Text("career_crew.the_articles"), left, ArticlesTop, TextWidth, DetailSize, bold: true);
         layers.Lines.Add(new BoardLine(WageBillLine(state), left, ArticlesTop, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
         Write(layers, ArticlesLine(state, hint: false), left, ArticlesTop + ArticlesPitch + 3f, TextWidth, DetailSize, bold: false);
         Write(layers, ArticlesPay(state.Tunes, state.Hands.ArticlesMode), left, ArticlesTop + (2f * ArticlesPitch) + 3f, TextWidth, DetailSize, bold: false, Faded);
@@ -405,7 +406,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         {
             var member = crew[pick];
             var lines = CrewLines(state, member);
-            ComposeSheet(rows, focus, layers, ("PERSONNEL FILE", InWidth - FireWidth - 8f), member.Name, (CareerWords.Words(member.Role), MoraleCell(state, member)), member,
+            ComposeSheet(rows, focus, layers, (Utils.Lines.Text("career_crew.personnel_file"), InWidth - FireWidth - 8f), member.Name, (CareerWords.Words(member.Role), MoraleCell(state, member)), member,
                 lines.Select((l, k) => (l, !member.IsFit && k == lines.Count - 1)).ToList());
         }
         else if (CaptivePick(state) is { } held)
@@ -471,13 +472,13 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     // skills under it. HIRE's refusals foot the page.
     private static void ComposeRecruits(BoardLayers layers, CareerState state, float x)
     {
-        ComposeHeading(layers, "RECRUITS", right: true);
+        ComposeHeading(layers, Utils.Lines.Text("career_crew.recruits"), right: true);
         var recruits = state.Voyage.Recruits.Candidates.Take(ShownRecruits).ToList();
         for (int i = 0; i < recruits.Count; i++)
         {
             float y = BodyTop + (i * RecruitPitch);
             Write(layers, recruits[i].Name, x, y, TextWidth - HireWidth - 90f, RowSize, bold: true);
-            layers.Lines.Add(new BoardLine("fee " + CareerWords.Money(state.Hands.HireFee(recruits[i])), x, y + 2f, TextWidth - HireWidth - 8f, DetailSize, BoardInk.Row,
+            layers.Lines.Add(new BoardLine(Utils.Lines.Format("career_crew.fee_of", CareerWords.Money(state.Hands.HireFee(recruits[i]))), x, y + 2f, TextWidth - HireWidth - 8f, DetailSize, BoardInk.Row,
                 Justify: BoardJustify.Right, Colour: Faded));
             var lines = RecruitLines(recruits[i]);
             for (int k = 0; k < lines.Count; k++)
@@ -553,7 +554,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         var lines = RecruitLines(recruit).Take(1).Concat(tag.Skip(2)).Select(l => (l, false))
             .Concat(controls.Select((c, k) => c.Why == null ? null : CaptiveControls[k] + ": " + c.Why).OfType<string>().Select(l => (l, true)));
         float title = InWidth - (CaptiveControls.Length * (CaptiveWidth + CaptiveGap)) - 8f;
-        ComposeSheet(rows, focus, layers, ("CAPTIVE", title), tag[0], (tag[1], ("ransom " + CareerWords.Money(captive.Ransom), false)), recruit, lines.ToList());
+        ComposeSheet(rows, focus, layers, (Utils.Lines.Text("career_crew.captive"), title), tag[0], (tag[1], (Utils.Lines.Format("career_crew.ransom_of", CareerWords.Money(captive.Ransom)), false)), recruit, lines.ToList());
     }
 
     // A file as a card over the right page: a member's personnel file or a captive's. The photo box and the biography's
@@ -576,21 +577,21 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
 
         card.Fills.Add(new BoardFill(InX, PhotoY, PhotoWidth, PhotoHeight, Faded.R, Faded.G, Faded.B, 0.12f));
         card.Fills.Add(new BoardFill(InX, PhotoY, PhotoWidth, PhotoHeight, Faded.R, Faded.G, Faded.B, Border: true));
-        card.Lines.Add(new BoardLine("PHOTO", InX, BoardLine.InkCentredTop(PhotoY, PhotoHeight, DetailSize), PhotoWidth, DetailSize, BoardInk.Row,
+        card.Lines.Add(new BoardLine(Utils.Lines.Text("career_crew.photo"), InX, BoardLine.InkCentredTop(PhotoY, PhotoHeight, DetailSize), PhotoWidth, DetailSize, BoardInk.Row,
             Justify: BoardJustify.Center, Colour: Faded));
-        Write(card, "BIOGRAPHY", BioX, PhotoY, InX + InWidth - BioX, DetailSize, bold: true, Faded);
+        Write(card, Utils.Lines.Text("career_crew.biography"), BioX, PhotoY, InX + InWidth - BioX, DetailSize, bold: true, Faded);
         for (int k = 1; k <= BioRules; k++)
         {
             Rule(card, BioX, PhotoY + 4f + (k * BioRule), InX + InWidth - BioX);
         }
 
-        Write(card, "SKILLS", InX, StatsHead, InWidth, DetailSize, bold: true, Faded);
+        Write(card, Utils.Lines.Text("career_crew.skills"), InX, StatsHead, InWidth, DetailSize, bold: true, Faded);
         for (int s = 0; s < StatRows; s++)
         {
             float y = StatTop + (s * StatPitch);
             Rule(card, InX, y + StatPitch - 3f, InWidth);
             (string Word, int Rating)? stat = member.IsPilot && s < Skills.Length ? (SkillWord(s), member[Skills[s]])
-                : member.IsGroundCrew && s == 0 ? ("Skill", member.Skill) : null;
+                : member.IsGroundCrew && s == 0 ? (Utils.Lines.Text("career_crew.skill"), member.Skill) : null;
             if (stat is { } shown)
             {
                 Write(card, shown.Word, InX, y + 1f, PipsX - InX - 4f, DetailSize, bold: true);
