@@ -231,7 +231,7 @@ public sealed partial class SourceScreen : CanvasLayer
     {
         var picker = InstallPicker.Create(theme, folderTitle);
         var hint = Line(
-            "Controller: d-pad moves, A opens a folder, LB goes up a folder, Y chooses the folder shown, B closes.",
+            Lines.Text("source.pad_hint"),
             BodyFontSize - 2, DimColour);
 
         // A wrapping label reports its height at a width of one character. The dialog grows to
@@ -263,7 +263,7 @@ public sealed partial class SourceScreen : CanvasLayer
         _body = Line(string.Empty, BodyFontSize, BodyColour);
         box.AddChild(_title);
         box.AddChild(_body);
-        box.AddChild(Line($"Data folder:  {_flow.DataRoot}", BodyFontSize, DimColour));
+        box.AddChild(Line(Lines.Format("source.data_folder", _flow.DataRoot), BodyFontSize, DimColour));
         box.AddChild(_field = FieldView());
         box.AddChild(_progress = ProgressView());
         _notice = Line(string.Empty, BodyFontSize, NoticeColour);
@@ -286,11 +286,11 @@ public sealed partial class SourceScreen : CanvasLayer
     {
         var view = new VBoxContainer();
         view.AddThemeConstantOverride("separation", 12);
-        view.AddChild(Line("Crimson Skies install folder, game disc or disc image", BodyFontSize, DimColour));
+        view.AddChild(Line(Lines.Text("source.field_label"), BodyFontSize, DimColour));
         _path = new LineEdit
         {
             Text = _flow.InstallPath,
-            PlaceholderText = "The folder that holds the ZBD and GOSDATA folders, a drive, or an .iso, .cue or .ccd file",
+            PlaceholderText = Lines.Text("source.field_hint"),
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0, ButtonSize.Y),
         };
@@ -303,7 +303,7 @@ public sealed partial class SourceScreen : CanvasLayer
         };
         _path.GuiInput += RaiseKeyboard;
         _path.FocusExited += () => ScreenKeyboard.Hide(KeyboardOwner);
-        _chooseButton = MakeButton("Choose...", () => OpenPicker());
+        _chooseButton = MakeButton(Lines.Text("source.choose"), () => OpenPicker());
         var field = new HBoxContainer();
         field.AddThemeConstantOverride("separation", 12);
         field.AddChild(_path);
@@ -334,7 +334,7 @@ public sealed partial class SourceScreen : CanvasLayer
             || @event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }
             || @event is InputEventScreenTouch { Pressed: true };
         if (press && ScreenKeyboard.Show(new ScreenKeyboardField(KeyboardOwner, "install-folder",
-            "Crimson Skies install folder", () => _path.Text)))
+            Lines.Text("source.keyboard_title"), () => _path.Text)))
         {
             _path.AcceptEvent();
         }
@@ -373,7 +373,7 @@ public sealed partial class SourceScreen : CanvasLayer
 
         if (view is not (SourceView.Copying or SourceView.Deleting))
         {
-            _buttons.Add(MakeButton("Quit", () => _quit()));
+            _buttons.Add(MakeButton(Lines.Text("source.quit"), () => _quit()));
         }
 
         foreach (var button in _buttons)
@@ -412,12 +412,12 @@ public sealed partial class SourceScreen : CanvasLayer
         }
 
         _bar.Value = view == SourceView.Deleting ? 0 : _flow.Fraction * 100;
-        _line.Text = _flow.Cancelling ? "Cancelling..." : _flow.ProgressLine;
+        _line.Text = _flow.Cancelling ? Lines.Text("source.cancelling") : _flow.ProgressLine;
         _hint.Text = view switch
         {
-            SourceView.Copying => "Esc or B cancels the copy.",
-            SourceView.Deleting => "The delete runs to the end once started.",
-            _ => "Arrow keys or d-pad to move, Enter or A to press, Esc to quit.",
+            SourceView.Copying => Lines.Text("source.copying_hint"),
+            SourceView.Deleting => Lines.Text("source.deleting_hint"),
+            _ => Lines.Text("source.keys_hint"),
         };
         if (changed && IsInsideTree() && _buttons.Count > 0)
         {

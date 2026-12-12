@@ -214,7 +214,7 @@ public sealed partial class ObjectivesHud : Node
         _root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         var box = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        _heading = new Label { Text = "Objectives" };
+        _heading = new Label { Text = Lines.Text("board.objectives") };
         _rows = new VBoxContainer();
         box.AddChild(_heading);
         box.AddChild(_rows);

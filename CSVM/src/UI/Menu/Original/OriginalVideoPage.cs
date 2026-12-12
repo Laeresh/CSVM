@@ -118,10 +118,6 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
     private const float BarWidth = 16f;
     private const float BarArrowHeight = 12f;
 
-    private static IReadOnlyList<string> GraphicsWords => Lines.Texts("options.faithful", "options.enhanced");
-
-    private static IReadOnlyList<string> OffOnWords => Lines.Texts("settings.off", "settings.on");
-
     // The seven authored dropdown lines, top to bottom. The dropdown rows scroll through them as a
     // window, so a row takes the widgets of whichever line it stands on.
     private static readonly VideoSlot[] DropSlots =
@@ -293,6 +289,10 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
     string IOriginalOptionsPage.AcceptKey => AcceptKey;
 
     string IOriginalOptionsPage.CancelKey => CancelKey;
+
+    private static IReadOnlyList<string> OffOnWords => Lines.Texts("settings.off", "settings.on");
+
+    private static IReadOnlyList<string> GraphicsWords => Lines.Texts("options.faithful", "options.enhanced");
 
     // The dropdowns the page walks now. Under a headset its comfort rows stand in the places of two
     // settings it has no use for.

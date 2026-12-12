@@ -212,13 +212,6 @@ public sealed class FlightHud
     private const string AutoLandFallbackTemplate = AutoLandFallback + " - %1";
     private const string AutoLandPressKey = "MSG_PRESS_AUTOLAND";  // "Press %1 to autodock"
     private const string AutoLandClickKey = "MSG_CLICK_AUTOLAND";  // the mouse-button wording
-    // The respawn prompt's own wording. Respawn is this port's action, so the install's table
-    // carries no row for it and no language but ours; the shape is the table's all the same, a %1
-    // the control name fills today and a control glyph can fill instead.
-    private const string RespawnPressTemplate = "Press %1 to respawn";
-    private const string RespawnClickTemplate = "Click %1 to respawn";
-    private const string LeavePressTemplate = "Press %1 to leave";
-    private const string LeaveClickTemplate = "Click %1 to leave";
     private const float DamageFlashTime = 2.5f;        // s the text block shows the impact line
     private const float AglRayLength = 1000f;          // m the altimeter's down ray reaches
 
@@ -371,14 +364,15 @@ public sealed class FlightHud
     /// reach is bound. Which binding a side names, and the fallback to the other side, belong to
     /// <see cref="ActiveDevice.PromptBinding"/>.</summary>
     public static ControlLine ComposeRespawnPrompt(IReadOnlyList<Binding> bindings, bool readsKeyboard,
-        DeviceSide side, bool onStick = false, string press = RespawnPressTemplate, string click = RespawnClickTemplate)
+        DeviceSide side, bool onStick = false, string? press = null, string? click = null)
     {
         if (ActiveDevice.PromptBinding(bindings, side, readsKeyboard, onStick) is not { } binding)
         {
             return ControlLine.Empty;
         }
 
-        return ControlLine.Compose(binding.Control.Kind == ControlKind.Mouse ? click : press, binding);
+        return ControlLine.Compose(
+            binding.Control.Kind == ControlKind.Mouse ? click ?? RespawnClickTemplate : press ?? RespawnPressTemplate, binding);
     }
 
 
@@ -801,8 +795,8 @@ public sealed class FlightHud
     public List<string> ComposeTextLines(in FlightHudState state, float mph, float ft, bool wide)
     {
         _textLines.Clear();
-        string speedAlt = $"SPD {mph,4:0} MPH   ALT {ft,5:0} FT";
-        string throttle = $"THR {state.Throttle * 100,3:0}%";
+        string speedAlt = Lines.Format("hud.speed_alt", mph, ft);
+        string throttle = Lines.Format("hud.throttle", state.Throttle * 100);
         if (wide)
         {
             _textLines.Add(speedAlt);
@@ -813,16 +807,16 @@ public sealed class FlightHud
             _textLines.Add($"{speedAlt}   {throttle}");
         }
         if (!state.Held && state.Stalled)
-            _textLines.Add("⚠ STALLED - SPEED UP");
+            _textLines.Add(Lines.Text("hud.stalled"));
         if (AdvanceDamageFlash(state.WallDt, state.Halted, state.Crashed) is { } flashLine)
             _textLines.Add(flashLine);
         if (state.DamageSummary is { Length: > 0 } dmgSummary)
-            _textLines.Add($"DMG {dmgSummary}");
+            _textLines.Add(Lines.Format("hud.damage", dmgSummary));
         // Fallback only: stunt run status normally lives in the run HUD.
         if (state.StuntStatusLine is { } stuntStatus)
             _textLines.Add(stuntStatus);
         if (state.Halted)
-            _textLines.Add("⏸ PAUSED");   // the board's own menu says the rest
+            _textLines.Add(Lines.Text("hud.paused"));   // the board's own menu says the rest
         return _textLines;
     }
 
@@ -833,6 +827,18 @@ public sealed class FlightHud
     internal string? DrawnText => _text?.Text;
 
     internal Label? TextBlock => _text;
+
+    // The respawn prompt's own wording. Respawn is this port's action, so the install's table
+    // carries no row for it. The shape is that table's all the same: a control name or a control
+    // glyph fills the %1.
+    private static string RespawnPressTemplate => Lines.Text("hud.respawn_press");
+
+    private static string LeaveClickTemplate => Lines.Text("hud.leave_click");
+
+    private static string LeavePressTemplate => Lines.Text("hud.leave_press");
+
+    private static string RespawnClickTemplate => Lines.Text("hud.respawn_click");
+
 #pragma warning restore SA1201, SA1202
 
     // Where a round of `weapon` fired from `origin` along `forward` (carrying `inheritVel`, the

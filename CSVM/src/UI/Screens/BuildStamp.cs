@@ -27,18 +27,6 @@ public sealed partial class BuildStamp : Node
     /// <summary>The user folder icon, PromptFont's floppy disk (U+1F4BE).</summary>
     public const string UserGlyph = "\U0001F4BE";
 
-    /// <summary>The logs icon's tooltip.</summary>
-    public const string LogsTooltip = "Open logs folder";
-
-    /// <summary>The user folder icon's tooltip.</summary>
-    public const string UserTooltip = "Open user folder";
-
-    /// <summary>The release line's tooltip.</summary>
-    public const string ReleaseTooltip = "Open the release page";
-
-    /// <summary>What the release line's press says in Steam's Game Mode, which shows no browser.</summary>
-    public const string ReleaseDesktopModeOnly = "The release page only opens in Desktop Mode.";
-
     // Authored against the menu's 720p chrome metrics, a footer line's size.
     private const float ReferenceFontSize = 15f;
     private const float ReferenceHeight = 720f;
@@ -74,6 +62,18 @@ public sealed partial class BuildStamp : Node
         _root = root;
         _exported = exported;
     }
+
+    /// <summary>What the release line's press says in Steam's Game Mode, which shows no browser.</summary>
+    public static string ReleaseDesktopModeOnly => Lines.Text("build.desktop_only");
+
+    /// <summary>The release line's tooltip.</summary>
+    public static string ReleaseTooltip => Lines.Text("build.release");
+
+    /// <summary>The user folder icon's tooltip.</summary>
+    public static string UserTooltip => Lines.Text("build.user");
+
+    /// <summary>The logs icon's tooltip.</summary>
+    public static string LogsTooltip => Lines.Text("build.logs");
 
     /// <summary>Gets the folder the user icon opens, <see cref="UserData.Root"/>. It holds the
     /// settings, the bindings, the campaign profiles and the custom planes.</summary>
@@ -255,7 +255,7 @@ public sealed partial class BuildStamp : Node
     private void ShowRelease(Release release)
     {
         _releaseUrl = release.Url;
-        ReleaseButton.Text = $"{release.Tag} available";
+        ReleaseButton.Text = Lines.Format("build.available", release.Tag);
         ReleaseButton.Visible = true;
     }
 

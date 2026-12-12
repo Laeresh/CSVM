@@ -240,10 +240,6 @@ public sealed class StuntRace
     /// <summary>How long after time up a run in progress may still finish, seconds.</summary>
     public const float FinalRunCap = 120f;
 
-    /// <summary>What the leaderboard line and the boards' rows add to the name of a pilot who left
-    /// the race.</summary>
-    public const string LeftSuffix = " (left)";
-
     // The start count's own boundary rule. A window opening on the seats' steps then opens on
     // the step of their GO.
     private const float OpeningTolerance = 1e-4f;
@@ -268,6 +264,10 @@ public sealed class StuntRace
 
     /// <summary>Fired when a completed run is its pilot's fastest in this race so far.</summary>
     public event Action<Racer>? BestImproved;
+
+    /// <summary>What the leaderboard line and the boards' rows add to the name of a pilot who left
+    /// the race.</summary>
+    public static string LeftSuffix => Lines.Text("race.left_suffix");
 
     public float WindowSeconds { get; }
 
@@ -340,10 +340,10 @@ public sealed class StuntRace
     /// <summary>"1st" / "2nd" / "3rd" / "4th", placings, shared by the run HUD and the boards.</summary>
     public static string Ordinal(int rank) => rank switch
     {
-        1 => "1st",
-        2 => "2nd",
-        3 => "3rd",
-        _ => $"{rank}th",
+        1 => Lines.Text("race.first"),
+        2 => Lines.Text("race.second"),
+        3 => Lines.Text("race.third"),
+        _ => Lines.Format("race.nth", rank),
     };
 
     /// <summary>A window clock as "m:ss", rounded up so it reads 0:00 only at time up.</summary>
@@ -607,9 +607,9 @@ public sealed class StuntRace
     {
         string clock = Phase switch
         {
-            StuntRacePhase.Opening or StuntRacePhase.Open => $"TIME {FormatClock(TimeLeft)}",
-            StuntRacePhase.FinalRun => $"FINAL RUN {FormatClock(FinalRunLeft)}",
-            _ => "TIME UP",
+            StuntRacePhase.Opening or StuntRacePhase.Open => Lines.Format("race.time", FormatClock(TimeLeft)),
+            StuntRacePhase.FinalRun => Lines.Format("race.final_run", FormatClock(FinalRunLeft)),
+            _ => Lines.Text("race.time_up"),
         };
         var order = Standings();
         int place = order.FindIndex(r => r.Index == index) + 1;
@@ -617,10 +617,10 @@ public sealed class StuntRace
             return clock;
         var me = order[place - 1];
         var leader = order[0];
-        string line = $"{clock}   {Ordinal(place)}/{order.Count}   LEADER "
+        string line = $"{clock}   {Ordinal(place)}/{order.Count}   {Lines.Text("race.leader")} "
             + (leader.BestTime is { } lead ? $"{leader.Callsign}{(leader.Left ? LeftSuffix : "")} {StuntMission.FormatTime(lead)}" : "--");
         if (me.BestTime is not { } mine)
-            return line + "   NO TIME";
+            return line + "   " + Lines.Text("race.no_time");
         if (me != leader)
             return line + "   " + FormatGap(mine - leader.BestTime!.Value);
         return order.Count > 1 && order[1].BestTime is { } second ? line + "   " + FormatGap(mine - second) : line;

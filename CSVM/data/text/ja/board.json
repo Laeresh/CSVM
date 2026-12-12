@@ -1,0 +1,17 @@
+{
+  "quit": "ゲーム終了",
+  "photo": "フォトモード",
+  "menu": "メニューへ",
+  "restart": "再出撃",
+  "paused": "一時停止",
+  "resume": "再開",
+  "preferences": "設定",
+  "paused_by": "{0}が一時停止",
+  "yes": "はい",
+  "no": "いいえ",
+  "won": "任務完了",
+  "lost": "任務失敗",
+  "shot_close": "Esc（パッドB）閉じる",
+  "objectives": "目標",
+  "photo_help": "フォトモード   ·   右ボタン / 右スティック 視点   ·   WASD/QE 移動   ·   F（パッドX）目標固定   ·   Esc（パッドB）メニュー"
+}

@@ -1,6 +1,7 @@
 using CSVM.Display;
 using CSVM.Flight.Modes;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.UI.Screens;
@@ -37,9 +38,9 @@ public static class StuntSplits
 
         int nameW = (int)(280f * s), timeW = (int)(96f * s);
         int header = (int)(HeaderFont * s), font = (int)(RowFont * s);
-        ResultsBoard.AddCell(grid, "ZONE", header, ResultsBoard.HeaderColor, HorizontalAlignment.Left, nameW);
-        ResultsBoard.AddCell(grid, "SPLIT", header, ResultsBoard.HeaderColor, HorizontalAlignment.Right, timeW);
-        ResultsBoard.AddCell(grid, "TIME", header, ResultsBoard.HeaderColor, HorizontalAlignment.Right, timeW);
+        ResultsBoard.AddCell(grid, Lines.Text("race.zone_column"), header, ResultsBoard.HeaderColor, HorizontalAlignment.Left, nameW);
+        ResultsBoard.AddCell(grid, Lines.Text("race.split_column"), header, ResultsBoard.HeaderColor, HorizontalAlignment.Right, timeW);
+        ResultsBoard.AddCell(grid, Lines.Text("race.time_column"), header, ResultsBoard.HeaderColor, HorizontalAlignment.Right, timeW);
 
         int n = 1;
         foreach (var z in run.Mission.InCompletionOrder())
@@ -70,14 +71,14 @@ public static class StuntSplits
         if (run.NewBest)
         {
             string best = run.PrevBest is { } was
-                ? $"★  NEW BEST   (was {StuntMission.FormatTime(was)})"
-                : "★  NEW BEST";
+                ? "★  " + Lines.Format("race.new_best_was", StuntMission.FormatTime(was))
+                : "★  " + Lines.Text("race.new_best");
             body.AddChild(ResultsBoard.Centered(ResultsBoard.Label(best, (int)(BestFont * s), NewBestColor)));
         }
         else if (run.PrevBest is { } stored)
         {
             body.AddChild(ResultsBoard.Centered(ResultsBoard.Label(
-                $"BEST   {StuntMission.FormatTime(stored)}", (int)(BestFont * s), BestColor)));
+                Lines.Format("race.best_stored", StuntMission.FormatTime(stored)), (int)(BestFont * s), BestColor)));
         }
     }
 }

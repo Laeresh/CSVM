@@ -43,11 +43,11 @@ public static class VegetationQualitySetting
     /// <summary>Every word, the cheaper first, the order the Options row offers them.</summary>
     public static readonly IReadOnlyList<string> Words = new[] { Original, Rich };
 
-    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static IReadOnlyList<string> Labels => Lines.Texts("settings.original", "settings.rich");
-
     /// <summary>The setting's registry entry, beaten by <c>--vegetation-quality=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
+
+    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.original", "settings.rich");
 
     /// <summary>The word the run resolved, <see cref="Default"/> until <see cref="Resolve"/> runs.</summary>
     public static string Word { get; private set; } = Default;

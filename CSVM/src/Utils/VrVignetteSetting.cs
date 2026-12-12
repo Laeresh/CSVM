@@ -37,10 +37,10 @@ public static class VrVignetteSetting
     /// <summary>The lookup over <see cref="Words"/>. No config key is read.</summary>
     public static readonly WordSetting Lookup = new("xr.vignette", Words, Flag);
 
-    private static IReadOnlyList<string> LabelWords => Lines.Texts("settings.off", "settings.mild", "settings.strong");
-
     /// <summary>The vignette the running process draws.</summary>
     public static VrVignette Current { get; set; }
+
+    private static IReadOnlyList<string> LabelWords => Lines.Texts("settings.off", "settings.mild", "settings.strong");
 
     /// <summary>The level <paramref name="word"/> spells, <see cref="VrVignette.Off"/> for a word
     /// outside <see cref="Words"/>.</summary>

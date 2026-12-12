@@ -86,10 +86,6 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     /// output read from the next start (<c>Spec.ModdingFolder</c>).</summary>
     public const string ModFolderKey = "MODFOLDER";
 
-    /// <summary>The Modding Folder list's last item, which asks for the folder picker rather than
-    /// naming a folder. No sideways step lands on it.</summary>
-    public static string ChooseFolderWord => Lines.Text("options.choose_folder");
-
     /// <summary>The window the option rows scroll through, its arrows keyed under it.</summary>
     public const string WindowKey = "GO_WINDOW";
 
@@ -142,28 +138,6 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     // The first authored row's inset from the top of its band, used where no plate is there to
     // measure it from. A band opens one band above the head crop's bottom edge.
     private const float BandInsetFallback = 14f;
-
-    // The three IDS_DIFFICULTY rows as the campaign selector labels them.
-    private static string[] DifficultyWords => new[]
-    {
-        CSVM.Flight.Hangar.Difficulty.Label(CSVM.Flight.Hangar.Difficulty.Normal),
-        CSVM.Flight.Hangar.Difficulty.Label(CSVM.Flight.Hangar.Difficulty.Hard),
-        CSVM.Flight.Hangar.Difficulty.Label(CSVM.Flight.Hangar.Difficulty.Hardest),
-    };
-
-    // The Default View dropdown's own three items, the words and the order the original's list
-    // carries. They come from CSVM.Flight.Camera.PilotView.Selectable and .Label, decoded from uiData 2127
-    // in crimson.exe (docs/org/menu-inventory.md holds the addresses).
-    private static string[] DefaultViewWords => new[]
-    {
-        CSVM.Flight.Camera.PilotView.Label(CSVM.Flight.Camera.PilotView.Selectable[0]),
-        CSVM.Flight.Camera.PilotView.Label(CSVM.Flight.Camera.PilotView.Selectable[1]),
-        CSVM.Flight.Camera.PilotView.Label(CSVM.Flight.Camera.PilotView.Selectable[2]),
-    };
-
-    // The checkbox's two words, in the order its eight-frame strip reads them: index 0 unchecked,
-    // index 1 checked. Only the page with no section draws them, as a text button's label.
-    private static IReadOnlyList<string> SwitchWords => Lines.Texts("options.switch_off", "options.switch_on");
 
     // The page's options in their authored row order. Each is a title, a control, a description
     // and the words of the store field it reads and writes. A page never saves. The apply exit
@@ -290,6 +264,10 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
         _host = chrome.Host;
     }
 
+    /// <summary>The Modding Folder list's last item, which asks for the folder picker rather than
+    /// naming a folder. No sideways step lands on it.</summary>
+    public static string ChooseFolderWord => Lines.Text("options.choose_folder");
+
     /// <summary>The page's open option list's key, or null when none is open.</summary>
     public string? OpenOption => _open;
 
@@ -346,6 +324,28 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     string IOriginalOptionsPage.AcceptKey => AcceptKey;
 
     string IOriginalOptionsPage.CancelKey => CancelKey;
+
+    // The checkbox's two words, in the order its eight-frame strip reads them: index 0 unchecked,
+    // index 1 checked. Only the page with no section draws them, as a text button's label.
+    private static IReadOnlyList<string> SwitchWords => Lines.Texts("options.switch_off", "options.switch_on");
+
+    // The Default View dropdown's own three items, the words and the order the original's list
+    // carries. They come from CSVM.Flight.Camera.PilotView.Selectable and .Label, decoded from uiData 2127
+    // in crimson.exe (docs/org/menu-inventory.md holds the addresses).
+    private static string[] DefaultViewWords => new[]
+    {
+        CSVM.Flight.Camera.PilotView.Label(CSVM.Flight.Camera.PilotView.Selectable[0]),
+        CSVM.Flight.Camera.PilotView.Label(CSVM.Flight.Camera.PilotView.Selectable[1]),
+        CSVM.Flight.Camera.PilotView.Label(CSVM.Flight.Camera.PilotView.Selectable[2]),
+    };
+
+    // The three IDS_DIFFICULTY rows as the campaign selector labels them.
+    private static string[] DifficultyWords => new[]
+    {
+        CSVM.Flight.Hangar.Difficulty.Label(CSVM.Flight.Hangar.Difficulty.Normal),
+        CSVM.Flight.Hangar.Difficulty.Label(CSVM.Flight.Hangar.Difficulty.Hard),
+        CSVM.Flight.Hangar.Difficulty.Label(CSVM.Flight.Hangar.Difficulty.Hardest),
+    };
 
     // The options the page offers this launch.
     private static GameOption[] Options => CSVM.Extraction.Subtitles.Current.Count > 0 ? AllOptions : NoSubtitles;

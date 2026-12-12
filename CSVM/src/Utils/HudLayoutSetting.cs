@@ -35,8 +35,6 @@ public static class HudLayoutSetting
     /// <summary>The lookup over <see cref="Words"/>. No config key is read and no flag beats it.</summary>
     public static readonly WordSetting Lookup = new("hud.layout", Words);
 
-    private static IReadOnlyList<string> LabelWords => Lines.Texts("settings.original", "settings.sides", "settings.custom");
-
     /// <summary>The layout the running process places its outside views' instruments by, Original
     /// until a launch, an apply or the editor stores another.</summary>
     public static HudLayoutKind Current { get; set; } = HudLayoutKind.Original;
@@ -44,6 +42,8 @@ public static class HudLayoutSetting
     /// <summary>The saved custom placement, or null while none was saved, which places Custom as the
     /// original does until the editor saves one.</summary>
     public static HudLayout? Custom { get; set; }
+
+    private static IReadOnlyList<string> LabelWords => Lines.Texts("settings.original", "settings.sides", "settings.custom");
 
     /// <summary>The kind <paramref name="word"/> spells, Original for a null word or one outside
     /// <see cref="Words"/>.</summary>

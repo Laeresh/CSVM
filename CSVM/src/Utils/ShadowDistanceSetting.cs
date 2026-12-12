@@ -30,15 +30,15 @@ public static class ShadowDistanceSetting
     /// <summary>Every word, the cheaper first, the order the Options row offers them.</summary>
     public static readonly IReadOnlyList<string> Words = new[] { Normal, Far, Extreme };
 
-    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static IReadOnlyList<string> Labels => Lines.Texts("settings.normal", "settings.far", "settings.extreme");
-
     /// <summary>The setting's registry entry, beaten by <c>--shadow-distance=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
 
     // TUNE. Multiples of the zone's shadow distance, index for index with Words. The far cascade's
     // texels grow with it: about 2 m at Extreme on an 8192 atlas, still sharp under a zeppelin.
     private static readonly float[] Scales = { 1f, 1.5f, 2f };
+
+    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.normal", "settings.far", "settings.extreme");
 
     /// <summary>The word the run resolved, <see cref="Default"/> until the launch resolves it.</summary>
     public static string Word { get; private set; } = Default;

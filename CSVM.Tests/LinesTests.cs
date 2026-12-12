@@ -18,13 +18,6 @@ public sealed class LinesTests
 {
     private static readonly string Folder = Path.Combine(TestData.RepoRoot, "CSVM", "data", "text");
 
-    /// <summary>The keys of one language, <c>area.name</c> to line.</summary>
-    private static Dictionary<string, string> Table(string language) =>
-        Directory.EnumerateFiles(Path.Combine(Folder, language), "*.json")
-            .SelectMany(f => JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(f))!
-                .Select(p => (Key: Path.GetFileNameWithoutExtension(f) + "." + p.Key, p.Value)))
-            .ToDictionary(p => p.Key, p => p.Value);
-
     [Theory]
     [InlineData("de")]
     [InlineData("ja")]
@@ -63,6 +56,13 @@ public sealed class LinesTests
 
     [Fact]
     public void AnUnknownKeyReadsAsItself() => Assert.Equal("options.no_such_line", Lines.Text("options.no_such_line"));
+
+    /// <summary>The keys of one language, <c>area.name</c> to line.</summary>
+    private static Dictionary<string, string> Table(string language) =>
+        Directory.EnumerateFiles(Path.Combine(Folder, language), "*.json")
+            .SelectMany(f => JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(f))!
+                .Select(p => (Key: Path.GetFileNameWithoutExtension(f) + "." + p.Key, p.Value)))
+            .ToDictionary(p => p.Key, p => p.Value);
 
     private static HashSet<string> Slots(string line) => Regex.Matches(line, @"\{\d+[^}]*\}").Select(m => m.Value).ToHashSet();
 }

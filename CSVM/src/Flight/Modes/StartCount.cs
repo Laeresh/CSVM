@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Flight.Airframe;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Modes;
@@ -38,9 +39,6 @@ public sealed class StartCount
     /// <summary>How long a circle walk takes to roll its wings level before GO, seconds.</summary>
     public const float LevelSeconds = 1f;
 
-    /// <summary>The text GO shows.</summary>
-    public const string GoLabel = "GO";
-
     /// <summary>The count a rerun opens with: 3, 2, 1, a second each.</summary>
     public static readonly IReadOnlyList<StartCountPhase> Rerun = new StartCountPhase[]
     {
@@ -55,6 +53,9 @@ public sealed class StartCount
     private float _elapsed;
     private int _cued = -1;
     private float _sinceGo = float.PositiveInfinity;
+
+    /// <summary>The text GO shows.</summary>
+    public static string GoLabel => Lines.Text("race.go");
 
     /// <summary>Whether the count is running: the walk drives the aircraft and the controls are held.</summary>
     public bool Running { get; private set; }
@@ -80,7 +81,7 @@ public sealed class StartCount
     /// while the field rolls in, then <see cref="Rerun"/>'s figures.</summary>
     public static IReadOnlyList<StartCountPhase> Opening(float readySeconds)
     {
-        var phases = new List<StartCountPhase> { new("READY", readySeconds) };
+        var phases = new List<StartCountPhase> { new(Lines.Text("race.ready"), readySeconds) };
         phases.AddRange(Rerun);
         return phases;
     }

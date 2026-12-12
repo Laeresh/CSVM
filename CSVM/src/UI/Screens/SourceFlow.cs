@@ -133,15 +133,15 @@ public sealed class SourceFlow
     /// <summary>Gets the title of the view shown.</summary>
     public string Title => View switch
     {
-        SourceView.Asking when Refused != null => "The game files cannot be read",
-        SourceView.Asking => "Crimson Skies game files not found",
-        SourceView.Found => "Game files found",
-        SourceView.Replace => "Replace the existing copy?",
-        SourceView.Copying => "Copying the game files",
-        SourceView.CopyFailed => "The copy failed",
-        SourceView.Upgrade => "Old extracted game data found",
-        SourceView.ConfirmDelete => "Delete the old game data?",
-        SourceView.Deleting => "Deleting the old game data",
+        SourceView.Asking when Refused != null => Lines.Text("source.unreadable_title"),
+        SourceView.Asking => Lines.Text("source.asking_title"),
+        SourceView.Found => Lines.Text("source.found_title"),
+        SourceView.Replace => Lines.Text("source.replace_title"),
+        SourceView.Copying => Lines.Text("source.copying_title"),
+        SourceView.CopyFailed => Lines.Text("source.failed_title"),
+        SourceView.Upgrade => Lines.Text("source.upgrade_title"),
+        SourceView.ConfirmDelete => Lines.Text("source.delete_title"),
+        SourceView.Deleting => Lines.Text("source.deleting_title"),
         _ => string.Empty,
     };
 
@@ -149,37 +149,35 @@ public sealed class SourceFlow
     public string Body => View switch
     {
         SourceView.Asking when Refused != null =>
-            $"The menus cannot read the game files at {Refused}. Choose another copy of the game: an install folder, the game disc's drive, or an image of the disc. CSVM reads the files in place and never changes them.",
+            Lines.Format("source.unreadable_body", Refused),
         SourceView.Asking =>
-            "CSVM plays Crimson Skies from your own copy of the game. Choose your install folder, the game disc's drive, or an image of the disc (.iso, .cue or .ccd). CSVM reads the files in place and never changes them.",
+            Lines.Text("source.asking_body"),
         SourceView.Found when CopyOffered =>
-            $"CSVM plays from '{Source!.Location}'. You can also copy the game files into '{CopyTarget}' (about 830 MB), so the original need not stay in place.",
-        SourceView.Found => $"CSVM plays from '{Source!.Location}'.",
+            Lines.Format("source.found_copy_body", Source!.Location, CopyTarget),
+        SourceView.Found => Lines.Format("source.found_body", Source!.Location),
         SourceView.Replace =>
-            $"'{CopyTarget}' already exists. Replacing it deletes that folder and everything in it, then copies the game files in again.",
-        SourceView.Copying => $"Copying from '{Source!.Location}' into '{CopyTarget}'. The source is only read, never changed.",
-        SourceView.CopyFailed => $"{Failure} The data folder is as it was before the copy.",
+            Lines.Format("source.replace_body", CopyTarget),
+        SourceView.Copying => Lines.Format("source.copying_body", Source!.Location, CopyTarget),
+        SourceView.CopyFailed => Lines.Format("source.failed_body", Failure),
         SourceView.Upgrade =>
-            $"'{Extracted}' holds game data an older CSVM extracted. This version reads the game files directly and does not use it. "
-            + "Keep it to mod the game with: it is read again only when you choose it as the modding folder, on the Modding Folder row of Options' GAME OPTIONS page or with --mod-folder=. "
-            + "Or delete it to free the space.",
+            Lines.Format("source.upgrade_body", Extracted),
         SourceView.ConfirmDelete =>
-            $"This deletes '{Extracted}' and everything in it, and cannot be undone. A linked folder inside it is unlinked, never emptied. Nothing outside it is touched.",
-        SourceView.Deleting => $"Deleting '{Extracted}'.",
+            Lines.Format("source.delete_body", Extracted),
+        SourceView.Deleting => Lines.Format("source.deleting_body", Extracted),
         _ => string.Empty,
     };
 
     /// <summary>Gets the view's buttons, the default first.</summary>
     public IReadOnlyList<SourceChoice> Choices => View switch
     {
-        SourceView.Asking => new[] { new SourceChoice("Use these files", () => Use()) },
-        SourceView.Found when CopyOffered => new[] { new SourceChoice("Play", Advance), new SourceChoice("Copy, then play", Copy), new SourceChoice("Choose others", Reset) },
-        SourceView.Found => new[] { new SourceChoice("Play", Advance), new SourceChoice("Choose others", Reset) },
-        SourceView.Replace => new[] { new SourceChoice("Back", Back), new SourceChoice("Replace it", () => StartCopy(replace: true)) },
-        SourceView.Copying => new[] { new SourceChoice("Cancel", Cancel) },
-        SourceView.CopyFailed => new[] { new SourceChoice("Try again", Copy), new SourceChoice("Play without copying", Advance) },
-        SourceView.Upgrade => new[] { new SourceChoice("Keep it", KeepExtracted), new SourceChoice("Delete it...", () => Show(SourceView.ConfirmDelete)) },
-        SourceView.ConfirmDelete => new[] { new SourceChoice("Back", () => Show(SourceView.Upgrade)), new SourceChoice("Delete", StartDelete) },
+        SourceView.Asking => new[] { new SourceChoice(Lines.Text("source.use"), () => Use()) },
+        SourceView.Found when CopyOffered => new[] { new SourceChoice(Lines.Text("source.play"), Advance), new SourceChoice(Lines.Text("source.copy"), Copy), new SourceChoice(Lines.Text("source.other"), Reset) },
+        SourceView.Found => new[] { new SourceChoice(Lines.Text("source.play"), Advance), new SourceChoice(Lines.Text("source.other"), Reset) },
+        SourceView.Replace => new[] { new SourceChoice(Lines.Text("source.back"), Back), new SourceChoice(Lines.Text("source.replace"), () => StartCopy(replace: true)) },
+        SourceView.Copying => new[] { new SourceChoice(Lines.Text("source.cancel"), Cancel) },
+        SourceView.CopyFailed => new[] { new SourceChoice(Lines.Text("source.retry"), Copy), new SourceChoice(Lines.Text("source.play_uncopied"), Advance) },
+        SourceView.Upgrade => new[] { new SourceChoice(Lines.Text("source.keep"), KeepExtracted), new SourceChoice(Lines.Text("source.delete_ask"), () => Show(SourceView.ConfirmDelete)) },
+        SourceView.ConfirmDelete => new[] { new SourceChoice(Lines.Text("source.back"), () => Show(SourceView.Upgrade)), new SourceChoice(Lines.Text("source.delete"), StartDelete) },
         _ => Array.Empty<SourceChoice>(),
     };
 
@@ -225,7 +223,7 @@ public sealed class SourceFlow
             return source;
         }
 
-        refusal = $"'{check.Folder}' looks like the game disc, but holds no ZBD and GOSDATA{Path.DirectorySeparatorChar}ASSETS folders under GAME.";
+        refusal = Lines.Format("source.disc_incomplete", check.Folder, Path.DirectorySeparatorChar);
         return null;
     }
 
@@ -320,8 +318,7 @@ public sealed class SourceFlow
         if (View == SourceView.Copying && progress != null)
         {
             Fraction = progress.Total == 0 ? 0 : Math.Clamp((double)progress.Done / progress.Total, 0, 1);
-            ProgressLine = string.Create(CultureInfo.InvariantCulture,
-                $"{progress.Done} of {progress.Total} files, {progress.Bytes / (1024 * 1024)} MB: {progress.File}");
+            ProgressLine = Lines.Format("source.progress", progress.Done, progress.Total, progress.Bytes / (1024 * 1024), progress.File);
         }
 
         if (outcome == null)
@@ -364,15 +361,15 @@ public sealed class SourceFlow
             }
             else
             {
-                return $"'{path}' is a file, not a folder or a disc image (.iso, .cue, .ccd, or a .bin or .img beside its sheet).";
+                return Lines.Format("source.not_image", path);
             }
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         {
-            return $"'{path}' could not be read as a disc image: {e.Message}";
+            return Lines.Format("source.image_unreadable", path, e.Message);
         }
 
-        return $"'{path}' is a disc image, but not of Crimson Skies: it holds no ZBD and GOSDATA{Path.DirectorySeparatorChar}ASSETS folders.";
+        return Lines.Format("source.other_disc", path, Path.DirectorySeparatorChar);
     }
 
     private OptionsDef Saved() => _store?.Load() ?? new OptionsDef();
@@ -478,7 +475,7 @@ public sealed class SourceFlow
         if (outcome.Cancelled)
         {
             Show(SourceView.Found);
-            Notice = "Copy cancelled. Nothing was written to the data folder.";
+            Notice = Lines.Text("source.copy_cancelled");
             return;
         }
 
@@ -503,7 +500,7 @@ public sealed class SourceFlow
         if (outcome.Error is { } error)
         {
             Show(SourceView.Upgrade);
-            Notice = $"The folder could not be deleted completely: {error.Message}";
+            Notice = Lines.Format("source.delete_failed", error.Message);
             return;
         }
 

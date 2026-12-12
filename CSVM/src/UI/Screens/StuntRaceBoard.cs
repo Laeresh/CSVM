@@ -16,10 +16,6 @@ namespace CSVM.UI.Screens;
 /// Restart directly; detail is in this module's docs/architecture/UI.md entry.</summary>
 public sealed partial class StuntRaceBoard : ResultsBoard
 {
-    /// <summary>The line a network guest's race board shows in place of Restart, a new window being
-    /// the host's to call.</summary>
-    public const string WaitingForHost = "Waiting for the host";
-
     // A left pilot's row, dimmed under the neutral rows.
     private static readonly Color LeftColor = new(0.55f, 0.58f, 0.63f);
 
@@ -35,6 +31,10 @@ public sealed partial class StuntRaceBoard : ResultsBoard
     private StuntRace _race = null!;
     private IReadOnlyList<string> _zoneNames = System.Array.Empty<string>();
     private string _context = "";
+
+    /// <summary>The line a network guest's race board shows in place of Restart, a new window being
+    /// the host's to call.</summary>
+    public static string WaitingForHost => Lines.Text("match.wait_host");
 
     /// <summary>The ranked rows as drawn, one line per pilot, for the suites and the log.</summary>
     internal IReadOnlyList<string> Rows => _rows;
@@ -59,12 +59,12 @@ public sealed partial class StuntRaceBoard : ResultsBoard
     /// <summary>The exit row's words on both race boards. Back is for an exit that returns to the
     /// menu the race was launched from; a command-line launch quits, so it keeps Quit Game.
     /// </summary>
-    public static string ExitLabel(bool exitsToMenu) => exitsToMenu ? "Back" : QuitLabel;
+    public static string ExitLabel(bool exitsToMenu) => exitsToMenu ? Lines.Text("match.back") : QuitLabel;
 
     /// <summary>The exit row's words on a network race's boards: Lobby for the host, which takes
     /// every machine there, and Leave for a guest. A command-line launch quits either way.</summary>
     public static string NetworkExitLabel(bool exitsToMenu, bool host) =>
-        !exitsToMenu ? QuitLabel : host ? "Lobby" : "Leave";
+        !exitsToMenu ? QuitLabel : host ? Lines.Text("match.lobby") : Lines.Text("match.leave");
 
     public override void _ExitTree() => _race.RaceCompleted -= OnRaceCompleted;
 
@@ -89,7 +89,7 @@ public sealed partial class StuntRaceBoard : ResultsBoard
         float s = BoardScale();
         var body = BeginPanel(s);
 
-        body.AddChild(Centered(Label("STUNT RACE RESULTS", (int)(TitleFont * s), TitleColor)));
+        body.AddChild(Centered(Label(Lines.Text("race.results"), (int)(TitleFont * s), TitleColor)));
         body.AddChild(Centered(Label(_context, (int)(ContextFont * s), ContextColor)));
         body.AddChild(Separator(s));
 
@@ -103,10 +103,10 @@ public sealed partial class StuntRaceBoard : ResultsBoard
             bestW = (int)(110f * s), gapW = (int)(90f * s), runsW = (int)(60f * s);
         int header = (int)(HeaderFont * s);
         AddCell(grid, "", header, HeaderColor, HorizontalAlignment.Left, rankW);
-        AddCell(grid, "PILOT", header, HeaderColor, HorizontalAlignment.Left, nameW);
-        AddCell(grid, "AIRCRAFT", header, HeaderColor, HorizontalAlignment.Left, planeW);
-        AddCell(grid, "BEST", header, HeaderColor, HorizontalAlignment.Right, bestW);
-        AddCell(grid, "GAP", header, HeaderColor, HorizontalAlignment.Right, gapW);
+        AddCell(grid, Lines.Text("race.pilot_column"), header, HeaderColor, HorizontalAlignment.Left, nameW);
+        AddCell(grid, Lines.Text("race.aircraft_column"), header, HeaderColor, HorizontalAlignment.Left, planeW);
+        AddCell(grid, Lines.Text("race.best_column"), header, HeaderColor, HorizontalAlignment.Right, bestW);
+        AddCell(grid, Lines.Text("race.gap_column"), header, HeaderColor, HorizontalAlignment.Right, gapW);
         AddCell(grid, RaceRows.RunsTitle(_race.Laps).ToUpperInvariant(), header, HeaderColor, HorizontalAlignment.Right, runsW);
 
         int font = (int)(RowFont * s);
@@ -137,7 +137,7 @@ public sealed partial class StuntRaceBoard : ResultsBoard
     private void AddSplits(VBoxContainer body, List<Racer> standings, float s)
     {
         int font = (int)(SplitFont * s);
-        body.AddChild(Centered(Label("BEST-RUN SPLITS", (int)(HeaderFont * s), HeaderColor)));
+        body.AddChild(Centered(Label(Lines.Text("race.best_splits"), (int)(HeaderFont * s), HeaderColor)));
         var grid = new GridContainer { Columns = standings.Count + 1 };
         grid.AddThemeConstantOverride("h_separation", Mathf.RoundToInt(18f * s));
         grid.AddThemeConstantOverride("v_separation", Mathf.RoundToInt(2f * s));
@@ -149,7 +149,7 @@ public sealed partial class StuntRaceBoard : ResultsBoard
             AddCell(grid, r.Callsign, font, r.Left ? LeftColor : r.Color, HorizontalAlignment.Right, cellW);
         for (int zone = 0; zone < _race.ZoneCount; zone++)
         {
-            string name = zone < _zoneNames.Count && _zoneNames[zone].Length > 0 ? _zoneNames[zone] : $"Zone {zone + 1}";
+            string name = zone < _zoneNames.Count && _zoneNames[zone].Length > 0 ? _zoneNames[zone] : Lines.Format("race.zone", zone + 1);
             AddCell(grid, name, font, RowColor, HorizontalAlignment.Left, zoneW);
             foreach (var r in standings)
             {

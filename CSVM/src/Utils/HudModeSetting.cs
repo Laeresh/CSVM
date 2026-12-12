@@ -34,11 +34,11 @@ public static class HudModeSetting
     /// <summary>The lookup over <see cref="Words"/>. No config key is read and no flag beats it.</summary>
     public static readonly WordSetting Lookup = new("hud.mode", Words);
 
-    private static IReadOnlyList<string> LabelWords => Lines.Texts("settings.full", "settings.minimal", "settings.none");
-
     /// <summary>The mode the running process draws its outside views in, Full until a launch, an
     /// apply or the cycle key stores another.</summary>
     public static HudMode Current { get; set; } = HudMode.Full;
+
+    private static IReadOnlyList<string> LabelWords => Lines.Texts("settings.full", "settings.minimal", "settings.none");
 
     /// <summary>The mode <paramref name="word"/> spells, Full for a null word or one outside
     /// <see cref="Words"/>.</summary>
