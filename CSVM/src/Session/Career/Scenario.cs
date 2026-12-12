@@ -118,6 +118,9 @@ public sealed record Scenario(
     /// <summary>The types an enemy zeppelin may name.</summary>
     public static readonly IReadOnlyList<string> ZeppelinTypes = new[] { "cargo", "passenger", "military" };
 
+    // The chapters whose IA1 ships danger zones (docs/formats/missions.md); no generated world has any.
+    private static readonly string[] ZoneMaps = { "C1", "C1B", "C2", "C3", "C4", "C5" };
+
     private static readonly string[] RatingKeys =
         { "dareDevil", "naturalTouch", "sixthSense", "deadEye", "quickDraw", "steadyHand", "stunRecovery", "talker", "constitution" };
 
@@ -125,6 +128,9 @@ public sealed record Scenario(
 
     /// <summary>The worlds a scenario may name: every chapter, then every generated biome.</summary>
     public static IReadOnlyList<string> Maps => ZbdManifest.Chapters.Select(c => c.Chapter).Concat(BiomeProfile.Known).ToList();
+
+    /// <summary>Whether <paramref name="map"/> can fly <paramref name="job"/>: an exhibition needs a world with danger zones.</summary>
+    public static bool CanHost(string map, JobType job) => job != JobType.Exhibition || ZoneMaps.Contains(map);
 
     /// <summary>Whether a sortie of <paramref name="job"/> reads markers of <paramref name="kind"/> (<see cref="ScenarioMission.Placed"/>); the
     /// reader refuses one it does not. Every job reads a start, and every job but the duel an entry.</summary>
@@ -374,6 +380,11 @@ public sealed record Scenario(
             int faults = Reasons.Count;
             var job = EnumOf(root, "job", string.Empty, Jobs, j => j.ToString(), required: true, JobType.Patrol);
             bool known = Reasons.Count == faults;
+            if (map.Length > 0 && !CSVM.Session.Career.Scenario.CanHost(map, job))
+            {
+                Fault("job", $"{map} has no danger zones for an exhibition");
+            }
+
             string briefing = Text(root, "briefing", string.Empty, MaxBriefing, required: false, line: false) ?? string.Empty;
             var placement = EnumOf(root, "placement", string.Empty, Enum.GetValues<ScenarioPlacement>(), Lower, required: false, ScenarioPlacement.Here);
 

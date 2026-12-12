@@ -98,26 +98,8 @@ public sealed partial class TileGridOverlay : Node
         Log.Info("world", $"{StatusText()}");
     }
 
-    /// <summary>Steps the block depth to the next value in the cycle and rebuilds the window.
-    /// A no-op while the overlay is hidden, the whole point of stepping is to watch the bands
-    /// change, and silently rebuilding 121 cells for an invisible effect is a hitch for
-    /// nothing.</summary>
-    public void StepBlock()
-    {
-        if (_extender == null || !_shown)
-        {
-            return;
-        }
-        var cycle = BuildCycle(_extender.MaxBlockCells, _extender.BlockCells);
-        int at = cycle.IndexOf(_extender.BlockCells);
-        int next = cycle[(at + 1) % cycle.Count];
-        _extender.SetContinuation(next, _extender.RepeatInsteadOfMirror);
-        ShowNotice(StatusText(), showLegend: true);
-        Log.Info("world", $"{StatusText()}");
-    }
-
     /// <summary>Swaps between the confirmed alternating reflection and plain repetition.
-    /// Hidden-overlay no-op, for the same reason as <see cref="StepBlock"/>.</summary>
+    /// A no-op while the overlay is hidden, since rebuilding 121 cells unseen is only a hitch.</summary>
     public void ToggleMode()
     {
         if (_extender == null || !_shown)
@@ -127,23 +109,6 @@ public sealed partial class TileGridOverlay : Node
         _extender.SetContinuation(_extender.BlockCells, !_extender.RepeatInsteadOfMirror);
         ShowNotice(StatusText(), showLegend: true);
         Log.Info("world", $"{StatusText()}");
-    }
-
-    /// <summary>The block-depth cycle: the standing candidates, dropped to what this grid can
-    /// hold, plus whatever <c>--map-edge-block=</c> asked for so a CLI value is always reachable
-    /// again after stepping away from it.</summary>
-    internal static List<int> BuildCycle(int maxBlockCells, int current)
-    {
-        var set = new SortedSet<int>();
-        foreach (int n in BaseCycle)
-        {
-            if (n <= maxBlockCells)
-            {
-                set.Add(n);
-            }
-        }
-        set.Add(Math.Clamp(current, 1, maxBlockCells));
-        return new List<int>(set);
     }
 
     // One coloured word per parity, straight from the extender's own palette, a palette change is

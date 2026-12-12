@@ -124,6 +124,16 @@ public class CampaignProfileStoreTests
     }
 
     [Fact]
+    public void AFileHoldingNoObject_LeavesTheOtherProfilesListed()
+    {
+        var store = new CampaignProfileStore(TestData.TempDir());
+        store.Save(CampaignProfileDef.NewProfile("Betty"));
+        File.WriteAllText(store.Save(CampaignProfileDef.NewProfile("Zachary")), "[]");
+
+        Assert.Equal(new[] { "Betty" }, store.List());
+    }
+
+    [Fact]
     public void Load_WrongVersion_ReturnsNull()
     {
         var store = new CampaignProfileStore(TestData.TempDir());

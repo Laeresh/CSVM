@@ -274,7 +274,7 @@ public class CareerCoopTests
     public void AnAllowedGuestsBuy_CrossesAsARequestAndChangesTheHostsCareerAlone()
     {
         var (host, guest, hostDoor, guestDoor) = Joined();
-        hostDoor.HostFlow.SetGuestActs(GuestName, true);
+        hostDoor.HostFlow.SetGuestActs(GuestPeer(hostDoor), true);
         Settle(hostDoor, guestDoor);
         Assert.True(guestDoor.CoopGuestActionsAllowed);
         guest.Relay = guestDoor.TellCareerRequest;
@@ -301,7 +301,7 @@ public class CareerCoopTests
     public void AnAllowedGuestsRaise_OnATabletopStat_CrossesAsARequestAndSpendsTheHostsPoint()
     {
         var (host, guest, hostDoor, guestDoor) = Joined();
-        hostDoor.HostFlow.SetGuestActs(GuestName, true);
+        hostDoor.HostFlow.SetGuestActs(GuestPeer(hostDoor), true);
         Settle(hostDoor, guestDoor);
         guest.Relay = guestDoor.TellCareerRequest;
         var pilot = host.Current!.Hands.Crew.First(c => c.IsPilot);
@@ -348,7 +348,7 @@ public class CareerCoopTests
         Assert.Empty(hostDoor.TakeCareerRequests());
 
         // Another guest's leave is not this one's.
-        hostDoor.HostFlow.SetGuestActs("Somebody Else", true);
+        hostDoor.HostFlow.SetGuestActs(GuestPeer(hostDoor) + 1, true);
         guestDoor.TellCareerRequest(request);
         Settle(hostDoor, guestDoor);
         Assert.False(guestDoor.CoopGuestActionsAllowed);
@@ -372,7 +372,7 @@ public class CareerCoopTests
 
         // ABLE-TO-FAIL CONTROL: the same request with leave buys once. Its stamp then names a career the buy moved on from,
         // so the repeat, whose indices could name other targets, is refused.
-        hostDoor.HostFlow.SetGuestActs(GuestName, true);
+        hostDoor.HostFlow.SetGuestActs(GuestPeer(hostDoor), true);
         guestDoor.TellCareerRequest(request);
         guestDoor.TellCareerRequest(request);
         Settle(hostDoor, guestDoor);
@@ -385,7 +385,7 @@ public class CareerCoopTests
     public void AnAllowedGuestsRefit_FitsItsCopyAndCrossesAsOneRequestAtBook_WhichTheHostBooks()
     {
         var (host, guest, hostDoor, guestDoor) = Joined();
-        hostDoor.HostFlow.SetGuestActs(GuestName, true);
+        hostDoor.HostFlow.SetGuestActs(GuestPeer(hostDoor), true);
         Settle(hostDoor, guestDoor);
         guest.Relay = guestDoor.TellCareerRequest;
         string followed = guest.Snapshot()!;
@@ -432,7 +432,7 @@ public class CareerCoopTests
 
         // With leave, a host's save during the visit leaves the guest's copy still until the visit ends. The visit's request
         // carries the stamp of the copy it opened on, so it is refused.
-        hostDoor.HostFlow.SetGuestActs(GuestName, true);
+        hostDoor.HostFlow.SetGuestActs(GuestPeer(hostDoor), true);
         Settle(hostDoor, guestDoor);
         guest.Relay = guestDoor.TellCareerRequest;
         entry = guest.OpenRefit()!;
@@ -477,38 +477,71 @@ public class CareerCoopTests
     }
 
     [Fact]
-    public void AHostsLeaveForAGuest_IsSavedByCallsign_AndRestoredOnTheNextDoor()
+    public void AHostsLeave_GoesByTheConnection_SoAGuestOfTheSameCallsignHasNone()
     {
-        var store = new OptionsStore(TestData.TempDir());
-        var first = new CoopHostFlow { Options = () => store };
-        Assert.False(first.GuestActs(GuestName));
-        first.SetGuestActs(GuestName, true);
-        first.SetGuestActs("  ", true);
+        var mesh = LoopbackTransport.Mesh(3, LoopbackConditions.Perfect, new Random(5));
+        var router = new RouterAccess(port => new UpnpPortMapResult(UpnpPortMapOutcome.NoGateway, port, "", "none"), _ => { });
+        var doors = mesh.Select(m => new NetPlayFeature((_, _, _) => m, (_, _) => m, router)).ToArray();
+        var (host, friend, stranger) = (doors[0], doors[1], doors[2]);
+        friend.Identity.PlayerName = stranger.Identity.PlayerName = GuestName;
+        host.OpenCoopHost(NetPlayFeature.CoopHumans - 1);
+        host.Offer(SessionAdvertMessage.NoMission, "Host Gang", 1);
+        friend.OpenJoin();
+        stranger.OpenJoin();
+        Settle(doors);
+        host.ShowCoop(NetCoopScreen.Cabin, SessionAdvertMessage.NoMission, 0, 0);
+        Settle(doors);
+        var peers = host.CoopGuests.Select(g => g.Peer).ToList();
+        Assert.Equal(2, peers.Count);
+        Assert.All(host.CoopGuests, g => Assert.Equal(GuestName, g.Name));
 
-        // A new door, as after a restart, reads the leave back by name; another name and a blank one have none.
-        var next = new CoopHostFlow { Options = () => store };
-        Assert.True(next.GuestActs(GuestName));
-        Assert.True(next.GuestActs(" Sheila "));
-        Assert.False(next.GuestActs("Bob"));
-        Assert.False(next.GuestActs(""));
-        Assert.Equal(new[] { GuestName }, store.Load().NetGuestsActing);
+        host.HostFlow.SetGuestActs(peers[0], true);
+        Settle(doors);
+        Assert.Single(new[] { friend, stranger }, d => d.CoopGuestActionsAllowed);
+        var allowed = friend.CoopGuestActionsAllowed ? friend : stranger;
+        var other = allowed == friend ? stranger : friend;
+        other.TellCareerRequest("other");
+        allowed.TellCareerRequest("allowed");
+        Settle(doors);
+        Assert.Equal(new[] { "allowed" }, host.TakeCareerRequests());
 
-        Assert.True(next.GuestActs("SHEILA"));
+        // The leave ends with the guest's connection, and with the door.
+        mesh[0].Disconnect(peers[0]);
+        Settle(host, other);
+        Assert.False(host.HostFlow.GuestActs(peers[0]));
+        host.HostFlow.SetGuestActs(peers[1], true);
+        host.Close();
+        Assert.False(host.HostFlow.GuestActs(peers[1]));
+    }
 
-        next.SetGuestActs(GuestName, false);
-        Assert.False(new CoopHostFlow { Options = () => store }.GuestActs(GuestName));
-
-        // The list keeps the latest MaxGuestsActing names given; one more drops the longest given.
-        foreach (int i in Enumerable.Range(0, CoopHostFlow.MaxGuestsActing + 1))
+    [Theory]
+    [InlineData("{\"flight\":[[]]}")]
+    [InlineData("{\"bill\":[[\"a\"]]}")]
+    public void AGarbledDebrief_ReadsAsNone(string fields)
+    {
+        // The whole debrief reads, and the same one with a row cut short does not.
+        string whole = CareerCoop.WriteDebrief(new CareerDebriefWord("Won", new[] { "Patrol" }, new (string, int?)[] { ("Two down", 1) },
+            new[] { ("Fee", "$100") }, new[] { ("Kills", "2") }));
+        Assert.NotNull(CareerCoop.ReadDebrief(whole));
+        var node = System.Text.Json.Nodes.JsonNode.Parse(whole)!.AsObject();
+        foreach (var (key, value) in System.Text.Json.Nodes.JsonNode.Parse(fields)!.AsObject())
         {
-            next.SetGuestActs($"Pilot {i}", true);
+            Assert.True(node.ContainsKey(key));
+            node[key] = value!.DeepClone();
         }
 
-        var reread = new CoopHostFlow { Options = () => store };
-        Assert.Equal(CoopHostFlow.MaxGuestsActing, store.Load().NetGuestsActing!.Length);
-        Assert.False(reread.GuestActs("Pilot 0"));
-        Assert.True(reread.GuestActs("Pilot 1") && reread.GuestActs($"Pilot {CoopHostFlow.MaxGuestsActing}"));
+        Assert.Null(CareerCoop.ReadDebrief(node.ToJsonString()));
     }
+
+    [Fact]
+    public void Unpack_StopsAtItsCap()
+    {
+        string most = new('a', CareerCoop.MaxUnpacked);
+        Assert.Equal(most, CareerCoop.Unpack(CareerCoop.Pack(most)));
+        Assert.Null(CareerCoop.Unpack(CareerCoop.Pack(most + "a")));
+    }
+
+    private static int GuestPeer(NetPlayFeature hostDoor) => hostDoor.CoopGuests[0].Peer;
 
     // A host's started career and a guest following its save, their doors joined over a clean loopback.
     private static (CareerFeature Host, CareerFeature Guest, NetPlayFeature HostDoor, NetPlayFeature GuestDoor) Joined()

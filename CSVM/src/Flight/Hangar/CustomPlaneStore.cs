@@ -364,36 +364,6 @@ public sealed class CustomPlaneStore
         }
     }
 
-    private static void WriteInts(Utf8JsonWriter w, string key, IReadOnlyList<int> values)
-    {
-        w.WriteStartArray(key);
-        foreach (int value in values)
-        {
-            w.WriteNumberValue(value);
-        }
-
-        w.WriteEndArray();
-    }
-
-    private static void ReadInts(JsonElement obj, string key, int[] into)
-    {
-        if (!obj.TryGetProperty(key, out var arr) || arr.ValueKind != JsonValueKind.Array)
-        {
-            return;
-        }
-
-        int i = 0;
-        foreach (var value in arr.EnumerateArray())
-        {
-            if (i >= into.Length)
-            {
-                break;
-            }
-
-            into[i++] = value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int v) ? v : 0;
-        }
-    }
-
     private static void ReadDecals(CustomPlaneDef def, JsonElement paint)
     {
         int[] decals = { CustomPlaneDef.KeepDecal, CustomPlaneDef.KeepDecal, CustomPlaneDef.KeepDecal };

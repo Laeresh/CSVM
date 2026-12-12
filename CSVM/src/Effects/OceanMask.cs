@@ -87,7 +87,7 @@ internal sealed class OceanMask
     /// the land edge, 0 off them). It is one zero texel when the world has neither.</summary>
     public ImageTexture SurfTexture { get; private set; } = null!;
 
-    /// <summary>The surf texture's pixels, kept for <see cref="SurfAt"/> and <c>--dump-ocean-mask</c>.</summary>
+    /// <summary>The surf texture's pixels, kept for <c>--dump-ocean-mask</c>.</summary>
     public Image SurfImage { get; private set; } = null!;
 
     /// <summary>The signed distance from the coastline within <see cref="OceanMaskRaster.InlandReach"/>
@@ -297,10 +297,6 @@ internal sealed class OceanMask
     /// filtered as the grid's vertex stage reads the lift.</summary>
     public float LiftAt(Vector3 world) => Filtered(LiftImage, world) * RampTop;
 
-    /// <summary>The surf coverage over a world X/Z, 1 at the land edge and 0 off the ring or a
-    /// painted coast's fade. It is filtered as the ocean shader samples <c>surf_tex</c>.</summary>
-    public float SurfAt(Vector3 world) => Filtered(SurfImage, world);
-
     /// <summary>Milliseconds since <paramref name="t0"/>, which moves to now. The terrain shadow
     /// bake times itself by it too.</summary>
     internal static double Lap(ref long t0)
@@ -386,7 +382,7 @@ internal sealed class OceanMask
         result.SurfImage = result.SurfTriangles + result.CoastTriangles > 0
             ? Image.CreateFromData(raster.Width, raster.Height, false, Image.Format.R8, raster.Surf)
             : Image.CreateFromData(1, 1, false, Image.Format.R8, new byte[] { 0 });
-        // Kept: SurfAt and --dump-ocean-mask read it after the upload.
+        // Kept: --dump-ocean-mask reads it after the upload.
         result.SurfTexture = TextureUpload.Create(result.SurfImage, callerKeeps: true);
         // Kept: InlandAt and --dump-ocean-mask read it after the upload.
         result.InlandImage = Image.CreateFromData(raster.Width, raster.Height, false, Image.Format.R8, raster.Inland);

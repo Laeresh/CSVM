@@ -123,14 +123,17 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             }
         }
 
+        // An exhibition's danger zones are one objective flown in any order, so their pins carry no number and no line leads to one.
+        bool anyOrder = mission.Job == JobType.Exhibition;
+
         // The first pin, then the line to it, which the other pins keep clear of so it never runs under one.
         (float X, float Y)? first = null;
         var spots = new List<(int Objective, float X, float Y)>();
         for (int n = 0; n < objectives.Count; n++)
         {
-            var spot = Place(layers, (pins, motion, n), placed, "pin_objective", objectives[n].At, Number(objectives[n].Index), objectives[n].Count);
+            var spot = Place(layers, (pins, motion, n), placed, "pin_objective", objectives[n].At, anyOrder ? null : Number(objectives[n].Index), objectives[n].Count);
             spots.Add((objectives[n].Index, spot.X, spot.Y));
-            if (n == 0)
+            if (n == 0 && !anyOrder)
             {
                 first = spot;
                 float dx = spot.X - start.X, dy = spot.Y - start.Y, length = MathF.Sqrt((dx * dx) + (dy * dy));

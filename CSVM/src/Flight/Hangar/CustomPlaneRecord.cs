@@ -53,12 +53,11 @@ public static class CustomPlaneRecord
     // No swatch row ships more than ten shades, so a variant past nine names no colour.
     private const int MaxShade = 9;
 
-    /// <summary>The def a 204-byte record describes, or null when the bytes are too short, carry
-    /// no name, or claim a value outside the decoded ranges (airframe, engine, hardpoints,
+    /// <summary>The def a 204-byte record describes, or null when the bytes are too short or carry
+    /// no name. It is null too for a value outside the decoded ranges (airframe, engine, hardpoints,
     /// pattern, colour, shade, decal, armour, gun ids). Derived fields (+0x28, +0x3c, +0x98..,
-    /// +0xa8..) are ignored, and so is the +0x68 RGBA: it is the engine's own cache of what the
-    /// colour and shade indices resolve to, which the def recomputes. <see cref="StoredColour"/>
-    /// reads it for the cross-check.</summary>
+    /// +0xa8..) are ignored. So is the +0x68 RGBA, the engine's own cache of what the
+    /// colour and shade indices resolve to, which the def recomputes.</summary>
     public static CustomPlaneDef? Read(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < Length)
@@ -150,12 +149,6 @@ public static class CustomPlaneRecord
 
         return def;
     }
-
-    /// <summary>A paint slot's RGB as the record itself caches it at +0x68 (RGBA quads, the fourth
-    /// byte padding). Not read into the def: the def resolves the same colour from its index pair,
-    /// and this is what that resolution is checked against.</summary>
-    public static PaintColour StoredColour(ReadOnlySpan<byte> bytes, int slot) =>
-        new(bytes[0x68 + (slot * 4)], bytes[0x69 + (slot * 4)], bytes[0x6a + (slot * 4)]);
 
     /// <summary>The def stored in <paramref name="path"/> (absolute), or null when the file is
     /// absent, unreadable, or not a valid record.</summary>

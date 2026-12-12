@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
@@ -107,6 +108,7 @@ internal static class NetCoopCareerSuites
             SameSortie(ctx, host, guest, hostEnd, guestEnd);
             GuestSeat(ctx, seated, host, guest, hostEnd, guestEnd);
             PausedOnTheChart(ctx, hostEnd, guestEnd, ends, doors);
+            ZonesFollowed(ctx, host, guest, ends, doors);
             GuestFights(ctx, seated, host, guest, hostEnd, guestEnd, ends, doors);
         });
 
@@ -317,7 +319,7 @@ internal static class NetCoopCareerSuites
         + "switch off the guest's BUY sends nothing and the host's cash holds; with it on the guest's BUY crosses as a "
         + "request, the host applies it through its own career's buy, its cash drops, and its next save reaches the guest, "
         + "whose copy then shows the drop; a refit visit's armour and name cross as one request at BOOK THE WORK and land on "
-        + "the host's plane and back on the guest; the leave is saved under the guest's callsign and read back by a new door")]
+        + "the host's plane and back on the guest")]
     internal static void FCoopCareerRequests(TestContext ctx)
     {
         var mesh = LoopbackTransport.Mesh(2, new LoopbackConditions(0.03, 0.01, 0.25), new Random(2417));
@@ -326,9 +328,6 @@ internal static class NetCoopCareerSuites
         string dir = System.IO.Path.Combine(ctx.ScratchDir, "net-coop-career-acts");
         var host = new CareerFeature(() => new CareerStore(System.IO.Path.Combine(dir, "host")), newSeed: () => 7);
         var guest = new CareerFeature(() => new CareerStore(System.IO.Path.Combine(dir, "guest")));
-        var options = new OptionsStore(System.IO.Path.Combine(dir, "options"));
-        options.Save(new OptionsDef());
-        hostDoor.HostFlow.Options = () => options;
         guestDoor.Identity.PlayerName = GuestName;
         try
         {
@@ -365,7 +364,7 @@ internal static class NetCoopCareerSuites
             ctx.Check(guestDoor.IsCoopGuest && guest.Following && refused && host.Current.Ledger.Cash == cash && guest.Current!.Ledger.Cash == cash,
                 $"without the host's leave the guest's buy is refused and the host's cash holds ({refused}, {host.Current.Ledger.Cash} of {cash})");
 
-            hostDoor.HostFlow.SetGuestActs(GuestName, true);
+            hostDoor.HostFlow.SetGuestActs(hostDoor.CoopGuests[0].Peer, true);
             Frames(SettleSteps);
             bool sent = guestDoor.CoopGuestActionsAllowed && guest.BuyGuns(calibre, 1);
             Frames(SettleSteps);
@@ -384,10 +383,6 @@ internal static class NetCoopCareerSuites
             var plane = host.Current.Planes[0];
             ctx.Check(fitted && booked && plane.ZoneCapacity(ArmourZone.Nose) > nose && plane.Build.Name == "Acted" && guest.Current!.Planes[0].Build.Name == "Acted",
                 $"with leave the guest's refit is booked on the host's plane and reaches the guest ({fitted}, {booked}, nose {nose} to {plane.ZoneCapacity(ArmourZone.Nose)}, {plane.Build.Name})");
-
-            // The leave is kept under the guest's callsign: a new door over the same options reads it back.
-            ctx.Check(new CoopHostFlow { Options = hostDoor.HostFlow.Options }.GuestActs(GuestName),
-                $"the host's leave for {GuestName} is saved by callsign and read back by a new door");
         }
         finally
         {
@@ -1026,6 +1021,17 @@ internal static class NetCoopCareerSuites
             : Array.Empty<int>();
         ctx.Check(worn.Length == 4 && worn.SequenceEqual(seat.ZoneDamage) && worn.Sum() > 0,
             $"the guest's plane carries the wingman plane's wear ([{string.Join(",", worn)}] of [{string.Join(",", seat.ZoneDamage)}])");
+    }
+
+    // An exhibition's danger zones flown reach the guest by the host's word, whichever they are. The patrol borrows a show for it.
+    private static void ZonesFollowed(TestContext ctx, CareerDirector host, CareerDirector guest, Ends[] ends, NetPlayFeature[] doors)
+    {
+        ExhibitionShow Show() => new(StuntMission.Load(ctx.ChapterGamez(Hawaii)!, ctx.MissionZrdr(Hawaii, CareerDirector.HostMission), ctx.Data.Messages)!);
+        (host.Site.Show, guest.Site.Show) = (Show(), Show());
+        host.Site.FollowShow(0b1010);
+        Fly(SettleSteps, ends, doors);
+        ctx.Check(guest.Site.Show!.Flown == 0b1010 && guest.Ending == null, $"the guest holds the host's zones flown, the second and the fourth ({guest.Site.Show.Flown:x})");
+        (host.Site.Show, guest.Site.Show) = (null, null);
     }
 
     // Each end's pause charts its own plane and the other human's, and follows both, as neither pause stops the world.

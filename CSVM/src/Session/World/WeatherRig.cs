@@ -359,10 +359,6 @@ public sealed class WeatherRig
     /// what a suite asserts a fog change by.</summary>
     public FogWritten FogGlobals => FogOf(_primary);
 
-    /// <summary>The per-object half of the zone gate, for the suite that asserts an object above
-    /// the band stops drawing for a camera below it.</summary>
-    public ObjectZoneGate ObjectGate => _objectGate;
-
     /// <summary>The sun orientation the light wears under every zone of the mission, for the terrain
     /// shadow bake. The sun's own rotation when the mission has no weather.</summary>
     public IEnumerable<Vector3> SunOrientations =>

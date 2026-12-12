@@ -147,7 +147,7 @@ internal sealed class HumanFlightAdapter
         AirframeSwapRequest? swap = null)
     {
         bool verbose = pi == 0; // the per-plane detail lines are identical for every player
-        string tag = _human.RigCount > 1 ? $"P{pi + 1} " : "";
+        string tag = TagOf(pi);
         // A seat with no pane here: one flown on another machine, or a bot this host flies.
         // Everything hung on a camera, a pad or this window is skipped. The aeroplane, its paint,
         // its loadout, its damage and its spawn are built exactly as a local seat's.
@@ -355,122 +355,7 @@ internal sealed class HumanFlightAdapter
         controller.Targeting.LeadMarker = _policy.LeadMarker;
         onCreated(controller);
 
-        // Guns/hardpoints: bind this plane's stock loadout (or the --loadout override) to
-        // its built model, resolves markers to muzzle nodes + weapons to WeaponDefs.
-        // Set before the controller enters the tree (its _Ready builds the fire state).
-        var loadoutDefName = _policy.LoadoutOverride ?? stats.DefName;
-        var militiaStats = militiaDef != null && !_world.Racing && _policy.LoadoutOverride == null
-            ? _aircraft.AiStatsFor(planeName, militiaDef) : null;
-        var arms = BotSeats.ArmsFor(_world.Racing, _policy.LoadoutOverride != null, militiaStats is { AiWeapons.Count: > 0 });
-        // A race seat flies the stock branch below. Its rounds reach structures alone, since no
-        // aircraft in a race is in the pool's reach (FlightController.Shootable).
-        if (arms == SeatArms.MilitiaDef)
-        {
-            // A bot carries its militia def's own weapons block, as that militia's campaign aircraft do.
-            try
-            {
-                controller.Weapons.InfiniteAmmo = _policy.InfiniteAmmo;
-                controller.Weapons.Loadout = Loadout.BindAi(militiaStats!.AiWeapons, militiaDef!, planeModel, _aircraft.WeaponDefs);
-                AiFlightAssembler.HangLoadout(controller, _world);
-                Log.Info("flight", $"{tag}weapons: bot seat {pi} flies {militia!.Value.Name}'s '{militiaDef}' fit");
-            }
-            catch (Exception e)
-            {
-                Log.Warn("weapons", $"weapons: loadout bind failed for '{militiaDef}': {e.Message}");
-            }
-        }
-        // A plane mod's stock fit is its parent's with "turrets": [] applied (ModPlane.StockLoadout).
-        else if ((_policy.LoadoutOverride == null && Flight.Hangar.ModPlanes.Current.Find(planeName) is { } mod
-                     ? mod.StockLoadout(_aircraft.StockLoadouts)
-                     : _aircraft.StockLoadouts.For(loadoutDefName)) is { } stockDef)
-        {
-            // A custom plane's guns and hardpoints replace the stock ones and the Ammo Selection
-            // layer composes over THAT (the built def leaves WeaponId null so a picked ammo still
-            // resolves). --loadout= names a def outright, so it takes the whole fit either way.
-            var baseDef = custom != null && _policy.LoadoutOverride == null
-                ? Flight.Hangar.CustomPlaneBuild.LoadoutFor(custom, stockDef)
-                : stockDef;
-            var ldef = MenuFitFor(pi, swap) is { } choice ? choice.ApplyTo(baseDef) : baseDef;
-            try
-            {
-                // The weapon lab flies the FULL-RIG loadout instead: every firepoint and
-                // every pylon the airframe carries, seeded from this same stock fit, so the
-                // panel can mount a weapon on a hardpoint the stock file never names.
-                controller.Weapons.Loadout = _policy.WeaponLab
-                    ? Loadout.ForRig(planeModel, _aircraft.WeaponDefs, ldef)
-                    : Loadout.Bind(ldef, planeModel, _aircraft.WeaponDefs);
-                controller.Weapons.Loadout.ApplyGunRefire(stats.GunRefireSeconds);
-                // The gun aim assist's structure candidates (B4): the world's
-                // destructibles, when this session built a world at all.
-                controller.Destructibles = _world.WorldRuntime?.Destructibles;
-                // The HUD bracket's and the gun aim assist's vehicle candidates, on the same
-                // list the aircraft roster feeds: the mission's surface vehicles, when this
-                // session built any.
-                controller.SurfaceVehicles = _world.SurfaceVehicles;
-                controller.Weapons.InfiniteAmmo = _policy.InfiniteAmmo;
-                controller.Weapons.AmmoCapOverride = _policy.AmmoCap;
-                controller.Weapons.AutoFire = _policy.AutoFire;
-                controller.Weapons.AutoFireRockets = _policy.AutoFireRockets;
-                controller.Headlight.On = _policy.HeadlightOn;
-                controller.Weapons.InitialGunSelect = _policy.GunSelect;
-                // --rocket=<wep_id>: swap every hardpoint's ordnance before the model is mounted.
-                // A testing hook, all 11 stock loadouts carry HE, so this is the only way to
-                // prove the mounted model varies by rocket type.
-                if (_policy.RocketOverride != null)
-                {
-                    controller.Weapons.Loadout.ApplyRocketOverride(_aircraft.WeaponDefs, _policy.RocketOverride, verbose);
-                }
-                // Hang the FLYOUT-model ordnance under the pylons, one body per pylon,
-                // hidden as its ammo depletes. Uses the same gamez prototype the round flies.
-                controller.Weapons.Ordnance = PylonOrdnance.Build(controller.Weapons.Loadout, _world.Projectiles, controller.Weapons.InfiniteAmmo,
-                    controller.Dressing.Stereo, controller.Dressing.Visibility);
-                // A fit carrying the career's bomb shows where a drop now would land.
-                if (controller.Weapons.Loadout.Hardpoints.Any(h => h.Weapon.IsBomb))
-                {
-                    controller.AddChild(new BombRing(controller));
-                }
-
-                if (verbose)
-                {
-                    int groups = 0;
-                    foreach (var _ in controller.Weapons.Loadout.FirableGuns) { groups++; }
-                    Log.Info("flight", $"weapons: {groups} gun group(s), {controller.Weapons.Loadout.Hardpoints.Count} hardpoint(s), guns=Space/pad-B rockets=F/pad-A, select guns=G/dpad-R rockets=H/dpad-L{(_policy.GunSelect != 0 ? $" [gun-select={_policy.GunSelect}]" : "")}{(_policy.InfiniteAmmo ? " (infinite ammo)" : "")}{(_policy.AmmoCap != null ? $" (--ammo={_policy.AmmoCap})" : "")}");
-                    if (controller.Weapons.Ordnance is { } ord)
-                    {
-                        Log.Info("flight", $"pylon ordnance: {ord.Count} mounted rocket model(s){(_policy.RocketOverride != null ? $" (--rocket={_policy.RocketOverride})" : "")}");
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Warn("weapons", $"weapons: loadout bind failed for '{loadoutDefName}': {e.Message}");
-            }
-        }
-        else if (verbose)
-        {
-            Log.Info("flight", $"weapons: no stock loadout for '{loadoutDefName}', unarmed");
-        }
-
-        // The carried turret gunners: the vehicle def's thirdp turrets block resolved by TITLE
-        // against ai.zrd and by node against this built model. The fit's turret slots then arm
-        // them, their weapon and refire replacing the ai.zrd row's.
-        if (!_world.Racing && _aircraft.TurretDefs is { } turretDefs && stats.TurretMounts.Count > 0)
-        {
-            // ⚠ A human's carried gunner IS positional, unlike the pilot's own forward guns: the
-            // original's turret path hands its sound slot a world position whoever owns the mount.
-            controller.Weapons.Turrets = TurretController.BuildCarried(
-                turretDefs, stats, planeModel, _aircraft.WeaponDefs, controller, _world.Projectiles,
-                new GunVoiceHome(controller, _world.Sounds, _world.SoundDefs, _world.HumanPositions));
-            if (controller.Weapons.Loadout != null)
-                TurretController.ArmFromLoadout(controller.Weapons.Turrets, controller.Weapons.Loadout, stats.GunRefireSeconds);
-            if (verbose && controller.Weapons.Turrets.Length > 0)
-            {
-                var descs = new List<string>();
-                foreach (var t in controller.Weapons.Turrets)
-                    descs.Add($"{t.Def.Title} ({t.Weapon.Id}, {t.Firepoints.Length} muzzle(s))");
-                Log.Info("flight", $"turrets: {string.Join(", ", descs)}");
-            }
-        }
+        var arms = FitWeapons(pi, controller, planeName, planeModel, stats, custom, militia?.Name, militiaDef, swap);
         if (verbose && controller.Presentation.Props != null)
             Log.Info("flight", $"props: {controller.Presentation.Props.Count} spinning blur nodes");
         if (verbose && controller.Presentation.WingLights != null)
@@ -505,50 +390,7 @@ internal sealed class HumanFlightAdapter
         var pilotHud = controller.PilotHud;
         if (!paneless)
         {
-            // The original's heading tape, rebuilt from the chapter's own HUD
-            // textures (compassticks2/compasstxt ship in every chapter's archive).
-            pilotHud.Compass = CompassTape.Build(_aircraft.Textures);
-            if (verbose && pilotHud.Compass != null)
-                Log.Info("flight", $"compass: heading tape from compassticks2/compasstxt");
-
-            // The cockpit dials (altimeter / speedometer / damage display), rebuilt
-            // from the plane's own gauges subtree in planes.zbd + the chapter's
-            // HUD textures (needle/lowalt/stall/<plane>_damage/hilite/hatchptrn).
-            pilotHud.Gauges = GaugeCluster.Build(_aircraft.PlanesGamez, planeName, _aircraft.Textures,
-                stats.DestroyableParts);
-            if (pilotHud.Gauges is { } gauges)
-            {
-                var damage = controller.Damage;
-                if (damage != null)
-                    gauges.PartFraction = name =>
-                        damage.Parts.TryGetValue(name, out var s) ? s.Fraction : 1f;
-                if (verbose)
-                    Log.Info("flight", $"gauges: altimeter/speedometer/damage dial from the plane's gauges subtree");
-            }
-
-            // Built for every pilot pane so the Game Options box can show it mid-flight.
-            pilotHud.ThrottlePlate = ThrottlePlate.Build();
-            pilotHud.SetThrottlePlateShown(_policy.ThrottlePlate);
-
-            // The bitmap-font proof overlay: draw the sample string on this pane so a 1P view
-            // and a 4P pane can be compared (--hud-font-test). Set before the controller
-            // enters the tree, its _Ready adds this to the HUD canvas.
-            if (_aircraft.HudFont != null && _policy.HudFontTest)
-            {
-                pilotHud.FontTest = new HudFontTest(_aircraft.HudFont, _policy.HudFontTestText);
-                if (verbose)
-                    Log.Info("flight", $"hud-font-test: '{_policy.HudFontTestText}' via 5pointhud font");
-            }
-
-            // The gun aiming reticle: the ballistic impact point of the selected gun
-            // group at the convergence distance, drawn as the game's pipper. It visibly
-            // trails the nose in a hard turn, and sits on the rounds in steady flight.
-            if (_aircraft.ReticleTex != null && controller.Weapons.Loadout != null)
-            {
-                pilotHud.Reticle = ImpactReticle.Build(_aircraft.ReticleTex, rig.Camera);
-                if (verbose)
-                    Log.Info("flight", $"gun reticle: ballistic impact point via impact_point.png");
-            }
+            BuildPaneReadouts(rig, controller, planeName, stats, verbose);
         }
 
         // Visible damage, phase 1: the object, unconditionally. Phase 2 (the sink and the stops)
@@ -576,95 +418,9 @@ internal sealed class HumanFlightAdapter
             if (verbose)
                 Log.Info("flight", $"audio: engine={stats.EngineSound} damaged={stats.DamagedEngineSound ?? "none"} whine={stats.WhineSound ?? "none (no def names prop_sound)"} rattle={stats.RattleSound}{(_human.MixGain < 1f ? $" (per-player mix gain {_human.MixGain:0.00})" : "")}");
         }
-        // Each seat's own run, player 1 on the loaded instance. Never on a swap, which would stack a
-        // second run HUD (AirframeSwapRequest). Never on a remote seat: its own machine times it.
-        if (swap == null && !paneless && _human.StuntZones != null)
+        if (swap == null)
         {
-            var run = pi == 0 ? _human.StuntZones : _human.StuntZones.ForAnotherPlayer();
-            controller.Modes.Stunt = run;
-            run.LogTag = tag; // "P2 " in a race, one shared world, four runs
-            controller.Modes.DebugCompleteStunt = _policy.DebugScoreboard;
-            // This pilot's own unflown zones, on their own target cycle. Bound per controller
-            // rather than through FlightRoster's roster-wide channel: each pane races its own copy
-            // of the run, and a shared feed would put one pilot's cleared zones on another's HUD.
-            controller.Targeting.Objectives = into => run.CollectTargets(into);
-            // This pane's Danger Zone camera, photographing through the pilot's posed eye. A run
-            // with no window to draw it in reads this seat's own pane instead, so in splitscreen
-            // that shot is the SubViewport that crossed the marker, never the window.
-            var pane = rig.Viewport;
-            var capture = new StuntCapture(run, _policy.Chapter,
-                landed => controller.Modes.Photograph is { } eye && DangerZonePhotograph.Drawable
-                    ? eye.Request(landed)
-                    : PaneReadback.Request(pane ?? (controller.IsInsideTree() ? controller.GetViewport() : null), landed));
-            capture.Sting = () => controller.Presentation.Audio?.OnDangerZoneCamera();
-            controller.Modes.StuntShots = capture;
-
-            // The run HUD, one per pane: clock, zones cleared, banners. The zone MARKER is the
-            // targeting HUD's, since a zone is an objective like any other.
-            var runHud = StuntRunHud.Build(run);
-            runHud.Count = controller.StartCount;
-            pilotHud.StuntRun = runHud;
-            // A run starts, and reruns, behind the count; the first one begins once Setup below
-            // has placed the spawn it walks to.
-            if (_human.RerunCount is { } count)
-            {
-                controller.Modes.RerunCount = count;
-                controller.Presentation.Audio?.BindStartCount(_human.MenuSounds);
-            }
-            var scoreKey = ScoreStore.KeyFor(run, _policy.Chapter, _policy.Mission, custom?.Name ?? planeName);
-            runHud.Scores = _human.CourseScores;
-            runHud.ScoreKey = scoreKey;
-            if (_human.Race is { } race)
-            {
-                // Racing: no per-player splits board. The race's shared board covers the whole
-                // window when it ends, in Instant Action too, and the run HUD carries the live
-                // leaderboard meanwhile. The race hears this run's own clock, zones and finish.
-                JoinRace(race, pi, planeDisplay, seat, run, scoreKey);
-                runHud.Race = race;
-                runHud.PlayerIndex = pi;
-                // The pane's held scores stand across the top, so the two top lines step aside.
-                runHud.StatusHiddenWhile = () => controller.ScoresShown;
-                controller.Modes.Race = race;
-            }
-            else if (_human.InstantActionActive)
-            {
-                // Instant Action carries the splits on its own wrap-up board instead, so the two
-                // results boards cannot wake on the same event and stack (BL-358).
-            }
-            else if (_human.StuntBoard is { } stuntBoard)
-            {
-                // Solo: the end-of-run scoreboard, per-zone splits + total + persisted best time,
-                // keyed by ScoreStore.KeyFor in user://stunt_scores.json, the key a race run
-                // records under too.
-                controller.Modes.Scoreboard = stuntBoard(controller.Modes.Stunt, planeDisplay,
-                    $"{_policy.Chapter}   ·   {PlaneRoster.Humanize(_policy.Scenario)}",
-                    scoreKey, controller.Rerun, capture);
-                Log.Info("flight", $"stunt scoreboard: splits + best time (key '{scoreKey}')");
-            }
-            if (verbose)
-            {
-                Log.Info("flight", $"stunt run HUD: clock + zones cleared + banners; zones ride the target cycle");
-                WhatSuffix += $" [stunt: {controller.Modes.Stunt.TotalCount} zones]";
-            }
-        }
-        else if (swap == null && botPilot != null && _human.StuntZones != null && _human.Race is { } botRace)
-        {
-            // A bot this machine flies runs its own copy of the course, timed here as a local seat's
-            // run is, behind the same count. It records no best of its own.
-            var run = _human.StuntZones.ForAnotherPlayer();
-            run.LogTag = tag;
-            controller.Modes.Stunt = run;
-            controller.Modes.Race = botRace;
-            controller.Modes.RerunCount = _human.RerunCount;
-            // Nobody presses R for it, so a crash returns it to its last zone unattended.
-            controller.Rule = RespawnRule.RaceBot;
-            JoinRace(botRace, pi, planeDisplay, seat, run);
-        }
-        else if (swap == null && paneless && _human.StuntZones != null && _human.Race is { } remoteRace)
-        {
-            // A seat flown elsewhere still races on every board here. It runs no course on this
-            // machine: its own machine times it, and the host's line feeds this record.
-            JoinRace(remoteRace, pi, planeDisplay, seat, run: null);
+            JoinCourse(pi, rig, controller, planeName, planeDisplay, custom, seat);
         }
 
         // Every versus mode (--vs): the per-pane match timer/K-D/leader line, bound to the match
@@ -883,6 +639,287 @@ internal sealed class HumanFlightAdapter
         if (flownElsewhere && stats.RemoteEngineZones is { } zones)
             damage.UseEngineZones(zones);
         return damage;
+    }
+
+    // A log line's player prefix, "" when one player flies.
+    private string TagOf(int pi) => _human.RigCount > 1 ? $"P{pi + 1} " : "";
+
+    // The guns, the pylons and the carried turret gunners, bound to the built model. A fit that does
+    // not bind is logged and the aeroplane flies unarmed. Answers the kind of fit the seat carries.
+    private SeatArms FitWeapons(int pi, FlightController controller, string planeName, Node3D planeModel, PlaneStats stats,
+        Flight.Hangar.CustomPlaneDef? custom, string? militia, string? militiaDef, AirframeSwapRequest? swap)
+    {
+        bool verbose = pi == 0;
+        // Guns/hardpoints: bind this plane's stock loadout (or the --loadout override) to
+        // its built model, resolves markers to muzzle nodes + weapons to WeaponDefs.
+        // Set before the controller enters the tree (its _Ready builds the fire state).
+        var loadoutDefName = _policy.LoadoutOverride ?? stats.DefName;
+        var militiaStats = militiaDef != null && !_world.Racing && _policy.LoadoutOverride == null
+            ? _aircraft.AiStatsFor(planeName, militiaDef) : null;
+        var arms = BotSeats.ArmsFor(_world.Racing, _policy.LoadoutOverride != null, militiaStats is { AiWeapons.Count: > 0 });
+        // A race seat flies the stock branch below. Its rounds reach structures alone, since no
+        // aircraft in a race is in the pool's reach (FlightController.Shootable).
+        if (arms == SeatArms.MilitiaDef)
+        {
+            // A bot carries its militia def's own weapons block, as that militia's campaign aircraft do.
+            try
+            {
+                controller.Weapons.InfiniteAmmo = _policy.InfiniteAmmo;
+                controller.Weapons.Loadout = Loadout.BindAi(militiaStats!.AiWeapons, militiaDef!, planeModel, _aircraft.WeaponDefs);
+                AiFlightAssembler.HangLoadout(controller, _world);
+                Log.Info("flight", $"{TagOf(pi)}weapons: bot seat {pi} flies {militia}'s '{militiaDef}' fit");
+            }
+            catch (Exception e)
+            {
+                Log.Warn("weapons", $"weapons: loadout bind failed for '{militiaDef}': {e.Message}");
+            }
+        }
+        // A plane mod's stock fit is its parent's with "turrets": [] applied (ModPlane.StockLoadout).
+        else if ((_policy.LoadoutOverride == null && Flight.Hangar.ModPlanes.Current.Find(planeName) is { } mod
+                     ? mod.StockLoadout(_aircraft.StockLoadouts)
+                     : _aircraft.StockLoadouts.For(loadoutDefName)) is { } stockDef)
+        {
+            // A custom plane's guns and hardpoints replace the stock ones, and the Ammo Selection
+            // layer composes over THAT. The built def leaves WeaponId null so a picked ammo still
+            // resolves. --loadout= names a def outright, so it takes the whole fit either way.
+            var baseDef = custom != null && _policy.LoadoutOverride == null
+                ? Flight.Hangar.CustomPlaneBuild.LoadoutFor(custom, stockDef)
+                : stockDef;
+            var ldef = MenuFitFor(pi, swap) is { } choice ? choice.ApplyTo(baseDef) : baseDef;
+            try
+            {
+                // The weapon lab flies the FULL-RIG loadout instead: every firepoint and
+                // every pylon the airframe carries, seeded from this same stock fit. The
+                // panel can then mount a weapon on a hardpoint the stock file never names.
+                controller.Weapons.Loadout = _policy.WeaponLab
+                    ? Loadout.ForRig(planeModel, _aircraft.WeaponDefs, ldef)
+                    : Loadout.Bind(ldef, planeModel, _aircraft.WeaponDefs);
+                controller.Weapons.Loadout.ApplyGunRefire(stats.GunRefireSeconds);
+                // The gun aim assist's structure candidates (B4): the world's
+                // destructibles, when this session built a world at all.
+                controller.Destructibles = _world.WorldRuntime?.Destructibles;
+                // The HUD bracket's and the gun aim assist's vehicle candidates, on the same
+                // list the aircraft roster feeds. They are the mission's surface vehicles, when
+                // this session built any.
+                controller.SurfaceVehicles = _world.SurfaceVehicles;
+                controller.Weapons.InfiniteAmmo = _policy.InfiniteAmmo;
+                controller.Weapons.AmmoCapOverride = _policy.AmmoCap;
+                controller.Weapons.AutoFire = _policy.AutoFire;
+                controller.Weapons.AutoFireRockets = _policy.AutoFireRockets;
+                controller.Headlight.On = _policy.HeadlightOn;
+                controller.Weapons.InitialGunSelect = _policy.GunSelect;
+                // --rocket=<wep_id>: swap every hardpoint's ordnance before the model is mounted.
+                // A testing hook, all 11 stock loadouts carry HE, so this is the only way to
+                // prove the mounted model varies by rocket type.
+                if (_policy.RocketOverride != null)
+                {
+                    controller.Weapons.Loadout.ApplyRocketOverride(_aircraft.WeaponDefs, _policy.RocketOverride, verbose);
+                }
+                // Hang the FLYOUT-model ordnance under the pylons, one body per pylon,
+                // hidden as its ammo depletes. Uses the same gamez prototype the round flies.
+                controller.Weapons.Ordnance = PylonOrdnance.Build(controller.Weapons.Loadout, _world.Projectiles, controller.Weapons.InfiniteAmmo,
+                    controller.Dressing.Stereo, controller.Dressing.Visibility);
+                // A fit carrying the career's bomb shows where a drop now would land.
+                if (controller.Weapons.Loadout.Hardpoints.Any(h => h.Weapon.IsBomb))
+                {
+                    controller.AddChild(new BombRing(controller));
+                }
+
+                if (verbose)
+                {
+                    int groups = 0;
+                    foreach (var _ in controller.Weapons.Loadout.FirableGuns) { groups++; }
+                    Log.Info("flight", $"weapons: {groups} gun group(s), {controller.Weapons.Loadout.Hardpoints.Count} hardpoint(s), guns=Space/pad-B rockets=F/pad-A, select guns=G/dpad-R rockets=H/dpad-L{(_policy.GunSelect != 0 ? $" [gun-select={_policy.GunSelect}]" : "")}{(_policy.InfiniteAmmo ? " (infinite ammo)" : "")}{(_policy.AmmoCap != null ? $" (--ammo={_policy.AmmoCap})" : "")}");
+                    if (controller.Weapons.Ordnance is { } ord)
+                    {
+                        Log.Info("flight", $"pylon ordnance: {ord.Count} mounted rocket model(s){(_policy.RocketOverride != null ? $" (--rocket={_policy.RocketOverride})" : "")}");
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Log.Warn("weapons", $"weapons: loadout bind failed for '{loadoutDefName}': {e.Message}");
+            }
+        }
+        else if (verbose)
+        {
+            Log.Info("flight", $"weapons: no stock loadout for '{loadoutDefName}', unarmed");
+        }
+
+        // The carried turret gunners: the vehicle def's thirdp turrets block resolved by TITLE
+        // against ai.zrd and by node against this built model. The fit's turret slots then arm
+        // them, their weapon and refire replacing the ai.zrd row's.
+        if (!_world.Racing && _aircraft.TurretDefs is { } turretDefs && stats.TurretMounts.Count > 0)
+        {
+            // ⚠ A human's carried gunner IS positional, unlike the pilot's own forward guns. The
+            // original's turret path hands its sound slot a world position whoever owns the mount.
+            controller.Weapons.Turrets = TurretController.BuildCarried(
+                turretDefs, stats, planeModel, _aircraft.WeaponDefs, controller, _world.Projectiles,
+                new GunVoiceHome(controller, _world.Sounds, _world.SoundDefs, _world.HumanPositions));
+            if (controller.Weapons.Loadout != null)
+                TurretController.ArmFromLoadout(controller.Weapons.Turrets, controller.Weapons.Loadout, stats.GunRefireSeconds);
+            if (verbose && controller.Weapons.Turrets.Length > 0)
+            {
+                var descs = new List<string>();
+                foreach (var t in controller.Weapons.Turrets)
+                    descs.Add($"{t.Def.Title} ({t.Weapon.Id}, {t.Firepoints.Length} muzzle(s))");
+                Log.Info("flight", $"turrets: {string.Join(", ", descs)}");
+            }
+        }
+
+        return arms;
+    }
+
+    // The compass, the dials, the throttle plate and the gun reticle of one pane's pilot HUD.
+    private void BuildPaneReadouts(PlayerRig rig, FlightController controller, string planeName, PlaneStats stats, bool verbose)
+    {
+        var pilotHud = controller.PilotHud;
+        // The original's heading tape, rebuilt from the chapter's own HUD
+        // textures (compassticks2/compasstxt ship in every chapter's archive).
+        pilotHud.Compass = CompassTape.Build(_aircraft.Textures);
+        if (verbose && pilotHud.Compass != null)
+            Log.Info("flight", $"compass: heading tape from compassticks2/compasstxt");
+
+        // The cockpit dials (altimeter / speedometer / damage display), rebuilt
+        // from the plane's own gauges subtree in planes.zbd + the chapter's
+        // HUD textures (needle/lowalt/stall/<plane>_damage/hilite/hatchptrn).
+        pilotHud.Gauges = GaugeCluster.Build(_aircraft.PlanesGamez, planeName, _aircraft.Textures,
+            stats.DestroyableParts);
+        if (pilotHud.Gauges is { } gauges)
+        {
+            var damage = controller.Damage;
+            if (damage != null)
+                gauges.PartFraction = name =>
+                    damage.Parts.TryGetValue(name, out var s) ? s.Fraction : 1f;
+            if (verbose)
+                Log.Info("flight", $"gauges: altimeter/speedometer/damage dial from the plane's gauges subtree");
+        }
+
+        // Built for every pilot pane so the Game Options box can show it mid-flight.
+        pilotHud.ThrottlePlate = ThrottlePlate.Build();
+        pilotHud.SetThrottlePlateShown(_policy.ThrottlePlate);
+
+        // The bitmap-font proof overlay: draw the sample string on this pane so a 1P view
+        // and a 4P pane can be compared (--hud-font-test). Set before the controller
+        // enters the tree, its _Ready adds this to the HUD canvas.
+        if (_aircraft.HudFont != null && _policy.HudFontTest)
+        {
+            pilotHud.FontTest = new HudFontTest(_aircraft.HudFont, _policy.HudFontTestText);
+            if (verbose)
+                Log.Info("flight", $"hud-font-test: '{_policy.HudFontTestText}' via 5pointhud font");
+        }
+
+        // The gun aiming reticle: the ballistic impact point of the selected gun
+        // group at the convergence distance, drawn as the game's pipper. It visibly
+        // trails the nose in a hard turn, and sits on the rounds in steady flight.
+        if (_aircraft.ReticleTex != null && controller.Weapons.Loadout != null)
+        {
+            pilotHud.Reticle = ImpactReticle.Build(_aircraft.ReticleTex, rig.Camera);
+            if (verbose)
+                Log.Info("flight", $"gun reticle: ballistic impact point via impact_point.png");
+        }
+    }
+
+    // Puts a seat on the session's course. A local seat gets its own run and HUD, a bot its own run and
+    // a remote seat a place on the race's board.
+    private void JoinCourse(int pi, PlayerRig rig, FlightController controller, string planeName, string planeDisplay,
+        Flight.Hangar.CustomPlaneDef? custom, Net.NetSeat? seat)
+    {
+        bool verbose = pi == 0;
+        bool paneless = seat is { HasPane: false };
+        string tag = TagOf(pi);
+        var pilotHud = controller.PilotHud;
+
+        // Each seat's own run, player 1 on the loaded instance. Never on a swap, which would stack a
+        // second run HUD (AirframeSwapRequest). Never on a remote seat: its own machine times it.
+        if (!paneless && _human.StuntZones != null)
+        {
+            var run = pi == 0 ? _human.StuntZones : _human.StuntZones.ForAnotherPlayer();
+            controller.Modes.Stunt = run;
+            run.LogTag = tag; // "P2 " in a race, one shared world, four runs
+            controller.Modes.DebugCompleteStunt = _policy.DebugScoreboard;
+            // This pilot's own unflown zones, on their own target cycle. Bound per controller
+            // rather than through FlightRoster's roster-wide channel. Each pane races its own copy
+            // of the run, and a shared feed would put one pilot's cleared zones on another's HUD.
+            controller.Targeting.Objectives = into => run.CollectTargets(into);
+            // This pane's Danger Zone camera, photographing through the pilot's posed eye. A run
+            // with no window to draw it in reads this seat's own pane instead. In splitscreen
+            // that shot is the SubViewport that crossed the marker, never the window.
+            var pane = rig.Viewport;
+            var capture = new StuntCapture(run, _policy.Chapter,
+                landed => controller.Modes.Photograph is { } eye && DangerZonePhotograph.Drawable
+                    ? eye.Request(landed)
+                    : PaneReadback.Request(pane ?? (controller.IsInsideTree() ? controller.GetViewport() : null), landed));
+            capture.Sting = () => controller.Presentation.Audio?.OnDangerZoneCamera();
+            controller.Modes.StuntShots = capture;
+
+            // The run HUD, one per pane: clock, zones cleared, banners. The zone MARKER is the
+            // targeting HUD's, since a zone is an objective like any other.
+            var runHud = StuntRunHud.Build(run);
+            runHud.Count = controller.StartCount;
+            pilotHud.StuntRun = runHud;
+            // A run starts, and reruns, behind the count; the first one begins once Setup below
+            // has placed the spawn it walks to.
+            if (_human.RerunCount is { } count)
+            {
+                controller.Modes.RerunCount = count;
+                controller.Presentation.Audio?.BindStartCount(_human.MenuSounds);
+            }
+            var scoreKey = ScoreStore.KeyFor(run, _policy.Chapter, _policy.Mission, custom?.Name ?? planeName);
+            runHud.Scores = _human.CourseScores;
+            runHud.ScoreKey = scoreKey;
+            if (_human.Race is { } race)
+            {
+                // Racing: no per-player splits board. The race's shared board covers the whole
+                // window when it ends, in Instant Action too, and the run HUD carries the live
+                // leaderboard meanwhile. The race hears this run's own clock, zones and finish.
+                JoinRace(race, pi, planeDisplay, seat, run, scoreKey);
+                runHud.Race = race;
+                runHud.PlayerIndex = pi;
+                // The pane's held scores stand across the top, so the two top lines step aside.
+                runHud.StatusHiddenWhile = () => controller.ScoresShown;
+                controller.Modes.Race = race;
+            }
+            else if (_human.InstantActionActive)
+            {
+                // Instant Action carries the splits on its own wrap-up board instead, so the two
+                // results boards cannot wake on the same event and stack (BL-358).
+            }
+            else if (_human.StuntBoard is { } stuntBoard)
+            {
+                // Solo: the end-of-run scoreboard, per-zone splits + total + persisted best time,
+                // keyed by ScoreStore.KeyFor in user://stunt_scores.json, the key a race run
+                // records under too.
+                controller.Modes.Scoreboard = stuntBoard(controller.Modes.Stunt, planeDisplay,
+                    $"{_policy.Chapter}   ·   {PlaneRoster.Humanize(_policy.Scenario)}",
+                    scoreKey, controller.Rerun, capture);
+                Log.Info("flight", $"stunt scoreboard: splits + best time (key '{scoreKey}')");
+            }
+            if (verbose)
+            {
+                Log.Info("flight", $"stunt run HUD: clock + zones cleared + banners; zones ride the target cycle");
+                WhatSuffix += $" [stunt: {controller.Modes.Stunt.TotalCount} zones]";
+            }
+        }
+        else if (seat is { IsBot: true, FlownHere: true } && _human.StuntZones != null && _human.Race is { } botRace)
+        {
+            // A bot this machine flies runs its own copy of the course, timed here as a local seat's
+            // run is, behind the same count. It records no best of its own.
+            var run = _human.StuntZones.ForAnotherPlayer();
+            run.LogTag = tag;
+            controller.Modes.Stunt = run;
+            controller.Modes.Race = botRace;
+            controller.Modes.RerunCount = _human.RerunCount;
+            // Nobody presses R for it, so a crash returns it to its last zone unattended.
+            controller.Rule = RespawnRule.RaceBot;
+            JoinRace(botRace, pi, planeDisplay, seat, run);
+        }
+        else if (paneless && _human.StuntZones != null && _human.Race is { } remoteRace)
+        {
+            // A seat flown elsewhere still races on every board here. It runs no course on this
+            // machine: its own machine times it, and the host's line feeds this record.
+            JoinRace(remoteRace, pi, planeDisplay, seat, run: null);
+        }
     }
 
     /// <summary>Pane <paramref name="pi"/>'s menu-chosen fit, or null to fly the stock one. An

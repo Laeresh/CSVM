@@ -83,9 +83,6 @@ public static class GroundCover
         _ => new Vector2(80f, 120f),
     };
 
-    /// <summary>Whether a cover grows in rows on its texture's row map.</summary>
-    public static bool InRows(Cover cover) => cover != Cover.Grass;
-
     /// <summary>What a picked texel grows under its brush-mask byte. A bare one (the strip clearance) grows nothing,
     /// and a crop texel over neutral (a hedge line) grows grass. Any other grows the pick.</summary>
     public static Cover? Under(Cover pick, byte mask) =>

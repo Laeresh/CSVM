@@ -790,7 +790,7 @@ public sealed class NetPlayFeature : IMenuFeature
         var seated = new List<string>(heard.Count);
         foreach (var (peer, word) in heard)
         {
-            if (_admission.Seated(peer) && HostFlow.GuestActs(GuestCallsign(peer)))
+            if (_admission.Seated(peer) && HostFlow.GuestActs(peer))
             {
                 seated.Add(word.Json);
             }
@@ -1430,9 +1430,6 @@ public sealed class NetPlayFeature : IMenuFeature
         _ = _transport?.TakeCareerRequests();
     }
 
-    // A seated guest's callsign as its first seat's pick carries it, which the host's leave for it goes by; "" with none.
-    private string GuestCallsign(int peer) => _transport?.PickAt(peer, 0)?.Name ?? "";
-
     private void SendFlows()
     {
         if (_transport == null)
@@ -1454,7 +1451,7 @@ public sealed class NetPlayFeature : IMenuFeature
             names[slot] = CoopSeatName(slot);
         }
 
-        HostFlow.Send(_transport, seated, HostSeats, _epoch, ReadyNow, names, GuestCallsign);
+        HostFlow.Send(_transport, seated, HostSeats, _epoch, ReadyNow, names);
     }
 
     // At once rather than on the next step, so a film's end reaches a guest before the board after it.

@@ -20,7 +20,7 @@ namespace CSVM.Testing;
 /// <summary>The live graphics-mode switch, View Distance, Water Quality and Vegetation Quality on whole
 /// flight sessions. Each runs through the one sequence the launcher runs (<see cref="EnhancedLook.Switch"/>,
 /// <see cref="EnhancedLook.ApplyViewDistance"/>, <see cref="EnhancedLook.ApplyWaterQuality"/>,
-/// <see cref="EnhancedLook.ApplyVegetationQuality"/>). A world switched away and
+/// <see cref="EnhancedLook.FollowWordSettings"/>). A world switched away and
 /// back must read as a fresh session in that mode. That covers the layers only one mode builds, the
 /// clutter's cells and ranges, and the shader text on every material. It covers the Environment's
 /// passes and the sun's shadow too. The pixels are the montage's, not this suite's.</summary>

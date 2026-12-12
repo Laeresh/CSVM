@@ -212,9 +212,6 @@ public sealed partial class MapEdgeExtender : Node3D
     /// cells to fold into. At this value the continuation mirrors the whole map.</summary>
     public int MaxBlockCells => Math.Max(1, Math.Min(_cols, _rows));
 
-    /// <summary>Whether the tile-grid overlay's tints are currently applied.</summary>
-    public bool TileTintShown => _tinted;
-
     /// <summary>Wall milliseconds the last fold-change rebuild took, 0 before the first one. Shown
     /// in the tile-grid overlay's HUD so the F15 hitch is a number on screen rather than a
     /// feeling.</summary>
@@ -284,9 +281,9 @@ public sealed partial class MapEdgeExtender : Node3D
         return m < b ? (a + m, false) : (a + ((2 * b) - 1 - m), true);
     }
 
-    /// <summary>The ground-tile decision, as a pure function of ONE mesh, vertices, polygon
-    /// texture names, cell size, kept separate from <see cref="IsGroundTile"/> so it can be
-    /// pinned by test. ⚠ A rejected node leaves a hole its cell's own width in every extension
+    /// <summary>The ground-tile decision, as a pure function of ONE mesh: vertices, polygon
+    /// texture names, cell size. It is separate from <see cref="ClassifyNode"/> so a test can
+    /// pin it. ⚠ A rejected node leaves a hole its cell's own width in every extension
     /// copy; see <see cref="AdoptComplements"/>. <paramref name="center"/>/<paramref name="span"/>
     /// are filled on every verdict except <see cref="TileVerdict.NoMesh"/>.</summary>
     public static TileVerdict ClassifyGroundMesh(IReadOnlyList<Vector3> vertices,
@@ -1099,12 +1096,6 @@ public sealed partial class MapEdgeExtender : Node3D
         }
         _spares.Clear();
     }
-
-    // A ground tile: an Object3d whose own mesh is a single ~one-cell terrain/water sheet
-    // (the regular 1024-unit tiles plus split half-tiles), NOT the cloudlayer deck / sky
-    // sheets (one-cell too). `center` = the mesh AABB centroid in node-local space.
-    private bool IsGroundTile(GameZNode n, out Vector3 center) =>
-        ClassifyNode(n, out center, out _) == TileVerdict.Accepted;
 
     // The node-level half of the classifier: the Object3d requirement and the mesh lookup that
     // ClassifyGroundMesh is deliberately free of, so the decision itself stays a pure function.
