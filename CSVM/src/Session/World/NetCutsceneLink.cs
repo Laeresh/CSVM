@@ -28,13 +28,14 @@ internal sealed class NetCutsceneLink
 
     /// <summary>Wires <paramref name="cutscene"/> to <paramref name="net"/>.
     /// <paramref name="seatOf"/> turns a local pane index (the skipper the controller reports)
-    /// into that human's seat.</summary>
+    /// into that human's seat. It also turns the held fast-forward off on this end.</summary>
     internal static NetCutsceneLink Open(NetSession net, CutsceneController cutscene, Func<int, int> seatOf)
     {
         ArgumentNullException.ThrowIfNull(net);
         ArgumentNullException.ThrowIfNull(cutscene);
         ArgumentNullException.ThrowIfNull(seatOf);
         var link = new NetCutsceneLink(net, cutscene, seatOf);
+        cutscene.SharedAcrossMachines = true;
         if (net.IsHost)
         {
             link.Decide();

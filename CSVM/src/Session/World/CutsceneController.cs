@@ -110,6 +110,11 @@ public sealed partial class CutsceneController : Node
     /// host's decision reaches <see cref="TakeSkip"/>.</summary>
     public Action<int, int, int>? SkipAsked;
 
+    /// <summary>Set on every end of a network session, where each machine plays the episode on its
+    /// own clock. A held input then raises no rate, since it would end the film here ahead of the
+    /// others. A skip is shared, so it stays.</summary>
+    public bool SharedAcrossMachines;
+
     // The presentation code: the chrome goes down and the view leaves the aircraft.
     internal const int CodePresentation = 2;
 
@@ -260,7 +265,8 @@ public sealed partial class CutsceneController : Node
 
     /// <summary>The rate this episode's own definitions are running at, 1 at real speed. A
     /// remake-only rule, offered where <see cref="Skippable"/> is false, so a scene the original
-    /// plays out in full can be held through rather than cut short.</summary>
+    /// plays out in full can be held through rather than cut short. Never raised while
+    /// <see cref="SharedAcrossMachines"/>.</summary>
     public float FastForwardRate => _fastForward.Rate;
 
     /// <summary>Whether the AI vehicles are parked (code 913), the state code 914 reverses.</summary>
@@ -933,7 +939,7 @@ public sealed partial class CutsceneController : Node
         }
 
         bool down = _scriptedHold || _keysDown.Count > 0 || _padsDown.Count > 0 || _stickHeld != null;
-        _fastForward.Held = down && !Skippable && !HeldForEnding;
+        _fastForward.Held = down && !Skippable && !HeldForEnding && !SharedAcrossMachines;
         if (!_fastForward.Held || _fastForwardLogged)
         {
             return;
