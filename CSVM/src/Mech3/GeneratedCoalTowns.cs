@@ -41,32 +41,11 @@ public static class GeneratedCoalTowns
     // vertex is raised more than PadFill.
     private const float PadSink = 0.3f, PadFill = 6f;
 
-    // Each placed model's near-mesh box in its own frame (x from, x to, z from, z to), front along +z: the files' bounds.
-    private static readonly Dictionary<string, (float X0, float X1, float Z0, float Z1)> Boxes = new(StringComparer.Ordinal)
-    {
-        ["church"] = (-4.6f, 4.6f, -7.9f, 11.24f),
-        ["company_house"] = (-4.05f, 4.05f, -4.34f, 5.34f),
-        ["company_store"] = (-7.13f, 9.9f, -9.13f, 12.36f),
-        ["depot"] = (-10.6f, 16f, -4.9f, 6.7f),
-        ["headframe"] = (-7.4f, 7.4f, -34.4f, 11.3f),
-        ["hopper_empty"] = (-6.2f, 6.2f, -1.67f, 1.67f),
-        ["hopper_loaded"] = (-6.2f, 6.2f, -1.67f, 1.67f),
-        ["locomotive"] = (-12.05f, 11.15f, -1.6f, 1.6f),
-        ["mine_portal"] = (-10.4f, 10.4f, -14f, 10f),
-        ["powerhouse"] = (-15f, 18.08f, -7.4f, 8.28f),
-        ["tipple"] = (-24.5f, 64.49f, -77.06f, 9.6f),
-        ["vent_house"] = (-5.35f, 7.6f, -6.7f, 3.85f),
-        ["water_tower"] = (-3.9f, 6.11f, -3.9f, 3.9f),
-    };
-
     // The tipple's own feet in its frame: the house's legs, the gallery's bents, the slate conveyor's bents and its tower.
     // Each is built from y = 0, the siding's level, so a foot off the crest the track draws needs ground at that level.
     private static readonly Vector2[] TippleFeet = Enumerable.Range(-3, 7).SelectMany(k => new[] { -7f, -2.3f, 2.3f, 7f }.Select(z => new Vector2(8f * k, z)))
         .Concat(new[] { -17f, -28f, -39f, -50f, -61f }.Select(z => new Vector2(-8f, z)))
         .Concat(new[] { new Vector2(38.75f, -12.5f), new Vector2(54f, -22f), new Vector2(58f, -22f) }).ToArray();
-
-    /// <summary>A placed model's near-mesh box in its own frame (x from, x to, z from, z to), its front along +z.</summary>
-    public static (float X0, float X1, float Z0, float Z1) BoxOf(string model) => Boxes[GeneratedModels.BaseOf(model)];
 
     /// <summary>Lays the coal towns at <paramref name="rail"/>'s sidings and appends their models to <paramref name="objects"/>.
     /// Their spoil heaps rise in <paramref name="g"/>'s heights and draw in the yard ground. Draws on its own seeded stream,
@@ -82,7 +61,7 @@ public static class GeneratedCoalTowns
             if (towns.Count >= want)
                 break;
             var heights = g.SaveHeights();
-            if (LayTown(g, rail, k, rng) is not { } town)
+            if (LayTown(g, rail, k, GeneratedKits.Pick(GeneratedKits.CoalTowns, t.Kits, rng), rng) is not { } town)
             {
                 g.RestoreHeights(heights);
             }
@@ -103,8 +82,11 @@ public static class GeneratedCoalTowns
     private static Vector2 CrestStep(Vector2 axis) =>
         new[] { new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) }.MaxBy(s => MathF.Abs(axis.Dot(s.Normalized()))) * HeapCutMetres;
 
-    // One town at siding k, or null where its works, depot, houses or a heap find no room. Lay restores the heights then.
-    private static Town? LayTown(GeneratedWorld.Grid g, GeneratedRail rail, int k, Random rng)
+    // A building or car stands by its file's origin, which its footprint is about.
+    private static GeneratedModels.Footing Foot(string model) => GeneratedModels.FootingOf(model)!;
+
+    // One town of a kit's models at siding k, or null where its works, depot, houses or a heap find no room. Lay restores the heights then.
+    private static Town? LayTown(GeneratedWorld.Grid g, GeneratedRail rail, int k, GeneratedKits.CoalTown kit, Random rng)
     {
         var t = g.Profile.CoalTowns;
         var s = rail.Sidings[k];
@@ -117,33 +99,34 @@ public static class GeneratedCoalTowns
         // on the siding, else on the main line with the siding under its uphill track, the first keeping its feet grounded.
         // The headframe and powerhouse stand at the generator's offsets up toward the ridge, the vent house and portal beside.
         float ut = o * (half - 30f);
-        float? found = new[] { 0f, -GeneratedRail.SidingOffset }.Cast<float?>().FirstOrDefault(v => plan.Tipple(ut, v!.Value));
+        var mine = GeneratedKits.Mines[kit.Mine];
+        float? found = new[] { 0f, -GeneratedRail.SidingOffset }.Cast<float?>().FirstOrDefault(v => plan.Tipple(mine[0].Model, ut, v!.Value));
         if (found is not { } vt)
             return null;
-        if (!GeneratedModels.Complexes["mine"].Skip(1).All(p => plan.Building(p.Model, ut + (o * p.Offset.X), vt - p.Offset.Y, t.WorksRise, apart: false)))
+        if (!mine.Skip(1).All(p => plan.Building(p.Model, ut + (o * p.Offset.X), vt - p.Offset.Y, t.WorksRise, apart: false, works: true)))
             return null;
-        _ = plan.Building("vent_house", ut - (o * 60f), vt + 100f, t.WorksRise) || plan.Building("vent_house", ut - (o * 60f), vt + 130f, t.WorksRise);
-        _ = new[] { 150f, 180f, 210f }.Any(v => plan.Building("mine_portal", ut - (o * 20f), vt + v, t.WorksRise));
+        _ = new[] { 100f, 130f }.Any(v => plan.Building(kit.Vent, ut - (o * 60f), vt + v, t.WorksRise, works: true));
+        _ = new[] { 150f, 180f, 210f }.Any(v => plan.Building(kit.Portal, ut - (o * 20f), vt + v, t.WorksRise));
 
         // Hoppers: loaded under the tipple, a string of empties waiting inward of it, on some sidings an engine at their head.
         // The cars stand coupled; the engine's tender meets the last car and its pilot faces on down the siding.
-        float pitch = Boxes["hopper_empty"].X1 - Boxes["hopper_empty"].X0 - GeneratedModels.CouplerOverlap;
+        float pitch = Foot(kit.Empty).X1 - Foot(kit.Empty).X0 - GeneratedModels.CouplerOverlap;
         foreach (float x in new[] { -pitch, 0f, pitch })
-            plan.Car("hopper_loaded", ut + (o * x));
+            plan.Car(kit.Loaded, ut + (o * x));
         float at = ut - (o * 2f * pitch);
         for (int n = rng.Next(3, 7); n > 0 && MathF.Abs(at) < half - 7f; n--, at -= o * pitch)
-            plan.Car("hopper_empty", at);
-        float engine = at + (o * pitch) - (o * (Boxes["hopper_empty"].X1 - Boxes["locomotive"].X0 - GeneratedModels.CouplerOverlap));
+            plan.Car(kit.Empty, at);
+        float engine = at + (o * pitch) - (o * (Foot(kit.Empty).X1 - Foot(kit.Engine).X0 - GeneratedModels.CouplerOverlap));
         if (rng.Next(2) == 0 && MathF.Abs(engine) < half - 13f)
-            plan.Car("locomotive", engine, reverse: o > 0);
+            plan.Car(kit.Engine, engine, reverse: o > 0);
 
         // By the track, a metre off its bed: the depot and the water tower. Above them on the street, the store and church.
         float bed = rail.HalfWidth + GeneratedRail.Shoulder + 1f;
-        if (!new[] { 25f, 60f, -5f }.Any(u => plan.Building("depot", -o * u, bed + Boxes["depot"].Z1, t.Rise)))
+        if (!new[] { 25f, 60f, -5f }.Any(u => plan.Building(kit.Depot, -o * u, bed + Foot(kit.Depot).Z1, t.Rise)))
             return null;
-        _ = new[] { half - 20f, half - 50f }.Any(u => plan.Building("water_tower", -o * u, bed + Boxes["water_tower"].Z1, t.Rise));
-        _ = new[] { 0f, 30f, -30f, 60f }.Any(u => plan.Building("company_store", -o * u, 34f + Boxes["company_store"].Z1, t.Rise));
-        _ = new[] { 60f, 95f, 130f, -40f }.Any(u => plan.Building("church", -o * u, 36f + Boxes["church"].Z1, t.Rise));
+        _ = new[] { half - 20f, half - 50f }.Any(u => plan.Building(kit.WaterTower, -o * u, bed + Foot(kit.WaterTower).Z1, t.Rise));
+        _ = new[] { 0f, 30f, -30f, 60f }.Any(u => plan.Building(kit.Store, -o * u, 34f + Foot(kit.Store).Z1, t.Rise));
+        _ = new[] { 60f, 95f, 130f, -40f }.Any(u => plan.Building(kit.Church, -o * u, 36f + Foot(kit.Church).Z1, t.Rise));
 
         // Rows of one house apiece, each bending up or down the slope to keep its first house's height, along the contour.
         int rows = rng.Next(t.RowsMin, Math.Max(t.RowsMin, t.RowsMax) + 1), houses = 0;
@@ -151,8 +134,8 @@ public static class GeneratedCoalTowns
         for (int r = 0; r < rows; r++)
         {
             var row = new List<Rect2>();
-            string model = rng.Next(GeneratedModels.HouseNames) is var paint && paint == 0 ? "company_house" : $"company_house_{paint + 1}";
-            float vr = RowFront + (r * RowPitch) + Boxes["company_house"].Z1;
+            string model = kit.Houses[rng.Next(kit.Houses.Length)];
+            float vr = RowFront + (r * RowPitch) + Foot(model).Z1;
             float? level = null;
             int placed = 0;
             for (float tu = 10f - half; tu <= half + 120f && placed < RowMost; tu += HousePitch)
@@ -338,9 +321,9 @@ public static class GeneratedCoalTowns
 
         // The tipple at (u, v) over the siding and the main line, on the siding's level. A foot on either track's crest stands
         // on the ballast the track draws. Any other needs ground within its pad's height below and the works' rise above.
-        public bool Tipple(float u, float v)
+        public bool Tipple(string model, float u, float v)
         {
-            var box = Box("tipple", u, v);
+            var box = Box(model, u, v);
             float crest = _rail.HalfWidth, level = _y - PadSink;
             var low = new Vector2(_g.Centre.X - _g.HalfExtent, _g.Centre.Y - _g.HalfExtent);
             var feet = new List<Vector2>();
@@ -369,7 +352,7 @@ public static class GeneratedCoalTowns
                 _g.Reshape(q.Grow(0.5f), (_, _, h) => Math.Max(h, level));
             if (feet.Any(p => _g.HeightAt(p.X, p.Y) < _y - FootDrop))
                 return false;
-            Add("tipple", u, v, _y, _face, box);
+            Add(model, u, v, _y, _face, box);
             _works.Add(box);
             return true;
         }
@@ -379,13 +362,13 @@ public static class GeneratedCoalTowns
         {
             var p = World(u, 0f);
             Models.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, new Vector3(p.X, _y, p.Y),
-                Mathf.RadToDeg(MathF.Atan2(_along.Y, _along.X)) + (reverse ? 180f : 0f), MathF.Max(Boxes[model].X1, -Boxes[model].X0), Origin: true));
+                Mathf.RadToDeg(MathF.Atan2(_along.Y, _along.X)) + (reverse ? 180f : 0f), Foot(model).Half.X, Origin: true));
         }
 
         // A building facing the track at (u, v), if its footprint is clear and rises no more than rise metres. Unless it is
         // a part of the mine, whose files meet, it keeps apart from the others. Its lowest point rests on the ground, as
-        // GeneratedWorld.Stand rests a model.
-        public bool Building(string model, float u, float v, float rise, bool apart = true)
+        // GeneratedWorld.Stand rests a model. The works take the coal waste ground.
+        public bool Building(string model, float u, float v, float rise, bool apart = true, bool works = false)
         {
             var box = Box(model, u, v);
             if (apart && Footprints.Any(f => f.Intersects(box.Grow(Gap))))
@@ -406,7 +389,7 @@ public static class GeneratedCoalTowns
             if (hi - lo > rise)
                 return false;
             Add(model, u, v, lo, _face, box);
-            if (model is "headframe" or "powerhouse" or "vent_house")
+            if (works)
                 _works.Add(box);
             return true;
         }
@@ -481,7 +464,7 @@ public static class GeneratedCoalTowns
         // A model's footprint in the frame, facing the track from (u, v).
         private Rect2 Box(string model, float u, float v)
         {
-            var b = Boxes[GeneratedModels.BaseOf(model)];
+            var b = Foot(model);
             float u0 = O > 0 ? u + b.X0 : u - b.X1;
             return new Rect2(u0, v - b.Z1, b.X1 - b.X0, b.Z1 - b.Z0);
         }
@@ -489,9 +472,8 @@ public static class GeneratedCoalTowns
         private void Add(string model, float u, float v, float y, float heading, Rect2 box)
         {
             var p = World(u, v);
-            var b = Boxes[GeneratedModels.BaseOf(model)];
             Models.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, new Vector3(p.X, y, p.Y), heading,
-                MathF.Max(MathF.Max(-b.X0, b.X1), MathF.Max(-b.Z0, b.Z1)), Origin: true));
+                Foot(model).Reach, Origin: true));
             Footprints.Add(box);
         }
     }

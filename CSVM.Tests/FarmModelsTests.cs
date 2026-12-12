@@ -78,18 +78,18 @@ public class FarmModelsTests
         Assert.Equal(smoke.Value.Z, at[2], 3);
     }
 
-    /// <summary>Each group's parts and offsets in <see cref="GeneratedModels.Complexes"/> are the ones farms.py renders.</summary>
+    /// <summary>Each group's parts and offsets in <see cref="GeneratedKits.Groups"/> are the ones farms.py renders.</summary>
     [Theory]
     [InlineData("farmstead", "FARMSTEAD")]
     [InlineData("lumber_camp", "CAMP")]
     [InlineData("hideout", "HIDEOUT")]
-    public void EachGroupMatchesTheGenerator(string complex, string table)
+    public void EachGroupMatchesTheGenerator(string group, string table)
     {
         string py = File.ReadAllText(Path.Combine(Path.GetDirectoryName(GeneratedModels.Folder)!, "farms.py"));
         var pairs = Table(py, table);
         if (table == "HIDEOUT")
             pairs = pairs.Concat(Table(py, "HIDEOUT_TENTS")).ToArray();
-        var parts = GeneratedModels.Complexes[complex];
+        var parts = GeneratedKits.Groups[group];
         Assert.Equal(pairs.Select(p => p.Model), parts.Select(p => p.Model));
         foreach (var ((model, x, z), part) in pairs.Zip(parts))
         {

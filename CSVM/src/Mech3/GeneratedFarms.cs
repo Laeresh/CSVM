@@ -33,23 +33,8 @@ public static class GeneratedFarms
     private const float MaxSkew = 0.6f;
 
     // The farmstead's yard in its own frame (x from, x to, z from, z to), front along +z toward the valley floor. It holds
-    // the FARMSTEAD parts' boxes in farms.py, the bank barn's ramp at the back.
+    // every GeneratedKits.Farmsteads kit, the bank barn's ramp at the back.
     private static readonly (float X0, float X1, float Z0, float Z1) Yard = (-38f, 38f, -68f, 28f);
-
-    // Each farmstead part's reach from its point, metres, for the placed object's radius.
-    private static readonly Dictionary<string, float> Reaches = new(StringComparer.Ordinal)
-    {
-        ["farmhouse"] = 9f,
-        ["bank_barn"] = 16f,
-        ["springhouse"] = 4f,
-        ["pump_trough"] = 2f,
-        ["silo"] = 4f,
-        ["corn_crib"] = 5f,
-        ["wagon_shed"] = 7f,
-        ["chicken_house"] = 5f,
-        ["fence_split"] = 12f,
-        ["fence_wire"] = 12f,
-    };
 
     /// <summary>What a plot grows: pasture, a field ground by <see cref="GeneratedWorld.Field"/>'s numbering, a lane, a hedge between
     /// strips or a farmstead's yard.</summary>
@@ -417,15 +402,16 @@ public static class GeneratedFarms
         var models = new List<GeneratedWorld.PlacedObject>();
         if (yard is { } y)
         {
-            // The farmstead's parts at their FARMSTEAD offsets, mirrored on some farms, the house in one of its two paints.
+            // The kit's parts at their offsets, mirrored on some farms, a farmhouse in one of its two paints.
             float heading = Mathf.RadToDeg(MathF.Atan2(-front.X, front.Y));
+            var kit = GeneratedKits.Pick(GeneratedKits.Farmsteads, t.Kits, rng);
             float mirror = rng.Next(2) == 0 ? 1f : -1f;
             string house = rng.Next(2) == 0 ? "farmhouse" : "farmhouse_2";
-            models = GeneratedModels.Complexes["farmstead"].Select(p =>
+            models = kit.Select(p =>
             {
                 var pos = y + (x * mirror * p.Offset.X) + (front * p.Offset.Y);
                 string model = p.Model == "farmhouse" ? house : p.Model;
-                return new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, new Vector3(pos.X, g.HeightAt(pos.X, pos.Y), pos.Y), heading, Reaches[p.Model]);
+                return new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, new Vector3(pos.X, g.HeightAt(pos.X, pos.Y), pos.Y), heading, GeneratedModels.FootingOf(p.Model)!.Reach);
             }).ToList();
         }
         // A lane's checks sample its line; a short piece whose corner still reaches a creek's bed goes.

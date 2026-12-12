@@ -1076,7 +1076,7 @@ The mine is three files placed about one point, so each stands, burns and falls 
 (the house over three loading tracks along X at z = -4.65, 0 and 4.65, ties 6.4 m and chute lips
 5.6 m over the rails, the covered gallery down to the headframe's bin house and the slate conveyor
 to its dump tower), `headframe` (with its hoist house and bin house) and `powerhouse` (the boiler
-house and its 42 m stack). `MINE` in the script and `GeneratedModels.Complexes["mine"]` hold the
+house and its 42 m stack). `MINE` in the script and `GeneratedKits.Mines["mine"]` hold the
 same offsets; `--debug-models=mine` stands the three together. The powerhouse file carries an empty
 node, `smoke0`, at the stack's mouth, which `GeneratedModels.SmokeOf` returns for a smoke effect.
 A car's moving parts are file nodes of their own beside `near0`, drawn in the model's frame
@@ -1092,7 +1092,7 @@ pump and trough, a worm fence and a wire fence with a gate), a lumber camp (sawm
 its boiler stack, log deck, lumber stacks, bunkhouse, cookhouse, stable, A-frame loader, a log car on
 standard gauge) and a hideout at a dead mine (collapsed tipple, boarded portal in its hillside, still,
 plane shelter for the Balmoral, fuel dump, lookout, radio mast). `farmhouse_2` holds no wreck and
-reads `farmhouse`'s. `FARMSTEAD`, `CAMP` and `HIDEOUT` in the script and `GeneratedModels.Complexes`
+reads `farmhouse`'s. `FARMSTEAD`, `CAMP` and `HIDEOUT` in the script and `GeneratedKits.Groups`
 (`farmstead`, `lumber_camp`, `hideout`) hold the same offsets; the hideout adds `farm_town.py`'s
 tents and crates. `--only` names the models to write; the script never writes another generator's files.
 

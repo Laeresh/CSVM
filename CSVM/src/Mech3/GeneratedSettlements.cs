@@ -26,52 +26,15 @@ public static class GeneratedSettlements
     // TUNE. Tries at a fly-through barn site; the first half wants prairie under it, the rest clears a field.
     private const int BarnTries = 600;
 
-    // Each model's half footprint (x, z) in its own frame, its near mesh's box; a derelict variant's is its intact one's.
-    private static readonly Dictionary<string, Vector2> Halves = new(StringComparer.Ordinal)
-    {
-        ["barn"] = new(6.0f, 12.4f),
-        ["big_barn"] = new(20f, 24.65f),
-        ["crate"] = new(0.6f, 0.6f),
-        ["crate_stack"] = new(2.5f, 1.15f),
-        ["dump_drums"] = new(2.1f, 2.2f),
-        ["dump_stack"] = new(2.5f, 1.65f),
-        ["dump_tarp"] = new(2.95f, 2.6f),
-        ["elevator_concrete"] = new(10.5f, 3.5f),
-        ["elevator_timber"] = new(8f, 6f),
-        ["grain_bin"] = new(2.9f, 2.9f),
-        ["house"] = new(4.9f, 3.9f),
-        ["store_a"] = new(3.7f, 7.15f),
-        ["store_b"] = new(3.7f, 8.45f),
-        ["store_c"] = new(4.2f, 8.95f),
-        ["tent_bell"] = new(2.6f, 2.6f),
-        ["tent_wall"] = new(2.2f, 2.5f),
-        ["town_house_a"] = new(4.3f, 5.3f),
-        ["town_house_b"] = new(4.4f, 4.7f),
-        ["windmill"] = new(1.6f, 2.6f),
-    };
+    // Every model a settlement's kits hold, intact.
+    private static readonly HashSet<string> Laid = GeneratedKits.YardFarms.Values.SelectMany(k => k.Models)
+        .Concat(GeneratedKits.YardCamps.Values.SelectMany(k => k).Select(p => p.Model)).Concat(GeneratedKits.Barns.Values)
+        .Concat(GeneratedKits.StreetTowns.Values.SelectMany(k => k.Models)).ToHashSet(StringComparer.Ordinal);
 
     private static readonly (int X, int Z)[] Axes = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
-    // A farm's plans in the yard's frame: the house, barn and windmill (a side-on one faces +u), then its bins' places in
-    // order. Each keeps the lane at u = 64 clear out to v = 64, and the back of the yard clear for a base.
-    private static readonly ((string Model, float U, float V, bool Side)[] Buildings, (float U, float V)[] Bins)[] FarmPlans =
-    {
-        // The house by the track, the barn across the lane, the windmill behind the house, the bins in a row.
-        (new[] { ("house", 36f, 22f, false), ("barn", 96f, 42f, false), ("windmill", 44f, 54f, false) },
-            new[] { (70f, 80f), (77.5f, 80f), (85f, 80f), (92.5f, 80f) }),
-        // The barn across the back at the lane's head, the windmill across the lane from the house, the bins in an L.
-        (new[] { ("house", 36f, 24f, false), ("barn", 64f, 100f, false), ("windmill", 96f, 30f, false) },
-            new[] { (92f, 60f), (99.5f, 60f), (107f, 60f), (107f, 67.5f) }),
-        // The house across the lane, the barn side-on at the left facing the yard, the bins in a square behind.
-        (new[] { ("house", 92f, 24f, false), ("barn", 30f, 80f, true), ("windmill", 104f, 54f, false) },
-            new[] { (72f, 96f), (79.5f, 96f), (72f, 103.5f), (79.5f, 103.5f) }),
-    };
-
-    /// <summary>A model's half footprint (x, z) in its own frame, front along +z.</summary>
-    public static Vector2 HalfOf(string model) => Halves[GeneratedModels.BaseOf(model)];
-
-    /// <summary>Whether <paramref name="model"/> is one a settlement lays, with a footprint <see cref="HalfOf"/> knows.</summary>
-    public static bool Lays(string model) => Halves.ContainsKey(GeneratedModels.BaseOf(model));
+    /// <summary>Whether <paramref name="model"/> is one a settlement's kit holds.</summary>
+    public static bool Lays(string model) => Laid.Contains(GeneratedModels.BaseOf(model));
 
     /// <summary>Lays the settlements on <paramref name="g"/>'s survey grid, appending their models to <paramref name="objects"/>
     /// and clearing their yards. Draws on its own seeded stream, so nothing else the grid lays moves.</summary>
@@ -106,7 +69,7 @@ public static class GeneratedSettlements
             claims.Add(area);
             laid.Add(new Settlement(Town, f.O, area, ToV(u)));
             int first = objects.Count;
-            TownModels(g, objects, f, rng);
+            TownModels(g, objects, f, GeneratedKits.Pick(GeneratedKits.StreetTowns, s.TownKits, rng), rng);
             foreach (var o in objects.Skip(first))
                 site.Gravel(new Vector2(o.Position.X, o.Position.Z), o.Radius);
         }
@@ -119,16 +82,18 @@ public static class GeneratedSettlements
             var (u, v) = Pick(rng);
             var f = new Frame(site.Corner(cx, cz), u, v);
             var barn = f.Box(-25f, -25f, 25f, 25f);
-            float reach = HalfOf("big_barn").Y + s.BarnApproach;
+            string model = GeneratedKits.Pick(GeneratedKits.Barns, s.BarnKits, rng);
+            var half = GeneratedModels.FootingOf(model)!.Half;
+            float reach = half.Y + s.BarnApproach;
             var approach = f.Box(-30f, -reach, 30f, reach);
             if (claims.Any(c => c.Intersects(approach)) || !site.Fits(f, -1, -1, 1, 1, s.SettleSlope)
-                || (tries < BarnTries / 2 && !site.Open(f, -1, -1, 1, 1)) || !site.Approach(f, reach, HalfOf("big_barn").Y))
+                || (tries < BarnTries / 2 && !site.Open(f, -1, -1, 1, 1)) || !site.Approach(f, reach, half))
                 continue;
             site.Clear(f, -1, -1, 1, 1);
             claims.Add(barn);
             claims.Add(approach);
             laid.Add(new Settlement(Barn, f.O, approach, ToV(v)));
-            objects.Add(Model(g, "big_barn", f, 0f, 0f, v));
+            objects.Add(Model(g, model, f, 0f, 0f, v));
         }
 
         // Farmsteads: per section, a yard of 2 x 2 quads in a field's corner on a section line where its track runs.
@@ -266,51 +231,47 @@ public static class GeneratedSettlements
 
     private static Vector2 ToV((int X, int Z) a) => new(a.X, a.Z);
 
-    // One of the farm plans, mirrored or not, round a yard whose lane runs in at u = 64. A pirate base adds tents and
-    // crates at the back.
+    // One of the profile's farm kits, mirrored or not, round a yard whose lane runs in at u = 64. A pirate base adds a camp
+    // kit at the back.
     private static void FarmModels(GeneratedWorld.Grid g, List<GeneratedWorld.PlacedObject> objects, Frame f, bool mirror, bool derelict, bool pirate,
         Random rng)
     {
+        var s = g.Profile.Settlements;
         string D(string model) => derelict ? model + "_derelict" : model;
         float U(float u) => mirror ? 128f - u : u;
         var front = Neg(f.V);
-        var (buildings, places) = FarmPlans[rng.Next(FarmPlans.Length)];
-        foreach (var (model, u, v, side) in buildings)
+        var farm = GeneratedKits.Pick(GeneratedKits.YardFarms, s.FarmKits, rng);
+        foreach (var (model, u, v, side) in farm.Buildings)
             objects.Add(Model(g, D(model), f, U(u), v, side ? (mirror ? Neg(f.U) : f.U) : front));
         int bins = rng.Next(2, 5);
         for (int b = 0; b < bins; b++)
-            objects.Add(Model(g, D("grain_bin"), f, U(places[b].U), places[b].V, front));
+            objects.Add(Model(g, D(farm.Bin), f, U(farm.Bins[b].U), farm.Bins[b].V, front));
         if (!pirate)
             return;
-        foreach (var (model, u, v) in new[]
-        {
-            ("tent_wall", 20f, 104f), ("tent_wall", 32f, 104f), ("tent_bell", 48f, 112f), ("crate_stack", 96f, 108f),
-            ("crate_stack", 104f, 116f), ("crate", 88f, 116f), ("crate", 112f, 104f), ("crate", 90f, 100f),
-        })
+        foreach (var (model, u, v) in GeneratedKits.Pick(GeneratedKits.YardCamps, s.BaseKits, rng))
             objects.Add(Model(g, model, f, U(u), v, front));
     }
 
-    // A town in one of three plans round the crossing, u along the main street and v across it. Every plan stands one
-    // timber elevator by the track, the landmark the career's sites name.
-    private static void TownModels(GeneratedWorld.Grid g, List<GeneratedWorld.PlacedObject> objects, Frame f, Random rng)
+    // A town of a kit's models in one of three plans round the crossing, u along the main street and v across it. Every
+    // plan stands one of its elevator by the track, the landmark the career's sites name.
+    private static void TownModels(GeneratedWorld.Grid g, List<GeneratedWorld.PlacedObject> objects, Frame f, GeneratedKits.StreetTown kit, Random rng)
     {
         var street = Neg(f.V);
-        string[] stores = { "store_a", "store_b", "store_c" };
         void Row(int count, Func<int, float> u, Func<int, float> v, (int X, int Z) facing, bool houses)
         {
             for (int k = 0; k < count; k++)
             {
-                string model = houses ? (rng.Next(2) == 0 ? "town_house_a" : "town_house_b") : stores[rng.Next(3)];
+                string model = houses ? kit.Houses[rng.Next(kit.Houses.Length)] : kit.Stores[rng.Next(kit.Stores.Length)];
                 objects.Add(Model(g, model, f, u(k), v(k), facing));
             }
         }
         void Elevators(float u)
         {
-            objects.Add(Model(g, "elevator_timber", f, u, -13f, f.V));
+            objects.Add(Model(g, kit.Elevator, f, u, -13f, f.V));
             // Its painted name is the town's, hashed from the crossing so the settlements' stream draws no more.
-            int name = (int)(unchecked((uint)(((int)MathF.Round(f.O.X / Q) * 73856093) ^ ((int)MathF.Round(f.O.Y / Q) * 19349663) ^ (g.Seed * 83492791))) % GeneratedModels.ElevatorNames);
+            int name = (int)(unchecked((uint)(((int)MathF.Round(f.O.X / Q) * 73856093) ^ ((int)MathF.Round(f.O.Y / Q) * 19349663) ^ (g.Seed * 83492791))) % (uint)kit.Painted.Length);
             if (rng.Next(2) == 0)
-                objects.Add(Model(g, name == 0 ? "elevator_concrete" : $"elevator_concrete_{name + 1}", f, u + 26f, -11f, f.V));
+                objects.Add(Model(g, kit.Painted[name], f, u + 26f, -11f, f.V));
         }
         switch (rng.Next(3))
         {
@@ -345,10 +306,9 @@ public static class GeneratedSettlements
     private static GeneratedWorld.PlacedObject Model(GeneratedWorld.Grid g, string model, Frame f, float u, float v, (int X, int Z) facing)
     {
         var p = f.At(u, v);
-        var half = HalfOf(model);
         float heading = Mathf.RadToDeg(MathF.Atan2(-facing.X, facing.Z));
         return new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, new Vector3(p.X, g.HeightAt(p.X, p.Y), p.Y),
-            heading, Math.Max(half.X, half.Y));
+            heading, GeneratedModels.FootingOf(model)!.Reach);
     }
 
     private static float Distance(Vector2 p, Vector2 a, Vector2 b)
@@ -431,9 +391,9 @@ public static class GeneratedSettlements
 
         // A barn's approach along v from its middle, 40 m across, out to reach: clear ground no higher than 4 m over the
         // barn's floor. No track comes within 8 m of a sample, so none crosses under the barn either.
-        public bool Approach(Frame f, float reach, float inside)
+        public bool Approach(Frame f, float reach, Vector2 half)
         {
-            float w = HalfOf("big_barn").X;
+            var (w, inside) = (half.X, half.Y);
             var low = new[] { (-w, -inside), (w, -inside), (-w, inside), (w, inside) }.Min(c => _g.HeightAt(f.At(c.Item1, c.Item2).X, f.At(c.Item1, c.Item2).Y));
             for (float t = -reach; t <= reach; t += 16f)
             {

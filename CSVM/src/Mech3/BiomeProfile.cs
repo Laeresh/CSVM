@@ -209,6 +209,14 @@ public sealed record BiomeProfile
         {
             throw new JsonException("a biome profile that lays camps names their dirt and its edge, and lays farms, whose plots and lane ground the camps draw in");
         }
+        CheckKits(p, "settlements.farm_kits", p.Settlements.FarmsPerSection > 0f, p.Settlements.FarmKits, GeneratedKits.YardFarms.Keys);
+        CheckKits(p, "settlements.base_kits", p.Settlements.BasesMax > 0, p.Settlements.BaseKits, GeneratedKits.YardCamps.Keys);
+        CheckKits(p, "settlements.town_kits", p.Settlements.TownsMax > 0, p.Settlements.TownKits, GeneratedKits.StreetTowns.Keys);
+        CheckKits(p, "settlements.barn_kits", p.Settlements.BarnsMax > 0, p.Settlements.BarnKits, GeneratedKits.Barns.Keys);
+        CheckKits(p, "coal_towns.kits", p.CoalTowns.TownsMax > 0, p.CoalTowns.Kits, GeneratedKits.CoalTowns.Keys);
+        CheckKits(p, "farms.kits", p.Farms.FarmsMax > 0, p.Farms.Kits, GeneratedKits.Farmsteads.Keys);
+        CheckKits(p, "camps.camp_kits", p.Camps.CampsMax > 0, p.Camps.CampKits, GeneratedKits.LumberCamps.Keys);
+        CheckKits(p, "camps.hideout_kits", p.Camps.HideoutsMax > 0, p.Camps.HideoutKits, GeneratedKits.Hideouts.Keys);
         if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Corn, g.Hay, g.Yard }
             .Any(l => l?.Cover is { } c && !Enum.TryParse<GroundCover.Cover>(c, ignoreCase: true, out _)))
         {
@@ -303,6 +311,19 @@ public sealed record BiomeProfile
 
     /// <summary>The profile as compact snake_case JSON, equal for equal profiles.</summary>
     public string ToJson() => JsonSerializer.Serialize(this, Json);
+
+    // Refuses a kit the group's table lacks, a share not above 0, and a group that lays its feature and names no kit.
+    private static void CheckKits(BiomeProfile p, string group, bool lays, IReadOnlyDictionary<string, double> kits, IEnumerable<string> known)
+    {
+        if (kits.Keys.Except(known).FirstOrDefault() is { } unknown)
+        {
+            throw new JsonException($"the {p.Biome} profile's {group} names '{unknown}', which is no kit of that kind: {string.Join(", ", known)}");
+        }
+        if (kits.Values.Any(s => s <= 0.0) || (lays && kits.Count == 0))
+        {
+            throw new JsonException($"the {p.Biome} profile's {group} gives each kit a share above 0, and names one where its count lays any");
+        }
+    }
 
     // The numbers of a record type and the records nested in it, by reflection, so a new key needs no list kept beside it.
     private static List<(string Key, bool Whole)> NumbersOf(Type type, string prefix) =>
@@ -1096,6 +1117,12 @@ public sealed record BiomeProfile
     /// towns on ones no steeper than <see cref="TownSlope"/>. All counts 0 lay none.</summary>
     public sealed record SettlementTune
     {
+        /// <summary>The <see cref="GeneratedKits"/> each kind is built from, with a share each, and none where none is laid. A
+        /// base's is what it adds to a derelict farmstead.</summary>
+        public required IReadOnlyDictionary<string, double> FarmKits { get; init; }
+        public required IReadOnlyDictionary<string, double> BaseKits { get; init; }
+        public required IReadOnlyDictionary<string, double> TownKits { get; init; }
+        public required IReadOnlyDictionary<string, double> BarnKits { get; init; }
         public required float FarmsPerSection { get; init; }
         public required double DerelictShare { get; init; }
         public required double DroughtLean { get; init; }
@@ -1119,6 +1146,8 @@ public sealed record BiomeProfile
     /// keeps <see cref="ForestClear"/> metres off every building and heap. A <see cref="TownsMax"/> of 0 lays none.</summary>
     public sealed record CoalTownTune
     {
+        /// <summary>The <see cref="GeneratedKits.CoalTowns"/> a town is built from, with a share each.</summary>
+        public required IReadOnlyDictionary<string, double> Kits { get; init; }
         public required int TownsMin { get; init; }
         public required int TownsMax { get; init; }
         public required int RowsMin { get; init; }
@@ -1140,6 +1169,8 @@ public sealed record BiomeProfile
     /// shares, <see cref="PastureShare"/> of them pasture. Each key is listed in docs/architecture/Mech3.md. A <see cref="FarmsMax"/> of 0 lays none.</summary>
     public sealed record FarmTune
     {
+        /// <summary>The <see cref="GeneratedKits.Farmsteads"/> a farmstead is built from, with a share each.</summary>
+        public required IReadOnlyDictionary<string, double> Kits { get; init; }
         public required int FarmsMax { get; init; }
         public required float FarmsteadSpacing { get; init; }
         public required float BlockMin { get; init; }
@@ -1193,6 +1224,9 @@ public sealed record BiomeProfile
     /// Both maxima 0 lay none.</summary>
     public sealed record CampTune
     {
+        /// <summary>The <see cref="GeneratedKits.LumberCamps"/> and the <see cref="GeneratedKits.Hideouts"/> laid, with a share each.</summary>
+        public required IReadOnlyDictionary<string, double> CampKits { get; init; }
+        public required IReadOnlyDictionary<string, double> HideoutKits { get; init; }
         public required int CampsMin { get; init; }
         public required int CampsMax { get; init; }
         public required float CampCut { get; init; }

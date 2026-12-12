@@ -182,7 +182,7 @@ public class GeneratedCampsTests
         foreach (var camp in g.Camps)
         {
             string at = $"seed {g.Seed} {camp.Kind} at ({camp.Origin.X:0},{camp.Origin.Y:0})";
-            Assert.Equal(GeneratedModels.Complexes[camp.Kind].Length, camp.Models.Count);
+            Assert.Equal(GeneratedKits.Groups[camp.Kind].Length, camp.Models.Count);
             foreach (var m in camp.Models)
             {
                 var p = new Vector2(m.Position.X, m.Position.Z);

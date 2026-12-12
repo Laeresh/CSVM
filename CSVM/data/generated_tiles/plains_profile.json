@@ -117,14 +117,17 @@
     "half_track_share": 0.25, "track_slope": 0.15, "track_edge": "dirt_track_edge", "track_junction": "dirt_track_junction"
   },
   "settlements": {
+    "farm_kits": { "timber_farm_row": 1, "timber_farm_ell": 1, "timber_farm_square": 1 }, "base_kits": { "tent_camp": 1 }, "town_kits": { "grain_town": 1 }, "barn_kits": { "fly_through_barn": 1 },
     "farms_per_section": 1, "derelict_share": 0.33, "drought_lean": 0.3, "settle_slope": 0.06, "towns_min": 2, "towns_max": 4, "town_slope": 0.04,
     "bases_min": 2, "bases_max": 4, "barns_min": 1, "barns_max": 2, "barn_approach": 300
   },
   "coal_towns": {
+    "kits": {},
     "towns_min": 0, "towns_max": 0, "rows_min": 0, "rows_max": 0, "rise": 0, "works_rise": 0, "heaps_min": 0, "heaps_max": 0,
     "heap_height_min": 0, "heap_height_max": 0, "heap_radius_min": 0, "heap_radius_max": 0, "ridge_share": 0, "forest_clear": 0
   },
   "farms": {
+    "kits": {},
     "farms_max": 0, "farmstead_spacing": 0, "block_min": 0, "block_max": 0, "strip_min": 0, "strip_max": 0, "strip_wander": 0, "strip_bend": 0, "bend_step": 0,
     "field_min": 0, "field_max": 0, "end_tilt": 0, "reach": 0, "floor_above": 0, "max_slope": 0, "line_keep": 0, "town_keep": 0,
     "pasture_share": 0, "pasture_tone": 0, "tone_spread": 0, "yard_rise": 0, "hedge_share": 0, "hedge_width": 0, "hedge_tone": 0,
@@ -132,6 +135,7 @@
   },
   "roads": { "width": 0, "turn_radius": 0, "junction_radius": 0, "keep": 0, "sliver": 0, "texture": "" },
   "camps": {
+    "camp_kits": {}, "hideout_kits": {},
     "camps_min": 0, "camps_max": 0, "camp_cut": 0, "camp_grade": 0, "camp_clear": 0, "track_reach": 0,
     "hideouts_min": 0, "hideouts_max": 0, "hideout_keep": 0, "hideout_spacing": 0, "hideout_clear": 0, "hideout_remote": 0,
     "strip_length": 0, "strip_width": 0, "strip_overrun": 0, "departure_metres": 0, "strip_grade": 0, "strip_cut": 0,
