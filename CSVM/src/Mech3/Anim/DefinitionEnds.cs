@@ -41,6 +41,9 @@ internal sealed class DefinitionEnds
 
     internal bool HasPending => _pending.Count > 0;
 
+    /// <summary>Whether <paramref name="root"/> is a library root a start adds to the world.</summary>
+    internal bool IsCopy(Node3D root) => _copies.Contains(root.GetInstanceId());
+
     /// <summary>Names a library root a start can add to the world. Prunes freed ones first.</summary>
     internal void Mark(Node3D root)
     {

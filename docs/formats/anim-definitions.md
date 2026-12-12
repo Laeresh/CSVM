@@ -510,8 +510,10 @@ No `RESET_STATE` in either source contains control flow (verified across the ins
 instantaneous base-state pass never has to interpret a branch.
 
 Playback ops seen and deferred: `SOUND` (the one-shot form, see below),
-`OBJECT_CYCLE_TEXTURE`, `CAMERA_STATE`, `DETONATE_WEAPON`.
-(`FBFX_COLOR_FROM_TO` landed, see [`org/sequences.md`](../org/sequences.md)'s
+`OBJECT_CYCLE_TEXTURE`, `CAMERA_STATE`.
+(`DETONATE_WEAPON` landed, see [`org/ordnanceTypes.md`](../org/ordnanceTypes.md)'s
+"A burst a script sets off";
+`FBFX_COLOR_FROM_TO` landed, see [`org/sequences.md`](../org/sequences.md)'s
 "FBFX_COLOR_FROM_TO is a full-screen wash";
 `LIGHT_STATE`/`LIGHT_ANIMATION` landed, see below;
 `SOUND_NODE` + the sound half of `OBJECT_ADD_CHILD` landed, see "SOUND_NODE is a
