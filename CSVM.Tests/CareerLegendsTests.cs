@@ -595,7 +595,7 @@ public class CareerLegendsTests
         Assert.Null(SortieOrder.Create(Gang(CareerTunes.Quiet), new[] { SeatPick.Slug(0) }, _ => 0, out string? refusal, legends: true));
         Assert.Equal("No act running", refusal);
 
-        var gang = Gang(CareerTunes.Quiet, new CareerOptions(Ironman: true));
+        var gang = Gang(CareerTunes.Quiet, new CareerOptions(Ironman: true), planes: 2);
         gang.AdvanceDays(21);
         var order = SortieOrder.Create(gang, new[] { SeatPick.Slug(0) }, _ => 0, out refusal, legends: true);
         Assert.True(order != null, refusal);
@@ -606,6 +606,24 @@ public class CareerLegendsTests
 
         Assert.True(gang.Jobs.MarkLaunch(order, 0));
         Assert.Equal(0, gang.Jobs.LaunchLegends);
+
+        // Its co-op guests draw on the hold after the gang, in their spare and a loaner, and Ironman saves their loads too.
+        const string rocket = "wep_06";
+        const int rack = 4;
+        gang.Hold.AddRockets(rocket, 2 * rack);
+        var loaner = CareerSorties.LoanerBuild(null);
+        (loaner.LeftHardpoints, gang.Planes[1].Build.LeftHardpoints) = (1, 2);
+        SeatPick Loaded(int plane, params string?[] pylons) => SeatPick.Slug(plane) with { Pylons = pylons };
+        order = SortieOrder.Create(gang, new[] { SeatPick.Slug(0) }, _ => rack, out refusal, legends: true,
+            guests: new[] { (Loaded(1, rocket, rocket), (CustomPlaneDef?)null), (Loaded(SortieOrder.LoanPlane(2), rocket), loaner) });
+        Assert.True(order != null, refusal);
+        var guests = CareerSorties.GuestSeatsOf(gang, order!);
+        Assert.Equal(new[] { 1, SortieOrder.LoanPlane(2) }, guests.Select(g => g.Plane));
+        Assert.All(guests, g => Assert.Null(g.Pilot));
+        Assert.Equal(new[] { rocket, rocket, LoadoutChoice.None }, new[] { guests[0].Fit!.WingCellFor(0), guests[0].Fit!.WingCellFor(1), guests[1].Fit!.WingCellFor(0) });
+        Assert.True(gang.Jobs.MarkLaunch(order!, 0));
+        Assert.Equal(new int?[] { gang.Hands.Captain.Id, null, null }, gang.Jobs.Launch!.Select(p => p.Pilot));
+        Assert.Equal(2 * rack, gang.Jobs.Launch![1].RocketsFired[rocket]);
     }
 
     // C22: the act's debrief bills the Legends fee and the plane kept in the contract's place, and names the mission.

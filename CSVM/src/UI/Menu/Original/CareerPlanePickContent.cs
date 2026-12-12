@@ -14,9 +14,9 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 internal static class CareerPlanePickContent
 {
-    /// <summary>The picker's heading: the captain's plane or a wingman's.</summary>
-    public static string Heading(int seat) =>
-        seat == 0 ? Lines.Text("career_sortie.captains_plane") : Lines.Format("career_sortie.wingman_s_plane", seat);
+    /// <summary>The picker's heading: the captain's plane, a wingman's or a guest's spare (<see cref="CareerSortieDraft.IsSpare"/>).</summary>
+    public static string Heading(CareerSortieDraft sortie, int seat) =>
+        (sortie ?? throw new ArgumentNullException(nameof(sortie))).IsSpare(seat) ? Lines.Text("career_sortie.spare_plane_caps") : seat == 0 ? Lines.Text("career_sortie.captains_plane") : Lines.Format("career_sortie.wingman_s_plane", seat);
 
     /// <summary>A picker row's three cells: the plane's name, its airframe, and its state. The state is fit for
     /// <paramref name="seat"/>, the seat another holds it in, or why it is grounded.</summary>
@@ -29,6 +29,7 @@ internal static class CareerPlanePickContent
         int seated = sortie.Picks.FindIndex(s => s.Plane == plane);
         string where = seated == seat ? Lines.Text("career_sortie.fit_this_seat")
             : seated == 0 ? Lines.Text("career_sortie.fit_the_captains")
+            : sortie.IsSpare(seated) ? Lines.Text("career_sortie.fit_a_guests")
             : seated > 0 ? Lines.Format("career_sortie.fit_wingman_s", seated)
             : Lines.Text("career_sortie.fit");
         return string.Join('\t', p.Build.Name, career.AirframeLabel(p.Build.Airframe), sortie.CanSeatPlane(plane) ? where : State(state, plane));

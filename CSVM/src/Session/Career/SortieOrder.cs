@@ -73,6 +73,13 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
     /// slug and its kept racks the hold still covers after the seats.</summary>
     public IReadOnlyList<SeatOrder> Spares { get; init; } = Array.Empty<SeatOrder>();
 
+    /// <summary>A Legends act's co-op guests in their spares or loaners, in join order. They draw on the hold after the
+    /// gang's seats. A guest is no crew member, so <c>Pilot</c> means nothing on one.</summary>
+    public IReadOnlyList<SeatOrder> Guests { get; init; } = Array.Empty<SeatOrder>();
+
+    /// <summary>Every seat that flies: the gang's, then the guests'.</summary>
+    public IEnumerable<SeatOrder> Flown => Seats.Concat(Guests);
+
     /// <summary>The weapon id a gun of calibre id <paramref name="calibre"/> fires with
     /// <paramref name="kind"/>: each calibre's four kinds are consecutive ids from <c>wep_30</c>.</summary>
     public static string GunWeapon(int calibre, AmmoKind kind) =>
@@ -106,9 +113,10 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
     /// why. Seats draw on one hold in seat order, so two seats cannot both claim the same stock. A weapon id's cluster size comes from
     /// <paramref name="cluster"/>, 0 for an unknown id. With <paramref name="legends"/> it is the running act's next mission instead (phase 6 C22):
     /// no contract and no spares, since an act has no relaunch. <paramref name="loans"/> (<see cref="Loans"/>, B14) binds the seat count,
-    /// a loan seat flying its build, not its pick's plane; without, an order seats 1 to <see cref="MaxSeats"/>.</summary>
+    /// a loan seat flying its build, not its pick's plane; without, an order seats 1 to <see cref="MaxSeats"/>. An act's
+    /// <paramref name="guests"/> become <see cref="Guests"/>, each with the loaner it flies or null for a gang plane.</summary>
     public static SortieOrder? Create(CareerState career, IReadOnlyList<SeatPick> seats, Func<string, int> cluster, out string? refusal, bool legends = false,
-        IReadOnlyList<CustomPlaneDef?>? loans = null)
+        IReadOnlyList<CustomPlaneDef?>? loans = null, IReadOnlyList<(SeatPick Pick, CustomPlaneDef? Loaner)>? guests = null)
     {
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(seats);
@@ -136,7 +144,19 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
 
         if (legends)
         {
-            return new SortieOrder(null, orders);
+            var flying = new List<SeatOrder>();
+            foreach (var (pick, loaner) in guests ?? Array.Empty<(SeatPick, CustomPlaneDef?)>())
+            {
+                if (Load(pick, career.Hands.Captain, loaner) is not { } loaded)
+                {
+                    refusal = uncovered;
+                    return null;
+                }
+
+                flying.Add(loaded with { Plane = pick.Plane });
+            }
+
+            return new SortieOrder(null, orders) { Guests = flying };
         }
 
         // zeppelin-travel decision 15: each fit plane left aboard is the captain's spare. It flies slug and its kept

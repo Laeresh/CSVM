@@ -115,15 +115,25 @@ internal static class NetCoopCareerSuites
     [Suite("net-coop-career-strike",
         "the --career-seed=70 C3 strike built as a co-op career by a host and one guest over a lossy loopback: the guest "
         + "generates the host's mission, AI spawn order and hulls from the host's sortie alone, and places every ground "
-        + "target and its flak at the host's spot, each with its own damage pool")]
+        + "target and its flak at the host's spot, each with its own damage pool. The captain's down with no relaunch then ends "
+        + "nothing while the guest flies, and the guest's down after it ends the sortie on both ends")]
     internal static void BCoopCareerStrikePlacement(TestContext ctx) =>
-        FlyPair(ctx, StrikeSeed, 2413, spare: false, (_, host, guest, hostEnd, guestEnd, _, _) =>
+        FlyPair(ctx, StrikeSeed, 2413, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) =>
         {
             SameSortie(ctx, host, guest, hostEnd, guestEnd);
             string Placed(CareerDirector career) =>
                 string.Join(", ", career.Site.Targets.Select(t => FormattableString.Invariant($"{t.Prefab} at {t.Copy.GlobalPosition:F1}")));
             ctx.Check(host.Site.Targets.Count > 0 && Placed(host) == Placed(guest) && guest.Site.Targets.All(t => t.Pool != null),
                 $"the guest places every target where the host does ({host.Site.Targets.Count} target(s): host [{Placed(host)}] | guest [{Placed(guest)}])");
+
+            hostEnd.Session.Rigs[0].Controller!.DebugForceCrash();
+            Fly(ReportSteps, ends, doors);
+            ctx.Check(host.Ending == null && guest.Ending == null && host.Relaunch.Offered == null,
+                $"the captain's down with no relaunch ends nothing while the guest flies ({host.Ending}, {guest.Ending})");
+            guestEnd.Session.Rigs[0].Controller!.DebugForceCrash();
+            Fly(ReportSteps, ends, doors);
+            ctx.Check(host.Ending is { CaptainDown: true, PrimaryMet: false } && guest.Ending is { PrimaryMet: false },
+                $"the guest's down, every human down, ends the strike on both ends ({host.Ending}, {guest.Ending})");
         });
 
     [Suite("net-coop-career-duel",
@@ -432,7 +442,7 @@ internal static class NetCoopCareerSuites
     [Suite("net-coop-legends",
         "a Legends act's CM01 flown in co-op by a host and one guest over a lossy loopback (phase 6 B14), with no career store "
         + "on either end: the guest's door hears the host's mission and seats, loads and pauses on the host's mission sheets, and flies the host's pick among the gang's spares, "
-        + "a Bloodhawk with its stored nose wear, while the host chases a copy of it; both ends fly the mission's wingman block "
+        + "a Bloodhawk with its stored nose wear and a rack off the hold on its first pylon, while the host chases a copy of it; both ends fly the mission's wingman block "
         + "in the gang's second plane; the guest's damage and spent rounds reach the host as report words, the host's docking "
         + "win ends the mission with a row for the spare with no pilot, the guest raises no ending of its own, and the result "
         + "lands the spare's new damage in the career's hangar")]
@@ -446,6 +456,7 @@ internal static class NetCoopCareerSuites
         {
             var build = new CustomPlaneDef { Name = p.Item2, Airframe = p.Item1, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
             build.Guns[0] = new GunChoice(2, false);
+            build.LeftHardpoints = 1;
             return build;
         }).ToArray();
         // In memory alone: nothing here opens a store, so no user://Careers file is written.
@@ -460,6 +471,11 @@ internal static class NetCoopCareerSuites
             ctx.Check(false, $"the act runs and seats the captain, a wingman and the guest's spare ({refusal})");
             return;
         }
+
+        // The fit the order's seat gives, whose cells alone name its racks.
+        var picked = new LoadoutChoice();
+        picked.SetWingCell(0, "wep_06");
+        spares[0] = spares[0] with { Fit = picked };
 
         var mesh = LoopbackTransport.Mesh(2, new LoopbackConditions(0.03, 0.01, 0.25), new Random(2414));
         var host = Door(mesh[0]);
@@ -1283,6 +1299,8 @@ internal static class NetCoopCareerSuites
             return;
         }
 
+        ctx.Check(own.Weapons.Loadout?.Hardpoints.Sum(h => h.Ammo) > 0,
+            $"the guest's spare carries its picked rack ({own.Weapons.Loadout?.Hardpoints.Sum(h => h.Ammo)} rocket(s))");
         int worn = (int)MathF.Round(nose.Def.MaxArmor - nose.Armor);
         ctx.Check(worn == spare.ZoneDamage[(int)ArmourZone.Nose] && worn > 0,
             $"the guest's spare carries its stored nose wear ({worn} of {spare.ZoneDamage[(int)ArmourZone.Nose]})");

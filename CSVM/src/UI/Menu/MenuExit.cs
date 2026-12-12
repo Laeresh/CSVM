@@ -142,7 +142,7 @@ public sealed record CareerSortieExit(
 /// <summary>A Legends act's story mission launch: its <c>cm_sequence</c> position and the career seats
 /// (<c>CareerSorties.LegendsOf</c>). Then one <see cref="MenuSeatChoice"/> per joined human, seat 0 the captain's. A co-op
 /// host's launch carries the door's wire in <paramref name="Net"/> and each joined guest's spare or loaner in join order in
-/// <paramref name="Spares"/> (<c>CareerSorties.GuestSpares</c>). The act's mission page's order, with its loads,
+/// <paramref name="Spares"/> (<c>CareerSorties.GuestSeatsOf</c>). The act's mission page's order, with its loads,
 /// rides <paramref name="Order"/>, null for a launch without one.</summary>
 public sealed record LegendsMissionExit(int MissionSeq, CareerSortieSpec Sortie, IReadOnlyList<MenuSeatChoice> Seats,
     MenuNetLaunch? Net = null, IReadOnlyList<CareerSeatSpec>? Spares = null, CSVM.Session.Career.SortieOrder? Order = null) : MenuExit;

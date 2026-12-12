@@ -116,6 +116,11 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     // Whether this machine is a co-op guest on its host's flight check, which READY ends rather than LAUNCH.
     private bool Following => Router.Sortie.Following;
 
+    // A seat band's pitch, closed up where an act's guests make more than the roster's usual seats.
+    private float Band => SeatPitch * SortieOrder.MaxSeats / SeatRows;
+
+    private int SeatRows => Math.Max(SortieOrder.MaxSeats, Router.Draft?.Picks.Count ?? 0);
+
     // Whether the gang has another fit plane to change to, where the original board stands CHANGE PLANE.
     private bool Spare => Router.Draft!.State.Planes.Count(SortieOrder.Offered) > 1;
 
@@ -222,11 +227,11 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             float y = SeatY(seat);
             var (pilot, plane, load) = Cells();
             rows.Add(new OriginalRow(PilotKeyPrefix + seat.ToString(CultureInfo.InvariantCulture), Flier(seat) ?? PilotName(draft, seat), OriginalRowKind.ListRow,
-                pilot.X, y, pilot.Width, SeatPitch - 6f, PilotLive(seat), 0, null));
+                pilot.X, y, pilot.Width, Band - 6f, PilotLive(draft, seat), 0, null));
             // A loan seat flies the scenario's plane, so its plane cell lifts no list.
             rows.Add(new OriginalRow(PlaneKey(seat), draft.BuildOf(draft.Picks[seat].Plane).Name, OriginalRowKind.ListRow, plane.X, y, plane.Width,
-                SeatPitch - 6f, Spare && Router.Sortie.Edits(seat) && draft.Picks[seat].Plane >= 0, 0, null));
-            rows.Add(new OriginalRow(LoadKey(seat), draft.LoadLine(seat), OriginalRowKind.ListRow, load.X, y, load.Width, SeatPitch - 6f, Router.Sortie.Edits(seat), 0, null));
+                Band - 6f, Spare && Router.Sortie.Edits(seat) && draft.Picks[seat].Plane >= 0, 0, null));
+            rows.Add(new OriginalRow(LoadKey(seat), draft.LoadLine(seat), OriginalRowKind.ListRow, load.X, y, load.Width, Band - 6f, Router.Sortie.Edits(seat), 0, null));
         }
 
         if (Racing(draft))
@@ -299,7 +304,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
                 Drop();
             }
         }
-        else if (OriginalWidgets.Indexed(row.Key, PilotKeyPrefix) is { } pilotSeat && pilotSeat < draft.Picks.Count && PilotLive(pilotSeat))
+        else if (OriginalWidgets.Indexed(row.Key, PilotKeyPrefix) is { } pilotSeat && pilotSeat < draft.Picks.Count && PilotLive(draft, pilotSeat))
         {
             // A co-op guest's press on another wingman's seat asks its host for that seat (#482).
             if (Router.Sortie.TakesSeat(pilotSeat))
@@ -405,8 +410,6 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     private static string SeatKey(BoardButton button, int seat) =>
         seat > 0 ? button + ":" + seat.ToString(CultureInfo.InvariantCulture) : button.ToString();
 
-    private static float SeatY(int seat) => CareerClipboard<FlightSheet>.Sheet.Y + SeatTop + (seat * SeatPitch);
-
     // The plane's mounts, the ammo board's rows that own a field: each gun group with a gun, then each pylon it has.
     private static List<int> Mounts(CareerAmmoPage ammo) =>
         Enumerable.Range(0, CustomPlaneDef.GunSlots + (CustomPlaneDef.MaxHardpointsPerWing * 2)).Where(r => ammo.Combo(r) != null).ToList();
@@ -505,8 +508,8 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     // The roster: the heading, the cells' headings, each seat's band and the refusal of a launch the picks do not make.
     private void ComposeRoster(CareerSortieDraft draft, BoardLayers layers)
     {
-        int flying = draft.Picks.Where((p, seat) => seat == 0 || p.Pilot != null).Count();
-        CareerClipboard<FlightSheet>.Heading(layers, Lines.Text("career_sortie.flight_roster"), Lines.Format("career_sortie.of_seats_fly", flying, SortieOrder.MaxSeats));
+        int flying = draft.Picks.Where((p, seat) => seat == 0 || p.Pilot != null || draft.IsSpare(seat)).Count();
+        CareerClipboard<FlightSheet>.Heading(layers, Lines.Text("career_sortie.flight_roster"), Lines.Format("career_sortie.of_seats_fly", flying, SeatRows));
         var (pilot, plane, load) = Cells();
         float headY = CareerClipboard<FlightSheet>.Sheet.Y + 36f;
         foreach (var (word, x, width) in new[] { (Lines.Text("career_sortie.pilot"), pilot.X, pilot.Width), (Lines.Text("career_sortie.plane_caps"), plane.X, plane.Width), (Lines.Text("career_sortie.load"), load.X, load.Width) })
@@ -515,7 +518,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         }
 
         float left = CareerClipboard<FlightSheet>.WritingX, right = left + CareerClipboard<FlightSheet>.WritingWidth;
-        for (int seat = 0; seat < SortieOrder.MaxSeats; seat++)
+        for (int seat = 0; seat < SeatRows; seat++)
         {
             float y = SeatY(seat);
             layers.Strokes.Add(new BoardStroke(left, y - 3f, right, y - 3f, Faded.R, Faded.G, Faded.B, 0.5f) { Width = 1f });
@@ -531,22 +534,23 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             // The player flies the captain, so the cell states the seat's rule rather than skills. A co-op guest takes the
             // seat's pilot over: the cell names the guest, then the pilot and the guest's Ready mark.
             var human = seat > 0 ? Router.Sortie.GuestState(seat) : null;
-            string who = seat == 0 ? Lines.Text("career_sortie.captain") : member == null ? Lines.Text("career_sortie.no_pilot")
-                : human is { } g ? string.Concat(member.Name, "\n", g.Ready ? Lines.Text("career_sortie.ready") : Lines.Text("career_sortie.not_ready")) : Skills(member) + ".";
-            Cell(layers, Flier(seat) ?? PilotName(draft, seat), who, pilot.X, y, pilot.Width, SeatPitch - 6f, member != null);
+            bool spare = draft.IsSpare(seat);
+            string who = seat == 0 ? Lines.Text("career_sortie.captain") : member == null && !spare ? Lines.Text("career_sortie.no_pilot")
+                : human is { } g ? string.Concat(spare ? Lines.Text("career_sortie.spare_plane") : member!.Name, "\n", g.Ready ? Lines.Text("career_sortie.ready") : Lines.Text("career_sortie.not_ready")) : member == null ? Lines.Text("career_sortie.spare_plane") : Skills(member) + ".";
+            Cell(layers, Flier(seat) ?? PilotName(draft, seat), who, pilot.X, y, pilot.Width, Band - 6f, member != null || spare);
             if (human is { Refusal: { } refused })
             {
-                Write(layers, refused, pilot.X + 2f, y + SeatPitch - 6f - DetailSize - 4f, pilot.Width - 4f, DetailSize, bold: false, Faded);
+                Write(layers, refused, pilot.X + 2f, y + Band - 6f - DetailSize - 4f, pilot.Width - 4f, DetailSize, bold: false, Faded);
             }
 
             var build = draft.BuildOf(pick.Plane);
             string state = pick.Plane < 0 ? Lines.Text("career_sortie.loaned_plane") : CareerPlanePickContent.State(draft.State, pick.Plane);
-            Cell(layers, build.Name, Career.AirframeLabel(build.Airframe) + "\n" + state, plane.X, y, plane.Width, SeatPitch - 6f, true,
+            Cell(layers, build.Name, Career.AirframeLabel(build.Airframe) + "\n" + state, plane.X, y, plane.Width, Band - 6f, true,
                 pick.Plane < 0 || draft.CanSeatPlane(pick.Plane) ? null : Alarm);
             // Each gun's round beside a hardpoint's rocket, a row each. A plane with more than four rows writes them smaller
             // to keep inside its band.
             var loads = draft.LoadRows(seat);
-            float pitch = Math.Min(LinePitch, (SeatPitch - 10f) / Math.Max(1, loads.Count)), size = Math.Min(DetailSize, pitch);
+            float pitch = Math.Min(LinePitch, (Band - 10f) / Math.Max(1, loads.Count)), size = Math.Min(DetailSize, pitch);
             for (int n = 0; n < loads.Count; n++)
             {
                 Write(layers, loads[n].Gun, load.X + 2f, y + 2f + (n * pitch), GunColumn, size, bold: false);
@@ -555,7 +559,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         }
 
         // An air race's stake takes the pilots' column under the seats, its refusal moved beside it.
-        float under = SeatY(SortieOrder.MaxSeats);
+        float under = SeatY(SeatRows);
         if (Racing(draft))
         {
             layers.Strokes.Add(new BoardStroke(left, under - 3f, right, under - 3f, Faded.R, Faded.G, Faded.B, 0.5f) { Width = 1f });
@@ -578,7 +582,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     {
         int seat = _clip.Subject, count = Count();
         bool pilots = _clip.Showing == FlightSheet.Pilots;
-        CareerClipboard<FlightSheet>.Heading(layers, pilots ? Lines.Format("career_sortie.wingman_s_pilot", seat) : CareerPlanePickContent.Heading(seat),
+        CareerClipboard<FlightSheet>.Heading(layers, pilots ? Lines.Format("career_sortie.wingman_s_pilot", seat) : CareerPlanePickContent.Heading(draft, seat),
             pilots ? Lines.Format("career_sortie.pilots_aboard", Pilots.Count - 1) : Lines.Format("career_sortie.planes_on_the_deck", count));
         float x = CareerClipboard<FlightSheet>.WritingX, width = CareerClipboard<FlightSheet>.WritingWidth;
         foreach (int i in _clip.List.Shown(count, Pitch))
@@ -649,6 +653,8 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         return holder >= 0 ? Router.Sortie.Holder(holder) : null;
     }
 
+    private float SeatY(int seat) => CareerClipboard<FlightSheet>.Sheet.Y + SeatTop + (seat * Band);
+
     // The human flying `seat`, by name: a co-op guest. Null for the gang's own fliers.
     private string? Flier(int seat) => seat == 0 ? null
         : Router.Sortie.HostDraft is { } word ? word.Guests.FirstOrDefault(g => g.Seat == seat)?.Name
@@ -656,7 +662,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
 
     // A wingman's pilot cell lifts its list on a host, and on a guest only its own seat's. A guest's press on a seat it
     // may take asks for that seat.
-    private bool PilotLive(int seat) => seat > 0 && (!Following || seat == Router.Sortie.OwnSeat || Router.Sortie.TakesSeat(seat));
+    private bool PilotLive(CareerSortieDraft draft, int seat) => seat > 0 && !draft.IsSpare(seat) && (!Following || seat == Router.Sortie.OwnSeat || Router.Sortie.TakesSeat(seat));
 
     // A co-op guest's READY in place of LAUNCH, CANCEL READY once it is Ready; live while the guest has a seat.
     private OriginalRow ReadyPlaque(int index) => CareerClipboard<FlightSheet>.Plaque(ReadyKey,

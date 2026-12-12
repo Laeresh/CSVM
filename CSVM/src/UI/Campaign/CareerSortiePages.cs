@@ -49,6 +49,11 @@ public sealed class CareerSortieDraft
     private readonly Func<string, int> _cluster;
     private readonly Func<string, WeaponDef?>? _weapon;
 
+    // The seats the draft opened with, the gang's; an act's guests' come after them.
+    private readonly int _gangSeats;
+
+    private CustomPlaneDef? _loaner;
+
     /// <summary>A draft over <paramref name="career"/>'s active contract. <paramref name="cluster"/>
     /// answers a weapon id's cluster size, 0 for an unknown one, and <paramref name="weapon"/> its data. A duel seats the
     /// captain alone until co-op guests join (<see cref="SeatDuelGuests"/>). The draft is of <paramref name="contract"/>, else the active one.
@@ -81,6 +86,8 @@ public sealed class CareerSortieDraft
         {
             Picks.Add(Kept(planes[seat], Picks) with { Pilot = fliers[seat] });
         }
+
+        _gangSeats = Picks.Count;
     }
 
     /// <summary>A scenario's seats (<see cref="SortieOrder.Loans"/>): a loaned build where the scenario fixes the plane, null where the
@@ -193,6 +200,10 @@ public sealed class CareerSortieDraft
 
     // Each AmmoKind's abbreviation, the game's IDS_AMMOABBRNAME (langui 3365).
     private static string[] GunShort => new[] { Lines.Text("career_sortie.slug"), Lines.Text("career_sortie.dd"), Lines.Text("career_sortie.ap"), Lines.Text("career_sortie.ex") };
+
+    // The loaned build by seat: a scenario's, or an act's guest's loaner on every seat. Null for neither.
+    private IReadOnlyList<CustomPlaneDef?>? Builds => Loans ?? (Story == null ? null
+        : Enumerable.Repeat(_loaner ??= CareerSorties.LoanerBuild(Career.Stock), Picks.Count + 1).ToList());
 
     /// <summary>The draft for <paramref name="career"/>'s active contract, or a settled <paramref name="flown"/> one for the
     /// debrief's pose, on <paramref name="chapter"/> or else the contract's world. The chapter's sites are harvested from its
@@ -510,7 +521,49 @@ public sealed class CareerSortieDraft
 
     /// <summary>The order the picks make, or null with the refusal. A wingman seat with no pilot
     /// stays out of it, so its plane does not fly (wingmen-market decision 27).</summary>
-    public SortieOrder? Order(out string? refusal) => SortieOrder.Create(State, Flying(Picks), _cluster, out refusal, Story != null, Loans);
+    public SortieOrder? Order(out string? refusal) => Order(Picks, out refusal);
+
+    /// <summary>Whether seat <paramref name="seat"/> is an act's co-op guest's, in a spare or loaner after the gang's own
+    /// seats (<see cref="SeatSpareGuests"/>). It has no pilot.</summary>
+    public bool IsSpare(int seat) => Story != null && seat >= _gangSeats;
+
+    /// <summary>An act's seats for <paramref name="guests"/> co-op guests after the gang's own, in join order. Each keeps its
+    /// plane while nobody else flies it, else takes the first free one on its kept loads, a home wingman's last. With none
+    /// free it flies a loaner (<see cref="CareerSorties.LoanerBuild"/>). Nothing on any other draft.</summary>
+    public void SeatSpareGuests(int guests)
+    {
+        if (Story == null)
+        {
+            return;
+        }
+
+        int want = _gangSeats + guests;
+        if (Picks.Count > want)
+        {
+            Picks.RemoveRange(want, Picks.Count - want);
+        }
+
+        for (int seat = _gangSeats; seat < want; seat++)
+        {
+            int own = seat;
+            bool Free(int plane) => CanSeatPlane(plane) && !Picks.Where((p, s) => s != own && p.Plane == plane && Flies(s, p)).Any();
+            if (seat < Picks.Count && Free(Picks[seat].Plane))
+            {
+                continue;
+            }
+
+            int plane = Enumerable.Range(0, State.Planes.Count).Where(Free).OrderBy(p => Picks.Any(k => k.Plane == p))
+                .FirstOrDefault(SortieOrder.LoanPlane(seat));
+            if (seat == Picks.Count)
+            {
+                Picks.Add(Kept(plane, Picks.Where(p => p.Plane != plane)));
+            }
+            else if (Picks[seat].Plane != plane)
+            {
+                Picks[seat] = Kept(plane, Picks.Where((p, s) => s != own && p.Plane != plane));
+            }
+        }
+    }
 
     /// <summary>A duel's seats for <paramref name="guests"/> co-op guests: the captain's and one per guest, never an AI
     /// wingman's. A seat added takes the next fit plane and fit pilot no seat holds, whom the guest takes over; a guest
@@ -561,7 +614,7 @@ public sealed class CareerSortieDraft
     {
         var picks = Picks.ToList();
         picks[seat] = pick;
-        return SortieOrder.Create(State, Flying(picks), _cluster, out _, Story != null, Loans);
+        return Order(picks, out _);
     }
 
     /// <summary>What mount <paramref name="mount"/> of seat <paramref name="seat"/> carries as <paramref name="pick"/> loads
@@ -597,12 +650,12 @@ public sealed class CareerSortieDraft
     /// <paramref name="seat"/> as <paramref name="pick"/>. Slug has no limit, so null. While the picks make no order, the
     /// whole hold.</summary>
     public int? Left(int seat, SeatPick pick, AmmoLine line) => line.Kind == AmmoKind.Slug ? null
-        : State.Hold.RoundsOf(line) - (OrderWith(seat, pick)?.Seats.SelectMany(s => s.Guns).Sum(g => g?.Line == line ? g.Value.Rounds : 0) ?? 0);
+        : State.Hold.RoundsOf(line) - (OrderWith(seat, pick)?.Flown.SelectMany(s => s.Guns).Sum(g => g?.Line == line ? g.Value.Rounds : 0) ?? 0);
 
     /// <summary>The rockets <paramref name="rocket"/> the hold keeps once every flying seat is loaded, as
     /// <see cref="Left(int, SeatPick, AmmoLine)"/> counts them.</summary>
     public int Left(int seat, SeatPick pick, string rocket) =>
-        State.Hold.RocketsOf(rocket) - (OrderWith(seat, pick)?.Seats.SelectMany(s => s.Pylons).Sum(p => p?.Weapon == rocket ? p.Value.Rockets : 0) ?? 0);
+        State.Hold.RocketsOf(rocket) - (OrderWith(seat, pick)?.Flown.SelectMany(s => s.Pylons).Sum(p => p?.Weapon == rocket ? p.Value.Rockets : 0) ?? 0);
 
     /// <summary>A weapon id's data, or null where the draft was made without the game's.</summary>
     public WeaponDef? Weapon(string id) => _weapon?.Invoke(id);
@@ -633,6 +686,12 @@ public sealed class CareerSortieDraft
         int other = Picks.FindIndex(p => p.Plane == plane);
         if (other >= 0)
         {
+            // A guest's loaner is no plane the gang may swap for.
+            if (Picks[seat].Plane < 0)
+            {
+                return false;
+            }
+
             Picks[other] = Kept(Picks[seat].Plane, Picks.Where((_, s) => s != other && s != seat)) with { Pilot = Picks[other].Pilot };
         }
 
@@ -669,7 +728,7 @@ public sealed class CareerSortieDraft
 
     /// <summary>Whether wingman seat <paramref name="seat"/> may take <paramref name="pilot"/> by
     /// <see cref="SwapPilot"/>: a fit pilot, seated elsewhere or not, or null for none.</summary>
-    public bool CanSwapPilot(int seat, int? pilot) => seat > 0 && seat < Picks.Count
+    public bool CanSwapPilot(int seat, int? pilot) => seat > 0 && seat < Picks.Count && !IsSpare(seat)
         && (pilot == null || State.Hands.Crew.FirstOrDefault(c => c.Id == pilot) is { IsPilot: true, IsFit: true });
 
     /// <summary>Seats <paramref name="pilot"/> on wingman seat <paramref name="seat"/>, or empties it
@@ -708,8 +767,7 @@ public sealed class CareerSortieDraft
     public int PlayerPlaneHolder(int seat, int plane, Func<int, bool> guestFlies)
     {
         ArgumentNullException.ThrowIfNull(guestFlies);
-        int holder = PlaneHolder(seat, plane);
-        return holder == 0 || (holder > 0 && guestFlies(holder)) ? holder : -1;
+        return Enumerable.Range(0, Picks.Count).FirstOrDefault(s => s != seat && Picks[s].Plane == plane && (s == 0 || guestFlies(s)), -1);
     }
 
     /// <summary>A co-op guest's pick for seat <paramref name="seat"/>, settled as it arrives (phase 6 C23). It names the plane,
@@ -728,7 +786,7 @@ public sealed class CareerSortieDraft
         if (refusal == null)
         {
             SeatPlane(seat, pick.Plane);
-            Picks[seat] = Picks[seat] with { Pilot = pick.Pilot ?? Picks[seat].Pilot, Guns = pick.Guns.ToArray(), Pylons = pick.Pylons.ToArray() };
+            Picks[seat] = Picks[seat] with { Pilot = IsSpare(seat) ? null : pick.Pilot ?? Picks[seat].Pilot, Guns = pick.Guns.ToArray(), Pylons = pick.Pylons.ToArray() };
             refusal = Allows(seat, Picks[seat]) ? null : Lines.Text("career_sortie.the_hold_cannot_load");
         }
 
@@ -742,8 +800,8 @@ public sealed class CareerSortieDraft
     }
 
     /// <summary>The build seat plane <paramref name="plane"/> names: a gang plane's, or a loan seat's
-    /// (<see cref="SortieOrder.LoanPlane"/>) loaned build.</summary>
-    public CustomPlaneDef BuildOf(int plane) => plane >= 0 ? State.Planes[plane].Build : Loans![SortieOrder.LoanSeat(plane)]!;
+    /// (<see cref="SortieOrder.LoanPlane"/>) loaned build, an act's guest's loaner among them.</summary>
+    public CustomPlaneDef BuildOf(int plane) => plane >= 0 ? State.Planes[plane].Build : Builds![SortieOrder.LoanSeat(plane)]!;
 
     /// <summary>A gun group's full load in <paramref name="kind"/> on seat <paramref name="seat"/>'s plane.</summary>
     public int FullLoad(int seat, int group, AmmoKind kind) =>
@@ -767,17 +825,17 @@ public sealed class CareerSortieDraft
 
     /// <summary>What REARM buys for the flying seats (<see cref="Market.RearmLines"/>, #462). A seat <paramref name="rearms"/>
     /// takes asks for its plane's chosen loads, the ones <see cref="Kept"/> reads; any other seat for its pick as it stands.</summary>
-    public IReadOnlyList<RearmLine> RearmLines(Func<int, bool> rearms) => State.Market.RearmLines(Wanted(rearms), _cluster, Loans);
+    public IReadOnlyList<RearmLine> RearmLines(Func<int, bool> rearms) => State.Market.RearmLines(Wanted(rearms), _cluster, Builds);
 
     /// <summary>REARM: buys <see cref="RearmLines"/>, then each flying seat <paramref name="rearms"/> takes loads its plane's
     /// chosen loads where the hold now covers them, the other seats' claims kept. Saved.</summary>
     public IReadOnlyList<RearmLine> Rearm(Func<int, bool> rearms)
     {
         ArgumentNullException.ThrowIfNull(rearms);
-        var lines = State.Market.Rearm(Wanted(rearms), _cluster, Loans);
+        var lines = State.Market.Rearm(Wanted(rearms), _cluster, Builds);
         for (int seat = 0; seat < Picks.Count; seat++)
         {
-            if (rearms(seat) && (seat == 0 || Picks[seat].Pilot != null))
+            if (rearms(seat) && Flies(seat, Picks[seat]))
             {
                 int s = seat;
                 Picks[seat] = Kept(Picks[seat].Plane, Flying(Picks).Where(p => p.Plane != Picks[s].Plane)) with { Pilot = Picks[seat].Pilot };
@@ -845,8 +903,15 @@ public sealed class CareerSortieDraft
     private static string? Port(string world) =>
         CareerPorts.All.FirstOrDefault(p => p.Biome == null && string.Equals(p.World, world, StringComparison.OrdinalIgnoreCase))?.Name;
 
-    // The seats that fly: the captain's, and each wingman seat with a pilot.
-    private static List<SeatPick> Flying(IEnumerable<SeatPick> picks) => picks.Where((p, seat) => seat == 0 || p.Pilot != null).ToList();
+    // The seats that fly: the captain's, each wingman seat with a pilot and an act's guests'.
+    private bool Flies(int seat, SeatPick pick) => seat == 0 || pick.Pilot != null || IsSpare(seat);
+
+    private List<SeatPick> Flying(IEnumerable<SeatPick> picks) => picks.Where((p, seat) => Flies(seat, p)).ToList();
+
+    // The order of `picks`: the gang's seats, then an act's guests' in their spares.
+    private SortieOrder? Order(IReadOnlyList<SeatPick> picks, out string? refusal) =>
+        SortieOrder.Create(State, picks.Where((p, seat) => !IsSpare(seat) && Flies(seat, p)).ToList(), _cluster, out refusal, Story != null, Loans,
+            picks.Where((_, seat) => IsSpare(seat)).Select(p => (p, p.Plane < 0 ? BuildOf(p.Plane) : null)).ToList());
 
     // A seat on the plane with the rounds and rockets it keeps. A kept round the hold no longer covers past the other
     // seats' loads flies slug and the plane keeps its choice. An uncovered rack flies empty the same way.
@@ -916,7 +981,7 @@ public sealed class CareerSortieDraft
             return false;
         }
 
-        if (order?.Seats.FirstOrDefault(s => s.Plane == pick.Plane) is { } flown)
+        if (order?.Flown.FirstOrDefault(s => s.Plane == pick.Plane) is { } flown)
         {
             return flown.Pylons[cell]?.Weapon == id;
         }
