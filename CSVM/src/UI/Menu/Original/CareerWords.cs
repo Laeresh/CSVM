@@ -21,6 +21,20 @@ internal static class CareerWords
     internal const string NoMechanic = "No mechanic aboard";
     internal const string QuartersFull = "The crew quarters are full";
 
+    /// <summary>The AI pilot's nine stats in <see cref="Mech3.AiSkillVector"/>'s order: the name, and what a higher rating does.</summary>
+    internal static readonly (string Name, string Tip)[] PilotStats =
+    {
+        ("Dare devil", "Flies through danger zones more often"),
+        ("Natural touch", "Flies harder maneuvers"),
+        ("Sixth sense", "Less often stunned when a target evades"),
+        ("Dead eye", "Aims closer to the target"),
+        ("Quick draw", "Shoots from wider angles and fires rockets more often"),
+        ("Steady hand", "Breaks off less often when hit"),
+        ("Stun recovery", "Recovers sooner after being stunned"),
+        ("Talker", "Speaks more often on the radio"),
+        ("Constitution", "Bails out more often when shot down"),
+    };
+
     // The engine sizes' words.
     private static readonly string[] EngineSizes = { "light", "medium", "heavy" };
 

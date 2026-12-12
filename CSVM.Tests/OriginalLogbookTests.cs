@@ -5824,6 +5824,31 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheCrewSpread_TagsEachSkillOnAPilotsFile_AndARecruitsSkillLine()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        int slot = state.Voyage.Recruits.Candidates.ToList().FindIndex(r => r.IsPilot);
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        string Key(int owner, int s) => CareerCrewSpread.SkillRowPrefix + ((owner * 8) + s).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(slot >= 0, "the seeded pool holds a pilot");
+        ((IOriginalScreenHost)shell).FocusKey(Key(slot, 0));
+        Assert.Equal(Key(slot, 0), shell.FocusedKey);
+        AssertTagLinesWhole(shell, CareerCrewContent.SkillsTip());
+
+        int index = state.Hands.Crew.ToList().FindIndex(c => c.IsPilot);
+        Press(shell, CareerCrewSpread.MemberRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        for (int s = 0; s < CareerCrewContent.Skills.Length; s++)
+        {
+            ((IOriginalScreenHost)shell).FocusKey(Key(CareerCrewSpread.FileOwner, s));
+            AssertTagLinesWhole(shell, CareerCrewContent.SkillTip(s));
+        }
+
+        Press(shell, Key(CareerCrewSpread.FileOwner, 0));
+        Assert.Contains("PERSONNEL FILE", Lines(shell));
+    }
+
+    [Fact]
     public void TheCrewSpread_HiresARecruit_AndFiresAMemberAfterAsking()
     {
         var shell = Bridge(out var career);
