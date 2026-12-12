@@ -579,7 +579,7 @@ A remake-only folder of replacement recordings, heard under Enhanced Sound alone
 
 | Rule | Value |
 |---|---|
-| Folder | `HDSounds` under the data root by default; `sounds.hd` in `config.json` or `--hd-sounds=<folder>` names another, and an empty name reads none. A `--det` run reads none unless the flag names one. |
+| Folder | `Mods/HDSounds` under the data root by default, with the older `HDSounds` read before it; `sounds.hd` in `config.json` or `--hd-sounds=<folder>` names another, and an empty name reads none. A `--det` run reads none unless the flag names one. |
 | Packs | Each zip or subfolder in the folder is one pack, read in name order with its own top folder dropped; a later pack wins a name. A loose file at the folder's root is no pack. |
 | Name | A file replaces the original WAV of its file name, as `SETS` names it (`snd_exp_hit1` plays `explosion_1.wav`, so `explosion_1.ogg` or `Explosion_1.WAV` replaces it). Case, extension and the folders inside a pack are ignored. ⚠ The menu screens' cues are not replaceable: `Launch/MenuAudioService.cs` reads them straight from the UI archive, past the pack. |
 | Formats | WAV, mono or stereo (PCM 8, 16 or 24-bit, 32-bit float, MS ADPCM, plain or extensible, though an extensible file holding 24-bit samples in 32-bit words is refused), and Ogg Vorbis, told apart by the file's first bytes. A file that is neither, has more than two channels, or fails to decode, is skipped with a warning and the original plays. |
@@ -607,7 +607,7 @@ override inside a zip is read, and the lab's Save is off for it.
 ## Subtitles
 
 The original captions no voice line, and its archives carry no transcript. The remake reads one
-from `<dataRoot>/Subtitles` (`config.json` key `subtitles`; a `--det` run reads none): every
+from `<dataRoot>/Mods/Subtitles`, after the older `<dataRoot>/Subtitles` (`config.json` key `subtitles`; a `--det` run reads none): every
 `*.json` file in that folder, and every `*.json` inside a `*.zip` there (at any depth, so a zip may
 keep its own top folder). Files and zips load in name order, and a zip's files in name order
 within it; a later file's entry replaces an earlier one. A subfolder is not read. Each file is one
