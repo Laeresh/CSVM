@@ -35,10 +35,11 @@ internal sealed class MapSheets
     private const float CityFoot = 3f;
 
     // A glyph's mean width as a share of its type's size, which estimates a name's width. A name under a pin stands
-    // LabelDrop under its city; one west of a pin ends LabelGap short of it.
+    // LabelDrop under its city; one west of a pin ends LabelGap short of it. One east starts LabelGapEast past it.
     private const float NameGlyph = 0.6f;
     private const float LabelDrop = 2f;
     private const float LabelGap = 28f;
+    private const float LabelGapEast = 11f;
 
     // The pause sheet's own zeppelin icon (escape.zrd's MYZEP), 49 by 165 px nose up, shrunk to the
     // map's scale. Moored it lies level just above its port's city.
@@ -80,11 +81,12 @@ internal sealed class MapSheets
         _sheets = sheets.Length > 0 ? sheets : throw new ArgumentException("A map needs a sheet", nameof(sheets));
     }
 
-    // Where a port's name stands: under its pin's city, west of its pin, or centred between its pins.
+    // Where a port's name stands: under its pin's city, west or east of its pin, or centred between its pins.
     private enum LabelPlace
     {
         Below,
         West,
+        East,
         Between,
     }
 
@@ -226,7 +228,7 @@ internal sealed class MapSheets
         ("KAPUAI", new[] { "kapuai" }, LabelPlace.Below),
         (Lines.Text("shell.chart_northwest"), new[] { "neah-bay" }, LabelPlace.West),
         ("LOS ANGELES", new[] { "hollywood", "catalina" }, LabelPlace.Between),
-        ("AMARILLO", new[] { "amarillo" }, LabelPlace.Below),
+        ("SKY HAVEN", new[] { "sky-haven" }, LabelPlace.East),
         ("MANHATTAN", new[] { "manhattan" }, LabelPlace.Below),
     };
 
@@ -243,6 +245,7 @@ internal sealed class MapSheets
             yield return place switch
             {
                 LabelPlace.West => Name(text, x - LabelGap - (inked / 2f), BoardLine.InkCentredTop(y, 0f, size), size, window),
+                LabelPlace.East => Name(text, x, BoardLine.InkCentredTop(y, 0f, size), size, window) with { X = x + LabelGapEast, Justify = BoardJustify.Left },
                 LabelPlace.Between => Name(text, x, BoardLine.InkCentredTop(y, 0f, size), size, window),
                 _ => Name(text, x, pins.Max(p => p.Y) + CityFoot + LabelDrop, size, window),
             };
