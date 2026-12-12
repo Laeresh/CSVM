@@ -2,8 +2,8 @@
   "capture": "{0} punktet! {1} - {2}",
   "wins": "{0} gewinnt",
   "draw": "Unentschieden",
-  "respawn_press": "Neustart mit %1",
-  "respawn_click": "Neustart mit %1",
+  "respawn_press": "Neu einsteigen mit %1",
+  "respawn_click": "Neu einsteigen mit %1",
   "leave_press": "Verlassen mit %1",
   "leave_click": "Verlassen mit %1",
   "speed_alt": "TEMPO {0,4:0} MPH   HÖHE {1,5:0} FT",
@@ -22,6 +22,5 @@
   "relaunch_tail": " für ein Ersatzflugzeug, {0} s",
   "relaunch": "Neustart",
   "launching": "{0} startet",
-  "skipped": "{0} ÜBERSPRUNGEN",
   "clock": "{0} Uhr"
 }

@@ -259,7 +259,7 @@ public sealed partial class SplitScreen : CanvasLayer
     public void NoteSkip(int playerIndex)
     {
         _skipNotice ??= BuildSkipNotice();
-        _skipNotice.Text = Lines.Format("hud.skipped", Net.NetSeats.PlayerTag(playerIndex));
+        _skipNotice.Text = Lines.Format("campaign.skipped", Net.NetSeats.PlayerTag(playerIndex));
         _skipNotice.Modulate = PlayerColor(playerIndex);
         _skipNotice.Visible = true;
         _skipNoticeLeft = SkipNoticeS;

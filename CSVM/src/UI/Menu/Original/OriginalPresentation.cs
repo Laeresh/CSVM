@@ -1290,15 +1290,15 @@ public sealed class OriginalPresentation : IMenuPresentation
             aid[(colon + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int lives) ? lives : 0;
     }
 
-    // Which category the KEYS aid's argument names, matched against the tab captions themselves
-    // with spaces and case ignored so "views1" reaches "Views 1". An argument that names no tab
+    // Which category the KEYS aid's argument names, matched against the tabs' line keys
+    // with underscores and case ignored, so "views1" reaches tab_views_1. An argument that names no tab
     // leaves the page on its first category, which is where the bare aid opens it anyway.
     private static int KeysTabOf(string argument)
     {
         var tabs = OriginalKeysPage.ControlTabs;
         for (int i = 0; i < tabs.Count; i++)
         {
-            if (string.Equals(tabs[i].Name.Replace(" ", string.Empty), argument, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(tabs[i].Key["controls.tab_".Length..].Replace("_", string.Empty), argument, StringComparison.OrdinalIgnoreCase))
             {
                 return i;
             }

@@ -6,6 +6,7 @@ using CSVM.Session;
 using CSVM.Session.Campaign;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -1374,7 +1375,7 @@ public sealed class OriginalCampaignScreen : IOriginalScreenModule
         string name = entry.Text.Trim();
         if (name.Length == 0 || !_campaign.HasPlayer(name))
         {
-            _host.RaiseDialog($"There is no player named \"{name}\".", DialogIcon.Warning, Ok());
+            _host.RaiseDialog(Lines.Format("campaign.no_such_player", name), DialogIcon.Warning, Ok());
             return;
         }
 
@@ -1464,7 +1465,7 @@ public sealed class OriginalCampaignScreen : IOriginalScreenModule
         StepCoop();
         if (net.Fault.Length > 0)
         {
-            _host.RaiseDialog($"The network did not open: {net.Fault}", DialogIcon.Warning, Ok());
+            _host.RaiseDialog(Lines.Format("campaign.network_failed", net.Fault), DialogIcon.Warning, Ok());
         }
     }
 

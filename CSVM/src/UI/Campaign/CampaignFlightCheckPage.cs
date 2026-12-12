@@ -10,6 +10,7 @@ using CSVM.Session.Objectives;
 using CSVM.UI.Boards;
 using CSVM.UI.Hangar;
 using CSVM.UI.Menu;
+using CSVM.Utils;
 
 namespace CSVM.UI.Campaign;
 
@@ -460,10 +461,10 @@ public sealed class CampaignFlightCheckPage : CampaignPage
             }
         }
 
-        rows.Add(new FlightRow("RETURN TO BRIEFING", string.Empty, FlightRowKind.ReturnToBriefing));
+        rows.Add(new FlightRow(Lines.Text("campaign.return_to_briefing"), string.Empty, FlightRowKind.ReturnToBriefing));
 
         // A co-op guest's launch is the host's, so its last button says it is ready instead.
-        string fly = !Flow.Feature.IsGuest ? "FLY MISSION" : Flow.Feature.GuestReady ? "CANCEL READY" : "READY";
+        string fly = !Flow.Feature.IsGuest ? Lines.Text("campaign.fly_mission") : Flow.Feature.GuestReady ? Lines.Text("campaign.cancel_ready") : Lines.Text("campaign.ready");
         rows.Add(new FlightRow(fly, string.Empty, FlightRowKind.FlyMission));
         return rows;
     }
@@ -481,7 +482,7 @@ public sealed class CampaignFlightCheckPage : CampaignPage
     {
         if (plane == null)
         {
-            rows.Add(new FlightRow($"{heading}   (no plane)", string.Empty, FlightRowKind.Info, slot));
+            rows.Add(new FlightRow(Lines.Format("campaign.no_plane", heading), string.Empty, FlightRowKind.Info, slot));
             return;
         }
 

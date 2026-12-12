@@ -1,0 +1,14 @@
+{
+  "no_build_open": "No build is open.",
+  "import_none": "No saved Crimson Skies planes were found on this computer.",
+  "airframe_unavailable": "That airframe is not available yet.",
+  "imported_one": "Imported {0} plane from Crimson Skies, skipped {1}.",
+  "imported_many": "Imported {0} planes from Crimson Skies, skipped {1}.",
+  "import_renamed": "Renamed to keep your own: {0}.",
+  "import_unreadable": "Unreadable or not saved: {0}.",
+  "import_present": "Already in your hangar: {0}.",
+  "delete": "Delete",
+  "delete_prompt": "Delete a Plane",
+  "import": "Import",
+  "delete_question": "This {0} will be removed from your hangar.  Are you sure you want to delete it?"
+}

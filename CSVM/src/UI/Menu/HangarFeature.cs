@@ -6,6 +6,7 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu;
 
@@ -727,7 +728,7 @@ public sealed class HangarFeature : IMenuFeature
 
             if (!wallet.IsAirframeAvailable(Scratch.Airframe, Scratch.ModIn(ModSet)))
             {
-                return Strings.Text(1182, "CAN'T PURCHASE:").TrimEnd() + " That airframe is not available yet.";
+                return Strings.Text(1182, "CAN'T PURCHASE:").TrimEnd() + " " + Lines.Text("hangar.airframe_unavailable");
             }
 
             if (!wallet.CanAfford(bill.Total.Cost))
@@ -753,7 +754,7 @@ public sealed class HangarFeature : IMenuFeature
     {
         if (Store is not { } store)
         {
-            Message = "No build is open.";
+            Message = Lines.Text("hangar.no_build_open");
             return false;
         }
 
@@ -826,25 +827,25 @@ public sealed class HangarFeature : IMenuFeature
         ReadRoster();
         if (result.Imported.Count + result.AlreadyThere.Count + result.Skipped.Count == 0)
         {
-            return "No saved Crimson Skies planes were found on this computer.";
+            return Lines.Text("hangar.import_none");
         }
 
         var line = new System.Text.StringBuilder();
-        line.Append(CultureInfo.InvariantCulture,
-            $"Imported {result.Imported.Count} {(result.Imported.Count == 1 ? "plane" : "planes")} from Crimson Skies, skipped {result.Skipped.Count}.");
+        line.Append(Lines.Format(result.Imported.Count == 1 ? "hangar.imported_one" : "hangar.imported_many",
+            result.Imported.Count, result.Skipped.Count));
         if (result.Renamed.Count > 0)
         {
-            line.Append($"  Renamed to keep your own: {string.Join(", ", result.Renamed)}.");
+            line.Append("  ").Append(Lines.Format("hangar.import_renamed", string.Join(", ", result.Renamed)));
         }
 
         if (result.Skipped.Count > 0)
         {
-            line.Append($"  Unreadable or not saved: {string.Join(", ", result.Skipped)}.");
+            line.Append("  ").Append(Lines.Format("hangar.import_unreadable", string.Join(", ", result.Skipped)));
         }
 
         if (result.AlreadyThere.Count > 0)
         {
-            line.Append(CultureInfo.InvariantCulture, $"  Already in your hangar: {result.AlreadyThere.Count}.");
+            line.Append("  ").Append(Lines.Format("hangar.import_present", result.AlreadyThere.Count));
         }
 
         return line.ToString();

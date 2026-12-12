@@ -5,6 +5,7 @@ using CSVM.Mech3;
 using CSVM.Session.Campaign;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
+using CSVM.Utils;
 
 namespace CSVM.UI.Campaign;
 
@@ -521,7 +522,7 @@ public sealed class CampaignPreviousMissionsPage : CampaignPage
         BoardButton.ViewMission => Flow.Strings.Word(1128, "VIEW SELECTED"),
         BoardButton.ReplayMission => Flow.Strings.Word(1129, "REPLAY MISSION"),
         BoardButton.CurrentMission => Flow.Strings.Text(1200, "Current Mission"),
-        BoardButton.ReturnToCabin => "RETURN TO CABIN",
+        BoardButton.ReturnToCabin => Lines.Text("campaign.return_to_cabin"),
         _ => string.Empty,
     };
 
@@ -538,25 +539,25 @@ public sealed class CampaignPreviousMissionsPage : CampaignPage
         if (row == 0 && slots > 0)
         {
             return _selected == 0
-                ? "Selected. Confirm again to open it"
+                ? Lines.Text("campaign.confirm_open")
                 : Flow.Strings.Text(1217, CareerTitle);
         }
 
         if (row < slots)
         {
             return row == _selected
-                ? "Selected. Confirm again to replay it"
+                ? Lines.Text("campaign.confirm_replay")
                 : Flow.Strings.Text(3450 + row - 1, $"Mission {row}");
         }
 
         return ButtonAt(row) switch
         {
-            BoardButton.ViewMission => "Opens the scrapbook at this page",
+            BoardButton.ViewMission => Lines.Text("campaign.view_mission_detail"),
             BoardButton.ReplayMission when SelectedSeq(slots) is { } seq =>
                 Flow.Strings.Text(3450 + seq, $"Mission {seq + 1}"),
-            BoardButton.ScrapbookNext => "Forward into the book",
-            BoardButton.CurrentMission => "Opens the scrapbook at the current mission",
-            _ => "Back to the cabin",
+            BoardButton.ScrapbookNext => Lines.Text("campaign.into_book_detail"),
+            BoardButton.CurrentMission => Lines.Text("campaign.book_current_detail"),
+            _ => Lines.Text("campaign.to_cabin_detail"),
         };
     }
 

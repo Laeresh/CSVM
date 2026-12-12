@@ -7,6 +7,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu;
 
@@ -449,7 +450,7 @@ public sealed class CampaignFeature : IMenuFeature
     /// style of <c>PLANESELECTION.SCRIPT</c>'s own 10015: which player holds it, and the rule.
     /// </summary>
     public string SeatRefusal(int holder) =>
-        $"P{holder + 1} is already flying this plane. Each player must fly a different plane.";
+        Lines.Format("campaign.plane_taken", holder + 1);
 
     /// <summary>What a co-op guest's player <paramref name="player"/> asks its host to fly: the
     /// airframe, the fit, and the plane of the host's hangar or <see cref="CoopPlanePool.Stock"/>.
@@ -607,7 +608,7 @@ public sealed class CampaignFeature : IMenuFeature
     {
         if (Store is not { } store)
         {
-            return "No campaign is open.";
+            return Lines.Text("campaign.none_open");
         }
 
         name = name.Trim();
