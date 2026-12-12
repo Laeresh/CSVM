@@ -940,6 +940,15 @@ occlusion ray does aim where the original's does, at the box centre: the bounds 
 candidate's struck collision shape (`ProjectilePool.BlastCentre`), never its node origin, which a
 chapter mesh keeps at ground level.
 
+### A burst a script sets off (`DETONATE_WEAPON`, `FUN_004ec610`)
+
+The animation event takes its node's world position plus the authored offset, looks the weapon up by
+name (`FUN_005abfd0`) and runs the two halves above through `FUN_005ac210` with no round and no
+shooter. With no round to have struck anything, it finds its own surface: a segment from 1 m above
+the point to a tenth of `IMPACT_PROXIMITY` below it. A surface there plays its impact row first; with
+none the burst is splash alone. The install authors it twice, both `wep_25`: `bomb_away` (CM02's
+Balmorals) and `bombs_away` (CM24's Dante). CSVM: `ProjectilePool.Detonate`.
+
 ### The engine stores radii squared
 
 `FUN_005ad630` keeps two forms of `IMPACT_PROXIMITY` and a squared `DETONATION_DISTANCE`, and every

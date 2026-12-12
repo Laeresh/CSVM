@@ -111,6 +111,50 @@ internal static class DefinitionEndSuites
         CopyOwnership(ctx);
     }
 
+    [Suite("anim-bomb-drop",
+        "a bomb definition of CM02's shape: the six-number AT_NODE call launches it along its site's nose, "
+        + "its untimed-fall body and its nose-down tween drive one node together, its DETONATE_WEAPON reaches "
+        + "the sink at the node's live position, and its copy counts as airborne until it ends")]
+    internal static void BombDrop(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "BombStage" };
+        // Nose along -X: a quarter turn to the left of the world's -Z.
+        stage.AddChild(new Node3D { Name = "site", Position = new Vector3(0f, 500f, 0f), RotationDegrees = new Vector3(0f, 90f, 0f) });
+        var copy = new Node3D { Name = "bomb" };
+        var body = new Node3D { Name = "bombbody" };
+        copy.AddChild(body);
+        stage.AddChild(copy);
+        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true, EndsDefinitions = true };
+        runtime.ResolveLibraryRoot = (_, _, _) => copy;
+        var bursts = new List<(string Weapon, Vector3 At)>();
+        runtime.DetonateWeaponSink = (weapon, at) => bursts.Add((weapon, at));
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            var drop = DropDef("bomb_fall", turned: true);
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[] { drop, BombDef() }));
+            runtime.PlayMissionTrigger("drop");
+            Run(runtime, 1f);
+            var at = body.GlobalPosition;
+            ctx.Check(at.X < -70f && Mathf.Abs(at.Z) < 1f, $"the bomb flies along its site's nose, {at}");
+            ctx.Check(at.Y is < 497f and > 490f, $"and falls under its tween, {at}");
+            float pitch = Mathf.RadToDeg(body.Rotation.X);
+            ctx.Check(pitch is < -15f and > -50f, $"while the tween turns its nose down, {pitch:0.0} deg after 1 s of a 90 deg / 3 s turn");
+            ctx.Check(runtime.Motions.AirborneUnder(copy), $"its copy is in the air, so a second drop takes another");
+            Run(runtime, 0.6f);
+            ctx.Check(bursts.Count == 1 && bursts[0].Weapon == "wep_25" && bursts[0].At.X < at.X && bursts[0].At.Y < at.Y,
+                $"DETONATE_WEAPON reaches the sink once, where the bomb is by then ({bursts.Count})");
+            Run(runtime, 2f);
+            ctx.Check(!runtime.Motions.AirborneUnder(copy), $"the copy is free again once the fall is over");
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+        }
+    }
+
     [Suite("anim-end-teardown",
         "a definition that runs out switches off the light, puffer and looping sound it started and "
         + "stops its LOCAL_NAME callee, leaving a plain callee running, as the original's teardown does; "
@@ -788,19 +832,51 @@ internal static class DefinitionEndSuites
         return def;
     }
 
-    private static AnimDefinition DropDef()
+    private static Dictionary<string, object?> Vec(double x, double y, double z) => new() { ["x"] = x, ["y"] = y, ["z"] = z };
+
+    // CM02's bomb_away cut to its flight: a ballistic body and a rotate tween on one node.
+    private static AnimDefinition BombDef()
+    {
+        var def = new AnimDefinition { Name = "bomb", AnimName = "bomb_fall" };
+        var fall = new AnimSequence { Name = "pushforward" };
+        fall.Events.Add(Event("ObjectMotion", new()
+        {
+            ["node"] = "bombbody",
+            ["gravity"] = new Dictionary<string, object?> { ["value"] = -9.8 },
+            ["translation"] = new Dictionary<string, object?> { ["initial"] = Vec(0, 0, -80), ["delta"] = Vec(0, 0, -1), ["rnd_xz"] = Vec(0, 0, 0) },
+            ["run_time"] = 3.0,
+        }));
+        var turn = new AnimSequence { Name = "rotdown" };
+        turn.Events.Add(Event("ObjectMotionFromTo", new()
+        {
+            ["name"] = "bombbody",
+            ["run_time"] = 3.0,
+            ["rotate"] = new Dictionary<string, object?> { ["from"] = Vec(0, 0, 0), ["to"] = Vec(-1.5707964, 0, 0) },
+        }));
+        var burst = new AnimSequence { Name = "burst" };
+        burst.Events.Add(Event("DetonateWeapon", new()
+        {
+            ["weapon"] = "wep_25",
+            ["at_node"] = new Dictionary<string, object?> { ["name"] = "bombbody", ["pos"] = Vec(0, 0, 0) },
+        }, at: 1.5f));
+        def.Sequences.AddRange(new[] { fall, turn, burst });
+        return def;
+    }
+
+    private static AnimDefinition DropDef(string callee = "chute_fall", bool turned = false)
     {
         var def = new AnimDefinition { Name = "site", AnimName = "drop" };
         var seq = new AnimSequence();
         seq.Events.Add(Event("CallAnimation", new()
         {
-            ["name"] = "chute_fall",
+            ["name"] = callee,
             ["parameters"] = new Dictionary<string, object?>
             {
                 ["AtNode"] = new Dictionary<string, object?>
                 {
                     ["node"] = "site",
-                    ["position"] = new Dictionary<string, object?> { ["x"] = 0.0, ["y"] = 0.0, ["z"] = 0.0 },
+                    ["position"] = Vec(0, 0, 0),
+                    ["translate"] = turned ? Vec(0, 0, 0) : null,
                 },
             },
         }));
