@@ -1431,7 +1431,7 @@ internal static class CareerSuites
         + "pool, so it has no engine share, and it is marked 'Cargo Zeppelin' with no action and briefed on its escort "
         + "alone while C3's still names its engines) and the captain boards on its crane through the same film. "
         + "A fourth flies a generated world's raid, whose transport is the career's own cargo_hull, built with every engine and gas "
-        + "bag its record names and each engine pooled; its four turrets are awake on its team and one shot dead goes quiet, one engine shot dead gives way to its wreck, a gas bag shot dead burns its canvas off the frame, and three bags down kill the hull, which sinks until its keel rests on the ground. One hull per livery layout is built in a faction's colours and photographed. Each transport is photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
+        + "bag its record names and each engine pooled; its four turrets are awake on its team and one shot dead goes quiet, one engine shot dead gives way to its wreck, a gas bag shot dead burns its canvas off the frame, and three bags down kill the hull, which sinks. Each transport is photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
         + "camera1 on its own script under the transport, the captain's hook out on the crane and retracted after, and the marker "
         + "reads the campaign's own 'Cargo Crane' / 'Dock' (#432). C3's raid launches from the gang's zeppelin and C2's flies far from it")]
     internal static void CareerCargoRaid(TestContext ctx)
@@ -1443,7 +1443,18 @@ internal static class CareerSuites
         ctx.RequireData(ctx.ChapterGamez(RaidWorld), $"{RaidWorld}'s world");
         FlySortie(ctx, RaidSeed, PhotographTransport, OnWorld(RaidWorld, JobType.CargoRaid, RaidSeed), RaidWorld);
         var generated = LowHullSorties[^1];
-        FlySortie(ctx, generated.Seed, OurHullFlies, Flying(generated), generated.Chapter);
+        FlySortie(ctx, generated.Seed, (c, s, career, captain) => OurHullFlies(c, s, career, captain, looks: false), Flying(generated), generated.Chapter);
+    }
+
+    [Suite("career-cargo-hull-looks",
+        "our cargo hull on a generated world's raid, for the user's eye: the flight career-cargo-raid checks, then the killed hull "
+        + "sinks until its keel rests on the ground along its length and stays shown, and one hull per livery layout is built in a "
+        + "faction's colours with its logo on four panels, each on a seed that flies another crane or the deck under the H tail, "
+        + "photographed from both sides and close on the flank")]
+    internal static void CareerCargoHullLooks(TestContext ctx)
+    {
+        var generated = LowHullSorties[^1];
+        FlySortie(ctx, generated.Seed, (c, s, career, captain) => OurHullFlies(c, s, career, captain, looks: true), Flying(generated), generated.Chapter);
     }
 
     [Suite("career-raid-engines",
@@ -5792,7 +5803,7 @@ internal static class CareerSuites
 
     // A generated world's raid flies the career's own hull, built under its record's name with every named zone and
     // engine found on it. It is photographed for the user.
-    private static void OurHullFlies(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    private static void OurHullFlies(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, bool looks)
     {
         var host = session.WorldRuntime?.FindNodes(CargoHull.Node).FirstOrDefault();
         ctx.Check(career.EnemyHull?.Node == CargoHull.Node && host != null,
@@ -5818,8 +5829,9 @@ internal static class CareerSuites
         if (turrets.Count > 0)
             session.WorldRuntime!.DamageAt(turrets[0].Site!, 1000f, captain.PlayerIndex);
         FlyLive(session, 0.3f);
-        ctx.Check(armed && !turrets[0].Alive && turrets.Skip(1).All(t => t.Alive),
-            $"{def.Node} carries {turrets.Count} turret(s), awake and alive ({armed}); one shot dead leaves {turrets.Count(t => t.Alive)} alive");
+        bool burnt = turrets.Count > 0 && turrets[0].Site!.FindChild("turret0_wreck", recursive: false, owned: false) is Node3D left && left.IsVisibleInTree();
+        ctx.Check(armed && !turrets[0].Alive && burnt && turrets.Skip(1).All(t => t.Alive),
+            $"{def.Node} carries {turrets.Count} turret(s), awake and alive ({armed}); one shot dead leaves its burnt cupola ({burnt}) and {turrets.Count(t => t.Alive)} alive");
 
         // An engine shot dead: its nacelle and propeller give way to its wreck, and the hull counts one engine fewer.
         const string Engine = "reng2";
@@ -5879,6 +5891,10 @@ internal static class CareerSuites
         ctx.Check(session.ZeppelinHulls.IsDead(def.Node) && host.GlobalPosition.Y < height - 20f,
             $"three bags down kill the hull ({session.ZeppelinHulls.IsDead(def.Node)}), and it sinks ({height:0} to {host.GlobalPosition.Y:0} m in 8 s)");
         Shot(Wide(), "hull-sinking");
+        if (!looks)
+        {
+            return;
+        }
 
         // It sinks until its keel meets the ground, and lies there.
         for (int i = 0; i < 90; i++)
@@ -5899,13 +5915,23 @@ internal static class CareerSuites
         Shot(Transform3D.Identity.Translated(lies + new Vector3(420f, 160f, -420f)).LookingAt(lies, Vector3.Up), "hull-wreck");
 
         // One hull per livery layout, in a faction's colours, photographed for the user.
+        int liveries = 0;
         foreach (string owner in new[] { "black-hat", "blake-aviation", "sacred-trust", "Pacifica" })
         {
             var stand = new Node3D { Position = host.GlobalPosition + new Vector3(0f, 2500f, 0f) };
             session.WorldRuntime.WorldRoot!.AddChild(stand);
-            var painted = CargoHull.Build(stand, session.WorldRuntime, Factions.Shipped.Of(owner), session.SessionTextures);
+            // Seeds that between them fly each crane and the deck.
+            ulong fitted = (ulong)Enumerable.Range(0, 4000).First(i => CargoHull.Fittings((ulong)i) == (new[] { "side", "trapeze", "stern", "side" }[liveries], liveries == 3));
+            var want = CargoHull.Fittings(fitted);
+            liveries++;
+            var painted = CargoHull.Build(stand, session.WorldRuntime, Factions.Shipped.Of(owner), session.SessionTextures, fitted);
+            bool Up(string part) => painted?.FindChild(part, recursive: false, owned: false) is Node3D n && n.Visible;
             int logos = painted?.GetChildren().OfType<Node3D>().Count(n => n.Name.ToString().StartsWith("logo", StringComparison.Ordinal) && n.Visible) ?? 0;
-            ctx.Check(logos == 4, $"a cargo hull builds in {owner}'s colours with its logo on {logos} panel(s)");
+            bool hooked = painted?.FindChild("hookpoint", recursive: true, owned: false)?.GetParent()?.GetParent()?.Name == "crane_" + want.Crane;
+            ctx.Check(logos == 4 && hooked && new[] { "side", "trapeze", "stern" }.All(c => Up("crane_" + c) == (c == want.Crane))
+                    && Up("deck") == want.Deck && Up("fins_h") == want.Deck && Up("fins") != want.Deck,
+                $"seed {fitted}'s cargo hull builds in {owner}'s colours with its logo on {logos} panel(s), its {want.Crane} crane alone carrying the hookpoint ({hooked}), {(want.Deck ? "decked under the H tail" : "under the cross tail")}");
+            Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(-420f, -60f, 260f)).LookingAt(stand.Position + new Vector3(0f, -20f, 80f), Vector3.Up), "port-" + owner.Replace(' ', '-'));
             Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(470f, 90f, 150f)).LookingAt(stand.Position + new Vector3(0f, 0f, 60f), Vector3.Up), "livery-" + owner.Replace(' ', '-'));
             Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(160f, 60f, 0f)).LookingAt(stand.Position + new Vector3(0f, 25f, 0f), Vector3.Up), "logo-" + owner.Replace(' ', '-'));
             stand.Visible = false;

@@ -423,6 +423,9 @@ public sealed class CareerDirector
             if (mission?.Client is { } guarded)
             {
                 client = Zeppelins.Load(missionZrdr(world, guarded.Mission)).FirstOrDefault(d => d.Node.Equals(guarded.Node, StringComparison.OrdinalIgnoreCase));
+                // A client with no hull of its world's own flies ours on the fallback's route, in its employer's colours.
+                if (client != null && guarded.Node.Equals(SiteCatalogue.ClientFallbackNode, StringComparison.OrdinalIgnoreCase))
+                    client = CargoHull.Record(client);
                 Log.Info("core", $"career: the client's {guarded.Node} from {guarded.Mission} at ({guarded.Position.X:0},{guarded.Position.Y:0},{guarded.Position.Z:0}){(client == null ? ", but its record cannot be read: no hull to defend" : "")}");
             }
 

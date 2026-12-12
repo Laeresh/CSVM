@@ -596,6 +596,9 @@ public sealed partial class GeneratedModels : Node
     // A baked picture of the models' folder that no material names, such as a livery mask.
     internal static Image? Picture(string stem) => ReadJpg($"{Folder}/{stem}.jpg.bin");
 
+    // A picture of the caller's own as a model texture stem's, for a material the folder holds no file for.
+    internal static void AddPicture(TextureArchive archive, string stem, Image image) => archive.AddGenerated(TextureOf(stem), TextureOf(stem), image);
+
     /// <summary>The file nodes of <paramref name="model"/> that move on a running train, in file order. A car has its trucks
     /// (<c>truck0</c>). The locomotive adds its drivers (<c>axle0</c>) and each side's rods and crosshead (<c>rods0</c>, <c>main0</c>,
     /// <c>head0</c>). Each stands in the built model as a node of its name at its parts' middle, drawn about it.</summary>

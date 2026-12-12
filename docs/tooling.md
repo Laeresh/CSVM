@@ -1123,7 +1123,7 @@ contract. Every node is drawn in the model's frame:
 - `leng1` to `leng4` and `reng1` to `reng4`, each with `<name>_prop`, `<name>_wreck` and the empty `<name>_hub`
   on the propeller's axis.
 - `turret0` to `turret3` and `gun0` to `gun3` with the empties `turret0_at`, `gun0_at` and `firepoint0`; 0 and 1
-  are on the envelope's back, 2 and 3 under the gallery.
+  are on the envelope's back, 2 and 3 under the gallery. `turret0_wreck` is the burnt cupola a dead one leaves.
 - The fittings `crane_side`, `crane_trapeze`, `crane_stern` and `deck`, with the empties `hookpoint_side`,
   `hookpoint_trapeze`, `hookpoint_stern` and `deckpoint`.
 - `logo_r`, `logo_l`, `logo_fin_r` and `logo_fin_l`, and `logo_finh_r` and `logo_finh_l` on the H tail, material `logo`, UV 0..1 across each square.

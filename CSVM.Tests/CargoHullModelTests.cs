@@ -30,6 +30,20 @@ public class CargoHullModelTests
         }
     }
 
+    /// <summary>A seed always gives the same fittings; over many seeds every crane flies and about one hull in four is decked.</summary>
+    [Fact]
+    public void ASeedPicksItsCraneAndDeck()
+    {
+        var drawn = Enumerable.Range(0, 400).Select(i => CSVM.Session.Career.CargoHull.Fittings((ulong)i)).ToList();
+        Assert.Equal(drawn, Enumerable.Range(0, 400).Select(i => CSVM.Session.Career.CargoHull.Fittings((ulong)i)));
+        foreach (string crane in new[] { "side", "trapeze", "stern" })
+        {
+            Assert.InRange(drawn.Count(d => d.Crane == crane), 100, 170);
+        }
+
+        Assert.InRange(drawn.Count(d => d.Deck), 70, 130);
+    }
+
     /// <summary>The file holds every node the generator's docstring names.</summary>
     [Fact]
     public void TheFileHoldsEveryNamedPart()
@@ -40,7 +54,7 @@ public class CargoHullModelTests
             .Concat(from side in new[] { "l", "r" } from n in Enumerable.Range(1, 4) from part in new[] { string.Empty, "_prop", "_wreck", "_hub" }
                     select $"{side}eng{n}{part}")
             .Concat(from side in new[] { "l", "r" } from n in Enumerable.Range(1, 4) select $"col_{side}eng{n}")
-            .Concat(Enumerable.Range(0, 4).SelectMany(i => new[] { $"turret{i}", $"gun{i}", $"turret{i}_at", $"gun{i}_at", $"firepoint{i}", $"col_turret{i}" }))
+            .Concat(Enumerable.Range(0, 4).SelectMany(i => new[] { $"turret{i}", $"turret{i}_wreck", $"gun{i}", $"turret{i}_at", $"gun{i}_at", $"firepoint{i}", $"col_turret{i}" }))
             .Concat(new[] { "crane_side", "crane_trapeze", "crane_stern", "deck", "hookpoint_side", "hookpoint_trapeze", "hookpoint_stern", "deckpoint" })
             .Concat(new[] { "col_crane_side", "col_crane_trapeze", "col_crane_stern", "col_deck" })
             .Concat(new[] { "logo_r", "logo_l", "logo_fin_r", "logo_fin_l", "logo_finh_r", "logo_finh_l" })

@@ -108,12 +108,12 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave E, fittings
 
-14. ☐ Seeded crane position, and the boarding follows its `hookpoint`
-15. ☐ The deck on one hull in four with the H tail, and the deck boarding issue
+14. ◐ Seeded crane position, and the boarding follows its `hookpoint`
+15. ◐ The deck on one hull in four with the H tail, and the deck boarding issue
 
 ### Wave F, client hull
 
-16. ☐ The hull as the client hull on the fallback worlds, with the retune
+16. ◐ The hull as the client hull on the fallback worlds, with the retune
 
 ## Dependency and parallelism notes
 
@@ -317,10 +317,8 @@ its first step.
 **Verified.** Suites `career-cargo-raid` (a fourth flight, which photographs the hull) and
 `career-raid-engines` (8 of 8 engines pooled, engine goal briefed).
 
-Left for later items: the hull draws its full mesh at every distance (`mid` and `far` are not built), it is
-lit flat and unpainted until D13, it shows the cross tail and the side crane until E14, boarding docks at the
-hull itself until E14 gives it a `hookpoint`, and nothing falls or burns until C9 (no generic fall exists in
-`ZeppelinRuntime`; an original hull's fall is its own authored definition).
+Past 4 km the hull draws its `mid` stand-in and past 9 km its `far` one (`CargoHull.Ranged`); the stand-ins show
+no damage and no livery edge finer than the atlas.
 
 ## C8 ◐ 8 engine pools and the engine kill
 
@@ -351,7 +349,9 @@ pivots until both ends lie on the slope, or its middle on a rise between them.
 routes its fireballs, and three bags down kill the hull, which loses height, comes to rest and stays shown. Pictures of the burnt section
 and the sinking hull are taken; the suite's still camera draws no effects, so the fire is unwatched.
 
-Open: the wreck does not roll, so on a slope across its beam one flank hangs. The canvas fades
+The wreck also heels onto a slope across its beam, probed either side of its keel.
+
+Open: The canvas fades
 evenly instead of burning from a front. `debris*` is not thrown.
 
 ## C10 ◐ Light turrets
@@ -365,8 +365,10 @@ The zeppelin runtime puts the hull's team on them and the raid wakes them, as it
 **Verified.** Suite `career-cargo-raid`: four turrets under the hull, awake, alive and on the enemy team; one
 shot dead reads dead and the other three live. A dorsal turret is photographed on its seat.
 
-Open: nobody has watched them track and fire, the ventral pair's upside-down aim is unwatched, a dead turret
-leaves no wreck (the cupola disappears), and whether each counts as a raid secondary is unchecked.
+A dead turret leaves its burnt cupola (`turret<i>_wreck`) on the seat.
+
+Open: nobody has watched them track and fire, and the ventral pair's upside-down aim is unwatched. The career has
+no rule that counts a hull's turret as a secondary, and none is added.
 
 ## C11 ☑ Cargo raids fly the hull, and C2 and C5 regain the engine goal
 
@@ -407,57 +409,45 @@ painted kit is kept per session. A contract that names no faction flies unpainte
 **Verified.** Suite `career-cargo-raid` builds one hull per layout (Black Hat, Blake Aviation, Sacred Trust,
 Pacifica) and photographs each; the montage was put to the user.
 
-Open: the tint runs on the CPU, about 3 s per hull in a debug build, at mission load (a `shortcut:` comment).
-The logo is on: the faction's decal, from the session's texture archive (`FindByDecalIndex`), on both flanks and
-both faces of the upper fin, drawn unshaded and so unfogged at a distance. The tiling canvas weave near the camera needs
-the hull shader this item first named. The nacelles' and fittings' atlas takes no colour.
+The logo is the faction's decal from the session's texture archive (`FindByDecalIndex`), drawn up to 256 pixels and
+added to the hull's own textures, so the hull's shader draws it fogged with the rest. It is on both flanks and both
+faces of the tail the hull wears. A woven canvas is drawn over the envelope and the tails within 140 m of the
+camera, as a multiplying overlay. The tint runs on the CPU as the textures load, a row to a thread.
+
+Open: the nacelles' and fittings' atlas takes no colour. The colour edges wander a metre by design
+(`bake_masks`' ragged edge).
 
 # Wave E, fittings
 
-## E14 ☐ Seeded crane position, and the boarding follows its `hookpoint`
+## E14 ◐ Seeded crane position, and the boarding follows its `hookpoint`
 
-**Goal.** The contract seed picks one of three crane positions, only that fitting shows, and the
-boarding approach and marker follow its hook.
+**Landed, the look is the user's to judge.** `CargoHull.Fittings(seed)` hashes the contract seed on its own, so
+no other roll moves, and picks one of the three cranes. `Build` shows that crane alone and hangs the `hookpoint`
+on it, from the model's `hookpoint_<crane>` mark, so the boarding's dock, marker and approach follow it.
 
-**Evidence (confidence: traced).** The dock is the `hookpoint` node, else `cargobay`
-(`Site.cs:53`, `:571-572`); the approach is in `Boarding.cs:9-65`.
+**Verified.** `CargoHullModelTests.ASeedPicksItsCraneAndDeck`: a seed gives the same fittings twice and every crane
+flies. Suite `career-cargo-raid` builds a hull per crane and checks that crane alone is shown and carries the
+`hookpoint`; C2's raid (seed 47, the stern crane) is boarded on the docking film.
 
-**Approach.** A dice stream of its own, so no other roll moves. Per-fitting approach offsets from
-A3.
+Open: the approach offset (`Boarding.HookToApproach`) and the docking film's camera are the side crane's. On the
+trapeze and the stern crane both are unwatched.
 
-**Model recommendation.** Medium.
+## E15 ◐ The deck on one hull in four, with the H tail
 
-**Verify.** A test that a seed gives the same fitting twice, and a boarding per fitting. `<TODO:
-the boarding suite>`.
+**Landed, the look is the user's to judge.** The same hash decks one hull in four. A decked hull shows `deck`,
+`mid_deck` and the H tail `fins_h` in place of `fins`, wears its fin logos on the H tail's end plates, and its
+deck and island are solid (`col_deck`, `col_deck_island`). Landing on the deck as a boarding is #616.
 
-## E15 ☐ The deck on one hull in four, and the deck boarding issue
-
-**Goal.** About one hull in four carries the deck with collision, and a `backlog` issue describes
-boarding by landing on it.
-
-**Evidence (confidence: lead-only).** Decisions 7 and 8.
-
-**Approach.** The same dice stream as E14. The deck boarding is #616.
-
-**Model recommendation.** Medium.
-
-**Verify.** A test on the odds over many seeds.
+**Verified.** The unit test above (about a quarter of 400 seeds decked) and the suite's decked hull, photographed.
 
 # Wave F, client hull
 
-## F16 ☐ The hull as the client hull on the fallback worlds, with the retune
+## F16 ◐ The hull as the client hull on the fallback worlds
 
-**Goal.** Escort and client defence on worlds without an authored cargo hull protect the new hull
-in the employer's colours, and remain winnable.
+**Landed.** An escort's or a client defence's client that would fly `multiplayer1zep` flies `CargoHull` on that
+record's route, in its employer's colours (`Contract.EmployerFaction`).
 
-**Evidence (confidence: traced for the hull rule, lead-only for the retune).** The client hull
-rule and its hulls are in `docs/career-mode.md:584`; `multiplayer1zep`'s broadside fires on the
-raiders today, and the cargo hull has light turrets only.
+**Verified.** The complete battery, whose escort and client defence suites fly it.
 
-**Approach.** Switch the fallback, then retune raider waves or the loss threshold. `<TODO: the
-tune fields>`.
-
-**Model recommendation.** High; balance the user judges.
-
-**Verify.** The escort and client defence suites, then the user at the controls. `<TODO: the suite
-names>`.
+Open: no retune. The hull has four light turrets where `multiplayer1zep` had a broadside, so whether these jobs
+stay winnable is the user's to judge at the controls.

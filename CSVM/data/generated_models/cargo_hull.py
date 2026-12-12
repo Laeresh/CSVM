@@ -11,6 +11,7 @@ origin at the envelope's middle. The hull is the size and outline class of C2's 
 - leng1..4 and reng1..4: the nacelles, port and starboard, bow first, each with <name>_prop (the propeller,
   which turns about Z through the empty <name>_hub) and <name>_wreck (the burnt nacelle that replaces both).
 - turret0..3 and gun0..3: each turret's traversing cupola and its elevating guns, barrels along -Z, with the
+  burnt cupola turret0_wreck a dead one leaves and the
   empties turret0_at (traverse pivot), gun0_at (trunnions) and firepoint0. 0 and 1 are dorsal, 2 and 3 ventral.
 - crane_side, crane_trapeze, crane_stern, deck: the four fittings, with the empties hookpoint_side,
   hookpoint_trapeze, hookpoint_stern and deckpoint. A hull shows one crane, and the deck or not.
@@ -541,6 +542,11 @@ def turret_cupola(i):
     return m
 
 
+def turret_wreck(i):
+    """The burnt cupola a dead turret leaves on its seat, its guns gone."""
+    return A.charred(turret_cupola(i), seeded("turretwreck%d" % i), 0.8)
+
+
 def turret_guns(i):
     m = Mesh()
     p, up = turret_seats()[i]
@@ -1052,6 +1058,7 @@ def build():
             marks[name + "_hub"] = tuple(engine_at(side, n) + V((0.0, 0.0, ENG_HALF + 0.6)))
     for i in range(4):
         fit["turret%d" % i], fit["gun%d" % i] = turret_cupola(i), turret_guns(i)
+        fit["turret%d_wreck" % i] = turret_wreck(i)
         marks.update(turret_rig(i))
     fit.update(crane_side=crane_side(), crane_trapeze=crane_trapeze(), crane_stern=crane_stern(), deck=deck(), mid_deck=mid_deck())
     for i, d in enumerate(debris()):

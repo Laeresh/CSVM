@@ -41,6 +41,9 @@ public sealed partial class ZeppelinRuntime : Node
     // How far ahead of and behind its node a sinking hull's keel is probed.
     private const float SinkReach = 300f;
 
+    // How far either side of its keel a grounded wreck's heel is probed.
+    private const float SinkBeam = 22f;
+
     // A grounded wreck's skid (m/s2), and how fast it turns (rad/s) and drops (m/s) onto the slope.
     private const float SettleBrake = 6f;
     private const float SettleTurn = 0.06f;
@@ -762,12 +765,17 @@ public sealed partial class ZeppelinRuntime : Node
                         // Its first end down, the wreck skids to a stop and settles until both ends lie on the slope.
                         // A rise between them holds its middle up instead.
                         float slope = MathF.Atan2(nose - stern, 2f * SinkReach);
+
+                        // It heels onto a slope across its beam too, probed either side of its keel.
+                        var beam = new Vector3(bow.Z, 0f, -bow.X) * SinkBeam;
+                        float heel = MathF.Atan2(ground(at + beam) - ground(at - beam), 2f * SinkBeam);
+                        zep.Roll = Mathf.MoveToward(zep.Roll, heel, SettleTurn * dt);
                         float lies = MathF.Max((nose + stern) * 0.5f, middle) + keel;
                         speed = Mathf.MoveToward(zep.Motion.Speed, 0f, SettleBrake * dt);
                         pitch = Mathf.MoveToward(zep.Motion.PitchRad, slope, SettleTurn * dt);
                         at = zep.Motion.Position + (bow * speed * dt);
                         at.Y = Mathf.MoveToward(zep.Motion.Position.Y, lies, SettleSpeed * dt);
-                        if (speed == 0f && Mathf.IsEqualApprox(pitch, slope) && Mathf.IsEqualApprox(at.Y, lies))
+                        if (speed == 0f && Mathf.IsEqualApprox(pitch, slope) && Mathf.IsEqualApprox(at.Y, lies) && Mathf.IsEqualApprox(zep.Roll, heel))
                         {
                             zep.Rested = true;
                             Log.Info("flight", $"zep: '{zep.Def.Node}' lies at ({at.X:0},{at.Y:0},{at.Z:0}), pitch {Mathf.RadToDeg(pitch):0.0}, after {zep.SinkTime:0.0} s");
@@ -782,6 +790,12 @@ public sealed partial class ZeppelinRuntime : Node
 
                 zep.Motion.Follow(at, zep.Motion.YawRad, pitch, speed);
                 Place(zep.Host, at, zep.Motion.YawRad, pitch);
+                if (zep.Roll != 0f)
+                {
+                    // Only a wreck rolls: a flying zeppelin never banks.
+                    zep.Host.GlobalTransform = new Transform3D(zep.Host.GlobalBasis * new Basis(Vector3.Back, zep.Roll), at);
+                    RenderPoses.Record(zep.Host);
+                }
             }
 
             StepPartVelocities(zep, dt);
@@ -1305,6 +1319,9 @@ public sealed partial class ZeppelinRuntime : Node
 
         // The sinking hull's keel has met the ground at one point, and then it lies along the ground.
         public bool Grounded { get; set; }
+
+        // A grounded wreck's heel onto the slope across its beam, radians about its length.
+        public float Roll { get; set; }
 
         public bool Rested { get; set; }
 

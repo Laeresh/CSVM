@@ -22,8 +22,15 @@ internal static class CargoHull
     // cargo_hull.py's hold: its floor is the hull's lowest part, this far under the node.
     private const float Keel = 84f;
 
+    // Past these ranges the hull draws its mid and its far stand-in.
+    private const float MidRange = 4000f;
+    private const float FarRange = 9000f;
+
     private const float TurretHp = 40f;
     private const int Turrets = 4;
+
+    // cargo_hull.py's logo material, whose texture is the owner's decal.
+    private const string LogoStem = "logo";
 
     // How long a dead gas bag's canvas takes to burn off its frame.
     private const float BurnSeconds = 5f;
@@ -39,13 +46,25 @@ internal static class CargoHull
     // A skin-only faction's hangar paint pattern, by its livery (hangar_patterns.json's names).
     private static readonly Dictionary<string, string> Patterns = new()
     {
-        ["Black Hat"] = "blackhat", ["Black Swan"] = "blckswan", ["Medusa"] = "medusas", ["Broadway Bomber"] = "broadway",
-        ["Blake Aviation"] = "blake", ["Hughes Aviation"] = "hughes", ["Sacred Trust"] = "sactrust", ["Studio Security"] = "studio",
-        ["Hollywood Knight"] = "hollywd", ["British"] = "british", ["Russian"] = "cccp", ["German"] = "german",
+        ["Black Hat"] = "blackhat",
+        ["Black Swan"] = "blckswan",
+        ["Medusa"] = "medusas",
+        ["Broadway Bomber"] = "broadway",
+        ["Blake Aviation"] = "blake",
+        ["Hughes Aviation"] = "hughes",
+        ["Sacred Trust"] = "sactrust",
+        ["Studio Security"] = "studio",
+        ["Hollywood Knight"] = "hollywd",
+        ["British"] = "british",
+        ["Russian"] = "cccp",
+        ["German"] = "german",
     };
+
+    private static readonly string[] Cranes = { "side", "trapeze", "stern" };
 
     private static SupplyDump.Kit? _kit;
     private static string? _owner;
+    private static ShaderMaterial? _weave;
     private static ShaderMaterial? _disc;
 
     /// <summary><paramref name="borrowed"/>'s route, pose, motion and team on our hull: five gas bags of which three
@@ -80,11 +99,13 @@ internal static class CargoHull
 
     /// <summary>Builds the hull under <paramref name="parent"/> and indexes its names, so the zeppelin runtime finds it.
     /// It shows the cross tail and the side crane, in <paramref name="owner"/>'s colours. Null where the model's file is missing.</summary>
-    public static Node3D? Build(Node3D parent, AnimRuntime world, Faction? owner, TextureArchive? decals = null)
+    public static Node3D? Build(Node3D parent, AnimRuntime world, Faction? owner, TextureArchive? decals = null, ulong seed = 0)
     {
-        // One painted kit is kept: a session flies one raid, and each kit holds a 4K atlas.
+        // One painted kit is kept: a session flies one hull, and each kit holds a 4K atlas.
+        var livery = owner == null ? null : Livery(owner, HangarPaintTables.Default);
+        var logo = livery != null && decals?.FindByDecalIndex(livery.Value.Logo) is { } decal ? decals.FindImage(decal) : null;
         if (_kit == null || _owner != owner?.Id)
-            (_kit, _owner) = (Own(owner), owner?.Id);
+            (_kit, _owner) = (Own(owner, logo), owner?.Id);
         if (_kit?.Template(Node) is not { } template
             || _kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(_kit.Gamez, n), applyActive: true) is not { } hull)
         {
@@ -95,33 +116,45 @@ internal static class CargoHull
         hull.Name = Node;
         GeneratedModels.HideHullsOf(hull);
 
-        // The owner's logo, a decal of the hangar's set, on both flanks and both faces of the upper fin.
-        var logo = owner != null && Livery(owner, HangarPaintTables.Default) is { } livery && decals?.FindByDecalIndex(livery.Logo) is { } decal
-            && decals.FindImage(decal) is { } picture ? Decal(picture) : null;
-        foreach (var panel in hull.GetChildren().OfType<Node3D>().Where(n => n.Name.ToString().StartsWith("logo", StringComparison.Ordinal)))
+        Node3D? Part(string name) => hull.FindChild(name, recursive: false, owned: false) as Node3D;
+        void Show(string name, bool on)
         {
-            panel.Visible = logo != null;
-            foreach (var mesh in panel.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>())
-                mesh.MaterialOverride = logo;
+            if (Part(name) is { } part)
+                AnimRuntime.SetSubtreeActive(part, on);
         }
+
+        // The seed's fittings: one crane, and the deck with the H tail that leaves its approach clear.
+        var (fitting, decked) = Fittings(seed);
+        Show("fins", !decked);
+        foreach (string part in new[] { "fins_h", "deck", "mid_deck" })
+            Show(part, decked);
+
+        // The owner's logo on both flanks and both faces of the tail the hull wears.
+        foreach (string panel in new[] { "logo_r", "logo_l", "logo_fin_r", "logo_fin_l", "logo_finh_r", "logo_finh_l" })
+            Show(panel, logo != null && (!panel.Contains("fin", StringComparison.Ordinal) || panel.Contains("finh", StringComparison.Ordinal) == decked));
         var sites = Enumerable.Range(0, Turrets).Select(i => Rig(hull, i)).OfType<Node3D>().ToList();
 
         // The boarding's dock is a node named hookpoint, two levels under its crane (Site.DockingRun).
-        if (hull.FindChild("crane_side", recursive: false, owned: false) is Node3D crane && hull.FindChild("hookpoint_side", recursive: false, owned: false) is Node3D point)
+        foreach (string other in Cranes)
+            Show("crane_" + other, other == fitting);
+        if (Part("crane_" + fitting) is { } crane && Part("hookpoint_" + fitting) is { } point)
         {
-            var hook = new Node3D { Name = "hook_side" };
+            var hook = new Node3D { Name = "hook_" + fitting };
             crane.AddChild(hook);
             hull.RemoveChild(point);
             hook.AddChild(point);
             point.Name = "hookpoint";
             point.SetMeta(AnimRuntime.NameMeta, "hookpoint");
         }
+        Ranged(hull);
+        Woven(hull);
         parent.AddChild(hull);
         world.IndexNames(hull);
         foreach (var site in sites)
         {
+            string part = site.GetMeta("part").AsString();
             world.Destructibles.Register(
-                GeneratedModels.PartDefinition(site.GetMeta("part").AsString(), TurretHp, new[] { Vector3.Zero }, new[] { "healthy" }, Array.Empty<string>()), site, TurretHp);
+                GeneratedModels.PartDefinition(part, TurretHp, new[] { Vector3.Zero }, new[] { "healthy" }, new[] { part + "_wreck" }), site, TurretHp);
         }
         foreach (string engine in Engines)
         {
@@ -145,8 +178,17 @@ internal static class CargoHull
                 GeneratedModels.PartDefinition($"envelope{i}", BagHp, fires, new[] { "body" }, new[] { $"frame{i}" }, BurnSeconds), section, BagHp);
         }
 
-        Log.Info("core", $"career: cargo hull built of {hull.GetChildCount()} named part(s)");
+        Log.Info("core", $"career: cargo hull built of {hull.GetChildCount()} named part(s), crane {fitting}, {(decked ? "decked with the H tail" : "cross tail")}, seed {seed}");
         return hull;
+    }
+
+    /// <summary>The fittings <paramref name="seed"/> gives a hull: one of the three cranes, and the landing deck on one
+    /// hull in four. The hash is its own, so no other roll moves.</summary>
+    internal static (string Crane, bool Deck) Fittings(ulong seed)
+    {
+        ulong dice = (seed + 0x9E3779B97F4A7C15UL) * 0xBF58476D1CE4E5B9UL;
+        dice ^= dice >> 31;
+        return (Cranes[(int)(dice % (ulong)Cranes.Length)], (dice >> 8) % 4 == 0);
     }
 
     // Turret i as a gun site the chapter's AA gunner binds (GeneratedModels.GunSite's shape): aagun > healthy >
@@ -184,7 +226,58 @@ internal static class CargoHull
         Under(gun, "firepoint", muzzle.Position - pitch.Position);
         Draw(cupola, turret, yaw.Position);
         Draw(guns, gun, pitch.Position);
+
+        // The burnt cupola a dead turret leaves, under the site so its pool's death shows it.
+        if (Part($"turret{i}_wreck") is { } wreck)
+        {
+            hull.RemoveChild(wreck);
+            site.AddChild(wreck);
+            wreck.Transform = site.Transform.AffineInverse();
+        }
+
         return site;
+    }
+
+    // Far off the hull draws its stand-ins: mid past MidRange, far past FarRange. They show no damage.
+    private static void Ranged(Node3D hull)
+    {
+        foreach (var mesh in hull.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>())
+        {
+            string top = hull.GetPathTo(mesh).GetName(0);
+            (mesh.VisibilityRangeBegin, mesh.VisibilityRangeEnd) = top == "far" ? (FarRange, 0f) : top is "mid" or "mid_deck" ? (MidRange, FarRange) : (0f, MidRange);
+        }
+    }
+
+    // A woven canvas drawn over the envelope and the tails near the camera, where the atlas alone is about 6 texels a metre.
+    private static void Woven(Node3D hull)
+    {
+        _weave ??= new ShaderMaterial
+        {
+            Shader = new Shader
+            {
+                Code = """
+                    shader_type spatial;
+                    render_mode blend_mul, unshaded, depth_draw_never, shadows_disabled;
+                    varying vec3 at;
+                    void vertex() {
+                        at = VERTEX;
+                    }
+                    void fragment() {
+                        float threads = sin(at.z * 26.0) * sin((at.x + at.y) * 26.0);
+                        float near = smoothstep(140.0, 15.0, -VERTEX.z);
+                        ALBEDO = vec3(1.0 - 0.14 * near * (0.5 + 0.5 * threads));
+                    }
+                    """,
+            },
+        };
+        foreach (string part in new[] { "envelope0", "envelope1", "envelope2", "envelope3", "envelope4", "fins", "fins_h" })
+        {
+            var canvas = hull.FindChild(part, recursive: false, owned: false);
+            if (canvas?.FindChild("body", recursive: false, owned: false) is { } body)
+                canvas = body;
+            foreach (var mesh in canvas?.FindChildren("*", nameof(MeshInstance3D), false, false).OfType<MeshInstance3D>().Append(canvas as MeshInstance3D).OfType<MeshInstance3D>() ?? Enumerable.Empty<MeshInstance3D>())
+                mesh.MaterialOverlay = _weave;
+        }
     }
 
     // A running engine shows a blur disc on its hub in place of its blades, as a plane's propeller does. The disc
@@ -220,37 +313,19 @@ internal static class CargoHull
         });
     }
 
-    private static StandardMaterial3D Decal(Image picture)
-    {
-        picture.GenerateMipmaps();
-        return new StandardMaterial3D
-        {
-            AlbedoTexture = ImageTexture.CreateFromImage(picture),
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
-            AlphaScissorThreshold = 0.5f,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-
-            // The panels' v runs up and a picture's rows run down.
-            Uv1Scale = new Vector3(1f, -1f, 1f),
-            Uv1Offset = new Vector3(0f, 1f, 0f),
-        };
-    }
-
     // What the hull draws: false builds a part switched off for a later swap, null leaves it out.
     private static bool? Shown(string part) => part switch
     {
-        "mid" or "far" or "mid_deck" => null,
-        "fins_h" or "deck" or "crane_trapeze" or "crane_stern" => false,
-        "logo_finh_r" or "logo_finh_l" => null,
+        "fins_h" or "deck" or "mid_deck" or "crane_trapeze" or "crane_stern" => false,
         _ when part.StartsWith("debris", StringComparison.Ordinal) => null,
         _ when part.StartsWith("frame", StringComparison.Ordinal) || part.EndsWith("_wreck", StringComparison.Ordinal) => false,
         _ => true,
     };
 
     // cargo_hull.py's collisions(): hull i is envelope section i, so a hit on the canvas reaches that gas bag's pool.
+    // The deck's island has a hull of its own beside the deck's.
     private static string? HullOf(string part) =>
-        part.StartsWith("envelope", StringComparison.Ordinal) ? "collision" + part["envelope".Length..] : null;
+        part.StartsWith("envelope", StringComparison.Ordinal) ? "collision" + part["envelope".Length..] : part == "deck" ? "col_deck_island" : null;
 
     // An engine's propeller, wreck and hub mark hang under its nacelle, whose pool's death swaps them.
     // A section's frame hangs under its envelope the same way.
@@ -259,8 +334,7 @@ internal static class CargoHull
         : node.StartsWith("frame", StringComparison.Ordinal) ? "envelope" + node["frame".Length..] : null;
 
     // The hull's atlas under owner's colours. Each channel of its kind's layout mask takes one colour.
-    // shortcut: tinted on the CPU as the texture loads, about 16 million texels.
-    // Upgrade to a hull shader with D13's canvas weave.
+    // It is tinted on the CPU as the texture loads, a row to a thread.
     private static Image Painted(Image atlas, Faction owner)
     {
         string layout = owner.Kind switch
@@ -282,30 +356,42 @@ internal static class CargoHull
             mask.Resize(atlas.GetWidth(), atlas.GetHeight());
         byte[] pixels = atlas.GetData(), weights = mask.GetData();
         var colours = livery.Colours.Select(c => new[] { c.R, c.G, c.B }).ToArray();
-        for (int i = 0; i < pixels.Length; i += 3)
+        int row = atlas.GetWidth() * 3;
+        System.Threading.Tasks.Parallel.For(0, atlas.GetHeight(), y =>
         {
-            for (int c = 0; c < 3; c++)
+            for (int i = y * row; i < (y + 1) * row; i += 3)
             {
-                // Each mask channel pulls the texel from white toward its colour; the canvas photo multiplies through.
-                int value = pixels[i + c];
-                for (int k = 0; k < 3; k++)
-                    value = value * (255 + ((colours[k][c] - 255) * weights[i + k] / 255)) / 255;
-                pixels[i + c] = (byte)value;
+                for (int c = 0; c < 3; c++)
+                {
+                    // Each mask channel pulls the texel from white toward its colour; the canvas photo multiplies through.
+                    int value = pixels[i + c];
+                    for (int k = 0; k < 3; k++)
+                        value = value * (255 + ((colours[k][c] - 255) * weights[i + k] / 255)) / 255;
+                    pixels[i + c] = (byte)value;
+                }
             }
-        }
+        });
 
         Log.Info("core", $"career: cargo hull painted as {owner.Id}, layout {layout}, colours {string.Join(" ", livery.Colours.Select(c => $"{c.R},{c.G},{c.B}"))}, logo {livery.Logo}");
         return Image.CreateFromData(atlas.GetWidth(), atlas.GetHeight(), false, Image.Format.Rgb8, pixels);
     }
 
-    private static SupplyDump.Kit? Own(Faction? owner)
+    private static SupplyDump.Kit? Own(Faction? owner, Image? logo)
     {
         var gamez = new GameZ();
         var builder = new GeneratedModels.Builder(gamez);
         if (builder.AddNamed(Node, Node, Shown, HullOf, ParentOf) is not { } root)
             return null;
         var textures = new TextureArchive(TextureSet.Empty);
-        int loaded = GeneratedModels.AddTextures(textures, builder.Stems, (stem, image) => stem == Node && owner != null ? Painted(image, owner) : image);
+        int loaded = GeneratedModels.AddTextures(textures, builder.Stems.Where(s => s != LogoStem), (stem, image) => stem == Node && owner != null ? Painted(image, owner) : image);
+        if (logo != null)
+        {
+            // The panels' v runs up and a picture's rows run down. A decal is 64 pixels, so it is drawn up smoothly.
+            logo.FlipY();
+            logo.Resize(256, 256, Image.Interpolation.Cubic);
+            GeneratedModels.AddPicture(textures, LogoStem, logo);
+        }
+
         Log.Info("core", $"career: cargo hull model read, {loaded} of {builder.Stems.Count} textures");
         var node = gamez.Nodes[root];
         return new SupplyDump.Kit(gamez, new SceneBuilder(gamez, textures, fullbright: true, generateCollision: true, cullBackfaces: true), _ => node);
