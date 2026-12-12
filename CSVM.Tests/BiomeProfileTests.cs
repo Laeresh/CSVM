@@ -80,6 +80,22 @@ public class BiomeProfileTests
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"islands_max\": 5", "\"islands_max\": 2")));
     }
 
+    /// <summary>A kit no table of its group holds is refused with the profile, the group and the name, another group's kit
+    /// too. So is a share of none, and a group that lays its feature from no kit.</summary>
+    [Theory]
+    [InlineData("\"tent_camp\": 1", "\"tent_cmap\": 1", "settlements.base_kits", "'tent_cmap'")]
+    [InlineData("\"farm_kits\": { ", "\"farm_kits\": { \"farmstead\": 1, ", "settlements.farm_kits", "'farmstead'")]
+    [InlineData("\"hideout_kits\": {}", "\"hideout_kits\": { \"lumber_camp\": 1 }", "camps.hideout_kits", "'lumber_camp'")]
+    [InlineData("\"grain_town\": 1", "\"grain_town\": 0", "settlements.town_kits", "share")]
+    [InlineData("{ \"fly_through_barn\": 1 }", "{}", "settlements.barn_kits", "names one")]
+    public void AnUnknownKitIsRefused(string was, string now, string group, string says)
+    {
+        string json = File.ReadAllText(Path.Combine(BiomeProfile.Folder, "plains_profile.json"));
+        Assert.Contains(was, json);
+        string refused = Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace(was, now))).Message;
+        Assert.All(new[] { "plains", group, says }, part => Assert.Contains(part, refused));
+    }
+
     /// <summary>A ground naming a cover adds a cards-only pick on the texture its quads carry, with its height and keep.
     /// It comes ahead of the chapter's own picks. The desert names none, and a cover that is not a cover kind is refused.</summary>
     [Fact]
@@ -88,10 +104,10 @@ public class BiomeProfileTests
         var plains = BiomeProfile.Named("plains")!;
         var picks = GeneratedWorld.CoverPicks(plains);
         Assert.Equal(new CoverPick("terpat04.tif", GroundCover.Cover.Grass, CardsOnly: true, Height: 0.7f, Keep: 0.6f), picks.Single(p => p.Texture == "terpat04.tif"));
-        Assert.Equal(new CoverPick("plains_wheat_ripe.tif", GroundCover.Cover.Wheat, CardsOnly: true, Height: 0.8f), picks.Single(p => p.Texture == "plains_wheat_ripe.tif"));
-        Assert.DoesNotContain(picks, p => p.Texture.StartsWith("plains_fallow", StringComparison.Ordinal) || p.Texture.StartsWith("plains_scoured", StringComparison.Ordinal));
-        var chapter = new VegetationEntry { Cover = new[] { new CoverPick("plains_wheat_ripe.tif", GroundCover.Cover.Grass) } };
-        Assert.Equal(GroundCover.Cover.Wheat, GeneratedWorld.Vegetation(plains, chapter).CoverFor("plains_wheat_ripe.tif")!.Grows);
+        Assert.Equal(new CoverPick("field_wheat_ripe.tif", GroundCover.Cover.Wheat, CardsOnly: true, Height: 0.8f), picks.Single(p => p.Texture == "field_wheat_ripe.tif"));
+        Assert.DoesNotContain(picks, p => p.Texture.StartsWith("field_fallow", StringComparison.Ordinal) || p.Texture.StartsWith("plains_scoured", StringComparison.Ordinal));
+        var chapter = new VegetationEntry { Cover = new[] { new CoverPick("field_wheat_ripe.tif", GroundCover.Cover.Grass) } };
+        Assert.Equal(GroundCover.Cover.Wheat, GeneratedWorld.Vegetation(plains, chapter).CoverFor("field_wheat_ripe.tif")!.Grows);
         Assert.Empty(GeneratedWorld.CoverPicks(BiomeProfile.Named("desert")!));
         // The corn's rows, tassels and stretched art pass through; the hay keeps the defaults.
         var farm = GeneratedWorld.CoverPicks(BiomeProfile.Named("appalachia")!);
@@ -99,7 +115,7 @@ public class BiomeProfileTests
         Assert.True(corn.RowM > 0f && corn.TopTint != null && corn.TopFrom < 1f && corn.ArtSpanM > 0f);
         var hay = farm.Single(p => p.Texture == "field_hay.tif");
         Assert.True(hay.RowM == 0f && hay.TopTint == null && hay.TopFrom == 1f && hay.ArtSpanM == 0f);
-        string json = File.ReadAllText(DesertPath).Replace("\"texture\": \"desert_paved\"", "\"texture\": \"desert_paved\", \"cover\": \"hay\"");
+        string json = File.ReadAllText(DesertPath).Replace("\"texture\": \"airfield_paved\"", "\"texture\": \"airfield_paved\", \"cover\": \"hay\"");
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json));
         Assert.Equal(GroundCover.Cover.Crop, GeneratedWorld.CoverPicks(BiomeProfile.Parse(json.Replace("\"cover\": \"hay\"", "\"cover\": \"crop\""))).Single().Grows);
     }

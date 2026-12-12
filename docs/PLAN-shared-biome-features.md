@@ -43,14 +43,14 @@ user. Visible uses of the shared features are issues of their own.
 ## What the code holds
 
 No code path asks for a biome by name; every profile carries every feature group, at 0 where unused.
-Four ties remain:
+Four ties stood before the waves; B2 removed the first and B3 the second, so two are left:
 
 | Tie | Where |
 |---|---|
 | Two model sets split by an `Appalachia` flag, an `ap_` texture prefix and a folder each; the effects' sprites in `appalachia_models/effects` | `GeneratedModels.cs:45`, `:253`, `:256`, `:306`; `GeneratedEffects.cs:195` |
 | Model names, layouts and footprints in the placers | `GeneratedModels.Complexes`; `GeneratedSettlements.cs:30`; `GeneratedCoalTowns.cs:45`; `GeneratedFarms.cs:40`; `GeneratedCamps.cs:69` |
 | Farms and camps run only where `ValleyLines` is filled, which only the parallel ridges do | `GeneratedWorld.cs:2906`, `:2935`, `:2942` |
-| Placers check the other placers they know by name | `GeneratedFarms.cs:807`; `GeneratedCamps.cs:166`, `:249`, `:315`, `:444` |
+| Placers check the other placers they know by name | `GeneratedFarms.cs:793`; `GeneratedCamps.cs:139`, `:228`, `:294`, `:423` |
 
 Two pictures or species are named in code: the forest's litter (`GeneratedForest.cs:365`) and the tree
 belts' `PLAINS` species (`GeneratedTrees.cs:31`).
@@ -88,8 +88,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, Catalogue and kits
 
-2. ☐ B2 One model and effect catalogue with no biome in its names
-3. ☐ B3 Kits: models with their layout, named by the profile
+2. ☑ B2 One model and effect catalogue with no biome in its names
+3. ☑ B3 Kits: models with their layout, named by the profile
 
 ### Wave C, Shared placement
 
@@ -152,9 +152,21 @@ Each world has one line a part. The parts are the mesh, the placed models as the
 
 # Wave B, Catalogue and kits
 
-## B2 ☐ One model and effect catalogue with no biome in its names
+## B2 ☑ One model and effect catalogue with no biome in its names
 
 **Goal.** Every generated model, effect and shared ground picture is found in one place, whichever biome uses it.
+
+**Landed.** `CSVM/data/generated_models/` holds every generated model: `models/` the files and their pictures, `effects/` the effects' sprites, and one generator script per group, named for what it builds (`farm_town.py`, `coal_town.py`, `farms.py`, `setpieces.py`, `sortie.py`, `effects.py`). `GeneratedModels` has one `Folder`. The `Appalachia` flag is gone: a stem with a `.jpg.bin` is a baked atlas and takes its `_n` normal map, any other is a tiling PNG, and a gun gets a gunner's site where its `Rig` names one (`Site`). The career's `flak_battery` names none, since `FlakBattery` binds it by its root.
+
+Renamed: the baked pictures lost `ap_` (the flak pit's are `flak_pit*`, after its model, as a rebake writes them), the effects are `genfx_*`, and the ground pictures more than one biome draws are `field_wheat_ripe`, `field_wheat_young`, `field_fallow`, `field_stubble`, `farm_yard`, `dirt_track_edge`, `dirt_track_junction` and `airfield_paved`, each with its whole family. Model names, tile names and the pictures one biome draws stay, so no saved career or scenario names anything that moved. The material names were rewritten inside the `.glb.bin` files; their geometry chunks and every picture keep their bytes. `renames.txt` beside the hash script holds every rename.
+
+`ground_textures.py` again writes the shared recipes' pictures: it stopped on the `detail` number that every profile's `grounds` holds. `GeneratedCatalogueTests` checks that every model's pictures, the derelict wrecks' paints included, are there.
+
+**⚠ For B3 and later.** A new picture may not take the stem of a chapter texture named `pm_<stem>` (`cock`, `damage`, `gun`, `winglet`), and no stem may have both a `.jpg.bin` and a `.png.bin`.
+
+**Verified.** The world hashes match over every biome on seeds 1 to 40 through the rename map, and the orchestrator's own run matches on seeds 1 to 6 (5942 lines). The shots of every model, standing and destroyed, the derelict wrecks and every effect class are pixel-identical before and after. Shots of a forested world need time to settle: taken at 30 frames they differ between two runs of one build, and settled they match.
+
+**Original approach (kept for reference).**
 
 **Evidence (confidence: traced).** See the first tie above. The Appalachia set's textures are JPEG with a normal map each; the Plains set's are PNG with none (`GeneratedModels.cs:418-426`). Both sets' tests and the Blender scripts name the folders.
 
@@ -166,9 +178,21 @@ Each world has one line a part. The parts are the mesh, the placed models as the
 
 **⚠ Traps.** Material names sit inside the `.glb.bin` files, so a texture rename must rewrite them; rebuilding in Blender may change bytes that should not move. `ap_` is also a prefix in the original game's data (`ap_ground_effect`, `ap_radiotwr`), so never rename by search and replace. `Landmark` specs carry the flag too. A derelict's wreck finds its `_derelict` paint by asking for the file in `GeneratedModels.Folder`, and a wrong folder or name falls back to the plain paint without an error. A1's hashes do not see that, so the shots must include the four derelicts' wrecks. A farm's yard edge picture is named in code as the profile's `yard_texture` plus `_edge` (`GeneratedWorld.cs:331`, `:1031`), and a ground's normal map and levels are its name plus `_normal`, `_1` and `_2` (`:222-224`), so a ground picture's whole family is renamed together.
 
-## B3 ☐ Kits: models with their layout, named by the profile
+## B3 ☑ Kits: models with their layout, named by the profile
 
 **Goal.** A profile says which farmsteads, towns, camps and bases a biome gets, and how often each.
+
+**Landed.** `GeneratedKits` holds every layout under a name with no biome in it, one table per kind of feature. `farmstead`, `lumber_camp`, `hideout` and `mine` keep their names, which `--debug-models` takes. New names: `timber_farm_row`, `timber_farm_ell` and `timber_farm_square` for the survey grid's three farmsteads, `tent_camp` for what a pirate base adds to one, `fly_through_barn`, `grain_town` and `coal_town`. The two towns stay rules in their placers, and their kits name the model that fills each role.
+
+Each feature group in a profile names its kits with a share: `settlements.farm_kits`, `base_kits`, `town_kits` and `barn_kits`, `coal_towns.kits`, `farms.kits`, `camps.camp_kits` and `hideout_kits`, `{}` where the biome lays none. `BiomeProfile.Parse` refuses an unknown name with the profile, the group and the name, a share not above 0, and a group that lays its feature from no kit. `GeneratedKits.Pick` draws nothing for one kit and one number for more, and equal shares pick what the survey grid's draw among its three plans picked. The biome lab shows a refused value's reason and keeps its edit.
+
+A model's footprint is stated once, on its `Specs` entry (`Footing`, read by `FootingOf`). Four models disagreed: a hideout keeps a reach of 1 m about `crate` and 3 m about `crate_stack`, `tent_wall` and `tent_bell`, more than their boxes' 0.6, 2.5, 2.5 and 2.6 m. That second value stands beside the box (`Camp`) and only camps read it.
+
+**⚠ For C4 and later.** A footprint is about the point its placer puts the model by: the file's origin in a coal town, the box's middle elsewhere. The models only camps and valley farms lay state a square about a hand-rounded reach, not their box. A kit that lays a model of the other placement must check both. `GeneratedSettlements.Lays` answers for the settlement kits' models alone.
+
+**Verified.** The world hashes match over every biome on seeds 1 to 40, and the orchestrator's own run matches on seeds 1 to 6. The ten new profile values are the only new lines. The hash does not see the layouts `--debug-models` stands; their parts and offsets were compared with the old table instead.
+
+**Original approach (kept for reference).**
 
 **Evidence (confidence: traced).** `GeneratedModels.Complexes` already holds four such layouts (mine, farmstead, lumber camp, hideout). The Plains' farmstead layouts, its base and its towns are tables in `GeneratedSettlements`, and the coal town's rows and buildings are in `GeneratedCoalTowns.LayTown`. Footprints are typed by hand in four tables.
 
@@ -220,7 +244,7 @@ Each world has one line a part. The parts are the mesh, the placed models as the
 
 **Goal.** Valley-style farms can be laid along any line a world already has.
 
-**Evidence (confidence: direction-sound).** `GeneratedFarms.Lay` walks `ValleyLines` and reads only each valley's floor points (`GeneratedFarms.cs:87-94`), so any line of points can stand in. Rivers, creeks and rails are in `GeneratedLines`, section lines in `SurveyX` and `SurveyZ`. How farms look along a rail or a section line has not been tried.
+**Evidence (confidence: direction-sound).** `GeneratedFarms.Lay` walks `ValleyLines` and reads only each valley's floor points (`GeneratedFarms.cs:72-79`), so any line of points can stand in. Rivers, creeks and rails are in `GeneratedLines`, section lines in `SurveyX` and `SurveyZ`. How farms look along a rail or a section line has not been tried.
 
 **Approach.** One list of lines by kind. The profile's farm group names the kinds it follows, and Appalachia names valley floors alone.
 
@@ -234,7 +258,7 @@ Each world has one line a part. The parts are the mesh, the placed models as the
 
 **Goal.** Camps and hideouts find their own site in a biome with no valleys or forest.
 
-**Evidence (confidence: direction-sound).** `FieldPads`, `PadLevel` and `Level` (`GeneratedWorld.cs:4392-4480`) search in a seeded order for even, dry ground and level it inside a round rim. A hideout needs a 480 m strip with 150 m overrun, open approaches and buildings beside it. A lumber camp stands at a forest cut-over (`GeneratedCamps.cs:106`).
+**Evidence (confidence: direction-sound).** `FieldPads`, `PadLevel` and `Level` (`GeneratedWorld.cs:4392-4480`) search in a seeded order for even, dry ground and level it inside a round rim. A hideout needs a 480 m strip with 150 m overrun, open approaches and buildings beside it. A lumber camp stands at a forest cut-over (`GeneratedCamps.cs:78`).
 
 **Approach.** Lift the search out of `FieldPads` so it takes a footprint. The profile says whether camps and hideouts use today's search or the shared one. Appalachia keeps today's. Sites go into C4's record.
 

@@ -132,7 +132,7 @@ public class GeneratedFarmsTests
         float area = 0f;
         foreach (var farm in g.Farms.Where(f => f.Yard != null))
         {
-            Assert.Equal(GeneratedModels.Complexes["farmstead"].Length, farm.Models.Count);
+            Assert.Equal(GeneratedKits.Groups["farmstead"].Length, farm.Models.Count);
             foreach (var m in farm.Models)
             {
                 var at = new Vector2(m.Position.X, m.Position.Z);

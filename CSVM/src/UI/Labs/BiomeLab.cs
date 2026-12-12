@@ -136,10 +136,20 @@ public sealed partial class BiomeLab : Node
         Log.Info("ui", $"biome lab {(_open ? "open" : "closed")} {_live.Biome}");
     }
 
-    /// <summary>Sets one number by its key in the edit, which the world draws only after <see cref="Apply"/>.</summary>
+    /// <summary>Sets one number by its key in the edit, which the world draws only after <see cref="Apply"/>. A value the
+    /// profile refuses, such as a count of towns with no kit named, leaves the edit as it was and says why.</summary>
     public void Set(string key, double value)
     {
-        _edit = _edit.With(key, value);
+        try
+        {
+            _edit = _edit.With(key, value);
+            _note = "";
+        }
+        catch (JsonException e)
+        {
+            _note = e.Message;
+        }
+
         SyncRows();
     }
 

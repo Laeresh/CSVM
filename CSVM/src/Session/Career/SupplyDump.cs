@@ -64,8 +64,7 @@ internal static class SupplyDump
         var rng = new Random(seed);
         var parts = new List<(string Model, float X, float Z, float Heading)> { ("crate_stack", 0f, 0f, Square()) };
         float Square() => (rng.Next(4) * 90f) + ((float)rng.NextDouble() * 16f) - 8f;
-        Vector2 Half(string part) => GeneratedSettlements.HalfOf(model?.Invoke(part) ?? part);
-        float Radius(string part) => MathF.Max(Half(part).X, Half(part).Y);
+        float Radius(string part) => GeneratedModels.FootingOf(model?.Invoke(part) ?? part)!.Reach;
         void Add(string model, bool squared)
         {
             for (int t = 0; t < Tries; t++)

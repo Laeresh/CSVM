@@ -113,7 +113,7 @@ public class SetPieceKitTests
     {
         foreach (string model in new[] { "tunnel_lining", "tunnel_lining_small", "tunnel_lining_mouth", "tunnel_lining_mouth_small" })
         {
-            byte[] bytes = File.ReadAllBytes(Path.Combine(GeneratedModels.AppalachiaFolder, model + ".glb.bin"));
+            byte[] bytes = File.ReadAllBytes(Path.Combine(GeneratedModels.Folder, model + ".glb.bin"));
             using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(bytes, 20, BitConverter.ToInt32(bytes, 12)));
             var nodes = doc.RootElement.GetProperty("nodes").EnumerateArray()
                 .Where(n => n.TryGetProperty("name", out var name) && name.GetString()!.StartsWith("lamp", StringComparison.Ordinal))

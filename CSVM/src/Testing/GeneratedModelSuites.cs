@@ -119,9 +119,9 @@ internal static class GeneratedModelSuites
         ctx.Check(hulls.Count > 0 && hulls.All(m => !m.Visible), $"{name} draws none of its hull meshes ({hulls.Count})");
         var near = Meshes(anchor).Where(m => m.GetParent().Name == "pm_near" || m.GetParent().Name == "pm_wreck").ToList();
         var far = Meshes(anchor).Where(m => m.GetParent().Name == "pm_far" || m.GetParent().Name == "pm_wreck_far").ToList();
-        // A biome battery's turning traverse and gun each draw a near mesh of their own. The Plains battery's are
-        // named for the rig (FlakBatteryTests).
-        var rig = GeneratedModels.FolderOf(name) == GeneratedModels.AppalachiaFolder ? GeneratedModels.RigOf(name) : null;
+        // A gun site's turning traverse and gun each draw a near mesh of their own. A siteless gun's are named for
+        // the rig (FlakBatteryTests).
+        var rig = GeneratedModels.RigOf(name) is { Site: not null } sited ? sited : null;
         // Each moving part (a truck, a driver, a rod) draws a near mesh of its own under a node of its name. The footprint still
         // takes it, so a car stands on its wheels.
         var moving = GeneratedModels.MovingOf(name).ToList();
@@ -134,7 +134,7 @@ internal static class GeneratedModelSuites
         if (rig != null)
         {
             // The gunner's site under the healthy group, its three parts at the rig's points.
-            var site = healthy.FindChild(rig.Site, recursive: false, owned: false) as Node3D;
+            var site = healthy.FindChild(rig.Site!, recursive: false, owned: false) as Node3D;
             var turret = site?.FindChild("turret", recursive: false, owned: false) as Node3D;
             var barrel = turret?.FindChild("gun", recursive: false, owned: false) as Node3D;
             var muzzle = barrel?.FindChild("firepoint", recursive: false, owned: false) as Node3D;

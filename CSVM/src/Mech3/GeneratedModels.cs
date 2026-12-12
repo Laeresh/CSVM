@@ -8,13 +8,12 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// Our own models from <c>data/plains_models</c> and the coal-town <c>data/appalachia_models</c> as destructible
-/// gamez objects.
+/// Our own models from <c>data/generated_models</c> as destructible gamez objects, whichever biome places them.
 /// <see cref="Builder"/> appends each placed model's nodes at world build. A root holds a healthy group and an
 /// inactive destroyed group, each solid through its hulls. After the bootstrap, <see cref="Wire"/> registers a
 /// definition built in code on each root. This node throws the wreck's debris and passes blast damage to
 /// neighbours on the fixed step.
-/// Node contract: docs/tooling.md "Plains models"; definition: docs/formats/destructibles.md.
+/// Node contract: docs/tooling.md "Farm-town models"; definition: docs/formats/destructibles.md.
 /// Module entry: docs/architecture/Mech3.md on src/Mech3/GeneratedModels.cs.
 /// </summary>
 public sealed partial class GeneratedModels : Node
@@ -40,9 +39,6 @@ public sealed partial class GeneratedModels : Node
 
     /// <summary>TUNE. Metres from the camera within which a standing smoke is kept up, where its puffs have faded out.</summary>
     internal const float StandingRange = 3200f;
-
-    // The texture stem prefix of the coal-town set, whose textures are JPEG with a normal map beside each.
-    private const string AppalachiaStem = "ap_";
 
     // The empty node a death's burst is called at. It is never hidden, as a chapter wreck's dbase is shown.
     private const string SiteName = "pm_site";
@@ -79,7 +75,7 @@ public sealed partial class GeneratedModels : Node
 
     private static readonly ModelEffects Prop = Building with { Death = new[] { "small_fireball", "large_black_smokeball" } };
 
-    // The coal-town models' deaths by class, in effects of our own (GeneratedEffects). The damage stages stay the
+    // The baked models' deaths by class, in effects of our own (GeneratedEffects). The damage stages stay the
     // original's. A house, a store or a barn burns as House, a mine's or a mill's building as Works.
     private static readonly ModelEffects House = Ours(Building, GeneratedEffects.DebrisDust,
         GeneratedEffects.HouseBlast, GeneratedEffects.HouseFire, GeneratedEffects.HouseSmoke);
@@ -103,12 +99,12 @@ public sealed partial class GeneratedModels : Node
     // Ammunition: a small blast, then rounds cooking off.
     private static readonly ModelEffects Ammo = Small with { Pops = 3 };
 
-    // The biome flak pit's gunner rig (sortie.py's BATTERY_RIG): the traverse pivot, the trunnions and the muzzle.
-    private static readonly Rig BatteryRig = new(new Vector3(0f, 0.9f, 0f), new Vector3(0f, 1.75f, 0f), new Vector3(0f, 1.75f, -4.05f));
+    // The flak pit's gunner rig (sortie.py's BATTERY_RIG): the traverse pivot, the trunnions and the muzzle.
+    private static readonly Rig BatteryRig = new(new Vector3(0f, 0.9f, 0f), new Vector3(0f, 1.75f, 0f), new Vector3(0f, 1.75f, -4.05f), "aagun");
 
     // The train's gun cars' rigs (sortie.py's FLAK_CAR_RIG and QUAD_CAR_RIG). The four-barrel car's site binds the original's
     // train gunner (ai.zrd MSG_TUR_TRAIN: NODES tcargun**, its slug gun held between 20 and 80 degrees of elevation).
-    private static readonly Rig FlakCarRig = new(new Vector3(0f, 2.65f, 0f), new Vector3(0f, 3.925f, 0f), new Vector3(0f, 3.925f, -6.075f));
+    private static readonly Rig FlakCarRig = new(new Vector3(0f, 2.65f, 0f), new Vector3(0f, 3.925f, 0f), new Vector3(0f, 3.925f, -6.075f), "aagun");
     private static readonly Rig QuadCarRig = new(new Vector3(1.2f, 3.15f, 0f), new Vector3(1.2f, 3.9f, 0f), new Vector3(1.2f, 3.9f, -2.5f), "tcargun");
 
     // Stacked timber and fences catch without a fireball and smoulder long.
@@ -118,86 +114,87 @@ public sealed partial class GeneratedModels : Node
     private static readonly ModelEffects Mast = Ours(Prop, GeneratedEffects.DebrisDust, GeneratedEffects.SmallFire) with { Topple = true };
 
     // A set piece's landmark: no hit points, so it is never registered and always stands (decision 12).
-    private static readonly Spec Landmark = new(0f, 0f, 0f, Building, true);
+    private static readonly Spec Landmark = new(0f, 0f, 0f, Building);
 
-    // Hit points, blast and effects per model, the one place each names its effects. Hit points follow the
-    // comparable chapter destructible's HEALTH (docs/formats/destructibles.md, "Generated models").
+    // Hit points, blast, effects and footprint per model, the one place each is stated. Hit points follow the comparable
+    // chapter destructible's HEALTH (docs/formats/destructibles.md, "Generated models"). A hideout keeps a rounded-up reach
+    // about its tents and crates, and no other placer of them does. Those four state it beside their box (camp).
     private static readonly Dictionary<string, Spec> Specs = new(StringComparer.Ordinal)
     {
-        ["crate"] = new(5f, 15f, 6f, Prop),
-        ["crate_stack"] = new(10f, 20f, 12f, Prop),
-        // The career's flak battery has a chapter AA gun's 30 hit points. Its rig repeats plains.py's FLAK_* pivots.
+        ["crate"] = new(5f, 15f, 6f, Prop, Foot: Centred(0.6f, 0.6f, camp: 1f)),
+        ["crate_stack"] = new(10f, 20f, 12f, Prop, Foot: Centred(2.5f, 1.15f, camp: 3f)),
+        // The career's flak battery has a chapter AA gun's 30 hit points. Its rig repeats farm_town.py's FLAK_* pivots.
         ["flak_battery"] = new(30f, 0f, 0f, Prop, Gun: new Rig(new Vector3(0f, 1.3f, 0f), new Vector3(0f, 2.2f, 0f), new Vector3(0f, 2.2f, -4f))),
-        ["tent_wall"] = new(15f, 0f, 0f, Prop),
-        ["tent_bell"] = new(15f, 0f, 0f, Prop),
-        ["windmill"] = new(12f, 0f, 0f, Building),
-        ["grain_bin"] = new(20f, 15f, 10f, Building),
-        ["house"] = new(60f, 0f, 0f, Building),
-        ["town_house_a"] = new(60f, 0f, 0f, Building),
-        ["town_house_b"] = new(60f, 0f, 0f, Building),
-        ["store_a"] = new(60f, 0f, 0f, Building),
-        ["store_b"] = new(60f, 0f, 0f, Building),
-        ["store_c"] = new(60f, 0f, 0f, Building),
-        ["barn"] = new(60f, 0f, 0f, Building),
-        ["big_barn"] = new(60f, 0f, 0f, Building),
-        ["elevator_timber"] = new(60f, 0f, 0f, Building),
-        ["elevator_concrete"] = new(120f, 0f, 0f, Building),
-        ["company_house"] = new(60f, 0f, 0f, House, true),
-        ["company_store"] = new(60f, 0f, 0f, House, true),
-        ["church"] = new(60f, 0f, 0f, House, true),
-        ["depot"] = new(60f, 0f, 0f, House, true),
-        ["water_tower"] = new(60f, 0f, 0f, Mast, true),
-        ["tipple"] = new(120f, 0f, 0f, Works, true),
-        ["headframe"] = new(100f, 0f, 0f, Works, true),
-        ["powerhouse"] = new(80f, 0f, 0f, Works, true, new Vector3(14.5f, 42f, 0f)),
-        ["hopper_loaded"] = new(40f, 0f, 0f, Small, true),
-        ["hopper_empty"] = new(40f, 0f, 0f, Small, true),
-        ["boxcar"] = new(40f, 0f, 0f, Small, true),
-        ["caboose"] = new(40f, 0f, 0f, Small, true),
-        ["locomotive"] = new(200f, 20f, 15f, Engine, true),
+        ["tent_wall"] = new(15f, 0f, 0f, Prop, Foot: Centred(2.2f, 2.5f, camp: 3f)),
+        ["tent_bell"] = new(15f, 0f, 0f, Prop, Foot: Centred(2.6f, 2.6f, camp: 3f)),
+        ["windmill"] = new(12f, 0f, 0f, Building, Foot: Centred(1.6f, 2.6f)),
+        ["grain_bin"] = new(20f, 15f, 10f, Building, Foot: Centred(2.9f, 2.9f)),
+        ["house"] = new(60f, 0f, 0f, Building, Foot: Centred(4.9f, 3.9f)),
+        ["town_house_a"] = new(60f, 0f, 0f, Building, Foot: Centred(4.3f, 5.3f)),
+        ["town_house_b"] = new(60f, 0f, 0f, Building, Foot: Centred(4.4f, 4.7f)),
+        ["store_a"] = new(60f, 0f, 0f, Building, Foot: Centred(3.7f, 7.15f)),
+        ["store_b"] = new(60f, 0f, 0f, Building, Foot: Centred(3.7f, 8.45f)),
+        ["store_c"] = new(60f, 0f, 0f, Building, Foot: Centred(4.2f, 8.95f)),
+        ["barn"] = new(60f, 0f, 0f, Building, Foot: Centred(6.0f, 12.4f)),
+        ["big_barn"] = new(60f, 0f, 0f, Building, Foot: Centred(20f, 24.65f)),
+        ["elevator_timber"] = new(60f, 0f, 0f, Building, Foot: Centred(8f, 6f)),
+        ["elevator_concrete"] = new(120f, 0f, 0f, Building, Foot: Centred(10.5f, 3.5f)),
+        ["company_house"] = new(60f, 0f, 0f, House, Foot: new(-4.05f, 4.05f, -4.34f, 5.34f)),
+        ["company_store"] = new(60f, 0f, 0f, House, Foot: new(-7.13f, 9.9f, -9.13f, 12.36f)),
+        ["church"] = new(60f, 0f, 0f, House, Foot: new(-4.6f, 4.6f, -7.9f, 11.24f)),
+        ["depot"] = new(60f, 0f, 0f, House, Foot: new(-10.6f, 16f, -4.9f, 6.7f)),
+        ["water_tower"] = new(60f, 0f, 0f, Mast, Foot: new(-3.9f, 6.11f, -3.9f, 3.9f)),
+        ["tipple"] = new(120f, 0f, 0f, Works, Foot: new(-24.5f, 64.49f, -77.06f, 9.6f)),
+        ["headframe"] = new(100f, 0f, 0f, Works, Foot: new(-7.4f, 7.4f, -34.4f, 11.3f)),
+        ["powerhouse"] = new(80f, 0f, 0f, Works, new Vector3(14.5f, 42f, 0f), Foot: new(-15f, 18.08f, -7.4f, 8.28f)),
+        ["hopper_loaded"] = new(40f, 0f, 0f, Small, Foot: new(-6.2f, 6.2f, -1.67f, 1.67f)),
+        ["hopper_empty"] = new(40f, 0f, 0f, Small, Foot: new(-6.2f, 6.2f, -1.67f, 1.67f)),
+        ["boxcar"] = new(40f, 0f, 0f, Small),
+        ["caboose"] = new(40f, 0f, 0f, Small),
+        ["locomotive"] = new(200f, 20f, 15f, Engine, Foot: new(-12.05f, 11.15f, -1.6f, 1.6f)),
         // The set pieces' works, all TUNE; the landmarks they serve stand.
-        ["hydro_powerhouse"] = new(150f, 0f, 0f, Works, true),
-        ["transformer_yard"] = new(60f, 25f, 15f, Works, true),
-        ["pylon"] = new(40f, 0f, 0f, Mast, true),
-        ["signal_box"] = new(40f, 0f, 0f, House, true),
-        ["tool_house"] = new(20f, 0f, 0f, Small, true),
-        ["vent_house"] = new(60f, 0f, 0f, House, true, new Vector3(-3.2f, 16f, -5.4f)),
-        ["tie_stack"] = new(15f, 0f, 0f, Timber, true),
+        ["hydro_powerhouse"] = new(150f, 0f, 0f, Works),
+        ["transformer_yard"] = new(60f, 25f, 15f, Works),
+        ["pylon"] = new(40f, 0f, 0f, Mast),
+        ["signal_box"] = new(40f, 0f, 0f, House),
+        ["tool_house"] = new(20f, 0f, 0f, Small),
+        ["vent_house"] = new(60f, 0f, 0f, House, new Vector3(-3.2f, 16f, -5.4f), Foot: new(-5.35f, 7.6f, -6.7f, 3.85f)),
+        ["tie_stack"] = new(15f, 0f, 0f, Timber),
         // The farms, lumber camps and hideouts (farms.py), all TUNE.
-        ["farmhouse"] = new(60f, 0f, 0f, House, true),
-        ["bank_barn"] = new(80f, 0f, 0f, House, true),
-        ["springhouse"] = new(20f, 0f, 0f, Small, true),
-        ["corn_crib"] = new(15f, 0f, 0f, Small, true),
-        ["silo"] = new(30f, 0f, 0f, Mast, true),
-        ["chicken_house"] = new(15f, 0f, 0f, Small, true),
-        ["wagon_shed"] = new(20f, 0f, 0f, Small, true),
-        ["pump_trough"] = new(5f, 0f, 0f, Small, true),
-        ["fence_split"] = new(5f, 0f, 0f, Timber, true),
-        ["fence_wire"] = new(5f, 0f, 0f, Timber, true),
-        ["sawmill"] = new(60f, 0f, 0f, Works, true, new Vector3(19.6f, 15.7f, -0.4f)),
-        ["log_deck"] = new(15f, 0f, 0f, Timber, true),
-        ["lumber_stacks"] = new(15f, 0f, 0f, Timber, true),
-        ["bunkhouse"] = new(40f, 0f, 0f, House, true),
-        ["cookhouse"] = new(40f, 0f, 0f, House, true),
-        ["camp_stable"] = new(20f, 0f, 0f, House, true),
-        ["log_loader"] = new(20f, 0f, 0f, Small, true),
-        ["log_car"] = new(20f, 0f, 0f, Small, true),
-        ["tipple_ruin"] = new(60f, 0f, 0f, Works, true),
-        ["mine_portal"] = new(30f, 0f, 0f, Small, true),
-        ["still"] = new(15f, 12f, 10f, Fuel, true),
-        ["plane_shelter"] = new(40f, 0f, 0f, House, true),
-        ["fuel_dump"] = new(20f, 25f, 20f, Fuel, true),
-        ["lookout"] = new(15f, 0f, 0f, Mast, true),
-        ["radio_mast"] = new(20f, 0f, 0f, Mast, true),
+        ["farmhouse"] = new(60f, 0f, 0f, House, Foot: Round(9f)),
+        ["bank_barn"] = new(80f, 0f, 0f, House, Foot: Round(16f)),
+        ["springhouse"] = new(20f, 0f, 0f, Small, Foot: Round(4f)),
+        ["corn_crib"] = new(15f, 0f, 0f, Small, Foot: Round(5f)),
+        ["silo"] = new(30f, 0f, 0f, Mast, Foot: Round(4f)),
+        ["chicken_house"] = new(15f, 0f, 0f, Small, Foot: Round(5f)),
+        ["wagon_shed"] = new(20f, 0f, 0f, Small, Foot: Round(7f)),
+        ["pump_trough"] = new(5f, 0f, 0f, Small, Foot: Round(2f)),
+        ["fence_split"] = new(5f, 0f, 0f, Timber, Foot: Round(12f)),
+        ["fence_wire"] = new(5f, 0f, 0f, Timber, Foot: Round(12f)),
+        ["sawmill"] = new(60f, 0f, 0f, Works, new Vector3(19.6f, 15.7f, -0.4f), Foot: Round(22f)),
+        ["log_deck"] = new(15f, 0f, 0f, Timber, Foot: Round(10f)),
+        ["lumber_stacks"] = new(15f, 0f, 0f, Timber, Foot: Round(9f)),
+        ["bunkhouse"] = new(40f, 0f, 0f, House, Foot: Round(11f)),
+        ["cookhouse"] = new(40f, 0f, 0f, House, Foot: Round(9f)),
+        ["camp_stable"] = new(20f, 0f, 0f, House, Foot: Round(9f)),
+        ["log_loader"] = new(20f, 0f, 0f, Small, Foot: Round(7f)),
+        ["log_car"] = new(20f, 0f, 0f, Small, Foot: Round(8f)),
+        ["tipple_ruin"] = new(60f, 0f, 0f, Works, Foot: Round(20f)),
+        ["mine_portal"] = new(30f, 0f, 0f, Small, Foot: new(-10.4f, 10.4f, -14f, 10f)),
+        ["still"] = new(15f, 12f, 10f, Fuel, Foot: Round(5f)),
+        ["plane_shelter"] = new(40f, 0f, 0f, House, Foot: Round(21f)),
+        ["fuel_dump"] = new(20f, 25f, 20f, Fuel, Foot: Round(6f)),
+        ["lookout"] = new(15f, 0f, 0f, Mast, Foot: Round(4f)),
+        ["radio_mast"] = new(20f, 0f, 0f, Mast, Foot: Round(6f)),
         // A biome's sortie models (sortie.py, BiomeProfile.Sortie). The battery has the chapter AA gun's 30 hit points.
-        // Each dump part keeps the numbers of the Plains part it stands in for.
-        ["flak_pit"] = new(30f, 0f, 0f, Ammo, true, Gun: BatteryRig),
-        ["dump_stack"] = new(10f, 20f, 12f, Ammo, true),
-        ["dump_tarp"] = new(15f, 0f, 0f, Small, true),
-        ["dump_drums"] = new(15f, 0f, 0f, Fuel, true),
+        // Each dump part keeps the numbers of the tent or crate it stands in for.
+        ["flak_pit"] = new(30f, 0f, 0f, Ammo, Gun: BatteryRig),
+        ["dump_stack"] = new(10f, 20f, 12f, Ammo, Foot: Centred(2.5f, 1.65f)),
+        ["dump_tarp"] = new(15f, 0f, 0f, Small, Foot: Centred(2.95f, 2.6f)),
+        ["dump_drums"] = new(15f, 0f, 0f, Fuel, Foot: Centred(2.1f, 2.2f)),
         // The train's gun cars (sortie.py) take a car's hit points; their ready rounds cook off.
-        ["flak_car"] = new(40f, 0f, 0f, Ammo, true, Gun: FlakCarRig),
-        ["quad_car"] = new(40f, 0f, 0f, Ammo, true, Gun: QuadCarRig),
+        ["flak_car"] = new(40f, 0f, 0f, Ammo, Gun: FlakCarRig),
+        ["quad_car"] = new(40f, 0f, 0f, Ammo, Gun: QuadCarRig),
         ["viaduct_bay"] = Landmark,
         ["viaduct_pier_4"] = Landmark,
         ["viaduct_pier_8"] = Landmark,
@@ -250,10 +247,7 @@ public sealed partial class GeneratedModels : Node
 
     /// <summary>Where the model files and their textures are read from. The test assembly binds a folder off
     /// <c>res://</c>, which reads no model, since the glTF loader needs the engine.</summary>
-    public static string Folder { get; internal set; } = "res://data/plains_models/models";
-
-    /// <summary>Where the coal-town set's files and textures are read from, bound as <see cref="Folder"/> is.</summary>
-    public static string AppalachiaFolder { get; internal set; } = "res://data/appalachia_models/models";
+    public static string Folder { get; internal set; } = "res://data/generated_models/models";
 
     /// <summary>Every model a world can place, intact and derelict, in a stable order.</summary>
     public static IReadOnlyList<string> Names { get; } = Specs.Keys
@@ -261,35 +255,6 @@ public sealed partial class GeneratedModels : Node
         .Concat(Enumerable.Range(2, ElevatorNames - 1).Select(k => $"elevator_concrete_{k}"))
         .Concat(Enumerable.Range(2, HouseNames - 1).Select(k => $"company_house_{k}"))
         .Append("farmhouse_2").ToArray();
-
-    /// <summary>The models placed as several files about one point: each part and its (x, z) offset in metres. The parts
-    /// share one frame, so each stands, burns and falls alone. The same offsets are in <c>appalachia.py</c>'s
-    /// MINE and <c>farms.py</c>'s FARMSTEAD, CAMP and HIDEOUT. The hideout adds the Plains' tents and crates.</summary>
-    public static IReadOnlyDictionary<string, (string Model, Vector2 Offset)[]> Complexes { get; } =
-        new Dictionary<string, (string Model, Vector2 Offset)[]>(StringComparer.Ordinal)
-        {
-            ["mine"] = new[] { ("tipple", Vector2.Zero), ("headframe", new Vector2(-8f, -84f)), ("powerhouse", new Vector2(26f, -112f)) },
-            ["farmstead"] = new[]
-            {
-                ("farmhouse", Vector2.Zero), ("bank_barn", new Vector2(-4f, -46f)), ("springhouse", new Vector2(15f, 7f)),
-                ("pump_trough", new Vector2(9f, -11f)), ("silo", new Vector2(17f, -42f)), ("corn_crib", new Vector2(24f, -22f)),
-                ("wagon_shed", new Vector2(-28f, -22f)), ("chicken_house", new Vector2(-22f, 4f)),
-                ("fence_split", new Vector2(-14f, 22f)), ("fence_wire", new Vector2(14f, 22f)),
-            },
-            ["lumber_camp"] = new[]
-            {
-                ("sawmill", Vector2.Zero), ("log_deck", new Vector2(-34f, 2f)), ("log_loader", new Vector2(-34f, -14f)),
-                ("log_car", new Vector2(-30f, -26f)), ("lumber_stacks", new Vector2(8f, 30f)), ("bunkhouse", new Vector2(-14f, 50f)),
-                ("cookhouse", new Vector2(10f, 52f)), ("camp_stable", new Vector2(34f, 46f)),
-            },
-            ["hideout"] = new[]
-            {
-                ("tipple_ruin", Vector2.Zero), ("mine_portal", new Vector2(-6f, -42f)), ("still", new Vector2(-32f, 18f)),
-                ("plane_shelter", new Vector2(46f, 38f)), ("fuel_dump", new Vector2(72f, 16f)), ("lookout", new Vector2(-26f, -16f)),
-                ("radio_mast", new Vector2(16f, -24f)), ("tent_wall", new Vector2(-6f, 26f)), ("tent_bell", new Vector2(8f, 30f)),
-                ("crate_stack", new Vector2(24f, 24f)), ("crate", new Vector2(28f, 20f)),
-            },
-        };
 
     /// <summary>Each model wired here, in registration order.</summary>
     public IReadOnlyList<Live> Models => _live;
@@ -301,12 +266,12 @@ public sealed partial class GeneratedModels : Node
         return model.EndsWith(BorrowedSuffix, StringComparison.Ordinal) ? fx.Borrowed ?? fx : fx;
     }
 
-    /// <summary>The folder <paramref name="model"/>'s file is read from.</summary>
-    public static string FolderOf(string model) =>
-        Specs.TryGetValue(BaseOf(model), out var spec) && spec.Appalachia ? AppalachiaFolder : Folder;
-
     /// <summary>The hit points a model is registered with.</summary>
     public static float HealthOf(string model) => Specs[BaseOf(model)].Health;
+
+    /// <summary>The footprint stated for <paramref name="model"/>, which every placer lays it by. Null for one no
+    /// kit lays. <see cref="Footprint"/> measures the file instead, which needs the engine, so no placer reads that.</summary>
+    public static Footing? FootingOf(string model) => Specs.TryGetValue(BaseOf(model), out var spec) ? spec.Foot : null;
 
     /// <summary>Whether <paramref name="model"/> is a set piece's landmark, which has no hit points and is never
     /// registered as a destructible.</summary>
@@ -327,8 +292,8 @@ public sealed partial class GeneratedModels : Node
     }
 
     /// <summary>A row of <paramref name="names"/> standing side by side from <paramref name="at"/> along +x, each
-    /// clear of the last by its footprint plus <paramref name="gap"/> metres, on <paramref name="ground"/>. A complex's
-    /// name stands its parts at their offsets (<see cref="Complexes"/>). A set piece's name stands its assembly from
+    /// clear of the last by its footprint plus <paramref name="gap"/> metres, on <paramref name="ground"/>. A group's
+    /// name stands its parts at their offsets (<see cref="GeneratedKits.Groups"/>). A set piece's name stands its assembly from
     /// <see cref="SetPieceKit.Assembly"/>, run along +x. <c>model@dx:dz</c> stands off the row, at the last entry's
     /// point plus (dx, dz).</summary>
     public static List<GeneratedWorld.PlacedObject> Row(IEnumerable<string> names, Vector2 at, float gap,
@@ -362,7 +327,7 @@ public sealed partial class GeneratedModels : Node
                 x += set.Length + gap;
                 continue;
             }
-            var parts = (Complexes.TryGetValue(name, out var complex) ? complex : new[] { (Model: name, Offset: Vector2.Zero) })
+            var parts = (GeneratedKits.Groups.TryGetValue(name, out var group) ? group : new[] { (Model: name, Offset: Vector2.Zero) })
                 .Where(p => Specs.ContainsKey(BaseOf(p.Model)) && Footprint(p.Model) is not null)
                 .Select(p => (p.Model, p.Offset, Box: Footprint(p.Model)!.Value)).ToList();
             if (parts.Count == 0)
@@ -408,22 +373,22 @@ public sealed partial class GeneratedModels : Node
         GeneratedWorld.Stand(Footprint(model) ?? new Aabb(), new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, at, heading, 0f), (_, _) => at.Y);
 
     /// <summary>Puts every texture <paramref name="stems"/> names into <paramref name="archive"/> under its gamez
-    /// name; a missing file warns and draws the archive's fallback. A coal-town stem's baked atlas is JPEG and takes
-    /// its <c>_n</c> normal map, which only the Enhanced world-lit arm draws.</summary>
+    /// name; a missing file warns and draws the archive's fallback. A baked atlas is a JPEG and takes its
+    /// <c>_n</c> normal map, which only the Enhanced world-lit arm draws. A tiling material is a PNG and has none.</summary>
     public static int AddTextures(TextureArchive archive, IEnumerable<string> stems)
     {
         int added = 0;
         foreach (string stem in stems)
         {
-            bool ap = stem.StartsWith(AppalachiaStem, StringComparison.Ordinal);
-            string path = ap ? $"{AppalachiaFolder}/{stem}.jpg.bin"
+            bool baked = FileAccess.FileExists($"{Folder}/{stem}.jpg.bin");
+            string path = baked ? $"{Folder}/{stem}.jpg.bin"
                 : $"{(GeneratedEffects.IsStem(stem) ? GeneratedEffects.Folder : Folder)}/{stem}.png.bin";
-            if ((ap ? ReadJpg(path) : GeneratedWorld.ReadPng(path)) is not { } image)
+            if ((baked ? ReadJpg(path) : GeneratedWorld.ReadPng(path)) is not { } image)
             {
                 Log.Warn("world", $"generated models: no readable {path}");
                 continue;
             }
-            archive.AddGenerated(TextureOf(stem), TextureOf(stem), image, ap ? ReadJpg($"{AppalachiaFolder}/{stem}_n.jpg.bin") : null);
+            archive.AddGenerated(TextureOf(stem), TextureOf(stem), image, baked ? ReadJpg($"{Folder}/{stem}_n.jpg.bin") : null);
             added++;
         }
         return added;
@@ -643,9 +608,9 @@ public sealed partial class GeneratedModels : Node
         model = FileOf(model);
         if (Files.TryGetValue(model, out var cached))
             return cached;
-        string folder = FolderOf(model), path = $"{folder}/{model}.glb.bin";
+        string path = $"{Folder}/{model}.glb.bin";
         Dictionary<string, List<Part>>? parts = null;
-        if (!folder.StartsWith("res://", StringComparison.Ordinal))
+        if (!Folder.StartsWith("res://", StringComparison.Ordinal))
             return Files[model] = null;
         var state = new GltfState();
         if (FileAccess.FileExists(path) && new GltfDocument().AppendFromBuffer(FileAccess.GetFileAsBytes(path), string.Empty, state) == Error.Ok)
@@ -781,6 +746,11 @@ public sealed partial class GeneratedModels : Node
         ["start"] = after > 0f ? new Dictionary<string, object?> { ["offset"] = "Event", ["time"] = after } : null,
         ["data"] = new Dictionary<string, object?> { [kind] = payload },
     };
+
+    // A footprint about the middle, by its half sizes, and one known only by its reach.
+    private static Footing Centred(float x, float z, float? camp = null) => new(-x, x, -z, z, camp);
+
+    private static Footing Round(float reach) => Centred(reach, reach);
 
     // A uniform draw in [0, 1) from the world seed, the model's index and a draw number, so a throw never reads the clock.
     private static float Unit(int seed, int index, int draw)
@@ -1072,7 +1042,7 @@ public sealed partial class GeneratedModels : Node
                 Node("pm_collision", o.Name, stand, "collision", false, true),
                 Node(FarName, o.Name, stand, "far", false, false),
                 Node(UnlitName, o.Name, stand, "unlit", false, false),
-                Specs[intact].Gun is not { } rig ? null : Specs[intact].Appalachia ? GunSite(o.Name, stand, rig) : Gun(o.Name, stand, rig),
+                Specs[intact].Gun is not { } rig ? null : rig.Site != null ? GunSite(o.Name, stand, rig) : Gun(o.Name, stand, rig),
             };
             standing.AddRange(stand.Keys.Where(IsMoving).Select(k => (int?)MovingPart(o.Name, stand, k)));
             int healthy = Group(HealthyName, true, standing.ToArray());
@@ -1109,7 +1079,7 @@ public sealed partial class GeneratedModels : Node
             return node.Index;
         }
 
-        // A biome gun's site its gunner binds by the rig's site name (ai.zrd MSG_TUR_AAA's aagun**, MSG_TUR_TRAIN's tcargun**; PARTS turret, gun, firepoint).
+        // A gun's site its gunner binds by the rig's site name (ai.zrd MSG_TUR_AAA's aagun**, MSG_TUR_TRAIN's tcargun**; PARTS turret, gun, firepoint).
         // The traverse draws turret0 at its pivot, the gun draws gun0 at the trunnions. It hangs under the healthy group, so the death swap takes the gunner down with it.
         private int GunSite(string file, Dictionary<string, List<Part>> parts, Rig rig)
         {
@@ -1124,7 +1094,7 @@ public sealed partial class GeneratedModels : Node
             int muzzle = At(Group("firepoint", true), rig.Muzzle - rig.Pitch);
             int gun = At(Group("gun", true, Drawn("gun", rig.Pitch), muzzle), rig.Pitch - rig.Yaw);
             int turret = At(Group("turret", true, Drawn("turret", rig.Yaw), gun), rig.Yaw);
-            return Group(rig.Site, true, turret);
+            return Group(rig.Site!, true, turret);
         }
 
         // A moving part's node standing at its parts' middle, the mesh drawn about it, which Train poses.
@@ -1139,7 +1109,7 @@ public sealed partial class GeneratedModels : Node
             return group;
         }
 
-        // The Plains battery's node holding its traverse ring on its pivot, the gun on its trunnion and the muzzle, each
+        // A siteless gun's node holding its traverse ring on its pivot, the gun on its trunnion and the muzzle, each
         // posed by the turret gunner. Null where the file has no ring or gun.
         private int? Gun(string file, Dictionary<string, List<Part>> parts, Rig rig)
         {
@@ -1188,7 +1158,7 @@ public sealed partial class GeneratedModels : Node
         }
 
         // A wreck of the derelict variant keeps its parent's paint: each material with a `_derelict` twin takes it,
-        // `char` never does (docs/tooling.md "Plains models"). A hull takes the first drawn material, for its surface.
+        // `char` never does (docs/tooling.md "Farm-town models"). A hull takes the first drawn material, for its surface.
         private GameZMesh MeshOf(List<Part> parts, bool twins, Vector3 centre)
         {
             var mesh = new GameZMesh();
@@ -1231,15 +1201,31 @@ public sealed partial class GeneratedModels : Node
         }
     }
 
-    /// <summary>A model's hit points, its death's blast radius and damage, its effects, its set, its smoke point
-    /// (<see cref="SmokeOf"/>) and its gun's rig.</summary>
-    internal sealed record Spec(float Health, float BlastRadius, float BlastDamage, ModelEffects Effects, bool Appalachia = false, Vector3? Smoke = null,
-        Rig? Gun = null);
+    /// <summary>The ground a model takes about the point it is placed by, metres (x from, x to, z from, z to), front along +z.
+    /// That point is its file's origin in a coal town, its box's middle elsewhere. A model only camps and valley farms lay
+    /// states the square about a reach rounded by hand. Where a camp or hideout keeps another reach than the box's, that is
+    /// <paramref name="Camp"/>.</summary>
+    public sealed record Footing(float X0, float X1, float Z0, float Z1, float? Camp = null)
+    {
+        /// <summary>The furthest the box goes along x and along z.</summary>
+        public Vector2 Half => new(MathF.Max(-X0, X1), MathF.Max(-Z0, Z1));
+
+        /// <summary>The furthest the box goes along either.</summary>
+        public float Reach => MathF.Max(Half.X, Half.Y);
+
+        /// <summary>The reach a camp or hideout keeps about it.</summary>
+        public float CampReach => Camp ?? Reach;
+    }
+
+    /// <summary>A model's hit points, its death's blast radius and damage, its effects, its smoke point
+    /// (<see cref="SmokeOf"/>), its gun's rig and its footprint.</summary>
+    internal sealed record Spec(float Health, float BlastRadius, float BlastDamage, ModelEffects Effects, Vector3? Smoke = null,
+        Rig? Gun = null, Footing? Foot = null);
 
     /// <summary>A gun's pivots in the model's frame: the traverse ring's, the trunnion's and the muzzle's. The file's
-    /// <c>turret</c> and <c>gun</c> meshes hang on the first two, barrel along -Z. A biome gun's site takes <paramref name="Site"/>,
-    /// the name its ai.zrd gunner's NODES bind.</summary>
-    internal sealed record Rig(Vector3 Yaw, Vector3 Pitch, Vector3 Muzzle, string Site = "aagun");
+    /// <c>turret</c> and <c>gun</c> meshes hang on the first two, barrel along -Z. Its ai.zrd gunner's NODES bind
+    /// the name <paramref name="Site"/>. A gun its placer binds by the model's root (<c>FlakBattery</c>) has none.</summary>
+    internal sealed record Rig(Vector3 Yaw, Vector3 Pitch, Vector3 Muzzle, string? Site = null);
 
     // One surface of a file node: its material stem, whether it is cut out, and its triangles.
     private sealed record Part(string Material, bool Cutout, Vector3[] Points, Vector3[] Normals, Vector2[] Uvs, int[] Triangles);

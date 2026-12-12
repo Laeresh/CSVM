@@ -17,25 +17,25 @@ public static class GeneratedEffects
 {
     /// <summary>A death's fireball in four sizes: a flash, a hot core, the lumps that grow out of it and a shower
     /// of embers. The oil one rolls upward.</summary>
-    public const string SmallBlast = "apfx_small_blast", HouseBlast = "apfx_house_blast", LargeBlast = "apfx_large_blast",
-        OilBlast = "apfx_oil_blast";
+    public const string SmallBlast = "genfx_small_blast", HouseBlast = "genfx_house_blast", LargeBlast = "genfx_large_blast",
+        OilBlast = "genfx_oil_blast";
 
     /// <summary>The fire on a wreck, strong at first and dying down. Oil burns tall and long, timber long and low
     /// under a rain of sparks.</summary>
-    public const string SmallFire = "apfx_small_fire", HouseFire = "apfx_house_fire", LargeFire = "apfx_large_fire",
-        OilFire = "apfx_oil_fire", TimberFire = "apfx_timber_fire";
+    public const string SmallFire = "genfx_small_fire", HouseFire = "genfx_house_fire", LargeFire = "genfx_large_fire",
+        OilFire = "genfx_oil_fire", TimberFire = "genfx_timber_fire";
 
     /// <summary>The smoke over a burning wreck: a first ball, a leaning column and the thin smoke after the fire.
     /// Oil smoke is black, timber smoke pale.</summary>
-    public const string SmallSmoke = "apfx_small_smoke", HouseSmoke = "apfx_house_smoke", LargeSmoke = "apfx_large_smoke",
-        OilSmoke = "apfx_oil_smoke", TimberSmoke = "apfx_timber_smoke";
+    public const string SmallSmoke = "genfx_small_smoke", HouseSmoke = "genfx_house_smoke", LargeSmoke = "genfx_large_smoke",
+        OilSmoke = "genfx_oil_smoke", TimberSmoke = "genfx_timber_smoke";
 
     /// <summary>The dust a debris piece raises where it lands, and the ring of it a falling tower throws.</summary>
-    public const string DebrisDust = "apfx_debris_dust", CollapseDust = "apfx_collapse_dust";
+    public const string DebrisDust = "genfx_debris_dust", CollapseDust = "genfx_collapse_dust";
 
     /// <summary>One stretch of a standing smoke, a stack's and a smouldering heap's.
     /// <see cref="GeneratedModels"/> calls it again every <see cref="StandingEvery"/> seconds.</summary>
-    public const string StackSmoke = "apfx_stack_smoke", HeapSmoke = "apfx_heap_smoke";
+    public const string StackSmoke = "genfx_stack_smoke", HeapSmoke = "genfx_heap_smoke";
 
     /// <summary>Seconds a standing smoke emits per call. Its puffs live no longer, so two calls overlap.</summary>
     public const float StandingEvery = 8f;
@@ -43,7 +43,7 @@ public static class GeneratedEffects
     /// <summary>A running locomotive's stack: short dark puffs thrown up hard and left behind in the air as the engine
     /// moves on. Its caller rides it on the engine and calls it again every <see cref="TrainSmokeEvery"/> seconds while
     /// the engine runs, so it ends within that of a stop.</summary>
-    public const string TrainSmoke = "apfx_train_smoke";
+    public const string TrainSmoke = "genfx_train_smoke";
 
     /// <summary>TUNE. Seconds a locomotive's smoke emits per call.</summary>
     public const float TrainSmokeEvery = 1f;
@@ -192,7 +192,7 @@ public static class GeneratedEffects
     public static IReadOnlyList<string> Stems { get; } = Burst.Concat(Flame).Concat(Smoke).Concat(Ember).Select(t => t[Tex.Length..]).ToArray();
 
     /// <summary>Where the sprites are read from, bound as <see cref="GeneratedModels.Folder"/> is.</summary>
-    public static string Folder { get; internal set; } = "res://data/appalachia_models/effects";
+    public static string Folder { get; internal set; } = "res://data/generated_models/effects";
 
     /// <summary>Whether <paramref name="name"/> is an effect of ours.</summary>
     public static bool Owns(string name) => Names.Contains(name, StringComparer.OrdinalIgnoreCase);

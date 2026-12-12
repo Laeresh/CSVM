@@ -70,7 +70,7 @@ public class GeneratedTreesTests
             var others = g.Settlements.Where(s => s.Kind is GeneratedSettlements.Town or GeneratedSettlements.Barn).ToList();
             // Each model's half-width read once, not once per tree.
             var models = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && GeneratedSettlements.Lays(o.Name))
-                .Select(o => (At: new Vector2(o.Position.X, o.Position.Z), Half: GeneratedSettlements.HalfOf(o.Name).X)).ToList();
+                .Select(o => (At: new Vector2(o.Position.X, o.Position.Z), Half: GeneratedModels.FootingOf(o.Name)!.Half.X)).ToList();
             float reach = t.OffsetMetres + (t.RowsMax * t.RowMetres) + 1f;
             foreach (var tree in trees)
             {

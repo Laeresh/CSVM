@@ -112,19 +112,6 @@ public class RockFaceTests
         Assert.True(worst <= 2.25f, $"the ledge map stretches rock {worst:0.00} times");
     }
 
-    // The ratio of the map's greatest to least metres per metre over triangle (a, b, c).
-    private static float Stretch(Vector2 fall, Vector3 a, Vector3 b, Vector3 c)
-    {
-        Vector3 e1 = b - a, e2 = c - a, t1 = e1.Normalized(), t2 = (e2 - (t1 * e2.Dot(t1))).Normalized();
-        Vector2 m1 = RockFace.Map(b, fall) - RockFace.Map(a, fall), m2 = RockFace.Map(c, fall) - RockFace.Map(a, fall);
-        // The map's matrix in the triangle's own frame, M times the inverse of the edges' coordinates in it.
-        float ea = e1.Dot(t1), eb = e2.Dot(t1), ed = e2.Dot(t2);
-        float j11 = m1.X / ea, j21 = m1.Y / ea, j12 = (m2.X - (j11 * eb)) / ed, j22 = (m2.Y - (j21 * eb)) / ed;
-        float sum = (j11 * j11) + (j12 * j12) + (j21 * j21) + (j22 * j22), det = MathF.Abs((j11 * j22) - (j12 * j21));
-        float root = MathF.Sqrt(Math.Max((sum * sum) - (4f * det * det), 0f));
-        return MathF.Sqrt((sum + root) / Math.Max(sum - root, 1e-9f));
-    }
-
     // The longest stretch, metres, over which the outline of `field` lies within 4 m of a quad side between rock and
     // other ground. It is walked every 2 m along each side, on through straight runs of such sides.
     internal static (float Metres, float X, float Z) LongestRunOnTheQuads(GeneratedWorld.Grid g, Func<float, float, float> field)
@@ -158,6 +145,19 @@ public class RockFaceTests
             }
         }
         return longest;
+    }
+
+    // The ratio of the map's greatest to least metres per metre over triangle (a, b, c).
+    private static float Stretch(Vector2 fall, Vector3 a, Vector3 b, Vector3 c)
+    {
+        Vector3 e1 = b - a, e2 = c - a, t1 = e1.Normalized(), t2 = (e2 - (t1 * e2.Dot(t1))).Normalized();
+        Vector2 m1 = RockFace.Map(b, fall) - RockFace.Map(a, fall), m2 = RockFace.Map(c, fall) - RockFace.Map(a, fall);
+        // The map's matrix in the triangle's own frame, M times the inverse of the edges' coordinates in it.
+        float ea = e1.Dot(t1), eb = e2.Dot(t1), ed = e2.Dot(t2);
+        float j11 = m1.X / ea, j21 = m1.Y / ea, j12 = (m2.X - (j11 * eb)) / ed, j22 = (m2.Y - (j21 * eb)) / ed;
+        float sum = (j11 * j11) + (j12 * j12) + (j21 * j21) + (j22 * j22), det = MathF.Abs((j11 * j22) - (j12 * j21));
+        float root = MathF.Sqrt(Math.Max((sum * sum) - (4f * det * det), 0f));
+        return MathF.Sqrt((sum + root) / Math.Max(sum - root, 1e-9f));
     }
 
     // Points every 8 m over the non-rock quads beside rock.

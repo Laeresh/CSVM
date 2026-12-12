@@ -716,7 +716,7 @@ def _raised(mesh, planes, run, y, h):
 
 def to_object(name, mesh, family, mat):
     """A list of materials puts each face on the material its surface class indexes (the plains
-    models, plains.py); one material takes every face."""
+    models, farm_town.py); one material takes every face."""
     mats = mat if isinstance(mat, (list, tuple)) else None
     slot = {c: i for i, c in enumerate(sorted({f[2] for f in mesh.faces}))} if mats else {}
     bm = bmesh.new()
@@ -767,7 +767,7 @@ def grade(far, family, rgb, means):
 
 
 def export(objs, out_dir, chapter, model, image_format="AUTO"):
-    """image_format "NONE" leaves the materials' images out (the plains models ship them beside)."""
+    """image_format "NONE" leaves the materials' images out (the farm-town models ship them beside)."""
     folder = os.path.join(out_dir, chapter)
     os.makedirs(folder, exist_ok=True)
     tmp = os.path.join(folder, model + ".glb")

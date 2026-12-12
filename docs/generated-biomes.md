@@ -127,9 +127,10 @@ kept below the zenith.
   chapter's sky or sea state.
 - What no chapter has is generated, never copied: ground pictures from `ground_textures.py` recipes, plants and
   objects from the Blender generators beside the vegetation and city models.
-- A biome's own model set is a generator folder `CSVM/data/<biome>_models/` on `model_kit` (`docs/tooling.md`,
-  "Coal-town models"), its files read from a folder of their own: `GeneratedModels` gives each model a `Spec` that
-  names its set, and `FolderOf` reads that set's folder. Each model needs a wreck, a far stand-in and hit points
+- Every model of ours stands in one catalogue, `CSVM/data/generated_models/`, and any biome may place it. A new set
+  is a generator script there on `model_kit` (`docs/tooling.md`, "Coal-town models"), named for what it builds, with
+  model and picture names that carry no biome. `GeneratedModels` gives each model a `Spec`, and a model whose picture
+  is a baked `<stem>.jpg.bin` draws that atlas and its normal map. Each model needs a wreck, a far stand-in and hit points
   from a comparable chapter destructible before a world places it; `--debug-models=<names>` stands a row of them
   at the first pad for the game shots before any settlement lays them.
 
@@ -165,6 +166,13 @@ kept below the zenith.
   (`GeneratedSettlements`): generated models laid out on the worked ground's lines, each on a yard of whole quads
   cleared to bare ground, so no field, plant or stone runs under a building. Their counts are a profile group the
   other biomes set to 0.
+- A feature group names the kits it is built from, each with a share: `"farm_kits": { "timber_farm_row": 1,
+  "timber_farm_ell": 1 }` lays the two as often as each other. A kit is a layout over the catalogue's models with no
+  biome in its name (`GeneratedKits`), and each group takes one kind: `settlements.farm_kits`, `base_kits`, `town_kits`
+  and `barn_kits`, `coal_towns.kits`, `farms.kits`, `camps.camp_kits` and `hideout_kits`. A group the biome does not lay
+  names none (`{}`). An unknown name, a share not above 0 and a group that lays its feature from no kit are refused at
+  load. A new kit goes in `GeneratedKits`, and each model it lays states its footprint in `GeneratedModels.Specs`
+  (`Foot`). Naming a second kit adds a draw, which moves every world of that biome.
 - Coal towns stand at the rail's sidings (`GeneratedCoalTowns`, the profile's `coal_towns` group, all 0 outside
   appalachia), in world space on their own seeded stream after the settlements: the mine's tipple over the siding,
   its works up toward the ridge, the depot by the track and rows of company houses along the contour. Their spoil
@@ -280,10 +288,10 @@ kept below the zenith.
   that a strike's or a ground defence's flak battery stands as, its gun bound by the chapter AA gun's gunner, and its
   presence buys flak over a borrowed chapter that ships no gun. `dump` maps each supply dump part (`crate_stack`,
   `crate`, `tent_wall`, `tent_bell`) to the biome's own model, the layout spacing each by that model's footprint. A
-  biome that names none, `"sortie": { "battery": null, "dump": {} }`, places the shared Plains dump and the chapter's
+  biome that names none, `"sortie": { "battery": null, "dump": {} }`, places the shared tents and crates and the chapter's
   gun, or no flak where the chapter has none. A new sortie model goes in `GeneratedModels.Specs` (a battery with a
-  `Gun` rig matching its file's `turret`, `gun` and `firepoint` empties) and, for a dump part,
-  `GeneratedSettlements.Halves`. Appalachia's are in `data/appalachia_models/sortie.py`.
+  `Gun` rig matching its file's `turret`, `gun` and `firepoint` empties, a dump part with its footprint, `Foot`).
+  Appalachia's are in `data/generated_models/sortie.py`.
 - Flat pads for bases in three sizes: small and medium field pads (60 m and 170 m radius) levelled in world space, and
   a large pad that is the 2 x 2 `base-flat` set piece. The profile's `pads` group sets their counts; natural flats
   count too, such as a dormant caldera's floor or a cone's top.

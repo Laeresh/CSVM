@@ -15,7 +15,7 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class FlakBatteryTests
 {
-    private static readonly string Models = Path.Combine(TestData.RepoRoot, "CSVM", "data", "plains_models");
+    private static readonly string Models = Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_models");
 
     /// <summary>The engine's rig repeats the generator's pivots, and the file's gun reaches the muzzle, so neither copy drifts.</summary>
     [Fact]
@@ -23,7 +23,7 @@ public class FlakBatteryTests
     {
         var rig = GeneratedModels.RigOf(FlakBattery.Model);
         Assert.NotNull(rig);
-        string line = File.ReadLines(Path.Combine(Models, "plains.py")).Single(l => l.StartsWith("FLAK_TURRET, FLAK_GUN, FLAK_MUZZLE", StringComparison.Ordinal));
+        string line = File.ReadLines(Path.Combine(Models, "farm_town.py")).Single(l => l.StartsWith("FLAK_TURRET, FLAK_GUN, FLAK_MUZZLE", StringComparison.Ordinal));
         float[] at = Regex.Matches(line, @"-?\d+\.\d+").Select(m => float.Parse(m.Value, CultureInfo.InvariantCulture)).ToArray();
         Assert.Equal(new[] { rig!.Yaw.X, rig.Yaw.Y, rig.Yaw.Z, rig.Pitch.X, rig.Pitch.Y, rig.Pitch.Z, rig.Muzzle.X, rig.Muzzle.Y, rig.Muzzle.Z }, at);
 
