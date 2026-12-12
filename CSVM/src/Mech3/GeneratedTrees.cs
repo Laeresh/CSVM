@@ -24,6 +24,9 @@ public sealed class GeneratedTrees
     // Metres a belt keeps off a place's whole ground and off a camp's or farm's plots.
     private const float PlaceKeep = 10f;
 
+    // The forest cover past which no belt stands: it would be lost among the forest's own trees.
+    private const float ForestShare = 0.5f;
+
     // TUNE. The trees' authored fade in metres, stretched by the clutter fade scale. A belt still reads from a few
     // kilometres up.
     private static readonly Vector2 FadeMin = new(4000f, 5000f), FadeMax = new(4500f, 5500f);
@@ -166,14 +169,15 @@ public sealed class GeneratedTrees
     /// <summary>Whether a tree may stand at <paramref name="p"/>: inside the border strip, on a clear quad that is no yard.
     /// Beside a valley farm (<paramref name="own"/>, its plots) the ground is clear as its fields' is, off water, rock and pads.
     /// The quad is no steeper than the tune's slope, off every claim, plot and line's bed. No track is nearer
-    /// than its clearance.</summary>
+    /// than its clearance, and no closed forest stands there.</summary>
     internal static bool Clear(GeneratedWorld.Grid g, BiomeProfile.TreeTune t, Vector2 p, IReadOnlyList<Rect2> claims, IReadOnlyList<GeneratedFarms.Plot>? own = null)
     {
         int border = (int)MathF.Round(g.BorderMetres / Q);
         int qx = (int)MathF.Floor((p.X - g.Centre.X + g.HalfExtent) / Q), qz = (int)MathF.Floor((p.Y - g.Centre.Y + g.HalfExtent) / Q);
         return qx >= border && qz >= border && qx < g.Quads - border && qz < g.Quads - border && (own == null ? g.SettleClear(qx, qz) : Dry(g, p)) && !g.YardAt(qx, qz)
             && g.QuadSlope(qx, qz) <= t.MaxSlope && !claims.Any(c => c.HasPoint(p)) && !GeneratedSettlements.TrackNear(g, p, t.TrackClear)
-            && !(g.Lines?.OnBed(p.X, p.Y) ?? false) && !g.Taken.OnPlot(p, PlaceKeep, own);
+            && !(g.Lines?.OnBed(p.X, p.Y) ?? false) && !g.Taken.OnPlot(p, PlaceKeep, own)
+            && !(ForestCover.Of(g)?.DensityAt(p.X, p.Y) > ForestShare);
     }
 
     private static bool Dry(GeneratedWorld.Grid g, Vector2 p) => !g.WaterAt(p.X, p.Y) && !g.PadAt(p.X, p.Y) && !(g.Face?.RockAt(p.X, p.Y) ?? g.RockAt(p.X, p.Y));

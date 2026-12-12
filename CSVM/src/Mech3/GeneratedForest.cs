@@ -308,6 +308,10 @@ public sealed partial class GeneratedForest : Node3D
         return o;
     }
 
+    // Gold's share of the gold and bronze crowns; a half where the tree set has neither.
+    private static float GoldShare(IReadOnlyDictionary<string, float> t) =>
+        t.GetValueOrDefault("gold") is var gold && gold + t.GetValueOrDefault("bronze") is > 0f and var both ? gold / both : 0.5f;
+
     private static Vector3 V3(Color c) => new(c.R, c.G, c.B);
 
     private static ArrayMesh SurfaceMesh(SurfaceCell built)
@@ -362,7 +366,7 @@ public sealed partial class GeneratedForest : Node3D
     private Material GroundMaterial()
     {
         var image = new Image();
-        image.LoadPngFromBuffer(FileAccess.GetFileAsBytes($"{GeneratedWorld.TextureFolder}/appalachia_litter.png.bin"));
+        image.LoadPngFromBuffer(FileAccess.GetFileAsBytes($"{GeneratedWorld.TextureFolder}/{_t.Floor}.png.bin"));
         image.Convert(Image.Format.Rgba8);
         var mean = VegetationModels.MeanLinear(image.GetData(), image.GetWidth(), image.GetHeight()) ?? Vector3.One;
         image.GenerateMipmaps();
@@ -421,6 +425,9 @@ public sealed partial class GeneratedForest : Node3D
             Band(_surface);
         }
     }
+
+    // A crown class's mean colour. A class the tree set lacks takes the commonest one's, so the surface still draws.
+    private Color ClassMean(string cls) => _classMean.TryGetValue(cls, out var c) ? c : _classMean[_cover.ClassTargets.Where(t => _classMean.ContainsKey(t.Key)).MaxBy(t => t.Value).Key];
 
     // A species' tier looks under the current bands. A stand-in is the variant's baked impostor at its hero's size, else the far model.
     private Species Looks(ForestCover.Kind sp)
@@ -876,7 +883,7 @@ public sealed partial class GeneratedForest : Node3D
                 lift[at] = density[at] > 0f ? Math.Max(rise, 1.5f) : 0f;
                 height[at] = ground + lift[at];
                 // The green crowns' mean tint; alpha the turned share, and UV2.y the red share of the turned.
-                var c = weight > 0f ? tint / weight : warm > 0f ? _classMean["green"] : new Color(0.3f, 0.26f, 0.19f);
+                var c = weight > 0f ? tint / weight : warm > 0f ? ClassMean("green") : new Color(0.3f, 0.26f, 0.19f);
                 colour[at] = _lab.Tiers ? new Color(TierColours[tier], 0f) : new Color(c.R, c.G, c.B, warm / Math.Max(weight + warm, 1e-3f));
                 redShare[at] = warm > 0f ? red / warm : 0f;
             }
@@ -1056,10 +1063,10 @@ public sealed partial class GeneratedForest : Node3D
         material.SetShaderParameter("forest_tile_bump", _t.Bump);
         material.SetShaderParameter("forest_tile_gain", _t.TileGain);
         material.SetShaderParameter("forest_crown", _t.CrownMetres);
-        material.SetShaderParameter("forest_red", V3(_classMean["red"]));
-        material.SetShaderParameter("forest_bronze", V3(_classMean["bronze"]));
-        material.SetShaderParameter("forest_gold", V3(_classMean["gold"]));
-        material.SetShaderParameter("forest_gold_share", _cover.ClassTargets["gold"] / (_cover.ClassTargets["gold"] + _cover.ClassTargets["bronze"]));
+        material.SetShaderParameter("forest_red", V3(ClassMean("red")));
+        material.SetShaderParameter("forest_bronze", V3(ClassMean("bronze")));
+        material.SetShaderParameter("forest_gold", V3(ClassMean("gold")));
+        material.SetShaderParameter("forest_gold_share", GoldShare(_cover.ClassTargets));
         Dress(material);
         Band(material);
         return material;

@@ -287,10 +287,16 @@ kept below the zenith.
 - A closed forest over a whole world is the profile's `forest` group (`ForestCover`, drawn by `GeneratedForest`),
   render-side like the trees. To give a biome one: build its species with a generator that writes a model folder and
   its `palette.json` (`appalachiatree.py` is the worked example), bake each species' stand-in with `impostors.py`
-  and the canopy picture with `canopytile.py`, then set `models` to the folder and `seed_share` above 0. The mask's
+  and the canopy picture with `canopytile.py`, then set `models` to the folder, `floor` to the `generated_ground`
+  picture that darkens the ground under the trees, and `seed_share` above 0. The profile is refused without either name. The mask's
   keys say where the forest closes: `open_below`, `slope_lift` and `floor_window` (height over the valley floor),
   `fray_metres` and `fray_depth` (the edge), the woodlot, fencerow and riparian keys (the open floors), and the
-  clearance keys round the lines, the rail, its sidings and spans, the pads, the pins and the rock. The per-word lists
+  clearance keys round the lines, the rail, its sidings and spans, the pads, the pins and the rock. Survey fields and
+  tracks, settlements with a barn's approach, coal towns, camps, farms, washes and the beach clear without a key.
+  Flat country has no height over a floor to close the forest by: raise `woodlot_share` and `woodlot_metres` there, which
+  stand it in patches of their own, or set `open_below` far below 0 for a forest everywhere. Cut-overs lie on slopes, so
+  flat country gets few and its lumber camps look for `open_ground`. The biome's own plants (`plants`) thin by the
+  forest's cover, and a shelterbelt stands only where the cover is under a half. The per-word lists
   (`hero_metres` to `sheet_metres`, one entry per 3D Scenery word, Off first) set its cost. `hero_fade` and `mid_fade`
   give, per word, the share of a tier's reach where its trees start to hand over to the next tier, `hero_dither` and
   `mid_dither` the share of that band one tree fades over, `card_saturation` the stand-ins' saturation, `thin_widen` how far a thinned stand-in widens to fill the gaps, and the forest

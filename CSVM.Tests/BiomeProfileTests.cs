@@ -149,6 +149,34 @@ public class BiomeProfileTests
         BiomeProfile.Parse((a with { Trees = p.Trees with { BeltShare = 0 } }).ToJson());
     }
 
+    /// <summary>A forest with no tree set, no floor picture or a length that divides at 0 is refused, with the profile and the
+    /// key. So are cut-overs with no line to lie by. A profile that lays none may leave them all out.</summary>
+    [Fact]
+    public void AForestAWorldCannotHoldIsRefused()
+    {
+        var (a, p) = (BiomeProfile.Named("appalachia")!, BiomeProfile.Named("plains")!);
+        var wooded = p with { Forest = a.Forest };
+        BiomeProfile.Parse(wooded.ToJson());
+        foreach (var (bad, key, says) in new (BiomeProfile, string, string)[]
+        {
+            (wooded with { Forest = a.Forest with { Models = string.Empty } }, "forest.models", "no tree set"),
+            (wooded with { Forest = a.Forest with { Floor = string.Empty } }, "forest.floor", "no picture"),
+            (wooded with { Forest = a.Forest with { Spacing = 0f } }, "forest.spacing", "above 0"),
+            (wooded with { Forest = a.Forest with { PatchMetres = Array.Empty<float>() } }, "forest.patch_metres", "above 0"),
+            (wooded with { Forest = a.Forest with { FencerowAlong = 0f } }, "forest.fencerow_along", "above 0"),
+            (wooded with { Forest = a.Forest with { SheetMetres = p.Forest.SheetMetres } }, "forest.sheet_metres", "past 0"),
+            (wooded with { Lines = p.Lines with { RailShare = 0f } }, "forest.cuts_max", "rail share"),
+        })
+        {
+            string refused = Assert.Throws<JsonException>(() => BiomeProfile.Parse(bad.ToJson())).Message;
+            Assert.All(new[] { "plains", key, says }, part => Assert.Contains(part, refused));
+        }
+        // With no fencerow to lay its lengths are not read, and with no cut-over the forest needs no line.
+        BiomeProfile.Parse((p with { Lines = p.Lines with { RailShare = 0f }, Forest = a.Forest with { CutsMin = 0, CutsMax = 0, FencerowShare = 0f, FencerowAlong = 0f } }).ToJson());
+        Assert.All(BiomeProfile.Known.Select(b => BiomeProfile.Named(b)!.Forest).Where(f => f.SeedShare > 0f), f =>
+            Assert.True(File.Exists(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_ground", f.Floor + ".png.bin")), $"no {f.Floor}"));
+    }
+
     /// <summary>Every tree a shipped profile names has its near model and its far stand-in.</summary>
     [Fact]
     public void EveryNamedTreeHasItsModels()

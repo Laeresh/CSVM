@@ -33,6 +33,12 @@ public sealed class ForestCover
     // Metres past a rail fill skirt's foot the trees keep clear, so no trunk stands in the bank.
     private const float SkirtMargin = 4f;
 
+    // TUNE. Metres off a model the biome's own tiles stand the trees keep clear.
+    private const float ModelClear = 8f;
+
+    // TUNE. Metres above the beach's top over which the forest closes.
+    private const float BeachFade = 6f;
+
     // Metres round a strip's parking point the trees keep clear: past the strip's edge, about 25 m away.
     private const float ParkClear = 32f;
 
@@ -56,6 +62,9 @@ public sealed class ForestCover
     private readonly List<CutOver> _cuts = new();
     private readonly int _pine = -1, _snag = -1;
     private readonly Vector2 _along, _across;
+
+    // The models the tiles stand, by each 64 m square their clearing reaches into.
+    private readonly Dictionary<(int, int), List<(Vector2 At, float Radius)>> _models = new();
     private float[] _tpi = Array.Empty<float>(), _aspect = Array.Empty<float>(), _over = Array.Empty<float>(), _slope = Array.Empty<float>();
     private float _x0, _z0, _relief;
     private int _n;
@@ -92,6 +101,7 @@ public sealed class ForestCover
         _along = new Vector2(MathF.Cos(heading), MathF.Sin(heading));
         _across = new Vector2(-_along.Y, _along.X);
         Fields();
+        Models();
         if (grid.CutOvers is { } planned)
             _cuts.AddRange(planned);
         else
@@ -678,9 +688,11 @@ public sealed class ForestCover
     // 1 where trees may stand, 0 where nothing may, easing over a frayed margin round the soft clearings.
     private float Clear(float x, float z)
     {
-        if (_grid.WaterAt(x, z))
+        if (_grid.WaterAt(x, z) || Built(x, z))
             return 0f;
-        float clear = 1f;
+        float clear = Shore(x, z);
+        if (clear <= 0f)
+            return 0f;
         if (_grid.Lines is { } lines)
         {
             // The bank's clearance wanders by noise, up to the water's width and at most 20 m. A drawn bed leaves no straight
@@ -719,6 +731,12 @@ public sealed class ForestCover
             var pad = _grid.Pads[k];
             clear = Math.Min(clear, SmoothStep((1.15f * pad.Radius) + _t.PadClear, (1.15f * pad.Radius) + _t.PadClear + 20f, new Vector2(pad.Position.X - x, pad.Position.Z - z).Length()));
         }
+        for (int k = 0; k < _grid.Landmarks.Count; k++)
+        {
+            var cone = _grid.Landmarks[k];
+            if (cone.PadRadius > 0f)
+                clear = Math.Min(clear, SmoothStep(cone.PadRadius + _t.PadClear, cone.PadRadius + _t.PadClear + 20f, new Vector2(cone.Position.X - x, cone.Position.Z - z).Length()));
+        }
         for (int k = 0; k < _grid.Pinned.Count; k++)
         {
             var box = _grid.Pinned[k];
@@ -733,6 +751,21 @@ public sealed class ForestCover
                 float fray = (Noise(x / 40f, z / 40f, _seed + 77) - 0.5f) * 2f * _t.FrayDepth;
                 clear = Math.Min(clear, SmoothStep(town.Clear, town.Clear + 30f, town.Distance(new Vector2(x, z)) + fray));
             }
+        }
+        // A settlement clears its whole ground, a fly-through barn's approach with it. The fray only widens the clearing.
+        for (int k = 0; k < _grid.Settlements.Count; k++)
+        {
+            var place = _grid.Settlements[k];
+            if (place.Bounds.Grow(YardClear + 40f).HasPoint(new Vector2(x, z)))
+            {
+                float fray = MathF.Abs(Noise(x / 30f, z / 30f, _seed + 97) - 0.5f) * 30f;
+                clear = Math.Min(clear, SmoothStep(YardClear, YardClear + 25f, place.Distance(new Vector2(x, z)) - fray));
+            }
+        }
+        if (_models.TryGetValue(((int)MathF.Floor(x / FieldM), (int)MathF.Floor(z / FieldM)), out var models))
+        {
+            foreach (var (at, radius) in models)
+                clear = Math.Min(clear, SmoothStep(radius + ModelClear, radius + (2f * ModelClear), at.DistanceTo(new Vector2(x, z))));
         }
         // A camp clears its own margin round its buildings, frayed; a landing strip its ends' overruns too.
         for (int k = 0; k < _grid.Camps.Count; k++)
@@ -777,6 +810,16 @@ public sealed class ForestCover
             clear *= face.Outer(x, z) >= 0f ? BenchKeep : Math.Clamp(2f * (1f - face.TalusShare(x, z)), 0f, 1f);
         }
         return clear * Mathf.Lerp(1f, _t.RockKeep, SmoothStep(0f, 0.75f, RockMargin(x, z)));
+    }
+
+    // Ground the survey grid's fields and tracks or a dry wash's bed hold, which has no soft edge.
+    private bool Built(float x, float z) => _grid.Taken.Survey.Holds(new Vector2(x, z), 0f) || _grid.Bed(x, z) > 0f;
+
+    // 0 on the beach, easing to 1 over the ground above it, so the forest's edge follows a contour and not the beach's quads.
+    private float Shore(float x, float z)
+    {
+        float over = _grid.HeightAt(x, z) - _grid.Profile.BeachTop;
+        return over >= 2f * BeachFade ? 1f : SmoothStep(0f, BeachFade, over - (BeachFade * Noise(x / 40f, z / 40f, _seed + 98)));
     }
 
     private (float X, float Z) Wobble(float x, float z) =>
@@ -859,10 +902,51 @@ public sealed class ForestCover
                 break;
             float rx = 0.5f * (_t.CutMin + (U(Hash((int)at.X, (int)at.Y, _seed, 83)) * (_t.CutMax - _t.CutMin)));
             float rz = rx * (0.55f + (0.35f * U(Hash((int)at.X, (int)at.Y, _seed, 84))));
-            if (_cuts.Any(c => (c.Centre - at).Length() < c.Radii.X + rx + 300f) || _grid.Pads.Any(p => new Vector2(p.Position.X, p.Position.Z).DistanceTo(at) < rx + p.Radius + 200f))
+            if (_cuts.Any(c => (c.Centre - at).Length() < c.Radii.X + rx + 300f) || _grid.Pads.Any(p => new Vector2(p.Position.X, p.Position.Z).DistanceTo(at) < rx + p.Radius + 200f) || Holds(at, rx))
                 continue;
-            float heading = Mathf.RadToDeg(MathF.Atan2(_along.Y, _along.X)) + ((U(Hash((int)at.X, (int)at.Y, _seed, 85)) - 0.5f) * 40f);
+            float heading = Mathf.RadToDeg(_grid.ParallelRidges != null ? MathF.Atan2(_along.Y, _along.X) : Contour(at)) + ((U(Hash((int)at.X, (int)at.Y, _seed, 85)) - 0.5f) * 40f);
             _cuts.Add(new CutOver(_cuts.Count, at, new Vector2(rx, rz), heading));
+        }
+    }
+
+    // Whether a settlement, a field, a track, a wash or the beach lies within a cut-over's reach.
+    private bool Holds(Vector2 at, float radius)
+    {
+        float reach = radius * (1f + _t.CutRag);
+        if (_grid.Settlements.Any(s => s.Distance(at) < reach))
+            return true;
+        // A track is 9 m wide, so a wider step would pass over one.
+        for (float z = -reach; z <= reach; z += 8f)
+        {
+            for (float x = -reach; x <= reach; x += 8f)
+            {
+                if ((x * x) + (z * z) <= reach * reach && (Built(at.X + x, at.Y + z) || Shore(at.X + x, at.Y + z) < 1f))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    // The way along the slope at a point, in radians: a cut-over's length where no ridges give the strike.
+    private float Contour(Vector2 at)
+    {
+        const float Step = 128f;
+        float dx = _grid.HeightAt(at.X + Step, at.Y) - _grid.HeightAt(at.X - Step, at.Y), dz = _grid.HeightAt(at.X, at.Y + Step) - _grid.HeightAt(at.X, at.Y - Step);
+        return MathF.Atan2(dx, -dz);
+    }
+
+    private void Models()
+    {
+        // A feature clears its own models' ground, and a tunnel's lie under the forest.
+        foreach (var o in _grid.Objects.Take(_grid.TileObjects))
+        {
+            var at = new Vector2(o.Position.X, o.Position.Z);
+            float reach = o.Radius + (2f * ModelClear);
+            for (int b = (int)MathF.Floor((at.Y - reach) / FieldM); b <= (int)MathF.Floor((at.Y + reach) / FieldM); b++)
+            {
+                for (int a = (int)MathF.Floor((at.X - reach) / FieldM); a <= (int)MathF.Floor((at.X + reach) / FieldM); a++)
+                    (_models.TryGetValue((a, b), out var on) ? on : _models[(a, b)] = new()).Add((at, o.Radius));
+            }
         }
     }
 
@@ -914,17 +998,36 @@ public sealed class ForestCover
     }
 
     // Scales each colour class's odds (and the snags' weight) until a survey of the forested ground meets palette.json's shares.
+    // It surveys round the middle crest, or without ridges round the best covered of points 1 km apart, the middlemost of equals.
     private void Calibrate()
     {
         var at = _grid.RidgeLines.Count > 0 && _grid.RidgeLines[0].Crest.Count > 0
             ? _grid.RidgeLines.SelectMany(r => r.Crest).MinBy(p => new Vector2(p.X, p.Z).DistanceTo(_grid.Centre))
-            : new Vector3(_grid.Centre.X, 0f, _grid.Centre.Y);
+            : Thickest();
         for (int pass = 0; pass < 4; pass++)
         {
-            var (_, _, shares) = Survey(at.X, at.Z, 2000f);
+            var (perHa, _, shares) = Survey(at.X, at.Z, 2000f);
+            // With no tree to read, every gain would rise to its most and a world of snags would follow.
+            if (perHa <= 0f)
+                return;
             foreach (var (cls, target) in ClassTargets)
                 _classGain[cls] = _classGain.GetValueOrDefault(cls, 1f) * Math.Clamp(target / Math.Max(shares.GetValueOrDefault(cls), 1e-3f), 0.25f, 4f);
         }
+    }
+
+    private Vector3 Thickest()
+    {
+        int reach = (int)((_grid.HalfExtent - 1000f) / 1024f);
+        var points = Enumerable.Range(0, ((2 * reach) + 1) * ((2 * reach) + 1))
+            .Select(k => new Vector2(((k % ((2 * reach) + 1)) - reach) * 1024f, ((k / ((2 * reach) + 1)) - reach) * 1024f)).OrderBy(p => p.LengthSquared()).ToArray();
+        var cover = new float[points.Length];
+        System.Threading.Tasks.Parallel.For(0, points.Length, k =>
+        {
+            for (int j = 0; j < 64; j++)
+                cover[k] += DensityAt(_grid.Centre.X + points[k].X + (((j % 8) - 3.5f) * 250f), _grid.Centre.Y + points[k].Y + (((j / 8) - 3.5f) * 250f));
+        });
+        var at = points[Array.IndexOf(cover, cover.Max())];
+        return new Vector3(_grid.Centre.X + at.X, 0f, _grid.Centre.Y + at.Y);
     }
 
     /// <summary>One palette stop: sRGB colour, weight and crown class.</summary>

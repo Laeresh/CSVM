@@ -238,6 +238,7 @@ public sealed record BiomeProfile
         CheckSearch(p, "camps.camp_search", p.Camps.CampsMax > 0, p.Camps.CampSearch, GeneratedCamps.CampSearches);
         CheckSearch(p, "camps.hideout_search", p.Camps.HideoutsMax > 0, p.Camps.HideoutSearch, GeneratedCamps.HideoutSearches);
         CheckTownsAndBelts(p);
+        CheckForest(p);
         if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Corn, g.Hay, g.Yard, g.Waste }
             .Any(l => l?.Cover is { } c && !Enum.TryParse<GroundCover.Cover>(c, ignoreCase: true, out _)))
         {
@@ -419,6 +420,39 @@ public sealed record BiomeProfile
             Refuse(look == null ? stands : look.Folder.Length == 0 || look.Model.Length == 0 || look.Far.Length == 0 || look.Width <= 0f,
                 $"trees.{key} names a folder, a model, its far stand-in and a width above 0 where the trees counts stand any");
         }
+    }
+
+    // Refuses a forest with no trees, no floor picture, a length that divides at 0, or cut-overs with no line to lie by.
+    private static void CheckForest(BiomeProfile p)
+    {
+        var t = p.Forest;
+        if (t.SeedShare <= 0f)
+        {
+            return;
+        }
+        void Refuse(bool bad, string says)
+        {
+            if (bad)
+            {
+                throw new JsonException($"the {p.Biome} profile's {says}");
+            }
+        }
+
+        Refuse(t.Models.Length == 0, "forest.seed_share lays a forest, and forest.models names no tree set");
+        Refuse(t.Floor.Length == 0, "forest.seed_share lays a forest, and forest.floor names no picture for its ground");
+        foreach (var (key, metres) in new[]
+        {
+            ("spacing", t.Spacing), ("gap_block", t.GapBlock), ("pine_clump_metres", t.PineClumpMetres), ("edge_soft", t.EdgeSoft), ("fray_metres", t.FrayMetres),
+            ("woodlot_metres", t.WoodlotMetres), ("tile_metres", t.TileMetres), ("crown_metres", t.CrownMetres),
+            ("patch_metres", t.PatchMetres.DefaultIfEmpty().Min()), ("age_metres", t.AgeMetres.DefaultIfEmpty().Min()),
+            ("fencerow_along", t.FencerowShare > 0f ? t.FencerowAlong : 1f), ("fencerow_across", t.FencerowShare > 0f ? t.FencerowAcross : 1f),
+        })
+        {
+            Refuse(metres <= 0f, $"forest.seed_share lays a forest, and forest.{key} is a length above 0");
+        }
+        Refuse(t.SheetMetres.DefaultIfEmpty().Min() <= 0f, "forest.seed_share lays a forest, and forest.sheet_metres starts its far canopy past 0 for every 3D Scenery word");
+        var (rivers, rail) = (GeneratedFarms.Lines["rivers"], GeneratedFarms.Lines["rails"]);
+        Refuse(t.CutsMax > 0 && !rivers.Held(p) && !rail.Held(p), $"forest.cuts_max lays cut-overs, and its worlds hold no line for them to lie by without {rivers.Needs} or {rail.Needs}");
     }
 
     // The numbers of a record type and the records nested in it, by reflection, so a new key needs no list kept beside it.
@@ -1414,6 +1448,9 @@ public sealed record BiomeProfile
     public sealed record ForestTune
     {
         public required string Models { get; init; }
+
+        /// <summary>The forest floor's picture, a <c>data/generated_ground</c> file stem. It darkens the ground under the trees.</summary>
+        public required string Floor { get; init; }
         public required float SeedShare { get; init; }
         public required float Spacing { get; init; }
         public required float MinSpacing { get; init; }
