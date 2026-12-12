@@ -108,7 +108,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave F, Proof
 
-10. ☐ F10 Mixed biomes in tests, a montage each, and the guide
+10. ☑ F10 Mixed biomes in tests, a montage each, and the guide
 
 ## Dependency and parallelism notes
 
@@ -455,9 +455,39 @@ The trees are counted over the whole map; a frame draws those near the camera. T
 
 # Wave F, Proof
 
-## F10 ☐ Mixed biomes in tests, a montage each, and the guide
+## F10 ☑ Mixed biomes in tests, a montage each, and the guide
 
 **Goal.** Each shared feature is shown working in a biome that never had it.
+
+**Landed.** Three mixed biomes are tested and were drawn in the engine, and `docs/generated-biomes.md` is written around the shared features.
+
+**The mixes** (`CSVM.Tests/MixedBiomes.cs`), each solved once and shared by every test class:
+
+| Mix | World | What it adds |
+|---|---|---|
+| Plains, seed 7 | farms along the rail and section lines, corn and hay, fences, a forest in patches | beside its own survey grid and settlements |
+| Desert, seed 2 | coal town, lumber camps, hideouts, the Plains' survey grid and settlements, a closed forest | everything that shares its ground |
+| Islands, seed 7 | farms along section lines, hideouts | on hills, with jungle of its own |
+
+`AssertApart` checks every pair of features for shared ground, in place of the pair checks older items wrote. `ManySeedsHoldTheRules` runs the mixes on seeds 1 to 8 in the release tier.
+
+**Faults the mixes found**, all fixed, none in a shipped world:
+
+- A hideout's levelled ground lay over a survey track, which is narrower than the 16 m the search samples by. `Fits` asks the survey for the whole box.
+- The islands' jungle grew over farm fields and lanes. `DensityMask` clears a farm's plots.
+- On desert scrub a camp's dirt and a landing strip took the scrub's edge picture over them and read as camouflage. A plot's ground takes no such strip.
+
+**Removed clearances.** Each of these was taken out once and failed an everyday test: farms off places, farms off the survey, camps off the survey, the strip's box against a narrow track, coal towns off the survey, the forest off the survey, the jungle off the farms. `Taken.Near` for coal towns and for camps was taken out over 16 desert seeds and failed nothing: the survey's fields, the standing models and the other rules keep them apart there first. The scrub strip is held by a release test.
+
+**Test time.** The everyday tests of the plan's six classes take 13 s one after another, where they took 44 s; summed over a run of all units, 50 s against 99. All everyday units took 66 s against 72 s, on a machine under other load both times. What left the everyday tier runs in the release tier, except `TheForestClearsWhatThePlainsHold`, whose world `ManySeedsClearTheirGround` solves there already.
+
+**Frame cost.** A forested desert costs what Appalachia does: 13.6 and 13.7 ms of GPU time against 13.9 and 14.0 over seven poses (four at 60 m, two at 300 m, one at 900 m, each over the densest forest of its world), by pose 10.1 to 16.8 against 12.0 to 16.0. Measured with the forest tour rig at 5120x1440, Enhanced, Rich on, two interleaved rounds on the desktop. The GPU was busy with other work, so the two worlds compare but the milliseconds are too high. The Steam Deck and Rich off were not measured.
+
+**⚠ Left as it is.** A camp's dirt has a straight edge where it meets scrub. The Plains' break earth still ends in square corners beside the forest. A belt of pine and hemlock draws almost black beside the same trees in the forest. A coal town or a camp with no farm or rail near has no road. On the desert's seed 58 a heap falls at 38.6 degrees against the 38 the tests allow.
+
+**Verified.** The hash check over seeds 1 to 40 reports no line differs, and the orchestrator's own run over seeds 1 to 6 agrees. Units pass (10826), the touched classes' release tier passes (26), `-Quick` passes and the 13 goldens are identical. The orchestrator viewed all three montages.
+
+**Original approach (kept for reference).**
 
 **Evidence (confidence: lead-only).** Agreed in the grilling; no mix has been laid yet.
 

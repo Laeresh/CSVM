@@ -625,6 +625,19 @@ public static class GeneratedWorld
                 bytes[(j * MaskSide) + i] = none ? (byte)0 : (byte)Math.Min(255, (int)MathF.Round(grid.Density(x, z) * open * VegetationMask.NeutralByte));
             }
         }
+        // Nor within a texel of a farm's field, lane or yard.
+        foreach (var plot in grows ? grid.Farms.SelectMany(f => f.Plots) : Array.Empty<GeneratedFarms.Plot>())
+        {
+            var box = plot.Bounds.Grow(texel);
+            for (int j = Math.Max(0, (int)((box.Position.Y - z0) / texel)); j < Math.Min(MaskSide, (box.End.Y - z0) / texel); j++)
+            {
+                for (int i = Math.Max(0, (int)((box.Position.X - x0) / texel)); i < Math.Min(MaskSide, (box.End.X - x0) / texel); i++)
+                {
+                    if (plot.Depth(x0 + ((i + 0.5f) * texel), z0 + ((j + 0.5f) * texel)) > -texel)
+                        bytes[(j * MaskSide) + i] = 0;
+                }
+            }
+        }
 
         return VegetationMask.FromBytes(bytes, x0, z0, x0 + (2f * grid.HalfExtent), z0 + (2f * grid.HalfExtent));
     }
@@ -1396,7 +1409,11 @@ public static class GeneratedWorld
                     }
                     if (!far)
                     {
-                        AddEdges(poly, mesh, origin, t, qx, qz, pieceGround, palette);
+                        // A plot's ground is worked, so the strip a scrub quad lays over its neighbours' sand is not for it.
+                        if (!Plotted(pieceMaterial))
+                        {
+                            AddEdges(poly, mesh, origin, t, qx, qz, pieceGround, palette);
+                        }
                         if (palette.Plots != null)
                         {
                             AddPlotEdges(poly, mesh, plot, pieceMaterial == palette.PlotVerge ? plots : null, palette, fringe);

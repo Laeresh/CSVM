@@ -15,63 +15,30 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class FarmLayoutsTests
 {
-    private static readonly Lazy<GeneratedWorld.Grid> Both = new(() => Solve(Mixed()));
-
-    private static readonly Lazy<GeneratedWorld.Grid> Plain = new(() => GeneratedWorld.Solve(
-        SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "plains.json")), Farmed("rails", "section_lines")), 1)!);
-
     private readonly ITestOutputHelper _out;
 
     public FarmLayoutsTests(ITestOutputHelper output) => _out = output;
 
     /// <summary>One set of crop shares grows corn and hay in both layouts, and one question answers for both.</summary>
     [Fact]
-    public void EitherLayoutGrowsCornAndHay()
-    {
-        var g = Both.Value;
-        foreach (var crop in new[] { GeneratedFarms.Crop.Corn, GeneratedFarms.Crop.Hay })
-        {
-            var quads = Quads(g).Where(q => g.FieldAt(q.Qx, q.Qz) == (GeneratedWorld.Field)crop).Select(q => q.Box.GetCenter()).ToList();
-            var plots = g.Farms.SelectMany(f => f.Fields).Where(p => p.Crop == crop).Select(p => p.Middle).ToList();
-            _out.WriteLine($"{crop}: {quads.Count} survey quads, {plots.Count} valley fields");
-            Assert.True(quads.Count > 0 && plots.Count > 0, $"{crop} grows on {quads.Count} survey quads and {plots.Count} valley fields");
-            string file = (crop == GeneratedFarms.Crop.Corn ? g.Profile.Grounds.Corn : g.Profile.Grounds.Hay)!.Texture;
-            Assert.All(quads.Concat(plots), p =>
-            {
-                Assert.Equal(crop, g.LaidAt(p.X, p.Y));
-                Assert.Equal(g.ScouredAt(p.X, p.Y) ? g.Profile.Grounds.Scoured!.Texture : file, GeneratedMap.LaidGround(g, p.X, p.Y));
-            });
-        }
-    }
+    public void EitherLayoutGrowsCornAndHay() => AssertCornAndHay(MixedBiomes.Plains.Value);
 
     /// <summary>A valley farmstead takes a fence open at its lane, trees round its house and a windbreak. The
-    /// fence stands in its turned yard, clear of its models. With the switches off it takes none.</summary>
+    /// fence stands in its turned yard, clear of its models.</summary>
     [Fact]
-    public void AValleyFarmsteadHasAFenceAndTrees()
+    public void AValleyFarmsteadHasAFenceAndTrees() => AssertFencesAndTrees(MixedBiomes.Plains.Value, 2);
+
+    /// <summary>The same holds on ridges, where the survey takes part of each valley, with camps beside both. The shipped ridges,
+    /// with the switches off, take no fence and no tree.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void RidgesHoldBothLayouts()
     {
-        var g = Both.Value;
-        var trees = GeneratedTrees.Place(g).Select(t => new Vector2(t.At.X, t.At.Z)).ToList();
-        var steads = GeneratedFences.Lay(g, Array.Empty<GeneratedTrees.Tree>()).Where(s => s.Farm.Plots.Count > 0).ToList();
-        Assert.NotEmpty(steads);
-        Assert.Equal(g.Farms.Count(f => f.Yard != null), steads.Count);
-        int yardTrees = 0, belts = 0;
-        foreach (var s in steads)
-        {
-            var farm = g.Farms.Single(f => f.Yard == s.Farm.Centre);
-            Assert.True(s.Spans.Count > 60, $"the farm at {s.Farm.Centre} has {s.Spans.Count} fence spans");
-            foreach (var p in s.Spans.SelectMany(x => new[] { x.A, x.B }).Concat(s.Posts))
-            {
-                Assert.True(farm.YardDistance(p) <= 0f, $"a fence at {p} stands off the yard at {s.Farm.Centre}");
-                Assert.All(farm.Models, m => Assert.True(p.DistanceTo(new Vector2(m.Position.X, m.Position.Z)) > GeneratedModels.FootingOf(m.Name)!.Half.X, $"a fence at {p} on the {m.Name}"));
-            }
-            // The gate lies toward the valley floor, where the lane climbs to the yard.
-            Assert.True((s.Gate - s.Farm.Centre).Normalized().Dot(farm.Front) > 0.999f);
-            Assert.DoesNotContain(s.Spans, x => ((x.A + x.B) / 2f).DistanceTo(s.Gate) < 8f);
-            yardTrees += trees.Count(t => farm.YardDistance(t) <= 0f);
-            belts += trees.Count(t => farm.YardDistance(t) is > 0f and < 30f);
-        }
-        _out.WriteLine($"{steads.Count} valley farmsteads, {yardTrees} yard trees, {belts} windbreak trees");
-        Assert.True(yardTrees >= steads.Count && belts > 10 * steads.Count, $"{steads.Count} farmsteads, {yardTrees} yard trees, {belts} windbreak trees");
+        var g = MixedBiomes.Solve("appalachia", Mixed(), 1);
+        AssertCornAndHay(g);
+        AssertFencesAndTrees(g, 10);
+        Assert.Contains(g.Farms, f => f.Fields.Any());
+        MixedBiomes.AssertApart(g, _out, 100);
 
         var shipped = ParallelRidgesTests.SeedOne.Value;
         Assert.Contains(shipped.Farmsteads, _ => true);
@@ -79,24 +46,12 @@ public class FarmLayoutsTests
         Assert.Empty(GeneratedTrees.Place(shipped));
     }
 
-    /// <summary>No plot of a valley farm, a camp or a road lies on a survey field or a track's paint.</summary>
-    [Fact]
-    public void ValleyFarmsAndCampsKeepOffSurveyFieldsAndTracks()
-    {
-        var g = Both.Value;
-        Assert.Contains(g.Farms, f => f.Fields.Any());
-        AssertOffSurvey(g, _out);
-    }
-
-    /// <summary>On the Plains, which have no valley, the farms lie in blocks along the rail and along section lines, square to them.
-    /// They keep off the rail, the survey's tracks and fields and one another.</summary>
+    /// <summary>On the Plains, which have no valley, the farms lie in blocks along the rail and along section lines, square to them.</summary>
     [Fact]
     public void FarmsFollowARailAndSectionLines()
     {
-        var g = Plain.Value;
+        var g = MixedBiomes.Plains.Value;
         Assert.Empty(g.ValleyLines);
-        GeneratedFarmsTests.Check(g, _out, 16f);
-        AssertOffSurvey(g, _out);
         var rail = g.Lines!.Rail!;
         float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
         var sections = new[] { (g.SurveyX, true), (g.SurveyZ, false) }.SelectMany(s => s.Item1.Where(l => l.Level == 2).Select(l => (At: (s.Item2 ? x0 : z0) + (l.Edge * GeneratedWorld.MeshMetres), X: s.Item2))).ToList();
@@ -126,7 +81,7 @@ public class FarmLayoutsTests
     [Fact]
     public void AFollowedLinesFloorIsTheGroundBesideIt()
     {
-        var g = Plain.Value;
+        var g = MixedBiomes.Plains.Value;
         var rail = g.Lines!.Rail!;
         var spans = rail.Viaducts.Concat(rail.Tunnels).Select(s => (s.From, s.To)).Concat(rail.Bridges.Select(b => (b.From, b.To))).ToList();
         int cut = 0, fill = 0;
@@ -168,7 +123,7 @@ public class FarmLayoutsTests
             CoalTowns = a.CoalTowns with { TownsMin = 0, TownsMax = 0, Kits = none },
         }).ToJson());
         var gz = GeneratedWorldTests.HandBuiltWorld(out _, out _, out _);
-        GeneratedWorld.Apply(gz, 1, Tiles(alone));
+        GeneratedWorld.Apply(gz, 1, MixedBiomes.Tiles("appalachia", alone));
         var g = gz.Generated!;
         _out.WriteLine($"{string.Join("/", g.Camps.Select(c => c.Kind))}");
         Assert.NotEmpty(g.Camps);
@@ -198,46 +153,6 @@ public class FarmLayoutsTests
         Assert.Equal(("plain", "plain_edge"), (p with { Grounds = p.Grounds with { Yard = new() { Texture = "plain", Edge = "plain_edge" } }, Farms = p.Farms with { YardTexture = string.Empty } }).FarmYard);
     }
 
-    // The Plains with Appalachia's valley farms along `lines`, half its quarter sections left to them. The
-    // sections are larger and the blocks shallower, so the world holds few enough plots to check.
-    internal static BiomeProfile Farmed(params string[] lines)
-    {
-        var a = ParallelRidgesTests.Profile;
-        var p = BiomeProfile.Named("plains")!;
-        return BiomeProfile.Parse((p with
-        {
-            Grounds = p.Grounds with { Corn = a.Grounds.Corn, Hay = a.Grounds.Hay },
-            Fields = p.Fields with { SectionMetres = 4800f, PastureShare = 0.5, WheatShare = 0.3, CornShare = 0.2, HayShare = 0.2 },
-            Farms = a.Farms with { Lines = lines, Reach = 250f },
-            Roads = a.Roads,
-        }).ToJson());
-    }
-
-    // No plot lies on a survey field or a track's paint, and many lie near one.
-    internal static void AssertOffSurvey(GeneratedWorld.Grid g, ITestOutputHelper output)
-    {
-        int near = 0;
-        var found = new List<string>();
-        var laid = Quads(g).Where(q => g.FieldAt(q.Qx, q.Qz) != GeneratedWorld.Field.None || g.TrackAt(q.Qx, q.Qz, 1, 0) || g.TrackAt(q.Qx, q.Qz, 0, 1)).ToList();
-        foreach (var plot in g.Farms.SelectMany(f => f.Plots))
-        {
-            var reach = plot.Bounds.Grow(100f);
-            foreach (var (qx, qz, box) in laid.Where(q => q.Box.Intersects(reach)))
-            {
-                bool field = g.FieldAt(qx, qz) != GeneratedWorld.Field.None;
-                near += field ? 1 : 0;
-                if (field && GeneratedFarms.Overlap(plot, Box(box)))
-                    found.Add($"a {plot.Crop} at {plot.Middle} on the field at {box.Position}");
-                if ((g.TrackAt(qx, qz, 1, 0) && GeneratedFarms.Overlap(plot, Box(new Rect2(box.End.X - 3f, box.Position.Y, 6f, box.Size.Y))))
-                    || (g.TrackAt(qx, qz, 0, 1) && GeneratedFarms.Overlap(plot, Box(new Rect2(box.Position.X, box.End.Y - 3f, box.Size.X, 6f)))))
-                    found.Add($"a {plot.Crop} at {plot.Middle} on a track by {box.Position}");
-            }
-        }
-        output.WriteLine($"{g.Farms.Sum(f => f.Fields.Count())} valley fields, {g.Camps.Count} camps, {near} plot and survey quad pairs within 100 m");
-        Assert.True(near > 100, $"{near} pairs lie near each other");
-        Assert.True(found.Count == 0, $"{found.Count}: {string.Join("; ", found.Take(8))}");
-    }
-
     // Appalachia with the Plains' survey grid, settlements and trees, its valley farms fenced.
     private static BiomeProfile Mixed()
     {
@@ -255,21 +170,47 @@ public class FarmLayoutsTests
         }).ToJson());
     }
 
-    private static SeamTiles Tiles(BiomeProfile profile) => SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "appalachia.json")), profile);
-
-    private static GeneratedWorld.Grid Solve(BiomeProfile profile) => GeneratedWorld.Solve(Tiles(profile), 1)!;
-
-    private static IEnumerable<(int Qx, int Qz, Rect2 Box)> Quads(GeneratedWorld.Grid g)
+    private void AssertCornAndHay(GeneratedWorld.Grid g)
     {
-        const float Q = GeneratedWorld.MeshMetres;
-        float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
-        for (int qz = 0; qz < g.Quads; qz++)
+        foreach (var crop in new[] { GeneratedFarms.Crop.Corn, GeneratedFarms.Crop.Hay })
         {
-            for (int qx = 0; qx < g.Quads; qx++)
-                yield return (qx, qz, new Rect2(x0 + (qx * Q), z0 + (qz * Q), Q, Q));
+            var quads = MixedBiomes.Quads(g).Where(q => g.FieldAt(q.X, q.Z) == (GeneratedWorld.Field)crop).Select(q => q.Box.GetCenter()).ToList();
+            var plots = g.Farms.SelectMany(f => f.Fields).Where(p => p.Crop == crop).Select(p => p.Middle).ToList();
+            _out.WriteLine($"{crop}: {quads.Count} survey quads, {plots.Count} valley fields");
+            Assert.True(quads.Count > 0 && plots.Count > 0, $"{crop} grows on {quads.Count} survey quads and {plots.Count} valley fields");
+            string file = (crop == GeneratedFarms.Crop.Corn ? g.Profile.Grounds.Corn : g.Profile.Grounds.Hay)!.Texture;
+            Assert.All(quads.Concat(plots), p =>
+            {
+                Assert.Equal(crop, g.LaidAt(p.X, p.Y));
+                Assert.Equal(g.ScouredAt(p.X, p.Y) ? g.Profile.Grounds.Scoured!.Texture : file, GeneratedMap.LaidGround(g, p.X, p.Y));
+            });
         }
     }
 
-    private static GeneratedFarms.Plot Box(Rect2 b) => GeneratedFarms.Plot.Of(
-        new[] { b.Position, new Vector2(b.End.X, b.Position.Y), b.End, new Vector2(b.Position.X, b.End.Y) }, GeneratedFarms.Crop.Lane, Colors.White, Vector2.Right);
+    // Each farmstead has `belt` windbreak trees on average: the Plains' belts stand only at some, and off the forest.
+    private void AssertFencesAndTrees(GeneratedWorld.Grid g, int belt)
+    {
+        var trees = GeneratedTrees.Place(g).Select(t => new Vector2(t.At.X, t.At.Z)).ToList();
+        var steads = GeneratedFences.Lay(g, Array.Empty<GeneratedTrees.Tree>()).Where(s => s.Farm.Plots.Count > 0).ToList();
+        Assert.NotEmpty(steads);
+        Assert.Equal(g.Farms.Count(f => f.Yard != null), steads.Count);
+        int yardTrees = 0, belts = 0;
+        foreach (var s in steads)
+        {
+            var farm = g.Farms.Single(f => f.Yard == s.Farm.Centre);
+            Assert.True(s.Spans.Count > 60, $"the farm at {s.Farm.Centre} has {s.Spans.Count} fence spans");
+            foreach (var p in s.Spans.SelectMany(x => new[] { x.A, x.B }).Concat(s.Posts))
+            {
+                Assert.True(farm.YardDistance(p) <= 0f, $"a fence at {p} stands off the yard at {s.Farm.Centre}");
+                Assert.All(farm.Models, m => Assert.True(p.DistanceTo(new Vector2(m.Position.X, m.Position.Z)) > GeneratedModels.FootingOf(m.Name)!.Half.X, $"a fence at {p} on the {m.Name}"));
+            }
+            // The gate lies toward the valley floor, where the lane climbs to the yard.
+            Assert.True((s.Gate - s.Farm.Centre).Normalized().Dot(farm.Front) > 0.999f);
+            Assert.DoesNotContain(s.Spans, x => ((x.A + x.B) / 2f).DistanceTo(s.Gate) < 8f);
+            yardTrees += trees.Count(t => farm.YardDistance(t) <= 0f);
+            belts += trees.Count(t => farm.YardDistance(t) is > 0f and < 30f);
+        }
+        _out.WriteLine($"{steads.Count} valley farmsteads, {yardTrees} yard trees, {belts} windbreak trees");
+        Assert.True(yardTrees >= steads.Count && belts > belt * steads.Count, $"{steads.Count} farmsteads, {yardTrees} yard trees, {belts} windbreak trees");
+    }
 }
