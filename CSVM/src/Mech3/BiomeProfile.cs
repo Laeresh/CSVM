@@ -160,6 +160,15 @@ public sealed record BiomeProfile
 
     public required SortieTune Sortie { get; init; }
 
+    /// <summary>The dirt track's picture, which a survey track and a farm's or camp's road draw alike. The fields or the
+    /// roads name it, and <see cref="Parse"/> refuses two names for it.</summary>
+    internal string TrackPicture => Fields.TrackEdge.Length > 0 ? Fields.TrackEdge : Roads.Texture;
+
+    /// <summary>A valley farmstead's yard and its edge: the farms' own where they name one, else the settlements' yard ground.
+    /// The two differ only where <see cref="GroundNames.Yard"/> is a coal town's waste.</summary>
+    internal (string Ground, string Edge) FarmYard => Farms.YardTexture.Length > 0 ? (Farms.YardTexture, Farms.YardTexture + "_edge")
+        : (Grounds.Yard?.Texture ?? string.Empty, Grounds.Yard?.Edge ?? string.Empty);
+
     /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
     public static BiomeProfile? Named(string biome) =>
@@ -195,19 +204,24 @@ public sealed record BiomeProfile
             throw new JsonException($"a biome profile names sand's, scrub's and rock's chapter texture, sand's and scrub's bare, scrub's, rock's and beach's edge, a sea, road and yard colour of three each, its sea layouts from {string.Join(", ", SeaLayouts)}, each once, and at least one island, no more than its most");
         }
         if (p.Fields.SeedShare > 0 && (g.WheatRipe == null || g.WheatYoung == null || g.Fallow == null || g.Stubble == null || g.Scoured == null
-            || p.Fields.TrackEdge.Length == 0 || p.Fields.TrackJunction.Length == 0 || p.Fields.Split < 2))
+            || p.TrackPicture.Length == 0 || p.Fields.TrackJunction.Length == 0 || p.Fields.Split < 2))
         {
             throw new JsonException("a biome profile that lays a survey grid names its five field grounds and its track textures, and splits a section at least in two");
         }
+        if (p.Fields.TrackEdge.Length > 0 && p.Roads.Texture.Length > 0 && p.Fields.TrackEdge != p.Roads.Texture)
+        {
+            throw new JsonException("a biome profile's survey tracks and its roads draw one picture, named in either group or alike in both");
+        }
         if ((p.Fields.CornShare > 0 && g.Corn == null) || (p.Fields.HayShare > 0 && g.Hay == null)
             || (p.Farms.FarmsMax > 0 && (g.WheatRipe == null || g.WheatYoung == null || g.Fallow == null || g.Stubble == null
-                || p.Farms.FringeTexture.Length == 0 || p.Farms.YardTexture.Length == 0 || p.Roads.Texture.Length == 0 || p.Roads.Width <= 0f)))
+                || p.Farms.FringeTexture.Length == 0 || p.FarmYard.Ground.Length == 0 || p.FarmYard.Edge.Length == 0 || p.TrackPicture.Length == 0 || p.Roads.Width <= 0f)))
         {
             throw new JsonException("a biome profile that grows corn or hay names its ground, and one that lays farms its four field grounds, fringe, yard, and a road's width and picture");
         }
-        if (p.Camps.CampsMax + p.Camps.HideoutsMax > 0 && (p.Farms.FarmsMax <= 0 || p.Camps.DirtTexture.Length == 0))
+        if (p.Camps.CampsMax + p.Camps.HideoutsMax > 0 && (p.Camps.DirtTexture.Length == 0 || p.Farms.FringeTexture.Length == 0
+            || p.TrackPicture.Length == 0 || p.Roads.Width <= 0f))
         {
-            throw new JsonException("a biome profile that lays camps names their dirt and its edge, and lays farms, whose plots and lane ground the camps draw in");
+            throw new JsonException("a biome profile that lays camps names their dirt, the farms' fringe that edges it, and a road's width and picture");
         }
         CheckKits(p, "settlements.farm_kits", p.Settlements.FarmsPerSection > 0f, p.Settlements.FarmKits, GeneratedKits.YardFarms.Keys);
         CheckKits(p, "settlements.base_kits", p.Settlements.BasesMax > 0, p.Settlements.BaseKits, GeneratedKits.YardCamps.Keys);
@@ -1105,7 +1119,8 @@ public sealed record BiomeProfile
         public required double HalfTrackShare { get; init; }
         public required float TrackSlope { get; init; }
 
-        /// <summary>The track's edge strip and its corner junction (<c>data/generated_ground</c> file stems), empty where none.</summary>
+        /// <summary>The track's edge strip (<see cref="TrackPicture"/>) and its corner junction (<c>data/generated_ground</c> file
+        /// stems), empty where none.</summary>
         public required string TrackEdge { get; init; }
         public required string TrackJunction { get; init; }
     }
@@ -1123,6 +1138,9 @@ public sealed record BiomeProfile
         public required IReadOnlyDictionary<string, double> BaseKits { get; init; }
         public required IReadOnlyDictionary<string, double> TownKits { get; init; }
         public required IReadOnlyDictionary<string, double> BarnKits { get; init; }
+
+        /// <summary>Whether <see cref="GeneratedFences"/> stands a fence, and some pens, at each farmstead and base.</summary>
+        public required bool Fences { get; init; }
         public required float FarmsPerSection { get; init; }
         public required double DerelictShare { get; init; }
         public required double DroughtLean { get; init; }
@@ -1171,6 +1189,9 @@ public sealed record BiomeProfile
     {
         /// <summary>The <see cref="GeneratedKits.Farmsteads"/> a farmstead is built from, with a share each.</summary>
         public required IReadOnlyDictionary<string, double> Kits { get; init; }
+
+        /// <summary>Whether <see cref="GeneratedFences"/> stands a fence at each farmstead.</summary>
+        public required bool Fences { get; init; }
         public required int FarmsMax { get; init; }
         public required float FarmsteadSpacing { get; init; }
         public required float BlockMin { get; init; }
@@ -1198,7 +1219,7 @@ public sealed record BiomeProfile
         public required float Fringe { get; init; }
 
         /// <summary>The meadow's soft edge over a field's open rim and the yard's ground (<c>data/generated_ground</c> stems).
-        /// The yard's edge is its stem with <c>_edge</c>.</summary>
+        /// The yard's edge is its stem with <c>_edge</c>, and an empty yard is the settlements' (<see cref="FarmYard"/>).</summary>
         public required string FringeTexture { get; init; }
         public required string YardTexture { get; init; }
     }
@@ -1220,7 +1241,7 @@ public sealed record BiomeProfile
 
     /// <summary>Lumber camps and pirate hideouts on the valley floors (<see cref="GeneratedCamps"/>): <see cref="CampsMin"/> to
     /// <see cref="CampsMax"/> camps at the forest's cut-overs, <see cref="HideoutsMin"/> to <see cref="HideoutsMax"/> hideouts, each
-    /// with a dirt landing strip. They draw the farms' yard and lane grounds. Each key is listed in docs/architecture/Mech3.md.
+    /// with a dirt landing strip. They draw in the farms' fringe and the roads' picture, farms laid or not. Each key is listed in docs/architecture/Mech3.md.
     /// Both maxima 0 lay none.</summary>
     public sealed record CampTune
     {
@@ -1250,7 +1271,7 @@ public sealed record BiomeProfile
         public required string DirtTexture { get; init; }
     }
 
-    /// <summary>Trees on the survey grid (<see cref="GeneratedTrees"/>): shelterbelts along <see cref="BeltShare"/> of the
+    /// <summary>Trees of either field layout (<see cref="GeneratedTrees"/>): shelterbelts along <see cref="BeltShare"/> of the
     /// section-line miles and north and west of <see cref="FarmBeltShare"/> of the living farmsteads. A belt has
     /// <see cref="RowsMin"/> to <see cref="RowsMax"/> rows <see cref="RowMetres"/> apart, a tree every <see cref="TreeMetres"/>.
     /// Its first row stands <see cref="OffsetMetres"/> off its line. A farmstead's yard holds <see cref="YardTreesMin"/> to

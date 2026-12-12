@@ -40,7 +40,8 @@ public class TakenGroundTests
     }
 
     /// <summary>Camps and valley farms laid again, with settlements standing where their own stood, take none of that ground.
-    /// No farmstead lies in a hideout's quiet ground, and a town stays hideout_keep from each hideout.</summary>
+    /// No farmstead lies in a hideout's quiet ground, and a town stays hideout_keep from each hideout.
+    /// Nor do camps and roads take a survey's fields.</summary>
     [Fact]
     public void CampsAndValleyFarmsKeepOffSettlements()
     {
@@ -78,6 +79,7 @@ public class TakenGroundTests
                 found.Add($"a farm by {at}");
         }
         Assert.True(found.Count == 0, string.Join("; ", found));
+        CampsAndRoadsKeepOffSurveyFields(g);
     }
 
     /// <summary>A section-line belt keeps off a kept plot, a lane and a place that is no settlement of its grid.</summary>
@@ -121,5 +123,22 @@ public class TakenGroundTests
             for (float x = box.Position.X; x <= box.End.X; x += step)
                 yield return new Vector2(x, z);
         }
+    }
+
+    // Camps and roads laid again, with survey fields standing where their own stood, take none of those fields.
+    private void CampsAndRoadsKeepOffSurveyFields(GeneratedWorld.Grid g)
+    {
+        g.Taken.Places.Clear();
+        var (camps, farms) = (g.Camps.ToList(), g.Farms.Where(f => f.Fields.Any()).ToList());
+        var road = GeneratedCamps.Link(g, camps, farms).Towns.First(t => t.Plots.Count > 4);
+        var fields = camps.Select(c => c.Origin).Append(road.Plots[road.Plots.Count / 2].Middle)
+            .Select(at => Plot(new Rect2(at, Vector2.Zero).Grow(64f), GeneratedFarms.Crop.Corn)).ToList();
+        fields.ForEach(g.Taken.Survey.Add);
+
+        var again = GeneratedCamps.Lay(g, new List<GeneratedWorld.PlacedObject>());
+        Assert.NotEmpty(again);
+        var plots = again.SelectMany(c => c.Plots).Concat(GeneratedCamps.Link(g, camps, farms).Towns.SelectMany(t => t.Plots)).ToList();
+        _out.WriteLine($"{again.Count} camps, {plots.Count} plots");
+        Assert.DoesNotContain(plots, p => fields.Any(f => GeneratedFarms.Overlap(p, f)));
     }
 }

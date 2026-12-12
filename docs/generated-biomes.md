@@ -178,7 +178,8 @@ kept below the zenith.
   farmsteads and barns, and `g.Taken.OnPlot(p, metres)` for the plots of camps, farms and lanes where it runs after
   those. When its pass is done, the `Grid` constructor enters what it laid: buildings as a place (`Places`), ground that
   holds its own clearance as plots (`Kept`), and ways a lane may cross (`Crossed`). A placer keeps its own features apart
-  itself and enters nothing it gave up. Pads, pins, rivers, the rail and yard quads keep their own records, which it asks too.
+  itself and enters nothing it gave up. The survey grid's fields and tracks are in `Survey`, which a placer on valley
+  floors asks with `g.Taken.Survey.Holds(p, 0f)`, their clearance being inside the plots. Pads, pins, rivers, the rail and yard quads keep their own records, which it asks too.
 - Coal towns stand at the rail's sidings (`GeneratedCoalTowns`, the profile's `coal_towns` group, all 0 outside
   appalachia), in world space on their own seeded stream after the settlements: the mine's tipple over the siding,
   its works up toward the ridge, the depot by the track and rows of company houses along the contour. Their spoil
@@ -192,6 +193,19 @@ kept below the zenith.
   off the water, the rail, pads, rock and the towns. A farmstead stands at the block's upper end with a dirt lane
   down between two strips. Fields are convex plots the ground mesh cuts along their sides, so no field edge follows
   a quad, and the forest keeps out of them and draws fencerows along a share of their sides.
+- The survey grid (`fields.seed_share` above 0) and the valley farms (`farms.farms_max` above 0) are two layouts over one
+  set of inputs, and a profile may lay either or both:
+  - **Crops.** Both draw a field's kind by the `fields` shares (`wheat_share`, `fallow_share`, `corn_share`,
+    `hay_share`, stubble the rest) and its picture and cover from the kind's `grounds` entry. Corn and hay need theirs
+    named. Pasture is each layout's own (`fields.pasture_share` per quarter section, `farms.pasture_share` per field).
+  - **Yards.** `grounds.yard` is the farmyard of both. A biome whose coal towns take it for their waste names the valley
+    farms' own in `farms.yard_texture`, with its edge under the same stem and `_edge`.
+  - **Tracks.** `fields.track_edge` or `roads.texture` names the one picture of every track, lane and road.
+  - **Fences.** `settlements.fences` and `farms.fences` stand one at each farmstead of that layout.
+  - **Trees.** `trees.farm_belt_share`, `yard_trees_*` and `dead_*` count for every farmstead of either layout.
+  - **Fringe.** `farms.fringe` and `fringe_texture` edge a valley field and a camp's dirt. A survey field draws none.
+- Code asks what either layout laid through `Grid.LaidAt(x, z)`, and which farmsteads stand through `Grid.Farmsteads`,
+  whose yards each have a frame of their own.
 - Curved roads are the shared `GeneratedRoads` module, which knows no farm or biome: a caller builds a network of
   nodes and links, and the profile's `roads` block (`width`, `turn_radius`, `junction_radius`, `keep`, `sliver`,
   `texture`) sets how it plans them. Corners round on arcs, a T junction's mouth flares, and a road is cut into convex
@@ -200,7 +214,8 @@ kept below the zenith.
   straight way reaches runs beside the rail and over it square at a level crossing; no road crosses a river, and the
   other biomes carry the block with every value 0.
 - Lumber camps and pirate hideouts are laid before the farms (`GeneratedCamps`, the profile's `camps` group, all 0
-  outside appalachia). A lumber camp stands below a cut-over on the nearest ground that levels, its yard in packed dirt
+  outside appalachia). They need valley floor lines but no farms: a profile that lays them names `camps.dirt_texture`,
+  `farms.fringe_texture` and the roads' width and picture. A lumber camp stands below a cut-over on the nearest ground that levels, its yard in packed dirt
   (`appalachia_strip`), and a dirt track runs from it to a valley floor or the rail; the fields keep off the track and the
   valley lane crosses it. A hideout stands at a dead mine near a quiet valley's end, away from the towns, the rail and
   the lumber camps, beside a dirt landing strip whose ground is levelled a quad's diagonal past its edges, so the 64 m

@@ -36,6 +36,8 @@ public static class GeneratedFarms
     // every GeneratedKits.Farmsteads kit, the bank barn's ramp at the back.
     private static readonly (float X0, float X1, float Z0, float Z1) Yard = (-38f, 38f, -68f, 28f);
 
+    private static readonly HashSet<string> Laid = GeneratedKits.Farmsteads.Values.SelectMany(k => k).Select(p => p.Model).ToHashSet(StringComparer.Ordinal);
+
     /// <summary>What a plot grows: pasture, a field ground by <see cref="GeneratedWorld.Field"/>'s numbering, a lane, a hedge between
     /// strips or a farmstead's yard.</summary>
     public enum Crop
@@ -54,6 +56,9 @@ public static class GeneratedFarms
         /// <summary>A camp's packed dirt (<see cref="GeneratedCamps"/>), drawn as a yard is in the camps' own ground.</summary>
         Dirt,
     }
+
+    /// <summary>Whether <paramref name="model"/> is one a valley farmstead's kit holds.</summary>
+    internal static bool Lays(string model) => Laid.Contains(GeneratedModels.BaseOf(model));
 
     /// <summary>Lays the farm blocks along <paramref name="g"/>'s valley floors and appends their farmsteads to
     /// <paramref name="objects"/>, off the ground taken before them (<see cref="TakenGround"/>). Draws on its own seeded
@@ -337,8 +342,7 @@ public static class GeneratedFarms
                 if (Side(k + 1, vy) > Side(laneSide, vy) + Yard.X0 - 8f && Side(k, vy) < Side(laneSide, vy) + Yard.X1 + 8f)
                     runs[k] = Cut(runs[k], vy - Yard.Z1 - 8f, vy - Yard.Z0 + 8f);
             }
-            taken.Add(Plot.Of(new[] { middle + (x * (Yard.X0 - 10f)) + (front * (Yard.Z0 - 10f)), middle + (x * (Yard.X1 + 10f)) + (front * (Yard.Z0 - 10f)),
-                middle + (x * (Yard.X1 + 10f)) + (front * (Yard.Z1 + 10f)), middle + (x * (Yard.X0 - 10f)) + (front * (Yard.Z1 + 10f)) }, Crop.Lane, Colors.White, front));
+            taken.Add(YardPlot(middle, front, 10f, Crop.Lane));
         }
 
         // The farmstead's lane runs from past the yard's kept margin down, to the floor's lane or as far as the ground is open.
@@ -356,7 +360,7 @@ public static class GeneratedFarms
         foreach (var field in plots)
         {
             bool corners = field.Corners.All(c => Arable(g, c + ((field.Middle - c).Normalized() * 0.5f), Spine((c - frame.Origin).Dot(frame.Along)), taken, slopes: true));
-            if (corners && !taken.Overlaps(field) && !kept.Any(k => Overlap(k, field))
+            if (corners && !taken.Overlaps(field) && !g.Taken.Survey.Overlaps(field) && !kept.Any(k => Overlap(k, field))
                 && !AnyInside(field, q => g.WaterAt(q.X, q.Y) || (g.Face?.RockAt(q.X, q.Y) ?? g.RockAt(q.X, q.Y)) || Slope(g, q) > t.MaxSlope + SlopeGrace))
                 kept.Add(field);
         }
@@ -365,8 +369,7 @@ public static class GeneratedFarms
             return null;
         if (yard is { } ground)
         {
-            plots.Add(Plot.Of(new[] { ground + (x * Yard.X0) + (front * Yard.Z0), ground + (x * Yard.X1) + (front * Yard.Z0), ground + (x * Yard.X1) + (front * Yard.Z1),
-                ground + (x * Yard.X0) + (front * Yard.Z1) }, Crop.Yard, Colors.White, front));
+            plots.Add(YardPlot(ground, front, 0f, Crop.Yard));
         }
         for (int k = 0; k < sides.Count; k++)
         {
@@ -767,12 +770,20 @@ public static class GeneratedFarms
                 (lo, hi) = (Math.Min(lo, y), Math.Max(hi, y));
             }
         }
-        return hi - lo <= t.YardRise;
+        return hi - lo <= t.YardRise && !g.Taken.Survey.Overlaps(YardPlot(middle, front, 0f, Crop.Yard));
+    }
+
+    // A yard's outline round its middle, each side out by `grow` metres.
+    private static Plot YardPlot(Vector2 middle, Vector2 front, float grow, Crop crop)
+    {
+        var x = new Vector2(front.Y, -front.X);
+        return Plot.Of(new[] { middle + (x * (Yard.X0 - grow)) + (front * (Yard.Z0 - grow)), middle + (x * (Yard.X1 + grow)) + (front * (Yard.Z0 - grow)),
+            middle + (x * (Yard.X1 + grow)) + (front * (Yard.Z1 + grow)), middle + (x * (Yard.X0 - grow)) + (front * (Yard.Z1 + grow)) }, crop, Colors.White, front);
     }
 
     // Whether a field may lie at a world point: in the map's inner square, off water, beds, rail, pads, pins, rock, places
-    // and earlier plots. A field (slopes) also needs gentle ground near the floor line, outside the woodlots. The cheap
-    // tests go first, the look through the lines' index last.
+    // and earlier plots. Nor may it lie on the survey grid's fields or tracks. A field (slopes) also needs gentle ground
+    // near the floor line, outside the woodlots. The cheap tests go first, the look through the lines' index last.
     private static bool Arable(GeneratedWorld.Grid g, Vector2 p, float spine, PlotIndex taken, bool slopes, bool crossing = false)
     {
         var t = g.Profile.Farms;
@@ -790,7 +801,7 @@ public static class GeneratedFarms
             || g.Pinned.Any(b => b.Grow(60f).HasPoint(p)) || (g.Face?.RockAt(p.X, p.Y) ?? g.RockAt(p.X, p.Y)))
             return false;
         int qx = (int)MathF.Floor((p.X - g.Centre.X + g.HalfExtent) / GeneratedWorld.MeshMetres), qz = (int)MathF.Floor((p.Y - g.Centre.Y + g.HalfExtent) / GeneratedWorld.MeshMetres);
-        if (g.YardAt(qx, qz) || g.Taken.Near(p, t.TownKeep))
+        if (g.YardAt(qx, qz) || g.Taken.Near(p, t.TownKeep) || g.Taken.Survey.Holds(p, 0f))
             return false;
         // The water's bed and edge in one look through the lines' index, then the rail. Near's carve margin would keep
         // fields a river's whole regraded bank away.
@@ -805,6 +816,37 @@ public static class GeneratedFarms
         float a = q.Dot(x), b = q.Dot(front);
         float da = Math.Max(Math.Max(Yard.X0 - a, a - Yard.X1), 0f), db = Math.Max(Math.Max(Yard.Z0 - b, b - Yard.Z1), 0f);
         return MathF.Sqrt((da * da) + (db * db));
+    }
+
+    /// <summary>A farmstead as either layout laid it, so one rule stands a fence or a tree at both.
+    /// The yard's <see cref="Frame"/>, the world's for a survey yard, holds <see cref="Area"/>, <see cref="Front"/> (its way
+    /// out) and <see cref="Gate"/>. <see cref="Centre"/> is the yard's middle in the world.</summary>
+    internal readonly record struct Farmstead(string Kind, Vector2 Centre, Transform2D Frame, Rect2 Area, Vector2 Front, Vector2 Gate, bool Fenced,
+        IReadOnlyList<Plot> Plots)
+    {
+        /// <summary>Whether it is neither derelict nor a pirate base.</summary>
+        public bool Living => Kind == GeneratedSettlements.Farm;
+
+        /// <summary>A survey grid's farmstead, its gate where its lane leaves the yard.</summary>
+        public static Farmstead Of(GeneratedWorld.Grid g, GeneratedSettlements.Settlement s)
+        {
+            var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
+            var (qx, qz, dx, dz) = s.Lane;
+            var gate = low + (new Vector2(qx + Math.Max(dx, 0), qz + Math.Max(dz, 0)) * GeneratedWorld.MeshMetres);
+            return new Farmstead(s.Kind, s.Centre, Transform2D.Identity, s.Area, s.Front, gate, g.Profile.Settlements.Fences, Array.Empty<Plot>());
+        }
+
+        /// <summary>A valley block's farmstead, whose lane climbs to the middle of its front.</summary>
+        public static Farmstead Of(GeneratedWorld.Grid g, Farm f) =>
+            new(GeneratedSettlements.Farm, f.Yard!.Value, new Transform2D(new Vector2(f.Front.Y, -f.Front.X), f.Front, f.Yard.Value),
+                new Rect2(Yard.X0, Yard.Z0, Yard.X1 - Yard.X0, Yard.Z1 - Yard.Z0), new Vector2(0f, 1f), new Vector2(0f, Yard.Z1), g.Profile.Farms.Fences, f.Plots);
+
+        /// <summary>A placed model in the yard's frame.</summary>
+        public GeneratedWorld.PlacedObject Local(GeneratedWorld.PlacedObject o)
+        {
+            var at = new Vector2(o.Position.X, o.Position.Z) * Frame;
+            return o with { Position = new Vector3(at.X, o.Position.Y, at.Y), Heading = o.Heading - Mathf.RadToDeg(Frame.Rotation) };
+        }
     }
 
     // A block's frame: u along the valley floor from the origin, v across it away from the floor line.
@@ -896,8 +938,9 @@ public static class GeneratedFarms
         public float YardDistance(Vector2 p) => Yard is { } y ? GeneratedFarms.YardDistance(p, y, new Vector2(Front.Y, -Front.X), Front) : float.MaxValue;
     }
 
-    // The plots laid so far by 64 m cell, so a block keeps off its neighbours' fields, lanes and yards.
-    private sealed class PlotIndex
+    /// <summary>Plots by 64 m cell. A block keeps off its neighbours' fields, lanes and yards by one, and every valley feature
+    /// off the survey grid's by another (<see cref="TakenGround.Survey"/>).</summary>
+    internal sealed class PlotIndex
     {
         private readonly Dictionary<(int, int), List<Plot>> _cells = new();
 
