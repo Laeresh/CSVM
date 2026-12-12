@@ -409,18 +409,28 @@ def control_car(m):
         for z in np.arange(z0 + 14.0, z1 - 8.0, 4.0):
             K.face_on(m, (s * x, y0 + 4.6, z), (s, 0, 0), -1.8, 1.8, -0.2, 2.6, ST, lift=0.02)
             K.face_on(m, (s * x, y0 + 4.6, z), (s, 0, 0), -1.6, 1.6, 0, 2.4, GL, lift=0.04)
+            K.face_on(m, (s * x, y0 + 4.6, z), (s, 0, 0), -0.06, 0.06, 0, 2.4, ST, lift=0.06)
+            K.face_on(m, (s * x, y0 + 4.6, z), (s, 0, 0), -1.6, 1.6, 1.5, 1.62, ST, lift=0.06)
         for z in (z0 + 14.0, z1 - 8.0):
             beam(m, (s * (x - 0.5), y1, z), (s * 12.0, under(12.0, z) + 0.5, z), ST, 0.5)
     # The bridge windows wrap the bow's taper.
     for s in (-1, 1):
         a, b = (s * x, y0 + 4.6, z0 + 12.0), (s * x * 0.5, (y0 + y1) / 2 + 0.6, z0)
-        poly(m, [V(a) + V((s * 0.05, 0, 0)), V(b) + V((s * 0.05, 0, 0)), V(b) + V((s * 0.05, 1.6, 0)), V(a) + V((s * 0.05, 2.4, 0))], GL, (s, 0, -0.5))
+        a, b = V(a), V(b)
+        # The wrapped pane and its frame: a casing behind the glass, four posts and a transom over it, all flat.
+        strip = lambda t0, t1, v0, v1, k, off: poly(m, [a + (b - a) * t + V((s * off, (2.4 - 0.8 * t) * v, 0)) for t, v in ((t0, v0), (t1, v0), (t1, v1), (t0, v1))], k, (s, 0, -0.5))
+        strip(-0.02, 1.02, -0.08, 1.08, ST, 0.03)
+        strip(0.0, 1.0, 0.0, 1.0, GL, 0.05)
+        for t in (0.2, 0.4, 0.6, 0.8):
+            strip(t - 0.012, t + 0.012, 0.0, 1.0, ST, 0.07)
+        strip(0.0, 1.0, 0.62, 0.67, ST, 0.07)
     # The bridge's own windows in the nose: a row ahead and a lower row to look down the approach.
     cy = (y0 + y1) / 2
     K.face_on(m, (0, cy, z0), (0, 0, -1), -3.1, 3.1, -2.5, 2.5, ST, lift=0.02)
     for dx in (-2.0, 0.0, 2.0):
         K.face_on(m, (dx, cy, z0), (0, 0, -1), -0.9, 0.9, 0.2, 2.3, GL, lift=0.04)
         K.face_on(m, (dx, cy, z0), (0, 0, -1), -0.9, 0.9, -2.3, -0.1, GL, lift=0.04)
+        K.face_on(m, (dx, cy, z0), (0, 0, -1), -0.05, 0.05, -2.3, 2.3, ST, lift=0.06)
     ladder(m, (0.0, y1, z1 - 3.0), (0.0, under(0.0, z1 - 3.0), z1 - 3.0), ST, (0, 0, 1))
     # The walkway from the car aft to the gallery.
     box(m, -1.0, 1.0, y0 + 0.5, y0 + 0.7, z1, GAL["z0"] - 24.0, ST, bottom=True)
@@ -463,7 +473,8 @@ def nacelle(side, n):
     x0, y0 = side * RX * k * 0.86, -RY * k * 0.5
     beam(m, (x0, y0, z - 5.0), (x - side * 3.0, y, z - 4.0), FS, 0.8)
     beam(m, (x0, y0, z + 5.0), (x - side * 3.0, y, z + 4.0), FS, 0.8)
-    beam(m, (side * RX * k * 0.985, y0 + 18.0, z), (x - side * 1.0, y + 4.0, z), FS, 0.6)
+    yu = y0 + 34.0   # the upper strut meets the envelope above the waist
+    beam(m, (side * RX * k * 0.985 * math.sqrt(1.0 - (yu / (RY * k)) ** 2), yu, z), (x - side * 1.0, y + 4.0, z), FS, 0.6)
     lattice(m, [(x0, y0, z - 5.0), (x0, y0, z + 5.0)], [(x - side * 3.0, y, z - 4.0), (x - side * 3.0, y, z + 4.0)], FG, 6, t=0.2, lace=0.2)
     return m
 

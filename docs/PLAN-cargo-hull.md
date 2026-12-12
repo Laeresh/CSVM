@@ -333,7 +333,7 @@ strikes its colours by the existing rule.
 `ZeppelinEnginesDisabled` at `:126-131`, `:1127-1131`. No engine has a destroy animation today.
 
 **Approach.** Give each nacelle a destructible def, and on its death stop the propeller, swap to
-the wreck nacelle and start its `smoke0`.
+the wreck nacelle and start its `smoke0`. A running engine hides `<name>_prop` and draws a blended blur disc on `<name>_hub` (7.4 radius), as a plane's propeller does (`PlaneBuilder.IsPropBlurTexture`); the disc is drawn by a shader, since the hull's atlases carry no alpha. A stopped or dead engine shows the blades.
 
 **Model recommendation.** Medium.
 
