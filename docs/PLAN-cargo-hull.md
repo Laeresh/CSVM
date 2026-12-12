@@ -83,10 +83,10 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, Blender blockout
 
-1. ☐ Measure `cargozep2`: bounds, engine and hook positions
-2. ☐ Live blockout of the hull at true size
-3. ☐ Blockout of the fittings: three cranes and the deck
-4. ☐ Four paint layouts in flat faction colours, and the user's picks
+1. ☑ Measure `cargozep2`: bounds, engine and hook positions
+2. ◐ Live blockout of the hull at true size
+3. ◐ Blockout of the fittings: three cranes and the deck
+4. ◐ Four paint layouts in flat faction colours, and the user's picks
 
 ### Wave B, generator and bake
 
@@ -127,7 +127,19 @@ after C11.
 
 # Wave A, Blender blockout
 
-## A1 ☐ Measure `cargozep2`: bounds, engine and hook positions
+## A1 ☑ Measure `cargozep2`: bounds, engine and hook positions
+
+**Landed.** Read from `extracted/C2/gamez/nodes.json` by summing each node's translation down the tree from `cargozep2` (every rotation in the tree is zero). Game axes: x beam, y up, z length with the bow at -z.
+
+| Part | Figure |
+|---|---|
+| Envelope | five gas bag sections at z -260, -128, 0, 128, 260; each a left and a right lobe 52 wide and 98.1 tall, 128 long (140.9 at the ends): about 666 long, 104 beam, 98 tall |
+| Engines | 14 propellers 9.6 across: inner row at x ±64.7, y -1.0, z -139.4, -11.4, 116.6; outer row at x ±57.1, y 27.3, z -179.9, -51.9, 76.1, 204.1 |
+| Cargo bay | 48 x 32 x 24 at (0, -81.0, 80.8) |
+| Crane | `zcrane` 92.3 long at (0, -51.9, 46.3); `zcrane_hook` at (85.1, -68.8, 46.3); `hookpoint` at (85.1, -73.0, 46.3) |
+| Fins | `tailfins` on `gasbag4`, so the stern is +z |
+
+**Original approach (kept for reference).**
 
 **Goal.** The blockout starts from measured numbers: `cargozep2`'s length, beam and height, its 14
 engine node positions, and the crane hook position of a hull that has one.
@@ -146,7 +158,7 @@ model's node positions>`. Record the figures in this item's landing commit.
 **Verify.** The printed bounds agree with the hull's size against a known plane in a `--freecam`
 capture of C2.
 
-## A2 ☐ Live blockout of the hull at true size
+## A2 ◐ Live blockout of the hull at true size
 
 **Goal.** The user can orbit a true-size blockout in their open Blender: a five-section ribbed
 envelope, fins, a keel freight gallery with cargo doors, a control car, 8 outrigger nacelles (four
@@ -167,7 +179,7 @@ hook, per the repo's rule that a look is the user's call.
 **⚠ Traps.** The blockout is throwaway. The `.blend` is not a source file and does not enter the
 repo.
 
-## A3 ☐ Blockout of the fittings: three cranes and the deck
+## A3 ◐ Blockout of the fittings: three cranes and the deck
 
 **Goal.** The side crane, the ventral trapeze, the stern boom and the dorsal landing deck each sit
 on the blockout as a separate collection that can be shown or hidden, with an empty at each hook
@@ -188,7 +200,7 @@ picks or rejects each fitting.
 **⚠ Traps.** The 85 m offset belongs to the side crane. The trapeze and the boom need their own
 approach geometry, which E14 implements; record the offsets chosen here.
 
-## A4 ☐ Four paint layouts in flat faction colours, and the user's picks
+## A4 ◐ Four paint layouts in flat faction colours, and the user's picks
 
 **Goal.** The blockout shows each of the four layouts (decision 5) in at least two factions'
 colours with the logo quads placed, and the user has said which shapes, fittings and layouts go
