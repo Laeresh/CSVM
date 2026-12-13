@@ -2632,7 +2632,8 @@ public partial class GameSession : Node3D
         FollowSpyglassSun();
 
         // Damage lab in flight (F19), bound to P1's real damage (src/Launch/InspectionLabs.cs).
-        _labs!.BuildFlightDamageLab(state, _rigs, () => StatsFor(iaOverride ?? HumanFieldPlanes.PlaneFor(_spec.Aircraft, 0)));
+        _labs!.BuildFlightDamageLab(state, _rigs, () => StatsFor(iaOverride ?? HumanFieldPlanes.PlaneFor(_spec.Aircraft, 0)),
+            () => _career?.GangFlight.RepairCaptain());
 
         // --canopy-holes= gives struck glass from the spawn frame on. A scripted cockpit shot need
         // not wait on an AI burst and a 0.3 draw. Every human pane, a splitscreen canopy being per

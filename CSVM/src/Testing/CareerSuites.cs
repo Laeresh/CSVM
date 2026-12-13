@@ -5364,6 +5364,21 @@ internal static class CareerSuites
         ctx.Check(Mathf.IsEqualApprox(captain.ThrustScale, tune) && slowed < whole,
             $"the captain's damaged engine flies a lower top speed: {whole:0.0} to {slowed:0.0} m/s ({(1f - (slowed / whole)) * 100f:0.0} % lost) at {tune:0.00} thrust");
         ctx.Note($"career-loop decision 14: a {(1f - tune) * 100f:0} % thrust loss costs the captain's {stats.NodeName} {(1f - (slowed / whole)) * 100f:0.0} % of its level top speed");
+        // F19 twice in a row repairs the plane and its guns, and the repaired parts can break again.
+        var lab = session.FindChildren("damage_lab", "Node", true, false).OfType<DamageLab>().FirstOrDefault();
+        lab?.Toggle();
+        lab?.Toggle();
+        ctx.Check(lab != null && damage.IsFull && Mathf.IsEqualApprox(captain.ThrustScale, 1f)
+                && before.All(p => p.Key.MuzzleCount == p.Value && p.Key.Armed(false) && p.Key.Ammo <= p.Key.Capacity),
+            $"a quick close of the damage lab repairs the hull, the engine and every gun: {string.Join(", ", before.Select(p => $"slot {p.Key.Slot} {p.Key.MuzzleCount}/{p.Value} muzzle(s), {p.Key.Ammo} rounds"))}");
+        for (int z = 0; z < damage.Zones.Count; z++)
+        {
+            damage.MirrorZone(z, 0f, 0f);
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(captainGuns.All(g => !g.Armed(captain.Weapons.InfiniteAmmo)) && Mathf.IsEqualApprox(captain.ThrustScale, tune),
+            $"the repaired guns and engine break again with their zones' structure gone");
         ctx.Check(career.Opposition.Enemies.All(e => Mathf.IsEqualApprox(e.Aircraft.ThrustScale, 1f)),
             $"no enemy's engine loses thrust: the rule is the gang's alone");
 

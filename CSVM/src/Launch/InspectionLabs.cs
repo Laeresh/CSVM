@@ -482,8 +482,9 @@ internal sealed class InspectionLabs
 
     /// <summary>The damage lab in flight (F19), the viewer's panel bound to P1's real damage. A
     /// dialled-in state then drives the HUD and can be flown. Splitscreen binds P1 only, since the
-    /// panel is one overlay, not one per pane.</summary>
-    public void BuildFlightDamageLab(BuildState state, IReadOnlyList<PlayerRig> rigs, Func<PlaneStats> p1Stats)
+    /// panel is one overlay, not one per pane. The quick close's repair also runs
+    /// <paramref name="repairParts"/>, for what the session broke beyond the ledger.</summary>
+    public void BuildFlightDamageLab(BuildState state, IReadOnlyList<PlayerRig> rigs, Func<PlaneStats> p1Stats, Action? repairParts)
     {
         var spec = _in.Spec;
         if (rigs.Count > 0 && rigs[0].Controller is { Damage: not null } p1)
@@ -494,6 +495,16 @@ internal sealed class InspectionLabs
             {
                 StartHidden = !spec.Kind.DamageLab, // --damage opens it; a plain flight waits for F19
                 RightAligned = true,            // the top-left corner is the flight HUD's
+                QuickRepair = () =>
+                {
+                    // Read at the press: a career relaunch seats P1 in another aircraft.
+                    if (rigs[0].Controller is { Crashed: false } flown)
+                    {
+                        flown.Repair();
+                        repairParts?.Invoke();
+                        Log.Info("flight", $"damage lab: quick close repairs {flown.Name}");
+                    }
+                },
             };
             _in.WorldRoot.AddChild(DamageLab);
             Log.Info("flight", $"damage lab: {stats.DestroyableParts.Count} part sliders on the flown plane's armor+HP{(spec.Kind.DamageLab ? "" : " (hidden, F19)")}");

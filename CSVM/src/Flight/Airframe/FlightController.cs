@@ -1209,13 +1209,19 @@ public partial class FlightController : Node3D
     public void Rearm()
     {
         int pylon = Weapons.Fire?.SelectedPylon ?? -1;
-        Damage?.Reset();
-        Presentation.Visuals?.Reset();
+        Repair();
         RestockWeapons();
         if (pylon >= 0)
         {
             Weapons.Fire?.SelectPylon(pylon);
         }
+    }
+
+    /// <summary>Every part back to full health and armour with the damage stages off. The load is left alone.</summary>
+    public void Repair()
+    {
+        Damage?.Reset();
+        Presentation.Visuals?.Reset();
     }
 
     /// <summary>The first spawn's propellers, for the assemblers that attach the crash rig after
