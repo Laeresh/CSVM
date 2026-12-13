@@ -4,7 +4,7 @@
 # update wipes it. Idempotent, so a rerun only fills what is missing.
 #
 #   PowerShell 7  ~/.local/opt/powershell, linked as ~/.local/bin/pwsh (the scripts and hooks)
-#   .NET 8 SDK    ~/.dotnet, linked as ~/.local/bin/dotnet (the Godot.NET.Sdk build)
+#   .NET 10 SDK   ~/.dotnet, linked as ~/.local/bin/dotnet (the Godot.NET.Sdk build)
 #   Godot 4.7     tools/godot/Godot_v4.7-stable_mono_linux_x86_64/, SHA-512 checked against the
 #                 release's SHA512-SUMS.txt, the way .github/workflows/checks.yml does
 #
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 PWSH_VERSION=7.7.0
-DOTNET_CHANNEL=8.0
+DOTNET_CHANNEL=10.0
 GODOT_RELEASE=4.7-stable
 GODOT_BUILD=Godot_v4.7-stable_mono_linux_x86_64
 GODOT_EXE=Godot_v4.7-stable_mono_linux.x86_64

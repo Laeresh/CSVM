@@ -36,7 +36,7 @@ public readonly record struct ScrapbookScrap(
 
     /// <summary>The zoom inset's own extension, resolved the same three-way way the page image's
     /// is (<c>ImageType</c>'s second letter), meaningful only while <see cref="Opens"/>.</summary>
-    public string ZoomExtension { get; init; }
+    public string ZoomExtension { get; init; } = string.Empty;
 
     /// <summary>Whether the zoom view draws an inset image at all. <c>ImageType</c>'s second letter
     /// <c>0</c> names none, which is every text scrap: the view is then the family's background and

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <RootNamespace>CSVM.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
@@ -28,7 +28,7 @@
     <!-- The master server, run on an in-memory host against the game's own socket code. It
          compiles the game's wire file too, so its types live behind an alias. -->
     <ProjectReference Include="..\server\MasterServer\MasterServer.csproj" Aliases="master" />
-    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="8.0.20" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>

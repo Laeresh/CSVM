@@ -1313,7 +1313,7 @@ one. The export then throws unless the library sits beside the executable, ships
 licence files as `LICENSE-webrtc/`, and records the release and the library's SHA-256 in
 `BUILD-INFO.txt`. The `webrtc-transport` suite skips without it.
 
-**`server/`** is the master server itself, a .NET 8 minimal API (`server/MasterServer/`) with its
+**`server/`** is the master server itself, a .NET 10 minimal API (`server/MasterServer/`) with its
 xUnit project (`server/MasterServer.Tests/`), both in `CSVM.sln`, so `dotnet build` and the units
 stage cover them. It compiles the game's `CSVM/src/Net/MasterProtocol.cs` rather than a copy. The
 Dockerfile, `docker-compose.yml` (master, coturn, Caddy), the coturn configuration, a systemd unit
@@ -1322,7 +1322,7 @@ and the step-by-step deployment are in `server/README.md`.
 ## Developing on Linux (Steam Deck)
 
 **`./scripts/SetupLinux.sh` sets a Linux machine up once**, SteamOS included: PowerShell 7 to
-`~/.local/opt/powershell`, the .NET 8 SDK to `~/.dotnet` (both linked into `~/.local/bin`), the
+`~/.local/opt/powershell`, the .NET 10 SDK to `~/.dotnet` (both linked into `~/.local/bin`), the
 Godot 4.7 .NET Linux build into `tools/godot/`, SHA-512 checked as CI does, then the build, the
 one-time headless import and the pre-push hook. It installs nothing system-wide, since SteamOS's
 root is read-only and an OS update wipes it, and a rerun only fills what is missing. The game

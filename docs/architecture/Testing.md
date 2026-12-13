@@ -7,7 +7,7 @@ One `## src/...` entry per module, body at most 8 lines, 12 for the highest-traf
 Traps do not live here; the rule is in `docs/architecture.md`.
 
 ## CSVM.Tests/
-The xUnit project `dotnet test` runs (net8.0, `ProjectReference` to `CSVM.csproj`): the
+The xUnit project `dotnet test` runs (net10.0, `ProjectReference` to `CSVM.csproj`): the
 engine-free reader units (`Zrdr`, `WavFile`, `SoundDefs`, `WeaponDefs`, `Messages`,
 `SessionPaths`, `GameZ` transform arithmetic, `MarkerRig`, `AnimDefs` and the rest) plus the
 golden invariants over a player's own `extracted/`. `TestData.cs` owns both input sources, the
