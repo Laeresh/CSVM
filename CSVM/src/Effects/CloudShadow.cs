@@ -223,9 +223,6 @@ internal sealed partial class CloudShadow : Node
         var uvs = new List<Vector2>();
         var scroll = Vector2.Zero;
         Collect(dome, dome, scene, corners, uvs, ref scroll);
-        // ⚠ Do not drop this collection. Reading MeshInstance3D.Mesh mints a managed wrapper per mesh
-        // (see OceanMask.Bake), and a short run that quits first aborts on Godot's exit check.
-        GC.Collect();
         return corners.Count == 0 ? null : CloudShadowPattern.CeilingDrift(corners, uvs, scroll, altitude);
     }
 

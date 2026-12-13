@@ -52,13 +52,14 @@ public sealed class GcTrace : EventListener
     // Written from the GC's own thread when a heap-stats event lands, read from the frame path.
     private long _finalizable;
 
+    // Each mark starts at the counter's present value, so the first window leaves the world build out.
     private double _markUpSeconds = UptimeSeconds();
     private long _markFinalizable;
-    private long _markPauseTicks;
-    private long _markAllocated;
-    private int _markGen0;
-    private int _markGen1;
-    private int _markGen2;
+    private long _markPauseTicks = GC.GetTotalPauseDuration().Ticks;
+    private long _markAllocated = GC.GetTotalAllocatedBytes(false);
+    private int _markGen0 = GC.CollectionCount(0);
+    private int _markGen1 = GC.CollectionCount(1);
+    private int _markGen2 = GC.CollectionCount(2);
 
     /// <summary>Builds the listener, Verbose with the allocation sampler when
     /// <paramref name="sampleTypes"/>, else Informational.</summary>

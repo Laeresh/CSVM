@@ -128,9 +128,6 @@ internal sealed partial class TerrainShadow : Node
         // The vegetation stands on the shadow-casting world too (C1B's cliffs), so its normals take every mesh
         // but a destructible's, which can go away.
         var all = Triangles(scene, casting: true, destructible);
-        // ⚠ Do not drop this collection. Reading MeshInstance3D.Mesh mints a managed wrapper per mesh
-        // (see OceanMask.Bake), and a short run that quits first aborts on Godot's exit check.
-        GC.Collect();
         if (tris.Length == 0)
             return null;
         var result = new TerrainShadow { Name = "TerrainShadow", _tris = tris };
