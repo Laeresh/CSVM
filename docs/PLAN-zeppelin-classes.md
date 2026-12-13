@@ -99,7 +99,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, class file, rules and rigger
 
-1. ☐ Settle whether the generated-model reader can carry glTF animation tracks
+1. ☑ Settle whether the generated-model reader can carry glTF animation tracks
 2. ☐ Settle whether a co-op guest builds the cargo zeppelin through the host's path
 3. ☑ Zeppelin terms in `CONTEXT.md`
 4. ☐ Class file, rules file and their reader
@@ -152,7 +152,28 @@ run one at a time.
 
 # Wave A, class file, rules and rigger
 
-## A1 ☐ Settle whether the generated-model reader can carry glTF animation tracks
+## A1 ☑ Settle whether the generated-model reader can carry glTF animation tracks
+
+**Landed.** The generated-model reader carries no animation. `GeneratedModels.Read` parses each file with Godot's
+`GltfDocument` (`CSVM/src/Mech3/GeneratedModels.cs:688-689`), keeps each mesh node's surfaces under its
+node name and each empty's position (`:694-703`), and drops the node's own transform, the parent
+hierarchy and the `animations` array. The kit's exporter writes none (`export_animations=False`,
+`CSVM/data/city_models/city_blender.py:803-807`). Node names reach the runtime tree unchanged, so a
+track can be retargeted by name. No `AnimationPlayer` exists under `CSVM/src`. The extension has three
+parts: the kit exports named actions; the reader builds the file's animation library once through
+`GenerateScene`, retargets each track to the built node and keeps each moving part's rest transform; a
+manual-callback `AnimationPlayer` under the hull root is advanced from the sim step in the pattern of
+`GeneratedModels.Step` (`:407`, `:500-514`). A moving part's Blender origin must sit on its hinge, since
+every part pivots at the model origin today. Not checked: `GenerateScene`'s cost at load, the track path
+format it writes, and how `export_apply` treats an object origin that is off the model origin.
+The cargo zeppelin's propellers are not turned in code: `CargoHull.Spin` hides the blades and shows a
+blur disc (`CSVM/src/Session/Career/CargoHull.cs:374-380`).
+
+**Verified.** A read-only finding by an item agent. The orchestrator re-read the reader's parse, the
+exporter's flags and `Spin`, and grepped `CSVM/src` for `AnimationPlayer`. Decision 17 stands; the
+extension is estimated at about 100 lines of C#.
+
+**Original approach (kept for reference).**
 
 **Goal.** It is known how a generated model's Blender-authored animation reaches a Godot animation
 player at run time, and what the reader lacks for it.
@@ -371,7 +392,18 @@ for it by name, advances with the sim clock, and reports when it has finished.
 record-named deploy and retract animations and raises `CannonMoved` for co-op
 (`CSVM/src/Session/World/ZeppelinRuntime.Cannons.cs:33-35`); the enemy generator runs `open_anim` and
 `close_anim` around a wave (`docs/formats/mission-entities/enemy-generators.md`, the key table).
-Decisions 17 and 18. A1's finding goes here: <TODO: A1's answer.>
+Decisions 17 and 18. A1's finding: the generated-model reader carries no animation. `GeneratedModels.Read` parses each file with Godot's
+`GltfDocument` (`CSVM/src/Mech3/GeneratedModels.cs:688-689`), keeps each mesh node's surfaces under its
+node name and each empty's position (`:694-703`), and drops the node's own transform, the parent
+hierarchy and the `animations` array. The kit's exporter writes none (`export_animations=False`,
+`CSVM/data/city_models/city_blender.py:803-807`). Node names reach the runtime tree unchanged, so a
+track can be retargeted by name. No `AnimationPlayer` exists under `CSVM/src`. The extension has three
+parts: the kit exports named actions; the reader builds the file's animation library once through
+`GenerateScene`, retargets each track to the built node and keeps each moving part's rest transform; a
+manual-callback `AnimationPlayer` under the hull root is advanced from the sim step in the pattern of
+`GeneratedModels.Step` (`:407`, `:500-514`). A moving part's Blender origin must sit on its hinge, since
+every part pivots at the model origin today. Not checked: `GenerateScene`'s cost at load, the track path
+format it writes, and how `export_apply` treats an object origin that is off the model origin.
 
 **Approach.** One seam where the shared runtimes play a named animation on a hull: the original's
 hulls resolve it in the animation runtime as today, a generated hull resolves it to its
