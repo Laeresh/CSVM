@@ -29,9 +29,6 @@ public sealed class CityDressing
     /// <summary>The tree's species name, read through <see cref="VegetationModels.ForMean"/>.</summary>
     public const string Tree = "citytree";
 
-    // Metres per layout unit: one floor tile.
-    private const float TileM = 256f;
-
     // TUNE. The keep shares of a slot per block: hedge runs (a whole garden edge), trees, sheds, cars, ash cans, benches.
     private const float HedgeKeep = 0.5f, TreeKeep = 0.6f, ShedKeep = 0.4f, CarKeep = 0.25f, CansKeep = 0.35f, BenchKeep = 0.4f;
 
@@ -199,6 +196,7 @@ public sealed class CityDressing
     internal static List<Slot> Slots(VariantLayout layout, IReadOnlyList<Vector2[]> lots, CityGround.PaintLayout spec)
     {
         var free = new Ground(layout, lots, spec);
+        float tileM = spec.TileM;
         var slots = new List<Slot>();
         var taken = new List<(Vector2 At, float R)>();
         int roll = 0;
@@ -211,7 +209,7 @@ public sealed class CityDressing
             bool flip = (Mix((uint)roll * 0x9E3779B1u) & 1u) == 1u;
             for (int s = 0; s + 1 < points.Length; s++)
             {
-                foreach (var (at, yaw, stretch) in Run(points[s], points[s + 1], k.RunM))
+                foreach (var (at, yaw, stretch) in Run(points[s], points[s + 1], k.RunM, tileM))
                 {
                     if (free.Clear(at, yaw, k.HalfLength * stretch * 0.9f, 0f, line: true))
                         slots.Add(new Slot(k.Name, at, flip ? yaw + MathF.PI : yaw, stretch, roll, 1f));
@@ -224,18 +222,18 @@ public sealed class CityDressing
         var hedge = Find("gd_hedge")!;
         foreach (var cell in layout.Cells.Where(c => c.Kind is "garden" or "lawn"))
         {
-            var r = cell.Rect.Grow(-0.5f / TileM);
+            var r = cell.Rect.Grow(-0.5f / tileM);
             var corners = new[] { r.Position, new Vector2(r.End.X, r.Position.Y), r.End, new Vector2(r.Position.X, r.End.Y) };
             for (int e = 0; e < 4; e++, roll++)
             {
-                foreach (var (at, yaw, stretch) in Run(corners[e], corners[(e + 1) % 4], hedge.RunM))
+                foreach (var (at, yaw, stretch) in Run(corners[e], corners[(e + 1) % 4], hedge.RunM, tileM))
                 {
-                    if (free.LineDistance(at) >= HedgeLineM / TileM && free.PathDistance(at) >= HedgePathM / TileM
+                    if (free.LineDistance(at) >= HedgeLineM / tileM && free.PathDistance(at) >= HedgePathM / tileM
                         && free.TopKind(at) is "garden" or "lawn" or "bed"
                         && free.Clear(at, yaw, hedge.HalfLength * stretch, hedge.HalfDepth, line: false))
                     {
                         slots.Add(new Slot(hedge.Name, at, yaw, stretch, roll, HedgeKeep));
-                        taken.Add((at, hedge.HalfDepth / TileM));
+                        taken.Add((at, hedge.HalfDepth / tileM));
                     }
                 }
             }
@@ -244,9 +242,9 @@ public sealed class CityDressing
         // Pieces, largest first, each clear of the lines and of every piece before it.
         void Piece(Kind k, Vector2 at, float yaw, float keep, int id)
         {
-            float reach = MathF.Max(k.HalfLength, k.HalfDepth) / TileM;
+            float reach = MathF.Max(k.HalfLength, k.HalfDepth) / tileM;
             if (taken.Any(t => t.At.DistanceTo(at) < t.R + reach) || !free.Clear(at, yaw, k.HalfLength, k.HalfDepth, line: false)
-                || free.PathDistance(at) < (k.HalfDepth + 0.3f) / TileM || free.LineDistance(at) < (k.HalfDepth + 0.15f) / TileM)
+                || free.PathDistance(at) < (k.HalfDepth + 0.3f) / tileM || free.LineDistance(at) < (k.HalfDepth + 0.15f) / tileM)
                 return;
             taken.Add((at, reach));
             slots.Add(new Slot(k.Name, at, yaw, 1f, id, keep));
@@ -260,11 +258,11 @@ public sealed class CityDressing
         {
             var cell = layout.Cells[c];
             var r = cell.Rect;
-            float w = r.Size.X * TileM, h = r.Size.Y * TileM;
+            float w = r.Size.X * tileM, h = r.Size.Y * tileM;
             bool alongU = w >= h;
             float yaw = alongU ? 0f : -MathF.PI / 2f;
             if (cell.Region == "yard" && cell.Kind != "bed" && w * h >= 60f && free.TopCell(r.GetCenter()) == c)
-                Piece(shed, Inside(r, shed, alongU, Unit(c, 1), Unit(c, 2)), yaw, ShedKeep, roll++);
+                Piece(shed, Inside(r, shed, alongU, Unit(c, 1), Unit(c, 2), tileM), yaw, ShedKeep, roll++);
             if (cell.Kind is "asphalt" or "concrete" or "gravel" or "alley" && cell.Region is "core" or "yard" or "alley")
             {
                 float length = (alongU ? w : h) - 2f;
@@ -273,18 +271,18 @@ public sealed class CityDressing
                     bool isTruck = Unit(roll, 3) < TruckShare;
                     var k = isTruck ? truck : sedan;
                     float side = Unit(roll, 4) < 0.5f ? 1.6f : (alongU ? h : w) - 1.6f;
-                    var at = alongU ? new Vector2(r.Position.X + ((along + 1f) / TileM), r.Position.Y + (side / TileM))
-                        : new Vector2(r.Position.X + (side / TileM), r.Position.Y + ((along + 1f) / TileM));
+                    var at = alongU ? new Vector2(r.Position.X + ((along + 1f) / tileM), r.Position.Y + (side / tileM))
+                        : new Vector2(r.Position.X + (side / tileM), r.Position.Y + ((along + 1f) / tileM));
                     float turn = Unit(roll, 5) < 0.5f ? 0f : MathF.PI;
                     Piece(k, at, yaw + turn + ((Unit(roll, 6) - 0.5f) * 0.1f), CarKeep, roll);
                 }
             }
             if (cell.Kind is "concrete" or "asphalt" or "gravel" or "flagstone" or "dirt" or "alley" && cell.Region is "yard" or "apron" or "core" or "alley")
-                Piece(cans, Corner(r, 0.9f, Unit(c, 7)), yaw, CansKeep, roll++);
+                Piece(cans, Corner(r, 0.9f, Unit(c, 7), tileM), yaw, CansKeep, roll++);
             if (cell.Kind is "garden" or "lawn" && w >= 6f && h >= 6f)
             {
                 float across = Unit(c, 8) < 0.5f ? 2.2f : (alongU ? h : w) - 2.2f;
-                var at = alongU ? new Vector2(r.GetCenter().X, r.Position.Y + (across / TileM)) : new Vector2(r.Position.X + (across / TileM), r.GetCenter().Y);
+                var at = alongU ? new Vector2(r.GetCenter().X, r.Position.Y + (across / tileM)) : new Vector2(r.Position.X + (across / tileM), r.GetCenter().Y);
                 // A bench faces +Z, so it turns to face into the garden from the edge it stands by.
                 bool low = across < 3f;
                 Piece(bench, at, yaw + (low == alongU ? 0f : MathF.PI), BenchKeep, roll++);
@@ -299,15 +297,15 @@ public sealed class CityDressing
             var cell = layout.Cells[c];
             if (cell.Kind is not ("garden" or "lawn"))
                 continue;
-            var r = cell.Rect.Grow(-2f / TileM);
-            for (float y = r.Position.Y; y <= r.End.Y; y += TreeGridM / TileM)
+            var r = cell.Rect.Grow(-2f / tileM);
+            for (float y = r.Position.Y; y <= r.End.Y; y += TreeGridM / tileM)
             {
-                for (float x = r.Position.X; x <= r.End.X; x += TreeGridM / TileM, roll++)
+                for (float x = r.Position.X; x <= r.End.X; x += TreeGridM / tileM, roll++)
                 {
-                    var at = new Vector2(x + ((Unit(roll, 9) - 0.5f) * 2f * TreeJitterM / TileM), y + ((Unit(roll, 10) - 0.5f) * 2f * TreeJitterM / TileM));
-                    if (!r.HasPoint(at) || free.TopKind(at) is not ("garden" or "lawn" or "bed") || free.LotDistance(at) < TreeLotM / TileM
-                        || free.LineDistance(at) < 0.8f / TileM || free.PathDistance(at) < 1f / TileM
-                        || trees.Any(t => t.DistanceTo(at) < TreeSpacingM / TileM) || taken.Any(t => t.At.DistanceTo(at) < t.R + (tree.HalfLength / TileM))
+                    var at = new Vector2(x + ((Unit(roll, 9) - 0.5f) * 2f * TreeJitterM / tileM), y + ((Unit(roll, 10) - 0.5f) * 2f * TreeJitterM / tileM));
+                    if (!r.HasPoint(at) || free.TopKind(at) is not ("garden" or "lawn" or "bed") || free.LotDistance(at) < TreeLotM / tileM
+                        || free.LineDistance(at) < 0.8f / tileM || free.PathDistance(at) < 1f / tileM
+                        || trees.Any(t => t.DistanceTo(at) < TreeSpacingM / tileM) || taken.Any(t => t.At.DistanceTo(at) < t.R + (tree.HalfLength / tileM))
                         || !free.Clear(at, 0f, tree.HalfLength, tree.HalfDepth, line: false))
                         continue;
                     trees.Add(at);
@@ -319,7 +317,7 @@ public sealed class CityDressing
     }
 
     /// <summary>Stands the slots on one polygon placement, <paramref name="triangles"/> its world corners, three a
-    /// triangle, its texture UV being world XZ over 256 plus <paramref name="offset"/>. A slot stands inside the polygon
+    /// triangle, its texture UV being world XZ over the repeat plus <paramref name="offset"/>. A slot stands inside the polygon
     /// where <see cref="CityGround.Pick"/> gives the cell under it the slot's variant. It stands by its block's roll
     /// against its keep share, unless <paramref name="covered"/> refuses it.</summary>
     internal static void Stand(IReadOnlyList<Vector3> triangles, Vector2 offset, CityGround.PaintLayout spec,
@@ -328,16 +326,17 @@ public sealed class CityDressing
         if (triangles.Count < 3 || variants.Count == 0)
             return;
         float minX = triangles.Min(p => p.X), maxX = triangles.Max(p => p.X), minZ = triangles.Min(p => p.Z), maxZ = triangles.Max(p => p.Z);
+        float tileM = spec.TileM;
         // Only the shifts whose frame, [k + 0.5, k + 1.5] in UV, meets the polygon's bounds.
-        int u0 = (int)MathF.Ceiling((minX / TileM) + offset.X - 1.5f), u1 = (int)MathF.Floor((maxX / TileM) + offset.X - 0.5f);
-        int v0 = (int)MathF.Ceiling((minZ / TileM) + offset.Y - 1.5f), v1 = (int)MathF.Floor((maxZ / TileM) + offset.Y - 0.5f);
+        int u0 = (int)MathF.Ceiling((minX / tileM) + offset.X - 1.5f), u1 = (int)MathF.Floor((maxX / tileM) + offset.X - 0.5f);
+        int v0 = (int)MathF.Ceiling((minZ / tileM) + offset.Y - 1.5f), v1 = (int)MathF.Floor((maxZ / tileM) + offset.Y - 0.5f);
         for (int ku = u0; ku <= u1; ku++)
         {
             for (int kv = v0; kv <= v1; kv++)
             {
                 // The polygon's triangles over this frame alone, since a ground polygon can hold hundreds.
-                var lo = World(new Vector2(ku + 0.5f, kv + 0.5f), offset);
-                var hi = World(new Vector2(ku + 1.5f, kv + 1.5f), offset);
+                var lo = World(new Vector2(ku + 0.5f, kv + 0.5f), offset, tileM);
+                var hi = World(new Vector2(ku + 1.5f, kv + 1.5f), offset, tileM);
                 var near = new List<Vector3>();
                 for (int t = 0; t + 2 < triangles.Count; t += 3)
                 {
@@ -357,7 +356,7 @@ public sealed class CityDressing
                         continue;
                     foreach (var slot in slots)
                     {
-                        var at = World(slot.At + new Vector2(ku, kv), offset);
+                        var at = World(slot.At + new Vector2(ku, kv), offset, tileM);
                         if (at.X < minX || at.X > maxX || at.Y < minZ || at.Y > maxZ)
                             continue;
                         var cell = CityGround.CellOf(spec, at.X, at.Y);
@@ -478,7 +477,7 @@ public sealed class CityDressing
     private static bool[] FrameVariants(CityGround.PaintLayout spec, int ku, int kv, Vector2 offset, int count)
     {
         var cells = new[] { (0.501f, 0.501f), (1.499f, 0.501f), (0.501f, 1.499f), (1.499f, 1.499f) }
-            .Select(c => World(new Vector2(ku + c.Item1, kv + c.Item2), offset))
+            .Select(c => World(new Vector2(ku + c.Item1, kv + c.Item2), offset, spec.TileM))
             .Select(w => CityGround.CellOf(spec, w.X, w.Y)).ToList();
         var drawn = new bool[count];
         for (int i = cells.Min(c => c.I); i <= cells.Max(c => c.I); i++)
@@ -491,13 +490,13 @@ public sealed class CityDressing
 
     private static Kind? Find(string name) => Array.Find(KindTable, k => k.Name == name);
 
-    private static Vector2 World(Vector2 uv, Vector2 offset) => (uv - offset) * TileM;
+    private static Vector2 World(Vector2 uv, Vector2 offset, float tileM) => (uv - offset) * tileM;
 
     // Pieces of a run from a to b: as many as keep each within a quarter of its length, stretched to fit. A stub
     // under half a piece stands none.
-    private static IEnumerable<(Vector2 At, float Yaw, float Stretch)> Run(Vector2 a, Vector2 b, float pieceM)
+    private static IEnumerable<(Vector2 At, float Yaw, float Stretch)> Run(Vector2 a, Vector2 b, float pieceM, float tileM)
     {
-        float length = a.DistanceTo(b) * TileM;
+        float length = a.DistanceTo(b) * tileM;
         if (length < pieceM * 0.5f)
             yield break;
         int n = Math.Max(1, (int)MathF.Ceiling(length / (pieceM * 1.25f)));
@@ -508,16 +507,16 @@ public sealed class CityDressing
     }
 
     // A piece's centre at a hashed spot inside the rect, its long axis along the rect's.
-    private static Vector2 Inside(Rect2 r, Kind k, bool alongU, float s, float t)
+    private static Vector2 Inside(Rect2 r, Kind k, bool alongU, float s, float t, float tileM)
     {
         float hx = (alongU ? k.HalfLength : k.HalfDepth) + 1f, hz = (alongU ? k.HalfDepth : k.HalfLength) + 1f;
-        return new Vector2(Mathf.Lerp(r.Position.X + (hx / TileM), r.End.X - (hx / TileM), s), Mathf.Lerp(r.Position.Y + (hz / TileM), r.End.Y - (hz / TileM), t));
+        return new Vector2(Mathf.Lerp(r.Position.X + (hx / tileM), r.End.X - (hx / tileM), s), Mathf.Lerp(r.Position.Y + (hz / tileM), r.End.Y - (hz / tileM), t));
     }
 
     // One of the rect's corners, by the draw, inset by the margin in metres.
-    private static Vector2 Corner(Rect2 r, float marginM, float draw)
+    private static Vector2 Corner(Rect2 r, float marginM, float draw, float tileM)
     {
-        var inner = r.Grow(-marginM / TileM);
+        var inner = r.Grow(-marginM / tileM);
         int q = (int)(draw * 4f) & 3;
         return new Vector2((q & 1) == 0 ? inner.Position.X : inner.End.X, (q & 2) == 0 ? inner.Position.Y : inner.End.Y);
     }
@@ -567,7 +566,8 @@ public sealed class CityDressing
                 }
                 var p0 = xf * mesh.Vertices[poly.VertexIndices[0]];
                 // A turned polygon draws its floor at world XZ, so its layout's UV is that.
-                var offset = floor.Turned ? Vector2.Zero : new Vector2(uvs[0].X - (p0.X / TileM), uvs[0].Y - (p0.Z / TileM));
+                float tileM = floor.Spec.TileM;
+                var offset = floor.Turned ? Vector2.Zero : new Vector2(uvs[0].X - (p0.X / tileM), uvs[0].Y - (p0.Z / tileM));
                 // The flagged layer draws over a clear one, so a clear polygon stands nothing where one lies over it.
                 Stand(corners, offset, floor.Spec, variants, poly.NoClutter || !cover.Meets(corners) ? null : cover.Covers, placed);
             }
@@ -766,8 +766,9 @@ public sealed class CityDressing
         // lot-line fence stands within a lot's half-metre growth.
         public bool Clear(Vector2 at, float yaw, float halfLengthM, float halfDepthM, bool line)
         {
-            var x = new Vector2(MathF.Cos(yaw), -MathF.Sin(yaw)) * (halfLengthM / TileM);
-            var z = new Vector2(MathF.Sin(yaw), MathF.Cos(yaw)) * (halfDepthM / TileM);
+            float tileM = _spec.TileM;
+            var x = new Vector2(MathF.Cos(yaw), -MathF.Sin(yaw)) * (halfLengthM / tileM);
+            var z = new Vector2(MathF.Sin(yaw), MathF.Cos(yaw)) * (halfDepthM / tileM);
             Span<Vector2> points = stackalloc Vector2[] { at, at + x + z, at + x - z, at - x + z, at - x - z };
             foreach (var p in points)
             {
@@ -826,7 +827,7 @@ public sealed class CityDressing
         private static Vector2 Wrap(Vector2 p) => new(p.X - MathF.Floor(p.X), p.Y - MathF.Floor(p.Y));
 
         // Inside a convex polygon of either winding by more than EdgeM, so a lot-line fence on its grown edge stands outside.
-        private static bool InConvex(Vector2[] poly, Vector2 p)
+        private static bool InConvex(Vector2[] poly, Vector2 p, float tileM)
         {
             int sign = 0;
             for (int i = 0; i < poly.Length; i++)
@@ -834,7 +835,7 @@ public sealed class CityDressing
                 var a = poly[i];
                 var b = poly[(i + 1) % poly.Length];
                 float cross = ((b.X - a.X) * (p.Y - a.Y)) - ((b.Y - a.Y) * (p.X - a.X));
-                if (MathF.Abs(cross) < EdgeM / TileM * (b - a).Length())
+                if (MathF.Abs(cross) < EdgeM / tileM * (b - a).Length())
                     return false;
                 int s = cross > 0f ? 1 : -1;
                 if (sign != 0 && s != sign)
@@ -855,7 +856,7 @@ public sealed class CityDressing
                     for (int dv = -1; dv <= 1; dv++)
                     {
                         var r = q - new Vector2(du, dv);
-                        if (box.HasPoint(r) && InConvex(poly, r))
+                        if (box.HasPoint(r) && InConvex(poly, r, _spec.TileM))
                             return true;
                     }
                 }

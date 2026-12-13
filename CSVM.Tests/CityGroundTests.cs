@@ -9,7 +9,7 @@ namespace CSVM.Tests;
 
 /// <summary>
 /// Which floor a painted polygon takes (<see cref="CityGround"/>). A clear one stands its own set, a flagged one the clear
-/// layer beneath, else <c>none</c>. Off the 256 m frame, or where two placements disagree, it keeps the paint.
+/// layer beneath, else <c>none</c>. Off the layout's repeat, or where two placements disagree, it keeps the paint.
 /// </summary>
 [Trait("Tier", "Quick")]
 public sealed class CityGroundTests
@@ -184,6 +184,48 @@ public sealed class CityGroundTests
         Assert.Contains(paint.Sets, s => s.Set == "none");
         Assert.Equal(new Vector2(1f, -1f), layout.Paints["cblock3"].Streets[0].Axis);
         Assert.False(layout.Paints.ContainsKey("cblock4"));
+        Assert.Equal(256f, layout.TileM);
+        Assert.Equal(256f, paint.TileM);
+    }
+
+    /// <summary>A layout's <c>tile_m</c> sets its repeat. Ground laid at 128 m per UV unit resolves against a 128 m layout.
+    /// Against one that names no repeat, 256 m, it keeps its paint. The cell is taken over the same repeat.</summary>
+    [Fact]
+    public void GroundResolvesAgainstItsLayoutsRepeat()
+    {
+        const string paints = """
+            "paints": { "resblock1": { "streets": [ { "family": "u", "centre": 0.0, "half": 0.039 }, { "family": "v", "centre": 0.0, "half": 0.039 } ],
+                        "cell": { "family": ["u", "v"], "origin": [0.0, 0.0] }, "sets": [ { "set": "resblock1", "on_street": 0.0 } ] } }
+            """;
+        var gamez = new GameZ();
+        gamez.Nodes.Add(new GameZNode { Kind = "World", Name = "world1", Children = { 1 } });
+        gamez.Nodes.Add(new GameZNode { Kind = "Object3d", Name = "ground", MeshIndex = 0, Index = 1 });
+        gamez.Materials.Add(new GameZMaterial { TextureName = "resblock1.tif" });
+        var mesh = new GameZMesh();
+        var poly = Quad(mesh, 0, 128f, 0f, 128f, noClutter: false, uvOffset: new Vector2(2f, -1f));
+        gamez.Meshes.Add(mesh);
+        var at = (gamez.Nodes[1], poly);
+
+        var at128 = CityGround.Layout.Parse($$"""{ "conventions": { "tile_m": 128 }, {{paints}} }""");
+        Assert.Equal(128f, at128.Paints["resblock1"].TileM);
+        Assert.Equal(("resblock1", "resblock1"), CityGround.Resolve(gamez, at128, out var census)[at]);
+        Assert.Equal(0, census.OtherFrame);
+        Assert.Equal((1, 2), CityGround.CellOf(at128.Paints["resblock1"], 200f, 300f));
+
+        var at256 = CityGround.Layout.Parse($$"""{ {{paints}} }""");
+        Assert.Null(CityGround.Resolve(gamez, at256, out census)[at].Set);
+        Assert.Equal(1, census.OtherFrame);
+        Assert.Equal((0, 1), CityGround.CellOf(at256.Paints["resblock1"], 200f, 300f));
+    }
+
+    /// <summary>The shipped C2 layout repeats every 128 m and floors its residential paints.</summary>
+    [Fact]
+    public void TheShippedC2LayoutRepeatsEvery128Metres()
+    {
+        var layout = CityGround.Layout.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "city_models", "C2", "ground_layout.json")));
+        Assert.Equal(128f, layout.TileM);
+        Assert.All(layout.Paints.Values, p => Assert.Equal(128f, p.TileM));
+        Assert.Equal(new[] { new Vector2(1f, 0f), new Vector2(0f, 1f) }, layout.Paints["resblock1"].Streets.Select(s => s.Axis));
     }
 
     /// <summary>The floor index names each combination's files in layer order.</summary>

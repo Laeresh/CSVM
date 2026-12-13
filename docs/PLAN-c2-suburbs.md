@@ -126,7 +126,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 12. ☐ `c2_ground.py`: the suburb block floor
 13. ☐ Yard dressing on the suburb floor, with palms
 14. ☐ Look and cost check of the finished suburbs, and their test coverage
-15. ☐ A tile size per layout in the floor, its shader and the dressing, and C2's `ground_layout.json`
+15. ☑ A tile size per layout in the floor, its shader and the dressing, and C2's `ground_layout.json`
 
 ## Dependency and parallelism notes
 
@@ -475,7 +475,20 @@ city family's suite to C2 without adding a second suite.
 **⚠ Traps.** The complete `RunTests.ps1` stays under 300 s; a new slow shot goes to the release
 tier. A suite reads no modding folder and no real user data.
 
-## B15 ☐ A tile size per layout in the floor, its shader and the dressing, and C2's `ground_layout.json`
+## B15 ☑ A tile size per layout in the floor, its shader and the dressing, and C2's `ground_layout.json`
+
+**Landed.** `CityGround` reads `conventions.tile_m` (256 when absent) into `TileM` and uses it in
+`InFrame`, `CellOf` and the shader uniform `city_floor_tile`. `CityDressing` takes the repeat from
+the floor's spec. `CityTraffic.Drives` lets cars onto a ground that repeats every 256 m only, so a
+128 m layout builds no traffic and gives the career no streets. `C2/ground_layout.json` is in the
+repo; C2 keeps its paint until a floor image exists.
+
+**Verified.** <pending orchestrator run> The item's own checks: city units 23 of 23, the
+`city-buildings` suite, the three C5 golden shots on their pins through `RunProbe.ps1`, and a C2
+probe with a test floor folder that floors 83 polygons. The traffic gate is not reached on C2 until
+the chapter has dressing models, and no unit test covers `Drives`.
+
+**Original approach (kept for reference).**
 
 **Goal.** `CityGround` and `CityDressing` take the repeat of a chapter's paint from its layout, so
 C2's 128 m residential polygons resolve to a floor, C5 draws exactly as before, and
