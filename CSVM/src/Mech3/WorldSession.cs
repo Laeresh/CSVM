@@ -486,9 +486,11 @@ public sealed class WorldSession
                 }
                 ulong ownerId = callAnchor.GetInstanceId();
                 object site = callSite ?? unkeyedSite;
+                // This call's own prior copy, reused unless what it threw is still in the air. The
+                // original clones a running template, so a second bomb never takes the first one back.
                 foreach (var (copy, owner, claimed) in copies)
-                    if (owner == ownerId && ReferenceEquals(claimed, site))
-                        return copy; // this call's own prior copy, reuse it, not a fresh one
+                    if (owner == ownerId && ReferenceEquals(claimed, site) && !animRuntime.Motions.AirborneUnder(copy))
+                        return copy;
                 if (copies.Count < pools.LocalCallPoolSize(name))
                 {
                     // The staged actor IS the first copy: it is already in the tree and already in

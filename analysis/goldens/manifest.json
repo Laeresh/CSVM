@@ -187,7 +187,7 @@
     {
       "name": "c1-rocket-hit-enhanced",
       "frame": 90,
-      "hash": "1ad3e25effd1de14f665e8561ed57ecf",
+      "hash": "38353734954681be589419790b1aceef",
       "exercises": "Enhanced chase flight as HE rockets hit the dirt by C1's airfield: a rocket's red light in flight, the burst omni, blooming fire frames, sun-shaded smoke, heat shimmer and scorch pools, wind streaks, the wave ocean, TAA; frame-sensitive 89.72 %.",
       "release": true,
       "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=-6104,300,-4420", "--direction=0,-0.33,0.94", "--fire-rockets", "--hold=0,0,0,0.3", "--det", "--mute", "--graphics=enhanced"]

@@ -1,11 +1,20 @@
 # Generated biomes
 
 A generated world is laid from a biome and a seed (`--stage=generated:<biome>,<seed>`). Four biomes ship: `desert`
-over C2, `islands` over C3, `plains` over C2 and `appalachia`, the ridge-and-valley, over C2. This page is how to add another: the files a biome is, the order to build it in, and
-the rules its look and its missions are held to. The code is described in
+over C2, `islands` over C3, `plains` over C2 and `appalachia`, the ridge-and-valley, over C2. A biome is its land, its
+sky and the features it turns on. The features (farms, towns, camps, forest, rail) are shared: one placer lays each,
+knows no biome, and runs where a biome's profile turns it on. This page lists the features and what each needs, then
+how to add a biome, how its look is judged and what it owes the missions. The code is described in
 [`architecture/Mech3.md`](architecture/Mech3.md) (`BiomeProfile`, `GeneratedWorld`, `ParallelRidges`, `TileSolver`) and
 [`architecture/Session.md`](architecture/Session.md) (`GeneratedSites`, `SiteCatalogue`, `MissionGenerator`). The
 career's view of generated worlds is in [`career-mode.md`](career-mode.md).
+
+| To do | Read |
+|---|---|
+| Give a biome a feature another one has | [Shared features](#shared-features) |
+| Add a biome | [Adding a biome, in order](#adding-a-biome-in-order) |
+| Add a feature no biome has | [Adding a shared feature](#adding-a-shared-feature) |
+| Judge or tune a look | [How a biome looks](#how-a-biome-looks), [A biome from a look brief](#a-biome-from-a-look-brief) |
 
 ## What a biome is
 
@@ -13,7 +22,7 @@ A biome is files, with no code list to edit: `BiomeProfile.Known` finds every `<
 
 | File | What it holds | How it is made |
 |---|---|---|
-| `CSVM/data/generated_tiles/<biome>_profile.json` | Every runtime value: the borrowed chapter, ground kinds and their textures, sea layouts, surf, hills, fields (ridges, parallel ridges, lines, volcanoes, reefs, jungle, pads), plants, stones, map, the names of its sky states | Written by hand, retuned in the biome lab |
+| `CSVM/data/generated_tiles/<biome>_profile.json` | Every runtime value: the borrowed chapter, ground kinds and their textures, sea layouts, surf, hills, fields (ridges, parallel ridges, lines, volcanoes, reefs, jungle, pads), the shared features, plants, stones, map, the names of its sky states | Written by hand, retuned in the biome lab |
 | `CSVM/data/generated_tiles/<biome>_tiles.py` | The landforms: corner classes, seam crossings and profiles, interior features, ground rule, weights, objects, paint | Written by hand on `tile_core.py`'s interface (its docstring lists the names) |
 | `CSVM/data/generated_tiles/<biome>.json` | The tile set the solver lays | `python <biome>_tiles.py` |
 | `CSVM/data/generated_ground/<biome>_ground.py` | The ground pictures' recipe: `BIOME`, `SEED`, `GROUNDS`, `RELIEF`, `PALETTES`, `EDGE`, `GROUPS`, optional `ROWS` and `ROW_FADE` | Written by hand on `ground_textures.py` |
@@ -23,8 +32,9 @@ A biome is files, with no code list to edit: `BiomeProfile.Known` finds every `<
 | `CSVM/data/generated_tiles/<biome>_<state>_weather.zrd.json` | One weather state the profile's `sky.states` names: fog, sun and Original light in a chapter weather reader's keys (unzbd's JSON form), plus `CLOUD_LAYER`, `SKY_ZENITH` and `VALLEY_MIST` | Written by hand |
 | `career_ports.json` row, its trade goods (`dear`, `cheap`) among its fields | A port whose board offers the biome's contracts | Appended, so saved port indices stand |
 
-Every profile key is required. A group a biome does not use gets values that lay nothing, in every other profile
-too, so a new group never changes an older biome.
+Every profile key is required except the optional pictures in `grounds` (the field grounds, `yard`, `waste`) and the
+three tree roles. A group a biome does not use gets values that lay nothing, in every other profile too, so a new group
+never changes an older biome.
 
 ### A biome's sky
 
@@ -55,6 +65,313 @@ state. Where the volumetric clouds do not draw (Original
 graphics, or Volumetric Clouds off), the dome paints a few scattered clouds of its own, fixed to the compass and
 kept below the zenith.
 
+## Shared features
+
+### The features
+
+Each row is a profile group. "Turned on by" is the key that lays the feature at all; the group's other keys size it.
+Copy the values from the biome in the last column.
+
+| Feature | Turned on by | Needs | Tuned in |
+|---|---|---|---|
+| Survey grid: fields, crops and tracks on section lines | `fields.seed_share` above 0 | Open, gentle ground (`max_slope`, `bed_above`), the field grounds in `grounds`, a track picture | Plains |
+| Settlements: farmsteads, grain towns, pirate bases, fly-through barns | `settlements.farms_per_section`, `towns_max`, `bases_max`, `barns_max` | The survey grid, a kit for each kind laid, `grounds.yard` | Plains |
+| Tree belts and yard trees | `trees.belt_share`, `farm_belt_share`, `yard_trees_max`, `dead_max` | The survey grid for `belt_share`, a farmstead of either layout for the rest, a model for each role the counts need | Plains |
+| Fences | `settlements.fences`, `farms.fences` | Farmsteads of that layout | Plains |
+| Valley farms: blocks of strip fields with a stone farmstead | `farms.farms_max` above 0 | A line to follow (`farms.lines`), `farms.kits`, the field grounds, a yard, `farms.fringe_texture`, `roads.width` and a track picture | Appalachia |
+| Roads: lanes, camp tracks, coal town roads | `roads` | Farms or camps, whose roads they are | Appalachia |
+| Coal towns | `coal_towns.towns_max` above 0 | A rail with sidings (`lines.sidings_max`), `coal_towns.kits`, `grounds.waste` or `grounds.yard` | Appalachia |
+| Lumber camps | `camps.camps_max` above 0 | `camp_search`, `camp_kits`, `camps.dirt_texture`, `farms.fringe_texture`, `roads.width` and a track picture | Appalachia |
+| Pirate hideouts with a landing strip | `camps.hideouts_max` above 0 | `hideout_search`, `hideout_kits`, and the same pictures | Appalachia |
+| Closed forest | `forest.seed_share` above 0 | `forest.models`, a tree set, and `forest.floor`, a ground picture | Appalachia |
+| Rail with bridges, viaducts and tunnels | `lines.rail_share` above 0 | Nothing on the `open` route; a river on the `river` route | Plains, desert, Appalachia |
+| Rivers and creeks | `lines.seed_share` above 0, with `lines.rail_route` `river` | `parallel_ridges`, so no flat biome lays one | Appalachia |
+| Base pads | `pads` | Flat ground | all |
+
+No shipped biome lays everything its land could take. The unit tests solve mixes that do (`MixedBiomes`): the Plains
+with valley farms on section lines and a forest, the desert with coal towns, camps, a survey grid and a forest, and the
+islands with valley farms and hideouts. Their values are a starting point for a biome that wants the same.
+
+### Giving a biome an existing feature
+
+1. Copy the group from the biome the table names into the profile, and add the pictures it needs to `grounds`. A group
+   copied whole is tuned for that biome's land, so expect to retune its slopes, reaches and counts.
+2. Name the kits, the lines and the searches, as below.
+3. Load the world. `BiomeProfile.Parse` refuses a profile that cannot work and says which key and what is missing.
+4. Count over a few seeds how many worlds hold the feature. A world without room for it lays none and reports nothing,
+   so a mission that needs one has to allow for that.
+5. Look at it from the air, close by and with Rich on and off.
+
+The features are laid in a fixed order, and each keeps off the earlier ones: survey fields, settlements, coal towns,
+camps, valley farms, then the roads that join them. The pads and the rail stand before all of them. The forest, trees,
+plants and fences are drawn afterwards, outside the deterministic world, and clear whatever stands. Each placer draws
+on its own seeded stream, so a feature moves another only by the ground it takes.
+
+### What is refused
+
+A profile is refused at load, with its name and the key, where the profile alone shows that a feature cannot be laid:
+
+- a kit no table of that kind holds, a share not above 0, or a feature that is laid and names no kit;
+- a kind of line or a ground search that does not exist, or one the profile's worlds can never hold;
+- farms that name no line, or one twice;
+- coal towns with no rail, no siding or no waste ground, or beside farm yards drawn in the same ground as their waste;
+- settlements or section-line belts with no survey grid, and a tree role the counts need that names no model;
+- a forest with no tree set or floor picture, a length in it that divides at 0, or cut-overs with no river or rail to
+  lie by;
+- a survey grid, farms or camps without their pictures, corn or hay without their grounds, and two names for one track
+  picture.
+
+A tree model's file that is missing is no refusal: that role draws nothing and the log names it.
+
+### Kits
+
+A feature group names the kits it is built from, each with a share: `"farm_kits": { "timber_farm_row": 1,
+"timber_farm_ell": 1 }` lays the two as often as each other. A kit is a layout over the catalogue's models with no
+biome in its name (`GeneratedKits`), and each group takes one kind. A group the biome does not lay names none (`{}`).
+
+| Key | Kits |
+|---|---|
+| `settlements.farm_kits` | `timber_farm_row`, `timber_farm_ell`, `timber_farm_square` |
+| `settlements.base_kits` | `tent_camp` |
+| `settlements.town_kits` | `grain_town` |
+| `settlements.barn_kits` | `fly_through_barn` |
+| `farms.kits` | `farmstead`, the stone one |
+| `coal_towns.kits` | `coal_town` |
+| `camps.camp_kits` | `lumber_camp` |
+| `camps.hideout_kits` | `hideout` |
+
+A new kit goes in `GeneratedKits`, and each model it lays states its footprint in `GeneratedModels.Specs` (`Foot`).
+Naming a second kit adds a draw, which moves every world of that biome.
+
+### Ground that is taken
+
+Features keep off each other through one record, `Grid.Taken` (`TakenGround`), never by one placer naming another. A
+new placer asks it before it takes ground: `g.Taken.Near(p, metres)` with a clearance of its own for the towns,
+farmsteads and barns, and `g.Taken.OnPlot(p, metres)` for the plots of camps, farms and lanes where it runs after
+those. When its pass is done, the `Grid` constructor enters what it laid: buildings as a place (`Places`), ground that
+holds its own clearance as plots (`Kept`), and ways a lane may cross (`Crossed`). A placer keeps its own features apart
+itself and enters nothing it gave up.
+
+The survey grid's fields and tracks are in `Survey`, which the valley farms, camps, coal towns and the forest ask,
+their clearance being inside the plots. Ask it with `Survey.Holds(p, 0f)` where the points lie closer together than the
+9 m a track takes there, and with `Survey.Overlaps(plot)` for a whole box, since a track passes between points 16 m apart.
+Pads, pins, rivers, the rail and yard quads keep their own records, which a placer asks too.
+
+### The two farm layouts
+
+The survey grid (`fields.seed_share` above 0) and the valley farms (`farms.farms_max` above 0) are two layouts over one
+set of inputs, and a profile may lay either or both:
+
+- **Crops.** Both draw a field's kind by the `fields` shares (`wheat_share`, `fallow_share`, `corn_share`,
+  `hay_share`, stubble the rest) and its picture and cover from the kind's `grounds` entry. Corn and hay need theirs
+  named; `field_ground.py` draws both (`field_corn`, `field_hay`), and no biome owns them. Pasture is each layout's own
+  (`fields.pasture_share` per quarter section, `farms.pasture_share` per field).
+- **Yards.** `grounds.yard` is the farmyard of both, and `grounds.waste` a coal town's ground beside it. A biome whose
+  coal towns take `grounds.yard` names the valley farms' own in `farms.yard_texture`, with its edge under the same stem
+  and `_edge`.
+- **Tracks.** `fields.track_edge` or `roads.texture` names the one picture of every track, lane and road.
+- **Fences.** `settlements.fences` and `farms.fences` stand one at each farmstead of that layout.
+- **Trees.** `trees.farm_belt_share`, `yard_trees_*` and `dead_*` count for every farmstead of either layout.
+- **Fringe.** `farms.fringe` and `fringe_texture` edge a valley field and a camp's dirt. A survey field draws none.
+
+Code asks what either layout laid through `Grid.LaidAt(x, z)`, and which farmsteads stand through `Grid.Farmsteads`,
+whose yards each have a frame of their own.
+
+### Survey grid and settlements
+
+Settlements are placed in world space, not as tile objects, on their own seeded stream after the fields
+(`GeneratedSettlements`): generated models laid out on the worked ground's lines, each on a yard of whole quads
+cleared to bare ground, so no field, plant or stone runs under a building. A survey field lies on open ground within
+`fields.max_slope`, so a hilly biome gets few. The islands' slopes leave a grid almost no field at all, and its section
+lines then serve the valley farms.
+
+### Valley farms
+
+`GeneratedFarms` lays them after the coal towns. Each farm is a block on a line, cut into strips across it, each turned
+a few degrees off the others. Each strip holds pasture, hay and corn fields where the floor is open, flat and out of
+the woodlots, kept off the water, the rail, pads, rock and the towns. A farmstead stands at the block's upper end with
+a dirt lane down between two strips. Fields are convex plots the ground mesh cuts along their sides, so no field edge
+follows a quad, and the forest keeps out of them and draws fencerows along a share of their sides.
+
+`farms.lines` names the kinds of line the farms follow, in order (`GeneratedFarms.Lines`). A biome that lays no farms
+names none (`[]`).
+
+| Kind | Needs | What the farms do there |
+|---|---|---|
+| `valley_floors` | `parallel_ridges` | Lie either side of a valley's floor |
+| `rivers` | those, and `lines` on the river route | Lie either side of the water |
+| `rails` | a rail share, on the open route or beside a river | Lie past the earthwork. Nothing is farmed along a bridge, a viaduct or a tunnel |
+| `section_lines` | the survey grid | Lie beside the section's track, on the quarter sections `fields.pasture_share` leaves open |
+
+- `farms.floor_above` is the height a field may stand over its line's low ground, which beside a rail is the land past
+  the earthwork, not the formation.
+- `fields.pasture_share` decides how much room section lines have. A grid that fields nearly all its land leaves them
+  no ground; 0.5 leaves half of it.
+- `farms.reach` is how far the farms spread from a line. A long reach fills a grid of one-mile sections from line to
+  line and takes seconds to lay. The tests' mixes use 400 m.
+- A new kind of line is one entry in `GeneratedFarms.Lines`.
+
+### Roads
+
+Curved roads are the shared `GeneratedRoads` module, which knows no farm or biome: a caller builds a network of nodes
+and links, and the profile's `roads` block (`width`, `turn_radius`, `junction_radius`, `keep`, `sliver`, `texture`) sets
+how it plans them. Corners round on arcs, a T junction's mouth flares, and a road is cut into convex pieces the ground
+mesh cuts as it cuts a field, its picture running in metres along and across it, so no curve or joint shows a seam. The
+farms' lanes and the coal towns' and camps' tracks are its roads. A town or camp road no straight way reaches runs
+beside the rail and over it square at a level crossing; no road crosses a river. The survey grid's tracks are its own,
+on quad edges. A biome without roads carries the block with every value 0.
+
+### Coal towns
+
+They stand at the rail's sidings (`GeneratedCoalTowns`), in world space on their own seeded stream after the
+settlements: the mine's tipple over the siding, its works on the side away from the main line, the depot by the track
+and rows of company houses along the contour. The rises a profile allows (`rise`, `works_rise`) are limits, not needs,
+so level ground is enough. A world whose rail is not laid has no town.
+
+Their spoil heaps are world-space cones and ridges the ground's height reads over the 64 m mesh: a heap's quads are cut
+into 8 m cells lifted onto it, so the drawn ground, its collider and every height query come to its point or crest. They
+are kept off the rail's graded strip and every building's ground, and drawn in `grounds.waste`, or in `grounds.yard`
+where the profile names no waste (`appalachia_culm` in appalachia). A biome whose `grounds.yard` is a farmstead's names
+`grounds.waste`.
+
+### Lumber camps and hideouts
+
+`GeneratedCamps` lays them before the farms, and they need no farms. Two keys name where each looks for ground, `""`
+where none is laid:
+
+- `camps.camp_search` is `cut_overs` (the closed forest's, which lie by a rail or a river) or `open_ground`.
+- `camps.hideout_search` is `valley_floors` (needs `parallel_ridges`) or `open_ground`.
+
+`open_ground` works in every biome. It tries points all over the map in a seeded order, as the base pads do, and takes
+dry ground off pads, landforms, fields, tracks, the rail and everything standing.
+
+- **On cut-overs** a lumber camp stands below a cut-over on the nearest ground that levels, its yard in packed dirt
+  (`camps.dirt_texture`), and a dirt track runs from it to a valley floor or the rail; the fields keep off the track and
+  the valley lane crosses it.
+- **On open ground** a lumber camp has a track to the rail where one lies within `track_reach`, and faces it. With no
+  rail or valley floor that near it has none.
+- **On valley floors** a hideout stands at a dead mine near a quiet valley's end, away from the towns, the rail and the
+  lumber camps, beside a dirt landing strip.
+- **On open ground** a hideout's strip runs along the contour, else across it or at 45 degrees.
+
+The strip's ground is levelled a quad's diagonal past its edges, so the 64 m mesh draws it exactly flat. No farm or
+track lies within `hideout_remote` (600 m in appalachia). In a forest a grove stands close round the buildings, clumps
+of trees stand over the quiet floor, and the forest clears the strip and its departure runs. The dirt wears into the
+meadow at its sides. A strike can name a hideout, which the sites offer as a pirate base with its strip, turned so its
+take-off end is the one whose departure the ground rises least over. The strike's reserve starts on that strip
+([`career-mode.md`](career-mode.md) "Flight data").
+
+How many worlds find room depends on the land. Raise `strip_cut` and `strip_grade` for hills, and lower `hideout_keep`
+and `hideout_remote` for a small or a settled map. On the islands `strip_cut` 25, `strip_grade` 0.03 and `hideout_keep`
+900 find a hideout on most worlds, at the cost of deep cuttings.
+
+### Closed forest
+
+A closed forest over a whole world is the profile's `forest` group (`ForestCover`, drawn by `GeneratedForest`),
+render-side like the trees.
+
+- **Its trees.** Build the species with a generator that writes a model folder and its `palette.json`
+  (`appalachiatree.py` is the worked example), bake each species' stand-in with `impostors.py` and the canopy picture
+  with `canopytile.py`, then set `models` to the folder, `floor` to the `generated_ground` picture that darkens the
+  ground under the trees, and `seed_share` above 0. The one set there is stands in early autumn.
+- **Where it closes.** `open_below`, `slope_lift` and `floor_window` (height over the valley floor), `fray_metres` and
+  `fray_depth` (the edge), and the woodlot, fencerow and riparian keys (the open floors).
+- **On flat country** no height closes it. Raise `woodlot_share` and `woodlot_metres`, which stand it in patches of
+  their own, or set `open_below` far below 0 for a forest everywhere.
+- **At rock.** Without a `rock_face` the rock's edge follows its 64 m quads. `rock_wobble` moves the forest's edge off
+  them by a noise, and lets a tree stand up to that far onto the drawn rock.
+- **What it clears.** The lines, the rail, its sidings and spans, the pads, the pins and the rock have a clearance key
+  each. Survey fields and tracks, settlements with a barn's approach, coal towns, camps, farms, washes and the beach
+  clear without a key.
+- **Beside other plants.** The biome's own plants (`plants`) thin by the forest's cover, and a shelterbelt stands only
+  where the cover is under a half. They keep off farms, camps, strips and coal towns with or without a forest.
+- **Cut-overs** lie on slopes near a siding or a creek, so flat country gets few and its lumber camps look for
+  `open_ground`.
+
+The per-word lists (`hero_metres` to `sheet_metres`, one entry per 3D Scenery word, Off first) set its cost. `hero_fade`
+and `mid_fade` give, per word, the share of a tier's reach where its trees start to hand over to the next tier,
+`hero_dither` and `mid_dither` the share of that band one tree fades over, `card_saturation` the stand-ins' saturation,
+and `thin_widen` how far a thinned stand-in widens to fill the gaps. The forest distance lab (Ctrl+F9) tunes them all in
+flight. Off must still read as forest from a plane, since it is the Deck's default. A biome without a forest carries the
+group inert, every key 0. A stand-in no tier takes over from (one the thinned tier drops, or a tree of the last tier at
+the forest's end band) shrinks away over its band instead of dithering, since a dither with no tree behind it reads as a
+stipple. A kept stand-in takes the dither cells its predecessor gives up, so the same tree stays whole across the switch.
+Its ground darkening (the litter) builds its material with the forest, behind the load screen.
+
+### Trees on worked ground
+
+Trees a chapter has no card for are generated models placed on the worked ground's lines at render time
+(`GeneratedTrees`), outside the deterministic world, so they cannot move a hash. The `trees` group names the model of
+each role (`middle_tree`, `outer_tree`, `dead_tree`: a folder, a near and a far model and a width), so a biome plants its
+own species. They show with Rich off too, as a chapter's original trees do: the far stand-in at every distance, the near
+model inside the 3D Scenery band with Rich on. They are never solid, as no tree card is.
+
+### Rail
+
+A rail line is a second kind of line (`GeneratedRail`, the `rail_*` and `siding*` keys in `lines`), laid on one of two
+routes.
+
+- **Beside a river** (`rail_route` `river`) it is laid once the beds are carved, at `rail_clear` metres off its water, `rail_above` over it, through each gap on its
+  bench on the wall side, held to `rail_grade` and `rail_radius`. Its earthwork cuts and fills the coarse ground toward
+  the grade but keeps off every line's water, so it never dams one; a ribbon (`GeneratedTrack`) carries the exact grade,
+  the track picture, earthwork skirts and a telegraph pole line, and each creek it meets takes a plate girder bridge.
+  The line crosses the river once, near a gap, on a stone viaduct (`Viaducts`). Its site is planned from the river
+  where the river runs nearly straight. The deck crosses as squarely as the approach curves allow, two to seven
+  45 m arches with both abutments 10 m off the water, level 30 m or more over it. It is built from `SetPieceKit`'s
+  pieces, and the drawn track's ribbon runs across its deck. On about two seeds in three the line takes a tunnel through a ridge nose where the
+  river loops (`Tunnels`). Where the ground covers the large bore, the span is built from `SetPieceKit`'s portals and whole 24 m linings, which carry the track; each portal stands at the end of a cutting between its wing walls, and the ridge closes over the bore behind it. A Balmoral passes with 6.4 m a side and 12.6 m under the crown. Elsewhere it stays a recorded span with no track. The sidings are recorded with place and heading for later placers. Each siding leaves the main line at a
+  switch at both ends, its diverging rails drawn over the shared ballast. Trees and stones keep off it through `OnBed` and `Near`, the map draws it, and its collider is ground.
+  Every rail runs on through the border block to the grid's edge. It meets the block's mirror square and level, so the
+  map edge shows it continuing as its own image. The river's rail is carried on beside the river; where the ridge field
+  rounds the fold it is laid where the rounded ground shows its folded place, its bends eased to `rail_radius` where
+  a river crosses the block aslant. The earthwork skirt draws no triangle wholly
+  under the ground, which its 16 m chords would push up through the 64 m ground's creases as pale patches.
+- **Across open country** (`rail_route` `open`, `RailRoute`) it needs no river. The Plains and the desert lay one on
+  about two worlds in three (`rail_share`, seeded per world); a world without one keeps its ground exactly. The line joins two opposite map edges
+  on long tangents and broad curves (`rail_curve`), round pins, large pads and the sea, rides each wash floor on a girder
+  bridge and spans deep ground on a stone viaduct where the land forces one, straight and level, its arches springing over dry ground; a span the course curves over is relaid straight, and a course no relay straightens lays no rail. A profile with `rail_bends` (the Plains,
+  3) bends a straighter course: two or three seeded waypoints on alternate sides, each moved to cheaper ground within
+  500 m, kept only if every curve holds `rail_radius`; the sidings lie on the tangents between. A course that needs more than 1.2 km of
+  viaduct and tunnel inside the map, or a viaduct anywhere deeper than the kit's piers reach, lays no rail. Its sites come after it: pads,
+  fields, settlements and ground sites keep off its earthwork. Each biome names its own track picture and shoulder tint
+  (`rail_texture`, `rail_skirt`): cinder and weeds on the Plains, bleached stone and drifted sand in the desert.
+
+### Rivers and creeks
+
+Rivers and creeks need `parallel_ridges`, whose valleys they run down. They are world-space lines (`GeneratedLines`, the profile's `lines` group), planned on their own
+seeded stream over the ridge field before the heights solve. A line regrades its valleys and cuts its gaps into the
+field, then carves a bed the 64 m mesh can show. Its water is its own ribbon drawn over the ground in the bed and
+bank textures, never painted ground quads. Its width swings (`width_swing`, `width_metres`) so wide shallow reaches
+alternate with narrow pools. The water over it is its own flowing surface (`GeneratedWater`): its
+edge past the bed (`water_edge_metres`, `creek_water_edge_metres`), its shelf and gravel bars (`shelf_share`,
+`bar_share`) and its speed in pools and rapids (`pool_speed`, `rapid_speed`) are in the same group, a collider the
+plane, bullets, AI and altimeter read as the sea. The other biomes lay no river or creek; the Plains and the desert use
+the group for an open rail alone, and the islands carry it inert.
+
+### The ground at a distance
+
+The ground's far version is per 3D Scenery word (`ground_edges`' `far_metres` and `edge_metres`, Off first, 0 draws
+the tile whole). Past `edge_metres` from its middle a tile drops its edge overlays (edge strips, talus, bank mud,
+field fringes), and past `far_metres` the core and the map edge's copies draw a far mesh with the ground's kinds,
+fields and outlines but no ledges, fine rock cuts or overlays. Appalachia's Off sets 1,500 and 1,700 m, which saves
+0.3 to 0.6 ms a pose on the Deck. A tile with a far mesh stays out of the in-flight `WorldMerge`, since it hands over
+at its own distance.
+
+### Adding a shared feature
+
+- Build it as a profile group a later biome turns on, every key inert at 0 in the profiles that do not lay it.
+- Name nothing in code for a biome: no model, picture or species. The profile names them, in `grounds`, a kit or a key
+  of the group.
+- Find its ground through a shared source: the survey grid, a line of `GeneratedFarms.Lines`, or the walk over open
+  ground (`Grid.SeededSites`, with `Grid.OpenAt` for what a site may stand on).
+- Ask `Grid.Taken` before it takes ground, and enter what it laid.
+- Draw on a seeded stream or hash layer of its own, so nothing laid by the others moves.
+- Refuse in `BiomeProfile.Parse` what the profile alone shows cannot work, and name the profile, the key and what is
+  missing.
+- Extend a technique that exists rather than copy it for a second biome.
+- Test it on a biome that does not ship with it. `MixedBiomes` solves each mix once for every test class, and its
+  `AssertApart` checks that no two features share ground.
+
 ## Adding a biome, in order
 
 1. **Agree the reference** (below) with the user before any landform work.
@@ -65,7 +382,7 @@ kept below the zenith.
    multiplies the guaranteed-solve set, while a world-space field held off pins costs none (the islands' inland
    rise, highlands, cones and pads are fields, and so are the Plains' swell, draws, breaks, butte and mesas over a
    one-class plain, and the ridge-and-valley's parallel ridges over a one-class valley floor). A ragged rim's noise steepens a slope across it: read it at a wavelength well past the shape's
-   radius, and check the steepest slope at the 32 m samples, not only A1's 64 m.
+   radius, and check the steepest slope at the 32 m samples, not only at 64 m.
    - The profile's `grounds` are the code's five roles (sand, scrub, rock, paved, beach), not the recipe's kinds, so
      rename the recipe's kinds to the roles they take. A kind no role takes yet keeps its file names in the recipe's
      `FILES` until a world layer names it in `grounds` under its own name (the Plains' field kinds). A role the biome
@@ -91,14 +408,16 @@ kept below the zenith.
    - A landlocked biome still names a beach; keep the land well over `beach_top` everywhere, deepest cut included.
    - A recipe's `OVERLAYS` draw on generators seeded after its groups, so a group added after them moves their bytes.
      Borrow a picture rather than add a group to a recipe that has overlays.
-4. **One landform per step.** Each step measures the world against the reference, ends with a montage beside it at
+4. **Shared features.** Turn on the ones the land calls for, one group at a time
+   ([Giving a biome an existing feature](#giving-a-biome-an-existing-feature)).
+5. **One landform or feature per step.** Each step measures the world against the reference, ends with a montage beside it at
    the same framing (overviews, Enhanced obliques, Rich on and off), and waits for the user's verdict.
-5. **Missions.** Check that the world exposes landmarks and pads, add a port, and fly every career job over it.
-6. **Prove the other biomes did not move, and measure both machines.**
-   - Hash every other biome's worlds on main and on the branch (the Plains, the desert landlocked and coastal, and
-     the islands, seeds 1 to 40: each chunk's mesh, the grid, plants, stones and sites, 1,120 lines, as `git log
-     --grep="generated-biomes A1"` describes). Expect no line to differ, or explain every line that does by a change
-     made on purpose to that biome.
+6. **Missions.** Check that the world exposes landmarks and pads, add a port, and fly every career job over it.
+7. **Prove the other biomes did not move, and measure both machines.**
+   - Compare every other biome's worlds between main and the branch over many seeds, the desert landlocked and coastal:
+     each chunk's mesh, the grid, plants, stones and sites. Expect no difference, or explain every one by a change made
+     on purpose to that biome. The repo keeps no tool for this. A throwaway test that hashes the solved worlds, run on
+     both trees, does it. The trees, the fences and the forest are drawn outside the world, so hash them too.
    - Measure frame time at named poses (a valley, a crest, a meadow, a town, the set pieces, a top-down and a banked
      view, a flown leg) under both sky states. The forest's tour rig (`CSVM_DEBUG_FOREST_TOUR`, `GeneratedForest` in
      [`architecture/Mech3.md`](architecture/Mech3.md)) holds each pose under `--freecam --det --perf --no-vsync` and logs
@@ -162,113 +481,6 @@ kept below the zenith.
 - With Rich off, the land still carries the reference's sparse plants (C3's palms on its beaches).
 - The shore uses the reference's own surf texture and foam width.
 - Some features appear on only some seeds (the volcano on about half), so worlds differ.
-- Settlements are placed in world space, not as tile objects, on their own seeded stream after the fields
-  (`GeneratedSettlements`): generated models laid out on the worked ground's lines, each on a yard of whole quads
-  cleared to bare ground, so no field, plant or stone runs under a building. Their counts are a profile group the
-  other biomes set to 0.
-- A feature group names the kits it is built from, each with a share: `"farm_kits": { "timber_farm_row": 1,
-  "timber_farm_ell": 1 }` lays the two as often as each other. A kit is a layout over the catalogue's models with no
-  biome in its name (`GeneratedKits`), and each group takes one kind: `settlements.farm_kits`, `base_kits`, `town_kits`
-  and `barn_kits`, `coal_towns.kits`, `farms.kits`, `camps.camp_kits` and `hideout_kits`. A group the biome does not lay
-  names none (`{}`). An unknown name, a share not above 0 and a group that lays its feature from no kit are refused at
-  load. A new kit goes in `GeneratedKits`, and each model it lays states its footprint in `GeneratedModels.Specs`
-  (`Foot`). Naming a second kit adds a draw, which moves every world of that biome.
-- Features keep off each other through one record, `Grid.Taken` (`TakenGround`), never by one placer naming another. A
-  new placer asks it before it takes ground: `g.Taken.Near(p, metres)` with a clearance of its own for the towns,
-  farmsteads and barns, and `g.Taken.OnPlot(p, metres)` for the plots of camps, farms and lanes where it runs after
-  those. When its pass is done, the `Grid` constructor enters what it laid: buildings as a place (`Places`), ground that
-  holds its own clearance as plots (`Kept`), and ways a lane may cross (`Crossed`). A placer keeps its own features apart
-  itself and enters nothing it gave up. Pads, pins, rivers, the rail and yard quads keep their own records, which it asks too.
-- Coal towns stand at the rail's sidings (`GeneratedCoalTowns`, the profile's `coal_towns` group, all 0 outside
-  appalachia), in world space on their own seeded stream after the settlements: the mine's tipple over the siding,
-  its works up toward the ridge, the depot by the track and rows of company houses along the contour. Their spoil
-  heaps are world-space cones and ridges the ground's height reads over the 64 m mesh: a heap's quads are cut into
-  8 m cells lifted onto it, so the drawn ground, its collider and every height query come to its point or crest. They
-  are kept off the rail's graded strip and every building's ground, and drawn in the profile's `yard` ground
-  (`appalachia_culm` in appalachia).
-- Valley farms come after the coal towns (`GeneratedFarms`, the profile's `farms` group, all 0 outside appalachia). Their fields draw the shared field grounds: the Plains' wheat, fallow and stubble pictures and `field_ground.py`'s `field_corn` and `field_hay`, which no biome owns; a profile grows corn or hay by naming the ground and a `fields` share.
-  Each farm is a block on a valley floor line, cut into strips across the valley, each turned a few degrees off the
-  others. Each strip holds pasture, hay and corn fields where the floor is open, flat and out of the woodlots, kept
-  off the water, the rail, pads, rock and the towns. A farmstead stands at the block's upper end with a dirt lane
-  down between two strips. Fields are convex plots the ground mesh cuts along their sides, so no field edge follows
-  a quad, and the forest keeps out of them and draws fencerows along a share of their sides.
-- Curved roads are the shared `GeneratedRoads` module, which knows no farm or biome: a caller builds a network of
-  nodes and links, and the profile's `roads` block (`width`, `turn_radius`, `junction_radius`, `keep`, `sliver`,
-  `texture`) sets how it plans them. Corners round on arcs, a T junction's mouth flares, and a road is cut into convex
-  pieces the ground mesh cuts as it cuts a field, its picture running in metres along and across it, so no curve or
-  joint shows a seam. The farms' lanes and the coal towns' and camps' tracks are its roads. A town or camp road no
-  straight way reaches runs beside the rail and over it square at a level crossing; no road crosses a river, and the
-  other biomes carry the block with every value 0.
-- Lumber camps and pirate hideouts are laid before the farms (`GeneratedCamps`, the profile's `camps` group, all 0
-  outside appalachia). A lumber camp stands below a cut-over on the nearest ground that levels, its yard in packed dirt
-  (`appalachia_strip`), and a dirt track runs from it to a valley floor or the rail; the fields keep off the track and the
-  valley lane crosses it. A hideout stands at a dead mine near a quiet valley's end, away from the towns, the rail and
-  the lumber camps, beside a dirt landing strip whose ground is levelled a quad's diagonal past its edges, so the 64 m
-  mesh draws it exactly flat. A grove stands close round the buildings, no farm or track lies within 600 m, and clumps
-  of trees stand over that quiet floor; the forest clears the strip and its departure runs. The dirt wears into the
-  meadow at its sides. A strike can name a hideout, which the sites offer as a pirate base with its strip, turned so
-  its take-off end is the one whose departure the ground rises least over. The strike's reserve starts on that strip
-  ([`career-mode.md`](career-mode.md) "Flight data").
-- Rivers and creeks are world-space lines (`GeneratedLines`, the profile's `lines` group), planned on their own
-  seeded stream over the ridge field before the heights solve. A line regrades its valleys and cuts its gaps into the
-  field, then carves a bed the 64 m mesh can show. Its water is its own ribbon drawn over the ground in the bed and
-  bank textures, never painted ground quads. Its width swings (`width_swing`, `width_metres`) so wide shallow reaches
-  alternate with narrow pools. The water over it is its own flowing surface (`GeneratedWater`): its
-  edge past the bed (`water_edge_metres`, `creek_water_edge_metres`), its shelf and gravel bars (`shelf_share`,
-  `bar_share`) and its speed in pools and rapids (`pool_speed`, `rapid_speed`) are in the same group, a collider the
-  plane, bullets, AI and altimeter read as the sea. The other biomes lay no river or creek; the Plains and the desert use
-  the group for an open rail alone, and the islands carry it inert.
-- A rail line is a second kind of line (`GeneratedRail`, the `rail_*` and `siding*` keys in `lines`), laid once the
-  beds are carved: beside the river at `rail_clear` metres off its water, `rail_above` over it, through each gap on its
-  bench on the wall side, held to `rail_grade` and `rail_radius`. Its earthwork cuts and fills the coarse ground toward
-  the grade but keeps off every line's water, so it never dams one; a ribbon (`GeneratedTrack`) carries the exact grade,
-  the track picture, earthwork skirts and a telegraph pole line, and each creek it meets takes a plate girder bridge.
-  The line crosses the river once, near a gap, on a stone viaduct (`Viaducts`). Its site is planned from the river
-  where the river runs nearly straight. The deck crosses as squarely as the approach curves allow, two to seven
-  45 m arches with both abutments 10 m off the water, level 30 m or more over it. It is built from `SetPieceKit`'s
-  pieces, and the drawn track's ribbon runs across its deck. On about two seeds in three the line takes a tunnel through a ridge nose where the
-  river loops (`Tunnels`). Where the ground covers the large bore, the span is built from `SetPieceKit`'s portals and whole 24 m linings, which carry the track; each portal stands at the end of a cutting between its wing walls, and the ridge closes over the bore behind it. A Balmoral passes with 6.4 m a side and 12.6 m under the crown. Elsewhere it stays a recorded span with no track. The sidings are recorded with place and heading for later placers. Each siding leaves the main line at a
-  switch at both ends, its diverging rails drawn over the shared ballast. Trees and stones keep off it through `OnBed` and `Near`, the map draws it, and its collider is ground.
-  Every rail runs on through the border block to the grid's edge. It meets the block's mirror square and level, so the
-  map edge shows it continuing as its own image. The river's rail is carried on beside the river; where the ridge field
-  rounds the fold it is laid where the rounded ground shows its folded place, its bends eased to `rail_radius` where
-  a river crosses the block aslant. The earthwork skirt draws no triangle wholly
-  under the ground, which its 16 m chords would push up through the 64 m ground's creases as pale patches.
-- The Plains and the desert lay a rail with no river (`rail_route` `open`, `RailRoute`) on about two worlds in three
-  (`rail_share`, seeded per world); a world without one keeps its ground exactly. The line joins two opposite map edges
-  on long tangents and broad curves (`rail_curve`), round pins, large pads and the sea, rides each wash floor on a girder
-  bridge and spans deep ground on a stone viaduct where the land forces one, straight and level, its arches springing over dry ground; a span the course curves over is relaid straight, and a course no relay straightens lays no rail. A profile with `rail_bends` (the Plains,
-  3) bends a straighter course: two or three seeded waypoints on alternate sides, each moved to cheaper ground within
-  500 m, kept only if every curve holds `rail_radius`; the sidings lie on the tangents between. A course that needs more than 1.2 km of
-  viaduct and tunnel inside the map, or a viaduct anywhere deeper than the kit's piers reach, lays no rail. Its sites come after it: pads,
-  fields, settlements and ground sites keep off its earthwork. Each biome names its own track picture and shoulder tint
-  (`rail_texture`, `rail_skirt`): cinder and weeds on the Plains, bleached stone and drifted sand in the desert.
-- Trees a chapter has no card for are generated models placed on the worked ground's lines at render time
-  (`GeneratedTrees`), outside the deterministic world, so they cannot move a hash. They show with Rich off too,
-  as a chapter's original trees do: the far stand-in at every distance, the near model inside the 3D Scenery band
-  with Rich on. They are never solid, as no tree card is.
-- A closed forest over a whole world is the profile's `forest` group (`ForestCover`, drawn by `GeneratedForest`),
-  render-side like the trees. To give a biome one: build its species with a generator that writes a model folder and
-  its `palette.json` (`appalachiatree.py` is the worked example), bake each species' stand-in with `impostors.py`
-  and the canopy picture with `canopytile.py`, then set `models` to the folder and `seed_share` above 0. The mask's
-  keys say where the forest closes: `open_below`, `slope_lift` and `floor_window` (height over the valley floor),
-  `fray_metres` and `fray_depth` (the edge), the woodlot, fencerow and riparian keys (the open floors), and the
-  clearance keys round the lines, the rail, its sidings and spans, the pads, the pins and the rock. The per-word lists
-  (`hero_metres` to `sheet_metres`, one entry per 3D Scenery word, Off first) set its cost. `hero_fade` and `mid_fade`
-  give, per word, the share of a tier's reach where its trees start to hand over to the next tier, `hero_dither` and
-  `mid_dither` the share of that band one tree fades over, `card_saturation` the stand-ins' saturation, `thin_widen` how far a thinned stand-in widens to fill the gaps, and the forest
-  distance lab (Ctrl+F9) tunes them all in flight; Off must still read as
-  forest from a plane, since it is the Deck's default. The other biomes carry the group inert, every key 0.
-  A stand-in no tier takes over from (one the thinned tier drops, or a tree of the last tier at the forest's end band)
-  shrinks away over its band instead of dithering, since a dither with no tree behind it reads as a stipple. A kept
-  stand-in takes the dither cells its predecessor gives up, so the same tree stays whole across the switch. Its ground
-  darkening (the litter) builds its material with the forest, behind the load screen.
-- The ground's far version is per 3D Scenery word (`ground_edges`' `far_metres` and `edge_metres`, Off first, 0 draws
-  the tile whole). Past `edge_metres` from its middle a tile drops its edge overlays (edge strips, talus, bank mud,
-  field fringes), and past `far_metres` the core and the map edge's copies draw a far mesh with the ground's kinds,
-  fields and outlines but no ledges, fine rock cuts or overlays. Appalachia's Off sets 1,500 and 1,700 m, which saves
-  0.3 to 0.6 ms a pose on the Deck. A tile with a far mesh stays out of the in-flight `WorldMerge`, since it hands over
-  at its own distance.
 
 ## What a biome offers missions
 
@@ -290,7 +502,7 @@ kept below the zenith.
   base, a town or the pads, each as likely; a ground defence a town or the pads. A struck pirate base's own generated models are the targets, put on the
   enemy team for that sortie only; a town holds the sortie's placed buildings (a medium pad's count) in its back lots,
   the town's own buildings staying scenery.
-- Its own sortie models, named in the profile's `sortie` group (#470). `battery` is a generated model with a gun rig
+- Its own sortie models, named in the profile's `sortie` group. `battery` is a generated model with a gun rig
   that a strike's or a ground defence's flak battery stands as, its gun bound by the chapter AA gun's gunner, and its
   presence buys flak over a borrowed chapter that ships no gun. `dump` maps each supply dump part (`crate_stack`,
   `crate`, `tent_wall`, `tent_bell`) to the biome's own model, the layout spacing each by that model's footprint. A
@@ -313,27 +525,28 @@ kept below the zenith.
   `Nation` faction of `career_factions.json` (appended, since the table's order is its draw order; a new row still moves pinned employer draws); its `dear`
   and `cheap` are `GoodsKind` names for its real trade, a new kind appended to the enum, and each of its `cheap`
   kinds is some other port's `dear`. Every job the borrowed chapter flies flies over the biome; a probe of
-  each from the port's board, and a base defence at the port, is the check of step 5.
+  each from the port's board, and a base defence at the port, is the check of the missions step.
 
 ## A biome from a look brief
 
 A briefed biome has no chapter to measure against, so the user's eyes settle every look, and most of the work is
-rounds of montage and verdict after each step's first version lands. Plan for those rounds.
+rounds of montage and verdict after each step's first version. Plan for one to six rounds a feature: yard edges, mist and
+earthworks take the most, models and mission sites the fewest.
 
 ### Lessons
 
 - **Numbers frame the land, the user judges the look.** Real elevation data sets the relief targets and keeps the
-  landforms honest (the Plains measured ten times flatter than C2). Nothing measured settled a single look question.
+  landforms honest (the Plains measure ten times flatter than C2). No measurement settles a look question.
 - **Show every montage at the framing the user flies.** Include low obliques at 30 to 150 m, a wide view, and Rich on
   and off. Name each shot's pose so the user can fly to it with `--fly`/`--freecam` and `--pos`.
 - **The 64 m quad shows wherever a natural edge follows it.** Gravel yards, the prairie round a settlement and
-  partial patches all read as squares until their outline was a noise field. A box-filtered share of the quads,
+  partial patches all read as squares unless their outline is a noise field. A box-filtered share of the quads,
   wobbled by two noises at different wavelengths, with an edge overlay fraying it further, removes the squares. Only
   worked edges cut clean (a field's side, a track).
-- **Run the land into a clearing, never cut one.** A cleared area round a settlement showed as a square of
-  another ground, however its edge was noised. Fields running in up to a noisy margin round the yard removed it.
-- **A man-made boundary reads better as a built thing.** A farm's yard edge held square at a field reads right once
-  a fence stands on it, open at the lane. A ragged gravel edge looked wrong there.
+- **Run the land into a clearing, never cut one.** A cleared area round a settlement shows as a square of
+  another ground, however its edge is noised. Fields running in up to a noisy margin round the yard remove it.
+- **A man-made boundary reads better as a built thing.** A farm's yard edge held square at a field reads right with
+  a fence on it, open at the lane. A ragged gravel edge looks wrong there.
 - **Regular patterns shimmer.** Painted rows with a fixed period beat against the screen and the mips, worst on
   bare ploughed ground. Lay rows by eye: let them wander, jitter in spacing and break, average them across a period
   in the lower mips, and fade a card layer card by card across a band. A layer faded at one distance shows as a
@@ -342,21 +555,16 @@ rounds of montage and verdict after each step's first version lands. Plan for th
   from a hash of position and seed, so the settlement stream draws no more numbers and no other world moves.
 - **A placed thing stands on one ground.** A dump or yard whose footprint straddles gravel and prairie, or a
   field's edge, looks misplaced. Nudge it onto one ground after the placer runs.
-- **Size a set piece for the largest plane that uses it.** The fly-through barn was first sized for small planes,
-  and a larger plane crashed in it.
-- **Check what the borrowed chapter brings.** C2's palms came with its vegetation and had to be dropped
-  (`plants.drop_models`), and a borrowed mission can bring its own movers (#466).
-- **Rule out the rig before calling a regression.** A one-frame suite capture drew an elevator as a blob that a
-  freecam launch drew correctly. "The crops are gone" turned out to be the user's Ground Cover option set to `shells`,
-  which draws no wheat. Read the user's options and confirm in a live launch first.
+- **Size a set piece for the largest plane that uses it.** A fly-through barn sized for small planes wrecks a
+  larger one.
+- **Check what the borrowed chapter brings.** C2's palms come with its vegetation and have to be dropped
+  (`plants.drop_models`), and a borrowed mission can bring its own movers.
+- **Rule out the rig before calling a regression.** A one-frame suite capture can draw a model as a blob that a
+  freecam launch draws correctly, and the Ground Cover option set to `shells` draws no wheat. Read the user's options and confirm in a live launch first.
 - **Measure the Deck per change, at named poses.** After a layout change the same pose frames different content, so
   report a delta as what the spot costs now, not as one object's cost.
 - **New noise gets its own generator.** A ground recipe's or placer's added draws run on their own seeded streams,
   so the other biomes' pictures and hashes keep their bytes.
-- **Build machinery as a profile group a later biome turns on.** The line layer, the inland water, the forest cover,
-  the sky states, the roads and the sortie models are each a group every profile carries, inert at 0 outside the
-  biome that needs it. The rail reached the Plains and the desert as a profile edit and a route kind, and a new
-  biome's roads are a `roads` block over the shared `GeneratedRoads` module, not a copy of the farm lanes.
 - **Give every sortie a route near its target.** A strike, ground defence, patrol or escort flies a `gen_loop`
   (`SiteCatalogue.Loop`, `MissionGenerator.WithLoop`), and each landmark carries a circuit joined to the nearest
   lane. A biome adds landmarks and lanes; the loop comes free.
@@ -368,7 +576,7 @@ rounds of montage and verdict after each step's first version lands. Plan for th
 - **End a tier by shrinking, not dithering.** Where no tier takes over (a thinned stand-in, the last tier at the
   forest's end), a dither reads as a stipple close to the camera. Shrink the tree away over the band, and let a
   kept tree take the dither cells its predecessor gives up.
-- **Build every material behind the load screen.** A texture first decoded, mipmapped and uploaded when the first
+- **Build every material behind the load screen.** A texture decoded, mipmapped and uploaded when the first
   cell needing it lands costs one 38 to 45 ms frame in flight. Build it with its layer at load.
 - **Measure the Deck in Desktop Mode, on screen, in interleaved rounds.** A game launched over SSH in Game Mode
   runs but is not shown. Single runs differ by up to 1 ms at a pose, so compare medians over A-B and B-A rounds.
@@ -377,22 +585,20 @@ rounds of montage and verdict after each step's first version lands. Plan for th
 
 - **Brief.** Thirty-two public-domain FSA photographs and aerial views of the survey grid, and 12 km windows of
   USGS 3DEP elevation over rolling Kansas and the Panhandle breaks. Both are kept in `.scratchKeep\plains-brief\`,
-  outside the repo. The user's verdicts doubled the swell and kept the butte small.
-- **Ground.** Eight pictures with row variants, judged on a contact sheet first. Young wheat was muted toward the
-  prairie's olive. The rows were later laid by eye to end the shimmer.
+  outside the repo. The swell stands at twice the measured height, and the butte is small.
+- **Ground.** Eight pictures with row variants. Young wheat is muted toward the prairie's olive, and the rows are laid
+  by eye.
 - **Land.** One plain tile class under world-space fields: the swell, dry draws, breaks, a rare butte and mesas.
   The survey grid snaps to the 64 m quads at the true mile, and its tracks are an edge overlay.
 - **Models.** A Blender generator for the farm, town, barn and pirate-camp models, each with a wreck and a far
   stand-in. Their destructible definition is built in code.
-- **Settlement.** Settlements are placed on the grid by their own seeded stream. Yards got organic gravel
-  outlines, fields run in, farm fences, cattle pens and varied dumps. Shelterbelts and yard trees are render-side
+- **Settlement.** Settlements are placed on the grid by their own seeded stream. Yards have organic gravel
+  outlines, fields running in, farm fences, cattle pens and varied dumps. Shelterbelts and yard trees are render-side
   models.
 - **Cover.** Wheat cards on a texture-space lattice that turns with the field's rows, thinned card by card over 40
   to 120 m.
 - **Missions.** Elevators are landmarks, and towns and pirate bases are sites. Amarillo's port trades grain,
-  cattle and helium, and every career job was flown over the biome.
-- **Verdict rounds.** The yard edges took five rounds. The shimmer took three. Every model and mission site
-  passed in one or two.
+  cattle and helium.
 
 ### The ridge-and-valley, the second worked example
 
@@ -405,8 +611,6 @@ rounds of montage and verdict after each step's first version lands. Plan for th
   afternoon and a morning with valley mist, each its own weather file and lighting entry.
 - **Settlement and missions.** Coal towns at the rail's sidings, valley farms on curved roads, lumber camps and
   hideouts with a landing strip; valley lanes, set-piece circuits and per-sortie loops; Bluefield's port.
-- **Verdict rounds.** The mist took five rounds, the farms four, the embankment six. The other biomes stayed
-  unmoved except where a change was meant for them (the rail, the edge-strip fix).
 - **Cost.** On the desktop at 5120x1440 with the user's options the poses cost 6 to 8.3 ms of GPU time. On the Deck
   under Off they cost 10 to 17.3 ms in the afternoon and 11.8 to 19.1 ms in the mist; the meadow and the town stay
   over 16.6 ms.

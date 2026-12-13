@@ -160,6 +160,18 @@ public sealed record BiomeProfile
 
     public required SortieTune Sortie { get; init; }
 
+    /// <summary>The dirt track's picture, which a survey track and a farm's or camp's road draw alike. The fields or the
+    /// roads name it, and <see cref="Parse"/> refuses two names for it.</summary>
+    internal string TrackPicture => Fields.TrackEdge.Length > 0 ? Fields.TrackEdge : Roads.Texture;
+
+    /// <summary>A valley farmstead's yard and its edge: the farms' own where they name one, else the settlements' yard ground.
+    /// The two differ only where <see cref="GroundNames.Yard"/> is a coal town's waste.</summary>
+    internal (string Ground, string Edge) FarmYard => Farms.YardTexture.Length > 0 ? (Farms.YardTexture, Farms.YardTexture + "_edge")
+        : (Grounds.Yard?.Texture ?? string.Empty, Grounds.Yard?.Edge ?? string.Empty);
+
+    /// <summary>The ground a coal town's spoil heaps and works draw: their own where the profile names it, else the yard's.</summary>
+    internal GroundLook? Waste => Grounds.Waste ?? Grounds.Yard;
+
     /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
     public static BiomeProfile? Named(string biome) =>
@@ -195,19 +207,24 @@ public sealed record BiomeProfile
             throw new JsonException($"a biome profile names sand's, scrub's and rock's chapter texture, sand's and scrub's bare, scrub's, rock's and beach's edge, a sea, road and yard colour of three each, its sea layouts from {string.Join(", ", SeaLayouts)}, each once, and at least one island, no more than its most");
         }
         if (p.Fields.SeedShare > 0 && (g.WheatRipe == null || g.WheatYoung == null || g.Fallow == null || g.Stubble == null || g.Scoured == null
-            || p.Fields.TrackEdge.Length == 0 || p.Fields.TrackJunction.Length == 0 || p.Fields.Split < 2))
+            || p.TrackPicture.Length == 0 || p.Fields.TrackJunction.Length == 0 || p.Fields.Split < 2))
         {
             throw new JsonException("a biome profile that lays a survey grid names its five field grounds and its track textures, and splits a section at least in two");
         }
+        if (p.Fields.TrackEdge.Length > 0 && p.Roads.Texture.Length > 0 && p.Fields.TrackEdge != p.Roads.Texture)
+        {
+            throw new JsonException("a biome profile's survey tracks and its roads draw one picture, named in either group or alike in both");
+        }
         if ((p.Fields.CornShare > 0 && g.Corn == null) || (p.Fields.HayShare > 0 && g.Hay == null)
             || (p.Farms.FarmsMax > 0 && (g.WheatRipe == null || g.WheatYoung == null || g.Fallow == null || g.Stubble == null
-                || p.Farms.FringeTexture.Length == 0 || p.Farms.YardTexture.Length == 0 || p.Roads.Texture.Length == 0 || p.Roads.Width <= 0f)))
+                || p.Farms.FringeTexture.Length == 0 || p.FarmYard.Ground.Length == 0 || p.FarmYard.Edge.Length == 0 || p.TrackPicture.Length == 0 || p.Roads.Width <= 0f)))
         {
             throw new JsonException("a biome profile that grows corn or hay names its ground, and one that lays farms its four field grounds, fringe, yard, and a road's width and picture");
         }
-        if (p.Camps.CampsMax + p.Camps.HideoutsMax > 0 && (p.Farms.FarmsMax <= 0 || p.Camps.DirtTexture.Length == 0))
+        if (p.Camps.CampsMax + p.Camps.HideoutsMax > 0 && (p.Camps.DirtTexture.Length == 0 || p.Farms.FringeTexture.Length == 0
+            || p.TrackPicture.Length == 0 || p.Roads.Width <= 0f))
         {
-            throw new JsonException("a biome profile that lays camps names their dirt and its edge, and lays farms, whose plots and lane ground the camps draw in");
+            throw new JsonException("a biome profile that lays camps names their dirt, the farms' fringe that edges it, and a road's width and picture");
         }
         CheckKits(p, "settlements.farm_kits", p.Settlements.FarmsPerSection > 0f, p.Settlements.FarmKits, GeneratedKits.YardFarms.Keys);
         CheckKits(p, "settlements.base_kits", p.Settlements.BasesMax > 0, p.Settlements.BaseKits, GeneratedKits.YardCamps.Keys);
@@ -215,9 +232,14 @@ public sealed record BiomeProfile
         CheckKits(p, "settlements.barn_kits", p.Settlements.BarnsMax > 0, p.Settlements.BarnKits, GeneratedKits.Barns.Keys);
         CheckKits(p, "coal_towns.kits", p.CoalTowns.TownsMax > 0, p.CoalTowns.Kits, GeneratedKits.CoalTowns.Keys);
         CheckKits(p, "farms.kits", p.Farms.FarmsMax > 0, p.Farms.Kits, GeneratedKits.Farmsteads.Keys);
+        CheckFarmLines(p);
         CheckKits(p, "camps.camp_kits", p.Camps.CampsMax > 0, p.Camps.CampKits, GeneratedKits.LumberCamps.Keys);
         CheckKits(p, "camps.hideout_kits", p.Camps.HideoutsMax > 0, p.Camps.HideoutKits, GeneratedKits.Hideouts.Keys);
-        if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Corn, g.Hay, g.Yard }
+        CheckSearch(p, "camps.camp_search", p.Camps.CampsMax > 0, p.Camps.CampSearch, GeneratedCamps.CampSearches);
+        CheckSearch(p, "camps.hideout_search", p.Camps.HideoutsMax > 0, p.Camps.HideoutSearch, GeneratedCamps.HideoutSearches);
+        CheckTownsAndBelts(p);
+        CheckForest(p);
+        if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Corn, g.Hay, g.Yard, g.Waste }
             .Any(l => l?.Cover is { } c && !Enum.TryParse<GroundCover.Cover>(c, ignoreCase: true, out _)))
         {
             throw new JsonException("a ground's cover is grass or crop");
@@ -325,6 +347,114 @@ public sealed record BiomeProfile
         }
     }
 
+    // Refuses a kind of line GeneratedFarms does not know, one no world of the profile holds, and farms with no line to follow.
+    private static void CheckFarmLines(BiomeProfile p)
+    {
+        foreach (string kind in p.Farms.Lines)
+        {
+            if (!GeneratedFarms.Lines.TryGetValue(kind, out var line))
+            {
+                throw new JsonException($"the {p.Biome} profile's farms.lines names '{kind}', which is no kind of line: {string.Join(", ", GeneratedFarms.Lines.Keys)}");
+            }
+            if (!line.Held(p))
+            {
+                throw new JsonException($"the {p.Biome} profile's farms.lines names {kind}, and its worlds hold none without {line.Needs}");
+            }
+        }
+        if (p.Farms.Lines.Distinct().Count() != p.Farms.Lines.Count || (p.Farms.FarmsMax > 0 && p.Farms.Lines.Count == 0))
+        {
+            throw new JsonException($"the {p.Biome} profile's farms.lines names each kind of line once, and at least one where farms_max lays any");
+        }
+    }
+
+    // Refuses a search for ground the placer does not know, one no world of the profile can hold, and a feature laid with no search.
+    private static void CheckSearch(BiomeProfile p, string key, bool lays, string search, IReadOnlyDictionary<string, (Func<BiomeProfile, bool> Held, string Needs)> known)
+    {
+        if (search.Length == 0 && !lays)
+        {
+            return;
+        }
+        if (!known.TryGetValue(search, out var found))
+        {
+            throw new JsonException($"the {p.Biome} profile's {key} names '{search}', which is no search of that kind: {string.Join(", ", known.Keys)}");
+        }
+        if (!found.Held(p))
+        {
+            throw new JsonException($"the {p.Biome} profile's {key} names {search}, and its worlds hold no such ground without {found.Needs}");
+        }
+    }
+
+    // Refuses coal towns with no siding to stand at or no ground of their own for their waste. Refuses settlements and
+    // section-line belts with no survey grid, and trees whose role names no model.
+    private static void CheckTownsAndBelts(BiomeProfile p)
+    {
+        var (s, t, rail) = (p.Settlements, p.Trees, GeneratedFarms.Lines["rails"]);
+        bool settled = s.FarmsPerSection > 0f || s.TownsMax > 0 || s.BasesMax > 0 || s.BarnsMax > 0;
+        bool belts = t.BeltShare > 0 || t.FarmBeltShare > 0;
+        int rows = Math.Max(t.RowsMin, t.RowsMax);
+        void Refuse(bool bad, string says)
+        {
+            if (bad)
+            {
+                throw new JsonException($"the {p.Biome} profile's {says}");
+            }
+        }
+
+        if (p.CoalTowns.TownsMax > 0)
+        {
+            Refuse(!rail.Held(p), $"coal_towns.towns_max lays coal towns, and its worlds hold no rail without {rail.Needs}");
+            Refuse(p.Lines.SidingsMax <= 0, "coal_towns.towns_max lays coal towns at sidings, and lines.sidings_max lays none");
+            Refuse(p.Waste == null, "coal_towns.towns_max lays coal towns, and neither grounds.waste nor grounds.yard names their waste");
+            Refuse(p.Grounds.Waste == null && (settled || (p.Farms.FarmsMax > 0 && p.Farms.YardTexture.Length == 0)),
+                "coal_towns.towns_max lays coal towns beside farm yards drawn in grounds.yard, so grounds.waste names the towns' own waste");
+        }
+        Refuse(p.Fields.SeedShare <= 0 && settled, "settlements lays settlements, and its worlds hold no survey grid without fields.seed_share");
+        Refuse(p.Fields.SeedShare <= 0 && t.BeltShare > 0, "trees.belt_share lays belts on section lines, and its worlds hold no survey grid without fields.seed_share");
+        foreach (var (key, look, stands) in new[]
+        {
+            ("middle_tree", t.MiddleTree, (belts && rows > 0) || t.YardTreesMax > 0),
+            ("outer_tree", t.OuterTree, belts && rows > 1),
+            ("dead_tree", t.DeadTree, t.DeadMax > 0),
+        })
+        {
+            Refuse(look == null ? stands : look.Folder.Length == 0 || look.Model.Length == 0 || look.Far.Length == 0 || look.Width <= 0f,
+                $"trees.{key} names a folder, a model, its far stand-in and a width above 0 where the trees counts stand any");
+        }
+    }
+
+    // Refuses a forest with no trees, no floor picture, a length that divides at 0, or cut-overs with no line to lie by.
+    private static void CheckForest(BiomeProfile p)
+    {
+        var t = p.Forest;
+        if (t.SeedShare <= 0f)
+        {
+            return;
+        }
+        void Refuse(bool bad, string says)
+        {
+            if (bad)
+            {
+                throw new JsonException($"the {p.Biome} profile's {says}");
+            }
+        }
+
+        Refuse(t.Models.Length == 0, "forest.seed_share lays a forest, and forest.models names no tree set");
+        Refuse(t.Floor.Length == 0, "forest.seed_share lays a forest, and forest.floor names no picture for its ground");
+        foreach (var (key, metres) in new[]
+        {
+            ("spacing", t.Spacing), ("gap_block", t.GapBlock), ("pine_clump_metres", t.PineClumpMetres), ("edge_soft", t.EdgeSoft), ("fray_metres", t.FrayMetres),
+            ("woodlot_metres", t.WoodlotMetres), ("tile_metres", t.TileMetres), ("crown_metres", t.CrownMetres),
+            ("patch_metres", t.PatchMetres.DefaultIfEmpty().Min()), ("age_metres", t.AgeMetres.DefaultIfEmpty().Min()),
+            ("fencerow_along", t.FencerowShare > 0f ? t.FencerowAlong : 1f), ("fencerow_across", t.FencerowShare > 0f ? t.FencerowAcross : 1f),
+        })
+        {
+            Refuse(metres <= 0f, $"forest.seed_share lays a forest, and forest.{key} is a length above 0");
+        }
+        Refuse(t.SheetMetres.DefaultIfEmpty().Min() <= 0f, "forest.seed_share lays a forest, and forest.sheet_metres starts its far canopy past 0 for every 3D Scenery word");
+        var (rivers, rail) = (GeneratedFarms.Lines["rivers"], GeneratedFarms.Lines["rails"]);
+        Refuse(t.CutsMax > 0 && !rivers.Held(p) && !rail.Held(p), $"forest.cuts_max lays cut-overs, and its worlds hold no line for them to lie by without {rivers.Needs} or {rail.Needs}");
+    }
+
     // The numbers of a record type and the records nested in it, by reflection, so a new key needs no list kept beside it.
     private static List<(string Key, bool Whole)> NumbersOf(Type type, string prefix) =>
         type.GetProperties(BindingFlags.Public | BindingFlags.Instance).SelectMany(p =>
@@ -413,6 +543,10 @@ public sealed record BiomeProfile
         /// <summary>The ground a farm, pirate base or town yard draws (<see cref="GeneratedSettlements"/>); without it a
         /// yard draws bare prairie.</summary>
         public GroundLook? Yard { get; init; }
+
+        /// <summary>The waste a coal town's heaps and works draw (<see cref="GeneratedCoalTowns"/>). Without it they draw
+        /// <see cref="Yard"/>, so a biome with farm yards in that ground names both.</summary>
+        public GroundLook? Waste { get; init; }
     }
 
     /// <summary>A ground kind's texture and edge overlay (<c>data/generated_ground</c> file stems), the chapter texture it
@@ -1105,7 +1239,8 @@ public sealed record BiomeProfile
         public required double HalfTrackShare { get; init; }
         public required float TrackSlope { get; init; }
 
-        /// <summary>The track's edge strip and its corner junction (<c>data/generated_ground</c> file stems), empty where none.</summary>
+        /// <summary>The track's edge strip (<see cref="TrackPicture"/>) and its corner junction (<c>data/generated_ground</c> file
+        /// stems), empty where none.</summary>
         public required string TrackEdge { get; init; }
         public required string TrackJunction { get; init; }
     }
@@ -1123,6 +1258,9 @@ public sealed record BiomeProfile
         public required IReadOnlyDictionary<string, double> BaseKits { get; init; }
         public required IReadOnlyDictionary<string, double> TownKits { get; init; }
         public required IReadOnlyDictionary<string, double> BarnKits { get; init; }
+
+        /// <summary>Whether <see cref="GeneratedFences"/> stands a fence, and some pens, at each farmstead and base.</summary>
+        public required bool Fences { get; init; }
         public required float FarmsPerSection { get; init; }
         public required double DerelictShare { get; init; }
         public required double DroughtLean { get; init; }
@@ -1164,13 +1302,19 @@ public sealed record BiomeProfile
         public required float ForestClear { get; init; }
     }
 
-    /// <summary>Farm blocks along the valley floors (<see cref="GeneratedFarms"/>), a farmstead about every
+    /// <summary>Farm blocks along a world's lines (<see cref="GeneratedFarms"/>), a farmstead about every
     /// <see cref="FarmsteadSpacing"/> metres, at most <see cref="FarmsMax"/>. A field's kind comes by the <see cref="FieldTune"/>
     /// shares, <see cref="PastureShare"/> of them pasture. Each key is listed in docs/architecture/Mech3.md. A <see cref="FarmsMax"/> of 0 lays none.</summary>
     public sealed record FarmTune
     {
         /// <summary>The <see cref="GeneratedKits.Farmsteads"/> a farmstead is built from, with a share each.</summary>
         public required IReadOnlyDictionary<string, double> Kits { get; init; }
+
+        /// <summary>The kinds of line the farms follow, in order (<see cref="GeneratedFarms.Lines"/>).</summary>
+        public required IReadOnlyList<string> Lines { get; init; }
+
+        /// <summary>Whether <see cref="GeneratedFences"/> stands a fence at each farmstead.</summary>
+        public required bool Fences { get; init; }
         public required int FarmsMax { get; init; }
         public required float FarmsteadSpacing { get; init; }
         public required float BlockMin { get; init; }
@@ -1198,7 +1342,7 @@ public sealed record BiomeProfile
         public required float Fringe { get; init; }
 
         /// <summary>The meadow's soft edge over a field's open rim and the yard's ground (<c>data/generated_ground</c> stems).
-        /// The yard's edge is its stem with <c>_edge</c>.</summary>
+        /// The yard's edge is its stem with <c>_edge</c>, and an empty yard is the settlements' (<see cref="FarmYard"/>).</summary>
         public required string FringeTexture { get; init; }
         public required string YardTexture { get; init; }
     }
@@ -1218,15 +1362,20 @@ public sealed record BiomeProfile
         public required string Texture { get; init; }
     }
 
-    /// <summary>Lumber camps and pirate hideouts on the valley floors (<see cref="GeneratedCamps"/>): <see cref="CampsMin"/> to
-    /// <see cref="CampsMax"/> camps at the forest's cut-overs, <see cref="HideoutsMin"/> to <see cref="HideoutsMax"/> hideouts, each
-    /// with a dirt landing strip. They draw the farms' yard and lane grounds. Each key is listed in docs/architecture/Mech3.md.
+    /// <summary>Lumber camps and pirate hideouts (<see cref="GeneratedCamps"/>): <see cref="CampsMin"/> to
+    /// <see cref="CampsMax"/> camps, <see cref="HideoutsMin"/> to <see cref="HideoutsMax"/> hideouts, each
+    /// with a dirt landing strip. They draw in the farms' fringe and the roads' picture, farms laid or not. Each key is listed in docs/architecture/Mech3.md.
     /// Both maxima 0 lay none.</summary>
     public sealed record CampTune
     {
         /// <summary>The <see cref="GeneratedKits.LumberCamps"/> and the <see cref="GeneratedKits.Hideouts"/> laid, with a share each.</summary>
         public required IReadOnlyDictionary<string, double> CampKits { get; init; }
         public required IReadOnlyDictionary<string, double> HideoutKits { get; init; }
+
+        /// <summary>Where the camps and the hideouts look for their ground, by name (<see cref="GeneratedCamps.CampSearches"/>,
+        /// <see cref="GeneratedCamps.HideoutSearches"/>), empty where none are laid.</summary>
+        public required string CampSearch { get; init; }
+        public required string HideoutSearch { get; init; }
         public required int CampsMin { get; init; }
         public required int CampsMax { get; init; }
         public required float CampCut { get; init; }
@@ -1250,15 +1399,23 @@ public sealed record BiomeProfile
         public required string DirtTexture { get; init; }
     }
 
-    /// <summary>Trees on the survey grid (<see cref="GeneratedTrees"/>): shelterbelts along <see cref="BeltShare"/> of the
+    /// <summary>Trees of either field layout (<see cref="GeneratedTrees"/>): shelterbelts along <see cref="BeltShare"/> of the
     /// section-line miles and north and west of <see cref="FarmBeltShare"/> of the living farmsteads. A belt has
     /// <see cref="RowsMin"/> to <see cref="RowsMax"/> rows <see cref="RowMetres"/> apart, a tree every <see cref="TreeMetres"/>.
     /// Its first row stands <see cref="OffsetMetres"/> off its line. A farmstead's yard holds <see cref="YardTreesMin"/> to
     /// <see cref="YardTreesMax"/> trees, a derelict one's <see cref="DeadMin"/> to <see cref="DeadMax"/> dead ones. No tree
     /// stands within <see cref="TrackClear"/> metres of a track or on a quad steeper than <see cref="MaxSlope"/>.
-    /// All counts 0 stand none.</summary>
+    /// All counts 0 stand none, and a role nothing stands may be left out.</summary>
     public sealed record TreeTune
     {
+        /// <summary>A belt's middle rows and a living farmstead's yard.</summary>
+        public TreeLook? MiddleTree { get; init; }
+
+        /// <summary>A belt's outermost rows.</summary>
+        public TreeLook? OuterTree { get; init; }
+
+        /// <summary>The leafless trees of a derelict farm's or a pirate base's yard.</summary>
+        public TreeLook? DeadTree { get; init; }
         public required double BeltShare { get; init; }
         public required double FarmBeltShare { get; init; }
         public required int RowsMin { get; init; }
@@ -1274,11 +1431,26 @@ public sealed record BiomeProfile
         public required int DeadMax { get; init; }
     }
 
+    /// <summary>One role's tree: its near model and far stand-in, file stems in a <see cref="Folder"/> of
+    /// <c>data/vegetation_models</c>, and its width in metres for the sun-side gain.</summary>
+    public sealed record TreeLook
+    {
+        public required string Folder { get; init; }
+        public required string Model { get; init; }
+        public required string Far { get; init; }
+
+        // Nullable, so the lab's number list (NumbersOf) leaves it out, as a GroundLook's are.
+        public required float? Width { get; init; }
+    }
+
     /// <summary>The forest cover (<see cref="ForestCover"/>, drawn by <see cref="GeneratedForest"/>): where the trees of the
     /// <see cref="Models"/> folder stand, and how far each 3D Scenery word draws them. A <see cref="SeedShare"/> of 0 lays none. The keys are read in docs/generated-biomes.md.</summary>
     public sealed record ForestTune
     {
         public required string Models { get; init; }
+
+        /// <summary>The forest floor's picture, a <c>data/generated_ground</c> file stem. It darkens the ground under the trees.</summary>
+        public required string Floor { get; init; }
         public required float SeedShare { get; init; }
         public required float Spacing { get; init; }
         public required float MinSpacing { get; init; }

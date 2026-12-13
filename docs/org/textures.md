@@ -498,6 +498,10 @@ cutout ahead of every blend, which is the order the opaque pass gave it; it writ
 blend behind it is rejected and a blend in front composites over it. It is blended through `BLEND_MODE_ALPHA_TO_COVERAGE`, which mixes `SRC_ALPHA` over the
 target on the covered samples. Two cutout surfaces of one instance therefore overlap their
 partial edge pixels in the sort's tie order (`analysis/goldens/README.md`).
+An aircraft's own cutouts, its decals among them, keep the plain scissor: the transparent pass writes no
+motion vectors, so under TAA a covered decal would take the camera's motion instead of the plane's and
+smear inside its outline whenever the plane turns on screen. The scissor draws in the opaque pass,
+which writes them.
 `alpha_to_coverage_and_one` hardens the result back toward the plain cut, which is why the plain
 mode ships. The faithful presentation emits none of it, so its shader text and the goldens pinned
 on it are untouched.

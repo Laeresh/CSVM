@@ -8,9 +8,9 @@ namespace CSVM.Mech3;
 /// <summary>
 /// Coal towns at a generated world's rail sidings (PLAN-appalachia-biome F14), generated-model objects in world space laid
 /// on their own stream. Each stands in its siding's frame. The mine's tipple stands over the siding, its other parts
-/// up toward the ridge, with hoppers on the siding. The depot and water tower stand by the track, the store and church above
+/// away from the line, with hoppers on the siding. The depot and water tower stand by the track, the store and church above
 /// them, and rows of company houses up the slope. Spoil heaps lie past the works, raised into the ground's heights and
-/// drawn in the profile's yard ground (coal waste), with counts from <see cref="BiomeProfile.CoalTownTune"/>.
+/// drawn in the profile's waste ground, with counts from <see cref="BiomeProfile.CoalTownTune"/>.
 /// Module entry: docs/architecture/Mech3.md on src/Mech3/GeneratedCoalTowns.cs.
 /// </summary>
 public static class GeneratedCoalTowns
@@ -51,7 +51,7 @@ public static class GeneratedCoalTowns
         .Concat(new[] { new Vector2(38.75f, -12.5f), new Vector2(54f, -22f), new Vector2(58f, -22f) }).ToArray();
 
     /// <summary>Lays the coal towns at <paramref name="rail"/>'s sidings and appends their models to <paramref name="objects"/>.
-    /// Their spoil heaps rise in <paramref name="g"/>'s heights and draw in the yard ground. Draws on its own seeded stream,
+    /// Their spoil heaps rise in <paramref name="g"/>'s heights and draw in the waste ground. Draws on its own seeded stream,
     /// so nothing else the grid lays moves.</summary>
     internal static List<Town> Lay(GeneratedWorld.Grid g, GeneratedRail rail, List<GeneratedWorld.PlacedObject> objects)
     {
@@ -344,6 +344,16 @@ public static class GeneratedCoalTowns
                 feet.Add(p);
             }
 
+            // Its floors and conveyor span ground no foot stands on, which may be taken or a wash.
+            for (float x = box.Position.X; x <= box.End.X; x += 4f)
+            {
+                for (float y = box.Position.Y; y <= box.End.Y; y += 4f)
+                {
+                    if (World(x, y) is var p && (Taken(p) || !_g.UnbuiltAt(p.X, p.Y, Gap)))
+                        return false;
+                }
+            }
+
             // The pad: each quad under a foot standing too high is filled to the yard's level. A vertex rising more than
             // PadFill refuses the tipple.
             var quads = feet.Where(p => _g.HeightAt(p.X, p.Y) < _y - FootDrop)
@@ -419,7 +429,7 @@ public static class GeneratedCoalTowns
                     if (r > 24f)
                         continue;
                     if (!Clear(p, false) || _rail.Nearest(x, z, HeapRail) != null || _g.Pinned.Any(b => b.Grow(HeapPinKeep).HasPoint(p)) || _g.Taken.Near(p, HeapPinKeep)
-                        || (_g.Lines is { } lines && lines.Nearest(x, z, 120f) is { } n && n.Line.Kind != GeneratedLines.LineKind.Rail && n.Distance - (0.5f * n.Point.Width) < 40f))
+                        || (_g.Lines is { } lines && lines.NearestBank(x, z) is { } n && n.Line.Kind != GeneratedLines.LineKind.Rail && n.Distance - (0.5f * n.Point.Width) < 40f))
                         return false;
                     if (r <= 0f)
                     {
@@ -430,6 +440,10 @@ public static class GeneratedCoalTowns
             }
             // The ground under it spreads less than half its height, so a slope never swallows its uphill flank.
             if (hi - lo > 0.5f * heap.Height)
+                return false;
+
+            // Its quads are cut and cleared, so none may hold a survey field or a track, which the samples above could step over.
+            if (heap.Quads(_g).Any(q => _g.FieldAt(q.Qx, q.Qz) != GeneratedWorld.Field.None || new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }.Any(s => _g.TrackAt(q.Qx, q.Qz, s.Item1, s.Item2))))
                 return false;
 
             // No crest end in a hollow deeper than a quarter of its height under the ground beside the foot, so it reads as a heap.
@@ -445,22 +459,32 @@ public static class GeneratedCoalTowns
                 _g.Yard(qx, qz, gravel: false);
             var low = new Vector2(_g.Centre.X - _g.HalfExtent, _g.Centre.Y - _g.HalfExtent);
             foreach (var c in _works.Select(f => World(f.GetCenter().X, f.GetCenter().Y)))
-                _g.Yard((int)MathF.Floor((c.X - low.X) / Q), (int)MathF.Floor((c.Y - low.Y) / Q));
+            {
+                int qx = (int)MathF.Floor((c.X - low.X) / Q), qz = (int)MathF.Floor((c.Y - low.Y) / Q);
+
+                // A quad draws one gravel and its neighbours' spill, so none within two quads of a farm's yard (Grid.WasteAt).
+                if (!Enumerable.Range(0, 25).Any(k => _g.GravelAt(qx + (k % 5) - 2, qz + (k / 5) - 2) && !_g.WasteAt(qx + (k % 5) - 2, qz + (k / 5) - 2)))
+                    _g.Yard(qx, qz, waste: true);
+            }
         }
 
-        // Whether a world point is inside the map's inner square, off water, rock, pads and the places taken. A building also
-        // keeps off pins, the rail's beds and the water's edge. The sidings keep the coal towns apart.
+        // Whether a world point is inside the map's inner square, off water, rock, pads, the places taken and the survey's fields
+        // and tracks. It is off washes, landforms and standing models too (Grid.UnbuiltAt).
+        // A building also keeps off pins, the rail's beds and the water's edge. The sidings keep the coal towns apart.
         private bool Clear(Vector2 p, bool building)
         {
             float inner = _g.HalfExtent - _g.BorderMetres - Q;
             if (MathF.Abs(p.X - _g.Centre.X) > inner || MathF.Abs(p.Y - _g.Centre.Y) > inner || _g.WaterAt(p.X, p.Y) || _g.PadAt(p.X, p.Y)
-                || (_g.Face?.RockAt(p.X, p.Y) ?? _g.RockAt(p.X, p.Y)) || _g.Taken.Near(p, PinKeep))
+                || (_g.Face?.RockAt(p.X, p.Y) ?? _g.RockAt(p.X, p.Y)) || Taken(p)
+                || !_g.UnbuiltAt(p.X, p.Y, Gap))
                 return false;
             if (!building)
                 return true;
             return !(_g.Lines?.OnBed(p.X, p.Y) ?? false) && _rail.Nearest(p.X, p.Y, RailKeep) == null && !_g.Pinned.Any(b => b.Grow(PinKeep).HasPoint(p))
-                && !(_g.Lines?.Nearest(p.X, p.Y, 60f) is { } n && n.Line.Kind != GeneratedLines.LineKind.Rail && n.Distance - (0.5f * n.Point.Width) < WaterKeep);
+                && !(_g.Lines?.NearestBank(p.X, p.Y) is { } n && n.Line.Kind != GeneratedLines.LineKind.Rail && n.Distance - (0.5f * n.Point.Width) < WaterKeep);
         }
+
+        private bool Taken(Vector2 p) => _g.Taken.Near(p, PinKeep) || _g.Taken.Survey.Holds(p, 0f);
 
         private IEnumerable<Vector2> Corners(Rect2 f) => new[]
         {

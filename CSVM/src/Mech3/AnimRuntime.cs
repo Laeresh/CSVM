@@ -53,7 +53,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     {
         "ObjectActiveState", "ObjectTranslateState", "ObjectRotateState", "ObjectScaleState",
         "ObjectMotionFromTo", "ObjectOpacityState", "ObjectOpacityFromTo", "ObjectMotion",
-        "ObjectMotionSiScript", AnimDefinition.AllNamesKind, "Loop", "If", "Elseif", "Else", "Endif", "CallSequence",
+        "ObjectMotionSiScript", AnimDefinition.AllNamesKind, "Loop", "If", "Elseif", "Else", "Endif", "CallSequence", "DetonateWeapon",
         "StopSequence", "CallAnimation", "StopAnimation", "InvalidateAnimation", "ResetAnimation",
         "PufferState",
         "LightState", "LightAnimation", "SoundNode", "Sound", "ObjectAddChild", "ObjectDeleteChild",
@@ -395,6 +395,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// null when that call names no site: a staged actor is served to a placing call alone.
     /// ⚠ Drive the copy, never the def's whole <see cref="TemplateStage{TNode}.RootsFor"/>.</summary>
     internal Func<string, Node3D, object?, Node3D?>? ResolveLibraryRoot;
+
+    /// <summary>Bursts a weapon, by id, at a world point: <c>DETONATE_WEAPON</c>. Assigned by the
+    /// session beside its projectile pool; null (a lab, a headless view) counts the event instead.</summary>
+    internal Action<string, Vector3>? DetonateWeaponSink;
 
     /// <summary>Whether an ending definition runs the original's end step: RESET_STATE after
     /// RESET_TIME, and removing a library copy a call placed in the world. Decode:
@@ -803,7 +807,14 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     internal AnimRuntime(TemplateStage<Node3D> stage)
     {
         _templateStage = stage;
-        _ends = new DefinitionEnds(() => _root, (def, anchor) => ApplyInstant(def.ResetState!.Events, def, anchor));
+        _ends = new DefinitionEnds(() => _root, (def, anchor) =>
+        {
+            // ⚠ The reset rewinds a call copy's nodes to its call site. An effect riding one, such
+            // as a landed bomb's splash, must stay at the burst.
+            if (anchor != null && _ends!.IsCopy(anchor))
+                CopyMoving?.Invoke(anchor);
+            ApplyInstant(def.ResetState!.Events, def, anchor);
+        });
         _resolver = new NameResolver<Node3D>(Node3DIdentity.Instance, _templateStage.RootsFor, IsInstanceValid,
             StagingAdmits, StagedCopyRootOf)
         {
@@ -3517,6 +3528,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                                 // Null for every callee the play did not name, which is the whole
                                 // faithful path: those keep the axis their template stands on.
                                 var placeOrient = OrientedCall(target);
+                                // The six-number AT_NODE gives a template root the site's rotation
+                                // as well (docs/org/sequences.md), which is a dropped bomb's heading.
+                                // Every shipped second triple is zero, so its presence is all it says.
+                                if (libraryCopy != null && ev.Data.Obj("parameters")?.Obj("AtNode")?.Obj("translate") != null)
+                                    placeOrient = callAnchor!.GlobalTransform.Basis.Orthonormalized();
                                 if (ownCopy != null)
                                 {
                                     // ⚠ End its emitters and release what rides it before the move:
@@ -3531,7 +3547,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                                     // first one; the library-root pool has never levelled.
                                     bool level = libraryCopy == null && LevelsTemplate(target);
                                     if (rides)
-                                        _templateStage.PlaceFollowing(new[] { (Node3D?)ownCopy }, callAnchor!, wantSite, level);
+                                        _templateStage.PlaceFollowing(new[] { (Node3D?)ownCopy }, callAnchor!, wantSite, level, placeOrient);
                                     else
                                         _templateStage.PlaceOn(new[] { (Node3D?)ownCopy }, wantSite, level, placeOrient);
                                 }
@@ -3644,6 +3660,25 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                     }
                     return true;
                 }
+
+            case "DetonateWeapon":
+                // A burst is a thing that happens, not a pose, so a RESET_STATE raises none.
+                if (instant)
+                    return true;
+                if (DetonateWeaponSink == null || ev.Data.Str("weapon") is not { } weapon)
+                {
+                    Count(ev.Kind);
+                    return true;
+                }
+                var at = ev.Data.Obj("at_node");
+                if (at?.Str("name") is { } atName && Resolve(atName, def, anchor) is { } burst)
+                {
+                    DetonateWeaponSink(weapon, burst.GlobalTransform * at.Vec3("pos"));
+                    _opsApplied++;
+                }
+                else
+                    Count("DetonateWeapon(no node)");
+                return true;
 
             case "FogState":
                 // Not gated on `instant`: the original writes the fog record from a reset walk too.

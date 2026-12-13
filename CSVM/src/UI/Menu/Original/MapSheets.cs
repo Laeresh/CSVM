@@ -226,7 +226,7 @@ internal sealed class MapSheets
     private static (string Text, string[] Ids, LabelPlace Place)[] PortLabels() => new[]
     {
         ("KAPUAI", new[] { "kapuai" }, LabelPlace.Below),
-        (Lines.Text("shell.chart_northwest"), new[] { "neah-bay" }, LabelPlace.West),
+        ("NEAH BAY", new[] { "neah-bay" }, LabelPlace.West),
         ("LOS ANGELES", new[] { "hollywood", "catalina" }, LabelPlace.Between),
         ("SKY HAVEN", new[] { "sky-haven" }, LabelPlace.East),
         ("MANHATTAN", new[] { "manhattan" }, LabelPlace.Below),

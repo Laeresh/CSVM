@@ -8,8 +8,9 @@ namespace CSVM.Mech3;
 
 /// <summary>
 /// The post-and-rail fences round a generated world's farmsteads, open at the lane, and the cattle pens beside some
-/// barns. Scenery only: code-built meshes with no collision and no hit points. They are laid from the grid without a
-/// draw on any of its streams. <see cref="Lay"/> is the engine-free layout the tests read; <see cref="Create"/> builds it.
+/// barns. Either layout's farmsteads have them where the profile says so; a valley farmstead's kit leaves no room for a
+/// pen. Scenery only: code-built meshes with no collision and no hit points. They are laid from the grid without a draw on
+/// any of its streams. <see cref="Lay"/> is the engine-free layout the tests read; <see cref="Create"/> builds it.
 /// Module entry: docs/architecture/Mech3.md on src/Mech3/GeneratedFences.cs.
 /// </summary>
 public static class GeneratedFences
@@ -45,10 +46,10 @@ public static class GeneratedFences
         Cattle,
     }
 
-    /// <summary>The node every farmstead's fence stands under, over a generated world with farmsteads, else null.</summary>
+    /// <summary>The node every farmstead's fence stands under, over a generated world whose profile fences any, else null.</summary>
     public static Node3D? Create(GameZ gamez)
     {
-        if (gamez.Generated is not { } g || !g.Settlements.Any(Fenced))
+        if (gamez.Generated is not { } g || !g.Farmsteads.Any(f => f.Fenced))
             return null;
         var steads = Lay(g, GeneratedTrees.Stands(g.Profile.Trees) ? GeneratedTrees.Place(g) : Array.Empty<GeneratedTrees.Tree>());
         var root = new Node3D { Name = "generated_fences" };
@@ -69,7 +70,7 @@ public static class GeneratedFences
             foreach (var (a, b) in s.Spans.Concat(s.PenSpans))
                 Rails(st, new Vector3(a.X, Y(a), a.Y), new Vector3(b.X, Y(b), b.Y));
             foreach (var prop in s.Props.Where(p => p.Kind == PropKind.Rack))
-                Rack(st, new Vector3(prop.At.X, Y(prop.At), prop.At.Y), prop.Heading);
+                Rack(st, new Vector3(prop.At.X, Y(prop.At), prop.At.Y), prop.Heading == 0f ? s.Farm.Frame.X : s.Farm.Frame.Y, prop.Heading == 0f ? s.Farm.Frame.Y : s.Farm.Frame.X);
             st.SetMaterial(s.Derelict ? old : wood);
             st.Commit(mesh);
             foreach (var prop in s.Props.Where(p => p.Kind == PropKind.Tank))
@@ -87,7 +88,7 @@ public static class GeneratedFences
             {
                 st.Begin(Mesh.PrimitiveType.Triangles);
                 foreach (var prop in s.Props.Where(p => p.Kind == PropKind.Cattle))
-                    Steer(st, new Vector3(prop.At.X, Y(prop.At), prop.At.Y), prop.Heading, prop.Coat);
+                    Steer(st, new Vector3(prop.At.X, Y(prop.At), prop.At.Y), prop.Heading - Mathf.RadToDeg(s.Farm.Frame.Rotation), prop.Coat);
                 st.SetMaterial(plain);
                 st.Commit(mesh);
             }
@@ -101,35 +102,33 @@ public static class GeneratedFences
     }
 
     /// <summary>Each farmstead's fence, pen and props on <paramref name="g"/>, clear of <paramref name="trees"/>. Pure:
-    /// it draws only on streams seeded by a farmstead's own place.</summary>
+    /// it draws only on streams seeded by a farmstead's own place. It works in the yard's frame, whose sides are axes.</summary>
     internal static List<Farmstead> Lay(GeneratedWorld.Grid g, IReadOnlyList<GeneratedTrees.Tree> trees)
     {
         var steads = new List<Farmstead>();
-        var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
         var trackNear = GeneratedSettlements.TrackNearCached(g);
-        foreach (var farm in g.Settlements.Where(Fenced))
+        foreach (var farm in g.Farmsteads.Where(f => f.Fenced))
         {
-            var yard = farm.Area;
+            var (yard, frame, gate) = (farm.Area, farm.Frame, farm.Gate);
             // A viaduct's pieces and its station stand by the track, which trackNear keeps the fence off.
-            var models = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && GeneratedSettlements.Lays(o.Name) && yard.Grow(10f).HasPoint(new Vector2(o.Position.X, o.Position.Z)))
-                .Select(o => (o.Name, Box: Footprint(o))).ToList();
-            var near = Cells(trees.Select(t => new Vector2(t.At.X, t.At.Z)).Where(t => yard.Grow(10f).HasPoint(t)));
+            var models = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && (GeneratedSettlements.Lays(o.Name) || GeneratedFarms.Lays(o.Name))
+                    && yard.Grow(10f).HasPoint(new Vector2(o.Position.X, o.Position.Z) * frame))
+                .Select(o => (o.Name, Box: Footprint(farm.Local(o)))).ToList();
+            var near = Cells(trees.Select(t => new Vector2(t.At.X, t.At.Z) * frame).Where(t => yard.Grow(10f).HasPoint(t)));
             // Cheapest test first; each is pure, so the order moves no answer.
             bool Blocked(Vector2 p, float track, float tree, float model) =>
-                models.Exists(m => m.Box.Grow(model).HasPoint(p)) || TreeNear(near, p, tree) || trackNear(p, track);
+                models.Exists(m => m.Box.Grow(model).HasPoint(p)) || TreeNear(near, p, tree) || trackNear(frame * p, track);
             int hash = Hash(g.Seed, farm.Centre);
-            bool derelict = farm.Kind != GeneratedSettlements.Farm;
+            bool derelict = !farm.Living;
 
             // The fence's corners, each side in from the yard's by its inset, round from the low corner.
-            int qx0 = (int)MathF.Round((yard.Position.X - low.X) / GeneratedWorld.MeshMetres), qz0 = (int)MathF.Round((yard.Position.Y - low.Y) / GeneratedWorld.MeshMetres);
+            // A track runs along a side where one passes the middle of a quad's length of it.
             int quads = (int)MathF.Round(yard.Size.X / GeneratedWorld.MeshMetres);
-            float InsetOf(int sx, int sz) => Enumerable.Range(0, quads).Any(k =>
-                g.TrackAt(sx > 0 ? qx0 + quads - 1 : sx < 0 ? qx0 : qx0 + k, sz > 0 ? qz0 + quads - 1 : sz < 0 ? qz0 : qz0 + k, sx, sz)) ? TrackInset : Inset;
+            float InsetOf(int sx, int sz) => Enumerable.Range(0, quads).Any(k => trackNear(frame * (yard.Position + (yard.Size * new Vector2(
+                sx > 0 ? 1f : sx < 0 ? 0f : (k + 0.5f) / quads, sz > 0 ? 1f : sz < 0 ? 0f : (k + 0.5f) / quads))), 1f)) ? TrackInset : Inset;
             float x0 = yard.Position.X + InsetOf(-1, 0), x1 = yard.End.X - InsetOf(1, 0), z0 = yard.Position.Y + InsetOf(0, -1), z1 = yard.End.Y - InsetOf(0, 1);
             var corners = new[] { new Vector2(x0, z0), new Vector2(x1, z0), new Vector2(x1, z1), new Vector2(x0, z1) };
             var sides = new[] { new Vector2(0f, -1f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(-1f, 0f) };
-            var (lqx, lqz, ldx, ldz) = farm.Lane;
-            var gate = low + (new Vector2(lqx + Math.Max(ldx, 0), lqz + Math.Max(ldz, 0)) * GeneratedWorld.MeshMetres);
             var spans = new List<(Vector2 A, Vector2 B)>();
             var posts = new List<Vector2>();
             var rng = new Random(hash);
@@ -155,7 +154,9 @@ public static class GeneratedFences
 
             var (penSpans, penPosts, props) = derelict || hash % 4 == 0 ? (new List<(Vector2, Vector2)>(), new List<Vector2>(), new List<Prop>())
                 : Pen(farm, new Rect2(x0, z0, x1 - x0, z1 - z0), models, p => Blocked(p, PenTrackClear, PenTreeClear, PenModelClear), hash);
-            steads.Add(new Farmstead(farm, derelict, gate, spans, posts, penSpans, penPosts, props));
+            List<(Vector2 A, Vector2 B)> World(List<(Vector2 A, Vector2 B)> s) => s.ConvertAll(x => (frame * x.A, frame * x.B));
+            steads.Add(new Farmstead(farm, derelict, frame * gate, World(spans), posts.ConvertAll(p => frame * p), World(penSpans), penPosts.ConvertAll(p => frame * p),
+                props.ConvertAll(p => p with { At = frame * p.At })));
         }
         return steads;
     }
@@ -204,9 +205,6 @@ public static class GeneratedFences
         }
     }
 
-    // The farmsteads a fence goes round: every kind with a yard and a lane.
-    private static bool Fenced(GeneratedSettlements.Settlement s) => s.Kind is GeneratedSettlements.Farm or GeneratedSettlements.Derelict or GeneratedSettlements.Base;
-
     // A farmstead's own hash; the places are multiples of a quad, so its low bits are mixed in from the high ones.
     private static int Hash(int seed, Vector2 at)
     {
@@ -218,7 +216,7 @@ public static class GeneratedFences
 
     // A pen near the barn inside the fence, clear of the models, trees and lane, open towards the yard's middle. It holds
     // a stock tank, a feed rack and a few cattle. None where no spot is clear.
-    private static (List<(Vector2 A, Vector2 B)> Spans, List<Vector2> Posts, List<Prop> Props) Pen(GeneratedSettlements.Settlement farm, Rect2 inside,
+    private static (List<(Vector2 A, Vector2 B)> Spans, List<Vector2> Posts, List<Prop> Props) Pen(GeneratedFarms.Farmstead farm, Rect2 inside,
         List<(string Name, Rect2 Box)> models, Func<Vector2, bool> blocked, int hash)
     {
         var none = (new List<(Vector2, Vector2)>(), new List<Vector2>(), new List<Prop>());
@@ -243,7 +241,7 @@ public static class GeneratedFences
         var chosen = spots.OrderBy(p => p.GetCenter().DistanceTo(barn.Box.GetCenter())).Take(4).ToList()[(hash >> 5) % Math.Min(4, spots.Count)];
         var c = new[] { chosen.Position, new Vector2(chosen.End.X, chosen.Position.Y), chosen.End, new Vector2(chosen.Position.X, chosen.End.Y) };
         // The pen's gate is on the side facing the yard's middle.
-        var toward = farm.Centre - chosen.GetCenter();
+        var toward = (farm.Centre * farm.Frame) - chosen.GetCenter();
         int open = MathF.Abs(toward.X) > MathF.Abs(toward.Y) ? (toward.X > 0f ? 1 : 3) : (toward.Y > 0f ? 2 : 0);
         var spans = new List<(Vector2, Vector2)>();
         var posts = new List<Vector2>();
@@ -343,11 +341,11 @@ public static class GeneratedFences
         return material;
     }
 
-    // A feed rack: a trough on the ground under a slatted frame, along heading 0 (x) or 90 (z).
-    private static void Rack(SurfaceTool st, Vector3 foot, float heading)
+    // A feed rack: a trough on the ground under a slatted frame, along one level unit way and across the other.
+    private static void Rack(SurfaceTool st, Vector3 foot, Vector2 way, Vector2 side)
     {
-        var along = heading == 0f ? Vector3.Right : Vector3.Back;
-        var across = heading == 0f ? Vector3.Back : Vector3.Right;
+        var along = new Vector3(way.X, 0f, way.Y);
+        var across = new Vector3(side.X, 0f, side.Y);
         Box(st, foot + new Vector3(0f, 0.25f, 0f), along * 1.5f, new Vector3(0f, 0.3f, 0f), across * 0.45f);
         foreach (float s in new[] { -1.45f, 1.45f })
         {
@@ -409,11 +407,11 @@ public static class GeneratedFences
         }
     }
 
-    /// <summary>A prop in a pen: its kind, ground point, heading in degrees and, for cattle, coat.</summary>
+    /// <summary>A prop in a pen: its kind, ground point, heading in degrees in its yard's frame and, for cattle, coat.</summary>
     internal readonly record struct Prop(PropKind Kind, Vector2 At, float Heading, Color Coat);
 
-    /// <summary>One farmstead's fence: its settlement, whether it is derelict, the lane's gate point on the front line,
+    /// <summary>One farmstead's fence, in the world: the farmstead, whether it is derelict, the lane's gate point on the front line,
     /// its rail spans and posts. Then its pen's spans and posts, empty where none, and the pen's props.</summary>
-    internal readonly record struct Farmstead(GeneratedSettlements.Settlement Farm, bool Derelict, Vector2 Gate, List<(Vector2 A, Vector2 B)> Spans,
+    internal readonly record struct Farmstead(GeneratedFarms.Farmstead Farm, bool Derelict, Vector2 Gate, List<(Vector2 A, Vector2 B)> Spans,
         List<Vector2> Posts, List<(Vector2 A, Vector2 B)> PenSpans, List<Vector2> PenPosts, List<Prop> Props);
 }

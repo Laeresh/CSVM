@@ -136,6 +136,8 @@ public sealed class FlightDamageTarget : IDamageLabTarget
 /// full, mirroring the real armor-first damage path.</summary>
 public sealed partial class DamageLab : Node
 {
+    private const ulong QuickCloseMs = 1000;
+
     private readonly PlaneStats _stats;
     private readonly IDamageLabTarget _target;
     private readonly IReadOnlyList<(string Part, float Frac)> _preset;
@@ -149,6 +151,7 @@ public sealed partial class DamageLab : Node
     private CanvasLayer? _gaugeLayer;
     private HashSet<string> _applied = new(StringComparer.OrdinalIgnoreCase);
     private bool _gaugesWanted = true; // the panel's HUD-gauges checkbox, remembered across F19
+    private ulong _openedAtMs;
     private int _dragging; // sliders under the mouse right now, the read-back leaves those alone
 
     public DamageLab(PlaneStats stats, IDamageLabTarget target,
@@ -171,6 +174,10 @@ public sealed partial class DamageLab : Node
     /// paused and crashed lines, which grow to about six and would print straight through the
     /// sliders. The right edge is clear above the dials.</summary>
     public bool RightAligned { get; init; }
+
+    /// <summary>Runs when the panel closes within <see cref="QuickCloseMs"/> of opening, so a double
+    /// tap of F19 repairs the flown plane. Null on the parked viewer.</summary>
+    public Action? QuickRepair { get; init; }
 
     public override void _Ready()
     {
@@ -220,9 +227,20 @@ public sealed partial class DamageLab : Node
     {
         if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F19 })
         {
-            SetLabVisible(!_ui.Visible);
+            Toggle();
             GetViewport().SetInputAsHandled();
         }
+    }
+
+    /// <summary>F19's press: shows or hides the panel, and a quick close runs <see cref="QuickRepair"/>.</summary>
+    internal void Toggle()
+    {
+        bool open = !_ui.Visible;
+        SetLabVisible(open);
+        if (open)
+            _openedAtMs = Time.GetTicksMsec();
+        else if (Time.GetTicksMsec() - _openedAtMs < QuickCloseMs)
+            QuickRepair?.Invoke();
     }
 
     // Threshold-line shorthand: pdpanel4 → p4 (the wired torn-skin flip),

@@ -387,7 +387,7 @@ Then the flight launches from the trapeze, can relaunch from it (see [Shot down:
 relaunch](#shot-down-the-relaunch)) and recovers onto the hook. The launch plays as a mission's
 opening film does, letterboxed on its own camera with the plane hanging by its hook, and any key
 skips it, dropping the plane at once; nothing fires until the drop. Once the objectives are met the
-way home marks the hookup cone's mouth, and the auto-land key docks from inside its sphere. A
+way home marks the docking hook, and the auto-land key docks from inside its sphere. A
 pause-menu Restart, even during a crash, puts the sortie back as it was launched. A job far from the mooring starts
 in the air at the area's edge, with no zeppelin and so no relaunch; moving the zeppelin closer
 first costs travel days. Landing a damaged plane on the hook is a small skill test

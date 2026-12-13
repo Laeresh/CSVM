@@ -119,7 +119,7 @@
     "half_track_share": 0, "track_slope": 0, "track_edge": "", "track_junction": ""
   },
   "settlements": {
-    "farm_kits": {}, "base_kits": {}, "town_kits": {}, "barn_kits": {},
+    "farm_kits": {}, "base_kits": {}, "town_kits": {}, "barn_kits": {}, "fences": false,
     "farms_per_section": 0, "derelict_share": 0, "drought_lean": 0, "settle_slope": 0, "towns_min": 0, "towns_max": 0, "town_slope": 0,
     "bases_min": 0, "bases_max": 0, "barns_min": 0, "barns_max": 0, "barn_approach": 0
   },
@@ -129,7 +129,7 @@
     "heap_height_min": 30, "heap_height_max": 50, "heap_radius_min": 50, "heap_radius_max": 82, "ridge_share": 0.4, "forest_clear": 25
   },
   "farms": {
-    "kits": { "farmstead": 1 },
+    "kits": { "farmstead": 1 }, "lines": ["valley_floors"], "fences": false,
     "farms_max": 60, "farmstead_spacing": 1500, "block_min": 256, "block_max": 512, "strip_min": 30, "strip_max": 130, "strip_wander": 0.6, "strip_bend": 14, "bend_step": 160,
     "field_min": 120, "field_max": 360, "end_tilt": 0.35, "reach": 900, "floor_above": 24, "max_slope": 0.07, "line_keep": 22, "town_keep": 60,
     "pasture_share": 0.3, "pasture_tone": 0.9, "tone_spread": 0.15, "yard_rise": 3, "hedge_share": 0.4, "hedge_width": 3, "hedge_tone": 0.6,
@@ -137,7 +137,7 @@
   },
   "roads": { "width": 7, "turn_radius": 25, "junction_radius": 8, "keep": 0, "sliver": 40, "texture": "dirt_track_edge" },
   "camps": {
-    "camp_kits": { "lumber_camp": 1 }, "hideout_kits": { "hideout": 1 },
+    "camp_kits": { "lumber_camp": 1 }, "hideout_kits": { "hideout": 1 }, "camp_search": "cut_overs", "hideout_search": "valley_floors",
     "camps_min": 2, "camps_max": 3, "camp_cut": 6, "camp_grade": 0.08, "camp_clear": 20, "track_reach": 900,
     "hideouts_min": 2, "hideouts_max": 4, "hideout_keep": 1800, "hideout_spacing": 3000, "hideout_clear": 3, "hideout_remote": 600,
     "strip_length": 480, "strip_width": 40, "strip_overrun": 150, "departure_metres": 300, "strip_grade": 0.015, "strip_cut": 8,
@@ -148,7 +148,7 @@
     "track_clear": 0, "max_slope": 0, "yard_trees_min": 0, "yard_trees_max": 0, "dead_min": 0, "dead_max": 0
   },
   "forest": {
-    "models": "APPALACHIA", "seed_share": 1, "spacing": 4.4, "min_spacing": 3.4, "gap_block": 250, "gap_share": 0.3,
+    "models": "APPALACHIA", "floor": "appalachia_litter", "seed_share": 1, "spacing": 4.4, "min_spacing": 3.4, "gap_block": 250, "gap_share": 0.3,
     "crest_pine": 1.6, "hollow_hemlock": 1.4, "pine_clump_metres": 70, "snag_gain": 1, "rock_pine": 0.45, "rock_wobble": 12,
     "rock_margin": 18, "rock_keep": 0.45, "patch_metres": [280, 110, 60], "class_hue": [0, 0, 0, -13], "class_value": [1, 0.8, 0.9, 0.95],
     "jitter": 0.1, "conifer_jitter": 0.16, "age_metres": [330, 120], "age_spread": 0.28, "riparian_pale": 0.35,

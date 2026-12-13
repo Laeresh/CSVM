@@ -122,8 +122,9 @@ public class GeneratedFarmsTests
     internal static void Check(GeneratedWorld.Grid g, ITestOutputHelper output, float step)
     {
         var t = g.Profile.Farms;
-        var lines = g.Lines!;
-        var forest = ForestCover.Of(g)!;
+        // The islands hold no river and no rail.
+        var lines = g.Lines;
+        var forest = ForestCover.Of(g);
         Assert.NotEmpty(g.Farms);
         // The camps' ground joins the farms', but GeneratedCampsTests holds it: a camp's track may ford a stream.
         var camp = g.Camps.SelectMany(c => c.Plots).ToHashSet(ReferenceEqualityComparer.Instance);
@@ -138,7 +139,7 @@ public class GeneratedFarmsTests
                 var at = new Vector2(m.Position.X, m.Position.Z);
                 Assert.Equal(g.HeightAt(at.X, at.Y), m.Position.Y);
                 Assert.True(g.PlotAt(at.X, at.Y) is null or { Crop: GeneratedFarms.Crop.Yard }, $"{m.Name} at ({at.X:0},{at.Y:0}) stands in a field");
-                Assert.False(g.WaterAt(at.X, at.Y) || lines.OnBed(at.X, at.Y), $"{m.Name} at ({at.X:0},{at.Y:0}) stands off the water");
+                Assert.False(g.WaterAt(at.X, at.Y) || (lines?.OnBed(at.X, at.Y) ?? false), $"{m.Name} at ({at.X:0},{at.Y:0}) stands off the water");
             }
         }
         Assert.All(g.Farms.Where(f => f.Yard == null), f => Assert.Empty(f.Models));
@@ -150,22 +151,22 @@ public class GeneratedFarmsTests
             if (plot.Field)
                 Assert.Single(plots, o => o.Holds(plot.Middle.X, plot.Middle.Y));
             // A road piece square over the rail, its middle on the rail's bed, is a level crossing: it may lie on that bed.
-            bool crossing = plot.Road is { } road && lines.Rail is { } rail && rail.OnBed(plot.Middle.X, plot.Middle.Y)
+            bool crossing = plot.Road is { } road && lines?.Rail is { } rail && rail.OnBed(plot.Middle.X, plot.Middle.Y)
                 && rail.Nearest(plot.Middle.X, plot.Middle.Y, 30f) is { } r && MathF.Abs(road.Dir.Dot(r.Point.Direction)) < 0.1f;
             foreach (var p in Samples(plot, step))
             {
                 string where = $"seed {g.Seed} {plot.Crop} at ({p.X:0},{p.Y:0})";
-                Assert.False(g.WaterAt(p.X, p.Y) || lines.OnLineBed(p.X, p.Y) || (lines.Rail?.OnBed(p.X, p.Y) == true && !crossing), $"{where} lies on water or a bed");
+                Assert.False(g.WaterAt(p.X, p.Y) || (lines?.OnLineBed(p.X, p.Y) ?? false) || (lines?.Rail?.OnBed(p.X, p.Y) == true && !crossing), $"{where} lies on water or a bed");
                 Assert.False(g.Face?.RockAt(p.X, p.Y) ?? g.RockAt(p.X, p.Y), $"{where} lies on rock");
                 Assert.False(g.PadAt(p.X, p.Y), $"{where} lies on a pad");
                 Assert.False(g.CoalTowns.Any(town => town.Distance(p) < 1f), $"{where} lies in a coal town");
-                if (plot.Crop != GeneratedFarms.Crop.Hedge)
+                if (forest != null && plot.Crop != GeneratedFarms.Crop.Hedge)
                     Assert.Equal(0f, forest.DensityAt(p.X, p.Y));
                 if (!plot.Field)
                     continue;
                 Assert.Same(plot, g.PlotAt(p.X, p.Y));
-                Assert.False(lines.Nearest(p.X, p.Y, lines.Reach) is { } n && n.Distance - (0.5f * n.Point.Width) < t.LineKeep - 1f, $"{where} lies near a line");
-                Assert.True(lines.Rail?.Nearest(p.X, p.Y, lines.Rail.HalfWidth + t.LineKeep - 1f) == null, $"{where} lies near the rail");
+                Assert.False(lines?.Nearest(p.X, p.Y, lines.Reach) is { } n && n.Distance - (0.5f * n.Point.Width) < t.LineKeep - 1f, $"{where} lies near a line");
+                Assert.True(lines?.Rail?.Nearest(p.X, p.Y, lines.Rail.HalfWidth + t.LineKeep - 1f) == null, $"{where} lies near the rail");
                 float dx = g.HeightAt(p.X + 8f, p.Y) - g.HeightAt(p.X - 8f, p.Y), dz = g.HeightAt(p.X, p.Y + 8f) - g.HeightAt(p.X, p.Y - 8f);
                 Assert.True(MathF.Sqrt((dx * dx) + (dz * dz)) / 16f <= t.MaxSlope + 0.02f, $"{where} lies on a slope");
             }

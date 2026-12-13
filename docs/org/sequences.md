@@ -50,7 +50,8 @@ bottom rather than hidden.
 | `FUN_004ef0c0` / `FUN_004eef30` | Intern a resolved node into the node-reference list / the node-state list, returning the index the event stores |
 | `FUN_004e8d60` | The run-time index-to-node lookup, including both sentinels |
 | `FUN_0051dcf0` | The definition loader: the name buffers, the private subtree copy, `ANIMATION_ROOT_NAME`, and the sequence-array scan |
-| `004eb3e0`–`004eb56d` | The `CALL_ANIMATION` handler. Undefined in the database; the block is the citable unit. `PUSH 0x0` at `004eb53d` is the anchor argument, which is what makes the callee keep its own |
+| `004eb6b0` | The `CALL_ANIMATION` handler, dispatch slot 24 (`0x727de0 + 4 * opcode`). |
+| `004eb3e0`–`004eb56d` | The tail of `004eb310`, dispatch slot 19, which starts an animation the same way. Undefined in the database; the block is the citable unit. `PUSH 0x0` at `004eb53d` is the anchor argument, which is what makes the callee keep its own |
 | `FUN_004edf80` | The animation start the handler calls: parks the call site's node at `callee+0x7c` (`INPUT_NODE`) with a position snapshot at `+0x80`, plus a second node/position pair at `+0x8c`/`+0x90` |
 | `FUN_004ed8c0` | The start gate, i.e. the restart refusal: the callee's own run state at `+0xa0`, the concurrency bit `0x100` in `+0x9c`, and the instance chain at `+0x10c` |
 | `FUN_004ed600` / `FUN_00520910` | The per-start reset that RECOMPUTES the concurrency bit (`004ed65a` clears, `004ed672` sets), and the instance clone it exempts a template into: a fresh `0x110` record plus a deep copy of the template's node tree |
@@ -654,6 +655,18 @@ confirmed to drive none of them, since none reproduced on the current build. It 
 anchored on the tank, and a self-exclusion read off that anchor lets the hull's 65 m probe find its
 own gasbags at cruise altitude. `AnimRuntime` therefore excludes the callee's own root above the
 probed node (`anim_root_name`), and falls back to the anchor only when no such ancestor exists.
+
+### The six-number `AT_NODE` hands over the site's rotation
+
+⚠ The block this section cites, `004eb3e0`–`004eb56d`, belongs to dispatch slot 19. `CALL_ANIMATION`
+is slot 24, `004eb6b0`, and for an `AT_NODE` (flag `0x1`) it starts the callee through `FUN_004ed730`,
+which writes a site pose onto a world-attached template root instead of zeroing it. Flag `0x4`, set by
+a second number triple, makes it fetch the site's world rotation with the position (`FUN_004cf540`),
+add the triple as angles, and write both. Without it the rotation is zero (`FUN_004cf490`). A callee
+whose `+0x9c` carries `0x200` keeps its own rotation. Every one of the install's 553 six-number calls
+authors a zero triple, so the flag alone says "face the way the site faces": it is what points a
+dropped bomb along its aircraft's nose. CSVM applies it to the library copies `ResolveLibraryRoot`
+hands out; a call routed to the world-effects runtime does not carry it.
 
 ### Where the callee's site pose lives, and what the decode leaves open
 

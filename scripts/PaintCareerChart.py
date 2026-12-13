@@ -119,7 +119,7 @@ HAND = {
 # Pins nudged apart on the chart in authored px, as MapSheets.Spread draws them.
 SPREAD = {'la-push': (2, 8), 'astoria': (0, 12), 'catalina': (8, 24), 'barstow': (14, -6)}
 # The chart's port names as MapSheets.PortLabels places them: below a pin, west or east of it, or between pins.
-LABELS = [('KAPUAI', ['kapuai'], 'below'), ('NORTHWEST', ['neah-bay'], 'west'), ('LOS ANGELES', ['hollywood', 'catalina'], 'between'),
+LABELS = [('KAPUAI', ['kapuai'], 'below'), ('NEAH BAY', ['neah-bay'], 'west'), ('LOS ANGELES', ['hollywood', 'catalina'], 'between'),
           ('SKY HAVEN', ['sky-haven'], 'east'), ('MANHATTAN', ['manhattan'], 'below')]
 
 

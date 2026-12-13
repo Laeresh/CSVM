@@ -284,24 +284,15 @@ public static class GeneratedMap
         ArgumentNullException.ThrowIfNull(grid);
         var p = grid.Profile;
         var g = p.Grounds;
-        if (grid.PlotAt(x, z) is { } plot && plot.Crop switch
+        return grid.LaidAt(x, z) switch
         {
             GeneratedFarms.Crop.Yard => YardKey,
             GeneratedFarms.Crop.Dirt => p.Camps.DirtTexture,
             // A field crop shares Field's numbering.
-            >= GeneratedFarms.Crop.WheatRipe and <= GeneratedFarms.Crop.Hay => FieldGround(g, (GeneratedWorld.Field)plot.Crop),
+            >= GeneratedFarms.Crop.WheatRipe and <= GeneratedFarms.Crop.Hay and var crop =>
+                grid.ScouredAt(x, z) ? g.Scoured?.Texture : FieldGround(g, (GeneratedWorld.Field)crop),
             _ => null,
-        } is { } crop)
-        {
-            return crop;
-        }
-
-        if (grid.FieldUnder(x, z) is var field && field != GeneratedWorld.Field.None)
-        {
-            return grid.ScouredAt(x, z) ? g.Scoured?.Texture : FieldGround(g, field);
-        }
-
-        return grid.YardField(x, z) > 0f ? YardKey : null;
+        };
     }
 
     /// <summary>Metres from a world point to the nearest track the world draws there. That is a survey track along a side
@@ -668,7 +659,7 @@ public static class GeneratedMap
             for (int x = 0; x < w; x++)
             {
                 float wx = extent.Position.X + ((x + 0.5f) * pixel), wz = extent.Position.Y + ((y + 0.5f) * pixel);
-                if (lines.Nearest(wx, wz, lines.Reach) is not { } n)
+                if (lines.NearestBank(wx, wz) is not { } n)
                 {
                     continue;
                 }

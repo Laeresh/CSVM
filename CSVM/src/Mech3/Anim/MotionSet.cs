@@ -54,18 +54,18 @@ internal sealed class MotionSet
 
     public int SweepClockEndings { get; private set; }
 
-    /// <summary>Registers a motion, replacing any motion already driving the same node's channel. An
-    /// object has exactly one motion in the original, and the data relies on it: C1/IA1's
-    /// startanims run `hangar3_doors` (doors to ±50) and then `mp_hangar3_open` (the same
-    /// doors to ±25), where the later one is meant to win. Without this both tween the same
-    /// node every frame and the outcome depends on list order.</summary>
+    /// <summary>Registers a motion, replacing any motion already driving the same parts of the node.
+    /// The data relies on it: C1/IA1's startanims run `hangar3_doors` (to ±50), then
+    /// `mp_hangar3_open` (the same doors to ±25). The later one is meant to win.
+    /// ⚠ A falling body and a tween that turns it share a node. Evicting either leaves CM02's bombs
+    /// hanging in the air (docs/org/objectMotion.md).</summary>
     public void Add(IAnimMotion motion, AnimDefinition def, Node3D? anchor)
     {
         motion.Owner = (def, anchor);
         // Evict only a prior motion on the SAME channel: a node can carry one transform motion
         // AND one opacity fade at once (the crash dust scales via a MotionRuntime while an
         // OpacityFade fades it), and those write different data, so neither displaces the other.
-        _motions.RemoveAll(m => m.Target == motion.Target && m.Channel == motion.Channel);
+        _motions.RemoveAll(m => m.Target == motion.Target && m.Channel == motion.Channel && !Share(m, motion));
         _motions.Add(motion);
         if (motion is MotionRuntime)
             LaunchCount++;
@@ -175,6 +175,11 @@ internal sealed class MotionSet
         _motions.Any(m => m is MotionRuntime { PendingBounce: not null }
                           && m.Owner.Def == def && m.Owner.Anchor == anchor);
 
+    /// <summary>Whether a body launched inside <paramref name="root"/> is still in the air.</summary>
+    public bool AirborneUnder(Node3D root) =>
+        _motions.Any(m => m is MotionRuntime { Ballistic: true } && GodotObject.IsInstanceValid(m.Target)
+                          && (m.Target == root || root.IsAncestorOf(m.Target)));
+
     /// <summary>Is some live motion already driving this node's transform? A launch onto such a
     /// node is a TAKEOVER, not a fresh throw, see <see cref="MotionRuntime.Create"/>'s re-home
     /// rule. Asked before <see cref="Add"/> evicts the incumbent, which is the only moment the
@@ -187,8 +192,7 @@ internal sealed class MotionSet
     /// replacement instead of losing it to <see cref="Add"/>'s eviction. Null for a ballistic
     /// <see cref="MotionRuntime"/> body, which has no channel of this shape to carry.</summary>
     public FromToMotion? LiveFromToMotion(Node3D target) =>
-        _motions.FirstOrDefault(m => m.Target == target && m.Channel == MotionChannel.Transform)
-            as FromToMotion;
+        _motions.OfType<FromToMotion>().FirstOrDefault(m => m.Target == target);
 
     /// <summary>Whether this exact spin is already running, so a <c>Loop{-1}</c> sequence
     /// re-asserting it is left alone instead of rebuilt. Checked before <see cref="Add"/>, whose
@@ -197,4 +201,14 @@ internal sealed class MotionSet
     /// logs while sitting almost still.</summary>
     public bool HasSpinOn(Node3D target, Vector3 rate, float runTime) =>
         _motions.Any(m => m.Target == target && m is SpinMotion s && s.Matches(rate, runTime));
+
+    // A fall and a turn on one node, in either order; marks both to read the other's part live.
+    private static bool Share(IAnimMotion live, IAnimMotion added)
+    {
+        var (body, tween) = (live as MotionRuntime ?? added as MotionRuntime, live as FromToMotion ?? added as FromToMotion);
+        if (body is not { MovesOnly: true } || tween is not { KeepsOrigin: true })
+            return false;
+        body.SharesNode = tween.SharesNode = true;
+        return true;
+    }
 }

@@ -96,6 +96,113 @@ public class BiomeProfileTests
         Assert.All(new[] { "plains", group, says }, part => Assert.Contains(part, refused));
     }
 
+    /// <summary>Farms follow lines a world of their profile can hold. A kind no table holds, one the profile rules out, one
+    /// named twice and farms with none are refused, with the profile and the key.</summary>
+    [Theory]
+    [InlineData("appalachia", "valley_floor", "'valley_floor'")]
+    [InlineData("appalachia", "section_lines", "survey grid")]
+    [InlineData("plains", "valley_floors", "parallel ridges")]
+    [InlineData("plains", "rivers", "river route")]
+    [InlineData("islands", "rails", "rail share")]
+    [InlineData("appalachia", "rails rails", "once")]
+    [InlineData("appalachia", "", "at least one")]
+    public void FarmLinesAWorldCannotHoldAreRefused(string biome, string kinds, string says)
+    {
+        var p = BiomeProfile.Named(biome)!;
+        string Json(string lines) => (p with { Farms = p.Farms with { Lines = lines.Split(' ', StringSplitOptions.RemoveEmptyEntries) } }).ToJson();
+        string refused = Assert.Throws<JsonException>(() => BiomeProfile.Parse(Json(kinds))).Message;
+        Assert.All(new[] { biome, "farms.lines", says }, part => Assert.Contains(part, refused));
+        BiomeProfile.Parse(Json(biome switch { "appalachia" => "valley_floors rivers rails", "plains" => "rails section_lines", _ => string.Empty }));
+    }
+
+    /// <summary>Coal towns with no rail, no siding or no waste ground of their own are refused, with the profile and the key. So
+    /// are settlements and section-line belts with no survey grid, and trees whose role names no model.</summary>
+    [Fact]
+    public void TownsAndBeltsAWorldCannotHoldAreRefused()
+    {
+        var (a, p) = (BiomeProfile.Named("appalachia")!, BiomeProfile.Named("plains")!);
+        var coal = p with { CoalTowns = a.CoalTowns, Grounds = p.Grounds with { Waste = a.Grounds.Yard } };
+        var bare = a with { Grounds = a.Grounds with { Waste = a.Grounds.Yard } };
+        BiomeProfile.Parse(coal.ToJson());
+        foreach (var (bad, key, says) in new (BiomeProfile, string, string)[]
+        {
+            (coal with { Lines = coal.Lines with { RailShare = 0f } }, "coal_towns.towns_max", "rail share"),
+            (coal with { Lines = coal.Lines with { SeedShare = 0f } }, "coal_towns.towns_max", "rail share"),
+            (coal with { Lines = coal.Lines with { SidingsMin = 0, SidingsMax = 0 } }, "coal_towns.towns_max", "lines.sidings_max"),
+            (coal with { Grounds = p.Grounds }, "coal_towns.towns_max", "grounds.waste"),
+            (a with { Grounds = a.Grounds with { Yard = null } }, "coal_towns.towns_max", "grounds.waste"),
+            (a with { Farms = a.Farms with { YardTexture = string.Empty } }, "coal_towns.towns_max", "grounds.waste"),
+            (bare with { Settlements = p.Settlements }, "settlements", "fields.seed_share"),
+            (bare with { Trees = p.Trees }, "trees.belt_share", "fields.seed_share"),
+            (p with { Trees = p.Trees with { MiddleTree = null } }, "trees.middle_tree", "model"),
+            (p with { Trees = p.Trees with { OuterTree = null } }, "trees.outer_tree", "model"),
+            (p with { Trees = p.Trees with { DeadTree = null } }, "trees.dead_tree", "model"),
+            (p with { Trees = p.Trees with { OuterTree = p.Trees.OuterTree! with { Model = string.Empty } } }, "trees.outer_tree", "model"),
+            (p with { Trees = p.Trees with { MiddleTree = p.Trees.MiddleTree! with { Width = 0f } } }, "trees.middle_tree", "width"),
+        })
+        {
+            string refused = Assert.Throws<JsonException>(() => BiomeProfile.Parse(bad.ToJson())).Message;
+            Assert.All(new[] { bad.Biome, key, says }, part => Assert.Contains(part, refused));
+        }
+        // What a count leaves out needs no name: one row stands no outer tree, and trees in valley yards need no survey grid.
+        BiomeProfile.Parse((p with { Trees = p.Trees with { RowsMin = 1, RowsMax = 1, OuterTree = null, DeadMin = 0, DeadMax = 0, DeadTree = null } }).ToJson());
+        BiomeProfile.Parse((a with { Trees = p.Trees with { BeltShare = 0 } }).ToJson());
+    }
+
+    /// <summary>A forest with no tree set, no floor picture or a length that divides at 0 is refused, with the profile and the
+    /// key. So are cut-overs with no line to lie by. A profile that lays none may leave them all out.</summary>
+    [Fact]
+    public void AForestAWorldCannotHoldIsRefused()
+    {
+        var (a, p) = (BiomeProfile.Named("appalachia")!, BiomeProfile.Named("plains")!);
+        var wooded = p with { Forest = a.Forest };
+        BiomeProfile.Parse(wooded.ToJson());
+        foreach (var (bad, key, says) in new (BiomeProfile, string, string)[]
+        {
+            (wooded with { Forest = a.Forest with { Models = string.Empty } }, "forest.models", "no tree set"),
+            (wooded with { Forest = a.Forest with { Floor = string.Empty } }, "forest.floor", "no picture"),
+            (wooded with { Forest = a.Forest with { Spacing = 0f } }, "forest.spacing", "above 0"),
+            (wooded with { Forest = a.Forest with { PatchMetres = Array.Empty<float>() } }, "forest.patch_metres", "above 0"),
+            (wooded with { Forest = a.Forest with { FencerowAlong = 0f } }, "forest.fencerow_along", "above 0"),
+            (wooded with { Forest = a.Forest with { SheetMetres = p.Forest.SheetMetres } }, "forest.sheet_metres", "past 0"),
+            (wooded with { Lines = p.Lines with { RailShare = 0f } }, "forest.cuts_max", "rail share"),
+        })
+        {
+            string refused = Assert.Throws<JsonException>(() => BiomeProfile.Parse(bad.ToJson())).Message;
+            Assert.All(new[] { "plains", key, says }, part => Assert.Contains(part, refused));
+        }
+        // With no fencerow to lay its lengths are not read, and with no cut-over the forest needs no line.
+        BiomeProfile.Parse((p with { Lines = p.Lines with { RailShare = 0f }, Forest = a.Forest with { CutsMin = 0, CutsMax = 0, FencerowShare = 0f, FencerowAlong = 0f } }).ToJson());
+        Assert.All(BiomeProfile.Known.Select(b => BiomeProfile.Named(b)!.Forest).Where(f => f.SeedShare > 0f), f =>
+            Assert.True(File.Exists(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_ground", f.Floor + ".png.bin")), $"no {f.Floor}"));
+    }
+
+    /// <summary>Every tree a shipped profile names has its near model and its far stand-in.</summary>
+    [Fact]
+    public void EveryNamedTreeHasItsModels()
+    {
+        var looks = BiomeProfile.Known.SelectMany(b => GeneratedTrees.Named(BiomeProfile.Named(b)!.Trees)).OfType<BiomeProfile.TreeLook>().ToList();
+        Assert.Equal(3, looks.Count);
+        Assert.All(looks.SelectMany(l => new[] { (l.Folder, File: l.Model), (l.Folder, File: l.Far) }), f =>
+            Assert.True(File.Exists(Path.Combine(TestData.RepoRoot, "CSVM", "data", "vegetation_models", f.Folder, f.File + ".glb.bin")), $"no {f}"));
+    }
+
+    /// <summary>An unknown search for a camp's ground, a missing one and one the profile's worlds can never hold are refused. The
+    /// message names the profile, the key and what is missing. Open ground is taken in every biome.</summary>
+    [Theory]
+    [InlineData("plains", "camps.camp_search", "cut_overs", "closed forest")]
+    [InlineData("plains", "camps.hideout_search", "valley_floors", "parallel ridges")]
+    [InlineData("appalachia", "camps.camp_search", "valley_floors", "cut_overs, open_ground")]
+    [InlineData("appalachia", "camps.hideout_search", "", "valley_floors, open_ground")]
+    public void ACampSearchAWorldCannotHoldIsRefused(string biome, string key, string search, string says)
+    {
+        var p = BiomeProfile.Named(biome)!;
+        string Json(string s) => (p with { Camps = key.EndsWith("camp_search", StringComparison.Ordinal) ? p.Camps with { CampSearch = s } : p.Camps with { HideoutSearch = s } }).ToJson();
+        string refused = Assert.Throws<JsonException>(() => BiomeProfile.Parse(Json(search))).Message;
+        Assert.All(new[] { biome, key, says }, part => Assert.Contains(part, refused));
+        BiomeProfile.Parse(Json(GeneratedCamps.OpenGround));
+    }
+
     /// <summary>A ground naming a cover adds a cards-only pick on the texture its quads carry, with its height and keep.
     /// It comes ahead of the chapter's own picks. The desert names none, and a cover that is not a cover kind is refused.</summary>
     [Fact]

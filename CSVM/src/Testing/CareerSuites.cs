@@ -1000,7 +1000,7 @@ internal static class CareerSuites
         + "the letterbox up, camera1 on its own script and the captain's docking hook out, the guns refused until the drop; the wingman drops "
         + "out of the cargo bay and flies on, the gang's rounds are refused on every pool of its hull while an enemy's pass, the hull's "
         + "hookup rows arm, a pass through the approach cone before the objectives are met starts nothing, the objectives met show "
-        + "MISSION COMPLETED, open the hookup without handing the result on, mark the cone's wide end for the captain and leave every "
+        + "MISSION COMPLETED, open the hookup without handing the result on, mark the docking hook for the captain and leave every "
         + "control live; in the auto-land sphere the rows' arming offers the auto-land, and its key plays the hookup film, "
         + "compiled from the mooring's mission, for over 15 s until its mission-complete code ends the sortie on the hook, its "
         + "result not ferried, and the career's debrief charges no ferry fee")]
@@ -2908,7 +2908,7 @@ internal static class CareerSuites
 
         ctx.Check(career.Ending is { PrimaryMet: true } && career.HookOpen && handed == null && HudLines(captain).Contains("MISSION COMPLETED"),
             $"the objectives met show MISSION COMPLETED and open the hookup with the result not yet handed on: {HudLines(captain)}");
-        DockMarked(ctx, session, career, captain, cone, row);
+        DockMarked(ctx, session, career, captain);
 
         // Held in the auto-land sphere, under the manual row's speed band, until the rows arm as the
         // hull's hook comes down. Offered, nothing starts until the auto-land key is pressed.
@@ -3050,11 +3050,11 @@ internal static class CareerSuites
         return Find(plane);
     }
 
-    // The way home marks the hookup cone's wide end for the captain, on the player's team. The
+    // The way home marks the hull's docking hook for the captain, on the player's team. The
     // captain keeps every control, the auto-land key among them.
-    private static void DockMarked(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, Node3D cone, LandingApproach row)
+    private static void DockMarked(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
-        var entry = cone.GlobalTransform * row.BaseCentre;
+        var hook = session.WorldRuntime!.FindNodes(SiteCatalogue.TrapezeNode, session.WorldRuntime.FindNodes(career.GangHull!.Node).First()).First();
         var feed = new List<AimCandidate>();
         captain.Targeting.Objectives?.Invoke(feed);
         var dock = feed.FirstOrDefault(c => c.Source is ObjectiveSite { Node: Mooring.DockSite });
@@ -3062,9 +3062,9 @@ internal static class CareerSuites
         captain._Process(GameClock.FixedDt);
         StepLive(session);
         captain._Process(GameClock.FixedDt);
-        ctx.Check(dock.Source is ObjectiveSite site && site.Position.DistanceTo(entry) < 1f && dock.Team == AimAssist.PlayerTeam
+        ctx.Check(dock.Source is ObjectiveSite site && site.Position.DistanceTo(hook.GlobalPosition) < 1f && dock.Team == AimAssist.PlayerTeam
                 && captain.Targeting.Selection?.Current?.Source == site,
-            $"the way home marks the hookup cone's wide end for the captain ({(dock.Source is ObjectiveSite s ? Log.Format($"{s.Position.DistanceTo(entry):0.0} m off it, team {dock.Team}") : "no marker")}, selected {captain.Targeting.Selection?.Current?.Name ?? "nothing"})");
+            $"the way home marks the docking hook for the captain ({(dock.Source is ObjectiveSite s ? Log.Format($"{s.Position.DistanceTo(hook.GlobalPosition):0.0} m off it, team {dock.Team}") : "no marker")}, selected {captain.Targeting.Selection?.Current?.Name ?? "nothing"})");
         ctx.Check(captain.ControlHold == FlightControlHold.None,
             $"flying home the captain keeps every control, so the auto-land key reaches the hookup (hold {captain.ControlHold})");
     }
@@ -5381,6 +5381,21 @@ internal static class CareerSuites
         ctx.Check(Mathf.IsEqualApprox(captain.ThrustScale, tune) && slowed < whole,
             $"the captain's damaged engine flies a lower top speed: {whole:0.0} to {slowed:0.0} m/s ({(1f - (slowed / whole)) * 100f:0.0} % lost) at {tune:0.00} thrust");
         ctx.Note($"career-loop decision 14: a {(1f - tune) * 100f:0} % thrust loss costs the captain's {stats.NodeName} {(1f - (slowed / whole)) * 100f:0.0} % of its level top speed");
+        // F19 twice in a row repairs the plane and its guns, and the repaired parts can break again.
+        var lab = session.FindChildren("damage_lab", "Node", true, false).OfType<DamageLab>().FirstOrDefault();
+        lab?.Toggle();
+        lab?.Toggle();
+        ctx.Check(lab != null && damage.IsFull && Mathf.IsEqualApprox(captain.ThrustScale, 1f)
+                && before.All(p => p.Key.MuzzleCount == p.Value && p.Key.Armed(false) && p.Key.Ammo <= p.Key.Capacity),
+            $"a quick close of the damage lab repairs the hull, the engine and every gun: {string.Join(", ", before.Select(p => $"slot {p.Key.Slot} {p.Key.MuzzleCount}/{p.Value} muzzle(s), {p.Key.Ammo} rounds"))}");
+        for (int z = 0; z < damage.Zones.Count; z++)
+        {
+            damage.MirrorZone(z, 0f, 0f);
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(captainGuns.All(g => !g.Armed(captain.Weapons.InfiniteAmmo)) && Mathf.IsEqualApprox(captain.ThrustScale, tune),
+            $"the repaired guns and engine break again with their zones' structure gone");
         ctx.Check(career.Opposition.Enemies.All(e => Mathf.IsEqualApprox(e.Aircraft.ThrustScale, 1f)),
             $"no enemy's engine loses thrust: the rule is the gang's alone");
 

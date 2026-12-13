@@ -278,6 +278,34 @@ internal sealed class GangFlight
     /// <summary>The relaunched captain's carried damage and loads, as <see cref="PrepareAll"/> gives the first.</summary>
     internal void PrepareCaptain() => Prepare(_captainPlane!);
 
+    /// <summary>The damage lab's repair of the captain's parts, its ledger already full. Each broken muzzle and the engine
+    /// work again, and a silenced gun gets its unfired rounds back.</summary>
+    internal void RepairCaptain()
+    {
+        if (_captainPlane is not { } plane)
+        {
+            return;
+        }
+
+        foreach (var (zone, gun, muzzle) in plane.BrokenMuzzles)
+        {
+            plane.MuzzlesIn(zone).Add((gun, muzzle));
+            gun.Muzzles = plane.AllMuzzles[gun];
+        }
+
+        foreach (var (gun, rounds) in plane.Silenced)
+        {
+            plane.GunsLoaded[gun] += rounds;
+            gun.Ammo += rounds;
+        }
+
+        plane.BrokenMuzzles.Clear();
+        plane.Silenced.Clear();
+        plane.HpSeen.Clear();
+        plane.Broken = PlaneParts.None;
+        plane.Aircraft.ThrustScale = 1f;
+    }
+
     /// <summary>The orders reach the wingmen from <paramref name="captain"/>, whichever plane the captain flies.</summary>
     internal void WireOrders(FlightController captain)
     {
@@ -451,6 +479,7 @@ internal sealed class GangFlight
     // The rounds left stay unfired, so they return to the hold.
     private static void Silence(GangPlane plane, GunGroup gun)
     {
+        plane.Silenced[gun] = plane.Silenced.GetValueOrDefault(gun) + gun.Ammo;
         plane.GunsLoaded[gun] -= gun.Ammo;
         gun.Ammo = 0;
     }
@@ -529,6 +558,7 @@ internal sealed class GangFlight
             foreach (var gun in loadout.Guns)
             {
                 plane.GunsLoaded[gun] = gun.Ammo;
+                plane.AllMuzzles[gun] = gun.Muzzles;
                 if (!gun.IsTurret && gun.Slot is >= 1 and <= CustomPlaneDef.GunSlots)
                 {
                     foreach (var muzzle in gun.Muzzles)
@@ -590,6 +620,7 @@ internal sealed class GangFlight
                 }
 
                 muzzles.Remove((gun, muzzle));
+                plane.BrokenMuzzles.Add((zone, gun, muzzle));
                 if (gun.MuzzleCount > 1)
                 {
                     gun.Muzzles = gun.Muzzles.Where(m => m != muzzle).ToArray();
@@ -750,6 +781,13 @@ internal sealed class GangFlight
         public Random? Dice { get; set; }
 
         public Dictionary<string, List<(GunGroup Gun, Node3D Muzzle)>> ZoneMuzzles { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        // What RepairCaptain puts back: each gun's whole muzzles, the muzzles broken and the rounds silenced guns held.
+        public Dictionary<GunGroup, IReadOnlyList<Node3D>> AllMuzzles { get; } = new();
+
+        public List<(string Zone, GunGroup Gun, Node3D Muzzle)> BrokenMuzzles { get; } = new();
+
+        public Dictionary<GunGroup, int> Silenced { get; } = new();
 
         // Each gun's and pylon's load at the start, less what a damaged gun never fired.
         public Dictionary<GunGroup, int> GunsLoaded { get; } = new();
