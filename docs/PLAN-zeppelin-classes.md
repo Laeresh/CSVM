@@ -83,6 +83,7 @@ zeppelins keep their decoded behaviour unchanged.
 | 28 | How is the work cut? | **One plan, waves that each fly.** |
 | 29 | Do the zeppelin terms go in the glossary? | **Yes**, as an item of this plan. |
 | 30 | How are a class's sounds handled? | **Explored in a follow-up wave.** Engines, explosions, burning gas bags, sinking and the crash into the ground each take either the original's sound or a CC0 recording; the choice per event is the user's, made after a survey of both. |
+| 31 | Can a class choose its fin form? | **Yes.** The generator builds fins with the cargo zeppelin's own fin code and its forms (the six cross tails and the H tail); a class file's `shape` names one form, fixed for the class. `Z:\CSVM\tmp\Zeps\fins.png` is the user's sketch of the cross tails. |
 
 ## Ground rules
 
