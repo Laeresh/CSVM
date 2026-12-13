@@ -102,7 +102,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ Settle whether the generated-model reader can carry glTF animation tracks
 2. ☑ Settle whether a co-op guest builds the cargo zeppelin through the host's path
 3. ☑ Zeppelin terms in `CONTEXT.md`
-4. ☐ Class file, rules file and their reader
+4. ☑ Class file, rules file and their reader
 5. ☐ Generic rigger, with the cargo zeppelin moved onto it
 6. ☐ Armor grade as a weapon gate on gas bags
 
@@ -260,7 +260,39 @@ Decisions table. Later items use these names for types, JSON keys and node names
 
 **Verify.** <TODO: no check was settled; the entries are read by the user.>
 
-## A4 ☐ Class file, rules file and their reader
+## A4 ☑ Class file, rules file and their reader
+
+**Landed.** `CSVM/data/zeppelins/rules.json` holds every lookup, and `chicago.json`, `echo.json`,
+`stonewall.json` and `imperial.json` hold their journal blocks with an empty `shape` and no overrides.
+`CSVM/src/Mech3/ZeppelinRules.cs` parses the rules strictly and `CSVM/src/Mech3/ZeppelinClass.cs`
+resolves a class file to one record (`ZeppelinClass.Resolve(file, bytes, rules)`), both engine-free.
+The format page is `docs/formats/zeppelin-classes.md`. Resolved: Chicago 530.4 m, 18 m/s, 4 gas bags,
+16 engines, armor none, reserve 48; Echo 289.6 m, 34 m/s, 2 gas bags, 4 engines, armor average, six
+double .50 gun turrets, reserve 9; Stonewall 536.4 m, 18 m/s, 4 gas bags, 16 engines, armor heavy,
+eight .30 and eight .50 gun turrets, two flak turrets, one battery of 3 guns a flank, reserve 48;
+Imperial 560.8 m, 18 m/s, 7 gas bags, 18 engines, armor none, reserve 72.
+
+A gun turret fires the AI gun of its calibre (`wep_130`, `wep_140`, `wep_150`, `wep_160`, `wep_170`), a
+flak turret `wep_27`; every journal calibre has a weapon of its own. The armor-piercing rocket is
+`wep_05`. The penetration tier table lists the player and AI guns by calibre, `wep_05`, the torpedo
+`wep_14` and the cannonball `wep_28`; a weapon the table omits (the other rockets, the turret guns
+`wep_23` and `wep_29`, the flak rocket) has no tier in Decision 12 and takes the gate's fallback.
+
+A class's `role` is the journal's template name ("Civil Heavy Cargo" is `Cargo`), its `size` is the
+size class its length falls in, and its lift band always comes from the role, since a class prints
+tons. A role template keeps the lower end of each range the journal prints. The reader has no loader
+from the game's data folder; A5 adds it.
+
+First values, all TUNE and none from the journal: hit-point factor per armor grade 1, 1.25, 1.5, 2;
+yaw rate and acceleration per size class from 15 deg/s and 4.47 (Extra Small) to 5 deg/s and 2 (Extra
+Large); pitch rate per lift band 3, 5, 7 deg/s; tons / 60 rounds to nearest.
+
+**Verified.** `dotnet test` over `CSVM.Tests`: 11029 passed, 0 failed, 6 skipped (the item agent's run);
+`ZeppelinClassTests` alone, 23 passed, re-run by the orchestrator, which also checked the weapon ids
+against the extracted weapon data. Not checked by any test: that a class's length falls inside its
+named size class.
+
+**Original approach (kept for reference).**
 
 **Goal.** `CSVM/data/zeppelins/<class>.json` and `CSVM/data/zeppelins/rules.json` exist as formats
 with a validating reader, and a class's resolved game numbers can be read in a unit test without the

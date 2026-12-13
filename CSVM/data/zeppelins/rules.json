@@ -1,0 +1,71 @@
+{
+  "speed_bands": { "Slow": 18, "Average": 27, "Fast": 34 },
+  "mph_to_mps": 0.44704,
+  "feet_to_m": 0.3048,
+  "tons_per_gas_bag": 60,
+  "gas_bag_round_up_from": 0.5,
+  "armor_words": {
+    "NA": "none",
+    "Yes": "average",
+    "Heavy": "heavy",
+    "Hardened Prow": null,
+    "Strafing Wire": null
+  },
+  "base_hp": { "bag": 120, "engine": 70, "turret": 60 },
+  "armor_hp_factor": { "none": 1, "light": 1.25, "average": 1.5, "heavy": 2 },
+  "penetration_tiers": {
+    "wep_00": 0, "wep_01": 0,
+    "wep_30": 0, "wep_31": 0, "wep_32": 0, "wep_33": 0,
+    "wep_40": 0, "wep_41": 0, "wep_42": 0, "wep_43": 0,
+    "wep_130": 0, "wep_140": 0,
+    "wep_02": 1, "wep_03": 1,
+    "wep_50": 1, "wep_51": 1, "wep_52": 1, "wep_53": 1,
+    "wep_60": 1, "wep_61": 1, "wep_62": 1, "wep_63": 1,
+    "wep_150": 1, "wep_160": 1,
+    "wep_70": 2, "wep_71": 2, "wep_72": 2, "wep_73": 2,
+    "wep_170": 2,
+    "wep_05": 2,
+    "wep_14": 3,
+    "wep_28": 3
+  },
+  "gun_weapons": {
+    ".30": "wep_130",
+    ".40": "wep_140",
+    ".50": "wep_150",
+    ".60": "wep_160",
+    ".70": "wep_170"
+  },
+  "flak_weapon": "wep_27",
+  "turret_places": [ "engine", "nose", "tail", "gondola" ],
+  "siege_damage_factor": { "4in": 1 },
+  "battery_guns": 3,
+  "squadron_aircraft": 18,
+  "size_classes": {
+    "Extra Small": { "max_rate_yaw_deg": 15, "max_accel": 4.47 },
+    "Small": { "max_rate_yaw_deg": 14, "max_accel": 4.47 },
+    "Average": { "max_rate_yaw_deg": 10, "max_accel": 3.5 },
+    "Large": { "max_rate_yaw_deg": 7, "max_accel": 2.5 },
+    "Extra Large": { "max_rate_yaw_deg": 5, "max_accel": 2 }
+  },
+  "lift_bands": {
+    "Low": { "max_rate_pitch_deg": 3 },
+    "Average": { "max_rate_pitch_deg": 5 },
+    "High": { "max_rate_pitch_deg": 7 }
+  },
+  "roles": {
+    "Cargo": { "speed": "Slow", "lift": "Average", "armor": "light" },
+    "Commercial": { "speed": "Fast", "lift": "Low", "armor": "light" },
+    "Casino": { "speed": "Slow", "lift": "Low", "armor": "light" },
+    "Wrecker": { "speed": "Slow", "lift": "High", "armor": "light" },
+    "Medical": { "speed": "Slow", "lift": "Low", "armor": "light" },
+    "Police": { "speed": "Slow", "lift": "Low", "armor": "light" },
+    "Passenger": { "speed": "Slow", "lift": "Low", "armor": "light" },
+    "Luxury Passenger": { "speed": "Slow", "lift": "Average", "armor": "light" },
+    "Battleship": { "speed": "Slow", "lift": "Average", "armor": "heavy" },
+    "Destroyer": { "speed": "Average", "lift": "Average", "armor": "average" },
+    "Frigate": { "speed": "Average", "lift": "Low", "armor": "light" },
+    "Carrier": { "speed": "Fast", "lift": "Average", "armor": "light" },
+    "Auxiliary": { "speed": "Slow", "lift": "Low", "armor": "light" },
+    "Patrol": { "speed": "Fast", "lift": "Average", "armor": "light" }
+  }
+}

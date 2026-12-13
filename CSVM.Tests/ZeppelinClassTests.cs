@@ -1,0 +1,147 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using CSVM.Mech3;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>
+/// The zeppelin class files and their shared rules (<see cref="ZeppelinClass"/>, <see cref="ZeppelinRules"/>). Each
+/// derivation is checked against the journal's own figure, and each refusal names the file and the key.
+/// </summary>
+[Trait("Tier", "Quick")]
+public sealed class ZeppelinClassTests
+{
+    private static readonly string Folder = Path.Combine(TestData.RepoRoot, "CSVM", "data", "zeppelins");
+
+    private static readonly ZeppelinRules Rules = ZeppelinRules.Parse("rules.json", File.ReadAllBytes(Path.Combine(Folder, "rules.json")));
+
+    [Fact]
+    public void EveryClassFileResolves()
+    {
+        var files = Directory.GetFiles(Folder, "*.json").Where(f => Path.GetFileName(f) != "rules.json").ToArray();
+        Assert.NotEmpty(files);
+        Assert.All(files, f => Assert.Equal(Path.GetFileNameWithoutExtension(f), Shipped(Path.GetFileNameWithoutExtension(f)).Name));
+    }
+
+    [Fact]
+    public void RidgerunnersOneHundredTwentyTonsIsTwoGasBags() =>
+        Assert.Equal(2, Resolve(Journal("\"lift_tons\": 120")).GasBags);
+
+    [Fact]
+    public void TheLargerOfTwoTonnagesSetsTheGasBags() => Assert.Equal(2, Shipped("echo").GasBags);
+
+    [Fact]
+    public void StonewallsTwoHundredFortyTonsIsFourGasBags() => Assert.Equal(4, Shipped("stonewall").GasBags);
+
+    [Fact]
+    public void ImperialsFourHundredTwentyTonsIsSevenGasBags() => Assert.Equal(7, Shipped("imperial").GasBags);
+
+    [Fact]
+    public void SeventeenSixtyFeetIs536Metres() => Assert.Equal(536, Math.Round(Shipped("stonewall").LengthM));
+
+    [Fact]
+    public void APrintedRangeOfFeetTakesItsMiddle() => Assert.Equal(290, Math.Round(Shipped("echo").LengthM));
+
+    [Fact]
+    public void AnMphMarkedWithAQuestionMarkIsIgnored() => Assert.Equal(34f, Shipped("echo").MaxSpeed);
+
+    [Fact]
+    public void APrintedMphConvertsDirectly() =>
+        Assert.Equal(100 * 0.44704, Resolve(Journal("\"mph\": 100")).MaxSpeed, 3);
+
+    [Fact]
+    public void ABlankSpeedTakesTheRolesBand() => Assert.Equal(18f, Shipped("stonewall").MaxSpeed);
+
+    [Fact]
+    public void HardenedProwHasNoEffectSoStonewallIsHeavyFromItsRole()
+    {
+        var stonewall = Shipped("stonewall");
+        Assert.Equal(ArmorGrade.Heavy, stonewall.ArmorGrade);
+        Assert.Equal(Rules.BaseBagHp * Rules.ArmorHpFactor[ArmorGrade.Heavy], stonewall.BagHp);
+    }
+
+    [Fact]
+    public void FourSquadronsIsAReserveOf72() => Assert.Equal(72, Shipped("imperial").Reserve);
+
+    [Fact]
+    public void TurretLinesBecomeOneTurretEach()
+    {
+        var echo = Shipped("echo");
+        Assert.Equal(6, echo.Turrets.Count);
+        Assert.All(echo.Turrets, t => Assert.Equal(new ZeppelinTurret("gun", t.Place, ".50", 2, Rules.GunWeapons[".50"]), t));
+        var stonewall = Shipped("stonewall");
+        Assert.Equal(16, stonewall.Turrets.Count(t => t.Kind == "gun" && t.Place == "engine"));
+        Assert.Equal(new[] { "nose", "tail" }, stonewall.Turrets.Where(t => t.Kind == "flak").Select(t => t.Place));
+        Assert.All(stonewall.Turrets.Where(t => t.Kind == "flak"), t => Assert.Equal(Rules.FlakWeapon, t.Weapon));
+    }
+
+    [Fact]
+    public void ASetOfSiegeGunsIsABatteryOfThreeOnEachFlank()
+    {
+        var stonewall = Shipped("stonewall");
+        Assert.Equal((1, 3, 1f), (stonewall.BatteriesPerFlank, stonewall.BatteryGuns, stonewall.BatteryDamageFactor));
+    }
+
+    [Fact]
+    public void AnOverrideReplacesAResolvedNumber() =>
+        Assert.Equal(5, Resolve(Journal(string.Empty), "\"gas_bags\": 5").GasBags);
+
+    [Theory]
+    [InlineData("\"tonnage\": 1", "journal.tonnage")]
+    [InlineData("\"role\": \"Yacht\"", "journal.role")]
+    [InlineData("\"size\": \"Huge\"", "journal.size")]
+    [InlineData("\"armor\": \"Plated\"", "journal.armor")]
+    [InlineData("\"turrets\": [{ \"count\": 1, \"kind\": \"gun\", \"place\": \"nose\", \"calibre\": \".45\" }]", "journal.turrets[0].calibre")]
+    [InlineData("\"siege_guns\": { \"sets\": 1, \"calibre\": \"6in\" }", "journal.siege_guns.calibre")]
+    public void AnUnknownKeyOrWordIsRefusedByName(string field, string key)
+    {
+        var e = Assert.Throws<InvalidDataException>(() => Resolve(Journal(field)));
+        Assert.StartsWith($"test.json {key}:", e.Message);
+    }
+
+    [Fact]
+    public void AnUnknownOverrideIsRefusedByName()
+    {
+        var e = Assert.Throws<InvalidDataException>(() => Resolve(Journal(string.Empty), "\"speed\": 3"));
+        Assert.StartsWith("test.json overrides.speed:", e.Message);
+    }
+
+    [Fact]
+    public void AStatNeitherTheClassNorItsRoleResolvesIsRefused()
+    {
+        string noLift = "{ \"journal\": { \"nation\": \"N\", \"maker\": \"M\", \"role\": \"Cargo\", \"size\": \"Small\", \"length_ft\": 800, \"engines\": 4 } }";
+        Assert.StartsWith("test.json gas_bags:", Assert.Throws<InvalidDataException>(() => Resolve(noLift)).Message);
+        var roles = Rules.Roles.ToDictionary(r => r.Key, r => r.Value);
+        roles["Cargo"] = new ZeppelinRoleTemplate(null, "Average", ArmorGrade.Light);
+        var rules = Rules with { Roles = roles };
+        Assert.StartsWith("test.json max_speed:", Assert.Throws<InvalidDataException>(() => ZeppelinClass.Resolve("test.json", Encoding.UTF8.GetBytes(Journal(string.Empty)), rules)).Message);
+    }
+
+    private static ZeppelinClass Shipped(string name) =>
+        ZeppelinClass.Resolve(name + ".json", File.ReadAllBytes(Path.Combine(Folder, name + ".json")), Rules);
+
+    private static ZeppelinClass Resolve(string json) => ZeppelinClass.Resolve("test.json", Encoding.UTF8.GetBytes(json), Rules);
+
+    private static ZeppelinClass Resolve(string json, string overrides) =>
+        Resolve(json.Insert(json.LastIndexOf('}'), $", \"overrides\": {{ {overrides} }}"));
+
+    // A cargo class with every stat its role cannot fill, plus one more journal field that replaces a same-named default.
+    private static string Journal(string field)
+    {
+        var fields = new System.Collections.Generic.Dictionary<string, string>
+        {
+            ["nation"] = "\"N\"", ["maker"] = "\"M\"", ["role"] = "\"Cargo\"", ["size"] = "\"Small\"",
+            ["length_ft"] = "800", ["engines"] = "4", ["lift_tons"] = "100",
+        };
+        if (field.Length > 0)
+        {
+            int colon = field.IndexOf(':');
+            fields[field[..colon].Trim().Trim('"')] = field[(colon + 1)..].Trim();
+        }
+
+        return "{ \"journal\": { " + string.Join(", ", fields.Select(f => $"\"{f.Key}\": {f.Value}")) + " } }";
+    }
+}

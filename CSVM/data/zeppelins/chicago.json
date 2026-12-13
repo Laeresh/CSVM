@@ -1,0 +1,17 @@
+{
+  "journal": {
+    "nation": "Industrial States of America",
+    "maker": "Good Year Akron Shipyards",
+    "role": "Cargo",
+    "size": "Large",
+    "length_ft": 1740,
+    "engines": 16,
+    "engine_note": "Inferior",
+    "lift_tons": 240,
+    "armor": "NA",
+    "gondolas": 2,
+    "aircraft": 48
+  },
+  "shape": {},
+  "overrides": {}
+}

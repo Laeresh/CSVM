@@ -1,0 +1,168 @@
+# Zeppelin classes
+
+How CSVM defines a zeppelin class: one JSON file per class under `CSVM/data/zeppelins/`, holding
+the figures the Zeppelin Pilot's Journal prints for it, and one shared `rules.json` that turns those
+figures into game numbers. This is a CSVM format, not a decode of the original. The journal is a fan
+document kept outside the repository; a class file copies its figures only.
+
+## Contents
+
+- [Conceptual model](#conceptual-model)
+- [Reference](#reference): [class file](#class-file), [`journal`](#journal), [turrets](#turrets),
+  [siege guns](#siege-guns), [`shape`](#shape), [`overrides`](#overrides), [`rules.json`](#rulesjson)
+- [Reader rules and edge cases](#reader-rules-and-edge-cases): [resolution](#resolution),
+  [refusals](#refusals)
+- [Evidence & limits](#evidence--limits)
+
+## Conceptual model
+
+A class's numbers come from three places, in this order of precedence: an `overrides` entry, a
+figure the journal prints for the class, and the class's role template in `rules.json`. The reader
+(`CSVM/src/Mech3/ZeppelinClass.cs`) resolves a class file and the rules into one record of final
+game numbers, and refuses a file it cannot resolve completely. The class files are not open to mods.
+
+## Reference
+
+### Class file
+
+`<class>.json`, where `<class>` is the class's name in lower case (`echo.json`). UTF-8, a byte
+order mark is tolerated. Three top-level keys, no others:
+
+| Key | Required | Meaning |
+|---|---|---|
+| `journal` | yes | the journal's figures for the class, below |
+| `shape` | no | what the model generator needs and the journal does not print; the reader keeps it opaque |
+| `overrides` | no | resolved numbers replaced outright, below |
+
+### `journal`
+
+| Key | Form | Journal line | Effect |
+|---|---|---|---|
+| `nation` | string, required | the nation heading | recorded |
+| `maker` | string, required | the manufacturer heading | recorded |
+| `role` | string, required | Role | names a role template in `rules.json` (`Cargo`, `Patrol`, `Battleship`, `Luxury Passenger`) |
+| `size` | string, required | Size | names a size class: `Extra Small`, `Small`, `Average`, `Large` or `Extra Large` |
+| `length_ft` | number, or `[low, high]` | Size, in feet | length; a range takes its middle |
+| `engines` | whole number | Speed, "N Engines" | engine pod count, also the engine pool count |
+| `engine_note` | string | Speed, the words after the count | recorded |
+| `speed` | string | Speed, a band word | a speed band: `Slow`, `Average` or `Fast` |
+| `mph` | number, or a string ending in `?` | Speed, a printed mph | top speed; a figure marked `?` is ignored |
+| `lift_tons` | number, or a list | Lift | gas bags; where two tonnages are printed the larger is used |
+| `armor` | string | Armor | an armor word from `rules.json`'s `armor_words` |
+| `turrets` | list | Weapons | the turrets, below |
+| `siege_guns` | object | Weapons, siege guns | the batteries, below |
+| `gondolas` | whole number | Usable Space | recorded |
+| `aircraft` | whole number | Usable Space, "N Aircraft" or "N Fighters" | adds to the reserve |
+| `squadrons` | whole number | Usable Space, "N Squadron Hangar" | adds `squadron_aircraft` each to the reserve |
+| `comfort` | string | Comfort | recorded |
+
+A role line such as "Civil Heavy Cargo" is written as the role template it belongs to (`Cargo`). A
+class whose journal prints "NA" for weapons has no `turrets` key.
+
+### Turrets
+
+Each entry of `turrets` is one journal turret line and becomes `count` turrets, in list order:
+
+| Key | Form | Meaning |
+|---|---|---|
+| `count` | whole number 1 to 99 | how many turrets the line lists |
+| `kind` | `gun` or `flak` | a gun turret has a calibre; "rocket pods" and "AA Defence" are flak turrets |
+| `place` | a `turret_places` entry | where the journal places it: `engine`, `nose`, `tail` or `gondola` |
+| `calibre` | a `gun_weapons` key | a gun turret's calibre (`.50`); a flak turret takes none |
+| `barrels` | 1 or 2 | a gun turret's barrels, 2 for the journal's "Double"; default 1; a flak turret takes none |
+
+A gun turret fires the weapon `gun_weapons` maps its calibre to, a flak turret fires `flak_weapon`.
+
+### Siege guns
+
+`siege_guns` is `{ "sets": N, "calibre": "4in" }`, with an optional `guns`. A set is one battery on
+each flank. A battery has `guns` guns, or `battery_guns` where the journal prints no number. The
+battery's damage factor on the cannonball is `siege_damage_factor[calibre]`.
+
+### `shape`
+
+An object the reader does not interpret. Its keys belong to the model generator.
+
+### `overrides`
+
+Any resolved number, keyed by the record's field name in snake case: `length_m`, `max_speed`,
+`gas_bags`, `engines`, `bag_hp`, `engine_hp`, `turret_hp`, `batteries_per_flank`, `battery_guns`,
+`battery_damage_factor`, `reserve`, `max_accel`, `max_rate_yaw_deg`, `max_rate_pitch_deg`. A count
+must be a whole number. An override is for a printed fact a derivation cannot express; it is empty
+on the shipped classes.
+
+### `rules.json`
+
+Every key is required, and an unknown key is refused.
+
+| Key | Meaning |
+|---|---|
+| `speed_bands` | top speed in m/s per band, the band's upper mph converted: Slow 18, Average 27, Fast 34 |
+| `mph_to_mps`, `feet_to_m` | 0.44704 and 0.3048 |
+| `tons_per_gas_bag` | 60 tons of lift per gas bag |
+| `gas_bag_round_up_from` | the fraction of a gas bag's tonnage past which a part bag counts as a whole one |
+| `armor_words` | journal armor word to armor grade; `null` records the word with no effect ("Hardened Prow", "Strafing Wire") |
+| `base_hp` | `bag`, `engine` and `turret` hit points before the armor factor: the cargo zeppelin's 120, 70 and 60 |
+| `armor_hp_factor` | the hit-point factor per armor grade (`none`, `light`, `average`, `heavy`) |
+| `penetration_tiers` | weapon id to penetration tier 0 to 3 |
+| `gun_weapons` | gun calibre to the weapon id a gun turret fires |
+| `flak_weapon` | the weapon id a flak turret fires |
+| `turret_places` | the places a turret may be listed at |
+| `siege_damage_factor` | siege gun calibre to the cannonball's damage factor, 4in being 1 |
+| `battery_guns` | guns in a battery where none is printed, 3 |
+| `squadron_aircraft` | aircraft in a squadron, 18 |
+| `size_classes` | per size class, `max_rate_yaw_deg` (°/s) and `max_accel` (m/s²) |
+| `lift_bands` | per lift band (`Low`, `Average`, `High`), the climb limit as `max_rate_pitch_deg` (°/s) |
+| `roles` | per role, a template of `speed` (band), `lift` (lift band) and `armor` (grade); each optional |
+
+The penetration tiers are: 0 for the .30 and .40 calibre guns, 1 for .50 and .60, 2 for .70 and
+the armor-piercing rocket (`wep_05`), 3 for the aerial torpedo (`wep_14`) and the cannonball
+(`wep_28`). Each calibre's player rounds (`wep_30` to `wep_73`), base gun (`wep_00` to `wep_03`)
+and AI gun (`wep_130` to `wep_170`) are listed ([weapons.md](weapons.md)). A gun turret fires the
+AI gun of its calibre, `wep_130` to `wep_170`, the tier the original's turrets mostly fire
+([turrets.md](turrets.md), "Weapons"). A flak turret fires the AA flak rocket `wep_27`.
+
+A role template takes one value per stat from the journal's role list; where the journal prints a
+range ("Slow - Average") it takes the lower end. The journal's role words map onto the rules'
+words as follows. For speed, Low is `Slow`, Med and Average are `Average`, and High, Fast and Fastest
+are `Fast`. For lift, Low is `Low`, Med and Average are `Average`, and High is `High`. For armor, Low
+is `light`, Med and Average are `average`, and High and Heavy are `heavy`.
+
+## Reader rules and edge cases
+
+### Resolution
+
+| Number | Rule |
+|---|---|
+| length | `length_ft` × `feet_to_m` |
+| top speed | `mph` × `mph_to_mps`, else the band of `speed`, else the role's speed band |
+| gas bags | ⌊ lift / `tons_per_gas_bag` + 1 − `gas_bag_round_up_from` ⌋ |
+| armor grade | the grade of `armor`, else the role's armor (also when the word has no effect) |
+| hit points | `base_hp` × `armor_hp_factor[grade]`, for bag, engine and turret |
+| batteries | `sets` per flank, `guns` or `battery_guns` each, factor from `siege_damage_factor`; none without `siege_guns` |
+| reserve | `aircraft` + `squadrons` × `squadron_aircraft` |
+| turn, acceleration | the size class's `max_rate_yaw_deg` and `max_accel` |
+| climb | the role's lift band's `max_rate_pitch_deg` |
+
+Then each `overrides` entry replaces its number.
+
+### Refusals
+
+The reader throws, naming the file and the key (`echo.json journal.armor: ...`), on:
+
+- an unknown key at the top level, in `journal`, in a turret or siege gun entry, or in `overrides`;
+- a role, size class, armor word, speed band, turret kind, turret place or calibre that `rules.json`
+  does not name;
+- a malformed value (a string where a number belongs, a count out of range);
+- a number neither the class, its role template nor an override resolves (no `lift_tons` leaves
+  `gas_bags` unresolved), and an armor grade neither the class nor its role resolves.
+
+## Evidence & limits
+
+- The reader is `Mech3/ZeppelinClass.cs` and `Mech3/ZeppelinRules.cs`, covered by
+  `CSVM.Tests/ZeppelinClassTests.cs`: every shipped class resolves, one test per derivation uses the
+  journal's own figure, and each refusal is checked.
+- The weapon ids are read from the install's `weapons.zrd` ([weapons.md](weapons.md)): every
+  calibre the journal prints from .30 to .70 has its own gun.
+- The hit-point factors, the size class and lift band limits and `gas_bag_round_up_from` are first
+  values for tuning, not figures from the journal.

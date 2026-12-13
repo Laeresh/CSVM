@@ -1,0 +1,25 @@
+{
+  "journal": {
+    "nation": "Confederation of Dixie",
+    "maker": "Birmingham Shipyards",
+    "role": "Battleship",
+    "size": "Large",
+    "length_ft": 1760,
+    "engines": 16,
+    "engine_note": "Variable Mounted",
+    "lift_tons": 240,
+    "armor": "Hardened Prow",
+    "turrets": [
+      { "count": 8, "kind": "gun", "place": "engine", "calibre": ".30" },
+      { "count": 8, "kind": "gun", "place": "engine", "calibre": ".50" },
+      { "count": 1, "kind": "flak", "place": "nose" },
+      { "count": 1, "kind": "flak", "place": "tail" }
+    ],
+    "siege_guns": { "sets": 1, "calibre": "4in" },
+    "gondolas": 1,
+    "aircraft": 48,
+    "comfort": "Low"
+  },
+  "shape": {},
+  "overrides": {}
+}

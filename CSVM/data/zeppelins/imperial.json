@@ -1,0 +1,17 @@
+{
+  "journal": {
+    "nation": "Empire State",
+    "maker": "Imperial Air Hudson Yards",
+    "role": "Luxury Passenger",
+    "size": "Extra Large",
+    "length_ft": 1840,
+    "engines": 18,
+    "lift_tons": 420,
+    "armor": "NA",
+    "gondolas": 2,
+    "squadrons": 4,
+    "comfort": "High"
+  },
+  "shape": {},
+  "overrides": {}
+}

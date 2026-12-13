@@ -115,6 +115,8 @@ in [saved-games.md](saved-games.md), and the skip-this-mission offer it carries)
   `Mods/Planes` folder or zip, `plane.json`, the checks that skip a mod, and the content hash.
 - [scenarios.md](scenarios.md), the career scenario file (`format: 1`): its world, job, markers,
   flights, zeppelins and seats, and the reader's refusals.
+- [zeppelin-classes.md](zeppelin-classes.md), the zeppelin class files and their shared `rules.json`:
+  the journal figures a class records, how the rules resolve them into game numbers, and the refusals.
 
 ## Shared conventions (zrdr readers)
 
