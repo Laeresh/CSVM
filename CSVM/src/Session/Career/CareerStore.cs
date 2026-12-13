@@ -748,7 +748,8 @@ public sealed class CareerStore
     public string PathFor(string name) => Path.Combine(_dir, CustomPlaneStore.FileKey(name) + Extension);
 
     /// <summary>Whether a file stands where <paramref name="name"/> saves to, readable or not.</summary>
-    public bool HasFile(string name) => File.Exists(PathFor(name));
+    public bool HasFile(string name) => Directory.Exists(_dir) && Directory.EnumerateFiles(_dir)
+        .Any(f => string.Equals(Path.GetFileName(f), Path.GetFileName(PathFor(name)), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>When the career <paramref name="name"/> was last saved: its file's write time, local. The save holds no time of its own.</summary>
     public DateTime SavedAt(string name) => File.GetLastWriteTime(PathFor(name));

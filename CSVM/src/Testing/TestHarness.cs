@@ -1327,16 +1327,18 @@ public sealed class TestContext
     }
 
     /// <summary>Does between two suites what a frame end does between two frames. It frees every
-    /// node still waiting on a <c>QueueFree</c>: the host's queued children and every queued orphan.
-    /// A node nobody queued is kept, so a cache's out-of-tree template survives.
+    /// node still waiting on a <c>QueueFree</c>, the host's queued children and every queued orphan,
+    /// and every aircraft under the host. Any other node nobody queued is kept, so a cache's
+    /// out-of-tree template survives.
     /// ⚠ Run it only between suites; inside one, a caller may still read what it queued.</summary>
     internal void FreeQueuedNodes()
     {
         // A predecessor's queued rig left under the host makes a same-named spawn @Node3D@N, and a
-        // lookup by name then finds the dead one.
+        // lookup by name then finds the dead one. An aircraft nobody queued is freed too: FlightRoster's
+        // ClearMembership drops a roster but not its nodes, and the next suite's spawn would ram one.
         foreach (var child in Host.GetChildren())
         {
-            if (child.IsQueuedForDeletion())
+            if (child.IsQueuedForDeletion() || child is Flight.Airframe.FlightController)
             {
                 child.Free();
             }

@@ -136,11 +136,6 @@ internal static class NetBotSkillSuites
         finally
         {
             flightRoster?.ClearMembership();
-            foreach (var rig in rigs)
-            {
-                rig.Controller?.Free();
-            }
-
             pane.Free();
             pool.Free();
             textures.Dispose();
