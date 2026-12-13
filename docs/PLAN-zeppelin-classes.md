@@ -1,0 +1,684 @@
+# Zeppelin classes
+
+**ACTIVE PLAN** (written 2026-12-13). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+This plan delivers a general way to create zeppelins. A zeppelin class is one JSON file holding the
+figures the Zeppelin Pilot's Journal prints for it, plus a shape block. One shared rules file turns
+those figures into game numbers. One Blender generator builds the hull from a kit of shared parts,
+and one generic rigger turns the model's named mount nodes into the records the original's zeppelin
+runtimes already consume. Four classes are built on it (Chicago, Imperial, Echo, Stonewall), the
+existing cargo zeppelin moves onto the rigger, and career jobs, the gang's own zeppelin, ambient
+traffic and co-op career use the classes.
+
+Out of scope: mod packs for zeppelins, team zeppelins as multiplayer match objectives, runway decks
+(#616 stays parked), any effect of airframe material or gas type, fire spreading between gas bags,
+traffic or new hulls in the campaign's missions, moving the original's zeppelins or their animations
+onto the new parts, a zeppelin lab, reputation or bounty consequences for shooting traffic, and every
+journal class beyond the four named. The journal is `Z:\CSVM\tmp\Zeppelin_ Pilot's Journal - Google Docs.pdf`,
+a local file that is not in the repository.
+
+No item is drawn from a `backlog` issue. Two open points of PLAN-cargo-hull move into this plan (the
+turret count and the trapeze and stern approach offsets); that plan's owed looks stay in it.
+<TODO: re-read PLAN-cargo-hull's open points and strike the two that move here, in the commits that land A5 and B10.>
+
+## Milestone goal
+
+- A new zeppelin class is a class file plus a generated model, with no C# change.
+- Engines, gas bags, gun turrets, flak turrets, broadside batteries, hangars with their plane
+  generators, landing hooks and door and crane animations work the same on every class and on the
+  cargo zeppelin.
+- A class's game numbers follow from the journal's figures through one rules file that the generator
+  and the game both read.
+- Chicago, Imperial, Echo and Stonewall fly in career jobs, as the gang's own zeppelin, as neutral
+  traffic and in co-op career, and can be spawned directly with `--zeppelin=<class>`.
+
+**The original's zeppelin runtimes stay the only zeppelin runtimes.** A class feeds them records; it
+never brings a second motion, damage, broadside, turret or generator path. The original's mission
+zeppelins keep their decoded behaviour unchanged.
+
+## Decisions (2026-12-13)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Where do a class's stats come from? | **Class numbers, role fills gaps.** A figure the journal prints for the class wins; a blank takes a fixed value from the class's role template and size class. |
+| 2 | Which uses does the first version serve? | **Career jobs and sorties, ambient traffic, the gang's own zeppelin.** Team zeppelins as multiplayer objectives are out. |
+| 3 | Which classes are built first? | **Chicago, Imperial, Echo, Stonewall.** Between them every subsystem and every use is exercised once. |
+| 4 | How does a new zeppelin get its subsystems? | **Definitions feed the existing runtimes.** A generic rigger emits the records the original's data produces; `CargoHull.cs`'s hand rigging becomes that rigger. |
+| 5 | Where does a class definition live? | **One JSON file per class**, `CSVM/data/zeppelins/<class>.json`. Not open to mods in this plan. |
+| 6 | How is a class's model made? | **One generator driven by the class file**, assembling a kit of shared parts. A class needing a new part adds it to the kit. |
+| 7 | What scale are hulls built at? | **Journal feet at true scale**, converted to metres. Echo takes 290 m, the middle of its printed range. |
+| 8 | What happens to the cargo zeppelin? | **Keep its model, move its rigging.** `cargo_hull.py` stays; its hit points and mounts move to a class file; the generator adopts its node names; it is the rigger's regression check. |
+| 9 | How do speed and engine figures map? | **Direct conversion.** Top speed is the band's upper mph in m/s (Slow 18, Average 27, Fast 34). A figure the journal marks with "?" is ignored. Engine count is the pod count and the pool count. Turn and acceleration limits come from the size class. |
+| 10 | How do lift, armor, material and gas map? | **Lift sets bags, armor sets hit points.** Gas bags = lift tons / 60, one hull section each. Four armor grades multiply bag, engine and turret hit points. The lift band sets the climb limit. Material and gas are recorded and change nothing. |
+| 11 | What does armor gate? | **Gas bags gated, parts open.** Each weapon has a penetration tier 0 to 3; a class's grade is the lowest tier that hurts its bags; a weaker hit does nothing. Heavy equals the original's `DAMAGES_ZEPPELIN` rule. Engines, turrets and cannons take any weapon. |
+| 12 | Which weapon is in which tier? | **0: .30 and .40 cal. 1: .50 and .60 cal. 2: .70 cal and armor-piercing rockets. 3: torpedo and cannonball.** The weapon ids are a table in the rules file. |
+| 13 | How do the journal's armor words map? | **"NA" is none, "Yes" is average, "Heavy" is heavy.** "Hardened Prow" and "Strafing Wire" are recorded with no effect. |
+| 14 | How do the journal's turret lines become turrets? | **Literal mounts, two kinds.** Each listed turret is a mount where the journal places it; a gun turret has a calibre and single or double barrels, mapped to the nearest existing gun weapon; "rocket pods" and "AA Defence" are flak turrets. Deadliness is tuned through gunner accuracy, never by removing turrets. |
+| 15 | How do siege guns become a broadside? | **A set is a battery on each flank.** A battery is one kit part with doors and the printed number of guns, 3 where none is printed. Calibre scales the existing cannonball's damage from a 4in baseline through a factor in the class file. |
+| 16 | How do hangars work? | **A hangar part with a finite reserve.** One generator per hangar on the existing runtime; the journal's aircraft count is the class's reserve, shared across hangars; how many fly at once and which planes come from the job and the owner; the bay is destructible and wrecking it stops its launches. |
+| 17 | How are animations authored and played? | **Blender animations in the model file, played by Godot's animation player.** The original's animations may be mapped onto this player later, outside this plan. |
+| 18 | Which clock drives those animations? | **The sim clock.** A broadside fires when its doors are open in sim time. |
+| 19 | What is a landing hook? | **Hook parts that carry their own approach.** Trapeze, side crane and stern crane each define their hook point and approach in the kit; a class file lists which hooks sit where. No runway decks. |
+| 20 | When do cargo bay doors and cranes move? | **Driven by the hook's approach.** A crane deploys when a received aircraft enters its hook's approach and stows after; cargo bay doors are open while a plane hangs on one of the hull's hooks. |
+| 21 | Which class flies in a career job slot? | **Role by job, class by seed and owner.** Each job lists accepted roles; the contract seed picks among that role's classes, preferring the owner faction's nation; the borrowed chapter route is kept; the original's hulls stay in the pool; a scenario's `type` names a class. |
+| 22 | How does a class act on the gang's zeppelin? | **Class is the base, modules multiply.** The save holds the class; it supplies the hull and the base figures the module levels multiply. A career starts on Echo, the shipyard sells the others from a plain list priced by size class, and an older save reads as Echo. |
+| 23 | What is ambient traffic? | **Neutral traffic in career and free flight.** Up to two extra zeppelins on chapter routes no slot uses, mostly civil, in a regional faction's livery, complete and neutral; one that is shot at fights back. Campaign missions are never touched. |
+| 24 | How is a class painted? | **Owner's colours through class masks.** Four owner-kind masks per class, tinted with the owning faction's colours and logo. A class's pattern lives in its masks; its colours never do. |
+| 25 | Do classes work in co-op career? | **Yes, in this plan.** The class per slot follows from the contract seed and the host's save; the gang's class is added to the session spec; the broadside event widens to one hull-animation event; launches and the reserve stay host-side. The protocol version rises. |
+| 26 | Where does the derivation run? | **Journal sheet in the class file, one shared rules file.** `CSVM/data/zeppelins/rules.json` is read by the generator and the game; a class file may override any derived number; the game reads mount counts from the model and checks them against the file. |
+| 27 | What proves a class is finished? | **Data tests, one suite, a spawn flag, the user's verdict.** Unit tests over every class file; one runtime suite with one class in the landing gate and all in the release tier; `--zeppelin=<class>`; a class closes only on the user's look verdict from a montage. |
+| 28 | How is the work cut? | **One plan, waves that each fly.** |
+| 29 | Do the zeppelin terms go in the glossary? | **Yes**, as an item of this plan. |
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, class file, rules and rigger
+
+1. ☐ Settle whether the generated-model reader can carry glTF animation tracks
+2. ☐ Settle whether a co-op guest builds the cargo zeppelin through the host's path
+3. ☐ Zeppelin terms in `CONTEXT.md`
+4. ☐ Class file, rules file and their reader
+5. ☐ Generic rigger, with the cargo zeppelin moved onto it
+6. ☐ Armor grade as a weapon gate on gas bags
+
+### Wave B, generator and kit, Chicago
+
+7. ☐ `zeppelin.py`: hull, sections, engine pods, stand-ins, collision, debris, masks
+8. ☐ `--zeppelin=<class>` spawn flag
+9. ☐ Model animations played on the sim clock
+10. ☐ Hook parts that carry their own approach, cranes and cargo bay doors driven by it
+11. ☐ Chicago class
+
+### Wave C, armament and hangars, Echo and Stonewall
+
+12. ☐ Gun turret and flak turret parts
+13. ☐ Hangar bay part with a finite reserve
+14. ☐ Echo class
+15. ☐ Broadside battery part
+16. ☐ Stonewall class
+
+### Wave D, Imperial and the suite
+
+17. ☐ Imperial class
+18. ☐ Runtime suite over the classes
+
+### Wave E, uses
+
+19. ☐ Career class choice by role, seed and owner
+20. ☐ The gang's zeppelin has a class
+21. ☐ Neutral traffic in career and free flight
+22. ☐ Classes in co-op career
+
+## Dependency and parallelism notes
+
+A1 blocks B9 and decides its size. A4 blocks A5 and everything in Waves B to E. A5 blocks every item
+that rigs a part (B10, C12, C13, C15) and every class item. B7 blocks every class item. B8 sits ahead
+of the first class, earlier than the grilling's wave order placed it, because each class's look
+verdict is taken through it. B9 blocks B10, C13 and C15, which all carry an animation. C12 and C13 block C14;
+C12, C13 and C15 block C16. D18 needs at least one class from each of Waves B and C. Wave E needs D18
+green. E22 needs A2's answer and lands last, since E19, E20 and E21 each add state a guest must see.
+
+File contention: A5, B10, C12, C13 and C15 all extend the rigger, and B7, B10, C12, C13 and C15 all
+extend `zeppelin.py` and the kit, so the part items run one at a time. A6 touches the zeppelin damage
+code only and can run beside Wave B. E19, E20 and E21 touch the career director and session build and
+run one at a time.
+
+---
+
+# Wave A, class file, rules and rigger
+
+## A1 ☐ Settle whether the generated-model reader can carry glTF animation tracks
+
+**Goal.** It is known how a generated model's Blender-authored animation reaches a Godot animation
+player at run time, and what the reader lacks for it.
+
+**Evidence (confidence: lead-only).** Decision 17 chose model-file animations. The cargo zeppelin's
+model is loaded by the repo's own path (`GeneratedModels.Builder.AddNamed`, `CSVM/src/Mech3/GeneratedModels.cs:1166`,
+then a gamez `SceneBuilder`; path from the session's mapping agent, not re-read), and nothing in this
+session established that this path reads animation channels. The cargo zeppelin has no animation; its
+propellers are turned in code.
+
+**Approach.** Read the reader. If it drops animation channels, name the smallest extension: reading
+node translation and rotation tracks into a Godot `Animation` on an `AnimationPlayer` under the hull.
+Record the answer in B9's section.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** The finding cites the reader's lines. A disproof (the reader cannot be extended at
+reasonable cost) goes back to the user as a decision, since it reopens Decision 17.
+
+## A2 ☐ Settle whether a co-op guest builds the cargo zeppelin through the host's path
+
+**Goal.** It is known whether a guest's session builds a career hull from the same inputs as the
+host's, which E22 relies on.
+
+**Evidence (confidence: lead-only).** The mapping agent reported that the suite `net-coop-career-hulls`
+(`CSVM/src/Testing/NetCoopCareerSuites.cs:404-435`) covers C3's `cargozep1` only, and that it did not
+confirm the guest builds `CargoHull` through the same `GameSession` path (`GameSession.cs:2839-2844`).
+
+**Approach.** Trace the guest's session build for a cargo raid outside C3. Record in E22's section
+which inputs (contract seed, owner faction, hull choice) the guest already has.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** The finding cites the lines on both the host and guest paths.
+
+## A3 ☐ Zeppelin terms in `CONTEXT.md`
+
+**Goal.** The glossary defines the terms this plan's code and files use: class, role, size class,
+mount, gas bag, section, armor grade, penetration tier, gun turret, flak turret, battery, hangar bay,
+reserve, hook kinds.
+
+**Evidence (confidence: lead-only).** The mapping agent reported that `CONTEXT.md` has no zeppelin-part
+terms and that its only zeppelin entry is "Balloon ring" (`CONTEXT.md:331-333`).
+
+**Approach.** Add the entries with the `/domain-modeling` skill, taking each definition from the
+Decisions table. Later items use these names for types, JSON keys and node names.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** <TODO: no check was settled; the entries are read by the user.>
+
+## A4 ☐ Class file, rules file and their reader
+
+**Goal.** `CSVM/data/zeppelins/<class>.json` and `CSVM/data/zeppelins/rules.json` exist as formats
+with a validating reader, and a class's resolved game numbers can be read in a unit test without the
+engine.
+
+**Evidence (confidence: lead-only).** Decisions 1, 5, 9, 10, 12, 13, 15 and 26 fix the content. The
+patterns to copy are the plane-mod reader (`Flight/Hangar/ModPlanes.cs`, spec `docs/formats/mod-planes.md`)
+and the scenario reader (`Session/Career/Scenario.cs`), both from the mapping agent's report. The
+derivations settled in the session:
+
+- Top speed in m/s from the band's upper mph: Slow 18, Average 27, Fast 34. A printed mph is
+  converted directly. A figure printed with "?" is ignored.
+- Gas bags = lift tons / 60, from Ridgerunner's "2 Gas Cells 120ton". Where two tonnages are printed
+  (Echo "69/140ton") the larger is used: Echo 2, Stonewall 4, Chicago 4, Imperial 7.
+- Length in metres = printed feet x 0.3048; a printed range takes its middle.
+- Armor word to grade (Decision 13); grade to a hit-point factor on the cargo zeppelin's base values
+  (bag 120, engine 70, turret 60, `CargoHull.cs:19-48` per the mapping agent).
+- Weapon id to penetration tier (Decision 12); calibre to gun weapon; siege calibre to a cannonball
+  damage factor with 4in as 1.
+- A squadron is 18 aircraft (San Jacinto prints "18 aircraft(one full squadron)").
+
+**Approach.** A class file has three parts: `journal` (nation, maker, role, size, and the printed
+figures, verbatim enough to check against the PDF), `shape` (what the generator needs and the journal
+does not print: profile, nose and tail style, fins, gondolas, which mounts sit where) and `overrides`
+(any derived number). The rules file holds the bands, factors and tables above. The reader resolves a
+class to one record of final numbers and refuses a file with an unknown key, an unknown role or a
+figure it cannot resolve. Put the reader beside `Mech3/Zeppelins.cs`'s record so the rigger in A5
+consumes its output. Write the format page under `docs/formats/`.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** Unit tests in `CSVM.Tests`: every class file under `CSVM/data/zeppelins/` parses and
+resolves; each derivation above has one test with the journal's own figure as input; a malformed file
+is refused with a message naming the key.
+
+**⚠ Traps.** These magnitudes are TUNE and were not settled: the hit-point factor per armor grade, the
+turn, acceleration and climb limits per size class and lift band, the point a blank stat takes inside
+a role's printed range ("Slow - Average"), and the rounding of tons / 60. File each as a
+`type:tuning` issue with a first value; do not present a first value as derived from the journal.
+The weapon ids behind "armor-piercing rocket", ".40 cal" and ".70 cal" were not looked up in this
+session. <TODO: read `docs/formats/weapons.md` and the weapon table for the ids before writing the tier table.>
+
+## A5 ☐ Generic rigger, with the cargo zeppelin moved onto it
+
+**Goal.** One rigger turns a resolved class plus its model's named nodes into the zeppelin record,
+turret emplacements and damage pools the shared runtimes consume. The cargo zeppelin is rigged by it
+from a class file and behaves as before.
+
+**Evidence (confidence: traced for the node contract and the borrow, lead-only for the rest).** The
+cargo zeppelin's node contract is `CSVM/data/generated_models/cargo_hull.py:1-37`: `envelope0..4` and
+`frame0..4`, `leng1..4` and `reng1..4` with `_prop`, `_hub` and `_wreck`, `turret0..3` and `gun0..3`
+with `_at` and `firepoint` empties, `crane_*` with `hookpoint_*`, `mid` and `far`, `collision0..n`,
+`debris0..n`. `CargoHull.Record(borrowed)` replaces the hull on a borrowed chapter record at
+`CSVM/src/Session/Career/CareerDirector.cs:428` and `:440`. From the mapping agent, not re-read:
+`CargoHull.Build` (`CargoHull.cs:109-221`) rigs four turrets as `aagun>healthy>turret>gun>firepoint`
+gun sites (`:236-279`), eight engine pools with a wreck swap (`:184-204`, `:375-404`), five gas-bag
+pools with a burn front (`:206-217`, `:335-371`) and LOD ranges (`:282-294`); the shared runtimes are
+`Session/World/ZeppelinRuntime.cs`, `TurretEmplacementRuntime.cs` and `Flight/Airframe/ZeppelinMotion.cs`.
+
+**Approach.** Generalise the cargo zeppelin's node names into the contract every generated hull
+follows, with counts read from the model (however many `envelope<n>`, engines and turrets it holds)
+and checked against the class file. Move `CargoHull.cs`'s constants into `CSVM/data/zeppelins/cargo_hull.json`
+and its rigging into the rigger. Keep what is the cargo zeppelin's alone (seeded cranes, deck and
+tails, the faction to hangar-pattern table) as that class's own data or a small remainder. Replace
+`CargoHull.Record` with the same operation for any class.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** `CargoHullModelTests` stays green. The career suites and `net-coop-career-hulls` that fly
+the cargo zeppelin pass unchanged. <TODO: name the exact suites and take a before and after of a cargo
+raid's hull (pool counts, hit points, turret count) so "behaves as before" is a measured statement.>
+
+**⚠ Traps.** The cargo zeppelin's turret count is an open point of PLAN-cargo-hull ("the turret count
+(2 to 4)", `docs/PLAN-cargo-hull.md:56`); moving it into a class file must not settle it silently.
+Every generated `.cs` needs its `.uid` sidecar.
+
+## A6 ☐ Armor grade as a weapon gate on gas bags
+
+**Goal.** A gas bag takes damage only from a weapon whose penetration tier is at least its hull's
+armor grade. The original's zeppelins behave exactly as before.
+
+**Evidence (confidence: traced).** The gate today is `ZeppelinDamage.MayDamageGasbag(WeaponDef weapon) => weapon.DamagesZeppelin`
+(`CSVM/src/Flight/Airframe/ZeppelinDamage.cs:43`), with the comment at `:39-42` stating it gates the
+gas-bag zones only and that engines, turrets and cannons are ordinary destructibles. Decisions 11 and
+12 set the tiers.
+
+**Approach.** Give the gate the hull's grade: a weapon passes when its tier is at least the grade,
+with `DamagesZeppelin` weapons at tier 3 and a hull without a class at grade heavy, which reproduces
+today's rule. Tiers come from the rules file by weapon id. A blocked hit does nothing.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** Unit tests on the gate for each grade against one weapon of each tier. The existing
+zeppelin suites that fire torpedoes and cannonballs at the original's hulls (`Testing/ZeppelinSuites.cs`)
+pass unchanged.
+
+**⚠ Traps.** The gate covers gas bags only. Do not extend it to engines, turrets or cannons
+(Decision 11).
+
+# Wave B, generator and kit, Chicago
+
+## B7 ☐ `zeppelin.py`: hull, sections, engine pods, stand-ins, collision, debris, masks
+
+**Goal.** One headless Blender script builds a hull from a class file and the rules file and writes a
+model that follows A5's node contract, with its atlases and four owner-kind masks.
+
+**Evidence (confidence: traced for the pipeline's outputs, lead-only for the rest).** `cargo_hull.py`
+builds on `coal_town`, `farms` and `model_kit` (`cargo_hull.py:39-52`), writes `models/cargo_hull.glb.bin`
+with two atlases and `cargo_hull_mask_<layout>.jpg.bin` masks (`:1-37`), and runs through
+`scripts/MakeVegetationModel.ps1 -Folder generated_models -Species cargo_hull -NoRender`. Decisions 6,
+7, 8, 10 and 24 fix what the generator derives: length, section count from gas bags, engine pod
+count, masks per owner kind.
+
+**Approach.** A new `CSVM/data/generated_models/zeppelin.py` taking the class name, reusing
+`cargo_hull.py`'s building blocks where they fit (envelope loft, frames, nacelle, stand-ins, collision
+hulls, debris, mask bake) by moving them into a shared module that both scripts import.
+`cargo_hull.py`'s output must not change. The shape block selects the profile, nose and tail, fin set
+and gondolas. The engine pod is the first kit part.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** A unit test in the pattern of `CargoHullModelTests.TheFileHoldsEveryNamedPart` reads each
+generated model without the engine and checks it holds exactly the mounts its class file lists.
+`cargo_hull.glb.bin` is byte-identical before and after the shared module is split out.
+<TODO: confirm the bake is deterministic enough for a byte comparison, or name the comparison to use.>
+
+**⚠ Traps.** <TODO: the shape block's fields were not designed in the grilling; they are settled while
+building Chicago and revisited at Echo and Stonewall.>
+
+## B8 ☐ `--zeppelin=<class>` spawn flag
+
+**Goal.** `--zeppelin=<class>` puts a class ahead of the player in free flight, in a stated faction's
+colours, so a class can be looked at without a career job.
+
+**Evidence (confidence: lead-only).** The mapping agent found no CLI flag that spawns the cargo
+zeppelin; it appears only through `--career-job`, `--career-seed` or `--scenario`. Decision 27 asks
+for the flag.
+
+**Approach.** Add the flag beside the existing free-flight flags and document it in `docs/cli.md`
+(within the bullet cap). Build the hull through the rigger on a straight or circling route.
+<TODO: the route and the faction argument were not settled.>
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** `--zeppelin=cargo_hull` shows the cargo zeppelin in a `--fly` session launched through
+`RunProbe.ps1`, with a capture.
+
+## B9 ☐ Model animations played on the sim clock
+
+**Goal.** An animation authored in the generator plays on a generated hull when a shared runtime asks
+for it by name, advances with the sim clock, and reports when it has finished.
+
+**Evidence (confidence: traced for the callers, lead-only for the rest).** The broadside runtime plays
+record-named deploy and retract animations and raises `CannonMoved` for co-op
+(`CSVM/src/Session/World/ZeppelinRuntime.Cannons.cs:33-35`); the enemy generator runs `open_anim` and
+`close_anim` around a wave (`docs/formats/mission-entities/enemy-generators.md`, the key table).
+Decisions 17 and 18. A1's finding goes here: <TODO: A1's answer.>
+
+**Approach.** One seam where the shared runtimes play a named animation on a hull: the original's
+hulls resolve it in the animation runtime as today, a generated hull resolves it to its
+`AnimationPlayer`, stepped from the sim step, never from Godot's own process callback. The generator
+exports each kit part's motion as a named animation.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** <TODO: a harness check that a named animation on a generated hull reaches its end pose
+after its length in sim seconds, and stays put while the game is paused.>
+
+**⚠ Traps.** The sim clock runs at about half wall time late in some missions on the user's machine;
+judge an animation's speed by sim time. A hash golden that includes a moving door must be pinned at a
+frame where the pose is stable.
+
+## B10 ☐ Hook parts that carry their own approach, cranes and cargo bay doors driven by it
+
+**Goal.** Trapeze, side crane and stern crane are kit parts, each with its hook point and its own
+approach. Boarding and mooring work on any class that lists one, with no per-hull offsets. A crane
+deploys when a received aircraft enters its approach and stows after; cargo bay doors stand open
+while a plane hangs on one of the hull's hooks.
+
+**Evidence (confidence: traced for the plan lines, lead-only for the code).** PLAN-cargo-hull places
+the three fittings and their hook points (`docs/PLAN-cargo-hull.md:205-206`, `:211-227`) and states
+that the 85 m approach offset belongs to the side crane and that the trapeze and the boom need their
+own (`:227`). From the mapping agent: `Boarding.cs:9-65` holds the approach cone and `HookToApproach`,
+`Mooring.cs:12-17` the trapeze launch and hookup, `Session/Campaign/LandingApproachRuntime.cs:12-18`
+the original's landing approaches. Decisions 19 and 20.
+
+**Approach.** Move the approach from `Boarding.cs`'s constants into the kit's definition of each hook
+kind, and have the rigger emit it per hook on the hull. Trigger the crane and bay-door animations
+(B9) from the approach's state. Apply the same to the cargo zeppelin's three fittings.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** A boarding on each hook kind in a seeded cargo raid (PLAN-cargo-hull names seed 47 for the
+stern crane, `:438`). <TODO: the trapeze and stern approach offsets are the user's to judge at the
+controls; add them to the batch of owed checks.>
+
+**⚠ Traps.** Runway decks are out (#616). The cargo zeppelin's deck fitting stays as it is.
+
+## B11 ☐ Chicago class
+
+**Goal.** Chicago, a civil heavy cargo zeppelin, exists as a class file and a generated model and
+flies through `--zeppelin=chicago`.
+
+**Evidence (confidence: traced to the journal).** The journal prints: role Civil Heavy Cargo, size
+1,740ft, speed "16 Engines Inferior", lift 240, armor NA, weapons NA, usable space "2 Gondolas, 48
+Aircraft", maker Good Year Akron Shipyards, Industrial States of America; its picture shows a blunt
+cylinder with a swept two-fin tail, a long ventral gallery and a small forward car. Derived: 530 m, 4
+gas bags, 16 engine pods, armor none, no turrets, no battery.
+
+**Approach.** Write `chicago.json`, build the model, add hooks from B10.
+<TODO: which hook kinds Chicago carries and where; the journal prints none.>
+<TODO: whether "48 Aircraft" on an unarmed cargo class is a launching hangar's reserve or cargo; if a
+hangar, Chicago waits for C13.> <TODO: top speed, since the class prints no mph and the Cargo role
+prints "Slow - Average".>
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** A4's and B7's unit tests cover the file and the model. The class closes on the user's
+look verdict from a montage (several distances, each owner kind's livery), asked with
+AskUserQuestion after the captures have been viewed.
+
+# Wave C, armament and hangars, Echo and Stonewall
+
+## C12 ☐ Gun turret and flak turret parts
+
+**Goal.** A class file's turret mounts become working gun turrets (calibre, single or double) and
+flak turrets on the hull, driven by the existing turret runtime.
+
+**Evidence (confidence: traced for the weapons, lead-only for the rigging).** `docs/formats/turrets.md:444-447`
+lists the turret weapons in the install: `wep_29` turret gun, `wep_27` AA flak rocket, `wep_23`
+turret gun (multiplayer), `wep_30` 30-cal and `wep_60` 60-cal. From the mapping agent: turrets are
+`ai.zrd` TURRET emplacements whose nodes sit under the hull (`TurretEmplacementRuntime.cs:11-22`,
+`docs/formats/turrets.md:15-36`), fanned onto teams by `FanTeamsOntoTurrets` (`ZeppelinRuntime.cs:205-224`),
+and the cargo zeppelin carries gun turrets only. Decision 14.
+
+**Approach.** Two kit parts with the cargo zeppelin's turret node shape. The rigger emits one
+emplacement per mount with the weapon the rules file maps its calibre to; a double turret has two
+barrels. Mount places are the journal's: engine pod, nose, tail, gondola.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** <TODO: a harness check that each mount kind fires its weapon at a hostile in arc and stops
+when its pool is spent.>
+
+**⚠ Traps.** A flak burst beside the emplacement that fired it reaches its neighbours
+(`docs/formats/turrets.md:413-416`); sixteen turrets on one hull sit close together. The journal's
+.40 and .50 calibres have no weapon of their own in the table above; the nearest-weapon mapping is
+TUNE.
+
+## C13 ☐ Hangar bay part with a finite reserve
+
+**Goal.** A hangar bay on a class launches the owner's planes through its doors until the class's
+reserve is spent or the bay is wrecked.
+
+**Evidence (confidence: traced).** `docs/formats/mission-entities/enemy-generators.md` documents the
+generator: `max_active`, `wave_size`, `wave_period`, `ind_period`, `open_anim` and `close_anim`,
+`origin`, `rotation`, `min_altitude`, and `healthy` (the node whose destruction stops it). It also
+states that `capacity` is dead data and that a generator starts with a zero launch budget and
+launches only what a script, a film or a wave credits. Decision 16.
+
+**Approach.** One kit part with doors (B9), a launch origin and a destructible pool. The rigger emits
+one generator record per bay, with `healthy` naming the bay. The class's reserve is credited to its
+generators as launch budget and shared between them. `max_active` and the plane roster come from the
+job and the owner faction.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** <TODO: a harness check that a class with reserve N launches N planes and no more, and that
+wrecking the bay stops launches with reserve left.> `Testing/GeneratorLaunchCountSuites.cs` passes
+unchanged.
+
+**⚠ Traps.** The launch budget is credited, never read from `capacity`. `min_altitude` holds launches
+on a low hull. <TODO: how the reserve is shared between two bays was not settled.>
+
+## C14 ☐ Echo class
+
+**Goal.** Echo, a small military patrol zeppelin, exists as a class and flies through
+`--zeppelin=echo` with its turrets and hangar working.
+
+**Evidence (confidence: traced to the journal).** The journal prints: role Military Patrol, size
+700-1,200 ft, speed "4 Engines Extended Fast (100mph?)", lift 69/140ton, armor Yes, weapons "4 Engine
+Mounted Double .50 Cal Turrets, as well as a nose & tail mounted Double .50 Cal Turret", usable space
+9 Fighters, maker Austin Airship Company, Republic of Texas. It has no picture. Derived: 290 m, Fast
+at 34 m/s (the "?" figure is ignored), 2 gas bags, 4 engine pods, armor average, 6 double gun
+turrets, reserve 9.
+
+**Approach.** Write `echo.json` and build the model. <TODO: the hull's shape, since the journal shows
+no picture; the user's call.> <TODO: hangar count and hook kinds.>
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** As B11, plus the turrets and the hangar seen working in a `--fly` session.
+
+## C15 ☐ Broadside battery part
+
+**Goal.** A battery on each flank opens its doors, runs out its guns and fires the existing
+cannonball at a target in arc and range, scaled by the class's calibre factor.
+
+**Evidence (confidence: traced).** The broadside ammunition id is the constant `BroadsideWeaponId = "wep_28"`
+(`CSVM/src/Session/World/ZeppelinRuntime.Cannons.cs:23`). The record carries left and right cannons
+with deploy and retract animations and `cannon_health` stages (`Mech3/Zeppelins.cs:226-330`, from the
+mapping agent). Decision 15.
+
+**Approach.** One kit part: a door section with the class's guns behind it, mirrored. The rigger emits
+the record's left and right cannon lists and their deploy and retract animation names (B9). The
+calibre factor multiplies the cannonball's damage for that hull's rounds; the weapon stays `wep_28`.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** <TODO: a harness check in the pattern of the existing broadside suites (`Testing/ZeppelinSuites.cs:908`,
+`:1248`) on a class with a battery.>
+
+**⚠ Traps.** A borrowed record may author no `targets`, in which case its broadside never fires
+(`CareerDirector.cs:434-437` adds `player` for that reason). The damage factor is per hull, not a
+change to `wep_28`, which the original's zeppelins also fire.
+
+## C16 ☐ Stonewall class
+
+**Goal.** Stonewall, a military battleship, exists as a class and flies through
+`--zeppelin=stonewall` with turrets, flak, batteries and a hangar working.
+
+**Evidence (confidence: traced to the journal).** The journal prints: role Military Battleship, size
+1,760ft, speed "16 Engines Variable Mounted", lift 240ton, armor Hardened Prow, weapons ".30 & .50
+Cal Engine Mount Turrets, Nose & Tail Rocket Pods, 1 set 4in "Punch" Siege Guns", usable space "1
+Gondola 48 Aircraft", comfort Low, maker Birmingham Shipyards, Confederation of Dixie; its picture
+shows a long cigar hull with a red nose cap and tail cone, block camouflage and two fins. The
+Battleship role prints speed Low and armor Heavy. Derived: 536 m, Slow at 18 m/s, 4 gas bags, 16
+engine pods, armor heavy (from the role, since "Hardened Prow" has no effect), 16 gun turrets, 2 flak
+turrets, 1 battery of 3 guns a flank at factor 1, reserve 48.
+
+**Approach.** Write `stonewall.json` and build the model. <TODO: which engine mounts carry .30 and
+which .50; the journal prints only the two calibres.> <TODO: hook kinds.>
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** As C14, plus a broadside volley and a flak burst seen in a `--fly` session.
+
+# Wave D, Imperial and the suite
+
+## D17 ☐ Imperial class
+
+**Goal.** Imperial, a civil luxury passenger zeppelin, exists as a class and flies through
+`--zeppelin=imperial`.
+
+**Evidence (confidence: traced to the journal).** The journal prints: role Civil Luxury Passenger,
+size 1,840ft, speed 18 Engines, lift 420, armor NA, weapons NA, usable space "2 Gondolas 4 Squadron
+Hangar", comfort High, maker Imperial Air Hudson Yards, Empire State; its picture shows a two-tone
+hull with a fish tail, a waistband of windows and two long ventral gondolas. Derived: 561 m, 7 gas
+bags, 18 engine pods, armor none, no turrets, a hangar with reserve 72 (4 squadrons of 18).
+
+**Approach.** Write `imperial.json` and build the model. <TODO: top speed, since the class prints no
+mph and the Luxury Passenger role prints "Low - Med".> <TODO: hook kinds.>
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** As B11.
+
+## D18 ☐ Runtime suite over the classes
+
+**Goal.** One suite rigs a class in the harness and asserts each subsystem it mounts is live. One
+class runs in the landing gate and every class in the release tier.
+
+**Evidence (confidence: lead-only).** Decision 27. The landing gate's complete battery stays under
+300 s, and work over that limit moves to the release tier.
+
+**Approach.** For the class under test: every pool the file lists exists with its resolved hit
+points, a gun turret and a flak turret each fire, a battery deploys and volleys, a hangar launches
+and stops at its reserve, each animation reaches its end pose, and a hook's approach arms.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** The suite fails when a mount is removed from a class's model. <TODO: which class runs in
+the gate, and the measured battery time with it.>
+
+**⚠ Traps.** Suites run in one frame and physics can miss enabled shapes; a collider claim is settled
+in a live `--fly` session. Tests read no modding folder and no real user data.
+
+# Wave E, uses
+
+## E19 ☐ Career class choice by role, seed and owner
+
+**Goal.** A career job's client and enemy slots fly a class picked by the job's accepted roles, the
+contract seed and the owner faction's nation, on the borrowed chapter route. A scenario's zeppelin
+`type` names a class.
+
+**Evidence (confidence: traced).** `CSVM/src/Session/Career/CareerDirector.cs:417-441` loads the three
+slots (`mission.Zeppelin`, `mission.Client`, `mission.EnemyZeppelin`) from chapter records and
+applies `CargoHull.Record` for a client on the fallback node (`:428`) and for a cargo raid outside C3
+or on a generated world (`:440`). From the mapping agent: a scenario's zeppelin is `{type, at}` and
+`type` is not read (`docs/formats/scenarios.md:190-196`, `:248`). Decision 21.
+
+**Approach.** Replace the two `CargoHull.Record` call sites with one choice: roles accepted by the job
+(cargo raid: Cargo; escort and client defence: Cargo or Passenger; a warship target: Patrol up to
+Battleship by the contract's difficulty), then the seed among that role's classes, preferring the
+owner's nation. The original's hulls stay candidates where a world has its own.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** <TODO: a unit test that a fixed seed and owner give a fixed class, and the career suites
+that fly a raid and an escort.> C3's cargo raid keeps `cargozep1`.
+
+**⚠ Traps.** <TODO: how a contract's difficulty maps to Patrol, Frigate, Destroyer or Battleship, and
+the odds between an original hull and a class, were not settled.> The escort retune is an open point
+of PLAN-cargo-hull.
+
+## E20 ☐ The gang's zeppelin has a class
+
+**Goal.** The career save holds the gang's zeppelin class. The class supplies the hull at the mooring
+and in a base defence and the base figures the module levels multiply. A career starts on Echo, the
+shipyard sells the other classes, and an older save reads as Echo.
+
+**Evidence (confidence: traced).** `CSVM/src/Session/Career/Zeppelin.cs:10-39` defines the nine
+modules (Hangar Deck caps planes, Gun Deck is a factor on the broadside in a base defence, Gas Cells
+a factor on the hull, Engines factors on a trip's days and fuel, Cargo Hold caps crates), keyed by
+name in the save, with levels read from `CareerTunes`. The gang's hull is a borrowed original record
+(`CareerDirector.cs:417-421`). Decision 22.
+
+**Approach.** Add the class to the save beside the module levels, with a missing value read as Echo.
+Base figures: plane cap from the class's aircraft count, cargo from its lift, trip days from its
+speed, each multiplied by the module's level row. The shipyard page gains a plain list of classes
+priced by size class. The moored and defended hull is built from the class through the rigger.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** <TODO: unit tests for an old save reading as Echo and for the base figure times level
+arithmetic; a base defence flown on a class.>
+
+**⚠ Traps.** The conversions from aircraft count, lift and speed to plane cap, crates and trip days,
+and the prices, are TUNE and were not settled. Career pages are placeholders: a list with labels and
+figures, no hint lines. New text lines go into `data/text` (career lines in English only).
+
+## E21 ☐ Neutral traffic in career and free flight
+
+**Goal.** A career sortie's world and a free-flight world carry up to two extra zeppelins on chapter
+routes no job slot uses, picked by seed, mostly civil, in a regional faction's livery. They are
+neutral, and one that is shot at fights back. Campaign missions are unchanged.
+
+**Evidence (confidence: lead-only).** Decision 23. Job slots borrow chapter records for their routes,
+and a generated world re-places the borrowed chapter's zeppelin records over its own ground
+(`CareerDirector.cs:406-412`, read in this session).
+
+**Approach.** After the job's slots are filled, give the unused chapter records to traffic hulls
+built through the rigger, each complete on the shared runtimes. <TODO: how neutrality and "fights
+back" are expressed in the team model, and which faction counts as regional, were not settled.>
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** <TODO: a harness check that a campaign mission builds no traffic, and that a career sortie
+builds at most two on routes no slot holds.>
+
+**⚠ Traps.** Traffic gets no reduced simulation. Shooting traffic has no reputation or bounty
+consequence in this plan.
+
+## E22 ☐ Classes in co-op career
+
+**Goal.** A guest in a co-op career session sees the same class in every slot as the host, sees its
+doors and cranes move, and sees the planes its hangars launch.
+
+**Evidence (confidence: traced for the event, lead-only for the rest).** `ZeppelinRuntime.CannonMoved`
+exists so that a co-op host sends a broadside cannon's deploy and retract to guests
+(`ZeppelinRuntime.Cannons.cs:33-35`). From the mapping agent: the host is authoritative
+(`Session/World/NetWorldLink.cs:17-21`), paths are sampled every 0.5 s and replayed by
+`ZeppelinReplica` (`:176-193`), broadside deploy and retract travel as world event 14, and a guest's
+damage pools spend nothing locally. A2's finding goes here: <TODO: A2's answer.> Decision 25.
+
+**Approach.** The class per slot follows from the contract seed, which both sides hold, and the
+gang's class, which is added to the session spec. Widen world event 14 to carry a hull animation's
+name, so doors and cranes travel on it. Launches and the reserve stay on the host. Raise the protocol
+version.
+
+**Model recommendation.** <TODO: not settled in the grilling.>
+
+**Verify.** Extend `net-coop-career-hulls` (`Testing/NetCoopCareerSuites.cs:404-435`) to a class with
+a battery and a hangar.
+
+**⚠ Traps.** A protocol change sets the next release's version. Never run a complete battery while a
+test-running agent is active.
