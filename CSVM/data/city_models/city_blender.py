@@ -817,4 +817,6 @@ def write_atlas(out_dir, chapter):
     os.makedirs(folder, exist_ok=True)
     vb.write_png(os.path.join(folder, "facade.png.bin"), atlas)
     vb.write_png(os.path.join(folder, "facade_ids.png.bin"), ids)
+    if A.ROOF_PALETTE:
+        vb.write_png(os.path.join(folder, "facade_roofs.png.bin"), A.roof_palette())
     return means

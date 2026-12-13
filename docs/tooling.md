@@ -943,9 +943,13 @@ layout (numpy only, so the analysis scripts import it).
   dormers, a bay window, a garage door and tile hoods over the windows; `resbuild10` is a garage
   and the two shopfronts carry street awnings. The original mesh keeps its collision, so a piece
   stands at most 0.5 m of wall out of the hull, a porch roof or an awning 1.3 m, and the generator
-  asserts it. The roof cells stand darker than their textures (`SUBURB_ROOF_LIFT`), because the
-  Enhanced light fills the slopes the original shades, and the grade reads them at the textures'
-  luma, so the walls keep the original's mean.
+  asserts it. A house's grade reads its kind's roof cell at the texture's luma (the cells stand
+  darker, `SUBURB_ROOF_LIFT`), so the walls keep the original's mean; its doors, panes and vents
+  wear those cells too. The roof itself wears a neutral cell on atlas row 4 (tiles) or 5 (flat
+  roofs), and `c2.py` also writes `C2/facade_roofs.png.bin`, the strip a placed house rolls its
+  roof colour from: 32 slots a row, tile roofs on row 0 and flat roofs on row 1, each colour of
+  `city_atlas.SUBURB`'s `ROOF_PALETTE` filling as many slots as its share. Retune the roofs there
+  and rerun; the strip is the only file a colour change moves.
 
 - A kind's hull is a profile of horizontal sections from the base up, measured from the original
   mesh by `analysis/city-hulls/tiers.py`; the generator reads no game file. A building that stands

@@ -42,6 +42,7 @@ models and paint, so the plan has one house style to author and one block layout
 | 6 | The first floor painted dense tree canopies into the image. How many trees, and how are they drawn? | **Few trees, and none painted: "its a dry area with not as many trees", the 2D canopy shows only farther away and a 3D tree near**. The floor keeps `tree` cells in its layouts, and B13 stands a tree there whose far mesh is the flat canopy |
 | 7 | Do the streets keep the original paint, as C5's do? | **No, "replace the streets textures too with markings"**: a floor set can opt in to covering its street bands, and C2's floor paints asphalt with period markings. C5 keeps its paint |
 | 8 | A4's porch roofs reach 1.3 m and its awnings 0.9 m outside the original collision hull, and walls in shade read darker and warmer than the original. Change either? | **No**, the overhang is accepted, and the shaded walls are the Enhanced lighting's tuning |
+| 9 | Each house kind has one fixed roof colour, as in the original, and a street shows a uniform row of roofs. Keep the original's colour per kind? | **No, "roll the roof colors freely"**: each placed house rolls its roof from a wider palette by its seed (B16). The repetition was a limit of the original's time and the roofs are no gameplay element |
 | 5 | B11 found the residential paints repeat every 128 m and the floor's frame is 256 m. Stop wave B or change the runtime? | **Add a tile size read from the layout (B15)**, apart from the size C2 fits the frame better than C5 does; C5 stays unchanged |
 
 ## ⚠ Read this before implementing anything
@@ -129,6 +130,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 12. ☑ `c2_ground.py`: the suburb block floor
 13. ☑ Yard dressing on the suburb floor, with palms
 14. ☐ Look and cost check of the finished suburbs, and their test coverage
+16. ☑ Roof colours rolled per placed house from a wider palette
+17. ☐ Detailed yard trees on the Appalachian hero builder
 15. ☑ A tile size per layout in the floor, its shader and the dressing, and C2's `ground_layout.json`
 
 ## Dependency and parallelism notes
@@ -629,3 +632,50 @@ null, so C2 draws as before until B12 lands.
 **⚠ Traps.** The 7 turned or off-axis polygons keep the paint: the `turned` rule admits flagged
 polygons only, and nothing in C2 is flagged. The transition paints' ending streets have no band
 form, so B12's floor image draws them.
+
+## B16 ☑ Roof colours rolled per placed house from a wider palette
+
+**Landed.** Under Enhanced every placed C2 house rolls its roof colour by its seed, with no tie to
+its kind's original colour (decision 9). A street of one kind shows mixed roofs, and the far box and
+every near variant of one placement show the same roof.
+
+- **Palette.** `city_atlas.SUBURB`'s `ROOF_PALETTE`, sRGB as the roof shows, with slots of 32. Tile
+  roofs: maroon (78, 44, 42) 5, brick red (108, 56, 46) 6, orange-red terracotta (132, 74, 54) 5,
+  faded clay (156, 116, 96) 3, brown (98, 74, 58) 4, cream (184, 172, 152) 3, buff (164, 142, 110)
+  3, weathered grey-green (104, 108, 94) 2, slate (90, 92, 96) 1. The three flat-roofed kinds
+  (`resbuild13`, `14`, `25`) roll among grey-green felt (96, 97, 79) 14, tar grey (74, 74, 76) 10
+  and gravel tan (128, 118, 98) 8. The building's brightness roll (plus or minus 20 %) and its
+  warm or cool lean (10 %) apply on top, so two houses on one colour still differ.
+- **Data.** `c2.py` writes the palette as `C2/facade_roofs.png.bin`, a 32 x 2 strip (row 0 tiles,
+  row 1 flat roofs, a colour repeated over its slots), and paints two neutral roof cells on the
+  free atlas rows 4 and 5, a tile pattern and a tar pattern at a linear mean of 0.25. A house's
+  roof faces, and its porch, hood and dormer tiles, sit on those rows. Its doors, panes and vents
+  stay on the kinds' roof cells of rows 0 to 3, so they keep their colours.
+- **Runtime.** `CityModels.LoadFacade` reads the strip where a folder ships one and puts the
+  folder's hulls on `LookCode(rolled: true)`: a roof face of a family from `TileRoofFamily` up
+  takes the slot the seed's roof roll picks, times `RolledRoofGain` on the neutral cell, ungraded.
+  No chapter is named. C5 ships no strip, so it keeps the unrolled text and its files.
+- **Grade.** `c2.py` still grades a house from its kind's roof cell, so every grade is the one A4
+  wrote and the walls stand where they stood.
+
+**Verified.** <pending orchestrator run>
+
+**Goal.** A street of one house kind reads as mixed roofs under Enhanced, a district from 300 m
+and 700 m reads as one town, and no house changes its roof colour at the hand-over.
+
+**Evidence (confidence: looked at).** The dressed suburb's street pose showed rows of one kind under
+one maroon, cream or buff roof. `CityModels` already rolled a roof per building for C5's tile
+families from a constant palette, by the seed in the stamp's custom data that the box and the near
+model share.
+
+**Approach.** Keep the colour in data: a palette strip beside the atlas, sampled by the roll C5's
+tile roofs use, and neutral roof cells so the strip is the roof's whole colour. The rolled text is
+the lit text with the roof's one line swapped, as the text without window lights is a cut of it,
+so C5's shader text is the same string and its goldens hold.
+
+**⚠ Traps.** The roll reads the family, not the surface class alone: a roof-class face on rows 0 to
+3 keeps its cell, which is how a door leaf holds its colour. A new piece that should follow the
+roof goes on row 4 or 5. The neutral cells are painted at `ROLLED_MEAN` and the shader multiplies
+by `RolledRoofGain`, its inverse; change both together. A rolled roof skips the grade, so a palette
+colour is the colour shown in full light, and the Enhanced light lifts it a step. The Original look
+is untouched: it draws the original meshes.

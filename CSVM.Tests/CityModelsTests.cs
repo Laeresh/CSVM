@@ -81,6 +81,23 @@ public sealed class CityModelsTests
         Assert.True(CityModels.HasGlass(new byte[] { 0, 0, 0, 255, 0, 0, 140, 255 }));
     }
 
+    /// <summary>A rolled look picks its roof from the palette strip by the seed's roof roll, one row per roof family,
+    /// and draws it ungraded. Only the roof's line differs from the unrolled look, whose text names no strip.</summary>
+    [Fact]
+    public void ARolledLookTakesItsRoofFromThePaletteStrip()
+    {
+        const string Fixed = "albedo *= csky_city_roof(csky_city_rand(s + 6u));";
+        string plain = CityModels.LookCode(), rolled = CityModels.LookCode(rolled: true);
+        Assert.DoesNotContain("roof_palette", plain, System.StringComparison.Ordinal);
+        Assert.DoesNotContain(Fixed, rolled, System.StringComparison.Ordinal);
+        int at = plain.IndexOf(Fixed, System.StringComparison.Ordinal);
+        Assert.Equal(plain[..at], rolled[..at]);
+        Assert.EndsWith(plain[(at + Fixed.Length)..], rolled, System.StringComparison.Ordinal);
+        string swapped = rolled[at..^(plain.Length - at - Fixed.Length)];
+        Assert.Contains("texelFetch(roof_palette, ivec2(int(csky_city_rand(s + 6u) * float(slots.x)), min(int(family) - 4, slots.y - 1)), 0)", swapped, System.StringComparison.Ordinal);
+        Assert.Contains("metal = true;", swapped, System.StringComparison.Ordinal);
+    }
+
     /// <summary>The cut-out shader adds one discard and nothing else. Only a board of the lattice format drops its
     /// dark texels, so a building's frame cannot move with it.</summary>
     [Fact]

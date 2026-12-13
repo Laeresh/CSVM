@@ -118,6 +118,14 @@ GLASS = np.array((0.075, 0.085, 0.105))
 BLIND_COL = np.array((0.17, 0.16, 0.14))
 # Whether the ids carry glass weights. A daylight sheet carries none, and CityModels then lights no window.
 LIT = True
+# The roofs a sheet rolls per building, None where every roof cell is its family's colour: per row its
+# ((r, g, b) sRGB 0..255, slots) entries, PALETTE_SLOTS slots a row. Row 0 colours the roof cell of family
+# ROLLED_ROW (CityModels' TileRoofFamily), painted as neutral tiles, and row 1 the next family's, neutral tar.
+# A neutral cell's linear mean is ROLLED_MEAN, the inverse of CityModels' RolledRoofGain.
+ROOF_PALETTE = None
+ROLLED_ROW = 4
+PALETTE_SLOTS = 32
+ROLLED_MEAN = 0.25
 
 
 def luma(rgb):
@@ -400,6 +408,13 @@ def paint(seed=11):
     metal_rng = np.random.default_rng(seed + 1)
     for f in range(len(FAMILIES)):
         _place(atlas, paint_metal(metal_rng), f, METAL_COL)
+    # The rolled roofs' neutral cells, on a stream of their own for the same reason.
+    roll_rng = np.random.default_rng(seed + 2)
+    for r in range(len(ROOF_PALETTE or ())):
+        tile = (paint_tile_roof, paint_roof)[r]((0.7, 0.7, 0.7), roll_rng)
+        tile = tile * (ROLLED_MEAN / (tile ** 2.2).mean()) ** (1 / 2.2)
+        assert tile.max() <= 1, "a neutral roof cell clips"
+        _place(atlas, tile, ROLLED_ROW + r, ROOF_COL)
     assert paint_boards(atlas, seed) == POSTERS
     if not LIT:
         ids[..., 2] = 0
@@ -663,9 +678,10 @@ def _place(dst, tile, row, col):
 
 # ---- the suburb sheet, C2's houses (c2.py). Drawn after what the originals show, at their measured means
 # (analysis/city-hulls/FINDINGS.md, "C2 textures and families"): one pale stucco wall under a terracotta, a
-# cream or a buff tile roof, and a buff shopfront under a grey-green flat roof. Every family stays under
-# CityModels' TileRoofFamily, so a roof keeps its own colour and none rolls C5's palette. Each luma stands
-# SUBURB_LIFT over its original's, so a house's grade down to it stays at most 1.
+# cream or a buff tile roof, and a buff shopfront under a grey-green flat roof. A house's grade reads those
+# roof cells, and its doors, panes and vents wear them; its roof itself wears a neutral cell and the colour
+# its placement rolls from ROOF_PALETTE. Each luma stands SUBURB_LIFT over its original's, so a house's grade
+# down to it stays at most 1.
 SUBURB_LIFT = 1.08
 # TUNE. A tile roof's luma over its original's. The original shows a lit slope at its texture's colour and a
 # shaded one at 0.38 of it, so a terracotta roof reads maroon; the Enhanced light fills the shaded slopes, so the
@@ -712,7 +728,24 @@ SUBURB = dict(
     # The metal cell is a house's trim (fascia, steps), cream paint.
     METAL=np.array((226, 221, 208)) / 255.0,
     LIT=False,
+    # TUNE. The roofs a placed house rolls, as they show, with their slots of 32. Tile roofs: maroon, brick red,
+    # orange-red terracotta, faded clay, brown, cream, buff, weathered grey-green, slate. Flat roofs: grey-green
+    # felt, tar grey, gravel tan. The terracottas hold half the tile slots and no colour is saturated, so a
+    # district reads as one town from the air.
+    ROOF_PALETTE=(
+        (((78, 44, 42), 5), ((108, 56, 46), 6), ((132, 74, 54), 5), ((156, 116, 96), 3), ((98, 74, 58), 4),
+         ((184, 172, 152), 3), ((164, 142, 110), 3), ((104, 108, 94), 2), ((90, 92, 96), 1)),
+        (((96, 97, 79), 14), ((74, 74, 76), 10), ((128, 118, 98), 8)),
+    ),
 )
+
+
+def roof_palette():
+    """The rolled roofs' strip (rows, PALETTE_SLOTS, 3) uint8 sRGB. An entry fills its slots, so a slot
+    picked evenly picks a colour by its share."""
+    rows = [[rgb for rgb, slots in row for _ in range(slots)] for row in ROOF_PALETTE]
+    assert all(len(row) == PALETTE_SLOTS for row in rows), "a palette row's slots must sum to PALETTE_SLOTS"
+    return np.array(rows, np.uint8)
 
 
 def use(sheet):

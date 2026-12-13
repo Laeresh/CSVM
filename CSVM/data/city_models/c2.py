@@ -7,6 +7,8 @@ census"): the wall rectangle's half sides, the eave and the top, the ridge's axi
 (a ridge as long as its wall is a gable, a shorter one a hip), the roof family its roof texture
 belongs to and RGB, the area-weighted mean of every texel. C2 is a daylight chapter whose textures
 paint no lit window, so the grade's target is that whole mean, where c5.py takes the unlit texels'.
+The roof family sets the grade alone: the roof's faces wear a neutral cell, which each placement
+colours from city_atlas.ROOF_PALETTE by its seed, the far box and every near variant alike.
 STREET is the wall that faces the nearest street on most of the kind's lots, read from
 C2/ground_layout.json (every house stands unturned in its template); the entrance stands on it.
 
@@ -38,6 +40,8 @@ import city_blender as cb  # noqa: E402
 
 cb.A.use(cb.A.SUBURB)
 RED, CREAM, BUFF, SHOP = 0, 1, 2, 3
+# The neutral roof cells a placement colours by its seed (city_atlas.ROOF_PALETTE): tiles and flat roofs.
+TILES, FLATS = cb.A.ROLLED_ROW, cb.A.ROLLED_ROW + 1
 # TUNE. The roof's fall past the wall (its reach follows from the pitch), a gable's reach past its end
 # wall, the fascia's height, and a chimney's rise over the ridge, in metres.
 DROP, RAKE, FASCIA, CHIMNEY_RISE = 0.28, 0.35, 0.2, 0.6
@@ -496,8 +500,8 @@ def build(model, h):
     planes = cb.planes_for(profile, family)
     cb.build_profile(far, planes, profile, gables=True, bands=bands)
     pick = zlib.crc32(model.encode())
-    # Added tiles are the house's own, or terracotta on a flat-roofed kind.
-    tile = h["roof"] if h["roof"] != SHOP else RED
+    # Added tiles roll with the roof, so a porch wears its house's colour.
+    tile = TILES
     nears = []
     for k, v in enumerate(h["near"]):
         if "parts" in h:
@@ -524,7 +528,7 @@ def build(model, h):
     for mesh in [far] + nears:
         for n, f in enumerate(mesh.faces):
             if f[2] == cb.ROOF and n not in mesh.family:
-                mesh.family[n] = h["roof"]
+                mesh.family[n] = FLATS if h["roof"] == SHOP else TILES
     return family, far, nears
 
 
