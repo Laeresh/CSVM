@@ -17,7 +17,7 @@ Out of scope: mod packs for zeppelins, team zeppelins as multiplayer match objec
 (#616 stays parked), any effect of airframe material or gas type, fire spreading between gas bags,
 traffic or new hulls in the campaign's missions, moving the original's zeppelins or their animations
 onto the new parts, a zeppelin lab, reputation or bounty consequences for shooting traffic, and every
-journal class beyond the four named. The journal is `Z:\CSVM\tmp\Zeppelin_ Pilot's Journal - Google Docs.pdf`,
+journal class beyond the four named. The journal is `Z:\CSVM\tmp\Zeps\Zeppelin_ Pilot's Journal - Google Docs.pdf`,
 a local file that is not in the repository. Its pictures are separate image files under
 `Z:\CSVM\tmp\Zeps\journal\images\`, equally local: Chicago is `image12.png`, Stonewall `image33.png`,
 Imperial `image2.png`, Ridgerunner `image14.png`, and Echo has none. Each is a small side view, so it
