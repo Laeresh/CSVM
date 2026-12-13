@@ -52,7 +52,7 @@ public sealed class ParallelRidges
     private readonly Ridge[] _ridges;
     private readonly float _round;
     private readonly List<Gap> _gaps = new();
-    private readonly IReadOnlyList<Rect2> _holds;
+    private readonly Rect2[] _holds;
 
     internal ParallelRidges(GeneratedWorld.Grid grid, BiomeProfile.ParallelRidgeTune tune, IReadOnlyList<Rect2> held)
     {
@@ -63,7 +63,7 @@ public sealed class ParallelRidges
         SteepSign = grid.Hash(grid.Seed, 0, 702) < 0.5f ? 1 : -1;
         // The fold rounds no wider than half the border block, so it leaves the block's inner edge as it is.
         _round = Math.Min(tune.FoldRound, 0.5f * grid.BorderMetres);
-        _holds = held;
+        _holds = held.ToArray();
 
         // The set shifts across the strike by the sixteenths of a spacing that leave the fewest held boxes on a ridge.
         // Among those the lowest Score wins. Shift 0 lays the middle halfway between ridges -1 and 0 and wins a tie.

@@ -210,8 +210,15 @@ public sealed class GeneratedRail
     public bool Unbuilt(float along) => _viaducts.Concat(_tunnels).Any(s => along >= s.From && along <= s.To);
 
     /// <summary>The siding beside metres <paramref name="along"/> the line on <paramref name="side"/>, null where none is.</summary>
-    public Siding? SidingAt(float along, float side) =>
-        _sidings.Cast<Siding?>().FirstOrDefault(s => along >= s!.Value.From && along <= s.Value.To && MathF.Sign(side) == s.Value.Side);
+    public Siding? SidingAt(float along, float side)
+    {
+        foreach (var s in _sidings)
+        {
+            if (along >= s.From && along <= s.To && MathF.Sign(side) == s.Side)
+                return s;
+        }
+        return null;
+    }
 
     /// <summary>Whether a world point lies on the rail's bed: the formation and its shoulder, a siding's beside it. Not over a tunnel.</summary>
     public bool OnBed(float x, float z)

@@ -254,7 +254,15 @@ public sealed class ForestCover
     }
 
     /// <summary>The cut-over a world point lies in, by its ragged edge, or null.</summary>
-    public CutOver? CutOverAt(float x, float z) => _cuts.Cast<CutOver?>().FirstOrDefault(c => Depth(c!.Value, x, z) > 0f);
+    public CutOver? CutOverAt(float x, float z)
+    {
+        foreach (var cut in _cuts)
+        {
+            if (Depth(cut, x, z) > 0f)
+                return cut;
+        }
+        return null;
+    }
 
     /// <summary>The slot (<paramref name="i"/>, <paramref name="j"/>) of the lattice: the tree, stump or slash it holds, or null.
     /// A hash of the slot and the seed picks everything, so any thread asks it in any order.</summary>
@@ -793,7 +801,7 @@ public sealed class ForestCover
         // No tree in a field, a lane or a yard, a hedge aside; a farmstead's yard clears with a frayed margin.
         if (_grid.Farms.Count > 0)
         {
-            if (_grid.PlotsOn(Quad(x, z) % _grid.Quads, Quad(x, z) / _grid.Quads)?.Any(p => p.Crop != GeneratedFarms.Crop.Hedge && p.Holds(x, z)) == true)
+            if (InField(x, z))
                 return 0f;
             if (_yards.TryGetValue(Quad(x, z), out var yards))
             {
@@ -815,6 +823,18 @@ public sealed class ForestCover
             clear *= face.Outer(x, z) >= 0f ? BenchKeep : Math.Clamp(2f * (1f - face.TalusShare(x, z)), 0f, 1f);
         }
         return clear * Mathf.Lerp(1f, _t.RockKeep, SmoothStep(0f, 0.75f, RockMargin(x, z)));
+    }
+
+    // Whether a farm plot other than a hedge holds the point. A loop, not Any: a capturing lambda allocates on every call.
+    private bool InField(float x, float z)
+    {
+        int quad = Quad(x, z);
+        foreach (var plot in _grid.PlotsOn(quad % _grid.Quads, quad / _grid.Quads) ?? Array.Empty<GeneratedFarms.Plot>())
+        {
+            if (plot.Crop != GeneratedFarms.Crop.Hedge && plot.Holds(x, z))
+                return true;
+        }
+        return false;
     }
 
     // Ground the survey grid's fields and tracks or a dry wash's bed hold, which has no soft edge.
