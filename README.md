@@ -95,7 +95,7 @@ git clone https://github.com/Laeresh/CSVM.git
 ```
 
 You need a legally-owned copy of Crimson Skies, [Godot 4.7 (.NET)](https://godotengine.org/)
-and the .NET 8 SDK. Put your install (or a copy of it) in `CrimsonSkiesGame\` at the repo
+and the .NET 10 SDK. Put your install (or a copy of it) in `CrimsonSkiesGame\` at the repo
 root, or point `CSVM_INSTALL_ROOT` at it, then see [`CSVM/README.md`](CSVM/README.md) to build
 and run. The engine reads the game files in place through its own readers
 (`CSVM/src/Extraction/`, `CSVM/src/Mech3/`); there is no extraction step and no external tool.

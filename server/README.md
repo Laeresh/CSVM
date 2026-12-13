@@ -246,9 +246,9 @@ ends long relayed matches.
 The same three pieces, installed from the distribution:
 
 1. `sudo apt install coturn caddy` (Caddy's own apt repository: <https://caddyserver.com/docs/install>)
-   and the .NET 8 runtime (`sudo apt install aspnetcore-runtime-8.0` on Ubuntu 24.04; on Debian,
+   and the .NET 10 runtime (`sudo apt install aspnetcore-runtime-10.0` on Ubuntu 24.04; on Debian,
    Microsoft's package feed: <https://learn.microsoft.com/dotnet/core/install/linux-debian>).
-2. Build on any machine with the .NET 8 SDK: `dotnet publish server/MasterServer/MasterServer.csproj
+2. Build on any machine with the .NET 10 SDK: `dotnet publish server/MasterServer/MasterServer.csproj
    -c Release -o publish`, and copy `publish/` to `/opt/csvm-master/` on the VPS.
 3. `sudo useradd --system --no-create-home csvm-master`, then write `/etc/csvm-master.env` (mode
    600, owner root) with `Master__Stun=stun:csvm.example.org:3478`,

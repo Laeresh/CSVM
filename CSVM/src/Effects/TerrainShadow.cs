@@ -240,7 +240,7 @@ internal sealed partial class TerrainShadow : Node
     private static byte[] Halves(float[] line, float[] distance)
     {
         var bytes = new byte[line.Length * 4];
-        var halves = MemoryMarshal.Cast<byte, Half>(bytes);
+        var halves = MemoryMarshal.Cast<byte, Half>(bytes.AsSpan());
         for (int i = 0; i < line.Length; i++)
         {
             halves[2 * i] = (Half)line[i];

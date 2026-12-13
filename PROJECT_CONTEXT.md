@@ -211,7 +211,7 @@ One line each, **the game files, the launch scripts and the release scripts are 
 
 ## Godot project (`CSVM/`)
 
-Godot 4.7 .NET, C# / net8.0. Build & run:
+Godot 4.7 .NET, C# / net10.0. Build & run:
 
 ```
 dotnet build CSVM/CSVM.sln
