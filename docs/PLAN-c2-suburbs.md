@@ -63,8 +63,11 @@ Read from `extracted/C2/zrdr/templates.zrd.json` and `extracted/interp.json`:
   C5's `cb` models carry substitutes (`cb00a` to `cb00b`, `cb01a` to `cb01d`), which is where C5's
   a/b/c/d hull files come from.
 - `docs/formats/clutter.md:127` gives the C2 row `filmblock1-5, resblock1-6, parklot1-2 | 10,346 |
-  36,406`. <TODO: read that table's column headings and split the counts per template, so the
-  resblock share is known>
+  36,406`. The columns are "3D decorations placed" and "sprites placed". The 10,346 split as
+  10,094 `resbuild` houses, 176 `c_studebaker` cars and 76 `filmbuild` buildings; per template,
+  `resblock1` 5,729 houses on 337 tiles, `resblock2` 3,402 on 243, `resblock3` 218 on 36 to 37,
+  `resblock4` 392 on 49, `resblock5` 123 on 25 and `resblock6` 230 on 45 to 47
+  (`analysis/city-hulls/FINDINGS.md`, "C2 placements").
 
 Read from the runtime:
 
@@ -110,7 +113,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, houses
 
-1. ☐ Survey the 27 `resbuild` houses: hull profiles, colours, placement counts
+1. ☑ Survey the 27 `resbuild` houses: hull profiles, colours, placement counts
 2. ☐ House facade families in the atlas
 3. ☐ `c2.py`: a far box and one near model per house
 4. ☐ Near variants per house
@@ -135,7 +138,38 @@ fit, and wave A still stands alone.
 
 # Wave A, houses
 
-## A1 ☐ Survey the 27 `resbuild` houses: hull profiles, colours, placement counts
+## A1 ☑ Survey the 27 `resbuild` houses: hull profiles, colours, placement counts
+
+**Landed.** `analysis/city-hulls/FINDINGS.md` holds a "C2 house hull census" section after the C5
+one: per house its footprint, eave and ridge, roof shape and pitch, `tiers.py` PROFILE, wall and
+roof textures, colour and placements per template, plus the two compound houses' geometry, the
+texture families and the runtime answers below. `census.py --chapter C2` and
+`tiers.py --chapter=C2` measure C2; with no argument both print C5's output unchanged.
+
+- **Evidence (confidence: traced to data).** Every house is one mesh, square to its frame (TURN 0),
+  base at y = 0, no further mesh, no substitute. Roofs: hipped 01 to 06, 20, 21; gabled 07 to 12,
+  15, 16, 18, 22 to 24, 26, 27 (GABLES=True, their end walls reach the ridge in the wall texture);
+  flat 13, 14 (L plans of two rectangles), 25. A stack of rectangles holds 25 of the 27; **only
+  `resbuild17` (a T of two gables) and `resbuild19` (an L of hips) need BANDS builders**, which
+  contradicts this item's trap: a hip or a gable is a slope band to a ridge segment, as C5's
+  `cb10a` profile already uses.
+- **Colour.** C5's unlit cut (luma at or below 90) keeps only `houseside1`'s window glass (3 % of
+  its texels) and nothing of the cream and buff tiles, since C2 is a daylight chapter with no
+  painted lit window. The findings give each house's every-texel area mean instead.
+- **Placements.** 10,094 houses; the most placed is `resbuild11` at 917, so by C5's rule every
+  house takes two near variants (three for `resbuild11` with `resbuild22` if summed by shape,
+  1,254).
+- **A4's TODO.** The near variant is `seed % count` from the stamped point's hash
+  (`Clutter.cs:991`, `Clutter.cs:1411`, `CityModels.cs:154-164`); it needs no `substitute` list.
+- **A3's TODO, by reading.** Nothing found stops `data/city_models/C2/` loading:
+  `WorldSession.cs:240` passes the chapter, `CityModels.For` reads `<root>/C2/<model>.glb.bin`
+  (`CityModels.cs:169-183`), a missing atlas draws the flat grade (`CityModels.cs:409-417`). A3's
+  one-file run still confirms it.
+- **For A2.** The roof palette `Roofs`, `TileRoofFamily` and the window light rules are shader
+  constants shared with C5 (`CityModels.cs:97`, `:117-125`, `:46`, `:106-112`), so a C2 tile roof
+  rolls C5's weathered colours unless A2 changes them.
+
+**Original approach (kept for reference).**
 
 **Goal.** A findings file gives, for each of the 27 houses, the measured numbers a hull entry needs
 (profile, mean unlit colour, turn, roof shape) and how often the house is placed.
@@ -143,16 +177,17 @@ fit, and wave A still stands alone.
 **Evidence (confidence: lead-only).** `c5.py`'s header says each hull entry holds measured numbers
 only and names `analysis/city-hulls/tiers.py` and `census.py` as their source, with a placement
 count rule for the variant count (`analysis/city-hulls/FINDINGS.md` "Variants"). This session read
-the header, not the analysis scripts. <TODO: confirm `analysis/city-hulls/` exists and whether
-`tiers.py` and `census.py` take a chapter argument or are written for C5>
+the header, not the analysis scripts. Both scripts existed and were written for C5 alone; they now
+take a chapter argument.
 
 **Approach.** Run the C5 hull analysis on C2's `resbuild` models, extending the scripts by a chapter
 argument if they need one. Record the results beside the C5 findings. Note every house whose roof a
 stack of rectangles cannot hold, since `c5.py` needs a `BANDS` builder for those.
 
-**Model recommendation.** <TODO: not settled this session>
+**Model recommendation.** Not needed; the item is closed.
 
-**Verify.** <TODO: not settled this session>
+**Verify.** `py -I analysis/city-hulls/census.py --chapter C2 --log <C2 game log>` reproduces the
+findings' table, and the C5 run without `--chapter` matches its earlier output byte for byte.
 
 **⚠ Traps.** C5's buildings are flat-roofed stacks. Houses are mostly pitched roofs, so expect most
 of the 27 to need `hip_band` or gable handling where C5 needed it for a few.
