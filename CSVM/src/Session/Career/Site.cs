@@ -759,6 +759,10 @@ internal sealed class Site
                 {
                     _director.SendDocking(rig.Index);
                 }
+                else
+                {
+                    Zeppelins!.Unshield(prize.Node);
+                }
 
                 _post(_docking != null ? Lines.Text("career_flight.the_crane_hooks_you") : Lines.Text("career_flight.the_zeppelin_is_boarded"));
                 Log.Info("core", $"career: {plane.Name} boards the prize {prize.Node} after {_elapsed():0.0} s, {_capture.Captives} prisoner(s) taken{(_docking != null ? Log.Format($", docking on its crane for {_docking.Seconds:0.0} s") : "")}");
@@ -787,6 +791,11 @@ internal sealed class Site
 
         _docking.Release();
         _docking = null;
+        if (_director.EnemyHull is { } prize)
+        {
+            Zeppelins?.Unshield(prize.Node);
+        }
+
         Log.Info("core", $"career: the crane lets the boarding plane go after {_elapsed():0.0} s");
         return true;
     }

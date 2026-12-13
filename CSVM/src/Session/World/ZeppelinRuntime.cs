@@ -271,10 +271,22 @@ public sealed partial class ZeppelinRuntime : Node
 
         zep.Held = true;
         zep.Surrendered = true;
+        zep.Shielded = true;
         SetCannonsEngaged(node, false, "the surrender");
         int silenced = Turrets()?.SetActivatedUnder(zep.Host, false) ?? 0;
         Log.Info("flight", $"zep: '{zep.Def.Node}' surrenders, held, {silenced} turret(s) switched off, every hit on it refused");
         return true;
+    }
+
+    /// <summary>A boarded prize is fair game again: its parts take rounds and rams as before its surrender.
+    /// Its cargo is already taken, so a burst gas bag costs the raid nothing.</summary>
+    public void Unshield(string node)
+    {
+        if (Find(node) is { Shielded: true } zep)
+        {
+            zep.Shielded = false;
+            Log.Info("flight", $"zep: '{zep.Def.Node}' is boarded, hits on it count again");
+        }
     }
 
     /// <summary>Whether this zeppelin has struck its colours (<see cref="Surrender"/>); false for an unknown node.</summary>
@@ -622,7 +634,7 @@ public sealed partial class ZeppelinRuntime : Node
     {
         // A neutral round owns no side, so no hull is its own.
         bool friendly = OwnTeamRefused && team != AimAssist.NeutralTeam;
-        if (_runtime == null || (!friendly && ZeppelinDamage.MayDamageGasbag(weapon) && !_live.Exists(z => z.Surrendered)))
+        if (_runtime == null || (!friendly && ZeppelinDamage.MayDamageGasbag(weapon) && !_live.Exists(z => z.Shielded)))
         {
             return true;
         }
@@ -632,12 +644,12 @@ public sealed partial class ZeppelinRuntime : Node
         }
         foreach (var zep in _live)
         {
-            if ((zep.Surrendered || (friendly && zep.Team == team)) && OnHull(zep, inst))
+            if ((zep.Shielded || (friendly && zep.Team == team)) && OnHull(zep, inst))
             {
                 if (_gateLogged < 8)
                 {
                     _gateLogged++;
-                    Log.Info("flight", $"zep: '{zep.Def.Node}' hit by team {team}'s {weapon.Id} blocked, {(zep.Surrendered ? "it has surrendered" : "its own side")}");
+                    Log.Info("flight", $"zep: '{zep.Def.Node}' hit by team {team}'s {weapon.Id} blocked, {(zep.Shielded ? "it has surrendered" : "its own side")}");
                 }
                 return false;
             }
@@ -664,7 +676,7 @@ public sealed partial class ZeppelinRuntime : Node
     {
         foreach (var zep in _live)
         {
-            if (zep.Surrendered && OnHull(zep, inst))
+            if (zep.Shielded && OnHull(zep, inst))
             {
                 return false;
             }
@@ -1343,6 +1355,9 @@ public sealed partial class ZeppelinRuntime : Node
 
         /// <summary>A career prize that struck its colours (<see cref="Surrender"/>): held, and no hit on it counts.</summary>
         public bool Surrendered { get; set; }
+
+        // A surrendered hull refuses every hit until it is boarded (Unshield).
+        public bool Shielded { get; set; }
 
         /// <summary>Pool per distinct healthy node; null = zone not damageable (logged).</summary>
         public Dictionary<string, DestructibleRegistry.Instance?> GasbagZones { get; } =

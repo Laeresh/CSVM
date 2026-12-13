@@ -7006,6 +7006,10 @@ internal static class CareerSuites
 
         ctx.Check(career.Ending is { PrimaryMet: true } && !captain.Held,
             $"the crane lets the captain go and the boarding wins the raid on {where} ({career.Ending})");
+        var torpedo = WeaponDefs.Load(ctx.Zrdr, null).All.FirstOrDefault(w => w.DamagesZeppelin && w.HealthDamage is > 0f);
+        var struck = session.WorldRuntime!.Destructibles.All.Where(i => host.IsAncestorOf(i.Anchor)).ToList();
+        ctx.Check(torpedo != null && struck.Count > 0 && struck.All(p => session.Projectiles!.WorldDamageGate!(p.DamageNode, torpedo, captain.Team)),
+            $"boarded, the hull's {struck.Count} pools take the captain's {torpedo?.Id} again");
         if (ours)
         {
             FlyLive(session, 1f);
