@@ -754,10 +754,11 @@ def grade_material(name, factor):
     return mat
 
 
-def grade(far, family, rgb, means):
+def grade(far, family, rgb, means, roof_family=None):
     """The linear per-channel factor that puts the far box's area-weighted mean atlas colour
-    (sRGB) on the original's mean unlit colour, as census.py measures it (sRGB texel means)."""
-    wall_mean, roof_mean = means[family]
+    (sRGB) on the original's mean unlit colour, as census.py measures it (sRGB texel means).
+    roof_family is the family whose roof cell the roof faces carry, where not the model's (c2.py)."""
+    wall_mean, roof_mean = means[family][0], means[family if roof_family is None else roof_family][1]
     aw, ar = far.area(WALL), far.area(ROOF)
     mean = (wall_mean * aw + roof_mean * ar) / (aw + ar)
     f = tuple(float((c / m) ** 2.2) for c, m in zip(rgb, mean))

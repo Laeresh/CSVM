@@ -126,7 +126,7 @@ public static class CityModels
 
     private static readonly Dictionary<string, Hull?> Hulls = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, Facade?> Facades = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<(bool Cut, bool Toned), Shader> Shaders = new();
+    private static readonly Dictionary<(bool Cut, bool Toned, bool Lit), Shader> Shaders = new();
 
     // Hull path -> its bytes reading on the thread pool, taken once by Load.
     private static readonly Dictionary<string, Task<byte[]>> ReadsAhead = new(StringComparer.OrdinalIgnoreCase);
@@ -188,8 +188,13 @@ public static class CityModels
     {
         foreach (var material in new[] { hull.BoxMaterial, hull.NearMaterial })
         {
-            bool cut = material.Shader == ShaderFor(true, false) || material.Shader == ShaderFor(true, true);
-            material.Shader = ShaderFor(cut, true);
+            var key = (Cut: false, Toned: false, Lit: true);
+            foreach (var (k, shader) in Shaders)
+            {
+                if (shader == material.Shader)
+                    key = k;
+            }
+            material.Shader = ShaderFor(key.Cut, true, key.Lit);
             material.SetShaderParameter(BoardToneParam, tone);
         }
     }
@@ -201,12 +206,13 @@ public static class CityModels
         $"if (UV2.y > 3.5 && UV2.x > 3.5 && dot(ALBEDO, vec3(0.299, 0.587, 0.114)) < {F(CutLuma)}) {{ discard; }}";
 
     /// <summary>The GLSL that expands a building's seed into its look. The box and the near model share it word for
-    /// word, so neither changes at the hand-over. A <paramref name="toned"/> look tones its boards.</summary>
-    internal static string LookCode(bool toned = false)
+    /// word, so neither changes at the hand-over. A <paramref name="toned"/> look tones its boards. A look that is not
+    /// <paramref name="lit"/> drops the wall's window light, far points included: a facade without glass takes it.</summary>
+    internal static string LookCode(bool toned = false, bool lit = true)
     {
         var brown = Roofs[0].Rgb;
         var roofGains = Array.ConvertAll(Roofs, r => (Linear(r.Rgb) / Linear(brown), r.Share));
-        return $$"""
+        string code = $$"""
             const float LIT_FLOORS = {{F(LitFloorShare)}};
 
             uint csky_city_hash(uint x) {
@@ -315,13 +321,18 @@ public static class CityModels
                 return (metal ? vec3(1.0) : grade_rgb) * albedo * gain * vec3(1.0 + lean, 1.0, 1.0 - lean);
             }
             """;
+        if (lit)
+            return code;
+        // Cut from the lit text, so that text stays as the city's goldens pin it.
+        int from = code.IndexOf("if (!roof) {", StringComparison.Ordinal);
+        return code.Remove(from, code.IndexOf("return (metal ?", StringComparison.Ordinal) - from);
     }
 
     // The clutter's Enhanced lit arm on the building's look: the world light, the ambient fill, the terrain shadow and
     // the night darkening through FOG. FOG darkens the lit windows too. The box fades out over the band by
     // ModelShare, and the near model keeps exactly the dither cells the box gives up. Both keep the kind's far fade.
     // ⚠ Never include csky_instance_uniforms: every near cell would take 16 slots of Godot's global buffer.
-    internal static string ShaderCode(bool cut = false, bool toned = false)
+    internal static string ShaderCode(bool cut = false, bool toned = false, bool lit = true)
     {
         bool shadow = ShadowQualitySetting.TerrainShadows;
         string keep = $"step(0.004, {NearSideParam} ? v_far - v_box : v_box)";
@@ -347,7 +358,7 @@ public static class CityModels
             varying flat float v_dark;
             varying flat uint v_seed;
 
-            {{LookCode(toned)}}
+            {{LookCode(toned, lit)}}
 
             void vertex() {
                 vec3 origin = MODEL_MATRIX[3].xyz;
@@ -430,8 +441,20 @@ public static class CityModels
         }
         atlas.GenerateMipmaps();
         ids.Convert(Image.Format.Rgba8);
-        Log.Info("world", $"city facade {folder}: atlas {atlas.GetWidth()}x{atlas.GetHeight()}, ids {ids.GetWidth()}x{ids.GetHeight()}, {land + port} of the chapter's own poster(s)");
-        return new Facade(TextureUpload.Create(atlas), TextureUpload.Create(ids), new Vector2(LandPosters + land, PortPosters + port));
+        bool lit = HasGlass(ids.GetData());
+        Log.Info("world", $"city facade {folder}: atlas {atlas.GetWidth()}x{atlas.GetHeight()}, ids {ids.GetWidth()}x{ids.GetHeight()}, {land + port} of the chapter's own poster(s){(lit ? string.Empty : ", no glass, so no window lights")}");
+        return new Facade(TextureUpload.Create(atlas), TextureUpload.Create(ids), new Vector2(LandPosters + land, PortPosters + port), lit);
+    }
+
+    /// <summary>Whether RGBA8 window ids hold any glass weight (blue). A facade with none lights no window.</summary>
+    internal static bool HasGlass(ReadOnlySpan<byte> rgba)
+    {
+        for (int i = 2; i < rgba.Length; i += 4)
+        {
+            if (rgba[i] != 0)
+                return true;
+        }
+        return false;
     }
 
     // A poster stretched to a strip cell's w x h tile at (x, y), its edge texels repeated into the gutter as ours are.
@@ -520,19 +543,19 @@ public static class CityModels
         return hull;
     }
 
-    private static Shader ShaderFor(bool cut, bool toned)
+    private static Shader ShaderFor(bool cut, bool toned, bool lit)
     {
-        if (!Shaders.TryGetValue((cut, toned), out var shader))
-            Shaders[(cut, toned)] = shader = new Shader { Code = ShaderCode(cut, toned) };
+        if (!Shaders.TryGetValue((cut, toned, lit), out var shader))
+            Shaders[(cut, toned, lit)] = shader = new Shader { Code = ShaderCode(cut, toned, lit) };
         return shader;
     }
 
     // Without a facade the textures stay unset: the atlas reads white, so the flat grade draws, and the ids black, so
-    // no window lights.
+    // no window lights. A facade without glass takes the text that lights none, far points included.
     private static ShaderMaterial Material(bool near, Color grade, Facade? facade, bool cut)
     {
         // ⚠ Keep a building on the untoned text: its shader text is what the city's goldens pin.
-        var shader = ShaderFor(cut, false);
+        var shader = ShaderFor(cut, false, facade?.Lit ?? true);
         var material = new ShaderMaterial { Shader = shader };
         if (near)
             material.SetShaderParameter(NearSideParam, true);
@@ -552,5 +575,5 @@ public static class CityModels
     public sealed record Hull(ArrayMesh Box, IReadOnlyList<ArrayMesh> Near, ShaderMaterial BoxMaterial, ShaderMaterial NearMaterial);
 
     // A chapter's facade textures.
-    private sealed record Facade(Texture2D Albedo, Texture2D Ids, Vector2 PosterCounts);
+    private sealed record Facade(Texture2D Albedo, Texture2D Ids, Vector2 PosterCounts, bool Lit);
 }

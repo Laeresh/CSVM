@@ -39,6 +39,7 @@ models and paint, so the plan has one house style to author and one block layout
 | 2 | Are the studio lots in scope? | **No**, `filmblock1` sits on a 64 x 128 m quad (`docs/org/clutter.md:104`), which the floor's 256 m tile frame does not cover |
 | 3 | Are the parking lots in scope? | **No**, left out of a first pass |
 | 4 | Does C2 get street traffic? | **No**, `CityTraffic` is a separate feature |
+| 5 | B11 found the residential paints repeat every 128 m and the floor's frame is 256 m. Stop wave B or change the runtime? | **Add a tile size read from the layout (B15)**, apart from the size C2 fits the frame better than C5 does; C5 stays unchanged |
 
 ## ⚠ Read this before implementing anything
 
@@ -114,8 +115,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, houses
 
 1. ☑ Survey the 27 `resbuild` houses: hull profiles, colours, placement counts
-2. ☐ House facade families in the atlas
-3. ☐ `c2.py`: a far box and one near model per house
+2. ☑ House facade families in the atlas
+3. ☑ `c2.py`: a far box and one near model per house
 4. ☐ Near variants per house
 5. ☐ Look and cost check of the houses on C2
 
@@ -125,11 +126,13 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 12. ☐ `c2_ground.py`: the suburb block floor
 13. ☐ Yard dressing on the suburb floor, with palms
 14. ☐ Look and cost check of the finished suburbs, and their test coverage
+15. ☐ A tile size per layout in the floor, its shader and the dressing, and C2's `ground_layout.json`
 
 ## Dependency and parallelism notes
 
 A1 blocks A2 to A4, which read its numbers. A2 → A3 → A4 is a chain: all three touch the atlas and
-the hull files. A5 closes wave A. B11 blocks B12 and B13, and B12 → B13 is a chain, since the
+the hull files. A5 closes wave A. B15 blocks B12 and B13 (it replaces B11 as their gate and runs beside wave A in its own worktree,
+since both build C#). B11 blocks B12 and B13, and B12 → B13 is a chain, since the
 dressing reads the layouts the floor generator writes. B11 reads game data only and can run beside
 wave A. B14 closes the plan. Wave B can be dropped after B11 if the survey disproves the floor's
 fit, and wave A still stands alone.
@@ -192,7 +195,33 @@ findings' table, and the C5 run without `--chapter` matches its earlier output b
 **⚠ Traps.** C5's buildings are flat-roofed stacks. Houses are mostly pitched roofs, so expect most
 of the 27 to need `hip_band` or gable handling where C5 needed it for a few.
 
-## A2 ☐ House facade families in the atlas
+## A2 ☑ House facade families in the atlas
+
+**Landed.** `city_atlas.py` holds a second sheet, `SUBURB`, which `c2.py` selects with
+`city_atlas.use` before it paints `C2/facade.png.bin` and `C2/facade_ids.png.bin` in C5's layout.
+C5's files regenerate with the same bytes apart from the Blender exporter's version string in
+each hull's `asset.generator`.
+
+- **Families, from A1's texture census.** 0, 1 and 2 are one pale stucco wall (four window rows
+  each, tinted per family) under a terracotta, a cream and a buff tile roof; 3 is a buff shopfront
+  under the grey-green flat roof. `resbuild25`, the flat stucco house, takes family 0's wall and
+  family 3's roof cell through a per-face family. The metal cell is cream trim.
+- **Grade target.** Each family's wall and roof luma stands 1.08 times its original texture's
+  every-texel mean (`SUBURB_LIFT`), and a house's grade puts the far box's mean on A1's
+  every-texel RGB. The grades come out between 0.73 and 0.94.
+- **Roofs.** All four families stand below `CityModels.TileRoofFamily`, so the shader's rolled
+  palette never reaches a C2 roof and each keeps its atlas colour. This needs no code.
+- **Windows.** The sheet writes no glass weight into the ids (`LIT = False`), which stops the
+  single windows. The far points did not read the ids, so `CityModels` now reads whether a
+  folder's ids hold any glass (`HasGlass`) and gives a folder without it `LookCode(lit: false)`,
+  the lit text with the wall's window light cut out. C5's shader text is the same string as
+  before.
+- **The atlas is per chapter folder** (`CityModels.LoadFacade(folder)`), and the second atlas
+  costs one more shader variant, used by C2 alone.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The facade atlas carries the wall, roof and trim families the C2 houses need, graded to
 the colours A1 measured.
@@ -200,21 +229,46 @@ the colours A1 measured.
 **Evidence (confidence: lead-only).** `CityModels.cs` describes the atlas as rows of cells per
 family (facade rows, a roof, a metal) laid out by `city_atlas.py`, and `c5.py` names the C5
 families STONE, BRICK, WARM, STEEL, STONE_TILE and BRICK_TILE. Which families the houses' original
-textures belong to is unknown. <TODO: name the house families from A1's texture census>
+textures belong to is unknown.
 
 **Approach.** Add the families to `city_atlas.py` and write a C2 atlas (`C2/facade.png.bin`,
-`C2/facade_ids.png.bin`) the way C5's is written. <TODO: confirm the atlas is per chapter folder and
-that a second atlas costs no shared shader change>
+`C2/facade_ids.png.bin`) the way C5's is written.
 
-**Model recommendation.** <TODO: not settled this session>
+**Model recommendation.** Not needed; the item is closed.
 
-**Verify.** <TODO: not settled this session>
+**Verify.** `CityModelsTests` (the look without window light, `HasGlass`), the `city-buildings`
+suite, and the two C5 Enhanced golden poses rendered through `RunProbe.ps1` against their pins.
 
 **⚠ Traps.** `CityModels` lights windows per building from the ids texture (lit share, lit floors).
 A house at C2's daylight should not read as a lit office block; check what the window rules do in a
 day chapter before authoring window ids.
 
-## A3 ☐ `c2.py`: a far box and one near model per house
+## A3 ☑ `c2.py`: a far box and one near model per house
+
+**Landed.** `CSVM/data/city_models/c2.py` writes `C2/resbuild01.glb.bin` to `resbuild27.glb.bin`,
+each a far box and one near model (`near0`), from A1's numbers. The `C2/` folder loads with no
+runtime change: an Enhanced C2 run logs 27 `city model ... 1 near variant(s)` lines and
+`city models: 51 kind(s) with a hull (drawn)`, and the 252 solid stamps still drawing their
+original are the studio buildings and parked cars.
+
+- **Heights.** A wall is built on the atlas's 4 m floor and scaled to its measured eave, so a
+  house with a 2.4 m or 3 m eave shows whole windows, as the original stretches one wall texture.
+  `resbuild10` (eave 1.43 m) keeps the atlas scale and shows a windowless wall.
+- **The far box** is the measured profile: `city_blender`'s slope with gable ends as walls for the
+  25 one-rectangle houses, and `c2.py`'s `roof` builder for `resbuild17` (two crossing gables) and
+  `resbuild19` (an L outline under hips).
+- **The near model** keeps the box's walls and replaces the roof with one that falls 0.28 m past
+  the walls over a cream fascia and reaches 0.35 m past a gable end, and adds a stucco chimney, a
+  dark attic vent on each gable end, and a door on a step at a wall pier. The three flat-roofed
+  kinds take `city_blender`'s parapets and roof dressing.
+- **A4 slots in** as further entries of the list `build` returns; the runtime picks by
+  `seed % count`.
+- **Not done.** Which wall faces the street is not known to the generator, so the door stands on
+  one of the two longer walls by a hash of the house's name. The shopfronts carry no awning.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Under Enhanced, every `resbuild` house in C2 draws its far box at range and one near model
 inside the 3D Scenery band, standing where the original stands.
@@ -222,17 +276,18 @@ inside the 3D Scenery band, standing where the original stands.
 **Evidence (confidence: lead-only).** `CityModels` reads `data/city_models/<chapter>/<model>.glb.bin`
 and found no `C5` literal in its non-comment lines, so a `C2` folder of hull files named after the
 `resbuild` models should load with no runtime change. This is a reading of the header and a grep,
-not a run. <TODO: confirm by standing one hand-made `C2/resbuild01.glb.bin` and reading the build's
-log line>
+not a run.
 
 **Approach.** Write `CSVM/data/city_models/c2.py` beside `c5.py`, on `city_blender.py`'s
 conventions, one HULLS entry per house from A1's numbers. Generate with
 `.\scripts\MakeVegetationModel.ps1 -Folder city_models -Species c2 -NoRender`, the command `c5.py`
 names for itself. Leave `SceneBuilder.cs:1177`'s `filmblock` special case alone.
 
-**Model recommendation.** <TODO: not settled this session>
+**Model recommendation.** Not needed; the item is closed.
 
-**Verify.** <TODO: not settled this session>
+**Verify.** `--freecam --chapter=C2 --det --graphics=enhanced` through `RunProbe.ps1` with a
+`--poses=` file over the residential blocks, each pose also at `--graphics=original`; the `c2-city`
+golden pose at Original against its pin.
 
 **⚠ Traps.** The `resbuild` fades are 300 to 400 m against the C5 blocks' 200 to 300 m, so the far
 box is on screen over a longer band. Every `.glb.bin` under `CSVM/` needs no `.uid` sidecar, but a
@@ -419,3 +474,31 @@ city family's suite to C2 without adding a second suite.
 
 **⚠ Traps.** The complete `RunTests.ps1` stays under 300 s; a new slow shot goes to the release
 tier. A suite reads no modding folder and no real user data.
+
+## B15 ☐ A tile size per layout in the floor, its shader and the dressing, and C2's `ground_layout.json`
+
+**Goal.** `CityGround` and `CityDressing` take the repeat of a chapter's paint from its layout, so
+C2's 128 m residential polygons resolve to a floor, C5 draws exactly as before, and
+`C2/ground_layout.json` is in the repo. C2 starts no traffic.
+
+**Evidence (confidence: traced).** B11's survey: all 172 `resblock` polygons are 128 x 128 m quads
+with UV 0 to 1, and `CityGround.InFrame` divides world XZ by 256 (`CityGround.cs:400`), so `Resolve`
+rejects them. The other places that hold the repeat are the shader's pick and turned UV (`:102`,
+`:105`), the kerb metres (`:87`), `VergeSpanM / 256f` (`:111`), `CellOf` (`:462`) and
+`CityDressing.TileM` (`CityDressing.cs:33`, `:322`). `CityTraffic` has its own 256 m constants
+(`CityTraffic.cs:22`, `:24`) and `CityDressing` builds traffic whenever it has the car looks
+(`CityDressing.cs:579`). `export_layout.py --chapter C2` writes `conventions.tile_m` = 128.
+
+**Approach.** Read the tile size from the layout's `conventions.tile_m`, 256 when absent, and pass it
+to the shared shader as a uniform set in `Bind`. Gate traffic on the layout rather than on a chapter
+name. Export and add `C2/ground_layout.json`; with no floor image `CityGround.Load` still returns
+null, so C2 draws as before until B12 lands.
+
+**Model recommendation.** High. The shader text is shared with C5 and its goldens must not move.
+
+**Verify.** A unit test resolves a 128 m polygon against a 128 m layout and rejects it against a
+256 m one. C5's goldens hold in the complete battery.
+
+**⚠ Traps.** The 7 turned or off-axis polygons keep the paint: the `turned` rule admits flagged
+polygons only, and nothing in C2 is flagged. The transition paints' ending streets have no band
+form, so B12's floor image draws them.

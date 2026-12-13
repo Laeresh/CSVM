@@ -64,6 +64,23 @@ public sealed class CityModelsTests
         Assert.Equal(look, CityModels.LookCode());
     }
 
+    /// <summary>The look of a facade without glass lights no single window and no far point. The rest of its text
+    /// is the lit look's. Glass is the ids' blue byte alone.</summary>
+    [Fact]
+    public void AFacadeWithoutGlassLightsNoWindow()
+    {
+        string lit = CityModels.LookCode(), dark = CityModels.LookCode(lit: false);
+        foreach (string call in new[] { "near += csky_city_window(", "csky_city_points(uv, base, salt, share)", "if (!roof) {" })
+        {
+            Assert.Contains(call, lit, System.StringComparison.Ordinal);
+            Assert.DoesNotContain(call, dark, System.StringComparison.Ordinal);
+        }
+        Assert.Contains("glow = vec3(0.0);\n", dark.Replace("\r\n", "\n", System.StringComparison.Ordinal), System.StringComparison.Ordinal);
+        Assert.EndsWith(lit[lit.IndexOf("return (metal ?", System.StringComparison.Ordinal)..], dark, System.StringComparison.Ordinal);
+        Assert.False(CityModels.HasGlass(new byte[] { 9, 1, 0, 255, 3, 0, 0, 255 }));
+        Assert.True(CityModels.HasGlass(new byte[] { 0, 0, 0, 255, 0, 0, 140, 255 }));
+    }
+
     /// <summary>The cut-out shader adds one discard and nothing else. Only a board of the lattice format drops its
     /// dark texels, so a building's frame cannot move with it.</summary>
     [Fact]
