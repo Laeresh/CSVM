@@ -1110,6 +1110,14 @@ internal sealed class Site
                 woke = guns.SetActivatedUnder(car.Root, true);
             }
 
+            if (car.Model == Train.QuadCar)
+            {
+                foreach (var gun in adopted)
+                {
+                    gun.SplitRefire(Train.QuadBarrels);
+                }
+            }
+
             _targets.Add(new CareerTarget(MissionGenerator.FlakPrefab, car.Root, car.Pool, adopted));
             Log.Info("core", $"career: the enemy train's {car.Root.Name} carries {adopted.Count} gun(s), {woke} woken on team {InstantActionRuntime.EnemyTeam}");
         }

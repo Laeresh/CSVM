@@ -36,12 +36,16 @@ internal sealed partial class Train : Node
     /// <summary>The locomotive's crank pins' radius on the drivers (coal_town.py's LOCO_CRANK_R).</summary>
     internal const float CrankRadius = 0.32f;
 
+    /// <summary>TUNE. The four-barrel car and its barrels, each firing at the original train gunner's 2.5 s.</summary>
+    internal const string QuadCar = "quad_car";
+    internal const int QuadBarrels = 4;
+
     /// <summary>TUNE. The cars a train runs, locomotive first: the coal train the rolling stock's renders stand.</summary>
     internal static readonly IReadOnlyList<string> Consist = new[] { "locomotive", "hopper_loaded", "hopper_loaded", "hopper_empty", "boxcar", "caboose" };
 
     /// <summary>TUNE. A train attack's enemy train: the coal train with a four-barrel car behind the locomotive. The big flak car
     /// runs ahead of the caboose.</summary>
-    internal static readonly IReadOnlyList<string> Armed = new[] { "locomotive", "quad_car", "hopper_loaded", "hopper_loaded", "hopper_empty", "boxcar", "flak_car", "caboose" };
+    internal static readonly IReadOnlyList<string> Armed = new[] { "locomotive", QuadCar, "hopper_loaded", "hopper_loaded", "hopper_empty", "boxcar", "flak_car", "caboose" };
 
     /// <summary>The guns <see cref="Armed"/> carries, one to each gun car.</summary>
     internal static readonly int ArmedGuns = Armed.Count(m => GeneratedModels.RigOf(m) != null);
