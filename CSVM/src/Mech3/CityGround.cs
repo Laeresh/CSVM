@@ -14,7 +14,7 @@ namespace CSVM.Mech3;
 /// A chapter folder's <c>ground_layout.json</c> names each paint's street bands, its variant cells and the
 /// building sets standing on it. A polygon takes the floor of its paint and set (<see cref="Resolve"/>). The world
 /// shader keeps the paint, authored levels and all, inside the street bands and draws a floor variant per cell of world
-/// XZ elsewhere. Ground laid in another frame and a combination with no floor image keep the paint. Module entry:
+/// XZ elsewhere. Ground laid off the repeat's axis-aligned frames and a combination with no floor image keep the paint. Module entry:
 /// docs/architecture/Mech3.md.
 /// </summary>
 public sealed class CityGround
@@ -22,7 +22,7 @@ public sealed class CityGround
     /// <summary>The global the floor shader reads: 1 while <see cref="CityModels.On"/>, else 0.</summary>
     public const string OnParam = "csky_city_ground";
 
-    /// <summary>The variant pick of a world point, <c>w</c> its XZ over 256, under the cell uniforms. <see cref="Pick"/>
+    /// <summary>The variant pick of a world point, <c>w</c> its XZ over the repeat, under the cell uniforms. <see cref="Pick"/>
     /// is its CPU twin. The <c>city-buildings</c> suite runs this text on the GPU against it.</summary>
     internal const string PickCode = """
         uint csky_city_floor_hash(uint x) {
@@ -62,8 +62,11 @@ public sealed class CityGround
     // level of about 20, so the dark paint and its black roofs never show through.
     internal const float LightKneeLo = 48f / 255f, LightKneeHi = 96f / 255f;
 
-    // How far, in UV, a corner may sit off the U+X V+Z frame of one 256 m repeat with whole UVs on whole tiles.
+    // How far, in UV, a corner may sit off the U+X V+Z frame of one repeat with whole UVs on whole tiles.
     internal const float FrameSlack = 0.01f;
+
+    // Twice the XZ area, in square metres, under which a triangle is a strip's seam and has no frame.
+    internal const float ZeroAreaM2 = 1e-3f;
 
     // Coplanar layers lie within this of each other (VegetationGround's rule).
     internal const float CoplanarM = 0.5f;
@@ -76,6 +79,9 @@ public sealed class CityGround
         uniform vec4 city_floor_street1 = vec4(0.0, 0.0, 0.0, -1.0);
         uniform vec4 city_floor_cell = vec4(0.0);
         uniform vec2 city_floor_origin = vec2(0.0);
+        uniform float city_floor_tile = 256.0;
+        uniform float city_floor_lamps = 1.0;
+        uniform float city_floor_streets = 0.0;
         varying vec3 v_city_floor_pos;
 
         {{PickCode}}
@@ -84,7 +90,7 @@ public sealed class CityGround
         // Then the uv just inside that kerb straight across from uv, where the paint's verge colour is read.
         vec4 csky_city_floor_kerb(vec4 s, vec2 uv) {
             float c = dot(s.xy, uv) - s.z;
-            float metres = 256.0 / max(length(s.xy), 1e-6);
+            float metres = city_floor_tile / max(length(s.xy), 1e-6);
             float f = fract(c + 0.5) - 0.5;
             float d = (abs(f) - s.w) * metres;
             float target = sign(f) * max(s.w - {{F(KerbSampleInsetM)}} / metres, 0.0);
@@ -95,31 +101,32 @@ public sealed class CityGround
 
     /// <summary>The fragment lines after <c>base_col</c>, the paint. UV2 holds the combination's first layer and its
     /// count, 0 to keep the paint, negative to read the floor at world XZ (turned, <see cref="Resolve"/>). The street band
-    /// stays the paint exactly. Past the kerb the verge colour fades to the floor over <see cref="KerbBlendM"/>. A lamp
-    /// pool stays where it outshines the floor.
+    /// stays the paint, unless the floor paints its streets (<see cref="PaintsStreets"/>), and so does a transparent floor
+    /// texel. Past the kerb the verge colour fades to the floor over <see cref="KerbBlendM"/>. A lamp pool stays where it
+    /// outshines the floor, on a floor whose index keeps them (<see cref="LampPools"/>).
     /// ⚠ Keep every sample outside a branch: the kerb reads screen derivatives.</summary>
     internal static readonly string FragmentLines = $$"""
-            uint city_floor_pick = csky_city_floor_pick(v_city_floor_pos.xz / 256.0);
+            uint city_floor_pick = csky_city_floor_pick(v_city_floor_pos.xz / city_floor_tile);
             float city_floor_count = abs(UV2.y);
             float city_floor_layer = UV2.x + float(city_floor_pick % uint(max(city_floor_count, 1.0) + 0.5));
-            vec2 city_floor_uv = UV2.y < 0.0 ? v_city_floor_pos.xz / 256.0 : UV;
+            vec2 city_floor_uv = UV2.y < 0.0 ? v_city_floor_pos.xz / city_floor_tile : UV;
             vec4 city_floor_col = texture(city_floor_tex, vec3(city_floor_uv, city_floor_layer), csky_mip_bias);
             vec4 city_kerb0 = csky_city_floor_kerb(city_floor_street0, UV);
             vec4 city_kerb1 = csky_city_floor_kerb(city_floor_street1, UV);
             vec4 city_kerb = city_kerb0.x < city_kerb1.x ? city_kerb0 : city_kerb1;
             vec2 city_along = (city_kerb0.x < city_kerb1.x ? city_floor_street0.yx : city_floor_street1.yx) * vec2(-1.0, 1.0);
-            city_along *= {{F(VergeSpanM / 256f)}} / max(length(city_along), 1e-6);
+            city_along *= {{F(VergeSpanM)}} / city_floor_tile / max(length(city_along), 1e-6);
             vec4 city_verge = min(csky_sample_albedo(albedo_tex, city_kerb.zw),
                 min(csky_sample_albedo(albedo_tex, city_kerb.zw - city_along), csky_sample_albedo(albedo_tex, city_kerb.zw + city_along)));
-            vec4 city_floored = mix(city_verge, city_floor_col, smoothstep(0.0, max({{F(KerbBlendM)}}, city_kerb.y), city_kerb.x));
+            vec4 city_floored = mix(city_verge, city_floor_col, max(smoothstep(0.0, max({{F(KerbBlendM)}}, city_kerb.y), city_kerb.x), city_floor_streets));
             float city_light = smoothstep({{F(Linear(LightKneeLo))}}, {{F(Linear(LightKneeHi))}}, dot(base_col.rgb, vec3(0.2126, 0.7152, 0.0722)))
-                * (1.0 - smoothstep({{F(LightReachM - LightFadeM)}}, {{F(LightReachM)}}, city_kerb.x));
+                * (1.0 - smoothstep({{F(LightReachM - LightFadeM)}}, {{F(LightReachM)}}, city_kerb.x)) * city_floor_lamps;
             city_floored = mix(city_floored, max(city_floored, base_col), city_light);
-            base_col = mix(base_col, city_floored, float(city_kerb.x > 0.0) * step(0.5, csky_city_ground) * step(0.5, city_floor_count));
+            base_col.rgb = mix(base_col.rgb, city_floored.rgb, max(float(city_kerb.x > 0.0), city_floor_streets) * step(0.5, csky_city_ground) * step(0.5, city_floor_count) * city_floor_col.a);
         """;
 
-    // The eight axis-aligned frames of one 256 m repeat, U+X V+Z first: uv = (dot(U, xz), dot(V, xz)) / 256 + whole.
-    private static readonly (Vector2 U, Vector2 V)[] Frames =
+    // The eight axis-aligned frames of one repeat, U+X V+Z first: uv = (dot(U, xz), dot(V, xz)) / repeat + whole.
+    internal static readonly (Vector2 U, Vector2 V)[] Frames =
     {
         (new(1f, 0f), new(0f, 1f)), (new(0f, 1f), new(-1f, 0f)), (new(-1f, 0f), new(0f, -1f)), (new(0f, -1f), new(1f, 0f)),
         (new(1f, 0f), new(0f, -1f)), (new(-1f, 0f), new(0f, 1f)), (new(0f, 1f), new(1f, 0f)), (new(0f, -1f), new(-1f, 0f)),
@@ -129,15 +136,19 @@ public sealed class CityGround
     private readonly Dictionary<(GameZNode, GameZPolygon), Vector2> _uv2;
     private readonly Dictionary<(GameZNode, GameZPolygon), (string Paint, string? Set)> _sets;
     private readonly Dictionary<GameZNode, int> _keys;
+    private readonly Dictionary<(GameZNode, GameZPolygon), int> _framed;
 
     private CityGround(Dictionary<string, Floor> floors, Dictionary<(GameZNode, GameZPolygon), Vector2> uv2,
-        Dictionary<(GameZNode, GameZPolygon), (string Paint, string? Set)> sets, Dictionary<GameZNode, int> keys, List<string> missing)
+        Dictionary<(GameZNode, GameZPolygon), (string Paint, string? Set)> sets, Dictionary<GameZNode, int> keys,
+        Dictionary<(GameZNode, GameZPolygon), int> framed, List<string> missing, float tileM)
     {
         _floors = floors;
         _uv2 = uv2;
         _sets = sets;
         _keys = keys;
+        _framed = framed;
         Missing = missing;
+        TileM = tileM;
     }
 
     /// <summary>Gets or sets the folder the floor images are read from instead of <c>&lt;chapter folder&gt;/ground</c>
@@ -149,6 +160,9 @@ public sealed class CityGround
 
     /// <summary>The combinations, <c>paint-set</c>, that keep the paint for want of a floor image.</summary>
     public IReadOnlyList<string> Missing { get; }
+
+    /// <summary>The metres of one repeat of the layout's paints, <c>conventions.tile_m</c>.</summary>
+    public float TileM { get; }
 
     /// <summary>How many polygons draw a floor.</summary>
     public int Floored => _uv2.Values.Count(v => v.Y != 0f);
@@ -175,7 +189,9 @@ public sealed class CityGround
         var clock = Stopwatch.StartNew();
         var layout = Layout.Parse(FileAccess.GetFileAsString(layoutPath));
         string dir = Folder is { Length: > 0 } f ? Rooted(f) : $"{folder}/ground";
-        var index = FileAccess.FileExists($"{dir}/index.json") ? Files(FileAccess.GetFileAsString($"{dir}/index.json")) : new();
+        string indexJson = FileAccess.FileExists($"{dir}/index.json") ? FileAccess.GetFileAsString($"{dir}/index.json") : "{\"combinations\": {}}";
+        var index = Files(indexJson);
+        bool lamps = LampPools(indexJson), streets = PaintsStreets(indexJson);
         var floors = new Dictionary<string, Floor>(StringComparer.OrdinalIgnoreCase);
         var missing = new List<string>();
         int variants = 0;
@@ -220,7 +236,7 @@ public sealed class CityGround
                 continue;
             }
             variants += images.Count;
-            floors[paint] = new Floor(array, spec, sets, paths);
+            floors[paint] = new Floor(array, spec, sets, paths, lamps, streets);
         }
         if (floors.Count == 0)
         {
@@ -235,10 +251,10 @@ public sealed class CityGround
                 ? census.Turned.Contains(at) ? new Vector2(layers.X, -layers.Y) : layers : Vector2.Zero;
         }
         var keys = Keys(gamez, uv2);
-        var ground = new CityGround(floors, uv2, resolved, keys, missing);
+        var ground = new CityGround(floors, uv2, resolved, keys, census.Framed, missing, layout.TileM);
         Follow();
         Log.Info("world",
-            $"city ground: {variants} floor variant(s) for {string.Join(", ", floors.Keys)} from {dir}; placed polygons floored={ground.Floored} turned={census.Turned.Count} other_frame={census.OtherFrame} two_frames={census.TwoFrames} hand_built={census.HandBuilt.Count} kept={resolved.Count - ground.Floored - census.OtherFrame - census.TwoFrames - census.HandBuilt.Count}; placements built apart={keys.Values.Count(k => k > 1)}; paint kept for {(missing.Count == 0 ? "none" : string.Join(", ", missing))}; {clock.Elapsed.TotalMilliseconds:0} ms");
+            $"city ground: {variants} floor variant(s) for {string.Join(", ", floors.Keys)} from {dir}; placed polygons floored={ground.Floored} turned={census.Turned.Count} framed={census.Framed.Count} other_frame={census.OtherFrame} two_frames={census.TwoFrames} hand_built={census.HandBuilt.Count} kept={resolved.Count - ground.Floored - census.OtherFrame - census.TwoFrames - census.HandBuilt.Count}; placements built apart={keys.Values.Count(k => k > 1)}; paint kept for {(missing.Count == 0 ? "none" : string.Join(", ", missing))}; {clock.Elapsed.TotalMilliseconds:0} ms");
         return ground;
     }
 
@@ -269,13 +285,17 @@ public sealed class CityGround
         mat.SetShaderParameter("city_floor_cell", new Vector4(cells[0].Axis.X, cells[0].Axis.Y,
             cells.Count > 1 ? cells[1].Axis.X : 0f, cells.Count > 1 ? cells[1].Axis.Y : 0f));
         mat.SetShaderParameter("city_floor_origin", new Vector2(cells[0].Origin, cells.Count > 1 ? cells[1].Origin : 0f));
+        mat.SetShaderParameter("city_floor_tile", floor.Spec.TileM);
+        mat.SetShaderParameter("city_floor_lamps", floor.Lamps ? 1f : 0f);
+        mat.SetShaderParameter("city_floor_streets", floor.Streets ? 1f : 0f);
     }
 
     /// <summary>Each placement of a polygon of a paint in <paramref name="layout"/> reached from <paramref name="worldName"/>,
     /// with the set standing on it. A clear one stands its own, a flagged one the clear layer beneath that takes stamps,
     /// else <c>none</c>. The set is null off the frame <see cref="InFrame"/> tests, or where one node reached twice
     /// disagrees, and on a hand-built tile over a stamping layer. A flagged polygon on a street cross may lie turned,
-    /// the cross turned into itself and its set in the world's frame. Pure, so a hand-built world pins it.</summary>
+    /// the cross turned into itself and its set in the world's frame. A clear polygon in another of <see cref="Frames"/>
+    /// stands its own set in its own UV (<see cref="Census.Framed"/>). Pure, so a hand-built world pins it.</summary>
     internal static Dictionary<(GameZNode Node, GameZPolygon Poly), (string Paint, string? Set)> Resolve(GameZ gamez, Layout layout,
         out Census census, string worldName = "world1")
     {
@@ -309,10 +329,13 @@ public sealed class CityGround
             {
                 if (TextureOf(poly) is not { } paint || !layout.Paints.TryGetValue(paint, out var spec))
                     continue;
-                bool square = InFrame(mesh, poly, xf);
+                bool square = InFrame(mesh, poly, xf, 0, spec.TileM);
                 bool turned = !square && poly.NoClutter && spec.Streets.Count == 2
-                    && Enumerable.Range(1, Frames.Length - 1).Any(f => InFrame(mesh, poly, xf, f));
-                string? set = !square && !turned ? null
+                    && Enumerable.Range(1, Frames.Length - 1).Any(f => InFrame(mesh, poly, xf, f, spec.TileM));
+                // A clear polygon in another frame stamps its set in its own UV, so its floor reads that UV too.
+                int framed = square || poly.NoClutter ? 0
+                    : Enumerable.Range(1, Frames.Length - 1).FirstOrDefault(f => InFrame(mesh, poly, xf, f, spec.TileM));
+                string? set = !square && !turned && framed == 0 ? null
                     : !poly.NoClutter ? paint
                     : BaseUnder(Centre(mesh, poly, xf), bases) ?? "none";
                 var at = (node, poly);
@@ -325,7 +348,8 @@ public sealed class CityGround
                 }
                 else if (set == null)
                     counted.OtherFrame++;
-                if (found.TryGetValue(at, out var had) && (had.Set != set || counted.Turned.Contains(at) != turned))
+                if (found.TryGetValue(at, out var had) && (had.Set != set || counted.Turned.Contains(at) != turned
+                    || counted.Framed.GetValueOrDefault(at) != framed))
                 {
                     counted.TwoFrames++;
                     set = null;
@@ -334,6 +358,10 @@ public sealed class CityGround
                     counted.Turned.Add(at);
                 else
                     counted.Turned.Remove(at);
+                if (framed != 0 && set != null)
+                    counted.Framed[at] = framed;
+                else
+                    counted.Framed.Remove(at);
                 found[at] = (paint, set);
             }
         });
@@ -384,10 +412,10 @@ public sealed class CityGround
         return false;
     }
 
-    /// <summary>Whether every corner of <paramref name="poly"/> placed by <paramref name="xf"/> lies on the U+X V+Z frame
-    /// of one 256 m repeat, or the <paramref name="frame"/>-th of <see cref="Frames"/>. Its whole UVs then fall on world
-    /// multiples of 256 m. In U+X V+Z, u = x / 256 + i and v = z / 256 + j.</summary>
-    internal static bool InFrame(GameZMesh mesh, GameZPolygon poly, Transform3D xf, int frame = 0)
+    /// <summary>Whether every triangle of <paramref name="poly"/> placed by <paramref name="xf"/> lies on the U+X V+Z frame
+    /// of one <paramref name="tileM"/> repeat, or the <paramref name="frame"/>-th of <see cref="Frames"/>. A triangle of no
+    /// area is skipped. Each triangle's whole UVs then fall on world multiples of the repeat. In U+X V+Z, u = x / tileM + i and v = z / tileM + j.</summary>
+    internal static bool InFrame(GameZMesh mesh, GameZPolygon poly, Transform3D xf, int frame = 0, float tileM = Layout.DefaultTileM)
     {
         var uvs = poly.UvCoords;
         int n = poly.VertexIndices.Count;
@@ -397,17 +425,28 @@ public sealed class CityGround
         Vector2 Tile(int k)
         {
             var p = xf * mesh.Vertices[poly.VertexIndices[k]];
-            var xz = new Vector2(p.X, p.Z) / 256f;
+            var xz = new Vector2(p.X, p.Z) / tileM;
             return new Vector2(uvs[k].X - fu.Dot(xz), uvs[k].Y - fv.Dot(xz));
         }
-        var whole = Tile(0).Round();
-        for (int k = 0; k < n; k++)
+        // Each triangle takes its own whole UVs, since the floor repeats every whole UV. A strip may seam its UV at a
+        // whole repeat through triangles of no area, which draw nothing.
+        bool any = false;
+        for (int i = 0; i + 2 < n; i++)
         {
-            var off = Tile(k) - whole;
-            if (MathF.Abs(off.X) > FrameSlack || MathF.Abs(off.Y) > FrameSlack)
-                return false;
+            var (a, b, c) = VegetationGround.Positions(poly, i);
+            Vector3 pa = xf * mesh.Vertices[poly.VertexIndices[a]], pb = xf * mesh.Vertices[poly.VertexIndices[b]], pc = xf * mesh.Vertices[poly.VertexIndices[c]];
+            if (MathF.Abs(((pb.X - pa.X) * (pc.Z - pa.Z)) - ((pc.X - pa.X) * (pb.Z - pa.Z))) < ZeroAreaM2)
+                continue;
+            var whole = Tile(a).Round();
+            foreach (int k in new[] { a, b, c })
+            {
+                var off = Tile(k) - whole;
+                if (MathF.Abs(off.X) > FrameSlack || MathF.Abs(off.Y) > FrameSlack)
+                    return false;
+            }
+            any = true;
         }
-        return true;
+        return any;
     }
 
     /// <summary>The file stem a texture name compares by: <c>cblock7.tif</c> is <c>cblock7</c>.</summary>
@@ -429,6 +468,23 @@ public sealed class CityGround
                 files[combination.Name] = named.EnumerateArray().Select(n => n.GetString() ?? "").Where(n => n.Length > 0).ToList();
         }
         return files;
+    }
+
+    /// <summary>Whether the floor folder's <c>index.json</c> keeps the paint's lamp pools over the floor near a kerb:
+    /// its <c>lamp_pools</c>, true where absent. A daylight chapter's index says false, since its whole paint is brighter
+    /// than the knee and would show through the floor along every street.</summary>
+    internal static bool LampPools(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return !doc.RootElement.TryGetProperty("lamp_pools", out var lamps) || lamps.GetBoolean();
+    }
+
+    /// <summary>Whether the floor folder's <c>index.json</c> says its images paint the streets too: its <c>streets</c>,
+    /// false where absent. The floor then draws inside the street bands, and the verge that meets the paint is left out.</summary>
+    internal static bool PaintsStreets(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.TryGetProperty("streets", out var streets) && streets.GetBoolean();
     }
 
     /// <summary>Each placement's floor key: 0 where it floors nothing, else one more than the distinct floors its mesh
@@ -456,10 +512,10 @@ public sealed class CityGround
     }
 
     /// <summary>The variant cell of world point (<paramref name="x"/>, <paramref name="z"/>) on a paint, as
-    /// <see cref="PickCode"/> takes it. Each family gives floor(dot(axis, xz / 256) - origin), a missing one 0.</summary>
+    /// <see cref="PickCode"/> takes it. Each family gives floor(dot(axis, xz / repeat) - origin), a missing one 0.</summary>
     internal static (int I, int J) CellOf(PaintLayout spec, float x, float z)
     {
-        float u = x / 256f, v = z / 256f;
+        float u = x / spec.TileM, v = z / spec.TileM;
         int Index(int k) => k < spec.Cells.Count
             ? (int)MathF.Floor((spec.Cells[k].Axis.X * u) + (spec.Cells[k].Axis.Y * v) - spec.Cells[k].Origin) : 0;
         return (Index(0), Index(1));
@@ -471,11 +527,12 @@ public sealed class CityGround
 
     /// <summary>The floor a polygon draws where <paramref name="node"/> places it, null where it keeps the paint. It names
     /// the paint's layout, the set and the layers' floor files in order; <c>&lt;file&gt;.json</c> beside an image is its
-    /// dressing layout. A turned one reads its floor at world XZ over 256.</summary>
-    internal (PaintLayout Spec, string Set, IReadOnlyList<string> Files, bool Turned)? FloorOf(GameZNode node, GameZPolygon poly) =>
+    /// dressing layout. A turned one reads its floor at world XZ over the repeat. Frame is the index in <see cref="Frames"/>
+    /// its UV lies in, 0 for a turned one.</summary>
+    internal (PaintLayout Spec, string Set, IReadOnlyList<string> Files, bool Turned, int Frame)? FloorOf(GameZNode node, GameZPolygon poly) =>
         _uv2.TryGetValue((node, poly), out var at) && at.Y != 0f && _sets.TryGetValue((node, poly), out var combo) && combo.Set is { } set
             && _floors.TryGetValue(combo.Paint, out var floor) && floor.Files.TryGetValue(set, out var files)
-            ? (floor.Spec, set, files, at.Y < 0f) : null;
+            ? (floor.Spec, set, files, at.Y < 0f, _framed.GetValueOrDefault((node, poly))) : null;
 
     // The centre of the polygon's largest triangle in the world. A paint overlies its base wholly or not at all, so one
     // point inside it answers for the polygon.
@@ -521,13 +578,14 @@ public sealed class CityGround
         return null;
     }
 
-    // One floor file, a PNG, as an sRGB RGB8 image with mipmaps. Null where it does not read.
+    // One floor file, a PNG, as an sRGB image with mipmaps: RGB8, or RGBA8 where it holds a transparent texel, which
+    // keeps the paint. Null where it does not read.
     private static Image? ReadImage(string path)
     {
         var image = new Image();
         if (!FileAccess.FileExists(path) || image.LoadPngFromBuffer(FileAccess.GetFileAsBytes(path)) != Error.Ok)
             return null;
-        image.Convert(Image.Format.Rgb8);
+        image.Convert(image.DetectAlpha() == Image.AlphaMode.None ? Image.Format.Rgb8 : Image.Format.Rgba8);
         image.GenerateMipmaps();
         return image;
     }
@@ -562,24 +620,36 @@ public sealed class CityGround
     internal sealed class Census
     {
         public readonly HashSet<(GameZNode, GameZPolygon)> Turned = new();
+
+        /// <summary>The clear polygons floored in another of <see cref="Frames"/>, by its index, which read their own UV.</summary>
+        public readonly Dictionary<(GameZNode, GameZPolygon), int> Framed = new();
         public readonly HashSet<(GameZNode, GameZPolygon)> HandBuilt = new();
         public int OtherFrame;
         public int TwoFrames;
     }
 
     /// <summary>One paint of the layout: its streets, its cell families and the sets standing on it. Each set carries
-    /// the share of its footprint inside the streets.</summary>
-    internal sealed record PaintLayout(List<Family> Streets, List<Family> Cells, List<(string Set, float OnStreet)> Sets);
+    /// the share of its footprint inside the streets. TileM is the metres of one UV unit, the layout's repeat.</summary>
+    internal sealed record PaintLayout(List<Family> Streets, List<Family> Cells, List<(string Set, float OnStreet)> Sets,
+        float TileM = Layout.DefaultTileM);
 
     /// <summary><c>ground_layout.json</c>'s paints that carry sets; a base paint with none takes no floor.</summary>
     internal sealed class Layout
     {
+        /// <summary>The repeat of a layout that names none, C5's.</summary>
+        public const float DefaultTileM = 256f;
+
         public Dictionary<string, PaintLayout> Paints { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Gets the metres of one repeat, <c>conventions.tile_m</c>.</summary>
+        public float TileM { get; private set; } = DefaultTileM;
 
         public static Layout Parse(string json)
         {
             var layout = new Layout();
             using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("conventions", out var conventions) && conventions.TryGetProperty("tile_m", out var tile))
+                layout.TileM = tile.GetSingle();
             foreach (var paint in doc.RootElement.GetProperty("paints").EnumerateObject())
             {
                 if (!paint.Value.TryGetProperty("sets", out var sets))
@@ -591,7 +661,7 @@ public sealed class CityGround
                 var origins = cell.GetProperty("origin").EnumerateArray().Select(o => o.GetSingle()).ToList();
                 var cells = cell.GetProperty("family").EnumerateArray().Select((f, i) => new Family(Axis(f.GetString()), 0f, 0f, origins[i])).ToList();
                 var standing = sets.EnumerateArray().Select(s => (s.GetProperty("set").GetString() ?? "", s.GetProperty("on_street").GetSingle())).ToList();
-                layout.Paints[paint.Name] = new PaintLayout(streets, cells, standing);
+                layout.Paints[paint.Name] = new PaintLayout(streets, cells, standing, layout.TileM);
             }
             return layout;
         }
@@ -606,5 +676,6 @@ public sealed class CityGround
         };
     }
 
-    private sealed record Floor(Texture2DArray Array, PaintLayout Spec, Dictionary<string, Vector2> Sets, Dictionary<string, List<string>> Files);
+    private sealed record Floor(Texture2DArray Array, PaintLayout Spec, Dictionary<string, Vector2> Sets, Dictionary<string, List<string>> Files,
+        bool Lamps, bool Streets);
 }

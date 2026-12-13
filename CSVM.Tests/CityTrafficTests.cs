@@ -100,6 +100,19 @@ public sealed class CityTrafficTests
         }
     }
 
+    /// <summary>Cars drive over a ground that repeats every <see cref="CityTraffic.PieceM"/> alone: C5's shipped layout
+    /// takes traffic, and C2's, whose residential paints repeat every 128 m, takes none.</summary>
+    [Fact]
+    public void OnlyAGroundAtTheLanesRepeatDrives()
+    {
+        Assert.True(CityTraffic.Drives(256f));
+        Assert.False(CityTraffic.Drives(128f));
+        string Layout(string chapter) =>
+            System.IO.File.ReadAllText(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "city_models", chapter, "ground_layout.json"));
+        Assert.True(CityTraffic.Drives(CityGround.Layout.Parse(Layout("C5")).TileM));
+        Assert.False(CityTraffic.Drives(CityGround.Layout.Parse(Layout("C2")).TileM));
+    }
+
     // Each piece starts where the one before it ended, the last piece ending at the first's start and heading.
     internal static void AssertClosed(CityTraffic.Path path)
     {

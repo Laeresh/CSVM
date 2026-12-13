@@ -23,10 +23,15 @@ extracted/ is git-ignored, so a worktree has none: CSVM_DATA_ROOT names the chec
 defaulting to this one. Embeds no game data and writes nothing by default. --overlays writes a
 street plot per paint, which holds original pixels, so it refuses a directory inside the repo.
 
+--chapter C2 reads C2's residential `resblock` templates instead (PLAN-c2-suburbs B11, see
+FINDINGS.md's C2 part): `select` rebinds the module's per-chapter names (templates, paints, tile size).
+A C2 paint repeats every 128 m, so its metres per line differ from C5's 256 m.
+
     set CSVM_DATA_ROOT=Z:\\CSVM
-    py -I analysis/c5-ground/survey.py [--overlays <dir outside the repo>]
+    py -I analysis/c5-ground/survey.py [--chapter C5|C2] [--overlays <dir outside the repo>]
 """
 import argparse
+import json
 import math
 import os
 import sys
@@ -63,6 +68,96 @@ STANDING = {"cblock1": ("cblock1", "cblock4"), "cblock2": ("cblock2", "cblock5")
             "cblock3": ("cblock3", "cblock6"), "cblock7": ("cblock7", "cblock4"),
             "cblock4": ("cblock4", "cblock1", "cblock7"), "cblock5": ("cblock5", "cblock2"),
             "cblock6": ("cblock6", "cblock3")}
+CHAPTER = "C5"
+# Metres per texture repeat; the templates whose ground quads are the paints; the prefix of every
+# paint texture; a template's decorations that are not buildings, by the name export_layout lists
+# them under; the paint texture of each template where it is not the template's own name.
+TILE_M = 256
+TEMPLATES = C.TEMPLATES
+PREFIX = "cblock"
+POINTS = {"lightpole.flt": "lamps", "w_lightglow.flt": "glows"}
+TEX = {}
+RESBLOCKS = ["resblock%d" % i for i in range(1, 7)]
+C2_TEX = {"resblock3": "resblock_trans1", "resblock4": "resblock_trans2", "resblock5": "resblock_trans3",
+          "resblock6": "resblock_trans4"}
+
+
+def select(chapter):
+    """Rebinds the per-chapter names for `chapter`. C2 is its six `resblock` templates, each on a paint
+    of its own, every polygon clear: no overlay and no base layer."""
+    global CHAPTER, TILE_M, TEMPLATES, PREFIX, POINTS, TEX, OVERLAY, BASE, COMBOS, STANDING
+    CHAPTER = chapter.upper()
+    if CHAPTER == "C2":
+        TILE_M, TEMPLATES, PREFIX = 128, RESBLOCKS, "resblock"
+        POINTS = {"palmtree1.flt": "palms"}
+        TEX = dict(C2_TEX)
+        OVERLAY, BASE = tuple(TEX.get(t, t) for t in RESBLOCKS), ()
+        COMBOS = [(t, t) for t in RESBLOCKS]
+        STANDING = {t: (t,) for t in RESBLOCKS}
+    elif CHAPTER != "C5":
+        sys.exit("survey.py reads C5 or C2, not %s" % chapter)
+
+
+def paint_tex(t):
+    """The ground texture of template `t`, the name the world census and the runtime key it by."""
+    return TEX.get(t, t)
+
+
+def template_of(tex):
+    return next((t for t, x in TEX.items() if x == tex), tex)
+
+
+class Chapter(C.Chapter):
+    """census.Chapter on CHAPTER: census.py reads C5 only."""
+
+    def __init__(self):
+        if CHAPTER == "C5":
+            C.Chapter.__init__(self)
+            return
+        self.nodes, _, _, _ = E.load_chapter(CHAPTER, C.EX)
+        self.models = _load("models.json")
+        tex = [t.get("name") for t in _load("textures.json")]
+        self.mat_tex = []
+        for m in _load("materials.json"):
+            ti = m.get("Textured", {}).get("texture_index") if "Textured" in m else None
+            self.mat_tex.append(tex[ti] if ti is not None else None)
+        self.by_name = defaultdict(list)
+        for i, n in enumerate(self.nodes):
+            self.by_name[n.name.lower()].append(i)
+
+
+def _load(name):
+    with open(os.path.join(C.EX, CHAPTER, "gamez", name), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def tex_png(name):
+    """census.tex_png on CHAPTER."""
+    if CHAPTER == "C5":
+        return C.tex_png(name)
+    d = os.path.join(C.EX, CHAPTER, "texture")
+    low = {f.lower(): f for f in os.listdir(d)}
+    f = low.get(os.path.splitext(name)[0].lower() + ".png")
+    return os.path.join(d, f) if f else None
+
+
+def zrd_blocks():
+    """census.zrd_blocks on CHAPTER."""
+    if CHAPTER == "C5":
+        return C.zrd_blocks()
+    with open(os.path.join(C.EX, CHAPTER, "zrdr", "templates.zrd.json"), encoding="utf-8") as f:
+        raw = json.load(f)
+    blocks = {}
+    for b in raw:
+        kv = dict(zip(b[0::2], b[1::2]))
+        name = kv["node"][0].lower()
+        if name in blocks:
+            continue
+        sub = kv.get("substitute") or []
+        tot = sum(w for w, _ in sub)
+        blocks[name] = {"substitute": [(w / tot, m.lower()) for w, m in sub] if tot else [],
+                        "fade": kv.get("far_fade_range"), "scale": kv.get("scale_range")}
+    return blocks, len(raw)
 
 
 def luma(a):
@@ -70,7 +165,7 @@ def luma(a):
 
 
 def tex_luma(name):
-    return luma(np.asarray(Image.open(C.tex_png(name)).convert("RGB"), dtype=float))
+    return luma(np.asarray(Image.open(tex_png(name)).convert("RGB"), dtype=float))
 
 
 # ------------------------------------------------------------------------------- templates
@@ -94,7 +189,7 @@ def template(ch, t):
     for c in g.children:
         n = ch.nodes[c]
         name = n.name.lower()
-        if name in C.NOT_BUILDINGS:
+        if name in POINTS:
             continue
         loc = n.local or E.IDENTITY
         to_uv = lambda p: tuple(np.array([p[0], p[2], 1.0]) @ aff)
@@ -160,7 +255,7 @@ def find_streets(lum, built):
             while k < GRID and free[(start + k) % GRID]:
                 run.append((start + k) % GRID)
                 k += 1
-            if len(run) * step * 256.0 / GRID < STREET_MIN_M:
+            if len(run) * step * TILE_M / GRID < STREET_MIN_M:
                 continue
             j = int(np.argmax(mean[run]))
             lo = hi = j
@@ -174,10 +269,76 @@ def find_streets(lum, built):
             centre = ((run[lo] + (hi - lo) / 2.0 + off) / GRID) % 1.0
             out.append({"fam": fam, "kerb": (run[lo], run[hi]), "corridor": (run[0], run[-1]),
                         "centre": centre, "half": (hi - lo + 1) / 2.0 / GRID,
-                        "width_m": (hi - lo + 1) * step * 256.0 / GRID,
-                        "corridor_m": len(run) * step * 256.0 / GRID,
+                        "width_m": (hi - lo + 1) * step * TILE_M / GRID,
+                        "corridor_m": len(run) * step * TILE_M / GRID,
                         "luma": float(mean[run[lo:hi + 1]].mean())})
     return out
+
+
+# C2's paint is daylit, so its streets are no lit band: they are runs of whole lines painted grey
+# (asphalt and pavement, RGB spread under 18 and luma over 95), and its sparse houses leave many
+# building-free lines that are lawn. A line at least PAVED_FULL grey is street; a run of lines at least
+# PAVED_PART grey but under PAVED_FULL is a street that ends inside the tile (a T or a court).
+PAVED_SPREAD, PAVED_LUMA, PAVED_FULL, PAVED_PART, PAVED_MIN_M = 18, 95, 0.8, 0.45, 5
+
+
+def find_paved(name, built):
+    """The streets of paint `name` as find_streets returns them, from its grey lines (C2). A run of
+    partial lines comes back with "partial": True and is no band: it does not cross the tile."""
+    a = np.asarray(Image.open(tex_png(name)).convert("RGB"), dtype=float)
+    grey = ((a.max(-1) - a.min(-1)) < PAVED_SPREAD) & (luma(a) > PAVED_LUMA)
+    big = np.kron(grey, np.ones((GRID // grey.shape[0], GRID // grey.shape[1])))
+    lum = np.kron(luma(a), np.ones((GRID // a.shape[0], GRID // a.shape[1])))
+    out = []
+    for fam in ("u", "v"):
+        idx = line_index(fam, GRID, GRID)
+        cnt = np.bincount(idx.ravel(), None, GRID)
+        share = np.bincount(idx.ravel(), big.ravel(), GRID) / cnt
+        mean = np.bincount(idx.ravel(), lum.ravel(), GRID) / cnt
+        cov = np.bincount(idx.ravel(), built.ravel(), GRID) / cnt
+        for partial, cls in ((False, share >= PAVED_FULL), (True, (share >= PAVED_PART) & (share < PAVED_FULL))):
+            if cls.all() or not cls.any():
+                continue
+            start = int(np.argmin(cls))
+            k = 0
+            while k < GRID:
+                if not cls[(start + k) % GRID]:
+                    k += 1
+                    continue
+                run = []
+                while k < GRID and cls[(start + k) % GRID]:
+                    run.append((start + k) % GRID)
+                    k += 1
+                if len(run) * TILE_M / GRID < PAVED_MIN_M:
+                    continue
+                out.append({"fam": fam, "kerb": (run[0], run[-1]), "corridor": (run[0], run[-1]),
+                            "centre": ((run[0] + (len(run) - 1) / 2.0 + 0.5) / GRID) % 1.0,
+                            "half": len(run) / 2.0 / GRID, "width_m": len(run) * TILE_M / GRID,
+                            "corridor_m": len(run) * TILE_M / GRID, "luma": float(mean[run].mean()),
+                            "share": float(share[run].mean()), "built": float(cov[run].max()),
+                            "partial": partial})
+    return out
+
+
+def cover(name):
+    """Share of a daylit paint's texels by class: grey (paved, as find_paved), sand (warm, red over
+    green over blue, spread 25 or more, luma over 110) and green (green over red and blue); the rest
+    is shade, roofs and anything else."""
+    a = np.asarray(Image.open(tex_png(name)).convert("RGB"), dtype=float)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    spread, y = a.max(-1) - a.min(-1), luma(a)
+    grey = (spread < PAVED_SPREAD) & (y > PAVED_LUMA)
+    sand = ~grey & (r >= g) & (g > b) & (spread >= 25) & (y > 110)
+    green = ~grey & ~sand & (g > r) & (g > b)
+    return {"grey": float(grey.mean()), "sand": float(sand.mean()), "green": float(green.mean()),
+            "other": float((~grey & ~sand & ~green).mean())}
+
+
+def streets_of(tex, lum, built):
+    """The banded streets of a paint: C5's lit bands, C2's grey lines crossing the whole tile."""
+    if CHAPTER == "C2":
+        return [s for s in find_paved(tex, built) if not s["partial"]]
+    return find_streets(lum, built)
 
 
 def street_mask(streets, w, h):
@@ -193,7 +354,7 @@ def street_mask(streets, w, h):
 def floor_stats(lum, built, street):
     """Per-tile numbers of one paint under one building mask (None for no buildings)."""
     h, w = lum.shape
-    mpt = 256.0 / w
+    mpt = TILE_M / w
     blk = ~street
     m = built if built is not None else np.zeros_like(blk)
     free = blk & ~m
@@ -246,7 +407,7 @@ def world_polys(ch):
     wi = next(i for i, n in enumerate(ch.nodes) if n.kind == "World" and n.name.lower() == "world1")
     xf = E.build_transform_cache(ch.nodes, wi)
     skip = set()
-    for t in OVERLAY + BASE:
+    for t in TEMPLATES:
         stack = [E.find_template_root(ch.nodes, t)]
         while stack:
             k = stack.pop()
@@ -262,7 +423,7 @@ def world_polys(ch):
         for pi, p in enumerate(m["polygons"]):
             ms = p.get("materials") or []
             tex = ch.mat_tex[ms[0]["material_index"]] if ms else None
-            if not tex or not tex.lower().startswith("cblock") or len(p["vertex_indices"]) < 3:
+            if not tex or not tex.lower().startswith(PREFIX) or len(p["vertex_indices"]) < 3:
                 continue
             vi, uv = p["vertex_indices"], ms[0]["uv_coords"]
             tris, fr = [], None
@@ -287,6 +448,42 @@ def world_polys(ch):
                         "flag": bool((p.get("flags") or {}).get("unk3")), "tris": tris,
                         "area": sum(abs(_cross(t[0])) for t in tris) / 2, "frame": fr,
                         "y": round(sum(t[2][0] for t in tris) / len(tris), 2)})
+    return out
+
+
+def carries_mesh(ch, idx):
+    """Whether a node or one below it draws a mesh, the nearest LOD only (CityGround.CarriesMesh)."""
+    n = ch.nodes[idx]
+    if n.kind in ("Lod", "LoD") and n.lod_range_min != 0.0:
+        return False
+    return bool(ch.has_mesh(idx)) or any(carries_mesh(ch, c) for c in n.children if 0 <= c < len(ch.nodes))
+
+
+def stamps(ch, polys, T):
+    """Per texture: polygons, area, the building lots stamped on its clear triangles and the polygons
+    whose node carries modelled children. A lot stamps where a triangle's UV holds its origin plus a
+    whole repeat (Clutter.PlaceOnTriangle)."""
+    origins = {paint_tex(t): [b["uv"] for b in T[t]["blds"] if not b["det"]] for t in T}
+    out = defaultdict(lambda: {"polys": 0, "area": 0.0, "stamped": 0, "built": 0})
+    for p in polys:
+        row = out[p["tex"]]
+        row["polys"] += 1
+        row["area"] += p["area"]
+        row["built"] += any(carries_mesh(ch, c) for c in ch.nodes[p["node"]].children if 0 <= c < len(ch.nodes))
+        if p["flag"]:
+            continue
+        for _, uvs, _ in p["tris"]:
+            t = _ccw(uvs)
+            if abs(_cross(t)) < 1e-12:
+                continue
+            us, vs = [q[0] for q in t], [q[1] for q in t]
+            for ou, ov in origins.get(p["tex"], []):
+                fu, fv = ou % 1.0, ov % 1.0
+                for i in range(math.floor(min(us) - fu), math.ceil(max(us) - fu) + 1):
+                    for j in range(math.floor(min(vs) - fv), math.ceil(max(vs) - fv) + 1):
+                        q = (fu + i, fv + j)
+                        if all(_cross([t[k], t[(k + 1) % 3], q]) >= 0 for k in range(3)):
+                            row["stamped"] += 1
     return out
 
 
@@ -440,12 +637,14 @@ def weighted_floor(lum, street, wgt):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--overlays", help="write footprint overlays (original pixels) to this directory")
+    ap.add_argument("--chapter", default="C5", help="C5 (default) or C2")
     args = ap.parse_args()
+    select(args.chapter)
     if args.overlays and os.path.abspath(args.overlays).lower().startswith(REPO.lower()):
         sys.exit("--overlays must name a directory outside the repo: overlays hold original pixels")
 
-    ch = C.Chapter()
-    T = {t: template(ch, t) for t in C.TEMPLATES}
+    ch = Chapter()
+    T = {t: template(ch, t) for t in TEMPLATES}
     L = {t: tex_luma(T[t]["tex"]) for t in T}
 
     print("== streets per paint (UV; a family's coordinate is u, v, u + v or u - v; lines on a %d-line "
@@ -455,8 +654,16 @@ def main():
         built = np.zeros((GRID, GRID), bool)
         for s in sets:
             built |= footprint(T[s]["blds"], GRID, GRID)
-        ST[paint] = find_streets(L[paint], built)
+        ST[paint] = streets_of(T[paint]["tex"], L[paint], built)
+        for s in find_paved(T[paint]["tex"], built) if CHAPTER == "C2" else []:
+            if s["partial"]:
+                print("  %-8s %s = %.4f +- %.4f: a street ending inside the tile, %.1f m wide, %.2f of its "
+                      "length grey, luma %.0f, buildings on %.2f of its most covered line" % (
+                          paint, s["fam"], s["centre"], s["half"], s["width_m"], s["share"], s["luma"], s["built"]))
         SM[paint] = street_mask(ST[paint], *L[paint].shape[::-1])
+        if CHAPTER == "C2":
+            print("  %-8s cover of the tile: %s" % (paint, ", ".join(
+                "%s %.2f" % kv for kv in cover(T[paint]["tex"]).items())))
         for s in ST[paint]:
             print("  %-8s %s = %.4f +- %.4f (+ k): kerb to kerb %.1f m, mean luma %.0f; building-free corridor "
                   "%.1f m (lines %d..%d, kerbs on %d..%d)" % (
@@ -466,8 +673,8 @@ def main():
         print("  %-8s street share of the tile %.3f, from sets %s" % (paint, SM[paint].mean(), "+".join(sets)))
 
     print()
-    print("== combinations, per 256 m tile (street: the kerb-to-kerb bands above; structure: luma >= %d)"
-          % STRUCTURE_LUMA)
+    print("== combinations, per %d m tile (street: the kerb-to-kerb bands above; structure: luma >= %d)"
+          % (TILE_M, STRUCTURE_LUMA))
     print("paint    set      street(L)    built uncovered free mean/median dark<=5 widest")
     for paint, bset in COMBOS:
         lum = L[paint]
@@ -476,7 +683,7 @@ def main():
         print("%-8s %-8s %.2f (L%3.0f)  %.2f  %.2f      %4.1f, %3.0f     %.2f   %3.0f m"
               % (paint, bset, s["street_share"], s["street_luma"], s["built"], s["uncovered"],
                  s["free_mean"], s["free_median"], s["free_dark"], s["widest_m"]))
-    for paint in OVERLAY:
+    for paint in map(template_of, OVERLAY):
         s = floor_stats(L[paint], None, SM[paint])
         print("%-8s none     %.2f (L%3.0f)  0.00  1.00      %4.1f, %3.0f     %.2f   %3.0f m"
               % (paint, s["street_share"], s["street_luma"], s["free_mean"], s["free_median"],
@@ -485,7 +692,7 @@ def main():
     print()
     print("== eight-frame test: mean luma inside a template's own footprints, per frame "
           "(identity first), and the share of its painted structure outside them")
-    for t in C.TEMPLATES:
+    for t in TEMPLATES:
         lum = L[t]
         m = footprint(T[t]["blds"], *lum.shape[::-1])
         fr = eight_frames(lum, m)
@@ -509,13 +716,13 @@ def main():
             "%s %.1f%%" % (f, 100 * a / tot) for f, a in sorted(by[k].items(), key=lambda x: -x[1]))))
     phase, origin = defaultdict(float), defaultdict(float)
     for p in polys:
-        if p["frame"] and p["frame"][0] == "U+X V+Z" and p["frame"][1] == 256:
-            phase[round(p["frame"][2]) % 256, round(p["frame"][3]) % 256] += p["area"]
-            origin[round(p["frame"][2] / 256), round(p["frame"][3] / 256)] += p["area"]
+        if p["frame"] and p["frame"][0] == "U+X V+Z" and p["frame"][1] == TILE_M:
+            phase[round(p["frame"][2]) % TILE_M, round(p["frame"][3]) % TILE_M] += p["area"]
+            origin[round(p["frame"][2] / TILE_M), round(p["frame"][3] / TILE_M)] += p["area"]
     tot = sum(phase.values())
-    print("UV phase of the U+X V+Z 256 m polygons (world X, Z of a whole UV, mod 256): %s"
-          % ", ".join("(%d, %d) %.2f%%" % (k[0], k[1], 100 * a / tot)
-                      for k, a in sorted(phase.items(), key=lambda x: -x[1])[:6]))
+    print("UV phase of the U+X V+Z %d m polygons (world X, Z of a whole UV, mod %d): %s"
+          % (TILE_M, TILE_M, ", ".join("(%d, %d) %.2f%%" % (k[0], k[1], 100 * a / tot)
+                                        for k, a in sorted(phase.items(), key=lambda x: -x[1])[:6])))
     # A cell hash on raw UV seams wherever two neighbours put UV (0, 0) at different world tiles.
     print("their UV origin (world tile of UV 0, 0): %d distinct, the largest %s" % (
         len(origin), ", ".join("(%d, %d) %.1f%%" % (k[0], k[1], 100 * a / tot)
@@ -524,6 +731,12 @@ def main():
     for p in polys:
         heights[p["y"]] += p["area"]
     print("heights: %s" % ", ".join("y=%g %.2f km2" % (y, a / 1e6) for y, a in sorted(heights.items())))
+    print()
+    print("== placements per texture: polygons, whole repeats by area, buildings stamped (a lot whose origin a "
+          "clear triangle holds, per whole UV repeat), polygons on a node with modelled children")
+    for tex, row in sorted(stamps(ch, polys, T).items()):
+        print("  %-16s %3d polygons %7.1f repeats  %5d buildings stamped  %d on a node with modelled children"
+              % (tex, row["polys"], row["area"] / TILE_M ** 2, row["stamped"], row["built"]))
 
     regions = arrangement(polys)
     union = sum(regions.values())
@@ -545,7 +758,7 @@ def main():
         rows[vis, sets] += a
         for i in labels:
             p = polys[i]
-            if not p["flag"] and p["frame"] and p["frame"][:2] != ("U+X V+Z", 256):
+            if not p["flag"] and p["frame"] and p["frame"][:2] != ("U+X V+Z", TILE_M):
                 odd[vis, p["tex"], "%s %dm" % p["frame"][:2]] += a
             if not sets:
                 bare_of[i] += a
@@ -553,7 +766,7 @@ def main():
     print("== area per visible paint and standing building set (exact)")
     for (vis, sets), a in sorted(rows.items(), key=lambda x: (x[0][0], -x[1])):
         print("  %-15s sets %-17s %7.3f km2  %5.2f%%" % (vis, "+".join(sets) or "none", a / 1e6, 100 * a / union))
-    print("  decorating polygons laid in another frame than U+X V+Z 256 m:")
+    print("  decorating polygons laid in another frame than U+X V+Z %d m:" % TILE_M)
     for (vis, tex, fr), a in sorted(odd.items(), key=lambda x: -x[1]):
         print("    under visible %-8s a clear %s at %-14s %6.3f km2" % (vis, tex, fr, a / 1e6))
 
@@ -576,9 +789,9 @@ def main():
         weight = {i: a for i, a in bare_of.items()
                   if polys[i]["tex"] == paint and polys[i]["flag"] and a > 0.5 * polys[i]["area"]}
         bare = rows.get((paint, ()), 0.0)
-        s = floor_stats(L[paint], None, SM[paint])
-        lum = L[paint]
-        laid = weighted_floor(lum, SM[paint], uv_cover(polys, weight, *lum.shape[::-1]))
+        s = floor_stats(L[template_of(paint)], None, SM[template_of(paint)])
+        lum = L[template_of(paint)]
+        laid = weighted_floor(lum, SM[template_of(paint)], uv_cover(polys, weight, *lum.shape[::-1]))
         print("  %s: %.3f km2, %d polygons hold %.3f km2 of it; free floor per tile L mean %.1f, median %.0f, "
               "dark %.2f, widest %.0f m; as laid L mean %.1f, median %.0f, dark %.2f" % (
                   paint, bare / 1e6, len(weight), sum(weight.values()) / 1e6, s["free_mean"],
@@ -597,7 +810,7 @@ def write_overlays(T, streets, out, px=512):
     the tile edges red."""
     os.makedirs(out, exist_ok=True)
     for t, sets in STANDING.items():
-        im = Image.open(C.tex_png(T[t]["tex"])).convert("RGB").resize((px, px), Image.NEAREST)
+        im = Image.open(tex_png(T[t]["tex"])).convert("RGB").resize((px, px), Image.NEAREST)
         a = np.clip((np.asarray(im, dtype=float) / 255.0) ** 0.45 * 2.2, 0, 1)
         st = street_mask(streets[t], px, px)
         a[st] = a[st] * 0.5 + np.array([0.5, 0.45, 0.0])

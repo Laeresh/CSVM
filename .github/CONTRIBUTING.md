@@ -61,7 +61,7 @@ the author can run (the in-engine suites and goldens). On a first contribution t
 waits until a maintainer approves the run; that is GitHub's rule for outside pull requests,
 not a verdict on yours.
 
-The same checks run locally with the [.NET 8 SDK](https://dotnet.microsoft.com/download) and
+The same checks run locally with the [.NET 10 SDK](https://dotnet.microsoft.com/download) and
 PowerShell. Windows ships PowerShell 5.1, which works; on macOS and Linux install
 [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell)
 (`brew install powershell` on macOS) and run the scripts with `pwsh`. From the repository

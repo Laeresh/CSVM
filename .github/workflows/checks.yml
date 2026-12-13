@@ -37,7 +37,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       - name: Gate self-tests
         run: |
@@ -94,7 +94,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       # Keyed on the release, so a version bump downloads and verifies afresh. A cached copy was
       # verified against the release's SHA512-SUMS.txt before it was stored.

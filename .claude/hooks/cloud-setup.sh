@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installs what CI's checks need in a Claude Code cloud container, which ships without them:
-# the .NET 8 SDK, PowerShell 7 (the gate scripts), and the Godot build the engine job runs,
+# the .NET 10 SDK, PowerShell 7 (the gate scripts), and the Godot build the engine job runs,
 # with curl and unzip to fetch and unpack them.
 # Local sessions (Windows, or any machine without CLAUDE_CODE_REMOTE=true) skip it.
 [ "$CLAUDE_CODE_REMOTE" = "true" ] || exit 0
@@ -31,7 +31,7 @@ if ! command -v pwsh >/dev/null 2>&1 && [ ! -f /etc/apt/sources.list.d/microsoft
 fi
 want=""
 command -v unzip >/dev/null 2>&1 || want="$want unzip"
-command -v dotnet >/dev/null 2>&1 || want="$want dotnet-sdk-8.0"
+dotnet --list-sdks 2>/dev/null | grep -q '^10\.' || want="$want dotnet-sdk-10.0"
 command -v pwsh >/dev/null 2>&1 || want="$want powershell"
 ldconfig -p | grep -q 'libfontconfig\.so\.1' || want="$want libfontconfig1"
 for package in $want; do

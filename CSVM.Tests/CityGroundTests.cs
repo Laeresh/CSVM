@@ -9,7 +9,7 @@ namespace CSVM.Tests;
 
 /// <summary>
 /// Which floor a painted polygon takes (<see cref="CityGround"/>). A clear one stands its own set, a flagged one the clear
-/// layer beneath, else <c>none</c>. Off the 256 m frame, or where two placements disagree, it keeps the paint.
+/// layer beneath, else <c>none</c>. Off the layout's repeat, or where two placements disagree, it keeps the paint.
 /// </summary>
 [Trait("Tier", "Quick")]
 public sealed class CityGroundTests
@@ -42,12 +42,12 @@ public sealed class CityGroundTests
         Assert.Equal(("cblock1", "cblock2"), found[(ground, polys["over clear cblock2"])]);
         Assert.Equal(("cblock7", (string?)null), found[(ground, polys["45 m"])]);
         Assert.False(found.ContainsKey((ground, polys["base"])));
-        Assert.Equal(3, census.OtherFrame);
+        Assert.Equal(2, census.OtherFrame);
         Assert.Equal(0, census.TwoFrames);
     }
 
     /// <summary>A flagged polygon turned a quarter on a street cross takes the set beneath, or none over bare ground. It
-    /// reads its floor at world XZ. Turned clear ground, or a turned diagonal paint, keeps the paint.</summary>
+    /// reads its floor at world XZ. A turned flagged diagonal paint keeps the paint.</summary>
     [Fact]
     public void ATurnedOverlayOnACrossTakesTheSetBeneath()
     {
@@ -57,8 +57,43 @@ public sealed class CityGroundTests
         Assert.Equal(("cblock1", "none"), found[(ground, polys["turned bare"])]);
         Assert.Equal(("cblock1", "cblock2"), found[(ground, polys["turned over clear cblock2"])]);
         Assert.Equal(new[] { (ground, polys["turned over clear cblock2"]), (ground, polys["turned bare"]) }.ToHashSet(), census.Turned);
-        Assert.Null(found[(ground, polys["turned clear"])].Set);
         Assert.Null(found[(ground, polys["turned diagonal"])].Set);
+    }
+
+    /// <summary>A clear polygon laid mirrored, or turned a quarter or a half, stands its own set and is framed, not turned.
+    /// It reads its own UV, where the stamper places its buildings. One laid off every axis-aligned frame keeps the paint.</summary>
+    [Fact]
+    public void AClearPolygonInAnotherFrameStandsItsSetInItsOwnUv()
+    {
+        var gamez = World(out var polys);
+        var mesh = gamez.Meshes[0];
+        GameZPolygon Laid(float x0, System.Func<Vector2, Vector2> uv)
+        {
+            var poly = Quad(mesh, 0, x0, 0f, 256f, noClutter: false, Vector2.Zero);
+            for (int k = 0; k < 4; k++)
+            {
+                var p = mesh.Vertices[poly.VertexIndices[k]];
+                poly.UvCoords![k] = uv(new Vector2(p.X, p.Z));
+            }
+            return poly;
+        }
+
+        var mirrored = Laid(6144f, xz => (new Vector2(-xz.X, xz.Y) / 256f) + new Vector2(5f, 0f));
+        var halfTurned = Laid(6656f, xz => -xz / 256f);
+        var offAxis = Laid(7168f, xz => xz.Rotated(0.3f) / 256f);
+        var found = CityGround.Resolve(gamez, CityGround.Layout.Parse(LayoutJson), out var census);
+        var ground = gamez.Nodes[1];
+        Assert.Equal(("cblock7", "cblock7"), found[(ground, mirrored)]);
+        Assert.Equal(("cblock7", "cblock7"), found[(ground, halfTurned)]);
+        Assert.Equal(("cblock7", "cblock7"), found[(ground, polys["turned clear"])]);
+        Assert.Null(found[(ground, offAxis)].Set);
+        // U-X V+Z, U-X V-Z and U+Z V-X of CityGround.Frames; the flagged turned ones stay turned, the square one neither.
+        Assert.Equal(5, census.Framed[(ground, mirrored)]);
+        Assert.Equal(2, census.Framed[(ground, halfTurned)]);
+        Assert.Equal(1, census.Framed[(ground, polys["turned clear"])]);
+        Assert.Equal(3, census.Framed.Count);
+        Assert.DoesNotContain((ground, mirrored), census.Turned);
+        Assert.Equal(3, census.OtherFrame);
     }
 
     /// <summary>Each placement of a mesh takes its own set (#366). A copy off the whole-tile grid keeps the paint. A copy
@@ -80,6 +115,42 @@ public sealed class CityGroundTests
         Assert.Contains((turned, polys["over base"]), census.Turned);
         Assert.DoesNotContain((ground, polys["over base"]), census.Turned);
         Assert.Equal(0, census.TwoFrames);
+    }
+
+    /// <summary>A strip whose triangles lie in the frame at different whole UVs, seamed through triangles of no area,
+    /// stands its set. One with a triangle off the frame keeps the paint.</summary>
+    [Fact]
+    public void AStripSeamedAtWholeUvsStandsItsSet()
+    {
+        var gamez = World(out _);
+        var mesh = gamez.Meshes[0];
+        GameZPolygon Strip(float x0, float lastU)
+        {
+            // Two 256 m tiles; the seam repeats the shared edge with the second tile's UVs, one whole U lower.
+            var corners = new (float X, float Z, float U, float V)[]
+            {
+                (0f, 0f, 0f, 0f), (0f, 256f, 0f, 1f), (256f, 0f, 1f, 0f), (256f, 256f, 1f, 1f),
+                (256f, 0f, 0f, 0f), (256f, 256f, 0f, 1f), (512f, 0f, 1f, 0f), (512f, 256f, lastU, 1f),
+            };
+            var poly = new GameZPolygon { MaterialIndex = 0, TriangleStrip = true, UvCoords = new List<Vector2>() };
+            foreach (var c in corners)
+            {
+                poly.VertexIndices.Add(mesh.Vertices.Count);
+                mesh.Vertices.Add(new Vector3(x0 + c.X, 0f, c.Z));
+                poly.UvCoords.Add(new Vector2(c.U, c.V));
+            }
+            mesh.Polygons.Add(poly);
+            return poly;
+        }
+
+        var seamed = Strip(8192f, 1f);
+        var offFrame = Strip(9216f, 1.3f);
+        var found = CityGround.Resolve(gamez, CityGround.Layout.Parse(LayoutJson), out _);
+        var ground = gamez.Nodes[1];
+        Assert.True(CityGround.InFrame(mesh, seamed, Transform3D.Identity));
+        Assert.Equal(("cblock7", "cblock7"), found[(ground, seamed)]);
+        Assert.False(CityGround.InFrame(mesh, offFrame, Transform3D.Identity));
+        Assert.Null(found[(ground, offFrame)].Set);
     }
 
     /// <summary>Placements of one mesh with one floor share a key, one with another floor takes the next, and one that
@@ -184,6 +255,75 @@ public sealed class CityGroundTests
         Assert.Contains(paint.Sets, s => s.Set == "none");
         Assert.Equal(new Vector2(1f, -1f), layout.Paints["cblock3"].Streets[0].Axis);
         Assert.False(layout.Paints.ContainsKey("cblock4"));
+        Assert.Equal(256f, layout.TileM);
+        Assert.Equal(256f, paint.TileM);
+    }
+
+    /// <summary>A layout's <c>tile_m</c> sets its repeat. Ground laid at 128 m per UV unit resolves against a 128 m layout.
+    /// Against one that names no repeat, 256 m, it keeps its paint. The cell is taken over the same repeat.</summary>
+    [Fact]
+    public void GroundResolvesAgainstItsLayoutsRepeat()
+    {
+        const string paints = """
+            "paints": { "resblock1": { "streets": [ { "family": "u", "centre": 0.0, "half": 0.039 }, { "family": "v", "centre": 0.0, "half": 0.039 } ],
+                        "cell": { "family": ["u", "v"], "origin": [0.0, 0.0] }, "sets": [ { "set": "resblock1", "on_street": 0.0 } ] } }
+            """;
+        var gamez = new GameZ();
+        gamez.Nodes.Add(new GameZNode { Kind = "World", Name = "world1", Children = { 1 } });
+        gamez.Nodes.Add(new GameZNode { Kind = "Object3d", Name = "ground", MeshIndex = 0, Index = 1 });
+        gamez.Materials.Add(new GameZMaterial { TextureName = "resblock1.tif" });
+        var mesh = new GameZMesh();
+        var poly = Quad(mesh, 0, 128f, 0f, 128f, noClutter: false, uvOffset: new Vector2(2f, -1f));
+        gamez.Meshes.Add(mesh);
+        var at = (gamez.Nodes[1], poly);
+
+        var at128 = CityGround.Layout.Parse($$"""{ "conventions": { "tile_m": 128 }, {{paints}} }""");
+        Assert.Equal(128f, at128.Paints["resblock1"].TileM);
+        Assert.Equal(("resblock1", "resblock1"), CityGround.Resolve(gamez, at128, out var census)[at]);
+        Assert.Equal(0, census.OtherFrame);
+        Assert.Equal((1, 2), CityGround.CellOf(at128.Paints["resblock1"], 200f, 300f));
+
+        var at256 = CityGround.Layout.Parse($$"""{ {{paints}} }""");
+        Assert.Null(CityGround.Resolve(gamez, at256, out census)[at].Set);
+        Assert.Equal(1, census.OtherFrame);
+        Assert.Equal((0, 1), CityGround.CellOf(at256.Paints["resblock1"], 200f, 300f));
+    }
+
+    /// <summary>The shipped C2 layout repeats every 128 m and floors its residential paints.</summary>
+    [Fact]
+    public void TheShippedC2LayoutRepeatsEvery128Metres()
+    {
+        var layout = CityGround.Layout.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "city_models", "C2", "ground_layout.json")));
+        Assert.Equal(128f, layout.TileM);
+        Assert.All(layout.Paints.Values, p => Assert.Equal(128f, p.TileM));
+        Assert.Equal(new[] { new Vector2(1f, 0f), new Vector2(0f, 1f) }, layout.Paints["resblock1"].Streets.Select(s => s.Axis));
+        // A transition paint's streets are one family, yet its cell is the tile, so a strip of tiles varies along itself.
+        Assert.All(layout.Paints.Values, p => Assert.Equal(2, p.Cells.Count));
+    }
+
+    /// <summary>The shipped C2 index names three or four floor images for every paint and set of the shipped layout. Each
+    /// image exists beside its layout. The index keeps no lamp pool and paints its streets. One that says nothing keeps the pools and the paint's streets.</summary>
+    [Fact]
+    public void TheShippedC2IndexFloorsEveryPaintAndKeepsNoLampPools()
+    {
+        string c2 = Path.Combine(TestData.RepoRoot, "CSVM", "data", "city_models", "C2");
+        string index = File.ReadAllText(Path.Combine(c2, "ground", "index.json"));
+        var files = CityGround.Files(index);
+        var layout = CityGround.Layout.Parse(File.ReadAllText(Path.Combine(c2, "ground_layout.json")));
+        foreach (var (paint, spec) in layout.Paints)
+        {
+            foreach (var (set, _) in spec.Sets)
+            {
+                Assert.InRange(files[$"{paint}-{set}"].Count, 3, 4);
+                Assert.All(files[$"{paint}-{set}"], f => Assert.True(File.Exists(Path.Combine(c2, "ground", f))
+                    && File.Exists(Path.Combine(c2, "ground", f.Replace(".png.bin", ".json", System.StringComparison.Ordinal))), f));
+            }
+        }
+        Assert.False(CityGround.LampPools(index));
+        Assert.True(CityGround.LampPools(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "city_models", "C5", "ground", "index.json"))));
+        Assert.True(CityGround.LampPools("""{ "combinations": {} }"""));
+        Assert.True(CityGround.PaintsStreets(index));
+        Assert.False(CityGround.PaintsStreets("""{ "combinations": {} }"""));
     }
 
     /// <summary>The floor index names each combination's files in layer order.</summary>

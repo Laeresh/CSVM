@@ -211,7 +211,7 @@ One line each, **the game files, the launch scripts and the release scripts are 
 
 ## Godot project (`CSVM/`)
 
-Godot 4.7 .NET, C# / net8.0. Build & run:
+Godot 4.7 .NET, C# / net10.0. Build & run:
 
 ```
 dotnet build CSVM/CSVM.sln
@@ -268,6 +268,7 @@ Full validated format documentation lives in **`docs/formats/`**, one page per f
 
 Use the targeted/quick development loop above, then verify landed code with the complete
 **`.\scripts\RunTests.ps1`**;
+
 
 Generated worlds: the desert, island and plains biomes live on the genworld branch, which the career branch merges; [`docs/generated-biomes.md`](docs/generated-biomes.md) is how to add a biome, from a chapter or from a look brief. The active plan there is [`docs/PLAN-appalachia-biome.md`](docs/PLAN-appalachia-biome.md), the ridge-and-valley biome; its brief is signed, its ground pictures, tree models, ridge field, river course, inland water, rail line, coal-town models, forest cover, set-piece models and farm, lumber-camp and hideout models are in (`--stage=generated:appalachia,<seed>`), the Plains and the desert lay a rail on about two worlds in three, every biome reads its light and clouds from its own files, this one has its own hazy-afternoon sky and its models die with effects of our own, a morning valley mist lies in its valleys (D10, `--sky=mist`), its coal towns and spoil heaps stand at the rail's sidings, a sortie over it places a flak battery and supply dump of its own (E21), the forest's edge along a creek is drawn per pixel (C26), the ground's edge strips no longer streak in any biome (C27), a creek narrows down a slope and runs under the trees (C28), Bluefield is a port on the career's chart with Coal as a trade good (G19, first part), patrols fly down the valleys and through the water gaps (G18, first part), farms with strip fields lie along the valley floors (F15), lumber camps stand below the cut-overs and pirate hideouts with a dirt strip lie on remote valley floors, a struck hideout's reserve taking off from the strip (F16), the rail crosses the river on a stone viaduct and runs through a ridge in a tunnel a plane can fly (F17, the dam is #618); every item has landed and what is left are the checks at the controls under G20.
 

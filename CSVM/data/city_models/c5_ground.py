@@ -194,14 +194,14 @@ def street_mask(streets, shift):
 
 # ---------------------------------------------------------------- the layout, in rolled metres
 
-def _bbox(lot, shift):
+def _bbox(lot, shift, tile_m=TILE_M):
     """A lot's bounding box in rolled metres, its origin wrapped into the rolled tile."""
     ou, ov = lot["o"]
     su = (ou - shift[0] / SIZE) % 1.0
     sv = (ov - shift[1] / SIZE) % 1.0
     us = [su + x - ou for p in lot["poly"] for x in p[0::2]]
     vs = [sv + y - ov for p in lot["poly"] for y in p[1::2]]
-    return [min(us) * TILE_M, min(vs) * TILE_M, max(us) * TILE_M, max(vs) * TILE_M]
+    return [min(us) * tile_m, min(vs) * tile_m, max(us) * tile_m, max(vs) * tile_m]
 
 
 class Layout:
@@ -626,11 +626,13 @@ def _unit(kind):
     return (y + CHROMA * (col - y)) / y * level
 
 
-def paint_floor(L, rng, shape=(SIZE, SIZE), pxm=PX):
+def paint_floor(L, rng, shape=(SIZE, SIZE), pxm=PX, unit=None, pattern=None):
     """The layout frame's raster (rows down b, columns along a, pxm texels a metre) in levels relative
-    to the floor's mean (scaled later). Its columns wrap, as a strip's ends meet."""
+    to the floor's mean (scaled later). Its columns wrap, as a strip's ends meet. unit gives a kind's
+    colour and pattern its shading, by default this city's (_unit, _pattern)."""
     h, w = shape
-    img = np.ones((h, w, 3)) * _unit("sidewalk")
+    unit, pattern = unit or _unit, pattern or _pattern
+    img = np.ones((h, w, 3)) * unit("sidewalk")
     for c in L.cells:
         a0, b0, a1, b1 = c["rect"]
         x0, x1, y0, y1 = px(a0, pxm), px(a1, pxm), px(b0, pxm), px(b1, pxm)
@@ -638,7 +640,7 @@ def paint_floor(L, rng, shape=(SIZE, SIZE), pxm=PX):
         x1, y1 = min(x1, w), min(y1, h)
         if x1 <= x0 or y1 <= y0:
             continue
-        img[y0:y1, x0:x1] = _unit(c["kind"]) * _pattern(c["kind"], y1 - y0, x1 - x0, rng)[..., None]
+        img[y0:y1, x0:x1] = unit(c["kind"]) * pattern(c["kind"], y1 - y0, x1 - x0, rng)[..., None]
     for c in L.cells:
         if c.get("stalls"):
             _stalls(img, c["rect"], pxm)
@@ -698,15 +700,15 @@ def _stroke(img, pts, half_px, gain, pxm=PX):
 
 
 def write_png(path, rgb):
-    """An 8-bit RGB PNG, row 0 at the top; no time or text chunk, so a rerun writes the same bytes
-    (veg_blender.write_png's format, which imports bpy)."""
-    h, w, _ = rgb.shape
+    """An 8-bit RGB PNG, or RGBA where rgb holds a fourth channel, row 0 at the top; no time or text
+    chunk, so a rerun writes the same bytes (veg_blender.write_png's format, which imports bpy)."""
+    h, w, channels = rgb.shape
     raw = b"".join(b"\x00" + rgb[y].tobytes() for y in range(h))
 
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
 
-    head = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    head = struct.pack(">IIBBBBB", w, h, 8, 6 if channels == 4 else 2, 0, 0, 0)
     with open(path, "wb") as f:
         f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
@@ -720,14 +722,15 @@ def _dump(o, ind=0):
     return json.dumps(o, separators=(", ", ": "))
 
 
-def write_layout(path, paint, bset, n, L, uv, blocked, pxm=PX, frame=None):
+def write_layout(path, paint, bset, n, L, uv, blocked, pxm=PX, frame=None, about=None, conventions=None):
     """The layout a variant was painted from, for the dressing (B14). UV as in ground_layout.json:
     u along the image's columns, v down its rows, one unit per tile; a rect is [u0, v0, u1, v1] and
     can run past 1, so draw it again shifted by -1 in u and v. cells are in paint order, a later one
     over an earlier one, and can run under a lot; lines and paths are cut where they cross a lot or
     a street. uv maps the layout's metres to the JSON's units; blocked is the layout frame's raster of
     lots and streets at pxm texels a metre, its columns wrapping where a frame is given (a strip).
-    A frame (the diagonal districts) puts the layout in the strip's own frame: see conventions.frame."""
+    A frame (the diagonal districts) puts the layout in the strip's own frame: see conventions.frame.
+    about and conventions replace this city's texts for another chapter's floor."""
     h, w = blocked.shape
 
     def runs(pts):
@@ -763,10 +766,10 @@ def write_layout(path, paint, bset, n, L, uv, blocked, pxm=PX, frame=None):
         for r in runs(p):
             keep = r[::8] + ([r[-1]] if (len(r) - 1) % 8 else [])
             paths.append(dict(kind="path", line=[x for q in keep for x in uv(*q)]))
-    doc = dict(about="C5 block floor layout, %s paint with the %s set, variant %d, written by "
+    doc = dict(about=about or "C5 block floor layout, %s paint with the %s set, variant %d, written by "
                "CSVM/data/city_models/c5_ground.py (PLAN-c5-ground B12) from ground_layout.json; "
                "regenerate with that script, never edit by hand." % (paint, bset, n),
-               conventions=dict(
+               conventions=conventions or dict(
                    uv="as ground_layout.json: u along the image's columns, v down its rows, one unit per 256 m tile; "
                       "a rect [u0, v0, u1, v1] or line can run past 1, so draw each again shifted by -1 in u and v",
                    cells="the surfaces in paint order, a later one over an earlier one; region verge (sidewalk "
@@ -785,6 +788,10 @@ def write_layout(path, paint, bset, n, L, uv, blocked, pxm=PX, frame=None):
             "next, one unit per 256 m; a point (x, y) is uv = origin + x * x_axis + y * y_axis, a turn, and the "
             "ground repeats with the tile, so take uv modulo 1")
         doc["frame"] = frame
+    write_json(path, doc)
+
+
+def write_json(path, doc):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(_dump(doc) + "\n")
 
@@ -977,8 +984,7 @@ def main():
                 "covering one 256 m tile in the template's UV, +U right, +V down; street and lot texels are "
                 "don't-care. Beside each <name>.png.bin is <name>.json, its layout.",
                 luma=args.luma, combinations=index)
-    with open(os.path.join(args.out, "index.json"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(_dump(idoc) + "\n")
+    write_json(os.path.join(args.out, "index.json"), idoc)
 
 
 if __name__ == "__main__":
