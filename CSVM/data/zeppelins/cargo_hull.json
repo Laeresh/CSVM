@@ -1,0 +1,23 @@
+{
+  "journal": {
+    "nation": "Any",
+    "maker": "None",
+    "role": "Cargo",
+    "size": "Extra Large",
+    "length_ft": 2185,
+    "engines": 8,
+    "lift_tons": 300,
+    "armor": "Heavy",
+    "turrets": [
+      { "count": 2, "kind": "gun", "place": "dorsal", "calibre": ".30" },
+      { "count": 2, "kind": "gun", "place": "gondola", "calibre": ".30" }
+    ]
+  },
+  "route_motion": true,
+  "overrides": {
+    "bag_hp": 120,
+    "engine_hp": 70,
+    "turret_hp": 60,
+    "keel_m": 84
+  }
+}

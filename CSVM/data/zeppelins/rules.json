@@ -36,7 +36,7 @@
     ".70": "wep_170"
   },
   "flak_weapon": "wep_27",
-  "turret_places": [ "engine", "nose", "tail", "gondola" ],
+  "turret_places": [ "engine", "nose", "tail", "gondola", "dorsal" ],
   "siege_damage_factor": { "4in": 1 },
   "battery_guns": 3,
   "squadron_aircraft": 18,

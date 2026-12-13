@@ -528,6 +528,21 @@ otherwise they are unowned. The broadside stays off until a script arms it throu
 `COMPLETED_ZEPCANNONS` seam or Zeppelin vs Zeppelin arms both hulls, and a destroyed cannon thins
 the volley. Decode: [../formats/mission-entities.md](../formats/mission-entities.md), "Broadside firing".
 
+## src/Session/World/ZeppelinCatalogue.cs
+The shipped zeppelin classes: `CSVM/data/zeppelins/rules.json` and every class file beside it, read through Godot on
+first use of `Shipped` and resolved by `Mech3/ZeppelinClass`. Loading hands the rules' penetration tiers to the gas
+bag gate (`ZeppelinDamage.PenetrationTiers`). A malformed shipped file throws. `Load` takes an OS path too, which the
+unit tests read. Format page: [../formats/zeppelin-classes.md](../formats/zeppelin-classes.md).
+
+## src/Session/World/ZeppelinRigger.cs
+Turns a zeppelin class and its built model into what `ZeppelinRuntime` consumes. `Record` puts the class on a
+borrowed route's record: one gas bag a section (a majority must survive), its engines as `leng<n>` and `reng<n>`
+pairs, its hit points, armor grade and keel, no broadside, and the class's motion unless it flies the route's.
+`Shown`, `HullOf` and `ParentOf` are the model reader's callbacks for the node contract (`cargo_hull.py`'s docstring).
+`Rig` counts the model's `turret<n>`, `[lr]eng<n>` and `envelope<n>` nodes, refuses a model whose counts differ from
+the class (`Mismatch`), then rigs each turret as an `aagun` gun site, each engine with its wreck swap and blur disc and
+each gas bag with its burn front, ranges the stand-ins and registers the pools. A part kind is one entry of `Kinds`.
+
 ## src/Session/World/TurretEmplacementRuntime.cs
 The world AA emplacements: the standalone `ai.zrd` turret family resolved against the built chapter
 world, registered with the shared projectile pool so every player's aim assist sees them, and
@@ -1096,11 +1111,10 @@ A career flak battery of our own generated model (`flak_battery`, `GeneratedMode
 ## src/Session/Career/CargoHull.cs
 
 The career's own cargo airship, the generated model `cargo_hull`: the transport of every cargo raid outside C3 and
-the client hull where a world has none. `Record` turns a borrowed hull's record into ours (its route and team, five
-gas bags, eight engines, no broadside). `Build` copies the model into the world through
-`GeneratedModels.Builder.AddNamed`, registers each engine's, gas bag's and turret's pool on a code-built definition
-(`GeneratedModels.PartDefinition`), rigs each turret as an `aagun` site and sets the stand-ins' draw ranges.
-`Fittings` hashes the contract seed to one of three cranes, which carries the boarding's `hookpoint`, and to the
+the client hull where a world has none. Its `Class` is `CSVM/data/zeppelins/cargo_hull.json`, which
+`World/ZeppelinRigger.Record` puts on the borrowed record. `Build` copies the model into the world through
+`GeneratedModels.Builder.AddNamed`, shows the seed's fittings and the owner's logo, then hands the hull to
+`ZeppelinRigger.Rig`. `Fittings` hashes the contract seed to one of three cranes, which carries the boarding's `hookpoint`, and to the
 deck with the H tail on one hull in four. `Livery` resolves a faction to three colours and a logo decal; the atlas
 is tinted with them through its kind's layout mask as the textures load.
 

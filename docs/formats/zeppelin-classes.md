@@ -9,7 +9,8 @@ document kept outside the repository; a class file copies its figures only.
 
 - [Conceptual model](#conceptual-model)
 - [Reference](#reference): [class file](#class-file), [`journal`](#journal), [turrets](#turrets),
-  [siege guns](#siege-guns), [`shape`](#shape), [`overrides`](#overrides), [`rules.json`](#rulesjson)
+  [siege guns](#siege-guns), [`shape`](#shape), [`route_motion`](#route_motion), [`overrides`](#overrides),
+  [`rules.json`](#rulesjson), [the cargo zeppelin](#the-cargo-zeppelin)
 - [Reader rules and edge cases](#reader-rules-and-edge-cases): [resolution](#resolution),
   [refusals](#refusals)
 - [Evidence & limits](#evidence--limits)
@@ -20,18 +21,24 @@ A class's numbers come from three places, in this order of precedence: an `overr
 figure the journal prints for the class, and the class's role template in `rules.json`. The reader
 (`CSVM/src/Mech3/ZeppelinClass.cs`) resolves a class file and the rules into one record of final
 game numbers, and refuses a file it cannot resolve completely. The class files are not open to mods.
+The game reads the folder through `CSVM/src/Session/World/ZeppelinCatalogue.cs`, which also hands
+`rules.json`'s penetration tiers to the gas bag gate. `CSVM/src/Session/World/ZeppelinRigger.cs`
+puts a class on a borrowed route's record, where the hull dies once fewer than a majority of its gas
+bags survive. It refuses a model whose `envelope<n>`, `leng<n>`/`reng<n>` and `turret<n>` node
+counts differ from the class's gas bags, engines and turrets.
 
 ## Reference
 
 ### Class file
 
 `<class>.json`, where `<class>` is the class's name in lower case (`echo.json`). UTF-8, a byte
-order mark is tolerated. Three top-level keys, no others:
+order mark is tolerated. Four top-level keys, no others:
 
 | Key | Required | Meaning |
 |---|---|---|
 | `journal` | yes | the journal's figures for the class, below |
 | `shape` | no | what the model generator needs and the journal does not print; the reader keeps it opaque |
+| `route_motion` | no | `true` where the class flies its borrowed route's motion, below; default `false` |
 | `overrides` | no | resolved numbers replaced outright, below |
 
 ### `journal`
@@ -83,13 +90,22 @@ battery's damage factor on the cannonball is `siege_damage_factor[calibre]`.
 
 An object the reader does not interpret. Its keys belong to the model generator.
 
+### `route_motion`
+
+A hull flies a chapter route borrowed from a mission's zeppelin record. With `route_motion` `true` it
+keeps that record's `max_speed`, `max_accel`, `max_rate_yaw` and `max_rate_pitch`, and the class's
+resolved top speed, acceleration, turn and climb limits are not used. With it absent or `false` the
+class's own replace them. Any other value is refused.
+
 ### `overrides`
 
 Any resolved number, keyed by the record's field name in snake case: `length_m`, `max_speed`,
 `gas_bags`, `engines`, `bag_hp`, `engine_hp`, `turret_hp`, `batteries_per_flank`, `battery_guns`,
-`battery_damage_factor`, `reserve`, `max_accel`, `max_rate_yaw_deg`, `max_rate_pitch_deg`. A count
-must be a whole number. An override is for a printed fact a derivation cannot express; it is empty
-on the shipped classes.
+`battery_damage_factor`, `reserve`, `max_accel`, `max_rate_yaw_deg`, `max_rate_pitch_deg`, and
+`keel_m`. A count must be a whole number. An override is for a printed fact a derivation cannot
+express; it is empty on the journal classes. `keel_m` has no derivation and is set only here: how far
+under the hull's node its lowest part lies, in metres, where a killed hull comes to rest on the
+ground. A class without it rests with its node on the ground.
 
 ### `rules.json`
 
@@ -107,7 +123,7 @@ Every key is required, and an unknown key is refused.
 | `penetration_tiers` | weapon id to penetration tier 0 to 3 |
 | `gun_weapons` | gun calibre to the weapon id a gun turret fires |
 | `flak_weapon` | the weapon id a flak turret fires |
-| `turret_places` | the places a turret may be listed at |
+| `turret_places` | the places a turret may be listed at: `engine`, `nose`, `tail`, `gondola`, `dorsal` |
 | `siege_damage_factor` | siege gun calibre to the cannonball's damage factor, 4in being 1 |
 | `battery_guns` | guns in a battery where none is printed, 3 |
 | `squadron_aircraft` | aircraft in a squadron, 18 |
@@ -128,6 +144,15 @@ words as follows. For speed, Low is `Slow`, Med and Average are `Average`, and H
 are `Fast`. For lift, Low is `Low`, Med and Average are `Average`, and High is `High`. For armor, Low
 is `light`, Med and Average are `average`, and High and Heavy are `heavy`.
 
+### The cargo zeppelin
+
+`cargo_hull.json` is the career's own cargo airship, the model `cargo_hull.py` builds; it is not a
+journal class. Its `journal` block holds that hull's own figures in the journal's form (2185 ft, 8
+engines, 300 tons of lift for 5 gas bags, armor `Heavy`, two dorsal and two gondola turrets). It sets
+`route_motion`, so it flies the borrowed route's speed and limits. Its `overrides` keep the hit points
+at 120, 70 and 60 at the heavy grade and set `keel_m` to 84. Its turrets fire the chapter's AA gun,
+so their calibre is recorded only.
+
 ## Reader rules and edge cases
 
 ### Resolution
@@ -143,6 +168,7 @@ is `light`, Med and Average are `average`, and High and Heavy are `heavy`.
 | reserve | `aircraft` + `squadrons` × `squadron_aircraft` |
 | turn, acceleration | the size class's `max_rate_yaw_deg` and `max_accel` |
 | climb | the role's lift band's `max_rate_pitch_deg` |
+| keel | none, unless `overrides` sets `keel_m` |
 
 Then each `overrides` entry replaces its number.
 
@@ -151,6 +177,7 @@ Then each `overrides` entry replaces its number.
 The reader throws, naming the file and the key (`echo.json journal.armor: ...`), on:
 
 - an unknown key at the top level, in `journal`, in a turret or siege gun entry, or in `overrides`;
+- a `route_motion` that is neither `true` nor `false`;
 - a role, size class, armor word, speed band, turret kind, turret place or calibre that `rules.json`
   does not name;
 - a malformed value (a string where a number belongs, a count out of range);

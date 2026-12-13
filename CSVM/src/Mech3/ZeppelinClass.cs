@@ -76,12 +76,20 @@ public sealed record ZeppelinClass
     /// <summary>Climb limit as a pitch-rate limit, °/s, from the role's lift band.</summary>
     public required float MaxRatePitchDeg { get; init; }
 
+    /// <summary>True where the class flies its borrowed route record's speed, acceleration and turn and climb limits
+    /// in place of its own.</summary>
+    public required bool RouteMotion { get; init; }
+
+    /// <summary>How far under its node the hull's lowest part lies, m, where the dead hull comes to rest. Null where the
+    /// class file gives none.</summary>
+    public float? KeelM { get; init; }
+
     /// <summary>The class in <paramref name="json"/>, read from <paramref name="file"/>. Throws <see cref="InvalidDataException"/>
     /// naming the file and key on an unknown key, an unknown word or a number neither the class nor its role resolves.</summary>
     public static ZeppelinClass Resolve(string file, byte[] json, ZeppelinRules rules)
     {
         using var doc = JsonDocument.Parse(json.AsMemory(JsonRead.BomLength(json)));
-        var root = Fields(doc.RootElement, file, "journal", "shape", "overrides");
+        var root = Fields(doc.RootElement, file, "journal", "shape", "overrides", "route_motion");
         var j = Fields(Required(root, "journal", file), $"{file} journal", JournalKeys);
         string at = $"{file} journal";
         JsonElement? Opt(string key) => j.TryGetProperty(key, out var v) ? v : null;
@@ -123,6 +131,7 @@ public sealed record ZeppelinClass
             ["max_accel"] = sizeClass.MaxAccel,
             ["max_rate_yaw_deg"] = sizeClass.MaxRateYawDeg,
             ["max_rate_pitch_deg"] = template.Lift is { } lift ? rules.LiftBandPitchRate[lift] : null,
+            ["keel_m"] = null,
         };
 
         // A recorded figure still has to be well formed, though it changes no number.
@@ -173,6 +182,9 @@ public sealed record ZeppelinClass
             MaxAccel = (float)Value("max_accel"),
             MaxRateYawDeg = (float)Value("max_rate_yaw_deg"),
             MaxRatePitchDeg = (float)Value("max_rate_pitch_deg"),
+            RouteMotion = root.TryGetProperty("route_motion", out var route)
+                && (route.ValueKind is JsonValueKind.True or JsonValueKind.False ? route.GetBoolean() : throw Fail($"{file} route_motion", "is not true or false")),
+            KeelM = numbers["keel_m"] is { } keel ? (float)keel : null,
         };
     }
 

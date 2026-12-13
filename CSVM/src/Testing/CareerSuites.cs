@@ -5962,6 +5962,7 @@ internal static class CareerSuites
             && (host.GlobalTransform.AffineInverse() * i.Centre).Y < 0f).ToList();
         ctx.Check(slung.Count == 2 && !slung.Any(Dead), $"the {slung.Count} turrets under the gallery outlive the bags burnt above them ({slung.Count(Dead)} dead)");
         Shot(Wide(), "hull-sinking");
+        HullsAsBefore(ctx, session, host);
         if (!looks)
         {
             return;
@@ -6010,6 +6011,47 @@ internal static class CareerSuites
             Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(160f, 60f, 0f)).LookingAt(stand.Position + new Vector3(0f, 25f, 0f), Vector3.Up), "logo-" + owner.Replace(' ', '-'));
             stand.Visible = false;
         }
+    }
+
+    // The cargo hull as a pirate raid's transport and as a nation's client, on a plain and a decked seed, matches its
+    // pinned print. A changed rigging fails here.
+    private static void HullsAsBefore(TestContext ctx, GameSession session, Node3D host)
+    {
+        const string Parts = "pools pm_turret0:60 pm_turret1:60 pm_turret2:60 pm_turret3:60 pm_leng1:70 pm_leng2:70 pm_leng3:70 pm_leng4:70 "
+            + "pm_reng1:70 pm_reng2:70 pm_reng3:70 pm_reng4:70 pm_envelope0:120 pm_envelope1:120 pm_envelope2:120 pm_envelope3:120 pm_envelope4:120; "
+            + "turrets 4; engines 8; ranges 0-0x8 0-4000x105 4000-9000x2 9000-0x1; shown ";
+        var pinned = new Dictionary<ulong, string>
+        {
+            [3] = Parts + "crane_trapeze fins_swept deckpoint; hook on crane_trapeze",
+            [22] = Parts + "crane_side deck fins_h mid_deck deckpoint; hook on crane_side",
+        };
+        foreach (var (seed, print) in pinned)
+        {
+            foreach (string owner in new[] { "black-hat", "Pacifica" })
+            {
+                var stand = new Node3D { Position = host.GlobalPosition + new Vector3(0f, 2500f, 0f) };
+                session.WorldRuntime!.WorldRoot!.AddChild(stand);
+                var hull = CargoHull.Build(stand, session.WorldRuntime, Factions.Shipped.Of(owner), session.SessionTextures, seed);
+                string got = hull == null ? "not built" : HullPrint(session, hull);
+                ctx.Check(got == print, $"seed {seed}'s cargo hull in {owner}'s colours is built as before: {got}");
+                stand.Visible = false;
+            }
+        }
+    }
+
+    // A built hull's pools in registration order with their hit points, its meshes per draw range
+    // and the fittings its seed shows.
+    private static string HullPrint(GameSession session, Node3D hull)
+    {
+        var pools = session.WorldRuntime!.Destructibles.All.Where(i => hull.IsAncestorOf(i.Anchor)).ToList();
+        int Count(string part) => pools.Count(p => p.Def.Name.Contains(part, StringComparison.Ordinal));
+        var ranges = hull.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.Mesh != null)
+            .GroupBy(m => $"{m.VisibilityRangeBegin:0}-{m.VisibilityRangeEnd:0}").OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}x{g.Count()}");
+        var shown = hull.GetChildren().OfType<Node3D>().Where(n => n.Visible && n.Name.ToString() is var name
+            && (name.StartsWith("crane_", StringComparison.Ordinal) || name.StartsWith("fins", StringComparison.Ordinal) || name.Contains("deck", StringComparison.Ordinal))).Select(n => n.Name.ToString());
+        string hook = hull.FindChild("hookpoint", recursive: true, owned: false)?.GetParent()?.GetParent()?.Name ?? "none";
+        return $"pools {string.Join(" ", pools.Select(p => $"{p.Def.Name}:{p.MaxHealth:0}"))}; turrets {Count("turret")}; engines {Count("eng")}; "
+            + $"ranges {string.Join(" ", ranges)}; shown {string.Join(" ", shown)}; hook on {hook}";
     }
 
     // The client's train stands on the player's team at the start of its run, the gang's rounds refused on every car.

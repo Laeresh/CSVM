@@ -524,15 +524,15 @@ Reads one zeppelin class file under `CSVM/data/zeppelins/` and resolves it, thro
 `Mech3/ZeppelinRules`, into one `ZeppelinClass` record of final game numbers: length, top speed, gas
 bags, engines, armor grade, hit points, turrets, batteries, reserve and motion limits. It refuses a
 file with an unknown key or word, naming the file and key. Format page:
-[../formats/zeppelin-classes.md](../formats/zeppelin-classes.md). The rigger that turns the record
-into a `ZeppelinDef` reads it next. Tests in `CSVM.Tests/ZeppelinClassTests.cs`.
+[../formats/zeppelin-classes.md](../formats/zeppelin-classes.md). `Session/World/ZeppelinRigger`
+turns the record into a `ZeppelinDef`. Tests in `CSVM.Tests/ZeppelinClassTests.cs`.
 
 ## src/Mech3/ZeppelinRules.cs
 The shared `CSVM/data/zeppelins/rules.json` that every class resolves through: speed bands, unit
 factors, the gas bag rule, base hit points and the armor factor, weapon id to penetration tier,
 calibre to gun weapon, siege calibre to damage factor, size class and lift band limits, and the role
-templates. Also holds `ArmorGrade`. `Mech3/ZeppelinClass` consumes it; the gas bag weapon gate reads
-`PenetrationTiers`. Format page: [../formats/zeppelin-classes.md](../formats/zeppelin-classes.md).
+templates. Also holds `ArmorGrade`. `Mech3/ZeppelinClass` consumes it; `Session/World/ZeppelinCatalogue`
+hands `PenetrationTiers` to the gas bag weapon gate. Format page: [../formats/zeppelin-classes.md](../formats/zeppelin-classes.md).
 
 ## src/Mech3/InstantAction.cs
 `InstantActionDef` plus the three producers that converge on it: `Load` for a chapter's shipped

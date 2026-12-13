@@ -120,6 +120,24 @@ public sealed class ZeppelinClassTests
         Assert.StartsWith("test.json max_speed:", Assert.Throws<InvalidDataException>(() => ZeppelinClass.Resolve("test.json", Encoding.UTF8.GetBytes(Journal(string.Empty)), rules)).Message);
     }
 
+    [Fact]
+    public void TheCargoHullFliesItsRoutesMotionOnItsOwnParts()
+    {
+        var cargo = Shipped("cargo_hull");
+        Assert.Equal((true, 84f, ArmorGrade.Heavy, 5, 8, 4), (cargo.RouteMotion, cargo.KeelM, cargo.ArmorGrade, cargo.GasBags, cargo.Engines, cargo.Turrets.Count));
+        Assert.Equal((120f, 70f, 60f), (cargo.BagHp, cargo.EngineHp, cargo.TurretHp));
+    }
+
+    [Fact]
+    public void AJournalClassFliesItsOwnMotionAndNamesNoKeel() => Assert.Equal((false, (float?)null), (Shipped("echo").RouteMotion, Shipped("echo").KeelM));
+
+    [Fact]
+    public void RouteMotionIsTrueOrFalse()
+    {
+        string json = Journal(string.Empty);
+        Assert.StartsWith("test.json route_motion:", Assert.Throws<InvalidDataException>(() => Resolve(json.Insert(json.LastIndexOf('}'), ", \"route_motion\": \"yes\""))).Message);
+    }
+
     private static ZeppelinClass Shipped(string name) =>
         ZeppelinClass.Resolve(name + ".json", File.ReadAllBytes(Path.Combine(Folder, name + ".json")), Rules);
 

@@ -115,8 +115,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 2. ☑ Settle whether a co-op guest builds the cargo zeppelin through the host's path
 3. ☑ Zeppelin terms in `CONTEXT.md`
 4. ☑ Class file, rules file and their reader
-5. ☐ Generic rigger, with the cargo zeppelin moved onto it
-6. ◐ Armor grade as a weapon gate on gas bags
+5. ☑ Generic rigger, with the cargo zeppelin moved onto it
+6. ☑ Armor grade as a weapon gate on gas bags
 
 ### Wave B, generator and kit, Chicago
 
@@ -355,7 +355,44 @@ a role's printed range ("Slow - Average"), and the rounding of tons / 60. File e
 The weapon ids behind "armor-piercing rocket", ".40 cal" and ".70 cal" were not looked up in this
 session. <TODO: read `docs/formats/weapons.md` and the weapon table for the ids before writing the tier table.>
 
-## A5 ☐ Generic rigger, with the cargo zeppelin moved onto it
+## A5 ☑ Generic rigger, with the cargo zeppelin moved onto it
+
+**Landed.** `Session/World/ZeppelinCatalogue.cs` reads `rules.json` and every class file under
+`res://data/zeppelins` once, on first use, and hands the tier table to the gas bag gate.
+`Session/World/ZeppelinRigger.cs` holds what was the cargo zeppelin's hand rigging: `Record(cls,
+borrowed)` writes a class's hull onto a borrowed route, `Mismatch(cls, nodeNames)` refuses a model whose
+part counts differ from the class, naming both, and `Rig(cls, hull, parent, world)` builds gun sites,
+engine pools with their wreck swap and blur disc, gas bag pools with their burn front, the stand-in
+ranges and the canvas shaders. A part kind is one row of its `Kinds` table: a node pattern, the class's
+count and a rig function; flak turrets, batteries, hangar bays and hooks each add a row.
+
+The cargo zeppelin is `CSVM/data/zeppelins/cargo_hull.json`. A class file's `"route_motion": true` keeps
+the borrowed record's speed and limits, which is how the cargo zeppelin flies as before; the override
+`keel_m` is the depth a dead hull sinks to. `CargoHull.cs` keeps the class's own remainder (its livery
+and hangar-pattern table, the seeded crane, deck and tail, the logo panels, the hook point) at 214
+lines, down from 491.
+
+Open for the class items: a class without `keel_m` sinks until its node meets the ground; the blur
+disc's radius and the burn front's scale are the cargo zeppelin's; a model's engine names are not
+compared with the record's, only their count. The cargo zeppelin's class file carries placeholder
+values where the journal format wants one (nation, maker, a `.30` calibre its AA gunner does not use).
+
+Changed on the cargo zeppelin: a dead gas bag's three fires sit on its section's frame, computed from
+the frame's box. Middle sections move under half a metre; the narrow tail section's fires sit about 10
+m lower and further in, on its canvas, where they stood 4 m outside it.
+
+**Verified.** `HullsAsBefore` in the `career-cargo-raid` and `career-cargo-hull-looks` suites builds
+seeds 3 and 22 as a raid hull and a client hull and compares pools, hit points, turret and engine
+counts, stand-in ranges and the seeded fittings against a print taken from the code before the move;
+`TheRecordOnABorrowedRouteIsAsBefore` pins the record's fields the same way. The orchestrator's run on
+the plan tree: 10882 unit tests passed, 6 skipped, and `career-cargo-raid`, `career-cargo-hull-looks`,
+`net-coop-career-hulls` and `zeppelin-damage` passed with engine errors clean. The item agent's runs
+also passed `career-raid-engines`, `zeppelin-gasbag-below-zero`, `zeppelin-broadside`,
+`career-zeppelin-heights`, `career-borrowed-hulls`, `career-client-defence` and `-Quick`; one windowed
+shard crashed in C5's client defence on an original hull and passed on its one re-run. Not run:
+`career-escort` and the `career-worlds-*` suites. The pinned print does not cover fire points.
+
+**Original approach (kept for reference).**
 
 **Goal.** One rigger turns a resolved class plus its model's named nodes into the zeppelin record,
 turret emplacements and damage pools the shared runtimes consume. The cargo zeppelin is rigged by it
@@ -391,9 +428,9 @@ raid's hull (pool counts, hit points, turret count) so "behaves as before" is a 
 (2 to 4)", `docs/PLAN-cargo-hull.md:56`); moving it into a class file must not settle it silently.
 Every generated `.cs` needs its `.uid` sidecar.
 
-## A6 ◐ Armor grade as a weapon gate on gas bags
+## A6 ☑ Armor grade as a weapon gate on gas bags
 
-**Landed so far.** `ZeppelinDef.ArmorGrade` defaults to heavy and is never read from the original's
+**Landed.** `ZeppelinDef.ArmorGrade` defaults to heavy and is never read from the original's
 data. `ZeppelinDamage.MayDamageGasbag(weapon, grade)` returns exactly `weapon.DamagesZeppelin` at
 heavy and `PenetrationTier(weapon) >= grade` otherwise; `PenetrationTier` reads the static table
 `ZeppelinDamage.PenetrationTiers` and falls back to 3 for a `DamagesZeppelin` weapon and 0 for any
@@ -401,9 +438,8 @@ other. `ZeppelinRuntime.GateWeaponDamage` is the only caller and passes each hul
 turrets and cannons are untouched. The cargo zeppelin's record inherits heavy from its borrowed chapter
 record, so its gas bags accept what they accepted before.
 
-**Still open.** Nothing loads the table: A5's loader assigns `rules.PenetrationTiers` to
-`ZeppelinDamage.PenetrationTiers` and sets `ArmorGrade` on a class's record. Until then a hull below
-heavy is hurt by no gun above tier 0's fallback.
+`ZeppelinCatalogue.Load` assigns the rules file's tier table to `ZeppelinDamage.PenetrationTiers`, and
+`ZeppelinRigger.Record` sets a class record's `ArmorGrade`.
 
 **Verified.** `ZeppelinDamageTests`, 12 passed. The engine suites `zeppelin-damage`,
 `zeppelin-gasbag-below-zero` and `zeppelin-broadside` passed on the item agent's tree. `RunTests.ps1

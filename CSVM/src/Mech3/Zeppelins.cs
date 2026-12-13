@@ -287,7 +287,7 @@ public sealed record ZeppelinDef
     /// (<c>Flight.Airframe.ZeppelinMotion.EngineFactor</c>).</summary>
     public required IReadOnlyList<string> Engines { get; init; }
 
-    /// <summary>Each engine's hit points on a hull of our own (<c>CargoHull</c>). No original record authors
+    /// <summary>Each engine's hit points on a hull of our own (<c>ZeppelinRigger.Record</c>). No original record authors
     /// them: there an engine's pool comes from its compiled definition alone.</summary>
     public float? EngineHp { get; init; }
 

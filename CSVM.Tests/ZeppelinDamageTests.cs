@@ -202,6 +202,14 @@ public class ZeppelinDamageTests
         };
     }
 
+    [Fact]
+    public void LoadingTheClassesHandsTheRulesTiersToTheGate() => WithTiers(null, () =>
+    {
+        var catalogue = CSVM.Session.World.ZeppelinCatalogue.Load(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "zeppelins"));
+        Assert.Same(catalogue.Rules.PenetrationTiers, ZeppelinDamage.PenetrationTiers);
+        Assert.Contains("cargo_hull", catalogue.Classes.Keys);
+    });
+
     // The table is process-wide, so each test restores it.
     private static void WithTiers(IReadOnlyDictionary<string, int>? tiers, Action body)
     {

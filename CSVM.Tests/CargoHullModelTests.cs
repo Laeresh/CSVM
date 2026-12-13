@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using CSVM.Mech3;
+using CSVM.Session.World;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -15,6 +16,8 @@ public class CargoHullModelTests
     private const string Name = "cargo_hull";
 
     private static readonly string[] Layouts = { "nation", "corporation", "security", "pirate" };
+
+    private static readonly ZeppelinClass Cargo = Class(Name);
 
     /// <summary>Every shipped faction resolves to three hull colours and a logo decal of the hangar's set.</summary>
     [Fact]
@@ -44,6 +47,62 @@ public class CargoHullModelTests
         Assert.InRange(drawn.Count(d => d.Deck), 70, 130);
         Assert.All(drawn, d => Assert.Equal(d.Deck, d.Tail == "fins_h"));
         Assert.Equal(7, drawn.Select(d => d.Tail).Distinct().Count());
+    }
+
+    /// <summary>On a borrowed chapter record the cargo hull keeps the route, pose and motion and brings its own parts.</summary>
+    [Fact]
+    public void TheRecordOnABorrowedRouteIsAsBefore()
+    {
+        var borrowed = new ZeppelinDef
+        {
+            Node = "cargozep2",
+            Position = new Godot.Vector3(1f, 2f, 3f),
+            YawDeg = 40f,
+            MaxSpeed = 11f,
+            MaxAccel = 4.47f,
+            MaxRateYawDeg = 14f,
+            MaxRatePitchDeg = 5f,
+            Net = "net",
+            Targets = new[] { "player" },
+            Healthy = new[] { new ZeppelinHealthyZone("gasbag1", "x") },
+            NumHealthyRequired = 1,
+            Engines = new[] { "eng1" },
+            Gasbags = new[] { new ZeppelinGasbag("gasbag1", 50f, null) },
+            LeftCannons = new ZeppelinCannon[1],
+            RightCannons = new ZeppelinCannon[1],
+            CannonHealth = new ZeppelinCannonHealth[1],
+        };
+        var record = ZeppelinRigger.Record(Cargo, borrowed);
+        string[] bags = Enumerable.Range(0, 5).Select(i => $"envelope{i}").ToArray();
+        Assert.Equal(("cargo_hull", 3, 70f, 84f, ArmorGrade.Heavy), (record.Node, record.NumHealthyRequired, record.EngineHp, record.SinkKeel, record.ArmorGrade));
+        Assert.Equal(bags.Select(b => (b, "panels")), record.Healthy.Select(h => (h.Node, h.Kind)));
+        Assert.Equal(bags.Select(b => (b, 120f, (string?)null)), record.Gasbags.Select(g => (g.Node, g.Hp, g.DestroyAnim)));
+        Assert.Equal(new[] { "leng1", "leng2", "leng3", "leng4", "reng1", "reng2", "reng3", "reng4" }, record.Engines);
+        Assert.Equal((0, 0, 0), (record.LeftCannons.Count, record.RightCannons.Count, record.CannonHealth.Count));
+        Assert.Equal((borrowed.Position, 40f, 11f, 4.47f, 14f, 5f, "net"), (record.Position, record.YawDeg, record.MaxSpeed, record.MaxAccel, record.MaxRateYawDeg, record.MaxRatePitchDeg, record.Net));
+    }
+
+    /// <summary>A model whose part counts differ from its class is refused, naming the class and the part.</summary>
+    [Fact]
+    public void AModelThatDoesNotFitItsClassIsRefused()
+    {
+        var (nodes, _) = Gltf(Path.Combine(GeneratedModels.Folder, Name + ".glb.bin"));
+        Assert.Null(ZeppelinRigger.Mismatch(Cargo, nodes));
+        Assert.Equal("class cargo_hull: the model holds 4 gas bag(s), the class 5", ZeppelinRigger.Mismatch(Cargo, nodes.Where(n => n != "envelope4")));
+        Assert.Equal("class cargo_hull: the model holds 5 gun turret(s), the class 4", ZeppelinRigger.Mismatch(Cargo, nodes.Append("turret4")));
+    }
+
+    /// <summary>A class that does not fly its route's motion brings its own speed and turn, acceleration and climb limits.</summary>
+    [Fact]
+    public void AClassOffItsRouteFliesItsOwnMotion()
+    {
+        var record = ZeppelinRigger.Record(Cargo with { RouteMotion = false }, new ZeppelinDef
+        {
+            Node = "cargozep2", Position = default, MaxSpeed = 11f, Net = "net", Targets = Array.Empty<string>(), Healthy = Array.Empty<ZeppelinHealthyZone>(),
+            NumHealthyRequired = 1, Engines = Array.Empty<string>(), Gasbags = Array.Empty<ZeppelinGasbag>(), LeftCannons = Array.Empty<ZeppelinCannon>(),
+            RightCannons = Array.Empty<ZeppelinCannon>(), CannonHealth = Array.Empty<ZeppelinCannonHealth>(),
+        });
+        Assert.Equal((Cargo.MaxSpeed, Cargo.MaxAccel, Cargo.MaxRateYawDeg, Cargo.MaxRatePitchDeg), (record.MaxSpeed, record.MaxAccel, record.MaxRateYawDeg, record.MaxRatePitchDeg));
     }
 
     /// <summary>The file holds every node the generator's docstring names.</summary>
@@ -83,6 +142,14 @@ public class CargoHullModelTests
         {
             Assert.True(File.Exists(Path.Combine(GeneratedModels.Folder, $"{Name}_mask_{layout}.jpg.bin")), layout);
         }
+    }
+
+    // Read without the catalogue, which would set the process-wide tier table under another test.
+    private static ZeppelinClass Class(string name)
+    {
+        string folder = Path.Combine(TestData.RepoRoot, "CSVM", "data", "zeppelins");
+        var rules = ZeppelinRules.Parse("rules.json", File.ReadAllBytes(Path.Combine(folder, "rules.json")));
+        return ZeppelinClass.Resolve(name + ".json", File.ReadAllBytes(Path.Combine(folder, name + ".json")), rules);
     }
 
     private static (string[] Nodes, string[] Materials) Gltf(string path)
