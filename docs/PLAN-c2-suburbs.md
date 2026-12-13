@@ -225,7 +225,7 @@ each hull's `asset.generator`.
 - **The atlas is per chapter folder** (`CityModels.LoadFacade(folder)`), and the second atlas
   costs one more shader variant, used by C2 alone.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the merged tree with every item in: units 10,837 passed and 6 skipped, engine 594 passed and 5 skipped with engine errors clean, 13 golden shots hash-identical, 223 s. The release tier did not run.
 
 **Original approach (kept for reference).**
 
@@ -272,7 +272,7 @@ original are the studio buildings and parked cars.
 - **Not done.** Which wall faces the street is not known to the generator, so the door stands on
   one of the two longer walls by a hash of the house's name. The shopfronts carry no awning.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the merged tree with every item in: units 10,837 passed and 6 skipped, engine 594 passed and 5 skipped with engine errors clean, 13 golden shots hash-identical, 223 s. The release tier did not run.
 
 **Original approach (kept for reference).**
 
@@ -339,7 +339,7 @@ no change; a C2 load logs 204 far nodes and 686 near nodes where one model per h
   tile and stucco family, so the box and the near model agree in colour. The Enhanced light is
   warmer on a wall than the original's, which the atlas does not correct.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the merged tree with every item in: units 10,837 passed and 6 skipped, engine 594 passed and 5 skipped with engine errors clean, 13 golden shots hash-identical, 223 s. The release tier did not run.
 
 **Original approach (kept for reference).**
 
@@ -481,7 +481,7 @@ cell belongs to a house. The regions are `verge`, `sidewalk`, `lane`, `lawn`, `y
 `path`, `patio`, `bed`, `plot`, `tree`, `street`, `sand` and `keep` (stand nothing). Lines are
 `fence`, `hedge` or `wall`. The original palm cards keep their spots, which are unpaved.
 
-**Verified.** <pending orchestrator run> The item's own checks: city units 26 of 26, the
+**Verified.** The complete `RunTests.ps1` passes on the merged tree with every item in: units 10,837 passed and 6 skipped, engine 594 passed and 5 skipped with engine errors clean, 13 golden shots hash-identical, 223 s. The release tier did not run. The item's own checks: city units 26 of 26, the
 `city-buildings` suite, four golden poses on their pins through `RunProbe.ps1`, a byte-stable rerun,
 and C5's floor regenerating to its committed blob hashes.
 
@@ -546,7 +546,7 @@ cards: the dressing adds none and keeps its pieces off their spots.
   band and the houses beyond it stand treeless. The trees are low-polygon at 30 m. A fence or wall
   shows its atlas cell's tile courses. No dressing casts a shadow.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the merged tree with every item in: units 10,837 passed and 6 skipped, engine 594 passed and 5 skipped with engine errors clean, 13 golden shots hash-identical, 223 s. The release tier did not run.
 
 **Original approach (kept for reference).**
 
@@ -600,7 +600,7 @@ the floor's spec. `CityTraffic.Drives` lets cars onto a ground that repeats ever
 128 m layout builds no traffic and gives the career no streets. `C2/ground_layout.json` is in the
 repo; C2 keeps its paint until a floor image exists.
 
-**Verified.** <pending orchestrator run> The item's own checks: city units 23 of 23, the
+**Verified.** The complete `RunTests.ps1` passes on the merged tree with every item in: units 10,837 passed and 6 skipped, engine 594 passed and 5 skipped with engine errors clean, 13 golden shots hash-identical, 223 s. The release tier did not run. The item's own checks: city units 23 of 23, the
 `city-buildings` suite, the three C5 golden shots on their pins through `RunProbe.ps1`, and a C2
 probe with a test floor folder that floors 83 polygons. The traffic gate is not reached on C2 until
 the chapter has dressing models, and no unit test covers `Drives`.
@@ -658,7 +658,7 @@ every near variant of one placement show the same roof.
 - **Grade.** `c2.py` still grades a house from its kind's roof cell, so every grade is the one A4
   wrote and the walls stand where they stood.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the merged tree with every item in: units 10,837 passed and 6 skipped, engine 594 passed and 5 skipped with engine errors clean, 13 golden shots hash-identical, 223 s. The release tier did not run.
 
 **Goal.** A street of one house kind reads as mixed roofs under Enhanced, a district from 300 m
 and 700 m reads as one town, and no house changes its roof colour at the hand-over.
@@ -691,7 +691,7 @@ above. Each tree takes an instance colour from its seed, the same on its near an
 `CityDressing` gains a tinted kind flag, further shapes per sized tree kind and the oak and gum
 shares.
 
-**Verified.** <pending orchestrator run> The item's own checks: targeted units 38 of 38, the
+**Verified.** The complete `RunTests.ps1` passes on the merged tree with every item in: units 10,837 passed and 6 skipped, engine 594 passed and 5 skipped with engine errors clean, 13 golden shots hash-identical, 223 s. The release tier did not run. The item's own checks: targeted units 38 of 38, the
 `city-buildings` suite, the format gate, four golden poses on their pins, and APPALACHIA's 33 models
 regenerating byte-identical.
 
