@@ -43,6 +43,7 @@ models and paint, so the plan has one house style to author and one block layout
 | 7 | Do the streets keep the original paint, as C5's do? | **No, "replace the streets textures too with markings"**: a floor set can opt in to covering its street bands, and C2's floor paints asphalt with period markings. C5 keeps its paint |
 | 8 | A4's porch roofs reach 1.3 m and its awnings 0.9 m outside the original collision hull, and walls in shade read darker and warmer than the original. Change either? | **No**, the overhang is accepted, and the shaded walls are the Enhanced lighting's tuning |
 | 9 | Each house kind has one fixed roof colour, as in the original, and a street shows a uniform row of roofs. Keep the original's colour per kind? | **No, "roll the roof colors freely"**: each placed house rolls its roof from a wider palette by its seed (B16). The repetition was a limit of the original's time and the roofs are no gameplay element |
+| 10 | Flooring the strip polygons also floors a C5 dock block with authored factory halls, where the bare floor lays park lots and trees against them, as it already does on 82 shipped C5 polygons. Keep the paint under authored buildings, keep dressing out of their footprints, or leave the look? | **Leave as shipped.** The strip fix is taken and the two Enhanced C5 goldens are re-pinned. Keeping the paint would turn downtown back to dark paint. |
 | 5 | B11 found the residential paints repeat every 128 m and the floor's frame is 256 m. Stop wave B or change the runtime? | **Add a tile size read from the layout (B15)**, apart from the size C2 fits the frame better than C5 does; C5 stays unchanged |
 
 ## ⚠ Read this before implementing anything
@@ -133,6 +134,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 16. ☑ Roof colours rolled per placed house from a wider palette
 17. ☑ Detailed yard trees on the Appalachian hero builder
 18. ☑ The turned residential polygons are floored
+19. ☑ The strip polygons are floored
 15. ☑ A tile size per layout in the floor, its shader and the dressing, and C2's `ground_layout.json`
 
 ## Dependency and parallelism notes
@@ -723,7 +725,7 @@ within `FrameSlack`) and two half-turned `U-X V-Z` triangles of `resblock_trans1
 turns with it, so a mirrored polygon's pieces turn but are not mirrored. Traffic lays no lane on a
 framed polygon; no driven layout has one.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the merged tree: units 10,843 passed and 6 skipped, engine 594 passed and 5 skipped with engine errors clean, 13 golden shots hash-identical, 288 s. The goldens under `-Release` pass with every release-only shot on its pin, the two re-pinned Enhanced C5 shots among them. The release tier's engine suites did not run.
 
 **Goal.** The mirrored and half-turned residential tiles show the floor, with their houses on its
 lots, instead of the dark blurred paint cut hard against the floor.
@@ -749,3 +751,17 @@ triangles each lie in `U+X V+Z` but at different whole UVs, joined through zero-
 triangles, and `InFrame` wants one whole offset per polygon. A per-triangle frame test floors all
 six, but it also floors one clear `cblock7` strip (and admits flagged ones) on C5 and moves C5's
 two Enhanced goldens, so it waits on a decision to re-pin them.
+
+## B19 ☑ The strip polygons are floored
+
+**Landed.** `CityGround.InFrame` tests every triangle with its own whole-UV offset and skips a triangle of no area (`ZeroAreaM2`), so a triangle strip that seams its UV at a whole repeat through zero-area triangles is in frame. C2's six strip polygons (0.385 km², between x -7168 and -3968, z -4096 and -3200) are floored: `floored=172 turned=0 framed=7 other_frame=0`. C5 floors three more: two flagged `cblock3` polygons on node g4702 with the bare set (155,818 m² and 63,360 m²) and one clear `cblock7` polygon on g4704 (93,690 m²). C5's log reads `floored=2027 other_frame=20`. The two Enhanced C5 goldens are re-pinned: the new street runs rebuild the city-wide traffic loops, so cars stand elsewhere at frame 120. With `CSVM_CITY_TRAFFIC=off` the night shot is unchanged.
+
+**Verified.** The complete `RunTests.ps1` passes on the merged tree: units 10,843 passed and 6 skipped, engine 594 passed and 5 skipped with engine errors clean, 13 golden shots hash-identical, 288 s. The goldens under `-Release` pass with every release-only shot on its pin, the two re-pinned Enhanced C5 shots among them. The release tier's engine suites did not run.
+
+**Goal.** No residential block on C2 keeps the dark blurred paint beside the floor, and C5's dock wedges read as city floor.
+
+**Evidence (confidence: looked at).** Before, the C2 strips showed the blurred original paint cut against the floor. After, floor, lots and dressing agree across each seam. On C5, g4704's buildings stand on their lots, and g4702's black wedges continue the street grid.
+
+**Approach.** One test per triangle in place of one offset per polygon; nothing else changes.
+
+**⚠ Traps.** g4702's smaller polygon carries authored factory halls, and the bare floor lays park lots and trees against them. The same look ships on 82 flagged C5 polygons (5.98 km²): downtown hand-built tower blocks, dock factories, building sites and the CTF bases. A rule that keeps the paint wherever an authored building stands un-floors 72 polygons (about 5.4 km²), downtown included, and turns it back to dark paint, so the look stays as shipped (Decision 10).

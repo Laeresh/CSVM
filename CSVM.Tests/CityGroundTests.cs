@@ -117,6 +117,42 @@ public sealed class CityGroundTests
         Assert.Equal(0, census.TwoFrames);
     }
 
+    /// <summary>A strip whose triangles lie in the frame at different whole UVs, seamed through triangles of no area,
+    /// stands its set. One with a triangle off the frame keeps the paint.</summary>
+    [Fact]
+    public void AStripSeamedAtWholeUvsStandsItsSet()
+    {
+        var gamez = World(out _);
+        var mesh = gamez.Meshes[0];
+        GameZPolygon Strip(float x0, float lastU)
+        {
+            // Two 256 m tiles; the seam repeats the shared edge with the second tile's UVs, one whole U lower.
+            var corners = new (float X, float Z, float U, float V)[]
+            {
+                (0f, 0f, 0f, 0f), (0f, 256f, 0f, 1f), (256f, 0f, 1f, 0f), (256f, 256f, 1f, 1f),
+                (256f, 0f, 0f, 0f), (256f, 256f, 0f, 1f), (512f, 0f, 1f, 0f), (512f, 256f, lastU, 1f),
+            };
+            var poly = new GameZPolygon { MaterialIndex = 0, TriangleStrip = true, UvCoords = new List<Vector2>() };
+            foreach (var c in corners)
+            {
+                poly.VertexIndices.Add(mesh.Vertices.Count);
+                mesh.Vertices.Add(new Vector3(x0 + c.X, 0f, c.Z));
+                poly.UvCoords.Add(new Vector2(c.U, c.V));
+            }
+            mesh.Polygons.Add(poly);
+            return poly;
+        }
+
+        var seamed = Strip(8192f, 1f);
+        var offFrame = Strip(9216f, 1.3f);
+        var found = CityGround.Resolve(gamez, CityGround.Layout.Parse(LayoutJson), out _);
+        var ground = gamez.Nodes[1];
+        Assert.True(CityGround.InFrame(mesh, seamed, Transform3D.Identity));
+        Assert.Equal(("cblock7", "cblock7"), found[(ground, seamed)]);
+        Assert.False(CityGround.InFrame(mesh, offFrame, Transform3D.Identity));
+        Assert.Null(found[(ground, offFrame)].Set);
+    }
+
     /// <summary>Placements of one mesh with one floor share a key, one with another floor takes the next, and one that
     /// floors nothing takes none.</summary>
     [Fact]

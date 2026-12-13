@@ -65,6 +65,9 @@ public sealed class CityGround
     // How far, in UV, a corner may sit off the U+X V+Z frame of one repeat with whole UVs on whole tiles.
     internal const float FrameSlack = 0.01f;
 
+    // Twice the XZ area, in square metres, under which a triangle is a strip's seam and has no frame.
+    internal const float ZeroAreaM2 = 1e-3f;
+
     // Coplanar layers lie within this of each other (VegetationGround's rule).
     internal const float CoplanarM = 0.5f;
 
@@ -409,9 +412,9 @@ public sealed class CityGround
         return false;
     }
 
-    /// <summary>Whether every corner of <paramref name="poly"/> placed by <paramref name="xf"/> lies on the U+X V+Z frame
-    /// of one <paramref name="tileM"/> repeat, or the <paramref name="frame"/>-th of <see cref="Frames"/>. Its whole UVs
-    /// then fall on world multiples of the repeat. In U+X V+Z, u = x / tileM + i and v = z / tileM + j.</summary>
+    /// <summary>Whether every triangle of <paramref name="poly"/> placed by <paramref name="xf"/> lies on the U+X V+Z frame
+    /// of one <paramref name="tileM"/> repeat, or the <paramref name="frame"/>-th of <see cref="Frames"/>. A triangle of no
+    /// area is skipped. Each triangle's whole UVs then fall on world multiples of the repeat. In U+X V+Z, u = x / tileM + i and v = z / tileM + j.</summary>
     internal static bool InFrame(GameZMesh mesh, GameZPolygon poly, Transform3D xf, int frame = 0, float tileM = Layout.DefaultTileM)
     {
         var uvs = poly.UvCoords;
@@ -425,14 +428,25 @@ public sealed class CityGround
             var xz = new Vector2(p.X, p.Z) / tileM;
             return new Vector2(uvs[k].X - fu.Dot(xz), uvs[k].Y - fv.Dot(xz));
         }
-        var whole = Tile(0).Round();
-        for (int k = 0; k < n; k++)
+        // Each triangle takes its own whole UVs, since the floor repeats every whole UV. A strip may seam its UV at a
+        // whole repeat through triangles of no area, which draw nothing.
+        bool any = false;
+        for (int i = 0; i + 2 < n; i++)
         {
-            var off = Tile(k) - whole;
-            if (MathF.Abs(off.X) > FrameSlack || MathF.Abs(off.Y) > FrameSlack)
-                return false;
+            var (a, b, c) = VegetationGround.Positions(poly, i);
+            Vector3 pa = xf * mesh.Vertices[poly.VertexIndices[a]], pb = xf * mesh.Vertices[poly.VertexIndices[b]], pc = xf * mesh.Vertices[poly.VertexIndices[c]];
+            if (MathF.Abs(((pb.X - pa.X) * (pc.Z - pa.Z)) - ((pc.X - pa.X) * (pb.Z - pa.Z))) < ZeroAreaM2)
+                continue;
+            var whole = Tile(a).Round();
+            foreach (int k in new[] { a, b, c })
+            {
+                var off = Tile(k) - whole;
+                if (MathF.Abs(off.X) > FrameSlack || MathF.Abs(off.Y) > FrameSlack)
+                    return false;
+            }
+            any = true;
         }
-        return true;
+        return any;
     }
 
     /// <summary>The file stem a texture name compares by: <c>cblock7.tif</c> is <c>cblock7</c>.</summary>
