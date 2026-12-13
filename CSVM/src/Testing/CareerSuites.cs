@@ -1788,10 +1788,11 @@ internal static class CareerSuites
 
         // A shard's suites share one scratch folder, so the file is named by its worlds. It is the committed file with these
         // worlds' measured lists in place, ready to copy over it.
-        foreach (var (file, fresh) in new[] { ("career_land_sites.json", CareerLandSites.Write(measured)), ("career_pickup_sites.json", CareerLandSites.WritePickups(pickups)) })
+        foreach (var (path, fresh) in new[] { (CareerLandSites.DefaultPath, CareerLandSites.Write(measured)), (CareerLandSites.PickupPath, CareerLandSites.WritePickups(pickups)) })
         {
-            string path = System.IO.Path.Combine(ctx.RepoRoot, "CSVM", "data", file);
-            var committed = System.IO.File.Exists(path) ? Lists(System.IO.File.ReadAllText(path)) : new();
+            // Through res://, since an exported build has no checkout to read.
+            string file = System.IO.Path.GetFileName(path);
+            var committed = Godot.FileAccess.FileExists(path) ? Lists(Godot.FileAccess.GetFileAsString(path)) : new();
             var lists = Lists(fresh);
             var drifted = chapters.Where(c => !committed.TryGetValue(c, out var listed) || JsonSerializer.Serialize(listed) != JsonSerializer.Serialize(lists[c])).ToList();
             if (drifted.Count > 0)
