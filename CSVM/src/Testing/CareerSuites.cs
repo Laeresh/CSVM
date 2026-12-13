@@ -5918,6 +5918,14 @@ internal static class CareerSuites
         FlyLive(session, 2.5f);
         Shot(Wide(), "bag-burning");
         ctx.Check(routed.Any(r => r.StartsWith(GeneratedEffects.LargeBlast, StringComparison.Ordinal)), $"envelope2 burns under fireballs [{string.Join(",", routed)}]");
+        // The dead bag's section: every engine and turret nearest it along the hull dies with it, and the others run on.
+        var onHull = session.WorldRuntime.Destructibles.All.Where(i => host.IsAncestorOf(i.Anchor)).ToList();
+        var sections = onHull.Where(i => AnimRuntime.NameOf(i.Anchor).StartsWith("envelope", StringComparison.Ordinal)).ToList();
+        float Along(DestructibleRegistry.Instance i) => (host.GlobalTransform.AffineInverse() * i.Centre).Z;
+        var mounted = onHull.Except(sections).ToLookup(i => sections.MinBy(b => Mathf.Abs(Along(b) - Along(i)))!.Anchor == bag);
+        bool Dead(DestructibleRegistry.Instance i) => i.Status == DestructibleRegistry.State.Destroyed;
+        ctx.Check(mounted[true].Count() >= 2 && mounted[true].All(Dead) && mounted[false].Count(Dead) <= 2 && mounted[false].Any(i => !Dead(i)),
+            $"envelope2 dead takes its section's {mounted[true].Count()} engine(s) and turret(s) with it ({mounted[true].Count(Dead)} dead), and of the {mounted[false].Count()} elsewhere only those shot before are dead ({mounted[false].Count(Dead)})");
         session.WorldRuntime.ExternalEffect = play;
         FlyLive(session, 5f);
         bool canvas = bag.FindChild("body", recursive: false, owned: false) is Node3D skin && skin.Visible;

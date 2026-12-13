@@ -44,6 +44,9 @@ public sealed partial class ZeppelinRuntime : Node
     // How far either side of its keel a grounded wreck's heel is probed.
     private const float SinkBeam = 22f;
 
+    // The original's gas bag scripts call their section's destroy definitions half a second in.
+    private const float SectionDelay = 0.5f;
+
     // A grounded wreck's skid (m/s2), and how fast it turns (rad/s) and drops (m/s) onto the slope.
     private const float SettleBrake = 6f;
     private const float SettleTurn = 0.06f;
@@ -817,6 +820,7 @@ public sealed partial class ZeppelinRuntime : Node
             }
 
             PollDamage(zep);
+            StepDoomed(zep, dt);
             if (!zep.Dead)
             {
                 StepBroadside(zep, dt);   // F19: a dead zeppelin's cannons go quiet
@@ -1195,6 +1199,46 @@ public sealed partial class ZeppelinRuntime : Node
         _runtime?.SetSubtreeOpacity(zep.Host, dormant ? 0f : 1f);
     }
 
+    // A dead gas bag of a hull of our own takes its section's engines and turrets with it.
+    // An original gas bag's destruction script does the same. A part belongs to the bag nearest it along the hull.
+    private void DoomSection(LiveZeppelin zep, DestructibleRegistry.Instance bag)
+    {
+        if (_runtime == null || zep.Def.SinkKeel == null)
+        {
+            return;
+        }
+
+        var toHull = zep.Host.GlobalTransform.AffineInverse();
+        float Along(DestructibleRegistry.Instance inst) => (toHull * inst.Centre).Z;
+        foreach (var part in _runtime.Destructibles.All)
+        {
+            if (ZoneIsAlive(part) && !zep.GasbagInstances.Contains(part) && OnHull(zep, part)
+                && zep.GasbagInstances.MinBy(b => Mathf.Abs(Along(b) - Along(part))) == bag)
+            {
+                zep.Doomed.Add((SectionDelay, part, bag.LastShooter));
+            }
+        }
+    }
+
+    private void StepDoomed(LiveZeppelin zep, float dt)
+    {
+        for (int i = zep.Doomed.Count - 1; i >= 0; i--)
+        {
+            var (left, part, shooter) = zep.Doomed[i];
+            if (left > dt)
+            {
+                zep.Doomed[i] = (left - dt, part, shooter);
+                continue;
+            }
+
+            zep.Doomed.RemoveAt(i);
+            if (ZoneIsAlive(part))
+            {
+                _runtime?.DamageAt(part.DamageNode, part.MaxHealth, shooter);
+            }
+        }
+    }
+
     private void PollDamage(LiveZeppelin zep)
     {
         if (zep.Damage is not { } damage)
@@ -1232,6 +1276,7 @@ public sealed partial class ZeppelinRuntime : Node
                 if (inst is { Status: DestructibleRegistry.State.Destroyed })
                 {
                     PartDestroyed?.Invoke(_live.IndexOf(zep), node, false, inst.LastShooter);
+                    DoomSection(zep, inst);
                 }
             }
         }
@@ -1328,6 +1373,9 @@ public sealed partial class ZeppelinRuntime : Node
 
         // Seconds a killed hull whose record sinks it has been sinking.
         public float SinkTime { get; set; }
+
+        // Parts a dead gas bag takes with it, each with the seconds it has left (DoomSection).
+        public List<(float Left, DestructibleRegistry.Instance Part, int Shooter)> Doomed { get; } = new();
 
         // The sinking hull's keel has met the ground at one point, and then it lies along the ground.
         public bool Grounded { get; set; }
