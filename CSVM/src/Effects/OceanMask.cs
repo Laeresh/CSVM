@@ -219,14 +219,6 @@ internal sealed class OceanMask
             return kept;
         }
         var mask = BakeNew(root, scene, textures, skip, movers);
-        // ⚠ Do not drop this collection. Reading MeshInstance3D.Mesh mints a managed wrapper for
-        // every mesh whose wrapper was already collected, and each holds its mesh until collected.
-        // A short run that quits first leaves hundreds alive, and Godot's exit check aborts.
-        long gcStart = System.Diagnostics.Stopwatch.GetTimestamp();
-        GC.Collect();
-        if (mask != null)
-            mask.Timing += string.Create(CultureInfo.InvariantCulture,
-                $" gc={System.Diagnostics.Stopwatch.GetElapsedTime(gcStart).TotalMilliseconds:0}");
         if (memo == null || memo.Root != root)
             Baked.AddOrUpdate(scene, memo = new Memo(root, new Dictionary<bool, OceanMask?>()));
         memo.Masks[hidden] = mask;
