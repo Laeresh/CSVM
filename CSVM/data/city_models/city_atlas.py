@@ -116,6 +116,16 @@ TILE_ROOF = (False, False, False, False, True, True)
 METAL = np.array((110, 110, 113)) / 255.0
 GLASS = np.array((0.075, 0.085, 0.105))
 BLIND_COL = np.array((0.17, 0.16, 0.14))
+# Whether the ids carry glass weights. A daylight sheet carries none, and CityModels then lights no window.
+LIT = True
+# The roofs a sheet rolls per building, None where every roof cell is its family's colour: per row its
+# ((r, g, b) sRGB 0..255, slots) entries, PALETTE_SLOTS slots a row. Row 0 colours the roof cell of family
+# ROLLED_ROW (CityModels' TileRoofFamily), painted as neutral tiles, and row 1 the next family's, neutral tar.
+# A neutral cell's linear mean is ROLLED_MEAN, the inverse of CityModels' RolledRoofGain.
+ROOF_PALETTE = None
+ROLLED_ROW = 4
+PALETTE_SLOTS = 32
+ROLLED_MEAN = 0.25
 
 
 def luma(rgb):
@@ -243,7 +253,7 @@ def paint_tile(spec, rng):
                 for x in xs:
                     t = min(1.0, abs(x + 0.5 - c) / (half + 2))
                     top = y1 + rise * np.sqrt(max(0.0, 1 - t * t))
-                    _box(img, x, x + 1, y1, int(top) + 3, np.array(spec["sill"]) * 0.95)
+                    _box(img, x, x + 1, y1, int(top) + spec.get("hood", 3), np.array(spec["sill"]) * 0.95)
                 arch_top = y1 + int(rise)
             if spec.get("sill"):
                 _box(img, x0 - 2, x1 + 2, y0 - 2, y0, spec["sill"])
@@ -349,6 +359,16 @@ def _scale_to(img, target):
     return np.clip(img * (target / m), 0, 1)
 
 
+def _scale_roof(img, target):
+    """_scale_to for a roof: one whose brightest texel would clip keeps its mean and has its contrast pulled in
+    until that texel is white, so a pale tile roof keeps its courses."""
+    out = img * (target / luma(img * 255).mean())
+    if out.max() <= 1:
+        return np.clip(out, 0, 1)
+    mean, peak = out.reshape(-1, 3).mean(0), out.reshape(-1, 3).max(0)
+    return np.clip(mean + (out - mean) * ((1 - mean) / np.maximum(peak - mean, 1e-9)).min(), 0, 1)
+
+
 def _paint_wall(spec, rng):
     """paint_tile, with the stream advanced as a row re-spaced to a common bay grid was first drawn
     (its stream_bays), so every cell painted after it keeps its noise."""
@@ -381,14 +401,23 @@ def paint(seed=11):
             assert max(w.max() for w in walls) <= 1, "a held wall clips: lower its colour"
         for c, img in enumerate(walls):
             _place(atlas, img, f, c)
-        roof = _scale_to((paint_tile_roof if TILE_ROOF[f] else paint_roof)(ROOFS[f], rng), ROOF_LUMA[f])
+        roof = _scale_roof((paint_tile_roof if TILE_ROOF[f] else paint_roof)(ROOFS[f], rng), ROOF_LUMA[f])
         _place(atlas, roof, f, ROOF_COL)
         means.append((_mean(walls) * 255, roof.reshape(-1, 3).mean(0) * 255))
     # A stream of its own, so the cells above paint as they did before the metal joined.
     metal_rng = np.random.default_rng(seed + 1)
     for f in range(len(FAMILIES)):
         _place(atlas, paint_metal(metal_rng), f, METAL_COL)
+    # The rolled roofs' neutral cells, on a stream of their own for the same reason.
+    roll_rng = np.random.default_rng(seed + 2)
+    for r in range(len(ROOF_PALETTE or ())):
+        tile = (paint_tile_roof, paint_roof)[r]((0.7, 0.7, 0.7), roll_rng)
+        tile = tile * (ROLLED_MEAN / (tile ** 2.2).mean()) ** (1 / 2.2)
+        assert tile.max() <= 1, "a neutral roof cell clips"
+        _place(atlas, tile, ROLLED_ROW + r, ROOF_COL)
     assert paint_boards(atlas, seed) == POSTERS
+    if not LIT:
+        ids[..., 2] = 0
     return np.round(atlas * 255).astype(np.uint8), ids, means
 
 
@@ -645,6 +674,84 @@ def _place(dst, tile, row, col):
     t = np.pad(tile[::-1], ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), mode="wrap")
     y, x = row * CELL, col * CELL
     dst[y:y + CELL, x:x + CELL, :t.shape[2]] = t
+
+
+# ---- the suburb sheet, C2's houses (c2.py). Drawn after what the originals show, at their measured means
+# (analysis/city-hulls/FINDINGS.md, "C2 textures and families"): one pale stucco wall under a terracotta, a
+# cream or a buff tile roof, and a buff shopfront under a grey-green flat roof. A house's grade reads those
+# roof cells, and its doors, panes and vents wear them; its roof itself wears a neutral cell and the colour
+# its placement rolls from ROOF_PALETTE. Each luma stands SUBURB_LIFT over its original's, so a house's grade
+# down to it stays at most 1.
+SUBURB_LIFT = 1.08
+# TUNE. A tile roof's luma over its original's. The original shows a lit slope at its texture's colour and a
+# shaded one at 0.38 of it, so a terracotta roof reads maroon; the Enhanced light fills the shaded slopes, so the
+# cells stand darker than the textures, set so a roof's mean over a lit and a shaded view meets the original's.
+# c2.py grades a house as if they stood at the lift.
+SUBURB_ROOF_LIFT = (0.74, 0.84, 0.88, SUBURB_LIFT)
+# The sill colour is also the lintel's and the arch's: the terracotta hood the original's wall paints over each
+# window, 0.3 m tall. Two of the four rows are arched, as the original's wall arches some of its windows.
+_HOOD = (0.62, 0.30, 0.25)
+_STUCCO = (
+    dict(finish="render", bays=4, win=(1.1, 1.7, 0.85), frame=(0.93, 0.93, 0.90), muntins="6over6", sill=_HOOD, lintel=0.3),
+    dict(finish="render", bays=2, pair=True, win=(1.0, 1.7, 0.85), frame=(0.22, 0.33, 0.27), muntins="sash",
+         sill=_HOOD, lintel=0.3),
+    dict(finish="render", bays=4, win=(1.0, 1.6, 0.9), frame=(0.36, 0.24, 0.18), muntins="2x2", sill=_HOOD,
+         arch="round", hood=5),
+    dict(finish="render", bays=2, win=(2.2, 1.6, 0.9), frame=(0.93, 0.93, 0.90), muntins="tri", sill=_HOOD,
+         arch="segment", hood=5),
+)
+# TUNE: the stucco's tints per family, so a street shows different houses; each family's mean stays a step cool,
+# as the original's stucco is (166, 166, 172).
+_STUCCO_WALLS = (((0.88, 0.89, 0.93), (0.92, 0.90, 0.86), (0.85, 0.89, 0.92), (0.92, 0.92, 0.91)),
+                 ((0.92, 0.88, 0.85), (0.87, 0.91, 0.89), (0.88, 0.89, 0.93), (0.91, 0.89, 0.85)),
+                 ((0.92, 0.92, 0.91), (0.84, 0.88, 0.93), (0.92, 0.89, 0.87), (0.89, 0.90, 0.92)))
+_SHOP = (
+    dict(wall=(0.62, 0.57, 0.49), finish="render", bays=2, win=(2.6, 2.2, 0.85), frame=(0.20, 0.20, 0.20), muntins="tri",
+         sill=(0.50, 0.47, 0.42), lintel=0.3),
+    dict(wall=(0.60, 0.44, 0.35), finish="brick", bays=2, win=(2.4, 2.1, 0.9), frame=(0.86, 0.84, 0.78), muntins="tri",
+         sill=(0.72, 0.68, 0.60), lintel=0.3),
+    dict(wall=(0.66, 0.62, 0.52), finish="cladding", bays=2, pair=True, win=(1.2, 2.2, 0.85), frame=(0.24, 0.26, 0.24),
+         muntins="sash", sill=(0.52, 0.50, 0.44)),
+    dict(wall=(0.57, 0.57, 0.50), finish="render", bays=2, win=(2.8, 2.0, 0.9), frame=(0.30, 0.22, 0.18), muntins="2x2",
+         sill=(0.46, 0.44, 0.40), lintel=0.25),
+)
+SUBURB = dict(
+    FAMILY_NAMES=("stucco house, terracotta tile", "stucco house, cream tile", "stucco house, buff tile",
+                  "shopfront, flat roof"),
+    FAMILIES=tuple(tuple(dict(spec, wall=w) for spec, w in zip(_STUCCO, walls)) for walls in _STUCCO_WALLS) + (_SHOP,),
+    WALL_LUMA=tuple(SUBURB_LIFT * v for v in (164.3, 164.3, 164.3, 146.8)),
+    ROOF_LUMA=tuple(k * v for k, v in zip(SUBURB_ROOF_LIFT, (65.7, 212.0, 174.8, 87.8))),
+    # The textures' means, the terracotta a step redder: the Enhanced light greys a dark roof.
+    ROOFS=tuple(tuple(c / 255 for c in rgb) for rgb in ((88, 52, 50), (224, 210, 190), (199, 171, 131), (89, 90, 73))),
+    TILE_ROOF=(True, True, True, False),
+    MEAN_OF={},
+    # The metal cell is a house's trim (fascia, steps), cream paint.
+    METAL=np.array((226, 221, 208)) / 255.0,
+    LIT=False,
+    # TUNE. The roofs a placed house rolls, as they show, with their slots of 32. Tile roofs: maroon, brick red,
+    # orange-red terracotta, faded clay, brown, cream, buff, weathered grey-green, slate. Flat roofs: grey-green
+    # felt, tar grey, gravel tan. The terracottas hold half the tile slots and no colour is saturated, so a
+    # district reads as one town from the air.
+    ROOF_PALETTE=(
+        (((78, 44, 42), 5), ((108, 56, 46), 6), ((132, 74, 54), 5), ((156, 116, 96), 3), ((98, 74, 58), 4),
+         ((184, 172, 152), 3), ((164, 142, 110), 3), ((104, 108, 94), 2), ((90, 92, 96), 1)),
+        (((96, 97, 79), 14), ((74, 74, 76), 10), ((128, 118, 98), 8)),
+    ),
+)
+
+
+def roof_palette():
+    """The rolled roofs' strip (rows, PALETTE_SLOTS, 3) uint8 sRGB. An entry fills its slots, so a slot
+    picked evenly picks a colour by its share."""
+    rows = [[rgb for rgb, slots in row for _ in range(slots)] for row in ROOF_PALETTE]
+    assert all(len(row) == PALETTE_SLOTS for row in rows), "a palette row's slots must sum to PALETTE_SLOTS"
+    return np.array(rows, np.uint8)
+
+
+def use(sheet):
+    """Rebinds the family tables to a sheet's (SUBURB), for a generator of a chapter other than C5. The layout
+    constants stay, since CityModels reads one layout for every chapter."""
+    globals().update(sheet)
 
 
 def grid_m(family):

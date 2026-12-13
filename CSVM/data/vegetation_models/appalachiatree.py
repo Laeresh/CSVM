@@ -913,4 +913,6 @@ def main():
                          np.round(np.clip(img[::-1], 0, 1) * 255).astype(np.uint8))
 
 
-main()
+# yardtree.py imports this file for its builders.
+if __name__ == "__main__":
+    main()
