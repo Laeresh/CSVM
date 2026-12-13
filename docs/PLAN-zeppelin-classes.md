@@ -101,7 +101,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☐ Settle whether the generated-model reader can carry glTF animation tracks
 2. ☐ Settle whether a co-op guest builds the cargo zeppelin through the host's path
-3. ☐ Zeppelin terms in `CONTEXT.md`
+3. ☑ Zeppelin terms in `CONTEXT.md`
 4. ☐ Class file, rules file and their reader
 5. ☐ Generic rigger, with the cargo zeppelin moved onto it
 6. ☐ Armor grade as a weapon gate on gas bags
@@ -188,7 +188,17 @@ which inputs (contract seed, owner faction, hull choice) the guest already has.
 
 **Verify.** The finding cites the lines on both the host and guest paths.
 
-## A3 ☐ Zeppelin terms in `CONTEXT.md`
+## A3 ☑ Zeppelin terms in `CONTEXT.md`
+
+**Landed.** `CONTEXT.md` has a "Zeppelin classes" section with fourteen entries: zeppelin class, role,
+size class, mount, gas bag, section, armor grade, penetration tier, gun turret, flak turret, battery,
+hangar bay, reserve and hook (with its three kinds: trapeze, side crane, stern crane). The entries
+separate armor grade from the armor ledger that damage spends, a hangar bay from the Hangar where a
+pilot picks a plane, a hook from the crate hook, and reserve from the original's dead `capacity` key.
+
+**Verified.** No test covers a glossary. The entries wait for the user's read.
+
+**Original approach (kept for reference).**
 
 **Goal.** The glossary defines the terms this plan's code and files use: class, role, size class,
 mount, gas bag, section, armor grade, penetration tier, gun turret, flak turret, battery, hangar bay,
