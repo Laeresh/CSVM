@@ -69,6 +69,9 @@ public sealed partial class GeneratedModels : Node
 
     private static readonly Dictionary<string, Dictionary<string, List<Part>>?> Files = new(StringComparer.Ordinal);
 
+    // A model file's meshless nodes (its marks) and where each stands, filled by Read.
+    private static readonly Dictionary<string, Dictionary<string, Vector3>> Marks = new(StringComparer.Ordinal);
+
     // The original's standard stage pair and the mineshack's death burst (docs/formats/destructibles.md).
     private static readonly ModelEffects Building = new("sputter_black_smoke_obj", "sputter_fire_smoke_obj",
         new[] { "large_fireball", "great_balls_of_fire", "large_black_smokeball" });
@@ -374,8 +377,9 @@ public sealed partial class GeneratedModels : Node
 
     /// <summary>Puts every texture <paramref name="stems"/> names into <paramref name="archive"/> under its gamez
     /// name; a missing file warns and draws the archive's fallback. A baked atlas is a JPEG and takes its
-    /// <c>_n</c> normal map, which only the Enhanced world-lit arm draws. A tiling material is a PNG and has none.</summary>
-    public static int AddTextures(TextureArchive archive, IEnumerable<string> stems)
+    /// <c>_n</c> normal map, which only the Enhanced world-lit arm draws. A tiling material is a PNG and has none.
+    /// <paramref name="repaint"/> may answer another picture for a stem's.</summary>
+    public static int AddTextures(TextureArchive archive, IEnumerable<string> stems, Func<string, Image, Image>? repaint = null)
     {
         int added = 0;
         foreach (string stem in stems)
@@ -388,7 +392,7 @@ public sealed partial class GeneratedModels : Node
                 Log.Warn("world", $"generated models: no readable {path}");
                 continue;
             }
-            archive.AddGenerated(TextureOf(stem), TextureOf(stem), image, baked ? ReadJpg($"{Folder}/{stem}_n.jpg.bin") : null);
+            archive.AddGenerated(TextureOf(stem), TextureOf(stem), repaint?.Invoke(stem, image) ?? image, baked ? ReadJpg($"{Folder}/{stem}_n.jpg.bin") : null);
             added++;
         }
         return added;
@@ -528,6 +532,75 @@ public sealed partial class GeneratedModels : Node
         return Box(file.Where(kv => kv.Key == "near0" || IsMoving(kv.Key)).SelectMany(kv => kv.Value));
     }
 
+    /// <summary>A destructible part's definition, built in code. It plays the original's stage smoke and fire as it
+    /// weakens. Its death hides the nodes <paramref name="off"/>, shows <paramref name="on"/> and bursts with smoke at
+    /// each of <paramref name="at"/>. Every node is a child of the pool's own node. With <paramref name="fade"/> the
+    /// hidden nodes burn away over that many seconds under a works' blasts. The bursts are our own effects.</summary>
+    internal static AnimDefinition PartDefinition(string name, float health, IReadOnlyList<Vector3> at, IReadOnlyList<string> off, IReadOnlyList<string> on, float fade = 0f, string? origin = null)
+    {
+        Dictionary<string, object?> At(Vector3 p) => new() { ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z };
+        var mid = At(at[0]);
+        var bursts = fade > 0f ? Works.Death : Small.Death;
+        // An effect lands at its node's drawn middle plus the offset, and a looping one burns at the node itself.
+        // A meshless origin node standing on the first point makes both exact.
+        string anchor = origin ?? off[0];
+        var damage = new List<object?>
+        {
+            Event("If", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = 0f } }),
+            Event("Elseif", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = health * 0.3f } }),
+            Call(Prop.Fire, anchor, mid),
+            Event("Elseif", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = health * 0.6f } }),
+            Call(Prop.Smoke, anchor, mid),
+            Event("Else", new()),
+            Event("Endif", new()),
+        };
+        string site = origin ?? (on.Count > 0 ? on[0] : off[0]);
+        var death = on.Select(n => (object?)Active(n, true)).ToList();
+        death.AddRange(off.Select(n => (object?)(fade > 0f ? Fade(n, fade) : Active(n, false))));
+
+        // A fade holds the events after it for its whole run. A burning part's bursts are therefore timed from
+        // the sequence's start, and play across the fade.
+        for (int i = 0; i < at.Count * bursts.Count; i++)
+        {
+            var burst = Call(bursts[i % bursts.Count], site, At(at[i / bursts.Count]), i == 0 ? 0f : 0.1f);
+            if (fade > 0f)
+                burst["start"] = new Dictionary<string, object?> { ["offset"] = "Sequence", ["time"] = fade * i / (at.Count * bursts.Count) };
+            death.Add(burst);
+        }
+
+        death.Add(Call(Prop.Smoke, site, mid, 0.2f));
+        if (fade > 0f)
+            death.AddRange(off.Select(n => (object?)Active(n, false)));
+        var def = new Dictionary<string, object?>
+        {
+            ["name"] = "pm_" + name,
+            ["anim_name"] = "pm_" + name,
+            ["activation"] = "WeaponHit",
+            ["health"] = health,
+            ["local_nodes_only"] = true,
+            ["reset_state"] = new Dictionary<string, object?>
+            {
+                ["events"] = off.Select(n => (object?)Active(n, true)).Concat(on.Select(n => (object?)Active(n, false)))
+                    .Concat(fade > 0f ? off.Select(n => (object?)Event("ObjectOpacityState", new() { ["node"] = n, ["state"] = false })) : Array.Empty<object?>()).ToList(),
+            },
+            ["sequences"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["name"] = "DAMAGE_SEQUENCE", ["seq_state"] = "Initial", ["events"] = damage },
+            },
+            ["unknown_seq"] = new Dictionary<string, object?> { ["name"] = "destroy_" + name, ["seq_state"] = "Initial", ["events"] = death },
+        };
+        return AnimDefinition.Parse(new AnimData(def), "generated:" + name);
+    }
+
+    // Hides the hull meshes of a model built outside Wire (AddNamed's), as Wire does for its own.
+    internal static void HideHullsOf(Node3D root) => HideHulls(root);
+
+    // A baked picture of the models' folder that no material names, such as a livery mask.
+    internal static Image? Picture(string stem) => ReadJpg($"{Folder}/{stem}.jpg.bin");
+
+    // A picture of the caller's own as a model texture stem's, for a material the folder holds no file for.
+    internal static void AddPicture(TextureArchive archive, string stem, Image image) => archive.AddGenerated(TextureOf(stem), TextureOf(stem), image);
+
     /// <summary>The file nodes of <paramref name="model"/> that move on a running train, in file order. A car has its trucks
     /// (<c>truck0</c>). The locomotive adds its drivers (<c>axle0</c>) and each side's rods and crosshead (<c>rods0</c>, <c>main0</c>,
     /// <c>head0</c>). Each stands in the built model as a node of its name at its parts' middle, drawn about it.</summary>
@@ -617,8 +690,11 @@ public sealed partial class GeneratedModels : Node
         {
             parts = new Dictionary<string, List<Part>>(StringComparer.Ordinal);
             var meshes = state.GetMeshes();
+            var marks = Marks[model] = new Dictionary<string, Vector3>(StringComparer.Ordinal);
             foreach (var node in state.GetNodes())
             {
+                if (node.Mesh < 0)
+                    marks[node.OriginalName] = node.Position;
                 if (node.Mesh < 0 || node.Mesh >= meshes.Count || meshes[node.Mesh].Mesh is not { } importer)
                     continue;
                 var list = new List<Part>();
@@ -730,6 +806,16 @@ public sealed partial class GeneratedModels : Node
         };
         return AnimDefinition.Parse(new AnimData(def), "generated:" + model);
     }
+
+    // A node's subtree fading out over the seconds (OBJECT_OPACITY_FROM_TO), which also drops its colliders at the end.
+    private static Dictionary<string, object?> Fade(string node, float seconds) =>
+        Event("ObjectOpacityFromTo", new()
+        {
+            ["node"] = node,
+            ["opacity_from"] = new Dictionary<string, object?> { ["opacity"] = 1f },
+            ["opacity_to"] = new Dictionary<string, object?> { ["opacity"] = 0f },
+            ["run_time"] = seconds,
+        });
 
     private static Dictionary<string, object?> Active(string node, bool state) =>
         Event("ObjectActiveState", new() { ["node"] = node, ["state"] = state });
@@ -1069,6 +1155,61 @@ public sealed partial class GeneratedModels : Node
                 Stems.UnionWith(GeneratedEffects.Stems);
             }
             return root.Index;
+        }
+
+        /// <summary>Appends <paramref name="model"/> as a root named <paramref name="name"/>, its children the file's
+        /// nodes under their own names, so a record can name them. A part with a hull is a group of its mesh, named <c>skin</c>, and the hull:
+        /// <c>col_&lt;part&gt;</c>, a <c>col_&lt;part&gt;0..n</c> run, or <paramref name="hullOf"/>'s. The other
+        /// <c>collision</c> hulls stand on the root, and each mark is an empty node. A part <paramref name="shown"/>
+        /// refuses is built switched off; one it answers null for is not built. A node <paramref name="parentOf"/>
+        /// names a parent for hangs under that part, whose own mesh then draws on a child named <c>body</c>.</summary>
+        public int? AddNamed(string model, string name, Func<string, bool?> shown, Func<string, string?> hullOf, Func<string, string?> parentOf)
+        {
+            if (Read(model) is not { } parts)
+                return null;
+            var children = new List<int?>();
+            var taken = new HashSet<string>(StringComparer.Ordinal);
+            var byName = new Dictionary<string, int>(StringComparer.Ordinal);
+            var parents = parts.Keys.Concat(Marks[FileOf(model)].Keys).Select(parentOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
+
+            void Place(string node, int index)
+            {
+                if (parentOf(node) is { } parent && byName.TryGetValue(parent, out int under))
+                    _gamez.Nodes[under].Children.Add(index);
+                else
+                    children.Add(index);
+            }
+
+            foreach (string part in parts.Keys.Where(k => !k.StartsWith("col", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal))
+            {
+                if (shown(part) is not { } on)
+                    continue;
+                var solids = new[] { "col_" + part, hullOf(part) }.OfType<string>().Where(taken.Add)
+                    .Select(hull => Node("pm_collision_" + hull, model, parts, hull, false, true)).Where(solid => solid != null).ToArray();
+                string named = parents.Contains(part) ? "body" : part;
+                if (Node(solids.Length > 0 ? "skin" : named, model, parts, part, false, false) is not { } drawn)
+                    continue;
+
+                // A drawn mesh is not solid, and neither is anything under it, so its hulls stand beside it in a group.
+                // Each hull's name is its own: Godot renames a second sibling of one name, and HideHulls reads the name.
+                if (solids.Length > 0)
+                    drawn = Group(named, true, solids.Prepend(drawn).ToArray());
+                int top = parents.Contains(part) ? Group(part, true, drawn) : drawn;
+                _gamez.Nodes[top].Active = on;
+                byName[part] = top;
+            }
+            // Parents sort before their own nodes (leng1 before leng1_prop), so each is built by the time it is asked for.
+            foreach (var (part, index) in byName.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                Place(part, index);
+            foreach (string hull in parts.Keys.Where(k => k.StartsWith("collision", StringComparison.Ordinal) && !taken.Contains(k)))
+                children.Add(Node("pm_collision_" + hull, model, parts, hull, false, true));
+            foreach (var (mark, at) in Marks[FileOf(model)])
+            {
+                int node = Group(mark, true);
+                _gamez.Nodes[node].Local = new Transform3D(Basis.Identity, at);
+                Place(mark, node);
+            }
+            return Group(name, true, children.ToArray());
         }
 
         private int Group(string name, bool active, params int?[] children)

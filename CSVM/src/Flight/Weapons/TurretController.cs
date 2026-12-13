@@ -576,6 +576,13 @@ public sealed class TurretController
     /// on the turret, set to the walk's flag, so the same call both wakes and stows).</summary>
     public void SetActivated(bool activated) => Activated = activated;
 
+    /// <summary>Divides the refire window by <paramref name="barrels"/>, for a mount whose <c>ai.zrd</c> row paces one barrel.</summary>
+    public void SplitRefire(int barrels)
+    {
+        _refireMin /= barrels;
+        _refireMax /= barrels;
+    }
+
     /// <summary>One gunner tick: duty cycle, acquire, aim, slew, pose, fire. A dormant
     /// emplacement takes no tick at all, <c>ACTIVATED</c> gates tracking as well as fire.</summary>
     public void SimStep(float dt)

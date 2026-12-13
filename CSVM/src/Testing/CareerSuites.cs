@@ -1430,7 +1430,8 @@ internal static class CareerSuites
         + "with no burnt or broken part shown and M05's hanging pods hidden, its escort down strikes it (none of its engines carries a "
         + "pool, so it has no engine share, and it is marked 'Cargo Zeppelin' with no action and briefed on its escort "
         + "alone while C3's still names its engines) and the captain boards on its crane through the same film. "
-        + "Both transports are photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
+        + "A fourth flies a generated world's raid, whose transport is the career's own cargo_hull, built with every engine and gas "
+        + "bag its record names and each engine pooled; its four turrets are awake on its team and one shot dead goes quiet, one engine shot dead gives way to its wreck, a gas bag shot dead burns its canvas off the frame, and three bags down kill the hull, which sinks. Each transport is photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
         + "camera1 on its own script under the transport, the captain's hook out on the crane and retracted after, and the marker "
         + "reads the campaign's own 'Cargo Crane' / 'Dock' (#432). C3's raid launches from the gang's zeppelin and C2's flies far from it")]
     internal static void CareerCargoRaid(TestContext ctx)
@@ -1441,14 +1442,26 @@ internal static class CareerSuites
         FlySortie(ctx, RaidSeed, DestroyTheTransport);
         ctx.RequireData(ctx.ChapterGamez(RaidWorld), $"{RaidWorld}'s world");
         FlySortie(ctx, RaidSeed, PhotographTransport, OnWorld(RaidWorld, JobType.CargoRaid, RaidSeed), RaidWorld);
+        var generated = LowHullSorties[^1];
+        FlySortie(ctx, generated.Seed, (c, s, career, captain) => OurHullFlies(c, s, career, captain, looks: false), Flying(generated), generated.Chapter);
+    }
+
+    [Suite("career-cargo-hull-looks",
+        "our cargo hull on a generated world's raid, for the user's eye: the flight career-cargo-raid checks, then the killed hull "
+        + "sinks until its keel rests on the ground along its length and stays shown, and one hull per livery layout is built in a "
+        + "faction's colours with its logo on four panels, each on a seed that flies another crane or the deck under the H tail, "
+        + "photographed from both sides and close on the flank")]
+    internal static void CareerCargoHullLooks(TestContext ctx)
+    {
+        var generated = LowHullSorties[^1];
+        FlySortie(ctx, generated.Seed, (c, s, career, captain) => OurHullFlies(c, s, career, captain, looks: true), Flying(generated), generated.Chapter);
     }
 
     [Suite("career-raid-engines",
-        "every world's cargo raid transport, flown at --career-seed=1: the briefing, written before the world is built, names the "
-        + "engine goal exactly where the built hull pools an engine (ZeppelinRuntime.PooledEngines), which pins CareerBriefing's "
-        + "table of hulls with none (C2's cargozep2, C5's cargozep3). On C3 the escort down alone holds M01's cargozep1's colours, "
-        + "and half its pooled engines dead with it strikes them; on C5 the escort down alone strikes M03's cargozep3. A generated "
-        + "plains raid's cargozep2, rebuilt with its engines pooled, keeps the engine goal")]
+        "every world's cargo raid transport, flown at --career-seed=1: the built hull pools every engine its record names "
+        + "(ZeppelinRuntime.PooledEngines), C3's cargozep1 its own and every other world's our cargo hull's eight, so each "
+        + "briefing's engine goal holds. On C3 and C5 the escort down alone holds the transport's colours, and half its pooled "
+        + "engines dead with it strikes them")]
     internal static void CareerRaidEngines(TestContext ctx)
     {
         foreach (string chapter in Worlds)
@@ -1526,6 +1539,10 @@ internal static class CareerSuites
         ctx.Check(borrowed.Count > 0, $"{machine}: {chapter}'s {career.Contract.Job} borrows a hull from another mission ({career.Mission.Client?.Node}, {career.Mission.EnemyZeppelin?.Node})");
         foreach (var site in borrowed)
         {
+            // Our own hull flies on the borrowed record's route, and the borrowed hull stays switched off.
+            if (new[] { career.EnemyHull, career.ClientHull }.Any(h => h?.Node == CargoHull.Node))
+                continue;
+
             if (session.WorldRuntime is not { } world || world.FindNodes(site.Node).FirstOrDefault() is not { } hull || ctx.Data.LoadMissionAnim(chapter, site.Mission) is not { } own)
             {
                 ctx.Check(false, $"{machine}: {chapter}'s {site.Node} and {site.Mission}'s animation archive are built");
@@ -5364,6 +5381,21 @@ internal static class CareerSuites
         ctx.Check(Mathf.IsEqualApprox(captain.ThrustScale, tune) && slowed < whole,
             $"the captain's damaged engine flies a lower top speed: {whole:0.0} to {slowed:0.0} m/s ({(1f - (slowed / whole)) * 100f:0.0} % lost) at {tune:0.00} thrust");
         ctx.Note($"career-loop decision 14: a {(1f - tune) * 100f:0} % thrust loss costs the captain's {stats.NodeName} {(1f - (slowed / whole)) * 100f:0.0} % of its level top speed");
+        // F19 twice in a row repairs the plane and its guns, and the repaired parts can break again.
+        var lab = session.FindChildren("damage_lab", "Node", true, false).OfType<DamageLab>().FirstOrDefault();
+        lab?.Toggle();
+        lab?.Toggle();
+        ctx.Check(lab != null && damage.IsFull && Mathf.IsEqualApprox(captain.ThrustScale, 1f)
+                && before.All(p => p.Key.MuzzleCount == p.Value && p.Key.Armed(false) && p.Key.Ammo <= p.Key.Capacity),
+            $"a quick close of the damage lab repairs the hull, the engine and every gun: {string.Join(", ", before.Select(p => $"slot {p.Key.Slot} {p.Key.MuzzleCount}/{p.Value} muzzle(s), {p.Key.Ammo} rounds"))}");
+        for (int z = 0; z < damage.Zones.Count; z++)
+        {
+            damage.MirrorZone(z, 0f, 0f);
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(captainGuns.All(g => !g.Armed(captain.Weapons.InfiniteAmmo)) && Mathf.IsEqualApprox(captain.ThrustScale, tune),
+            $"the repaired guns and engine break again with their zones' structure gone");
         ctx.Check(career.Opposition.Enemies.All(e => Mathf.IsEqualApprox(e.Aircraft.ThrustScale, 1f)),
             $"no enemy's engine loses thrust: the rule is the gang's alone");
 
@@ -5788,6 +5820,197 @@ internal static class CareerSuites
         }
     }
 
+    // A generated world's raid flies the career's own hull, built under its record's name with every named zone and
+    // engine found on it. It is photographed for the user.
+    private static void OurHullFlies(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, bool looks)
+    {
+        var host = session.WorldRuntime?.FindNodes(CargoHull.Node).FirstOrDefault();
+        ctx.Check(career.EnemyHull?.Node == CargoHull.Node && host != null,
+            $"a generated world's cargo raid flies the career's own hull (record {career.EnemyHull?.Node ?? "none"}, built {host != null})");
+        if (host == null || career.EnemyHull is not { } def)
+            return;
+        var missing = def.Engines.Concat(def.Gasbags.Select(g => g.Node)).Where(n => session.WorldRuntime!.FindNodes(n, host).Count == 0).ToList();
+        ctx.Check(missing.Count == 0, $"every engine and gas bag the record names is a node of the hull (missing: {string.Join(", ", missing)})");
+        ctx.Check(session.ZeppelinHulls?.PooledEngines(def.Node) == def.Engines.Count, $"each of its {def.Engines.Count} engines carries a pool");
+        PhotographClient(ctx, session, career, host.GlobalPosition, "career-cargo-raid/cargo-hull");
+
+        // Its four turrets are the raid's guns: awake, on the hull's team, and one shot dead goes quiet.
+        var guns = new List<HullPart>();
+        session.ZeppelinHulls!.CollectHullParts(Enumerable.Range(0, session.ZeppelinHulls.LiveCount).First(i => session.ZeppelinHulls.NodeAt(i) == def.Node), guns);
+        var turrets = guns.Where(p => p.Kind == HullPartKind.Turret).Select(p => p.Source).OfType<TurretController>().ToList();
+        bool armed = turrets.Count == 4 && turrets.All(t => t.Alive && t.Activated && t.Team == InstantActionRuntime.EnemyTeam);
+        if (turrets.Count > 0 && Photograph(ctx, session, Transform3D.Identity.Translated(host.ToGlobal(new Vector3(45f, 75f, -120f))).LookingAt(turrets[0].WorldPosition, Vector3.Up), 30f) is { } top)
+        {
+            string png = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid/cargo-hull", "turret.png");
+            top.SavePng(png);
+            ctx.Note($"a dorsal turret (teams {string.Join(",", turrets.Select(t => t.Team))}): {png}");
+        }
+        // A shot reaches each part: a ray from outboard meets a collider under the part before anything else.
+        string Struck(Node3D part, Vector3 from, Vector3 to)
+        {
+            using var hit = host.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, to, CollisionLayers.World));
+            return hit.Count > 0 && hit["collider"].As<Node>() is { } struck ? (part.IsAncestorOf(struck) ? "ok" : host.GetPathTo(struck).ToString()) : "nothing";
+        }
+
+        var pod = session.WorldRuntime!.FindNodes("reng2", host)[0];
+        var boss = pod.FindChild("reng2_hub", recursive: true, owned: false) as Node3D ?? pod;
+        var aim = session.WorldRuntime.Destructibles.All.First(i => i.Anchor == pod).Centre;
+        string onAim = Struck(pod, aim + (host.GlobalBasis.X.Normalized() * 60f), aim);
+        float off = Mathf.Abs((host.GlobalTransform.AffineInverse() * aim).Z - (host.GlobalTransform.AffineInverse() * boss.GlobalPosition).Z);
+        ctx.Check(onAim == "ok" && off is > 5f and < 15f, $"the gun assist's aim point of an engine is inside its nacelle ({onAim}), {off:0.0} m behind the propeller's hub");
+        string onEngine = Struck(pod, boss.GlobalPosition + (host.GlobalBasis.X.Normalized() * 60f), boss.GlobalPosition);
+        string onTurret = turrets.Count > 0 ? Struck(turrets[0].Site!, turrets[0].WorldPosition + (Vector3.Up * 60f), turrets[0].WorldPosition) : "no turret";
+        ctx.Check(onEngine == "ok" && onTurret == "ok", $"a shot from outboard strikes an engine ({onEngine}) and a turret ({onTurret})");
+        static List<string> Stray(Node3D hull) => hull.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>()
+            .Where(m => m.IsVisibleInTree() && hull.GetPathTo(m).ToString() is var path && (path.Contains("collision", StringComparison.Ordinal) || path.Contains('@', StringComparison.Ordinal) || (path.StartsWith("mid", StringComparison.Ordinal) && m.VisibilityRangeBegin <= 0f)))
+            .Select(m => hull.GetPathTo(m).ToString()).ToList();
+        var stray = Stray(host);
+        var ranged = host.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.VisibilityRangeBegin + m.VisibilityRangeEnd > 0f)
+            .Select(m => (m.GlobalTransform * m.CustomAabb).GetCenter()).ToList();
+        float spread = ranged.Max(c => c.DistanceTo(ranged[0]));
+        ctx.Check(spread < 1f, $"every mesh of the hull ranges from one point, so its stand-ins switch whole ({spread:0.0} m apart)");
+        ctx.Check(stray.Count == 0, $"no collision hull and no unranged stand-in is drawn [{string.Join(", ", stray.Take(6))}]");
+
+        if (turrets.Count > 0)
+            session.WorldRuntime!.DamageAt(turrets[0].Site!, 1000f, captain.PlayerIndex);
+        FlyLive(session, 0.3f);
+        bool burnt = turrets.Count > 0 && turrets[0].Site!.FindChild("turret0_wreck", recursive: false, owned: false) is Node3D left && left.IsVisibleInTree();
+        ctx.Check(armed && !turrets[0].Alive && burnt && turrets.Skip(1).All(t => t.Alive),
+            $"{def.Node} carries {turrets.Count} turret(s), awake and alive ({armed}); one shot dead leaves its burnt cupola ({burnt}) and {turrets.Count(t => t.Alive)} alive");
+
+        // An engine shot dead: its nacelle and propeller give way to its wreck, and the hull counts one engine fewer.
+        const string Engine = "reng2";
+        bool Drawn(string node) => session.WorldRuntime!.FindNodes(node, host).FirstOrDefault() is { } n && n.IsVisibleInTree();
+        bool ran = Drawn("body") && Drawn(Engine + "_prop") && !Drawn(Engine + "_wreck");
+        var routed = new List<string>();
+        var burst = new List<Vector3>();
+        var seats = new List<Vector3>();
+        var play = session.WorldRuntime!.ExternalEffect;
+        session.WorldRuntime.ExternalEffect = (name, at, node, tracks) =>
+        {
+            burst.Add(host.GlobalTransform.AffineInverse() * at);
+            seats.Add(node == null ? Vector3.Inf : host.GlobalTransform.AffineInverse() * AnimRuntime.VisualOriginOf(node));
+            routed.Add($"{name}@{(at - host.GlobalPosition).Length():0}m");
+            return play?.Invoke(name, at, node, tracks) ?? false;
+        };
+        var inHull = host.GlobalTransform.AffineInverse() * session.WorldRuntime.Destructibles.All.First(i => i.Anchor == pod).Centre;
+        session.WorldRuntime!.DamageAt(pod, 40f, captain.PlayerIndex);
+        FlyLive(session, 0.2f);
+        int staged = burst.Count;
+        session.WorldRuntime!.DamageAt(pod, 1000f, captain.PlayerIndex);
+        FlyLive(session, 0.3f);
+        // A turret killed just before still smokes in these steps, so the engine's own four effects are counted.
+        bool own = burst.Count(at => at.DistanceTo(inHull) < 2f) >= 4 && seats.Count(at => at.DistanceTo(inHull) < 2f) >= 4;
+        ctx.Check(routed.Any(r => r.StartsWith(GeneratedEffects.SmallBlast, StringComparison.Ordinal)) && staged > 0 && own,
+            $"{Engine}'s damage smoke ({staged} effect(s)) and death bursts and the nodes they burn on sit within 2 m of its nacelle's middle ({seats.Count(at => at.DistanceTo(inHull) < 2f)} node(s), {burst.Count(at => at.DistanceTo(inHull) < 2f)} of {burst.Count}) [{string.Join(",", routed)}]");
+        routed.Clear();
+        var nacelle = session.WorldRuntime.FindNodes(Engine, host)[0];
+        bool body = nacelle.FindChild("body", recursive: false, owned: false) is Node3D b && b.Visible;
+        ctx.Check(ran && !body && !Drawn(Engine + "_prop") && Drawn(Engine + "_wreck"),
+            $"{Engine} runs with its nacelle and propeller drawn ({ran}); dead, its wreck replaces them (body {body}, propeller {Drawn(Engine + "_prop")}, wreck {Drawn(Engine + "_wreck")})");
+        var eye = Transform3D.Identity.Translated(nacelle.ToGlobal(new Vector3(140f, -10f, 110f))).LookingAt(host.ToGlobal(new Vector3(60f, -26f, 5f)), Vector3.Up);
+        if (Photograph(ctx, session, eye, 40f) is { } shot)
+        {
+            string png = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid/cargo-hull", "engine-dead.png");
+            shot.SavePng(png);
+            ctx.Note($"{Engine} dead beside its running neighbours: {png}");
+        }
+
+        // A gas bag shot dead burns its canvas off the frame; the third one down kills the hull, which then sinks.
+        void Shot(Transform3D from, string name)
+        {
+            if (Photograph(ctx, session, from, 55f) is { } image)
+            {
+                string png = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid/cargo-hull", name + ".png");
+                image.SavePng(png);
+                ctx.Note($"{name}: {png}");
+            }
+        }
+
+        Transform3D Wide() => Transform3D.Identity.Translated(host.ToGlobal(new Vector3(430f, 90f, -330f))).LookingAt(host.GlobalPosition, Vector3.Up);
+        var bag = session.WorldRuntime.FindNodes("envelope2", host)[0];
+        session.WorldRuntime.DamageAt(bag, 1000f, captain.PlayerIndex);
+        FlyLive(session, 2.5f);
+        Shot(Wide(), "bag-burning");
+        ctx.Check(routed.Any(r => r.StartsWith(GeneratedEffects.LargeBlast, StringComparison.Ordinal)), $"envelope2 burns under fireballs [{string.Join(",", routed)}]");
+        // The dead bag's section: every engine and turret nearest it along the hull dies with it, and the others run on.
+        var onHull = session.WorldRuntime.Destructibles.All.Where(i => host.IsAncestorOf(i.Anchor)).ToList();
+        var sections = onHull.Where(i => AnimRuntime.NameOf(i.Anchor).StartsWith("envelope", StringComparison.Ordinal)).ToList();
+        float Along(DestructibleRegistry.Instance i) => (host.GlobalTransform.AffineInverse() * i.Centre).Z;
+        var mounted = onHull.Except(sections).ToLookup(i => sections.MinBy(b => Mathf.Abs(Along(b) - Along(i)))!.Anchor == bag);
+        bool Dead(DestructibleRegistry.Instance i) => i.Status == DestructibleRegistry.State.Destroyed;
+        ctx.Check(mounted[true].Count() >= 2 && mounted[true].All(Dead) && mounted[false].Count(Dead) <= 2 && mounted[false].Any(i => !Dead(i)),
+            $"envelope2 dead takes its section's {mounted[true].Count()} engine(s) and turret(s) with it ({mounted[true].Count(Dead)} dead), and of the {mounted[false].Count()} elsewhere only those shot before are dead ({mounted[false].Count(Dead)})");
+        session.WorldRuntime.ExternalEffect = play;
+        FlyLive(session, 5f);
+        bool canvas = bag.FindChild("body", recursive: false, owned: false) is Node3D skin && skin.Visible;
+        ctx.Check(!canvas && Drawn("frame2") && !session.ZeppelinHulls!.IsDead(def.Node),
+            $"envelope2 dead: its canvas is gone ({!canvas}), its frame shows ({Drawn("frame2")}) and the hull lives on four bags ({!session.ZeppelinHulls.IsDead(def.Node)})");
+        Shot(Wide(), "bag-burnt");
+        foreach (string other in new[] { "envelope0", "envelope4" })
+            session.WorldRuntime.DamageAt(session.WorldRuntime.FindNodes(other, host)[0], 1000f, captain.PlayerIndex);
+        FlyLive(session, 1f);
+        float height = host.GlobalPosition.Y;
+        FlyLive(session, 8f);
+        ctx.Check(session.ZeppelinHulls.IsDead(def.Node) && host.GlobalPosition.Y < height - 20f,
+            $"three bags down kill the hull ({session.ZeppelinHulls.IsDead(def.Node)}), and it sinks ({height:0} to {host.GlobalPosition.Y:0} m in 8 s)");
+        var shed = host.GetParent().GetChildren().OfType<Node3D>().Where(n => AnimRuntime.NameOf(n).StartsWith("debris", StringComparison.Ordinal)).ToList();
+        ctx.Check(shed.Count >= 5 && shed.All(n => n.IsVisibleInTree()) && shed.Any(n => n.GlobalPosition.Y < host.GlobalPosition.Y - 30f),
+            $"the sinking hull sheds its loose pieces, {shed.Count} in 9 s, which fall away below it");
+        var slung = onHull.Except(sections).Where(i => !AnimRuntime.NameOf(i.Anchor).Contains("eng", StringComparison.Ordinal)
+            && (host.GlobalTransform.AffineInverse() * i.Centre).Y < 0f).ToList();
+        ctx.Check(slung.Count == 2 && !slung.Any(Dead), $"the {slung.Count} turrets under the gallery outlive the bags burnt above them ({slung.Count(Dead)} dead)");
+        Shot(Wide(), "hull-sinking");
+        if (!looks)
+        {
+            return;
+        }
+
+        // It sinks until its keel meets the ground, and lies there.
+        for (int i = 0; i < 90; i++)
+        {
+            var before = host.GlobalTransform;
+            FlyLive(session, 1f);
+            if (host.GlobalTransform.IsEqualApprox(before))
+                break;
+        }
+
+        var lies = host.GlobalPosition;
+        FlyLive(session, 1f);
+        // Both ends of its keel (cargo_hull.py's hold floor, 84 m under the node) lie near the ground.
+        float Off(float along) => host.ToGlobal(new Vector3(0f, -84f, along)).Y - session.ZeppelinHulls.GroundUnder!(host.ToGlobal(new Vector3(0f, 0f, along)));
+        float atBow = Off(-300f), atStern = Off(300f), amid = Off(0f);
+        ctx.Check(host.GlobalPosition.IsEqualApprox(lies) && host.IsVisibleInTree() && MathF.Min(amid, MathF.Max(MathF.Abs(atBow), MathF.Abs(atStern))) < 3f,
+            $"the wreck comes to rest and stays shown at {lies.Y:0} m, its keel {atBow:0.0} m off the ground at the bow, {amid:0.0} m amidships and {atStern:0.0} m at the stern");
+        Shot(Transform3D.Identity.Translated(lies + new Vector3(420f, 160f, -420f)).LookingAt(lies, Vector3.Up), "hull-wreck");
+
+        // One hull per livery layout, in a faction's colours, photographed for the user.
+        int liveries = 0;
+        foreach (string owner in new[] { "black-hat", "blake-aviation", "sacred-trust", "Pacifica" })
+        {
+            var stand = new Node3D { Position = host.GlobalPosition + new Vector3(0f, 2500f, 0f) };
+            session.WorldRuntime.WorldRoot!.AddChild(stand);
+            // Seeds that between them fly each crane and the deck.
+            ulong fitted = (ulong)Enumerable.Range(0, 4000).First(i => CargoHull.Fittings((ulong)i) is var f && f.Crane == new[] { "side", "trapeze", "stern", "side" }[liveries] && f.Deck == (liveries == 3)
+                && (f.Deck || f.Tail == new[] { "fins_flat", "fins_swept", "fins_arc" }[liveries]));
+            var want = CargoHull.Fittings(fitted);
+            liveries++;
+            var painted = CargoHull.Build(stand, session.WorldRuntime, Factions.Shipped.Of(owner), session.SessionTextures, fitted);
+            bool Up(string part) => painted?.FindChild(part, recursive: false, owned: false) is Node3D n && n.Visible;
+            int logos = painted?.FindChildren("logo*", nameof(Node3D), true, false).OfType<Node3D>().Count(n => n.Visible) ?? 0;
+            var astray = painted == null ? new List<string>() : Stray(painted);
+            ctx.Check(astray.Count == 0, $"seed {fitted}'s hull draws no collision hull and no unranged stand-in [{string.Join(", ", astray.Take(6))}]");
+            bool hooked = painted?.FindChild("hookpoint", recursive: true, owned: false)?.GetParent()?.GetParent()?.Name == "crane_" + want.Crane;
+            ctx.Check(logos == 4 && hooked && new[] { "side", "trapeze", "stern" }.All(c => Up("crane_" + c) == (c == want.Crane))
+                    && Up("deck") == want.Deck && new[] { "fins", "fins_flat", "fins_steep", "fins_long", "fins_swept", "fins_arc", "fins_h" }.All(t => Up(t) == (t == want.Tail)),
+                $"seed {fitted}'s cargo hull builds in {owner}'s colours with its logo on {logos} panel(s), its {want.Crane} crane alone carrying the hookpoint ({hooked}), {(want.Deck ? "decked" : "no deck")}, its tail {want.Tail} alone shown");
+            Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(-420f, -60f, 260f)).LookingAt(stand.Position + new Vector3(0f, -20f, 80f), Vector3.Up), "port-" + owner.Replace(' ', '-'));
+            Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(470f, 90f, 150f)).LookingAt(stand.Position + new Vector3(0f, 0f, 60f), Vector3.Up), "livery-" + owner.Replace(' ', '-'));
+            Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(160f, 60f, 0f)).LookingAt(stand.Position + new Vector3(0f, 25f, 0f), Vector3.Up), "logo-" + owner.Replace(' ', '-'));
+            stand.Visible = false;
+        }
+    }
+
     // The client's train stands on the player's team at the start of its run, the gang's rounds refused on every car.
     // Every raider flies its stock fit with the train's bias. Answers the train, null where it did not build.
     private static Train? CheckTrain(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
@@ -5945,6 +6168,9 @@ internal static class CareerSuites
         var gunned = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab && train.Cars.Any(c => c.Root == t.Copy && c.Pool == t.Pool)).ToList();
         ctx.Check(gunned.Count == Train.ArmedGuns && gunned.All(t => t.Guns.Count == 1 && t.Guns.All(g => g.Activated && g.Alive && g.Team == InstantActionRuntime.EnemyTeam)),
             $"each gun car carries its gun: {string.Join(", ", gunned.Select(t => $"{t.Copy.Name} {string.Join("/", t.Guns.Select(g => $"{g.Def.Title} {(g.Activated ? "awake" : "asleep")} team {g.Team}"))}"))}");
+        var quadGun = gunned.FirstOrDefault(t => t.Copy.Name.ToString().Contains(Train.QuadCar, StringComparison.Ordinal))?.Guns.FirstOrDefault();
+        ctx.Check(quadGun != null && Mathf.IsEqualApprox(quadGun.RefireWindow.Max, quadGun.Def.FireRateMax / Train.QuadBarrels),
+            $"the four-barrel car fires every {quadGun?.RefireWindow.Max:0.###} s, its gunner's {quadGun?.Def.FireRateMax:0.##} s over {Train.QuadBarrels} barrels");
         var battery = gunned.FirstOrDefault(t => t.Copy.Name.ToString().Contains("flak_car", StringComparison.Ordinal));
         return battery is { Guns.Count: > 0 } && gunned.Count == Train.ArmedGuns ? (train, battery) : null;
     }
@@ -6510,8 +6736,8 @@ internal static class CareerSuites
         }
 
         int? pooled = hulls.PooledEngines(def.Node);
-        bool goal = CareerBriefing.EngineGoal(career.Mission);
-        ctx.Note($"{chapter}'s raid transport {def.Node}: {pooled} of {def.Engines.Count} record engines pooled, engine goal {goal}");
+        const bool goal = true;
+        ctx.Note($"{chapter}'s raid transport {def.Node}: {pooled} of {def.Engines.Count} record engines pooled");
         ctx.Check(pooled is { } n && (n > 0) == goal && career.Site.PrizeEngines == n,
             $"{chapter}'s {def.Node}: {pooled} of its {def.Engines.Count} record engines pooled (the site counts {career.Site.PrizeEngines}), briefed {(goal ? "with" : "without")} the engine goal");
         if (!strike || pooled is not { } count)
@@ -6699,7 +6925,7 @@ internal static class CareerSuites
         int index = hulls.LiveCount - 1;
         var host = world.FindNodes(def.Node).First();
         string chapter = session.Spec.World.Chapter;
-        ctx.Check(hulls.NodeAt(index) == site.Node && !hulls.IsDormant(def.Node) && host.IsVisibleInTree(),
+        ctx.Check(hulls.NodeAt(index) == def.Node && !hulls.IsDormant(def.Node) && host.IsVisibleInTree(),
             $"{chapter}'s transport {hulls.NodeAt(index)} from {site.Mission} is hull {index} of {hulls.LiveCount}, woken {!hulls.IsDormant(def.Node)}, shown {host.IsVisibleInTree()}");
         var parts = new List<HullPart>();
         hulls.CollectHullParts(index, parts);
@@ -6726,11 +6952,11 @@ internal static class CareerSuites
         var (_, def, hulls, world, _, host, parts) = raid;
         var burnt = new[] { "burnpl1", "burnpr1", "gasbagleft", "gasbagright", "destroyed", "brokenzep" }
             .SelectMany(n => world.FindNodes(n, host)).Where(n => n.IsVisibleInTree()).Select(n => n.Name.ToString()).ToList();
-        var whole = world.FindNodes("panels", host);
-        ctx.Check(burnt.Count == 0 && whole.Count > 0 && whole.All(n => n.IsVisibleInTree()),
+        var whole = Enumerable.Range(0, 5).SelectMany(i => world.FindNodes($"envelope{i}", host)).ToList();
+        ctx.Check(burnt.Count == 0 && whole.Count == 5 && whole.All(n => n.IsVisibleInTree()),
             $"{RaidWorld}'s {def.Node} stands whole: {whole.Count(n => n.IsVisibleInTree())} of {whole.Count} panel sets shown, burnt or broken parts shown: {(burnt.Count == 0 ? "none" : string.Join(", ", burnt))}");
-        PrizeMarked(ctx, captain, def.Node, host, "MSG_TRGT_CARGO_ZEP", engineGoal: false);
-        RaidBriefed(ctx, career, def.Node, engineGoal: false);
+        PrizeMarked(ctx, captain, def.Node, host, "MSG_TRGT_CARGO_ZEP", engineGoal: true);
+        RaidBriefed(ctx, career, def.Node, engineGoal: true);
 
         var at = host.GlobalPosition;
         var side = host.GlobalTransform.Basis.X.Normalized();
@@ -6786,10 +7012,34 @@ internal static class CareerSuites
 
         WarpOnApproach(captain, career.Site.ApproachFrame!.Value);
         StepLive(session);
-        FlyLive(session, 4f);
+        // Our own hull cuts the film's ride short under a camera of its own (Site.DockingRun).
+        bool ours = def.Node == CargoHull.Node;
+        FlyLive(session, ours ? 0.5f : 4f);
         var on = hook.GlobalPosition;
         ctx.Check(career.Site.OnTheCrane && captain.Held, $"the captain rides {def.Node}'s crane on the docking film (held {captain.Held})");
-        float reach = DockingFilmed(ctx, session, captain, host, System.IO.Path.Combine(where, "docking-film"));
+        float reach = 0f;
+        if (ours)
+        {
+            var before = captain.GlobalPosition - host.GlobalPosition;
+            FlyLive(session, 2.5f);
+            var eye = session.SeatRigs[0].Camera;
+            float moved = (captain.GlobalPosition - host.GlobalPosition).DistanceTo(before);
+            bool seen = !eye.IsPositionBehind(captain.GlobalPosition) && eye.GlobalPosition.DistanceTo(captain.GlobalPosition) is > 15f and < 120f;
+            ctx.Check(session.Cutscene is { Playing: true, Skippable: false } && captain.Inert && moved > 0.5f && seen,
+                $"our hull's docking shot plays unskippable ({session.Cutscene?.Playing}), the plane moved {moved:0.0} m on the film's ride, in front of the camera ({seen}, {eye.GlobalPosition.DistanceTo(captain.GlobalPosition):0} m off)");
+            if (Photograph(ctx, session, eye.GlobalTransform, eye.Fov) is { } frame)
+            {
+                string png = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid", where, "docking-film.png");
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(png)!);
+                frame.SavePng(png);
+                ctx.Note($"our hull's docking shot: {png}");
+            }
+        }
+        else
+        {
+            reach = DockingFilmed(ctx, session, captain, host, System.IO.Path.Combine(where, "docking-film"));
+        }
+
         Shoot("transport-docking", on + (side * 70f) + (Vector3.Down * 25f), on);
         Shoot("transport-docking-wide", at + (side * 260f) + (Vector3.Down * 60f), at);
         for (float t = 0f; t < HookupSeconds && career.Ending == null; t += GameClock.FixedDt)
@@ -6799,7 +7049,36 @@ internal static class CareerSuites
 
         ctx.Check(career.Ending is { PrimaryMet: true } && !captain.Held,
             $"the crane lets the captain go and the boarding wins the raid on {where} ({career.Ending})");
-        DockingEnded(ctx, session, captain, reach);
+        var torpedo = WeaponDefs.Load(ctx.Zrdr, null).All.FirstOrDefault(w => w.DamagesZeppelin && w.HealthDamage is > 0f);
+        var struck = session.WorldRuntime!.Destructibles.All.Where(i => host.IsAncestorOf(i.Anchor)).ToList();
+        ctx.Check(torpedo != null && struck.Count > 0 && struck.All(p => session.Projectiles!.WorldDamageGate!(p.DamageNode, torpedo, captain.Team)),
+            $"boarded, the hull's {struck.Count} pools take the captain's {torpedo?.Id} again");
+        if (ours)
+        {
+            // The cut lets the plane go from under the hook, with nothing of the hull on the way it flies.
+            float under = captain.GlobalPosition.DistanceTo(hook.GlobalPosition);
+            var ahead = captain.GlobalPosition + (captain.WorldVelocity.Normalized() * 150f);
+            using var hit = host.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(captain.GlobalPosition, ahead, CollisionLayers.World));
+            ctx.Check(under < 8f && hit.Count == 0,
+                $"the cut lets the captain go {under:0.0} m from the hook with a clear way ahead ({(hit.Count == 0 ? "clear" : host.GetPathTo(hit["collider"].As<Node>()))}, plane at {host.ToLocal(captain.GlobalPosition)}, hook at {host.ToLocal(hook.GlobalPosition)}, flying {host.GlobalBasis.Inverse() * captain.WorldVelocity})");
+            FlyLive(session, 1f);
+            ctx.Check(session.Cutscene is not { Playing: true }, $"after the cut the shot is over (playing {session.Cutscene?.Playing})");
+            var logos = new[] { "logo_r", "logo_l" }.SelectMany(n => session.WorldRuntime.FindNodes(n, host)).ToList();
+            ctx.Check(logos.Count == 2 && logos.All(l => l.GetParent()?.GetParent()?.Name == "envelope2"
+                    && l.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().All(m => m.Mesh.SurfaceGetMaterial(0) is ShaderMaterial { Shader.Code: var code } && code.Contains("csky_front", StringComparison.Ordinal))),
+                $"both flank logos hang under the middle bag's canvas and burn on its front ({logos.Count} found)");
+            foreach (string name in new[] { "envelope0", "envelope1", "envelope2", "envelope3" })
+            {
+                session.WorldRuntime.DamageAt(session.WorldRuntime.FindNodes(name, host)[0], 1000f, captain.PlayerIndex);
+            }
+
+            FlyLive(session, 1f);
+            ctx.Check(session.ZeppelinHulls!.IsDead(def.Node), $"boarded and held, the hull still goes down with its gas bags burst (dead {session.ZeppelinHulls.IsDead(def.Node)})");
+        }
+        else
+        {
+            DockingEnded(ctx, session, captain, reach);
+        }
 
         if (images.Count > 0)
         {

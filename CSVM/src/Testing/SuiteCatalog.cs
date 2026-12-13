@@ -258,6 +258,7 @@ public static class SuiteCatalog
         "career-bomb-drop",
         "career-borrowed-hulls",
         "career-bounty-duel",
+        "career-cargo-hull-looks",
         "career-cargo-raid",
         "career-client-defence",
         "career-collectors",

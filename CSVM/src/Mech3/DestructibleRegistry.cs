@@ -326,6 +326,10 @@ public sealed class DestructibleRegistry
             Health = maxHealth;
         }
 
+        /// <summary>Puts <see cref="Centre"/> at <paramref name="local"/> in the damage node's frame.
+        /// It serves a part whose drawn box is not centred on what a shot must strike, such as a nacelle on a long pylon.</summary>
+        public void CentreOn(Vector3 local) => _localCentre = local;
+
         // The box is taken once, in the damage node's own frame, as the original's is authored. A
         // moving structure then carries it along without a mesh walk on every fire tick.
         private static Vector3 LocalCentre(Node3D root)

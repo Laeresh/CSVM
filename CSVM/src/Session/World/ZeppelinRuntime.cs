@@ -31,6 +31,32 @@ public sealed partial class ZeppelinRuntime : Node
     /// (<c>ZeppelinsTests.TheWorstShippedTurnBreaksOutRatherThanOrbits</c>).</summary>
     public const float ArrivalFloorM = 50f;
 
+    // A killed hull of our own (ZeppelinDef.SinkKeel) with no ground under it sinks this long before it is switched off. Its sink grows and
+    // tops out at these rates (m/s2, m/s), and it settles toward this nose-down pitch.
+    private const float SinkSeconds = 45f;
+    private const float SinkAccel = 1.2f;
+    private const float SinkSpeed = 22f;
+    private const float SinkPitchRad = -0.21f;
+
+    // How far ahead of and behind its node a sinking hull's keel is probed.
+    private const float SinkReach = 300f;
+
+    // How far either side of its keel a grounded wreck's heel is probed.
+    private const float SinkBeam = 22f;
+
+    // The original's gas bag scripts call their section's destroy definitions half a second in.
+    private const float SectionDelay = 0.5f;
+
+    // A sinking hull sheds one piece this often. A piece falls no faster than DebrisFall and is aloft DebrisSeconds at most.
+    private const float ShedSeconds = 1f;
+    private const float DebrisFall = 30f;
+    private const float DebrisSeconds = 40f;
+
+    // A grounded wreck's skid (m/s2), and how fast it turns (rad/s) and drops (m/s) onto the slope.
+    private const float SettleBrake = 6f;
+    private const float SettleTurn = 0.06f;
+    private const float SettleSpeed = 10f;
+
     private readonly List<LiveZeppelin> _live = new();
 
     // The world's own name-to-node lookup, the general table the original resolves a record's
@@ -144,6 +170,10 @@ public sealed partial class ZeppelinRuntime : Node
     /// is refused on its own hull and a client's, an assault's target only by its own side. False blocks nothing.</summary>
     public bool OwnTeamRefused { get; set; }
 
+    /// <summary>The height of the ground, water or a building under a world point. A sinking hull of our own
+    /// (<see cref="ZeppelinDef.SinkKeel"/>) comes to rest on it. Null in a build that gives none.</summary>
+    public Func<Vector3, float>? GroundUnder { get; set; }
+
     /// <summary>The record's authored team as an engine team id, or null on the 42 of 58 records
     /// authoring none. The parser's three names mint ids in the one shared team space,
     /// <c>ally</c> 1, <c>neutral</c> 0, <c>enemy</c> the first enemy index, 2, and a bare integer
@@ -249,10 +279,22 @@ public sealed partial class ZeppelinRuntime : Node
 
         zep.Held = true;
         zep.Surrendered = true;
+        zep.Shielded = true;
         SetCannonsEngaged(node, false, "the surrender");
         int silenced = Turrets()?.SetActivatedUnder(zep.Host, false) ?? 0;
         Log.Info("flight", $"zep: '{zep.Def.Node}' surrenders, held, {silenced} turret(s) switched off, every hit on it refused");
         return true;
+    }
+
+    /// <summary>A boarded prize is fair game again: its parts take rounds and rams as before its surrender.
+    /// Its cargo is already taken, so a burst gas bag costs the raid nothing.</summary>
+    public void Unshield(string node)
+    {
+        if (Find(node) is { Shielded: true } zep)
+        {
+            zep.Shielded = false;
+            Log.Info("flight", $"zep: '{zep.Def.Node}' is boarded, hits on it count again");
+        }
     }
 
     /// <summary>Whether this zeppelin has struck its colours (<see cref="Surrender"/>); false for an unknown node.</summary>
@@ -502,7 +544,7 @@ public sealed partial class ZeppelinRuntime : Node
     {
         foreach (var zep in _live)
         {
-            if (zep.Dormant || zep.Surrendered)
+            if (zep.Dormant || zep.Shielded)
             {
                 continue;   // not in the world yet, or a prize no round can hurt
             }
@@ -600,7 +642,7 @@ public sealed partial class ZeppelinRuntime : Node
     {
         // A neutral round owns no side, so no hull is its own.
         bool friendly = OwnTeamRefused && team != AimAssist.NeutralTeam;
-        if (_runtime == null || (!friendly && ZeppelinDamage.MayDamageGasbag(weapon) && !_live.Exists(z => z.Surrendered)))
+        if (_runtime == null || (!friendly && ZeppelinDamage.MayDamageGasbag(weapon) && !_live.Exists(z => z.Shielded)))
         {
             return true;
         }
@@ -610,12 +652,12 @@ public sealed partial class ZeppelinRuntime : Node
         }
         foreach (var zep in _live)
         {
-            if ((zep.Surrendered || (friendly && zep.Team == team)) && OnHull(zep, inst))
+            if ((zep.Shielded || (friendly && zep.Team == team)) && OnHull(zep, inst))
             {
                 if (_gateLogged < 8)
                 {
                     _gateLogged++;
-                    Log.Info("flight", $"zep: '{zep.Def.Node}' hit by team {team}'s {weapon.Id} blocked, {(zep.Surrendered ? "it has surrendered" : "its own side")}");
+                    Log.Info("flight", $"zep: '{zep.Def.Node}' hit by team {team}'s {weapon.Id} blocked, {(zep.Shielded ? "it has surrendered" : "its own side")}");
                 }
                 return false;
             }
@@ -642,7 +684,7 @@ public sealed partial class ZeppelinRuntime : Node
     {
         foreach (var zep in _live)
         {
-            if (zep.Surrendered && OnHull(zep, inst))
+            if (zep.Shielded && OnHull(zep, inst))
             {
                 return false;
             }
@@ -678,6 +720,14 @@ public sealed partial class ZeppelinRuntime : Node
                 // record's own `deactivated`, see Wake) or switched off by Instant Action's own
                 // builder (F12, see Hold).
                 StillParts(zep);
+                if (zep.Surrendered && !zep.Shielded)
+                {
+                    // A boarded prize stays held, yet its bags burst and its sections die. Its death frees it to sink.
+                    PollDamage(zep);
+                    StepDoomed(zep, dt);
+                    zep.Held = !zep.Dead;
+                }
+
                 continue;
             }
             if (!zep.Dead && Driven(zep.Host))
@@ -720,6 +770,67 @@ public sealed partial class ZeppelinRuntime : Node
                     Log.Info("flight", $"zep: '{zep.Def.Node}' at ({p.X:0},{p.Y:0},{p.Z:0}) speed {zep.Motion.Speed:0.#}/{zep.Motion.EffectiveMaxSpeed:0.#} m/s pitch {Mathf.RadToDeg(zep.Motion.PitchRad):0.#}° toward node {zep.Motion.Follower.CurrentIndex}{(zep.Motion.Follower.Holding ? ", holding on its stop point" : "")}");
                 }
             }
+            if (zep.Dead && zep.Def.SinkKeel != null)
+            {
+                StepDebris(zep, dt);
+            }
+
+            if (zep.Dead && zep.Def.SinkKeel is { } keel && !zep.Rested && (GroundUnder != null || zep.SinkTime < SinkSeconds))
+            {
+                // A killed hull of our own loses its lift: it noses down, slows and sinks faster each second.
+                zep.SinkTime += dt;
+                float speed = zep.Motion.Speed * MathF.Max(0f, 1f - (0.2f * dt));
+                float pitch = Mathf.MoveToward(zep.Motion.PitchRad, SinkPitchRad, 0.02f * dt);
+                var bow = new Vector3(-Mathf.Sin(zep.Motion.YawRad), 0f, -Mathf.Cos(zep.Motion.YawRad));
+                var at = zep.Motion.Position + (((bow * speed) + (Vector3.Down * MathF.Min(SinkSpeed, SinkAccel * zep.SinkTime))) * dt);
+                if (GroundUnder is { } ground)
+                {
+                    // The ground under the keel at the stern, the middle and the bow.
+                    float stern = ground(at - (bow * SinkReach)), middle = ground(at), nose = ground(at + (bow * SinkReach));
+                    if (!zep.Grounded)
+                    {
+                        float sunk = MathF.Max(middle - at.Y, MathF.Max(stern - (at.Y - (MathF.Sin(pitch) * SinkReach)), nose - (at.Y + (MathF.Sin(pitch) * SinkReach)))) + keel;
+                        zep.Grounded = sunk >= 0f;
+                        at.Y += MathF.Max(0f, sunk);
+                    }
+                    else
+                    {
+                        // Its first end down, the wreck skids to a stop and settles until both ends lie on the slope.
+                        // A rise between them holds its middle up instead.
+                        float slope = MathF.Atan2(nose - stern, 2f * SinkReach);
+
+                        // It heels onto a slope across its beam too, probed either side of its keel.
+                        var beam = new Vector3(bow.Z, 0f, -bow.X) * SinkBeam;
+                        float heel = MathF.Atan2(ground(at + beam) - ground(at - beam), 2f * SinkBeam);
+                        zep.Roll = Mathf.MoveToward(zep.Roll, heel, SettleTurn * dt);
+                        float lies = MathF.Max((nose + stern) * 0.5f, middle) + keel;
+                        speed = Mathf.MoveToward(zep.Motion.Speed, 0f, SettleBrake * dt);
+                        pitch = Mathf.MoveToward(zep.Motion.PitchRad, slope, SettleTurn * dt);
+                        at = zep.Motion.Position + (bow * speed * dt);
+                        at.Y = Mathf.MoveToward(zep.Motion.Position.Y, lies, SettleSpeed * dt);
+                        if (speed == 0f && Mathf.IsEqualApprox(pitch, slope) && Mathf.IsEqualApprox(at.Y, lies) && Mathf.IsEqualApprox(zep.Roll, heel))
+                        {
+                            zep.Rested = true;
+                            Log.Info("flight", $"zep: '{zep.Def.Node}' lies at ({at.X:0},{at.Y:0},{at.Z:0}), pitch {Mathf.RadToDeg(pitch):0.0}, after {zep.SinkTime:0.0} s");
+                        }
+                    }
+                }
+                else if (zep.SinkTime >= SinkSeconds)
+                {
+                    // No world to rest on (a build with no ground probe): the wreck is switched off.
+                    AnimRuntime.SetSubtreeActive(zep.Host, false);
+                }
+
+                zep.Motion.Follow(at, zep.Motion.YawRad, pitch, speed);
+                Place(zep.Host, at, zep.Motion.YawRad, pitch);
+                if (zep.Roll != 0f)
+                {
+                    // Only a wreck rolls: a flying zeppelin never banks.
+                    zep.Host.GlobalTransform = new Transform3D(zep.Host.GlobalBasis * new Basis(Vector3.Back, zep.Roll), at);
+                    RenderPoses.Record(zep.Host);
+                }
+            }
+
             StepPartVelocities(zep, dt);
             if (!zep.Dead && zep.SealRate > 0f)
             {
@@ -727,6 +838,7 @@ public sealed partial class ZeppelinRuntime : Node
             }
 
             PollDamage(zep);
+            StepDoomed(zep, dt);
             if (!zep.Dead)
             {
                 StepBroadside(zep, dt);   // F19: a dead zeppelin's cannons go quiet
@@ -1046,7 +1158,7 @@ public sealed partial class ZeppelinRuntime : Node
         int pooled = 0;
         foreach (var engine in def.Engines)
         {
-            var inst = ExistingPool(runtime, zep.Host, engine);
+            var inst = ZonePool(runtime, zep.Host, engine, def.EngineHp, null);
             zep.EngineZones[engine] = inst;
             if (inst != null)
             {
@@ -1105,6 +1217,98 @@ public sealed partial class ZeppelinRuntime : Node
         _runtime?.SetSubtreeOpacity(zep.Host, dormant ? 0f : 1f);
     }
 
+    // A dead gas bag of a hull of our own takes its section's engines and dorsal turrets with it.
+    // An original gas bag's destruction script does the same. A part belongs to the bag nearest it along the hull.
+    private void DoomSection(LiveZeppelin zep, DestructibleRegistry.Instance bag)
+    {
+        if (_runtime == null || zep.Def.SinkKeel == null)
+        {
+            return;
+        }
+
+        var toHull = zep.Host.GlobalTransform.AffineInverse();
+        float Along(DestructibleRegistry.Instance inst) => (toHull * inst.Centre).Z;
+        foreach (var part in _runtime.Destructibles.All)
+        {
+            // A turret under the hull hangs on the gallery, which does not burn, so it is spared.
+            bool burns = zep.EngineZones.ContainsValue(part) || (toHull * part.Centre).Y > 0f;
+            if (burns && ZoneIsAlive(part) && !zep.GasbagInstances.Contains(part) && OnHull(zep, part)
+                && zep.GasbagInstances.MinBy(b => Mathf.Abs(Along(b) - Along(part))) == bag)
+            {
+                zep.Doomed.Add((SectionDelay, part, bag.LastShooter));
+            }
+        }
+    }
+
+    // A killed hull of our own sheds its model's loose pieces (its debris nodes) one after another as it sinks.
+    // Each tumbles down under gravity and lies where it meets the ground.
+    private void StepDebris(LiveZeppelin zep, float dt)
+    {
+        zep.Loose ??= new Queue<Node3D>(zep.Host.GetChildren().OfType<Node3D>()
+            .Where(n => AnimRuntime.NameOf(n).StartsWith("debris", StringComparison.Ordinal)));
+        zep.ShedTime += dt;
+        if (zep.Loose.Count > 0 && zep.ShedTime >= ShedSeconds && !zep.Rested && zep.Host.GetParent() is { } world)
+        {
+            zep.ShedTime = 0f;
+            var piece = zep.Loose.Dequeue();
+            int n = zep.Falling.Count;
+            float side = n % 2 == 0 ? 1f : -1f;
+
+            // Spread along the hull and to either flank by the piece's turn, so a rerun sheds alike.
+            var from = zep.Host.GlobalTransform * new Vector3(side * 30f, 10f, (((n * 0.37f) % 1f) - 0.5f) * 2f * SinkReach);
+            zep.Host.RemoveChild(piece);
+            world.AddChild(piece);
+            piece.GlobalTransform = new Transform3D(zep.Host.GlobalBasis, from);
+            AnimRuntime.SetSubtreeActive(piece, true);
+            var thrown = (zep.Host.GlobalBasis.X.Normalized() * side * 8f) + (Vector3.Up * 4f);
+            zep.Falling.Add((piece, thrown, new Vector3(0.7f, 0.3f, 0.5f * ((n % 3) - 1)).Normalized(), 0f));
+        }
+
+        for (int i = zep.Falling.Count - 1; i >= 0; i--)
+        {
+            var (piece, velocity, axis, life) = zep.Falling[i];
+            velocity.Y = MathF.Max(velocity.Y - (9.8f * dt), -DebrisFall);
+            var at = piece.GlobalPosition + (velocity * dt);
+            float? ground = GroundUnder?.Invoke(at);
+            bool lies = ground is { } floor && at.Y <= floor + 1f;
+            piece.GlobalTransform = new Transform3D(piece.GlobalBasis.Rotated(axis, lies ? 0f : 0.8f * dt), lies ? at with { Y = ground!.Value + 1f } : at);
+            RenderPoses.Record(piece);
+            if (lies)
+            {
+                zep.Falling.RemoveAt(i);
+            }
+            else if (life > DebrisSeconds)
+            {
+                // No ground met (a build with no ground probe): the piece is taken away.
+                zep.Falling.RemoveAt(i);
+                piece.QueueFree();
+            }
+            else
+            {
+                zep.Falling[i] = (piece, velocity, axis, life + dt);
+            }
+        }
+    }
+
+    private void StepDoomed(LiveZeppelin zep, float dt)
+    {
+        for (int i = zep.Doomed.Count - 1; i >= 0; i--)
+        {
+            var (left, part, shooter) = zep.Doomed[i];
+            if (left > dt)
+            {
+                zep.Doomed[i] = (left - dt, part, shooter);
+                continue;
+            }
+
+            zep.Doomed.RemoveAt(i);
+            if (ZoneIsAlive(part))
+            {
+                _runtime?.DamageAt(part.DamageNode, part.MaxHealth, shooter);
+            }
+        }
+    }
+
     private void PollDamage(LiveZeppelin zep)
     {
         if (zep.Damage is not { } damage)
@@ -1142,6 +1346,7 @@ public sealed partial class ZeppelinRuntime : Node
                 if (inst is { Status: DestructibleRegistry.State.Destroyed })
                 {
                     PartDestroyed?.Invoke(_live.IndexOf(zep), node, false, inst.LastShooter);
+                    DoomSection(zep, inst);
                 }
             }
         }
@@ -1236,6 +1441,28 @@ public sealed partial class ZeppelinRuntime : Node
         /// parked and writes nothing until the motion ends (see <c>Resume</c>).</summary>
         public bool Scripted { get; set; }
 
+        // Seconds a killed hull whose record sinks it has been sinking.
+        public float SinkTime { get; set; }
+
+        // The debris nodes still on a sinking hull, null until its first sinking step, and the seconds since one was shed.
+        public Queue<Node3D>? Loose { get; set; }
+
+        public float ShedTime { get; set; }
+
+        // The shed pieces in the air: each with its velocity, its tumble axis and its seconds aloft.
+        public List<(Node3D Piece, Vector3 Velocity, Vector3 Axis, float Life)> Falling { get; } = new();
+
+        // Parts a dead gas bag takes with it, each with the seconds it has left (DoomSection).
+        public List<(float Left, DestructibleRegistry.Instance Part, int Shooter)> Doomed { get; } = new();
+
+        // The sinking hull's keel has met the ground at one point, and then it lies along the ground.
+        public bool Grounded { get; set; }
+
+        // A grounded wreck's heel onto the slope across its beam, radians about its length.
+        public float Roll { get; set; }
+
+        public bool Rested { get; set; }
+
         public ZeppelinDamage? Damage { get; set; }
 
         /// <summary>The host's path for this hull, on a guest; null where this end flies it.</summary>
@@ -1254,6 +1481,9 @@ public sealed partial class ZeppelinRuntime : Node
 
         /// <summary>A career prize that struck its colours (<see cref="Surrender"/>): held, and no hit on it counts.</summary>
         public bool Surrendered { get; set; }
+
+        // A surrendered hull refuses every hit until it is boarded (Unshield).
+        public bool Shielded { get; set; }
 
         /// <summary>Pool per distinct healthy node; null = zone not damageable (logged).</summary>
         public Dictionary<string, DestructibleRegistry.Instance?> GasbagZones { get; } =

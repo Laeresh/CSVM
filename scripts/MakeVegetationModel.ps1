@@ -10,7 +10,7 @@
 # -Folder city_models runs a city generator from CSVM/data/city_models instead (docs/tooling.md,
 # "City models"); it writes its own files and prints CITY lines. -Folder generated_models runs a
 # generator of the generated worlds' models from CSVM/data/generated_models (docs/tooling.md, "Farm-town
-# models" and "Coal-town models"): -Species farm_town, coal_town, farms, setpieces or sortie, whose lines start
+# models" and "Coal-town models"): -Species farm_town, coal_town, farms, setpieces, sortie or cargo_hull, whose lines start
 # with that name in capitals. All but farm_town read the Poly Haven photos named in its MATERIALS.md.
 # -Folder ordnance_models -Species glidebomb writes the career glidebomb's model (ORDNANCE lines).
 #
@@ -54,7 +54,7 @@ $log = Join-Path $scratch "$Species.log"
 $ErrorActionPreference = 'Continue'
 & $Blender --background --factory-startup --python-exit-code 1 --python $script -- @pyArgs *> $log
 $code = $LASTEXITCODE
-Get-Content -LiteralPath $log | Where-Object { $_ -match '^(VEG|CITY|FARM_TOWN|COAL_TOWN|FARMS|SETPIECES|SORTIE|ORDNANCE) ' }
+Get-Content -LiteralPath $log | Where-Object { $_ -match '^(VEG|CITY|FARM_TOWN|COAL_TOWN|FARMS|SETPIECES|SORTIE|CARGO_HULL|ORDNANCE) ' }
 if ($code -ne 0) {
     Get-Content -LiteralPath $log -Tail 30
     Write-Host "Blender failed (exit $code); full log: $log"

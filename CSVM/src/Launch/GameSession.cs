@@ -2632,7 +2632,8 @@ public partial class GameSession : Node3D
         FollowSpyglassSun();
 
         // Damage lab in flight (F19), bound to P1's real damage (src/Launch/InspectionLabs.cs).
-        _labs!.BuildFlightDamageLab(state, _rigs, () => StatsFor(iaOverride ?? HumanFieldPlanes.PlaneFor(_spec.Aircraft, 0)));
+        _labs!.BuildFlightDamageLab(state, _rigs, () => StatsFor(iaOverride ?? HumanFieldPlanes.PlaneFor(_spec.Aircraft, 0)),
+            () => _career?.GangFlight.RepairCaptain());
 
         // --canopy-holes= gives struck glass from the spawn frame on. A scripted cockpit shot need
         // not wait on an AI burst and a 0.3 draw. Every human pane, a splitscreen canopy being per
@@ -2834,6 +2835,13 @@ public partial class GameSession : Node3D
         // --zeppelins, before --generators below so a zeppelin generator's min_altitude gate reads
         // the flown host's live Y from the first step.
         bool iaZeppelinRun = iaRt?.IsZeppelinRun ?? false;
+        // Our own cargo hull is no chapter node: it is built here, before the zeppelin runtime resolves its hosts.
+        if (_career?.Hulls.Any(h => h.Def.Node == Session.Career.CargoHull.Node) == true && state.WorldRuntime is { } hullWorld && _worldRoot != null)
+        {
+            // A client's hull wears its employer's colours, a raid's transport its owner's, the contract's target.
+            string? owner = _career.ClientHull?.Node == Session.Career.CargoHull.Node ? _career.Contract.EmployerFaction : _career.Contract.TargetFaction;
+            Session.Career.CargoHull.Build(hullWorld.WorldRoot ?? _worldRoot, hullWorld, Session.Career.Factions.Shipped.Of(owner), _sessionTextures, _career.Contract.Seed);
+        }
         _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs, _career?.Hulls);
 
         // Instant Action's own zeppelin switch (the director's phase, between the --zeppelins and
