@@ -20,6 +20,11 @@ onto the new parts, a zeppelin lab, reputation or bounty consequences for shooti
 journal class beyond the four named. The journal is `Z:\CSVM\tmp\Zeppelin_ Pilot's Journal - Google Docs.pdf`,
 a local file that is not in the repository.
 
+Wave F is an exploration, not an implementation: it settles how a class's sounds are handled (engines,
+explosions, burning gas bags, sinking, the crash into the ground), from the original's own sounds or
+from CC0 recordings, and ends in a decision by the user's ear. The sound work it leads to is written
+as new items once that decision exists.
+
 No item is drawn from a `backlog` issue. Two open points of PLAN-cargo-hull move into this plan (the
 turret count and the trapeze and stern approach offsets); that plan's owed looks stay in it.
 <TODO: re-read PLAN-cargo-hull's open points and strike the two that move here, in the commits that land A5 and B10.>
@@ -72,6 +77,7 @@ zeppelins keep their decoded behaviour unchanged.
 | 27 | What proves a class is finished? | **Data tests, one suite, a spawn flag, the user's verdict.** Unit tests over every class file; one runtime suite with one class in the landing gate and all in the release tier; `--zeppelin=<class>`; a class closes only on the user's look verdict from a montage. |
 | 28 | How is the work cut? | **One plan, waves that each fly.** |
 | 29 | Do the zeppelin terms go in the glossary? | **Yes**, as an item of this plan. |
+| 30 | How are a class's sounds handled? | **Explored in a follow-up wave.** Engines, explosions, burning gas bags, sinking and the crash into the ground each take either the original's sound or a CC0 recording; the choice per event is the user's, made after a survey of both. |
 
 ## Ground rules
 
@@ -134,6 +140,12 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 21. ☐ Neutral traffic in career and free flight
 22. ☐ Classes in co-op career
 
+### Wave F, sound exploration
+
+23. ☐ Survey what a zeppelin sounds like today, event by event
+24. ☐ Survey CC0 recordings for each event
+25. ☐ The user picks a source per event, and the sound items are written
+
 ## Dependency and parallelism notes
 
 A1 blocks B9 and decides its size. A4 blocks A5 and everything in Waves B to E. A5 blocks every item
@@ -141,7 +153,9 @@ that rigs a part (B10, C12, C13, C15) and every class item. B7 blocks every clas
 of the first class, earlier than the grilling's wave order placed it, because each class's look
 verdict is taken through it. B9 blocks B10, C13 and C15, which all carry an animation. C12 and C13 block C14;
 C12, C13 and C15 block C16. D18 needs at least one class from each of Waves B and C. Wave E needs D18
-green. E22 needs A2's answer and lands last, since E19, E20 and E21 each add state a guest must see.
+green. E22 needs A2's answer and lands last of Wave E, since E19, E20 and E21 each add state a guest must see.
+Wave F needs at least one class flying through B8, so there is a hull to listen to; F23 and F24 are
+read-only and run side by side at any time after that, and F25 needs both.
 
 File contention: A5, B10, C12, C13 and C15 all extend the rigger, and B7, B10, C12, C13 and C15 all
 extend `zeppelin.py` and the kit, so the part items run one at a time. A6 touches the zeppelin damage
@@ -818,3 +832,74 @@ a battery and a hangar.
 
 **⚠ Traps.** A protocol change sets the next release's version. Never run a complete battery while a
 test-running agent is active.
+
+# Wave F, sound exploration
+
+## F23 ☐ Survey what a zeppelin sounds like today, event by event
+
+**Goal.** For each of five events (engines running, an explosion on the hull, a gas bag burning, the
+hull sinking, the hull crashing into the ground) it is known what the original's zeppelins play, where
+that sound is named in the original's data, and what the cargo zeppelin and a generated class play for
+the same event through the shared runtimes: the same sound, a different one, or nothing.
+
+**Evidence (confidence: lead-only).** Decision 30. Nothing about zeppelin sound was read in the session
+that wrote this wave. A generated hull feeds the original's runtimes (Decision 4), so some events may
+already sound; which ones is this item's finding.
+
+**Approach.** Read-only. Trace each event from the runtime that raises it (`Session/World/ZeppelinRuntime.cs`,
+the destroy choreography, the engine pools) to the sound it starts, and name the original's sound and
+the data key that selects it. Do the same walk for the cargo zeppelin (`Session/Career/CargoHull.cs` and
+the rigger), noting every event where a generated hull has no sound node or animation definition to
+carry the sound. Report a table: event, the original's sound, how it is attached, what a generated hull
+plays today.
+
+**Model recommendation.** <TODO: not settled.>
+
+**Verify.** Each row cites the code and data lines. A recording of one class through each event backs
+the "plays nothing" rows. <TODO: name the class and the launch once B8 exists.>
+
+**⚠ Traps.** A capture's audio track can be all zeros: measure its level before reading anything
+from it. A game recording needs `--volume=1.0` and goes through `RunProbe.ps1` with `--write-movie`.
+The absence of a log line is not evidence that a sound did not play.
+
+## F24 ☐ Survey CC0 recordings for each event
+
+**Goal.** For each of the five events there is a short list of CC0 recordings that could serve, each
+with its source, its licence as stated at the source, and what would have to be done to it (loop
+points, pitch range for engine speed, length).
+
+**Evidence (confidence: lead-only).** Decision 30. The repository ships code, documentation and assets
+of its own making; none of the original's sounds is ever committed.
+
+**Approach.** Read-only research. Search CC0 libraries for airship or large propeller engines, canvas
+and gas fire, large structural groans and collapses, and heavy ground impacts. Keep only recordings
+whose page states CC0 or public domain; record the page and the statement. Download nothing into the
+repository. <TODO: where a shipped CC0 sound would live, how it is credited, and whether the release
+documents need a line for it, are the user's to decide in F25.>
+
+**Model recommendation.** <TODO: not settled.>
+
+**Verify.** Every candidate's licence statement is quoted with its page. A candidate whose licence is
+CC-BY or unclear is listed apart and marked unusable.
+
+**⚠ Traps.** A recording uploaded as CC0 by someone who did not make it is not CC0. Prefer sources
+that state who recorded it.
+
+## F25 ☐ The user picks a source per event, and the sound items are written
+
+**Goal.** For each event the user has chosen the original's sound or a CC0 recording, by ear, and this
+plan (or a plan after it) holds one implementation item per decision.
+
+**Evidence (confidence: lead-only).** F23's table and F24's lists.
+
+**Approach.** Give the user one batch: per event, the original's sound as the game plays it on a
+class, and the CC0 candidates. Ask per event with AskUserQuestion after they have listened. Write the
+resulting items, with how each sound is attached to a generated hull taken from F23.
+
+**Model recommendation.** <TODO: not settled.>
+
+**Verify.** The Decisions table carries one row per event with the user's choice.
+
+**⚠ Traps.** A listening judgement is the user's, as a look judgement is; no item is closed on a
+level meter. <TODO: how the candidates reach the user for listening, since nothing is downloaded into
+the repository.>
