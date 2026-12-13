@@ -17,7 +17,7 @@ internal static class CargoHull
 
     // A section's canvas and a nacelle take what cargozep2's gas bag takes and a chapter AA gun takes.
     private const float BagHp = 120f;
-    private const float EngineHp = 30f;
+    private const float EngineHp = 70f;
 
     // cargo_hull.py's hold: its floor is the hull's lowest part, this far under the node.
     private const float Keel = 84f;
@@ -26,7 +26,7 @@ internal static class CargoHull
     private const float MidRange = 4000f;
     private const float FarRange = 9000f;
 
-    private const float TurretHp = 40f;
+    private const float TurretHp = 60f;
     private const int Turrets = 4;
 
     // cargo_hull.py's logo material, whose texture is the owner's decal.

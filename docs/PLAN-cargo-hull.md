@@ -308,7 +308,7 @@ hook distance.
 
 **Landed.** `CargoHull.Record` makes the hull's record from the borrowed hull's (route, pose, motion, team),
 naming the model's own nodes: gas bags `envelope0` to `envelope4` (120 hit points, three must survive) and the
-eight engines with 30 hit points each through the new `ZeppelinDef.EngineHp`. `CargoHull.Build` copies the model
+eight engines with 70 hit points each through the new `ZeppelinDef.EngineHp`. `CargoHull.Build` copies the model
 into the world before `BuildZeppelins`, through `GeneratedModels.Builder.AddNamed`, which keeps every file node
 under its own name with its collision hull beneath it. A generated world's cargo raid flies it; chapter worlds
 follow in C11. Engine pools came with this item, because a hull with no pooled engine strikes its colours on
@@ -359,7 +359,7 @@ evenly instead of burning from a front. `debris*` is not thrown.
 **Landed, the look is the user's to judge.** `CargoHull.Build` rigs each of the four turrets as a gun site of the
 shape the chapter's AA gunner binds (`aagun` > `healthy` > `turret` > `gun` > `firepoint`), at the model's
 `turret<i>_at`, `gun<i>_at` and `firepoint<i>` marks. A ventral turret's site hangs upside down, so its gunner
-elevates downward. Each site has a pool of 40 hit points whose death hides `healthy`, which silences the gunner.
+elevates downward. Each site has a pool of 60 hit points whose death hides `healthy`, which silences the gunner.
 The zeppelin runtime puts the hull's team on them and the raid wakes them, as it does an original hull's guns.
 
 **Verified.** Suite `career-cargo-raid`: four turrets under the hull, awake, alive and on the enemy team; one
