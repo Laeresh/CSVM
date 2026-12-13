@@ -5,8 +5,8 @@ a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lan
 commit deletes this file, records the completion in its message, and clears the "Current status"
 pointer; any live prose linking this file by path is unlinked in the same commit.
 
-**Status.** Every item has landed but the dam, which is parked on the branch `ap-f17` (decision 85).
-What is left needs the user: the owed checks under G20 and where the dam goes.
+**Status.** Every item has landed but the dam, which is #618, a set piece with its own ground tiles; the
+first attempt stays on the branch `ap-f17` (decision 85). What is left are the owed checks under G20.
 
 This plan builds the second biome no chapter shows: the Ridge-and-Valley Appalachians of Pennsylvania
 and Virginia in the 1930s. Long parallel forested ridges stand over narrow valleys, a river breaks
@@ -2382,14 +2382,10 @@ tier of the same classes passes (44), the hash proof matches on all 189 lines, a
 - ~~Near the camera the bank reads lighter than the meadow beside it, so its toe shows as a colour edge.~~
   The bank takes the ground's own tone and mapping.
 - The tunnel's lining still carries its own modelled track.
-- Seed 33's and 34's viaducts stand whole, with no gap under the deck's ends. Without an HD pack their
-  end fills read darker than the meadow beside them.
+- Seed 33's and 34's viaducts stand whole, with no gap under the deck's ends.
+- The bore's black crown, the stretched rock beside a mouth and the dark end fills are #617.
 - No look under original graphics from the air.
-- The tunnel stands on 23 seeds in 40, short of the goal's two in three.
-- Tunnel faults seen in pictures: the bore's crown reads as flat black panels, and one side of seed 1's
-  cutting is a tall steep rock face.
-- The rock skirt and the steep hill behind a headwall take the ground's top-down mapping, so their
-  texture stretches beside the headwall.
+- The tunnel stands on 23 seeds in 40, short of the goal's two in three, which the user accepts.
 - The user has flown the tunnels and the viaduct many times. The border block's images are not seen.
 
 **The parts still to build** follow as planned.
