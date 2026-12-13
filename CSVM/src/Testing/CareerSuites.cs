@@ -5997,7 +5997,7 @@ internal static class CareerSuites
             liveries++;
             var painted = CargoHull.Build(stand, session.WorldRuntime, Factions.Shipped.Of(owner), session.SessionTextures, fitted);
             bool Up(string part) => painted?.FindChild(part, recursive: false, owned: false) is Node3D n && n.Visible;
-            int logos = painted?.GetChildren().OfType<Node3D>().Count(n => n.Name.ToString().StartsWith("logo", StringComparison.Ordinal) && n.Visible) ?? 0;
+            int logos = painted?.FindChildren("logo*", nameof(Node3D), true, false).OfType<Node3D>().Count(n => n.Visible) ?? 0;
             var astray = painted == null ? new List<string>() : Stray(painted);
             ctx.Check(astray.Count == 0, $"seed {fitted}'s hull draws no collision hull and no unranged stand-in [{string.Join(", ", astray.Take(6))}]");
             bool hooked = painted?.FindChild("hookpoint", recursive: true, owned: false)?.GetParent()?.GetParent()?.Name == "crane_" + want.Crane;
@@ -7052,9 +7052,25 @@ internal static class CareerSuites
             $"boarded, the hull's {struck.Count} pools take the captain's {torpedo?.Id} again");
         if (ours)
         {
+            // The cut lets the plane go from under the hook, with nothing of the hull on the way it flies.
+            float under = captain.GlobalPosition.DistanceTo(hook.GlobalPosition);
+            var ahead = captain.GlobalPosition + (captain.WorldVelocity.Normalized() * 150f);
+            using var hit = host.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(captain.GlobalPosition, ahead, CollisionLayers.World));
+            ctx.Check(under < 8f && hit.Count == 0,
+                $"the cut lets the captain go {under:0.0} m from the hook with a clear way ahead ({(hit.Count == 0 ? "clear" : host.GetPathTo(hit["collider"].As<Node>()))}, plane at {host.ToLocal(captain.GlobalPosition)}, hook at {host.ToLocal(hook.GlobalPosition)}, flying {host.GlobalBasis.Inverse() * captain.WorldVelocity})");
             FlyLive(session, 1f);
-            ctx.Check(session.Cutscene is not { Playing: true } && captain.GlobalPosition.DistanceTo(host.GlobalPosition) > 60f,
-                $"after the cut the shot is over and the captain flies clear of the hull ({captain.GlobalPosition.DistanceTo(host.GlobalPosition):0} m from its middle)");
+            ctx.Check(session.Cutscene is not { Playing: true }, $"after the cut the shot is over (playing {session.Cutscene?.Playing})");
+            var logos = new[] { "logo_r", "logo_l" }.SelectMany(n => session.WorldRuntime.FindNodes(n, host)).ToList();
+            ctx.Check(logos.Count == 2 && logos.All(l => l.GetParent()?.GetParent()?.Name == "envelope2"
+                    && l.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().All(m => m.Mesh.SurfaceGetMaterial(0) is ShaderMaterial { Shader.Code: var code } && code.Contains("csky_front", StringComparison.Ordinal))),
+                $"both flank logos hang under the middle bag's canvas and burn on its front ({logos.Count} found)");
+            foreach (string name in new[] { "envelope0", "envelope1", "envelope2", "envelope3" })
+            {
+                session.WorldRuntime.DamageAt(session.WorldRuntime.FindNodes(name, host)[0], 1000f, captain.PlayerIndex);
+            }
+
+            FlyLive(session, 1f);
+            ctx.Check(session.ZeppelinHulls!.IsDead(def.Node), $"boarded and held, the hull still goes down with its gas bags burst (dead {session.ZeppelinHulls.IsDead(def.Node)})");
         }
         else
         {

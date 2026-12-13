@@ -544,7 +544,7 @@ public sealed partial class ZeppelinRuntime : Node
     {
         foreach (var zep in _live)
         {
-            if (zep.Dormant || zep.Surrendered)
+            if (zep.Dormant || zep.Shielded)
             {
                 continue;   // not in the world yet, or a prize no round can hurt
             }
@@ -720,6 +720,14 @@ public sealed partial class ZeppelinRuntime : Node
                 // record's own `deactivated`, see Wake) or switched off by Instant Action's own
                 // builder (F12, see Hold).
                 StillParts(zep);
+                if (zep.Surrendered && !zep.Shielded)
+                {
+                    // A boarded prize stays held, yet its bags burst and its sections die. Its death frees it to sink.
+                    PollDamage(zep);
+                    StepDoomed(zep, dt);
+                    zep.Held = !zep.Dead;
+                }
+
                 continue;
             }
             if (!zep.Dead && Driven(zep.Host))

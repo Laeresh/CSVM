@@ -140,6 +140,13 @@ internal static class CargoHull
         // The owner's logo on both flanks and both faces of the tail the hull wears.
         foreach (string panel in new[] { "logo_r", "logo_l", "logo_fin_r", "logo_fin_l", "logo_finh_r", "logo_finh_l" })
             Show(panel, logo != null && (!panel.Contains("fin", StringComparison.Ordinal) || panel.Contains("finh", StringComparison.Ordinal) == decked));
+
+        // A flank's logo lies on the middle gas bag's canvas, so it hangs under that canvas and burns with it.
+        foreach (string panel in new[] { "logo_r", "logo_l" })
+        {
+            if (Part(panel) is { } flank && Part("envelope2")?.FindChild("body", recursive: false, owned: false) is Node3D canvas)
+                AnimRuntime.Reparent(flank, canvas);
+        }
         var sites = Enumerable.Range(0, Turrets).Select(i => Rig(hull, i)).OfType<Node3D>().ToList();
 
         // The boarding's dock is a node named hookpoint, two levels under its crane (Site.DockingRun).
@@ -347,10 +354,16 @@ internal static class CargoHull
                 for (int surface = 0; surface < mesh.Mesh.GetSurfaceCount(); surface++)
                 {
                     if (mesh.Mesh.SurfaceGetMaterial(surface) is not ShaderMaterial { Shader: { } shader } canvas
-                        || shader.Code.Contains(SceneBuilder.OpacityTerm, StringComparison.Ordinal) || ShaderTwins.FadeCode(shader.Code) is not { } fading)
+                        || shader.Code.Contains("csky_front", StringComparison.Ordinal))
+                        continue;
+
+                    // The logo's shader fades by itself and keeps its own alpha; the canvas gains the fade and stays solid.
+                    bool sheer = shader.Code.Contains(SceneBuilder.OpacityTerm, StringComparison.Ordinal);
+                    string alpha = $"    ALPHA = col.a{SceneBuilder.OpacityTerm};\n";
+                    if ((sheer ? shader.Code : ShaderTwins.FadeCode(shader.Code)) is not { } fading || !fading.Contains(alpha, StringComparison.Ordinal))
                         continue;
                     var burning = (ShaderMaterial)canvas.Duplicate();
-                    burning.Shader = new Shader { Code = fading.Replace($"    ALPHA = col.a{SceneBuilder.OpacityTerm};\n", front, StringComparison.Ordinal) };
+                    burning.Shader = new Shader { Code = fading.Replace(alpha, (sheer ? "    ALPHA = col.a;\n" : string.Empty) + front, StringComparison.Ordinal) };
                     mesh.Mesh.SurfaceSetMaterial(surface, burning);
                 }
             }
