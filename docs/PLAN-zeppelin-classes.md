@@ -104,7 +104,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 3. ☑ Zeppelin terms in `CONTEXT.md`
 4. ☑ Class file, rules file and their reader
 5. ☐ Generic rigger, with the cargo zeppelin moved onto it
-6. ☐ Armor grade as a weapon gate on gas bags
+6. ◐ Armor grade as a weapon gate on gas bags
 
 ### Wave B, generator and kit, Chicago
 
@@ -357,7 +357,9 @@ follows, with counts read from the model (however many `envelope<n>`, engines an
 and checked against the class file. Move `CargoHull.cs`'s constants into `CSVM/data/zeppelins/cargo_hull.json`
 and its rigging into the rigger. Keep what is the cargo zeppelin's alone (seeded cranes, deck and
 tails, the faction to hangar-pattern table) as that class's own data or a small remainder. Replace
-`CargoHull.Record` with the same operation for any class.
+`CargoHull.Record` with the same operation for any class. Add the loader that reads `rules.json` and the
+class files from the game's data folder, assign its tier table to `ZeppelinDamage.PenetrationTiers`, and
+set each class record's `ArmorGrade`; that closes A6.
 
 **Model recommendation.** <TODO: not settled in the grilling.>
 
@@ -369,7 +371,27 @@ raid's hull (pool counts, hit points, turret count) so "behaves as before" is a 
 (2 to 4)", `docs/PLAN-cargo-hull.md:56`); moving it into a class file must not settle it silently.
 Every generated `.cs` needs its `.uid` sidecar.
 
-## A6 ☐ Armor grade as a weapon gate on gas bags
+## A6 ◐ Armor grade as a weapon gate on gas bags
+
+**Landed so far.** `ZeppelinDef.ArmorGrade` defaults to heavy and is never read from the original's
+data. `ZeppelinDamage.MayDamageGasbag(weapon, grade)` returns exactly `weapon.DamagesZeppelin` at
+heavy and `PenetrationTier(weapon) >= grade` otherwise; `PenetrationTier` reads the static table
+`ZeppelinDamage.PenetrationTiers` and falls back to 3 for a `DamagesZeppelin` weapon and 0 for any
+other. `ZeppelinRuntime.GateWeaponDamage` is the only caller and passes each hull's grade. Engines,
+turrets and cannons are untouched. The cargo zeppelin's record inherits heavy from its borrowed chapter
+record, so its gas bags accept what they accepted before.
+
+**Still open.** Nothing loads the table: A5's loader assigns `rules.PenetrationTiers` to
+`ZeppelinDamage.PenetrationTiers` and sets `ArmorGrade` on a class's record. Until then a hull below
+heavy is hurt by no gun above tier 0's fallback.
+
+**Verified.** `ZeppelinDamageTests`, 12 passed. The engine suites `zeppelin-damage`,
+`zeppelin-gasbag-below-zero` and `zeppelin-broadside` passed on the item agent's tree. `RunTests.ps1
+-Quick` on the merged tree: 2191 unit tests and 14 engine suites passed, engine errors clean. Not run:
+the career suites that fire guns at a hull's gas bags; they act on heavy hulls, where the rule is the
+original's.
+
+**Original approach (kept for reference).**
 
 **Goal.** A gas bag takes damage only from a weapon whose penetration tier is at least its hull's
 armor grade. The original's zeppelins behave exactly as before.

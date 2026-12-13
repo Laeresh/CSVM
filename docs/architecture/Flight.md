@@ -576,7 +576,9 @@ Chain: [../formats/mission-entities.md](../formats/mission-entities.md).
 ## src/Flight/Airframe/ZeppelinDamage.cs
 The pure zeppelin kill arithmetic, engine-free: `Survivors` and `IsDead` over the record's `healthy`
 list, counted literally entry by entry because a shipped chapter names one gasbag twice; the
-`AliveEngines` recount; `MayDamageGasbag`, the gasbag-only routing gate; and `CrossedStages` over the
+`AliveEngines` recount; `MayDamageGasbag`, the gasbag-only routing gate, where a weapon's penetration
+tier (`PenetrationTiers` by weapon id, else 3 for a `DAMAGES_ZEPPELIN` weapon and 0 for any other) must
+reach the hull's armor grade and grade heavy is exactly the `DAMAGES_ZEPPELIN` flag; and `CrossedStages` over the
 record's stage list, where every crossed threshold fires once. The zone pools live in
 `DestructibleRegistry` and `Session/ZeppelinRuntime` supplies the aliveness views. Pinned by
 `ZeppelinDamageTests` and the `zeppelin-damage` suite. Read `ZeppelinMotion.cs` next.

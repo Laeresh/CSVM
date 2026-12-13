@@ -634,15 +634,15 @@ public sealed partial class ZeppelinRuntime : Node
         }
     }
 
-    /// <summary>The DAMAGES_ZEPPELIN routing gate (<c>ProjectilePool.WorldDamageGate</c>): a
-    /// weapon without the flag cannot damage a GASBAG zone. Under <see cref="OwnTeamRefused"/> a round
+    /// <summary>The gasbag routing gate (<c>ProjectilePool.WorldDamageGate</c>): a weapon below the
+    /// hull's armor grade (<see cref="ZeppelinDamage.MayDamageGasbag"/>) cannot damage a GASBAG zone. Under <see cref="OwnTeamRefused"/> a round
     /// damages no part of a hull on its own team, and no round damages a surrendered hull. The impact
     /// effect and sound still play, only the damage is refused.</summary>
     public bool GateWeaponDamage(Node? struck, WeaponDef weapon, int team)
     {
         // A neutral round owns no side, so no hull is its own.
         bool friendly = OwnTeamRefused && team != AimAssist.NeutralTeam;
-        if (_runtime == null || (!friendly && ZeppelinDamage.MayDamageGasbag(weapon) && !_live.Exists(z => z.Shielded)))
+        if (_runtime == null || (!friendly && _live.TrueForAll(z => ZeppelinDamage.MayDamageGasbag(weapon, z.Def.ArmorGrade)) && !_live.Exists(z => z.Shielded)))
         {
             return true;
         }
@@ -662,12 +662,12 @@ public sealed partial class ZeppelinRuntime : Node
                 return false;
             }
 
-            if (!ZeppelinDamage.MayDamageGasbag(weapon) && zep.GasbagInstances.Contains(inst))
+            if (!ZeppelinDamage.MayDamageGasbag(weapon, zep.Def.ArmorGrade) && zep.GasbagInstances.Contains(inst))
             {
                 if (_gateLogged < 8)
                 {
                     _gateLogged++;
-                    Log.Info("flight", $"zep: gasbag hit by {weapon.Id} ({weapon.Name}) blocked, no DAMAGES_ZEPPELIN");
+                    Log.Info("flight", $"zep: gasbag hit by {weapon.Id} ({weapon.Name}) blocked, tier {ZeppelinDamage.PenetrationTier(weapon)} under armor grade {zep.Def.ArmorGrade}");
                 }
                 return false;
             }

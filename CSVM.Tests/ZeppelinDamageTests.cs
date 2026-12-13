@@ -11,7 +11,7 @@ namespace CSVM.Tests;
 /// The F18 zeppelin kill arithmetic, engine-free. Pins the polarity: <c>num_healthy_required</c>
 /// counts survivors, not destroyed count (see <c>docs/formats/mission-entities.md</c> "The kill
 /// threshold counts survivors"). Also pins literal per-entry counting over a duplicated healthy
-/// entry, the engine recount feeding <c>ZeppelinMotion.AliveEngines</c>, the DAMAGES_ZEPPELIN
+/// entry, the engine recount feeding <c>ZeppelinMotion.AliveEngines</c>, the armor-grade
 /// gasbag gate, and the record-stage crossing helper.
 /// </summary>
 public class ZeppelinDamageTests
@@ -77,10 +77,62 @@ public class ZeppelinDamageTests
     }
 
     [Fact]
-    public void OnlyADamagesZeppelinWeaponMayHurtAGasbag()
+    public void OnlyADamagesZeppelinWeaponMayHurtAHeavyGasbag()
     {
-        Assert.True(ZeppelinDamage.MayDamageGasbag(new WeaponDef { DamagesZeppelin = true }));
-        Assert.False(ZeppelinDamage.MayDamageGasbag(new WeaponDef { DamagesZeppelin = false }));
+        Assert.True(ZeppelinDamage.MayDamageGasbag(new WeaponDef { DamagesZeppelin = true }, ArmorGrade.Heavy));
+        Assert.False(ZeppelinDamage.MayDamageGasbag(new WeaponDef { DamagesZeppelin = false }, ArmorGrade.Heavy));
+    }
+
+    [Fact]
+    public void AnOriginalRecordIsHeavy() =>
+        Assert.Equal(ArmorGrade.Heavy, Def(healthy: new[] { "gasbag1" }, required: 1).ArmorGrade);
+
+    [Fact]
+    public void ATierHurtsEveryGradeAtOrBelowIt()
+    {
+        var tiers = new Dictionary<string, int> { ["t0"] = 0, ["t1"] = 1, ["t2"] = 2, ["t3"] = 3 };
+        WithTiers(tiers, () =>
+        {
+            foreach (var grade in new[] { ArmorGrade.None, ArmorGrade.Light, ArmorGrade.Average })
+            {
+                for (int tier = 0; tier <= 3; tier++)
+                {
+                    var weapon = new WeaponDef { Id = $"t{tier}" };
+                    Assert.Equal(tier >= (int)grade, ZeppelinDamage.MayDamageGasbag(weapon, grade));
+                }
+            }
+        });
+    }
+
+    [Fact]
+    public void HeavyIgnoresTheTierTable()
+    {
+        var tiers = new Dictionary<string, int> { ["gun"] = 3, ["torpedo"] = 0 };
+        WithTiers(tiers, () =>
+        {
+            Assert.False(ZeppelinDamage.MayDamageGasbag(new WeaponDef { Id = "gun" }, ArmorGrade.Heavy));
+            Assert.True(ZeppelinDamage.MayDamageGasbag(new WeaponDef { Id = "torpedo", DamagesZeppelin = true }, ArmorGrade.Heavy));
+        });
+    }
+
+    [Fact]
+    public void AnUnlistedWeaponFallsBackOnTheFlag()
+    {
+        var flagged = new WeaponDef { Id = "unlisted", DamagesZeppelin = true };
+        var plain = new WeaponDef { Id = "unlisted" };
+        WithTiers(null, () =>
+        {
+            Assert.Equal(3, ZeppelinDamage.PenetrationTier(flagged));
+            Assert.Equal(0, ZeppelinDamage.PenetrationTier(plain));
+        });
+        WithTiers(new Dictionary<string, int> { ["other"] = 2 }, () =>
+        {
+            Assert.Equal(3, ZeppelinDamage.PenetrationTier(flagged));
+            Assert.Equal(0, ZeppelinDamage.PenetrationTier(plain));
+            Assert.True(ZeppelinDamage.MayDamageGasbag(plain, ArmorGrade.None));
+            Assert.False(ZeppelinDamage.MayDamageGasbag(plain, ArmorGrade.Light));
+            Assert.True(ZeppelinDamage.MayDamageGasbag(flagged, ArmorGrade.Average));
+        });
     }
 
     [Fact]
@@ -148,5 +200,20 @@ public class ZeppelinDamageTests
             RightCannons = Array.Empty<ZeppelinCannon>(),
             CannonHealth = Array.Empty<ZeppelinCannonHealth>(),
         };
+    }
+
+    // The table is process-wide, so each test restores it.
+    private static void WithTiers(IReadOnlyDictionary<string, int>? tiers, Action body)
+    {
+        var saved = ZeppelinDamage.PenetrationTiers;
+        ZeppelinDamage.PenetrationTiers = tiers;
+        try
+        {
+            body();
+        }
+        finally
+        {
+            ZeppelinDamage.PenetrationTiers = saved;
+        }
     }
 }
