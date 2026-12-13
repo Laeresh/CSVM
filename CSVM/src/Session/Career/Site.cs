@@ -352,8 +352,8 @@ internal sealed class Site
     }
 
     /// <summary>The strike's supply dumps as objective sites on every pane's Enemy cycle, marked as
-    /// the enemy's and dropped from the cycle once destroyed. A near sortie adds the hookup cone's
-    /// wide end (<see cref="Mooring.DockSite"/>), the gang's, shown while the way home is open. An
+    /// the enemy's and dropped from the cycle once destroyed. A near sortie adds the docking
+    /// hook (<see cref="Mooring.DockSite"/>), the gang's, shown while the way home is open. An
     /// assault or a raid marks its prize until it strikes, then its dock (<see cref="BoardingSite"/>).
     /// Every sortie adds the way out (<see cref="CareerDirector.WayOut"/>), shown while it is open, and a waypoint patrol or a recon its next waypoint.
     /// A train job marks its locomotive on the moving engine while the train runs.</summary>
@@ -415,8 +415,8 @@ internal sealed class Site
                 ? new SiteSide(_director.TrainDefence ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam, Lines.Text("career_flight.locomotive"), Lines.Text("career_flight.defend"), Lines.Text("career_flight.destroy"), CategoryId.Other, CategoryId.Destroy, Shown: TrainRunning)
                 : dumps.TryGetValue(key, out var t)
                 ? new SiteSide(SiteTeam, MissionGenerator.TargetPrefabs.Contains(t.Prefab) ? Lines.Text("career_flight.supply_dump") : Lines.Text("career_flight.pirate_base"), Lines.Text("career_flight.defend"), Lines.Text("career_flight.destroy"), CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
-                : key == Mooring.DockSite && _director.Mooring.DockEntry?.Invoke() is { } entry
-                    ? new SiteSide(AimAssist.PlayerTeam, messages.Get("MSG_OBJ_KLONDIKEHOOK"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _director.HookOpen, At: entry)
+                : key == Mooring.DockSite && _director.Mooring.DockHook is { } hook
+                    ? new SiteSide(AimAssist.PlayerTeam, messages.Get("MSG_OBJ_KLONDIKEHOOK"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _director.HookOpen, At: hook.GlobalPosition)
                     : key == BoardingSite && Dock is { } point
                         ? new SiteSide(AimAssist.PlayerTeam, messages.Get(_hookpoint != null ? "MSG_TRGT_CARGO_CRANE" : BayLabel), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: OpenToBoard, At: point.GlobalPosition)
                         : key == prize && _target != null

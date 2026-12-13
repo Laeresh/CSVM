@@ -20,8 +20,8 @@ internal sealed class Mooring
     /// <summary>The launch's episode on the session's cutscene host (<see cref="BeginLaunchFilm"/>).</summary>
     internal const string LaunchFilm = "career_launch";
 
-    /// <summary>The objective site the way home marks on the hookup cone's wide end
-    /// (<see cref="DockEntry"/>), selected for the captain as it opens.</summary>
+    /// <summary>The objective site the way home marks on the hull's docking hook
+    /// (<see cref="DockHook"/>), selected for the captain as it opens.</summary>
     internal const string DockSite = "career_hookup";
 
     /// <summary>The plane's hook, extended by the hookup film for the launch's ride and the crane's docking,
@@ -142,9 +142,9 @@ internal sealed class Mooring
     /// <summary>Ends the launch's episode at the drop, the session's answer to <see cref="BeginLaunchFilm"/>.</summary>
     internal Action? EndLaunchFilm { get; set; }
 
-    /// <summary>The hookup cone's wide end, where the way home's marker stands, or null where no
-    /// row binds. The session sets it as the approach trigger binds.</summary>
-    internal Func<Vector3?>? DockEntry { get; set; }
+    /// <summary>The hull's own docking hook, where the way home's marker stands as C3/M01's does, null on a far
+    /// sortie. Unlike <see cref="Trapeze"/> it stays the hook once a launch rides its carriage.</summary>
+    internal Node3D? DockHook { get; private set; }
 
     /// <summary><see cref="HookupAnims"/> and <paramref name="hull"/>'s broadside deploys and retracts, which a base
     /// defence plays as it engages the broadside.</summary>
@@ -175,7 +175,7 @@ internal sealed class Mooring
     {
         _hull = hull;
         StowHull(_world!, hull, def);
-        Trapeze = _world!.FindNodes(SiteCatalogue.TrapezeNode, hull).FirstOrDefault();
+        Trapeze = DockHook = _world!.FindNodes(SiteCatalogue.TrapezeNode, hull).FirstOrDefault();
         CargoBay = _world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault();
     }
 
@@ -391,14 +391,14 @@ internal sealed class Mooring
         return _world?.PlayMissionTrigger(OpenForHookup).Count ?? 0;
     }
 
-    /// <summary>The marker on the hookup cone, selected for <paramref name="captain"/> once its target pool offers it.
+    /// <summary>The marker on the docking hook, selected for <paramref name="captain"/> once its target pool offers it.
     /// The director asks it on the way home.</summary>
     internal void MarkDock(FlightController? captain)
     {
         if (!_dockMarked && captain?.Targeting.Selection?.Select(DockSite) == true)
         {
             _dockMarked = true;
-            Log.Info("core", $"career: the way home marks the hookup cone for the captain");
+            Log.Info("core", $"career: the way home marks the docking hook for the captain");
         }
     }
 
