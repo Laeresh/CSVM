@@ -574,11 +574,6 @@ internal static class NetPositionalStartSuites
             World.Runtime.MissionTriggerOwner = _savedOwner;
             var members = new List<FlightController>(_roster.AiAircraft);
             _roster.ClearMembership();
-            foreach (var seat in Seats)
-            {
-                seat.Controller?.Free();
-            }
-
             foreach (var ai in members)
             {
                 ai.Free();

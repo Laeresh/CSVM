@@ -333,10 +333,6 @@ internal static class NetSeatSuites
         finally
         {
             flightRoster?.ClearMembership();
-            foreach (var rig in rigs)
-            {
-                rig.Controller?.Free();
-            }
             pane.Free();
             pool.Free();
             textures.Dispose();
@@ -440,11 +436,6 @@ internal static class NetSeatSuites
         finally
         {
             flightRoster?.ClearMembership();
-            foreach (var rig in rigs)
-            {
-                rig.Controller?.Free();
-            }
-
             foreach (var pane in panes)
             {
                 pane.Free();
