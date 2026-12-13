@@ -28,6 +28,9 @@ internal static class CargoHull
 
     private const float TurretHp = 60f;
     private const string Origin = "fx_origin";
+
+    // How late a point P of the canvas, in the hull's frame, burns: 0 on the back, 1 on the belly, ragged along the hull.
+    private const string BurnAt = "(clamp(0.5 - P.y / 90.0, 0.0, 1.0) * 0.8 + 0.15 + 0.06 * sin(P.z * 0.09) + 0.045 * sin(P.z * 0.23 + 1.3) + 0.02 * sin(P.z * 0.71 + P.x * 0.3) + 0.012 * sin(P.z * 1.9))";
     private const int Turrets = 4;
 
     // cargo_hull.py's logo material, whose texture is the owner's decal.
@@ -162,6 +165,7 @@ internal static class CargoHull
 
         Ranged(hull);
         Woven(hull);
+        Burning(hull);
         parent.AddChild(hull);
         world.IndexNames(hull);
         foreach (var site in sites)
@@ -292,16 +296,20 @@ internal static class CargoHull
                 Code = """
                     shader_type spatial;
                     render_mode blend_mul, unshaded, depth_draw_never, shadows_disabled;
+                    instance uniform float csky_opacity = 1.0;
                     varying vec3 at;
                     void vertex() {
                         at = VERTEX;
                     }
                     void fragment() {
+                        if (BURN - (1.0 - csky_opacity) * 1.15 < 0.0) {
+                            discard;
+                        }
                         float threads = sin(at.z * 26.0) * sin((at.x + at.y) * 26.0);
                         float near = smoothstep(140.0, 15.0, -VERTEX.z);
                         ALBEDO = vec3(1.0 - 0.14 * near * (0.5 + 0.5 * threads));
                     }
-                    """,
+                    """.Replace("BURN", BurnAt.Replace("P", "at", StringComparison.Ordinal), StringComparison.Ordinal),
             },
         };
         foreach (string part in Tails.Concat(new[] { "envelope0", "envelope1", "envelope2", "envelope3", "envelope4", "fins_h" }))
@@ -311,6 +319,41 @@ internal static class CargoHull
                 canvas = body;
             foreach (var mesh in canvas?.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Append(canvas as MeshInstance3D).OfType<MeshInstance3D>() ?? Enumerable.Empty<MeshInstance3D>())
                 mesh.MaterialOverlay = _weave;
+        }
+    }
+
+    // A dying section's canvas burns from its back down to its belly behind a glowing edge, in place of an even fade.
+    // The fade's opacity drives the front. The shader keeps SceneBuilder.OpacityTerm, which marks it as fading by itself.
+    // shortcut: the shader keeps the graphics mode it was built in. Remake it on a mode switch if the canvas then looks wrong.
+    private static void Burning(Node3D hull)
+    {
+        string front = $$"""
+                vec3 csky_burn_at = (inverse(MODEL_MATRIX) * INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                float csky_front = {{BurnAt.Replace("P", "csky_burn_at", StringComparison.Ordinal)}} - (1.0 - 1.0{{SceneBuilder.OpacityTerm}}) * 1.15;
+                if (csky_front < 0.0) {
+                    discard;
+                }
+                float csky_lit = 1.0 - step(0.999, csky_opacity);
+                float csky_glow = smoothstep(0.05, 0.0, csky_front) * csky_lit;
+                ALBEDO = mix(ALBEDO * mix(1.0, smoothstep(0.0, 0.14, csky_front), csky_lit), vec3(1.0, 0.45, 0.08), csky_glow);
+                EMISSION += vec3(3.0, 1.1, 0.15) * csky_glow;
+
+            """;
+        for (int i = 0; i < Sections.Length - 1; i++)
+        {
+            var body = hull.FindChild($"envelope{i}", recursive: false, owned: false)?.FindChild("body", recursive: false, owned: false);
+            foreach (var mesh in body?.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.Mesh != null) ?? Enumerable.Empty<MeshInstance3D>())
+            {
+                for (int surface = 0; surface < mesh.Mesh.GetSurfaceCount(); surface++)
+                {
+                    if (mesh.Mesh.SurfaceGetMaterial(surface) is not ShaderMaterial { Shader: { } shader } canvas
+                        || shader.Code.Contains(SceneBuilder.OpacityTerm, StringComparison.Ordinal) || ShaderTwins.FadeCode(shader.Code) is not { } fading)
+                        continue;
+                    var burning = (ShaderMaterial)canvas.Duplicate();
+                    burning.Shader = new Shader { Code = fading.Replace($"    ALPHA = col.a{SceneBuilder.OpacityTerm};\n", front, StringComparison.Ordinal) };
+                    mesh.Mesh.SurfaceSetMaterial(surface, burning);
+                }
+            }
         }
     }
 
@@ -352,7 +395,7 @@ internal static class CargoHull
     {
         "fins_h" or "deck" or "mid_deck" or "crane_trapeze" or "crane_stern" => false,
         _ when part.StartsWith("fins_", StringComparison.Ordinal) => false,
-        _ when part.StartsWith("debris", StringComparison.Ordinal) => null,
+        _ when part.StartsWith("debris", StringComparison.Ordinal) => false,
         _ when part.StartsWith("frame", StringComparison.Ordinal) || part.EndsWith("_wreck", StringComparison.Ordinal) => false,
         _ => true,
     };

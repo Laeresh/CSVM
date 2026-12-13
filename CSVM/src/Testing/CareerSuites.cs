@@ -5954,6 +5954,9 @@ internal static class CareerSuites
         FlyLive(session, 8f);
         ctx.Check(session.ZeppelinHulls.IsDead(def.Node) && host.GlobalPosition.Y < height - 20f,
             $"three bags down kill the hull ({session.ZeppelinHulls.IsDead(def.Node)}), and it sinks ({height:0} to {host.GlobalPosition.Y:0} m in 8 s)");
+        var shed = host.GetParent().GetChildren().OfType<Node3D>().Where(n => AnimRuntime.NameOf(n).StartsWith("debris", StringComparison.Ordinal)).ToList();
+        ctx.Check(shed.Count >= 5 && shed.All(n => n.IsVisibleInTree()) && shed.Any(n => n.GlobalPosition.Y < host.GlobalPosition.Y - 30f),
+            $"the sinking hull sheds its loose pieces, {shed.Count} in 9 s, which fall away below it");
         var slung = onHull.Except(sections).Where(i => !AnimRuntime.NameOf(i.Anchor).Contains("eng", StringComparison.Ordinal)
             && (host.GlobalTransform.AffineInverse() * i.Centre).Y < 0f).ToList();
         ctx.Check(slung.Count == 2 && !slung.Any(Dead), $"the {slung.Count} turrets under the gallery outlive the bags burnt above them ({slung.Count(Dead)} dead)");
