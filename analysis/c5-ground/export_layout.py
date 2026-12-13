@@ -245,6 +245,12 @@ def main():
                 rows.append({"set": "+".join(sets) or "none", "km2": round(a / 1e6, 3),
                              "on_street": round(float((fp & st).sum() / max(1, fp.sum())), 3)})
             entry["sets"] = rows
+        # A street ending inside the tile bounds the block along the through streets, so the cell takes
+        # its family too: one tile is one cell, and a strip of transition tiles does not repeat one variant.
+        for s in partial.get(paint, []):
+            if s["fam"] not in entry["cell"]["family"]:
+                entry["cell"]["family"].append(s["fam"])
+                entry["cell"]["origin"].append(round(s["centre"] * 8) / 8 % 1.0)
         if partial.get(paint):
             entry["ending_streets"] = [{"family": s["fam"], "centre": uv5(s["centre"]), "half": uv5(s["half"]),
                                         "width_m": round(s["width_m"], 1), "grey_share": round(s["share"], 2)}

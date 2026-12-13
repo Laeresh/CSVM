@@ -342,7 +342,8 @@ is the tile's middle and a variant cell is exactly one tile (cell origin 0 on `u
 transition paint has two parallel streets of one family, one through the tile and one half street
 on its edge, and a third street of the other family along the opposite edge that runs over 0.57 to
 0.62 of the tile and stops at the cross street; beyond it lies an unpaved sand margin. Its variant
-cell is a strip, one per tile, on the family its streets cross.
+cell is the tile, as on the block paints: the export gives the cell the ending street's family
+beside the through streets', so a strip of transition tiles does not draw one variant along itself.
 
 `find_streets` reads a street as a building-free corridor narrowed to the lines at half its
 brightest line's luma. On C2 it finds 3 to 9 "streets" per paint covering 0.42 to 0.93 of the tile:

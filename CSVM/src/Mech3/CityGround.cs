@@ -77,6 +77,8 @@ public sealed class CityGround
         uniform vec4 city_floor_cell = vec4(0.0);
         uniform vec2 city_floor_origin = vec2(0.0);
         uniform float city_floor_tile = 256.0;
+        uniform float city_floor_lamps = 1.0;
+        uniform float city_floor_streets = 0.0;
         varying vec3 v_city_floor_pos;
 
         {{PickCode}}
@@ -96,8 +98,9 @@ public sealed class CityGround
 
     /// <summary>The fragment lines after <c>base_col</c>, the paint. UV2 holds the combination's first layer and its
     /// count, 0 to keep the paint, negative to read the floor at world XZ (turned, <see cref="Resolve"/>). The street band
-    /// stays the paint exactly. Past the kerb the verge colour fades to the floor over <see cref="KerbBlendM"/>. A lamp
-    /// pool stays where it outshines the floor.
+    /// stays the paint, unless the floor paints its streets (<see cref="PaintsStreets"/>), and so does a transparent floor
+    /// texel. Past the kerb the verge colour fades to the floor over <see cref="KerbBlendM"/>. A lamp pool stays where it
+    /// outshines the floor, on a floor whose index keeps them (<see cref="LampPools"/>).
     /// ⚠ Keep every sample outside a branch: the kerb reads screen derivatives.</summary>
     internal static readonly string FragmentLines = $$"""
             uint city_floor_pick = csky_city_floor_pick(v_city_floor_pos.xz / city_floor_tile);
@@ -112,11 +115,11 @@ public sealed class CityGround
             city_along *= {{F(VergeSpanM)}} / city_floor_tile / max(length(city_along), 1e-6);
             vec4 city_verge = min(csky_sample_albedo(albedo_tex, city_kerb.zw),
                 min(csky_sample_albedo(albedo_tex, city_kerb.zw - city_along), csky_sample_albedo(albedo_tex, city_kerb.zw + city_along)));
-            vec4 city_floored = mix(city_verge, city_floor_col, smoothstep(0.0, max({{F(KerbBlendM)}}, city_kerb.y), city_kerb.x));
+            vec4 city_floored = mix(city_verge, city_floor_col, max(smoothstep(0.0, max({{F(KerbBlendM)}}, city_kerb.y), city_kerb.x), city_floor_streets));
             float city_light = smoothstep({{F(Linear(LightKneeLo))}}, {{F(Linear(LightKneeHi))}}, dot(base_col.rgb, vec3(0.2126, 0.7152, 0.0722)))
-                * (1.0 - smoothstep({{F(LightReachM - LightFadeM)}}, {{F(LightReachM)}}, city_kerb.x));
+                * (1.0 - smoothstep({{F(LightReachM - LightFadeM)}}, {{F(LightReachM)}}, city_kerb.x)) * city_floor_lamps;
             city_floored = mix(city_floored, max(city_floored, base_col), city_light);
-            base_col = mix(base_col, city_floored, float(city_kerb.x > 0.0) * step(0.5, csky_city_ground) * step(0.5, city_floor_count));
+            base_col.rgb = mix(base_col.rgb, city_floored.rgb, max(float(city_kerb.x > 0.0), city_floor_streets) * step(0.5, csky_city_ground) * step(0.5, city_floor_count) * city_floor_col.a);
         """;
 
     // The eight axis-aligned frames of one repeat, U+X V+Z first: uv = (dot(U, xz), dot(V, xz)) / repeat + whole.
@@ -180,7 +183,9 @@ public sealed class CityGround
         var clock = Stopwatch.StartNew();
         var layout = Layout.Parse(FileAccess.GetFileAsString(layoutPath));
         string dir = Folder is { Length: > 0 } f ? Rooted(f) : $"{folder}/ground";
-        var index = FileAccess.FileExists($"{dir}/index.json") ? Files(FileAccess.GetFileAsString($"{dir}/index.json")) : new();
+        string indexJson = FileAccess.FileExists($"{dir}/index.json") ? FileAccess.GetFileAsString($"{dir}/index.json") : "{\"combinations\": {}}";
+        var index = Files(indexJson);
+        bool lamps = LampPools(indexJson), streets = PaintsStreets(indexJson);
         var floors = new Dictionary<string, Floor>(StringComparer.OrdinalIgnoreCase);
         var missing = new List<string>();
         int variants = 0;
@@ -225,7 +230,7 @@ public sealed class CityGround
                 continue;
             }
             variants += images.Count;
-            floors[paint] = new Floor(array, spec, sets, paths);
+            floors[paint] = new Floor(array, spec, sets, paths, lamps, streets);
         }
         if (floors.Count == 0)
         {
@@ -275,6 +280,8 @@ public sealed class CityGround
             cells.Count > 1 ? cells[1].Axis.X : 0f, cells.Count > 1 ? cells[1].Axis.Y : 0f));
         mat.SetShaderParameter("city_floor_origin", new Vector2(cells[0].Origin, cells.Count > 1 ? cells[1].Origin : 0f));
         mat.SetShaderParameter("city_floor_tile", floor.Spec.TileM);
+        mat.SetShaderParameter("city_floor_lamps", floor.Lamps ? 1f : 0f);
+        mat.SetShaderParameter("city_floor_streets", floor.Streets ? 1f : 0f);
     }
 
     /// <summary>Each placement of a polygon of a paint in <paramref name="layout"/> reached from <paramref name="worldName"/>,
@@ -437,6 +444,23 @@ public sealed class CityGround
         return files;
     }
 
+    /// <summary>Whether the floor folder's <c>index.json</c> keeps the paint's lamp pools over the floor near a kerb:
+    /// its <c>lamp_pools</c>, true where absent. A daylight chapter's index says false, since its whole paint is brighter
+    /// than the knee and would show through the floor along every street.</summary>
+    internal static bool LampPools(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return !doc.RootElement.TryGetProperty("lamp_pools", out var lamps) || lamps.GetBoolean();
+    }
+
+    /// <summary>Whether the floor folder's <c>index.json</c> says its images paint the streets too: its <c>streets</c>,
+    /// false where absent. The floor then draws inside the street bands, and the verge that meets the paint is left out.</summary>
+    internal static bool PaintsStreets(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.TryGetProperty("streets", out var streets) && streets.GetBoolean();
+    }
+
     /// <summary>Each placement's floor key: 0 where it floors nothing, else one more than the distinct floors its mesh
     /// took before it. Placements of one mesh with one key share a built mesh.</summary>
     internal static Dictionary<GameZNode, int> Keys(GameZ gamez, Dictionary<(GameZNode, GameZPolygon), Vector2> uv2)
@@ -527,13 +551,14 @@ public sealed class CityGround
         return null;
     }
 
-    // One floor file, a PNG, as an sRGB RGB8 image with mipmaps. Null where it does not read.
+    // One floor file, a PNG, as an sRGB image with mipmaps: RGB8, or RGBA8 where it holds a transparent texel, which
+    // keeps the paint. Null where it does not read.
     private static Image? ReadImage(string path)
     {
         var image = new Image();
         if (!FileAccess.FileExists(path) || image.LoadPngFromBuffer(FileAccess.GetFileAsBytes(path)) != Error.Ok)
             return null;
-        image.Convert(Image.Format.Rgb8);
+        image.Convert(image.DetectAlpha() == Image.AlphaMode.None ? Image.Format.Rgb8 : Image.Format.Rgba8);
         image.GenerateMipmaps();
         return image;
     }
@@ -621,5 +646,6 @@ public sealed class CityGround
         };
     }
 
-    private sealed record Floor(Texture2DArray Array, PaintLayout Spec, Dictionary<string, Vector2> Sets, Dictionary<string, List<string>> Files);
+    private sealed record Floor(Texture2DArray Array, PaintLayout Spec, Dictionary<string, Vector2> Sets, Dictionary<string, List<string>> Files,
+        bool Lamps, bool Streets);
 }

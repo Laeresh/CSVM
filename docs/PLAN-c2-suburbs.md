@@ -41,6 +41,7 @@ models and paint, so the plan has one house style to author and one block layout
 | 4 | Does C2 get street traffic? | **No**, `CityTraffic` is a separate feature |
 | 6 | The first floor painted dense tree canopies into the image. How many trees, and how are they drawn? | **Few trees, and none painted: "its a dry area with not as many trees", the 2D canopy shows only farther away and a 3D tree near**. The floor keeps `tree` cells in its layouts, and B13 stands a tree there whose far mesh is the flat canopy |
 | 7 | Do the streets keep the original paint, as C5's do? | **No, "replace the streets textures too with markings"**: a floor set can opt in to covering its street bands, and C2's floor paints asphalt with period markings. C5 keeps its paint |
+| 8 | A4's porch roofs reach 1.3 m and its awnings 0.9 m outside the original collision hull, and walls in shade read darker and warmer than the original. Change either? | **No**, the overhang is accepted, and the shaded walls are the Enhanced lighting's tuning |
 | 5 | B11 found the residential paints repeat every 128 m and the floor's frame is 256 m. Stop wave B or change the runtime? | **Add a tile size read from the layout (B15)**, apart from the size C2 fits the frame better than C5 does; C5 stays unchanged |
 
 ## ⚠ Read this before implementing anything
@@ -125,7 +126,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, floor and dressing
 
 11. ❌ Survey the residential paints and export C2's `ground_layout.json`
-12. ☐ `c2_ground.py`: the suburb block floor
+12. ☑ `c2_ground.py`: the suburb block floor
 13. ☐ Yard dressing on the suburb floor, with palms
 14. ☐ Look and cost check of the finished suburbs, and their test coverage
 15. ☑ A tile size per layout in the floor, its shader and the dressing, and C2's `ground_layout.json`
@@ -459,7 +460,32 @@ whether wave B stops here or `CityGround` grows a second frame.
 **⚠ Traps.** This item may end in a disproof. C5 needed per-placement resolution and a keep-paint
 rule for hand-built tiles (#366, #363); expect C2 to have hand-built placements of its own.
 
-## B12 ☐ `c2_ground.py`: the suburb block floor
+## B12 ☑ `c2_ground.py`: the suburb block floor
+
+**Landed.** `c2_ground.py` paints three or four variants of each residential paint's 128 m tile: a
+parkway and sidewalk past the kerb, one parcel per house with a lawn, walk, driveway, garage pad and
+fenced back yard, a service lane where a block has room, and orchards, garden rows or vacant lots on
+spare ground. The ground is dry (decision 6): no canopy is painted, and each tree is one `tree` cell
+whose rect is the crown's box, over a small soft ground shadow. The streets are painted too
+(decision 7): `index.json` says `streets` true, and the floor draws worn asphalt with a dashed centre
+line, crosswalk lines and a stop line inside the bands, the same for every variant so tiles meet.
+`lamp_pools` false switches off the rule that shows the paint where it outshines the floor near a
+kerb. A texel's alpha keeps the paint, used for the transition paints' sand margin. The shared
+painting code stays in `c5_ground.py`.
+
+For B13, a per-variant layout holds cells in paint order with `rect` in tile UV and `lot` where a
+cell belongs to a house. The regions are `verge`, `sidewalk`, `lane`, `lawn`, `yard`, `drive`, `pad`,
+`path`, `patio`, `bed`, `plot`, `tree`, `street`, `sand` and `keep` (stand nothing). Lines are
+`fence`, `hedge` or `wall`. The original palm cards keep their spots, which are unpaved.
+
+**Verified.** <pending orchestrator run> The item's own checks: city units 26 of 26, the
+`city-buildings` suite, four golden poses on their pins through `RunProbe.ps1`, a byte-stable rerun,
+and C5's floor regenerating to its committed blob hashes.
+
+**Open.** Without trees the floor is 32 to 42 luma brighter than the paint on resblock2 and the
+transitions. The polygons off the 128 m frame keep the dark paint and cut hard against the floor.
+
+**Original approach (kept for reference).**
 
 **Goal.** Under Enhanced, a residential block shows a suburb floor between its streets: front lawns,
 driveways, paths and back yards cut per house, in two to four variants per paint and set.

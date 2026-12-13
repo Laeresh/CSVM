@@ -226,6 +226,33 @@ public sealed class CityGroundTests
         Assert.Equal(128f, layout.TileM);
         Assert.All(layout.Paints.Values, p => Assert.Equal(128f, p.TileM));
         Assert.Equal(new[] { new Vector2(1f, 0f), new Vector2(0f, 1f) }, layout.Paints["resblock1"].Streets.Select(s => s.Axis));
+        // A transition paint's streets are one family, yet its cell is the tile, so a strip of tiles varies along itself.
+        Assert.All(layout.Paints.Values, p => Assert.Equal(2, p.Cells.Count));
+    }
+
+    /// <summary>The shipped C2 index names three or four floor images for every paint and set of the shipped layout. Each
+    /// image exists beside its layout. The index keeps no lamp pool and paints its streets. One that says nothing keeps the pools and the paint's streets.</summary>
+    [Fact]
+    public void TheShippedC2IndexFloorsEveryPaintAndKeepsNoLampPools()
+    {
+        string c2 = Path.Combine(TestData.RepoRoot, "CSVM", "data", "city_models", "C2");
+        string index = File.ReadAllText(Path.Combine(c2, "ground", "index.json"));
+        var files = CityGround.Files(index);
+        var layout = CityGround.Layout.Parse(File.ReadAllText(Path.Combine(c2, "ground_layout.json")));
+        foreach (var (paint, spec) in layout.Paints)
+        {
+            foreach (var (set, _) in spec.Sets)
+            {
+                Assert.InRange(files[$"{paint}-{set}"].Count, 3, 4);
+                Assert.All(files[$"{paint}-{set}"], f => Assert.True(File.Exists(Path.Combine(c2, "ground", f))
+                    && File.Exists(Path.Combine(c2, "ground", f.Replace(".png.bin", ".json", System.StringComparison.Ordinal))), f));
+            }
+        }
+        Assert.False(CityGround.LampPools(index));
+        Assert.True(CityGround.LampPools(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "city_models", "C5", "ground", "index.json"))));
+        Assert.True(CityGround.LampPools("""{ "combinations": {} }"""));
+        Assert.True(CityGround.PaintsStreets(index));
+        Assert.False(CityGround.PaintsStreets("""{ "combinations": {} }"""));
     }
 
     /// <summary>The floor index names each combination's files in layer order.</summary>

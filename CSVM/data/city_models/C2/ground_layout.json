@@ -136,8 +136,8 @@
         {"family": "u", "centre": 0.96875, "half": 0.03125, "kerb_to_kerb_m": 8.0}
       ],
       "cell": {
-        "family": ["u"],
-        "origin": [0.0]
+        "family": ["u", "v"],
+        "origin": [0.0, 0.0]
       },
       "sets": [
         {"set": "resblock_trans1", "km2": 0.598, "on_street": 0.0}
@@ -152,8 +152,8 @@
         {"family": "v", "centre": 0.03125, "half": 0.03125, "kerb_to_kerb_m": 8.0}
       ],
       "cell": {
-        "family": ["v"],
-        "origin": [0.0]
+        "family": ["v", "u"],
+        "origin": [0.0, 0.0]
       },
       "sets": [
         {"set": "resblock_trans2", "km2": 0.803, "on_street": 0.0}
@@ -168,8 +168,8 @@
         {"family": "u", "centre": 0.02734, "half": 0.02734, "kerb_to_kerb_m": 7.0}
       ],
       "cell": {
-        "family": ["u"],
-        "origin": [0.0]
+        "family": ["u", "v"],
+        "origin": [0.0, 0.0]
       },
       "sets": [
         {"set": "resblock_trans3", "km2": 0.393, "on_street": 0.0}
@@ -184,8 +184,8 @@
         {"family": "v", "centre": 0.97656, "half": 0.02344, "kerb_to_kerb_m": 6.0}
       ],
       "cell": {
-        "family": ["v"],
-        "origin": [0.0]
+        "family": ["v", "u"],
+        "origin": [0.0, 0.0]
       },
       "sets": [
         {"set": "resblock_trans4", "km2": 0.762, "on_street": 0.0}
