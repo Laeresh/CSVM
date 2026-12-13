@@ -197,7 +197,8 @@ internal static class CityTraffic
         {
             foreach (var poly in mesh.Polygons)
             {
-                if (ground.FloorOf(node, poly) is not { } floor || poly.UvCoords is not { Count: >= 3 } uvs)
+                // shortcut: a polygon floored in another frame lays no lane, since no driven layout has one; lay its lanes through the frame when one does.
+                if (ground.FloorOf(node, poly) is not { Frame: 0 } floor || poly.UvCoords is not { Count: >= 3 } uvs)
                     continue;
                 var tris = new List<Vector3>();
                 for (int i = 0; i + 2 < poly.VertexIndices.Count; i++)

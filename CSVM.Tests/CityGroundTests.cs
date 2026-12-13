@@ -42,12 +42,12 @@ public sealed class CityGroundTests
         Assert.Equal(("cblock1", "cblock2"), found[(ground, polys["over clear cblock2"])]);
         Assert.Equal(("cblock7", (string?)null), found[(ground, polys["45 m"])]);
         Assert.False(found.ContainsKey((ground, polys["base"])));
-        Assert.Equal(3, census.OtherFrame);
+        Assert.Equal(2, census.OtherFrame);
         Assert.Equal(0, census.TwoFrames);
     }
 
     /// <summary>A flagged polygon turned a quarter on a street cross takes the set beneath, or none over bare ground. It
-    /// reads its floor at world XZ. Turned clear ground, or a turned diagonal paint, keeps the paint.</summary>
+    /// reads its floor at world XZ. A turned flagged diagonal paint keeps the paint.</summary>
     [Fact]
     public void ATurnedOverlayOnACrossTakesTheSetBeneath()
     {
@@ -57,8 +57,43 @@ public sealed class CityGroundTests
         Assert.Equal(("cblock1", "none"), found[(ground, polys["turned bare"])]);
         Assert.Equal(("cblock1", "cblock2"), found[(ground, polys["turned over clear cblock2"])]);
         Assert.Equal(new[] { (ground, polys["turned over clear cblock2"]), (ground, polys["turned bare"]) }.ToHashSet(), census.Turned);
-        Assert.Null(found[(ground, polys["turned clear"])].Set);
         Assert.Null(found[(ground, polys["turned diagonal"])].Set);
+    }
+
+    /// <summary>A clear polygon laid mirrored, or turned a quarter or a half, stands its own set and is framed, not turned.
+    /// It reads its own UV, where the stamper places its buildings. One laid off every axis-aligned frame keeps the paint.</summary>
+    [Fact]
+    public void AClearPolygonInAnotherFrameStandsItsSetInItsOwnUv()
+    {
+        var gamez = World(out var polys);
+        var mesh = gamez.Meshes[0];
+        GameZPolygon Laid(float x0, System.Func<Vector2, Vector2> uv)
+        {
+            var poly = Quad(mesh, 0, x0, 0f, 256f, noClutter: false, Vector2.Zero);
+            for (int k = 0; k < 4; k++)
+            {
+                var p = mesh.Vertices[poly.VertexIndices[k]];
+                poly.UvCoords![k] = uv(new Vector2(p.X, p.Z));
+            }
+            return poly;
+        }
+
+        var mirrored = Laid(6144f, xz => (new Vector2(-xz.X, xz.Y) / 256f) + new Vector2(5f, 0f));
+        var halfTurned = Laid(6656f, xz => -xz / 256f);
+        var offAxis = Laid(7168f, xz => xz.Rotated(0.3f) / 256f);
+        var found = CityGround.Resolve(gamez, CityGround.Layout.Parse(LayoutJson), out var census);
+        var ground = gamez.Nodes[1];
+        Assert.Equal(("cblock7", "cblock7"), found[(ground, mirrored)]);
+        Assert.Equal(("cblock7", "cblock7"), found[(ground, halfTurned)]);
+        Assert.Equal(("cblock7", "cblock7"), found[(ground, polys["turned clear"])]);
+        Assert.Null(found[(ground, offAxis)].Set);
+        // U-X V+Z, U-X V-Z and U+Z V-X of CityGround.Frames; the flagged turned ones stay turned, the square one neither.
+        Assert.Equal(5, census.Framed[(ground, mirrored)]);
+        Assert.Equal(2, census.Framed[(ground, halfTurned)]);
+        Assert.Equal(1, census.Framed[(ground, polys["turned clear"])]);
+        Assert.Equal(3, census.Framed.Count);
+        Assert.DoesNotContain((ground, mirrored), census.Turned);
+        Assert.Equal(3, census.OtherFrame);
     }
 
     /// <summary>Each placement of a mesh takes its own set (#366). A copy off the whole-tile grid keeps the paint. A copy

@@ -367,26 +367,32 @@ public sealed class CityDressing
     }
 
     /// <summary>Stands the slots on one polygon placement, <paramref name="triangles"/> its world corners, three a
-    /// triangle, its texture UV being world XZ over the repeat plus <paramref name="offset"/>. A slot stands inside the polygon
-    /// where <see cref="CityGround.Pick"/> gives the cell under it the slot's variant. It stands by its block's roll
-    /// against its keep share, unless <paramref name="covered"/> refuses it.</summary>
+    /// triangle. Its texture UV is world XZ in <paramref name="frame"/> of <see cref="CityGround.Frames"/> over the
+    /// repeat plus <paramref name="offset"/>. A slot stands inside the polygon where <see cref="CityGround.Pick"/> gives
+    /// the cell under it the slot's variant. It stands by its block's roll against its keep share, unless
+    /// <paramref name="covered"/> refuses it. In a mirrored frame a piece keeps its facing but not its handedness.</summary>
     internal static void Stand(IReadOnlyList<Vector3> triangles, Vector2 offset, CityGround.PaintLayout spec,
-        IReadOnlyList<List<Slot>?> variants, Func<Vector3, bool>? covered, List<Placed> into)
+        IReadOnlyList<List<Slot>?> variants, Func<Vector3, bool>? covered, List<Placed> into, int frame = 0)
     {
         if (triangles.Count < 3 || variants.Count == 0)
             return;
+        var (fu, fv) = CityGround.Frames[frame];
         float minX = triangles.Min(p => p.X), maxX = triangles.Max(p => p.X), minZ = triangles.Min(p => p.Z), maxZ = triangles.Max(p => p.Z);
         float tileM = spec.TileM;
+        // The polygon's bounds in UV, the frame's two axes being world X or Z either way round.
+        var uvs = triangles.Select(p => new Vector2(fu.Dot(new Vector2(p.X, p.Z)), fv.Dot(new Vector2(p.X, p.Z))) / tileM).ToList();
+        float minU = uvs.Min(p => p.X), maxU = uvs.Max(p => p.X), minV = uvs.Min(p => p.Y), maxV = uvs.Max(p => p.Y);
         // Only the shifts whose frame, [k + 0.5, k + 1.5] in UV, meets the polygon's bounds.
-        int u0 = (int)MathF.Ceiling((minX / tileM) + offset.X - 1.5f), u1 = (int)MathF.Floor((maxX / tileM) + offset.X - 0.5f);
-        int v0 = (int)MathF.Ceiling((minZ / tileM) + offset.Y - 1.5f), v1 = (int)MathF.Floor((maxZ / tileM) + offset.Y - 0.5f);
+        int u0 = (int)MathF.Ceiling(minU + offset.X - 1.5f), u1 = (int)MathF.Floor(maxU + offset.X - 0.5f);
+        int v0 = (int)MathF.Ceiling(minV + offset.Y - 1.5f), v1 = (int)MathF.Floor(maxV + offset.Y - 0.5f);
         for (int ku = u0; ku <= u1; ku++)
         {
             for (int kv = v0; kv <= v1; kv++)
             {
                 // The polygon's triangles over this frame alone, since a ground polygon can hold hundreds.
-                var lo = World(new Vector2(ku + 0.5f, kv + 0.5f), offset, tileM);
-                var hi = World(new Vector2(ku + 1.5f, kv + 1.5f), offset, tileM);
+                var a0 = World(new Vector2(ku + 0.5f, kv + 0.5f), offset, tileM, frame);
+                var a1 = World(new Vector2(ku + 1.5f, kv + 1.5f), offset, tileM, frame);
+                Vector2 lo = a0.Min(a1), hi = a0.Max(a1);
                 var near = new List<Vector3>();
                 for (int t = 0; t + 2 < triangles.Count; t += 3)
                 {
@@ -399,14 +405,14 @@ public sealed class CityDressing
                     continue;
                 // Each slot stands where its own cell draws its variant. A frame can straddle cells, as every diagonal
                 // strip does, and the shader picks per point. Only the variants of the cells the frame meets are tried.
-                var drawn = FrameVariants(spec, ku, kv, offset, variants.Count);
+                var drawn = FrameVariants(spec, ku, kv, offset, variants.Count, frame);
                 for (int variant = 0; variant < variants.Count; variant++)
                 {
                     if (!drawn[variant] || variants[variant] is not { } slots)
                         continue;
                     foreach (var slot in slots)
                     {
-                        var at = World(slot.At + new Vector2(ku, kv), offset, tileM);
+                        var at = World(slot.At + new Vector2(ku, kv), offset, tileM, frame);
                         if (at.X < minX || at.X > maxX || at.Y < minZ || at.Y > maxZ)
                             continue;
                         var cell = CityGround.CellOf(spec, at.X, at.Y);
@@ -417,7 +423,7 @@ public sealed class CityDressing
                         var foot = new Vector3(at.X, y, at.Y);
                         if (covered?.Invoke(foot) == true)
                             continue;
-                        into.Add(new Placed(slot.Kind, new Transform3D(slot.Turn, foot), variant, variants.Count, cell, spec));
+                        into.Add(new Placed(slot.Kind, new Transform3D(Turn(slot, frame), foot), variant, variants.Count, cell, spec));
                     }
                 }
             }
@@ -653,10 +659,10 @@ public sealed class CityDressing
 
     // The variants the cells under frame (ku, kv) draw. A cell index is linear in UV, so the cells the frame meets lie
     // between its corners' indices. The corners sit a hair inside, so a square paint's frame meets its own cell alone.
-    private static bool[] FrameVariants(CityGround.PaintLayout spec, int ku, int kv, Vector2 offset, int count)
+    private static bool[] FrameVariants(CityGround.PaintLayout spec, int ku, int kv, Vector2 offset, int count, int frame)
     {
         var cells = new[] { (0.501f, 0.501f), (1.499f, 0.501f), (0.501f, 1.499f), (1.499f, 1.499f) }
-            .Select(c => World(new Vector2(ku + c.Item1, kv + c.Item2), offset, spec.TileM))
+            .Select(c => World(new Vector2(ku + c.Item1, kv + c.Item2), offset, spec.TileM, frame))
             .Select(w => CityGround.CellOf(spec, w.X, w.Y)).ToList();
         var drawn = new bool[count];
         for (int i = cells.Min(c => c.I); i <= cells.Max(c => c.I); i++)
@@ -669,7 +675,26 @@ public sealed class CityDressing
 
     private static Kind? Find(string name) => Array.Find(KindTable, k => k.Name == name);
 
-    private static Vector2 World(Vector2 uv, Vector2 offset, float tileM) => (uv - offset) * tileM;
+    // A frame's axes are orthonormal, so its inverse sends the UV's metres back along them.
+    private static Vector2 World(Vector2 uv, Vector2 offset, float tileM, int frame)
+    {
+        var m = (uv - offset) * tileM;
+        if (frame == 0)
+            return m;
+        var (fu, fv) = CityGround.Frames[frame];
+        return (fu * m.X) + (fv * m.Y);
+    }
+
+    // A slot's turn in the world: its UV heading carried through the frame. A mirrored frame turns the piece, never
+    // mirrors it, as the original stamps its buildings.
+    private static Basis Turn(Slot slot, int frame)
+    {
+        if (frame == 0)
+            return slot.Turn;
+        var (fu, fv) = CityGround.Frames[frame];
+        var dir = (fu * MathF.Cos(slot.Yaw)) - (fv * MathF.Sin(slot.Yaw));
+        return new Slot(slot.Kind, slot.At, MathF.Atan2(-dir.Y, dir.X), slot.Stretch, slot.Roll, slot.Keep, slot.Size).Turn;
+    }
 
     // Pieces of a run from a to b: as many as keep each within a quarter of its length, stretched to fit. A stub
     // under half a piece stands none.
@@ -744,11 +769,14 @@ public sealed class CityDressing
                     corners.Add(xf * mesh.Vertices[poly.VertexIndices[c]]);
                 }
                 var p0 = xf * mesh.Vertices[poly.VertexIndices[0]];
-                // A turned polygon draws its floor at world XZ, so its layout's UV is that.
+                // A turned polygon draws its floor at world XZ, so its layout's UV is that. A framed one draws it in its own UV.
                 float tileM = floor.Spec.TileM;
-                var offset = floor.Turned ? Vector2.Zero : new Vector2(uvs[0].X - (p0.X / tileM), uvs[0].Y - (p0.Z / tileM));
+                var (fu, fv) = CityGround.Frames[floor.Frame];
+                var offset = floor.Turned ? Vector2.Zero
+                    : floor.Frame == 0 ? new Vector2(uvs[0].X - (p0.X / tileM), uvs[0].Y - (p0.Z / tileM))
+                    : uvs[0] - (new Vector2(fu.Dot(new Vector2(p0.X, p0.Z)), fv.Dot(new Vector2(p0.X, p0.Z))) / tileM);
                 // The flagged layer draws over a clear one, so a clear polygon stands nothing where one lies over it.
-                Stand(corners, offset, floor.Spec, variants, poly.NoClutter || !cover.Meets(corners) ? null : cover.Covers, placed);
+                Stand(corners, offset, floor.Spec, variants, poly.NoClutter || !cover.Meets(corners) ? null : cover.Covers, placed, floor.Frame);
             }
         });
         Placements = placed;

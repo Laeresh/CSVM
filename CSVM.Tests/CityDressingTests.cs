@@ -138,6 +138,32 @@ public sealed class CityDressingTests
         Assert.True(placed.Select(p => p.Variant).Distinct().Count() == 3, "every variant stands somewhere");
     }
 
+    /// <summary>On a polygon laid mirrored, or turned a quarter or a half, a slot stands at its place in the polygon's UV,
+    /// once a repeat. A slot whose yaw runs along the layout's U faces along the frame's U.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(5)]
+    public void AFramedPolygonStandsItsSlotsInItsOwnUv(int frame)
+    {
+        var variants = new List<List<CityDressing.Slot>?> { new() { new("one", new Vector2(1.25f, 0.75f), 0f, 1f, 0, 1f) } };
+        var offset = new Vector2(3f, -2f);
+        var placed = new List<CityDressing.Placed>();
+        CityDressing.Stand(Square(0f, 0f, 1024f, 0f), offset, Cblock7, variants, null, placed, frame);
+        Assert.Equal(16, placed.Count);
+        var (fu, fv) = CityGround.Frames[frame];
+        foreach (var p in placed)
+        {
+            var xz = new Vector2(p.Transform.Origin.X, p.Transform.Origin.Z);
+            var uv = (new Vector2(fu.Dot(xz), fv.Dot(xz)) / 256f) + offset;
+            Assert.Equal(0.25f, uv.X - MathF.Floor(uv.X), 3);
+            Assert.Equal(0.75f, uv.Y - MathF.Floor(uv.Y), 3);
+            Assert.Equal(fu.X, p.Transform.Basis.X.X, 3);
+            Assert.Equal(fu.Y, p.Transform.Basis.X.Z, 3);
+        }
+    }
+
     /// <summary>A slot kept on half the blocks stands on about half of them, the same ones on every run. It stands on
     /// none where the cover refuses its foot.</summary>
     [Fact]

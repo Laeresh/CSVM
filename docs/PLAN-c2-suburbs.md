@@ -132,6 +132,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 14. ☐ Look and cost check of the finished suburbs, and their test coverage
 16. ☑ Roof colours rolled per placed house from a wider palette
 17. ☑ Detailed yard trees on the Appalachian hero builder
+18. ☑ The turned residential polygons are floored
 15. ☑ A tile size per layout in the floor, its shader and the dressing, and C2's `ground_layout.json`
 
 ## Dependency and parallelism notes
@@ -708,3 +709,43 @@ model.
 
 **Traps.** At 12 m the leaf cards show as flat sheets. The tint reaches the bark. The trees are
 about 3.3 times heavier than the first ones, and no frame cost is measured.
+
+## B18 ☑ The turned residential polygons are floored
+
+**Landed.** A clear polygon whose paint has a layout entry and whose UV lies in one of the eight
+axis-aligned frames of the repeat (`CityGround.Frames`) other than `U+X V+Z` now stands its own set
+and reads the floor at its own UV, as a square one does (`framed` in the census, not `turned`). On
+C2 that is the 7 polygons B11 counted, 0.084 km²: five mirrored `U-X V+Z` (four whole tiles of
+`resblock1` and `resblock2` at x -1536 to -1664 and -1280 to -1408, and a 9 m sliver of `resblock2`
+within `FrameSlack`) and two half-turned `U-X V-Z` triangles of `resblock_trans1`. The C2 log reads
+`floored=166 turned=0 framed=7 other_frame=6`, was `floored=159 turned=0 other_frame=13`.
+`CityDressing.Stand` takes the frame: a slot's place goes through it to the world, and its heading
+turns with it, so a mirrored polygon's pieces turn but are not mirrored. Traffic lays no lane on a
+framed polygon; no driven layout has one.
+
+**Verified.** <pending orchestrator run>
+
+**Goal.** The mirrored and half-turned residential tiles show the floor, with their houses on its
+lots, instead of the dark blurred paint cut hard against the floor.
+
+**Evidence (confidence: looked at).** The stamper places a decoration at its quad UV through the
+triangle's own UV-to-world map (`Clutter.PlaceOnTriangle`), so on a mirrored or turned polygon a
+house stands where its painted roof is in that polygon's UV, with the template's own basis. The
+floor in the polygon's UV puts every lot under its house. Captures at Enhanced: a mirrored tile and
+its frame-0 neighbour show mirror-image lots, each house on its lot. C5's three golden poses and
+`c2-city` keep their pins, and C5's census is unchanged (`framed=0`).
+
+**Approach.** A third admission beside the square and the turned rules, by a property of the
+polygon (clear, in a frame), never by chapter. The shader needs nothing: the floor arm already
+reads UV, and the cell pick reads world XZ, whose tile lines fall on whole UVs in every frame.
+
+**⚠ Traps.** A mirrored frame mirrors the floor image, so a marking laid for right-hand traffic is
+on the left on those 5 polygons (0.068 km²). The crossings captured show crosswalk pairs across the
+whole road and read the same either way; a mirrored floor image set would fix it and was not made.
+A house keeps the template's basis while its lot mirrors, so a garage door or driveway can sit on
+the far side of its house on a mirrored tile. Six C2 polygons, 0.385 km² (3.2 % of the residential
+ground, between x -7168 and -3968, z -4096 and -3200), still keep the paint: they are triangle strips whose
+triangles each lie in `U+X V+Z` but at different whole UVs, joined through zero-area seam
+triangles, and `InFrame` wants one whole offset per polygon. A per-triangle frame test floors all
+six, but it also floors one clear `cblock7` strip (and admits flagged ones) on C5 and moves C5's
+two Enhanced goldens, so it waits on a decision to re-pin them.

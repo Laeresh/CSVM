@@ -14,7 +14,7 @@ namespace CSVM.Mech3;
 /// A chapter folder's <c>ground_layout.json</c> names each paint's street bands, its variant cells and the
 /// building sets standing on it. A polygon takes the floor of its paint and set (<see cref="Resolve"/>). The world
 /// shader keeps the paint, authored levels and all, inside the street bands and draws a floor variant per cell of world
-/// XZ elsewhere. Ground laid in another frame and a combination with no floor image keep the paint. Module entry:
+/// XZ elsewhere. Ground laid off the repeat's axis-aligned frames and a combination with no floor image keep the paint. Module entry:
 /// docs/architecture/Mech3.md.
 /// </summary>
 public sealed class CityGround
@@ -123,7 +123,7 @@ public sealed class CityGround
         """;
 
     // The eight axis-aligned frames of one repeat, U+X V+Z first: uv = (dot(U, xz), dot(V, xz)) / repeat + whole.
-    private static readonly (Vector2 U, Vector2 V)[] Frames =
+    internal static readonly (Vector2 U, Vector2 V)[] Frames =
     {
         (new(1f, 0f), new(0f, 1f)), (new(0f, 1f), new(-1f, 0f)), (new(-1f, 0f), new(0f, -1f)), (new(0f, -1f), new(1f, 0f)),
         (new(1f, 0f), new(0f, -1f)), (new(-1f, 0f), new(0f, 1f)), (new(0f, 1f), new(1f, 0f)), (new(0f, -1f), new(-1f, 0f)),
@@ -133,14 +133,17 @@ public sealed class CityGround
     private readonly Dictionary<(GameZNode, GameZPolygon), Vector2> _uv2;
     private readonly Dictionary<(GameZNode, GameZPolygon), (string Paint, string? Set)> _sets;
     private readonly Dictionary<GameZNode, int> _keys;
+    private readonly Dictionary<(GameZNode, GameZPolygon), int> _framed;
 
     private CityGround(Dictionary<string, Floor> floors, Dictionary<(GameZNode, GameZPolygon), Vector2> uv2,
-        Dictionary<(GameZNode, GameZPolygon), (string Paint, string? Set)> sets, Dictionary<GameZNode, int> keys, List<string> missing, float tileM)
+        Dictionary<(GameZNode, GameZPolygon), (string Paint, string? Set)> sets, Dictionary<GameZNode, int> keys,
+        Dictionary<(GameZNode, GameZPolygon), int> framed, List<string> missing, float tileM)
     {
         _floors = floors;
         _uv2 = uv2;
         _sets = sets;
         _keys = keys;
+        _framed = framed;
         Missing = missing;
         TileM = tileM;
     }
@@ -245,10 +248,10 @@ public sealed class CityGround
                 ? census.Turned.Contains(at) ? new Vector2(layers.X, -layers.Y) : layers : Vector2.Zero;
         }
         var keys = Keys(gamez, uv2);
-        var ground = new CityGround(floors, uv2, resolved, keys, missing, layout.TileM);
+        var ground = new CityGround(floors, uv2, resolved, keys, census.Framed, missing, layout.TileM);
         Follow();
         Log.Info("world",
-            $"city ground: {variants} floor variant(s) for {string.Join(", ", floors.Keys)} from {dir}; placed polygons floored={ground.Floored} turned={census.Turned.Count} other_frame={census.OtherFrame} two_frames={census.TwoFrames} hand_built={census.HandBuilt.Count} kept={resolved.Count - ground.Floored - census.OtherFrame - census.TwoFrames - census.HandBuilt.Count}; placements built apart={keys.Values.Count(k => k > 1)}; paint kept for {(missing.Count == 0 ? "none" : string.Join(", ", missing))}; {clock.Elapsed.TotalMilliseconds:0} ms");
+            $"city ground: {variants} floor variant(s) for {string.Join(", ", floors.Keys)} from {dir}; placed polygons floored={ground.Floored} turned={census.Turned.Count} framed={census.Framed.Count} other_frame={census.OtherFrame} two_frames={census.TwoFrames} hand_built={census.HandBuilt.Count} kept={resolved.Count - ground.Floored - census.OtherFrame - census.TwoFrames - census.HandBuilt.Count}; placements built apart={keys.Values.Count(k => k > 1)}; paint kept for {(missing.Count == 0 ? "none" : string.Join(", ", missing))}; {clock.Elapsed.TotalMilliseconds:0} ms");
         return ground;
     }
 
@@ -288,7 +291,8 @@ public sealed class CityGround
     /// with the set standing on it. A clear one stands its own, a flagged one the clear layer beneath that takes stamps,
     /// else <c>none</c>. The set is null off the frame <see cref="InFrame"/> tests, or where one node reached twice
     /// disagrees, and on a hand-built tile over a stamping layer. A flagged polygon on a street cross may lie turned,
-    /// the cross turned into itself and its set in the world's frame. Pure, so a hand-built world pins it.</summary>
+    /// the cross turned into itself and its set in the world's frame. A clear polygon in another of <see cref="Frames"/>
+    /// stands its own set in its own UV (<see cref="Census.Framed"/>). Pure, so a hand-built world pins it.</summary>
     internal static Dictionary<(GameZNode Node, GameZPolygon Poly), (string Paint, string? Set)> Resolve(GameZ gamez, Layout layout,
         out Census census, string worldName = "world1")
     {
@@ -325,7 +329,10 @@ public sealed class CityGround
                 bool square = InFrame(mesh, poly, xf, 0, spec.TileM);
                 bool turned = !square && poly.NoClutter && spec.Streets.Count == 2
                     && Enumerable.Range(1, Frames.Length - 1).Any(f => InFrame(mesh, poly, xf, f, spec.TileM));
-                string? set = !square && !turned ? null
+                // A clear polygon in another frame stamps its set in its own UV, so its floor reads that UV too.
+                int framed = square || poly.NoClutter ? 0
+                    : Enumerable.Range(1, Frames.Length - 1).FirstOrDefault(f => InFrame(mesh, poly, xf, f, spec.TileM));
+                string? set = !square && !turned && framed == 0 ? null
                     : !poly.NoClutter ? paint
                     : BaseUnder(Centre(mesh, poly, xf), bases) ?? "none";
                 var at = (node, poly);
@@ -338,7 +345,8 @@ public sealed class CityGround
                 }
                 else if (set == null)
                     counted.OtherFrame++;
-                if (found.TryGetValue(at, out var had) && (had.Set != set || counted.Turned.Contains(at) != turned))
+                if (found.TryGetValue(at, out var had) && (had.Set != set || counted.Turned.Contains(at) != turned
+                    || counted.Framed.GetValueOrDefault(at) != framed))
                 {
                     counted.TwoFrames++;
                     set = null;
@@ -347,6 +355,10 @@ public sealed class CityGround
                     counted.Turned.Add(at);
                 else
                     counted.Turned.Remove(at);
+                if (framed != 0 && set != null)
+                    counted.Framed[at] = framed;
+                else
+                    counted.Framed.Remove(at);
                 found[at] = (paint, set);
             }
         });
@@ -501,11 +513,12 @@ public sealed class CityGround
 
     /// <summary>The floor a polygon draws where <paramref name="node"/> places it, null where it keeps the paint. It names
     /// the paint's layout, the set and the layers' floor files in order; <c>&lt;file&gt;.json</c> beside an image is its
-    /// dressing layout. A turned one reads its floor at world XZ over the repeat.</summary>
-    internal (PaintLayout Spec, string Set, IReadOnlyList<string> Files, bool Turned)? FloorOf(GameZNode node, GameZPolygon poly) =>
+    /// dressing layout. A turned one reads its floor at world XZ over the repeat. Frame is the index in <see cref="Frames"/>
+    /// its UV lies in, 0 for a turned one.</summary>
+    internal (PaintLayout Spec, string Set, IReadOnlyList<string> Files, bool Turned, int Frame)? FloorOf(GameZNode node, GameZPolygon poly) =>
         _uv2.TryGetValue((node, poly), out var at) && at.Y != 0f && _sets.TryGetValue((node, poly), out var combo) && combo.Set is { } set
             && _floors.TryGetValue(combo.Paint, out var floor) && floor.Files.TryGetValue(set, out var files)
-            ? (floor.Spec, set, files, at.Y < 0f) : null;
+            ? (floor.Spec, set, files, at.Y < 0f, _framed.GetValueOrDefault((node, poly))) : null;
 
     // The centre of the polygon's largest triangle in the world. A paint overlies its base wholly or not at all, so one
     // point inside it answers for the polygon.
@@ -593,6 +606,9 @@ public sealed class CityGround
     internal sealed class Census
     {
         public readonly HashSet<(GameZNode, GameZPolygon)> Turned = new();
+
+        /// <summary>The clear polygons floored in another of <see cref="Frames"/>, by its index, which read their own UV.</summary>
+        public readonly Dictionary<(GameZNode, GameZPolygon), int> Framed = new();
         public readonly HashSet<(GameZNode, GameZPolygon)> HandBuilt = new();
         public int OtherFrame;
         public int TwoFrames;
