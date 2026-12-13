@@ -659,7 +659,7 @@ public static class GeneratedMap
             for (int x = 0; x < w; x++)
             {
                 float wx = extent.Position.X + ((x + 0.5f) * pixel), wz = extent.Position.Y + ((y + 0.5f) * pixel);
-                if (lines.Nearest(wx, wz, lines.Reach) is not { } n)
+                if (lines.NearestBank(wx, wz) is not { } n)
                 {
                     continue;
                 }

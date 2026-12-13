@@ -1222,7 +1222,6 @@ thread, which waited 1 ms for it. A mist frame at the hill foot under original g
 
 **Open.**
 - From 4 km a few teeth of one or two pixels remain: 16 m texels and a discard with no anti-aliasing.
-- The tree patches along a creek on the valley floor show from far as flat dark blobs.
 - Under original graphics seed 2's creek keeps a stair-stepped bare strip along its bed.
 - The creek on a hillside is a wide pale strip from far; that is C28.
 - The Deck's bake time on four cores and the headset are not measured (G20).
@@ -1319,9 +1318,9 @@ then "Narrow, under the trees".
   glints fade out from 150 to 600 m, the sheen fades by 80 % from 300 to 1,200 m, and the far water turns
   opaque over its gravel. The dotted white line across a meadow was the sun's glint on a creek a few
   metres wide. Rivers are unchanged.
-- **Trees mark a creek across open ground.** `ForestCover.Riparian` thins along a creek but never breaks
-  into gaps, and a lumber cut-over is lightened within about 30 m of a creek, so a creek through a
-  cut-over keeps a strip of standing trees.
+- **A creek's trees end with the forest (#620).** On the open floor a creek runs bare; only the river
+  carries a strip there (`ForestCover.RiverStrip`). A lumber cut-over is lightened within about 30 m of a
+  creek, so a creek through a cut-over keeps a strip of standing trees.
 - **The far canopy closes over a narrow creek.** The forest mask carries two channels: R is `DensityAt`
   (where trees stand, 0 on the bed) and G is `ForestCover.CanopyAt`, which over a creek no wider than
   its slope width takes the lesser cover of its two banks. The canopy surface reads R near the camera
@@ -1330,8 +1329,7 @@ then "Narrow, under the trees".
 **What later items read.**
 - A creek's width is `LinePoint.Width` and nothing else; a new reader takes it from there.
 - No tree stands in water: `DensityAt` stays 0 on the bed, and only the far canopy surface closes.
-- A creek across open ground carries a continuous strip of trees; fields and yards placed beside a creek
-  meet that strip and not bare bank.
+- A creek across open ground has bare banks; fields and yards placed beside it meet those.
 - The rail's creek bridges stand on floor creeks, whose widths did not change (seed 1: 132, 120 and
   132 m; seed 2: 36 and 108 m).
 - The proof's harness has no rows for this biome; its ground moved wherever a creek narrowed.

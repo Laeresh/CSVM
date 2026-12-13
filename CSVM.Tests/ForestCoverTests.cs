@@ -76,6 +76,61 @@ public class ForestCoverTests
         Assert.True(normals > 10000 && jumps < 0.015f * normals, $"{jumps} of {normals} normals jump");
     }
 
+    /// <summary>The river reads wet and treeless at every creek's mouth. The creek runs on to the river's middle, so the line
+    /// whose middle is nearest there is the creek.</summary>
+    [Fact]
+    public void NoTreeStandsInTheRiverAtACreeksMouth()
+    {
+        var g = One.Value;
+        var cover = ForestCover.Of(g)!;
+        var (lines, river) = (g.Lines!, g.Lines!.River!);
+        int points = 0;
+        foreach (var mouth in lines.All.Where(l => l.Into == river.Id).Select(l => l.Points[^1].At))
+        {
+            for (float x = -160f; x <= 160f; x += 8f)
+            {
+                for (float z = -160f; z <= 160f; z += 8f)
+                {
+                    var q = mouth + new Vector2(x, z);
+                    if (lines.NearestOn(river, q.X, q.Y) is not { } n || n.Distance > (0.5f * n.Point.Width) - 1f)
+                        continue;
+                    points++;
+                    Assert.True(lines.WaterAt(q.X, q.Y) != null && lines.OnLineBed(q.X, q.Y), $"the river at {q} reads dry");
+                    Assert.True(lines.BedOrWithin(q.X, q.Y, 0f), $"the river at {q} is no bed");
+                    Assert.Equal(0f, cover.DensityAt(q.X, q.Y));
+                }
+            }
+        }
+        Assert.True(points > 1000, $"only {points} river points");
+    }
+
+    /// <summary>A creek takes no strip of trees out of the forest. On the open floor its banks carry no more than the
+    /// meadow 110 to 140 m off does.</summary>
+    [Fact]
+    public void ACreekRunsBareAcrossTheOpenFloor()
+    {
+        var g = One.Value;
+        var cover = ForestCover.Of(g)!;
+        var (lines, river) = (g.Lines!, g.Lines!.River!);
+        float bank = 0f, meadow = 0f;
+        int points = 0;
+        foreach (var line in lines.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek))
+        {
+            foreach (var p in line.Points.Where((q, k) => k % 4 == 0 && q.Width >= g.Profile.Lines.CreekWidthMin && lines.DistanceTo(river, q.At.X, q.At.Y) > 400f))
+            {
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    var across = new Vector2(-p.Direction.Y, p.Direction.X) * side;
+                    float Cover(float from) => new[] { 0f, 10f, 20f, 30f }.Average(o => cover.DensityAt(p.At.X + (across.X * (from + o)), p.At.Y + (across.Y * (from + o))));
+                    points++;
+                    bank += Cover((0.5f * p.Width) + 25f);
+                    meadow += Cover((0.5f * p.Width) + 110f);
+                }
+            }
+        }
+        Assert.True(points > 500 && bank <= 1.1f * meadow, $"{bank / points:0.000} beside the creeks against {meadow / points:0.000} off them over {points} points");
+    }
+
     /// <summary>Where a narrow creek runs through closed forest, no tree stands in it but the far canopy closes over it.</summary>
     [Fact]
     public void TheFarCanopyClosesOverANarrowForestCreek()

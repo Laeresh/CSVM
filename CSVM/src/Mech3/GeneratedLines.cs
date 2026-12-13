@@ -148,12 +148,12 @@ public sealed class GeneratedLines
     /// <summary>Whether a world point lies on a line's drawn bed, its water and fade, or in a lake: <see cref="OnBed"/> but
     /// the rail's.</summary>
     public bool OnLineBed(float x, float z) =>
-        (NearestIndexed(x, z, Reach) is { } n && n.Distance <= (0.5f * n.Point.Width) + Fade(n)) || LakeAt(x, z) != null;
+        NearestEdge(x, z, true) is { Past: <= 0f } || LakeAt(x, z) != null;
 
     /// <summary>The water's height at a world point: a lake's level, else the height of the line whose water covers it.
     /// Null on dry ground.</summary>
     public float? WaterAt(float x, float z) =>
-        LakeAt(x, z)?.Level ?? (NearestIndexed(x, z, Reach) is { } n && n.Distance <= 0.5f * n.Point.Width ? n.Point.Water : null);
+        LakeAt(x, z)?.Level ?? (NearestEdge(x, z, false) is { Past: <= 0f } n ? n.At.Point.Water : null);
 
     /// <summary>The lake holding a world point, by the grid sample nearest it; null where none does.</summary>
     public Lake? LakeAt(float x, float z)
@@ -258,6 +258,10 @@ public sealed class GeneratedLines
         }
         return best;
     }
+
+    /// <summary>The line whose water's edge is nearest a world point within <see cref="Reach"/>, or that covers it deepest.
+    /// A creek runs on to its river's middle, so at its mouth <see cref="Nearest"/> names the creek out in the river.</summary>
+    public Nearby? NearestBank(float x, float z) => NearestEdge(x, z, false)?.At;
 
     /// <summary>The distance from a world point, folded, to <paramref name="line"/>, metres.</summary>
     public float DistanceTo(Line line, float x, float z)
@@ -564,7 +568,7 @@ public sealed class GeneratedLines
         var q = Fold(x, z);
         var square = ((int)MathF.Floor(q.X / ClearMetres), (int)MathF.Floor(q.Y / ClearMetres));
         var (edge, faded) = _clearance[square];
-        bool line = (edge < margin || faded <= 0f) && NearestIndexed(x, z, Reach) is { } n && (n.Distance <= (0.5f * n.Point.Width) + Fade(n) || n.Distance - (0.5f * n.Point.Width) < margin);
+        bool line = (edge < margin && NearestEdge(x, z, false) is { } n && n.Past < margin) || (faded <= 0f && NearestEdge(x, z, true) is { Past: <= 0f });
         return line || LakeAt(x, z) != null || (Rail?.OnBed(x, z) ?? false);
     }
 
@@ -794,6 +798,29 @@ public sealed class GeneratedLines
         {
             float d = Distance(_lines[l], k, q);
             best = d <= within && (best == null || d < best.Value.Distance) ? Project(_lines[l], k, q) : best;
+        }
+        return best;
+    }
+
+    // The line a point lies least past the edge of, and the metres past it, below 0 inside. The edge is the water's, or
+    // with `bed` the drawn bed's. Called per tree, so it allocates nothing.
+    private (Nearby At, float Past)? NearestEdge(float x, float z, bool bed)
+    {
+        var q = Fold(x, z);
+        (Nearby At, float Past)? best = null;
+        if (!_cells.TryGetValue(((int)MathF.Floor(q.X / CellMetres), (int)MathF.Floor(q.Y / CellMetres)), out var list))
+        {
+            return null;
+        }
+        foreach (var (l, k) in list)
+        {
+            if (Distance(_lines[l], k, q) > Reach)
+            {
+                continue;
+            }
+            var n = Project(_lines[l], k, q);
+            float past = n.Distance - (0.5f * n.Point.Width) - (bed ? Fade(n) : 0f);
+            best = best == null || past < best.Value.Past ? (n, past) : best;
         }
         return best;
     }

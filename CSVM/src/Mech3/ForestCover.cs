@@ -416,28 +416,8 @@ public sealed class ForestCover
 
     /// <summary>The strip of trees along a river or creek, past its bed, 0 to 1. It crowds the outside of a bend, leaves the
     /// inside's point bar bare, and breaks into stretches along the bank.</summary>
-    internal float Riparian(float x, float z)
-    {
-        if (_t.RiparianMetres <= 0f || _grid.Lines is not { } lines || lines.Nearest(x, z, lines.Reach) is not { } n)
-            return 0f;
-        var turn = GeneratedLines.At(n.Line, n.Point.Along + 80f).Direction - GeneratedLines.At(n.Line, n.Point.Along - 80f).Direction;
-        float bend = SmoothStep(0.15f, 0.6f, turn.Length());
-        bool inside = (new Vector2(x, z) - n.Point.At).Dot(turn) > 0f;
-        // A stretch narrows and thins into its gap along a warped line, so no break cuts square across the strip.
-        float warp = (Noise(x / 40f, z / 40f, _seed + 78) - 0.5f) * 90f;
-        float stretches = SmoothStep(0.2f, 0.5f, Noise((n.Point.Along + warp) / 70f, 0.5f, _seed + 74));
-        // A creek across open ground is marked by its line of trees, so its strip thins but does not break.
-        if (n.Line.Kind == GeneratedLines.LineKind.Creek)
-            stretches = 0.6f + (0.4f * stretches);
-        float reach = _t.RiparianMetres * (inside ? 1f - (0.85f * bend) : 1f + (0.5f * bend)) * (0.6f + (0.8f * Noise(n.Point.Along / 150f, 1.5f, _seed + 75)))
-            * (0.3f + (0.7f * stretches));
-        // The finer octaves read a lattice turned 37 degrees, so the value noise's square cells do not line up into steps.
-        float u = (0.8f * x) - (0.6f * z), v = (0.6f * x) + (0.8f * z);
-        float edge = n.Distance - (0.5f * n.Point.Width) + ((Noise(x / 35f, z / 35f, _seed + 69) - 0.5f) * 36f) + ((Noise(u / 12f, v / 12f, _seed + 79) - 0.5f) * 16f);
-        // Thickets and thin stretches inside it, so seen from afar it reads as no hedge line.
-        float clumps = 0.3f + (0.7f * SmoothStep(0.3f, 0.7f, (0.6f * Noise(x / 28f, z / 28f, _seed + 76)) + (0.4f * Noise(u / 13f, v / 13f, _seed + 81))));
-        return (1f - SmoothStep(reach * 0.4f, reach, edge)) * stretches * clumps;
-    }
+    internal float Riparian(float x, float z) =>
+        _t.RiparianMetres > 0f && _grid.Lines is { } lines && lines.Nearest(x, z, lines.Reach) is { } n ? Strip(n, x, z) : 0f;
 
     private static float Hash(int seed, int a, int b, uint salt) => U(Hash(a, b, (uint)seed, salt));
 
@@ -567,6 +547,31 @@ public sealed class ForestCover
             (Hash(i, j, _seed, 8) & 1) == 0, new Color(tint.R, tint.G, tint.B), growth is Growth.Stump or Growth.Slash ? "grey" : stop.Class, growth);
     }
 
+    // The river's strip alone: on open ground a creek runs bare, so its trees end with the forest.
+    private float RiverStrip(float x, float z) =>
+        _t.RiparianMetres > 0f && _grid.Lines is { River: { } river } lines && lines.NearestOn(river, x, z) is { } n ? Strip(n, x, z) : 0f;
+
+    private float Strip(GeneratedLines.Nearby n, float x, float z)
+    {
+        var turn = GeneratedLines.At(n.Line, n.Point.Along + 80f).Direction - GeneratedLines.At(n.Line, n.Point.Along - 80f).Direction;
+        float bend = SmoothStep(0.15f, 0.6f, turn.Length());
+        bool inside = (new Vector2(x, z) - n.Point.At).Dot(turn) > 0f;
+        // A stretch narrows and thins into its gap along a warped line, so no break cuts square across the strip.
+        float warp = (Noise(x / 40f, z / 40f, _seed + 78) - 0.5f) * 90f;
+        float stretches = SmoothStep(0.2f, 0.5f, Noise((n.Point.Along + warp) / 70f, 0.5f, _seed + 74));
+        // A creek's strip, which stands through a cut-over, thins but does not break.
+        if (n.Line.Kind == GeneratedLines.LineKind.Creek)
+            stretches = 0.6f + (0.4f * stretches);
+        float reach = _t.RiparianMetres * (inside ? 1f - (0.85f * bend) : 1f + (0.5f * bend)) * (0.6f + (0.8f * Noise(n.Point.Along / 150f, 1.5f, _seed + 75)))
+            * (0.3f + (0.7f * stretches));
+        // The finer octaves read a lattice turned 37 degrees, so the value noise's square cells do not line up into steps.
+        float u = (0.8f * x) - (0.6f * z), v = (0.6f * x) + (0.8f * z);
+        float edge = n.Distance - (0.5f * n.Point.Width) + ((Noise(x / 35f, z / 35f, _seed + 69) - 0.5f) * 36f) + ((Noise(u / 12f, v / 12f, _seed + 79) - 0.5f) * 16f);
+        // Thickets and thin stretches inside it, so seen from afar it reads as no hedge line.
+        float clumps = 0.3f + (0.7f * SmoothStep(0.3f, 0.7f, (0.6f * Noise(x / 28f, z / 28f, _seed + 76)) + (0.4f * Noise(u / 13f, v / 13f, _seed + 81))));
+        return (1f - SmoothStep(reach * 0.4f, reach, edge)) * stretches * clumps;
+    }
+
     private Vector2 SlotAt(int i, int j) =>
         new((i + 0.04f + (0.92f * U(Hash(i, j, _seed, 1)))) * _t.Spacing, (j + 0.04f + (0.92f * U(Hash(i, j, _seed, 2)))) * _t.Spacing);
 
@@ -586,7 +591,7 @@ public sealed class ForestCover
         if (open >= 1f)
             return 1f;
         // A few lone trees stand anywhere on the open floor.
-        return Math.Max(Math.Max(Math.Max(open, Woodlot(_t, _seed, x, z)), Math.Max(Fencerow(x, z), Riparian(x, z))), Math.Max(LoneTrees, Grove(x, z, fray)));
+        return Math.Max(Math.Max(Math.Max(open, Woodlot(_t, _seed, x, z)), Math.Max(Fencerow(x, z), RiverStrip(x, z))), Math.Max(LoneTrees, Grove(x, z, fray)));
     }
 
     // A hideout's grove: woods standing close round its buildings on the open floor, so it hides from above. Its quiet
@@ -697,7 +702,7 @@ public sealed class ForestCover
         {
             // The bank's clearance wanders by noise, up to the water's width and at most 20 m. A drawn bed leaves no straight
             // wall of trunks, and a narrow stream keeps its trees at its banks.
-            if (lines.OnBed(x, z) || (lines.Nearest(x, z, lines.Reach) is { } bank && bank.Distance < (0.5f * bank.Point.Width) + _t.BankClear + (Math.Min(20f, bank.Point.Width) * Noise(x / 23f, z / 23f, _seed + 92))))
+            if (lines.OnBed(x, z) || (lines.NearestBank(x, z) is { } bank && bank.Distance < (0.5f * bank.Point.Width) + _t.BankClear + (Math.Min(20f, bank.Point.Width) * Noise(x / 23f, z / 23f, _seed + 92))))
                 return 0f;
             if (lines.Rail is { } rail)
             {
