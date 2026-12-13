@@ -837,6 +837,22 @@ window and never with the blender-mcp tools, which drive the user's live Blender
   `cottonwood` with `cottonwood_far`, `citytree.py`'s builders (imported, its `main` runs only as a
   script) at a broader crown in pale dusty olive on an atlas of its own. Its
   files were written under Blender 5.3 (`-Blender`), as the farm-town models were.
+  `yardtree.py` builds C2's six yard trees for the tree cells of the suburb floor, which no card
+  meets: `yardtree_broad` (a weeping California pepper tree), `yardtree_oak` (a coast live oak),
+  `yardtree_mid` (an elm or jacaranda), `yardtree_gum` (a eucalyptus), `yardtree_citrus` (an
+  orchard's orange tree, in fruit) and `yardtree_cypress` (an Italian cypress), each open-grown
+  on its own atlas at a reference crown diameter (`SPECS`' `crown`, which `CityDressing`'s kind
+  table repeats as `CrownM` and scales to the cell). It imports `appalachiatree.py`'s builders
+  (whose `main` runs only as a script) and builds each near model as that forest builds a hero: a
+  curving trunk, limbs and a crown of cupped alpha-tested leaf-cluster cards with normals leaning
+  out of the crown, plus hanging strand cards on the pepper tree and the eucalyptus. A card is a 3
+  by 2 grid, so a near model holds 220 (cypress) to 664 (pepper tree) triangles, where a forest
+  hero holds about 2,400 and a forest middle model about 280. The colour is in the texture, and
+  `CityDressing` tints each tree by its instance colour. The pepper tree, the oak and the elm ship
+  a second shape (`<name>2`) on the first one's atlas. Each `_far` twin is the flat canopy: one
+  square of the first shape's width lying 0.3 m over the ground, on its own texture painted from
+  that shape's leaf cards seen from above, the higher the lighter, cut to their outline by the
+  alpha.
   `appalachiatree.py` builds the ridge-and-valley forest under `APPALACHIA/`, seven species (oak,
   maple, hickory, poplar, pine, hemlock and a dead chestnut snag) in three tiers each: a `_hero` near
   model with a branched skeleton and a crown of alpha-tested leaf-cluster cards, a middle model
@@ -921,10 +937,28 @@ the one it was built for. The script launches no Godot.
 
 ## City models (`MakeVegetationModel.ps1 -Folder city_models`)
 
-The Enhanced look's C5 buildings are generated the same way, headless in Blender 5.2, from
-`CSVM/data/city_models/`: `c5.py` holds each building kind's measured hull and its near variants,
-`city_blender.py` the shared builder and the file conventions, and `city_atlas.py` the facade atlas
-painter and its layout (numpy only, so the analysis scripts import it).
+The Enhanced look's C5 buildings and C2 houses are generated the same way, headless in Blender 5.3
+(the script's default `-Blender`), from `CSVM/data/city_models/`: `c5.py` holds each C5 building
+kind's measured hull and its near variants, `c2.py` C2's 27 `resbuild` houses, `city_blender.py`
+the shared builder and the file conventions, and `city_atlas.py` the facade atlas painter and its
+layout (numpy only, so the analysis scripts import it).
+
+- `c2.py` (`-Species c2`) writes `C2/resbuild01.glb.bin` to `resbuild27.glb.bin` and C2's own
+  atlas from `city_atlas.SUBURB`, a daylight sheet with no glass weight. A house entry holds the
+  measured wall rectangle, eave, ridge and colour, the wall that faces the street on most of its
+  lots (from `C2/ground_layout.json`, right for 89 % of the placements) and its near recipes: two
+  per house, three for `resbuild04`, `11` and `26`. A recipe names an entrance (a door under a
+  tile hood, an open porch, a gabled portico, a vestibule), a ridge chimney or an outside stack,
+  dormers, a bay window, a garage door and tile hoods over the windows; `resbuild10` is a garage
+  and the two shopfronts carry street awnings. The original mesh keeps its collision, so a piece
+  stands at most 0.5 m of wall out of the hull, a porch roof or an awning 1.3 m, and the generator
+  asserts it. A house's grade reads its kind's roof cell at the texture's luma (the cells stand
+  darker, `SUBURB_ROOF_LIFT`), so the walls keep the original's mean; its doors, panes and vents
+  wear those cells too. The roof itself wears a neutral cell on atlas row 4 (tiles) or 5 (flat
+  roofs), and `c2.py` also writes `C2/facade_roofs.png.bin`, the strip a placed house rolls its
+  roof colour from: 32 slots a row, tile roofs on row 0 and flat roofs on row 1, each colour of
+  `city_atlas.SUBURB`'s `ROOF_PALETTE` filling as many slots as its share. Retune the roofs there
+  and rerun; the strip is the only file a colour change moves.
 
 - A kind's hull is a profile of horizontal sections from the base up, measured from the original
   mesh by `analysis/city-hulls/tiers.py`; the generator reads no game file. A building that stands
@@ -1011,6 +1045,15 @@ models, the atlas and a night mock; with model names after the folder it draws o
 each original beside every near variant and its far box (`--exposure=K` lifts the light on both so
 dark massing reads, `--scale=S` sets pixels per metre). The previews hold original pixels and are
 never committed.
+
+The block floor's dressing has a generator per chapter, each writing one `gd_<kind>.glb.bin` per
+kind in the building files' form (`near0`, `near1`, `far`, one graded material) and leaving the
+atlas to `c5.py` and `c2.py`: `c5_ground_dressing.py` (`-Species c5_ground_dressing`) for C5's night yards, and
+`c2_ground_dressing.py` (`-Species c2_ground_dressing`) for C2's daylight ones on
+`city_atlas.SUBURB`, which imports the first's helpers and export. C2's kinds are a board fence,
+a low stucco wall, a hedge, a shed, a board garage (`gd_garage`), a sedan, a pickup (`gd_truck`),
+ash cans, a bench, a washing line (`gd_laundry`) and a water tank (`gd_tank`). A kind's footprint
+and name are `CityDressing`'s kind table's, so a new kind is added in both.
 
 ## Farm-town models (`MakeVegetationModel.ps1 -Folder generated_models -Species farm_town`)
 

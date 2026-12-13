@@ -29,21 +29,37 @@ EX = os.path.join(os.environ.get("CSVM_DATA_ROOT") or REPO, "extracted")
 sys.path.insert(0, os.path.join(HERE, "..", "bl-305-clutter-uv"))
 import eligibility as E  # noqa: E402
 
-TEMPLATES = ["cblock%d" % i for i in range(1, 8)]
-# Lamp cards and glows are the templates' other decorations; they are not buildings.
-NOT_BUILDINGS = {"lightpole.flt", "w_lightglow.flt"}
+# Per chapter: its building templates in adjust.gw's AddClutterTemplates order (the engine log's
+# kind order), the prefix of its building models' names, and a model the log's clutter line holds.
+CHAPTERS = {
+    "C5": dict(templates=["cblock%d" % i for i in range(1, 8)], prefix="cb", marker="cb12a.flt"),
+    "C2": dict(templates=["resblock%d" % i for i in range(6, 0, -1)], prefix="resbuild", marker="resbuild01.flt"),
+}
+CHAPTER = "C5"
+TEMPLATES = CHAPTERS[CHAPTER]["templates"]
+
+
+def use(chapter):
+    """Points the census (and tiers.py through it) at another chapter's extracted data."""
+    global CHAPTER, TEMPLATES
+    CHAPTER = chapter.upper()
+    TEMPLATES = CHAPTERS[CHAPTER]["templates"]
+
+
+# Lamp cards and glows (C5) and palm cards (C2) are the templates' other decorations.
+NOT_BUILDINGS = {"lightpole.flt", "w_lightglow.flt", "palmtree1.flt", "palmtree2.flt", "palmtree3.flt"}
 # A shape tolerance: two copies of one model match if every vertex agrees to 5 cm.
 SHAPE_TOL = 0.05
 
 
 def load(name):
-    with open(os.path.join(EX, "C5", "gamez", name), encoding="utf-8") as f:
+    with open(os.path.join(EX, CHAPTER, "gamez", name), encoding="utf-8") as f:
         return json.load(f)
 
 
 class Chapter:
     def __init__(self):
-        self.nodes, _, _, _ = E.load_chapter("C5", EX)
+        self.nodes, _, _, _ = E.load_chapter(CHAPTER, EX)
         self.models = load("models.json")
         tex = [t.get("name") for t in load("textures.json")]
         self.mat_tex = []
@@ -136,7 +152,7 @@ def same_uv(ta, tb):
 
 def tex_png(name):
     base = os.path.splitext(name)[0]
-    d = os.path.join(EX, "C5", "texture")
+    d = os.path.join(EX, CHAPTER, "texture")
     p = os.path.join(d, base + ".png")
     if os.path.exists(p):
         return p
@@ -165,7 +181,8 @@ def tex_mean(name, below=None):
             a = np.asarray(Image.open(p).convert("RGB"), dtype=float).reshape(-1, 3)
             if below is not None:
                 a = a[luma(a.T) <= below]
-            _mean[name, below] = tuple(float(x) for x in a.mean(axis=0))
+            # A daylight texture (C2) can hold no texel at or below the cut.
+            _mean[name, below] = tuple(float(x) for x in a.mean(axis=0)) if len(a) else None
     return _mean[name, below]
 
 
@@ -188,7 +205,7 @@ def model_colour(tris, below=None):
 
 
 def zrd_blocks():
-    with open(os.path.join(EX, "C5", "zrdr", "templates.zrd.json"), encoding="utf-8") as f:
+    with open(os.path.join(EX, CHAPTER, "zrdr", "templates.zrd.json"), encoding="utf-8") as f:
         raw = json.load(f)
     blocks = {}
     for b in raw:
@@ -208,21 +225,24 @@ def placed_from_log(path):
     template walk order then the minted substitution targets."""
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
-            if "clutter:" in line and "cb12a.flt" in line and "3D decorations" in line:
-                head = re.search(r"clutter: (\d+) sprites \+ (\d+) 3D decorations \((\d+) shared collision "
-                                 r"shapes, (\d+) tris", line)
+            if "clutter:" in line and CHAPTERS[CHAPTER]["marker"] in line and "3D decorations" in line:
+                # A build without collision (a --freecam run) leaves out the shapes clause.
+                head = re.search(r"clutter: (\d+) sprites \+ (\d+) 3D decorations \((?:(\d+) shared collision "
+                                 r"shapes, (\d+) tris)?", line)
                 kinds = re.findall(r"([\w.]+) \u00d7(\d+)", line)
                 return {"sprites": int(head.group(1)), "solids": int(head.group(2)),
-                        "shapes": int(head.group(3)), "shape_tris": int(head.group(4)),
+                        "shapes": int(head.group(3) or -1), "shape_tris": int(head.group(4) or -1),
                         "kinds": [(k.lower(), int(n)) for k, n in kinds]}
     return None
 
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--chapter", default="C5", choices=sorted(CHAPTERS))
     ap.add_argument("--log")
     ap.add_argument("--json")
     args = ap.parse_args()
+    use(args.chapter)
 
     ch = Chapter()
     blocks, nblocks = zrd_blocks()
@@ -261,7 +281,7 @@ def main():
     for t, d in templ.items():
         for deco in d["decos"]:
             first_node.setdefault(deco["model"], deco["node"])
-    names = sorted(set(reach) | {b for b in blocks if b.startswith("cb")})
+    names = sorted(set(reach) | {b for b in blocks if b.startswith(CHAPTERS[CHAPTER]["prefix"])})
     rows = {}
     for m in names:
         if m in NOT_BUILDINGS:
@@ -337,7 +357,9 @@ def main():
 
     shapes = collision_shapes(ch, templ, blocks)
     log = placed_from_log(args.log) if args.log else None
-    placed = per_template_placed(log, rows) if log else None
+    placed = None
+    if log:
+        placed = per_template_placed(log, rows) if CHAPTER == "C5" else per_template_placed_runs(log, rows, templ)
     report(ch, templ, rows, subs, lots, blocks, nblocks, log)
     print()
     print("== shape classes (%d over %d building models)" % (len(classes), len(built)))
@@ -448,6 +470,32 @@ def collision_shapes(ch, templ, blocks):
 
 def _mesh_tris(ch, mi):
     return sum(max(0, len(p.get("vertex_indices") or []) - 2) for p in ch.models[mi]["polygons"])
+
+
+def per_template_placed_runs(log, rows, templ):
+    """C2's split: each template's buildings are one unbroken run of building kinds in the log
+    (its palm card stands between runs), in TEMPLATES order, and nothing is minted."""
+    prefix = CHAPTERS[CHAPTER]["prefix"]
+    runs, cur = [], []
+    for k, n in log["kinds"]:
+        if k.startswith(prefix):
+            cur.append((k, n))
+        elif cur:
+            runs.append(cur)
+            cur = []
+    if cur:
+        runs.append(cur)
+    out = {}
+    for t, g in zip(TEMPLATES, runs):
+        want = {d["model"] for d in templ[t]["decos"] if d["model"].startswith(prefix)}
+        assert {k for k, _ in g} == want, (t, g, want)
+        own = sum(n for _, n in g)
+        out[t] = {"kinds": len(g), "own": own, "stamps": own, "lots": own}
+    assert len(runs) == len(TEMPLATES), len(runs)
+    allk = [kv for g in runs for kv in g]
+    return {"templates": out, "minted": [], "total": sum(n for _, n in allk), "det": 0,
+            "tris": sum(n * rows[k]["tris"] for k, n in allk),
+            "per_model": {k: sum(n for kk, n in allk if kk == k) for k, _ in allk}}
 
 
 def per_template_placed(log, rows):
