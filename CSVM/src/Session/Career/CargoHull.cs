@@ -28,6 +28,9 @@ internal static class CargoHull
 
     private const float TurretHp = 60f;
     private const string Origin = "fx_origin";
+
+    // How late a point P of the canvas, in the hull's frame, burns: 0 on the back, 1 on the belly, ragged along the hull.
+    private const string BurnAt = "(clamp(0.5 - P.y / 90.0, 0.0, 1.0) * 0.8 + 0.15 + 0.06 * sin(P.z * 0.09) + 0.045 * sin(P.z * 0.23 + 1.3) + 0.02 * sin(P.z * 0.71 + P.x * 0.3) + 0.012 * sin(P.z * 1.9))";
     private const int Turrets = 4;
 
     // cargo_hull.py's logo material, whose texture is the owner's decal.
@@ -137,6 +140,13 @@ internal static class CargoHull
         // The owner's logo on both flanks and both faces of the tail the hull wears.
         foreach (string panel in new[] { "logo_r", "logo_l", "logo_fin_r", "logo_fin_l", "logo_finh_r", "logo_finh_l" })
             Show(panel, logo != null && (!panel.Contains("fin", StringComparison.Ordinal) || panel.Contains("finh", StringComparison.Ordinal) == decked));
+
+        // A flank's logo lies on the middle gas bag's canvas, so it hangs under that canvas and burns with it.
+        foreach (string panel in new[] { "logo_r", "logo_l" })
+        {
+            if (Part(panel) is { } flank && Part("envelope2")?.FindChild("body", recursive: false, owned: false) is Node3D canvas)
+                AnimRuntime.Reparent(flank, canvas);
+        }
         var sites = Enumerable.Range(0, Turrets).Select(i => Rig(hull, i)).OfType<Node3D>().ToList();
 
         // The boarding's dock is a node named hookpoint, two levels under its crane (Site.DockingRun).
@@ -162,6 +172,7 @@ internal static class CargoHull
 
         Ranged(hull);
         Woven(hull);
+        Burning(hull);
         parent.AddChild(hull);
         world.IndexNames(hull);
         foreach (var site in sites)
@@ -292,16 +303,20 @@ internal static class CargoHull
                 Code = """
                     shader_type spatial;
                     render_mode blend_mul, unshaded, depth_draw_never, shadows_disabled;
+                    instance uniform float csky_opacity = 1.0;
                     varying vec3 at;
                     void vertex() {
                         at = VERTEX;
                     }
                     void fragment() {
+                        if (BURN - (1.0 - csky_opacity) * 1.15 < 0.0) {
+                            discard;
+                        }
                         float threads = sin(at.z * 26.0) * sin((at.x + at.y) * 26.0);
                         float near = smoothstep(140.0, 15.0, -VERTEX.z);
                         ALBEDO = vec3(1.0 - 0.14 * near * (0.5 + 0.5 * threads));
                     }
-                    """,
+                    """.Replace("BURN", BurnAt.Replace("P", "at", StringComparison.Ordinal), StringComparison.Ordinal),
             },
         };
         foreach (string part in Tails.Concat(new[] { "envelope0", "envelope1", "envelope2", "envelope3", "envelope4", "fins_h" }))
@@ -311,6 +326,47 @@ internal static class CargoHull
                 canvas = body;
             foreach (var mesh in canvas?.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Append(canvas as MeshInstance3D).OfType<MeshInstance3D>() ?? Enumerable.Empty<MeshInstance3D>())
                 mesh.MaterialOverlay = _weave;
+        }
+    }
+
+    // A dying section's canvas burns from its back down to its belly behind a glowing edge, in place of an even fade.
+    // The fade's opacity drives the front. The shader keeps SceneBuilder.OpacityTerm, which marks it as fading by itself.
+    // shortcut: the shader keeps the graphics mode it was built in. Remake it on a mode switch if the canvas then looks wrong.
+    private static void Burning(Node3D hull)
+    {
+        string front = $$"""
+                vec3 csky_burn_at = (inverse(MODEL_MATRIX) * INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                float csky_front = {{BurnAt.Replace("P", "csky_burn_at", StringComparison.Ordinal)}} - (1.0 - 1.0{{SceneBuilder.OpacityTerm}}) * 1.15;
+                if (csky_front < 0.0) {
+                    discard;
+                }
+                float csky_lit = 1.0 - step(0.999, csky_opacity);
+                float csky_glow = smoothstep(0.05, 0.0, csky_front) * csky_lit;
+                ALBEDO = mix(ALBEDO * mix(1.0, smoothstep(0.0, 0.14, csky_front), csky_lit), vec3(1.0, 0.45, 0.08), csky_glow);
+                EMISSION += vec3(3.0, 1.1, 0.15) * csky_glow;
+
+            """;
+        for (int i = 0; i < Sections.Length - 1; i++)
+        {
+            var body = hull.FindChild($"envelope{i}", recursive: false, owned: false)?.FindChild("body", recursive: false, owned: false);
+            foreach (var mesh in body?.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.Mesh != null) ?? Enumerable.Empty<MeshInstance3D>())
+            {
+                for (int surface = 0; surface < mesh.Mesh.GetSurfaceCount(); surface++)
+                {
+                    if (mesh.Mesh.SurfaceGetMaterial(surface) is not ShaderMaterial { Shader: { } shader } canvas
+                        || shader.Code.Contains("csky_front", StringComparison.Ordinal))
+                        continue;
+
+                    // The logo's shader fades by itself and keeps its own alpha; the canvas gains the fade and stays solid.
+                    bool sheer = shader.Code.Contains(SceneBuilder.OpacityTerm, StringComparison.Ordinal);
+                    string alpha = $"    ALPHA = col.a{SceneBuilder.OpacityTerm};\n";
+                    if ((sheer ? shader.Code : ShaderTwins.FadeCode(shader.Code)) is not { } fading || !fading.Contains(alpha, StringComparison.Ordinal))
+                        continue;
+                    var burning = (ShaderMaterial)canvas.Duplicate();
+                    burning.Shader = new Shader { Code = fading.Replace(alpha, (sheer ? "    ALPHA = col.a;\n" : string.Empty) + front, StringComparison.Ordinal) };
+                    mesh.Mesh.SurfaceSetMaterial(surface, burning);
+                }
+            }
         }
     }
 
@@ -352,7 +408,7 @@ internal static class CargoHull
     {
         "fins_h" or "deck" or "mid_deck" or "crane_trapeze" or "crane_stern" => false,
         _ when part.StartsWith("fins_", StringComparison.Ordinal) => false,
-        _ when part.StartsWith("debris", StringComparison.Ordinal) => null,
+        _ when part.StartsWith("debris", StringComparison.Ordinal) => false,
         _ when part.StartsWith("frame", StringComparison.Ordinal) || part.EndsWith("_wreck", StringComparison.Ordinal) => false,
         _ => true,
     };
@@ -370,7 +426,7 @@ internal static class CargoHull
 
     // The hull's atlas under owner's colours. Each channel of its kind's layout mask takes one colour.
     // It is tinted on the CPU as the texture loads, a row to a thread.
-    private static Image Painted(Image atlas, Faction owner)
+    private static Image Painted(Image atlas, Faction owner, string? plate = null)
     {
         string layout = owner.Kind switch
         {
@@ -379,7 +435,7 @@ internal static class CargoHull
             FactionKind.SecurityCompany => "security",
             _ => "nation",
         };
-        if (Livery(owner, HangarPaintTables.Default) is not { } livery || GeneratedModels.Picture($"{Node}_mask_{layout}") is not { } mask)
+        if (Livery(owner, HangarPaintTables.Default) is not { } livery || GeneratedModels.Picture(plate ?? $"{Node}_mask_{layout}") is not { } mask)
         {
             Log.Warn("core", $"career: no livery for {owner.Id}'s cargo hull, it flies unpainted");
             return atlas;
@@ -418,7 +474,7 @@ internal static class CargoHull
         if (builder.AddNamed(Node, Node, Shown, HullOf, ParentOf) is not { } root)
             return null;
         var textures = new TextureArchive(TextureSet.Empty);
-        int loaded = GeneratedModels.AddTextures(textures, builder.Stems.Where(s => s != LogoStem), (stem, image) => stem == Node && owner != null ? Painted(image, owner) : image);
+        int loaded = GeneratedModels.AddTextures(textures, builder.Stems.Where(s => s != LogoStem), (stem, image) => owner == null ? image : stem == Node ? Painted(image, owner) : stem == Node + "_fit" ? Painted(image, owner, Node + "_fit_mask") : image);
         if (logo != null)
         {
             // The panels' v runs up and a picture's rows run down. A decal is 64 pixels, so it is drawn up smoothly.

@@ -1165,6 +1165,9 @@ internal sealed class Site
         // How long our own hull's docking shot runs before the cut.
         private const float PanSeconds = 4f;
 
+        // How far under our own hull's hook the cut hands the plane back.
+        private const float HangDrop = 3f;
+
         private readonly AnimRuntime _world;
         private readonly FlightController _plane;
         private readonly Node3D _carriage;
@@ -1176,8 +1179,9 @@ internal sealed class Site
         // Our own hull's shot in place of the film: the hull the camera pans away to, null on the film.
         private Node3D? _pan;
 
-        // Where the plane hooked on, in that hull's frame.
+        // Where the plane hooked on, in that hull's frame, and the hook it rode to.
         private Transform3D _left;
+        private Node3D? _hook;
         private Mech3.Anim.ScriptPlayback? _unhook;
         private float _t;
 
@@ -1226,7 +1230,7 @@ internal sealed class Site
 
                 plane.Held = !plane.RemoteOwned;
                 Mooring.SwingHook(ours, true);
-                var shot = new DockingRun(ours, plane, held, moves, null, null) { _pan = own, _left = own.GlobalTransform.AffineInverse() * start };
+                var shot = new DockingRun(ours, plane, held, moves, null, null) { _pan = own, _left = own.GlobalTransform.AffineInverse() * start, _hook = site._hookpoint };
                 if (site.BeginDockingFilm?.Invoke() == true)
                 {
                     shot._endFilm = site.EndDockingFilm;
@@ -1347,12 +1351,14 @@ internal sealed class Site
             _endFilm = null;
             if (_pan != null)
             {
-                // The cut hands the plane back where it hooked on, clear of the hull.
-                _carriage.GlobalTransform = _pan.GlobalTransform * _left;
+                // The cut hands the plane back under the hook on the heading it hooked on with, as if the crane let go.
+                var back = _pan.GlobalTransform * _left;
+                _carriage.GlobalTransform = _hook == null ? back : new Transform3D(back.Basis, _hook.GlobalPosition + (Vector3.Down * HangDrop));
                 Mooring.SwingHook(_world, false);
             }
 
-            if (_plane.Held)
+            // The host's restore frees the plane at the film's first pose, so our own hull's cut places it again.
+            if (_plane.Held || (_pan != null && !_plane.RemoteOwned))
             {
                 Place();
                 _plane.ReleaseHeld(-_carriage.GlobalBasis.Z * _speed);

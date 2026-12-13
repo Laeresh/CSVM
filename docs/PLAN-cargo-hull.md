@@ -325,7 +325,8 @@ no damage and no livery edge finer than the atlas.
 **Landed, the look is the user's to judge.** Each engine is a group (`leng1`) holding its nacelle (`body`),
 propeller, wreck and hub mark. `CargoHull.Build` registers its pool on a code-built definition
 (`GeneratedModels.PartDefinition`): the original's stage smoke and fire as it weakens, and at its death the
-nacelle and propeller hidden, the wreck shown, a small fireball and black smoke at the hub. A running engine
+nacelle and propeller hidden, the wreck shown, our own small blast, fire and smoke. Each effect sits at the
+middle of the nacelle's body, on a meshless node of its own, and the gun assist aims there. A running engine
 hides its blades and draws a blur disc on the hub, from a shader, since the hull's atlases carry no alpha. The
 hull strikes its colours by the existing rule.
 
@@ -351,8 +352,13 @@ and the sinking hull are taken; the suite's still camera draws no effects, so th
 
 The wreck also heels onto a slope across its beam, probed either side of its keel.
 
-Open: The canvas fades
-evenly instead of burning from a front. `debris*` is not thrown.
+The canvas burns from a front: its material is a copy of the fade shader whose opacity cuts the canvas away
+from the back of the hull down to its belly behind a glowing ragged edge (`CargoHull.Burning`), and the weave
+overlay is cut with it. A dead bag takes its section's engines and dorsal turrets with it half a second later
+(`ZeppelinRuntime.DoomSection`); the turrets under the gallery are spared. A sinking hull sheds the model's
+`debris*` pieces one a second, each thrown outboard to tumble down and lie on the ground (`StepDebris`).
+
+Open: the burn front and the falling debris are unwatched at the controls.
 
 ## C10 ◐ Light turrets
 
@@ -414,8 +420,10 @@ added to the hull's own textures, so the hull's shader draws it fogged with the 
 faces of the tail the hull wears. A woven canvas is drawn over the envelope and the tails within 140 m of the
 camera, as a multiplying overlay. The tint runs on the CPU as the textures load, a row to a thread.
 
-Open: the nacelles' and fittings' atlas takes no colour. The colour edges wander a metre by design
-(`bake_masks`' ragged edge).
+The fittings' painted plate (the nacelle cowls, the turret cupolas, the crane's and the deck island's plating)
+takes the owner's third colour through `cargo_hull_fit_mask`, which `bake_plate_mask` writes.
+
+The colour edges wander a metre by design (`bake_masks`' ragged edge).
 
 # Wave E, fittings
 
@@ -429,8 +437,11 @@ on it, from the model's `hookpoint_<crane>` mark, so the boarding's dock, marker
 flies. Suite `career-cargo-raid` builds a hull per crane and checks that crane alone is shown and carries the
 `hookpoint`; C2's raid (seed 47, the stern crane) is boarded on the docking film.
 
-Open: the approach offset (`Boarding.HookToApproach`) and the docking film's camera are the side crane's. On the
-trapeze and the stern crane both are unwatched.
+On our hull the docking is a short shot of our own: the plane flies the first 4 s of the film's ride under a
+camera astern and outboard of the hook, then it is cut and handed back where it hooked on (`Site.DockingRun`).
+
+Open: the approach offset (`Boarding.HookToApproach`) is the side crane's. On the trapeze and the stern crane the
+approach and the shot are unwatched.
 
 ## E15 ◐ The deck on one hull in four, with the H tail
 
