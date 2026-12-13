@@ -2073,14 +2073,6 @@ public partial class GameSession : Node3D
             _ladder?.Bind(session.Runtime, _cutscene, () => _seatRigs, session.Pickups);
             if (_career != null)
             {
-                // The way home's marker stands on the wide end of the hull's manual cone.
-                var hull = _career.GangHull is { } gang ? session.Runtime.FindNodes(gang.Node).FirstOrDefault() : null;
-                var cone = hull == null ? null : session.Landings.FirstOrDefault(a => !a.Auto && session.Runtime.FindNodes(a.Node, hull).Count > 0);
-                if (cone != null && session.Runtime.FindNodes(cone.Node, hull).FirstOrDefault() is { } coneNode)
-                {
-                    _career.Mooring.DockEntry = () => coneNode.GlobalTransform * cone.BaseCentre;
-                }
-
                 _career.Mooring.HookArmed = _landings.Armed > 0;
                 Log.Info("core", $"career: {_landings.Armed} hookup row(s) armed on the gang's zeppelin{(_career.Mooring.HookArmed ? "" : ", so no hookup ends this sortie and no ferry fee is charged")}");
             }
