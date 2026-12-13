@@ -1,0 +1,332 @@
+# C2 suburbs, Enhanced houses, block floor and yard dressing
+
+**ACTIVE PLAN** (written 2026-12-13). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+C5's Enhanced city replaces each original block model with a script-built look-alike in two to four
+near variants, floors the blocks over the painted ground and stands low dressing in the yards. This
+plan gives C2's residential districts the same treatment: the 27 `resbuild` house models that the
+`resblock1` to `resblock6` clutter templates stand (wave A), then a suburb block floor and yard
+dressing under them (wave B). The runtime (`CityModels`, `CityGround`, `CityDressing`) reads its
+data from a per-chapter folder, so the plan is content and generators, with runtime changes only
+where C2 breaks an assumption the C5 work made.
+
+Out of scope: the studio lots (`filmblock1` to `filmblock5`, `filmbuild01` to `filmbuild09`), the
+parking lots (`parklot1`, `parklot2`, the `c_studebaker` models) and street traffic. The plan draws
+no `backlog` issue. It rests on a reading of file headers, the extracted C2 template table and one
+grep; nothing was measured or flown, so every Evidence line below is capped accordingly.
+
+## Milestone goal
+
+- Under Enhanced, every `resbuild` house in C2 draws as a look-alike model with two to four near
+  variants and a far box, and the original mesh keeps its collision.
+- The residential blocks carry a suburb floor (lawns, driveways, yards) in place of the flat paint
+  between the streets.
+- Fences, hedges, sheds, cars and trees stand in the yards the floor lays out, with palms where C5
+  stands its city tree.
+- C2 under Original graphics is unchanged.
+
+**Only the `resblock` districts change.** The studio lots and parking lots keep the original's
+models and paint, so the plan has one house style to author and one block layout to solve.
+
+## Decisions (2026-12-13)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Which comes first, houses or ground? | **Houses first (wave A), floor and dressing second (wave B)**, the original gives the 27 houses no variants, so the models deliver most of the visible variety alone |
+| 2 | Are the studio lots in scope? | **No**, `filmblock1` sits on a 64 x 128 m quad (`docs/org/clutter.md:104`), which the floor's 256 m tile frame does not cover |
+| 3 | Are the parking lots in scope? | **No**, left out of a first pass |
+| 4 | Does C2 get street traffic? | **No**, `CityTraffic` is a separate feature |
+
+## ⚠ Read this before implementing anything
+
+| Confidence | Items | What that means for you |
+|---|---|---|
+| **Traced to an exact mechanism in code, with the data that proves it** | none | Nothing here is traced. |
+| **Direction sound, magnitude a judgement call** | none | Nothing here is measured. |
+| **Leads only, no mechanism yet** | A1 to A5, B11 to B14 | Budget for investigation. A1 and B11 are the surveys that turn the rest into facts, and B11 may end in a disproof of the floor's fit. |
+
+**⚠ Worktree hazard.** `git stash` is repo-global and shared across worktrees, never use it in a
+worktree session here; use a local commit or a file copy.
+
+## What the data actually ships
+
+Read from `extracted/C2/zrdr/templates.zrd.json` and `extracted/interp.json`:
+
+- C2 registers the residential templates `resblock1` to `resblock6` (`AddClutterTemplates` lines in
+  `interp.json`), beside `filmblock1` to `filmblock5`, `parklot1`, `parklot2` and the terrain
+  templates.
+- The template table has 50 entries. `resbuild01.flt` to `resbuild27.flt` are 27 of them, each with
+  `scale_range [1.0, 1.0]`, `far_fade_range [[300, 400], [350, 450]]` and **no `substitute` list**.
+  C5's `cb` models carry substitutes (`cb00a` to `cb00b`, `cb01a` to `cb01d`), which is where C5's
+  a/b/c/d hull files come from.
+- `docs/formats/clutter.md:127` gives the C2 row `filmblock1-5, resblock1-6, parklot1-2 | 10,346 |
+  36,406`. <TODO: read that table's column headings and split the counts per template, so the
+  resblock share is known>
+
+Read from the runtime:
+
+- `CSVM/src/Mech3/CityModels.cs` reads `data/city_models/<chapter>/<model>.glb.bin`; a hull file
+  holds a far box and the near variants of one building model.
+- `CityGround.Load` reads `<CityModels.Root>/<CHAPTER>/ground_layout.json` and the floor folder's
+  `index.json`; no layout or no image gives null and the world builds as before
+  (`docs/architecture/Mech3.md`, the `CityGround.cs` entry).
+- `CSVM/src/Mech3/CityDressing.cs` holds one `KindTable` of `gd_` kinds and a `Tree` constant
+  `"citytree"`.
+- A grep for a `C5` literal in the non-comment lines of `CSVM/src/Mech3/City*.cs`,
+  `CSVM/src/Launch/*.cs` and `CSVM/src/Session/*.cs` finds none. `CSVM/data/city_models/` holds only
+  a `C5` chapter folder.
+- The C5 generators are `CSVM/data/city_models/c5.py` (863 lines), `c5_ground.py` (985),
+  `c5_ground_dressing.py` (344), over the shared `city_atlas.py` (657) and `city_blender.py` (794).
+  `c5.py`'s header names its inputs: `analysis/city-hulls/tiers.py` for a hull's profile and
+  `census.py` for its mean unlit colour. `c5_ground.py` reads only `C5/ground_layout.json`, written
+  by `analysis/c5-ground/export_layout.py`.
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, houses
+
+1. ☐ Survey the 27 `resbuild` houses: hull profiles, colours, placement counts
+2. ☐ House facade families in the atlas
+3. ☐ `c2.py`: a far box and one near model per house
+4. ☐ Near variants per house
+5. ☐ Look and cost check of the houses on C2
+
+### Wave B, floor and dressing
+
+11. ☐ Survey the residential paints and export C2's `ground_layout.json`
+12. ☐ `c2_ground.py`: the suburb block floor
+13. ☐ Yard dressing on the suburb floor, with palms
+14. ☐ Look and cost check of the finished suburbs, and their test coverage
+
+## Dependency and parallelism notes
+
+A1 blocks A2 to A4, which read its numbers. A2 → A3 → A4 is a chain: all three touch the atlas and
+the hull files. A5 closes wave A. B11 blocks B12 and B13, and B12 → B13 is a chain, since the
+dressing reads the layouts the floor generator writes. B11 reads game data only and can run beside
+wave A. B14 closes the plan. Wave B can be dropped after B11 if the survey disproves the floor's
+fit, and wave A still stands alone.
+
+---
+
+# Wave A, houses
+
+## A1 ☐ Survey the 27 `resbuild` houses: hull profiles, colours, placement counts
+
+**Goal.** A findings file gives, for each of the 27 houses, the measured numbers a hull entry needs
+(profile, mean unlit colour, turn, roof shape) and how often the house is placed.
+
+**Evidence (confidence: lead-only).** `c5.py`'s header says each hull entry holds measured numbers
+only and names `analysis/city-hulls/tiers.py` and `census.py` as their source, with a placement
+count rule for the variant count (`analysis/city-hulls/FINDINGS.md` "Variants"). This session read
+the header, not the analysis scripts. <TODO: confirm `analysis/city-hulls/` exists and whether
+`tiers.py` and `census.py` take a chapter argument or are written for C5>
+
+**Approach.** Run the C5 hull analysis on C2's `resbuild` models, extending the scripts by a chapter
+argument if they need one. Record the results beside the C5 findings. Note every house whose roof a
+stack of rectangles cannot hold, since `c5.py` needs a `BANDS` builder for those.
+
+**Model recommendation.** <TODO: not settled this session>
+
+**Verify.** <TODO: not settled this session>
+
+**⚠ Traps.** C5's buildings are flat-roofed stacks. Houses are mostly pitched roofs, so expect most
+of the 27 to need `hip_band` or gable handling where C5 needed it for a few.
+
+## A2 ☐ House facade families in the atlas
+
+**Goal.** The facade atlas carries the wall, roof and trim families the C2 houses need, graded to
+the colours A1 measured.
+
+**Evidence (confidence: lead-only).** `CityModels.cs` describes the atlas as rows of cells per
+family (facade rows, a roof, a metal) laid out by `city_atlas.py`, and `c5.py` names the C5
+families STONE, BRICK, WARM, STEEL, STONE_TILE and BRICK_TILE. Which families the houses' original
+textures belong to is unknown. <TODO: name the house families from A1's texture census>
+
+**Approach.** Add the families to `city_atlas.py` and write a C2 atlas (`C2/facade.png.bin`,
+`C2/facade_ids.png.bin`) the way C5's is written. <TODO: confirm the atlas is per chapter folder and
+that a second atlas costs no shared shader change>
+
+**Model recommendation.** <TODO: not settled this session>
+
+**Verify.** <TODO: not settled this session>
+
+**⚠ Traps.** `CityModels` lights windows per building from the ids texture (lit share, lit floors).
+A house at C2's daylight should not read as a lit office block; check what the window rules do in a
+day chapter before authoring window ids.
+
+## A3 ☐ `c2.py`: a far box and one near model per house
+
+**Goal.** Under Enhanced, every `resbuild` house in C2 draws its far box at range and one near model
+inside the 3D Scenery band, standing where the original stands.
+
+**Evidence (confidence: lead-only).** `CityModels` reads `data/city_models/<chapter>/<model>.glb.bin`
+and found no `C5` literal in its non-comment lines, so a `C2` folder of hull files named after the
+`resbuild` models should load with no runtime change. This is a reading of the header and a grep,
+not a run. <TODO: confirm by standing one hand-made `C2/resbuild01.glb.bin` and reading the build's
+log line>
+
+**Approach.** Write `CSVM/data/city_models/c2.py` beside `c5.py`, on `city_blender.py`'s
+conventions, one HULLS entry per house from A1's numbers. Generate with
+`.\scripts\MakeVegetationModel.ps1 -Folder city_models -Species c2 -NoRender`, the command `c5.py`
+names for itself. Leave `SceneBuilder.cs:1177`'s `filmblock` special case alone.
+
+**Model recommendation.** <TODO: not settled this session>
+
+**Verify.** <TODO: not settled this session>
+
+**⚠ Traps.** The `resbuild` fades are 300 to 400 m against the C5 blocks' 200 to 300 m, so the far
+box is on screen over a longer band. Every `.glb.bin` under `CSVM/` needs no `.uid` sidecar, but a
+new `.cs` does (`CheckUidSidecars.ps1`).
+
+## A4 ☐ Near variants per house
+
+**Goal.** Each house stands in two to four near variants picked per placement, so a street of one
+`resbuild` kind no longer repeats one model.
+
+**Evidence (confidence: lead-only).** The C2 template table gives the `resbuild` entries no
+`substitute` list, where C5's `cb` entries name their a/b/c/d models. `CityModels`' header says a
+hull file holds the near variants of one building model and the stamp's custom data carries the
+building's seed. Whether the variant pick needs the original's substitutes or works from the seed
+alone was not read. <TODO: read how `CityModels` picks a near variant>
+
+**Approach.** Author variant recipes in `c2.py` as `c5.py` does (its WALKUP tuple is the pattern):
+roof pitch or shape, porch, garage, chimney, colour grade. Take the variant count per house from
+A1's placement counts by C5's rule (a third variant from 1,000 placements, a fourth from 2,000).
+
+**Model recommendation.** <TODO: not settled this session>
+
+**Verify.** <TODO: not settled this session>
+
+**⚠ Traps.** The original mesh keeps its collision, so a variant must stay inside the original's
+hull or a plane will clip a visible wall or hit an invisible one.
+
+## A5 ☐ Look and cost check of the houses on C2
+
+**Goal.** The user has judged the houses at the controls, and the frame cost on the PC and the Deck
+is recorded.
+
+**Evidence (confidence: lead-only).** C5's cost was judged at night, and C2 is a daylight chapter
+with longer house fades. `.scratchKeep/c5-ground-c24` holds the C5 cost evidence for comparison.
+
+**Approach.** Fly C2's residential districts at Enhanced, capture a montage of original against
+Enhanced from the same poses, and put the look question to the user. Measure the frame cost on both
+machines.
+
+**Model recommendation.** <TODO: not settled this session>
+
+**Verify.** <TODO: the poses and the cost budget are not settled>
+
+**⚠ Traps.** A look judgement is the user's, taken from a montage; a metric does not park or pass
+it. Collect at-the-controls checks into one batch once the self-checkable items are done.
+
+# Wave B, floor and dressing
+
+## B11 ☐ Survey the residential paints and export C2's `ground_layout.json`
+
+**Goal.** It is known whether C2's `resblock` paints fit the floor's frame, and if they do,
+`C2/ground_layout.json` exists with each paint's street bands and standing sets.
+
+**Evidence (confidence: lead-only).** `CityGround.Resolve` returns null for a polygon off the
+U+X V+Z 256 m frame with whole UVs on whole tiles, and handles a street cross in another
+axis-aligned frame as `turned` (`docs/architecture/Mech3.md`, the `CityGround.cs` entry).
+`filmblock1` is on a 64 x 128 m quad. The `resblock` quads were not read. <TODO: the resblock quad
+sizes, UV frames and street geometry>
+
+**Approach.** Run `analysis/c5-ground/export_layout.py` against C2, extending it by a chapter
+argument if needed. If the paints do not fit the frame, write the finding and decide with the user
+whether wave B stops here or `CityGround` grows a second frame.
+
+**Model recommendation.** <TODO: not settled this session>
+
+**Verify.** <TODO: not settled this session>
+
+**⚠ Traps.** This item may end in a disproof. C5 needed per-placement resolution and a keep-paint
+rule for hand-built tiles (#366, #363); expect C2 to have hand-built placements of its own.
+
+## B12 ☐ `c2_ground.py`: the suburb block floor
+
+**Goal.** Under Enhanced, a residential block shows a suburb floor between its streets: front lawns,
+driveways, paths and back yards cut per house, in two to four variants per paint and set.
+
+**Evidence (confidence: lead-only).** `c5_ground.py` lays out a 1930s Manhattan block (sidewalk
+verge, a ring of lots, a paved service core), writes 512 x 512 floor images and a layout JSON per
+variant, and is seeded so a rerun writes the same bytes. Its block model does not describe a suburb.
+How much of it is reusable (tile roll, seamless edges, lot cutting, `write_layout`) was not read.
+<TODO: read `c5_ground.py` past its header and mark the reusable parts>
+
+**Approach.** Write `c2_ground.py` beside `c5_ground.py`, moving the parts both need into a shared
+module only where they are the same code. Keep the output format (`<paint>-<set>-<n>.png.bin`,
+layout JSON, `index.json`) so `CityGround` loads it unchanged.
+
+**Model recommendation.** <TODO: not settled this session>
+
+**Verify.** <TODO: not settled this session>
+
+**⚠ Traps.** The floor's brightness against C2's daylight paint is a look judgement;
+`--city-ground=<folder>` flies a second floor set for the comparison.
+
+## B13 ☐ Yard dressing on the suburb floor, with palms
+
+**Goal.** Fences, hedges, sheds, cars and benches stand in the yards the suburb floor lays out, and
+palms stand where C5 stands its city tree.
+
+**Evidence (confidence: lead-only).** `CityDressing` stands the slots of the floor variant drawn at
+a block, kept by per-block rolls, from one `KindTable`, with `Tree = "citytree"` read through
+`VegetationModels.ForMean`. The `gd_` models live in `data/city_models/C5/`. Whether the kinds
+resolve per chapter folder, and whether the tree species can differ per chapter, was not read.
+<TODO: read where `CityDressing` loads the `gd_` models and the tree>
+
+**Approach.** Write the C2 slot stamper after `c5_ground_dressing.py`. Reuse the `gd_` kinds; add a
+kind only where a suburb needs one the city lacks. Use C2's existing palm vegetation models for the
+tree rather than a new model.
+
+**Model recommendation.** <TODO: not settled this session>
+
+**Verify.** <TODO: not settled this session>
+
+**⚠ Traps.** C2's Rich vegetation already keeps clear of the airfield and studio buildings (#476,
+#420). Check that it and the dressing's palms do not both plant the same yards.
+
+## B14 ☐ Look and cost check of the finished suburbs, and their test coverage
+
+**Goal.** The user has judged the finished suburbs at the controls, the cost on the PC and the Deck
+is recorded, and C2's Enhanced city has the same test coverage as C5's.
+
+**Evidence (confidence: lead-only).** The release tier holds one suite per Enhanced scenery family
+(PLAN-prune-release-tests B12). <TODO: name the C5 city suite and golden shots that C2 should
+mirror>
+
+**Approach.** Montage and question to the user as in A5, cost on both machines, then extend the
+city family's suite to C2 without adding a second suite.
+
+**Model recommendation.** <TODO: not settled this session>
+
+**Verify.** <TODO: not settled this session>
+
+**⚠ Traps.** The complete `RunTests.ps1` stays under 300 s; a new slow shot goes to the release
+tier. A suite reads no modding folder and no real user data.
