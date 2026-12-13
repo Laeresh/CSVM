@@ -1109,6 +1109,43 @@ four-barrel mount turning in an open roof tub. Each file marks its rig as the ba
 (`FLAK_CAR_RIG`, `QUAD_CAR_RIG`). `--only` writes just the named models. `--render <folder>` writes
 each model's cells to `<folder>/sortie/`.
 
+## Cargo hull (`MakeVegetationModel.ps1 -Folder generated_models -Species cargo_hull`)
+
+The career's cargo airship (#589) is one file, `models/cargo_hull.glb.bin`, built by
+`CSVM/data/generated_models/cargo_hull.py` on `farms.py`'s material table and the photo bake. Its frame is the
+gamez one, metres, Y up, the bow toward -Z, starboard +X, the origin at the envelope's middle; the hull is
+666 long, 104 beam and 98 tall, the outline class of C2's `cargozep2`. The script's docstring is the node
+contract. Every node is drawn in the model's frame:
+
+- `near0` (gallery, cargo hold, control car, turret seats), the cross tails `fins`, `fins_flat`, `fins_steep`, `fins_long`, `fins_swept` and `fins_arc` (a hull wears one) and
+  `fins_h` (an H tail, which leaves the approach to a deck clear), `envelope0` to `envelope4` (the canvas
+  sections, bow first) and `frame0` to `frame4` (the ribs a burnt section leaves).
+- `leng1` to `leng4` and `reng1` to `reng4`, each with `<name>_prop`, `<name>_wreck` and the empty `<name>_hub`
+  on the propeller's axis.
+- `turret0` to `turret3` and `gun0` to `gun3` with the empties `turret0_at`, `gun0_at` and `firepoint0`; 0 and 1
+  are on the envelope's back, 2 and 3 under the gallery. `turret0_wreck` is the burnt cupola a dead one leaves.
+- The fittings `crane_side`, `crane_trapeze`, `crane_stern` and `deck`, with the empties `hookpoint_side`,
+  `hookpoint_trapeze`, `hookpoint_stern` and `deckpoint`.
+- `logo_r`, `logo_l`, `logo_fin_r` and `logo_fin_l`, and `logo_finh_r` and `logo_finh_l` on the H tail, material `logo`, UV 0..1 across each square.
+- The stand-ins `mid`, `far` and `mid_deck`, which carry no tail, the body's hulls `collision0..n`, a part's
+  own hulls `col_<part>` (a tail's are `col_fins0` to `col_fins3` and `col_fins_h0` to `col_fins_h3`),
+  and `debris0..n`.
+
+Two atlases are baked: `cargo_hull` (4K: envelope, fins, frame, `near0` and the stand-ins) and `cargo_hull_fit`
+(2K: nacelles, turrets, fittings and debris), each with its `_n` normal map. A photo's tile is a ship's size
+(`MATS`), about as many metres as its 1K holds atlas texels, and the envelope's photo is mapped round the hull
+and along it so it crosses the facets unbroken. The bake's ground plane is moved out from under the hull, its
+occlusion reaches 30 m, and its grime ramp is soot that deepens from the waist to the keel.
+
+The hull is painted at run time. `cargo_hull_mask_<layout>.jpg.bin` (2K, on the `cargo_hull` atlas's UV) holds
+how much of each texel takes the owner's colour 1 (red), 2 (green) and 3 (blue); black is bare canvas or
+structure. The four layouts are `LAYOUTS` in the script, functions of a canvas texel's baked position:
+`nation` (flag bands), `corporation` (a waist stripe and a logo panel), `security` (bow, tail and fins) and
+`pirate` (dazzle). `--hull-size` and `--fit-size` set the atlases' sides for a quick trial. `--render` writes
+review cells to `<folder>/cargo_hull/`: the bare hull, each fitting close, one section burnt to its frame, and
+each layout tinted in an owner's colours (`REVIEW`). The script prints a `CARGO_HULL` line of triangle counts
+and one of the marks' positions.
+
 ## `tools/` (git-ignored)
 
 Downloaded binaries: the Godot 4.7 .NET editor at `tools/godot/Godot_v4.7-stable_mono_win64/` (use

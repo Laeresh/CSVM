@@ -423,6 +423,9 @@ public sealed class CareerDirector
             if (mission?.Client is { } guarded)
             {
                 client = Zeppelins.Load(missionZrdr(world, guarded.Mission)).FirstOrDefault(d => d.Node.Equals(guarded.Node, StringComparison.OrdinalIgnoreCase));
+                // A client with no hull of its world's own flies ours on the fallback's route, in its employer's colours.
+                if (client != null && guarded.Node.Equals(SiteCatalogue.ClientFallbackNode, StringComparison.OrdinalIgnoreCase))
+                    client = CargoHull.Record(client);
                 Log.Info("core", $"career: the client's {guarded.Node} from {guarded.Mission} at ({guarded.Position.X:0},{guarded.Position.Y:0},{guarded.Position.Z:0}){(client == null ? ", but its record cannot be read: no hull to defend" : "")}");
             }
 
@@ -432,6 +435,9 @@ public sealed class CareerDirector
                 enemy = Zeppelins.Load(missionZrdr(world, target.Mission)).FirstOrDefault(d => d.Node.Equals(target.Node, StringComparison.OrdinalIgnoreCase)) is { } record
                     ? record with { Targets = new[] { "player" } }
                     : null;
+                // A cargo raid flies our own hull on the borrowed record's route. C3 keeps cargozep1, whose engines can die.
+                if (enemy != null && contract.Job == JobType.CargoRaid && (grid != null || world != "C3"))
+                    enemy = CargoHull.Record(enemy);
                 Log.Info("core", $"career: the {CareerBriefing.Title(contract.Job).ToLowerInvariant()}'s {target.Node} from {target.Mission} at ({target.Position.X:0},{target.Position.Y:0},{target.Position.Z:0}) on net {target.Net}{(enemy == null ? ", but its record cannot be read: nothing to bring down" : "")}");
             }
         }
@@ -1177,6 +1183,11 @@ public sealed class CareerDirector
 
         var hosts = new List<Node3D>();
         zeppelins.CollectHosts(hosts);
+        if (hosts.Count > 0)
+        {
+            var under = KeelClearance.Under(new GodotWorldQuery(hosts[0]), hosts);
+            zeppelins.GroundUnder = at => under(at).Top;
+        }
         foreach (var (node, found) in flown)
         {
             if (found is not { } host || zeppelins.MotionFor(node) is not { } motion)
