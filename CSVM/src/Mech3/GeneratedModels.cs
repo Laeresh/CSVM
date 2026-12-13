@@ -541,7 +541,8 @@ public sealed partial class GeneratedModels : Node
         Dictionary<string, object?> At(Vector3 p) => new() { ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z };
         var mid = At(at[0]);
         var bursts = fade > 0f ? Works.Death : Small.Death;
-        // An effect lands at its node's drawn middle plus the offset. A meshless origin node makes the offset exact.
+        // An effect lands at its node's drawn middle plus the offset, and a looping one burns at the node itself.
+        // A meshless origin node standing on the first point makes both exact.
         string anchor = origin ?? off[0];
         var damage = new List<object?>
         {

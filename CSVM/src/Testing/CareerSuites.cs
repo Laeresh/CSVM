@@ -5869,10 +5869,12 @@ internal static class CareerSuites
         bool ran = Drawn("body") && Drawn(Engine + "_prop") && !Drawn(Engine + "_wreck");
         var routed = new List<string>();
         var burst = new List<Vector3>();
+        var seats = new List<Vector3>();
         var play = session.WorldRuntime!.ExternalEffect;
         session.WorldRuntime.ExternalEffect = (name, at, node, tracks) =>
         {
             burst.Add(host.GlobalTransform.AffineInverse() * at);
+            seats.Add(node == null ? Vector3.Inf : host.GlobalTransform.AffineInverse() * AnimRuntime.VisualOriginOf(node));
             routed.Add($"{name}@{(at - host.GlobalPosition).Length():0}m");
             return play?.Invoke(name, at, node, tracks) ?? false;
         };
@@ -5883,9 +5885,9 @@ internal static class CareerSuites
         session.WorldRuntime!.DamageAt(pod, 1000f, captain.PlayerIndex);
         FlyLive(session, 0.3f);
         // A turret killed just before still smokes in these steps, so the engine's own four effects are counted.
-        bool own = burst.Count(at => at.DistanceTo(inHull) < 2f) >= 4;
+        bool own = burst.Count(at => at.DistanceTo(inHull) < 2f) >= 4 && seats.Count(at => at.DistanceTo(inHull) < 2f) >= 4;
         ctx.Check(routed.Any(r => r.StartsWith(GeneratedEffects.SmallBlast, StringComparison.Ordinal)) && staged > 0 && own,
-            $"{Engine}'s damage smoke ({staged} effect(s)) and death bursts sit within 2 m of its nacelle's middle ({burst.Count(at => at.DistanceTo(inHull) < 2f)} of {burst.Count}) [{string.Join(",", routed)}]");
+            $"{Engine}'s damage smoke ({staged} effect(s)) and death bursts and the nodes they burn on sit within 2 m of its nacelle's middle ({seats.Count(at => at.DistanceTo(inHull) < 2f)} node(s), {burst.Count(at => at.DistanceTo(inHull) < 2f)} of {burst.Count}) [{string.Join(",", routed)}]");
         routed.Clear();
         var nacelle = session.WorldRuntime.FindNodes(Engine, host)[0];
         bool body = nacelle.FindChild("body", recursive: false, owned: false) is Node3D b && b.Visible;
