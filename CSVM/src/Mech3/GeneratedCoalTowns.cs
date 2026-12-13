@@ -429,7 +429,7 @@ public static class GeneratedCoalTowns
                     if (r > 24f)
                         continue;
                     if (!Clear(p, false) || _rail.Nearest(x, z, HeapRail) != null || _g.Pinned.Any(b => b.Grow(HeapPinKeep).HasPoint(p)) || _g.Taken.Near(p, HeapPinKeep)
-                        || (_g.Lines is { } lines && lines.Nearest(x, z, 120f) is { } n && n.Line.Kind != GeneratedLines.LineKind.Rail && n.Distance - (0.5f * n.Point.Width) < 40f))
+                        || (_g.Lines is { } lines && lines.NearestBank(x, z) is { } n && n.Line.Kind != GeneratedLines.LineKind.Rail && n.Distance - (0.5f * n.Point.Width) < 40f))
                         return false;
                     if (r <= 0f)
                     {
@@ -481,7 +481,7 @@ public static class GeneratedCoalTowns
             if (!building)
                 return true;
             return !(_g.Lines?.OnBed(p.X, p.Y) ?? false) && _rail.Nearest(p.X, p.Y, RailKeep) == null && !_g.Pinned.Any(b => b.Grow(PinKeep).HasPoint(p))
-                && !(_g.Lines?.Nearest(p.X, p.Y, 60f) is { } n && n.Line.Kind != GeneratedLines.LineKind.Rail && n.Distance - (0.5f * n.Point.Width) < WaterKeep);
+                && !(_g.Lines?.NearestBank(p.X, p.Y) is { } n && n.Line.Kind != GeneratedLines.LineKind.Rail && n.Distance - (0.5f * n.Point.Width) < WaterKeep);
         }
 
         private bool Taken(Vector2 p) => _g.Taken.Near(p, PinKeep) || _g.Taken.Survey.Holds(p, 0f);
