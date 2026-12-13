@@ -39,6 +39,8 @@ models and paint, so the plan has one house style to author and one block layout
 | 2 | Are the studio lots in scope? | **No**, `filmblock1` sits on a 64 x 128 m quad (`docs/org/clutter.md:104`), which the floor's 256 m tile frame does not cover |
 | 3 | Are the parking lots in scope? | **No**, left out of a first pass |
 | 4 | Does C2 get street traffic? | **No**, `CityTraffic` is a separate feature |
+| 6 | The first floor painted dense tree canopies into the image. How many trees, and how are they drawn? | **Few trees, and none painted: "its a dry area with not as many trees", the 2D canopy shows only farther away and a 3D tree near**. The floor keeps `tree` cells in its layouts, and B13 stands a tree there whose far mesh is the flat canopy |
+| 7 | Do the streets keep the original paint, as C5's do? | **No, "replace the streets textures too with markings"**: a floor set can opt in to covering its street bands, and C2's floor paints asphalt with period markings. C5 keeps its paint |
 | 5 | B11 found the residential paints repeat every 128 m and the floor's frame is 256 m. Stop wave B or change the runtime? | **Add a tile size read from the layout (B15)**, apart from the size C2 fits the frame better than C5 does; C5 stays unchanged |
 
 ## ⚠ Read this before implementing anything
@@ -117,7 +119,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ Survey the 27 `resbuild` houses: hull profiles, colours, placement counts
 2. ☑ House facade families in the atlas
 3. ☑ `c2.py`: a far box and one near model per house
-4. ☐ Near variants per house
+4. ☑ Near variants per house
 5. ☐ Look and cost check of the houses on C2
 
 ### Wave B, floor and dressing
@@ -293,7 +295,49 @@ golden pose at Original against its pin.
 box is on screen over a longer band. Every `.glb.bin` under `CSVM/` needs no `.uid` sidecar, but a
 new `.cs` does (`CheckUidSidecars.ps1`).
 
-## A4 ☐ Near variants per house
+## A4 ☑ Near variants per house
+
+**Landed.** `c2.py` writes 57 near models for the 27 houses: two per house and three for
+`resbuild04`, `11` and `26`, the kinds placed most or standing twice on a tile. The runtime needs
+no change; a C2 load logs 204 far nodes and 686 near nodes where one model per house gave 336.
+
+- **Recipes.** A variant is one of ten recipes, assigned per house so its variants differ in kind:
+  an entrance (a door on a step under a tile hood, an open porch on posts, a gabled portico, a
+  vestibule), a ridge chimney or an outside stack on a ridge end, one or two dormers on the seven
+  houses with a 3 m roof, a bay window on a side wall, a garage door on eight houses whose
+  street wall has three bays or more, and tile hoods over the window bays. The two shopfronts take one
+  long canvas awning or one per bay and differ in parapet and roof kit. `resbuild10` is a garage
+  with one wide door or two leaves in its street gable.
+- **The entrance faces the street.** Every house stands unturned in its template, so
+  `C2/ground_layout.json` gives each lot's nearest street. A kind's entrance stands on the wall
+  that is nearest on most of its lots, right for 89 % of the placements: all of them for 15
+  kinds, and 52 % for `resbuild26` and 58 % for `resbuild08`, the worst.
+- **Hull.** The original keeps its collision, so a wall piece stands at most 0.5 m out of the
+  hull, a porch, a portico or an awning 1.3 m, a dormer 0.9 m off its slope, and the generator
+  asserts the sideways limit. A piece that covers windows spans a whole bay of the wall's grid, so
+  no window is cut in any facade row.
+- **Atlas.** Two of the four stucco rows are arched under a terracotta hood. The tile roof cells
+  stand at 0.74, 0.84 and 0.88 of their textures' luma (`SUBURB_ROOF_LIFT`): the original shows a
+  lit slope at its texture's colour and a shaded one at 0.38 of it, the Enhanced light fills both,
+  and the values put a roof's mean over a lit and a shaded view near the original's. The grade
+  reads the roofs at the textures' luma, so the walls keep A3's level. A roof cell whose brightest
+  texel would clip has its contrast pulled in (`_scale_roof`); none clips now.
+- **C5 is unchanged.** `awning` moved from `c5.py` to `city_blender.py`; C5's 71 hull files
+  regenerate with the same bytes apart from the exporter's version string, and its atlas and ids
+  with the same bytes.
+- **Cost.** A near model is 46 to 176 triangles, 122 on average, against 26 to 103 before.
+- **The hand-over.** The house fades (300 to 450 m) end inside the 3D Scenery band's `near` word
+  (400 to 600 m), so at that word a house leaves the screen as a near model and the box shows in a
+  spyglass disc and on the map edge. A near variant shares the box's walls, atlas and grade and
+  adds no more than a porch to its outline.
+- **Not done.** No carport, lean-to or shutters: the first two stand outside the hull, and a
+  shutter cannot follow windows the shader picks per building. A variant keeps its house's roof
+  tile and stucco family, so the box and the near model agree in colour. The Enhanced light is
+  warmer on a wall than the original's, which the atlas does not correct.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Each house stands in two to four near variants picked per placement, so a street of one
 `resbuild` kind no longer repeats one model.
@@ -301,16 +345,19 @@ new `.cs` does (`CheckUidSidecars.ps1`).
 **Evidence (confidence: lead-only).** The C2 template table gives the `resbuild` entries no
 `substitute` list, where C5's `cb` entries name their a/b/c/d models. `CityModels`' header says a
 hull file holds the near variants of one building model and the stamp's custom data carries the
-building's seed. Whether the variant pick needs the original's substitutes or works from the seed
-alone was not read. <TODO: read how `CityModels` picks a near variant>
+building's seed. The variant pick works from the seed alone (`CityModels.VariantOf`, A1's
+finding), so no substitute is needed.
 
 **Approach.** Author variant recipes in `c2.py` as `c5.py` does (its WALKUP tuple is the pattern):
 roof pitch or shape, porch, garage, chimney, colour grade. Take the variant count per house from
 A1's placement counts by C5's rule (a third variant from 1,000 placements, a fourth from 2,000).
 
-**Model recommendation.** <TODO: not settled this session>
+**Model recommendation.** Not needed; the item is closed.
 
-**Verify.** <TODO: not settled this session>
+**Verify.** `--freecam --chapter=C2 --det --graphics=enhanced` through `RunProbe.ps1` with a
+`--poses=` file that holds the same pose over two tiles of one template, each pose also at
+`--graphics=original`; `CityModelsTests`, the `city-buildings` suite, and the `c2-city` and two
+C5 Enhanced golden poses against their pins.
 
 **⚠ Traps.** The original mesh keeps its collision, so a variant must stay inside the original's
 hull or a plane will clip a visible wall or hit an invisible one.

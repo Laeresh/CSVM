@@ -921,10 +921,24 @@ the one it was built for. The script launches no Godot.
 
 ## City models (`MakeVegetationModel.ps1 -Folder city_models`)
 
-The Enhanced look's C5 buildings are generated the same way, headless in Blender 5.2, from
-`CSVM/data/city_models/`: `c5.py` holds each building kind's measured hull and its near variants,
-`city_blender.py` the shared builder and the file conventions, and `city_atlas.py` the facade atlas
-painter and its layout (numpy only, so the analysis scripts import it).
+The Enhanced look's C5 buildings and C2 houses are generated the same way, headless in Blender 5.3
+(the script's default `-Blender`), from `CSVM/data/city_models/`: `c5.py` holds each C5 building
+kind's measured hull and its near variants, `c2.py` C2's 27 `resbuild` houses, `city_blender.py`
+the shared builder and the file conventions, and `city_atlas.py` the facade atlas painter and its
+layout (numpy only, so the analysis scripts import it).
+
+- `c2.py` (`-Species c2`) writes `C2/resbuild01.glb.bin` to `resbuild27.glb.bin` and C2's own
+  atlas from `city_atlas.SUBURB`, a daylight sheet with no glass weight. A house entry holds the
+  measured wall rectangle, eave, ridge and colour, the wall that faces the street on most of its
+  lots (from `C2/ground_layout.json`, right for 89 % of the placements) and its near recipes: two
+  per house, three for `resbuild04`, `11` and `26`. A recipe names an entrance (a door under a
+  tile hood, an open porch, a gabled portico, a vestibule), a ridge chimney or an outside stack,
+  dormers, a bay window, a garage door and tile hoods over the windows; `resbuild10` is a garage
+  and the two shopfronts carry street awnings. The original mesh keeps its collision, so a piece
+  stands at most 0.5 m of wall out of the hull, a porch roof or an awning 1.3 m, and the generator
+  asserts it. The roof cells stand darker than their textures (`SUBURB_ROOF_LIFT`), because the
+  Enhanced light fills the slopes the original shades, and the grade reads them at the textures'
+  luma, so the walls keep the original's mean.
 
 - A kind's hull is a profile of horizontal sections from the base up, measured from the original
   mesh by `analysis/city-hulls/tiers.py`; the generator reads no game file. A building that stands

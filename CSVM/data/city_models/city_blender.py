@@ -520,6 +520,31 @@ def box(mesh, x0, x1, z0, z1, y0, y1, top=True, cls=ROOF):
         cap(mesh, [(x0, x1, z0, z1)], y1)
 
 
+def awning(axis, sign, coord, s0, s1, y_wall, y_edge, depth):
+    """A street awning on the wall plane x = coord (axis 0) or z = coord (axis 2), sloping from
+    y_wall at the wall to y_edge depth metres out, over s0..s1 along the wall: a sloped top, a flat
+    underside, a fascia and two ends."""
+    s0, s1 = min(s0, s1), max(s0, s1)
+
+    def at(s, y, d):
+        return (s, y, d) if axis == 2 else (d, y, s)
+
+    def build(mesh, planes):
+        out, lip = coord + sign * depth, y_edge - 0.3
+        up = np.zeros(3)
+        up[axis] = sign
+        faces = [([at(s0, y_wall, coord), at(s1, y_wall, coord), at(s1, y_edge, out), at(s0, y_edge, out)], up + (0, 1, 0)),
+                 ([at(s0, lip, coord), at(s1, lip, coord), at(s1, lip, out), at(s0, lip, out)], (0, -1, 0)),
+                 ([at(s0, lip, out), at(s1, lip, out), at(s1, y_edge, out), at(s0, y_edge, out)], up)]
+        for s, d in ((s0, -1), (s1, 1)):
+            side = np.zeros(3)
+            side[2 - axis] = d
+            faces.append(([at(s, lip, coord), at(s, lip, out), at(s, y_edge, out), at(s, y_wall, coord)], side))
+        for pts, n in faces:
+            mesh.face(pts, [((p[0] + p[2]) / TW, (p[1] + abs(p[axis])) / TW) for p in pts], ROOF, np.array(n, float))
+    return build
+
+
 def tank(mesh, cx, cz, y, r, sides=8):
     """A rooftop water tank: a frame under a barrel with a conical lid, 3.7 m tall in all."""
     legs, barrel, lid = 1.1, 2.1, 0.5

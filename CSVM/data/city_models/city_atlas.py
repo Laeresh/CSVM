@@ -245,7 +245,7 @@ def paint_tile(spec, rng):
                 for x in xs:
                     t = min(1.0, abs(x + 0.5 - c) / (half + 2))
                     top = y1 + rise * np.sqrt(max(0.0, 1 - t * t))
-                    _box(img, x, x + 1, y1, int(top) + 3, np.array(spec["sill"]) * 0.95)
+                    _box(img, x, x + 1, y1, int(top) + spec.get("hood", 3), np.array(spec["sill"]) * 0.95)
                 arch_top = y1 + int(rise)
             if spec.get("sill"):
                 _box(img, x0 - 2, x1 + 2, y0 - 2, y0, spec["sill"])
@@ -351,6 +351,16 @@ def _scale_to(img, target):
     return np.clip(img * (target / m), 0, 1)
 
 
+def _scale_roof(img, target):
+    """_scale_to for a roof: one whose brightest texel would clip keeps its mean and has its contrast pulled in
+    until that texel is white, so a pale tile roof keeps its courses."""
+    out = img * (target / luma(img * 255).mean())
+    if out.max() <= 1:
+        return np.clip(out, 0, 1)
+    mean, peak = out.reshape(-1, 3).mean(0), out.reshape(-1, 3).max(0)
+    return np.clip(mean + (out - mean) * ((1 - mean) / np.maximum(peak - mean, 1e-9)).min(), 0, 1)
+
+
 def _paint_wall(spec, rng):
     """paint_tile, with the stream advanced as a row re-spaced to a common bay grid was first drawn
     (its stream_bays), so every cell painted after it keeps its noise."""
@@ -383,7 +393,7 @@ def paint(seed=11):
             assert max(w.max() for w in walls) <= 1, "a held wall clips: lower its colour"
         for c, img in enumerate(walls):
             _place(atlas, img, f, c)
-        roof = _scale_to((paint_tile_roof if TILE_ROOF[f] else paint_roof)(ROOFS[f], rng), ROOF_LUMA[f])
+        roof = _scale_roof((paint_tile_roof if TILE_ROOF[f] else paint_roof)(ROOFS[f], rng), ROOF_LUMA[f])
         _place(atlas, roof, f, ROOF_COL)
         means.append((_mean(walls) * 255, roof.reshape(-1, 3).mean(0) * 255))
     # A stream of its own, so the cells above paint as they did before the metal joined.
@@ -657,20 +667,28 @@ def _place(dst, tile, row, col):
 # CityModels' TileRoofFamily, so a roof keeps its own colour and none rolls C5's palette. Each luma stands
 # SUBURB_LIFT over its original's, so a house's grade down to it stays at most 1.
 SUBURB_LIFT = 1.08
-# The sill colour is also the lintel's: the terracotta hood the original's wall paints over each window.
-_HOOD = (0.62, 0.36, 0.30)
+# TUNE. A tile roof's luma over its original's. The original shows a lit slope at its texture's colour and a
+# shaded one at 0.38 of it, so a terracotta roof reads maroon; the Enhanced light fills the shaded slopes, so the
+# cells stand darker than the textures, set so a roof's mean over a lit and a shaded view meets the original's.
+# c2.py grades a house as if they stood at the lift.
+SUBURB_ROOF_LIFT = (0.74, 0.84, 0.88, SUBURB_LIFT)
+# The sill colour is also the lintel's and the arch's: the terracotta hood the original's wall paints over each
+# window, 0.3 m tall. Two of the four rows are arched, as the original's wall arches some of its windows.
+_HOOD = (0.62, 0.30, 0.25)
 _STUCCO = (
     dict(finish="render", bays=4, win=(1.1, 1.7, 0.85), frame=(0.93, 0.93, 0.90), muntins="6over6", sill=_HOOD, lintel=0.3),
     dict(finish="render", bays=2, pair=True, win=(1.0, 1.7, 0.85), frame=(0.22, 0.33, 0.27), muntins="sash",
          sill=_HOOD, lintel=0.3),
-    dict(finish="render", bays=4, win=(1.0, 1.6, 0.9), frame=(0.36, 0.24, 0.18), muntins="2x2", sill=(0.70, 0.62, 0.55),
-         arch="round"),
-    dict(finish="render", bays=2, win=(2.2, 1.6, 0.9), frame=(0.93, 0.93, 0.90), muntins="tri", sill=_HOOD, lintel=0.3),
+    dict(finish="render", bays=4, win=(1.0, 1.6, 0.9), frame=(0.36, 0.24, 0.18), muntins="2x2", sill=_HOOD,
+         arch="round", hood=5),
+    dict(finish="render", bays=2, win=(2.2, 1.6, 0.9), frame=(0.93, 0.93, 0.90), muntins="tri", sill=_HOOD,
+         arch="segment", hood=5),
 )
-# TUNE: the stucco's tints per family, so a street shows different houses; each family's mean stays near neutral.
-_STUCCO_WALLS = (((0.90, 0.90, 0.93), (0.93, 0.90, 0.84), (0.86, 0.89, 0.91), (0.94, 0.92, 0.89)),
-                 ((0.93, 0.87, 0.82), (0.88, 0.91, 0.88), (0.90, 0.90, 0.93), (0.91, 0.87, 0.80)),
-                 ((0.93, 0.92, 0.89), (0.85, 0.88, 0.93), (0.94, 0.89, 0.86), (0.90, 0.90, 0.91)))
+# TUNE: the stucco's tints per family, so a street shows different houses; each family's mean stays a step cool,
+# as the original's stucco is (166, 166, 172).
+_STUCCO_WALLS = (((0.88, 0.89, 0.93), (0.92, 0.90, 0.86), (0.85, 0.89, 0.92), (0.92, 0.92, 0.91)),
+                 ((0.92, 0.88, 0.85), (0.87, 0.91, 0.89), (0.88, 0.89, 0.93), (0.91, 0.89, 0.85)),
+                 ((0.92, 0.92, 0.91), (0.84, 0.88, 0.93), (0.92, 0.89, 0.87), (0.89, 0.90, 0.92)))
 _SHOP = (
     dict(wall=(0.62, 0.57, 0.49), finish="render", bays=2, win=(2.6, 2.2, 0.85), frame=(0.20, 0.20, 0.20), muntins="tri",
          sill=(0.50, 0.47, 0.42), lintel=0.3),
@@ -686,8 +704,9 @@ SUBURB = dict(
                   "shopfront, flat roof"),
     FAMILIES=tuple(tuple(dict(spec, wall=w) for spec, w in zip(_STUCCO, walls)) for walls in _STUCCO_WALLS) + (_SHOP,),
     WALL_LUMA=tuple(SUBURB_LIFT * v for v in (164.3, 164.3, 164.3, 146.8)),
-    ROOF_LUMA=tuple(SUBURB_LIFT * v for v in (65.7, 212.0, 174.8, 87.8)),
-    ROOFS=tuple(tuple(c / 255 for c in rgb) for rgb in ((84, 58, 57), (224, 210, 190), (199, 171, 131), (89, 90, 73))),
+    ROOF_LUMA=tuple(k * v for k, v in zip(SUBURB_ROOF_LIFT, (65.7, 212.0, 174.8, 87.8))),
+    # The textures' means, the terracotta a step redder: the Enhanced light greys a dark roof.
+    ROOFS=tuple(tuple(c / 255 for c in rgb) for rgb in ((88, 52, 50), (224, 210, 190), (199, 171, 131), (89, 90, 73))),
     TILE_ROOF=(True, True, True, False),
     MEAN_OF={},
     # The metal cell is a house's trim (fascia, steps), cream paint.
