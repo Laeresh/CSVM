@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Tasks;
 using CSVM.Utils;
@@ -29,6 +30,7 @@ internal static class ShaderTwins
 
     // The one shader per text, and its family.
     private static readonly Dictionary<string, Shader> ByText = new(StringComparer.Ordinal);
+    private static readonly ConditionalWeakTable<Shader, StrongBox<bool>> OpacityReaders = new();
     private static readonly Dictionary<Shader, string> FamilyByShader = new(ReferenceEqualityComparer.Instance);
     private static readonly List<ModeShader> All = new();
 
@@ -406,7 +408,13 @@ internal static class ShaderTwins
         ShaderCensus.Note(text);
         shader.Code = "";
         shader.Code = text;
+        OpacityReaders.Remove(shader);
     }
+
+    /// <summary>Whether a shader's text multiplies its alpha by the instance opacity. Remembered per shader until
+    /// <see cref="Rewrite"/>, since reading <c>Code</c> copies the whole text out of the engine.</summary>
+    internal static bool ReadsOpacity(Shader shader) => OpacityReaders.GetValue(shader,
+        s => new StrongBox<bool>(s.Code.Contains(SceneBuilder.OpacityTerm, StringComparison.Ordinal))).Value;
 
     // A fade copy's text off its source's: the source with an ALPHA line before fragment()'s closing
     // brace. That brace is the last one unless a light() follows, as on the terrain shadow's arms.

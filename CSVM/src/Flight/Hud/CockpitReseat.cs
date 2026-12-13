@@ -61,7 +61,8 @@ public sealed class CockpitReseat
     /// <summary>Seats the copies on one built model whose <paramref name="interior"/> is still its
     /// child, before any pass re-parents it. Null when nothing on this airframe moves. Call after
     /// <see cref="PlaneBuilder.Build"/>, whose flare walk the copies must not join.</summary>
-    public static CockpitReseat? Bind(Node3D? planeModel, Node3D? interior, string planeName)
+    public static CockpitReseat? Bind(Node3D? planeModel, Node3D? interior, string planeName,
+        Dictionary<string, (List<Vector3> Interior, List<Vector3> Outside)>? peaksByPlane = null)
     {
         if (planeModel == null || interior == null
             || FindGroup(planeModel, "dontmove", Transform3D.Identity) is not var (dontmove, above))
@@ -71,8 +72,12 @@ public sealed class CockpitReseat
 
         var pairs = new List<(Node3D, Node3D, Basis)>();
         var hidden = new List<Node3D>();
-        var interiorPeaks = FinPeaks(interior);
-        var outsidePeaks = FinPeaks(planeModel);
+        if (peaksByPlane == null || !peaksByPlane.TryGetValue(planeName, out var peaks))
+        {
+            peaks = (FinPeaks(interior), FinPeaks(planeModel));
+            peaksByPlane?.Add(planeName, peaks);
+        }
+        var (interiorPeaks, outsidePeaks) = peaks;
         var props = PropSeats.GetValueOrDefault(planeName);
         foreach (var (node, parent) in Parts(dontmove, above))
         {

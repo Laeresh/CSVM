@@ -46,6 +46,9 @@ internal sealed class HumanFlightAdapter
     // Arms a bot seat's AI pilot off the AI path's skill tables.
     private readonly AiFlightAssembler _botPilots;
 
+    // The fin peaks of each airframe, one read for every seat that flies it (PERF-22).
+    private readonly Dictionary<string, (List<Vector3> Interior, List<Vector3> Outside)> _finPeaks = new();
+
     // What each rig is flying now, by rig index: a swap replaces the entry. The mission-script
     // hand-over gives wingman_4 the aeroplane the player is LEAVING, and nothing else records it.
     private readonly Dictionary<int, FlyingAirframe> _flying = new();
@@ -220,7 +223,7 @@ internal sealed class HumanFlightAdapter
         // origin. None in a body cockpit, whose outside parts are the real ones in view. Bound before
         // the ghost stamp, so the copies wear their originals' stamp.
         var reseat = xrInterior || bodyCockpit is { FromBody: true } ? null
-            : CockpitReseat.Bind(planeModel, planeBuilder.CockpitInterior, planeName);
+            : CockpitReseat.Bind(planeModel, planeBuilder.CockpitInterior, planeName, _finPeaks);
 
         // A race pilot draws as a ghost to every camera but its own pilot's, the cameras that drop
         // its first-person layer. A seat flown elsewhere has no camera here, so it names a layer
@@ -320,7 +323,8 @@ internal sealed class HumanFlightAdapter
             Props = PropAnimator.Build(planeModel),
             WingLights = WingLightBlinker.Build(planeBuilder.WingFlares, _policy.AnimLod),
             Surfaces = ControlSurfaceAnimator.Build(planeModel),
-            Collider = PlaneCollider.Build(planeModel),
+            // A seat's model is built with a cockpit and a hook, so it keeps its own entry beside the AI's.
+            Collider = _botPilots.HullsFor($"seat {planeName} xr={xrInterior}", planeModel),
             // A custom plane's four bought zones stand in for the airframe's stock ARMOUR pools,
             // on those pools' own scale; structure stays the def's and the vehicle totals stay
             // the sum over zones. Nothing scales a human rig's pools, so the player never is.
