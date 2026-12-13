@@ -6165,6 +6165,9 @@ internal static class CareerSuites
         var gunned = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab && train.Cars.Any(c => c.Root == t.Copy && c.Pool == t.Pool)).ToList();
         ctx.Check(gunned.Count == Train.ArmedGuns && gunned.All(t => t.Guns.Count == 1 && t.Guns.All(g => g.Activated && g.Alive && g.Team == InstantActionRuntime.EnemyTeam)),
             $"each gun car carries its gun: {string.Join(", ", gunned.Select(t => $"{t.Copy.Name} {string.Join("/", t.Guns.Select(g => $"{g.Def.Title} {(g.Activated ? "awake" : "asleep")} team {g.Team}"))}"))}");
+        var quadGun = gunned.FirstOrDefault(t => t.Copy.Name.ToString().Contains(Train.QuadCar, StringComparison.Ordinal))?.Guns.FirstOrDefault();
+        ctx.Check(quadGun != null && Mathf.IsEqualApprox(quadGun.RefireWindow.Max, quadGun.Def.FireRateMax / Train.QuadBarrels),
+            $"the four-barrel car fires every {quadGun?.RefireWindow.Max:0.###} s, its gunner's {quadGun?.Def.FireRateMax:0.##} s over {Train.QuadBarrels} barrels");
         var battery = gunned.FirstOrDefault(t => t.Copy.Name.ToString().Contains("flak_car", StringComparison.Ordinal));
         return battery is { Guns.Count: > 0 } && gunned.Count == Train.ArmedGuns ? (train, battery) : null;
     }
