@@ -536,12 +536,13 @@ public sealed partial class GeneratedModels : Node
     /// weakens. Its death hides the nodes <paramref name="off"/>, shows <paramref name="on"/> and bursts with smoke at
     /// each of <paramref name="at"/>. Every node is a child of the pool's own node. With <paramref name="fade"/> the
     /// hidden nodes burn away over that many seconds under a works' blasts. The bursts are our own effects.</summary>
-    internal static AnimDefinition PartDefinition(string name, float health, IReadOnlyList<Vector3> at, IReadOnlyList<string> off, IReadOnlyList<string> on, float fade = 0f)
+    internal static AnimDefinition PartDefinition(string name, float health, IReadOnlyList<Vector3> at, IReadOnlyList<string> off, IReadOnlyList<string> on, float fade = 0f, string? origin = null)
     {
         Dictionary<string, object?> At(Vector3 p) => new() { ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z };
         var mid = At(at[0]);
         var bursts = fade > 0f ? Works.Death : Small.Death;
-        string anchor = off[0];
+        // An effect lands at its node's drawn middle plus the offset. A meshless origin node makes the offset exact.
+        string anchor = origin ?? off[0];
         var damage = new List<object?>
         {
             Event("If", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = 0f } }),
@@ -552,7 +553,7 @@ public sealed partial class GeneratedModels : Node
             Event("Else", new()),
             Event("Endif", new()),
         };
-        string site = on.Count > 0 ? on[0] : off[0];
+        string site = origin ?? (on.Count > 0 ? on[0] : off[0]);
         var death = on.Select(n => (object?)Active(n, true)).ToList();
         death.AddRange(off.Select(n => (object?)(fade > 0f ? Fade(n, fade) : Active(n, false))));
 

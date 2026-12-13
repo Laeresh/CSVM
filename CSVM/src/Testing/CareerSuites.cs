@@ -5868,15 +5868,24 @@ internal static class CareerSuites
         bool Drawn(string node) => session.WorldRuntime!.FindNodes(node, host).FirstOrDefault() is { } n && n.IsVisibleInTree();
         bool ran = Drawn("body") && Drawn(Engine + "_prop") && !Drawn(Engine + "_wreck");
         var routed = new List<string>();
+        var burst = new List<Vector3>();
         var play = session.WorldRuntime!.ExternalEffect;
         session.WorldRuntime.ExternalEffect = (name, at, node, tracks) =>
         {
+            burst.Add(host.GlobalTransform.AffineInverse() * at);
             routed.Add($"{name}@{(at - host.GlobalPosition).Length():0}m");
             return play?.Invoke(name, at, node, tracks) ?? false;
         };
-        session.WorldRuntime!.DamageAt(session.WorldRuntime.FindNodes(Engine, host)[0], 1000f, captain.PlayerIndex);
+        var inHull = host.GlobalTransform.AffineInverse() * session.WorldRuntime.Destructibles.All.First(i => i.Anchor == pod).Centre;
+        session.WorldRuntime!.DamageAt(pod, 40f, captain.PlayerIndex);
+        FlyLive(session, 0.2f);
+        int staged = burst.Count;
+        session.WorldRuntime!.DamageAt(pod, 1000f, captain.PlayerIndex);
         FlyLive(session, 0.3f);
-        ctx.Check(routed.Any(r => r.StartsWith(GeneratedEffects.SmallBlast, StringComparison.Ordinal)), $"{Engine}'s death bursts at its hub [{string.Join(",", routed)}]");
+        // A turret killed just before still smokes in these steps, so the engine's own four effects are counted.
+        bool own = burst.Count(at => at.DistanceTo(inHull) < 2f) >= 4;
+        ctx.Check(routed.Any(r => r.StartsWith(GeneratedEffects.SmallBlast, StringComparison.Ordinal)) && staged > 0 && own,
+            $"{Engine}'s damage smoke ({staged} effect(s)) and death bursts sit within 2 m of its nacelle's middle ({burst.Count(at => at.DistanceTo(inHull) < 2f)} of {burst.Count}) [{string.Join(",", routed)}]");
         routed.Clear();
         var nacelle = session.WorldRuntime.FindNodes(Engine, host)[0];
         bool body = nacelle.FindChild("body", recursive: false, owned: false) is Node3D b && b.Visible;

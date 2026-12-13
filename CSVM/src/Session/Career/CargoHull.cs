@@ -27,6 +27,7 @@ internal static class CargoHull
     private const float FarRange = 9000f;
 
     private const float TurretHp = 60f;
+    private const string Origin = "fx_origin";
     private const int Turrets = 4;
 
     // cargo_hull.py's logo material, whose texture is the owner's decal.
@@ -150,6 +151,14 @@ internal static class CargoHull
             point.Name = "hookpoint";
             point.SetMeta(AnimRuntime.NameMeta, "hookpoint");
         }
+        // Each pooled part's effects are placed from a meshless node on the hull's origin (PartDefinition's origin).
+        foreach (string part in Engines.Concat(Enumerable.Range(0, Sections.Length - 1).Select(i => $"envelope{i}")))
+        {
+            var origin = new Node3D { Name = Origin };
+            origin.SetMeta(AnimRuntime.NameMeta, Origin);
+            Part(part)?.AddChild(origin);
+        }
+
         Ranged(hull);
         Woven(hull);
         parent.AddChild(hull);
@@ -175,7 +184,7 @@ internal static class CargoHull
                 mid = (within * solid.Mesh.GetAabb()).GetCenter();
             }
             world.Destructibles.Register(
-                GeneratedModels.PartDefinition(engine, EngineHp, new[] { mid }, new[] { "body", engine + "_prop" }, new[] { engine + "_wreck" }), nacelle, EngineHp).CentreOn(mid);
+                GeneratedModels.PartDefinition(engine, EngineHp, new[] { mid }, new[] { "body", engine + "_prop" }, new[] { engine + "_wreck" }, origin: Origin), nacelle, EngineHp).CentreOn(mid);
             if (nacelle.FindChild(engine + "_prop", recursive: false, owned: false) is Node3D prop)
                 Spin(prop, hub);
         }
@@ -188,7 +197,7 @@ internal static class CargoHull
             float z = (Sections[i] + Sections[i + 1]) * 0.5f, reach = (Sections[i + 1] - Sections[i]) * 0.3f;
             var fires = new[] { new Vector3(0f, 34f, z), new Vector3(40f, 4f, z - reach), new Vector3(-40f, 4f, z + reach) };
             world.Destructibles.Register(
-                GeneratedModels.PartDefinition($"envelope{i}", BagHp, fires, new[] { "body" }, new[] { $"frame{i}" }, BurnSeconds), section, BagHp);
+                GeneratedModels.PartDefinition($"envelope{i}", BagHp, fires, new[] { "body" }, new[] { $"frame{i}" }, BurnSeconds, Origin), section, BagHp);
         }
 
         Log.Info("core", $"career: cargo hull built of {hull.GetChildCount()} named part(s), crane {fitting}, tail {tail}{(decked ? ", decked" : string.Empty)}, seed {seed}");
