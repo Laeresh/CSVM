@@ -108,10 +108,11 @@ public sealed class VegetationEntry
     /// <summary>The ground cover a texture grows, matched by name without its extension, or null for none.</summary>
     public CoverPick? CoverFor(string texture)
     {
-        string name = Path.GetFileNameWithoutExtension(texture);
+        // Spans, not strings: this is asked per world polygon.
+        var name = Path.GetFileNameWithoutExtension(texture.AsSpan());
         foreach (var c in Cover)
         {
-            if (string.Equals(Path.GetFileNameWithoutExtension(c.Texture), name, StringComparison.OrdinalIgnoreCase))
+            if (Path.GetFileNameWithoutExtension(c.Texture.AsSpan()).Equals(name, StringComparison.OrdinalIgnoreCase))
                 return c;
         }
 

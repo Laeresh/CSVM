@@ -387,6 +387,21 @@ internal sealed class AiFlightAssembler
         controller.Weapons.Ordnance = PylonOrdnance.Build(controller.Weapons.Loadout, world.Projectiles, controller.Weapons.InfiniteAmmo);
     }
 
+    // One hull set per airframe, reused by every aeroplane of it (PERF-22). Keyed on the airframe
+    // name because the geometry is the airframe's; a livery substitutes textures and moves no
+    // triangle.
+    internal PlaneCollider? HullsFor(string key, Node3D model)
+    {
+        if (_hulls.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        var built = PlaneCollider.Build(model);
+        _hulls[key] = built;
+        return built;
+    }
+
     // The airframe def's engagement volumes and dwell timers onto a mode machine.
     private static void ApplyRanges(AiModeMachine machine, PlaneStats stats)
     {
@@ -438,21 +453,6 @@ internal sealed class AiFlightAssembler
         _painters[key] = made;
         Log.Info("world", $"[paint] {planeName} ({prefix}): {scheme}{(made.PatternMissesAircraft ? $": pattern '{scheme.FolderName}' ships no {prefix} skins, decals only" : "")}");
         return made;
-    }
-
-    // One hull set per airframe, reused by every aeroplane of it (PERF-22). Keyed on the airframe
-    // name because the geometry is the airframe's; a livery substitutes textures and moves no
-    // triangle.
-    private PlaneCollider? HullsFor(string planeName, Node3D model)
-    {
-        if (_hulls.TryGetValue(planeName, out var cached))
-        {
-            return cached;
-        }
-
-        var built = PlaneCollider.Build(model);
-        _hulls[planeName] = built;
-        return built;
     }
 
     // The livery wherever it is a function of the block alone: the caller's own scheme, then the

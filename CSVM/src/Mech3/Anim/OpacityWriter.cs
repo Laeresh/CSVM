@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -60,7 +59,7 @@ internal sealed class OpacityWriter
             }
             if (mesh.SurfaceGetMaterial(i) is not ShaderMaterial { Shader: { } sh } sm)
                 continue;
-            if (sh.Code.Contains(SceneBuilder.OpacityTerm, StringComparison.Ordinal))
+            if (ShaderTwins.ReadsOpacity(sh))
             {
                 any = true;
                 continue;

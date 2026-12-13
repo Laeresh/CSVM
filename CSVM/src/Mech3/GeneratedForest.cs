@@ -836,6 +836,12 @@ public sealed partial class GeneratedForest : Node3D
         var redShare = new float[n * n];
         var density = new float[n * n];
         int window = tier == L0 ? 2 : 1;
+        // Where neighbouring vertices' windows overlap, each tree is picked once for the cell.
+        int li = (int)MathF.Floor(x0 / s) - window, lj = (int)MathF.Floor(z0 / s) - window;
+        int across = (int)MathF.Floor((x0 + (q * g)) / s) + window - li + 1, deep = (int)MathF.Floor((z0 + (q * g)) / s) + window - lj + 1;
+        var trees = g < ((2 * window) + 1) * s ? ArrayPool<ForestCover.Tree?>.Shared.Rent(across * deep) : null;
+        for (int k = 0; trees != null && k < across * deep; k++)
+            trees[k] = _cover.TreeAt(li + (k % across), lj + (k / across));
         for (int b = 0; b < n; b++)
         {
             for (int a = 0; a < n; a++)
@@ -850,7 +856,7 @@ public sealed partial class GeneratedForest : Node3D
                     for (int i = si - window; i <= si + window; i++)
                     {
                         slots++;
-                        if (_cover.TreeAt(i, j) is not { Growth: ForestCover.Growth.Standing } t)
+                        if ((trees != null ? trees[((j - lj) * across) + i - li] : _cover.TreeAt(i, j)) is not { Growth: ForestCover.Growth.Standing } t)
                             continue;
                         var sp = _cover.Species[t.Species];
                         var mid = sp.MidSize[t.Variant % sp.MidSize.Length] * t.Size;
