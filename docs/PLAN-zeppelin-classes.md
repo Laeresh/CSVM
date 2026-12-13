@@ -18,7 +18,12 @@ Out of scope: mod packs for zeppelins, team zeppelins as multiplayer match objec
 traffic or new hulls in the campaign's missions, moving the original's zeppelins or their animations
 onto the new parts, a zeppelin lab, reputation or bounty consequences for shooting traffic, and every
 journal class beyond the four named. The journal is `Z:\CSVM\tmp\Zeppelin_ Pilot's Journal - Google Docs.pdf`,
-a local file that is not in the repository.
+a local file that is not in the repository. Its pictures are separate image files under
+`Z:\CSVM\tmp\Zeps\journal\images\`, equally local: Chicago is `image12.png`, Stonewall `image33.png`,
+Imperial `image2.png`, Ridgerunner `image14.png`, and Echo has none. Each is a small side view, so it
+gives proportions and where colour bands sit, not detail. `Z:\CSVM\tmp\Zeps\journal-outline.txt` is the
+journal's text with each picture's position. An agent opens these with the Read tool and no other
+program.
 
 Wave F is an exploration, not an implementation: it settles how a class's sounds are handled (engines,
 explosions, burning gas bags, sinking, the crash into the ground), from the original's own sounds or
