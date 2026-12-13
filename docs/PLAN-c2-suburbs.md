@@ -121,7 +121,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, floor and dressing
 
-11. ☐ Survey the residential paints and export C2's `ground_layout.json`
+11. ❌ Survey the residential paints and export C2's `ground_layout.json`
 12. ☐ `c2_ground.py`: the suburb block floor
 13. ☐ Yard dressing on the suburb floor, with palms
 14. ☐ Look and cost check of the finished suburbs, and their test coverage
@@ -281,7 +281,61 @@ it. Collect at-the-controls checks into one batch once the self-checkable items 
 
 # Wave B, floor and dressing
 
-## B11 ☐ Survey the residential paints and export C2's `ground_layout.json`
+## B11 ❌ Survey the residential paints and export C2's `ground_layout.json`
+
+**Disproven.** The `resblock` paints do not fit the floor as built, so no `C2/ground_layout.json`
+is written. Every one of the 172 `resblock*` polygons reached from `world1` is laid at 128 m per
+repeat (each template's ground is a 128 x 128 m quad with UV 0 to 1), and `CityGround.InFrame`
+divides world XZ by 256 (`CityGround.cs:400`), so `Resolve` floors none of them. The survey is in
+`analysis/c5-ground/FINDINGS.md`'s C2 part (`survey.py --chapter C2`, `export_layout.py --chapter
+C2`; both scripts keep their C5 output, and the C5 layout regenerates byte-identical).
+Confidence: traced to the shipped data and the code line that rejects it.
+
+In a 128 m frame the paints fit better than C5's: 99.30 % of the 12.075 km² is `U+X V+Z` at 128 m
+with whole UVs on world multiples of 128 m, every polygon is clear (no flag, no overlay, no bare
+ground), no polygon carries modelled children (no hand-built tile, against this item's trap), and
+no lot touches a street. `resblock1` and `resblock2` (9.52 km², 9,161 of the 10,164 stamped houses)
+are one block per tile inside a 10 m street cross on the tile edges. The four transition paints
+(`resblock_trans1` to `4`, templates `resblock3` to `6`) carry two parallel streets of one family,
+a third street that ends inside the tile, and a sand margin. 7 polygons (0.70 %) lie turned or
+off-axis and would keep the paint.
+
+What `CityGround` needs, to be decided with the user per the original approach: a tile size per
+layout (the export writes `conventions.tile_m`) wherever 256 stands for the repeat, in `InFrame`
+(`:400`), the shader's pick and turned UV (`:102`, `:105`), the kerb's metres (`:87`),
+`VergeSpanM / 256f` (`:111`), `CellOf` (`:462`) and `CityDressing.TileM` (`CityDressing.cs:33`,
+`:322`), set as a uniform in `Bind`; and `CityTraffic`'s own 256 m (`CityTraffic.cs:22`, `:24`) held
+off for C2, since `CityDressing` builds traffic whenever it has the car looks
+(`CityDressing.cs:579`). Set names, two streets of one family and one cell family need no change: a
+C2 layout keys `paints` and `templates` by texture, the name `Resolve` (`CityGround.cs:316`) and
+`CityDressing.Lots` (`CityDressing.cs:187`) use. The ending streets have no band form; the floor
+image draws them. `export_layout.py --chapter C2 --out <json>` writes that layout today.
+
+Note for B12 (`c5_ground.py`). Reusable as they are, given `TILE_M` and the layout path as
+parameters: `_fill_convex`, `lot_mask`, `street_mask` (its u/v branch), `_bbox`, `Layout`, `_cuts`
+(lot cutting along a frontage), `_core_cells`, `_pattern`, `_smooth`, `paint_floor`, `_stalls`,
+`_stroke`, `_green_share`, `write_png` (byte-stable), `_dump`, `write_layout` (its `about` and
+"256 m tile" text aside) and `main`'s `index.json` writer. The roll that keeps a block seamless
+(`generate`) is not needed on `resblock1` and `resblock2`, whose streets already lie on the tile
+edges. Manhattan-specific: `KINDS` and `LUMA` (night levels, about 35), `WALKUP`, `DOWNTOWN`,
+`INNER_WALKUP`, `OPEN`, `COMBOS`, `SIDEWALK_M`, `ALLEY_M`, `RING_M`, `CORE_CELL_M`, `layout`
+(verge, ring of lots, aprons, service core, alley), `open_layout`, `_gardens`, `generate_strip`,
+`FAMILY_AXES` and the `grid` path. `generate` asserts one `u` and one `v` street
+(`c5_ground.py:798`), which the transition paints fail.
+
+Note for B13 (`CityDressing`). The `gd_` kinds resolve per chapter folder:
+`CityModels.For(chapter, kind.Name, textures)` (`CityDressing.cs:117`) reads
+`<root>/<CHAPTER>/<model>.glb.bin` and that folder's facade atlas (`CityModels.cs:169-181`), so C2
+needs its own `gd_*.glb.bin` and atlas, or a fallback to C5's. The tree is one constant species,
+`Tree = "citytree"` (`CityDressing.cs:30`), read through `VegetationModels.ForMean(chapter, Tree,
+null)` (`CityDressing.cs:110`, far twin `:112`), which resolves `vegetation_models/<CHAPTER>/citytree`
+(`VegetationModels.cs:414-418`). The file differs per chapter, the name does not: a C2 palm works
+as a `C2/citytree.glb.bin`, while reading C2's `palmtree1` needs the constant made per chapter. Its
+`cardWidth: 9f`, `TreeLotM` and half extents (`CityDressing.cs:113-114`, `:42`, `:64`) are the city
+tree's. The original templates already stand `palmtree1` cards (5, 9, 4, 4, 4 and 4 per template),
+so dressing palms add to the original's.
+
+**Original approach (kept for reference).**
 
 **Goal.** It is known whether C2's `resblock` paints fit the floor's frame, and if they do,
 `C2/ground_layout.json` exists with each paint's street bands and standing sets.
