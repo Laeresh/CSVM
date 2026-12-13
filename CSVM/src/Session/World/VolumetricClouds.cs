@@ -1609,9 +1609,6 @@ internal sealed partial class VolumetricClouds : Node3D
         if (_scene == null)
             return;
         Walk(_worldRoot);
-        // ⚠ Reading MeshInstance3D.Mesh mints a managed wrapper per mesh; a short run that quits
-        // first aborts on Godot's exit check without this (CloudShadow.CeilingDriftOf).
-        GC.Collect();
 
         void Walk(Node node)
         {
