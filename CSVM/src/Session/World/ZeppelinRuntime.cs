@@ -1199,7 +1199,7 @@ public sealed partial class ZeppelinRuntime : Node
         _runtime?.SetSubtreeOpacity(zep.Host, dormant ? 0f : 1f);
     }
 
-    // A dead gas bag of a hull of our own takes its section's engines and turrets with it.
+    // A dead gas bag of a hull of our own takes its section's engines and dorsal turrets with it.
     // An original gas bag's destruction script does the same. A part belongs to the bag nearest it along the hull.
     private void DoomSection(LiveZeppelin zep, DestructibleRegistry.Instance bag)
     {
@@ -1212,7 +1212,9 @@ public sealed partial class ZeppelinRuntime : Node
         float Along(DestructibleRegistry.Instance inst) => (toHull * inst.Centre).Z;
         foreach (var part in _runtime.Destructibles.All)
         {
-            if (ZoneIsAlive(part) && !zep.GasbagInstances.Contains(part) && OnHull(zep, part)
+            // A turret under the hull hangs on the gallery, which does not burn, so it is spared.
+            bool burns = zep.EngineZones.ContainsValue(part) || (toHull * part.Centre).Y > 0f;
+            if (burns && ZoneIsAlive(part) && !zep.GasbagInstances.Contains(part) && OnHull(zep, part)
                 && zep.GasbagInstances.MinBy(b => Mathf.Abs(Along(b) - Along(part))) == bag)
             {
                 zep.Doomed.Add((SectionDelay, part, bag.LastShooter));

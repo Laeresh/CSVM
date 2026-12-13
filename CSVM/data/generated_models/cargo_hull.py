@@ -158,6 +158,11 @@ def envelope(si):
             r, top = ring(z + d * 1.5, sag=0, s=0.955), V((0.0, 0.0, z - d * 9.0))
             for i in range(len(r)):
                 poly(m, [r[i], r[(i + 1) % len(r)], top], BAG, (0, 0, -d))
+            # The collar from the canvas's edge in to the dome, so no sky shows between the two.
+            o = ring(z)
+            for i in range(len(r)):
+                j = (i + 1) % len(r)
+                poly(m, [o[2 * i], o[2 * i + 1], o[(2 * i + 2) % len(o)], r[j], r[i]], BAG, (0, 0, -d))
     # A doped tape over every other ring, where the canvas is laced to a main frame.
     for z in zs[0::2]:
         if prof(z) > 0.12 and (si == 0 or z > zs[0]):
