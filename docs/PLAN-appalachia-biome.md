@@ -5,9 +5,8 @@ a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lan
 commit deletes this file, records the completion in its message, and clears the "Current status"
 pointer; any live prose linking this file by path is unlinked in the same commit.
 
-**Status.** Every item has landed but the dam, which is parked on the branch `ap-f17` (decision 85).
-C29, F15, F17, G18 and G19 keep their open notes, G20 names the open issues and the owed checks at the
-controls, and the branch reaches main with the career milestone.
+**Status.** Every item has landed but the dam, which is #618, a set piece with its own ground tiles; the
+first attempt stays on the branch `ap-f17` (decision 85). What is left are the owed checks under G20.
 
 This plan builds the second biome no chapter shows: the Ridge-and-Valley Appalachians of Pennsylvania
 and Virginia in the 1930s. Long parallel forested ridges stand over narrow valleys, a river breaks
@@ -282,7 +281,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 26. ☑ The creek-side vegetation's jagged outline
 27. ☑ Stretched ground edge strips on flat ground, in every biome
 28. ☑ Narrow hillside creeks under the trees
-29. ◐ The forest's switch rings in flight, and a lab to tune them
+29. ☑ The forest's switch rings in flight, and a lab to tune them
 
 ### Wave D, the atmosphere
 
@@ -300,14 +299,14 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave F, the settlement
 
 14. ☑ Coal towns and their spoil heaps
-15. ◐ Valley farms and their fields
+15. ☑ Valley farms and their fields
 16. ☑ Lumber camps and pirate hideouts with a landing strip
-17. ◐ The set pieces placed: viaduct, tunnel, dam and reservoir
+17. ☑ The set pieces placed: viaduct, tunnel, dam and reservoir
 
 ### Wave G, missions and the close
 
-18. ◐ Valley lanes, landmarks and sites
-19. ◐ The Bluefield port, and every career job flown
+18. ☑ Valley lanes, landmarks and sites
+19. ☑ The Bluefield port, and every career job flown
 20. ☑ Both machines measured, the recipe updated
 
 ## Dependency and parallelism notes
@@ -1223,7 +1222,6 @@ thread, which waited 1 ms for it. A mist frame at the hill foot under original g
 
 **Open.**
 - From 4 km a few teeth of one or two pixels remain: 16 m texels and a discard with no anti-aliasing.
-- The tree patches along a creek on the valley floor show from far as flat dark blobs.
 - Under original graphics seed 2's creek keeps a stair-stepped bare strip along its bed.
 - The creek on a hillside is a wide pale strip from far; that is C28.
 - The Deck's bake time on four cores and the headset are not measured (G20).
@@ -1320,9 +1318,9 @@ then "Narrow, under the trees".
   glints fade out from 150 to 600 m, the sheen fades by 80 % from 300 to 1,200 m, and the far water turns
   opaque over its gravel. The dotted white line across a meadow was the sun's glint on a creek a few
   metres wide. Rivers are unchanged.
-- **Trees mark a creek across open ground.** `ForestCover.Riparian` thins along a creek but never breaks
-  into gaps, and a lumber cut-over is lightened within about 30 m of a creek, so a creek through a
-  cut-over keeps a strip of standing trees.
+- **A creek's trees end with the forest (#620).** On the open floor a creek runs bare; only the river
+  carries a strip there (`ForestCover.RiverStrip`). A lumber cut-over is lightened within about 30 m of a
+  creek, so a creek through a cut-over keeps a strip of standing trees.
 - **The far canopy closes over a narrow creek.** The forest mask carries two channels: R is `DensityAt`
   (where trees stand, 0 on the bed) and G is `ForestCover.CanopyAt`, which over a creek no wider than
   its slope width takes the lesser cover of its two banks. The canopy surface reads R near the camera
@@ -1331,8 +1329,7 @@ then "Narrow, under the trees".
 **What later items read.**
 - A creek's width is `LinePoint.Width` and nothing else; a new reader takes it from there.
 - No tree stands in water: `DensityAt` stays 0 on the bed, and only the far canopy surface closes.
-- A creek across open ground carries a continuous strip of trees; fields and yards placed beside a creek
-  meet that strip and not bare bank.
+- A creek across open ground has bare banks; fields and yards placed beside it meet those.
 - The rail's creek bridges stand on floor creeks, whose widths did not change (seed 1: 132, 120 and
   132 m; seed 2: 36 and 108 m).
 - The proof's harness has no rows for this biome; its ground moved wherever a creek narrowed.
@@ -1364,10 +1361,9 @@ narrow creek so the far canopy covers it; check what reads the creek's width.
 **⚠ Traps.** A creek's width feeds its carving, so this biome's terrain meshes move. The rail's
 creek bridges and the towns' sidings read the creeks.
 
-## C29 ◐ The forest's switch rings in flight, and a lab to tune them
+## C29 ☑ The forest's switch rings in flight, and a lab to tune them
 
-**The lab and a first retune are landed; the user's own tune in flight is open (decision 86).** The
-user, flying seed 1 at 5120x1440: "its like having two circles around the plane where the better models
+**The lab is landed and the user has tuned in it in flight (decision 86).** The user, flying seed 1 at 5120x1440: "its like having two circles around the plane where the better models
 pop in ... in motion there are two hard circular cuts where the models switch. Perhaps we could use a
 tuning lab to control/tune the lod distance".
 - **What the rings are.** The hero models give way to the mid models at `hero_metres`, and the mid
@@ -1427,7 +1423,8 @@ and captured again. The orchestrator viewed the panel's capture and a before and
 switch at full size.
 
 **Open.**
-- The user has not flown the lab; the rings are judged in motion alone.
+- The user flew the lab and set `thin_widen` to 0, which removed the jump in size at the thin ring. The
+  last tier dithers out at the forest's end, as the user asked.
 - A wider fade puts more trees in mid dither at once, which shows as a screen-door stipple.
 - The mouse release is read on the stand-in mouse mode of a scripted run, not on the real captured mouse.
 - The panel overlaps the right-hand dials at 1600x900.
@@ -1836,8 +1833,8 @@ measured; nothing was run on the Deck or in a headset. Pictures are in
 `Z:\CSVM\.scratchKeep\appalachia-brief\e13\` (`sheet.jpg`, `montage.jpg`, `pairs.jpg`, `reference.jpg`).
 
 **Open, for the verdict or a later item.**
-- The user passed the models as a first version (decision 34). The flight through an arch and each
-  bore in a live session is owed (the suite has ray probes only).
+- The user passed the models as a first version (decision 34). The user has flown the
+  arches and the bores in live sessions.
 - A dam block is 460 to 766 triangles, under the detail of the works; the detail is in the spillway,
   abutment and intake.
 - The bore's walls read reddish brown, and from 150 m a mouth shows a dim lit inside, not a black hole.
@@ -2093,7 +2090,7 @@ other biomes set to 0. The first round lifted the heaps on the 64 m mesh, which 
 **⚠ Traps.** Settlement tests are the slow ones of the unit phase; share one solved world per test
 class and keep many-seed sweeps in the release tier.
 
-## F15 ◐ Valley farms and their fields
+## F15 ☑ Valley farms and their fields
 
 **Landed after four rounds; the user passed the layout, the edges and the colours (decision 76) and the
 corn close up (decision 81). The build time is open.**
@@ -2189,13 +2186,8 @@ windrows.
 
 **Open.**
 
-- **Build time.** On seed 1 the world's solve and meshes take about 3 to 6 s longer with farms than
-  without, measured on a loaded machine, against a budget of about 2 s. `Lay` takes 1.4 to 2.5 s, and
-  the ground carries about 109,000 more polygons (418,000 against 309,000): each plotted quad is split
-  into its triangles and cut by field sides, rims and meadow fragments. A smaller share does not meet
-  the budget either (56 % of the floor: +4.2 s; 45 %: +3.0 s). A measurement on a quiet machine is
-  owed. Drawing the fields per pixel from a mask, as the forest's edge is drawn, in place of cut pieces
-  is untried.
+- **Build time.** Met by #605: a whole world, farms included, solves in 3.2 to 6.6 s on seeds 1 to 40
+  on the desktop. The farms' own share is not measured apart.
 - **Frame cost.** After round 2 the frame cost rose from 2.35 to about 2.74 ms at `valley80` and from
   2.72 to about 3.10 ms at the crest pose; it is not retaken since.
 - **Corn.** The leaves are thin blades, not broad corn leaves; a card art of its own costs one more
@@ -2314,7 +2306,7 @@ farmstead yard sampled every 8 m skips its far side and reaches into the quiet g
 point can keep its distance from a coal town while its buildings do not. A track that never crosses a
 field leaves a third of the camps with none, so the tracks are laid before the farms. A camp track
 fords streams, so the farms' water check leaves the camps' ground to the camps' test.
-## F17 ◐ The set pieces placed: viaduct, tunnel, dam and reservoir
+## F17 ☑ The set pieces placed: viaduct, tunnel, dam and reservoir
 
 **The viaduct (decision 87) and the tunnel (decision 88) are landed; the dam is parked (decision 85).**
 - **The tunnel.** `GeneratedRail.Tunnel` trims each stretch `AddTunnels` marks to the longest run where
@@ -2387,18 +2379,12 @@ tier of the same classes passes (44), the hash proof matches on all 189 lines, a
 **Open.**
 - ~~Near the camera the bank reads lighter than the meadow beside it, so its toe shows as a colour edge.~~
   The bank takes the ground's own tone and mapping.
-- The bank has no normal relief and no per-repeat mirroring, which the ground has, so its picture
-  does not continue the ground's pattern across the toe.
 - The tunnel's lining still carries its own modelled track.
-- Seeds 33 and 34 (the formation at 40 and 43 m) and seed 34's raised bank are not seen in a picture.
-- No flight through an arch, no frame cost, no look under original graphics from the air.
-- The tunnel stands on 20 seeds in 40, short of the goal's two in three.
-- Tunnel faults seen in pictures: tree models stand on seed 1's cutting floor beside the track (placed
-  by something other than the forest), the bore's crown reads as flat black panels, and one side of
-  seed 1's cutting is a tall sheer rock face with the fan house standing on it.
-- The rock skirt and the steep hill behind a headwall take the ground's top-down mapping, so their
-  texture stretches beside the headwall.
-- No plane is flown through a bore; the short curved bores and the border block's images are not seen.
+- Seed 33's and 34's viaducts stand whole, with no gap under the deck's ends.
+- The bore's black crown, the stretched rock beside a mouth and the dark end fills are #617.
+- No look under original graphics from the air.
+- The tunnel stands on 23 seeds in 40, short of the goal's two in three, which the user accepts.
+- The user has flown the tunnels and the viaduct many times. The border block's images are not seen.
 
 **The parts still to build** follow as planned.
 
@@ -2434,9 +2420,9 @@ placed after it.
 
 # Wave G, missions and the close
 
-## G18 ◐ Valley lanes, landmarks and sites
+## G18 ☑ Valley lanes, landmarks and sites
 
-**Partly landed: the routes run down the valleys and through the water gaps, the viaduct and the
+**Landed: the routes run down the valleys and through the water gaps, the viaduct and the
 tunnel's portals have circuits, the works and the hideouts are strike sites, coal towns are sites, and a
 strike, ground defence, patrol or escort on any generated world flies a loop of its own. The dam is
 parked (decision 85); the items under Open remain.**
@@ -2550,9 +2536,7 @@ world adopts the signal box and water tower as targets and ends when they fall.
 - On passes a plane still avoids ground at times: with the easing 7 avoidances over four passes and the
   lowest plane 71 m over ground, against 10 and 37 m without it. One fast plane cut a pass's link on
   seed 1 and came to 75 m over ground with ground at its height 96 m away.
-- Over seeds 1 to 40 three route points fly less than 25 m over the highest ground near them: seed 20's
-  and seed 27's `gen_portal_0` rings (22 m and 1 m) and seed 29's `gen_valley_2_0` dead end (13 m), a
-  floor fault that predates the circuits.
+- Over seeds 1 to 40 no route point flies less than 60 m over the highest ground within 128 m of it.
 - A sortie whose loop would cross a ridge flies the catalogue's routes: seed 1's viaduct works, whose
   ring stands higher than every lane, and strikes on ground at the map's edge.
 - A sortie's ring is the lowest of the set pieces' candidates, so on seed 1's tunnel works it passes
@@ -2575,9 +2559,9 @@ for the cargo hull) clears every ground, water and building top under the route,
 its ends, by `CareerTunes.HullClearance`. The release-tier engine suite `career-zeppelin-heights` holds
 it, and flies Bluefield's cargo raid among its `LowHullSorties`.
 
-## G19 ◐ The Bluefield port, and every career job flown
+## G19 ☑ The Bluefield port, and every career job flown
 
-**Partly landed: Bluefield is a port and Coal a trade good, and every C2 job from its board and both
+**Landed: Bluefield is a port and Coal a trade good, and every C2 job from its board and both
 base defences build and end won over world seeds 1 and 2; Rescue is flown to a win over world seed 1.
 What stays open is listed below.**
 - **The port.** `career_ports.json` carries `bluefield` as its last row: world C2, biome `appalachia`,
@@ -2663,7 +2647,8 @@ generated-world and career classes with `ValleyLaneTests` (47) pass, and no game
 - A probe captain with no hands loses where a player would not, and those runs are not counted: held
   inert for 120 s it lets a ground defence's raiders take the site, released by a prize's crane it glides
   into a ridge, and flying to the edge after a cargo raid it is shot down by the last enemy.
-- Nothing is seen at the controls.
+- The user has flown rescue, train defence, train attack and cargo raid sorties over this biome. The
+  other jobs are flown by the probe alone.
 - One all-career engine run died in a garbage-collector finalizer after `career-traitor` had passed; the
   unfinished suites passed on a rerun and the crash was not chased.
 
@@ -2764,18 +2749,13 @@ Tables, logs and picture pairs: `Z:\CSVM\.scratchKeep\appalachia-brief\g20\` (`d
 
 **Open.**
 
-- **The Deck set's late-route frames (#596).** The Deck set's frames of 18 to 29 ms late on the route come
-  from outside `_Process` and are not attributed. The map-edge window builds one whole cell a frame, so a
-  cell crossing is not among them.
 - **The Deck's budget.** Under Off the meadow (17.3 ms) and the town (17.0 ms) stay over 16.6 ms in the
   afternoon, and in the mist the crest, the meadow, the river, the town and the viaduct (16.8 to 19.1 ms).
 - **The user's look at Off on the Deck (decision 39).** The user has not judged the forest's Off tier on
   the Deck itself; it is retuned then if it reads too bare.
 - **The owed checks at the controls.** The river's sparkle in motion (decision 48), the effects in
-  motion (decision 49), the mist in motion, on the Deck and in the headset (decision 65), the forest's
-  switch rings in the lab (C29, decision 86), the farms, camps and hideout take-offs in motion (F15, F16),
-  the AI on a circuit or a loop (G18) and the career jobs (G19).
-- The complete `RunTests.ps1` on the career branch runs after its merge.
+  motion (decision 49), the mist on the Deck and in the headset (decision 65), the hideout take-offs in
+  motion (F16) and the AI on a circuit or a loop (G18).
 
 **Original approach (kept for reference).** Measure both sky states at the forest, river, town and
 set-piece poses, interleaved, on both machines. The user looks at the forest's Off tier on the Deck

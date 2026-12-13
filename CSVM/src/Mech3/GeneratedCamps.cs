@@ -734,7 +734,7 @@ public static class GeneratedCamps
 
     // Whether a track may ford a line's water at a point: a narrow stream's, not a lake or the rail's bed.
     private static bool Ford(GeneratedWorld.Grid g, Vector2 p) => g.Lines is { } lines && lines.LakeAt(p.X, p.Y) == null && !(lines.Rail?.OnBed(p.X, p.Y) ?? false)
-        && lines.Nearest(p.X, p.Y, FordWidth) is { } n && n.Point.Width <= FordWidth;
+        && lines.NearestBank(p.X, p.Y) is { } n && n.Distance <= FordWidth && n.Point.Width <= FordWidth;
 
     // Whether a strip's approach is open at both ends. No ground stands over a line rising at the approach slope from the
     // strip's end. It is read on the middle and both edges, through the overrun and beyond. Open ground is read closer,
