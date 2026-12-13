@@ -41,6 +41,9 @@ pirate air gang from your own zeppelin, which is also the career's home screen.
   rescues of a downed pilot, and air races with a stake on the result. Ports with a railway also
   offer a train to defend, or an enemy train with gun cars to stop. Ambushes interrupt a trip, and
   the 19 Instant Action missions appear as unique contracts.
+- **The cargo zeppelin:** the hull you raid on most maps is a new model in its owner's
+  colours. Its canvas burns away section by section, and a shot-down section takes its engines and
+  turrets with it. Dock at one of its cranes to board it.
 - **The gang:** wingmen are pilots you hire, pay and train on the tabletop game's six stats, who can
   be wounded or killed. Planes are bought, salvaged, refitted and repaired in the hangar, and a
   broker deals in what the market lacks. You give the flight orders with `U`, `I`, `O` and `P`, or
@@ -55,14 +58,23 @@ pirate air gang from your own zeppelin, which is also the career's home screen.
   guest act in the hangar, the market and the crew, and guests follow the host's voyage on their
   own chart.
 
+**Hollywood's suburbs**
+
+Under Enhanced graphics, the residential districts around Hollywood (chapter 2) are drawn from new
+3D models, as New York has been since v0.8.0: houses in several variants with different roof
+colours, streets with markings, and yards with fences, trees, garages and parked cars. They follow
+the same options as New York's city: Vegetation at Rich and 3D Scenery on, which is the default.
+In splitscreen, integrated graphics such as the Steam Deck's
+draw the original suburbs unless you set Vegetation yourself.
+
 **Generated worlds**
 
 Four ports on the career's chart fly over generated landscapes instead of a chapter world: desert
 mesas at Barstow, the Garden Isles at Waimea, the Texas Panhandle's plains at Amarillo, and the
 Appalachian ridges at Bluefield, with rail lines, a viaduct and a tunnel you can fly through, coal
-towns, farms, lumber camps, pirate hideouts and morning valley mist. Trains run
-on the rails. Each contract lays its own world from a seed. Air race courses can be laid over a generated world, and the Ridge Run, Desert
-Oval and Plains Oval courses fly one each.
+towns, farms, lumber camps, pirate hideouts and morning valley mist. Trains run on the rails. Each
+contract lays its own world from a seed. Air race courses can be laid over a generated world, and
+the Ridge Run, Desert Oval and Plains Oval courses fly one each.
 
 **Career scenarios**
 
@@ -207,6 +219,8 @@ same file in an older folder.
 - Quitting a Free Flight or a local Dogfight returns you to the screen you started it from instead
   of the main menu (#419).
 - Flying through a danger zone sounds the camera shutter, on every danger zone of the world (#456).
+- CM02 and CM24: the glide bombs the bombers drop fall, burst and do damage instead of hanging in
+  the air.
 - CM16: Sparks's rescue film plays its radio lines and no longer ends on Nathan's failure line
   (#457), and the Pandora's turrets no longer
   shoot the train's own engine (#521).
@@ -220,6 +234,8 @@ same file in an older folder.
   start (#514).
 - The flat cockpit view draws the cockpit from the original's eye point, so the gunsight sits on
   the guns (#510), and the Brigand's cockpit view shows its panel again.
+- In network co-op, holding a key during a cutscene no longer fast-forwards it for that player
+  alone. A skip still ends it for everybody.
 - Offline splitscreen co-op keeps enemy planes at their normal strength; network co-op makes them
   tougher with each guest.
 
@@ -232,6 +248,8 @@ same file in an older folder.
 
 **Graphics**
 
+- Under Enhanced with TAA, which the Steam Deck uses by default, a plane's decals no longer smear
+  while it rolls.
 - In CM08 under Enhanced, your plane is no longer drawn black beside the zeppelin.
 - Under Enhanced, trees and bushes on a slope turned away from the sun darken with the ground.
 - Enhanced vegetation no longer grows in the water where an island is switched off (C3, #421),
@@ -299,7 +317,7 @@ file against the SHA-256 below instead.
 
 **macOS (experimental):**
 
-- A Mac with Apple Silicon or an Intel processor. The build has been played on a MacBook Air M4.
+- A Mac with Apple Silicon or an Intel processor, on macOS 12 or later. The build has been played on a MacBook Air M4.
 - The same game files as on Linux: the folder a Windows install creates, or the disc or an image
   of it.
 - For a flight stick only, SDL2 from Homebrew (`brew install sdl2`). Gamepads, the keyboard and
@@ -452,7 +470,11 @@ repository's `SECURITY.md` rather than an issue.
 - Thanks to **@StealthRook** for the report of Nathan's wrong line in CM16 (#457).
 - Thanks to **@MiG41Flatpack** for reporting the macOS build's startup failure and testing the
   fixed build on a MacBook Air (#365, #408).
-- Thanks to **groundzero0** on Discord for testing the Japanese edition and reporting its line breaks, untranslated labels and text size.
+- Thanks to **@detbullock-oss** for the head tracking request and the vJoy report and logs (#430).
+- Thanks to **@Tzeentchnet** for documenting the campaign's mission files and how the original game
+  colours its paint patterns (#382, #383).
+- Thanks to **groundzero0** on Discord for testing the Japanese edition and reporting its line
+  breaks, untranslated labels and text size.
 - Thanks to **Unknown_Bulldog** for providing new models for the air race towers and rings.
 
 ### AI assistance disclosure
