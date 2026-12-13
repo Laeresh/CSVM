@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace CSVM.Bindings;
 
@@ -12,8 +11,9 @@ namespace CSVM.Bindings;
 /// resolve a stick backwards on one path only.</summary>
 public static class AxisPairs
 {
-    /// <summary>Every pair as (positive, negative).</summary>
-    public static IReadOnlyList<(InputAction Positive, InputAction Negative)> All { get; } = new[]
+    // Every pair as (positive, negative). An array, since a foreach over an interface allocates and this is read per
+    // bound action per poll.
+    private static readonly (InputAction Positive, InputAction Negative)[] All =
     {
         (InputAction.PitchUp, InputAction.PitchDown),
         (InputAction.RollRight, InputAction.RollLeft),

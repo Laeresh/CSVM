@@ -3197,25 +3197,7 @@ public static class GeneratedWorld
             {
                 return Plain(a, b, fu, fv);
             }
-            // A heap's or a portal's quad reads its cut's cells, split as the quad is. Each corner is the plain ground, lifted
-            // by a heap or reshaped by a portal.
-            const int N = (int)(MeshMetres / GeneratedCoalTowns.HeapCutMetres);
-            float su = fu * N, sv = fv * N;
-            int ia = Math.Min((int)su, N - 1), ib = Math.Min((int)sv, N - 1);
-            float x0 = Centre.X - HalfExtent + (a * MeshMetres), z0 = Centre.Y - HalfExtent + (b * MeshMetres);
-            const float Cut = GeneratedCoalTowns.HeapCutMetres;
-            if (portal != null && portal.Steps(x0 + (ia * Cut), z0 + (ib * Cut), Cut))
-            {
-                // A cell across a portal's step is drawn cut at it (Stepped), each side on its own ground, so read that ground.
-                return portal.PortalGround(x, z, Plain(a, b, fu, fv)) + (heaps?.Sum(h => h.LiftAt(new Vector2(x, z))) ?? 0f);
-            }
-            float L(int i, int j)
-            {
-                var p = new Vector2(x0 + (i * GeneratedCoalTowns.HeapCutMetres), z0 + (j * GeneratedCoalTowns.HeapCutMetres));
-                float plain = Plain(a, b, (float)i / N, (float)j / N);
-                return (portal?.PortalGround(p.X, p.Y, plain) ?? plain) + (heaps?.Sum(h => h.LiftAt(p)) ?? 0f);
-            }
-            return Split(L(ia, ib), L(ia, ib + 1), L(ia + 1, ib + 1), L(ia + 1, ib), su - ia, sv - ib);
+            return CutHeight(x, z, a, b, fu, fv, heaps, portal);
         }
 
         /// <summary>Whether the mesh quad under a world point is rock ground.</summary>
@@ -4186,6 +4168,31 @@ public static class GeneratedWorld
                     }
                 }
             }
+        }
+
+        // HeightAt on a heap's or a portal's quad. ⚠ Keep it apart: its lambdas capture the point, so inside HeightAt
+        // every call would allocate.
+        private float CutHeight(float x, float z, int a, int b, float fu, float fv, GeneratedCoalTowns.Heap[]? heaps, GeneratedRail? portal)
+        {
+            // A heap's or a portal's quad reads its cut's cells, split as the quad is. Each corner is the plain ground, lifted
+            // by a heap or reshaped by a portal.
+            const int N = (int)(MeshMetres / GeneratedCoalTowns.HeapCutMetres);
+            float su = fu * N, sv = fv * N;
+            int ia = Math.Min((int)su, N - 1), ib = Math.Min((int)sv, N - 1);
+            float x0 = Centre.X - HalfExtent + (a * MeshMetres), z0 = Centre.Y - HalfExtent + (b * MeshMetres);
+            const float Cut = GeneratedCoalTowns.HeapCutMetres;
+            if (portal != null && portal.Steps(x0 + (ia * Cut), z0 + (ib * Cut), Cut))
+            {
+                // A cell across a portal's step is drawn cut at it (Stepped), each side on its own ground, so read that ground.
+                return portal.PortalGround(x, z, Plain(a, b, fu, fv)) + (heaps?.Sum(h => h.LiftAt(new Vector2(x, z))) ?? 0f);
+            }
+            float L(int i, int j)
+            {
+                var p = new Vector2(x0 + (i * GeneratedCoalTowns.HeapCutMetres), z0 + (j * GeneratedCoalTowns.HeapCutMetres));
+                float plain = Plain(a, b, (float)i / N, (float)j / N);
+                return (portal?.PortalGround(p.X, p.Y, plain) ?? plain) + (heaps?.Sum(h => h.LiftAt(p)) ?? 0f);
+            }
+            return Split(L(ia, ib), L(ia, ib + 1), L(ia + 1, ib + 1), L(ia + 1, ib), su - ia, sv - ib);
         }
 
         // The plain ground on quad (a, b)'s two triangles at a share (fu, fv) across it.

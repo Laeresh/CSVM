@@ -1068,8 +1068,17 @@ public static class GeneratedFarms
             return false;
         }
 
-        public bool Holds(Vector2 p, float margin, bool crossing = false) =>
-            _cells.TryGetValue(((int)MathF.Floor(p.X / 64f), (int)MathF.Floor(p.Y / 64f)), out var list)
-            && list.Any(q => q.Depth(p.X, p.Y) > -margin && !(crossing && _crossable.Contains(q)));
+        // A loop, not Any: this is asked per tree, and a capturing lambda allocates on every call.
+        public bool Holds(Vector2 p, float margin, bool crossing = false)
+        {
+            if (!_cells.TryGetValue(((int)MathF.Floor(p.X / 64f), (int)MathF.Floor(p.Y / 64f)), out var list))
+                return false;
+            foreach (var q in list)
+            {
+                if (q.Depth(p.X, p.Y) > -margin && !(crossing && _crossable.Contains(q)))
+                    return true;
+            }
+            return false;
+        }
     }
 }

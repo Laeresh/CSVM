@@ -679,7 +679,7 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
                     Mech3.ShaderTwins.Follow(_material, ShaderFor(true, _soft));
             }
             // Written only on a change, like the count below, and never over another system's mask.
-            if (_mmi != null && OwnsLayers && _mmi.Layers != layers)
+            if (_mmi != null && _ownLayers != layers && OwnsLayers)
             {
                 _mmi.Layers = layers;
                 _ownLayers = layers;
