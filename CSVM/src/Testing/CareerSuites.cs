@@ -5839,8 +5839,10 @@ internal static class CareerSuites
 
         var pod = session.WorldRuntime!.FindNodes("reng2", host)[0];
         var boss = pod.FindChild("reng2_hub", recursive: true, owned: false) as Node3D ?? pod;
-        float off = session.WorldRuntime.Destructibles.All.First(i => i.Anchor == pod).Centre.DistanceTo(boss.GlobalPosition);
-        ctx.Check(off < 1f, $"the gun assist's aim point of an engine is its hub ({off:0.0} m off)");
+        var aim = session.WorldRuntime.Destructibles.All.First(i => i.Anchor == pod).Centre;
+        string onAim = Struck(pod, aim + (host.GlobalBasis.X.Normalized() * 60f), aim);
+        float off = Mathf.Abs((host.GlobalTransform.AffineInverse() * aim).Z - (host.GlobalTransform.AffineInverse() * boss.GlobalPosition).Z);
+        ctx.Check(onAim == "ok" && off is > 5f and < 15f, $"the gun assist's aim point of an engine is inside its nacelle ({onAim}), {off:0.0} m behind the propeller's hub");
         string onEngine = Struck(pod, boss.GlobalPosition + (host.GlobalBasis.X.Normalized() * 60f), boss.GlobalPosition);
         string onTurret = turrets.Count > 0 ? Struck(turrets[0].Site!, turrets[0].WorldPosition + (Vector3.Up * 60f), turrets[0].WorldPosition) : "no turret";
         ctx.Check(onEngine == "ok" && onTurret == "ok", $"a shot from outboard strikes an engine ({onEngine}) and a turret ({onTurret})");
@@ -5848,6 +5850,10 @@ internal static class CareerSuites
             .Where(m => m.IsVisibleInTree() && hull.GetPathTo(m).ToString() is var path && (path.Contains("collision", StringComparison.Ordinal) || path.Contains('@', StringComparison.Ordinal) || (path.StartsWith("mid", StringComparison.Ordinal) && m.VisibilityRangeBegin <= 0f)))
             .Select(m => hull.GetPathTo(m).ToString()).ToList();
         var stray = Stray(host);
+        var ranged = host.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.VisibilityRangeBegin + m.VisibilityRangeEnd > 0f)
+            .Select(m => (m.GlobalTransform * m.CustomAabb).GetCenter()).ToList();
+        float spread = ranged.Max(c => c.DistanceTo(ranged[0]));
+        ctx.Check(spread < 1f, $"every mesh of the hull ranges from one point, so its stand-ins switch whole ({spread:0.0} m apart)");
         ctx.Check(stray.Count == 0, $"no collision hull and no unranged stand-in is drawn [{string.Join(", ", stray.Take(6))}]");
 
         if (turrets.Count > 0)

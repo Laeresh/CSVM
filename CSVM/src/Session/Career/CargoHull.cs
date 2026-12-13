@@ -165,9 +165,17 @@ internal static class CargoHull
             if (hull.FindChild(engine, recursive: false, owned: false) is not Node3D nacelle)
                 continue;
             var hub = (nacelle.FindChild(engine + "_hub", recursive: false, owned: false) as Node3D)?.Position ?? Vector3.Zero;
-            // The nacelle's drawn box takes in its pylon, whose middle is 14 m above the engine.
+            // Shots and fires go to the middle of the nacelle's solid body. Its drawn box takes in the pylon, and the hub is its tip.
+            var mid = hub;
+            if (nacelle.FindChild("pm_collision_col_" + engine, recursive: true, owned: false)?.GetChildren().OfType<MeshInstance3D>().FirstOrDefault() is { Mesh: not null } solid)
+            {
+                var within = Transform3D.Identity;
+                for (Node3D at = solid; at != nacelle; at = at.GetParent<Node3D>())
+                    within = at.Transform * within;
+                mid = (within * solid.Mesh.GetAabb()).GetCenter();
+            }
             world.Destructibles.Register(
-                GeneratedModels.PartDefinition(engine, EngineHp, new[] { hub }, new[] { "body", engine + "_prop" }, new[] { engine + "_wreck" }), nacelle, EngineHp).CentreOn(hub);
+                GeneratedModels.PartDefinition(engine, EngineHp, new[] { mid }, new[] { "body", engine + "_prop" }, new[] { engine + "_wreck" }), nacelle, EngineHp).CentreOn(mid);
             if (nacelle.FindChild(engine + "_prop", recursive: false, owned: false) is Node3D prop)
                 Spin(prop, hub);
         }
@@ -248,8 +256,13 @@ internal static class CargoHull
     // Far off the hull draws its stand-ins: mid past MidRange, far past FarRange. They show no damage.
     private static void Ranged(Node3D hull)
     {
-        foreach (var mesh in hull.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>())
+        // Godot ranges a mesh from its own box's middle. Every mesh takes the hull's box, so the whole hull switches at once.
+        static Transform3D Within(Node3D node, Node3D hull) => node == hull ? Transform3D.Identity : Within(node.GetParent<Node3D>(), hull) * node.Transform;
+        var meshes = hull.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.Mesh != null).ToList();
+        var whole = meshes.Select(m => Within(m, hull) * m.Mesh.GetAabb()).Aggregate((a, b) => a.Merge(b));
+        foreach (var mesh in meshes)
         {
+            mesh.CustomAabb = Within(mesh, hull).AffineInverse() * whole;
             string top = hull.GetPathTo(mesh).GetName(0);
             (mesh.VisibilityRangeBegin, mesh.VisibilityRangeEnd) = top == "far" ? (FarRange, 0f) : top is "mid" or "mid_deck" ? (MidRange, FarRange) : (0f, MidRange);
         }
