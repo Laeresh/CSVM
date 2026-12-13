@@ -1112,9 +1112,9 @@ A career flak battery of our own generated model (`flak_battery`, `GeneratedMode
 
 The career's own cargo airship, the generated model `cargo_hull`: the transport of every cargo raid outside C3 and
 the client hull where a world has none. Its `Class` is `CSVM/data/zeppelins/cargo_hull.json`, which
-`World/ZeppelinRigger.Record` puts on the borrowed record. `Build` copies the model into the world through
-`GeneratedModels.Builder.AddNamed`, shows the seed's fittings and the owner's logo, then hands the hull to
-`ZeppelinRigger.Rig`. `Fittings` hashes the contract seed to one of three cranes, which carries the boarding's `hookpoint`, and to the
+`World/ZeppelinRigger.Record` puts on the borrowed record. `Build(cls, ...)` builds any class's model: it copies it into the world
+through `GeneratedModels.Builder.AddNamed`, painted in the owner's colours, then hands the hull to `ZeppelinRigger.Rig`.
+The cargo zeppelin's own `Build` adds its read-time rules, the seed's fittings and the owner's logo. `Fittings` hashes the contract seed to one of three cranes, which carries the boarding's `hookpoint`, and to the
 deck with the H tail on one hull in four. `Livery` resolves a faction to three colours and a logo decal; the atlas
 is tinted with them through its kind's layout mask as the textures load.
 

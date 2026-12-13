@@ -1563,6 +1563,59 @@ internal static class ZeppelinSuites
         };
     }
 
+    [Suite("zeppelin-class-flag",
+        "--zeppelin=cargo_hull in C1's free flight builds the cargo zeppelin 1200 m ahead of the player on the enemy team, "
+        + "flying IA1's multiplayer1zep route, with its five gas bags, eight engines and four turrets pooled and live; an unknown "
+        + "class builds no hull and the session flies on")]
+    internal static void ZeppelinClassFlag(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
+        ctx.RequireData(ctx.MissionZrdr("C1", "IA1"), $"C1/IA1 zrdr");
+        void Fly(string flag, System.Action<Launch.GameSession> check)
+        {
+            var spec = Spec.SessionSpec.Parse(new[] { "--fly", "--chapter=C1", "--mission=IA1", "--mute", "--no-pads", flag });
+            var ambient = NetCombatSuites.Ambient.Save();
+            var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 1, roster: null);
+            try
+            {
+                ctx.Check(end.Built, $"{flag}: the free flight builds");
+                if (end.Built)
+                    check(end.Session);
+            }
+            finally
+            {
+                end.Close();
+                ambient.Restore();
+            }
+        }
+
+        Fly("--zeppelin=cargo_hull", session =>
+        {
+            var zeps = session.ZeppelinHulls;
+            var host = session.WorldRuntime?.FindNodes("cargo_hull").FirstOrDefault();
+            ctx.Check(zeps?.LiveCount == 1 && zeps.NodeAt(0) == "cargo_hull" && host != null,
+                $"the one flown hull is the cargo zeppelin ({zeps?.LiveCount ?? 0} hull(s), node {zeps?.NodeAt(0) ?? "none"}, built {host != null})");
+            if (zeps == null || host == null || session.Rigs[0].Controller is not { } player)
+                return;
+            float range = host.GlobalPosition.DistanceTo(player.WorldPosition);
+            ctx.Check(range is > 1000f and < 1400f, $"it starts {range:0} m from the player");
+            var parts = new List<HullPart>();
+            zeps.CollectHullParts(0, parts);
+            int Live(HullPartKind kind) => parts.Count(p => p.Kind == kind && p.Live);
+            var turrets = parts.Where(p => p.Kind == HullPartKind.Turret).Select(p => p.Source).OfType<TurretController>().ToList();
+            ctx.Check(Live(HullPartKind.Gasbag) == 5 && Live(HullPartKind.Engine) == 8 && Live(HullPartKind.Turret) == 4,
+                $"every pool is live: {Live(HullPartKind.Gasbag)} gas bag(s), {Live(HullPartKind.Engine)} engine(s), {Live(HullPartKind.Turret)} turret(s)");
+            var aimed = new List<AimCandidate>();
+            zeps.CollectTargetParts(aimed);
+            int enemy = Session.InstantAction.InstantActionRuntime.EnemyTeam;
+            ctx.Check(aimed.Count == 13 && aimed.All(a => a.Team == enemy) && turrets.All(t => t.Activated && t.Team == enemy),
+                $"its gas bags and engines ({aimed.Count} part(s), teams {string.Join(",", aimed.Select(a => a.Team).Distinct())}) and its turrets (teams {string.Join(",", turrets.Select(t => t.Team).Distinct())}, awake {turrets.Count(t => t.Activated)}) are on the enemy team {enemy}");
+        });
+        Fly("--zeppelin=no_such_class", session =>
+            ctx.Check(session.ZeppelinHulls == null && session.WorldRuntime?.FindNodes("no_such_class").Count == 0,
+                $"an unknown class builds no hull ({session.ZeppelinHulls?.LiveCount ?? 0} flown)"));
+    }
+
     // Long enough for the dock glide's exponential to close whatever the hold latched at: 40 s
     // takes a 30 m gap under a centimetre.
     private static void Settle(ZeppelinRuntime runtime, float dt)

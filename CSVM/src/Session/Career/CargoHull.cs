@@ -10,7 +10,8 @@ using Godot;
 namespace CSVM.Session.Career;
 
 /// <summary>The career's own cargo airship (#589): the generated model <c>cargo_hull</c> flown as a zeppelin. Its record
-/// names the model's own nodes, so <c>ZeppelinRuntime</c> drives it as it drives a chapter hull.</summary>
+/// names the model's own nodes, so <c>ZeppelinRuntime</c> drives it as it drives a chapter hull. Every class's model is read,
+/// painted and rigged through the same build; the cargo zeppelin adds its read-time rules, logo and fittings.</summary>
 internal static class CargoHull
 {
     /// <summary>The model's file and the world node its record drives.</summary>
@@ -42,7 +43,7 @@ internal static class CargoHull
     private static readonly string[] Tails = { "fins", "fins_flat", "fins_steep", "fins_long", "fins_swept", "fins_arc" };
 
     private static SupplyDump.Kit? _kit;
-    private static string? _owner;
+    private static (string Class, string? Owner)? _owner;
 
     /// <summary>The hull's class, <c>CSVM/data/zeppelins/cargo_hull.json</c>: its counts and hit points, flown on a
     /// borrowed route's motion.</summary>
@@ -67,21 +68,57 @@ internal static class CargoHull
     /// <see cref="Class"/>.</summary>
     public static Node3D? Build(Node3D parent, AnimRuntime world, Faction? owner, TextureArchive? decals = null, ulong seed = 0)
     {
-        // One painted kit is kept: a session flies one hull, and each kit holds a 4K atlas.
         var livery = owner == null ? null : Livery(owner, HangarPaintTables.Default);
         var logo = livery != null && decals?.FindByDecalIndex(livery.Value.Logo) is { } decal ? decals.FindImage(decal) : null;
-        if (_kit == null || _owner != owner?.Id)
-            (_kit, _owner) = (Own(owner, logo), owner?.Id);
-        if (_kit?.Template(Node) is not { } template
+        var (fitting, decked, tail) = Fittings(seed);
+        var hull = Build(Class, parent, world, owner, Shown, HullOf, logo, h => Fit(h, fitting, decked, tail, logo != null));
+        if (hull != null)
+            Log.Info("core", $"career: cargo hull built of {hull.GetChildCount()} named part(s), crane {fitting}, tail {tail}{(decked ? ", decked" : string.Empty)}, seed {seed}");
+        return hull;
+    }
+
+    /// <summary>Builds <paramref name="cls"/>'s generated model under <paramref name="parent"/> in <paramref name="owner"/>'s colours,
+    /// rigged and indexed. A class with read-time rules of its own passes them, its logo picture and its fittings, which run
+    /// before the rigging. Null where the model's file is missing or does not fit the class.</summary>
+    public static Node3D? Build(ZeppelinClass cls, Node3D parent, AnimRuntime world, Faction? owner,
+        Func<string, bool?>? shown = null, Func<string, string?>? hullOf = null, Image? logo = null, Action<Node3D>? fit = null)
+    {
+        // One painted kit is kept: a session flies one hull, and each kit holds a 4K atlas.
+        if (_kit == null || _owner != (cls.Name, owner?.Id))
+            (_kit, _owner) = (Own(cls.Name, owner, logo, shown ?? (part => ZeppelinRigger.Shown(part)), hullOf ?? ZeppelinRigger.HullOf), (cls.Name, owner?.Id));
+        if (_kit?.Template(cls.Name) is not { } template
             || _kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(_kit.Gamez, n), applyActive: true) is not { } hull)
         {
-            Log.Warn("core", $"career: no generated '{Node}' to build, its raid has no prize");
+            Log.Warn("core", $"zeppelin: no generated '{cls.Name}' to build, the hull is not built");
             return null;
         }
 
-        hull.Name = Node;
+        hull.Name = cls.Name;
         GeneratedModels.HideHullsOf(hull);
+        fit?.Invoke(hull);
+        if (!ZeppelinRigger.Rig(cls, hull, parent, world))
+        {
+            hull.Free();
+            return null;
+        }
 
+        return hull;
+    }
+
+    /// <summary>The fittings <paramref name="seed"/> gives a hull: one of the three cranes, the landing deck on one
+    /// hull in four, and its tail. A decked hull wears the H tail, any other one of the six cross tails.
+    /// The hash is its own, so no other roll moves.</summary>
+    internal static (string Crane, bool Deck, string Tail) Fittings(ulong seed)
+    {
+        ulong dice = (seed + 0x9E3779B97F4A7C15UL) * 0xBF58476D1CE4E5B9UL;
+        dice ^= dice >> 31;
+        bool deck = (dice >> 8) % 4 == 0;
+        return (Cranes[(int)(dice % (ulong)Cranes.Length)], deck, deck ? "fins_h" : Tails[(int)((dice >> 16) % (ulong)Tails.Length)]);
+    }
+
+    // The cargo zeppelin's own fittings on its built hull: the seed's crane, deck and tail, and the logo panels.
+    private static void Fit(Node3D hull, string fitting, bool decked, string tail, bool logo)
+    {
         Node3D? Part(string name) => hull.FindChild(name, recursive: false, owned: false) as Node3D;
         void Show(string name, bool on)
         {
@@ -90,7 +127,6 @@ internal static class CargoHull
         }
 
         // The seed's fittings: one crane, and the deck with the H tail that leaves its approach clear.
-        var (fitting, decked, tail) = Fittings(seed);
         foreach (string other in Tails.Append("fins_h"))
             Show(other, other == tail);
         foreach (string part in new[] { "deck", "mid_deck" })
@@ -98,7 +134,7 @@ internal static class CargoHull
 
         // The owner's logo on both flanks and both faces of the tail the hull wears.
         foreach (string panel in new[] { "logo_r", "logo_l", "logo_fin_r", "logo_fin_l", "logo_finh_r", "logo_finh_l" })
-            Show(panel, logo != null && (!panel.Contains("fin", StringComparison.Ordinal) || panel.Contains("finh", StringComparison.Ordinal) == decked));
+            Show(panel, logo && (!panel.Contains("fin", StringComparison.Ordinal) || panel.Contains("finh", StringComparison.Ordinal) == decked));
 
         // A flank's logo lies on the middle gas bag's canvas, so it hangs under that canvas and burns with it.
         foreach (string panel in new[] { "logo_r", "logo_l" })
@@ -119,26 +155,6 @@ internal static class CargoHull
             point.Name = "hookpoint";
             point.SetMeta(AnimRuntime.NameMeta, "hookpoint");
         }
-
-        if (!ZeppelinRigger.Rig(Class, hull, parent, world))
-        {
-            hull.Free();
-            return null;
-        }
-
-        Log.Info("core", $"career: cargo hull built of {hull.GetChildCount()} named part(s), crane {fitting}, tail {tail}{(decked ? ", decked" : string.Empty)}, seed {seed}");
-        return hull;
-    }
-
-    /// <summary>The fittings <paramref name="seed"/> gives a hull: one of the three cranes, the landing deck on one
-    /// hull in four, and its tail. A decked hull wears the H tail, any other one of the six cross tails.
-    /// The hash is its own, so no other roll moves.</summary>
-    internal static (string Crane, bool Deck, string Tail) Fittings(ulong seed)
-    {
-        ulong dice = (seed + 0x9E3779B97F4A7C15UL) * 0xBF58476D1CE4E5B9UL;
-        dice ^= dice >> 31;
-        bool deck = (dice >> 8) % 4 == 0;
-        return (Cranes[(int)(dice % (ulong)Cranes.Length)], deck, deck ? "fins_h" : Tails[(int)((dice >> 16) % (ulong)Tails.Length)]);
     }
 
     // The fittings a seed may not show are built switched off for a later swap.
@@ -150,7 +166,7 @@ internal static class CargoHull
 
     // The hull's atlas under owner's colours. Each channel of its kind's layout mask takes one colour.
     // It is tinted on the CPU as the texture loads, a row to a thread.
-    private static Image Painted(Image atlas, Faction owner, string? plate = null)
+    private static Image Painted(string model, Image atlas, Faction owner, string? plate = null)
     {
         string layout = owner.Kind switch
         {
@@ -159,9 +175,9 @@ internal static class CargoHull
             FactionKind.SecurityCompany => "security",
             _ => "nation",
         };
-        if (Livery(owner, HangarPaintTables.Default) is not { } livery || GeneratedModels.Picture(plate ?? $"{Node}_mask_{layout}") is not { } mask)
+        if (Livery(owner, HangarPaintTables.Default) is not { } livery || GeneratedModels.Picture(plate ?? $"{model}_mask_{layout}") is not { } mask)
         {
-            Log.Warn("core", $"career: no livery for {owner.Id}'s cargo hull, it flies unpainted");
+            Log.Warn("core", $"zeppelin: no livery for {owner.Id}'s {model}, it flies unpainted");
             return atlas;
         }
 
@@ -187,18 +203,18 @@ internal static class CargoHull
             }
         });
 
-        Log.Info("core", $"career: cargo hull painted as {owner.Id}, layout {layout}, colours {string.Join(" ", livery.Colours.Select(c => $"{c.R},{c.G},{c.B}"))}, logo {livery.Logo}");
+        Log.Info("core", $"zeppelin: {model} painted as {owner.Id}, layout {layout}, colours {string.Join(" ", livery.Colours.Select(c => $"{c.R},{c.G},{c.B}"))}, logo {livery.Logo}");
         return Image.CreateFromData(atlas.GetWidth(), atlas.GetHeight(), false, Image.Format.Rgb8, pixels);
     }
 
-    private static SupplyDump.Kit? Own(Faction? owner, Image? logo)
+    private static SupplyDump.Kit? Own(string model, Faction? owner, Image? logo, Func<string, bool?> shown, Func<string, string?> hullOf)
     {
         var gamez = new GameZ();
         var builder = new GeneratedModels.Builder(gamez);
-        if (builder.AddNamed(Node, Node, Shown, HullOf, ZeppelinRigger.ParentOf) is not { } root)
+        if (builder.AddNamed(model, model, shown, hullOf, ZeppelinRigger.ParentOf) is not { } root)
             return null;
         var textures = new TextureArchive(TextureSet.Empty);
-        int loaded = GeneratedModels.AddTextures(textures, builder.Stems.Where(s => s != LogoStem), (stem, image) => owner == null ? image : stem == Node ? Painted(image, owner) : stem == Node + "_fit" ? Painted(image, owner, Node + "_fit_mask") : image);
+        int loaded = GeneratedModels.AddTextures(textures, builder.Stems.Where(s => s != LogoStem), (stem, image) => owner == null ? image : stem == model ? Painted(model, image, owner) : stem == model + "_fit" ? Painted(model, image, owner, model + "_fit_mask") : image);
         if (logo != null)
         {
             // The panels' v runs up and a picture's rows run down. A decal is 64 pixels, so it is drawn up smoothly.
@@ -207,7 +223,7 @@ internal static class CargoHull
             GeneratedModels.AddPicture(textures, LogoStem, logo);
         }
 
-        Log.Info("core", $"career: cargo hull model read, {loaded} of {builder.Stems.Count} textures");
+        Log.Info("core", $"zeppelin: {model} model read, {loaded} of {builder.Stems.Count} textures");
         var node = gamez.Nodes[root];
         return new SupplyDump.Kit(gamez, new SceneBuilder(gamez, textures, fullbright: true, generateCollision: true, cullBackfaces: true), _ => node);
     }

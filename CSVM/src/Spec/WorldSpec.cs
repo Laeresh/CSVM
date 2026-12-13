@@ -172,6 +172,11 @@ public sealed record WorldSpec
     /// position/yaw/pitch. It is moved along its net under the record's speed/accel/pitch/rate
     /// limits (a kinematic node follow, no flight model).</summary>
     public bool Zeppelins { get; private set; }
+    /// <summary><c>--zeppelin=&lt;class&gt;[,&lt;owner&gt;]</c>: one hull of a zeppelin class ahead of the player in free
+    /// flight (docs/cli.md). Null when the flag was absent.</summary>
+    public string? ZeppelinClass { get; private set; }
+    /// <summary>The faction id <c>--zeppelin=</c> paints its hull in; null for the default.</summary>
+    public string? ZeppelinOwner { get; private set; }
     /// <summary><c>--wake-turrets</c>: wake every dormant world AA emplacement at build. The
     /// emplacements themselves always build with a chapter flight; 22 of the 26
     /// standalone <c>ai.zrd</c> entries ship <c>ACTIVATED 0</c>. The real wake mechanism is
@@ -320,6 +325,11 @@ public sealed record WorldSpec
         else if (arg.StartsWith("--generators=")) { Generators = true; GeneratorsPlane = arg["--generators=".Length..]; }
         else if (arg == "--zeppelins") { Zeppelins = true; }
         else if (arg.StartsWith("--zep=")) { TakeZep(arg["--zep=".Length..], notes); }
+        else if (arg.StartsWith("--zeppelin="))
+        {
+            var parts = arg["--zeppelin=".Length..].Split(',', 2);
+            (ZeppelinClass, ZeppelinOwner) = (parts[0], parts.Length > 1 ? parts[1] : null);
+        }
         else if (arg == "--wake-turrets") { WakeTurrets = true; }
         else if (arg == "--wake-generators") { WakeGenerators = true; }
         else if (arg.StartsWith("--mission=")) { Mission = arg["--mission=".Length..]; }

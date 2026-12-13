@@ -418,6 +418,7 @@ public static class SuiteCatalog
         "wingman-station",
         "world-merge",
         "zeppelin-broadside",
+        "zeppelin-class-flag",
     };
 
     /// <summary>The tier carrying that name, or null when none does (which a selector must treat

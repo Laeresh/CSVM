@@ -2842,7 +2842,8 @@ public partial class GameSession : Node3D
             string? owner = _career.ClientHull?.Node == Session.Career.CargoHull.Node ? _career.Contract.EmployerFaction : _career.Contract.TargetFaction;
             Session.Career.CargoHull.Build(hullWorld.WorldRoot ?? _worldRoot, hullWorld, Session.Career.Factions.Shipped.Of(owner), _sessionTextures, _career.Contract.Seed);
         }
-        _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs, _career?.Hulls);
+        _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs,
+            _career?.Hulls ?? opposition.FlaggedZeppelin(state, _rigs, _sessionTextures, ownZeppelins: iaZeppelinRun));
 
         // Instant Action's own zeppelin switch (the director's phase, between the --zeppelins and
         // --generators blocks so a held hull never feeds a generator's altitude gate). The switched

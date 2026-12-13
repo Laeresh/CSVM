@@ -121,7 +121,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, generator and kit, Chicago
 
 7. ☐ `zeppelin.py`: hull, sections, engine pods, stand-ins, collision, debris, masks
-8. ☐ `--zeppelin=<class>` spawn flag
+8. ☑ `--zeppelin=<class>` spawn flag
 9. ☐ Model animations played on the sim clock
 10. ☐ Hook parts that carry their own approach, cranes and cargo bay doors driven by it
 11. ☐ Chicago class
@@ -500,7 +500,31 @@ generated model without the engine and checks it holds exactly the mounts its cl
 **⚠ Traps.** <TODO: the shape block's fields were not designed in the grilling; they are settled while
 building Chicago and revisited at Echo and Stonewall.>
 
-## B8 ☐ `--zeppelin=<class>` spawn flag
+## B8 ☑ `--zeppelin=<class>` spawn flag
+
+**Landed.** `--zeppelin=<class>[,<owner>]` puts one hull of a class 1200 m ahead of the player in plain
+free flight, broadside on, at the player's height, on the enemy team with its turrets awake. `<owner>`
+is a career faction id, `black-hat` without one. The hull borrows the flown mission's first zeppelin
+record whose net resolves and flies that net (`OppositionStage.FlaggedZeppelin`). One warning line
+refuses an unknown class (listing the known ones), a class with no model file, an unknown owner, a
+world with no record to borrow, and a session that places zeppelins of its own (a campaign,
+`--zeppelins`, `--zep=`, an Instant Action zeppelin run); the session still starts. A career ignores
+the flag.
+
+`CargoHull.Build(cls, parent, world, owner, ...)` is the build every class takes: read the model, paint
+it through `<class>_mask_<layout>`, build it, rig it. The cargo zeppelin's own `Build` calls it and adds
+its read-time rules, logo picture and seeded fittings. A journal class needs its model file, an atlas
+named after the class and its four masks. The generic build still sits in `Session/Career/CargoHull.cs`.
+
+**Verified.** The release-tier suite `zeppelin-class-flag` builds `--zeppelin=cargo_hull` on C1 and
+checks one hull 1000 to 1400 m from the player with 5 gas bags, 8 engines and 4 turrets live on team 2,
+and that an unknown class builds no hull while the session builds. The item agent's runs:
+`career-cargo-raid`, `career-cargo-hull-looks`, `net-coop-career-hulls` and `zeppelin-class-flag` passed,
+and `-Quick` passed with 2197 unit tests and 14 engine suites. The orchestrator opened the capture: the
+cargo zeppelin in Black Hat colours, broadside, ahead of the player's plane over C1. Run on C1/IA1
+only; generated stages, other missions and `--stage=empty` were not run.
+
+**Original approach (kept for reference).**
 
 **Goal.** `--zeppelin=<class>` puts a class ahead of the player in free flight, in a stated faction's
 colours, so a class can be looked at without a career job.
