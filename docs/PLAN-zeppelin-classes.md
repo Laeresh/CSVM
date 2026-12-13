@@ -100,7 +100,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, class file, rules and rigger
 
 1. ☑ Settle whether the generated-model reader can carry glTF animation tracks
-2. ☐ Settle whether a co-op guest builds the cargo zeppelin through the host's path
+2. ☑ Settle whether a co-op guest builds the cargo zeppelin through the host's path
 3. ☑ Zeppelin terms in `CONTEXT.md`
 4. ☐ Class file, rules file and their reader
 5. ☐ Generic rigger, with the cargo zeppelin moved onto it
@@ -193,7 +193,32 @@ Record the answer in B9's section.
 **Verify.** The finding cites the reader's lines. A disproof (the reader cannot be extended at
 reasonable cost) goes back to the user as a decision, since it reopens Decision 17.
 
-## A2 ☐ Settle whether a co-op guest builds the cargo zeppelin through the host's path
+## A2 ☑ Settle whether a co-op guest builds the cargo zeppelin through the host's path
+
+**Landed.** A co-op guest builds career hulls through the host's own code path from the host's inputs. The host
+sends its `CareerSortieSpec` as JSON (`CareerCoop.Write`, `CSVM/src/Session/Career/CareerCoop.cs:117`),
+the guest reads it back into a `SessionSpec` (`CareerCoop.GuestSpec`, `:94`) and runs the same
+`GameSession` build, so `CareerDirector` fills the three slots on both ends and `CargoHull.Build` runs
+with `Contract.Seed` and the employer or target faction on both ends (`CSVM/src/Launch/GameSession.cs:2839-2845`).
+At run time the host sends path samples, pool health (world event `DestructibleHealth` = 3) and
+cannon moves (`ZeppelinCannon` = 14, `CSVM/src/Net/NetMessages.cs:370`, `:421`), and nothing else per
+hull; turrets and the broadside's fire are replayed locally. A world event is a fixed 16-byte
+message of code, subject, integer argument and float value, so a hull animation travels as an index,
+never as a name. There is no protocol constant: peers compare the major and minor of
+`config/version` (`CSVM/project.godot:13`), so a wire change needs a minor version bump. A gang class
+added to `CareerSortieSpec` (`CSVM/src/Spec/SessionSpec.cs:139-145`), set in `CareerSorties.SortieOf`
+and written and read in `CareerCoop` reaches the guest by the same route. No co-op suite flies a cargo
+raid outside C3, so the cargo zeppelin is on neither end of any co-op suite. Not checked: that host
+and guest register `cargo_hull`'s pools in the same order, and whether co-op can launch a scenario,
+whose text is not sent.
+Two paths in this plan's earlier text are wrong: `GameSession` lives in `CSVM/src/Launch/`, and
+`CargoHull.Own` does not exist (the entry points are `Record` and `Build`).
+
+**Verified.** A read-only finding by an item agent. The orchestrator re-read the hull build in
+`GameSession`, the two event ids, `CareerCoop`'s three entry points, `CareerSortieSpec` and the
+version line.
+
+**Original approach (kept for reference).**
 
 **Goal.** It is known whether a guest's session builds a career hull from the same inputs as the
 host's, which E22 relies on.
@@ -710,12 +735,27 @@ exists so that a co-op host sends a broadside cannon's deploy and retract to gue
 (`ZeppelinRuntime.Cannons.cs:33-35`). From the mapping agent: the host is authoritative
 (`Session/World/NetWorldLink.cs:17-21`), paths are sampled every 0.5 s and replayed by
 `ZeppelinReplica` (`:176-193`), broadside deploy and retract travel as world event 14, and a guest's
-damage pools spend nothing locally. A2's finding goes here: <TODO: A2's answer.> Decision 25.
+damage pools spend nothing locally. A2's finding: a co-op guest builds career hulls through the host's own code path from the host's inputs. The host
+sends its `CareerSortieSpec` as JSON (`CareerCoop.Write`, `CSVM/src/Session/Career/CareerCoop.cs:117`),
+the guest reads it back into a `SessionSpec` (`CareerCoop.GuestSpec`, `:94`) and runs the same
+`GameSession` build, so `CareerDirector` fills the three slots on both ends and `CargoHull.Build` runs
+with `Contract.Seed` and the employer or target faction on both ends (`CSVM/src/Launch/GameSession.cs:2839-2845`).
+At run time the host sends path samples, pool health (world event `DestructibleHealth` = 3) and
+cannon moves (`ZeppelinCannon` = 14, `CSVM/src/Net/NetMessages.cs:370`, `:421`), and nothing else per
+hull; turrets and the broadside's fire are replayed locally. A world event is a fixed 16-byte
+message of code, subject, integer argument and float value, so a hull animation travels as an index,
+never as a name. There is no protocol constant: peers compare the major and minor of
+`config/version` (`CSVM/project.godot:13`), so a wire change needs a minor version bump. A gang class
+added to `CareerSortieSpec` (`CSVM/src/Spec/SessionSpec.cs:139-145`), set in `CareerSorties.SortieOf`
+and written and read in `CareerCoop` reaches the guest by the same route. No co-op suite flies a cargo
+raid outside C3, so the cargo zeppelin is on neither end of any co-op suite. Not checked: that host
+and guest register `cargo_hull`'s pools in the same order, and whether co-op can launch a scenario,
+whose text is not sent. Decision 25.
 
 **Approach.** The class per slot follows from the contract seed, which both sides hold, and the
-gang's class, which is added to the session spec. Widen world event 14 to carry a hull animation's
-name, so doors and cranes travel on it. Launches and the reserve stay on the host. Raise the protocol
-version.
+gang's class, which is added to the session spec. Carry a hull animation on the world event path, with the hull's placement index as subject and the
+animation's index in the model's library as argument, so doors and cranes travel on it. Whether event 14
+widens or gains a sibling is decided by what keeps the original hulls' cannon moves unchanged. Launches and the reserve stay on the host. Raise the minor version, which is the protocol version.
 
 **Model recommendation.** <TODO: not settled in the grilling.>
 
