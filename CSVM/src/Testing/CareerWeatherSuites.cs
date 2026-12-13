@@ -51,8 +51,8 @@ internal static class CareerWeatherSuites
         }
 
         string fresh = CareerWeather.Write(measured);
-        string path = System.IO.Path.Combine(ctx.RepoRoot, "CSVM", "data", "career_weather.json");
-        if (!System.IO.File.Exists(path) || System.IO.File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal) != fresh)
+        // Through res://, since an exported build has no checkout to read. A missing file reads as empty, which differs too.
+        if (Godot.FileAccess.GetFileAsString(CareerWeather.DefaultPath).Replace("\r\n", "\n", StringComparison.Ordinal) != fresh)
         {
             ctx.WriteArtifact("career_weather.json", fresh);
             ctx.Check(false, $"the committed weather table differs from the install; the measured file is in {ctx.ScratchDir}");
