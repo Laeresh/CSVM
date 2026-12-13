@@ -21,6 +21,9 @@ public sealed class CityDressingTests
 
     private static CityGround.PaintLayout Cblock7 => CityGround.Layout.Parse(GroundJson).Paints["cblock7"];
 
+    private static CityGround.Layout C2Layout =>
+        CityGround.Layout.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "city_models", "C2", "ground_layout.json")));
+
     /// <summary>Every slot of every shipped variant stands in a layout cell, off the streets and outside every lot drawn
     /// again a tile over. A tree stands a crown clear of the lots, and a run stretches by at most a quarter.</summary>
     [Fact]
@@ -152,6 +155,99 @@ public sealed class CityDressingTests
         var none = new List<CityDressing.Placed>();
         CityDressing.Stand(square, Vector2.Zero, spec, variants, _ => true, none);
         Assert.Empty(none);
+    }
+
+    /// <summary>A suburb layout names its trees: each tree cell stands one tree at its middle, its species and size from
+    /// the crown's box. No rule of a city block's lawns adds another. A pad stands a garage with its doors toward
+    /// its driveway, the driveway a car past its middle, and a hedge line its pieces.</summary>
+    [Fact]
+    public void ASuburbLayoutStandsItsTreeCellsAndItsParcelsPieces()
+    {
+        const string json = """
+            {"cells": [
+              {"kind": "lawn", "region": "lawn", "rect": [0.1, 0.1, 0.5, 0.5]},
+              {"kind": "concrete", "region": "drive", "rect": [0.11, 0.03906, 0.13188, 0.25]},
+              {"kind": "concrete", "region": "pad", "rect": [0.11, 0.25, 0.15219, 0.29297]},
+              {"kind": "tree", "region": "tree", "rect": [0.3, 0.3, 0.3625, 0.3625]},
+              {"kind": "tree", "region": "tree", "rect": [0.4, 0.4, 0.42734, 0.42734]}],
+             "lines": [{"kind": "hedge", "line": [0.2, 0.45, 0.4, 0.45]}]}
+            """;
+        var layout = CityDressing.ParseVariant(json);
+        Assert.True(layout.Parcels);
+        var slots = CityDressing.Slots(layout, new List<Vector2[]>(), C2Layout.Paints["resblock1"]);
+        Assert.Equal(7, slots.Count(s => s.Kind == "gd_hedge"));
+        Assert.DoesNotContain(slots, s => s.Kind is "gd_bench" or CityDressing.Tree);
+        var broad = Assert.Single(slots, s => s.Kind == "yardtree_broad");
+        Assert.Equal(new Vector2(1.33125f, 1.33125f), broad.At);
+        Assert.Equal(8f / 7.4f, broad.Size, 3);
+        Assert.Equal(1f, broad.Keep);
+        Assert.Equal(broad.Size, broad.Turn.Y.Y, 5);
+        Assert.Equal(3.5f / 3f, Assert.Single(slots, s => s.Kind == "yardtree_citrus").Size, 2);
+        var garage = Assert.Single(slots, s => s.Kind == "gd_garage");
+        Assert.Equal(MathF.PI / 2f, garage.Yaw, 4);
+        Assert.InRange(garage.At.Y, 1.25f, 1.29297f);
+        var car = Assert.Single(slots, s => s.Kind is "gd_sedan" or "gd_truck");
+        Assert.InRange(car.At.Y, 1.15f, 1.25f);
+        Assert.InRange(car.At.X, 1.11f, 1.13188f);
+        // A piece keeps a metre and its reach off a spot where the original stands a card.
+        var kept = CityDressing.Slots(layout, new List<Vector2[]>(), C2Layout.Paints["resblock1"], new[] { new Vector2(0.125f, 0.27f) });
+        Assert.DoesNotContain(kept, s => s.Kind == "gd_garage");
+    }
+
+    /// <summary>Every shipped suburb variant parses into slots on its free ground, in the frame a block shifts. It stands
+    /// one tree per tree cell and nothing else of a tree. A garage stands only on a pad and a car only on a driveway,
+    /// each off the spots of the original's palm cards. A city block's layout is no suburb layout.</summary>
+    [Fact]
+    public void ShippedSuburbLayoutsStandTheirYards()
+    {
+        string folder = Path.Combine(TestData.RepoRoot, "CSVM", "data", "city_models", "C2");
+        string ground = File.ReadAllText(Path.Combine(folder, "ground_layout.json"));
+        var files = Directory.GetFiles(Path.Combine(folder, "ground"), "resblock*-*.json");
+        Assert.Equal(20, files.Length);
+        var kinds = new HashSet<string>();
+        foreach (string file in files)
+        {
+            string set = Path.GetFileNameWithoutExtension(file).Split('-')[1];
+            var spec = C2Layout.Paints[set];
+            var layout = CityDressing.ParseVariant(File.ReadAllText(file));
+            Assert.True(layout.Parcels, file);
+            var lots = CityDressing.Lots(ground, set);
+            var spots = CityDressing.Spots(ground, set);
+            Assert.InRange(spots.Count, 4, 9);
+            var slots = CityDressing.Slots(layout, lots, spec, spots);
+            Assert.Equal(layout.Cells.Count(c => c.Region == "tree"), slots.Count(s => s.Kind.StartsWith("yardtree_", StringComparison.Ordinal)));
+            Assert.DoesNotContain(slots, s => s.Kind == CityDressing.Tree);
+            foreach (var slot in slots)
+            {
+                Assert.True(slot.At.X is >= 0.5f and < 1.5f && slot.At.Y is >= 0.5f and < 1.5f, $"{file}: {slot.Kind} at {slot.At} off the shifted frame");
+                var at = new Vector2(slot.At.X - MathF.Floor(slot.At.X), slot.At.Y - MathF.Floor(slot.At.Y));
+                string? region = layout.Cells.LastOrDefault(c => c.Rect.Grow(1e-4f).HasPoint(at))?.Region;
+                Assert.True(region != null, $"{file}: {slot.Kind} at {at} in no cell");
+                Assert.False(OnStreet(spec, at), $"{file}: {slot.Kind} at {at} on a street");
+                Assert.False(UnderLot(lots, at), $"{file}: {slot.Kind} at {at} under a lot");
+                Assert.InRange(slot.Stretch, 0.5f, 1.25f);
+                Assert.InRange(slot.Keep, 0.01f, 1f);
+                if (slot.Kind.StartsWith("yardtree_", StringComparison.Ordinal))
+                {
+                    Assert.Equal("tree", region);
+                    Assert.InRange(slot.Size, 0.6f, 1.6f);
+                }
+                else if (slot.Stretch == 1f && !slot.Kind.Contains("hedge", StringComparison.Ordinal))
+                {
+                    Assert.DoesNotContain(spots, s => s.DistanceTo(at) < 1f / 128f);
+                }
+                if (slot.Kind == "gd_garage")
+                    Assert.Equal("pad", region);
+                if (slot.Kind is "gd_sedan" or "gd_truck")
+                    Assert.Contains(layout.Cells, c => c.Region == "drive" && c.Rect.HasPoint(at));
+            }
+            kinds.UnionWith(slots.Select(s => s.Kind));
+        }
+        Assert.True(new[] { "gd_fence", "gd_hedge", "gd_wall", "gd_garage", "gd_sedan", "gd_shed", "gd_laundry", "gd_ashcans", "gd_bench", "gd_tank",
+            "yardtree_broad", "yardtree_mid", "yardtree_citrus", "yardtree_cypress" }.All(kinds.Contains), $"kinds {string.Join(", ", kinds)}");
+        string city = Directory.GetFiles(Path.Combine(Folder, "ground"), "cblock*-*.json")[0];
+        Assert.False(CityDressing.ParseVariant(File.ReadAllText(city)).Parcels);
+        Assert.Empty(CityDressing.Spots(GroundJson, "cblock1"));
     }
 
     // A flat square from (x, z) of the given edge at height y, as two triangles.

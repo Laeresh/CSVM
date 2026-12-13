@@ -395,6 +395,17 @@ public static class CityModels
             """;
     }
 
+    /// <summary>Whether RGBA8 window ids hold any glass weight (blue). A facade with none lights no window.</summary>
+    internal static bool HasGlass(ReadOnlySpan<byte> rgba)
+    {
+        for (int i = 2; i < rgba.Length; i += 4)
+        {
+            if (rgba[i] != 0)
+                return true;
+        }
+        return false;
+    }
+
     private static string F(float v) => v.ToString("0.0#####", CultureInfo.InvariantCulture);
 
     private static string Vec(Vector3 v) => $"vec3({F(v.X)}, {F(v.Y)}, {F(v.Z)})";
@@ -444,17 +455,6 @@ public static class CityModels
         bool lit = HasGlass(ids.GetData());
         Log.Info("world", $"city facade {folder}: atlas {atlas.GetWidth()}x{atlas.GetHeight()}, ids {ids.GetWidth()}x{ids.GetHeight()}, {land + port} of the chapter's own poster(s){(lit ? string.Empty : ", no glass, so no window lights")}");
         return new Facade(TextureUpload.Create(atlas), TextureUpload.Create(ids), new Vector2(LandPosters + land, PortPosters + port), lit);
-    }
-
-    /// <summary>Whether RGBA8 window ids hold any glass weight (blue). A facade with none lights no window.</summary>
-    internal static bool HasGlass(ReadOnlySpan<byte> rgba)
-    {
-        for (int i = 2; i < rgba.Length; i += 4)
-        {
-            if (rgba[i] != 0)
-                return true;
-        }
-        return false;
     }
 
     // A poster stretched to a strip cell's w x h tile at (x, y), its edge texels repeated into the gutter as ours are.

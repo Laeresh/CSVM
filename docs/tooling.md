@@ -837,6 +837,13 @@ window and never with the blender-mcp tools, which drive the user's live Blender
   `cottonwood` with `cottonwood_far`, `citytree.py`'s builders (imported, its `main` runs only as a
   script) at a broader crown in pale dusty olive on an atlas of its own. Its
   files were written under Blender 5.3 (`-Blender`), as the farm-town models were.
+  `yardtree.py` builds C2's four yard trees for the tree cells of the suburb floor, which no card
+  meets: `yardtree_broad` (a pepper tree or live oak), `yardtree_mid` (an elm or jacaranda),
+  `yardtree_citrus` (an orchard's orange tree) and `yardtree_cypress`, each `citytree.py`'s builder
+  on its own atlas at a reference crown diameter (`SPECS`' `crown`, which `CityDressing`'s kind
+  table repeats as `CrownM` and scales to the cell). Each `_far` twin is the flat canopy: one
+  square of that diameter lying 0.3 m over the ground, on its own texture of the crown seen from
+  above, cut to a ragged outline by the alpha.
   `appalachiatree.py` builds the ridge-and-valley forest under `APPALACHIA/`, seven species (oak,
   maple, hickory, poplar, pine, hemlock and a dead chestnut snag) in three tiers each: a `_hero` near
   model with a branched skeleton and a crown of alpha-tested leaf-cluster cards, a middle model
@@ -1025,6 +1032,15 @@ models, the atlas and a night mock; with model names after the folder it draws o
 each original beside every near variant and its far box (`--exposure=K` lifts the light on both so
 dark massing reads, `--scale=S` sets pixels per metre). The previews hold original pixels and are
 never committed.
+
+The block floor's dressing has a generator per chapter, each writing one `gd_<kind>.glb.bin` per
+kind in the building files' form (`near0`, `near1`, `far`, one graded material) and leaving the
+atlas to `c5.py` and `c2.py`: `c5_ground_dressing.py` (`-Species c5_ground_dressing`) for C5's night yards, and
+`c2_ground_dressing.py` (`-Species c2_ground_dressing`) for C2's daylight ones on
+`city_atlas.SUBURB`, which imports the first's helpers and export. C2's kinds are a board fence,
+a low stucco wall, a hedge, a shed, a board garage (`gd_garage`), a sedan, a pickup (`gd_truck`),
+ash cans, a bench, a washing line (`gd_laundry`) and a water tank (`gd_tank`). A kind's footprint
+and name are `CityDressing`'s kind table's, so a new kind is added in both.
 
 ## Farm-town models (`MakeVegetationModel.ps1 -Folder generated_models -Species farm_town`)
 

@@ -13,8 +13,10 @@ namespace CSVM.Mech3;
 /// and never solid. Each floor variant's layout gives its slots: walls and fences on its lines, hedges and trees in its
 /// gardens and lawns. Sheds, cars and ash cans stand in its yards, courts and alley, benches in its gardens. A block
 /// stands the slots of the variant the world shader draws there (<see cref="CityGround.Pick"/>), each kept by a roll of
-/// its block. The <c>gd_</c> kinds draw as the blocks do through <see cref="CityModels"/>' materials, the tree through
-/// <see cref="VegetationModels"/>', all built on the first follow with the city on.
+/// its block. A suburb layout (<see cref="VariantLayout.Parcels"/>) names its own trees, one cell a tree, and
+/// stands cars on some driveways and garages on some pads. The <c>gd_</c> kinds
+/// draw as the blocks do through <see cref="CityModels"/>' materials, the trees through <see cref="VegetationModels"/>',
+/// all built on the first follow with the city on.
 /// </summary>
 public sealed class CityDressing
 {
@@ -44,6 +46,18 @@ public sealed class CityDressing
     // TUNE. A hedge leaves a garden edge that a fence or wall already runs along, or a path crosses.
     private const float HedgeLineM = 1.2f, HedgePathM = 1.0f;
 
+    // TUNE. A suburb's keep shares per block, sparse as dry ground is: a garage on a pad and a car on a driveway.
+    // Then a back yard's shed, washing line and ash cans, a patio's bench, an orchard's tank and a vacant plot's shed.
+    private const float GarageKeep = 0.55f, DriveCarKeep = 0.3f, YardShedKeep = 0.2f, LaundryKeep = 0.3f, YardCansKeep = 0.3f,
+        PatioBenchKeep = 0.4f, TankKeep = 0.45f, PlotShedKeep = 0.2f;
+
+    // TUNE. A tree cell under CitrusMaxM across is an orchard's citrus. A larger one is a broad crown from BroadMinM to
+    // BroadMinM + BroadMixM by its draw, and a medium one below. CypressShare of those under CypressMaxM are a cypress.
+    private const float CitrusMaxM = 4.5f, BroadMinM = 6.2f, BroadMixM = 1.2f, CypressMaxM = 6.2f, CypressShare = 0.12f;
+
+    // TUNE. A yard tree's albedo gain, which sets its crown a step under a watered lawn in daylight.
+    private const float YardGain = 0.6f;
+
     // TUNE. Each kind: its authored fade start and end in metres, stretched by the clutter fade scale as templates.zrd's
     // far_fade_range is. Then its footprint half extents for the clearance tests, and for a line kind the run it lays.
     // The large kinds take the blocks' 200 to 300 m. Bench and ash cans take the det dressing's 100 to 150 m. They draw
@@ -58,7 +72,14 @@ public sealed class CityDressing
         new("gd_truck", 200f, 300f, 2.75f, 1.0f) { BoardTone = new Vector4(0.35f, 0.35f, 0.35f, 1f) },
         new("gd_ashcans", 100f, 150f, 0.65f, 0.65f) { Far = false },
         new("gd_bench", 100f, 150f, 0.95f, 0.4f) { Far = false },
-        new(Tree, 200f, 300f, 0.6f, 0.6f) { Gain = 0.35f },
+        new(Tree, 200f, 300f, 0.6f, 0.6f) { Gain = 0.35f, CrownM = 9f },
+        new("gd_garage", 200f, 300f, 2.7f, 1.7f),
+        new("gd_laundry", 200f, 300f, 3.5f, 0.5f),
+        new("gd_tank", 200f, 300f, 1.2f, 1.2f),
+        new("yardtree_broad", 300f, 450f, 0.6f, 0.6f) { Gain = YardGain, CrownM = 7.4f, Sized = true },
+        new("yardtree_mid", 300f, 450f, 0.6f, 0.6f) { Gain = YardGain, CrownM = 5.6f, Sized = true },
+        new("yardtree_citrus", 300f, 450f, 0.6f, 0.6f) { Gain = YardGain, CrownM = 3f, Sized = true },
+        new("yardtree_cypress", 300f, 450f, 0.6f, 0.6f) { Gain = YardGain, CrownM = 1.7f, Sized = true },
     };
 
     private readonly GameZ _gamez;
@@ -102,13 +123,14 @@ public sealed class CityDressing
         var looks = new Dictionary<string, Look>(StringComparer.Ordinal);
         foreach (var kind in KindTable)
         {
-            if (kind.Name == Tree)
+            if (kind.CrownM > 0f)
             {
-                if (VegetationModels.ForMean(chapter, Tree, null) is { } model)
+                if (VegetationModels.ForMean(chapter, kind.Name, null) is { } model)
                 {
-                    var far = VegetationModels.ForMean(chapter, Tree + "_far", null) is { } stand
-                        ? (stand.Mesh, (Material)VegetationModels.Material(stand, lit: true, fogged: true, cardWidth: 9f, far: true, gain: true)) : ((Mesh, Material)?)null;
-                    looks[Tree] = new Look(kind, new Mesh[] { model.Mesh }, VegetationModels.Material(model, lit: true, fogged: true, cardWidth: 9f, gain: true), far);
+                    var far = VegetationModels.ForMean(chapter, kind.Name + "_far", null) is { } stand
+                        ? (stand.Mesh, (Material)VegetationModels.Material(stand, lit: true, fogged: true, cardWidth: kind.CrownM, far: true, gain: true, scaled: kind.Sized)) : ((Mesh, Material)?)null;
+                    looks[kind.Name] = new Look(kind, new Mesh[] { model.Mesh },
+                        VegetationModels.Material(model, lit: true, fogged: true, cardWidth: kind.CrownM, gain: true, scaled: kind.Sized), far);
                 }
             }
             else if (CityModels.For(chapter, kind.Name, textures) is { Near.Count: > 0 } hull)
@@ -138,7 +160,7 @@ public sealed class CityDressing
             {
                 material.SetShaderParameter(VegetationModels.BandParam, VegetationModels.Band);
                 // The clutter scale alone, as the gd_ kinds and the blocks fade: no 3D Scenery word pushes the tree out.
-                if (look.Kind.Name == Tree)
+                if (look.Kind.CrownM > 0f)
                 {
                     material.SetShaderParameter(VegetationModels.ReachParam, 1f);
                     material.SetShaderParameter(VegetationModels.GainParam, look.Kind.Gain);
@@ -191,9 +213,20 @@ public sealed class CityDressing
         return lots;
     }
 
+    /// <summary>The spots of building set <paramref name="set"/> in <c>ground_layout.json</c> where the original stands a
+    /// card (C2's palms), in texture UV. A layout that lists none has none.</summary>
+    internal static List<Vector2> Spots(string groundLayoutJson, string set)
+    {
+        using var doc = JsonDocument.Parse(groundLayoutJson);
+        return doc.RootElement.GetProperty("templates").TryGetProperty(set, out var template) && template.TryGetProperty("palms", out var palms)
+            ? palms.EnumerateArray().Select(p => Points(p)[0]).ToList() : new List<Vector2>();
+    }
+
     /// <summary>The slots of one variant in its layout's frame, each inside a layout cell. Each is clear of the streets,
-    /// every slot before it and the lots, each lot tested again a tile over.</summary>
-    internal static List<Slot> Slots(VariantLayout layout, IReadOnlyList<Vector2[]> lots, CityGround.PaintLayout spec)
+    /// every slot before it and the lots, each lot tested again a tile over. A suburb layout's pieces also keep off
+    /// <paramref name="spots"/>, the places in texture UV where the original stands a card (<see cref="Spots"/>).</summary>
+    internal static List<Slot> Slots(VariantLayout layout, IReadOnlyList<Vector2[]> lots, CityGround.PaintLayout spec,
+        IReadOnlyList<Vector2>? spots = null)
     {
         var free = new Ground(layout, lots, spec);
         float tileM = spec.TileM;
@@ -216,6 +249,12 @@ public sealed class CityDressing
                 }
             }
             roll++;
+        }
+        if (layout.Parcels)
+        {
+            Parcel(layout, free, tileM, spots ?? Array.Empty<Vector2>(), slots, roll);
+            // Stand shifts the frame [0.5, 1.5), and a suburb layout lies in [0, 1].
+            return slots.Select(s => s with { At = s.At - new Vector2(MathF.Floor(s.At.X - 0.5f), MathF.Floor(s.At.Y - 0.5f)) }).ToList();
         }
 
         // Hedges round gardens and lawns where no fence, wall or path is, a whole edge kept or not.
@@ -429,7 +468,7 @@ public sealed class CityDressing
         try
         {
             if (groundJson != null && FileAccess.FileExists(path))
-                slots = Slots(ParseVariant(FileAccess.GetFileAsString(path)), Lots(groundJson, set), spec);
+                slots = Slots(ParseVariant(FileAccess.GetFileAsString(path)), Lots(groundJson, set), spec, Spots(groundJson, set));
             else
                 Log.Warn("world", $"city dressing {path}: no layout, its blocks stand no dressing");
         }
@@ -461,6 +500,115 @@ public sealed class CityDressing
         return overlay;
     }
 
+    // A suburb layout's trees and pieces. Every tree cell stands one tree, its species and size from the crown's box.
+    // A pad stands a garage, its doors toward its driveway, a driveway a car short of its house end. A back yard may
+    // stand a shed, a washing line and ash cans, and a patio a bench. An orchard may stand a tank, a vacant plot a shed.
+    private static void Parcel(VariantLayout layout, Ground free, float tileM, IReadOnlyList<Vector2> spots, List<Slot> slots, int roll)
+    {
+        var taken = new List<(Vector2 At, float R)>();
+        for (int c = 0; c < layout.Cells.Count; c++, roll++)
+        {
+            var cell = layout.Cells[c];
+            if (cell.Region != "tree")
+                continue;
+            float side = cell.Rect.Size.X * tileM;
+            string species = side < CitrusMaxM ? "yardtree_citrus"
+                : side < CypressMaxM && Unit(c, 11) < CypressShare ? "yardtree_cypress"
+                : side >= BroadMinM + (BroadMixM * Unit(c, 12)) ? "yardtree_broad" : "yardtree_mid";
+            // A cypress is no wider for a wider cell: it rolls its own height.
+            float size = species == "yardtree_cypress" ? 0.8f + (0.45f * Unit(c, 13)) : side / Find(species)!.CrownM;
+            slots.Add(new Slot(species, cell.Rect.GetCenter(), 0f, 1f, roll, 1f, size));
+            taken.Add((cell.Rect.GetCenter(), 0.3f * side / tileM));
+        }
+
+        // A piece stands whole on free ground, with its middle on the cell it is for when the cell is given.
+        bool Piece(string name, Vector2 at, float yaw, float keep, int id, int own = -1)
+        {
+            var k = Find(name)!;
+            float reach = MathF.Max(k.HalfLength, k.HalfDepth) / tileM;
+            if ((own >= 0 && free.TopCell(at) != own) || taken.Any(t => t.At.DistanceTo(at) < t.R + reach)
+                || spots.Any(s => s.DistanceTo(at) < reach + (1f / tileM)) || !free.Clear(at, yaw, k.HalfLength, k.HalfDepth, line: false)
+                || free.LineDistance(at) < (k.HalfDepth + 0.15f) / tileM)
+                return false;
+            taken.Add((at, reach));
+            slots.Add(new Slot(k.Name, at, yaw, 1f, id, keep));
+            return true;
+        }
+
+        // The first of a few hashed places in the cell that takes the piece.
+        void Somewhere(string name, int c, float keep, int salt)
+        {
+            var r = layout.Cells[c].Rect;
+            bool alongU = r.Size.X >= r.Size.Y;
+            int id = roll++;
+            for (int t = 0; t < 4 && !Piece(name, Inside(r, Find(name)!, alongU, Unit(c, salt + t), Unit(c, salt + 4 + t), tileM), alongU ? 0f : -MathF.PI / 2f, keep, id, c); t++)
+            {
+            }
+        }
+
+        var drives = layout.Cells.Where(c => c.Region == "drive" && MathF.Min(c.Rect.Size.X, c.Rect.Size.Y) * tileM >= 2.5f
+            && MathF.Max(c.Rect.Size.X, c.Rect.Size.Y) * tileM >= 7f).ToList();
+        var garage = Find("gd_garage")!;
+        for (int c = 0; c < layout.Cells.Count; c++)
+        {
+            var r = layout.Cells[c].Rect;
+            if (layout.Cells[c].Region != "pad" || drives.Find(d => d.Rect.Grow(0.3f / tileM).Intersects(r)) is not { } drive)
+                continue;
+            // Along the driveway's axis, its doors (+X) toward the driveway, on the driveway's line where the pad has room.
+            bool alongU = drive.Rect.Size.X >= drive.Rect.Size.Y;
+            var to = drive.Rect.GetCenter() - r.GetCenter();
+            var door = alongU ? new Vector2(MathF.Sign(to.X), 0f) : new Vector2(0f, MathF.Sign(to.Y));
+            float half = garage.HalfDepth / tileM;
+            var at = r.GetCenter();
+            if ((alongU ? r.Size.Y : r.Size.X) < 2f * half || (alongU ? r.Size.X : r.Size.Y) < 2f * garage.HalfLength / tileM)
+                continue;
+            if (alongU)
+                at.Y = Math.Clamp(drive.Rect.GetCenter().Y, r.Position.Y + half, r.End.Y - half);
+            else
+                at.X = Math.Clamp(drive.Rect.GetCenter().X, r.Position.X + half, r.End.X - half);
+            Piece(garage.Name, at, MathF.Atan2(-door.Y, door.X), GarageKeep, roll++, c);
+        }
+        foreach (var drive in drives)
+        {
+            // The car stands toward the end away from the street or lane the driveway opens on.
+            var r = drive.Rect;
+            bool alongU = r.Size.X >= r.Size.Y;
+            var axis = alongU ? new Vector2(r.Size.X, 0f) : new Vector2(0f, r.Size.Y);
+            var mid = r.GetCenter();
+            bool low = free.Road(mid - (axis * 0.5f) - (axis.Normalized() / tileM)), high = free.Road(mid + (axis * 0.5f) + (axis.Normalized() / tileM));
+            int id = roll++;
+            if (low == high)
+                continue;
+            float along = (0.15f + (0.25f * Unit(id, 3))) * (low ? 1f : -1f);
+            float yaw = (alongU ? 0f : -MathF.PI / 2f) + (Unit(id, 5) < 0.5f ? 0f : MathF.PI) + ((Unit(id, 6) - 0.5f) * 0.1f);
+            Piece(Unit(id, 4) < TruckShare ? "gd_truck" : "gd_sedan", mid + (axis * along), yaw, DriveCarKeep, id);
+        }
+        for (int c = 0; c < layout.Cells.Count; c++)
+        {
+            var cell = layout.Cells[c];
+            float w = cell.Rect.Size.X * tileM, h = cell.Rect.Size.Y * tileM;
+            if (cell.Region == "yard" && MathF.Min(w, h) >= 6f)
+            {
+                if (w * h >= 90f)
+                    Somewhere("gd_shed", c, YardShedKeep, 20);
+                if (MathF.Max(w, h) >= 9f)
+                    Somewhere("gd_laundry", c, LaundryKeep, 30);
+                Piece("gd_ashcans", Corner(cell.Rect, 0.9f, Unit(c, 7), tileM), 0f, YardCansKeep, roll++, c);
+            }
+            else if (cell.Region == "patio" && MathF.Min(w, h) >= 2f)
+            {
+                Somewhere("gd_bench", c, PatioBenchKeep, 40);
+            }
+            else if (cell.Region == "plot" && MathF.Min(w, h) >= 8f)
+            {
+                if (cell.Kind == "orchard")
+                    Piece("gd_tank", Corner(cell.Rect, 2f, Unit(c, 8), tileM), 0f, TankKeep, roll++);
+                else if (cell.Kind == "dirt")
+                    Piece("gd_shed", Corner(cell.Rect, 3f, Unit(c, 9), tileM), w >= h ? 0f : -MathF.PI / 2f, PlotShedKeep, roll++);
+            }
+        }
+    }
+
     // A slot of a layout in its own frame, turned into texture UV and wrapped into the frame Stand shifts, [0.5, 1.5).
     // The frame turns without mirroring, so the yaw turns with it.
     private static Slot InUv(VariantLayout layout, Slot s)
@@ -469,7 +617,7 @@ public sealed class CityDressing
         var dir = layout.ToUv(s.At + new Vector2(MathF.Cos(s.Yaw), -MathF.Sin(s.Yaw))) - uv;
         uv -= new Vector2(MathF.Floor(uv.X - 0.5f), MathF.Floor(uv.Y - 0.5f));
         // A new slot, not a with-copy, which would keep the old yaw's Turn.
-        return new Slot(s.Kind, uv, MathF.Atan2(-dir.Y, dir.X), s.Stretch, s.Roll, s.Keep);
+        return new Slot(s.Kind, uv, MathF.Atan2(-dir.Y, dir.X), s.Stretch, s.Roll, s.Keep, s.Size);
     }
 
     // The variants the cells under frame (ku, kv) draw. A cell index is linear in UV, so the cells the frame meets lie
@@ -603,8 +751,9 @@ public sealed class CityDressing
                 continue;
             var o = p.Transform.Origin;
             float seed = CityModels.Seed(o);
-            // The tree's shader mirrors by the basis' X sign and turns by its origin itself.
-            var xf = p.Kind == Tree && ((uint)seed & 1u) == 1u ? new Transform3D(Basis.FromScale(new Vector3(-1f, 1f, 1f)), o) : p.Transform;
+            // The tree's shader mirrors by the basis' X sign and turns by its origin itself, and a sized one scales by Y.
+            float size = p.Transform.Basis.Y.Y;
+            var xf = look.Kind.CrownM > 0f && ((uint)seed & 1u) == 1u ? new Transform3D(Basis.FromScale(new Vector3(-size, size, size)), o) : p.Transform;
             var custom = new Color(look.Kind.Fade.X, look.Kind.Fade.Y, look.Kind.Fade.Z, seed);
             Add((false, (int)MathF.Floor(o.X / CellM), (int)MathF.Floor(o.Z / CellM), p.Kind, CityModels.VariantOf(seed, look.Meshes.Length)), xf, custom);
             if (look.Far != null)
@@ -664,11 +813,11 @@ public sealed class CityDressing
         }
     }
     /// <summary>A place a kind may stand in a variant's frame, with its yaw and stretch along X. A block draws its roll
-    /// against the share of blocks that keep it.</summary>
-    internal readonly record struct Slot(string Kind, Vector2 At, float Yaw, float Stretch, int Roll, float Keep)
+    /// against the share of blocks that keep it. Size scales a sized tree whole.</summary>
+    internal readonly record struct Slot(string Kind, Vector2 At, float Yaw, float Stretch, int Roll, float Keep, float Size = 1f)
     {
-        /// <summary>Gets the turn and stretch every block stands it with.</summary>
-        public Basis Turn { get; } = new Basis(Vector3.Up, Yaw) * Basis.FromScale(new Vector3(Stretch, 1f, 1f));
+        /// <summary>Gets the turn, stretch and size every block stands it with.</summary>
+        public Basis Turn { get; } = new Basis(Vector3.Up, Yaw) * Basis.FromScale(new Vector3(Stretch * Size, Size, Size));
 
         /// <summary>Gets the roll's half of a block's key, the same on every block.</summary>
         public uint RollKey { get; } = Mix(unchecked((uint)Roll * 0x9E3779B1u));
@@ -695,6 +844,12 @@ public sealed class CityDressing
         /// <summary>Gets the tree's albedo gain (<see cref="VegetationModels.GainParam"/>). TUNE. The unlit tree has no night
         /// lighting of its own, so this puts it at the walk-ups' level.</summary>
         public float Gain { get; init; } = 1f;
+
+        /// <summary>Gets the crown's diameter in metres of a tree kind's model, 0 on a <c>gd_</c> kind.</summary>
+        public float CrownM { get; init; }
+
+        /// <summary>Gets a value indicating whether a tree is scaled to its slot's size, CrownM being the model's own.</summary>
+        public bool Sized { get; init; }
     }
 
     /// <summary>One cell of a variant layout: its surface kind, its region and its rect in the layout's frame.</summary>
@@ -708,6 +863,10 @@ public sealed class CityDressing
         public List<(string Kind, Vector2[] Points)> Lines { get; } = new();
 
         public List<Vector2[]> Paths { get; } = new();
+
+        /// <summary>Gets a value indicating whether this is a suburb layout, cut into house parcels with its trees as
+        /// cells. It holds a region a city block's layout never has.</summary>
+        public bool Parcels => Cells.Any(c => c.Region is "lawn" or "drive" or "plot" or "tree");
 
         /// <summary>Gets or sets the turn from the layout's frame to texture UV, null where the layout is in UV. A diagonal
         /// paint's layout lies along its strip: a point (x, y) is at <c>Origin + x * X + y * Y</c>.</summary>
@@ -802,6 +961,9 @@ public sealed class CityDressing
         public float LineDistance(Vector2 p) => Nearest(p, _lines);
 
         public float PathDistance(Vector2 p) => Nearest(p, _paths);
+
+        // Whether the point lies on a street band or on a lane or street cell.
+        public bool Road(Vector2 p) => OnStreet(p) || (TopCell(p) is >= 0 and var i && _layout.Cells[i].Region is "lane" or "street");
 
         private static void Segments(Vector2[] points, List<(Vector2, Vector2)> into)
         {

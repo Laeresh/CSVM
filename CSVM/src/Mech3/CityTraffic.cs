@@ -277,7 +277,10 @@ internal static class CityTraffic
 
     /// <summary>Whether cars drive over <paramref name="ground"/>: its layout repeats every <see cref="TileM"/>. The lane
     /// widths, the grid's street index and the block loops' corners are laid for C5's 256 m blocks.</summary>
-    internal static bool Drives(CityGround ground) => ground.TileM == TileM;
+    internal static bool Drives(CityGround ground) => Drives(ground.TileM);
+
+    /// <summary>Whether cars drive over a ground whose layout repeats every <paramref name="tileM"/> metres.</summary>
+    internal static bool Drives(float tileM) => tileM == TileM;
 
     /// <summary>The axis-aligned runs as grid lines of one 256 m index each.</summary>
     internal static GridLines Grid(List<Run> runs)

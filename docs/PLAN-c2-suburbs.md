@@ -127,7 +127,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ❌ Survey the residential paints and export C2's `ground_layout.json`
 12. ☑ `c2_ground.py`: the suburb block floor
-13. ☐ Yard dressing on the suburb floor, with palms
+13. ☑ Yard dressing on the suburb floor, with palms
 14. ☐ Look and cost check of the finished suburbs, and their test coverage
 15. ☑ A tile size per layout in the floor, its shader and the dressing, and C2's `ground_layout.json`
 
@@ -507,24 +507,65 @@ layout JSON, `index.json`) so `CityGround` loads it unchanged.
 **⚠ Traps.** The floor's brightness against C2's daylight paint is a look judgement;
 `--city-ground=<folder>` flies a second floor set for the comparison.
 
-## B13 ☐ Yard dressing on the suburb floor, with palms
+## B13 ☑ Yard dressing on the suburb floor, with palms
+
+**Landed.** Under Enhanced the yards of C2's suburb floor are dressed, sparsely, as dry ground is.
+`CityDressing.Slots` reads a suburb layout (one that holds a `lawn`, `drive`, `plot` or `tree`
+region) by rules of its own, and a city block's layout as before. The palms are the original's
+cards: the dressing adds none and keeps its pieces off their spots.
+
+- **Trees (decision 6).** Each `tree` cell stands one tree at its middle on every block, and no rule
+  adds another. The species comes from the crown box: `yardtree_citrus` under 4.5 m (the orchard
+  grids), `yardtree_broad` (a pepper tree or live oak) from 6.2 to 7.4 m up by a draw,
+  `yardtree_mid` (an elm or jacaranda) below, and 12 % of the cells under 6.2 m a
+  `yardtree_cypress`. The model is scaled to the cell's side. Near it is a 3D tree (178, 147, 68
+  and 51 triangles); far it is a flat canopy, one square of two triangles lying 0.3 m over the
+  ground with the crown painted from above and cut ragged by its alpha. The two cross-fade over the
+  3D Scenery band (400 to 600 m at `near`), the hand-over every far mesh of the dressing uses.
+  `vegetation_models/yardtree.py` writes them under `C2/`.
+- **Yards.** Fences, hedges and walls stand on every layout line. A garage stands on 55 % of the
+  pads, its doors toward the driveway; a sedan or a pickup on 30 % of the driveways, toward the
+  house; a shed (20 %), a washing line (30 %) and ash cans (30 %) in a back yard; a bench on 40 %
+  of the patios; a water tank by 45 % of the orchards and a shed on 20 % of the vacant dirt plots.
+- **Models.** `city_models/c2_ground_dressing.py` writes C2's own `gd_*.glb.bin` on the suburb
+  atlas, with `c5_ground_dressing.py`'s helpers: a weathered board fence, a low stucco wall, and
+  the new kinds `gd_garage`, `gd_laundry` and `gd_tank`. C2's `gd_truck` is a pickup with no
+  poster. The kinds resolve per chapter folder, so C5 loads none of C2's and stands no suburb kind.
+- **No traffic (decision 4).** With the car looks C2 reaches `CityTraffic.Build`, which logs
+  `city traffic: none, the ground repeats every 128 m and the lanes are laid for 256 m`.
+  `CityTrafficTests.OnlyAGroundAtTheLanesRepeatDrives` covers `Drives`.
+- **Cost.** C2 stands 117,955 instances in 1,190 near and 294 far nodes (14.2 MB), of which 16,644
+  are trees, 48,021 hedge pieces and 38,473 fence pieces; C5 stands 1,082,133 in 9,096 and 1,441.
+- **Brightness.** Whole-frame luma at 300 m against Original: resblock2 +23.2 (the bare floor
+  +25.9), a transition tile +9.6 (bare +10.8). The few trees bring back under 3 luma, so the
+  dry floor stays brighter than the paint.
+- **Weak points.** A flat canopy shows only from above: from a low pass the trees end at the
+  band and the houses beyond it stand treeless. The trees are low-polygon at 30 m. A fence or wall
+  shows its atlas cell's tile courses. No dressing casts a shadow.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Fences, hedges, sheds, cars and benches stand in the yards the suburb floor lays out, and
 palms stand where C5 stands its city tree.
 
 **Evidence (confidence: lead-only).** `CityDressing` stands the slots of the floor variant drawn at
 a block, kept by per-block rolls, from one `KindTable`, with `Tree = "citytree"` read through
-`VegetationModels.ForMean`. The `gd_` models live in `data/city_models/C5/`. Whether the kinds
-resolve per chapter folder, and whether the tree species can differ per chapter, was not read.
-<TODO: read where `CityDressing` loads the `gd_` models and the tree>
+`VegetationModels.ForMean`. The `gd_` models live in `data/city_models/C5/`. Both the `gd_` kinds
+(`CityModels.For`) and the tree (`VegetationModels.ForMean`) resolve per chapter folder.
 
 **Approach.** Write the C2 slot stamper after `c5_ground_dressing.py`. Reuse the `gd_` kinds; add a
 kind only where a suburb needs one the city lacks. Use C2's existing palm vegetation models for the
-tree rather than a new model.
+tree rather than a new model. Decision 6 replaced the last sentence: the trees are yard trees of
+their own, and the palms stay the original's cards.
 
-**Model recommendation.** <TODO: not settled this session>
+**Model recommendation.** Not needed; the item is closed.
 
-**Verify.** <TODO: not settled this session>
+**Verify.** `CityDressingTests` (a synthetic suburb layout and every shipped C2 variant),
+`CityTrafficTests`, the `city-buildings` suite, the three C5 golden poses and `c2-city` against
+their pins through `RunProbe.ps1`, and the Original and Enhanced captures of one pose file over a
+block, a district, a street, an orchard and the desert edge.
 
 **⚠ Traps.** C2's Rich vegetation already keeps clear of the airfield and studio buildings (#476,
 #420). Check that it and the dressing's palms do not both plant the same yards.

@@ -294,7 +294,7 @@ def bounds(mesh):
     return p.min(0), p.max(0)
 
 
-def parse_args():
+def parse_args(chapter):
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     p = argparse.ArgumentParser()
     p.add_argument("--out", default=os.path.dirname(os.path.abspath(__file__)))
@@ -302,15 +302,17 @@ def parse_args():
     # Accepted for the runner's sake: the montages are analysis/c5-ground/dressing_preview.py's.
     p.add_argument("--render")
     p.add_argument("--data-root")
-    p.add_argument("--chapter", default="C5", choices=["C5"])
+    p.add_argument("--chapter", default=chapter, choices=[chapter])
     return p.parse_args(argv)
 
 
-def main():
-    args = parse_args()
+def main(kinds, chapter):
+    """Writes every kind of kinds into the chapter's folder, on the atlas sheet in use (c2_ground_dressing.py
+    calls it for C2's)."""
+    args = parse_args(chapter)
     cb.vb.reset_scene()
     means = A.paint()[2]
-    for model, k in KINDS.items():
+    for model, k in kinds.items():
         if args.only and model not in args.only:
             continue
         nears = []
@@ -341,4 +343,5 @@ def main():
         cb.bpy.data.materials.remove(mat)
 
 
-main()
+if __name__ == "__main__":
+    main(KINDS, "C5")
