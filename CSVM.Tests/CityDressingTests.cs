@@ -244,10 +244,33 @@ public sealed class CityDressingTests
             kinds.UnionWith(slots.Select(s => s.Kind));
         }
         Assert.True(new[] { "gd_fence", "gd_hedge", "gd_wall", "gd_garage", "gd_sedan", "gd_shed", "gd_laundry", "gd_ashcans", "gd_bench", "gd_tank",
-            "yardtree_broad", "yardtree_mid", "yardtree_citrus", "yardtree_cypress" }.All(kinds.Contains), $"kinds {string.Join(", ", kinds)}");
+            "yardtree_broad", "yardtree_oak", "yardtree_mid", "yardtree_gum", "yardtree_citrus", "yardtree_cypress" }.All(kinds.Contains),
+            $"kinds {string.Join(", ", kinds)}");
         string city = Directory.GetFiles(Path.Combine(Folder, "ground"), "cblock*-*.json")[0];
         Assert.False(CityDressing.ParseVariant(File.ReadAllText(city)).Parcels);
         Assert.Empty(CityDressing.Spots(GroundJson, "cblock1"));
+    }
+
+    [Fact]
+    public void ATintedBufferGivesEachRowAColourOfItsSeedBeforeItsCustomData()
+    {
+        var rows = new List<(Transform3D Xf, Color Custom)>
+        {
+            (new Transform3D(Basis.Identity, new Vector3(1f, 2f, 3f)), new Color(4f, 5f, 6f, 1234567f)),
+            (new Transform3D(Basis.Identity, new Vector3(7f, 8f, 9f)), new Color(4f, 5f, 6f, 7654321f)),
+        };
+        float[] plain = CityDressing.Buffer(rows, Vector3.Zero);
+        float[] tinted = CityDressing.Tinted(plain, 0.14f);
+        Assert.Equal(40, tinted.Length);
+        for (int i = 0; i < 2; i++)
+        {
+            Assert.Equal(plain[(i * 16)..((i * 16) + 12)], tinted[(i * 20)..((i * 20) + 12)]);
+            Assert.Equal(plain[((i * 16) + 12)..((i * 16) + 16)], tinted[((i * 20) + 16)..((i * 20) + 20)]);
+            Assert.All(tinted[((i * 20) + 12)..((i * 20) + 15)], c => Assert.InRange(c, 0.79f, 1f));
+            Assert.Equal(1f, tinted[(i * 20) + 15]);
+        }
+        Assert.NotEqual(tinted[13], tinted[33]);
+        Assert.Equal(tinted, CityDressing.Tinted(plain, 0.14f));
     }
 
     // A flat square from (x, z) of the given edge at height y, as two triangles.

@@ -53,10 +53,15 @@ public sealed class CityDressing
 
     // TUNE. A tree cell under CitrusMaxM across is an orchard's citrus. A larger one is a broad crown from BroadMinM to
     // BroadMinM + BroadMixM by its draw, and a medium one below. CypressShare of those under CypressMaxM are a cypress.
-    private const float CitrusMaxM = 4.5f, BroadMinM = 6.2f, BroadMixM = 1.2f, CypressMaxM = 6.2f, CypressShare = 0.12f;
+    // OakShare of the broad crowns are an oak, and GumShare of the medium ones a gum.
+    private const float CitrusMaxM = 4.5f, BroadMinM = 6.2f, BroadMixM = 1.2f, CypressMaxM = 6.2f, CypressShare = 0.12f,
+        OakShare = 0.4f, GumShare = 0.1f;
 
     // TUNE. A yard tree's albedo gain, which sets its crown a step under a watered lawn in daylight.
     private const float YardGain = 0.6f;
+
+    // TUNE. How far a yard tree's instance colour strays below white, in sRGB: its value, and half as far its hue.
+    private const float YardTint = 0.14f;
 
     // TUNE. Each kind: its authored fade start and end in metres, stretched by the clutter fade scale as templates.zrd's
     // far_fade_range is. Then its footprint half extents for the clearance tests, and for a line kind the run it lays.
@@ -76,10 +81,12 @@ public sealed class CityDressing
         new("gd_garage", 200f, 300f, 2.7f, 1.7f),
         new("gd_laundry", 200f, 300f, 3.5f, 0.5f),
         new("gd_tank", 200f, 300f, 1.2f, 1.2f),
-        new("yardtree_broad", 300f, 450f, 0.6f, 0.6f) { Gain = YardGain, CrownM = 7.4f, Sized = true },
-        new("yardtree_mid", 300f, 450f, 0.6f, 0.6f) { Gain = YardGain, CrownM = 5.6f, Sized = true },
-        new("yardtree_citrus", 300f, 450f, 0.6f, 0.6f) { Gain = YardGain, CrownM = 3f, Sized = true },
-        new("yardtree_cypress", 300f, 450f, 0.6f, 0.6f) { Gain = YardGain, CrownM = 1.7f, Sized = true },
+        new("yardtree_broad", 300f, 450f, 0.6f, 0.6f) { Gain = YardGain, CrownM = 7.4f, Sized = true, Tint = YardTint },
+        new("yardtree_oak", 300f, 450f, 0.6f, 0.6f) { Gain = YardGain, CrownM = 7.4f, Sized = true, Tint = YardTint },
+        new("yardtree_mid", 300f, 450f, 0.6f, 0.6f) { Gain = YardGain, CrownM = 5.6f, Sized = true, Tint = YardTint },
+        new("yardtree_gum", 300f, 450f, 0.6f, 0.6f) { Gain = YardGain, CrownM = 5f, Sized = true, Tint = YardTint },
+        new("yardtree_citrus", 300f, 450f, 0.6f, 0.6f) { Gain = YardGain, CrownM = 3f, Sized = true, Tint = YardTint },
+        new("yardtree_cypress", 300f, 450f, 0.6f, 0.6f) { Gain = YardGain, CrownM = 1.7f, Sized = true, Tint = YardTint },
     };
 
     private readonly GameZ _gamez;
@@ -129,7 +136,11 @@ public sealed class CityDressing
                 {
                     var far = VegetationModels.ForMean(chapter, kind.Name + "_far", null) is { } stand
                         ? (stand.Mesh, (Material)VegetationModels.Material(stand, lit: true, fogged: true, cardWidth: kind.CrownM, far: true, gain: true, scaled: kind.Sized)) : ((Mesh, Material)?)null;
-                    looks[kind.Name] = new Look(kind, new Mesh[] { model.Mesh },
+                    // A species may ship further shapes on the first one's atlas, numbered from 2.
+                    var shapes = new List<Mesh> { model.Mesh };
+                    while (kind.Sized && VegetationModels.ForMean(chapter, $"{kind.Name}{shapes.Count + 1}", null) is { } shape)
+                        shapes.Add(shape.Mesh);
+                    looks[kind.Name] = new Look(kind, shapes.ToArray(),
                         VegetationModels.Material(model, lit: true, fogged: true, cardWidth: kind.CrownM, gain: true, scaled: kind.Sized), far);
                 }
             }
@@ -458,6 +469,25 @@ public sealed class CityDressing
         return buffer;
     }
 
+    /// <summary><paramref name="buffer"/> with an instance colour in every row, before its custom data. The colour is
+    /// drawn from the row's seed: up to <paramref name="spread"/> under white, leaning yellow or blue by half of it.</summary>
+    internal static float[] Tinted(float[] buffer, float spread)
+    {
+        var tinted = new float[buffer.Length / 16 * 20];
+        for (int i = 0; i < buffer.Length / 16; i++)
+        {
+            var from = buffer.AsSpan(i * 16, 16);
+            var to = tinted.AsSpan(i * 20, 20);
+            from[..12].CopyTo(to);
+            from[12..].CopyTo(to[16..]);
+            uint seed = (uint)from[15];
+            float value = 1f - (spread * Unit(Mix(seed ^ 0x51ED270Bu)));
+            float lean = Unit(Mix(seed ^ 0x2545F491u));
+            (to[12], to[13], to[14], to[15]) = (value * (1f - (0.5f * spread * lean)), value, value * (1f - (0.5f * spread * (1f - lean))), 1f);
+        }
+        return tinted;
+    }
+
     private static List<Slot>? SlotsFor(string image, string set, CityGround.PaintLayout spec, string? groundJson,
         Dictionary<string, List<Slot>?> slotsOf)
     {
@@ -514,7 +544,8 @@ public sealed class CityDressing
             float side = cell.Rect.Size.X * tileM;
             string species = side < CitrusMaxM ? "yardtree_citrus"
                 : side < CypressMaxM && Unit(c, 11) < CypressShare ? "yardtree_cypress"
-                : side >= BroadMinM + (BroadMixM * Unit(c, 12)) ? "yardtree_broad" : "yardtree_mid";
+                : side >= BroadMinM + (BroadMixM * Unit(c, 12)) ? (Unit(c, 14) < OakShare ? "yardtree_oak" : "yardtree_broad")
+                : Unit(c, 15) < GumShare ? "yardtree_gum" : "yardtree_mid";
             // A cypress is no wider for a wider cell: it rolls its own height.
             float size = species == "yardtree_cypress" ? 0.8f + (0.45f * Unit(c, 13)) : side / Find(species)!.CrownM;
             slots.Add(new Slot(species, cell.Rect.GetCenter(), 0f, 1f, roll, 1f, size));
@@ -775,12 +806,15 @@ public sealed class CityDressing
             var mm = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseColors = look.Kind.Tint > 0f,
                 UseCustomData = true,
                 Mesh = mesh,
                 InstanceCount = list.Count,
             };
             // Count the packed array, not mm.Buffer: its getter is a GPU readback here (#446).
             var buffer = Buffer(list, centre);
+            if (look.Kind.Tint > 0f)
+                buffer = Tinted(buffer, look.Kind.Tint);
             mm.Buffer = buffer;
             bytes += buffer.Length * sizeof(float);
             var group = far ? FarRoot : NearRoot;
@@ -850,6 +884,9 @@ public sealed class CityDressing
 
         /// <summary>Gets a value indicating whether a tree is scaled to its slot's size, CrownM being the model's own.</summary>
         public bool Sized { get; init; }
+
+        /// <summary>Gets how far a tree's instance colour strays below white, 0 for a kind drawn without one.</summary>
+        public float Tint { get; init; }
     }
 
     /// <summary>One cell of a variant layout: its surface kind, its region and its rect in the layout's frame.</summary>

@@ -131,7 +131,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 13. ☑ Yard dressing on the suburb floor, with palms
 14. ☐ Look and cost check of the finished suburbs, and their test coverage
 16. ☑ Roof colours rolled per placed house from a wider palette
-17. ☐ Detailed yard trees on the Appalachian hero builder
+17. ☑ Detailed yard trees on the Appalachian hero builder
 15. ☑ A tile size per layout in the floor, its shader and the dressing, and C2's `ground_layout.json`
 
 ## Dependency and parallelism notes
@@ -679,3 +679,32 @@ roof goes on row 4 or 5. The neutral cells are painted at `ROLLED_MEAN` and the 
 by `RolledRoofGain`, its inverse; change both together. A rolled roof skips the grade, so a palette
 colour is the colour shown in full light, and the Enhanced light lifts it a step. The Original look
 is untouched: it draws the original meshes.
+
+## B17 ☑ Detailed yard trees on the Appalachian hero builder
+
+**Landed.** `yardtree.py` imports `appalachiatree.py`'s skeleton, bark, leaf-card and atlas functions
+and gives them open-grown shapes with a short trunk and a low, wide crown. C2 stands six species:
+California pepper tree, coast live oak, an elm or jacaranda, eucalyptus, an orange tree and Italian
+cypress, the first three in two shapes. A near model is 220 to 664 triangles and serves the whole
+near band; the far tier is the flat canopy, painted from the near model's leaf cards seen from
+above. Each tree takes an instance colour from its seed, the same on its near and far twin.
+`CityDressing` gains a tinted kind flag, further shapes per sized tree kind and the oak and gum
+shares.
+
+**Verified.** <pending orchestrator run> The item's own checks: targeted units 38 of 38, the
+`city-buildings` suite, the format gate, four golden poses on their pins, and APPALACHIA's 33 models
+regenerating byte-identical.
+
+**Goal.** A yard tree reads as a tree from 30 m beside a palm card: a trunk and limbs, and a ragged
+crown with sky through it.
+
+**Evidence (confidence: traced).** The user asked for it on the first yard trees: "build some more
+detailed trees look at the appalachian hero models if we can reuse them or build something
+similar". An Appalachian hero is about 2,240 to 2,490 triangles and its species are an eastern
+forest's, grown tall and narrow.
+
+**Approach.** Reuse the builder, not the models. No middle tier: a yard crown is small enough for one
+model.
+
+**Traps.** At 12 m the leaf cards show as flat sheets. The tint reaches the bark. The trees are
+about 3.3 times heavier than the first ones, and no frame cost is measured.

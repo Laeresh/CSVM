@@ -837,13 +837,22 @@ window and never with the blender-mcp tools, which drive the user's live Blender
   `cottonwood` with `cottonwood_far`, `citytree.py`'s builders (imported, its `main` runs only as a
   script) at a broader crown in pale dusty olive on an atlas of its own. Its
   files were written under Blender 5.3 (`-Blender`), as the farm-town models were.
-  `yardtree.py` builds C2's four yard trees for the tree cells of the suburb floor, which no card
-  meets: `yardtree_broad` (a pepper tree or live oak), `yardtree_mid` (an elm or jacaranda),
-  `yardtree_citrus` (an orchard's orange tree) and `yardtree_cypress`, each `citytree.py`'s builder
+  `yardtree.py` builds C2's six yard trees for the tree cells of the suburb floor, which no card
+  meets: `yardtree_broad` (a weeping California pepper tree), `yardtree_oak` (a coast live oak),
+  `yardtree_mid` (an elm or jacaranda), `yardtree_gum` (a eucalyptus), `yardtree_citrus` (an
+  orchard's orange tree, in fruit) and `yardtree_cypress` (an Italian cypress), each open-grown
   on its own atlas at a reference crown diameter (`SPECS`' `crown`, which `CityDressing`'s kind
-  table repeats as `CrownM` and scales to the cell). Each `_far` twin is the flat canopy: one
-  square of that diameter lying 0.3 m over the ground, on its own texture of the crown seen from
-  above, cut to a ragged outline by the alpha.
+  table repeats as `CrownM` and scales to the cell). It imports `appalachiatree.py`'s builders
+  (whose `main` runs only as a script) and builds each near model as that forest builds a hero: a
+  curving trunk, limbs and a crown of cupped alpha-tested leaf-cluster cards with normals leaning
+  out of the crown, plus hanging strand cards on the pepper tree and the eucalyptus. A card is a 3
+  by 2 grid, so a near model holds 220 (cypress) to 664 (pepper tree) triangles, where a forest
+  hero holds about 2,400 and a forest middle model about 280. The colour is in the texture, and
+  `CityDressing` tints each tree by its instance colour. The pepper tree, the oak and the elm ship
+  a second shape (`<name>2`) on the first one's atlas. Each `_far` twin is the flat canopy: one
+  square of the first shape's width lying 0.3 m over the ground, on its own texture painted from
+  that shape's leaf cards seen from above, the higher the lighter, cut to their outline by the
+  alpha.
   `appalachiatree.py` builds the ridge-and-valley forest under `APPALACHIA/`, seven species (oak,
   maple, hickory, poplar, pine, hemlock and a dead chestnut snag) in three tiers each: a `_hero` near
   model with a branched skeleton and a crown of alpha-tested leaf-cluster cards, a middle model
