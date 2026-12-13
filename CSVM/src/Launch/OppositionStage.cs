@@ -327,7 +327,7 @@ internal sealed class OppositionStage
         // The cargo zeppelin builds with its own remainder, on seed 0's fittings.
         _flaggedHull = _in.World is not { } world ? null
             : name == CargoHull.Node ? CargoHull.Build(world.WorldRoot ?? _in.WorldRoot, world, owner, decals)
-            : CargoHull.Build(classes[name], world.WorldRoot ?? _in.WorldRoot, world, owner);
+            : CargoHull.Build(classes[name], world.WorldRoot ?? _in.WorldRoot, world, owner, logo: CargoHull.LogoOf(owner, decals));
         if (_flaggedHull == null)
             return null;
         Log.Info("world", $"--zeppelin={name}: in {owner!.Id}'s colours at ({def.Position.X:0},{def.Position.Y:0},{def.Position.Z:0}) on {borrowed!.Node}'s net '{def.Net}', enemy team");

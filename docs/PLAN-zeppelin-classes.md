@@ -120,7 +120,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, generator and kit, Chicago
 
-7. ☐ `zeppelin.py`: hull, sections, engine pods, stand-ins, collision, debris, masks
+7. ☑ `zeppelin.py`: hull, sections, engine pods, stand-ins, collision, debris, masks
 8. ☑ `--zeppelin=<class>` spawn flag
 9. ☐ Model animations played on the sim clock
 10. ☐ Hook parts that carry their own approach, cranes and cargo bay doors driven by it
@@ -472,7 +472,40 @@ pass unchanged.
 
 # Wave B, generator and kit, Chicago
 
-## B7 ☐ `zeppelin.py`: hull, sections, engine pods, stand-ins, collision, debris, masks
+## B7 ☑ `zeppelin.py`: hull, sections, engine pods, stand-ins, collision, debris, masks
+
+**Landed.** `CSVM/data/generated_models/zeppelin.py` builds a class's model from its class file and
+`rules.json`, in the cargo zeppelin's node contract: `scripts\MakeVegetationModel.ps1 -Folder
+generated_models -Species zeppelin -Class <class>`, with `-Fins <form>` for a trial build that is not
+written into `models/`. `zeppelin_kit.py` holds the blocks both hull scripts share (the loft, sections
+and frames, fins, nacelles, logos, debris, stand-ins, collision hulls, mask bakes, export, review
+renders); `cargo_hull.py` imports it and writes the same ten files byte for byte. The generator refuses
+a class with turrets or siege guns until those part kinds exist; `build()` marks where they go.
+
+A class file's `shape` holds `beam`, `height`, `bow`, `stern`, `stern_power`, `stern_tip`, one `fins`
+form, `gondolas` (their count must match the journal's), `engine_rows` (their counts a side must sum to
+half the engines), `logo`, and the four `masks` as a base colour, a fin colour and banded areas. An
+unknown or missing key and an unknown fin form are refused with the file and key. The fin forms are
+the cargo zeppelin's seven, scaled by hull length and radius, and `fins_raked` (large, raked hard, its
+tip trailing past the stern), added for Chicago.
+
+Chicago is generated: 530.4 m, 4 sections, 16 engine pods in two rows of four a side, a long ventral
+gallery and a nose car, 26 collision hulls, 9 debris parts, a 3.3 MB model with 4096 and 2048 atlases.
+Its proportions are a reading of a 640 px side view. Open for B11: its upper and lower fins are the
+same size where the picture's lower fin is larger, and a flank logo does not burn with its gas bag.
+
+`CargoHull.LogoOf` gives every class its owner's logo, and a hull with no logo picture hides its
+panels.
+
+**Verified.** `git status` on the generator's tree shows the cargo zeppelin's ten model files
+unmodified after two regenerations. `ZeppelinModelTests` reads each generated class model and checks
+its sections and pods against its class file. On the merged tree the orchestrator ran 10883 unit tests
+(passed, 6 skipped) and `zeppelin-class-flag`, `career-cargo-raid`, `career-cargo-hull-looks` and
+`net-coop-career-hulls` (passed, engine errors clean), and flew `--zeppelin=chicago` on C1 in four
+owners' colours, one per mask: the log wires 4 of 4 gas bags and 16 of 16 engines, and each capture
+shows the hull painted with its logo. The user's look verdict on Chicago is owed (B11).
+
+**Original approach (kept for reference).**
 
 **Goal.** One headless Blender script builds a hull from a class file and the rules file and writes a
 model that follows A5's node contract, with its atlases and four owner-kind masks.

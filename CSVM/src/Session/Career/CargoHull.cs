@@ -68,14 +68,17 @@ internal static class CargoHull
     /// <see cref="Class"/>.</summary>
     public static Node3D? Build(Node3D parent, AnimRuntime world, Faction? owner, TextureArchive? decals = null, ulong seed = 0)
     {
-        var livery = owner == null ? null : Livery(owner, HangarPaintTables.Default);
-        var logo = livery != null && decals?.FindByDecalIndex(livery.Value.Logo) is { } decal ? decals.FindImage(decal) : null;
+        var logo = LogoOf(owner, decals);
         var (fitting, decked, tail) = Fittings(seed);
         var hull = Build(Class, parent, world, owner, Shown, HullOf, logo, h => Fit(h, fitting, decked, tail, logo != null));
         if (hull != null)
             Log.Info("core", $"career: cargo hull built of {hull.GetChildCount()} named part(s), crane {fitting}, tail {tail}{(decked ? ", decked" : string.Empty)}, seed {seed}");
         return hull;
     }
+
+    /// <summary><paramref name="owner"/>'s logo picture out of the session's decals. Null where it has none.</summary>
+    public static Image? LogoOf(Faction? owner, TextureArchive? decals) =>
+        owner != null && Livery(owner, HangarPaintTables.Default) is { } livery && decals?.FindByDecalIndex(livery.Logo) is { } decal ? decals.FindImage(decal) : null;
 
     /// <summary>Builds <paramref name="cls"/>'s generated model under <paramref name="parent"/> in <paramref name="owner"/>'s colours,
     /// rigged and indexed. A class with read-time rules of its own passes them, its logo picture and its fittings, which run
@@ -95,6 +98,14 @@ internal static class CargoHull
 
         hull.Name = cls.Name;
         GeneratedModels.HideHullsOf(hull);
+
+        // A logo panel with no picture would draw its missing texture.
+        if (logo == null)
+        {
+            foreach (var panel in hull.GetChildren().OfType<Node3D>().Where(n => n.Name.ToString().StartsWith("logo_", StringComparison.Ordinal)))
+                AnimRuntime.SetSubtreeActive(panel, false);
+        }
+
         fit?.Invoke(hull);
         if (!ZeppelinRigger.Rig(cls, hull, parent, world))
         {

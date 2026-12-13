@@ -88,7 +88,54 @@ battery's damage factor on the cannonball is `siege_damage_factor[calibre]`.
 
 ### `shape`
 
-An object the reader does not interpret. Its keys belong to the model generator.
+What the model generator (`CSVM/data/generated_models/zeppelin.py`) needs and the journal does not print.
+The C# reader keeps it opaque; the generator refuses an unknown or missing key or a malformed value, naming
+the file and the key (`chicago.json shape.fins: unknown fin form ...`). A class with an empty `shape` has no
+model. A station is a share of the hull's length, 0 at the bow and 1 at the stern. Every key is required
+except an area's `above` and `below`.
+
+| Key | Form | Meaning |
+|---|---|---|
+| `beam`, `height` | metres | the envelope's greatest width and height |
+| `bow` | share of the length | the elliptic bow; a short bow is a blunt one |
+| `stern`, `stern_power`, `stern_tip` | share, exponent, share of the radius | the stern's taper: over the last `stern` of the length the radius falls as 1 − u^`stern_power` to `stern_tip` (0 for a point) |
+| `fins` | a fin form, below | the class's one tail, written as the node `fins` |
+| `gondolas` | list of `{from, to, width, height}` | a car under the envelope from station `from` to `to`, metres wide and tall, its top at the envelope's lowest point over its length; the count must equal the journal's `gondolas` where printed |
+| `engine_rows` | list of `{from, to, count, height}` | `count` pods a side spaced evenly from station `from` to `to`, at `height` × half the envelope's height (negative below the waist); the counts of a side add up to half the class's engines |
+| `logo` | `{at, half, above}` | the flank logo's station, half its side in metres, and degrees above the waist |
+| `masks` | `nation`, `corporation`, `security`, `pirate` | one paint pattern per owner kind, below |
+
+Gas bags, the engine count and the length come from the resolved class, not from `shape`: one section per
+gas bag, cut evenly along the hull, and one pod per engine, split evenly port and starboard.
+
+**Fin forms.** A form is drawn for the cargo zeppelin's hull and scaled to the class's half-length and
+half-height. Each but `fins_h` is a cross of four fins.
+
+| Form | Shape |
+|---|---|
+| `fins` | rounded |
+| `fins_flat` | a long raked leading edge under a flat top |
+| `fins_steep` | short and upright |
+| `fins_long` | its rudder past the stern |
+| `fins_swept` | the rudder raked aft |
+| `fins_arc` | a flat top over a rounded leading edge |
+| `fins_raked` | large, raked hard, its tip trailing past the stern (Chicago) |
+| `fins_h` | a tailplane each side with an end plate on its tip |
+
+A new form goes into `TAILS` in `zeppelin_kit.py` (with its span in `SPANS` where it is not the standard
+one). The cargo zeppelin's seed draws only from its own six forms, so a new form never joins its roll.
+
+**Masks.** A mask gives each canvas texel an owner colour from 1 to 3, or 0 for bare canvas:
+
+| Key | Form | Meaning |
+|---|---|---|
+| `base` | 0 to 3 | the colour under every area |
+| `fins` | 0 to 3 | the fins' colour, over every area |
+| `areas` | list of `{colour, stations, above, below}` | each painted over the ones before it: the stretch from `stations[0]` to `stations[1]` between a lower edge `above` and an upper edge `below`, in degrees above the waist (−90 the keel, 90 the spine, the same on both flanks); each edge is a `[first, last]` pair running straight along the stretch, and defaults to the keel and the spine |
+
+A sloped edge draws a sweep or a diagonal; equal pairs draw a stripe along the hull; an area without edges is
+a band round it. The pattern lives in the mask, the colours never do: the game tints colour 1, 2 and 3 with
+the owning faction's colours.
 
 ### `route_motion`
 
@@ -193,3 +240,6 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   calibre the journal prints from .30 to .70 has its own gun.
 - The hit-point factors, the size class and lift band limits and `gas_bag_round_up_from` are first
   values for tuning, not figures from the journal.
+- `CSVM.Tests/ZeppelinModelTests.cs` reads each class model that has a `shape` and checks it holds exactly
+  the sections and engine pods the class resolves to. A `shape` is read from the journal's picture of the
+  class for its silhouette and where the paint bands sit; its colours, lettering and logo are not copied.

@@ -1,0 +1,832 @@
+"""The blocks every generated zeppelin is built from: cargo_hull.py's own hull and zeppelin.py's classes.
+
+A hull is an envelope lofted round a profile, cut into sections (one gas bag each) with the rib frame a burnt
+section leaves, plus nacelles, fins, stand-ins, collision hulls, debris, logo squares and the owner-paint masks.
+Everything is drawn in the gamez frame: metres, Y up, the bow toward -Z, starboard +X, the origin at the
+envelope's middle. A script calls nothing here before importing it; the material table is configured on import.
+"""
+
+import argparse
+import math
+import os
+import sys
+import zlib
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "model_kit"))
+sys.path.insert(0, HERE)
+import coal_town as A  # noqa: E402
+import farms as F  # noqa: E402
+import model_kit as K  # noqa: E402
+from model_kit import V, Mesh, beam, box, poly, put, rot  # noqa: E402
+
+cb = K.cb
+bpy = cb.bpy
+vb = cb.vb
+UP = np.array((0.0, 1.0, 0.0))
+
+# Tiles are a ship's, not a shed's: a photo spans about as many metres as its 1K holds atlas texels, so the bake
+# reads it as weathering instead of sampling noise.
+MATS = F.MATS + [
+    ("hull_canvas", "dirty_concrete", 90.0, (1.0, 1.0, 1.0), (0.66, 0.64, 0.58), 0.9),
+    ("hull_tape", "dirty_concrete", 90.0, (1.0, 1.0, 1.0), (0.45, 0.44, 0.40), 0.9),
+    ("hull_plate", "rusty_metal_sheet", 60.0, (1.0, 1.0, 1.0), (0.55, 0.57, 0.59), 0.82),
+    ("hull_steel", "rusty_metal_sheet", 60.0, (1.0, 1.0, 1.0), (0.21, 0.22, 0.24), 0.85),
+    ("hull_girder", "rusty_metal_02", 40.0, (1.0, 1.0, 1.0), (0.44, 0.45, 0.46), 0.7),
+    ("hull_dark", None, 1.0, (0.03, 0.03, 0.035), None, 0.0),
+    ("hull_glass", None, 1.0, (0.05, 0.08, 0.10), None, 0.0),
+    ("hull_deck", "weathered_planks", 16.0, (0.95, 0.88, 0.76), None, 0.0),
+    ("hull_white", None, 1.0, (0.78, 0.78, 0.74), None, 0.0),
+    ("hull_cable", None, 1.0, (0.07, 0.07, 0.07), None, 0.0),
+    ("fit_steel", "rusty_metal_sheet", 20.0, (1.0, 1.0, 1.0), (0.23, 0.24, 0.26), 0.85),
+    ("fit_plate", "rusty_metal_sheet", 20.0, (1.0, 1.0, 1.0), (0.52, 0.54, 0.56), 0.82),
+    ("fit_girder", "rusty_metal_02", 14.0, (1.0, 1.0, 1.0), (0.40, 0.41, 0.42), 0.7),
+    ("hull_bag", "dirty_concrete", 60.0, (1.0, 1.0, 1.0), (0.62, 0.55, 0.40), 0.85),
+]
+CALM = {"hull_canvas": 0.6, "hull_tape": 0.6, "hull_bag": 0.7}
+M = {name: i for i, (name, *_) in enumerate(MATS)}
+CH = M["char"]
+K.configure([t for _, _, t, *_ in MATS], CH)
+CV, TP, PL, ST, GI, DK, GL = (M[k] for k in ("hull_canvas", "hull_tape", "hull_plate", "hull_steel", "hull_girder", "hull_dark", "hull_glass"))
+DE, WH, CA, FS, FP, FG = (M[k] for k in ("hull_deck", "hull_white", "hull_cable", "fit_steel", "fit_plate", "fit_girder"))
+BAG = M["hull_bag"]
+
+
+def seeded(stem, name):
+    return np.random.default_rng(zlib.crc32((stem + ":" + name).encode()))
+
+
+# ---- small blocks
+
+def tube(m, x, y, z0, z1, r0, r1, k, n=10, cap0=None, cap1=None):
+    """A frustum along Z about (x, y)."""
+    a = [V((x + r0 * math.cos(2 * math.pi * i / n), y + r0 * math.sin(2 * math.pi * i / n), z0)) for i in range(n)]
+    b = [V((x + r1 * math.cos(2 * math.pi * i / n), y + r1 * math.sin(2 * math.pi * i / n), z1)) for i in range(n)]
+    for i in range(n):
+        j = (i + 1) % n
+        poly(m, [a[i], a[j], b[j], b[i]], k, V(((a[i] + a[j])[0] / 2 - x, (a[i] + a[j])[1] / 2 - y, (r0 - r1) * 0.5)))
+    if cap0 is not None:
+        poly(m, a, cap0, (0, 0, -1 if z0 < z1 else 1))
+    if cap1 is not None:
+        poly(m, b, cap1, (0, 0, 1 if z0 < z1 else -1))
+
+
+def lattice(m, a, b, k, panels, t=0.5, lace=0.25):
+    """A lattice girder: chords from each point of a to the same of b, laced zigzag between neighbouring chords."""
+    a, b = [V(p) for p in a], [V(p) for p in b]
+    n = len(a)
+    for p, q in zip(a, b):
+        beam(m, p, q, k, t)
+    for c in range(n):
+        d = (c + 1) % n
+        if n == 2 and c == 1:
+            break
+        for i in range(panels):
+            u0, u1 = i / panels, (i + 1) / panels
+            p0, p1 = (a[c], a[d]) if i % 2 == 0 else (a[d], a[c])
+            q0, q1 = (b[c], b[d]) if i % 2 == 0 else (b[d], b[c])
+            beam(m, p0 + (q0 - p0) * u0, p1 + (q1 - p1) * u1, k, lace)
+
+
+def rail(m, p, q, k, h=1.1, step=2.5, t=0.08):
+    """A light handrail from p to q: two rails and a post every step."""
+    p, q = V(p), V(q)
+    beam(m, p + UP * h, q + UP * h, k, t)
+    beam(m, p + UP * h * 0.5, q + UP * h * 0.5, k, t * 0.7)
+    n = max(1, int(np.linalg.norm(q - p) / step))
+    for i in range(n + 1):
+        at = p + (q - p) * i / n
+        beam(m, at, at + UP * h, k, t)
+
+
+def ladder(m, p, q, k, out, w=0.6, step=0.5):
+    """A ladder from p up to q, its rungs across the horizontal at right angles to out."""
+    p, q, out = V(p), V(q), V(out)
+    side = np.cross(UP, out)
+    side = side / np.linalg.norm(side) * w / 2
+    beam(m, p - side, q - side, k, 0.07)
+    beam(m, p + side, q + side, k, 0.07)
+    n = max(1, int(np.linalg.norm(q - p) / step))
+    for i in range(1, n):
+        at = p + (q - p) * i / n
+        beam(m, at - side, at + side, k, 0.05)
+
+
+def taper_box(m, x, y0, y1, z0, z1, f, k):
+    """A box whose far end (z1) is drawn in to f of its width and height about its middle."""
+    cy = (y0 + y1) / 2
+    a = [(-x, y0, z0), (x, y0, z0), (x, y1, z0), (-x, y1, z0)]
+    b = [(-x * f[0], cy + (y0 - cy) * f[1], z1), (x * f[0], cy + (y0 - cy) * f[1], z1), (x * f[0], cy + (y1 - cy) * f[1], z1), (-x * f[0], cy + (y1 - cy) * f[1], z1)]
+    outs = [(0, -1, 0), (1, 0, 0), (0, 1, 0), (-1, 0, 0)]
+    for i in range(4):
+        j = (i + 1) % 4
+        poly(m, [a[i], a[j], b[j], b[i]], k, outs[i])
+    poly(m, b, k, (0, 0, 1 if z1 > z0 else -1))
+
+
+# ---- the envelope
+
+class Hull:
+    """An envelope of half-length L, half-beam RX and half-height RY round prof(z), the radius at z as a share
+    of the greatest. sect holds the sections' ends, bow first; each section is lofted through rings + 1 rings
+    (rings is one count, or one per section), a main frame and its tape on every sixth of them."""
+
+    def __init__(self, L, RX, RY, sect, prof, sides=36, rings=12):
+        self.L, self.RX, self.RY, self.sect, self.prof, self.sides, self.rings = L, RX, RY, sect, prof, sides, rings
+
+    def hull(self, th, z, s=1.0, off=0.0):
+        k = self.prof(z) * s
+        return V(((self.RX * k + off) * math.cos(th), (self.RY * k + off) * math.sin(th), z))
+
+    def under(self, x, z):
+        """The envelope's underside over (x, z)."""
+        k = self.prof(z)
+        return -self.RY * k * math.sqrt(max(0.0, 1 - (x / (self.RX * k)) ** 2))
+
+    def ring(self, z, n=None, sag=True, s=1.0):
+        """A ring's points: each stringer and, with sag, the point halfway to the next, all on the hull's ellipse."""
+        n = n or self.sides
+        pts, half = [], math.pi / n
+        for i in range(n):
+            th = 2 * math.pi * i / n + half
+            pts.append(self.hull(th, z, s))
+            if sag:
+                pts.append(self.hull(th + half, z, s))
+        return pts
+
+    def skin(self, m, a, b, k, flip=False):
+        """The band between two rings. Its UV runs round the hull and along it in metres over the material's tile,
+        so the photo crosses the facets unbroken; a planar map a facet would turn the envelope into a patchwork."""
+        RX, RY = self.RX, self.RY
+        n = len(a)
+        for i in range(n):
+            j = (i + 1) % n
+            q = [a[i], a[j], b[j], b[i]]
+            mid = sum(q) / 4
+            out = V((mid[0], mid[1], 0.0))
+            th0 = math.atan2(mid[1] / RY, mid[0] / RX)
+            uvs = []
+            for p in q:
+                th = math.atan2(p[1] / RY, p[0] / RX) if abs(p[0]) + abs(p[1]) > 1e-6 else th0
+                th = th0 + math.atan2(math.sin(th - th0), math.cos(th - th0))
+                uvs.append((th * 50.0 / K.TILE[k], p[2] / K.TILE[k]))
+            m.face(q, uvs, k, -out if flip else out)
+
+    def section_rings(self, si):
+        return self.rings if isinstance(self.rings, int) else self.rings[si]
+
+    def section_z(self, si):
+        return [float(z) for z in np.linspace(self.sect[si], self.sect[si + 1], self.section_rings(si) + 1)]
+
+    def envelope(self, si):
+        L, ring, skin, prof = self.L, self.ring, self.skin, self.prof
+        m = Mesh()
+        zs = self.section_z(si)
+        for za, zb in zip(zs, zs[1:]):
+            skin(m, ring(za), ring(zb), CV)
+        if si == len(self.sect) - 2 and prof(L) > 0:
+            tip = V((0.0, 0.0, L + 5.0))
+            r = ring(L)
+            for i in range(len(r)):
+                a, b = r[i], r[(i + 1) % len(r)]
+                poly(m, [a, b, tip], CV, V((a[0] + b[0], a[1] + b[1], 4.0)))
+        # The gas bag's domed ends, so a burnt neighbour shows a closed bag and not the inside of a tube.
+        for z, d in ((zs[0], 1), (zs[-1], -1)):
+            if abs(z) < L:
+                r, top = ring(z + d * 1.5, sag=0, s=0.955), V((0.0, 0.0, z - d * 9.0))
+                for i in range(len(r)):
+                    poly(m, [r[i], r[(i + 1) % len(r)], top], BAG, (0, 0, -d))
+                # The collar from the canvas's edge in to the dome, so no sky shows between the two.
+                o = ring(z)
+                for i in range(len(r)):
+                    j = (i + 1) % len(r)
+                    poly(m, [o[2 * i], o[2 * i + 1], o[(2 * i + 2) % len(o)], r[j], r[i]], BAG, (0, 0, -d))
+        # A doped tape over every other ring, where the canvas is laced to a main frame.
+        for z in zs[0::self.section_rings(si) // 6]:
+            if prof(z) > 0.12 and (si == 0 or z > zs[0]):
+                skin(m, ring(z - 0.6, s=1.003), ring(z + 0.6, s=1.003), TP)
+        return m
+
+    def frame(self, si):
+        """The section's ribs: a ring girder at each main frame and twelve longitudinals between them."""
+        ring, skin, prof, hull, SIDES = self.ring, self.skin, self.prof, self.hull, self.sides
+        m = Mesh()
+        zs = self.section_z(si)
+        main = [z for z in zs[0::self.section_rings(si) // 6] if prof(z) > 0.1]
+        for z in main:
+            o, i_ = ring(z, sag=0, s=0.985), ring(z, sag=0, s=0.93)
+            for k in range(SIDES):
+                j = (k + 1) % SIDES
+                for s in (-1, 1):
+                    poly(m, [o[k], o[j], i_[j], i_[k]], GI, (0, 0, s))
+            fa, fb = ring(z - 0.7, sag=0, s=0.93), ring(z + 0.7, sag=0, s=0.93)
+            skin(m, fa, fb, GI)
+            skin(m, fa, fb, GI, flip=True)
+        for g in range(12):
+            th = 2 * math.pi * g / 12 + math.pi / SIDES
+            for za, zb in zip(zs, zs[1:]):
+                if prof(za) < 0.1 and prof(zb) < 0.1:
+                    continue
+                q = [hull(th - 0.012, za, 0.975), hull(th + 0.012, za, 0.975), hull(th + 0.012, zb, 0.975), hull(th - 0.012, zb, 0.975)]
+                out = V((math.cos(th), math.sin(th), 0.0))
+                poly(m, q, GI, out)
+                poly(m, q, GI, -out)
+        # The keel corridor along the bottom: a three-chord lattice from ring to ring.
+        live = [z for z in zs if prof(z) > 0.2]
+        for za, zb in zip(live, live[1:]):
+            ya, yb = -self.RY * prof(za) * 0.93, -self.RY * prof(zb) * 0.93
+            lattice(m, [(0, ya + 3.0, za), (2.0, ya, za), (-2.0, ya, za)], [(0, yb + 3.0, zb), (2.0, yb, zb), (-2.0, yb, zb)], GI, 2, t=0.4, lace=0.25)
+        return m
+
+    def stand_in(self, m, sides, rings):
+        """The envelope alone in sides stringers and rings bands, for a stand-in."""
+        zs = [float(z) for z in np.linspace(-self.L, self.L, rings + 1)]
+        for za, zb in zip(zs, zs[1:]):
+            self.skin(m, self.ring(za, n=sides, sag=0), self.ring(zb, n=sides, sag=0), CV)
+        return m
+
+    def section_hulls(self):
+        """A convex hull per section."""
+        out = []
+        for si in range(len(self.sect) - 1):
+            c = Mesh()
+            zs = [self.sect[si], (self.sect[si] + self.sect[si + 1]) / 2, self.sect[si + 1]]
+            rings = [self.ring(z, n=12, sag=0) for z in zs]
+            for a, b in zip(rings, rings[1:]):
+                self.skin(c, a, b, 0)
+            poly(c, rings[0], 0, (0, 0, -1))
+            poly(c, rings[-1], 0, (0, 0, 1))
+            out.append(c)
+        return out
+
+
+# ---- the fins
+
+SECTION = [(0.0, 0.0), (0.08, 0.7), (0.25, 1.0), (0.6, 1.0), (0.85, 0.55), (1.0, 0.0)]
+
+
+def fin(m, spec, k, coarse=False, sec=SECTION, hinge=0.0):
+    """One fin lofted through its stations on a symmetric section, flat over its middle, closed at both ends.
+    spec is (origin, span axis, thickness axis, stations), a station (span, leading z, trailing z, thickness).
+    hinge draws a rudder's hinge line that far ahead of the trailing edge, on both faces."""
+    o, d, p, stations = spec
+    if coarse:
+        sec = [(0.0, 0.0), (0.3, 1.0), (1.0, 0.0)]
+        stations = [stations[0], stations[len(stations) // 2], stations[-1]]
+    loops = []
+    for h, le, te, t in stations:
+        at = lambda c, w, sign: o + d * h + p * (sign * t / 2 * w) + V((0.0, 0.0, le + (te - le) * c))
+        loops.append([at(c, w, 1) for c, w in sec] + [at(c, w, -1) for c, w in sec[-2:0:-1]])
+    for a, b in zip(loops, loops[1:]):
+        mid = (sum(a) + sum(b)) / (len(a) + len(b))
+        for i in range(len(a)):
+            j = (i + 1) % len(a)
+            q = [a[i], a[j], b[j], b[i]]
+            poly(m, q, k, sum(q) / 4 - mid)
+    poly(m, loops[0], k, -d)
+    poly(m, loops[-1], k, d)
+    if hinge and not coarse:
+        def line(station, sign):
+            h, le, te, t = station
+            out = []
+            for z in (te - hinge - 0.8, te - hinge):
+                c = (z - le) / (te - le)
+                if c < 0.1:
+                    return None
+                w = next(w0 + (w1 - w0) * (c - c0) / (c1 - c0) for (c0, w0), (c1, w1) in zip(sec, sec[1:]) if c <= c1)
+                out.append(o + d * h + p * (sign * (t / 2 * w + 0.06)) + V((0.0, 0.0, z)))
+            return out
+        for a, b in zip(stations, stations[1:]):
+            for sign in (1, -1):
+                qa, qb = line(a, sign), line(b, sign)
+                if qa and qb:
+                    poly(m, [qa[0], qa[1], qb[1], qb[0]], DK, p * sign)
+
+
+# The fin forms are drawn for the cargo zeppelin's hull (half-length 333, half-height 49); sz scales their z and
+# sr their span to another hull. Each is 1.0 at the kit's own size, which leaves the cargo zeppelin's fins exact.
+FIN = 0.75          # the H tail at three quarters of its first size, about the stern
+FIN_SPAN = 86.0 * FIN
+TIP = 48.0          # a cross tail's fins stop under the envelope's greatest radius, RY
+RUDDER = 14.0       # the rudder's chord, drawn as a dark hinge line
+SLAB = [(0.0, 0.0), (0.04, 0.7), (0.12, 1.0), (0.8, 1.0), (0.93, 0.55), (1.0, 0.0)]
+# The cross tails: a fin's (leading z, trailing z) at the share f of its span, e = sqrt(1 - f * f).
+TAILS = {
+    "fins": lambda f, e: (312.0 - 62.0 * e, 322.0 - 6.0 * (1 - e)),        # rounded
+    "fins_flat": lambda f, e: (210.0 + 75.0 * f, 320.0),                   # a long raked edge under a flat top
+    "fins_steep": lambda f, e: (245.0 + 40.0 * f, 322.0),                  # short and upright
+    "fins_long": lambda f, e: (195.0 + 75.0 * f, 338.0),                   # its rudder past the stern
+    "fins_swept": lambda f, e: (215.0 + 75.0 * f, 300.0 + 28.0 * f),       # the rudder raked aft
+    "fins_arc": lambda f, e: (222.0 + 55.0 * (1 - e), 320.0),              # a flat top over a rounded leading edge
+    "fins_raked": lambda f, e: (236.0 + 80.0 * f, 322.0 + 30.0 * f),       # large, raked hard, its tip trailing past the stern
+}
+SPANS = {"fins_raked": 86.0}   # a cross tail's span where it is not TIP
+FORMS = list(TAILS) + ["fins_h"]
+
+
+def fin_z(z, pivot=280.0):
+    return pivot + (z - pivot) * FIN
+
+
+def fin_specs(kind, sz=1.0, sr=1.0):
+    """A tail's fins, each as (origin, span axis, thickness axis, stations of span, leading z, trailing z,
+    thickness). A TAILS kind is four fins in a cross. "fins_h" is a tailplane each side with an end plate on its
+    tip, which leaves the deck's approach over the stern clear."""
+    specs = []
+    if kind in TAILS:
+        tip = SPANS.get(kind, TIP)
+        for q in range(4):
+            phi = math.pi / 2 * q
+            d = V((math.cos(phi), math.sin(phi), 0.0))
+            st = []
+            for f in (0.05, 0.3, 0.55, 0.75, 0.9, 0.97, 0.995):
+                e = math.sqrt(1.0 - f * f)
+                le, te = TAILS[kind](f, e)
+                st.append((tip * sr * f, le * sz, te * sz, 3.0 * min(1.0, e / 0.5) if kind == "fins" else 3.0))
+            specs.append((V((0.0, 0.0, 0.0)), d, V((-d[1], d[0], 0.0)), st))
+        return specs
+    for s in (-1, 1):
+        plane = [(FIN_SPAN * sr * f, fin_z(222.0 + 40.0 * f * f) * sz, fin_z(312.0 - 6.0 * f * f) * sz, (6.0 - 3.0 * f) * FIN) for f in (0.05, 0.35, 0.65, 0.85, 1.0)]
+        specs.append((V((0.0, 0.0, 0.0)), V((s, 0.0, 0.0)), V((0.0, 1.0, 0.0)), plane))
+        plate = []
+        for h in (-34.0, -30.0, -20.0, 0.0, 20.0, 30.0, 34.0):
+            e = math.sqrt(1.0 - (h / 35.0) ** 2)
+            plate.append((h * FIN * sr, fin_z(262.0 + 28.0 * (1 - e), 290.0) * sz, fin_z(318.0 - 10.0 * (1 - e), 290.0) * sz, (0.6 + 2.4 * e) * FIN))
+        specs.append((V((s * FIN_SPAN * sr, 0.0, 0.0)), V((0.0, 1.0, 0.0)), V((s, 0.0, 0.0)), plate))
+    return specs
+
+
+def fins(kind, sz=1.0, sr=1.0):
+    m = Mesh()
+    for spec in fin_specs(kind, sz, sr):
+        if kind in TAILS:
+            fin(m, spec, CV, sec=SLAB, hinge=RUDDER * sz)
+        else:
+            fin(m, spec, CV)
+    return m
+
+
+def logo_fin(side, kind, sz=1.0, sr=1.0):
+    """A logo square over the flat of a fin's section: a cross tail's upper fin ("cross"), or the H tail's end
+    plate ("h")."""
+    x, y, z = (1.9, 33.0 * sr, 293.4 * sz) if kind == "cross" else (FIN_SPAN * sr + 1.5, 0.0, 290.0 * sz)
+    half = (8.0 if kind == "cross" else 9.0) * min(sz, sr)       # inside the flat every cross tail shares
+    return logo_square(side, x, y, z, half)
+
+
+# ---- the engines: a pusher nacelle on an outrigger off the flank, its middle at at
+
+ENG_HALF = 9.0
+
+
+def engine_name(side, n):
+    return "%seng%d" % ("l" if side < 0 else "r", n + 1)
+
+
+def nacelle(H, at, side):
+    m = Mesh()
+    x, y, z = at
+    k = H.prof(z)
+    tube(m, x, y, z - ENG_HALF - 1.6, z - ENG_HALF, 2.2, 4.0, FP, 12, cap0=DK)
+    tube(m, x, y, z - ENG_HALF, z - 2.0, 4.0, 4.3, FP, 12)
+    tube(m, x, y, z - 2.0, z + 5.0, 4.3, 3.4, FS, 12)
+    tube(m, x, y, z + 5.0, z + ENG_HALF, 3.4, 1.6, FS, 12, cap1=FS)
+    for i in range(6):
+        # Cowl bands and the exhaust stubs along the top.
+        beam(m, (x - 1.2, y + 3.5, z - 7.0 + i * 1.3), (x - 2.4, y + 5.0, z - 6.4 + i * 1.3), CA, 0.35)
+        beam(m, (x + 1.2, y + 3.5, z - 7.0 + i * 1.3), (x + 2.4, y + 5.0, z - 6.4 + i * 1.3), CA, 0.35)
+    box(m, x - 1.6, x + 1.6, y - 6.4, y - 3.2, z - 8.0, z - 2.0, FS, bottom=True)  # the radiator
+    K.face_on(m, (x, y - 5.2, z - 8.0), (0, 0, -1), -1.4, 1.4, -1.0, 1.0, DK, lift=0.03)
+    # The outrigger: two struts to the flank, one up to the envelope, a walkway along the lower one.
+    x0, y0 = side * H.RX * k * 0.86, -H.RY * k * 0.5
+    beam(m, (x0, y0, z - 5.0), (x - side * 3.0, y, z - 4.0), FS, 0.8)
+    beam(m, (x0, y0, z + 5.0), (x - side * 3.0, y, z + 4.0), FS, 0.8)
+    yu = y0 + 34.0   # the upper strut meets the envelope above the waist
+    beam(m, (side * H.RX * k * 0.985 * math.sqrt(1.0 - (yu / (H.RY * k)) ** 2), yu, z), (x - side * 1.0, y + 3.0, z), FS, 0.6)   # ends inside the cowl, which is 4 m in radius here
+    lattice(m, [(x0, y0, z - 5.0), (x0, y0, z + 5.0)], [(x - side * 3.0, y, z - 4.0), (x - side * 3.0, y, z + 4.0)], FG, 6, t=0.2, lace=0.2)
+    return m
+
+
+def propeller(at):
+    m = Mesh()
+    x, y, z = at
+    zh = z + ENG_HALF
+    tube(m, x, y, zh, zh + 1.8, 1.4, 0.2, FS, 8, cap1=FS)
+    for i in range(3):
+        b = Mesh()
+        box(b, -0.55, 0.55, 0.9, 7.4, -0.12, 0.12, FS, top=True, bottom=True)
+        put(m, b, rot(rz=120.0 * i) @ rot(ry=18.0), (x, y, zh + 0.6))
+    return m
+
+
+def nacelle_wreck(H, at, side, rng):
+    m = A.charred(nacelle(H, at, side), rng, 0.8)
+    x, y, z = at
+    b = Mesh()
+    box(b, -0.5, 0.5, 0.9, 5.0, -0.12, 0.12, CH, top=True, bottom=True)
+    put(m, b, rot(rz=200.0) @ rot(rx=35.0), (x, y, z + ENG_HALF + 0.4))
+    put(m, b, rot(rz=75.0) @ rot(rx=-20.0), (x, y, z + ENG_HALF + 0.4))
+    return m
+
+
+def hub(at):
+    """The propeller's hub empty."""
+    return tuple(at + V((0.0, 0.0, ENG_HALF + 0.6)))
+
+
+def nacelle_stand_in(m, H, at, side):
+    """A nacelle and its outrigger as a box and a beam, for the mid stand-in."""
+    x, y, z = at
+    box(m, x - 3.4, x + 3.4, y - 3.4, y + 3.4, z - ENG_HALF, z + ENG_HALF, ST, top=True, bottom=True)
+    k = H.prof(z)
+    beam(m, (side * H.RX * k * 0.86, -H.RY * k * 0.5, z), (x - side * 3.0, y, z), ST, 1.2)
+
+
+def nacelle_collision(at):
+    x, y, z = at
+    return K.col_box(x - 4.4, x + 4.4, y - 6.4, y + 5.0, z - ENG_HALF - 1.6, z + ENG_HALF + 2.0)
+
+
+# ---- the logo squares: UV 0..1 across the square, v up, material logo
+
+def logo_flank(H, side, half=17.0, phi=math.radians(30.0), n=12, rho=50.0, z0=0.0):
+    """A square laid on the envelope's flank about z0, phi above the waist; rho is the radius that turns its
+    height into an angle."""
+    m = Mesh()
+    for i in range(n):
+        for j in range(n):
+            q, uv = [], []
+            for a, b in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)):
+                u, v = a / n, b / n
+                z = -(u - 0.5) * 2 * half * side      # read left to right from outside on either flank
+                if z0:
+                    z += z0
+                th = phi + (v - 0.5) * 2 * half / rho
+                p = H.hull(th, z, off=0.5)   # clear of the hull at a kilometre's depth precision
+                q.append(V((p[0] * side, p[1], z)))
+                uv.append((u, v))
+            m.face(q, uv, 0, V((side, 0.4, 0.0)))
+    return m
+
+
+def logo_square(side, x, y, z, half):
+    """A flat square facing side across X, about (side * x, y, z)."""
+    m = Mesh()
+    q, uv = [], []
+    for u, v in ((0, 0), (1, 0), (1, 1), (0, 1)):
+        q.append(V((side * x, y + (v - 0.5) * 2 * half, z - (u - 0.5) * 2 * half * side)))
+        uv.append((u, v))
+    m.face(q, uv, 0, V((side, 0.0, 0.0)))
+    return m
+
+
+# ---- debris
+
+def debris(rng, r=48.0):
+    """What a falling hull sheds: lengths of ring girder of radius r, a longitudinal, torn canvas. Each about
+    its own middle."""
+    out = []
+    for i in range(4):
+        d = Mesh()
+        a0 = rng.uniform(0, 2 * math.pi)
+        n = int(rng.integers(4, 8))
+        pts_o = [V((r * math.cos(a0 + 0.17 * k), r * math.sin(a0 + 0.17 * k), 0.0)) for k in range(n + 1)]
+        pts_i = [p * 0.94 for p in pts_o]
+        c = sum(pts_o) / len(pts_o)
+        for k in range(n):
+            q = [pts_o[k] - c, pts_o[k + 1] - c, pts_i[k + 1] - c, pts_i[k] - c]
+            poly(d, q, GI if rng.uniform() < 0.5 else CH, (0, 0, 1))
+            poly(d, q, CH, (0, 0, -1))
+        out.append(d)
+    for i in range(2):
+        d = Mesh()
+        lattice(d, [(-12.0, 0.6, 0), (-12.0, -0.6, 0.5), (-12.0, -0.6, -0.5)], [(12.0, 0.6, 0), (12.0, -0.6, 0.5), (12.0, -0.6, -0.5)], FG, 8, t=0.35, lace=0.2)
+        out.append(A.charred(d, rng, 0.5))
+    for i in range(3):
+        d = Mesh()
+        w, h = rng.uniform(8, 16), rng.uniform(6, 12)
+        q = [(-w / 2, 0, -h / 2), (w / 2, rng.uniform(-1, 1), -h / 2), (w / 2 * rng.uniform(0.5, 1), rng.uniform(-1.5, 1.5), h / 2), (-w / 2, 0, h / 2 * rng.uniform(0.4, 1))]
+        poly(d, q, CV, (0, 1, 0))
+        poly(d, q, CH, (0, -1, 0))
+        out.append(d)
+    return out
+
+
+# ---- the paint masks
+
+def emit_material(name, mode):
+    """A bake material whose emission is the object-space position over 1000 plus a half (position), or colour."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    em = nt.nodes.new("ShaderNodeEmission")
+    out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+    if mode == "position":
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        mapping = nt.nodes.new("ShaderNodeVectorMath")
+        mapping.operation = "MULTIPLY_ADD"
+        mapping.inputs[1].default_value = (0.001, 0.001, 0.001)
+        mapping.inputs[2].default_value = (0.5, 0.5, 0.5)
+        nt.links.new(geo.outputs["Position"], mapping.inputs[0])
+        nt.links.new(mapping.outputs["Vector"], em.inputs["Color"])
+    else:
+        em.inputs["Color"].default_value = (*mode, 1.0)
+    nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
+    nt.nodes.remove(bsdf)
+    return mat
+
+
+def bake_masks(B, objs, canvas_faces, out_dir, everything, name, layouts, is_fin, size=2048):
+    """Bakes each atlas texel's position and whether it is canvas (canvas_faces: per object, per polygon), then
+    writes <name>_mask_<layout>.jpg.bin for each of layouts. A layout is fn(z, a, th, fin), the owner colour 1 to 3
+    (0 bare) of each canvas texel at z along the hull, a degrees above the waist, th round the hull; fin marks the
+    texels is_fin(x, y, z) finds on a fin."""
+    atlas_mat = objs[0].data.materials[0]
+    pos_mat = emit_material("mask_position", "position")
+    kind_mats = [emit_material("mask_other", (0.0, 0.0, 0.0)), emit_material("mask_canvas", (1.0, 0.0, 0.0))]
+    imgs = {k: bpy.data.images.new("mask_" + k, size, size, alpha=True, float_buffer=True) for k in ("position", "kind")}
+    for img in imgs.values():
+        img.colorspace_settings.name = "Non-Color"
+    scene = bpy.context.scene
+    keep = scene.cycles.samples
+    scene.cycles.samples = 1
+    for o in objs:
+        o.data.materials.clear()
+        o.data.materials.append(pos_mat)
+    B._bake([objs], everything, imgs["position"], "EMIT")
+    for o in objs:
+        o.data.materials.clear()
+        for mat in kind_mats:
+            o.data.materials.append(mat)
+        flags = canvas_faces[o.name]
+        if len(flags) != len(o.data.polygons):
+            raise SystemExit("%s: %d faces built, %d in the mesh" % (o.name, len(flags), len(o.data.polygons)))
+        o.data.polygons.foreach_set("material_index", [1 if f else 0 for f in flags])
+    B._bake([objs], everything, imgs["kind"], "EMIT")
+    scene.cycles.samples = keep
+    for o in everything:
+        o.hide_render = False
+    for o in objs:
+        o.data.materials.clear()
+        o.data.materials.append(atlas_mat)
+        o.data.polygons.foreach_set("material_index", [0] * len(o.data.polygons))
+    pos = (B._pixels(imgs["position"])[:, :, :3] - 0.5) * 1000.0
+    kind = B._pixels(imgs["kind"])
+    covered = kind[:, :, 3] > 0.5
+    painted = kind[:, :, 0] > 0.5
+    # Blender's (X, Y, Z) is the gamez (X, -Z, Y).
+    x, y, z = pos[:, :, 0], pos[:, :, 2], -pos[:, :, 1]
+    fin = painted & is_fin(x, y, z)
+    a = np.degrees(np.arctan2(y, np.abs(x)))
+    th = np.arctan2(y, x)
+    # A ragged edge: the boundaries wander a metre or so with the position.
+    zz = z + 1.2 * np.sin(x * 0.37 + y * 0.53) + 0.8 * np.sin(y * 0.91 + z * 0.11)
+    aa = a + 0.9 * np.sin(z * 0.23) + 0.6 * np.sin(z * 0.71 + x * 0.3)
+    for layout, fn in layouts.items():
+        slot = np.where(painted, fn(zz, aa, th, fin), 0)
+        rgb = np.stack([(slot == k).astype(np.float32) for k in (1, 2, 3)], axis=2)
+        rgb = B._dilate(rgb, covered, steps=6)
+        B._write_jpeg(os.path.join(out_dir, "%s_mask_%s.jpg.bin" % (name, layout)), rgb, 90)
+    for img in imgs.values():
+        bpy.data.images.remove(img)
+
+
+def bake_plate_mask(B, objs, plate_faces, out_path, everything, size=2048):
+    """Bakes which texels of the fittings' atlas are painted plate into the mask's blue channel: the run-time paint
+    tints them with the owner's third colour (plate_faces: per object, per polygon)."""
+    atlas_mat = objs[0].data.materials[0]
+    mats = [emit_material("plate_other", (0.0, 0.0, 0.0)), emit_material("plate_painted", (0.0, 0.0, 1.0))]
+    img = bpy.data.images.new("mask_plate", size, size, alpha=True, float_buffer=True)
+    img.colorspace_settings.name = "Non-Color"
+    scene = bpy.context.scene
+    keep = scene.cycles.samples
+    scene.cycles.samples = 1
+    for o in objs:
+        o.data.materials.clear()
+        for mat in mats:
+            o.data.materials.append(mat)
+        flags = plate_faces[o.name]
+        if len(flags) != len(o.data.polygons):
+            raise SystemExit("%s: %d faces built, %d in the mesh" % (o.name, len(flags), len(o.data.polygons)))
+        o.data.polygons.foreach_set("material_index", [1 if f else 0 for f in flags])
+    B._bake([objs], everything, img, "EMIT")
+    scene.cycles.samples = keep
+    for o in everything:
+        o.hide_render = False
+    for o in objs:
+        o.data.materials.clear()
+        o.data.materials.append(atlas_mat)
+        o.data.polygons.foreach_set("material_index", [0] * len(o.data.polygons))
+    kind = B._pixels(img)
+    rgb = np.stack([np.zeros_like(kind[:, :, 2]), np.zeros_like(kind[:, :, 2]), (kind[:, :, 2] > 0.5).astype(np.float32)], axis=2)
+    B._write_jpeg(out_path, B._dilate(rgb, kind[:, :, 3] > 0.5, steps=6), 90)
+    bpy.data.images.remove(img)
+
+
+# ---- the file
+
+def look(albedo, ao, grime, relief):
+    """The baked colour: occlusion, the photo's relief lit from above, and soot on the lower hull."""
+    shade = 0.42 + 0.58 * ao
+    lift = np.clip(1.0 + 0.5 * relief, 0.75, 1.25)
+    dust = 0.16 * np.clip(grime, 0.0, 1.0)
+    col = albedo * (shade * lift)[:, :, None]
+    return col * (1 - dust[:, :, None]) + np.array((0.03, 0.03, 0.028)) * dust[:, :, None]
+
+
+def photos(folder):
+    import model_bake as B
+    out, by = [], {}
+    for stem, asset, tile, tint, paint, cover in MATS:
+        if isinstance(asset, tuple):
+            under_ = by[asset[0]]
+            colour = A.lettering(under_.colour, asset[1])
+            normal = None if under_.normal is None else under_.normal[:colour.shape[0], :colour.shape[1]]
+            out.append(B.Photo(stem, colour, normal, tile))
+        elif asset is None:
+            out.append(B.Photo(stem, np.ones((8, 8, 3)) * np.array(tint), None, tile))
+        elif asset == "GEN:rings":
+            out.append(B.Photo(stem, F.rings(), None, tile))
+        elif asset == "GEN:stack":
+            out.append(B.Photo(stem, F.stack(), None, tile))
+        else:
+            base = os.path.join(folder, asset)
+            colour = B.repaint(B.load_photo(os.path.join(base, "diff_1k.jpg")), tint, paint, cover)
+            if stem in CALM:
+                # Doped canvas is even: the photo's stains are drawn most of the way back to its mean.
+                colour = colour + (colour.mean(axis=(0, 1)) - colour) * CALM[stem]
+            out.append(B.Photo(stem, colour, B.load_photo(os.path.join(base, "nor_gl_1k.jpg")), tile))
+        by[stem] = out[-1]
+    return out
+
+
+def weld(o):
+    """Joins an object's faces where their corners meet, so the atlas lays a box's side down as one island. Left
+    as built when that would drop a face (two faces back to back on the same corners)."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    count = len(bm.faces)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-4)
+    if len(bm.faces) == count:
+        bm.to_mesh(o.data)
+    bm.free()
+
+
+def smooth(objs):
+    """Welds each canvas object and shades it smooth, sharp past 40 degrees."""
+    for o in objs:
+        weld(o)
+        o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons))
+        o.data.set_sharp_from_angle(angle=math.radians(40.0))
+
+
+def arg_parser():
+    p = argparse.ArgumentParser()
+    p.add_argument("--out", default=os.path.join(HERE, "models"))
+    p.add_argument("--render", help="folder for the review cells (a folder named for the model is made in it)")
+    p.add_argument("--data-root", default=os.environ.get("CSVM_DATA_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
+    p.add_argument("--photos", help="the Poly Haven downloads (MATERIALS.md); default <data-root>/.scratchKeep/appalachia-brief/e11/polyhaven")
+    p.add_argument("--hull-size", type=int, default=4096, help="the hull atlas's side in texels")
+    p.add_argument("--fit-size", type=int, default=2048, help="the fittings atlas's side in texels")
+    p.add_argument("--chapter")
+    return p
+
+
+def argv():
+    return sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+
+
+def scene(args):
+    """A fresh scene with the photo materials and the bake set up for a ship. Returns (B, photo materials,
+    collision material, logo material)."""
+    import model_bake as B
+    folder = args.photos or os.path.join(args.data_root, ".scratchKeep", "appalachia-brief", "e11", "polyhaven")
+    if not os.path.isdir(folder):
+        raise SystemExit("no Poly Haven downloads at %s (MATERIALS.md says how to fetch them)" % folder)
+    vb.reset_scene()
+    os.makedirs(args.out, exist_ok=True)
+    mats = [B.material(p) for p in photos(folder)]
+    for mat in mats:
+        # The bake's grime is a building's splash band; a ship takes soot that deepens from the waist to the keel.
+        for node in mat.node_tree.nodes:
+            if node.type == "MAP_RANGE":
+                node.inputs["From Min"].default_value = 30.0
+                node.inputs["From Max"].default_value = -90.0
+    col_mat = bpy.data.materials.new("collision")
+    logo_mat = bpy.data.materials.new("logo")
+    # Occlusion reaches a ship's distances, and the ground the bake stands a building on is taken out from under it.
+    B.setup(samples=24, ao_distance=30.0)
+    bpy.data.objects["bake_ground"].location = (0.0, 0.0, -20000.0)
+    return B, mats, col_mat, logo_mat
+
+
+def objects(B, meshes, logos, cols, mats, col_mat, logo_mat):
+    """The scene's objects by node name: meshes on the photo materials, logos on logo, cols on collision."""
+    obj = {}
+    for name, mesh in meshes:
+        obj[name] = cb.to_object(name, mesh, 0, mats)
+        B.flip_uv0(obj[name])
+    for name, mesh in logos.items():
+        obj[name] = cb.to_object(name, mesh, 0, logo_mat)
+        obj[name].data.uv_layers.remove(obj[name].data.uv_layers["UV1"])
+    for name, mesh in cols.items():
+        obj[name] = cb.to_object(name, mesh, 0, col_mat)
+    return obj
+
+
+def export(obj, marks, out, name):
+    """Writes models/<name>.glb.bin with the marks as empties; returns its path."""
+    objs = list(obj.values())
+    for mark_name, (x, y, z) in marks.items():
+        mark = bpy.data.objects.new(mark_name, None)
+        mark.location = (x, -z, y)
+        bpy.context.scene.collection.objects.link(mark)
+        objs.append(mark)
+    return cb.export(objs, out, "", name, image_format="NONE")
+
+
+# ---- review renders
+
+def review(obj, out):
+    """A sunlit scene and a camera for review cells under out. Returns show(names), aim(target, direction,
+    distance) in the gamez frame and shot(file stem)."""
+    os.makedirs(out, exist_ok=True)
+    scene = bpy.context.scene
+    try:
+        scene.render.engine = "BLENDER_EEVEE"
+    except TypeError:
+        scene.render.engine = "BLENDER_EEVEE_NEXT"
+    bpy.data.objects["bake_ground"].hide_render = True
+    scene.render.resolution_x, scene.render.resolution_y = 1600, 900
+    scene.render.image_settings.file_format = "PNG"
+    world = scene.world
+    world.use_nodes = True
+    bg = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
+    bg.inputs[0].default_value = (0.35, 0.52, 0.80, 1.0)
+    bg.inputs[1].default_value = 1.0
+    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+    sun.data.energy = 4.0
+    sun.rotation_euler = (math.radians(52), 0.0, math.radians(140))
+    scene.collection.objects.link(sun)
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    cam.data.clip_end = 8000.0
+    cam.data.lens = 60.0
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    hidden = ("mid", "far", "mid_deck")
+
+    def show(names):
+        for n, o in obj.items():
+            o.hide_render = not (n in names) or n.startswith(("collision", "col_")) or n in hidden
+
+    def aim(target, direction, dist):
+        # target and direction in the gamez frame; Blender's is (x, -z, y).
+        t = np.array((target[0], -target[2], target[1]))
+        d = np.array((direction[0], -direction[2], direction[1]), dtype=float)
+        d /= np.linalg.norm(d)
+        eye = t + d * dist
+        cam.location = tuple(eye)
+        import mathutils
+        cam.rotation_euler = mathutils.Vector(tuple(-d)).to_track_quat("-Z", "Y").to_euler()
+
+    def shot(name):
+        scene.render.filepath = os.path.join(out, name + ".png")
+        bpy.ops.render.render(write_still=True)
+
+    return show, aim, shot
+
+
+def tint(obj, envelope, mask_path, colours):
+    """Tints the hull atlas's material as the game will: the mask's three channels choose colours (sRGB 0..255)
+    over the canvas, which keeps its shading. Returns a function that takes the tint off again."""
+    mat = obj[envelope].data.materials[0]
+    nt = mat.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    tex = next(n for n in nt.nodes if n.type == "TEX_IMAGE")
+    lin = lambda c: tuple((v / 255.0 / 12.92) if v / 255.0 <= 0.04045 else ((v / 255.0 + 0.055) / 1.055) ** 2.4 for v in c)
+    mask = nt.nodes.new("ShaderNodeTexImage")
+    mask.image = bpy.data.images.load(mask_path)
+    mask.image.colorspace_settings.name = "Non-Color"
+    sep = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(mask.outputs["Color"], sep.inputs["Color"])
+    # The canvas keeps its shading: each colour is scaled by the atlas's value over the bare canvas's.
+    prev = tex.outputs["Color"]
+    for ch, c in zip(("Red", "Green", "Blue"), colours):
+        paint = nt.nodes.new("ShaderNodeMix")
+        paint.data_type = "RGBA"
+        paint.blend_type = "MULTIPLY"
+        paint.inputs["Factor"].default_value = 1.0
+        paint.inputs["A"].default_value = (*[v * 1.9 for v in lin(c)], 1.0)
+        nt.links.new(tex.outputs["Color"], paint.inputs["B"])
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        nt.links.new(sep.outputs[ch], mix.inputs["Factor"])
+        nt.links.new(prev, mix.inputs["A"])
+        nt.links.new(paint.outputs["Result"], mix.inputs["B"])
+        prev = mix.outputs["Result"]
+    nt.links.new(prev, bsdf.inputs["Base Color"])
+    return lambda: nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])

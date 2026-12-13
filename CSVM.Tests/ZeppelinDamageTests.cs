@@ -176,6 +176,14 @@ public class ZeppelinDamageTests
         Assert.Equal(-5f, ZeppelinDamage.Sealed(-5f, 210f, 60f, 5f, 10f, 0.5f));
     }
 
+    [Fact]
+    public void LoadingTheClassesHandsTheRulesTiersToTheGate() => WithTiers(null, () =>
+    {
+        var catalogue = CSVM.Session.World.ZeppelinCatalogue.Load(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "zeppelins"));
+        Assert.Same(catalogue.Rules.PenetrationTiers, ZeppelinDamage.PenetrationTiers);
+        Assert.Contains("cargo_hull", catalogue.Classes.Keys);
+    });
+
     private static HashSet<string> Dead(params string[] nodes) =>
         new(nodes, StringComparer.OrdinalIgnoreCase);
 
@@ -201,14 +209,6 @@ public class ZeppelinDamageTests
             CannonHealth = Array.Empty<ZeppelinCannonHealth>(),
         };
     }
-
-    [Fact]
-    public void LoadingTheClassesHandsTheRulesTiersToTheGate() => WithTiers(null, () =>
-    {
-        var catalogue = CSVM.Session.World.ZeppelinCatalogue.Load(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "zeppelins"));
-        Assert.Same(catalogue.Rules.PenetrationTiers, ZeppelinDamage.PenetrationTiers);
-        Assert.Contains("cargo_hull", catalogue.Classes.Keys);
-    });
 
     // The table is process-wide, so each test restores it.
     private static void WithTiers(IReadOnlyDictionary<string, int>? tiers, Action body)

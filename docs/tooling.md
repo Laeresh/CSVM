@@ -1189,6 +1189,30 @@ review cells to `<folder>/cargo_hull/`: the bare hull, each fitting close, one s
 each layout tinted in an owner's colours (`REVIEW`). The script prints a `CARGO_HULL` line of triangle counts
 and one of the marks' positions.
 
+The envelope loft, frames, nacelles, fin forms, stand-ins, collision hulls, debris, logo squares, mask bake and
+review scene live in `CSVM/data/generated_models/zeppelin_kit.py`, which the class generator below shares. The
+kit's fin forms are drawn at this hull's size, so the cargo hull builds them unscaled; it rolls its tail from
+its own six forms, and a form added to the kit for a class never joins that roll.
+
+## Zeppelin classes (`MakeVegetationModel.ps1 -Folder generated_models -Species zeppelin -Class <class>`)
+
+`CSVM/data/generated_models/zeppelin.py` builds a zeppelin class's model from its class file and the rules file
+(`CSVM/data/zeppelins/`, [formats/zeppelin-classes.md](formats/zeppelin-classes.md)) on `zeppelin_kit.py`. It
+writes `models/<class>.glb.bin` in the cargo hull's frame and node contract: `envelope<n>` and `frame<n>` (one
+section per gas bag, cut evenly), the pods `leng<n>`/`reng<n>` with `_prop`, `_wreck` and the empty `_hub` (one
+per engine, half a side), `fins` (the class's one fin form), `near0` (the gondolas), `mid` and `far`,
+`collision<n>`, `col_<pod>` and `col_fins<n>`, `debris<n>`, and the logo squares `logo_r`, `logo_l`,
+`logo_fin_r` and `logo_fin_l`. Beside it go the atlases `<class>` (4K) and `<class>_fit` (2K) with their normal
+maps, `<class>_fit_mask`, and the four owner-kind masks `<class>_mask_{nation,corporation,security,pirate}`,
+which the class file's `shape.masks` draws on the hull atlas's UV.
+
+The script refuses a class whose journal lists turrets or siege guns: the kit has no turret, battery, hangar
+or hook part yet, and `build()` marks where each goes. `-Fins <form>` builds the class with another fin form
+into `.scratch/zeppelin_fins/` for a look, leaving `models/` alone. `--render` writes review cells to
+`<folder>/<class>/`: the hull broadside, from a bow and a stern quarter and from below, one section burnt to
+its frame, and each mask tinted in three flat test colours. The script prints a `ZEPPELIN` line with the
+length, section and pod counts, triangle counts, atlas sizes and the file's size.
+
 ## `tools/` (git-ignored)
 
 Downloaded binaries: the Godot 4.7 .NET editor at `tools/godot/Godot_v4.7-stable_mono_win64/` (use
