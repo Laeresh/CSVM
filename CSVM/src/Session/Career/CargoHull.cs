@@ -413,7 +413,7 @@ internal static class CargoHull
 
     // The hull's atlas under owner's colours. Each channel of its kind's layout mask takes one colour.
     // It is tinted on the CPU as the texture loads, a row to a thread.
-    private static Image Painted(Image atlas, Faction owner)
+    private static Image Painted(Image atlas, Faction owner, string? plate = null)
     {
         string layout = owner.Kind switch
         {
@@ -422,7 +422,7 @@ internal static class CargoHull
             FactionKind.SecurityCompany => "security",
             _ => "nation",
         };
-        if (Livery(owner, HangarPaintTables.Default) is not { } livery || GeneratedModels.Picture($"{Node}_mask_{layout}") is not { } mask)
+        if (Livery(owner, HangarPaintTables.Default) is not { } livery || GeneratedModels.Picture(plate ?? $"{Node}_mask_{layout}") is not { } mask)
         {
             Log.Warn("core", $"career: no livery for {owner.Id}'s cargo hull, it flies unpainted");
             return atlas;
@@ -461,7 +461,7 @@ internal static class CargoHull
         if (builder.AddNamed(Node, Node, Shown, HullOf, ParentOf) is not { } root)
             return null;
         var textures = new TextureArchive(TextureSet.Empty);
-        int loaded = GeneratedModels.AddTextures(textures, builder.Stems.Where(s => s != LogoStem), (stem, image) => stem == Node && owner != null ? Painted(image, owner) : image);
+        int loaded = GeneratedModels.AddTextures(textures, builder.Stems.Where(s => s != LogoStem), (stem, image) => owner == null ? image : stem == Node ? Painted(image, owner) : stem == Node + "_fit" ? Painted(image, owner, Node + "_fit_mask") : image);
         if (logo != null)
         {
             // The panels' v runs up and a picture's rows run down. A decal is 64 pixels, so it is drawn up smoothly.

@@ -1017,6 +1017,38 @@ def bake_masks(B, objs, canvas_faces, out_dir, everything, size=2048):
         bpy.data.images.remove(img)
 
 
+def bake_plate_mask(B, objs, plate_faces, out_path, everything, size=2048):
+    """Bakes which texels of the fittings' atlas are painted plate into the mask's blue channel: the run-time paint
+    tints them with the owner's third colour (plate_faces: per object, per polygon)."""
+    atlas_mat = objs[0].data.materials[0]
+    mats = [emit_material("plate_other", (0.0, 0.0, 0.0)), emit_material("plate_painted", (0.0, 0.0, 1.0))]
+    img = bpy.data.images.new("mask_plate", size, size, alpha=True, float_buffer=True)
+    img.colorspace_settings.name = "Non-Color"
+    scene = bpy.context.scene
+    keep = scene.cycles.samples
+    scene.cycles.samples = 1
+    for o in objs:
+        o.data.materials.clear()
+        for mat in mats:
+            o.data.materials.append(mat)
+        flags = plate_faces[o.name]
+        if len(flags) != len(o.data.polygons):
+            raise SystemExit("%s: %d faces built, %d in the mesh" % (o.name, len(flags), len(o.data.polygons)))
+        o.data.polygons.foreach_set("material_index", [1 if f else 0 for f in flags])
+    B._bake([objs], everything, img, "EMIT")
+    scene.cycles.samples = keep
+    for o in everything:
+        o.hide_render = False
+    for o in objs:
+        o.data.materials.clear()
+        o.data.materials.append(atlas_mat)
+        o.data.polygons.foreach_set("material_index", [0] * len(o.data.polygons))
+    kind = B._pixels(img)
+    rgb = np.stack([np.zeros_like(kind[:, :, 2]), np.zeros_like(kind[:, :, 2]), (kind[:, :, 2] > 0.5).astype(np.float32)], axis=2)
+    B._write_jpeg(out_path, B._dilate(rgb, kind[:, :, 3] > 0.5, steps=6), 90)
+    bpy.data.images.remove(img)
+
+
 # ---- the file
 
 def look(albedo, ao, grime, relief):
@@ -1166,6 +1198,7 @@ def main():
     wrecks = [obj[n] for n in fit if n.endswith("_wreck")]
     loose = [obj[n] for n in fit if n.startswith("debris")]
     B.bake(NAME + "_fit", [live, wrecks, loose, [obj["mid_deck"]]], args.fit_size, args.out, everything, look, shrink=[obj["mid_deck"]])
+    bake_plate_mask(B, live, {n: [k == FP for _, _, k in fit[n].faces] for n in fit}, os.path.join(args.out, NAME + "_fit_mask.jpg.bin"), everything)
 
     objs = list(obj.values())
     for name, (x, y, z) in marks.items():
