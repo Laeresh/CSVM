@@ -148,7 +148,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave F, sound exploration
 
-23. ☐ Survey what a zeppelin sounds like today, event by event
+23. ☑ Survey what a zeppelin sounds like today, event by event
 24. ☐ Survey CC0 recordings for each event
 25. ☐ The user picks a source per event, and the sound items are written
 
@@ -1008,7 +1008,36 @@ test-running agent is active.
 
 # Wave F, sound exploration
 
-## F23 ☐ Survey what a zeppelin sounds like today, event by event
+## F23 ☑ Survey what a zeppelin sounds like today, event by event
+
+**Landed.** A generated hull is silent in every event but a projectile's impact. An original hull's
+sounds hang on its animation definitions (`SOUND` and `SOUND_NODE` events), and a generated hull has
+none: the rigger's parts play effects and shaders only.
+
+| Event | An original hull | A generated hull | Smallest seam |
+|---|---|---|---|
+| Engines running | `snd_zepengine`, a looped positional `SOUND_NODE` on each propeller's `spin` node in the `*_zep_nacelles` definitions, started by the mission's start animations | nothing | In the rigger's engine rigging, `WorldSounds.Create` and `Attach` the loop to `<engine>_prop`, which the pool's death hides; add the name to `ExtraPrewarmNames` |
+| Engine shot dead | `zep_engine_boom`, twice: `air_mixed_exp_sg` and `snd_metalbend1` to `4` | nothing | A sound event in `GeneratedModels.PartDefinition`'s death list |
+| Explosion on the hull | A turret's death plays `air_mixed_exp_sg`; a projectile plays its weapon's `IMPACT` row | Impacts sound through the same path on the `default` row; part deaths play nothing | The same death-list event |
+| Gas bag burning | `snd_gasbagexp1` to `4` at the gas bag, and a looped `snd_fire1` on the starboard bags; the port bags name `fire1`, which no sound defines | nothing | Sound events in the gas bag's part definition, or a one-shot at the zone's kill in `ZeppelinRuntime.PollDamage` |
+| Sinking | none on most hulls: the fall is a silent motion. Only C1/M04's hull plays `snd_zepfall1` | nothing | In `PlayHullDeath`'s branch for a hull with no death definition, a loop attached to the hull |
+| Crash into the ground | Each engine near the ground plays `zep_engine_boom`; debris on water plays `snd_bsplash`; over land nothing more | nothing | A one-shot where the hull first grounds in `SimStep` |
+
+A positional loop on a moving object is `WorldSounds.Create`, `Attach`, `SetActive`; the career's train
+does it for a generated object (`Session/Career/Train.cs:188-190`). A name must be prewarmed through
+`ExtraPrewarmNames`, or a later `Create` returns null. The original's data holds 17 zeppelin sounds.
+`snd_zepcrash1` is defined and used by no data file and no code, and `snd_zepfall1` only by one hull, so
+the original itself has a crash sound and a fall sound it barely uses.
+
+**Verified.** A code and data trace by the item agent, with no recording. The orchestrator checked
+four claims against the data and code: `snd_zepcrash1` appears only in the sound table (C3's node
+`zepcrashhere` is a marker, not a sound), `snd_zepfall1` only in the sound table and
+`locklear_gasbag`, `snd_zepengine` in 16 definition files, and the train's `Create` and `Attach` calls.
+Not determined by reading: whether the original hulls' loops and booms are audible in a session, which
+surface row an original hull's colliders take, and whether a mission prewarms `snd_zepengine` for a
+generated hull by accident. A level-checked recording settles the first.
+
+**Original approach (kept for reference).**
 
 **Goal.** For each of five events (engines running, an explosion on the hull, a gas bag burning, the
 hull sinking, the hull crashing into the ground) it is known what the original's zeppelins play, where
