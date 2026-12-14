@@ -322,8 +322,9 @@ TAILS = {
     "fins_arc": lambda f, e: (222.0 + 55.0 * (1 - e), 320.0),              # a flat top over a rounded leading edge
     "fins_raked": lambda f, e: (236.0 + 80.0 * f, 322.0 + 30.0 * f),       # large, raked hard, its tip trailing past the stern
     "fins_low": lambda f, e: (234.0 + 10.0 * f, 304.0 + 4.0 * f),          # long and low, nearly rectangular, clear of the tail cone
+    "fins_fish": lambda f, e: (270.0 + 72.0 * f ** 5, 324.0 - 8.0 * f + 26.0 * f ** 4),  # a fish tail: crescent lobes swept to tips past the stern
 }
-SPANS = {"fins_raked": 86.0}   # a cross tail's span where it is not TIP
+SPANS = {"fins_raked": 86.0, "fins_fish": 76.0}   # a cross tail's span where it is not TIP
 FORMS = list(TAILS) + ["fins_h"]
 
 

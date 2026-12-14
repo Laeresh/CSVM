@@ -12,6 +12,59 @@
     "squadrons": 4,
     "comfort": "High"
   },
-  "shape": {},
-  "overrides": {}
+  "shape": {
+    "beam": 56,
+    "height": 58,
+    "bow": 0.11,
+    "stern": 0.07,
+    "stern_power": 2.0,
+    "stern_tip": 0,
+    "fins": "fins_fish",
+    "gondolas": [
+      { "from": 0.17, "to": 0.48, "width": 22, "height": 12 },
+      { "from": 0.6, "to": 0.92, "width": 22, "height": 12 }
+    ],
+    "engine_rows": [
+      { "from": 0.14, "to": 0.86, "count": 9, "height": -0.45 }
+    ],
+    "logo": { "at": 0.21, "half": 14, "above": 6 },
+    "hooks": [
+      { "kind": "trapeze", "at": 0.54 }
+    ],
+    "masks": {
+      "nation": {
+        "base": 1, "fins": 2,
+        "areas": [
+          { "colour": 2, "stations": [0.0, 1.0], "below": [-30, -30] },
+          { "colour": 2, "stations": [0.0, 1.0], "above": [-7, -7], "below": [9, 9] }
+        ]
+      },
+      "corporation": {
+        "base": 1, "fins": 3,
+        "areas": [
+          { "colour": 3, "stations": [0.0, 1.0], "below": [-30, -30] },
+          { "colour": 3, "stations": [0.0, 1.0], "above": [-7, -7], "below": [9, 9] },
+          { "colour": 2, "stations": [0.0, 1.0], "above": [0, 0], "below": [2, 2] }
+        ]
+      },
+      "security": {
+        "base": 0, "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0.0, 1.0], "below": [-30, -30] },
+          { "colour": 2, "stations": [0.0, 1.0], "above": [-7, -7], "below": [9, 9] }
+        ]
+      },
+      "pirate": {
+        "base": 1, "fins": 3,
+        "areas": [
+          { "colour": 3, "stations": [0.0, 0.25], "below": [-60, -20] },
+          { "colour": 3, "stations": [0.25, 0.5], "below": [-60, -20] },
+          { "colour": 3, "stations": [0.5, 0.75], "below": [-60, -20] },
+          { "colour": 3, "stations": [0.75, 1.0], "below": [-60, -20] },
+          { "colour": 2, "stations": [0.0, 1.0], "above": [-7, -7], "below": [9, 9] }
+        ]
+      }
+    }
+  },
+  "overrides": { "max_speed": 27 }
 }

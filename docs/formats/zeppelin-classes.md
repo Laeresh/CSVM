@@ -172,6 +172,7 @@ half-height. Each but `fins_h` is a cross of four fins.
 | `fins_arc` | a flat top over a rounded leading edge |
 | `fins_raked` | large, raked hard, its tip trailing past the stern (Chicago) |
 | `fins_low` | long and low, nearly rectangular, ending ahead of a pointed tail (Stonewall) |
+| `fins_fish` | a fish tail: crescent lobes reaching out past the envelope, swept back to tips past the stern (Imperial) |
 | `fins_h` | a tailplane each side with an end plate on its tip |
 
 A new form goes into `TAILS` in `zeppelin_kit.py` (with its span in `SPANS` where it is not the standard
@@ -262,7 +263,7 @@ Any resolved number, keyed by the record's field name in snake case: `length_m`,
 `gas_bags`, `engines`, `bag_hp`, `engine_hp`, `turret_hp`, `batteries_per_flank`, `battery_guns`,
 `battery_damage_factor`, `reserve`, `max_accel`, `max_rate_yaw_deg`, `max_rate_pitch_deg`, and
 `keel_m`. A count must be a whole number. An override is for a printed fact a derivation cannot
-express; it is empty on the journal classes. `keel_m` has no derivation and is set only here: how far
+express; of the journal classes only Imperial sets one, its `max_speed`. `keel_m` has no derivation and is set only here: how far
 under the hull's node its lowest part lies, in metres, where a killed hull comes to rest on the
 ground. A class without it rests with its node on the ground.
 

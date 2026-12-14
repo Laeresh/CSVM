@@ -160,6 +160,21 @@ public sealed class ZeppelinModelTests
         Assert.Equal("class stonewall: the model holds 1 battery(s), the class 2", CSVM.Session.World.ZeppelinRigger.Mismatch(cls, nodes.Where(n => n != "rbattery1")));
     }
 
+    /// <summary>Imperial holds seven sections, eighteen pods (nine a side), its fish tail, its one trapeze and no armament.</summary>
+    [Fact]
+    public void ImperialHoldsItsCensus()
+    {
+        var cls = Class("imperial");
+        string[] nodes = Nodes(Path.Combine(Models, "imperial.glb.bin"));
+        Assert.Equal((7, 9, 9, 0, 0, 0), (nodes.Count(n => Numbered(n, "envelope")), nodes.Count(n => Numbered(n, "leng")), nodes.Count(n => Numbered(n, "reng")),
+            nodes.Count(n => Numbered(n, "turret") || Numbered(n, "flak_turret")), nodes.Count(n => Numbered(n, "lbattery") || Numbered(n, "rbattery")), cls.Reserve - 72));
+        Assert.Equal(new[] { "crane_trapeze" }, nodes.Where(n => n.StartsWith("crane_", StringComparison.Ordinal) && !n.EndsWith("_arm", StringComparison.Ordinal)));
+        using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Classes, "imperial.json")));
+        Assert.Equal("fins_fish", doc.RootElement.GetProperty("shape").GetProperty("fins").GetString());
+        Assert.Equal(new[] { "col_fins0", "col_fins1", "col_fins2", "col_fins3" }, nodes.Where(n => Numbered(n, "col_fins")).Order(StringComparer.Ordinal));
+        Assert.Null(CSVM.Session.World.ZeppelinRigger.Mismatch(cls, nodes));
+    }
+
     /// <summary>A class's record lists each flank's guns in battery order, each at the original's cannon hp. Every gun
     /// deploys and retracts through its battery's one action. A borrowed route's own broadside keys win, and a class with no
     /// battery keeps an empty broadside.</summary>

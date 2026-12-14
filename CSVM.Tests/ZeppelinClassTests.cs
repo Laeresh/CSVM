@@ -66,6 +66,15 @@ public sealed class ZeppelinClassTests
     [Fact]
     public void FourSquadronsIsAReserveOf72() => Assert.Equal(72, Shipped("imperial").Reserve);
 
+    /// <summary>Imperial's role prints "Low - Med", whose lower end is Slow; its override sets the Average band.</summary>
+    [Fact]
+    public void ImperialFliesTheAverageBandAndOneTrapeze()
+    {
+        var imperial = Shipped("imperial");
+        Assert.Equal((27f, 561, 18, ArmorGrade.None, 0, 0), (imperial.MaxSpeed, (int)Math.Round(imperial.LengthM), imperial.Engines, imperial.ArmorGrade, imperial.Turrets.Count, imperial.BatteriesPerFlank));
+        Assert.Equal(new[] { ("trapeze", 0.54f) }, imperial.Hooks.Select(h => (h.Kind, h.At)));
+    }
+
     [Fact]
     public void TurretLinesBecomeOneTurretEach()
     {

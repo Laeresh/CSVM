@@ -960,6 +960,22 @@ which .50; the journal prints only the two calibres.> <TODO: hook kinds.>
 
 ## D17 ☐ Imperial class
 
+**Built, open on the user's look verdict.** `imperial.json` carries its shape and the model is generated:
+beam 56, height 58, bow 0.11, stern 0.07, a new shared fin form `fins_fish` for the picture's fish tail,
+two long gondolas (0.17 to 0.48 and 0.60 to 0.92), one row of nine engine pods a side, a lower tone and a
+waistband as mask areas in all four owner kinds, one trapeze at 0.54 between the gondolas, and
+`overrides.max_speed` 27 (the Average band; without it the class resolves to 18 m/s). The trapeze and
+the speed are provisional. Its hangar (reserve 72) is not placed.
+
+Against the journal's picture: the nose is elliptic where the picture's is pointed (the hull profile
+draws no ogive), the picture's deep belly with the gondolas set into it is not built, and the tail lobes
+are narrower than the picture's.
+
+Checked on the plan tree with the hangar item merged in: build with 0 warnings; Imperial regenerates
+byte for byte; 10910 unit tests passed, 6 skipped; `zeppelin-class-flag`, `zeppelin-hangar-bay`,
+`model-animations` and `career-hookup` pass; a `--zeppelin=imperial` probe on C1 logs 7 of 7 gas bag
+zones and 18 of 18 engines pooled. `zeppelin-class-flag` does not build Imperial.
+
 **Goal.** Imperial, a civil luxury passenger zeppelin, exists as a class and flies through
 `--zeppelin=imperial`.
 
