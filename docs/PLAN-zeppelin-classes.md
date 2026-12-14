@@ -168,7 +168,10 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 29. ☐ Hangar bays and cranes sit attached, the trapeze built of girders
 30. ☐ The side crane clears the hull and swings from a door
-31. ☐ A class's siege guns are spread along the flank
+31. ☐ A class's siege guns are spread over its gas bags
+32. ☐ Turrets sit on seats built for them
+33. ☐ Strafe wires as an option of a hull
+34. ☐ Gondolas have front windows and a streamlined form
 
 ## Dependency and parallelism notes
 
@@ -1578,17 +1581,19 @@ judges the pictures.
 **⚠ Traps.** Chicago's stowed stern crane leaves its hook showing under the tail cone; fix it here if
 it is the same fault, and say so if it is not.
 
-## H31 ☐ A class's siege guns are spread along the flank
+## H31 ☐ A class's siege guns are spread over its gas bags
 
-**Goal.** One strike cannot take out all of a hull's siege guns: a set's guns stand at separate stations
-along each flank.
+**Goal.** As a rule for every class, a hull's siege guns are spread over its gas bags, so that neither
+one strike nor the loss of one gas bag takes all of them: a set's guns stand at separate stations along
+each flank, no two under one gas bag where the hull has bags enough.
 
 **Evidence (confidence: traced).** Of the journal classes only Stonewall lists siege guns (one set, 4
 inch), built as one battery of three guns a flank at station 0.475 with 9 m between the guns
 (`stonewall.json`, `rules.json` `battery_guns`).
 
 **Approach.** Let a class's `batteries` place its guns at several stations, a battery of one gun being
-the smallest, and spread Stonewall's three a flank along its length. Each gun keeps its own door, its own
+the smallest, and spread Stonewall's three a flank along its length, one to a gas bag. The generator
+refuses a class file that puts more guns under one gas bag than the spread needs. Each gun keeps its own door, its own
 hit points and its place in the broadside's firing order. <TODO: the user decides whether any other class
 should carry siege guns the journal does not list.>
 
@@ -1599,3 +1604,64 @@ and broadside suites pass with the new stations; a unit test over the class file
 picture.
 
 **⚠ Traps.** A dead battery gun disappears with no wreck; that stays as it is unless the user asks.
+
+## H32 ☐ Turrets sit on seats built for them
+
+**Goal.** No turret looks stuck on. The tail turret is seated in the stern, and a turret that rides an
+engine today rides a pod of its own shape.
+
+**Evidence (confidence: lead-only).** The user's screenshots of Chicago in the free camera: the tail
+turret is a pedestal that touches the tail cone's point from behind, and an engine's turret is a cupola
+set on top of the engine nacelle, as large as the nacelle's nose.
+
+**Approach.** Give the kit a gun pod, a nacelle shaped to carry a turret, as a part apart from the engine
+nacelle, and decide with the user whether an `engine` place then means a gun pod beside the engine or a
+turret on a reshaped engine pod. Seat the tail turret in a collar that closes the stern's point. Look at
+every other place (nose, dorsal, gondola) on all four classes and fix what floats or sinks.
+
+**Model recommendation.** Opus.
+
+**Verify.** Every class regenerates, turret counts and the turret suites unchanged. The user judges
+pictures of each place on each class, beside the screenshots that showed the fault.
+
+**⚠ Traps.** A turret's node names and its place in the rigger's order stay as they are, or the
+journal's mount counts and the runtime suite move with them.
+
+## H33 ☐ Strafe wires as an option of a hull
+
+**Goal.** A class hull can carry strafe wires, the cables strung around the Pandora and some other
+original hulls, as an option of the class or as an upgrade of the gang's zeppelin.
+
+**Evidence (confidence: lead-only).** The user's recall of the original's hulls. What the original's
+wires are (a model part alone, or a hazard with a collision or damage rule) is not decoded.
+
+**Approach.** Decode first what the original's wires do to an aircraft. Then build them as a kit part
+around the envelope with that rule, switched on by the class file. <TODO: the user decides whether the
+wires are a class's option, a module of the gang's zeppelin, or both, once the decode says what they do.>
+
+**Model recommendation.** Opus.
+
+**Verify.** <TODO: follows the decode.> The user judges the look.
+
+**⚠ Traps.** Wires that damage a plane change how a hull is attacked; that is a balance decision and
+not a look.
+
+## H34 ☐ Gondolas have front windows and a streamlined form
+
+**Goal.** Every gondola that faces forward has windows in its front, and a class can choose a streamlined
+gondola in place of the plated box.
+
+**Evidence (confidence: traced).** The kit has one gondola (`zeppelin.py` `gondola`): a plated box with
+tapered ends and a row of windows on each side, none in the front.
+
+**Approach.** Add front windows to the existing gondola's forward taper. Add a second gondola form with a
+rounded nose and a faired tail, after the control cars of the original's hulls and of period airships,
+named in the class file's gondola entry; the box stays the default so no class moves until its file asks.
+
+**Model recommendation.** Opus.
+
+**Verify.** A class that names no form regenerates with only its front windows changed. The user judges
+pictures of both forms, and says which class takes which.
+
+**⚠ Traps.** A gondola carries turrets, hangar bays and a side crane's door; the streamlined form
+keeps the flat floor and walls those parts mount on.
