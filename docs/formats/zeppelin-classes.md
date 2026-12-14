@@ -24,8 +24,8 @@ game numbers, and refuses a file it cannot resolve completely. The class files a
 The game reads the folder through `CSVM/src/Session/World/ZeppelinCatalogue.cs`, which also hands
 `rules.json`'s penetration tiers to the gas bag gate. `CSVM/src/Session/World/ZeppelinRigger.cs`
 puts a class on a borrowed route's record, where the hull dies once fewer than a majority of its gas
-bags survive. It refuses a model whose `envelope<n>`, `leng<n>`/`reng<n>` and `turret<n>` node
-counts differ from the class's gas bags, engines and turrets.
+bags survive. It refuses a model whose `envelope<n>`, `leng<n>`/`reng<n>`, `turret<n>` and `flak_turret<n>` node
+counts differ from the class's gas bags, engines, gun turrets and flak turrets.
 
 ## Reference
 
@@ -74,11 +74,31 @@ Each entry of `turrets` is one journal turret line and becomes `count` turrets, 
 |---|---|---|
 | `count` | whole number 1 to 99 | how many turrets the line lists |
 | `kind` | `gun` or `flak` | a gun turret has a calibre; "rocket pods" and "AA Defence" are flak turrets |
-| `place` | a `turret_places` entry | where the journal places it: `engine`, `nose`, `tail` or `gondola` |
+| `place` | a `turret_places` entry | where the journal places it: `engine`, `nose`, `tail`, `gondola` or `dorsal` |
 | `calibre` | a `gun_weapons` key | a gun turret's calibre (`.50`); a flak turret takes none |
 | `barrels` | 1 or 2 | a gun turret's barrels, 2 for the journal's "Double"; default 1; a flak turret takes none |
 
 A gun turret fires the weapon `gun_weapons` maps its calibre to, a flak turret fires `flak_weapon`.
+Each turret is a pool of the class's turret hit points and goes quiet when its pool is spent. A double
+turret fires from one muzzle between its barrels at half its gunner's refire window, the rate the original
+gives a twin turret slot ([loadouts.md](loadouts.md), "Turrets"). The gunner is the chapter's AA gun entry
+(`MSG_TUR_AAA`), whose `aagun**` pattern binds every turret's site; the rigger names the weapon and barrel
+count on the site, and its range, arcs, scatter and refire window are that entry's.
+
+**Where a mount lands.** The generator numbers gun turrets `turret<n>` and flak turrets `flak_turret<n>`,
+each kind from 0 in the class file's order, and the rigger reads them back in the same order, so turret
+`n` of a kind fires the `n`-th listed turret of that kind. Each place is filled in list order:
+
+| Place | On the model |
+|---|---|
+| `engine` | on top of an engine pod, behind its exhaust, one a pod, in the rigger's pod order: `leng1` to `leng<m>`, then `reng1` to `reng<m>`; more than the pods is refused |
+| `nose` | on the bow's back at 4% of the length, looking ahead; one at most |
+| `tail` | on a drum round the stern's point, looking aft; one at most |
+| `dorsal` | on the spine, spread evenly from 25% to 65% of the length |
+| `gondola` | hanging under the gondolas, dealt to each in turn and spread evenly along it; refused on a hull with none |
+
+A turret rests looking where its barrels point, ahead except at the tail. A flak turret is a low drum
+holding a rack of six rockets.
 
 ### Siege guns
 
@@ -197,8 +217,9 @@ is `light`, Med and Average are `average`, and High and Heavy are `heavy`.
 journal class. Its `journal` block holds that hull's own figures in the journal's form (2185 ft, 8
 engines, 300 tons of lift for 5 gas bags, armor `Heavy`, two dorsal and two gondola turrets). It sets
 `route_motion`, so it flies the borrowed route's speed and limits. Its `overrides` keep the hit points
-at 120, 70 and 60 at the heavy grade and set `keel_m` to 84. Its turrets fire the chapter's AA gun,
-so their calibre is recorded only.
+at 120, 70 and 60 at the heavy grade and set `keel_m` to 84. Its turrets fire the chapter's AA gun
+(`MSG_TUR_AAA`'s `wep_27`) at that entry's rate, since its build asks the rigger for chapter guns, so
+their calibre and barrels are recorded only.
 
 ## Reader rules and edge cases
 
@@ -241,5 +262,5 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
 - The hit-point factors, the size class and lift band limits and `gas_bag_round_up_from` are first
   values for tuning, not figures from the journal.
 - `CSVM.Tests/ZeppelinModelTests.cs` reads each class model that has a `shape` and checks it holds exactly
-  the sections and engine pods the class resolves to. A `shape` is read from the journal's picture of the
+  the sections, engine pods and turrets of each kind the class resolves to, with each engine mount on its pod. A `shape` is read from the journal's picture of the
   class for its silhouette and where the paint bands sit; its colours, lettering and logo are not copied.

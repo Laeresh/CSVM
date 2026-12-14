@@ -117,7 +117,7 @@ Schema: [../formats/turrets.md](../formats/turrets.md); the team space:
 ## src/Flight/Weapons/TurretController.cs
 One `ai.zrd` turret gunner, both families: carried (`BuildCarried` off the vehicle def's
 `TurretMount`s, ticked by `FlightController.SimStep`) and world emplacement (`BuildEmplacements` per
-matched `NODES` node, ticked by `Session/TurretEmplacementRuntime`). Per tick it takes the cheapest
+matched `NODES` node, ticked by `Session/TurretEmplacementRuntime`; a zeppelin class's site names its own weapon and barrels, `WeaponMeta` and `BarrelsMeta`). Per tick it takes the cheapest
 hostile by `Cost` over the vehicle list, the world emplacements, the mission structures and the
 `TARGETABLE` rounds, solves the lead (`AimAssist.TryIntercept`), slews the PARTS nodes inside the
 arcs and runs the fire gates, renewing its `GunVoice` per round. A carried gunner reports its rounds

@@ -539,9 +539,9 @@ Turns a zeppelin class and its built model into what `ZeppelinRuntime` consumes.
 borrowed route's record: one gas bag a section (a majority must survive), its engines as `leng<n>` and `reng<n>`
 pairs, its hit points, armor grade and keel, no broadside, and the class's motion unless it flies the route's.
 `Shown`, `HullOf` and `ParentOf` are the model reader's callbacks for the node contract (`cargo_hull.py`'s docstring).
-`Rig` counts the model's `turret<n>`, `[lr]eng<n>` and `envelope<n>` nodes, refuses a model whose counts differ from
-the class (`Mismatch`), then rigs each turret as an `aagun` gun site, each engine with its wreck swap and blur disc and
-each gas bag with its burn front, ranges the stand-ins and registers the pools. A part kind is one entry of `Kinds`.
+`Rig` counts the model's `turret<n>`, `flak_turret<n>`, `[lr]eng<n>` and `envelope<n>` nodes, refuses a model whose counts differ from
+the class (`Mismatch`), then rigs each gun and flak turret as an `aagun` gun site facing where its barrels rest, each engine with its wreck swap and blur disc and
+each gas bag with its burn front, ranges the stand-ins and registers the pools. A part kind is one entry of `Kinds`. `Arm` stamps each site with its mount's weapon and barrel count (`TurretController.WeaponMeta`, `BarrelsMeta`) for the chapter's `MSG_TUR_AAA` gunner that binds it; `chapterGuns` (the cargo zeppelin) leaves them off.
 
 ## src/Session/World/TurretEmplacementRuntime.cs
 The world AA emplacements: the standalone `ai.zrd` turret family resolved against the built chapter

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
@@ -11,7 +12,7 @@ namespace CSVM.Session.World;
 
 /// <summary>
 /// Turns a zeppelin class and its built model into what the zeppelin runtimes consume. That is the hull's record on a
-/// borrowed route, and its gun turrets, engines and gas bags as damage pools. The model follows <c>cargo_hull.py</c>'s node
+/// borrowed route, and its gun and flak turrets, engines and gas bags as damage pools. The model follows <c>cargo_hull.py</c>'s node
 /// contract, and its part counts must match the class. Each part kind is one entry of <see cref="Kinds"/>.
 /// </summary>
 public static class ZeppelinRigger
@@ -21,6 +22,9 @@ public static class ZeppelinRigger
     private const float FarRange = 9000f;
 
     private const string Origin = "fx_origin";
+
+    // A flak turret's nodes are a gun turret's under this prefix: flak_turret<n>, flak_gun<n>, flak_firepoint<n>.
+    private const string FlakPrefix = "flak_";
 
     // How late a point P of the canvas, in the hull's frame, burns: 0 on the back, 1 on the belly, ragged along the hull.
     private const string BurnAt = "(clamp(0.5 - P.y / 90.0, 0.0, 1.0) * 0.8 + 0.15 + 0.06 * sin(P.z * 0.09) + 0.045 * sin(P.z * 0.23 + 1.3) + 0.02 * sin(P.z * 0.71 + P.x * 0.3) + 0.012 * sin(P.z * 1.9))";
@@ -37,7 +41,8 @@ public static class ZeppelinRigger
     // hull's names are indexed and returns the pools' registration, which runs after.
     private static readonly (string Kind, Regex Node, Func<ZeppelinClass, int> Count, Func<ZeppelinClass, Node3D, List<string>, Action<AnimRuntime>> Rig)[] Kinds =
     {
-        ("gun turret", new Regex(@"^turret\d+$", RegexOptions.CultureInvariant), c => c.Turrets.Count, GunTurrets),
+        ("gun turret", new Regex(@"^turret\d+$", RegexOptions.CultureInvariant), c => c.Turrets.Count(t => t.Kind == "gun"), (c, h, t) => Turrets(c, h, t, string.Empty)),
+        ("flak turret", new Regex(@"^flak_turret\d+$", RegexOptions.CultureInvariant), c => c.Turrets.Count(t => t.Kind == "flak"), (c, h, t) => Turrets(c, h, t, FlakPrefix)),
         ("engine", new Regex(@"^[lr]eng\d+$", RegexOptions.CultureInvariant), c => c.Engines, Engines),
         ("gas bag", new Regex(@"^envelope\d+$", RegexOptions.CultureInvariant), c => c.GasBags, GasBags),
     };
@@ -105,8 +110,9 @@ public static class ZeppelinRigger
 
     /// <summary>Rigs <paramref name="hull"/>, built from <paramref name="cls"/>'s model, adds it under
     /// <paramref name="parent"/> and indexes its names, so the zeppelin runtime finds it. False, with a warning and
-    /// nothing added, where the model's part counts do not match the class.</summary>
-    public static bool Rig(ZeppelinClass cls, Node3D hull, Node3D parent, AnimRuntime world)
+    /// nothing added, where the model's part counts do not match the class. Its turrets fire their mounts' weapons, or with
+    /// <paramref name="chapterGuns"/> the chapter's AA gun.</summary>
+    public static bool Rig(ZeppelinClass cls, Node3D hull, Node3D parent, AnimRuntime world, bool chapterGuns = false)
     {
         var names = hull.GetChildren().Select(n => n.Name.ToString()).ToList();
         if (Mismatch(cls, names) is { } refused)
@@ -119,6 +125,8 @@ public static class ZeppelinRigger
         static string Stem(string name) => name.TrimEnd("0123456789".ToCharArray());
         static int Number(string name) => int.Parse(name[Stem(name).Length..], System.Globalization.CultureInfo.InvariantCulture);
         var register = Kinds.Select(k => k.Rig(cls, hull, names.Where(n => k.Node.IsMatch(n)).OrderBy(Stem, StringComparer.Ordinal).ThenBy(Number).ToList())).ToList();
+        if (!chapterGuns)
+            Arm(cls, hull);
         Ranged(hull);
         Woven(hull);
         Burning(hull);
@@ -142,9 +150,23 @@ public static class ZeppelinRigger
         part.AddChild(origin);
     }
 
-    private static Action<AnimRuntime> GunTurrets(ZeppelinClass cls, Node3D hull, List<string> turrets)
+    // A gun or flak turret i fires the weapon of the class's i-th turret of its kind, two barrels' worth on a double turret.
+    // The site carries both for the gunner's build (TurretController.WeaponMeta); without them it fires the chapter's AA gun.
+    private static void Arm(ZeppelinClass cls, Node3D hull)
     {
-        var sites = turrets.Select(t => GunSite(hull, t["turret".Length..])).OfType<Node3D>().ToList();
+        foreach (var site in hull.GetChildren().OfType<Node3D>().Where(n => n.HasMeta("part")))
+        {
+            string part = site.GetMeta("part").AsString();
+            var mount = cls.Turrets.Where(t => t.Kind == (part.StartsWith(FlakPrefix, StringComparison.Ordinal) ? "flak" : "gun"))
+                .ElementAt(int.Parse(part[(part.LastIndexOf("turret", StringComparison.Ordinal) + "turret".Length)..], System.Globalization.CultureInfo.InvariantCulture));
+            site.SetMeta(TurretController.WeaponMeta, mount.Weapon);
+            site.SetMeta(TurretController.BarrelsMeta, mount.Barrels);
+        }
+    }
+
+    private static Action<AnimRuntime> Turrets(ZeppelinClass cls, Node3D hull, List<string> turrets, string prefix)
+    {
+        var sites = turrets.Select(t => GunSite(hull, prefix, t[(prefix + "turret").Length..])).OfType<Node3D>().ToList();
         return world =>
         {
             foreach (var site in sites)
@@ -158,16 +180,18 @@ public static class ZeppelinRigger
 
     // Turret i as a gun site the chapter's AA gunner binds (GeneratedModels.GunSite's shape): aagun > healthy >
     // turret > gun > firepoint. A ventral turret's site hangs upside down, so its gunner elevates downward.
-    private static Node3D? GunSite(Node3D hull, string i)
+    // A site faces where its barrels point at rest, so a tail turret rests looking aft.
+    private static Node3D? GunSite(Node3D hull, string prefix, string i)
     {
-        if (Part(hull, $"turret{i}") is not { } cupola || Part(hull, $"gun{i}") is not { } guns
-            || Part(hull, $"turret{i}_at") is not { } yaw || Part(hull, $"gun{i}_at") is not { } pitch || Part(hull, $"firepoint{i}") is not { } muzzle)
+        if (Part(hull, $"{prefix}turret{i}") is not { } cupola || Part(hull, $"{prefix}gun{i}") is not { } guns || Part(hull, $"{prefix}turret{i}_at") is not { } yaw
+            || Part(hull, $"{prefix}gun{i}_at") is not { } pitch || Part(hull, $"{prefix}firepoint{i}") is not { } muzzle)
             return null;
 
-        var roll = yaw.Position.Y < 0f ? new Basis(Vector3.Back, Mathf.Pi) : Basis.Identity;
+        var aim = muzzle.Position - pitch.Position;
+        var facing = new Basis(Vector3.Up, Mathf.Atan2(-aim.X, -aim.Z)) * (yaw.Position.Y < 0f ? new Basis(Vector3.Back, Mathf.Pi) : Basis.Identity);
         Node3D Under(Node3D parent, string name, Vector3 at)
         {
-            var node = new Node3D { Name = name, Position = roll.Inverse() * at };
+            var node = new Node3D { Name = name, Position = facing.Inverse() * at };
             node.SetMeta(AnimRuntime.NameMeta, name);
             parent.AddChild(node);
             return node;
@@ -178,11 +202,11 @@ public static class ZeppelinRigger
         {
             hull.RemoveChild(mesh);
             under.AddChild(mesh);
-            mesh.Transform = new Transform3D(roll, pivot).AffineInverse();
+            mesh.Transform = new Transform3D(facing, pivot).AffineInverse();
         }
 
-        var site = new Node3D { Name = "aagun", Transform = new Transform3D(roll, yaw.Position) };
-        site.SetMeta("part", $"turret{i}");
+        var site = new Node3D { Name = "aagun", Transform = new Transform3D(facing, yaw.Position) };
+        site.SetMeta("part", $"{prefix}turret{i}");
         site.SetMeta(AnimRuntime.NameMeta, "aagun");
         hull.AddChild(site, forceReadableName: true);
         var turret = Under(Under(site, "healthy", Vector3.Zero), "turret", Vector3.Zero);
@@ -192,7 +216,7 @@ public static class ZeppelinRigger
         Draw(guns, gun, pitch.Position);
 
         // The burnt cupola a dead turret leaves, under the site so its pool's death shows it.
-        if (Part(hull, $"turret{i}_wreck") is { } wreck)
+        if (Part(hull, $"{prefix}turret{i}_wreck") is { } wreck)
         {
             hull.RemoveChild(wreck);
             site.AddChild(wreck);

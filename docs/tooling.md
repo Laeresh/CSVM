@@ -1202,16 +1202,22 @@ writes `models/<class>.glb.bin` in the cargo hull's frame and node contract: `en
 section per gas bag, cut evenly), the pods `leng<n>`/`reng<n>` with `_prop`, `_wreck` and the empty `_hub` (one
 per engine, half a side), `fins` (the class's one fin form), `near0` (the gondolas), `mid` and `far`,
 `collision<n>`, `col_<pod>` and `col_fins<n>`, `debris<n>`, and the logo squares `logo_r`, `logo_l`,
-`logo_fin_r` and `logo_fin_l`. Beside it go the atlases `<class>` (4K) and `<class>_fit` (2K) with their normal
+`logo_fin_r` and `logo_fin_l`. Each gun turret is `turret<n>` (its cupola) and `gun<n>` (one or two barrels) with
+`turret<n>_wreck`, `col_turret<n>` and the empties `turret<n>_at`, `gun<n>_at` and `firepoint<n>`; a flak turret is
+the same under `flak_` with a rack of six rockets for its guns. The kit's `turret_seat` and `turret_parts` draw them
+and the generator's `mounts()` places them by the class's turret places, in the order
+[formats/zeppelin-classes.md](formats/zeppelin-classes.md) gives; each seat is in `near0`. Beside it go the atlases `<class>` (4K) and `<class>_fit` (2K) with their normal
 maps, `<class>_fit_mask`, and the four owner-kind masks `<class>_mask_{nation,corporation,security,pirate}`,
 which the class file's `shape.masks` draws on the hull atlas's UV.
 
-The script refuses a class whose journal lists turrets or siege guns: the kit has no turret, battery, hangar
-or hook part yet, and `build()` marks where each goes. `-Fins <form>` builds the class with another fin form
-into `.scratch/zeppelin_fins/` for a look, leaving `models/` alone. `--render` writes review cells to
+The script refuses a class whose journal lists siege guns: the kit has no battery, hangar or hook part yet,
+and `build()` marks where each goes. `-Fins <form>` builds the class with another fin form into
+`.scratch/zeppelin_fins/` for a look, and `-Flak` builds it with every turret a flak turret into
+`.scratch/zeppelin_flak/`, both leaving `models/` alone. `--render` writes review cells to
 `<folder>/<class>/`: the hull broadside, from a bow and a stern quarter and from below, one section burnt to
-its frame, and each mask tinted in three flat test colours. The script prints a `ZEPPELIN` line with the
-length, section and pod counts, triangle counts, atlas sizes and the file's size.
+its frame, each mask tinted in three flat test colours, and the first turret of each place close
+(`turret__<place>`). The script prints a `ZEPPELIN` line with the length, section and pod counts, triangle counts,
+atlas sizes and the file's size, and a `ZEPPELIN <class> turrets:` line naming each turret's node, place, kind and barrels.
 
 ### Moving parts
 

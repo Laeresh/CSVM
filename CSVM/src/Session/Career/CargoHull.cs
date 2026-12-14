@@ -70,7 +70,8 @@ internal static class CargoHull
     {
         var logo = LogoOf(owner, decals);
         var (fitting, decked, tail) = Fittings(seed);
-        var hull = Build(Class, parent, world, owner, Shown, HullOf, logo, h => Fit(h, fitting, decked, tail, logo != null));
+        // Its turrets fire the chapter's AA gun, as before it had a class; the class file's calibre is recorded only.
+        var hull = Build(Class, parent, world, owner, Shown, HullOf, logo, h => Fit(h, fitting, decked, tail, logo != null), chapterGuns: true);
         if (hull != null)
             Log.Info("core", $"career: cargo hull built of {hull.GetChildCount()} named part(s), crane {fitting}, tail {tail}{(decked ? ", decked" : string.Empty)}, seed {seed}");
         return hull;
@@ -82,9 +83,9 @@ internal static class CargoHull
 
     /// <summary>Builds <paramref name="cls"/>'s generated model under <paramref name="parent"/> in <paramref name="owner"/>'s colours,
     /// rigged and indexed. A class with read-time rules of its own passes them, its logo picture and its fittings, which run
-    /// before the rigging. Null where the model's file is missing or does not fit the class.</summary>
+    /// before the rigging. <paramref name="chapterGuns"/> is <c>ZeppelinRigger.Rig</c>'s. Null where the model's file is missing or does not fit the class.</summary>
     public static Node3D? Build(ZeppelinClass cls, Node3D parent, AnimRuntime world, Faction? owner,
-        Func<string, bool?>? shown = null, Func<string, string?>? hullOf = null, Image? logo = null, Action<Node3D>? fit = null)
+        Func<string, bool?>? shown = null, Func<string, string?>? hullOf = null, Image? logo = null, Action<Node3D>? fit = null, bool chapterGuns = false)
     {
         // One painted kit is kept: a session flies one hull, and each kit holds a 4K atlas.
         if (_kit == null || _owner != (cls.Name, owner?.Id))
@@ -107,7 +108,7 @@ internal static class CargoHull
         }
 
         fit?.Invoke(hull);
-        if (!ZeppelinRigger.Rig(cls, hull, parent, world))
+        if (!ZeppelinRigger.Rig(cls, hull, parent, world, chapterGuns))
         {
             hull.Free();
             return null;

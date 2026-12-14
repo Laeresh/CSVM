@@ -88,6 +88,13 @@ public sealed class TurretController
     /// rule (docs/org/targeting.md "What a turret's candidate set holds").</summary>
     public const float HumanGunnerStructureClassWeight = 1.25f;
 
+    /// <summary>The site meta naming the weapon an emplacement fires in place of its entry's. Only a zeppelin class's
+    /// turret sets it (<c>ZeppelinRigger</c>); no original emplacement carries it.</summary>
+    public const string WeaponMeta = "weapon";
+
+    /// <summary>The site meta holding an emplacement's barrel count, which divides its refire window.</summary>
+    public const string BarrelsMeta = "barrels";
+
     // WorldBlocksEmplacementLine's ray and its empty exclusion, shared by every emplacement.
     private static PhysicsRayQueryParameters3D? _emplacementRay;
     private static Godot.Collections.Array<Rid>? _noExclude; // never mutated
@@ -440,12 +447,27 @@ public sealed class TurretController
                     // site itself, the decoded fallback chain.
                     rig.TryGetValue(def.HealthyNode ?? "healthy", out var healthy);
                     healthy ??= site;
+                    var own = site.HasMeta(WeaponMeta) ? weapons.Get(site.GetMeta(WeaponMeta).AsString()) : weapon;
+                    if (own == null)
+                    {
+                        Log.Warn("weapons", $"turret {label}: its site's weapon '{site.GetMeta(WeaponMeta).AsString()}' does not resolve");
+                        continue;
+                    }
+
                     var rng = new RandomNumberGenerator { Seed = (ulong)(uint)Utils.Rng.NewIntSeed(Utils.Rng.Weapons) };
                     // No host, so no IWorldQuery either: an emplacement's line of sight goes
                     // through WorldRayBlocked, which skips the gun's own mounting clutter.
-                    built.Add(new TurretController(def, weapon, host: null, worldQuery: null, pool,
+                    var gunner = new TurretController(def, own, host: null, worldQuery: null, pool,
                         yaw, pitch, fps.ToArray(), rng, def.TeamId,
-                        def.Activated, healthy, site, PlatformOf(site, worldRoot), label, voices));
+                        def.Activated, healthy, site, PlatformOf(site, worldRoot), label, voices);
+
+                    // Barrels fire in turn, so a double turret's window is halved, as the original halves a twin turret slot's.
+                    if (site.HasMeta(BarrelsMeta))
+                    {
+                        gunner.SplitRefire(site.GetMeta(BarrelsMeta).AsInt32());
+                    }
+
+                    built.Add(gunner);
                 }
             }
         }

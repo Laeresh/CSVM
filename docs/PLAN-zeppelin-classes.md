@@ -128,7 +128,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, armament and hangars, Echo and Stonewall
 
-12. ☐ Gun turret and flak turret parts
+12. ☑ Gun turret and flak turret parts
 13. ☐ Hangar bay part with a finite reserve
 14. ☐ Echo class
 15. ☐ Broadside battery part
@@ -699,7 +699,44 @@ AskUserQuestion after the captures have been viewed.
 
 # Wave C, armament and hangars, Echo and Stonewall
 
-## C12 ☐ Gun turret and flak turret parts
+## C12 ☑ Gun turret and flak turret parts
+
+**Landed.** The generator places a class's turret mounts in class-file order, gun and flak counted
+apart as `turret<n>` and `flak_turret<n>` from 0, each in the cargo zeppelin's turret node shape. An
+`engine` mount sits on a pod, in the rigger's pod order (port 1 to N, then starboard 1 to N); `nose`
+sits in the bow, `tail` at the stern looking aft, `dorsal` along the back, `gondola` under the cars in
+turn. A gun turret is a cupola with one or two barrels, a flak turret a drum with a six-rocket rack.
+The generator refuses more engine mounts than pods, more than one nose or tail mount, and a gondola
+mount on a class with no car.
+
+The rigger's `Arm` writes each mount's weapon and barrel count onto its gun site, and
+`TurretController.BuildEmplacements` reads them only where present, so the original's emplacements
+are untouched. A double turret halves its refire window through the existing `SplitRefire(2)`, the
+original's rule for a twin turret slot, and fires from one point between its barrels. Each turret has
+its own pool at the class's turret hit points. The flak turret is one more row of the rigger's `Kinds`.
+The cargo zeppelin builds with `chapterGuns: true` and keeps the chapter AA gun at its rate.
+
+Echo is generated on a provisional shape the user has not approved, taken from the journal's
+Ridgerunner picture: 289.6 m, beam 48, the rounded cross tail, one car under the bow, two pods a side,
+six double .50 gun turrets (four on the pods, nose, tail), 2 sections, a 1.9 MB model. It has no
+hangar bay and no hook yet (C13, C14).
+
+Open: no class carries a flak turret until Stonewall (C16), so flak is proven by a trial build
+(`MakeVegetationModel.ps1 ... -Class echo -Flak`, written outside `models/`) and a unit test over node
+names, not by a firing check. No class uses a dorsal or gondola mount.
+
+**Verified.** `zeppelin-class-flag` builds `--zeppelin=echo`: six pooled turrets awake on the hull's
+team, each firing `wep_150` at half the refire, one shot dead goes quiet while five stay alive; it also
+asserts the cargo zeppelin's turrets keep the chapter gun. `ZeppelinModelTests` checks Echo's turret
+census and the flak node names. The cargo zeppelin's and Chicago's model files regenerate unmodified.
+The orchestrator's run on the merged tree: 10888 unit tests passed, 6 skipped, and
+`zeppelin-class-flag`, `model-animations`, `career-cargo-raid`, `career-cargo-hull-looks`,
+`net-coop-career-hulls`, `world-turrets` and `zeppelin-broadside` passed, engine errors clean. The item
+agent's run passed 15 turret, cargo and zeppelin suites and `-Quick`. The orchestrator opened Echo's
+broadside, an engine turret close-up, the flak nose turret and the game capture. Owed: the user's look
+verdict on Echo and on both turret parts.
+
+**Original approach (kept for reference).**
 
 **Goal.** A class file's turret mounts become working gun turrets (calibre, single or double) and
 flak turrets on the hull, driven by the existing turret runtime.

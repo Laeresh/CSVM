@@ -18,6 +18,52 @@
     ],
     "aircraft": 9
   },
-  "shape": {},
+  "shape": {
+    "beam": 48,
+    "height": 46,
+    "bow": 0.14,
+    "stern": 0.4,
+    "stern_power": 1.7,
+    "stern_tip": 0.04,
+    "fins": "fins",
+    "gondolas": [
+      { "from": 0.1, "to": 0.19, "width": 8, "height": 5 }
+    ],
+    "engine_rows": [
+      { "from": 0.34, "to": 0.62, "count": 2, "height": -0.3 }
+    ],
+    "logo": { "at": 0.45, "half": 10, "above": 10 },
+    "masks": {
+      "nation": {
+        "base": 1, "fins": 3,
+        "areas": [
+          { "colour": 2, "stations": [0.0, 0.08] },
+          { "colour": 3, "stations": [0.5, 0.56] }
+        ]
+      },
+      "corporation": {
+        "base": 1, "fins": 2,
+        "areas": [
+          { "colour": 3, "stations": [0.0, 0.06] },
+          { "colour": 2, "stations": [0.06, 0.82], "above": [8, 8], "below": [20, 20] }
+        ]
+      },
+      "security": {
+        "base": 0, "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0.0, 0.1] },
+          { "colour": 2, "stations": [0.1, 0.125] },
+          { "colour": 1, "stations": [0.84, 1.0] }
+        ]
+      },
+      "pirate": {
+        "base": 1, "fins": 3,
+        "areas": [
+          { "colour": 2, "stations": [0.1, 0.4], "above": [-90, 20], "below": [-30, 90] },
+          { "colour": 3, "stations": [0.55, 0.85], "above": [-90, 20], "below": [-30, 90] }
+        ]
+      }
+    }
+  },
   "overrides": {}
 }

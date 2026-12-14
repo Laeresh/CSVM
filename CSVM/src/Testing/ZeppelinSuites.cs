@@ -1565,8 +1565,9 @@ internal static class ZeppelinSuites
 
     [Suite("zeppelin-class-flag",
         "--zeppelin=cargo_hull in C1's free flight builds the cargo zeppelin 1200 m ahead of the player on the enemy team, "
-        + "flying IA1's multiplayer1zep route, with its five gas bags, eight engines and four turrets pooled and live; an unknown "
-        + "class builds no hull and the session flies on")]
+        + "flying IA1's multiplayer1zep route, with its five gas bags, eight engines and four turrets pooled and live, firing the chapter's AA gun; "
+        + "--zeppelin=echo builds Echo with six double .50 turrets that fire wep_150 at a hostile in arc and go quiet when their pool is spent; "
+        + "an unknown class builds no hull and the session flies on")]
     internal static void ZeppelinClassFlag(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
@@ -1610,6 +1611,55 @@ internal static class ZeppelinSuites
             int enemy = Session.InstantAction.InstantActionRuntime.EnemyTeam;
             ctx.Check(aimed.Count == 13 && aimed.All(a => a.Team == enemy) && turrets.All(t => t.Activated && t.Team == enemy),
                 $"its gas bags and engines ({aimed.Count} part(s), teams {string.Join(",", aimed.Select(a => a.Team).Distinct())}) and its turrets (teams {string.Join(",", turrets.Select(t => t.Team).Distinct())}, awake {turrets.Count(t => t.Activated)}) are on the enemy team {enemy}");
+            ctx.Check(turrets.All(t => t.Weapon.Id == t.Def.WeaponName && t.RefireWindow == (t.Def.FireRateMin, t.Def.FireRateMax)),
+                $"its turrets fire the chapter's AA gun at its rate: {string.Join(", ", turrets.Select(t => Utils.Log.Format($"{t.Weapon.Id} {t.RefireWindow.Min:0.##}-{t.RefireWindow.Max:0.##} s")))}");
+        });
+        Fly("--zeppelin=echo", session =>
+        {
+            var zeps = session.ZeppelinHulls;
+            var host = session.WorldRuntime?.FindNodes("echo").FirstOrDefault();
+            ctx.Check(zeps?.LiveCount == 1 && zeps.NodeAt(0) == "echo" && host != null, $"the one flown hull is Echo ({zeps?.LiveCount ?? 0} hull(s), built {host != null})");
+            if (zeps == null || host == null || session.Rigs[0].Controller is not { } player)
+                return;
+            var parts = new List<HullPart>();
+            zeps.CollectHullParts(0, parts);
+            int Live(HullPartKind kind) => parts.Count(p => p.Kind == kind && p.Live);
+            var turrets = parts.Where(p => p.Kind == HullPartKind.Turret).Select(p => p.Source).OfType<TurretController>().ToList();
+            int enemy = Session.InstantAction.InstantActionRuntime.EnemyTeam;
+            int pooled = turrets.Count(t => session.WorldRuntime!.Destructibles.All.Any(d => d.Anchor == t.Site));
+            ctx.Check(Live(HullPartKind.Gasbag) == 2 && Live(HullPartKind.Engine) == 4 && Live(HullPartKind.Turret) == 6 && pooled == 6 && turrets.All(t => t.Activated && t.Team == enemy),
+                $"2 gas bags, 4 engines and 6 turrets live ({Live(HullPartKind.Gasbag)}, {Live(HullPartKind.Engine)}, {Live(HullPartKind.Turret)}), the turrets pooled ({pooled}) and awake on the enemy team {enemy} (awake {turrets.Count(t => t.Activated)}, teams {string.Join(",", turrets.Select(t => t.Team).Distinct())})");
+            ctx.Check(turrets.All(t => t.Weapon.Id == "wep_150" && t.RefireWindow == (t.Def.FireRateMin / 2f, t.Def.FireRateMax / 2f)),
+                $"each double .50 turret fires wep_150 at half its entry's refire: {string.Join(", ", turrets.Select(t => Utils.Log.Format($"{t.Weapon.Id} {t.RefireWindow.Min:0.##}-{t.RefireWindow.Max:0.##} s")))}");
+
+            // The nose turret, turret4 after the four engine mounts, takes the player held ahead of the bow and above it.
+            var nose = turrets.FirstOrDefault(t => t.Site?.GetMeta("part").AsString() == "turret4");
+            ctx.Check(nose != null, $"the nose turret is turret4");
+            if (nose == null)
+                return;
+            void Hold(int steps)
+            {
+                for (int i = 0; i < steps; i++)
+                {
+                    if (i % 30 == 0)
+                    {
+                        var ahead = nose.WorldPosition + (-host.GlobalBasis.Z.Normalized() * 220f) + (Vector3.Up * 40f);
+                        player.PlaceHeld(ahead, nose.WorldPosition);
+                    }
+
+                    session._PhysicsProcess(Utils.GameClock.FixedDt);
+                }
+            }
+
+            for (int s = 0; s < 20 && nose.ShotsFired == 0; s++)
+                Hold(60);
+            ctx.Check(nose.ShotsFired > 0, $"the nose turret fires {nose.ShotsFired} round(s) of {nose.Weapon.Id} at the player ahead of it (gate {nose.Gate})");
+            session.WorldRuntime!.DamageAt(nose.Site!, 1000f, player.PlayerIndex);
+            Hold(10);
+            int fired = nose.ShotsFired;
+            Hold(300);
+            ctx.Check(!nose.Alive && nose.ShotsFired == fired && turrets.Count(t => t.Alive) == 5,
+                $"its pool spent, it goes quiet ({nose.ShotsFired - fired} round(s) after) and 5 turrets fly on ({turrets.Count(t => t.Alive)})");
         });
         Fly("--zeppelin=no_such_class", session =>
             ctx.Check(session.ZeppelinHulls == null && session.WorldRuntime?.FindNodes("no_such_class").Count == 0,

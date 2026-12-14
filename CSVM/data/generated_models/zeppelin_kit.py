@@ -449,6 +449,58 @@ def nacelle_collision(at):
     return K.col_box(x - 4.4, x + 4.4, y - 6.4, y + 5.0, z - ENG_HALF - 1.6, z + ENG_HALF + 2.0)
 
 
+# ---- the turrets: a seat, a cupola that traverses about the seat's axis, and guns or a rocket rack that elevate.
+# Each is drawn about its seat's foot with its axis up and its barrels toward -Z (the cargo zeppelin's turret), then
+# turned onto its mount: upside down under a car, about for one that looks aft.
+
+TURRET_AT = 1.6                  # the traverse pivot over the seat's foot, the seat's top
+GUN_AT = {False: 3.0, True: 5.0}  # the trunnions over the foot: a gun turret's, a flak turret's
+MUZZLE = {False: 6.5, True: 3.6}  # the muzzle ahead of the trunnions
+
+
+def turret_frame(ventral, aft):
+    return rot(ry=180.0 if aft else 0.0) @ rot(rz=180.0 if ventral else 0.0)
+
+
+def turret_seat(m, at, ventral=False, aft=False, sink=0.0):
+    """The ring a turret stands on, its column sunk sink metres into its mount, into m."""
+    b = Mesh()
+    A.frustum(b, 0.0, 0.0, 3.6, 3.2, -sink, TURRET_AT, 14, ST, top=ST)
+    K.cylinder(b, 0.0, 0.0, 3.6, -sink - 0.01, -sink, 14, ST, bottom=ST)
+    put(m, b, turret_frame(ventral, aft), at)
+
+
+def turret_parts(at, flak, barrels, ventral, aft, rng):
+    """A turret on the seat at at: its cupola, its guns (a flak turret's rocket rack), the burnt cupola a dead one
+    leaves, its hull, and its marks (traverse pivot, trunnions, muzzle) as points."""
+    cupola, guns, R = Mesh(), Mesh(), turret_frame(ventral, aft)
+    g, mz = GUN_AT[flak], MUZZLE[flak]
+    if flak:
+        # A low drum with a yoke, holding a rack of six rockets.
+        A.frustum(cupola, 0.0, 0.0, 2.9, 2.6, TURRET_AT, TURRET_AT + 1.6, 14, FP, top=FP)
+        for s in (-1, 1):
+            box(cupola, min(s * 1.55, s * 1.95), max(s * 1.55, s * 1.95), TURRET_AT + 1.6, g + 0.3, -0.5, 0.5, FS)
+        box(guns, -1.5, 1.5, g - 0.9, g + 0.9, -0.7, 0.7, FS, bottom=True)
+        for x in (-0.85, 0.0, 0.85):
+            for y in (g - 0.42, g + 0.42):
+                tube(guns, x, y, 1.6, -2.6, 0.34, 0.34, FS, 10, cap0=FS)
+                tube(guns, x, y, -2.6, -mz, 0.3, 0.04, WH, 8)
+        box(guns, -1.55, 1.55, g - 0.95, g + 0.95, -2.3, -1.9, FS, bottom=True)
+        top = g + 1.0
+    else:
+        A.frustum(cupola, 0.0, 0.0, 2.7, 1.7, TURRET_AT, TURRET_AT + 2.8, 12, FP, top=FP)
+        K.face_on(cupola, (0.0, g, -2.25), (0, 0, -1), -1.2, 1.2, -0.5, 0.5, DK, lift=0.05)
+        for x in ((-0.6, 0.6) if barrels == 2 else (0.0,)):
+            tube(guns, x, g, -1.5, -4.4, 0.22, 0.2, FS, 8)
+            tube(guns, x, g, -4.4, -mz, 0.13, 0.11, CA, 6, cap1=DK)
+        box(guns, -1.0, 1.0, g - 0.35, g + 0.35, -2.6, -1.2, FS, bottom=True)
+        top = TURRET_AT + 2.8
+    wreck = A.charred(cupola, rng, 0.8)
+    col = K.col_box(-3.4, 3.4, 0.0, top, -3.4, 3.4, R, at)
+    marks = [tuple(V(at) + R @ V(p)) for p in ((0.0, TURRET_AT, 0.0), (0.0, g, 0.0), (0.0, g, -mz))]
+    return K.moved(cupola, R, at), K.moved(guns, R, at), K.moved(wreck, R, at), col, marks
+
+
 # ---- the logo squares: UV 0..1 across the square, v up, material logo
 
 def logo_flank(H, side, half=17.0, phi=math.radians(30.0), n=12, rho=50.0, z0=0.0):
