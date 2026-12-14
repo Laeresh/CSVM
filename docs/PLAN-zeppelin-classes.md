@@ -1646,9 +1646,9 @@ engine today rides a pod of its own shape.
 turret is a pedestal that touches the tail cone's point from behind, and an engine's turret is a cupola
 set on top of the engine nacelle, as large as the nacelle's nose.
 
-**Approach.** Give the kit a gun pod, a nacelle shaped to carry a turret, as a part apart from the engine
-nacelle, and decide with the user whether an `engine` place then means a gun pod beside the engine or a
-turret on a reshaped engine pod. Seat the tail turret in a collar that closes the stern's point. Look at
+**Approach.** Both forms exist, by the user's word. Give the kit a gun pod, a nacelle shaped to carry a
+turret and no engine, as a turret place of its own in the class file, and reshape the engine nacelle's
+back so a turret at the `engine` place sits in it and not on it. Seat the tail turret in a collar that closes the stern's point. Look at
 every other place (nose, dorsal, gondola) on all four classes and fix what floats or sinks.
 
 **Model recommendation.** Opus.
@@ -1664,19 +1664,23 @@ journal's mount counts and the runtime suite move with them.
 **Goal.** A class hull can carry strafe wires, the cables strung around the Pandora and some other
 original hulls, as an option of the class or as an upgrade of the gang's zeppelin.
 
-**Evidence (confidence: lead-only).** The user's recall of the original's hulls. What the original's
-wires are (a model part alone, or a hazard with a collision or damage rule) is not decoded.
+**Evidence (confidence: lead-only).** The user's recall of the original's hulls: the wires are extra
+colliders that make it harder to strafe alongside the zeppelin. They bear on players, since AI planes do
+not strafe close to a hull.
 
-**Approach.** Decode first what the original's wires do to an aircraft. Then build them as a kit part
-around the envelope with that rule, switched on by the class file. <TODO: the user decides whether the
-wires are a class's option, a module of the gang's zeppelin, or both, once the decode says what they do.>
+**Approach.** Confirm against the Pandora's model that its wires are collision geometry with no damage
+rule of their own. Then build them as a kit part around the envelope, drawn thin and given collision
+hulls a plane strikes as it strikes the hull, switched on by the class file. <TODO: the user decides
+whether the wires are a class's option, a module of the gang's zeppelin, or both.>
 
 **Model recommendation.** Opus.
 
-**Verify.** <TODO: follows the decode.> The user judges the look.
+**Verify.** A harness check that a plane flown into a wire collides and one flown clear of the wires does
+not, and that an AI plane's attack run on a wired hull does not end in the wires. The user judges the
+look and flies a strafing pass.
 
-**⚠ Traps.** Wires that damage a plane change how a hull is attacked; that is a balance decision and
-not a look.
+**⚠ Traps.** Collision hulls thin enough to read as wires can be missed by a fast plane between two
+physics steps; size the hulls for the fastest plane, not for the drawn wire.
 
 ## H34 ☐ Gondolas have front windows and a streamlined form
 
