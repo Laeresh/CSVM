@@ -34,6 +34,9 @@
       { "kind": "stern", "at": 1.08 }
     ],
     "bay_doors": [ 0.66 ],
+    "hangars": [
+      { "at": 0.45 }
+    ],
     "masks": {
       "nation": {
         "base": 1, "fins": 3,

@@ -21,6 +21,10 @@ Y up, the bow toward -Z, starboard +X, the origin at the envelope's middle), wit
   guns are lbroad1..n and rbroad1..n (n = b times the class's guns a battery, battery 1's first), each with its hull
   col_<gun> and its door <gun>_door. A gun's origin is its muzzle and a door's its hinge; the action
   deploy_<side>battery<i> swings a battery's doors open and runs its guns out (the kit's battery()).
+- hangar0..h-1, one per entry of the shape's hangars: the kit's hangar bay, a plated well in the floor of the gondola
+  under its station or under the keel, with its hull col_hangar<i>, its burnt casing hangar<i>_wreck, its leaves
+  hangar<i>_door_l and hangar<i>_door_r, shut as drawn, and the empty hangar<i>_origin a launch leaves from. The
+  action open_hangar<i> swings the leaves down.
 - fins: the class's one fin form (zeppelin_kit.FORMS). near0: the gondolas.
 - logo_r, logo_l, logo_fin_r, logo_fin_l: the owner's logo on each flank and each face of the upper fin, material logo.
 - mid and far: the whole hull as stand-ins. collision0..n: convex hulls of the body. col_<part>: a pod's or a
@@ -57,7 +61,7 @@ FLANKS = {"starboard": 1, "port": -1}
 MASK = {"base": int, "fins": int, "areas": ("colour", "stations", "above", "below")}
 # Shape keys a class leaves out where it has none of the part: one battery a flank's set, at a station and a height
 # (a share of the half-height above the waist).
-SHAPE_OPTIONAL = {"batteries": ("at", "height")}
+SHAPE_OPTIONAL = {"batteries": ("at", "height"), "hangars": ("at",)}
 OPTIONAL = {"above", "below"}
 OPTIONAL_SHAPE = {"hooks", "bay_doors"}
 
@@ -103,6 +107,15 @@ def check_shape(file, shape, resolved, rules):
             number(file, "shape.batteries[%d].%s" % (i, f), item[f], float)
     if len(batteries) != resolved["batteries"]:
         refuse(file, "shape.batteries", "%d placed, the class has %d a flank" % (len(batteries), resolved["batteries"]))
+    hangars = shape.get("hangars", [])
+    if not isinstance(hangars, list):
+        refuse(file, "shape.hangars", "a list expected")
+    for i, item in enumerate(hangars):
+        keys(file, "shape.hangars[%d]" % i, item, SHAPE_OPTIONAL["hangars"])
+        if not 0.0 <= number(file, "shape.hangars[%d].at" % i, item["at"], float) <= 1.0:
+            refuse(file, "shape.hangars[%d].at" % i, "a station from 0 to 1 expected")
+    if hangars and not resolved["reserve"]:
+        refuse(file, "shape.hangars", "a hangar bay on a class with no aircraft to launch")
     for k in ("beam", "height", "bow", "stern", "stern_power", "stern_tip"):
         number(file, "shape." + k, shape[k], float)
     if shape["fins"] not in Z.FORMS:
@@ -169,6 +182,7 @@ def resolve(name):
                 "turrets": [t for t in j.get("turrets", []) for _ in range(t["count"])]}
     siege = j.get("siege_guns") or {}
     resolved.update(batteries=int(siege.get("sets", 0)), battery_guns=int(siege.get("guns", rules["battery_guns"])) if siege else 0)
+    resolved["reserve"] = int(over.get("reserve", j.get("aircraft", 0) + j.get("squadrons", 0) * rules["squadron_aircraft"]))
     if resolved["engines"] % 2:
         refuse(file, "journal.engines", "an even count expected, the pods split evenly port and starboard")
     check_shape(file, cls.get("shape", {}), resolved, rules)
@@ -329,6 +343,22 @@ def batteries(ship):
     return out
 
 
+def hangars(ship):
+    """Each hangar bay's (node, action, floor, z, half-width of its opening) in the class file's order: in the floor of
+    the gondola under its station, else under the envelope's keel."""
+    out = []
+    for i, h in enumerate(ship.shape.get("hangars", [])):
+        z = ship.z(h["at"])
+        cars = [g for g in ship.shape["gondolas"] if g["from"] <= h["at"] <= g["to"]]
+        if cars:
+            gx, gy0 = ship.gondola_box(cars[0])[:2]
+            fy, hx = gy0, min(Z.BAY[0], gx - Z.BAY_RIM)
+        else:
+            fy, hx = ship.H.under(0.0, z), Z.BAY[0]
+        out.append(("hangar%d" % i, "open_hangar%d" % i, fy, z, hx))
+    return out
+
+
 def build(ship):
     """Every mesh of the file by node name, in two atlas sets, the marks (empties) and the canvas faces."""
     H, shape = ship.H, ship.shape
@@ -357,7 +387,6 @@ def build(ship):
             fit[name], fit[name + "_prop"] = Z.nacelle(H, at, side), Z.propeller(at)
             fit[name + "_wreck"] = Z.nacelle_wreck(H, at, side, Z.seeded(ship.name, "wreck%d%d" % (side, n)))
             marks[name + "_hub"] = Z.hub(at)
-    # A hangar bay goes here as the kit gains the part, from its own shape key.
     battery_cols = {}
     for node, _, _, casemate, guns in batteries(ship):
         fit[node] = casemate
@@ -382,6 +411,12 @@ def build(ship):
         for leaf, mesh, at, side in (("bay_door%d_l" % i, left, at_l, -1), ("bay_door%d_r" % i, right, at_r, 1)):
             fit[leaf] = mesh
             moves.append(lambda obj, leaf=leaf, at=at, side=side: (Z.hinge(obj[leaf], at), Z.open_doors(obj[leaf], side)))
+    for node, action, fy, z, hx in hangars(ship):
+        casing, wreck, doors, origin, col = Z.hangar(fy, z, hx, Z.seeded(ship.name, "wreck" + node))
+        fit[node], fit[node + "_wreck"], turret_cols["col_" + node], marks[node + "_origin"] = casing, wreck, col, origin
+        for leaf, (mesh, at, side) in zip((node + "_door_l", node + "_door_r"), doors):
+            fit[leaf] = mesh
+            moves.append(lambda obj, leaf=leaf, action=action, at=at, side=side: Z.hangar_motion(action, obj[leaf], at, side))
     for i, d in enumerate(Z.debris(Z.seeded(ship.name, "debris"), 0.95 * H.RY)):
         fit["debris%d" % i] = d
     lg = shape["logo"]
@@ -487,6 +522,7 @@ def main():
               group("debris"), len(loose), len(cols), args.hull_size, args.fit_size, path, os.path.getsize(path)))
     print("ZEPPELIN %s turrets: %s" % (name, ", ".join("%sturret%d %s %s x%d" % (p, i, t["place"], t["kind"], t.get("barrels", 1)) for p, i, t, *_ in mounts(ship)) or "none"))
     print("ZEPPELIN %s batteries: %s" % (name, ", ".join("%s (%s) %s" % (node, action, " ".join(g[0] for g in guns)) for node, action, _, _, guns in placed) or "none"))
+    print("ZEPPELIN %s hangar bays: %s" % (name, ", ".join("%s (%s) floor %.1f, z %.1f" % (node, action, fy, z) for node, action, fy, z, _ in hangars(ship)) or "none"))
     if args.render:
         render(obj, ship, os.path.join(args.render, name + ("_" + args.fins if args.fins else "") + ("_flak" if args.flak else "")), args.out, sections)
 
@@ -496,14 +532,15 @@ TEST = ((200, 40, 40), (40, 160, 60), (40, 70, 200))
 
 
 def render(obj, ship, out, model_dir, sections):
-    """Review cells: the hull from four sides, each turret place, each hook deployed and stowed, each bay door shut
-    and open, and each owner kind's mask tinted in the test colours."""
+    """Review cells: the hull from four sides, each turret place, each hook deployed and stowed, each bay door and
+    hangar bay shut and open, and each owner kind's mask tinted in the test colours."""
     show, aim, shot = Z.review(obj, out)
     D = 4.6 * ship.H.L
     body = ["near0", "fins"] + ["envelope%d" % i for i in range(sections)] + [n for n in obj if n[1:4] == "eng" and not n.endswith("_wreck")]
     body += [n for n in obj if n.startswith(("turret", "gun", "flak_", "crane_", "bay_door")) and not n.endswith("_wreck")]
     body += [n for n in obj if n.startswith(("turret", "gun", "flak_")) and not n.endswith("_wreck")]
     body += [n for n in obj if n[1:].startswith(("battery", "broad"))]
+    body += [n for n in obj if n.startswith("hangar") and not n.endswith("_wreck")]
     show(body + ["logo_r", "logo_l", "logo_fin_r", "logo_fin_l"])
     views = (("hull__broadside", (1, 0.06, 0)), ("hull__bow_quarter", (0.8, 0.3, -1)), ("hull__stern_quarter", (0.8, 0.3, 1)),
              ("hull__below", (0.35, -1, 0.25)))
@@ -531,6 +568,14 @@ def render(obj, ship, out, model_dir, sections):
             obj[leaf].rotation_euler = (0.0, math.radians(-80.0 * side), 0.0)
         shot("doors__%d_open" % i)
         for leaf in ("bay_door%d_l" % i, "bay_door%d_r" % i):
+            obj[leaf].rotation_euler = (0.0, 0.0, 0.0)
+    for node, _, fy, z, _ in hangars(ship):
+        aim((0.0, fy - Z.BAY[2], z), (0.7, -0.8, 0.5), 75)
+        shot("hangar__%s_shut" % node)
+        for leaf, side in ((node + "_door_l", -1), (node + "_door_r", 1)):
+            obj[leaf].rotation_euler = (0.0, math.radians(-Z.BAY_OPEN[1] * side), 0.0)
+        shot("hangar__%s_open" % node)
+        for leaf in (node + "_door_l", node + "_door_r"):
             obj[leaf].rotation_euler = (0.0, 0.0, 0.0)
     # The first starboard battery, close, stowed and then posed at its deploy's end.
     for _, action, side, _, guns in [b for b in batteries(ship) if b[2] > 0][:1]:

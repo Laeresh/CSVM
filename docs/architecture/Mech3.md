@@ -522,7 +522,7 @@ in `CSVM.Tests/ZeppelinsTests.cs`.
 ## src/Mech3/ZeppelinClass.cs
 Reads one zeppelin class file under `CSVM/data/zeppelins/` and resolves it, through
 `Mech3/ZeppelinRules`, into one `ZeppelinClass` record of final game numbers: length, top speed, gas
-bags, engines, armor grade, hit points, turrets, batteries, reserve and motion limits, and the hooks its
+bags, engines, armor grade, hit points, turrets, batteries, reserve and motion limits, and the hooks and hangar bays its
 `shape` lists. It refuses a file with an unknown key or word, naming the file and key. Format page:
 [../formats/zeppelin-classes.md](../formats/zeppelin-classes.md). `Session/World/ZeppelinRigger`
 turns the record into a `ZeppelinDef`. Tests in `CSVM.Tests/ZeppelinClassTests.cs`.

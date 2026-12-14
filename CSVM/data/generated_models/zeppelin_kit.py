@@ -755,6 +755,48 @@ def battery_motion(name, side, gun, gun_hull, door, muzzle, hinge_at):
     action(gun, name, "location", [(0.0, (0.0, 0.0, 0.0)), (g0, (0.0, 0.0, 0.0)), (g1, (side * GUN_RUN, 0.0, 0.0))])
 
 
+# ---- the hangar bay: a plated well hung under a floor, its opening shut by two leaves hinged at its outer edges. The
+# open action swings both leaves down; the close is the same action played backward. Planes leave from the origin mark
+# under the opening, clear of the well's hull.
+
+BAY = (8.0, 11.0, 3.0)    # the opening's half-width and half-length, and how deep the well hangs under its floor
+BAY_RIM = 1.2             # the casing's wall outside the opening
+BAY_OPEN = (2.5, 90.0)    # the leaves swing down this many degrees over this many seconds
+BAY_DROP = 9.0            # the launch origin under the opening
+
+
+def hangar(fy, z, hx, rng):
+    """A hangar bay in a floor at fy about z, its opening hx either side of the middle. Returns its casing, the burnt
+    casing a wrecked bay leaves, its two leaves as ((mesh, hinge, side) port, starboard), its launch origin and its hull."""
+    _, hz, depth = BAY
+    yb = fy - depth
+    X, z0, z1 = hx + BAY_RIM, z - hz - BAY_RIM, z + hz + BAY_RIM
+    casing = Mesh()
+    box(casing, -X, X, yb, fy + 3.0, z0, z1, PL, bottom=True)
+    K.face_on(casing, (0, yb, z), (0, -1, 0), -hx, hx, -hz, hz, DK, lift=0.05)
+    for s in (-1, 1):
+        beam(casing, (s * hx, yb - 0.2, z - hz), (s * hx, yb - 0.2, z + hz), ST, 0.35)
+        beam(casing, (-hx, yb - 0.2, z + s * hz), (hx, yb - 0.2, z + s * hz), ST, 0.35)
+        for dz in np.arange(-hz, hz + 0.1, 5.5):
+            K.obox(casing, (s * X, yb, z + dz), (s, 0, 0), -0.3, 0.3, 0, fy + 3.0 - yb, 0, 0.3, ST)
+    doors = []
+    for s in (-1, 1):
+        leaf = Mesh()
+        x0, x1 = sorted((0.0, s * hx))
+        box(leaf, x0, x1, yb - 0.45, yb - 0.15, z - hz, z + hz, FP, top=True, bottom=True)
+        for dz in np.arange(-hz + 2.0, hz - 1.0, 4.0):
+            box(leaf, x0, x1, yb - 0.6, yb - 0.45, z + dz - 0.15, z + dz + 0.15, FS, bottom=True)
+        doors.append((leaf, (s * hx, yb - 0.3, z), s))
+    col = K.col_box(-X, X, yb, fy + 3.0, z0, z1)
+    return casing, A.charred(casing, rng, 0.8), doors, (0.0, yb - BAY_DROP, z), col
+
+
+def hangar_motion(name, leaf, hinge_at, side):
+    """Hinges one leaf of a bay and keys its swing down into the bay's open action name."""
+    hinge(leaf, hinge_at)
+    action(leaf, name, "rotation", [(0.0, (0.0, 0.0, 0.0)), (BAY_OPEN[0], (0.0, 0.0, BAY_OPEN[1] * side))])
+
+
 # ---- the logo squares: UV 0..1 across the square, v up, material logo
 
 def logo_flank(H, side, half=17.0, phi=math.radians(30.0), n=12, rho=50.0, z0=0.0):

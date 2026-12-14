@@ -1693,6 +1693,126 @@ internal static class ZeppelinSuites
                 $"an unknown class builds no hull ({session.ZeppelinHulls?.LiveCount ?? 0} flown)"));
     }
 
+    [Suite("zeppelin-hangar-bay",
+        "--zeppelin=stonewall in C1's free flight gives Stonewall's hangar bay a plane generator on the hull credited with the class's reserve of 48; "
+        + "with the reserve spent down to 3, the bay's doors open on the sim clock and its owner's planes drop from the bay's origin on the enemy team, "
+        + "never more than max_active 2 aloft, a third only once one is down, and none past the reserve; "
+        + "on a fresh hull, wrecking the bay after its first launch shows its burnt casing and stops its launches with 47 of the reserve left")]
+    internal static void ZeppelinHangarBay(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
+        ctx.RequireData(ctx.MissionZrdr("C1", "IA1"), $"C1/IA1 zrdr");
+        void Fly(System.Action<Launch.GameSession, Node3D, AiGeneratorRuntime, LaunchReserve> check)
+        {
+            var spec = Spec.SessionSpec.Parse(new[] { "--fly", "--chapter=C1", "--mission=IA1", "--mute", "--no-pads", "--zeppelin=stonewall" });
+            var ambient = NetCombatSuites.Ambient.Save();
+            var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 1, roster: null);
+            try
+            {
+                var host = end.Built ? end.Session.WorldRuntime?.FindNodes("stonewall").FirstOrDefault() : null;
+                var generators = end.Built ? end.Session.Generators : null;
+                var reserve = generators?.ReserveOf("stonewall");
+                ctx.Check(host != null && generators?.LiveCount == 1 && reserve?.Remaining == 48,
+                    $"Stonewall is built ({host != null}) with {generators?.LiveCount ?? 0} bay generator(s) sharing a reserve of {reserve?.Remaining}");
+                if (host != null && generators != null && reserve != null)
+                    check(end.Session, host, generators, reserve);
+            }
+            finally
+            {
+                end.Close();
+                ambient.Restore();
+            }
+        }
+
+        float dt = Utils.GameClock.FixedDt;
+        Fly((session, host, generators, reserve) =>
+        {
+            var anims = ModelAnimations.Of(host);
+            var origin = host.FindChild("hangar0_origin", recursive: true, owned: false) as Node3D;
+            var leaves = new[] { "hangar0_door_l", "hangar0_door_r" }.Select(n => host.FindChild(n, recursive: true, owned: false) as Node3D).OfType<Node3D>().ToList();
+            if (session.Rigs[0].Controller is not { } player || anims == null || origin == null || leaves.Count != 2)
+            {
+                ctx.Check(false, $"the bay's origin ({origin != null}), leaves ({leaves.Count}) and animations ({anims != null}) are built");
+                return;
+            }
+
+            // The check's small reserve: all but three spent as if launched.
+            while (reserve.Remaining > 3)
+                reserve.Spend();
+            var planes = Session.Career.Factions.Shipped.AirframesOf("black-hat").Select(Flight.Hangar.StockAirframes.Node).ToList();
+            var launched = new List<FlightController>();
+            var down = new HashSet<FlightController>();
+            float offOrigin = 0f;
+            generators.AircraftLaunched += (launch, plane) =>
+            {
+                launched.Add(plane);
+                plane.Downed += (_, _) => down.Add(plane);
+                offOrigin = Mathf.Max(offOrigin, launch.Position.DistanceTo(origin.GlobalPosition));
+            };
+            float opened = 0f;
+            int aloft = 0;
+            void Run(float seconds, System.Func<bool>? until = null)
+            {
+                for (int i = 0; i < (int)(seconds / dt) && until?.Invoke() != true; i++)
+                {
+                    // The player stands well off the hull's broadside, past its guns' reach.
+                    if (i % 30 == 0)
+                        player.PlaceHeld(host.GlobalPosition + new Vector3(3000f, 1500f, 0f), host.GlobalPosition);
+                    session._PhysicsProcess(dt);
+                    anims.Step(dt);
+                    opened = Mathf.Max(opened, leaves.Min(l => Mathf.RadToDeg(l.Quaternion.GetAngle())));
+                    aloft = Mathf.Max(aloft, launched.Count(p => !down.Contains(p)));
+                }
+            }
+
+            Run(40f, () => launched.Count >= 2);
+            Run(15f);
+            int held = launched.Count;
+            int enemy = Session.InstantAction.InstantActionRuntime.EnemyTeam;
+            ctx.Check(held == 2 && opened > 85f && offOrigin < 1f && launched.All(p => p.Team == enemy && planes.Any(n => p.Name.ToString().StartsWith(n, System.StringComparison.Ordinal))),
+                $"the doors open {opened:0} deg and two planes drop from the bay's origin ({offOrigin:0.00} m off) on the enemy team as Black Hat's planes: {string.Join(", ", launched.Select(p => $"{p.Name} team {p.Team}"))}; with both aloft the bay holds ({held} launched after 15 s more)");
+            launched[0].TakeRemoteDeath(null);
+            Run(20f, () => launched.Count >= 3);
+            ctx.Check(launched.Count == 3 && reserve.Remaining == 0, $"one shot down, the bay launches a third ({launched.Count}), the reserve spent ({reserve.Remaining} left)");
+            foreach (var plane in launched.ToList())
+                plane.TakeRemoteDeath(null);
+            Run(25f);
+            ctx.Check(launched.Count == 3 && aloft <= 2, $"with every plane down and the reserve spent none follows ({launched.Count} launched), and never more than max_active 2 flew at once ({aloft})");
+        });
+        Fly((session, host, generators, reserve) =>
+        {
+            int launches = 0;
+            generators.AircraftLaunched += (_, _) => launches++;
+            var bay = host.FindChild("hangar0", recursive: false, owned: false) as Node3D;
+            var wreck = bay?.FindChild("hangar0_wreck", recursive: false, owned: false) as Node3D;
+            var healthy = bay?.FindChild("hangar0_healthy", recursive: false, owned: false) as Node3D;
+            if (session.Rigs[0].Controller is not { } player || bay == null || wreck == null || healthy == null)
+            {
+                ctx.Check(false, $"the bay ({bay != null}), its healthy casing ({healthy != null}) and its wreck ({wreck != null}) are built");
+                return;
+            }
+
+            var anims = ModelAnimations.Of(host);
+            void Run(float seconds, System.Func<bool>? until = null)
+            {
+                for (int i = 0; i < (int)(seconds / dt) && until?.Invoke() != true; i++)
+                {
+                    if (i % 30 == 0)
+                        player.PlaceHeld(host.GlobalPosition + new Vector3(3000f, 1500f, 0f), host.GlobalPosition);
+                    session._PhysicsProcess(dt);
+                    anims?.Step(dt);
+                }
+            }
+
+            Run(40f, () => launches >= 1);
+            bool shownBefore = healthy.Visible && !wreck.Visible;
+            session.WorldRuntime!.DamageAt(bay, 1e6f, player.PlayerIndex);
+            Run(30f);
+            ctx.Check(launches == 1 && reserve.Remaining == 47 && shownBefore && !healthy.Visible && wreck.Visible,
+                $"wrecked after its first launch, the bay shows its burnt casing ({shownBefore} -> healthy {healthy.Visible}, wreck {wreck.Visible}) and launches no more ({launches} launched, {reserve.Remaining} of the reserve left)");
+        });
+    }
+
     private static void Steps(ModelAnimations? animations, float seconds)
     {
         for (float t = 0f; t < seconds; t += Utils.GameClock.FixedDt)

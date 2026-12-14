@@ -6,6 +6,7 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
@@ -44,9 +45,17 @@ internal sealed class OppositionStage
     // The faction a --zeppelin= hull wears without an owner: a pirate gang, the side a hull is shot at for.
     private const string FlaggedZeppelinOwner = "black-hat";
 
+    // How many of a --zeppelin= hull's planes fly at once from each hangar bay.
+    private const int FlaggedBayMaxActive = 2;
+
     private readonly Inputs _in;
     private AiGeneratorRuntime? _generators;
     private Node3D? _flaggedHull;
+
+    // A --zeppelin= hull's hangar bays, its reserve, and the owner's planes they launch in turn.
+    private IReadOnlyList<EnemyGeneratorDef> _flaggedBays = Array.Empty<EnemyGeneratorDef>();
+    private int _flaggedReserve;
+    private IReadOnlyList<string> _flaggedPlanes = Array.Empty<string>();
 
     /// <summary>The steps over one flight's roster and world.</summary>
     public OppositionStage(Inputs inputs) => _in = inputs;
@@ -337,19 +346,23 @@ internal sealed class OppositionStage
             : CargoHull.Build(classes[name], world.WorldRoot ?? _in.WorldRoot, world, owner, logo: CargoHull.LogoOf(owner, decals));
         if (_flaggedHull == null)
             return null;
-        Log.Info("world", $"--zeppelin={name}: in {owner!.Id}'s colours at ({def.Position.X:0},{def.Position.Y:0},{def.Position.Z:0}) on {borrowed!.Node}'s net '{def.Net}', enemy team");
+        _flaggedBays = ZeppelinRigger.Bays(classes[name], def, FlaggedBayMaxActive);
+        _flaggedReserve = classes[name].Reserve;
+        _flaggedPlanes = Factions.Shipped.AirframesOf(owner!.Id).Select(StockAirframes.Node).ToArray();
+        Log.Info("world", $"--zeppelin={name}: in {owner.Id}'s colours at ({def.Position.X:0},{def.Position.Y:0},{def.Position.Z:0}) on {borrowed!.Node}'s net '{def.Net}', enemy team");
         return new[] { new CareerHull(def, Session.InstantAction.InstantActionRuntime.EnemyTeam, null) };
     }
 
     /// <summary>The mission's egen enemy generators, spawning through the roster and loaded here
     /// because the drop rules need the built world. An Instant Action zeppelin run asks for them
-    /// itself: its generator is the only way an enemy reaches the air. Null when none run.
+    /// itself: its generator is the only way an enemy reaches the air. A <c>--zeppelin=</c> hull's
+    /// hangar bays join them, credited with its reserve. Null when none run.
     /// </summary>
     public AiGeneratorRuntime? BuildGenerators(BuildState state, bool iaZeppelinRun,
         ZeppelinRuntime? zeppelins)
     {
         var spec = _in.Spec;
-        if (!(spec.World.Generators || iaZeppelinRun))
+        if (!(spec.World.Generators || iaZeppelinRun || _flaggedBays.Count > 0))
         {
             return null;
         }
@@ -359,13 +372,14 @@ internal sealed class OppositionStage
         List<EnemyGeneratorDef> egenDefs;
         try
         {
-            egenDefs = EnemyGenerators.Load(state.MissionZrdr);
+            egenDefs = spec.World.Generators || iaZeppelinRun ? EnemyGenerators.Load(state.MissionZrdr) : new List<EnemyGeneratorDef>();
         }
         catch (IOException e)
         {
             Log.Info("world", $"egen: no generator file for {spec.World.Chapter}/{spec.World.Mission}: {e.Message}");
             egenDefs = new List<EnemyGeneratorDef>();
         }
+        egenDefs.AddRange(_flaggedBays);
         var chapterNets = AiNets.Load(_in.ChapterZrdr);
         // The parameter blocks a generator's vehicle.params names are mission data, not campaign
         // state. A launch resolves its block on any run that turns the generators on. Otherwise
@@ -383,6 +397,17 @@ internal sealed class OppositionStage
             // The decoded launch name: one counter across the mission's generators. A second
             // launch off the same template is then a distinct node rather than a rename.
             int ordinal = _generators?.LaunchOrdinal ?? 0;
+
+            // A --zeppelin= hull's bay launches its owner's planes in turn, hostile to the player.
+            if (_flaggedBays.Contains(def))
+            {
+                if (_generators is { RefusesOwnAircraft: true })
+                    return LaunchedVehicle.Refusal;
+                string plane = _flaggedPlanes.Count > 0 ? _flaggedPlanes[ordinal % _flaggedPlanes.Count] : spec.World.GeneratorsPlane;
+                return roster.SpawnAi(new AiSpawn(plane, pos, look, pilot, Team: Session.InstantAction.InstantActionRuntime.EnemyTeam,
+                    ShippedSkins: true, NodeName: EnemyGenerators.LaunchName(plane, ordinal)));
+            }
+
             switch (CampaignRosterPlan.ResolveGeneratorLaunch(
                 generatorTemplates, def.VehicleParams, out var plan))
             {
@@ -447,6 +472,12 @@ internal sealed class OppositionStage
         if (spec.World.WakeGenerators)
         {
             campaign?.WakeGenerators(generators);
+        }
+
+        if (_flaggedBays.Count > 0)
+        {
+            int bays = generators.GrantWaveCapacity(_flaggedBays[0].Node, _flaggedReserve);
+            Log.Info("world", $"egen: --zeppelin={_flaggedBays[0].Node}: {bays} hangar bay(s) share a reserve of {_flaggedReserve}, launching [{string.Join(", ", _flaggedPlanes)}]");
         }
 
         // A dead zeppelin permanently disables its generator (the decoded rule; F18

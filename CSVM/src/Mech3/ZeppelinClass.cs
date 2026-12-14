@@ -87,6 +87,10 @@ public sealed record ZeppelinClass
     /// <summary>The hooks the shape lists, in its order. The generator builds them; the rigger counts them in the model.</summary>
     public IReadOnlyList<ZeppelinHookMount> Hooks { get; init; } = Array.Empty<ZeppelinHookMount>();
 
+    /// <summary>The hangar bays the shape lists, which share <see cref="Reserve"/>. The generator places them; the rigger
+    /// counts them in the model.</summary>
+    public int Hangars { get; init; }
+
     /// <summary>How far under its node the hull's lowest part lies, m, where the dead hull comes to rest. Null where the
     /// class file gives none.</summary>
     public float? KeelM { get; init; }
@@ -195,6 +199,9 @@ public sealed record ZeppelinClass
             Hooks = root.TryGetProperty("shape", out var shape) && shape.ValueKind == JsonValueKind.Object && shape.TryGetProperty("hooks", out var hooks)
                 ? HookList(hooks, rules, $"{file} shape.hooks")
                 : Array.Empty<ZeppelinHookMount>(),
+            Hangars = root.TryGetProperty("shape", out var bays) && bays.ValueKind == JsonValueKind.Object && bays.TryGetProperty("hangars", out var hangars)
+                ? hangars.ValueKind == JsonValueKind.Array ? hangars.GetArrayLength() : throw Fail($"{file} shape.hangars", "is not a list")
+                : 0,
         };
     }
 

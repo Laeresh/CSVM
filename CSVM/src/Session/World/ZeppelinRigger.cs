@@ -42,6 +42,11 @@ public static class ZeppelinRigger
     private const float BatteryFireDelay = 10f;
     private const float BatteryFireRange = 3000f;
 
+    // A hangar bay's launches: one plane at a time, 10 s apart, held below the original's lowest launch gate. TUNE.
+    private const float BayIndPeriod = 2f;
+    private const float BayWavePeriod = 8f;
+    private const float BayMinAltitude = 100f;
+
     private static readonly Regex EnginePart = new(@"^([lr]eng\d+)_", RegexOptions.CultureInvariant);
 
     // A hook's crane, crane_<kind><n>, whose arm crane_<kind><n>_arm carries its mark hookpoint_<kind><n>.
@@ -59,6 +64,7 @@ public static class ZeppelinRigger
         ("gas bag", new Regex(@"^envelope\d+$", RegexOptions.CultureInvariant), c => c.GasBags, GasBags),
         ("hook", HookPart, c => c.Hooks.Count, (_, _, _) => _ => { }),
         ("battery", new Regex(@"^[lr]battery\d+$", RegexOptions.CultureInvariant), c => 2 * c.BatteriesPerFlank, Batteries),
+        ("hangar bay", new Regex(@"^hangar\d+$", RegexOptions.CultureInvariant), c => c.Hangars, Hangars),
     };
 
     private static ShaderMaterial? _weave;
@@ -114,6 +120,28 @@ public static class ZeppelinRigger
             MaxRatePitchDeg = cls.MaxRatePitchDeg,
         };
     }
+
+    /// <summary>One plane generator per hangar bay of <paramref name="cls"/> on <paramref name="record"/>'s hull, on the
+    /// original's generator runtime. Each launches through its bay's doors from its origin mark, at most
+    /// <paramref name="maxActive"/> in the air. It stops once its bay is wrecked, and spends the reserve every bay shares.</summary>
+    public static IReadOnlyList<EnemyGeneratorDef> Bays(ZeppelinClass cls, ZeppelinDef record, int maxActive) =>
+        Enumerable.Range(0, cls.Hangars).Select(i => new EnemyGeneratorDef
+        {
+            Node = record.Node,
+            Nets = new[] { record.Net },
+            MaxActive = maxActive,
+            WaveSize = 1,
+            WavePeriod = BayWavePeriod,
+            IndPeriod = BayIndPeriod,
+            IsZeppelin = true,
+            OpenAnim = $"open_hangar{i}",
+            CloseAnim = $"open_hangar{i}",
+            Origin = $"hangar{i}_origin",
+            RotationDeg = new Vector3(-90f, 0f, 0f),
+            MinAltitude = BayMinAltitude,
+            HealthyNode = $"hangar{i}_healthy",
+            SharesReserve = true,
+        }).ToArray();
 
     /// <summary>Why a model of the top-level nodes <paramref name="model"/> does not fit <paramref name="cls"/>: the
     /// first part kind whose count differs, naming the class. Null where every count matches.</summary>
@@ -308,6 +336,39 @@ public static class ZeppelinRigger
             {
                 string name = gun.Name.ToString();
                 world.Destructibles.Register(GeneratedModels.PartDefinition(name, CannonHp, new[] { Vector3.Zero }, new[] { "skin" }, Array.Empty<string>()), gun, CannonHp);
+            }
+        };
+    }
+
+    // A hangar bay is a pool at the class's engine hit points. Its casing and hull go under <bay>_healthy, whose death
+    // shows the burnt casing and names the bay to its generator (Bays). The doors stay where their action finds them.
+    private static Action<AnimRuntime> Hangars(ZeppelinClass cls, Node3D hull, List<string> bays)
+    {
+        foreach (string bay in bays)
+        {
+            var part = Part(hull, bay)!;
+            var healthy = new Node3D { Name = bay + "_healthy" };
+            healthy.SetMeta(AnimRuntime.NameMeta, bay + "_healthy");
+            foreach (var child in part.GetChildren())
+            {
+                part.RemoveChild(child);
+                healthy.AddChild(child);
+            }
+
+            part.AddChild(healthy);
+            if (Part(hull, bay + "_wreck") is { } wreck)
+            {
+                hull.RemoveChild(wreck);
+                part.AddChild(wreck);
+                wreck.Transform = part.Transform.AffineInverse() * wreck.Transform;
+            }
+        }
+
+        return world =>
+        {
+            foreach (string bay in bays)
+            {
+                world.Destructibles.Register(GeneratedModels.PartDefinition(bay, cls.EngineHp, new[] { Vector3.Zero }, new[] { bay + "_healthy" }, new[] { bay + "_wreck" }), Part(hull, bay)!, cls.EngineHp);
             }
         };
     }

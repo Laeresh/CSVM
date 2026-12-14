@@ -54,6 +54,12 @@
     "batteries": [
       { "at": 0.475, "height": -0.1 }
     ],
+    "hangars": [
+      { "at": 0.35 }
+    ],
+    "hooks": [
+      { "kind": "trapeze", "at": 0.62 }
+    ],
     "logo": { "at": 0.2, "half": 16, "above": 10 },
     "masks": {
       "nation": {

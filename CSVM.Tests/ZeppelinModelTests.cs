@@ -201,6 +201,78 @@ public sealed class ZeppelinModelTests
         Assert.Equal((0, 0, 0, (float?)null, 1f), (echo.LeftCannons.Count, echo.RightCannons.Count, echo.CannonHealth.Count, echo.CannonFireRange, echo.CannonDamageFactor));
     }
 
+    /// <summary>Every class model holds the hangar bays its class lists, each at its station. A bay is its casing, hull,
+    /// burnt casing and two leaves, with its launch origin under the opening. The rigger counts bays as one part kind.</summary>
+    [Fact]
+    public void EachModelHoldsItsClassesHangarBays()
+    {
+        Assert.Equal((1, 48, 1, 48), (Class("stonewall").Hangars, Class("stonewall").Reserve, Class("chicago").Hangars, Class("chicago").Reserve));
+        Assert.Equal(0, Class("echo").Hangars);
+        Assert.Equal(new[] { "trapeze" }, Class("stonewall").Hooks.Select(h => h.Kind));
+        foreach (string file in Directory.GetFiles(Classes, "*.json").Where(f => Path.GetFileName(f) != "rules.json" && HasShape(f)))
+        {
+            var cls = Class(Path.GetFileNameWithoutExtension(file));
+            string path = Path.Combine(Models, cls.Name + ".glb.bin");
+            string[] nodes = Nodes(path);
+            var at = Positions(path);
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(file));
+            var stations = doc.RootElement.GetProperty("shape").TryGetProperty("hangars", out var list)
+                ? list.EnumerateArray().Select(h => h.GetProperty("at").GetSingle()).ToArray() : Array.Empty<float>();
+            Assert.Equal(cls.Hangars, nodes.Count(n => Numbered(n, "hangar")));
+            for (int i = 0; i < cls.Hangars; i++)
+            {
+                foreach (string part in new[] { $"hangar{i}", $"col_hangar{i}", $"hangar{i}_wreck", $"hangar{i}_door_l", $"hangar{i}_door_r" })
+                {
+                    Assert.Contains(part, nodes);
+                }
+
+                var origin = at[$"hangar{i}_origin"];
+                float z = (-cls.LengthM / 2f) + (cls.LengthM * stations[i]);
+                Assert.True(Math.Abs(origin[0]) < 0.01f && Math.Abs(origin[2] - z) < 0.5f, $"{cls.Name}'s hangar{i} launches from its middle at station {stations[i]}");
+                Assert.True(at[$"hangar{i}_door_l"][1] - origin[1] > 8f && at[$"hangar{i}_door_r"][0] > 0f, $"{cls.Name}'s hangar{i} leaves hinge at its outer edges, its origin under the opening");
+            }
+
+            Assert.Null(CSVM.Session.World.ZeppelinRigger.Mismatch(cls, nodes));
+        }
+
+        string[] stonewall = Nodes(Path.Combine(Models, "stonewall.glb.bin"));
+        Assert.Equal("class stonewall: the model holds 0 hangar bay(s), the class 1", CSVM.Session.World.ZeppelinRigger.Mismatch(Class("stonewall"), stonewall.Where(n => n != "hangar0")));
+    }
+
+    /// <summary>The rigger writes one plane generator per hangar bay on the hull's record. Each launches one plane at a
+    /// time through its bay's doors from its origin mark at the given max_active, and names its bay's healthy node. The
+    /// bays share the hull's reserve, and no budget is authored on the record.</summary>
+    [Fact]
+    public void TheRiggerWritesOneGeneratorPerBay()
+    {
+        var record = new ZeppelinDef
+        {
+            Node = "stonewall",
+            Position = Godot.Vector3.Zero,
+            Net = "multiplayer1zep",
+            Targets = Array.Empty<string>(),
+            Healthy = Array.Empty<ZeppelinHealthyZone>(),
+            NumHealthyRequired = 1,
+            Engines = Array.Empty<string>(),
+            Gasbags = Array.Empty<ZeppelinGasbag>(),
+            LeftCannons = Array.Empty<ZeppelinCannon>(),
+            RightCannons = Array.Empty<ZeppelinCannon>(),
+            CannonHealth = Array.Empty<ZeppelinCannonHealth>(),
+        };
+        var bays = CSVM.Session.World.ZeppelinRigger.Bays(Class("stonewall") with { Hangars = 2 }, record, 2);
+        Assert.Equal(2, bays.Count);
+        for (int i = 0; i < 2; i++)
+        {
+            var bay = bays[i];
+            Assert.Equal(("stonewall", "multiplayer1zep", 2, 1, true, true), (bay.Node, bay.Nets.Single(), bay.MaxActive, bay.WaveSize, bay.IsZeppelin, bay.SharesReserve));
+            Assert.Equal(($"open_hangar{i}", $"open_hangar{i}", $"hangar{i}_origin", $"hangar{i}_healthy"), (bay.OpenAnim, bay.CloseAnim, bay.Origin, bay.HealthyNode));
+            Assert.Equal((0, (Godot.Vector3?)new Godot.Vector3(-90f, 0f, 0f), (string?)null), (bay.Capacity, bay.RotationDeg, bay.VehicleParams));
+            Assert.True(bay.MinAltitude > 0f && bay.IndPeriod + bay.WavePeriod > 0f);
+        }
+
+        Assert.Empty(CSVM.Session.World.ZeppelinRigger.Bays(Class("echo"), record, 2));
+    }
+
     private static ZeppelinClass Class(string name)
     {
         var rules = ZeppelinRules.Parse("rules.json", File.ReadAllBytes(Path.Combine(Classes, "rules.json")));

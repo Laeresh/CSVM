@@ -129,7 +129,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, armament and hangars, Echo and Stonewall
 
 12. ☑ Gun turret and flak turret parts
-13. ☐ Hangar bay part with a finite reserve
+13. ☑ Hangar bay part with a finite reserve
 14. ☐ Echo class
 15. ☑ Broadside battery part
 16. ☐ Stonewall class
@@ -799,7 +799,41 @@ when its pool is spent.>
 .40 and .50 calibres have no weapon of their own in the table above; the nearest-weapon mapping is
 TUNE.
 
-## C13 ☐ Hangar bay part with a finite reserve
+## C13 ☑ Hangar bay part with a finite reserve
+
+**Landed.** A hangar bay is one kit part: `hangar<i>` with its hull `col_hangar<i>`, its burnt casing
+`hangar<i>_wreck`, two door leaves `hangar<i>_door_l` and `_r` and the launch mark `hangar<i>_origin`.
+It sits in the gondola floor at its station, or under the keel where no gondola is. The action
+`open_hangar<i>` swings both leaves 90 degrees down in 2.5 s. A class places its bays in
+`shape.hangars` (`at`); the generator refuses a bay on a class with no reserve. The rigger's hangar row
+gives each bay a damage pool at the class's engine hit points, and `ZeppelinRigger.Bays` writes one
+plane generator record per bay on the existing generator runtime: `healthy` names the bay, the door
+action is its open and close animation, and a launch is held under 100 m. The class's reserve is one
+`LaunchReserve` shared by the hull's bays (`EnemyGeneratorDef.SharesReserve`): a credit fills it once
+and a launch from any bay spends one. A generator without the flag keeps a budget of its own, so the
+original's records behave as before. The `--zeppelin=` hull launches its owner faction's airframes in
+turn, two in the air at once, on the enemy team.
+
+Stonewall has one bay at 0.35 and a trapeze at 0.62; Chicago has one bay at 0.45 in its gallery's
+floor. Both are provisional.
+
+Open: the bay's size, its pool and the launch timing are first values. `max_active` is per bay, so a
+class with two bays flies twice as many at once. A hull whose route flies under 100 m never launches.
+In a career job a bay launches nothing yet; the job's escort and roster reach it with the career items.
+
+**Verified.** On the plan tree: build with 0 warnings; 10907 unit tests passed, 6 skipped; `RunTests.ps1
+-Suite 'zeppelin-hangar-bay,zeppelin-class-flag,generator-callback-credit,generator-launch-climb-out,
+generator-launch-danger-zone,generator-launch-dedg,generator-roster-params,
+generator-sub-kill-disables-bay,generator-takeoff-run,hangar-door-wake,zeppelin-broadside,
+model-animations,career-cargo-raid,net-coop-career-hulls,career-hookup,career-zeppelin-assault'
+-SkipUnits -SkipGoldens` PASS (16 suites, engine errors clean). The new release-tier suite
+`zeppelin-hangar-bay` checks that a bay's doors open, that exactly the reserve launches and no more with
+at most `max_active` in the air, and that wrecking the bay stops launches with reserve left. The item
+agent's `-Quick` passed (2219 unit tests, 14 suites). The orchestrator viewed the bay shut and open on
+both classes and an in-game capture of Stonewall with its bay and trapeze. No capture shows a plane
+leaving the bay.
+
+**Original approach (kept for reference).**
 
 **Goal.** A hangar bay on a class launches the owner's planes through its doors until the class's
 reserve is spent or the bay is wrecked.
@@ -915,7 +949,7 @@ engine pods, armor heavy (from the role, since "Hardened Prow" has no effect), 1
 turrets, 1 battery of 3 guns a flank at factor 1, reserve 48.
 
 **Approach.** Write `stonewall.json` and build the model (built with the battery item, on a provisional
-shape and turret order; the hangar bay and the hook remain). <TODO: which engine mounts carry .30 and
+shape and turret order; its hangar bay and trapeze came with the hangar item). <TODO: which engine mounts carry .30 and
 which .50; the journal prints only the two calibres.> <TODO: hook kinds.>
 
 **Model recommendation.** <TODO: not settled in the grilling.>

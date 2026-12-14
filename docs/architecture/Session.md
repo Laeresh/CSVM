@@ -486,7 +486,7 @@ randomness, no nodes) so a unit test pins it off-engine: the timer always advanc
 rather than cancels, and the individual and wave periods compose. `DoorOpen` runs the decoded
 hangar-door timings and holds a spawn behind a door that has to travel; `HostDied` starts the wreck grace
 the bay keeps launching through, after which the cycle disables permanently. `GrantCapacity` is
-the one way launches arrive. Format and decode:
+the one way launches arrive, into the cycle's `LaunchReserve`, which cycles handed the same one share. Format and decode:
 [../formats/mission-entities/enemy-generators.md](../formats/mission-entities/enemy-generators.md).
 Read `AiGeneratorRuntime.cs` for what drives it.
 
@@ -504,7 +504,7 @@ Runs a mission's egen generators behind `--generators`: one `GeneratorCycle` per
 `EnemyGeneratorDef`, host altitude read live off the resolved host node, and spawns through the
 handed roster callback at the origin node's live position. An air host drops its launch (`Mech3/EnemyGenerators.DropDirection`); a surface
 host flies its own take-off path held to the decoded release point. Doors play the authored anims
-scoped to the host, `GrantWaveCapacity` is the one credit, and `NotifyHostDied` starts the wreck
+scoped to the host, `GrantWaveCapacity` is the one credit (once to a host's shared budget, `ReserveOf`), and `NotifyHostDied` starts the wreck
 grace. `AircraftLaunched` reports each aircraft launch; after `Replicate` the spawner refuses the
 cycles' own and `LaunchReplicated` builds the host's. Every drop, launch and door prints an `egen:`
 line. Decode: [../formats/mission-entities/enemy-generators.md](../formats/mission-entities/enemy-generators.md).
@@ -535,14 +535,13 @@ bag gate (`ZeppelinDamage.PenetrationTiers`). A malformed shipped file throws. `
 unit tests read. Format page: [../formats/zeppelin-classes.md](../formats/zeppelin-classes.md).
 
 ## src/Session/World/ZeppelinRigger.cs
-Turns a zeppelin class and its built model into what `ZeppelinRuntime` consumes. `Record` puts the class on a borrowed
-route's record: one gas bag a section (a majority must survive), its engines as `leng<n>` and `reng<n>` pairs, its hit
-points, armor grade and keel, its batteries' guns as the cannons, and the class's motion unless it flies the route's.
-`Shown`, `HullOf` and `ParentOf` are the model reader's callbacks for the node contract (`cargo_hull.py`'s docstring); `ParentOf` hangs a crane's arm under its crane and the hook point under the arm, so the point follows the swing.
-`Hooks` lists a built hull's `crane_<kind><n>` parts as `HullHook`s, each with its hook point and its kind's approach from `ZeppelinRules.Hooks`.
-`Rig` counts the model's `turret<n>`, `flak_turret<n>`, `[lr]eng<n>`, `envelope<n>`, `crane_<kind><n>` and `[lr]battery<n>` nodes, refuses a model whose counts differ from
-the class (`Mismatch`), then rigs each gun and flak turret as an `aagun` gun site facing where its barrels rest, each engine with its wreck swap and blur disc,
-each gas bag with its burn front and each battery gun as a cannon pool whose death hides it, ranges the stand-ins and registers the pools. A part kind is one entry of `Kinds`. `Arm` stamps each site with its mount's weapon and barrel count (`TurretController.WeaponMeta`, `BarrelsMeta`) for the chapter's `MSG_TUR_AAA` gunner that binds it; `chapterGuns` (the cargo zeppelin) leaves them off.
+Turns a zeppelin class and its built model into what `ZeppelinRuntime` and the generator runtime consume. `Record` puts the class on a borrowed
+route's record: one gas bag a section (a majority must survive), its engines as `leng<n>` and `reng<n>` pairs, its hit points, armor grade and keel, its batteries' guns as the cannons, and the class's motion unless it flies the route's.
+`Bays` writes one plane generator per hangar bay on that hull, all sharing the class's reserve (`EnemyGeneratorDef.SharesReserve`), each stopped by its bay's `hangar<i>_healthy`.
+`Shown`, `HullOf` and `ParentOf` are the model reader's callbacks for the node contract (`cargo_hull.py`'s docstring); `ParentOf` hangs a crane's arm under its crane and the hook point under the arm. `Hooks` lists a built hull's `crane_<kind><n>` parts as `HullHook`s with their approaches from `ZeppelinRules.Hooks`.
+`Rig` counts the model's `turret<n>`, `flak_turret<n>`, `[lr]eng<n>`, `envelope<n>`, `crane_<kind><n>`, `[lr]battery<n>` and `hangar<n>` nodes, refuses a model whose counts differ from the class (`Mismatch`), then rigs each gun and flak turret as an `aagun` gun site facing where its barrels rest, each engine with its wreck swap and blur disc,
+each gas bag with its burn front, each battery gun as a cannon pool whose death hides it and each hangar bay as a pool whose death shows its burnt casing, ranges the stand-ins and registers the pools. A part kind is one entry of `Kinds`.
+`Arm` stamps each site with its mount's weapon and barrel count (`TurretController.WeaponMeta`, `BarrelsMeta`) for the chapter's `MSG_TUR_AAA` gunner that binds it; `chapterGuns` (the cargo zeppelin) leaves them off.
 
 ## src/Session/World/TurretEmplacementRuntime.cs
 The world AA emplacements: the standalone `ai.zrd` turret family resolved against the built chapter

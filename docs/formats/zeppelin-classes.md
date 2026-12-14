@@ -9,7 +9,7 @@ document kept outside the repository; a class file copies its figures only.
 
 - [Conceptual model](#conceptual-model)
 - [Reference](#reference): [class file](#class-file), [`journal`](#journal), [turrets](#turrets),
-  [siege guns](#siege-guns), [`shape`](#shape), [hooks](#hooks), [`route_motion`](#route_motion), [`overrides`](#overrides),
+  [siege guns](#siege-guns), [`shape`](#shape), [hooks](#hooks), [hangar bays](#hangar-bays), [`route_motion`](#route_motion), [`overrides`](#overrides),
   [`rules.json`](#rulesjson), [the cargo zeppelin](#the-cargo-zeppelin)
 - [Reader rules and edge cases](#reader-rules-and-edge-cases): [resolution](#resolution),
   [refusals](#refusals)
@@ -25,8 +25,8 @@ The game reads the folder through `CSVM/src/Session/World/ZeppelinCatalogue.cs`,
 `rules.json`'s penetration tiers to the gas bag gate. `CSVM/src/Session/World/ZeppelinRigger.cs`
 puts a class on a borrowed route's record, where the hull dies once fewer than a majority of its gas
 bags survive. It refuses a model whose `envelope<n>`, `leng<n>`/`reng<n>`, `turret<n>`, `flak_turret<n>` and
-`lbattery<n>`/`rbattery<n>` node counts differ from the class's gas bags, engines, gun turrets, flak turrets and
-batteries.
+`lbattery<n>`/`rbattery<n>` and `hangar<n>` node counts differ from the class's gas bags, engines, gun turrets, flak
+turrets, batteries and hangar bays.
 
 ## Reference
 
@@ -131,10 +131,10 @@ authors no `targets`.
 ### `shape`
 
 What the model generator (`CSVM/data/generated_models/zeppelin.py`) needs and the journal does not print.
-The C# reader reads `hooks` alone; the generator refuses an unknown or missing key or a malformed value, naming
+The C# reader reads `hooks` and the count of `hangars` alone; the generator refuses an unknown or missing key or a malformed value, naming
 the file and the key (`chicago.json shape.fins: unknown fin form ...`). A class with an empty `shape` has no
 model. A station is a share of the hull's length, 0 at the bow and 1 at the stern. Every key is required
-except an area's `above` and `below`, `hooks` and `bay_doors`, and `batteries` on a class with no siege guns.
+except an area's `above` and `below`, `hooks`, `bay_doors` and `hangars`, and `batteries` on a class with no siege guns.
 
 | Key | Form | Meaning |
 |---|---|---|
@@ -149,6 +149,7 @@ except an area's `above` and `below`, `hooks` and `bay_doors`, and `batteries` o
 | `masks` | `nation`, `corporation`, `security`, `pirate` | one paint pattern per owner kind, below |
 | `hooks` | list of `{kind, at, flank}` | the hooks a plane boards on, below; default none |
 | `bay_doors` | list of stations | a cargo bay under the gondola at each station, its two leaves shut as built; default none |
+| `hangars` | list of `{at}` | the hangar bays a plane launches from, below; default none |
 
 Gas bags, the engine count and the length come from the resolved class, not from `shape`: one section per
 gas bag, cut evenly along the hull, and one pod per engine, split evenly port and starboard.
@@ -216,6 +217,37 @@ file and the key (`test.json shape.hooks[0].kind: names no hook kind "boom"`).
 The leaves of each bay door are `bay_door<i>_l` and `bay_door<i>_r`, hinged at the bay's outer edges, and
 the one action `bay_doors` opens them all 80 degrees over 2 s. They stand open while a plane hangs on any of
 the hull's hooks.
+
+### Hangar bays
+
+Each entry of `shape.hangars` is one hangar bay at station `at` (0 to 1), built from the kit's `hangar`. It sits
+in the floor of the gondola under its station, or under the envelope's keel where no gondola is. The generator
+refuses a station outside 0 to 1 and a bay on a class whose reserve is 0.
+
+On the model the bay is `hangar<i>`, numbered from 0 in list order: a plated well hanging 3 m under its floor
+with its hull `col_hangar<i>`, the burnt casing `hangar<i>_wreck`, the leaves `hangar<i>_door_l` and
+`hangar<i>_door_r` hinged at the opening's outer edges, and the mark `hangar<i>_origin` 9 m under the opening.
+The opening is 16 m wide and 22 m long, narrower in a gondola that cannot hold it. The action `open_hangar<i>`
+swings both leaves 90 degrees down over 2.5 s.
+
+**How a bay launches.** The rigger gives each bay a pool at the class's engine hit points and writes one plane
+generator per bay for the original's generator runtime ([enemy-generators.md](mission-entities/enemy-generators.md)):
+
+| Key | Value |
+|---|---|
+| `node` | the hull's own node |
+| `nets` | the borrowed route's net |
+| `max_active` | the user's: 2 a bay for `--zeppelin=` |
+| `wave_size`, `ind_period`, `wave_period` | 1, 2 s and 8 s, a launch every 10 s |
+| `open_anim`, `close_anim` | `open_hangar<i>`, the close playing it backward |
+| `origin`, `rotation` | `hangar<i>_origin`, `[-90, 0, 0]` |
+| `min_altitude` | 100 m |
+| `healthy` | `hangar<i>_healthy`, the node holding the bay's casing and hull, so a wrecked bay stops launching |
+
+`capacity` stays 0. The hull's bays draw on one launch budget, credited once with the class's reserve when the
+generators are built, and each launch from any bay spends one. No bay launches once it is spent. A
+`--zeppelin=` hull's bays launch the owner's planes (its livery's Instant Action group, in turn) on the enemy
+team, in their shipped skins.
 
 ### `route_motion`
 
@@ -348,3 +380,8 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   `--zeppelin=stonewall` through a deploy, a volley, a gun's death and a retract, and a flak turret's fire.
   The battery's timing and travel, the 9 m gun spacing and Stonewall's whole `shape` are first values the
   user has not judged.
+- The hangar bay is covered by `ZeppelinModelTests` (each class's bay nodes and the generator records the
+  rigger writes), `GeneratorCycleTests` (two cycles on one reserve) and the release-tier suite
+  `zeppelin-hangar-bay`, which flies `--zeppelin=stonewall` on a reserve spent down to 3 and wrecks the bay of a
+  fresh hull. The bay's size, its pool, the launch timing and Stonewall's and Chicago's bay and hook stations are
+  first values the user has not judged.
