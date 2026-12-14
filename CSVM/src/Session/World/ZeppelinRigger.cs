@@ -85,7 +85,7 @@ public static class ZeppelinRigger
     private static ShaderMaterial? _disc;
 
     /// <summary>Every sound a class hull plays, which a session prewarms: its hull is built after the sound archive closes.</summary>
-    public static IReadOnlyList<string> SoundNames { get; } = new[] { EngineSound, FireSound, Boom, ZeppelinRuntime.FallSound }.Concat(MetalBends).Concat(Ignitions).ToArray();
+    public static IReadOnlyList<string> SoundNames { get; } = new[] { EngineSound, FireSound, Boom, ZeppelinRuntime.FallSound, ZeppelinRuntime.SplashSound }.Concat(MetalBends).Concat(Ignitions).ToArray();
 
     /// <summary><paramref name="cls"/>'s hull on <paramref name="borrowed"/>'s route, pose and team. It has one gas bag a
     /// section, of which a majority must survive, and the class's engines, hit points, armor grade and broadside. It flies

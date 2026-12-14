@@ -420,6 +420,7 @@ public static class SuiteCatalog
         "wingman-station",
         "world-merge",
         "zeppelin-broadside",
+        "zeppelin-class-crash",
         "zeppelin-class-flag",
         "zeppelin-class-live-cargo-hull",
         "zeppelin-class-live-chicago",

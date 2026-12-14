@@ -1253,6 +1253,7 @@ public sealed class CareerDirector
         {
             var under = KeelClearance.Under(new GodotWorldQuery(hosts[0]), hosts);
             zeppelins.GroundUnder = at => under(at).Top;
+            zeppelins.WaterUnder = KeelClearance.WaterUnder(new GodotWorldQuery(hosts[0]), hosts);
         }
         foreach (var (node, found) in flown)
         {

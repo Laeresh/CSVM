@@ -162,7 +162,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 26. ☑ The gang's hull wears a livery the player picks
 27. ☑ Class hulls play the original's zeppelin sounds
-28. ☐ A CC0 sound for a hull that grounds over land
+28. ☑ A CC0 sound for a hull that grounds over land
 
 ### Wave H, follow-ups from the user's look at the classes
 
@@ -1597,7 +1597,23 @@ The user judges the mix by ear at the controls.
 **⚠ Traps.** A level meter closes nothing. The port gas bags of the original name `fire1`, which no
 sound defines: a class hull plays `snd_fire1` on every burning bag, and that difference is stated.
 
-## G28 ☐ A CC0 sound for a hull that grounds over land
+## G28 ☑ A CC0 sound for a hull that grounds over land
+
+**Landed.** The repository ships its first own sound, `CSVM/data/sounds/zeppelin_crash.mp3.bin`: the user's
+pick, bytes unchanged, with its record and SHA-256 in the `credits.txt` beside it (a unit test holds the
+file to that hash). `WorldSounds.AddShipped` decodes it under the falling loop's definition, and
+`ZeppelinRuntime` plays it once at the frame a sinking hull first grounds on land. Over water the hull
+plays the original's `snd_exp_water_a`, by the user's word: `KeelClearance.WaterUnder` asks the keel
+probe's hit the surface question a crash asks. A hull with no ground probe plays neither. A co-op guest
+plays it from its own sink. The export presets' `data/*.bin` filter carries the file into a release.
+
+**Verified.** Build and the format gate clean; `zeppelin-class-crash` (land and water, once each, the
+fall's loop off, no second play while settling), `zeppelin-class-sounds`, `career-zeppelin-assault` and
+`career-zeppelin-heights` pass with the unit tests. Not checked: an inspected export, a hull sunk onto a
+chapter's real sea (the suite stubs the water answer), a co-op guest's hearing, the mix by ear. Level and
+range are the falling loop's, as first values.
+
+**Original approach (kept for reference).**
 
 **Goal.** A hull that hits the ground over land plays a crash, which the original lacks (decision 35).
 
@@ -1621,7 +1637,7 @@ low boom, 6.3 s. The user's pick is "Medium Explosion.mp3" by JuveriSetila
 (<https://freesound.org/people/JuveriSetila/sounds/514133/>): the page states "Creative Commons 0" with
 the public domain dedication's address, 2.1 s, MP3 at 132 kbps, 44.1 kHz stereo, described by its
 uploader as a sound they made. It plays alone at the hull's first ground contact. A crunching loop over
-the settle was considered and dropped: no CC0 recording the user heard matched. <TODO: where a shipped CC0 sound lives in the tree and whether the release documents credit it.>
+the settle was considered and dropped: no CC0 recording the user heard matched.
 
 ## H29 ☐ Hangar bays and cranes sit attached, the trapeze built of girders
 

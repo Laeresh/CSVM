@@ -63,17 +63,18 @@ public static class KeelClearance
     /// through <paramref name="query"/>'s world layer, passing <paramref name="hulls"/>' own bodies.</summary>
     public static Func<Vector3, (float Top, string What)> Under(IWorldQuery query, IEnumerable<Node3D> hulls)
     {
-        ArgumentNullException.ThrowIfNull(query);
-        ArgumentNullException.ThrowIfNull(hulls);
-        var passed = new Godot.Collections.Array<Rid>();
-        foreach (var body in hulls.SelectMany(h => h.FindChildren("*", nameof(CollisionObject3D), true, false).OfType<CollisionObject3D>()))
-        {
-            passed.Add(body.GetRid());
-        }
-
-        return at => query.Ray(new Vector3(at.X, WorldGroundProbe.Ceiling, at.Z), new Vector3(at.X, WorldGroundProbe.Floor, at.Z), CollisionLayers.World, passed, out var hit)
+        var down = Down(query, hulls);
+        return at => down(at) is { } hit
             ? (hit.Position.Y, hit.Collider?.GetParent()?.Name.ToString() ?? hit.Collider?.Name.ToString() ?? "?")
             : (WorldGroundProbe.Floor, "nothing");
+    }
+
+    /// <summary>Whether <see cref="Under"/>'s hit at a point is water, by the one surface read a crash takes
+    /// (<see cref="ProjectilePool.SurfaceIsWater"/>).</summary>
+    public static Func<Vector3, bool> WaterUnder(IWorldQuery query, IEnumerable<Node3D> hulls)
+    {
+        var down = Down(query, hulls);
+        return at => down(at) is { } hit && ProjectilePool.SurfaceIsWater(hit.Collider);
     }
 
     /// <summary>The hull's drawn extent in its own frame, y up. Hidden parts are a destroyed state's or a story's pods.</summary>
@@ -91,5 +92,21 @@ public static class KeelClearance
         }
 
         return box;
+    }
+
+    // The first hit of a ray down through the world layer at a point's (x, z), passing the hulls' own bodies.
+    private static Func<Vector3, RayReport?> Down(IWorldQuery query, IEnumerable<Node3D> hulls)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(hulls);
+        var passed = new Godot.Collections.Array<Rid>();
+        foreach (var body in hulls.SelectMany(h => h.FindChildren("*", nameof(CollisionObject3D), true, false).OfType<CollisionObject3D>()))
+        {
+            passed.Add(body.GetRid());
+        }
+
+        return at => query.Ray(new Vector3(at.X, WorldGroundProbe.Ceiling, at.Z), new Vector3(at.X, WorldGroundProbe.Floor, at.Z), CollisionLayers.World, passed, out var hit)
+            ? hit
+            : null;
     }
 }

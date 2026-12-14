@@ -311,6 +311,7 @@ the sound archive closes.
 | Turret shot dead | a nose gun's death: `air_mixed_exp_sg` at 0.1 s and 0.35 s | the turret's wreck |
 | Gas bag shot dead | one of `snd_gasbagexp1` to `4`, and `snd_fire1` looped until the bag's death definition ends with its burn | the bag's effect origin |
 | Hull sinking | `snd_zepfall1`, repeated until the fall ends: the keel meets the ground, or the wreck is switched off | the hull's node |
+| Hull grounding | once, at the frame the keel first meets the surface: `zeppelin_crash` on land, `snd_exp_water_a` on water; the fall's loop stops in the same frame | the hull's node at that frame |
 
 The deaths' sounds are `SOUND` and `SOUND_NODE` events in the parts' generated definitions, picked from a
 list through the original's ladder of equal `RANDOM_WEIGHT`s. Where this differs from the original:
@@ -322,7 +323,13 @@ list through the original's ladder of equal `RANDOM_WEIGHT`s. Where this differs
 - The original plays a death's sounds alongside its effects in a definition of their own (`zep_engine_boom`); a
   class part plays them in its death sequence after its bursts, so a sound due before the bursts are past
   (an engine's second explosion, due at 0.15 s) plays when they are, 0.3 s into an engine's death.
-- A battery gun and a hangar bay play no sound at their deaths, and nothing sounds when a hull grounds.
+- A battery gun and a hangar bay play no sound at their deaths.
+- The original has no sound for a hull meeting the ground. `zeppelin_crash` is the one sound the repository ships:
+  a Creative Commons 0 recording at `CSVM/data/sounds/zeppelin_crash.mp3.bin`, credited in the `credits.txt`
+  beside it, decoded as MP3 and played on `snd_zepfall1`'s definition (bus, range, level). A hull that sinks onto
+  the sea plays `snd_exp_water_a`, the original's sound for a plane's water crash; the keel probe's hit answers
+  water by the surface id a crash reads. A hull with no ground probe sinks for 45 s, is switched off and plays
+  neither.
 
 ### `route_motion`
 

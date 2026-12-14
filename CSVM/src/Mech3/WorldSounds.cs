@@ -180,6 +180,28 @@ public sealed partial class WorldSounds : Node3D
         return null;
     }
 
+    /// <summary>Makes a sound the repository ships, an MP3 at a <c>res://</c> path, playable under <paramref name="name"/> with
+    /// <paramref name="like"/>'s definition: its bus, range, level and 3D flag. False, logged once, when the file or that
+    /// definition is missing. Later calls answer from the cache.</summary>
+    public bool AddShipped(string name, string path, string like)
+    {
+        if (_streams.TryGetValue(name, out var known))
+        {
+            return known != null;
+        }
+
+        var stream = _defs.TryGetValue(like, out var def) && FileAccess.FileExists(path) ? new AudioStreamMP3 { Data = FileAccess.GetFileAsBytes(path) } : null;
+        _streams[name] = stream;
+        if (stream == null)
+        {
+            Log.Info("sound", $"sound: '{name}' stays silent, {path} or the definition '{like}' is missing");
+            return false;
+        }
+
+        _defs[name] = def!;
+        return true;
+    }
+
     /// <summary>The emitter for a sound-definition name, or null when the name is unknown to sounds.json
     /// or its WAV cannot be loaded. Call it once per key: the caller keys emitters by (name, anchor),
     /// as the data re-asserts its SOUND_NODE on every loop iteration. With <paramref name="loop"/> a

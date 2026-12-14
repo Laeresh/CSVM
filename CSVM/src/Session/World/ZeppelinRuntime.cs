@@ -35,6 +35,15 @@ public sealed partial class ZeppelinRuntime : Node
     /// until the fall ends.</summary>
     internal const string FallSound = "snd_zepfall1";
 
+    /// <summary>A sinking hull's crash where it first meets land, which the original lacks. It is a sound the repository
+    /// ships (data/sounds/credits.txt), heard as the fall is.</summary>
+    internal const string CrashSound = "zeppelin_crash";
+
+    /// <summary>A sinking hull's sound where it first meets the sea: the original's own for a plane's water crash.</summary>
+    internal const string SplashSound = "snd_exp_water_a";
+
+    private const string CrashFile = "res://data/sounds/zeppelin_crash.mp3.bin";
+
     // A killed hull of our own (ZeppelinDef.SinkKeel) with no ground under it sinks this long before it is switched off. Its sink grows and
     // tops out at these rates (m/s2, m/s), and it settles toward this nose-down pitch.
     private const float SinkSeconds = 45f;
@@ -180,6 +189,10 @@ public sealed partial class ZeppelinRuntime : Node
     /// <summary>The height of the ground, water or a building under a world point. A sinking hull of our own
     /// (<see cref="ZeppelinDef.SinkKeel"/>) comes to rest on it. Null in a build that gives none.</summary>
     public Func<Vector3, float>? GroundUnder { get; set; }
+
+    /// <summary>Whether <see cref="GroundUnder"/>'s surface at a world point is water, which picks the grounding hull's
+    /// sound. Null answers land.</summary>
+    public Func<Vector3, bool>? WaterUnder { get; set; }
 
     /// <summary>The record's authored team as an engine team id, or null on the 42 of 58 records
     /// authoring none. The parser's three names mint ids in the one shared team space,
@@ -817,6 +830,14 @@ public sealed partial class ZeppelinRuntime : Node
                         float sunk = MathF.Max(middle - at.Y, MathF.Max(stern - (at.Y - (MathF.Sin(pitch) * SinkReach)), nose - (at.Y + (MathF.Sin(pitch) * SinkReach)))) + keel;
                         zep.Grounded = sunk >= 0f;
                         at.Y += MathF.Max(0f, sunk);
+                        if (zep.Grounded && _runtime?.Sounds is { } sounds)
+                        {
+                            bool sea = WaterUnder?.Invoke(at) == true;
+                            if (sea || sounds.AddShipped(CrashSound, CrashFile, FallSound))
+                            {
+                                sounds.PlayOneShot(sea ? SplashSound : CrashSound, at, Random.Shared, host: zep.Host);
+                            }
+                        }
                     }
                     else
                     {
