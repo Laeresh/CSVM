@@ -31,6 +31,10 @@ public sealed partial class ZeppelinRuntime : Node
     /// (<c>ZeppelinsTests.TheWorstShippedTurnBreaksOutRatherThanOrbits</c>).</summary>
     public const float ArrivalFloorM = 50f;
 
+    /// <summary>The original's zeppelin fall, which one of its hulls plays once. A sinking hull of our own repeats it
+    /// until the fall ends.</summary>
+    internal const string FallSound = "snd_zepfall1";
+
     // A killed hull of our own (ZeppelinDef.SinkKeel) with no ground under it sinks this long before it is switched off. Its sink grows and
     // tops out at these rates (m/s2, m/s), and it settles toward this nose-down pitch.
     private const float SinkSeconds = 45f;
@@ -842,6 +846,12 @@ public sealed partial class ZeppelinRuntime : Node
                     AnimRuntime.SetSubtreeActive(zep.Host, false);
                 }
 
+                if (zep.Fall != null && (zep.Grounded || zep.SinkTime >= SinkSeconds))
+                {
+                    _runtime?.Sounds?.SetActive(zep.Fall, false);
+                    zep.Fall = null;
+                }
+
                 zep.Motion.Follow(at, zep.Motion.YawRad, pitch, speed);
                 Place(zep.Host, at, zep.Motion.YawRad, pitch);
                 if (zep.Roll != 0f)
@@ -1425,6 +1435,12 @@ public sealed partial class ZeppelinRuntime : Node
             }
         }
         Log.Info("flight", $"zep: '{zep.Def.Node}' ships no prerequisite-gated hull death def, kill recorded without choreography");
+        if (zep.Def.SinkKeel != null && _runtime.Sounds is { } sounds && sounds.Create(FallSound, loop: true) is { } fall)
+        {
+            sounds.Attach(fall, zep.Host);
+            sounds.SetActive(fall, true);
+            zep.Fall = fall;
+        }
     }
 
     private sealed class LiveZeppelin
@@ -1483,6 +1499,9 @@ public sealed partial class ZeppelinRuntime : Node
         public float Roll { get; set; }
 
         public bool Rested { get; set; }
+
+        // The falling hull's sound (FallSound), until the fall ends.
+        public object? Fall { get; set; }
 
         public ZeppelinDamage? Damage { get; set; }
 

@@ -9,7 +9,7 @@ document kept outside the repository; a class file copies its figures only.
 
 - [Conceptual model](#conceptual-model)
 - [Reference](#reference): [class file](#class-file), [`journal`](#journal), [turrets](#turrets),
-  [siege guns](#siege-guns), [`shape`](#shape), [hooks](#hooks), [hangar bays](#hangar-bays), [`route_motion`](#route_motion), [`overrides`](#overrides),
+  [siege guns](#siege-guns), [`shape`](#shape), [hooks](#hooks), [hangar bays](#hangar-bays), [sounds](#sounds), [`route_motion`](#route_motion), [`overrides`](#overrides),
   [`rules.json`](#rulesjson), [the cargo zeppelin](#the-cargo-zeppelin)
 - [Reader rules and edge cases](#reader-rules-and-edge-cases): [resolution](#resolution),
   [refusals](#refusals)
@@ -249,6 +249,32 @@ generator per bay for the original's generator runtime ([enemy-generators.md](mi
 generators are built, and each launch from any bay spends one. No bay launches once it is spent. A
 `--zeppelin=` hull's bays launch the owner's planes (its livery's Instant Action group, in turn) on the enemy
 team, in their shipped skins.
+
+### Sounds
+
+A class hull plays the original's zeppelin sounds, named by their ids in the original's sound table and read
+from the installed game like every original sound. A session prewarms them all, since the hull is built after
+the sound archive closes.
+
+| Event | Sound | Where |
+|---|---|---|
+| Engine running | `snd_zepengine`, looped, from the hull's build as the original's `OnStartup` propeller definitions start it | each engine's `<engine>_prop`, at its hub; the death that hides the propeller silences it |
+| Engine shot dead | `zep_engine_boom`'s sounds twice, at the death and 5 s later: `air_mixed_exp_sg` at once and 0.15 s later, one of `snd_metalbend1` to `4` at 1 s | the engine's effect origin |
+| Turret shot dead | a nose gun's death: `air_mixed_exp_sg` at 0.1 s and 0.35 s | the turret's wreck |
+| Gas bag shot dead | one of `snd_gasbagexp1` to `4`, and `snd_fire1` looped until the bag's death definition ends with its burn | the bag's effect origin |
+| Hull sinking | `snd_zepfall1`, repeated until the fall ends: the keel meets the ground, or the wreck is switched off | the hull's node |
+
+The deaths' sounds are `SOUND` and `SOUND_NODE` events in the parts' generated definitions, picked from a
+list through the original's ladder of equal `RANDOM_WEIGHT`s. Where this differs from the original:
+
+- The original's port gas bags play `fire1`, which no sound defines, so only its starboard bags burn audibly.
+  Every class gas bag plays `snd_fire1`.
+- `snd_zepfall1` is not a looped sound, and the one original hull that plays it plays it once. A class hull
+  repeats it for as long as it falls.
+- The original plays a death's sounds alongside its effects in a definition of their own (`zep_engine_boom`); a
+  class part plays them in its death sequence after its bursts, so a sound due before the bursts are past
+  (an engine's second explosion, due at 0.15 s) plays when they are, 0.3 s into an engine's death.
+- A battery gun and a hangar bay play no sound at their deaths, and nothing sounds when a hull grounds.
 
 ### `route_motion`
 

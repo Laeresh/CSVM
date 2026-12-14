@@ -161,7 +161,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave G, follow-ups from the decisions
 
 26. ☐ The gang's hull wears a livery the player picks
-27. ☐ Class hulls play the original's zeppelin sounds
+27. ☑ Class hulls play the original's zeppelin sounds
 28. ☐ A CC0 sound for a hull that grounds over land
 
 ### Wave H, follow-ups from the user's look at the classes
@@ -1494,7 +1494,39 @@ and the painted hull.
 **⚠ Traps.** The career's pages are temporary: no look polish beyond the row and the list. No hint
 lines on the page.
 
-## G27 ☐ Class hulls play the original's zeppelin sounds
+## G27 ☑ Class hulls play the original's zeppelin sounds
+
+**Landed.** A part definition takes sounds for its death and a loop (`GeneratedModels.PartDefinition`),
+and the rigger names the original's sound ids for each part. What plays, from the user's game data:
+
+| Event | Sound | Where |
+|---|---|---|
+| Engines running | `snd_zepengine`, looped from the build | each propeller's hub; the engine's death hides it |
+| Engine shot dead | `air_mixed_exp_sg` twice and one of `snd_metalbend1` to `4`, at the death and 5 s later | the engine |
+| Turret shot dead | `air_mixed_exp_sg` twice | the turret's wreck |
+| Gas bag ignites | one of `snd_gasbagexp1` to `4` | the gas bag |
+| Gas bag burns | `snd_fire1`, looped while the canvas burns | the gas bag |
+| Sinking | `snd_zepfall1`, repeated until the keel grounds or the wreck is switched off | the hull |
+
+Different from the original, and stated in the format page: every burning gas bag is heard, where the
+original's port bags name a sound nothing defines; the fall sound repeats, where the one original hull
+that has it plays it once; a death sound waits for the death's own effect bursts, about 0.2 s; battery
+guns and hangar bays have no death sound. Every session prewarms the twelve sounds, since a class hull
+is built after the sound archive closes. F23's table was short in two rows: an engine's death plays
+its boom twice, 5 s apart, and a turret's two explosions.
+
+Open: the mix is the user's to hear at the controls; the engine loop also runs on the gang's hull at its
+mooring; no check covers the fall sound stopping when the keel grounds.
+
+**Verified.** On the plan tree, merged: build with 0 warnings; `RunTests.ps1 -Suite
+'zeppelin-class-sounds,career-traffic,zeppelin-class-flag,zeppelin-damage,career-defence,career-mooring,
+net-coop-career-hulls,enhanced-sound-goose' -SkipUnits -SkipGoldens` PASS, 8 suites, engine errors
+clean. On the item's own tree before the merge: 10926 unit tests passed, 6 skipped, and 12 suites. The
+suite `zeppelin-class-sounds` flies Echo and checks four engine loops on their propellers, then for an
+engine's, a turret's and a gas bag's death the named sounds and their node, the dead engine's loop
+silent, and the fire loop and the fall loop each stopping.
+
+**Original approach (kept for reference).**
 
 **Goal.** A class hull sounds as an original hull does for every event the original has a sound for:
 engines running, an engine's death, an explosion on the hull, a gas bag igniting and burning, and the

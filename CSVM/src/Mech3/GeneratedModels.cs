@@ -536,11 +536,14 @@ public sealed partial class GeneratedModels : Node
         return Box(file.Where(kv => kv.Key == "near0" || IsMoving(kv.Key)).SelectMany(kv => kv.Value));
     }
 
-    /// <summary>A destructible part's definition, built in code. It plays the original's stage smoke and fire as it
+    /// <summary>A destructible part's definition, built in code, which plays the original's stage smoke and fire as it
     /// weakens. Its death hides the nodes <paramref name="off"/>, shows <paramref name="on"/> and bursts with smoke at
     /// each of <paramref name="at"/>. Every node is a child of the pool's own node. With <paramref name="fade"/> the
-    /// hidden nodes burn away over that many seconds under a works' blasts. The bursts are our own effects.</summary>
-    internal static AnimDefinition PartDefinition(string name, float health, IReadOnlyList<Vector3> at, IReadOnlyList<string> off, IReadOnlyList<string> on, float fade = 0f, string? origin = null)
+    /// hidden nodes burn away over that many seconds under a works' blasts. The bursts are our own effects. Each of
+    /// <paramref name="sounds"/> plays one of its original sound ids that many seconds into the death, and
+    /// <paramref name="loop"/> sounds from the death until the definition ends.</summary>
+    internal static AnimDefinition PartDefinition(string name, float health, IReadOnlyList<Vector3> at, IReadOnlyList<string> off, IReadOnlyList<string> on, float fade = 0f, string? origin = null,
+        IReadOnlyList<(float At, string[] OneOf)>? sounds = null, string? loop = null)
     {
         Dictionary<string, object?> At(Vector3 p) => new() { ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z };
         var mid = At(at[0]);
@@ -559,7 +562,12 @@ public sealed partial class GeneratedModels : Node
             Event("Endif", new()),
         };
         string site = origin ?? (on.Count > 0 ? on[0] : off[0]);
-        var death = on.Select(n => (object?)Active(n, true)).ToList();
+        // Sounds due at the death come first and later ones last, timed from the sequence's start, so neither
+        // delays the swap and the bursts.
+        var death = (sounds ?? Array.Empty<(float At, string[] OneOf)>()).Where(s => s.At <= 0f).SelectMany(s => OneOf(s.OneOf, site, mid, 0f)).ToList();
+        if (loop != null)
+            death.Add(Event("SoundNode", new() { ["name"] = loop, ["active_state"] = true, ["translate"] = new Dictionary<string, object?> { ["AtNode"] = new Dictionary<string, object?> { ["name"] = site, ["pos"] = mid } } }));
+        death.AddRange(on.Select(n => (object?)Active(n, true)));
         death.AddRange(off.Select(n => (object?)(fade > 0f ? Fade(n, fade) : Active(n, false))));
 
         // A fade holds the events after it for its whole run. A burning part's bursts are therefore timed from
@@ -575,6 +583,7 @@ public sealed partial class GeneratedModels : Node
         death.Add(Call(Prop.Smoke, site, mid, 0.2f));
         if (fade > 0f)
             death.AddRange(off.Select(n => (object?)Active(n, false)));
+        death.AddRange((sounds ?? Array.Empty<(float At, string[] OneOf)>()).Where(s => s.At > 0f).OrderBy(s => s.At).SelectMany(s => OneOf(s.OneOf, site, mid, s.At)));
         var def = new Dictionary<string, object?>
         {
             ["name"] = "pm_" + name,
@@ -878,6 +887,29 @@ public sealed partial class GeneratedModels : Node
             ["name"] = name,
             ["parameters"] = new Dictionary<string, object?> { ["AtNode"] = new Dictionary<string, object?> { ["node"] = node, ["position"] = at } },
         }, after);
+
+    // A one-shot SOUND of one of the names at the node, `time` s into the sequence. Several go through the
+    // original's own ladder of equal RANDOM_WEIGHTs (zep_engine_boom's and the gas bags' "sound" sequences).
+    private static IEnumerable<object?> OneOf(IReadOnlyList<string> names, string node, Dictionary<string, object?> at, float time)
+    {
+        for (int i = 0; i < names.Count; i++)
+        {
+            if (names.Count > 1)
+            {
+                yield return i == 0 ? Event("If", new() { ["condition"] = new Dictionary<string, object?> { ["RandomWeight"] = 1f / names.Count } })
+                    : i < names.Count - 1 ? Event("Elseif", new() { ["condition"] = new Dictionary<string, object?> { ["RandomWeight"] = 1f / names.Count } })
+                    : Event("Else", new());
+            }
+
+            var sound = Event("Sound", new() { ["name"] = names[i], ["at_node"] = new Dictionary<string, object?> { ["name"] = node, ["pos"] = at } });
+            if (time > 0f)
+                sound["start"] = new Dictionary<string, object?> { ["offset"] = "Sequence", ["time"] = time };
+            yield return sound;
+        }
+
+        if (names.Count > 1)
+            yield return Event("Endif", new());
+    }
 
     private static Dictionary<string, object?> Event(string kind, Dictionary<string, object?> payload, float after = 0f) => new()
     {

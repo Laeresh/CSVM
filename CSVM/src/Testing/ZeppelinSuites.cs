@@ -1730,6 +1730,98 @@ internal static class ZeppelinSuites
     [Suite("zeppelin-class-live-stonewall", ClassLiveWhat)]
     internal static void ZeppelinClassLiveStonewall(TestContext ctx) => ClassLive(ctx, "stonewall");
 
+    [Suite("zeppelin-class-sounds",
+        "--zeppelin=echo in C1's free flight at volume 0 plays the original's zeppelin sounds by their ids: each engine's propeller carries a running "
+        + "snd_zepengine loop, and an engine shot dead fires zep_engine_boom's sounds at the engine twice (two air_mixed_exp_sg members and one "
+        + "snd_metalbend each) while its loop goes silent with its propeller; a turret's death fires two air_mixed_exp_sg members at the turret; a gas bag's death fires one "
+        + "of snd_gasbagexp1-4 at the bag and starts a snd_fire1 loop there that stops once its burn ends; and the hull it kills sinks under a looping "
+        + "snd_zepfall1 that stops when the hull meets the ground")]
+    internal static void ZeppelinClassSounds(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
+        ctx.RequireData(ctx.MissionZrdr("C1", "IA1"), $"C1/IA1 zrdr");
+        var cls = ZeppelinCatalogue.Shipped.Classes["echo"];
+        FlyFlag(ctx, "--zeppelin=echo", session =>
+        {
+            var host = session.WorldRuntime?.FindNodes("echo").FirstOrDefault();
+            var sounds = session.WorldRuntime?.Sounds;
+            var zeps = session.ZeppelinHulls;
+            if (host == null || sounds == null || zeps == null || session.Rigs[0].Controller is not { } player)
+            {
+                ctx.Check(false, $"Echo is built ({host != null}) in a session with sounds ({sounds != null})");
+                return;
+            }
+
+            // Every one-shot started while the session and its world's animations run for seconds, each once, with the node it
+            // was fired at. The world's runtime advances in its own frame, which the harness pumps here.
+            var seen = new HashSet<AudioStreamPlayer3D>();
+            List<(string Name, Node3D? Host)> Heard(float seconds, System.Func<bool>? until = null)
+            {
+                var heard = new List<(string Name, Node3D? Host)>();
+                void Take() => heard.AddRange(sounds.OneShotSounds().Where(s => seen.Add(s.Player)).Select(s => (s.Name, s.Host)));
+                Take();
+                Hold(session, host, () => OffBroadside(host), seconds, () =>
+                {
+                    session.WorldRuntime!.Advance(Utils.GameClock.FixedDt);
+                    Take();
+                    return until?.Invoke() == true;
+                });
+                return heard;
+            }
+
+            string Shots(IEnumerable<(string Name, Node3D? Host)> shots) => string.Join(", ", shots.Select(s => $"{s.Name} at {(s.Host != null ? AnimRuntime.NameOf(s.Host) : "none")}"));
+
+            // air_mixed_exp_sg is a sound group: a one-shot plays one of its snd_exp_hit members.
+            static bool Explosion(string name) => name.StartsWith("snd_exp_hit", System.StringComparison.Ordinal);
+            List<(string Name, Node3D? Host, float RangeMax, bool Playing, float VolumeDb)> Loops(string name) => sounds.EmitterSounds().Where(s => s.Name == name && s.Host != null && (s.Host == host || host.IsAncestorOf(s.Host))).ToList();
+            _ = Heard(0.2f);
+
+            var drones = Loops("snd_zepengine");
+            ctx.Check(drones.Count == cls.Engines && drones.All(d => System.Text.RegularExpressions.Regex.IsMatch(AnimRuntime.NameOf(d.Host!), @"^[lr]eng\d+_prop$") && d.Playing),
+                $"each of Echo's {cls.Engines} engines plays snd_zepengine on its propeller: {string.Join(", ", drones.Select(d => $"{AnimRuntime.NameOf(d.Host!)} {(d.Playing ? "playing" : "silent")}"))}");
+
+            var nacelle = (Node3D)host.FindChild("leng1", recursive: false, owned: false);
+            session.WorldRuntime!.DamageAt(nacelle, 1e6f, player.PlayerIndex);
+            var boom = Heard(6.5f);
+            var atEngine = boom.Where(s => s.Host != null && nacelle.IsAncestorOf(s.Host)).ToList();
+            ctx.Check(atEngine.Count(s => Explosion(s.Name)) == 4 && atEngine.Count(s => s.Name.StartsWith("snd_metalbend", System.StringComparison.Ordinal)) == 2 && atEngine.Count == 6,
+                $"leng1 shot dead plays zep_engine_boom's two explosions and one metal bend twice at the engine: [{Shots(boom)}]");
+            var dead = Loops("snd_zepengine").Where(d => nacelle.IsAncestorOf(d.Host!)).ToList();
+            ctx.Check(dead.Count == 1 && !dead[0].Playing && Loops("snd_zepengine").Count(d => d.Playing) == cls.Engines - 1,
+                $"its loop falls silent with its propeller ({string.Join(", ", dead.Select(d => d.Playing ? "playing" : "silent"))}) and {Loops("snd_zepengine").Count(d => d.Playing)} engine(s) drone on");
+
+            var turret = Turrets(zeps).First();
+            session.WorldRuntime.DamageAt(turret.Site!, 1e6f, player.PlayerIndex);
+            var blast = Heard(0.6f);
+            ctx.Check(blast.Count(s => Explosion(s.Name) && s.Host != null && turret.Site!.IsAncestorOf(s.Host)) == 2,
+                $"{turret.Site!.GetMeta("part")} shot dead plays two explosions at the turret: [{Shots(blast)}]");
+
+            var bag = (Node3D)host.FindChild("envelope0", recursive: false, owned: false);
+            session.WorldRuntime.DamageAt(bag, 1e6f, player.PlayerIndex);
+            var ignition = Heard(0.5f);
+            ctx.Check(ignition.Count(s => s.Name.StartsWith("snd_gasbagexp", System.StringComparison.Ordinal) && s.Host != null && bag.IsAncestorOf(s.Host)) == 1,
+                $"envelope0 shot dead plays one of snd_gasbagexp1-4 at the bag: [{Shots(ignition)}]");
+            var fire = Loops("snd_fire1");
+            var fall = Loops(ZeppelinRuntime.FallSound);
+            ctx.Check(fire.Count == 1 && bag.IsAncestorOf(fire[0].Host!) && fire[0].Playing && sounds.AnyActive("snd_fire1"),
+                $"its fire plays snd_fire1 at the bag: {string.Join(", ", fire.Select(f => $"{AnimRuntime.NameOf(f.Host!)} {(f.Playing ? "playing" : "silent")}"))}");
+            ctx.Check(zeps.IsDead("echo") && fall.Count == 1 && fall[0].Host == host && fall[0].Playing,
+                $"the hull it kills ({zeps.IsDead("echo")}) falls under snd_zepfall1 on the hull: {string.Join(", ", fall.Select(f => $"{AnimRuntime.NameOf(f.Host!)} {(f.Playing ? "playing" : "silent")}"))}");
+
+            Heard(10f, () => !sounds.AnyActive("snd_fire1"));
+            ctx.Check(!sounds.AnyActive("snd_fire1") && Loops("snd_fire1").All(f => !f.Playing),
+                $"the fire's loop stops once its burn ends (switched on {sounds.AnyActive("snd_fire1")})");
+
+            // The fall ends where the keel meets the ground at one probe point, so the node stands within its keel and a slope
+            // above it. A build with no ground probe switches the wreck off instead.
+            Heard(120f, () => !sounds.AnyActive(ZeppelinRuntime.FallSound));
+            float above = host.GlobalPosition.Y - (zeps.GroundUnder?.Invoke(host.GlobalPosition) ?? float.NaN);
+            bool ended = zeps.GroundUnder != null ? above < (cls.KeelM ?? 0f) + 60f : !host.IsVisibleInTree();
+            ctx.Check(!sounds.AnyActive(ZeppelinRuntime.FallSound) && Loops(ZeppelinRuntime.FallSound).All(f => !f.Playing) && ended,
+                $"the fall's loop stops when the fall ends (switched on {sounds.AnyActive(ZeppelinRuntime.FallSound)}; ground probe {zeps.GroundUnder != null}, node {above:0} m above it, keel {cls.KeelM ?? 0f:0} m; hull shown {host.IsVisibleInTree()})");
+        }, audible: true);
+    }
+
     // The class's subsystems on its --zeppelin= hull, each driven by what its class file lists.
     private static void ClassLive(TestContext ctx, string name)
     {
@@ -1953,9 +2045,10 @@ internal static class ZeppelinSuites
     }
 
     // Opens a free flight on C1/IA1 with one more flag, as a player starts it, and hands the built session to check.
-    private static void FlyFlag(TestContext ctx, string flag, System.Action<Launch.GameSession> check)
+    // It is muted, or with audible at volume 0, which builds the world's sounds.
+    private static void FlyFlag(TestContext ctx, string flag, System.Action<Launch.GameSession> check, bool audible = false)
     {
-        var spec = Spec.SessionSpec.Parse(new[] { "--fly", "--chapter=C1", "--mission=IA1", "--mute", "--no-pads", flag });
+        var spec = Spec.SessionSpec.Parse(new[] { "--fly", "--chapter=C1", "--mission=IA1", audible ? "--volume=0" : "--mute", "--no-pads", flag });
         var ambient = NetCombatSuites.Ambient.Save();
         var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 1, roster: null);
         try

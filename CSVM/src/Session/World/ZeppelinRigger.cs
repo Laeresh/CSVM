@@ -47,6 +47,17 @@ public static class ZeppelinRigger
     private const float BayWavePeriod = 8f;
     private const float BayMinAltitude = 100f;
 
+    // The original's zeppelin sounds, by its sound ids (docs/formats/zeppelin-classes.md). An engine's death plays
+    // zep_engine_boom's sounds twice, 5 s apart. A turret's plays a nose gun's two explosions, a gas bag's one of its
+    // ignitions and its fire's loop.
+    private const string EngineSound = "snd_zepengine", FireSound = "snd_fire1", Boom = "air_mixed_exp_sg";
+    private static readonly string[] MetalBends = { "snd_metalbend1", "snd_metalbend2", "snd_metalbend3", "snd_metalbend4" };
+    private static readonly string[] Ignitions = { "snd_gasbagexp1", "snd_gasbagexp2", "snd_gasbagexp3", "snd_gasbagexp4" };
+    private static readonly (float At, string[] OneOf)[] EngineDeath = new[] { 0f, 5f }
+        .SelectMany(t => new[] { (t, new[] { Boom }), (t + 0.15f, new[] { Boom }), (t + 1f, MetalBends) }).ToArray();
+    private static readonly (float At, string[] OneOf)[] TurretDeath = { (0.1f, new[] { Boom }), (0.35f, new[] { Boom }) };
+    private static readonly (float At, string[] OneOf)[] BagDeath = { (0f, Ignitions) };
+
     private static readonly Regex EnginePart = new(@"^([lr]eng\d+)_", RegexOptions.CultureInvariant);
 
     // A hook's crane, crane_<kind><n>, whose arm crane_<kind><n>_arm carries its mark hookpoint_<kind><n>.
@@ -69,6 +80,9 @@ public static class ZeppelinRigger
 
     private static ShaderMaterial? _weave;
     private static ShaderMaterial? _disc;
+
+    /// <summary>Every sound a class hull plays, which a session prewarms: its hull is built after the sound archive closes.</summary>
+    public static IReadOnlyList<string> SoundNames { get; } = new[] { EngineSound, FireSound, Boom, ZeppelinRuntime.FallSound }.Concat(MetalBends).Concat(Ignitions).ToArray();
 
     /// <summary><paramref name="cls"/>'s hull on <paramref name="borrowed"/>'s route, pose and team. It has one gas bag a
     /// section, of which a majority must survive, and the class's engines, hit points, armor grade and broadside. It flies
@@ -246,7 +260,7 @@ public static class ZeppelinRigger
             {
                 string part = site.GetMeta("part").AsString();
                 world.Destructibles.Register(
-                    GeneratedModels.PartDefinition(part, cls.TurretHp, new[] { Vector3.Zero }, new[] { "healthy" }, new[] { part + "_wreck" }), site, cls.TurretHp);
+                    GeneratedModels.PartDefinition(part, cls.TurretHp, new[] { Vector3.Zero }, new[] { "healthy" }, new[] { part + "_wreck" }, sounds: TurretDeath), site, cls.TurretHp);
             }
         };
     }
@@ -317,9 +331,17 @@ public static class ZeppelinRigger
                 if (nacelle.FindChild(Origin, recursive: false, owned: false) is Node3D seat)
                     seat.Position = mid;
                 world.Destructibles.Register(
-                    GeneratedModels.PartDefinition(engine, cls.EngineHp, new[] { Vector3.Zero }, new[] { "body", engine + "_prop" }, new[] { engine + "_wreck" }, origin: Origin), nacelle, cls.EngineHp).CentreOn(mid);
-                if (nacelle.FindChild(engine + "_prop", recursive: false, owned: false) is Node3D prop)
-                    Spin(prop, hub);
+                    GeneratedModels.PartDefinition(engine, cls.EngineHp, new[] { Vector3.Zero }, new[] { "body", engine + "_prop" }, new[] { engine + "_wreck" }, origin: Origin, sounds: EngineDeath), nacelle, cls.EngineHp).CentreOn(mid);
+                if (nacelle.FindChild(engine + "_prop", recursive: false, owned: false) is not Node3D prop)
+                    continue;
+                Spin(prop, hub);
+
+                // The engine drones on its propeller, so the death that hides the propeller silences it.
+                if (world.Sounds is { } sounds && sounds.Create(EngineSound) is { } drone)
+                {
+                    sounds.Attach(drone, prop, hub);
+                    sounds.SetActive(drone, true);
+                }
             }
         };
     }
@@ -394,7 +416,7 @@ public static class ZeppelinRigger
                 if (section.FindChild(Origin, recursive: false, owned: false) is Node3D seat)
                     seat.Position = fires[0];
                 world.Destructibles.Register(
-                    GeneratedModels.PartDefinition(bag, cls.BagHp, fires.Select(f => f - fires[0]).ToArray(), new[] { "body" }, new[] { frame }, BurnSeconds, Origin), section, cls.BagHp);
+                    GeneratedModels.PartDefinition(bag, cls.BagHp, fires.Select(f => f - fires[0]).ToArray(), new[] { "body" }, new[] { frame }, BurnSeconds, Origin, BagDeath, FireSound), section, cls.BagHp);
             }
         };
     }
