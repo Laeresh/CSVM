@@ -84,6 +84,12 @@ zeppelins keep their decoded behaviour unchanged.
 | 29 | Do the zeppelin terms go in the glossary? | **Yes**, as an item of this plan. |
 | 30 | How are a class's sounds handled? | **Explored in a follow-up wave.** Engines, explosions, burning gas bags, sinking and the crash into the ground each take either the original's sound or a CC0 recording; the choice per event is the user's, made after a survey of both. |
 | 31 | Can a class choose its fin form? | **Yes.** The generator builds fins with the cargo zeppelin's own fin code and its forms (the six cross tails and the H tail); a class file's `shape` names one form, fixed for the class. A class whose picture shows a fin no existing form matches gets a new form in the shared table; the cargo zeppelin's own roll of tails does not draw from the new ones. `Z:\CSVM\tmp\Zeps\fins.png` is the user's sketch of the cross tails. |
+| 32 | Does the hull-animation event bump the version? | **Yes, 0.10.** `config/version` is 0.10.0; a 0.9 build and this one refuse each other. |
+| 33 | How does neutral traffic fight back? | **That hull turns hostile.** Traffic starts on the neutral team; the first damage from a player moves that one hull, its turrets and the planes it launches to the enemy team for the rest of the flight. Other traffic stays neutral. |
+| 34 | Whose colours does traffic wear? | **Mostly the port's nation.** In a career sortie most traffic wears the nation of the port the sortie flies from, on that nation's classes where it has any; a seeded minority wears another nation or a corporation. Free flight has no port: a hull there wears its class's home nation, with the same sprinkle. |
+| 35 | Which sound does each event take? | **The original's first, CC0 for gaps.** A class hull plays the original's sound wherever the original has one for the event. The one gap is a hull grounding over land, which takes a CC0 recording the user picks by ear. |
+| 36 | Does a class hull need a launch or return film? | **Not now.** The hang and drop, and the end on the hook, stay as built until the user has flown them. |
+| 37 | What does the gang's own hull wear? | **A livery the player picks.** The save holds a pattern and colours for the gang's hull, chosen on the zeppelin page from the existing faction patterns. |
 
 ## Ground rules
 
@@ -144,13 +150,19 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 19. ☑ Career class choice by role, seed and owner
 20. ☑ The gang's zeppelin has a class
 21. ☐ Neutral traffic in career and free flight
-22. ◐ Classes in co-op career
+22. ☑ Classes in co-op career
 
 ### Wave F, sound exploration
 
 23. ☑ Survey what a zeppelin sounds like today, event by event
 24. ☑ Survey CC0 recordings for each event
-25. ☐ The user picks a source per event, and the sound items are written
+25. ☑ The user picks a source per event, and the sound items are written
+
+### Wave G, follow-ups from the decisions
+
+26. ☐ The gang's hull wears a livery the player picks
+27. ☐ Class hulls play the original's zeppelin sounds
+28. ☐ A CC0 sound for a hull that grounds over land
 
 ## Dependency and parallelism notes
 
@@ -1181,8 +1193,13 @@ and a generated world re-places the borrowed chapter's zeppelin records over its
 (`CareerDirector.cs:406-412`, read in this session).
 
 **Approach.** After the job's slots are filled, give the unused chapter records to traffic hulls
-built through the rigger, each complete on the shared runtimes. <TODO: how neutrality and "fights
-back" are expressed in the team model, and which faction counts as regional, were not settled.>
+built through the rigger, each complete on the shared runtimes. A traffic hull starts on
+`AimAssist.NeutralTeam`, which nobody targets and which targets nobody; the first damage a player deals
+moves that one hull, its turrets and the planes its bays launch to the enemy team for the rest of the
+flight (decision 33). Its owner is the nation of the sortie's port (`Port.Nation`), on that nation's
+classes where it has any, and for a seeded minority another nation or a corporation; in free flight a
+hull wears its class's journal nation with the same sprinkle (decision 34). The share of the minority is
+a first value, TUNE.
 
 **Model recommendation.** <TODO: not settled in the grilling.>
 
@@ -1192,9 +1209,9 @@ builds at most two on routes no slot holds.>
 **⚠ Traps.** Traffic gets no reduced simulation. Shooting traffic has no reputation or bounty
 consequence in this plan.
 
-## E22 ◐ Classes in co-op career
+## E22 ☑ Classes in co-op career
 
-**Built, open on the version bump.** What a guest saw before: a battery in step, since its deploy rides the
+**Landed.** What a guest saw before: a battery in step, since its deploy rides the
 cannon event; a crane's swing and the bay doors not at all on the approach, and at once at the docking.
 Now a crane's swing and the cargo bay doors travel as a sibling world event, `ZeppelinAnimation` = 16:
 the subject is the zeppelin's placement index as event 14's is, the argument's bit 0 a backward play and
@@ -1203,9 +1220,7 @@ order so both ends agree. Event 14 is byte for byte as it was. `ZeppelinHooks.Sw
 `ZeppelinRuntime.Played`, the host's `NetWorldLink` broadcasts it, and the guest plays it on its sim
 clock. Both ends fly the same class, by the contract seed.
 
-The wire changed, so `config/version` needs a minor bump (0.9 to 0.10), which sets the next release's
-number and is the user's call; it is not made. Unbumped, an old guest ignores code 16 and sees no crane
-or door move, and the two builds otherwise play together.
+The wire changed, so `config/version` is 0.10.0 (decision 32): a 0.9 build and this one refuse each other.
 
 Open: no career job launches from a hangar bay, so bay doors and launches have nothing to replicate. A
 guest that builds while the host's crane stands out sees it stowed until the next swing. The gang's own
@@ -1385,7 +1400,16 @@ CC-BY or unclear is listed apart and marked unusable.
 **⚠ Traps.** A recording uploaded as CC0 by someone who did not make it is not CC0. Prefer sources
 that state who recorded it.
 
-## F25 ☐ The user picks a source per event, and the sound items are written
+## F25 ☑ The user picks a source per event, and the sound items are written
+
+**Landed.** The user chose one rule for every event (decision 35): the original's sound wherever the
+original has one, a CC0 recording for a gap. By F23's table the original has a sound for the engines,
+an engine's death, an explosion on the hull, a gas bag igniting and burning, and the sinking
+(`snd_zepfall1`, which one original hull plays). The one gap is a hull grounding over land. G27 attaches
+the original's sounds to a class hull and G28 holds the CC0 crash, whose three candidates the user
+listens to on their freesound pages.
+
+**Original approach (kept for reference).**
 
 **Goal.** For each event the user has chosen the original's sound or a CC0 recording, by ear, and this
 plan (or a plan after it) holds one implementation item per decision.
@@ -1403,3 +1427,68 @@ resulting items, with how each sound is attached to a generated hull taken from 
 **⚠ Traps.** A listening judgement is the user's, as a look judgement is; no item is closed on a
 level meter. <TODO: how the candidates reach the user for listening, since nothing is downloaded into
 the repository.>
+
+## G26 ☐ The gang's hull wears a livery the player picks
+
+**Goal.** The save holds a pattern and colours for the gang's own hull, the zeppelin page lets the player
+pick them from the existing faction patterns, and the gang's class hull is built in them (decision 37).
+
+**Evidence (confidence: traced).** E20 builds the gang's hull with `CargoHull.Gang`, a fixed owner in the
+Fortune Hunters pattern, because the save stores no livery. A class is painted through its four masks
+tinted with an owner's colours and logo (decision 24).
+
+**Approach.** Add the livery to the save's zeppelin object beside `class`, with today's pattern as the
+value a save without it reads. Give the zeppelin page one more row that opens the choice on the right
+page, as the `Hull` row does. Build the gang's hull from the saved livery in place of `CargoHull.Gang`,
+and carry it in the sortie spec for a co-op guest as the class is carried.
+
+**Model recommendation.** Opus.
+
+**Verify.** A unit test round-trips the livery through the save and the co-op spec, and an old save reads
+as today's pattern. A career suite stands the gang's hull in a chosen livery. The user judges the page
+and the painted hull.
+
+**⚠ Traps.** The career's pages are temporary: no look polish beyond the row and the list. No hint
+lines on the page.
+
+## G27 ☐ Class hulls play the original's zeppelin sounds
+
+**Goal.** A class hull sounds as an original hull does for every event the original has a sound for:
+engines running, an engine's death, an explosion on the hull, a gas bag igniting and burning, and the
+sinking (decision 35).
+
+**Evidence (confidence: traced).** F23's table names, per event, the original's sound and the smallest
+seam on a generated hull.
+
+**Approach.** Take each seam from F23's table: the looped engine sound on each engine in the rigger's
+engine rigging, sound events in the part definitions' death lists for an engine, a turret and a gas bag,
+the fire loop on a burning gas bag, and `snd_zepfall1` as a loop on a hull that falls with no death
+definition. The sounds are named by the original's sound ids and played from the user's game data, as
+every original sound is; nothing is copied into the repository.
+
+**Model recommendation.** Opus.
+
+**Verify.** A harness check per event that the hull's player holds the named sound when the event fires.
+The user judges the mix by ear at the controls.
+
+**⚠ Traps.** A level meter closes nothing. The port gas bags of the original name `fire1`, which no
+sound defines: a class hull plays `snd_fire1` on every burning bag, and that difference is stated.
+
+## G28 ☐ A CC0 sound for a hull that grounds over land
+
+**Goal.** A hull that hits the ground over land plays a crash, which the original lacks (decision 35).
+
+**Evidence (confidence: lead-only).** F24 lists three CC0 candidates for the crash, judged from their
+pages alone.
+
+**Approach.** The user listens to the three candidates on their freesound pages and picks one. The pick is
+fetched once, edited as F24 notes, shipped with the record F24 describes (page, uploader, title, licence
+text, day fetched, file hash, edits), and played as a one-shot where the hull first grounds.
+
+**Model recommendation.** Opus.
+
+**Verify.** The user's pick is recorded in this section. A harness check that a class hull grounding over
+land plays the one-shot once.
+
+**⚠ Traps.** Waits on the user's ear. A recording uploaded as CC0 by someone who did not make it is not
+CC0. <TODO: where a shipped CC0 sound lives in the tree and whether the release documents credit it.>
