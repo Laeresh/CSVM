@@ -37,7 +37,11 @@ public sealed class ZeppelinClassTests
     public void StonewallsTwoHundredFortyTonsIsFourGasBags() => Assert.Equal(4, Shipped("stonewall").GasBags);
 
     [Fact]
-    public void ImperialsFourHundredTwentyTonsIsSevenGasBags() => Assert.Equal(7, Shipped("imperial").GasBags);
+    public void FourHundredTwentyTonsIsSevenGasBags() => Assert.Equal(7, Resolve(Journal("\"lift_tons\": 420")).GasBags);
+
+    /// <summary>Imperial's override gives it the nine gas bags of the original's hull, at the unarmored bag's hit points.</summary>
+    [Fact]
+    public void ImperialCarriesNineGasBags() => Assert.Equal((9, Rules.BaseBagHp), (Shipped("imperial").GasBags, Shipped("imperial").BagHp));
 
     [Fact]
     public void SeventeenSixtyFeetIs536Metres() => Assert.Equal(536, Math.Round(Shipped("stonewall").LengthM));

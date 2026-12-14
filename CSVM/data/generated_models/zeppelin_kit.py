@@ -323,8 +323,12 @@ TAILS = {
     "fins_raked": lambda f, e: (236.0 + 80.0 * f, 322.0 + 30.0 * f),       # large, raked hard, its tip trailing past the stern
     "fins_low": lambda f, e: (234.0 + 10.0 * f, 304.0 + 4.0 * f),          # long and low, nearly rectangular, clear of the tail cone
     "fins_fish": lambda f, e: (270.0 + 72.0 * f ** 5, 324.0 - 8.0 * f + 26.0 * f ** 4),  # a fish tail: crescent lobes swept to tips past the stern
+    "fins_tri_y": lambda f, e: (231.0 + 109.0 * f, 317.6 + 22.4 * f),     # triangles, the tip trailing past the stern
 }
-SPANS = {"fins_raked": 86.0, "fins_fish": 76.0}   # a cross tail's span where it is not TIP
+SPANS = {"fins_raked": 86.0, "fins_fish": 76.0, "fins_tri_y": 102.0}   # a cross tail's span where it is not TIP
+# A tail of other than four fins: its fins' directions round the hull, degrees from starboard toward the spine. fins_tri_y
+# is an inverted Y, one fin under the keel and two raised 30 degrees off the waist.
+ARMS = {"fins_tri_y": (-90.0, 30.0, 150.0)}
 FORMS = list(TAILS) + ["fins_h"]
 
 
@@ -334,13 +338,12 @@ def fin_z(z, pivot=280.0):
 
 def fin_specs(kind, sz=1.0, sr=1.0):
     """A tail's fins, each as (origin, span axis, thickness axis, stations of span, leading z, trailing z,
-    thickness). A TAILS kind is four fins in a cross. "fins_h" is a tailplane each side with an end plate on its
-    tip, which leaves the deck's approach over the stern clear."""
+    thickness). A TAILS kind is four fins in a cross, or the fins ARMS gives it. "fins_h" is a tailplane each side
+    with an end plate on its tip, which leaves the deck's approach over the stern clear."""
     specs = []
     if kind in TAILS:
         tip = SPANS.get(kind, TIP)
-        for q in range(4):
-            phi = math.pi / 2 * q
+        for phi in [math.radians(a) for a in ARMS[kind]] if kind in ARMS else [math.pi / 2 * q for q in range(4)]:
             d = V((math.cos(phi), math.sin(phi), 0.0))
             st = []
             for f in (0.05, 0.3, 0.55, 0.75, 0.9, 0.97, 0.995):
@@ -371,10 +374,10 @@ def fins(kind, sz=1.0, sr=1.0):
 
 
 def logo_fin(side, kind, sz=1.0, sr=1.0):
-    """A logo square over the flat of a fin's section: a cross tail's upper fin ("cross"), or the H tail's end
-    plate ("h")."""
-    x, y, z = (1.9, 33.0 * sr, 293.4 * sz) if kind == "cross" else (FIN_SPAN * sr + 1.5, 0.0, 290.0 * sz)
-    half = (8.0 if kind == "cross" else 9.0) * min(sz, sr)       # inside the flat every cross tail shares
+    """A logo square over the flat of a fin's section: a cross tail's upper fin ("cross"), the inverted Y's lower fin
+    ("y"), or the H tail's end plate ("h")."""
+    x, y, z = {"cross": (1.9, 33.0 * sr, 293.4 * sz), "y": (1.9, -56.0 * sr, 312.0 * sz)}.get(kind, (FIN_SPAN * sr + 1.5, 0.0, 290.0 * sz))
+    half = (9.0 if kind == "h" else 8.0) * min(sz, sr)       # inside the flat every cross tail shares
     return logo_square(side, x, y, z, half)
 
 
@@ -702,6 +705,60 @@ def open_doors(o, side):
     action(o, DOORS, "rotation", [(0.0, (0.0, 0.0, 0.0)), (2.0, (0.0, 0.0, 80.0 * side))])
 
 
+# ---- the gallery: one long car under the keel, a keel-boat body in the hull's canvas, so it takes the owner's paint, with a
+# wall along its upper flanks that is plated and glazed over each deck. GALLERY is its section down one flank, each point
+# a (half-width share, depth share from the top); the first pair is the wall, standing from inside the envelope.
+
+GALLERY = ((0.93, 0.0), (0.93, 0.2), (1.0, 0.4), (0.8, 0.8), (0.5, 1.0))
+GALLERY_STEP = 6.0     # the body's ring spacing along its full section, metres
+PANE = (3.0, 1.2)      # the deck windows' spacing along the wall and their half-width
+
+
+def gallery(m, H, x, y0, y1, z0, z1, decks):
+    """A gallery x either side of the middle, from its floor y0 to its top y1 and from z0 to z1, into m. Its ends close
+    toward the top in an elliptic taper. decks are (z0, z1) stretches whose wall carries two rows of windows."""
+    h = y1 - y0
+    end = min(0.18 * (z1 - z0), 1.15 * h)
+    wall = GALLERY[0][0] * x
+
+    def size(z):
+        u = max(z0 + end - z, z - (z1 - end), 0.0) / end
+        return max(0.05, math.sqrt(max(0.0, 1.0 - u * u)))
+
+    def ring(z):
+        f = size(z)
+        side = [(xs * x * f, d) for xs, d in GALLERY]
+        pts = [(s * px, H.under(px, z) + 0.5 if d == 0 else y1 - d * h * f) for s in (1, -1) for px, d in (side if s > 0 else side[::-1])]
+        return [V((px, py, z)) for px, py in pts]
+
+    taper = [end * (1 - math.cos(math.pi / 2 * i / 6)) for i in range(6)]
+    mid = np.linspace(z0 + end, z1 - end, max(2, int(math.ceil((z1 - z0 - 2 * end) / GALLERY_STEP)) + 1))
+    edges = [z for d in decks for z in d if z0 + end < z < z1 - end]
+    zs = sorted(set([z0 + t for t in taper] + [float(z) for z in mid] + edges + [z1 - t for t in taper]))
+    on_deck = lambda z: any(a <= z <= b for a, b in decks)
+    rings = [ring(z) for z in zs]
+    n = len(rings[0])
+    for za, zb, a, b in zip(zs, zs[1:], rings, rings[1:]):
+        for i in range(n - 1):
+            q = [a[i], a[i + 1], b[i + 1], b[i]]
+            k = PL if i in (0, n - 2) and on_deck((za + zb) / 2) else CV
+            mx, my = (q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2
+            poly(m, q, k, V((mx, my - (y1 - 0.4 * h), 0.0)))
+    poly(m, rings[0], CV, (0, 0, -1))
+    poly(m, rings[-1], CV, (0, 0, 1))
+    yb = y1 - GALLERY[1][1] * h
+    for d0, d1 in decks:
+        for s in (-1, 1):
+            K.obox(m, (s * wall, yb, (d0 + d1) / 2), (s, 0, 0), -(d1 - d0) / 2, (d1 - d0) / 2, -0.3, 0.3, 0, 0.35, ST)
+            for z in np.arange(d0 + PANE[0] / 2, d1, PANE[0]):
+                if size(z) < 0.98:
+                    continue
+                top = H.under(wall, z) - 1.0
+                for v0, v1 in ((1.0, 2.8), (4.0, min(8.0, top - yb))):
+                    K.face_on(m, (s * wall, yb, z), (s, 0, 0), -PANE[1] - 0.2, PANE[1] + 0.2, v0 - 0.2, v1 + 0.2, ST, lift=0.02)
+                    K.face_on(m, (s * wall, yb, z), (s, 0, 0), -PANE[1], PANE[1], v0, v1, GL, lift=0.04)
+
+
 # ---- the battery: a plated casemate on the flank, its gun ports shut by doors hinged along their tops, and a gun
 # behind each port. The deploy action swings the doors up and out, then runs the guns out through the ports; the
 # retract is the same action played backward. Each gun's origin is its muzzle, which is where its rounds leave.
@@ -888,11 +945,12 @@ def emit_material(name, mode):
     return mat
 
 
-def bake_masks(B, objs, canvas_faces, out_dir, everything, name, layouts, is_fin, size=2048):
+def bake_masks(B, objs, canvas_faces, out_dir, everything, name, layouts, is_fin, size=2048, is_car=None):
     """Bakes each atlas texel's position and whether it is canvas (canvas_faces: per object, per polygon), then
     writes <name>_mask_<layout>.jpg.bin for each of layouts. A layout is fn(z, a, th, fin), the owner colour 1 to 3
     (0 bare) of each canvas texel at z along the hull, a degrees above the waist, th round the hull; fin marks the
-    texels is_fin(x, y, z) finds on a fin."""
+    texels is_fin(x, y, z) finds on a fin. With is_car, a layout is fn(z, a, th, fin, car) and car marks the texels
+    is_car(x, y, z) finds on a gallery."""
     atlas_mat = objs[0].data.materials[0]
     pos_mat = emit_material("mask_position", "position")
     kind_mats = [emit_material("mask_other", (0.0, 0.0, 0.0)), emit_material("mask_canvas", (1.0, 0.0, 0.0))]
@@ -934,8 +992,9 @@ def bake_masks(B, objs, canvas_faces, out_dir, everything, name, layouts, is_fin
     # A ragged edge: the boundaries wander a metre or so with the position.
     zz = z + 1.2 * np.sin(x * 0.37 + y * 0.53) + 0.8 * np.sin(y * 0.91 + z * 0.11)
     aa = a + 0.9 * np.sin(z * 0.23) + 0.6 * np.sin(z * 0.71 + x * 0.3)
+    car = None if is_car is None else painted & is_car(x, y, z)
     for layout, fn in layouts.items():
-        slot = np.where(painted, fn(zz, aa, th, fin), 0)
+        slot = np.where(painted, fn(zz, aa, th, fin) if car is None else fn(zz, aa, th, fin, car), 0)
         rgb = np.stack([(slot == k).astype(np.float32) for k in (1, 2, 3)], axis=2)
         rgb = B._dilate(rgb, covered, steps=6)
         B._write_jpeg(os.path.join(out_dir, "%s_mask_%s.jpg.bin" % (name, layout)), rgb, 90)

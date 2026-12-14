@@ -134,7 +134,8 @@ What the model generator (`CSVM/data/generated_models/zeppelin.py`) needs and th
 The C# reader reads `hooks` and the count of `hangars` alone; the generator refuses an unknown or missing key or a malformed value, naming
 the file and the key (`chicago.json shape.fins: unknown fin form ...`). A class with an empty `shape` has no
 model. A station is a share of the hull's length, 0 at the bow and 1 at the stern. Every key is required
-except an area's `above` and `below`, `hooks`, `bay_doors` and `hangars`, and `batteries` on a class with no siege guns.
+except an area's `above` and `below`, a mask's `gallery`, a gondola's `decks`, `hooks`, `bay_doors` and `hangars`, and
+`batteries` on a class with no siege guns.
 
 | Key | Form | Meaning |
 |---|---|---|
@@ -142,7 +143,7 @@ except an area's `above` and `below`, `hooks`, `bay_doors` and `hangars`, and `b
 | `bow` | share of the length | the elliptic bow; a short bow is a blunt one |
 | `stern`, `stern_power`, `stern_tip` | share, exponent, share of the radius | the stern's taper: over the last `stern` of the length the radius falls as 1 − u^`stern_power` to `stern_tip` (0 for a point) |
 | `fins` | a fin form, below | the class's one tail, written as the node `fins` |
-| `gondolas` | list of `{from, to, width, height}` | a car under the envelope from station `from` to `to`, metres wide and tall, its top at the envelope's lowest point over its length; the count must equal the journal's `gondolas` where printed |
+| `gondolas` | list of `{from, to, width, height, decks}` | a car under the envelope from station `from` to `to`, metres wide and tall, its top at the envelope's lowest point over its length; with `decks` it is a gallery, below; the cars, a gallery counting once per deck, must number the journal's `gondolas` where printed |
 | `engine_rows` | list of `{from, to, count, height}` | `count` pods a side spaced evenly from station `from` to `to`, at `height` × half the envelope's height (negative below the waist); the counts of a side add up to half the class's engines |
 | `batteries` | list of `{at, height}` | one entry per battery a flank, mirrored to both: its middle gun's station and its ports' `height` × half the envelope's height; the count must equal the journal's `sets` |
 | `logo` | `{at, half, above}` | the flank logo's station, half its side in metres, and degrees above the waist |
@@ -159,8 +160,16 @@ of the flank, a gun port in it for each gun, 9 m apart along the hull. Behind ea
 with its hull `col_lbroad<n>`, and over it a door `lbroad<n>_door` hinged along its top. A gun's origin is
 its muzzle, where its rounds leave; the deploy swings each door 100° up and out and runs each gun 3.6 m out.
 
+**A gallery.** A gondola with `decks`, a list of `[from, to]` stretches inside its own, is the kit's `gallery`: one
+long car shaped like a keel boat, widest two fifths of the way down and closing to a flat floor half its width, its ends
+tapering up into the envelope. Its body is canvas, so it takes the owner's paint through the masks' `gallery` colour. A
+wall stands along its upper flanks, from inside the envelope down a fifth of its height; over each deck the wall is
+plated and holds two rows of windows, a tall promenade row over a cabin row, and elsewhere it is canvas. A hangar bay,
+trapeze or bay door at a station over the gallery sits in its floor. Imperial's gallery has two decks, the journal's two
+gondolas.
+
 **Fin forms.** A form is drawn for the cargo zeppelin's hull and scaled to the class's half-length and
-half-height. Each but `fins_h` is a cross of four fins.
+half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
 
 | Form | Shape |
 |---|---|
@@ -172,11 +181,14 @@ half-height. Each but `fins_h` is a cross of four fins.
 | `fins_arc` | a flat top over a rounded leading edge |
 | `fins_raked` | large, raked hard, its tip trailing past the stern (Chicago) |
 | `fins_low` | long and low, nearly rectangular, ending ahead of a pointed tail (Stonewall) |
-| `fins_fish` | a fish tail: crescent lobes reaching out past the envelope, swept back to tips past the stern (Imperial) |
+| `fins_fish` | a fish tail: crescent lobes reaching out past the envelope, swept back to tips past the stern |
+| `fins_tri_y` | an inverted Y of three triangular fins, one under the keel and two raised 30 degrees off the waist, a straight leading edge raked to a tip past the stern (Imperial) |
 | `fins_h` | a tailplane each side with an end plate on its tip |
 
 A new form goes into `TAILS` in `zeppelin_kit.py` (with its span in `SPANS` where it is not the standard
-one). The cargo zeppelin's seed draws only from its own six forms, so a new form never joins its roll.
+one, and its fins' directions in `ARMS` where it is not a cross of four). The fin logo stands on the upper fin of a
+cross and on the lower fin of a form in `ARMS`. The cargo zeppelin's seed draws only from its own six forms, so a new
+form never joins its roll.
 
 **Masks.** A mask gives each canvas texel an owner colour from 1 to 3, or 0 for bare canvas:
 
@@ -184,6 +196,7 @@ one). The cargo zeppelin's seed draws only from its own six forms, so a new form
 |---|---|---|
 | `base` | 0 to 3 | the colour under every area |
 | `fins` | 0 to 3 | the fins' colour, over every area |
+| `gallery` | 0 to 3 | a gallery's body's colour, over every area; without it the body takes the areas like the envelope |
 | `areas` | list of `{colour, stations, above, below}` | each painted over the ones before it: the stretch from `stations[0]` to `stations[1]` between a lower edge `above` and an upper edge `below`, in degrees above the waist (−90 the keel, 90 the spine, the same on both flanks); each edge is a `[first, last]` pair running straight along the stretch, and defaults to the keel and the spine |
 
 A sloped edge draws a sweep or a diagonal; equal pairs draw a stripe along the hull; an area without edges is
@@ -203,7 +216,7 @@ Each entry of `shape.hooks` is one hook the generator builds from the shared kit
 
 | Kind | On the model | Stowed |
 |---|---|---|
-| `trapeze` | two A-frames under an open bay in the envelope's underside, the hook point 13.5 m under it | folded aft under the bay, 90 degrees about its bar's hinge, over 3 s |
+| `trapeze` | two A-frames under an open bay in the floor of the gondola under its station, else in the envelope's underside, the hook point 13.5 m under it | folded aft under the bay, 90 degrees about its bar's hinge, over 3 s |
 | `side` | a lattice jib out from a mast on the gondola under its station, the hook point 72 m off the gondola's flank and 11 m under its floor | swung aft against the hull, 90 degrees about the mast, over 4 s |
 | `stern` | a lattice boom out of the tail cone, the hook point 75 m aft of the boom's root | drawn 75 m forward into the hull, over 5 s |
 
@@ -288,8 +301,10 @@ class's own replace them. Any other value is refused.
 Any resolved number, keyed by the record's field name in snake case: `length_m`, `max_speed`,
 `gas_bags`, `engines`, `bag_hp`, `engine_hp`, `turret_hp`, `batteries_per_flank`, `battery_guns`,
 `battery_damage_factor`, `reserve`, `max_accel`, `max_rate_yaw_deg`, `max_rate_pitch_deg`, and
-`keel_m`. A count must be a whole number. An override is for a printed fact a derivation cannot
-express; of the journal classes only Imperial sets one, its `max_speed`. `keel_m` has no derivation and is set only here: how far
+`keel_m`. A count must be a whole number. An override is for a fact a derivation cannot express; of the
+journal classes only Imperial sets any: its `max_speed`, and `gas_bags` 9, the original hull's count, where its 420 tons
+derive 7. Its bags keep the unarmored 120 hit points each, so the hull holds 1080 in its bags instead of 840 and dies once
+five are burnt instead of four. `keel_m` has no derivation and is set only here: how far
 under the hull's node its lowest part lies, in metres, where a killed hull comes to rest on the
 ground. A class without it rests with its node on the ground.
 
@@ -402,6 +417,9 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   the sections, engine pods and turrets of each kind the class resolves to, with each engine mount on its pod,
   and the hooks it lists, each hook point at its station. A `shape` is read from the journal's picture of the
   class for its silhouette and where the paint bands sit; its colours, lettering and logo are not copied.
+  Imperial's is measured from the original game's hull of the same ship (`workersvoyagezep`, C1 and C5), scaled to the
+  journal's length: its proportions, ends, fins, gallery and decks, pod and bag stations and its paint bands. Only those
+  numbers are taken; the model is the kit's own.
 - Stonewall's batteries are covered by `ZeppelinModelTests` (its census and the record's cannon lists),
   `ModelAnimationFileTests` (each battery's action) and the engine suite `zeppelin-class-flag`, which flies
   `--zeppelin=stonewall` through a deploy, a volley, a gun's death and a retract, and a flak turret's fire.

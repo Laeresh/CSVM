@@ -13,19 +13,19 @@
     "comfort": "High"
   },
   "shape": {
-    "beam": 56,
-    "height": 58,
-    "bow": 0.11,
-    "stern": 0.07,
-    "stern_power": 2.0,
-    "stern_tip": 0,
-    "fins": "fins_fish",
+    "beam": 58.5,
+    "height": 58.5,
+    "bow": 0.076,
+    "stern": 0.076,
+    "stern_power": 1.7,
+    "stern_tip": 0.35,
+    "fins": "fins_tri_y",
     "gondolas": [
-      { "from": 0.17, "to": 0.48, "width": 22, "height": 12 },
-      { "from": 0.6, "to": 0.92, "width": 22, "height": 12 }
+      { "from": 0.16, "to": 0.9, "width": 38, "height": 23, "decks": [[0.16, 0.39], [0.75, 0.9]] }
     ],
     "engine_rows": [
-      { "from": 0.14, "to": 0.86, "count": 9, "height": -0.45 }
+      { "from": 0.134, "to": 0.875, "count": 8, "height": 0.03 },
+      { "from": 0.785, "to": 0.785, "count": 1, "height": -0.75 }
     ],
     "logo": { "at": 0.21, "half": 14, "above": 6 },
     "hangars": [
@@ -37,38 +37,36 @@
     ],
     "masks": {
       "nation": {
-        "base": 1, "fins": 2,
+        "base": 1, "fins": 2, "gallery": 2,
         "areas": [
-          { "colour": 2, "stations": [0.0, 1.0], "below": [-30, -30] },
-          { "colour": 2, "stations": [0.0, 1.0], "above": [-7, -7], "below": [9, 9] }
+          { "colour": 2, "stations": [0.0, 1.0], "above": [-18, -18], "below": [18, 18] }
         ]
       },
       "corporation": {
-        "base": 1, "fins": 3,
+        "base": 1, "fins": 3, "gallery": 3,
         "areas": [
-          { "colour": 3, "stations": [0.0, 1.0], "below": [-30, -30] },
-          { "colour": 3, "stations": [0.0, 1.0], "above": [-7, -7], "below": [9, 9] },
-          { "colour": 2, "stations": [0.0, 1.0], "above": [0, 0], "below": [2, 2] }
+          { "colour": 3, "stations": [0.0, 1.0], "above": [-18, -18], "below": [18, 18] },
+          { "colour": 2, "stations": [0.0, 1.0], "above": [-1, -1], "below": [1, 1] }
         ]
       },
       "security": {
-        "base": 0, "fins": 1,
+        "base": 0, "fins": 1, "gallery": 1,
         "areas": [
-          { "colour": 1, "stations": [0.0, 1.0], "below": [-30, -30] },
-          { "colour": 2, "stations": [0.0, 1.0], "above": [-7, -7], "below": [9, 9] }
+          { "colour": 1, "stations": [0.0, 1.0], "above": [-18, -18], "below": [18, 18] },
+          { "colour": 2, "stations": [0.0, 1.0], "above": [-4, -4], "below": [4, 4] }
         ]
       },
       "pirate": {
-        "base": 1, "fins": 3,
+        "base": 1, "fins": 3, "gallery": 3,
         "areas": [
-          { "colour": 3, "stations": [0.0, 0.25], "below": [-60, -20] },
-          { "colour": 3, "stations": [0.25, 0.5], "below": [-60, -20] },
-          { "colour": 3, "stations": [0.5, 0.75], "below": [-60, -20] },
-          { "colour": 3, "stations": [0.75, 1.0], "below": [-60, -20] },
-          { "colour": 2, "stations": [0.0, 1.0], "above": [-7, -7], "below": [9, 9] }
+          { "colour": 3, "stations": [0.0, 0.25], "above": [-60, -18], "below": [18, 18] },
+          { "colour": 3, "stations": [0.25, 0.5], "above": [-60, -18], "below": [18, 18] },
+          { "colour": 3, "stations": [0.5, 0.75], "above": [-60, -18], "below": [18, 18] },
+          { "colour": 3, "stations": [0.75, 1.0], "above": [-60, -18], "below": [18, 18] },
+          { "colour": 2, "stations": [0.0, 1.0], "above": [-3, -3], "below": [3, 3] }
         ]
       }
     }
   },
-  "overrides": { "max_speed": 27 }
+  "overrides": { "max_speed": 27, "gas_bags": 9 }
 }

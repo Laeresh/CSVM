@@ -25,8 +25,9 @@ Y up, the bow toward -Z, starboard +X, the origin at the envelope's middle), wit
   under its station or under the keel, with its hull col_hangar<i>, its burnt casing hangar<i>_wreck, its leaves
   hangar<i>_door_l and hangar<i>_door_r, shut as drawn, and the empty hangar<i>_origin a launch leaves from. The
   action open_hangar<i> swings the leaves down.
-- fins: the class's one fin form (zeppelin_kit.FORMS). near0: the gondolas.
-- logo_r, logo_l, logo_fin_r, logo_fin_l: the owner's logo on each flank and each face of the upper fin, material logo.
+- fins: the class's one fin form (zeppelin_kit.FORMS). near0: the gondolas; a gondola with decks is the kit's gallery.
+- logo_r, logo_l, logo_fin_r, logo_fin_l: the owner's logo on each flank and each face of the upper fin (the lower fin of
+  an inverted Y), material logo.
 - mid and far: the whole hull as stand-ins. collision0..n: convex hulls of the body. col_<part>: a pod's or a
   fin's own hull. debris0..n: what the falling hull sheds.
 
@@ -58,7 +59,7 @@ SHAPE = {"beam": float, "height": float, "bow": float, "stern": float, "stern_po
          "gondolas": ("from", "to", "width", "height"), "engine_rows": ("from", "to", "count", "height"),
          "logo": {"at": float, "half": float, "above": float}, "masks": None, "hooks": ("kind", "at", "flank"), "bay_doors": None}
 FLANKS = {"starboard": 1, "port": -1}
-MASK = {"base": int, "fins": int, "areas": ("colour", "stations", "above", "below")}
+MASK = {"base": int, "fins": int, "gallery": int, "areas": ("colour", "stations", "above", "below")}
 # Shape keys a class leaves out where it has none of the part: one battery a flank's set, at a station and a height
 # (a share of the half-height above the waist).
 SHAPE_OPTIONAL = {"batteries": ("at", "height"), "hangars": ("at",)}
@@ -124,9 +125,17 @@ def check_shape(file, shape, resolved, rules):
         if not isinstance(shape[k], list):
             refuse(file, "shape." + k, "a list expected")
         for i, item in enumerate(shape[k]):
-            keys(file, "shape.%s[%d]" % (k, i), item, SHAPE[k])
+            at = "shape.%s[%d]" % (k, i)
+            keys(file, at, item, SHAPE[k] + (("decks",) if k == "gondolas" else ()), {"decks"})
             for f in SHAPE[k]:
-                number(file, "shape.%s[%d].%s" % (k, i, f), item[f], int if f == "count" else float)
+                number(file, "%s.%s" % (at, f), item[f], int if f == "count" else float)
+            decks = item.get("decks", [])
+            if not isinstance(decks, list) or ("decks" in item and not decks):
+                refuse(file, at + ".decks", "a list of [from, to] stretches expected")
+            for j, deck in enumerate(decks):
+                a, b = pair(file, "%s.decks[%d]" % (at, j), deck)
+                if not item["from"] <= a < b <= item["to"]:
+                    refuse(file, "%s.decks[%d]" % (at, j), "a stretch inside the gallery's %g to %g expected" % (item["from"], item["to"]))
     keys(file, "shape.logo", shape["logo"], SHAPE["logo"])
     for f in SHAPE["logo"]:
         number(file, "shape.logo." + f, shape["logo"][f], float)
@@ -134,8 +143,8 @@ def check_shape(file, shape, resolved, rules):
     for kind in KINDS:
         at = "shape.masks." + kind
         spec = shape["masks"][kind]
-        keys(file, at, spec, MASK)
-        for f in ("base", "fins"):
+        keys(file, at, spec, MASK, {"gallery"})
+        for f in [f for f in ("base", "fins", "gallery") if f in spec]:
             if number(file, "%s.%s" % (at, f), spec[f], int) not in (0, 1, 2, 3):
                 refuse(file, "%s.%s" % (at, f), "a colour 0 to 3 expected")
         for i, area in enumerate(spec["areas"]):
@@ -156,9 +165,10 @@ def check_shape(file, shape, resolved, rules):
             refuse(file, at + ".flank", "a side crane names its flank (starboard or port), no other hook does")
     for i, door in enumerate(shape.get("bay_doors", [])):
         number(file, "shape.bay_doors[%d]" % i, door, float)
-    journal_gondolas = resolved["gondolas"]
-    if journal_gondolas is not None and journal_gondolas != len(shape["gondolas"]):
-        refuse(file, "shape.gondolas", "%d built, the journal prints %d" % (len(shape["gondolas"]), journal_gondolas))
+    # A gallery houses the journal's gondolas as its decks.
+    journal_gondolas, built = resolved["gondolas"], sum(len(g.get("decks", [0])) for g in shape["gondolas"])
+    if journal_gondolas is not None and journal_gondolas != built:
+        refuse(file, "shape.gondolas", "%d built, the journal prints %d" % (built, journal_gondolas))
     per_side = sum(int(r["count"]) for r in shape["engine_rows"])
     if resolved["engines"] != 2 * per_side:
         refuse(file, "shape.engine_rows", "%d pods a side, the class has %d engines" % (per_side, resolved["engines"]))
@@ -258,7 +268,8 @@ class Ship:
                 part = Z.crane_side(point, gx, gy0, self.H.under, flank)
                 point = (flank * point[0], point[1], z)
             elif kind == "trapeze":
-                fy = self.H.under(0.0, z)
+                cars = [g for g in self.shape["gondolas"] if g["from"] <= h["at"] <= g["to"]]
+                fy = self.gondola_box(cars[0])[1] if cars else self.H.under(0.0, z)
                 point = (0.0, fy - 13.5, z)
                 part = Z.crane_trapeze(point, fy)
             else:
@@ -276,9 +287,13 @@ class Ship:
 
 
 def gondola(m, ship, g):
-    """A car slung under the envelope: a plated body with tapered ends, a row of windows each side, and struts up."""
+    """A car slung under the envelope: a plated body with tapered ends, a row of windows each side, and struts up. A
+    car with decks is the kit's gallery."""
     H = ship.H
     x, y0, y1, z0, z1 = ship.gondola_box(g)
+    if "decks" in g:
+        Z.gallery(m, H, x, y0, y1, z0, z1, [(ship.z(a), ship.z(b)) for a, b in g["decks"]])
+        return
     end = min(0.18 * (z1 - z0), 2.5 * (y1 - y0))
     box(m, -x, x, y0, y1, z0 + end, z1 - end, PL, top=True, bottom=True)
     taper_box(m, x, y0, y1, z0 + end, z0, (0.45, 0.6), PL)
@@ -372,7 +387,7 @@ def build(ship):
     for g in shape["gondolas"]:
         x, y0, y1, z0, z1 = ship.gondola_box(g)
         for m in (mid, far):
-            box(m, -x, x, y0, y1, z0, z1, PL, top=False, bottom=True)
+            box(m, -x, x, y0, y1, z0, z1, CV if "decks" in g else PL, top=False, bottom=True)
     for side in (-1, 1):
         for n in range(pods):
             Z.nacelle_stand_in(mid, H, ship.engine_at(side, n), side)
@@ -422,7 +437,7 @@ def build(ship):
     lg = shape["logo"]
     logos = {"logo_%s" % s: Z.logo_flank(H, side, lg["half"], math.radians(lg["above"]), rho=H.RY, z0=ship.z(lg["at"]))
              for s, side in (("r", 1), ("l", -1))}
-    fin_kind = "h" if form == "fins_h" else "cross"
+    fin_kind = "h" if form == "fins_h" else "y" if form in Z.ARMS else "cross"
     logos.update({"logo_fin_%s" % s: Z.logo_fin(side, fin_kind, ship.sz, ship.sr) for s, side in (("r", 1), ("l", -1))})
     cols = {"collision%d" % i: c for i, c in enumerate(H.section_hulls())}
     for i, g in enumerate(shape["gondolas"]):
@@ -442,10 +457,11 @@ def build(ship):
 # ---- the masks
 
 def layout(spec, L):
-    """A mask's colour (0 to 3) for each canvas texel: base, then each area in turn over it, then fins on the fins.
-    An area spans stations along the hull and, between its above and below edges, degrees above the waist; each
-    edge runs straight from its value at the area's first station to its value at the last."""
-    def fn(z, a, th, fin):
+    """A mask's colour (0 to 3) for each canvas texel: base, then each area in turn over it, then gallery on a gallery's
+    body where the spec names one, then fins on the fins. An area spans stations along the hull and, between its above
+    and below edges, degrees above the waist; each edge runs straight from its value at the area's first station to its
+    value at the last."""
+    def fn(z, a, th, fin, car=None):
         s = (z + L) / (2 * L)
         out = np.full(z.shape, spec["base"])
         for area in spec["areas"]:
@@ -454,6 +470,8 @@ def layout(spec, L):
             (a0, a1), (b0, b1) = area.get("above", (-90.0, -90.0)), area.get("below", (90.0, 90.0))
             inside = (s >= s0) & (s < s1) & (a >= a0 + (a1 - a0) * u) & (a < b0 + (b1 - b0) * u)
             out = np.where(inside, area["colour"], out)
+        if car is not None and "gallery" in spec:
+            out = np.where(car, spec["gallery"], out)
         return np.where(fin, spec["fins"], out)
     return fn
 
@@ -492,12 +510,21 @@ def main():
     canvas_faces = {n: [k in (CV, TP) for _, _, k in hull_set[n].faces] for n in hull_set}
     H, prof = ship.H, ship.prof
 
+    spans = [(ship.z(g["from"]), ship.z(g["to"]), g["width"] / 2 + 0.5) for g in shape["gondolas"] if "decks" in g]
+
+    def is_car(x, y, z):
+        """A gallery's body, under the envelope's underside within its width and length."""
+        k = np.maximum(prof(z), 1e-6)
+        under = -H.RY * k * np.sqrt(np.clip(1 - (x / (H.RX * k)) ** 2, 0.0, 1.0))
+        return (y < under - 0.3) & np.any([(z >= z0) & (z <= z1) & (np.abs(x) < w) for z0, z1, w in spans], axis=0)
+
     def is_fin(x, y, z):
-        """A fin stands clear of the envelope's own radius, aft."""
-        return (z > 0.5 * H.L) & (np.sqrt((x / H.RX) ** 2 + (y / H.RY) ** 2) > prof(z) * 1.04 + 0.02)
+        """A fin stands clear of the envelope's own radius, aft, off any gallery."""
+        fin = (z > 0.5 * H.L) & (np.sqrt((x / H.RX) ** 2 + (y / H.RY) ** 2) > prof(z) * 1.04 + 0.02)
+        return fin & ~is_car(x, y, z) if spans else fin
 
     layouts = {kind: layout(shape["masks"][kind], H.L) for kind in KINDS}
-    Z.bake_masks(B, solid + stand, canvas_faces, args.out, everything, name, layouts, is_fin)
+    Z.bake_masks(B, solid + stand, canvas_faces, args.out, everything, name, layouts, is_fin, is_car=is_car if spans else None)
     live = [obj[n] for n in fit if not n.endswith("_wreck") and not n.startswith("debris")]
     wrecks = [obj[n] for n in fit if n.endswith("_wreck")]
     loose = [obj[n] for n in fit if n.startswith("debris")]
@@ -547,6 +574,13 @@ def render(obj, ship, out, model_dir, sections):
     for stem, d in views:
         aim((0, -10, 0), d, D)
         shot(stem)
+    aim((0, 0, 0.92 * ship.H.L), (0.75, 0.3, 0.6), 9.0 * ship.H.RY)
+    shot("hull__tail")
+    for g in [g for g in ship.shape["gondolas"] if "decks" in g]:
+        x, y0, y1, _, _ = ship.gondola_box(g)
+        a, b = g["decks"][0]
+        aim((x, (y0 + y1) / 2, ship.z((a + b) / 2)), (1.0, -0.12, -0.45), 140)
+        shot("gallery__deck")
     # The first turret of each place, close, from outboard and ahead of where it looks.
     shown = set()
     for prefix, i, t, at, ventral, aft, sink in mounts(ship):

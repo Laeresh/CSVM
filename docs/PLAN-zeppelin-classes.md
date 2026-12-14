@@ -985,6 +985,33 @@ which .50; the journal prints only the two calibres.> <TODO: hook kinds.>
 
 ## D17 ☐ Imperial class
 
+**Reshaped to the original's Worker's Voyage, open on the user's look verdict.** The original's hull
+`workersvoyagezep` is the ship in the journal's Imperial picture, by the user's eye and by its record's
+18 engines. The class's `shape` is set from that hull's measured proportions at the journal's length
+(the original's envelope is 708 m against the journal's 560.8 m, so every dimension is scaled by 0.792):
+beam and height 58.5 m, bow and stern 0.076 with a blunt tail, eight pods a side on the waist and a ninth
+pair hung low aft, nine gas bags by `overrides.gas_bags`, and one gallery under the hull from 0.16 to 0.9
+with two windowed decks in place of the two gondolas. Its fins are the new form `fins_tri_y`, three
+straight-edged triangles in an inverted Y. Its two hangar bays and its trapeze sit in the gallery's
+floor. Only measured numbers entered the repository.
+
+The kit gained the gallery (a gondola entry with `decks`, canvas that takes the owner's paint through a
+mask's `gallery` colour) and the fin form, both usable by any class. Nine bags at 120 hp hold 1080 hp
+against the 840 of seven, and the hull dies with five burnt, not four.
+
+Still different from the original, for the user to judge: the cross-section is round, not a flat-sided
+octagon with a belly fairing; the bow closes to a point; the fins' leading edges are straight; the
+gallery's floor is wider and its decks are a glazed wall, not a recessed band; the low aft pod pair
+hangs higher; pods stand 14 m off the envelope against about 9 m; the original's nine turrets are not
+built, the journal printing no weapons; the bays and hook keep the class's stations. `fins_fish` stays
+in the table with no class using it.
+
+Checked on the plan tree, merged: the complete `.\scripts\RunTests.ps1` PASS in 277.2 s (10936 unit
+tests passed, 6 skipped; 596 engine suites passed, 5 skipped, engine errors clean; 13 goldens
+hash-identical). The item agent regenerated Echo, Chicago, Stonewall and the cargo zeppelin with the
+changed generator and found them byte for byte. The orchestrator viewed the matched pair of the original
+and the new hull, the stern quarter and the gallery deck.
+
 **Built, open on the user's look verdict.** `imperial.json` carries its shape and the model is generated:
 beam 56, height 58, bow 0.11, stern 0.07, a new shared fin form `fins_fish` for the picture's fish tail,
 two long gondolas (0.17 to 0.48 and 0.60 to 0.92), one row of nine engine pods a side, a lower tone and a
