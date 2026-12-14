@@ -149,7 +149,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave F, sound exploration
 
 23. ☑ Survey what a zeppelin sounds like today, event by event
-24. ☐ Survey CC0 recordings for each event
+24. ☑ Survey CC0 recordings for each event
 25. ☐ The user picks a source per event, and the sound items are written
 
 ## Dependency and parallelism notes
@@ -1064,7 +1064,51 @@ the "plays nothing" rows. <TODO: name the class and the launch once B8 exists.>
 from it. A game recording needs `--volume=1.0` and goes through `RunProbe.ps1` with `--write-movie`.
 The absence of a log line is not evidence that a sound did not play.
 
-## F24 ☐ Survey CC0 recordings for each event
+## F24 ☑ Survey CC0 recordings for each event
+
+**Landed.** Every candidate is a freesound.org page that states "Creative Commons 0". Nothing was
+downloaded or listened to: each judgement rests on the page's description, tags and stated length.
+
+| Event | Candidate | Page | Notes |
+|---|---|---|---|
+| Engines running (loop) | Cessna 152 starting and taxiing | <https://freesound.org/people/keng-wai-chane-chick-te/sounds/443290/> | 4:28; cut a steady stretch, loop it, pitch down about an octave |
+|  | Cessna 172E start, idle, takeoff, flight | <https://freesound.org/people/JLWSound/sounds/322321/> | 21:54; a long cruise to loop from, probably recorded in the cabin |
+|  | Double Prop plane | <https://freesound.org/people/Mozfoo/sounds/440164/> | 2:40; its page says loop, its source is not stated |
+|  | propeller plane.wav | <https://freesound.org/people/Blahoslav/sounds/276492/> | 0:59; a two-propeller aircraft in flight, voices at the start to trim |
+|  | 75 Hz Flying Plane Sound Loop | <https://freesound.org/people/TheRandomSoundByte2637/sounds/607776/> | a 4 s synthesized exact loop, a bed layer only |
+| Explosion on the hull | Explosion in a can | <https://freesound.org/people/SamsterBirdies/sounds/587887/> | 3.4 s; a firecracker in a metal can, pitched down, ready to use |
+|  | Bang/Explosion Metallic | <https://freesound.org/people/Werra/sounds/244394/> | 8 s; trim to 2 or 3 s |
+|  | Metal Boom | <https://freesound.org/people/Johnnyfarmer/sounds/209772/> | 2.1 s; a metal transient layer |
+| Gas bag igniting | Bonfire Being Lit | <https://freesound.org/people/samararaine/sounds/186374/> | 7.5 s; cut the match, pitch down |
+|  | Whoosh02 | <https://freesound.org/people/kingsrow/sounds/181578/> | 10.7 s; a gas fire lighting |
+|  | fire-whoosh | <https://freesound.org/people/hnhnh/sounds/244926/> | 3.9 s; close to ready |
+| Gas bag burning (loop) | BURNER RUMBLE | <https://freesound.org/people/martypinso/sounds/22602/> | 2:25; low and steady, crossfade a loop; its catalogue prefix wants a provenance check |
+|  | Hot air balloon burner | <https://freesound.org/people/YannSauvin/sounds/778358/> | 38.5 s; crossfade a loop, layer a crackle |
+|  | Fire Large Roar And Hiss With Crackles | <https://freesound.org/people/theoneandtruelybitch/sounds/698209/> | 3:04; source not stated |
+| Sinking | grincements_helvetia | <https://freesound.org/people/f_ilippo/sounds/59160/> | 1:30; a moored paddle steamer's metal creaks, pick 5 to 20 s, pitch down |
+|  | Creaking Metal - Slow | <https://freesound.org/people/EagleStealthTeam/sounds/172411/> | 36.4 s; a slowed desk creak |
+|  | Sub Sul FONDO | <https://freesound.org/people/Lewooz/sounds/514306/> | 12.1 s; has a tail, source not stated |
+| Crash into the ground | Big falling debris | <https://freesound.org/people/xkeril/sounds/703247/> | 4.7 s; tiles, stone and metal, pitch down, layer a low boom |
+|  | Concrete and Glass breaking in dumpster | <https://freesound.org/people/OverlookHotelRecords/sounds/321143/> | 4.9 s; a hollow steel body |
+|  | crash.wav | <https://freesound.org/people/moxobna/sounds/40158/> | 4.5 s; a loud metal crash |
+
+The engine loop is the thin one: no CC0 field recording of a large radial or inline engine turned up,
+only small Cessna engines that need pitching down and layering, and no field recording is a seamless
+loop. Explosion, ignition, groan and crash each have a recording whose page says how it was made.
+
+Left out: one uploader's period aircraft recordings (C-47, DC-4), marked CC0 but described on their
+pages as copies of studio effects libraries; a flyover its uploader says came from a video; and
+recordings under CC-BY, CC-BY-SA or CC-BY-NC.
+
+A shipped CC0 sound keeps a record: the page address, the uploader, the title, the licence text as
+shown, the day it was fetched, a hash of the file and the edits made.
+
+**Verified.** The orchestrator had two pages fetched again (the can explosion and the Cessna 152):
+title, uploader, the "Creative Commons 0" statement and the length match the survey. The other pages
+are the item agent's reading. Not searched: archive.org, US government recordings, and anything past
+the first page of each search.
+
+**Original approach (kept for reference).**
 
 **Goal.** For each of the five events there is a short list of CC0 recordings that could serve, each
 with its source, its licence as stated at the source, and what would have to be done to it (loop
