@@ -86,11 +86,11 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the HUD
 
-1. ☐ The Instruments and Horizon Gauge options
-2. ☐ The New heading tape
-3. ☐ The selected target's marker on the tape
-4. ☐ The horizon gauge, movable in the layout editor
-5. ☐ The heading ring, which hides the tape
+1. ☑ The Instruments and Horizon Gauge options
+2. ☑ The New heading tape
+3. ☑ The selected target's marker on the tape
+4. ☑ The horizon gauge, movable in the layout editor
+5. ☑ The heading ring, which hides the tape
 
 ### Wave B, the cockpit
 
@@ -113,7 +113,10 @@ may run beside Wave A; B12 needs A1 and B11, and B13 follows B12, since both edi
 
 # Wave A, the HUD
 
-## A1 ☐ The Instruments and Horizon Gauge options
+## A1 ☑ The Instruments and Horizon Gauge options
+
+**Landed.** Both are `WordSettings` registry entries with the flags `--instruments=` and
+`--horizon-gauge=`, so no store, page or launch code names them.
 
 **Goal.** Two Game Options rows exist, are saved, and apply to a running flight, with nothing drawn
 by them yet.
@@ -134,7 +137,11 @@ suites. Check that the Game Options page still fits both new rows.
 goldens as soon as A2 and A4 draw. Keep one `SavedWord(bool)` shape per setting: display-det-guard
 finds readers by reflection.
 
-## A2 ☐ The New heading tape
+## A2 ☑ The New heading tape
+
+**Landed.** `HeadingTape.cs`. Lettering is the engine's own face, emboldened and squeezed. The run and
+match status lines start at reference pixel 100, so the tape is drawn at 0.9 of the approved picture,
+6 pixels from the top, and ends at 96.
 
 **Goal.** With Instruments on New, the outside views show look C's framed tape with the correct heading.
 
@@ -154,12 +161,13 @@ wraps through North. Captures at 720p, 1440p and in a splitscreen pane beside `s
 The Original tape's capture is unchanged against a baseline taken first.
 
 **⚠ Traps.** Godot's SVG rasteriser reads no `<text>` and no filters. The pictures use Bahnschrift,
-a Windows font that cannot ship: <TODO: choose a shippable typeface or stroked glyphs as the
-throttle plate uses>. High subtitles start at 8 % of the pane height, which is 115 reference pixels;
+a Windows font that cannot ship. High subtitles start at 8 % of the pane height, which is 115 reference pixels;
 look C's counter window ends near 118, so the tape moves up or loses a few pixels. The new tape also
 draws when the chapter archive lacks the two original textures, where the Original tape is absent.
 
-## A3 ☐ The selected target's marker on the tape
+## A3 ☑ The selected target's marker on the tape
+
+**Landed.** The diamond wears `TargetHud.MarkerColor`, the brackets' colour.
 
 **Goal.** The selected target's direction shows as a diamond on the New tape, in its friend or foe
 colour, with an arrow at the nearer end when it is out of range.
@@ -179,7 +187,9 @@ with a target selected, where the diamond agrees with the target's bracket on sc
 Axis-aligned test poses hide that fault, so test a diagonal one. The marker is a trial: the user may
 drop it at C21.
 
-## A4 ☐ The horizon gauge, movable in the layout editor
+## A4 ☑ The horizon gauge, movable in the layout editor
+
+**Landed.** `HorizonGauge.cs`, a layout saved without a gauge reading as `HudLayout.GaugePlace`.
 
 **Goal.** With Horizon Gauge on Horizon, an artificial horizon in look C stands at the bottom centre
 of the outside views and shows the aircraft's true bank and pitch.
@@ -203,7 +213,9 @@ every saved Custom layout. A missing gauge clause must read as the gauge's defau
 angles are the decoded ones in the engine's frame; `CockpitGauges.Horizon` shows how they are signed
 here. Read attitude from the aircraft, never from the chase camera.
 
-## A5 ☐ The heading ring, which hides the tape
+## A5 ☑ The heading ring, which hides the tape
+
+**Landed.** The ring's radius is 97, so both sizes share the 8-pixel bottom margin and clear Low subtitles.
 
 **Goal.** Horizon + Compass draws the gauge with a turning heading ring and the target diamond, and
 the tape at the top is gone.

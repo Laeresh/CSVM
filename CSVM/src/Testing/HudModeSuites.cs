@@ -126,8 +126,8 @@ internal static class HudModeSuites
             ctx.Check(minimal[3] && minimal[4] && minimal[5] && minimal[6] && !hud.TargetHud!.Textless,
                 $"…keeping the pipper, the marker HUD, the messages and the prompts ({Describe(hud)})");
             var text = hud.TextBlock;
-            ctx.Check(text != null && text.GetParent() == canvas && text.GetIndex() == 0 && text.GetIndex() < hud.Compass!.GetIndex(),
-                $"…its text block first on the canvas, the slot Attach gives it, under the tape and dials (index {text?.GetIndex()}, tape {hud.Compass!.GetIndex()})");
+            ctx.Check(text != null && text.GetParent() == canvas && text.GetIndex() == 0 && text.GetIndex() < hud.Tape!.GetIndex(),
+                $"…its text block first on the canvas, the slot Attach gives it, under the tape and dials (index {text?.GetIndex()}, tape {hud.Tape!.GetIndex()})");
             ctx.Check(hud.DrawsTextBlock, $"…and the pane asks for the text block's lines");
 
             hud.SetHudMode(HudMode.None);
@@ -179,7 +179,7 @@ internal static class HudModeSuites
     private static bool[] Shown(FlightHud hud) => new[]
     {
         hud.Gauges!.Visible,
-        hud.Compass!.Visible,
+        hud.Tape!.Visible,
         hud.ThrottlePlate?.Visible ?? false,
         hud.Reticle!.Visible,
         hud.TargetHud!.Visible,

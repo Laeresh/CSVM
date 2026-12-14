@@ -377,8 +377,12 @@ rows).
 - `src/Flight/Hud/ScreenSize.cs`, screen-space sizing for world sprites: the pixel-floor inversion, and the nearest-viewer floor one shared mesh takes.
 - `src/Flight/Hud/CompassTape.cs`, the top-centre heading tape from the game's own HUD textures, drawn as a cylindrical drum seen edge-on.
 - `src/Flight/Hud/GaugeCluster.cs`, the cockpit dials as HUD (altimeter/speedo/damage + gun/missile), geometry from the plane's `gauges` subtree.
+- `src/Flight/Hud/HeadingTape.cs`, CSVM's own heading tape in the original's place: a framed card, East right of North, the exact heading and the selected target's bearing.
+- `src/Flight/Hud/HorizonGauge.cs`, the outside views' artificial horizon at the bottom centre, with an optional heading ring that replaces the tape.
+- `src/Flight/Hud/HudSvg.cs`, one of CSVM's own HUD pictures, an SVG rasterised again whenever its drawn size moves.
+- `src/Flight/Hud/InstrumentInk.cs`, the lettering and target marks of CSVM's own instruments.
 - `src/Flight/Hud/ThrottlePlate.cs`, the optional throttle plate beside the speedometer, drawn from two SVGs at the pane's own size.
-- `src/Flight/Hud/HudLayoutPlacement.cs`, where a HUD layout puts the dial columns, compass tape and throttle plate on a pane: the original's own rectangles, the Sides preset, and the editor's drop.
+- `src/Flight/Hud/HudLayoutPlacement.cs`, where a HUD layout puts the dial columns, heading tape, throttle plate and horizon gauge on a pane: the original's own rectangles, the Sides preset, and the editor's drop.
 - `src/Flight/Hud/HudLayoutEditor.cs`, the HUD layout editor (Shift+F2): the halted view with the HUD over it, each element dragged or nudged, Enter saving the Custom layout.
 - `src/Flight/Hud/FlightHud.cs`, everything one pane draws for its pilot, fed one per-frame state struct; the controller's seven HUD collaborators live here.
 
@@ -836,6 +840,8 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/HeadTrackingSetting.cs`, the Head Tracking option (off, on) and its port key: the flag/saved/config `WordSetting` lookup that lets opentrack aim the cockpit head.
 - `src/Utils/SpyglassScaleSetting.cs`, the player's spyglass size (100 to 200 percent): the registered `WordSetting` and the factor the flat disc is drawn at.
 - `src/Utils/BracketScaleSetting.cs`, the player's bracket size (100 to 200 percent): the registered `WordSetting` and the factor the flat on-screen target box is drawn at.
+- `src/Utils/InstrumentsSetting.cs`, which heading tape, cockpit compass and cockpit horizon are drawn (New or Original): the flag/saved/config `WordSetting` lookup over new.
+- `src/Utils/HorizonGaugeSetting.cs`, the artificial horizon of the outside views (Off, Horizon, Horizon + Compass): the flag/saved/config `WordSetting` lookup over horizon.
 - `src/Utils/HudModeSetting.cs`, the HUD mode of the outside views (Full, Minimal, None): the saved `WordSetting` lookup, the process-wide mode every pilot pane follows, and the cycle key's step and save.
 - `src/Utils/HudLayoutSetting.cs`, the HUD layout of the outside views (Original, Sides, Custom): the saved word and custom placement, the process-wide layout every pilot pane follows, and the editor's save.
 - `src/Utils/HudLayout.cs`, a stored HUD layout: one edge-anchored placement in reference pixels per element, and its options-file spelling.
