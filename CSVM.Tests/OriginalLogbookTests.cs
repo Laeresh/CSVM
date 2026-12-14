@@ -6824,6 +6824,32 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheZeppelinSpread_HullRow_ListsTheClassesOnTheRight_AndAPressBuysOne()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Assert.True(state.Voyage.MoorAt("hollywood"));
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 200_000);
+        Press(shell, OriginalLogbookScreen.TabKey(6));
+        Assert.Equal("\tHull: Echo, Small\t", Row(shell, CareerZeppelinSpread.HullKey).Label);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerZeppelinSpread.ClassRowPrefix, StringComparison.Ordinal));
+
+        Press(shell, CareerZeppelinSpread.HullKey);
+        var classes = shell.Rows.Where(r => r.Key.StartsWith(CareerZeppelinSpread.ClassRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(CareerZeppelinContent.ClassRows(career, state).Select(c => c.Text), classes.Select(r => r.Label));
+        Assert.All(classes, r => Assert.True(OnPage(r, right: true), r.Key));
+        Assert.Equal("\tEcho, Small\tOwned", classes[0].Label);
+        Assert.False(classes[0].Enabled);
+        Assert.Contains("ZEPPELIN CLASSES", Lines(shell));
+
+        int cash = state.Ledger.Cash;
+        Press(shell, CareerZeppelinSpread.ClassRowPrefix + "1");
+        Assert.Equal("chicago", state.Zeppelin.Class);
+        Assert.Equal(cash - state.Zeppelin.ClassPrice("chicago"), state.Ledger.Cash);
+        Assert.Equal("\tHull: Chicago, Large\t", Row(shell, CareerZeppelinSpread.HullKey).Label);
+    }
+
+    [Fact]
     public void ThePadRule_OnZeppelin_AFocusesUpgrade_BReturnsToTheRow_AndBOnTheRowClosesOntoTheChart()
     {
         var shell = Bridge(out var career);

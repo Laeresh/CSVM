@@ -47,6 +47,9 @@ public sealed record ZeppelinClass
 
     public required int GasBags { get; init; }
 
+    /// <summary>The journal's lift in tons, the larger where two are printed; gas bags times the tons a bag lifts where none is.</summary>
+    public float LiftTons { get; init; }
+
     /// <summary>The engine pod count, which is also the engine pool count.</summary>
     public required int Engines { get; init; }
 
@@ -180,6 +183,7 @@ public sealed record ZeppelinClass
             LengthM = (float)Value("length_m"),
             MaxSpeed = (float)Value("max_speed"),
             GasBags = Count("gas_bags"),
+            LiftTons = (float)(Opt("lift_tons") is { } printed ? Tons(printed, $"{at}.lift_tons") : Count("gas_bags") * rules.TonsPerGasBag),
             Engines = Count("engines"),
             ArmorGrade = armor,
             BagHp = (float)Value("bag_hp"),

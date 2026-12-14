@@ -60,5 +60,9 @@
   "next_crate": "+{0} crate ({1} to {2})",
   "next_crates": "+{0} crates ({1} to {2})",
   "next_captive": "+{0} captive ({1} to {2})",
-  "next_captives": "+{0} captives ({1} to {2})"
+  "next_captives": "+{0} captives ({1} to {2})",
+  "zeppelin_classes": "ZEPPELIN CLASSES",
+  "class_row": "{0}, {1}",
+  "hull_row": "Hull: {0}, {1}",
+  "owned": "Owned"
 }

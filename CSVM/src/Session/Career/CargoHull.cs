@@ -20,6 +20,9 @@ internal static class CargoHull
     // cargo_hull.py's logo material, whose texture is the owner's decal.
     private const string LogoStem = "logo";
 
+    // The gang's livery, which no faction of the table wears.
+    private const string GangLivery = "Fortune Hunters";
+
     // A skin-only faction's hangar paint pattern, by its livery (hangar_patterns.json's names).
     private static readonly Dictionary<string, string> Patterns = new()
     {
@@ -35,6 +38,7 @@ internal static class CargoHull
         ["British"] = "british",
         ["Russian"] = "cccp",
         ["German"] = "german",
+        [GangLivery] = "fortune",
     };
 
     private static readonly string[] Cranes = { "side", "trapeze", "stern" };
@@ -44,6 +48,10 @@ internal static class CargoHull
 
     private static SupplyDump.Kit? _kit;
     private static (string Class, string? Owner)? _owner;
+
+    /// <summary>The gang's own zeppelin's owner: a pirate gang in the Fortune Hunters' hangar pattern, the Pandora's gang.
+    /// The career stores no gang livery, so every gang flies these colours.</summary>
+    public static Faction Gang { get; } = new("gang", "Fortune Hunters", FactionKind.PirateGang, GangLivery, Array.Empty<string>(), Array.Empty<JobType>());
 
     /// <summary>The hull's class, <c>CSVM/data/zeppelins/cargo_hull.json</c>: its counts and hit points, flown on a
     /// borrowed route's motion.</summary>
@@ -83,9 +91,11 @@ internal static class CargoHull
 
     /// <summary>Builds <paramref name="cls"/>'s generated model under <paramref name="parent"/> in <paramref name="owner"/>'s colours,
     /// rigged and indexed. A class with read-time rules of its own passes them, its logo picture and its fittings, which run
-    /// before the rigging. <paramref name="chapterGuns"/> is <c>ZeppelinRigger.Rig</c>'s. Null where the model's file is missing or does not fit the class.</summary>
+    /// before the rigging. <paramref name="chapterGuns"/> is <c>ZeppelinRigger.Rig</c>'s. The hull's node is <paramref name="node"/>, the
+    /// class's name by default. Null where the model's file is missing or does not fit the class.</summary>
     public static Node3D? Build(ZeppelinClass cls, Node3D parent, AnimRuntime world, Faction? owner,
-        Func<string, bool?>? shown = null, Func<string, string?>? hullOf = null, Image? logo = null, Action<Node3D>? fit = null, bool chapterGuns = false)
+        Func<string, bool?>? shown = null, Func<string, string?>? hullOf = null, Image? logo = null, Action<Node3D>? fit = null, bool chapterGuns = false,
+        string? node = null)
     {
         // One painted kit is kept: a session flies one hull, and each kit holds a 4K atlas.
         if (_kit == null || _owner != (cls.Name, owner?.Id))
@@ -97,7 +107,10 @@ internal static class CargoHull
             return null;
         }
 
-        hull.Name = cls.Name;
+        hull.Name = node ?? cls.Name;
+        // The world indexes a node by its source name, so a hull under another node carries that name too.
+        if (node != null)
+            hull.SetMeta(AnimRuntime.NameMeta, node);
         GeneratedModels.HideHullsOf(hull);
 
         // A logo panel with no picture would draw its missing texture.

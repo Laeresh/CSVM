@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Mech3;
+using CSVM.Session.World;
 using CSVM.Utils;
 
 namespace CSVM.Session.Career;
@@ -43,10 +45,11 @@ public enum ZeppelinModule
 public readonly record struct YardWork(ZeppelinModule Module, int DaysLeft, bool Repair = false);
 
 /// <summary>
-/// The gang's zeppelin, owned by <see cref="CareerState"/> as <c>Zeppelin</c>. It holds each module's level,
+/// The gang's zeppelin, owned by <see cref="CareerState"/> as <c>Zeppelin</c>. It holds its class, each module's level,
 /// 1 to <see cref="MaxLevel"/>, the shipyard's work in progress and whether the gas cells are wrecked. It
-/// reads what each level does from <see cref="CareerTunes"/>'s per-level rows, and prices and refuses the
-/// shipyard's work. The hub's day loop calls <see cref="WorkShipyard"/> each day spent in port.
+/// reads what each level does from <see cref="CareerTunes"/>'s per-level rows, scaled by the class's figures over
+/// <see cref="CareerTunes.ZeppelinBaseClass"/>'s. It prices and refuses the shipyard's work and classes. The hub's day
+/// loop calls <see cref="WorkShipyard"/> each day spent in port.
 /// </summary>
 public sealed class Zeppelin
 {
@@ -55,7 +58,23 @@ public sealed class Zeppelin
     private readonly int[] _levels = Enumerable.Repeat(1, Enum.GetValues<ZeppelinModule>().Length).ToArray();
     private readonly CareerState _career;
 
+    private string? _class;
+
     internal Zeppelin(CareerState career) => _career = career;
+
+    /// <summary>The classes the shipyard sells, by price then name: every shipped class with a reserve, since the hangar
+    /// deck's cap scales by it.</summary>
+    public static IReadOnlyList<string> ClassesForSale =>
+        ZeppelinCatalogue.Shipped.Classes.Values.Where(c => c.Reserve > 0)
+            .OrderBy(c => CareerTunes.Default.ZeppelinClassPrices.GetValueOrDefault(c.SizeClass)).ThenBy(c => c.Name, StringComparer.Ordinal)
+            .Select(c => c.Name).ToList();
+
+    /// <summary>The gang's zeppelin class, a shipped class's name, <see cref="CareerTunes.ZeppelinBaseClass"/> until one is bought.</summary>
+    public string Class
+    {
+        get => _class ?? Tunes.ZeppelinBaseClass;
+        internal set => _class = value;
+    }
 
     /// <summary>The shipyard's work in progress, or null.</summary>
     public YardWork? Work { get; internal set; }
@@ -70,7 +89,7 @@ public sealed class Zeppelin
     public int LevelsAboveFirst => _levels.Sum(l => l - 1);
 
     /// <summary>The most planes the hangar deck keeps; buying or picking an airframe past it is refused.</summary>
-    public int HangarDeckCap => AtLevel(Tunes.HangarDeckCaps, ZeppelinModule.HangarDeck);
+    public int HangarDeckCap => HangarDeckCapAt(Level(ZeppelinModule.HangarDeck));
 
     /// <summary>The most crew the quarters hold, the captain counted; hiring past it is refused.</summary>
     public int CrewQuartersCap => AtLevel(Tunes.CrewQuartersCaps, ZeppelinModule.CrewQuarters);
@@ -80,7 +99,7 @@ public sealed class Zeppelin
 
     /// <summary>The factor on a trip's days: the engines' level, times the wrecked cells' slowdown.</summary>
     public double TravelDaysFactor =>
-        AtLevel(Tunes.EngineDaysFactors, ZeppelinModule.Engines) * (GasCellsWrecked ? Tunes.WreckedCellsDaysFactor : 1.0);
+        EngineDaysFactorAt(Level(ZeppelinModule.Engines)) * (GasCellsWrecked ? Tunes.WreckedCellsDaysFactor : 1.0);
 
     /// <summary>The engines' factor on a trip's fuel per day.</summary>
     public double FuelPerDayFactor => AtLevel(Tunes.EngineFuelFactors, ZeppelinModule.Engines);
@@ -95,7 +114,7 @@ public sealed class Zeppelin
     public double GasCellsSealRate => AtLevel(Tunes.GasCellsSealRates, ZeppelinModule.GasCells);
 
     /// <summary>The most crates the cargo hold carries.</summary>
-    public int CargoHoldCap => AtLevel(Tunes.CargoHoldCaps, ZeppelinModule.CargoHold);
+    public int CargoHoldCap => CargoHoldCapAt(Level(ZeppelinModule.CargoHold));
 
     /// <summary>The most captives the brig holds.</summary>
     public int BrigCap => AtLevel(Tunes.BrigCaps, ZeppelinModule.Brig);
@@ -106,7 +125,41 @@ public sealed class Zeppelin
 
     private CareerTunes Tunes => _career.Tunes;
 
+    private ZeppelinClass Figures => ZeppelinCatalogue.Shipped.Classes[Class];
+
+    private ZeppelinClass Base => ZeppelinCatalogue.Shipped.Classes[Tunes.ZeppelinBaseClass];
+
     public int Level(ZeppelinModule module) => _levels[(int)module];
+
+    /// <summary>The hangar deck's cap at <paramref name="level"/>: the tunes' row times the class's reserve over the base class's.</summary>
+    public int HangarDeckCapAt(int level) => Scaled(CareerTunes.AtLevel(Tunes.HangarDeckCaps, level), Figures.Reserve / (double)Base.Reserve);
+
+    /// <summary>The cargo hold's cap at <paramref name="level"/>: the tunes' row times the class's lift over the base class's.</summary>
+    public int CargoHoldCapAt(int level) => Scaled(CareerTunes.AtLevel(Tunes.CargoHoldCaps, level), Figures.LiftTons / (double)Base.LiftTons);
+
+    /// <summary>The engines' factor on a trip's days at <paramref name="level"/>: the tunes' row times the base class's top
+    /// speed over the class's.</summary>
+    public double EngineDaysFactorAt(int level) => CareerTunes.AtLevel(Tunes.EngineDaysFactors, level) * (Base.MaxSpeed / (double)Figures.MaxSpeed);
+
+    /// <summary>The shipyard's price of class <paramref name="name"/>, by its size class.</summary>
+    public int ClassPrice(string name) => Tunes.ZeppelinClassPrices[ZeppelinCatalogue.Shipped.Classes[name].SizeClass];
+
+    /// <summary>Why <see cref="BuyClass"/> refuses <paramref name="name"/>, or null when it takes it.</summary>
+    public string? ClassRefusal(string name) => name == Class ? Lines.Text("career_zeppelin.owned") : YardRefusal(ClassPrice(name));
+
+    /// <summary>Pays <see cref="ClassPrice"/> and makes <paramref name="name"/> the gang's class at once, every module keeping its
+    /// level. Refused, changing nothing, for any <see cref="ClassRefusal"/>.</summary>
+    public bool BuyClass(string name)
+    {
+        if (ClassRefusal(name) != null)
+        {
+            return false;
+        }
+
+        Pay(LedgerCategory.Fitting, ClassPrice(name), FormattableString.Invariant($"{name} zeppelin"));
+        Class = name;
+        return true;
+    }
 
     /// <summary>The shipyard's price and days to raise <paramref name="module"/> one level (zeppelin-travel decision 11).</summary>
     public (int Cost, int Days) UpgradeQuote(ZeppelinModule module)
@@ -186,6 +239,9 @@ public sealed class Zeppelin
             SetLevel(work.Module, Level(work.Module) + 1);
         }
     }
+
+    // A per-level count scaled by a class's figure, rounded as the tunes' costs are.
+    private static int Scaled(int count, double factor) => (int)Math.Round(count * factor, MidpointRounding.AwayFromZero);
 
     // The yard's charge; every caller refused a finished career first, as the hub's purchases do.
     private void Pay(LedgerCategory category, int amount, string note) => _career.Ledger.TrySpend(_career.Day, category, amount, note);

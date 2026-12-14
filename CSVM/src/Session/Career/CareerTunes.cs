@@ -292,6 +292,21 @@ public sealed record CareerTunes
 
     public IReadOnlyList<int> UpgradeDays { get; init; } = new[] { 5, 10 };
 
+    /// <summary>The zeppelin class a career starts on and an older save reads as. The module rows are written for its
+    /// reserve, lift and top speed. Another class scales the hangar deck's row by its reserve over this one's and the
+    /// cargo hold's by its lift. The engines' days scale by this one's speed over its own. Provisional, the user to confirm.</summary>
+    public string ZeppelinBaseClass { get; init; } = "echo";
+
+    /// <summary>The shipyard's price of a zeppelin class by its size class. Provisional, the user to confirm.</summary>
+    public IReadOnlyDictionary<string, int> ZeppelinClassPrices { get; init; } = new Dictionary<string, int>
+    {
+        ["Extra Small"] = 25000,
+        ["Small"] = 40000,
+        ["Average"] = 80000,
+        ["Large"] = 150000,
+        ["Extra Large"] = 250000,
+    };
+
     /// <summary>The most planes the gang keeps per hangar deck level, and the most crew aboard per
     /// crew quarters level. Index 0 is level 1 (zeppelin-travel decision 12).</summary>
     public IReadOnlyList<int> HangarDeckCaps { get; init; } = new[] { 3, 5, 8 };
@@ -1521,6 +1536,7 @@ public sealed record CareerTunes
             WeeklyUpkeep = Cost(WeeklyUpkeep),
             UpkeepPerModuleLevel = Cost(UpkeepPerModuleLevel),
             UpgradeCosts = UpgradeCosts.Select(Cost).ToArray(),
+            ZeppelinClassPrices = ZeppelinClassPrices.ToDictionary(p => p.Key, p => Cost(p.Value)),
             GasCellsRepairCost = Cost(GasCellsRepairCost),
             FuelPerDay = Cost(FuelPerDay),
             FerryFeePerThreat = Cost(FerryFeePerThreat),

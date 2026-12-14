@@ -142,7 +142,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave E, uses
 
 19. ☑ Career class choice by role, seed and owner
-20. ☐ The gang's zeppelin has a class
+20. ☑ The gang's zeppelin has a class
 21. ☐ Neutral traffic in career and free flight
 22. ☐ Classes in co-op career
 
@@ -1100,7 +1100,47 @@ that fly a raid and an escort.> C3's cargo raid keeps `cargozep1`.
 the odds between an original hull and a class, were not settled.> The escort retune is an open point
 of PLAN-cargo-hull.
 
-## E20 ☐ The gang's zeppelin has a class
+## E20 ☑ The gang's zeppelin has a class
+
+**Landed.** The save's zeppelin object holds `class`; a save without it, or naming a class the game does
+not ship, reads as `echo` (`CareerTunes.ZeppelinBaseClass`), and a career starts on Echo. The class gives
+the base figures the module levels multiply, under one rule: Echo gives today's figures at every level,
+and another class scales the plane cap by its reserve over Echo's, the crates by its lift over Echo's and
+a trip's days by Echo's speed over its own (conversions in `CareerTunes`, TUNE). The zeppelin page's last
+row, `Hull`, opens a list of the classes on the right page, the owned one marked and each other priced by
+size class; a press buys it. The cargo zeppelin is not for sale.
+
+A menu sortie's spec carries the gang's class (`CareerSortieSpec.ZeppelinClass`, written and read by
+`CareerCoop`), and the class's hull stands at the mooring in the Pandora's place, on the Pandora's seat
+and route, in the gang's colours. Launch and hookup run on the class's trapeze with no film: the captain
+hangs 2 s on the deployed trapeze and drops; coming home, the crane swings out for a plane on its
+approach and the sortie ends on the hook. Wingmen drop from a hangar bay where the class has one. A
+`--career-seed=` sortie names no class and flies the Pandora with its films, as before.
+
+First values, all TUNE and none judged by the user. Prices by size class: Extra Small 25,000, Small
+40,000, Average 80,000, Large 150,000, Extra Large 250,000. Figures at module levels 1, 2 and 3:
+
+| Class | Planes | Crates | Trip days factor |
+|---|---|---|---|
+| Echo | 3, 5, 8 | 4, 8, 14 | 1, 0.85, 0.7 |
+| Chicago, Stonewall | 16, 27, 43 | 7, 14, 24 | 1.889, 1.606, 1.322 |
+| Imperial | 24, 40, 64 | 12, 24, 42 | 1.259, 1.070, 0.881 |
+
+Open, for the user: a career's launch and return on a class hull play no film, where the Pandora's play
+the original's; the gang's hull wears the Fortune Hunters pattern, which the item agent chose; buying a
+class does not check that its hangar deck holds the planes owned; the list shows no figures per class;
+no co-op suite flies a class as the gang's hull (the guest's spec is covered by a unit test).
+
+**Verified.** On the plan tree: build with 0 warnings; `RunTests.ps1 -Suite
+'career-hookup,career-mooring,career-defence,career-relaunch,career-sortie,career-zeppelin-assault,
+career-cargo-raid,career-escort,career-client-defence,net-coop-career-hulls,net-coop-career-films,
+zeppelin-class-live-echo' -SkipGoldens` PASS (10922 unit tests passed, 6 skipped; 12 suites; engine
+errors clean). `career-hookup` flies an Echo career from the hang to the end on the hook, and
+`career-defence` stands Stonewall at the seat with the Pandora hidden. The item agent's full `dotnet
+test` passed (11080, 6 skipped) and its `-Quick` passed. The orchestrator viewed the class list on the
+zeppelin page, Echo moored in the gang's colours and the captain hung under its trapeze.
+
+**Original approach (kept for reference).**
 
 **Goal.** The career save holds the gang's zeppelin class. The class supplies the hull at the mooring
 and in a base defence and the base figures the module levels multiply. A career starts on Echo, the

@@ -150,6 +150,7 @@ public class CareerCoopTests
             Generated = new GeneratedStage("desert", 41, true, new SavedGrid(new[] { "dune 1 0 0", "mesa 0 1 1" }, new[] { "base 2 3 4" })),
             Ironman = true,
             SecondChances = false,
+            ZeppelinClass = "stonewall",
         };
         sortie = sortie with { Seats = sortie.Seats!.Select((s, i) => i == 1 ? s with { Pilot = s.Pilot! with { Name = "'Preacher' Quarles" } } : s).ToList() };
         var fit = sortie.Seats![1].Fit!;
@@ -166,6 +167,8 @@ public class CareerCoopTests
         Assert.Equal((sortie.Ace!.Name, sortie.Ace.Airframe), (got.Ace!.Name, got.Ace.Airframe));
         Assert.Equal(sortie.Ace.Skills, got.Ace.Skills);
         Assert.Equal(sortie.Generated, got.Generated);
+        Assert.Equal("stonewall", got.ZeppelinClass);
+        Assert.Equal("stonewall", CareerCoop.GuestSpec(SessionSpec.Parse(new[] { "--mute" }), read, 1)!.World.CareerSortie!.Value.ZeppelinClass);
         Assert.Equal(sortie.Seats.Select(s => (s.Plane, s.Build.Name, s.Build.Airframe, s.Guest, s.Pilot?.Id, s.Pilot?.Name)), got.Seats!.Select(s => (s.Plane, s.Build.Name, s.Build.Airframe, s.Guest, s.Pilot?.Id, s.Pilot?.Name)));
         Assert.Equal(sortie.Seats[1].ZoneDamage, got.Seats![1].ZoneDamage);
         Assert.Equal(("magnesium", "wep_06"), (got.Seats[1].Fit!.GunAmmoFor(2), got.Seats[1].Fit!.PylonFor(3)));

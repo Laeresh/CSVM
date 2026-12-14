@@ -341,6 +341,28 @@ The zeppelin is the gang's base, its hangar and its last line of defence. It is 
 | Cargo hold | How many crates of cargo can be carried before selling | 4 / 8 / 14 crates |
 | Brig | Holds captured pilots for ransom (see [Salvage and prizes](#salvage-and-prizes)) | 2 / 4 / 8 captives |
 
+**The hull is a zeppelin class.** A career starts on Echo, and the save keeps the class beside the
+module levels (`zeppelin.class`); a save without one, or naming a class the game no longer ships,
+reads as Echo. The class scales three module rows against Echo, rounded half away from zero:
+the hangar deck by its plane reserve, the cargo hold by its lift, and the engines' travel days by
+Echo's speed over its own. Echo keeps the table above at every level. The Zeppelin tab's last row
+names the hull; picking it lists every class with a plane reserve on the right page, priced by
+size class (`CareerTunes.ZeppelinClassPrices`), and buying one at a shipyard replaces the hull.
+
+| Class | Size | Price | Hangar deck | Cargo hold | Trip days |
+|---|---|---|---|---|---|
+| Echo | Small | start | 3 / 5 / 8 | 4 / 8 / 14 | x1 / x0.85 / x0.7 |
+| Chicago, Stonewall | Large | $150,000 | 16 / 27 / 43 | 7 / 14 / 24 | x1.89 / x1.61 / x1.32 |
+| Imperial | Extra Large | $250,000 | 24 / 40 / 64 | 12 / 24 / 42 | x1.26 / x1.07 / x0.88 |
+
+A sortie flown from the menu moors the save's class in the Pandora's place, at the mooring record's
+seat, on its route and in the Fortune Hunters' paint, under the node `gang_<class>`. The launch hangs
+the captain on the class's deployed trapeze for two seconds with no film and drops it. Once the
+objectives are met, the trapeze swings out for a gang plane on its approach and takes it on, which
+ends the sortie on the hook with no ferry. Wingmen drop from the class's first hangar bay; a class
+with none, as Echo, flies them from the flight's start. The `--career-seed=` launches name no class and moor
+the Pandora, whose launch and hookup films play as below.
+
 **The zeppelin can be attacked.** A base-defence sortie happens when a rival gang or a law fleet
 catches the gang at a port with high heat, or as a road event. The player defends their own hull
 with whatever pilots are fit, while the gun deck fights with the crew assigned to it. The fight

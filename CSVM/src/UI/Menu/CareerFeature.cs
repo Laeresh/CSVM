@@ -257,6 +257,9 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Sets the moored shipyard raising <paramref name="module"/> a level, as <see cref="Zeppelin.Upgrade"/> rules.</summary>
     public bool Upgrade(ZeppelinModule module) => Change(c => c.Zeppelin.Upgrade(module));
 
+    /// <summary>Buys zeppelin class <paramref name="name"/> at the moored shipyard, as <see cref="Zeppelin.BuyClass"/> rules.</summary>
+    public bool BuyZeppelinClass(string name) => Change(c => c.Zeppelin.BuyClass(name));
+
     /// <summary>Pays the moored shipyard to mend the wrecked gas cells, as <see cref="Zeppelin.RepairGasCells"/> rules.</summary>
     public bool RepairGasCells() => Change(c => c.Zeppelin.RepairGasCells());
 

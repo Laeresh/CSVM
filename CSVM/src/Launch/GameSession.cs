@@ -818,7 +818,8 @@ public partial class GameSession : Node3D
             _stickSkip.Prime();
             // The mid-mission cutscene trigger, for a story mission and a career sortie's hookup home
             // (CareerDirector.HookOpen), never Instant Action (WorldSession.Options.LandingTriggers).
-            if (_campaign != null || _career?.GangHull != null)
+            // A class hull's hookup is its own hook's approach (Mooring), which these rows never bind.
+            if (_campaign != null || (_career?.GangHull != null && _career.GangClass == null))
             {
                 _landings = new LandingApproachRuntime();
                 AddChild(_landings);
@@ -2010,7 +2011,7 @@ public partial class GameSession : Node3D
                 Cutscenes = _cutscene != null ? CutsceneWorldNames : null,
                 LandingTriggers = _landings != null,
                 ScriptedFilms = _career != null,
-                AdmitAnims = _career == null ? null : _career.GangHull is { } moored ? Mooring.HookupAnimsOf(moored) : Mooring.HookAnims,
+                AdmitAnims = _career == null ? null : _career is { GangHull: { } moored, GangClass: null } ? Mooring.HookupAnimsOf(moored) : Mooring.HookAnims,
                 AdmitFrom = _career is { HookMission: { } mooring }
                     ? (mooring, () => _paths.Data.LoadMissionAnim(_spec.World.Chapter, mooring))
                     : null,
@@ -2838,14 +2839,17 @@ public partial class GameSession : Node3D
         // A class's hull is no chapter node: it is built here, before the zeppelin runtime resolves its hosts.
         foreach (var classed in _career?.Hulls ?? Array.Empty<CareerHull>())
         {
-            if (state.WorldRuntime is not { } hullWorld || _worldRoot == null || !ZeppelinCatalogue.Shipped.Classes.TryGetValue(classed.Def.Node, out var cls))
+            bool gang = classed.Def.Node == _career!.GangHull?.Node && _career.GangClass != null;
+            if (state.WorldRuntime is not { } hullWorld || _worldRoot == null
+                || (gang ? _career.GangClass : ZeppelinCatalogue.Shipped.Classes.GetValueOrDefault(classed.Def.Node)) is not { } cls)
                 continue;
 
-            // A client's hull wears its employer's colours, an enemy hull its owner's, the contract's target.
-            var owner = Session.Career.Factions.Shipped.Of(classed.Def.Node == _career!.ClientHull?.Node ? _career.Contract.EmployerFaction : _career.Contract.TargetFaction);
+            // The gang's hull wears the gang's colours, a client's its employer's, an enemy hull its owner's, the contract's target.
+            var owner = gang ? Session.Career.CargoHull.Gang
+                : Session.Career.Factions.Shipped.Of(classed.Def.Node == _career.ClientHull?.Node ? _career.Contract.EmployerFaction : _career.Contract.TargetFaction);
             var parent = hullWorld.WorldRoot ?? _worldRoot;
-            _ = cls.Name == Session.Career.CargoHull.Node ? Session.Career.CargoHull.Build(parent, hullWorld, owner, _sessionTextures, _career.Contract.Seed)
-                : Session.Career.CargoHull.Build(cls, parent, hullWorld, owner, logo: Session.Career.CargoHull.LogoOf(owner, _sessionTextures));
+            _ = cls.Name == Session.Career.CargoHull.Node && !gang ? Session.Career.CargoHull.Build(parent, hullWorld, owner, _sessionTextures, _career.Contract.Seed)
+                : Session.Career.CargoHull.Build(cls, parent, hullWorld, owner, logo: Session.Career.CargoHull.LogoOf(owner, _sessionTextures), node: classed.Def.Node);
         }
         _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs,
             _career?.Hulls ?? opposition.FlaggedZeppelin(state, _rigs, _sessionTextures, ownZeppelins: iaZeppelinRun));

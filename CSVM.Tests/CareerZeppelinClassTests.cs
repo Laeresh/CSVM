@@ -1,0 +1,83 @@
+using System.Linq;
+using System.Text.Json.Nodes;
+using CSVM.Flight.Hangar;
+using CSVM.Session.Career;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>The gang's zeppelin class. A career starts on Echo, whose figures are the module rows' own. Another class
+/// scales the hangar deck, the cargo hold and a trip's days by its reserve, lift and speed. The shipyard sells a class at
+/// its size class's price, and the save keeps the class, an older or unknown one reading as Echo.</summary>
+public class CareerZeppelinClassTests
+{
+    private static readonly int[] Levels = { 1, 2, 3 };
+
+    [Fact]
+    public void ANewCareer_IsOnEcho_WhoseFiguresAreTheRowsAtEveryLevel()
+    {
+        var state = Gang();
+        Assert.Equal("echo", state.Zeppelin.Class);
+        Assert.Equal(new[] { 3, 5, 8 }, Levels.Select(state.Zeppelin.HangarDeckCapAt));
+        Assert.Equal(new[] { 4, 8, 14 }, Levels.Select(state.Zeppelin.CargoHoldCapAt));
+        Assert.Equal(new[] { 1.0, 0.85, 0.7 }, Levels.Select(state.Zeppelin.EngineDaysFactorAt));
+        Assert.Equal((3, 4, 1.0), (state.Zeppelin.HangarDeckCap, state.Zeppelin.CargoHoldCap, state.Zeppelin.TravelDaysFactor));
+    }
+
+    [Fact]
+    public void AnotherClass_ScalesEachRowByItsFigureOverEchos()
+    {
+        var state = Gang();
+        state.Zeppelin.Class = "chicago";
+
+        // Reserve 48 over 9, lift 240 over 140, speed 34 over 18.
+        Assert.Equal(new[] { 16, 27, 43 }, Levels.Select(state.Zeppelin.HangarDeckCapAt));
+        Assert.Equal(new[] { 7, 14, 24 }, Levels.Select(state.Zeppelin.CargoHoldCapAt));
+        Assert.Equal(new[] { 1.889, 1.606, 1.322 }, Levels.Select(l => System.Math.Round(state.Zeppelin.EngineDaysFactorAt(l), 3)));
+        state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, 2);
+        Assert.Equal(27, state.Zeppelin.HangarDeckCap);
+    }
+
+    [Fact]
+    public void BuyingAClass_ChargesItsSizeClassPrice_AndSetsTheClass()
+    {
+        var state = Gang(cash: 200_000);
+        Assert.Equal("No shipyard at this port", state.Zeppelin.ClassRefusal("chicago"));
+        Assert.True(state.Voyage.MoorAt("hollywood"));
+        Assert.Equal("Owned", state.Zeppelin.ClassRefusal("echo"));
+        Assert.False(state.Zeppelin.BuyClass("echo"));
+        Assert.Equal(150_000, state.Zeppelin.ClassPrice("chicago"));
+
+        Assert.True(state.Zeppelin.BuyClass("chicago"));
+
+        Assert.Equal("chicago", state.Zeppelin.Class);
+        Assert.Equal(50_000, state.Ledger.Cash);
+        Assert.Equal("Not enough cash", state.Zeppelin.ClassRefusal("imperial"));
+        Assert.Equal(new[] { "echo", "chicago", "stonewall", "imperial" }, Zeppelin.ClassesForSale);
+    }
+
+    [Fact]
+    public void TheSave_RoundTripsTheClass_AndAnOlderOrUnknownOneReadsAsEcho()
+    {
+        var state = Gang();
+        state.Zeppelin.Class = "stonewall";
+        string text = CareerStore.Serialize(state);
+
+        var loaded = CareerStore.Deserialize(text)!;
+        Assert.Equal("stonewall", loaded.Zeppelin.Class);
+        Assert.Equal(text, CareerStore.Serialize(loaded));
+
+        var json = JsonNode.Parse(text)!.AsObject();
+        json["zeppelin"]!.AsObject().Remove("class");
+        Assert.Equal("echo", CareerStore.Deserialize(json.ToJsonString())!.Zeppelin.Class);
+        json["zeppelin"]!["class"] = "hindenburg";
+        Assert.Equal("echo", CareerStore.Deserialize(json.ToJsonString())!.Zeppelin.Class);
+    }
+
+    private static CareerState Gang(int cash = 6000)
+    {
+        var brigand = new CustomPlaneDef { Name = "Old Faithful", Airframe = 4, Engine = 0, ArmourNose = 2, ArmourTail = 2 };
+        brigand.Guns[0] = new GunChoice(3, false);
+        return CareerState.New("Class Gang", 0x2E_9A, new[] { brigand }, new CareerTunes { StartingCash = cash });
+    }
+}

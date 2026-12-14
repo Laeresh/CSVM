@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
 
@@ -1395,10 +1396,11 @@ public sealed class CareerStore
             s.TryGetProperty("ammo", out var ammo) ? Enum.Parse<AmmoKind>(ammo.GetString() ?? string.Empty) : AmmoKind.Slug);
     }
 
-    // Each module's level by name, then the shipyard's work and the wrecked cells, each written only when set.
+    // The class, each module's level by name, then the shipyard's work and the wrecked cells, each written only when set.
     private static void WriteZeppelin(Utf8JsonWriter w, Zeppelin zeppelin)
     {
         w.WriteStartObject("zeppelin");
+        w.WriteString("class", zeppelin.Class);
         w.WriteStartObject("levels");
         foreach (var module in Enum.GetValues<ZeppelinModule>())
         {
@@ -1427,9 +1429,15 @@ public sealed class CareerStore
         w.WriteEndObject();
     }
 
-    // A module the levels omit stays at level 1.
+    // A module the levels omit stays at level 1. A class the file omits or no shipped class file names reads as the start's,
+    // as a held event the table lacks reads as none.
     private static void ReadZeppelin(JsonElement z, Zeppelin zeppelin)
     {
+        if (z.TryGetProperty("class", out var cls) && cls.GetString() is { } name && ZeppelinCatalogue.Shipped.Classes.ContainsKey(name))
+        {
+            zeppelin.Class = name;
+        }
+
         if (z.TryGetProperty("levels", out var levels))
         {
             foreach (var level in levels.EnumerateObject())

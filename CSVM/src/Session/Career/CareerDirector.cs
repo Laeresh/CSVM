@@ -67,6 +67,9 @@ public sealed class CareerDirector
     /// no campaign script runs.</summary>
     public const string HostMission = "IA1";
 
+    /// <summary>The prefix of the gang's class hull's node, ahead of its class's name.</summary>
+    public const string GangNodePrefix = "gang_";
+
     /// <summary>Seconds the captain flies on after the ending, Instant Action's own hold. Nothing
     /// flown in them reaches the result.</summary>
     public const float FlyOutSeconds = InstantActionRuntime.WrapupHoldS;
@@ -183,6 +186,10 @@ public sealed class CareerDirector
     /// <summary>The record a near sortie builds the gang's zeppelin from, its mooring's own
     /// (<see cref="MissionSpec.Zeppelin"/>). Null on a far sortie or an unread record.</summary>
     public ZeppelinDef? GangHull { get; private init; }
+
+    /// <summary>The class the gang's hull is built as (<see cref="CareerSortieSpec.ZeppelinClass"/>), on its record's seat and
+    /// route under <see cref="GangNodePrefix"/> and the class's name. Null where the spec names none and the mooring's own hull flies.</summary>
+    public ZeppelinClass? GangClass { get; private init; }
 
     /// <summary>The record a client defence or an escort builds the client's hull from (<see cref="MissionSpec.Client"/>),
     /// its survivor threshold <see cref="CareerSorties.ClientRequired"/>'s. Null on every other job or an unread record.</summary>
@@ -398,6 +405,7 @@ public sealed class CareerDirector
         MissionSpec? mission;
         SiteCatalogue catalogue;
         ZeppelinDef? hull = null;
+        ZeppelinClass? gangClass = null;
         ZeppelinDef? client = null;
         ZeppelinDef? enemy = null;
         GeneratedWorld.Grid? grid = null;
@@ -417,6 +425,13 @@ public sealed class CareerDirector
             if (mission?.Zeppelin is { } moored)
             {
                 hull = Zeppelins.Load(missionZrdr(world, moored.Mission)).FirstOrDefault(d => d.Node.Equals(moored.Node, StringComparison.OrdinalIgnoreCase));
+                // A prefix of its own, so a job's hull of the same class never shares the gang's node name.
+                if (hull != null && spec.World.CareerSortie?.ZeppelinClass is { } gangName && ZeppelinCatalogue.Shipped.Classes.TryGetValue(gangName, out var cls))
+                {
+                    gangClass = cls;
+                    hull = ZeppelinRigger.Record(cls, hull) with { Node = GangNodePrefix + cls.Name };
+                }
+
                 Log.Info("core", $"career: near the {world} mooring, the gang's {moored.Node} from {moored.Mission} at ({moored.Position.X:0},{moored.Position.Y:0},{moored.Position.Z:0}){(hull == null ? ", but its record cannot be read: no zeppelin" : "")}");
             }
 
@@ -528,6 +543,7 @@ public sealed class CareerDirector
         return new CareerDirector(spec, contract, mission, catalogue)
         {
             GangHull = hull,
+            GangClass = gangClass,
             ClientHull = client == null ? null : client with { NumHealthyRequired = CareerSorties.ClientRequired(client.Healthy.Count) },
             EnemyHull = enemy,
             HookMission = catalogue.Mooring?.Mission,
@@ -794,7 +810,7 @@ public sealed class CareerDirector
         // A guest's hulls and AI are its host's. Its plane waits out the trapeze launch out of play, on every machine.
         if (GangHull != null && world?.FindNodes(GangHull.Node).FirstOrDefault() is { } hull)
         {
-            Mooring.Moor(hull, GangHull);
+            Mooring.Moor(hull, GangHull, classed: GangClass != null);
             if (Defence && !Replicated)
             {
                 Site.ArmDefence(hull);
@@ -899,6 +915,14 @@ public sealed class CareerDirector
             SendZones();
             // Ahead of the ending's return, so a plane mid-roll at the ending still flies off its strip.
             Opposition.StepTakeOffs(dt);
+
+            // A class hull's hookup, which no landing row binds. Ahead of the ending's return too, since the way home opens it.
+            var humans = _rigs.Select(r => r.Controller).OfType<FlightController>()
+                .Concat(Seats.Where(s => s.Guest != null).Select(s => SeatAircraft?.Invoke(s.Guest!.Value)).OfType<FlightController>());
+            if (HookOpen && Mooring.StepHookup(humans))
+            {
+                HookUp();
+            }
         }
 
         if (Ending != null)

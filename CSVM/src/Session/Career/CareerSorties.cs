@@ -361,6 +361,7 @@ public static class CareerSorties
             PilotDeath = career.Options.PilotDeath,
             SecondChances = career.Options.SecondChances,
             Ironman = career.Options.Ironman,
+            ZeppelinClass = career.Zeppelin.Class,
         };
     }
 

@@ -1019,11 +1019,16 @@ internal static class CareerSuites
         + "MISSION COMPLETED, open the hookup without handing the result on, mark the docking hook for the captain and leave every "
         + "control live; in the auto-land sphere the rows' arming offers the auto-land, and its key plays the hookup film, "
         + "compiled from the mooring's mission, for over 15 s until its mission-complete code ends the sortie on the hook, its "
-        + "result not ferried, and the career's debrief charges no ferry fee")]
+        + "result not ferried, and the career's debrief charges no ferry fee; "
+        + "the same patrol from a save on Echo moors Echo in the Pandora's place in the gang's colours, hangs the captain on its "
+        + "deployed trapeze with no film and drops it after the hang; a pass on the trapeze's approach before the objectives "
+        + "hooks nothing, and once they are met the trapeze stows, swings out for the captain on its approach and takes it, "
+        + "ending the sortie on the hook with no ferry; Echo at the mooring and the captain on its trapeze are photographed")]
     internal static void CareerHookup(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, PatrolSeed, HookUpHome);
+        FlySortie(ctx, PatrolSeed, HookUpOnClass, OnClass("echo"));
     }
 
     [Suite("career-relaunch",
@@ -1050,11 +1055,14 @@ internal static class CareerSuites
         + "broadside holds its fire on the captain hanging on the trapeze while a dented bag seals back to its maximum and no further, "
         + "and fires on a raider held in its arc; the second wave holds until half the first is down; every "
         + "raider down wins it, and the career pays no fee and no ferry, picks salvage at the threat floor and clears the defence. "
-        + "The broadside engaging is photographed for the user")]
+        + "The broadside engaging is photographed for the user. The same defence from a save on Stonewall moors Stonewall in the "
+        + "Pandora's place in the gang's colours, its trapeze deployed, its wingmen dropping from its hangar bay, its broadside engaged "
+        + "and its gas bags at the cells' hp, photographed at the mooring")]
     internal static void CareerDefence(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlyDefence(ctx);
+        FlyDefence(ctx, "stonewall");
     }
 
     [Suite("career-collectors",
@@ -2601,6 +2609,12 @@ internal static class CareerSuites
     // the player's team. A client defence's or an assault's hull is built beside it.
     private static void Moored(TestContext ctx, GameSession session, CareerDirector career)
     {
+        if (career.GangClass != null)
+        {
+            ClassMoored(ctx, session, career);
+            return;
+        }
+
         string chapter = session.Spec.World.Chapter;
         var hulls = session.ZeppelinHulls;
         int built = career.Hulls.Count;
@@ -2733,8 +2747,16 @@ internal static class CareerSuites
     {
         var hook = career.Mooring.Trapeze;
         ctx.Check(hook != null && captain.Held && captain.WorldPosition.DistanceTo(hook.GlobalPosition) < 1f,
-            $"the captain hangs on the {SiteCatalogue.TrapezeNode} trapeze, held {captain.Held}, {(hook == null ? "no trapeze found" : $"{captain.WorldPosition.DistanceTo(hook.GlobalPosition):0.00} m off it")}");
+            $"the captain hangs on the {(career.GangClass != null ? "class hull's" : SiteCatalogue.TrapezeNode)} trapeze, held {captain.Held}, {(hook == null ? "no trapeze found" : $"{captain.WorldPosition.DistanceTo(hook.GlobalPosition):0.00} m off it")}");
         var bay = career.Mooring.CargoBay;
+        // A class with no hangar bay has nothing to drop its wingmen from, so they fly from the flight's start.
+        if (career.GangClass is { Hangars: 0 })
+        {
+            ctx.Check(bay == null && career.GangFlight.Gang.Skip(1).All(g => g.Aircraft.InPlay),
+                $"the {career.GangClass.Name} has no hangar bay, and its {career.GangFlight.Gang.Count - 1} wingmen fly from the start");
+            return;
+        }
+
         var wingmen = career.GangFlight.Gang.Skip(1).Select(g => g.Aircraft).ToList();
         ctx.Check(bay != null && wingmen.All(w => w.InPlay && w.WorldPosition.DistanceTo(bay.GlobalPosition) < 1f
                 && w.WorldVelocity.Y < -0.9f * EnemyGenerators.CarrierLaunchDownwardSpeed),
@@ -2989,6 +3011,168 @@ internal static class CareerSuites
         var outcome = state.CompleteSortie(handed.Result);
         ctx.Check(outcome.Ferry == 0 && outcome.Fee > 0 && state.Ledger.Entries.All(e => e.Category != LedgerCategory.Ferry),
             $"the career's debrief pays {outcome.Paid} and charges no ferry fee ({outcome.Ferry})");
+    }
+
+    // A save's class flown in a --career-seed= launch: the spec carries it as the menu's flight check does.
+    private static Func<SessionSpec, SessionSpec> OnClass(string cls) =>
+        spec =>
+        {
+            var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
+            return seated.WithCareerSortie(seated.World.CareerSortie!.Value with { ZeppelinClass = cls });
+        };
+
+    // A save's class moors in the Pandora's place, under the gang's node at the record's seat and in the gang's colours.
+    // Every pool and gun is on the player's team, its trapeze is deployed with the hookup armed, and no Pandora shows.
+    private static void ClassMoored(TestContext ctx, GameSession session, CareerDirector career)
+    {
+        var cls = career.GangClass!;
+        string node = CareerDirector.GangNodePrefix + cls.Name;
+        var hulls = session.ZeppelinHulls;
+        var host = session.WorldRuntime?.FindNodes(node).FirstOrDefault();
+        var pandoras = session.WorldRuntime?.FindNodes(SiteCatalogue.PandoraNode) ?? Array.Empty<Node3D>();
+        float off = hulls?.HullPositionAt(0) is { } at && career.Mission.Zeppelin is { } mooring ? at.DistanceTo(mooring.Position) : float.MaxValue;
+        ctx.Check(career.GangHull?.Node == node && hulls?.LiveCount == career.Hulls.Count && hulls.NodeAt(0) == node && host != null && host.IsVisibleInTree()
+                && off < 1f && pandoras.All(p => !p.IsVisibleInTree()) && CargoHull.Livery(CargoHull.Gang, HangarPaintTables.Default) != null,
+            $"the save's {cls.Name} moors as {career.GangHull?.Node} ({hulls?.LiveCount ?? 0} hull(s), the first {hulls?.NodeAt(0)}), shown {host?.IsVisibleInTree()} {off:0.0} m off the mooring in the gang's colours, {pandoras.Count(p => p.IsVisibleInTree())} Pandora shown");
+        var parts = new List<HullPart>();
+        hulls?.CollectHullParts(0, parts);
+        var pools = parts.Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        var guns = parts.Select(p => p.Source).OfType<TurretController>().ToList();
+        ctx.Check(pools.Count > 0 && pools.All(p => p.Team == AimAssist.PlayerTeam) && guns.All(g => g.Team == AimAssist.PlayerTeam),
+            $"the {cls.Name}: {pools.Count} damage pools and {guns.Count} guns, all on the player's team {AimAssist.PlayerTeam}");
+        var hooks = career.Mooring.Hooks;
+        var trapeze = hooks?.All.FirstOrDefault(h => h.Kind == "trapeze");
+        ctx.Check(trapeze != null && hooks!.Ready(trapeze) && career.Mooring.HookArmed && career.Mooring.DockHook == trapeze.Point && session.Landings == null,
+            $"the {cls.Name}'s trapeze stands deployed ({(trapeze == null ? "none" : $"ready {hooks!.Ready(trapeze)}")}) and arms the hookup on its own approach ({career.Mooring.HookArmed}), no landing row bound");
+    }
+
+    // The launch on a class hull's trapeze and the hookup home on its approach. The captain hangs with no film and drops
+    // after the hang. Once the objectives are met, the trapeze swings out for the captain on its approach and takes it.
+    // That ends the sortie on the hook with no ferry. The hull and the hanging captain are photographed for the user.
+    private static void HookUpOnClass(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var hooks = career.Mooring.Hooks;
+        var hook = hooks?.All.FirstOrDefault(h => h.Kind == "trapeze");
+        if (hooks == null || hook == null || career.Mooring.Trapeze is not { } trapeze || session.WorldRuntime?.FindNodes(career.GangHull!.Node).FirstOrDefault() is not { } host)
+        {
+            ctx.Check(false, $"the {career.GangClass?.Name}'s hull stands with a trapeze");
+            return;
+        }
+
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-hookup");
+        System.IO.Directory.CreateDirectory(dir);
+        var forward = -host.GlobalBasis.Z.Normalized();
+        var side = host.GlobalBasis.X.Normalized();
+        float length = career.GangClass!.LengthM;
+        Shoot(ctx, session, System.IO.Path.Combine(dir, career.GangClass.Name + "-moored.png"),
+            Transform3D.Identity.Translated(host.GlobalPosition + (side * length * 1.1f) + (forward * length * 0.3f) + (Vector3.Up * length * 0.15f)).LookingAt(host.GlobalPosition, Vector3.Up));
+        Shoot(ctx, session, System.IO.Path.Combine(dir, career.GangClass.Name + "-launch.png"),
+            Transform3D.Identity.Translated(trapeze.GlobalPosition + (side * 35f) - (forward * 25f) - (Vector3.Up * 8f)).LookingAt(trapeze.GlobalPosition, Vector3.Up));
+
+        float hang = career.Mooring.TrapezeHang;
+        ctx.Check(captain.Held && session.Cutscene is not { Playing: true } && Mathf.IsEqualApprox(hang, CareerTunes.Default.TrapezeHangSeconds),
+            $"the captain hangs on the deployed trapeze with no film (playing {session.Cutscene?.Playing}), for the tunes' {hang:0.#} s");
+        FlyLive(session, hang + 1f);
+        ctx.Check(!captain.Held && captain.InPlay && captain.WorldPosition.DistanceTo(trapeze.GlobalPosition) > 10f,
+            $"past its hang the captain has dropped, {captain.WorldPosition.DistanceTo(trapeze.GlobalPosition):0} m off the trapeze at {captain.WorldVelocity.Length():0} m/s");
+
+        WarpOnApproach(captain, hooks.Frame(hook));
+        FlyLive(session, 0.5f);
+        ctx.Check(career.Mooring.HookedOn == null && career.Ending == null && !career.HookOpen,
+            $"on the trapeze's approach before the objectives are met nothing hooks on ({career.Mooring.HookedOn?.Name ?? "nobody"}, ending {career.Ending})");
+
+        SortieEnding? handed = null;
+        career.Ended += e => handed = e;
+        for (int wave = 0; wave < 2 && career.Ending == null; wave++)
+        {
+            foreach (var (_, aircraft) in career.Opposition.Enemies.Where(e => e.Aircraft.InPlay))
+            {
+                aircraft.DebugForceCrash();
+            }
+
+            FlyLive(session, GameClock.FixedDt);
+        }
+
+        ctx.Check(career.Ending is { PrimaryMet: true } && career.HookOpen && handed == null,
+            $"the objectives met open the hookup with the result not yet handed on ({career.Ending})");
+
+        // Nobody on its approach, the trapeze stows; the captain coming onto it swings it out. The suite steps the hull's
+        // animations, which the engine's own frames step in play.
+        for (float t = 0f; t < 5f; t += GameClock.FixedDt)
+        {
+            captain.WarpTo(host.GlobalPosition + (Vector3.Up * 2000f), 0f, 60f);
+            StepLive(session);
+            ModelAnimations.Of(host)?.Step(GameClock.FixedDt);
+        }
+
+        bool stowed = !hooks.Ready(hook);
+        float swing = 0f;
+        for (; swing < 10f && !hooks.Ready(hook); swing += GameClock.FixedDt)
+        {
+            WarpOnApproach(captain, hooks.Frame(hook), astern: 150f);
+            StepLive(session);
+            ModelAnimations.Of(host)?.Step(GameClock.FixedDt);
+        }
+
+        ctx.Check(stowed && hooks.Ready(hook) && career.Mooring.HookedOn == null,
+            $"the trapeze stows with nobody on its approach and swings out over {swing:0.0} s for the captain on it, nothing hooked on the way");
+        float hooked = 0f;
+        for (; hooked < 5f && career.Mooring.HookedOn == null; hooked += GameClock.FixedDt)
+        {
+            WarpOnApproach(captain, hooks.Frame(hook));
+            StepLive(session);
+            ModelAnimations.Of(host)?.Step(GameClock.FixedDt);
+        }
+
+        var at = hooks.Frame(hook).Origin;
+        ctx.Check(career.Mooring.HookedOn == captain && captain.Held && captain.WorldPosition.DistanceTo(at) < 1f && career.LeavingOnHook,
+            $"on the boarding approach the captain hooks on after {hooked:0.0} s and hangs {captain.WorldPosition.DistanceTo(at):0.00} m off the hook-on volume (leaving on the hook {career.LeavingOnHook})");
+        float flown = 0f;
+        for (; flown < HookupSeconds && !career.FlownOut; flown += GameClock.FixedDt)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(career.FlownOut && handed is { Result.Ferried: false } && captain.Held && captain.WorldPosition.DistanceTo(at) < 1f,
+            $"the sortie ends on the hook by {flown:0.0} s with the captain still hung there (flown out {career.FlownOut}, ferried {handed?.Result.Ferried})");
+    }
+
+    // A base defence from a save on a class with a broadside. The defended hull is the class's, with its broadside engaged
+    // and its gas bags at the cells' hp. Moored checked the hull at the mooring; it is photographed there for the user.
+    private static void DefendOnClass(TestContext ctx, GameSession session, CareerDirector career, CareerDefenceSpec defence)
+    {
+        var def = career.GangHull;
+        var hulls = session.ZeppelinHulls;
+        var broadside = def == null ? null : hulls?.BroadsideOf(def.Node);
+        var parts = new List<HullPart>();
+        hulls?.CollectHullParts(0, parts);
+        var bags = parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        float hp = (def?.Gasbags.FirstOrDefault().Hp ?? 0f) * (float)defence.GasCellsHullFactor;
+        ctx.Check(career.Defence && career.GangClass != null && def?.Node == CareerDirector.GangNodePrefix + career.GangClass.Name && broadside is { CannonsEngaged: true }
+                && bags.Count == career.GangClass.GasBags && bags.All(b => Mathf.IsEqualApprox(b.MaxHealth, hp)),
+            $"the base defence defends the save's {career.GangClass?.Name} ({def?.Node}), its broadside engaged {broadside?.CannonsEngaged}, {bags.Count} gas bags at the cells' {hp:0} hp");
+        if (session.WorldRuntime?.FindNodes(def?.Node ?? string.Empty).FirstOrDefault() is { } host)
+        {
+            var side = host.GlobalBasis.X.Normalized();
+            float length = career.GangClass!.LengthM;
+            Shoot(ctx, session, System.IO.Path.Combine(ctx.ScratchDir, "career-defence", career.GangClass.Name + "-moored.png"),
+                Transform3D.Identity.Translated(host.GlobalPosition + (side * length * 1.1f) + (Vector3.Up * length * 0.15f)).LookingAt(host.GlobalPosition, Vector3.Up));
+        }
+    }
+
+    // One photograph for the user, saved to png; a process that draws nothing leaves a note.
+    private static void Shoot(TestContext ctx, GameSession session, string png, Transform3D eye)
+    {
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(png)!);
+        if (Photograph(ctx, session, eye, 50f) is { } shot)
+        {
+            shot.SavePng(png);
+            ctx.Note($"photographed: {png}");
+        }
+        else
+        {
+            ctx.Note($"{png}: no image, the process draws nothing");
+        }
     }
 
     // The launch plays as a film. The scripted episode holds the view with the letterbox up and every
@@ -3707,7 +3891,8 @@ internal static class CareerSuites
 
     // B15's flight: a scratch gang ambushed at Kapuai, with a gunner aboard and two modules raised,
     // flies the defence its flight check orders. No store: nothing here writes a career.
-    private static void FlyDefence(TestContext ctx)
+    // The base defence; a class flies it from a save on that class, else the spec names none and the Pandora defends.
+    private static void FlyDefence(TestContext ctx, string? zeppelinClass = null)
     {
         var tunes = CareerTunes.Default;
         var stock = StockLoadouts.Load();
@@ -3716,6 +3901,7 @@ internal static class CareerSuites
         state.Hands.Enlist(new CrewMember("Hal Ober", CrewRole.Gunner) { Skill = 6 });
         state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 2);
         state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 3);
+        state.Zeppelin.Class = zeppelinClass ?? state.Zeppelin.Class;
         state.Jobs.PendingDefence = CareerPorts.Of("kapuai");
         if (state.Jobs.TakeDefence() is not { Job: JobType.Defence, Fee: 0 } defence)
         {
@@ -3742,6 +3928,15 @@ internal static class CareerSuites
         var build = state.Planes[order.Seats[0].Plane].Build;
         SessionSpec FromMenu(SessionSpec cli) => SessionSpec.FromCareer(cli, Hawaii, sortie,
             new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { order.Seats[0].Fit() }, new CustomPlaneDef?[] { build });
+        ctx.Check(sortie.ZeppelinClass == state.Zeppelin.Class, $"the launch carries the save's class {sortie.ZeppelinClass}");
+        if (zeppelinClass != null)
+        {
+            FlySortie(ctx, PatrolSeed, (c, session, career, _) => DefendOnClass(c, session, career, sortie.Defence!.Value), FromMenu);
+            return;
+        }
+
+        // The Pandora's broadside, hatches and hookup are checked on the mooring's own hull, which a spec naming no class moors.
+        sortie = sortie with { ZeppelinClass = null };
         FlySortie(ctx, PatrolSeed, (c, session, career, captain) => DefendTheMooring(c, session, career, captain, state, sortie.Defence!.Value), FromMenu);
     }
 
