@@ -1213,6 +1213,28 @@ into `.scratch/zeppelin_fins/` for a look, leaving `models/` alone. `--render` w
 its frame, and each mask tinted in three flat test colours. The script prints a `ZEPPELIN` line with the
 length, section and pod counts, triangle counts, atlas sizes and the file's size.
 
+### Moving parts
+
+A generator authors a part's motion as a named Blender action, which the model file carries as the glTF
+animation of that name and the game plays by name on the sim clock (`ModelAnimations`, through
+`docs/architecture/Mech3.md`). Two calls in `zeppelin_kit.py` do it:
+
+- `hinge(obj, pivot)` stands the object's origin on `pivot` (gamez frame) and leaves its faces where they
+  were. A moving part turns about its origin, and every other node of a generated model stands at the model's
+  origin, so a moving part's origin must sit on its hinge. The part's own hull (`col_<part>`) takes the same
+  hinge, since it hangs under the part. The reader keeps the file's transform only for a node an animation
+  moves; any other node with an origin off the model's would be drawn off its place.
+- `action(obj, name, path, keys)` keys the object: `keys` are `(seconds, (x, y, z))` in the gamez frame, the
+  first at 0 s and at rest, `path` `"rotation"` (degrees about the hinge) or `"location"` (metres off it),
+  linear between keys. Each action goes on a muted NLA track of its own, so the file's rest pose is the
+  object's own; objects that move together share one name.
+
+`city_blender.export` writes animations only when the scene holds an action, so a model that authors none
+comes out byte for byte as before. A close or a retract that names the same animation as its opening plays it
+backward. `hinge_box.py` is the test fixture: a box whose flap opens 90 degrees in 2 s as `open`, written to
+`models/hinge_box.glb.bin` by `.\scripts\MakeVegetationModel.ps1 -Folder generated_models -Species hinge_box
+-NoRender` (no photos needed). The suite `model-animations` and `ModelAnimationFileTests` read it.
+
 ## `tools/` (git-ignored)
 
 Downloaded binaries: the Godot 4.7 .NET editor at `tools/godot/Godot_v4.7-stable_mono_win64/` (use

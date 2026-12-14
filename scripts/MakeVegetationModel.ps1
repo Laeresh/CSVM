@@ -12,8 +12,8 @@
 # generator of the generated worlds' models from CSVM/data/generated_models (docs/tooling.md, "Farm-town
 # models" and "Coal-town models"): -Species farm_town, coal_town, farms, setpieces, sortie, cargo_hull or zeppelin, whose lines
 # start with that name in capitals. -Species zeppelin builds the class -Class names ("Zeppelin classes"); -Fins <form>
-# builds it with another fin form into .scratch/zeppelin_fins/ instead of models/. All but farm_town read the
-# Poly Haven photos named in its MATERIALS.md.
+# builds it with another fin form into .scratch/zeppelin_fins/ instead of models/. -Species hinge_box writes the
+# model-animation test fixture. All but farm_town and hinge_box read the Poly Haven photos named in its MATERIALS.md.
 # -Folder ordnance_models -Species glidebomb writes the career glidebomb's model (ORDNANCE lines).
 #
 # Pure ASCII on purpose (CLAUDE.md): PowerShell 5.1 mangles a BOM-less non-ASCII script.
@@ -61,7 +61,7 @@ $log = Join-Path $scratch "$Species$(if ($Class) { "_$Class" }).log"
 $ErrorActionPreference = 'Continue'
 & $Blender --background --factory-startup --python-exit-code 1 --python $script -- @pyArgs *> $log
 $code = $LASTEXITCODE
-Get-Content -LiteralPath $log | Where-Object { $_ -match '^(VEG|CITY|FARM_TOWN|COAL_TOWN|FARMS|SETPIECES|SORTIE|CARGO_HULL|ZEPPELIN|ORDNANCE) ' }
+Get-Content -LiteralPath $log | Where-Object { $_ -match '^(VEG|CITY|FARM_TOWN|COAL_TOWN|FARMS|SETPIECES|SORTIE|CARGO_HULL|ZEPPELIN|HINGE_BOX|ORDNANCE) ' }
 if ($code -ne 0) {
     Get-Content -LiteralPath $log -Tail 30
     Write-Host "Blender failed (exit $code); full log: $log"

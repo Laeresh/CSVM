@@ -549,7 +549,7 @@ internal static class WorldFidelitySuites
                     spawns.Add((clock, pos));
                     return default(LaunchedVehicle);
                 },
-                (name, host) => runtime.PlayWithin(host, name, applyReset: false).Count,
+                (name, host, _) => runtime.PlayWithin(host, name, applyReset: false).Count,
                 (name, host) => runtime.StopWithin(host, name));
             ctx.Check(generators.LiveCount > 0, $"{DoorChapter}/{DoorMission} authors live generators");
             // The script's WAKEUP_GENERATOR for this hangar sits deep in the objective chain;

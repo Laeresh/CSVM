@@ -122,7 +122,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 7. ☑ `zeppelin.py`: hull, sections, engine pods, stand-ins, collision, debris, masks
 8. ☑ `--zeppelin=<class>` spawn flag
-9. ☐ Model animations played on the sim clock
+9. ☑ Model animations played on the sim clock
 10. ☐ Hook parts that carry their own approach, cranes and cargo bay doors driven by it
 11. ☐ Chicago class
 
@@ -575,7 +575,44 @@ for the flag.
 **Verify.** `--zeppelin=cargo_hull` shows the cargo zeppelin in a `--fly` session launched through
 `RunProbe.ps1`, with a capture.
 
-## B9 ☐ Model animations played on the sim clock
+## B9 ☑ Model animations played on the sim clock
+
+**Landed.** The kit's exporter writes a scene's actions and writes a scene without one exactly as
+before. A generator script authors a moving part with two kit calls: `Z.hinge(obj, pivot)` puts the
+object's origin on its hinge, and `Z.action(obj, name, "rotation"|"location", keys)` keys it from
+its rest pose; objects that move together share one action name (`docs/tooling.md`, "Moving parts").
+`GeneratedModels.Read` keeps a file's animations as one library, each track renamed to its file node,
+and keeps the rest transform of every node a track moves; a file without animations reads as before.
+
+`Mech3/ModelAnimations.cs` is the player and the seam. `Attach(hull, model)`, called from the build
+every class takes, gives the hull one manual-callback `AnimationPlayer` per animation, so two play at
+once; only the sim step advances them, gated on the session clock as `GeneratedModels.Step` is.
+`ModelAnimations.Play(runtime, scope, name, backward)` and `Stop` play a generated hull's own
+animation and pass any other hull to the animation runtime as before. The broadside's deploy and
+retract and the enemy generator's doors go through it; a generated hull whose retract names its deploy
+plays it backward.
+
+The fixture is `hinge_box` (a box with a flap, action `open`, 90 degrees in 2 s), regenerated with
+`MakeVegetationModel.ps1 -Folder generated_models -Species hinge_box -NoRender`.
+
+A1's three open points: building the animation library costs 1.3 ms for the fixture, 14 ms for Chicago
+and 23 ms for the cargo zeppelin, once per file that carries animations; a track path is the node's
+name relative to the scene root, one track per keyed channel; the exporter writes a hinged object's
+origin as its node translation with the mesh relative to it.
+
+Open for B10: a child hung under a moving part through the reader's `parentOf`, and a mark parented to
+a moving part, still take model-frame positions. Several objects sharing one action name is untested.
+
+**Verified.** The suite `model-animations` (landing gate, under half a second) checks the fixture's
+flap at rest, at its end pose after the animation's length in sim seconds, unchanged across a held
+clock, and back at rest after playing backward. `ModelAnimationFileTests` asserts the fixture carries
+`open` and that the cargo zeppelin's and Chicago's files carry no animation; both regenerate
+unmodified. The orchestrator's run: 10886 unit tests passed, 6 skipped, and `model-animations`,
+`zeppelin-broadside`, `zeppelin-class-flag`, `hangar-door-wake`, `generator-launch-climb-out` and
+`net-coop-career-hulls` passed, engine errors clean. The item agent's run passed 17 suites, the other
+generator suites and `instant-action-zeppelin` among them, and `-Quick`.
+
+**Original approach (kept for reference).**
 
 **Goal.** An animation authored in the generator plays on a generated hull when a shared runtime asks
 for it by name, advances with the sim clock, and reports when it has finished.

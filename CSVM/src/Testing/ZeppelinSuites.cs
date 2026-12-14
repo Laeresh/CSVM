@@ -492,7 +492,7 @@ internal static class ZeppelinSuites
                     ? resolvedHost
                     : name.Equals("cargobay", System.StringComparison.OrdinalIgnoreCase) ? resolvedBay : null,
                 nets, ctx.PlaneName, (d, p, l, pi) => SpawnPlane(d, p, l, pi),
-                (name, _) => { animPlays.Add(name); return 1; }, (_, _) => { });
+                (name, _, _) => { animPlays.Add(name); return 1; }, (_, _) => { });
             ctx.Same(1, gens.LiveCount, $"the generator is live (host + IAZep net resolve)");
             ctx.Same(1, gens.GrantWaveCapacity("multiplayer1zep", 99),
                 $"credited, so the budget never enters the timing below");
@@ -579,7 +579,7 @@ internal static class ZeppelinSuites
             capped = new AiGeneratorRuntime(new[] { cappedDef },
                 (name, scope) => name.Equals("multiplayer1zep", System.StringComparison.OrdinalIgnoreCase)
                     ? resolvedHost2 : null,
-                nets, ctx.PlaneName, (d, p, l, pi) => SpawnPlane(d, p, l, pi), (name, _) => 1, (_, _) => { });
+                nets, ctx.PlaneName, (d, p, l, pi) => SpawnPlane(d, p, l, pi), (_, _, _) => 1, (_, _) => { });
             capped.GrantWaveCapacity("multiplayer1zep", 99);
             for (int i = 0; i < 60 * 30; i++)
                 capped.SimStep(dt);

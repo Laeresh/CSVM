@@ -113,6 +113,7 @@ internal static class CargoHull
             return null;
         }
 
+        ModelAnimations.Attach(hull, cls.Name);
         return hull;
     }
 

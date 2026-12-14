@@ -749,6 +749,47 @@ def export(obj, marks, out, name):
     return cb.export(objs, out, "", name, image_format="NONE")
 
 
+# ---- moving parts
+
+def hinge(o, pivot):
+    """Stands o's origin on pivot, a point in the gamez frame, and leaves its faces where they were. A moving part
+    turns about its origin, so pivot is its hinge. The part's own hull takes the same hinge, as it hangs under it."""
+    import mathutils
+    at = mathutils.Vector((pivot[0], -pivot[2], pivot[1]))
+    o.data.transform(mathutils.Matrix.Translation(-at))
+    o.location = at
+
+
+def action(o, name, path, keys):
+    """Gives o the action name, which the model file carries as the animation of that name. keys are (seconds,
+    (x, y, z)) in the gamez frame, the first at 0 s and at rest: path "rotation" turns about the hinge in degrees,
+    "location" moves it off its rest in metres. Linear between keys. Objects that move together share the name."""
+    import mathutils
+    fps =bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
+    rest = o.location.copy()
+    data = o.animation_data_create()
+    data.action = bpy.data.actions.get(name) or bpy.data.actions.new(name)
+    edit = bpy.context.preferences.edit
+    keep, edit.keyframe_new_interpolation_type = edit.keyframe_new_interpolation_type, "LINEAR"
+    for t, (x, y, z) in keys:
+        if path == "rotation":
+            o.rotation_euler = [math.radians(a) for a in (x, -z, y)]
+            o.keyframe_insert("rotation_euler", frame=t * fps)
+        else:
+            o.location = rest + mathutils.Vector((x, -z, y))
+            o.keyframe_insert("location", frame=t * fps)
+    edit.keyframe_new_interpolation_type = keep
+    # The action leaves the object for an NLA track of its own, which the exporter writes as one animation. The track
+    # is muted so the file's rest pose (the exporter's frame 0) is the object's own.
+    track = data.nla_tracks.new()
+    track.name = name
+    strip = track.strips.new(name, 0, data.action)
+    strip.action_slot = data.action_slot
+    track.mute = True
+    data.action = None
+    o.location, o.rotation_euler = rest, (0.0, 0.0, 0.0)
+
+
 # ---- review renders
 
 def review(obj, out):

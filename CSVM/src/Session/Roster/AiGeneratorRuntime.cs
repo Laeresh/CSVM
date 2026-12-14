@@ -75,7 +75,7 @@ public sealed partial class AiGeneratorRuntime : Node
     private readonly List<TakeOffRun> _runs = new();
     private readonly string _planeName;
     private readonly Func<EnemyGeneratorDef, Vector3, Vector3, AiPilot, LaunchedVehicle> _spawn;
-    private readonly Func<string, Node3D, int>? _playAnim;
+    private readonly Func<string, Node3D, bool, int>? _playAnim;
     private readonly Action<string, Node3D>? _stopAnim;
     private readonly Func<AiNet, Func<Vector3?>?>? _trailerTarget;
     private readonly Func<int, string?, string?, bool> _host;
@@ -89,7 +89,7 @@ public sealed partial class AiGeneratorRuntime : Node
     public AiGeneratorRuntime(IReadOnlyList<EnemyGeneratorDef> defs,
         Func<string, Node3D?, Node3D?>? resolveNode, IReadOnlyList<AiNet> chapterNets,
         string planeName, Func<EnemyGeneratorDef, Vector3, Vector3, AiPilot, LaunchedVehicle> spawn,
-        Func<string, Node3D, int>? playAnim = null, Action<string, Node3D>? stopAnim = null,
+        Func<string, Node3D, bool, int>? playAnim = null, Action<string, Node3D>? stopAnim = null,
         Func<AiNet, Func<Vector3?>?>? trailerTarget = null)
     {
         Name = "ai_generators";
@@ -419,7 +419,8 @@ public sealed partial class AiGeneratorRuntime : Node
         {
             _stopAnim?.Invoke(other, gen.Host);
         }
-        int started = _playAnim?.Invoke(anim, gen.Host) ?? 0;
+        // A door that closes on its opening's name runs it backward.
+        int started = _playAnim?.Invoke(anim, gen.Host, !opening && anim == gen.Def.OpenAnim) ?? 0;
         Log.Info("flight", $"egen: '{gen.Def.Node}' door {what} (anim '{anim}'{(started > 0 ? $", {started} instance(s))" : ", not in this program)")}");
         return started;
     }

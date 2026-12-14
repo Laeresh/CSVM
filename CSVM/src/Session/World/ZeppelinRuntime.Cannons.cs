@@ -89,7 +89,8 @@ public sealed partial class ZeppelinRuntime
         }
 
         var record = broadside.Cannons[cannon].Record;
-        int played = _runtime.PlayWithin(zep.Host, deploy ? record.DeployAnim : record.RetractAnim, applyReset: false).Count;
+        int played = deploy ? ModelAnimations.Play(_runtime, zep.Host, record.DeployAnim)
+            : ModelAnimations.Play(_runtime, zep.Host, record.RetractAnim, backward: record.RetractAnim == record.DeployAnim);
         Log.Info("weapons", $"zep: '{zep.Def.Node}' cannon '{record.Node}' {(deploy ? "deploys" : "retracts")} as its host's does ({played} definition(s))");
         return true;
     }
@@ -159,10 +160,14 @@ public sealed partial class ZeppelinRuntime
         return FindUnder(zep.Host, name);
     }
 
-    // The authored anim's own duration: the max event end (start + run_time) across the def's
-    // sequences. Null when no def resolves, the caller falls back to the invented constant.
-    private float? DurationOf(string animName)
+    // The authored anim's own duration: a generated hull's own animation's length, else the max event end
+    // (start + run_time) across the def's sequences. Null when neither resolves, the caller falls back to the invented constant.
+    private float? DurationOf(Node3D host, string animName)
     {
+        if (ModelAnimations.Of(host)?.LengthOf(animName) is { } own)
+        {
+            return own;
+        }
         if (_runtime == null)
         {
             return null;
@@ -199,9 +204,9 @@ public sealed partial class ZeppelinRuntime
         }
 
         float Deploy(ZeppelinCannon c) =>
-            DurationOf(c.DeployAnim) ?? ZeppelinBroadside.FallbackDeploySeconds;
+            DurationOf(zep.Host, c.DeployAnim) ?? ZeppelinBroadside.FallbackDeploySeconds;
         float Retract(ZeppelinCannon c) =>
-            DurationOf(c.RetractAnim) ?? ZeppelinBroadside.FallbackDeploySeconds;
+            DurationOf(zep.Host, c.RetractAnim) ?? ZeppelinBroadside.FallbackDeploySeconds;
         var broadside = new ZeppelinBroadside(def, Deploy, Retract);
 
         // Resolve each cannon's world node (the muzzle) and its F18 zone pool (record-seeded
@@ -270,13 +275,13 @@ public sealed partial class ZeppelinRuntime
         foreach (var cannon in deploying)
         {
             Log.Info("weapons", $"zep: '{zep.Def.Node}' cannon '{cannon.Record.Node}' deploys ({cannon.DeploySeconds:0.#} s)");
-            _runtime?.PlayWithin(zep.Host, cannon.Record.DeployAnim, applyReset: false);
+            ModelAnimations.Play(_runtime, zep.Host, cannon.Record.DeployAnim);
             CannonMoved?.Invoke(_live.IndexOf(zep), broadside.Cannons.Select((c, i) => (c, i)).First(p => p.c == cannon).i, true);
         }
         foreach (var cannon in retracting)
         {
             Log.Info("weapons", $"zep: '{zep.Def.Node}' cannon '{cannon.Record.Node}' retracts");
-            _runtime?.PlayWithin(zep.Host, cannon.Record.RetractAnim, applyReset: false);
+            ModelAnimations.Play(_runtime, zep.Host, cannon.Record.RetractAnim, backward: cannon.Record.RetractAnim == cannon.Record.DeployAnim);
             CannonMoved?.Invoke(_live.IndexOf(zep), broadside.Cannons.Select((c, i) => (c, i)).First(p => p.c == cannon).i, false);
         }
 

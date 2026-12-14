@@ -800,10 +800,11 @@ def export(objs, out_dir, chapter, model, image_format="AUTO"):
     for o in bpy.context.scene.objects:
         o.select_set(o in objs)
     bpy.context.view_layer.objects.active = objs[0]
+    # A scene with no action writes no animation, so every model without one comes out as it always has.
     bpy.ops.export_scene.gltf(
         filepath=tmp, export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
         export_normals=True, export_texcoords=True, export_materials="EXPORT",
-        export_vertex_color="NONE", export_animations=False, export_extras=False,
+        export_vertex_color="NONE", export_animations=bool(bpy.data.actions), export_extras=False,
         export_image_format=image_format)
     dst = tmp + ".bin"
     os.replace(tmp, dst)

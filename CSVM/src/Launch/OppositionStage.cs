@@ -426,8 +426,8 @@ internal sealed class OppositionStage
             wr == null ? null
                 : (name, scope) => wr.FindNodes(name, scope) is { Count: > 0 } hits ? hits[0] : null,
             chapterNets, spec.World.GeneratorsPlane, SpawnFromGenerator,
-            wr == null ? null : (name, host) => wr.PlayWithin(host, name, applyReset: false).Count,
-            wr == null ? null : (name, host) => wr.StopWithin(host, name),
+            wr == null ? null : (name, host, backward) => ModelAnimations.Play(wr, host, name, backward),
+            wr == null ? null : (name, host) => ModelAnimations.Stop(wr, host, name),
             _in.NetTrailers.For);
         _in.WorldRoot.AddChild(generators);
         // Cutscene callback 800 credits through the runtime's host chain. Bound after the

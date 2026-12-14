@@ -72,6 +72,10 @@ public sealed partial class GeneratedModels : Node
     // A model file's meshless nodes (its marks) and where each stands, filled by Read.
     private static readonly Dictionary<string, Dictionary<string, Vector3>> Marks = new(StringComparer.Ordinal);
 
+    // A model file's animations, each track on the plain name of the file node it moves. Rests holds each moved node's
+    // rest transform, its hinge. Filled by Read for a file that carries animations; ModelAnimations plays them.
+    private static readonly Dictionary<string, (AnimationLibrary Library, Dictionary<string, Transform3D> Rests)> Animated = new(StringComparer.Ordinal);
+
     // The original's standard stage pair and the mineshack's death burst (docs/formats/destructibles.md).
     private static readonly ModelEffects Building = new("sputter_black_smoke_obj", "sputter_fire_smoke_obj",
         new[] { "large_fireball", "great_balls_of_fire", "large_black_smokeball" });
@@ -606,6 +610,11 @@ public sealed partial class GeneratedModels : Node
     /// <c>head0</c>). Each stands in the built model as a node of its name at its parts' middle, drawn about it.</summary>
     internal static IEnumerable<string> MovingOf(string model) => Read(model)?.Keys.Where(IsMoving) ?? Enumerable.Empty<string>();
 
+    /// <summary>The animations <paramref name="model"/>'s file carries, each track on the plain name of the file node it
+    /// moves. Null where it carries none.</summary>
+    internal static AnimationLibrary? AnimationLibraryOf(string model) =>
+        Read(model) != null && Animated.TryGetValue(FileOf(model), out var animated) ? animated.Library : null;
+
     private static bool IsMoving(string node) => node.TrimEnd("0123456789".ToCharArray()) is "truck" or "axle" or "rods" or "main" or "head"
         && char.IsDigit(node[^1]);
 
@@ -686,7 +695,8 @@ public sealed partial class GeneratedModels : Node
         if (!Folder.StartsWith("res://", StringComparison.Ordinal))
             return Files[model] = null;
         var state = new GltfState();
-        if (FileAccess.FileExists(path) && new GltfDocument().AppendFromBuffer(FileAccess.GetFileAsBytes(path), string.Empty, state) == Error.Ok)
+        var document = new GltfDocument();
+        if (FileAccess.FileExists(path) && document.AppendFromBuffer(FileAccess.GetFileAsBytes(path), string.Empty, state) == Error.Ok)
         {
             parts = new Dictionary<string, List<Part>>(StringComparer.Ordinal);
             var meshes = state.GetMeshes();
@@ -702,6 +712,8 @@ public sealed partial class GeneratedModels : Node
                     list.Add(PartOf(importer.GetSurfaceArrays(s), importer.GetSurfaceMaterial(s)?.ResourceName ?? string.Empty));
                 parts[node.OriginalName] = list;
             }
+            if (state.GetAnimations().Count > 0)
+                Animated[model] = AnimationsOf(model, document, state);
         }
         else
         {
@@ -709,6 +721,46 @@ public sealed partial class GeneratedModels : Node
         }
         Files[model] = parts;
         return parts;
+    }
+
+    // Godot's own glTF import builds the animations, generating the file's scene once and freeing it. Each track is put
+    // on the name of the file node it moves, which is that node's name in the built hull too.
+    private static (AnimationLibrary, Dictionary<string, Transform3D>) AnimationsOf(string model, GltfDocument document, GltfState state)
+    {
+        var library = new AnimationLibrary();
+        var rests = new Dictionary<string, Transform3D>(StringComparer.Ordinal);
+        var scene = document.GenerateScene(state);
+        try
+        {
+            var byPath = state.GetNodes().ToDictionary(n => n.GetSceneNodePath(state, false).ToString(), StringComparer.Ordinal);
+            foreach (var player in scene.FindChildren("*", nameof(AnimationPlayer), true, false).OfType<AnimationPlayer>())
+            {
+                foreach (string name in player.GetAnimationList())
+                {
+                    var animation = player.GetAnimation(name);
+                    for (int t = animation.GetTrackCount() - 1; t >= 0; t--)
+                    {
+                        var path = animation.TrackGetPath(t);
+                        if (!byPath.TryGetValue(path.GetConcatenatedNames(), out var node))
+                        {
+                            Log.Warn("world", $"generated models: {model}'s animation '{name}' moves '{path}', which is no node of the file; the track is dropped");
+                            animation.RemoveTrack(t);
+                            continue;
+                        }
+                        string property = path.GetConcatenatedSubNames();
+                        animation.TrackSetPath(t, property.Length > 0 ? $"{node.OriginalName}:{property}" : node.OriginalName);
+                        rests[node.OriginalName] = node.Xform;
+                    }
+                    library.AddAnimation(name, animation);
+                }
+            }
+        }
+        finally
+        {
+            scene.Free();
+        }
+        Log.Info("world", $"generated models: {model} carries {library.GetAnimationList().Count} animation(s), moving [{string.Join(",", rests.Keys)}]");
+        return (library, rests);
     }
 
     private static Part PartOf(Godot.Collections.Array arrays, string material)
@@ -1196,6 +1248,10 @@ public sealed partial class GeneratedModels : Node
                     drawn = Group(named, true, solids.Prepend(drawn).ToArray());
                 int top = parents.Contains(part) ? Group(part, true, drawn) : drawn;
                 _gamez.Nodes[top].Active = on;
+
+                // A part an animation moves stands on its hinge, and the file holds its mesh drawn about that hinge.
+                if (Animated.TryGetValue(FileOf(model), out var animated) && animated.Rests.TryGetValue(part, out var rest))
+                    _gamez.Nodes[top].Local = rest;
                 byName[part] = top;
             }
             // Parents sort before their own nodes (leng1 before leng1_prop), so each is built by the time it is asked for.
