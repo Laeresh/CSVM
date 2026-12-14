@@ -164,6 +164,12 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 27. ☐ Class hulls play the original's zeppelin sounds
 28. ☐ A CC0 sound for a hull that grounds over land
 
+### Wave H, follow-ups from the user's look at the classes
+
+29. ☐ Hangar bays and cranes sit attached, the trapeze built of girders
+30. ☐ The side crane clears the hull and swings from a door
+31. ☐ A class's siege guns are spread along the flank
+
 ## Dependency and parallelism notes
 
 A1 blocks B9 and decides its size. A4 blocks A5 and everything in Waves B to E. A5 blocks every item
@@ -1492,3 +1498,70 @@ land plays the one-shot once.
 
 **⚠ Traps.** Waits on the user's ear. A recording uploaded as CC0 by someone who did not make it is not
 CC0. <TODO: where a shipped CC0 sound lives in the tree and whether the release documents credit it.>
+
+## H29 ☐ Hangar bays and cranes sit attached, the trapeze built of girders
+
+**Goal.** No hangar bay or crane shows a part hanging free of the hull, and the crane under the keel is a
+girder frame like the Pandora's trapeze, not the kit's present arm.
+
+**Evidence (confidence: lead-only).** The user's look at the parked classes in the free camera: the bays
+and cranes are partly not attached, and the trapeze should read like the Pandora's.
+
+**Approach.** Look at each class's bays and cranes from below and from the side, stowed and deployed, and
+list every gap between a part and the hull or gondola it hangs from. Close each gap in the kit part, not
+per class. Rebuild `crane_trapeze` as a girder frame after the Pandora's trapeze, taken from pictures of
+the original's hull and from measured proportions, keeping its hook point, its swing and its action name
+so the hook rules and the rigger are untouched.
+
+**Model recommendation.** Opus.
+
+**Verify.** Every class regenerates; the hook and bay suites pass unchanged. The user judges matched
+pictures of the Pandora's trapeze and the new one, and of each class's bays and cranes.
+
+**⚠ Traps.** Nothing of the original's mesh or texture enters the repository; the girder frame is the
+kit's own geometry. The kit files are one lane: this item, H30, H31 and the Imperial's reshape do not run
+at the same time.
+
+## H30 ☐ The side crane clears the hull and swings from a door
+
+**Goal.** A side crane is not stuck in its hull, on Chicago first, and it comes out of a door in the
+gondola or gallery beside it, so its place on the hull makes sense.
+
+**Evidence (confidence: lead-only).** The user's look: Chicago's side crane sits inside the hull, and a
+side crane has no opening it could come from.
+
+**Approach.** Mount `crane_side` on the gondola or gallery at its station in place of the envelope, with
+a door in that wall that opens before the arm swings and shuts after it stows, in the crane's own action
+so the hook's approach drives both. A class whose side crane has no gondola or gallery at its station is
+refused by the generator with a line that says so.
+
+**Model recommendation.** Opus.
+
+**Verify.** Chicago and the cargo zeppelin regenerate with the crane clear of the hull stowed and
+deployed; the hook suites pass; the door travels to a co-op guest with the crane's action. The user
+judges the pictures.
+
+**⚠ Traps.** Chicago's stowed stern crane leaves its hook showing under the tail cone; fix it here if
+it is the same fault, and say so if it is not.
+
+## H31 ☐ A class's siege guns are spread along the flank
+
+**Goal.** One strike cannot take out all of a hull's siege guns: a set's guns stand at separate stations
+along each flank.
+
+**Evidence (confidence: traced).** Of the journal classes only Stonewall lists siege guns (one set, 4
+inch), built as one battery of three guns a flank at station 0.475 with 9 m between the guns
+(`stonewall.json`, `rules.json` `battery_guns`).
+
+**Approach.** Let a class's `batteries` place its guns at several stations, a battery of one gun being
+the smallest, and spread Stonewall's three a flank along its length. Each gun keeps its own door, its own
+hit points and its place in the broadside's firing order. <TODO: the user decides whether any other class
+should carry siege guns the journal does not list.>
+
+**Model recommendation.** Opus.
+
+**Verify.** Stonewall regenerates with its guns apart by more than a torpedo's blast radius; the battery
+and broadside suites pass with the new stations; a unit test over the class file. The user judges the
+picture.
+
+**⚠ Traps.** A dead battery gun disappears with no wreck; that stays as it is unless the user asks.
