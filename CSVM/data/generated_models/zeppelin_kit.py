@@ -501,6 +501,205 @@ def turret_parts(at, flak, barrels, ventral, aft, rng):
     return K.moved(cupola, R, at), K.moved(guns, R, at), K.moved(wreck, R, at), col, marks
 
 
+# ---- the hooks: a trapeze, a side crane and a stern crane. Each is drawn deployed, as a fixed base and an arm that
+# carries the hook. crane_<kind>() returns (mesh, arm, pivot, col): arm the indices of the mesh's faces that move,
+# pivot the arm's hinge, col the arm's own hull. The bake takes the mesh whole; swing() then parts the arm off it.
+# Each kind's motion, deployed (as drawn) to stowed: the path, the seconds it takes and its end. TUNE.
+
+SWINGS = {"side": ("rotation", 4.0, (0.0, -90.0, 0.0)), "trapeze": ("rotation", 3.0, (-90.0, 0.0, 0.0)),
+          "stern": ("location", 5.0, (0.0, 0.0, -75.0))}
+
+
+def hook_block(m, at, top):
+    """The folding arm from top down to its hoop, after the Pandora's: two box segments through an elbow, a
+    scissor brace mirroring them, and a closed triangular hoop whose bar is at at."""
+    x, y, z = at
+    apex = y + 2.4
+    drop = top - apex
+    e, ym = min(0.3 * drop, 5.0), (top + apex) / 2
+    box(m, x - 1.0, x + 1.0, top - 0.3, top, z - 1.6, z + 1.6, FS, bottom=True)
+    beam(m, (x, top, z), (x, ym, z + e), FS, 0.9)
+    beam(m, (x, ym, z + e), (x, apex, z), FS, 0.7)
+    beam(m, (x, top, z), (x, ym, z - e), FG, 0.35)
+    beam(m, (x, ym, z - e), (x, apex, z), FG, 0.35)
+    beam(m, (x, ym, z - e), (x, ym, z + e), CA, 0.15)
+    for a, b in (((0.0, apex), (1.6, y)), ((1.6, y), (-1.6, y)), ((-1.6, y), (0.0, apex))):
+        beam(m, (x + a[0], a[1], z), (x + b[0], b[1], z), FS, 0.24)
+
+
+def crane_side(hook, gx, gy0, under, flank=1):
+    """A lattice jib swung out from a mast on a gallery's flank: gx the gallery's half-width, gy0 its floor, under
+    the envelope's underside. Drawn to starboard with its hook at hook; flank -1 turns it about the station to port.
+    The jib swings aft about the mast to stow."""
+    m = Mesh()
+    x, y, z = hook
+    # A bracket off the gallery, the mast up into the envelope, the cab, and the lattice jib out to starboard.
+    box(m, gx, gx + 8.0, gy0 - 0.6, gy0, z - 5.0, z + 5.0, FS, bottom=True)
+    for dz in (-4.0, 4.0):
+        beam(m, (gx, gy0 - 6.0, z + dz), (gx + 8.0, gy0 - 0.6, z + dz), FS, 0.5)
+    mx = gx + 4.0
+    lattice(m, [(mx - 1.2, gy0, z - 1.2), (mx + 1.2, gy0, z - 1.2), (mx + 1.2, gy0, z + 1.2), (mx - 1.2, gy0, z + 1.2)],
+            [(mx - 1.2, under(mx, z) + 0.5, z - 1.2), (mx + 1.2, under(mx, z) + 0.5, z - 1.2), (mx + 1.2, under(mx, z) + 0.5, z + 1.2), (mx - 1.2, under(mx, z) + 0.5, z + 1.2)], FG, 5, t=0.4)
+    box(m, mx - 3.0, mx + 3.0, gy0 + 6.0, gy0 + 11.0, z - 3.5, z + 3.5, FP, top=True, bottom=True)
+    for s in (-1, 1):
+        K.face_on(m, (mx, gy0 + 9.0, z + s * 3.5), (0, 0, s), -2.2, 2.2, 0, 1.4, GL, lift=0.04)
+    K.face_on(m, (mx + 3.0, gy0 + 9.0, z), (1, 0, 0), -2.6, 2.6, 0, 1.4, GL, lift=0.04)
+    first = len(m.faces)
+    jy0, jy1, tip = gy0 + 4.5, gy0 + 11.5, x + 1.2
+    lattice(m, [(mx + 3.0, jy1, z - 1.6), (mx + 3.0, jy1, z + 1.6), (mx + 3.0, jy0, z + 1.6), (mx + 3.0, jy0, z - 1.6)],
+            [(tip, gy0 + 10.4, z - 0.5), (tip, gy0 + 10.4, z + 0.5), (tip, gy0 + 9.2, z + 0.5), (tip, gy0 + 9.2, z - 0.5)], FG, 14, t=0.45)
+    for dz in (-30.0, 30.0):
+        zz = z + dz
+        beam(m, (gx + 27.0, under(gx + 27.0, zz) + 0.3, zz), (tip - 1.0, gy0 + 10.6, z), CA, 0.2)
+    beam(m, (mx, under(mx, z) + 0.5, z), (tip - 1.0, gy0 + 10.6, z), CA, 0.2)
+    K.spoked(m, (x, gy0 + 9.8, z), 1.0, FS, n=12, spokes=4, t=0.14)
+    walk = [(mx + 3.0, jy0 + 0.3, z - 0.5), (mx + 3.0, jy0 + 0.3, z + 0.5), (tip - 2.0, gy0 + 9.4, z + 0.5), (tip - 2.0, gy0 + 9.4, z - 0.5)]   # the walkway along the jib
+    poly(m, walk, FS, (0, 1, 0))
+    poly(m, walk, FS, (0, -1, 0))
+    rail(m, walk[0], walk[3], FS, step=4.0)
+    hook_block(m, hook, gy0 + 9.8)
+    col = K.col_box(gx, x + 1.5, gy0 + 4.0, gy0 + 12.0, z - 2.0, z + 2.0)
+    arm, pivot = range(first, len(m.faces)), (mx, gy0 + 9.0, z)
+    if flank < 0:
+        turn = rot(ry=180.0)
+        m, col = K.moved(m, turn, pivot=(0.0, 0.0, z)), K.moved(col, turn, pivot=(0.0, 0.0, z))
+        pivot = (-mx, gy0 + 9.0, z)
+    return m, arm, pivot, col
+
+
+def crane_trapeze(hook, fy):
+    """A trapeze under an open bay in a floor at fy: the bay's leaves hang open beside a winch, and two short
+    A-frames carry the bar the hook hangs from, short enough that the winch draws a hooked plane into the bay. The
+    trapeze folds aft under the floor to stow."""
+    m = Mesh()
+    x, y, z = hook
+    # The bay open: the dark opening, its frame, the two leaves hanging, and the winch gantry inside.
+    K.face_on(m, (0, fy, z), (0, -1, 0), -9.0, 9.0, -8.0, 8.0, DK, lift=0.3)
+    for s in (-1, 1):
+        leaf = Mesh()
+        box(leaf, -0.2, 0.2, -8.9, 0.0, -8.0, 8.0, FP, top=True, bottom=True)
+        for dz in np.arange(-6.0, 6.1, 4.0):
+            box(leaf, -0.5, 0.5, -8.9, 0.0, dz - 0.15, dz + 0.15, FS, bottom=True)
+        put(m, leaf, rot(rz=s * 8.0), (s * 9.4, fy, z))
+        beam(m, (s * 9.4, fy - 0.5, z - 7.0), (s * 9.4, fy - 0.5, z + 7.0), FS, 0.4)
+    K.wheel(m, (0, fy - 1.0, z), 1.1, 5.0, FG, 12)
+    arm = []
+    for s in (-1, 1):
+        box(m, s * 3.4 - 0.3, s * 3.4 + 0.3, fy - 2.2, fy + 0.1, z - 1.0, z + 1.0, FS, bottom=True)
+        first = len(m.faces)
+        # The trapeze: two short A-frames to a bar, short enough that the winch draws a hooked plane into the bay.
+        beam(m, (s * 5.0, fy, z - 6.0), (s * 3.6, fy - 9.0, z), FS, 0.5)
+        beam(m, (s * 5.0, fy, z + 6.0), (s * 3.6, fy - 9.0, z), FS, 0.5)
+        beam(m, (s * 4.3, fy - 4.5, z - 3.0), (s * 4.3, fy - 4.5, z + 3.0), FS, 0.3)
+        arm += range(first, len(m.faces))
+    first = len(m.faces)
+    beam(m, (-4.6, fy - 9.0, z), (4.6, fy - 9.0, z), FS, 0.6)
+    lattice(m, [(-4.6, fy - 9.0, z), (-4.3, fy - 4.5, z - 3.0)], [(4.6, fy - 9.0, z), (4.3, fy - 4.5, z - 3.0)], FG, 6, t=0.2, lace=0.2)
+    hook_block(m, hook, fy - 1.0)
+    arm += range(first, len(m.faces))
+    col = K.col_box(-9.6, 9.6, fy - 9.4, fy, z - 8.0, z + 8.0)
+    return m, arm, (0.0, fy, z), col
+
+
+def crane_stern(hook):
+    """A three-chord lattice boom out of the tail cone, 75 m forward of its hook, with a planked gangway along its
+    top chord, a platform at its end and a ladder down beside the cable. The boom draws forward into the hull to
+    stow; the hatch it leaves by stays."""
+    m = Mesh()
+    x, y, z = hook
+    z0, z1 = z - 75.0, z + 1.0
+    lattice(m, [(0, 6.0, z0), (5.0, -4.0, z0), (-5.0, -4.0, z0)], [(0, 2.4, z1), (0.9, 0.6, z1), (-0.9, 0.6, z1)], FG, 12, t=0.6, lace=0.3)
+    gy0, gy1 = 7.0, 2.9
+    n = 12
+    for i in range(n):
+        za, zb = z0 - 6.0 + (z1 - 3.0 - (z0 - 6.0)) * i / n, z0 - 6.0 + (z1 - 3.0 - (z0 - 6.0)) * (i + 1) / n
+        ya, yb = gy0 + (gy1 - gy0) * i / n, gy0 + (gy1 - gy0) * (i + 1) / n
+        for q, k, o in (([(-1.1, ya, za), (1.1, ya, za), (1.1, yb, zb), (-1.1, yb, zb)], DE, (0, 1, 0)),
+                        ([(-1.1, ya - 0.2, za), (1.1, ya - 0.2, za), (1.1, yb - 0.2, zb), (-1.1, yb - 0.2, zb)], FS, (0, -1, 0))):
+            poly(m, q, k, o)
+        for s in (-1, 1):
+            rail(m, (s * 1.1, ya, za), (s * 1.1, yb, zb), FS, step=3.2)
+    hatch = len(m.faces)
+    # The hatch the gangway starts at, where it leaves the cone.
+    K.obox(m, (0, gy0, z0 - 6.0), (0, 0, 1), -1.0, 1.0, 0, 2.2, -0.3, 0.3, FS)
+    K.face_on(m, (0, gy0, z0 - 6.0), (0, 0, 1), -0.8, 0.8, 0.1, 2.0, DK, lift=0.32)
+    first = len(m.faces)
+    box(m, -2.6, 2.6, gy1 - 0.3, gy1 - 0.1, z1 - 3.0, z1 + 3.0, FS, top=False, bottom=True)
+    poly(m, [(-2.6, gy1 - 0.1, z1 - 3.0), (2.6, gy1 - 0.1, z1 - 3.0), (2.6, gy1 - 0.1, z1 + 3.0), (-2.6, gy1 - 0.1, z1 + 3.0)], DE, (0, 1, 0))
+    rail(m, (-2.6, gy1 - 0.1, z1 + 3.0), (2.6, gy1 - 0.1, z1 + 3.0), FS)
+    for s in (-1, 1):
+        rail(m, (s * 2.6, gy1 - 0.1, z1 - 3.0), (s * 2.6, gy1 - 0.1, z1 + 3.0), FS)
+    K.spoked(m, (0.0, 1.6, z), 0.9, FS, n=12, spokes=4, t=0.14)
+    ladder(m, (1.4, y + 1.0, z), (1.4, gy1 - 0.1, z), FS, (0, 0, 1))
+    beam(m, (1.4, y + 1.0, z), (0.4, y + 3.6, z), FS, 0.12)
+    hook_block(m, hook, 1.6)
+    col = K.col_box(-3.0, 3.0, -4.0, 8.5, z0, z + 4.0)
+    return m, list(range(hatch)) + list(range(first, len(m.faces))), (0.0, 0.0, z0), col
+
+
+def swing(obj, name, kind, arm, pivot, flank=1):
+    """Parts the arm (face indices, as crane_<kind> gave them) off the baked obj[name] into obj[name + "_arm"],
+    hinges it and its hull col_<name>_arm on pivot, and keys the action name: from deployed, as drawn, to stowed.
+    The hook point hangs under the arm (the rigger's ParentOf), so it follows."""
+    import bmesh
+    base = obj[name]
+    moving = base.copy()
+    moving.data = base.data.copy()
+    moving.name = moving.data.name = name + "_arm"
+    bpy.context.scene.collection.objects.link(moving)
+    keep = set(arm)
+    for o, drop in ((base, keep), (moving, set(range(len(base.data.polygons))) - keep)):
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bm.faces.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=[bm.faces[i] for i in sorted(drop)], context="FACES")
+        bm.to_mesh(o.data)
+        bm.free()
+    obj[moving.name] = moving
+    hinge(moving, pivot)
+    hinge(obj["col_" + moving.name], pivot)
+    path, seconds, end = SWINGS[kind]
+    end = tuple(a * flank for a in end) if kind == "side" else end
+    action(moving, name, path, [(0.0, (0.0, 0.0, 0.0)), (seconds, end)])
+
+
+def stow(obj, name, kind, flank=1, stowed=True):
+    """Poses obj[name + "_arm"] stowed, or back as drawn, for a review cell."""
+    import mathutils
+    o = obj[name + "_arm"]
+    path, _, (x, y, z) = SWINGS[kind]
+    if kind == "side":
+        y *= flank
+    o.rotation_euler = [math.radians(a) for a in (x, -z, y)] if path == "rotation" and stowed else (0.0, 0.0, 0.0)
+    if path == "location":
+        o.location = o.location + mathutils.Vector((x, -z, y)) * (1 if stowed else -1)
+
+
+# ---- cargo bay doors: two leaves under a floor, hinged at their outer edges, shut as drawn
+
+DOORS = "bay_doors"
+
+
+def bay_doors(near, gx, fy, z, half=8.0):
+    """A bay in a floor at fy, gx either side of the middle and half along it: its dark opening goes into near, and
+    the two leaves that shut it come back as (left mesh, left hinge, right mesh, right hinge)."""
+    K.face_on(near, (0, fy, z), (0, -1, 0), -gx, gx, -half, half, DK, lift=0.05)
+    out = []
+    for s in (-1, 1):
+        leaf = Mesh()
+        x0, x1 = sorted((0.0, s * gx))
+        box(leaf, x0, x1, fy - 0.45, fy - 0.15, z - half, z + half, FP, top=True, bottom=True)
+        for dz in np.arange(-half + 2.0, half - 1.0, 4.0):
+            box(leaf, x0, x1, fy - 0.6, fy - 0.45, z + dz - 0.15, z + dz + 0.15, FS, bottom=True)
+        out += [leaf, (s * gx, fy - 0.3, z)]
+    return out
+
+
+def open_doors(o, side):
+    """Keys a leaf's swing open, 80 degrees down about its hinge, as the shared action DOORS."""
+    action(o, DOORS, "rotation", [(0.0, (0.0, 0.0, 0.0)), (2.0, (0.0, 0.0, 80.0 * side))])
+
+
 # ---- the logo squares: UV 0..1 across the square, v up, material logo
 
 def logo_flank(H, side, half=17.0, phi=math.radians(30.0), n=12, rho=50.0, z0=0.0):

@@ -9,7 +9,7 @@ document kept outside the repository; a class file copies its figures only.
 
 - [Conceptual model](#conceptual-model)
 - [Reference](#reference): [class file](#class-file), [`journal`](#journal), [turrets](#turrets),
-  [siege guns](#siege-guns), [`shape`](#shape), [`route_motion`](#route_motion), [`overrides`](#overrides),
+  [siege guns](#siege-guns), [`shape`](#shape), [hooks](#hooks), [`route_motion`](#route_motion), [`overrides`](#overrides),
   [`rules.json`](#rulesjson), [the cargo zeppelin](#the-cargo-zeppelin)
 - [Reader rules and edge cases](#reader-rules-and-edge-cases): [resolution](#resolution),
   [refusals](#refusals)
@@ -37,7 +37,7 @@ order mark is tolerated. Four top-level keys, no others:
 | Key | Required | Meaning |
 |---|---|---|
 | `journal` | yes | the journal's figures for the class, below |
-| `shape` | no | what the model generator needs and the journal does not print; the reader keeps it opaque |
+| `shape` | no | what the model generator needs and the journal does not print; the reader reads its `hooks` alone |
 | `route_motion` | no | `true` where the class flies its borrowed route's motion, below; default `false` |
 | `overrides` | no | resolved numbers replaced outright, below |
 
@@ -109,10 +109,10 @@ battery's damage factor on the cannonball is `siege_damage_factor[calibre]`.
 ### `shape`
 
 What the model generator (`CSVM/data/generated_models/zeppelin.py`) needs and the journal does not print.
-The C# reader keeps it opaque; the generator refuses an unknown or missing key or a malformed value, naming
+The C# reader reads `hooks` alone; the generator refuses an unknown or missing key or a malformed value, naming
 the file and the key (`chicago.json shape.fins: unknown fin form ...`). A class with an empty `shape` has no
 model. A station is a share of the hull's length, 0 at the bow and 1 at the stern. Every key is required
-except an area's `above` and `below`.
+except an area's `above` and `below`, `hooks` and `bay_doors`.
 
 | Key | Form | Meaning |
 |---|---|---|
@@ -124,6 +124,8 @@ except an area's `above` and `below`.
 | `engine_rows` | list of `{from, to, count, height}` | `count` pods a side spaced evenly from station `from` to `to`, at `height` × half the envelope's height (negative below the waist); the counts of a side add up to half the class's engines |
 | `logo` | `{at, half, above}` | the flank logo's station, half its side in metres, and degrees above the waist |
 | `masks` | `nation`, `corporation`, `security`, `pirate` | one paint pattern per owner kind, below |
+| `hooks` | list of `{kind, at, flank}` | the hooks a plane boards on, below; default none |
+| `bay_doors` | list of stations | a cargo bay under the gondola at each station, its two leaves shut as built; default none |
 
 Gas bags, the engine count and the length come from the resolved class, not from `shape`: one section per
 gas bag, cut evenly along the hull, and one pod per engine, split evenly port and starboard.
@@ -156,6 +158,35 @@ one). The cargo zeppelin's seed draws only from its own six forms, so a new form
 A sloped edge draws a sweep or a diagonal; equal pairs draw a stripe along the hull; an area without edges is
 a band round it. The pattern lives in the mask, the colours never do: the game tints colour 1, 2 and 3 with
 the owning faction's colours.
+
+### Hooks
+
+Each entry of `shape.hooks` is one hook the generator builds from the shared kit (`zeppelin_kit.py`'s
+`crane_<kind>`), in list order:
+
+| Key | Form | Meaning |
+|---|---|---|
+| `kind` | a key of `rules.json`'s `hooks` | `trapeze`, `side` or `stern` |
+| `at` | station | where the hook point hangs along the hull; a stern crane's lies past the stern, above 1 |
+| `flank` | `starboard` or `port` | a side crane's flank, required on a side crane and refused on any other |
+
+| Kind | On the model | Stowed |
+|---|---|---|
+| `trapeze` | two A-frames under an open bay in the envelope's underside, the hook point 13.5 m under it | folded aft under the bay, 90 degrees about its bar's hinge, over 3 s |
+| `side` | a lattice jib out from a mast on the gondola under its station, the hook point 72 m off the gondola's flank and 11 m under its floor | swung aft against the hull, 90 degrees about the mast, over 4 s |
+| `stern` | a lattice boom out of the tail cone, the hook point 75 m aft of the boom's root | drawn 75 m forward into the hull, over 5 s |
+
+The generator names the first hook of a kind `crane_<kind>` and the next `crane_<kind>1` and so on.
+Each is a fixed base, its moving arm `crane_<kind>_arm` with the arm's hull `col_crane_<kind>_arm`, and the
+mark `hookpoint_<kind>` at the hook. The action `crane_<kind>` swings the arm from deployed, as drawn, to
+stowed. A built hull stands each crane stowed, deploys it while a plane is on its hook's approach, and
+stows it once none is. A side crane or a bay door needs a gondola under its station, and the generator
+refuses one without, as it refuses an unknown kind. The C# reader refuses an unknown kind too, naming the
+file and the key (`test.json shape.hooks[0].kind: names no hook kind "boom"`).
+
+The leaves of each bay door are `bay_door<i>_l` and `bay_door<i>_r`, hinged at the bay's outer edges, and
+the one action `bay_doors` opens them all 80 degrees over 2 s. They stand open while a plane hangs on any of
+the hull's hooks.
 
 ### `route_motion`
 
@@ -197,6 +228,20 @@ Every key is required, and an unknown key is refused.
 | `size_classes` | per size class, `max_rate_yaw_deg` (°/s) and `max_accel` (m/s²) |
 | `lift_bands` | per lift band (`Low`, `Average`, `High`), the climb limit as `max_rate_pitch_deg` (°/s) |
 | `roles` | per role, a template of `speed` (band), `lift` (lift band) and `armor` (grade); each optional |
+| `hooks` | per hook kind, its approach: `offset`, `from`, `start_m` and `radius_m`, below |
+
+A hook kind's approach is measured from its hook point, deployed. `offset` ([x, y, z] metres) is where the
+boarding's hook-on volume hangs, `Boarding.Approach`, C4's `cg_initiate_hookup` half cone on
+`cg_manual_hook`, 2.7 m over the original's side crane hook point. `from` ([x, y, z], the hull's frame,
++z astern) is the direction a plane comes from. The approach is the cylinder of `radius_m` from the offset
+out along `from` to `start_m`; a plane inside it deploys the crane, and a crane takes a plane only once it
+stands deployed. The game and the generator read the same table, whose first values are:
+
+| Kind | `offset` | `from` | `start_m` | `radius_m` |
+|---|---|---|---|---|
+| `trapeze` | [0, 2.7, 0] | [0, −0.3, 1] | 400 | 80 |
+| `side` | [0, 2.7, 0] | [0, 0, 1] | 400 | 120 |
+| `stern` | [0, 2.7, 0] | [0, 0, 1] | 400 | 120 |
 
 The penetration tiers are: 0 for the .30 and .40 calibre guns, 1 for .50 and .60, 2 for .70 and
 the armor-piercing rocket (`wep_05`), 3 for the aerial torpedo (`wep_14`) and the cannonball
@@ -216,7 +261,9 @@ is `light`, Med and Average are `average`, and High and Heavy are `heavy`.
 `cargo_hull.json` is the career's own cargo airship, the model `cargo_hull.py` builds; it is not a
 journal class. Its `journal` block holds that hull's own figures in the journal's form (2185 ft, 8
 engines, 300 tons of lift for 5 gas bags, armor `Heavy`, two dorsal and two gondola turrets). It sets
-`route_motion`, so it flies the borrowed route's speed and limits. Its `overrides` keep the hit points
+`route_motion`, so it flies the borrowed route's speed and limits. Its `shape` holds only `hooks`, the three
+cranes its own script builds, of which a seed shows one: a starboard side crane at 0.5695, the trapeze at
+0.5 and the stern crane at 1.0631. Its `overrides` keep the hit points
 at 120, 70 and 60 at the heavy grade and set `keel_m` to 84. Its turrets fire the chapter's AA gun
 (`MSG_TUR_AAA`'s `wep_27`) at that entry's rate, since its build asks the rigger for chapter guns, so
 their calibre and barrels are recorded only.
@@ -246,8 +293,9 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
 
 - an unknown key at the top level, in `journal`, in a turret or siege gun entry, or in `overrides`;
 - a `route_motion` that is neither `true` nor `false`;
-- a role, size class, armor word, speed band, turret kind, turret place or calibre that `rules.json`
-  does not name;
+- a role, size class, armor word, speed band, turret kind, turret place, calibre or hook kind that
+  `rules.json` does not name;
+- a hook kind's approach whose `from` is no direction;
 - a malformed value (a string where a number belongs, a count out of range);
 - a number neither the class, its role template nor an override resolves (no `lift_tons` leaves
   `gas_bags` unresolved), and an armor grade neither the class nor its role resolves.
@@ -260,7 +308,9 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
 - The weapon ids are read from the install's `weapons.zrd` ([weapons.md](weapons.md)): every
   calibre the journal prints from .30 to .70 has its own gun.
 - The hit-point factors, the size class and lift band limits and `gas_bag_round_up_from` are first
-  values for tuning, not figures from the journal.
+  values for tuning, not figures from the journal. So are the hook approaches' `start_m`, `radius_m` and
+  `from`, and the swings' angles and times.
 - `CSVM.Tests/ZeppelinModelTests.cs` reads each class model that has a `shape` and checks it holds exactly
-  the sections, engine pods and turrets of each kind the class resolves to, with each engine mount on its pod. A `shape` is read from the journal's picture of the
+  the sections, engine pods and turrets of each kind the class resolves to, with each engine mount on its pod,
+  and the hooks it lists, each hook point at its station. A `shape` is read from the journal's picture of the
   class for its silhouette and where the paint bands sit; its colours, lettering and logo are not copied.

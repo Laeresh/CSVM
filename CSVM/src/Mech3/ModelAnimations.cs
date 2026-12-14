@@ -101,6 +101,30 @@ public sealed partial class ModelAnimations : Node
         return true;
     }
 
+    /// <summary>Poses <paramref name="name"/>'s parts at once at its end, or at its start when <paramref name="backward"/>,
+    /// as a hull built or joined mid-way stands. A later <see cref="Play"/> toward the other end runs from there.</summary>
+    public void Finish(string name, bool backward = false)
+    {
+        if (!_players.TryGetValue(name, out var player))
+            return;
+        player.Stop();
+        var animation = player.GetAnimation(name);
+        var root = player.GetNode(player.RootNode);
+        for (int t = 0; t < animation.GetTrackCount(); t++)
+        {
+            if (root.GetNodeOrNull<Node3D>(animation.TrackGetPath(t).GetConcatenatedNames()) is not { } part || animation.TrackGetKeyCount(t) == 0)
+                continue;
+            var pose = animation.TrackGetKeyValue(t, backward ? 0 : animation.TrackGetKeyCount(t) - 1);
+            var type = animation.TrackGetType(t);
+            if (type == Animation.TrackType.Rotation3D)
+                part.Quaternion = pose.AsQuaternion();
+            else if (type == Animation.TrackType.Position3D)
+                part.Position = pose.AsVector3();
+            else if (type == Animation.TrackType.Scale3D)
+                part.Scale = pose.AsVector3();
+        }
+    }
+
     /// <summary>Holds <paramref name="name"/> where it stands.</summary>
     public void Stop(string name)
     {

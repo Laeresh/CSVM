@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using CSVM.Utils;
+using Godot;
 
 namespace CSVM.Mech3;
 
@@ -19,9 +20,27 @@ public enum ArmorGrade
 /// <summary>A role's chosen value per stat, filling what a class's journal does not print. Null where the role names none.</summary>
 public sealed record ZeppelinRoleTemplate(string? Speed, string? Lift, ArmorGrade? Armor);
 
+/// <summary>A hook kind's approach, in its hook point's frame. <paramref name="Offset"/> is where the boarding's hook-on
+/// volume hangs from the hook point. The approach is a cylinder of <paramref name="RadiusM"/> from there out along
+/// <paramref name="From"/>, where a plane comes from, to <paramref name="StartM"/>, where the approach starts.</summary>
+public sealed record HookApproach(Vector3 Offset, Vector3 From, float StartM, float RadiusM)
+{
+    /// <summary>The frame the hook-on volume hangs in, for a hook point standing at <paramref name="hookPoint"/>.</summary>
+    public Transform3D Frame(Transform3D hookPoint) => hookPoint * new Transform3D(Basis.Identity, Offset);
+
+    /// <summary>Whether <paramref name="plane"/> is on the approach hung at <paramref name="frame"/> (<see cref="Frame"/>).</summary>
+    public bool Holds(Transform3D frame, Vector3 plane)
+    {
+        var local = frame.AffineInverse() * plane;
+        var axis = From.Normalized();
+        float along = local.Dot(axis);
+        return along >= 0f && along <= StartM && (local - (axis * along)).Length() <= RadiusM;
+    }
+}
+
 /// <summary>
 /// The shared rules in <c>CSVM/data/zeppelins/rules.json</c> that turn a class's journal figures into game numbers.
-/// They hold the speed bands, unit factors, gas bag and hit-point rules, weapon tables and role templates. Engine-free. Format page: docs/formats/zeppelin-classes.md.
+/// They hold the speed bands, unit factors, gas bag and hit-point rules, weapon tables, role templates and each hook kind's approach. Engine-free. Format page: docs/formats/zeppelin-classes.md.
 /// </summary>
 public sealed record ZeppelinRules
 {
@@ -29,7 +48,7 @@ public sealed record ZeppelinRules
     {
         "speed_bands", "mph_to_mps", "feet_to_m", "tons_per_gas_bag", "gas_bag_round_up_from", "armor_words", "base_hp",
         "armor_hp_factor", "penetration_tiers", "gun_weapons", "flak_weapon", "turret_places", "siege_damage_factor",
-        "battery_guns", "squadron_aircraft", "size_classes", "lift_bands", "roles",
+        "battery_guns", "squadron_aircraft", "size_classes", "lift_bands", "roles", "hooks",
     };
 
     public required IReadOnlyDictionary<string, float> SpeedBands { get; init; }
@@ -77,6 +96,9 @@ public sealed record ZeppelinRules
     public required IReadOnlyDictionary<string, float> LiftBandPitchRate { get; init; }
 
     public required IReadOnlyDictionary<string, ZeppelinRoleTemplate> Roles { get; init; }
+
+    /// <summary>Each hook kind's approach, by the kind a class file's <c>shape.hooks</c> names.</summary>
+    public required IReadOnlyDictionary<string, HookApproach> Hooks { get; init; }
 
     /// <summary>The rules in <paramref name="json"/>, read from <paramref name="file"/>. Throws <see cref="InvalidDataException"/>
     /// naming the file and key on a missing, unknown or malformed entry.</summary>
@@ -135,6 +157,15 @@ public sealed record ZeppelinRules
 
                 return new ZeppelinRoleTemplate(speed, lift, role.TryGetProperty("armor", out var a) ? Grade(Text(a, $"{at}.armor"), $"{at}.armor") : null);
             }),
+            Hooks = Map(Get("hooks"), $"{file} hooks", (v, at) =>
+            {
+                var hook = Fields(v, at, "offset", "from", "start_m", "radius_m");
+                var from = Point(Required(hook, "from", at), $"{at}.from");
+                return from.LengthSquared() > 0f
+                    ? new HookApproach(Point(Required(hook, "offset", at), $"{at}.offset"), from,
+                        Number(Required(hook, "start_m", at), $"{at}.start_m"), Number(Required(hook, "radius_m", at), $"{at}.radius_m"))
+                    : throw Fail($"{at}.from", "is no direction");
+            }),
         };
     }
 
@@ -172,6 +203,11 @@ public sealed record ZeppelinRules
 
     internal static string Text(JsonElement e, string at) =>
         e.ValueKind == JsonValueKind.String ? e.GetString()! : throw Fail(at, "is not a string");
+
+    // An [x, y, z] list.
+    private static Vector3 Point(JsonElement e, string at) => e.ValueKind == JsonValueKind.Array && e.GetArrayLength() == 3
+        ? new Vector3(Number(e[0], at), Number(e[1], at), Number(e[2], at))
+        : throw Fail(at, "is not an [x, y, z] list");
 
     private static ArmorGrade Grade(string word, string at) =>
         Enum.GetValues<ArmorGrade>().Cast<ArmorGrade?>().FirstOrDefault(g => string.Equals(g.ToString(), word, StringComparison.OrdinalIgnoreCase))

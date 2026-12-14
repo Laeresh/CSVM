@@ -50,7 +50,6 @@ internal sealed class Site
     // A cargo zeppelin's side crane and its hook, boarded on a raid. Every world's cargo hulls carry the same rig.
     private const string Crane = "zcrane";
     private const string CraneHook = "zcrane_hook";
-    private const string HookPoint = "hookpoint";
     private const string StoryPods = "brokenzep";
 
     // C4/M03's docking on that crane (docs/career-mode.md): cg_hookup_player hooks the plane and runs
@@ -107,6 +106,9 @@ internal sealed class Site
     // B11: the transport's crane hook a raid boards on, null where the hull has none, and the docking
     // film the boarding plays, null outside it. The capture counts only once the film lets the plane go.
     // #433: a hull without the crane is boarded at its cargo bay.
+    // The hook in use is the one boarded, else the first.
+    private ZeppelinHooks? _hooks;
+    private HullHook? _hook;
     private Node3D? _hookpoint;
     private Node3D? _bay;
     private DockingRun? _docking;
@@ -192,9 +194,13 @@ internal sealed class Site
     internal Node3D? DockNode => Dock;
 
     /// <summary>The frame <see cref="Boarding.Approach"/> hangs in: <c>cg_manual_hook</c>'s place on the crane, else the dock's own.</summary>
-    internal Transform3D? ApproachFrame => _hookpoint != null
-        ? _hookpoint.GlobalTransform * new Transform3D(Basis.Identity, Boarding.HookToApproach)
-        : Dock?.GlobalTransform;
+    internal Transform3D? ApproachFrame => _hooks != null && _hook != null ? _hooks.Frame(_hook) : Dock?.GlobalTransform;
+
+    /// <summary>The prize's hooks and their motion, null where it has none. Read by the suites.</summary>
+    internal ZeppelinHooks? Hooks => _hooks;
+
+    /// <summary>The hook the prize is boarded on, else its first. Read by the suites.</summary>
+    internal HullHook? Hook => _hook;
 
     /// <summary>Opens the docking film's episode on the session's cutscene host, true when it did. It takes the
     /// view and the plane out of flight with no skip, since cg_hookup_player raises no code 20. Unset, the docking plays unfilmed.</summary>
@@ -568,7 +574,9 @@ internal sealed class Site
         }
 
         _target = hull;
-        _hookpoint = world.FindNodes(HookPoint, hull).FirstOrDefault();
+        _hooks = ZeppelinHooks.Of(hull, world);
+        _hook = _hooks?.All[0];
+        _hookpoint = _hook?.Point;
         _bay = _hookpoint == null ? world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault() : null;
         PrizeEngines = _director.EnemyHull is { } def ? Zeppelins.PooledEngines(def.Node) : null;
     }
@@ -739,8 +747,17 @@ internal sealed class Site
 
         MarkBoarding(rigs);
 
+        // Each crane swings out while a plane is on its hook's approach, and a plane boards only on a hook standing out.
+        var planes = rigs.Select(r => r.Controller).OfType<FlightController>().Where(p => p.InPlay).ToList();
+        var hooks = _hooks?.All ?? Array.Empty<HullHook>();
+        foreach (var hook in hooks)
+            _hooks!.Swing(hook, planes.Any(p => _hooks.OnApproach(hook, p.WorldPosition)));
+        var frames = hooks.Where(h => _hooks!.Ready(h)).Select(h => (Hook: (HullHook?)h, Frame: _hooks!.Frame(h))).ToList();
+        if (_hooks == null)
+            frames.Add((null, ApproachFrame!.Value));
+
         // The speed band shows only as a refusal, once each time a plane comes onto the approach too fast.
-        bool fast = rigs.Any(r => r.Controller is { InPlay: true } p && Boarding.TooFast(ApproachFrame!.Value, p.WorldPosition, p.Attitude, p.WorldVelocity.Length()));
+        bool fast = planes.Any(p => frames.Any(f => Boarding.TooFast(f.Frame, p.WorldPosition, p.Attitude, p.WorldVelocity.Length())));
         if (fast && !_tooFast)
         {
             _post(Lines.Text("career_flight.too_fast_to_board"));
@@ -750,13 +767,16 @@ internal sealed class Site
         foreach (var rig in rigs)
         {
             if (rig.Controller is { InPlay: true } plane
-                && Boarding.Boards(_surrendered, ApproachFrame!.Value, plane.WorldPosition, plane.Attitude, plane.WorldVelocity.Length()))
+                && frames.FindIndex(f => Boarding.Boards(_surrendered, f.Frame, plane.WorldPosition, plane.Attitude, plane.WorldVelocity.Length())) is >= 0 and var boarded)
             {
+                _hook = frames[boarded].Hook ?? _hook;
+                _hookpoint = _hook?.Point ?? _hookpoint;
                 // B11: a raid keeps the cargo, not the hull; a transport rolls A4's fitted-plane find instead.
                 _capture = new CapturedPrize(_director.CargoRaid ? PrizeKind.Transport : PrizeKind.Zeppelin, prize.Node, tunes.PrizeZeppelinCaptives);
                 _docking = _hookpoint != null ? DockingRun.Start(this, plane) : null;
                 if (_docking != null)
                 {
+                    _hooks?.Hang(true);
                     _director.SendDocking(rig.Index);
                 }
                 else
@@ -776,7 +796,14 @@ internal sealed class Site
     internal bool FollowDocking(FlightController copy)
     {
         EndDocking();
+
+        // The host boards on the hook nearest its plane, which a guest's crane swings out to at once.
+        _hook = _hooks?.All.MinBy(h => _hooks.Frame(h).Origin.DistanceSquaredTo(copy.WorldPosition)) ?? _hook;
+        _hookpoint = _hook?.Point ?? _hookpoint;
+        if (_hook != null)
+            _hooks!.Swing(_hook, true, atOnce: true);
         _docking = _hookpoint != null ? DockingRun.Start(this, copy) : null;
+        _hooks?.Hang(_docking != null);
         return _docking != null;
     }
 
@@ -791,6 +818,9 @@ internal sealed class Site
 
         _docking.Release();
         _docking = null;
+        if (_hook != null)
+            _hooks!.Swing(_hook, false);
+        _hooks?.Hang(false);
         if (_director.EnemyHull is { } prize)
         {
             Zeppelins?.Unshield(prize.Node);
@@ -1210,7 +1240,7 @@ internal sealed class Site
         {
             // C4/M03's film rides its own crane into its own hull and films it from that hull's bay. On ours the plane
             // flies the start of the film's ride, watched from astern, and the shot cuts before the ride enters the hull.
-            if (site._world is { } ours && site._target is { } own && own.Name == CargoHull.Node)
+            if (site._world is { } ours && site._target is { } own && site._hook?.Crane != null)
             {
                 var start = new Transform3D(plane.GlobalBasis.Orthonormalized(), plane.GlobalPosition);
                 var held = new Node3D { Name = DockingCarriage };

@@ -1189,8 +1189,10 @@ review cells to `<folder>/cargo_hull/`: the bare hull, each fitting close, one s
 each layout tinted in an owner's colours (`REVIEW`). The script prints a `CARGO_HULL` line of triangle counts
 and one of the marks' positions.
 
-The envelope loft, frames, nacelles, fin forms, stand-ins, collision hulls, debris, logo squares, mask bake and
-review scene live in `CSVM/data/generated_models/zeppelin_kit.py`, which the class generator below shares. The
+The envelope loft, frames, nacelles, fin forms, stand-ins, collision hulls, debris, logo squares, the three hook
+parts, mask bake and review scene live in `CSVM/data/generated_models/zeppelin_kit.py`, which the class generator
+below shares. The cargo hull builds its cranes with the kit's `crane_side`, `crane_trapeze` and `crane_stern`, each
+parted into `crane_<kind>` and its moving `crane_<kind>_arm` after the bake. The
 kit's fin forms are drawn at this hull's size, so the cargo hull builds them unscaled; it rolls its tail from
 its own six forms, and a form added to the kit for a class never joins that roll.
 
@@ -1204,19 +1206,23 @@ per engine, half a side), `fins` (the class's one fin form), `near0` (the gondol
 `collision<n>`, `col_<pod>` and `col_fins<n>`, `debris<n>`, and the logo squares `logo_r`, `logo_l`,
 `logo_fin_r` and `logo_fin_l`. Each gun turret is `turret<n>` (its cupola) and `gun<n>` (one or two barrels) with
 `turret<n>_wreck`, `col_turret<n>` and the empties `turret<n>_at`, `gun<n>_at` and `firepoint<n>`; a flak turret is
-the same under `flak_` with a rack of six rockets for its guns. The kit's `turret_seat` and `turret_parts` draw them
+the same under `flak_` with a rack of six rockets for its guns. Each hook of `shape.hooks` is `crane_<kind>` with
+`crane_<kind>_arm`, `col_crane_<kind>_arm` and the empty `hookpoint_<kind>`, and each bay door of `shape.bay_doors`
+is the leaves `bay_door<i>_l` and `bay_door<i>_r` ([formats/zeppelin-classes.md](formats/zeppelin-classes.md),
+"Hooks"). The kit's `turret_seat` and `turret_parts` draw them
 and the generator's `mounts()` places them by the class's turret places, in the order
 [formats/zeppelin-classes.md](formats/zeppelin-classes.md) gives; each seat is in `near0`. Beside it go the atlases `<class>` (4K) and `<class>_fit` (2K) with their normal
 maps, `<class>_fit_mask`, and the four owner-kind masks `<class>_mask_{nation,corporation,security,pirate}`,
 which the class file's `shape.masks` draws on the hull atlas's UV.
 
-The script refuses a class whose journal lists siege guns: the kit has no battery, hangar or hook part yet,
+The script refuses a class whose journal lists siege guns: the kit has no battery or hangar part yet,
 and `build()` marks where each goes. `-Fins <form>` builds the class with another fin form into
 `.scratch/zeppelin_fins/` for a look, and `-Flak` builds it with every turret a flak turret into
 `.scratch/zeppelin_flak/`, both leaving `models/` alone. `--render` writes review cells to
 `<folder>/<class>/`: the hull broadside, from a bow and a stern quarter and from below, one section burnt to
-its frame, each mask tinted in three flat test colours, and the first turret of each place close
-(`turret__<place>`). The script prints a `ZEPPELIN` line with the length, section and pod counts, triangle counts,
+its frame, each mask tinted in three flat test colours, the first turret of each place close
+(`turret__<place>`), each hook deployed and stowed (`hook__<crane>_deployed`, `_stowed`) and each bay door shut and
+open (`doors__<i>_shut`, `_open`). The script prints a `ZEPPELIN` line with the length, section and pod counts, triangle counts,
 atlas sizes and the file's size, and a `ZEPPELIN <class> turrets:` line naming each turret's node, place, kind and barrels.
 
 ### Moving parts
@@ -1233,11 +1239,19 @@ animation of that name and the game plays by name on the sim clock (`ModelAnimat
 - `action(obj, name, path, keys)` keys the object: `keys` are `(seconds, (x, y, z))` in the gamez frame, the
   first at 0 s and at rest, `path` `"rotation"` (degrees about the hinge) or `"location"` (metres off it),
   linear between keys. Each action goes on a muted NLA track of its own, so the file's rest pose is the
-  object's own; objects that move together share one name.
+  object's own; objects that move together share one name, and the file carries one animation with a track
+  for each.
+- `swing(obj, name, kind, arm, pivot, flank)` parts a baked hook part's arm off it, hinges the arm and its hull
+  and keys the kind's swing (`SWINGS`) as the action `name`, from deployed to stowed. `open_doors` keys a bay
+  door's leaf as the shared action `bay_doors`.
+
+A node a moving part carries hangs under it through the reader's `parentOf` (`ZeppelinRigger.ParentOf`): the reader
+puts each child and mark in its parent's frame, so a hook point under a crane's arm follows the swing.
 
 `city_blender.export` writes animations only when the scene holds an action, so a model that authors none
 comes out byte for byte as before. A close or a retract that names the same animation as its opening plays it
-backward. `hinge_box.py` is the test fixture: a box whose flap opens 90 degrees in 2 s as `open`, written to
+backward. `hinge_box.py` is the test fixture: a box whose two flaps open 90 degrees in 2 s as the one action
+`open`, with the mark `flap_tip` on the first flap's edge, written to
 `models/hinge_box.glb.bin` by `.\scripts\MakeVegetationModel.ps1 -Folder generated_models -Species hinge_box
 -NoRender` (no photos needed). The suite `model-animations` and `ModelAnimationFileTests` read it.
 

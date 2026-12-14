@@ -10,8 +10,8 @@ namespace CSVM.Session.Career;
 /// zeppelin assault and the cargo raid share it. A prize strikes its colours when its engines are
 /// dead, or when every plane of its escort is down and <see cref="CareerTunes.SurrenderEngineShare"/>
 /// of its engines are. A surrendered prize is boarded on the original's crane docking approach
-/// (<see cref="Approach"/>). It hangs under the prize's dock: a cargo hull's side crane hook, else its
-/// cargo bay. The caller passes the dock's frame.
+/// (<see cref="Approach"/>). It hangs under the prize's dock: a hook, where its kind's approach puts it
+/// (<c>ZeppelinRules.Hooks</c>), else its cargo bay. The caller passes the dock's frame.
 /// </summary>
 public static class Boarding
 {
@@ -34,10 +34,6 @@ public static class Boarding
         HalfNormal = Vector3.Down,
         Radius = 32f,
     };
-
-    /// <summary>Where <see cref="Approach"/>'s node stands in the side crane's <c>hookpoint</c> frame. Both hang on
-    /// <c>zcrane_hook</c>: <c>cg_manual_hook</c> 1.5 m under it, the hook point 4.2 m.</summary>
-    public static readonly Vector3 HookToApproach = new(0f, 2.7f, 0f);
 
     // A prize's crates draw on every goods kind, so an appended kind turns up in the hold.
     private static readonly int LastGoods = Enum.GetValues<GoodsKind>().Length - 1;

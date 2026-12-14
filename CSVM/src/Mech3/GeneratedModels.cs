@@ -1224,12 +1224,21 @@ public sealed partial class GeneratedModels : Node
             var byName = new Dictionary<string, int>(StringComparer.Ordinal);
             var parents = parts.Keys.Concat(Marks[FileOf(model)].Keys).Select(parentOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
+            // Each node's Local holds its place in the model's frame. One hung under a part is re-expressed in that part's
+            // frame, so a moving part carries its children and marks with it.
+            var frames = new Dictionary<int, Transform3D>();
             void Place(string node, int index)
             {
+                frames[index] = _gamez.Nodes[index].Local ?? Transform3D.Identity;
                 if (parentOf(node) is { } parent && byName.TryGetValue(parent, out int under))
+                {
+                    _gamez.Nodes[index].Local = frames[under].AffineInverse() * frames[index];
                     _gamez.Nodes[under].Children.Add(index);
+                }
                 else
+                {
                     children.Add(index);
+                }
             }
 
             foreach (string part in parts.Keys.Where(k => !k.StartsWith("col", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal))
@@ -1254,7 +1263,7 @@ public sealed partial class GeneratedModels : Node
                     _gamez.Nodes[top].Local = rest;
                 byName[part] = top;
             }
-            // Parents sort before their own nodes (leng1 before leng1_prop), so each is built by the time it is asked for.
+            // A parent is placed before its own nodes (leng1 before leng1_prop), so its model frame is known by then.
             foreach (var (part, index) in byName.OrderBy(kv => kv.Key, StringComparer.Ordinal))
                 Place(part, index);
             foreach (string hull in parts.Keys.Where(k => k.StartsWith("collision", StringComparison.Ordinal) && !taken.Contains(k)))

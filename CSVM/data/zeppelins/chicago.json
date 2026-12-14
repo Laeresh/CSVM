@@ -29,6 +29,11 @@
       { "from": 0.57, "to": 0.81, "count": 4, "height": -0.2 }
     ],
     "logo": { "at": 0.47, "half": 14, "above": 8 },
+    "hooks": [
+      { "kind": "side", "at": 0.55, "flank": "starboard" },
+      { "kind": "stern", "at": 1.08 }
+    ],
+    "bay_doors": [ 0.66 ],
     "masks": {
       "nation": {
         "base": 1, "fins": 3,

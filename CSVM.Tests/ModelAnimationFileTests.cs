@@ -9,11 +9,11 @@ using Xunit;
 namespace CSVM.Tests;
 
 /// <summary>A generated model's animations as its file carries them, read without the engine. The
-/// <c>hinge_box.py</c> fixture carries one, and a model that authors none carries none.</summary>
+/// <c>hinge_box.py</c> fixture carries one on two parts, a zeppelin one per crane, and a model that authors none carries none.</summary>
 [Trait("Tier", "Quick")]
 public class ModelAnimationFileTests
 {
-    /// <summary>The fixture's flap stands on its hinge at rest, and <c>open</c> turns it over 2 s.</summary>
+    /// <summary>The fixture's flaps stand on their hinges at rest, and the one action <c>open</c> turns both over 2 s.</summary>
     [Fact]
     public void TheFixtureCarriesItsActionOnTheHingedPart()
     {
@@ -26,18 +26,38 @@ public class ModelAnimationFileTests
 
         var open = Assert.Single(doc.RootElement.GetProperty("animations").EnumerateArray());
         Assert.Equal("open", open.GetProperty("name").GetString());
-        var channel = Assert.Single(open.GetProperty("channels").EnumerateArray());
-        Assert.Equal(flap, channel.GetProperty("target").GetProperty("node").GetInt32());
-        Assert.Equal("rotation", channel.GetProperty("target").GetProperty("path").GetString());
+        var channels = open.GetProperty("channels").EnumerateArray().ToList();
+        int flap2 = nodes.FindIndex(n => n.GetProperty("name").GetString() == "flap2");
+        Assert.Equal(new[] { flap, flap2 }, channels.Select(c => c.GetProperty("target").GetProperty("node").GetInt32()).Order());
+        Assert.All(channels, c => Assert.Equal("rotation", c.GetProperty("target").GetProperty("path").GetString()));
+        var channel = channels[0];
         int input = open.GetProperty("samplers")[channel.GetProperty("sampler").GetInt32()].GetProperty("input").GetInt32();
         var times = doc.RootElement.GetProperty("accessors")[input];
         Assert.Equal((0f, 2f), (times.GetProperty("min")[0].GetSingle(), times.GetProperty("max")[0].GetSingle()));
     }
 
+    /// <summary>Each crane's action moves its arm alone, which stands on its hinge; every other part stands at the model's origin.</summary>
+    [Theory]
+    [InlineData("cargo_hull", "crane_side", "crane_stern", "crane_trapeze")]
+    [InlineData("chicago", "bay_doors", "crane_side", "crane_stern")]
+    [InlineData("echo", "crane_trapeze")]
+    public void AZeppelinCarriesOneActionPerCrane(string model, params string[] actions)
+    {
+        using var doc = Json(model);
+        var nodes = doc.RootElement.GetProperty("nodes").EnumerateArray().ToList();
+        var animations = doc.RootElement.GetProperty("animations").EnumerateArray().ToList();
+        Assert.Equal(actions, animations.Select(a => a.GetProperty("name").GetString()).Order());
+        var moved = animations.SelectMany(a => a.GetProperty("channels").EnumerateArray()
+            .Select(c => (Action: a.GetProperty("name").GetString()!, Node: nodes[c.GetProperty("target").GetProperty("node").GetInt32()].GetProperty("name").GetString()!))).ToList();
+        Assert.All(moved, m => Assert.True(m.Action == "bay_doors" ? m.Node.StartsWith("bay_door", StringComparison.Ordinal) : m.Node == m.Action + "_arm", $"{m.Action} moves {m.Node}"));
+        Assert.All(nodes.Where(n => n.TryGetProperty("mesh", out _) && !moved.Any(m => m.Node == n.GetProperty("name").GetString())
+                && !n.GetProperty("name").GetString()!.StartsWith("col_", StringComparison.Ordinal)),
+            n => Assert.False(n.TryGetProperty("translation", out _) || n.TryGetProperty("rotation", out _), n.GetProperty("name").GetString()));
+    }
+
     /// <summary>A model that authors no action writes no animation, and every node stands at the model's origin.</summary>
     [Theory]
-    [InlineData("cargo_hull")]
-    [InlineData("chicago")]
+    [InlineData("viaduct_starling")]
     public void AModelWithNoActionCarriesNone(string model)
     {
         using var doc = Json(model);

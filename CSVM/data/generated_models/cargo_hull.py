@@ -14,7 +14,9 @@ origin at the envelope's middle. The hull is the size and outline class of C2's 
   burnt cupola turret0_wreck a dead one leaves and the
   empties turret0_at (traverse pivot), gun0_at (trunnions) and firepoint0. 0 and 1 are dorsal, 2 and 3 ventral.
 - crane_side, crane_trapeze, crane_stern, deck: the four fittings, with the empties hookpoint_side,
-  hookpoint_trapeze, hookpoint_stern and deckpoint. A hull shows one crane, and the deck or not.
+  hookpoint_trapeze, hookpoint_stern and deckpoint. A hull shows one crane, and the deck or not. Each crane is the
+  kit's hook part of its kind (zeppelin_kit.crane_<kind>): crane_<kind>_arm is its moving arm with its own hull
+  col_crane_<kind>_arm, and the action crane_<kind> swings the arm from deployed, as drawn, to stowed.
 - fins_flat, fins_steep, fins_long, fins_swept, fins_arc: five more cross tails a hull may wear in place of fins.
 - fins_h: the H tail a decked hull wears in place of fins, with its own logo_finh_r and logo_finh_l.
 - logo_r, logo_l, logo_fin_r, logo_fin_l: the owner's logo on each flank and each face of the upper fin, their
@@ -275,112 +277,9 @@ HOOK_TRAPEZE = (0.0, -96.5, 0.0)
 HOOK_STERN = (0.0, -28.2, 375.0)
 DECK_Y, DECK_Z0, DECK_Z1, DECK_X = 52.0, -90.0, 110.0, 15.0
 DECKPOINT = (0.0, DECK_Y + 0.6, 80.0)
-
-
-def hook_block(m, at, top):
-    """The folding arm from top down to its hoop, after the Pandora's: two box segments through an elbow, a
-    scissor brace mirroring them, and a closed triangular hoop whose bar is at at."""
-    x, y, z = at
-    apex = y + 2.4
-    drop = top - apex
-    e, ym = min(0.3 * drop, 5.0), (top + apex) / 2
-    box(m, x - 1.0, x + 1.0, top - 0.3, top, z - 1.6, z + 1.6, FS, bottom=True)
-    beam(m, (x, top, z), (x, ym, z + e), FS, 0.9)
-    beam(m, (x, ym, z + e), (x, apex, z), FS, 0.7)
-    beam(m, (x, top, z), (x, ym, z - e), FG, 0.35)
-    beam(m, (x, ym, z - e), (x, apex, z), FG, 0.35)
-    beam(m, (x, ym, z - e), (x, ym, z + e), CA, 0.15)
-    for a, b in (((0.0, apex), (1.6, y)), ((1.6, y), (-1.6, y)), ((-1.6, y), (0.0, apex))):
-        beam(m, (x + a[0], a[1], z), (x + b[0], b[1], z), FS, 0.24)
-
-
-def crane_side():
-    m = Mesh()
-    x, y, z = HOOK_SIDE
-    gx = GAL["x"]
-    # A bracket off the gallery, the mast up into the envelope, the cab, and the lattice jib out to starboard.
-    box(m, gx, gx + 8.0, GAL["y0"] - 0.6, GAL["y0"], z - 5.0, z + 5.0, FS, bottom=True)
-    for dz in (-4.0, 4.0):
-        beam(m, (gx, GAL["y0"] - 6.0, z + dz), (gx + 8.0, GAL["y0"] - 0.6, z + dz), FS, 0.5)
-    mx = gx + 4.0
-    lattice(m, [(mx - 1.2, GAL["y0"], z - 1.2), (mx + 1.2, GAL["y0"], z - 1.2), (mx + 1.2, GAL["y0"], z + 1.2), (mx - 1.2, GAL["y0"], z + 1.2)],
-            [(mx - 1.2, under(mx, z) + 0.5, z - 1.2), (mx + 1.2, under(mx, z) + 0.5, z - 1.2), (mx + 1.2, under(mx, z) + 0.5, z + 1.2), (mx - 1.2, under(mx, z) + 0.5, z + 1.2)], FG, 5, t=0.4)
-    box(m, mx - 3.0, mx + 3.0, -56.0, -51.0, z - 3.5, z + 3.5, FP, top=True, bottom=True)
-    for s in (-1, 1):
-        K.face_on(m, (mx, -53.0, z + s * 3.5), (0, 0, s), -2.2, 2.2, 0, 1.4, GL, lift=0.04)
-    K.face_on(m, (mx + 3.0, -53.0, z), (1, 0, 0), -2.6, 2.6, 0, 1.4, GL, lift=0.04)
-    jy0, jy1, tip = -57.5, -50.5, x + 1.2
-    lattice(m, [(mx + 3.0, jy1, z - 1.6), (mx + 3.0, jy1, z + 1.6), (mx + 3.0, jy0, z + 1.6), (mx + 3.0, jy0, z - 1.6)],
-            [(tip, -51.6, z - 0.5), (tip, -51.6, z + 0.5), (tip, -52.8, z + 0.5), (tip, -52.8, z - 0.5)], FG, 14, t=0.45)
-    for dz in (-30.0, 30.0):
-        zz = z + dz
-        beam(m, (40.0, under(40.0, zz) + 0.3, zz), (tip - 1.0, -51.4, z), CA, 0.2)
-    beam(m, (mx, under(mx, z) + 0.5, z), (tip - 1.0, -51.4, z), CA, 0.2)
-    K.spoked(m, (x, -52.2, z), 1.0, FS, n=12, spokes=4, t=0.14)
-    walk = [(mx + 3.0, jy0 + 0.3, z - 0.5), (mx + 3.0, jy0 + 0.3, z + 0.5), (tip - 2.0, -52.6, z + 0.5), (tip - 2.0, -52.6, z - 0.5)]   # the walkway along the jib
-    poly(m, walk, FS, (0, 1, 0))
-    poly(m, walk, FS, (0, -1, 0))
-    rail(m, walk[0], walk[3], FS, step=4.0)
-    hook_block(m, HOOK_SIDE, -52.2)
-    return m
-
-
-def crane_trapeze():
-    m = Mesh()
-    x, y, z = HOOK_TRAPEZE
-    fy = HOLD["y0"]
-    # The bay open: the dark opening, its frame, the two leaves hanging, and the winch gantry inside.
-    K.face_on(m, (0, fy, z), (0, -1, 0), -9.0, 9.0, -8.0, 8.0, DK, lift=0.3)
-    for s in (-1, 1):
-        leaf = Mesh()
-        box(leaf, -0.2, 0.2, -8.9, 0.0, -8.0, 8.0, FP, top=True, bottom=True)
-        for dz in np.arange(-6.0, 6.1, 4.0):
-            box(leaf, -0.5, 0.5, -8.9, 0.0, dz - 0.15, dz + 0.15, FS, bottom=True)
-        put(m, leaf, rot(rz=s * 8.0), (s * 9.4, fy, z))
-        beam(m, (s * 9.4, fy - 0.5, z - 7.0), (s * 9.4, fy - 0.5, z + 7.0), FS, 0.4)
-    K.wheel(m, (0, fy - 1.0, z), 1.1, 5.0, FG, 12)
-    for s in (-1, 1):
-        box(m, s * 3.4 - 0.3, s * 3.4 + 0.3, fy - 2.2, fy + 0.1, z - 1.0, z + 1.0, FS, bottom=True)
-        # The trapeze: two short A-frames to a bar, short enough that the winch draws a hooked plane into the bay.
-        beam(m, (s * 5.0, fy, z - 6.0), (s * 3.6, fy - 9.0, z), FS, 0.5)
-        beam(m, (s * 5.0, fy, z + 6.0), (s * 3.6, fy - 9.0, z), FS, 0.5)
-        beam(m, (s * 4.3, fy - 4.5, z - 3.0), (s * 4.3, fy - 4.5, z + 3.0), FS, 0.3)
-    beam(m, (-4.6, fy - 9.0, z), (4.6, fy - 9.0, z), FS, 0.6)
-    lattice(m, [(-4.6, fy - 9.0, z), (-4.3, fy - 4.5, z - 3.0)], [(4.6, fy - 9.0, z), (4.3, fy - 4.5, z - 3.0)], FG, 6, t=0.2, lace=0.2)
-    hook_block(m, HOOK_TRAPEZE, fy - 1.0)
-    return m
-
-
-def crane_stern():
-    m = Mesh()
-    x, y, z = HOOK_STERN
-    z0, z1 = 300.0, z + 1.0
-    # A three-chord lattice boom out of the tail cone, a planked gangway along its top chord, a platform at its
-    # end and a ladder down beside the cable.
-    lattice(m, [(0, 6.0, z0), (5.0, -4.0, z0), (-5.0, -4.0, z0)], [(0, 2.4, z1), (0.9, 0.6, z1), (-0.9, 0.6, z1)], FG, 12, t=0.6, lace=0.3)
-    gy0, gy1 = 7.0, 2.9
-    n = 12
-    for i in range(n):
-        za, zb = z0 - 6.0 + (z1 - 3.0 - (z0 - 6.0)) * i / n, z0 - 6.0 + (z1 - 3.0 - (z0 - 6.0)) * (i + 1) / n
-        ya, yb = gy0 + (gy1 - gy0) * i / n, gy0 + (gy1 - gy0) * (i + 1) / n
-        for q, k, o in (([(-1.1, ya, za), (1.1, ya, za), (1.1, yb, zb), (-1.1, yb, zb)], DE, (0, 1, 0)),
-                        ([(-1.1, ya - 0.2, za), (1.1, ya - 0.2, za), (1.1, yb - 0.2, zb), (-1.1, yb - 0.2, zb)], FS, (0, -1, 0))):
-            poly(m, q, k, o)
-        for s in (-1, 1):
-            rail(m, (s * 1.1, ya, za), (s * 1.1, yb, zb), FS, step=3.2)
-    # The hatch the gangway starts at, where it leaves the cone.
-    K.obox(m, (0, gy0, z0 - 6.0), (0, 0, 1), -1.0, 1.0, 0, 2.2, -0.3, 0.3, FS)
-    K.face_on(m, (0, gy0, z0 - 6.0), (0, 0, 1), -0.8, 0.8, 0.1, 2.0, DK, lift=0.32)
-    box(m, -2.6, 2.6, gy1 - 0.3, gy1 - 0.1, z1 - 3.0, z1 + 3.0, FS, top=False, bottom=True)
-    poly(m, [(-2.6, gy1 - 0.1, z1 - 3.0), (2.6, gy1 - 0.1, z1 - 3.0), (2.6, gy1 - 0.1, z1 + 3.0), (-2.6, gy1 - 0.1, z1 + 3.0)], DE, (0, 1, 0))
-    rail(m, (-2.6, gy1 - 0.1, z1 + 3.0), (2.6, gy1 - 0.1, z1 + 3.0), FS)
-    for s in (-1, 1):
-        rail(m, (s * 2.6, gy1 - 0.1, z1 - 3.0), (s * 2.6, gy1 - 0.1, z1 + 3.0), FS)
-    K.spoked(m, (0.0, 1.6, z), 0.9, FS, n=12, spokes=4, t=0.14)
-    ladder(m, (1.4, y + 1.0, z), (1.4, gy1 - 0.1, z), FS, (0, 0, 1))
-    beam(m, (1.4, y + 1.0, z), (0.4, y + 3.6, z), FS, 0.12)
-    hook_block(m, HOOK_STERN, 1.6)
-    return m
+# Each fitting's crane as the kit draws it: (mesh, the arm's faces, its hinge, its hull).
+CRANES = {"crane_side": Z.crane_side(HOOK_SIDE, GAL["x"], GAL["y0"], under), "crane_trapeze": Z.crane_trapeze(HOOK_TRAPEZE, HOLD["y0"]),
+          "crane_stern": Z.crane_stern(HOOK_STERN)}
 
 
 def deck():
@@ -489,9 +388,8 @@ def part_collisions():
     for i, (p, up) in enumerate(turret_seats()):
         y0, y1 = sorted((p[1], p[1] + up * 4.4))
         c["col_turret%d" % i] = K.col_box(p[0] - 3.4, p[0] + 3.4, y0, y1, p[2] - 3.4, p[2] + 3.4)
-    c["col_crane_side"] = K.col_box(GAL["x"], HOOK_SIDE[0] + 1.5, -58.0, -50.0, HOOK_SIDE[2] - 2.0, HOOK_SIDE[2] + 2.0)
-    c["col_crane_trapeze"] = K.col_box(-9.6, 9.6, HOLD["y0"] - 9.4, HOLD["y0"], HOOK_TRAPEZE[2] - 8.0, HOOK_TRAPEZE[2] + 8.0)
-    c["col_crane_stern"] = K.col_box(-3.0, 3.0, -4.0, 8.5, 300.0, 379.0)
+    for name, (_, _, _, col) in CRANES.items():
+        c["col_%s_arm" % name] = col
     c["col_deck"] = K.col_box(-DECK_X - 3.0, DECK_X + 3.0, DECK_Y - 1.5, DECK_Y, DECK_Z0, DECK_Z1 + 9.0)
     for name in list(TAILS) + ["fins_h"]:
         for i, spec in enumerate(fin_specs(name)):
@@ -576,7 +474,8 @@ def build():
         fit["turret%d" % i], fit["gun%d" % i] = turret_cupola(i), turret_guns(i)
         fit["turret%d_wreck" % i] = turret_wreck(i)
         marks.update(turret_rig(i))
-    fit.update(crane_side=crane_side(), crane_trapeze=crane_trapeze(), crane_stern=crane_stern(), deck=deck(), mid_deck=mid_deck())
+    fit.update({name: crane[0] for name, crane in CRANES.items()})
+    fit.update(deck=deck(), mid_deck=mid_deck())
     for i, d in enumerate(debris()):
         fit["debris%d" % i] = d
     marks.update(hookpoint_side=HOOK_SIDE, hookpoint_trapeze=HOOK_TRAPEZE, hookpoint_stern=HOOK_STERN, deckpoint=DECKPOINT)
@@ -612,6 +511,8 @@ def main():
     B.bake(NAME + "_fit", [live, wrecks, loose, [obj["mid_deck"]]], args.fit_size, args.out, everything, Z.look, shrink=[obj["mid_deck"]])
     Z.bake_plate_mask(B, live, {n: [k == FP for _, _, k in fit[n].faces] for n in fit}, os.path.join(args.out, NAME + "_fit_mask.jpg.bin"), everything)
 
+    for name, (_, arm, pivot, _) in CRANES.items():
+        Z.swing(obj, name, name[len("crane_"):], arm, pivot)
     path = Z.export(obj, marks, args.out, NAME)
     count = {n: m.triangles() for n, m in list(hull_set.items()) + list(fit.items())}
     group = lambda pre: sum(v for k, v in count.items() if k.startswith(pre))
@@ -638,7 +539,7 @@ def render(obj, out, model_dir):
     show, aim, shot = Z.review(obj, out)
     body = ["near0", "fins"] + ["envelope%d" % i for i in range(5)] + [n for n in obj if n[1:4] == "eng" and not n.endswith("_wreck")]
     body += ["turret%d" % i for i in range(4)] + ["gun%d" % i for i in range(4)]
-    every = body + ["crane_side", "crane_trapeze", "crane_stern"]
+    every = body + [n + part for n in CRANES for part in ("", "_arm")]
     decked = [n for n in every if n != "fins"] + ["fins_h", "deck", "logo_finh_r", "logo_finh_l"]
     show(every)
     for name, d, dist in (("hull__starboard", (1, 0.12, 0), 1100), ("hull__bow_quarter", (0.8, 0.3, -1), 1000), ("hull__stern_below", (0.7, -0.35, 1), 1000), ("hull__above", (0.25, 1, 0.5), 1000)):

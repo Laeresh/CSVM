@@ -1,0 +1,113 @@
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Mech3;
+using Godot;
+
+namespace CSVM.Session.World;
+
+/// <summary>One hook of a built zeppelin: its kind, its hook point, its kind's approach (<see cref="ZeppelinRules.Hooks"/>)
+/// and its crane. The crane's animation, of the crane's name, swings it. Crane is null on an original hull's fixed hook.</summary>
+public sealed record HullHook(string Kind, Node3D Point, HookApproach Approach, Node3D? Crane)
+{
+    /// <summary>The hull animation that stows the crane forward and deploys it backward; null with no crane.</summary>
+    public string? Animation => Crane is { } crane ? AnimRuntime.NameOf(crane) : null;
+}
+
+/// <summary>
+/// A built zeppelin's shown hooks and the motion a boarding makes on them. A crane deploys while a plane is on its
+/// hook's approach and stows once none is. The hull's cargo bay doors stand open while a plane hangs on a hook.
+/// The approach and the hook-on volume hang where the hook point stands deployed, so a stowed crane is found from its
+/// approach. Module entry: docs/architecture/Session.md on src/Session/World/ZeppelinHooks.cs.
+/// </summary>
+public sealed class ZeppelinHooks
+{
+    /// <summary>The shared hull animation that opens a class's cargo bay doors.</summary>
+    public const string Doors = "bay_doors";
+
+    // An original hull's hook point, which a cargo raid boards on as a side crane's.
+    private const string OriginalPoint = "hookpoint";
+
+    private readonly Node3D _hull;
+
+    // Each hook point deployed, in the hull's frame.
+    private readonly Dictionary<HullHook, Transform3D> _deployed = new();
+    private readonly HashSet<HullHook> _out = new();
+    private bool _hanging;
+
+    private ZeppelinHooks(Node3D hull, List<HullHook> hooks)
+    {
+        _hull = hull;
+        All = hooks;
+        var animations = ModelAnimations.Of(hull);
+        foreach (var hook in hooks)
+        {
+            // A crane is built stowed, so it is posed deployed for a moment to find where its hook point stands then.
+            if (hook.Animation is { } name)
+                animations?.Finish(name, backward: true);
+            _deployed[hook] = hull.GlobalTransform.AffineInverse() * hook.Point.GlobalTransform;
+            if (hook.Animation is { } stowed)
+                animations?.Finish(stowed);
+        }
+    }
+
+    /// <summary>The hull's shown hooks, in the model's order.</summary>
+    public IReadOnlyList<HullHook> All { get; }
+
+    /// <summary>The shown hooks of <paramref name="hull"/>: a generated hull's cranes (<see cref="ZeppelinRigger.Hooks"/>),
+    /// else an original hull's hook point as a side crane's. Null where it has none.</summary>
+    public static ZeppelinHooks? Of(Node3D hull, AnimRuntime world)
+    {
+        var hooks = ZeppelinRigger.Hooks(hull).Where(h => h.Crane!.Visible).ToList();
+        if (hooks.Count == 0 && world.FindNodes(OriginalPoint, hull).FirstOrDefault() is { } point)
+            hooks.Add(new HullHook("side", point, ZeppelinCatalogue.Shipped.Rules.Hooks["side"], null));
+        return hooks.Count > 0 ? new ZeppelinHooks(hull, hooks) : null;
+    }
+
+    /// <summary>Poses every crane of a built generated hull stowed, as it is built.</summary>
+    public static void Stow(Node3D hull)
+    {
+        if (ModelAnimations.Of(hull) is not { } animations)
+            return;
+        foreach (var hook in ZeppelinRigger.Hooks(hull))
+            animations.Finish(hook.Animation!);
+    }
+
+    /// <summary>The frame <paramref name="hook"/>'s hook-on volume (<see cref="CSVM.Session.Career.Boarding.Approach"/>) and
+    /// its approach hang in, from where its hook point stands deployed.</summary>
+    public Transform3D Frame(HullHook hook) => hook.Approach.Frame(_hull.GlobalTransform * _deployed[hook]);
+
+    /// <summary>Whether <paramref name="plane"/> is on <paramref name="hook"/>'s approach.</summary>
+    public bool OnApproach(HullHook hook, Vector3 plane) => hook.Approach.Holds(Frame(hook), plane);
+
+    /// <summary>Deploys <paramref name="hook"/>'s crane, or stows it, over the swing's time or <paramref name="atOnce"/>.
+    /// A crane already headed that way is left alone.</summary>
+    public void Swing(HullHook hook, bool deploy, bool atOnce = false)
+    {
+        if (hook.Animation is not { } name || ModelAnimations.Of(_hull) is not { } animations || _out.Contains(hook) == deploy)
+            return;
+        if (deploy)
+            _out.Add(hook);
+        else
+            _out.Remove(hook);
+        if (atOnce)
+            animations.Finish(name, backward: deploy);
+        else
+            animations.Play(name, backward: deploy);
+    }
+
+    /// <summary>Whether <paramref name="hook"/> takes a plane: a fixed hook always, a crane once it stands deployed.</summary>
+    public bool Ready(HullHook hook) =>
+        hook.Animation is not { } name || (_out.Contains(hook) && ModelAnimations.Of(_hull)?.Finished(name) != false);
+
+    /// <summary>Sim seconds <paramref name="hook"/>'s crane takes to swing; 0 with no crane.</summary>
+    public float LengthOf(HullHook hook) => hook.Animation is { } name ? ModelAnimations.Of(_hull)?.LengthOf(name) ?? 0f : 0f;
+
+    /// <summary>Opens the hull's cargo bay doors while a plane hangs on a hook, and shuts them after.</summary>
+    public void Hang(bool hanging)
+    {
+        if (hanging == _hanging)
+            return;
+        _hanging = hanging;
+        ModelAnimations.Of(_hull)?.Play(Doors, backward: !hanging);
+    }
+}

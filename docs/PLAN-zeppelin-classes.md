@@ -123,7 +123,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 7. ☑ `zeppelin.py`: hull, sections, engine pods, stand-ins, collision, debris, masks
 8. ☑ `--zeppelin=<class>` spawn flag
 9. ☑ Model animations played on the sim clock
-10. ☐ Hook parts that carry their own approach, cranes and cargo bay doors driven by it
+10. ☑ Hook parts that carry their own approach, cranes and cargo bay doors driven by it
 11. ☐ Chicago class
 
 ### Wave C, armament and hangars, Echo and Stonewall
@@ -648,7 +648,44 @@ after its length in sim seconds, and stays put while the game is paused.>
 judge an animation's speed by sim time. A hash golden that includes a moving door must be pinned at a
 frame where the pose is stable.
 
-## B10 ☐ Hook parts that carry their own approach, cranes and cargo bay doors driven by it
+## B10 ☑ Hook parts that carry their own approach, cranes and cargo bay doors driven by it
+
+**Landed.** Trapeze, side crane and stern crane are kit parts that the cargo zeppelin's script and the
+class generator both build. Each kind's approach stands once in `rules.json` under `hooks` (`offset`,
+`from`, `start_m`, `radius_m`), read by the generator and by `ZeppelinRules.Hooks`. A class file lists
+its hooks in `shape.hooks` as `{kind, at, flank}` and its cargo bay doors in `shape.bay_doors`.
+`Session/World/ZeppelinHooks.cs` holds a built hull's hooks and their motion: a crane swings out while
+a plane is on its hook's approach, takes a plane only once it stands out, and stows after the docking;
+the bay doors open while a plane hangs. `Site` boards on any hook through it, and an original hull's
+fixed `hookpoint` counts as a side crane's. The reader now places a child or a mark in its parent's
+frame, so a hook point rides its crane. Provisional lists: Chicago a side crane (0.55, starboard), a
+stern crane and one bay door pair; Echo a trapeze; the cargo zeppelin keeps its three fittings, one
+shown per seed.
+
+First values of the approaches, for the user to judge at the controls: every kind starts 400 m out; the
+trapeze takes a plane from astern and 0.3 below within 80 m, the two cranes from dead astern within
+120 m; the hook-on volume hangs 2.7 m above the deployed hook point. Swings: side crane 90 degrees in
+4 s, trapeze 90 degrees in 3 s, stern crane 75 m of travel in 5 s.
+
+The cargo zeppelin's model file changed in its cranes only: each crane is split into a base and a
+moving arm with the same triangles, and its collision hull is renamed to the arm's. Its textures are
+byte for byte as before.
+
+Open: on Chicago the stowed stern crane leaves its hook showing as a thin line under the tail cone,
+because the stern hook's height is the cargo zeppelin's. A crane's far stand-in range is measured from
+its stowed pose. The game's reader does not check a hook's `flank` value; the generator does.
+
+**Verified.** On the plan tree: build with 0 warnings; `RunTests.ps1 -Suite
+'career-cargo-raid,career-cargo-hull-looks,zeppelin-class-flag,model-animations,net-coop-career-hulls,
+net-coop-career-films,career-hookup,career-mooring,career-zeppelin-assault' -SkipGoldens` PASS (10897
+unit tests passed, 6 skipped; 9 suites; engine errors clean). `career-cargo-raid` boards the cargo
+zeppelin on seeds 47, 42 and 41, one per hook kind, and checks each crane stowed, out with its hook
+point at the hook-on volume, and stowed again. `zeppelin-class-flag` swings Echo's trapeze and
+Chicago's cranes and opens Chicago's bay doors. `model-animations` covers two parts sharing an action
+and a mark under a moving part. The item agent's `-Quick` passed (2212 unit tests, 14 suites). The
+orchestrator viewed the renders of each hook stowed and deployed and the three docking shots.
+
+**Original approach (kept for reference).**
 
 **Goal.** Trapeze, side crane and stern crane are kit parts, each with its hook point and its own
 approach. Boarding and mooring work on any class that lists one, with no per-hull offsets. A crane

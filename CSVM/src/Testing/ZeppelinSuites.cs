@@ -1567,6 +1567,8 @@ internal static class ZeppelinSuites
         "--zeppelin=cargo_hull in C1's free flight builds the cargo zeppelin 1200 m ahead of the player on the enemy team, "
         + "flying IA1's multiplayer1zep route, with its five gas bags, eight engines and four turrets pooled and live, firing the chapter's AA gun; "
         + "--zeppelin=echo builds Echo with six double .50 turrets that fire wep_150 at a hostile in arc and go quiet when their pool is spent; "
+        + "Echo's trapeze and Chicago's side and stern cranes stand stowed, swing out to where their approach's hook-on volume hangs, "
+        + "their hook points carried with them, and stow again, and Chicago's bay doors open while a plane hangs and shut after; "
         + "an unknown class builds no hull and the session flies on")]
     internal static void ZeppelinClassFlag(TestContext ctx)
     {
@@ -1660,10 +1662,67 @@ internal static class ZeppelinSuites
             Hold(300);
             ctx.Check(!nose.Alive && nose.ShotsFired == fired && turrets.Count(t => t.Alive) == 5,
                 $"its pool spent, it goes quiet ({nose.ShotsFired - fired} round(s) after) and 5 turrets fly on ({turrets.Count(t => t.Alive)})");
+            HooksSwing(ctx, session, host, "trapeze");
+        });
+        Fly("--zeppelin=chicago", session =>
+        {
+            if (session.WorldRuntime?.FindNodes("chicago").FirstOrDefault() is not { } host)
+            {
+                ctx.Check(false, $"--zeppelin=chicago builds Chicago");
+                return;
+            }
+
+            HooksSwing(ctx, session, host, "side", "stern");
+            var animations = ModelAnimations.Of(host);
+            var hooks = ZeppelinHooks.Of(host, session.WorldRuntime);
+            var leaves = new[] { "bay_door0_l", "bay_door0_r" }.Select(n => host.FindChild(n, recursive: true, owned: false) as Node3D).OfType<Node3D>().ToList();
+            float Angle() => leaves.Count == 0 ? 0f : leaves.Min(l => Mathf.RadToDeg(l.Quaternion.GetAngle()));
+            float shut = Angle();
+            hooks?.Hang(true);
+            Steps(animations, (animations?.LengthOf(ZeppelinHooks.Doors) ?? 0f) + 0.1f);
+            float open = Angle();
+            hooks?.Hang(false);
+            Steps(animations, (animations?.LengthOf(ZeppelinHooks.Doors) ?? 0f) + 0.1f);
+            ctx.Check(leaves.Count == 2 && shut < 0.1f && Mathf.Abs(open - 80f) < 0.5f && Angle() < 0.1f,
+                $"Chicago's two bay door leaves ({leaves.Count}) stand shut ({shut:0.0} deg), open {open:0.0} deg while a plane hangs and shut again after ({Angle():0.0} deg)");
         });
         Fly("--zeppelin=no_such_class", session =>
             ctx.Check(session.ZeppelinHulls == null && session.WorldRuntime?.FindNodes("no_such_class").Count == 0,
                 $"an unknown class builds no hull ({session.ZeppelinHulls?.LiveCount ?? 0} flown)"));
+    }
+
+    private static void Steps(ModelAnimations? animations, float seconds)
+    {
+        for (float t = 0f; t < seconds; t += Utils.GameClock.FixedDt)
+            animations?.Step(Utils.GameClock.FixedDt);
+    }
+
+    // A built class's hooks of the kinds it lists stand stowed and swing out, carrying their hook points to where the
+    // hook-on volume hangs. Then they stow back to where they stood.
+    private static void HooksSwing(TestContext ctx, Launch.GameSession session, Node3D host, params string[] kinds)
+    {
+        var hooks = ZeppelinHooks.Of(host, session.WorldRuntime!);
+        var animations = ModelAnimations.Of(host);
+        ctx.Check(hooks != null && animations != null && hooks.All.Select(h => h.Kind).SequenceEqual(kinds),
+            $"{host.Name} shows the hooks [{string.Join(", ", hooks?.All.Select(h => h.Kind) ?? System.Array.Empty<string>())}], its class's [{string.Join(", ", kinds)}]");
+        if (hooks == null)
+            return;
+        foreach (var hook in hooks.All)
+        {
+            var stowed = host.ToLocal(hook.Point.GlobalPosition);
+            bool shut = !hooks.Ready(hook);
+            hooks.Swing(hook, true);
+            float swing = 0f;
+            for (; swing < 10f && !hooks.Ready(hook); swing += Utils.GameClock.FixedDt)
+                animations?.Step(Utils.GameClock.FixedDt);
+            float moved = host.ToLocal(hook.Point.GlobalPosition).DistanceTo(stowed);
+            float standing = hook.Approach.Frame(hook.Point.GlobalTransform).Origin.DistanceTo(hooks.Frame(hook).Origin);
+            hooks.Swing(hook, false);
+            Steps(animations, hooks.LengthOf(hook) + 0.1f);
+            float back = host.ToLocal(hook.Point.GlobalPosition).DistanceTo(stowed);
+            ctx.Check(shut && moved > 5f && standing < 0.1f && back < 0.05f && !hooks.Ready(hook),
+                $"{host.Name}'s {hook.Kind} crane stands stowed, swings out in {swing:0.0} s carrying its hook point {moved:0.0} m to {standing:0.00} m off its hook-on frame, and stows back to {back:0.00} m off where it stood");
+        }
     }
 
     // Long enough for the dock glide's exponential to close whatever the hold latched at: 40 s

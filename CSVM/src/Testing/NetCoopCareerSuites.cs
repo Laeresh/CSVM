@@ -635,7 +635,6 @@ internal static class NetCoopCareerSuites
             var captain = hostEnd.Session.Rigs[0].Controller!;
             var own = guestEnd.Session.Rigs[0].Controller!;
             captain.Held = true;
-            bool struck = false;
             for (int i = 0; i < GoalRounds * SettleSteps && !host.Site.OnTheCrane; i++)
             {
                 foreach (var aircraft in host.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert))
@@ -643,14 +642,15 @@ internal static class NetCoopCareerSuites
                     aircraft.DebugForceCrash(captain.PlayerIndex);
                 }
 
-                if (host.EnemyHull is { } prize && !struck)
+                if (host.EnemyHull is { } prize)
                 {
                     if (host.Site.Surrendered && host.Site.ApproachFrame is { } frame)
                     {
-                        struck = true;
+                        // A crane swings out while the captain holds its approach astern, and takes it once out.
+                        bool ready = host.Site.Hooks is not { } hooks || hooks.Ready(host.Site.Hook!);
                         var nose = -frame.Basis.Z;
                         captain.Held = false;
-                        captain.WarpTo(frame * new Vector3(0f, -8f, 20f), Mathf.RadToDeg(Mathf.Atan2(-nose.X, -nose.Z)), 60f);
+                        captain.WarpTo(frame * new Vector3(0f, -8f, ready ? 20f : 150f), Mathf.RadToDeg(Mathf.Atan2(-nose.X, -nose.Z)), 60f);
                     }
                     else
                     {
@@ -659,6 +659,10 @@ internal static class NetCoopCareerSuites
                 }
 
                 FlyOnce(ends, doors);
+
+                // The engine's own frames step a hull's animations in play; here the crane's swing is stepped by hand.
+                if (host.Site.Hook?.Point is { } point)
+                    ModelAnimations.Of(point)?.Step(GameClock.FixedDt);
             }
 
             var docking = Watch(Site.DockingFilm, DockingSteps, hostEnd, guestEnd, ends, doors);

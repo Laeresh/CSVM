@@ -12,7 +12,7 @@ namespace CSVM.Session.World;
 
 /// <summary>
 /// Turns a zeppelin class and its built model into what the zeppelin runtimes consume. That is the hull's record on a
-/// borrowed route, and its gun and flak turrets, engines and gas bags as damage pools. The model follows <c>cargo_hull.py</c>'s node
+/// borrowed route, its gun and flak turrets, engines and gas bags as damage pools, and its hooks. The model follows <c>cargo_hull.py</c>'s node
 /// contract, and its part counts must match the class. Each part kind is one entry of <see cref="Kinds"/>.
 /// </summary>
 public static class ZeppelinRigger
@@ -37,6 +37,11 @@ public static class ZeppelinRigger
 
     private static readonly Regex EnginePart = new(@"^([lr]eng\d+)_", RegexOptions.CultureInvariant);
 
+    // A hook's crane, crane_<kind><n>, whose arm crane_<kind><n>_arm carries its mark hookpoint_<kind><n>.
+    private static readonly Regex HookPart = new(@"^crane_(trapeze|side|stern)(\d*)$", RegexOptions.CultureInvariant);
+    private static readonly Regex HookArm = new(@"^(crane_(?:trapeze|side|stern)\d*)_arm$", RegexOptions.CultureInvariant);
+    private static readonly Regex HookPoint = new(@"^hookpoint_((?:trapeze|side|stern)\d*)$", RegexOptions.CultureInvariant);
+
     // One entry per part kind: its top-level node, its count in the class, and its rigging. A rigging runs before the
     // hull's names are indexed and returns the pools' registration, which runs after.
     private static readonly (string Kind, Regex Node, Func<ZeppelinClass, int> Count, Func<ZeppelinClass, Node3D, List<string>, Action<AnimRuntime>> Rig)[] Kinds =
@@ -45,6 +50,7 @@ public static class ZeppelinRigger
         ("flak turret", new Regex(@"^flak_turret\d+$", RegexOptions.CultureInvariant), c => c.Turrets.Count(t => t.Kind == "flak"), (c, h, t) => Turrets(c, h, t, FlakPrefix)),
         ("engine", new Regex(@"^[lr]eng\d+$", RegexOptions.CultureInvariant), c => c.Engines, Engines),
         ("gas bag", new Regex(@"^envelope\d+$", RegexOptions.CultureInvariant), c => c.GasBags, GasBags),
+        ("hook", HookPart, c => c.Hooks.Count, (_, _, _) => _ => { }),
     };
 
     private static ShaderMaterial? _weave;
@@ -102,11 +108,24 @@ public static class ZeppelinRigger
     public static string? HullOf(string part) =>
         part.StartsWith("envelope", StringComparison.Ordinal) ? "collision" + part["envelope".Length..] : null;
 
-    /// <summary>The part a node hangs under, so its pool's death swaps it. An engine's propeller, wreck and hub hang
-    /// under its nacelle, a section's frame under its envelope.</summary>
+    /// <summary>The part a node hangs under, so its pool's death swaps it or its motion carries it. An engine's propeller,
+    /// wreck and hub hang under its nacelle, and a section's frame under its envelope. A crane's arm hangs under its
+    /// crane, and a hook point under its crane's arm.</summary>
     public static string? ParentOf(string node) =>
         EnginePart.Match(node) is { Success: true } engine ? engine.Groups[1].Value
-        : node.StartsWith("frame", StringComparison.Ordinal) ? "envelope" + node["frame".Length..] : null;
+        : node.StartsWith("frame", StringComparison.Ordinal) ? "envelope" + node["frame".Length..]
+        : HookArm.Match(node) is { Success: true } arm ? arm.Groups[1].Value
+        : HookPoint.Match(node) is { Success: true } point ? $"crane_{point.Groups[1].Value}_arm" : null;
+
+    /// <summary>Every hook of a built hull, shown or not, in order: its kind, its hook point, its kind's
+    /// approach (<see cref="ZeppelinRules.Hooks"/>) and its crane. The crane's animation, of its name, swings it.</summary>
+    public static IReadOnlyList<HullHook> Hooks(Node3D hull) => hull.GetChildren().OfType<Node3D>()
+        .Select(crane => (Crane: crane, Name: AnimRuntime.NameOf(crane), Match: HookPart.Match(AnimRuntime.NameOf(crane))))
+        .Where(c => c.Match.Success)
+        .Select(c => c.Crane.FindChild($"hookpoint_{c.Match.Groups[1].Value}{c.Match.Groups[2].Value}", recursive: true, owned: false) is Node3D point
+            ? new HullHook(c.Match.Groups[1].Value, point, ZeppelinCatalogue.Shipped.Rules.Hooks[c.Match.Groups[1].Value], c.Crane)
+            : null)
+        .OfType<HullHook>().ToList();
 
     /// <summary>Rigs <paramref name="hull"/>, built from <paramref name="cls"/>'s model, adds it under
     /// <paramref name="parent"/> and indexes its names, so the zeppelin runtime finds it. False, with a warning and
@@ -121,9 +140,9 @@ public static class ZeppelinRigger
             return false;
         }
 
-        // Each kind's parts in order, port before starboard and 2 before 10.
+        // Each kind's parts in order, port before starboard and 2 before 10; a hook's first crane carries no number.
         static string Stem(string name) => name.TrimEnd("0123456789".ToCharArray());
-        static int Number(string name) => int.Parse(name[Stem(name).Length..], System.Globalization.CultureInfo.InvariantCulture);
+        static int Number(string name) => name.Length == Stem(name).Length ? 0 : int.Parse(name[Stem(name).Length..], System.Globalization.CultureInfo.InvariantCulture);
         var register = Kinds.Select(k => k.Rig(cls, hull, names.Where(n => k.Node.IsMatch(n)).OrderBy(Stem, StringComparer.Ordinal).ThenBy(Number).ToList())).ToList();
         if (!chapterGuns)
             Arm(cls, hull);

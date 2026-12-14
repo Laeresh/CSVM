@@ -1057,7 +1057,8 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/World/NetRaceLink.cs`, a stunt race over the wire: each machine reports its own runs, the host keeps the window, board and ending, and a guest's race replicates them.
 - `src/Session/World/ZeppelinRuntime.Cannons.cs`, the broadside half of that partial: the cannon wiring, the target and arc gate, the anims and the rounds fired.
 - `src/Session/World/ZeppelinCatalogue.cs`, the shipped zeppelin classes and rules, read once, which hand the penetration tiers to the gas bag gate.
-- `src/Session/World/ZeppelinRigger.cs`, a zeppelin class's record on a borrowed route, and its model's gun and flak turrets, engines and gas bags rigged as pools.
+- `src/Session/World/ZeppelinRigger.cs`, a zeppelin class's record on a borrowed route, and its model's gun and flak turrets, engines and gas bags rigged as pools, and its hooks listed.
+- `src/Session/World/ZeppelinHooks.cs`, a built zeppelin's hooks for a boarding: each crane deployed while a plane is on its approach, the hook-on frame, the bay doors open while a plane hangs.
 - `src/Session/World/TurretEmplacementRuntime.cs`, the world AA emplacements: placed against the built world, in the shared aim pool, stepped after the airships.
 
 **`Session.Objectives`**, the mission script, the rules it runs and the targets it names.

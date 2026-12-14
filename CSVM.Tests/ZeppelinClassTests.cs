@@ -138,6 +138,49 @@ public sealed class ZeppelinClassTests
         Assert.StartsWith("test.json route_motion:", Assert.Throws<InvalidDataException>(() => Resolve(json.Insert(json.LastIndexOf('}'), ", \"route_motion\": \"yes\""))).Message);
     }
 
+    [Fact]
+    public void EachHookKindHasItsOwnApproach()
+    {
+        Assert.Equal(new[] { "side", "stern", "trapeze" }, Rules.Hooks.Keys.Order(StringComparer.Ordinal));
+        var side = Rules.Hooks["side"];
+        Assert.Equal((new Godot.Vector3(0f, 2.7f, 0f), 400f, 120f), (side.Offset, side.StartM, side.RadiusM));
+        Assert.Equal(new Godot.Vector3(0f, -0.3f, 1f), Rules.Hooks["trapeze"].From);
+
+        // On a hook point at the origin, the approach runs astern from the offset to its start and holds its radius.
+        var frame = side.Frame(Godot.Transform3D.Identity);
+        Assert.True(side.Holds(frame, new Godot.Vector3(0f, 2.7f, 300f)));
+        Assert.True(side.Holds(frame, new Godot.Vector3(100f, 2.7f, 10f)));
+        Assert.False(side.Holds(frame, new Godot.Vector3(0f, 2.7f, 410f)));
+        Assert.False(side.Holds(frame, new Godot.Vector3(0f, 2.7f, -10f)));
+        Assert.False(side.Holds(frame, new Godot.Vector3(130f, 2.7f, 10f)));
+    }
+
+    [Fact]
+    public void AHookApproachWithNoDirectionIsRefused()
+    {
+        string rules = File.ReadAllText(Path.Combine(Folder, "rules.json")).Replace("\"from\": [0, 0, 1]", "\"from\": [0, 0, 0]");
+        Assert.StartsWith("rules.json hooks.side.from:", Assert.Throws<InvalidDataException>(() => ZeppelinRules.Parse("rules.json", Encoding.UTF8.GetBytes(rules))).Message);
+    }
+
+    [Fact]
+    public void ThreeShippedClassesListTheirHooks()
+    {
+        Assert.Equal(new[] { ("side", "starboard"), ("trapeze", (string?)null), ("stern", null) }, Shipped("cargo_hull").Hooks.Select(h => (h.Kind, h.Flank)));
+        Assert.Equal(new[] { 0.55f, 1.08f }, Shipped("chicago").Hooks.Select(h => h.At));
+        Assert.Empty(Shipped("stonewall").Hooks);
+    }
+
+    [Theory]
+    [InlineData("{ \"kind\": \"boom\", \"at\": 0.5 }", "test.json shape.hooks[0].kind:")]
+    [InlineData("{ \"kind\": \"trapeze\" }", "test.json shape.hooks[0]")]
+    [InlineData("{ \"kind\": \"trapeze\", \"at\": 0.5, \"side\": \"port\" }", "test.json shape.hooks[0]")]
+    public void AnUnknownOrIncompleteHookIsRefusedByName(string hook, string message)
+    {
+        string json = Journal(string.Empty);
+        json = json.Insert(json.LastIndexOf('}'), $", \"shape\": {{ \"hooks\": [ {hook} ] }}");
+        Assert.StartsWith(message, Assert.Throws<InvalidDataException>(() => Resolve(json)).Message);
+    }
+
     private static ZeppelinClass Shipped(string name) =>
         ZeppelinClass.Resolve(name + ".json", File.ReadAllBytes(Path.Combine(Folder, name + ".json")), Rules);
 

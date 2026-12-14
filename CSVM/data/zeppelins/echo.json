@@ -33,6 +33,9 @@
       { "from": 0.34, "to": 0.62, "count": 2, "height": -0.3 }
     ],
     "logo": { "at": 0.45, "half": 10, "above": 10 },
+    "hooks": [
+      { "kind": "trapeze", "at": 0.5 }
+    ],
     "masks": {
       "nation": {
         "base": 1, "fins": 3,

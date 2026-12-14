@@ -12,6 +12,10 @@ namespace CSVM.Mech3;
 /// it fires. A flak turret has no calibre and one barrel.</summary>
 public sealed record ZeppelinTurret(string Kind, string Place, string? Calibre, int Barrels, string Weapon);
 
+/// <summary>One hook the class's shape lists: its kind (a key of <see cref="ZeppelinRules.Hooks"/>) and its hook point's
+/// station (0 the bow, 1 the stern). A side crane names its flank too.</summary>
+public sealed record ZeppelinHookMount(string Kind, float At, string? Flank);
+
 /// <summary>
 /// A zeppelin class resolved to final game numbers: one class file under <c>CSVM/data/zeppelins/</c> read through
 /// <see cref="ZeppelinRules"/>. A figure the journal prints for the class wins, a gap takes its role template's value,
@@ -79,6 +83,9 @@ public sealed record ZeppelinClass
     /// <summary>True where the class flies its borrowed route record's speed, acceleration and turn and climb limits
     /// in place of its own.</summary>
     public required bool RouteMotion { get; init; }
+
+    /// <summary>The hooks the shape lists, in its order. The generator builds them; the rigger counts them in the model.</summary>
+    public IReadOnlyList<ZeppelinHookMount> Hooks { get; init; } = Array.Empty<ZeppelinHookMount>();
 
     /// <summary>How far under its node the hull's lowest part lies, m, where the dead hull comes to rest. Null where the
     /// class file gives none.</summary>
@@ -185,8 +192,24 @@ public sealed record ZeppelinClass
             RouteMotion = root.TryGetProperty("route_motion", out var route)
                 && (route.ValueKind is JsonValueKind.True or JsonValueKind.False ? route.GetBoolean() : throw Fail($"{file} route_motion", "is not true or false")),
             KeelM = numbers["keel_m"] is { } keel ? (float)keel : null,
+            Hooks = root.TryGetProperty("shape", out var shape) && shape.ValueKind == JsonValueKind.Object && shape.TryGetProperty("hooks", out var hooks)
+                ? HookList(hooks, rules, $"{file} shape.hooks")
+                : Array.Empty<ZeppelinHookMount>(),
         };
     }
+
+    // The rest of the shape is the generator's to check (zeppelin.py), which builds what it holds.
+    private static ZeppelinHookMount[] HookList(JsonElement list, ZeppelinRules rules, string at) => list.ValueKind == JsonValueKind.Array
+        ? list.EnumerateArray().Select((entry, i) =>
+        {
+            string here = $"{at}[{i}]";
+            var h = Fields(entry, here, "kind", "at", "flank");
+            string kind = Text(Required(h, "kind", here), $"{here}.kind");
+            return rules.Hooks.ContainsKey(kind)
+                ? new ZeppelinHookMount(kind, Number(Required(h, "at", here), $"{here}.at"), h.TryGetProperty("flank", out var f) ? Text(f, $"{here}.flank") : null)
+                : throw Fail($"{here}.kind", $"names no hook kind \"{kind}\"");
+        }).ToArray()
+        : throw Fail(at, "is not a list");
 
     // A printed range of feet takes its middle.
     private static double Feet(JsonElement e, string at) => e.ValueKind == JsonValueKind.Array

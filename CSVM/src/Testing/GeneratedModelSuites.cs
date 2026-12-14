@@ -105,7 +105,8 @@ internal static class GeneratedModelSuites
         "the hinge_box fixture builds as a hull builds and carries its 2 s 'open' animation; played through the hull "
         + "animation seam on the sim step, the flap stands on its hinge at rest, at 45 degrees after 1 s, at 90 degrees and "
         + "finished after the animation's length, and back at rest played backward; a halted clock's frames and physics "
-        + "ticks leave it where it stands, and a reversal mid-way runs back from where it stands")]
+        + "ticks leave it where it stands, and a reversal mid-way runs back from where it stands. The second flap, which shares "
+        + "'open', turns with it, and the mark hung under the moving flap stands where the file puts it and is carried with the flap")]
     internal static void ModelAnimationsPlay(TestContext ctx)
     {
         const string model = "hinge_box";
@@ -118,7 +119,7 @@ internal static class GeneratedModelSuites
         Node3D? hull = null;
         try
         {
-            if (builder.AddNamed(model, model, _ => true, _ => null, _ => null) is not { } root
+            if (builder.AddNamed(model, model, _ => true, _ => null, n => n == "flap_tip" ? "flap" : null) is not { } root
                 || GeneratedModels.AddTextures(textures, builder.Stems) != builder.Stems.Count
                 || new SceneBuilder(gamez, textures).BuildSubtree(gamez.Nodes[root]) is not { } built)
             {
@@ -129,9 +130,11 @@ internal static class GeneratedModelSuites
             ctx.Host.AddChild(hull);
             var animations = ModelAnimations.Attach(hull, model);
             var flap = hull.FindChild("flap", recursive: true, owned: false) as Node3D;
-            ctx.Check(animations != null && flap != null && animations.LengthOf("open") is { } length && Mathf.IsEqualApprox(length, 2f),
-                $"the fixture carries 'open' of {animations?.LengthOf("open"):0.000} s and its flap");
-            if (animations == null || flap == null)
+            var flap2 = hull.FindChild("flap2", recursive: true, owned: false) as Node3D;
+            var mark = flap?.FindChild("flap_tip", recursive: false, owned: false) as Node3D;
+            ctx.Check(animations != null && flap != null && flap2 != null && mark != null && animations.LengthOf("open") is { } length && Mathf.IsEqualApprox(length, 2f),
+                $"the fixture carries 'open' of {animations?.LengthOf("open"):0.000} s, its two flaps and the mark under the first");
+            if (animations == null || flap == null || flap2 == null || mark == null)
                 return;
 
             // The flap's free edge, 2 m from the hinge at (0, 1, 1), in the hull's frame.
@@ -143,13 +146,18 @@ internal static class GeneratedModelSuites
             }
 
             bool At(Vector3 want) => Tip().DistanceTo(want) < 0.01f && flap.Position.DistanceTo(new Vector3(0f, 1f, 1f)) < 0.001f;
+            Vector3 Tip2() => flap2.Transform * new Vector3(0f, 0f, -2f);
+            Vector3 Mark() => flap.Transform * mark.Position;
             float s = Mathf.Sqrt2;
             ctx.Check(At(new Vector3(0f, 1f, -1f)), $"at rest the flap lies on its hinge, its edge at {Tip()}");
+            ctx.Check(Mark().DistanceTo(new Vector3(0f, 1.1f, -1f)) < 0.001f, $"at rest the mark under the flap stands where the file puts it, at {Mark()}");
             ctx.Same(1, ModelAnimations.Play(null, flap, "open"), $"the seam plays 'open' on the generated hull a part of it stands on");
             Steps(1f);
             ctx.Check(At(new Vector3(0f, 1f + s, 1f - s)) && !animations.Finished("open"), $"after 1 s the flap stands at 45 degrees, still playing, its edge at {Tip()}");
             Steps(1f);
             ctx.Check(At(new Vector3(0f, 3f, 1f)) && animations.Finished("open"), $"after 2 s the flap stands at 90 degrees and has finished, its edge at {Tip()}");
+            ctx.Check(Tip2().DistanceTo(new Vector3(2.5f, 3f, 1f)) < 0.01f, $"the second flap, sharing 'open', stands at 90 degrees too, its edge at {Tip2()}");
+            ctx.Check(Mark().DistanceTo(new Vector3(0f, 3f, 1.1f)) < 0.01f, $"the mark under the flap is carried with it, at {Mark()}");
 
             ModelAnimations.Play(null, hull, "open", backward: true);
             Steps(1f);

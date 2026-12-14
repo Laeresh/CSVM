@@ -86,6 +86,40 @@ public sealed class ZeppelinModelTests
         }
     }
 
+    /// <summary>Every class model holds the hooks its class lists, in order: each crane, its moving arm and the arm's hull.
+    /// Each hook point stands at its listed station, a side crane's on its flank. The rigger counts them as one part kind.</summary>
+    [Fact]
+    public void EachModelHoldsItsClassesHooks()
+    {
+        Assert.Equal(new[] { "side", "stern" }, Class("chicago").Hooks.Select(h => h.Kind));
+        Assert.Equal(new[] { "trapeze" }, Class("echo").Hooks.Select(h => h.Kind));
+        foreach (string file in Directory.GetFiles(Classes, "*.json").Where(f => Path.GetFileName(f) != "rules.json" && HasShape(f)))
+        {
+            var cls = Class(Path.GetFileNameWithoutExtension(file));
+            string path = Path.Combine(Models, cls.Name + ".glb.bin");
+            string[] nodes = Nodes(path);
+            var at = Positions(path);
+            for (int i = 0; i < cls.Hooks.Count; i++)
+            {
+                var hook = cls.Hooks[i];
+                int n = cls.Hooks.Take(i).Count(h => h.Kind == hook.Kind);
+                string suffix = n == 0 ? string.Empty : n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                string crane = $"crane_{hook.Kind}{suffix}";
+                foreach (string part in new[] { crane, crane + "_arm", $"col_{crane}_arm" })
+                {
+                    Assert.Contains(part, nodes);
+                }
+
+                var point = at[$"hookpoint_{hook.Kind}{suffix}"];
+                float z = (-cls.LengthM / 2f) + (cls.LengthM * hook.At);
+                Assert.True(Math.Abs(point[2] - z) < 0.5f, $"{cls.Name}'s {crane} hook point stands at z {point[2]:0.0}, station {hook.At} is z {z:0.0}");
+                Assert.True(hook.Kind != "side" || Math.Sign(point[0]) == (hook.Flank == "port" ? -1 : 1), $"{cls.Name}'s {crane} hangs off its {hook.Flank} flank");
+            }
+
+            Assert.Null(CSVM.Session.World.ZeppelinRigger.Mismatch(cls, nodes));
+        }
+    }
+
     /// <summary>The rigger counts gun and flak turrets apart, each against its own kind in the class.</summary>
     [Fact]
     public void TheRiggerCountsEachTurretKind()

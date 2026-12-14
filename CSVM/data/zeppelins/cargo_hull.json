@@ -13,6 +13,13 @@
       { "count": 2, "kind": "gun", "place": "gondola", "calibre": ".30" }
     ]
   },
+  "shape": {
+    "hooks": [
+      { "kind": "side", "at": 0.5695, "flank": "starboard" },
+      { "kind": "trapeze", "at": 0.5 },
+      { "kind": "stern", "at": 1.0631 }
+    ]
+  },
   "route_motion": true,
   "overrides": {
     "bag_hp": 120,

@@ -108,13 +108,16 @@ internal static class CargoHull
         }
 
         fit?.Invoke(hull);
+
+        // Stowed before the rigging, so the stand-ins range from the hull's box with its cranes in.
+        ModelAnimations.Attach(hull, cls.Name);
+        ZeppelinHooks.Stow(hull);
         if (!ZeppelinRigger.Rig(cls, hull, parent, world, chapterGuns))
         {
             hull.Free();
             return null;
         }
 
-        ModelAnimations.Attach(hull, cls.Name);
         return hull;
     }
 
@@ -156,18 +159,8 @@ internal static class CargoHull
                 AnimRuntime.Reparent(flank, canvas);
         }
 
-        // The boarding's dock is a node named hookpoint, two levels under its crane (Site.DockingRun).
         foreach (string other in Cranes)
             Show("crane_" + other, other == fitting);
-        if (Part("crane_" + fitting) is { } crane && Part("hookpoint_" + fitting) is { } point)
-        {
-            var hook = new Node3D { Name = "hook_" + fitting };
-            crane.AddChild(hook);
-            hull.RemoveChild(point);
-            hook.AddChild(point);
-            point.Name = "hookpoint";
-            point.SetMeta(AnimRuntime.NameMeta, "hookpoint");
-        }
     }
 
     // The fittings a seed may not show are built switched off for a later swap.
