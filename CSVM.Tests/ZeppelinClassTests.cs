@@ -182,7 +182,7 @@ public sealed class ZeppelinClassTests
     [Fact]
     public void AClassCountsTheHangarBaysItsShapeLists()
     {
-        Assert.Equal((1, 1, 0, 0), (Shipped("stonewall").Hangars, Shipped("chicago").Hangars, Shipped("echo").Hangars, Shipped("cargo_hull").Hangars));
+        Assert.Equal((1, 1, 1, 2, 0), (Shipped("stonewall").Hangars, Shipped("chicago").Hangars, Shipped("echo").Hangars, Shipped("imperial").Hangars, Shipped("cargo_hull").Hangars));
         string json = Journal(string.Empty);
         json = json.Insert(json.LastIndexOf('}'), ", \"shape\": { \"hangars\": { \"at\": 0.5 } }");
         Assert.StartsWith("test.json shape.hangars:", Assert.Throws<InvalidDataException>(() => Resolve(json)).Message);

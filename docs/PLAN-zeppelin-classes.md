@@ -821,6 +821,10 @@ Open: the bay's size, its pool and the launch timing are first values. `max_acti
 class with two bays flies twice as many at once. A hull whose route flies under 100 m never launches.
 In a career job a bay launches nothing yet; the job's escort and roster reach it with the career items.
 
+Every journal class now carries a bay: Chicago one at 0.45, Stonewall one at 0.35, Echo one at 0.32 under
+its keel behind the car, and Imperial two in its gondola floors at 0.33 and 0.76 on one reserve of 72.
+Echo's and Imperial's stations are first values the user has not looked at.
+
 **Verified.** On the plan tree: build with 0 warnings; 10907 unit tests passed, 6 skipped; `RunTests.ps1
 -Suite 'zeppelin-hangar-bay,zeppelin-class-flag,generator-callback-credit,generator-launch-climb-out,
 generator-launch-danger-zone,generator-launch-dedg,generator-roster-params,

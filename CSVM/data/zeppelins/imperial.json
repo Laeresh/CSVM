@@ -28,6 +28,10 @@
       { "from": 0.14, "to": 0.86, "count": 9, "height": -0.45 }
     ],
     "logo": { "at": 0.21, "half": 14, "above": 6 },
+    "hangars": [
+      { "at": 0.33 },
+      { "at": 0.76 }
+    ],
     "hooks": [
       { "kind": "trapeze", "at": 0.54 }
     ],

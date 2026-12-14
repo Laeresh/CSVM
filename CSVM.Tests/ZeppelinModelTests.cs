@@ -222,7 +222,7 @@ public sealed class ZeppelinModelTests
     public void EachModelHoldsItsClassesHangarBays()
     {
         Assert.Equal((1, 48, 1, 48), (Class("stonewall").Hangars, Class("stonewall").Reserve, Class("chicago").Hangars, Class("chicago").Reserve));
-        Assert.Equal(0, Class("echo").Hangars);
+        Assert.Equal(0, Class("cargo_hull").Hangars);
         Assert.Equal(new[] { "trapeze" }, Class("stonewall").Hooks.Select(h => h.Kind));
         foreach (string file in Directory.GetFiles(Classes, "*.json").Where(f => Path.GetFileName(f) != "rules.json" && HasShape(f)))
         {
@@ -285,7 +285,7 @@ public sealed class ZeppelinModelTests
             Assert.True(bay.MinAltitude > 0f && bay.IndPeriod + bay.WavePeriod > 0f);
         }
 
-        Assert.Empty(CSVM.Session.World.ZeppelinRigger.Bays(Class("echo"), record, 2));
+        Assert.Empty(CSVM.Session.World.ZeppelinRigger.Bays(Class("cargo_hull"), record, 2));
     }
 
     private static ZeppelinClass Class(string name)

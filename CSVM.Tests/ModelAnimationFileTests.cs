@@ -41,8 +41,8 @@ public class ModelAnimationFileTests
     [Theory]
     [InlineData("cargo_hull", "crane_side", "crane_stern", "crane_trapeze")]
     [InlineData("chicago", "bay_doors", "crane_side", "crane_stern", "open_hangar0")]
-    [InlineData("echo", "crane_trapeze")]
-    [InlineData("imperial", "crane_trapeze")]
+    [InlineData("echo", "crane_trapeze", "open_hangar0")]
+    [InlineData("imperial", "crane_trapeze", "open_hangar0", "open_hangar1")]
     public void AZeppelinCarriesOneActionPerCrane(string model, params string[] actions)
     {
         using var doc = Json(model);
