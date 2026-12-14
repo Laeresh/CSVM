@@ -55,6 +55,28 @@ public class ModelAnimationFileTests
             n => Assert.False(n.TryGetProperty("translation", out _) || n.TryGetProperty("rotation", out _), n.GetProperty("name").GetString()));
     }
 
+    /// <summary>Each of Stonewall's batteries is one 4 s action that swings its three doors and runs its three guns out.
+    /// It moves nothing else.</summary>
+    [Fact]
+    public void EachBatteryDeploysItsDoorsAndGunsInOneAction()
+    {
+        using var doc = Json("stonewall");
+        var nodes = doc.RootElement.GetProperty("nodes").EnumerateArray().Select(n => n.GetProperty("name").GetString()).ToList();
+        var animations = doc.RootElement.GetProperty("animations").EnumerateArray().ToList();
+        Assert.Equal(new[] { "deploy_lbattery1", "deploy_rbattery1" }, animations.Select(a => a.GetProperty("name").GetString()).Order(StringComparer.Ordinal));
+        foreach (var animation in animations)
+        {
+            char side = animation.GetProperty("name").GetString()!["deploy_".Length];
+            var moved = animation.GetProperty("channels").EnumerateArray()
+                .Select(c => $"{nodes[c.GetProperty("target").GetProperty("node").GetInt32()]} {c.GetProperty("target").GetProperty("path").GetString()}");
+            var wanted = Enumerable.Range(1, 3).SelectMany(k => new[] { $"{side}broad{k} translation", $"{side}broad{k}_door rotation" });
+            Assert.Equal(wanted.Order(StringComparer.Ordinal), moved.Order(StringComparer.Ordinal));
+            float end = animation.GetProperty("samplers").EnumerateArray()
+                .Max(s => doc.RootElement.GetProperty("accessors")[s.GetProperty("input").GetInt32()].GetProperty("max")[0].GetSingle());
+            Assert.Equal(4f, end, 0.01f);
+        }
+    }
+
     /// <summary>A model that authors no action writes no animation, and every node stands at the model's origin.</summary>
     [Theory]
     [InlineData("viaduct_starling")]

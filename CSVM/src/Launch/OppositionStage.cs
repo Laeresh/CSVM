@@ -267,6 +267,10 @@ internal sealed class OppositionStage
         if (projectiles != null)
         {
             zeppelins.WireCannons(projectiles, weaponDefs);
+
+            // No script engages a --zeppelin= hull's broadside, so it is engaged from the start.
+            if (_flaggedHull != null)
+                zeppelins.SetCannonsEngaged(held[0].Def.Node, true, "--zeppelin=");
         }
         // B14: the zeppelin sub-parts are the one thing that makes a structure selectable. The
         // zeppelins are built AFTER the rigs, so the feed is bound here, not in the assembler. Every pane shares the one runtime; each fills its own list from it.
@@ -323,6 +327,9 @@ internal sealed class OppositionStage
             YawDeg = Mathf.RadToDeg(Mathf.Atan2(-bow.X, -bow.Z)),
             PitchDeg = 0f,
             Deactivated = false,
+
+            // A borrowed record may author no targets (IA1's does not), and its broadside then never fires.
+            Targets = new[] { "player" },
         };
         // The cargo zeppelin builds with its own remainder, on seed 0's fittings.
         _flaggedHull = _in.World is not { } world ? null

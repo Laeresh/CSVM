@@ -134,6 +134,73 @@ public sealed class ZeppelinModelTests
         Assert.Null(CSVM.Session.World.ZeppelinRigger.Mismatch(flak, nodes.Append("flak_turret0")));
     }
 
+    /// <summary>Stonewall holds four sections, sixteen pods and sixteen gun turrets, alternating .50 and .30 from the bow
+    /// along each flank. It has a flak turret on the nose and the tail. Each flank's battery holds three guns, each with its
+    /// door and hull. The rigger counts batteries against the class.</summary>
+    [Fact]
+    public void StonewallHoldsItsWholeArmament()
+    {
+        var cls = Class("stonewall");
+        string[] nodes = Nodes(Path.Combine(Models, "stonewall.glb.bin"));
+        Assert.Equal((4, 16, 16, 2), (nodes.Count(n => Numbered(n, "envelope")), nodes.Count(n => Numbered(n, "leng") || Numbered(n, "reng")),
+            nodes.Count(n => Numbered(n, "turret")), nodes.Count(n => Numbered(n, "flak_turret"))));
+        var calibres = cls.Turrets.Where(t => t.Place == "engine").Select(t => t.Calibre).ToList();
+        Assert.Equal(Enumerable.Range(0, 16).Select(i => i % 2 == 0 ? ".50" : ".30"), calibres);
+        Assert.Equal(new[] { "nose", "tail" }, cls.Turrets.Where(t => t.Kind == "flak").Select(t => t.Place));
+        Assert.Equal(new[] { "lbattery1", "rbattery1" }, nodes.Where(n => Numbered(n, "lbattery") || Numbered(n, "rbattery")).Order(StringComparer.Ordinal));
+        foreach (string gun in new[] { "l", "r" }.SelectMany(side => Enumerable.Range(1, 3).Select(k => $"{side}broad{k}")))
+        {
+            Assert.Contains(gun, nodes);
+            Assert.Contains(gun + "_door", nodes);
+            Assert.Contains("col_" + gun, nodes);
+        }
+
+        Assert.Equal(6, nodes.Count(n => Numbered(n, "lbroad") || Numbered(n, "rbroad")));
+        Assert.Null(CSVM.Session.World.ZeppelinRigger.Mismatch(cls, nodes));
+        Assert.Equal("class stonewall: the model holds 1 battery(s), the class 2", CSVM.Session.World.ZeppelinRigger.Mismatch(cls, nodes.Where(n => n != "rbattery1")));
+    }
+
+    /// <summary>A class's record lists each flank's guns in battery order, each at the original's cannon hp. Every gun
+    /// deploys and retracts through its battery's one action. A borrowed route's own broadside keys win, and a class with no
+    /// battery keeps an empty broadside.</summary>
+    [Fact]
+    public void TheRecordListsEachFlanksGuns()
+    {
+        var borrowed = new ZeppelinDef
+        {
+            Node = "multiplayer1zep",
+            Position = Godot.Vector3.Zero,
+            Net = "net",
+            Targets = Array.Empty<string>(),
+            Healthy = Array.Empty<ZeppelinHealthyZone>(),
+            NumHealthyRequired = 1,
+            Engines = Array.Empty<string>(),
+            Gasbags = Array.Empty<ZeppelinGasbag>(),
+            LeftCannons = Array.Empty<ZeppelinCannon>(),
+            RightCannons = Array.Empty<ZeppelinCannon>(),
+            CannonHealth = Array.Empty<ZeppelinCannonHealth>(),
+        };
+        var stonewall = Class("stonewall");
+        var record = CSVM.Session.World.ZeppelinRigger.Record(stonewall, borrowed);
+        foreach (var (side, flank) in new[] { ("l", record.LeftCannons), ("r", record.RightCannons) })
+        {
+            Assert.Equal(Enumerable.Range(1, 3).Select(k => ($"{side}broad{k}", $"deploy_{side}battery1", $"deploy_{side}battery1")), flank.Select(c => (c.Node, c.DeployAnim, c.RetractAnim)));
+        }
+
+        Assert.Equal(record.LeftCannons.Concat(record.RightCannons).Select(c => c.Node), record.CannonHealth.Select(h => h.Cannon));
+        Assert.All(record.CannonHealth, h => Assert.Equal((200f, "envelope2", 0, (string?)null), (h.Hp, h.Gasbag, h.Stages.Count, h.DestroyAnim)));
+        Assert.Equal((10f, 3000f, 1f), (record.CannonFireDelay, record.CannonFireRange, record.CannonDamageFactor));
+        var authored = CSVM.Session.World.ZeppelinRigger.Record(stonewall, borrowed with { CannonFireDelay = 20f, CannonFireRange = 500f });
+        Assert.Equal((20f, 500f), (authored.CannonFireDelay, authored.CannonFireRange));
+
+        var two = CSVM.Session.World.ZeppelinRigger.Record(stonewall with { BatteriesPerFlank = 2, BatteryDamageFactor = 1.5f }, borrowed);
+        Assert.Equal(new[] { 1, 1, 1, 2, 2, 2 }.Select(b => $"deploy_rbattery{b}"), two.RightCannons.Select(c => c.DeployAnim));
+        Assert.Equal(("rbroad6", 1.5f), (two.RightCannons[^1].Node, two.CannonDamageFactor));
+
+        var echo = CSVM.Session.World.ZeppelinRigger.Record(Class("echo"), borrowed);
+        Assert.Equal((0, 0, 0, (float?)null, 1f), (echo.LeftCannons.Count, echo.RightCannons.Count, echo.CannonHealth.Count, echo.CannonFireRange, echo.CannonDamageFactor));
+    }
+
     private static ZeppelinClass Class(string name)
     {
         var rules = ZeppelinRules.Parse("rules.json", File.ReadAllBytes(Path.Combine(Classes, "rules.json")));

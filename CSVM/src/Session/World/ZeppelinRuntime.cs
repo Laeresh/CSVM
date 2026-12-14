@@ -1517,6 +1517,9 @@ public sealed partial class ZeppelinRuntime : Node
         /// without cannons.</summary>
         public ZeppelinBroadside? Broadside { get; set; }
 
+        /// <summary>The weapon this hull's broadside rounds carry: <c>wep_28</c>, at the record's damage factor.</summary>
+        public WeaponDef? BroadsideWeapon { get; set; }
+
         /// <summary>Cannon node name → its world node (the muzzle). Unresolved cannons are
         /// absent and out of the broadside.</summary>
         public Dictionary<string, Node3D> CannonNodes { get; } =

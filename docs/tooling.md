@@ -1211,19 +1211,23 @@ the same under `flak_` with a rack of six rockets for its guns. Each hook of `sh
 is the leaves `bay_door<i>_l` and `bay_door<i>_r` ([formats/zeppelin-classes.md](formats/zeppelin-classes.md),
 "Hooks"). The kit's `turret_seat` and `turret_parts` draw them
 and the generator's `mounts()` places them by the class's turret places, in the order
-[formats/zeppelin-classes.md](formats/zeppelin-classes.md) gives; each seat is in `near0`. Beside it go the atlases `<class>` (4K) and `<class>_fit` (2K) with their normal
+[formats/zeppelin-classes.md](formats/zeppelin-classes.md) gives; each seat is in `near0`. Each battery is the casemate
+`lbattery<i>`/`rbattery<i>` and per gun `lbroad<n>`/`rbroad<n>` (origin on its muzzle), `col_<gun>` and `<gun>_door`
+(origin on its hinge), placed by `shape.batteries`; the kit's `battery()` draws one and `battery_motion()` keys its
+guns and doors into the one action `deploy_<side>battery<i>` (see "Moving parts"). Beside it go the atlases `<class>` (4K) and `<class>_fit` (2K) with their normal
 maps, `<class>_fit_mask`, and the four owner-kind masks `<class>_mask_{nation,corporation,security,pirate}`,
 which the class file's `shape.masks` draws on the hull atlas's UV.
 
-The script refuses a class whose journal lists siege guns: the kit has no battery or hangar part yet,
-and `build()` marks where each goes. `-Fins <form>` builds the class with another fin form into
+The kit has no hangar part yet, and `build()` marks where it goes. `-Fins <form>` builds the class with another fin form into
 `.scratch/zeppelin_fins/` for a look, and `-Flak` builds it with every turret a flak turret into
 `.scratch/zeppelin_flak/`, both leaving `models/` alone. `--render` writes review cells to
 `<folder>/<class>/`: the hull broadside, from a bow and a stern quarter and from below, one section burnt to
 its frame, each mask tinted in three flat test colours, the first turret of each place close
-(`turret__<place>`), each hook deployed and stowed (`hook__<crane>_deployed`, `_stowed`) and each bay door shut and
-open (`doors__<i>_shut`, `_open`). The script prints a `ZEPPELIN` line with the length, section and pod counts, triangle counts,
-atlas sizes and the file's size, and a `ZEPPELIN <class> turrets:` line naming each turret's node, place, kind and barrels.
+(`turret__<place>`), each hook deployed and stowed (`hook__<crane>_deployed`, `_stowed`), each bay door shut and
+open (`doors__<i>_shut`, `_open`), and the first starboard battery close, stowed and at its deploy's end
+(`battery__stowed`, `battery__deployed`). The script prints a `ZEPPELIN` line with the length, section and pod counts, triangle counts,
+atlas sizes and the file's size, a `ZEPPELIN <class> turrets:` line naming each turret's node, place, kind and barrels,
+and a `ZEPPELIN <class> batteries:` line naming each battery, its action and its guns.
 
 ### Moving parts
 

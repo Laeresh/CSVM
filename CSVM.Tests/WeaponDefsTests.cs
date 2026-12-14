@@ -173,5 +173,15 @@ public class WeaponDefsTests
         Assert.Equal("MSG_PROBE_GUN", Load().Get("wep_probe_gun")!.DisplayName);
     }
 
+    /// <summary>A scaled copy carries every damage figure times the factor and leaves the entry it came from as read.</summary>
+    [Fact]
+    public void WithDamageScalesACopyAndLeavesTheEntry()
+    {
+        var entry = new WeaponDef { Id = "wep_28", HealthDamage = 20f, ArmorDamage = 10f };
+        var heavy = entry.WithDamage(1.5f);
+        Assert.Equal(("wep_28", 30f, 15f, (float?)null), (heavy.Id, heavy.HealthDamage, heavy.ArmorDamage, heavy.Damage));
+        Assert.Equal((20f, 10f), (entry.HealthDamage, entry.ArmorDamage));
+    }
+
     private static WeaponDefs Load() => WeaponDefs.Load(TestZrdr.Fixture("zrdr"));
 }

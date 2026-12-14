@@ -174,6 +174,17 @@ public sealed class WeaponDef
     /// unchecked.</summary>
     public WeaponEffect? ImpactFor(int surfaceId) =>
         surfaceId >= 0 && (uint)surfaceId < (uint)Impact.Length ? Impact[surfaceId] : null;
+
+    /// <summary>A copy of this weapon whose every damage figure is <paramref name="factor"/> times its own. It is one
+    /// shooter's heavier or lighter rounds; every other shooter keeps this entry as read.</summary>
+    public WeaponDef WithDamage(float factor)
+    {
+        var copy = (WeaponDef)MemberwiseClone();
+        copy.ArmorDamage *= factor;
+        copy.HealthDamage *= factor;
+        copy.Damage *= factor;
+        return copy;
+    }
 }
 
 /// <summary>

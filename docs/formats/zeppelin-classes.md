@@ -24,8 +24,9 @@ game numbers, and refuses a file it cannot resolve completely. The class files a
 The game reads the folder through `CSVM/src/Session/World/ZeppelinCatalogue.cs`, which also hands
 `rules.json`'s penetration tiers to the gas bag gate. `CSVM/src/Session/World/ZeppelinRigger.cs`
 puts a class on a borrowed route's record, where the hull dies once fewer than a majority of its gas
-bags survive. It refuses a model whose `envelope<n>`, `leng<n>`/`reng<n>`, `turret<n>` and `flak_turret<n>` node
-counts differ from the class's gas bags, engines, gun turrets and flak turrets.
+bags survive. It refuses a model whose `envelope<n>`, `leng<n>`/`reng<n>`, `turret<n>`, `flak_turret<n>` and
+`lbattery<n>`/`rbattery<n>` node counts differ from the class's gas bags, engines, gun turrets, flak turrets and
+batteries.
 
 ## Reference
 
@@ -106,13 +107,34 @@ holding a rack of six rockets.
 each flank. A battery has `guns` guns, or `battery_guns` where the journal prints no number. The
 battery's damage factor on the cannonball is `siege_damage_factor[calibre]`.
 
+**How a battery fights.** The batteries are the original's broadside, fed to its runtime
+([mission-entities.md](mission-entities.md), "Broadside firing") through the hull's record, which the
+rigger writes in the original's shape:
+
+- `left_cannons` and `right_cannons` hold the guns `lbroad1` to `lbroad<n>` and `rbroad1` to `rbroad<n>`,
+  battery 1's guns first. Each gun's deploy and retract both name its battery's one action,
+  `deploy_lbattery<i>` or `deploy_rbattery<i>`, so the retract plays the deploy backward. The deploy
+  runs 4 s: the doors swing open over the first 2.5 s and the guns run out from 1 s to 4 s, the
+  original's door swing over a gun extension.
+- `cannon_health` gives each gun a pool of 200, the original's figure on all its entries, with no
+  damage stages; a dead gun leaves its port and drops out of the volley. Every gun binds the middle
+  gas bag, a binding nothing reads on a class hull.
+- `cannon_fire_delay` and `cannon_fire_range` are the borrowed route's, or 10 s and 3000 m (the
+  original's multiplayer zeppelins) where it authors none.
+- A round is the original's cannonball `wep_28`, fired with `siege_damage_factor` times its damage.
+  The factor is the hull's own; every original hull's rounds keep the entry as read.
+
+A broadside fires only once engaged and only at a resolved target. The career engages its hulls itself.
+A `--zeppelin=` hull is engaged from the start and aimed at `player`, since the record it borrows
+authors no `targets`.
+
 ### `shape`
 
 What the model generator (`CSVM/data/generated_models/zeppelin.py`) needs and the journal does not print.
 The C# reader reads `hooks` alone; the generator refuses an unknown or missing key or a malformed value, naming
 the file and the key (`chicago.json shape.fins: unknown fin form ...`). A class with an empty `shape` has no
 model. A station is a share of the hull's length, 0 at the bow and 1 at the stern. Every key is required
-except an area's `above` and `below`, `hooks` and `bay_doors`.
+except an area's `above` and `below`, `hooks` and `bay_doors`, and `batteries` on a class with no siege guns.
 
 | Key | Form | Meaning |
 |---|---|---|
@@ -122,6 +144,7 @@ except an area's `above` and `below`, `hooks` and `bay_doors`.
 | `fins` | a fin form, below | the class's one tail, written as the node `fins` |
 | `gondolas` | list of `{from, to, width, height}` | a car under the envelope from station `from` to `to`, metres wide and tall, its top at the envelope's lowest point over its length; the count must equal the journal's `gondolas` where printed |
 | `engine_rows` | list of `{from, to, count, height}` | `count` pods a side spaced evenly from station `from` to `to`, at `height` × half the envelope's height (negative below the waist); the counts of a side add up to half the class's engines |
+| `batteries` | list of `{at, height}` | one entry per battery a flank, mirrored to both: its middle gun's station and its ports' `height` × half the envelope's height; the count must equal the journal's `sets` |
 | `logo` | `{at, half, above}` | the flank logo's station, half its side in metres, and degrees above the waist |
 | `masks` | `nation`, `corporation`, `security`, `pirate` | one paint pattern per owner kind, below |
 | `hooks` | list of `{kind, at, flank}` | the hooks a plane boards on, below; default none |
@@ -129,6 +152,11 @@ except an area's `above` and `below`, `hooks` and `bay_doors`.
 
 Gas bags, the engine count and the length come from the resolved class, not from `shape`: one section per
 gas bag, cut evenly along the hull, and one pod per engine, split evenly port and starboard.
+
+**A battery on the model.** Each battery is a plated casemate `lbattery<i>` or `rbattery<i>` standing proud
+of the flank, a gun port in it for each gun, 9 m apart along the hull. Behind each port is a gun `lbroad<n>`
+with its hull `col_lbroad<n>`, and over it a door `lbroad<n>_door` hinged along its top. A gun's origin is
+its muzzle, where its rounds leave; the deploy swings each door 100° up and out and runs each gun 3.6 m out.
 
 **Fin forms.** A form is drawn for the cargo zeppelin's hull and scaled to the class's half-length and
 half-height. Each but `fins_h` is a cross of four fins.
@@ -142,6 +170,7 @@ half-height. Each but `fins_h` is a cross of four fins.
 | `fins_swept` | the rudder raked aft |
 | `fins_arc` | a flat top over a rounded leading edge |
 | `fins_raked` | large, raked hard, its tip trailing past the stern (Chicago) |
+| `fins_low` | long and low, nearly rectangular, ending ahead of a pointed tail (Stonewall) |
 | `fins_h` | a tailplane each side with an end plate on its tip |
 
 A new form goes into `TAILS` in `zeppelin_kit.py` (with its span in `SPANS` where it is not the standard
@@ -314,3 +343,8 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   the sections, engine pods and turrets of each kind the class resolves to, with each engine mount on its pod,
   and the hooks it lists, each hook point at its station. A `shape` is read from the journal's picture of the
   class for its silhouette and where the paint bands sit; its colours, lettering and logo are not copied.
+- Stonewall's batteries are covered by `ZeppelinModelTests` (its census and the record's cannon lists),
+  `ModelAnimationFileTests` (each battery's action) and the engine suite `zeppelin-class-flag`, which flies
+  `--zeppelin=stonewall` through a deploy, a volley, a gun's death and a retract, and a flak turret's fire.
+  The battery's timing and travel, the 9 m gun spacing and Stonewall's whole `shape` are first values the
+  user has not judged.

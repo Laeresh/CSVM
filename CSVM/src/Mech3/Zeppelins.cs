@@ -313,6 +313,10 @@ public sealed record ZeppelinDef
     /// <summary>Per-cannon damage records (24 of 58). F18's input.</summary>
     public required IReadOnlyList<ZeppelinCannonHealth> CannonHealth { get; init; }
 
+    /// <summary>The factor on the cannonball's damage for this hull's broadside rounds. The original's data carries none
+    /// and fires plain <c>wep_28</c>, so only a hull of our own sets another, from its class's siege-gun calibre.</summary>
+    public float CannonDamageFactor { get; init; } = 1f;
+
     /// <summary>Broadside scatter, degrees; authored 10.0 on 3 records.</summary>
     public float? CannonInaccuracyDeg { get; init; }
 

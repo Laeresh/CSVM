@@ -58,6 +58,9 @@ public sealed partial class ZeppelinRuntime
     public IReadOnlyList<Vector3> LastVolleyOf(string node) =>
         Find(node)?.LastVolleyDirs ?? (IReadOnlyList<Vector3>)Array.Empty<Vector3>();
 
+    /// <summary>The weapon this zeppelin's broadside rounds carry; null for an unknown node or one without cannons.</summary>
+    public WeaponDef? BroadsideWeaponOf(string node) => Find(node)?.BroadsideWeapon;
+
     /// <summary>Total broadside rounds this zeppelin has fired.</summary>
     public int BroadsideShotsOf(string node) => Find(node)?.BroadsideShots ?? 0;
 
@@ -240,14 +243,17 @@ public sealed partial class ZeppelinRuntime
             broadside.RightSign = -1f;
         }
         zep.Broadside = broadside;
-        Log.Info("weapons", $"zep: '{def.Node}' broadside wired, {def.LeftCannons.Count}+{def.RightCannons.Count} cannons, {BroadsideWeaponId} {_broadsideWeapon!.Velocity ?? ProjectilePool.DefaultVelocity:0} m/s, delay {broadside.FireDelaySeconds:0.#} s, range {def.CannonFireRange ?? 0f:0} m, inaccuracy {def.CannonInaccuracyDeg ?? 0f:0.#}°, targets [{string.Join(",", def.Targets)}], disengaged until engaged");
+
+        // A class's calibre scales its own rounds alone; every other hull fires the shared entry.
+        zep.BroadsideWeapon = def.CannonDamageFactor == 1f ? _broadsideWeapon : _broadsideWeapon!.WithDamage(def.CannonDamageFactor);
+        Log.Info("weapons", $"zep: '{def.Node}' broadside wired, {def.LeftCannons.Count}+{def.RightCannons.Count} cannons, {BroadsideWeaponId} x{def.CannonDamageFactor:0.##} {_broadsideWeapon!.Velocity ?? ProjectilePool.DefaultVelocity:0} m/s, delay {broadside.FireDelaySeconds:0.#} s, range {def.CannonFireRange ?? 0f:0} m, inaccuracy {def.CannonInaccuracyDeg ?? 0f:0.#}°, targets [{string.Join(",", def.Targets)}], disengaged until engaged");
     }
 
     // One broadside step for a live, active zeppelin: resolve the authored target, gate on
     // range + arc, run the machine, play anims, fire/skip the ready cannons.
     private void StepBroadside(LiveZeppelin zep, float dt)
     {
-        if (zep.Broadside is not { } broadside || _pool == null || _broadsideWeapon == null)
+        if (zep.Broadside is not { } broadside || _pool == null || zep.BroadsideWeapon is not { } weapon)
         {
             return;
         }
@@ -290,7 +296,7 @@ public sealed partial class ZeppelinRuntime
             return;
         }
         var hullVel = zep.Motion.Forward * zep.Motion.Speed;
-        float speed = _broadsideWeapon.Velocity ?? ProjectilePool.DefaultVelocity;
+        float speed = weapon.Velocity ?? ProjectilePool.DefaultVelocity;
         var sideNormal = ZeppelinBroadside.SideNormal(zep.Motion.YawRad, zep.Motion.PitchRad,
             side, broadside.RightSign);
         zep.LastVolleyDirs.Clear();
@@ -325,7 +331,7 @@ public sealed partial class ZeppelinRuntime
             }
             var dir = AimAssist.Scatter(aim,
                 Mathf.DegToRad(BroadsideInaccuracyDeg ?? zep.Def.CannonInaccuracyDeg ?? 0f), _scatterRng!);
-            _pool.Spawn(_broadsideWeapon, muzzle.GlobalTransform, hullVel, shooter, muzzle, dir);
+            _pool.Spawn(weapon, muzzle.GlobalTransform, hullVel, shooter, muzzle, dir);
             broadside.Fired(cannon);
             zep.LastVolleyDirs.Add(dir);
             zep.BroadsideShots++;

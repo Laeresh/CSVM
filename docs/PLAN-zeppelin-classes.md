@@ -131,7 +131,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 12. ☑ Gun turret and flak turret parts
 13. ☐ Hangar bay part with a finite reserve
 14. ☐ Echo class
-15. ☐ Broadside battery part
+15. ☑ Broadside battery part
 16. ☐ Stonewall class
 
 ### Wave D, Imperial and the suite
@@ -843,7 +843,41 @@ no picture; the user's call.> <TODO: hangar count and hook kinds.>
 
 **Verify.** As B11, plus the turrets and the hangar seen working in a `--fly` session.
 
-## C15 ☐ Broadside battery part
+## C15 ☑ Broadside battery part
+
+**Landed.** A battery is one kit part: a plated casemate on each flank (`lbattery<i>`, `rbattery<i>`) with
+the class's guns behind doors (`lbroad<n>`, `rbroad<n>`, each with `col_<gun>` and `<gun>_door`; a gun's
+origin is its muzzle). One action a battery, `deploy_<side>battery<i>`, swings the doors 100 degrees and
+runs the guns out 3.6 m in 4 s; the retract is the same action played backward. A class places its
+batteries in `shape.batteries` (`at`, `height`). The rigger's battery row checks the count, and `Record`
+writes the guns as the record's left and right cannons, pooled at 200 hit points with no damage stages,
+so the existing broadside runtime deploys, fires and loses guns on a generated hull. The class's calibre
+factor rides the record (`ZeppelinDef.CannonDamageFactor`): a hull whose factor is not 1 fires its own
+copy of `wep_28` (`WeaponDef.WithDamage`), and the shared entry is untouched. The `--zeppelin=` hull
+targets `player` and has its broadside engaged from the start.
+
+Stonewall's model is built with it, on a provisional shape from the journal's picture: beam 82, height
+80, a new shared fin form `fins_low`, one gondola under the bow, four engine rows of two pods a side,
+sixteen pod turrets alternating .50 and .30 from the bow, a flak turret on the nose and one on the tail,
+one battery of three guns a flank at station 0.475. Its hangar bay and hook are not built.
+
+Open: a dead gun disappears and has no wreck. The battery's timing, gun travel and 9 m gun spacing are
+first values. The `-Quick` unit run takes 31.8 s against its 15 s budget and the complete unit run 70 s
+against 75 s; neither was compared with main.
+
+**Verified.** On the plan tree with the hook item merged in: build with 0 warnings; the cargo zeppelin,
+Chicago, Echo and Stonewall regenerate byte for byte from the merged generator; `RunTests.ps1 -Suite
+'zeppelin-class-flag,zeppelin-broadside,zeppelin-damage,model-animations,career-cargo-raid,
+career-cargo-hull-looks,net-coop-career-hulls,zeppelin-cannon-burnout,zeppelin-cannon-stowed,
+career-zeppelin-assault,net-zeppelin-vs-zeppelin,career-hookup' -SkipGoldens` PASS (10901 unit tests
+passed, 6 skipped; 12 suites; engine errors clean); `RunTests.ps1 -Quick` PASS (2216 unit tests, 14
+suites). `zeppelin-class-flag` flies Stonewall: the facing flank deploys on the sim clock while the far
+flank stays stowed, a volley of three `wep_28` rounds leaves that side at the class's factor, a gun shot
+dead drops out of the next volley, the battery retracts once the player is out of range, and the nose
+flak turret fires `wep_27`. The orchestrator viewed Stonewall's broadside, stern quarter, deployed
+battery and in-game captures.
+
+**Original approach (kept for reference).**
 
 **Goal.** A battery on each flank opens its doors, runs out its guns and fires the existing
 cannonball at a target in arc and range, scaled by the class's calibre factor.
@@ -880,7 +914,8 @@ Battleship role prints speed Low and armor Heavy. Derived: 536 m, Slow at 18 m/s
 engine pods, armor heavy (from the role, since "Hardened Prow" has no effect), 16 gun turrets, 2 flak
 turrets, 1 battery of 3 guns a flank at factor 1, reserve 48.
 
-**Approach.** Write `stonewall.json` and build the model. <TODO: which engine mounts carry .30 and
+**Approach.** Write `stonewall.json` and build the model (built with the battery item, on a provisional
+shape and turret order; the hangar bay and the hook remain). <TODO: which engine mounts carry .30 and
 which .50; the journal prints only the two calibres.> <TODO: hook kinds.>
 
 **Model recommendation.** <TODO: not settled in the grilling.>

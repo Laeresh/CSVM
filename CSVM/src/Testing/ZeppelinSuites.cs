@@ -1569,6 +1569,7 @@ internal static class ZeppelinSuites
         + "--zeppelin=echo builds Echo with six double .50 turrets that fire wep_150 at a hostile in arc and go quiet when their pool is spent; "
         + "Echo's trapeze and Chicago's side and stern cranes stand stowed, swing out to where their approach's hook-on volume hangs, "
         + "their hook points carried with them, and stow again, and Chicago's bay doors open while a plane hangs and shut after; "
+        + "--zeppelin=stonewall builds Stonewall with its broadside engaged at the player: the facing flank's battery runs its own deploy action to its end pose on the sim clock and volleys wep_28 at the class's calibre factor while the far flank stays stowed, a gun shot dead leaves the next volley a round short, the battery retracts once the player is out of range, and its nose flak turret fires wep_27 at the player ahead of it; "
         + "an unknown class builds no hull and the session flies on")]
     internal static void ZeppelinClassFlag(TestContext ctx)
     {
@@ -1686,6 +1687,7 @@ internal static class ZeppelinSuites
             ctx.Check(leaves.Count == 2 && shut < 0.1f && Mathf.Abs(open - 80f) < 0.5f && Angle() < 0.1f,
                 $"Chicago's two bay door leaves ({leaves.Count}) stand shut ({shut:0.0} deg), open {open:0.0} deg while a plane hangs and shut again after ({Angle():0.0} deg)");
         });
+        Fly("--zeppelin=stonewall", session => StonewallBroadsideAndFlak(ctx, session));
         Fly("--zeppelin=no_such_class", session =>
             ctx.Check(session.ZeppelinHulls == null && session.WorldRuntime?.FindNodes("no_such_class").Count == 0,
                 $"an unknown class builds no hull ({session.ZeppelinHulls?.LiveCount ?? 0} flown)"));
@@ -1723,6 +1725,102 @@ internal static class ZeppelinSuites
             ctx.Check(shut && moved > 5f && standing < 0.1f && back < 0.05f && !hooks.Ready(hook),
                 $"{host.Name}'s {hook.Kind} crane stands stowed, swings out in {swing:0.0} s carrying its hook point {moved:0.0} m to {standing:0.00} m off its hook-on frame, and stows back to {back:0.00} m off where it stood");
         }
+    }
+
+    // Stonewall's batteries on the flagged hull, engaged at the player from the start. The facing flank deploys through its
+    // model's own action on the sim clock and volleys the class's wep_28 while the other stays stowed. A gun shot dead drops
+    // out, and the battery retracts once the player is out of range. Then its nose flak turret fires wep_27.
+    private static void StonewallBroadsideAndFlak(TestContext ctx, Launch.GameSession session)
+    {
+        var zeps = session.ZeppelinHulls;
+        var host = session.WorldRuntime?.FindNodes("stonewall").FirstOrDefault();
+        var anims = host == null ? null : ModelAnimations.Of(host);
+        var bs = zeps?.BroadsideOf("stonewall");
+        var motion = zeps?.MotionFor("stonewall");
+        ctx.Check(zeps?.LiveCount == 1 && anims != null && bs is { CannonsEngaged: true, Cannons.Count: 6 },
+            $"the one flown hull is Stonewall, its broadside of {bs?.Cannons.Count ?? 0} cannon(s) engaged ({bs?.CannonsEngaged}) and its model animated ({anims != null})");
+        if (zeps == null || host == null || anims == null || bs == null || motion == null || session.Rigs[0].Controller is not { } player)
+            return;
+        var world = session.WorldRuntime!;
+        var parts = new List<HullPart>();
+        zeps.CollectHullParts(0, parts);
+        var turrets = parts.Where(p => p.Kind == HullPartKind.Turret).Select(p => p.Source).OfType<TurretController>().ToList();
+        ctx.Check(turrets.Count(t => t.Weapon.Id == "wep_150") == 8 && turrets.Count(t => t.Weapon.Id == "wep_130") == 8 && turrets.Count(t => t.Weapon.Id == "wep_27") == 2,
+            $"its turrets fire eight wep_150, eight wep_130 and two wep_27: {string.Join(",", turrets.GroupBy(t => t.Weapon.Id).Select(g => $"{g.Key} x{g.Count()}"))}");
+
+        var cls = ZeppelinCatalogue.Shipped.Classes["stonewall"];
+        var cannonball = WeaponDefs.Load(ctx.Zrdr, null).Get(ZeppelinRuntime.BroadsideWeaponId);
+        var weapon = zeps.BroadsideWeaponOf("stonewall");
+        ctx.Check(weapon is { Id: ZeppelinRuntime.BroadsideWeaponId } && cannonball != null && weapon.HealthDamage == cannonball.HealthDamage * cls.BatteryDamageFactor,
+            $"its rounds carry {weapon?.Id} at {weapon?.HealthDamage} health damage, the cannonball's {cannonball?.HealthDamage} times the class's factor {cls.BatteryDamageFactor}");
+
+        float dt = Utils.GameClock.FixedDt;
+        var facing = ZeppelinBroadside.TargetSide(motion.YawRad, motion.PitchRad, bs.RightSign, host.GlobalPosition, player.WorldPosition);
+        ctx.Check(facing != BroadsideSide.None, $"the player starts in one flank's arc ({facing})");
+        if (facing == BroadsideSide.None)
+            return;
+        string s = facing == BroadsideSide.Left ? "l" : "r", other = s == "l" ? "r" : "l";
+        Node3D? Part(string name) => host.FindChild(name, recursive: false, owned: false) as Node3D;
+        var gun = Part($"{s}broad2");
+        var stowedGun = Part($"{other}broad2");
+        var door = Part($"{s}broad2_door");
+        ctx.Check(gun != null && stowedGun != null && door != null, $"the battery's guns and doors are built");
+        if (gun == null || stowedGun == null || door == null)
+            return;
+        var rest = gun.Position;
+        var otherRest = stowedGun.Position;
+        var cannons = bs.Cannons.Where(c => c.Record.Node.StartsWith(s, System.StringComparison.Ordinal)).ToList();
+        var others = bs.Cannons.Where(c => !c.Record.Node.StartsWith(s, System.StringComparison.Ordinal)).ToList();
+
+        // The player is held abeam of the facing flank, inside the borrowed route's 3000 m reach.
+        Vector3 Abeam(float metres) => host.GlobalPosition + (ZeppelinBroadside.SideNormal(motion.YawRad, motion.PitchRad, facing, bs.RightSign) * metres);
+        void Hold(System.Func<Vector3> at, float seconds, System.Func<bool>? until = null)
+        {
+            for (int i = 0; i < (int)(seconds / dt) && until?.Invoke() != true; i++)
+            {
+                if (i % 30 == 0)
+                    player.PlaceHeld(at(), host.GlobalPosition);
+                session._PhysicsProcess(dt);
+                anims.Step(dt);
+            }
+        }
+
+        Hold(() => Abeam(1500f), 1f);
+        ctx.Check(cannons.All(c => c.State == ZeppelinCannonState.Deploying) && others.All(c => c.State == ZeppelinCannonState.Stowed) && zeps.BroadsideShotsOf("stonewall") == 0,
+            $"the facing flank deploys and fires nothing yet, the other stays stowed: {string.Join(",", bs.Cannons.Select(c => $"{c.Record.Node} {c.State}"))}");
+        Hold(() => Abeam(1500f), cannons[0].DeploySeconds + 0.5f);
+        string action = $"deploy_{s}battery1";
+        float run = (gun.Position - rest).Length();
+        float swung = Mathf.RadToDeg(Mathf.Abs(door.Rotation.Z));
+        ctx.Check(anims.Finished(action) && Mathf.IsEqualApprox(cannons[0].DeploySeconds, anims.LengthOf(action) ?? 0f) && run is > 3.4f and < 3.8f && swung is > 95f and < 105f
+                && stowedGun.Position.IsEqualApprox(otherRest),
+            $"{action} reaches its end pose in {cannons[0].DeploySeconds:0.#} sim s: the gun ran out {run:0.##} m, the door swung {swung:0} deg, the far flank's gun moved {(stowedGun.Position - otherRest).Length():0.##} m");
+        var side = ZeppelinBroadside.SideNormal(motion.YawRad, motion.PitchRad, facing, bs.RightSign);
+        var volley = zeps.LastVolleyOf("stonewall");
+        ctx.Check(zeps.BroadsideShotsOf("stonewall") == 3 && volley.Count == 3 && volley.All(d => d.Normalized().Dot(side) > 0.5f),
+            $"the readied flank volleys 3 rounds out of its own side ({zeps.BroadsideShotsOf("stonewall")} fired, side dots {string.Join(",", volley.Select(d => Utils.Log.Format($"{d.Normalized().Dot(side):0.##}")))})");
+
+        var lead = Part($"{s}broad1")!;
+        world.DamageAt(lead, 1000f, player.PlayerIndex);
+        int before = zeps.BroadsideShotsOf("stonewall");
+        Hold(() => Abeam(1500f), 15f, () => zeps.BroadsideShotsOf("stonewall") > before);
+        var skin = lead.FindChild("skin", recursive: false, owned: false) as Node3D;
+        ctx.Check(zeps.BroadsideShotsOf("stonewall") - before == 2 && skin is { Visible: false },
+            $"the gun shot dead stops firing and leaves its port: the next volley is {zeps.BroadsideShotsOf("stonewall") - before} round(s), its mesh {(skin?.Visible == false ? "hidden" : "shown")}");
+
+        before = zeps.BroadsideShotsOf("stonewall");
+        var live = cannons.Where(c => c.Record.Node != lead.Name.ToString()).ToList();
+        Hold(() => Abeam(5000f), ZeppelinBroadside.StowAfterIdleSeconds + cannons[0].RetractSeconds + 1f);
+        ctx.Check(live.All(c => c.State == ZeppelinCannonState.Stowed) && anims.Finished(action) && gun.Position.DistanceTo(rest) < 0.05f && Mathf.Abs(door.Rotation.Z) < 0.02f
+                && zeps.BroadsideShotsOf("stonewall") == before,
+            $"with the player out of range the battery holds fire and retracts: {string.Join(",", live.Select(c => $"{c.Record.Node} {c.State}"))}, the gun {gun.Position.DistanceTo(rest):0.##} m off its rest");
+
+        var nose = turrets.FirstOrDefault(t => t.Site?.GetMeta("part").AsString() == "flak_turret0");
+        ctx.Check(nose != null, $"the nose flak turret is flak_turret0");
+        if (nose == null)
+            return;
+        Hold(() => nose.WorldPosition + (-host.GlobalBasis.Z.Normalized() * 220f) + (Vector3.Up * 40f), 20f, () => nose.ShotsFired > 0);
+        ctx.Check(nose.ShotsFired > 0 && nose.Weapon.Id == "wep_27", $"the nose flak turret fires {nose.ShotsFired} round(s) of {nose.Weapon.Id} at the player ahead of it (gate {nose.Gate})");
     }
 
     // Long enough for the dock glide's exponential to close whatever the hold latched at: 40 s

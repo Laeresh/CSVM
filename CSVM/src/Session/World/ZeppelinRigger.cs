@@ -35,6 +35,13 @@ public static class ZeppelinRigger
     // cargo_hull.py's propeller(): the blades reach 7.4 m from the hub.
     private const float BladeRadius = 7.4f;
 
+    // The original's cannon_health hp, 200 on every one of its 144 entries.
+    private const float CannonHp = 200f;
+
+    // A borrowed route that authors no broadside keys lends a battery the original's multiplayer zeppelins' cadence and reach.
+    private const float BatteryFireDelay = 10f;
+    private const float BatteryFireRange = 3000f;
+
     private static readonly Regex EnginePart = new(@"^([lr]eng\d+)_", RegexOptions.CultureInvariant);
 
     // A hook's crane, crane_<kind><n>, whose arm crane_<kind><n>_arm carries its mark hookpoint_<kind><n>.
@@ -51,17 +58,23 @@ public static class ZeppelinRigger
         ("engine", new Regex(@"^[lr]eng\d+$", RegexOptions.CultureInvariant), c => c.Engines, Engines),
         ("gas bag", new Regex(@"^envelope\d+$", RegexOptions.CultureInvariant), c => c.GasBags, GasBags),
         ("hook", HookPart, c => c.Hooks.Count, (_, _, _) => _ => { }),
+        ("battery", new Regex(@"^[lr]battery\d+$", RegexOptions.CultureInvariant), c => 2 * c.BatteriesPerFlank, Batteries),
     };
 
     private static ShaderMaterial? _weave;
     private static ShaderMaterial? _disc;
 
-    /// <summary><paramref name="cls"/>'s hull on <paramref name="borrowed"/>'s route, pose and team, with no broadside.
-    /// It has one gas bag a section, of which a majority must survive, and the class's engines, hit points and armor
-    /// grade. It flies the class's motion, or the route's where the class says so.</summary>
+    /// <summary><paramref name="cls"/>'s hull on <paramref name="borrowed"/>'s route, pose and team. It has one gas bag a
+    /// section, of which a majority must survive, and the class's engines, hit points, armor grade and broadside. It flies
+    /// the class's motion, or the route's where the class says so.</summary>
     public static ZeppelinDef Record(ZeppelinClass cls, ZeppelinDef borrowed)
     {
         var bags = Enumerable.Range(0, cls.GasBags).Select(i => $"envelope{i}").ToArray();
+        int guns = cls.BatteriesPerFlank * cls.BatteryGuns;
+
+        // A flank's guns in battery order, each with its battery's one deploy action, whose retract plays it backward.
+        ZeppelinCannon[] Flank(string side) => Enumerable.Range(0, guns)
+            .Select(i => new ZeppelinCannon($"{side}broad{i + 1}", $"deploy_{side}battery{(i / cls.BatteryGuns) + 1}", $"deploy_{side}battery{(i / cls.BatteryGuns) + 1}")).ToArray();
         var record = borrowed with
         {
             Node = cls.Name,
@@ -75,9 +88,22 @@ public static class ZeppelinRigger
 
             // shortcut: a class file without keel_m sinks its dead hull until the node meets the ground. Give each class its model's keel.
             SinkKeel = cls.KeelM ?? 0f,
-            LeftCannons = Array.Empty<ZeppelinCannon>(),
-            RightCannons = Array.Empty<ZeppelinCannon>(),
-            CannonHealth = Array.Empty<ZeppelinCannonHealth>(),
+            LeftCannons = Flank("l"),
+            RightCannons = Flank("r"),
+
+            // shortcut: every cannon binds the middle gas bag. Bind each to its battery's section once a use reads the binding.
+            CannonHealth = Flank("l").Concat(Flank("r")).Select(c => new ZeppelinCannonHealth
+            {
+                Cannon = c.Node,
+                GunBackNode = "gunback",
+                FrameNode = "frame",
+                Gasbag = bags[bags.Length / 2],
+                Hp = CannonHp,
+                Stages = Array.Empty<(float, string)>(),
+            }).ToArray(),
+            CannonFireDelay = guns > 0 ? borrowed.CannonFireDelay ?? BatteryFireDelay : borrowed.CannonFireDelay,
+            CannonFireRange = guns > 0 ? borrowed.CannonFireRange ?? BatteryFireRange : borrowed.CannonFireRange,
+            CannonDamageFactor = guns > 0 ? cls.BatteryDamageFactor : 1f,
             ArmorGrade = cls.ArmorGrade,
         };
         return cls.RouteMotion ? record : record with
@@ -266,6 +292,22 @@ public static class ZeppelinRigger
                     GeneratedModels.PartDefinition(engine, cls.EngineHp, new[] { Vector3.Zero }, new[] { "body", engine + "_prop" }, new[] { engine + "_wreck" }, origin: Origin), nacelle, cls.EngineHp).CentreOn(mid);
                 if (nacelle.FindChild(engine + "_prop", recursive: false, owned: false) is Node3D prop)
                     Spin(prop, hub);
+            }
+        };
+    }
+
+    // Each gun of a battery is a cannon pool on the gun's node, where the record's cannon_health finds it. A dead gun
+    // vanishes from its port.
+    private static Action<AnimRuntime> Batteries(ZeppelinClass cls, Node3D hull, List<string> batteries)
+    {
+        var guns = batteries.SelectMany(b => Enumerable.Range(1, cls.BatteryGuns).Select(k => $"{b[0]}broad{((int.Parse(b["lbattery".Length..], System.Globalization.CultureInfo.InvariantCulture) - 1) * cls.BatteryGuns) + k}"))
+            .Select(g => Part(hull, g)).OfType<Node3D>().ToList();
+        return world =>
+        {
+            foreach (var gun in guns)
+            {
+                string name = gun.Name.ToString();
+                world.Destructibles.Register(GeneratedModels.PartDefinition(name, CannonHp, new[] { Vector3.Zero }, new[] { "skin" }, Array.Empty<string>()), gun, CannonHp);
             }
         };
     }

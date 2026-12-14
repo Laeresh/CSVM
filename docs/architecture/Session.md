@@ -523,7 +523,7 @@ The broadside half of `ZeppelinRuntime`, the second file of that partial class. 
 resolves the hardcoded `wep_28` round and each cannon's node and damage pool; per step the runtime
 resolves the record's authored `targets`, gates on the authored fire range and the decoded arc,
 plays the deploy and retract anims scoped to the hull (raising `CannonMoved` for a co-op host to send; `MoveCannon` plays one on a guest), and fires real rounds scattered by the
-record's inaccuracy. A career base defence and a client's hull set `BroadsideOnHostiles`, which replaces the authored targets with the nearest live aircraft of any team hostile to the hull's own (`AimAssist.Hostile`: the raiders and any third party), and `BroadsideInaccuracyDeg`, which replaces the record's scatter. `NamesHullRounds` names the broadside's and turrets' rounds for their hull;
+record's inaccuracy, a round being `wep_28` scaled per hull by the record's `CannonDamageFactor` (`BroadsideWeaponOf`). A career base defence and a client's hull set `BroadsideOnHostiles`, which replaces the authored targets with the nearest live aircraft of any team hostile to the hull's own (`AimAssist.Hostile`: the raiders and any third party), and `BroadsideInaccuracyDeg`, which replaces the record's scatter. `NamesHullRounds` names the broadside's and turrets' rounds for their hull;
 otherwise they are unowned. The broadside stays off until a script arms it through the
 `COMPLETED_ZEPCANNONS` seam or Zeppelin vs Zeppelin arms both hulls, and a destroyed cannon thins
 the volley. Decode: [../formats/mission-entities.md](../formats/mission-entities.md), "Broadside firing".
@@ -535,14 +535,14 @@ bag gate (`ZeppelinDamage.PenetrationTiers`). A malformed shipped file throws. `
 unit tests read. Format page: [../formats/zeppelin-classes.md](../formats/zeppelin-classes.md).
 
 ## src/Session/World/ZeppelinRigger.cs
-Turns a zeppelin class and its built model into what `ZeppelinRuntime` consumes. `Record` puts the class on a
-borrowed route's record: one gas bag a section (a majority must survive), its engines as `leng<n>` and `reng<n>`
-pairs, its hit points, armor grade and keel, no broadside, and the class's motion unless it flies the route's.
+Turns a zeppelin class and its built model into what `ZeppelinRuntime` consumes. `Record` puts the class on a borrowed
+route's record: one gas bag a section (a majority must survive), its engines as `leng<n>` and `reng<n>` pairs, its hit
+points, armor grade and keel, its batteries' guns as the cannons, and the class's motion unless it flies the route's.
 `Shown`, `HullOf` and `ParentOf` are the model reader's callbacks for the node contract (`cargo_hull.py`'s docstring); `ParentOf` hangs a crane's arm under its crane and the hook point under the arm, so the point follows the swing.
 `Hooks` lists a built hull's `crane_<kind><n>` parts as `HullHook`s, each with its hook point and its kind's approach from `ZeppelinRules.Hooks`.
-`Rig` counts the model's `turret<n>`, `flak_turret<n>`, `[lr]eng<n>`, `envelope<n>` and `crane_<kind><n>` nodes, refuses a model whose counts differ from
-the class (`Mismatch`), then rigs each gun and flak turret as an `aagun` gun site facing where its barrels rest, each engine with its wreck swap and blur disc and
-each gas bag with its burn front, ranges the stand-ins and registers the pools. A part kind is one entry of `Kinds`. `Arm` stamps each site with its mount's weapon and barrel count (`TurretController.WeaponMeta`, `BarrelsMeta`) for the chapter's `MSG_TUR_AAA` gunner that binds it; `chapterGuns` (the cargo zeppelin) leaves them off.
+`Rig` counts the model's `turret<n>`, `flak_turret<n>`, `[lr]eng<n>`, `envelope<n>`, `crane_<kind><n>` and `[lr]battery<n>` nodes, refuses a model whose counts differ from
+the class (`Mismatch`), then rigs each gun and flak turret as an `aagun` gun site facing where its barrels rest, each engine with its wreck swap and blur disc,
+each gas bag with its burn front and each battery gun as a cannon pool whose death hides it, ranges the stand-ins and registers the pools. A part kind is one entry of `Kinds`. `Arm` stamps each site with its mount's weapon and barrel count (`TurretController.WeaponMeta`, `BarrelsMeta`) for the chapter's `MSG_TUR_AAA` gunner that binds it; `chapterGuns` (the cargo zeppelin) leaves them off.
 
 ## src/Session/World/TurretEmplacementRuntime.cs
 The world AA emplacements: the standalone `ai.zrd` turret family resolved against the built chapter

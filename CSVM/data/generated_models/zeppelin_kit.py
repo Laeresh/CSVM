@@ -321,6 +321,7 @@ TAILS = {
     "fins_swept": lambda f, e: (215.0 + 75.0 * f, 300.0 + 28.0 * f),       # the rudder raked aft
     "fins_arc": lambda f, e: (222.0 + 55.0 * (1 - e), 320.0),              # a flat top over a rounded leading edge
     "fins_raked": lambda f, e: (236.0 + 80.0 * f, 322.0 + 30.0 * f),       # large, raked hard, its tip trailing past the stern
+    "fins_low": lambda f, e: (234.0 + 10.0 * f, 304.0 + 4.0 * f),          # long and low, nearly rectangular, clear of the tail cone
 }
 SPANS = {"fins_raked": 86.0}   # a cross tail's span where it is not TIP
 FORMS = list(TAILS) + ["fins_h"]
@@ -698,6 +699,60 @@ def bay_doors(near, gx, fy, z, half=8.0):
 def open_doors(o, side):
     """Keys a leaf's swing open, 80 degrees down about its hinge, as the shared action DOORS."""
     action(o, DOORS, "rotation", [(0.0, (0.0, 0.0, 0.0)), (2.0, (0.0, 0.0, 80.0 * side))])
+
+
+# ---- the battery: a plated casemate on the flank, its gun ports shut by doors hinged along their tops, and a gun
+# behind each port. The deploy action swings the doors up and out, then runs the guns out through the ports; the
+# retract is the same action played backward. Each gun's origin is its muzzle, which is where its rounds leave.
+
+PORT = (2.0, 1.6)            # a gun port's half-width along the hull and half-height
+DOOR = (2.2, 1.9, 0.3)       # a door's half-width, half-height and thickness, over its port
+GUN_PITCH = 9.0              # the guns' spacing along the hull
+GUN_RUN = 3.6                # how far a gun runs out
+DOOR_OPEN = 100.0            # how far a door swings, degrees up and out from shut
+DEPLOY = (2.5, (1.0, 4.0))   # the doors swing from 0 s to the first; the guns run between the pair
+
+
+def battery(H, side, z, y, guns):
+    """A battery of guns on the flank side (+1 starboard) about z, its ports at height y. Returns its casemate and,
+    per gun bow first, (gun, door, gun hull, muzzle, door hinge): the gun and its hull drawn stowed, the door shut."""
+    zs = [z + GUN_PITCH * (i - (guns - 1) / 2) for i in range(guns)]
+    z0, z1 = zs[0] - DOOR[0] - 2.3, zs[-1] + DOOR[0] + 2.3
+
+    def flank(yy, zz):
+        k = H.prof(zz)
+        return H.RX * k * math.sqrt(max(0.0, 1.0 - (yy / (H.RY * k)) ** 2))
+
+    reach = [flank(yy, zz) for yy in (y - 4.2, y + 4.2) for zz in (z0, z1)]
+    face, back = max(reach) + 0.6, min(reach) - 1.5
+    casemate = Mesh()
+    box(casemate, min(side * back, side * face), max(side * back, side * face), y - 4.2, y + 4.2, z0, z1, PL, bottom=True)
+    out = []
+    for zg in zs:
+        K.face_on(casemate, (side * face, y, zg), (side, 0, 0), -PORT[0], PORT[0], -PORT[1], PORT[1], DK, lift=0.03)
+        muzzle = V((side * (face - 0.4), y, zg))
+        # Drawn along +Z from the breech to the muzzle at the origin, then turned so +Z points out of the flank.
+        g = Mesh()
+        tube(g, 0.0, 0.0, -6.4, -0.5, 0.42, 0.32, FS, 10, cap0=FS)
+        tube(g, 0.0, 0.0, -0.5, 0.0, 0.4, 0.4, FS, 10, cap1=DK)
+        box(g, -0.9, 0.9, -1.0, 0.55, -8.0, -5.0, FS, bottom=True)
+        R = rot(ry=90.0 * side)
+        door = Mesh()
+        x0, x1 = side * face, side * (face + DOOR[2])
+        box(door, min(x0, x1), max(x0, x1), y - DOOR[1], y + DOOR[1], zg - DOOR[0], zg + DOOR[0], FP, bottom=True)
+        out.append((K.moved(g, R, muzzle), door, K.col_box(-0.9, 0.9, -1.0, 0.6, -8.0, 0.0, R, muzzle), tuple(muzzle),
+                    (side * (face + DOOR[2] / 2), y + DOOR[1], zg)))
+    return casemate, out
+
+
+def battery_motion(name, side, gun, gun_hull, door, muzzle, hinge_at):
+    """Hinges one gun of a battery (its hull with it) and its door and keys them into the battery's action name."""
+    hinge(gun, muzzle)
+    hinge(gun_hull, muzzle)
+    hinge(door, hinge_at)
+    swing, (g0, g1) = DEPLOY
+    action(door, name, "rotation", [(0.0, (0.0, 0.0, 0.0)), (swing, (0.0, 0.0, side * DOOR_OPEN)), (g1, (0.0, 0.0, side * DOOR_OPEN))])
+    action(gun, name, "location", [(0.0, (0.0, 0.0, 0.0)), (g0, (0.0, 0.0, 0.0)), (g1, (side * GUN_RUN, 0.0, 0.0))])
 
 
 # ---- the logo squares: UV 0..1 across the square, v up, material logo
