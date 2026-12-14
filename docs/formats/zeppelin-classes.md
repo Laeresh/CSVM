@@ -161,12 +161,23 @@ with its hull `col_lbroad<n>`, and over it a door `lbroad<n>_door` hinged along 
 its muzzle, where its rounds leave; the deploy swings each door 100° up and out and runs each gun 3.6 m out.
 
 **A gallery.** A gondola with `decks`, a list of `[from, to]` stretches inside its own, is the kit's `gallery`: one
-long car shaped like a keel boat, widest two fifths of the way down and closing to a flat floor half its width, its ends
-tapering up into the envelope. Its body is canvas, so it takes the owner's paint through the masks' `gallery` colour. A
-wall stands along its upper flanks, from inside the envelope down a fifth of its height; over each deck the wall is
-plated and holds two rows of windows, a tall promenade row over a cabin row, and elsewhere it is canvas. A hangar bay,
-trapeze or bay door at a station over the gallery sits in its floor. Imperial's gallery has two decks, the journal's two
-gondolas.
+long car shaped like a keel boat, widest half way down and closing through two chamfers to a flat floor about half its
+width. Its ends keep their top on the envelope: the bow narrows over its first eighth to an edge a quarter of its depth
+deep, and the stern over its last eighth to a blunt face four tenths of its width and half its depth, so both close on
+the hull (`GALLERY_BOW` and `GALLERY_STERN`, measured off the original's lower unit). Its body is canvas, so it takes the
+owner's paint through the masks' `gallery` colour. A wall stands along its upper flanks, from inside the envelope down a
+fifth of its height and to that depth into the ends; over each deck the wall is plated and holds two rows of windows, a
+tall promenade row over a cabin row, with a painted sill under them, and elsewhere it is canvas. Where a deck holds the
+bow, the bow's wall is glazed with mullions as the bridge, its windows facing forward round the nose. A bay door at a
+station over the gallery sits in its floor; a trapeze or a hangar bay sits behind a floor door, below. Imperial's
+gallery has two decks, the journal's two gondolas.
+
+**A floor door.** A trapeze or a hangar bay over a gallery sits behind a door cut from the gallery's own floor
+(`hull_door` in the kit): two leaves of the gallery's canvas, from the keel out to a hinge on the lower chamfer 16 m
+apart, shut flush in the floor's shape and painted with it, each plated inside. Behind it the dark well `door_well`
+closes the opening. The leaves are `<part>_door_l` and `<part>_door_r` on the hull's atlas, `<part>` the trapeze's crane or
+the bay. A door must lie in the gallery's full section, and the generator refuses one that runs into an end. A side
+crane's door in a wall is the same part over the wall's ring points.
 
 **Fin forms.** A form is drawn for the cargo zeppelin's hull and scaled to the class's half-length and
 half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
@@ -182,7 +193,7 @@ half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
 | `fins_raked` | large, raked hard, its tip trailing past the stern (Chicago) |
 | `fins_low` | long and low, nearly rectangular, ending ahead of a pointed tail (Stonewall) |
 | `fins_fish` | a fish tail: crescent lobes reaching out past the envelope, swept back to tips past the stern |
-| `fins_tri_y` | an inverted Y of three triangular fins, one under the keel and two raised 30 degrees off the waist, a straight leading edge raked to a tip past the stern (Imperial) |
+| `fins_tri_y` | an inverted Y of three swept fins, one under the keel and two raised 30 degrees off the waist; the leading edge rises steeply off the hull, runs shallower across the middle and rakes back to a tip past the stern, through the original's outline (`TRI_Y`) (Imperial) |
 | `fins_h` | a tailplane each side with an end plate on its tip |
 
 A new form goes into `TAILS` in `zeppelin_kit.py` (with its span in `SPANS` where it is not the standard
@@ -216,14 +227,16 @@ Each entry of `shape.hooks` is one hook the generator builds from the shared kit
 
 | Kind | On the model | Stowed |
 |---|---|---|
-| `trapeze` | two A-frames under an open bay in the floor of the gondola under its station, else in the envelope's underside, the hook point 13.5 m under it | folded aft under the bay, 90 degrees about its bar's hinge, over 3 s |
+| `trapeze` | two A-frames under an open bay in the floor of the gondola under its station, else in the envelope's underside, the hook point 13.5 m under it; over a gallery, the A-frames hang from a hinge bar 11 m over the floor, behind a floor door from 4 m ahead of the hook to 26 m aft of it | folded aft under the bay, 90 degrees about its bar's hinge, over 3 s; over a gallery, folded aft up into the well, and the door then shuts over 1.5 s |
 | `side` | a lattice jib out from a mast on the gondola under its station, the hook point 72 m off the gondola's flank and 11 m under its floor | swung aft against the hull, 90 degrees about the mast, over 4 s |
 | `stern` | a lattice boom out of the tail cone, the hook point 75 m aft of the boom's root | drawn 75 m forward into the hull, over 5 s |
 
 The generator names the first hook of a kind `crane_<kind>` and the next `crane_<kind>1` and so on.
 Each is a fixed base, its moving arm `crane_<kind>_arm` with the arm's hull `col_crane_<kind>_arm`, and the
 mark `hookpoint_<kind>` at the hook. The action `crane_<kind>` swings the arm from deployed, as drawn, to
-stowed. A built hull stands each crane stowed, deploys it while a plane is on its hook's approach, and
+stowed. A crane behind a floor door keys the door's leaves into the same action: open while the arm moves, shut
+once it has stowed, so a deploy opens the door before the arm comes out and a co-op guest replays both by the one
+name. A built hull stands each crane stowed, deploys it while a plane is on its hook's approach, and
 stows it once none is. A side crane or a bay door needs a gondola under its station, and the generator
 refuses one without, as it refuses an unknown kind. The C# reader refuses an unknown kind too, naming the
 file and the key (`test.json shape.hooks[0].kind: names no hook kind "boom"`).
@@ -242,7 +255,9 @@ On the model the bay is `hangar<i>`, numbered from 0 in list order: a plated wel
 with its hull `col_hangar<i>`, the burnt casing `hangar<i>_wreck`, the leaves `hangar<i>_door_l` and
 `hangar<i>_door_r` hinged at the opening's outer edges, and the mark `hangar<i>_origin` 9 m under the opening.
 The opening is 16 m wide and 22 m long, narrower in a gondola that cannot hold it. The action `open_hangar<i>`
-swings both leaves 90 degrees down over 2.5 s.
+swings both leaves 90 degrees down over 2.5 s. Over a gallery the bay sits behind a floor door instead (`hangar_in`):
+its leaves are the door's, its casing the dark well 6 m deep behind it, its hull standing 1.5 m under the floor so a
+shot at the shut door reaches it, and its origin 9 m under the floor.
 
 **How a bay launches.** The rigger gives each bay a pool at the class's engine hit points and writes one plane
 generator per bay for the original's generator runtime ([enemy-generators.md](mission-entities/enemy-generators.md)):
@@ -418,8 +433,8 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   and the hooks it lists, each hook point at its station. A `shape` is read from the journal's picture of the
   class for its silhouette and where the paint bands sit; its colours, lettering and logo are not copied.
   Imperial's is measured from the original game's hull of the same ship (`workersvoyagezep`, C1 and C5), scaled to the
-  journal's length: its proportions, ends, fins, gallery and decks, pod and bag stations and its paint bands. Only those
-  numbers are taken; the model is the kit's own.
+  journal's length: its proportions, ends, fins, gallery and decks, the gallery's section, ends and floor-door hinge,
+  the fins' outline, pod and bag stations and its paint bands. Only those numbers are taken; the model is the kit's own.
 - Stonewall's batteries are covered by `ZeppelinModelTests` (its census and the record's cannon lists),
   `ModelAnimationFileTests` (each battery's action) and the engine suite `zeppelin-class-flag`, which flies
   `--zeppelin=stonewall` through a deploy, a volley, a gun's death and a retract, and a flak turret's fire.

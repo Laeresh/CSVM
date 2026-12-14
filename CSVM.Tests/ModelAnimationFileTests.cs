@@ -36,8 +36,8 @@ public class ModelAnimationFileTests
         Assert.Equal((0f, 2f), (times.GetProperty("min")[0].GetSingle(), times.GetProperty("max")[0].GetSingle()));
     }
 
-    /// <summary>A crane's action moves its arm alone, a hangar bay's its two leaves, each on its hinge.
-    /// Every other part stands at the model's origin.</summary>
+    /// <summary>A crane's action moves its arm and the leaves of a door it stows behind, a hangar bay's its two leaves,
+    /// each on its hinge. Every other part stands at the model's origin.</summary>
     [Theory]
     [InlineData("cargo_hull", "crane_side", "crane_stern", "crane_trapeze")]
     [InlineData("chicago", "bay_doors", "crane_side", "crane_stern", "open_hangar0")]
@@ -53,7 +53,7 @@ public class ModelAnimationFileTests
             .Select(c => (Action: a.GetProperty("name").GetString()!, Node: nodes[c.GetProperty("target").GetProperty("node").GetInt32()].GetProperty("name").GetString()!))).ToList();
         Assert.All(moved, m => Assert.True(m.Action == "bay_doors" ? m.Node.StartsWith("bay_door", StringComparison.Ordinal)
             : m.Action.StartsWith("open_", StringComparison.Ordinal) ? m.Node.StartsWith(m.Action["open_".Length..] + "_door_", StringComparison.Ordinal)
-            : m.Node == m.Action + "_arm", $"{m.Action} moves {m.Node}"));
+            : m.Node == m.Action + "_arm" || m.Node.StartsWith(m.Action + "_door_", StringComparison.Ordinal), $"{m.Action} moves {m.Node}"));
         Assert.All(nodes.Where(n => n.TryGetProperty("mesh", out _) && !moved.Any(m => m.Node == n.GetProperty("name").GetString())
                 && !n.GetProperty("name").GetString()!.StartsWith("col_", StringComparison.Ordinal)),
             n => Assert.False(n.TryGetProperty("translation", out _) || n.TryGetProperty("rotation", out _), n.GetProperty("name").GetString()));

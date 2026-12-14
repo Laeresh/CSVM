@@ -172,7 +172,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 32. ☐ Turrets sit on seats built for them
 33. ☐ Strafe wires as an option of a hull
 34. ☐ Gondolas have front windows and a streamlined form
-35. ☐ The Imperial's gallery closes on the hull, with a bridge, a flush crane door and swept fins
+35. ☑ The Imperial's gallery closes on the hull, with a bridge, a flush crane door and swept fins
 
 ## Dependency and parallelism notes
 
@@ -1614,7 +1614,14 @@ text, day fetched, file hash, edits), and played as a one-shot where the hull fi
 land plays the one-shot once.
 
 **⚠ Traps.** Waits on the user's ear. A recording uploaded as CC0 by someone who did not make it is not
-CC0. <TODO: where a shipped CC0 sound lives in the tree and whether the release documents credit it.>
+CC0. The user's first pick by ear, "THE CRASH.wav" by sandyrb
+(<https://freesound.org/people/sandyrb/sounds/95078/>), is under CC BY 4.0 and is not used: the user keeps
+the rule at CC0. It is the sound a CC0 pick should come close to: a layered crash of metal, glass and a
+low boom, 6.3 s. The user's pick is "Medium Explosion.mp3" by JuveriSetila
+(<https://freesound.org/people/JuveriSetila/sounds/514133/>): the page states "Creative Commons 0" with
+the public domain dedication's address, 2.1 s, MP3 at 132 kbps, 44.1 kHz stereo, described by its
+uploader as a sound they made. It plays alone at the hull's first ground contact. A crunching loop over
+the settle was considered and dropped: no CC0 recording the user heard matched. <TODO: where a shipped CC0 sound lives in the tree and whether the release documents credit it.>
 
 ## H29 ☐ Hangar bays and cranes sit attached, the trapeze built of girders
 
@@ -1751,7 +1758,39 @@ pictures of both forms, and says which class takes which.
 **⚠ Traps.** A gondola carries turrets, hangar bays and a side crane's door; the streamlined form
 keeps the flat floor and walls those parts mount on.
 
-## H35 ☐ The Imperial's gallery closes on the hull, with a bridge, a flush crane door and swept fins
+## H35 ☑ The Imperial's gallery closes on the hull, with a bridge, a flush crane door and swept fins
+
+**Landed.** All five points are built, with numbers measured off the original's `workersvoyagezep`.
+
+- **Gallery ends.** The gallery takes the original's lower-unit section (`GALLERY` in the kit) and closes
+  through a measured taper at each end whose top stays on the envelope: the bow to an edge from station
+  0.161 (full section from 0.252), the stern to a blunt face at 0.936 (full section to 0.8345).
+- **Bridge.** Where the front deck holds the bow, the wall is glazed round the nose with a mullion at each
+  ring. The deck windows run 0.161 to 0.392 and 0.749 to 0.936.
+- **Overhang.** The modelled sill bar is gone. The sill is a painted strip on the straight wall only, and
+  no window stands where the section narrows.
+- **Flush door.** `hull_door(ring, za, zb, leaves, centre)` cuts a stretch of the hull's own lofted skin
+  into hinged leaves (canvas outside, plate inside), `door_well` builds the dark well behind it and
+  `door_motion` keys a leaf. The trapeze's leaves `crane_trapeze_door_l/_r` are keyed inside the crane's own
+  action, now 4.5 s (arm in over 0 to 3 s, door shut over 3 to 4.5 s), so the door cannot fall out of step
+  and no game code changed. The trapeze stows inside (`crane_trapeze_in`); the action's name, the hook
+  point and the swing are kept. Both hangar bays take the same flush door (`hangar_in`, leaves
+  `hangarN_door_l/_r`), as the original's bay doors lie flush in the gallery floor.
+- **Fins.** `fins_tri_y` follows the original's measured leading and trailing edges (`TRI_Y`): the tips
+  sweep aft and up.
+
+**Verified.** The agent's runs on this tree: build 0 warnings; the zeppelin, model-animation, hull-choice
+and career-zeppelin unit tests (240) pass; `zeppelin-class-live-imperial`, `zeppelin-class-flag`,
+`zeppelin-hangar-bay`, `career-hookup`, `career-traffic` and `net-coop-career-classes` pass; `-Quick`
+passes. Echo, Chicago, Stonewall and the cargo hull regenerate byte for byte. The orchestrator viewed the
+gallery's front and back, the door open, the fins from the side and the hull in flight.
+
+**Still unlike the original, or flawed.** A small sliver shows at the gallery's bow tip. The gallery's
+collision is one box from end to end, so it covers empty air beside the tapers. The original's belly
+fairing and the skeg behind the stern face are not built; its tail hook is fixed where ours is a crane
+behind a door; our fins are about 1 m thicker at the root. The look verdict is D17's.
+
+**Original approach (kept for reference).**
 
 **Goal.** The reshaped Imperial reads as the original's Worker's Voyage where the user found it short: the
 gallery meets the envelope at its front and its back with no gap, it has a bridge with windows to the

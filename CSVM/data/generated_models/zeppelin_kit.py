@@ -323,8 +323,14 @@ TAILS = {
     "fins_raked": lambda f, e: (236.0 + 80.0 * f, 322.0 + 30.0 * f),       # large, raked hard, its tip trailing past the stern
     "fins_low": lambda f, e: (234.0 + 10.0 * f, 304.0 + 4.0 * f),          # long and low, nearly rectangular, clear of the tail cone
     "fins_fish": lambda f, e: (270.0 + 72.0 * f ** 5, 324.0 - 8.0 * f + 26.0 * f ** 4),  # a fish tail: crescent lobes swept to tips past the stern
-    "fins_tri_y": lambda f, e: (231.0 + 109.0 * f, 317.6 + 22.4 * f),     # triangles, the tip trailing past the stern
+    "fins_tri_y": lambda f, e: tuple(float(np.interp(f, *zip(*edge))) for edge in TRI_Y),   # swept blades, the tip past the stern
 }
+# fins_tri_y's leading and trailing edges, each (span share, z) through the original's fin outline: a root swept steeply
+# off the hull, a shallower middle, and the tip raked back past the stern. The leading edge's first point is inside the hull.
+TRI_Y = (((0.0, 240.0), (0.48, 282.2), (0.6, 306.0), (0.86, 317.3), (0.92, 321.8), (0.978, 331.1), (1.0, 339.9)),
+         ((0.0, 336.0), (0.176, 335.8), (0.419, 327.0), (0.844, 333.1), (1.0, 339.9)))
+# A fin form's span shares where it is drawn through more stations than the cross tails' seven.
+STATIONS = {"fins_tri_y": (0.05, 0.3, 0.48, 0.54, 0.6, 0.7, 0.8, 0.86, 0.92, 0.95, 0.978, 0.99, 0.998)}
 SPANS = {"fins_raked": 86.0, "fins_fish": 76.0, "fins_tri_y": 102.0}   # a cross tail's span where it is not TIP
 # A tail of other than four fins: its fins' directions round the hull, degrees from starboard toward the spine. fins_tri_y
 # is an inverted Y, one fin under the keel and two raised 30 degrees off the waist.
@@ -346,7 +352,7 @@ def fin_specs(kind, sz=1.0, sr=1.0):
         for phi in [math.radians(a) for a in ARMS[kind]] if kind in ARMS else [math.pi / 2 * q for q in range(4)]:
             d = V((math.cos(phi), math.sin(phi), 0.0))
             st = []
-            for f in (0.05, 0.3, 0.55, 0.75, 0.9, 0.97, 0.995):
+            for f in STATIONS.get(kind, (0.05, 0.3, 0.55, 0.75, 0.9, 0.97, 0.995)):
                 e = math.sqrt(1.0 - f * f)
                 le, te = TAILS[kind](f, e)
                 st.append((tip * sr * f, le * sz, te * sz, 3.0 * min(1.0, e / 0.5) if kind == "fins" else 3.0))
@@ -376,7 +382,7 @@ def fins(kind, sz=1.0, sr=1.0):
 def logo_fin(side, kind, sz=1.0, sr=1.0):
     """A logo square over the flat of a fin's section: a cross tail's upper fin ("cross"), the inverted Y's lower fin
     ("y"), or the H tail's end plate ("h")."""
-    x, y, z = {"cross": (1.9, 33.0 * sr, 293.4 * sz), "y": (1.9, -56.0 * sr, 312.0 * sz)}.get(kind, (FIN_SPAN * sr + 1.5, 0.0, 290.0 * sz))
+    x, y, z = {"cross": (1.9, 33.0 * sr, 293.4 * sz), "y": (1.9, -51.0 * sr, 311.0 * sz)}.get(kind, (FIN_SPAN * sr + 1.5, 0.0, 290.0 * sz))
     half = (9.0 if kind == "h" else 8.0) * min(sz, sr)       # inside the flat every cross tail shares
     return logo_square(side, x, y, z, half)
 
@@ -606,6 +612,36 @@ def crane_trapeze(hook, fy):
     return m, arm, (0.0, fy, z), col
 
 
+# A trapeze behind a hull door: its hinge bar this high over the floor, the door this far ahead of and aft of the hook, and
+# the well's ceiling this far over the bar, so the folded trapeze lies inside and the door shuts under it.
+TRAPEZE_RISE = 11.0
+TRAPEZE_DOOR = (4.0, 26.0)
+TRAPEZE_HEAD = 7.0
+
+
+def crane_trapeze_in(hook, fy, well):
+    """The trapeze stowed inside a car behind a door in its floor at fy, well the door's dark well: the A-frames and bar
+    of crane_trapeze hung from a hinge bar TRAPEZE_RISE over the floor, so the trapeze folds aft up into the well."""
+    m = K.moved(well)
+    x, y, z = hook
+    py, by = fy + TRAPEZE_RISE, y + 4.5
+    beam(m, (-6.0, py, z), (6.0, py, z), FS, 0.6)
+    for s in (-1, 1):
+        beam(m, (s * 5.6, py, z), (s * 5.6, py + TRAPEZE_HEAD, z), FS, 0.4)
+    K.wheel(m, (0, py + 1.6, z), 1.1, 5.0, FG, 12)
+    first = len(m.faces)
+    mid = (py + by) / 2
+    for s in (-1, 1):
+        beam(m, (s * 5.0, py, z - 6.0), (s * 3.6, by, z), FS, 0.5)
+        beam(m, (s * 5.0, py, z + 6.0), (s * 3.6, by, z), FS, 0.5)
+        beam(m, (s * 4.3, mid, z - 3.0), (s * 4.3, mid, z + 3.0), FS, 0.3)
+    beam(m, (-4.6, by, z), (4.6, by, z), FS, 0.6)
+    lattice(m, [(-4.6, by, z), (-4.3, mid, z - 3.0)], [(4.6, by, z), (4.3, mid, z - 3.0)], FG, 10, t=0.2, lace=0.2)
+    hook_block(m, hook, py - 0.5)
+    col = K.col_box(-5.5, 5.5, by - 0.4, py, z - 6.0, z + 6.0)
+    return m, range(first, len(m.faces)), (0.0, py, z), col
+
+
 def crane_stern(hook):
     """A three-chord lattice boom out of the tail cone, 75 m forward of its hook, with a planked gangway along its
     top chord, a platform at its end and a ladder down beside the cable. The boom draws forward into the hull to
@@ -706,57 +742,151 @@ def open_doors(o, side):
 
 
 # ---- the gallery: one long car under the keel, a keel-boat body in the hull's canvas, so it takes the owner's paint, with a
-# wall along its upper flanks that is plated and glazed over each deck. GALLERY is its section down one flank, each point
-# a (half-width share, depth share from the top); the first pair is the wall, standing from inside the envelope.
+# wall along its upper flanks that is plated and glazed over each deck. GALLERY is its section down one flank to the keel,
+# each point a (half-width share, depth share from the top) measured off the original's lower unit; the first pair is the
+# wall, standing from inside the envelope, and holds its depth into the ends.
 
-GALLERY = ((0.93, 0.0), (0.93, 0.2), (1.0, 0.4), (0.8, 0.8), (0.5, 1.0))
+GALLERY = ((0.93, 0.0), (0.93, 0.2), (1.0, 0.47), (0.73, 0.81), (0.42, 0.94), (0.27, 1.0), (0.0, 1.0))
 GALLERY_STEP = 6.0     # the body's ring spacing along its full section, metres
 PANE = (3.0, 1.2)      # the deck windows' spacing along the wall and their half-width
+# Each end as (its length, a share of the gallery's, and (share of that length from the end, width share, depth share)
+# stations), measured off the original: the bow closes to an edge under the envelope, the stern to a blunt face on it.
+GALLERY_BOW = (0.117, ((0.0, 0.03, 0.24), (0.03, 0.12, 0.37), (0.15, 0.43, 0.59), (0.27, 0.61, 0.72), (0.51, 0.85, 0.895), (1.0, 1.0, 1.0)))
+GALLERY_STERN = (0.131, ((0.0, 0.4, 0.5), (0.115, 0.41, 0.55), (0.23, 0.78, 0.62), (0.42, 0.97, 0.62), (0.55, 0.98, 0.82), (0.77, 0.99, 0.95), (1.0, 1.0, 1.0)))
+# The floor's two door leaves as (first ring point, last ring point, hinge point, side): keel to hinge, hinged on the lower
+# chamfer where the original's bay doors are.
+GALLERY_FLOOR = ((4, 6, 4, 1), (6, 8, 8, -1))
+GALLERY_HINGE = GALLERY[4]
 
 
-def gallery(m, H, x, y0, y1, z0, z1, decks):
-    """A gallery x either side of the middle, from its floor y0 to its top y1 and from z0 to z1, into m. Its ends close
-    toward the top in an elliptic taper. decks are (z0, z1) stretches whose wall carries two rows of windows."""
+def gallery_ring(H, x, y1, h, z, fw=1.0, fd=1.0):
+    """The gallery's section at z, starboard wall top round the keel to port's: x its half-width, y1 its top, h its
+    depth, drawn in to fw of its width and fd of its depth where it closes toward an end."""
+    wd = GALLERY[1][1]
+    pts = []
+    for xs, d in GALLERY + tuple((-xs, d) for xs, d in GALLERY[-2::-1]):
+        px = xs * x * fw
+        depth = d * h if d <= wd else (wd + (d - wd) * (fd - wd) / (1.0 - wd)) * h
+        pts.append(V((px, H.under(px, z) + 0.5 if d == 0 else y1 - depth, z)))
+    return pts
+
+
+def gallery(m, H, x, y0, y1, z0, z1, decks, doors=()):
+    """A gallery x either side of the middle, from its floor y0 to its top y1 and from z0 to z1, into m. decks are (z0, z1)
+    stretches whose wall carries two rows of windows; where one holds the bow, the bow's wall is glazed as its bridge.
+    doors are (z0, z1) stretches of the full section whose floor is left open; returns each one's hull_door leaves."""
     h = y1 - y0
-    end = min(0.18 * (z1 - z0), 1.15 * h)
+    bow, stern = GALLERY_BOW[0] * (z1 - z0), GALLERY_STERN[0] * (z1 - z0)
     wall = GALLERY[0][0] * x
 
-    def size(z):
-        u = max(z0 + end - z, z - (z1 - end), 0.0) / end
-        return max(0.05, math.sqrt(max(0.0, 1.0 - u * u)))
+    def form(z):
+        """The section's (width, depth) shares at z, 1 between the ends."""
+        for u, (_, table) in (((z - z0) / bow, GALLERY_BOW), ((z1 - z) / stern, GALLERY_STERN)):
+            if u < 1.0:
+                return tuple(float(np.interp(u, [t[0] for t in table], [t[i] for t in table])) for i in (1, 2))
+        return 1.0, 1.0
 
-    def ring(z):
-        f = size(z)
-        side = [(xs * x * f, d) for xs, d in GALLERY]
-        pts = [(s * px, H.under(px, z) + 0.5 if d == 0 else y1 - d * h * f) for s in (1, -1) for px, d in (side if s > 0 else side[::-1])]
-        return [V((px, py, z)) for px, py in pts]
-
-    taper = [end * (1 - math.cos(math.pi / 2 * i / 6)) for i in range(6)]
-    mid = np.linspace(z0 + end, z1 - end, max(2, int(math.ceil((z1 - z0 - 2 * end) / GALLERY_STEP)) + 1))
-    edges = [z for d in decks for z in d if z0 + end < z < z1 - end]
-    zs = sorted(set([z0 + t for t in taper] + [float(z) for z in mid] + edges + [z1 - t for t in taper]))
+    ring = lambda z: gallery_ring(H, x, y1, h, z, *form(z))
+    ends = [u * u for u in np.linspace(0.0, 1.0, 13)]
+    mid = np.linspace(z0 + bow, z1 - stern, max(2, int(math.ceil((z1 - z0 - bow - stern) / GALLERY_STEP)) + 1))
+    edges = [z for d in list(decks) + list(doors) for z in d if z0 + bow < z < z1 - stern]
+    zs = sorted(set([z0 + bow * u for u in ends] + [float(z) for z in mid] + edges + [z1 - stern * u for u in ends]))
     on_deck = lambda z: any(a <= z <= b for a, b in decks)
+    shut = {i for first, last, _, _ in GALLERY_FLOOR for i in range(first, last)}
     rings = [ring(z) for z in zs]
     n = len(rings[0])
+    centre = (0.0, y1 - 0.4 * h)
     for za, zb, a, b in zip(zs, zs[1:], rings, rings[1:]):
+        zm = (za + zb) / 2
+        bridge = zm < z0 + bow and on_deck(zm)
         for i in range(n - 1):
+            if i in shut and any(d0 <= zm <= d1 for d0, d1 in doors):
+                continue
             q = [a[i], a[i + 1], b[i + 1], b[i]]
-            k = PL if i in (0, n - 2) and on_deck((za + zb) / 2) else CV
+            k = (GL if bridge else PL) if i in (0, n - 2) and on_deck(zm) else CV
             mx, my = (q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2
-            poly(m, q, k, V((mx, my - (y1 - 0.4 * h), 0.0)))
-    poly(m, rings[0], CV, (0, 0, -1))
-    poly(m, rings[-1], CV, (0, 0, 1))
+            poly(m, q, k, V((mx - centre[0], my - centre[1], 0.0)))
+        if bridge and za > z0:
+            # The bridge's mullions, one at each ring across the glazed bow.
+            for i in (0, n - 1):
+                beam(m, a[1 if i == 0 else n - 2], a[i], ST, 0.3)
+    # Each end face starts at the keel: a face is wound by its first corner, and the wall's foot is a reflex one.
+    k = n // 2
+    poly(m, rings[0][k:] + rings[0][:k], CV, (0, 0, -1))
+    poly(m, rings[-1][k:] + rings[-1][:k], CV, (0, 0, 1))
     yb = y1 - GALLERY[1][1] * h
     for d0, d1 in decks:
         for s in (-1, 1):
-            K.obox(m, (s * wall, yb, (d0 + d1) / 2), (s, 0, 0), -(d1 - d0) / 2, (d1 - d0) / 2, -0.3, 0.3, 0, 0.35, ST)
+            # The sill under the windows is painted on the straight wall, not built, so nothing runs past the ends.
+            a, b = max(d0, z0 + bow), min(d1, z1 - stern)
+            if a < b:
+                K.face_on(m, (s * wall, yb, (a + b) / 2), (s, 0, 0), -(b - a) / 2, (b - a) / 2, 0.0, 0.6, ST, lift=0.02)
             for z in np.arange(d0 + PANE[0] / 2, d1, PANE[0]):
-                if size(z) < 0.98:
+                if form(z)[0] < 0.98:
                     continue
                 top = H.under(wall, z) - 1.0
                 for v0, v1 in ((1.0, 2.8), (4.0, min(8.0, top - yb))):
                     K.face_on(m, (s * wall, yb, z), (s, 0, 0), -PANE[1] - 0.2, PANE[1] + 0.2, v0 - 0.2, v1 + 0.2, ST, lift=0.02)
                     K.face_on(m, (s * wall, yb, z), (s, 0, 0), -PANE[1], PANE[1], v0, v1, GL, lift=0.04)
+    return [hull_door(ring, d0, d1, GALLERY_FLOOR, centre) for d0, d1 in doors]
+
+
+# ---- a hull door: a stretch of a lofted hull's own skin, cut out and hung on a hinge along one edge, so it is shut flush
+# in the hull's shape and canvas and opens as a hangar bay's leaves do. The dark well behind it closes the opening.
+
+DOOR_T = 0.3               # a leaf's thickness, its inside plated
+DOOR_SWING = (1.5, 90.0)   # a door opens this many degrees over this many seconds, before the part behind it moves
+
+
+def hull_door(ring, za, zb, leaves, centre):
+    """The leaves of a door in a hull lofted through ring(z), over za to zb: per leaf (first, last, hinge, side), the
+    hull's faces from ring point first to last, canvas outside and plate DOOR_T inside. Returns (mesh, hinge, side) per
+    leaf: the hinge on its ring point midway along, side +1 for a leaf that swings down to starboard about it."""
+    a, b = ring(za), ring(zb)
+
+    def inside(p):
+        c = V((centre[0], centre[1], p[2]))
+        return p + (c - p) * DOOR_T / np.linalg.norm(c - p)
+
+    ai, bi = [inside(p) for p in a], [inside(p) for p in b]
+    out = []
+    for first, last, at, side in leaves:
+        leaf = Mesh()
+        for i in range(first, last):
+            mid = (a[i] + a[i + 1]) / 2
+            o = V((mid[0] - centre[0], mid[1] - centre[1], 0.0))
+            poly(leaf, [a[i], a[i + 1], b[i + 1], b[i]], CV, o)
+            poly(leaf, [ai[i], ai[i + 1], bi[i + 1], bi[i]], ST, -o)
+            poly(leaf, [a[i], a[i + 1], ai[i + 1], ai[i]], ST, (0, 0, -1))
+            poly(leaf, [b[i], b[i + 1], bi[i + 1], bi[i]], ST, (0, 0, 1))
+        for i, j in ((first, first + 1), (last, last - 1)):
+            poly(leaf, [a[i], b[i], bi[i], ai[i]], ST, a[i] - a[j])
+        out.append((leaf, (a[at][0], a[at][1], (za + zb) / 2), side))
+    return out
+
+
+def door_well(ring, za, zb, first, last, top):
+    """The dark well behind a door over za to zb in a hull lofted through ring(z): walls up from ring points first and last
+    to top, its two ends and its ceiling, each facing in, so an open door shows no inside of the hull."""
+    m = Mesh()
+    za, zb = za + 0.05, zb - 0.05
+    for z, o in ((za, 1), (zb, -1)):
+        r = ring(z)[first:last + 1]
+        poly(m, r + [V((r[-1][0], top, z)), V((r[0][0], top, z))], DK, (0, 0, o))
+    for p in (ring(za)[first], ring(za)[last]):
+        poly(m, [(p[0], p[1], za), (p[0], p[1], zb), (p[0], top, zb), (p[0], top, za)], DK, (-p[0], 0, 0))
+    xs = (ring(za)[first][0], ring(za)[last][0])
+    poly(m, [(xs[0], top, za), (xs[1], top, za), (xs[1], top, zb), (xs[0], top, zb)], DK, (0, -1, 0))
+    return m
+
+
+def door_motion(o, name, hinge_at, side, hold=0.0):
+    """Hinges a door leaf and keys it into the action name of the part behind it: open from 0 s to hold, while that part
+    moves, then shut over DOOR_SWING. Played backward, the door opens before the part comes out."""
+    hinge(o, hinge_at)
+    seconds, angle = DOOR_SWING
+    open_ = (0.0, 0.0, angle * side)
+    action(o, name, "rotation", [(0.0, open_), (hold, open_), (hold + seconds, (0.0, 0.0, 0.0))])
 
 
 # ---- the battery: a plated casemate on the flank, its gun ports shut by doors hinged along their tops, and a gun
@@ -847,6 +977,16 @@ def hangar(fy, z, hx, rng):
         doors.append((leaf, (s * hx, yb - 0.3, z), s))
     col = K.col_box(-X, X, yb, fy + 3.0, z0, z1)
     return casing, A.charred(casing, rng, 0.8), doors, (0.0, yb - BAY_DROP, z), col
+
+
+def hangar_in(fy, z, hx, well, rng):
+    """A hangar bay behind a door in a car's floor at fy about z, its opening hx either side of the middle and well the
+    door's dark well, which is its casing. Returns its casing, the burnt casing, its launch origin and its hull, which
+    stands a little under the floor so a shot at the shut door reaches the bay."""
+    _, hz, depth = BAY
+    X = hx + BAY_RIM
+    casing = K.moved(well)
+    return casing, A.charred(casing, rng, 0.8), (0.0, fy - BAY_DROP, z), K.col_box(-X, X, fy - 1.5, fy + depth, z - hz - BAY_RIM, z + hz + BAY_RIM)
 
 
 def hangar_motion(name, leaf, hinge_at, side):

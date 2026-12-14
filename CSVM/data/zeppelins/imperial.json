@@ -21,7 +21,7 @@
     "stern_tip": 0.35,
     "fins": "fins_tri_y",
     "gondolas": [
-      { "from": 0.16, "to": 0.9, "width": 38, "height": 23, "decks": [[0.16, 0.39], [0.75, 0.9]] }
+      { "from": 0.161, "to": 0.936, "width": 38, "height": 23, "decks": [[0.161, 0.392], [0.749, 0.936]] }
     ],
     "engine_rows": [
       { "from": 0.134, "to": 0.875, "count": 8, "height": 0.03 },

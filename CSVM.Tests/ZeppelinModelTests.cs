@@ -160,8 +160,9 @@ public sealed class ZeppelinModelTests
         Assert.Equal("class stonewall: the model holds 1 battery(s), the class 2", CSVM.Session.World.ZeppelinRigger.Mismatch(cls, nodes.Where(n => n != "rbattery1")));
     }
 
-    /// <summary>Imperial holds nine sections, eighteen pods (nine a side), its inverted Y of three triangular fins, its one
-    /// trapeze and no armament. The trapeze and both bays hang under its gallery's floor, far under the envelope's keel.</summary>
+    /// <summary>Imperial holds nine sections, eighteen pods (nine a side), its inverted Y of three swept fins, its one
+    /// trapeze and no armament. The trapeze and both bays sit behind doors in its gallery's floor, far under the envelope's
+    /// keel, each door two leaves.</summary>
     [Fact]
     public void ImperialHoldsItsCensus()
     {
@@ -170,7 +171,8 @@ public sealed class ZeppelinModelTests
         string[] nodes = Nodes(path);
         Assert.Equal((9, 9, 9, 0, 0, 0), (nodes.Count(n => Numbered(n, "envelope")), nodes.Count(n => Numbered(n, "leng")), nodes.Count(n => Numbered(n, "reng")),
             nodes.Count(n => Numbered(n, "turret") || Numbered(n, "flak_turret")), nodes.Count(n => Numbered(n, "lbattery") || Numbered(n, "rbattery")), cls.Reserve - 72));
-        Assert.Equal(new[] { "crane_trapeze" }, nodes.Where(n => n.StartsWith("crane_", StringComparison.Ordinal) && !n.EndsWith("_arm", StringComparison.Ordinal)));
+        Assert.Equal(new[] { "crane_trapeze" }, nodes.Where(n => n.StartsWith("crane_", StringComparison.Ordinal) && !n.EndsWith("_arm", StringComparison.Ordinal) && !n.Contains("_door_", StringComparison.Ordinal)));
+        Assert.All(new[] { "crane_trapeze", "hangar0", "hangar1" }, door => Assert.Equal(2, nodes.Count(n => n == door + "_door_l" || n == door + "_door_r")));
         using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Classes, "imperial.json")));
         Assert.Equal("fins_tri_y", doc.RootElement.GetProperty("shape").GetProperty("fins").GetString());
         Assert.Equal(new[] { "col_fins0", "col_fins1", "col_fins2" }, nodes.Where(n => Numbered(n, "col_fins")).Order(StringComparer.Ordinal));
