@@ -28,15 +28,17 @@ public sealed class ZeppelinHooks
     private const string OriginalPoint = "hookpoint";
 
     private readonly Node3D _hull;
+    private readonly ZeppelinRuntime? _zeppelins;
 
     // Each hook point deployed, in the hull's frame.
     private readonly Dictionary<HullHook, Transform3D> _deployed = new();
     private readonly HashSet<HullHook> _out = new();
     private bool _hanging;
 
-    private ZeppelinHooks(Node3D hull, List<HullHook> hooks)
+    private ZeppelinHooks(Node3D hull, List<HullHook> hooks, ZeppelinRuntime? zeppelins)
     {
         _hull = hull;
+        _zeppelins = zeppelins;
         All = hooks;
         var animations = ModelAnimations.Of(hull);
         foreach (var hook in hooks)
@@ -54,13 +56,14 @@ public sealed class ZeppelinHooks
     public IReadOnlyList<HullHook> All { get; }
 
     /// <summary>The shown hooks of <paramref name="hull"/>: a generated hull's cranes (<see cref="ZeppelinRigger.Hooks"/>),
-    /// else an original hull's hook point as a side crane's. Null where it has none.</summary>
-    public static ZeppelinHooks? Of(Node3D hull, AnimRuntime world)
+    /// else an original hull's hook point as a side crane's. Null where it has none. Each motion is told to
+    /// <paramref name="zeppelins"/>, which a co-op host sends (<see cref="ZeppelinRuntime.Played"/>).</summary>
+    public static ZeppelinHooks? Of(Node3D hull, AnimRuntime world, ZeppelinRuntime? zeppelins = null)
     {
         var hooks = ZeppelinRigger.Hooks(hull).Where(h => h.Crane!.Visible).ToList();
         if (hooks.Count == 0 && world.FindNodes(OriginalPoint, hull).FirstOrDefault() is { } point)
             hooks.Add(new HullHook("side", point, ZeppelinCatalogue.Shipped.Rules.Hooks["side"], null));
-        return hooks.Count > 0 ? new ZeppelinHooks(hull, hooks) : null;
+        return hooks.Count > 0 ? new ZeppelinHooks(hull, hooks, zeppelins) : null;
     }
 
     /// <summary>Poses every crane of a built generated hull stowed, as it is built.</summary>
@@ -80,7 +83,8 @@ public sealed class ZeppelinHooks
     public bool OnApproach(HullHook hook, Vector3 plane) => hook.Approach.Holds(Frame(hook), plane);
 
     /// <summary>Deploys <paramref name="hook"/>'s crane, or stows it, over the swing's time or <paramref name="atOnce"/>.
-    /// A crane already headed that way is left alone.</summary>
+    /// A crane already headed that way is left alone. One still swinging finishes over its own time even
+    /// <paramref name="atOnce"/>, as a co-op guest's does that its host's word already swung.</summary>
     public void Swing(HullHook hook, bool deploy, bool atOnce = false)
     {
         if (hook.Animation is not { } name || ModelAnimations.Of(_hull) is not { } animations || _out.Contains(hook) == deploy)
@@ -89,10 +93,11 @@ public sealed class ZeppelinHooks
             _out.Add(hook);
         else
             _out.Remove(hook);
-        if (atOnce)
+        if (atOnce && animations.Finished(name))
             animations.Finish(name, backward: deploy);
         else
             animations.Play(name, backward: deploy);
+        _zeppelins?.Played(_hull, name, deploy);
     }
 
     /// <summary>Whether <paramref name="hook"/> takes a plane: a fixed hook always, a crane once it stands deployed.</summary>
@@ -108,6 +113,7 @@ public sealed class ZeppelinHooks
         if (hanging == _hanging)
             return;
         _hanging = hanging;
-        ModelAnimations.Of(_hull)?.Play(Doors, backward: !hanging);
+        if (ModelAnimations.Of(_hull)?.Play(Doors, backward: !hanging) == true)
+            _zeppelins?.Played(_hull, Doors, !hanging);
     }
 }

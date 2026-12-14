@@ -574,7 +574,7 @@ internal sealed class Site
         }
 
         _target = hull;
-        _hooks = ZeppelinHooks.Of(hull, world);
+        _hooks = ZeppelinHooks.Of(hull, world, Zeppelins);
         _hook = _hooks?.All[0];
         _hookpoint = _hook?.Point;
         _bay = _hookpoint == null ? world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault() : null;
@@ -797,7 +797,8 @@ internal sealed class Site
     {
         EndDocking();
 
-        // The host boards on the hook nearest its plane, which a guest's crane swings out to at once.
+        // The host boards on the hook nearest its plane. Its word has swung a guest's crane out already; one that missed the
+        // word, having built after it, stands out at once.
         _hook = _hooks?.All.MinBy(h => _hooks.Frame(h).Origin.DistanceSquaredTo(copy.WorldPosition)) ?? _hook;
         _hookpoint = _hook?.Point ?? _hookpoint;
         if (_hook != null)

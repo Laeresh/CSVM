@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Utils;
 using Godot;
 
@@ -17,9 +18,10 @@ public sealed partial class ModelAnimations : Node
     /// <summary>This node's name under its hull.</summary>
     public const string NodeName = "pm_animations";
 
-    private readonly Dictionary<string, AnimationPlayer> _players = new(StringComparer.Ordinal);
+    // Kept in ordinal order of the names, so an index names the same animation on every machine that read the file.
+    private readonly SortedDictionary<string, AnimationPlayer> _players = new(StringComparer.Ordinal);
 
-    /// <summary>The animations this hull carries.</summary>
+    /// <summary>The animations this hull carries, in ordinal order of their names.</summary>
     public IEnumerable<string> Names => _players.Keys;
 
     /// <summary>Plays the hull animation <paramref name="name"/> where <paramref name="scope"/> stands. A generated hull
@@ -87,6 +89,17 @@ public sealed partial class ModelAnimations : Node
         hull.AddChild(animations);
         return animations;
     }
+
+    /// <summary>Where <paramref name="name"/> stands among <paramref name="names"/> in ordinal order, or -1. It is the
+    /// index a co-op world event names a hull animation by, the same on both ends because both read one file.</summary>
+    public static int IndexIn(IEnumerable<string> names, string name) =>
+        names.Order(StringComparer.Ordinal).ToList().IndexOf(name);
+
+    /// <summary>The index of <paramref name="name"/> among this hull's animations (<see cref="IndexIn"/>), or -1.</summary>
+    public int IndexOf(string name) => IndexIn(_players.Keys, name);
+
+    /// <summary>The animation at <paramref name="index"/> in <see cref="Names"/>, or null past either end.</summary>
+    public string? NameAt(int index) => index >= 0 && index < _players.Count ? _players.Keys.ElementAt(index) : null;
 
     /// <summary>Starts <paramref name="name"/> toward its end, or toward its start when <paramref name="backward"/>, from
     /// the pose it stands in. False for a name this hull does not carry.</summary>

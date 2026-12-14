@@ -93,6 +93,22 @@ public class ModelAnimationFileTests
             n => Assert.False(n.TryGetProperty("translation", out _) || n.TryGetProperty("rotation", out _), n.GetProperty("name").GetString()));
     }
 
+    /// <summary>A co-op world event names a hull animation by its index. Two machines reading one file in any order agree on
+    /// every index, and the index names one animation each.</summary>
+    [Theory]
+    [InlineData("stonewall")]
+    [InlineData("chicago")]
+    [InlineData("cargo_hull")]
+    public void AnAnimationsIndexIsTheSameOnBothEnds(string model)
+    {
+        using var doc = Json(model);
+        var names = doc.RootElement.GetProperty("animations").EnumerateArray().Select(a => a.GetProperty("name").GetString()!).ToList();
+        var reversed = Enumerable.Reverse(names).ToList();
+        Assert.All(names, n => Assert.Equal(ModelAnimations.IndexIn(names, n), ModelAnimations.IndexIn(reversed, n)));
+        Assert.Equal(Enumerable.Range(0, names.Count), names.Select(n => ModelAnimations.IndexIn(names, n)).Order());
+        Assert.Equal(-1, ModelAnimations.IndexIn(names, "no_such_action"));
+    }
+
     private static JsonDocument Json(string model)
     {
         byte[] bytes = File.ReadAllBytes(Path.Combine(GeneratedModels.Folder, model + ".glb.bin"));

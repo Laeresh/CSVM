@@ -34,6 +34,10 @@ public sealed partial class ZeppelinRuntime
     /// and the cannon's index in its broadside. A co-op host sends it, so a guest's hull shows the guns its host's does.</summary>
     public event Action<int, int, bool>? CannonMoved;
 
+    /// <summary>Raised as a generated hull's own animation starts for a reason another machine cannot derive. It carries the
+    /// zeppelin's placement index, the animation's index (<see cref="ModelAnimations.IndexOf"/>) and a backward play.</summary>
+    public event Action<int, int, bool>? AnimationPlayed;
+
     /// <summary>Whether a broadside round carries its hull's
     /// <see cref="Flight.Modes.ZeppelinVersus.BroadsideShooter"/> id rather than
     /// <see cref="ProjectilePool.NoShooter"/>, so a pilot it downs is charged to that hull. A turret
@@ -95,6 +99,26 @@ public sealed partial class ZeppelinRuntime
         int played = deploy ? ModelAnimations.Play(_runtime, zep.Host, record.DeployAnim)
             : ModelAnimations.Play(_runtime, zep.Host, record.RetractAnim, backward: record.RetractAnim == record.DeployAnim);
         Log.Info("weapons", $"zep: '{zep.Def.Node}' cannon '{record.Node}' {(deploy ? "deploys" : "retracts")} as its host's does ({played} definition(s))");
+        return true;
+    }
+
+    /// <summary>Tells <see cref="AnimationPlayed"/> that <paramref name="hull"/> started its animation <paramref name="name"/>,
+    /// where the hull is placed here and carries it. <see cref="ZeppelinHooks"/> calls it for its cranes and bay doors.</summary>
+    public void Played(Node3D hull, string name, bool backward)
+    {
+        int zeppelin = _live.FindIndex(z => z.Host == hull);
+        if (zeppelin >= 0 && ModelAnimations.Of(hull)?.IndexOf(name) is >= 0 and var animation)
+            AnimationPlayed?.Invoke(zeppelin, animation, backward);
+    }
+
+    /// <summary>Plays the animation at <paramref name="animation"/> on the zeppelin at <paramref name="zeppelin"/>, as its host's
+    /// hull played it, on this end's sim clock. False for a hull or an animation this end did not build.</summary>
+    public bool PlayAnimation(int zeppelin, int animation, bool backward)
+    {
+        if (zeppelin < 0 || zeppelin >= _live.Count || ModelAnimations.Of(_live[zeppelin].Host) is not { } own || own.NameAt(animation) is not { } name)
+            return false;
+        own.Play(name, backward);
+        Log.Info("world", $"zep: '{_live[zeppelin].Def.Node}' plays '{name}'{(backward ? " backward" : "")} as its host's does");
         return true;
     }
 

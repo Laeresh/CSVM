@@ -169,6 +169,13 @@ internal sealed class NetWorldLink
     internal static (int Trigger, int? Team) UnpackVoice(int argument) =>
         (argument & 0xFF, (argument & 0x8000) != 0 ? argument >> 16 : null);
 
+    /// <summary>A hull animation as the <see cref="NetWorldEvent.ZeppelinAnimation"/> argument: a backward play in bit 0,
+    /// the animation's index above it.</summary>
+    internal static int PackAnimation(int animation, bool backward) => (animation << 1) | (backward ? 1 : 0);
+
+    /// <summary>The animation index and direction <see cref="PackAnimation"/> packed.</summary>
+    internal static (int Animation, bool Backward) UnpackAnimation(int argument) => (argument >> 1, (argument & 1) != 0);
+
     /// <summary>The AI admitted at <paramref name="ordinal"/>, or null.</summary>
     internal FlightController? AiAt(int ordinal) =>
         ordinal >= 0 && ordinal < _admitted.Count ? _admitted[ordinal] : null;
@@ -176,7 +183,8 @@ internal sealed class NetWorldLink
     /// <summary>Puts the mission's zeppelins under the link. The host samples each path every
     /// <see cref="ZeppelinSendSteps"/> from <see cref="StepSends"/>; a guest hands every path over
     /// to the host (<see cref="ZeppelinRuntime.Replicate"/>) and steers to the samples. The host sends each broadside
-    /// cannon's deploy and retract, which a guest plays (<see cref="ZeppelinRuntime.MoveCannon"/>). Call once
+    /// cannon's deploy and retract, which a guest plays (<see cref="ZeppelinRuntime.MoveCannon"/>). It also sends each
+    /// crane's swing and bay door's motion (<see cref="ZeppelinRuntime.PlayAnimation"/>). Call once
     /// the runtime has placed its hulls.</summary>
     internal void FollowZeppelins(ZeppelinRuntime zeppelins)
     {
@@ -186,6 +194,8 @@ internal sealed class NetWorldLink
         {
             zeppelins.CannonMoved += (zeppelin, cannon, deploy) => _net.Broadcast(
                 new WorldEventMessage((ushort)NetWorldEvent.ZeppelinCannon, (ushort)zeppelin, cannon, deploy ? 1f : 0f), NetChannels.Events);
+            zeppelins.AnimationPlayed += (zeppelin, animation, backward) => _net.Broadcast(
+                new WorldEventMessage((ushort)NetWorldEvent.ZeppelinAnimation, (ushort)zeppelin, PackAnimation(animation, backward), 0f), NetChannels.Events);
             return;
         }
 
@@ -838,6 +848,14 @@ internal sealed class NetWorldLink
                 break;
             case NetWorldEvent.ZeppelinCannon:
                 if (_zeppelins?.MoveCannon(e.Subject, e.Argument, e.Value > 0.5f) == true)
+                {
+                    WorldEventsApplied++;
+                }
+
+                break;
+            case NetWorldEvent.ZeppelinAnimation:
+                var (animation, backward) = UnpackAnimation(e.Argument);
+                if (_zeppelins?.PlayAnimation(e.Subject, animation, backward) == true)
                 {
                     WorldEventsApplied++;
                 }

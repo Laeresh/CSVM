@@ -144,7 +144,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 19. ☑ Career class choice by role, seed and owner
 20. ☑ The gang's zeppelin has a class
 21. ☐ Neutral traffic in career and free flight
-22. ☐ Classes in co-op career
+22. ◐ Classes in co-op career
 
 ### Wave F, sound exploration
 
@@ -1188,7 +1188,35 @@ builds at most two on routes no slot holds.>
 **⚠ Traps.** Traffic gets no reduced simulation. Shooting traffic has no reputation or bounty
 consequence in this plan.
 
-## E22 ☐ Classes in co-op career
+## E22 ◐ Classes in co-op career
+
+**Built, open on the version bump.** What a guest saw before: a battery in step, since its deploy rides the
+cannon event; a crane's swing and the bay doors not at all on the approach, and at once at the docking.
+Now a crane's swing and the cargo bay doors travel as a sibling world event, `ZeppelinAnimation` = 16:
+the subject is the zeppelin's placement index as event 14's is, the argument's bit 0 a backward play and
+the bits above it the animation's index in the model's library, which `ModelAnimations` keeps in ordinal
+order so both ends agree. Event 14 is byte for byte as it was. `ZeppelinHooks.Swing` and `Hang` tell
+`ZeppelinRuntime.Played`, the host's `NetWorldLink` broadcasts it, and the guest plays it on its sim
+clock. Both ends fly the same class, by the contract seed.
+
+The wire changed, so `config/version` needs a minor bump (0.9 to 0.10), which sets the next release's
+number and is the user's call; it is not made. Unbumped, an old guest ignores code 16 and sees no crane
+or door move, and the two builds otherwise play together.
+
+Open: no career job launches from a hangar bay, so bay doors and launches have nothing to replicate. A
+guest that builds while the host's crane stands out sees it stowed until the next swing. The gang's own
+class hull at the mooring does not tell the runtime of its trapeze's swings, so a guest does not see
+them, and no co-op suite flies a class as the gang's hull. Chicago's doors are checked through hooks the
+suite drives, not through a boarding.
+
+Checked on the plan tree with the gang class item merged in: build with 0 warnings; `RunTests.ps1 -Suite
+'net-coop-career-classes,net-coop-career-hulls,net-coop-career-films,net-coop-career,net-coop-mission,
+net-zeppelin-vs-zeppelin,net-zeppelin-path,zeppelin-broadside,zeppelin-class-live-stonewall,
+zeppelin-class-flag,model-animations,career-cargo-raid,career-zeppelin-assault,career-hookup,
+career-mooring,career-defence' -SkipGoldens` PASS (10926 unit tests passed, 6 skipped; 16 suites; engine
+errors clean). The new release-tier suite `net-coop-career-classes` flies Stonewall on a host and a
+guest: the host's battery stands deployed on the guest, the trapeze swings on the guest over its swing
+time and ends within 0.05 m of the host's hook point, and neither end launches from the bay.
 
 **Goal.** A guest in a co-op career session sees the same class in every slot as the host, sees its
 doors and cranes move, and sees the planes its hangars launch.

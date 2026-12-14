@@ -857,6 +857,27 @@ public class NetMessagesTests
         Assert.Equal((28, (int?)300), CSVM.Session.World.NetWorldLink.UnpackVoice(CSVM.Session.World.NetWorldLink.PackVoice(28, 300)));
     }
 
+    // A host hull's animation rides its own world event beside the cannon's, whose code and layout stay as they were.
+    // The argument carries the animation's index and its direction, and the event round-trips whole.
+    [Fact]
+    public void AHullAnimationRidesItsOwnWorldEvent()
+    {
+        Assert.Equal(14, (int)NetWorldEvent.ZeppelinCannon);
+        Assert.Equal(16, (int)NetWorldEvent.ZeppelinAnimation);
+        foreach (int animation in new[] { 0, 1, 5, 1000 })
+        {
+            foreach (bool backward in new[] { false, true })
+                Assert.Equal((animation, backward), CSVM.Session.World.NetWorldLink.UnpackAnimation(CSVM.Session.World.NetWorldLink.PackAnimation(animation, backward)));
+        }
+
+        Span<byte> buffer = stackalloc byte[WorldEventMessage.Size];
+        var sent = new WorldEventMessage((ushort)NetWorldEvent.ZeppelinAnimation, 2, CSVM.Session.World.NetWorldLink.PackAnimation(3, true), 0f);
+        Assert.Equal(WorldEventMessage.Size, sent.Write(buffer));
+        Assert.True(WorldEventMessage.TryRead(buffer, out var got));
+        Assert.Equal(sent, got);
+        Assert.Equal((3, true), CSVM.Session.World.NetWorldLink.UnpackAnimation(got.Argument));
+    }
+
     // A take-off run carries a lever and no carrier drop; a zeppelin drop carries a velocity.
     [Fact]
     public void AiSpawnRoundTripsBothLaunchShapes()
