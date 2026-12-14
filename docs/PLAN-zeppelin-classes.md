@@ -172,6 +172,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 32. ☐ Turrets sit on seats built for them
 33. ☐ Strafe wires as an option of a hull
 34. ☐ Gondolas have front windows and a streamlined form
+35. ☐ The Imperial's gallery closes on the hull, with a bridge, a flush crane door and swept fins
 
 ## Dependency and parallelism notes
 
@@ -1749,3 +1750,30 @@ pictures of both forms, and says which class takes which.
 
 **⚠ Traps.** A gondola carries turrets, hangar bays and a side crane's door; the streamlined form
 keeps the flat floor and walls those parts mount on.
+
+## H35 ☐ The Imperial's gallery closes on the hull, with a bridge, a flush crane door and swept fins
+
+**Goal.** The reshaped Imperial reads as the original's Worker's Voyage where the user found it short: the
+gallery meets the envelope at its front and its back with no gap, it has a bridge with windows to the
+front, nothing long and thin overhangs its ends, the crane's door is part of the gallery's own hull, and
+the fins are swept as the original's are.
+
+**Evidence (confidence: lead-only).** The user's look at the reshaped Imperial in the free camera. The
+review renders show the gaps where the gallery's ends curve up short of the envelope, and thin rails at
+window level that run past both ends of the gallery.
+
+**Approach.** Close the gallery's ends onto the envelope. Give its bow a bridge: a glazed front under the
+forward deck. Take the long modelled elements under the windows off the model and, where they read as
+detail worth keeping, paint them into the gallery's texture. Build the trapeze's door as a piece of the
+gallery's hull, the same curved shape and the same canvas, opening as a bay's leaves do, in place of the
+casing that hangs under the floor. Sweep `fins_tri_y`'s leading edges after the original's fins.
+
+**Model recommendation.** Opus.
+
+**Verify.** The Imperial regenerates and the other classes stay byte for byte; the hook, bay and class
+suites pass. The user judges matched pictures of the original and the new hull: bow, stern, the gallery's
+ends, the bridge, the door shut and open, the fins from the side.
+
+**⚠ Traps.** The trapeze's action name, its hook point and the door's place in the hook's approach stay
+as they are, so the hook rules and a co-op guest's replay are untouched. A flush door for the trapeze is
+the same idea as the side crane's door in H30; build the door once, for both.
