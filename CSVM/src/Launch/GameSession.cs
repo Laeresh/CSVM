@@ -2864,6 +2864,12 @@ public partial class GameSession : Node3D
         foreach (var classed in _career?.Hulls ?? Array.Empty<CareerHull>())
         {
             bool gang = classed.Def.Node == _career!.GangHull?.Node && _career.GangClass != null;
+            if (_career.TrafficHulls.FirstOrDefault(t => t.Hull.Def.Node == classed.Def.Node) is { } traffic && state.WorldRuntime is { } trafficWorld && _worldRoot != null)
+            {
+                _ = Session.Career.Traffic.Build(traffic, trafficWorld.WorldRoot ?? _worldRoot, trafficWorld, _sessionTextures, _career.Contract.Seed);
+                continue;
+            }
+
             if (state.WorldRuntime is not { } hullWorld || _worldRoot == null
                 || (gang ? _career.GangClass : ZeppelinCatalogue.Shipped.Classes.GetValueOrDefault(classed.Def.Node)) is not { } cls)
                 continue;
@@ -2876,7 +2882,8 @@ public partial class GameSession : Node3D
                 : Session.Career.CargoHull.Build(cls, parent, hullWorld, owner, logo: Session.Career.CargoHull.LogoOf(owner, _sessionTextures), node: classed.Def.Node);
         }
         _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs,
-            _career?.Hulls ?? opposition.FlaggedZeppelin(state, _rigs, _sessionTextures, ownZeppelins: iaZeppelinRun));
+            _career?.Hulls ?? opposition.FlaggedZeppelin(state, _rigs, _sessionTextures, ownZeppelins: iaZeppelinRun)
+                ?? opposition.TrafficHulls(state, _sessionTextures, _masterSeed, ownZeppelins: iaZeppelinRun));
 
         // Instant Action's own zeppelin switch (the director's phase, between the --zeppelins and
         // --generators blocks so a held hull never feeds a generator's altitude gate). The switched

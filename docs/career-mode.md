@@ -635,6 +635,23 @@ the slot keeps the borrowed hull. A scenario's zeppelin `type` names the class o
 hull is painted in the owner's colours and boards at its crane hook; its hangar bays launch nothing
 in a job. The bands and the fallback are provisional tunes.
 
+### Traffic
+
+A sortie's world carries one or two extra zeppelins (`Traffic`, `CareerDirector.TrafficHulls`) on
+the catalogue's zeppelin routes that no slot and no mooring flies, one route each. The contract seed
+picks the count, the routes, the classes and the colours on its own dice stream. A hull is a civil
+class (Cargo, Passenger or Luxury Passenger), or a warship one time in four. Three in four wear the
+nation of the port the contract is offered at, on that nation's classes where it has any; the rest
+wear another nation's or a corporation's colours. Both shares are provisional tunes. A traffic hull
+is a complete class hull on the shared runtimes, named `traffic<index>_<class>`, and flies on the
+neutral team: nobody targets it and it targets nobody. The first damage a player's round deals it
+moves that hull, its pools and its turrets to the enemy team and engages its broadside for the rest
+of the flight; the other traffic stays neutral. Its hangar bays launch nothing. Shooting traffic
+costs no reputation and raises no bounty. A co-op sortie carries no traffic, since the turn to
+hostile is not sent to a guest, and a `--det` sortie carries it only with `--traffic`. Free flight
+carries traffic the same way from the menu's Free Flight or with `--traffic` ([cli.md](cli.md)).
+A campaign mission never does.
+
 ### Unique contracts
 
 From 10 fame, the board of each original port offers its world's Instant Action Table of Contents

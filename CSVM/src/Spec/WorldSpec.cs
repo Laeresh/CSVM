@@ -177,6 +177,9 @@ public sealed record WorldSpec
     public string? ZeppelinClass { get; private set; }
     /// <summary>The faction id <c>--zeppelin=</c> paints its hull in; null for the default.</summary>
     public string? ZeppelinOwner { get; private set; }
+    /// <summary><c>--traffic</c>, or the menu's Free Flight: free flight carries neutral zeppelin traffic, and a career sortie
+    /// carries it under <c>--det</c> too (docs/cli.md).</summary>
+    public bool Traffic { get; private set; }
     /// <summary><c>--wake-turrets</c>: wake every dormant world AA emplacement at build. The
     /// emplacements themselves always build with a chapter flight; 22 of the 26
     /// standalone <c>ai.zrd</c> entries ship <c>ACTIVATED 0</c>. The real wake mechanism is
@@ -196,11 +199,12 @@ public sealed record WorldSpec
         ChapterGiven || Stage != null || NodeName != null || Zep != null || CampaignProfile != null || CareerSeed != null;
 
     /// <summary>A copy carrying a launchscreen pick, for <see cref="SessionSpec.FromMenu"/>. A
-    /// spelled-out <c>--scenario=</c> keeps its scenario over <paramref name="scenario"/>.</summary>
+    /// spelled-out <c>--scenario=</c> keeps its scenario over <paramref name="scenario"/>. A <paramref name="freeFlight"/> launch carries traffic.</summary>
     internal WorldSpec WithMenu(string chapter, string mission, string? iaPath, string scenario,
-        InstantActionDef? iaDef, LoadoutChoice? iaWingmanLoadout) =>
+        InstantActionDef? iaDef, LoadoutChoice? iaWingmanLoadout, bool freeFlight = false) =>
         this with
         {
+            Traffic = Traffic || freeFlight,
             Chapter = chapter,
             Mission = mission,
             IaPath = iaPath,
@@ -330,6 +334,7 @@ public sealed record WorldSpec
             var parts = arg["--zeppelin=".Length..].Split(',', 2);
             (ZeppelinClass, ZeppelinOwner) = (parts[0], parts.Length > 1 ? parts[1] : null);
         }
+        else if (arg == "--traffic") { Traffic = true; }
         else if (arg == "--wake-turrets") { WakeTurrets = true; }
         else if (arg == "--wake-generators") { WakeGenerators = true; }
         else if (arg.StartsWith("--mission=")) { Mission = arg["--mission=".Length..]; }

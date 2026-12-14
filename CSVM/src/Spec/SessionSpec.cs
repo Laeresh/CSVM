@@ -554,7 +554,8 @@ public sealed record SessionSpec
                     _ => "zeppelin_run",
                 },
                 iaDef,
-                iaDef != null ? iaWingmanLoadout : null),
+                iaDef != null ? iaWingmanLoadout : null,
+                freeFlight: mode == MenuMode.Free && !fromLobby),
             // An empty pick cannot come from the launchscreen (it launches only when every joined
             // slot is locked, and it needs at least one), so this falls back to the command line's
             // plane rather than to whatever the last session flew.

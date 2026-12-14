@@ -1127,6 +1127,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CareerNations.cs`, the committed North American nation polygons in lat/long and which nation a position lies in, or none at sea.
 - `src/Session/Career/Factions.cs`, the committed faction table (kind, livery, enemies, jobs offered) and the employer and target faction every contract draws from its seed.
 - `src/Session/Career/HullChoice.cs`, which zeppelin class a career job's client or enemy slot flies, by the job's roles, the contract seed and the owner's nation.
+- `src/Session/Career/Traffic.cs`, the neutral zeppelins a career sortie or a free flight carries on routes nothing else flies: count, routes, classes and colours by seed.
 - `src/Session/Career/Scenario.cs`, an authored scenario as a record and its `format: 1` file: the reader that refuses an untrusted file field by field, and the writer.
 - `src/Session/Career/ScenarioLibrary.cs`, shipped and player scenario discovery: what loaded with its content hash, and what was skipped with its reason; the player's save, import and removal.
 - `src/Session/Career/ScenarioTestFlight.cs`, a scenario's test flight with no career: the flight check's seats, every one a loan, and the launch spec that writes nothing.

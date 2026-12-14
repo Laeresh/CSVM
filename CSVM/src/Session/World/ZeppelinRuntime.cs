@@ -70,6 +70,9 @@ public sealed partial class ZeppelinRuntime : Node
     private readonly IReadOnlyList<AiNet> _chapterNets;
     private readonly Func<AiNet, Func<Vector3?>?>? _trailerTarget;
 
+    // Each neutral hull a player's fire turns, by node, and the team it turns to (TurnOnFire).
+    private readonly Dictionary<string, int> _turnOnFire = new(StringComparer.Ordinal);
+
     // The emplacements a team write fans onto; null in a build with no turret runtime, where a
     // hull simply carries no guns.
     private TurretEmplacementRuntime? _turrets;
@@ -637,43 +640,61 @@ public sealed partial class ZeppelinRuntime : Node
     /// <summary>The gasbag routing gate (<c>ProjectilePool.WorldDamageGate</c>): a weapon below the
     /// hull's armor grade (<see cref="ZeppelinDamage.MayDamageGasbag"/>) cannot damage a GASBAG zone. Under <see cref="OwnTeamRefused"/> a round
     /// damages no part of a hull on its own team, and no round damages a surrendered hull. The impact
-    /// effect and sound still play, only the damage is refused.</summary>
+    /// effect and sound still play, only the damage is refused. A player's round that passes turns a hull <see cref="TurnOnFire"/> names.</summary>
     public bool GateWeaponDamage(Node? struck, WeaponDef weapon, int team)
     {
-        // A neutral round owns no side, so no hull is its own.
-        bool friendly = OwnTeamRefused && team != AimAssist.NeutralTeam;
-        if (_runtime == null || (!friendly && _live.TrueForAll(z => ZeppelinDamage.MayDamageGasbag(weapon, z.Def.ArmorGrade)) && !_live.Exists(z => z.Shielded)))
+        bool passes = Passes();
+        if (passes && team == AimAssist.PlayerTeam && _turnOnFire.Count > 0 && _runtime?.Destructibles.Resolve(struck) is { } hit
+            && _live.Find(z => _turnOnFire.ContainsKey(z.Def.Node) && OnHull(z, hit)) is { } struckHull
+            && _turnOnFire.Remove(struckHull.Def.Node, out int turned))
         {
-            return true;
+            SetTeam(struckHull.Def.Node, turned);
+            SetCannonsEngaged(struckHull.Def.Node, true, "a player's fire");
         }
-        if (_runtime.Destructibles.Resolve(struck) is not { } inst)
-        {
-            return true;
-        }
-        foreach (var zep in _live)
-        {
-            if ((zep.Shielded || (friendly && zep.Team == team)) && OnHull(zep, inst))
-            {
-                if (_gateLogged < 8)
-                {
-                    _gateLogged++;
-                    Log.Info("flight", $"zep: '{zep.Def.Node}' hit by team {team}'s {weapon.Id} blocked, {(zep.Shielded ? "it has surrendered" : "its own side")}");
-                }
-                return false;
-            }
 
-            if (!ZeppelinDamage.MayDamageGasbag(weapon, zep.Def.ArmorGrade) && zep.GasbagInstances.Contains(inst))
+        return passes;
+
+        bool Passes()
+        {
+            // A neutral round owns no side, so no hull is its own.
+            bool friendly = OwnTeamRefused && team != AimAssist.NeutralTeam;
+            if (_runtime == null || (!friendly && _live.TrueForAll(z => ZeppelinDamage.MayDamageGasbag(weapon, z.Def.ArmorGrade)) && !_live.Exists(z => z.Shielded)))
             {
-                if (_gateLogged < 8)
-                {
-                    _gateLogged++;
-                    Log.Info("flight", $"zep: gasbag hit by {weapon.Id} ({weapon.Name}) blocked, tier {ZeppelinDamage.PenetrationTier(weapon)} under armor grade {zep.Def.ArmorGrade}");
-                }
-                return false;
+                return true;
             }
+            if (_runtime.Destructibles.Resolve(struck) is not { } inst)
+            {
+                return true;
+            }
+            foreach (var zep in _live)
+            {
+                if ((zep.Shielded || (friendly && zep.Team == team)) && OnHull(zep, inst))
+                {
+                    if (_gateLogged < 8)
+                    {
+                        _gateLogged++;
+                        Log.Info("flight", $"zep: '{zep.Def.Node}' hit by team {team}'s {weapon.Id} blocked, {(zep.Shielded ? "it has surrendered" : "its own side")}");
+                    }
+                    return false;
+                }
+
+                if (!ZeppelinDamage.MayDamageGasbag(weapon, zep.Def.ArmorGrade) && zep.GasbagInstances.Contains(inst))
+                {
+                    if (_gateLogged < 8)
+                    {
+                        _gateLogged++;
+                        Log.Info("flight", $"zep: gasbag hit by {weapon.Id} ({weapon.Name}) blocked, tier {ZeppelinDamage.PenetrationTier(weapon)} under armor grade {zep.Def.ArmorGrade}");
+                    }
+                    return false;
+                }
+            }
+            return true;
         }
-        return true;
     }
+
+    /// <summary>Moves the neutral hull <paramref name="node"/>, its pools and its guns to <paramref name="team"/> at the
+    /// first damage a player's round deals it, and engages its broadside then.</summary>
+    public void TurnOnFire(string node, int team) => _turnOnFire[node] = team;
 
     /// <summary>The same gate for a COLLISION (<c>AnimRuntime.CollideDamageGate</c>): a ram cannot
     /// damage a gasbag, and every other zeppelin part passes.

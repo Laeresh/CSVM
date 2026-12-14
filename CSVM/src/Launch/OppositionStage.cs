@@ -270,6 +270,10 @@ internal sealed class OppositionStage
 
         // zeppelin-travel decision 26, living-sky B11: a side's own rounds never hurt a hull on its team; every hostile team's still do.
         zeppelins.OwnTeamRefused = held.Count > 0;
+
+        // Only traffic flies neutral. A player's fire turns that one hull to the enemy team.
+        foreach (var traffic in held.Where(h => h.Team == AimAssist.NeutralTeam))
+            zeppelins.TurnOnFire(traffic.Def.Node, Session.InstantAction.InstantActionRuntime.EnemyTeam);
         // F19: the broadside cannons, real wep_28 rounds through the shared pool, the
         // authored deploy/retract anims, targets from the record. After WireDamage so
         // F18's cannon pools exist (a destroyed cannon thins the volley).
@@ -351,6 +355,44 @@ internal sealed class OppositionStage
         _flaggedPlanes = Factions.Shipped.AirframesOf(owner!.Id).Select(StockAirframes.Node).ToArray();
         Log.Info("world", $"--zeppelin={name}: in {owner.Id}'s colours at ({def.Position.X:0},{def.Position.Y:0},{def.Position.Z:0}) on {borrowed!.Node}'s net '{def.Net}', enemy team");
         return new[] { new CareerHull(def, Session.InstantAction.InstantActionRuntime.EnemyTeam, null) };
+    }
+
+    /// <summary>Free flight's neutral traffic for <see cref="BuildZeppelins"/>, built on the flown mission's zeppelin routes by
+    /// <paramref name="seed"/> (<see cref="Traffic"/>). Null where the launch asks for none, places zeppelins of its own or
+    /// flies on a network.</summary>
+    // shortcut: a networked free flight carries no traffic, since a hull's turn to hostile is not sent to a guest. Send it to carry traffic there.
+    public IReadOnlyList<CareerHull>? TrafficHulls(BuildState state, TextureArchive? decals, ulong seed, bool ownZeppelins)
+    {
+        var spec = _in.Spec;
+        if (!spec.World.Traffic || ownZeppelins || _in.Campaign != null || spec.World.Zeppelins || spec.World.Zep != null || spec.World.ZeppelinClass != null
+            || spec.Kind.Versus || spec.Kind.Stunt || spec.Match.NetHostPort != null || spec.Match.NetJoin != null || _in.World is not { } world)
+            return null;
+        List<ZeppelinDef> records;
+        List<AiNet> nets;
+        try
+        {
+            records = Zeppelins.Load(state.MissionZrdr);
+            nets = AiNets.Load(_in.ChapterZrdr);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException)
+        {
+            return null;
+        }
+
+        var routes = records.Where(d => AiNets.ByName(nets, d.Net) != null).DistinctBy(d => d.Net).ToList();
+        var classes = ZeppelinCatalogue.Shipped.Classes;
+        var hulls = new List<CareerHull>();
+        foreach (var pick in Traffic.Choose(seed, routes.Count, null, classes.Values, Factions.Shipped.All))
+        {
+            var cls = classes[pick.Class];
+            var traffic = new TrafficHull(cls, Factions.Shipped.Of(pick.Owner)!, new CareerHull(Traffic.Record(cls, routes[pick.Route], hulls.Count), AimAssist.NeutralTeam, null));
+            if (Traffic.Build(traffic, world.WorldRoot ?? _in.WorldRoot, world, decals, seed) == null)
+                continue;
+            hulls.Add(traffic.Hull);
+            Log.Info("world", $"traffic: {traffic.Hull.Def.Node} in {traffic.Owner.Id}'s colours on {routes[pick.Route].Node}'s net '{traffic.Hull.Def.Net}', neutral");
+        }
+
+        return hulls.Count > 0 ? hulls : null;
     }
 
     /// <summary>The mission's egen enemy generators, spawning through the roster and loaded here

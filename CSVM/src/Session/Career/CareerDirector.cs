@@ -229,9 +229,14 @@ public sealed class CareerDirector
                     Defence ? Mission.EnemyZeppelin?.Position : null, Mission.EnemyZeppelin));
             }
 
+            hulls.AddRange(TrafficHulls.Select(t => t.Hull));
             return hulls;
         }
     }
+
+    /// <summary>The sortie's neutral traffic, built after the job's hulls on routes none of them flies. Empty in a co-op
+    /// sortie and under <c>--det</c> without <c>--traffic</c>.</summary>
+    public IReadOnlyList<TrafficHull> TrafficHulls { get; private init; } = Array.Empty<TrafficHull>();
 
     /// <summary>Whether a hookup ends the sortie now: the objectives are met and it is on its way
     /// home. The session ticks the approach trigger only while this holds, so an earlier pass
@@ -408,6 +413,7 @@ public sealed class CareerDirector
         ZeppelinClass? gangClass = null;
         ZeppelinDef? client = null;
         ZeppelinDef? enemy = null;
+        IReadOnlyList<TrafficHull> traffic = Array.Empty<TrafficHull>();
         GeneratedWorld.Grid? grid = null;
         try
         {
@@ -453,6 +459,10 @@ public sealed class CareerDirector
                 enemy = Classed(enemy, scenario?.EnemyZeppelin?.Type, contract, contract.Job != JobType.CargoRaid || (grid == null && world == "C3"));
                 Log.Info("core", $"career: the {CareerBriefing.Title(contract.Job).ToLowerInvariant()}'s {target.Node} from {target.Mission} at ({target.Position.X:0},{target.Position.Y:0},{target.Position.Z:0}) on net {target.Net}{(enemy == null ? ", but its record cannot be read: nothing to bring down" : "")}");
             }
+
+            // shortcut: a co-op sortie carries no traffic, since a hull's turn to hostile is not sent to a guest. Send it to carry traffic there.
+            if (mission != null && (spec.World.Traffic || !spec.Det) && !(spec.World.CareerSortie?.Seats?.Any(s => s.Guest != null) ?? false))
+                traffic = TrafficOf(world, contract, catalogue, mission, missionZrdr);
         }
         catch (Exception e)
         {
@@ -546,6 +556,7 @@ public sealed class CareerDirector
             GangClass = gangClass,
             ClientHull = client == null ? null : client with { NumHealthyRequired = CareerSorties.ClientRequired(client.Healthy.Count) },
             EnemyHull = enemy,
+            TrafficHulls = traffic,
             HookMission = catalogue.Mooring?.Mission,
         };
     }
@@ -1187,6 +1198,31 @@ public sealed class CareerDirector
     /// <summary>G64: a film this machine began on <paramref name="seat"/>'s plane, the crane's docking on a boarding,
     /// which every other machine plays too (<see cref="FollowFilm"/>).</summary>
     internal void SendDocking(int seat) => SendFilm(seat, DockingFilmWord);
+
+    // The sortie's traffic on the catalogue's routes that no slot and no mooring flies, in the colours of the port the contract is
+    // offered at. A route is a chapter net or a generated world's own.
+    private static IReadOnlyList<TrafficHull> TrafficOf(string world, Contract contract, SiteCatalogue catalogue, MissionSpec mission, Func<string, string, ZrdrSet> missionZrdr)
+    {
+        var held = new[] { mission.Zeppelin, mission.Client, mission.EnemyZeppelin, catalogue.Mooring }.OfType<ZeppelinSite>().Select(z => z.Net).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var routes = catalogue.Zeppelins.Where(z => z.Net.Length > 0 && !held.Contains(z.Net) && (z.Route != null || catalogue.Routes.Any(r => r.Net == z.Net)))
+            .DistinctBy(z => z.Net, StringComparer.OrdinalIgnoreCase).ToList();
+        var port = (contract.Generated == null ? null : CareerPorts.All.FirstOrDefault(p => p.Biome == contract.Generated.Biome))
+            ?? CareerPorts.All.FirstOrDefault(p => p.World == contract.Chapter);
+        var classes = ZeppelinCatalogue.Shipped.Classes;
+        var hulls = new List<TrafficHull>();
+        foreach (var pick in Traffic.Choose(contract.Seed, routes.Count, port?.Nation, classes.Values, Factions.Shipped.All))
+        {
+            var site = routes[pick.Route];
+            if (Zeppelins.Load(missionZrdr(world, site.Mission)).FirstOrDefault(d => d.Node.Equals(site.Node, StringComparison.OrdinalIgnoreCase)) is not { } borrowed
+                || Factions.Shipped.Of(pick.Owner) is not { } owner)
+                continue;
+            var cls = classes[pick.Class];
+            hulls.Add(new TrafficHull(cls, owner, Placed(Traffic.Record(cls, borrowed, hulls.Count), AimAssist.NeutralTeam, null, site)));
+            Log.Info("core", $"career: traffic {hulls[^1].Hull.Def.Node} in {owner.Id}'s colours on {site.Node}'s net {site.Net} from {site.Mission}, neutral");
+        }
+
+        return hulls;
+    }
 
     // A slot's borrowed record flown as the class a scenario names, else as HullChoice picks, else as borrowed. The class keeps
     // the record's route, pose, team and targets.

@@ -149,7 +149,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 19. ☑ Career class choice by role, seed and owner
 20. ☑ The gang's zeppelin has a class
-21. ☐ Neutral traffic in career and free flight
+21. ☑ Neutral traffic in career and free flight
 22. ☑ Classes in co-op career
 
 ### Wave F, sound exploration
@@ -1188,7 +1188,41 @@ arithmetic; a base defence flown on a class.>
 and the prices, are TUNE and were not settled. Career pages are placeholders: a list with labels and
 figures, no hint lines. New text lines go into `data/text` (career lines in English only).
 
-## E21 ☐ Neutral traffic in career and free flight
+## E21 ☑ Neutral traffic in career and free flight
+
+**Landed.** A career sortie, the menu's Free Flight and a `--traffic` launch carry one or two traffic
+hulls, the count and the picks by seed (`Session/Career/Traffic.cs`). Each is a class hull on its own
+chapter route, and only routes no job slot and no mooring flies are offered; its node is
+`traffic<i>_<class>`. Classes are mostly civil (cargo, passenger, luxury passenger), a warship one time in
+four. In a career sortie three in four hulls wear the port nation's colours, on that nation's classes
+where it has any, and the rest another nation's or a corporation's; in free flight a hull wears its
+class's journal nation where that nation is a faction, else it falls into the minority draw. Both shares
+are first values, TUNE.
+
+A traffic hull starts on `AimAssist.NeutralTeam`. `ZeppelinRuntime.TurnOnFire` registers it, and the
+first player-team round that passes the damage gate moves that hull's pools and turrets to the enemy
+team through `SetTeam`, the path a mission script's team change takes, and engages its broadside. A
+round the gate refuses turns nothing. Other traffic stays neutral, and nothing else follows from
+shooting it.
+
+Where traffic is left out: a campaign mission; a `--det` launch without `--traffic`, so the existing
+suites and goldens are unchanged; plain `--fly` without `--traffic`; versus and stunt sessions; a session
+that places zeppelins of its own. Open, for the user: a career sortie with a co-op guest and a networked
+free flight carry no traffic, because the turn to hostile is not replicated; a traffic hull's hangar bays
+launch nothing, as on a class hull in a career job; a wingman's round turns a hull as the player's does,
+and a ram does not; no suite flies the menu's Free Flight with traffic or a sortie over a generated
+world.
+
+**Verified.** On the plan tree: build with 0 warnings; `RunTests.ps1 -Suite
+'career-traffic,career-client-defence,career-escort,career-zeppelin-assault,career-hookup,career-mooring,
+career-defence,career-sortie,career-relaunch,zeppelin-class-flag,zeppelin-damage,net-coop-career-hulls,
+net-coop-career-classes,campaign-zeppelins' -SkipGoldens` PASS (10932 unit tests passed, 6 skipped; 14
+suites; engine errors clean). The release-tier suite `career-traffic` flies a C3 client defence with two
+traffic hulls: both start neutral, an enemy round leaves the first neutral, the captain's round on an
+engine turns it with its broadside engaged while the second stays neutral, and the same mission flown
+as a campaign mission builds none. The orchestrator viewed both hulls in Kingdom of Hawaii colours.
+
+**Original approach (kept for reference).**
 
 **Goal.** A career sortie's world and a free-flight world carry up to two extra zeppelins on chapter
 routes no job slot uses, picked by seed, mostly civil, in a regional faction's livery. They are

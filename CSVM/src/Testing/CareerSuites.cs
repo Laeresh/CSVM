@@ -115,6 +115,9 @@ internal static class CareerSuites
     // A contract seed whose client keeps the world's own hull (HullChoice), so career-borrowed-hulls sees the borrowed hull.
     private const ulong BorrowedSeed = 11;
 
+    // A C3 client defence whose traffic is two hulls (Traffic.Choose).
+    private const ulong TrafficSeed = 59;
+
     // A C2 raid whose transport is Chicago (HullChoice), boarded on its crane.
     private const ulong ClassRaidSeed = 47;
 
@@ -1547,6 +1550,36 @@ internal static class CareerSuites
                     }, OnWorld(chapter, job, BorrowedSeed), chapter);
                 }
             }
+        }
+    }
+
+    [Suite("career-traffic",
+        "a C3 client defence flown with --traffic under --det builds two neutral class hulls after the job's hulls, each named "
+        + "traffic<index>_<class>, on chapter routes no slot or mooring flies, each a different route; their gas bags, engines and turrets stand "
+        + "on the neutral team; an enemy round on the first turns nothing; a player's gun round on it moves that hull's pools and turrets to the "
+        + "enemy team and engages its broadside, while the second stays neutral; C3/M01 flown as a campaign mission with --traffic builds no "
+        + "traffic hull. Each traffic hull is photographed")]
+    internal static void CareerTraffic(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, TrafficSeed, TrafficTurns, _ => SessionSpec.Parse(new[] { $"--career-seed={TrafficSeed}", "--det", "--mute", "--no-pads", "--traffic" }));
+
+        var mission = CampaignSequence.Load(ctx.Zrdr).Where(m => m.ChapterFolder.Equals(Hawaii, StringComparison.OrdinalIgnoreCase) && m.MissionFolder.Equals("M01", StringComparison.OrdinalIgnoreCase)).Cast<CampaignMission?>().FirstOrDefault();
+        ctx.RequireData(ctx.MissionZrdr(Hawaii, "M01"), $"{Hawaii}/M01 zrdr");
+        var spec = SessionSpec.FromCampaign(SessionSpec.Parse(new[] { "--mute", "--no-pads", "--traffic" }), "", mission?.Seq ?? -1, new[] { "player_bhawk" }, players: 1);
+        var ambient = NetCombatSuites.Ambient.Save();
+        var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 1, roster: null);
+        try
+        {
+            var hulls = end.Session.ZeppelinHulls;
+            var nodes = Enumerable.Range(0, hulls?.LiveCount ?? 0).Select(i => hulls!.NodeAt(i)).ToList();
+            ctx.Check(mission != null && end.Built && nodes.Count > 0 && !nodes.Any(n => n!.StartsWith(Traffic.NodePrefix, StringComparison.Ordinal)),
+                $"{Hawaii}/M01 as a campaign mission builds its own zeppelins and no traffic ({string.Join(", ", nodes)})");
+        }
+        finally
+        {
+            end.Close();
+            ambient.Restore();
         }
     }
 
@@ -7869,4 +7902,65 @@ internal static class CareerSuites
     // Whether root has a destroyed part at all, shown or not: the models that swap healthy for it.
     private static bool NamesPose(Node3D root) =>
         root.FindChildren("*", owned: false).Prepend(root).OfType<Node3D>().Any(n => AnimRuntime.NameOf(n) == "destroyed");
+
+    // The first traffic hull turns on a player's round, the second stays neutral, and both are photographed.
+    private static void TrafficTurns(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var traffic = career.TrafficHulls;
+        var slots = new[] { career.Mission.Zeppelin, career.Mission.Client, career.Mission.EnemyZeppelin }.OfType<ZeppelinSite>().Select(z => z.Net).ToList();
+        ctx.Check(traffic.Count == 2 && career.Hulls.TakeLast(2).Select(h => h.Def.Node).SequenceEqual(traffic.Select(t => t.Hull.Def.Node))
+                && traffic.Select((t, i) => t.Hull.Def.Node == $"{Traffic.NodePrefix}{i}_{t.Class.Name}").All(b => b)
+                && traffic.All(t => !slots.Contains(t.Hull.Def.Net, StringComparer.OrdinalIgnoreCase)) && traffic.Select(t => t.Hull.Def.Net).Distinct().Count() == 2,
+            $"{traffic.Count} traffic hull(s) after the job's: {string.Join(", ", traffic.Select(t => $"{t.Hull.Def.Node} in {t.Owner.Id}'s colours on {t.Hull.Def.Net}"))}; the slots fly {string.Join(", ", slots)}");
+        if (traffic.Count < 2 || session.ZeppelinHulls is not { } hulls || session.Projectiles?.WorldDamageGate is not { } gate)
+            return;
+
+        (List<int> Pools, List<int> Guns, DestructibleRegistry.Instance? Part) Teams(string node)
+        {
+            var parts = new List<HullPart>();
+            hulls.CollectHullParts(Enumerable.Range(0, hulls.LiveCount).FirstOrDefault(i => hulls.NodeAt(i) == node, -1), parts);
+            var pools = parts.Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+            return (pools.Select(p => p.Team ?? -1).ToList(), parts.Select(p => p.Source).OfType<TurretController>().Select(t => t.Team).ToList(), pools.FirstOrDefault(p => !p.Gasbag));
+        }
+
+        string Show((List<int> Pools, List<int> Guns, DestructibleRegistry.Instance? Part) t) =>
+            $"{t.Pools.Count} pool(s) on team(s) {string.Join(",", t.Pools.Distinct())}, {t.Guns.Count} gun(s) on {string.Join(",", t.Guns.Distinct())}";
+        bool On((List<int> Pools, List<int> Guns, DestructibleRegistry.Instance? Part) t, int team) => t.Pools.Count > 0 && t.Pools.All(p => p == team) && t.Guns.All(g => g == team);
+
+        string first = traffic[0].Hull.Def.Node;
+        string second = traffic[1].Hull.Def.Node;
+        var before = Teams(first);
+        ctx.Check(On(before, AimAssist.NeutralTeam) && On(Teams(second), AimAssist.NeutralTeam) && hulls.BroadsideOf(first) is not { CannonsEngaged: true },
+            $"both traffic hulls start neutral: {first} {Show(before)}, {second} {Show(Teams(second))}");
+        var gun = WeaponDefs.Load(ctx.Zrdr, null).All.FirstOrDefault(w => w.IsGun && w.HealthDamage is > 0f);
+        if (gun == null || before.Part == null)
+        {
+            ctx.Check(false, $"a gun and a part of the first hull that a gun damages ({gun?.Id ?? "no gun"})");
+            return;
+        }
+
+        gate(before.Part.DamageNode, gun, InstantActionRuntime.EnemyTeam);
+        ctx.Check(On(Teams(first), AimAssist.NeutralTeam), $"an enemy round on {first} leaves it neutral: {Show(Teams(first))}");
+        bool passed = gate(before.Part.DamageNode, gun, captain.Team);
+        var after = Teams(first);
+        ctx.Check(passed && captain.Team == AimAssist.PlayerTeam && On(after, InstantActionRuntime.EnemyTeam) && hulls.BroadsideOf(first) is not { CannonsEngaged: false },
+            $"the captain's {gun.Id} on {first} deals its damage and turns it to the enemy team {InstantActionRuntime.EnemyTeam}: {Show(after)}, broadside engaged {hulls.BroadsideOf(first)?.CannonsEngaged.ToString() ?? "(none)"}");
+        ctx.Check(On(Teams(second), AimAssist.NeutralTeam), $"{second} stays neutral: {Show(Teams(second))}");
+
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-traffic");
+        System.IO.Directory.CreateDirectory(dir);
+        foreach (var hull in traffic)
+        {
+            if (session.WorldRuntime?.FindNodes(hull.Hull.Def.Node).FirstOrDefault() is not { } host)
+                continue;
+            var at = host.GlobalPosition;
+            var eye = Transform3D.Identity.Translated(at + new Vector3(420f, 120f, 320f)).LookingAt(at, Vector3.Up);
+            if (Photograph(ctx, session, eye, 50f) is { } shot)
+            {
+                string png = System.IO.Path.Combine(dir, $"{hull.Hull.Def.Node}.png");
+                shot.SavePng(png);
+                ctx.Note($"{hull.Hull.Def.Node} in {hull.Owner.Id}'s colours: {png}");
+            }
+        }
+    }
 }
