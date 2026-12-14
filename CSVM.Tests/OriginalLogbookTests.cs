@@ -1395,6 +1395,17 @@ public class OriginalLogbookTests
         Assert.Contains(Lines(shell), l => l.StartsWith("No questions 0", StringComparison.Ordinal));
         Press(shell, CareerContractsPage.MoreRowPrefix + "3");
         Assert.Contains(Lines(shell), l => l.StartsWith("No questions 1", StringComparison.Ordinal));
+
+        // Two points spare all the heat, so a third is refused with points left.
+        var dirty = state.Voyage.Board.Offers[1];
+        Assert.True(CareerContractsContent.CanSpend(state, dirty, new Negotiation(0, 0, 0, 1), 3));
+        state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, 3);
+        Assert.False(CareerContractsContent.CanSpend(state, dirty, new Negotiation(0, 0, 0, 2), 3));
+        Assert.True(CareerContractsContent.CanSpend(state, dirty, new Negotiation(0, 0, 0, 2), 0));
+
+        // The Expenses line carries dollars once a sortie's cost is known.
+        state.Jobs.SortieCosts = new[] { 1000, 3000 };
+        Assert.EndsWith("50 % of the costs, about $1,000", CareerContractsContent.TermText(state, dirty, new Negotiation(0, 0, 2), 2), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -4487,7 +4498,7 @@ public class OriginalLogbookTests
         Press(shell, CareerSortieDebrief.ContinueKey);
         Assert.Equal(OriginalScreen.CareerSalvage, shell.Screen);
         Assert.Contains("SALVAGE", Lines(shell));
-        Assert.Contains(CareerSalvageContent.PicksLine(state), Lines(shell));
+        Assert.Contains(CareerSalvageContent.PointsLine(state), Lines(shell));
 
         // The report's plate turns back to it; Back on the salvage is DONE, the employer taking the rest.
         Press(shell, CareerSortiePage.Key("DEBRIEF"));
@@ -4508,24 +4519,28 @@ public class OriginalLogbookTests
         var state = career.Current!;
         state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, 1);
         Assert.True(state.HangarFull);
+        state.Spoils.EndSalvage();
+        state.Spoils.RestoreSalvage(
+            new[] { new SalvageItem(SalvageKind.Airframe, 2), new SalvageItem(SalvageKind.Gun, 5, Gun: new GunChoice(2, true)), new SalvageItem(SalvageKind.Gun, 5, Gun: new GunChoice(1, false)) }, 35);
+        shell.Step(new MenuCommands());
         var items = state.Spoils.Salvage.ToList();
         int airframe = items.FindIndex(i => i.Kind == SalvageKind.Airframe);
         Assert.True(airframe >= 0);
 
         Assert.False(Row(shell, CareerSortieDebrief.SalvageTakePrefix + airframe).Enabled);
-        Assert.Contains(CareerSalvageContent.TakeRefusal(state, items[airframe])!, Lines(shell));
+        Assert.Contains(CareerSalvageContent.CostLine(state, items[airframe]), Lines(shell));
         Assert.Equal(CareerSalvageContent.SellText(state, items[0]), Row(shell, CareerSortieDebrief.SalvageSellPrefix + "0").Label);
 
-        // A part taken goes into the hold, one pick fewer; the picks spent on sales, the last one lands on the Chart.
-        int picks = state.Spoils.SalvagePicks, take = items.FindIndex(i => i.Kind != SalvageKind.Airframe);
-        Assert.True(picks > 1);
+        // A part taken goes into the hold, its points spent; sales that leave points for nothing more land on the Chart.
+        int points = state.Spoils.SalvagePoints, take = items.FindIndex(i => i.Kind != SalvageKind.Airframe && state.Spoils.CanAfford(i));
+        Assert.True(take >= 0);
         Press(shell, CareerSortieDebrief.SalvageTakePrefix + take);
-        Assert.Equal(picks - 1, state.Spoils.SalvagePicks);
+        Assert.Equal(points - items[take].Points(state.Tunes), state.Spoils.SalvagePoints);
         Assert.Equal(state.Spoils.Salvage.Count, items.Count - 1);
         Assert.Equal(OriginalScreen.CareerSalvage, shell.Screen);
         for (int n = 0; n < 20 && shell.Screen == OriginalScreen.CareerSalvage; n++)
         {
-            Press(shell, CareerSortieDebrief.SalvageSellPrefix + "0");
+            Press(shell, shell.Rows.First(r => r.Enabled && r.Key.StartsWith(CareerSortieDebrief.SalvageSellPrefix, StringComparison.Ordinal)).Key);
         }
 
         Assert.Equal(0, shell.Logbook.Tab);

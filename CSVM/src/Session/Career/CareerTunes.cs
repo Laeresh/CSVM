@@ -329,13 +329,16 @@ public sealed record CareerTunes
     /// <summary>The share of the base fee one negotiated Fee point adds. Provisional, the user to confirm.</summary>
     public double NegotiatedFeeShare { get; init; } = 0.10;
 
-    /// <summary>The salvage picks one negotiated Salvage point adds to the skulls' picks. Provisional,
-    /// the user to confirm.</summary>
-    public int NegotiatedSalvagePicks { get; init; } = 1;
+    /// <summary>The salvage points one negotiated Salvage point adds, per skull of threat. Sold at once they fetch about what
+    /// a Fee point adds at two skulls or more. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> NegotiatedSalvagePoints { get; init; } = new[] { 8, 10, 12, 18, 24 };
 
     /// <summary>The share of a sortie's stock fired and repairs one negotiated Expenses point has the
     /// employer pay, capped at all. Provisional, the user to confirm.</summary>
     public double NegotiatedExpensesShare { get; init; } = 0.25;
+
+    /// <summary>How many of the latest sorties the contract page's Expenses estimate averages.</summary>
+    public int ExpensesEstimateSorties { get; init; } = 5;
 
     /// <summary>The most hidden items the board reveals per radio room level: none, one, all (full-board
     /// decisions 6, 7). It takes a fit operator of <see cref="RadioOperatorFullSkill"/> or better.</summary>
@@ -914,16 +917,16 @@ public sealed record CareerTunes
     /// the usual salvage (G84).</summary>
     public double SalvageMunitionsRuinChance { get; init; } = 0.3;
 
-    /// <summary>The chance an enemy the gang downed over land leaves its airframe: about one in 20 (G84, the user's
-    /// decision). An airframe is worth more than four negotiation points of fee.</summary>
-    public double SalvageAirframeChance { get; init; } = 0.05;
+    /// <summary>The chance an enemy the gang downed over land leaves its airframe: one in four, the user's
+    /// decision. A plane is a common sight in the pool and its points decide whether the gang can take it.</summary>
+    public double SalvageAirframeChance { get; init; } = 0.25;
 
-    /// <summary>Salvage picks every won contract gives before its skulls (wingmen-market decision 19).</summary>
-    public int SalvageBasePicks { get; init; } = 1;
+    /// <summary>The salvage points a won contract gives, per skull of threat. Below four skulls they reach no airframe
+    /// without negotiated points. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> SalvageBasePoints { get; init; } = new[] { 5, 10, 15, 25, 35 };
 
-    /// <summary>Skulls of threat per extra salvage pick, so a five-skull job gives three picks: a
-    /// harder job pays its risk in salvage too.</summary>
-    public int SkullsPerSalvagePick { get; init; } = 2;
+    /// <summary>The catalogue dollars one salvage point takes (<see cref="SalvageItem.Points"/>).</summary>
+    public int SalvagePointValue { get; init; } = 100;
 
     /// <summary>Opposition budget per skull of threat, in the same dollars as the hangar's prices. A
     /// one-skull patrol buys three planes. Provisional, the user to confirm.</summary>
@@ -1388,7 +1391,7 @@ public sealed record CareerTunes
     public int HeatHuntBeaten { get; init; } = 20;
 
     /// <summary>The share of a contract's heat one No questions point cuts, never below none.</summary>
-    public double NoQuestionsHeatCut { get; init; } = 0.25;
+    public double NoQuestionsHeatCut { get; init; } = 0.5;
 
     /// <summary>A lawful port's weekly fee per heat point from <see cref="Heat.FeeLine"/>: $500 at 25.</summary>
     public int LawFeePerHeat { get; init; } = 20;
@@ -1588,8 +1591,10 @@ public sealed record CareerTunes
         MechanicHours.AtZero + ((MechanicHours.AtNine - MechanicHours.AtZero) * Math.Clamp(skill, 0, CrewMember.MaxSkill) / (double)CrewMember.MaxSkill),
         MidpointRounding.AwayFromZero);
 
-    /// <summary>The salvage picks a contract of <paramref name="threat"/> skulls gives.</summary>
-    public int SalvagePicks(int threat) => SalvageBasePicks + (Math.Max(0, threat) / Math.Max(1, SkullsPerSalvagePick));
+    /// <summary>The salvage points a contract of <paramref name="threat"/> skulls gives with <paramref name="negotiated"/>
+    /// Salvage points spent on it.</summary>
+    public int SalvagePoints(int threat, int negotiated = 0) =>
+        AtLevel(SalvageBasePoints, threat) + (Math.Max(0, negotiated) * AtLevel(NegotiatedSalvagePoints, threat));
 
     /// <summary>The seconds a wingman of <paramref name="talker"/> (clamped to 0 to 9) takes to obey.</summary>
     public float OrderDelay(int talker) => ByTalker(OrderDelaySeconds, talker);

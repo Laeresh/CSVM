@@ -87,7 +87,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         {
             float y = Flow(state, bargain, Career.Weather).Points + TermsDrop + (t * TermPitch);
             rows.Add(TermRow(CareerContractsPage.LessRowPrefix, t, "-", 0f, y, Term(terms, t) > 0));
-            rows.Add(TermRow(CareerContractsPage.MoreRowPrefix, t, "+", TermButton + 6f, y, terms.Points < state.Jobs.NegotiationPointsFor(bargain)));
+            rows.Add(TermRow(CareerContractsPage.MoreRowPrefix, t, "+", TermButton + 6f, y, CanSpend(state, bargain, terms, t)));
         }
 
         rows.Add(FootPlaque(CareerContractsPage.AcceptKey, Lines.Text("career_contracts.accept"), 0, 3, Picked(state, pick) != null && AcceptRefusal(state) == null));

@@ -58,7 +58,7 @@ internal sealed class CareerContractsPage : CareerActionPage
         }
 
         if (OriginalWidgets.Indexed(row.Key, MoreRowPrefix) is { } more && Career.Current is { } bargaining && Picked(bargaining, _pick) is { } haggled
-            && more < TermCount(bargaining, haggled) && _terms.Points < bargaining.Jobs.NegotiationPointsFor(haggled))
+            && more < TermCount(bargaining, haggled) && CanSpend(bargaining, haggled, _terms, more))
         {
             _terms = Spend(_terms, more, 1);
             return;

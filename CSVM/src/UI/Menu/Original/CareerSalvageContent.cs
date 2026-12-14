@@ -7,7 +7,7 @@ namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// What the career's salvage page shows, pure over the career's state. That is an item's
-/// name, why one cannot be taken, its sale price, and the picks left. The salvage page,
+/// name, its points and why it cannot be taken, its sale price, and the points left. The salvage page,
 /// <see cref="CareerSortieDebrief"/>, lays the pool out as a scrolled list and acts on it.
 /// </summary>
 internal static class CareerSalvageContent
@@ -18,9 +18,15 @@ internal static class CareerSalvageContent
     /// <summary>An item's sell row: its sale price.</summary>
     public static string SellText(CareerState state, SalvageItem item) => Money(state.Spoils.SalvageSalePrice(item));
 
-    /// <summary>The picks left, under the take column's heading.</summary>
-    public static string PicksLine(CareerState state) =>
-        Lines.Format("career_sortie.take_into_the_hold", state.Spoils.SalvagePicks);
+    /// <summary>The points left, under the sheet's heading.</summary>
+    public static string PointsLine(CareerState state) => Lines.Format("career_sortie.salvage_points_left", state.Spoils.SalvagePoints);
+
+    /// <summary>An item's points, under its name, with the refusal to take it when it has one.</summary>
+    public static string CostLine(CareerState state, SalvageItem item)
+    {
+        string cost = Lines.Format("career_sortie.salvage_points", item.Points(state.Tunes));
+        return TakeRefusal(state, item) is { } refusal ? cost + ". " + refusal : cost;
+    }
 
     /// <summary>A salvage item in the port's words for its part.</summary>
     public static string Name(CareerFeature career, SalvageItem item)

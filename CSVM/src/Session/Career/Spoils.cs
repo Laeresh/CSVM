@@ -22,12 +22,12 @@ public sealed class Spoils
 
     internal Spoils(CareerState career) => _career = career;
 
-    /// <summary>The last won sortie's salvage pool, dearest first, until its picks are spent or the
-    /// captain is done; empty otherwise.</summary>
+    /// <summary>The last won sortie's salvage pool, dearest first, until its points buy
+    /// nothing more or the captain is done; empty otherwise.</summary>
     public IReadOnlyList<SalvageItem> Salvage => _salvage;
 
-    /// <summary>The picks left on <see cref="Salvage"/>; zero once the pool is gone.</summary>
-    public int SalvagePicks { get; private set; }
+    /// <summary>The points left to spend on <see cref="Salvage"/>; zero once the pool is gone.</summary>
+    public int SalvagePoints { get; private set; }
 
     /// <summary>The crates in the cargo hold by goods, none listed at zero.</summary>
     public IReadOnlyDictionary<GoodsKind, int> Crates => _cargo;
@@ -56,14 +56,17 @@ public sealed class Spoils
     /// <summary>What the port pays at once for salvage <paramref name="item"/>: the sell rate on each of its count.</summary>
     public int SalvageSalePrice(SalvageItem item) => item.Count * _career.Market.SellPrice(item.UnitPrice(Tunes));
 
-    /// <summary>Spends one pick on salvage item <paramref name="index"/> (wingmen-market decision 19): into the hold,
+    /// <summary>Whether the points left cover salvage <paramref name="item"/>'s (<see cref="SalvageItem.Points"/>).</summary>
+    public bool CanAfford(SalvageItem item) => (item ?? throw new ArgumentNullException(nameof(item))).Points(Tunes) <= SalvagePoints;
+
+    /// <summary>Spends salvage item <paramref name="index"/>'s points on it: into the hold,
     /// or sold at once at the port's rate when <paramref name="sell"/>. A picked airframe joins bare, named <paramref name="type"/>
     /// and the lowest free number, in the enemy's shipped skins (<see cref="PlaneInstance.ShippedSkins"/>).
-    /// The last pick, or the pool's last item, ends the salvage and the employer takes what is left.
-    /// Refused with no pick left or no such item, and an airframe kept with the hangar deck full.</summary>
+    /// Once the points left cover nothing in the pool the salvage ends, and the employer takes the rest.
+    /// Refused past the points left or for no such item, and an airframe kept with the hangar deck full.</summary>
     public bool PickSalvage(int index, bool sell, string type = "Plane")
     {
-        if (SalvagePicks <= 0 || index < 0 || index >= _salvage.Count)
+        if (index < 0 || index >= _salvage.Count || !CanAfford(_salvage[index]))
         {
             return false;
         }
@@ -102,7 +105,8 @@ public sealed class Spoils
         }
 
         _salvage.RemoveAt(index);
-        if (--SalvagePicks == 0 || _salvage.Count == 0)
+        SalvagePoints -= item.Points(Tunes);
+        if (!_salvage.Any(CanAfford))
         {
             EndSalvage();
         }
@@ -110,11 +114,11 @@ public sealed class Spoils
         return true;
     }
 
-    /// <summary>Ends the salvage: the picks left and the pool go to the employer.</summary>
+    /// <summary>Ends the salvage: the points left are lost and the pool goes to the employer.</summary>
     public void EndSalvage()
     {
         _salvage.Clear();
-        SalvagePicks = 0;
+        SalvagePoints = 0;
     }
 
     /// <summary>What <see cref="SellFoundPlane"/> pays for found plane <paramref name="found"/>.</summary>
@@ -269,11 +273,11 @@ public sealed class Spoils
     /// <summary>Restores the saved brig; the store's seam. A save over the cap keeps every captive.</summary>
     internal void RestoreCaptives(IEnumerable<Captive> captives) => _captives.AddRange(captives);
 
-    /// <summary>Restores a saved salvage pool and its picks exactly; the store's seam.</summary>
-    internal void RestoreSalvage(IEnumerable<SalvageItem> pool, int picks)
+    /// <summary>Restores a saved salvage pool and its points exactly; the store's seam.</summary>
+    internal void RestoreSalvage(IEnumerable<SalvageItem> pool, int points)
     {
         _salvage.AddRange(pool);
-        SalvagePicks = _salvage.Count > 0 ? picks : 0;
+        SalvagePoints = _salvage.Count > 0 ? points : 0;
     }
 
     /// <summary>Puts <paramref name="captive"/> in the brig, its room checked by the caller: a rival ace or a
@@ -365,8 +369,8 @@ public sealed class Spoils
     /// Replaces the salvage pool with <paramref name="result"/>'s wrecks (wingmen-market decisions 17 and 18). Only a
     /// met primary leaves any. A gang kill over land yields its guns, engine, stocked rockets and specialist rounds.
     /// Each is ruined at its tune's chance (<c>salvage</c> stream, by day and down); the airframe stays at its own (G84).
-    /// Skulls of <paramref name="threat"/> and <paramref name="extraPicks"/> set the picks.</summary>
-    internal void RollSalvage(SortieResult result, int threat, int extraPicks = 0)
+    /// The pool waits on <paramref name="points"/> even when they cover nothing in it, so the captain sees what was there.</summary>
+    internal void RollSalvage(SortieResult result, int points)
     {
         EndSalvage();
         if (!result.PrimaryMet)
@@ -424,8 +428,8 @@ public sealed class Spoils
             }
         }
 
-        // Dearest first, so the page's capped list shows what is worth a pick.
-        RestoreSalvage(pool.OrderByDescending(SalvageSalePrice), Tunes.SalvagePicks(threat) + Math.Max(0, extraPicks));
+        // Dearest first, so the page's capped list shows the best of it.
+        RestoreSalvage(pool.OrderByDescending(SalvageSalePrice), points);
     }
 
     /// <summary>The roster entry of a captured rival ace still held captive, or null; the Crew tab's captive file reads its recruit.</summary>

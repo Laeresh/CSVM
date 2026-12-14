@@ -447,7 +447,7 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Copies plane <paramref name="plane"/>'s paint scheme onto the gang, as <see cref="Workshop.PaintGang"/> rules.</summary>
     public bool PaintGang(int plane) => Fit(c => HasPlane(c, plane) && c.Workshop.PaintGang(plane), _ => Request(nameof(PaintGang), plane));
 
-    /// <summary>Spends a pick on salvage item <paramref name="index"/>, sold at once when <paramref name="sell"/>,
+    /// <summary>Spends the points of salvage item <paramref name="index"/>, sold at once when <paramref name="sell"/>,
     /// as <see cref="Spoils.PickSalvage"/> rules; a picked airframe is named by its stock type.</summary>
     public bool PickSalvage(int index, bool sell) =>
         Change(c => index >= 0 && index < c.Spoils.Salvage.Count && c.Spoils.PickSalvage(index, sell, AirframeLabel(c.Spoils.Salvage[index].Airframe)));

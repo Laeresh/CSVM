@@ -620,14 +620,16 @@ debrief:
 
 - **Fee**: each point adds a tenth of the base fee to the fee a met primary pays. The secondary
   objectives' bonus stays a share of the base fee.
-- **Salvage**: each point adds one pick from the wreck pool to the picks the skulls give.
+- **Salvage**: each point adds 8, 10, 12, 18 or 24 salvage points by the contract's skulls
+  (`NegotiatedSalvagePoints`) to the points the skulls give.
 - **Expenses**: each point has the employer pay a quarter, up to all, of the sortie's costs: the
   rounds and rockets fired at their catalogue price, and the repair quote of the damage the sortie
   did to the gang's planes. The credit is a ledger line of its own, paid whether or not the
-  primary was met.
+  primary was met. The contract page estimates it from the average cost of the latest five sorties.
 
-No term has a cap beyond the points. Every rate is a tune. A fourth choice, **No questions**, trades
-points for a lower heat gain on underworld work, in a later phase.
+- **No questions**, only on a contract that draws heat: each point cuts half of that heat.
+
+Expenses and No questions take no point past all of the costs or the heat. Every rate is a tune.
 
 A contract can also carry **bonus objectives** (no gasbag lost, finish under a time, capture
 instead of destroy, a specific weapon kill) that pay extra and are revealed by a good radio room.
@@ -664,7 +666,7 @@ Action from an `InstantActionDef`. The generator works in five steps.
    with a delay and a trigger (an alarm raised, a time passed, the convoy's halfway point).
    Each co-op guest adds half the budget again, one guest one and a half times it and two guests
    twice it, on a generated contract that is no duel; a unique contract, a scenario and the campaign
-   keep their authored spawns. The contract's threat, and with it the salvage picks, stays the same.
+   keep their authored spawns. The contract's threat, and with it the salvage points, stays the same.
    A unique contract or scenario, a Legends act and a co-op campaign mission instead multiply each
    enemy aircraft's armour and health by half again per guest, one and a half times for one guest
    and twice for two (`Difficulty.CoopGuestFactor`). A guest is every human seat past the first, a
@@ -721,21 +723,23 @@ offered richer and harder contracts, and can still take easy ones for little mon
 After the sortie, every enemy plane brought down over ground the gang controls at the end becomes
 a **wreck** with a salvage value. Wrecks over the sea or deep in enemy ground are lost. The
 salvage screen lists the pool: munitions (unfired rockets and packages of rounds) first, guns by
-calibre and engines now and then, and a whole airframe seldom, since the planes burst on the ground. The sortie
+calibre and engines now and then, and a whole airframe from about one wreck in four. The sortie
 records each enemy down as the plane carried it: airframe, guns, engine, unfired rockets, whether
 the ground under the down point is land, whether its pilot bailed and whether the gang downed it.
 
-The captain takes as many picks as the negotiation bought, first come first served, and the
-employer takes the rest. A picked item goes into the hold, or is sold at once at a discount.
+The captain trades **salvage points** for the items, and the employer takes the rest. An item takes
+one point per $100 of its catalogue value, rounded up (`SalvagePointValue`): a bare airframe 19 to 68,
+an engine 9 to 35, a gun barrel 3 to 6. A contract gives 5, 10, 15, 25 or 35 points by its skulls
+(`SalvageBasePoints`), so below four skulls no airframe is in reach without negotiated points. Points
+not spent are lost. A taken item goes into the hold, or is sold at once at a discount.
 
 Phase 2 builds the pool from the kills alone: a won sortie's enemies the gang downed over land each
 yield their guns, engine, unfired rockets and a package of rounds for the first gun, and about one
-in 20 a bare airframe in the enemy's paint (`SalvageAirframeChance`, 5 %); no armour and no cargo.
+in four a bare airframe in the enemy's paint (`SalvageAirframeChance`, 25 %); no armour and no cargo.
 A gun or engine is ruined at 85 % (`SalvageRuinChance`), a rack of rockets or the rounds at 30 %
 (`SalvageMunitionsRuinChance`), so munitions are most of the pool. The AI flies slug, which the
 market never sells, so a wreck's rounds are a specialist kind rolled as the shelf stocks them. Only rockets the market stocks are loot:
-a weapon only the AI carries, such as the incendiary `wep_04`, fits no pylon and is left in the wreck. The contract's skulls
-set the picks, and its negotiated Salvage points add to them. The debrief's salvage sheet follows its report, and a pool left unpicked at a quit waits there
+a weapon only the AI carries, such as the incendiary `wep_04`, fits no pylon and is left in the wreck. The debrief's salvage sheet follows its report, and a pool left unpicked at a quit waits there
 when the gang is opened again.
 
 **Prizes** are the pirate's real fortune. A transport or a zeppelin whose crew surrenders (its
@@ -1196,7 +1200,7 @@ career without touching its logic.
 | Timeline | This week and the next, each dated fact on its day, WAIT A DAY and the skip |
 | Briefing | The sortie chart unrolled over the strategic chart, the objectives and known threats pinned on the sortie's map, and the typed orders |
 | Flight check | A clipboard: the four seats with their pilot, plane and load, a pick sheet per cell, and the armourer's chit for a seat's ammunition, whose REARM buys from the moored shelf, at the Market tab's prices, the whole packages and racks every flying seat's kept loads lack in the hold, refused while raiders hold the trip |
-| Debrief | The sortie chart stamped met or missed at each objective, the wrecks and the ambush pencilled, and the after-action report; a salvage sheet for the wreck pool's picks |
+| Debrief | The sortie chart stamped met or missed at each objective, the wrecks and the ambush pencilled, and the after-action report; a salvage sheet where the wreck pool is traded for salvage points |
 | Event | One text event and its choices, as a message box over the Chart |
 
 The tabs are rows the cursor walks, and LB and RB (Page Up and Page Down) step one tab either way,
@@ -1288,7 +1292,7 @@ hundred weeks) and then at the controls.
 | Broker's deals | a port with a broker offers 2 to 4 deals for the week (`BrokerDeals`), each guns, an engine or rocket racks, or at 15 % a used plane (`BrokerDealPlaneChance`), whatever the port's shelf carries, at a whole 20 to 40 % under the market price (`BrokerDealDiscount`), open 3 to 6 days (`BrokerDealDays`) from an opening day of its own within the week; each sells once, on the MARKET tab's BROKER filter |
 | Search request | the broker in port finds one gun, engine or rack of rockets, never a plane, at the market price plus 50 % (`BrokerSearchMarkup`), paid when placed; it reaches the hold 5 days later (`BrokerSearchDays`), in port or under way |
 | Radio reports | with a fit radio operator aboard, the deals at other ports within 300 / 1,200 / 3,000 km by the radio room's level (`RadioDealReachKm`) plus 100 km per point of the operator's skill (`RadioDealReachPerSkillKm`), measured from the mooring, or under way from the port the zeppelin is heading to; none without one |
-| Salvage | each wreck part ruined at 30 %; one pick plus one per two skulls; 40 % of the market price when sold at once; a part kept carries no mark and sells as a bought one |
+| Salvage | each gun and engine of a wreck ruined at 85 %, each munition at 30 %, an airframe left at 25 %; 5, 10, 15, 25 or 35 salvage points by skulls, one per $100 of an item's catalogue value; 40 % of the market price when sold at once; a part kept carries no mark and sells as a bought one |
 | Rescue | 4 % of the board's offers (`RescueChance`) at 1.3 times the fee band (`RescueFeeFactor`); a wingman down behind the lines is offered one at 20 % (`RescueOfferChance`), posted 4 days (`RescueExpiryDays`), and leaves the crew 7 days after he went down (`RescueMaxDays`); the pickup's landing run is the `Rescue*` geometry tunes |
 | Train defence | 5 % of a railed biome port's offers (`TrainDefenceChance`) at the client defence's 1.3 times the fee band; the train runs at 15 m/s (`Train.Speed`), at most 8 minutes (`TrainRunMostMinutes`), a route under 4 (`TrainRunLeastMinutes`) down to its 3 km shortest as it is |
 | Train attack | 5 % of what a railed biome port's offers leave after the train defence (`TrainAttackChance`) at the fee band; its run as the train defence's; each gun car costs one flak battery's value (`FlakBatteryValue`) out of the budget |
@@ -1419,7 +1423,7 @@ says so.
 | 16 | Selling | **Planes, guns, engines, specialist rounds and rockets sell at 40 %** of the catalogue price, a damaged part at half that; the 60 % broker waits for phase 3 |
 | 17 | Which downs leave a wreck | **Enemies the gang downs over land, when the primary objective was met**; downs over water are lost |
 | 18 | What a wreck yields | **Its guns, engine, unfired rockets and a package of rounds**, each with a chance to be ruined, munitions the likeliest, plus a whole airframe about one down in 20 (PLAN-career-logbook G84, the user's decision, in place of the decision 6 bail); no armour, no cargo |
-| 19 | How many picks | **Set by the contract's skulls** (a tune); a pick goes into the hold or sells at once at 40 %, on a salvage page after the debrief |
+| 19 | How much salvage | **Salvage points set by the contract's skulls and the negotiated terms** (tunes), each item costing its catalogue value in them; a taken item goes into the hold or sells at once at 40 %, on a salvage page after the debrief |
 | 20 | A picked airframe | **Bare, in the enemy's paint, zones whole**; its engine and guns are separate picks |
 | 21 | Order controls | **Four bindable actions**; on a pad, held Y plus a d-pad direction (Y is respawn, used only when crashed), on the keyboard four free keys; each order shows as a HUD message |
 | 22 | How a pilot's stats weight an order | **Always obeyed, after a delay**; a Hothead ignores Cover. The hidden Talker sets the delay and how tight a Cover escort holds |
@@ -1473,7 +1477,7 @@ says so.
 | # | Question | Decision |
 |---|---|---|
 | 1 | Job types | **The core six plus the duel**: cargo raid, zeppelin assault, prize capture, escort, bounty, base defence for a client, duel. The user: "+ duel (should be easy implementing fighting an ace). Air race wager i dont know if i want that instead of flying myself." Smuggling run, recon, rescue and the race wager wait for a later phase |
-| 2 | Negotiation points | **Fixed plus the radio room**: every contract offers 2 points, the Radio room adds 1 per level above 1; phase 5 adds standing. Terms: Fee, Salvage picks, Expenses. "No questions" waits for phase 5's heat |
+| 2 | Negotiation points | **Fixed plus the radio room**: every contract offers 2 points, the Radio room adds 1 per level above 1; phase 5 adds standing. Terms: Fee, Salvage, Expenses. "No questions" waits for phase 5's heat |
 | 3 | Prizes | **Sell or ransom**: a captured transport's cargo goes to the Cargo hold and sells at a port; a captured zeppelin is sold or ransomed at the debrief. The user added: "a small chance (5%) that cargo is a fitted plane that gets added to the hangar or if the hangar is full player can choose to sell it or sell a plane that he already has." Keeping a zeppelin as a second hull is later |
 | 4 | The Brig | **Ransom only**: the Brig module's level sets how many captives it holds; a captured prize's pilot is held and ransomed for money at a port. Recruit and release come with phase 5's standing |
 | 5 | Modifiers | **Weather, night and a hidden ambush**: weather and time of day through the existing weather system, shown on the board; a hidden ambush wave the radio can reveal. A third party and the double-cross wait for phase 5 |

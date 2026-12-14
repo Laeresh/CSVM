@@ -198,7 +198,17 @@ internal static class CareerContractsContent
         _ => terms with { NoQuestions = terms.NoQuestions + by },
     };
 
-    /// <summary>What a term's points buy: the fee's rise, the extra picks, the share of the costs paid, the heat spared.</summary>
+    /// <summary>Whether a point is left for a term and would buy something: the costs and the heat end at all of them.</summary>
+    public static bool CanSpend(CareerState state, Contract c, Negotiation terms, int term) =>
+        terms.Points < state.Jobs.NegotiationPointsFor(c) && term switch
+        {
+            2 => terms.ExpensesShare(state.Tunes) < 1,
+            3 => terms.HeatShare(state.Tunes) > 0,
+            _ => true,
+        };
+
+    /// <summary>What a term's points buy: the fee's rise, the salvage points in all, the share of the costs paid, the heat
+    /// spared. The costs are estimated from the latest sorties.</summary>
     public static string TermText(CareerState state, Contract c, Negotiation terms, int term) => string.Format(
         CultureInfo.InvariantCulture,
         "{0} {1}: {2}",
@@ -207,8 +217,10 @@ internal static class CareerContractsContent
         term switch
         {
             0 => "+" + Money(terms.FeeOf(c.Fee, state.Tunes) - c.Fee),
-            1 => Lines.Format("career_contracts.pick_s", terms.ExtraPicks(state.Tunes)),
-            2 => Lines.Format("career_contracts.of_the_costs_paid", terms.ExpensesShare(state.Tunes) * 100),
+            1 => Lines.Format("career_contracts.salvage_points", state.Tunes.SalvagePoints(c.Threat, terms.Salvage)),
+            2 => state.Jobs.SortieCosts is { Count: > 0 } costs
+                ? Lines.Format("career_contracts.of_the_costs_about", terms.ExpensesShare(state.Tunes) * 100, Money((int)Math.Round(costs.Average() * terms.ExpensesShare(state.Tunes))))
+                : Lines.Format("career_contracts.of_the_costs_paid", terms.ExpensesShare(state.Tunes) * 100),
             _ => Lines.Format("career_contracts.less_heat", (1 - terms.HeatShare(state.Tunes)) * 100),
         });
 

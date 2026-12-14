@@ -163,8 +163,8 @@ public class CareerBountyDuelTests
             Assert.True(two.Spent > solo.Spent, $"{job}: two guests meet more opposition");
             Assert.Equal(two.Enemies, MissionGenerator.Generate(contract, Catalogue(), 3, guests: 2)!.Enemies);
 
-            // Salvage picks come from the contract's skulls, which the guests leave alone.
-            Assert.All(new[] { one, two }, s => Assert.Equal(Tunes.SalvagePicks(solo.Threat), Tunes.SalvagePicks(s.Threat)));
+            // Salvage points come from the contract's skulls, which the guests leave alone.
+            Assert.All(new[] { one, two }, s => Assert.Equal(Tunes.SalvagePoints(solo.Threat), Tunes.SalvagePoints(s.Threat)));
         }
 
         var duel = Contract(JobType.Duel, 4, 42);

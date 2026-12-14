@@ -68,13 +68,13 @@ public class CareerNegotiationTests
     }
 
     [Fact]
-    public void Salvage_AddsAPickPerPointToTheSkulls()
+    public void Salvage_AddsItsPointsToTheSkulls()
     {
         var plain = Flown(Negotiation.None, Down());
         var bought = Flown(new Negotiation(0, 2, 0), Down());
 
-        Assert.Equal(CareerTunes.Default.SalvagePicks(bought.Threat), plain.State.Spoils.SalvagePicks);
-        Assert.Equal(plain.State.Spoils.SalvagePicks + 2, bought.State.Spoils.SalvagePicks);
+        Assert.Equal(CareerTunes.Default.SalvagePoints(bought.Threat), plain.State.Spoils.SalvagePoints);
+        Assert.Equal(CareerTunes.Default.SalvagePoints(bought.Threat, 2), bought.State.Spoils.SalvagePoints);
     }
 
     [Fact]
@@ -113,6 +113,21 @@ public class CareerNegotiationTests
         state.CompleteSortie(new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, ZoneDamage = new[] { 3, 0, 0, 0 } } } });
 
         Assert.DoesNotContain(state.Ledger.Entries, e => e.Category == LedgerCategory.Expenses);
+    }
+
+    [Fact]
+    public void SortieCosts_KeepTheLatestSorties_WithOrWithoutATerm_AndTheSaveKeepsThem()
+    {
+        var state = Gang();
+        for (int n = 0; n < 6; n++)
+        {
+            state.Jobs.ActiveContract = state.Voyage.Board.Offers.First(o => o.Job != JobType.AirRace);
+            state.CompleteSortie(new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, RocketsFired = { ["wep_07"] = n } } } });
+        }
+
+        int rocket = CareerTunes.Default.RocketPrice("wep_07");
+        Assert.Equal(new[] { 1, 2, 3, 4, 5 }.Select(n => n * rocket), state.Jobs.SortieCosts);
+        Assert.Equal(state.Jobs.SortieCosts, CareerStore.Deserialize(CareerStore.Serialize(state))!.Jobs.SortieCosts);
     }
 
     [Fact]

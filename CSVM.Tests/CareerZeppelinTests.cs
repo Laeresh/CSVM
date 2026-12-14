@@ -95,7 +95,7 @@ public class CareerZeppelinTests
         Assert.All(state.Voyage.Shelf.Airframes.Where(a => a.Value > 0), a => Assert.Null(state.Market.BuyAirframe(a.Key, "Bought")));
         Assert.Equal(3, state.Planes.Count);
 
-        state.Spoils.RestoreSalvage(new[] { new SalvageItem(SalvageKind.Airframe, 5), new SalvageItem(SalvageKind.Airframe, 4) }, 2);
+        state.Spoils.RestoreSalvage(new[] { new SalvageItem(SalvageKind.Airframe, 5), new SalvageItem(SalvageKind.Airframe, 4) }, 100);
         Assert.False(state.Spoils.PickSalvage(0, sell: false));
         int cash = state.Ledger.Cash;
         Assert.True(state.Spoils.PickSalvage(0, sell: true));

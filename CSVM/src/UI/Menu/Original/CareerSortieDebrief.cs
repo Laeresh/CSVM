@@ -418,16 +418,16 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
                 string at = i.ToString(CultureInfo.InvariantCulture);
                 float y = _clip.List.Y(i, ItemPitch);
                 rows.Add(new OriginalRow(CareerSortieDebrief.SalvageTakePrefix + at, Lines.Text("career_sortie.take"), OriginalRowKind.ListRow, TakeX, y, TakeWidth, ItemPitch - 6f,
-                    CareerSalvageContent.TakeRefusal(state, items[i]) == null, 0, null));
+                    state.Spoils.CanAfford(items[i]) && CareerSalvageContent.TakeRefusal(state, items[i]) == null, 0, null));
                 rows.Add(new OriginalRow(CareerSortieDebrief.SalvageSellPrefix + at, CareerSalvageContent.SellText(state, items[i]), OriginalRowKind.ListRow, SellX, y,
-                    SellWidth, ItemPitch - 6f, true, 0, null));
+                    SellWidth, ItemPitch - 6f, state.Spoils.CanAfford(items[i]), 0, null));
             }
         }
 
         rows.Add(CareerClipboard<DebriefSheet>.Plaque(CareerSortieDebrief.SalvageDoneKey, Lines.Text("career_sortie.done"), 0, 1, true));
     }
 
-    // The salvage sheet: its heading with the picks left, each item's name over why it cannot be taken, its two cells.
+    // The salvage sheet: its heading with the points left, each item's name over its points, its two cells.
     private void ComposeSalvage(BoardLayers layers, IReadOnlyList<OriginalRow> rows)
     {
         if (GuestPool is { } pool)
@@ -441,19 +441,16 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
             return;
         }
 
-        CareerClipboard<DebriefSheet>.Heading(layers, Lines.Text("career_sortie.salvage"), CareerSalvageContent.PicksLine(state));
+        CareerClipboard<DebriefSheet>.Heading(layers, Lines.Text("career_sortie.salvage"), CareerSalvageContent.PointsLine(state));
         float x = CareerClipboard<DebriefSheet>.WritingX;
         var items = state.Spoils.Salvage;
         _clip.List.ComposeBar(layers, items.Count, ItemPitch);
         foreach (int i in _clip.List.Shown(items.Count, ItemPitch))
         {
             float y = _clip.List.Y(i, ItemPitch);
-            string? refusal = CareerSalvageContent.TakeRefusal(state, items[i]);
             Write(layers, CareerSalvageContent.Name(Career, items[i]), x, y + 2f, TakeX - x - 4f, RowSize, bold: true);
-            if (refusal != null)
-            {
-                Write(layers, refusal, x, y + 18f, TakeX - x - 4f, DetailSize, bold: false, Alarm);
-            }
+            bool open = state.Spoils.CanAfford(items[i]) && CareerSalvageContent.TakeRefusal(state, items[i]) == null;
+            Write(layers, CareerSalvageContent.CostLine(state, items[i]), x, y + 18f, TakeX - x - 4f, DetailSize, bold: false, open ? Ink : Alarm);
         }
 
         foreach (var row in rows.Where(r => r.Kind == OriginalRowKind.ListRow))

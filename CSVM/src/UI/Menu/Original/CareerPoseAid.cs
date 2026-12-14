@@ -112,12 +112,14 @@ internal sealed class CareerPoseAid
                 break;
             case "contracts":
                 // At La Push's night world, a full radio room and a skilled operator reveal every
-                // hidden item. The offer with the most, a weathered one first, is picked with a fee point.
+                // hidden item. The offer with the most, a weathered one first, gets a fee point and two
+                // on Expenses. A past sortie's cost backs the estimate.
                 state.Voyage.MoorAt("la-push");
                 state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
                 state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
                 var shown = state.Voyage.Board.Offers.MaxBy(o => CareerContractsContent.Modifiers(state, o, _career.Weather) is var m ? m.Hidden + (m.Weather != null ? 10 : 0) : 0)!;
-                _contracts.Pick(shown.Id, new Negotiation(1, 0, 0));
+                state.Jobs.SortieCosts = new[] { 3_800 };
+                _contracts.Pick(shown.Id, new Negotiation(1, 0, 2));
 
                 // C23: its employer disliked, so the board and THE JOB show the tier and what it does to the terms.
                 state.Standing.Change(shown.EmployerFaction, -30);
@@ -488,7 +490,7 @@ internal sealed class CareerPoseAid
         };
     }
 
-    // The debrief and salvage aids show an airframe row and its full-deck refusal, so the pool keeps one whatever the 5 % rolls gave.
+    // The debrief and salvage aids show an airframe row and its full-deck refusal, so the pool keeps one whatever the rolls gave.
     private static void PoseAirframe(CareerState state)
     {
         if (state.Spoils.Salvage.Any(s => s.Kind == SalvageKind.Airframe))
@@ -498,9 +500,9 @@ internal sealed class CareerPoseAid
 
         var airframe = new SalvageItem(SalvageKind.Airframe, PoseDowns()[0].Airframe);
         var pool = state.Spoils.Salvage.Append(airframe).OrderByDescending(state.Spoils.SalvageSalePrice).ToList();
-        int picks = state.Spoils.SalvagePicks;
+        int points = state.Spoils.SalvagePoints;
         state.Spoils.EndSalvage();
-        state.Spoils.RestoreSalvage(pool, picks);
+        state.Spoils.RestoreSalvage(pool, points);
     }
 
     // Days pass, at most AwaitDays, until the moored board offers one that is wanted: the first such, else null. The

@@ -90,7 +90,7 @@ public enum EmployerKind
     Pirate,
 }
 
-/// <summary>The negotiation points a contract was accepted on, spent on its fee, its salvage picks,
+/// <summary>The negotiation points a contract was accepted on, spent on its fee, its salvage points,
 /// its expenses and No questions, less heat (<see cref="Jobs.Accept(int, Negotiation)"/>). The
 /// default spends none, as the board's offers and an older save's contract do. What a point buys is the tunes'.</summary>
 public readonly record struct Negotiation(int Fee, int Salvage, int Expenses, int NoQuestions = 0)
@@ -107,9 +107,6 @@ public readonly record struct Negotiation(int Fee, int Salvage, int Expenses, in
     /// <see cref="CareerTunes.NegotiatedFeeShare"/> of it per Fee point.</summary>
     public int FeeOf(int baseFee, CareerTunes tunes) =>
         baseFee + (int)Math.Round(baseFee * Fee * tunes.NegotiatedFeeShare, MidpointRounding.AwayFromZero);
-
-    /// <summary>The picks added to the skulls' picks, <see cref="CareerTunes.NegotiatedSalvagePicks"/> per point.</summary>
-    public int ExtraPicks(CareerTunes tunes) => Salvage * tunes.NegotiatedSalvagePicks;
 
     /// <summary>The share of a sortie's costs the employer pays, <see cref="CareerTunes.NegotiatedExpensesShare"/>
     /// per point and never more than all of them.</summary>

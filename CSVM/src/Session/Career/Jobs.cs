@@ -30,6 +30,10 @@ public sealed class Jobs
     /// <summary>The contract accepted and not yet flown, or null. The setter is the store's and the sortie's seam.</summary>
     public Contract? ActiveContract { get; internal set; }
 
+    /// <summary>What each of the latest sorties cost in stock fired and repairs, oldest first: the whole an Expenses share is of.
+    /// Air races settle apart and add none. Empty before the first; the setter is the store's seam.</summary>
+    public IReadOnlyList<int> SortieCosts { get; internal set; } = Array.Empty<int>();
+
     /// <summary>The launch an Ironman career saved before its sortie's world loaded (phase 6 decision 18). Each seat's plane
     /// and flier carry every load fired and no damage taken: the failed sortie a quit or a crash comes to. The
     /// planes' launch damage is the save's own, since nothing writes the career in flight but the result, which clears

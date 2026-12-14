@@ -6,7 +6,7 @@ using CSVM.Flight.Hangar;
 
 namespace CSVM.Session.Career;
 
-/// <summary>What one salvage pick is.</summary>
+/// <summary>What one salvage item is.</summary>
 public enum SalvageKind
 {
     Gun,
@@ -270,4 +270,9 @@ public sealed record SalvageItem(SalvageKind Kind, int Airframe, GunChoice Gun =
         SalvageKind.Rounds => PortShelf.PackagePrice(Line, tunes),
         _ => HangarEconomy.Airframes[Airframe].Cost,
     };
+
+    /// <summary>The salvage points the whole item takes: its catalogue price by <see cref="CareerTunes.SalvagePointValue"/>,
+    /// rounded up.</summary>
+    public int Points(CareerTunes tunes) =>
+        (int)Math.Ceiling(Count * UnitPrice(tunes) / (double)Math.Max(1, tunes.SalvagePointValue));
 }

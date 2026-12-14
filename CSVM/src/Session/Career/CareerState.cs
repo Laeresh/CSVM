@@ -473,7 +473,7 @@ public sealed class CareerState
 
         CreditExpenses(contract, result, repairsBefore);
         var injuries = CreditFliers(result);
-        Spoils.RollSalvage(result, contract.Threat, contract.Terms.ExtraPicks(Tunes));
+        Spoils.RollSalvage(result, Tunes.SalvagePoints(contract.Threat, contract.Terms.Salvage));
         var prizes = Spoils.TakePrizes(result, contract.Threat, stockFit);
         var captives = Spoils.TakeCaptives(result, contract);
         // A lost rescue leaves its wingman to the day's sweep (Jobs.LoseUnrescued).
@@ -764,19 +764,15 @@ public sealed class CareerState
 
     // The employer's negotiated share of the stock fired at catalogue price and of the repair quote
     // the sortie added. Slug has no price. It is credited whether or not the primary was met.
+    // The whole cost is kept for the next offers' estimate.
     private void CreditExpenses(Contract contract, SortieResult result, int repairsBefore)
     {
-        double share = contract.Terms.ExpensesShare(Tunes);
-        if (share <= 0)
-        {
-            return;
-        }
-
         double stock = result.Planes.Sum(r =>
             r.RoundsFired.Sum(p => PortShelf.RoundsValue(p.Key, p.Value, Tunes))
             + r.RocketsFired.Sum(p => (double)p.Value * Tunes.RocketPrice(p.Key)));
         int repairs = Math.Max(0, RepairQuoteOf(result) - repairsBefore);
-        int credit = (int)Math.Round((stock + repairs) * share, MidpointRounding.AwayFromZero);
+        Jobs.SortieCosts = Jobs.SortieCosts.Append((int)Math.Round(stock + repairs, MidpointRounding.AwayFromZero)).TakeLast(Tunes.ExpensesEstimateSorties).ToArray();
+        int credit = (int)Math.Round((stock + repairs) * contract.Terms.ExpensesShare(Tunes), MidpointRounding.AwayFromZero);
         if (credit > 0)
         {
             Ledger.Earn(Day, LedgerCategory.Expenses, credit, FormattableString.Invariant($"contract {contract.Id}"));

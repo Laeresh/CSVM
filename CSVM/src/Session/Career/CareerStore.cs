@@ -357,6 +357,17 @@ public sealed class CareerStore
                 WriteContract(w, active);
             }
 
+            if (state.Jobs.SortieCosts.Count > 0)
+            {
+                w.WriteStartArray("sortieCosts");
+                foreach (int cost in state.Jobs.SortieCosts)
+                {
+                    w.WriteNumberValue(cost);
+                }
+
+                w.WriteEndArray();
+            }
+
             if (state.Spoils.Salvage.Count > 0)
             {
                 WriteSalvage(w, state);
@@ -642,10 +653,16 @@ public sealed class CareerStore
             state.Jobs.PendingEventSortie = root.TryGetProperty("eventSortie", out var sortie) ? Enum.Parse<EventSortieKind>(sortie.GetString() ?? string.Empty) : null;
             state.Jobs.EventSortieCrew = root.TryGetProperty("eventSortieCrew", out var rebels) ? rebels.EnumerateArray().Select(r => r.GetInt32()).ToArray() : Array.Empty<int>();
 
+            // Optional: an older save has no estimate until its next sortie.
+            state.Jobs.SortieCosts = root.TryGetProperty("sortieCosts", out var costs) ? costs.EnumerateArray().Select(c => c.GetInt32()).ToArray() : Array.Empty<int>();
+
             // An unpicked salvage pool is optional: a file without one has none.
             if (root.TryGetProperty("salvage", out var salvage))
             {
-                state.Spoils.RestoreSalvage(salvage.GetProperty("items").EnumerateArray().Select(ReadSalvageItem).ToList(), salvage.GetProperty("picks").GetInt32());
+                var pool = salvage.GetProperty("items").EnumerateArray().Select(ReadSalvageItem).ToList();
+                // An older save's picks read as the points of as many of its dearest items.
+                state.Spoils.RestoreSalvage(pool, salvage.TryGetProperty("points", out var points) ? points.GetInt32()
+                    : pool.Select(i => i.Points(state.Tunes)).OrderDescending().Take(salvage.GetProperty("picks").GetInt32()).Sum());
             }
 
             // The crates, found planes and captured zeppelins are optional: a file without them has none.
@@ -1358,7 +1375,7 @@ public sealed class CareerStore
     private static void WriteSalvage(Utf8JsonWriter w, CareerState state)
     {
         w.WriteStartObject("salvage");
-        w.WriteNumber("picks", state.Spoils.SalvagePicks);
+        w.WriteNumber("points", state.Spoils.SalvagePoints);
         w.WriteStartArray("items");
         foreach (var item in state.Spoils.Salvage)
         {

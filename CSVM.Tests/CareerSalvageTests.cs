@@ -6,10 +6,10 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>The salvage pool and its picks (C23). Only a won sortie's gang kills over land leave a
-/// wreck. Each part or munition may be ruined, and about one wreck in 20 leaves its airframe. Skulls set the picks; a
-/// pick goes to the hold or sells at 40 %, and the last one hands the rest to the employer. The save
-/// keeps an unpicked pool.</summary>
+/// <summary>The salvage pool and its points (C23). Only a won sortie's gang kills over land leave a
+/// wreck. Each part or munition may be ruined, and about one wreck in four leaves its airframe. Skulls and the negotiated
+/// terms set the points, and an item costs its catalogue value. It goes to the hold or sells at 40 %, and points that buy
+/// nothing more hand the rest to the employer. The save keeps an unpicked pool.</summary>
 public class CareerSalvageTests
 {
     private const ulong Seed = 0xC23;
@@ -31,14 +31,14 @@ public class CareerSalvageTests
         Assert.Equal(2, rounds.Line.Calibre);
         Assert.NotEqual(AmmoKind.Slug, rounds.Ammo);
         Assert.Equal(state.Spoils.Salvage.OrderByDescending(state.Spoils.SalvageSalePrice), state.Spoils.Salvage);
-        Assert.True(state.Spoils.SalvagePicks > 0);
+        Assert.True(state.Spoils.SalvagePoints > 0);
 
         // A bail no longer leaves the airframe: only its own chance does.
         Assert.DoesNotContain(Flown(Tunes(0, airframe: 0), true, Down(bailed: true)).Spoils.Salvage, s => s.Kind == SalvageKind.Airframe);
     }
 
     [Fact]
-    public void OverManySorties_AboutOneKillOverLandIn20LeavesAnAirframe_AndMunitionsAreMostOfThePool()
+    public void OverManySorties_AboutOneKillOverLandInFourLeavesAnAirframe_AndMunitionsAreMostOfThePool()
     {
         var pool = new List<SalvageItem>();
         const int Sorties = 100, Downs = 20;
@@ -51,7 +51,7 @@ public class CareerSalvageTests
         int munitions = pool.Count(s => s.Kind is SalvageKind.Rockets or SalvageKind.Rounds);
         int parts = pool.Count(s => s.Kind is SalvageKind.Gun or SalvageKind.Engine);
 
-        Assert.InRange(airframes, 0.035, 0.065);
+        Assert.InRange(airframes, 0.22, 0.28);
         Assert.True(munitions > pool.Count / 2, $"munitions {munitions} of {pool.Count}");
         Assert.True(parts > 0 && parts < munitions, $"parts {parts}, munitions {munitions}");
     }
@@ -67,7 +67,7 @@ public class CareerSalvageTests
         })
         {
             Assert.Empty(state.Spoils.Salvage);
-            Assert.Equal(0, state.Spoils.SalvagePicks);
+            Assert.Equal(0, state.Spoils.SalvagePoints);
         }
     }
 
@@ -104,16 +104,61 @@ public class CareerSalvageTests
     }
 
     [Fact]
-    public void Picks_AreOnePlusOnePerTwoSkulls()
+    public void Points_RiseWithTheSkullsAndTheNegotiatedTerms()
     {
-        Assert.Equal(new[] { 1, 2, 2, 3, 3 }, Enumerable.Range(1, 5).Select(CareerTunes.Default.SalvagePicks));
+        Assert.Equal(new[] { 5, 10, 15, 25, 35 }, Enumerable.Range(1, 5).Select(t => CareerTunes.Default.SalvagePoints(t)));
+        Assert.Equal(new[] { 21, 30, 39, 61, 83 }, Enumerable.Range(1, 5).Select(t => CareerTunes.Default.SalvagePoints(t, 2)));
     }
 
     [Fact]
-    public void APick_TakesIntoTheHoldOrSellsAtOnce_AndTheLastEndsTheSalvage()
+    public void AnEasyContract_AffordsNoAirframe_UntilPointsAreNegotiatedOnSalvage()
+    {
+        int cheapest = Enumerable.Range(0, HangarEconomy.Airframes.Length).Min(a => new SalvageItem(SalvageKind.Airframe, a).Points(CareerTunes.Default));
+
+        Assert.All(new[] { 1, 2, 3 }, t => Assert.InRange(cheapest, CareerTunes.Default.SalvagePoints(t) + 1, CareerTunes.Default.SalvagePoints(t, 2)));
+    }
+
+    [Fact]
+    public void AnItem_CostsItsCatalogueValue_RoundedUp()
+    {
+        var tunes = CareerTunes.Default;
+
+        Assert.Equal(43, new SalvageItem(SalvageKind.Airframe, 5).Points(tunes)); // 4,250
+        Assert.Equal(9, new SalvageItem(SalvageKind.Gun, 5, Gun: new GunChoice(2, true)).Points(tunes)); // two at 410
+        Assert.Equal(3, new SalvageItem(SalvageKind.Rockets, 5, Rocket: "wep_07", Rockets: 4).Points(tunes)); // four at 70
+    }
+
+    [Fact]
+    public void AnItemPastThePoints_IsRefused_AndTheRestStaysOpen()
     {
         var state = Flown(Tunes(0), true, Down(bailed: true));
-        Pick(state, 3);
+        Points(state, 12);
+        var airframe = state.Spoils.Salvage.Single(s => s.Kind == SalvageKind.Airframe);
+        int items = state.Spoils.Salvage.Count;
+
+        Assert.False(state.Spoils.PickSalvage(Index(state, airframe), sell: true));
+        Assert.False(state.Spoils.PickSalvage(Index(state, airframe), sell: false));
+        Assert.Equal((12, items), (state.Spoils.SalvagePoints, state.Spoils.Salvage.Count));
+
+        Assert.True(state.Spoils.PickSalvage(Index(state, state.Spoils.Salvage.Single(s => s.Gun.Twin)), sell: true));
+        Assert.Equal((3, items - 1), (state.Spoils.SalvagePoints, state.Spoils.Salvage.Count));
+    }
+
+    [Fact]
+    public void APoolThePointsCannotTouch_StillWaits()
+    {
+        var state = Flown(Tunes(1) with { SalvageBasePoints = new[] { 0, 0, 0, 0, 0 } }, true, Down(bailed: true));
+
+        Assert.Single(state.Spoils.Salvage);
+        Assert.False(state.Spoils.CanAfford(state.Spoils.Salvage[0]));
+    }
+
+    [Fact]
+    public void APick_TakesIntoTheHoldOrSellsAtOnce_AndPointsThatBuyNothingMoreEndTheSalvage()
+    {
+        var state = Flown(Tunes(0), true, Down(bailed: true));
+        var tunes = state.Tunes;
+        Points(state, state.Spoils.Salvage.Where(s => s.Kind is SalvageKind.Engine or SalvageKind.Airframe || s.Gun.Twin && s.Kind == SalvageKind.Gun).Sum(s => s.Points(tunes)));
         int cash = state.Ledger.Cash;
 
         // Sell the engine at the sell rate; take the twin gun as two barrels.
@@ -124,7 +169,7 @@ public class CareerSalvageTests
         Assert.True(state.Spoils.PickSalvage(Index(state, state.Spoils.Salvage.Single(s => s.Gun.Twin)), sell: false));
         Assert.Equal(2, state.Hold.GunsOf(new GunStock(2)));
 
-        // The airframe joins the gang bare, in the enemy's paint; the last pick hands the rest over.
+        // The airframe joins the gang bare, in the enemy's paint; no points left hand the rest over.
         int planes = state.Planes.Count;
         Assert.True(state.Spoils.PickSalvage(Index(state, state.Spoils.Salvage.Single(s => s.Kind == SalvageKind.Airframe)), sell: false, "Devastator"));
         var plane = state.Planes[planes];
@@ -134,7 +179,7 @@ public class CareerSalvageTests
         Assert.Equal(0, plane.TotalZoneDamage);
         Assert.True(plane.ShippedSkins);
         Assert.Empty(state.Spoils.Salvage);
-        Assert.Equal(0, state.Spoils.SalvagePicks);
+        Assert.Equal(0, state.Spoils.SalvagePoints);
         Assert.False(state.Spoils.PickSalvage(0, sell: true));
     }
 
@@ -142,6 +187,7 @@ public class CareerSalvageTests
     public void TakenRounds_JoinTheHoldAsOnePackage()
     {
         var state = Flown(Tunes(0), true, Down(bailed: true));
+        Points(state, 100);
         var rounds = state.Spoils.Salvage.Single(s => s.Kind == SalvageKind.Rounds);
 
         Assert.True(state.Spoils.PickSalvage(Index(state, rounds), sell: false));
@@ -200,18 +246,31 @@ public class CareerSalvageTests
     public void TheStore_RoundTripsAnUnpickedPool_AndASaveWithoutOneHasNone()
     {
         var state = Flown(Tunes(0), true, Down(bailed: true));
-        Pick(state, 2);
+        Points(state, 2);
         string text = CareerStore.Serialize(state);
 
         var loaded = CareerStore.Deserialize(text)!;
 
         Assert.Equal(state.Spoils.Salvage, loaded.Spoils.Salvage);
-        Assert.Equal(2, loaded.Spoils.SalvagePicks);
+        Assert.Equal(2, loaded.Spoils.SalvagePoints);
         Assert.Equal(text, CareerStore.Serialize(loaded));
 
         state.Spoils.EndSalvage();
         Assert.DoesNotContain("\"salvage\"", CareerStore.Serialize(state), System.StringComparison.Ordinal);
         Assert.Empty(CareerStore.Deserialize(CareerStore.Serialize(state))!.Spoils.Salvage);
+    }
+
+    [Fact]
+    public void AnOlderSavesPicks_LoadAsThePointsOfAsManyOfItsDearestItems()
+    {
+        var state = Flown(Tunes(0), true, Down(bailed: true));
+        string text = CareerStore.Serialize(state);
+        string points = $"\"points\": {state.Spoils.SalvagePoints}";
+        Assert.Contains(points, text);
+
+        var loaded = CareerStore.Deserialize(text.Replace(points, "\"picks\": 2", System.StringComparison.Ordinal))!;
+
+        Assert.Equal(state.Spoils.Salvage.Select(s => s.Points(state.Tunes)).OrderDescending().Take(2).Sum(), loaded.Spoils.SalvagePoints);
     }
 
     private static CareerTunes Tunes(double ruin, double airframe = 1) =>
@@ -233,8 +292,8 @@ public class CareerSalvageTests
         return state;
     }
 
-    // Sets the pool's picks to n through the store's seam, whatever the contract's skulls gave.
-    private static void Pick(CareerState state, int n)
+    // Sets the pool's points to n through the store's seam, whatever the contract's skulls gave.
+    private static void Points(CareerState state, int n)
     {
         var pool = state.Spoils.Salvage.ToList();
         state.Spoils.EndSalvage();
@@ -246,6 +305,7 @@ public class CareerSalvageTests
     // Takes the pool's airframe into the gang and returns the plane it became.
     private static PlaneInstance TakeAirframe(CareerState state)
     {
+        Points(state, 100);
         Assert.True(state.Spoils.PickSalvage(Index(state, state.Spoils.Salvage.Single(s => s.Kind == SalvageKind.Airframe)), sell: false));
         return state.Planes[^1];
     }

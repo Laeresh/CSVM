@@ -107,7 +107,7 @@ public class CareerDefenceTests
         Assert.Null(state.Jobs.ActiveContract);
         Assert.False(state.Zeppelin.GasCellsWrecked);
         Assert.NotEmpty(state.Spoils.Salvage);
-        Assert.Equal(state.Tunes.SalvagePicks(state.Tunes.ThreatFloorOf(CareerRegion.Hollywood)), state.Spoils.SalvagePicks);
+        Assert.Equal(state.Tunes.SalvagePoints(state.Tunes.ThreatFloorOf(CareerRegion.Hollywood)), state.Spoils.SalvagePoints);
     }
 
     [Fact]
