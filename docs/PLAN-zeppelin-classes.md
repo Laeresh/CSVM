@@ -166,13 +166,14 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave H, follow-ups from the user's look at the classes
 
-29. ☐ Hangar bays and cranes sit attached, the trapeze built of girders
-30. ☐ The side crane clears the hull and swings from a door
+29. ☑ Hangar bays and cranes sit attached, the trapeze built of girders
+30. ☑ The side crane clears the hull and swings from a door
 31. ☐ A class's siege guns are spread over its gas bags
 32. ☐ Turrets sit on seats built for them
 33. ◐ Strafe wires as an option of a hull
 34. ☐ Gondolas have front windows and a streamlined form
 35. ☑ The Imperial's gallery closes on the hull, with a bridge, a flush crane door and swept fins
+36. ☑ Closed gallery ends, outlined hull doors and formed rudders
 
 ## Dependency and parallelism notes
 
@@ -1639,7 +1640,37 @@ the public domain dedication's address, 2.1 s, MP3 at 132 kbps, 44.1 kHz stereo,
 uploader as a sound they made. It plays alone at the hull's first ground contact. A crunching loop over
 the settle was considered and dropped: no CC0 recording the user heard matched.
 
-## H29 ☐ Hangar bays and cranes sit attached, the trapeze built of girders
+## H29 ☑ Hangar bays and cranes sit attached, the trapeze built of girders
+
+**Landed.** The faults were in the kit parts, and each is closed there.
+
+- **Trapeze.** On Echo, Stonewall and the cargo hull the old door leaves hung 1.1 to 1.8 m under the curved
+  skin, the A-frames hung from a floor plane and the stowed arm lay half inside the canvas. `crane_trapeze`
+  is now one part: a girder boom after the Pandora's hookup crane (`TRAPEZE_BOOM`, three square X-braced
+  lattice stages with collars down to a triangular hoop, the stage lengths as shares of the drop) hinged
+  under a base plate on a girder scissor mount that stands on the envelope's skin, or on the floor of a
+  plain car, with the hinge 3.5 m under it. Over a gallery the same boom stows behind the floor door.
+  `crane_trapeze_in` is gone. The arm's collision hull covers the boom's upper stage only, so it stays
+  clear of a plane on the hook.
+- **Hangar bays.** A plain car more than 6.5 m tall holds its bay behind a flush floor door (`hangar_in`),
+  so Chicago's `hangar0` loses its hanging casing; its origin stands 9 m under the floor, 3 m higher than
+  before. Chicago's bay doors sit against the car's floor. The keel casings of Echo and Stonewall already
+  joined the hull.
+- **Kept.** Every action name, hook point, hook node parent and bay station, and the trapeze's single
+  90 degree fold over 3 s. The Pandora folds its boom 75 degrees and telescopes it; ours does not.
+
+**Verified.** Build 0 warnings. The zeppelin, model-animation, hull-choice, cargo-hull and career-zeppelin
+unit tests (251) pass. The five `zeppelin-class-live-*` suites, `zeppelin-class-flag`,
+`zeppelin-class-crash`, `zeppelin-hangar-bay`, `career-hookup`, `career-mooring`, `career-traffic`,
+`net-coop-career-classes` and `net-coop-career-hulls` pass, `-Quick` passes, and the complete battery
+passes on the committed tree. `career-hookup` caught the first boom's collision hull reaching into the
+hung plane. The orchestrator viewed the review renders of the trapeze deployed and stowed and the in-game
+pictures of Chicago and the Imperial from below.
+
+**Still open.** No picture sets the Pandora's crane beside the new one, and no in-game picture shows a
+crane deployed or the cargo hull. The user's look verdict is owed.
+
+**Original approach (kept for reference).**
 
 **Goal.** No hangar bay or crane shows a part hanging free of the hull, and the crane under the keel is a
 girder frame like the Pandora's trapeze, not the kit's present arm.
@@ -1662,7 +1693,27 @@ pictures of the Pandora's trapeze and the new one, and of each class's bays and 
 kit's own geometry. The kit files are one lane: this item, H30, H31 and the Imperial's reshape do not run
 at the same time.
 
-## H30 ☐ The side crane clears the hull and swings from a door
+## H30 ☑ The side crane clears the hull and swings from a door
+
+**Landed.** The side crane was drawn at fixed heights over the car's floor, sized for the cargo hull's
+14 m gallery, so on Chicago's 7 m car its cab, jib root and stowed jib lay inside the envelope. It is
+now measured from the car's own roof and wall: the mast stands 2.5 m inside the wall, the jib's top
+1.2 m under the roof, and the jib stows inside the car behind one plated leaf in the wall
+(`crane_side_door_r`, hinged at its foot, a dark well behind it), which swings out and down to lie
+level. A hoist with a triangular hoop (`crane_side_hoist`) hangs from the tip and reels up first. Door,
+hoist and arm are keyed in the crane's own action, which is 6.5 s long (hoist 1 s, swing 4 s, door
+1.5 s); `ZeppelinHooks` reads the length from the model, so no game code changed. The generator refuses
+a side crane on a gallery, in a car too low for its jib, or with a door past the car's straight stretch.
+The cargo hull's side crane takes the same door in its gallery's starboard wall. Hook points are
+unchanged.
+
+**Verified.** The runs under H29, on the same tree. The orchestrator viewed the review render of
+Chicago's crane deployed through its doorway and the in-game pictures of the door shut.
+
+**Still open.** Chicago's stowed stern crane was not looked at. No in-game picture shows the side crane
+deployed. The user's look verdict is owed.
+
+**Original approach (kept for reference).**
 
 **Goal.** A side crane is not stuck in its hull, on Chicago first, and it comes out of a door in the
 gondola or gallery beside it, so its place on the hull makes sense.
@@ -1805,7 +1856,7 @@ keeps the flat floor and walls those parts mount on.
 
 - **Gallery ends.** The gallery takes the original's lower-unit section (`GALLERY` in the kit) and closes
   through a measured taper at each end whose top stays on the envelope: the bow to an edge from station
-  0.161 (full section from 0.252), the stern to a blunt face at 0.936 (full section to 0.8345).
+  0.161 (full section from 0.252), the stern through a long curve to a thin edge at 0.936.
 - **Bridge.** Where the front deck holds the bow, the wall is glazed round the nose with a mullion at each
   ring. The deck windows run 0.161 to 0.392 and 0.749 to 0.936.
 - **Overhang.** The modelled sill bar is gone. The sill is a painted strip on the straight wall only, and
@@ -1814,7 +1865,7 @@ keeps the flat floor and walls those parts mount on.
   into hinged leaves (canvas outside, plate inside), `door_well` builds the dark well behind it and
   `door_motion` keys a leaf. The trapeze's leaves `crane_trapeze_door_l/_r` are keyed inside the crane's own
   action, now 4.5 s (arm in over 0 to 3 s, door shut over 3 to 4.5 s), so the door cannot fall out of step
-  and no game code changed. The trapeze stows inside (`crane_trapeze_in`); the action's name, the hook
+  and no game code changed. The trapeze stows inside; the action's name, the hook
   point and the swing are kept. Both hangar bays take the same flush door (`hangar_in`, leaves
   `hangarN_door_l/_r`), as the original's bay doors lie flush in the gallery floor.
 - **Fins.** `fins_tri_y` follows the original's measured leading and trailing edges (`TRI_Y`): the tips
@@ -1826,9 +1877,9 @@ and career-zeppelin unit tests (240) pass; `zeppelin-class-live-imperial`, `zepp
 passes. Echo, Chicago, Stonewall and the cargo hull regenerate byte for byte. The orchestrator viewed the
 gallery's front and back, the door open, the fins from the side and the hull in flight.
 
-**Still unlike the original, or flawed.** A small sliver shows at the gallery's bow tip. The gallery's
+**Still unlike the original, or flawed.** The gallery's
 collision is one box from end to end, so it covers empty air beside the tapers. The original's belly
-fairing and the skeg behind the stern face are not built; its tail hook is fixed where ours is a crane
+fairing and the skeg at the stern are not built; its tail hook is fixed where ours is a crane
 behind a door; our fins are about 1 m thicker at the root. The look verdict is D17's.
 
 **Original approach (kept for reference).**
@@ -1857,3 +1908,59 @@ ends, the bridge, the door shut and open, the fins from the side.
 **⚠ Traps.** The trapeze's action name, its hook point and the door's place in the hook's approach stay
 as they are, so the hook rules and a co-op guest's replay are untouched. A flush door for the trapeze is
 the same idea as the side crane's door in H30; build the door once, for both.
+
+## H36 ☑ Closed gallery ends, outlined hull doors and formed rudders
+
+**Landed.**
+
+- **Bow.** The hole was face winding: the taper's faces were oriented from the middle of the full section,
+  so the narrowed keel faces pointed inward and the game culled them. Each face is wound from its own
+  section's middle (`gallery()`); a count of inward-facing taper faces fell from 50 to 0.
+- **Stern.** `GALLERY_STERN` closes through a long curve to a thin edge, its top on the envelope. The
+  taper takes 0.19 of the gallery's length, clear of the aft hangar door, the aft engines and the lower
+  fin.
+- **Door outlines.** Every `hull_door` leaf carries a dark seam 0.3 m wide (`DOOR_LINE`) round its edges
+  and along the split, as strips in the skin's own plane. The strips are not canvas, so a livery does not
+  repaint them.
+- **Rudders.** The kit's `fin()` builds a rudder on every fin form but `fins_h`: a panel of up to 18 m
+  chord and at most half the fin's, four tenths of the fin's thickness at its hinge, behind a 0.25 m
+  slot, in the fins' canvas a tone darker (`hull_tape`), so it takes the owner's paint. The painted hinge
+  line is gone. Fin logos moved forward to clear it (`LOGO_Z`), and the cargo hull's `fins_swept` rudder
+  starts past the shared logo (`RUDDER_FROM`). The rudders do not move, as the original's hulls have no
+  rudder part at all.
+
+**Verified.** The runs under H29, on the same tree. The orchestrator viewed the in-game pictures: the bow
+from ahead and from below, the stern from the side and from astern, the floor doors in Empire State and
+black-swan, and the fins of the Imperial and Chicago beside the user's picture of the original.
+
+**Still open.** On the Imperial the rudder's forward edge follows the blade's bent trailing edge where the
+original's is straighter. No balance horn or hinge fairing is built. The user's look verdict is owed.
+
+**Original approach (kept for reference).**
+
+**Goal.** The class hulls look better than the original's, by the user's word. The Imperial's gallery is
+closed at its bow, its stern closes by its own curve, a flush hull door shows its outline, and a fin
+carries a formed rudder.
+
+**Evidence (confidence: lead-only).** The user's look in the free camera and two pictures. Their
+screenshot from ahead shows the gallery's bow as an open ring one sees through, which a Blender review
+render showed only as a sliver. The stern's blunt end face reads as cut off. A shut hull door shows no
+seam. The original's fins carry each rudder as a distinct stepped panel, where the generated fin has a
+painted chevron line.
+
+**Approach.** Close the bow taper's last ring and check the winding in the game. Carry the stern taper's
+curve on until the section reaches a point or a thin edge, with no end face, shortening the full section
+where the tail would meet the lower fin, the aft engines or the aft bay; this departs from the original's
+blunt stern on purpose. Paint a thin dark seam round each leaf of a `hull_door` and along the split, with
+nothing proud of the skin, readable under any livery. Build each fin's rudder as a control surface of its
+own form along the trailing edge, with a hinge step against the fixed fin, through one kit helper for
+every fin form; it does not move.
+
+**Model recommendation.** Opus. It rides with H29 and H30, which hold the same kit files.
+
+**Verify.** In-game pictures, since a review render hid the hole: the gallery's bow from ahead, its stern
+from the side and from below, the gallery floor with its doors shut in two liveries, the fins from the
+side and from astern. The user judges them.
+
+**⚠ Traps.** A cap face wound inward is drawn in Blender and culled in the game. The seam must survive
+the livery masks, which repaint the canvas.

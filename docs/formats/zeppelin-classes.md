@@ -164,8 +164,8 @@ its muzzle, where its rounds leave; the deploy swings each door 100° up and out
 **A gallery.** A gondola with `decks`, a list of `[from, to]` stretches inside its own, is the kit's `gallery`: one
 long car shaped like a keel boat, widest half way down and closing through two chamfers to a flat floor about half its
 width. Its ends keep their top on the envelope: the bow narrows over its first eighth to an edge a quarter of its depth
-deep, and the stern over its last eighth to a blunt face four tenths of its width and half its depth, so both close on
-the hull (`GALLERY_BOW` and `GALLERY_STERN`, measured off the original's lower unit). Its body is canvas, so it takes the
+deep, and the stern over its last fifth through a long curve to a thin edge, so both close on the hull (`GALLERY_BOW`
+and `GALLERY_STERN`, the bow measured off the original's lower unit). Its body is canvas, so it takes the
 owner's paint through the masks' `gallery` colour. A wall stands along its upper flanks, from inside the envelope down a
 fifth of its height and to that depth into the ends; over each deck the wall is plated and holds two rows of windows, a
 tall promenade row over a cabin row, with a painted sill under them, and elsewhere it is canvas. Where a deck holds the
@@ -175,10 +175,14 @@ gallery has two decks, the journal's two gondolas.
 
 **A floor door.** A trapeze or a hangar bay over a gallery sits behind a door cut from the gallery's own floor
 (`hull_door` in the kit): two leaves of the gallery's canvas, from the keel out to a hinge on the lower chamfer 16 m
-apart, shut flush in the floor's shape and painted with it, each plated inside. Behind it the dark well `door_well`
-closes the opening. The leaves are `<part>_door_l` and `<part>_door_r` on the hull's atlas, `<part>` the trapeze's crane or
-the bay. A door must lie in the gallery's full section, and the generator refuses one that runs into an end. A side
-crane's door in a wall is the same part over the wall's ring points.
+apart, shut flush in the floor's shape and painted with it, each plated inside. A dark seam 0.3 m wide (`DOOR_LINE`)
+runs round each leaf's outer face in the skin's own plane, so a shut door reads without standing proud, and keeps its
+colour under any livery. Behind it the dark well `door_well` closes the opening. The leaves are `<part>_door_l` and
+`<part>_door_r` on the hull's atlas, `<part>` the trapeze's crane or the bay. A door must lie in the gallery's full
+section, and the generator refuses one that runs into an end. A plain car tall enough for a hangar bay's well holds
+the bay behind a floor door the same way, its two plated leaves hinged at the car's walls (Chicago's `hangar0`). A side
+crane's door in a car's wall is the same part over the wall's ring points: one plated leaf `<crane>_door_r` (or `_l`
+on port) hinged at its foot, which swings out and down to lie level with the jib passing over it.
 
 **Fin forms.** A form is drawn for the cargo zeppelin's hull and scaled to the class's half-length and
 half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
@@ -197,9 +201,17 @@ half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
 | `fins_tri_y` | an inverted Y of three swept fins, one under the keel and two raised 30 degrees off the waist; the leading edge rises steeply off the hull, runs shallower across the middle and rakes back to a tip past the stern, through the original's outline (`TRI_Y`) (Imperial) |
 | `fins_h` | a tailplane each side with an end plate on its tip |
 
+Every form but `fins_h` carries a rudder along each fin's trailing edge (`fin` in the kit): a panel of up to 18 m
+chord, scaled with the hull, and at most half the fin's chord, so it narrows with the fin toward its tip and ends where
+it would be under 1.5 m. It starts short of the root, and further out on a form in `RUDDER_FROM`, past the fin logo. It
+is four tenths of the fin's thickness at its hinge and tapers to the trailing edge, so the fin's end stands as a step
+round it, and a slot 0.25 m wide parts the two along the hinge and at both ends. The rudder and the slot are the fins'
+canvas a tone darker (`hull_tape`), so the panel takes the fins' colour and reads by its shade. The rudders do not move.
+
 A new form goes into `TAILS` in `zeppelin_kit.py` (with its span in `SPANS` where it is not the standard
 one, and its fins' directions in `ARMS` where it is not a cross of four). The fin logo stands on the upper fin of a
-cross and on the lower fin of a form in `ARMS`. The cargo zeppelin's seed draws only from its own six forms, so a new
+cross and on the lower fin of a form in `ARMS`, ahead of the rudder (`LOGO_Z` moves it forward on a form whose rudder
+reaches further forward). The cargo zeppelin's seed draws only from its own six forms, so a new
 form never joins its roll.
 
 **Masks.** A mask gives each canvas texel an owner colour from 1 to 3, or 0 for bare canvas:
@@ -228,18 +240,20 @@ Each entry of `shape.hooks` is one hook the generator builds from the shared kit
 
 | Kind | On the model | Stowed |
 |---|---|---|
-| `trapeze` | two A-frames under an open bay in the floor of the gondola under its station, else in the envelope's underside, the hook point 13.5 m under it; over a gallery, the A-frames hang from a hinge bar 11 m over the floor, behind a floor door from 4 m ahead of the hook to 26 m aft of it | folded aft under the bay, 90 degrees about its bar's hinge, over 3 s; over a gallery, folded aft up into the well, and the door then shuts over 1.5 s |
-| `side` | a lattice jib out from a mast on the gondola under its station, the hook point 72 m off the gondola's flank and 11 m under its floor | swung aft against the hull, 90 degrees about the mast, over 4 s |
+| `trapeze` | a girder boom after the Pandora's hookup crane: three square lattice stages, each slimmer than the one above, down to a triangular hoop, hinged under a base plate on a girder scissor mount; the mount stands on the envelope's skin, or on the floor of a plain car under its station, with the hinge 3.5 m under it, the hook point 13.5 m under the skin or floor; over a gallery, the hinge is 11 m over the floor, behind a floor door from 4 m ahead of the hook to 26 m aft of it | folded aft under the mount, 90 degrees about its hinge, over 3 s; over a gallery, folded aft up into the well, and the door then shuts over 1.5 s |
+| `side` | a lattice jib out from a mast standing 2.5 m inside the wall of the plain car under its station, the jib's top 1.2 m under the car's roof, through a door in the wall; a hoist with a triangular hoop hangs from its tip, the hook point 72 m off the car's flank and 11 m under its floor | the hoist reeled up to the tip over 1 s, the jib swung aft into the car, 90 degrees about the mast, over 4 s, and the door then shuts over 1.5 s |
 | `stern` | a lattice boom out of the tail cone, the hook point 75 m aft of the boom's root | drawn 75 m forward into the hull, over 5 s |
 
 The generator names the first hook of a kind `crane_<kind>` and the next `crane_<kind>1` and so on.
 Each is a fixed base, its moving arm `crane_<kind>_arm` with the arm's hull `col_crane_<kind>_arm`, and the
 mark `hookpoint_<kind>` at the hook. The action `crane_<kind>` swings the arm from deployed, as drawn, to
-stowed. A crane behind a floor door keys the door's leaves into the same action: open while the arm moves, shut
+stowed. A side crane's hoist is the node `<crane>_hoist`, keyed in the same action. A crane behind a door keys the
+door's leaves into the same action too: open while the arm moves, shut
 once it has stowed, so a deploy opens the door before the arm comes out and a co-op guest replays both by the one
 name. A built hull stands each crane stowed, deploys it while a plane is on its hook's approach, and
 stows it once none is. A side crane or a bay door needs a gondola under its station, and the generator
-refuses one without, as it refuses an unknown kind. The C# reader refuses an unknown kind too, naming the
+refuses one without, as it refuses an unknown kind. A side crane also needs a plain car, not a gallery, tall enough to
+hold its jib, with its door inside the car's straight stretch. The C# reader refuses an unknown kind too, naming the
 file and the key (`test.json shape.hooks[0].kind: names no hook kind "boom"`).
 
 The leaves of each bay door are `bay_door<i>_l` and `bay_door<i>_r`, hinged at the bay's outer edges, and
@@ -256,7 +270,8 @@ On the model the bay is `hangar<i>`, numbered from 0 in list order: a plated wel
 with its hull `col_hangar<i>`, the burnt casing `hangar<i>_wreck`, the leaves `hangar<i>_door_l` and
 `hangar<i>_door_r` hinged at the opening's outer edges, and the mark `hangar<i>_origin` 9 m under the opening.
 The opening is 16 m wide and 22 m long, narrower in a gondola that cannot hold it. The action `open_hangar<i>`
-swings both leaves 90 degrees down over 2.5 s. Over a gallery the bay sits behind a floor door instead (`hangar_in`):
+swings both leaves 90 degrees down over 2.5 s. Over a gallery, or in a plain car more than 6.5 m tall, the bay sits
+behind a floor door instead (`hangar_in`):
 its leaves are the door's, its casing the dark well 6 m deep behind it, its hull standing 1.5 m under the floor so a
 shot at the shut door reaches it, and its origin 9 m under the floor.
 
