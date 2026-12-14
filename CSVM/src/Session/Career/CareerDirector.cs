@@ -423,9 +423,8 @@ public sealed class CareerDirector
             if (mission?.Client is { } guarded)
             {
                 client = Zeppelins.Load(missionZrdr(world, guarded.Mission)).FirstOrDefault(d => d.Node.Equals(guarded.Node, StringComparison.OrdinalIgnoreCase));
-                // A client with no hull of its world's own flies ours on the fallback's route, in its employer's colours.
-                if (client != null && guarded.Node.Equals(SiteCatalogue.ClientFallbackNode, StringComparison.OrdinalIgnoreCase))
-                    client = ZeppelinRigger.Record(CargoHull.Class, client);
+                // The fallback's route is no client hull of the world's own.
+                client = Classed(client, scenario?.AllyZeppelin?.Type, contract, !guarded.Node.Equals(SiteCatalogue.ClientFallbackNode, StringComparison.OrdinalIgnoreCase));
                 Log.Info("core", $"career: the client's {guarded.Node} from {guarded.Mission} at ({guarded.Position.X:0},{guarded.Position.Y:0},{guarded.Position.Z:0}){(client == null ? ", but its record cannot be read: no hull to defend" : "")}");
             }
 
@@ -435,9 +434,8 @@ public sealed class CareerDirector
                 enemy = Zeppelins.Load(missionZrdr(world, target.Mission)).FirstOrDefault(d => d.Node.Equals(target.Node, StringComparison.OrdinalIgnoreCase)) is { } record
                     ? record with { Targets = new[] { "player" } }
                     : null;
-                // A cargo raid flies our own hull on the borrowed record's route. C3 keeps cargozep1, whose engines can die.
-                if (enemy != null && contract.Job == JobType.CargoRaid && (grid != null || world != "C3"))
-                    enemy = ZeppelinRigger.Record(CargoHull.Class, enemy);
+                // A cargo raid's only transport of a world's own is C3's cargozep1, whose engines can die.
+                enemy = Classed(enemy, scenario?.EnemyZeppelin?.Type, contract, contract.Job != JobType.CargoRaid || (grid == null && world == "C3"));
                 Log.Info("core", $"career: the {CareerBriefing.Title(contract.Job).ToLowerInvariant()}'s {target.Node} from {target.Mission} at ({target.Position.X:0},{target.Position.Y:0},{target.Position.Z:0}) on net {target.Net}{(enemy == null ? ", but its record cannot be read: nothing to bring down" : "")}");
             }
         }
@@ -1165,6 +1163,14 @@ public sealed class CareerDirector
     /// <summary>G64: a film this machine began on <paramref name="seat"/>'s plane, the crane's docking on a boarding,
     /// which every other machine plays too (<see cref="FollowFilm"/>).</summary>
     internal void SendDocking(int seat) => SendFilm(seat, DockingFilmWord);
+
+    // A slot's borrowed record flown as the class a scenario names, else as HullChoice picks, else as borrowed. The class keeps
+    // the record's route, pose, team and targets.
+    private static ZeppelinDef? Classed(ZeppelinDef? borrowed, string? named, Contract contract, bool original)
+    {
+        var classes = ZeppelinCatalogue.Shipped.Classes;
+        return borrowed != null && (named ?? HullChoice.Choose(contract, original, classes.Values)) is { } name ? ZeppelinRigger.Record(classes[name], borrowed) : borrowed;
+    }
 
     private static string Stock<T>(Dictionary<T, int> fired, Func<T, string> name)
         where T : notnull =>

@@ -403,7 +403,8 @@ internal static class NetCoopCareerSuites
 
     [Suite("net-coop-career-hulls",
         "C3's escort (seed 9), client defence (seed 38) and cargo raid (seed 47), each flown as a co-op career by a host and "
-        + "one guest over a lossy loopback: M01's cargozep1, borrowed by all three, stands posed by M01's resets on the host and on "
+        + "one guest over a lossy loopback: host and guest fly the same hull from the contract seed, Imperial, Chicago and M01's "
+        + "cargozep1 (HullChoice), each on cargozep1's record; the cargozep1 stands posed by M01's resets on the host and on "
         + "the guest, no destroyed-state part drawing beside its healthy twin; its record, deactivated, is woken on both, and a hit "
         + "on the guest's woken hull spends nothing there, the host deciding its damage; on the patrol near the mooring (seed "
         + "14136) the gang's Pandora stands with its broadside stowed on both ends, and engaged on the host alone at a raider held "
@@ -416,6 +417,8 @@ internal static class NetCoopCareerSuites
             {
                 CareerSuites.BorrowedHullsWhole(ctx, hostEnd.Session, host, "the host");
                 CareerSuites.BorrowedHullsWhole(ctx, guestEnd.Session, guest, "the guest");
+                ctx.Check((host.ClientHull ?? host.EnemyHull)?.Node is { } chosen && chosen == (guest.ClientHull ?? guest.EnemyHull)?.Node,
+                    $"seed {seed}: host and guest fly the same hull from the contract seed ({(host.ClientHull ?? host.EnemyHull)?.Node}, {(guest.ClientHull ?? guest.EnemyHull)?.Node})");
                 foreach (var (career, machine) in new[] { (host, "the host"), (guest, "the guest") })
                 {
                     string? node = (career.ClientHull ?? career.EnemyHull)?.Node;

@@ -1291,8 +1291,8 @@ internal sealed class Site
             var hookup = new List<Mech3.Anim.ScriptPlayback> { new(world, carriage, ride) };
             foreach (var (node, name) in new[] { (crane, Crane), (hook, CraneHook) })
             {
-                // Our own hull's crane is a fixed arm, which the film's crane poses do not fit.
-                if (site._target?.Name != CargoHull.Node && Script(DockingCrane, name) is { } script)
+                // A class's crane moves on its own hook's approach, which the film's crane poses do not fit.
+                if (!ZeppelinCatalogue.Shipped.Classes.ContainsKey(site._target?.Name ?? string.Empty) && Script(DockingCrane, name) is { } script)
                 {
                     hookup.Add(new(world, node, script));
                 }

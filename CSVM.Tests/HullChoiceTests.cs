@@ -1,0 +1,86 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using CSVM.Mech3;
+using CSVM.Session.Career;
+using CSVM.Session.World;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>Which class a career job's zeppelin slot flies, over the shipped classes, bound for the assembly since
+/// <c>res://</c> needs the engine.</summary>
+public class HullChoiceTests
+{
+    // How Picks names the world's own hull.
+    private const string Original = "(original)";
+
+    private static IReadOnlyDictionary<string, ZeppelinClass> Shipped => ZeppelinCatalogue.Shipped.Classes;
+
+    [Fact]
+    public void AnAssaultsThreatBandsNameTheWarshipRoles()
+    {
+        Assert.Equal(new[] { "Patrol", "Frigate", "Destroyer", "Battleship", "Battleship" },
+            Enumerable.Range(1, 5).Select(t => HullChoice.RolesOf(JobType.ZeppelinAssault, t).Single()));
+        Assert.Equal(new[] { "Cargo" }, HullChoice.RolesOf(JobType.CargoRaid, 3));
+        Assert.Equal(new[] { "Cargo", "Passenger" }, HullChoice.RolesOf(JobType.Escort, 3));
+        Assert.Equal(new[] { "Cargo", "Passenger" }, HullChoice.RolesOf(JobType.ClientDefence, 3));
+        Assert.Empty(HullChoice.RolesOf(JobType.Patrol, 3));
+    }
+
+    [Fact]
+    public void AFixedSeedAndOwnerGiveAFixedClass()
+    {
+        var escort = Contract(JobType.Escort, 3, 12345, employer: "black-hat");
+        Assert.Equal("imperial", HullChoice.Choose(escort, original: true, Shipped.Values));
+        Assert.Equal(HullChoice.Choose(escort, true, Shipped.Values), HullChoice.Choose(escort, true, Shipped.Values.Reverse()));
+    }
+
+    [Fact]
+    public void EveryCandidateFliesOnSomeSeed()
+    {
+        Assert.Equal(new[] { Original, "cargo_hull", "chicago", "imperial" }, Picks(Contract(JobType.Escort, 3, 0), true).Order(System.StringComparer.Ordinal));
+        Assert.Equal(new[] { "cargo_hull", "chicago" }, Picks(Contract(JobType.CargoRaid, 3, 0), false).Order(System.StringComparer.Ordinal));
+        Assert.Equal(new[] { Original, "echo" }, Picks(Contract(JobType.ZeppelinAssault, 1, 0), true).Order(System.StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void TheOwnersNationIsPreferred()
+    {
+        // A second battleship of another nation: Dixie's target flies only its own Stonewall or the world's hull.
+        var classes = Shipped.Values.Append(Shipped["stonewall"] with { Name = "ironsides", Nation = "Republic of Texas" }).ToList();
+        Assert.Equal(new[] { Original, "stonewall" }, Picks(Contract(JobType.ZeppelinAssault, 5, 0, target: "Confederation of Dixie"), true, classes).Order(System.StringComparer.Ordinal));
+        Assert.Equal(new[] { Original, "ironsides", "stonewall" }, Picks(Contract(JobType.ZeppelinAssault, 5, 0, target: "black-hat"), true, classes).Order(System.StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void ARoleWithNoClassFallsToTheNearestHeavierFirst()
+    {
+        // A frigate falls to Echo, the Patrol beside it, since no Destroyer exists.
+        Assert.Equal(new[] { "echo" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0), false));
+
+        // A destroyer has a Frigate and a Battleship beside it, and takes the heavier.
+        var classes = Shipped.Values.Append(Shipped["echo"] with { Name = "corvette", Role = "Frigate" }).ToList();
+        Assert.Equal(new[] { "stonewall" }, Picks(Contract(JobType.ZeppelinAssault, 3, 0), false, classes));
+
+        // With no class at all the slot keeps what it borrows.
+        Assert.Null(HullChoice.Choose(Contract(JobType.ZeppelinAssault, 3, 7), false, Enumerable.Empty<ZeppelinClass>()));
+    }
+
+    [Fact]
+    public void ACargoRaidKeepsItsWorldsOwnTransport() =>
+        Assert.Equal(new string?[] { Original }, Picks(Contract(JobType.CargoRaid, 3, 0), true));
+
+    /// <summary>Binds <see cref="ZeppelinCatalogue.Shipped"/> to the repository's folder before any test runs.</summary>
+    [ModuleInitializer]
+    internal static void BindShipped() =>
+        ZeppelinCatalogue.Shipped = ZeppelinCatalogue.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "zeppelins"));
+
+    // Every pick over 400 seeds of contract's job, threat and owners.
+    private static List<string> Picks(Contract contract, bool original, IEnumerable<ZeppelinClass>? classes = null) =>
+        Enumerable.Range(0, 400).Select(s => HullChoice.Choose(contract with { Seed = (ulong)s }, original, classes ?? Shipped.Values) ?? Original).Distinct().ToList();
+
+    private static Contract Contract(JobType job, int threat, ulong seed, string? employer = null, string? target = null) =>
+        new(0, job, EmployerKind.Broker, threat, 0, 0, 0, seed, "C2", EmployerFaction: employer, TargetFaction: target);
+}

@@ -141,7 +141,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave E, uses
 
-19. ☐ Career class choice by role, seed and owner
+19. ☑ Career class choice by role, seed and owner
 20. ☐ The gang's zeppelin has a class
 21. ☐ Neutral traffic in career and free flight
 22. ☐ Classes in co-op career
@@ -1014,7 +1014,43 @@ in a live `--fly` session. Tests read no modding folder and no real user data.
 
 # Wave E, uses
 
-## E19 ☐ Career class choice by role, seed and owner
+## E19 ☑ Career class choice by role, seed and owner
+
+**Landed.** `Session/Career/HullChoice.cs` holds the choice: `HullChoice.Choose(contract, original,
+classes)` returns a class name, or null for the hull the slot borrows. A cargo raid accepts Cargo; an
+escort and a client defence accept Cargo or Passenger (Luxury Passenger serves as Passenger); a zeppelin
+assault accepts the warship role of the contract's threat. The pick draws from its own dice stream on
+the contract seed, among the accepted roles' classes sorted by name, preferring classes whose journal
+nation is the slot owner's faction (the target for a raid or an assault, the employer for a client).
+The world's own hull is one more candidate at a class's weight, and C3's cargo raid always keeps
+`cargozep1`. `CareerDirector.Classed` puts the chosen class on the borrowed route's record, and the
+session builds it through the generic build in the owner's colours. A scenario's zeppelin `type` names
+a class, and an unknown name is refused with its key. A class's hangar bays stay shut in a job.
+
+First values the user has not settled: threat 1 flies Patrol, 2 Frigate, 3 Destroyer, 4 and 5
+Battleship; a role with no class falls to the nearest warship role that has one, the heavier first.
+With the five classes that gives: a raid outside C3 the cargo zeppelin or Chicago; an escort or a client
+defence the cargo zeppelin, Chicago or Imperial, or the world's own hull; an assault Echo at threat 1
+and 2 and Stonewall from 3, or the world's own hull.
+
+Suite seeds moved so each check still flies what it means to check: C2's hook raids 47 to 57 (stern) and
+41 to 44 (trapeze); the generated raid flies contract seed 0; `career-borrowed-hulls` flies contract seed
+11; the assault's bay boarding flies seed 196, and seed 32 now strikes Stonewall and boards it on its
+trapeze. The escort (seed 9) guards Imperial and the client defence (seed 38) Chicago.
+
+Open: a transport on a generated world is unpainted, because its contract names no owner. No class
+lacks a hook, so boarding a class at a cargo bay or at the hull itself is untested.
+
+**Verified.** On the plan tree: build with 0 warnings; `RunTests.ps1 -Suite
+'career-cargo-raid,career-cargo-hull-looks,career-zeppelin-assault,career-escort,career-client-defence,
+career-borrowed-hulls,career-zeppelin-heights,career-raid-engines,career-hookup,career-mooring,
+net-coop-career-hulls,net-coop-career-films,zeppelin-class-flag' -SkipGoldens` PASS (10917 unit tests
+passed, 6 skipped; 13 suites; engine errors clean). `net-coop-career-hulls` checks that host and guest
+fly the same hull. The item agent's full `dotnet test` passed (11075, 6 skipped) and its `-Quick`
+passed (2223 unit tests, 14 suites). The orchestrator viewed Imperial as an escort's client, Stonewall
+as an assault's target and Chicago as a raid's transport with a plane on its side crane.
+
+**Original approach (kept for reference).**
 
 **Goal.** A career job's client and enemy slots fly a class picked by the job's accepted roles, the
 contract seed and the owner faction's nation, on the borrowed chapter route. A scenario's zeppelin

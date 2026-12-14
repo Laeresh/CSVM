@@ -73,11 +73,12 @@ internal static class CareerSuites
     private const ulong BountySeed = 598;
     private const ulong DuelSeed = 284;
 
-    // Threat 3 client defences on Hawaii near the mooring (five raiders then three) and far from it (six then two) (B16).
+    // Threat 3 client defences on Hawaii near the mooring (five raiders then three) and far from it (six then two) (B16). The
+    // client flies Chicago near and the cargo zeppelin far (HullChoice).
     private const ulong ClientSeed = 38;
     private const ulong FarClientSeed = 662;
 
-    // A threat 3 zeppelin assault on Hawaii near the mooring, five escorts and three reserves (B12).
+    // A threat 3 zeppelin assault on Hawaii near the mooring, five escorts and three reserves (B12), its target Stonewall (HullChoice).
     private const ulong AssaultSeed = 32;
 
     // A threat 3 cargo raid on Hawaii (B11): cargozep1 from M01 and its escort.
@@ -85,7 +86,7 @@ internal static class CareerSuites
 
     // The world whose transport the cargo raid photographs beside Hawaii's: C2's cargozep2 from M05.
     private const string RaidWorld = "C2";
-    // A threat 3 escort on Hawaii far from the mooring (B14): cargozep1 from M01, seven raiders then two.
+    // A threat 3 escort on Hawaii far from the mooring (B14): Imperial on cargozep1's record from M01 (HullChoice), seven raiders then two.
     private const ulong EscortSeed = 9;
 
     // A threat 3 ground defence on Hawaii far from the mooring (B19): three buildings, four flak, five raiders then two.
@@ -110,6 +111,15 @@ internal static class CareerSuites
 
     // The contract seed each world's sortie in the career-worlds suites flies.
     private const ulong WorldSeed = 1;
+
+    // A contract seed whose client keeps the world's own hull (HullChoice), so career-borrowed-hulls sees the borrowed hull.
+    private const ulong BorrowedSeed = 11;
+
+    // A C2 raid whose transport is Chicago (HullChoice), boarded on its crane.
+    private const ulong ClassRaidSeed = 47;
+
+    // A threat 3 assault on Hawaii whose target is IA1's own hull (HullChoice), boarded at its cargo bay.
+    private const ulong BayAssaultSeed = 196;
 
     // What a career-worlds suite checks on each original world it names.
     private const string OriginalWorldWhat = "one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly the world's "
@@ -214,8 +224,8 @@ internal static class CareerSuites
     // Every world a port flies, in the install's order.
     private static readonly string[] Worlds = { "C1", "C1B", "C1C", "C2", "C2B", "C3", "C4", "C5" };
 
-    // C2's raids, one per crane our hull may fly: 47 flies the stern crane, 42 the side crane and 41 the trapeze.
-    private static readonly ulong[] RaidHookSeeds = { RaidSeed, 42, 41 };
+    // C2's raids on the cargo zeppelin, one per crane it may fly: 57 flies the stern crane, 42 the side crane and 44 the trapeze.
+    private static readonly ulong[] RaidHookSeeds = { 57, 42, 44 };
 
     // The raids flown with their zeppelin too low at the controls, by their menu contracts. Then C5's escort, whose client
     // starts at the terminal tower, and C4's assault, whose IAZep route passes over pod4_hi. Then IA1's assault hull on C3
@@ -234,6 +244,9 @@ internal static class CareerSuites
         // G18: Bluefield's cargo raid over the ridge-and-valley, its hulls level over 350 m ridges.
         new(0, JobType.CargoRaid, EmployerKind.Broker, 4, 0, 0, 0, 9904933811496376502, "C2", Generated: new GeneratedStage("appalachia", 2007901793, false)),
     };
+
+    // A raid over the ridge-and-valley whose transport is the cargo zeppelin (HullChoice), for the checks on its own fittings.
+    private static readonly Contract OurHullSortie = LowHullSorties[^1] with { Seed = 0 };
 
     // Far from either original, on open ground or sea, which this suite does not care about.
     private static readonly Vector3 CopyAt = new(6000f, 200f, 6000f);
@@ -1369,8 +1382,8 @@ internal static class CareerSuites
     }
 
     [Suite("career-client-defence",
-        "a --career-seed= client defence on C3 (B16), near the mooring (seed 38) and far from it (seed 662): the client's cargozep1 stands "
-        + "on the player's team at its M01 record's position and holds there, beside the gang's Pandora near the mooring and alone far from "
+        "a --career-seed= client defence on C3 (B16), near the mooring (seed 38, the client flying Chicago) and far from it (seed 662, the "
+        + "cargo zeppelin), each class on M01's cargozep1 record (HullChoice): the client's hull stands on the player's team at that record's position and holds there, beside the gang's Pandora near the mooring and alone far from "
         + "it; the captain's rounds are refused on its pools and a raider's torpedo passes; every raider carries a gas bag round, the first wave going for a gas bag, and ranks "
         + "its own targets. Near, the second wave holds until half the first is down and every raider down wins it; far, the client's hull "
         + "holds with fewer than half its gas bags down and falls at half, rounded up, which loses it unpaid. A third flight puts the captain on a raider's tail, and the raider, its torpedo ready, holds its gas "
@@ -1400,14 +1413,16 @@ internal static class CareerSuites
     }
 
     [Suite("career-zeppelin-assault",
-        "a --career-seed= zeppelin assault on C3 (B12, seed 32, near the mooring): IA1's multiplayer1zep is shown and flies its IAZep "
-        + "route on the enemy team, every damage pool live and every gun woken on that team, beside the gang's Pandora on the player's "
+        "a --career-seed= zeppelin assault on C3 (B12, seed 32, near the mooring): Stonewall, the class the seed picks (HullChoice) on "
+        + "IA1's multiplayer1zep record, is shown and flies its IAZep route on the enemy team, every damage pool live and every gun woken on that team, beside the gang's Pandora on the player's "
         + "team; the captain's rounds pass on the target and stay refused on the Pandora; its broadside, re-aimed at player, engages "
         + "once a gang plane is within its cannon_fire_range. The hull is marked for the captain as IA1 labels it (#433). Every cannon "
         + "down meets the secondary and the sortie flies on; its whole escort down holds its colours while its engines run (#433); every "
         + "engine dead then strikes its colours (B13): the hull holds on its route, its broadside disengaged and its guns off, every "
-        + "round of the captain's refused on its pools, and its gas bags killed past the gate do not burst it. A second flight strikes "
-        + "it as a player does, its escort down and half its engines dead (#433), and the struck hull stays alive with every gas bag "
+        + "round of the captain's refused on its pools, and its gas bags killed past the gate do not burst it. A second flight on seed 32 "
+        + "finds no generator at the hull, so its hangar bay launches nothing, strikes it with its escort down and half its engines dead, "
+        + "and boards it from astern on its trapeze, which swings out on the approach, taking it as the prize. A third flight, on seed "
+        + "196, whose target is IA1's own multiplayer1zep, strikes it as a player does, its escort down and half its engines dead (#433), and the struck hull stays alive with every gas bag "
         + "healthy and none drawing its destroyed part. Having no crane, it docks at its cargo bay, marked in the hull's place (#433); "
         + "a head-on pass under the bay boards nothing, and the captain caught up from astern on C4's crane approach (#431) boards the "
         + "still whole hull, which meets the primary and wins the assault with the zeppelin, its crates and its prisoners on the result, "
@@ -1417,7 +1432,8 @@ internal static class CareerSuites
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, AssaultSeed, AssaultTheZeppelin);
-        FlySortie(ctx, AssaultSeed, BoardAtTheBay);
+        FlySortie(ctx, AssaultSeed, BoardTheClass);
+        FlySortie(ctx, BayAssaultSeed, BoardAtTheBay);
     }
 
     [Suite("career-cargo-raid",
@@ -1433,10 +1449,11 @@ internal static class CareerSuites
         + "with no burnt or broken part shown and M05's hanging pods hidden, its escort down strikes it (none of its engines carries a "
         + "pool, so it has no engine share, and it is marked 'Cargo Zeppelin' with no action and briefed on its escort "
         + "alone while C3's still names its engines) and the captain boards on its crane through the same film. "
-        + "C2's raid flies the career's own cargo_hull on seeds 47, 42 and 41, one per crane (stern, side, trapeze): each crane "
+        + "C2's raid flies the career's own cargo_hull on seeds 57, 42 and 44, one per crane (stern, side, trapeze), and Chicago on "
+        + "seed 47, each the class the seed picks (HullChoice): each crane "
         + "stands stowed, swings out while the captain holds its hook's approach, carrying its hook point to where the hook-on "
         + "volume hangs, takes the captain only once out, and stows again after it lets the captain go. "
-        + "A fourth flies a generated world's raid, whose transport is the career's own cargo_hull, built with every engine and gas "
+        + "A fourth flies a generated world's raid (seed 0), whose transport is the career's own cargo_hull, built with every engine and gas "
         + "bag its record names and each engine pooled; its four turrets are awake on its team and one shot dead goes quiet, one engine shot dead gives way to its wreck, a gas bag shot dead burns its canvas off the frame, and three bags down kill the hull, which sinks. Each transport is photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
         + "camera1 on its own script under the transport, the captain's hook out on the crane and retracted after, and the marker "
         + "reads the campaign's own 'Cargo Crane' / 'Dock' (#432). C3's raid launches from the gang's zeppelin and C2's flies far from it")]
@@ -1447,10 +1464,9 @@ internal static class CareerSuites
         FlySortie(ctx, RaidSeed, RaidTheTransport);
         FlySortie(ctx, RaidSeed, DestroyTheTransport);
         ctx.RequireData(ctx.ChapterGamez(RaidWorld), $"{RaidWorld}'s world");
-        foreach (ulong seed in RaidHookSeeds)
+        foreach (ulong seed in RaidHookSeeds.Append(ClassRaidSeed))
             FlySortie(ctx, seed, PhotographTransport, OnWorld(RaidWorld, JobType.CargoRaid, seed), RaidWorld);
-        var generated = LowHullSorties[^1];
-        FlySortie(ctx, generated.Seed, (c, s, career, captain) => OurHullFlies(c, s, career, captain, looks: false), Flying(generated), generated.Chapter);
+        FlySortie(ctx, OurHullSortie.Seed, (c, s, career, captain) => OurHullFlies(c, s, career, captain, looks: false), Flying(OurHullSortie), OurHullSortie.Chapter);
     }
 
     [Suite("career-cargo-hull-looks",
@@ -1460,13 +1476,12 @@ internal static class CareerSuites
         + "photographed from both sides and close on the flank")]
     internal static void CareerCargoHullLooks(TestContext ctx)
     {
-        var generated = LowHullSorties[^1];
-        FlySortie(ctx, generated.Seed, (c, s, career, captain) => OurHullFlies(c, s, career, captain, looks: true), Flying(generated), generated.Chapter);
+        FlySortie(ctx, OurHullSortie.Seed, (c, s, career, captain) => OurHullFlies(c, s, career, captain, looks: true), Flying(OurHullSortie), OurHullSortie.Chapter);
     }
 
     [Suite("career-raid-engines",
         "every world's cargo raid transport, flown at --career-seed=1: the built hull pools every engine its record names "
-        + "(ZeppelinRuntime.PooledEngines), C3's cargozep1 its own and every other world's our cargo hull's eight, so each "
+        + "(ZeppelinRuntime.PooledEngines), C3's cargozep1 its own and every other world's the class the seed picks (HullChoice) its class's, so each "
         + "briefing's engine goal holds. On C3 and C5 the escort down alone holds the transport's colours, and half its pooled "
         + "engines dead with it strikes them")]
     internal static void CareerRaidEngines(TestContext ctx)
@@ -1486,7 +1501,8 @@ internal static class CareerSuites
     [Suite("career-zeppelin-heights",
         "the career's one height rule: every hull a sortie flies along a route keeps its keel above whatever stands under the route, "
         + "ground, water or building, by at least the sortie's HullClearance tune, along every leg and past its ends by half the hull, "
-        + "and every held hull holds its seat on a one-node net: C5's cargo raid (M03's cargozep3 on M3Cargo3), C5's escort (M02's "
+        + "and every held hull holds its seat on a one-node net, each slot flying the hull its contract picks (HullChoice) on its "
+        + "record: C5's cargo raid (M03's cargozep3 on M3Cargo3), C5's escort (M02's "
         + "workersvoyagezep from the terminal tower), the zeppelin assault (IA1's multiplayer1zep on IAZep) on C4, over pod4_hi, on "
         + "C3 and on C1, C3's cargo raid (M01's cargozep1), two raids over a generated plains world and a raid over the ridge-and-valley")]
     internal static void CareerZeppelinHeights(TestContext ctx)
@@ -1500,7 +1516,8 @@ internal static class CareerSuites
 
     [Suite("career-borrowed-hulls",
         "G63: every job that switches on a hull from a mission other than IA1, on every world whose catalogue borrows one (a client "
-        + "defence's and an escort's client, a cargo raid's transport), builds it posed by its own mission's resets: at spawn no "
+        + "defence's and an escort's client, a cargo raid's transport), flown on contract seed 11, whose clients keep the world's own "
+        + "hull (HullChoice), builds it posed by its own mission's resets where no class flies in its place: at spawn no "
         + "destroyed-state part, read off that mission's definitions, draws beside its healthy twin. Each hull is photographed for the user")]
     internal static void CareerBorrowedHulls(TestContext ctx)
     {
@@ -1512,14 +1529,14 @@ internal static class CareerSuites
                 if (site is { } hull && hull.Mission != CareerDirector.HostMission)
                 {
                     ctx.RequireData(ctx.ChapterGamez(chapter), $"{chapter}'s world");
-                    FlySortie(ctx, WorldSeed, (c, s, career, _) =>
+                    FlySortie(ctx, BorrowedSeed, (c, s, career, _) =>
                     {
                         BorrowedHullsWhole(c, s, career, "the host");
                         if (s.WorldRuntime?.FindNodes(hull.Node).FirstOrDefault() is { } node)
                         {
                             PhotographClient(c, s, career, node.GlobalPosition, $"career-borrowed-hulls/{chapter}-{job}");
                         }
-                    }, OnWorld(chapter, job, WorldSeed), chapter);
+                    }, OnWorld(chapter, job, BorrowedSeed), chapter);
                 }
             }
         }
@@ -1546,8 +1563,8 @@ internal static class CareerSuites
         ctx.Check(borrowed.Count > 0, $"{machine}: {chapter}'s {career.Contract.Job} borrows a hull from another mission ({career.Mission.Client?.Node}, {career.Mission.EnemyZeppelin?.Node})");
         foreach (var site in borrowed)
         {
-            // Our own hull flies on the borrowed record's route, and the borrowed hull stays switched off.
-            if (new[] { career.EnemyHull, career.ClientHull }.Any(h => h?.Node == CargoHull.Node))
+            // A class flies on the borrowed record's route, and the borrowed hull stays switched off.
+            if (new[] { career.EnemyHull, career.ClientHull }.Any(h => h != null && ZeppelinCatalogue.Shipped.Classes.ContainsKey(h.Node)))
                 continue;
 
             if (session.WorldRuntime is not { } world || world.FindNodes(site.Node).FirstOrDefault() is not { } hull || ctx.Data.LoadMissionAnim(chapter, site.Mission) is not { } own)
@@ -1573,8 +1590,8 @@ internal static class CareerSuites
     }
 
     [Suite("career-escort",
-        "a --career-seed= escort on C3 (B14, seed 9, far from the mooring): M01's cargozep1, deactivated in its record, is woken, "
-        + "shown and flies its M1CargoAlt route on the player's team, every damage pool on that team; the captain's rounds are refused "
+        "a --career-seed= escort on C3 (B14, seed 9, far from the mooring): Imperial, the class the seed picks (HullChoice) on M01's "
+        + "cargozep1 record, deactivated in that record, is woken, shown and flies its M1CargoAlt route on the player's team, every damage pool on that team; the captain's rounds are refused "
         + "on its pools and a raider's torpedo passes; every raider carries a gas bag round and ranks its own targets, the first wave going for a gas bag. A first flight "
         + "downs the first wave, which releases the second and ends nothing, then reaches the escort's time and wins it with raiders "
         + "still up; a second downs every raider and wins it early; a third brings the hull down at half its gas bags, rounded up, "
@@ -6516,7 +6533,7 @@ internal static class CareerSuites
 
         int index = hulls.LiveCount - 1;
         var host = world.FindNodes(def.Node).First();
-        ctx.Check(hulls.NodeAt(index) == SiteCatalogue.ClientFallbackNode && site.Mission == CareerDirector.HostMission && host.IsVisibleInTree(),
+        ctx.Check(hulls.NodeAt(index) == def.Node && site.Node == SiteCatalogue.ClientFallbackNode && site.Mission == CareerDirector.HostMission && host.IsVisibleInTree(),
             $"the target {hulls.NodeAt(index)} from {site.Mission} is hull {index} of {hulls.LiveCount}, shown (so its colliders stand) {host.IsVisibleInTree()}");
         var parts = new List<HullPart>();
         hulls.CollectHullParts(index, parts);
@@ -6620,6 +6637,7 @@ internal static class CareerSuites
             return;
         }
 
+        ctx.Check(def.Node == SiteCatalogue.ClientFallbackNode, $"seed {BayAssaultSeed}'s target is IA1's own {SiteCatalogue.ClientFallbackNode} ({def.Node})");
         int index = hulls.LiveCount - 1;
         var host = world.FindNodes(def.Node).First();
         var parts = new List<HullPart>();
@@ -6720,6 +6738,50 @@ internal static class CareerSuites
         ctx.Check(outcome.Fee > 0 && state.Spoils.ZeppelinPrizes.SingleOrDefault()?.Node == def.Node && state.Spoils.CrateCount == tunes.PrizeZeppelinCrates
                 && outcome.Captives is { Held.Count: > 0 } captives && captives.Held[0].Rank == CaptiveRank.Pilot,
             $"the career is paid {outcome.Fee} and holds the prize {state.Spoils.ZeppelinPrizes.SingleOrDefault()?.Node}, {state.Spoils.CrateCount} crate(s) and {outcome.Captives?.Held.Count} captive(s), its captain first");
+    }
+
+    // A class flown as the assault's target, struck as a player strikes it, boards on its hook's crane and is taken as the prize.
+    // Its hangar bays launch nothing: no generator runs at the hull.
+    private static void BoardTheClass(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (career.EnemyHull is not { } def || session.ZeppelinHulls is not { } hulls || session.WorldRuntime?.FindNodes(def.Node).FirstOrDefault() is not { } host
+            || !ZeppelinCatalogue.Shipped.Classes.TryGetValue(def.Node, out var cls))
+        {
+            ctx.Check(false, $"seed {career.Contract.Seed}'s assault flies a zeppelin class ({career.EnemyHull?.Node})");
+            return;
+        }
+
+        ctx.Check(session.Generators?.ReserveOf(def.Node) == null, $"{def.Node}'s {cls.Hangars} hangar bay(s) launch nothing in a career job: no generator runs at the hull");
+        var parts = new List<HullPart>();
+        hulls.CollectHullParts(hulls.LiveCount - 1, parts);
+        var engines = parts.Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        var downed = DownTheEscort(session, career, captain);
+        foreach (var engine in engines.Take((int)Math.Ceiling(engines.Count * CareerTunes.Default.SurrenderEngineShare)))
+        {
+            session.WorldRuntime!.DamageAt(engine.Anchor, engine.MaxHealth * 10f, captain.PlayerIndex);
+        }
+
+        for (int i = 0; i < 30 && !hulls.IsSurrendered(def.Node); i++)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(hulls.IsSurrendered(def.Node) && career.Ending == null, $"{def.Node}'s escort of {downed.Count} down and half its {engines.Count} engines dead strike its colours ({career.Ending})");
+        PastTheLaunch(session);
+        if (CraneSwingsOut(ctx, session, career, captain, host) == null)
+        {
+            return;
+        }
+
+        // Boarding a prize meets the assault's primary at once, so the sortie ends on the hook.
+        WarpOnApproach(captain, career.Site.ApproachFrame!.Value);
+        for (float t = 0f; t < HookupSeconds && career.Ending == null; t += GameClock.FixedDt)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(career.Site.HookPointNode != null && career.Ending is { PrimaryMet: true } ending && ending.Result.Prizes.SingleOrDefault() is { Kind: PrizeKind.Zeppelin } prize && prize.Node == def.Node,
+            $"caught up from astern on its {career.Site.Hook?.Kind} crane's approach the captain boards {def.Node}, taken as the prize, and wins the assault ({career.Ending})");
     }
 
     // #431: Boarding.Approach is C4's own crane docking row, resolved from its landings.zrd and gamez. The side crane's
@@ -7003,15 +7065,15 @@ internal static class CareerSuites
         var (_, def, hulls, world, _, host, parts) = raid;
         var burnt = new[] { "burnpl1", "burnpr1", "gasbagleft", "gasbagright", "destroyed", "brokenzep" }
             .SelectMany(n => world.FindNodes(n, host)).Where(n => n.IsVisibleInTree()).Select(n => n.Name.ToString()).ToList();
-        var whole = Enumerable.Range(0, 5).SelectMany(i => world.FindNodes($"envelope{i}", host)).ToList();
-        ctx.Check(burnt.Count == 0 && whole.Count == 5 && whole.All(n => n.IsVisibleInTree()),
+        var whole = def.Gasbags.SelectMany(g => world.FindNodes(g.Node, host)).ToList();
+        ctx.Check(burnt.Count == 0 && whole.Count == def.Gasbags.Count && whole.Count > 0 && whole.All(n => n.IsVisibleInTree()),
             $"{RaidWorld}'s {def.Node} stands whole: {whole.Count(n => n.IsVisibleInTree())} of {whole.Count} panel sets shown, burnt or broken parts shown: {(burnt.Count == 0 ? "none" : string.Join(", ", burnt))}");
         PrizeMarked(ctx, captain, def.Node, host, "MSG_TRGT_CARGO_ZEP", engineGoal: true);
         RaidBriefed(ctx, career, def.Node, engineGoal: true);
 
         var at = host.GlobalPosition;
         var side = host.GlobalTransform.Basis.X.Normalized();
-        string where = session.Spec.World.Chapter + (career.Site.Hook is { Crane: not null } fitted ? "-" + fitted.Kind : string.Empty);
+        string where = session.Spec.World.Chapter + (def.Node == CargoHull.Node ? string.Empty : "-" + def.Node) + (career.Site.Hook is { Crane: not null } fitted ? "-" + fitted.Kind : string.Empty);
         string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid", where);
         System.IO.Directory.CreateDirectory(dir);
         var images = new List<Image>();
@@ -7061,8 +7123,8 @@ internal static class CareerSuites
             return;
         }
 
-        // Our own hull cuts the film's ride short under a camera of its own (Site.DockingRun).
-        bool ours = def.Node == CargoHull.Node;
+        // A class's hull cuts the film's ride short under a camera of its own (Site.DockingRun).
+        bool ours = ZeppelinCatalogue.Shipped.Classes.ContainsKey(def.Node);
         var stowed = ours ? CraneSwingsOut(ctx, session, career, captain, host) : null;
         if (ours && stowed == null)
         {
@@ -7121,12 +7183,12 @@ internal static class CareerSuites
             FlyLive(session, 1f);
             ctx.Check(session.Cutscene is not { Playing: true }, $"after the cut the shot is over (playing {session.Cutscene?.Playing})");
             var logos = new[] { "logo_r", "logo_l" }.SelectMany(n => session.WorldRuntime.FindNodes(n, host)).ToList();
-            ctx.Check(logos.Count == 2 && logos.All(l => l.GetParent()?.GetParent()?.Name == "envelope2"
-                    && l.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().All(m => m.Mesh.SurfaceGetMaterial(0) is ShaderMaterial { Shader.Code: var code } && code.Contains("csky_front", StringComparison.Ordinal))),
-                $"both flank logos hang under the middle bag's canvas and burn on its front ({logos.Count} found)");
-            foreach (string name in new[] { "envelope0", "envelope1", "envelope2", "envelope3" })
+            ctx.Check(def.Node != CargoHull.Node || (logos.Count == 2 && logos.All(l => l.GetParent()?.GetParent()?.Name == "envelope2"
+                    && l.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().All(m => m.Mesh.SurfaceGetMaterial(0) is ShaderMaterial { Shader.Code: var code } && code.Contains("csky_front", StringComparison.Ordinal)))),
+                $"the cargo zeppelin's flank logos hang under the middle bag's canvas and burn on its front ({logos.Count} found)");
+            foreach (var bag in def.Gasbags)
             {
-                session.WorldRuntime.DamageAt(session.WorldRuntime.FindNodes(name, host)[0], 1000f, captain.PlayerIndex);
+                session.WorldRuntime.DamageAt(session.WorldRuntime.FindNodes(bag.Node, host)[0], bag.Hp * 10f, captain.PlayerIndex);
             }
 
             FlyLive(session, 1f);
@@ -7184,7 +7246,7 @@ internal static class CareerSuites
             $"the {hook.Kind} crane stands stowed, swings out over {swing:0.0} s while the captain is on its approach, its hook point moving with it {path.LastOrDefault():0.0} m, and stands deployed {standing:0.00} m off where the hook-on volume hangs, nothing boarded on the way ({career.Ending})");
         if (Photograph(ctx, session, Transform3D.Identity.Translated(host.ToGlobal(stowed + new Vector3(stowed.X >= 0f ? 90f : -90f, -40f, 90f))).LookingAt(hook.Point.GlobalPosition, Vector3.Up), 55f) is { } image)
         {
-            string png = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid", $"{session.Spec.World.Chapter}-{hook.Kind}", "crane-out.png");
+            string png = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid", session.Spec.World.Chapter + (host.Name == CargoHull.Node ? string.Empty : "-" + host.Name) + "-" + hook.Kind, "crane-out.png");
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(png)!);
             image.SavePng(png);
             ctx.Note($"the {hook.Kind} crane swung out: {png}");

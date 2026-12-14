@@ -27,7 +27,7 @@ public class ScenarioTests
             new ScenarioFlight("Fury", 1, "Black Swan", 2, null, new AiSkillVector { DareDevil = 9, DeadEye = 0, Constitution = 5 }, true, "MSG_BSWAN_NAME", Net: "gen_lane_2"),
             new ScenarioFlight("Devastator", 2, null, 3, SkillTier.Rookie, null, true, Ring: 0),
         },
-        ReserveTrigger.TimeElapsed, 90, new ScenarioZeppelin("military", (-7000, 900)),
+        ReserveTrigger.TimeElapsed, 90, new ScenarioZeppelin("stonewall", (-7000, 900)),
         new[] { new ScenarioFlight("Peacemaker", 2, "British", 1, SkillTier.Ace, null) }, new ScenarioZeppelin(null, null),
         new ScenarioZeppelin(null, (-6000, 800)), new[] { new ScenarioWave(3, WaveJoinWhen.WaveAllDown, AfterWave: 2) });
 
@@ -72,7 +72,8 @@ public class ScenarioTests
         ("world.seed: a chapter's world takes no seed", o => o["world"] = new JsonObject { ["map"] = "C2", ["seed"] = 4 }),
         ("enemies.delaySeconds: a delay only goes with TimeElapsed", o => o["enemies"]!["laterWavesJoinWhen"] = "HalfFirstWaveDown"),
         ("enemies.delaySeconds: TimeElapsed needs a delay", o => ((JsonObject)o["enemies"]!).Remove("delaySeconds")),
-        ("enemies.zeppelin.type: unknown type \"pleasure\"", o => o["enemies"]!["zeppelin"]!["type"] = "pleasure"),
+        ("enemies.zeppelin.type: unknown zeppelin class \"pleasure\"", o => o["enemies"]!["zeppelin"]!["type"] = "pleasure"),
+        ("allies.zeppelin.type: unknown zeppelin class \"military\"", o => o["allies"]!["zeppelin"]!["type"] = "military"),
         ("name: missing", o => o.Remove("name")),
         ("job: text expected, number found", o => o["job"] = 3),
         ("gang.wingmanSeats: a duel has no wingmen", o => o["job"] = "Duel"),

@@ -191,7 +191,7 @@ refused by name. It costs the opposition nothing and does not lower the threat.
 
 | Key | Rule |
 |---|---|
-| `type` | `cargo`, `passenger` or `military`. Absent, none named. |
+| `type` | A zeppelin class by its file's name under `CSVM/data/zeppelins/` ([zeppelin-classes.md](zeppelin-classes.md)), such as `chicago` or `stonewall`. The enemy hull (an assault's target, a raid's transport) and the allied hull (the client) fly that class on the slot's borrowed record; the gang's zeppelin ignores it. An unknown name is refused as `<path>.type: unknown zeppelin class "<name>"`. Absent, the career picks the hull as for a contract ([career-mode.md](../career-mode.md#hulls-in-job-slots)). |
 | `at` | Where it starts, `{ "x", "z" }` as a marker's position, at the hull's own height. Absent, the generator places it. Where the hull is the sortie's centre (an assault's or a cargo raid's enemy hull, a client defence's or an escort's client), the generated sortie moves with it. |
 
 ### Where scenarios are found
@@ -245,6 +245,5 @@ generated biomes' profiles, and `Mech3.InstantAction`'s airframes and militias. 
 derived keys (`world.chapter`, `world.biome`, `tasking`, `objectives`) are not part of the file;
 the job and the map give them. The prototype's eight target types were placeholders; a marker's
 `id` names one of the career's own ground targets instead, and its `site` number is not in the
-format (every placed target is the strike's one site). A zeppelin's `type` is not read: the hull
-is the world's own. The 19 Instant Action presets convert to scenarios at load
+format (every placed target is the strike's one site). A zeppelin's `type` names a zeppelin class. The 19 Instant Action presets convert to scenarios at load
 (`UniqueContracts.ScenarioOf`) and each reads back the same; no preset ships as a file. The reader is `CSVM/src/Session/Career/Scenario.cs`, discovery `ScenarioLibrary.cs` beside it.

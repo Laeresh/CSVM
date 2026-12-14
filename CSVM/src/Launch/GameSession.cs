@@ -2835,12 +2835,17 @@ public partial class GameSession : Node3D
         // --zeppelins, before --generators below so a zeppelin generator's min_altitude gate reads
         // the flown host's live Y from the first step.
         bool iaZeppelinRun = iaRt?.IsZeppelinRun ?? false;
-        // Our own cargo hull is no chapter node: it is built here, before the zeppelin runtime resolves its hosts.
-        if (_career?.Hulls.Any(h => h.Def.Node == Session.Career.CargoHull.Node) == true && state.WorldRuntime is { } hullWorld && _worldRoot != null)
+        // A class's hull is no chapter node: it is built here, before the zeppelin runtime resolves its hosts.
+        foreach (var classed in _career?.Hulls ?? Array.Empty<CareerHull>())
         {
-            // A client's hull wears its employer's colours, a raid's transport its owner's, the contract's target.
-            string? owner = _career.ClientHull?.Node == Session.Career.CargoHull.Node ? _career.Contract.EmployerFaction : _career.Contract.TargetFaction;
-            Session.Career.CargoHull.Build(hullWorld.WorldRoot ?? _worldRoot, hullWorld, Session.Career.Factions.Shipped.Of(owner), _sessionTextures, _career.Contract.Seed);
+            if (state.WorldRuntime is not { } hullWorld || _worldRoot == null || !ZeppelinCatalogue.Shipped.Classes.TryGetValue(classed.Def.Node, out var cls))
+                continue;
+
+            // A client's hull wears its employer's colours, an enemy hull its owner's, the contract's target.
+            var owner = Session.Career.Factions.Shipped.Of(classed.Def.Node == _career!.ClientHull?.Node ? _career.Contract.EmployerFaction : _career.Contract.TargetFaction);
+            var parent = hullWorld.WorldRoot ?? _worldRoot;
+            _ = cls.Name == Session.Career.CargoHull.Node ? Session.Career.CargoHull.Build(parent, hullWorld, owner, _sessionTextures, _career.Contract.Seed)
+                : Session.Career.CargoHull.Build(cls, parent, hullWorld, owner, logo: Session.Career.CargoHull.LogoOf(owner, _sessionTextures));
         }
         _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs,
             _career?.Hulls ?? opposition.FlaggedZeppelin(state, _rigs, _sessionTextures, ownZeppelins: iaZeppelinRun));

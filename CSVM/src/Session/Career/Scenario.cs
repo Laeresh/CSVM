@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Session.World;
 
 namespace CSVM.Session.Career;
 
@@ -38,8 +39,8 @@ public readonly record struct ScenarioRead(Scenario? Scenario, IReadOnlyList<str
 /// It may carry a height in metres over the world's zero, null for the builder's. An entry names the wave it brings in, null for wave 1.</summary>
 public sealed record ScenarioMarker(ScenarioMarkerKind Kind, double X, double Z, string? Id = null, int? Heading = null, int? Height = null, int? Wave = null);
 
-/// <summary>A zeppelin in a scenario's air: an enemy hull's <see cref="Scenario.ZeppelinTypes"/> type, and where it
-/// starts, null for the generator's place.</summary>
+/// <summary>A zeppelin in a scenario's air: the class it flies (<see cref="Scenario.ZeppelinTypes"/>), null for the career's pick.
+/// It also holds where it starts, null for the generator's place.</summary>
 public sealed record ScenarioZeppelin(string? Type, (double X, double Z)? At);
 
 /// <summary>One flight of a scenario, which may name its ace: a count of planes of a stock airframe by its Instant Action name.
@@ -115,9 +116,6 @@ public sealed record Scenario(
         JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Bounty, JobType.Duel, JobType.Recon, JobType.Smuggling, JobType.Exhibition,
     };
 
-    /// <summary>The types an enemy zeppelin may name.</summary>
-    public static readonly IReadOnlyList<string> ZeppelinTypes = new[] { "cargo", "passenger", "military" };
-
     // The chapters whose IA1 ships danger zones (docs/formats/missions.md); no generated world has any.
     private static readonly string[] ZoneMaps = { "C1", "C1B", "C2", "C3", "C4", "C5" };
 
@@ -125,6 +123,9 @@ public sealed record Scenario(
         { "dareDevil", "naturalTouch", "sixthSense", "deadEye", "quickDraw", "steadyHand", "stunRecovery", "talker", "constitution" };
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>The types a zeppelin may name: the shipped zeppelin classes, by name.</summary>
+    public static IReadOnlyList<string> ZeppelinTypes => ZeppelinCatalogue.Shipped.Classes.Keys.Order(StringComparer.Ordinal).ToList();
 
     /// <summary>The worlds a scenario may name: every chapter, then every generated biome.</summary>
     public static IReadOnlyList<string> Maps => ZbdManifest.Chapters.Select(c => c.Chapter).Concat(BiomeProfile.Known).ToList();
@@ -943,7 +944,7 @@ public sealed record Scenario(
             string? type = Text(z, "type", path, 40, required: false, line: true);
             if (type != null && !ZeppelinTypes.Contains(type))
             {
-                Fault(Path(path, "type"), $"unknown type {Quote(type)}");
+                Fault(Path(path, "type"), $"unknown zeppelin class {Quote(type)}");
             }
 
             (double, double)? at = null;

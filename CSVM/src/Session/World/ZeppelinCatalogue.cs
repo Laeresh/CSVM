@@ -27,8 +27,13 @@ public sealed class ZeppelinCatalogue
         Classes = classes;
     }
 
-    /// <summary>The shipped catalogue, read on first use. A malformed shipped file throws <see cref="InvalidDataException"/>.</summary>
-    public static ZeppelinCatalogue Shipped => _shipped ??= Load(Folder);
+    /// <summary>The shipped catalogue, read on first use. A malformed shipped file throws <see cref="InvalidDataException"/>.
+    /// The test assembly binds it from the repository's folder, since <c>res://</c> needs the engine.</summary>
+    public static ZeppelinCatalogue Shipped
+    {
+        get => _shipped ??= Load(Folder);
+        internal set => _shipped = value;
+    }
 
     public ZeppelinRules Rules { get; }
 
