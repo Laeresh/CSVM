@@ -94,9 +94,9 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, the cockpit
 
-11. ☐ The shared compass model and its card
-12. ☐ Fit the compass into all 11 cockpits
-13. ☐ The cockpit horizon, modelled and fitted
+11. ☑ The shared compass model and its card
+12. ☑ Fit the compass into all 11 cockpits
+13. ☑ The cockpit horizon, modelled and fitted
 
 ### Wave C, at the controls
 
@@ -262,9 +262,9 @@ below the window's, which covers the painted frames without passing the Bloodhaw
 ## B12 ☑ Fit the compass into all 11 cockpits
 
 **Landed.** `Mech3/CockpitInstruments.cs` mounts the compass and `CockpitGauges` shows and turns it, checked
-by the suite `own-instruments-cockpit` and by captures of all 11 planes. It draws nearer by 11 percent of its
-distance, which keeps the Fury's cover plate out of the window. A drum seen from well above the seat in VR is
-unchecked and belongs to C21.
+by the suite `own-instruments-cockpit` and by captures of all 11 planes. The Fury's
+draws nearer by 11 percent of its distance, ahead of that plane's cover plate. Through the stand-in headset,
+with the head 12 cm above the seat, no drum shows over its housing.
 
 **Goal.** With Instruments on New, every player cockpit shows the new compass in place of the original's,
 turning with the heading, with no part of the old one visible.

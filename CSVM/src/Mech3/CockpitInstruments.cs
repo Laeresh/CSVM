@@ -21,16 +21,16 @@ public static class CockpitInstruments
     // The model's drum radius, and the share of the original face's half-width that covers the panel's hole.
     private const float DrumRadius = 1.732f, BezelShare = 0.92f;
 
-    // How far toward the eye each draws, a share of its distance, so no panel covers its inner parts. The
-    // Fury has a cover plate in front of the card, and the Firebrand's dial hole is smaller than ours.
-    // ⚠ Keep the horizon's small: its ball stands behind the panel and at 0.11 shows above the bezel.
-    private const float CompassBias = 0.11f, HorizonBias = 0.03f;
+    // How far toward the eye both draw, a share of their distance. The Firebrand's dial hole is smaller than
+    // ours and would cover the ball's edge. The Fury has a cover plate well in front of the card.
+    // ⚠ Never give every compass the Fury's: seen from above the seat, the box behind the panel shows over it.
+    private const float Bias = 0.03f, FuryCompassBias = 0.11f;
 
     private static readonly Dictionary<string, List<Part>?> Files = new();
 
     /// <summary>Adds both models to <paramref name="interior"/>, in <paramref name="scene"/>'s materials.
-    /// An instrument a model pack draws, or one the interior lacks, keeps what it has.</summary>
-    public static void Mount(Node3D interior, SceneBuilder scene)
+    /// <paramref name="airframe"/> is the stock plane whose panel it is. An instrument a model pack draws, or one the interior lacks, keeps what it has.</summary>
+    public static void Mount(Node3D interior, string airframe, SceneBuilder scene)
     {
         if (CockpitTransplant.FindNamed(interior, "gauges") is not { } gauges)
             return;
@@ -38,13 +38,14 @@ public static class CockpitInstruments
             && Drawn(CockpitTransplant.FindNamed(comp, "compass")) is { } drum
             && Drawn(CockpitTransplant.FindNamed(comp, "g730")) is { } window)
         {
+            float bias = airframe == "player_fury" ? FuryCompassBias : Bias;
             float scale = drum.GetAabb().Size.X / 2f / DrumRadius;
-            Add(comp, CompassName, "compass", scale, window.GetAabb().GetCenter().Y, CompassBias, drum, scene);
+            Add(comp, CompassName, "compass", scale, window.GetAabb().GetCenter().Y, bias, drum, scene);
         }
         if (Drawn(CockpitTransplant.FindNamed(gauges, "pfhorizon")) is { } ball
             && Face(ball.GetParent(), gauges) is { } face)
         {
-            Add(face.GetParent<Node3D>(), HorizonName, "horizon", face.GetAabb().Size.X / 2f * BezelShare, 0f, HorizonBias, ball, scene);
+            Add(face.GetParent<Node3D>(), HorizonName, "horizon", face.GetAabb().Size.X / 2f * BezelShare, 0f, Bias, ball, scene);
         }
     }
 

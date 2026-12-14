@@ -587,7 +587,7 @@ public sealed class PlaneBuilder
             n3d.Transform = InteriorMount(CockpitCameraOffset, _interiorScale);
             n3d.Visible = false; // shown only while a first-person view is on the screen
             ParkInteriorStates(n3d);
-            CockpitInstruments.Mount(n3d, _interiorScene);
+            CockpitInstruments.Mount(n3d, AirframeRegistry.Shared.StockNodeOf(root.Name), _interiorScene);
             // The dials stand proud of the panel, so their sun shadow lands on it. Set before the
             // transplant, which moves these nodes with their setting.
             if (CockpitTransplant.FindNamed(n3d, "gauges") is { } gauges)

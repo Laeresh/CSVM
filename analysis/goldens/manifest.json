@@ -95,7 +95,7 @@
     {
       "name": "c1-cockpit",
       "frame": 120,
-      "hash": "464c4cb37df46478de0b7da39f819b61",
+      "hash": "0c5cfe47ee219ffebbf3a84cbb72a942",
       "exercises": "Held pitch-and-roll flight from the pilot's seat: the cockpit1 interior in its own SubViewport world, its needles, drum, horizon glass, belt lights and readouts blended in gamma space, canopy and gunsight over world-lit C1; frame-sensitive 43.35 %.",
       "args": ["--chapter=C1", "--plane=player_bhawk", "--view=cockpit", "--hold=0.2,0.1,0,1", "--det", "--mute"]
     },
