@@ -11,7 +11,8 @@
 # "City models"); it writes its own files and prints CITY lines. -Folder generated_models runs a
 # generator of the generated worlds' models from CSVM/data/generated_models (docs/tooling.md, "Farm-town
 # models" and "Coal-town models"): -Species farm_town, coal_town, farms, setpieces, sortie, cargo_hull or zeppelin, whose lines
-# start with that name in capitals. -Species zeppelin builds the class -Class names ("Zeppelin classes"); -Fins <form>
+# start with that name in capitals. -Species zeppelin builds the class -Class names ("Zeppelin classes"), or the class
+# file -Class gives the path of, into .scratch/zeppelin_scratch/; -Fins <form>
 # builds it with another fin form into .scratch/zeppelin_fins/ instead of models/, -Flak with every turret a flak
 # turret into .scratch/zeppelin_flak/. -Species hinge_box writes the model-animation test fixture. All but farm_town
 # and hinge_box read the Poly Haven photos named in its MATERIALS.md.
@@ -58,7 +59,7 @@ if (-not $NoRender) { $pyArgs += @('--render', $scratch) }
 if ($Class) { $pyArgs += @('--class', $Class) }
 if ($Fins) { $pyArgs += @('--fins', $Fins) }
 if ($Flak) { $pyArgs += @('--flak') }
-$log = Join-Path $scratch "$Species$(if ($Class) { "_$Class" }).log"
+$log = Join-Path $scratch "$Species$(if ($Class) { "_$([IO.Path]::GetFileNameWithoutExtension($Class))" }).log"
 
 # Blender writes to stderr; under Stop, PowerShell 5.1 turns a redirected stderr line into a throw.
 $ErrorActionPreference = 'Continue'

@@ -10,7 +10,8 @@ Y up, the bow toward -Z, starboard +X, the origin at the envelope's middle), wit
 - turret0..t-1, one per gun turret in the class file's order, each with gun<i> (its barrels), turret<i>_wreck and
   the empties turret<i>_at (traverse pivot), gun<i>_at (trunnions) and firepoint<i>; the flak turrets are the same
   nodes under flak_ (flak_turret0, flak_gun0: a rocket rack). Mounts are placed by the class's turret places
-  (mounts()). Their seats are in near0.
+  (mounts()). Their seats are in near0, with each gun pod and the tail turret's housing; an engine turret's deck is
+  its nacelle's own.
 - crane_<kind> and crane_<kind>_arm, one per entry of the shape's hooks (crane_side, crane_side1, ...): the kit's
   trapeze, side crane or stern crane (zeppelin_kit.crane_<kind>), its fixed base and its arm, with the arm's hull
   col_crane_<kind>_arm and the empty hookpoint_<kind> at the hook. The action crane_<kind> swings the arm from
@@ -28,7 +29,8 @@ Y up, the bow toward -Z, starboard +X, the origin at the envelope's middle), wit
   hangar<i>_door_l and hangar<i>_door_r, shut as drawn, and the empty hangar<i>_origin a launch leaves from. The
   action open_hangar<i> swings the leaves down. Over a gallery, or in a car tall enough, the bay sits behind a door in
   its floor: the leaves are the car's own skin on the hull's atlas, and the casing is the dark well behind them.
-- fins: the class's one fin form (zeppelin_kit.FORMS). near0: the gondolas; a gondola with decks is the kit's gallery.
+- fins: the class's one fin form (zeppelin_kit.FORMS). near0: the gondolas, each a plain car of its form (box or
+  streamlined) or, with decks, the kit's gallery.
 - logo_r, logo_l, logo_fin_r, logo_fin_l: the owner's logo on each flank and each face of the upper fin (the lower fin of
   an inverted Y), material logo.
 - mid and far: the whole hull as stand-ins. collision0..n: convex hulls of the body. col_<part>: a pod's or a
@@ -40,8 +42,9 @@ atlas's UV, how much of each canvas texel takes the owner's colour 1 (red), 2 (g
 owner kind; the class file's shape.masks draws them. docs/formats/zeppelin-classes.md has the shape block.
 
 Run headless through scripts/MakeVegetationModel.ps1 -Folder generated_models -Species zeppelin -Class <class>
--NoRender. -Fins <form> builds the class with another fin form into .scratch/zeppelin_fins/ for a look, and -Flak
-builds it with every turret a flak turret into .scratch/zeppelin_flak/.
+-NoRender; -Class may also name a class file elsewhere by its path, built into .scratch/zeppelin_scratch/ for a look.
+-Fins <form> builds the class with another fin form into .scratch/zeppelin_fins/ for a look, and -Flak builds it with
+every turret a flak turret into .scratch/zeppelin_flak/.
 """
 
 import json
@@ -73,6 +76,10 @@ DOOR_LEAVES = ("_door_r", "_door_l")
 # A plain car's floor door, over its floor's three points (starboard edge, middle, port edge): a leaf each side, hinged at
 # the wall, as the kit's GALLERY_FLOOR hangs a gallery's.
 BOX_FLOOR = ((0, 1, 0, 1), (1, 2, 2, -1))
+# A plain car's form, its gondola entry's form: each end's length as (share of the car's length, multiple of its height),
+# the lesser. The box tapers both ends to a flat face; the streamlined car has a rounded nose and a longer faired tail.
+GONDOLA_ENDS = {"box": ((0.18, 2.5), (0.18, 2.5)), "streamlined": ((0.2, 2.2), (0.3, 4.0))}
+BOX_NOSE = (0.45, 0.6)   # the box's nose face, a share of the car's width and height
 
 
 # ---- the class file
@@ -134,9 +141,11 @@ def check_shape(file, shape, resolved, rules):
             refuse(file, "shape." + k, "a list expected")
         for i, item in enumerate(shape[k]):
             at = "shape.%s[%d]" % (k, i)
-            keys(file, at, item, SHAPE[k] + (("decks",) if k == "gondolas" else ()), {"decks"})
+            keys(file, at, item, SHAPE[k] + (("decks", "form") if k == "gondolas" else ()), {"decks", "form"})
             for f in SHAPE[k]:
                 number(file, "%s.%s" % (at, f), item[f], int if f == "count" else float)
+            if "form" in item and (item["form"] not in GONDOLA_ENDS or "decks" in item):
+                refuse(file, at + ".form", "a plain car's form (one of %s) expected; a gallery has its own" % ", ".join(GONDOLA_ENDS))
             decks = item.get("decks", [])
             if not isinstance(decks, list) or ("decks" in item and not decks):
                 refuse(file, at + ".decks", "a list of [from, to] stretches expected")
@@ -184,8 +193,9 @@ def check_shape(file, shape, resolved, rules):
 
 def resolve(name):
     """The class's length, gas bags and engines as the C# reader resolves them (ZeppelinClass.Resolve), and its shape."""
-    file = name + ".json"
-    with open(os.path.join(CLASSES, file), encoding="utf-8-sig") as f:
+    path = name if name.endswith(".json") else os.path.join(CLASSES, name + ".json")
+    file = os.path.basename(path)
+    with open(path, encoding="utf-8-sig") as f:
         cls = json.load(f)
     with open(os.path.join(CLASSES, "rules.json"), encoding="utf-8-sig") as f:
         rules = json.load(f)
@@ -294,10 +304,12 @@ class Ship:
         return Z.GALLERY_FLOOR if "decks" in g else BOX_FLOOR
 
     def box_ends(self, g):
-        """A plain car's straight stretch, between its tapered ends."""
+        """A car's straight stretch, between its shaped ends: the flat floor and straight walls a part mounts on."""
         x, y0, y1, z0, z1 = self.gondola_box(g)
-        end = min(0.18 * (z1 - z0), 2.5 * (y1 - y0))
-        return z0 + end, z1 - end
+        if "decks" in g:
+            return z0 + Z.GALLERY_BOW[0] * (z1 - z0), z1 - Z.GALLERY_STERN[0] * (z1 - z0)
+        (nose, n_h), (tail, t_h) = GONDOLA_ENDS[g.get("form", "box")]
+        return z0 + min(nose * (z1 - z0), n_h * (y1 - y0)), z1 - min(tail * (z1 - z0), t_h * (y1 - y0))
 
     def side_doors(self, g):
         """The doors in car g's walls as (leaf name, flank, z0, z1, bottom, top): each side crane's beside it."""
@@ -353,6 +365,10 @@ class Ship:
             out.append((name, kind, flank, part, point))
         return out
 
+    def tail(self):
+        """The tail turret's housing as the kit's tail_body gives it, clear of the fins' trailing edge at their root."""
+        return Z.tail_body(self.H, max(spec[3][0][2] for spec in Z.fin_specs(self.shape["fins"], self.sz, self.sr)))
+
     def gondola_box(self, g):
         """A gondola's (half-width, bottom, top, bow z, stern z): its top level with the envelope's lowest point
         over its length."""
@@ -383,8 +399,12 @@ def gondola(m, ship, g):
         Z.open_box(m, x, y0, y1, za, zb, [d[1:] for d in floor], walls)
     else:
         box(m, -x, x, y0, y1, za, zb, PL, top=True, bottom=True)
-    taper_box(m, x, y0, y1, za, z0, (0.45, 0.6), PL)
-    taper_box(m, x, y0, y1, zb, z1, (0.55, 0.65), PL)
+    if g.get("form", "box") == "streamlined":
+        Z.streamlined_ends(m, x, y0, y1, z0, za, zb, z1, lambda z: H.under(0.0, z) + 0.5)
+    else:
+        taper_box(m, x, y0, y1, za, z0, BOX_NOSE, PL)
+        taper_box(m, x, y0, y1, zb, z1, (0.55, 0.65), PL)
+        Z.taper_windows(m, x, y0, y1, za, z0, BOX_NOSE)
     h = y1 - y0
     for s in (-1, 1):
         for z in np.arange(za + 3.0, zb - 1.0, 4.0):
@@ -392,7 +412,7 @@ def gondola(m, ship, g):
                 continue
             K.face_on(m, (s * x, y0 + 0.5 * h, z), (s, 0, 0), -1.7, 1.7, -0.15, 0.3 * h + 0.15, ST, lift=0.02)
             K.face_on(m, (s * x, y0 + 0.5 * h, z), (s, 0, 0), -1.5, 1.5, 0, 0.3 * h, GL, lift=0.04)
-        K.obox(m, (s * x, y0, (z0 + z1) / 2), (s, 0, 0), -(z1 - z0) / 2 + (za - z0), (z1 - z0) / 2 - (z1 - zb), 0, 0.6, 0, 0.4, ST)
+        K.obox(m, (s * x, y0, (za + zb) / 2), (s, 0, 0), -(zb - za) / 2, (zb - za) / 2, 0, 0.6, 0, 0.4, ST)
         for z in np.arange(za, zb + 0.1, 12.0):
             hx = min(0.6 * H.RX * ship.prof(z), x + 6.0)
             beam(m, (s * (x - 0.8), y1, z), (s * hx, H.under(hx, z) + 0.5, z), ST, 0.6)
@@ -403,38 +423,72 @@ def gondola(m, ship, g):
 
 
 
+PLACES = ("engine", "pod", "nose", "tail", "dorsal", "gondola")
+
+
+def seated(ship):
+    """The engine pods, as (side, n), whose nacelles carry a turret: the first of the rigger's pod order, one a turret."""
+    pods = [(side, n) for side in (-1, 1) for n in range(len(ship.pods()))]
+    return pods[:sum(1 for t in ship.turrets if t["place"] == "engine")]
+
+
+def gun_pods(ship):
+    """Each gun pod's middle, one a pod turret in the class file's order: starboard and port in turn, each pair at a station
+    spread evenly from 30% to 70% of the length, POD_HEIGHT under the waist, as far out as an engine's nacelle."""
+    n = sum(1 for t in ship.turrets if t["place"] == "pod")
+    pairs, H, out = (n + 1) // 2, ship.H, []
+    for j in range(n):
+        side, z = 1 if j % 2 == 0 else -1, ship.z(0.3 + 0.4 * (j // 2 + 0.5) / pairs)
+        at = V((side * (H.RX * ship.prof(z) + Z.POD_OUT), Z.POD_HEIGHT * H.RY, z))
+        for engine in [ship.engine_at(s, k) for s in (-1, 1) for k in range(len(ship.pods()))]:
+            if np.linalg.norm(engine - at) < Z.ENG_HALF + Z.POD_HALF:
+                refuse(ship.name + ".json", "journal.turrets", "gun pod %d at station %.3f runs into an engine's nacelle" % (j, (z + H.L) / (2 * H.L)))
+        out.append((at, side))
+    return out
+
+
 def mounts(ship):
-    """Each turret's (node prefix, number, turret, seat, ventral, aft, sink) in the class file's order. Gun and flak
-    turrets are numbered apart. engine: on top of a pod, one each, in the rigger's pod order (leng1.., then reng1..);
-    nose: on the bow's back; tail: on the stern's point, looking aft; dorsal: spread along the spine; gondola: under
-    the gondolas, dealt in turn and spread along each."""
+    """Each turret's (node prefix, number, turret, seat, ventral, aft, foot) in the class file's order, foot(x, z) the
+    surface its seat stands on (none under a gondola, whose floor is flat). Gun and flak turrets are numbered apart.
+    engine: on the deck of a pod's nacelle, one each, in the rigger's pod order (leng1.., then reng1..); pod: on a gun pod
+    of its own (gun_pods); nose: on the bow's back; tail: on the deck of the housing that closes the stern's point,
+    looking aft; dorsal: spread along the spine; gondola: under the gondolas' straight stretch, dealt in turn and spread
+    along each."""
     H, turrets, cars = ship.H, ship.turrets, ship.shape["gondolas"]
-    total = {p: sum(1 for t in turrets if t["place"] == p) for p in ("engine", "nose", "tail", "dorsal", "gondola")}
+    total = {p: sum(1 for t in turrets if t["place"] == p) for p in PLACES}
     pods = [(side, n) for side in (-1, 1) for n in range(len(ship.pods()))]
     for place, most in (("engine", len(pods)), ("nose", 1), ("tail", 1), ("gondola", total["gondola"] if cars else 0)):
         if total[place] > most:
             refuse(ship.name + ".json", "journal.turrets", "%d %s turret(s), the hull has room for %d" % (total[place], place, most))
+    if total["tail"] and max(H.RX, H.RY) * ship.prof(H.L) > Z.TAIL_R:
+        refuse(ship.name + ".json", "journal.turrets", "a tail turret stands on a stern that closes to under %g m, this one ends at %.1f m" % (Z.TAIL_R, H.RY * ship.prof(H.L)))
+    envelope = lambda x, z: -H.under(x, z)
+    gun = gun_pods(ship)
     seen, number, out = dict.fromkeys(total, 0), {"gun": 0, "flak": 0}, []
     for t in turrets:
         place, j = t["place"], seen[t["place"]]
         seen[place] += 1
-        ventral, aft = False, False
+        ventral, aft, foot = False, False, None
         if place == "engine":
-            at, sink = ship.engine_at(*pods[j]) + V((0.0, 3.3, 4.5)), 0.6
-        elif place == "nose":
-            z = ship.z(0.04)
-            at, sink = V((0.0, H.RY * ship.prof(z), z)), 3.0
+            at = ship.engine_at(*pods[j]) + V(Z.ENGINE_SEAT)
+            foot = Z.nacelle_body(ship.engine_at(*pods[j])).top
+        elif place == "pod":
+            at, foot = gun[j][0] + V((0.0, Z.POD_SEAT, 0.0)), Z.pod_body(gun[j][0]).top
         elif place == "tail":
-            at, sink, aft = V((0.0, 0.0, H.L + 1.5)), 1.5, True
-        elif place == "dorsal":
-            z = ship.z(0.25 + 0.4 * (j + 0.5) / total["dorsal"])
-            at, sink = V((0.0, H.RY * ship.prof(z), z)), 0.6
+            body, _, zt = ship.tail()
+            at, aft, foot = V((0.0, Z.TAIL_SEAT, zt)), True, body.top
+        elif place in ("nose", "dorsal"):
+            z = ship.z(0.04) if place == "nose" else ship.z(0.25 + 0.4 * (j + 0.5) / total["dorsal"])
+            # Raised where the envelope under the seat's top would bury its back, as it does on a steep bow.
+            rim = max(envelope(Z.SEAT[1] * math.cos(a), z + Z.SEAT[1] * math.sin(a)) for a in np.linspace(0.0, 2 * math.pi, 29))
+            at, foot = V((0.0, max(envelope(0.0, z), rim + Z.SEAT_DROP - Z.TURRET_AT), z)), envelope
         else:
             g = j % len(cars)
-            x, y0, y1, z0, z1 = ship.gondola_box(cars[g])
+            x, y0 = ship.gondola_box(cars[g])[:2]
+            za, zb = ship.box_ends(cars[g])
             on = len(range(g, total["gondola"], len(cars)))
-            at, sink, ventral = V((0.0, y0, z0 + (z1 - z0) * (j // len(cars) + 0.5) / on)), 0.0, True
-        out.append(("flak_" if t["kind"] == "flak" else "", number[t["kind"]], t, at, ventral, aft, sink))
+            at, ventral = V((0.0, y0, za + (zb - za) * (j // len(cars) + 0.5) / on)), True
+        out.append(("flak_" if t["kind"] == "flak" else "", number[t["kind"]], t, at, ventral, aft, foot))
         number[t["kind"]] += 1
     return out
 
@@ -463,6 +517,9 @@ def hangars(ship):
         if car:
             gx, gy0, gy1 = ship.gondola_box(car)[:3]
             fy, hx = gy0, min(Z.BAY[0], gx - Z.BAY_RIM)
+            za, zb = ship.box_ends(car)
+            if not za <= z - Z.BAY[1] - Z.BAY_RIM < z + Z.BAY[1] + Z.BAY_RIM <= zb:
+                refuse(ship.name + ".json", "shape.hangars[%d]" % i, "the bay runs past the car's flat floor, %.1f to %.1f" % (za, zb))
             car = car if "decks" in car or gy1 - gy0 > Z.BAY[2] + 3.5 else None
         else:
             fy, hx = ship.H.under(0.0, z), Z.BAY[0]
@@ -496,20 +553,27 @@ def build(ship):
         hull_set["envelope%d" % si] = H.envelope(si)
         hull_set["frame%d" % si] = H.frame(si)
     fit, marks = {}, {}
+    seats = seated(ship)
     for side in (-1, 1):
         for n in range(pods):
-            name, at = Z.engine_name(side, n), ship.engine_at(side, n)
-            fit[name], fit[name + "_prop"] = Z.nacelle(H, at, side), Z.propeller(at)
-            fit[name + "_wreck"] = Z.nacelle_wreck(H, at, side, Z.seeded(ship.name, "wreck%d%d" % (side, n)))
+            name, at, seat = Z.engine_name(side, n), ship.engine_at(side, n), (side, n) in seats
+            fit[name], fit[name + "_prop"] = Z.nacelle(H, at, side, seat), Z.propeller(at)
+            fit[name + "_wreck"] = Z.nacelle_wreck(H, at, side, Z.seeded(ship.name, "wreck%d%d" % (side, n)), seat)
             marks[name + "_hub"] = Z.hub(at)
+    # The gun pods and the tail's housing are fixed structure, built into near0 with the seats.
+    for at, side in gun_pods(ship):
+        Z.gun_pod(near, H, at, side)
+        Z.nacelle_stand_in(mid, H, at, side)
+    if any(t["place"] == "tail" for t in ship.turrets):
+        Z.tail_housing(near, H, ship.tail())
     battery_cols = {}
     for node, _, _, casemate, guns in batteries(ship):
         fit[node] = casemate
         for gun, mesh, door, col, _, _ in guns:
             fit[gun], fit[gun + "_door"], battery_cols["col_" + gun] = mesh, door, col
     turret_cols = {}
-    for prefix, i, t, at, ventral, aft, sink in mounts(ship):
-        Z.turret_seat(near, at, ventral, aft, sink)
+    for prefix, i, t, at, ventral, aft, foot in mounts(ship):
+        Z.turret_seat(near, at, ventral, aft, foot=foot, r=Z.SEAT if t["place"] in ("nose", "dorsal", "gondola") else Z.DECK_SEAT)
         name = "%sturret%d" % (prefix, i)
         fit[name], fit["%sgun%d" % (prefix, i)], fit[name + "_wreck"], turret_cols["col_" + name], rig = Z.turret_parts(
             at, t["kind"] == "flak", t.get("barrels", 1), ventral, aft, Z.seeded(ship.name, "wreck" + name))
@@ -526,6 +590,9 @@ def build(ship):
             moves.append(lambda obj, leaf=leaf, name=name, at=at, side=side, kind=kind, hoist=hoist: Z.door_motion(obj[leaf], name, at, side, Z.stow_seconds(kind, hoist)))
     for i, station in enumerate(shape.get("bay_doors", [])):
         gx, gy0 = ship.gallery(station, "shape.bay_doors[%d]" % i)[:2]
+        za, zb = ship.box_ends(ship.car(station))
+        if not za <= ship.z(station) - 8.0 < ship.z(station) + 8.0 <= zb:
+            refuse(ship.name + ".json", "shape.bay_doors[%d]" % i, "the bay runs past the car's flat floor, %.1f to %.1f" % (za, zb))
         left, at_l, right, at_r = Z.bay_doors(near, gx, gy0, ship.z(station))
         for leaf, mesh, at, side in (("bay_door%d_l" % i, left, at_l, -1), ("bay_door%d_r" % i, right, at_r, 1)):
             fit[leaf] = mesh
@@ -557,6 +624,12 @@ def build(ship):
     for i, g in enumerate(shape["gondolas"]):
         x, y0, y1, z0, z1 = ship.gondola_box(g)
         cols["collision%d" % len(cols)] = K.col_box(-x, x, y0, y1, z0, z1)
+    for (x, y, z), _ in gun_pods(ship):
+        cols["collision%d" % len(cols)] = K.col_box(x - 5.2, x + 5.2, y - 5.2, y + Z.POD_SEAT + Z.TURRET_AT - Z.DECK_SHOW, z - Z.POD_HALF - 0.8, z + Z.POD_HALF + 1.0)
+    if any(t["place"] == "tail" for t in ship.turrets):
+        body, collar, _ = ship.tail()
+        r, z0, z1 = collar.stations[0][1], collar.stations[0][0], body.stations[-1][0]
+        cols["collision%d" % len(cols)] = K.col_box(-r, r, -r, r, z0, z1)
     for side in (-1, 1):
         for n in range(pods):
             cols["col_" + Z.engine_name(side, n)] = Z.nacelle_collision(ship.engine_at(side, n))
@@ -592,20 +665,24 @@ def layout(spec, L):
 
 def main():
     p = Z.arg_parser()
-    p.add_argument("--class", dest="cls", required=True, help="the class file's name, chicago for zeppelins/chicago.json")
+    p.add_argument("--class", dest="cls", required=True, help="the class file's name, chicago for zeppelins/chicago.json, or the "
+                   "path of a class file elsewhere, for a look; that model goes to .scratch/zeppelin_scratch/")
     p.add_argument("--fins", help="another fin form, for a look; the model goes to .scratch/zeppelin_fins/")
     p.add_argument("--flak", action="store_true", help="every turret a flak turret, for a look; the model goes to .scratch/zeppelin_flak/")
     args = p.parse_args(Z.argv())
     resolved, shape = resolve(args.cls)
+    scratch = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(Z.HERE))), ".scratch")
+    if args.cls.endswith(".json"):
+        args.out = os.path.join(scratch, "zeppelin_scratch")
     if args.flak:
         resolved["turrets"] = [{"kind": "flak", "place": t["place"]} for t in resolved["turrets"]]
-        args.out = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(Z.HERE))), ".scratch", "zeppelin_flak")
+        args.out = os.path.join(scratch, "zeppelin_flak")
     if args.fins:
         if args.fins not in Z.FORMS:
             raise SystemExit("--fins: unknown fin form %r (one of %s)" % (args.fins, ", ".join(Z.FORMS)))
         shape = dict(shape, fins=args.fins)
-        args.out = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(Z.HERE))), ".scratch", "zeppelin_fins")
-    name = args.cls
+        args.out = os.path.join(scratch, "zeppelin_fins")
+    name = os.path.splitext(os.path.basename(args.cls))[0]
     ship = Ship(name, resolved, shape)
     B, mats, col_mat, logo_mat = Z.scene(args)
     hull_set, fit, logos, cols, marks, moves = build(ship)
@@ -706,11 +783,26 @@ def render(obj, ship, out, model_dir, sections):
     shot("fins__astern")
     # The first turret of each place, close, from outboard and ahead of where it looks.
     shown = set()
-    for prefix, i, t, at, ventral, aft, sink in mounts(ship):
+    for prefix, i, t, at, ventral, aft, _ in mounts(ship):
         if t["place"] not in shown:
             shown.add(t["place"])
             aim(tuple(at), (1.0 if at[0] >= 0 else -1.0, -0.4 if ventral else 0.45, 0.6 if aft else -0.6), 32)
             shot("turret__" + t["place"])
+            if t["place"] in ("tail", "engine", "pod"):
+                aim(tuple(at), (1.0 if at[0] >= 0 else -1.0, 0.08, 0.0), 30)
+                shot("turret__%s_side" % t["place"])
+            if aft:
+                aim(tuple(at), (0.3, 0.25, 1.0), 40)
+                shot("turret__tail_astern")
+    # Each plain car's front, from ahead and from the starboard bow, and its length from the side.
+    for i, g in enumerate([g for g in ship.shape["gondolas"] if "decks" not in g]):
+        x, y0, y1, z0, z1 = ship.gondola_box(g)
+        dist = 4.0 * (2 * x + y1 - y0)
+        for stem, d in (("ahead", (0.05, -0.08, -1.0)), ("quarter", (0.8, -0.25, -0.75))):
+            aim((0.0, (y0 + y1) / 2, z0), d, dist)
+            shot("car__%d_%s" % (i, stem))
+        aim((0.0, (y0 + y1) / 2, (z0 + z1) / 2), (1.0, -0.12, 0.0), max(dist, 2.0 * (z1 - z0)))
+        shot("car__%d_side" % i)
     for name, kind, flank, (_, _, pivot, _, _), point in ship.hooks():
         leaves = [(name + leaf, ship.door_leaves[name + leaf][2]) for leaf in DOOR_LEAVES if name + leaf in ship.door_leaves]
         for leaf, side in leaves:

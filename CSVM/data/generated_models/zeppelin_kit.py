@@ -126,6 +126,53 @@ def taper_box(m, x, y0, y1, z0, z1, f, k):
     poly(m, b, k, (0, 0, 1 if z1 > z0 else -1))
 
 
+class Body:
+    """A body lofted along z about (cx, cy) through stations (z, r, crown, p), bow first: each section a half circle of
+    radius r below the axis and, above it, a superellipse of exponent p up to crown, so a back can flatten into a deck a
+    turret's seat stands in. Its ring points are tube()'s, so a round station meets a tube of the same radius."""
+
+    def __init__(self, cx, cy, stations, n=12):
+        self.cx, self.cy, self.stations, self.n = cx, cy, stations, n
+
+    def ring(self, z, r, crown, p):
+        pts = []
+        for i in range(self.n):
+            ca, sa = math.cos(2 * math.pi * i / self.n), math.sin(2 * math.pi * i / self.n)
+            if sa > 1e-9:
+                ca, sa = math.copysign(abs(ca) ** (2.0 / p), ca), crown / r * sa ** (2.0 / p)
+            pts.append(V((self.cx + r * ca, self.cy + r * sa, z)))
+        return pts
+
+    def mesh(self, m, k, ends=(0.0, 0.0)):
+        """The body into m in k. Each end is None (open, where it meets another part), 0 (flat) or a point that far out."""
+        rings = [self.ring(*s) for s in self.stations]
+        n = self.n
+        for a, b in zip(rings, rings[1:]):
+            for i in range(n):
+                j = (i + 1) % n
+                q = [a[i], a[j], b[j], b[i]]
+                mid = sum(q) / 4
+                poly(m, q, k, V((mid[0] - self.cx, mid[1] - self.cy, 0.0)))
+        for ring, end, d in ((rings[0], ends[0], -1), (rings[-1], ends[1], 1)):
+            if end == 0.0:
+                poly(m, ring, k, (0, 0, d))
+            elif end is not None:
+                tip = V((self.cx, self.cy, ring[0][2] + d * end))
+                for i in range(n):
+                    a, b = ring[i], ring[(i + 1) % n]
+                    poly(m, [a, b, tip], k, V(((a[0] + b[0]) / 2 - self.cx, (a[1] + b[1]) / 2 - self.cy, d * end)))
+        return m
+
+    def top(self, x, z):
+        """The drawn body's upper surface over (x, z), on its facets, so a seat's foot set under it shows no gap."""
+        zs = [s[0] for s in self.stations]
+        i = min(max(int(np.searchsorted(zs, z)) - 1, 0), len(zs) - 2)
+        u = min(max((z - zs[i]) / (zs[i + 1] - zs[i]), 0.0), 1.0)
+        ring = [a + (b - a) * u for a, b in zip(self.ring(*self.stations[i]), self.ring(*self.stations[i + 1]))]
+        upper = sorted((p[0], p[1]) for p in ring[:self.n // 2 + 1])
+        return float(np.interp(x, [p[0] for p in upper], [p[1] for p in upper]))
+
+
 # ---- the envelope
 
 class Hull:
@@ -443,28 +490,119 @@ def engine_name(side, n):
     return "%seng%d" % ("l" if side < 0 else "r", n + 1)
 
 
-def nacelle(H, at, side):
+def nacelle(H, at, side, seat=False):
+    """An engine nacelle at at; with seat, its back rises aft into the deck a turret's seat stands in (nacelle_body)."""
     m = Mesh()
     x, y, z = at
-    k = H.prof(z)
     tube(m, x, y, z - ENG_HALF - 1.6, z - ENG_HALF, 2.2, 4.0, FP, 12, cap0=DK)
     tube(m, x, y, z - ENG_HALF, z - 2.0, 4.0, 4.3, FP, 12)
-    tube(m, x, y, z - 2.0, z + 5.0, 4.3, 3.4, FS, 12)
-    tube(m, x, y, z + 5.0, z + ENG_HALF, 3.4, 1.6, FS, 12, cap1=FS)
+    if seat:
+        nacelle_body(at).mesh(m, FS, ends=(None, 0.0))
+    else:
+        tube(m, x, y, z - 2.0, z + 5.0, 4.3, 3.4, FS, 12)
+        tube(m, x, y, z + 5.0, z + ENG_HALF, 3.4, 1.6, FS, 12, cap1=FS)
     for i in range(6):
         # Cowl bands and the exhaust stubs along the top.
         beam(m, (x - 1.2, y + 3.5, z - 7.0 + i * 1.3), (x - 2.4, y + 5.0, z - 6.4 + i * 1.3), CA, 0.35)
         beam(m, (x + 1.2, y + 3.5, z - 7.0 + i * 1.3), (x + 2.4, y + 5.0, z - 6.4 + i * 1.3), CA, 0.35)
     box(m, x - 1.6, x + 1.6, y - 6.4, y - 3.2, z - 8.0, z - 2.0, FS, bottom=True)  # the radiator
     K.face_on(m, (x, y - 5.2, z - 8.0), (0, 0, -1), -1.4, 1.4, -1.0, 1.0, DK, lift=0.03)
-    # The outrigger: two struts to the flank, one up to the envelope, a walkway along the lower one.
-    x0, y0 = side * H.RX * k * 0.86, -H.RY * k * 0.5
-    beam(m, (x0, y0, z - 5.0), (x - side * 3.0, y, z - 4.0), FS, 0.8)
-    beam(m, (x0, y0, z + 5.0), (x - side * 3.0, y, z + 4.0), FS, 0.8)
-    yu = y0 + 34.0   # the upper strut meets the envelope above the waist
-    beam(m, (side * H.RX * k * 0.985 * math.sqrt(1.0 - (yu / (H.RY * k)) ** 2), yu, z), (x - side * 1.0, y + 3.0, z), FS, 0.6)   # ends inside the cowl, which is 4 m in radius here
-    lattice(m, [(x0, y0, z - 5.0), (x0, y0, z + 5.0)], [(x - side * 3.0, y, z - 4.0), (x - side * 3.0, y, z + 4.0)], FG, 6, t=0.2, lace=0.2)
+    outrigger(m, H, at, side, FS, FG)
     return m
+
+
+def outrigger(m, H, at, side, k, lace):
+    """Two struts from the flank to a pod at at, one up to the envelope, and a walkway along the lower one."""
+    x, y, z = at
+    p = H.prof(z)
+    x0, y0 = side * H.RX * p * 0.86, -H.RY * p * 0.5
+    beam(m, (x0, y0, z - 5.0), (x - side * 3.0, y, z - 4.0), k, 0.8)
+    beam(m, (x0, y0, z + 5.0), (x - side * 3.0, y, z + 4.0), k, 0.8)
+    yu = y0 + 34.0   # the upper strut meets the envelope above the waist
+    beam(m, (side * H.RX * p * 0.985 * math.sqrt(1.0 - (yu / (H.RY * p)) ** 2), yu, z), (x - side * 1.0, y + 3.0, z), k, 0.6)   # ends inside the pod, which is 4 m in radius here
+    lattice(m, [(x0, y0, z - 5.0), (x0, y0, z + 5.0)], [(x - side * 3.0, y, z - 4.0), (x - side * 3.0, y, z + 4.0)], lace, 6, t=0.2, lace=0.2)
+
+
+# A turret on an engine stands this far over, and aft of, the nacelle's middle; the nacelle's back rises into a deck round it.
+ENGINE_SEAT = (0.0, 3.3, 4.5)
+
+
+def nacelle_body(at):
+    """A seated nacelle from its widest ring aft: the back rises from the round cowl into a flat deck, wider than the cowl
+    so the turret's collar does not overhang it, which lies DECK_SHOW under the turret's pivot, and falls away under the
+    seat's back to the propeller's hub."""
+    x, y, z = at
+    top = ENGINE_SEAT[1] + TURRET_AT - DECK_SHOW
+    return Body(x, y, [(z - 2.0, 4.3, 4.3, 2.0), (z + 0.5, 4.75, top - 0.15, 3.5), (z + 1.2, 4.95, top, 6.0), (z + 4.5, 4.85, top, 6.0),
+                       (z + 6.6, 4.4, top - 0.35, 4.0), (z + 8.1, 3.3, 3.5, 2.8), (z + ENG_HALF, 1.6, 1.6, 2.0)])
+
+
+# ---- the gun pod: a nacelle's body with no engine, on the same outrigger, its back a deck for a turret
+
+POD_HEIGHT = -0.6   # the pod's middle under the waist, a share of the half-height, below the engines' usual rows
+POD_OUT = 14.0      # out from the flank, as an engine's nacelle
+POD_SEAT = 3.1      # the turret's foot over the pod's middle
+POD_HALF = 13.0     # the pod's half length, so its turret's collar stands well inside its back
+
+
+def pod_body(at):
+    x, y, z = at
+    top = POD_SEAT + TURRET_AT - DECK_SHOW
+    return Body(x, y, [(z - 12.5, 1.45, 1.45, 2.0), (z - 11.0, 3.5, 3.5, 2.0), (z - 8.7, 4.8, top, 2.5), (z - 6.1, 5.2, top - 0.3, 3.0),
+                       (z - 4.9, 5.2, top, 6.0), (z + 4.9, 5.1, top, 6.0), (z + 6.7, 4.5, top - 0.4, 2.6), (z + 10.2, 2.8, 2.8, 2.0),
+                       (z + POD_HALF, 0.9, 0.9, 2.0)], n=16)
+
+
+def gun_pod(m, H, at, side):
+    """A gun pod with its middle at at, off the flank side (+1 starboard), into m: plated, round-nosed, on an outrigger."""
+    pod_body(at).mesh(m, PL, ends=(0.8, 1.0))
+    x, y, z = at
+    # A steel band round the pod ahead of the deck, so the plate does not read as one cast.
+    Body(x, y, [(z - 7.4, 5.05, 4.25, 2.7), (z - 6.8, 5.25, 4.2, 2.9)], n=16).mesh(m, ST, ends=(None, None))
+    outrigger(m, H, at, side, ST, GI)
+
+
+# ---- the tail turret's housing: the stern's point cut where its radius falls to TAIL_R, a steel collar over the cut, and a
+# plated barrel behind it whose back is the turret's deck, closing aft in a cone that holds any tip the envelope draws
+
+TAIL_R = 3.4
+TAIL_SEAT = 2.6   # the turret's foot over the hull's axis
+
+
+def tail_body(H, fins_end):
+    """The housing's (body, collar ahead of it, z of the turret's axis). The collar stands where the stern's radius falls to
+    TAIL_R, or aft of fins_end, the fins' trailing edge at their root, where that is further aft, and the barrel swells from
+    the collar to its deck's radius."""
+    R = max(H.RX, H.RY)
+    env = lambda z: R * H.prof(z) + 0.3
+    lo, hi = 0.0, H.L
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if R * H.prof(mid) > TAIL_R else (lo, mid)
+    zc, r = max(lo, fins_end + 1.5), TAIL_R + 0.3
+    swell = r - env(zc)
+    zd = zc + 0.5 + 2.5 * swell
+    zt = zd + 3.4
+    top = TAIL_SEAT + TURRET_AT - DECK_SHOW
+    end = max(zt + 8.6, H.L + 5.5 if H.prof(H.L) > 0 else 0.0)
+    ahead = [(zc, env(zc), env(zc), 2.0)] + ([(zd - 1.2 * swell, r - 0.25 * swell, r - 0.25 * swell, 2.0)] if swell > 0.1 else [])
+    body = Body(0.0, 0.0, ahead + [(zd, r - 0.05, top - 0.15, 3.5), (zt - 3.2, r, top, 6.0), (zt + 1.5, r, top, 6.0), (zt + 3.4, r - 0.25, top, 6.0),
+                                   (zt + 5.0, r - 0.8, r - 0.6, 2.6), (zt + 6.6, r - 1.7, r - 1.7, 2.0), (end - 0.8, 0.6, 0.6, 2.0)], n=16)
+    collar = Body(0.0, 0.0, [(zc - 1.2, env(zc - 1.2), env(zc - 1.2), 2.0), (zc, env(zc), env(zc), 2.0)], n=16)
+    return body, collar, zt
+
+
+def tail_housing(m, H, housing):
+    """The tail turret's housing, as tail_body gives it, into m."""
+    body, collar, _ = housing
+    body.mesh(m, PL, ends=(None, 1.0))
+    collar.mesh(m, ST, ends=(None, None))
+    # The collar's front edge, from the canvas out to the band, so no sky shows between the two.
+    z = collar.stations[0][0]
+    inner, outer = [H.hull(2 * math.pi * i / 16, z) for i in range(16)], collar.ring(*collar.stations[0])
+    for i in range(16):
+        j = (i + 1) % 16
+        poly(m, [inner[i], inner[j], outer[j], outer[i]], ST, (0, 0, -1))
 
 
 def propeller(at):
@@ -479,8 +617,8 @@ def propeller(at):
     return m
 
 
-def nacelle_wreck(H, at, side, rng):
-    m = A.charred(nacelle(H, at, side), rng, 0.8)
+def nacelle_wreck(H, at, side, rng, seat=False):
+    m = A.charred(nacelle(H, at, side, seat), rng, 0.8)
     x, y, z = at
     b = Mesh()
     box(b, -0.5, 0.5, 0.9, 5.0, -0.12, 0.12, CH, top=True, bottom=True)
@@ -520,12 +658,45 @@ def turret_frame(ventral, aft):
     return rot(ry=180.0 if aft else 0.0) @ rot(rz=180.0 if ventral else 0.0)
 
 
-def turret_seat(m, at, ventral=False, aft=False, sink=0.0):
-    """The ring a turret stands on, its column sunk sink metres into its mount, into m."""
+DECK_SHOW = 0.3          # how far the deck a seat is set in lies under the traverse pivot
+SEAT = (4.8, 3.35)       # a seat's plinth at its foot, and its collar
+DECK_SEAT = (3.6, 3.35)  # a seat set in a deck: the collar with the deck round it, and next to no plinth
+SEAT_DROP = 0.3          # how far a seat's foot reaches under the surface it stands on
+COLLAR = (3.05, 1.85)    # the collar's bore, clear of a flak drum's 2.9 m, and its top over the seat's foot
+PLINTH = ((0.0, 0.0), (0.38, 0.35), (0.82, 0.75), (1.0, 1.0))   # (share of the way in to the collar, of the way up to it)
+
+
+def turret_seat(m, at, ventral=False, aft=False, sink=0.0, foot=None, r=SEAT):
+    """The seat a turret stands in, into m: a plinth that fairs from the surface under it in to a ring collar round the
+    turret's foot. The surface is foot(x, z), or, without one, flat sink metres under the seat's foot. The plinth's foot
+    reaches SEAT_DROP under the surface and each of its rings follows the surface under it, so a seat on a curve neither
+    floats over it nor stands buried in it."""
+    R, n = turret_frame(ventral, aft), 16
+    bore, top = COLLAR
+    surface = (lambda p: foot(*(V(at) + R @ p)[[0, 2]]) - at[1]) if foot else (lambda p: -sink)
+    rings, collar = [], []
+    for i in range(n):
+        d = V((math.cos(2 * math.pi * i / n), 0.0, math.sin(2 * math.pi * i / n)))
+        ps = [d * (r[0] + (r[1] - 0.05 - r[0]) * u) for u, _ in PLINTH]
+        ys = [surface(p) for p in ps] + [surface(d * r[1])]
+        # The collar starts over the highest surface out to the plinth's foot, so a deck or a steep bow neither buries it
+        # nor folds the plinth back under it.
+        base = min(max(1.15, max(ys) + 0.1), top - 0.25)
+        ring = [p + V((0.0, y - SEAT_DROP if j == 0 else y + (base - y) * v, 0.0)) for j, (p, y, (_, v)) in enumerate(zip(ps, ys, PLINTH))]
+        rings.append(ring)
+        collar.append([d * r[1] + V((0.0, base, 0.0)), d * r[1] + V((0.0, top, 0.0)), d * bore + V((0.0, top, 0.0)),
+                       d * bore + V((0.0, TURRET_AT, 0.0))])
     b = Mesh()
-    A.frustum(b, 0.0, 0.0, 3.6, 3.2, -sink, TURRET_AT, 14, ST, top=ST)
-    K.cylinder(b, 0.0, 0.0, 3.6, -sink - 0.01, -sink, 14, ST, bottom=ST)
-    put(m, b, turret_frame(ventral, aft), at)
+    for i in range(n):
+        j, out = (i + 1) % n, V((math.cos(2 * math.pi * (i + 0.5) / n), 0.0, math.sin(2 * math.pi * (i + 0.5) / n)))
+        for a in range(len(PLINTH) - 1):
+            poly(b, [rings[i][a], rings[j][a], rings[j][a + 1], rings[i][a + 1]], PL, out)
+        poly(b, [rings[i][-1], rings[j][-1], collar[j][0], collar[i][0]], ST, UP)
+        poly(b, [collar[i][0], collar[j][0], collar[j][1], collar[i][1]], ST, out)
+        poly(b, [collar[i][1], collar[j][1], collar[j][2], collar[i][2]], ST, UP)
+        poly(b, [collar[i][2], collar[j][2], collar[j][3], collar[i][3]], ST, -out)
+    poly(b, [c[3] for c in collar], ST, UP)
+    put(m, b, R, at)
 
 
 def turret_parts(at, flak, barrels, ventral, aft, rng):
@@ -1028,6 +1199,103 @@ def wall_door(m, x, flank, door):
     ring = lambda z: [V((flank * x, yb, z)), V((flank * x, yt, z))]
     K.put(m, door_well(ring, d0, d1, 0, 1, flank * side_back(x), axis=0))
     return hull_door(ring, d0, d1, ((0, 1, 0, -flank),), (flank * (x - 50.0), (yb + yt) / 2), PL)[0]
+
+
+# ---- a plain car's ends. A car's windows are a band from half to four fifths of its height up its walls; the ends carry
+# the same band round to the front, so the bridge looks ahead.
+
+CAR_BAND = (0.5, 0.8)   # the window band's foot and head, shares of the car's height over its floor
+CAR_FRAME = 0.15        # the steel frame showing round a pane
+
+
+def taper_windows(m, x, y0, y1, za, z0, f, pane=2.2):
+    """Panes round the forward taper taper_box draws from za to the end at z0, drawn in to f: along both slanted walls
+    and across the end, each on a steel frame, the band following the taper as it narrows."""
+    h, cy = y1 - y0, (y0 + y1) / 2
+
+    def at(s, t, v):
+        """A point on the flank s wall at t along the taper (0 at za) and v up the car's height, as the taper draws in."""
+        return V((s * x * (1 + (f[0] - 1) * t), cy + (y0 + v * h - cy) * (1 + (f[1] - 1) * t), za + (z0 - za) * t))
+
+    v0, v1 = CAR_BAND
+    for s in (-1, 1):
+        n = np.cross(at(s, 1, 0) - at(s, 0, 0), at(s, 0, 1) - at(s, 0, 0))
+        n = n / np.linalg.norm(n) * (1 if n[0] * s > 0 else -1)
+        slant = np.linalg.norm(at(s, 1, 0.65) - at(s, 0, 0.65))
+        count = max(1, int(round(slant / pane)))
+        for i in range(count):
+            t0, t1 = (i + 0.08) / count, (i + 0.92) / count
+            dt, dv = CAR_FRAME / slant, CAR_FRAME / h
+            for (a, b, c, d), k, lift in (((t0 - dt, t1 + dt, v0 - dv, v1 + dv), ST, 0.02), ((t0, t1, v0, v1), GL, 0.04)):
+                poly(m, [at(s, a, c) + n * lift, at(s, b, c) + n * lift, at(s, b, d) + n * lift, at(s, a, d) + n * lift], k, n)
+    # Across the end: the band at the end's own height, split into panes by the frame.
+    half = x * f[0]
+    count = max(1, int(round(2 * half / pane)))
+    yb, yt = at(1, 1, v0)[1], at(1, 1, v1)[1]
+    K.face_on(m, (0.0, yb, z0), (0, 0, -1), -half + 0.05, half - 0.05, -CAR_FRAME, yt - yb + CAR_FRAME, ST, lift=0.02)
+    for i in range(count):
+        u0, u1 = -half + 2 * half * (i + 0.08) / count, -half + 2 * half * (i + 0.92) / count
+        K.face_on(m, (0.0, yb, z0), (0, 0, -1), max(u0, -half + CAR_FRAME), min(u1, half - CAR_FRAME), 0.0, yt - yb, GL, lift=0.04)
+
+
+# A streamlined car's section: flat on top, its walls straight down to a knuckle KNUCKLE of its depth under the top, and
+# under that a bottom that is square where the end meets the car's straight stretch and rounds as the end closes, through
+# CURVE (degrees from the wall to the keel).
+KNUCKLE = 0.55
+CURVE = (15.0, 30.0, 45.0, 60.0, 75.0)
+
+
+def car_section(a, yb, yk, yt, z, w, walls):
+    """The section a either side of the middle from yb up to yt at z, its knuckle at yk, rounded by w (0 square, 1 round),
+    with a point up each wall at each height of walls (between the knuckle and the top, highest first): starboard's top
+    round the keel to port's."""
+    side = [(a, yt)] + [(a, y) for y in walls] + [(a, yk)]
+    for phi in np.radians(CURVE):
+        square = (a * min(1.0, 1.0 / math.tan(phi)), yk - (yk - yb) * min(1.0, math.tan(phi)))
+        round_ = (a * math.cos(phi), yk - (yk - yb) * math.sin(phi))
+        side.append(tuple(sq + (ro - sq) * w for sq, ro in zip(square, round_)))
+    return [V((px, py, z)) for px, py in side + [(0.0, yb)] + [(-px, py) for px, py in side[::-1]]]
+
+
+def streamlined_ends(m, x, y0, y1, z0, za, zb, z1, roof):
+    """A streamlined car's ends either side of its straight stretch za to zb, x either side of the middle and from y0 to
+    y1, into m: a rounded nose to z0, glazed round its front in the walls' window band, and a faired tail to z1 whose keel
+    sweeps up to its flat top. The tail's top rises to roof(z), the envelope's underside, where that is over y1, so the
+    tail closes on a rising envelope; the nose's top stays level, as the straight stretch's does."""
+    h = y1 - y0
+    yk = y1 - KNUCKLE * h
+    band = [y0 + v * h for v in CAR_BAND[::-1]]
+    nose_u = (0.0, 0.1, 0.22, 0.35, 0.5, 0.64, 0.76, 0.86, 0.93, 0.975, 1.0)
+    tail_u = (0.0, 0.1, 0.22, 0.36, 0.5, 0.64, 0.77, 0.88, 0.96, 1.0)
+    # The nose in plan an ellipse, its keel rising to a short stem under the band; the tail drawn in to a thin edge.
+    nose = []
+    for u in nose_u:
+        z = za - (za - z0) * u
+        nose.append(car_section(x * max(0.04, math.sqrt(1 - u * u)), y0 + (yk - 0.04 * h - y0) * u ** 1.6, yk, y1, z, min(1.0, u / 0.3), band))
+    tail = []
+    for u in tail_u:
+        z, d = zb + (z1 - zb) * u, h * (1 - 0.93 * u ** 1.25)
+        yt = y1 + max(0.0, roof(z) - y1) * min(1.0, u / 0.3)
+        ykt = yt - KNUCKLE * d
+        tail.append(car_section(x * max(0.05, 1 - u ** 1.5), yt - d, ykt, yt, z, min(1.0, u / 0.25), [ykt + (b - yk) * d / h for b in band]))
+    n = len(nose[0])
+    band = {1, n - 3}   # the faces from each wall's band head to its foot, starboard and port
+    for rings, dz, glazed in ((nose, -1.0, True), (tail, 1.0, False)):
+        for a, b in zip(rings, rings[1:]):
+            for i in range(n):
+                j = (i + 1) % n
+                q = [a[i], a[j], b[j], b[i]]
+                mid = sum(q) / 4
+                yc = (a[0][1] + a[n // 2][1]) / 2
+                poly(m, q, GL if glazed and i in band else PL, V((mid[0], mid[1] - yc, 0.5 * dz)))
+        poly(m, rings[-1], PL, (0, 0, dz))
+    # The band's frame: its head and foot along each wall, and a mullion at every ring of the nose.
+    for i in band:
+        for a, b in zip(nose, nose[1:]):
+            for p in (i, i + 1):
+                beam(m, a[p], b[p], ST, 0.12)
+        for r in nose[1:-1]:
+            beam(m, r[i], r[i + 1], ST, 0.14)
 
 
 # ---- the battery: a plated casemate on the flank, its gun ports shut by doors hinged along their tops, and a gun

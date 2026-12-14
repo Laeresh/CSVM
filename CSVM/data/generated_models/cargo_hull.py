@@ -244,10 +244,9 @@ def turret_rig(i):
 
 def turret_seat(m, i):
     p, up = turret_seats()[i]
-    y0, y1 = sorted((p[1], p[1] + up * 1.6))
-    A.frustum(m, p[0], p[2], 3.6, 3.2, y0, y1, 14, ST, top=ST)
-    if up < 0:
-        K.cylinder(m, p[0], p[2], 3.6, y0 - 0.01, y0, 14, ST, bottom=ST)
+    # The kit's seat: on the envelope its plinth follows the canvas, which falls away under the aft turret's back; under
+    # the gallery it stands on the flat floor.
+    Z.turret_seat(m, p, ventral=up < 0, foot=(lambda x, z: -under(x, z)) if up > 0 else None)
 
 
 def turret_cupola(i):

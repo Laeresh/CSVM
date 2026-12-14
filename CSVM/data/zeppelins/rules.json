@@ -36,7 +36,7 @@
     ".70": "wep_170"
   },
   "flak_weapon": "wep_27",
-  "turret_places": [ "engine", "nose", "tail", "gondola", "dorsal" ],
+  "turret_places": [ "engine", "nose", "tail", "gondola", "dorsal", "pod" ],
   "hooks": {
     "trapeze": { "offset": [0, 2.7, 0], "from": [0, -0.3, 1], "start_m": 400, "radius_m": 80 },
     "side": { "offset": [0, 2.7, 0], "from": [0, 0, 1], "start_m": 400, "radius_m": 120 },

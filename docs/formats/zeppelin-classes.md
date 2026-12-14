@@ -75,7 +75,7 @@ Each entry of `turrets` is one journal turret line and becomes `count` turrets, 
 |---|---|---|
 | `count` | whole number 1 to 99 | how many turrets the line lists |
 | `kind` | `gun` or `flak` | a gun turret has a calibre; "rocket pods" and "AA Defence" are flak turrets |
-| `place` | a `turret_places` entry | where the journal places it: `engine`, `nose`, `tail`, `gondola` or `dorsal` |
+| `place` | a `turret_places` entry | where the journal places it: `engine`, `nose`, `tail`, `gondola`, `dorsal` or `pod` |
 | `calibre` | a `gun_weapons` key | a gun turret's calibre (`.50`); a flak turret takes none |
 | `barrels` | 1 or 2 | a gun turret's barrels, 2 for the journal's "Double"; default 1; a flak turret takes none |
 
@@ -92,14 +92,29 @@ each kind from 0 in the class file's order, and the rigger reads them back in th
 
 | Place | On the model |
 |---|---|
-| `engine` | on top of an engine pod, behind its exhaust, one a pod, in the rigger's pod order: `leng1` to `leng<m>`, then `reng1` to `reng<m>`; more than the pods is refused |
+| `engine` | in the deck of an engine pod's nacelle, behind its exhaust, one a pod, in the rigger's pod order: `leng1` to `leng<m>`, then `reng1` to `reng<m>`; more than the pods is refused |
+| `pod` | in the deck of a gun pod of its own, starboard and port in turn, each pair at a station spread evenly from 30% to 70% of the length; refused where a pod would run into an engine's nacelle |
 | `nose` | on the bow's back at 4% of the length, looking ahead; one at most |
-| `tail` | on a drum round the stern's point, looking aft; one at most |
+| `tail` | in the deck of a housing that closes the stern's point, looking aft; one at most, refused on a stern that does not close to a point |
 | `dorsal` | on the spine, spread evenly from 25% to 65% of the length |
-| `gondola` | hanging under the gondolas, dealt to each in turn and spread evenly along it; refused on a hull with none |
+| `gondola` | hanging under the gondolas' flat floors, dealt to each in turn and spread evenly along it; refused on a hull with none |
 
 A turret rests looking where its barrels point, ahead except at the tail. A flak turret is a low drum
 holding a rack of six rockets.
+
+**What a turret stands on.** Every turret stands in a seat: a steel ring collar round the turret's foot, 3.35 m in
+radius and 0.25 m over the traverse pivot, on a plated plinth that fairs from the surface under it in to the collar.
+The plinth's foot reaches 0.3 m into that surface and each of its rings follows the surface under it, so on a curve it
+neither floats nor sinks. On the envelope (`nose`, `dorsal`) and under a gondola's floor the plinth reaches out to 4.8
+m; on the envelope the turret is raised where the surface under the collar would bury its back, as on a steep bow. An
+`engine`, `pod` or `tail` turret's seat is set in a deck: the part's back flattens into a deck 0.3 m under the pivot,
+and the collar stands out of it with next to no plinth. An engine nacelle with a turret widens behind its exhaust into
+the deck and falls away under the seat's back to the propeller's hub; one without keeps its round cowl. A gun pod is a
+plated body with no engine, 26 m long and 5.2 m in radius, round-nosed and closing to a point aft, its middle 60% of the
+half-height under the waist and as far out as an engine's nacelle, on the same outrigger, with a collision hull of its own. The tail's housing is cut into the stern where its
+radius falls to 3.4 m, or just aft of the fins' trailing edge at their root where that is further aft: a steel collar
+over the cut, then a plated barrel, swelling to 3.7 m where the stern is thinner, whose back is the deck, closing aft
+in a cone that holds any tip the envelope draws.
 
 ### Siege guns
 
@@ -134,7 +149,7 @@ What the model generator (`CSVM/data/generated_models/zeppelin.py`) needs and th
 The C# reader reads `hooks`, the count of `hangars` and `wires` alone; the generator refuses an unknown or missing key or a malformed value, naming
 the file and the key (`chicago.json shape.fins: unknown fin form ...`). A class with an empty `shape` has no
 model. A station is a share of the hull's length, 0 at the bow and 1 at the stern. Every key is required
-except an area's `above` and `below`, a mask's `gallery`, a gondola's `decks`, `hooks`, `bay_doors`, `hangars` and `wires`, and
+except an area's `above` and `below`, a mask's `gallery`, a gondola's `decks` and `form`, `hooks`, `bay_doors`, `hangars` and `wires`, and
 `batteries` on a class with no siege guns.
 
 | Key | Form | Meaning |
@@ -143,7 +158,7 @@ except an area's `above` and `below`, a mask's `gallery`, a gondola's `decks`, `
 | `bow` | share of the length | the elliptic bow; a short bow is a blunt one |
 | `stern`, `stern_power`, `stern_tip` | share, exponent, share of the radius | the stern's taper: over the last `stern` of the length the radius falls as 1 − u^`stern_power` to `stern_tip` (0 for a point) |
 | `fins` | a fin form, below | the class's one tail, written as the node `fins` |
-| `gondolas` | list of `{from, to, width, height, decks}` | a car under the envelope from station `from` to `to`, metres wide and tall, its top at the envelope's lowest point over its length; with `decks` it is a gallery, below; the cars, a gallery counting once per deck, must number the journal's `gondolas` where printed |
+| `gondolas` | list of `{from, to, width, height, decks, form}` | a car under the envelope from station `from` to `to`, metres wide and tall, its top at the envelope's lowest point over its length; `form` is a plain car's form, below; with `decks` it is a gallery, below, and takes no `form`; the cars, a gallery counting once per deck, must number the journal's `gondolas` where printed |
 | `engine_rows` | list of `{from, to, count, height}` | `count` pods a side spaced evenly from station `from` to `to`, at `height` × half the envelope's height (negative below the waist); the counts of a side add up to half the class's engines |
 | `batteries` | list of `{at, height}` | one entry per battery a flank, mirrored to both: its middle gun's station and its ports' `height` × half the envelope's height; the count must equal the journal's `sets` |
 | `logo` | `{at, half, above}` | the flank logo's station, half its side in metres, and degrees above the waist |
@@ -160,6 +175,19 @@ gas bag, cut evenly along the hull, and one pod per engine, split evenly port an
 of the flank, a gun port in it for each gun, 9 m apart along the hull. Behind each port is a gun `lbroad<n>`
 with its hull `col_lbroad<n>`, and over it a door `lbroad<n>_door` hinged along its top. A gun's origin is
 its muzzle, where its rounds leave; the deploy swings each door 100° up and out and runs each gun 3.6 m out.
+
+**A plain car.** A gondola without `decks` is a plated car: a straight stretch with a flat floor and straight walls,
+a row of windows down each wall from half to four fifths of its height, struts up to the envelope, and an end at
+each side of the stretch. Its `form` chooses the ends:
+
+| `form` | Ends |
+|---|---|
+| `box` (the default) | each end tapers over the lesser of 18% of the car's length and 2.5 times its height to a flat face, the nose to 45% of the width and 60% of the height, the tail to 55% and 65%; the window band carries on round the nose's slanted walls and across its face |
+| `streamlined` | a nose over the lesser of 20% of the length and 2.2 times the height, rounded in plan, its keel rising to a short stem under the window band, which is glazed all the way round it with a mullion at each ring; a tail over the lesser of 30% and 4 times the height, drawn in to a thin edge as its keel sweeps up, its top rising onto the envelope where that rises; after the control cars of period airships |
+
+The straight stretch is where a part mounts: a gondola turret, a bay door, a hangar bay and a side crane's wall door.
+The generator refuses a bay door or a hangar bay that runs past it, as it refuses a floor or wall door that does, so
+a longer end can leave a part without room, and the refusal names the part and the stretch.
 
 **A gallery.** A gondola with `decks`, a list of `[from, to]` stretches inside its own, is the kit's `gallery`: one
 long car shaped like a keel boat, widest half way down and closing through two chamfers to a flat floor about half its
@@ -381,7 +409,7 @@ Every key is required, and an unknown key is refused.
 | `penetration_tiers` | weapon id to penetration tier 0 to 3 |
 | `gun_weapons` | gun calibre to the weapon id a gun turret fires |
 | `flak_weapon` | the weapon id a flak turret fires |
-| `turret_places` | the places a turret may be listed at: `engine`, `nose`, `tail`, `gondola`, `dorsal` |
+| `turret_places` | the places a turret may be listed at: `engine`, `nose`, `tail`, `gondola`, `dorsal`, `pod` |
 | `siege_damage_factor` | siege gun calibre to the cannonball's damage factor, 4in being 1 |
 | `battery_guns` | guns in a battery where none is printed, 3 |
 | `squadron_aircraft` | aircraft in a squadron, 18 |

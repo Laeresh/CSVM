@@ -92,6 +92,13 @@ public sealed class ZeppelinClassTests
     }
 
     [Fact]
+    public void AGunPodIsATurretPlace()
+    {
+        var pod = Resolve(Journal("\"turrets\": [{ \"count\": 2, \"kind\": \"gun\", \"place\": \"pod\", \"calibre\": \".30\" }]"));
+        Assert.Equal(new[] { "pod", "pod" }, pod.Turrets.Select(t => t.Place));
+    }
+
+    [Fact]
     public void ASetOfSiegeGunsIsABatteryOfThreeOnEachFlank()
     {
         var stonewall = Shipped("stonewall");
