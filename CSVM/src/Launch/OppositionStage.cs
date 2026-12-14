@@ -29,6 +29,12 @@ namespace CSVM.Launch;
 /// Module entry: docs/architecture/Launch.md on src/Launch/OppositionStage.cs.</summary>
 internal sealed class OppositionStage
 {
+    // How far ahead of P1 a --zeppelin= hull starts, metres: the whole hull in view at the start.
+    internal const float FlaggedZeppelinAheadM = 1200f;
+
+    // The faction a --zeppelin= hull wears without an owner: a pirate gang, the side a hull is shot at for.
+    internal const string FlaggedZeppelinOwner = "black-hat";
+
     // How many aeroplanes one generator's wave is built ahead for, and how many one airframe and
     // livery holds however many generators order it. A wave arrives a second or more apart, and a
     // quiet frame refills one. A few deep covers a burst without lengthening the load screen.
@@ -38,12 +44,6 @@ internal sealed class OppositionStage
     // The empty stage's squadron ring, metres. Two opposed sides therefore start 2000 m apart,
     // AiModeMachine's decoded attack range, so an --ai= sortie engages without a dead approach.
     private const float SquadronRingRadiusM = 1000f;
-
-    // How far ahead of P1 a --zeppelin= hull starts, metres: the whole hull in view at the start.
-    private const float FlaggedZeppelinAheadM = 1200f;
-
-    // The faction a --zeppelin= hull wears without an owner: a pirate gang, the side a hull is shot at for.
-    private const string FlaggedZeppelinOwner = "black-hat";
 
     // How many of a --zeppelin= hull's planes fly at once from each hangar bay.
     private const int FlaggedBayMaxActive = 2;

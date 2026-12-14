@@ -875,6 +875,7 @@ public partial class GameSession : Node3D
                 return false;
             _sky?.AttachDeck(state);
             _labs!.BuildFreecam(state, _spawnPicker);
+            ParkFreecamZeppelin(state);
             if (_labs.Spectator != null)
                 _labs.Spectator.ToggleGraphicsMode = _toggleGraphicsMode;
             LoadProgress.Report(LoadStep.WorldStage);
@@ -2259,6 +2260,29 @@ public partial class GameSession : Node3D
                 yield return line;
             }
         }
+    }
+
+    /// <summary><c>--freecam --zeppelin=</c>: the class's hull parked ahead of the camera, broadside on, in its owner's
+    /// colours. Nothing drives it: it stands still, stowed and shut.</summary>
+    private void ParkFreecamZeppelin(BuildState state)
+    {
+        if (!_spec.Kind.Freecam || _spec.World.ZeppelinClass is not { } name || state.WorldRuntime is not { } world || _worldRoot == null)
+            return;
+        var owner = Session.Career.Factions.Shipped.Of(_spec.World.ZeppelinOwner ?? OppositionStage.FlaggedZeppelinOwner);
+        var parent = world.WorldRoot ?? _worldRoot;
+        var hull = owner == null || !ZeppelinCatalogue.Shipped.Classes.TryGetValue(name, out var cls) ? null
+            : name == Session.Career.CargoHull.Node ? Session.Career.CargoHull.Build(parent, world, owner, _sessionTextures)
+            : Session.Career.CargoHull.Build(cls, parent, world, owner, logo: Session.Career.CargoHull.LogoOf(owner, _sessionTextures));
+        if (hull == null)
+        {
+            Log.Warn("world", $"--zeppelin={name}: no such class, owner or model, no hull is built");
+            return;
+        }
+
+        var eye = _camera.GlobalTransform;
+        var ahead = new Vector3(-eye.Basis.Z.X, 0f, -eye.Basis.Z.Z).Normalized();
+        hull.GlobalTransform = new Transform3D(Basis.LookingAt(ahead.Cross(Vector3.Up), Vector3.Up), eye.Origin + (ahead * OppositionStage.FlaggedZeppelinAheadM));
+        Log.Info("world", $"--zeppelin={name}: parked in {owner!.Id}'s colours at ({hull.GlobalPosition.X:0},{hull.GlobalPosition.Y:0},{hull.GlobalPosition.Z:0})");
     }
 
     private void BuildFlightRigs(BuildState state)
