@@ -54,6 +54,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/BodyTwins.cs`, a body cockpit's airframe twins for the flat pass and the stereo interior, and the per-frame pose copy both run.
 - `src/Mech3/NodeFrame.cs`, a built node's transform in an ancestor's frame, the plane frame below a model root.
 - `src/Mech3/CockpitTransplant.cs`, the rig's gauge table: the named gauge assemblies and the cut-loose sight glass moved onto the airframe in a body cockpit, or inside `cockpit1` otherwise.
+- `src/Mech3/CockpitInstruments.cs`, CSVM's own cockpit compass and artificial horizon, mounted on the original instruments' nodes in every interior.
 - `src/Mech3/CockpitPlate.cs`, the head-and-shoulders plate behind the cockpit eye, selected by polygon, which the stereo interior leaves out.
 - `src/Mech3/GunsightReticle.cs`, the stereo interior's gunsight reticle lifted off the sight glass and drawn collimated at infinity.
 - `src/Mech3/RaceGhost.cs`, the race ghost's distance law, its shader line and the per-instance stamp that arms a race pilot's airframe.

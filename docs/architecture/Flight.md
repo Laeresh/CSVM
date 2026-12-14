@@ -430,8 +430,8 @@ basis, and the belts, damage-zone skins, readouts and two warning lamps take the
 condition says. All of it reads `GaugeCluster`'s already-computed values rather than re-deriving
 them, so the 3D panel and the screen-space dials cannot disagree. `Bind` finds the nodes in one
 built interior or a body cockpit's transplanted panel (`Mech3/CockpitTransplant.cs`, preferred by
-`Bind(PlaneBuilder)`), null without either; `Apply` is the per-frame write, called only while the
-panel is on the screen. Names and rotation rule: [../formats/hud.md](../formats/hud.md).
+`Bind(PlaneBuilder)`), null without either. `Apply`, the per-frame write while the panel is on screen,
+also picks between the original's compass and horizon and CSVM's (`Mech3/CockpitInstruments.cs`). Names and rotation rule: [../formats/hud.md](../formats/hud.md).
 
 ## src/Flight/Weapons/ImpactOutcome.cs
 "What should happen when this weapon hits this surface id" as a value: the effect name and which

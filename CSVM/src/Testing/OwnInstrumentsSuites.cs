@@ -1,4 +1,6 @@
+using System.Linq;
 using CSVM.Flight.Hud;
+using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
 
@@ -44,6 +46,101 @@ internal static class OwnInstrumentsSuites
             HorizonGaugeSetting.Lookup.ResolveFrom(null, null, context);
             canvas.Free();
         }
+    }
+
+    [Suite("own-instruments-cockpit",
+        "every stock plane's cockpit carries CSVM's compass and horizon on the original's own nodes: New "
+        + "shows ours alone and Original the game's alone, live; the card turns against the aircraft's yaw "
+        + "and its front reads the heading the tape reads; the ball takes the original ball's attitude and "
+        + "the bank pointer the roll alone")]
+    internal static void OwnInstrumentsCockpit(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        var texturesPath = ctx.ChapterTextures("C1");
+        ctx.RequireData(texturesPath, $"C1 textures");
+        ctx.RequirePlane("pfhorizon");
+        var context = new SettingContext(Det: true, Enhanced: false, Panes: 1);
+        using var textures = new TextureArchive(texturesPath);
+        var cluster = new GaugeCluster
+        {
+            HeadingDeg = 50f,
+            HorizonPitchRad = Mathf.DegToRad(12f),
+            HorizonRollRad = Mathf.DegToRad(-25f),
+        };
+        int built = 0;
+        try
+        {
+            foreach (string plane in AirframeRegistry.Stock.Select(a => a.Node))
+            {
+                var builder = new PlaneBuilder(ctx.Planes, textures, cockpitInterior: true);
+                var model = builder.Build(plane);
+                if (builder.CockpitInterior == null)
+                    continue;
+                built++;
+                try
+                {
+                    Cockpit(ctx, plane, builder, cluster, context);
+                }
+                finally
+                {
+                    model?.Free();
+                }
+            }
+            ctx.Check(ctx.SyntheticData ? built > 0 : built == AirframeRegistry.Stock.Count, $"{built} cockpits were built");
+        }
+        finally
+        {
+            InstrumentsSetting.Lookup.ResolveFrom(null, null, context);
+            cluster.Free();
+        }
+    }
+
+    private static void Cockpit(TestContext ctx, string plane, PlaneBuilder builder, GaugeCluster cluster, SettingContext context)
+    {
+        var interior = builder.CockpitInterior!;
+        Node3D? Node(string name) => WorldAndToolSuites.FindNamed(interior, name);
+        var (compass, horizon, card) = (Node(CockpitInstruments.CompassName), Node(CockpitInstruments.HorizonName), Node("card"));
+        ctx.Check(compass != null && horizon != null && card != null, $"{plane}: both instruments are mounted");
+        if (compass == null || horizon == null || card == null || CockpitGauges.Bind(builder) is not { } panel)
+            return;
+        foreach (string word in new[] { InstrumentsSetting.New, InstrumentsSetting.Original, InstrumentsSetting.New })
+        {
+            InstrumentsSetting.Lookup.ResolveFrom(word, null, context);
+            panel.Apply(cluster);
+            bool own = word == InstrumentsSetting.New;
+            bool Shown(string name) => Seen(Node(name)!, interior);
+            ctx.Check(compass.Visible == own && horizon.Visible == own && Shown("compass") != own && Shown("g730") != own && Shown("pfhorizon") != own,
+                $"{plane}, {word}: own {compass.Visible}/{horizon.Visible}, original drum {Shown("compass")}, window {Shown("g730")}, ball {Shown("pfhorizon")}");
+        }
+
+        var copy = SceneCopy.Of(interior);
+        CockpitInstruments.TakeOut(copy);
+        ctx.Check(WorldAndToolSuites.FindNamed(copy, CockpitInstruments.CompassName) == null && Seen(WorldAndToolSuites.FindNamed(copy, "g730")!, copy),
+            $"{plane}: an export taken with ours shown holds the original's instruments");
+        copy.Free();
+
+        // The card's sheet runs north to north with the heading rising leftward, so its front's u is the reading.
+        var arrays = ((MeshInstance3D)card).Mesh.SurfaceGetArrays(0);
+        var points = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var uvs = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+        int front = Enumerable.Range(0, points.Length).MaxBy(i => (card.Transform.Basis * points[i]).Z);
+        float reads = (1f - uvs[front].X) * 360f;
+        ctx.Check(Mathf.Abs(Mathf.Wrap(reads - cluster.HeadingDeg, -180f, 180f)) < 3f,
+            $"{plane}: the card's front reads {reads:0.0} at heading {cluster.HeadingDeg:0}");
+        ctx.Check(Node("ball")!.Transform.Basis.Orthonormalized().IsEqualApprox(Node("pfhorizon")!.Transform.Basis.Orthonormalized()),
+            $"{plane}: the ball stands at the original ball's attitude");
+        ctx.Check(Node("pointer")!.Transform.Basis.IsEqualApprox(new Basis(Vector3.Back, -cluster.HorizonRollRad)),
+            $"{plane}: the bank pointer takes the roll alone");
+    }
+
+    private static bool Seen(Node3D node, Node3D root)
+    {
+        for (Node? at = node; at != root && at != null; at = at.GetParent())
+        {
+            if (at is Node3D { Visible: false })
+                return false;
+        }
+        return true;
     }
 
     private static void Words(TestContext ctx, FlightHud hud, string words, bool own, string gauge)

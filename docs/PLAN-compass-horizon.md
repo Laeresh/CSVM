@@ -235,7 +235,10 @@ layout editor still shows and places the tape while the ring hides it.
 
 # Wave B, the cockpit
 
-## B11 ☐ The shared compass model and its card
+## B11 ☑ The shared compass model and its card
+
+**Landed.** `CSVM/data/cockpit_models/instruments.py` writes `compass.glb.bin` and `horizon.glb.bin`. The
+card's letters are strokes the script draws, so no typeface ships.
 
 **Goal.** One model file holds look A's housing, glass, lubber line and a separate card node.
 
@@ -256,7 +259,12 @@ below the window's, which covers the painted frames without passing the Bloodhaw
 
 **⚠ Traps.** No game texture may enter the model. The card needs the same shippable typeface as A2.
 
-## B12 ☐ Fit the compass into all 11 cockpits
+## B12 ☑ Fit the compass into all 11 cockpits
+
+**Landed.** `Mech3/CockpitInstruments.cs` mounts the compass and `CockpitGauges` shows and turns it, checked
+by the suite `own-instruments-cockpit` and by captures of all 11 planes. It draws nearer by 11 percent of its
+distance, which keeps the Fury's cover plate out of the window. A drum seen from well above the seat in VR is
+unchecked and belongs to C21.
 
 **Goal.** With Instruments on New, every player cockpit shows the new compass in place of the original's,
 turning with the heading, with no part of the old one visible.
@@ -282,7 +290,9 @@ own painted frames, which the housing must cover. The tilt runs from 3.2 degrees
 so on `fbrand` the card curves the other way, as the original's does there.
 Plane mods on a stock parent inherit the parent's cockpit and must keep working.
 
-## B13 ☐ The cockpit horizon, modelled and fitted
+## B13 ☑ The cockpit horizon, modelled and fitted
+
+**Landed.** The bezel is 0.92 of the face's half-width, which covers the panel's dial hole in every plane.
 
 **Goal.** With Instruments on New, every player cockpit shows the blue and brown horizon in place of
 the original's ball and dial, with a bank pointer on a fixed scale.
