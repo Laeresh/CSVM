@@ -94,6 +94,9 @@ public sealed record ZeppelinClass
     /// counts them in the model.</summary>
     public int Hangars { get; init; }
 
+    /// <summary>True where the shape asks for strafe wires: the model's <c>wires</c> node shown and its <c>col_wire</c> hulls solid.</summary>
+    public bool Wires { get; init; }
+
     /// <summary>How far under its node the hull's lowest part lies, m, where the dead hull comes to rest. Null where the
     /// class file gives none.</summary>
     public float? KeelM { get; init; }
@@ -206,6 +209,8 @@ public sealed record ZeppelinClass
             Hangars = root.TryGetProperty("shape", out var bays) && bays.ValueKind == JsonValueKind.Object && bays.TryGetProperty("hangars", out var hangars)
                 ? hangars.ValueKind == JsonValueKind.Array ? hangars.GetArrayLength() : throw Fail($"{file} shape.hangars", "is not a list")
                 : 0,
+            Wires = root.TryGetProperty("shape", out var strung) && strung.ValueKind == JsonValueKind.Object && strung.TryGetProperty("wires", out var wires)
+                && (wires.ValueKind is JsonValueKind.True or JsonValueKind.False ? wires.GetBoolean() : throw Fail($"{file} shape.wires", "is not true or false")),
         };
     }
 

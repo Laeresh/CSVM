@@ -84,6 +84,9 @@ public sealed class Zeppelin
     /// <summary>The id of the faction whose livery the gang's hull wears, one of <see cref="Liveries"/>; the gang's own until one is picked.</summary>
     public string Livery { get; internal set; } = CargoHull.Gang.Id;
 
+    /// <summary>Whether strafe wires are strung around the gang's hull, bought once whatever its class.</summary>
+    public bool Wires { get; internal set; }
+
     /// <summary>The shipyard's work in progress, or null.</summary>
     public YardWork? Work { get; internal set; }
 
@@ -179,6 +182,23 @@ public sealed class Zeppelin
         }
 
         Livery = id;
+        return true;
+    }
+
+    /// <summary>Why <see cref="BuyWires"/> refuses, or null when it takes the job.</summary>
+    public string? WiresRefusal() => Wires ? Lines.Text("career_zeppelin.owned") : YardRefusal(Tunes.ZeppelinWiresPrice);
+
+    /// <summary>Pays <see cref="CareerTunes.ZeppelinWiresPrice"/> and strings the wires at once; they stay through a change of
+    /// class. Refused, changing nothing, for any <see cref="WiresRefusal"/>.</summary>
+    public bool BuyWires()
+    {
+        if (WiresRefusal() != null)
+        {
+            return false;
+        }
+
+        Pay(LedgerCategory.Fitting, Tunes.ZeppelinWiresPrice, "strafe wires");
+        Wires = true;
         return true;
     }
 

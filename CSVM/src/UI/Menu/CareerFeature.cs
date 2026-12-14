@@ -263,6 +263,9 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Paints the gang's hull in faction <paramref name="id"/>'s livery, as <see cref="Zeppelin.PickLivery"/> rules.</summary>
     public bool PickZeppelinLivery(string id) => Change(c => c.Zeppelin.PickLivery(id));
 
+    /// <summary>Strings strafe wires around the gang's hull at the moored shipyard, as <see cref="Zeppelin.BuyWires"/> rules.</summary>
+    public bool BuyZeppelinWires() => Change(c => c.Zeppelin.BuyWires());
+
     /// <summary>Pays the moored shipyard to mend the wrecked gas cells, as <see cref="Zeppelin.RepairGasCells"/> rules.</summary>
     public bool RepairGasCells() => Change(c => c.Zeppelin.RepairGasCells());
 

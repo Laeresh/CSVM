@@ -348,6 +348,11 @@ the hangar deck by its plane reserve, the cargo hold by its lift, and the engine
 Echo's speed over its own. Echo keeps the table above at every level. The Zeppelin tab's last row
 names the hull; picking it lists every class with a plane reserve on the right page, priced by
 size class (`CareerTunes.ZeppelinClassPrices`), and buying one at a shipyard replaces the hull.
+The list ends on Strafe wires, priced at `CareerTunes.ZeppelinWiresPrice` ($10,000, a first value),
+which a shipyard strings around the hull at once and which stay through a change of class. The save
+keeps them as `zeppelin.wires`, written only once bought; a save without it has none. A menu sortie
+carries them to the moored hull and to a co-op guest (`CareerSortieSpec.ZeppelinWires`); the hull
+stands with them where its model holds wire nodes ([zeppelin-classes.md](formats/zeppelin-classes.md#strafe-wires)).
 The row beside it names the hull's livery; picking it lists the Fortune Hunters' and every faction's
 of `career_factions.json` on the right page, and a press paints the hull in it, free and at any
 port. A livery brings its faction's kind of pattern mask, its colours and its logo. The save keeps

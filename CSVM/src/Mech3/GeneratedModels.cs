@@ -608,6 +608,18 @@ public sealed partial class GeneratedModels : Node
     // Hides the hull meshes of a model built outside Wire (AddNamed's), as Wire does for its own.
     internal static void HideHullsOf(Node3D root) => HideHulls(root);
 
+    // A suite's stand-in node in a read model: a box drawn in the model's first material, or null to take it out again.
+    internal static bool StandIn(string model, string part, Aabb? box)
+    {
+        if (Read(model) is not { } parts)
+            return false;
+        if (box is not { } b)
+            return parts.Remove(part);
+        var drawn = PartOf(new BoxMesh { Size = b.Size }.GetMeshArrays(), parts.Values.First()[0].Material);
+        parts[part] = new List<Part> { drawn with { Points = drawn.Points.Select(p => p + b.GetCenter()).ToArray() } };
+        return true;
+    }
+
     // A baked picture of the models' folder that no material names, such as a livery mask.
     internal static Image? Picture(string stem) => ReadJpg($"{Folder}/{stem}.jpg.bin");
 

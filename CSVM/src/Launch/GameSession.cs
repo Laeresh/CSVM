@@ -2879,7 +2879,8 @@ public partial class GameSession : Node3D
                 : Session.Career.Factions.Shipped.Of(classed.Def.Node == _career.ClientHull?.Node ? _career.Contract.EmployerFaction : _career.Contract.TargetFaction);
             var parent = hullWorld.WorldRoot ?? _worldRoot;
             _ = cls.Name == Session.Career.CargoHull.Node && !gang ? Session.Career.CargoHull.Build(parent, hullWorld, owner, _sessionTextures, _career.Contract.Seed)
-                : Session.Career.CargoHull.Build(cls, parent, hullWorld, owner, logo: Session.Career.CargoHull.LogoOf(owner, _sessionTextures), node: classed.Def.Node);
+                : Session.Career.CargoHull.Build(cls, parent, hullWorld, owner, logo: Session.Career.CargoHull.LogoOf(owner, _sessionTextures), node: classed.Def.Node,
+                    wires: gang && _spec.World.CareerSortie?.ZeppelinWires == true);
         }
         _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs,
             _career?.Hulls ?? opposition.FlaggedZeppelin(state, _rigs, _sessionTextures, ownZeppelins: iaZeppelinRun)

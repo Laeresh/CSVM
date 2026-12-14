@@ -99,10 +99,11 @@ internal static class CargoHull
     /// <summary>Builds <paramref name="cls"/>'s generated model under <paramref name="parent"/> in <paramref name="owner"/>'s colours,
     /// rigged and indexed. A class with read-time rules of its own passes them, its logo picture and its fittings, which run
     /// before the rigging. <paramref name="chapterGuns"/> is <c>ZeppelinRigger.Rig</c>'s. The hull's node is <paramref name="node"/>, the
-    /// class's name by default. Null where the model's file is missing or does not fit the class.</summary>
+    /// class's name by default. Its strafe wires stand where the class or <paramref name="wires"/> asks. Null where the model's
+    /// file is missing or does not fit the class.</summary>
     public static Node3D? Build(ZeppelinClass cls, Node3D parent, AnimRuntime world, Faction? owner,
         Func<string, bool?>? shown = null, Func<string, string?>? hullOf = null, Image? logo = null, Action<Node3D>? fit = null, bool chapterGuns = false,
-        string? node = null)
+        string? node = null, bool wires = false)
     {
         // One painted kit is kept: a session flies one hull, and each kit holds a 4K atlas.
         if (_kit == null || _owner != (cls.Name, owner?.Id))
@@ -130,6 +131,13 @@ internal static class CargoHull
 
         fit?.Invoke(hull);
 
+        // A hidden subtree's colliders are disabled (WorldCollision), so unasked wires neither draw nor stop a plane.
+        bool strung = cls.Wires || wires;
+        if (hull.FindChild(ZeppelinRigger.WiresPart, recursive: false, owned: false) is Node3D cables)
+            AnimRuntime.SetSubtreeActive(cables, strung);
+        else if (strung)
+            Log.Info("core", $"zeppelin: {cls.Name}'s model has no wires, none are strung");
+
         // Stowed before the rigging, so the stand-ins range from the hull's box with its cranes in.
         ModelAnimations.Attach(hull, cls.Name);
         ZeppelinHooks.Stow(hull);
@@ -141,6 +149,9 @@ internal static class CargoHull
 
         return hull;
     }
+
+    // Drops the kept kit, so a suite's stand-in parts are read into the next build and leave with the one after.
+    internal static void Forget() => _kit = null;
 
     /// <summary>The fittings <paramref name="seed"/> gives a hull: one of the three cranes, the landing deck on one
     /// hull in four, and its tail. A decked hull wears the H tail, any other one of the six cross tails.

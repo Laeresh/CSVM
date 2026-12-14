@@ -363,6 +363,7 @@ public static class CareerSorties
             Ironman = career.Options.Ironman,
             ZeppelinClass = career.Zeppelin.Class,
             ZeppelinLivery = career.Zeppelin.Livery,
+            ZeppelinWires = career.Zeppelin.Wires,
         };
     }
 

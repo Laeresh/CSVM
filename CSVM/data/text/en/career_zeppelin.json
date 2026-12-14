@@ -67,5 +67,6 @@
   "owned": "Owned",
   "zeppelin_liveries": "HULL LIVERIES",
   "livery_row": "Livery: {0}",
-  "worn": "Worn"
+  "worn": "Worn",
+  "wires_row": "Strafe wires"
 }

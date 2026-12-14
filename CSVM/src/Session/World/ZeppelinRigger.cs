@@ -17,6 +17,9 @@ namespace CSVM.Session.World;
 /// </summary>
 public static class ZeppelinRigger
 {
+    /// <summary>The model's strafe wires: one drawn part, solid through the <c>col_wire0..n</c> hulls <see cref="HullOf"/> gives it.</summary>
+    public const string WiresPart = "wires";
+
     // The original's cannon_health hp, 200 on every one of its 144 entries.
     internal const float CannonHp = 200f;
 
@@ -172,9 +175,9 @@ public static class ZeppelinRigger
         !part.StartsWith("debris", StringComparison.Ordinal) && !part.StartsWith("frame", StringComparison.Ordinal) && !part.EndsWith("_wreck", StringComparison.Ordinal);
 
     /// <summary>The collision hull a part takes: hull i is gas bag i's section, so a hit on the canvas reaches that
-    /// gas bag's pool.</summary>
+    /// gas bag's pool. The wires take the <c>col_wire</c> run.</summary>
     public static string? HullOf(string part) =>
-        part.StartsWith("envelope", StringComparison.Ordinal) ? "collision" + part["envelope".Length..] : null;
+        part.StartsWith("envelope", StringComparison.Ordinal) ? "collision" + part["envelope".Length..] : part == WiresPart ? "col_wire" : null;
 
     /// <summary>The part a node hangs under, so its pool's death swaps it or its motion carries it. An engine's propeller,
     /// wreck and hub hang under its nacelle, and a section's frame under its envelope. A crane's arm hangs under its

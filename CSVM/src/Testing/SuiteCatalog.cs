@@ -427,6 +427,7 @@ public static class SuiteCatalog
         "zeppelin-class-live-imperial",
         "zeppelin-class-sounds",
         "zeppelin-hangar-bay",
+        "zeppelin-strafe-wires",
     };
 
     /// <summary>The tier carrying that name, or null when none does (which a selector must treat

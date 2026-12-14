@@ -307,6 +307,9 @@ public sealed record CareerTunes
         ["Extra Large"] = 250000,
     };
 
+    /// <summary>TUNE. The shipyard's price of strafe wires strung around the gang's hull, whatever its class.</summary>
+    public int ZeppelinWiresPrice { get; init; } = 10000;
+
     /// <summary>The most planes the gang keeps per hangar deck level, and the most crew aboard per
     /// crew quarters level. Index 0 is level 1 (zeppelin-travel decision 12).</summary>
     public IReadOnlyList<int> HangarDeckCaps { get; init; } = new[] { 3, 5, 8 };
@@ -1537,6 +1540,7 @@ public sealed record CareerTunes
             UpkeepPerModuleLevel = Cost(UpkeepPerModuleLevel),
             UpgradeCosts = UpgradeCosts.Select(Cost).ToArray(),
             ZeppelinClassPrices = ZeppelinClassPrices.ToDictionary(p => p.Key, p => Cost(p.Value)),
+            ZeppelinWiresPrice = Cost(ZeppelinWiresPrice),
             GasCellsRepairCost = Cost(GasCellsRepairCost),
             FuelPerDay = Cost(FuelPerDay),
             FerryFeePerThreat = Cost(FerryFeePerThreat),

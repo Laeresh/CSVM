@@ -96,6 +96,29 @@ public class CareerZeppelinClassTests
     }
 
     [Fact]
+    public void BuyingWires_ChargesTheirPriceOnce_AndTheSaveKeepsThem_AnOlderSaveReadingAsNotFitted()
+    {
+        var state = Gang(cash: 25_000);
+        Assert.False(state.Zeppelin.Wires);
+        Assert.Equal("No shipyard at this port", state.Zeppelin.WiresRefusal());
+        Assert.True(state.Voyage.MoorAt("hollywood"));
+        string old = CareerStore.Serialize(state);
+        Assert.DoesNotContain("\"wires\"", old, System.StringComparison.Ordinal);
+
+        Assert.True(state.Zeppelin.BuyWires());
+        Assert.Equal(25_000 - state.Tunes.ZeppelinWiresPrice, state.Ledger.Cash);
+        Assert.Equal("Owned", state.Zeppelin.WiresRefusal());
+        Assert.False(state.Zeppelin.BuyWires());
+        Assert.Equal(25_000 - state.Tunes.ZeppelinWiresPrice, state.Ledger.Cash);
+
+        string text = CareerStore.Serialize(state);
+        var loaded = CareerStore.Deserialize(text)!;
+        Assert.True(loaded.Zeppelin.Wires);
+        Assert.Equal(text, CareerStore.Serialize(loaded));
+        Assert.False(CareerStore.Deserialize(old)!.Zeppelin.Wires);
+    }
+
+    [Fact]
     public void TheLiveries_AreTheGangsOwnThenEveryPaintedFaction_EachOnce()
     {
         var liveries = Zeppelin.Liveries;

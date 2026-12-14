@@ -1715,6 +1715,57 @@ internal static class ZeppelinSuites
         });
     }
 
+    [Suite("zeppelin-strafe-wires",
+        "Echo's model with a stand-in wires node and one col_wire0 hull beside its flank, built twice in C1's free flight: "
+        + "asked for wires, the node shows, its hull is solid and the player's own hulls swept across it strike it; "
+        + "not asked, the node is hidden, its hull disabled, and the same sweep passes clear")]
+    internal static void ZeppelinStrafeWires(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
+        ctx.RequireData(ctx.MissionZrdr("C1", "IA1"), $"C1/IA1 zrdr");
+        FlyFlag(ctx, "--zeppelin=echo", session =>
+        {
+            var cls = ZeppelinCatalogue.Shipped.Classes["echo"];
+            if (session.Rigs[0].Controller is not { } player || session.WorldRuntime is not { } world)
+            {
+                ctx.Check(false, $"the free flight has a player and a world");
+                return;
+            }
+
+            // A wire well off the flank, clear of the hull's own parts; its hull is thicker than its line, as a fast plane needs.
+            float side = cls.LengthM * 0.4f, span = cls.LengthM * 0.3f;
+            var line = new Aabb(new Vector3(side - 0.15f, -20f, -0.15f), new Vector3(0.3f, 40f, 0.3f));
+            var solid = new Aabb(new Vector3(side - 1f, -20f, -1f), new Vector3(2f, 40f, 2f));
+            bool staged = GeneratedModels.StandIn("echo", ZeppelinRigger.WiresPart, line) && GeneratedModels.StandIn("echo", "col_wire0", solid);
+            Session.Career.CargoHull.Forget();
+            try
+            {
+                ctx.Check(staged, $"echo's model takes the stand-in wires and their hull");
+                foreach (bool asked in new[] { true, false })
+                {
+                    var stand = new Node3D { Name = asked ? "wires_on" : "wires_off", Position = player.WorldPosition + new Vector3(asked ? 3000f : -3000f, 2000f, 0f) };
+                    (world.WorldRoot ?? session).AddChild(stand);
+                    var hull = Session.Career.CargoHull.Build(cls, stand, world, null, wires: asked);
+                    var wires = hull?.FindChild(ZeppelinRigger.WiresPart, recursive: false, owned: false) as Node3D;
+                    var shapes = wires?.FindChildren("*", nameof(CollisionShape3D), recursive: true, owned: false).OfType<CollisionShape3D>().ToList() ?? new();
+                    foreach (var body in hull?.FindChildren("*", nameof(StaticBody3D), recursive: true, owned: false).OfType<StaticBody3D>() ?? Enumerable.Empty<StaticBody3D>())
+                        PhysicsServer3D.BodySetState(body.GetRid(), PhysicsServer3D.BodyState.Transform, body.GlobalTransform);
+                    var across = hull == null ? default : (From: hull.GlobalTransform * new Vector3(side, 0f, -span), To: hull.GlobalTransform * new Vector3(side, 0f, span));
+                    bool struck = hull != null && player.WorldBlocksHulls(across.From, across.To, hull.GlobalBasis);
+                    ctx.Check(wires != null && wires.IsVisibleInTree() == asked && shapes.Count > 0 && shapes.All(s => s.Disabled != asked) && struck == asked,
+                        $"{(asked ? "asked for" : "not asked for")} wires, the node is built ({wires != null}), shown {wires?.IsVisibleInTree()}, its {shapes.Count} hull shape(s) disabled [{string.Join(",", shapes.Select(s => s.Disabled))}], and the plane swept across it {(struck ? "strikes" : "passes")}");
+                    stand.QueueFree();
+                }
+            }
+            finally
+            {
+                GeneratedModels.StandIn("echo", ZeppelinRigger.WiresPart, null);
+                GeneratedModels.StandIn("echo", "col_wire0", null);
+                Session.Career.CargoHull.Forget();
+            }
+        });
+    }
+
     [Suite("zeppelin-class-live-echo", ClassLiveWhat)]
     internal static void ZeppelinClassLiveEcho(TestContext ctx) => ClassLive(ctx, "echo");
 

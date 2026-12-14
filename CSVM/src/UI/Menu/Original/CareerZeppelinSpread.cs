@@ -27,7 +27,8 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
     /// <summary>The hull's row, under the modules; a press picks it and shows the shipyard's classes.</summary>
     public const string HullKey = "LZ_HULL";
 
-    /// <summary>A shipyard class's row on the right page ahead of its index in <see cref="Zeppelin.ClassesForSale"/>; a press buys it.</summary>
+    /// <summary>A shipyard class's row on the right page ahead of its index in <see cref="Zeppelin.ClassesForSale"/>; a press buys it.
+    /// The strafe wires' row follows the last class.</summary>
     public const string ClassRowPrefix = "LZ_CLASS_";
 
     /// <summary>The livery's row, beside the hull's on the table's last line; a press picks it and shows the liveries.</summary>
@@ -198,7 +199,7 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
 
     /// <summary>UPGRADE, then the wrecked cells' repairs at the yard and in the shop; with the hull picked, its classes, with the livery picked, the liveries.</summary>
     public override IEnumerable<string> PickActions() => _hull
-        ? Enumerable.Range(0, Zeppelin.ClassesForSale.Count).Select(i => ClassRowPrefix + i.ToString(CultureInfo.InvariantCulture))
+        ? Enumerable.Range(0, Zeppelin.ClassesForSale.Count + 1).Select(i => ClassRowPrefix + i.ToString(CultureInfo.InvariantCulture))
         : _livery ? Enumerable.Range(0, Zeppelin.Liveries.Count).Select(i => LiveryRowPrefix + i.ToString(CultureInfo.InvariantCulture))
         : new[] { CareerPortPage.ModuleRowPrefix + ((int)_pick).ToString(CultureInfo.InvariantCulture), CareerPortPage.CellsYardKey, CareerPortPage.CellsQueueKey };
 

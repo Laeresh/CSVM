@@ -170,7 +170,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 30. ☐ The side crane clears the hull and swings from a door
 31. ☐ A class's siege guns are spread over its gas bags
 32. ☐ Turrets sit on seats built for them
-33. ☐ Strafe wires as an option of a hull
+33. ◐ Strafe wires as an option of a hull
 34. ☐ Gondolas have front windows and a streamlined form
 35. ☑ The Imperial's gallery closes on the hull, with a bridge, a flush crane door and swept fins
 
@@ -1714,7 +1714,32 @@ pictures of each place on each class, beside the screenshots that showed the fau
 **⚠ Traps.** A turret's node names and its place in the rigger's order stay as they are, or the
 journal's mount counts and the runtime suite move with them.
 
-## H33 ☐ Strafe wires as an option of a hull
+## H33 ◐ Strafe wires as an option of a hull
+
+**Landed so far: the game's side.** No shipped model has wires yet; the generator's part is open.
+
+- **The original.** Only the Pandora (`rock_zeppelin`) carries wires: `battlement1/2/3/5`, each under a gas
+  bag, polygon-tested collision with no record, script or health of their own. Four rings stand at the
+  gas-bag seams (z -128, -32, +64, +160 on a 559 m hull of radius 38.8), each raked 12 aft, with five
+  posts at 30, 90, 150, 210 and 330 degrees from the envelope out to radius 57.1, four inner spans (corners
+  at radius 45.3, sagging to 39.5) and four outer spans (corners at 53, sagging to 45.9). The bottom is
+  open and no wire runs along the hull.
+- **Node contract.** A model that can carry wires holds one drawn part `wires` and convex hulls
+  `col_wire0..n`. `CargoHull.Build` shows the part and keeps its colliders where the class's `shape.wires`
+  or the caller asks, and hides it otherwise; a hidden part's colliders are off. Asking on a model without
+  the nodes logs one line.
+- **The gang's upgrade.** The save holds `zeppelin.wires`; the Hull list at a shipyard ends with a
+  `Strafe wires` row at 10,000 (TUNE), bought once, in force at once, kept through a change of class and
+  not removable. The sortie spec carries it to a co-op guest.
+- **Not built or unsure.** The wires are one node on the hull, so a burnt gas bag does not take its ring
+  with it. The suite sweeps the player's hulls across a stand-in wire; no plane is flown into one and no
+  AI attack run is checked, both of which need the geometry.
+
+**Verified.** The agent's runs: build 0 warnings; `zeppelin-strafe-wires`, `zeppelin-class-flag`,
+`zeppelin-class-live-echo`, `career-hookup`, `career-mooring`, `career-defence`, `career-sortie`,
+`net-coop-career-hulls` and `net-coop-career-classes` pass with the unit tests; `-Quick` passes.
+
+**Original approach (kept for reference).**
 
 **Goal.** A class hull can carry strafe wires, the cables strung around the Pandora and some other
 original hulls, as an option of the class or as an upgrade of the gang's zeppelin.

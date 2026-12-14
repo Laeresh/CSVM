@@ -192,6 +192,17 @@ public sealed class ZeppelinClassTests
         Assert.StartsWith("test.json shape.hangars:", Assert.Throws<InvalidDataException>(() => Resolve(json)).Message);
     }
 
+    [Fact]
+    public void AShapeAsksForWiresByTrueOrFalse_AndNoShippedClassDoes()
+    {
+        var names = Directory.GetFiles(Folder, "*.json").Select(Path.GetFileNameWithoutExtension).OfType<string>().Where(n => n != "rules");
+        Assert.All(names, name => Assert.False(Shipped(name).Wires, name));
+        string json = Journal(string.Empty);
+        Assert.False(Resolve(json).Wires);
+        Assert.True(Resolve(json.Insert(json.LastIndexOf('}'), ", \"shape\": { \"wires\": true }")).Wires);
+        Assert.StartsWith("test.json shape.wires:", Assert.Throws<InvalidDataException>(() => Resolve(json.Insert(json.LastIndexOf('}'), ", \"shape\": { \"wires\": 1 }"))).Message);
+    }
+
     [Theory]
     [InlineData("{ \"kind\": \"boom\", \"at\": 0.5 }", "test.json shape.hooks[0].kind:")]
     [InlineData("{ \"kind\": \"trapeze\" }", "test.json shape.hooks[0]")]

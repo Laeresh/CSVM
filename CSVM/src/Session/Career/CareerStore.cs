@@ -1402,6 +1402,11 @@ public sealed class CareerStore
         w.WriteStartObject("zeppelin");
         w.WriteString("class", zeppelin.Class);
         w.WriteString("livery", zeppelin.Livery);
+        if (zeppelin.Wires)
+        {
+            w.WriteBoolean("wires", true);
+        }
+
         w.WriteStartObject("levels");
         foreach (var module in Enum.GetValues<ZeppelinModule>())
         {
@@ -1444,6 +1449,9 @@ public sealed class CareerStore
         {
             _ = zeppelin.PickLivery(id);
         }
+
+        // Wires the file omits are not fitted.
+        zeppelin.Wires = z.TryGetProperty("wires", out var wires) && wires.ValueKind == JsonValueKind.True;
 
         if (z.TryGetProperty("levels", out var levels))
         {

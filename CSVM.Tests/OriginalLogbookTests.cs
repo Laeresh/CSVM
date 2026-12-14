@@ -6850,6 +6850,27 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheZeppelinSpread_HullList_EndsOnTheStrafeWires_AndAPressBuysThemOnce()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Assert.True(state.Voyage.MoorAt("hollywood"));
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 50_000);
+        Press(shell, OriginalLogbookScreen.TabKey(6));
+        Press(shell, CareerZeppelinSpread.HullKey);
+        string key = CareerZeppelinSpread.ClassRowPrefix + Zeppelin.ClassesForSale.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal("\tStrafe wires\t$10,000", Row(shell, key).Label);
+        Assert.True(Row(shell, key).Enabled);
+
+        int cash = state.Ledger.Cash;
+        Press(shell, key);
+        Assert.True(state.Zeppelin.Wires);
+        Assert.Equal(cash - state.Tunes.ZeppelinWiresPrice, state.Ledger.Cash);
+        Assert.Equal("\tStrafe wires\tOwned", Row(shell, key).Label);
+        Assert.False(Row(shell, key).Enabled);
+    }
+
+    [Fact]
     public void TheZeppelinSpread_LiveryRow_ListsTheLiveriesOnTheRight_AndAPressPicksOneFree()
     {
         var shell = Bridge(out var career);

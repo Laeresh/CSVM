@@ -9,7 +9,7 @@ document kept outside the repository; a class file copies its figures only.
 
 - [Conceptual model](#conceptual-model)
 - [Reference](#reference): [class file](#class-file), [`journal`](#journal), [turrets](#turrets),
-  [siege guns](#siege-guns), [`shape`](#shape), [hooks](#hooks), [hangar bays](#hangar-bays), [sounds](#sounds), [`route_motion`](#route_motion), [`overrides`](#overrides),
+  [siege guns](#siege-guns), [`shape`](#shape), [hooks](#hooks), [hangar bays](#hangar-bays), [strafe wires](#strafe-wires), [sounds](#sounds), [`route_motion`](#route_motion), [`overrides`](#overrides),
   [`rules.json`](#rulesjson), [the cargo zeppelin](#the-cargo-zeppelin)
 - [Reader rules and edge cases](#reader-rules-and-edge-cases): [resolution](#resolution),
   [refusals](#refusals)
@@ -131,10 +131,10 @@ authors no `targets`.
 ### `shape`
 
 What the model generator (`CSVM/data/generated_models/zeppelin.py`) needs and the journal does not print.
-The C# reader reads `hooks` and the count of `hangars` alone; the generator refuses an unknown or missing key or a malformed value, naming
+The C# reader reads `hooks`, the count of `hangars` and `wires` alone; the generator refuses an unknown or missing key or a malformed value, naming
 the file and the key (`chicago.json shape.fins: unknown fin form ...`). A class with an empty `shape` has no
 model. A station is a share of the hull's length, 0 at the bow and 1 at the stern. Every key is required
-except an area's `above` and `below`, a mask's `gallery`, a gondola's `decks`, `hooks`, `bay_doors` and `hangars`, and
+except an area's `above` and `below`, a mask's `gallery`, a gondola's `decks`, `hooks`, `bay_doors`, `hangars` and `wires`, and
 `batteries` on a class with no siege guns.
 
 | Key | Form | Meaning |
@@ -151,6 +151,7 @@ except an area's `above` and `below`, a mask's `gallery`, a gondola's `decks`, `
 | `hooks` | list of `{kind, at, flank}` | the hooks a plane boards on, below; default none |
 | `bay_doors` | list of stations | a cargo bay under the gondola at each station, its two leaves shut as built; default none |
 | `hangars` | list of `{at}` | the hangar bays a plane launches from, below; default none |
+| `wires` | `true` or `false` | the class's hull stands with its strafe wires, below; default `false` |
 
 Gas bags, the engine count and the length come from the resolved class, not from `shape`: one section per
 gas bag, cut evenly along the hull, and one pod per engine, split evenly port and starboard.
@@ -277,6 +278,25 @@ generator per bay for the original's generator runtime ([enemy-generators.md](mi
 generators are built, and each launch from any bay spends one. No bay launches once it is spent. A
 `--zeppelin=` hull's bays launch the owner's planes (its livery's Instant Action group, in turn) on the enemy
 team, in their shipped skins.
+
+### Strafe wires
+
+Strafe wires are cables strung around the envelope that a plane strafing close alongside the hull flies into.
+On the model they are one drawn node `wires`, holding every cable, and the convex hulls `col_wire0`, `col_wire1`
+and on, which the model reader builds into colliders under `wires` as it builds any part's `col_` hulls. The hulls
+are sized for the fastest plane between two physics steps, not for the drawn cable. A model without the nodes has
+no wires.
+
+A built hull shows `wires` where its class's `shape.wires` is `true`, or where the caller asks for them, as the
+career does for the gang's own hull when the save has bought them ([career-mode.md](../career-mode.md)). Otherwise
+the node is hidden, and a hidden subtree's colliders are disabled, so the wires neither draw nor stop a plane. Asked
+for on a model without the nodes, the build logs one line and strings nothing. A plane that strikes a wire collides
+as it does with the hull's own colliders. The wires carry no pool and no damage rule, and they sink with the hull.
+
+The original's only wired hull is the Pandora (`piratezep`), whose nodes `battlement1`, `battlement2`, `battlement3`
+and `battlement5` hang under its gas bags and are polygon-tested like any hull part; no script, record or pool names
+them. Each is a ring at a gas bag seam, four along the hull: five posts out from the envelope's top and sides, and
+two rings of four cables between them, about 6.5 m and 14 m off the envelope, open across the bottom.
 
 ### Sounds
 
@@ -410,7 +430,7 @@ Then each `overrides` entry replaces its number.
 The reader throws, naming the file and the key (`echo.json journal.armor: ...`), on:
 
 - an unknown key at the top level, in `journal`, in a turret or siege gun entry, or in `overrides`;
-- a `route_motion` that is neither `true` nor `false`;
+- a `route_motion` or a `shape.wires` that is neither `true` nor `false`;
 - a role, size class, armor word, speed band, turret kind, turret place, calibre or hook kind that
   `rules.json` does not name;
 - a hook kind's approach whose `from` is no direction;
@@ -452,3 +472,8 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   reserve spent down to one. Each also builds a copy of the model with its first mount dropped and checks that
   the rigger refuses it, naming the part. `zeppelin-class-live-stonewall` runs in the landing gate, since
   Stonewall mounts every subsystem and its run costs about 4 s; the other classes run in the release tier.
+- The strafe wires are covered by the release-tier suite `zeppelin-strafe-wires`, which adds a stand-in `wires`
+  node and one `col_wire0` hull to Echo's read model and builds it twice: asked for, the node shows and the
+  player's own hulls swept across the wire strike it; not asked, the node is hidden and the same sweep passes.
+  No shipped model holds the nodes yet, and no suite checks that an AI plane's attack run keeps clear of them.
+  The Pandora's wire layout is read from the user's game data; only the numbers above are taken.
