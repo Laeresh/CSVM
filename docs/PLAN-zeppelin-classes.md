@@ -137,7 +137,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave D, Imperial and the suite
 
 17. ☐ Imperial class
-18. ☐ Runtime suite over the classes
+18. ☑ Runtime suite over the classes
 
 ### Wave E, uses
 
@@ -992,7 +992,31 @@ mph and the Luxury Passenger role prints "Low - Med".> <TODO: hook kinds.>
 
 **Verify.** As B11.
 
-## D18 ☐ Runtime suite over the classes
+## D18 ☑ Runtime suite over the classes
+
+**Landed.** One suite per class, `zeppelin-class-live-<class>` (`cargo-hull`, `chicago`, `echo`,
+`imperial`, `stonewall`), each a one-line entry on `ClassLive(ctx, class)` in
+`Testing/ZeppelinSuites.cs`. It builds the class as `--zeppelin=` does and takes every count from the
+resolved class file: the gas bag, engine, battery gun, hangar bay and turret pools with the class's hit
+points; a gun turret and a flak turret firing their mount's weapon; a battery deploying on the sim
+clock, volleying at the class's factor and retracting; a hangar bay opening, launching and stopping at
+its reserve; every animation of the model reaching its far pose and returning; each crane swinging out
+for a point on its approach until its hook point stands in the hook-on frame. Each suite also builds a
+copy of its model with its first mount dropped and checks that the rigger refuses it and names the part.
+Stonewall's suite runs in the landing gate, since it mounts every subsystem; the other four run in the
+release tier. `zeppelin-class-flag` and `zeppelin-hangar-bay` use the same helpers.
+
+The unit run's time is not this plan's: its tests take 0.42 s of the quick tier, and the slowest quick
+tests are generated-world tests (two of 16 s and 14 s).
+
+**Verified.** On the plan tree with the career item merged in: build with 0 warnings; `RunTests.ps1
+-Suite 'zeppelin-class-live-stonewall,zeppelin-class-live-cargo-hull,zeppelin-class-live-chicago,
+zeppelin-class-live-echo,zeppelin-class-live-imperial,zeppelin-class-flag,zeppelin-hangar-bay,
+zeppelin-broadside,model-animations,world-turrets,career-zeppelin-assault' -SkipUnits -SkipGoldens`
+PASS (11 suites, engine errors clean; the class suites take 2.6 to 3.6 s each); `RunTests.ps1 -Quick`
+PASS (2223 unit tests, 14 suites).
+
+**Original approach (kept for reference).**
 
 **Goal.** One suite rigs a class in the harness and asserts each subsystem it mounts is live. One
 class runs in the landing gate and every class in the release tier.

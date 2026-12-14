@@ -17,6 +17,9 @@ namespace CSVM.Session.World;
 /// </summary>
 public static class ZeppelinRigger
 {
+    // The original's cannon_health hp, 200 on every one of its 144 entries.
+    internal const float CannonHp = 200f;
+
     // Past these ranges a hull draws its mid and its far stand-in.
     private const float MidRange = 4000f;
     private const float FarRange = 9000f;
@@ -34,9 +37,6 @@ public static class ZeppelinRigger
 
     // cargo_hull.py's propeller(): the blades reach 7.4 m from the hub.
     private const float BladeRadius = 7.4f;
-
-    // The original's cannon_health hp, 200 on every one of its 144 entries.
-    private const float CannonHp = 200f;
 
     // A borrowed route that authors no broadside keys lends a battery the original's multiplayer zeppelins' cadence and reach.
     private const float BatteryFireDelay = 10f;

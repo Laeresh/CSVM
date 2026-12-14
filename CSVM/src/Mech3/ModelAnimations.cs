@@ -19,6 +19,9 @@ public sealed partial class ModelAnimations : Node
 
     private readonly Dictionary<string, AnimationPlayer> _players = new(StringComparer.Ordinal);
 
+    /// <summary>The animations this hull carries.</summary>
+    public IEnumerable<string> Names => _players.Keys;
+
     /// <summary>Plays the hull animation <paramref name="name"/> where <paramref name="scope"/> stands. A generated hull
     /// plays its own, backward when asked; any other hull plays the original's definitions anchored under
     /// <paramref name="scope"/> through <paramref name="runtime"/>, as it always has. Returns how many started.</summary>
@@ -105,17 +108,10 @@ public sealed partial class ModelAnimations : Node
     /// as a hull built or joined mid-way stands. A later <see cref="Play"/> toward the other end runs from there.</summary>
     public void Finish(string name, bool backward = false)
     {
-        if (!_players.TryGetValue(name, out var player))
-            return;
-        player.Stop();
-        var animation = player.GetAnimation(name);
-        var root = player.GetNode(player.RootNode);
-        for (int t = 0; t < animation.GetTrackCount(); t++)
+        if (_players.TryGetValue(name, out var player))
+            player.Stop();
+        foreach (var (part, type, pose) in Poses(name, backward))
         {
-            if (root.GetNodeOrNull<Node3D>(animation.TrackGetPath(t).GetConcatenatedNames()) is not { } part || animation.TrackGetKeyCount(t) == 0)
-                continue;
-            var pose = animation.TrackGetKeyValue(t, backward ? 0 : animation.TrackGetKeyCount(t) - 1);
-            var type = animation.TrackGetType(t);
             if (type == Animation.TrackType.Rotation3D)
                 part.Quaternion = pose.AsQuaternion();
             else if (type == Animation.TrackType.Position3D)
@@ -123,6 +119,20 @@ public sealed partial class ModelAnimations : Node
             else if (type == Animation.TrackType.Scale3D)
                 part.Scale = pose.AsVector3();
         }
+    }
+
+    /// <summary>How far <paramref name="name"/>'s parts stand from its end pose, or its start when <paramref name="backward"/>.
+    /// It is the largest gap over its tracks: metres for a move or a scale, radians for a turn.</summary>
+    public float Off(string name, bool backward = false)
+    {
+        float off = 0f;
+        foreach (var (part, type, pose) in Poses(name, backward))
+        {
+            off = Mathf.Max(off, type == Animation.TrackType.Rotation3D ? part.Quaternion.Normalized().AngleTo(pose.AsQuaternion().Normalized())
+                : type == Animation.TrackType.Position3D ? part.Position.DistanceTo(pose.AsVector3())
+                : type == Animation.TrackType.Scale3D ? part.Scale.DistanceTo(pose.AsVector3()) : 0f);
+        }
+        return off;
     }
 
     /// <summary>Holds <paramref name="name"/> where it stands.</summary>
@@ -176,5 +186,19 @@ public sealed partial class ModelAnimations : Node
                 return found;
         }
         return null;
+    }
+
+    // Each part a track of name moves, the track's type and its pose at the animation's end, or its start when backward.
+    private IEnumerable<(Node3D Part, Animation.TrackType Type, Variant Pose)> Poses(string name, bool backward)
+    {
+        if (!_players.TryGetValue(name, out var player))
+            yield break;
+        var animation = player.GetAnimation(name);
+        var root = player.GetNode(player.RootNode);
+        for (int t = 0; t < animation.GetTrackCount(); t++)
+        {
+            if (root.GetNodeOrNull<Node3D>(animation.TrackGetPath(t).GetConcatenatedNames()) is { } part && animation.TrackGetKeyCount(t) > 0)
+                yield return (part, animation.TrackGetType(t), animation.TrackGetKeyValue(t, backward ? 0 : animation.TrackGetKeyCount(t) - 1));
+        }
     }
 }

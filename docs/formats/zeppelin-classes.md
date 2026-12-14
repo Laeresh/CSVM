@@ -386,3 +386,10 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   `zeppelin-hangar-bay`, which flies `--zeppelin=stonewall` on a reserve spent down to 3 and wrecks the bay of a
   fresh hull. The bay's size, its pool, the launch timing and Stonewall's and Chicago's bay and hook stations are
   first values the user has not judged.
+- The engine suites `zeppelin-class-live-<class>` (`cargo-hull` for the cargo zeppelin), one per class file, fly `--zeppelin=<class>` and check
+  every subsystem the class file lists, reading the counts and hit points from the class: each pool on the
+  hull's team, every animation of the model to its end pose and back, each hook's crane armed by a plane on its
+  approach, the first gun and flak turret firing their mount's weapon, a battery's volley and a bay's launch on a
+  reserve spent down to one. Each also builds a copy of the model with its first mount dropped and checks that
+  the rigger refuses it, naming the part. `zeppelin-class-live-stonewall` runs in the landing gate, since
+  Stonewall mounts every subsystem and its run costs about 4 s; the other classes run in the release tier.

@@ -17,6 +17,17 @@ namespace CSVM.Testing;
 /// damage, and the broadside cannons.</summary>
 internal static class ZeppelinSuites
 {
+    // The owner --zeppelin= paints a hull for when it names none.
+    private const string FlagOwner = "black-hat";
+
+    private const string ClassLiveWhat =
+        "--zeppelin=<the class> in C1's free flight builds its hull, and every subsystem its class file lists is live: each gas bag, engine, "
+        + "turret, battery gun and hangar bay is a pool at the class's hit points on the hull's team; every animation in its model reaches "
+        + "its end pose and returns; each hook's crane swings out for a plane on its approach, carrying its hook point to the hook-on "
+        + "frame; its first gun turret and first flak turret fire their mount's weapon at a hostile in arc; a battery deploys on the sim "
+        + "clock and volleys; a hangar bay with its reserve spent down to one opens, launches it and launches no more; and a copy of "
+        + "its model with its first mount dropped is refused by the rigger, naming the part";
+
     [Suite("zeppelin-motion",
         "zeppelin motion (F17): C1/M04's piratezep record loads, its world node is placed at " +
         "the authored pose, which is PirateZep1's node 0 and an ARMED stop point, so it sits " +
@@ -1575,23 +1586,7 @@ internal static class ZeppelinSuites
     {
         ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
         ctx.RequireData(ctx.MissionZrdr("C1", "IA1"), $"C1/IA1 zrdr");
-        void Fly(string flag, System.Action<Launch.GameSession> check)
-        {
-            var spec = Spec.SessionSpec.Parse(new[] { "--fly", "--chapter=C1", "--mission=IA1", "--mute", "--no-pads", flag });
-            var ambient = NetCombatSuites.Ambient.Save();
-            var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 1, roster: null);
-            try
-            {
-                ctx.Check(end.Built, $"{flag}: the free flight builds");
-                if (end.Built)
-                    check(end.Session);
-            }
-            finally
-            {
-                end.Close();
-                ambient.Restore();
-            }
-        }
+        void Fly(string flag, System.Action<Launch.GameSession> check) => FlyFlag(ctx, flag, check);
 
         Fly("--zeppelin=cargo_hull", session =>
         {
@@ -1640,27 +1635,11 @@ internal static class ZeppelinSuites
             ctx.Check(nose != null, $"the nose turret is turret4");
             if (nose == null)
                 return;
-            void Hold(int steps)
-            {
-                for (int i = 0; i < steps; i++)
-                {
-                    if (i % 30 == 0)
-                    {
-                        var ahead = nose.WorldPosition + (-host.GlobalBasis.Z.Normalized() * 220f) + (Vector3.Up * 40f);
-                        player.PlaceHeld(ahead, nose.WorldPosition);
-                    }
-
-                    session._PhysicsProcess(Utils.GameClock.FixedDt);
-                }
-            }
-
-            for (int s = 0; s < 20 && nose.ShotsFired == 0; s++)
-                Hold(60);
-            ctx.Check(nose.ShotsFired > 0, $"the nose turret fires {nose.ShotsFired} round(s) of {nose.Weapon.Id} at the player ahead of it (gate {nose.Gate})");
+            TurretFires(ctx, session, host, nose, "wep_150");
             session.WorldRuntime!.DamageAt(nose.Site!, 1000f, player.PlayerIndex);
-            Hold(10);
+            Hold(session, host, () => InArc(nose), 10f * Utils.GameClock.FixedDt);
             int fired = nose.ShotsFired;
-            Hold(300);
+            Hold(session, host, () => InArc(nose), 300f * Utils.GameClock.FixedDt);
             ctx.Check(!nose.Alive && nose.ShotsFired == fired && turrets.Count(t => t.Alive) == 5,
                 $"its pool spent, it goes quiet ({nose.ShotsFired - fired} round(s) after) and 5 turrets fly on ({turrets.Count(t => t.Alive)})");
             HooksSwing(ctx, session, host, "trapeze");
@@ -1702,83 +1681,18 @@ internal static class ZeppelinSuites
     {
         ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
         ctx.RequireData(ctx.MissionZrdr("C1", "IA1"), $"C1/IA1 zrdr");
-        void Fly(System.Action<Launch.GameSession, Node3D, AiGeneratorRuntime, LaunchReserve> check)
+        void Fly(System.Action<Launch.GameSession, Node3D, AiGeneratorRuntime, LaunchReserve> check) => FlyFlag(ctx, "--zeppelin=stonewall", session =>
         {
-            var spec = Spec.SessionSpec.Parse(new[] { "--fly", "--chapter=C1", "--mission=IA1", "--mute", "--no-pads", "--zeppelin=stonewall" });
-            var ambient = NetCombatSuites.Ambient.Save();
-            var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 1, roster: null);
-            try
-            {
-                var host = end.Built ? end.Session.WorldRuntime?.FindNodes("stonewall").FirstOrDefault() : null;
-                var generators = end.Built ? end.Session.Generators : null;
-                var reserve = generators?.ReserveOf("stonewall");
-                ctx.Check(host != null && generators?.LiveCount == 1 && reserve?.Remaining == 48,
-                    $"Stonewall is built ({host != null}) with {generators?.LiveCount ?? 0} bay generator(s) sharing a reserve of {reserve?.Remaining}");
-                if (host != null && generators != null && reserve != null)
-                    check(end.Session, host, generators, reserve);
-            }
-            finally
-            {
-                end.Close();
-                ambient.Restore();
-            }
-        }
-
-        float dt = Utils.GameClock.FixedDt;
-        Fly((session, host, generators, reserve) =>
-        {
-            var anims = ModelAnimations.Of(host);
-            var origin = host.FindChild("hangar0_origin", recursive: true, owned: false) as Node3D;
-            var leaves = new[] { "hangar0_door_l", "hangar0_door_r" }.Select(n => host.FindChild(n, recursive: true, owned: false) as Node3D).OfType<Node3D>().ToList();
-            if (session.Rigs[0].Controller is not { } player || anims == null || origin == null || leaves.Count != 2)
-            {
-                ctx.Check(false, $"the bay's origin ({origin != null}), leaves ({leaves.Count}) and animations ({anims != null}) are built");
-                return;
-            }
-
-            // The check's small reserve: all but three spent as if launched.
-            while (reserve.Remaining > 3)
-                reserve.Spend();
-            var planes = Session.Career.Factions.Shipped.AirframesOf("black-hat").Select(Flight.Hangar.StockAirframes.Node).ToList();
-            var launched = new List<FlightController>();
-            var down = new HashSet<FlightController>();
-            float offOrigin = 0f;
-            generators.AircraftLaunched += (launch, plane) =>
-            {
-                launched.Add(plane);
-                plane.Downed += (_, _) => down.Add(plane);
-                offOrigin = Mathf.Max(offOrigin, launch.Position.DistanceTo(origin.GlobalPosition));
-            };
-            float opened = 0f;
-            int aloft = 0;
-            void Run(float seconds, System.Func<bool>? until = null)
-            {
-                for (int i = 0; i < (int)(seconds / dt) && until?.Invoke() != true; i++)
-                {
-                    // The player stands well off the hull's broadside, past its guns' reach.
-                    if (i % 30 == 0)
-                        player.PlaceHeld(host.GlobalPosition + new Vector3(3000f, 1500f, 0f), host.GlobalPosition);
-                    session._PhysicsProcess(dt);
-                    anims.Step(dt);
-                    opened = Mathf.Max(opened, leaves.Min(l => Mathf.RadToDeg(l.Quaternion.GetAngle())));
-                    aloft = Mathf.Max(aloft, launched.Count(p => !down.Contains(p)));
-                }
-            }
-
-            Run(40f, () => launched.Count >= 2);
-            Run(15f);
-            int held = launched.Count;
-            int enemy = Session.InstantAction.InstantActionRuntime.EnemyTeam;
-            ctx.Check(held == 2 && opened > 85f && offOrigin < 1f && launched.All(p => p.Team == enemy && planes.Any(n => p.Name.ToString().StartsWith(n, System.StringComparison.Ordinal))),
-                $"the doors open {opened:0} deg and two planes drop from the bay's origin ({offOrigin:0.00} m off) on the enemy team as Black Hat's planes: {string.Join(", ", launched.Select(p => $"{p.Name} team {p.Team}"))}; with both aloft the bay holds ({held} launched after 15 s more)");
-            launched[0].TakeRemoteDeath(null);
-            Run(20f, () => launched.Count >= 3);
-            ctx.Check(launched.Count == 3 && reserve.Remaining == 0, $"one shot down, the bay launches a third ({launched.Count}), the reserve spent ({reserve.Remaining} left)");
-            foreach (var plane in launched.ToList())
-                plane.TakeRemoteDeath(null);
-            Run(25f);
-            ctx.Check(launched.Count == 3 && aloft <= 2, $"with every plane down and the reserve spent none follows ({launched.Count} launched), and never more than max_active 2 flew at once ({aloft})");
+            var host = session.WorldRuntime?.FindNodes("stonewall").FirstOrDefault();
+            var generators = session.Generators;
+            var reserve = generators?.ReserveOf("stonewall");
+            ctx.Check(host != null && generators?.LiveCount == 1 && reserve?.Remaining == 48,
+                $"Stonewall is built ({host != null}) with {generators?.LiveCount ?? 0} bay generator(s) sharing a reserve of {reserve?.Remaining}");
+            if (host != null && generators != null && reserve != null)
+                check(session, host, generators, reserve);
         });
+
+        Fly((session, host, generators, reserve) => BayLaunches(ctx, session, host, generators, reserve, keep: 3));
         Fly((session, host, generators, reserve) =>
         {
             int launches = 0;
@@ -1792,25 +1706,269 @@ internal static class ZeppelinSuites
                 return;
             }
 
-            var anims = ModelAnimations.Of(host);
-            void Run(float seconds, System.Func<bool>? until = null)
-            {
-                for (int i = 0; i < (int)(seconds / dt) && until?.Invoke() != true; i++)
-                {
-                    if (i % 30 == 0)
-                        player.PlaceHeld(host.GlobalPosition + new Vector3(3000f, 1500f, 0f), host.GlobalPosition);
-                    session._PhysicsProcess(dt);
-                    anims?.Step(dt);
-                }
-            }
-
-            Run(40f, () => launches >= 1);
+            Hold(session, host, () => OffBroadside(host), 40f, () => launches >= 1);
             bool shownBefore = healthy.Visible && !wreck.Visible;
             session.WorldRuntime!.DamageAt(bay, 1e6f, player.PlayerIndex);
-            Run(30f);
+            Hold(session, host, () => OffBroadside(host), 30f);
             ctx.Check(launches == 1 && reserve.Remaining == 47 && shownBefore && !healthy.Visible && wreck.Visible,
                 $"wrecked after its first launch, the bay shows its burnt casing ({shownBefore} -> healthy {healthy.Visible}, wreck {wreck.Visible}) and launches no more ({launches} launched, {reserve.Remaining} of the reserve left)");
         });
+    }
+
+    [Suite("zeppelin-class-live-echo", ClassLiveWhat)]
+    internal static void ZeppelinClassLiveEcho(TestContext ctx) => ClassLive(ctx, "echo");
+
+    [Suite("zeppelin-class-live-cargo-hull", ClassLiveWhat)]
+    internal static void ZeppelinClassLiveCargoHull(TestContext ctx) => ClassLive(ctx, "cargo_hull");
+
+    [Suite("zeppelin-class-live-chicago", ClassLiveWhat)]
+    internal static void ZeppelinClassLiveChicago(TestContext ctx) => ClassLive(ctx, "chicago");
+
+    [Suite("zeppelin-class-live-imperial", ClassLiveWhat)]
+    internal static void ZeppelinClassLiveImperial(TestContext ctx) => ClassLive(ctx, "imperial");
+
+    [Suite("zeppelin-class-live-stonewall", ClassLiveWhat)]
+    internal static void ZeppelinClassLiveStonewall(TestContext ctx) => ClassLive(ctx, "stonewall");
+
+    // The class's subsystems on its --zeppelin= hull, each driven by what its class file lists.
+    private static void ClassLive(TestContext ctx, string name)
+    {
+        ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
+        ctx.RequireData(ctx.MissionZrdr("C1", "IA1"), $"C1/IA1 zrdr");
+        var cls = ZeppelinCatalogue.Shipped.Classes[name];
+        FlyFlag(ctx, $"--zeppelin={name}", session =>
+        {
+            var zeps = session.ZeppelinHulls;
+            var host = session.WorldRuntime?.FindNodes(name).FirstOrDefault();
+            ctx.Check(zeps?.LiveCount == 1 && host != null,
+                $"the one flown hull is {name} ({zeps?.LiveCount ?? 0} hull(s), built {host != null}){(host == null ? $": {Refusal(session, cls, null) ?? "its model fits its class"}" : string.Empty)}");
+            if (zeps == null || host == null || session.Rigs[0].Controller == null)
+                return;
+
+            // A bay launches from the start, so the planes it sends while the earlier legs fly are downed before its own leg.
+            var early = new List<FlightController>();
+            if (session.Generators is { } launching)
+                launching.AircraftLaunched += (_, plane) => early.Add(plane);
+            AnimationsPlay(ctx, host);
+            PoolsLive(ctx, session, zeps, host, cls);
+            var built = ZeppelinRigger.Hooks(host);
+            ctx.Check(built.Select(h => h.Kind).Order().SequenceEqual(cls.Hooks.Select(h => h.Kind).Order()),
+                $"{name} builds the hooks [{string.Join(", ", built.Select(h => h.Kind))}], its class lists [{string.Join(", ", cls.Hooks.Select(h => h.Kind))}]");
+            if (built.Count > 0)
+                HooksSwing(ctx, session, host, built.Where(h => h.Crane!.Visible).Select(h => h.Kind).ToArray());
+            if (cls.BatteriesPerFlank > 0)
+                BatteryVolleys(ctx, session, host, cls);
+            var turrets = Turrets(zeps);
+            foreach (string kind in new[] { "gun", "flak" })
+            {
+                if (turrets.FirstOrDefault(t => Mount(cls, t).Kind == kind) is { } first)
+                    TurretFires(ctx, session, host, first, first.Site!.HasMeta(TurretController.WeaponMeta) ? Mount(cls, first).Weapon : first.Def.WeaponName);
+            }
+
+            if (cls.Hangars > 0 && session.Generators is { } generators && generators.ReserveOf(name) is { } reserve)
+            {
+                foreach (var plane in early.ToList())
+                    plane.TakeRemoteDeath(null);
+                BayLaunches(ctx, session, host, generators, reserve, keep: 1);
+            }
+            else
+                ctx.Check(cls.Hangars == 0, $"{name}'s {cls.Hangars} hangar bay(s) have a generator and a reserve");
+
+            string drop = cls.Turrets.Count > 0 ? $"{(cls.Turrets[0].Kind == "flak" ? "flak_" : string.Empty)}turret0" : cls.Hooks.Count > 0 ? $"crane_{cls.Hooks[0].Kind}" : "leng1";
+            string? why = Refusal(session, cls, drop);
+            ctx.Check(why != null && why.Contains(cls.Turrets.Count > 0 ? "turret" : cls.Hooks.Count > 0 ? "hook" : "engine", System.StringComparison.Ordinal),
+                $"{name}'s model with {drop} dropped is refused: {why ?? "it rigs"}");
+        });
+    }
+
+    // Why the rigger refuses cls's model built as the flag builds it, with the top-level node drop removed first. Null
+    // where it rigs, and the rigged copy is freed.
+    private static string? Refusal(Launch.GameSession session, ZeppelinClass cls, string? drop)
+    {
+        string? why = null;
+        var scratch = new Node3D();
+        var built = Session.Career.CargoHull.Build(cls, scratch, session.WorldRuntime!, Session.Career.Factions.Shipped.Of(FlagOwner), fit: hull =>
+        {
+            if (drop != null && hull.FindChild(drop, recursive: false, owned: false) is { } part)
+            {
+                hull.RemoveChild(part);
+                part.Free();
+            }
+
+            why = ZeppelinRigger.Mismatch(cls, hull.GetChildren().Select(n => n.Name.ToString()));
+        });
+        scratch.Free();
+        return built == null ? why ?? "the hull is not built" : null;
+    }
+
+    // Every animation of the hull reaches its far end and comes back, each in its own length of sim time. One that stands
+    // at its end, as a stowed crane does, runs backward first, so the hull is left as it stood.
+    private static void AnimationsPlay(TestContext ctx, Node3D host)
+    {
+        var anims = ModelAnimations.Of(host);
+        var names = anims?.Names.Order(System.StringComparer.Ordinal).ToList() ?? new List<string>();
+        foreach (string name in names)
+        {
+            bool atEnd = anims!.Off(name) < anims.Off(name, backward: true);
+            float length = anims.LengthOf(name) ?? 0f;
+            anims.Play(name, backward: atEnd);
+            Steps(anims, length + 0.1f);
+            bool there = anims.Finished(name);
+            float far = anims.Off(name, backward: atEnd);
+            anims.Play(name, backward: !atEnd);
+            Steps(anims, length + 0.1f);
+            float back = anims.Off(name, backward: !atEnd);
+            ctx.Check(there && far < 0.01f && anims.Finished(name) && back < 0.01f,
+                $"{host.Name}'s {name} runs {length:0.#} s to its {(atEnd ? "start" : "end")} pose ({far:0.000} off) and back ({back:0.000} off)");
+        }
+
+        ctx.Check(names.Count == (GeneratedModels.AnimationLibraryOf(host.Name)?.GetAnimationList().Count ?? 0),
+            $"{host.Name} plays {names.Count} animation(s), its model's library holds {GeneratedModels.AnimationLibraryOf(host.Name)?.GetAnimationList().Count ?? 0}");
+    }
+
+    // Each pool the class lists stands live at the class's hit points on the hull's team: gas bags, engines, turrets, battery
+    // guns and hangar bays. Each turret fires its mount's weapon, or the chapter's gun on a hull rigged with it.
+    private static void PoolsLive(TestContext ctx, Launch.GameSession session, ZeppelinRuntime zeps, Node3D host, ZeppelinClass cls)
+    {
+        var parts = new List<HullPart>();
+        zeps.CollectHullParts(0, parts);
+        int enemy = Session.InstantAction.InstantActionRuntime.EnemyTeam;
+        var pools = session.WorldRuntime!.Destructibles.All.Where(d => host.IsAncestorOf(d.Anchor)).ToList();
+        void Pools(string kind, IReadOnlyList<DestructibleRegistry.Instance> found, int count, float hp, bool teamed = true) =>
+            ctx.Check(found.Count == count && found.All(p => p.MaxHealth == hp && p.Health == hp && (!teamed || p.Team == enemy)),
+                $"{cls.Name}: {found.Count} {kind} pool(s) of {count}, hit points {string.Join(",", found.Select(p => p.MaxHealth).Distinct())} (the class's {hp}), teams {string.Join(",", found.Select(p => p.Team?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none").Distinct())}{(teamed ? $" (the hull's {enemy})" : string.Empty)}");
+        IReadOnlyList<DestructibleRegistry.Instance> Of(HullPartKind kind) => parts.Where(p => p.Kind == kind).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        Pools("gas bag", Of(HullPartKind.Gasbag), cls.GasBags, cls.BagHp);
+        Pools("engine", Of(HullPartKind.Engine), cls.Engines, cls.EngineHp);
+        Pools("battery gun", Of(HullPartKind.Cannon), 2 * cls.BatteriesPerFlank * cls.BatteryGuns, ZeppelinRigger.CannonHp);
+
+        // A bay's pool is no zone of the hull's record, so the record's team never reaches it; its planes fly for the hull.
+        Pools("hangar bay", pools.Where(p => System.Text.RegularExpressions.Regex.IsMatch(p.Anchor.Name, @"^hangar\d+$")).ToList(), cls.Hangars, cls.EngineHp, teamed: false);
+        var turrets = Turrets(zeps);
+        Pools("turret", turrets.Select(t => pools.FirstOrDefault(p => p.Anchor == t.Site)).OfType<DestructibleRegistry.Instance>().ToList(), cls.Turrets.Count, cls.TurretHp, teamed: false);
+        ctx.Check(turrets.Count == cls.Turrets.Count && turrets.All(t => t.Alive && t.Activated && t.Team == enemy
+                && (!t.Site!.HasMeta(TurretController.WeaponMeta) || (t.Weapon.Id == Mount(cls, t).Weapon && t.Site.GetMeta(TurretController.BarrelsMeta).AsInt32() == Mount(cls, t).Barrels))),
+            $"{cls.Name}'s {turrets.Count} turret(s) of {cls.Turrets.Count} stand awake on the hull's team {enemy}, each with its mount's weapon: {string.Join(", ", turrets.Select(t => $"{t.Site?.GetMeta("part")} {t.Weapon.Id} team {t.Team}"))}");
+    }
+
+    private static List<TurretController> Turrets(ZeppelinRuntime zeps)
+    {
+        var parts = new List<HullPart>();
+        zeps.CollectHullParts(0, parts);
+        return parts.Where(p => p.Kind == HullPartKind.Turret).Select(p => p.Source).OfType<TurretController>().ToList();
+    }
+
+    // The class file's mount a rigged turret stands for: turret<i> is its i-th gun turret, flak_turret<i> its i-th flak turret.
+    private static ZeppelinTurret Mount(ZeppelinClass cls, TurretController turret)
+    {
+        string part = turret.Site!.GetMeta("part").AsString();
+        bool flak = part.StartsWith("flak_", System.StringComparison.Ordinal);
+        return cls.Turrets.Where(t => t.Kind == (flak ? "flak" : "gun")).ElementAt(int.Parse(part[(flak ? "flak_turret" : "turret").Length..], System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    // Holds the player at `at`, looking at the hull, and steps the session and the hull's animations, for up to seconds.
+    private static void Hold(Launch.GameSession session, Node3D host, System.Func<Vector3> at, float seconds, System.Func<bool>? until = null)
+    {
+        var anims = ModelAnimations.Of(host);
+        float dt = Utils.GameClock.FixedDt;
+        for (int i = 0; i < (int)(seconds / dt) && until?.Invoke() != true; i++)
+        {
+            if (i % 30 == 0)
+                session.Rigs[0].Controller!.PlaceHeld(at(), host.GlobalPosition);
+            session._PhysicsProcess(dt);
+            anims?.Step(dt);
+        }
+    }
+
+    // 220 m out along where the turret's barrels point at rest, a little above them, which every mount's arc takes in.
+    private static Vector3 InArc(TurretController turret) => turret.Site!.GlobalTransform * (new Vector3(0f, 0.18f, -1f).Normalized() * 220f);
+
+    // Well off the hull's flank, past its guns' and its broadside's reach.
+    private static Vector3 OffBroadside(Node3D host) => host.GlobalPosition + new Vector3(3000f, 1500f, 0f);
+
+    // The turret fires weapon at the player held in its arc.
+    private static void TurretFires(TestContext ctx, Launch.GameSession session, Node3D host, TurretController turret, string weapon)
+    {
+        Hold(session, host, () => InArc(turret), 20f, () => turret.ShotsFired > 0);
+        ctx.Check(turret.ShotsFired > 0 && turret.Weapon.Id == weapon,
+            $"{host.Name}'s {turret.Site?.GetMeta("part")} fires {turret.ShotsFired} round(s) of {turret.Weapon.Id} ({weapon} wanted) at the player in its arc (gate {turret.Gate})");
+    }
+
+    // The hull's shared reserve is spent down to keep. Its first bay's doors then open on the sim clock, and its owner's
+    // planes drop from the bay's origin on the enemy team. Never more than max_active fly at once, and none past the reserve.
+    private static void BayLaunches(TestContext ctx, Launch.GameSession session, Node3D host, AiGeneratorRuntime generators, LaunchReserve reserve, int keep)
+    {
+        const int MaxActive = 2;
+        var anims = ModelAnimations.Of(host);
+        var origin = host.FindChild("hangar0_origin", recursive: true, owned: false) as Node3D;
+        var leaves = new[] { "hangar0_door_l", "hangar0_door_r" }.Select(n => host.FindChild(n, recursive: true, owned: false) as Node3D).OfType<Node3D>().ToList();
+        if (anims == null || origin == null || leaves.Count != 2)
+        {
+            ctx.Check(false, $"the bay's origin ({origin != null}), leaves ({leaves.Count}) and animations ({anims != null}) are built");
+            return;
+        }
+
+        // The check's small reserve: all but keep spent as if launched.
+        while (reserve.Remaining > keep)
+            reserve.Spend();
+        var planes = Session.Career.Factions.Shipped.AirframesOf(FlagOwner).Select(Flight.Hangar.StockAirframes.Node).ToList();
+        var launched = new List<FlightController>();
+        var down = new HashSet<FlightController>();
+        float offOrigin = 0f;
+        generators.AircraftLaunched += (launch, plane) =>
+        {
+            launched.Add(plane);
+            plane.Downed += (_, _) => down.Add(plane);
+            offOrigin = Mathf.Max(offOrigin, launch.Position.DistanceTo(origin.GlobalPosition));
+        };
+        float opened = 0f;
+        int aloft = 0;
+        void Run(float seconds, System.Func<bool>? until = null) => Hold(session, host, () => OffBroadside(host), seconds, () =>
+        {
+            opened = Mathf.Max(opened, leaves.Min(l => Mathf.RadToDeg(l.Quaternion.GetAngle())));
+            aloft = Mathf.Max(aloft, launched.Count(p => !down.Contains(p)));
+            return until?.Invoke() == true;
+        });
+
+        int first = System.Math.Min(keep, MaxActive);
+        Run(40f, () => launched.Count >= first);
+        Run(15f);
+        int held = launched.Count;
+        int enemy = Session.InstantAction.InstantActionRuntime.EnemyTeam;
+        ctx.Check(held == first && opened > 85f && offOrigin < 1f && launched.All(p => p.Team == enemy && planes.Any(n => p.Name.ToString().StartsWith(n, System.StringComparison.Ordinal))),
+            $"the doors open {opened:0} deg and {first} plane(s) drop from the bay's origin ({offOrigin:0.00} m off) on the enemy team as {FlagOwner}'s planes: {string.Join(", ", launched.Select(p => $"{p.Name} team {p.Team}"))}; the bay then holds ({held} launched after 15 s more, {reserve.Remaining} of the reserve left)");
+        if (keep <= MaxActive || launched.Count == 0)
+        {
+            ctx.Check(reserve.Remaining == 0, $"with the reserve spent ({reserve.Remaining} left) and {MaxActive - held} more allowed aloft, none follows");
+            return;
+        }
+
+        launched[0].TakeRemoteDeath(null);
+        Run(20f, () => launched.Count >= keep);
+        ctx.Check(launched.Count == keep && reserve.Remaining == 0, $"one shot down, the bay launches another ({launched.Count}), the reserve spent ({reserve.Remaining} left)");
+        foreach (var plane in launched.ToList())
+            plane.TakeRemoteDeath(null);
+        Run(25f);
+        ctx.Check(launched.Count == keep && aloft <= MaxActive, $"with every plane down and the reserve spent none follows ({launched.Count} launched), and never more than max_active {MaxActive} flew at once ({aloft})");
+    }
+
+    // Opens a free flight on C1/IA1 with one more flag, as a player starts it, and hands the built session to check.
+    private static void FlyFlag(TestContext ctx, string flag, System.Action<Launch.GameSession> check)
+    {
+        var spec = Spec.SessionSpec.Parse(new[] { "--fly", "--chapter=C1", "--mission=IA1", "--mute", "--no-pads", flag });
+        var ambient = NetCombatSuites.Ambient.Save();
+        var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 1, roster: null);
+        try
+        {
+            ctx.Check(end.Built, $"{flag}: the free flight builds");
+            if (end.Built)
+                check(end.Session);
+        }
+        finally
+        {
+            end.Close();
+            ambient.Restore();
+        }
     }
 
     private static void Steps(ModelAnimations? animations, float seconds)
@@ -1819,8 +1977,8 @@ internal static class ZeppelinSuites
             animations?.Step(Utils.GameClock.FixedDt);
     }
 
-    // A built class's hooks of the kinds it lists stand stowed and swing out, carrying their hook points to where the
-    // hook-on volume hangs. Then they stow back to where they stood.
+    // A built class's hooks of the kinds it lists stand stowed. Each swings out for a plane on its approach, as a boarding
+    // swings it, carrying its hook point to where the hook-on volume hangs. Then each stows back to where it stood.
     private static void HooksSwing(TestContext ctx, Launch.GameSession session, Node3D host, params string[] kinds)
     {
         var hooks = ZeppelinHooks.Of(host, session.WorldRuntime!);
@@ -1833,7 +1991,9 @@ internal static class ZeppelinSuites
         {
             var stowed = host.ToLocal(hook.Point.GlobalPosition);
             bool shut = !hooks.Ready(hook);
-            hooks.Swing(hook, true);
+            var plane = hooks.Frame(hook) * (hook.Approach.From.Normalized() * (hook.Approach.StartM / 2f));
+            bool onApproach = hooks.OnApproach(hook, plane);
+            hooks.Swing(hook, onApproach);
             float swing = 0f;
             for (; swing < 10f && !hooks.Ready(hook); swing += Utils.GameClock.FixedDt)
                 animations?.Step(Utils.GameClock.FixedDt);
@@ -1842,48 +2002,63 @@ internal static class ZeppelinSuites
             hooks.Swing(hook, false);
             Steps(animations, hooks.LengthOf(hook) + 0.1f);
             float back = host.ToLocal(hook.Point.GlobalPosition).DistanceTo(stowed);
-            ctx.Check(shut && moved > 5f && standing < 0.1f && back < 0.05f && !hooks.Ready(hook),
-                $"{host.Name}'s {hook.Kind} crane stands stowed, swings out in {swing:0.0} s carrying its hook point {moved:0.0} m to {standing:0.00} m off its hook-on frame, and stows back to {back:0.00} m off where it stood");
+            ctx.Check(shut && onApproach && moved > 5f && standing < 0.1f && back < 0.05f && !hooks.Ready(hook),
+                $"{host.Name}'s {hook.Kind} crane stands stowed, swings out for a plane on its approach ({onApproach}) in {swing:0.0} s carrying its hook point {moved:0.0} m to {standing:0.00} m off its hook-on frame, and stows back to {back:0.00} m off where it stood");
         }
     }
 
-    // Stonewall's batteries on the flagged hull, engaged at the player from the start. The facing flank deploys through its
-    // model's own action on the sim clock and volleys the class's wep_28 while the other stays stowed. A gun shot dead drops
-    // out, and the battery retracts once the player is out of range. Then its nose flak turret fires wep_27.
+    // Stonewall's turrets fire its class's weapons, its batteries volley (BatteryVolleys), and then its nose flak turret
+    // fires wep_27.
     private static void StonewallBroadsideAndFlak(TestContext ctx, Launch.GameSession session)
     {
         var zeps = session.ZeppelinHulls;
         var host = session.WorldRuntime?.FindNodes("stonewall").FirstOrDefault();
-        var anims = host == null ? null : ModelAnimations.Of(host);
-        var bs = zeps?.BroadsideOf("stonewall");
-        var motion = zeps?.MotionFor("stonewall");
-        ctx.Check(zeps?.LiveCount == 1 && anims != null && bs is { CannonsEngaged: true, Cannons.Count: 6 },
-            $"the one flown hull is Stonewall, its broadside of {bs?.Cannons.Count ?? 0} cannon(s) engaged ({bs?.CannonsEngaged}) and its model animated ({anims != null})");
-        if (zeps == null || host == null || anims == null || bs == null || motion == null || session.Rigs[0].Controller is not { } player)
+        ctx.Check(zeps?.LiveCount == 1 && host != null, $"the one flown hull is Stonewall");
+        if (zeps == null || host == null)
             return;
-        var world = session.WorldRuntime!;
-        var parts = new List<HullPart>();
-        zeps.CollectHullParts(0, parts);
-        var turrets = parts.Where(p => p.Kind == HullPartKind.Turret).Select(p => p.Source).OfType<TurretController>().ToList();
+        var turrets = Turrets(zeps);
         ctx.Check(turrets.Count(t => t.Weapon.Id == "wep_150") == 8 && turrets.Count(t => t.Weapon.Id == "wep_130") == 8 && turrets.Count(t => t.Weapon.Id == "wep_27") == 2,
             $"its turrets fire eight wep_150, eight wep_130 and two wep_27: {string.Join(",", turrets.GroupBy(t => t.Weapon.Id).Select(g => $"{g.Key} x{g.Count()}"))}");
+        BatteryVolleys(ctx, session, host, ZeppelinCatalogue.Shipped.Classes["stonewall"]);
+        var nose = turrets.FirstOrDefault(t => t.Site?.GetMeta("part").AsString() == "flak_turret0");
+        ctx.Check(nose != null, $"the nose flak turret is flak_turret0");
+        if (nose != null)
+            TurretFires(ctx, session, host, nose, "wep_27");
+    }
 
-        var cls = ZeppelinCatalogue.Shipped.Classes["stonewall"];
+    // A class's batteries on its flagged hull, engaged at the player from the start. The facing flank deploys through its
+    // model's own action on the sim clock and volleys wep_28 at the class's factor while the other stays stowed. A gun shot
+    // dead drops out, and the battery retracts once the player is out of range.
+    private static void BatteryVolleys(TestContext ctx, Launch.GameSession session, Node3D host, ZeppelinClass cls)
+    {
+        var zeps = session.ZeppelinHulls;
+        string node = cls.Name;
+        int flank = cls.BatteriesPerFlank * cls.BatteryGuns;
+        var anims = ModelAnimations.Of(host);
+        var bs = zeps?.BroadsideOf(node);
+        var motion = zeps?.MotionFor(node);
+        ctx.Check(anims != null && bs != null && bs.CannonsEngaged && bs.Cannons.Count == 2 * flank,
+            $"{node}'s broadside of {bs?.Cannons.Count ?? 0} cannon(s), its class's {2 * flank}, is engaged ({bs?.CannonsEngaged}) and its model animated ({anims != null})");
+        if (zeps == null || anims == null || bs == null || motion == null || session.Rigs[0].Controller is not { } player)
+            return;
+        var world = session.WorldRuntime!;
         var cannonball = WeaponDefs.Load(ctx.Zrdr, null).Get(ZeppelinRuntime.BroadsideWeaponId);
-        var weapon = zeps.BroadsideWeaponOf("stonewall");
+        var weapon = zeps.BroadsideWeaponOf(node);
         ctx.Check(weapon is { Id: ZeppelinRuntime.BroadsideWeaponId } && cannonball != null && weapon.HealthDamage == cannonball.HealthDamage * cls.BatteryDamageFactor,
             $"its rounds carry {weapon?.Id} at {weapon?.HealthDamage} health damage, the cannonball's {cannonball?.HealthDamage} times the class's factor {cls.BatteryDamageFactor}");
 
-        float dt = Utils.GameClock.FixedDt;
         var facing = ZeppelinBroadside.TargetSide(motion.YawRad, motion.PitchRad, bs.RightSign, host.GlobalPosition, player.WorldPosition);
         ctx.Check(facing != BroadsideSide.None, $"the player starts in one flank's arc ({facing})");
         if (facing == BroadsideSide.None)
             return;
         string s = facing == BroadsideSide.Left ? "l" : "r", other = s == "l" ? "r" : "l";
         Node3D? Part(string name) => host.FindChild(name, recursive: false, owned: false) as Node3D;
-        var gun = Part($"{s}broad2");
-        var stowedGun = Part($"{other}broad2");
-        var door = Part($"{s}broad2_door");
+
+        // The first battery's last gun is watched; its first gun is shot dead.
+        int watched = cls.BatteryGuns;
+        var gun = Part($"{s}broad{watched}");
+        var stowedGun = Part($"{other}broad{watched}");
+        var door = Part($"{s}broad{watched}_door");
         ctx.Check(gun != null && stowedGun != null && door != null, $"the battery's guns and doors are built");
         if (gun == null || stowedGun == null || door == null)
             return;
@@ -1894,21 +2069,10 @@ internal static class ZeppelinSuites
 
         // The player is held abeam of the facing flank, inside the borrowed route's 3000 m reach.
         Vector3 Abeam(float metres) => host.GlobalPosition + (ZeppelinBroadside.SideNormal(motion.YawRad, motion.PitchRad, facing, bs.RightSign) * metres);
-        void Hold(System.Func<Vector3> at, float seconds, System.Func<bool>? until = null)
-        {
-            for (int i = 0; i < (int)(seconds / dt) && until?.Invoke() != true; i++)
-            {
-                if (i % 30 == 0)
-                    player.PlaceHeld(at(), host.GlobalPosition);
-                session._PhysicsProcess(dt);
-                anims.Step(dt);
-            }
-        }
-
-        Hold(() => Abeam(1500f), 1f);
-        ctx.Check(cannons.All(c => c.State == ZeppelinCannonState.Deploying) && others.All(c => c.State == ZeppelinCannonState.Stowed) && zeps.BroadsideShotsOf("stonewall") == 0,
+        Hold(session, host, () => Abeam(1500f), 1f);
+        ctx.Check(cannons.All(c => c.State == ZeppelinCannonState.Deploying) && others.All(c => c.State == ZeppelinCannonState.Stowed) && zeps.BroadsideShotsOf(node) == 0,
             $"the facing flank deploys and fires nothing yet, the other stays stowed: {string.Join(",", bs.Cannons.Select(c => $"{c.Record.Node} {c.State}"))}");
-        Hold(() => Abeam(1500f), cannons[0].DeploySeconds + 0.5f);
+        Hold(session, host, () => Abeam(1500f), cannons[0].DeploySeconds + 0.5f);
         string action = $"deploy_{s}battery1";
         float run = (gun.Position - rest).Length();
         float swung = Mathf.RadToDeg(Mathf.Abs(door.Rotation.Z));
@@ -1916,31 +2080,24 @@ internal static class ZeppelinSuites
                 && stowedGun.Position.IsEqualApprox(otherRest),
             $"{action} reaches its end pose in {cannons[0].DeploySeconds:0.#} sim s: the gun ran out {run:0.##} m, the door swung {swung:0} deg, the far flank's gun moved {(stowedGun.Position - otherRest).Length():0.##} m");
         var side = ZeppelinBroadside.SideNormal(motion.YawRad, motion.PitchRad, facing, bs.RightSign);
-        var volley = zeps.LastVolleyOf("stonewall");
-        ctx.Check(zeps.BroadsideShotsOf("stonewall") == 3 && volley.Count == 3 && volley.All(d => d.Normalized().Dot(side) > 0.5f),
-            $"the readied flank volleys 3 rounds out of its own side ({zeps.BroadsideShotsOf("stonewall")} fired, side dots {string.Join(",", volley.Select(d => Utils.Log.Format($"{d.Normalized().Dot(side):0.##}")))})");
+        var volley = zeps.LastVolleyOf(node);
+        ctx.Check(zeps.BroadsideShotsOf(node) == flank && volley.Count == flank && volley.All(d => d.Normalized().Dot(side) > 0.5f),
+            $"the readied flank volleys {flank} rounds out of its own side ({zeps.BroadsideShotsOf(node)} fired, side dots {string.Join(",", volley.Select(d => Utils.Log.Format($"{d.Normalized().Dot(side):0.##}")))})");
 
         var lead = Part($"{s}broad1")!;
         world.DamageAt(lead, 1000f, player.PlayerIndex);
-        int before = zeps.BroadsideShotsOf("stonewall");
-        Hold(() => Abeam(1500f), 15f, () => zeps.BroadsideShotsOf("stonewall") > before);
+        int before = zeps.BroadsideShotsOf(node);
+        Hold(session, host, () => Abeam(1500f), 15f, () => zeps.BroadsideShotsOf(node) > before);
         var skin = lead.FindChild("skin", recursive: false, owned: false) as Node3D;
-        ctx.Check(zeps.BroadsideShotsOf("stonewall") - before == 2 && skin is { Visible: false },
-            $"the gun shot dead stops firing and leaves its port: the next volley is {zeps.BroadsideShotsOf("stonewall") - before} round(s), its mesh {(skin?.Visible == false ? "hidden" : "shown")}");
+        ctx.Check(zeps.BroadsideShotsOf(node) - before == flank - 1 && skin is { Visible: false },
+            $"the gun shot dead stops firing and leaves its port: the next volley is {zeps.BroadsideShotsOf(node) - before} round(s), its mesh {(skin?.Visible == false ? "hidden" : "shown")}");
 
-        before = zeps.BroadsideShotsOf("stonewall");
+        before = zeps.BroadsideShotsOf(node);
         var live = cannons.Where(c => c.Record.Node != lead.Name.ToString()).ToList();
-        Hold(() => Abeam(5000f), ZeppelinBroadside.StowAfterIdleSeconds + cannons[0].RetractSeconds + 1f);
+        Hold(session, host, () => Abeam(5000f), ZeppelinBroadside.StowAfterIdleSeconds + cannons[0].RetractSeconds + 1f);
         ctx.Check(live.All(c => c.State == ZeppelinCannonState.Stowed) && anims.Finished(action) && gun.Position.DistanceTo(rest) < 0.05f && Mathf.Abs(door.Rotation.Z) < 0.02f
-                && zeps.BroadsideShotsOf("stonewall") == before,
+                && zeps.BroadsideShotsOf(node) == before,
             $"with the player out of range the battery holds fire and retracts: {string.Join(",", live.Select(c => $"{c.Record.Node} {c.State}"))}, the gun {gun.Position.DistanceTo(rest):0.##} m off its rest");
-
-        var nose = turrets.FirstOrDefault(t => t.Site?.GetMeta("part").AsString() == "flak_turret0");
-        ctx.Check(nose != null, $"the nose flak turret is flak_turret0");
-        if (nose == null)
-            return;
-        Hold(() => nose.WorldPosition + (-host.GlobalBasis.Z.Normalized() * 220f) + (Vector3.Up * 40f), 20f, () => nose.ShotsFired > 0);
-        ctx.Check(nose.ShotsFired > 0 && nose.Weapon.Id == "wep_27", $"the nose flak turret fires {nose.ShotsFired} round(s) of {nose.Weapon.Id} at the player ahead of it (gate {nose.Gate})");
     }
 
     // Long enough for the dock glide's exponential to close whatever the hold latched at: 40 s

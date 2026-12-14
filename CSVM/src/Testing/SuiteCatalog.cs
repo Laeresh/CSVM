@@ -419,6 +419,10 @@ public static class SuiteCatalog
         "world-merge",
         "zeppelin-broadside",
         "zeppelin-class-flag",
+        "zeppelin-class-live-cargo-hull",
+        "zeppelin-class-live-chicago",
+        "zeppelin-class-live-echo",
+        "zeppelin-class-live-imperial",
         "zeppelin-hangar-bay",
     };
 
