@@ -88,8 +88,9 @@ public static class CockpitInstruments
             var mesh = new MeshInstance3D { Name = part.Name, Mesh = part.Mesh, Transform = part.At, Layers = original.Layers };
             for (int s = 0; s < part.Mesh.GetSurfaceCount(); s++)
             {
+                // Unlit, as every original instrument's mesh is flagged, so it matches the dials beside it.
                 mesh.SetSurfaceOverrideMaterial(s,
-                    scene.OwnModelMaterial(part.Mesh.SurfaceGetMaterial(s) as BaseMaterial3D, part.Textures[s]));
+                    scene.OwnModelMaterial(part.Mesh.SurfaceGetMaterial(s) as BaseMaterial3D, part.Textures[s], lit: false));
             }
             mesh.SetInstanceShaderParameter(CockpitTransplant.NodeBias, bias);
             root.AddChild(mesh);
