@@ -348,6 +348,11 @@ the hangar deck by its plane reserve, the cargo hold by its lift, and the engine
 Echo's speed over its own. Echo keeps the table above at every level. The Zeppelin tab's last row
 names the hull; picking it lists every class with a plane reserve on the right page, priced by
 size class (`CareerTunes.ZeppelinClassPrices`), and buying one at a shipyard replaces the hull.
+The row beside it names the hull's livery; picking it lists the Fortune Hunters' and every faction's
+of `career_factions.json` on the right page, and a press paints the hull in it, free and at any
+port. A livery brings its faction's kind of pattern mask, its colours and its logo. The save keeps
+it as the faction's id (`zeppelin.livery`, `gang` for the Fortune Hunters); a save without one, or
+naming a faction the table lacks, reads as the Fortune Hunters'.
 
 | Class | Size | Price | Hangar deck | Cargo hold | Trip days |
 |---|---|---|---|---|---|
@@ -356,7 +361,7 @@ size class (`CareerTunes.ZeppelinClassPrices`), and buying one at a shipyard rep
 | Imperial | Extra Large | $250,000 | 24 / 40 / 64 | 12 / 24 / 42 | x1.26 / x1.07 / x0.88 |
 
 A sortie flown from the menu moors the save's class in the Pandora's place, at the mooring record's
-seat, on its route and in the Fortune Hunters' paint, under the node `gang_<class>`. The launch hangs
+seat, on its route and in the save's livery, under the node `gang_<class>`. The launch hangs
 the captain on the class's deployed trapeze for two seconds with no film and drops it. Once the
 objectives are met, the trapeze swings out for a gang plane on its approach and takes it on, which
 ends the sortie on the hook with no ferry. Wingmen drop from the class's first hangar bay; a class

@@ -74,6 +74,36 @@ public class CareerZeppelinClassTests
         Assert.Equal("echo", CareerStore.Deserialize(json.ToJsonString())!.Zeppelin.Class);
     }
 
+    [Fact]
+    public void TheSave_RoundTripsTheLivery_AndAnOlderOrUnknownOneReadsAsTheGangsOwn()
+    {
+        var state = Gang();
+        Assert.Equal(CargoHull.Gang.Id, state.Zeppelin.Livery);
+        Assert.False(state.Zeppelin.PickLivery("no-such-faction"));
+        Assert.True(state.Zeppelin.PickLivery("black-hat"));
+        Assert.Equal("black-hat", CargoHull.Wearing(state.Zeppelin.Livery).Id);
+        string text = CareerStore.Serialize(state);
+
+        var loaded = CareerStore.Deserialize(text)!;
+        Assert.Equal("black-hat", loaded.Zeppelin.Livery);
+        Assert.Equal(text, CareerStore.Serialize(loaded));
+
+        var json = JsonNode.Parse(text)!.AsObject();
+        json["zeppelin"]!.AsObject().Remove("livery");
+        Assert.Same(CargoHull.Gang, CargoHull.Wearing(CareerStore.Deserialize(json.ToJsonString())!.Zeppelin.Livery));
+        json["zeppelin"]!["livery"] = "no-such-faction";
+        Assert.Equal(CargoHull.Gang.Id, CareerStore.Deserialize(json.ToJsonString())!.Zeppelin.Livery);
+    }
+
+    [Fact]
+    public void TheLiveries_AreTheGangsOwnThenEveryPaintedFaction_EachOnce()
+    {
+        var liveries = Zeppelin.Liveries;
+        Assert.Same(CargoHull.Gang, liveries[0]);
+        Assert.Equal(Factions.Shipped.All.Count + 1, liveries.Count);
+        Assert.Equal(liveries.Count, liveries.Select(f => f.Id).Distinct().Count());
+    }
+
     private static CareerState Gang(int cash = 6000)
     {
         var brigand = new CustomPlaneDef { Name = "Old Faithful", Airframe = 4, Engine = 0, ArmourNose = 2, ArmourTail = 2 };

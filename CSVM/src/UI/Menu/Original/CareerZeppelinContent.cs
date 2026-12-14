@@ -78,6 +78,24 @@ internal static class CareerZeppelinContent
             (Func<bool>)(() => career.BuyZeppelinClass(name)))).ToList();
     }
 
+    /// <summary>The livery's row under the hull's: the name of the faction whose livery the hull wears.</summary>
+    public static string LiveryRow(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return string.Join('\t', string.Empty, Utils.Lines.Format("career_zeppelin.livery_row", CargoHull.Wearing(state.Zeppelin.Livery).Name), string.Empty);
+    }
+
+    /// <summary>The liveries in <see cref="Zeppelin.Liveries"/>' order, each with what a press does. A row's cells are the
+    /// faction's name, then Worn for the hull's own.</summary>
+    public static List<(string Text, Func<bool> Act)> LiveryRows(CareerFeature career, CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(state);
+        return Zeppelin.Liveries.Select(f => (
+            string.Join('\t', string.Empty, f.Name, f.Id == state.Zeppelin.Livery ? Utils.Lines.Text("career_zeppelin.worn") : string.Empty),
+            (Func<bool>)(() => career.PickZeppelinLivery(f.Id)))).ToList();
+    }
+
     /// <summary>The lines under the rows: the cells' state, the yard's work, the hangar deck's and quarters' caps
     /// against the counts, and the weekly upkeep.</summary>
     public static List<string> Lines(CareerState state)

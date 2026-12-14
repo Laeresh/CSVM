@@ -64,5 +64,8 @@
   "zeppelin_classes": "ZEPPELIN CLASSES",
   "class_row": "{0}, {1}",
   "hull_row": "Hull: {0}, {1}",
-  "owned": "Owned"
+  "owned": "Owned",
+  "zeppelin_liveries": "HULL LIVERIES",
+  "livery_row": "Livery: {0}",
+  "worn": "Worn"
 }

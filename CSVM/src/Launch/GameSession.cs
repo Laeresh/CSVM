@@ -2874,8 +2874,8 @@ public partial class GameSession : Node3D
                 || (gang ? _career.GangClass : ZeppelinCatalogue.Shipped.Classes.GetValueOrDefault(classed.Def.Node)) is not { } cls)
                 continue;
 
-            // The gang's hull wears the gang's colours, a client's its employer's, an enemy hull its owner's, the contract's target.
-            var owner = gang ? Session.Career.CargoHull.Gang
+            // The gang's hull wears the save's livery, a client's its employer's, an enemy hull its owner's, the contract's target.
+            var owner = gang ? Session.Career.CargoHull.Wearing(_spec.World.CareerSortie?.ZeppelinLivery)
                 : Session.Career.Factions.Shipped.Of(classed.Def.Node == _career.ClientHull?.Node ? _career.Contract.EmployerFaction : _career.Contract.TargetFaction);
             var parent = hullWorld.WorldRoot ?? _worldRoot;
             _ = cls.Name == Session.Career.CargoHull.Node && !gang ? Session.Career.CargoHull.Build(parent, hullWorld, owner, _sessionTextures, _career.Contract.Seed)

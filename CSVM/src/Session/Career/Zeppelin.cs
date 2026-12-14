@@ -69,12 +69,20 @@ public sealed class Zeppelin
             .OrderBy(c => CareerTunes.Default.ZeppelinClassPrices.GetValueOrDefault(c.SizeClass)).ThenBy(c => c.Name, StringComparer.Ordinal)
             .Select(c => c.Name).ToList();
 
+    /// <summary>The liveries the gang's hull may wear: its own, then every faction of the table that has paint. A faction's
+    /// livery brings its kind's pattern mask, its colours and its logo.</summary>
+    public static IReadOnlyList<Faction> Liveries =>
+        Factions.Shipped.All.Where(f => f.Livery != null || f.Paint != null).Prepend(CargoHull.Gang).ToList();
+
     /// <summary>The gang's zeppelin class, a shipped class's name, <see cref="CareerTunes.ZeppelinBaseClass"/> until one is bought.</summary>
     public string Class
     {
         get => _class ?? Tunes.ZeppelinBaseClass;
         internal set => _class = value;
     }
+
+    /// <summary>The id of the faction whose livery the gang's hull wears, one of <see cref="Liveries"/>; the gang's own until one is picked.</summary>
+    public string Livery { get; internal set; } = CargoHull.Gang.Id;
 
     /// <summary>The shipyard's work in progress, or null.</summary>
     public YardWork? Work { get; internal set; }
@@ -158,6 +166,19 @@ public sealed class Zeppelin
 
         Pay(LedgerCategory.Fitting, ClassPrice(name), FormattableString.Invariant($"{name} zeppelin"));
         Class = name;
+        return true;
+    }
+
+    /// <summary>Makes <paramref name="id"/>'s livery the hull's, free of charge. False, changing nothing, for an id
+    /// <see cref="Liveries"/> lacks.</summary>
+    public bool PickLivery(string id)
+    {
+        if (Liveries.All(f => f.Id != id))
+        {
+            return false;
+        }
+
+        Livery = id;
         return true;
     }
 

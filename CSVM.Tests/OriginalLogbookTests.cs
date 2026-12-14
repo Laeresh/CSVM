@@ -6850,6 +6850,32 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheZeppelinSpread_LiveryRow_ListsTheLiveriesOnTheRight_AndAPressPicksOneFree()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Press(shell, OriginalLogbookScreen.TabKey(6));
+        Assert.Equal("\tLivery: Fortune Hunters\t", Row(shell, CareerZeppelinSpread.LiveryKey).Label);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerZeppelinSpread.LiveryRowPrefix, StringComparison.Ordinal));
+
+        Press(shell, CareerZeppelinSpread.LiveryKey);
+        var liveries = shell.Rows.Where(r => r.Key.StartsWith(CareerZeppelinSpread.LiveryRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(Zeppelin.Liveries.Count, liveries.Count);
+        Assert.All(liveries, r => Assert.True(OnPage(r, right: true), r.Key));
+        Assert.Equal("\tFortune Hunters\tWorn", liveries[0].Label);
+        Assert.Contains("HULL LIVERIES", Lines(shell));
+
+        int cash = state.Ledger.Cash;
+        int black = Zeppelin.Liveries.ToList().FindIndex(f => f.Id == "black-hat");
+        string key = CareerZeppelinSpread.LiveryRowPrefix + black.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Press(shell, key);
+        Assert.Equal("black-hat", state.Zeppelin.Livery);
+        Assert.Equal(cash, state.Ledger.Cash);
+        Assert.Equal("\tLivery: Black Hat\t", Row(shell, CareerZeppelinSpread.LiveryKey).Label);
+        Assert.Equal("\tBlack Hat\tWorn", Row(shell, key).Label);
+    }
+
+    [Fact]
     public void ThePadRule_OnZeppelin_AFocusesUpgrade_BReturnsToTheRow_AndBOnTheRowClosesOntoTheChart()
     {
         var shell = Bridge(out var career);

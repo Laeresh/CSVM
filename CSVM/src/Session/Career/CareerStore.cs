@@ -1396,11 +1396,12 @@ public sealed class CareerStore
             s.TryGetProperty("ammo", out var ammo) ? Enum.Parse<AmmoKind>(ammo.GetString() ?? string.Empty) : AmmoKind.Slug);
     }
 
-    // The class, each module's level by name, then the shipyard's work and the wrecked cells, each written only when set.
+    // The class, the hull's livery, each module's level by name, then the shipyard's work and the wrecked cells, each written only when set.
     private static void WriteZeppelin(Utf8JsonWriter w, Zeppelin zeppelin)
     {
         w.WriteStartObject("zeppelin");
         w.WriteString("class", zeppelin.Class);
+        w.WriteString("livery", zeppelin.Livery);
         w.WriteStartObject("levels");
         foreach (var module in Enum.GetValues<ZeppelinModule>())
         {
@@ -1436,6 +1437,12 @@ public sealed class CareerStore
         if (z.TryGetProperty("class", out var cls) && cls.GetString() is { } name && ZeppelinCatalogue.Shipped.Classes.ContainsKey(name))
         {
             zeppelin.Class = name;
+        }
+
+        // A livery the file omits or the table lacks reads as the gang's own.
+        if (z.TryGetProperty("livery", out var livery) && livery.GetString() is { } id)
+        {
+            _ = zeppelin.PickLivery(id);
         }
 
         if (z.TryGetProperty("levels", out var levels))

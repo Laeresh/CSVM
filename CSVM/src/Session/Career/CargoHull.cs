@@ -17,6 +17,9 @@ internal static class CargoHull
     /// <summary>The model's file and the world node its record drives.</summary>
     public const string Node = "cargo_hull";
 
+    /// <summary>The meta on a built hull naming the faction id it is painted as, empty for none.</summary>
+    public const string OwnerMeta = "csvm_hull_owner";
+
     // cargo_hull.py's logo material, whose texture is the owner's decal.
     private const string LogoStem = "logo";
 
@@ -49,13 +52,17 @@ internal static class CargoHull
     private static SupplyDump.Kit? _kit;
     private static (string Class, string? Owner)? _owner;
 
-    /// <summary>The gang's own zeppelin's owner: a pirate gang in the Fortune Hunters' hangar pattern, the Pandora's gang.
-    /// The career stores no gang livery, so every gang flies these colours.</summary>
+    /// <summary>The gang's own livery: a pirate gang in the Fortune Hunters' hangar pattern, the Pandora's gang. A save
+    /// that names no other livery wears it.</summary>
     public static Faction Gang { get; } = new("gang", "Fortune Hunters", FactionKind.PirateGang, GangLivery, Array.Empty<string>(), Array.Empty<JobType>());
 
     /// <summary>The hull's class, <c>CSVM/data/zeppelins/cargo_hull.json</c>: its counts and hit points, flown on a
     /// borrowed route's motion.</summary>
     public static ZeppelinClass Class => ZeppelinCatalogue.Shipped.Classes[Node];
+
+    /// <summary>The owner the gang's hull is painted as for livery <paramref name="id"/> (<see cref="Zeppelin.Livery"/>):
+    /// that faction of the table, else <see cref="Gang"/>.</summary>
+    public static Faction Wearing(string? id) => Factions.Shipped.Of(id) ?? Gang;
 
     /// <summary><paramref name="faction"/>'s three hull colours (body, dark trim, light trim) and its logo's decal:
     /// its own paint where it has one, else its livery's hangar pattern. Null where neither resolves.</summary>
@@ -108,6 +115,7 @@ internal static class CargoHull
         }
 
         hull.Name = node ?? cls.Name;
+        hull.SetMeta(OwnerMeta, owner?.Id ?? string.Empty);
         // The world indexes a node by its source name, so a hull under another node carries that name too.
         if (node != null)
             hull.SetMeta(AnimRuntime.NameMeta, node);

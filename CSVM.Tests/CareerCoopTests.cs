@@ -151,6 +151,7 @@ public class CareerCoopTests
             Ironman = true,
             SecondChances = false,
             ZeppelinClass = "stonewall",
+            ZeppelinLivery = "british",
         };
         sortie = sortie with { Seats = sortie.Seats!.Select((s, i) => i == 1 ? s with { Pilot = s.Pilot! with { Name = "'Preacher' Quarles" } } : s).ToList() };
         var fit = sortie.Seats![1].Fit!;
@@ -169,6 +170,8 @@ public class CareerCoopTests
         Assert.Equal(sortie.Generated, got.Generated);
         Assert.Equal("stonewall", got.ZeppelinClass);
         Assert.Equal("stonewall", CareerCoop.GuestSpec(SessionSpec.Parse(new[] { "--mute" }), read, 1)!.World.CareerSortie!.Value.ZeppelinClass);
+        Assert.Equal("british", got.ZeppelinLivery);
+        Assert.Equal("british", CareerCoop.GuestSpec(SessionSpec.Parse(new[] { "--mute" }), read, 1)!.World.CareerSortie!.Value.ZeppelinLivery);
         Assert.Equal(sortie.Seats.Select(s => (s.Plane, s.Build.Name, s.Build.Airframe, s.Guest, s.Pilot?.Id, s.Pilot?.Name)), got.Seats!.Select(s => (s.Plane, s.Build.Name, s.Build.Airframe, s.Guest, s.Pilot?.Id, s.Pilot?.Name)));
         Assert.Equal(sortie.Seats[1].ZoneDamage, got.Seats![1].ZoneDamage);
         Assert.Equal(("magnesium", "wep_06"), (got.Seats[1].Fit!.GunAmmoFor(2), got.Seats[1].Fit!.PylonFor(3)));

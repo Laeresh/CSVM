@@ -13,7 +13,7 @@ namespace CSVM.UI.Menu.Original;
 /// The logbook's Zeppelin tab, the port's zeppelin page as a spread. The modules stand down the left page as a table
 /// with the wrecked cells' two repairs and the hull's class under them. The zeppelin's lines and the captured zeppelins'
 /// SELL and RANSOM follow. The right page shows the picked module on the cutaway with its tag, its refusals and its
-/// controls. With the hull picked it lists the shipyard's classes. Every row's words, refusal and action are <see cref="CareerZeppelinContent"/>'s and
+/// controls. With the hull picked it lists the shipyard's classes, with the livery picked the liveries. Every row's words, refusal and action are <see cref="CareerZeppelinContent"/>'s and
 /// <see cref="CareerPrizesContent.ZeppelinLines"/>'s.
 /// </summary>
 internal sealed class CareerZeppelinSpread : CareerLogbookPage
@@ -30,12 +30,21 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
     /// <summary>A shipyard class's row on the right page ahead of its index in <see cref="Zeppelin.ClassesForSale"/>; a press buys it.</summary>
     public const string ClassRowPrefix = "LZ_CLASS_";
 
+    /// <summary>The livery's row, beside the hull's on the table's last line; a press picks it and shows the liveries.</summary>
+    public const string LiveryKey = "LZ_LIVERY";
+
+    /// <summary>A livery's row on the right page ahead of its index in <see cref="Zeppelin.Liveries"/>; a press picks it.</summary>
+    public const string LiveryRowPrefix = "LZ_PAINT_";
+
     /// <summary>A captured zeppelin's SELL or RANSOM row ahead of its index, two a prize.</summary>
     public const string PrizeRowPrefix = "LZ_PRIZE_";
 
     // The table's rows and the lines under it, the table starting under its column heads.
     private const float RowPitch = 20f;
     private const float LinePitch = 14f;
+
+    // The liveries stand closer than the table's rows, so the whole list fits the right page above its foot.
+    private const float LiveryPitch = 18f;
     private const float ListTop = BodyTop + 18f;
 
     // The table's columns from the writing's left: the level, the system, the days, and the price at its right edge.
@@ -52,6 +61,7 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
 
     private ZeppelinModule _pick;
     private bool _hull;
+    private bool _livery;
     private string? _pickRow;
     private List<(ZeppelinModule? Module, bool InShop, string Text, string? Why, Func<bool> Act, string[] Tip)> _yard = new();
 
@@ -78,8 +88,23 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
                 TextWidth + 8f, RowPitch - 2f, true, 0, null));
         }
 
+        // The hull and its livery share the table's last line, so the prizes under it keep their room.
+        float half = (TextWidth + 8f) / 2f;
         rows.Add(new OriginalRow(HullKey, CareerZeppelinContent.HullRow(state), OriginalRowKind.ListRow, x, ListTop + (yard.Count * RowPitch) - 2f,
-            TextWidth + 8f, RowPitch - 2f, true, 0, null));
+            half - 2f, RowPitch - 2f, true, 0, null));
+        rows.Add(new OriginalRow(LiveryKey, CareerZeppelinContent.LiveryRow(state), OriginalRowKind.ListRow, x + half + 2f, ListTop + (yard.Count * RowPitch) - 2f,
+            half - 2f, RowPitch - 2f, true, 0, null));
+        if (_livery)
+        {
+            var liveries = CareerZeppelinContent.LiveryRows(Career, state);
+            float right = TextX(right: true) - 4f;
+            for (int i = 0; i < liveries.Count; i++)
+            {
+                rows.Add(new OriginalRow(LiveryRowPrefix + i.ToString(CultureInfo.InvariantCulture), liveries[i].Text, OriginalRowKind.ListRow, right,
+                    BodyTop + (i * LiveryPitch) - 2f, TextWidth + 8f, LiveryPitch - 2f, true, 0, null));
+            }
+        }
+
         if (_hull)
         {
             var classes = CareerZeppelinContent.ClassRows(Career, state);
@@ -112,21 +137,32 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
     public override void Activate(OriginalRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
-        if (row.Key == HullKey)
+        if (row.Key is HullKey or LiveryKey)
         {
-            _hull = true;
+            (_hull, _livery) = (row.Key == HullKey, row.Key == LiveryKey);
             return;
         }
 
         if (OriginalWidgets.Indexed(row.Key, ModuleRowPrefix) is { } module)
         {
-            (_pick, _pickRow, _hull) = ((ZeppelinModule)module, row.Key, false);
+            (_pick, _pickRow, _hull, _livery) = ((ZeppelinModule)module, row.Key, false, false);
             return;
         }
 
         if (OriginalWidgets.Indexed(row.Key, CellsRowPrefix) is not null)
         {
-            (_pick, _pickRow, _hull) = (ZeppelinModule.GasCells, row.Key, false);
+            (_pick, _pickRow, _hull, _livery) = (ZeppelinModule.GasCells, row.Key, false, false);
+            return;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, LiveryRowPrefix) is { } paint && Career.Current is { } wearer)
+        {
+            var liveries = CareerZeppelinContent.LiveryRows(Career, wearer);
+            if (paint < liveries.Count)
+            {
+                _ = liveries[paint].Act();
+            }
+
             return;
         }
 
@@ -155,14 +191,15 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
         Router.Port.Activate(row);
     }
 
-    /// <summary>The hull's row while picked, else the row last pressed to pick, a repair's while the cells stay wrecked, else the picked module's.</summary>
+    /// <summary>The hull's or livery's row while picked, else the row last pressed to pick, a repair's while the cells stay wrecked, else the picked module's.</summary>
     public override string? PickKey() =>
-        _hull ? HullKey : _pickRow != null && (OriginalWidgets.Indexed(_pickRow, CellsRowPrefix) == null || Career.Current?.Zeppelin.GasCellsWrecked == true)
+        _hull ? HullKey : _livery ? LiveryKey : _pickRow != null && (OriginalWidgets.Indexed(_pickRow, CellsRowPrefix) == null || Career.Current?.Zeppelin.GasCellsWrecked == true)
             ? _pickRow : RowKey(_pick, inShop: false);
 
-    /// <summary>UPGRADE, then the wrecked cells' repairs at the yard and in the shop; with the hull picked, its classes.</summary>
+    /// <summary>UPGRADE, then the wrecked cells' repairs at the yard and in the shop; with the hull picked, its classes, with the livery picked, the liveries.</summary>
     public override IEnumerable<string> PickActions() => _hull
         ? Enumerable.Range(0, Zeppelin.ClassesForSale.Count).Select(i => ClassRowPrefix + i.ToString(CultureInfo.InvariantCulture))
+        : _livery ? Enumerable.Range(0, Zeppelin.Liveries.Count).Select(i => LiveryRowPrefix + i.ToString(CultureInfo.InvariantCulture))
         : new[] { CareerPortPage.ModuleRowPrefix + ((int)_pick).ToString(CultureInfo.InvariantCulture), CareerPortPage.CellsYardKey, CareerPortPage.CellsQueueKey };
 
     /// <summary>The table's heads and the lines under it on the left. On the right, the pick on the cutaway with its tag and its refusals,
@@ -192,7 +229,12 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
         }
 
         var picked = _yard.First(r => r.Module == _pick);
-        ComposeHeading(layers, _hull ? Lines.Text("career_zeppelin.zeppelin_classes") : picked.Tip[0], right: true);
+        ComposeHeading(layers, _hull ? Lines.Text("career_zeppelin.zeppelin_classes") : _livery ? Lines.Text("career_zeppelin.zeppelin_liveries") : picked.Tip[0], right: true);
+        if (_livery)
+        {
+            return;
+        }
+
         float x = RightPageX + ((PageWidth - CutawayWidth) / 2f);
         layers.Pictures.Add(Picture("zeppelin_cutaway", x, CutawayY, CutawayWidth, CutawayHeight));
         if (!_hull)
@@ -224,8 +266,14 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
             return;
         }
 
-        bool picked = _hull ? row.Key == HullKey : OriginalWidgets.Indexed(row.Key, ModuleRowPrefix) == (int)_pick;
+        bool picked = _hull ? row.Key == HullKey : _livery ? row.Key == LiveryKey : OriginalWidgets.Indexed(row.Key, ModuleRowPrefix) == (int)_pick;
         Chrome.ComposeListRow(row with { Label = string.Empty }, focused, picked, layers);
+        if (row.Key is HullKey or LiveryKey)
+        {
+            Write(layers, row.Label.Split('\t')[1], row.X + 4f, row.Y + 2f, row.Width - 8f, RowSize, bold: false, Ink);
+            return;
+        }
+
         int at = _yard.FindIndex(r => RowKey(r.Module, r.InShop) == row.Key);
         bool live = row.Enabled && (at < 0 || _yard[at].Why == null);
         Cells(layers, row.Label, row.X + 4f, row.Y + 2f, live ? Ink : Faded, bold: false);
@@ -257,7 +305,7 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
     // The pick's controls with the port page's keys: its upgrade, and for the wrecked cells the yard's and the shop's repairs.
     private List<(string Key, string Label, string? Why)> Controls(List<(ZeppelinModule? Module, bool InShop, string Text, string? Why, Func<bool> Act, string[] Tip)> yard)
     {
-        if (_hull)
+        if (_hull || _livery)
         {
             return new();
         }

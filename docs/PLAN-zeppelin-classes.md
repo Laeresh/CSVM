@@ -160,7 +160,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave G, follow-ups from the decisions
 
-26. ☐ The gang's hull wears a livery the player picks
+26. ☑ The gang's hull wears a livery the player picks
 27. ☑ Class hulls play the original's zeppelin sounds
 28. ☐ A CC0 sound for a hull that grounds over land
 
@@ -1471,7 +1471,27 @@ resulting items, with how each sound is attached to a generated hull taken from 
 level meter. <TODO: how the candidates reach the user for listening, since nothing is downloaded into
 the repository.>
 
-## G26 ☐ The gang's hull wears a livery the player picks
+## G26 ☑ The gang's hull wears a livery the player picks
+
+**Landed.** The save's zeppelin object holds `livery`: a faction id from the faction table, or `gang` for
+the Fortune Hunters pattern. A save without it, or naming a faction the table lacks, reads as `gang`. The
+zeppelin page's last line holds `Hull` and `Livery` side by side; the livery row lists Fortune Hunters
+and every faction on the right page, the worn one marked, and a press picks one at no charge. The gang's
+class hull is built in the chosen faction's pattern, colours and logo (`CargoHull.Wearing`), and the
+sortie spec carries the livery to a co-op guest as it carries the class.
+
+Open, for the user: the choice is among whole faction liveries, logo included, with no free pick of
+pattern and colours; picking is free; the half-width livery cell cuts a long name in a still picture;
+no co-op suite flies a chosen livery on a guest (a unit test covers the spec).
+
+**Verified.** On the plan tree: build with 0 warnings; `RunTests.ps1 -Suite
+'career-hookup,career-mooring,career-defence,career-sortie,career-relaunch,career-traffic,
+net-coop-career-hulls,net-coop-career-classes,net-coop-career-films,zeppelin-class-flag' -SkipGoldens`
+PASS (10935 unit tests passed, 6 skipped; 10 suites; engine errors clean). `career-defence` stands
+Stonewall as the gang's hull painted as Black Hat. The orchestrator viewed the page with the list open
+and Stonewall in Black Hat's brown with its logo.
+
+**Original approach (kept for reference).**
 
 **Goal.** The save holds a pattern and colours for the gang's own hull, the zeppelin page lets the player
 pick them from the existing faction patterns, and the gang's class hull is built in them (decision 37).
@@ -1670,8 +1690,9 @@ not strafe close to a hull.
 
 **Approach.** Confirm against the Pandora's model that its wires are collision geometry with no damage
 rule of their own. Then build them as a kit part around the envelope, drawn thin and given collision
-hulls a plane strikes as it strikes the hull, switched on by the class file. <TODO: the user decides
-whether the wires are a class's option, a module of the gang's zeppelin, or both.>
+hulls a plane strikes as it strikes the hull. Both switches exist, by the user's word: a class file can
+carry wires for the class, and the gang's zeppelin can buy them on the zeppelin page whatever its class.
+The model holds the wires as nodes of their own, shown and solid only where one of the two asks.
 
 **Model recommendation.** Opus.
 

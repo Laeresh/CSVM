@@ -35,6 +35,9 @@ internal static class CareerSuites
     private const ulong StrikeSeed = 70;
     private const ulong PatrolSeed = 14136;
 
+    // The livery a base defence on a class picks for the gang's hull, a faction's rather than the gang's own.
+    private const string DefenceLivery = "black-hat";
+
     // A threat 3 C3 strike on Black Swan whose first dump an ordered top wingman destroys in about 30 s. Most seeds take over 75 s.
     private const ulong WingmanStrikeSeed = 1707;
 
@@ -1059,7 +1062,7 @@ internal static class CareerSuites
         + "and fires on a raider held in its arc; the second wave holds until half the first is down; every "
         + "raider down wins it, and the career pays no fee and no ferry, picks salvage at the threat floor and clears the defence. "
         + "The broadside engaging is photographed for the user. The same defence from a save on Stonewall moors Stonewall in the "
-        + "Pandora's place in the gang's colours, its trapeze deployed, its wingmen dropping from its hangar bay, its broadside engaged "
+        + "Pandora's place painted in the save's Black Hat livery, its trapeze deployed, its wingmen dropping from its hangar bay, its broadside engaged "
         + "and its gas bags at the cells' hp, photographed at the mooring")]
     internal static void CareerDefence(TestContext ctx)
     {
@@ -3184,7 +3187,11 @@ internal static class CareerSuites
         ctx.Check(career.Defence && career.GangClass != null && def?.Node == CareerDirector.GangNodePrefix + career.GangClass.Name && broadside is { CannonsEngaged: true }
                 && bags.Count == career.GangClass.GasBags && bags.All(b => Mathf.IsEqualApprox(b.MaxHealth, hp)),
             $"the base defence defends the save's {career.GangClass?.Name} ({def?.Node}), its broadside engaged {broadside?.CannonsEngaged}, {bags.Count} gas bags at the cells' {hp:0} hp");
-        if (session.WorldRuntime?.FindNodes(def?.Node ?? string.Empty).FirstOrDefault() is { } host)
+        var painted = session.WorldRuntime?.FindNodes(def?.Node ?? string.Empty).FirstOrDefault();
+        string? owner = painted?.GetMeta(CargoHull.OwnerMeta, string.Empty).AsString();
+        ctx.Check(owner == DefenceLivery && CargoHull.Livery(CargoHull.Wearing(owner), HangarPaintTables.Default) != null,
+            $"the {career.GangClass?.Name} stands painted in the save's {DefenceLivery} livery (painted as '{owner}')");
+        if (painted is { } host)
         {
             var side = host.GlobalBasis.X.Normalized();
             float length = career.GangClass!.LengthM;
@@ -3935,6 +3942,11 @@ internal static class CareerSuites
         state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 2);
         state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 3);
         state.Zeppelin.Class = zeppelinClass ?? state.Zeppelin.Class;
+        if (zeppelinClass != null && !state.Zeppelin.PickLivery(DefenceLivery))
+        {
+            ctx.Check(false, $"the gang picks the {DefenceLivery} livery for its hull");
+            return;
+        }
         state.Jobs.PendingDefence = CareerPorts.Of("kapuai");
         if (state.Jobs.TakeDefence() is not { Job: JobType.Defence, Fee: 0 } defence)
         {
@@ -3961,7 +3973,8 @@ internal static class CareerSuites
         var build = state.Planes[order.Seats[0].Plane].Build;
         SessionSpec FromMenu(SessionSpec cli) => SessionSpec.FromCareer(cli, Hawaii, sortie,
             new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { order.Seats[0].Fit() }, new CustomPlaneDef?[] { build });
-        ctx.Check(sortie.ZeppelinClass == state.Zeppelin.Class, $"the launch carries the save's class {sortie.ZeppelinClass}");
+        ctx.Check(sortie.ZeppelinClass == state.Zeppelin.Class && sortie.ZeppelinLivery == state.Zeppelin.Livery,
+            $"the launch carries the save's class {sortie.ZeppelinClass} and livery {sortie.ZeppelinLivery}");
         if (zeppelinClass != null)
         {
             FlySortie(ctx, PatrolSeed, (c, session, career, _) => DefendOnClass(c, session, career, sortie.Defence!.Value), FromMenu);
