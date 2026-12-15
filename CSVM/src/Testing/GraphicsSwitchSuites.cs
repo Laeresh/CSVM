@@ -440,7 +440,7 @@ internal static class GraphicsSwitchSuites
         + "a hull stands in exactly one box cell; the near models stand outside the clutter root with no collider and neither "
         + "city shader declares an instance uniform; the stamps standing on a hand-built tile draw collapsed in the box cells "
         + "(#363); C5's squeezed cblock7 stamps draw and collide only under Faithful and the lots the city restamps in their "
-        + "place only while it is drawn, through a live switch, no restamped one doubling an original (#381); the floor's variant pick run on the GPU from the world shader's own text equals the CPU's over a lattice of "
+        + "place only while it is drawn, through a live switch, no restamped one doubling an original and none rising out of a crater (#381); the floor's variant pick run on the GPU from the world shader's own text equals the CPU's over a lattice of "
         + "world points, and each dressing instance stands in a block of the variant that pick gives its cell, the cblock2 "
         + "tiles over cblock4's set among them, in nodes with no collider")]
     internal static void CityBuildings(TestContext ctx)
@@ -545,6 +545,15 @@ internal static class GraphicsSwitchSuites
                     ctx.Check(city ? band == 0 && lots > 0 : band > 0 && lots == 0,
                         $"city {city}: rays down on the north strip hit {band} squeezed and {lots} restamped buildings");
                 }
+
+                // A crater over the strip's middle in the city takes the hidden band's stamps too.
+                var crater = Mech3.CraterShape.At(new Vector3(-8832f, 5f, -1216f), radius: 60f);
+                int swallowed = squeezed.Count(s => crater.Covers(s.Kind.Placements[s.I].Origin));
+                Mech3.ClutterCull.Destroy(cityRoot, crater);
+                Switch(live, false);
+                int risen = squeezed.Count(s => crater.Covers(s.Kind.Placements[s.I].Origin)
+                    && s.Kind.Instances!.GetInstanceTransform(s.I).Basis.Determinant() != 0f);
+                ctx.Check(swallowed > 0 && risen == 0, $"of {swallowed} squeezed stamps a crater swallowed in the city, {risen} stand under Faithful");
             }
             finally
             {

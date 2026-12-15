@@ -186,7 +186,7 @@ public sealed class CityGroundTests
         Assert.False(CityGround.InFrame(mesh, poly, new Transform3D(Basis.Identity.Rotated(Vector3.Up, Mathf.Pi / 2f), Vector3.Zero), 1));
     }
 
-    /// <summary>A repeat is squeezed where one axis covers less than half the ground the other does (#381). C5's 16 m by 128 m
+    /// <summary>A repeat is squeezed where one axis covers less than half the ground the other does. C5's 16 m by 128 m
     /// strips are. The square tile, a 128 m one laid off the axes and a tile skewed by a metre are not.</summary>
     [Fact]
     public void ARepeatFarShorterAlongOneAxisIsSqueezed()

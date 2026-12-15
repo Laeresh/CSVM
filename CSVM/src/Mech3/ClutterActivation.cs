@@ -193,6 +193,10 @@ public sealed class ClutterActivation
         }
         if (shown)
         {
+            if (mm.Dead(i))
+            {
+                return; // cratered while it was hidden
+            }
             mm.Restore(i);
             SetCollider(export, i, enabled: true);
             _hidden[k][i] = false;

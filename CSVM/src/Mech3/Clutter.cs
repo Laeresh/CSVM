@@ -289,7 +289,7 @@ public sealed class ClutterBuilder
     /// <summary>The world archive the clutter was stamped from.</summary>
     public GameZ Gamez => _gamez;
 
-    /// <summary>Total decoration sprites (billboard cards) placed by the last Build.</summary>
+    /// <summary>Total decoration sprites (billboard cards) placed by the last Build, the city's restamped ones aside.</summary>
     public int InstanceCount { get; private set; }
 
     /// <summary>The remake-added stamps' candidates on picked textures over the last bake, and of those the
@@ -315,7 +315,7 @@ public sealed class ClutterBuilder
     public int ScissorCardKinds { get; private set; }
 
     /// <summary>Total 3D decorations (city-block buildings, parked cars) placed by the last
-    /// Build. Zero on every chapter whose templates carry only sprites.</summary>
+    /// Build, the city's restamped ones aside. Zero on every chapter whose templates carry only sprites.</summary>
     public int SolidCount { get; private set; }
 
     /// <summary>Collision triangles built for the 3D decorations by the last Build (0 when the
@@ -341,7 +341,7 @@ public sealed class ClutterBuilder
     /// <summary>Distinct collision shapes built by the last Build (one per decoration mesh).</summary>
     public int SolidCollisionShapes { get; private set; }
 
-    /// <summary>Shape attachments made by the last Build, one per collidable 3D decoration.</summary>
+    /// <summary>Shape attachments made by the last Build, one per collidable 3D decoration, restamped ones included.</summary>
     public int SolidCollisionInstances { get; private set; }
 
     /// <summary>The node the near models stand under, beside the clutter root and never inside it. A crater or a
@@ -2653,8 +2653,8 @@ public sealed class ClutterBuilder
         public HashSet<int>? Squeezed;
         public bool Restamped;
 
-        // An empty kind drawing this card, for the stamps the remake adds. It takes this model's own
-        // fade, since a set places its member directly, and never a substitution or a scale.
+        // An empty kind drawing this card, for the stamps the remake adds and SplitRestamped. It takes this model's own
+        // fade, since a set places its member directly, and no substitution or scale.
         public Kind AddedTwin() => new()
         {
             MeshIndex = MeshIndex,
