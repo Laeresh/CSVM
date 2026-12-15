@@ -1,0 +1,253 @@
+# Paint jobs
+
+How CSVM stores a new paint job: one named design for any number of planes, made in the plane painter
+and passed between players as a folder or one zip. This is a CSVM format, not a decode of the
+original. It builds on the original's skins, which [rof.md](rof.md#bitmap-textures) and
+[paint.md](paint.md) describe. Every file is untrusted, so the reader checks it before it decodes a
+pixel and refuses it with a reason.
+
+## Contents
+
+- [Conceptual model](#conceptual-model)
+- [Reference](#reference): [where a job sits](#where-a-job-sits), [`job.json`](#jobjson),
+  [a plane](#a-plane), [a skin](#a-skin), [a picture](#a-picture), [the layers](#the-layers),
+  [placed items](#placed-items)
+- [Rebuilding a skin](#rebuilding-a-skin)
+- [Reader rules and edge cases](#reader-rules-and-edge-cases)
+- [Evidence & limits](#evidence--limits)
+
+## Conceptual model
+
+A finished skin has three parts the painter can change: how much of each of the three paint colours a
+texel takes, the artwork over that, and the shading map that carries panel lines and rivets. The
+original ships them as one `.BM` per pattern and skin.
+
+A job holds only what the painter put down, never an original texel. Each layer picture stores a value
+and an amount per texel. An amount of 0 is a texel never touched, 255 replaces what is below, and
+anything between blends. A soft brush stroke therefore stores the brush's own colour and strength and
+not the mixture with the original beneath it. The game takes the rest from the player's own
+`crimson.rof`.
+
+A layer belongs to a skin, and every place that uses the skin shows it. A surface of the plane can have
+a copy of the skin to itself. Its layers lie over the skin's, so they hold only what differs.
+
+## Reference
+
+### Where a job sits
+
+| | |
+|---|---|
+| Folder | `Mods/Paint` under the data root, or `Paint` under the folder `--mods=<folder>` names. Each subfolder and each `.zip` directly in it is one job. |
+| Id | The folder or zip name without `.zip`, matched without case. The file holds no id of its own, so there is one answer to what a job is called on disk. Of two jobs with one id the first in name order loads, a folder before a zip. |
+| `job.json` | At the top of the folder or zip. In a zip it may sit under the one top folder instead. |
+| `images/<sha-256>.png` | Every picture of the job, named by the SHA-256 of its file in lower-case hex. |
+
+Two uses of one picture share one file. Other files are ignored and left alone.
+
+### `job.json`
+
+UTF-8 JSON, at most 1 MiB. Keys are spelt with case as below.
+
+```json
+{
+  "format": 1,
+  "_note": "keys starting with _ are prose",
+  "name": "Black Tulip",
+  "colors": [[200, 20, 20], [20, 20, 20], [240, 240, 240]],
+  "decals": [21, 7, 7],
+  "scale": 4,
+  "planes": {
+    "player_pfighter": {
+      "base": "FORTUNE",
+      "skins": {
+        "dev_wing": {
+          "size": [256, 128],
+          "layers": {
+            "paint": { "at": [12, 40], "size": [300, 64], "file": "<sha-256>" }
+          },
+          "surfaces": {
+            "wing-l_top": {
+              "zones": { "at": [0, 0], "size": [512, 200], "file": "<sha-256>" }
+            }
+          }
+        }
+      },
+      "items": [
+        {
+          "kind": "text",
+          "layer": "paint",
+          "data": { "text": "Tulip" },
+          "drawn": [
+            { "skin": "dev_wing", "surface": "wing-l_top", "at": [80, 30], "size": [120, 24], "file": "<sha-256>" }
+          ]
+        }
+      ]
+    }
+  }
+}
+```
+
+| Key | Rule |
+|---|---|
+| `format` | Required, the whole number 1. |
+| `name` | Required. The name a player sees, 1 to 64 characters, not blank, no control character. |
+| `colors` | Required. The default colours of paint slots 1 to 3, each `[red, green, blue]` from 0 to 255. |
+| `decals` | The suggested nose, tail and wing decal, each 0 to 49 or -1 for none ([paint.md](paint.md#the-decal-set)). Absent, no suggestion. |
+| `scale` | Required: 1, 2 or 4. The painted texels along each side of one texel of the game texture, for the whole job. |
+| `planes` | Required. One entry per plane, by its model node (`player_pfighter`), or a plane mod's id. |
+
+### A plane
+
+| Key | Rule |
+|---|---|
+| `base` | Required. The pattern untouched texels come from, a folder name under `ASSETS/GRAPHICS`. |
+| `blank` | `true` takes only the shading of `base`, without its zones and artwork. Absent, `false`. |
+| `skins` | The edited skins, by the `.BM`'s name without extension. The Devastator's fuselage sides are `dev_fusalage1` here and `dev_fusalage` on the model ([paint.md](paint.md#which-bm-a-model-texture-is-painted-from)). |
+| `items` | The [placed items](#placed-items), bottom first. |
+
+A plane with no skins is covered by the job and wears `base` unchanged.
+
+### A skin
+
+| Key | Rule |
+|---|---|
+| `size` | Required. Width and height of the **game texture** the skin replaces, not of the `.BM`. |
+| `layers` | The layers every place shows, by [name](#the-layers). |
+| `surfaces` | The surfaces with their own copy, each with its own layers. An entry with no layers is a copy that still looks like the skin. |
+
+The painted grid is `size` times `scale`. The size is the texture's because three `FORTUNE` skins ship a
+smaller `.BM` than the other patterns do for the same skin ([rof.md](rof.md#known-limits)). Taken from the
+`.BM`, one skin would have a different grid under each base pattern, and the Fury's fuselage would be
+twice as fine across as down. It is also the size the skin keeps the game texture's transparency at.
+
+A surface's name is 1 to 64 lower-case ASCII letters, digits, `_` and `-`. The format reads nothing
+into it.
+
+### A picture
+
+| Key | Rule |
+|---|---|
+| `at` | The column and row of the picture's top left texel on the painted grid. Absent, `[0, 0]`. |
+| `size` | Required. The picture's width and height. It has to fit inside the grid and equal the PNG's own. |
+| `file` | Required. The PNG's SHA-256, which is its name in `images/`. |
+
+A PNG has 8 bits per channel, RGB or RGBA with straight alpha, and is not interlaced. Rows run top down,
+where a `.BM`'s run bottom up. A layer picture covers only the touched part of the skin. The writer sets
+the colour of every texel with alpha 0 to black.
+
+### The layers
+
+| Name | Red, green, blue | Alpha |
+|---|---|---|
+| `zones` | The amounts of paint colours 1, 2 and 3, which should sum to 255 or less | How far they replace the amounts below |
+| `erase` | Not read | How much of the artwork below goes away |
+| `paint` | The painter's own colour | Its opacity over the artwork and zones below |
+| `shading` | The value of the shading map | How far it replaces the one below |
+
+`erase` is a layer of its own because `paint` can only add: without it, nothing in the file could say
+that a part of the base pattern's artwork is gone.
+
+### Placed items
+
+An image, a line of text, a line or a shape that can still be moved is an item. It lies over the brushed
+texels of its layer.
+
+| Key | Rule |
+|---|---|
+| `kind` | Required. What the item is, in the form of a surface name. |
+| `layer` | Required: `zones`, `paint` or `shading`. |
+| `image` | The picture the item was made from, [a picture](#a-picture) at any size up to the limits. |
+| `data` | An object with the kind's own fields. The reader checks only that it is an object and keeps it as it is. |
+| `drawn` | Required. What the item paints: a list of pictures, each with the `skin` and, for a surface's copy, the `surface` it lies on. Both have to be listed under `skins`. |
+
+`drawn` is the finished result, so the game needs neither the font nor the view an item was placed
+through. A reader that does not know a `kind` still shows the item and writes it back unchanged. An
+editor can offer such an item for reordering or deletion and nothing else.
+
+## Rebuilding a skin
+
+1. Take the base pattern's `.BM`. With `blank`, clear its zones and its artwork.
+2. Scale it to the painted grid. Both sides have to be whole multiples, each with its own factor.
+3. Apply the skin's layers in the order `zones`, `erase`, `paint`, `shading`, then its items in order.
+4. For a surface's copy, apply that surface's layers in the same order, then its items.
+5. Tint the result as an original skin ([paint.md](paint.md#implementing-this-in-the-remake)).
+
+A skin with nothing to apply is the base `.BM` at its own size.
+
+**The filters are part of the format.** Another filter would change the look of every saved job. All
+arithmetic is on whole numbers, so every machine gets the same texels.
+
+| Part | Filter | Why |
+|---|---|---|
+| Zones | Bilinear between texel centres, the edge texel held outside them | Closest to the original's look: the renderer smooths the original's borders the same way, and repeated texels show as steps. |
+| Shading | The same | It carries soft light and panel lines, which would turn into blocks. |
+| Artwork | The same, each colour weighted by its alpha | The weighting keeps the colour of fully transparent texels out. |
+
+For a factor `f` the target texel `i` sits at `p = 2i + 1 + f` in parts of `2f`. Its first source texel is
+`p / 2f - 1`, and the next one's share is the remainder of that division. The weighted sum rounds to the
+nearest value, halves up.
+
+The slots compound ([paint.md](paint.md#implementing-this-in-the-remake)), so between two zones a little bare
+shading comes through. Between two dark colours that can show as a thin lighter line.
+
+Three amounts that sum to 255 can round to a sum of 256. That does no harm: the tint applies each amount on
+its own and needs only that each is at most 255, and the original's own amounts sum to as much as 260
+([rof.md](rof.md#paint-region-masks)). At a factor of 1 on both axes every byte of the base is kept.
+
+**The layers** use the same integer arithmetic as the tint, with `a` the stored amount:
+
+```
+zones, shading:  v = div255(a * put + (255 - a) * v)
+erase:           alpha = div255(alpha * (255 - a))
+paint:           over = 255 * a,  under = (255 - a) * alpha,  whole = over + under
+                 colour = (over * put + under * colour + whole / 2) / whole
+                 alpha  = 255 - div255((255 - a) * (255 - alpha))
+```
+
+## Reader rules and edge cases
+
+- **A job that breaks a rule is left out whole**, logged with its reason. A key no table here lists is
+  refused by name, one starting with `_` is prose, and a key given twice is refused. A file of another
+  `format` gives that as its only reason.
+- **No path comes out of the file.** A picture is found by its hash alone. A zip that holds an entry with
+  `..`, a drive or a leading slash is refused, though nothing is ever unpacked.
+- **Sizes are checked before decoding**, from `job.json` and the first 33 bytes of each PNG:
+
+  | What | Limit |
+  |---|---|
+  | `job.json` | 1 MiB, which also bounds every count in it |
+  | Files listed in a zip | 4096 |
+  | Side of a picture or a painted skin | 4096 texels |
+  | All pictures of one plane together | 67,108,864 texels |
+  | All painted skins and surface copies of one plane together | 67,108,864 texels |
+  | One PNG | the size of its own pixels stored raw, plus 0.1 % and 64 KiB |
+
+- **A picture is read when it is needed.** One that is missing, does not match its name or does not decode
+  by then is logged and left out, and the rest of the skin still shows. A picture edited in place in
+  another program no longer matches its name.
+- **A base that does not fit** (its `.BM` does not divide the painted grid) is logged, and the skin wears
+  the base pattern. A base pattern without the skin leaves the skin to the plane's own texture.
+- **Saving keeps the old version until the new one is whole.** A zip is written beside the old one and
+  moved over it. In a folder the pictures go first, then `job.json` is replaced, then pictures no longer
+  named are deleted. The writer reads its own result back first, so it never writes a job the reader would
+  refuse.
+- **The content hash of a plane** is the SHA-256 of a JSON text with `format`, `scale` and that plane's
+  entry as the writer spells it, without whitespace. The pictures count through their names. A folder and
+  a zip of one job hash alike, and the job's name, colours, decals and other planes do not change it.
+
+## Evidence & limits
+
+| Claim | Where |
+|---|---|
+| File names, checks, limits, hash | `CSVM/src/Mech3/PaintJobFile.cs`, `CSVM.Tests/PaintJobTests.cs` |
+| Filters and layer arithmetic | `CSVM/src/Mech3/PaintJobSkins.cs`, pinned by the same tests |
+| Finding the jobs | `CSVM/src/Mech3/PaintJobs.cs` |
+| The three smaller `.BM`s | [rof.md](rof.md#known-limits) |
+
+- Every pattern ships all skins of each plane it covers, so a base pattern either has every skin of a
+  plane or none.
+- Measured over the original's 184 skins at 4x, against the finished 1x skin interpolated as the renderer does:
+  interpolated zones differ by 1.4 of 255 (root mean square) in red, black and white, and 2.2 in three dark
+  colours. Repeated zones differ by 4.0 and 2.3.
+- `data` has no defined fields, because no editor writes an item.
+- No screen of the game offers a paint job, and no plane wears one.

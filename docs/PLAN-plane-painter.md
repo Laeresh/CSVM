@@ -121,7 +121,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, groundwork in the game
 
 1. ☑ Survey shared texture areas and HD layouts, and measure 4x paint and 3D projection
-2. ☐ The paint job file: format, reader, writer, and rebuilding the finished skin
+2. ☑ The paint job file: format, reader, writer, and rebuilding the finished skin
 3. ☑ The painter keeps transparency at 2x and 4x
 20. ☐ Each surface can wear its own copy of a skin
 4. ☐ Named paint jobs beside the fourteen patterns: hangar, saves, career refit, viewer
@@ -302,7 +302,32 @@ fuselage and wing seam in one capture with no gap and no paint on hidden surface
 **⚠ Traps.** `VegetationGround.cs:145` warns to read UVs by corner position, never by vertex id, because
 one vertex can carry two UVs. The same data feeds this survey.
 
-## A2 ☐ The paint job file: format, reader, writer, and rebuilding the finished skin
+## A2 ☑ The paint job file: format, reader, writer, and rebuilding the finished skin
+
+**Landed.** [formats/paint-jobs.md](formats/paint-jobs.md) is the format. `PaintJobFile` reads, checks, writes
+and hashes a job, `PaintJobSkins.Skin` rebuilds one skin or surface copy, and `PaintJobs` lists the folder.
+Nothing in the game uses them before A4.
+
+What the later items build on, and where it departs from the approach below:
+
+- **A layer texel is a value and an amount**, not a finished value and a mark. A finished value under a soft
+  brush would be mostly original texel, which the content rule forbids. B6's document holds the same pair.
+- **`erase` is a fourth stored layer**, for taking the base pattern's artwork away. The surface layer is
+  called `shading` in the file, since "surface" names A20's pieces.
+- **The grid is the game texture's size times the scale**, stored per skin, because three Fortune `.BM`s are
+  smaller than the same skin in other patterns.
+- **The id is the folder or zip name**, as for every other mod, and is not repeated in the file.
+- **Pictures are named by their content.** No path comes from a file, a save can be stopped anywhere, and a
+  plane's hash needs no picture read. A picture edited inside the folder is refused, so D13 needs its own folder.
+- **Items carry their drawn result per skin and surface.** C9 defines `kind` and `data` only.
+- **New keys**: the reader refuses keys it does not know, so E15's faction list and G17's layout record are added
+  to the reader and the page. An older build then refuses such a job by that key's name.
+- **Scaling interpolates zones, shading and artwork alike**, the user's choice from crops: closest to the
+  original's look. A thin lighter line can show between two dark zones.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A paint job saves to one folder or zip and loads back unchanged, and the game rebuilds each
 finished skin from it and the player's own `crimson.rof`.
@@ -413,6 +438,14 @@ decided fallback with no extra code. `PatternLibrary` takes jobs as further entr
 them after the originals. For a job, draw the plane's preview from the 3D model through
 `HangarPreviewStage` instead of the flat art.
 
+**From A2.** In `PlanePainter.SkinImage`, a scheme that names a job asks `PaintJobSkins.Skin(job, plane,
+SkinNameFor(baseName), surface, library.Skin)` and tints the answer as usual. Null means the job does not apply
+there: a surface then wears the shared skin, and a plane the job lacks wears Fortune. `Surfaces.Keys` of the
+job's skin lists the surfaces that need a material of their own. `Skin` caches nothing, so keep the result per
+job, plane, skin and surface, and time a rebuild on a quiet machine. Open `PaintJobs` again after the editor
+saves, since a save deletes pictures an older job object may name. The reader lets a job's id equal an original
+pattern's name.
+
 **Model recommendation.** High: it touches saves, four seat builders and two hangar pages.
 
 **Verify.** Suites over a synthetic job: it is offered only on planes it covers; a saved plane keeps it
@@ -465,6 +498,11 @@ Godot UI in it, so unit tests cover it. A stroke changes a rectangle of one laye
 rectangle's old texels. Painting zone 1 lowers the other zones under it, so an area changes colour
 cleanly. Views: finished, zones, free paint, surface. The finished view uses `PlanePainter`'s own
 compositing, never a copy of the formula.
+
+**From A2.** The document holds, per layer texel, the painter's value and how far it covers the texel below,
+never a finished value: under a soft brush that would be mostly original texel. Removing the base pattern's
+artwork goes into a fourth layer, `erase`. The eraser on free paint therefore lowers the painter's own
+coverage and raises `erase`. `PaintImage.Edited` turns a whole layer into the stored picture.
 
 **Model recommendation.** High.
 
@@ -586,6 +624,9 @@ resolution.
 
 **Verify.** Unit tests for each mode's effect on a flat grey patch, and one capture the user judges.
 
+**From A2.** ⚠ Smoothing must not store a blurred copy of the original's detail, which would be original art
+in the file. It has to put down a value of the painter's own with a coverage.
+
 **⚠ Traps.** These are brightness only. The skin has no depth and no normal map, so do not offer
 controls that suggest it.
 
@@ -626,6 +667,9 @@ on the plane within a second.
 **Approach.** Write the layers to a folder in user data and open it. Poll the files' times, as a watcher
 misses saves that replace the file. A reloaded layer is one undo step, and only texels that differ from
 what was written count as touched. Refuse a wrong size with a message.
+
+**From A2.** The job's own folder is not the exchange folder. Its pictures are named by their content and cut to
+their touched part, so one saved in place by another program is left out.
 
 **Model recommendation.** Medium.
 

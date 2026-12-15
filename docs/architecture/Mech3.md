@@ -230,6 +230,28 @@ Decodes the original's `.BM` paint patterns from the UI archive's `ASSETS/GRAPHI
 aircraft, a pattern being per plane; `Skin()` caches per (pattern, skin) so several aircraft in one
 session share a decode. `.BM` layout: [../formats/rof.md](../formats/rof.md).
 
+## src/Mech3/PaintJob.cs
+A new paint job in memory: `PaintJob` over `PaintJobPlane`, `PaintJobSkin` with its surface copies, `PaintItem`
+and `PaintImage`. It holds the painter's own texels and no original ones. A `PaintImage` is a PNG named by its
+SHA-256, read from disk again each time it is asked for. `Edited` cuts a whole layer down to its touched part.
+Read `PaintJobFile.cs` next. Format: [../formats/paint-jobs.md](../formats/paint-jobs.md).
+
+## src/Mech3/PaintJobFile.cs
+Reads and writes a `PaintJob.cs` as a folder or zip, engine-free. All checks on an untrusted job live here, and
+run before a pixel is decoded. `FromZip` and `ToZip` work in memory, so a received job passes the same checks.
+`HashOf` covers one plane's part. Read `PaintJobSkins.cs` next.
+Format: [../formats/paint-jobs.md](../formats/paint-jobs.md). Tests: `CSVM.Tests/PaintJobTests.cs`.
+
+## src/Mech3/PaintJobSkins.cs
+The finished skin of a paint job as a `PaintBitmap`, for one plane, skin and, where it has its own copy, surface.
+`Skin` rebuilds it, `Scaled` is the upscaling the file format fixes, and `Apply` lays one picture over a bitmap.
+It caches nothing; a caller that draws several planes in one job keeps the result. `PlanePainter.cs` tints it like
+an original one. Rules: [../formats/paint-jobs.md](../formats/paint-jobs.md), "Rebuilding a skin".
+
+## src/Mech3/PaintJobs.cs
+The paint jobs in `<dataRoot>/Mods/Paint`, by id, and the ones left out with their reasons. One bad job never
+stops the others. It opens each through `PaintJobFile.cs`.
+
 ## src/Mech3/DecalPixels.cs
 A player's own decal picture, engine-free: exactly 256x256 RGBA8, 262,144 bytes. `Deflate` packs one
 for the wire and the saved plane, cached per array. `TryInflate` refuses anything over `MaxDeflated`

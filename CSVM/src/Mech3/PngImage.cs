@@ -70,7 +70,8 @@ public static class PngImage
 
             if (type == "IHDR")
             {
-                if (!ReadHeader(png.AsSpan(body, length), out width, out height, out channels))
+                // ⚠ Refuse a second header: the caller may have judged the size by the first.
+                if (channels != 0 || !ReadHeader(png.AsSpan(body, length), out width, out height, out channels))
                 {
                     return null;
                 }
@@ -91,8 +92,21 @@ public static class PngImage
             at = body + length + 4;
         }
 
-        return channels == 0 ? null : Unfilter(Inflate(idat), width, height, channels, gamma);
+        if (channels == 0 || width > Array.MaxLength / 4 / height || (long)height * ((width * channels) + 1) > Array.MaxLength)
+        {
+            return null;
+        }
+
+        return Unfilter(Inflate(idat, height * ((width * channels) + 1)), width, height, channels, gamma);
     }
+
+    /// <summary>The size a PNG's header states, from its first 33 bytes, or null where <see cref="Decode"/>
+    /// would answer null for the header. Lets a caller refuse an untrusted file before it decodes.</summary>
+    public static (int Width, int Height)? ReadSize(ReadOnlySpan<byte> png) =>
+        png.Length >= 33 && png[..8].SequenceEqual(Signature) && BinaryPrimitives.ReadInt32BigEndian(png[8..]) == 13
+            && png[12..16].SequenceEqual("IHDR"u8) && ReadHeader(png[16..29], out int width, out int height, out _)
+            ? (width, height)
+            : null;
 
     /// <summary>The <c>gAMA</c> chunk's value, or null when the bytes are not a PNG or carry none.</summary>
     public static uint? ReadGamma(byte[] png)
@@ -154,14 +168,20 @@ public static class PngImage
         return channels != 0;
     }
 
-    private static byte[]? Inflate(MemoryStream idat)
+    // Exactly the bytes the header's size needs, however much more the stream would inflate to.
+    private static byte[]? Inflate(MemoryStream idat, int size)
     {
         try
         {
             idat.Position = 0;
             using var zlib = new ZLibStream(idat, CompressionMode.Decompress);
             using var raw = new MemoryStream();
-            zlib.CopyTo(raw);
+            var chunk = new byte[81920];
+            for (int n; raw.Length < size && (n = zlib.Read(chunk, 0, (int)Math.Min(chunk.Length, size - raw.Length))) > 0;)
+            {
+                raw.Write(chunk, 0, n);
+            }
+
             return raw.ToArray();
         }
         catch (InvalidDataException)

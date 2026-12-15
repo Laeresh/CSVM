@@ -10,7 +10,7 @@ namespace CSVM.Extraction;
 /// Encodes 8-bit RGB or RGBA pixels as a PNG, managed and dependency-free. <c>System.Drawing</c> is
 /// Windows-only and Godot's image type needs a running engine, which a unit test lacks. Every row
 /// is stored unfiltered and the whole image deflated once. That suffices for the UI archive's
-/// inspection PNGs and <c>--dump</c>'s textures, which no player reads.
+/// inspection PNGs, <c>--dump</c>'s textures and the pictures of a paint job.
 /// </summary>
 public static class PngWriter
 {
