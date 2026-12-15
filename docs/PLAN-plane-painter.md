@@ -7,9 +7,10 @@ pointer; any live prose linking this file by path is unlinked in the same commit
 
 This plan delivers an editor inside CSVM that makes new named paint jobs for the eleven stock planes,
 then for HD models and plane mods, and carries them through the hangar, the career's factions and
-multiplayer. [`plane-painter.md`](plane-painter.md) is the design in short form. The starting point is
-a browser prototype (`Z:\CSVM\tmp\Devastator-Lackierwerkstatt`, untracked) that edits the flat textures
-of one Devastator model.
+multiplayer. [`plane-painter.md`](plane-painter.md) is the design in short form. The idea and
+the prototype it starts from are by **p3r3gr1ne**: a browser page
+(`Z:\CSVM\tmp\Devastator-Lackierwerkstatt`, untracked) that edits the flat textures of one Devastator
+model.
 
 Out of scope: editing geometry or UVs, normal and roughness maps, new decal slots or decal positions,
 gamepad and headset control of the editor, and an online gallery. #489 (liveries for the map nations)
@@ -615,7 +616,8 @@ Triangles on the centre line belong to neither side and need a rule.
 **Evidence (confidence: lead-only).** The course and scenario editors each have a guide under
 `docs/guides/`.
 
-**Approach.** Write `docs/guides/plane-painter.md`, covering a first paint job, sharing one, painting a
+**Approach.** Credit p3r3gr1ne with the idea and the prototype, in the guide and in the thanks of the
+release notes that ship the painter. Write `docs/guides/plane-painter.md`, covering a first paint job, sharing one, painting a
 faction, and multiplayer. Update `docs/cli.md` for `--paint-editor`. Collect the owed checks into one
 ordered batch for the user. Fold what stays true of `docs/plane-painter.md` into the guide and delete it
 with this plan.

@@ -4,9 +4,10 @@ The plane painter is an editor inside CSVM for making new paint jobs. A player p
 flat textures or directly on the 3D model, saves the result under its own name, and wears it like one
 of the original's patterns. The same tool makes the paint jobs of the career's factions.
 
-The idea comes from a prototype, a browser page that edits the flat textures of one Devastator model.
-It has no 3D view and carries that plane's game textures inside the page, so it can neither cover other
-planes nor be shared. The editor takes over its three layers and its surface tools.
+The idea and the prototype are by **p3r3gr1ne**. The prototype is a browser page that edits
+the flat textures of one Devastator model. It has no 3D view and carries that plane's game textures
+inside the page, so it can neither cover other planes nor be shared. The editor takes over its three
+layers and its surface tools.
 
 How it gets built is in [`PLAN-plane-painter.md`](PLAN-plane-painter.md). The paint data it edits is
 described in [`formats/paint.md`](formats/paint.md) and [`formats/rof.md`](formats/rof.md).
