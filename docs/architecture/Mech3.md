@@ -244,9 +244,22 @@ Format: [../formats/paint-jobs.md](../formats/paint-jobs.md). Tests: `CSVM.Tests
 
 ## src/Mech3/PaintJobSkins.cs
 The finished skin of a paint job as a `PaintBitmap`, for one plane, skin and, where it has its own copy, surface.
-`Skin` rebuilds it, `Scaled` is the upscaling the file format fixes, and `Apply` lays one picture over a bitmap.
+`Skin` rebuilds it, `Scaled` is the upscaling the file format fixes, and `Lay` puts a picture over part of a
+bitmap, for `Skin` and for the editor's `PaintDocument.cs` alike.
 It caches nothing; a caller that draws several planes in one job keeps the result. `PlanePainter.cs` tints it like
 an original one. Rules: [../formats/paint-jobs.md](../formats/paint-jobs.md), "Rebuilding a skin".
+
+## src/Mech3/PaintDocument.cs
+One plane of a `PaintJob.cs` while it is painted, engine-free: the model under the paint editor's views and tools.
+`Begin` to `End` is one undo step over any number of skins and surface copies; `Line`, `Cover` and `Fill` all end
+in one routine. Each answers with the areas whose finished texels changed, and `Finished` holds those texels.
+`ToPlane` gives the plane back for `PaintJobFile.cs` to save. Placed items pass through.
+Its values are in `PaintTools.cs`. Tests: `CSVM.Tests/PaintDocumentTests.cs`.
+
+## src/Mech3/PaintTools.cs
+The small types of `PaintDocument.cs`: `PaintTarget` (a skin or a surface's copy), `PaintArea`, `PaintMask` (an
+amount per texel, for selections, UV islands and projected areas), `PaintBrush`, `PaintChange` and `PaintPick`.
+Areas count rows top-down, a `PaintBitmap` bottom-up; `PaintBitmap.At` is the bridge.
 
 ## src/Mech3/PaintJobs.cs
 The paint jobs in `<dataRoot>/Mods/Paint`, by id, and the ones left out with their reasons. One bad job never

@@ -69,6 +69,32 @@ public sealed class PaintBitmap
         }
         return bm;
     }
+
+    /// <summary>The index of a texel counted from the top left. ⚠ The rows here run bottom-up.</summary>
+    public int At(int x, int y) => ((Height - 1 - y) * Width) + x;
+
+    /// <summary>The colour a texel has on the plane under three paint colours, by the arithmetic of
+    /// <c>docs/formats/paint.md</c>. ⚠ The three apply in turn and never as one sum.</summary>
+    internal (byte R, byte G, byte B) Tinted(int at, byte[][] colors)
+    {
+        int r = Shading[at * 3], g = Shading[(at * 3) + 1], b = Shading[(at * 3) + 2];
+        for (int k = 0; k < 3; k++)
+        {
+            int m = (k == 0 ? Slot1 : k == 1 ? Slot2 : Slot3)[at];
+            r = PlanePainter.Tint(r, m, colors[k][0]);
+            g = PlanePainter.Tint(g, m, colors[k][1]);
+            b = PlanePainter.Tint(b, m, colors[k][2]);
+        }
+
+        if (HasOverlay && Overlay![(at * 4) + 3] is var a and > 0)
+        {
+            r = PlanePainter.Over(r, Overlay[at * 4], a);
+            g = PlanePainter.Over(g, Overlay[(at * 4) + 1], a);
+            b = PlanePainter.Over(b, Overlay[(at * 4) + 2], a);
+        }
+
+        return ((byte)r, (byte)g, (byte)b);
+    }
 }
 
 /// <summary>

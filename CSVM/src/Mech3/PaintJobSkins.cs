@@ -150,15 +150,22 @@ public static class PaintJobSkins
             bm.Overlay ??= new byte[bm.Width * bm.Height * 4];
         }
 
-        int right = Math.Min(image.Width, bm.Width - image.X), bottom = Math.Min(image.Height, bm.Height - image.Y);
-        for (int y = 0; y < bottom; y++)
+        Lay(bm, layer, rgba, new PaintArea(image.X, image.Y, image.Width, image.Height), new PaintArea(0, 0, bm.Width, bm.Height));
+    }
+
+    /// <summary>Lays the part of a picture at <paramref name="at"/> that lies in <paramref name="within"/>, an area
+    /// of the bitmap, over <paramref name="bm"/>. ⚠ The one place a layer meets the skin, for the game and the
+    /// editor alike. Paint and erasing need <see cref="PaintBitmap.Overlay"/> to be there.</summary>
+    internal static void Lay(PaintBitmap bm, PaintLayer layer, byte[] rgba, PaintArea at, PaintArea within)
+    {
+        var part = at.And(within);
+        for (int y = part.Y; y < part.Bottom; y++)
         {
-            // ⚠ The picture's rows are top-down and the .BM's bottom-up (docs/formats/rof.md).
-            int row = (bm.Height - 1 - image.Y - y) * bm.Width;
-            for (int x = 0; x < right; x++)
+            int row = bm.At(0, y), from = ((y - at.Y) * at.Width) - at.X;
+            for (int x = part.X; x < part.Right; x++)
             {
-                var put = rgba.AsSpan(((y * image.Width) + x) * 4, 4);
-                int amount = put[3], at = row + image.X + x;
+                var put = rgba.AsSpan((from + x) * 4, 4);
+                int amount = put[3], i = row + x;
                 if (amount == 0)
                 {
                     continue;
@@ -167,36 +174,32 @@ public static class PaintJobSkins
                 switch (layer)
                 {
                     case PaintLayer.Zones:
-                        bm.Slot1[at] = (byte)PlanePainter.Over(bm.Slot1[at], put[0], amount);
-                        bm.Slot2[at] = (byte)PlanePainter.Over(bm.Slot2[at], put[1], amount);
-                        bm.Slot3[at] = (byte)PlanePainter.Over(bm.Slot3[at], put[2], amount);
+                        bm.Slot1[i] = (byte)PlanePainter.Over(bm.Slot1[i], put[0], amount);
+                        bm.Slot2[i] = (byte)PlanePainter.Over(bm.Slot2[i], put[1], amount);
+                        bm.Slot3[i] = (byte)PlanePainter.Over(bm.Slot3[i], put[2], amount);
                         break;
                     case PaintLayer.Shading:
                         for (int c = 0; c < 3; c++)
                         {
-                            bm.Shading[(at * 3) + c] = (byte)PlanePainter.Over(bm.Shading[(at * 3) + c], put[c], amount);
+                            bm.Shading[(i * 3) + c] = (byte)PlanePainter.Over(bm.Shading[(i * 3) + c], put[c], amount);
                         }
 
                         break;
                     case PaintLayer.Erase:
-                        bm.Overlay![(at * 4) + 3] = (byte)PlanePainter.Div255(bm.Overlay[(at * 4) + 3] * (255 - amount));
+                        bm.Overlay![(i * 4) + 3] = (byte)PlanePainter.Div255(bm.Overlay[(i * 4) + 3] * (255 - amount));
                         break;
                     default:
-                        PaintOver(bm.Overlay.AsSpan(at * 4, 4), put);
+                        PaintOver(bm.Overlay.AsSpan(i * 4, 4), put);
                         break;
                 }
             }
         }
     }
 
-    private static IEnumerable<(PaintLayer Layer, PaintImage Image)> EditsOn(PaintJobPlane part, string skin, string? surface, SortedDictionary<PaintLayer, PaintImage> layers) =>
-        layers.Select(l => (l.Key, l.Value)).Concat(part.Items.SelectMany(i => i.Drawn
-            .Where(d => d.Surface == surface && string.Equals(d.Skin, skin, StringComparison.OrdinalIgnoreCase))
-            .Select(d => (i.Layer, d.Image))));
-
-    // Two colours with straight alpha, the new one over the old. The result blends onto the zones as the
-    // two would one after the other.
-    private static void PaintOver(Span<byte> below, ReadOnlySpan<byte> put)
+    /// <summary>Two colours with straight alpha, <paramref name="put"/> over <paramref name="below"/>. The result
+    /// covers what lies under it as the two would one after the other, to within rounding. The alpha of
+    /// <paramref name="put"/> has to be above 0.</summary>
+    internal static void PaintOver(Span<byte> below, ReadOnlySpan<byte> put)
     {
         int over = put[3] * 255, under = (255 - put[3]) * below[3], whole = over + under;
         for (int c = 0; c < 3; c++)
@@ -206,6 +209,11 @@ public static class PaintJobSkins
 
         below[3] = (byte)(255 - PlanePainter.Div255((255 - put[3]) * (255 - below[3])));
     }
+
+    private static IEnumerable<(PaintLayer Layer, PaintImage Image)> EditsOn(PaintJobPlane part, string skin, string? surface, SortedDictionary<PaintLayer, PaintImage> layers) =>
+        layers.Select(l => (l.Key, l.Value)).Concat(part.Items.SelectMany(i => i.Drawn
+            .Where(d => d.Surface == surface && string.Equals(d.Skin, skin, StringComparison.OrdinalIgnoreCase))
+            .Select(d => (i.Layer, d.Image))));
 
     // The two source texels whose centres the target texel's centre lies between, and the second one's share
     // in 2f parts. Past the last centre both are the edge texel. Whole numbers, so every machine agrees.

@@ -129,7 +129,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, the editor
 
 5. ☐ The editor window: entry points, job list, saving and recovery
-6. ☐ Flat view: the three layers, brush, eraser, fill, colour picker, undo
+6. ◐ Flat view: the three layers, brush, eraser, fill, colour picker, undo
 7. ☐ 3D view: live preview, picking, and painting on the plane
 8. ☐ The linked-places switch, and showing where else paint lands
 
@@ -521,7 +521,41 @@ picked. A recovery copy survives a killed run. A capture at 16:9, 16:10 and 4:3 
 **⚠ Traps.** The layout is the user's call, so show captures before polishing. Never write the player's
 real folders from a test.
 
-## B6 ☐ Flat view: the three layers, brush, eraser, fill, colour picker, undo
+## B6 ◐ Flat view: the three layers, brush, eraser, fill, colour picker, undo
+
+**The document is in, nothing on screen uses it.** `PaintDocument` (`src/Mech3/PaintDocument.cs`, engine-free) holds
+one plane while it is painted and gives it back for the save. Between `Begin(brush)` and `End()`, `Dab`, `Line`, `Cover`
+(any mask, for B7 and C10) and `Fill` are one undo step over any number of skins and copies, each with an
+optional selection. Every call answers with one area per changed skin or copy.
+
+- **A stroke never adds up.** It keeps the strongest amount per texel and paints from the texels as they were
+  before it. A line is the distance to its nearest point, so it has no dab spacing.
+- **A layer lives in tiles of 64x64**, made where paint lands, and undo holds the tiles a step replaced (256 MB, the
+  last step always). A copy nobody painted shares the skin's bitmap. A painted one holds 10 bytes a texel once it is
+  shown: 5 MB for a stock skin at 4x, 40 MB for the 4096x1024 HD wing.
+- **A zone takes the others' place in proportion**, the sum staying at 255. At a half-covered edge between two black
+  zones the slots' compounding leaves a light line (50 of a shading of 200). Keeping the lower zone at full removes it
+  and turns a red and blue edge black. Clearing it leaves bare metal. Lifting both amounts halves the error, but
+  depends on the zone below and breaks the format's sum. The original's own edges have the same line.
+- **The eraser** lowers the painter's coverage. On free paint it also fills `erase`, where artwork lies below, so the
+  finished artwork keeps its colour and loses the eraser's share. It makes no copy where it takes nothing away.
+- **Cost** of one 256x256 step with the finished texels, optimised build, other work loading the machine to 55 to 77 %:
+  median 0.4 to 0.8 ms, nine in ten under 1.4 ms, both on 1024x512 and on 4096x1024. A1's tint, mipmaps and upload
+  add about 2.8 ms and 7 ms, which leaves both inside the limits below. The sum was not measured in one run.
+- Slower single actions: a fill of a whole skin 40 ms (4096x1024: 220 ms), opening a skin 20 to 35 ms, packing four
+  full layers for a save 65 ms (650 ms).
+
+**The second half owes** the flat view with zoom, pan and UV outline, the tools and layer views on screen, the cursor,
+and the tinted upload of a changed area. `PaintBitmap.Tinted` is the tint of one texel, which the fill and the picker
+use. `PlanePainter.SkinImage` still has the same steps written out and should call it. Its timing on screen is
+the Verify line's open part.
+
+**For later items.** B8's "Reset to shared" is a step that drops a copy's tiles and its `Listed` mark. C9 edits the
+items, which pass through today, and needs them in the undo step. C11's panel line and wear are brushes with a dark
+or light value at low strength; smoothing is a brush whose value `Pick` sampled; a rivet needs a value per
+texel, set where `PaintDocument.Paint` sets `put`. D13's reloaded layer needs a tool that replaces a layer whole.
+
+**Original approach (kept for reference).**
 
 **Goal.** The player zooms and pans a skin with its UV outline and paints colour zones, free paint and
 surface on it, with undo and redo.
