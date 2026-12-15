@@ -1065,10 +1065,11 @@ void fragment() {
     public bool PlacesInInterior(Material? material) =>
         material != null && _interiorPlaced.Contains(material.GetInstanceId());
 
-    /// <summary>This builder's material for an untextured surface of our own glTF model, lit and fogged as a
-    /// pack's surface. The mesh takes the original's winding (<see cref="HdModelMeshes.Reversed"/>).</summary>
-    public Material OwnModelMaterial(BaseMaterial3D? source) =>
-        PackMaterial(source, null, 0, doubleSided: false, clampUv: false, UvClampAxes.None, lit: true, fogged: true, clutterFade: false);
+    /// <summary>This builder's material for a surface of our own glTF model, fogged as a pack's
+    /// surface and <paramref name="lit"/> as one, with <paramref name="tex"/> as its picture. The mesh takes the original's winding
+    /// (<see cref="HdModelMeshes.Reversed"/>).</summary>
+    public Material OwnModelMaterial(BaseMaterial3D? source, ImageTexture? tex = null, bool lit = true) =>
+        PackMaterial(source, tex, 0, doubleSided: false, clampUv: tex != null, UvClampAxes.None, lit, fogged: true, clutterFade: false);
 
     /// <summary>Applies the 3D Scenery word's ground distances (<see cref="BiomeProfile.GroundEdgeTune"/>) to every tile
     /// built so far. They say where its edge overlays stop and where its far version takes over.</summary>

@@ -462,6 +462,18 @@ Whether other players' own decal pictures are drawn: `show` or `hide`, a remake-
 `show`. `Launch/SeatFields.SeatBuildFor` reads `Hidden` as it builds another seat's plane, which then wears
 its stock decals. The GAME OPTIONS page shows it as the Hide Others' Decals checkbox under Head Tracking.
 
+## src/Utils/InstrumentsSetting.cs
+Which heading tape, cockpit compass and cockpit horizon are drawn: `new` (CSVM's own) or `original`, a remake-only
+option. It resolves as `FlagMarksSetting` does: `--instruments=`, the saved `instruments` word, the
+`hud.instruments` key, then `new`, so a `--det` run draws the new ones. The HUD and the cockpit read `OwnDrawn` every
+frame. The GAME OPTIONS page shows it as the Instruments dropdown under HUD Layout.
+
+## src/Utils/HorizonGaugeSetting.cs
+The artificial horizon of the outside views: `off`, `horizon` or `horizonCompass`, a remake-only aid. It resolves as
+`FlagMarksSetting` does: `--horizon-gauge=`, the saved `horizonGauge` word, the `hud.horizonGauge` key, then
+`horizon`. `Drawn` shows the gauge; `Ring` adds its heading ring and hides the tape. The GAME OPTIONS page shows it
+as the Horizon Gauge dropdown under Instruments.
+
 ## src/Utils/AimAssistSetting.cs
 The gun aim assist level, `AimAssistLevel` Off, Original or Strong, and its words `off`, `original` and `strong`.
 It is no registered word setting: the level reaches each human seat through the spec (`--aim-assist=`, then the
@@ -658,9 +670,10 @@ placement rides beside it as `hudLayoutCustom` (`HudLayout.cs`'s spelling). `Sav
 
 ## src/Utils/HudLayout.cs
 A stored HUD layout, immutable: one `HudPlacement` per `HudElement` (the two dial columns, the
-compass tape, the throttle plate), each an anchor per axis (`HudAnchor`: start, centre, end of the
+heading tape, the throttle plate, the horizon gauge), each an anchor per axis (`HudAnchor`: start, centre, end of the
 reading box, or of the pane for a `PaneRelative` custom layout) and an offset in 1440p reference pixels. `Format` and `TryParse` are the options file's
-spelling; a hand-edited one that does not parse reads as never saved. The pixels are
+spelling; a hand-edited one that does not parse reads as never saved, and one without a gauge reads with it at
+`GaugePlace`, so a layout saved by an earlier build keeps its placement. The pixels are
 `Flight/Hud/HudLayoutPlacement.cs`'s.
 
 ## src/Utils/SoundModeSetting.cs

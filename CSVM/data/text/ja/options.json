@@ -9,6 +9,8 @@
   "throttle_plate": "スロットル板",
   "hud_mode": "HUDモード",
   "hud_layout": "HUD配置",
+  "instruments": "計器",
+  "horizon_gauge": "水平儀",
   "spyglass_size": "望遠鏡の大きさ",
   "bracket_size": "目標枠の大きさ",
   "keep_zoom": "ズームを維持",

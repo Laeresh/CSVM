@@ -86,6 +86,18 @@ internal static class HudLayoutSuites
     internal static FlightHud AttachBare(FlightHud hud, CanvasLayer canvas)
     {
         hud.Compass = new CompassTape { ProcessMode = Node.ProcessModeEnum.Disabled };
+        hud.Tape = HeadingTape.Build();
+        if (hud.Tape != null)
+        {
+            hud.Tape.ProcessMode = Node.ProcessModeEnum.Disabled;
+        }
+
+        hud.Horizon = HorizonGauge.Build();
+        if (hud.Horizon != null)
+        {
+            hud.Horizon.ProcessMode = Node.ProcessModeEnum.Disabled;
+        }
+
         hud.Gauges = new GaugeCluster { ProcessMode = Node.ProcessModeEnum.Disabled };
         hud.ThrottlePlate = ThrottlePlate.Build();
         if (hud.ThrottlePlate != null)
@@ -202,10 +214,10 @@ internal static class HudLayoutSuites
     // never given a layout at all.
     private static void Shape(TestContext ctx, string name, FlightHud hud, FlightHud untouched, HudLayout custom)
     {
-        var tape = hud.Compass!;
+        var tape = hud.Tape!;
         var (box, pane, scale) = Frame(tape);
-        StepTape(untouched.Compass!);
-        var plain = untouched.Compass!.Position;
+        StepTape(untouched.Tape!);
+        var plain = untouched.Tape!.Position;
 
         hud.SetHudLayout(null);
         StepTape(tape);
@@ -227,7 +239,7 @@ internal static class HudLayoutSuites
 
         hud.SetCockpitView(true);
         untouched.SetCockpitView(true);
-        ctx.Check(!hud.Gauges!.Visible && !hud.Compass!.Visible && !hud.ThrottlePlate!.Visible
+        ctx.Check(!hud.Gauges!.Visible && !hud.Tape!.Visible && !hud.ThrottlePlate!.Visible
             && hud.Reticle!.Visible == untouched.Reticle!.Visible && hud.TextBlock?.Visible == untouched.TextBlock?.Visible,
             $"…and the cockpit view under a layout shows what it showed under none");
     }
@@ -243,7 +255,7 @@ internal static class HudLayoutSuites
         return hud;
     }
 
-    private static void StepTape(CompassTape tape) => tape._Process(0.0);
+    private static void StepTape(HeadingTape tape) => tape._Process(0.0);
 
     private static (Rect2 Box, Vector2 Pane, float Scale) Frame(Control control) =>
         (HudMetrics.ReadingBox(control), control.GetViewportRect().Size, HudMetrics.Scale(control));
@@ -280,7 +292,7 @@ internal static class HudLayoutSuites
         }
 
         var hud = seats[1].PilotHud;
-        ctx.Check(!hud.Gauges!.Visible && !hud.Compass!.Visible, $"in the None mode the second pane draws no dials or tape before the edit");
+        ctx.Check(!hud.Gauges!.Visible && !hud.Tape!.Visible, $"in the None mode the second pane draws no dials or tape before the edit");
         seats[1].HoldActionForTest(InputAction.EditHudLayout, true);
         seats[1].PollHudModeCycleForTest();
         var open = editor();
@@ -293,7 +305,7 @@ internal static class HudLayoutSuites
 
         ctx.Check(pause.Reasons == HaltReason.Editing && pause.ClockHeld && seats.All(s => s.Pause.Silenced),
             $"…raising the Editing halt ({pause.Reasons}) and silencing every seat");
-        ctx.Check(hud.Gauges!.Visible && hud.Compass!.Visible && hud.ThrottlePlate is not { Visible: false }
+        ctx.Check(hud.Gauges!.Visible && hud.Tape!.Visible && hud.ThrottlePlate is not { Visible: false }
             && !seats[0].PilotHud.Gauges!.Visible,
             $"…showing the dials, tape and plate over the edited pane in None with the plate's box off, the other pane as it was");
         seats[1].HoldActionForTest(InputAction.EditHudLayout, true);

@@ -57,6 +57,12 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     /// <summary>The page's HUD Layout dropdown, a remake-only row.</summary>
     public const string HudLayoutKey = "HUDLAYOUT";
 
+    /// <summary>The page's Instruments dropdown, a remake-only row.</summary>
+    public const string InstrumentsKey = "INSTRUMENTS";
+
+    /// <summary>The page's Horizon Gauge dropdown, a remake-only row.</summary>
+    public const string HorizonGaugeKey = "HORIZONGAUGE";
+
     /// <summary>The page's spyglass size dropdown, a remake-only row.</summary>
     public const string SpyglassScaleKey = "SPYGLASSSCALE";
 
@@ -194,6 +200,16 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
             OriginalRowKind.Dropdown, _ => CSVM.Utils.HudLayoutSetting.Labels(),
             c => DisplaySettingRows.WordIndex(CSVM.Utils.HudLayoutSetting.Words, c.HudLayout, CSVM.Utils.HudLayoutSetting.Default),
             (c, i) => c.HudLayout = CSVM.Utils.HudLayoutSetting.Words[Math.Clamp(i, 0, CSVM.Utils.HudLayoutSetting.Words.Count - 1)]),
+        new(InstrumentsKey, "options.instruments",
+            _ => CSVM.Utils.InstrumentsSetting.Lookup.Detail(false),
+            OriginalRowKind.Dropdown, _ => CSVM.Utils.InstrumentsSetting.Labels,
+            c => c.At(CSVM.Utils.InstrumentsSetting.Lookup),
+            (c, i) => c.Pick(CSVM.Utils.InstrumentsSetting.Lookup, c.Offered(CSVM.Utils.InstrumentsSetting.Lookup)[i])),
+        new(HorizonGaugeKey, "options.horizon_gauge",
+            _ => CSVM.Utils.HorizonGaugeSetting.Lookup.Detail(false),
+            OriginalRowKind.Dropdown, _ => CSVM.Utils.HorizonGaugeSetting.Labels,
+            c => c.At(CSVM.Utils.HorizonGaugeSetting.Lookup),
+            (c, i) => c.Pick(CSVM.Utils.HorizonGaugeSetting.Lookup, c.Offered(CSVM.Utils.HorizonGaugeSetting.Lookup)[i])),
         new(SpyglassScaleKey, "options.spyglass_size",
             _ => CSVM.Utils.SpyglassScaleSetting.Lookup.Detail(false),
             OriginalRowKind.Dropdown, _ => CSVM.Utils.SpyglassScaleSetting.Labels,

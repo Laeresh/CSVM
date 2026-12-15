@@ -3652,6 +3652,7 @@ public partial class FlightController : Node3D
             Seat.EditHudLayout!(this);
         _hudEditPrev = edit;
         _pilotHud.SetHudLayout(Hud.HudLayoutEditor.Active());
+        _pilotHud.FollowInstruments();
     }
 
 #pragma warning disable SA1202

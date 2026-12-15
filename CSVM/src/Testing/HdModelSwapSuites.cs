@@ -693,7 +693,8 @@ internal static class HdModelSwapSuites
     // Every triangle the interior's meshes draw, the reticle overlay's left out.
     private static int Triangles(Node3D interior) =>
         interior.FindChildren("*", "MeshInstance3D", recursive: true, owned: false).OfType<MeshInstance3D>()
-            .Where(mi => mi.Name.ToString() != "gunsight_reticle").Select(mi => mi.Mesh).OfType<ArrayMesh>()
+            .Where(mi => mi.Name.ToString() != "gunsight_reticle"
+                && mi.GetParent().Name.ToString() is not (CockpitInstruments.CompassName or CockpitInstruments.HorizonName)).Select(mi => mi.Mesh).OfType<ArrayMesh>()
             .Sum(mesh => Enumerable.Range(0, mesh.GetSurfaceCount()).Sum(s =>
                 (mesh.SurfaceGetArrayIndexLen(s) is > 0 and var index ? index : mesh.SurfaceGetArrayLen(s)) / 3));
 

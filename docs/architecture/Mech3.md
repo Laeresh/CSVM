@@ -180,6 +180,15 @@ glass, one polygon of a larger mesh, is copied out per surface into a `glass` no
 inside `cockpit1` its source instances also take a mesh without it, as the cached mesh is shared.
 `Carried` is how the glass moved, for the stereo reticle. The `cockpit` prefix keeps the panel out of interior-blind walks. Format: [../formats/model-packs.md](../formats/model-packs.md).
 
+## src/Mech3/CockpitInstruments.cs
+CSVM's own cockpit compass and artificial horizon, one model of each for every plane
+(`CSVM/data/cockpit_models/instruments.py`). `Mount` stands them hidden in a built `cockpit1`, under the
+original's outer `comp` node and its dial face node, so a transplanted or re-posed assembly carries ours
+along. The compass takes the original drum's radius as its scale and the `g730` window's centre; the horizon
+takes the half-width of the nearest mesh above `pfhorizon`, whose node is named differently by airframe. An
+instrument a model pack draws, or one the interior lacks, is left as it is. Both draw nearer by a share of
+their distance, ahead of the Fury's and Firebrand's panels. `Flight/Hud/CockpitGauges.cs` shows and turns them.
+
 ## src/Mech3/CockpitPlate.cs
 The flat head-and-shoulders plate every `cockpit1` carries behind the eye, as the polygons that draw
 it: one z plane 0 to 8 units aft (0.16-1.80 on ten interiors, 6.80 on the Warhawk), face normal aft,

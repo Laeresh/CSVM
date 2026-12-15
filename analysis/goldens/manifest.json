@@ -88,21 +88,21 @@
     {
       "name": "c1-flight-kill",
       "frame": 280,
-      "hash": "7d40539afee22e8359818b9a0217521b",
+      "hash": "93e368855e283e3d13b92887b7de4773",
       "exercises": "Chase-camera flight firing at two AIs then banking: one shot down seconds earlier, its fireball and kill line up, the live one bracketed, the gun's smoke, tracers and shot light drawn on this frame's poses, exhaust, shadow; frame-sensitive 78.07 %.",
       "args": ["--chapter=C1", "--plane=player_bhawk", "--ai=player_kestrel,player_fury", "--ai-damage=0.02", "--target=ai2_player_fury", "--debug-markers", "--fire", "--hold=0,0,0,1@2.5;0.05,0.1,0,1", "--det", "--mute"]
     },
     {
       "name": "c1-cockpit",
       "frame": 120,
-      "hash": "30f365309a6463ff2099ed4e06c0ccac",
+      "hash": "0c5cfe47ee219ffebbf3a84cbb72a942",
       "exercises": "Held pitch-and-roll flight from the pilot's seat: the cockpit1 interior in its own SubViewport world, its needles, drum, horizon glass, belt lights and readouts blended in gamma space, canopy and gunsight over world-lit C1; frame-sensitive 43.35 %.",
       "args": ["--chapter=C1", "--plane=player_bhawk", "--view=cockpit", "--hold=0.2,0.1,0,1", "--det", "--mute"]
     },
     {
       "name": "c1-destroy-effects",
       "frame": 120,
-      "hash": "4016db1e377b66187171382daf3ae024",
+      "hash": "f2bd7310288041fd9e7a4ecf52b534da",
       "exercises": "Neutral-control player flight beside a killed ap_radiotwr: great_balls_of_fire on the world-effects stage riding its death site, the SpeedCue wisps spread across a 16:9 pane, seeded puffers, world-lit alpha scenery over water; frame-sensitive.",
       "args": ["--chapter=C1", "--plane=player_bhawk", "--destroy=radiotwr.flt", "--pos=-6350,250,-4144", "--direction=1,-0.1,0", "--hold=0,0,0,0.5", "--det", "--mute"]
     },
