@@ -397,6 +397,14 @@ public sealed class CityGround
         return found;
     }
 
+    /// <summary>Whether the paint's repeat covers less than half as much ground along one axis as along the other. C5
+    /// holds nine such clear polygons, whose one lot stands again every 16 m (docs/org/clutter.md).</summary>
+    internal static bool Squeezed(ClutterBuilder.UvTriangle tri)
+    {
+        float u = tri.AxisU.Length(), v = tri.AxisV.Length();
+        return MathF.Min(u, v) < 0.5f * MathF.Max(u, v);
+    }
+
     /// <summary>Whether a point's XZ falls on any of <paramref name="tiles"/> (<see cref="HandBuilt"/>).</summary>
     internal static bool OnHandBuilt(IReadOnlyList<Vector3> tiles, Vector3 at)
     {

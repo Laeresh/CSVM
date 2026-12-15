@@ -6,8 +6,9 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// A clutter stamp draws exactly while its stamping world node is visible in the tree. A kind's
-/// placements share one MultiMesh, so a switched-off subtree cannot hide its trees by inheritance.
+/// A clutter stamp draws exactly while its stamping world node is visible in the tree and its look
+/// (<see cref="ClutterBuilder.KindExport.Stands"/>) is drawn. A kind's placements share one
+/// MultiMesh, so a switched-off subtree cannot hide its trees by inheritance.
 /// A hidden stamp collapses its basis and loses its solid shape, as a crater's victim does.
 /// ⚠ Derive the state from the stamping node's visibility, never from the record's ACTIVE bit. A
 /// script can switch a subtree on later, and its trees must come back with it.
@@ -27,6 +28,9 @@ public sealed class ClutterActivation
     private readonly int _addedFrom;
     private readonly List<(Node3D Owner, Action Sync)> _addedSyncs = new();
 
+    // The syncs of the owners holding stamps of one look only, which FollowCity runs.
+    private readonly List<Action> _citySyncs = new();
+
     private ClutterActivation(Node3D world, IReadOnlyList<ClutterBuilder.KindExport> exports, int addedFrom)
     {
         _world = world;
@@ -43,7 +47,7 @@ public sealed class ClutterActivation
     /// change.</summary>
     public int Version { get; private set; }
 
-    /// <summary>Stamps currently hidden because their stamping node is not visible.</summary>
+    /// <summary>Stamps currently hidden because their stamping node is not visible or their look is not drawn.</summary>
     public int HiddenCount { get; private set; }
 
     /// <summary>Stamping nodes bound to a built world node, and those the world build never
@@ -73,6 +77,9 @@ public sealed class ClutterActivation
         return activation;
     }
 
+    /// <summary>Swaps the squeezed stamps and the city's restamped ones after <see cref="CityModels.On"/> may have moved.</summary>
+    public void FollowCity() => _citySyncs.ForEach(sync => sync());
+
     /// <summary>The builder rebuilt its added stamps after a lab edit. What was bound for the old ones is
     /// dropped, and the new ones follow their stamping nodes as the rest do.</summary>
     public void RebindAdded()
@@ -97,7 +104,7 @@ public sealed class ClutterActivation
     }
 
     /// <summary>Whether placement <paramref name="placement"/> of export <paramref name="export"/>
-    /// is hidden because its stamping node is.</summary>
+    /// is hidden, by its stamping node or its look.</summary>
     public bool IsHidden(int export, int placement) => _hidden[export][placement];
 
     // The first built node per stamping index, in tree order, which is the claimant the animation
@@ -158,6 +165,8 @@ public sealed class ClutterActivation
             owner.VisibilityChanged += sync;
             owner.TreeEntered += sync;
             added?.Add((owner, sync));
+            if (list.Exists(s => _exports[s.Export].FollowsCity))
+                _citySyncs.Add(sync);
             Sync(owner, list);
         }
     }
@@ -171,7 +180,7 @@ public sealed class ClutterActivation
         bool shown = owner.IsVisibleInTree();
         foreach (var (k, i) in stamps)
         {
-            Apply(k, i, shown);
+            Apply(k, i, shown && _exports[k].Stands(i));
         }
     }
 

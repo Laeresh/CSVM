@@ -439,7 +439,8 @@ internal static class GraphicsSwitchSuites
         + "region bodies equal the bare build's and its visible clutter nodes are at most the bare build's; every stamp with "
         + "a hull stands in exactly one box cell; the near models stand outside the clutter root with no collider and neither "
         + "city shader declares an instance uniform; the stamps standing on a hand-built tile draw collapsed in the box cells "
-        + "(#363); the floor's variant pick run on the GPU from the world shader's own text equals the CPU's over a lattice of "
+        + "(#363); C5's squeezed cblock7 stamps draw and collide only under Faithful and the lots the city restamps in their "
+        + "place only while it is drawn, through a live switch, no restamped one doubling an original (#381); the floor's variant pick run on the GPU from the world shader's own text equals the CPU's over a lattice of "
         + "world points, and each dressing instance stands in a block of the variant that pick gives its cell, the cblock2 "
         + "tiles over cblock4's set among them, in nodes with no collider")]
     internal static void CityBuildings(TestContext ctx)
@@ -524,6 +525,26 @@ internal static class GraphicsSwitchSuites
                     && p.Transform.Origin.Z >= acrossCblock4.Y && p.Transform.Origin.Z < acrossCblock4.Y + 512f);
                 ctx.Check(across > 0, $"the cblock2 tiles over cblock4's set, which stands across their street, are floored and dressed ({across} instances)");
                 ctx.Check(!HasCollider(dressing.Root), $"the dressing stands no collider");
+
+                var squeezed = kinds.Where(k => k.Squeezed != null).SelectMany(k => k.Squeezed!.Select(i => (Kind: k, I: i))).ToList();
+                var restamped = kinds.Where(k => k.Restamped).SelectMany(k => Enumerable.Range(0, k.Placements.Count).Select(i => (Kind: k, I: i))).ToList();
+                var originals = kinds.Where(k => k.Solid && !k.Restamped)
+                    .SelectMany(k => k.Placements.Where((_, i) => k.Squeezed?.Contains(i) != true)).Select(p => p.Origin).ToList();
+                int doubled = restamped.Count(s => s.Kind.Solid && originals.Exists(o => o.DistanceTo(s.Kind.Placements[s.I].Origin) < 2f));
+                ctx.Check(squeezed.Count > restamped.Count && restamped.Count > 0 && doubled == 0,
+                    $"{squeezed.Count} squeezed stamps give way to {restamped.Count}, {doubled} of them within 2 m of an original building");
+                foreach (bool city in new[] { true, false, true })
+                {
+                    if (city != GraphicsMode.Enhanced)
+                        Switch(live, city);
+                    int Standing(List<(Mech3.ClutterBuilder.KindExport Kind, int I)> of) =>
+                        of.Count(s => s.Kind.Instances!.GetInstanceTransform(s.I).Basis.Determinant() != 0f);
+                    var (band, lots) = StripHits(cityRoot, kinds);
+                    ctx.Check(Standing(squeezed) == (city ? 0 : squeezed.Count) && Standing(restamped) == (city ? restamped.Count : 0),
+                        $"city {city}: {Standing(squeezed)} squeezed and {Standing(restamped)} restamped stamps stand");
+                    ctx.Check(city ? band == 0 && lots > 0 : band > 0 && lots == 0,
+                        $"city {city}: rays down on the north strip hit {band} squeezed and {lots} restamped buildings");
+                }
             }
             finally
             {
@@ -2093,17 +2114,52 @@ internal static class GraphicsSwitchSuites
         return found;
     }
 
+    // How many rays straight down on C5's north squeezed strip land on a squeezed stamp's shape, and how many on a
+    // restamped one's.
+    private static (int Squeezed, int Restamped) StripHits(Node3D root, IReadOnlyList<Mech3.ClutterBuilder.KindExport> kinds)
+    {
+        var slots = new Dictionary<(Rid, int), bool>();
+        foreach (var kind in kinds.Where(k => k.Colliders != null && k.FollowsCity))
+        {
+            for (int i = 0; i < kind.Placements.Count; i++)
+            {
+                if ((kind.Restamped || kind.Squeezed!.Contains(i)) && kind.Colliders![i] is { } slot)
+                    slots[slot] = kind.Restamped;
+            }
+        }
+        // A shape enabled again reaches space queries at the next physics flush, which a suite never gets. Writing a body's
+        // transform puts its shapes there now.
+        foreach (var body in root.GetChildren().OfType<StaticBody3D>())
+            PhysicsServer3D.BodySetState(body.GetRid(), PhysicsServer3D.BodyState.Transform, body.GlobalTransform);
+        var space = root.GetWorld3D().DirectSpaceState;
+        int squeezed = 0, restamped = 0;
+        for (float x = -9468f; x < -8192f; x += 8f)
+        {
+            for (float z = -1276f; z < -1152f; z += 8f)
+            {
+                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(new Vector3(x, 400f, z), new Vector3(x, 0f, z), Flight.Airframe.CollisionLayers.World));
+                if (hit.Count == 0 || !slots.TryGetValue((hit["rid"].AsRid(), hit["shape"].AsInt32()), out bool lot))
+                    continue;
+                squeezed += lot ? 0 : 1;
+                restamped += lot ? 1 : 0;
+            }
+        }
+        return (squeezed, restamped);
+    }
+
     // What the city must leave as a bare build has it: the collision census, the region bodies and every solid export's
-    // attachment slots. Then the visible clutter nodes and each export's drawn cell count.
+    // attachment slots. The restamped kinds' own are left out. Then the visible clutter nodes and each export's drawn cell count.
     private static CityReading ReadCity(Mech3.ClutterBuilder clutter, IReadOnlyList<Mech3.ClutterBuilder.KindExport> kinds, Node3D root)
     {
+        var restamped = kinds.Where(k => k.Restamped && k.Colliders != null).SelectMany(k => k.Colliders!).OfType<(Rid Body, int Shape)>()
+            .GroupBy(c => c.Body).ToDictionary(g => g.Key, g => g.Count());
         var bodies = root.GetChildren().OfType<StaticBody3D>()
-            .Select(b => $"{b.Name}:{PhysicsServer3D.BodyGetShapeCount(b.GetRid())}").OrderBy(s => s, StringComparer.Ordinal);
-        string colliders = string.Join(";", kinds.Where(k => k.Solid)
+            .Select(b => $"{b.Name}:{PhysicsServer3D.BodyGetShapeCount(b.GetRid()) - restamped.GetValueOrDefault(b.GetRid())}").OrderBy(s => s, StringComparer.Ordinal);
+        string colliders = string.Join(";", kinds.Where(k => k.Solid && !k.Restamped)
             .Select(k => string.Join(",", (k.Colliders ?? Array.Empty<(Rid, int)?>()).Select(c => c?.Item2 ?? -1))));
         int visible = 0;
         Walk(root, node => visible += node is MultiMeshInstance3D m && m.IsVisibleInTree() ? 1 : 0);
-        return new CityReading($"{clutter.SolidCollisionShapes} shapes, {clutter.SolidCollisionTriangles} triangles, {clutter.SolidCollisionInstances} attachments",
+        return new CityReading($"{clutter.SolidCollisionShapes} shapes, {clutter.SolidCollisionTriangles} triangles, {clutter.SolidCollisionInstances - restamped.Values.Sum()} attachments",
             string.Join(" ", bodies), colliders, visible, kinds.Select(k => k.Instances?.CellCount ?? 0).ToList());
     }
 
