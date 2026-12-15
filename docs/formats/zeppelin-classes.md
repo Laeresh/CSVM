@@ -99,28 +99,51 @@ each kind from 0 in the class file's order, and the rigger reads them back in th
 | `dorsal` | on the spine, spread evenly from 25% to 65% of the length |
 | `gondola` | hanging under the gondolas' flat floors, dealt to each in turn and spread evenly along it; refused on a hull with none |
 
-A turret rests looking where its barrels point, ahead except at the tail. A flak turret is a low drum
-holding a rack of six rockets.
+A turret rests looking where its barrels point, ahead except at the tail. A gun turret's cupola is a glazed
+ball on a steel ring that turns in the seat's collar: the ball, 2 m in radius about a point 1 m over the traverse
+pivot, is lofted about the trunnion axis and framed in raised steel ribs round panes of glass, with a steel boss
+over each trunnion and a dark slot 2.2 m wide that runs from the ring up its front and 15° past its crown. The guns
+elevate in the slot. The turret entry the gunner binds (`ai.zrd`'s `MSG_TUR_AAA`) authors no `PITCH`, so the guns
+take any elevation from straight down to straight up; they stay in the slot from 17° down to straight up, and below
+17° down they meet the seat's collar. The cupola's metal is bare steel under every livery, never the owner's painted
+plate. A flak turret is a low drum holding a rack of six rockets.
 
 **What a turret stands on.** Every turret stands in a seat: a steel ring collar round the turret's foot, 3.35 m in
-radius and 0.25 m over the traverse pivot, on a plated plinth that fairs from the surface under it in to the collar.
-The plinth's foot reaches 0.3 m into that surface and each of its rings follows the surface under it, so on a curve it
-neither floats nor sinks. On the envelope (`nose`, `dorsal`) and under a gondola's floor the plinth reaches out to 4.8
-m; on the envelope the turret is raised where the surface under the collar would bury its back, as on a steep bow. An
-`engine`, `pod` or `tail` turret's seat is set in a deck: the part's back flattens into a deck 0.3 m under the pivot,
-and the collar stands out of it with next to no plinth. An engine nacelle with a turret widens behind its exhaust into
+radius and 0.25 m over the traverse pivot, on a plinth that fairs from the surface under it in to the collar. The plinth
+is of what it stands on: the envelope's canvas, so the owner's paint runs onto it and it reads as the hull swelling up
+to the turret, the tail housing's canvas, a gallery's canvas, a plain car's plate, a gun pod's plate or an engine
+nacelle's steel. The plinth's foot reaches 0.3 m into that surface and each of its rings follows the surface under it,
+so on a curve it neither floats nor sinks. A ring point that would stand less than 0.25 m over the surface, as where a
+bow rises behind the seat, goes 0.3 m under it instead, and a band with all four corners under is left out, so no
+plinth face lies along the skin it would flicker against. On the envelope (`nose`, `dorsal`) and under a gondola's floor the plinth
+reaches out to 4.8 m, and further where the collar stands more than 2.5 m over the surface at the plinth's foot, 0.6 m
+for each metre more, to at most 8.2 m, so down a steep bow it fairs in rather than standing as a skirt. On the envelope the
+turret is raised only as far as leaves 0.2 m of the level collar over the canvas where it rises behind the seat, as on
+a steep bow. An `engine`, `pod` or `tail` turret's seat is set in a deck: the part's back flattens into a deck 0.3 m
+under the pivot, and the collar stands out of it with next to no plinth. An engine nacelle with a turret widens behind its exhaust into
 the deck and falls away under the seat's back to the propeller's hub; one without keeps its round cowl. A gun pod is a
 plated body with no engine, 26 m long and 5.2 m in radius, round-nosed and closing to a point aft, its middle 60% of the
-half-height under the waist and as far out as an engine's nacelle, on the same outrigger, with a collision hull of its own. The tail's housing is cut into the stern where its
-radius falls to 3.4 m, or just aft of the fins' trailing edge at their root where that is further aft: a steel collar
-over the cut, then a plated barrel, swelling to 3.7 m where the stern is thinner, whose back is the deck, closing aft
-in a cone that holds any tip the envelope draws.
+half-height under the waist and as far out as an engine's nacelle, on the same outrigger, with a collision hull of its own. The tail's housing is the stern itself
+carried on in its canvas, painted with it: it leaves the envelope flush where the stern's radius is 5.2 m and, holding
+the envelope inside it, eases with no step into a deck 3.7 m in half-width and level with that over the axis, over the
+length the stern's own slope takes to fall 3 m or on to where the seat's plinth stands 1 m aft of the fins' trailing
+edge at their root, whichever is further aft. The turret's foot is 2.4 m over the axis, 3.6 m aft of the deck's start.
+Under the deck the keel rises to 80% of the half-width, and the housing closes aft in a rounded cap that holds any tip
+the envelope draws.
 
 ### Siege guns
 
 `siege_guns` is `{ "sets": N, "calibre": "4in" }`, with an optional `guns`. A set is one battery on
 each flank. A battery has `guns` guns, or `battery_guns` where the journal prints no number. The
 battery's damage factor on the cannonball is `siege_damage_factor[calibre]`.
+
+**Spread over the gas bags.** A battery's guns may stand together, 9 m apart about one station, or each at a station
+of its own (`shape.batteries`' `at` as a list), each in a casemate of one gun. A torpedo (`wep_14`) bursts within
+30 m of its target and harms everything whose surface lies inside that radius, so guns standing together die to one
+torpedo. The generator refuses a class file that puts more of a flank's guns under one gas bag than spreading them
+evenly over the bags needs. Stonewall stands each flank's three guns at stations 0.13, 0.47 and 0.80, one to a gas
+bag, 177 m and more apart. Each gun keeps its own door, its own pool and its place in the broadside's order, battery
+1's guns bow first, and the battery's one deploy action opens every door of it wherever its guns stand.
 
 **How a battery fights.** The batteries are the original's broadside, fed to its runtime
 ([mission-entities.md](mission-entities.md), "Broadside firing") through the hull's record, which the
@@ -160,7 +183,7 @@ except an area's `above` and `below`, a mask's `gallery`, a gondola's `decks` an
 | `fins` | a fin form, below | the class's one tail, written as the node `fins` |
 | `gondolas` | list of `{from, to, width, height, decks, form}` | a car under the envelope from station `from` to `to`, metres wide and tall, its top at the envelope's lowest point over its length; `form` is a plain car's form, below; with `decks` it is a gallery, below, and takes no `form`; the cars, a gallery counting once per deck, must number the journal's `gondolas` where printed |
 | `engine_rows` | list of `{from, to, count, height}` | `count` pods a side spaced evenly from station `from` to `to`, at `height` × half the envelope's height (negative below the waist); the counts of a side add up to half the class's engines |
-| `batteries` | list of `{at, height}` | one entry per battery a flank, mirrored to both: its middle gun's station and its ports' `height` × half the envelope's height; the count must equal the journal's `sets` |
+| `batteries` | list of `{at, height}` | one entry per battery a flank, mirrored to both: its middle gun's station, or a list of a station for each gun, and its ports' `height` × half the envelope's height; the count must equal the journal's `sets`, and no gas bag may hold more of a flank's guns than an even spread puts under it |
 | `logo` | `{at, half, above}` | the flank logo's station, half its side in metres, and degrees above the waist |
 | `masks` | `nation`, `corporation`, `security`, `pirate` | one paint pattern per owner kind, below |
 | `hooks` | list of `{kind, at, flank}` | the hooks a plane boards on, below; default none |
@@ -172,7 +195,8 @@ Gas bags, the engine count and the length come from the resolved class, not from
 gas bag, cut evenly along the hull, and one pod per engine, split evenly port and starboard.
 
 **A battery on the model.** Each battery is a plated casemate `lbattery<i>` or `rbattery<i>` standing proud
-of the flank, a gun port in it for each gun, 9 m apart along the hull. Behind each port is a gun `lbroad<n>`
+of the flank, a gun port in it for each gun, 9 m apart along the hull, or a casemate of one gun at each of the
+battery's stations, all in the one node. Behind each port is a gun `lbroad<n>`
 with its hull `col_lbroad<n>`, and over it a door `lbroad<n>_door` hinged along its top. A gun's origin is
 its muzzle, where its rounds leave; the deploy swings each door 100° up and out and runs each gun 3.6 m out.
 
@@ -253,7 +277,8 @@ form never joins its roll.
 
 A sloped edge draws a sweep or a diagonal; equal pairs draw a stripe along the hull; an area without edges is
 a band round it. The pattern lives in the mask, the colours never do: the game tints colour 1, 2 and 3 with
-the owning faction's colours.
+the owning faction's colours. A turret seat's canvas plinth takes the colour of the canvas under it, and a tail
+housing, though it stands past the stern's point and clear of its radius, takes the stern's colours and never the fins'.
 
 ### Hooks
 
@@ -325,10 +350,36 @@ team, in their shipped skins.
 ### Strafe wires
 
 Strafe wires are cables strung around the envelope that a plane strafing close alongside the hull flies into.
-On the model they are one drawn node `wires`, holding every cable, and the convex hulls `col_wire0`, `col_wire1`
-and on, which the model reader builds into colliders under `wires` as it builds any part's `col_` hulls. The hulls
-are sized for the fastest plane between two physics steps, not for the drawn cable. A model without the nodes has
+On the model they are one drawn node `wires`, holding every ring, and a hull `col_wire<i>` for each ring, which the
+model reader builds into colliders under `wires` as it builds any part's `col_` hulls. A model without the nodes has
 no wires.
+
+**The rings.** The kit's `wires` strings the Pandora's ring, below, at each of the class's gas bag seams, each ring
+leaning 12° aft, its top behind its foot. Its offsets off the envelope scale with the envelope's mean radius at the
+seam over the Pandora's 38.8 m: five posts at 30°, 90°, 150°, 210° and 330° round from starboard toward the spine,
+reaching 18.3 m out, and a flat cable 6.5 m and another 14.2 m out between each pair of neighbouring posts from 330°
+over the spine to 210°, so the bottom stays open and nothing runs along the hull. A post is 0.5 m square and a cable
+0.6 m wide along the hull and 0.12 m thick, all scaled with the ring. Each run's hull is a box 1.5 m along the hull
+and 1.0 m across. A plane's contact sweep casts its airframe along its whole motion, so its speed sets no thickness;
+the wire moves with its hull, at most 34 m/s, 1.13 m over the two 1/60 s steps a sweep covers, and the hull is wider
+than that.
+
+**Where a ring is left out.** The generator measures each ring against the hull's parts and strings it only where
+every run stands at least 2 m clear of each: the fins (grown 3 m), each engine pod and its propeller disc (3 m), each
+turret's guns over their traverse (8 m), the gondolas and a gallery (3 m), each crane, a side crane's swing and the
+line a plane flies in on its hook, the trapeze's line under the keel, each hangar bay's launch path, each battery
+gun's casemate and its 45° line of fire, the gun pods and the logos. The build log names each seam, whether it is
+strung and its three nearest parts.
+
+| Model | Seams | Strung | Nearest part to a strung ring |
+|---|---|---|---|
+| `echo` | 0.5 | 0.5 | the logos, 3.1 m |
+| `chicago` | 0.25, 0.5, 0.75 | 0.25 (0.5 crosses the logo, 0.75 an engine pod) | `leng3`, 3.8 m |
+| `stonewall` | 0.25, 0.5, 0.75 | 0.5 and 0.75 (0.25 crosses an engine pod) | the middle siege guns' line of fire, 5.5 m; `leng8_prop`, 2.7 m |
+| `imperial` | eight | none: an engine pod stands at every seam | |
+| `cargo_hull` | z −194, −64, 64, 194 | −194 (−64 and 64 cross the deck, 194 the fins) | `gun0`, 16.4 m |
+
+Imperial has neither node, so its hull strings no wires even where they are asked for.
 
 A built hull shows `wires` where its class's `shape.wires` is `true`, or where the caller asks for them, as the
 career does for the gang's own hull when the save has bought them ([career-mode.md](../career-mode.md)). Otherwise
@@ -508,8 +559,9 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
 - Stonewall's batteries are covered by `ZeppelinModelTests` (its census and the record's cannon lists),
   `ModelAnimationFileTests` (each battery's action) and the engine suite `zeppelin-class-flag`, which flies
   `--zeppelin=stonewall` through a deploy, a volley, a gun's death and a retract, and a flak turret's fire.
-  The battery's timing and travel, the 9 m gun spacing and Stonewall's whole `shape` are first values the
-  user has not judged.
+  `ZeppelinModelTests` also checks that Stonewall's model stands each flank's guns one to a gas bag, more than
+  30 m apart. The battery's timing and travel, the 9 m gun spacing and Stonewall's whole `shape` are first values
+  the user has not judged.
 - The hangar bay is covered by `ZeppelinModelTests` (each class's bay nodes and the generator records the
   rigger writes), `GeneratorCycleTests` (two cycles on one reserve) and the release-tier suite
   `zeppelin-hangar-bay`, which flies `--zeppelin=stonewall` on a reserve spent down to 3 and wrecks the bay of a
@@ -522,8 +574,9 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   reserve spent down to one. Each also builds a copy of the model with its first mount dropped and checks that
   the rigger refuses it, naming the part. `zeppelin-class-live-stonewall` runs in the landing gate, since
   Stonewall mounts every subsystem and its run costs about 4 s; the other classes run in the release tier.
-- The strafe wires are covered by the release-tier suite `zeppelin-strafe-wires`, which adds a stand-in `wires`
-  node and one `col_wire0` hull to Echo's read model and builds it twice: asked for, the node shows and the
-  player's own hulls swept across the wire strike it; not asked, the node is hidden and the same sweep passes.
-  No shipped model holds the nodes yet, and no suite checks that an AI plane's attack run keeps clear of them.
+- The strafe wires are covered by the release-tier suite `zeppelin-strafe-wires`, which builds Echo's model with
+  its own ring twice: asked for, the node shows, the player's own hulls swept along the spine through the ring's
+  top post strike it and swept 12 m over the post pass clear; not asked, the node is hidden and neither sweep
+  strikes. No suite checks that an AI plane's attack run keeps clear of them. The rings' sizes and the 2 m
+  clearance are first values the user has not judged.
   The Pandora's wire layout is read from the user's game data; only the numbers above are taken.

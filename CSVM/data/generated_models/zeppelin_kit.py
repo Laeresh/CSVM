@@ -127,19 +127,22 @@ def taper_box(m, x, y0, y1, z0, z1, f, k):
 
 
 class Body:
-    """A body lofted along z about (cx, cy) through stations (z, r, crown, p), bow first: each section a half circle of
-    radius r below the axis and, above it, a superellipse of exponent p up to crown, so a back can flatten into a deck a
-    turret's seat stands in. Its ring points are tube()'s, so a round station meets a tube of the same radius."""
+    """A body lofted along z about (cx, cy) through stations (z, r, crown, p) or (z, r, crown, p, keel), bow first: each
+    section a half ellipse r wide and keel (else r) deep below the axis and, above it, a superellipse of exponent p up to
+    crown, so a back can flatten into a deck a turret's seat stands in. Its ring points are tube()'s, so a round station
+    meets a tube of the same radius, and with n twice Hull.sides an elliptic one meets the envelope's ring point for point."""
 
     def __init__(self, cx, cy, stations, n=12):
         self.cx, self.cy, self.stations, self.n = cx, cy, stations, n
 
-    def ring(self, z, r, crown, p):
+    def ring(self, z, r, crown, p, keel=None):
         pts = []
         for i in range(self.n):
             ca, sa = math.cos(2 * math.pi * i / self.n), math.sin(2 * math.pi * i / self.n)
             if sa > 1e-9:
                 ca, sa = math.copysign(abs(ca) ** (2.0 / p), ca), crown / r * sa ** (2.0 / p)
+            elif keel is not None:
+                sa *= keel / r
             pts.append(V((self.cx + r * ca, self.cy + r * sa, z)))
         return pts
 
@@ -562,47 +565,57 @@ def gun_pod(m, H, at, side):
     outrigger(m, H, at, side, ST, GI)
 
 
-# ---- the tail turret's housing: the stern's point cut where its radius falls to TAIL_R, a steel collar over the cut, and a
-# plated barrel behind it whose back is the turret's deck, closing aft in a cone that holds any tip the envelope draws
+# ---- the tail turret's housing: the stern itself, in its canvas, carried on past where its taper would close: it leaves the
+# envelope where the stern is TAIL_EASE wider than the deck, eases into a deck TAIL_R + 0.3 in half-width the turret's seat
+# stands in, and closes aft in a rounded cap that holds any tip the envelope draws
 
 TAIL_R = 3.4
-TAIL_SEAT = 2.6   # the turret's foot over the hull's axis
+TAIL_SEAT = 2.4    # the turret's foot over the hull's axis, so the deck lies level with the housing's half-width
+TAIL_EASE = 1.5
+TAIL_CLEAR = 1.0   # the seat's plinth stands this far aft of the fins' trailing edge at their root
+TAIL_KEEL = 0.8    # the housing's depth under the axis where its cap begins, a share of its half-width
 
 
 def tail_body(H, fins_end):
-    """The housing's (body, collar ahead of it, z of the turret's axis). The collar stands where the stern's radius falls to
-    TAIL_R, or aft of fins_end, the fins' trailing edge at their root, where that is further aft, and the barrel swells from
-    the collar to its deck's radius."""
-    R = max(H.RX, H.RY)
-    env = lambda z: R * H.prof(z) + 0.3
+    """The housing's (body, z of the turret's axis), fins_end the fins' trailing edge at their root. The housing's first
+    ring is the envelope's own, a hair proud of it, and each ring after holds the envelope inside it, so the stern runs
+    on without a step; it eases into the deck over the length the stern's own slope would take to fall TAIL_EASE twice,
+    or on to where the seat's plinth clears the fins, where that is further aft."""
+    R, r = max(H.RX, H.RY), TAIL_R + 0.3
+    c = TAIL_SEAT + TURRET_AT - DECK_SHOW
     lo, hi = 0.0, H.L
     for _ in range(60):
         mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if R * H.prof(mid) > TAIL_R else (lo, mid)
-    zc, r = max(lo, fins_end + 1.5), TAIL_R + 0.3
-    swell = r - env(zc)
-    zd = zc + 0.5 + 2.5 * swell
-    zt = zd + 3.4
-    top = TAIL_SEAT + TURRET_AT - DECK_SHOW
-    end = max(zt + 8.6, H.L + 5.5 if H.prof(H.L) > 0 else 0.0)
-    ahead = [(zc, env(zc), env(zc), 2.0)] + ([(zd - 1.2 * swell, r - 0.25 * swell, r - 0.25 * swell, 2.0)] if swell > 0.1 else [])
-    body = Body(0.0, 0.0, ahead + [(zd, r - 0.05, top - 0.15, 3.5), (zt - 3.2, r, top, 6.0), (zt + 1.5, r, top, 6.0), (zt + 3.4, r - 0.25, top, 6.0),
-                                   (zt + 5.0, r - 0.8, r - 0.6, 2.6), (zt + 6.6, r - 1.7, r - 1.7, 2.0), (end - 0.8, 0.6, 0.6, 2.0)], n=16)
-    collar = Body(0.0, 0.0, [(zc - 1.2, env(zc - 1.2), env(zc - 1.2), 2.0), (zc, env(zc), env(zc), 2.0)], n=16)
-    return body, collar, zt
+        lo, hi = (mid, hi) if R * H.prof(mid) > r + TAIL_EASE else (lo, mid)
+    za = lo
+    slope = max(R * (H.prof(za - 0.5) - H.prof(za + 0.5)), 0.05)
+    zt = max(za + 2 * TAIL_EASE / slope, fins_end + TAIL_CLEAR) + DECK_SEAT[0]
+    zd = zt - DECK_SEAT[0]
+    stations = []
+    for t in np.linspace(0.0, 1.0, 5):
+        z, e = za + (zd - za) * t, (1 - t) ** 2
+        x, y = 1.01 * H.RX * H.prof(z), 1.01 * H.RY * H.prof(z)
+        x0, y0 = 1.01 * H.RX * H.prof(za), 1.01 * H.RY * H.prof(za)
+        stations.append((z, max(r + (x0 - r) * e, x), max(c + (y0 - c) * e, y), 2.0 + 4.0 * t, max(r + (y0 - r) * e, y)))
+    ze = zt + DECK_SEAT[0]
+    a = max(0.8 * r, (H.L + 5.5 - ze) / math.sin(math.radians(80.0)) if H.prof(H.L) > 0 else 0.0)
+    # Under the deck the keel goes on rising to the cap, as the stern's taper would.
+    for phi in (0.0, 25.0, 50.0, 70.0, 85.0):
+        s = math.cos(math.radians(phi))
+        stations.append((ze + a * math.sin(math.radians(phi)), r * s, c * s, 6.0 - 4.0 * phi / 90.0, TAIL_KEEL * r * s))
+    return Body(0.0, 0.0, stations, n=2 * H.sides), zt
 
 
 def tail_housing(m, H, housing):
-    """The tail turret's housing, as tail_body gives it, into m."""
-    body, collar, _ = housing
-    body.mesh(m, PL, ends=(None, 1.0))
-    collar.mesh(m, ST, ends=(None, None))
-    # The collar's front edge, from the canvas out to the band, so no sky shows between the two.
-    z = collar.stations[0][0]
-    inner, outer = [H.hull(2 * math.pi * i / 16, z) for i in range(16)], collar.ring(*collar.stations[0])
-    for i in range(16):
-        j = (i + 1) % 16
-        poly(m, [inner[i], inner[j], outer[j], outer[i]], ST, (0, 0, -1))
+    """The tail turret's housing, as tail_body gives it, into m, with the hairline between the envelope and its first
+    ring closed so no sky shows through it."""
+    body, _ = housing
+    body.mesh(m, CV, ends=(None, 0.0))
+    z = body.stations[0][0]
+    inner, outer = [H.hull(2 * math.pi * i / body.n, z) for i in range(body.n)], body.ring(*body.stations[0])
+    for i in range(body.n):
+        j = (i + 1) % body.n
+        poly(m, [inner[i], inner[j], outer[j], outer[i]], CV, (0, 0, -1))
 
 
 def propeller(at):
@@ -662,41 +675,125 @@ DECK_SHOW = 0.3          # how far the deck a seat is set in lies under the trav
 SEAT = (4.8, 3.35)       # a seat's plinth at its foot, and its collar
 DECK_SEAT = (3.6, 3.35)  # a seat set in a deck: the collar with the deck round it, and next to no plinth
 SEAT_DROP = 0.3          # how far a seat's foot reaches under the surface it stands on
+SEAT_CLEAR = 0.25        # the least a plinth's ring stands over the surface, else it goes under it
 COLLAR = (3.05, 1.85)    # the collar's bore, clear of a flak drum's 2.9 m, and its top over the seat's foot
 PLINTH = ((0.0, 0.0), (0.38, 0.35), (0.82, 0.75), (1.0, 1.0))   # (share of the way in to the collar, of the way up to it)
+FAIR = (2.5, 0.6, 1.7)   # a plinth reaches further where its collar stands over this, this much per metre more, to this share of r[0]
 
 
-def turret_seat(m, at, ventral=False, aft=False, sink=0.0, foot=None, r=SEAT):
-    """The seat a turret stands in, into m: a plinth that fairs from the surface under it in to a ring collar round the
-    turret's foot. The surface is foot(x, z), or, without one, flat sink metres under the seat's foot. The plinth's foot
+def turret_seat(m, at, ventral=False, aft=False, sink=0.0, foot=None, r=SEAT, k=PL):
+    """The seat a turret stands in, into m: a plinth in k, the material of what it stands on, that fairs from the surface
+    under it in to a steel ring collar round the turret's foot, so on the envelope it reads as the canvas swelling up to
+    the turret. The surface is foot(x, z), or, without one, flat sink metres under the seat's foot. The plinth's foot
     reaches SEAT_DROP under the surface and each of its rings follows the surface under it, so a seat on a curve neither
     floats over it nor stands buried in it."""
     R, n = turret_frame(ventral, aft), 16
     bore, top = COLLAR
     surface = (lambda p: foot(*(V(at) + R @ p)[[0, 2]]) - at[1]) if foot else (lambda p: -sink)
-    rings, collar = [], []
+    rings, buried, collar = [], [], []
     for i in range(n):
         d = V((math.cos(2 * math.pi * i / n), 0.0, math.sin(2 * math.pi * i / n)))
-        ps = [d * (r[0] + (r[1] - 0.05 - r[0]) * u) for u, _ in PLINTH]
+        # Where the surface falls steeply away, as down a bow, the plinth reaches further out, so it fairs in and does not
+        # stand as a skirt; where the collar stands less than FAIR[0] over the surface at r[0] it reaches r[0].
+        reach = r[0]
+        for _ in range(6):
+            reach = min(max(r[0], r[0] + FAIR[1] * (top - 0.25 - surface(d * reach) - FAIR[0])), FAIR[2] * r[0])
+        ps = [d * (reach + (r[1] - 0.05 - reach) * u) for u, _ in PLINTH]
         ys = [surface(p) for p in ps] + [surface(d * r[1])]
         # The collar starts over the highest surface out to the plinth's foot, so a deck or a steep bow neither buries it
         # nor folds the plinth back under it.
         base = min(max(1.15, max(ys) + 0.1), top - 0.25)
-        ring = [p + V((0.0, y - SEAT_DROP if j == 0 else y + (base - y) * v, 0.0)) for j, (p, y, (_, v)) in enumerate(zip(ps, ys, PLINTH))]
-        rings.append(ring)
+        hs = [y + (base - y) * v for y, (_, v) in zip(ys, PLINTH)]
+        # A ring point that would stand less than SEAT_CLEAR over the surface, as where the bow rises behind the seat or on a
+        # deck, goes SEAT_DROP under it instead: a plinth lying on the skin z-fights it in streaks and bakes dark.
+        sunk = [j == 0 or h < y + SEAT_CLEAR for j, (h, y) in enumerate(zip(hs, ys))]
+        rings.append([p + V((0.0, y - SEAT_DROP if s else h, 0.0)) for p, y, h, s in zip(ps, ys, hs, sunk)])
+        buried.append(sunk)
         collar.append([d * r[1] + V((0.0, base, 0.0)), d * r[1] + V((0.0, top, 0.0)), d * bore + V((0.0, top, 0.0)),
                        d * bore + V((0.0, TURRET_AT, 0.0))])
     b = Mesh()
     for i in range(n):
         j, out = (i + 1) % n, V((math.cos(2 * math.pi * (i + 0.5) / n), 0.0, math.sin(2 * math.pi * (i + 0.5) / n)))
         for a in range(len(PLINTH) - 1):
-            poly(b, [rings[i][a], rings[j][a], rings[j][a + 1], rings[i][a + 1]], PL, out)
+            if all(buried[c][e] for c in (i, j) for e in (a, a + 1)):
+                continue
+            # Wound to face up: where the plinth dips toward the collar its face looks inward, and an outward hint culls it.
+            poly(b, [rings[i][a], rings[j][a], rings[j][a + 1], rings[i][a + 1]], k, UP + 0.25 * out)
         poly(b, [rings[i][-1], rings[j][-1], collar[j][0], collar[i][0]], ST, UP)
         poly(b, [collar[i][0], collar[j][0], collar[j][1], collar[i][1]], ST, out)
         poly(b, [collar[i][1], collar[j][1], collar[j][2], collar[i][2]], ST, UP)
         poly(b, [collar[i][2], collar[j][2], collar[j][3], collar[i][3]], ST, -out)
     poly(b, [c[3] for c in collar], ST, UP)
     put(m, b, R, at)
+
+
+# A gun turret's ring: its radius on the traverse pivot, at its top, and its top over the foot, level with the collar's
+# top so the guns depress to 17 degrees before they meet the collar.
+RING = (2.7, 2.45, 1.85)
+BALL = (2.6, 2.0)         # the glazed ball's middle over the foot and its radius
+SLOT = 1.1                # the gun slot's half-width, clear of the guns' 1 m breech
+SLOT_TOP = 105.0          # how far the slot runs up and over the ball from ahead, in degrees about its middle, past straight up
+BALL_ROWS = (0.0, 0.55, 1.1, 1.35, 1.6, 1.85)   # the frame's planes across the trunnion axis, out from the barrels' plane
+BALL_COLS = 12
+
+
+def rib(m, p, q, c, k, w=0.12, h=0.06):
+    """A raised frame strip from p to q on a surface curving about c: a top and two sloped sides."""
+    p, q = V(p), V(q)
+    n = (p + q) / 2 - c
+    n /= np.linalg.norm(n)
+    s = np.cross(q - p, n)
+    s *= w / 2 / np.linalg.norm(s)
+    top = [p + s * 0.6 + n * h, q + s * 0.6 + n * h, q - s * 0.6 + n * h, p - s * 0.6 + n * h]
+    poly(m, top, k, n)
+    poly(m, [p + s, q + s, top[1], top[0]], k, s + n * 0.2)
+    poly(m, [p - s, q - s, top[2], top[3]], k, -s + n * 0.2)
+
+
+def dome(m):
+    """A gun turret's cupola about its foot, into m: a steel ring that turns in the collar and a ball on it, glazed in
+    framed panes, with a dark slot up its front and over its crown that the guns elevate in. The ball is lofted about the
+    trunnion axis (X), so the slot is the band between two of its planes and holds the barrels at every elevation. Its
+    metal is bare steel, never the owner's painted plate, so a bright livery leaves the frame reading as metal over glass."""
+    lo, (r0, r1, yb), (yc, R) = TURRET_AT, RING, BALL
+    xs = [-R] + [-x for x in BALL_ROWS[:0:-1]] + list(BALL_ROWS) + [R]
+    c = V((0.0, yc, 0.0))
+
+    def row(x):
+        """The row's points ahead (u 0) round over the crown to astern (u 1), clipped to the ring's top."""
+        rho = math.sqrt(max(R * R - x * x, 0.0))
+        lo_ = math.asin(max(-1.0, (yb - yc) / rho)) if rho > yc - yb else -math.pi / 2
+        return [V((x, yc + rho * math.sin(f), -rho * math.cos(f))) for f in np.linspace(lo_, math.pi - lo_, BALL_COLS + 1)]
+    rows = [row(x) for x in xs]
+    edges = set()
+    for a in range(len(xs) - 1):
+        xm = (xs[a] + xs[a + 1]) / 2
+        for i in range(BALL_COLS):
+            q = [rows[a][i], rows[a][i + 1], rows[a + 1][i + 1], rows[a + 1][i]]
+            mid = sum(q) / 4
+            phi = math.degrees(math.atan2(mid[1] - yc, -mid[2])) % 360.0
+            phi = phi - 360.0 if phi > 270.0 else phi
+            if abs(xm) < SLOT and phi < SLOT_TOP:
+                k = DK
+            elif abs(xm) < BALL_ROWS[-1] and 5.0 < phi < 175.0:
+                k = GL
+                edges.update(tuple(sorted((tuple(p), tuple(r)))) for p, r in zip(q, q[1:] + q[:1]) if np.linalg.norm(p - r) > 1e-6)
+            else:
+                k = FS
+            poly(m, q, k, mid - c)
+    # The side caps close down to the ring's top, so no gap shows under the trunnion bosses.
+    for a in (1, len(xs) - 2):
+        poly(m, [rows[a][0], rows[a][-1], rows[a - 1 if a == 1 else a + 1][0]], FS, V((xs[a], yb - yc, 0.0)))
+    for p, r in edges:
+        rib(m, p, r, c, FS)
+    # The ring, and its top in to the ball's foot, on the same bearings as the ball's foot.
+    foot = [r[0] for r in rows[1:-1]] + [r[-1] for r in rows[-2:0:-1]]
+    ang = [math.atan2(p[2], p[0]) for p in foot]
+    for i in range(len(foot)):
+        j = (i + 1) % len(foot)
+        da, db = V((math.cos(ang[i]), 0.0, math.sin(ang[i]))), V((math.cos(ang[j]), 0.0, math.sin(ang[j])))
+        poly(m, [foot[i], foot[j], db * r1 + UP * yb, da * r1 + UP * yb], FS, UP)
+        poly(m, [da * r0 + UP * lo, db * r0 + UP * lo, db * r1 + UP * yb, da * r1 + UP * yb], FS, (da + db) / 2)
 
 
 def turret_parts(at, flak, barrels, ventral, aft, rng):
@@ -717,8 +814,7 @@ def turret_parts(at, flak, barrels, ventral, aft, rng):
         box(guns, -1.55, 1.55, g - 0.95, g + 0.95, -2.3, -1.9, FS, bottom=True)
         top = g + 1.0
     else:
-        A.frustum(cupola, 0.0, 0.0, 2.7, 1.7, TURRET_AT, TURRET_AT + 2.8, 12, FP, top=FP)
-        K.face_on(cupola, (0.0, g, -2.25), (0, 0, -1), -1.2, 1.2, -0.5, 0.5, DK, lift=0.05)
+        dome(cupola)
         for x in ((-0.6, 0.6) if barrels == 2 else (0.0,)):
             tube(guns, x, g, -1.5, -4.4, 0.22, 0.2, FS, 8)
             tube(guns, x, g, -4.4, -mz, 0.13, 0.11, CA, 6, cap1=DK)
@@ -1350,6 +1446,106 @@ def battery_motion(name, side, gun, gun_hull, door, muzzle, hinge_at):
     swing, (g0, g1) = DEPLOY
     action(door, name, "rotation", [(0.0, (0.0, 0.0, 0.0)), (swing, (0.0, 0.0, side * DOOR_OPEN)), (g1, (0.0, 0.0, side * DOOR_OPEN))])
     action(gun, name, "location", [(0.0, (0.0, 0.0, 0.0)), (g0, (0.0, 0.0, 0.0)), (g1, (side * GUN_RUN, 0.0, 0.0))])
+
+
+# ---- the strafe wires, after the Pandora's: a ring at a gas bag seam raked aft, five posts out from the envelope's top
+# and sides and two rings of four cables between their tops, open across the bottom. The Pandora's offsets off its 38.8 m
+# envelope scale with the envelope's radius at the seam.
+
+WIRE_R = 38.8                  # the Pandora's envelope radius its offsets are measured off
+WIRE_RAKE = 12.0               # degrees a ring leans aft, its top behind its foot
+WIRE_POSTS = (330.0, 30.0, 90.0, 150.0, 210.0)   # degrees round from starboard toward the spine; 210 to 330 is open
+WIRE_REACH = (18.3, 6.5, 14.2)                   # a post's top, the inner and the outer cable, metres off the Pandora's
+WIRE_SIZE = (0.5, 0.6, 0.12)   # a post's side, a cable's width along the hull and its thickness, scaled with the ring
+# A wire's hull, along the hull and across it: wider than the cable, as the hull itself moves up to 1.13 m (34 m/s) between
+# the two physics steps a contact sweep covers, and a plane's own sweep is continuous whatever its speed.
+WIRE_HULL = (1.5, 1.0)
+
+
+def strap(m, p, q, along, w, t, k):
+    """A flat bar from p to q, w wide toward along and t thick across it."""
+    p, q = V(p), V(q)
+    x = (q - p) / np.linalg.norm(q - p)
+    z = V(along) - x * np.dot(V(along), x)
+    z = z / np.linalg.norm(z)
+    b = Mesh()
+    box(b, 0, float(np.linalg.norm(q - p)), -t / 2, t / 2, -w / 2, w / 2, k, bottom=True)
+    return K.put(m, b, np.column_stack((x, np.cross(z, x), z)), p)
+
+
+def wire_ring(H, z):
+    """One ring at the seam z: its drawn mesh, its hull and its runs as (from, to) pairs, posts first. Each point is
+    pushed aft by its height, so the ring leans WIRE_RAKE aft."""
+    s = (H.RX + H.RY) / 2 * H.prof(z) / WIRE_R
+    tilt = math.tan(math.radians(WIRE_RAKE))
+    at = lambda deg, off: (lambda p: V((p[0], p[1], z + p[1] * tilt)))(H.hull(math.radians(deg), z, off=off * s))
+    post, inner, outer = WIRE_REACH
+    runs = [(at(a, -1.0 / s), at(a, post)) for a in WIRE_POSTS]
+    runs += [(at(a, d), at(b, d)) for d in (inner, outer) for a, b in zip(WIRE_POSTS, WIRE_POSTS[1:])]
+    axis = V((0.0, -math.sin(math.radians(WIRE_RAKE)), math.cos(math.radians(WIRE_RAKE))))
+    m, col = Mesh(), Mesh()
+    side, w, t = (v * s for v in WIRE_SIZE)
+    for i, (p, q) in enumerate(runs):
+        if i < len(WIRE_POSTS):
+            strap(m, p, q, axis, side, side, FS)
+        else:
+            strap(m, p, q, axis, w, t, CA)
+        L = float(np.linalg.norm(q - p))
+        x = (q - p) / L
+        y = np.cross(axis, x)
+        K.put(col, K.col_box(0, L, -WIRE_HULL[1] / 2, WIRE_HULL[1] / 2, -WIRE_HULL[0] / 2, WIRE_HULL[0] / 2), np.column_stack((x, y / np.linalg.norm(y), axis)), p)
+    return m, col, runs
+
+
+def wire_clearance(runs, fouls, step=1.0):
+    """The least distance from a ring's runs to each foul as (name, metres), nearest first; a foul is (name, distance from
+    a point), negative inside."""
+    pts = [p + (q - p) * u for p, q in runs for u in np.linspace(0.0, 1.0, max(2, int(np.linalg.norm(q - p) / step) + 1))]
+    return sorted(((name, min(d(p) for p in pts)) for name, d in fouls), key=lambda c: c[1])
+
+
+def foul_box(name, lo, hi):
+    """A foul over the box lo to hi: a point's distance from it."""
+    lo, hi = V(lo), V(hi)
+
+    def d(p):
+        o = np.maximum(lo - p, p - hi)
+        return float(np.linalg.norm(np.maximum(o, 0.0))) if np.any(o > 0) else float(np.max(o))
+    return name, d
+
+
+def foul_mesh(name, mesh, grow=0.0):
+    """A foul over a mesh's bounds, grown by grow."""
+    pts = np.array([p for f in mesh.faces for p in f[0]])
+    return foul_box(name, pts.min(axis=0) - grow, pts.max(axis=0) + grow)
+
+
+def foul_cone(name, apex, axis, half):
+    """A foul over the cone of half-angle half degrees about axis from apex, a gun's line of fire: a point's distance
+    off its surface."""
+    apex, axis, half = V(apex), V(axis) / np.linalg.norm(axis), math.radians(half)
+
+    def d(p):
+        v = p - apex
+        r = float(np.linalg.norm(v))
+        off = math.acos(max(-1.0, min(1.0, float(np.dot(v, axis)) / r))) - half if r > 1e-6 else 0.0
+        return r * math.sin(off) if off < math.pi / 2 else r
+    return name, d
+
+
+def wires(H, seams, fouls, clear=2.0):
+    """The rings at each seam that stands clear of every foul by clear metres: the node wires, its hulls col_wire0.. and a
+    line per seam with its nearest fouls, for the build's log."""
+    m, cols, log = Mesh(), {}, []
+    for z in seams:
+        ring, col, runs = wire_ring(H, z)
+        near = wire_clearance(runs, fouls)
+        kept = near[0][1] >= clear if near else True
+        log.append("z %.1f %s, nearest %s" % (z, "strung" if kept else "left out", ", ".join("%s %.1f m" % c for c in near[:3])))
+        if kept:
+            K.put(m, ring)
+            cols["col_wire%d" % len(cols)] = col
+    return m, cols, log
 
 
 # ---- the hangar bay: a plated well hung under a floor, its opening shut by two leaves hinged at its outer edges. The

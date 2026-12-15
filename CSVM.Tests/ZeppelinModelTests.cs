@@ -160,6 +160,25 @@ public sealed class ZeppelinModelTests
         Assert.Equal("class stonewall: the model holds 1 battery(s), the class 2", CSVM.Session.World.ZeppelinRigger.Mismatch(cls, nodes.Where(n => n != "rbattery1")));
     }
 
+    /// <summary>Stonewall's class file gives each siege gun its own station. Its model spreads each flank's guns one to a
+    /// gas bag, bow first, further apart than a torpedo's 30 m blast reaches.</summary>
+    [Fact]
+    public void StonewallSpreadsItsSiegeGunsOverItsGasBags()
+    {
+        var cls = Class("stonewall");
+        using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Classes, "stonewall.json")));
+        var stations = doc.RootElement.GetProperty("shape").GetProperty("batteries")[0].GetProperty("at").EnumerateArray().Select(s => s.GetDouble()).ToArray();
+        Assert.Equal(cls.BatteryGuns, stations.Length);
+        var at = Positions(Path.Combine(Models, "stonewall.glb.bin"));
+        foreach (string side in new[] { "l", "r" })
+        {
+            float[] z = Enumerable.Range(1, cls.BatteryGuns).Select(k => at[$"{side}broad{k}"][2]).ToArray();
+            int[] bags = z.Select(v => (int)Math.Floor(((v / cls.LengthM) + 0.5f) * cls.GasBags)).ToArray();
+            Assert.Equal(bags.Length, bags.Distinct().Count());
+            Assert.All(z.Zip(z.Skip(1)), p => Assert.True(p.Second - p.First > 30f, $"{side}: guns at z {p.First:0.0} and {p.Second:0.0}"));
+        }
+    }
+
     /// <summary>Imperial holds nine sections, eighteen pods (nine a side), its inverted Y of three swept fins, its one
     /// trapeze and no armament. The trapeze and both bays sit behind doors in its gallery's floor, far under the envelope's
     /// keel, each door two leaves.</summary>

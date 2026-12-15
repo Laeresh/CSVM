@@ -25,6 +25,7 @@ origin at the envelope's middle. The hull is the size and outline class of C2's 
 - mid and far: the whole hull as stand-ins; mid_deck the deck's.
 - collision0..n: convex hulls of the body. col_<part>: a nacelle's, a turret's or a fitting's own hull.
 - debris0..n: loose girders and canvas the falling hull sheds.
+- wires and col_wire0..n: the kit's strafe wires, a ring at each gas bag seam that stands clear of the hull's parts.
 
 Two atlases: cargo_hull (envelope, frame, near0, stand-ins) and cargo_hull_fit (nacelles, turrets, fittings,
 debris), each with its _n normal map. The hull is painted at run time: cargo_hull_mask_<layout>.jpg.bin holds,
@@ -47,7 +48,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import zeppelin_kit as Z  # noqa: E402
 from zeppelin_kit import (A, CA, CV, DE, DK, FG, FP, FS, GL, K, PL, ST, TP, UP, V, WH, Mesh, beam, box, bpy, fin, ladder,
-                          lattice, poly, put, rail, rot, taper_box, tube)  # noqa: E402
+                          lattice, poly, rail, taper_box)  # noqa: E402
 
 NAME = "cargo_hull"
 
@@ -244,37 +245,15 @@ def turret_rig(i):
 
 def turret_seat(m, i):
     p, up = turret_seats()[i]
-    # The kit's seat: on the envelope its plinth follows the canvas, which falls away under the aft turret's back; under
-    # the gallery it stands on the flat floor.
-    Z.turret_seat(m, p, ventral=up < 0, foot=(lambda x, z: -under(x, z)) if up > 0 else None)
+    # The kit's seat: on the envelope its plinth is canvas and follows it, which falls away under the aft turret's back;
+    # under the gallery it is plate and stands on the flat floor.
+    Z.turret_seat(m, p, ventral=up < 0, foot=(lambda x, z: -under(x, z)) if up > 0 else None, k=CV if up > 0 else PL)
 
 
-def turret_cupola(i):
-    m = Mesh()
+def turret_parts(i):
+    """The kit's gun turret on seat i: its cupola, its twin guns and the burnt cupola a dead one leaves."""
     p, up = turret_seats()[i]
-    y0, y1 = sorted((p[1] + up * 1.6, p[1] + up * 4.4))
-    r0, r1 = (2.7, 1.7) if up > 0 else (1.7, 2.7)
-    A.frustum(m, p[0], p[2], r0, r1, y0, y1, 12, FP, top=FP)
-    if up < 0:
-        K.cylinder(m, p[0], p[2], r0, y0 - 0.01, y0, 12, FP, bottom=FP)
-    K.face_on(m, (p[0], p[1] + up * 3.0, p[2] - 2.25), (0, 0, -1), -1.2, 1.2, -0.5, 0.5, DK, lift=0.05)
-    return m
-
-
-def turret_wreck(i):
-    """The burnt cupola a dead turret leaves on its seat, its guns gone."""
-    return A.charred(turret_cupola(i), seeded("turretwreck%d" % i), 0.8)
-
-
-def turret_guns(i):
-    m = Mesh()
-    p, up = turret_seats()[i]
-    y = p[1] + up * 3.0
-    for dx in (-0.6, 0.6):
-        tube(m, p[0] + dx, y, p[2] - 1.5, p[2] - 4.4, 0.22, 0.2, FS, 8)
-        tube(m, p[0] + dx, y, p[2] - 4.4, p[2] - 6.5, 0.13, 0.11, CA, 6, cap1=DK)
-    box(m, p[0] - 1.0, p[0] + 1.0, y - 0.35, y + 0.35, p[2] - 2.6, p[2] - 1.2, FS, bottom=True)
-    return m
+    return Z.turret_parts(p, False, 2, up < 0, False, seeded("turretwreck%d" % i))[:3]
 
 
 # ---- the fittings
@@ -482,8 +461,7 @@ def build():
             fit[name], fit[name + "_prop"], fit[name + "_wreck"] = nacelle(side, n), propeller(side, n), nacelle_wreck(side, n)
             marks[name + "_hub"] = Z.hub(engine_at(side, n))
     for i in range(4):
-        fit["turret%d" % i], fit["gun%d" % i] = turret_cupola(i), turret_guns(i)
-        fit["turret%d_wreck" % i] = turret_wreck(i)
+        fit["turret%d" % i], fit["gun%d" % i], fit["turret%d_wreck" % i] = turret_parts(i)
         marks.update(turret_rig(i))
     fit.update({name: crane[0] for name, crane in CRANES.items()})
     fit.update(deck=deck(), mid_deck=mid_deck())
@@ -494,7 +472,29 @@ def build():
              "logo_finh_r": logo_fin(1, "h"), "logo_finh_l": logo_fin(-1, "h")}
     cols = {"collision%d" % i: c for i, c in enumerate(collisions())}
     cols.update(part_collisions())
+    fit["wires"], wire_cols, log = Z.wires(H, SECT[1:-1], wire_fouls(hull_set, fit, logos))
+    cols.update(wire_cols)
+    for line in log:
+        print("CARGO_HULL wire ring: %s" % line)
     return hull_set, fit, logos, cols, marks, door
+
+
+def wire_fouls(hull_set, fit, logos):
+    """What a strafe wire ring must stand clear of, as zeppelin.py's wire_fouls: every tail the hull may wear, each pod and
+    its propeller, each turret's guns over their traverse, the gallery, hold and car, each crane with the side crane's
+    swing and its hook's line, the trapeze's line under the keel, the deck and its island, and the logos."""
+    out = [Z.foul_mesh(n, hull_set[n], 3.0) for n in TAILS + ["fins_h"]]
+    out += [Z.foul_mesh(n, fit[n], 3.0) for n in fit if n[1:4] == "eng" and not n.endswith("_wreck")]
+    out += [Z.foul_mesh(n, fit[n], 8.0) for n in fit if n.startswith("gun")]
+    out += [Z.foul_box(n, (-b["x"] - 3.0, b["y0"] - 3.0, b["z0"] - 27.0), (b["x"] + 3.0, b["y1"] + 3.0, b["z1"] + 27.0)) for n, b in (("gallery", GAL), ("hold", HOLD), ("car", CAR))]
+    out += [Z.foul_mesh(n, fit[n], 3.0) for n in CRANES]
+    px, py, pz = HOOK_SIDE
+    out.append(Z.foul_box("crane_side swing", (-5.0, py - 10.0, pz - 10.0), (px + 5.0, GAL["y1"] + 20.0, pz + 300.0)))
+    px, py, pz = HOOK_TRAPEZE
+    out.append(Z.foul_box("crane_trapeze approach", (-15.0, py - 10.0, pz - 20.0), (15.0, py + 15.0, pz + 300.0)))
+    out += [Z.foul_mesh("deck", fit["deck"], 3.0)]
+    out += [Z.foul_mesh(n, logos[n]) for n in ("logo_r", "logo_l")]
+    return out
 
 
 def main():
@@ -551,7 +551,7 @@ def render(obj, out, model_dir):
     show, aim, shot = Z.review(obj, out)
     body = ["near0", "fins"] + ["envelope%d" % i for i in range(5)] + [n for n in obj if n[1:4] == "eng" and not n.endswith("_wreck")]
     body += ["turret%d" % i for i in range(4)] + ["gun%d" % i for i in range(4)]
-    every = body + [n + part for n in CRANES for part in ("", "_arm", "_hoist") if n + part in obj] + [SIDE_LEAF]
+    every = body + [n + part for n in CRANES for part in ("", "_arm", "_hoist") if n + part in obj] + [SIDE_LEAF, "wires"]
     decked = [n for n in every if n != "fins"] + ["fins_h", "deck", "logo_finh_r", "logo_finh_l"]
     show(every)
     for name, d, dist in (("hull__starboard", (1, 0.12, 0), 1100), ("hull__bow_quarter", (0.8, 0.3, -1), 1000), ("hull__stern_below", (0.7, -0.35, 1), 1000), ("hull__above", (0.25, 1, 0.5), 1000)):

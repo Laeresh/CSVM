@@ -168,10 +168,10 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 29. ☑ Hangar bays and cranes sit attached, the trapeze built of girders
 30. ☑ The side crane clears the hull and swings from a door
-31. ☐ A class's siege guns are spread over its gas bags
-32. ☐ Turrets sit on seats built for them
+31. ☑ A class's siege guns are spread over its gas bags
+32. ☑ Turrets sit on seats built for them
 33. ◐ Strafe wires as an option of a hull
-34. ☐ Gondolas have front windows and a streamlined form
+34. ☑ Gondolas have front windows and a streamlined form
 35. ☑ The Imperial's gallery closes on the hull, with a bridge, a flush crane door and swept fins
 36. ☑ Closed gallery ends, outlined hull doors and formed rudders
 
@@ -1735,7 +1735,29 @@ judges the pictures.
 **⚠ Traps.** Chicago's stowed stern crane leaves its hook showing under the tail cone; fix it here if
 it is the same fault, and say so if it is not.
 
-## H31 ☐ A class's siege guns are spread over its gas bags
+## H31 ☑ A class's siege guns are spread over its gas bags
+
+**Landed.**
+
+- **Class file.** A `shape.batteries` entry's `at` is one station or a list with one station per gun. Each
+  station gets a casemate of one gun, all in the battery's one node, and the one deploy action opens
+  every door.
+- **The rule.** The generator refuses a class file that puts more of a flank's guns under one gas bag than
+  an even spread needs (guns over bags, rounded up).
+- **Stonewall.** Each flank's three guns stand at stations 0.13, 0.47 and 0.80, one to a gas bag, 177 m and
+  182 m apart. A torpedo (`wep_14`) bursts within 30 m.
+- **Unchanged.** Node names, the firing order, each gun's own door and pool, the rigger and the class
+  reader. No other class gained guns.
+
+**Verified.** The agent's runs: build 0 warnings; the unit test `StonewallSpreadsItsSiegeGunsOverItsGasBags`
+over the class file and the baked model; `zeppelin-broadside`, `zeppelin-cannon-burnout`,
+`zeppelin-cannon-stowed` and `zeppelin-class-live-stonewall` pass unchanged. The complete battery passes
+on the committed tree.
+
+**Still open.** The user's verdict on the picture. No in-game picture shows the doors open. Whether another
+class carries siege guns the journal does not list is the user's decision.
+
+**Original approach (kept for reference).**
 
 **Goal.** As a rule for every class, a hull's siege guns are spread over its gas bags, so that neither
 one strike nor the loss of one gas bag takes all of them: a set's guns stand at separate stations along
@@ -1759,7 +1781,33 @@ picture.
 
 **⚠ Traps.** A dead battery gun disappears with no wreck; that stays as it is unless the user asks.
 
-## H32 ☐ Turrets sit on seats built for them
+## H32 ☑ Turrets sit on seats built for them
+
+**Landed.**
+
+- **The seat.** Every turret stands in a steel ring collar (3.35 m radius) on a plinth that fairs from the
+  surface under it. The plinth is of what it stands on: canvas on the envelope, plate under a car or pod,
+  steel on a nacelle. A plinth point that would lie along the skin goes under it instead.
+- **The cupola.** A gun turret is a glazed ball on a turning ring, framed in steel ribs, with a slot the
+  guns elevate in, after the journal's renders. Its metal is bare steel under every livery. The flak mount
+  keeps its drum.
+- **The tail.** The stern carries on in its own canvas into a housing with a deck for the turret, with no
+  band and no neck.
+- **The engine place.** A nacelle that carries a turret widens behind its exhaust into a deck.
+- **The gun pod.** A new turret place `pod`: a nacelle with no engine on an engine's outrigger, refused
+  where it fouls a nacelle. No committed class uses it.
+- **The cargo hull** takes the same seat and cupola for its dorsal and ventral guns.
+
+**Verified.** The agent's runs: build 0 warnings; turret counts and node names unchanged; the five
+`zeppelin-class-live-*` suites, `zeppelin-class-flag`, `zeppelin-class-crash`, `career-hookup`,
+`career-mooring`, `career-traffic` and both co-op class suites pass; the unit test `AGunPodIsATurretPlace`.
+The complete battery passes on the committed tree.
+
+**Still open.** The user's verdict on the pictures, and which class takes a gun pod. Echo's tail housing is
+about 20 m long. The guns depress to 17 degrees before they meet the collar. The cargo hull's plinth edge
+reads soft.
+
+**Original approach (kept for reference).**
 
 **Goal.** No turret looks stuck on. The tail turret is seated in the stern, and a turret that rides an
 engine today rides a pod of its own shape.
@@ -1783,7 +1831,8 @@ journal's mount counts and the runtime suite move with them.
 
 ## H33 ◐ Strafe wires as an option of a hull
 
-**Landed so far: the game's side.** No shipped model has wires yet; the generator's part is open.
+**Landed so far: the game's side, and the rings on every model but Imperial.** Imperial has an engine pod
+at each of its eight seams, so the generator strings it no ring and its model holds no wires.
 
 - **The original.** Only the Pandora (`rock_zeppelin`) carries wires: `battlement1/2/3/5`, each under a gas
   bag, polygon-tested collision with no record, script or health of their own. Four rings stand at the
@@ -1798,9 +1847,13 @@ journal's mount counts and the runtime suite move with them.
 - **The gang's upgrade.** The save holds `zeppelin.wires`; the Hull list at a shipyard ends with a
   `Strafe wires` row at 10,000 (TUNE), bought once, in force at once, kept through a change of class and
   not removable. The sortie spec carries it to a co-op guest.
+- **The rings.** The kit strings the Pandora's ring at a class's gas bag seams, scaled by the envelope's
+  radius, one collision hull `col_wire<i>` a ring. A ring is strung only where every run stands 2 m clear of
+  the fins, pods, propellers, turret traverses, gondolas, cranes, bay launch paths and lines of fire. Echo
+  has one ring, Chicago one, Stonewall two, the cargo hull one. No class asks for wires by default.
 - **Not built or unsure.** The wires are one node on the hull, so a burnt gas bag does not take its ring
-  with it. The suite sweeps the player's hulls across a stand-in wire; no plane is flown into one and no
-  AI attack run is checked, both of which need the geometry.
+  with it. The suite sweeps the player's hulls through Echo's own ring and over it; no AI attack run on a
+  class hull exists in any suite, so none is checked against the wires.
 
 **Verified.** The agent's runs: build 0 warnings; `zeppelin-strafe-wires`, `zeppelin-class-flag`,
 `zeppelin-class-live-echo`, `career-hookup`, `career-mooring`, `career-defence`, `career-sortie`,
@@ -1830,7 +1883,21 @@ look and flies a strafing pass.
 **⚠ Traps.** Collision hulls thin enough to read as wires can be missed by a fast plane between two
 physics steps; size the hulls for the fastest plane, not for the drawn wire.
 
-## H34 ☐ Gondolas have front windows and a streamlined form
+## H34 ☑ Gondolas have front windows and a streamlined form
+
+**Landed.**
+
+- **Front windows.** The box gondola has windows in its nose taper on every class.
+- **The streamlined form.** A gondola entry's `"form": "streamlined"` gives a rounded glazed nose and a
+  faired tail on the same flat floor and straight walls. The generator refuses it on a gallery and where a
+  bay or hangar passes the flat floor. No committed class uses it.
+
+**Verified.** The agent's runs: the Imperial's build is byte identical with no form named; a scratch Echo
+with the streamlined form builds and renders; the class suites listed under H32 pass.
+
+**Still open.** The user's verdict on both forms, and which class takes which.
+
+**Original approach (kept for reference).**
 
 **Goal.** Every gondola that faces forward has windows in its front, and a class can choose a streamlined
 gondola in place of the plated box.

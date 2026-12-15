@@ -52,7 +52,7 @@
       { "from": 0.59, "to": 0.71, "count": 2, "height": -0.4 }
     ],
     "batteries": [
-      { "at": 0.475, "height": -0.1 }
+      { "at": [0.13, 0.47, 0.8], "height": -0.1 }
     ],
     "hangars": [
       { "at": 0.35 }
