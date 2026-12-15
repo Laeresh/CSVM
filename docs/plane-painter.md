@@ -1,0 +1,87 @@
+# Plane painter: design summary
+
+The plane painter is an editor inside CSVM for making new paint jobs. A player paints a plane on its
+flat textures or directly on the 3D model, saves the result under its own name, and wears it like one
+of the original's patterns. The same tool makes the paint jobs of the career's factions.
+
+The idea comes from a prototype, a browser page that edits the flat textures of one Devastator model.
+It has no 3D view and carries that plane's game textures inside the page, so it can neither cover other
+planes nor be shared. The editor takes over its three layers and its surface tools.
+
+How it gets built is in [`PLAN-plane-painter.md`](PLAN-plane-painter.md). The paint data it edits is
+described in [`formats/paint.md`](formats/paint.md) and [`formats/rof.md`](formats/rof.md).
+
+## What a paint job is
+
+- A name, three default colours, suggested decals, and painted skins for any number of planes.
+- It stands beside Fortune, Hughes and the other original patterns in the hangar, on the planes it has
+  skins for. The original patterns stay as they are.
+- The player still picks the three colours and the nose, tail and wing decals in the hangar.
+- It holds only the painter's own work. The game takes the original panel lines, rivets and untouched
+  areas from the player's own `crimson.rof`, so a paint job can be shared and shipped without passing on
+  original art.
+- It is drawn at 1x, 2x or 4x the original texture size, 4x unless changed.
+- It lives in `Mods/Paint` as a folder or one zip.
+
+## Layers
+
+| Layer | What it holds |
+|---|---|
+| Colour zones | Where each of the hangar's three colours goes, and how strongly |
+| Free paint | The painter's own colours with opacity, drawn over the zones |
+| Surface | Light and dark detail: rivets, panel lines, wear |
+
+Images, text, lines and shapes stay separate objects that can be moved, resized, reordered or deleted
+until they are flattened into their layer.
+
+## The editor
+
+A plain tool window for mouse and keyboard: tools on the left, the flat texture with its UV outline and
+the live 3D plane in the middle, layers and colours on the right. A button on the hangar's paint screen
+opens it on the plane being built, and `--paint-editor` opens it directly.
+
+| Tool | Where it works |
+|---|---|
+| Brush, eraser, fill, colour picker | Flat texture and 3D plane |
+| Image and text placement | Flat texture and 3D plane |
+| Line | Flat texture and 3D plane |
+| Rectangle, ellipse | Flat texture |
+| Polygon | 3D plane |
+| Rivet, panel-line, wear and smoothing brushes | Surface layer |
+| Undo and redo | Everything |
+
+**Polygon tool.** The player clicks points on the plane to outline an area and drags them until it fits.
+The outline covers every surface visible inside it, across textures, so one stripe can run from the
+fuselage onto the wing. The area can then be filled, brushed inside, or take an image.
+
+**Mirrored areas.** Where a plane's left and right sides share one texture area, a stroke shows on both
+sides and text reads backwards on one. Both views mark those areas. Separate left and right textures are
+the plan's last building stage.
+
+**Other paint programs.** The layers export as PNG files. While that export is open, the editor reloads
+a file each time another program saves it.
+
+**Finished files.** A paint job also exports as `.BM` files or finished PNGs. Those contain original art,
+and the export says so.
+
+## Planes
+
+The first stage covers the eleven stock planes and HD models that keep the original texture layout. A
+later stage adds HD models and plane mods with a layout of their own.
+
+## Factions
+
+A paint job can be assigned to a career faction. In a source checkout the assignment goes into the
+game's shipped data. In a player's install it is saved as a mod that repaints the faction in that
+player's game. Planes the job does not cover wear Fortune in the faction's colours.
+
+`scripts/livery-editor.html` stays as the quick way to set pattern, colours and decals across all
+factions, and lists the new paint jobs as patterns.
+
+## Multiplayer
+
+- A plane's custom paint is sent once, compressed, and kept by its content hash. A player who already
+  has it downloads nothing.
+- The host allows or forbids custom paint, as with custom decals, and Hide Others' Decals hides it too.
+- A player who cannot show a paint job sees Fortune in the same three colours.
+- A player's faction repaints show only on that player's machine.
