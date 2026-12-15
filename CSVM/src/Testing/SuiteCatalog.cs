@@ -426,6 +426,8 @@ public static class SuiteCatalog
         "zeppelin-class-live-chicago",
         "zeppelin-class-live-echo",
         "zeppelin-class-live-imperial",
+        "zeppelin-class-live-kyritz",
+        "zeppelin-class-live-san-jacinto",
         "zeppelin-class-sounds",
         "zeppelin-hangar-bay",
         "zeppelin-strafe-wires",

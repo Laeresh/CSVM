@@ -57,11 +57,16 @@ public class HullChoiceTests
     [Fact]
     public void ARoleWithNoClassFallsToTheNearestHeavierFirst()
     {
-        // A frigate falls to Echo, the Patrol beside it, since no Destroyer exists.
-        Assert.Equal(new[] { "echo" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0), false));
+        // Every rung has a class of its own: the frigate San Jacinto, the destroyer Kyritz.
+        Assert.Equal(new[] { "san_jacinto" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0), false));
+        Assert.Equal(new[] { "kyritz" }, Picks(Contract(JobType.ZeppelinAssault, 3, 0), false));
+
+        // Without the middle rungs a frigate falls to Echo, the Patrol beside it, since no Destroyer exists.
+        var ladder = Shipped.Values.Where(c => c.Role is not ("Frigate" or "Destroyer")).ToList();
+        Assert.Equal(new[] { "echo" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0), false, ladder));
 
         // A destroyer has a Frigate and a Battleship beside it, and takes the heavier.
-        var classes = Shipped.Values.Append(Shipped["echo"] with { Name = "corvette", Role = "Frigate" }).ToList();
+        var classes = ladder.Append(Shipped["echo"] with { Name = "corvette", Role = "Frigate" }).ToList();
         Assert.Equal(new[] { "stonewall" }, Picks(Contract(JobType.ZeppelinAssault, 3, 0), false, classes));
 
         // With no class at all the slot keeps what it borrows.

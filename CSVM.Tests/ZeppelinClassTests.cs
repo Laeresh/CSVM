@@ -105,6 +105,20 @@ public sealed class ZeppelinClassTests
         Assert.Equal((1, 3, 1f), (stonewall.BatteriesPerFlank, stonewall.BatteryGuns, stonewall.BatteryDamageFactor));
     }
 
+    /// <summary>San Jacinto prints 45 mph, two sets of 5 inch guns and 18 aircraft. Kyritz prints no speed, so its
+    /// Destroyer role's band sets it.</summary>
+    [Fact]
+    public void TheFrigateAndTheDestroyerResolveTheirJournalFigures()
+    {
+        var frigate = Shipped("san_jacinto");
+        Assert.Equal((457, 5, 6, ArmorGrade.Average, 8, 2, 3, 1.25f, 18), ((int)Math.Round(frigate.LengthM), frigate.GasBags, frigate.Engines, frigate.ArmorGrade, frigate.Turrets.Count, frigate.BatteriesPerFlank, frigate.BatteryGuns, frigate.BatteryDamageFactor, frigate.Reserve));
+        Assert.Equal(45 * 0.44704, frigate.MaxSpeed, 3);
+        var destroyer = Shipped("kyritz");
+        Assert.Equal((463, 5, 16, ArmorGrade.Average, 27f, 1, 3, 1f), ((int)Math.Round(destroyer.LengthM), destroyer.GasBags, destroyer.Engines, destroyer.ArmorGrade, destroyer.MaxSpeed, destroyer.BatteriesPerFlank, destroyer.BatteryGuns, destroyer.BatteryDamageFactor));
+        Assert.All(destroyer.Turrets.Take(16), t => Assert.Equal(("engine", ".40", 2), (t.Place, t.Calibre, t.Barrels)));
+        Assert.Equal(new[] { ("nose", ".70"), ("tail", ".70") }, destroyer.Turrets.Skip(16).Select(t => (t.Place, t.Calibre)));
+    }
+
     [Fact]
     public void AnOverrideReplacesAResolvedNumber() =>
         Assert.Equal(5, Resolve(Journal(string.Empty), "\"gas_bags\": 5").GasBags);
@@ -200,10 +214,10 @@ public sealed class ZeppelinClassTests
     }
 
     [Fact]
-    public void AShapeAsksForWiresByTrueOrFalse_AndNoShippedClassDoes()
+    public void AShapeAsksForWiresByTrueOrFalse_AndOnlyKyritzDoes()
     {
         var names = Directory.GetFiles(Folder, "*.json").Select(Path.GetFileNameWithoutExtension).OfType<string>().Where(n => n != "rules");
-        Assert.All(names, name => Assert.False(Shipped(name).Wires, name));
+        Assert.Equal(new[] { "kyritz" }, names.Where(name => Shipped(name).Wires));
         string json = Journal(string.Empty);
         Assert.False(Resolve(json).Wires);
         Assert.True(Resolve(json.Insert(json.LastIndexOf('}'), ", \"shape\": { \"wires\": true }")).Wires);

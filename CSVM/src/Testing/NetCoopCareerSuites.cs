@@ -85,7 +85,7 @@ internal static class NetCoopCareerSuites
     private const float MovedM = 10f;
     private const float FlyingSpeed = 20f;
 
-    // C3's client defence whose client is Chicago, and the assault whose target is Stonewall (HullChoice).
+    // C3's client defence whose client is Chicago, and the assault whose target is Kyritz (HullChoice).
     private const ulong ClientDefenceSeed = 38;
     private const ulong ClassAssaultSeed = 32;
 
@@ -454,7 +454,7 @@ internal static class NetCoopCareerSuites
 
     [Suite("net-coop-career-classes",
         "C3's zeppelin assault (seed 32) flown as a co-op career by a host and one guest over a lossy loopback: host and guest fly "
-        + "Stonewall, the class the seed picks (HullChoice), with its animations in one order; the battery the host deploys at the "
+        + "Kyritz, the class the seed picks (HullChoice), with its animations in one order; the battery the host deploys at the "
         + "captain held off its flank stands deployed on the guest and the other stowed, the guest firing nothing; struck, the trapeze "
         + "the host swings out on the captain's approach swings out on the guest over its swing's time to within a small distance of "
         + "the host's hook point; and no hangar bay launches or spends anything on either end, its doors shut on both")]

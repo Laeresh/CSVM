@@ -81,7 +81,7 @@ internal static class CareerSuites
     private const ulong ClientSeed = 38;
     private const ulong FarClientSeed = 662;
 
-    // A threat 3 zeppelin assault on Hawaii near the mooring, five escorts and three reserves (B12), its target Stonewall (HullChoice).
+    // A threat 3 zeppelin assault on Hawaii near the mooring, five escorts and three reserves (B12), its target Kyritz (HullChoice).
     private const ulong AssaultSeed = 32;
 
     // A threat 3 cargo raid on Hawaii (B11): cargozep1 from M01 and its escort.
@@ -1427,7 +1427,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-zeppelin-assault",
-        "a --career-seed= zeppelin assault on C3 (B12, seed 32, near the mooring): Stonewall, the class the seed picks (HullChoice) on "
+        "a --career-seed= zeppelin assault on C3 (B12, seed 32, near the mooring): Kyritz, the class the seed picks (HullChoice) on "
         + "IA1's multiplayer1zep record, is shown and flies its IAZep route on the enemy team, every damage pool live and every gun woken on that team, beside the gang's Pandora on the player's "
         + "team; the captain's rounds pass on the target and stay refused on the Pandora; its broadside, re-aimed at player, engages "
         + "once a gang plane is within its cannon_fire_range. The hull is marked for the captain as IA1 labels it (#433). Every cannon "

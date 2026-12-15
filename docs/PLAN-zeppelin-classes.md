@@ -178,6 +178,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave I, from the journal's pictures
 
 37. ☑ Paint jobs after the journal's pictures
+38. ☑ San Jacinto and Kyritz classes
 
 ## Dependency and parallelism notes
 
@@ -2074,3 +2075,36 @@ Reordering a class file's mask list changes which job a seeded hull draws.
 
 **Evidence (confidence: lead-only).** The journal's pictures of the Bull Run, the Schaumburg Freight hull,
 the Caledonia, the Workers Voyage, the Legacy, the San Jacinto, the Lorain and the Phoenix.
+
+## I38 ☑ San Jacinto and Kyritz classes
+
+**Landed.**
+
+- **San Jacinto.** The Republic of Texas's frigate: 457 m, five gas bags, six engines, 20.1 m/s, average
+  armor, eight twin .50 turrets (six on the engines, nose, tail), two batteries of three 5 inch guns a
+  flank, two hangar bays, a trapeze, a reserve of 18, fish tail fins, two cars. Price 80,000.
+- **Kyritz.** The German destroyer: 463 m, five gas bags, sixteen engines in two clusters, 27 m/s, average
+  armor, strafe wires shown as built, sixteen twin .40 engine turrets with a .70 turret at nose and tail,
+  one battery of three 4 inch guns a flank, one hangar bay, a trapeze, a reserve of 18. Price 150,000.
+- **The ladder.** Every rung of the hull ladder has a class: an assault at threat 2 draws San Jacinto and
+  at threat 3 Kyritz. Seed 32's assault strikes Kyritz and boards it on its trapeze.
+- **Rules.** A 5 inch siege gun does 1.25 of the 4 inch gun's damage. No kit change; the five older models
+  are untouched.
+- **Paint.** Each class has masks for the four owner kinds, the nation's first after its journal picture
+  and one more paint job (`legacy` on San Jacinto, `doppelganger` on Kyritz).
+
+**Verified.** The agent's runs: build 0 warnings; the whole unit project; 23 engine suites, the two new
+`zeppelin-class-live-*` (release tier) among them; `-Quick`. The complete battery passes on the
+committed tree.
+
+**Still open.** The user's verdict on both. The guesses the journal left: San Jacinto's size class
+(Average, 1500 ft is the boundary), its six turrets on its engines, Kyritz's reserve of 18, "3x4in" as one
+set of three, the heavy turret as .70. Kyritz's engines stand in two clusters where its picture has even
+rows, since even rows left room for one wire ring. Its bow band's edge is ragged and its middle siege gun
+stands close under an engine pod. San Jacinto's fins reach past the hull's radius and carry no stripes.
+
+**Goal.** New zeppelins built from the journal, by the user's word, that fill the frigate and destroyer
+rungs.
+
+**Evidence (confidence: lead-only).** The journal's stat blocks and pictures of the San Jacinto and the
+Kyritz; every figure the journal does not print is a guess listed above.

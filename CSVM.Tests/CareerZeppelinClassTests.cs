@@ -54,7 +54,7 @@ public class CareerZeppelinClassTests
         Assert.Equal("chicago", state.Zeppelin.Class);
         Assert.Equal(50_000, state.Ledger.Cash);
         Assert.Equal("Not enough cash", state.Zeppelin.ClassRefusal("imperial"));
-        Assert.Equal(new[] { "echo", "chicago", "stonewall", "imperial" }, Zeppelin.ClassesForSale);
+        Assert.Equal(new[] { "echo", "san_jacinto", "chicago", "kyritz", "stonewall", "imperial" }, Zeppelin.ClassesForSale);
     }
 
     [Fact]

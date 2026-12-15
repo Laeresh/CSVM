@@ -64,8 +64,13 @@ order mark is tolerated. Four top-level keys, no others:
 | `squadrons` | whole number | Usable Space, "N Squadron Hangar" | adds `squadron_aircraft` each to the reserve |
 | `comfort` | string | Comfort | recorded |
 
-A role line such as "Civil Heavy Cargo" is written as the role template it belongs to (`Cargo`). A
-class whose journal prints "NA" for weapons has no `turrets` key.
+A role line such as "Civil Heavy Cargo" is written as the role template it belongs to (`Cargo`); one
+that names two roles, as "Military Frigate Carrier", takes the first military one (`Frigate`). A
+class whose journal prints "NA" for weapons has no `turrets` key. `nation` holds the career faction's
+id where the nation is one (`Republic of Texas`, `german`), so `HullChoice` and traffic prefer the
+class for that faction. An armor line that adds a strafing wire ("Yes, Straffing Wire") is written as
+its armor word (`Yes`) with the wires in `shape.wires`. An unnumbered "heavy turret" is a gun turret of
+the heaviest calibre, `.70`.
 
 ### Turrets
 
@@ -142,7 +147,8 @@ of its own (`shape.batteries`' `at` as a list), each in a casemate of one gun. A
 30 m of its target and harms everything whose surface lies inside that radius, so guns standing together die to one
 torpedo. The generator refuses a class file that puts more of a flank's guns under one gas bag than spreading them
 evenly over the bags needs. Stonewall stands each flank's three guns at stations 0.13, 0.47 and 0.80, one to a gas
-bag, 177 m and more apart. Each gun keeps its own door, its own pool and its place in the broadside's order, battery
+bag, 177 m and more apart, and Kyritz its three at 0.3, 0.5 and 0.7, one to each of its middle bags. San Jacinto's
+six guns a flank over five bags stand two to a bag at the six ports of its picture, 0.241 to 0.728. Each gun keeps its own door, its own pool and its place in the broadside's order, battery
 1's guns bow first, and the battery's one deploy action opens every door of it wherever its guns stand.
 
 **How a battery fights.** The batteries are the original's broadside, fed to its runtime
@@ -244,12 +250,12 @@ half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
 | `fins` | rounded |
 | `fins_flat` | a long raked leading edge under a flat top |
 | `fins_steep` | short and upright |
-| `fins_long` | its rudder past the stern |
+| `fins_long` | its rudder past the stern (Kyritz) |
 | `fins_swept` | the rudder raked aft |
 | `fins_arc` | a flat top over a rounded leading edge |
 | `fins_raked` | large, raked hard, its tip trailing past the stern (Chicago) |
 | `fins_low` | long and low, nearly rectangular, ending ahead of a pointed tail (Stonewall) |
-| `fins_fish` | a fish tail: crescent lobes reaching out past the envelope, swept back to tips past the stern |
+| `fins_fish` | a fish tail: crescent lobes reaching out past the envelope, swept back to tips past the stern (San Jacinto) |
 | `fins_tri_y` | an inverted Y of three swept fins, one under the keel and two raised 30 degrees off the waist; the leading edge rises steeply off the hull, runs shallower across the middle and rakes back to a tip past the stern, through the original's outline (`TRI_Y`) (Imperial) |
 | `fins_h` | a tailplane each side with an end plate on its tip |
 
@@ -303,6 +309,13 @@ warning, and the build logs the job it wears on its `painted as` line.
 | `stonewall` | nation, pirate | `bullrun`: 220 blocks in colours 2 and 3 over colour 1, the caps and fins in colour 2 | Bull Run | Confederation of Dixie (nation) |
 | `imperial` | nation, corporation | `caledonia`: a waistband of ±4° and the flanks under 35° below the waist from 0.15 to 0.92 in colour 2, the gallery 3, fins 2 | Caledonia | Empire State (nation) |
 | `imperial` | nation, corporation | `worker`: a waistband of ±7° in colour 2, the gallery 3, fins 2 | Worker | Russian (nation) |
+| `san_jacinto` | nation | `legacy`: the flanks under 35° below the waist in colour 2, fins 3 | Legacy | |
+| `kyritz` | nation | `doppelganger`: colour 2 over 6° above the waist, the band from 0.145 to 0.18 in colour 3, fins 2 | the journal's account of the Doppelganger's black and grey skin | |
+
+San Jacinto's and Kyritz's first nation jobs follow their own pictures and are always worn by their nations:
+`sanjacinto`, the whole hull in colour 1 and the fins 2 (Republic of Texas), and `kyritz`, colour 1 with a band round
+the hull from 0.145 to 0.18 in colour 2 holding a stripe of colour 3 from 0.155 to 0.17 under the logo, the fins 1
+(German).
 | `cargo_hull` | corporation | `lorain`: colour 1, a band of colour 2 from 5° to 32° over the waist crossed by two bands of colour 1, three pinstripes of colour 3 | Lorain | |
 | `cargo_hull` | pirate | `phoenix`: colour 1 over the waist, colour 3 under it, a line of colour 1 at the waist with a row of colour 1 teeth hanging from it every 48 m | Phoenix | |
 
@@ -409,9 +422,11 @@ has none, and the three nearest parts.
 | `chicago` | 0.25, 0.5, 0.75 | 0.25; 0.5 slid 2 m aft, clear of the logo; 0.75 slid 9 m aft, clear of an engine pod | `leng3`, 3.8 m; the logos, 2.0 m; `leng7_prop`, 2.6 m |
 | `stonewall` | 0.25, 0.5, 0.75 | 0.5 and 0.75 (0.25 crosses an engine pod within its reach) | the middle siege guns' line of fire, 5.5 m; `leng8_prop`, 2.7 m |
 | `imperial` | eight | the first slid 8 m forward and the third 14 m forward, each clear of its engine pod; the others meet a pod within their reach | `leng1`, 2.4 m; `leng3`, 2.5 m |
+| `san_jacinto` | 0.2, 0.4, 0.6, 0.8 | 0.4 and 0.8 (0.2 and 0.6 cross an engine pod within their reach) | the second siege guns' line of fire, 10.2 m; the trapeze's approach, 18.5 m |
+| `kyritz` | 0.2, 0.4, 0.6, 0.8 | 0.4 slid 2 m forward and 0.6 slid 7 m aft, between its engine groups; 0.8 slid 14 m forward, clear of the fins (0.2 crosses an engine pod within its reach) | `leng5`, 2.4 m; `leng8`, 2.4 m; the fins, 2.9 m |
 | `cargo_hull` | z −194, −64, 64, 194 | −194 (−64 and 64 cross the deck, 194 the fins, within their reach) | `gun0`, 16.4 m |
 
-A built hull shows `wires` where its class's `shape.wires` is `true`, or where the caller asks for them, as the
+A built hull shows `wires` where its class's `shape.wires` is `true` (Kyritz), or where the caller asks for them, as the
 career does for the gang's own hull when the save has bought them ([career-mode.md](../career-mode.md)). Otherwise
 the node is hidden, and a hidden subtree's colliders are disabled, so the wires neither draw nor stop a plane. Asked
 for on a model without the nodes, the build logs one line and strings nothing. A plane that strikes a wire collides
@@ -491,7 +506,7 @@ Every key is required, and an unknown key is refused.
 | `gun_weapons` | gun calibre to the weapon id a gun turret fires |
 | `flak_weapon` | the weapon id a flak turret fires |
 | `turret_places` | the places a turret may be listed at: `engine`, `nose`, `tail`, `gondola`, `dorsal`, `pod` |
-| `siege_damage_factor` | siege gun calibre to the cannonball's damage factor, 4in being 1 |
+| `siege_damage_factor` | siege gun calibre to the cannonball's damage factor, 4in being 1 and the others in proportion to their bore (5in 1.25) |
 | `battery_guns` | guns in a battery where none is printed, 3 |
 | `squadron_aircraft` | aircraft in a squadron, 18 |
 | `size_classes` | per size class, `max_rate_yaw_deg` (°/s) and `max_accel` (m/s²) |
@@ -584,6 +599,10 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   the sections, engine pods and turrets of each kind the class resolves to, with each engine mount on its pod,
   and the hooks it lists, each hook point at its station. A `shape` is read from the journal's picture of the
   class for its silhouette and where the paint bands sit; its colours, lettering and logo are not copied.
+  San Jacinto's and Kyritz's are measured off their journal side views: the length to diameter, the bow and the stern's
+  taper, the cars' stations, the engines' rows and San Jacinto's six gun ports a flank. Kyritz's picture draws its fins
+  out to the envelope's radius from where the stern starts to taper, longer than `fins_long`'s; its engines stand in two
+  groups, not the picture's even rows, so its rings clear them.
   Imperial's is measured from the original game's hull of the same ship (`workersvoyagezep`, C1 and C5), scaled to the
   journal's length: its proportions, ends, fins, gallery and decks, the gallery's section, ends and floor-door hinge,
   the fins' outline, pod and bag stations and its paint bands. Only those numbers are taken; the model is the kit's own.

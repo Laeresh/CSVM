@@ -42,7 +42,7 @@
     "side": { "offset": [0, 2.7, 0], "from": [0, 0, 1], "start_m": 400, "radius_m": 120 },
     "stern": { "offset": [0, 2.7, 0], "from": [0, 0, 1], "start_m": 400, "radius_m": 120 }
   },
-  "siege_damage_factor": { "4in": 1 },
+  "siege_damage_factor": { "4in": 1, "5in": 1.25 },
   "battery_guns": 3,
   "squadron_aircraft": 18,
   "size_classes": {
