@@ -1,8 +1,22 @@
 # Career: a pirate economy (ideas)
 
-Ideas for moving the career from mercenary work to piracy. Nothing here is decided or built. The
+Ideas for moving the career from mercenary work to piracy. Nothing here is built. The points under
+[Decided](#decided) are settled, and everything else is a proposal. The
 salvage points system and the economy simulation (`scripts/SimulateEconomy.ps1`) are in place and
 are the tools to test each step.
+
+## Decided
+
+- Reputation alone sets a commission's danger. The region does not.
+- Reputation does not decay for now.
+- A travelling broker is not shown travelling. Each week it has a chance to stay in its port or turn
+  up in another.
+- A failed tip warns its target: the next attempt meets an extra escort or a higher chance of an
+  ambush. It does not cost the broker's trust.
+- During militia service the gang may still raid for tips, but not against the patron or its allies.
+- Provisions are the first captured goods the gang can use. The other goods follow once that system
+  has proven itself.
+- A career of lawful work only is possible but hard. Side jobs make it easier.
 
 ## The problem
 
@@ -57,8 +71,9 @@ The region no longer sets a job's danger. Each employer's opinion of the gang se
 ## Brokers as factions of their own
 
 - Each information broker is a faction with its own reputation, apart from the nations.
-- Some brokers keep a seat in one port. Others travel like the gang and turn up in different ports, so
-  finding a trusted broker again is part of the game.
+- Some brokers keep a seat in one port. Others move: each week a roll decides whether the broker stays
+  or turns up in another port. Finding a trusted broker again is part of the game, and one that likes
+  the gang could say where it goes next.
 - A broker's reputation sets the quality of its tips and how far its chains go.
 - A broker the gang crosses sells the gang's location to the law or a rival.
 
@@ -101,7 +116,33 @@ The region no longer sets a job's danger. Each employer's opinion of the gang se
 - **Protection:** a town or a company pays the gang weekly not to raid it, until a rival tests the
   gang.
 
-## Privateers
+## Who the gang flies for
+
+The community's idea is a choice of jobs inside the career: mercenary, pirate, privateer, private
+militia, national militia. The proposal is one agreement the gang can sign, not five classes. Pirate
+and mercenary need no agreement, since they are the two kinds of work (tips and commissions) and the
+gang can mix them freely.
+
+| Agreement | Signed with | The gang owes | The gang gets |
+|---|---|---|---|
+| None | nobody | nothing | tips and commissions, every cost its own |
+| Militia service | a nation or a company | a number of sorties a month | part of the upkeep |
+| Letter of marque | a nation | leave that nation and its allies alone | bounties and prize money |
+
+- The gang holds one agreement at a time. Ending it early costs standing with the patron.
+- Private and national militia share the same rules. The patron makes the difference: a nation brings
+  its enemies and its law, a company brings its rivals and its cargo to guard.
+
+### Militia service
+
+- The gang flies, for example, two sorties every four weeks for the patron. The patron picks from its
+  own contracts, at its standing tier's danger, so the gang gives up choice.
+- In return the patron pays part of the weekly wages and zeppelin upkeep, and supplies fuel and
+  ammunition cheaper in its ports. Service sorties pay a small fee or none.
+- The patron's share stays well below the full bill, otherwise lawful work becomes the easy career.
+- A missed sortie stops that month's support and costs standing. A second one ends the agreement.
+
+### Privateer
 
 A letter of marque from a nation makes hunting that nation's enemies lawful and paid.
 
@@ -112,6 +153,59 @@ A letter of marque from a nation makes hunting that nation's enemies lawful and 
 - The letter is lost if standing with the patron falls, for example by attacking its allies.
 - The privateer climbs the same reputation ladder: more trust brings better hunting grounds, richer
   commissions and named targets.
+
+## Money sinks
+
+### What the simulation shows
+
+Wages, upkeep, fuel and the debt are nearly the same amount for every simulated gang, whatever it
+earns. Over a year they take this share of a thrifty gang's income, with every negotiation point on
+the fee:
+
+| Gang | Wages, upkeep, fuel and debt |
+|---|---|
+| Weak | 47 % |
+| Average | 18 % |
+| Strong | 10 % |
+
+A new flat bill would therefore finish off the weak gang and go unnoticed by the strong one. New sinks
+should grow with what the gang owns and earns, and the player should be able to act on them.
+
+### The sinks
+
+| Sink | Today | Proposal |
+|---|---|---|
+| Debt | $25,000 at 2 % a week, the early pressure | Keep. Later, offer new loans for a module or a plane, so debt is also a tool. |
+| Ammunition | Bought into the hold, slug is free | Keep. It already costs a free-spending gang more than any other bill. |
+| Wages | Flat, or shares of the take under the Articles | Wages rise with skill and the gang's fame, so a famous crew is dear. |
+| Broker tips | One-off deals | Priced as a part of the expected haul, so the price grows with the target. |
+| Plane maintenance | Repairs only | A weekly cost for each plane by its airframe's price, so a full hangar is a choice and spare hulls get sold. |
+| Zeppelin upkeep | $500 a week plus $150 for each module level | Steeper at the upper module levels. |
+| Fuel and lifting gas | Fuel for each travel day | Fuel grows with the engines and the planes aboard. Gas is used up only when cells are hit. |
+| Provisions | None | One stock for food and water, see below. |
+| Mooring | None | A weekly fee by the port's wealth, dearer for a gang with heat, free at an owned haven. |
+
+### Supplies: buy them or capture them
+
+The hold already knows ten goods, and all of them can only be sold. Letting the gang use them makes
+every captured crate a choice between cash and supplies. Grain and cattle come first, as provisions:
+
+| Goods | Use aboard |
+|---|---|
+| Grain, cattle | Provisions for the crew |
+| Liquor | Raises morale |
+| Medicine | Shorter recovery for the wounded |
+| Fuel, coal | Travel days |
+| Helium | Refills damaged gas cells |
+| Machine parts | Cheaper plane maintenance and repairs |
+| Munitions | Ammunition for the hold |
+
+- Provisions are one stock, with a weekly use by crew size. Food and water apart would double the
+  bookkeeping for the same decision.
+- In port, missing provisions are bought at payday at the port's price, so a forgetful player is not
+  punished. On a trip the gang lives from the hold.
+- Short rations lower morale each week. They never kill anyone.
+- A port that grows grain sells it cheap, so provisioning gives another reason to pick a port.
 
 ## Risk and the shape of a career
 
@@ -131,7 +225,10 @@ A letter of marque from a nation makes hunting that nation's enemies lawful and 
 4. Treasure crates, the payroll hit and liner boarding.
 5. Broker chains with marked targets.
 6. The letter of marque's bounty and prize money.
-7. Protection money and toll runs.
+7. Militia service.
+8. Provisions, then plane maintenance and the other sinks, each tested alone. The other usable goods
+   follow if provisions work.
+9. Protection money and toll runs.
 
 ## Testing with the simulation
 
@@ -142,12 +239,14 @@ port, choosing employers to court, and, for a privateer, which nation to serve. 
 - Whether a weak gang lives on tips before commissions come.
 - Whether a privateer's prize money and bounties keep up with a pirate's fence.
 - Whether heat stops a strong gang from running away with the economy.
+- Whether a gang doing only lawful work survives, and how many side jobs make it comfortable.
+- Whether the sinks take a similar share of a weak and a strong gang's income.
 
 ## Open questions
 
 - How a broker's tips are priced, and how much of a haul the tipster's cut takes.
-- Whether reputation decays when the gang works for nobody.
 - How many commissions a port offers at each tier.
-- How a travelling broker's route is chosen, and whether the gang can follow it.
-- What a failed tip costs besides the sortie: the tipster's trust, the target warned.
-- Whether lawful work at low standing pays enough to help a broke gang.
+- How long a warned target stays warned.
+- How many sorties militia service asks for, and how much of the bill the patron pays.
+- Whether a company may hire the gang as militia in a nation that hunts it.
+- How many provisions a crew member uses in a week, and how many a crate of grain or cattle holds.
