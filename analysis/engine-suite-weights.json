@@ -594,6 +594,7 @@
     "ordnance-launch-axis": 0.115,
     "own-instruments": 0.02,
     "own-instruments-cockpit": 1.69,
+    "paint-skin-alpha": 0.01,
     "partition-areas": 1.402,
     "passenger-seat": 1.25,
     "pause-board": 0.169,

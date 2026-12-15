@@ -355,8 +355,12 @@ matter: the shading map is the `.BM`'s own base plane, **not** the ZBD skin of t
 name; and `.BM` rows are stored **bottom-up**, so each source row is read from `h-1-y` (see
 [rof.md](rof.md), without the flip every livery is mirrored along V, which is how the bug first
 surfaced in-game). Parts a pattern ships no `.BM`
-for keep their shipped ZBD texture; the ZBD skin's alpha channel is carried onto the composite
-where the two agree on dimensions, so `SceneBuilder`'s blend-vs-scissor choice stays valid.
+for keep their shipped ZBD texture. The ZBD skin's alpha channel is carried onto a composite of its
+own size or a whole multiple of it, so `SceneBuilder`'s blend-vs-scissor choice stays valid. Each
+original texel's alpha fills its block of painted texels unfiltered, which adds no half-transparent
+rim to a cut-out and no value between a four-bit alpha's steps. Any other size comes out opaque. No
+skin the original's patterns paint has transparency ([rof.md](rof.md), "Known limits"), so this
+reaches only a `.BM` a model pack or plane mod ships, such as one for `dev_cock` or `war_canopy`.
 
 Decals are unchanged: `<prefix>_noselogo`/`_taillogo`/`_winglogo` swap for the numbered decal
 via `TextureArchive.FindByDecalIndex`.

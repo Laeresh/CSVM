@@ -242,9 +242,9 @@ Applies a `PaintScheme` to one aircraft: composites its skins from the pattern's
 swaps the three decal placeholders. `SkinNameFor` decides which `.BM` a model texture is painted
 from, the original pairing the two by table rather than by name. Given a plane mod's `ModTint.cs`, it
 tints the materials that names, and on a mod's own surfaces any `*_noselogo`/`_taillogo`/`_winglogo` takes the decal. `FollowAlphaDepth` paints every live
-painter's alpha-plane skins and decals again in place at a live switch's depth. The composite formula, the
-shading-plane choice and the bottom-up `.BM` rows are decode, and belong to
-[../formats/paint.md](../formats/paint.md),
+painter's alpha-plane skins and decals again in place at a live switch's depth. A skin painted at a whole
+multiple of the original's size keeps the original's alpha (suite `paint-skin-alpha`). The composite formula, the
+shading-plane choice and the bottom-up `.BM` rows are decode, and belong to [../formats/paint.md](../formats/paint.md),
 [../formats/rof.md](../formats/rof.md) and [../org/paint.md](../org/paint.md). Read those before changing a composite step.
 
 ## src/Mech3/MilitiaFits.cs

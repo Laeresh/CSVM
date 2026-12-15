@@ -188,22 +188,21 @@ public sealed class PlanePainter
 
     private void CopyAlphaFrom(string baseName, ImageTexture? original, byte[] data, int w, int h)
     {
-        if (original == null)
-            return;
-        // The texture's size is the original skin's, also under an HD replacement (HdArt).
-        if (original.GetWidth() != w || original.GetHeight() != h)
-            return;
         // ⚠ The archive's own pixels, never original.GetImage(). Under an HD pack that reads the
         // replacement back off the GPU, mipmaps and all, only to shrink it to this size.
-        using var src = _textures.FindImage(baseName, authored: true);
-        if (src == null || src.GetWidth() != w || src.GetHeight() != h)
+        if (original == null || _textures.Lookup(baseName) is not { HasAlphaChannel: true } src)
             return;
-        if (src.GetFormat() != Image.Format.Rgba8)
-            src.Convert(Image.Format.Rgba8);
-        var sd = src.GetData();
-        int n = Math.Min(w * h, sd.Length / 4);
-        for (int i = 0; i < n; i++)
-            data[i * 4 + 3] = sd[i * 4 + 3];
+        // The texture's size is the original skin's, also under an HD replacement (HdArt).
+        if (original.GetWidth() != src.Width || original.GetHeight() != src.Height)
+            return;
+        int scale = w / src.Width;
+        if (scale < 1 || w != src.Width * scale || h != src.Height * scale)
+            return;
+        // ⚠ Nearest, never a smooth filter, which gives a cut-out a half-transparent rim and a
+        // four-bit alpha values between its steps.
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                data[(((y * w) + x) * 4) + 3] = src.Pixels[((((y / scale) * src.Width) + (x / scale)) * 4) + 3];
     }
 
     // <prefix>_noselogo / _taillogo / _winglogo are 16x16 placeholders, never artwork: the
@@ -335,7 +334,7 @@ public sealed class PlanePainter
             }
 
         // Carries the ZBD skin's alpha so SceneBuilder's blend-vs-scissor choice stays valid.
-        // A size mismatch (rof.md) comes back opaque rather than mis-sampled.
+        // A size that is no whole multiple of it (rof.md) comes back opaque rather than mis-sampled.
         CopyAlphaFrom(baseName, original, data, w, h);
 
         var img = Image.CreateFromData(w, h, false, Image.Format.Rgba8, data);

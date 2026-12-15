@@ -138,15 +138,108 @@ internal static class HdModelSwapSuites
 
     /// <summary>A uniform <c>.BM</c> (<see cref="PaintBitmap"/>) of side <paramref name="size"/>: full shading,
     /// every texel in colour slot <paramref name="slot"/> (0-2), no overlay.</summary>
-    internal static byte[] FlatBm(int size, int slot)
+    internal static byte[] FlatBm(int size, int slot) => FlatBm(size, size, slot);
+
+    /// <summary><see cref="FlatBm(int, int)"/> of <paramref name="width"/> by <paramref name="height"/>, each below 256.</summary>
+    internal static byte[] FlatBm(int width, int height, int slot)
     {
-        int n = size * size;
+        int n = width * height;
         var bytes = new byte[4 + (6 * n)];
-        bytes[0] = (byte)size;
-        bytes[2] = (byte)size;
+        bytes[0] = (byte)height;
+        bytes[2] = (byte)width;
         Array.Fill(bytes, (byte)255, 4, 3 * n);
         Array.Fill(bytes, (byte)255, 4 + ((3 + slot) * n), n);
         return bytes;
+    }
+
+    [Suite("paint-skin-alpha",
+        "a painted skin keeps the original skin's alpha at 1x, 2x and 4x: over a hand-made 8x4 cut-out, an 8-bit "
+        + "ramp and a 4-bit ramp, every painted texel carries the alpha of the original texel it lies in, the cut-out "
+        + "holds 0 and 255 alone, the mip level at the original's size equals the 1x skin's alpha, and the 4-bit ramp is cut to its "
+        + "top nibble under faithful graphics alone. An opaque original, and a size that is no "
+        + "whole multiple of the original's (half, 1.5x, twice as wide alone), paint opaque")]
+    internal static void PaintedAlpha(TestContext ctx)
+    {
+        const int Width = 8, Height = 4;
+
+        // No two rows or columns alike, so a flipped or shifted copy fails.
+        static byte Cut(int i) => (byte)(i % Width > i / Width ? 255 : 0);
+        static byte Ramp(int i) => (byte)(i * 8);
+        TextureImage Skin(string name, TextureArchive.AlphaClass alpha, int flags, Func<int, byte> at)
+        {
+            var pixels = new byte[Width * Height * 4];
+            for (int i = 0; i < Width * Height; i++)
+            {
+                pixels[(i * 4) + 3] = at(i);
+            }
+
+            return new TextureImage(name, null, Width, Height, alpha, flags, true, pixels);
+        }
+
+        // Render-flags bit 3 is the 8-bit alpha upload (docs/org/textures.md).
+        using var textures = new TextureArchive(new TextureSet("probe", new[]
+        {
+            Skin("sui_cut", TextureArchive.AlphaClass.Full, 0, Cut),
+            Skin("sui_soft", TextureArchive.AlphaClass.Full, 8, Ramp),
+            Skin("sui_four", TextureArchive.AlphaClass.Full, 0, Ramp),
+            new TextureImage("sui_flat", null, Width, Height, TextureArchive.AlphaClass.None, 0, false, new byte[Width * Height * 3]),
+        }));
+        PlanePainter Painter(int w, int h) => new(textures, PatternLibrary.Empty, new PaintScheme { Pattern = "pata" }, "sui",
+            new AirframeLivery(null, new[] { "sui_cut", "sui_soft", "sui_four", "sui_flat" }.Select(s => $"paint/PATA/{s}.BM"), _ => FlatBm(w, h, 0)));
+        static byte[] Alpha(Image image, int level)
+        {
+            var data = image.GetData();
+            int start = (int)image.GetMipmapOffset(level);
+            return Enumerable.Range(0, Math.Max(1, image.GetWidth() >> level) * Math.Max(1, image.GetHeight() >> level))
+                .Select(i => data[start + (i * 4) + 3]).ToArray();
+        }
+
+        void Check(ImageTexture? painted, string skin, int scale, Func<int, byte> want, string when)
+        {
+            using var image = painted?.GetImage();
+            if (image == null || image.GetWidth() != Width * scale || image.GetHeight() != Height * scale)
+            {
+                ctx.Check(false, $"{skin} {when} paints at {scale}x, got {image?.GetWidth()}x{image?.GetHeight()}");
+                return;
+            }
+
+            var alpha = Alpha(image, 0);
+            int wrong = Enumerable.Range(0, alpha.Length)
+                .Count(i => alpha[i] != want((i / image.GetWidth() / scale * Width) + (i % image.GetWidth() / scale)));
+            ctx.Check(wrong == 0, $"{skin} {when} at {scale}x carries the original's alpha, {wrong} of {alpha.Length} texels differ");
+            int level = scale == 4 ? 2 : scale - 1;
+            var small = Alpha(image, level);
+            ctx.Check(small.SequenceEqual(Enumerable.Range(0, Width * Height).Select(want)),
+                $"{skin} {when} at {scale}x has the 1x skin's alpha on mip level {level}: {string.Join(' ', small)}");
+        }
+
+        static byte Nibble(int i) => (byte)((Ramp(i) >> 4) * 17);
+        bool standing = GraphicsMode.Enhanced;
+        try
+        {
+            foreach (int scale in new[] { 1, 2, 4 })
+            {
+                GraphicsMode.Set(false);
+                var painter = Painter(Width * scale, Height * scale);
+                Check(painter.Substitute("sui_cut", textures.Find("sui_cut")), "sui_cut", scale, Cut, "faithful");
+                Check(painter.Substitute("sui_soft", textures.Find("sui_soft")), "sui_soft", scale, Ramp, "faithful");
+                Check(painter.Substitute("sui_four", textures.Find("sui_four")), "sui_four", scale, Nibble, "faithful");
+                Check(painter.Substitute("sui_flat", textures.Find("sui_flat")), "sui_flat", scale, _ => 255, "faithful");
+                GraphicsMode.Set(true);
+                Check(Painter(Width * scale, Height * scale).Substitute("sui_four", textures.Find("sui_four")), "sui_four", scale, Ramp, "enhanced");
+            }
+
+            foreach (var (w, h) in new[] { (Width / 2, Height / 2), (Width * 3 / 2, Height * 3 / 2), (Width * 2, Height) })
+            {
+                using var image = Painter(w, h).Substitute("sui_cut", textures.Find("sui_cut"))?.GetImage();
+                ctx.Check(image?.GetWidth() == w && image.GetHeight() == h && Alpha(image, 0).All(a => a == 255),
+                    $"a {w}x{h} skin over the {Width}x{Height} cut-out paints opaque at its own size");
+            }
+        }
+        finally
+        {
+            GraphicsMode.Set(standing);
+        }
     }
 
     [Suite("hd-model-swap",

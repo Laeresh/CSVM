@@ -119,7 +119,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☐ Survey shared texture areas and HD layouts, and measure 4x paint and 3D projection
 2. ☐ The paint job file: format, reader, writer, and rebuilding the finished skin
-3. ☐ The painter keeps transparency at 2x and 4x
+3. ☑ The painter keeps transparency at 2x and 4x
 4. ☐ Named paint jobs beside the fourteen patterns: hangar, saves, career refit, viewer
 
 ### Wave B, the editor
@@ -232,7 +232,21 @@ changes its look. Write the filter in CSVM's own code and cover it with a fixed 
 untrusted input, so cap the sizes before decoding. Store rows top-down in PNG and flip at the `.BM`
 boundary only.
 
-## A3 ☐ The painter keeps transparency at 2x and 4x
+## A3 ☑ The painter keeps transparency at 2x and 4x
+
+**Landed.** A skin painted at a whole multiple of the original's size, the same on both axes, keeps the
+original's alpha, each original texel filling its block unfiltered. Any other size stays opaque.
+
+No skin the original's patterns paint has transparency, in any of the eight chapters, so for the stock
+`.BM` skins this is a safety rule. It takes effect when a pack, a plane mod or a paint job paints a
+texture that has some: `dev_cock` and `war_canopy` are such textures, as are the `*_shadow` and
+`*_damage` ones. All of them are uploaded with four-bit alpha. The three shipped skins that do not match
+their texture's size are smaller than it and opaque, so the rule cannot reach them ([rof.md](formats/rof.md),
+"Known limits"). A plane mod's own texture that the chapter archive does not hold paints opaque, as before.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A skin larger than the original keeps the original's cut-out and blended areas.
 
