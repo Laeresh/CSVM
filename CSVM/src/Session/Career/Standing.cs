@@ -70,9 +70,9 @@ public sealed class Standing
         Moved?.Invoke(faction);
     }
 
-    /// <summary>Applies a flown <paramref name="contract"/>: met, the employer gains <see cref="CareerTunes.StandingGain"/>,
+    /// <summary>Applies a flown <paramref name="contract"/>: met, the employer gains <see cref="CareerTunes.StandingGainOf"/>,
     /// the target loses <see cref="CareerTunes.StandingTargetLoss"/>, each wave's militia on a unique contract. Failed, the employer loses
-    /// <see cref="CareerTunes.StandingFailedLoss"/>. No other faction moves.</summary>
+    /// <see cref="CareerTunes.StandingFailedLoss"/>, but for a tip, which is owed to nobody. No other faction moves.</summary>
     public void Weigh(Contract contract, bool met, Factions factions, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(contract);
@@ -80,11 +80,11 @@ public sealed class Standing
         ArgumentNullException.ThrowIfNull(tunes);
         if (!met)
         {
-            Change(contract.EmployerFaction, -tunes.StandingFailedLoss);
+            Change(contract.EmployerFaction, contract.Tip ? 0 : -tunes.StandingFailedLoss);
             return;
         }
 
-        Change(contract.EmployerFaction, tunes.StandingGain);
+        Change(contract.EmployerFaction, tunes.StandingGainOf(contract));
         foreach (string? target in UniqueContracts.PresetOf(contract) is { } preset ? (IEnumerable<string?>)UniqueContracts.TargetsOf(preset) : new[] { contract.TargetFaction })
         {
             Change(target, -tunes.StandingTargetLoss);
@@ -93,11 +93,11 @@ public sealed class Standing
 
     /// <summary>Applies an abandoned <paramref name="contract"/> (#504): the employer loses half of what a met one gains in
     /// <see cref="Weigh"/>, rounded away from zero. A double-cross is not counted, as the board may hide it. No
-    /// other faction moves, and a contract naming no employer moves nothing.</summary>
+    /// other faction moves, and a tip or a contract naming no employer moves nothing.</summary>
     public void Abandon(Contract contract, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(tunes);
-        Change(contract.EmployerFaction, -(int)Math.Round(tunes.StandingGain / 2.0, MidpointRounding.AwayFromZero));
+        Change(contract.EmployerFaction, contract.Tip ? 0 : -(int)Math.Round(tunes.StandingGain / 2.0, MidpointRounding.AwayFromZero));
     }
 }

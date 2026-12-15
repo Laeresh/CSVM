@@ -1935,5 +1935,66 @@
         "beyond the Kokee ridgelines"
       ]
     }
+  },
+  "tips": {
+    "CargoRaid": {
+      "story": [
+        "Nobody hired us for this one, Captain. {employer} let slip that a cargo zeppelin of {target} is working {place}, with {haul} in the purser's safe. Make her strike her colours, get aboard, and it all comes home with us.",
+        "A clerk in {port} likes a drink and {employer} like a clerk who drinks. Word is {target} is moving {haul} by cargo zeppelin {place}. Shoot out her engines, board her, and mind the strongroom doesn't burn.",
+        "I bought three rounds for this, so listen. {target} has a fat cargo ship {place}, and {employer} would love to see her robbed. There's {haul} aboard for whoever makes her strike her colours first.",
+        "{employer} won't put their name to it, but they gave us the route. {target} flies a cargo zeppelin {place} with {haul} under lock and key. No fee, no questions, and whatever we carry off is ours."
+      ],
+      "treasure": [
+        "This one's no payroll, Captain. {employer} say {target} is shipping {haul} by cargo zeppelin {place}, listed as machine parts. Force her down to strike her colours, board her, and leave the machine parts.",
+        "Somebody at {target} thinks crates marked 'kitchenware' fool people. {employer} know better: it's {haul}, riding in a cargo zeppelin {place}. Board her and bring it home in one piece, then we find a buyer.",
+        "You have an eye for nice things, Captain, so here's one. {haul} is crossing {place} in the hold of a cargo zeppelin of {target}. {employer} told us, and they told us first. Make her strike her colours before the word gets round."
+      ]
+    },
+    "ZeppelinAssault": {
+      "story": [
+        "{employer} passed us a name and a heading. {target} has a war zeppelin {place} carrying {haul} to pay its crews. She has guns and an escort, so bring her down hard and we pick the money out of what's left.",
+        "Paydays make people careless, Captain. {target} is flying {haul} {place} in an armed zeppelin, and {employer} want it to go missing. Take the hull or take her down, the strongbox is ours either way.",
+        "Big ship, big guns, big purse. That's {target}'s zeppelin {place}, and {employer} swear there's {haul} aboard. Nobody's paying us to try, only to succeed.",
+        "I don't like the broadside on her, but I like {haul}. {target} is sending it {place} aboard a zeppelin with fighters all round. {employer} gave us the route, and the rest is up to you."
+      ],
+      "treasure": [
+        "{target} keeps {haul} in the captain's cabin of a war zeppelin, and that zeppelin is {place}. {employer} want to see a long face, and we want the prize. Get past her broadside and it's ours.",
+        "Here's a rich one, Captain. {employer} say {target} is moving {haul} under guard, and the guard is a whole armed zeppelin {place}. Bring her down, and I know a man who knows a man who buys.",
+        "Only a fool hides {haul} behind a broadside, and {target} has hired that fool. The zeppelin is {place} with an escort about her. {employer} will pretend they never told us."
+      ]
+    },
+    "Strike": {
+      "story": [
+        "{target} has a ground site {place}, and {employer} say the pay office there holds {haul}. Flatten the guns and the hangars, and our people on the ground will be in and out before the smoke clears.",
+        "A depot's only as safe as its flak, Captain. {target} keeps {haul} {place}, according to {employer}. You break the place open from above, and the truck's already waiting down the road.",
+        "We have a lad inside, courtesy of {employer}. {target} is sitting on {haul} at its site {place}. Burn what shoots and what flies, and he walks out the back with the bags.",
+        "No client, no contract, only an address. {target} has stores {place} and {haul} in the office safe. {employer} told us the guard changes at dawn, so let's be early."
+      ]
+    },
+    "Smuggling": {
+      "story": [
+        "I found us our own cargo, Captain, and a buyer who pays {haul} at the drop. {target} watches the sky {place}, so fly low and fly on time. {employer} gave us the gaps in the patrol.",
+        "Nobody's goods but ours this time. There's {haul} waiting if the crates land before the buyer loses his nerve. {employer} say {target} is hunting runners {place}, so keep your belly in the grass.",
+        "{employer} have shown us a hole in the net of {target} {place}, and I've filled the racks with something thirsty people want. Deliver unseen and we clear {haul}. Every alert makes the buyer cheaper."
+      ]
+    },
+    "TrainAttack": {
+      "story": [
+        "The railway pays its men in cash, Captain, and {target} runs the railway. {employer} say there's {haul} on the train {place}. Stop the locomotive before the end of the line, and mind the flak gun behind it.",
+        "My old uncle robbed trains on a horse. {target} has one {place} with {haul} in the express car, and {employer} gave us the timetable. Kill the engine, and the rest of her isn't going anywhere.",
+        "{target} thinks a flak car makes a train a bank. {employer} think it makes a good target, and they say she's hauling {haul} {place}. Stop her locomotive and we'll do the withdrawal."
+      ],
+      "treasure": [
+        "There's a private car on that train {place}, Captain, and {haul} inside it. {target} put a flak gun up front to keep it company. {employer} gave us the timetable. Stop the locomotive and the car is ours.",
+        "{employer} say {target} is sending {haul} by rail {place}, because nobody ever robs a train from the air. Kill the locomotive before the end of the line and prove them wrong."
+      ]
+    },
+    "tail": [
+      "Head {direction} and keep your eyes open {place}.",
+      "It's a tip, not a promise, so look {direction} first.",
+      "Fly {direction}, be quick about it, and be gone before {target} calls for help.",
+      "It's {direction} of here. If it smells like a trap, it is one.",
+      "Go {direction}, Captain. The gang's share rides on this one."
+    ]
   }
 }

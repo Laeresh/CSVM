@@ -14,7 +14,7 @@ namespace CSVM.Tests;
 /// the budget, pure in the seed.</summary>
 public class CareerBountyDuelTests
 {
-    private static readonly CareerTunes Tunes = CareerTunes.Default;
+    private static readonly CareerTunes Tunes = PaidBoard.Tunes;
 
     [Fact]
     public void EveryPortsBoard_OffersABountyAndADuel_AtTheirFeeFactors()

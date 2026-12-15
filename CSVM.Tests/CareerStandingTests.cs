@@ -14,7 +14,7 @@ public class CareerStandingTests
 {
     private const ulong Seed = 0x57A;
 
-    private static readonly CareerTunes Tunes = CareerTunes.Default;
+    private static readonly CareerTunes Tunes = PaidBoard.Tunes;
 
     [Fact]
     public void AMetContract_RaisesTheEmployerMoreThanItLowersTheTarget_AndMovesNoOtherFaction()
@@ -278,6 +278,6 @@ public class CareerStandingTests
     {
         var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
         warhawk.Guns[0] = new GunChoice(2, false);
-        return CareerState.New("Standing Gang", Seed, new[] { warhawk }, new CareerTunes { StartingCash = 1_000_000 });
+        return CareerState.New("Standing Gang", Seed, new[] { warhawk }, PaidBoard.Tunes with { StartingCash = 1_000_000 });
     }
 }

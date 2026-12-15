@@ -153,6 +153,9 @@ public sealed class EventChoice
 
     /// <summary>Pays <see cref="Jobs.ArrearsDue"/> when cash covers it, clearing the debt warning; otherwise nothing.</summary>
     public bool PayArrears { get; init; }
+
+    /// <summary>Sells the treasure the event asks for at its price (<see cref="Spoils.FindBuyer"/>).</summary>
+    public bool SellTreasure { get; init; }
 }
 
 /// <summary>One event of the table: its id, trigger, weight among the trigger's events whose conditions hold, the
@@ -179,8 +182,9 @@ public sealed class GangEvent
 }
 
 /// <summary>An event fired and waiting for its answer: its id, the day it fired, and the subjects drawn for it.
-/// Those are a crew member's id, a faction id and a rival's faction id, each null when it names none.</summary>
-public sealed record PendingEvent(string Id, int Day, int? Crew = null, string? Faction = null, string? Rival = null);
+/// Those are a crew member's id, a faction id and a rival's faction id. A treasure's is its index in
+/// <see cref="Spoils.Treasures"/>, with its buyer's price. Each is null when the event names none.</summary>
+public sealed record PendingEvent(string Id, int Day, int? Crew = null, string? Faction = null, string? Rival = null, int? Treasure = null, int? Price = null);
 
 /// <summary>
 /// The events between sorties, read from the committed <c>CSVM/data/career_events.json</c>. A new event is a
@@ -201,6 +205,9 @@ public sealed class CareerEvents
 
     /// <summary>The event a radio operator's catch of a sabotage or a tip-off raises over the culprit (<see cref="Jobs.Accept(int)"/>, <see cref="CareerState.Travel"/>).</summary>
     public const string TraitorSuspected = "traitor-suspicion";
+
+    /// <summary>The event a broker's buyer for a treasure raises (<see cref="Spoils.FindBuyer"/>).</summary>
+    public const string TreasureBuyer = "treasure-buyer";
 
     private const int ChanceDraw = 0;
     private const int PickDraw = 1;
@@ -263,7 +270,7 @@ public sealed class CareerEvents
     }
 
     /// <summary><paramref name="text"/> with the subjects of <paramref name="pending"/> named in place of {crew},
-    /// {faction}, {rival} and {port}.</summary>
+    /// {faction}, {rival}, {port}, {treasure} and {price}.</summary>
     public static string Fill(string text, CareerState state, PendingEvent pending)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -274,7 +281,9 @@ public sealed class CareerEvents
             .Replace("{crew}", state.Hands.Crew.FirstOrDefault(c => c.Id == pending.Crew)?.Name ?? string.Empty, StringComparison.Ordinal)
             .Replace("{faction}", Named(pending.Faction), StringComparison.Ordinal)
             .Replace("{rival}", Named(pending.Rival), StringComparison.Ordinal)
-            .Replace("{port}", state.Voyage.Moored.Name, StringComparison.Ordinal);
+            .Replace("{port}", state.Voyage.Moored.Name, StringComparison.Ordinal)
+            .Replace("{treasure}", pending.Treasure is { } at && at < state.Spoils.Treasures.Count ? state.Spoils.Treasures[at].Name : string.Empty, StringComparison.Ordinal)
+            .Replace("{price}", string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", pending.Price ?? 0), StringComparison.Ordinal);
     }
 
     /// <summary>The event <paramref name="id"/>, or null for none or an id the table lacks.</summary>

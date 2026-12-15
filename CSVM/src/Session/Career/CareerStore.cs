@@ -108,6 +108,11 @@ public sealed class CareerStore
                 w.WriteNumber("daysAway", state.Hands.DaysAway);
             }
 
+            if (state.Hands.Rations > 0)
+            {
+                w.WriteNumber("rations", state.Hands.Rations);
+            }
+
             // Optional, written only while a faction's standing is off 0: the standing by faction id.
             if (state.Standing.All.Count > 0)
             {
@@ -252,6 +257,12 @@ public sealed class CareerStore
                 if (pending.Rival != null)
                 {
                     w.WriteString("rival", pending.Rival);
+                }
+
+                if (pending is { Treasure: { } asked, Price: { } price })
+                {
+                    w.WriteNumber("treasure", asked);
+                    w.WriteNumber("price", price);
                 }
 
                 w.WriteEndObject();
@@ -399,6 +410,18 @@ public sealed class CareerStore
                 w.WriteEndArray();
             }
 
+            // Optional, written only with a treasure aboard.
+            if (state.Spoils.Treasures.Count > 0)
+            {
+                w.WriteStartArray("treasures");
+                foreach (var treasure in state.Spoils.Treasures)
+                {
+                    WriteTreasure(w, treasure);
+                }
+
+                w.WriteEndArray();
+            }
+
             // Optional, written only while the brig holds someone.
             if (state.Spoils.Captives.Count > 0)
             {
@@ -495,6 +518,7 @@ public sealed class CareerStore
             state.Hands.ArticlesMode = root.TryGetProperty("articles", out var articles) ? Enum.Parse<ArticlesMode>(articles.GetString() ?? string.Empty) : ArticlesMode.Wages;
             state.Hands.ArticlesSigned = root.TryGetProperty("articlesSigned", out var signed) ? Enum.Parse<ArticlesMode>(signed.GetString() ?? string.Empty) : null;
             state.Hands.DaysAway = root.TryGetProperty("daysAway", out var away) ? Math.Max(0, away.GetInt32()) : 0;
+            state.Hands.Rations = root.TryGetProperty("rations", out var rations) ? Math.Max(0, rations.GetInt32()) : 0;
 
             // The standing is optional, read before any board a missing port refills: a file without it is at 0 with everyone.
             // Its replay goes through Standing.Change, which reviews the rivals assigned above (Rivals.Review). A hated rival the
@@ -646,7 +670,9 @@ public sealed class CareerStore
                     ev.GetProperty("day").GetInt32(),
                     ev.TryGetProperty("crew", out var evCrew) ? evCrew.GetInt32() : null,
                     ev.TryGetProperty("faction", out var evFaction) ? evFaction.GetString() : null,
-                    ev.TryGetProperty("rival", out var evRival) ? evRival.GetString() : null);
+                    ev.TryGetProperty("rival", out var evRival) ? evRival.GetString() : null,
+                    ev.TryGetProperty("treasure", out var evTreasure) ? evTreasure.GetInt32() : null,
+                    ev.TryGetProperty("price", out var evPrice) ? evPrice.GetInt32() : null);
             }
 
             state.Jobs.LastEventDay = root.TryGetProperty("eventDay", out var eventDay) ? eventDay.GetInt32() : null;
@@ -680,6 +706,12 @@ public sealed class CareerStore
                 root.TryGetProperty("zeppelinPrizes", out var z)
                     ? z.EnumerateArray().Select(p => new ZeppelinPrize(p.GetProperty("node").GetString() ?? string.Empty, p.GetProperty("price").GetInt32())).ToList()
                     : new());
+
+            // The treasures are optional: a file without them has none.
+            if (root.TryGetProperty("treasures", out var treasures))
+            {
+                state.Spoils.RestoreTreasures(treasures.EnumerateArray().Select(ReadTreasure).ToList());
+            }
 
             // The brig is optional: a file without it holds no captive, and a captive without a faction was taken before factions.
             if (root.TryGetProperty("brig", out var brig))
@@ -1585,6 +1617,22 @@ public sealed class CareerStore
             board.GetProperty("offers").EnumerateArray().Select(c => ReadContract(c, state.Rivals)).ToList());
     }
 
+    private static void WriteTreasure(Utf8JsonWriter w, Treasure treasure)
+    {
+        w.WriteStartObject();
+        w.WriteString("id", treasure.Id);
+        w.WriteNumber("value", treasure.Value);
+        if (treasure.AskedOn is { } asked)
+        {
+            w.WriteNumber("askedOn", asked);
+        }
+
+        w.WriteEndObject();
+    }
+
+    private static Treasure ReadTreasure(JsonElement t) =>
+        new(t.GetProperty("id").GetString() ?? string.Empty, t.GetProperty("value").GetInt32(), t.TryGetProperty("askedOn", out var asked) ? asked.GetInt32() : null);
+
     private static void WriteContract(Utf8JsonWriter w, Contract c)
     {
         w.WriteStartObject();
@@ -1666,6 +1714,18 @@ public sealed class CareerStore
             w.WriteString("scenarioHash", c.ScenarioHash);
         }
 
+        // Optional, written only on a tip: a contract without a haul is paid by its fee.
+        if (c.Tip)
+        {
+            w.WriteNumber("haul", c.Haul);
+        }
+
+        if (c.Treasure is { } treasure)
+        {
+            w.WritePropertyName("treasure");
+            WriteTreasure(w, treasure);
+        }
+
         // Optional, written only over a generated world, its grid once a briefing solved it (PLAN-generated-worlds decision 21).
         if (c.Generated is { } stage)
         {
@@ -1715,6 +1775,8 @@ public sealed class CareerStore
             // A scenario gone or changed since its offer is withdrawn from the board, and flies as generated once taken.
             Scenario = c.TryGetProperty("scenario", out var scenario) ? scenario.GetString() : null,
             ScenarioHash = c.TryGetProperty("scenarioHash", out var hash) ? hash.GetString() : null,
+            Haul = c.TryGetProperty("haul", out var haul) ? haul.GetInt32() : 0,
+            Treasure = c.TryGetProperty("treasure", out var treasure) ? ReadTreasure(treasure) : null,
             Generated = c.TryGetProperty("generated", out var g)
                 ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),
                     g.TryGetProperty("cells", out var cells)

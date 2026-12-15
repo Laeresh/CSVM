@@ -83,11 +83,12 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
             { Width = TextWidth + 8f, Height = OfferPitch - 3f });
         }
 
-        for (int t = 0; Picked(state, pick) is { } bargain && t < TermCount(state, bargain); t++)
+        var bargain = Picked(state, pick);
+        foreach (var (t, slot) in bargain == null ? Enumerable.Empty<(int, int)>() : TermsOf(state, bargain).Select((t, slot) => (t, slot)))
         {
-            float y = Flow(state, bargain, Career.Weather).Points + TermsDrop + (t * TermPitch);
+            float y = Flow(state, bargain!, Career.Weather).Points + TermsDrop + (slot * TermPitch);
             rows.Add(TermRow(CareerContractsPage.LessRowPrefix, t, "-", 0f, y, Term(terms, t) > 0));
-            rows.Add(TermRow(CareerContractsPage.MoreRowPrefix, t, "+", TermButton + 6f, y, CanSpend(state, bargain, terms, t)));
+            rows.Add(TermRow(CareerContractsPage.MoreRowPrefix, t, "+", TermButton + 6f, y, CanSpend(state, bargain!, terms, t)));
         }
 
         rows.Add(FootPlaque(CareerContractsPage.AcceptKey, Lines.Text("career_contracts.accept"), 0, 3, Picked(state, pick) != null && AcceptRefusal(state) == null));
@@ -124,9 +125,10 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         return CareerContractsPage.OfferRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    /// <summary>The fee's plus, then ACCEPT, then FLY; ABANDON is left to a deliberate press.</summary>
+    /// <summary>The terms' pluses, the fee's first, then ACCEPT, then FLY; ABANDON is left to a deliberate press.</summary>
     public override IEnumerable<string> PickActions() =>
-        new[] { CareerContractsPage.MoreRowPrefix + "0", CareerContractsPage.AcceptKey, CareerContractsPage.FlyKey };
+        Enumerable.Range(0, TermWords.Length).Select(t => CareerContractsPage.MoreRowPrefix + t.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .Append(CareerContractsPage.AcceptKey).Append(CareerContractsPage.FlyKey);
 
     /// <summary>The pad rule, and a term's button or ACCEPT that its press greyed goes on to the first live action. The
     /// focus stays on the page: ACCEPT once the points run out, FLY once the job is taken.</summary>
@@ -190,9 +192,9 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         {
             Write(layers, PointsLine(state, picked, terms), right, flow.Points, TextWidth, DetailSize, bold: true);
             float textX = right + (2f * TermButton) + 14f;
-            for (int t = 0; t < TermCount(state, picked); t++)
+            foreach (var (t, slot) in TermsOf(state, picked).Select((t, slot) => (t, slot)))
             {
-                Write(layers, TermText(state, picked, terms, t), textX, flow.Points + TermsDrop + (t * TermPitch) + 3f, right + TextWidth - textX, DetailSize, bold: false);
+                Write(layers, TermText(state, picked, terms, t), textX, flow.Points + TermsDrop + (slot * TermPitch) + 3f, right + TextWidth - textX, DetailSize, bold: false);
             }
 
             if (AcceptRefusal(state) is { } refusal)
@@ -282,7 +284,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
     private void ComposeSides(BoardLayers layers, CareerState state, Contract job, float top)
     {
         float x = TextX(right: true);
-        var sides = new[] { (job.EmployerFaction, "employer"), (job.TargetFaction, "target") };
+        var sides = new[] { (job.EmployerFaction, job.Tip ? "source" : "employer"), (job.TargetFaction, "target") };
         foreach (var (faction, role) in sides)
         {
             if (faction == null)

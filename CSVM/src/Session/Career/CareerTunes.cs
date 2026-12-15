@@ -19,12 +19,15 @@ public sealed record CareerTunes
     /// <summary>A reveal that leaves nothing hidden, the radio room's top level.</summary>
     public const int RevealAll = int.MaxValue;
 
+    /// <summary>Every offer a commission, no tips: <see cref="CommissionShares"/> for a board whose rolled jobs must stand.</summary>
+    public static readonly IReadOnlyList<double> AllCommissions = new[] { 1.0, 1.0, 1.0, 1.0, 1.0 };
+
     /// <summary>The defaults the design starts from.</summary>
     public static CareerTunes Default { get; } = new();
 
-    /// <summary>The defaults with every event switched off, for a test's career that must not be blocked by an
-    /// event it did not ask for. Tunes are not saved, so a loaded career runs on <see cref="Default"/> for its options.</summary>
-    public static CareerTunes Quiet { get; } = new() { EventChances = new Dictionary<EventTrigger, double>(), Collectors = false };
+    /// <summary>The defaults with every event switched off, for a test's career that must not be blocked by one
+    /// it did not ask for. Every offer is a commission. Tunes are not saved, so a loaded career runs on <see cref="Default"/> for its options.</summary>
+    public static CareerTunes Quiet { get; } = new() { EventChances = new Dictionary<EventTrigger, double>(), Collectors = false, CommissionShares = AllCommissions };
 
     /// <summary>Cash a new career starts with, in dollars.</summary>
     public int StartingCash { get; init; } = 6000;
@@ -414,6 +417,13 @@ public sealed record CareerTunes
         [GoodsKind.Coal] = 120,
     };
 
+    /// <summary>TUNE. The rations in one crate of each goods the crew can eat; a ration feeds one of the crew for a week. Both
+    /// cost about 25 dollars a ration. The crew eats the first kind first.</summary>
+    public IReadOnlyList<(GoodsKind Goods, int Rations)> CrateRations { get; init; } = new[] { (GoodsKind.Grain, 4), (GoodsKind.Cattle, 10) };
+
+    /// <summary>TUNE. What a payday under way without a ration for everyone costs every member.</summary>
+    public int MoraleShortRations { get; init; } = 8;
+
     /// <summary>What a port pays for its <see cref="Port.Dear"/> goods and for its <see cref="Port.Cheap"/> goods,
     /// times the base. Provisional, the user to confirm.</summary>
     public double CargoDearFactor { get; init; } = 1.3;
@@ -686,6 +696,35 @@ public sealed record CareerTunes
 
     /// <summary>What a met contract adds to its employer's standing (<see cref="Standing.Weigh"/>). Provisional, the user to confirm.</summary>
     public int StandingGain { get; init; } = 10;
+
+    /// <summary>TUNE. The share of a board's offers that are paid commissions, by the employer's standing tier, hated first.
+    /// The rest are tips (<see cref="Contract.Tip"/>). Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> CommissionShares { get; init; } = new[] { 0.0, 0.0, 0.15, 0.3, 0.45 };
+
+    /// <summary>TUNE. A tip's haul over the fee its job would pay (<see cref="Contract.Haul"/>). The crates, the hull and the captives come on top.
+    /// Provisional, the user to confirm.</summary>
+    public double HaulFactor { get; init; } = 1.0;
+
+    /// <summary>TUNE. The chance a tip on a hull or a train carries a <see cref="Treasure"/> instead of cash, by skulls from 1.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> TreasureChances { get; init; } = new[] { 0.02, 0.05, 0.1, 0.15, 0.25 };
+
+    /// <summary>What a treasure is worth (<see cref="Treasure.Roll"/>), the user's 15 to 30 thousand dollars.</summary>
+    public (int Min, int Max) TreasureValue { get; init; } = (15_000, 30_000);
+
+    /// <summary>TUNE. What a buyer offers for a treasure, as a share of its value. Provisional, the user to confirm.</summary>
+    public (double Min, double Max) TreasureOffer { get; init; } = (0.8, 1.25);
+
+    /// <summary>TUNE. The chance a broker in port has found a buyer for a treasure aboard, on an arrival and on a payday
+    /// (<see cref="Spoils.FindBuyer"/>). Provisional, the user to confirm.</summary>
+    public double TreasureBuyerChance { get; init; } = 0.5;
+
+    /// <summary>TUNE. The days before another buyer asks for a treasure the captain kept. Provisional, the user to confirm.</summary>
+    public int TreasureAskDays { get; init; } = 56;
+
+    /// <summary>What a tip brought home adds to the standing of the faction that gave it (<see cref="StandingGainOf"/>).
+    /// Provisional, the user to confirm.</summary>
+    public int StandingTipGain { get; init; } = 3;
 
     /// <summary>What a met contract takes off its target's standing, less than the gain so a balance can be kept.
     /// Provisional, the user to confirm.</summary>
@@ -1555,6 +1594,10 @@ public sealed record CareerTunes
         JobType.Rescue => RescueFeeFactor,
         _ => 1.0,
     };
+
+    /// <summary>What a met <paramref name="contract"/> adds to its employer's standing: <see cref="StandingGain"/>, or
+    /// <see cref="StandingTipGain"/> on a tip, which nobody hired the gang for.</summary>
+    public int StandingGainOf(Contract contract) => contract.Tip ? StandingTipGain : StandingGain;
 
     /// <summary>What an air race staked <paramref name="stake"/> pays at finishing <paramref name="place"/> (1 for first), by
     /// <see cref="AirRacePurses"/>; 0 for no finish (place 0) or a place past the table.</summary>

@@ -7,8 +7,8 @@ using CSVM.Flight.Weapons;
 namespace CSVM.Session.Career;
 
 /// <summary>
-/// What a sortie brings home, owned by <see cref="CareerState"/> as <c>Spoils</c>: the salvage pool, the cargo hold's
-/// crates, found planes, captured zeppelins and the brig's captives. The hub's <see cref="CareerState.CompleteSortie"/> calls <see cref="RollSalvage"/>, <see cref="TakePrizes"/>
+/// What a sortie brings home, owned by <see cref="CareerState"/> as <c>Spoils</c>: the salvage pool, the hold's
+/// crates, treasures, found planes, captured zeppelins and the brig's captives. The hub's <see cref="CareerState.CompleteSortie"/> calls <see cref="RollSalvage"/>, <see cref="TakePrizes"/>
 /// and <see cref="TakeCaptives"/> in its own order; the brig's records and rolls are <see cref="Captive"/>'s.
 /// </summary>
 public sealed class Spoils
@@ -19,6 +19,7 @@ public sealed class Spoils
     private readonly List<PlaneInstance> _foundPlanes = new();
     private readonly List<ZeppelinPrize> _zeppelinPrizes = new();
     private readonly List<Captive> _captives = new();
+    private readonly List<Treasure> _treasures = new();
 
     internal Spoils(CareerState career) => _career = career;
 
@@ -41,6 +42,10 @@ public sealed class Spoils
 
     /// <summary>Captured zeppelins waiting to be sold or ransomed (<see cref="SettleZeppelinPrize"/>).</summary>
     public IReadOnlyList<ZeppelinPrize> ZeppelinPrizes => _zeppelinPrizes;
+
+    /// <summary>The treasures aboard in the order taken, which take no room in the hold. Each waits for a buyer
+    /// (<see cref="FindBuyer"/>); one the captain will not sell stays as the gang's collection.</summary>
+    public IReadOnlyList<Treasure> Treasures => _treasures;
 
     /// <summary>Whether a found plane or a captured zeppelin waits for the captain's call; no contract
     /// is accepted until none does.</summary>
@@ -268,6 +273,51 @@ public sealed class Spoils
 
         _foundPlanes.AddRange(found);
         _zeppelinPrizes.AddRange(zeppelins);
+    }
+
+    /// <summary>Restores the saved treasures; the store's seam.</summary>
+    internal void RestoreTreasures(IEnumerable<Treasure> treasures) => _treasures.AddRange(treasures);
+
+    /// <summary>Takes <paramref name="treasure"/> aboard, or nothing for none.</summary>
+    internal void StowTreasure(Treasure? treasure)
+    {
+        if (treasure != null)
+        {
+            _treasures.Add(treasure);
+        }
+    }
+
+    /// <summary>The offer a broker in port brings for one of the <see cref="Treasures"/> on <paramref name="trigger"/>, as the event that
+    /// asks the captain. Null with no broker, no treasure to ask for or the chance missed. The treasure asked for is not asked for again
+    /// within <see cref="CareerTunes.TreasureAskDays"/>, sold or not.</summary>
+    internal PendingEvent? FindBuyer(EventTrigger trigger)
+    {
+        int day = _career.Day;
+        var open = Enumerable.Range(0, _treasures.Count).Where(i => _treasures[i].AskedOn is not { } asked || day - asked >= Tunes.TreasureAskDays).ToList();
+        var dice = CareerDice.For(_career.Seed, "treasure-buyer", day, (int)trigger);
+        if (trigger == EventTrigger.Trip || open.Count == 0 || !_career.Market.BrokerInPort || dice.Unit(0) >= Tunes.TreasureBuyerChance)
+        {
+            return null;
+        }
+
+        int at = open[dice.Range(1, 0, open.Count - 1)];
+        var (min, max) = Tunes.TreasureOffer;
+        int price = (int)Math.Round(_treasures[at].Value * (min + ((max - min) * dice.Unit(2))) / 100, MidpointRounding.AwayFromZero) * 100;
+        _treasures[at] = _treasures[at] with { AskedOn = day };
+        return new PendingEvent(CareerEvents.TreasureBuyer, day, Treasure: at, Price: price);
+    }
+
+    /// <summary>Sells the treasure <paramref name="offer"/> asks for at its price. Nothing for an event that asks for none.</summary>
+    internal void SellTreasure(PendingEvent offer)
+    {
+        if (offer is not { Treasure: { } at, Price: { } price } || at < 0 || at >= _treasures.Count)
+        {
+            return;
+        }
+
+        _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, price, "treasure: " + _treasures[at].Id);
+        _treasures.RemoveAt(at);
+        _career.Hands.PayShares(price, "of a treasure sale");
     }
 
     /// <summary>Restores the saved brig; the store's seam. A save over the cap keeps every captive.</summary>

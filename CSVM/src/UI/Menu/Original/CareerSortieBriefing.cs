@@ -333,7 +333,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         // Raiders that fly no faction's flag still name the defence's target, as CONTRACTS' raid lines do.
         var (employer, target) = draft.Sides;
         target ??= job.Job == JobType.Defence ? Lines.Text("career.raiders_under_no_flag") : null;
-        foreach (string side in new[] { employer is null ? null : Lines.Format("career_sortie.employer", employer), target is null ? null : Lines.Format("career_sortie.target", target) }.OfType<string>())
+        foreach (string side in new[] { employer is null ? null : Lines.Format(job.Tip ? "career_sortie.tip_from" : "career_sortie.employer", employer), target is null ? null : Lines.Format("career_sortie.target", target) }.OfType<string>())
         {
             Write(slip, side, x, text, width, DetailSize, bold: false);
             text += Pitch;

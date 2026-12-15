@@ -1,0 +1,172 @@
+using System;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Session.Career;
+using CSVM.UI.Campaign;
+using CSVM.UI.Menu.Original;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>The board's tips: which offers become one, what the haul pays and whom it pleases. A treasure is followed
+/// from its sortie to its buyer.</summary>
+[Trait("Tier", "Quick")]
+public class CareerTipTests
+{
+    private static readonly CareerTunes Calm = CareerTunes.Quiet with { CommissionShares = new[] { 0.0, 0.0, 0.0, 0.0, 0.0 } };
+
+    [Fact]
+    public void ABoard_IsMostlyTips_EachOnAJobWithLootAndNoFee_AndACommissionPaysAsItDid()
+    {
+        var tunes = CareerTunes.Default with { AirRaceChance = 0 };
+        var paid = tunes with { CommissionShares = CareerTunes.AllCommissions };
+        var offers = CareerPorts.All.SelectMany(p => Enumerable.Range(1, 12).SelectMany(s => Pairs(p, (ulong)s))).ToList();
+        (Contract Offer, Contract Paid)[] Pairs(Port port, ulong seed)
+        {
+            var (board, plain) = (new ContractBoard(port), new ContractBoard(port));
+            board.Refresh(seed, 1, tunes);
+            plain.Refresh(seed, 1, paid);
+            return board.Offers.Zip(plain.Offers).Where(o => !o.First.Unique).ToArray();
+        }
+
+        var tips = offers.Where(o => o.Offer.Tip).ToList();
+        Assert.InRange(1 - (tips.Count / (double)offers.Count), 0.08, 0.22);
+        Assert.All(offers.Where(o => !o.Offer.Tip), o => Assert.Equal(o.Paid, o.Offer));
+        Assert.All(tips, o =>
+        {
+            Assert.Contains(o.Offer.Job, ContractBoard.LootJobs);
+            Assert.True(CareerSorties.CanFly(o.Offer.Chapter, o.Offer.Job), $"{o.Offer.Job} on {o.Offer.Chapter}");
+            Assert.Equal((0, o.Paid.Id, o.Paid.Threat, o.Paid.Seed), (o.Offer.Fee, o.Offer.Id, o.Offer.Threat, o.Offer.Seed));
+            var (min, max) = tunes.FeeBand(o.Offer.Threat);
+            double factor = tunes.FeeFactor(o.Offer.Job) * tunes.HaulFactor;
+            Assert.InRange(o.Offer.Haul, (min * factor) - 100, (max * factor) + 100);
+            Assert.NotNull(o.Offer.EmployerFaction);
+        });
+        Assert.All(ContractBoard.LootJobs, j => Assert.Contains(tips, o => o.Offer.Job == j));
+
+        // A treasure is worth what the tunes say, and only a hull or a train carries one.
+        var treasures = tips.Where(o => o.Offer.Treasure != null).Select(o => o.Offer).ToList();
+        Assert.NotEmpty(treasures);
+        Assert.All(treasures, o => Assert.InRange(o.Treasure!.Value, 15_000, 30_000));
+        Assert.DoesNotContain(treasures, o => o.Job is JobType.Strike or JobType.Smuggling);
+    }
+
+    [Fact]
+    public void AWonTip_PaysItsHaulAsLoot_AndPleasesItsSourceALittle_AFailedOneCostsNoStanding()
+    {
+        var state = Gang(Calm);
+        var tip = Take(state, new Contract(900, JobType.Strike, EmployerKind.Nation, 2, 0, 0, 30, 5, EmployerFaction: "british", TargetFaction: "russian", Haul: 4_000));
+        var won = state.CompleteSortie(new SortieResult { PrimaryMet = true });
+
+        Assert.Equal((4_000, (Treasure?)null), (won.Fee, won.Treasure));
+        Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Sale && e.Cash == 4_000);
+        Assert.DoesNotContain(state.Ledger.Entries, e => e.Category == LedgerCategory.ContractFee);
+        Assert.Equal((state.Tunes.StandingTipGain, -state.Tunes.StandingTargetLoss), (state.Standing.Of("british"), state.Standing.Of("russian")));
+
+        Take(state, tip with { Id = 901 });
+        Assert.Equal(0, state.CompleteSortie(new SortieResult { PrimaryMet = false }).Paid);
+        Take(state, tip with { Id = 902 });
+        state.Jobs.AbandonContract();
+        Assert.Equal(state.Tunes.StandingTipGain, state.Standing.Of("british"));
+    }
+
+    [Fact]
+    public void ATreasure_ComesHomeInsteadOfCash_TakesNoHold_AndSurvivesASave()
+    {
+        var state = Gang(Calm);
+        var egg = new Treasure("career_treasure.jewelled_egg", 22_000);
+        Take(state, new Contract(900, JobType.Strike, EmployerKind.Nation, 2, 0, 0, 30, 5, EmployerFaction: "british", TargetFaction: "russian", Haul: 4_000, Treasure: egg));
+
+        // The taken contract keeps its haul through a save.
+        var taken = CareerStore.Deserialize(CareerStore.Serialize(state))!.Jobs.ActiveContract!;
+        Assert.Equal((4_000, 22_000, egg), (taken.Haul, taken.HaulValue, taken.Treasure));
+
+        int room = state.Market.CargoRoom;
+        var won = state.CompleteSortie(new SortieResult { PrimaryMet = true });
+        Assert.Equal((0, egg), (won.Fee, won.Treasure));
+        Assert.Equal(new[] { egg }, state.Spoils.Treasures);
+        Assert.Equal(room, state.Market.CargoRoom);
+        Assert.False(state.Spoils.PrizePending);
+        Assert.Equal(new[] { ("A jewelled egg of the last tsar", 22_000) }, CareerHangarContent.Treasures(state, kept: false));
+        Assert.Equal(new[] { egg }, CareerStore.Deserialize(CareerStore.Serialize(state))!.Spoils.Treasures);
+    }
+
+    [Fact]
+    public void ABuyer_ComesOnlyThroughABrokerInPort_AndTheCaptainSellsOrKeeps()
+    {
+        var state = Gang(Calm with { TreasureBuyerChance = 1, BrokerChance = 0 });
+        state.Spoils.StowTreasure(new Treasure("career_treasure.jewelled_egg", 20_000));
+        state.Market.RollBrokers();
+        Assert.Null(state.Spoils.FindBuyer(EventTrigger.Payday));
+        state.Market.RestoreBroker(state.Voyage.Moored);
+
+        state.Jobs.RollEvent(EventTrigger.Payday);
+        var offer = state.Jobs.PendingEvent!;
+        Assert.Equal(CareerEvents.TreasureBuyer, offer.Id);
+        Assert.InRange(offer.Price!.Value, 16_000, 25_000);
+        string box = CareerBridgeContent.EventBox(state, 3)!.Value.Message;
+        Assert.Contains("a jewelled egg of the last tsar", box, StringComparison.Ordinal);
+        Assert.Contains(FormattableString.Invariant($"1. Sell it for ${offer.Price:N0}"), box, StringComparison.Ordinal);
+        Assert.DoesNotContain('{', box);
+        Assert.Equal(offer, CareerStore.Deserialize(CareerStore.Serialize(state))!.Jobs.PendingEvent);
+
+        // Kept, it stays, and no buyer asks for it again until the days are up.
+        state.Jobs.AnswerEvent(1);
+        Assert.Single(state.Spoils.Treasures);
+        Assert.Null(state.Spoils.FindBuyer(EventTrigger.Payday));
+        state.Spoils.StowTreasure(new Treasure("career_treasure.violin", 16_000));
+
+        // The other sells at the buyer's price.
+        int cash = state.Ledger.Cash;
+        state.Jobs.PendingEvent = state.Spoils.FindBuyer(EventTrigger.Arrival);
+        int price = state.Jobs.PendingEvent!.Price!.Value;
+        state.Jobs.AnswerEvent(0);
+        Assert.Equal(cash + price, state.Ledger.Cash);
+        Assert.Equal("career_treasure.jewelled_egg", Assert.Single(state.Spoils.Treasures).Id);
+    }
+
+    [Fact]
+    public void EveryTip_HasItsOwnStory_AndItsDebriefNamesTheHaul()
+    {
+        var state = Gang(Calm);
+        foreach (var job in ContractBoard.LootJobs)
+        {
+            foreach (var treasure in new[] { null, new Treasure("career_treasure.violin", 16_000) }.Where(t => t == null || job is not (JobType.Strike or JobType.Smuggling)))
+            {
+                for (ulong seed = 1; seed <= 12; seed++)
+                {
+                    var tip = new Contract(1, job, EmployerKind.Nation, 2, 0, 0, 30, seed, EmployerFaction: "british", TargetFaction: "russian", Haul: 4_200, Treasure: treasure);
+                    string story = CareerProse.Shipped.Story(state, tip, 0)!;
+                    Assert.Contains(treasure == null ? "$4,200" : "a Stradivarius violin", story, StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain('{', story + CareerProse.Shipped.Tail(tip, new Godot.Vector3(0f, 0f, -1000f), null)!);
+                }
+            }
+        }
+
+        var flown = Take(state, new Contract(900, JobType.CargoRaid, EmployerKind.Nation, 2, 0, 0, 30, 5, EmployerFaction: "british", TargetFaction: "russian", Haul: 4_200,
+            Treasure: new Treasure("career_treasure.violin", 16_000)));
+        var result = new SortieResult { PrimaryMet = true };
+        var ending = new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 60f, result);
+        var page = new CareerDebriefPage(state, flown, ending, state.CompleteSortie(result), CampaignLayout.Fallback, _ => "rounds", id => id);
+        Assert.Contains(("a Stradivarius violin", "$16,000"), page.BillRows);
+    }
+
+    [Fact]
+    public void ATip_OffersNoFeeAndNoExpenses_ToNegotiate()
+    {
+        var state = Gang(Calm);
+        var tip = new Contract(1, JobType.CargoRaid, EmployerKind.Nation, 2, 0, 0, 30, 5, EmployerFaction: "british", TargetFaction: "russian", Haul: 4_200);
+        Assert.Equal(new[] { 1, 3 }, CareerContractsContent.TermsOf(state, tip));
+        Assert.Equal(new[] { 0, 1, 2, 3 }, CareerContractsContent.TermsOf(state, tip with { Haul = 0, Fee = 4_200 }));
+        Assert.StartsWith("Tip from ", CareerContractsContent.OfferSides(state, tip), StringComparison.Ordinal);
+    }
+
+    private static Contract Take(CareerState state, Contract contract)
+    {
+        state.Voyage.Board.Post(contract);
+        return state.Jobs.Accept(contract.Id)!;
+    }
+
+    private static CareerState Gang(CareerTunes tunes) =>
+        CareerState.New("Tip Gang", 7, new[] { new CustomPlaneDef { Name = "Raider", Airframe = 5, Engine = 1, ArmourNose = 2, PaintPattern = CustomPlaneDef.StockPattern } }, tunes);
+}

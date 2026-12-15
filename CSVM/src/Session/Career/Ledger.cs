@@ -49,6 +49,9 @@ public enum LedgerCategory
 
     /// <summary>An air race's stake and its purse (<see cref="CareerTunes.AirRacePurse"/>).</summary>
     Wager,
+
+    /// <summary>The rations a payday in port buys for the crew the hold cannot feed (<see cref="Hands.Feed"/>).</summary>
+    Provisions,
 }
 
 /// <summary>One line of the ledger: the day, its kind, and how it moved cash and debt. A

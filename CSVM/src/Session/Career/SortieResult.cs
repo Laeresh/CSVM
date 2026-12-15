@@ -193,6 +193,9 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
 {
     public int Paid => Fee + Bonus + BonusPay;
 
+    /// <summary>The treasure a tip brought home, null for none.</summary>
+    public Treasure? Treasure { get; init; }
+
     /// <summary>The captives the brig took and those released past its capacity.</summary>
     public CaptiveOutcome? Captives { get; init; }
 

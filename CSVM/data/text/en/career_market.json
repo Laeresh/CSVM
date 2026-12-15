@@ -58,6 +58,7 @@
   "in_the_hold": "In the hold: {0}",
   "none": "none",
   "on_the_shelf": "On the shelf: {0}",
+  "rations_a_crate": "Rations in a crate: {0}",
   "cargo_hold_of_crates": "Cargo hold: {0} of {1} crates",
   "price_per": "Price {0}{1}",
   "the_port_pays_per": "The port pays {0}{1}",

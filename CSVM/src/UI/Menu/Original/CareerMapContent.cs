@@ -43,6 +43,12 @@ internal static class CareerMapContent
             lines.Add(Lines.Format("career_chart.fuel", Days(quote.Days), Money(quote.Fuel)));
         }
 
+        // The trip passes a payday with too little food aboard (Hands.Feed).
+        if (quote.Days > 0 && state.Day + quote.Days >= state.NextPayday && state.Hands.RationsAboard < state.Hands.Crew.Count)
+        {
+            lines.Add(Lines.Format("career_chart.short_rations", state.Hands.RationsAboard, state.Hands.Crew.Count));
+        }
+
         // The map's mark of the Legends act: a port in the running or warned act's region names it (C22).
         if ((CareerBridgeContent.Act(state) ?? CareerBridgeContent.Warned(state)) is { } act && act.Act.Region == port.Region)
         {

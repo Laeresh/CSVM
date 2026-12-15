@@ -381,6 +381,13 @@ public sealed class Market
     /// <see cref="BuyPrice"/>. It is never under <see cref="CargoPrice"/>, so buying and selling back at one port never pays.</summary>
     public int CargoBuyPrice(GoodsKind kind) => Math.Max(BuyPrice(Cargo.PortPrice(kind, _career.Voyage.Moored, Tunes)), CargoPrice(kind));
 
+    /// <summary>What <paramref name="count"/> loose rations cost at the moored port: their share of a grain crate's <see cref="CargoBuyPrice"/>.</summary>
+    public int RationsPrice(int count)
+    {
+        var (goods, rations) = Tunes.CrateRations[0];
+        return (int)Math.Round((double)count * CargoBuyPrice(goods) / rations, MidpointRounding.AwayFromZero);
+    }
+
     /// <summary>Buys <paramref name="count"/> crates of <paramref name="kind"/> off the moored shelf into the cargo hold at
     /// <see cref="CargoBuyPrice"/>, a <see cref="LedgerCategory.Market"/> line. Refused as <see cref="BuyRounds"/> is, with
     /// no room in the hold, or while raiders hold the trip.</summary>

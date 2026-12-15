@@ -40,8 +40,8 @@ public class CareerEventsTests
         Assert.All(table.All, e =>
         {
             Assert.InRange(e.Choices.Count, 2, 3);
-            // Only the debt warning, which the career raises itself, is never drawn.
-            Assert.True((e.Weight > 0) != (e.Id == CareerEvents.DebtWarning) && e.Text.Length > 0, e.Id);
+            // Only the debt warning and a treasure's buyer, which the career raises itself, are never drawn.
+            Assert.True((e.Weight > 0) != (e.Id is CareerEvents.DebtWarning or CareerEvents.TreasureBuyer) && e.Text.Length > 0, e.Id);
             Assert.All(e.Choices, c => Assert.False(string.IsNullOrWhiteSpace(c.Text), e.Id));
         });
         Assert.Equal(Enum.GetValues<EventTrigger>(), table.All.Select(e => e.Trigger).Distinct().OrderBy(t => t));

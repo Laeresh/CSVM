@@ -158,6 +158,7 @@ public class CareerNegotiationTests
         var feature = new CareerFeature(() => store, newSeed: () => 7);
         feature.Start("Rusty Gulls");
         var state = feature.Current!;
+        PaidBoard.Convert(state);
         var active = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id, new Negotiation(2, 0, 0))!;
         var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(active),
             CareerSorties.SortieOf(active, 0), new[] { "player_bhawk" });
@@ -174,7 +175,7 @@ public class CareerNegotiationTests
     {
         var starters = new[] { 0, 1 }.Select(i =>
             new CustomPlaneDef { Name = "Plane " + i, Airframe = 5, Engine = 1, ArmourNose = 2, PaintPattern = CustomPlaneDef.StockPattern });
-        return CareerState.New("Negotiating Gang", Seed, starters, new CareerTunes { SalvageRuinChance = 0 });
+        return CareerState.New("Negotiating Gang", Seed, starters, PaidBoard.Tunes with { SalvageRuinChance = 0 });
     }
 
     private static EnemyDown Down() =>

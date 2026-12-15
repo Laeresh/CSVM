@@ -19,7 +19,7 @@ public class CareerCargoRaidTests
     // The suite's --career-seed= raid on C3, threat 3, near the mooring with five escorts and two reserves.
     private const ulong RaidSeed = 47;
 
-    private static readonly CareerTunes Tunes = CareerTunes.Default;
+    private static readonly CareerTunes Tunes = PaidBoard.Tunes;
 
     private readonly ITestOutputHelper _out;
 

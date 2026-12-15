@@ -21,7 +21,7 @@ public class CareerWorldsTests
             for (int day = 1; day <= 200; day++)
             {
                 // The board's own offers; a neighbour's (id below 0) fly Barstow's world, which CareerGeneratedWorldsTests covers.
-                board.Refresh(11, day, CareerTunes.Default);
+                board.Refresh(11, day, PaidBoard.Tunes);
                 jobs.UnionWith(board.Offers.Where(o => o.Id > 0).Select(o => o.Job));
                 Assert.All(board.Offers.Where(o => o.Id > 0), o => Assert.Equal(port.World, o.Chapter));
             }

@@ -94,6 +94,8 @@ public sealed class CareerDebriefPage
                 ? new[] { (Lines.Text("career_sortie.legends_fee"), Money(legends.Fee)), (Lines.Text("career_sortie.act_bonus"), Money(legends.Bonus)) }
                     .Concat(legends.Plane is { } plane ? new[] { (Lines.Text("career_sortie.plane_kept"), plane.Build.Name) } : Array.Empty<(string, string)>())
                 : _contract?.Job == JobType.AirRace ? new[] { (Lines.Text("career_sortie.stake"), Money(_outcome.Stake)), (Lines.Text("career_sortie.purse"), Money(_outcome.Fee)) }
+                : _contract is { Tip: true } ? new[] { _outcome.Treasure is { } treasure ? (treasure.Name, Money(treasure.Value)) : (Lines.Text("career_sortie.haul"), Money(_outcome.Fee)),
+                    (Lines.Text("career_sortie.secondary_bonus"), Money(_outcome.Bonus)) }
                 : new[] { (Lines.Text("career_sortie.contract_fee"), Money(_outcome.Fee)), (Lines.Text("career_sortie.secondary_bonus"), Money(_outcome.Bonus)) };
             return pay.Concat(defence).Concat(rounds).Concat(rockets).Concat(StandingRows()).ToList();
         }

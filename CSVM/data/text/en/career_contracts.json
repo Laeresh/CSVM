@@ -18,6 +18,8 @@
   "our_pilot_down": "Our pilot down",
   "against": "Against {0}",
   "sides": "{0} vs {1}",
+  "tip": "Tip from {0}",
+  "tip_against": "Tip from {0} on {1}",
   "bonus": "Bonus: {0}",
   "ambush_expected_threat": "Ambush expected, +{0} threat",
   "double_cross_expected": "Double-cross expected",

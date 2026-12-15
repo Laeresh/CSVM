@@ -11,12 +11,25 @@ using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
 namespace CSVM.UI.Menu.Original;
 
+/// <summary>The Hangar tab's leaves in the order the log turns them.</summary>
+internal enum HangarLeaf
+{
+    /// <summary>The planes and the shop queue.</summary>
+    Deck,
+
+    /// <summary>The hold's stock.</summary>
+    Hold,
+
+    /// <summary>The treasures aboard.</summary>
+    Treasure,
+}
+
 /// <summary>
 /// The logbook's Hangar tab, the hangar deck as a spread. The planes stand down the left page, the
 /// picked one washed. The right page shows the pick's armour and fit, then the shop queue's numbered tickets in
 /// work order, the pick's with UP, FIRST and DROP. QUEUE REPAIR, QUEUE ALL, REFIT and STRIP ALL stand at its foot,
 /// on <see cref="CareerHangarPage"/>'s keys and actions. REFIT lays a refit visit (<see cref="CareerRefitPage"/>) in the spread's place.
-/// The HOLD bookmark out of the log's right edge turns a leaf to the hold's stock, a HANGAR bookmark out of the left turning back.
+/// The HOLD and TREASURE bookmarks out of the log's right edge turn to the hold's stock and the treasures (<see cref="HangarLeaf"/>).
 /// </summary>
 internal sealed class CareerHangarSpread : CareerLogbookPage
 {
@@ -29,7 +42,10 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     /// <summary>The hold's bookmark, which turns to the hold's spread.</summary>
     public const string HoldKey = "LH_HOLD";
 
-    /// <summary>The hold's HANGAR bookmark, in the HOLD bookmark's place while the hold shows, which turns back to the deck.</summary>
+    /// <summary>The bookmark under the hold's, which turns to the treasures' spread.</summary>
+    public const string TreasureKey = "LH_TREASURE";
+
+    /// <summary>The HANGAR bookmark of the hold and the treasures, which turns back to the deck.</summary>
     public const string HangarKey = "LH_HANGAR";
 
     // A plane's block: its name row, then its state line under it. A block of wrapped lines takes BlockPitch.
@@ -37,11 +53,12 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     private const float StateDrop = 20f;
     private const float BlockPitch = 13f;
 
-    // The bookmark: a tab plate standing out of the log's right edge, tucked under it, level with the headings.
-    // The hold's HANGAR bookmark stands out of the left edge, the way its leaf turns back.
+    // A bookmark: a tab plate standing out of the log's right edge, tucked under it, the first level with the headings.
+    // A leaf already turned has its bookmark out of the left edge, the way it turns back.
     private const float MarkX = LogX + (2f * LogHalf) - 8f;
     private const float BackMarkX = LogX + 8f - TabWidth;
     private const float MarkY = HeadingTop;
+    private const float MarkPitch = TabHeight + 6f;
 
     // A line of the hold's lists, a kind's heading or one stock, and the counts' column at its end.
     private const float StockPitch = 18f;
@@ -87,10 +104,14 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     // The hold's spread: the rounds and rockets down the left page, the guns and engines down the right.
     private readonly Scroll _ammunition;
     private readonly Scroll _parts;
+
+    // The treasures' spread: those to sell down the left page, the collection down the right.
+    private readonly Scroll _treasures;
+    private readonly Scroll _collection;
     private int _pick;
 
-    // Whether the hold's spread shows in the deck's place.
-    private bool _hold;
+    // The leaf the log lies open at.
+    private HangarLeaf _leaf;
 
     // The refit visit whose blueprint and work order lie on the table in place of the spread, or none.
     private CareerRefitPage? _refit;
@@ -103,6 +124,8 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         _tickets = new(chrome, CareerLogbookChrome.ListKey, right: true, TicketsTop, TicketsFoot);
         _ammunition = new(chrome, "LH_HOLD_AMMUNITION", right: false, BodyTop, PageFoot);
         _parts = new(chrome, "LH_HOLD_PARTS", right: true, BodyTop, PageFoot);
+        _treasures = new(chrome, "LH_TREASURES", right: false, BodyTop, PageFoot);
+        _collection = new(chrome, "LH_COLLECTION", right: true, BodyTop, PageFoot);
     }
 
     /// <summary>The log lies open but while a refit's blueprint lies on the table.</summary>
@@ -115,12 +138,12 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     internal bool CapturingText => _refit?.CapturingText ?? false;
 
     /// <summary>Back on a refit drops its lifted sheet, or puts the career back and takes the blueprint up, asking first when
-    /// it changed (<see cref="AskLeave"/>). On the hold it turns back to the deck.</summary>
+    /// it changed (<see cref="AskLeave"/>). On the hold or the treasures it turns back to the deck.</summary>
     public override bool Back()
     {
-        if (_hold)
+        if (_leaf != HangarLeaf.Deck)
         {
-            TurnHold(false);
+            TurnTo(HangarLeaf.Deck);
             return true;
         }
 
@@ -137,9 +160,9 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         return true;
     }
 
-    /// <summary>The picked plane's row on the deck; none on the hold or a refit, which keep their own ways back.</summary>
+    /// <summary>The picked plane's row on the deck; none on another leaf or a refit, which keep their own ways back.</summary>
     public override string? PickKey() =>
-        _refit == null && !_hold && Career.Current is { } state && Pick(state) is { } pick ? PlaneRowPrefix + pick.ToString(CultureInfo.InvariantCulture) : null;
+        _refit == null && _leaf == HangarLeaf.Deck && Career.Current is { } state && Pick(state) is { } pick ? PlaneRowPrefix + pick.ToString(CultureInfo.InvariantCulture) : null;
 
     /// <summary>QUEUE REPAIR, then REFIT (orchestrator default, open to the user).</summary>
     public override IEnumerable<string> PickActions()
@@ -175,13 +198,25 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             return;
         }
 
-        if (_hold)
+        if (_leaf != HangarLeaf.Deck)
         {
-            rows.Add(new OriginalRow(HangarKey, Lines.Text("career_refit.hangar"), OriginalRowKind.TextButton, BackMarkX, MarkY, TabWidth, TabHeight, true, 0, null));
-            return;
+            rows.Add(Mark(HangarKey, Lines.Text("career_refit.hangar"), BackMarkX, 0));
         }
 
-        rows.Add(new OriginalRow(HoldKey, Lines.Text("career_refit.hold"), OriginalRowKind.TextButton, MarkX, MarkY, TabWidth, TabHeight, true, 0, null));
+        if (_leaf != HangarLeaf.Hold)
+        {
+            rows.Add(_leaf == HangarLeaf.Deck ? Mark(HoldKey, Lines.Text("career_refit.hold"), MarkX, 0) : Mark(HoldKey, Lines.Text("career_refit.hold"), BackMarkX, 1));
+        }
+
+        if (_leaf != HangarLeaf.Treasure)
+        {
+            rows.Add(Mark(TreasureKey, Lines.Text("career_refit.treasure"), MarkX, 1));
+        }
+
+        if (_leaf != HangarLeaf.Deck)
+        {
+            return;
+        }
 
         float x = TextX(right: false), pitch = Pitch(state);
         for (int i = 0; i < state.Planes.Count; i++)
@@ -233,11 +268,11 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         {
             _refit.Lists(lists);
         }
-        else if (Career.Current is { } state && _hold)
+        else if (Career.Current is { } state && _leaf != HangarLeaf.Deck)
         {
-            var (ammunition, parts) = Stock(Career, state);
-            lists.Add(_ammunition.List(ammunition.Count, StockPitch));
-            lists.Add(_parts.List(parts.Count, StockPitch));
+            var (left, right) = Pages(state);
+            lists.Add(left.List.List(left.Lines.Count, StockPitch));
+            lists.Add(right.List.List(right.Lines.Count, StockPitch));
         }
         else if (Career.Current is { } deck)
         {
@@ -259,9 +294,9 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             return;
         }
 
-        if (row.Key is HoldKey or HangarKey)
+        if (LeafOf(row.Key) is { } leaf)
         {
-            TurnHold(row.Key == HoldKey);
+            TurnTo(leaf);
             return;
         }
 
@@ -288,7 +323,7 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     }
 
     /// <summary>The deck with each plane's state line, and the pick's fit over the queue's tickets and the planes left out
-    /// of it. On the hold, its stock by kind instead.</summary>
+    /// of it. On another leaf, the hold's stock by kind or the treasures instead.</summary>
     public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         ArgumentNullException.ThrowIfNull(layers);
@@ -303,11 +338,11 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             return;
         }
 
-        if (_hold)
+        if (_leaf != HangarLeaf.Deck)
         {
-            var (ammunition, parts) = Stock(Career, state);
-            ComposeStock(layers, Lines.Text("career_refit.the_hold"), ammunition, _ammunition, right: false);
-            ComposeStock(layers, Lines.Text("career.parts"), parts, _parts, right: true);
+            var (leftPage, rightPage) = Pages(state);
+            ComposeStock(layers, leftPage.Heading, leftPage.Lines, leftPage.List, right: false);
+            ComposeStock(layers, rightPage.Heading, rightPage.Lines, rightPage.List, right: true);
             return;
         }
 
@@ -361,7 +396,7 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             return;
         }
 
-        if (row.Key is HoldKey or HangarKey)
+        if (LeafOf(row.Key) != null)
         {
             Chrome.ComposeTab(row, false, focused, layers);
             return;
@@ -436,53 +471,73 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     {
         _refit?.Scrap();
         _refit = null;
-        _hold = false;
+        _leaf = HangarLeaf.Deck;
     }
 
-    /// <summary>Turns a leaf to the hold's spread, or back from it to the deck; nothing when it already shows.</summary>
-    internal void TurnHold(bool hold)
+    /// <summary>Turns the log to <paramref name="leaf"/>; nothing when it already shows.</summary>
+    internal void TurnTo(HangarLeaf leaf)
     {
-        if (hold == _hold)
+        if (leaf == _leaf)
         {
             return;
         }
 
-        Router.TurnLeaf(backward: !hold);
-        _hold = hold;
+        Router.TurnLeaf(backward: leaf < _leaf);
+        var from = _leaf;
+        _leaf = leaf;
 
-        // One bookmark stands at a time, so the cursor on one goes to the other.
-        if (Chrome.Host.FocusedKey is HoldKey or HangarKey)
+        // The showing leaf has no bookmark, so a cursor on one moves to HANGAR. On the deck it moves to the leaf left.
+        if (Chrome.Host.FocusedKey is { } focused && LeafOf(focused) != null)
         {
-            Chrome.Host.FocusKey(hold ? HangarKey : HoldKey);
+            Chrome.Host.FocusKey(leaf != HangarLeaf.Deck ? HangarKey : from == HangarLeaf.Hold ? HoldKey : TreasureKey);
         }
+    }
+
+    private static HangarLeaf? LeafOf(string key) => key switch
+    {
+        HangarKey => HangarLeaf.Deck,
+        HoldKey => HangarLeaf.Hold,
+        TreasureKey => HangarLeaf.Treasure,
+        _ => null,
+    };
+
+    private static OriginalRow Mark(string key, string label, float x, int place) =>
+        new(key, label, OriginalRowKind.TextButton, x, MarkY + (place * MarkPitch), TabWidth, TabHeight, true, 0, null);
+
+    // A page of treasures: their count and worth in bold over each with its worth.
+    private static List<(string Text, string? Value)> TreasureLines(CareerState state, bool kept)
+    {
+        var treasures = Treasures(state, kept);
+        return treasures.Count == 0 ? new() : treasures.Select(t => (t.Name, (string?)CareerWords.Money(t.Value)))
+            .Prepend((Lines.Format("career_refit.treasures_worth", treasures.Count, CareerWords.Money(treasures.Sum(t => t.Value))), null)).ToList();
     }
 
     // The hold's stock as the two pages list it: each kind with any stock, its heading (no count) over its lines. A blank
     // line stands between kinds.
-    private static (List<(string Text, int? Count)> Ammunition, List<(string Text, int? Count)> Parts) Stock(CareerFeature career, CareerState state)
+    private static (List<(string Text, string? Value)> Ammunition, List<(string Text, string? Value)> Parts) Stock(CareerFeature career, CareerState state)
     {
         var kinds = HoldStock(career, state);
-        List<(string Text, int? Count)> Lines(IEnumerable<(string Heading, List<(string Name, int Count)> Stock)> some) =>
+        List<(string Text, string? Value)> Lines(IEnumerable<(string Heading, List<(string Name, int Count)> Stock)> some) =>
             some.Where(k => k.Stock.Count > 0)
-                .SelectMany((k, i) => k.Stock.Select(s => (s.Name, (int?)s.Count)).Prepend((k.Heading, null)).Prepend((string.Empty, null)).Skip(i == 0 ? 1 : 0))
+                .SelectMany((k, i) => k.Stock.Select(s => (s.Name, (string?)s.Count.ToString("N0", CultureInfo.InvariantCulture))).Prepend((k.Heading, null)).Prepend((string.Empty, null)).Skip(i == 0 ? 1 : 0))
                 .ToList();
         return (Lines(kinds.Take(2)), Lines(kinds.Skip(2)));
     }
 
-    // One page of the hold under its heading: each kind's heading in bold, each stock's name with its count at the line's end.
-    private static void ComposeStock(BoardLayers layers, string heading, List<(string Text, int? Count)> lines, Scroll list, bool right)
+    // One page of the hold or the treasures under its heading. A line with no value is bold, any other ends in it.
+    private static void ComposeStock(BoardLayers layers, string heading, List<(string Text, string? Value)> lines, Scroll list, bool right)
     {
         float x = TextX(right);
         ComposeHeading(layers, heading, right);
         list.ComposeBar(layers, lines.Count, StockPitch);
         foreach (int n in list.Shown(lines.Count, StockPitch))
         {
-            var (text, count) = lines[n];
+            var (text, value) = lines[n];
             float y = list.Y(n, StockPitch);
-            Write(layers, text, x, y, TextWidth - (count == null ? 0f : CountWidth), count == null ? DetailSize : RowSize, bold: count == null);
-            if (count is { } c)
+            Write(layers, text, x, y, TextWidth - (value == null ? 0f : CountWidth), value == null ? DetailSize : RowSize, bold: value == null);
+            if (value != null)
             {
-                layers.Lines.Add(new BoardLine(c.ToString("N0", CultureInfo.InvariantCulture), x, y, TextWidth, RowSize, BoardInk.Row,
+                layers.Lines.Add(new BoardLine(value, x, y, TextWidth, RowSize, BoardInk.Row,
                     Justify: BoardJustify.Right, Colour: Ink));
             }
         }
@@ -510,6 +565,19 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     // The planes' pitch, closer on a full deck, so every block stays above the page's foot.
     private static float Pitch(CareerState state) =>
         Math.Min(PlanePitch, (PageFoot - BodyTop) / Math.Max(1, state.Planes.Count));
+
+    // The showing leaf's two pages: the hold's ammunition and parts, or the treasures to sell and the collection.
+    private ((string Heading, List<(string Text, string? Value)> Lines, Scroll List) Left, (string Heading, List<(string Text, string? Value)> Lines, Scroll List) Right) Pages(CareerState state)
+    {
+        if (_leaf == HangarLeaf.Treasure)
+        {
+            return ((Lines.Text("career_refit.treasure"), TreasureLines(state, kept: false), _treasures),
+                (Lines.Text("career_refit.the_collection"), TreasureLines(state, kept: true), _collection));
+        }
+
+        var (ammunition, parts) = Stock(Career, state);
+        return ((Lines.Text("career_refit.the_hold"), ammunition, _ammunition), (Lines.Text("career.parts"), parts, _parts));
+    }
 
     // Takes the finished visit off the table, the spread back with its plane picked and the cursor on its REFIT.
     private void CloseRefit(int plane)

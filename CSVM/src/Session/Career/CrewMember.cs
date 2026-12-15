@@ -88,6 +88,9 @@ public enum MoraleCause
     DuelLost,
     Event,
     Recruited,
+
+    /// <summary>A payday under way with too little food aboard (<see cref="Hands.Feed"/>).</summary>
+    ShortRations,
 }
 
 /// <summary>

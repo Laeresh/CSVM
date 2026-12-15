@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using CSVM.Session.Career;
 using CSVM.UI.Campaign;
 using static CSVM.UI.Menu.Original.CareerContractsContent;
@@ -58,7 +59,7 @@ internal sealed class CareerContractsPage : CareerActionPage
         }
 
         if (OriginalWidgets.Indexed(row.Key, MoreRowPrefix) is { } more && Career.Current is { } bargaining && Picked(bargaining, _pick) is { } haggled
-            && more < TermCount(bargaining, haggled) && CanSpend(bargaining, haggled, _terms, more))
+            && TermsOf(bargaining, haggled).Contains(more) && CanSpend(bargaining, haggled, _terms, more))
         {
             _terms = Spend(_terms, more, 1);
             return;

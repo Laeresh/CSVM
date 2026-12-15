@@ -211,6 +211,15 @@ internal static class CareerHangarContent
         };
     }
 
+    /// <summary>The treasures aboard by name and worth, the dearest first: those to sell, or the <paramref name="kept"/> ones
+    /// the captain refused a buyer, which are the collection. One an event asks for now is still to sell.</summary>
+    public static List<(string Name, int Value)> Treasures(CareerState state, bool kept)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return state.Spoils.Treasures.Where((t, i) => kept == (t.AskedOn != null && state.Jobs.PendingEvent?.Treasure != i))
+            .OrderByDescending(t => t.Value).Select(t => (char.ToUpperInvariant(t.Name[0]) + t.Name[1..], t.Value)).ToList();
+    }
+
     private static string DamageWords(List<string> damage) => damage.Count == 0 ? Lines.Text("career_refit.nothing_damaged") : Lines.Format("career_refit.damaged", string.Join(", ", damage));
 
     // Each zone that lost armour and each damaged part, by name.

@@ -244,7 +244,7 @@ public sealed class CareerState
 
     /// <summary>Passes <paramref name="days"/> days in port. Each day refreshes every port's board and
     /// works the queue. It brings each hurt member and the shipyard's work a day nearer done. Each
-    /// payday charges wages, upkeep and the debt, then restocks every port's shelf and recruit pool.
+    /// payday charges wages, upkeep, the debt and the food the hold lacks, then restocks every port's shelf and recruit pool.
     /// No day passes while an event waits for its answer.</summary>
     public void AdvanceDays(int days)
     {
@@ -394,8 +394,8 @@ public sealed class CareerState
     }
 
     /// <summary>Applies a flown sortie to the career and closes the active contract. A met primary pays
-    /// the fee (with the weather's share when flown), the tunes' bonus per secondary and each bonus objective
-    /// met. A <see cref="SortieResult.Ferried"/> one is charged the ferry fee per plane flown and skull. Each
+    /// the fee with any weather's share, the tunes' bonus per secondary and each bonus objective
+    /// met, or a tip's haul. A <see cref="SortieResult.Ferried"/> one is charged the ferry fee per plane flown and skull. Each
     /// plane takes its damage and kills, a crashed one a wreck. Each flier is credited (<see cref="Hands.AwardExperience"/>), each crashed one
     /// rolls for injury and the pairing becomes <see cref="LastPairing"/>. The wrecks fill
     /// <see cref="Spoils.Salvage"/>, fired stock leaves the hold, <see cref="Spoils.TakePrizes"/> runs and the days pass.</summary>
@@ -414,6 +414,11 @@ public sealed class CareerState
         var modifiers = ContractModifiers.Roll(contract, CareerWeather.None, Tunes);
         int weather = result.WeatherFlown ? (int)Math.Round(contract.Fee * Tunes.WeatherFeeShare, MidpointRounding.AwayFromZero) : 0;
         int fee = result.PrimaryMet ? contract.Terms.FeeOf(contract.Fee, Tunes) + weather : 0;
+        if (contract.Tip)
+        {
+            fee = result.PrimaryMet && contract.Treasure == null ? contract.Haul : 0;
+        }
+
         if (contract.Job == JobType.Smuggling)
         {
             fee = (int)Math.Round(fee * Tunes.SmugglePay(result.Alerts), MidpointRounding.AwayFromZero);
@@ -426,9 +431,9 @@ public sealed class CareerState
                 MidpointRounding.AwayFromZero);
         }
 
-        // The bonus shares the base fee, so a Fee point pays once, not again per secondary.
+        // The bonus shares the base fee or the haul, so a Fee point pays once, not again per secondary.
         int bonus = result.PrimaryMet
-            ? (int)Math.Round(contract.Fee * Tunes.SecondaryBonusShare * Math.Max(0, result.SecondariesMet), MidpointRounding.AwayFromZero)
+            ? (int)Math.Round((contract.Fee + contract.Haul) * Tunes.SecondaryBonusShare * Math.Max(0, result.SecondariesMet), MidpointRounding.AwayFromZero)
             : 0;
 
         // B18: every bonus the contract rolled, met or not; the first Reveals of them the board showed.
@@ -439,7 +444,8 @@ public sealed class CareerState
         int bonusPay = bonuses.Where(b => b.Met).Sum(b => b.Objective.Pay);
         if (fee + bonus + bonusPay > 0)
         {
-            Ledger.Earn(Day, LedgerCategory.ContractFee, fee + bonus + bonusPay, FormattableString.Invariant($"contract {contract.Id}"));
+            Ledger.Earn(Day, contract.Tip ? LedgerCategory.Sale : LedgerCategory.ContractFee, fee + bonus + bonusPay,
+                FormattableString.Invariant($"{(contract.Tip ? "haul of " : string.Empty)}contract {contract.Id}"));
         }
 
         // B16: the studio pays for footage only from a camera plane brought through a met primary.
@@ -475,6 +481,8 @@ public sealed class CareerState
         var injuries = CreditFliers(result);
         Spoils.RollSalvage(result, Tunes.SalvagePoints(contract.Threat, contract.Terms.Salvage));
         var prizes = Spoils.TakePrizes(result, contract.Threat, stockFit);
+        var treasure = result.PrimaryMet ? contract.Treasure : null;
+        Spoils.StowTreasure(treasure);
         var captives = Spoils.TakeCaptives(result, contract);
         // A lost rescue leaves its wingman to the day's sweep (Jobs.LoseUnrescued).
         var (downedWingmen, lostWingmen) = Jobs.SettleRescues(contract, result);
@@ -493,7 +501,7 @@ public sealed class CareerState
         // B13: a double-cross turns at the met primary, so its employer loses the contract's gain and more.
         if (modifiers.DoubleCross && result.PrimaryMet)
         {
-            Standing.Change(contract.EmployerFaction, -(Tunes.StandingGain + Tunes.DoubleCrossStandingLoss));
+            Standing.Change(contract.EmployerFaction, -(Tunes.StandingGainOf(contract) + Tunes.DoubleCrossStandingLoss));
         }
 
         // B16: a fight within the gang is nobody's business, so it draws neither heat nor fame.
@@ -530,7 +538,7 @@ public sealed class CareerState
         // They pass under an event a payday raised while the contract waited.
         AdvanceDays(Tunes.SortieDays, inPort: true);
         return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells)
-        { Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame, Downed = downedWingmen, Lost = lostWingmen };
+        { Treasure = treasure, Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame, Downed = downedWingmen, Lost = lostWingmen };
     }
 
     /// <summary>Applies the running Legends act's mission result. A met mission is paid first (<see cref="Legends.Pay"/>), its
@@ -663,7 +671,7 @@ public sealed class CareerState
             Hands.DaysAway += inPort ? 0 : 1;
             if (Day % CareerTunes.DaysPerWeek == 0)
             {
-                Payday();
+                Payday(inPort);
                 // The hunt comes on the week's heat, before the payday cools it.
                 if (Notoriety.HuntOn)
                 {
@@ -680,13 +688,14 @@ public sealed class CareerState
         }
     }
 
-    private void Payday()
+    private void Payday(bool inPort)
     {
         bool wagesMet = Ledger.CanAfford(Hands.WageBill);
         Ledger.Charge(Day, LedgerCategory.Wages, Hands.WageBill);
         Ledger.Charge(Day, LedgerCategory.Upkeep, Zeppelin.WeeklyUpkeep);
         Jobs.WeighDebt(Ledger.ServiceDebt(Day, Tunes));
         Hands.WeighWeek(wagesMet);
+        Hands.Feed(inPort);
         foreach (var port in Voyage.Ports)
         {
             port.Shelf.Restock(port.Seed, Week, Tunes, Tunes.StandingStockFactors[Standing.TierOf(port.Port.Nation, Tunes)], port.Port.Cheap);

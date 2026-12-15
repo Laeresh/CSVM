@@ -13,6 +13,7 @@
   "planes_of_on_the": "Planes {0} of {1} on the hangar deck",
   "crew_of_in_the": "Crew {0} of {1} in the quarters",
   "weekly_upkeep": "Weekly upkeep {0}",
+  "rations_aboard": "Rations aboard {0}, {1} a week",
   "factor_change": "x{0:0.##} to x{1:0.##}",
   "reveals_every_hidden_item": "Reveals every hidden item",
   "reveals_1_hidden_item": "Reveals 1 hidden item",

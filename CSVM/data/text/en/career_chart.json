@@ -50,6 +50,7 @@
   "coming_events": "COMING EVENTS",
   "standing_orders": "STANDING ORDERS",
   "fuel": "{0}, fuel {1}",
+  "short_rations": "Rations {0} of {1}",
   "under_way_to": "Under way to {0}",
   "passed_on_the_way": "{0} passed on the way",
   "fuel_paid": "Fuel paid {0}"

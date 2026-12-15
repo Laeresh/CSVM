@@ -526,6 +526,11 @@ public sealed class Jobs
             _career.Zeppelin.WreckGasCells();
         }
 
+        if (pick.SellTreasure)
+        {
+            _career.Spoils.SellTreasure(pending);
+        }
+
         PendingEventSortie = pick.Sortie ?? PendingEventSortie;
         if (pick.Sortie is { } asked)
         {
@@ -630,7 +635,7 @@ public sealed class Jobs
         }
     }
 
-    /// <summary>An event of <paramref name="trigger"/> fires unless one waits or is held, or the last fired within the cooldown.</summary>
+    /// <summary>A treasure's buyer, else an event of <paramref name="trigger"/>, fires unless one waits or is held, or the last fired within the cooldown.</summary>
     internal void RollEvent(EventTrigger trigger)
     {
         if (PendingEvent != null || _career.Legends.HeldEvent != null || (LastEventDay is { } last && _career.Day - last < Tunes.EventCooldownDays))
@@ -638,7 +643,7 @@ public sealed class Jobs
             return;
         }
 
-        var fired = CareerEvents.Shipped.Roll(_career, trigger);
+        var fired = _career.Spoils.FindBuyer(trigger) ?? CareerEvents.Shipped.Roll(_career, trigger);
         Raise(fired);
         LastEventDay = fired != null ? _career.Day : LastEventDay;
     }

@@ -385,6 +385,10 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
         if (item.Crate != null)
         {
             yield return Lines.Format("career_market.cargo_hold_of_crates", state.Spoils.CrateCount, state.Zeppelin.CargoHoldCap);
+            if (state.Tunes.CrateRations.FirstOrDefault(c => c.Goods == item.Crate).Rations is > 0 and var rations)
+            {
+                yield return Lines.Format("career_market.rations_a_crate", rations);
+            }
         }
 
         if (CareerMarketContent.BuyPrice(state, item) is { } price && item.ShelfPackages > 0)

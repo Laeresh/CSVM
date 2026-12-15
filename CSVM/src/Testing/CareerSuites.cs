@@ -2150,7 +2150,7 @@ internal static class CareerSuites
         }
 
         // A career whose accepted offer hides a double-cross, its result the flown one.
-        var tunes = CareerTunes.Default;
+        var tunes = CareerTunes.Default with { CommissionShares = CareerTunes.AllCommissions };
         var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
             .Select(i => new CustomPlaneDef { Name = "Crossed Plane " + i, Airframe = 5, Engine = 1 });
         var (state, crossed) = Enumerable.Range(1, 500).Select(s => CareerState.New("Crossed Gang", (ulong)s, starters, tunes))
@@ -2960,7 +2960,7 @@ internal static class CareerSuites
         }
 
         var starters = new[] { 0, 1 }.Select(i => new CustomPlaneDef { Name = "Hook Plane " + i, Airframe = 5, Engine = 1 });
-        var state = CareerState.New("Hook Gang", 7, starters, CareerTunes.Default);
+        var state = CareerState.New("Hook Gang", 7, starters, CareerTunes.Default with { CommissionShares = CareerTunes.AllCommissions });
         state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(handed.Result);
         ctx.Check(outcome.Ferry == 0 && outcome.Fee > 0 && state.Ledger.Entries.All(e => e.Category != LedgerCategory.Ferry),
@@ -3570,7 +3570,9 @@ internal static class CareerSuites
         var feature = new CareerFeature(() => store, () => StockLoadouts.Load(), () => StrikeSeed);
         feature.Start(gang);
         var state = feature.Current!;
-        var contract = state.Voyage.Board.Offers[0];
+        // The seed's strike as FirstOffer has it, since the career's own board may make it a tip.
+        var contract = ContractBoard.FirstOffer(StrikeSeed);
+        state.Voyage.Board.Restore(state.Voyage.Board.NextId, new[] { contract });
         feature.Accept(contract.Id);
         var wingmen = SortieOrder.DefaultPilots(state, Enumerable.Range(1, state.Planes.Count - 1).ToList());
         var picks = state.Planes.Select((_, i) => SeatPick.Slug(i) with { Pilot = i == 0 ? null : wingmen[i - 1] }).ToList();
@@ -3626,7 +3628,9 @@ internal static class CareerSuites
         var feature = new CareerFeature(() => store, () => StockLoadouts.Load(), () => StrikeSeed);
         feature.Start(gang, new CareerOptions(SecondChances: true, Ironman: true));
         var state = feature.Current!;
-        var contract = state.Voyage.Board.Offers[0];
+        // The seed's strike as FirstOffer has it, since the career's own board may make it a tip.
+        var contract = ContractBoard.FirstOffer(StrikeSeed);
+        state.Voyage.Board.Restore(state.Voyage.Board.NextId, new[] { contract });
         feature.Accept(contract.Id);
         ctx.Check(!state.Options.SecondChances && feature.RestartSnapshot() == null,
             $"Ironman reads second chances off ({state.Options.SecondChances}) and the launch takes no restart snapshot");
@@ -6664,7 +6668,7 @@ internal static class CareerSuites
 
         var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
             .Select(i => new CustomPlaneDef { Name = "Prize Plane " + i, Airframe = 5, Engine = 1 });
-        var state = CareerState.New("Prize Gang", 7, starters, tunes);
+        var state = CareerState.New("Prize Gang", 7, starters, tunes with { CommissionShares = CareerTunes.AllCommissions });
         state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(ending.Result);
         ctx.Check(outcome.Fee > 0 && state.Spoils.ZeppelinPrizes.SingleOrDefault()?.Node == def.Node && state.Spoils.CrateCount == tunes.PrizeZeppelinCrates
@@ -6877,7 +6881,7 @@ internal static class CareerSuites
 
         var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
             .Select(i => new CustomPlaneDef { Name = "Raid Plane " + i, Airframe = 5, Engine = 1 });
-        var state = CareerState.New("Raid Gang", 7, starters, tunes);
+        var state = CareerState.New("Raid Gang", 7, starters, tunes with { CommissionShares = CareerTunes.AllCommissions });
         state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(ending.Result);
         int taken = crates.Values.Sum();

@@ -44,6 +44,12 @@ public sealed class Hands
     /// week in port. The setter is the store's and the day loop's seam.</summary>
     public int DaysAway { get; internal set; }
 
+    /// <summary>The rations left of an opened crate. The setter is the store's seam.</summary>
+    public int Rations { get; internal set; }
+
+    /// <summary>Every ration aboard, the crates' too (<see cref="CareerTunes.CrateRations"/>). A payday eats one for each of the crew.</summary>
+    public int RationsAboard => Rations + Tunes.CrateRations.Sum(c => c.Rations * _career.Spoils.Crates.GetValueOrDefault(c.Goods));
+
     /// <summary>The members angry enough to join a mutiny (<see cref="Articles.Angry"/>), in crew order.</summary>
     public IReadOnlyList<CrewMember> AngryCrew => _crew.Where(c => Articles.Angry(c, Tunes)).ToList();
 
@@ -386,6 +392,32 @@ public sealed class Hands
         DaysAway = 0;
         ArticlesMode = ArticlesSigned ?? ArticlesMode;
         ArticlesSigned = null;
+    }
+
+    /// <summary>The payday's meal: a ration for each of the crew, the captain too, out of the opened crate and then the hold's. What
+    /// lacks is bought <paramref name="inPort"/> at the port's grain price, as a bill. Under way it costs everyone
+    /// <see cref="CareerTunes.MoraleShortRations"/>.</summary>
+    internal void Feed(bool inPort)
+    {
+        foreach (var (goods, rations) in Tunes.CrateRations)
+        {
+            while (Rations < _crew.Count && _career.Spoils.Crates.ContainsKey(goods))
+            {
+                _career.Spoils.StowCrates(goods, -1);
+                Rations += rations;
+            }
+        }
+
+        int lacking = Math.Max(0, _crew.Count - Rations);
+        Rations = Math.Max(0, Rations - _crew.Count);
+        if (inPort)
+        {
+            _career.Ledger.Charge(_career.Day, LedgerCategory.Provisions, _career.Market.RationsPrice(lacking), FormattableString.Invariant($"{lacking} rations"));
+        }
+        else if (lacking > 0)
+        {
+            ShakeCrew(-Tunes.MoraleShortRations, MoraleCause.ShortRations);
+        }
     }
 
     /// <summary>A sortie's morale and the crew's shares of its pay. A met primary heartens everyone and a failed one costs them (G86).

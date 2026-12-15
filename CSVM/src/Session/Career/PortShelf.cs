@@ -269,7 +269,7 @@ public sealed class PortShelf
 
     /// <summary>Rolls the week's crates of <paramref name="cheap"/>, the port's cheap goods, from 1 to
     /// <see cref="CareerTunes.MaxGoodsCrates"/> each. A <c>goods</c> stream of their own keeps every other draw. Scaled as
-    /// <see cref="Restock"/> is.</summary>
+    /// <see cref="Restock"/> is. Every port also stocks that many crates of grain, so a gang can always provision for a trip.</summary>
     public void RestockGoods(ulong careerSeed, int week, IReadOnlyList<GoodsKind>? cheap, CareerTunes tunes, double stock = 1.0)
     {
         ArgumentNullException.ThrowIfNull(tunes);
@@ -281,6 +281,7 @@ public sealed class PortShelf
         }
 
         Scale(_goods, stock, _ => 1);
+        _goods[tunes.CrateRations[0].Goods] = tunes.MaxGoodsCrates;
     }
 
     /// <summary>Takes <paramref name="count"/> crates of <paramref name="kind"/> off the shelf; false, changing nothing, when it lacks them.</summary>

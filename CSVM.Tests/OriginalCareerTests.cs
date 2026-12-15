@@ -478,6 +478,7 @@ public class OriginalCareerTests
         var shell = Shell(out career);
         Press(shell, OriginalShell.CareerKey);
         StartGang(shell, "Rusty Gulls");
+        PaidBoard.Convert(career.Current!);
         return shell;
     }
 

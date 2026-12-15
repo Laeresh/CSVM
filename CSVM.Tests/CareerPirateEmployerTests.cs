@@ -9,7 +9,7 @@ namespace CSVM.Tests;
 /// <see cref="ContractBoard.PirateStream"/>, so an offer it leaves is the offer it was and every pinned seed keeps its roll.</summary>
 public class CareerPirateEmployerTests
 {
-    private static readonly CareerTunes Tunes = CareerTunes.Default;
+    private static readonly CareerTunes Tunes = PaidBoard.Tunes;
 
     private static readonly CareerTunes Never = Tunes with { PirateEmployerChance = 0.0 };
 

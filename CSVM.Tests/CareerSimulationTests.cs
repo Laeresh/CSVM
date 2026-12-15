@@ -85,6 +85,16 @@ public class CareerSimulationTests
     }
 
     [Fact]
+    public void ASimulatedGang_FliesTipsAndCommissions_AndPaysThePlansBills()
+    {
+        var plan = TuneOverrides.Apply(EconomyPlan.Today, "PlaneUpkeep=0.01");
+        var run = CareerSimulation.Run(5, 26, GangSkill.Average, GangSpending.Thrifty, plan: plan);
+        Assert.True(run.Plan.Tips > run.Plan.Commissions);
+        Assert.True(run.Plan.Commissions > 0);
+        Assert.Contains(run.Entries, e => e.Note == CareerSimulation.BillNote + "planes");
+    }
+
+    [Fact]
     [Trait("Tier", "Release")]
     public void TheReport_ComparesTheTunes()
     {
@@ -93,10 +103,11 @@ public class CareerSimulationTests
         var now = All(CareerTunes.Default);
         Write(report, "CURRENT TUNES", now);
         var term = Enum.TryParse<NegotiationTerm>(Environment.GetEnvironmentVariable("CSVM_TERMS"), out var asked) ? asked : NegotiationTerm.Fee;
-        if (term != NegotiationTerm.Fee || !string.IsNullOrWhiteSpace(changes))
+        string? plan = Environment.GetEnvironmentVariable("CSVM_PLAN");
+        if (term != NegotiationTerm.Fee || !string.IsNullOrWhiteSpace(changes) || !string.IsNullOrWhiteSpace(plan))
         {
-            Write(report, $"CHANGED: {changes}{(term != NegotiationTerm.Fee ? $" every negotiation point on {term}, none on the fee" : "")}",
-                All(TuneOverrides.Apply(CareerTunes.Default, changes), term));
+            Write(report, $"CHANGED: {changes}{(term != NegotiationTerm.Fee ? $" every negotiation point on {term}, none on the fee" : "")} PLAN: {plan}",
+                All(TuneOverrides.Apply(CareerTunes.Default, changes), term, TuneOverrides.Apply(EconomyPlan.Today, plan)));
         }
 
         _output.WriteLine(report.ToString());
@@ -110,17 +121,20 @@ public class CareerSimulationTests
 
     private static SimulatedCareer Run(ulong seed, int weeks) => CareerSimulation.Run(seed, weeks, GangSkill.Average, GangSpending.Free);
 
-    private static List<(string Name, SimulatedCareer[] Runs)> All(CareerTunes tunes, NegotiationTerm term = NegotiationTerm.Fee) =>
+    private static List<(string Name, SimulatedCareer[] Runs)> All(CareerTunes tunes, NegotiationTerm term = NegotiationTerm.Fee, EconomyPlan? plan = null) =>
         (from skill in new[] { GangSkill.Weak, GangSkill.Average, GangSkill.Strong }
          from spending in new[] { GangSpending.Thrifty, GangSpending.Free }
-         select ($"{skill.Name}/{spending.Name}", Careers(skill, spending, tunes, term))).ToList();
+         select ($"{skill.Name}/{spending.Name}", Careers(skill, spending, tunes, term, plan))).ToList();
 
-    private static SimulatedCareer[] Careers(GangSkill skill, GangSpending spending, CareerTunes tunes, NegotiationTerm term)
+    private static SimulatedCareer[] Careers(GangSkill skill, GangSpending spending, CareerTunes tunes, NegotiationTerm term, EconomyPlan? plan)
     {
         var runs = new SimulatedCareer[Seeds];
-        Parallel.For(0, Seeds, i => runs[i] = CareerSimulation.Run((ulong)i + 1, Weeks, skill, spending, tunes, term));
+        Parallel.For(0, Seeds, i => runs[i] = CareerSimulation.Run((ulong)i + 1, Weeks, skill, spending, tunes, term, plan));
         return runs;
     }
+
+    // The bills that come whatever the gang flies. Their share of the money in says how hard they press it.
+    private static bool Fixed(LedgerEntry e) => e.Category is LedgerCategory.Wages or LedgerCategory.Upkeep or LedgerCategory.Provisions or LedgerCategory.Fuel or LedgerCategory.DebtPayment;
 
     private static void Write(StringBuilder to, string title, List<(string Name, SimulatedCareer[] Runs)> gangs)
     {
@@ -144,6 +158,14 @@ public class CareerSimulationTests
         Row("Kills a sortie", r => r.Average(c => c.KillsASortie), "N1");
         Row("Plane pools", r => r.Average(c => c.PlanePools), "N1");
         Row("Planes taken", r => r.Average(c => c.PlanesTaken), "N1");
+        Row("Tips flown", r => r.Average(c => c.Plan.Tips), "N1");
+        Row("Commissions", r => r.Average(c => c.Plan.Commissions), "N1");
+        Row("Liked, % runs", r => 100.0 * r.Count(c => c.Plan.Liked != null) / r.Length);
+        Row("  first week", r => r.Where(c => c.Plan.Liked != null).Select(c => (double)c.Plan.Liked!.Value).DefaultIfEmpty(0).Average(), "N1");
+        Row("Trusted, % runs", r => 100.0 * r.Count(c => c.Plan.Trusted != null) / r.Length);
+        Row("  first week", r => r.Where(c => c.Plan.Trusted != null).Select(c => (double)c.Plan.Trusted!.Value).DefaultIfEmpty(0).Average(), "N1");
+        Row("Fame at 51", r => r.Average(c => c.Plan.Fame));
+        Row("Fixed bills, %", r => 100.0 * r.Sum(c => c.Entries.Where(Fixed).Sum(e => -(double)e.Cash)) / Math.Max(1, r.Sum(c => c.Entries.Where(e => e.Cash > 0).Sum(e => (double)e.Cash))), "N1");
         to.AppendLine("Cash a career, by ledger category");
         foreach (var category in Enum.GetValues<LedgerCategory>())
         {
@@ -155,9 +177,14 @@ public class CareerSimulationTests
 
         // The sales by what was sold, read from the ledger's own notes.
         to.AppendLine("Of the sales");
-        foreach (var (name, prefix) in new[] { ("salvage", "salvage: "), ("zeppelins", "zeppelin ") })
+        foreach (var (name, prefix) in new[] { ("salvage", "salvage: "), ("zeppelins", "zeppelin "), ("treasure", "treasure") })
         {
             Row("  " + name, r => r.Average(c => c.Entries.Where(e => e.Category == LedgerCategory.Sale && e.Note.StartsWith(prefix, StringComparison.Ordinal)).Sum(e => (double)e.Cash)));
+        }
+
+        foreach (string note in new[] { "planes", "fame" })
+        {
+            Row("  bill: " + note, r => r.Average(c => c.Entries.Where(e => e.Note == CareerSimulation.BillNote + note).Sum(e => (double)e.Cash)));
         }
 
         Row("Salvage / won", r => r.Sum(c => c.Entries.Where(e => e.Category == LedgerCategory.Sale && e.Note.StartsWith("salvage: ", StringComparison.Ordinal)).Sum(e => (double)e.Cash))

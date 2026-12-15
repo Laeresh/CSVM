@@ -205,7 +205,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
             }
 
             var kind = open[dice.Range(at + 1, 0, open.Length - 1)];
-            int pay = (int)Math.Round(contract.Fee * tunes.BonusPayShare, MidpointRounding.AwayFromZero);
+            int pay = (int)Math.Round((contract.Fee + contract.Haul) * tunes.BonusPayShare, MidpointRounding.AwayFromZero);
             var weapon = (BonusWeapon)dice.Range(at + 2, 0, Enum.GetValues<BonusWeapon>().Length - 1);
             bonuses.Add(new BonusObjective(kind, pay, kind == BonusKind.UnderTime ? tunes.BonusTimeSeconds : 0, weapon));
         }

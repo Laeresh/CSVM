@@ -115,16 +115,16 @@ public class CareerCargoTests
     }
 
     [Fact]
-    public void APort_OffersOnlyItsCheapGoods_InsideTheStockLimit()
+    public void APort_OffersItsCheapGoodsAndGrain_InsideTheStockLimit()
     {
         var state = Gang(2);
         foreach (var port in state.Voyage.Ports)
         {
-            Assert.Equal(port.Port.Cheap!.Order(), port.Shelf.Goods.Select(g => g.Key));
+            Assert.Equal(port.Port.Cheap!.Append(GoodsKind.Grain).Distinct().Order(), port.Shelf.Goods.Select(g => g.Key));
             Assert.All(port.Shelf.Goods, g => Assert.InRange(g.Value, 1, state.Tunes.MaxGoodsCrates));
         }
 
-        // Only a cheap good is bought: one the port pays the base or more for is refused.
+        // Past grain only a cheap good is bought: one the port pays the base or more for is refused.
         Assert.False(state.Market.BuyCargo(GoodsKind.Fuel, 1));
         Assert.Equal(0, state.Voyage.Shelf.CratesOf(GoodsKind.Fuel));
 
@@ -132,8 +132,8 @@ public class CareerCargoTests
         var shelf = new PortShelf();
         var counts = Enumerable.Range(0, 200).Select(w =>
         {
-            shelf.RestockGoods(Seed, w, new[] { GoodsKind.Grain }, state.Tunes);
-            return shelf.CratesOf(GoodsKind.Grain);
+            shelf.RestockGoods(Seed, w, new[] { GoodsKind.Liquor }, state.Tunes);
+            return shelf.CratesOf(GoodsKind.Liquor);
         }).ToList();
         Assert.Equal(Enumerable.Range(1, state.Tunes.MaxGoodsCrates), counts.Distinct().Order());
     }

@@ -104,6 +104,12 @@ internal sealed class CareerPoseAid
                     : new PendingEvent(CareerEvents.DebtWarning, state.Day);
                 _router.OpenBridge();
                 break;
+            case "treasure-buyer":
+                // A broker's buyer for a treasure, its two choices naming the price.
+                state.Spoils.StowTreasure(new Treasure(Treasure.Ids[2], 22_000));
+                state.Jobs.PendingEvent = new PendingEvent(CareerEvents.TreasureBuyer, state.Day, Treasure: 0, Price: 24_300);
+                _router.OpenBridge();
+                break;
             case "finished":
                 // The collectors' win with the hull down, after a payday's sortie.
                 state.AdvanceDays(CareerTunes.DaysPerWeek);
@@ -113,13 +119,13 @@ internal sealed class CareerPoseAid
             case "contracts":
                 // At La Push's night world, a full radio room and a skilled operator reveal every
                 // hidden item. The offer with the most, a weathered one first, gets a fee point and two
-                // on Expenses. A past sortie's cost backs the estimate.
+                // on Expenses, a tip one on each of its terms. A past sortie's cost backs the estimate.
                 state.Voyage.MoorAt("la-push");
                 state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
                 state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
                 var shown = state.Voyage.Board.Offers.MaxBy(o => CareerContractsContent.Modifiers(state, o, _career.Weather) is var m ? m.Hidden + (m.Weather != null ? 10 : 0) : 0)!;
                 state.Jobs.SortieCosts = new[] { 3_800 };
-                _contracts.Pick(shown.Id, new Negotiation(1, 0, 2));
+                _contracts.Pick(shown.Id, shown.Tip ? new Negotiation(0, 1, 0, 1) : new Negotiation(1, 0, 2));
 
                 // C23: its employer disliked, so the board and THE JOB show the tier and what it does to the terms.
                 state.Standing.Change(shown.EmployerFaction, -30);
@@ -128,6 +134,15 @@ internal sealed class CareerPoseAid
                 // The other offer with the most hidden focused, so its tag hangs on its pin under the board.
                 var other = state.Voyage.Board.Offers.Where(o => o != shown).MaxBy(o => CareerContractsContent.Modifiers(state, o, _career.Weather).Hidden)!;
                 _host.FocusKey(CareerContractsPage.OfferRowPrefix + state.Voyage.Board.Offers.ToList().IndexOf(other).ToString(CultureInfo.InvariantCulture));
+                break;
+            case "contracts-tip":
+                // The start port's board once it holds a tip on a treasure, which is picked.
+                if (AwaitOffer(state, o => o.Treasure != null) is { } rich)
+                {
+                    _contracts.Pick(rich.Id, Negotiation.None);
+                }
+
+                _host.Open(OriginalScreen.CareerContracts);
                 break;
             case var moor when moor.StartsWith(ContractsAt, StringComparison.Ordinal) && CareerPorts.Of(moor[ContractsAt.Length..]) is { } port:
                 // Any port's board. A port flying a biome, or beside one in its region, waits for a generated offer
@@ -280,7 +295,13 @@ internal sealed class CareerPoseAid
                 break;
             case "map":
             case "voyage":
-                // The Chart; OriginalLogbookScreen.Pose picks Hollywood on it, and on voyage presses TRAVEL.
+                // The Chart; OriginalLogbookScreen.Pose picks Hollywood on it, and on voyage presses TRAVEL. The day before
+                // payday with no food aboard, so every tag shows the short rations.
+                if (page == "map")
+                {
+                    state.AdvanceDays(CareerTunes.DaysPerWeek - 1);
+                }
+
                 _host.Open(OriginalScreen.CareerBridge);
                 break;
             case "zeppelin":

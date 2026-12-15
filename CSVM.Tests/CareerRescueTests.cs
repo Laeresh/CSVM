@@ -23,12 +23,12 @@ public class CareerRescueTests
     private static readonly ulong[] PinnedSeeds = { 0, 1, 3, 7, 8, 9, 10, 32, 38, 46, 47, 50, 51, 63, 70, 108, 129, 136, 179, 360, 399, 598, 623, 656, 662, 1707, 2198, 7711, 7717, 14136, 41414, 51234 };
 
     // The default tunes with every bailed-out wingman offered his rescue.
-    private static CareerTunes Tunes => CareerTunes.Default with { RivalTakeChancePerStrength = 1, RescueOfferChance = 1 };
+    private static CareerTunes Tunes => PaidBoard.Tunes with { RivalTakeChancePerStrength = 1, RescueOfferChance = 1 };
 
     [Fact]
     public void TheBoard_ConvertsOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
     {
-        var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 0 };
+        var tunes = PaidBoard.Tunes with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 0 };
         var before = tunes with { RescueChance = 0 };
         int open = 0, rescues = 0;
         foreach (var port in CareerPorts.All)
@@ -62,7 +62,7 @@ public class CareerRescueTests
     [Fact]
     public void EveryPinnedSeed_KeepsItsFirstOffersJob_AndTheRescueSeedFliesARescueOnHawaii()
     {
-        Assert.All(PinnedSeeds, seed => Assert.True(CareerDice.For(seed, ContractBoard.RescueStream, 1).Unit(0) >= CareerTunes.Default.RescueChance, $"seed {seed}"));
+        Assert.All(PinnedSeeds, seed => Assert.True(CareerDice.For(seed, ContractBoard.RescueStream, 1).Unit(0) >= PaidBoard.Tunes.RescueChance, $"seed {seed}"));
         var offer = ContractBoard.FirstOffer(RescueSeed);
         Assert.Equal((JobType.Rescue, "C3", 1), (offer.Job, offer.Chapter, offer.Threat));
         Assert.Equal(new MissionObjective(ObjectiveKind.PickUp, true), CareerBriefing.Primary(JobType.Rescue));
@@ -90,7 +90,7 @@ public class CareerRescueTests
     [Fact]
     public void ARun_LandsCentredOnTheSite_AndIsRefusedOffLevelClearLand()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         var site = new Vector3(1000f, 0f, 1000f);
         var flat = new Ground((_, _) => 50f);
         Assert.Equal(0f, Pickup.HeadingFor(site, flat, tunes));
@@ -108,7 +108,7 @@ public class CareerRescueTests
     [Fact]
     public void ARidgeUnderTheApproach_RaisesItsStart_AndTheLowestApproachIsChosen()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         var site = new Vector3(1000f, 0f, 1000f);
         // A ridge 100 m high across heading 0's approach, which comes in from +z.
         var ridge = new Ground((_, z) => 50f + (100f * MathF.Exp(-MathF.Pow((z - site.Z - 320f) / 60f, 2f))));
@@ -123,7 +123,7 @@ public class CareerRescueTests
     [Trait("Tier", "Release")]
     public void EveryBiomeWithPads_OffersAPickupWhoseRunFitsAndClearsItsGround()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         foreach (string biome in new[] { "appalachia", "desert", "islands", "plains" })
         {
             var tiles = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", biome + ".json")), BiomeProfile.Named(biome));
@@ -269,7 +269,7 @@ public class CareerRescueTests
     [Fact]
     public void TheRescueOffer_IsALowChance_OnItsOwnStream()
     {
-        Assert.InRange(CareerTunes.Default.RescueOfferChance, 0.01, 0.25);
+        Assert.InRange(PaidBoard.Tunes.RescueOfferChance, 0.01, 0.25);
         int offered = 0, rolls = 0;
         for (ulong seed = 1; seed <= 50; seed++)
         {
@@ -277,11 +277,11 @@ public class CareerRescueTests
             {
                 double unit = CareerDice.For(seed, Jobs.RescueOfferStream, 3, crew).Unit(0);
                 Assert.Equal(unit, CareerDice.For(seed, Jobs.RescueOfferStream, 3, crew).Unit(0));
-                offered += unit < CareerTunes.Default.RescueOfferChance ? 1 : 0;
+                offered += unit < PaidBoard.Tunes.RescueOfferChance ? 1 : 0;
             }
         }
 
-        Assert.InRange((double)offered / rolls, CareerTunes.Default.RescueOfferChance - 0.03, CareerTunes.Default.RescueOfferChance + 0.03);
+        Assert.InRange((double)offered / rolls, PaidBoard.Tunes.RescueOfferChance - 0.03, PaidBoard.Tunes.RescueOfferChance + 0.03);
     }
 
     private static (CareerState State, CrewMember Pilot) Downed(CareerTunes? tunes = null) => Downed(tunes, out _);

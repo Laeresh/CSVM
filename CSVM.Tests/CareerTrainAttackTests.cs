@@ -19,7 +19,7 @@ public class CareerTrainAttackTests
     [Fact]
     public void TheBoard_ConvertsOnItsOwnStream_OnlyWhereTheBiomeHasATrainWorld_AndEveryOtherOfferRollsAsBefore()
     {
-        var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0 };
+        var tunes = PaidBoard.Tunes with { PirateEmployerChance = 0, AirRaceChance = 0 };
         var before = tunes with { TrainAttackChance = 0 };
         int open = 0, trains = 0;
         foreach (var port in CareerPorts.All)
@@ -58,7 +58,7 @@ public class CareerTrainAttackTests
     public void EveryPinnedSeed_KeepsItsFirstOffer_SinceTheStartPortHasNoTrainWorld()
     {
         Assert.Null(CareerPorts.Start.Biome);
-        var always = CareerTunes.Default with { AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 1 };
+        var always = PaidBoard.Tunes with { AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 1 };
         Assert.All(CareerTrainDefenceTests.PinnedSeeds, seed =>
         {
             var board = new ContractBoard();
@@ -87,7 +87,7 @@ public class CareerTrainAttackTests
     [Fact]
     public void ItsSpec_IsAnAssaultsEscortOnTheTrainsStart_ItsGunBought_ItsStopTheOnePrimary()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         var bare = SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>());
         Assert.Null(MissionGenerator.Generate(Contract(3, 11), bare, 1));
 

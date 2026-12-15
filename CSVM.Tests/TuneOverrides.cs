@@ -19,16 +19,21 @@ public static class TuneOverrides
         nameof(CareerTunes.LegendsOn), nameof(CareerTunes.CaptainMortal), nameof(CareerTunes.HarshScales), nameof(CareerTunes.GenerousScales),
     };
 
-    public static CareerTunes Apply(CareerTunes tunes, string? text)
+    public static CareerTunes Apply(CareerTunes tunes, string? text) => Change(tunes with { }, text);
+
+    /// <summary>The same for the economy plan's numbers.</summary>
+    public static EconomyPlan Apply(EconomyPlan plan, string? text) => Change(plan with { }, text);
+
+    private static T Change<T>(T changed, string? text)
+        where T : class
     {
-        var changed = tunes with { };
         foreach (string part in (text ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             string[] pair = part.Split('=', 2, StringSplitOptions.TrimEntries);
-            var tune = pair.Length == 2 ? typeof(CareerTunes).GetProperty(pair[0], BindingFlags.Public | BindingFlags.Instance) : null;
+            var tune = pair.Length == 2 ? typeof(T).GetProperty(pair[0], BindingFlags.Public | BindingFlags.Instance) : null;
             if (tune?.SetMethod == null)
             {
-                throw new ArgumentException($"'{part}' names no tune of CareerTunes; write Name=value");
+                throw new ArgumentException($"'{part}' names no tune of {typeof(T).Name}; write Name=value");
             }
 
             if (Unsimulated.Contains(tune.Name))
@@ -36,7 +41,7 @@ public static class TuneOverrides
                 throw new ArgumentException($"'{part}' changes nothing here: the simulation sets {tune.Name} itself");
             }
 
-            tune.SetValue(changed, Read(tune.PropertyType, pair[1], tune.GetValue(tunes), part));
+            tune.SetValue(changed, Read(tune.PropertyType, pair[1], tune.GetValue(changed), part));
         }
 
         return changed;

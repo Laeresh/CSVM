@@ -114,10 +114,11 @@ public readonly record struct Negotiation(int Fee, int Salvage, int Expenses, in
 }
 
 /// <summary>One offer on the board, whose sortie the mission generator builds from <see cref="Seed"/>, so it always flies the same
-/// mission. It can be accepted until <see cref="ExpiresOn"/> and flies its port's world, <see cref="Chapter"/>, or over it the
-/// <see cref="Generated"/> world. An accepted one carries its <see cref="Terms"/>, and a taken air race its <see cref="Stake"/>.
-/// The employer's and the target's <see cref="Factions"/> ids are null on a base defence. A trusted employer's offer may carry a
+/// mission. It expires on <see cref="ExpiresOn"/> and flies its port's world, <see cref="Chapter"/>, or over it the
+/// <see cref="Generated"/> world. An accepted one carries its <see cref="Terms"/>, and a taken air race its <see cref="Stake"/>;
+/// a base defence's faction ids are null. A trusted employer's offer may carry a
 /// friendly flight, <see cref="Support"/>, and any offer a hidden betrayal, <see cref="DoubleCross"/> (<see cref="ContractModifiers.Crosses"/>).
+/// A <see cref="Tip"/> pays no fee: a faction names a target, and the gang keeps its <see cref="Haul"/> or its <see cref="Treasure"/>.
 /// Event sorties and defences on the way name their kind in <see cref="Event"/> or <see cref="OnTheWay"/>, a wingman's rescue his crew id in <see cref="Downed"/>.</summary>
 public sealed record Contract(
     int Id,
@@ -141,8 +142,16 @@ public sealed record Contract(
     int? Preset = null, // A unique contract's Instant Action preset (UniqueContracts).
     int? Downed = null,
     string? Scenario = null, // A unique contract's scenario id and the file's hash when offered (UniqueContracts.ScenarioOf).
-    string? ScenarioHash = null)
+    string? ScenarioHash = null,
+    int Haul = 0, // A tip's haul in dollars, above 0 on every tip.
+    Treasure? Treasure = null) // What a tip brings home instead of its haul's cash.
 {
+    /// <summary>Whether this is a tip on a target, flown for its haul and for nobody's fee.</summary>
+    public bool Tip => Haul > 0;
+
+    /// <summary>What a tip's haul is worth, its treasure or its cash; 0 on a commission.</summary>
+    public int HaulValue => Treasure?.Value ?? Haul;
+
     /// <summary>Whether this is a unique contract, of a preset or a scenario, flown as set up.</summary>
     public bool Unique => Preset != null || Scenario != null;
 }
@@ -192,8 +201,15 @@ public sealed class ContractBoard
     /// <summary>The dice stream drawing a train job's world from its biome's <see cref="TrainWorlds.WorldsOf"/>, keyed by the contract's seed.</summary>
     public const string TrainWorldStream = "train world";
 
+    /// <summary>The dice stream deciding whether an offer is a commission or a tip, keyed as <see cref="ReconStream"/>. Draw 1 picks
+    /// the job of a tip whose rolled job has nothing to take, draw 2 whether its haul is a treasure.</summary>
+    public const string TipStream = "board-tip";
+
     /// <summary>The id a wingman's rescue offer takes less his crew id: below every neighbour offer's, so it takes no slot or draw.</summary>
     public const int DownedIdBase = -1_000_000;
+
+    /// <summary>The jobs a gang can fly for the loot alone, the only ones a tip names.</summary>
+    public static readonly IReadOnlyList<JobType> LootJobs = new[] { JobType.CargoRaid, JobType.ZeppelinAssault, JobType.Strike, JobType.Smuggling, JobType.TrainAttack };
 
     // The neighbour offer's own draws, keyed as NeighbourStream.
     private const string NeighbourOfferStream = "board generated offer";
@@ -214,11 +230,11 @@ public sealed class ContractBoard
 
     /// <summary>The first offer of a fresh board seeded with <paramref name="seed"/> on day 1, the
     /// contract <c>--career-seed=</c> flies with no career behind it. An air race there keeps the job it converted, since a race
-    /// is no generated sortie.</summary>
+    /// is no generated sortie, and no tip changes its job.</summary>
     public static Contract FirstOffer(ulong seed)
     {
         var board = new ContractBoard();
-        board.Refresh(seed, 1, CareerTunes.Default with { AirRaceChance = 0 });
+        board.Refresh(seed, 1, CareerTunes.Default with { AirRaceChance = 0, CommissionShares = CareerTunes.AllCommissions });
         return board.Offers[0];
     }
 
@@ -327,7 +343,7 @@ public sealed class ContractBoard
     // weighted toward the floor: the lower of two draws over [floor, 5], or when the gang's fame reaches, the
     // higher. The employer's standing then sets the terms from the same draws. A trusted one offers the
     // higher threat draw, and its support rolls on a stream of its own. A neutral one keeps the roll as it fell.
-    // A recon, smuggling run, rescue, train job, air race and pirate's hire convert on their own dice, keeping every draw.
+    // A recon, smuggling run, rescue, train job, air race and pirate's hire convert on their own dice, keeping every draw; a tip does last.
     private static Contract Roll(CareerDice dice, ulong careerSeed, int id, bool reach, Port port, int day, CareerTunes tunes, Standing? standing, Rivals? rivals)
     {
         int floor = tunes.ThreatFloorOf(port.Region);
@@ -376,18 +392,32 @@ public sealed class ContractBoard
 
         var offer = Factions.Shipped.Assign(new Contract(id, job, employer, threat, FeeAt(threat, 1.0), day, expires, seed, port.World, Generated: WorldOf(port, job, seed, tunes)), tunes, rivals);
         int tier = standing?.TierOf(offer.EmployerFaction, tunes) ?? Standing.Neutral;
+        var tips = CareerDice.For(careerSeed, TipStream, id);
+        var loot = LootJobs.Where(j => CareerSorties.CanFly(port.World, j) && (j != JobType.TrainAttack || trainWorlds.Count > 0)).ToArray();
+        bool tip = loot.Length > 0 && tips.Unit(0) >= tunes.CommissionShares[tier];
+        if (tip && !loot.Contains(job))
+        {
+            job = loot[tips.Range(1, 0, loot.Length - 1)];
+            offer = Factions.Shipped.Assign(offer with { Job = job, Generated = WorldOf(port, job, seed, tunes) }, tunes, rivals);
+            tier = standing?.TierOf(offer.EmployerFaction, tunes) ?? Standing.Neutral;
+        }
+
         offer = offer with { DoubleCross = ContractModifiers.Crosses(offer, tier, tunes) };
-        if (tier == Standing.Neutral)
+        if (tier == Standing.Neutral && !tip)
         {
             return offer;
         }
 
         bool trusted = tier == Standing.Trusted;
         int offered = trusted ? Math.Max(low, high) : threat;
+        bool treasure = tip && job is JobType.CargoRaid or JobType.ZeppelinAssault or JobType.TrainAttack
+            && tips.Unit(2) < tunes.TreasureChances[Math.Clamp(offered, 1, tunes.TreasureChances.Count) - 1];
         return offer with
         {
             Threat = offered,
-            Fee = FeeAt(offered, tunes.StandingFeeFactors[tier]),
+            Fee = tip ? 0 : FeeAt(offered, tunes.StandingFeeFactors[tier]),
+            Haul = tip ? FeeAt(offered, tunes.HaulFactor) : 0,
+            Treasure = treasure ? Treasure.Roll(seed, tunes) : null,
             Support = trusted && CareerDice.For(offer.Seed, Standing.SupportStream).Unit(0) < tunes.SupportFlightChance,
         };
     }

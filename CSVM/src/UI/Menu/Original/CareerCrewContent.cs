@@ -77,6 +77,7 @@ internal static class CareerCrewContent
         MoraleCause.DuelWon => Lines.Text("career_crew.duel_won"),
         MoraleCause.DuelLost => Lines.Text("career_crew.duel_lost"),
         MoraleCause.Event => Lines.Text("career_crew.an_event"),
+        MoraleCause.ShortRations => Lines.Text("career_crew.short_rations"),
         MoraleCause.Recruited => Lines.Text("career_crew.taken_captive"),
         _ => null,
     };

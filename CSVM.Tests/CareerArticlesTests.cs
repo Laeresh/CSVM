@@ -19,7 +19,7 @@ public class CareerArticlesTests
     [InlineData(ArticlesMode.Mixed)]
     public void EachMode_PaysItsWeeklyBillAndItsDebriefShare(ArticlesMode mode)
     {
-        var state = NewCareer(3);
+        var state = NewCareer(3, PaidBoard.Tunes);
         var tunes = state.Tunes;
         state.Hands.SetArticles(mode);
         Assert.Equal(mode, state.Hands.ArticlesMode);

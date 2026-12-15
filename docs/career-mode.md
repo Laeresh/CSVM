@@ -299,19 +299,29 @@ week:
 | Line | When | Size |
 |---|---|---|
 | Contract payment | per sortie | the negotiated fee plus bonuses |
+| A tip's haul | per sortie | its cash and bonuses, under sales |
 | Salvage sales | per sortie | what the player chose to sell |
+| Treasure | when a buyer is found | 80 to 125 % of its worth, if the captain sells |
 | Ammunition and rockets | when bought | stock bought into the hold at market price |
 | Planes and parts | when bought or sold | stock-fitted planes, guns and engines at the catalogue price, sold at 40 %, a plane less its repair quote |
 | Repairs | per day of work | per armour unit restored, per destroyed part replaced |
 | Fuel | per travel day | scales with the zeppelin's engines and hull size |
 | Wages | weekly | each crew member's wage |
 | Zeppelin upkeep | weekly | scales with the number and level of modules |
+| Provisions | weekly in port | the rations the hold lacks, at the port's grain price |
 | Mooring fee | weekly | per port, waived at an owned haven |
 | Debt payment | weekly | the moneylender's instalment, with interest |
 
 Money is the original's dollar figure, so the hangar's prices stay meaningful: a Warhawk airframe
 costs $2,423 and a .50 Barret wing gun $410 (see [`org/hangar.md`](org/hangar.md)). The career's
 payouts are set against those prices (see [Economy tunes](#economy-tunes)).
+
+**Provisions are cargo.** Each of the crew, the captain too, eats one ration a week at the payday. A crate of
+grain holds 4 rations and one of cattle 10, about $25 a ration. The crew eats the hold's grain first, then its
+cattle, and an opened crate's rest keeps. In port what lacks is bought as a bill. Under way it cannot be, and
+everyone loses 8 morale. A trip passes at most one payday, every port stocks 4 crates of grain, and the Chart's
+tag of a port shows the rations against the crew when the trip would run short. Bought or captured food takes
+room in the cargo hold.
 
 **Ammunition is stock.** Rounds and rockets are bought into the hold, the flight check loads them
 from the hold, and the debrief returns what was not fired. Slug is never bought: every gun carries it without limit.
@@ -574,6 +584,28 @@ offer expires.
 | Underworld brokers | Smuggling, heists, kidnappings, prize captures | Raises heat, pays best |
 | Rival gangs | Temporary truces, shared heists that may be betrayals | Changes the rival's attitude |
 
+### Tips and commissions
+
+An offer is either a **commission**, paid work with a fee, or a **tip**, a target worth robbing. The employer's
+standing sets the share of its offers that are commissions: none while it is hated or disliked, 15 % neutral, 30 %
+liked, 45 % trusted. All other offers are tips. An air race, a unique contract, an event's sortie and a
+wingman's rescue are never tips.
+
+- A tip names a job with something to take: a cargo raid, a zeppelin assault, a strike, a smuggling run or a train
+  attack. An offer that rolled another job takes one of these that its world can fly.
+- It pays no fee. A met primary brings its **haul**, which is worth one fee of the job at its skulls. The crates, the
+  captured hull and the captives come on top. The secondaries and the bonus objectives pay a share of the haul.
+- The faction that would have hired the gang is the one that tips it off. It gains 3 standing from a met tip, not a
+  commission's 10, and a failed or abandoned tip costs none. The target loses its 6 either way. A source that
+  dislikes the gang may have laid a trap, as an employer may (the double-cross).
+- Only Salvage and No questions can be negotiated, since nobody pays a fee or the costs.
+
+A tip on a hull or a train may carry a **treasure** instead of cash, from 2 % of them at one skull to 25 % at five. It is a
+named thing worth $15,000 to $30,000. It takes no room in the cargo hold and is listed on the Hangar page's TREASURE leaf, beside the hold's, with those the captain refused to sell as the collection. It can
+only be sold through a broker. On an arrival and on a payday in a port with a broker, there is an even chance that
+the broker has found a buyer for one of them, and an event asks whether to sell it or keep it for the collection. A
+treasure that was kept is not asked for again for 8 weeks. Every number is a provisional tune.
+
 ### Job types
 
 | Job | Sortie | Built on |
@@ -614,7 +646,7 @@ provisional tune.
 ### Negotiation
 
 Before accepting, the captain spends **negotiation points** across three terms. Every contract
-offers 2 points, and the Radio room adds 1 per level above 1; standing with the employer adds more
+offers 2 points, and the Radio room adds 1 per level above 1; a tip takes them on Salvage and No questions alone; standing with the employer adds more
 in a later phase. The terms are fixed with the accepted contract, saved with it, and applied at the
 debrief:
 
@@ -753,7 +785,7 @@ machine parts, liquor, medicine, valuables, grain, cattle, helium, coal), each w
 captured hull's crates are drawn over all of them. The cargo hold stows crates
 up to its level's cap, the dearest first, and a crate that does not fit is sold at once at the
 debrief for half its base price. Crates sell at any port, and each port pays 1.3 of the base for the kinds
-it wants and 0.8 for those it has plenty of. A port's market also sells its cheap goods by the crate, at the same 0.8 of the base the port pays for them (less the quartermaster's cut and with the owner's standing, never under what the port pays), from 1 to 4 crates of each a week, restocked on payday. A bought crate takes cargo hold space and sells at any port by that port's price, so a run from a cheap port to a dear one pays 0.5 of the base a crate. A captured zeppelin is sold for $15,000 per contract skull or ransomed to
+it wants and 0.8 for those it has plenty of. A port's market also sells its cheap goods by the crate, at the same 0.8 of the base the port pays for them (less the quartermaster's cut and with the owner's standing, never under what the port pays), from 1 to 4 crates of each a week, restocked on payday. Every port sells 4 crates of grain too. A bought crate takes cargo hold space and sells at any port by that port's price, so a run from a cheap port to a dear one pays 0.5 of the base a crate. A captured zeppelin is sold for $15,000 per contract skull or ransomed to
 its owner for 60 % of that. Each captured transport has a 5 % chance that its cargo is a fitted
 plane, a stock airframe in its stock fit at stock armour. It joins the hangar deck; with the deck
 full the captain sells it or sells one of the gang's planes to make room. A found plane or a

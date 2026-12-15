@@ -81,11 +81,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private const int LeafStrips = 48;
 
     // The row keys, or their prefixes, a co-op guest presses to look round its host's career. They are the rail and the
-    // log, a list's pick, a filter, a sub-tab and the hold's bookmarks. Every other row acts.
+    // log, a list's pick, a filter, a sub-tab and the hangar's bookmarks. Every other row acts.
     private static readonly string[] Browsing =
     {
         TabKeyPrefix, LogCoverKey, ClosedLogKey, CareerChartPage.ComingKey, CareerChartPage.PortRowPrefix, CareerContractsPage.OfferRowPrefix,
-        CareerHangarSpread.PlaneRowPrefix, CareerHangarSpread.TicketRowPrefix, CareerHangarSpread.HoldKey, CareerHangarSpread.HangarKey,
+        CareerHangarSpread.PlaneRowPrefix, CareerHangarSpread.TicketRowPrefix, CareerHangarSpread.HoldKey, CareerHangarSpread.TreasureKey, CareerHangarSpread.HangarKey,
         CareerCrewSpread.MemberRowPrefix, CareerCrewSpread.CaptiveRowPrefix, CareerMarketSpread.FilterPrefix, CareerMarketSpread.ItemRowPrefix,
         CareerAircraftSpread.BuyKey, CareerAircraftSpread.SellKey, CareerAircraftSpread.ItemRowPrefix, CareerZeppelinSpread.ModuleRowPrefix,
         CareerZeppelinSpread.CellsRowPrefix, CareerStandingSpread.StandingRowPrefix,
@@ -398,7 +398,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
             (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
             var longest = state.Voyage.Board.Offers.MaxBy(o => CareerContractsContent.Story(state, o, _career.Weather)?.Length ?? 0)!;
-            _career.Accept(longest.Id, new Negotiation(state.Jobs.NegotiationPointsFor(longest), 0, 0));
+            int points = state.Jobs.NegotiationPointsFor(longest);
+            _career.Accept(longest.Id, longest.Tip ? new Negotiation(0, points, 0) : new Negotiation(points, 0, 0));
             return true;
         }
 
@@ -472,7 +473,19 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
             hold.AddRockets(CSVM.Flight.Weapons.Loadout.StockOrdnance, 16);
             hold.AddEngines(EngineStock.Of(_career.Current.Planes[0].Build.Airframe, _career.Current.Planes[0].Build.Engine), 1);
-            Hangar.TurnHold(true);
+            Hangar.TurnTo(HangarLeaf.Hold);
+            return true;
+        }
+
+        // The hangar turned to the treasures, the last two of them refused a buyer.
+        if (aid == CareerPoseAid.Aid + ":treasure" && _aid.Pose(CareerPoseAid.Aid + ":hangar"))
+        {
+            foreach (int i in Enumerable.Range(0, 6))
+            {
+                _career.Current!.Spoils.StowTreasure(new Treasure(Treasure.Ids[i], 15_000 + (i * 2_500), i > 3 ? 0 : null));
+            }
+
+            Hangar.TurnTo(HangarLeaf.Treasure);
             return true;
         }
 
@@ -1127,7 +1140,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         // Leaving the Hangar tab takes a refit off the table, unbooked, as its Back would, asking first when it changed. Its
-        // plate on the hold turns back.
+        // plate on the hold or the treasures turns back.
         if (Tab == 2 && tab != 2)
         {
             if (Hangar.AskLeave(() => OpenTab(tab)))
@@ -1139,7 +1152,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
         else if (Tab == 2)
         {
-            Hangar.TurnHold(false);
+            Hangar.TurnTo(HangarLeaf.Deck);
         }
 
         _host.Open(Tabs[tab].Screen);

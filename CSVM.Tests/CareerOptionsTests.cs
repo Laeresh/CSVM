@@ -193,6 +193,6 @@ public class CareerOptionsTests
     {
         var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
         warhawk.Guns[0] = new GunChoice(2, false);
-        return CareerState.New("Option Gang", seed, new[] { warhawk }, options: options);
+        return CareerState.New("Option Gang", seed, new[] { warhawk }, PaidBoard.Tunes, options);
     }
 }

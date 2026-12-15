@@ -45,16 +45,16 @@ public class CareerTests
     public void Payday_ChargesWagesUpkeepInterestAndInstalment()
     {
         // Flat wage bands pin the crew's wages: the pilot's 500 and the mechanic's 400.
-        var tunes = new CareerTunes { PilotWages = (500, 500), GroundCrewWages = (400, 400) };
+        var tunes = PaidBoard.Tunes with { PilotWages = (500, 500), GroundCrewWages = (400, 400) };
         var state = CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, tunes);
         state.AdvanceDays(6);
         Assert.Equal(6000, state.Ledger.Cash);
 
         state.AdvanceDays(1);
 
-        // 6000 - 900 wages - 500 upkeep - 1000 instalment; debt + 2 % of 25000 - 1000.
+        // 6000 - 900 wages - 500 upkeep - 98 for the three's food - 1000 instalment; debt + 2 % of 25000 - 1000.
         Assert.Equal(900, state.Hands.WageBill);
-        Assert.Equal(3600, state.Ledger.Cash);
+        Assert.Equal(3502, state.Ledger.Cash);
         Assert.Equal(24500, state.Ledger.Debt);
         Assert.Equal(14, state.NextPayday);
     }
@@ -63,14 +63,14 @@ public class CareerTests
     public void BrokePayday_TurnsTheShortfallIntoDebt()
     {
         // One plane: the captain, who draws nothing, and a mechanic pinned at 900.
-        var tunes = new CareerTunes { StartingCash = 1000, StartingDebt = 0, GroundCrewWages = (900, 900) };
+        var tunes = PaidBoard.Tunes with { StartingCash = 1000, StartingDebt = 0, GroundCrewWages = (900, 900) };
         var state = CareerState.New("Broke", Seed, new[] { Warhawk() }, tunes);
 
         state.AdvanceDays(7);
 
-        // 900 wages paid, 100 of the 500 upkeep paid, 400 owed, then 2 % interest on it.
+        // 900 wages paid, 100 of the 500 upkeep paid, 400 owed with 2 % interest on it, then the two's food.
         Assert.Equal(0, state.Ledger.Cash);
-        Assert.Equal(408, state.Ledger.Debt);
+        Assert.Equal(408 + state.Market.RationsPrice(2), state.Ledger.Debt);
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Arrears && e.Debt == 400);
     }
 
@@ -100,7 +100,7 @@ public class CareerTests
     [Fact]
     public void AGroundedGang_RepairsOnCredit()
     {
-        var state = CareerState.New("Grounded", Seed, new[] { Warhawk() }, new CareerTunes { StartingCash = 100, StartingDebt = 0 });
+        var state = CareerState.New("Grounded", Seed, new[] { Warhawk() }, PaidBoard.Tunes with { StartingCash = 100, StartingDebt = 0 });
         state.Planes[0].Wreck();
         Assert.False(state.AnyPlaneCanFly);
         int cost = state.Workshop.ShopQuote(0).Cost;
@@ -119,7 +119,7 @@ public class CareerTests
     [Fact]
     public void AGangThatCanFly_GetsNoCredit()
     {
-        var state = CareerState.New("Flying", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingCash = 100 });
+        var state = CareerState.New("Flying", Seed, new[] { Warhawk(), Brigand() }, PaidBoard.Tunes with { StartingCash = 100 });
         state.Planes[0].Wreck();
         Assert.True(state.AnyPlaneCanFly);
 
@@ -167,7 +167,7 @@ public class CareerTests
     [Fact]
     public void Shelf_RefusesAPurchaseCashCannotCover()
     {
-        var state = CareerState.New("Poor", Seed, new[] { Warhawk() }, new CareerTunes { StartingCash = 10 });
+        var state = CareerState.New("Poor", Seed, new[] { Warhawk() }, PaidBoard.Tunes with { StartingCash = 10 });
         var line = state.Voyage.Shelf.SpecialistStock.First().Key;
         Assert.False(state.Market.BuyRounds(line, 1));
         Assert.Equal(10, state.Ledger.Cash);
@@ -209,7 +209,7 @@ public class CareerTests
     public void Board_ThreatFloorHolds()
     {
         var floors = new System.Collections.Generic.Dictionary<CareerRegion, int> { [CareerRegion.Hawaii] = 4 };
-        var state = CareerState.New("Hard", Seed, new[] { Warhawk() }, new CareerTunes { ThreatFloors = floors });
+        var state = CareerState.New("Hard", Seed, new[] { Warhawk() }, PaidBoard.Tunes with { ThreatFloors = floors });
         state.AdvanceDays(30);
         Assert.All(state.Voyage.Board.Offers, c => Assert.InRange(c.Threat, 4, 5));
     }
@@ -315,7 +315,7 @@ public class CareerTests
     }
 
     private static CareerState NewCareer() =>
-        CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() });
+        CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, PaidBoard.Tunes);
 
     private static CustomPlaneDef Warhawk()
     {

@@ -4697,6 +4697,27 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheTreasureBookmark_ListsTheTreasuresToSell_AndTheCollection()
+    {
+        var shell = Bridge(out var career, hangar: true);
+        career.Current!.Spoils.StowTreasure(new Treasure(Treasure.Ids[0], 18_000));
+        career.Current.Spoils.StowTreasure(new Treasure(Treasure.Ids[1], 21_000, AskedOn: 0));
+        Press(shell, OriginalLogbookScreen.TabKey(2));
+        Press(shell, CareerHangarSpread.TreasureKey);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerHangarSpread.TreasureKey);
+        var lines = Lines(shell);
+        Assert.Contains("1, worth $18,000", lines);
+        Assert.Contains("1, worth $21,000", lines);
+        Assert.Contains("THE COLLECTION", lines);
+
+        // The hold is one press away, and from there the deck, whose cursor lands on the hold's bookmark.
+        Press(shell, CareerHangarSpread.HoldKey);
+        Assert.Contains("THE HOLD", Lines(shell));
+        Press(shell, CareerHangarSpread.HangarKey);
+        Assert.Equal(CareerHangarSpread.HoldKey, shell.FocusedKey);
+    }
+
+    [Fact]
     public void TheHold_HidesItsBookmark_AndAHangarBookmarkOnTheLeftTurnsBackToTheDeck()
     {
         var shell = Bridge(out _, hangar: true);
@@ -6305,7 +6326,7 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { NextFilter = true });
         Assert.Equal(items.Take(MarketRows(shell).Count).Select(i => i.Name), MarketRows(shell).Select(r => r.Label));
         shell.Step(new MenuCommands { PreviousFilter = true });
-        Assert.Equal(new[] { "Liquor" }, MarketRows(shell).Select(r => r.Label));
+        Assert.Equal(new[] { "Liquor", "Grain" }, MarketRows(shell).Select(r => r.Label));
     }
 
     [Fact]
@@ -7330,6 +7351,7 @@ public class OriginalLogbookTests
         var shell = Shell(out career, out _, nations, hangar, strings, stock);
         Press(shell, OriginalShell.CareerKey);
         StartGang(shell, "Rusty Gulls");
+        PaidBoard.Convert(career.Current!);
         return shell;
     }
 

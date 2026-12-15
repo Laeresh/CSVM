@@ -22,7 +22,11 @@ public readonly record struct SimulatedWeek(int Week, int Cash, int Debt, int Fl
 
 /// <summary>A whole simulated career: its weeks, every ledger entry, and whether the collectors ended it. It counts the
 /// salvage pools that offered a plane and the planes taken out of them.</summary>
-public sealed record SimulatedCareer(IReadOnlyList<SimulatedWeek> Weeks, IReadOnlyList<LedgerEntry> Entries, bool Finished, int PlanePools, int PlanesTaken, double KillsASortie);
+public sealed record SimulatedCareer(IReadOnlyList<SimulatedWeek> Weeks, IReadOnlyList<LedgerEntry> Entries, bool Finished, int PlanePools, int PlanesTaken, double KillsASortie)
+{
+    /// <summary>The tips and commissions flown, and the first week any nation, company or militia liked and trusted the gang, null for never.</summary>
+    public (int Tips, int Commissions, int? Liked, int? Trusted, int Fame) Plan { get; init; }
+}
 
 /// <summary>How well a simulated gang flies. ⚠ Assumptions, but for <c>Average</c>'s crash rate and kills, which match the
 /// 43 captain sorties in the user's own saves. There 12 % crashed, with four kills a sortie with the wingman's. <c>KillShare</c> is the
@@ -52,6 +56,9 @@ public sealed record GangSpending(string Name, int ReserveWeeks, int AmmoGroups,
 /// </summary>
 public static class CareerSimulation
 {
+    /// <summary>What the note of a bill the <see cref="EconomyPlan"/> adds starts with.</summary>
+    public const string BillNote = "plan: ";
+
     /// <summary>The share of crashes, the gang's and an enemy ace's alike, that bail out.</summary>
     private const double BailShare = 0.7;
 
@@ -70,9 +77,10 @@ public static class CareerSimulation
     private static readonly StockLoadouts Stock =
         StockLoadouts.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "stock_loadouts.json"));
 
-    public static SimulatedCareer Run(ulong seed, int weeks, GangSkill skill, GangSpending spending, CareerTunes? tunes = null, NegotiationTerm term = NegotiationTerm.Fee)
+    public static SimulatedCareer Run(ulong seed, int weeks, GangSkill skill, GangSpending spending, CareerTunes? tunes = null, NegotiationTerm term = NegotiationTerm.Fee, EconomyPlan? plan = null)
     {
         tunes ??= CareerTunes.Default;
+        plan ??= EconomyPlan.Today;
         // A new career sets both scales from its economy option, so the simulated tunes' own go in as that option's.
         // The contract economy alone: a running Legends act would refuse the board for weeks.
         var state = CareerState.New("Sim", seed, tunes.StartingAirframes.Select((a, i) => CareerState.Starter(a, i, Fit(a))),
@@ -86,6 +94,10 @@ public static class CareerSimulation
         int pools = 0;
         int taken = 0;
         int kills = 0;
+        int billed = 0;
+        int tips = 0;
+        int commissions = 0;
+        var reached = new int?[2];
         void Record(int through)
         {
             // A sortie can pass a week's end; each week it skipped reads the state after it.
@@ -98,6 +110,17 @@ public static class CareerSimulation
         while (state.Week < weeks && !state.Finished)
         {
             Record(state.Week);
+            for (; billed < state.Week; billed++)
+            {
+                foreach (var (note, cost) in plan.WeeklyBills(state))
+                {
+                    state.Ledger.Charge(state.Day, LedgerCategory.Upkeep, cost, BillNote + note);
+                }
+            }
+
+            int best = state.Standing.All.Keys.Where(f => Factions.Shipped.Of(f)?.Kind != FactionKind.PirateGang).Select(f => state.Standing.TierOf(f, state.Tunes)).DefaultIfEmpty(0).Max();
+            reached[0] ??= best > Standing.Neutral ? state.Week : null;
+            reached[1] ??= best == Standing.Trusted ? state.Week : null;
             // The gang takes an event's first answer, so no day waits on it.
             state.Jobs.AnswerEvent(0);
             pools += state.Spoils.Salvage.Any(s => s.Kind == SalvageKind.Airframe) ? 1 : 0;
@@ -156,10 +179,13 @@ public static class CareerSimulation
             // A hurt captain grounds the gang; the days pass one at a time, the queue working.
             var pick = !ready ? null : state.Voyage.Board.Offers
                 .Where(c => c.Threat <= fit.Count + skill.ThreatReach)
-                .OrderByDescending(c => Worth(state, c, fit.Count, skill))
+                .OrderByDescending(c => plan.Court && !c.Tip ? state.Standing.Of(c.EmployerFaction) : Standing.Min - 1)
+                .ThenByDescending(c => Worth(state, c, fit.Count, skill))
                 .FirstOrDefault(c => Worth(state, c, fit.Count, skill) > 0);
             int points = pick == null ? 0 : state.Jobs.NegotiationPointsFor(pick);
-            if (pick == null || state.Jobs.Accept(pick.Id, Terms(term, points)) is not { } contract)
+            bool tip = pick is { Tip: true };
+            // A tip has no fee to raise, so its points go on the salvage.
+            if (pick == null || state.Jobs.Accept(pick.Id, Terms(tip ? NegotiationTerm.Salvage : term, points)) is not { } contract)
             {
                 state.AdvanceDays(1);
                 continue;
@@ -175,11 +201,17 @@ public static class CareerSimulation
             }
 
             // A duel is the captain's alone.
-            Settle(Fly(state, contract.Job == JobType.Duel ? fit.Take(1).ToList() : fit, fliers, contract, skill, spending, dice));
+            var flying = contract.Job == JobType.Duel ? fit.Take(1).ToList() : fit;
+            tips += tip ? 1 : 0;
+            commissions += tip ? 0 : 1;
+            Settle(Fly(state, flying, fliers, contract, skill, spending, dice));
         }
 
         Record(weeks - 1);
-        return new SimulatedCareer(history, state.Ledger.Entries, state.Finished, pools, taken, kills / (double)Math.Max(1, flown));
+        return new SimulatedCareer(history, state.Ledger.Entries, state.Finished, pools, taken, kills / (double)Math.Max(1, flown))
+        {
+            Plan = (tips, commissions, reached[0], reached[1], state.Notoriety.Fame),
+        };
 
         void Settle(SortieResult result)
         {
@@ -215,12 +247,12 @@ public static class CareerSimulation
     private static double WinOdds(int threat, int planes, GangSkill skill) =>
         Math.Clamp(0.9 - (0.15 * (threat - planes)) + skill.WinShift, 0.15, 0.95);
 
-    // What a contract is expected to bring before its costs: a race by its purses, any other by its fee and the odds.
+    // What a contract is expected to bring before its costs: a race by its purses, any other by its fee or haul and the odds.
     private static double Worth(CareerState state, Contract contract, int planes, GangSkill skill)
     {
         if (contract.Job != JobType.AirRace)
         {
-            return contract.Fee * WinOdds(contract.Threat, planes, skill);
+            return (contract.Fee + contract.HaulValue) * WinOdds(contract.Threat, planes, skill);
         }
 
         int stake = Stake(state);
@@ -253,7 +285,8 @@ public static class CareerSimulation
         {
         }
 
-        foreach (var (goods, n) in state.Spoils.Crates.ToList())
+        // Food stays aboard for the next paydays.
+        foreach (var (goods, n) in state.Spoils.Crates.Where(c => state.Tunes.CrateRations.All(f => f.Goods != c.Key)).ToList())
         {
             state.Market.SellCargo(goods, n);
         }
@@ -343,7 +376,14 @@ public static class CareerSimulation
             return false;
         }
 
-        state.Travel(ports[dice.Range(0, 0, ports.Count - 1)].Id);
+        // A trip over a payday takes a week's food along.
+        string to = ports[dice.Range(0, 0, ports.Count - 1)].Id;
+        while (state.Day + state.Voyage.TripQuote(to).Days >= state.NextPayday && state.Hands.RationsAboard < state.Hands.Crew.Count
+            && state.Market.BuyCargo(state.Tunes.CrateRations[0].Goods, 1))
+        {
+        }
+
+        state.Travel(to);
         return true;
     }
 

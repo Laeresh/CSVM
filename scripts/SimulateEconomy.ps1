@@ -13,8 +13,14 @@
 .PARAMETER Terms
     The term the changed gangs spend every negotiation point on; the current ones spend them on the fee.
 
+.PARAMETER Plan
+    Numbers of the pirate economy to lay over the changed gangs, by EconomyPlan property name, in -Set's form.
+
 .PARAMETER NoBuild
     Run the tests as last built.
+
+.EXAMPLE
+    .\scripts\SimulateEconomy.ps1 -Plan 'Court=true;PlaneUpkeep=0.01'
 
 .EXAMPLE
     .\scripts\SimulateEconomy.ps1 -Set 'SellRate=0.3;AirRaceMaxStake=2000;FeeBands=1100..1900,2200..3800,3700..6000,5600..9000,7500..12000'
@@ -22,6 +28,7 @@
 param(
     [string]$Set = "",
     [ValidateSet("Fee", "Salvage", "Expenses", "NoQuestions")][string]$Terms = "Fee",
+    [string]$Plan = "",
     [switch]$NoBuild
 )
 
@@ -36,6 +43,7 @@ $testArgs = @("test", (Join-Path $root "CSVM.Tests"), "--filter", "FullyQualifie
 if ($NoBuild) { $testArgs += "--no-build" }
 $env:CSVM_TUNES = $Set
 $env:CSVM_TERMS = $Terms
+$env:CSVM_PLAN = $Plan
 $env:CSVM_ECONOMY_REPORT = $report
 try {
     $log = & dotnet @testArgs 2>&1
@@ -44,6 +52,7 @@ try {
 finally {
     $env:CSVM_TUNES = $null
     $env:CSVM_TERMS = $null
+    $env:CSVM_PLAN = $null
     $env:CSVM_ECONOMY_REPORT = $null
 }
 

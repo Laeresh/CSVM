@@ -56,8 +56,8 @@ internal static class CareerZeppelinContent
         return rows;
     }
 
-    /// <summary>The lines under the rows: the cells' state, the yard's work, the hangar deck's and quarters' caps
-    /// against the counts, and the weekly upkeep.</summary>
+    /// <summary>Under the rows: the cells' state, the yard's work, the hangar deck's and quarters' counts and caps,
+    /// the weekly upkeep and the rations aboard.</summary>
     public static List<string> Lines(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -73,6 +73,7 @@ internal static class CareerZeppelinContent
         lines.Add(Utils.Lines.Format("career_zeppelin.planes_of_on_the", state.Planes.Count, state.Zeppelin.HangarDeckCap));
         lines.Add(Utils.Lines.Format("career_zeppelin.crew_of_in_the", state.Hands.Crew.Count, state.Zeppelin.CrewQuartersCap));
         lines.Add(Utils.Lines.Format("career_zeppelin.weekly_upkeep", Money(state.Zeppelin.WeeklyUpkeep)));
+        lines.Add(Utils.Lines.Format("career_zeppelin.rations_aboard", state.Hands.RationsAboard, state.Hands.Crew.Count));
         return lines;
     }
 

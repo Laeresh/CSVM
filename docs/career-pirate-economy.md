@@ -1,6 +1,7 @@
 # Career: a pirate economy (ideas)
 
-Ideas for moving the career from mercenary work to piracy. Nothing here is built. The points under
+Ideas for moving the career from mercenary work to piracy. Provisions, tips and treasure are built
+([`career-mode.md`](career-mode.md)), and nothing else here is. The points under
 [Decided](#decided) are settled, and everything else is a proposal. The
 salvage points system and the economy simulation (`scripts/SimulateEconomy.ps1`) are in place and
 are the tools to test each step.
@@ -11,11 +12,13 @@ are the tools to test each step.
 - Reputation does not decay for now.
 - A travelling broker is not shown travelling. Each week it has a chance to stay in its port or turn
   up in another.
-- A failed tip warns its target: the next attempt meets an extra escort or a higher chance of an
+- Not built yet: a failed tip warns its target: the next attempt meets an extra escort or a higher chance of an
   ambush. It does not cost the broker's trust.
 - During militia service the gang may still raid for tips, but not against the patron or its allies.
 - Provisions are the first captured goods the gang can use. The other goods follow once that system
   has proven itself.
+- A tip pays either cash at once or a treasure: a very valuable thing ($15,000 to $30,000) that takes no hold
+  space and has to find a buyer through a broker. The captain sells it or keeps it for the collection.
 - A career of lawful work only is possible but hard. Side jobs make it easier.
 
 ## The problem
@@ -88,9 +91,8 @@ The region no longer sets a job's danger. Each employer's opinion of the gang se
 
 - **Cargo:** crates hooked or captured, sold by port. Each port pays its own price for each good, so
   where the gang fences matters, and goods trading has a purpose.
-- **Treasure:** small, valuable crates (bullion, bonds, jewels) on payroll and bank zeppelins and
-  armoured transports. Board the hull after it surrenders, or hook the crate before it falls into the
-  sea.
+- **Treasure:** rare, named things kept aboard until a broker finds a buyer. A job of its own could be built round
+  one: hook it before it falls into the sea.
 - **Captures:** a zeppelin sold or ransomed, as today, now a main income.
 - **Ransom:** liners, important passengers, rival aces taken alive.
 - **Salvage:** as it is now, the bonus on top.
@@ -180,9 +182,9 @@ should grow with what the gang owns and earns, and the player should be able to 
 | Wages | Flat, or shares of the take under the Articles | Wages rise with skill and the gang's fame, so a famous crew is dear. |
 | Broker tips | One-off deals | Priced as a part of the expected haul, so the price grows with the target. |
 | Plane maintenance | Repairs only | A weekly cost for each plane by its airframe's price, so a full hangar is a choice and spare hulls get sold. |
-| Zeppelin upkeep | $500 a week plus $150 for each module level | Steeper at the upper module levels. |
+| Zeppelin upkeep | $500 a week plus $150 for each module level | The base comes from the zeppelin's class: 2 % of its price a week keeps the starting Echo at $500 and puts the largest hull at $5,000. It waits for the zeppelin classes and their shipyard. |
 | Fuel and lifting gas | Fuel for each travel day | Fuel grows with the engines and the planes aboard. Gas is used up only when cells are hit. |
-| Provisions | None | One stock for food and water, see below. |
+| Provisions | About $25 a week for each of the crew | Keep. It is a reason to hold cargo, not a real cost. |
 | Mooring | None | A weekly fee by the port's wealth, dearer for a gang with heat, free at an owned haven. |
 
 ### Supplies: buy them or capture them
@@ -200,13 +202,6 @@ every captured crate a choice between cash and supplies. Grain and cattle come f
 | Machine parts | Cheaper plane maintenance and repairs |
 | Munitions | Ammunition for the hold |
 
-- Provisions are one stock, with a weekly use by crew size. Food and water apart would double the
-  bookkeeping for the same decision.
-- In port, missing provisions are bought at payday at the port's price, so a forgetful player is not
-  punished. On a trip the gang lives from the hold.
-- Short rations lower morale each week. They never kill anyone.
-- A port that grows grain sells it cheap, so provisioning gives another reason to pick a port.
-
 ## Risk and the shape of a career
 
 - With no fee, a failed raid earns nothing. Its costs must stay readable: ammunition, repairs, fuel
@@ -218,28 +213,53 @@ every captured crate a choice between cash and supplies. Grain and cattle come f
 
 ## A possible order
 
-1. Tips with a stated haul, cargo sold by port, and fees only on commissions. This turns cargo raids
-   and captures into the main income and reuses most of what exists.
+1. Built: tips with a stated haul, treasure, and fees only on commissions.
 2. Reputation tiers setting commissions in place of the region's threat floors.
 3. Brokers as factions, seated or travelling, with their own reputation.
-4. Treasure crates, the payroll hit and liner boarding.
+4. The payroll hit and liner boarding.
 5. Broker chains with marked targets.
 6. The letter of marque's bounty and prize money.
 7. Militia service.
-8. Provisions, then plane maintenance and the other sinks, each tested alone. The other usable goods
+8. Plane maintenance and the other sinks, each tested alone. The other usable goods
    follow if provisions work.
 9. Protection money and toll runs.
 
 ## Testing with the simulation
 
-The simulated gang needs to learn each step before it can judge it: taking tips, fencing cargo by
-port, choosing employers to court, and, for a privateer, which nation to serve. The questions to answer:
+`SimulateEconomy.ps1` plays the game's own tips, treasures and buyers. `-Plan` lays what is not built yet over them
+(plane maintenance, fame in the wages) and lets the gang court an employer (`EconomyPlan` in `CSVM.Tests`).
 
-- How many weeks a gang needs to reach each reputation tier.
-- Whether a weak gang lives on tips before commissions come.
+Cash less debt after a year, for thrifty gangs (20 careers each), and the share of weak gangs that go under:
+
+| Economy | Weak | Average | Strong | Weak gangs lost |
+|---|---|---|---|---|
+| Commissions only, a fee on every job | $17,000 | $388,000 | $800,000 | 35 % |
+| Tips whose haul is worth half a fee | -$9,000 | $328,000 | $870,000 | 65 % |
+| Tips whose haul is worth three quarters of a fee | $14,000 | $402,000 | $911,000 | 45 % |
+| Tips whose haul is worth one fee, as built | $15,000 | $483,000 | $1,025,000 | 40 % |
+| Tips whose haul is worth 1.5 fees | $75,000 | $570,000 | $1,274,000 | 10 % |
+| As built, taking every commission first | $2,000 | $361,000 | $1,015,000 | 65 % |
+
+- **A haul of one fee is enough.** The loot jobs also bring crates, hulls to sell and captives to ransom. A strong gang
+  sells about $450,000 of zeppelins a year and ransoms $180,000 of captives.
+- **Treasure is a real but not a dominant income.** It brings a weak gang $20,000 a year, an average one $80,000 and a
+  strong one $140,000.
+- **Strong gangs earn more than before, weak ones the same.** The sinks below have to take from the top.
+- **Reputation is slow.** Without courting an employer, no simulated gang is trusted within a year. With courting, 70 %
+  of the average thrifty gangs are liked, after about 30 weeks, and none is trusted. The shares of commissions, or the
+  standing one gives, want a closer look when the commission tiers are built.
+- **The game has two tiers above neutral**, liked and trusted. The table's fourth needs a new one.
+- **Fame in the wages is the strongest new sink.** At 1 % a point it costs $16,000 a year for a weak gang
+  and $35,000 for a strong one. Weak gangs become famous too, so it should start above a fame the weak do
+  not reach.
+- **Plane maintenance at 1 % of a plane's value a week** costs $8,000 to $20,000 a year.
+- **Captured grain and cattle nearly feed a pirate**, who pays $200 to $600 a year for food. A mercenary
+  pays $3,000 to $10,000.
+
+Still to answer:
+
 - Whether a privateer's prize money and bounties keep up with a pirate's fence.
 - Whether heat stops a strong gang from running away with the economy.
-- Whether a gang doing only lawful work survives, and how many side jobs make it comfortable.
 - Whether the sinks take a similar share of a weak and a strong gang's income.
 
 ## Open questions
@@ -249,4 +269,4 @@ port, choosing employers to court, and, for a privateer, which nation to serve. 
 - How long a warned target stays warned.
 - How many sorties militia service asks for, and how much of the bill the patron pays.
 - Whether a company may hire the gang as militia in a nation that hunts it.
-- How many provisions a crew member uses in a week, and how many a crate of grain or cattle holds.
+- Whether several brokers should bid for one treasure at once. Today each broker brings its own offer.
