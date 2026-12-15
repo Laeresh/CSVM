@@ -247,7 +247,7 @@ table whose rival is the Empire State. Bluefield sells coal and liquor cheap and
 and machine parts; Manhattan, the coal-burning city of the region, pays dear for coal.
 
 The player **chooses the starting region** when the career begins. Each region has a **threat
-floor**, the lowest threat rating its boards offer, so a later start region is a harder career,
+floor**, the lowest threat rating its tips offer, so a later start region is a harder career,
 shown as a difficulty label on the choice, and not a richer start.
 
 ### Positions on the map
@@ -591,6 +591,10 @@ standing sets the share of its offers that are commissions: none while it is hat
 liked, 45 % trusted. All other offers are tips. An air race, a unique contract, an event's sortie and a
 wingman's rescue are never tips.
 
+A commission is as dangerous as its employer trusts the gang to be, whatever the region: 1 to 2 skulls from a neutral
+employer, 2 to 3 from one that likes it and 3 to 4 from one that trusts it, which also pays 15 % more. A tip's danger
+is its region's, up to 5 skulls. THE JOB names the most skulls a friendly employer hires for.
+
 - A tip names a job with something to take: a cargo raid, a zeppelin assault, a strike, a smuggling run or a train
   attack. An offer that rolled another job takes one of these that its world can fly.
 - It pays no fee. A met primary brings its **haul**, which is worth one fee of the job at its skulls. The crates, the
@@ -750,7 +754,8 @@ the same mission whenever it is flown and a reported bug can be replayed with `-
 The generator is engine-free and unit-tested: given a site catalogue and a seed, it returns a
 spec, and the tests assert on the spec, not on pixels.
 
-**Difficulty scaling.** A region's threat floor sets the easiest work it offers. Above that, the
+**Difficulty scaling.** A region's threat floor sets the easiest tips and races it offers, and a commission's
+danger comes from its employer's standing. Above that, the
 opposition budget for a given threat rating grows slowly with the gang's fame, not with the
 player's force. A rich gang is not punished for being rich; it is
 offered richer and harder contracts, and can still take easy ones for little money.

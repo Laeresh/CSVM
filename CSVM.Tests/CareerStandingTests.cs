@@ -137,7 +137,8 @@ public class CareerStandingTests
             Assert.True(p.Second.Threat >= p.First.Threat);
             if (p.Second.Threat == p.First.Threat)
             {
-                Assert.Equal(p.First.Fee, p.Second.Fee);
+                // The factor lands before the rounding to the hundred.
+                Assert.InRange(p.Second.Fee, (p.First.Fee * PaidBoard.Tunes.StandingFeeFactors[Standing.Trusted]) - 100, (p.First.Fee * PaidBoard.Tunes.StandingFeeFactors[Standing.Trusted]) + 100);
             }
         });
         Assert.Contains(plain.Zip(trusted), p => p.Second.Threat > p.First.Threat);

@@ -18,8 +18,8 @@ public class CareerTipTests
     [Fact]
     public void ABoard_IsMostlyTips_EachOnAJobWithLootAndNoFee_AndACommissionPaysAsItDid()
     {
-        var tunes = CareerTunes.Default with { AirRaceChance = 0 };
-        var paid = tunes with { CommissionShares = CareerTunes.AllCommissions };
+        var tunes = CareerTunes.Default with { AirRaceChance = 0, CommissionThreats = null };
+        var paid = tunes.Paid();
         var offers = CareerPorts.All.SelectMany(p => Enumerable.Range(1, 12).SelectMany(s => Pairs(p, (ulong)s))).ToList();
         (Contract Offer, Contract Paid)[] Pairs(Port port, ulong seed)
         {
@@ -68,6 +68,31 @@ public class CareerTipTests
         Take(state, tip with { Id = 902 });
         state.Jobs.AbandonContract();
         Assert.Equal(state.Tunes.StandingTipGain, state.Standing.Of("british"));
+    }
+
+    [Fact]
+    public void ACommission_IsAsDangerousAsItsEmployerTrustsTheGang_InEveryRegion_AndATipAsItsRegion()
+    {
+        var tunes = CareerTunes.Default with { AirRaceChance = 0 };
+        foreach (var (value, min, max) in new[] { (0, 1, 2), (30, 2, 3), (Standing.Max, 3, 4) })
+        {
+            var standing = new Standing();
+            foreach (var faction in Factions.Shipped.All)
+            {
+                standing.Change(faction.Id, value);
+            }
+
+            var offers = CareerPorts.All.SelectMany(p => Enumerable.Range(1, 25).SelectMany(s =>
+            {
+                var board = new ContractBoard(p);
+                board.Refresh((ulong)s, 1, tunes, standing);
+                return board.Offers.Where(o => !o.Unique).Select(o => (Port: p, Offer: o));
+            })).ToList();
+            var paid = offers.Where(o => !o.Offer.Tip).Select(o => o.Offer.Threat).ToList();
+            Assert.Equal((min, max), (paid.Min(), paid.Max()));
+            Assert.Equal(5, offers.Where(o => o.Offer.Tip).Max(o => o.Offer.Threat));
+            Assert.All(offers.Where(o => o.Offer.Tip && o.Offer.Id > 0), o => Assert.True(o.Offer.Threat >= tunes.ThreatFloorOf(o.Port.Region)));
+        }
     }
 
     [Fact]

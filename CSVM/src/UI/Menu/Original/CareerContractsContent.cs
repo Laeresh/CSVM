@@ -236,7 +236,7 @@ internal static class CareerContractsContent
             _ => Lines.Format("career_contracts.less_heat", (1 - terms.HeatShare(state.Tunes)) * 100),
         });
 
-    // What the employer's tier did to the offer, the fee shown and the points counted already, and a trusted one's support.
+    // What the employer's tier did to the offer, the fee shown and the points counted already: the most skulls it hires for. Then a trusted one's support.
     private static IEnumerable<string> StandingTerms(CareerState state, Contract c)
     {
         var t = state.Tunes;
@@ -252,7 +252,11 @@ internal static class CareerContractsContent
             terms.Add(Math.Abs(points) == 1 ? Lines.Format("career_contracts.one_point", points) : Lines.Format("career_contracts.points", points));
         }
 
-        if (tier == Standing.Trusted)
+        if (!c.Tip && tier > Standing.Neutral && t.CommissionThreats is { } bands)
+        {
+            terms.Add(Lines.Format("career_contracts.up_to_skulls", bands[tier].Max));
+        }
+        else if (tier == Standing.Trusted)
         {
             terms.Add(Lines.Text("career_contracts.richer_work"));
         }

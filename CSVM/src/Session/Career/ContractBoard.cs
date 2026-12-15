@@ -230,12 +230,12 @@ public sealed class ContractBoard
     public int NextId { get; private set; } = 1;
 
     /// <summary>The first offer of a fresh board seeded with <paramref name="seed"/> on day 1, the
-    /// contract <c>--career-seed=</c> flies with no career behind it. An air race there keeps the job it converted, since a race
+    /// contract <c>--career-seed=</c> flies with no career behind it. Its danger is its region's. An air race there keeps the job it converted, since a race
     /// is no generated sortie, and no tip changes its job.</summary>
     public static Contract FirstOffer(ulong seed)
     {
         var board = new ContractBoard();
-        board.Refresh(seed, 1, CareerTunes.Default with { AirRaceChance = 0, CommissionShares = CareerTunes.AllCommissions });
+        board.Refresh(seed, 1, CareerTunes.Default.Paid() with { AirRaceChance = 0 });
         return board.Offers[0];
     }
 
@@ -404,9 +404,11 @@ public sealed class ContractBoard
         }
 
         offer = offer with { DoubleCross = ContractModifiers.Crosses(offer, tier, tunes) };
-        if (tier == Standing.Neutral && !tip)
+        // A commission is as dangerous as its employer trusts the gang to be, on the same two draws.
+        if (!tip && tunes.CommissionThreats is { } bands)
         {
-            return offer;
+            (low, high) = (dice.Range(0, bands[tier].Min, bands[tier].Max), dice.Range(1, bands[tier].Min, bands[tier].Max));
+            threat = reach ? Math.Max(low, high) : Math.Min(low, high);
         }
 
         bool trusted = tier == Standing.Trusted;

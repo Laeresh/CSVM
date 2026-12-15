@@ -7,7 +7,7 @@ namespace CSVM.Tests;
 /// <see cref="CareerTipTests"/>.</summary>
 internal static class PaidBoard
 {
-    public static readonly CareerTunes Tunes = CareerTunes.Default with { CommissionShares = CareerTunes.AllCommissions };
+    public static readonly CareerTunes Tunes = CareerTunes.Default.Paid();
 
     /// <summary>Turns every tip on <paramref name="state"/>'s moored board into a commission that pays its haul as a fee.</summary>
     public static void Convert(CareerState state)

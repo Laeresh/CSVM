@@ -1,6 +1,6 @@
 # Career: a pirate economy (ideas)
 
-Ideas for moving the career from mercenary work to piracy. Provisions, tips, treasure and warned targets are built
+Ideas for moving the career from mercenary work to piracy. Provisions, tips, treasure, warned targets and commissions by reputation are built
 ([`career-mode.md`](career-mode.md)), and nothing else here is. The points under
 [Decided](#decided) are settled, and everything else is a proposal. The
 salvage points system and the economy simulation (`scripts/SimulateEconomy.ps1`) are in place and
@@ -53,6 +53,9 @@ Most of the ideas below reuse these.
   on rivals who bought the same tip.
 
 ## Reputation decides the commissions
+
+The first three rows are built, with the danger at 1 to 2, 2 to 3 and 3 to 4 skulls. Honoured needs a tier the game
+does not have yet, so no commission has 5 skulls.
 
 The region no longer sets a job's danger. Each employer's opinion of the gang sets what it offers:
 
@@ -214,7 +217,7 @@ every captured crate a choice between cash and supplies. Grain and cattle come f
 ## A possible order
 
 1. Built: tips with a stated haul, treasure, and fees only on commissions.
-2. Reputation tiers setting commissions in place of the region's threat floors.
+2. Built for three tiers: reputation setting commissions in place of the region's threat floors. Honoured is left.
 3. Brokers as factions, seated or travelling, with their own reputation.
 4. The payroll hit and liner boarding.
 5. Broker chains with marked targets.
@@ -236,21 +239,23 @@ Cash less debt after a year, for thrifty gangs (20 careers each), and the share 
 | Commissions only, a fee on every job | $17,000 | $388,000 | $800,000 | 35 % |
 | Tips whose haul is worth half a fee | -$9,000 | $328,000 | $870,000 | 65 % |
 | Tips whose haul is worth three quarters of a fee | $14,000 | $402,000 | $911,000 | 45 % |
-| Tips whose haul is worth one fee, as built | $15,000 | $483,000 | $1,025,000 | 40 % |
+| Tips whose haul is worth one fee | $15,000 | $483,000 | $1,025,000 | 40 % |
 | Tips whose haul is worth 1.5 fees | $75,000 | $570,000 | $1,274,000 | 10 % |
-| As built, taking every commission first | $2,000 | $361,000 | $1,015,000 | 65 % |
+| **As built**, with warned targets and commissions by reputation | $48,000 | $320,000 | $947,000 | 5 % |
+| As built, taking every commission first | $20,000 | $370,000 | $800,000 | 35 % |
 
 - **A haul of one fee is enough.** The loot jobs also bring crates, hulls to sell and captives to ransom. A strong gang
   sells about $450,000 of zeppelins a year and ransoms $180,000 of captives.
 - **Treasure is a real but not a dominant income.** It brings a weak gang $20,000 a year, an average one $80,000 and a
   strong one $140,000.
-- **Strong gangs earn more than before, weak ones the same.** The sinks below have to take from the top.
+- **Strong gangs earn more than on commissions alone, average ones less.** The sinks have to take from the top.
 - **Warned targets hardly touch the money.** With an ambush counted as one more skull, the cash of an average or
   strong gang moves by under 4 %, up or down, which is within chance.
-- **Reputation is slow.** Without courting an employer, no simulated gang is trusted within a year. With courting, 70 %
-  of the average thrifty gangs are liked, after about 30 weeks, and none is trusted. The shares of commissions, or the
-  standing one gives, want a closer look when the commission tiers are built.
-- **The game has two tiers above neutral**, liked and trusted. The table's fourth needs a new one.
+- **Commissions by reputation help weak gangs most.** Their 1 and 2 skull jobs are safe income, so 5 % of the weak
+  thrifty gangs go under where 45 % did. The average gang ends on about a third less and the strong one on 7 % less.
+- **Courting an employer pays off within the year.** 95 % of the average thrifty gangs that put commissions first are
+  liked, after about 20 weeks, and 45 % are trusted, after about 44. They end on $370,000. A strong gang earns $800,000
+  that way against $947,000 from raiding. Without courting, 65 % of the average gangs are liked and none is trusted.
 - **Fame in the wages is the strongest new sink.** At 1 % a point it costs $16,000 a year for a weak gang
   and $35,000 for a strong one. Weak gangs become famous too, so it should start above a fame the weak do
   not reach.

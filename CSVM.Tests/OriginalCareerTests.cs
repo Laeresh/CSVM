@@ -205,7 +205,7 @@ public class OriginalCareerTests
         state.Standing.Change(offer.EmployerFaction, 100);
         lines = Lines(shell);
         Assert.Contains(Name(offer.EmployerFaction) + " (trusted) vs " + Name(offer.TargetFaction), lines);
-        Assert.Contains("Standing terms: +2 points, richer work", lines);
+        Assert.Contains("Standing terms: fee x1.15, +2 points, up to 4 skulls", lines);
     }
 
     [Fact]
