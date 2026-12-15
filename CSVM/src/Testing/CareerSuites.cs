@@ -77,7 +77,7 @@ internal static class CareerSuites
     private const ulong DuelSeed = 284;
 
     // Threat 3 client defences on Hawaii near the mooring (five raiders then three) and far from it (six then two) (B16). The
-    // client flies Chicago near and the cargo zeppelin far (HullChoice).
+    // client flies Imperial near and Chicago far (HullChoice).
     private const ulong ClientSeed = 38;
     private const ulong FarClientSeed = 662;
 
@@ -252,7 +252,7 @@ internal static class CareerSuites
     };
 
     // A raid over the ridge-and-valley whose transport is the cargo zeppelin (HullChoice), for the checks on its own fittings.
-    private static readonly Contract OurHullSortie = LowHullSorties[^1] with { Seed = 0 };
+    private static readonly Contract OurHullSortie = LowHullSorties[^1] with { Seed = 3 };
 
     // Far from either original, on open ground or sea, which this suite does not care about.
     private static readonly Vector3 CopyAt = new(6000f, 200f, 6000f);
@@ -1396,8 +1396,8 @@ internal static class CareerSuites
     }
 
     [Suite("career-client-defence",
-        "a --career-seed= client defence on C3 (B16), near the mooring (seed 38, the client flying Chicago) and far from it (seed 662, the "
-        + "cargo zeppelin), each class on M01's cargozep1 record (HullChoice): the client's hull stands on the player's team at that record's position and holds there, beside the gang's Pandora near the mooring and alone far from "
+        "a --career-seed= client defence on C3 (B16), near the mooring (seed 38, the client flying Imperial) and far from it (seed 662, the "
+        + "client flying Chicago), each class on M01's cargozep1 record (HullChoice): the client's hull stands on the player's team at that record's position and holds there, beside the gang's Pandora near the mooring and alone far from "
         + "it; the captain's rounds are refused on its pools and a raider's torpedo passes; every raider carries a gas bag round, the first wave going for a gas bag, and ranks "
         + "its own targets. Near, the second wave holds until half the first is down and every raider down wins it; far, the client's hull "
         + "holds with fewer than half its gas bags down and falls at half, rounded up, which loses it unpaid. A third flight puts the captain on a raider's tail, and the raider, its torpedo ready, holds its gas "
@@ -1467,7 +1467,7 @@ internal static class CareerSuites
         + "seed 47, each the class the seed picks (HullChoice): each crane "
         + "stands stowed, swings out while the captain holds its hook's approach, carrying its hook point to where the hook-on "
         + "volume hangs, takes the captain only once out, and stows again after it lets the captain go. "
-        + "A fourth flies a generated world's raid (seed 0), whose transport is the career's own cargo_hull, built with every engine and gas "
+        + "A fourth flies a generated world's raid (seed 3), whose transport is the career's own cargo_hull, built with every engine and gas "
         + "bag its record names and each engine pooled; its four turrets are awake on its team and one shot dead goes quiet, one engine shot dead gives way to its wreck, a gas bag shot dead burns its canvas off the frame, and three bags down kill the hull, which sinks. Each transport is photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
         + "camera1 on its own script under the transport, the captain's hook out on the crane and retracted after, and the marker "
         + "reads the campaign's own 'Cargo Crane' / 'Dock' (#432). C3's raid launches from the gang's zeppelin and C2's flies far from it")]
@@ -6285,11 +6285,11 @@ internal static class CareerSuites
     {
         const string Parts = "pools pm_turret0:60 pm_turret1:60 pm_turret2:60 pm_turret3:60 pm_leng1:70 pm_leng2:70 pm_leng3:70 pm_leng4:70 "
             + "pm_reng1:70 pm_reng2:70 pm_reng3:70 pm_reng4:70 pm_envelope0:120 pm_envelope1:120 pm_envelope2:120 pm_envelope3:120 pm_envelope4:120; "
-            + "turrets 4; engines 8; ranges 0-0x8 0-4000x108 4000-9000x2 9000-0x1; shown ";
+            + "turrets 4; engines 8; ranges 0-0x8 0-4000x112 4000-9000x2 9000-0x1; shown ";
         var pinned = new Dictionary<ulong, string>
         {
-            [3] = Parts + "crane_trapeze fins_swept deckpoint; hook on crane_trapeze",
-            [22] = Parts + "crane_side deck fins_h mid_deck deckpoint; hook on crane_side",
+            [3] = Parts + "crane_side_door_r crane_trapeze fins_swept deckpoint; hook on crane_trapeze",
+            [22] = Parts + "crane_side crane_side_door_r crane_side_hoist deck fins_h mid_deck deckpoint; hook on crane_side",
         };
         foreach (var (seed, print) in pinned)
         {

@@ -69,7 +69,9 @@ SHAPE = {"beam": float, "height": float, "bow": float, "stern": float, "stern_po
          "logo": {"at": float, "half": float, "above": float}, "masks": None, "hooks": ("kind", "at", "flank"), "bay_doors": None,
          "wires": bool}
 FLANKS = {"starboard": 1, "port": -1}
-MASK = {"name": str, "owners": list, "base": int, "fins": int, "gallery": int, "areas": ("colour", "blocks", "stations", "above", "below")}
+MASK = {"name": str, "owners": list, "base": int, "fins": int, "gallery": int, "areas": ("colour", "blocks", "stations", "above", "below", "clean")}
+# An area narrower than this along the hull (metres) or round it (degrees) takes its share of the edges' wander.
+EDGE = (60.0, 45.0)
 # A blocks area's rectangles: their two colours in turn, how many, and each one's length (stations) and height (degrees).
 BLOCKS = ("colours", "count", "length", "height")
 # Shape keys a class leaves out where it has none of the part: one battery a flank's set, at a station (or one a gun) and
@@ -203,9 +205,11 @@ def check_shape(file, shape, resolved, rules):
                 colour("%s.%s" % (at, f), spec[f])
             for i, area in enumerate(spec["areas"]):
                 a = "%s.areas[%d]" % (at, i)
-                keys(file, a, area, MASK["areas"], OPTIONAL | {"colour", "blocks"})
+                keys(file, a, area, MASK["areas"], OPTIONAL | {"colour", "blocks", "clean"})
                 if ("colour" in area) == ("blocks" in area):
                     refuse(file, a, "a colour or blocks expected, not both")
+                if not isinstance(area.get("clean", False), bool):
+                    refuse(file, a + ".clean", "true or false expected")
                 if "colour" in area:
                     colour(a + ".colour", area["colour"])
                 else:
@@ -760,13 +764,17 @@ def blocks(area, rng):
     return out
 
 
-def layout(spec, L, seed):
+def layout(spec, L, seed, end=None):
     """A mask's colour (0 to 3) for each canvas texel: base, then each area in turn over it, then gallery on a gallery's
     body where the spec names one, then fins on the fins. An area spans stations along the hull and, between its above
     and below edges, degrees above the waist; each edge runs straight from its value at the area's first station to its
-    value at the last. A blocks area draws its seeded rectangles instead (blocks), its edges taken at its first station."""
-    def fn(z, a, th, fin, car=None):
-        s = (z + L) / (2 * L)
+    value at the last. A blocks area draws its seeded rectangles instead (blocks), its edges taken at its first station.
+    z and a wander with the position (bake_masks); raw holds them before it. An area narrower than EDGE takes that
+    much of the wander, a clean one none. end caps z, where a tail housing past the stern takes the stern's colours."""
+    cap = (lambda v: v) if end is None else (lambda v: np.minimum(v, end))
+
+    def fn(z, a, th, fin, car=None, raw=None):
+        s = (cap(z) + L) / (2 * L)
         out = np.full(z.shape, spec["base"])
         for i, area in enumerate(spec["areas"]):
             if "blocks" in area:
@@ -774,9 +782,14 @@ def layout(spec, L, seed):
                     out = np.where((s >= r0) & (s < r1) & (a >= e0) & (a < e1), c, out)
                 continue
             s0, s1 = area["stations"]
-            u = np.clip((s - s0) / (s1 - s0), 0.0, 1.0)
             (a0, a1), (b0, b1) = area.get("above", (-90.0, -90.0)), area.get("below", (90.0, 90.0))
-            inside = (s >= s0) & (s < s1) & (a >= a0 + (a1 - a0) * u) & (a < b0 + (b1 - b0) * u)
+            kz = 0.0 if area.get("clean") else min(1.0, (s1 - s0) * 2 * L / EDGE[0])
+            ka = 0.0 if area.get("clean") else min(1.0, min(b0 - a0, b1 - a1) / EDGE[1])
+            # A wide area reads the wandering z and a as they come; a narrow band's edge wanders in proportion to its width.
+            sa = s if kz == 1.0 else (cap(raw[0] + kz * (z - raw[0])) + L) / (2 * L)
+            aa = a if ka == 1.0 else raw[1] + ka * (a - raw[1])
+            u = np.clip((sa - s0) / (s1 - s0), 0.0, 1.0)
+            inside = (sa >= s0) & (sa < s1) & (aa >= a0 + (a1 - a0) * u) & (aa < b0 + (b1 - b0) * u)
             out = np.where(inside, area["colour"], out)
         if car is not None and "gallery" in spec:
             out = np.where(car, spec["gallery"], out)
@@ -845,11 +858,10 @@ def main():
             fin &= ~((z > zs[0]) & (np.hypot(x, y) < reach))
         return fin & ~is_car(x, y, z) if spans else fin
 
-    layouts = {suffix: layout(spec, H.L, "%s %s" % (name, suffix)) for kind in KINDS for suffix, spec in paint_jobs(shape["masks"], kind)}
-    if tail:
-        # Past the stern's point the housing takes the stern's own colours.
-        layouts = {kind: (lambda z, *rest, fn=fn: fn(np.minimum(z, H.L - 1e-3), *rest)) for kind, fn in layouts.items()}
-    Z.bake_masks(B, solid + stand, canvas_faces, args.out, everything, name, layouts, is_fin, is_car=is_car if spans else None)
+    # Past the stern's point a tail housing takes the stern's own colours.
+    end = H.L - 1e-3 if tail else None
+    layouts = {suffix: layout(spec, H.L, "%s %s" % (name, suffix), end) for kind in KINDS for suffix, spec in paint_jobs(shape["masks"], kind)}
+    Z.bake_masks(B, solid + stand, canvas_faces, args.out, everything, name, layouts, is_fin, is_car=is_car if spans else None, raw=True)
     live = [obj[n] for n in fit if not n.endswith("_wreck") and not n.startswith("debris")]
     wrecks = [obj[n] for n in fit if n.endswith("_wreck")]
     loose = [obj[n] for n in fit if n.startswith("debris")]

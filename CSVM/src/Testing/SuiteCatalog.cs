@@ -428,6 +428,7 @@ public static class SuiteCatalog
         "zeppelin-class-live-imperial",
         "zeppelin-class-live-kyritz",
         "zeppelin-class-live-legacy",
+        "zeppelin-class-live-liberty",
         "zeppelin-class-live-san-jacinto",
         "zeppelin-class-live-sealth",
         "zeppelin-class-sounds",

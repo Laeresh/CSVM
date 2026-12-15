@@ -65,7 +65,8 @@ order mark is tolerated. Four top-level keys, no others:
 | `comfort` | string | Comfort | recorded |
 
 A role line such as "Civil Heavy Cargo" is written as the role template it belongs to (`Cargo`); one
-that names two roles, as "Military Frigate Carrier", takes the first military one (`Frigate`). A
+that names two roles, as "Military Frigate Carrier", takes the first military one (`Frigate`), and one whose
+class prints no weapons takes the first that fits an unarmed hull ("Military Cargo Carrier" is `Cargo`). A
 class whose journal prints "NA" for weapons has no `turrets` key. `nation` holds the career faction's
 id where the nation is one (`Republic of Texas`, `german`), so `HullChoice` and traffic prefer the
 class for that faction. An armor line that adds a strafing wire ("Yes, Straffing Wire") is written as
@@ -180,7 +181,7 @@ What the model generator (`CSVM/data/generated_models/zeppelin.py`) needs and th
 The C# reader reads `hooks`, the count of `hangars`, `wires` and each mask's `name` and `owners` alone; the generator refuses an unknown or missing key or a malformed value, naming
 the file and the key (`chicago.json shape.fins: unknown fin form ...`). A class with an empty `shape` has no
 model. A station is a share of the hull's length, 0 at the bow and 1 at the stern. Every key is required
-except an area's `above` and `below`, a mask's `gallery` and `owners` (and its `name` where it stands alone), a gondola's `decks` and `form`, `hooks`, `bay_doors`, `hangars` and `wires`, and
+except an area's `above`, `below` and `clean`, a mask's `gallery` and `owners` (and its `name` where it stands alone), a gondola's `decks` and `form`, `hooks`, `bay_doors`, `hangars` and `wires`, and
 `batteries` on a class with no siege guns.
 
 | Key | Form | Meaning |
@@ -257,7 +258,7 @@ half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
 | `fins_arc` | a flat top over a rounded leading edge |
 | `fins_raked` | large, raked hard, its tip trailing past the stern (Chicago) |
 | `fins_low` | long and low, nearly rectangular, ending ahead of a pointed tail (Stonewall) |
-| `fins_fish` | a fish tail: crescent lobes reaching out past the envelope, swept back to tips past the stern (San Jacinto) |
+| `fins_fish` | a fish tail: crescent lobes reaching out past the envelope, swept back to tips past the stern (San Jacinto, Liberty) |
 | `fins_tri_y` | an inverted Y of three swept fins, one under the keel and two raised 30 degrees off the waist; the leading edge rises steeply off the hull, runs shallower across the middle and rakes back to a tip past the stern, through the original's outline (`TRI_Y`) (Imperial) |
 | `fins_star` | a star of five vanes 72° apart, one on the spine; each a long blade whose leading edge rakes straight back from 0.7 of the hull's half-length to a tip past the stern, its trailing edge level past the stern, reaching out 1.65 times the half-height (Sealth) |
 | `fins_h` | a tailplane each side with an end plate on its tip |
@@ -286,10 +287,13 @@ a kind's first mask to `<class>_mask_<kind>.jpg.bin` and each further one to `<c
 | `base` | 0 to 3 | the colour under every area |
 | `fins` | 0 to 3 | the fins' colour, over every area |
 | `gallery` | 0 to 3 | a gallery's body's colour, over every area; without it the body takes the areas like the envelope |
-| `areas` | list of `{colour, stations, above, below}` or `{blocks, stations, above, below}` | each painted over the ones before it: the stretch from `stations[0]` to `stations[1]` between a lower edge `above` and an upper edge `below`, in degrees above the waist (−90 the keel, 90 the spine, the same on both flanks); each edge is a `[first, last]` pair running straight along the stretch, and defaults to the keel and the spine |
+| `areas` | list of `{colour, stations, above, below, clean}` or `{blocks, stations, above, below}` | each painted over the ones before it: the stretch from `stations[0]` to `stations[1]` between a lower edge `above` and an upper edge `below`, in degrees above the waist (−90 the keel, 90 the spine, the same on both flanks); each edge is a `[first, last]` pair running straight along the stretch, and defaults to the keel and the spine; `clean` `true` keeps its edges straight |
 
 A sloped edge draws a sweep or a diagonal; equal pairs draw a stripe along the hull; an area without edges is
-a band round it. An area with `blocks` in place of `colour` is a block camouflage: `{colours, count, length, height}`
+a band round it. An area's edges wander by up to 2 m along the hull and 1.5° round it, so they read as brushed
+paint. An area narrower than 60 m along the hull or 45° round it (`EDGE` in `zeppelin.py`) takes that wander in
+proportion to its width, so a narrow band keeps its width, and an area with `clean` takes none, as Sealth's
+`tacoma` boundary does after its picture's straight line. An area with `blocks` in place of `colour` is a block camouflage: `{colours, count, length, height}`
 draws `count` rectangles inside the area's stations and between its edges' first values, each `length` long in
 stations and `height` tall in degrees, both drawn from their `[least, most]` range, in the two `colours` in turn, each
 over the ones before. The draws are seeded by the class, the mask and the area's place in the list, so a rebake paints
@@ -316,15 +320,16 @@ warning, and the build logs the job it wears on its `painted as` line.
 | `kyritz` | nation | `doppelganger`: colour 2 over 6° above the waist, the band from 0.145 to 0.18 in colour 3, fins 2 | the journal's account of the Doppelganger's black and grey skin | |
 | `sealth` | nation | `utah`: colour 2, colour 1 over 30° above the waist, a waistband of ±6° in colour 3, fins 1 | none; Utah flies the most exported Sealths | |
 | `legacy` | nation | `yellowrose`: colour 1, colour 2 over 40° above the waist, the flanks under 50° below it in colour 3, fins 2 | none; the class's flagship | |
+| `liberty` | nation | `appalachia`: colour 1, colour 2 under 20° below the waist, fins 2 | none; Appalachia flies six Libertys | |
 | `cargo_hull` | corporation | `lorain`: colour 1, a band of colour 2 from 5° to 32° over the waist crossed by two bands of colour 1, three pinstripes of colour 3 | Lorain | |
 | `cargo_hull` | pirate | `phoenix`: colour 1 over the waist, colour 3 under it, a line of colour 1 at the waist with a row of colour 1 teeth hanging from it every 48 m | Phoenix | |
 
-San Jacinto's, Kyritz's, Sealth's and Legacy's first nation jobs follow their own pictures and are always worn by their
-nations: `sanjacinto`, the whole hull in colour 1 and the fins 2 (Republic of Texas); `kyritz`, colour 1 with a band
-round the hull from 0.145 to 0.18 in colour 2 holding a stripe of colour 3 from 0.155 to 0.17 under the logo, the fins 1
-(German); `tacoma`, colour 2 over colour 1 below 15° above the waist from 0.02 aft, so the nose stays colour 2, the
-fins 2 (Pacifica); and `bluebonnet`, colour 2 with the flanks under 50° below the waist in colour 3, the fins 3
-(Republic of Texas).
+San Jacinto's, Kyritz's, Sealth's, Legacy's and Liberty's first nation jobs follow their own pictures and are always worn
+by their nations: `sanjacinto`, the whole hull in colour 1 and the fins 2 (Republic of Texas); `kyritz`, colour 1 with a
+band round the hull from 0.145 to 0.18 in colour 2 holding a stripe of colour 3 from 0.155 to 0.17 under the logo, the
+fins 1 (German); `tacoma`, colour 2 over colour 1 below 15° above the waist from 0.02 aft, so the nose stays colour 2,
+the edge clean, the fins 2 (Pacifica); `bluebonnet`, colour 2 with the flanks under 50° below the waist in colour 3, the
+fins 3 (Republic of Texas); and `liberty`, the whole hull and the fins in colour 1 (Empire State).
 
 The pictures are the journal's; a paint job takes only the placement of its bands and blocks, never their colours,
 lettering or emblems.
@@ -433,6 +438,7 @@ has none, and the three nearest parts.
 | `kyritz` | 0.2, 0.4, 0.6, 0.8 | 0.4 slid 2 m forward and 0.6 slid 7 m aft, between its engine groups; 0.8 slid 14 m forward, clear of the fins (0.2 crosses an engine pod within its reach) | `leng5`, 2.4 m; `leng8`, 2.4 m; the fins, 2.9 m |
 | `sealth` | 1/3, 2/3 | both at the seam | `leng5`, 4.2 m; `leng2`, 5.3 m |
 | `legacy` | six | the first five slid 4 to 21 m along the hull, between its engine pods; the last meets the trapeze's approach within its reach | `leng1`, 2.1 m; `leng5`, 2.1 m |
+| `liberty` | 1/3, 2/3 | both at the seam | `leng3`, 3.2 m; the side crane's swing, 4.8 m |
 | `cargo_hull` | z −194, −64, 64, 194 | −194 (−64 and 64 cross the deck, 194 the fins, within their reach) | `gun0`, 16.4 m |
 
 A built hull shows `wires` where its class's `shape.wires` is `true` (Kyritz, Sealth), or where the caller asks for them, as the
@@ -616,6 +622,10 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   Legacy's picture draws a hull 109 m across, which its printed helium would fill at about 55 m; the model keeps the
   picture's, 108 m. Its fins run into the hull over a long root, which `fins_long` draws shorter, and its engines are
   single pods, not the journal's doubled ones.
+  Liberty's beam and height are the 182 ft its journal entry prints, the one class that prints its diameter; its bow, its
+  stern's taper, its fish tail, its car's place, its two engine rows and its trapeze under the bow are measured off its
+  side view. Its picture's car runs from 0.15 to 0.40; the model's runs to 0.47, since a side crane's jib stows along a
+  car's straight stretch. The picture shows no crane, cargo bay or gun; the side crane and the bay door follow Chicago.
   Imperial's is measured from the original game's hull of the same ship (`workersvoyagezep`, C1 and C5), scaled to the
   journal's length: its proportions, ends, fins, gallery and decks, the gallery's section, ends and floor-door hinge,
   the fins' outline, pod and bag stations and its paint bands. Only those numbers are taken; the model is the kit's own.

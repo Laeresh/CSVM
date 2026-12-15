@@ -132,6 +132,17 @@ public sealed class ZeppelinClassTests
         Assert.Equal(new[] { "nose", "tail", "gondola" }, legacy.Turrets.Skip(18).Select(t => t.Place));
     }
 
+    /// <summary>Liberty prints 84 mph, faster than any band. It prints no weapons, armor or aircraft, so its Cargo role
+    /// sets the armor and it keeps no reserve.</summary>
+    [Fact]
+    public void LibertyResolvesItsJournalFigures()
+    {
+        var liberty = Shipped("liberty");
+        Assert.Equal((423, 3, 12, ArmorGrade.Light, 0, 0, 0, "Empire State"), ((int)Math.Round(liberty.LengthM), liberty.GasBags, liberty.Engines, liberty.ArmorGrade, liberty.Turrets.Count, liberty.BatteriesPerFlank, liberty.Reserve, liberty.Nation));
+        Assert.Equal(84 * 0.44704, liberty.MaxSpeed, 3);
+        Assert.Equal(new[] { ("trapeze", 0.11f), ("side", 0.22f) }, liberty.Hooks.Select(h => (h.Kind, h.At)));
+    }
+
     [Fact]
     public void AnOverrideReplacesAResolvedNumber() =>
         Assert.Equal(5, Resolve(Journal(string.Empty), "\"gas_bags\": 5").GasBags);

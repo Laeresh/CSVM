@@ -33,15 +33,15 @@ public class HullChoiceTests
     public void AFixedSeedAndOwnerGiveAFixedClass()
     {
         var escort = Contract(JobType.Escort, 3, 12345, employer: "black-hat");
-        Assert.Equal("imperial", HullChoice.Choose(escort, original: true, Shipped.Values));
+        Assert.Equal("liberty", HullChoice.Choose(escort, original: true, Shipped.Values));
         Assert.Equal(HullChoice.Choose(escort, true, Shipped.Values), HullChoice.Choose(escort, true, Shipped.Values.Reverse()));
     }
 
     [Fact]
     public void EveryCandidateFliesOnSomeSeed()
     {
-        Assert.Equal(new[] { Original, "cargo_hull", "chicago", "imperial" }, Picks(Contract(JobType.Escort, 3, 0), true).Order(System.StringComparer.Ordinal));
-        Assert.Equal(new[] { "cargo_hull", "chicago" }, Picks(Contract(JobType.CargoRaid, 3, 0), false).Order(System.StringComparer.Ordinal));
+        Assert.Equal(new[] { Original, "cargo_hull", "chicago", "imperial", "liberty" }, Picks(Contract(JobType.Escort, 3, 0), true).Order(System.StringComparer.Ordinal));
+        Assert.Equal(new[] { "cargo_hull", "chicago", "liberty" }, Picks(Contract(JobType.CargoRaid, 3, 0), false).Order(System.StringComparer.Ordinal));
         Assert.Equal(new[] { Original, "echo" }, Picks(Contract(JobType.ZeppelinAssault, 1, 0), true).Order(System.StringComparer.Ordinal));
     }
 
@@ -56,6 +56,10 @@ public class HullChoiceTests
         // Two frigates, the same way: Pacifica's Sealth and Texas's San Jacinto.
         Assert.Equal(new[] { "sealth" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0, target: "Pacifica"), false));
         Assert.Equal(new[] { "san_jacinto", "sealth" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0, target: "black-hat"), false).Order(System.StringComparer.Ordinal));
+
+        // The Empire State's cargo is its own Liberty, and an escort it hires flies Liberty or its Imperial.
+        Assert.Equal(new[] { "liberty" }, Picks(Contract(JobType.CargoRaid, 3, 0, target: "Empire State"), false));
+        Assert.Equal(new[] { "imperial", "liberty" }, Picks(Contract(JobType.Escort, 3, 0, employer: "Empire State"), false).Order(System.StringComparer.Ordinal));
     }
 
     [Fact]

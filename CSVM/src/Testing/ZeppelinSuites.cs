@@ -1800,6 +1800,9 @@ internal static class ZeppelinSuites
     [Suite("zeppelin-class-live-legacy", ClassLiveWhat)]
     internal static void ZeppelinClassLiveLegacy(TestContext ctx) => ClassLive(ctx, "legacy");
 
+    [Suite("zeppelin-class-live-liberty", ClassLiveWhat)]
+    internal static void ZeppelinClassLiveLiberty(TestContext ctx) => ClassLive(ctx, "liberty");
+
     [Suite("zeppelin-class-live-san-jacinto", ClassLiveWhat)]
     internal static void ZeppelinClassLiveSanJacinto(TestContext ctx) => ClassLive(ctx, "san_jacinto");
 

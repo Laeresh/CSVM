@@ -180,7 +180,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 37. ☑ Paint jobs after the journal's pictures
 38. ☑ San Jacinto and Kyritz classes
 39. ☑ Sealth and Legacy classes
-40. ☐ A narrow painted band keeps a clean edge
+40. ☑ A narrow painted band keeps a clean edge
+41. ☑ Liberty class
 
 ## Dependency and parallelism notes
 
@@ -1119,9 +1120,9 @@ defence the cargo zeppelin, Chicago or Imperial, or the world's own hull; an ass
 and 2 and Stonewall from 3, or the world's own hull.
 
 Suite seeds moved so each check still flies what it means to check: C2's hook raids 47 to 57 (stern) and
-41 to 44 (trapeze); the generated raid flies contract seed 0; `career-borrowed-hulls` flies contract seed
+41 to 44 (trapeze); the generated raid flies contract seed 3; `career-borrowed-hulls` flies contract seed
 11; the assault's bay boarding flies seed 196, and seed 32 now strikes Stonewall and boards it on its
-trapeze. The escort (seed 9) guards Imperial and the client defence (seed 38) Chicago.
+trapeze. The escort (seed 9) guards Liberty and the client defence near the mooring (seed 38) Imperial; the co-op suite's client defence flies seed 662, whose client is Chicago.
 
 Open: a transport on a generated world is unpainted, because its contract names no owner. No class
 lacks a hook, so boarding a class at a cargo bay or at the hull itself is untested.
@@ -2144,7 +2145,25 @@ and the largest hull the journal allows.
 
 **Evidence (confidence: lead-only).** The journal's stat blocks and pictures of the Sealth and the Legacy.
 
-## I40 ☐ A narrow painted band keeps a clean edge
+## I40 ☑ A narrow painted band keeps a clean edge
+
+**Landed.**
+
+- **Edge wander by width.** An area narrower than 60 m along the hull or 45 degrees round it takes that
+  share of the mask bake's edge wander, so a band a few metres wide has an even edge and a wide area
+  keeps its wander. An area with `clean: true` takes none.
+- **Sealth.** The `tacoma` job's colour boundary is `clean`, a straight line.
+- **Rebaked masks.** Kyritz's band and stripe, the Imperial's waistbands, Sealth's boundary and every
+  other narrow area of the eight classes.
+
+**Verified.** Every model and atlas of the eight classes is byte identical after the rebake, and so is
+every mask without a narrow area (the pirate masks, San Jacinto's nation masks, all cargo zeppelin
+masks). Before and after pictures of Kyritz's band, the Imperial's `caledonia` and `worker` waistbands
+and Sealth's boundary, taken in the game.
+
+**Still open.** The user's look verdict. Kyritz's band keeps a slight soft fringe.
+
+**Original approach (kept for reference).**
 
 **Goal.** A narrow band of a paint job (Kyritz's bow band, the Imperial's waistbands, Sealth's colour
 boundary) has an edge that reads as painted, not as a fault.
@@ -2161,3 +2180,30 @@ areas stay bit identical. Rebake the classes with narrow bands.
 **Verify.** Before and after pictures of Kyritz's bow band; a wide area's mask hashes unchanged.
 
 **⚠ Traps.** A full rebake of a class regenerates its atlases, so its other baked files may move.
+
+## I41 ☑ Liberty class
+
+**Landed.**
+
+- **Liberty.** The Empire State's military cargo zeppelin: 423 m, 55.5 m beam, three gas bags, twelve
+  engines in two rows on outriggers, 37.6 m/s (the journal's 84 mph), light armor, no turrets, no siege
+  guns and no hangar, one long streamlined car with the bay doors, a trapeze ahead of the car and a side
+  crane behind a door in the car's wall, a fish tail. Wire rings at its two seams, not shown as built.
+- **Paint.** Masks for the four owner kinds; the nation's first, `liberty`, is plain after the journal's
+  picture, and a second nation job `appalachia` paints the belly in the second colour.
+- **Traffic.** A candidate hull for the escort and client jobs beside the other cargo classes. It keeps
+  no reserve, so the shipyard does not list it.
+- **Cargo zeppelin.** A hull without the side crane hides that crane's hoist with it. The door leaf in
+  the gallery wall shows on every hull, since the wall has its doorway on every hull.
+- **Suite seeds.** The generated raid flies contract seed 3 and the co-op client defence seed 662, so
+  each check still flies the hull it means to check.
+
+**Verified.** A release-tier live suite `zeppelin-class-live-liberty`; unit tests on its resolved
+figures; pictures in the game from the side and from ahead and below, in every paint job.
+
+**Still open.** The user's look verdict. Its size class (Average) is a judgement by length. It is the
+fastest hull, above the Fast band. The upper engine row's outriggers stand on the hull like ladders in a
+side view. A career hull that launches planes from a trapeze yet is not for sale may want a shipyard
+row.
+
+**Evidence (confidence: lead-only).** The journal's stat block and picture of the Liberty.

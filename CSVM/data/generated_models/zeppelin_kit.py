@@ -1704,12 +1704,13 @@ def emit_material(name, mode):
     return mat
 
 
-def bake_masks(B, objs, canvas_faces, out_dir, everything, name, layouts, is_fin, size=2048, is_car=None):
+def bake_masks(B, objs, canvas_faces, out_dir, everything, name, layouts, is_fin, size=2048, is_car=None, raw=False):
     """Bakes each atlas texel's position and whether it is canvas (canvas_faces: per object, per polygon), then
     writes <name>_mask_<layout>.jpg.bin for each of layouts. A layout is fn(z, a, th, fin), the owner colour 1 to 3
     (0 bare) of each canvas texel at z along the hull, a degrees above the waist, th round the hull; fin marks the
     texels is_fin(x, y, z) finds on a fin. With is_car, a layout is fn(z, a, th, fin, car) and car marks the texels
-    is_car(x, y, z) finds on a gallery."""
+    is_car(x, y, z) finds on a gallery. z and a wander with the position; with raw, a layout also takes raw=(z, a)
+    before the wander."""
     atlas_mat = objs[0].data.materials[0]
     pos_mat = emit_material("mask_position", "position")
     kind_mats = [emit_material("mask_other", (0.0, 0.0, 0.0)), emit_material("mask_canvas", (1.0, 0.0, 0.0))]
@@ -1752,8 +1753,9 @@ def bake_masks(B, objs, canvas_faces, out_dir, everything, name, layouts, is_fin
     zz = z + 1.2 * np.sin(x * 0.37 + y * 0.53) + 0.8 * np.sin(y * 0.91 + z * 0.11)
     aa = a + 0.9 * np.sin(z * 0.23) + 0.6 * np.sin(z * 0.71 + x * 0.3)
     car = None if is_car is None else painted & is_car(x, y, z)
+    extra = {"raw": (z, a)} if raw else {}
     for layout, fn in layouts.items():
-        slot = np.where(painted, fn(zz, aa, th, fin) if car is None else fn(zz, aa, th, fin, car), 0)
+        slot = np.where(painted, fn(zz, aa, th, fin, **extra) if car is None else fn(zz, aa, th, fin, car, **extra), 0)
         rgb = np.stack([(slot == k).astype(np.float32) for k in (1, 2, 3)], axis=2)
         rgb = B._dilate(rgb, covered, steps=6)
         B._write_jpeg(os.path.join(out_dir, "%s_mask_%s.jpg.bin" % (name, layout)), rgb, 90)

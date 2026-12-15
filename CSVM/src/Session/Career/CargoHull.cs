@@ -218,8 +218,12 @@ internal static class CargoHull
                 AnimRuntime.Reparent(flank, canvas);
         }
 
+        // A crane's hoist is a part of its own beside the crane, so it hides with it.
         foreach (string other in Cranes)
+        {
             Show("crane_" + other, other == fitting);
+            Show("crane_" + other + "_hoist", other == fitting);
+        }
     }
 
     // The fittings a seed may not show are built switched off for a later swap.

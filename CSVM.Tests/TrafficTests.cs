@@ -50,13 +50,12 @@ public class TrafficTests
     [Fact]
     public void AHomeHullFliesItsNationsClassWhereTheRoleHasOne()
     {
-        // Imperial is the Empire State's one civil class, so every civil hull in its colours is Imperial.
+        // Imperial and Liberty are the Empire State's civil classes, so every civil hull in its colours is one of them.
         var home = Picks(Home).Where(p => p.Owner == Home && Civil.Contains(Classes[p.Class].Role)).ToList();
-        Assert.NotEmpty(home);
-        Assert.All(home, p => Assert.Equal("imperial", p.Class));
+        Assert.Equal(new[] { "imperial", "liberty" }, home.Select(p => p.Class).Distinct().Order());
 
         // Hawaii's navy owns no class, so its hulls draw from every civil class.
-        Assert.Equal(new[] { "cargo_hull", "chicago", "imperial" },
+        Assert.Equal(new[] { "cargo_hull", "chicago", "imperial", "liberty" },
             Picks("Kingdom of Hawaii").Where(p => Civil.Contains(Classes[p.Class].Role)).Select(p => p.Class).Distinct().Order());
     }
 
@@ -66,7 +65,7 @@ public class TrafficTests
         var picks = Picks(null).ToList();
         double civil = picks.Count(p => Civil.Contains(Classes[p.Class].Role)) / (double)picks.Count;
         Assert.InRange(civil, 0.65, 0.85);
-        Assert.Equal(new[] { "cargo_hull", "chicago", "echo", "imperial", "kyritz", "legacy", "san_jacinto", "sealth", "stonewall" }, picks.Select(p => p.Class).Distinct().Order());
+        Assert.Equal(new[] { "cargo_hull", "chicago", "echo", "imperial", "kyritz", "legacy", "liberty", "san_jacinto", "sealth", "stonewall" }, picks.Select(p => p.Class).Distinct().Order());
     }
 
     [Fact]

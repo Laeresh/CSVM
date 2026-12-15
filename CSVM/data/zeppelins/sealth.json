@@ -48,7 +48,7 @@
         {
           "name": "tacoma", "owners": ["Pacifica"], "base": 2, "fins": 2,
           "areas": [
-            { "colour": 1, "stations": [0.02, 1.0], "below": [15, 15] }
+            { "colour": 1, "stations": [0.02, 1.0], "below": [15, 15], "clean": true }
           ]
         },
         {
