@@ -1,6 +1,6 @@
 # Career: a pirate economy (ideas)
 
-Ideas for moving the career from mercenary work to piracy. Provisions, tips, treasure, warned targets and commissions by reputation are built
+Ideas for moving the career from mercenary work to piracy. Provisions, tips, treasure, warned targets, commissions by reputation and brokers are built
 ([`career-mode.md`](career-mode.md)), and nothing else here is. The points under
 [Decided](#decided) are settled, and everything else is a proposal. The
 salvage points system and the economy simulation (`scripts/SimulateEconomy.ps1`) are in place and
@@ -75,6 +75,8 @@ The region no longer sets a job's danger. Each employer's opinion of the gang se
   piracy picks its friends.
 
 ## Brokers as factions of their own
+
+Built, but for the last point. `career-mode.md` has what each broker trades.
 
 - Each information broker is a faction with its own reputation, apart from the nations.
 - Some brokers keep a seat in one port. Others move: each week a roll decides whether the broker stays
@@ -218,7 +220,7 @@ every captured crate a choice between cash and supplies. Grain and cattle come f
 
 1. Built: tips with a stated haul, treasure, and fees only on commissions.
 2. Built for three tiers: reputation setting commissions in place of the region's threat floors. Honoured is left.
-3. Brokers as factions, seated or travelling, with their own reputation.
+3. Built: brokers as factions, one in every port and three travelling, with their own reputation.
 4. The payroll hit and liner boarding.
 5. Broker chains with marked targets.
 6. The letter of marque's bounty and prize money.
@@ -241,21 +243,27 @@ Cash less debt after a year, for thrifty gangs (20 careers each), and the share 
 | Tips whose haul is worth three quarters of a fee | $14,000 | $402,000 | $911,000 | 45 % |
 | Tips whose haul is worth one fee | $15,000 | $483,000 | $1,025,000 | 40 % |
 | Tips whose haul is worth 1.5 fees | $75,000 | $570,000 | $1,274,000 | 10 % |
-| **As built**, with warned targets and commissions by reputation | $48,000 | $320,000 | $947,000 | 5 % |
-| As built, taking every commission first | $20,000 | $370,000 | $800,000 | 35 % |
+| The same, with warned targets and commissions by reputation | $48,000 | $320,000 | $947,000 | 5 % |
+| **As built**, with brokers | $32,000 | $449,000 | $1,014,000 | 20 % |
+| As built, taking every commission first | $47,000 | $407,000 | $883,000 | 25 % |
 
 - **A haul of one fee is enough.** The loot jobs also bring crates, hulls to sell and captives to ransom. A strong gang
   sells about $450,000 of zeppelins a year and ransoms $180,000 of captives.
-- **Treasure is a real but not a dominant income.** It brings a weak gang $20,000 a year, an average one $80,000 and a
-  strong one $140,000.
-- **Strong gangs earn more than on commissions alone, average ones less.** The sinks have to take from the top.
+- **Treasure is a real but not a dominant income.** It brings a weak gang $27,000 a year, an average one $97,000 and a
+  strong one $191,000.
+- **Average and strong gangs earn more than on commissions alone.** The sinks have to take from the top.
 - **Warned targets hardly touch the money.** With an ambush counted as one more skull, the cash of an average or
   strong gang moves by under 4 %, up or down, which is within chance.
 - **Commissions by reputation help weak gangs most.** Their 1 and 2 skull jobs are safe income, so 5 % of the weak
-  thrifty gangs go under where 45 % did. The average gang ends on about a third less and the strong one on 7 % less.
-- **Courting an employer pays off within the year.** 95 % of the average thrifty gangs that put commissions first are
-  liked, after about 20 weeks, and 45 % are trusted, after about 44. They end on $370,000. A strong gang earns $800,000
-  that way against $947,000 from raiding. Without courting, 65 % of the average gangs are liked and none is trusted.
+  thrifty gangs went under where 45 % did, before brokers. The average gang ended on about a third less.
+- **Brokers help the average gang most.** It buys 17 tips a year, fills 12 orders, and ends on 40 % more. At 15 % of the
+  haul a tip is too cheap and the average gang passes $500,000. A broker likes it after about 27 weeks, and 55 % are
+  trusted by one within the year.
+- **A stranger must be able to sell treasure.** With buyers only from brokers that like the gang, weak gangs sat on
+  treasure for 30 weeks and more of them went under.
+- **Courting an employer pays off within the year.** Every average thrifty gang that puts commissions first is
+  liked, after about 21 weeks, and 35 % are trusted, after about 42. They end on $407,000. A strong gang earns $883,000
+  that way against $1,014,000 from raiding.
 - **Fame in the wages is the strongest new sink.** At 1 % a point it costs $16,000 a year for a weak gang
   and $35,000 for a strong one. Weak gangs become famous too, so it should start above a fame the weak do
   not reach.
@@ -271,8 +279,7 @@ Still to answer:
 
 ## Open questions
 
-- How a broker's tips are priced, and how much of a haul the tipster's cut takes.
 - How many commissions a port offers at each tier.
 - How many sorties militia service asks for, and how much of the bill the patron pays.
 - Whether a company may hire the gang as militia in a nation that hunts it.
-- Whether several brokers should bid for one treasure at once. Today each broker brings its own offer.
+- Whether several brokers should bid for one treasure at once. Today the one that pays the most brings the offer.

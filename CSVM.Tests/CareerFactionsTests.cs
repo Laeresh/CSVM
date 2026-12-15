@@ -36,7 +36,7 @@ public class CareerFactionsTests
         var polygons = nations.Nations.Select(n => n.Name).ToHashSet();
 
         Assert.Equal(Table.All.Count, Table.All.Select(f => f.Id).Distinct().Count());
-        Assert.All(Table.All, f =>
+        Assert.All(Table.All.Where(f => f.Kind != FactionKind.Broker), f =>
         {
             Assert.False(string.IsNullOrWhiteSpace(f.Name));
             Assert.True(System.Enum.IsDefined(f.Kind), $"{f.Id}'s kind");

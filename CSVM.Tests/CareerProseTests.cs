@@ -44,7 +44,8 @@ public class CareerProseTests
             return texts;
         }
 
-        foreach (var faction in Factions.Shipped.All)
+        // A broker is never an employer or a target, so no story names one.
+        foreach (var faction in Factions.Shipped.All.Where(f => f.Kind != FactionKind.Broker))
         {
             Cell("factions", faction.Id, "names");
             Cell("factions", faction.Id, "epithets");
@@ -54,7 +55,7 @@ public class CareerProseTests
         foreach (var job in Enum.GetValues<JobType>().Where(j => j is not (JobType.Defence or JobType.Exhibition)))
         {
             // An air race is only ever a nation's, the world's owner.
-            foreach (var kind in Factions.Shipped.All.Select(f => f.Kind).Distinct().Where(k => job != JobType.AirRace || k == FactionKind.Nation))
+            foreach (var kind in Factions.Shipped.All.Select(f => f.Kind).Distinct().Where(k => k != FactionKind.Broker).Where(k => job != JobType.AirRace || k == FactionKind.Nation))
             {
                 AssertSlots(Cell("jobs", job.ToString(), kind.ToString(), "story"), StorySlots);
                 AssertSlots(Cell("jobs", job.ToString(), kind.ToString(), "tail"), TailSlots);

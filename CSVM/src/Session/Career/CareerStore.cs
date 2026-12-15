@@ -331,13 +331,8 @@ public sealed class CareerStore
                 w.WriteStartObject(port.Port.Id);
                 WritePort(w, port);
 
-                // Optional, written only when one is there this week.
-                if (state.Market.BrokerAt(port.Port))
-                {
-                    w.WriteBoolean("broker", true);
-                }
-
-                // Optional, written only once a deal there is bought this week: a port without it has sold none. The deals roll from the seed.
+                // Optional, written only once a deal, an order or a tip there is settled this week: a port without it has settled none.
+                // The brokers and all they trade roll from the seed.
                 if (state.Broker.TakenAt(port.Port).ToList() is { Count: > 0 } taken)
                 {
                     w.WriteStartArray("dealsTaken");
@@ -622,12 +617,6 @@ public sealed class CareerStore
                 if (Saved(port.Port) is { } saved)
                 {
                     ReadPort(saved, state, port);
-
-                    // The broker is optional: a port without one, or a version 2 file, has none this week.
-                    if (version == Version && saved.TryGetProperty("broker", out var broker) && broker.GetBoolean())
-                    {
-                        state.Market.RestoreBroker(port.Port);
-                    }
 
                     if (saved.TryGetProperty("dealsTaken", out var taken))
                     {
@@ -1751,6 +1740,12 @@ public sealed class CareerStore
             w.WriteBoolean("warned", true);
         }
 
+        // Optional, written only on a tip bought from a broker or a commission one passed on.
+        if (c.Broker is { } broker)
+        {
+            w.WriteString("broker", broker);
+        }
+
         // Optional, written only over a generated world, its grid once a briefing solved it (PLAN-generated-worlds decision 21).
         if (c.Generated is { } stage)
         {
@@ -1803,6 +1798,7 @@ public sealed class CareerStore
             Haul = c.TryGetProperty("haul", out var haul) ? haul.GetInt32() : 0,
             Treasure = c.TryGetProperty("treasure", out var treasure) ? ReadTreasure(treasure) : null,
             Warned = c.TryGetProperty("warned", out _),
+            Broker = c.TryGetProperty("broker", out var broker) ? broker.GetString() : null,
             Generated = c.TryGetProperty("generated", out var g)
                 ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),
                     g.TryGetProperty("cells", out var cells)

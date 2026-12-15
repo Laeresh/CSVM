@@ -6323,8 +6323,12 @@ public class OriginalLogbookTests
             Assert.Equal(shown.Take(MarketRows(shell).Count).Select(i => i.Name), MarketRows(shell).Select(r => r.Label));
         }
 
+        // On over the brokers' lines, the tip first, to ALL, and back to the cargo.
+        shell.Step(new MenuCommands { NextFilter = true });
+        Assert.StartsWith("Tip: ", MarketRows(shell)[0].Label, StringComparison.Ordinal);
         shell.Step(new MenuCommands { NextFilter = true });
         Assert.Equal(items.Take(MarketRows(shell).Count).Select(i => i.Name), MarketRows(shell).Select(r => r.Label));
+        shell.Step(new MenuCommands { PreviousFilter = true });
         shell.Step(new MenuCommands { PreviousFilter = true });
         Assert.Equal(new[] { "Liquor", "Grain" }, MarketRows(shell).Select(r => r.Label));
     }

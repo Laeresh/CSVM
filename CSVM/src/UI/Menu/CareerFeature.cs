@@ -374,6 +374,12 @@ public sealed class CareerFeature : IMenuFeature
     public bool BuyDeal(int index) => Ask(Request(nameof(BuyDeal), index), c => c.Broker.OpenDeal(index) is { } deal
         && c.Broker.BuyDeal(index, AirframeLabel(deal.Lot.Plane.Airframe), StockFit(deal.Lot.Plane.Airframe)));
 
+    /// <summary>Buys the broker's tip numbered <paramref name="index"/> onto the port's board.</summary>
+    public bool BuyTip(int index) => Ask(Request(nameof(BuyTip), index), c => c.Broker.BuyTip(index));
+
+    /// <summary>Sells the broker the parts of order <paramref name="index"/>.</summary>
+    public bool FillOrder(int index) => Ask(Request(nameof(FillOrder), index), c => c.Broker.FillOrder(index));
+
     /// <summary>Places a search request for <paramref name="lot"/> with the broker in port. A plane is never searched for,
     /// so its offer does not cross to a host.</summary>
     public bool Search(BrokerLot lot) =>
@@ -676,6 +682,8 @@ public sealed class CareerFeature : IMenuFeature
                 nameof(BuyCargo) => Enum.IsDefined((GoodsKind)Arg(0)) && BuyCargo((GoodsKind)Arg(0), Arg(1)),
                 nameof(SellCargo) => Enum.IsDefined((GoodsKind)Arg(0)) && SellCargo((GoodsKind)Arg(0), Arg(1)),
                 nameof(BuyDeal) => BuyDeal(Arg(0)),
+                nameof(BuyTip) => BuyTip(Arg(0)),
+                nameof(FillOrder) => FillOrder(Arg(0)),
                 nameof(Search) => Enum.IsDefined((BrokerGoods)Arg(0)) && Calibre(a, 2) && Engine(a, 3) is { } sought
                     && Search(new BrokerLot((BrokerGoods)Arg(0), Arg(1), Arg(2), sought, request.Text)),
                 nameof(Hire) => Current?.Voyage.Recruits.Candidates.ElementAtOrDefault(Arg(0)) is { } candidate && Hire(candidate),

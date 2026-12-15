@@ -288,21 +288,21 @@ public sealed class Spoils
     }
 
     /// <summary>The offer a broker in port brings for one of the <see cref="Treasures"/> on <paramref name="trigger"/>, as the event that
-    /// asks the captain. Null with no broker, no treasure to ask for or the chance missed. The treasure asked for is not asked for again
+    /// asks the captain. Null with no broker to ask, no treasure to ask for or the chance missed. The treasure asked for is not asked for again
     /// within <see cref="CareerTunes.TreasureAskDays"/>, sold or not.</summary>
     internal PendingEvent? FindBuyer(EventTrigger trigger)
     {
         int day = _career.Day;
         var open = Enumerable.Range(0, _treasures.Count).Where(i => _treasures[i].AskedOn is not { } asked || day - asked >= Tunes.TreasureAskDays).ToList();
         var dice = CareerDice.For(_career.Seed, "treasure-buyer", day, (int)trigger);
-        if (trigger == EventTrigger.Trip || open.Count == 0 || !_career.Market.BrokerInPort || dice.Unit(0) >= Tunes.TreasureBuyerChance)
+        if (trigger == EventTrigger.Trip || open.Count == 0 || _career.Broker.Fence is not { } fence || dice.Unit(0) >= Tunes.TreasureBuyerChance)
         {
             return null;
         }
 
         int at = open[dice.Range(1, 0, open.Count - 1)];
         var (min, max) = Tunes.TreasureOffer;
-        int price = (int)Math.Round(_treasures[at].Value * (min + ((max - min) * dice.Unit(2))) / 100, MidpointRounding.AwayFromZero) * 100;
+        int price = (int)Math.Round(_treasures[at].Value * (min + ((max - min) * dice.Unit(2))) * _career.Broker.TreasureFactor(fence) / 100, MidpointRounding.AwayFromZero) * 100;
         _treasures[at] = _treasures[at] with { AskedOn = day };
         return new PendingEvent(CareerEvents.TreasureBuyer, day, Treasure: at, Price: price);
     }
@@ -317,6 +317,7 @@ public sealed class Spoils
 
         _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, price, "treasure: " + _treasures[at].Id);
         _treasures.RemoveAt(at);
+        _career.Standing.Change(_career.Broker.Fence?.Id, Tunes.BrokerTrust);
         _career.Hands.PayShares(price, "of a treasure sale");
     }
 

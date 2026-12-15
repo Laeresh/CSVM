@@ -917,16 +917,45 @@ public sealed record CareerTunes
     public int MarketEngines { get; init; } = 4;
 
     /// <summary>The share of the catalogue price the port pays for anything the gang sells (decision
-    /// 16). A broker pays more for a part.</summary>
+    /// 16). A broker pays more for a part it seeks.</summary>
     public double SellRate { get; init; } = 0.4;
 
-    /// <summary>The share of the catalogue price a broker in port pays for a gun or an engine, in place of
-    /// <see cref="SellRate"/> (zeppelin-travel decision 19). Since PLAN-career-logbook C38 it is every part's.</summary>
-    public double BrokerSellRate { get; init; } = 0.6;
+    /// <summary>TUNE. The share of the catalogue price a broker pays for the parts it seeks that week (<see cref="PartOrder"/>), in
+    /// place of <see cref="SellRate"/>. Provisional, the user to confirm.</summary>
+    public double BrokerOrderRate { get; init; } = 0.8;
 
-    /// <summary>The chance a broker is at a port for the week, rolled at each port's restock (zeppelin-travel
-    /// decision 19).</summary>
-    public double BrokerChance { get; init; } = 0.3;
+    /// <summary>TUNE. How many guns a broker's order asks for, both ends included. Provisional, the user to confirm.</summary>
+    public (int Min, int Max) BrokerOrderGuns { get; init; } = (1, 3);
+
+    /// <summary>TUNE. What a filled order, a treasure sold, a bought tip brought home or a met commission adds to the standing of the
+    /// broker behind it. Provisional, the user to confirm.</summary>
+    public int BrokerTrust { get; init; } = 3;
+
+    /// <summary>TUNE. How many tips a broker sells a week, one at its port and one travelling. Provisional, the user to confirm.</summary>
+    public (int Fixed, int Travelling) BrokerTips { get; init; } = (1, 2);
+
+    /// <summary>TUNE. What a broker's tip costs, as a share of its haul's worth. Provisional, the user to confirm.</summary>
+    public double BrokerTipPrice { get; init; } = 0.25;
+
+    /// <summary>TUNE. A fixed broker's tips over the board's, in haul and in treasure chance, by its standing tier. 0 sells none.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> BrokerTipFactors { get; init; } = new[] { 0.0, 0.0, 1.25, 1.25, 1.5 };
+
+    /// <summary>TUNE. A travelling broker's <see cref="BrokerTipFactors"/>. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> TravellerTipFactors { get; init; } = new[] { 0.0, 0.0, 1.5, 1.5, 2.0 };
+
+    /// <summary>TUNE. The points of discount a travelling broker that likes the gang adds to a deal. Provisional, the user to confirm.</summary>
+    public int TravellerDealDiscount { get; init; } = 10;
+
+    /// <summary>TUNE. What a broker's buyer pays of <see cref="TreasureOffer"/>, by the broker's standing tier: a stranger is paid badly.
+    /// 0 finds none. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> BrokerTreasureFactors { get; init; } = new[] { 0.0, 0.0, 0.6, 1.0, 1.0 };
+
+    /// <summary>TUNE. A travelling broker's buyer pays this over <see cref="TreasureOffer"/>. Provisional, the user to confirm.</summary>
+    public double TravellerTreasureFactor { get; init; } = 1.15;
+
+    /// <summary>TUNE. The chance a travelling broker moves on at a week's end. Provisional, the user to confirm.</summary>
+    public double BrokerMoveChance { get; init; } = 0.5;
 
     /// <summary>How many deals a broker offers for the week (<see cref="Broker"/>), both ends included. Provisional, the user to confirm.</summary>
     public (int Min, int Max) BrokerDeals { get; init; } = (2, 4);

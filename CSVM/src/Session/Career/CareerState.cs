@@ -205,7 +205,6 @@ public sealed class CareerState
             port.Board.Refresh(port.Seed, 0, tunes, state.Standing, rivals: state.Rivals);
         }
 
-        state.Market.RollBrokers();
         return state;
     }
 
@@ -703,7 +702,6 @@ public sealed class CareerState
             port.Recruits.Restock(port.Seed, Week, Tunes, HeatRules.RecruitLift(Notoriety.Fame, Tunes));
         }
 
-        Market.RollBrokers();
         Broker.NewWeek();
         Rivals.Tick(Week, Day, Voyage.Ports, Tunes);
     }

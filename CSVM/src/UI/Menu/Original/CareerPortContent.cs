@@ -53,10 +53,17 @@ internal static class CareerPortContent
             : Lines.Format("career_market.no_shipyard", moored.Name, Words(moored.Region));
     }
 
-    /// <summary>The broker's line under the port's while one is in port, else null.</summary>
-    public static string? BrokerLine(CareerState state) => state.Market.BrokerInPort
-        ? Lines.Format("career_market.broker_in_port_parts", state.Tunes.BrokerSellRate)
-        : null;
+    /// <summary>The brokers' line under the port's: each in port and how they stand to the gang. Null with none.</summary>
+    public static string? BrokerLine(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var here = state.Broker.At(state.Voyage.Moored);
+        return here.Count > 0 ? string.Join("; ", here.Select(b => Named(state, b))) : null;
+    }
+
+    /// <summary>A broker's name and tier, "Dolly Vance (liked)".</summary>
+    public static string Named(CareerState state, Faction broker) =>
+        Lines.Format("career_market.broker_tier", broker.Name, CareerReputationContent.TierWords[state.Broker.TierOf(broker)]);
 
     /// <summary>The logbook Aircraft tab's table, BUY's or <paramref name="sell"/>'s. BUY is the shelf's new airframes, then its used
     /// offers, each the plane it sells as. SELL is the found planes marked PRIZE, then the gang's planes. Each line keeps its
@@ -157,12 +164,12 @@ internal static class CareerPortContent
 
             foreach (var (guns, n) in state.Hold.Guns)
             {
-                lines.Add((Cells(n, GunName(guns), state.Market.SellPrice(guns.CataloguePrice, guns.Damaged, part: true)), null, () => career.SellGuns(guns, 1)));
+                lines.Add((Cells(n, GunName(guns), state.Market.SellPrice(guns.CataloguePrice, guns.Damaged)), null, () => career.SellGuns(guns, 1)));
             }
 
             foreach (var (engine, n) in state.Hold.Engines)
             {
-                lines.Add((Cells(n, EngineName(engine), state.Market.SellPrice(engine.CataloguePrice, engine.Damaged, part: true)), null, () => career.SellEngine(engine)));
+                lines.Add((Cells(n, EngineName(engine), state.Market.SellPrice(engine.CataloguePrice, engine.Damaged)), null, () => career.SellEngine(engine)));
             }
 
             // A line is one package or rack, or the part-package the hold has left.

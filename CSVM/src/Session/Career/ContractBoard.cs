@@ -145,7 +145,8 @@ public sealed record Contract(
     string? ScenarioHash = null,
     int Haul = 0, // A tip's haul in dollars, above 0 on every tip.
     Treasure? Treasure = null, // What a tip brings home instead of its haul's cash.
-    bool Warned = false) // Whether a failed tip warned the target, set as the tip is taken (Jobs.AsWarned).
+    bool Warned = false, // Whether a failed tip warned the target, set as the tip is taken (Jobs.AsWarned).
+    string? Broker = null) // The broker who sold the tip, or passed on the commission, set as it is bought or taken.
 {
     /// <summary>Whether this is a tip on a target, flown for its haul and for nobody's fee.</summary>
     public bool Tip => Haul > 0;
@@ -208,6 +209,12 @@ public sealed class ContractBoard
 
     /// <summary>The id a wingman's rescue offer takes less his crew id: below every neighbour offer's, so it takes no slot or draw.</summary>
     public const int DownedIdBase = -1_000_000;
+
+    /// <summary>The id a broker's tip takes less its week and index: below every rescue's, so it takes no slot or draw.</summary>
+    public const int BrokerIdBase = -1_000_000_000;
+
+    /// <summary>The dice stream a broker's tip rolls on, keyed by its id.</summary>
+    public const string BrokerTipStream = "board-broker-tip";
 
     /// <summary>The jobs a gang can fly for the loot alone, the only ones a tip names.</summary>
     public static readonly IReadOnlyList<JobType> LootJobs = new[] { JobType.CargoRaid, JobType.ZeppelinAssault, JobType.Strike, JobType.Smuggling, JobType.TrainAttack };
@@ -274,7 +281,7 @@ public sealed class ContractBoard
         {
             int id = NextId++;
             _offers.Insert(own, Roll(CareerDice.For(careerSeed, "board", id), careerSeed, id, Heat.ReachesHigh(careerSeed, id, fame, tunes), _port, day, tunes, standing, rivals));
-            if (neighbour != null && _offers.Count(c => c.Id < 0 && !c.Unique && c.Downed == null) < MaxNeighbourOffers
+            if (neighbour != null && _offers.Count(c => c.Id < 0 && !c.Unique && c.Downed == null && c.Broker == null) < MaxNeighbourOffers
                 && CareerDice.For(careerSeed, NeighbourStream, id).Unit(0) < tunes.NeighbourGeneratedChance)
             {
                 _offers.Add(Roll(CareerDice.For(careerSeed, NeighbourOfferStream, id), careerSeed, -id, Heat.ReachesHigh(careerSeed, -id, fame, tunes),
@@ -311,8 +318,22 @@ public sealed class ContractBoard
         return contract;
     }
 
-    /// <summary>Puts a wingman's rescue <paramref name="offer"/> last on the board, where it takes no slot of the board's own.</summary>
+    /// <summary>Puts a wingman's rescue or a bought tip, <paramref name="offer"/>, last on the board, where it takes no slot of the board's own.</summary>
     public void Post(Contract offer) => _offers.Add(offer);
+
+    /// <summary>The tip a broker at <paramref name="port"/> sells under <paramref name="id"/>: a board's tip with
+    /// <paramref name="factor"/> times the haul and the treasure chance. Pure in the port's seed and the id. Null where the port's world has nothing to take.</summary>
+    internal static Contract? BrokerTip(Port port, ulong portSeed, int id, int day, double factor, CareerTunes tunes, Standing standing, Rivals rivals)
+    {
+        var richer = tunes with
+        {
+            AirRaceChance = 0,
+            CommissionShares = tunes.CommissionShares.Select(_ => 0.0).ToArray(),
+            HaulFactor = tunes.HaulFactor * factor,
+            TreasureChances = tunes.TreasureChances.Select(c => c * factor).ToArray(),
+        };
+        return Roll(CareerDice.For(portSeed, BrokerTipStream, id), portSeed, id, reach: false, port, day, richer, standing, rivals) is { Tip: true } tip ? tip : null;
+    }
 
     /// <summary>Restores a saved board exactly.</summary>
     internal void Restore(int nextId, IEnumerable<Contract> offers)

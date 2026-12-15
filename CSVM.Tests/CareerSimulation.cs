@@ -26,6 +26,10 @@ public sealed record SimulatedCareer(IReadOnlyList<SimulatedWeek> Weeks, IReadOn
 {
     /// <summary>The tips and commissions flown, and the first week any nation, company or militia liked and trusted the gang, null for never.</summary>
     public (int Tips, int Commissions, int? Liked, int? Trusted, int Fame) Plan { get; init; }
+
+    /// <summary>What the gang did with the brokers: tips bought, orders filled, the week one first liked and first trusted it, and
+    /// the treasures still aboard.</summary>
+    public (int Bought, int Orders, int? Liked, int? Trusted, int Kept) Brokers { get; init; }
 }
 
 /// <summary>How well a simulated gang flies. ⚠ Assumptions, but for <c>Average</c>'s crash rate and kills, which match the
@@ -97,7 +101,9 @@ public static class CareerSimulation
         int billed = 0;
         int tips = 0;
         int commissions = 0;
-        var reached = new int?[2];
+        var reached = new int?[4];
+        int bought = 0;
+        int orders = 0;
         void Record(int through)
         {
             // A sortie can pass a week's end; each week it skipped reads the state after it.
@@ -118,9 +124,12 @@ public static class CareerSimulation
                 }
             }
 
-            int best = state.Standing.All.Keys.Where(f => Factions.Shipped.Of(f)?.Kind != FactionKind.PirateGang).Select(f => state.Standing.TierOf(f, state.Tunes)).DefaultIfEmpty(0).Max();
+            int best = state.Standing.All.Keys.Where(f => Factions.Shipped.Of(f)?.Kind is not (FactionKind.PirateGang or FactionKind.Broker)).Select(f => state.Standing.TierOf(f, state.Tunes)).DefaultIfEmpty(0).Max();
             reached[0] ??= best > Standing.Neutral ? state.Week : null;
             reached[1] ??= best == Standing.Trusted ? state.Week : null;
+            int friend = Factions.Shipped.All.Where(f => f.Kind == FactionKind.Broker).Max(state.Broker.TierOf);
+            reached[2] ??= friend > Standing.Neutral ? state.Week : null;
+            reached[3] ??= friend == Standing.Trusted ? state.Week : null;
             // The gang takes an event's first answer, so no day waits on it.
             state.Jobs.AnswerEvent(0);
             pools += state.Spoils.Salvage.Any(s => s.Kind == SalvageKind.Airframe) ? 1 : 0;
@@ -165,6 +174,7 @@ public static class CareerSimulation
                 continue;
             }
 
+            orders += state.Broker.Orders.Count(o => state.Broker.FillOrder(o.Index));
             Invest(state, spending);
             if (state.Week >= nextTrip)
             {
@@ -174,6 +184,15 @@ public static class CareerSimulation
                     sortie++;
                     continue;
                 }
+            }
+
+            // A broker's tip is bought where it beats the board by more than its price.
+            double board = state.Voyage.Board.Offers.Where(c => c.Threat <= fit.Count + skill.ThreatReach).Select(c => Worth(state, c, fit.Count, skill)).DefaultIfEmpty(0).Max();
+            if (ready && state.Broker.Tips.Where(t => t.Contract.Threat <= fit.Count + skill.ThreatReach && t.Price <= Spare(state, spending))
+                .OrderByDescending(t => Worth(state, t.Contract, fit.Count, skill) - t.Price)
+                .Where(t => Worth(state, t.Contract, fit.Count, skill) - t.Price > board).Select(t => (TipOffer?)t).FirstOrDefault() is { } tipped)
+            {
+                bought += state.Broker.BuyTip(tipped.Index) ? 1 : 0;
             }
 
             // A hurt captain grounds the gang; the days pass one at a time, the queue working.
@@ -211,6 +230,7 @@ public static class CareerSimulation
         return new SimulatedCareer(history, state.Ledger.Entries, state.Finished, pools, taken, kills / (double)Math.Max(1, flown))
         {
             Plan = (tips, commissions, reached[0], reached[1], state.Notoriety.Fame),
+            Brokers = (bought, orders, reached[2], reached[3], state.Spoils.Treasures.Count),
         };
 
         void Settle(SortieResult result)
@@ -268,7 +288,11 @@ public static class CareerSimulation
         for (int i = 0; i < state.Spoils.Salvage.Count;)
         {
             bool plane = state.Spoils.Salvage[i].Kind == SalvageKind.Airframe;
-            bool keep = plane && state.Planes.Count < spending.Planes && !state.HangarFull;
+            // A part a broker here seeks waits in the hold until the order is whole.
+            var item = state.Spoils.Salvage[i];
+            bool sought = state.Broker.Orders.Any(o => o.Lot.Goods == BrokerGoods.Guns ? item.Gun is { Calibre: { } c } && c == o.Lot.Calibre
+                : item.Kind == SalvageKind.Engine && EngineStock.Of(item.Airframe, item.Engine) == o.Lot.Engine);
+            bool keep = sought || (plane && state.Planes.Count < spending.Planes && !state.HangarFull);
             if (!state.Spoils.PickSalvage(i, sell: !keep))
             {
                 i++;

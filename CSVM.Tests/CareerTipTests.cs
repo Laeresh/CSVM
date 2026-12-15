@@ -157,13 +157,20 @@ public class CareerTipTests
     }
 
     [Fact]
-    public void ABuyer_ComesOnlyThroughABrokerInPort_AndTheCaptainSellsOrKeeps()
+    public void ABuyer_ComesOnlyThroughABroker_PayingAStrangerBadly_AndTheCaptainSellsOrKeeps()
     {
-        var state = Gang(Calm with { TreasureBuyerChance = 1, BrokerChance = 0 });
+        var state = Gang(Calm with { TreasureBuyerChance = 1 });
         state.Spoils.StowTreasure(new Treasure("career_treasure.jewelled_egg", 20_000));
-        state.Market.RollBrokers();
+        string broker = state.Broker.At(state.Voyage.Moored)[0].Id;
+        foreach (var other in state.Broker.At(state.Voyage.Moored))
+        {
+            Assert.Equal(other.Port != null ? 0.6 : 0.69, state.Broker.TreasureFactor(other), 5);
+            state.Standing.Change(other.Id, -30);
+        }
+
         Assert.Null(state.Spoils.FindBuyer(EventTrigger.Payday));
-        state.Market.RestoreBroker(state.Voyage.Moored);
+        state.Standing.Change(broker, 55);
+        Assert.Equal(broker, state.Broker.Fence?.Id);
 
         state.Jobs.RollEvent(EventTrigger.Payday);
         var offer = state.Jobs.PendingEvent!;
@@ -187,6 +194,7 @@ public class CareerTipTests
         int price = state.Jobs.PendingEvent!.Price!.Value;
         state.Jobs.AnswerEvent(0);
         Assert.Equal(cash + price, state.Ledger.Cash);
+        Assert.Equal(25 + state.Tunes.BrokerTrust, state.Standing.Of(broker));
         Assert.Equal("career_treasure.jewelled_egg", Assert.Single(state.Spoils.Treasures).Id);
     }
 

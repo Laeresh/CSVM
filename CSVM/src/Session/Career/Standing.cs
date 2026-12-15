@@ -72,12 +72,14 @@ public sealed class Standing
 
     /// <summary>Applies a flown <paramref name="contract"/>: met, the employer gains <see cref="CareerTunes.StandingGainOf"/>,
     /// the target loses <see cref="CareerTunes.StandingTargetLoss"/>, each wave's militia on a unique contract. Failed, the employer loses
-    /// <see cref="CareerTunes.StandingFailedLoss"/>, but for a tip, which is owed to nobody. No other faction moves.</summary>
+    /// <see cref="CareerTunes.StandingFailedLoss"/>, but for a tip, which is owed to nobody.
+    /// The contract's broker gains <see cref="CareerTunes.BrokerTrust"/> or loses as the employer does. No other faction moves.</summary>
     public void Weigh(Contract contract, bool met, Factions factions, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(factions);
         ArgumentNullException.ThrowIfNull(tunes);
+        Change(contract.Broker, met ? tunes.BrokerTrust : contract.Tip ? 0 : -tunes.StandingFailedLoss);
         if (!met)
         {
             Change(contract.EmployerFaction, contract.Tip ? 0 : -tunes.StandingFailedLoss);
@@ -91,13 +93,16 @@ public sealed class Standing
         }
     }
 
-    /// <summary>Applies an abandoned <paramref name="contract"/> (#504): the employer loses half of what a met one gains in
-    /// <see cref="Weigh"/>, rounded away from zero. A double-cross is not counted, as the board may hide it. No
+    /// <summary>Applies an abandoned <paramref name="contract"/> (#504): the employer and the broker lose half of what a met one gains
+    /// them in <see cref="Weigh"/>, rounded away from zero. A double-cross is not counted, as the board may hide it. No
     /// other faction moves, and a tip or a contract naming no employer moves nothing.</summary>
     public void Abandon(Contract contract, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(tunes);
-        Change(contract.EmployerFaction, contract.Tip ? 0 : -(int)Math.Round(tunes.StandingGain / 2.0, MidpointRounding.AwayFromZero));
+        Lose(contract.EmployerFaction, tunes.StandingGain);
+        Lose(contract.Broker, tunes.BrokerTrust);
+
+        void Lose(string? faction, int gain) => Change(faction, contract.Tip ? 0 : -(int)Math.Round(gain / 2.0, MidpointRounding.AwayFromZero));
     }
 }

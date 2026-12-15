@@ -3574,6 +3574,7 @@ internal static class CareerSuites
         var contract = ContractBoard.FirstOffer(StrikeSeed);
         state.Voyage.Board.Restore(state.Voyage.Board.NextId, new[] { contract });
         feature.Accept(contract.Id);
+        contract = state.Jobs.ActiveContract!;
         var wingmen = SortieOrder.DefaultPilots(state, Enumerable.Range(1, state.Planes.Count - 1).ToList());
         var picks = state.Planes.Select((_, i) => SeatPick.Slug(i) with { Pilot = i == 0 ? null : wingmen[i - 1] }).ToList();
         if (SortieOrder.Create(state, picks, _ => 0, out string? refusal) is not { } order)

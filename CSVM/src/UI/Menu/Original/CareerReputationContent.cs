@@ -19,14 +19,14 @@ internal static class CareerReputationContent
 
     internal static string[] TierWords => new[] { Lines.Text("career.hated"), Lines.Text("career.disliked"), Lines.Text("career.neutral"), Lines.Text("career.liked"), Lines.Text("career.trusted") };
 
-    /// <summary>The factions the gang has met: a standing off 0, or named on an offer or the taken contract.
+    /// <summary>The factions the gang has met: a standing off 0, or named on an offer or the taken contract, or a broker in port.
     /// The best standing first.</summary>
     public static List<string> Met(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         var named = state.Voyage.Board.Offers.Cast<Contract?>().Append(state.Jobs.ActiveContract)
             .SelectMany(c => new[] { c?.EmployerFaction, c?.TargetFaction });
-        return state.Standing.All.Keys.Concat(named).OfType<string>().Distinct(StringComparer.Ordinal)
+        return state.Standing.All.Keys.Concat(named).Concat(state.Broker.At(state.Voyage.Moored).Select(b => b.Id)).OfType<string>().Distinct(StringComparer.Ordinal)
             .OrderByDescending(state.Standing.Of).ThenBy(Factions.NameOf, StringComparer.Ordinal).ToList();
     }
 

@@ -1667,20 +1667,34 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // The Market spread's poses over the port aid. Market-buy picks the first part and leaves the cash a dollar short of
     // it, so its BUY greys over the refusal. Market-sell stocks the hold with a package and a part of rounds, guns,
     // an engine, rockets and crates, the rounds picked. Market-goods is CARGO with a captured crate in the hold and the port's
-    // first cheap good picked (#465). Market-goods-bought has bought up to two of it; market-goods-<port id> moors there first.
+    // first cheap good picked (#465). Market-goods-bought has bought up to two of it; market-goods-<port id> moors there first. Market-broker is
+    // BROKER where a traveller the gang trusts stops, its first tip picked.
     private bool PoseMarket(string aid)
     {
         bool sell = aid == CareerPoseAid.Aid + ":market-sell";
         bool bought = aid == CareerPoseAid.Aid + ":market-goods-bought";
         string goodsAt = CareerPoseAid.Aid + ":market-goods-";
         var at = aid.StartsWith(goodsAt, StringComparison.Ordinal) ? CareerPorts.Of(aid[goodsAt.Length..]) : null;
+        bool broker = aid == CareerPoseAid.Aid + ":market-broker";
         bool goods = bought || at != null || aid == CareerPoseAid.Aid + ":market-goods";
-        if ((!sell && !goods && aid != CareerPoseAid.Aid + ":market-buy") || !_aid.Pose(CareerPoseAid.Aid + ":port"))
+        if ((!sell && !goods && !broker && aid != CareerPoseAid.Aid + ":market-buy") || !_aid.Pose(CareerPoseAid.Aid + ":port"))
         {
             return false;
         }
 
         var state = _career.Current!;
+        if (broker)
+        {
+            var port = CareerPorts.All.First(p => state.Broker.At(p).Count > 1);
+            state.Voyage.MoorAt(port.Id);
+            var here = state.Broker.At(port);
+            state.Standing.Change(here[0].Id, 30);
+            state.Standing.Change(here[1].Id, 70);
+            var trade = CareerMarketContent.Items(_career, state, MarketFilter.Broker);
+            ((CareerMarketSpread)_pages[4]).Show(MarketFilter.Broker, Math.Max(0, trade.FindIndex(i => i.Tip is { } t && state.Broker.Of(t.Index) == here[1])));
+            return true;
+        }
+
         if (goods)
         {
             if (at != null)

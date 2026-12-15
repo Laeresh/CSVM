@@ -1,5 +1,5 @@
 {
-  "_about": "The career's factions, read by src/Session/Career/Factions.cs. Each faction has an id, a display name, a kind (PirateGang, Corporation, SecurityCompany, Militia, Nation), a livery (an Instant Action militia name, or null for the shipped skins; it names the faction's airframes), an optional paint worn over the livery's (FactionPaint: pattern, colors, decals, pictures, aceOwnPaint, aceOwnDecals; scripts/livery-editor.html writes it), its enemies (faction ids), the jobs it offers (JobType names) and, for a nation, its rivalNations: the nations it hires the gang against at CareerTunes.RivalTargetChance, drawn apart from its enemies so no enemy draw moves. The Instant Action groups carry the setup screen's labels; a nation of the strategic map has the polygon's name of CSVM/data/career_nations.json as its id. The order is the draw order: append a new faction at the end. Kinds are the user's; enemies and jobs are provisional.",
+  "_about": "The career's factions, read by src/Session/Career/Factions.cs. Each faction has an id, a display name, a kind (PirateGang, Corporation, SecurityCompany, Militia, Nation, Broker), a livery (an Instant Action militia name, or null for the shipped skins; it names the faction's airframes), an optional paint worn over the livery's (FactionPaint: pattern, colors, decals, pictures, aceOwnPaint, aceOwnDecals; scripts/livery-editor.html writes it), its enemies (faction ids), the jobs it offers (JobType names) and, for a nation, its rivalNations: the nations it hires the gang against at CareerTunes.RivalTargetChance, drawn apart from its enemies so no enemy draw moves. A broker has a port id (career_ports.json) it stays at, or none where it travels; a new port brings its own. The Instant Action groups carry the setup screen's labels; a nation of the strategic map has the polygon's name of CSVM/data/career_nations.json as its id. The order is the draw order: append a new faction at the end. Kinds are the user's; enemies and jobs are provisional.",
   "factions": [
     { "id": "black-hat", "name": "Black Hat", "kind": "PirateGang", "livery": "Black Hat",
       "enemies": ["black-swan", "medusa", "broadway-bomber", "blake-aviation", "hughes-aviation", "sacred-trust", "studio-security", "hollywood-knight", "Kingdom of Hawaii", "Pacifica", "Nation of Hollywood", "Colorado Free State", "Empire State", "Republic of Texas", "Confederation of Dixie"],
@@ -74,6 +74,21 @@
       "enemies": ["black-hat", "black-swan", "medusa", "broadway-bomber"],
       "jobs": ["Patrol", "Strike", "Bounty", "ClientDefence", "ZeppelinAssault", "CargoRaid", "TrainAttack", "Escort", "TrainDefence", "GroundDefence"],
       "rivalNations": ["Empire State"],
-      "paint": { "pattern": "fortune", "colors": [[251, 215, 3], [33, 53, 110], [210, 32, 49]], "decals": [20, -1, 20] } }
+      "paint": { "pattern": "fortune", "colors": [[251, 215, 3], [33, 53, 110], [210, 32, 49]], "decals": [20, -1, 20] } },
+    { "id": "ma-kealoha", "name": "Ma Kealoha", "kind": "Broker", "port": "kapuai" },
+    { "id": "joe-swan", "name": "Halibut Joe", "kind": "Broker", "port": "neah-bay" },
+    { "id": "widow-thorsen", "name": "The Widow Thorsen", "kind": "Broker", "port": "la-push" },
+    { "id": "nils-aho", "name": "Nils Aho", "kind": "Broker", "port": "astoria" },
+    { "id": "dolly-vance", "name": "Dolly Vance", "kind": "Broker", "port": "hollywood" },
+    { "id": "rex-marlowe", "name": "Rex Marlowe", "kind": "Broker", "port": "catalina" },
+    { "id": "doc-pruitt", "name": "Doc Pruitt", "kind": "Broker", "port": "sky-haven" },
+    { "id": "frankie-dunn", "name": "Frankie Dunn", "kind": "Broker", "port": "manhattan" },
+    { "id": "dusty-cole", "name": "Dusty Cole", "kind": "Broker", "port": "barstow" },
+    { "id": "old-man-perry", "name": "Old Man Perry", "kind": "Broker", "port": "waimea" },
+    { "id": "belle-tucker", "name": "Belle Tucker", "kind": "Broker", "port": "amarillo" },
+    { "id": "preacher-cobb", "name": "Preacher Cobb", "kind": "Broker", "port": "bluefield" },
+    { "id": "the-countess", "name": "The Countess", "kind": "Broker" },
+    { "id": "silas-crane", "name": "Silas Crane", "kind": "Broker" },
+    { "id": "ledger-lou", "name": "Ledger Lou", "kind": "Broker" }
   ]
 }

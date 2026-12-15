@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Session.Career;
 using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerWords;
@@ -42,6 +43,9 @@ internal static class CareerMapContent
         {
             lines.Add(Lines.Format("career_chart.fuel", Days(quote.Days), Money(quote.Fuel)));
         }
+
+        // A traveller's whereabouts are told only to a gang it trusts.
+        lines.AddRange(state.Broker.At(port).Where(b => b.Port == null && state.Broker.TierOf(b) == Standing.Trusted).Select(b => b.Name));
 
         // The trip passes a payday with too little food aboard (Hands.Feed).
         if (quote.Days > 0 && state.Day + quote.Days >= state.NextPayday && state.Hands.RationsAboard < state.Hands.Crew.Count)

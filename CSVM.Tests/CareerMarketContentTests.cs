@@ -125,10 +125,10 @@ public class CareerMarketContentTests
     public void TheBrokerFilter_ListsTheDealsAndSearches_AndBUYTakesThem_TheOrderBecomingALine()
     {
         var (career, state) = Gang();
-        Assert.DoesNotContain(CareerMarketContent.Items(career, state, MarketFilter.Broker), i => i.Deal != null || i.Search != null);
+        Assert.DoesNotContain(CareerMarketContent.Items(career, state, MarketFilter.Broker), i => i.Deal is { Index: < 100 });
         Assert.DoesNotContain(CareerMarketContent.Items(career, state, MarketFilter.Everything), i => i.Kind == MarketFilter.Broker);
 
-        state.Market.RestoreBroker(state.Voyage.Moored);
+        state.Standing.Change(state.Broker.At(state.Voyage.Moored)[0].Id, 25);
         while (state.Day < CareerTunes.DaysPerWeek - 1 && !state.Broker.Deals.Any(d => d.Lot.Goods != BrokerGoods.Plane))
         {
             state.AdvanceDays(1);

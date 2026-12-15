@@ -4,6 +4,7 @@
   "expenses": "Expenses",
   "no_questions": "No questions",
   "unique": "Unique: {0}",
+  "from_until_day": "{0}, until day {1}",
   "broker_until_day": "Broker, until day {0}",
   "until_day": "Until day {0}",
   "over_place_clause": "; Over {0}",

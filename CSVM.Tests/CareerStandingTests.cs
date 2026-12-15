@@ -62,7 +62,8 @@ public class CareerStandingTests
     public void AbandoningAContract_CostsItsEmployerHalfTheSuccessGain_AndNothingElse()
     {
         var state = Gang();
-        var offer = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
+        // A broker's commission costs its broker too (CareerBrokerTests).
+        var offer = state.Jobs.Accept(state.Voyage.Board.Offers.First(o => o.Employer != EmployerKind.Broker).Id)!;
         state.Standing.Change("Pacifica", 30);
         var won = new Standing();
         won.Weigh(offer, met: true, Factions.Shipped, Tunes);

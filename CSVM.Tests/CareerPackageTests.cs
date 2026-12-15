@@ -143,5 +143,5 @@ public class CareerPackageTests
         "Package Gang",
         Seed,
         new[] { new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4 } },
-        new CareerTunes { StartingCash = cash, BrokerChance = 0 });
+        new CareerTunes { StartingCash = cash });
 }

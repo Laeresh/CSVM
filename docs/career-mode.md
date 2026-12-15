@@ -220,8 +220,9 @@ base or a floating market. Each port has:
 - a contract board, whose size and quality depend on the port's type and the gang's standing with
   the port's owner;
 - a market, with its own stock of airframes, guns, rockets and armour, refreshed weekly;
-- in some weeks a broker, who buys parts dear, sells a few deals under the market price for a few
-  days and finds a named part for a markup some days later; a radio operator hears of the deals
+- a broker of its own, and in some weeks one travelling through. They sell tips, buy the parts they
+  seek, find buyers for treasure, sell a few deals under the market price for a few days and find a
+  named part for a markup some days later; a radio operator hears of the deals
   at other ports within the radio's reach;
 - a pub where pilots and crew can be hired;
 - prices for fuel and repairs, and a **law level** that decides how much heat is tolerated before
@@ -611,9 +612,31 @@ the target is not affected.
 
 A tip on a hull or a train may carry a **treasure** instead of cash, from 2 % of them at one skull to 25 % at five. It is a
 named thing worth $15,000 to $30,000. It takes no room in the cargo hold and is listed on the Hangar page's TREASURE leaf, beside the hold's, with those the captain refused to sell as the collection. It can
-only be sold through a broker. On an arrival and on a payday in a port with a broker, there is an even chance that
-the broker has found a buyer for one of them, and an event asks whether to sell it or keep it for the collection. A
+only be sold through a broker. On an arrival and on a payday there is an even chance that a broker in port
+has found a buyer for one of them, and an event asks whether to sell it or keep it for the collection. A
 treasure that was kept is not asked for again for 8 weeks. Every number is a provisional tune.
+
+### Brokers
+
+Every port has a broker of its own, and three more travel. Each week a traveller has an even chance to move on to
+another port, never one where another traveller is. Each broker is a faction with its own reputation, shown on the
+Standing page once met. All they trade is on the MARKET tab's BROKER filter.
+
+| The broker | A port's own | Travelling |
+|---|---|---|
+| Dislikes the gang | trades nothing | trades nothing |
+| Neutral | one tip a week with a quarter more haul, two orders for parts, treasure buyers at 60 % of the usual offer, searches | two tips a week with half more haul, orders, deals, treasure buyers at 69 %, searches |
+| Likes it | also deals, and treasure buyers at the full offer | deals 10 points cheaper, treasure buyers at 115 % |
+| Trusts it | its tip has half more haul | its tips have twice the haul, and it says where it is next week |
+
+- **Tips** cost a quarter of what their haul is worth. A bought tip goes on the port's contract board until it expires.
+- **Orders:** each broker seeks one to three guns of one calibre and one engine a week, and pays 80 % of the catalogue
+  price for them, where the port pays 40 %. Damaged parts count, at half that.
+- **Trust** grows by 3 for a filled order, a treasure sold, a bought tip brought home and a broker's commission
+  completed. A failed commission costs the port's own broker's trust; a failed tip costs none.
+- The Chart names a travelling broker at its port only for a gang it trusts.
+
+Every number is a provisional tune.
 
 ### Job types
 
@@ -1330,10 +1353,10 @@ hundred weeks) and then at the controls.
 | Radio operator | with none fit aboard the board reveals nothing; the best fit one at skill 5 or better reveals the radio room's none, one or all hidden items, one below 5 one fewer, never below none |
 | Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each; sold in packages, one fill each: a twin gun's full load of rounds (2,800 a .30 to 1,200 a .70), one rack of rockets (1 to 6); a shelf stocks up to three of each |
 | Market | three airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk); each is new at even odds (`UsedPlaneShare`), sold in its type's stock fit at the airframe plus parts, or used, at its value less the repair quote and never under a quarter of the new price (`UsedPlaneFloor`); every plane, new or used, carries the trader's markup, a whole percent from 20 to 40 drawn per port per week (`PlaneMarkupMin`, `PlaneMarkupMax`); up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |
-| Selling | planes, guns, engines, specialist rounds and rockets at 40 % of the catalogue price, a damaged gun or engine at half that, a part-package pro rata, slug never; with a broker in port every gun and engine at 60 %; a plane sells whole, at 40 % of its catalogue value as built less the hangar's repair quote for it, never below $0, and nothing goes to the hold |
-| Broker's deals | a port with a broker offers 2 to 4 deals for the week (`BrokerDeals`), each guns, an engine or rocket racks, or at 15 % a used plane (`BrokerDealPlaneChance`), whatever the port's shelf carries, at a whole 20 to 40 % under the market price (`BrokerDealDiscount`), open 3 to 6 days (`BrokerDealDays`) from an opening day of its own within the week; each sells once, on the MARKET tab's BROKER filter |
+| Selling | planes, guns, engines, specialist rounds and rockets at 40 % of the catalogue price, a damaged gun or engine at half that, a part-package pro rata, slug never; a broker pays 80 % for the parts it seeks (see [Brokers](#brokers)); a plane sells whole, at 40 % of its catalogue value as built less the hangar's repair quote for it, never below $0, and nothing goes to the hold |
+| Broker's deals | a broker offers 2 to 4 deals for the week, a port's own once it likes the gang (`BrokerDeals`), each guns, an engine or rocket racks, or at 15 % a used plane (`BrokerDealPlaneChance`), whatever the port's shelf carries, at a whole 20 to 40 % under the market price (`BrokerDealDiscount`), open 3 to 6 days (`BrokerDealDays`) from an opening day of its own within the week; each sells once, on the MARKET tab's BROKER filter |
 | Search request | the broker in port finds one gun, engine or rack of rockets, never a plane, at the market price plus 50 % (`BrokerSearchMarkup`), paid when placed; it reaches the hold 5 days later (`BrokerSearchDays`), in port or under way |
-| Radio reports | with a fit radio operator aboard, the deals at other ports within 300 / 1,200 / 3,000 km by the radio room's level (`RadioDealReachKm`) plus 100 km per point of the operator's skill (`RadioDealReachPerSkillKm`), measured from the mooring, or under way from the port the zeppelin is heading to; none without one |
+| Radio reports | with a fit radio operator aboard, the deals the ports' own brokers would sell the gang at other ports within 300 / 1,200 / 3,000 km by the radio room's level (`RadioDealReachKm`) plus 100 km per point of the operator's skill (`RadioDealReachPerSkillKm`), measured from the mooring, or under way from the port the zeppelin is heading to; none without one |
 | Salvage | each gun and engine of a wreck ruined at 85 %, each munition at 30 %, an airframe left at 25 %; 5, 10, 15, 25 or 35 salvage points by skulls, one per $100 of an item's catalogue value; 40 % of the market price when sold at once; a part kept carries no mark and sells as a bought one |
 | Rescue | 4 % of the board's offers (`RescueChance`) at 1.3 times the fee band (`RescueFeeFactor`); a wingman down behind the lines is offered one at 20 % (`RescueOfferChance`), posted 4 days (`RescueExpiryDays`), and leaves the crew 7 days after he went down (`RescueMaxDays`); the pickup's landing run is the `Rescue*` geometry tunes |
 | Train defence | 5 % of a railed biome port's offers (`TrainDefenceChance`) at the client defence's 1.3 times the fee band; the train runs at 15 m/s (`Train.Speed`), at most 8 minutes (`TrainRunMostMinutes`), a route under 4 (`TrainRunLeastMinutes`) down to its 3 km shortest as it is |

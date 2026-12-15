@@ -37,7 +37,8 @@ internal static class CareerContractsContent
     /// sides line names the employer, so only a broker's kind is said.</summary>
     public static string BoardTerms(CareerState state, Contract c, CareerWeather weather)
     {
-        string expiry = c is { Employer: EmployerKind.Broker, Tip: false } ? Lines.Format("career_contracts.broker_until_day", c.ExpiresOn) : Lines.Format("career_contracts.until_day", c.ExpiresOn);
+        string expiry = c is { Tip: true, Broker: { } seller } ? Lines.Format("career_contracts.from_until_day", Factions.NameOf(seller), c.ExpiresOn)
+            : c is { Employer: EmployerKind.Broker, Tip: false } ? Lines.Format("career_contracts.broker_until_day", c.ExpiresOn) : Lines.Format("career_contracts.until_day", c.ExpiresOn);
         // The story names the place, so a treasure takes its room on the line.
         return expiry + Sky(state, c, weather) + (c.Treasure is { } treasure ? "; " + treasure.Name : CareerPorts.PlaceOf(c.Generated) is { } place ? Lines.Format("career_contracts.over_place_clause", place) : string.Empty);
     }

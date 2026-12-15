@@ -171,15 +171,15 @@ public class OriginalCareerTests
     }
 
     [Fact]
-    public void TheMarket_NamesTheMooredPort_AndABrokerInPort()
+    public void TheMarket_NamesTheMooredPort_AndItsBrokersWithTheirTier()
     {
         var shell = Bridge(out var career);
-        career.Current!.Market.RestoreBroker(career.Current.Voyage.Moored);
+        career.Current!.Standing.Change("ma-kealoha", 25);
 
         Press(shell, OriginalLogbookScreen.TabKey(4));
 
         Assert.Contains("Kapuai Islands, Hawaii: no shipyard", Lines(shell));
-        Assert.Contains("Broker in port: parts sell at 60 %.", Lines(shell));
+        Assert.Contains(Lines(shell), l => l.StartsWith("Ma Kealoha (liked)", StringComparison.Ordinal));
     }
 
     [Fact]
