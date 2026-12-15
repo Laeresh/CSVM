@@ -62,13 +62,23 @@
     ],
     "logo": { "at": 0.2, "half": 16, "above": 10 },
     "masks": {
-      "nation": {
-        "base": 1, "fins": 2,
-        "areas": [
-          { "colour": 3, "stations": [0.0, 0.035] },
-          { "colour": 3, "stations": [0.955, 1.0] }
-        ]
-      },
+      "nation": [
+        {
+          "name": "stonewall", "base": 1, "fins": 2,
+          "areas": [
+            { "colour": 3, "stations": [0.0, 0.035] },
+            { "colour": 3, "stations": [0.955, 1.0] }
+          ]
+        },
+        {
+          "name": "bullrun", "owners": ["Confederation of Dixie"], "base": 1, "fins": 2,
+          "areas": [
+            { "blocks": { "colours": [2, 3], "count": 220, "length": [0.025, 0.06], "height": [7, 16] }, "stations": [0.035, 0.955] },
+            { "colour": 2, "stations": [0.0, 0.035] },
+            { "colour": 2, "stations": [0.955, 1.0] }
+          ]
+        }
+      ],
       "corporation": {
         "base": 1, "fins": 3,
         "areas": [
@@ -86,17 +96,27 @@
           { "colour": 1, "stations": [0.955, 1.0] }
         ]
       },
-      "pirate": {
-        "base": 1, "fins": 3,
-        "areas": [
-          { "colour": 3, "stations": [0.0, 0.035] },
-          { "colour": 2, "stations": [0.1, 0.22], "below": [20, 20] },
-          { "colour": 2, "stations": [0.34, 0.46], "above": [-20, -20] },
-          { "colour": 2, "stations": [0.58, 0.7], "below": [20, 20] },
-          { "colour": 2, "stations": [0.82, 0.94], "above": [-20, -20] },
-          { "colour": 3, "stations": [0.955, 1.0] }
-        ]
-      }
+      "pirate": [
+        {
+          "name": "stonewall", "base": 1, "fins": 3,
+          "areas": [
+            { "colour": 3, "stations": [0.0, 0.035] },
+            { "colour": 2, "stations": [0.1, 0.22], "below": [20, 20] },
+            { "colour": 2, "stations": [0.34, 0.46], "above": [-20, -20] },
+            { "colour": 2, "stations": [0.58, 0.7], "below": [20, 20] },
+            { "colour": 2, "stations": [0.82, 0.94], "above": [-20, -20] },
+            { "colour": 3, "stations": [0.955, 1.0] }
+          ]
+        },
+        {
+          "name": "bullrun", "base": 1, "fins": 2,
+          "areas": [
+            { "blocks": { "colours": [2, 3], "count": 220, "length": [0.025, 0.06], "height": [7, 16] }, "stations": [0.035, 0.955] },
+            { "colour": 2, "stations": [0.0, 0.035] },
+            { "colour": 2, "stations": [0.955, 1.0] }
+          ]
+        }
+      ]
     }
   },
   "overrides": {}

@@ -68,5 +68,7 @@
   "zeppelin_liveries": "HULL LIVERIES",
   "livery_row": "Livery: {0}",
   "worn": "Worn",
+  "worn_paint": "Worn, {0}",
+  "livery_paint_row": "Livery: {0}, {1}",
   "wires_row": "Strafe wires"
 }

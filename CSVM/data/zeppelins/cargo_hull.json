@@ -18,7 +18,11 @@
       { "kind": "side", "at": 0.5695, "flank": "starboard" },
       { "kind": "trapeze", "at": 0.5 },
       { "kind": "stern", "at": 1.0631 }
-    ]
+    ],
+    "masks": {
+      "corporation": [{ "name": "cargo" }, { "name": "lorain" }],
+      "pirate": [{ "name": "cargo" }, { "name": "phoenix" }]
+    }
   },
   "route_motion": true,
   "overrides": {

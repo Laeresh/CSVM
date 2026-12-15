@@ -2,6 +2,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
+using CSVM.Session.World;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -116,6 +117,46 @@ public class CareerZeppelinClassTests
         Assert.True(loaded.Zeppelin.Wires);
         Assert.Equal(text, CareerStore.Serialize(loaded));
         Assert.False(CareerStore.Deserialize(old)!.Zeppelin.Wires);
+    }
+
+    [Fact]
+    public void ThePaintJob_IsOneOfTheLiverysKind_ANewLiveryResetsIt_AndTheSaveKeepsIt()
+    {
+        var state = Gang();
+        state.Zeppelin.Class = "imperial";
+        Assert.True(state.Zeppelin.PickLivery("russian"));
+        Assert.Equal(new[] { "imperial", "caledonia", "worker" }, state.Zeppelin.PaintJobs);
+        Assert.False(state.Zeppelin.PickPaint("bullrun"));
+        Assert.True(state.Zeppelin.PickPaint("caledonia"));
+        string text = CareerStore.Serialize(state);
+
+        var loaded = CareerStore.Deserialize(text)!;
+        Assert.Equal("caledonia", loaded.Zeppelin.Paint);
+        Assert.Equal(text, CareerStore.Serialize(loaded));
+        var json = JsonNode.Parse(text)!.AsObject();
+        json["zeppelin"]!.AsObject().Remove("paint");
+        Assert.Null(CareerStore.Deserialize(json.ToJsonString())!.Zeppelin.Paint);
+
+        Assert.True(state.Zeppelin.PickLivery("russian"));
+        Assert.Equal("caledonia", state.Zeppelin.Paint);
+        Assert.True(state.Zeppelin.PickLivery("black-hat"));
+        Assert.Null(state.Zeppelin.Paint);
+        Assert.Empty(state.Zeppelin.PaintJobs);
+    }
+
+    [Fact]
+    public void AHull_WearsItsNamedPaintJob_ElseItsOwnersOwn_ElseOneDrawnTheSameEveryTime()
+    {
+        var imperial = ZeppelinCatalogue.Shipped.Classes["imperial"];
+        var russian = Factions.Shipped.Of("russian")!;
+        var british = Factions.Shipped.Of("british")!;
+        Assert.Equal(("imperial_mask_nation_worker", (string?)"worker"), CargoHull.PaintJob(imperial, russian, "hull"));
+        Assert.Equal(("imperial_mask_nation_caledonia", (string?)"caledonia"), CargoHull.PaintJob(imperial, russian, "hull", "caledonia"));
+        Assert.Equal(("imperial_mask_nation", (string?)"imperial"), CargoHull.PaintJob(imperial, british, "hull", seeded: false));
+        var drawn = Enumerable.Range(0, 60).Select(i => CargoHull.PaintJob(imperial, british, $"hull{i}").Mask).ToList();
+        Assert.Equal(drawn, Enumerable.Range(0, 60).Select(i => CargoHull.PaintJob(imperial, british, $"hull{i}").Mask));
+        Assert.Equal(3, drawn.Distinct().Count());
+        Assert.Equal(("echo_mask_security", (string?)null), CargoHull.PaintJob(ZeppelinCatalogue.Shipped.Classes["echo"], Factions.Shipped.Of("sacred-trust")!, "hull"));
     }
 
     [Fact]

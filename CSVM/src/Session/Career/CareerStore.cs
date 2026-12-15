@@ -1396,12 +1396,17 @@ public sealed class CareerStore
             s.TryGetProperty("ammo", out var ammo) ? Enum.Parse<AmmoKind>(ammo.GetString() ?? string.Empty) : AmmoKind.Slug);
     }
 
-    // The class, the hull's livery, each module's level by name, then the shipyard's work and the wrecked cells, each written only when set.
+    // The class, the hull's livery and paint job, and each module's level by name. Then the shipyard's work and the wrecked cells, each written only when set.
     private static void WriteZeppelin(Utf8JsonWriter w, Zeppelin zeppelin)
     {
         w.WriteStartObject("zeppelin");
         w.WriteString("class", zeppelin.Class);
         w.WriteString("livery", zeppelin.Livery);
+        if (zeppelin.Paint is { } paint)
+        {
+            w.WriteString("paint", paint);
+        }
+
         if (zeppelin.Wires)
         {
             w.WriteBoolean("wires", true);
@@ -1448,6 +1453,12 @@ public sealed class CareerStore
         if (z.TryGetProperty("livery", out var livery) && livery.GetString() is { } id)
         {
             _ = zeppelin.PickLivery(id);
+        }
+
+        // A paint job the file omits, or the class no longer lists for the livery, reads as the livery's default.
+        if (z.TryGetProperty("paint", out var paint) && paint.GetString() is { } job)
+        {
+            _ = zeppelin.PickPaint(job);
         }
 
         // Wires the file omits are not fitted.

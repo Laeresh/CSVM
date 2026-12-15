@@ -170,10 +170,14 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 30. ☑ The side crane clears the hull and swings from a door
 31. ☑ A class's siege guns are spread over its gas bags
 32. ☑ Turrets sit on seats built for them
-33. ◐ Strafe wires as an option of a hull
+33. ☑ Strafe wires as an option of a hull
 34. ☑ Gondolas have front windows and a streamlined form
 35. ☑ The Imperial's gallery closes on the hull, with a bridge, a flush crane door and swept fins
 36. ☑ Closed gallery ends, outlined hull doors and formed rudders
+
+### Wave I, from the journal's pictures
+
+37. ☑ Paint jobs after the journal's pictures
 
 ## Dependency and parallelism notes
 
@@ -1829,10 +1833,9 @@ pictures of each place on each class, beside the screenshots that showed the fau
 **⚠ Traps.** A turret's node names and its place in the rigger's order stay as they are, or the
 journal's mount counts and the runtime suite move with them.
 
-## H33 ◐ Strafe wires as an option of a hull
+## H33 ☑ Strafe wires as an option of a hull
 
-**Landed so far: the game's side, and the rings on every model but Imperial.** Imperial has an engine pod
-at each of its eight seams, so the generator strings it no ring and its model holds no wires.
+**Landed.**
 
 - **The original.** Only the Pandora (`rock_zeppelin`) carries wires: `battlement1/2/3/5`, each under a gas
   bag, polygon-tested collision with no record, script or health of their own. Four rings stand at the
@@ -1849,15 +1852,22 @@ at each of its eight seams, so the generator strings it no ring and its model ho
   not removable. The sortie spec carries it to a co-op guest.
 - **The rings.** The kit strings the Pandora's ring at a class's gas bag seams, scaled by the envelope's
   radius, one collision hull `col_wire<i>` a ring. A ring is strung only where every run stands 2 m clear of
-  the fins, pods, propellers, turret traverses, gondolas, cranes, bay launch paths and lines of fire. Echo
-  has one ring, Chicago one, Stonewall two, the cargo hull one. No class asks for wires by default.
+  the fins, pods, propellers, turret traverses, gondolas, cranes, bay launch paths and lines of fire. A
+  ring whose seam fouls slides along the hull to the nearest clear station, at most a quarter of a gas
+  bag. Echo has one ring, Chicago three, Stonewall two, Imperial two, the cargo hull one. No class asks
+  for wires by default.
 - **Not built or unsure.** The wires are one node on the hull, so a burnt gas bag does not take its ring
   with it. The suite sweeps the player's hulls through Echo's own ring and over it; no AI attack run on a
   class hull exists in any suite, so none is checked against the wires.
 
 **Verified.** The agent's runs: build 0 warnings; `zeppelin-strafe-wires`, `zeppelin-class-flag`,
 `zeppelin-class-live-echo`, `career-hookup`, `career-mooring`, `career-defence`, `career-sortie`,
-`net-coop-career-hulls` and `net-coop-career-classes` pass with the unit tests; `-Quick` passes.
+`net-coop-career-hulls` and `net-coop-career-classes` pass with the unit tests; `-Quick` passes. A unit
+test holds every committed model to `wires` and `col_wire0`, and the suite builds the Imperial with its
+rings. The complete battery passes on the committed tree.
+
+**Still open.** The user's look verdict and a strafing pass at the controls. The Imperial's rings pass
+2.4 m from its engine pods.
 
 **Original approach (kept for reference).**
 
@@ -2031,3 +2041,36 @@ side and from astern. The user judges them.
 
 **⚠ Traps.** A cap face wound inward is drawn in Blender and culled in the game. The seam must survive
 the livery masks, which repaint the canvas.
+
+## I37 ☑ Paint jobs after the journal's pictures
+
+**Landed.**
+
+- **Several paint jobs a kind.** A class file's `shape.masks.<kind>` is one mask or a list of named ones.
+  The first keeps the kind's file name; each further one bakes to a file of its own name. A mask may list
+  the factions that always wear it. A new area kind, `blocks`, paints seeded block camouflage.
+- **Pattern from the picture, colours from the owner.** A paint job carries no colour; the owner's three
+  livery colours tint it as before.
+- **Which one a hull wears.** The job its caller names, else the first that lists its owner, else a draw
+  from the owner's id and the hull's node, the same on every co-op peer and after a load.
+- **The gang's hull.** The livery list's worn row names the paint job and a press steps to the next. The
+  save keeps the pick, a new livery clears it, and the sortie carries it to a co-op guest.
+- **The jobs.** Stonewall `bullrun` (block camouflage, the Confederation of Dixie's), Chicago `schaumburg`
+  (a flank stripe sweeping into the belly), Imperial `caledonia` (waistband, the Empire State's) and
+  `worker` (waistband and fins, the Russians'), Echo `legacy` (a rising belly, the Republic of Texas's)
+  and `sanjacinto` (dark hull, light fins, the Black Swan's), cargo hull `lorain` (a broken band between
+  pinstripes) and `phoenix` (sawtooth).
+
+**Verified.** The agent's runs: build 0 warnings; unit tests over the class reader's paint jobs, the pick
+and a baked file for every job; the class, career and co-op class suites pass; each job's "painted as"
+log line read from a probe of its owner. The complete battery passes on the committed tree.
+
+**Still open.** The user's verdict on every paint job. Chicago under Blake Aviation and `phoenix` under
+the Black Hats read low in contrast, since their owners' colours sit close. `caledonia` under the Empire
+State is navy where the picture is white. No suite presses the picker's row or asserts the co-op field.
+Reordering a class file's mask list changes which job a seeded hull draws.
+
+**Goal.** The classes wear the paint of the journal's pictures as variants, by the user's word.
+
+**Evidence (confidence: lead-only).** The journal's pictures of the Bull Run, the Schaumburg Freight hull,
+the Caledonia, the Workers Voyage, the Legacy, the San Jacinto, the Lorain and the Phoenix.

@@ -40,13 +40,22 @@
       { "kind": "trapeze", "at": 0.5 }
     ],
     "masks": {
-      "nation": {
-        "base": 1, "fins": 3,
-        "areas": [
-          { "colour": 2, "stations": [0.0, 0.08] },
-          { "colour": 3, "stations": [0.5, 0.56] }
-        ]
-      },
+      "nation": [
+        {
+          "name": "echo", "base": 1, "fins": 3,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 0.08] },
+            { "colour": 3, "stations": [0.5, 0.56] }
+          ]
+        },
+        {
+          "name": "legacy", "owners": ["Republic of Texas"], "base": 1, "fins": 3,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 0.5], "below": [-60, -28] },
+            { "colour": 2, "stations": [0.5, 1.0], "below": [-28, -60] }
+          ]
+        }
+      ],
       "corporation": {
         "base": 1, "fins": 2,
         "areas": [
@@ -62,13 +71,19 @@
           { "colour": 1, "stations": [0.84, 1.0] }
         ]
       },
-      "pirate": {
-        "base": 1, "fins": 3,
-        "areas": [
-          { "colour": 2, "stations": [0.1, 0.4], "above": [-90, 20], "below": [-30, 90] },
-          { "colour": 3, "stations": [0.55, 0.85], "above": [-90, 20], "below": [-30, 90] }
-        ]
-      }
+      "pirate": [
+        {
+          "name": "echo", "base": 1, "fins": 3,
+          "areas": [
+            { "colour": 2, "stations": [0.1, 0.4], "above": [-90, 20], "below": [-30, 90] },
+            { "colour": 3, "stations": [0.55, 0.85], "above": [-90, 20], "below": [-30, 90] }
+          ]
+        },
+        {
+          "name": "sanjacinto", "owners": ["black-swan"], "base": 2, "fins": 3,
+          "areas": []
+        }
+      ]
     }
   },
   "overrides": {}

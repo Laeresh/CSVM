@@ -1499,18 +1499,18 @@ def wire_ring(H, z):
 
 def wire_clearance(runs, fouls, step=1.0):
     """The least distance from a ring's runs to each foul as (name, metres), nearest first; a foul is (name, distance from
-    a point), negative inside."""
-    pts = [p + (q - p) * u for p, q in runs for u in np.linspace(0.0, 1.0, max(2, int(np.linalg.norm(q - p) / step) + 1))]
-    return sorted(((name, min(d(p) for p in pts)) for name, d in fouls), key=lambda c: c[1])
+    each of an array of points), negative inside."""
+    pts = np.array([p + (q - p) * u for p, q in runs for u in np.linspace(0.0, 1.0, max(2, int(np.linalg.norm(q - p) / step) + 1))])
+    return sorted(((name, float(np.min(d(pts)))) for name, d in fouls), key=lambda c: c[1])
 
 
 def foul_box(name, lo, hi):
-    """A foul over the box lo to hi: a point's distance from it."""
+    """A foul over the box lo to hi: each point's distance from it."""
     lo, hi = V(lo), V(hi)
 
     def d(p):
         o = np.maximum(lo - p, p - hi)
-        return float(np.linalg.norm(np.maximum(o, 0.0))) if np.any(o > 0) else float(np.max(o))
+        return np.where(np.any(o > 0, axis=-1), np.linalg.norm(np.maximum(o, 0.0), axis=-1), np.max(o, axis=-1))
     return name, d
 
 
@@ -1527,24 +1527,36 @@ def foul_cone(name, apex, axis, half):
 
     def d(p):
         v = p - apex
-        r = float(np.linalg.norm(v))
-        off = math.acos(max(-1.0, min(1.0, float(np.dot(v, axis)) / r))) - half if r > 1e-6 else 0.0
-        return r * math.sin(off) if off < math.pi / 2 else r
+        r = np.linalg.norm(v, axis=-1)
+        off = np.arccos(np.clip(np.sum(v * axis, axis=-1) / np.maximum(r, 1e-6), -1.0, 1.0)) - half
+        return np.where(r > 1e-6, np.where(off < math.pi / 2, r * np.sin(off), r), 0.0)
     return name, d
 
 
-def wires(H, seams, fouls, clear=2.0):
-    """The rings at each seam that stands clear of every foul by clear metres: the node wires, its hulls col_wire0.. and a
-    line per seam with its nearest fouls, for the build's log."""
+def wires(H, fouls, clear=2.0, step=1.0):
+    """A ring at each of the hull's gas bag seams, stood clear of every foul by clear metres: at the seam, or slid fore or
+    aft, nearest first, to the first station that is clear, at most a quarter of the neighbouring bag's length, so two
+    rings never meet; a seam with no clear station has none. Returns the node wires, its hulls col_wire0.. and a line per
+    seam for the build's log."""
     m, cols, log = Mesh(), {}, []
-    for z in seams:
-        ring, col, runs = wire_ring(H, z)
-        near = wire_clearance(runs, fouls)
-        kept = near[0][1] >= clear if near else True
-        log.append("z %.1f %s, nearest %s" % (z, "strung" if kept else "left out", ", ".join("%s %.1f m" % c for c in near[:3])))
-        if kept:
-            K.put(m, ring)
-            cols["col_wire%d" % len(cols)] = col
+    for before, seam, after in zip(H.sect, H.sect[1:], H.sect[2:]):
+        reach = min(seam - before, after - seam) / 4.0
+        tries = [seam] + [seam + s * k * step for k in range(1, int(reach / step) + 1) for s in (-1, 1)]
+        first = None
+        for z in tries:
+            ring, col, runs = wire_ring(H, z)
+            near = wire_clearance(runs, fouls)
+            first = first or near
+            if not near or near[0][1] >= clear:
+                break
+        else:
+            log.append("seam z %.1f left out, nothing clear within %.1f m; at the seam nearest %s" % (
+                seam, reach, ", ".join("%s %.1f m" % c for c in first[:3])))
+            continue
+        moved = "at the seam" if z == seam else "slid %+.1f m to z %.1f" % (z - seam, z)
+        log.append("seam z %.1f strung %s, nearest %s" % (seam, moved, ", ".join("%s %.1f m" % c for c in near[:3])))
+        K.put(m, ring)
+        cols["col_wire%d" % len(cols)] = col
     return m, cols, log
 
 

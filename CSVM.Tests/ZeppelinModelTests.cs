@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -44,6 +45,41 @@ public sealed class ZeppelinModelTests
             foreach (string stem in new[] { cls.Name, cls.Name + "_fit" }.Concat(new[] { "nation", "corporation", "security", "pirate" }.Select(k => $"{cls.Name}_mask_{k}")))
             {
                 Assert.True(File.Exists(Path.Combine(Models, stem + ".jpg.bin")), stem);
+            }
+        }
+    }
+
+    /// <summary>Every class model strings at least one ring of strafe wires: the node <c>wires</c> and its first hull.</summary>
+    [Fact]
+    public void EachModelHoldsItsStrafeWires()
+    {
+        foreach (string file in Directory.GetFiles(Classes, "*.json").Where(f => Path.GetFileName(f) != "rules.json" && HasShape(f)))
+        {
+            string[] nodes = Nodes(Path.Combine(Models, Path.GetFileNameWithoutExtension(file) + ".glb.bin"));
+            Assert.True(nodes.Contains("wires") && nodes.Contains("col_wire0"), file);
+        }
+    }
+
+    /// <summary>The reader lists each kind's paint jobs, first the kind's own, with the owners that always wear one. A baked
+    /// mask lies beside the model for every paint job a class file names, and for each kind it lists none of.</summary>
+    [Fact]
+    public void EachPaintJobOfAClassFileHasItsMask()
+    {
+        var imperial = Class("imperial");
+        Assert.Equal(new[] { "imperial", "caledonia", "worker" }, imperial.PaintJobs["nation"].Select(j => j.Name));
+        Assert.Equal(new[] { "russian" }, imperial.PaintJobs["nation"][2].Owners);
+        Assert.Null(Class("echo").PaintJobs["security"].Single().Name);
+        Assert.Equal(new[] { "cargo", "lorain" }, Class("cargo_hull").PaintJobs["corporation"].Select(j => j.Name));
+        foreach (string file in Directory.GetFiles(Classes, "*.json").Where(f => Path.GetFileName(f) != "rules.json" && HasShape(f)))
+        {
+            var cls = Class(Path.GetFileNameWithoutExtension(file));
+            foreach (string kind in new[] { "nation", "corporation", "security", "pirate" })
+            {
+                var jobs = cls.PaintJobs.GetValueOrDefault(kind) ?? new[] { new ZeppelinPaintJob(null, Array.Empty<string>()) };
+                foreach (string stem in jobs.Select((j, i) => i == 0 ? $"{cls.Name}_mask_{kind}" : $"{cls.Name}_mask_{kind}_{j.Name}"))
+                {
+                    Assert.True(File.Exists(Path.Combine(Models, stem + ".jpg.bin")), stem);
+                }
             }
         }
     }

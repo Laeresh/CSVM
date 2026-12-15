@@ -169,10 +169,10 @@ authors no `targets`.
 ### `shape`
 
 What the model generator (`CSVM/data/generated_models/zeppelin.py`) needs and the journal does not print.
-The C# reader reads `hooks`, the count of `hangars` and `wires` alone; the generator refuses an unknown or missing key or a malformed value, naming
+The C# reader reads `hooks`, the count of `hangars`, `wires` and each mask's `name` and `owners` alone; the generator refuses an unknown or missing key or a malformed value, naming
 the file and the key (`chicago.json shape.fins: unknown fin form ...`). A class with an empty `shape` has no
 model. A station is a share of the hull's length, 0 at the bow and 1 at the stern. Every key is required
-except an area's `above` and `below`, a mask's `gallery`, a gondola's `decks` and `form`, `hooks`, `bay_doors`, `hangars` and `wires`, and
+except an area's `above` and `below`, a mask's `gallery` and `owners` (and its `name` where it stands alone), a gondola's `decks` and `form`, `hooks`, `bay_doors`, `hangars` and `wires`, and
 `batteries` on a class with no siege guns.
 
 | Key | Form | Meaning |
@@ -185,7 +185,7 @@ except an area's `above` and `below`, a mask's `gallery`, a gondola's `decks` an
 | `engine_rows` | list of `{from, to, count, height}` | `count` pods a side spaced evenly from station `from` to `to`, at `height` × half the envelope's height (negative below the waist); the counts of a side add up to half the class's engines |
 | `batteries` | list of `{at, height}` | one entry per battery a flank, mirrored to both: its middle gun's station, or a list of a station for each gun, and its ports' `height` × half the envelope's height; the count must equal the journal's `sets`, and no gas bag may hold more of a flank's guns than an even spread puts under it |
 | `logo` | `{at, half, above}` | the flank logo's station, half its side in metres, and degrees above the waist |
-| `masks` | `nation`, `corporation`, `security`, `pirate` | one paint pattern per owner kind, below |
+| `masks` | `nation`, `corporation`, `security`, `pirate` | each owner kind's paint jobs: one mask, or a list of named masks, below |
 | `hooks` | list of `{kind, at, flank}` | the hooks a plane boards on, below; default none |
 | `bay_doors` | list of stations | a cargo bay under the gondola at each station, its two leaves shut as built; default none |
 | `hangars` | list of `{at}` | the hangar bays a plane launches from, below; default none |
@@ -266,19 +266,48 @@ cross and on the lower fin of a form in `ARMS`, ahead of the rudder (`LOGO_Z` mo
 reaches further forward). The cargo zeppelin's seed draws only from its own six forms, so a new
 form never joins its roll.
 
-**Masks.** A mask gives each canvas texel an owner colour from 1 to 3, or 0 for bare canvas:
+**Masks.** A mask is one paint job: it gives each canvas texel an owner colour from 1 to 3, or 0 for bare canvas. An
+owner kind holds one mask, or a list of masks with names of their own, each a paint job of the class. The generator bakes
+a kind's first mask to `<class>_mask_<kind>.jpg.bin` and each further one to `<class>_mask_<kind>_<name>.jpg.bin`.
 
 | Key | Form | Meaning |
 |---|---|---|
+| `name` | one lower case word | the paint job's name, after the ship or operator its pattern is read from; required in a list, unique in it |
+| `owners` | list of faction ids | the factions that always wear this paint job; default none |
 | `base` | 0 to 3 | the colour under every area |
 | `fins` | 0 to 3 | the fins' colour, over every area |
 | `gallery` | 0 to 3 | a gallery's body's colour, over every area; without it the body takes the areas like the envelope |
-| `areas` | list of `{colour, stations, above, below}` | each painted over the ones before it: the stretch from `stations[0]` to `stations[1]` between a lower edge `above` and an upper edge `below`, in degrees above the waist (−90 the keel, 90 the spine, the same on both flanks); each edge is a `[first, last]` pair running straight along the stretch, and defaults to the keel and the spine |
+| `areas` | list of `{colour, stations, above, below}` or `{blocks, stations, above, below}` | each painted over the ones before it: the stretch from `stations[0]` to `stations[1]` between a lower edge `above` and an upper edge `below`, in degrees above the waist (−90 the keel, 90 the spine, the same on both flanks); each edge is a `[first, last]` pair running straight along the stretch, and defaults to the keel and the spine |
 
 A sloped edge draws a sweep or a diagonal; equal pairs draw a stripe along the hull; an area without edges is
-a band round it. The pattern lives in the mask, the colours never do: the game tints colour 1, 2 and 3 with
+a band round it. An area with `blocks` in place of `colour` is a block camouflage: `{colours, count, length, height}`
+draws `count` rectangles inside the area's stations and between its edges' first values, each `length` long in
+stations and `height` tall in degrees, both drawn from their `[least, most]` range, in the two `colours` in turn, each
+over the ones before. The draws are seeded by the class, the mask and the area's place in the list, so a rebake paints
+the same blocks. The pattern lives in the mask, the colours never do: the game tints colour 1, 2 and 3 with
 the owning faction's colours. A turret seat's canvas plinth takes the colour of the canvas under it, and a tail
 housing, though it stands past the stern's point and clear of its radius, takes the stern's colours and never the fins'.
+
+**Which paint job a hull wears.** `CargoHull.PaintJob` picks among the jobs of the owner's kind: the one the caller
+names, else the first that lists the owner among its `owners`, else one drawn from the owner's id and the hull's node
+name, so every co-op peer and every load of a save paints a hull alike. The gang's own hull wears the job its save names
+(`paint`, picked on the zeppelin page by pressing the worn livery's row again), else its owner's, else its kind's first,
+and the sortie carries the name to a co-op guest. A job whose mask is missing falls back to the kind's first with one
+warning, and the build logs the job it wears on its `painted as` line.
+
+| Class | Kind | Paint jobs after the first | Picture | Always worn by |
+|---|---|---|---|---|
+| `echo` | nation | `legacy`: a belly in colour 2 rising from the ends to 28° under the waist amidships, fins 3 | Legacy | Republic of Texas |
+| `echo` | pirate | `sanjacinto`: the whole hull in colour 2, fins 3 | San Jacinto | Black Swan |
+| `chicago` | corporation | `schaumburg`: a stripe in colour 2 from 18° to 36° over the waist from the bow to the stern, sweeping down aft of 0.64 into a belly in colour 2, fins 2 | Schaumburg Freight | |
+| `stonewall` | nation, pirate | `bullrun`: 220 blocks in colours 2 and 3 over colour 1, the caps and fins in colour 2 | Bull Run | Confederation of Dixie (nation) |
+| `imperial` | nation, corporation | `caledonia`: a waistband of ±4° and the flanks under 35° below the waist from 0.15 to 0.92 in colour 2, the gallery 3, fins 2 | Caledonia | Empire State (nation) |
+| `imperial` | nation, corporation | `worker`: a waistband of ±7° in colour 2, the gallery 3, fins 2 | Worker | Russian (nation) |
+| `cargo_hull` | corporation | `lorain`: colour 1, a band of colour 2 from 5° to 32° over the waist crossed by two bands of colour 1, three pinstripes of colour 3 | Lorain | |
+| `cargo_hull` | pirate | `phoenix`: colour 1 over the waist, colour 3 under it, a line of colour 1 at the waist with a row of colour 1 teeth hanging from it every 48 m | Phoenix | |
+
+The pictures are the journal's; a paint job takes only the placement of its bands and blocks, never their colours,
+lettering or emblems.
 
 ### Hooks
 
@@ -364,22 +393,23 @@ and 1.0 m across. A plane's contact sweep casts its airframe along its whole mot
 the wire moves with its hull, at most 34 m/s, 1.13 m over the two 1/60 s steps a sweep covers, and the hull is wider
 than that.
 
-**Where a ring is left out.** The generator measures each ring against the hull's parts and strings it only where
+**Where a ring stands.** The generator measures each ring against the hull's parts and strings it only where
 every run stands at least 2 m clear of each: the fins (grown 3 m), each engine pod and its propeller disc (3 m), each
 turret's guns over their traverse (8 m), the gondolas and a gallery (3 m), each crane, a side crane's swing and the
 line a plane flies in on its hook, the trapeze's line under the keel, each hangar bay's launch path, each battery
-gun's casemate and its 45° line of fire, the gun pods and the logos. The build log names each seam, whether it is
-strung and its three nearest parts.
+gun's casemate and its 45° line of fire, the gun pods and the logos. A ring that fouls at its seam slides along the
+hull, a metre at a time, fore and aft in turn, to the nearest station where it stands clear, at most a quarter of the
+shorter neighbouring gas bag's length from the seam, so two rings never meet; a seam with no clear station within that
+reach has no ring. A ring clear at its seam stays there. The build log names each seam, where its ring went, or that it
+has none, and the three nearest parts.
 
 | Model | Seams | Strung | Nearest part to a strung ring |
 |---|---|---|---|
 | `echo` | 0.5 | 0.5 | the logos, 3.1 m |
-| `chicago` | 0.25, 0.5, 0.75 | 0.25 (0.5 crosses the logo, 0.75 an engine pod) | `leng3`, 3.8 m |
-| `stonewall` | 0.25, 0.5, 0.75 | 0.5 and 0.75 (0.25 crosses an engine pod) | the middle siege guns' line of fire, 5.5 m; `leng8_prop`, 2.7 m |
-| `imperial` | eight | none: an engine pod stands at every seam | |
-| `cargo_hull` | z −194, −64, 64, 194 | −194 (−64 and 64 cross the deck, 194 the fins) | `gun0`, 16.4 m |
-
-Imperial has neither node, so its hull strings no wires even where they are asked for.
+| `chicago` | 0.25, 0.5, 0.75 | 0.25; 0.5 slid 2 m aft, clear of the logo; 0.75 slid 9 m aft, clear of an engine pod | `leng3`, 3.8 m; the logos, 2.0 m; `leng7_prop`, 2.6 m |
+| `stonewall` | 0.25, 0.5, 0.75 | 0.5 and 0.75 (0.25 crosses an engine pod within its reach) | the middle siege guns' line of fire, 5.5 m; `leng8_prop`, 2.7 m |
+| `imperial` | eight | the first slid 8 m forward and the third 14 m forward, each clear of its engine pod; the others meet a pod within their reach | `leng1`, 2.4 m; `leng3`, 2.5 m |
+| `cargo_hull` | z −194, −64, 64, 194 | −194 (−64 and 64 cross the deck, 194 the fins, within their reach) | `gun0`, 16.4 m |
 
 A built hull shows `wires` where its class's `shape.wires` is `true`, or where the caller asks for them, as the
 career does for the gang's own hull when the save has bought them ([career-mode.md](../career-mode.md)). Otherwise
@@ -500,7 +530,8 @@ is `light`, Med and Average are `average`, and High and Heavy are `heavy`.
 `cargo_hull.json` is the career's own cargo airship, the model `cargo_hull.py` builds; it is not a
 journal class. Its `journal` block holds that hull's own figures in the journal's form (2185 ft, 8
 engines, 300 tons of lift for 5 gas bags, armor `Heavy`, two dorsal and two gondola turrets). It sets
-`route_motion`, so it flies the borrowed route's speed and limits. Its `shape` holds only `hooks`, the three
+`route_motion`, so it flies the borrowed route's speed and limits. Its `shape` holds `masks`, which names its paint
+jobs and nothing more, since `cargo_hull.py` draws each in code (`LAYOUTS`, a layout by its mask's suffix), and `hooks`, the three
 cranes its own script builds, of which a seed shows one: a starboard side crane at 0.5695, the trapeze at
 0.5 and the stern crane at 1.0631. Its `overrides` keep the hit points
 at 120, 70 and 60 at the heavy grade and set `keel_m` to 84. Its turrets fire the chapter's AA gun
@@ -556,6 +587,11 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   Imperial's is measured from the original game's hull of the same ship (`workersvoyagezep`, C1 and C5), scaled to the
   journal's length: its proportions, ends, fins, gallery and decks, the gallery's section, ends and floor-door hinge,
   the fins' outline, pod and bag stations and its paint bands. Only those numbers are taken; the model is the kit's own.
+- The paint jobs are covered by `ZeppelinModelTests` (the reader lists each kind's jobs and owners, and a baked mask
+  lies beside each class model for every job its file names), `CareerZeppelinClassTests` (a named job wins, then the
+  owner's, then a draw that repeats for the same owner and node; the save keeps the gang's pick and a new livery clears
+  it) and `zeppelin-strafe-wires` (Imperial built for the Russian nation reads the `worker` mask). Every paint job's
+  bands and blocks are first values the user has not judged.
 - Stonewall's batteries are covered by `ZeppelinModelTests` (its census and the record's cannon lists),
   `ModelAnimationFileTests` (each battery's action) and the engine suite `zeppelin-class-flag`, which flies
   `--zeppelin=stonewall` through a deploy, a volley, a gun's death and a retract, and a flak turret's fire.
@@ -574,9 +610,11 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   reserve spent down to one. Each also builds a copy of the model with its first mount dropped and checks that
   the rigger refuses it, naming the part. `zeppelin-class-live-stonewall` runs in the landing gate, since
   Stonewall mounts every subsystem and its run costs about 4 s; the other classes run in the release tier.
-- The strafe wires are covered by the release-tier suite `zeppelin-strafe-wires`, which builds Echo's model with
+- The strafe wires are covered by `ZeppelinModelTests`, which checks that every class model holds `wires` and
+  `col_wire0`, and by the release-tier suite `zeppelin-strafe-wires`, which builds Echo's model with
   its own ring twice: asked for, the node shows, the player's own hulls swept along the spine through the ring's
   top post strike it and swept 12 m over the post pass clear; not asked, the node is hidden and neither sweep
-  strikes. No suite checks that an AI plane's attack run keeps clear of them. The rings' sizes and the 2 m
+  strikes. It also builds Imperial for the Russian nation with its wires asked for, its slid rings shown and solid,
+  wearing the `worker` paint job. No suite checks that an AI plane's attack run keeps clear of them. The rings' sizes and the 2 m
   clearance are first values the user has not judged.
   The Pandora's wire layout is read from the user's game data; only the numbers above are taken.

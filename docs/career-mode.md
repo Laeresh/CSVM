@@ -357,7 +357,12 @@ The row beside it names the hull's livery; picking it lists the Fortune Hunters'
 of `career_factions.json` on the right page, and a press paints the hull in it, free and at any
 port. A livery brings its faction's kind of pattern mask, its colours and its logo. The save keeps
 it as the faction's id (`zeppelin.livery`, `gang` for the Fortune Hunters); a save without one, or
-naming a faction the table lacks, reads as the Fortune Hunters'.
+naming a faction the table lacks, reads as the Fortune Hunters'. Where the class lists more than one
+paint job for the livery's owner kind, the worn row names the one the hull wears and a press on it
+steps to the next; the save keeps the pick as `zeppelin.paint`, a new livery clears it, and a sortie
+carries it to the moored hull and to a co-op guest (`CareerSortieSpec.ZeppelinPaint`). Without a
+pick the hull wears its owner's paint job, else its kind's first
+([zeppelin-classes.md](formats/zeppelin-classes.md#shape), "Which paint job a hull wears").
 
 | Class | Size | Price | Hangar deck | Cargo hold | Trip days |
 |---|---|---|---|---|---|

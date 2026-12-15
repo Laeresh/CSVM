@@ -16,6 +16,10 @@ public sealed record ZeppelinTurret(string Kind, string Place, string? Calibre, 
 /// station (0 the bow, 1 the stern). A side crane names its flank too.</summary>
 public sealed record ZeppelinHookMount(string Kind, float At, string? Flank);
 
+/// <summary>One paint job of an owner kind's masks: its name (null for a kind's lone mask) and the faction ids that always
+/// wear it. Its mask is <c>&lt;class&gt;_mask_&lt;kind&gt;</c> for a kind's first, <c>&lt;class&gt;_mask_&lt;kind&gt;_&lt;name&gt;</c> after.</summary>
+public sealed record ZeppelinPaintJob(string? Name, IReadOnlyList<string> Owners);
+
 /// <summary>
 /// A zeppelin class resolved to final game numbers: one class file under <c>CSVM/data/zeppelins/</c> read through
 /// <see cref="ZeppelinRules"/>. A figure the journal prints for the class wins, a gap takes its role template's value,
@@ -96,6 +100,10 @@ public sealed record ZeppelinClass
 
     /// <summary>True where the shape asks for strafe wires: the model's <c>wires</c> node shown and its <c>col_wire</c> hulls solid.</summary>
     public bool Wires { get; init; }
+
+    /// <summary>The paint jobs the shape's masks list, by owner kind (<c>nation</c>, <c>corporation</c>, <c>security</c>,
+    /// <c>pirate</c>), first the kind's own mask. A kind the shape does not list has none here and one mask of its own.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<ZeppelinPaintJob>> PaintJobs { get; init; } = new Dictionary<string, IReadOnlyList<ZeppelinPaintJob>>();
 
     /// <summary>How far under its node the hull's lowest part lies, m, where the dead hull comes to rest. Null where the
     /// class file gives none.</summary>
@@ -211,7 +219,33 @@ public sealed record ZeppelinClass
                 : 0,
             Wires = root.TryGetProperty("shape", out var strung) && strung.ValueKind == JsonValueKind.Object && strung.TryGetProperty("wires", out var wires)
                 && (wires.ValueKind is JsonValueKind.True or JsonValueKind.False ? wires.GetBoolean() : throw Fail($"{file} shape.wires", "is not true or false")),
+            PaintJobs = root.TryGetProperty("shape", out var painted) && painted.ValueKind == JsonValueKind.Object && painted.TryGetProperty("masks", out var masks)
+                ? PaintJobList(masks, $"{file} shape.masks")
+                : new Dictionary<string, IReadOnlyList<ZeppelinPaintJob>>(),
         };
+    }
+
+    // A kind's lone mask or its list of named ones; the patterns are the generator's to read.
+    private static Dictionary<string, IReadOnlyList<ZeppelinPaintJob>> PaintJobList(JsonElement masks, string at)
+    {
+        ZeppelinPaintJob Job(JsonElement mask, string here, bool named)
+        {
+            string? name = mask.ValueKind != JsonValueKind.Object ? throw Fail(here, "is not an object")
+                : mask.TryGetProperty("name", out var n) ? Text(n, $"{here}.name") : named ? throw Fail($"{here}.name", "is missing") : null;
+            var owners = mask.TryGetProperty("owners", out var o)
+                ? o.ValueKind == JsonValueKind.Array ? o.EnumerateArray().Select((e, i) => Text(e, $"{here}.owners[{i}]")).ToArray() : throw Fail($"{here}.owners", "is not a list")
+                : Array.Empty<string>();
+            return new ZeppelinPaintJob(name, owners);
+        }
+
+        if (masks.ValueKind != JsonValueKind.Object)
+        {
+            throw Fail(at, "is not an object");
+        }
+
+        return masks.EnumerateObject().ToDictionary(kind => kind.Name, kind => (IReadOnlyList<ZeppelinPaintJob>)(kind.Value.ValueKind == JsonValueKind.Array
+            ? kind.Value.EnumerateArray().Select((m, i) => Job(m, $"{at}.{kind.Name}[{i}]", true)).ToArray()
+            : new[] { Job(kind.Value, $"{at}.{kind.Name}", false) }), StringComparer.Ordinal);
     }
 
     // The rest of the shape is the generator's to check (zeppelin.py), which builds what it holds.

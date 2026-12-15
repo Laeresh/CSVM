@@ -81,22 +81,29 @@ internal static class CareerZeppelinContent
                 state.Zeppelin.WiresRefusal(), () => career.BuyZeppelinWires())).ToList();
     }
 
-    /// <summary>The livery's row under the hull's: the name of the faction whose livery the hull wears.</summary>
+    /// <summary>The livery's row under the hull's: the name of the faction whose livery the hull wears. Where the class has
+    /// more than one paint job for it, the worn one's name follows.</summary>
     public static string LiveryRow(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return string.Join('\t', string.Empty, Utils.Lines.Format("career_zeppelin.livery_row", CargoHull.Wearing(state.Zeppelin.Livery).Name), string.Empty);
+        string name = CargoHull.Wearing(state.Zeppelin.Livery).Name;
+        return string.Join('\t', string.Empty, PaintOf(state) is { } paint
+            ? Utils.Lines.Format("career_zeppelin.livery_paint_row", name, paint) : Utils.Lines.Format("career_zeppelin.livery_row", name), string.Empty);
     }
 
     /// <summary>The liveries in <see cref="Zeppelin.Liveries"/>' order, each with what a press does. A row's cells are the
-    /// faction's name, then Worn for the hull's own.</summary>
+    /// faction's name, then Worn for the hull's own, with its paint job where the class has more than one. A press on the worn
+    /// row steps to the next paint job.</summary>
     public static List<(string Text, Func<bool> Act)> LiveryRows(CareerFeature career, CareerState state)
     {
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(state);
+        var jobs = state.Zeppelin.PaintJobs;
+        string worn = PaintOf(state) is { } paint ? Utils.Lines.Format("career_zeppelin.worn_paint", paint) : Utils.Lines.Text("career_zeppelin.worn");
+        string? next = jobs.Count > 1 ? jobs[(jobs.ToList().IndexOf(Worn(state)!) + 1) % jobs.Count] : null;
         return Zeppelin.Liveries.Select(f => (
-            string.Join('\t', string.Empty, f.Name, f.Id == state.Zeppelin.Livery ? Utils.Lines.Text("career_zeppelin.worn") : string.Empty),
-            (Func<bool>)(() => career.PickZeppelinLivery(f.Id)))).ToList();
+            string.Join('\t', string.Empty, f.Name, f.Id == state.Zeppelin.Livery ? worn : string.Empty),
+            (Func<bool>)(() => f.Id == state.Zeppelin.Livery && next != null ? career.PickZeppelinPaint(next) : career.PickZeppelinLivery(f.Id)))).ToList();
     }
 
     /// <summary>The lines under the rows: the cells' state, the yard's work, the hangar deck's and quarters' caps
@@ -118,6 +125,14 @@ internal static class CareerZeppelinContent
         lines.Add(Utils.Lines.Format("career_zeppelin.weekly_upkeep", Money(state.Zeppelin.WeeklyUpkeep)));
         return lines;
     }
+
+    // The paint job the gang's hull wears, as the hull's build picks it, or null where its kind has one.
+    private static string? Worn(CareerState state) =>
+        state.Zeppelin.PaintJobs.Count == 0 ? null
+        : CargoHull.PaintJob(Session.World.ZeppelinCatalogue.Shipped.Classes[state.Zeppelin.Class], CargoHull.Wearing(state.Zeppelin.Livery), string.Empty, state.Zeppelin.Paint, seeded: false).Name;
+
+    // The worn paint job's name as the row writes it.
+    private static string? PaintOf(CareerState state) => Worn(state) is { } name ? Title(name) : null;
 
     // A class's name as the shipyard writes it, its file's name capitalised.
     private static string Title(string name) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name);

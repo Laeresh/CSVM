@@ -35,13 +35,14 @@ Y up, the bow toward -Z, starboard +X, the origin at the envelope's middle), wit
   an inverted Y), material logo.
 - mid and far: the whole hull as stand-ins. collision0..n: convex hulls of the body. col_<part>: a pod's or a
   fin's own hull. debris0..n: what the falling hull sheds.
-- wires and col_wire0..n: the kit's strafe wires, a ring at each gas bag seam that stands clear of the hull's parts
-  (wire_fouls); a class with no clear seam has neither node.
+- wires and col_wire0..n: the kit's strafe wires, a ring at each gas bag seam, or slid along the hull near it, that stands
+  clear of the hull's parts (wire_fouls); a class with no clear ring has neither node.
 
 Two atlases, <class> (envelope, fins, frame, near0, stand-ins) and <class>_fit (pods, debris), each with its _n
 normal map, and <class>_fit_mask for the pods' painted plate. <class>_mask_<kind>.jpg.bin holds, on the <class>
 atlas's UV, how much of each canvas texel takes the owner's colour 1 (red), 2 (green) and 3 (blue), one mask per
-owner kind; the class file's shape.masks draws them. docs/formats/zeppelin-classes.md has the shape block.
+owner kind, and <class>_mask_<kind>_<name>.jpg.bin one for each further paint job a kind lists; the class file's
+shape.masks draws them. docs/formats/zeppelin-classes.md has the shape block.
 
 Run headless through scripts/MakeVegetationModel.ps1 -Folder generated_models -Species zeppelin -Class <class>
 -NoRender; -Class may also name a class file elsewhere by its path, built into .scratch/zeppelin_scratch/ for a look.
@@ -68,7 +69,9 @@ SHAPE = {"beam": float, "height": float, "bow": float, "stern": float, "stern_po
          "logo": {"at": float, "half": float, "above": float}, "masks": None, "hooks": ("kind", "at", "flank"), "bay_doors": None,
          "wires": bool}
 FLANKS = {"starboard": 1, "port": -1}
-MASK = {"base": int, "fins": int, "gallery": int, "areas": ("colour", "stations", "above", "below")}
+MASK = {"name": str, "owners": list, "base": int, "fins": int, "gallery": int, "areas": ("colour", "blocks", "stations", "above", "below")}
+# A blocks area's rectangles: their two colours in turn, how many, and each one's length (stations) and height (degrees).
+BLOCKS = ("colours", "count", "length", "height")
 # Shape keys a class leaves out where it has none of the part: one battery a flank's set, at a station (or one a gun) and
 # a height (a share of the half-height above the waist).
 SHAPE_OPTIONAL = {"batteries": ("at", "height"), "hangars": ("at",)}
@@ -184,21 +187,40 @@ def check_shape(file, shape, resolved, rules):
     for f in SHAPE["logo"]:
         number(file, "shape.logo." + f, shape["logo"][f], float)
     keys(file, "shape.masks", shape["masks"], KINDS)
+    colour = lambda at, v: number(file, at, v, int) in (0, 1, 2, 3) or refuse(file, at, "a colour 0 to 3 expected")
     for kind in KINDS:
-        at = "shape.masks." + kind
-        spec = shape["masks"][kind]
-        keys(file, at, spec, MASK, {"gallery"})
-        for f in [f for f in ("base", "fins", "gallery") if f in spec]:
-            if number(file, "%s.%s" % (at, f), spec[f], int) not in (0, 1, 2, 3):
-                refuse(file, "%s.%s" % (at, f), "a colour 0 to 3 expected")
-        for i, area in enumerate(spec["areas"]):
-            a = "%s.areas[%d]" % (at, i)
-            keys(file, a, area, MASK["areas"], OPTIONAL)
-            if number(file, a + ".colour", area["colour"], int) not in (0, 1, 2, 3):
-                refuse(file, a + ".colour", "a colour 0 to 3 expected")
-            for f in ("stations", "above", "below"):
-                if f in area:
-                    pair(file, "%s.%s" % (a, f), area[f])
+        listed = shape["masks"][kind]
+        if isinstance(listed, list) and (not listed or len({m.get("name") for m in listed if isinstance(m, dict)}) != len(listed)):
+            refuse(file, "shape.masks." + kind, "a mask or a list of masks with names of their own expected")
+        for j, spec in enumerate(listed if isinstance(listed, list) else [listed]):
+            at = "shape.masks.%s%s" % (kind, "[%d]" % j if isinstance(listed, list) else "")
+            keys(file, at, spec, MASK, {"gallery", "owners"} | ({"name"} if isinstance(spec, dict) and not isinstance(listed, list) else set()))
+            if "name" in spec and not (isinstance(spec["name"], str) and spec["name"].isascii() and spec["name"].isalnum() and spec["name"].islower()):
+                refuse(file, at + ".name", "one lower case word expected")
+            if not (isinstance(spec.get("owners", []), list) and all(isinstance(o, str) for o in spec.get("owners", []))):
+                refuse(file, at + ".owners", "a list of faction ids expected")
+            for f in [f for f in ("base", "fins", "gallery") if f in spec]:
+                colour("%s.%s" % (at, f), spec[f])
+            for i, area in enumerate(spec["areas"]):
+                a = "%s.areas[%d]" % (at, i)
+                keys(file, a, area, MASK["areas"], OPTIONAL | {"colour", "blocks"})
+                if ("colour" in area) == ("blocks" in area):
+                    refuse(file, a, "a colour or blocks expected, not both")
+                if "colour" in area:
+                    colour(a + ".colour", area["colour"])
+                else:
+                    b = area["blocks"]
+                    keys(file, a + ".blocks", b, BLOCKS)
+                    if not (isinstance(b["colours"], list) and len(b["colours"]) == 2):
+                        refuse(file, a + ".blocks.colours", "two colours expected")
+                    for c in b["colours"]:
+                        colour(a + ".blocks.colours", c)
+                    number(file, a + ".blocks.count", b["count"], int)
+                    for f in ("length", "height"):
+                        pair(file, "%s.blocks.%s" % (a, f), b[f])
+                for f in ("stations", "above", "below"):
+                    if f in area:
+                        pair(file, "%s.%s" % (a, f), area[f])
     for i, hook in enumerate(shape.get("hooks", [])):
         at = "shape.hooks[%d]" % i
         keys(file, at, hook, SHAPE["hooks"], {"flank"})
@@ -680,7 +702,7 @@ def build(ship):
     for i, spec in enumerate(Z.fin_specs(form, ship.sz, ship.sr)):
         cols["col_fins%d" % i] = Mesh()
         Z.fin(cols["col_fins%d" % i], spec, 0, coarse=True)
-    strung, wire_cols, ship.wire_log = Z.wires(H, H.sect[1:-1], wire_fouls(ship, hull_set, fit, logos))
+    strung, wire_cols, ship.wire_log = Z.wires(H, wire_fouls(ship, hull_set, fit, logos))
     if wire_cols:
         fit["wires"] = strung
         cols.update(wire_cols)
@@ -718,15 +740,38 @@ def wire_fouls(ship, hull_set, fit, logos):
 
 # ---- the masks
 
-def layout(spec, L):
+def paint_jobs(masks, kind):
+    """A kind's paint jobs as (mask file suffix, mask): its one mask, or each of its list, the first under the kind's own
+    suffix and each further one under <kind>_<name>."""
+    listed = masks[kind] if isinstance(masks[kind], list) else [masks[kind]]
+    return [(kind if i == 0 else "%s_%s" % (kind, m["name"]), m) for i, m in enumerate(listed)]
+
+
+def blocks(area, rng):
+    """A blocks area's rectangles as (colour, first and last station, lower and upper edge in degrees): each of its
+    length and height, inside the area's stations and edges, in its two colours in turn."""
+    (s0, s1), (lo, hi), b = area["stations"], (area.get("above", (-90.0, -90.0))[0], area.get("below", (90.0, 90.0))[0]), area["blocks"]
+    out = []
+    for i in range(b["count"]):
+        n, h = rng.uniform(*b["length"]), rng.uniform(*b["height"])
+        s, a = rng.uniform(s0, s1 - n), rng.uniform(lo, hi - h)
+        out.append((b["colours"][i % 2], s, s + n, a, a + h))
+    return out
+
+
+def layout(spec, L, seed):
     """A mask's colour (0 to 3) for each canvas texel: base, then each area in turn over it, then gallery on a gallery's
     body where the spec names one, then fins on the fins. An area spans stations along the hull and, between its above
     and below edges, degrees above the waist; each edge runs straight from its value at the area's first station to its
-    value at the last."""
+    value at the last. A blocks area draws its seeded rectangles instead (blocks), its edges taken at its first station."""
     def fn(z, a, th, fin, car=None):
         s = (z + L) / (2 * L)
         out = np.full(z.shape, spec["base"])
-        for area in spec["areas"]:
+        for i, area in enumerate(spec["areas"]):
+            if "blocks" in area:
+                for c, r0, r1, e0, e1 in blocks(area, Z.seeded(seed, "blocks%d" % i)):
+                    out = np.where((s >= r0) & (s < r1) & (a >= e0) & (a < e1), c, out)
+                continue
             s0, s1 = area["stations"]
             u = np.clip((s - s0) / (s1 - s0), 0.0, 1.0)
             (a0, a1), (b0, b1) = area.get("above", (-90.0, -90.0)), area.get("below", (90.0, 90.0))
@@ -799,7 +844,7 @@ def main():
             fin &= ~((z > zs[0]) & (np.hypot(x, y) < reach))
         return fin & ~is_car(x, y, z) if spans else fin
 
-    layouts = {kind: layout(shape["masks"][kind], H.L) for kind in KINDS}
+    layouts = {suffix: layout(spec, H.L, "%s %s" % (name, suffix)) for kind in KINDS for suffix, spec in paint_jobs(shape["masks"], kind)}
     if tail:
         # Past the stern's point the housing takes the stern's own colours.
         layouts = {kind: (lambda z, *rest, fn=fn: fn(np.minimum(z, H.L - 1e-3), *rest)) for kind, fn in layouts.items()}
@@ -947,7 +992,7 @@ def render(obj, ship, out, model_dir, sections):
     aim((0, 0, 0), (1, 0.2, 0.35), 0.6 * D)
     shot("hull__section_burnt")
     show(body)
-    for kind in KINDS:
+    for kind in [suffix for k in KINDS for suffix, _ in paint_jobs(ship.shape["masks"], k)]:
         untint = Z.tint(obj, "envelope0", os.path.join(model_dir, "%s_mask_%s.jpg.bin" % (ship.name, kind)), TEST)
         aim((0, -10, 0), (0.85, 0.2, 0.45), D)
         shot("mask__" + kind)

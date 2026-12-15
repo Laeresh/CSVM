@@ -46,14 +46,25 @@
           { "colour": 3, "stations": [0.88, 1.0] }
         ]
       },
-      "corporation": {
-        "base": 1, "fins": 2,
-        "areas": [
-          { "colour": 3, "stations": [0.03, 0.74], "above": [11, 11], "below": [17, 17] },
-          { "colour": 2, "stations": [0.03, 0.74], "above": [17, 17], "below": [34, 34] },
-          { "colour": 2, "stations": [0.74, 1.0], "above": [17, -90], "below": [34, 50] }
-        ]
-      },
+      "corporation": [
+        {
+          "name": "chicago", "base": 1, "fins": 2,
+          "areas": [
+            { "colour": 3, "stations": [0.03, 0.74], "above": [11, 11], "below": [17, 17] },
+            { "colour": 2, "stations": [0.03, 0.74], "above": [17, 17], "below": [34, 34] },
+            { "colour": 2, "stations": [0.74, 1.0], "above": [17, -90], "below": [34, 50] }
+          ]
+        },
+        {
+          "name": "schaumburg", "base": 1, "fins": 2,
+          "areas": [
+            { "colour": 2, "stations": [0.04, 0.12], "above": [26, 18], "below": [30, 36] },
+            { "colour": 2, "stations": [0.12, 1.0], "above": [18, 18], "below": [36, 36] },
+            { "colour": 2, "stations": [0.64, 0.84], "below": [-90, 18] },
+            { "colour": 2, "stations": [0.84, 1.0], "below": [18, 18] }
+          ]
+        }
+      ],
       "security": {
         "base": 0, "fins": 1,
         "areas": [

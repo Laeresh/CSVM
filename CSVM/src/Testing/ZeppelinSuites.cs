@@ -1718,7 +1718,9 @@ internal static class ZeppelinSuites
     [Suite("zeppelin-strafe-wires",
         "Echo's model with its own wire ring at its gas bag seam, built twice in C1's free flight: asked for wires, the node "
         + "shows, its hulls are solid, the player's own hulls swept along the spine through the ring's top post strike it and "
-        + "swept 12 m over the post's top pass clear; not asked, the node is hidden, its hulls disabled, and neither sweep strikes")]
+        + "swept 12 m over the post's top pass clear; not asked, the node is hidden, its hulls disabled, and neither sweep strikes. "
+        + "Imperial, whose seams all foul an engine pod, is built for the Russian nation with its wires asked for: its rings, slid off "
+        + "the seams, show with their hulls solid, and it wears the Worker paint job that owner always wears, its mask read")]
     internal static void ZeppelinStrafeWires(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
@@ -1762,6 +1764,16 @@ internal static class ZeppelinSuites
                         $"{(asked ? "asked for" : "not asked for")} wires, the node is shown {wires.IsVisibleInTree()}, its {shapes.Count} hull shape(s) disabled [{string.Join(",", shapes.Select(s => s.Disabled))}], the post's top at y {top:0.0}; swept through the post the plane {(into ? "strikes" : "passes")}, swept over it {(over ? "strikes" : "passes")}");
                     stand.QueueFree();
                 }
+
+                var imperialStand = new Node3D { Name = "imperial_wires", Position = player.WorldPosition + new Vector3(0f, 2000f, 4000f) };
+                (world.WorldRoot ?? session).AddChild(imperialStand);
+                var imperial = Session.Career.CargoHull.Build(ZeppelinCatalogue.Shipped.Classes["imperial"], imperialStand, world, Session.Career.Factions.Shipped.Of("russian"), wires: true);
+                var rings = imperial?.FindChild(ZeppelinRigger.WiresPart, recursive: false, owned: false) as Node3D;
+                var solid = rings?.FindChildren("*", nameof(CollisionShape3D), recursive: true, owned: false).OfType<CollisionShape3D>().Where(s => !s.Disabled).ToList() ?? new();
+                string mask = imperial?.GetMeta(Session.Career.CargoHull.PaintMeta, string.Empty).AsString() ?? string.Empty;
+                ctx.Check(rings?.IsVisibleInTree() == true && solid.Count > 0 && mask == "imperial_mask_nation_worker" && GeneratedModels.Picture(mask) != null,
+                    $"Imperial for the Russian nation is built ({imperial != null}) with its wires shown ({rings?.IsVisibleInTree()}) on {solid.Count} solid hull shape(s), painted with mask '{mask}'");
+                imperialStand.QueueFree();
             }
             finally
             {

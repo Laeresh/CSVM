@@ -25,12 +25,14 @@ origin at the envelope's middle. The hull is the size and outline class of C2's 
 - mid and far: the whole hull as stand-ins; mid_deck the deck's.
 - collision0..n: convex hulls of the body. col_<part>: a nacelle's, a turret's or a fitting's own hull.
 - debris0..n: loose girders and canvas the falling hull sheds.
-- wires and col_wire0..n: the kit's strafe wires, a ring at each gas bag seam that stands clear of the hull's parts.
+- wires and col_wire0..n: the kit's strafe wires, a ring at each gas bag seam, or slid along the hull near it, that stands
+  clear of the hull's parts.
 
 Two atlases: cargo_hull (envelope, frame, near0, stand-ins) and cargo_hull_fit (nacelles, turrets, fittings,
 debris), each with its _n normal map. The hull is painted at run time: cargo_hull_mask_<layout>.jpg.bin holds,
 on the cargo_hull atlas's UV, how much of each texel takes the owner's colour 1 (red), 2 (green) and 3 (blue);
-black is bare canvas or structure. LAYOUTS has the four layouts, one per kind of owner.
+black is bare canvas or structure. LAYOUTS has a layout per kind of owner, and one for each further paint job
+cargo_hull.json lists for a kind, written cargo_hull_mask_<kind>_<name>.jpg.bin.
 
 The envelope, nacelles, fin forms, stand-ins, collision hulls, debris and mask bake are zeppelin_kit.py's, shared
 with the class generator zeppelin.py.
@@ -424,7 +426,26 @@ def _layout_pirate(z, a, th, fin):
     return np.where(fin, 3, slot + 1)
 
 
-LAYOUTS = {"nation": _layout_nation, "corporation": _layout_corporation, "security": _layout_security, "pirate": _layout_pirate}
+def _layout_corporation_lorain(z, a, th, fin):
+    """A body in colour 1 with a band of colour 2 high on the flank, crossed by two bands of the body's colour, and a pinstripe
+    of colour 3 over it and two under it."""
+    t = (z + L) / (2 * L)
+    band = (a >= 5) & (a < 32) & ~(((t >= 0.32) & (t < 0.36)) | ((t >= 0.72) & (t < 0.76)))
+    stripe = ((a >= 37) & (a < 41)) | ((a >= -15) & (a < -11)) | ((a >= -35) & (a < -31))
+    return np.where(fin, 2, np.where(band, 2, np.where(stripe, 3, 1)))
+
+
+def _layout_pirate_phoenix(z, a, th, fin):
+    """Colour 1 over the waist and colour 3 under it, a line of colour 1 along it and a row of colour 1 teeth hanging from
+    the line, one every 48 m."""
+    tooth = np.clip(1.0 - 2.8 * np.abs(((z + L) / 48.0) % 1.0 - 0.5), 0.0, 1.0)
+    upper = (a >= 8) | ((a >= 2) & (a < 5)) | ((a < 2) & (a >= 2 - 22 * tooth))
+    return np.where(fin, 2, np.where(upper, 1, 3))
+
+
+# Each layout by its mask's suffix: a kind's own, then <kind>_<name> for each further paint job cargo_hull.json lists.
+LAYOUTS = {"nation": _layout_nation, "corporation": _layout_corporation, "security": _layout_security, "pirate": _layout_pirate,
+           "corporation_lorain": _layout_corporation_lorain, "pirate_phoenix": _layout_pirate_phoenix}
 
 
 def prof_np(z):
@@ -472,7 +493,7 @@ def build():
              "logo_finh_r": logo_fin(1, "h"), "logo_finh_l": logo_fin(-1, "h")}
     cols = {"collision%d" % i: c for i, c in enumerate(collisions())}
     cols.update(part_collisions())
-    fit["wires"], wire_cols, log = Z.wires(H, SECT[1:-1], wire_fouls(hull_set, fit, logos))
+    fit["wires"], wire_cols, log = Z.wires(H, wire_fouls(hull_set, fit, logos))
     cols.update(wire_cols)
     for line in log:
         print("CARGO_HULL wire ring: %s" % line)

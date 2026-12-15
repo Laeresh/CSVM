@@ -364,6 +364,7 @@ public static class CareerSorties
             ZeppelinClass = career.Zeppelin.Class,
             ZeppelinLivery = career.Zeppelin.Livery,
             ZeppelinWires = career.Zeppelin.Wires,
+            ZeppelinPaint = career.Zeppelin.Paint,
         };
     }
 

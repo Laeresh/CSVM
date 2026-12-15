@@ -84,6 +84,13 @@ public sealed class Zeppelin
     /// <summary>The id of the faction whose livery the gang's hull wears, one of <see cref="Liveries"/>; the gang's own until one is picked.</summary>
     public string Livery { get; internal set; } = CargoHull.Gang.Id;
 
+    /// <summary>The paint job the gang's hull wears, one of <see cref="PaintJobs"/>; null for the livery's default.</summary>
+    public string? Paint { get; internal set; }
+
+    /// <summary>The paint jobs the gang's hull may wear: its class's for its livery's owner kind, empty where the kind has one.</summary>
+    public IReadOnlyList<string> PaintJobs =>
+        Figures.PaintJobs.GetValueOrDefault(CargoHull.KindOf(CargoHull.Wearing(Livery))) is { Count: > 1 } jobs ? jobs.Select(j => j.Name!).ToList() : Array.Empty<string>();
+
     /// <summary>Whether strafe wires are strung around the gang's hull, bought once whatever its class.</summary>
     public bool Wires { get; internal set; }
 
@@ -181,7 +188,20 @@ public sealed class Zeppelin
             return false;
         }
 
-        Livery = id;
+        (Livery, Paint) = (id, id == Livery ? Paint : null);
+        return true;
+    }
+
+    /// <summary>Paints the hull in paint job <paramref name="name"/>, free of charge. False, changing nothing, for a name
+    /// <see cref="PaintJobs"/> lacks.</summary>
+    public bool PickPaint(string name)
+    {
+        if (!PaintJobs.Contains(name))
+        {
+            return false;
+        }
+
+        Paint = name;
         return true;
     }
 
