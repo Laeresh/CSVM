@@ -47,7 +47,7 @@ Rows 1 to 17 are the user's answers. Rows 18 to 24 are defaults the user accepte
 | 9 | Factions | **Shipped data in a source checkout, a mod in a player's install** |
 | 10 | File content | **Only the painter's own work**; the game rebuilds the rest from the player's `crimson.rof` |
 | 11 | Entry point | **A button on the hangar paint screen**, plus `--paint-editor` |
-| 12 | Mirrored sides | **Marked now, separate left and right textures later** |
+| 12 | Texture areas used in several places | **Each surface gets its own copy, from the first editor version on**, made only when it is painted differently. A switch paints all linked places together, as the original does. Settled after A1 showed that one stripe on the Devastator repeats all over the plane; the first answer was to separate left and right last. |
 | 13 | Coverage | **One job covers any number of planes** |
 | 14 | Tools | Brush, eraser, fill, line, rectangle, ellipse, polygon, image, text, colour picker, undo/redo, **surface brushes, live external editing** |
 | 15 | Symmetry brush | **Not in this plan** |
@@ -123,6 +123,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ Survey shared texture areas and HD layouts, and measure 4x paint and 3D projection
 2. ☐ The paint job file: format, reader, writer, and rebuilding the finished skin
 3. ☑ The painter keeps transparency at 2x and 4x
+20. ☐ Each surface can wear its own copy of a skin
 4. ☐ Named paint jobs beside the fourteen patterns: hangar, saves, career refit, viewer
 
 ### Wave B, the editor
@@ -130,7 +131,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 5. ☐ The editor window: entry points, job list, saving and recovery
 6. ☐ Flat view: the three layers, brush, eraser, fill, colour picker, undo
 7. ☐ 3D view: live preview, picking, and painting on the plane
-8. ☐ Marks on mirrored texture areas
+8. ☐ The linked-places switch, and showing where else paint lands
 
 ### Wave C, placed items and the polygon tool
 
@@ -152,10 +153,10 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 16. ☐ Send, cache and gate paint jobs
 
-### Wave G, more planes and separate sides
+### Wave G, more planes
 
 17. ☐ HD models and plane mods with their own texture layout
-18. ☐ Separate left and right textures
+18. ❌ Separate left and right textures (superseded by A20)
 
 ### Wave H, close
 
@@ -163,16 +164,16 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ## Dependency and parallelism notes
 
-A1 comes first, since its measurements can change A2's storage, B7's method and F16's size limits. A2
-blocks A4 and everything after it. A3 is independent of A2 and can run beside it.
+A2 and A20 run side by side: A20 decides what a surface is and names it, A2 stores layers under that name
+without reading anything into it. Both block A4 and everything after it. A20 edits the plane build and
+`PlanePainter.cs`, A2 adds new files.
 
 B5 → B6 → B7 is a chain. B8, C9 and C11 need B6. C10 needs B7's projection, and placing an image on
 the 3D plane needs both B7 and C9. D12 and D13 need B6. E14 needs A4, E15 needs E14, F16 needs A4.
-Waves D, E and F can run in parallel with each other. G17 needs B7 and A4; G18 comes last, since it
-touches the plane build, the file and the network.
+Waves D, E and F can run in parallel with each other. G17 needs B7, A4 and A20.
 
 File contention: B6, B7, C9, C10 and C11 all edit the editor window, so never run two of them in
-parallel worktrees. A3 and G18 both edit `PlanePainter.cs`.
+parallel worktrees.
 
 The Verify lines and model recommendations are proposals made with the plan. The session that set the
 decisions did not settle them.
@@ -313,7 +314,8 @@ pattern to follow.
 **Approach.** `Mods/Paint/<id>/` holds `job.json` (format version, id, name, default colours, suggested
 decals, scale, and per plane the base pattern and the texture layout it was painted for), one PNG per
 edited layer and skin, and the placed items with their images. An edited layer stores the painted texels
-and a mark of which texels were touched. Untouched texels come from the base pattern's `.BM`, scaled up.
+and a mark of which texels were touched. A layer belongs to a skin, or to one named surface of it
+(A20). A surface's layers lie over the skin's, so it stores only where it differs. Untouched texels come from the base pattern's `.BM`, scaled up.
 A blank start has no base zones and takes only the shading. Keep the reader engine-free where
 `PaintBitmap` is. Document the format on a new page under `docs/formats/`. A bad file is skipped with a
 logged reason, since paint must never stop a plane from building.
@@ -361,6 +363,35 @@ Existing paint goldens stay unchanged.
 
 **⚠ Traps.** ⚠ `CopyAlphaFrom` must read the archive's own pixels, never `original.GetImage()`; its
 comment says why. `TruncateAlphaToNibble` runs after the mipmaps and has to keep doing so.
+
+## A20 ☐ Each surface can wear its own copy of a skin
+
+**Goal.** A painted plane can show different paint on two surfaces that use the same texels, so a stripe
+stays where it was drawn and text on a wing reads correctly. A surface nobody painted differently keeps
+the shared skin.
+
+**Evidence (confidence: measured in A1 for the need, lead-only for the method).** One texel of a wing skin
+shows in up to 16 places (A1, part 1). Apart from the sides and the parts, the two faces of one wing share
+texels too, so neither a split by side nor one by model part is enough.
+
+**Approach.** Divide each plane's triangles of a paintable skin into surfaces: pieces a player sees as one
+(the left wing's top, the right side of the fin) inside which no texel appears twice. The UVs stay as they
+are. Each surface has a name made from the game data alone, so it is the same on every machine and run. The
+plane build gives a surface its own material only when the paint has a copy for it, and the painter
+composites that copy as it does the shared skin. A plane without copies builds exactly as before: same
+meshes, same surfaces, same goldens.
+
+**Model recommendation.** Max: it changes how painted planes are built, and the names end up in saved files.
+
+**Verify.** On every stock plane, no surface holds an overlapping texel, and the list of surfaces per plane
+is short enough to show a player. The names are equal across two runs and two chapters. A probe with a copy
+on one wing face shows the stripe there and nowhere else. A plane without copies keeps its surface count and
+all goldens. The cost in draw calls and texture memory is measured for a plane with every surface copied.
+
+**⚠ Traps.** Damage panels, wreck pieces, the damage states, the cockpit's outside view and the ground
+shadow build the plane's surfaces too. Two triangles that share an edge do not overlap. Some skins repeat
+within one flat piece (tiled flaps), where a surface must be divided further or stay shared. HD models and
+plane mods have their own meshes, so do not tie the division to the gamez model alone.
 
 ## A4 ☐ Named paint jobs beside the fourteen patterns: hangar, saves, career refit, viewer
 
@@ -459,7 +490,8 @@ Build one projection routine from A1 that answers which texels of which skins li
 and are visible. The brush, the line, the polygon tool and placed images all use it. Recomposite only
 the changed rectangle and upload that. Dabs on the 3D plane keep one size on the surface. A1's dab takes 3
 to 39 ms and the plane's preparation up to 1.4 s, so run both off the main thread and show the stroke when
-each result arrives.
+each result arrives. A stroke lands on the surface under the cursor, in that surface's own copy (A20), which
+the first stroke creates. With the linked-places switch on, it lands in the shared skin instead.
 
 **Model recommendation.** Max: it is the hardest and most shared piece of the editor.
 
@@ -473,21 +505,23 @@ Paint a small margin beyond each UV edge, or the mipmaps show the old colour alo
 of a cutout texture before letting it hide paint, and give a triangle whose UVs collapse to a line its
 texels. `PlaneBuilder` keeps its material-to-texture table private; A1's probe read it by reflection.
 
-## B8 ☐ Marks on mirrored texture areas
+## B8 ☐ The linked-places switch, and showing where else paint lands
 
-**Goal.** Both views show which areas appear more than once on the plane.
+**Goal.** The player chooses whether a stroke stays on one surface or lands in every place that uses the same
+texels, and sees those places before painting.
 
 **Evidence (confidence: measured in A1).** Most skins are shared almost everywhere, so a plain "appears
 twice" mark would cover nearly the whole plane. Showing where else the area under the cursor appears says
 more than a tint.
 
-**Approach.** Turn A1's overlap test into a small routine run when a skin opens, so it also covers HD
-models. Tint or hatch the shared areas, switchable. Text and images placed there show a warning icon.
+**Approach.** The switch is off at first, so paint stays on its surface. While it is on, both views outline
+every other place the area under the cursor appears. The flat view has a picker for the surface it shows, the
+shared skin included, and "Reset to shared" drops a surface's copy. Reuse A20's division.
 
 **Model recommendation.** Medium.
 
-**Verify.** The marks on the Devastator match A1's list, and a stroke in a marked area shows in every
-marked place in captures.
+**Verify.** With the switch off, a stroke on one wing face of the Devastator shows there alone; with it on,
+it shows in every outlined place. Captures of both.
 
 **⚠ Traps.** Two triangles that share an edge do not overlap. Test with a tolerance.
 
@@ -577,7 +611,9 @@ original game art.
 **Verify.** Reading a written `.BM` gives the same planes back, and an exported pack paints the plane as
 the job does.
 
-**⚠ Traps.** The Devastator's fuselage skin is `dev_fusalage` on the model and `DEV_FUSALAGE1.BM` in the
+**⚠ Traps.** A `.BM` pack has one image per skin and cannot hold a surface's own copy. Name the surfaces whose
+paint the pack export leaves out before it writes. PNG export writes each copy as its own file.
+The Devastator's fuselage skin is `dev_fusalage` on the model and `DEV_FUSALAGE1.BM` in the
 pattern. Use `PlanePainter.SkinNameFor`. Never write an export into the repository.
 
 ## D13 ☐ Live editing in other paint programs
@@ -683,7 +719,7 @@ minor release, never in a patch.
 
 ---
 
-# Wave G, more planes and separate sides
+# Wave G, more planes
 
 ## G17 ☐ HD models and plane mods with their own texture layout
 
@@ -710,29 +746,11 @@ A plane mod does the same.
 **⚠ Traps.** In multiplayer the other machine may run another model of the same plane. The layout check
 decides there too. A player can install a new version of a pack with changed UVs.
 
-## G18 ☐ Separate left and right textures
+## G18 ❌ Separate left and right textures
 
-**Goal.** On a plane whose sides share texture, the player can split a skin and paint each side on its
-own, so text reads correctly on both.
-
-**Evidence (confidence: measured in A1).** Decided in Decisions 12. ⚠ A copy for the right side frees the
-skins that are a pure mirror: most fuselages, fins and a few engines. It does not free the wings, whose
-texels repeat on tail and control surfaces and on the top and bottom of the same wing. Text on a wing would
-still repeat, and read backwards on one face. Freeing a wing would need a copy per surface, not
-per side; A1 did not measure what that costs.
-
-**Approach.** Splitting copies the skin into a second set of layers for the right side. The plane build
-gives triangles of the shared area on the right side the second texture. Only split skins cost more.
-**Open question for the user:** split only left and right, or let the player give any surface its own
-texture.
-
-**Model recommendation.** High: it changes how every painted plane is built.
-
-**Verify.** A split skin shows different text on each side in one capture, and a plane with no split
-skin keeps its surface count and its goldens.
-
-**⚠ Traps.** Damage panels, wreck pieces and the cockpit's outside view build the plane's surfaces too.
-Triangles on the centre line belong to neither side and need a rule.
+**Superseded by A20.** A1 showed that separate sides free most fuselages and fins but not the wings, whose
+texels repeat on the tail, on control surfaces and on both faces of one wing. A20 gives each surface its own
+copy instead.
 
 ---
 
