@@ -3,7 +3,7 @@
 # RunTests.ps1's goldens stage so the moves outlive the run tree. GoldenLedger.ps1 is the command
 # line over it; see docs/tooling.md.
 #
-# Two kinds of JSON line: one "run" line per goldens stage that judged shots outside a regeneration,
+# Two kinds of JSON line: one "run" line per goldens stage that judged shots,
 # so clean runs are counted too, and one "shot" line per move, naming its run. The nvidia-smi table
 # is the bulk of a census (several KB), so only a run with a move carries it, and a run that moves
 # many shots on purpose writes it once.
@@ -70,7 +70,8 @@ function Save-GoldenLedgerEntry {
 }
 
 # One shot line, naming its run line. A move with no re-render (a Faithful red, or a re-render a
-# deferral stopped) passes no -Rerender, so its rerender is null, not an empty hash.
+# deferral stopped) passes no -Rerender, so its rerender is null, not an empty hash. The pin is the
+# baseline's hash on that machine.
 function New-GoldenLedgerShot {
     param($Run, [string]$Shot, [string]$Verdict, [string]$Pin, [string]$FirstHash, $Rerender, [string]$Diff, [string]$Failures)
     $entry = [ordered]@{
