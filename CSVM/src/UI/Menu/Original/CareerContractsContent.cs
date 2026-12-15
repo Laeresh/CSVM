@@ -24,7 +24,7 @@ internal static class CareerContractsContent
         new((UniqueContracts.NameOf(c) is { } name ? Lines.Format("career_contracts.unique", name) : CareerBriefing.Title(c.Job)).ToUpperInvariant(), threat, Money(c.Tip ? c.HaulValue : fee));
 
     /// <summary>An offer's modifiers, pure in the contract's seed, so rolled where shown and never saved.</summary>
-    public static ContractModifiers Modifiers(CareerState state, Contract c, CareerWeather weather) => ContractModifiers.Roll(c, weather, state.Tunes);
+    public static ContractModifiers Modifiers(CareerState state, Contract c, CareerWeather weather) => ContractModifiers.Roll(state.Jobs.AsWarned(c), weather, state.Tunes);
 
     /// <summary>The board's head of an offer: the fee with the weather's share, the threat with what is revealed.</summary>
     public static ContractHead BoardHead(CareerState state, Contract c, CareerWeather weather)
@@ -101,16 +101,21 @@ internal static class CareerContractsContent
         return c.TargetFaction == null ? employer : employer.Length == 0 ? Lines.Format("career_contracts.against", Factions.NameOf(c.TargetFaction)) : Lines.Format("career_contracts.sides", employer, Factions.NameOf(c.TargetFaction));
     }
 
-    /// <summary>The hidden items the radio reveals, the ambush or double-cross first, never more than Reveals allows.</summary>
+    /// <summary>A warned target, then the hidden items the radio reveals, the ambush or double-cross first, never more than Reveals allows.</summary>
     public static List<string> Revealed(CareerState state, Contract c, CareerWeather weather) =>
         RevealedThreats(state, c, weather).Concat(RevealedBonuses(state, c, weather).Select(b => Lines.Format("career_contracts.bonus", b))).ToList();
 
-    /// <summary>The ambush or double-cross the radio reveals.</summary>
+    /// <summary>A tip's warned target, which needs no radio, then the ambush or double-cross the radio reveals.</summary>
     public static List<string> RevealedThreats(CareerState state, Contract c, CareerWeather weather)
     {
         var m = Modifiers(state, c, weather);
         int shown = state.Jobs.Reveals(m.Hidden);
         var lines = new List<string>();
+        if (state.Jobs.AsWarned(c).Warned)
+        {
+            lines.Add(Lines.Text("career_contracts.target_warned"));
+        }
+
         if (m.AmbushShown(shown))
         {
             lines.Add(Lines.Format("career_contracts.ambush_expected_threat", state.Tunes.AmbushThreatShift));

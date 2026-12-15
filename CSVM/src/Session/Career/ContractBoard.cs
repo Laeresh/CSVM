@@ -144,7 +144,8 @@ public sealed record Contract(
     string? Scenario = null, // A unique contract's scenario id and the file's hash when offered (UniqueContracts.ScenarioOf).
     string? ScenarioHash = null,
     int Haul = 0, // A tip's haul in dollars, above 0 on every tip.
-    Treasure? Treasure = null) // What a tip brings home instead of its haul's cash.
+    Treasure? Treasure = null, // What a tip brings home instead of its haul's cash.
+    bool Warned = false) // Whether a failed tip warned the target, set as the tip is taken (Jobs.AsWarned).
 {
     /// <summary>Whether this is a tip on a target, flown for its haul and for nobody's fee.</summary>
     public bool Tip => Haul > 0;

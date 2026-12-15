@@ -136,9 +136,10 @@ internal sealed class CareerPoseAid
                 _host.FocusKey(CareerContractsPage.OfferRowPrefix + state.Voyage.Board.Offers.ToList().IndexOf(other).ToString(CultureInfo.InvariantCulture));
                 break;
             case "contracts-tip":
-                // The start port's board once it holds a tip on a treasure, which is picked.
+                // The start port's board once it holds a tip on a treasure, which is picked, its target warned.
                 if (AwaitOffer(state, o => o.Treasure != null) is { } rich)
                 {
+                    state.Jobs.RestoreWarning(rich.TargetFaction!, state.Day + state.Tunes.WarnedDays);
                     _contracts.Pick(rich.Id, Negotiation.None);
                 }
 

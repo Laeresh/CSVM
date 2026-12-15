@@ -125,6 +125,18 @@ public sealed class CareerStore
                 w.WriteEndObject();
             }
 
+            // Optional, written only while a target stands warned: the day each warning ends, by faction id.
+            if (state.Jobs.Warnings.Any(p => p.Value > state.Day))
+            {
+                w.WriteStartObject("warnings");
+                foreach (var (faction, until) in state.Jobs.Warnings.Where(p => p.Value > state.Day).OrderBy(p => p.Key, StringComparer.Ordinal))
+                {
+                    w.WriteNumber(faction, until);
+                }
+
+                w.WriteEndObject();
+            }
+
             // Optional, written only when set: a file without them is at heat 0 and fame 0.
             if (state.Notoriety.Heat > 0)
             {
@@ -528,6 +540,14 @@ public sealed class CareerStore
                 foreach (var faction in standing.EnumerateObject())
                 {
                     state.Standing.Change(faction.Name, faction.Value.GetInt32());
+                }
+            }
+
+            if (root.TryGetProperty("warnings", out var warnings))
+            {
+                foreach (var warning in warnings.EnumerateObject())
+                {
+                    state.Jobs.RestoreWarning(warning.Name, warning.Value.GetInt32());
                 }
             }
 
@@ -1726,6 +1746,11 @@ public sealed class CareerStore
             WriteTreasure(w, treasure);
         }
 
+        if (c.Warned)
+        {
+            w.WriteBoolean("warned", true);
+        }
+
         // Optional, written only over a generated world, its grid once a briefing solved it (PLAN-generated-worlds decision 21).
         if (c.Generated is { } stage)
         {
@@ -1777,6 +1802,7 @@ public sealed class CareerStore
             ScenarioHash = c.TryGetProperty("scenarioHash", out var hash) ? hash.GetString() : null,
             Haul = c.TryGetProperty("haul", out var haul) ? haul.GetInt32() : 0,
             Treasure = c.TryGetProperty("treasure", out var treasure) ? ReadTreasure(treasure) : null,
+            Warned = c.TryGetProperty("warned", out _),
             Generated = c.TryGetProperty("generated", out var g)
                 ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),
                     g.TryGetProperty("cells", out var cells)

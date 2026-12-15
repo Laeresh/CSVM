@@ -19,6 +19,7 @@
   "against": "Against {0}",
   "sides": "{0} vs {1}",
   "tip": "Tip from {0}",
+  "target_warned": "Target warned, ambush likely",
   "tip_against": "Tip from {0} on {1}",
   "bonus": "Bonus: {0}",
   "ambush_expected_threat": "Ambush expected, +{0} threat",

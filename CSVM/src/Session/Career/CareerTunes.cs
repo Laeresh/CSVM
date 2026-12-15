@@ -368,6 +368,12 @@ public sealed record CareerTunes
 
     public int AmbushThreatShift { get; init; } = 1;
 
+    /// <summary>What a warned target (<see cref="Contract.Warned"/>) adds to <see cref="ContractAmbushChance"/>, and the days a failed
+    /// tip keeps it warned. Provisional, the user to confirm.</summary>
+    public double WarnedAmbushChance { get; init; } = 0.5;
+
+    public int WarnedDays { get; init; } = 28;
+
     /// <summary>How far, in metres, a flown ambush waits above the flight's start (B17). Provisional,
     /// the user to confirm.</summary>
     public float AmbushHeight { get; init; } = 400f;

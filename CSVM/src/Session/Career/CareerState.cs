@@ -497,6 +497,7 @@ public sealed class CareerState
 
         Hands.WeighSortie(contract, result.PrimaryMet, fee + bonus + bonusPay, injuries);
         Standing.Weigh(contract, result.PrimaryMet, Factions.Shipped, Tunes);
+        int? warned = Jobs.WeighWarning(contract, result.PrimaryMet);
 
         // B13: a double-cross turns at the met primary, so its employer loses the contract's gain and more.
         if (modifiers.DoubleCross && result.PrimaryMet)
@@ -538,7 +539,7 @@ public sealed class CareerState
         // They pass under an event a payday raised while the contract waited.
         AdvanceDays(Tunes.SortieDays, inPort: true);
         return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells)
-        { Treasure = treasure, Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame, Downed = downedWingmen, Lost = lostWingmen };
+        { Treasure = treasure, WarnedUntil = warned, Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame, Downed = downedWingmen, Lost = lostWingmen };
     }
 
     /// <summary>Applies the running Legends act's mission result. A met mission is paid first (<see cref="Legends.Pay"/>), its

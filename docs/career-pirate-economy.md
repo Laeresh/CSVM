@@ -1,6 +1,6 @@
 # Career: a pirate economy (ideas)
 
-Ideas for moving the career from mercenary work to piracy. Provisions, tips and treasure are built
+Ideas for moving the career from mercenary work to piracy. Provisions, tips, treasure and warned targets are built
 ([`career-mode.md`](career-mode.md)), and nothing else here is. The points under
 [Decided](#decided) are settled, and everything else is a proposal. The
 salvage points system and the economy simulation (`scripts/SimulateEconomy.ps1`) are in place and
@@ -12,8 +12,8 @@ are the tools to test each step.
 - Reputation does not decay for now.
 - A travelling broker is not shown travelling. Each week it has a chance to stay in its port or turn
   up in another.
-- Not built yet: a failed tip warns its target: the next attempt meets an extra escort or a higher chance of an
-  ambush. It does not cost the broker's trust.
+- A failed tip warns its target, which makes an ambush on the next tip more likely. It does not cost the broker's
+  trust.
 - During militia service the gang may still raid for tips, but not against the patron or its allies.
 - Provisions are the first captured goods the gang can use. The other goods follow once that system
   has proven itself.
@@ -245,6 +245,8 @@ Cash less debt after a year, for thrifty gangs (20 careers each), and the share 
 - **Treasure is a real but not a dominant income.** It brings a weak gang $20,000 a year, an average one $80,000 and a
   strong one $140,000.
 - **Strong gangs earn more than before, weak ones the same.** The sinks below have to take from the top.
+- **Warned targets hardly touch the money.** With an ambush counted as one more skull, the cash of an average or
+  strong gang moves by under 4 %, up or down, which is within chance.
 - **Reputation is slow.** Without courting an employer, no simulated gang is trusted within a year. With courting, 70 %
   of the average thrifty gangs are liked, after about 30 weeks, and none is trusted. The shares of commissions, or the
   standing one gives, want a closer look when the commission tiers are built.
@@ -266,7 +268,6 @@ Still to answer:
 
 - How a broker's tips are priced, and how much of a haul the tipster's cut takes.
 - How many commissions a port offers at each tier.
-- How long a warned target stays warned.
 - How many sorties militia service asks for, and how much of the bill the patron pays.
 - Whether a company may hire the gang as militia in a nation that hunts it.
 - Whether several brokers should bid for one treasure at once. Today each broker brings its own offer.

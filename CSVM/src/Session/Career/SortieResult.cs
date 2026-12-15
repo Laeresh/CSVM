@@ -196,6 +196,9 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
     /// <summary>The treasure a tip brought home, null for none.</summary>
     public Treasure? Treasure { get; init; }
 
+    /// <summary>The day the target a failed tip warned stands down again, null when none was warned.</summary>
+    public int? WarnedUntil { get; init; }
+
     /// <summary>The captives the brig took and those released past its capacity.</summary>
     public CaptiveOutcome? Captives { get; init; }
 

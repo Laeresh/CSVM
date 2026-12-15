@@ -285,6 +285,11 @@ public sealed class CareerDebriefPage
             yield return ("  " + FactionName(id), Signed(delta));
         }
 
+        if (_outcome.WarnedUntil is { } until)
+        {
+            yield return (Lines.Format("career_sortie.target_warned", FactionName(_contract!.TargetFaction!)), Lines.Format("career_sortie.warned_until", until));
+        }
+
         if (_outcome.Heat != 0)
         {
             yield return (Lines.Text("career.heat"), Signed(_outcome.Heat));

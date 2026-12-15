@@ -596,9 +596,14 @@ wingman's rescue are never tips.
 - It pays no fee. A met primary brings its **haul**, which is worth one fee of the job at its skulls. The crates, the
   captured hull and the captives come on top. The secondaries and the bonus objectives pay a share of the haul.
 - The faction that would have hired the gang is the one that tips it off. It gains 3 standing from a met tip, not a
-  commission's 10, and a failed or abandoned tip costs none. The target loses its 6 either way. A source that
+  commission's 10, and a failed or abandoned tip costs none. The target loses its 6 from any met job. A source that
   dislikes the gang may have laid a trap, as an employer may (the double-cross).
 - Only Salvage and No questions can be negotiated, since nobody pays a fee or the costs.
+
+A failed tip **warns its target** for 4 weeks. While it stands warned, a tip on it has a 70 % chance of an ambush by
+the target's planes, against 20 % otherwise. The board and the briefing say so with no radio aboard, and the debrief
+says until when. Bringing home a tip on that target ends the warning. An abandoned tip warns nobody, and paid work on
+the target is not affected.
 
 A tip on a hull or a train may carry a **treasure** instead of cash, from 2 % of them at one skull to 25 % at five. It is a
 named thing worth $15,000 to $30,000. It takes no room in the cargo hold and is listed on the Hangar page's TREASURE leaf, beside the hold's, with those the captain refused to sell as the collection. It can

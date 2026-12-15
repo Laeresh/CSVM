@@ -71,6 +71,46 @@ public class CareerTipTests
     }
 
     [Fact]
+    public void AFailedTip_WarnsItsTarget_UntilADayOrAMetTip_AndOnlyTipsOnItMeetMoreAmbushes()
+    {
+        var state = Gang(Calm);
+        var tip = new Contract(900, JobType.Strike, EmployerKind.Nation, 2, 0, 0, 300, 5, EmployerFaction: "british", TargetFaction: "russian", Haul: 4_000);
+        Assert.False(Take(state, tip).Warned);
+        int until = state.Day + state.Tunes.WarnedDays;
+        var failed = new SortieResult { PrimaryMet = false };
+        var ending = new SortieEnding(false, Array.Empty<MissionObjective>(), false, false, 60f, failed);
+        var lost = state.CompleteSortie(failed);
+        Assert.Equal(until, lost.WarnedUntil);
+        Assert.Contains((Factions.NameOf("russian") + " warned", FormattableString.Invariant($"until day {until}")),
+            new CareerDebriefPage(state, tip, ending, lost, CampaignLayout.Fallback, _ => "rounds", id => id).BillRows);
+
+        // Another target and paid work stand as they were, and the board names the warning with no radio aboard.
+        Assert.False(state.Jobs.AsWarned(tip with { TargetFaction = "british" }).Warned);
+        Assert.False(state.Jobs.AsWarned(tip with { Haul = 0, Fee = 4_000 }).Warned);
+        Assert.Contains("Target warned, ambush likely", CareerContractsContent.Revealed(state, tip, CareerWeather.None));
+
+        // The warning and a warned contract keep through a save.
+        var taken = Take(state, tip with { Id = 901 });
+        var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
+        Assert.True(taken.Warned && loaded.Jobs.ActiveContract!.Warned);
+        Assert.Equal(until, loaded.Jobs.Warnings["russian"]);
+
+        // It only adds ambushes: every one an unwarned tip rolls stays.
+        double Share(bool warned) => Enumerable.Range(1, 2000).Count(s => Ambush((ulong)s, warned)) / 2000.0;
+        bool Ambush(ulong seed, bool warned) => ContractModifiers.Roll(tip with { Seed = seed, Warned = warned }, CareerWeather.None, state.Tunes).Ambush;
+        Assert.InRange(Share(warned: false), 0.15, 0.25);
+        Assert.InRange(Share(warned: true), 0.65, 0.75);
+        Assert.All(Enumerable.Range(1, 200).Where(s => Ambush((ulong)s, false)), s => Assert.True(Ambush((ulong)s, true)));
+
+        // A met tip ends it, and so do the days.
+        Assert.Null(state.CompleteSortie(new SortieResult { PrimaryMet = true }).WarnedUntil);
+        Assert.False(state.Jobs.AsWarned(tip).Warned);
+        Assert.True(loaded.Jobs.AsWarned(tip).Warned);
+        loaded.AdvanceDays(state.Tunes.WarnedDays);
+        Assert.False(loaded.Jobs.AsWarned(tip).Warned);
+    }
+
+    [Fact]
     public void ATreasure_ComesHomeInsteadOfCash_TakesNoHold_AndSurvivesASave()
     {
         var state = Gang(Calm);

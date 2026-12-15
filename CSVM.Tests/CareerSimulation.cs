@@ -395,7 +395,9 @@ public static class CareerSimulation
         var claimed = new Dictionary<AmmoLine, int>();
         var loads = fit.Select(i => Arm(state, state.Planes[i].Build, spending, claimed)).ToList();
         double armed = loads.Average(l => (l.Rounds.Count + l.Racks) / (double)FullLoads) * ArmedWinBonus;
-        double win = Math.Min(0.95, WinOdds(contract.Threat, fit.Count, skill) + armed);
+        // Only a warned target's ambush is weighed, as every other is part of the odds already.
+        bool ambush = contract.Warned && ContractModifiers.Roll(contract, CareerWeather.None, state.Tunes).Ambush;
+        double win = Math.Min(0.95, WinOdds(contract.Threat + (ambush ? state.Tunes.AmbushThreatShift : 0), fit.Count, skill) + armed);
         bool primary = dice.Unit(draw++) < win;
         int secondaries = Enumerable.Range(0, 2).Count(_ => dice.Unit(draw++) < win * 0.5);
         var downs = Downs(state, contract, primary, skill, dice);

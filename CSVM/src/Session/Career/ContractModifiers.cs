@@ -192,7 +192,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
             : null;
         // B13: a betraying employer lays no ambush beside it, so a sortie carries one or the other.
         bool cross = contract.DoubleCross && AmbushSuits(contract.Job);
-        bool ambush = !cross && AmbushSuits(contract.Job) && dice.Unit(AmbushDraw) < tunes.ContractAmbushChance;
+        bool ambush = !cross && AmbushSuits(contract.Job) && dice.Unit(AmbushDraw) < tunes.ContractAmbushChance + (contract.Warned ? tunes.WarnedAmbushChance : 0.0);
 
         var bonuses = new List<BonusObjective>();
         for (int slot = 0; slot < tunes.MaxBonuses; slot++)
