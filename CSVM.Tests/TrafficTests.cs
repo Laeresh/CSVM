@@ -66,7 +66,7 @@ public class TrafficTests
         var picks = Picks(null).ToList();
         double civil = picks.Count(p => Civil.Contains(Classes[p.Class].Role)) / (double)picks.Count;
         Assert.InRange(civil, 0.65, 0.85);
-        Assert.Equal(new[] { "cargo_hull", "chicago", "echo", "imperial", "kyritz", "san_jacinto", "stonewall" }, picks.Select(p => p.Class).Distinct().Order());
+        Assert.Equal(new[] { "cargo_hull", "chicago", "echo", "imperial", "kyritz", "legacy", "san_jacinto", "sealth", "stonewall" }, picks.Select(p => p.Class).Distinct().Order());
     }
 
     [Fact]

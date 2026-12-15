@@ -682,7 +682,8 @@ def build(ship):
     lg = shape["logo"]
     logos = {"logo_%s" % s: Z.logo_flank(H, side, lg["half"], math.radians(lg["above"]), rho=H.RY, z0=ship.z(lg["at"]))
              for s, side in (("r", 1), ("l", -1))}
-    fin_kind = "h" if form == "fins_h" else "y" if form in Z.ARMS else "cross"
+    # A tail with a fin under the keel bears its logo there; one with a fin on the spine bears it on that, as a cross does.
+    fin_kind = "h" if form == "fins_h" else "y" if -90.0 in Z.ARMS.get(form, ()) else "cross"
     logos.update({"logo_fin_%s" % s: Z.logo_fin(side, fin_kind, ship.sz, ship.sr, form) for s, side in (("r", 1), ("l", -1))})
     cols = {"collision%d" % i: c for i, c in enumerate(H.section_hulls())}
     for i, g in enumerate(shape["gondolas"]):

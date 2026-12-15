@@ -148,7 +148,9 @@ of its own (`shape.batteries`' `at` as a list), each in a casemate of one gun. A
 torpedo. The generator refuses a class file that puts more of a flank's guns under one gas bag than spreading them
 evenly over the bags needs. Stonewall stands each flank's three guns at stations 0.13, 0.47 and 0.80, one to a gas
 bag, 177 m and more apart, and Kyritz its three at 0.3, 0.5 and 0.7, one to each of its middle bags. San Jacinto's
-six guns a flank over five bags stand two to a bag at the six ports of its picture, 0.241 to 0.728. Each gun keeps its own door, its own pool and its place in the broadside's order, battery
+six guns a flank over five bags stand two to a bag at the six ports of its picture, 0.241 to 0.728. Sealth's two guns
+stand at 0.225 and 0.565, under its first two bags and clear of its engines and its wire rings, and Legacy's three at
+three of its picture's four ports, 0.346, 0.499 and 0.653. Each gun keeps its own door, its own pool and its place in the broadside's order, battery
 1's guns bow first, and the battery's one deploy action opens every door of it wherever its guns stand.
 
 **How a battery fights.** The batteries are the original's broadside, fed to its runtime
@@ -250,13 +252,14 @@ half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
 | `fins` | rounded |
 | `fins_flat` | a long raked leading edge under a flat top |
 | `fins_steep` | short and upright |
-| `fins_long` | its rudder past the stern (Kyritz) |
+| `fins_long` | its rudder past the stern (Kyritz, Legacy) |
 | `fins_swept` | the rudder raked aft |
 | `fins_arc` | a flat top over a rounded leading edge |
 | `fins_raked` | large, raked hard, its tip trailing past the stern (Chicago) |
 | `fins_low` | long and low, nearly rectangular, ending ahead of a pointed tail (Stonewall) |
 | `fins_fish` | a fish tail: crescent lobes reaching out past the envelope, swept back to tips past the stern (San Jacinto) |
 | `fins_tri_y` | an inverted Y of three swept fins, one under the keel and two raised 30 degrees off the waist; the leading edge rises steeply off the hull, runs shallower across the middle and rakes back to a tip past the stern, through the original's outline (`TRI_Y`) (Imperial) |
+| `fins_star` | a star of five vanes 72° apart, one on the spine; each a long blade whose leading edge rakes straight back from 0.7 of the hull's half-length to a tip past the stern, its trailing edge level past the stern, reaching out 1.65 times the half-height (Sealth) |
 | `fins_h` | a tailplane each side with an end plate on its tip |
 
 Every form but `fins_h` carries a rudder along each fin's trailing edge (`fin` in the kit): a panel of up to 18 m
@@ -268,7 +271,7 @@ canvas a tone darker (`hull_tape`), so the panel takes the fins' colour and read
 
 A new form goes into `TAILS` in `zeppelin_kit.py` (with its span in `SPANS` where it is not the standard
 one, and its fins' directions in `ARMS` where it is not a cross of four). The fin logo stands on the upper fin of a
-cross and on the lower fin of a form in `ARMS`, ahead of the rudder (`LOGO_Z` moves it forward on a form whose rudder
+cross or of a form in `ARMS` with a fin on the spine, and on the lower fin of one with a fin under the keel, ahead of the rudder (`LOGO_Z` moves it forward on a form whose rudder
 reaches further forward). The cargo zeppelin's seed draws only from its own six forms, so a new
 form never joins its roll.
 
@@ -311,13 +314,17 @@ warning, and the build logs the job it wears on its `painted as` line.
 | `imperial` | nation, corporation | `worker`: a waistband of ±7° in colour 2, the gallery 3, fins 2 | Worker | Russian (nation) |
 | `san_jacinto` | nation | `legacy`: the flanks under 35° below the waist in colour 2, fins 3 | Legacy | |
 | `kyritz` | nation | `doppelganger`: colour 2 over 6° above the waist, the band from 0.145 to 0.18 in colour 3, fins 2 | the journal's account of the Doppelganger's black and grey skin | |
-
-San Jacinto's and Kyritz's first nation jobs follow their own pictures and are always worn by their nations:
-`sanjacinto`, the whole hull in colour 1 and the fins 2 (Republic of Texas), and `kyritz`, colour 1 with a band round
-the hull from 0.145 to 0.18 in colour 2 holding a stripe of colour 3 from 0.155 to 0.17 under the logo, the fins 1
-(German).
+| `sealth` | nation | `utah`: colour 2, colour 1 over 30° above the waist, a waistband of ±6° in colour 3, fins 1 | none; Utah flies the most exported Sealths | |
+| `legacy` | nation | `yellowrose`: colour 1, colour 2 over 40° above the waist, the flanks under 50° below it in colour 3, fins 2 | none; the class's flagship | |
 | `cargo_hull` | corporation | `lorain`: colour 1, a band of colour 2 from 5° to 32° over the waist crossed by two bands of colour 1, three pinstripes of colour 3 | Lorain | |
 | `cargo_hull` | pirate | `phoenix`: colour 1 over the waist, colour 3 under it, a line of colour 1 at the waist with a row of colour 1 teeth hanging from it every 48 m | Phoenix | |
+
+San Jacinto's, Kyritz's, Sealth's and Legacy's first nation jobs follow their own pictures and are always worn by their
+nations: `sanjacinto`, the whole hull in colour 1 and the fins 2 (Republic of Texas); `kyritz`, colour 1 with a band
+round the hull from 0.145 to 0.18 in colour 2 holding a stripe of colour 3 from 0.155 to 0.17 under the logo, the fins 1
+(German); `tacoma`, colour 2 over colour 1 below 15° above the waist from 0.02 aft, so the nose stays colour 2, the
+fins 2 (Pacifica); and `bluebonnet`, colour 2 with the flanks under 50° below the waist in colour 3, the fins 3
+(Republic of Texas).
 
 The pictures are the journal's; a paint job takes only the placement of its bands and blocks, never their colours,
 lettering or emblems.
@@ -424,9 +431,11 @@ has none, and the three nearest parts.
 | `imperial` | eight | the first slid 8 m forward and the third 14 m forward, each clear of its engine pod; the others meet a pod within their reach | `leng1`, 2.4 m; `leng3`, 2.5 m |
 | `san_jacinto` | 0.2, 0.4, 0.6, 0.8 | 0.4 and 0.8 (0.2 and 0.6 cross an engine pod within their reach) | the second siege guns' line of fire, 10.2 m; the trapeze's approach, 18.5 m |
 | `kyritz` | 0.2, 0.4, 0.6, 0.8 | 0.4 slid 2 m forward and 0.6 slid 7 m aft, between its engine groups; 0.8 slid 14 m forward, clear of the fins (0.2 crosses an engine pod within its reach) | `leng5`, 2.4 m; `leng8`, 2.4 m; the fins, 2.9 m |
+| `sealth` | 1/3, 2/3 | both at the seam | `leng5`, 4.2 m; `leng2`, 5.3 m |
+| `legacy` | six | the first five slid 4 to 21 m along the hull, between its engine pods; the last meets the trapeze's approach within its reach | `leng1`, 2.1 m; `leng5`, 2.1 m |
 | `cargo_hull` | z −194, −64, 64, 194 | −194 (−64 and 64 cross the deck, 194 the fins, within their reach) | `gun0`, 16.4 m |
 
-A built hull shows `wires` where its class's `shape.wires` is `true` (Kyritz), or where the caller asks for them, as the
+A built hull shows `wires` where its class's `shape.wires` is `true` (Kyritz, Sealth), or where the caller asks for them, as the
 career does for the gang's own hull when the save has bought them ([career-mode.md](../career-mode.md)). Otherwise
 the node is hidden, and a hidden subtree's colliders are disabled, so the wires neither draw nor stop a plane. Asked
 for on a model without the nodes, the build logs one line and strings nothing. A plane that strikes a wire collides
@@ -506,7 +515,7 @@ Every key is required, and an unknown key is refused.
 | `gun_weapons` | gun calibre to the weapon id a gun turret fires |
 | `flak_weapon` | the weapon id a flak turret fires |
 | `turret_places` | the places a turret may be listed at: `engine`, `nose`, `tail`, `gondola`, `dorsal`, `pod` |
-| `siege_damage_factor` | siege gun calibre to the cannonball's damage factor, 4in being 1 and the others in proportion to their bore (5in 1.25) |
+| `siege_damage_factor` | siege gun calibre to the cannonball's damage factor, 4in being 1 and the others in proportion to their bore (2in 0.5, 5in 1.25, 6in 1.5) |
 | `battery_guns` | guns in a battery where none is printed, 3 |
 | `squadron_aircraft` | aircraft in a squadron, 18 |
 | `size_classes` | per size class, `max_rate_yaw_deg` (°/s) and `max_accel` (m/s²) |
@@ -602,7 +611,11 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   San Jacinto's and Kyritz's are measured off their journal side views: the length to diameter, the bow and the stern's
   taper, the cars' stations, the engines' rows and San Jacinto's six gun ports a flank. Kyritz's picture draws its fins
   out to the envelope's radius from where the stern starts to taper, longer than `fins_long`'s; its engines stand in two
-  groups, not the picture's even rows, so its rings clear them.
+  groups, not the picture's even rows, so its rings clear them. Sealth's and Legacy's are measured off their side
+  views the same way, with Sealth's guns placed between its engines and Legacy's at three of its four drawn ports.
+  Legacy's picture draws a hull 109 m across, which its printed helium would fill at about 55 m; the model keeps the
+  picture's, 108 m. Its fins run into the hull over a long root, which `fins_long` draws shorter, and its engines are
+  single pods, not the journal's doubled ones.
   Imperial's is measured from the original game's hull of the same ship (`workersvoyagezep`, C1 and C5), scaled to the
   journal's length: its proportions, ends, fins, gallery and decks, the gallery's section, ends and floor-door hinge,
   the fins' outline, pod and bag stations and its paint bands. Only those numbers are taken; the model is the kit's own.

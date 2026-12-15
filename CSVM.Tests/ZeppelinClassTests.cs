@@ -116,7 +116,20 @@ public sealed class ZeppelinClassTests
         var destroyer = Shipped("kyritz");
         Assert.Equal((463, 5, 16, ArmorGrade.Average, 27f, 1, 3, 1f), ((int)Math.Round(destroyer.LengthM), destroyer.GasBags, destroyer.Engines, destroyer.ArmorGrade, destroyer.MaxSpeed, destroyer.BatteriesPerFlank, destroyer.BatteryGuns, destroyer.BatteryDamageFactor));
         Assert.All(destroyer.Turrets.Take(16), t => Assert.Equal(("engine", ".40", 2), (t.Place, t.Calibre, t.Barrels)));
-        Assert.Equal(new[] { ("nose", ".70"), ("tail", ".70") }, destroyer.Turrets.Skip(16).Select(t => (t.Place, t.Calibre)));
+        Assert.Equal(new (string, string?)[] { ("nose", ".70"), ("tail", ".70") }, destroyer.Turrets.Skip(16).Select(t => (t.Place, t.Calibre)));
+    }
+
+    /// <summary>Sealth prints one set of two 2 inch guns. Legacy prints one set of 6 inch guns with no count, and 420
+    /// tons for its seven gas cells. Neither prints a speed, so their roles' bands set it.</summary>
+    [Fact]
+    public void SealthAndLegacyResolveTheirJournalFigures()
+    {
+        var sealth = Shipped("sealth");
+        Assert.Equal((408, 3, 12, ArmorGrade.Average, 27f, 14, 1, 2, 0.5f, 18, true), ((int)Math.Round(sealth.LengthM), sealth.GasBags, sealth.Engines, sealth.ArmorGrade, sealth.MaxSpeed, sealth.Turrets.Count, sealth.BatteriesPerFlank, sealth.BatteryGuns, sealth.BatteryDamageFactor, sealth.Reserve, sealth.Wires));
+        var legacy = Shipped("legacy");
+        Assert.Equal((610, 7, 18, ArmorGrade.Average, 18f, 21, 1, 3, 1.5f, 72, false), ((int)Math.Round(legacy.LengthM), legacy.GasBags, legacy.Engines, legacy.ArmorGrade, legacy.MaxSpeed, legacy.Turrets.Count, legacy.BatteriesPerFlank, legacy.BatteryGuns, legacy.BatteryDamageFactor, legacy.Reserve, legacy.Wires));
+        Assert.Equal((9, 9), (legacy.Turrets.Count(t => t.Calibre == ".40"), legacy.Turrets.Count(t => t.Calibre == ".60")));
+        Assert.Equal(new[] { "nose", "tail", "gondola" }, legacy.Turrets.Skip(18).Select(t => t.Place));
     }
 
     [Fact]
@@ -129,7 +142,7 @@ public sealed class ZeppelinClassTests
     [InlineData("\"size\": \"Huge\"", "journal.size")]
     [InlineData("\"armor\": \"Plated\"", "journal.armor")]
     [InlineData("\"turrets\": [{ \"count\": 1, \"kind\": \"gun\", \"place\": \"nose\", \"calibre\": \".45\" }]", "journal.turrets[0].calibre")]
-    [InlineData("\"siege_guns\": { \"sets\": 1, \"calibre\": \"6in\" }", "journal.siege_guns.calibre")]
+    [InlineData("\"siege_guns\": { \"sets\": 1, \"calibre\": \"7in\" }", "journal.siege_guns.calibre")]
     public void AnUnknownKeyOrWordIsRefusedByName(string field, string key)
     {
         var e = Assert.Throws<InvalidDataException>(() => Resolve(Journal(field)));
@@ -214,10 +227,10 @@ public sealed class ZeppelinClassTests
     }
 
     [Fact]
-    public void AShapeAsksForWiresByTrueOrFalse_AndOnlyKyritzDoes()
+    public void AShapeAsksForWiresByTrueOrFalse_AndOnlyKyritzAndSealthDo()
     {
         var names = Directory.GetFiles(Folder, "*.json").Select(Path.GetFileNameWithoutExtension).OfType<string>().Where(n => n != "rules");
-        Assert.Equal(new[] { "kyritz" }, names.Where(name => Shipped(name).Wires));
+        Assert.Equal(new[] { "kyritz", "sealth" }, names.Where(name => Shipped(name).Wires).Order(StringComparer.Ordinal));
         string json = Journal(string.Empty);
         Assert.False(Resolve(json).Wires);
         Assert.True(Resolve(json.Insert(json.LastIndexOf('}'), ", \"shape\": { \"wires\": true }")).Wires);

@@ -179,6 +179,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 37. ☑ Paint jobs after the journal's pictures
 38. ☑ San Jacinto and Kyritz classes
+39. ☑ Sealth and Legacy classes
+40. ☐ A narrow painted band keeps a clean edge
 
 ## Dependency and parallelism notes
 
@@ -2108,3 +2110,54 @@ rungs.
 
 **Evidence (confidence: lead-only).** The journal's stat blocks and pictures of the San Jacinto and the
 Kyritz; every figure the journal does not print is a guess listed above.
+
+## I39 ☑ Sealth and Legacy classes
+
+**Landed.**
+
+- **Sealth.** Pacifica's carrier frigate: 408 m, 54 m beam, three gas bags, twelve engines along the
+  waist, 27 m/s, average armor, strafe wires shown as built, twelve .40 engine turrets with a .70 turret
+  at nose and tail, one set of two 2 inch guns a flank, one long streamlined gondola with the bay doors,
+  one hangar for a reserve of 18, a trapeze, and five fins in a star. Price 80,000.
+- **Legacy.** The Republic of Texas's battleship: 610 m, 108 m beam, seven gas bags, eighteen engines,
+  18 m/s, average armor, nine .40 and nine .60 engine turrets with .70 turrets at nose, tail and gondola,
+  one set of three 6 inch guns a flank, two hangars for a reserve of 72, a trapeze, two streamlined cars.
+  Price 250,000.
+- **Kit.** A fin form `fins_star`, five fins 72 degrees apart with one on the spine. The seven older
+  models build byte identical with it.
+- **Rules.** Siege factors of 0.5 for a 2 inch and 1.5 for a 6 inch gun.
+- **The ladder.** Two classes share the frigate rung and two the battleship rung; an owner's own nation's
+  class comes first, as before.
+- **Paint.** Each has masks for the four owner kinds, the nation's first after its journal picture
+  (`tacoma`, `bluebonnet`) and one more (`utah`, `yellowrose`).
+
+**Verified.** The agent's runs: build 0 warnings; 25 engine suites with the two new release-tier
+`zeppelin-class-live-*`; `-Quick`. The complete battery passes on the committed tree.
+
+**Still open.** The user's verdict on both. Legacy grades average in armor and flies 18 m/s, weaker than
+Stonewall, since the journal prints only "Yes" and a slow role; its 108 m beam is wider than any hull flown
+at the controls so far. Legacy's fins are the long form with no blended root and its doubled engines are
+single pods. Sealth's colour boundary is ragged (I40). Some pictures of the round predate a paint fix.
+
+**Goal.** Two more of the journal's classes, by the user's word: a frigate for Pacifica with a star tail
+and the largest hull the journal allows.
+
+**Evidence (confidence: lead-only).** The journal's stat blocks and pictures of the Sealth and the Legacy.
+
+## I40 ☐ A narrow painted band keeps a clean edge
+
+**Goal.** A narrow band of a paint job (Kyritz's bow band, the Imperial's waistbands, Sealth's colour
+boundary) has an edge that reads as painted, not as a fault.
+
+**Evidence (confidence: traced).** The mask bake roughens every area's edge by the same amount
+(`bake_masks` and `layout` in the kit), which on a band a few metres wide is most of its width. A mask
+bakes only with its model, since it needs Blender's position map of the atlas.
+
+**Approach.** Scale each area's edge roughness by its width over a reference width, capped at 1, so wide
+areas stay bit identical. Rebake the classes with narrow bands.
+
+**Model recommendation.** Opus.
+
+**Verify.** Before and after pictures of Kyritz's bow band; a wide area's mask hashes unchanged.
+
+**⚠ Traps.** A full rebake of a class regenerates its atlases, so its other baked files may move.

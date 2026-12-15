@@ -417,6 +417,7 @@ TAILS = {
     "fins_low": lambda f, e: (234.0 + 10.0 * f, 304.0 + 4.0 * f),          # long and low, nearly rectangular, clear of the tail cone
     "fins_fish": lambda f, e: (270.0 + 72.0 * f ** 5, 324.0 - 8.0 * f + 26.0 * f ** 4),  # a fish tail: crescent lobes swept to tips past the stern
     "fins_tri_y": lambda f, e: tuple(float(np.interp(f, *zip(*edge))) for edge in TRI_Y),   # swept blades, the tip past the stern
+    "fins_star": lambda f, e: (float(np.interp(f, (0.0, 0.5, 1.0), (190.0, 190.0, 352.0))), 362.0),  # long raked vanes past the stern
 }
 # fins_tri_y's leading and trailing edges, each (span share, z) through the original's fin outline: a root swept steeply
 # off the hull, a shallower middle, and the tip raked back past the stern. The leading edge's first point is inside the hull.
@@ -424,10 +425,11 @@ TRI_Y = (((0.0, 240.0), (0.48, 282.2), (0.6, 306.0), (0.86, 317.3), (0.92, 321.8
          ((0.0, 336.0), (0.176, 335.8), (0.419, 327.0), (0.844, 333.1), (1.0, 339.9)))
 # A fin form's span shares where it is drawn through more stations than the cross tails' seven.
 STATIONS = {"fins_tri_y": (0.05, 0.3, 0.48, 0.54, 0.6, 0.7, 0.8, 0.86, 0.92, 0.95, 0.978, 0.99, 0.998)}
-SPANS = {"fins_raked": 86.0, "fins_fish": 76.0, "fins_tri_y": 102.0}   # a cross tail's span where it is not TIP
+SPANS = {"fins_raked": 86.0, "fins_fish": 76.0, "fins_tri_y": 102.0, "fins_star": 81.0}   # a cross tail's span where it is not TIP
 # A tail of other than four fins: its fins' directions round the hull, degrees from starboard toward the spine. fins_tri_y
-# is an inverted Y, one fin under the keel and two raised 30 degrees off the waist.
-ARMS = {"fins_tri_y": (-90.0, 30.0, 150.0)}
+# is an inverted Y, one fin under the keel and two raised 30 degrees off the waist; fins_star five vanes 72 degrees apart,
+# one on the spine.
+ARMS = {"fins_tri_y": (-90.0, 30.0, 150.0), "fins_star": (90.0, 18.0, -54.0, -126.0, 162.0)}
 FORMS = list(TAILS) + ["fins_h"]
 
 
