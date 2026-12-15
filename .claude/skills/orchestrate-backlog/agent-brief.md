@@ -57,9 +57,9 @@ you report: `dotnet build CSVM/CSVM.sln` clean with zero warnings, `dotnet test`
 touched via `.\scripts\RunTests.ps1 -Suite <name> -SkipUnits -SkipGoldens`, and `.\scripts\RunTests.ps1 -Quick`.
 If your change can move a pinned golden (anything under `CSVM/src` that draws, spawns effects,
 changes pools or seeds), also run `.\scripts\RunTests.ps1 -SkipUnits -SkipEngine` (goldens only) and
-report which shots moved and why; re-pin with `-RegenGoldens` ONLY when the move is the intended
-effect, prove it by differencing against a render from HEAD's sources, and name the shots and the
-mechanism in your report. Do NOT run the complete `.\scripts\RunTests.ps1` battery; the orchestrator runs
+report which shots moved and why; put them on a `Goldens: <shot>, <shot>` line of `commit.txt` ONLY when the move is
+the intended effect, prove it from the before and after PNGs the run keeps in
+`.scratch\goldens-failures\`, and name the shots and the mechanism in your report. Do NOT run the complete `.\scripts\RunTests.ps1` battery; the orchestrator runs
 it on the merged tree.
 
 A red result is fixed, or proved not yours (red on your base commit without your change) and
@@ -125,7 +125,7 @@ the commit message and any transferable lesson as a `docs/verification.md` rule.
 
 Your final message is the only thing the orchestrator reads. Keep it under 40 lines:
 1. Outcome: closed / closed disproved / amended (question for the user, quoted) / blocked (why).
-2. What changed, by file, one line each. Name any golden re-pinned and why, with the proof.
+2. What changed, by file, one line each. Name any golden moved on purpose and why, with the proof.
 3. Verification actually run, with the real counts and results (a failure is reported, not hidden):
    one line `Battery: green` or `Battery: red: <failing suites>`, and each `Waiver:` line verbatim.
 4. Anything owed to the user (a look at the controls, a decision), one line each.
