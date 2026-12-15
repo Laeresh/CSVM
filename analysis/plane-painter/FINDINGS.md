@@ -1,0 +1,119 @@
+# Plane painter survey
+
+**Question.** Which texture areas do the stock planes use more than once, which installed HD models keep
+the original texture layout, what does a skin at 4x cost to rebuild and to send, and can paint be projected
+through the view across several textures? Asked by PLAN-plane-painter item A1, which holds the verdicts and
+recommendations.
+
+**Instrument.** `PaintSurveyProbe.cs` holds five in-engine suites, and `ScreenProjection.cs` the projection
+routine they test. Neither is part of the build. To run them, copy both into `CSVM/src/Testing/`, build with
+`-p:Optimize=true`, and run `scripts\RunProbe.ps1 "--run-tests=<suite>"`. Delete the copies afterwards.
+
+| Suite | Writes to `.scratch/a1/` |
+|---|---|
+| `probe-paint-uv` | `uv.txt`: shared areas, layout fit of the packs, UV hashes |
+| `probe-paint-cost` | `cost.txt`: composite, mipmaps and upload at 1x, 2x, 4x |
+| `probe-paint-gpu` | `gpu.txt`: a compute shader against `PlanePainter`'s arithmetic |
+| `probe-paint-size` | `size.txt`: packed difference layers. `CSVM_PROBE_PHOTO` names the picture |
+| `probe-paint-project` | `project.txt` and captures. `CSVM_PROBE_PLANES` lists the planes to capture |
+
+`probe-paint-uv` and `probe-paint-cost` read copies of the HD packs from `.scratch/a1/packs/` (`v10`,
+`ZLack`, `ZLackZip`, and `export`, an unedited export of the Devastator). The captures show original art and
+stay out of the repo.
+
+## Shared areas per skin (measured)
+
+Nearest LOD, rasterised at 2x. All shares are percent of the skin's used area. "Mirror" is an exact left
+and right pair and nothing else. "Sides" is what stays shared when left and right are apart, "parts" when
+every part on each side is apart too. "Places" is the most places one texel appears in. The two faces of a
+plate count as two places.
+
+| Plane | Skin | Size | Used | Shared | Mirror | Sides | Parts | Places |
+|---|---|---|---|---|---|---|---|---|
+| Hoplite | `agyro_fusalage1` | 256x128 | 54 | 76 | 51 | 24 | 19 | 6 |
+| Hoplite | `agyro_fusalage2` | 256x128 | 31 | 96 | 91 | 1 | 1 | 2 |
+| Hoplite | `agyro_fusalage3` | 256x128 | 51 | 77 | 54 | 23 | 19 | 5 |
+| Hoplite | `agyro_noglare` | 64x64 | 97 | 5 | 5 | 0 | 0 | 2 |
+| Hellhound | `hel_engine` | 128x128 | 66 | 100 | 2 | 98 | 98 | 8 |
+| Hellhound | `hel_fusalage1` | 256x64 | 42 | 98 | 98 | 0 | 0 | 2 |
+| Hellhound | `hel_spinner` | 64x64 | 98 | 100 | 1 | 97 | 97 | 10 |
+| Hellhound | `hel_wing` | 256x128 | 81 | 98 | 2 | 97 | 97 | 15 |
+| Balmoral | `bal_bunghole` | 64x64 | 100 | 100 | 0 | 99 | 53 | 8 |
+| Balmoral | `bal_flap` | 64x64 | 100 | 100 | 0 | 100 | 100 | 29 |
+| Balmoral | `bal_fuslage` | 256x128 | 69 | 97 | 72 | 24 | 22 | 8 |
+| Balmoral | `bal_spinner` | 64x64 | 67 | 98 | 0 | 95 | 95 | 4 |
+| Balmoral | `bal_wing` | 256x128 | 69 | 100 | 20 | 80 | 74 | 14 |
+| Bloodhawk | `blo_fin` | 128x128 | 55 | 74 | 74 | 0 | 0 | 2 |
+| Bloodhawk | `blo_fusalagebottom` | 256x128 | 59 | 5 | 0 | 5 | 1 | 3 |
+| Bloodhawk | `blo_fusalagetop` | 256x128 | 51 | 19 | 1 | 13 | 10 | 4 |
+| Bloodhawk | `blo_wing` | 256x128 | 50 | 85 | 3 | 82 | 82 | 11 |
+| Brigand | `bri_engine` | 64x64 | 97 | 100 | 2 | 93 | 93 | 4 |
+| Brigand | `bri_flap` | 64x64 | 100 | 100 | 0 | 100 | 100 | 11 |
+| Brigand | `bri_fuselage` | 256x64 | 55 | 96 | 96 | 0 | 0 | 2 |
+| Brigand | `bri_reartop` | 128x32 | 39 | 0 | 0 | 0 | 0 | 1 |
+| Brigand | `bri_spinner` | 64x64 | 60 | 92 | 92 | 0 | 0 | 2 |
+| Brigand | `bri_wingbottom` | 256x128 | 46 | 98 | 98 | 0 | 0 | 2 |
+| Brigand | `bri_wingcenter` | 128x128 | 100 | 99 | 0 | 97 | 89 | 13 |
+| Brigand | `bri_wingctrbtm` | 128x128 | 100 | 99 | 0 | 97 | 53 | 5 |
+| Brigand | `bri_wingtop` | 256x128 | 71 | 95 | 2 | 93 | 92 | 13 |
+| Devastator | `dev_engine` | 128x128 | 60 | 96 | 96 | 0 | 0 | 2 |
+| Devastator | `dev_fusalage1` | 256x64 | 74 | 95 | 86 | 9 | 8 | 4 |
+| Devastator | `dev_spinner` | 32x32 | 43 | 99 | 1 | 46 | 46 | 2 |
+| Devastator | `dev_wing` | 256x128 | 89 | 100 | 4 | 95 | 95 | 16 |
+| Devastator | `dev_wingedge` | 32x32 | 100 | 100 | 0 | 100 | 100 | 61 |
+| Devastator | `dev_wingflap` | 128x128 | 100 | 99 | 0 | 99 | 99 | 6 |
+| Firebrand | `fir_engine` | 64x64 | 75 | 87 | 9 | 1 | 1 | 4 |
+| Firebrand | `fir_fusalage` | 256x128 | 64 | 25 | 2 | 20 | 11 | 3 |
+| Firebrand | `fir_fusalagebot` | 256x128 | 66 | 15 | 0 | 15 | 8 | 2 |
+| Firebrand | `fir_spinner` | 64x64 | 74 | 100 | 8 | 91 | 89 | 6 |
+| Firebrand | `fir_tail` | 128x128 | 61 | 99 | 1 | 98 | 98 | 4 |
+| Firebrand | `fir_wing` | 256x128 | 66 | 92 | 6 | 85 | 85 | 7 |
+| Fury | `fur_cannon` | 64x64 | 98 | 96 | 30 | 65 | 65 | 7 |
+| Fury | `fur_engine` | 64x64 | 100 | 100 | 0 | 100 | 100 | 17 |
+| Fury | `fur_fusalage1` | 256x128 | 69 | 98 | 98 | 0 | 0 | 2 |
+| Fury | `fur_spinner` | 32x32 | 56 | 87 | 87 | 0 | 0 | 2 |
+| Fury | `fur_wing` | 256x128 | 85 | 99 | 3 | 95 | 95 | 14 |
+| Kestrel | `kes_flap` | 64x64 | 100 | 100 | 0 | 100 | 100 | 25 |
+| Kestrel | `kes_fuselage` | 256x64 | 71 | 81 | 16 | 65 | 65 | 5 |
+| Kestrel | `kes_gunhousing` | 32x128 | 57 | 96 | 90 | 6 | 6 | 3 |
+| Kestrel | `kes_wingbottom` | 256x128 | 64 | 97 | 86 | 11 | 0 | 5 |
+| Kestrel | `kes_wingtop` | 256x128 | 71 | 100 | 19 | 80 | 73 | 10 |
+| Peacemaker | `pea_cowling` | 128x128 | 70 | 97 | 0 | 97 | 97 | 4 |
+| Peacemaker | `pea_cowlingback` | 64x64 | 66 | 0 | 0 | 0 | 0 | 1 |
+| Peacemaker | `pea_flap` | 64x64 | 73 | 100 | 3 | 96 | 96 | 4 |
+| Peacemaker | `pea_fuslage` | 256x64 | 56 | 98 | 1 | 95 | 95 | 4 |
+| Peacemaker | `pea_spinner` | 64x64 | 70 | 73 | 0 | 53 | 53 | 3 |
+| Peacemaker | `pea_wing` | 256x128 | 88 | 100 | 0 | 100 | 100 | 16 |
+| Warhawk | `war_engine` | 32x64 | 59 | 100 | 0 | 100 | 91 | 6 |
+| Warhawk | `war_fin` | 128x128 | 33 | 50 | 6 | 0 | 0 | 2 |
+| Warhawk | `war_fusalage1` | 256x128 | 45 | 98 | 61 | 37 | 36 | 6 |
+| Warhawk | `war_spinner` | 64x64 | 44 | 99 | 1 | 98 | 93 | 6 |
+| Warhawk | `war_wing` | 256x128 | 86 | 100 | 2 | 98 | 98 | 12 |
+
+Four shipped skins have no triangle on the near model: `blo_cock`, `blo_spinner`, `kes_spinner`, and on the
+`ZDevastator` pack `dev_spinner`. Many skins wrap their UVs past the unit square, so every texel index needs
+a modulo.
+
+## Other geometry on the same skins (measured)
+
+- CSVM never draws the far LOD. Its UVs often put paint up to 1 m from where the near model has it.
+- Intact damage panels match the skin, except the Kestrel's.
+- Wreck pieces often use other texels (median 1.2 m off on the Warhawk), as under the original liveries.
+
+## Limits
+
+- **Measured:** every figure above and in the plan. Cost ran on a quiet machine, twice, optimised both
+  times; an unoptimised build was not measured. The projection's times did not wait for a quiet machine.
+- **Measured on few samples:** layout fit, on two packs and one export of a single plane.
+- **Size depends on the picture.** The heavy case used `appalachia_talus_scree.png.bin` from
+  `CSVM/data/generated_ground/hd/`, which is close to the worst for a real picture. It fills the free-paint
+  layer only; zones and surface add to it.
+- **Assumed:** control surfaces at rest, and one upload path (Forward+ on one NVIDIA card).
+
+## Instrument bugs
+
+- A suite runs inside one frame, so nothing flushes nested transforms to the renderer. The first captures
+  showed the camera at the origin and the plane's parts out of place, which read as missed paint. Call
+  `ForceUpdateTransform` on the camera and on every node before drawing.
+- A smooth wallpaper packed to a tenth of the size of a detailed texture. Look at the sample picture first.
+- `-p:Optimize=false` on an incremental build does not recompile; read the `code optimised=` line.

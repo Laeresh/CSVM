@@ -55,8 +55,9 @@ opens it on the plane being built, and `--paint-editor` opens it directly.
 The outline covers every surface visible inside it, across textures, so one stripe can run from the
 fuselage onto the wing. The area can then be filled, brushed inside, or take an image.
 
-**Mirrored areas.** Where a plane's left and right sides share one texture area, a stroke shows on both
-sides and text reads backwards on one. Both views mark those areas. Separate left and right textures are
+**Shared areas.** Most texture areas appear in more than one place: left and right, and on many planes also
+the wings, tail and control surfaces. A stroke shows in every such place, and text reads backwards in some.
+Both views mark those areas. Separate left and right textures are
 the plan's last building stage.
 
 **Other paint programs.** The layers export as PNG files. While that export is open, the editor reloads

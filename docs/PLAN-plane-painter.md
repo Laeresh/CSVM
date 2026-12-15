@@ -71,7 +71,8 @@ Rows 1 to 17 are the user's answers. Rows 18 to 24 are defaults the user accepte
 | Confidence | Items | What that means for you |
 |---|---|---|
 | **Traced to an exact mechanism in code** | A3, A4, F16 (what has to change) | Confirm the trace, then implement. |
-| **Leads only** | A1, A2, B5 to E15, G17 to H19 | The decisions are settled, the mechanisms are proposals. |
+| **Measured in A1** | B7, B8, C10, F16 (the size limit) | The method works on the stock planes, the limits are in A1. |
+| **Leads only** | A2, B5, B6, C9, C11 to E15, G17 (beyond the layout check), G18, H19 | The decisions are settled, the mechanisms are proposals. |
 
 **⚠ Worktree hazard.** `git stash` is repo-global and shared across worktrees, never use it in a
 worktree session here; use a local commit or a file copy.
@@ -84,8 +85,10 @@ worktree session here; use a local commit or a file copy.
 - The compositing formula is integer arithmetic, bit for bit in `PlanePainter` (`Div255`, `Tint`,
   `Over`; [paint.md](formats/paint.md), "Implementing this in the remake").
 - `FORTUNE` covers all eleven planes with 62 skins. Every other pattern covers one to three planes.
-- The prototype's Devastator uses skins of 1024x256 (wing), 512x256 (engine), 512x128 (fuselage),
-  256x256 (wing flap) and 64x64 (wing edge). At 4x the wing alone is 4096x1024.
+- The largest stock skin is 256x128, so 1024x512 at 4x. A whole plane holds 0.07 to 0.13 M texels at 1x
+  and 1.1 to 2.1 M at 4x.
+- The prototype's Devastator is an HD pack with larger skins: 1024x256 (wing), 512x256 (engine), 512x128
+  (fuselage), 256x256 (wing flap) and 64x64 (wing edge). At 4x its wing alone is 4096x1024.
 - The pattern is a number from 0 to 13 all the way through: `CustomPlaneDef.MaxPaintPattern` clamps it
   (`src/Flight/Hangar/CustomPlaneDef.cs:55`, `:244`, `:310`), the saved plane writes it
   (`CustomPlaneStore.cs:121`, `:243`), and it crosses the network as one byte
@@ -117,7 +120,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, groundwork in the game
 
-1. ☐ Survey shared texture areas and HD layouts, and measure 4x paint and 3D projection
+1. ☑ Survey shared texture areas and HD layouts, and measure 4x paint and 3D projection
 2. ☐ The paint job file: format, reader, writer, and rebuilding the finished skin
 3. ☑ The painter keeps transparency at 2x and 4x
 4. ☐ Named paint jobs beside the fourteen patterns: hangar, saves, career refit, viewer
@@ -178,7 +181,101 @@ decisions did not settle them.
 
 # Wave A, groundwork in the game
 
-## A1 ☐ Survey shared texture areas and HD layouts, and measure 4x paint and 3D projection
+## A1 ☑ Survey shared texture areas and HD layouts, and measure 4x paint and 3D projection
+
+**Landed.** The numbers below come from the probe in `analysis/plane-painter/`, whose `FINDINGS.md` holds
+the table of every skin, the run recipe and the limits. Machine: Ryzen 7 7800X3D, GeForce RTX 5080.
+
+**1. Shared texture areas.** Most of every plane's paint shows in more than one place, and a left and right
+mirror explains only part of it. "Left" is the share still doubled after left and right are separated.
+
+| Plane | Skins almost wholly a left and right mirror | Skins still shared within one side (shared %, left %) |
+|---|---|---|
+| Hoplite | fusalage2 | fusalage1 (76, 24), fusalage3 (77, 23) |
+| Hellhound | fusalage1 | engine (100, 98), spinner (100, 97), wing (98, 97) |
+| Balmoral | none | bunghole (100, 99), flap (100, 100), fuslage (97, 24), spinner (98, 95), wing (100, 80) |
+| Bloodhawk | fin | fusalagetop (19, 13), fusalagebottom (5, 5), wing (85, 82) |
+| Brigand | fuselage, spinner, wingbottom | engine (100, 93), flap (100, 100), wingcenter (99, 97), wingctrbtm (99, 97), wingtop (95, 93) |
+| Devastator | engine | fusalage1 (95, 9), spinner (99, 46), wing (100, 95), wingedge (100, 100), wingflap (99, 99) |
+| Firebrand | engine | fusalage (25, 20), fusalagebot (15, 15), spinner (100, 91), tail (99, 98), wing (92, 85) |
+| Fury | fusalage1, spinner | cannon (96, 65), engine (100, 100), wing (99, 95) |
+| Kestrel | gunhousing, wingbottom | flap (100, 100), fuselage (81, 65), wingtop (100, 80) |
+| Peacemaker | none | cowling (97, 97), flap (100, 96), fuslage (98, 95), spinner (73, 53), wing (100, 100) |
+| Warhawk | fin | engine (100, 100), fusalage1 (98, 37), spinner (99, 98), wing (100, 98) |
+
+Not listed: Hoplite `noglare` (5 % shared), Brigand `reartop` and Peacemaker `cowlingback` (nothing
+shared). A main wing skin also paints tail, elevators, rudders and ailerons, and the top and bottom of one
+wing often use the same texels, so one texel shows in up to 16 places (61 on the Devastator's wing edge).
+Giving every part on each side its own copy still leaves the main wing skins 53 to 100 % shared, apart from
+the Kestrel's and Brigand's `wingbottom`. Between 11 and 37 % of each plane's drawn surface (logos, cockpit,
+guns, propeller) has no `.BM` and takes no paint.
+
+**2. HD models.** The layout is a property of a skin, not of a model. The probe compares, texel by texel,
+the 3D point the pack paints with the nearest one the stock model paints.
+
+| Pack | Stock layout (median distance) | Own layout |
+|---|---|---|
+| Unedited export of the Devastator | all skins, 0.000 m | none |
+| `devastator_v10` | engine, fusalage1, spinner, wingedge, wingflap (up to 0.07 m) | wing (0.72 m) |
+| `ZDevastator_Eigener_Lack`, folder and zip alike | fusalage1, wingedge, wingflap | wing (0.70 m), engine (0.89 m) |
+
+A UV hash is stable across export, folder and zip, but it differs on nearly every edited skin, kept
+layout or not. Use it only as a quick exact match. Decide fit per skin by position: a median of at most
+0.10 m and at most 5 % of texels outside the stock islands separates every case above. Two packs of one
+plane are a small sample for those limits.
+
+**3. Cost** (medians in ms, optimised build, quiet machine; a skin of 1024x256 is the HD pack's wing):
+
+| Skin | Whole, as `PlanePainter` does it | Whole on all threads | Mipmaps whole | Upload whole | 64x64: composite, mips | 256x256: composite, mips |
+|---|---|---|---|---|---|---|
+| 256x128 (stock 1x) | 0.6 | 0.5 | 0.03 | 0.1 | 0.30 (warm-up), 0.03 | 0.7, 0.14 |
+| 512x256 (stock 2x) | 2.8 | 0.6 | 0.2 | 0.2 | 0.09, 0.02 | 1.4, 0.27 |
+| 1024x512 (stock 4x) | 10.3 | 1.7 | 1.1 | 1.2 | 0.09, 0.02 | 1.4, 0.23 |
+| 2048x512 (HD 2x) | 22 | 4.8 | 3.1 | 1.2 | 0.12, 0.02 | 2.0, 0.31 |
+| 4096x1024 (HD 4x) | 85 | 11 to 24 | 10.2 | 5.4 | 0.09, 0.04 | 1.4, 0.23 |
+
+**Recommendation: composite the changed rectangle on the CPU, rebuild its mipmaps there, and upload.** A
+256x256 step costs about 3 ms on a stock skin at 4x and 7 to 8 ms on the 4096x1024 one, where the whole
+upload is most of it. Copying only the rectangle through `RenderingDevice` takes 0.2 to 0.3 ms instead. The
+probe's partial mipmaps equal Godot's byte for byte. A compute shader using `uint` arithmetic also matched
+`PlanePainter` on all 16,777,216 bytes of a random 4096x1024 skin in 0.09 ms, so it is exact, but it still
+needs the changed layers uploaded and a second copy of the formula. It is the fallback, not the first choice.
+
+**4. Size** of one plane's difference layers, deflated. Light is a stripe and a logo; heavy covers every
+texel of the free-paint layer with a detailed photo-like texture.
+
+| Scale | Light | Heavy |
+|---|---|---|
+| 1x | 10 to 11 KB | 0.2 to 0.3 MB |
+| 2x | 38 to 40 KB | 0.7 to 1.3 MB |
+| 4x | 139 to 145 KB | 2.7 to 5.1 MB |
+
+A smooth picture packs about ten times smaller. Lossless WebP saves a further 20 %. PNG is about 20 %
+larger than plain deflate. **Recommended limit: 8 MB per plane, packed.** It holds the largest
+heavy stock job with room for surface edits. It does not hold a fully detailed 4x job on the HD Devastator
+(about 8.5 M texels, near 20 MB by the same ratio); that fits at 2x.
+
+**5. Projection.** Painting through the view works on all eleven planes. A stripe from fuselage to wing,
+from the side and from above (22 views at 4x), painted 306,039 paintable pixels inside the outline
+and missed 638. On the Bloodhawk the fuselage belly, which shares almost no texels, stays clean.
+`analysis/plane-painter/ScreenProjection.cs` is clean enough to be B7's starting point.
+
+- **Speed is the open problem.** Preparation takes 0.2 to 1.4 s once per plane, a stripe 27 to 334 ms, a
+  48-pixel dab 3 to 39 ms (machine not quiet). A dab must run off the main thread or get cheaper.
+- **Cutout occluders hide too much.** The Fury's cockpit frame is a two-sided cutout texture, and the
+  routine treats its holes as solid. That is most of the 186 pixels missed there.
+- **A triangle with two corners on one texel takes no paint**. That is most of the 324 pixels missed on
+  the Kestrel from above.
+- The 69 pixels missed on the Brigand from above are unexplained.
+- Logos lie just above the skin. A tolerance of 2 cm paints under them, and they still draw on top.
+- 64 to 100 % of the painted texels also show elsewhere: the stripe appears on the other wing, the tail and
+  the wing undersides. The projection is right and the shared texture repeats it.
+- The Verify line's checker texture was not flown. The repeated stripe in the captures shows the same sharing.
+- Control surfaces were measured at rest only. CSVM draws only the nearest LOD of a plane.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The numbers the later items rest on: which parts of each stock plane share texture between
 left and right, which installed HD models keep the original layout, what a 4x skin costs to rebuild and
@@ -341,8 +438,9 @@ compositing, never a copy of the formula.
 **Model recommendation.** High.
 
 **Verify.** Unit tests on the document: stroke, undo, redo and eraser each give the expected texels, and
-a full undo gives the saved data back. Painting at 4x on a 4096x1024 skin stays smooth.
-<TODO: the frame-time limit, from A1's timings>
+a full undo gives the saved data back. On the
+development machine (A1), one 256x256 brush step, composite, mipmaps and upload together, takes at most
+4 ms on a 1024x512 skin (stock at 4x) and at most 10 ms on a 4096x1024 one (HD at 4x).
 
 **⚠ Traps.** Cap the undo history by memory, not by count: one full 4x fill is far larger than a dab.
 
@@ -351,14 +449,17 @@ a full undo gives the saved data back. Painting at 4x on a 4096x1024 skin stays 
 **Goal.** The 3D plane shows every stroke as it happens, clicking it opens the texture under the cursor,
 and the brush, fill, eraser and colour picker work on it.
 
-**Evidence (confidence: lead-only, pending A1).** The livery lab already repaints a parked plane through
+**Evidence (confidence: measured in A1, method proven on all eleven stock planes).**
+`analysis/plane-painter/ScreenProjection.cs` is the routine to start from. The livery lab already repaints a parked plane through
 `PlaneBuilder.Repaint`. `VegetationGround.RayHit` (`src/Mech3/VegetationGround.cs:223`) is an existing
 ray test over plain triangles. Nothing updates part of a texture today.
 
 **Approach.** Build the plane as `HangarPreviewStage` does. Collect its triangles with texture and UVs.
 Build one projection routine from A1 that answers which texels of which skins lie under a screen shape
 and are visible. The brush, the line, the polygon tool and placed images all use it. Recomposite only
-the changed rectangle and upload that. Dabs on the 3D plane keep one size on the surface.
+the changed rectangle and upload that. Dabs on the 3D plane keep one size on the surface. A1's dab takes 3
+to 39 ms and the plane's preparation up to 1.4 s, so run both off the main thread and show the stroke when
+each result arrives.
 
 **Model recommendation.** Max: it is the hardest and most shared piece of the editor.
 
@@ -368,21 +469,25 @@ finished view in the editor equals the flown plane's skin byte for byte.
 
 **⚠ Traps.** Control surfaces and propellers move; preview them at rest. HD replacement meshes keep
 the skin but have other triangles, so collect triangles from what is drawn, not from the gamez model.
-Paint a small margin beyond each UV edge, or the mipmaps show the old colour along seams.
+Paint a small margin beyond each UV edge, or the mipmaps show the old colour along seams. Read the alpha
+of a cutout texture before letting it hide paint, and give a triangle whose UVs collapse to a line its
+texels. `PlaneBuilder` keeps its material-to-texture table private; A1's probe read it by reflection.
 
 ## B8 ☐ Marks on mirrored texture areas
 
-**Goal.** Both views show which areas appear twice on the plane.
+**Goal.** Both views show which areas appear more than once on the plane.
 
-**Evidence (confidence: lead-only, pending A1).** The shared areas come from A1's overlap survey.
+**Evidence (confidence: measured in A1).** Most skins are shared almost everywhere, so a plain "appears
+twice" mark would cover nearly the whole plane. Showing where else the area under the cursor appears says
+more than a tint.
 
 **Approach.** Turn A1's overlap test into a small routine run when a skin opens, so it also covers HD
 models. Tint or hatch the shared areas, switchable. Text and images placed there show a warning icon.
 
 **Model recommendation.** Medium.
 
-**Verify.** The marks on the Devastator match A1's list, and a stroke in a marked area shows on both
-sides in one capture.
+**Verify.** The marks on the Devastator match A1's list, and a stroke in a marked area shows in every
+marked place in captures.
 
 **⚠ Traps.** Two triangles that share an edge do not overlap. Test with a tolerance.
 
@@ -415,8 +520,9 @@ look on another machine; the saved job therefore also keeps the drawn result. Ch
 **Goal.** The player clicks points on the plane, drags them until the outline fits, then fills the area,
 brushes inside it, or places an image in it.
 
-**Evidence (confidence: lead-only, pending A1).** The user asked for this tool. The outline covers every
-surface visible inside it (Decisions 8).
+**Evidence (confidence: measured in A1).** The user asked for this tool. The outline covers every
+surface visible inside it (Decisions 8). A1 painted such an outline across fuselage and wing on every stock
+plane in 27 to 334 ms, so the live cover display needs a background job or a coarser answer while dragging.
 
 **Approach.** Each point sticks to the plane where it was clicked, so turning the view keeps it in
 place. The area is worked out from the view at the moment the player applies it. Reuse B7's routine with
@@ -553,8 +659,10 @@ downloads the same one twice.
 **Evidence (confidence: traced for the decal route it copies, lead-only for size).** Custom decals cross
 as `PlaneDecalMessage` parts of up to 60,000 bytes ahead of the plane's build, assembled by
 `NetDecalInbox` (`src/Net/NetDecalMessages.cs`). The host rule is `NetPlaneRules.AllowDecals`
-(`src/Net/NetPlaneMessages.cs:145`), off by default. A decal takes at most five parts; a 4x plane needs
-many more. <TODO: the size limit per plane, from A1's measurement>
+(`src/Net/NetPlaneMessages.cs:145`), off by default. A decal takes at most five parts. **The limit is
+8 MB packed per plane** (A1): a light 4x job is about 145 KB or 3 parts, the heaviest stock one 5.1 MB or
+about 90, and the limit itself 140. Also limit the unpacked texel count, since a smooth picture packs far
+smaller than it unpacks.
 
 **Approach.** The build names the job by content hash. A machine without it asks for it, and receives
 only the flown plane's part of the job, in parts at a limited rate, through the host. Received jobs stay
@@ -586,8 +694,10 @@ job flies on it.
 name, so zones, free paint and surface can all reach such a model. Its order of precedence is in
 [model-packs.md](formats/model-packs.md), "Liveries".
 
-**Approach.** The job records which layout a plane was painted for: the stock one, or a pack's, known by
-a hash of its UVs. On another layout the game uses Fortune. The base is the pack's own `.BM` or mask for
+**Approach.** The job records, for each skin, which layout it was painted for: the stock one or a pack's. A1
+shows one pack mixing both, and a UV hash that changes even where the layout is kept. So store a coarse
+table of texel to position per skin, compare by distance, and use the hash only as a quick exact match. A
+skin whose layout does not fit wears Fortune. The base is the pack's own `.BM` or mask for
 that pattern, else the model's own texture as a blank start. Do not store the pack's pixels in the job,
 for the same reason as the original's.
 
@@ -597,7 +707,7 @@ for the same reason as the original's.
 opens with its own layout, takes paint and flies it. With the package removed the plane wears Fortune.
 A plane mod does the same.
 
-**⚠ Traps.** In multiplayer the other machine may run another model of the same plane. The layout hash
+**⚠ Traps.** In multiplayer the other machine may run another model of the same plane. The layout check
 decides there too. A player can install a new version of a pack with changed UVs.
 
 ## G18 ☐ Separate left and right textures
@@ -605,11 +715,16 @@ decides there too. A player can install a new version of a pack with changed UVs
 **Goal.** On a plane whose sides share texture, the player can split a skin and paint each side on its
 own, so text reads correctly on both.
 
-**Evidence (confidence: lead-only, pending A1).** Decided in Decisions 12.
+**Evidence (confidence: measured in A1).** Decided in Decisions 12. ⚠ A copy for the right side frees the
+skins that are a pure mirror: most fuselages, fins and a few engines. It does not free the wings, whose
+texels repeat on tail and control surfaces and on the top and bottom of the same wing. Text on a wing would
+still repeat, and read backwards on one face. Freeing a wing would need a copy per surface, not
+per side; A1 did not measure what that costs.
 
 **Approach.** Splitting copies the skin into a second set of layers for the right side. The plane build
 gives triangles of the shared area on the right side the second texture. Only split skins cost more.
-Design it once A1's list shows which planes and parts need it.
+**Open question for the user:** split only left and right, or let the player give any surface its own
+texture.
 
 **Model recommendation.** High: it changes how every painted plane is built.
 
