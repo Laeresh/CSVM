@@ -388,6 +388,56 @@ consumer. `dev_fusalagetop` appears in no pair and no pattern ships a `.BM` for 
 fuselage spine keeping its shipped ZBD skin is the original's behaviour; it is also a separate
 64x64 texture whose UVs tile to about U = 4.45, so the side atlas would not fit it.
 
+### Surfaces
+
+One texel of a skin shows in up to 16 places, so the remake divides each plane's triangles into
+**surfaces**: pieces a player sees as one, such as the top of the left wing. A paint of CSVM's own
+(`PaintScheme.SurfacePaint`) can give a surface its own copy of the skin, and only its triangles draw that
+copy. Every other surface, and a plane whose paint has no copy, draws the shared skin as the original does.
+A copy is a whole skin, and the surface shows its own part of it.
+
+The division comes from the stock model in `planes.zbd`, at rest and undamaged, with the shipped
+`polygon_patches.json` applied. Triangles join where they share an edge in space and in the texture. These
+patches then merge where they carry the same name and no texel would show twice. A two-sided triangle has a
+surface on each face.
+
+A name is lower case ASCII, built as `side-part-facing`, with each word left out where it does not apply:
+
+- **Side** is `left` or `right` by position, or by the direction it faces for a plate on the centre line.
+  A piece that spans both sides has no side word.
+- **Part** is `wing`, `tail`, `nose`, `body`, `fin`, `pod`, `aileron`, `elevator`, `rudder`, `spinner` or
+  `turret`. It follows the model's node names, so the Devastator's forward elevators count as elevators.
+- **Facing** is `top`, `bottom`, `front`, `rear`, `outer` or `inner`, or `left` or `right` on the centre
+  line. It is left out where the side and part have one surface.
+- A further surface of the same name takes `-2`, `-3` and so on, in the model's own polygon order.
+- `trim` collects pieces below 0.5 m² that fit no surface without a repeat.
+
+Two kinds of surface do repeat texels, and paint on them repeats too. One is `trim`. The other is a piece
+whose own triangles tile the texture, such as the Kestrel's flaps or the Devastator's wing edge, which
+stays one surface.
+
+| Plane | Surfaces | Plane | Surfaces |
+|---|---|---|---|
+| Hoplite | 18 | Firebrand | 20 |
+| Hellhound | 24 | Fury | 42 |
+| Balmoral | 53 | Kestrel | 33 |
+| Bloodhawk | 14 | Peacemaker | 33 |
+| Brigand | 46 | Warhawk | 38 |
+| Devastator | 36 | | |
+
+`CSVM.Tests/PlaneSurfacesTests.cs` holds every name per skin. ⚠ Saved and shared paints store these names,
+so a change to the rules loses the paint of each surface it renames.
+
+Everything drawn in the body's place takes the name of the stock surface it matches by texture position,
+place and facing: torn panels, wreck pieces, and a model pack's mesh. The cockpit's copy of the body is
+drawn in other units, so it matches by texture position, side and facing. The limits:
+
+- A pack with its own texture layout gets the right surface almost everywhere, with single triangles off at
+  wing edges, but the paint on it does not fit its texels.
+- A plane mod's own texture names have no stock surface, so they take no copy.
+- The aircraft a cutscene stages (`AircraftStage.cs`) wear the shared skin alone.
+- The ground shadow reads no texture.
+
 ### Patterns are per aircraft
 
 A pattern covers only the planes it ships skins for, which is why the original's paint UI

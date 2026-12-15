@@ -123,7 +123,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ Survey shared texture areas and HD layouts, and measure 4x paint and 3D projection
 2. ☑ The paint job file: format, reader, writer, and rebuilding the finished skin
 3. ☑ The painter keeps transparency at 2x and 4x
-20. ☐ Each surface can wear its own copy of a skin
+20. ☑ Each surface can wear its own copy of a skin
 4. ☐ Named paint jobs beside the fourteen patterns: hangar, saves, career refit, viewer
 
 ### Wave B, the editor
@@ -389,7 +389,44 @@ Existing paint goldens stay unchanged.
 **⚠ Traps.** ⚠ `CopyAlphaFrom` must read the archive's own pixels, never `original.GetImage()`; its
 comment says why. `TruncateAlphaToNibble` runs after the mipmaps and has to keep doing so.
 
-## A20 ☐ Each surface can wear its own copy of a skin
+## A20 ☑ Each surface can wear its own copy of a skin
+
+**Landed.** Every paintable skin of the eleven stock planes is divided into named surfaces, 357 in all and
+14 (Bloodhawk) to 53 (Balmoral) per plane. A paint can give any of them its own copy, and only that surface
+draws it. The rules, the counts and the limits are in [paint.md](formats/paint.md), "Surfaces". The full list of
+names is in `CSVM.Tests/PlaneSurfacesTests.cs`.
+
+- **Supplying a paint.** `PaintScheme.SurfacePaint` is a delegate, `PaintBitmap? (string skin, string? surface)`.
+  `skin` is the `.BM` name as `PlanePainter.SkinNameFor` gives it, so `dev_fusalage1` and not `dev_fusalage`.
+  A null surface asks for the shared skin, and an answer there goes ahead of every pattern and pack. Because it
+  sits on the scheme, every seat, AI plane, preview and repaint takes it without further changes.
+- **Listing surfaces.** `PlaneSurfaces.For(gamez, root).Of(texture).Names`. `Faces` gives the triangles of each.
+- **Repeats.** A flat piece that tiles its texture stays one surface, and paint on it repeats (28 surfaces, all
+  flaps, edges and small plates). Loose pieces under 0.5 m² share a `trim` surface per side.
+
+**Cost** (Ryzen 7 7800X3D, RTX 5080, optimised build). Without copies a plane builds the same meshes in the same
+time, 4 to 10 ms. The division takes 20 to 105 ms once per plane and session, and only where a paint asks for a
+copy. With every surface copied, 12 to 66 mesh surfaces are added to the 52 to 104 a plane draws. At 4x the copies hold
+27 to 76 MB of texture memory per plane against 6 to 11 MB for the shared skins, and such a build takes 0.2 to
+0.5 s, nearly all of it compositing. At 1x it is 2 to 5 MB and 0.06 to 0.16 s.
+
+**For later items.**
+- A4: `PaintScheme.ToString` does not name the paint, and `AiAirframePool.KeyFor` and the AI painters are keyed on
+  it, so add the job's id there. `PlanePainter.PatternMissesAircraft` does not know of a job either.
+- A4 and B7: composite the copies off the main thread or ahead of the build. Half a second is a visible stall.
+- B7: the first stroke on a surface changes the set of copies, so `PlaneBuilder.Repaint` then divides the meshes
+  again. A stroke on a surface that has its copy only swaps the texture.
+- F16: 8 MB packed holds about 3.3 M texels of photo detail at A1's ratio. The surfaces of one plane have 1.5 to 7.6 M
+  texels of their own at 4x, so a job that covers every surface that way reaches about 18 MB on the
+  Devastator. Ordinary jobs and every 2x job fit. Limit the unpacked texels too, counting each copy as a whole skin.
+- G17: `SkinSurfaces.Divide` takes the triangles of any mesh. The prototype's HD Devastator takes the stock names
+  with single triangles off at the wing edge, and its paint does not fit its own layout.
+
+**Not covered.** The aircraft a cutscene stages wear the shared skin alone.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A painted plane can show different paint on two surfaces that use the same texels, so a stripe
 stays where it was drawn and text on a wing reads correctly. A surface nobody painted differently keeps
@@ -741,7 +778,7 @@ as `PlaneDecalMessage` parts of up to 60,000 bytes ahead of the plane's build, a
 `NetDecalInbox` (`src/Net/NetDecalMessages.cs`). The host rule is `NetPlaneRules.AllowDecals`
 (`src/Net/NetPlaneMessages.cs:145`), off by default. A decal takes at most five parts. **The limit is
 8 MB packed per plane** (A1): a light 4x job is about 145 KB or 3 parts, the heaviest stock one 5.1 MB or
-about 90, and the limit itself 140. Also limit the unpacked texel count, since a smooth picture packs far
+about 90, and the limit itself 140. A job that covers every surface's own copy (A20) at 4x can exceed it. Also limit the unpacked texel count, since a smooth picture packs far
 smaller than it unpacks.
 
 **Approach.** The build names the job by content hash. A machine without it asks for it, and receives

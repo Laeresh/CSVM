@@ -65,6 +65,9 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/PaintJobFile.cs`, reads, checks and writes a paint job as a folder or zip, and hashes one plane's part.
 - `src/Mech3/PaintJobSkins.cs`, the finished skin of a paint job: the base `.BM` scaled up with the job's layers over it.
 - `src/Mech3/PaintJobs.cs`, the paint jobs under `<dataRoot>/Mods/Paint` and the ones left out, with reasons.
+- `src/Mech3/PlaneSurfaces.cs`, the named surfaces of a stock plane, per texture, worked out once per archive.
+- `src/Mech3/SkinSurfaces.cs`, divides one texture's triangles into named surfaces that show each texel once, and matches a drawn triangle to one.
+- `src/Mech3/SurfaceCopies.cs`, gives the surfaces of a built plane that have their own paint a mesh surface and material each.
 - `src/Mech3/DecalPixels.cs`, a player's own decal as 256x256 RGBA8 pixels, and the deflate it crosses the wire and the saved plane in, inflated only to exactly that size.
 - `src/Mech3/MilitiaFits.cs`, the militia table read once against vehicle.json: each militia's pattern and the def it flies an airframe as, which paint and arm a bot seat.
 - `src/Mech3/MilitiaPaint.cs`, each militia's paint pattern by display name, which is all a militia decides on Instant Action.

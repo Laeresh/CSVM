@@ -265,9 +265,27 @@ swaps the three decal placeholders. `SkinNameFor` decides which `.BM` a model te
 from, the original pairing the two by table rather than by name. Given a plane mod's `ModTint.cs`, it
 tints the materials that names, and on a mod's own surfaces any `*_noselogo`/`_taillogo`/`_winglogo` takes the decal. `FollowAlphaDepth` paints every live
 painter's alpha-plane skins and decals again in place at a live switch's depth. A skin painted at a whole
-multiple of the original's size keeps the original's alpha (suite `paint-skin-alpha`). The composite formula, the
-shading-plane choice and the bottom-up `.BM` rows are decode, and belong to [../formats/paint.md](../formats/paint.md),
-[../formats/rof.md](../formats/rof.md) and [../org/paint.md](../org/paint.md). Read those before changing a composite step.
+multiple of the original's size keeps the original's alpha (suite `paint-skin-alpha`). `CopyFor` composites the copy one surface wears, off the scheme's
+`SurfacePaint`, which also answers for the shared skin ahead of every pattern (`SurfaceCopies.cs`). The composite formula,
+shading-plane choice and bottom-up `.BM` rows belong to [../formats/paint.md](../formats/paint.md), [../formats/rof.md](../formats/rof.md) and [../org/paint.md](../org/paint.md). Read those before changing a composite step.
+
+## src/Mech3/PlaneSurfaces.cs
+The surfaces of one stock plane by texture: it collects the undamaged outside's triangles (`PaintTriangle`) off
+the gamez model, in the model root's rest frame, and has `SkinSurfaces.cs` divide each texture on first use.
+Engine-free and cached per archive. ⚠ Its names are stored in saved paints.
+Rules and counts: [../formats/paint.md](../formats/paint.md), "Surfaces". Coverage: `CSVM.Tests/PlaneSurfacesTests.cs`.
+
+## src/Mech3/SkinSurfaces.cs
+Divides one texture's triangles, from any mesh, into named surfaces that show each texel once (`Divide`), and
+names the surface a drawn triangle stands for (`Match`). Engine-free. Both compare every pair of triangles, so a
+dense mesh costs time. Rules: [../formats/paint.md](../formats/paint.md), "Surfaces". Read `PlaneSurfaces.cs` next.
+
+## src/Mech3/SurfaceCopies.cs
+Splits a built plane's meshes where the paint has a copy for a surface, after `SceneBuilder.cs` has built
+them, so a paint without copies costs nothing. `PlaneBuilder.cs` hands it the body, the wreck, the interior and the
+stereo twins. A copied surface takes a copy of the skin's material (`SceneBuilder.SurfaceCopy`), and a two-sided plate whose faces
+differ takes one per face (`ShaderTwins.FaceCopy`). `Repaint` swaps textures, and divides anew only where another set of surfaces
+has copies. A divided mesh keeps the whole one under `SceneBuilder.GamezMeshMeta`, so hulls ignore the paint. Suite: `plane-surface-copies`.
 
 ## src/Mech3/MilitiaFits.cs
 The militia table read once against `vehicle.json`, both halves off one parse: `PatternFor` is a

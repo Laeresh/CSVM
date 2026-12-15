@@ -1,0 +1,276 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Godot;
+
+namespace CSVM.Mech3;
+
+/// <summary>
+/// Gives the surfaces of one built plane that have a paint of their own (<see cref="PlanePainter.CopyFor"/>)
+/// a material each. It moves their triangles into mesh surfaces of their own once the plane is built, so
+/// a paint without copies changes nothing. Any mesh drawn in the plane's place takes the names of the stock
+/// surfaces it stands for. Those are wreck pieces, torn panels, the cockpit's body and a pack's meshes.
+/// </summary>
+internal sealed class SurfaceCopies
+{
+    private static readonly StringName Albedo = "albedo_tex";
+
+    private readonly GameZ _gamez;
+    private readonly GameZNode _root;
+    private readonly List<Tree> _trees = new();
+
+    // Each divided instance with its undivided mesh, and whether this put the gameplay mesh's meta on it.
+    private readonly Dictionary<MeshInstance3D, (Mesh Whole, bool Marked)> _divided = new();
+
+    // The material of each part of a skin's material: a surface's copy, or the rest of a two-sided one's
+    // face. Back is null for both faces.
+    private readonly Dictionary<(ShaderMaterial Skin, string? Surface, bool? Back), (ShaderMaterial Material, string Texture)> _worn = new();
+
+    // The texture and surface of every copy the paint has.
+    private HashSet<(string Texture, string Surface)> _copied = new();
+
+    public SurfaceCopies(GameZ gamez, GameZNode root) => (_gamez, _root) = (gamez, root);
+
+    /// <summary>Divides a tree <paramref name="scene"/> built for the plane, as its paint asks, and keeps it
+    /// for <see cref="Repaint"/>.</summary>
+    /// <param name="placed">Whether its meshes stand where the plane's do (<see cref="SkinSurfaces.Match"/>).</param>
+    public void Wear(Node3D tree, SceneBuilder scene, bool placed, PlanePainter? painter) =>
+        Add(new Tree(() => Meshes(tree), scene, placed), painter);
+
+    /// <summary>The same for the stereo interior's twins, which stand for their originals' nodes.</summary>
+    public void WearTwins(IReadOnlyList<BodyTwin> twins, SceneBuilder scene, PlanePainter? painter) =>
+        Add(new Tree(() => twins.Where(t => GodotObject.IsInstanceValid(t.Original)).Select(t => (t.Twin, NodeOf(t.Original))), scene, true), painter);
+
+    /// <summary>Follows a new painter. The meshes change only where another set of surfaces has copies.
+    /// ⚠ That drops the surface overrides of a divided mesh, so nothing in flight may be repainted so.</summary>
+    public void Repaint(PlanePainter? painter)
+    {
+        var copied = CopiedBy(painter);
+        if (copied.SetEquals(_copied))
+        {
+            foreach (var ((skin, surface, _), (material, texture)) in _worn)
+                Paint(material, skin, texture, surface, painter);
+            return;
+        }
+
+        foreach (var (instance, (whole, marked)) in _divided)
+        {
+            if (!GodotObject.IsInstanceValid(instance))
+                continue;
+            for (int s = 0; s < instance.GetSurfaceOverrideMaterialCount(); s++)
+                instance.SetSurfaceOverrideMaterial(s, null);
+            instance.Mesh = whole;
+            if (marked)
+                instance.RemoveMeta(SceneBuilder.GamezMeshMeta);
+        }
+
+        _divided.Clear();
+        _worn.Clear();
+        _copied = copied;
+        foreach (var tree in _trees)
+            Divide(tree, painter);
+    }
+
+    private static IEnumerable<(MeshInstance3D Instance, int Node)> Meshes(Node node)
+    {
+        if (!GodotObject.IsInstanceValid(node))
+            yield break;
+        foreach (var child in node.GetChildren())
+        {
+            if (child is MeshInstance3D mesh && mesh.Name.ToString() == "mesh")
+                yield return (mesh, NodeOf(mesh));
+            foreach (var below in Meshes(child))
+                yield return below;
+        }
+    }
+
+    private static int NodeOf(MeshInstance3D mesh) =>
+        mesh.GetParent() is { } node && node.HasMeta(AnimRuntime.IndexMeta) ? (int)node.GetMeta(AnimRuntime.IndexMeta) : -1;
+
+    // One part of a surface's triangles, with the vertices it uses in an order of its own.
+    private static Godot.Collections.Array Part(Godot.Collections.Array arrays, List<int> corners)
+    {
+        int vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length;
+        bool indexed = arrays[(int)Mesh.ArrayType.Index].VariantType != Variant.Type.Nil;
+        var order = corners;
+        int[] index = Array.Empty<int>();
+        if (indexed)
+        {
+            order = corners.Distinct().ToList();
+            var at = order.Select((v, i) => (v, i)).ToDictionary(p => p.v, p => p.i);
+            index = corners.Select(c => at[c]).ToArray();
+        }
+
+        T[] Pick<T>(T[] all)
+        {
+            int each = all.Length / vertices;
+            var some = new T[order.Count * each];
+            for (int i = 0; i < order.Count; i++)
+                Array.Copy(all, order[i] * each, some, i * each, each);
+            return some;
+        }
+
+        var part = new Godot.Collections.Array();
+        part.Resize((int)Mesh.ArrayType.Max);
+        for (int a = 0; a < (int)Mesh.ArrayType.Max; a++)
+        {
+            part[a] = a == (int)Mesh.ArrayType.Index ? (indexed ? index : default(Variant)) : arrays[a].VariantType switch
+            {
+                Variant.Type.PackedVector3Array => Pick(arrays[a].AsVector3Array()),
+                Variant.Type.PackedVector2Array => Pick(arrays[a].AsVector2Array()),
+                Variant.Type.PackedColorArray => Pick(arrays[a].AsColorArray()),
+                Variant.Type.PackedFloat32Array => Pick(arrays[a].AsFloat32Array()),
+                Variant.Type.PackedByteArray => Pick(arrays[a].AsByteArray()),
+                Variant.Type.PackedInt32Array => Pick(arrays[a].AsInt32Array()),
+                _ => default,
+            };
+        }
+
+        return part;
+    }
+
+    private static void Paint(ShaderMaterial material, ShaderMaterial skin, string texture, string? surface, PlanePainter? painter) =>
+        material.SetShaderParameter(Albedo, surface != null && painter?.CopyFor(texture, surface) is { } copy
+            ? copy : skin.GetShaderParameter(Albedo));
+
+    private void Add(Tree tree, PlanePainter? painter)
+    {
+        _trees.Add(tree);
+        if (painter is not { HasCopies: true })
+            return;
+        if (_copied.Count == 0)
+            _copied = CopiedBy(painter);
+        Divide(tree, painter);
+    }
+
+    private HashSet<(string Texture, string Surface)> CopiedBy(PlanePainter? painter)
+    {
+        var copied = new HashSet<(string, string)>();
+        if (painter is not { HasCopies: true })
+            return copied;
+        var surfaces = PlaneSurfaces.For(_gamez, _root);
+        foreach (string texture in surfaces.Textures)
+        {
+            foreach (string surface in surfaces.Of(texture)!.Names)
+            {
+                if (painter.CopyFor(texture, surface) != null)
+                    copied.Add((texture.ToLowerInvariant(), surface));
+            }
+        }
+
+        return copied;
+    }
+
+    private void Divide(Tree tree, PlanePainter? painter)
+    {
+        if (_copied.Count == 0)
+            return;
+        foreach (var (instance, node) in tree.Meshes())
+        {
+            if (node < 0 || node >= _gamez.Nodes.Count || instance.Mesh is not ArrayMesh whole || _divided.ContainsKey(instance)
+                || Divided(whole, tree, FrameOf(_gamez.Nodes[node]), painter) is not { } divided)
+            {
+                continue;
+            }
+
+            instance.Mesh = divided;
+            // A hull read off the mesh must not follow the paint.
+            bool mark = !instance.HasMeta(SceneBuilder.GamezMeshMeta);
+            if (mark)
+                instance.SetMeta(SceneBuilder.GamezMeshMeta, whole);
+            _divided[instance] = (whole, mark);
+        }
+    }
+
+    // The mesh with its copied surfaces' triangles last, each in a mesh surface of its own, or null where
+    // it shows none. What is left keeps its material and its order.
+    private ArrayMesh? Divided(ArrayMesh whole, Tree tree, in Transform3D frame, PlanePainter? painter)
+    {
+        string? TextureOf(int s) => whole.SurfaceGetMaterial(s) is ShaderMaterial skin && tree.Scene.TextureOf(skin) is { } texture
+            ? Path.GetFileNameWithoutExtension(texture).ToLowerInvariant() : null;
+        if (!Enumerable.Range(0, whole.GetSurfaceCount()).Any(s => TextureOf(s) is { } t && _copied.Any(c => c.Texture == t)))
+            return null;
+        var mesh = new ArrayMesh();
+        var copies = new List<(Godot.Collections.Array Arrays, ShaderMaterial Material, string Name)>();
+        void Emit(Mesh.PrimitiveType type, Godot.Collections.Array arrays, Material material, string name)
+        {
+            mesh.AddSurfaceFromArrays(type, arrays);
+            mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
+            mesh.SurfaceSetName(mesh.GetSurfaceCount() - 1, name);
+        }
+
+        for (int s = 0; s < whole.GetSurfaceCount(); s++)
+        {
+            var arrays = tree.Scene.SurfaceArrays(whole, s);
+            string name = whole.SurfaceGetName(s);
+            var type = whole.SurfaceGetPrimitiveType(s);
+            if (type != Mesh.PrimitiveType.Triangles || TextureOf(s) is not { } texture || whole.SurfaceGetMaterial(s) is not ShaderMaterial skin
+                || Parts(arrays, texture, ShaderTwins.IsTwoSided(skin), tree.Placed, frame) is not { } parts)
+            {
+                Emit(type, arrays, whole.SurfaceGetMaterial(s), name);
+                continue;
+            }
+
+            foreach (var ((surface, back), corners) in parts)
+            {
+                if (surface == null && back == null)
+                {
+                    Emit(type, Part(arrays, corners), skin, name);
+                    continue;
+                }
+
+                if (!_worn.TryGetValue((skin, surface, back), out var worn))
+                {
+                    _worn[(skin, surface, back)] = worn = (tree.Scene.SurfaceCopy(skin, back), texture);
+                    Paint(worn.Material, skin, texture, surface, painter);
+                }
+
+                copies.Add((Part(arrays, corners), worn.Material, surface ?? name));
+            }
+        }
+
+        foreach (var (arrays, material, name) in copies)
+            Emit(Mesh.PrimitiveType.Triangles, arrays, material, name);
+        return copies.Count > 0 ? mesh : null;
+    }
+
+    // The corners of each part of one mesh surface, or null where none of it has a copy. A two-sided
+    // triangle whose faces differ goes into two parts, one per face.
+    private Dictionary<(string? Surface, bool? Back), List<int>>? Parts(Godot.Collections.Array arrays, string texture, bool twoSided, bool placed, in Transform3D frame)
+    {
+        if (!_copied.Any(c => c.Texture == texture) || PlaneSurfaces.For(_gamez, _root).Of(texture) is not { } surfaces)
+            return null;
+        var at = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var uv = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+        int[] index = arrays[(int)Mesh.ArrayType.Index].VariantType == Variant.Type.Nil
+            ? Enumerable.Range(0, at.Length).ToArray() : arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+        var parts = new Dictionary<(string?, bool?), List<int>>();
+        for (int i = 0; i + 2 < index.Length && uv.Length == at.Length; i += 3)
+        {
+            int a = index[i], b = index[i + 1], c = index[i + 2];
+            var (front, back) = surfaces.Match(new PaintTriangle(at[a], at[b], at[c], uv[a], uv[b], uv[c], string.Empty, false).Placed(frame), placed);
+            string? Copied(string surface) => _copied.Contains((texture, surface)) ? surface : null;
+            string? on = Copied(front), behind = twoSided ? Copied(back) : on;
+            foreach (var part in on == behind ? new (string?, bool?)[] { (on, null) } : new (string?, bool?)[] { (on, false), (behind, true) })
+            {
+                if (!parts.TryGetValue(part, out var corners))
+                    parts[part] = corners = new List<int>();
+                corners.AddRange(new[] { a, b, c });
+            }
+        }
+
+        return parts.Keys.Any(p => p.Item1 != null) ? parts : null;
+    }
+
+    // Where a node stands in the model's rest frame, the one PlaneSurfaces divides in.
+    private Transform3D FrameOf(GameZNode node)
+    {
+        var frame = Transform3D.Identity;
+        for (var at = node; at != null && at != _root; at = _gamez.ParentOf(at))
+            frame = (at.Local ?? Transform3D.Identity) * frame;
+        return frame;
+    }
+
+    private sealed record Tree(Func<IEnumerable<(MeshInstance3D Instance, int Node)>> Meshes, SceneBuilder Scene, bool Placed);
+}

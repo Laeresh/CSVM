@@ -1390,6 +1390,23 @@ void light() {{
         && _materialAlpha.TryGetValue(material, out var alpha) && alpha != TransparencyClass.BlendSurface
         && ShaderTwins.FamilyOf(shader) == "world" && ShaderTwins.IsTracked(shaderMaterial);
 
+    /// <summary>The texture <paramref name="material"/> is painted over, by the name the substitution hook
+    /// takes, or null for a material this builder did not texture.</summary>
+    internal string? TextureOf(ShaderMaterial material) =>
+        _ownPainted.TryGetValue(material, out var own) ? own.Name
+            : _texturedMaterials.Find(t => ReferenceEquals(t.Material, material)).TextureName;
+
+    /// <summary>A copy of a <paramref name="skin"/> material for one surface, with the same alpha and
+    /// interior placement. <paramref name="back"/> narrows a two-sided one to its back or its front.</summary>
+    internal ShaderMaterial SurfaceCopy(ShaderMaterial skin, bool? back)
+    {
+        var copy = back is { } side ? ShaderTwins.FaceCopy(skin, side) : ShaderTwins.Copy(skin);
+        _materialAlpha[copy] = AlphaOf(skin);
+        if (_interiorPlaced.Contains(skin.GetInstanceId()))
+            _interiorPlaced.Add(copy.GetInstanceId());
+        return copy;
+    }
+
     /// <summary>The arrays a surface of this fullbright builder's mesh was committed from. Any other
     /// mesh gets Godot's read-back, which copies the surface off the GPU.</summary>
     internal Godot.Collections.Array SurfaceArrays(ArrayMesh mesh, int surface) =>

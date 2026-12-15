@@ -98,6 +98,9 @@ public sealed class PlaneBuilder
     // A flat body cockpit's twin material copies, by the airframe material each copies.
     private readonly Dictionary<ShaderMaterial, ShaderMaterial> _flatCopies = new();
     private SceneBuilder? _stereoBodyScene;
+    // The surfaces that wear a paint of their own, over every tree this builder drew.
+    private SurfaceCopies? _copies;
+    private List<BodyTwin>? _flatBody;
     private PaintScheme? _scheme;
     private PatternLibrary _patterns;
     private PlanePainter? _painter;
@@ -286,7 +289,7 @@ public sealed class PlaneBuilder
     /// (<see cref="BodyTwins.Flat"/>), outside the <paramref name="hide"/> subtrees. <see cref="Repaint"/> reaches
     /// their material copies. Call it before stores hang, which then get none.</summary>
     public List<BodyTwin> FlatBody(Node3D built, Node3D panel, IEnumerable<string> hide) =>
-        BodyTwins.Flat(built, panel, hide, _flatCopies);
+        _flatBody = BodyTwins.Flat(built, panel, hide, _flatCopies);
 
     /// <summary>Builds the subtree rooted at the named node (e.g. "player_bhawk"), with the model
     /// pack's <c>rig.json</c> for that node applied (<see cref="PlaneRigPatch"/>). Throws
@@ -303,6 +306,7 @@ public sealed class PlaneBuilder
         _scene.OwnMeshes = ModAirframes.MeshesFor(rootName);
         int replacedBefore = _scene.ReplacedMeshCount;
         var built = _scene.BuildSubtree(root, Skip)!;
+        CopiesOf(root).Wear(built, _scene, placed: true, _painter);
         if (_scene.ReplacedMeshCount > replacedBefore)
         {
             Log.Info("world", $"HD models: {_scene.ReplacedMeshCount - replacedBefore} mesh instance(s) of {rootName} drawn from {(_scene.OwnMeshes != null ? "its mod's plane.glb" : "the model pack")}");
@@ -384,7 +388,11 @@ public sealed class PlaneBuilder
         int replacedBefore = _scene.ReplacedMeshCount;
         var built = _scene.BuildSubtree(found.Value.Node, _ => false);
         if (built != null)
+        {
             built.Transform = found.Value.Acc;
+            CopiesOf(root).Wear(built, _scene, placed: true, _painter);
+        }
+
         if (_scene.ReplacedMeshCount > replacedBefore)
         {
             Log.Info("world", $"HD models: {_scene.ReplacedMeshCount - replacedBefore} wreck piece mesh(es) of {rootName} drawn from the model pack");
@@ -406,11 +414,22 @@ public sealed class PlaneBuilder
         _scene.Repaint();
         _interiorScene?.Repaint();
         _stereoBodyScene?.Repaint();
+        _copies?.Repaint(_painter);
         foreach (var (original, copy) in _flatCopies)
         {
             copy.SetShaderParameter("albedo_tex", original.GetShaderParameter("albedo_tex"));
         }
+
+        foreach (var (original, twin) in _flatBody ?? new List<BodyTwin>())
+        {
+            if (GodotObject.IsInstanceValid(twin) && GodotObject.IsInstanceValid(original) && twin.Mesh != original.Mesh)
+                BodyTwins.Dress(twin, original, _flatCopies);
+        }
     }
+
+    // The nodes no undamaged exterior draws, whatever a build asks for: PlaneSurfaces divides the rest.
+    internal static bool LeavesOutside(string name) =>
+        SkipNames.Contains(name) || IsDamagePanel(name, out _) || IsDockingHook(name) || PropParts.IsDynamic(PropParts.Classify(name));
 
     // ⚠ Blur disc textures must alpha-blend, never scissor: their alpha peaks around 26%,
     // which a scissor cutout erases outright.
@@ -463,6 +482,8 @@ public sealed class PlaneBuilder
         _painter = new PlanePainter(_textures, _patterns, _scheme, _skinPrefix, _livery);
         Log.Info("world", $"[paint] {root.Name} ({_skinPrefix}): {_scheme}{(_painter.PatternMissesAircraft ? $", pattern '{_scheme.FolderName}' ships no {_skinPrefix} skins, decals only" : "")}");
     }
+
+    private SurfaceCopies CopiesOf(GameZNode root) => _copies ??= new SurfaceCopies(_gamez, root);
 
     // The airframe's builder, and a stereo body cockpit's second one, whose twins the stereo interior lifts.
     private SceneBuilder AirframeScene(bool raceGhost, bool stereo) =>
@@ -600,6 +621,8 @@ public sealed class PlaneBuilder
                 ReplacedPlateTriangles += CockpitPlate.CutReplaced(n3d, InteriorMaterials);
             }
 
+            // After the plate is cut: a split mesh carries the same meta as a model pack's.
+            CopiesOf(root).Wear(n3d, _interiorScene, placed: false, _painter);
             built.AddChild(n3d);
             CockpitInterior = n3d;
             if (body)
@@ -684,6 +707,7 @@ public sealed class PlaneBuilder
 
         _stereoBody.AddRange(BodyTwins.Stereo(built, copy, _stereoBodyScene, Cockpit!.Hide, CockpitPanel!));
         copy.Free();
+        CopiesOf(root).WearTwins(_stereoBody, _stereoBodyScene, _painter);
         Log.Info("world", $"cockpit: {_stereoBody.Count} airframe mesh(es) twinned for the stereo interior");
     }
 

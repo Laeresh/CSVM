@@ -47,6 +47,10 @@ public sealed class PaintScheme
     /// for it, null to paint its decals only (<see cref="PlanePainter.PatternMissesAircraft"/>).</summary>
     public string? WhereMissing;
 
+    /// <summary>A paint of this scheme's own, per skin and per surface, over the pattern's. Null for none.
+    /// ⚠ <see cref="ToString"/> does not tell it, so a cache keyed on that must add what does.</summary>
+    public SurfacePaint? SurfacePaint;
+
     // player_fortune ships a pattern name and NO colours (they live engine-side, wherever the
     // pattern defaults are kept, still not located), so the catalog entry has to supply them.
     // Red / black / white, the same shape every shipped scheme has (identity colour, dark

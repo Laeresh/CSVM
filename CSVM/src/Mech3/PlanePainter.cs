@@ -7,6 +7,11 @@ using Godot;
 
 namespace CSVM.Mech3;
 
+/// <summary>The paint a scheme has of its own for a skin, or null for none. The skin is named as
+/// <see cref="PlanePainter.SkinNameFor"/> names it, in any case. <paramref name="surface"/> is a name of
+/// <see cref="SkinSurfaces"/>, or null for the skin every other surface shares. A copy is a whole skin.</summary>
+public delegate PaintBitmap? SurfacePaint(string skin, string? surface);
+
 /// <summary>
 /// Applies a <see cref="PaintScheme"/> to one aircraft: paints its skins from the original's
 /// per-pattern region masks and swaps the three decal placeholders. Built per plane instance,
@@ -44,6 +49,9 @@ public sealed class PlanePainter
     // baseName -> the substitute texture (painted skin or swapped decal); null = leave as is.
     private readonly Dictionary<string, ImageTexture?> _cache = new(StringComparer.OrdinalIgnoreCase);
 
+    // The surfaces' own copies, by baseName and surface; null = the surface shares the skin.
+    private readonly Dictionary<(string Skin, string Surface), ImageTexture?> _copies = new();
+
     // baseName -> the archive texture a painted skin copied its alpha from.
     private readonly Dictionary<string, ImageTexture?> _originals = new(StringComparer.OrdinalIgnoreCase);
 
@@ -74,7 +82,10 @@ public sealed class PlanePainter
     public PaintScheme Scheme => _scheme;
 
     /// <summary>The skins and decals this painter substituted, for an instrument to read.</summary>
-    public IEnumerable<ImageTexture> Painted => _cache.Values.OfType<ImageTexture>();
+    public IEnumerable<ImageTexture> Painted => _cache.Values.Concat(_copies.Values).OfType<ImageTexture>();
+
+    /// <summary>Whether a surface can have a paint of its own (<see cref="CopyFor"/>).</summary>
+    public bool HasCopies => _scheme.SurfacePaint != null;
 
     /// <summary>Skins this painter actually repainted, for a one-line build summary.</summary>
     public int PaintedSkins { get; private set; }
@@ -174,6 +185,18 @@ public sealed class PlanePainter
         return made ?? original;
     }
 
+    /// <summary>The texture one surface wears in place of the skin <see cref="Substitute"/> gave, or null
+    /// where it shares that skin. Composited once, so a wave of one livery shares it.</summary>
+    public ImageTexture? CopyFor(string materialTextureName, string surface)
+    {
+        if (!HasCopies)
+            return null;
+        var baseName = System.IO.Path.GetFileNameWithoutExtension(materialTextureName).ToLowerInvariant();
+        if (!_copies.TryGetValue((baseName, surface), out var copy))
+            _copies[(baseName, surface)] = copy = PaintedSkin(baseName, _originals.GetValueOrDefault(baseName), surface);
+        return copy;
+    }
+
     // The original loader's integer arithmetic, bit for bit (docs/formats/paint.md). Div255 is one
     // off rounded division on some triple products, as in the loader.
     internal static int Div255(int x) => (int)(((257u * (uint)x) + 32768u) >> 16);
@@ -247,9 +270,9 @@ public sealed class PlanePainter
     // Paints one skin from the pattern's mask set. Null when this pattern ships no .BM for
     // that part (it stays the shipped ZBD texture), which is normal: a pattern covers the
     // airframe skins, not spinners, shadows or cockpit interiors.
-    private ImageTexture? PaintedSkin(string baseName, ImageTexture? original)
+    private ImageTexture? PaintedSkin(string baseName, ImageTexture? original, string? surface = null)
     {
-        if (SkinImage(baseName, original) is not { } img)
+        if (SkinImage(baseName, original, surface) is not { } img)
             return null;
         PaintedSkins++;
         return TextureUpload.Create(img);
@@ -279,15 +302,21 @@ public sealed class PlanePainter
     // The airframe's tint for a surface with no .BM of its own for this pattern. A tinted surface's UVs
     // no longer follow the original's, so crimson.rof's .BM never reaches it.
     private ModTint? TintOf(string baseName) =>
-        _livery?.Mask(_scheme.FolderName, SkinNameFor(baseName)) == null ? _livery?.TintFor(_scheme.FolderName, baseName) : null;
+        _scheme.SurfacePaint?.Invoke(SkinNameFor(baseName), null) == null && _livery?.Mask(_scheme.FolderName, SkinNameFor(baseName)) == null
+            ? _livery?.TintFor(_scheme.FolderName, baseName) : null;
 
-    private Image? SkinImage(string baseName, ImageTexture? original)
+    private Image? SkinImage(string baseName, ImageTexture? original, string? surface = null)
     {
         string skin = SkinNameFor(baseName);
-        var bm = _livery?.Mask(_scheme.FolderName, skin)
-            ?? (TintOf(baseName) == null && baseName.StartsWith(_prefix + "_", StringComparison.OrdinalIgnoreCase)
-                ? _library.Skin(_scheme.FolderName, skin)
-                : null);
+        var bm = _scheme.SurfacePaint?.Invoke(skin, surface);
+        if (surface == null)
+        {
+            bm ??= _livery?.Mask(_scheme.FolderName, skin)
+                ?? (TintOf(baseName) == null && baseName.StartsWith(_prefix + "_", StringComparison.OrdinalIgnoreCase)
+                    ? _library.Skin(_scheme.FolderName, skin)
+                    : null);
+        }
+
         if (bm == null)
             return null;
 
@@ -371,6 +400,17 @@ public sealed class PlanePainter
                 repainted++;
             }
         }
+
+        foreach (var ((baseName, surface), made) in _copies)
+        {
+            if (made != null && _textures.UploadsFourBitAlpha(baseName)
+                && SkinImage(baseName, _originals.GetValueOrDefault(baseName), surface) is { } img)
+            {
+                TextureUpload.Replace(made, img);
+                repainted++;
+            }
+        }
+
         return repainted;
     }
 }
