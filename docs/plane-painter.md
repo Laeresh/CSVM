@@ -63,7 +63,7 @@ label looks straight at that side, with the whole plane in view.
 | Polygon | 3D plane |
 | Rivet, panel-line and smoothing brushes | Surface layer |
 | Wear brush | Free paint |
-| Undo and redo | Everything |
+| Undo and redo | Paint and items of the open plane. The three default colours and an added plane have no undo. |
 
 **Placed items.** What the line, rectangle and ellipse tools draw stays picked as an item, with handles to move, turn and
 resize it. A press outside its frame, Enter or Escape lets it go, and the press then does what the tool does. While an item

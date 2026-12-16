@@ -161,7 +161,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave H, close
 
-19. ☐ Guide, at-the-controls checks, close
+19. ◐ Guide, at-the-controls checks, close
 
 ## Dependency and parallelism notes
 
@@ -1414,7 +1414,42 @@ copy instead.
 
 # Wave H, close
 
-## H19 ☐ Guide, at-the-controls checks, close
+## H19 ◐ Guide, at-the-controls checks, close
+
+**Landed.** Players have a guide, [guides/plane-painter.md](guides/plane-painter.md), linked from the README, the readmes of the
+Windows and Linux downloads, PROJECT_CONTEXT.md and `docs/cli.md`. The developer's part, a faction's paint in the game's own
+data, is in [guides/livery-editor.md](guides/livery-editor.md), "Shipping a paint job for a faction". `docs/cli.md` already
+described `--paint-editor` and `--paint=job:` as the code has them and gained only the link.
+
+**Open.**
+
+- The checks at the controls. The list is one run in order, handed to the user outside the repository.
+- The credit in the release notes. The notes of v0.9.0 belong to a published release and no later draft exists. The guide and the
+  README's Credits carry it already. For the notes: "The plane painter began with p3r3gr1ne, who had the idea and built the prototype."
+- `docs/plane-painter.md` and this plan go when the checks are done.
+
+**What has to move before `docs/plane-painter.md` goes.** The guide holds what a player needs and leaves out the exact rules. These
+are nowhere else in full:
+
+| Section | To |
+|---|---|
+| "Placed items": one part, All Parts, letters kept for a machine without the font, limits | `formats/paint-jobs.md`, "The editor's items", as far as it lacks them |
+| "Polygon tool" and "Detail brushes": how the cut stays with an item, the smallest mark, what lies over what | `docs/architecture/UI.md`, at the painter's entries |
+| "Shared areas" and "One rule for both views" | The same |
+| "Other paint programs": paint on both sides, undo, a save for a plane that is not open, when the folder is swept | `formats/paint-jobs.md`, "Layers edited in another program" |
+| "Planes": what lies under the paint, the stand-in, parts of a large mod | `formats/paint-jobs.md`, "Planes drawn by a pack or a mod", as far as it lacks them |
+| "Where a player's repaint shows" | `formats/paint-jobs.md`, "A faction" |
+| "Multiplayer" | Nothing. `org/multiplayer-messages.md` has it. |
+
+**Links that change then.** `docs/architecture/Mech3.md`, the `PaintOutside.cs` entry, to `formats/paint-jobs.md`. PROJECT_CONTEXT.md's
+"Current status" loses both links and keeps the guide. The comments under `analysis/plane-painter/` that name this plan lose the name.
+
+**Corrected: undo.** `docs/plane-painter.md` gives undo and redo as working on everything. The three default colours, an added plane and
+the job list's actions have none, and opening another plane ends the history. The guide says so.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Players can learn the painter from a guide, and the user has judged it in use.
 

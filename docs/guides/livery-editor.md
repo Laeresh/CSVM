@@ -73,6 +73,32 @@ and decals. Run it from the repository root:
 .\RunDev.ps1 -- --viewer --plane=player_fury --paint=hughes "--paint-color=200,30,30/40,40,40/220,220,220" "--paint-decal=12,none,my_logo"
 ```
 
+## Shipping a paint job for a faction
+
+A job painted in the [plane painter](plane-painter.md) can become a faction's paint for everyone. This works only in a game
+started from a source checkout.
+
+1. Open the painter's **Paint Jobs** list, pick the job and press **Assign**.
+2. Set **Save In** to **Game Data**, pick the **Faction** and press **Assign**.
+
+That writes the job's finished layers to `CSVM/data/paint_jobs/<id>/`, with the job's folder name as the id, and the job's id,
+colours and decals into the faction's `paint`. A job without decals keeps the faction's. Planes the job doesn't cover fly
+FORTUNE in the faction's colours. The painter also draws the pictures this page previews the job with.
+
+Your own job in `Mods/Paint` stays the one to paint on. Assign it again to replace the shipped copy. To end it, press
+**Remove paint** on this page, save, and delete the job's folder. The dialog's **Clear** is for repaints in your own game.
+
+Assign refuses a job that shows an original skin, one whose id is an original pattern's name, and one painted on an HD
+model's own texture layout.
+
+Before you commit:
+
+- Look at every plane of the job. A piece of original art that was resized, turned or recoloured passes every check.
+- Run `.\scripts\CheckPaintJobs.ps1`, which the commit hook runs as well, and the unit tests in
+  `CSVM.Tests/ShippedPaintTests.cs`. What they check is in
+  [the format page](../formats/paint-jobs.md#shipped-jobs).
+- Commit `CSVM/data/paint_jobs/<id>/` together with `CSVM/data/career_factions.json`.
+
 ## Saving
 
 **Save** writes the changed factions' `paint` fields into `CSVM/data/career_factions.json` and
