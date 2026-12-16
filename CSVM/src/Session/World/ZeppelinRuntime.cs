@@ -267,22 +267,22 @@ public sealed partial class ZeppelinRuntime : Node
         return true;
     }
 
-    /// <summary>A career prize strikes its colours: held as <see cref="Hold"/> holds it, its broadside
+    /// <summary>A career prize strikes its colours: it slows to <paramref name="drift"/> m/s along its net, its broadside
     /// disengaged and the guns on it switched off. Every round and ram on its parts is refused, so no
     /// gas bag can burst a captured hull. One-way; false for an unknown node.</summary>
-    public bool Surrender(string node)
+    public bool Surrender(string node, float drift)
     {
         if (Find(node) is not { } zep)
         {
             return false;
         }
 
-        zep.Held = true;
+        zep.Motion.Drift = drift;
         zep.Surrendered = true;
         zep.Shielded = true;
         SetCannonsEngaged(node, false, "the surrender");
         int silenced = Turrets()?.SetActivatedUnder(zep.Host, false) ?? 0;
-        Log.Info("flight", $"zep: '{zep.Def.Node}' surrenders, held, {silenced} turret(s) switched off, every hit on it refused");
+        Log.Info("flight", $"zep: '{zep.Def.Node}' surrenders, slowing to {drift:0.#} m/s, {silenced} turret(s) switched off, every hit on it refused");
         return true;
     }
 
@@ -472,8 +472,9 @@ public sealed partial class ZeppelinRuntime : Node
         ReplicaAt(index) is { } replica && replica.Receive(sequence, position, speed, yawRad, pitchRad);
 
     /// <summary>What the host sends for the zeppelin at <paramref name="index"/>: where its hull
-    /// stands, its heading and pitch, and its speed. False for a hull out of the world, held or
-    /// dead, which does not move. A scripted hull reports its script's pose at speed zero.</summary>
+    /// stands, its heading and pitch, and its speed. False for a hull out of the world, switched off
+    /// or dead. A scripted hull reports its script's pose at speed zero. ⚠ Keep sending a surrendered hull: a guest
+    /// dead-reckons the last speed it was sent, so silence would fly its copy on.</summary>
     public bool TryReadPath(int index, out Vector3 position, out float speed, out float yawRad, out float pitchRad)
     {
         position = default;
@@ -720,14 +721,6 @@ public sealed partial class ZeppelinRuntime : Node
                 // record's own `deactivated`, see Wake) or switched off by Instant Action's own
                 // builder (F12, see Hold).
                 StillParts(zep);
-                if (zep.Surrendered && !zep.Shielded)
-                {
-                    // A boarded prize stays held, yet its bags burst and its sections die. Its death frees it to sink.
-                    PollDamage(zep);
-                    StepDoomed(zep, dt);
-                    zep.Held = !zep.Dead;
-                }
-
                 continue;
             }
             if (!zep.Dead && Driven(zep.Host))
@@ -832,6 +825,12 @@ public sealed partial class ZeppelinRuntime : Node
             }
 
             StepPartVelocities(zep, dt);
+            if (zep.Shielded)
+            {
+                // A surrendered prize only flies: polled here, a section already doomed could burst it before it is boarded.
+                continue;
+            }
+
             if (!zep.Dead && zep.SealRate > 0f)
             {
                 StepSeals(zep, dt);

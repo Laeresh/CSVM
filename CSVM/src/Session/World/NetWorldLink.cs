@@ -617,8 +617,8 @@ internal sealed class NetWorldLink
         return true;
     }
 
-    // Every hull that moves, by placement index. A hull out of the world, held or dead is skipped
-    // with its sequence unspent. The guest's copy holds where the last sample left it.
+    // Every hull that moves, by placement index. A hull out of the world, switched off or dead is
+    // skipped with its sequence unspent. A surrendered one drifts on and is still sent.
     private void SendZeppelins()
     {
         if (_zeppelins is not { } zeppelins)
