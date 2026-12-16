@@ -26,3 +26,9 @@ server/systemd/*.service text eol=lf
 # git runs the pre-push hook through sh, which reads a CR as part of the command. Checked out LF on
 # every OS, so the copy `CheckPushGreen.ps1 -Install` makes runs.
 scripts/hooks/* text eol=lf
+
+# The Godot editor writes these LF. Checked out CRLF, each one it saves shows as modified with an empty
+# diff.
+*.tres text eol=lf
+*.tscn text eol=lf
+project.godot text eol=lf
