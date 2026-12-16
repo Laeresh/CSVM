@@ -560,11 +560,17 @@ internal static class CareerSuites
         "the --career-seed=108 strike on C3 names two sites: each site's targets stand in the world, every dump our own crate models "
         + "(#464), and each site is its own primary. "
         + "The first site destroyed meets its objective alone and the sortie flies on; a quit then stamps the first site MET and the second "
-        + "MISSED, and on a second flight every site and enemy down wins it with every site stamped MET")]
+        + "MISSED, the quit's result carries the share of a tip's haul its targets down took, and on a second flight every site and enemy down wins it with every site stamped MET")]
     internal static void CareerMultiSiteStrike(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
-        FlySortie(ctx, MultiSiteSeed, (c, session, career, _) => StrikeSites(c, session, career, all: false));
+        static SessionSpec Tip(SessionSpec spec)
+        {
+            var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
+            return seated.WithCareerSortie(seated.World.CareerSortie!.Value with { Haul = 4_000 });
+        }
+
+        FlySortie(ctx, MultiSiteSeed, (c, session, career, _) => StrikeSites(c, session, career, all: false), Tip);
         FlySortie(ctx, MultiSiteSeed, (c, session, career, _) => StrikeSites(c, session, career, all: true));
     }
 
@@ -4393,6 +4399,9 @@ internal static class CareerSuites
             var stamps = career.Ending is { } quit ? CSVM.UI.Menu.Original.CareerSortieDebrief.Stamps(career.Mission, quit) : Array.Empty<bool>();
             ctx.Check(career.Ending is { PrimaryMet: false, Quit: true } && stamps.Take(sites.Count).SequenceEqual(sites.Select(o => o.Site == 0)),
                 $"a quit fails the contract and the debrief stamps the first site MET and every other MISSED: [{string.Join(", ", stamps)}]");
+            double share = standing.Count(t => t.Site == 0) / (double)standing.Count;
+            ctx.Check(career.Contract.Tip && career.Ending?.Result.LootShare == share && share is > 0.0 and < 1.0,
+                $"the quit keeps the loot of the targets down: {career.Ending?.Result.LootShare:0.00} of the haul, {share:0.00} of the targets");
             return;
         }
 

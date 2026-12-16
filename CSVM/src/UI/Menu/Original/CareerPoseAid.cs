@@ -768,12 +768,8 @@ internal sealed class CareerPoseAid
         FillSeats(state);
         state.Zeppelin.SetLevel(ZeppelinModule.Brig, Zeppelin.MaxLevel);
         state.Hands.Captain.Sorties = state.Tunes.DoubleCrossGraceSorties;
-        foreach (var port in CareerPorts.All.TakeWhile(_ => !state.Voyage.Board.Offers.Any(o => o.DoubleCross)))
-        {
-            state.Voyage.MoorAt(port.Id);
-        }
-
-        var contract = state.Jobs.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.DoubleCross) ?? state.Voyage.Board.Offers[0]).Id)!;
+        state.Voyage.Board.Post(Enumerable.Range(1, 5000).Select(s => ContractBoard.FirstOffer((ulong)s)).First(o => o.DoubleCross) with { Id = 900 });
+        var contract = state.Jobs.Accept(900)!;
         var fliers = state.Hands.Crew.Where(c => c.IsPilot).Select(c => (int?)c.Id).Prepend(state.Hands.Captain.Id).ToList();
         var planes = state.Planes.Take(3).Select((_, i) => new PlaneReport
         {

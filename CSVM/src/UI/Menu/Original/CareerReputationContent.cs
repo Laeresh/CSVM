@@ -25,7 +25,7 @@ internal static class CareerReputationContent
     {
         ArgumentNullException.ThrowIfNull(state);
         var named = state.Voyage.Board.Offers.Cast<Contract?>().Append(state.Jobs.ActiveContract)
-            .SelectMany(c => new[] { c?.EmployerFaction, c?.TargetFaction });
+            .SelectMany(c => new[] { c?.Sponsor, c?.TargetFaction });
         return state.Standing.All.Keys.Concat(named).Concat(state.Broker.At(state.Voyage.Moored).Select(b => b.Id)).OfType<string>().Distinct(StringComparer.Ordinal)
             .OrderByDescending(state.Standing.Of).ThenBy(Factions.NameOf, StringComparer.Ordinal).ToList();
     }

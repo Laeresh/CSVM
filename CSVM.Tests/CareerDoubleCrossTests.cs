@@ -73,8 +73,8 @@ public class CareerDoubleCrossTests
         {
             var a = new ContractBoard();
             var b = new ContractBoard();
-            a.Refresh(seed, 1, Tunes);
-            b.Refresh(seed, 1, Tunes, hated);
+            a.Refresh(seed, 1, Tunes.Paid());
+            b.Refresh(seed, 1, Tunes.Paid(), hated);
             plain += a.Offers.Count(o => o.DoubleCross);
             disliked += b.Offers.Count(o => o.DoubleCross);
             Assert.All(a.Offers.Zip(b.Offers), p => Assert.True(!p.First.DoubleCross || p.Second.DoubleCross));

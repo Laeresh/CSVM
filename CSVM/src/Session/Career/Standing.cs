@@ -73,9 +73,9 @@ public sealed class Standing
         Moved?.Invoke(faction);
     }
 
-    /// <summary>Applies a flown <paramref name="contract"/>: met, the employer gains <see cref="CareerTunes.StandingGainOf"/>,
+    /// <summary>Applies a flown <paramref name="contract"/>: met, the employer gains <see cref="CareerTunes.StandingGain"/>,
     /// the target loses <see cref="CareerTunes.StandingTargetLoss"/>, each wave's militia on a unique contract. Failed, the employer loses
-    /// <see cref="CareerTunes.StandingFailedLoss"/>, but for a tip, which is owed to nobody.
+    /// <see cref="CareerTunes.StandingFailedLoss"/>, but for a tip, which is owed to nobody. A met tip adds 0 to <see cref="CareerTunes.StandingHeardMax"/> in its place, the lower of two draws.
     /// The contract's broker gains <see cref="CareerTunes.BrokerTrust"/> or loses as the employer does, and a broker who is the employer moves once. No other faction moves.</summary>
     public void Weigh(Contract contract, bool met, Factions factions, CareerTunes tunes)
     {
@@ -90,7 +90,8 @@ public sealed class Standing
             return;
         }
 
-        Change(employer, tunes.StandingGainOf(contract));
+        var heard = CareerDice.For(contract.Seed, "heard");
+        Change(employer, contract.Tip ? Math.Min(heard.Range(0, 0, tunes.StandingHeardMax), heard.Range(1, 0, tunes.StandingHeardMax)) : tunes.StandingGain);
         foreach (string? target in UniqueContracts.PresetOf(contract) is { } preset ? (IEnumerable<string?>)UniqueContracts.TargetsOf(preset) : new[] { contract.TargetFaction })
         {
             Change(target, -tunes.StandingTargetLoss);

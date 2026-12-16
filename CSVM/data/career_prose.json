@@ -1990,64 +1990,74 @@
     }
   },
   "tips": {
+    "sources": [
+      "a dock worker",
+      "a drunk navigator",
+      "one of our deckhands",
+      "a barman",
+      "a mail pilot",
+      "a fuel seller",
+      "a released prisoner",
+      "a customs clerk"
+    ],
     "CargoRaid": {
       "story": [
-        "Nobody hired us for this one, Captain. {employer} let slip that a cargo zeppelin of {target} is working {place}, with {haul} in the purser's safe. Make her strike her colours, get aboard, and it all comes home with us.",
-        "A clerk in {port} likes a drink and {employer} like a clerk who drinks. Word is {target} is moving {haul} by cargo zeppelin {place}. Shoot out her engines, board her, and mind the strongroom doesn't burn.",
-        "I bought three rounds for this, so listen. {target} has a fat cargo ship {place}, and {employer} would love to see her robbed. There's {haul} aboard for whoever makes her strike her colours first.",
-        "{employer} won't put their name to it, but they gave us the route. {target} flies a cargo zeppelin {place} with {haul} under lock and key. No fee, no questions, and whatever we carry off is ours."
+        "Nobody hired us for this one, Captain. I heard from {source} that {target} has a cargo zeppelin {place} with {haul} aboard. Shoot out her engines and board her. The money is ours.",
+        "{source} told me about a cargo zeppelin of {target} flying {place}. She carries {haul}. Make her surrender and take it. Don't shoot her down, or the money burns.",
+        "I bought {source} a few drinks and it paid off. {target} is moving {haul} by cargo zeppelin {place}. We have to board her to get it.",
+        "Here's some work for ourselves, Captain. {target} flies a cargo zeppelin {place}, and {source} swears there is {haul} on her. Stop her engines and go aboard."
       ],
       "treasure": [
-        "This one's no payroll, Captain. {employer} say {target} is shipping {haul} by cargo zeppelin {place}, listed as machine parts. Force her down to strike her colours, board her, and leave the machine parts.",
-        "Somebody at {target} thinks crates marked 'kitchenware' fool people. {employer} know better: it's {haul}, riding in a cargo zeppelin {place}. Board her and bring it home in one piece, then we find a buyer.",
-        "You have an eye for nice things, Captain, so here's one. {haul} is crossing {place} in the hold of a cargo zeppelin of {target}. {employer} told us, and they told us first. Make her strike her colours before the word gets round."
+        "This is a big one, Captain. I heard from {source} that {target} is shipping {haul} by cargo zeppelin {place}. Make her surrender, board her and bring it home.",
+        "{source} saw the crate being loaded: {haul}. It's on a cargo zeppelin of {target} {place}. Don't shoot her down. We need her in one piece.",
+        "{target} wants to keep this quiet, but {source} talked. There is {haul} on a cargo zeppelin {place}. We take it and then look for a buyer."
       ]
     },
     "ZeppelinAssault": {
       "story": [
-        "{employer} passed us a name and a heading. {target} has a war zeppelin {place} carrying {haul} to pay its crews. She has guns and an escort, so bring her down hard and we pick the money out of what's left.",
-        "Paydays make people careless, Captain. {target} is flying {haul} {place} in an armed zeppelin, and {employer} want it to go missing. Take the hull or take her down, the strongbox is ours either way.",
-        "Big ship, big guns, big purse. That's {target}'s zeppelin {place}, and {employer} swear there's {haul} aboard. Nobody's paying us to try, only to succeed.",
-        "I don't like the broadside on her, but I like {haul}. {target} is sending it {place} aboard a zeppelin with fighters all round. {employer} gave us the route, and the rest is up to you."
+        "{target} has a war zeppelin {place}, and {source} says the crew's pay is aboard. That's {haul}. She has guns and an escort. Bring her down or board her.",
+        "It's payday for {target}. I heard from {source} that {haul} is on an armed zeppelin {place}. Take her and we take the money.",
+        "This one is dangerous, Captain. {target} keeps {haul} on a war zeppelin {place}. That's what {source} told me. Watch her broadside.",
+        "{source} gave me the course of a zeppelin of {target}. She is {place} with {haul} aboard and fighters around her. Nobody pays us if we fail."
       ],
       "treasure": [
-        "{target} keeps {haul} in the captain's cabin of a war zeppelin, and that zeppelin is {place}. {employer} want to see a long face, and we want the prize. Get past her broadside and it's ours.",
-        "Here's a rich one, Captain. {employer} say {target} is moving {haul} under guard, and the guard is a whole armed zeppelin {place}. Bring her down, and I know a man who knows a man who buys.",
-        "Only a fool hides {haul} behind a broadside, and {target} has hired that fool. The zeppelin is {place} with an escort about her. {employer} will pretend they never told us."
+        "{target} is guarding {haul} with a whole war zeppelin. I heard it from {source}. She is {place}. Beat her and it's ours.",
+        "{source} says the captain of a war zeppelin has {haul} in the cabin. The ship belongs to {target} and is {place}. She will fight.",
+        "Here's a rich one, Captain. {target} is moving {haul} on an armed zeppelin {place}. {source} saw it go aboard. We can find a buyer later."
       ]
     },
     "Strike": {
       "story": [
-        "{target} has a ground site {place}, and {employer} say the pay office there holds {haul}. Flatten the guns and the hangars, and our people on the ground will be in and out before the smoke clears.",
-        "A depot's only as safe as its flak, Captain. {target} keeps {haul} {place}, according to {employer}. You break the place open from above, and the truck's already waiting down the road.",
-        "We have a lad inside, courtesy of {employer}. {target} is sitting on {haul} at its site {place}. Burn what shoots and what flies, and he walks out the back with the bags.",
-        "No client, no contract, only an address. {target} has stores {place} and {haul} in the office safe. {employer} told us the guard changes at dawn, so let's be early."
+        "{target} has a depot {place}. I heard from {source} that there is {haul} in the stores. Hit the buildings and our people on the ground will collect. Every building counts.",
+        "I have an address for you, Captain. {target} keeps {haul} at a site {place}, and {source} drew me a map. The more you hit, the more we carry off.",
+        "{source} used to load trucks for {target}. The stores {place} hold {haul}. Watch the flak and leave when it gets too hot. We keep what we have by then.",
+        "There is {haul} in the stores of {target} {place}. {source} told me where to look. Our truck is waiting nearby. Open the buildings and we load up."
       ]
     },
     "Smuggling": {
       "story": [
-        "I found us our own cargo, Captain, and a buyer who pays {haul} at the drop. {target} watches the sky {place}, so fly low and fly on time. {employer} gave us the gaps in the patrol.",
-        "Nobody's goods but ours this time. There's {haul} waiting if the crates land before the buyer loses his nerve. {employer} say {target} is hunting runners {place}, so keep your belly in the grass.",
-        "{employer} have shown us a hole in the net of {target} {place}, and I've filled the racks with something thirsty people want. Deliver unseen and we clear {haul}. Every alert makes the buyer cheaper."
+        "I found us a cargo and a buyer, Captain. He pays {haul} on delivery. {target} patrols the sky {place}, but {source} knows the gaps. Stay low.",
+        "This cargo is our own. The buyer pays {haul} if it arrives in time. {source} says {target} is watching the sky {place}. Every alert lowers the price.",
+        "{source} showed me a gap in the patrols of {target} {place}. We fly our own goods through it and get {haul}. Stay low and don't be late."
       ]
     },
     "TrainAttack": {
       "story": [
-        "The railway pays its men in cash, Captain, and {target} runs the railway. {employer} say there's {haul} on the train {place}. Stop the locomotive before the end of the line, and mind the flak gun behind it.",
-        "My old uncle robbed trains on a horse. {target} has one {place} with {haul} in the express car, and {employer} gave us the timetable. Kill the engine, and the rest of her isn't going anywhere.",
-        "{target} thinks a flak car makes a train a bank. {employer} think it makes a good target, and they say she's hauling {haul} {place}. Stop her locomotive and we'll do the withdrawal."
+        "{target} has a train {place} with {haul} aboard. I heard it from {source}. Destroy the locomotive before the end of the line. There is a flak car, so be careful.",
+        "{source} gave me a timetable, Captain. A train of {target} is carrying {haul} {place}. Stop the locomotive and we collect the money.",
+        "We are robbing a train. It belongs to {target}, it runs {place} and it carries {haul}. {source} warned me about the flak gun on it."
       ],
       "treasure": [
-        "There's a private car on that train {place}, Captain, and {haul} inside it. {target} put a flak gun up front to keep it company. {employer} gave us the timetable. Stop the locomotive and the car is ours.",
-        "{employer} say {target} is sending {haul} by rail {place}, because nobody ever robs a train from the air. Kill the locomotive before the end of the line and prove them wrong."
+        "There is a private car on a train {place}, and {haul} is inside. It belongs to {target}. {source} told me when it leaves. Stop the locomotive.",
+        "I heard from {source} that {target} is sending {haul} by rail {place}. Destroy the locomotive before the end of the line and we take it."
       ]
     },
     "tail": [
-      "Head {direction} and keep your eyes open {place}.",
-      "It's a tip, not a promise, so look {direction} first.",
-      "Fly {direction}, be quick about it, and be gone before {target} calls for help.",
-      "It's {direction} of here. If it smells like a trap, it is one.",
-      "Go {direction}, Captain. The gang's share rides on this one."
+      "Head {direction} and look for {target}.",
+      "It's only a tip, so look around {direction} first.",
+      "Fly {direction} and don't stay long.",
+      "It's {direction} of here. Watch out for a trap.",
+      "Go {direction}, Captain. Good luck."
     ]
   }
 }

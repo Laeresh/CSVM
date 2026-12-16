@@ -270,7 +270,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         float lines = JobLinesTop + (Story(state, job, weather) is { } story
             ? (WordRows(story, TextWidth, ChromeType.Size(ChromeSize.Note), StoryGlyph) * StoryPitch) + FlowGap : 0f);
         float sides = lines + (JobLines(state, job, weather).Count * JobPitch) + FlowGap;
-        int named = (job.EmployerFaction != null ? 1 : 0) + (job.TargetFaction != null ? 1 : 0);
+        int named = (job.Sponsor != null ? 1 : 0) + (job.TargetFaction != null ? 1 : 0);
         return (lines, sides, Math.Max(PointsY, sides + (named * SidePitch)));
     }
 
@@ -284,7 +284,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
     private void ComposeSides(BoardLayers layers, CareerState state, Contract job, float top)
     {
         float x = TextX(right: true);
-        var sides = new[] { (job.EmployerFaction, job.Tip ? "source" : "employer"), (job.TargetFaction, "target") };
+        var sides = new[] { (job.Sponsor, job.Tip ? "source" : "employer"), (job.TargetFaction, "target") };
         foreach (var (faction, role) in sides)
         {
             if (faction == null)

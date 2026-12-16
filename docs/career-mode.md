@@ -588,7 +588,7 @@ offer expires.
 ### Tips and commissions
 
 An offer is either a **commission**, paid work with a fee, or a **tip**, a target worth robbing. The employer's
-standing sets the share of its offers that are commissions: none while it is hated or disliked, 15 % neutral, 30 %
+standing sets the share of its offers that are commissions: none while it is hated or disliked, 25 % neutral, 35 %
 liked, 45 % trusted, 60 % honoured. All other offers are tips. An air race, a unique contract, an event's sortie and a
 wingman's rescue are never tips.
 
@@ -599,11 +599,15 @@ is its region's, up to 5 skulls. THE JOB names the most skulls a friendly employ
 
 - A tip names a job with something to take: a cargo raid, a zeppelin assault, a strike, a smuggling run or a train
   attack. An offer that rolled another job takes one of these that its world can fly.
-- It pays no fee. A met primary brings its **haul**, which is worth one fee of the job at its skulls. The crates, the
+- It pays no fee. A met primary brings its **haul**, which is worth one fee of the job at its skulls. A strike's haul lies in
+  its targets: each one destroyed, flak aside, is an equal share, and the HUD says how much is taken. A strike left early
+  pays what was taken; the captain shot down loses it. Every other job pays all or nothing. The crates, the
   captured hull and the captives come on top. The secondaries and the bonus objectives pay a share of the haul.
-- The faction that would have hired the gang is the one that tips it off. It gains 3 standing from a met tip, not a
-  commission's 10, and a failed or abandoned tip costs none. The target loses its 6 from any met job. A source that
-  dislikes the gang may have laid a trap, as an employer may (the double-cross).
+- It comes from a person, not a faction: a dock worker, a barman, a released prisoner. A tip bought from a broker or got
+  from a chain names the broker or the patron.
+- One enemy of the target, which the offer does not name, may hear of a met tip. It gains 0 to 5 standing, the lower of
+  two rolls, so mostly 0 to 2; the debrief names it when it gains. A failed or abandoned tip costs none. The target
+  loses its 6 from any met job. A tip has no employer, so it hides no double-cross and brings no support flight.
 - Only Salvage and No questions can be negotiated, since nobody pays a fee or the costs.
 
 A failed tip **warns its target** for 4 weeks. While it stands warned, a tip on it has a 70 % chance of an ambush by

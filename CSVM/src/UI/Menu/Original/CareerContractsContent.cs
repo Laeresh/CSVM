@@ -40,7 +40,6 @@ internal static class CareerContractsContent
         string expiry = c.Marked ? Lines.Format("career_contracts.marked_until_day", c.ExpiresOn)
             : c.ChainSteps > 0 ? Lines.Format("career_contracts.step_until_day", c.ChainStep, c.ChainSteps, c.ExpiresOn)
             : c.Order ? Lines.Format("career_contracts.order_until_day", c.ExpiresOn)
-            : c is { Tip: true, Broker: { } seller } ? Lines.Format("career_contracts.from_until_day", Factions.NameOf(seller), c.ExpiresOn)
             : c is { Employer: EmployerKind.Broker, Tip: false } ? Lines.Format("career_contracts.broker_until_day", c.ExpiresOn) : Lines.Format("career_contracts.until_day", c.ExpiresOn);
         // The story names the place, so a treasure takes its room on the line.
         return expiry + Sky(state, c, weather) + (c.Treasure is { } treasure ? "; " + treasure.Name : CareerPorts.PlaceOf(c.Generated) is { } place ? Lines.Format("career_contracts.over_place_clause", place) : string.Empty);
@@ -94,14 +93,15 @@ internal static class CareerContractsContent
             return state.Hands.Member(downed) is { } pilot ? Lines.Format("career_contracts.our_pilot", pilot.Name) : Lines.Text("career_contracts.our_pilot_down");
         }
 
+        if (c.Tip)
+        {
+            string source = CareerProse.Shipped.SourceOf(c);
+            return c.TargetFaction == null ? Lines.Format("career_contracts.tip", source) : Lines.Format("career_contracts.tip_against", source, Factions.NameOf(c.TargetFaction));
+        }
+
         int tier = state.Standing.TierOf(c.EmployerFaction, state.Tunes);
         string employer = c.EmployerFaction == null ? string.Empty
             : Factions.NameOf(c.EmployerFaction) + (tier == Standing.Neutral ? string.Empty : " (" + CareerReputationContent.TierWords[tier] + ")");
-        if (c.Tip)
-        {
-            return c.TargetFaction == null ? Lines.Format("career_contracts.tip", employer) : Lines.Format("career_contracts.tip_against", employer, Factions.NameOf(c.TargetFaction));
-        }
-
         return c.TargetFaction == null ? employer : employer.Length == 0 ? Lines.Format("career_contracts.against", Factions.NameOf(c.TargetFaction)) : Lines.Format("career_contracts.sides", employer, Factions.NameOf(c.TargetFaction));
     }
 
@@ -244,7 +244,7 @@ internal static class CareerContractsContent
     private static IEnumerable<string> StandingTerms(CareerState state, Contract c)
     {
         var t = state.Tunes;
-        int tier = state.Standing.TierOf(c.EmployerFaction, t);
+        int tier = state.Standing.TierOf(c.Sponsor, t);
         var terms = new List<string>();
         bool commission = !c.Tip && c.ChainSteps == 0 && !c.Order;
         if (t.StandingFeeFactors[tier] != 1.0 && commission)
@@ -260,10 +260,6 @@ internal static class CareerContractsContent
         if (commission && tier > Standing.Neutral && t.CommissionThreats is { } bands)
         {
             terms.Add(Lines.Format("career_contracts.up_to_skulls", bands[tier].Max));
-        }
-        else if (tier >= Standing.Trusted && c.ChainSteps == 0 && !c.Order)
-        {
-            terms.Add(Lines.Text("career_contracts.richer_work"));
         }
 
         if (terms.Count > 0)

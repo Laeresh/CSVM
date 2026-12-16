@@ -97,6 +97,9 @@ public sealed class SortieResult
 
     public int SecondariesMet { get; init; }
 
+    /// <summary>The share of a tip's haul taken by an unmet primary: a strike's targets destroyed over all of them, 0 to 1. The captain's loss forfeits it.</summary>
+    public double LootShare { get; init; }
+
     public List<PlaneReport> Planes { get; init; } = new();
 
     /// <summary>Every enemy down before the sortie ended, in the order they fell.</summary>

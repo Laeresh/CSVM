@@ -25,6 +25,7 @@
   "the_deserters_get_away": "THE DESERTERS GET AWAY",
   "mission_completed": "MISSION COMPLETED",
   "mission_failed": "MISSION FAILED",
+  "loot_taken": "LOOT: ${0:N0} OF ${1:N0}",
   "bonus_complete": "BONUS COMPLETE: {0}",
   "hook_up_on_the": "HOOK UP ON THE ZEPPELIN",
   "relaunch": "RELAUNCH: {0}",

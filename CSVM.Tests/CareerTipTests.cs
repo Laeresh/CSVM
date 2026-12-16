@@ -30,7 +30,7 @@ public class CareerTipTests
         }
 
         var tips = offers.Where(o => o.Offer.Tip).ToList();
-        Assert.InRange(1 - (tips.Count / (double)offers.Count), 0.08, 0.22);
+        Assert.InRange(1 - (tips.Count / (double)offers.Count), 0.17, 0.33);
         Assert.All(offers.Where(o => !o.Offer.Tip), o => Assert.Equal(o.Paid, o.Offer));
         Assert.All(tips, o =>
         {
@@ -52,7 +52,7 @@ public class CareerTipTests
     }
 
     [Fact]
-    public void AWonTip_PaysItsHaulAsLoot_AndPleasesItsSourceALittle_AFailedOneCostsNoStanding()
+    public void AWonTip_PaysItsHaulAsLoot_AndATargetsEnemyMayHearOfIt_AFailedOnePaysWhatWasTaken()
     {
         var state = Gang(Calm);
         var tip = Take(state, new Contract(900, JobType.Strike, EmployerKind.Nation, 2, 0, 0, 30, 5, EmployerFaction: "british", TargetFaction: "russian", Haul: 4_000));
@@ -61,13 +61,36 @@ public class CareerTipTests
         Assert.Equal((4_000, (Treasure?)null), (won.Fee, won.Treasure));
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Sale && e.Cash == 4_000);
         Assert.DoesNotContain(state.Ledger.Entries, e => e.Category == LedgerCategory.ContractFee);
-        Assert.Equal((state.Tunes.StandingTipGain, -state.Tunes.StandingTargetLoss), (state.Standing.Of("british"), state.Standing.Of("russian")));
+        int heard = state.Standing.Of("british");
+        Assert.InRange(heard, 0, state.Tunes.StandingHeardMax);
+        Assert.Equal(-state.Tunes.StandingTargetLoss, state.Standing.Of("russian"));
 
         Take(state, tip with { Id = 901 });
         Assert.Equal(0, state.CompleteSortie(new SortieResult { PrimaryMet = false }).Paid);
         Take(state, tip with { Id = 902 });
         state.Jobs.AbandonContract();
-        Assert.Equal(state.Tunes.StandingTipGain, state.Standing.Of("british"));
+        Take(state, tip with { Id = 903 });
+        Assert.Equal(1_600, state.CompleteSortie(new SortieResult { PrimaryMet = false, LootShare = 0.4 }).Paid);
+        Assert.Equal(heard, state.Standing.Of("british"));
+    }
+
+    [Fact]
+    public void ATip_NamesNoFaction_AndWhatItsTargetsEnemyHears_IsMostlyLittle()
+    {
+        var state = Gang(Calm);
+        var tip = new Contract(1, JobType.Strike, EmployerKind.Corporation, 2, 0, 0, 30, 5, EmployerFaction: "hughes-aviation", TargetFaction: "black-hat", Haul: 4_200);
+        var heard = Enumerable.Range(1, 600).Select(s =>
+        {
+            var named = tip with { Seed = (ulong)s };
+            Assert.DoesNotContain("Hughes", CareerContractsContent.OfferSides(state, named) + CareerProse.Shipped.Story(state, named, 0), StringComparison.Ordinal);
+            Assert.Contains(CareerProse.Shipped.SourceOf(named), CareerProse.Shipped.Story(state, named, 0), StringComparison.OrdinalIgnoreCase);
+            var standing = new Standing();
+            standing.Weigh(named, met: true, Factions.Shipped, Calm);
+            return standing.Of("hughes-aviation");
+        }).ToList();
+        Assert.Equal(new[] { 0, 1, 2, 3, 4, 5 }, heard.Distinct().Order());
+        Assert.InRange(heard.Average(), 1.2, 1.9);
+        Assert.Equal("Tip from Ma Kealoha on Black Hat", CareerContractsContent.OfferSides(state, tip with { Broker = "ma-kealoha" }));
     }
 
     [Fact]

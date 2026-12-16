@@ -112,7 +112,7 @@ public class CareerBrokerTests
         var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
         Assert.Equal(tip.Contract, loaded.Voyage.Board.Offers[^1]);
         Assert.DoesNotContain(loaded.Broker.Tips, t => t.Index == tip.Index);
-        Assert.StartsWith(broker.Name + ", until day", CSVM.UI.Menu.Original.CareerContractsContent.BoardTerms(state, tip.Contract, CareerWeather.None), System.StringComparison.Ordinal);
+        Assert.StartsWith("Tip from " + broker.Name, CSVM.UI.Menu.Original.CareerContractsContent.OfferSides(state, tip.Contract), System.StringComparison.Ordinal);
 
         // A failed tip costs no trust, a met one earns it.
         int standing = state.Standing.Of(broker.Id);

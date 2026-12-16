@@ -168,7 +168,7 @@ public sealed class Jobs
     /// <summary>The points <paramref name="contract"/> offers: the radio room's plus its employer's tier's
     /// <see cref="CareerTunes.StandingNegotiationPoints"/>, never below none.</summary>
     public int NegotiationPointsFor(Contract contract) =>
-        Math.Max(0, _career.Zeppelin.NegotiationPoints + Tunes.StandingNegotiationPoints[_career.Standing.TierOf((contract ?? throw new ArgumentNullException(nameof(contract))).EmployerFaction, Tunes)]);
+        Math.Max(0, _career.Zeppelin.NegotiationPoints + Tunes.StandingNegotiationPoints[_career.Standing.TierOf((contract ?? throw new ArgumentNullException(nameof(contract))).Sponsor, Tunes)]);
 
     /// <summary><paramref name="contract"/> as it would fly today: a tip on a target an earlier failed tip still has on guard is
     /// <see cref="Contract.Warned"/>. Paid work is never, since its employer planned it. A new gang's employer keeps faith

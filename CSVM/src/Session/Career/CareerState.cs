@@ -407,8 +407,8 @@ public sealed class CareerState
     }
 
     /// <summary>Applies a flown sortie to the career and closes the active contract. A met primary pays
-    /// the fee with any weather's share, the tunes' bonus per secondary and each bonus objective
-    /// met, or a tip's haul. A <see cref="SortieResult.Ferried"/> one is charged the ferry fee per plane flown and skull. Each
+    /// the fee with any weather's share, a bonus per secondary and each bonus objective
+    /// met, or a tip's haul (<see cref="SortieResult.LootShare"/>). A <see cref="SortieResult.Ferried"/> one is charged the ferry fee per plane flown and skull. Each
     /// plane takes its damage and kills, a crashed one a wreck. Each flier is credited (<see cref="Hands.AwardExperience"/>), each crashed one
     /// rolls for injury and the pairing becomes <see cref="LastPairing"/>. The wrecks fill
     /// <see cref="Spoils.Salvage"/>, fired stock leaves the hold, <see cref="Spoils.TakePrizes"/> runs and the days pass.</summary>
@@ -429,7 +429,7 @@ public sealed class CareerState
         int fee = result.PrimaryMet ? contract.Terms.FeeOf(contract.Fee, Tunes) + weather : 0;
         if (contract.Tip)
         {
-            fee = result.PrimaryMet && contract.Treasure == null ? contract.Haul : 0;
+            fee = contract.Treasure == null ? (int)Math.Round(contract.Haul * (result.PrimaryMet ? 1.0 : result.LootShare), MidpointRounding.AwayFromZero) : 0;
         }
 
         string? patron = Marque.Patron;
@@ -529,7 +529,7 @@ public sealed class CareerState
         // B13: a double-cross turns at the met primary, so its employer loses the contract's gain and more.
         if (modifiers.DoubleCross && result.PrimaryMet)
         {
-            Standing.Change(contract.EmployerFaction, -(Tunes.StandingGainOf(contract) + Tunes.DoubleCrossStandingLoss));
+            Standing.Change(contract.EmployerFaction, -(Tunes.StandingGain + Tunes.DoubleCrossStandingLoss));
         }
 
         // B16: a fight within the gang is nobody's business, so it draws neither heat nor fame.

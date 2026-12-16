@@ -153,6 +153,10 @@ public sealed record Contract(
     /// <summary>Whether this is a tip on a target, flown for its haul and for nobody's fee.</summary>
     public bool Tip => Haul > 0;
 
+    /// <summary>The faction the offer names behind it: the employer, or the broker or patron who passed on a tip. Null for any other tip,
+    /// whose <see cref="EmployerFaction"/> stays unnamed: an enemy of the target that may hear of it (<see cref="Standing.Weigh"/>).</summary>
+    public string? Sponsor => Tip ? Broker : EmployerFaction;
+
     /// <summary>What a tip's haul is worth, its treasure or its cash; 0 on a commission.</summary>
     public int HaulValue => Treasure?.Value ?? Haul;
 
@@ -517,7 +521,7 @@ public sealed class ContractBoard
             tier = standing?.TierOf(offer.EmployerFaction, tunes) ?? Standing.Neutral;
         }
 
-        offer = offer with { DoubleCross = ContractModifiers.Crosses(offer, tier, tunes) };
+        offer = offer with { DoubleCross = !tip && ContractModifiers.Crosses(offer, tier, tunes) };
         // A commission is as dangerous as its employer trusts the gang to be, on the same two draws.
         if (!tip && tunes.CommissionThreats is { } bands)
         {
@@ -525,7 +529,7 @@ public sealed class ContractBoard
             threat = reach ? Math.Max(low, high) : Math.Min(low, high);
         }
 
-        bool trusted = tier >= Standing.Trusted;
+        bool trusted = !tip && tier >= Standing.Trusted;
         int offered = trusted ? Math.Max(low, high) : threat;
         bool treasure = tip && job is JobType.CargoRaid or JobType.ZeppelinAssault or JobType.TrainAttack
             && tips.Unit(2) < tunes.TreasureChances[Math.Clamp(offered, 1, tunes.TreasureChances.Count) - 1];

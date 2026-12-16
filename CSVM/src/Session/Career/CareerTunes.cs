@@ -730,7 +730,7 @@ public sealed record CareerTunes
 
     /// <summary>TUNE. The share of a board's offers that are paid commissions, by the employer's standing tier, hated first.
     /// The rest are tips (<see cref="Contract.Tip"/>). Provisional, the user to confirm.</summary>
-    public IReadOnlyList<double> CommissionShares { get; init; } = new[] { 0.0, 0.0, 0.15, 0.3, 0.45, 0.6 };
+    public IReadOnlyList<double> CommissionShares { get; init; } = new[] { 0.0, 0.0, 0.25, 0.35, 0.45, 0.6 };
 
     /// <summary>TUNE. The fewest and most skulls of a commission, by the employer's standing tier, hated first: trust brings the dangerous
     /// work. Null leaves them to the port's region (<see cref="ThreatFloors"/>), as a tip's are. Provisional, the user to confirm.</summary>
@@ -757,9 +757,9 @@ public sealed record CareerTunes
     /// <summary>TUNE. The days before another buyer asks for a treasure the captain kept. Provisional, the user to confirm.</summary>
     public int TreasureAskDays { get; init; } = 56;
 
-    /// <summary>What a tip brought home adds to the standing of the faction that gave it (<see cref="StandingGainOf"/>).
+    /// <summary>The most standing a tip brought home adds with the enemy of the target that hears of it, 0 the likeliest (<see cref="Standing.Weigh"/>).
     /// Provisional, the user to confirm.</summary>
-    public int StandingTipGain { get; init; } = 3;
+    public int StandingHeardMax { get; init; } = 5;
 
     /// <summary>What a met contract takes off its target's standing, less than the gain so a balance can be kept.
     /// Provisional, the user to confirm.</summary>
@@ -1681,10 +1681,6 @@ public sealed record CareerTunes
         JobType.Rescue => RescueFeeFactor,
         _ => 1.0,
     };
-
-    /// <summary>What a met <paramref name="contract"/> adds to its employer's standing: <see cref="StandingGain"/>, or
-    /// <see cref="StandingTipGain"/> on a tip, which nobody hired the gang for.</summary>
-    public int StandingGainOf(Contract contract) => contract.Tip ? StandingTipGain : StandingGain;
 
     /// <summary>What an air race staked <paramref name="stake"/> pays at finishing <paramref name="place"/> (1 for first), by
     /// <see cref="AirRacePurses"/>; 0 for no finish (place 0) or a place past the table.</summary>
