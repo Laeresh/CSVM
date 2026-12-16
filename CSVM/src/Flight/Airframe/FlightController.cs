@@ -49,6 +49,10 @@ public enum FlightControlHold
 /// </summary>
 public partial class FlightController : Node3D
 {
+    /// <summary>This aircraft's claim for the one attacker that may break off in front of it this step.
+    /// It is read only while a human flies it (<see cref="PursuitQuarry.BreakOffTurn"/>).</summary>
+    public readonly BreakOffTurn BreakOffTurn = new();
+
     /// <summary>The visible aircraft model (a child of this node); hidden while crashed.</summary>
     public Node3D? PlaneModel;
 
@@ -127,10 +131,6 @@ public partial class FlightController : Node3D
     /// spawner sets it false. It is the original's human-versus-AI split (`FUN_004b6530`'s
     /// else-branch), not "pane 1 only".</summary>
     public bool IsHumanPiloted = true;
-
-    /// <summary>This aircraft's claim for the one attacker that may break off in front of it this step.
-    /// It is read only while a human flies it (<see cref="PursuitQuarry.BreakOffTurn"/>).</summary>
-    public readonly BreakOffTurn BreakOffTurn = new();
 
     /// <summary>This pilot's chance to bail out of a down, <c>constitution_chance</c> at its rating,
     /// set by the session as the AI spawns. A person's rig ignores it (<see cref="BailedOut"/>).</summary>
