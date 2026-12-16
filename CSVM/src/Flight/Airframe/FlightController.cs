@@ -49,6 +49,10 @@ public enum FlightControlHold
 /// </summary>
 public partial class FlightController : Node3D
 {
+    /// <summary>This aircraft's claim for the one attacker that may break off in front of it this step.
+    /// It is read only while a human flies it (<see cref="PursuitQuarry.BreakOffTurn"/>).</summary>
+    public readonly BreakOffTurn BreakOffTurn = new();
+
     /// <summary>The visible aircraft model (a child of this node); hidden while crashed.</summary>
     public Node3D? PlaneModel;
 
@@ -1824,6 +1828,7 @@ public partial class FlightController : Node3D
         // every caller (the session simulation or a focused suite) honours it in one place.
         if (Inert)
             return;
+        BreakOffTurn.Clear();
 
         // A remote airframe reads no device at all. The stick that flies it is on another machine,
         // and what crosses the wire is the pose it produced, not the controls behind it.
