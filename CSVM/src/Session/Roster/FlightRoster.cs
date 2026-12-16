@@ -292,6 +292,11 @@ public sealed class FlightRoster
         }
     }
 
+    /// <summary>Puts each paint job that arrived since the planes were built on its plane, and answers the
+    /// jobs still missing, by seat. ⚠ Only behind the load screen: a repaint holds the frame.</summary>
+    public IReadOnlyList<(int Seat, string Hash)> WearArrivedPaint() =>
+        _players?.WearArrivedPaint() ?? Array.Empty<(int, string)>();
+
     /// <summary>Advances one deferred crash rig by one step, called once a frame by the session
     /// that owns this roster. ⚠ The FIRST call is also what starts the deferral. Aeroplanes built
     /// before a session's first frame keep their rigs built in place. A build has no frame to
@@ -300,7 +305,6 @@ public sealed class FlightRoster
     /// (<see cref="CrashRig.Ensure"/>).</summary>
     public void PumpDeferredCrashRigs()
     {
-        _players?.StepLatePaint();
         _crashRigs.GoLive();
         // ⚠ Read before the pump, not after: the pump's last step finishes a rig, so a count read
         // after it says "quiet" on the very frame that just carried one and puts both builds on it.

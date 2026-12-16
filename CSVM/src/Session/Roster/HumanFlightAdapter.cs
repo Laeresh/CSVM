@@ -7,6 +7,7 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
@@ -54,7 +55,7 @@ internal sealed class HumanFlightAdapter
     private readonly Dictionary<int, FlyingAirframe> _flying = new();
 
     // The seats whose paint job had not arrived when their plane was built.
-    private readonly Dictionary<int, LatePaint> _late = new();
+    private readonly Dictionary<int, (PlaneBuilder Builder, FlightController Controller, CustomPlaneDef Plane, string Node)> _late = new();
 
     // Every player's start, resolved in one call (see Assemble).
     private IReadOnlyList<FlightStart>? _starts;
@@ -143,21 +144,20 @@ internal sealed class HumanFlightAdapter
     public FlyingAirframe? Flying(int rigIndex) =>
         _flying.TryGetValue(rigIndex, out var flying) ? flying : null;
 
-    /// <summary>Goes on with the paint jobs still owed, once a frame.</summary>
-    public void StepLatePaint()
+    /// <summary>Repaints each plane whose paint job has arrived since it was built, and answers the jobs
+    /// still missing, by seat.</summary>
+    public IReadOnlyList<(int Seat, string Hash)> WearArrivedPaint()
     {
-        if (_late.Count == 0)
+        foreach (var (pi, (builder, controller, plane, node)) in _late.Where(l => ReceivedPaint.Current.Has(l.Value.Plane.PaintHash!)).ToList())
         {
-            return;
+            _late.Remove(pi);
+            var scheme = CustomPlaneBuild.PaintOn(plane, node);
+            builder.Repaint(scheme);
+            (controller.Presentation.Scheme, controller.Presentation.Painter) = (scheme, builder.Painter);
+            Log.Info("world", $"[paint] {TagOf(pi)}{node} wears its paint job {plane.PaintHash![..8]}, which arrived after the build");
         }
 
-        foreach (int pi in _late.Keys.ToList())
-        {
-            if (_late[pi].Step())
-            {
-                _late.Remove(pi);
-            }
-        }
+        return _late.Select(l => (l.Key, l.Value.Plane.PaintHash!)).ToList();
     }
 
     /// <summary>Builds player <paramref name="pi"/>'s aircraft into <paramref name="rig"/> and
@@ -608,7 +608,7 @@ internal sealed class HumanFlightAdapter
         _late.Remove(pi);
         if (paintOwed)
         {
-            _late[pi] = new LatePaint(planeBuilder, controller, custom!, planeName);
+            _late[pi] = (planeBuilder, controller, custom!, planeName);
         }
 
         rig.Controller = controller;

@@ -386,7 +386,7 @@ them, so a paint without copies costs nothing. `PlaneBuilder.cs` hands it the bo
 stereo twins. A copied surface takes a copy of the skin's material (`SceneBuilder.SurfaceCopy`), and a two-sided plate whose faces
 differ takes one per face (`ShaderTwins.FaceCopy`). `Repaint` swaps textures, and divides anew only where another set of surfaces
 has copies. `PaintScheme.DividesSurfaces` divides every surface at the build, so a copy can come and go in the editor
-without new meshes, and `PlaneBuilder.ReserveCopies` does it for a job that arrives in flight. A divided mesh keeps the whole one
+without new meshes, and `PlaneBuilder.ReserveCopies` does it for a job that arrives once the plane is fitted out. A divided mesh keeps the whole one
 under `SceneBuilder.GamezMeshMeta`, so hulls ignore the paint.
 `Drawn` collects the body's triangles for `PaintedPlane.cs`. Suites: `plane-surface-copies`, `plane-paint-view`.
 

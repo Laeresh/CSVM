@@ -34,7 +34,7 @@ internal sealed class SurfaceCopies
     public SurfaceCopies(GameZ gamez, GameZNode root) => (_gamez, _root) = (gamez, root);
 
     /// <summary>Whether every surface gets a material from the start, whatever the paint. Any later paint then
-    /// changes no mesh, which makes <see cref="Repaint"/> safe on a plane in flight.</summary>
+    /// changes no mesh, which makes <see cref="Repaint"/> safe on a plane built for flight.</summary>
     public bool Reserved { get; init; }
 
     /// <summary>Divides a tree <paramref name="scene"/> built for the plane, as its paint asks, and keeps it
@@ -48,7 +48,7 @@ internal sealed class SurfaceCopies
         Add(new Tree(() => twins.Where(t => GodotObject.IsInstanceValid(t.Original)).Select(t => (t.Twin, NodeOf(t.Original))), scene, true), painter);
 
     /// <summary>Follows a new painter. The meshes change only where another set of surfaces has copies.
-    /// ⚠ That drops the surface overrides of a divided mesh, so nothing in flight may be repainted so
+    /// ⚠ That drops the surface overrides of a divided mesh, so nothing built for flight may be repainted so
     /// unless it is <see cref="Reserved"/>.</summary>
     public void Repaint(PlanePainter? painter)
     {
@@ -78,12 +78,6 @@ internal sealed class SurfaceCopies
             Divide(tree, painter);
     }
 
-    /// <summary>Every surface of the plane a paint can have a copy for, with its texture in lower case.</summary>
-    public IReadOnlyList<(string Texture, string Surface)> All()
-    {
-        var surfaces = PlaneSurfaces.For(_gamez, _root);
-        return surfaces.Textures.SelectMany(t => surfaces.Of(t)!.Names.Select(s => (t.ToLowerInvariant(), s))).ToList();
-    }
 
     /// <summary>The triangles the plane's body draws as its nodes stand now, whatever its paint. Hidden
     /// nodes and sprites are left out. ⚠ Not for a build with a cockpit interior, which is drawn at another scale.</summary>
@@ -237,9 +231,11 @@ internal sealed class SurfaceCopies
 
     private HashSet<(string Texture, string Surface)> CopiedBy(PlanePainter? painter)
     {
-        if (Reserved)
-            return All().ToHashSet();
-        return painter is { HasCopies: true } ? All().Where(s => painter.Scheme.DividesSurfaces || painter.CopyFor(s.Texture, s.Surface) != null).ToHashSet() : new();
+        if (!Reserved && painter is not { HasCopies: true })
+            return new();
+        var surfaces = PlaneSurfaces.For(_gamez, _root);
+        return surfaces.Textures.SelectMany(t => surfaces.Of(t)!.Names.Select(s => (Texture: t.ToLowerInvariant(), Surface: s)))
+            .Where(s => Reserved || painter!.Scheme.DividesSurfaces || painter.CopyFor(s.Texture, s.Surface) != null).ToHashSet();
     }
 
     private void Divide(Tree tree, PlanePainter? painter)

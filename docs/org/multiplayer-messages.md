@@ -923,13 +923,32 @@ build (round 0 when no hold has reached it yet), and answers a hold that arrives
 with loaded again. A loaded under another round than the host's opens nothing, and the host
 answers it with hold under its own. A restart binds the next flight on the same link, so a loaded
 from the flight before can reach the new one, and taking it would start the host before that
-guest's new world is built. The host broadcasts start under the round when the last machine
+guest's new world is built. A hold that reaches a guest's lobby before its session binds is handed to
+that session with the rest of the opener. The host broadcasts start under the round when the last machine
 reports, drops, or does not answer within the timeout. A loaded under the round that reaches a
 host already started is answered with a start to that machine alone. A guest takes only a start
 under the round it kept. While a machine holds, its clock takes no step: the
 mission clock, the AI, the director and the world events wait with the aeroplanes, and only the
 link and the clock ping are stepped. The host-owned world therefore sends nothing to a guest
 before that guest's world can apply it, unless the wait gave up on that guest.
+
+**A paint job still on its way.** A machine whose world is built counts itself loaded only once every
+plane it draws wears the job its build names (`Launch/SessionNet.cs`, "Paint jobs" below). Until then a
+guest sends no loaded word and answers no hold, and the host waits on itself as on a guest, serving the
+others meanwhile. A job that arrives is put on its plane behind the load screen. Each machine judges
+its own need and waits at most `NetPaintShare.StartWaitSeconds` (30 s) from the end of its build, so no
+word is added. It waits only for a job that can still come:
+
+- The host waits while a connected guest's plane names the job and that guest is not given up for it.
+- A guest waits for any job its host named, unless its own checks refused it. It is not told when its
+  host gives a job up or cannot get one, and there the 30 seconds end the wait. It then waits for that job again
+  only once the host offers it, so a job that cannot be sent delays one start.
+- Nobody waits for a seat that left, with the rule off, or with Hide Others' Decals on, since no build then names a job.
+
+A plane whose job is still missing at the start flies the whole session in its stand-in. The job goes on
+arriving and is worn from the next build on. A lobby game's next round is a new launch, so it goes the
+same way. A Stunt Race's Restart opens a new window over the same planes, so a stand-in stays until
+the race returns to the lobby. An airframe swap in flight (a mission script, a career captain's spare plane) never carries a received job.
 
 **The waiting line.** A machine whose own world is built keeps its load screen up while it holds,
 and writes "Waiting for other players (n/m)" onto it a letter at a time
@@ -938,7 +957,8 @@ and `m` every human seat still linked; a bot seat loads with its host and is not
 counts its own, and broadcasts count under its round whenever a held tick moves the count, so every
 guest writes the host's numbers; a guest writes the line without a count until the first one
 arrives. None goes out with the hold, since every guest it reaches is still loading and its own
-loaded word moves the count, and a two-seat flight sends none at all: the one loaded word opens it.
+loaded word moves the count, and a two-seat flight sends none unless the host itself still waits for paint: the one loaded word opens it.
+A machine that waits for paint is not counted in and writes the line too, its job coming from another player.
 A host on a build without the count word (0.8.0 and earlier) never sends one, so a newer guest
 under it writes the line without a count for the whole hold. Builds of one MAJOR.MINOR share a
 lobby, so this is the 0.8.0 host with a 0.8.1 guest. An older guest ignores the count word, which
@@ -1490,7 +1510,7 @@ jobs to the host, and the host offers each job being flown to each guest that wa
 asks part by part for what neither its memory nor its cache holds, so a job crosses each link once,
 whoever flies it, and an offer for a job already there is dropped. Parts ride a channel of their own,
 the highest in `Net/NetChannels.cs`, with at most eight asked for at a time. One machine sends
-512 KB a second in the lobby and 64 KB a second in flight, to all its peers together.
+512 KB a second until the flight starts, the load screen included, and 64 KB a second in flight, to all its peers together.
 
 | Limit | Value | Past it |
 |---|---|---|

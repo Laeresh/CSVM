@@ -268,6 +268,7 @@ public class NetPaintShareTests
         string hash = host.Paint.Store.Own(Job(1, side: 256), Plane);
         host.Paint.Wear(0, hash);
         host.Bind(new Deaf());
+        host.Paint.InFlight = true;
         var guest = new NetLobby(mesh[1]);
         guest.Paint.Store = new ReceivedPaint(TestData.TempDir());
         late.Arrive(1);
@@ -287,6 +288,108 @@ public class NetPaintShareTests
         Assert.True(bytes > 4 * NetPaintShare.FlightRate, $"only {bytes} bytes cross, too few to see a rate");
         Assert.True(bytes / seconds <= NetPaintShare.FlightRate, $"{bytes} bytes in {seconds} s");
         Assert.True(guest.Held == 0, "a paint message was held for the session");
+    }
+
+    // A lobby hands its carrier to the session long before the flight starts.
+    [Fact]
+    public void ABoundLobbySendsAtTheLobbyRateUntilTheFlightStarts()
+    {
+        var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(7));
+        var host = new NetLobby(mesh[0]) { HostRules = Rules(true) };
+        var guest = new NetLobby(mesh[1]);
+        (host.Paint.Store, guest.Paint.Store) = (new ReceivedPaint(TestData.TempDir()), new ReceivedPaint(TestData.TempDir()));
+        host.Tell(1, Rules(true));
+        string hash = host.Paint.Store.Own(Job(1, side: 256), Plane);
+        host.Paint.Wear(0, hash);
+        host.Bind(new Deaf());
+        int steps = 0;
+        for (; steps < 6000 && !guest.Paint.Store.Has(hash); steps++)
+        {
+            host.Step(Dt);
+            guest.Step(Dt);
+            Settle(host, guest);
+        }
+
+        double rate = host.Paint.Store.Find(hash).Result!.Length / (steps * Dt);
+        Assert.True(guest.Paint.Store.Has(hash) && rate > 2 * NetPaintShare.FlightRate, $"{rate} bytes a second");
+        host.Paint.InFlight = true;
+        host.Unbind();
+        Assert.False(host.Paint.InFlight);
+    }
+
+    [Fact]
+    public void AStartWaitsOnlyForAJobThatCanStillCome()
+    {
+        var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(6));
+        var host = new NetLobby(mesh[0]) { HostRules = Rules(true) };
+        host.Paint.Store = new ReceivedPaint(TestData.TempDir());
+        var sender = new Script(mesh[1]) { Silent = true };
+        byte[] zip = PaintJobFile.ToZip(PaintJobFile.Flown(Job(3), Plane));
+        string hash = PaintJobFile.HashOf(PaintJobFile.Flown(Job(3), Plane), Plane);
+        Assert.False(host.Paint.Coming(hash));
+
+        // Named by a guest's plane, then waited for in vain, then offered, then given up.
+        sender.Names(hash);
+        Run(5);
+        Assert.True(host.Paint.Coming(hash));
+        host.Paint.WaitedOut(hash);
+        Assert.False(host.Paint.Coming(hash));
+        sender.Offers(hash, zip);
+        Run(5);
+        Assert.True(host.Paint.Coming(hash) && sender.Asked > 0);
+        Run(400, 0.25);
+        Assert.False(host.Paint.Coming(hash));
+
+        // A job that fails its check is none either, nor one under a rule that is off, nor one whose guest left.
+        string bad = new('c', 64);
+        sender.Silent = false;
+        sender.Names(bad);
+        Run(5);
+        Assert.True(host.Paint.Coming(bad));
+        host.HostRules = Rules(false);
+        Assert.False(host.Paint.Coming(bad));
+        host.HostRules = Rules(true);
+        sender.Offers(bad, zip);
+        Run(600);
+        Assert.False(host.Paint.Store.Has(bad) || host.Paint.Coming(bad));
+        string gone = new('d', 64);
+        sender.Names(gone);
+        Run(5);
+        Assert.True(host.Paint.Coming(gone));
+        mesh[1].Disconnect(0);
+        Run(5);
+        Assert.False(host.Paint.Coming(gone));
+
+        void Run(int steps, double dt = Dt)
+        {
+            for (int i = 0; i < steps; i++)
+            {
+                host.Step(dt);
+                mesh[1].Step(dt);
+                Settle(host);
+            }
+        }
+    }
+
+    [Fact]
+    public void AGuestWaitsForItsHostsJobsOnlyWhileItTakesPaint()
+    {
+        var context = new Utils.SettingContext(Det: true, Enhanced: false, Panes: 1);
+        var field = new Field(2);
+        string hash = new('a', 64);
+        Assert.True(field.Lobbies[1].Paint.Coming(hash));
+        Utils.OthersDecalsSetting.Lookup.ResolveFrom(Utils.OthersDecalsSetting.Hide, null, context);
+        try
+        {
+            Assert.False(field.Lobbies[1].Paint.Coming(hash));
+        }
+        finally
+        {
+            Utils.OthersDecalsSetting.Lookup.ResolveFrom(null, null, context);
+        }
+
+        field.Rule(false);
+        Assert.False(field.Lobbies[1].Paint.Coming(hash));
     }
 
     [Fact]
@@ -556,7 +659,7 @@ public class NetPaintShareTests
 
         public int Asked { get; private set; }
 
-        public bool Silent { get; init; }
+        public bool Silent { get; set; }
 
         public Action? Before { get; set; }
 

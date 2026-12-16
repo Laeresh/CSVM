@@ -1066,7 +1066,6 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Roster/FlightRoster.cs`, the session's aircraft set: builds the human field in player order and introduces AI aircraft later through one assembly seam.
 - `src/Session/Roster/FlightRosterInputs.cs`, the roster's grouped dependency contracts: aircraft resources, world bindings, human-session bindings and the policy.
 - `src/Session/Roster/HumanFlightAdapter.cs`, the roster's private seat path, a person's or a network bot's: painted plane, controller, loadout, instruments, damage visuals, spawn, crash rig.
-- `src/Session/Roster/LatePaint.cs`, repaints a plane in flight whose paint job arrived after it was built, a texture a frame.
 - `src/Session/Roster/AiFlightAssembler.cs`, the roster's private AI path: pilot preparation (a network bot seat's too), model, controller, loadout, damage and crash runtime, and placement.
 - `src/Session/Roster/BotSeats.cs`, a network bot seat as its host seats it: a named plane checked, Random resolved (plane mods included off the wire), the pilot-name callsign draw, the rolled personality and the tier's offset.
 - `src/Session/Roster/AiAirframePool.cs`, the wave aeroplanes built in the loading screen and held out of the tree, so a launch binds one instead of building it.

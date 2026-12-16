@@ -1021,7 +1021,7 @@ public partial class GameSession : Node3D
         GC.Collect();
         _startup?.EndBuild();
         InSession = true;
-        _wire.HoldStart(_clock);
+        _wire.HoldStart(_clock, _flightRoster);
         LoadProgress.Report(LoadStep.Finished);
         return true;
     }

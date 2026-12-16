@@ -1078,12 +1078,20 @@ each link once. The messages and limits are in [org/multiplayer-messages.md](org
 [formats/paint-jobs.md](formats/paint-jobs.md).
 
 - **What crosses** is the flown plane's part, named by its content hash, without the job's name or its items' sources. The receiver
-  asks for it in 4 KB parts through the host, at 512 KB a second in the lobby and 64 KB a second in flight, for all peers together.
+  asks for it in 4 KB parts through the host, at 512 KB a second until the flight starts and 64 KB a second in flight, for all peers together.
   At the flight rate an 8 MB job takes over two minutes to one guest, and longer to several.
 - **Received jobs** are checked whole, written anew and kept in `PaintCache` in the user data folder, 256 MB in all. They enter no
   list, editor or export.
-- **Until a job is there** the plane wears Fortune in the job's colours. On arrival another thread makes the skins, one is uploaded
-  per frame, and no mesh changes. A plane waiting for a job is therefore built with every surface divided.
+- **The load screen waits for paint.** LAUNCH! works while jobs are on their way. A machine counts as loaded once every plane it draws
+  wears its job, or 30 seconds after its world is built. It waits only for a job that can still come: a guest that left, a refused job, Hide
+  Others' Decals and a rule that is off hold nobody. A guest is not told when its host cannot get a job, so there the 30 seconds apply, once
+  for that job. A host goes on serving its guests while it waits. No message is added, and Esc leaves the wait as it leaves the start.
+- **Nothing is repainted in flight.** A plane whose job is missing at the start wears Fortune in the job's colours for the round. The job goes
+  on arriving and is worn from the next round, which is a new launch from the lobby. A Stunt Race's Restart keeps its planes, so a
+  stand-in stays until the race returns to the lobby. A plane built before its job is there has every surface divided, so the
+  repaint behind the load screen changes no mesh.
+- **The waiting line** stays "Waiting for other players (n/m)". A machine without its paint is not counted in and writes it too.
+- ⚠ A host gives a guest's silent transfer up after 15 seconds plus the job's size at 8 KB a second, so it can stop waiting before the 30 seconds.
 - **The lobby rule** is off by default. With it on the others see a plane's job. With it off they see
   Fortune, and nothing about the job leaves its pilot's machine. That machine flies its own seats in their jobs either way, split-screen
   seats included, as it does own decals. Hide Others' Decals leaves received paint off and downloads none.
@@ -1098,12 +1106,10 @@ each link once. The messages and limits are in [org/multiplayer-messages.md](org
 - **Game messages keep their pace.** Over two real links on localhost, 40 ms added each way, a message beside a transfer lands within 0.1 ms
   of its twin on an idle link at the median, in six runs, and within 1.6 ms in 95 of 100. Transfers ran at 48 to 62 KB a second.
   ⚠ Localhost has no narrow line, so this does not show a host whose upload is slower than the flight rate.
-- **⚠ The changeover is not shown free of a hitch.** Its longest frame, headless and with a small 2x job, was 2 to 6 ms in four of six
-  runs and 41 and 217 ms in two, on a machine busy with other work. The 200 frames before it peaked at 26 to 81 ms. Uploads of a 4x job on a
-  graphics card and a session over two machines are not measured.
+- ⚠ The repaint holds one frame of the load screen. A small 2x job took 66 ms headless, and 438 ms on a machine busy with other work. A 4x job on
+  a graphics card and a session over two machines are not measured.
 
-**Verified.** The complete `RunTests.ps1` passes on the plan branch with B7, B8, D12 and F16 in it: 11043 units, 611 engine suites,
-13 goldens identical. The release tier was not run. No session over two machines was flown.
+**Verified.** <pending orchestrator run>
 
 **Original approach (kept for reference).**
 

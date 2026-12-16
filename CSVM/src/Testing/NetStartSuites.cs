@@ -99,6 +99,30 @@ internal static class NetStartSuites
         return steps;
     }
 
+    // Esc on a held board, under a closed gate and over the waiting line. Hands back the question
+    // that stands; the box must be drawn over the board.
+    internal static string Ask(LoadBoard board, GameSession session, Mech3.Messages messages)
+    {
+        Launcher.HoldLoadBoard(board, session, messages, offerLeave: true);
+        board.Press(LoadKey.Back);
+        bool drawn = board.Asking is { } standing
+            && board.Shown?.Overlays.Any(p => p.Lines.FirstOrDefault()?.Text == standing) == true;
+        return LoadGate.Closed && drawn ? board.Asking! : string.Empty;
+    }
+
+    // Boards up to that many, each the Dogfight one the launcher would stand.
+    internal static void Stand(TestContext ctx, List<LoadBoard> boards, int count)
+    {
+        while (boards.Count < count)
+        {
+            var board = LoadBoard.Build(
+                ctx.DataRoot, ctx.Data.Rimage, ctx.Zrdr, ctx.Data.Messages, false, "DEATHMATCH", null,
+                briefing: LoadScreens.MultiplayerKey("C1", 'd'));
+            ctx.Host.AddChild(board);
+            boards.Add(board);
+        }
+    }
+
     // The waiting line, the declined question, a guest leaving and the last guest's silent board.
     private static void WaitingAndLeaving(TestContext ctx, SessionSpec spec)
     {
@@ -306,17 +330,6 @@ internal static class NetStartSuites
         }
     }
 
-    // Esc on a held board, under a closed gate and over the waiting line. Hands back the question
-    // that stands; the box must be drawn over the board.
-    private static string Ask(LoadBoard board, GameSession session, Mech3.Messages messages)
-    {
-        Launcher.HoldLoadBoard(board, session, messages, offerLeave: true);
-        board.Press(LoadKey.Back);
-        bool drawn = board.Asking is { } standing
-            && board.Shown?.Overlays.Any(p => p.Lines.FirstOrDefault()?.Text == standing) == true;
-        return LoadGate.Closed && drawn ? board.Asking! : string.Empty;
-    }
-
     // A pointer press two authored pixels inside the answer's strip, 0 for Yes and 1 for No.
     private static void Click(LoadBoard board, int answer)
     {
@@ -480,19 +493,6 @@ internal static class NetStartSuites
         ctx.Check(ends[guest].Built, $"[board] guest {guest} builds ({ends[guest].Built})");
         Stand(ctx, boards, ends.Count);
         return ends[guest].Built;
-    }
-
-    // Boards up to that many, each the Dogfight one the launcher would stand.
-    private static void Stand(TestContext ctx, List<LoadBoard> boards, int count)
-    {
-        while (boards.Count < count)
-        {
-            var board = LoadBoard.Build(
-                ctx.DataRoot, ctx.Data.Rimage, ctx.Zrdr, ctx.Data.Messages, false, "DEATHMATCH", null,
-                briefing: LoadScreens.MultiplayerKey("C1", 'd'));
-            ctx.Host.AddChild(board);
-            boards.Add(board);
-        }
     }
 
     // Steps every machine and writes its board as the launcher's frame does, then chalks it on by

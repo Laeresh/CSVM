@@ -383,6 +383,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         _boundFlow = Flow;
         _flightOver = false;
         _startCalledOff = false;
+        _paint.InFlight = false;
         _bound.Clear();
         _bound.AddRange(AllPeers);
         foreach (int peer in new List<int>(_bound))
@@ -404,6 +405,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     public void Unbind()
     {
         _listener = null;
+        _paint.InFlight = false;
         _bound.Clear();
         if (!_flightOver)
         {

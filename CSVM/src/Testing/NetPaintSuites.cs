@@ -14,6 +14,7 @@ using CSVM.Mech3;
 using CSVM.Net;
 using CSVM.Spec;
 using CSVM.UI.Menu;
+using CSVM.UI.Screens;
 using CSVM.Utils;
 using Godot;
 
@@ -32,39 +33,41 @@ internal static class NetPaintSuites
     [Suite(Jobs,
         "a Dogfight host and guest over loopback doors, each on a custom plane in a made-up paint job. With Allow Custom Paint off, "
         + "and two split-screen seats on each machine, every seat's own machine flies it in its job. The other machine builds it in "
-        + "the Fortune pattern in the job's colours, and no paint message crosses. With the rule on each pilot's own plane wears its job from the first round, "
-        + "surface copies included, and the host builds the guest's with the same pictures. The guest launches before the "
-        + "host's job is there, so that plane wears Fortune in the job's colours, then changes over in flight to the pictures "
-        + "a plane built in the job has, on the same meshes. Hiding others' decals leaves received paint off too, and no "
+        + "the Fortune pattern in the job's colours, no paint message crosses, and nobody waits for one at the start. With the rule on each pilot's own plane wears its job from the first round, "
+        + "surface copies included, and the host builds the guest's with the same pictures. The guest builds before the "
+        + "host's job is there, so that plane wears Fortune in the job's colours, then takes the pictures a plane built in "
+        + "the job has before the start, on the same meshes. Hiding others' decals leaves received paint off too, and no "
         + "received job joins the player's own list")]
-    internal static void PaintCrosses(TestContext ctx)
+    internal static void PaintCrosses(TestContext ctx) => WithJobs(ctx, Jobs, (spec, library, folder) =>
     {
-        var spec = NetCombatSuites.MatchSpec(ctx, out _);
-        var ambient = NetCombatSuites.Ambient.Save();
-        var (jobs, received) = (PaintJobs.Current, ReceivedPaint.Current);
-        string folder = Path.Combine(ctx.ScratchDir, Jobs);
-        if (Directory.Exists(folder))
-        {
-            Directory.Delete(folder, recursive: true);
-        }
+        Flight(ctx, spec, library, new ReceivedPaint(Path.Combine(folder, "host")), new ReceivedPaint(Path.Combine(folder, "guest")));
+        BarredFlight(ctx, spec, new ReceivedPaint(Path.Combine(folder, "barred-host")), new ReceivedPaint(Path.Combine(folder, "barred-guest")));
+        ctx.Check(PaintJobs.Current.Jobs.Count == 1 && Directory.GetFileSystemEntries(Path.Combine(folder, "jobs")).Length == 1,
+            $"no received job joined the player's own ({PaintJobs.Current.Jobs.Count})");
+    });
 
-        var library = PatternLibrary.Load(RofFiles.For(ctx.DataRoot));
+    [Suite("net-paint-start",
+        "a Dogfight host and two guests over loopback doors, each plane in a made-up paint job, the second guest's job held back on "
+        + "its way. The host and the first guest hold the start for it, their boards writing the waiting line, and all three start "
+        + "with the job worn once it is let through. Jobs that stay on the host hold the guests for 30 simulated seconds; they then fly the "
+        + "host's plane in Fortune, and the job's arrival in flight changes nothing on it. The second guest's Yes to the leave question "
+        + "ends the wait at once. With others' decals hidden nobody waits")]
+    internal static void TheStartWaitsForPaint(TestContext ctx) => WithJobs(ctx, "net-paint-start", (spec, _, folder) =>
+    {
+        Arrives(ctx, spec, Path.Combine(folder, "arrives"));
+        NeverArrives(ctx, spec, Path.Combine(folder, "never"));
+        SourceLeaves(ctx, spec, Path.Combine(folder, "leaves"));
+        var context = new SettingContext(Det: true, Enhanced: false, Panes: 1);
+        OthersDecalsSetting.Lookup.ResolveFrom(OthersDecalsSetting.Hide, null, context);
         try
         {
-            WriteJob(ctx.Planes, library, Path.Combine(folder, "jobs"));
-            PaintJobs.Current = PaintJobs.Open(Path.Combine(folder, "jobs"), library.Skin);
-            ctx.Check(PaintJobs.Current.Jobs.Count == 1, $"the made-up job loads ({PaintJobs.Current.Jobs.Count})");
-            Flight(ctx, spec, library, new ReceivedPaint(Path.Combine(folder, "host")), new ReceivedPaint(Path.Combine(folder, "guest")));
-            BarredFlight(ctx, spec, new ReceivedPaint(Path.Combine(folder, "barred-host")), new ReceivedPaint(Path.Combine(folder, "barred-guest")));
-            ctx.Check(PaintJobs.Current.Jobs.Count == 1 && Directory.GetFileSystemEntries(Path.Combine(folder, "jobs")).Length == 1,
-                $"no received job joined the player's own ({PaintJobs.Current.Jobs.Count})");
+            NobodyWaits(ctx, spec, Path.Combine(folder, "hidden"));
         }
         finally
         {
-            (PaintJobs.Current, ReceivedPaint.Current) = (jobs, received);
-            ambient.Restore();
+            OthersDecalsSetting.Lookup.ResolveFrom(null, null, context);
         }
-    }
+    });
 
     [Suite("net-paint-pace",
         "two real links on localhost with 40 ms added each way, stepped together: each host in flight sends a reliable event and an "
@@ -144,6 +147,156 @@ internal static class NetPaintSuites
             busy.Step(dt);
         }
     }
+
+    private static void WithJobs(TestContext ctx, string suite, Action<SessionSpec, PatternLibrary, string> body)
+    {
+        var spec = NetCombatSuites.MatchSpec(ctx, out _);
+        var ambient = NetCombatSuites.Ambient.Save();
+        var (jobs, received) = (PaintJobs.Current, ReceivedPaint.Current);
+        string folder = Path.Combine(ctx.ScratchDir, suite);
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        var library = PatternLibrary.Load(RofFiles.For(ctx.DataRoot));
+        try
+        {
+            WriteJob(ctx.Planes, library, Path.Combine(folder, "jobs"));
+            PaintJobs.Current = PaintJobs.Open(Path.Combine(folder, "jobs"), library.Skin);
+            ctx.Check(PaintJobs.Current.Jobs.Count == 1, $"the made-up job loads ({PaintJobs.Current.Jobs.Count})");
+            body(spec, library, folder);
+        }
+        finally
+        {
+            (PaintJobs.Current, ReceivedPaint.Current) = (jobs, received);
+            ambient.Restore();
+        }
+    }
+
+    private static void Arrives(TestContext ctx, SessionSpec spec, string folder)
+    {
+        if (Field.Launch(ctx, spec, folder, 3, shut: 2) is not { } field)
+        {
+            return;
+        }
+
+        try
+        {
+            string hash = field.Hashes[2];
+            var (host, first) = (field.Ends[0].Session, field.Ends[1].Session);
+            field.Step(120);
+            ctx.Check(field.Ends.All(e => e.Session.StartHeld) && host.Wire.StartTally == (1, 3) && !field.Has(0, hash) && !field.Has(1, hash),
+                $"[arrives] every machine is built and holds, the host counting in only the guest that has every job ({host.Wire.StartTally})");
+            ctx.Check(WornJob(field, 0) == null && WornJob(field, 1) == null, $"[arrives] the second guest's plane stands in its stand-in on the other two");
+
+            var messages = ctx.Data.Messages;
+            string line = LoadScreens.WaitingText(messages, (1, 3));
+            for (int m = 0; m < 3; m++)
+            {
+                Launcher.HoldLoadBoard(field.Boards[m], field.Ends[m].Session, messages, offerLeave: true);
+                field.Boards[m].Chalk(10.0);
+            }
+
+            ctx.Check(field.Boards.All(b => b.Written == line), $"[arrives] each board writes the waiting line ('{string.Join("', '", field.Boards.Select(b => b.Written))}')");
+            bool asked = NetStartSuites.Ask(field.Boards[0], host, messages) == LoadScreens.HostLeaveQuestion;
+            field.Boards[0].Press(LoadKey.Back);
+            ctx.Check(asked && Launcher.HoldLoadBoard(field.Boards[0], host, messages, offerLeave: true) == StartHoldFrame.Held,
+                $"[arrives] Esc asks the host to call the start off, and a second one keeps the hold");
+
+            field.Kept.Open();
+            int steps = field.Step(600, field.Started);
+            ctx.Check(field.Started() && host.Wire.StartGate?.Release == NetStartRelease.Everyone && WornJob(field, 0) == hash && WornJob(field, 1) == hash,
+                $"[arrives] let through, the job is on that plane on both machines at the start, {N(steps * GameClock.FixedDt)} s later ({host.Wire.StartGate?.Release})");
+            ctx.Check(Plane(field.Ends[0], 1).Presentation.Scheme?.PaintJob == field.Hashes[1] && Plane(field.Ends[1], 0).Presentation.Scheme?.PaintJob == field.Hashes[0],
+                $"[arrives] and the two wear each other's");
+        }
+        finally
+        {
+            field.Close(ctx);
+        }
+    }
+
+    private static void NeverArrives(TestContext ctx, SessionSpec spec, string folder)
+    {
+        if (Field.Launch(ctx, spec, folder, 3, shut: 0) is not { } field)
+        {
+            return;
+        }
+
+        try
+        {
+            string hash = field.Hashes[0];
+            double seconds = field.Step(3000, field.Started) * GameClock.FixedDt;
+            ctx.Check(field.Started() && seconds > NetPaintShare.StartWaitSeconds - 1.0 && seconds < NetPaintShare.StartWaitSeconds + 1.0,
+                $"[never] all three start after the {NetPaintShare.StartWaitSeconds:0} s a machine waits ({N(seconds)} s)");
+            var planes = new[] { Plane(field.Ends[1], 0), Plane(field.Ends[2], 0) };
+            ctx.Check(planes.All(p => p.Presentation.Scheme is { PaintJob: null } s && string.Equals(s.Pattern, "FORTUNE", StringComparison.OrdinalIgnoreCase)),
+                $"[never] the plane without its job flies in Fortune on both guests");
+
+            var worn = planes.Select(p => (p.Presentation.Painter, Pictures: Worn(p.PlaneModel!))).ToArray();
+            field.Kept.Open();
+            field.Step(MaxSteps, () => field.Has(1, hash) && field.Has(2, hash));
+            field.Step(60);
+            Frames(field.Ends[2], 10, () => false);
+            Frames(field.Ends[1], 10, () => false);
+            ctx.Check(field.Has(1, hash) && field.Has(2, hash) && planes.Zip(worn).All(p => p.First.Presentation.Painter == p.Second.Painter && Worn(p.First.PlaneModel!).SetEquals(p.Second.Pictures)),
+                $"[never] the job arrives in flight on both ({field.Has(1, hash)}, {field.Has(2, hash)}), and the flying plane keeps its paint");
+            var next = field.SeatBuild(1, 0)!;
+            ctx.Check(CustomPlaneBuild.PaintOn(next, StockAirframes.Node(next.Airframe)).PaintJob == hash, $"[never] a plane built now wears it");
+        }
+        finally
+        {
+            field.Close(ctx);
+        }
+    }
+
+    private static void SourceLeaves(TestContext ctx, SessionSpec spec, string folder)
+    {
+        if (Field.Launch(ctx, spec, folder, 3, shut: 2) is not { } field)
+        {
+            return;
+        }
+
+        try
+        {
+            field.Step(60);
+            bool held = field.Ends.All(e => e.Session.StartHeld);
+            bool asked = NetStartSuites.Ask(field.Boards[2], field.Ends[2].Session, ctx.Data.Messages) == LoadScreens.GuestLeaveQuestion;
+            field.Boards[2].Press(LoadKey.Accept);
+            var left = Launcher.HoldLoadBoard(field.Boards[2], field.Ends[2].Session, ctx.Data.Messages, offerLeave: true);
+            field.DropLast();
+            int steps = field.Step(600, field.Started);
+            ctx.Check(held && asked && left == StartHoldFrame.Left && steps < 30,
+                $"[leaves] the guest whose job is missing leaves on Esc, and the other two start at once ({held}, {left}, {steps} steps)");
+        }
+        finally
+        {
+            field.Close(ctx);
+        }
+    }
+
+    private static void NobodyWaits(TestContext ctx, SessionSpec spec, string folder)
+    {
+        if (Field.Launch(ctx, spec, folder, 2, shut: 1) is not { } field)
+        {
+            return;
+        }
+
+        try
+        {
+            int steps = field.Step(600, field.Started);
+            ctx.Check(steps < 30 && !field.Has(0, field.Hashes[1]) && Plane(field.Ends[0], 1).Presentation.Scheme is { PaintJob: null },
+                $"[hidden] with others' decals hidden a missing job holds nobody ({steps} steps)");
+        }
+        finally
+        {
+            field.Close(ctx);
+        }
+    }
+
+    // The job the last of three planes wears on one machine.
+    private static string? WornJob(Field field, int machine) => Plane(field.Ends[machine], 2).Presentation.Scheme?.PaintJob;
 
     private static void Flight(TestContext ctx, SessionSpec spec, PatternLibrary library, ReceivedPaint hostStore, ReceivedPaint guestStore)
     {
@@ -225,7 +378,6 @@ internal static class NetPaintSuites
                 return;
             }
 
-            NetStartSuites.UntilStarted(hostEnd.Session, guestEnd.Session);
             var guestOwn = Plane(guestEnd, 1);
             var guestOnHost = Plane(hostEnd, 1);
             var hostOwn = Plane(hostEnd, 0);
@@ -242,14 +394,17 @@ internal static class NetPaintSuites
                 $"without the host's job the guest sees that plane in the Fortune pattern, in the job's three colours");
 
             var meshes = Meshes(hostOnGuest.PlaneModel!).Select(m => m.Mesh).ToList();
-            var before = Frames(guestEnd, 200, () => false);
+            hostEnd.Session._PhysicsProcess(GameClock.FixedDt);
             ReceivedPaint.Current = guestStore;
-            var during = Frames(guestEnd, MaxSteps, () => hostOnGuest.Presentation.Scheme?.PaintJob != null);
-            ctx.Note($"paint: changeover took {during.Count} frames, the longest {N(during[^1])} ms; 200 frames before it, the longest {N(before[^1])} ms (median {N(At(during.ToArray(), 0.5))} and {N(At(before.ToArray(), 0.5))})");
-            ctx.Check(hostOnGuest.Presentation.Scheme?.PaintJob == hostHash && Hung(Worn(hostOnGuest.PlaneModel!), BuiltIn(hostOwn.Presentation.Scheme!, hostPlane.Airframe)) == hung,
-                $"once it is there the plane changes over in flight to the pictures a plane built in the job has");
-            ctx.Check(Meshes(hostOnGuest.PlaneModel!).Select(m => m.Mesh).SequenceEqual(meshes), $"and no mesh of the flying plane changed ({meshes.Count})");
+            long mark = Stopwatch.GetTimestamp();
+            guestEnd.Session._PhysicsProcess(GameClock.FixedDt);
+            ctx.Note($"paint: the guest puts the job on behind the load screen in a step of {N(Stopwatch.GetElapsedTime(mark).TotalMilliseconds)} ms");
+            ctx.Check(guestEnd.Session.StartHeld && hostOnGuest.Presentation.Scheme?.PaintJob == hostHash && Hung(Worn(hostOnGuest.PlaneModel!), BuiltIn(hostOwn.Presentation.Scheme!, hostPlane.Airframe)) == hung,
+                $"once it is there the plane takes the pictures a plane built in the job has, with the start still held");
+            ctx.Check(Meshes(hostOnGuest.PlaneModel!).Select(m => m.Mesh).SequenceEqual(meshes), $"and no mesh of the built plane changed ({meshes.Count})");
 
+            NetStartSuites.UntilStarted(hostEnd.Session, guestEnd.Session);
+            ctx.Check(!hostEnd.Session.StartHeld && !guestEnd.Session.StartHeld, $"and both machines start");
             var context = new SettingContext(Det: true, Enhanced: false, Panes: 1);
             OthersDecalsSetting.Lookup.ResolveFrom(OthersDecalsSetting.Hide, null, context);
             try
@@ -368,7 +523,8 @@ internal static class NetPaintSuites
                 return;
             }
 
-            NetStartSuites.UntilStarted(hostEnd.Session, guestEnd.Session);
+            int steps = NetStartSuites.UntilStarted(hostEnd.Session, guestEnd.Session);
+            ctx.Check(steps < 30, $"[barred] both machines start without waiting for paint ({steps} steps)");
             Frames(hostEnd, 60, () => false);
             Frames(guestEnd, 60, () => false);
             for (int seat = 0; seat < 4; seat++)
@@ -524,12 +680,15 @@ internal static class NetPaintSuites
 
     private static string Ms(double seconds) => N(seconds * 1000.0) + " ms";
 
-    // One machine's end of the wire, counting the messages it sends and the ones of the five paint types.
+    // One machine's end of the wire, counting the messages it sends and the ones of the five paint types. Shut,
+    // it keeps back the parts of every job it sends.
     private sealed class PaintTap(INetTransport inner) : INetTransport
     {
         public int All { get; private set; }
 
         public int Paint { get; private set; }
+
+        public List<(int Peer, byte[] Part, NetReliability Reliability, int Channel)>? Shut { get; set; }
 
         public int LocalPeer => inner.LocalPeer;
 
@@ -543,14 +702,211 @@ internal static class NetPaintSuites
             if (NetMessage.TryReadHeader(payload, out var type, out _) && type is >= NetMessageType.PlanePaint and <= NetMessageType.PaintPart)
             {
                 Paint++;
+                if (type == NetMessageType.PaintPart && Shut is { } kept)
+                {
+                    kept.Add((peer, payload.ToArray(), reliability, channel));
+                    return;
+                }
             }
 
             inner.Send(peer, payload, reliability, channel);
         }
 
+        public void Open()
+        {
+            foreach (var (peer, part, reliability, channel) in Shut!)
+            {
+                inner.Send(peer, part, reliability, channel);
+            }
+
+            Shut = null;
+        }
+
         public void Disconnect(int peer) => inner.Disconnect(peer);
 
         public void Step(double dt) => inner.Step(dt);
+    }
+
+    // A lobby's machines from its doors to their built sessions, each with a paint store of its own. No part of
+    // a job leaves one of them until its wire is opened.
+    private sealed class Field
+    {
+        private readonly List<NetPlayFeature> _doors = new();
+        private readonly List<ReceivedPaint> _stores = new();
+        private readonly List<NetLobby> _wires = new();
+
+        public List<NetCombatSuites.Ends> Ends { get; } = new();
+
+        public List<LoadBoard> Boards { get; } = new();
+
+        public List<string> Hashes { get; } = new();
+
+        public PaintTap Kept { get; private set; } = null!;
+
+        // Null when a machine does not get as far as its built session.
+        public static Field? Launch(TestContext ctx, SessionSpec spec, string folder, int machines, int shut)
+        {
+            var mesh = LoopbackTransport.Mesh(machines, LoopbackConditions.Perfect, new System.Random(4218));
+            for (int a = 1; a < machines; a++)
+            {
+                for (int b = a + 1; b < machines; b++)
+                {
+                    mesh[a].Disconnect(b);
+                }
+            }
+
+            var field = new Field { Kept = new PaintTap(mesh[shut]) { Shut = new() } };
+            var planes = new[] { NetCustomPlaneSuites.HostPlane(), NetCustomPlaneSuites.GuestPlane(), NetCustomPlaneSuites.SecondSeatPlane() }.Select(Painted).ToArray();
+            for (int m = 0; m < machines; m++)
+            {
+                INetTransport end = m == shut ? field.Kept : mesh[m];
+                field._stores.Add(new ReceivedPaint(Path.Combine(folder, $"machine{m}")));
+                field._doors.Add(new NetPlayFeature((_, _, _) => end, (_, _) => end));
+                ReceivedPaint.Current = field._stores[m];
+                if (m == 0)
+                {
+                    field._doors[m].OpenDogfightHost(machines - 1);
+                }
+                else
+                {
+                    field._doors[m].OpenJoin();
+                }
+            }
+
+            var doors = field._doors.ToArray();
+            StepDoors(30, doors);
+            if (doors.Any(d => d.Dogfight == null))
+            {
+                ctx.Check(false, $"every guest joins the host's Dogfight ({string.Join(", ", doors.Select(d => d.Stage))})");
+                return field.Close(ctx);
+            }
+
+            var lobbies = doors.Select(d => d.Dogfight!).ToArray();
+            foreach (var lobby in lobbies)
+            {
+                lobby.Show();
+            }
+
+            lobbies[0].SetAllowCustomPaint(true);
+            StepDoors(30, doors);
+            for (int m = machines - 1; m >= 0; m--)
+            {
+                ReceivedPaint.Current = field._stores[m];
+                lobbies[m].PickCustom(CustomPlaneWire.Build(planes[m])!, default);
+                field.Hashes.Insert(0, lobbies[m].SeatPick(0).Build!.PaintJob!);
+            }
+
+            // Until every job is where it can get to. A shut host passes none on, and a player who hides paint takes none.
+            bool Spread() => field.Kept.Shut!.Count > 0 && (OthersDecalsSetting.Hidden || field._stores.Take(shut == 0 ? 1 : machines)
+                .All(store => field.Hashes.Where((_, owner) => shut == 0 || owner != shut).All(store.Has)));
+            for (int i = 0; i < MaxSteps && !Spread(); i++)
+            {
+                StepDoors(1, doors);
+                Thread.Sleep(1);
+            }
+
+            bool ready = lobbies.Reverse().All(l => l.SetReady(true));
+            StepDoors(30, doors);
+            if (!ready || doors[0].BuildLaunch() is not { } hostLaunch)
+            {
+                ctx.Check(false, $"every machine stands Ready and the host launches with a job still on its way ({ready})");
+                return field.Close(ctx);
+            }
+
+            var own = lobbies[0].SeatPlane(0)!;
+            string node = StockAirframes.Node(planes[0].Airframe);
+            var (roster, fits) = SeatFields.VersusLaunchField(hostLaunch.Transport, new[] { node }, new LoadoutChoice?[] { null }, StockLoadouts.Load(), lobbies[0].Rules);
+            var builds = SeatFields.SeatBuildsFor(roster, new CustomPlaneDef?[] { own }, hostLaunch.Transport, lobbies[0].Rules);
+            doors[0].TellSeatFits(fits);
+            doors[0].TellSeatBuilds(builds);
+            ReceivedPaint.Current = field._stores[0];
+            field._wires.Add((NetLobby)hostLaunch.Transport);
+            field.Ends.Add(NetCombatSuites.Ends.Open(ctx, spec.WithSeatedAircraft(node, own, null), hostLaunch.Transport, isHost: true, HostSeed, roster,
+                seatBuild: s => SeatFields.SeatBuildFor(s, builds, null)));
+            for (int m = 1; m < machines; m++)
+            {
+                for (int i = 0; i < OpenerSteps && !doors[m].DogfightLaunchDue; i++)
+                {
+                    field.Step(1);
+                    StepDoors(1, doors[m..]);
+                }
+
+                if (!doors[m].DogfightLaunchDue || doors[m].BuildLaunch() is not { } launch)
+                {
+                    ctx.Check(false, $"guest {m}'s door hears the host's opener");
+                    return field.Close(ctx);
+                }
+
+                var door = doors[m];
+                ReceivedPaint.Current = field._stores[m];
+                field._wires.Add((NetLobby)launch.Transport);
+                field.Ends.Add(NetCombatSuites.Ends.Open(ctx, spec.WithSeatedAircraft(StockAirframes.Node(lobbies[m].Airframe), lobbies[m].SeatPlane(0), null),
+                    launch.Transport, isHost: false, HostSeed + (ulong)m, null, seatBuild: s => SeatFields.SeatBuildFor(s, null, door)));
+            }
+
+            if (!field.Ends.All(e => e.Built))
+            {
+                ctx.Check(false, $"every session builds");
+                return field.Close(ctx);
+            }
+
+            NetStartSuites.Stand(ctx, field.Boards, machines);
+            return field;
+        }
+
+        public bool Has(int machine, string hash) => _stores[machine].Has(hash);
+
+        public CustomPlaneDef? SeatBuild(int machine, int seat) => SeatFields.SeatBuildFor(seat, null, _doors[machine]);
+
+        // Steps every built machine over its own store until something holds, and says how many steps that took.
+        public int Step(int most, Func<bool>? until = null)
+        {
+            int steps = 0;
+            for (; steps < most && until?.Invoke() != true; steps++)
+            {
+                for (int m = 0; m < Ends.Count; m++)
+                {
+                    ReceivedPaint.Current = _stores[m];
+                    Ends[m].Session._PhysicsProcess(GameClock.FixedDt);
+                }
+
+                SpinWait.SpinUntil(() => !_wires.Any(w => w.Paint.Working), 10000);
+            }
+
+            return steps;
+        }
+
+        public bool Started() => Ends.All(e => !e.Session.StartHeld);
+
+        // The last guest's link drops, as its launcher does on a Yes.
+        public void DropLast()
+        {
+            int last = Ends.Count - 1;
+            _wires[last].Disconnect(0);
+            Ends[last].Close();
+            Ends.RemoveAt(last);
+        }
+
+        public Field? Close(TestContext ctx)
+        {
+            foreach (var board in Boards)
+            {
+                ctx.Host.RemoveChild(board);
+                board.QueueFree();
+            }
+
+            for (int m = Ends.Count - 1; m >= 0; m--)
+            {
+                Ends[m].Close();
+            }
+
+            foreach (var door in Enumerable.Reverse(_doors))
+            {
+                door.Discard();
+            }
+
+            return null;
+        }
     }
 
     // A host in flight and its guest over one real socket, each with a paint store of its own.
@@ -586,6 +942,7 @@ internal static class NetPaintSuites
         {
             Host.Tell(Host.AllPeers[0], Host.HostRules!.Value);
             Host.Bind(new Arrivals(_clock));
+            Host.Paint.InFlight = true;
             Guest.Bind(Game);
         }
 

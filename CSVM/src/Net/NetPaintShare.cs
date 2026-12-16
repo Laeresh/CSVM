@@ -22,11 +22,14 @@ public sealed class NetPaintShare(NetLobby lobby)
     /// <summary>The parts asked for and not yet here, which bounds what waits in a link ahead of game messages.</summary>
     public const int Window = 8;
 
-    /// <summary>The bytes a second one machine sends of paint, to all its peers together, outside a flight.</summary>
+    /// <summary>The bytes a second one machine sends of paint, to all its peers together, until the flight starts.</summary>
     public const int LobbyRate = 512 * 1024;
 
-    /// <summary><see cref="LobbyRate"/> while a session flies over the same links.</summary>
+    /// <summary><see cref="LobbyRate"/> while <see cref="InFlight"/>.</summary>
     public const int FlightRate = 64 * 1024;
+
+    /// <summary>The seconds a machine whose world is built waits for the jobs its planes still lack.</summary>
+    public const double StartWaitSeconds = 30.0; // TUNE
 
     /// <summary>The offers a guest keeps unanswered.</summary>
     public const int MaxOffers = 64;
@@ -67,6 +70,9 @@ public sealed class NetPaintShare(NetLobby lobby)
     private readonly Dictionary<int, int> _bad = new();
     private readonly Dictionary<int, long> _taken = new();
 
+    // The jobs a start waited for in vain. No later start waits for one again unless it is offered here.
+    private readonly HashSet<string> _waitedOut = new(StringComparer.Ordinal);
+
     private readonly string?[] _own = new string?[CoopPickMessage.MaxLocal + 1];
     private double _tokens;
     private int _turn;
@@ -80,6 +86,9 @@ public sealed class NetPaintShare(NetLobby lobby)
 
     /// <summary>The parts sent, to every peer together.</summary>
     public int PartsSent { get; private set; }
+
+    /// <summary>Whether the bound session's flight has started, so its own messages need the line.</summary>
+    public bool InFlight { get; set; }
 
     /// <summary>Whether the host's rules let paint cross.</summary>
     public bool Allowed => (lobby.HostRules ?? lobby.PlaneRules)?.Rules.AllowPaint == true;
@@ -101,6 +110,22 @@ public sealed class NetPaintShare(NetLobby lobby)
 
     /// <summary>The job <paramref name="peer"/> named just before a build under <paramref name="seat"/>, taken out.</summary>
     public string? NameOf(int peer, byte seat) => _named.Remove((peer, seat), out string? hash) && Allowed ? hash : null;
+
+    /// <summary>Whether a job not here yet can still arrive, as far as this machine knows. A guest is not told
+    /// when its host gives a job up, or never gets it.</summary>
+    public bool Coming(string hash)
+    {
+        if (!Taking || (_waitedOut.Contains(hash) && !_offers.Keys.Any(k => k.Hash == hash)))
+        {
+            return false;
+        }
+
+        var sources = Hosting ? lobby.AllPeers.Where(p => lobby.PaintOf(p).Contains(hash)) : new[] { lobby.RulesFrom };
+        return _checks.Any(c => c.Hash == hash) || sources.Any(p => !Barred(p, hash));
+    }
+
+    /// <summary>A start has waited for that job long enough.</summary>
+    public void WaitedOut(string hash) => _waitedOut.Add(hash);
 
     /// <summary>Takes a paint message. False only for a message of another type, so a damaged one stops here.</summary>
     public bool Take(int peer, ReadOnlySpan<byte> payload)
@@ -324,9 +349,8 @@ public sealed class NetPaintShare(NetLobby lobby)
 
         foreach (var ((peer, hash), bytes) in _offers)
         {
-            if (_ready.GetValueOrDefault(hash) is not { IsCompleted: true } || _downloads.ContainsKey(peer) || _refused.Contains((peer, hash))
-                || _bad.GetValueOrDefault(peer) >= MaxBad || _downloads.Values.Any(d => d.Hash == hash) || _checks.Any(c => c.Hash == hash)
-                || _taken.GetValueOrDefault(peer) + bytes > (Hosting ? MaxFromGuest : MaxFromHost))
+            if (_ready.GetValueOrDefault(hash) is not { IsCompleted: true } || _downloads.ContainsKey(peer) || Barred(peer, hash)
+                || _downloads.Values.Any(d => d.Hash == hash) || _checks.Any(c => c.Hash == hash))
             {
                 continue;
             }
@@ -343,6 +367,12 @@ public sealed class NetPaintShare(NetLobby lobby)
             }
         }
     }
+
+    // Whether that job is asked of that peer no more. One on its way is counted in what was taken already.
+    private bool Barred(int peer, string hash) =>
+        _refused.Contains((peer, hash)) || _bad.GetValueOrDefault(peer) >= MaxBad
+        || (_downloads.GetValueOrDefault(peer)?.Hash != hash
+            && _taken.GetValueOrDefault(peer) + _offers.GetValueOrDefault((peer, hash)) > (Hosting ? MaxFromGuest : MaxFromHost));
 
     private void TakePart(int peer, PaintPartMessage part)
     {
@@ -409,7 +439,7 @@ public sealed class NetPaintShare(NetLobby lobby)
     // One part to each peer in turn, so a guest that asks for much delays no other.
     private void Serve(double dt)
     {
-        double rate = lobby.Bound ? FlightRate : LobbyRate;
+        double rate = InFlight ? FlightRate : LobbyRate;
         _tokens = Math.Min(_tokens + (rate * dt), rate / 8);
         var asking = _asks.Where(a => a.Value.Count > 0).Select(a => a.Key).Order().ToList();
         while (_tokens > 0 && asking.Count > 0)

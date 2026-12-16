@@ -153,7 +153,7 @@ public sealed class PlaneBuilder
     }
 
     /// <summary>Whether the plane's surfaces are divided from the start, for one whose paint job may arrive
-    /// while it flies (<see cref="Wear"/>).</summary>
+    /// once everything hangs on its meshes (<see cref="Repaint"/>).</summary>
     public bool ReserveCopies { get; init; }
 
     /// <summary>The paint applied to this build, once <see cref="Build"/> has resolved the
@@ -412,16 +412,23 @@ public sealed class PlaneBuilder
     public void Repaint(PaintScheme? scheme)
     {
         _scheme = scheme;
-        Apply(scheme != null && _skinPrefix != null
+        _painter = scheme != null && _skinPrefix != null
             ? new PlanePainter(_textures, _patterns, scheme, _skinPrefix, _livery)
-            : null);
-    }
+            : null;
+        _scene.Repaint();
+        _interiorScene?.Repaint();
+        _stereoBodyScene?.Repaint();
+        _copies?.Repaint(_painter);
+        foreach (var (original, copy) in _flatCopies)
+        {
+            copy.SetShaderParameter("albedo_tex", original.GetShaderParameter("albedo_tex"));
+        }
 
-    /// <summary>The same with a painter whose skins are made already (<see cref="PlanePainter.Successor"/>).</summary>
-    public void Wear(PlanePainter painter)
-    {
-        _scheme = painter.Scheme;
-        Apply(painter);
+        foreach (var (original, twin) in _flatBody ?? new List<BodyTwin>())
+        {
+            if (GodotObject.IsInstanceValid(twin) && GodotObject.IsInstanceValid(original) && twin.Mesh != original.Mesh)
+                BodyTwins.Dress(twin, original, _flatCopies);
+        }
     }
 
     /// <summary>Takes an area of a skin, or of a surface's copy, from <see cref="PaintScheme.SurfacePaint"/> again, for a paint
@@ -440,8 +447,6 @@ public sealed class PlaneBuilder
     /// ⚠ Main thread. It reads textures back from the renderer.</summary>
     public IReadOnlyList<DrawnTriangle> DrawnTriangles() => _copies?.Drawn() ?? new List<DrawnTriangle>();
 
-    /// <summary>The surfaces a paint can have a copy for, none before <see cref="Build"/>.</summary>
-    public IReadOnlyList<(string Texture, string Surface)> Surfaces() => _copies?.All() ?? Array.Empty<(string, string)>();
 
     // The nodes no undamaged exterior draws, whatever a build asks for: PlaneSurfaces divides the rest.
     internal static bool LeavesOutside(string name) =>
@@ -481,24 +486,6 @@ public sealed class PlaneBuilder
         name.EndsWith("_h", StringComparison.OrdinalIgnoreCase)
         && IsDamagePanel(name[..^2], out bool cockpit) && !cockpit;
 
-    private void Apply(PlanePainter? painter)
-    {
-        _painter = painter;
-        _scene.Repaint();
-        _interiorScene?.Repaint();
-        _stereoBodyScene?.Repaint();
-        _copies?.Repaint(_painter);
-        foreach (var (original, copy) in _flatCopies)
-        {
-            copy.SetShaderParameter("albedo_tex", original.GetShaderParameter("albedo_tex"));
-        }
-
-        foreach (var (original, twin) in _flatBody ?? new List<BodyTwin>())
-        {
-            if (GodotObject.IsInstanceValid(twin) && GodotObject.IsInstanceValid(original) && twin.Mesh != original.Mesh)
-                BodyTwins.Dress(twin, original, _flatCopies);
-        }
-    }
 
     // The painter can only be built once the aircraft's root is known, its skin prefix is
     // read off the model's own material names. Built on the first Build/BuildDestroyed call

@@ -117,8 +117,9 @@ factions, and lists the new paint jobs as patterns.
 - The host allows custom paint with the lobby's Allow Custom Paint, off at first, and Hide Others' Decals hides it too.
 - A pilot always sees their own paint job on their own plane. While the host does not allow custom paint, the others see
   Fortune and nothing about the job is sent.
-- A player who cannot show a paint job sees Fortune in the same three colours. A job that arrives in flight is
-  put on the plane then.
+- A player who cannot show a paint job sees Fortune in the same three colours. The load screen waits up to 30
+  seconds for jobs still on their way. After that the round starts, and a plane whose job is missing keeps Fortune
+  for the round. Nothing is repainted in flight.
 - A plane's part of a job crosses up to 8 MB packed. Others see a heavier one as Fortune.
 - The job itself, its name and the pictures it was made from stay with the player: only the finished layers of the flown
   plane are sent.
