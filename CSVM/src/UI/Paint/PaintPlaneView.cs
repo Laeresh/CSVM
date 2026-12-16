@@ -119,6 +119,9 @@ internal sealed partial class PaintPlaneView : PanelContainer
 
     internal Control Frame => _frame;
 
+    /// <summary>Gets what <see cref="Drawing"/> draws on, in the view's pixels.</summary>
+    internal Control Layer => _over;
+
     /// <summary>The textures of a plane that can take paint.</summary>
     public IReadOnlyList<PaintSkinSize> Skins(string plane) => _stage?.Skins(plane) ?? Array.Empty<PaintSkinSize>();
 

@@ -127,6 +127,43 @@ internal sealed class PaintPen
         }
     }
 
+    /// <summary>An item of <paramref name="kind"/> as these values draw it, with no place yet.</summary>
+    public PaintPlacing Placing(PaintItemKind kind) => On(new PaintPlacing(kind));
+
+    /// <summary>The item with the values the player set here, as far as its kind has them.</summary>
+    public PaintPlacing On(PaintPlacing item)
+    {
+        var brush = Brush();
+        item = item with { Layer = Layer, Strength = Strength };
+        item = item.OwnColours ? item : item with { Ink = (brush.R, brush.G, brush.B) };
+        return item.Kind switch
+        {
+            PaintItemKind.Image or PaintItemKind.Text => item,
+            PaintItemKind.Line => item with { Width = Size, Hardness = Hardness },
+            _ => item with { Width = Size, Filled = Filled },
+        };
+    }
+
+    /// <summary>Takes the values of an item, for the player to change.</summary>
+    public void Take(PaintPlacing item)
+    {
+        _strength = item.Strength;
+        _ink = item.Layer switch
+        {
+            PaintLayer.Paint => PaintInk.Paint,
+            PaintLayer.Shading => item.Ink.R > 127 ? PaintInk.Light : PaintInk.Dark,
+            _ => item.Ink.R > 127 ? PaintInk.Zone1 : item.Ink.G > 127 ? PaintInk.Zone2 : PaintInk.Zone3,
+        };
+        _colour = item.Layer == PaintLayer.Paint && !item.OwnColours ? item.Ink : _colour;
+        if (item.Kind is not (PaintItemKind.Image or PaintItemKind.Text))
+        {
+            (_size, _filled) = (Math.Clamp(item.Width, 1, MostSize), item.Filled);
+            _hardness = item.Kind == PaintItemKind.Line ? item.Hardness : _hardness;
+        }
+
+        Changed?.Invoke();
+    }
+
     private void Set<T>(ref T held, T value)
     {
         held = value;

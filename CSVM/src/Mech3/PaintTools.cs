@@ -74,6 +74,9 @@ public sealed class PaintMask
     /// <summary>Row by row from the top.</summary>
     public byte[] Amounts { get; }
 
+    /// <summary>Red, green and blue of each texel, where a picture with colours of its own was drawn. Else null.</summary>
+    public byte[]? Colours { get; init; }
+
     /// <summary>The amounts from <paramref name="x"/> to the area's right edge. The texel has to lie in the area.</summary>
     public ReadOnlySpan<byte> Row(int x, int y) => Amounts.AsSpan(((y - Area.Y) * Area.Width) + x - Area.X, Area.Right - x);
 }

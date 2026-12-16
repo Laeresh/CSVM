@@ -255,8 +255,18 @@ One plane of a `PaintJob.cs` while it is painted, engine-free: the model under t
 `Begin` to `End` is one undo step over any number of skins and surface copies; `Line`, `Cover` and `Fill` all end
 in one routine. Each answers with the areas whose finished texels changed, and `Finished` holds those texels.
 A stroke on the shared skin recolours the own paint of the copies over it too, so none hides it. `Reset` drops a copy as a step.
-`ToPlane` gives the plane back for `PaintJobFile.cs` to save. Placed items pass through.
+`ToPlane` gives the plane back for `PaintJobFile.cs` to save. `Place` takes a new list of items as one step, `Hide` shows the
+skins without one, and `Flatten` turns one into brushed texels that give the same finished bytes. ⚠ A `PaintItem` is never changed.
 Its values are in `PaintTools.cs`. Tests: `CSVM.Tests/PaintDocumentTests.cs`.
+
+## src/Mech3/PaintPlacing.cs
+How an editor's item lies on the plane: a box in a `PaintView` or in a skin's texels, and what fills it. `Write` and `Read`
+are its fields in the file. ⚠ `Read` takes an untrusted file's and answers null for any that make no sense. Fields:
+[../formats/paint-jobs.md](../formats/paint-jobs.md#the-editors-items). Tests: `CSVM.Tests/PaintItemTests.cs`.
+
+## src/Mech3/PaintStamp.cs
+The texels a `PaintPlacing` covers, for `PaintDocument.Made`, on any thread. `PaintRaster` is a picture with its smaller
+levels, sampled at any size.
 
 ## src/Mech3/PaintTools.cs
 The small types of `PaintDocument.cs`: `PaintTarget` (a skin or a surface's copy), `PaintArea`, `PaintMask` (an
@@ -273,7 +283,7 @@ shows some texels. `Shown` is all a surface shows, and `SurfacesOf` a skin's sur
 
 ## src/Mech3/PaintProjection.cs
 `Stroke`, `Dab` and `Polygon` turn a shape on a `PaintView` into one `PaintMask` per surface copy, or per shared skin with
-`linked`, for `PaintDocument.Cover`. An outline can have a hole. A brush's radius is in metres on the plane. A texel counts where its own centre is
+`linked`, for `PaintDocument.Cover`. `Picture` does so for an image, with its colours. An outline can have a hole. A brush's radius is in metres on the plane. A texel counts where its own centre is
 seen, so nothing hidden takes paint. It tests blocks of 16 texels whole and runs them in parallel; callers run it
 off the main thread and can cancel it. Tests: `CSVM.Tests/PaintProjectionTests.cs`. Measurements:
 `analysis/plane-painter/FINDINGS.md`.
@@ -284,8 +294,8 @@ hands the chain to the texture, so it equals a whole tint with Godot's mipmaps. 
 plane wears (`PlanePainter.Follow`), whose alpha it leaves alone. Suites `paint-upload`, `paint-tools`.
 
 ## src/Mech3/PaintShapes.cs
-`Rectangle` and `Ellipse` as soft-edged masks for `PaintDocument.Cover`, filled or outlined.
-Tests: `CSVM.Tests/PaintFlatViewTests.cs`.
+`Rectangle`, `Ellipse` and `Line` as soft-edged masks on a skin. The first two are filled or outlined, and may be turned.
+Tests: `CSVM.Tests/PaintFlatViewTests.cs`, `CSVM.Tests/PaintItemTests.cs`.
 
 ## src/Mech3/PaintOutline.cs
 The edges where a surface's faces end in the texture of one skin, as point pairs in texels, from a `PaintedPlane.cs`.

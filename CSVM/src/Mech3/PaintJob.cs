@@ -96,9 +96,7 @@ public sealed class PaintJobPlane
 
         foreach (var item in Items)
         {
-            var moved = new PaintItem { Kind = item.Kind, Layer = item.Layer, Image = item.Image, Data = item.Data };
-            moved.Drawn.AddRange(item.Drawn.SelectMany(d => d.Surface == null ? new[] { d } : Pieces(d.Skin, d.Surface).DefaultIfEmpty(d.Surface).Select(s => d with { Surface = s })));
-            plane.Items.Add(moved);
+            plane.Items.Add(item.With(item.Drawn.SelectMany(d => d.Surface == null ? new[] { d } : Pieces(d.Skin, d.Surface).DefaultIfEmpty(d.Surface).Select(s => d with { Surface = s }))));
         }
 
         return plane;
@@ -125,7 +123,8 @@ public sealed class PaintJobSkin(int width, int height)
 }
 
 /// <summary>A placed item that stays editable. <see cref="Drawn"/> is all a rebuild needs, so a kind a build
-/// does not know still shows and survives a save.</summary>
+/// does not know still shows and survives a save. ⚠ Never change one that a <see cref="PaintDocument"/> holds: its undo
+/// steps hold the same one.</summary>
 public sealed class PaintItem
 {
     /// <summary>What the item is, in the form of a surface name. Its editor owns the meaning.</summary>
@@ -142,6 +141,14 @@ public sealed class PaintItem
 
     /// <summary>The finished result on each skin or surface it reaches.</summary>
     public List<PaintPiece> Drawn { get; } = new();
+
+    /// <summary>The same item with other pieces.</summary>
+    public PaintItem With(IEnumerable<PaintPiece> drawn)
+    {
+        var item = new PaintItem { Kind = Kind, Layer = Layer, Image = Image, Data = Data };
+        item.Drawn.AddRange(drawn);
+        return item;
+    }
 }
 
 /// <summary>What an item paints on one skin, or on one surface of it.</summary>
@@ -156,6 +163,8 @@ public sealed record PaintPiece(string Skin, string? Surface, PaintImage Image);
 public sealed class PaintImage
 {
     private readonly Func<byte[]> _read;
+    private readonly Lazy<string> _file;
+    private readonly byte[]? _rgba;
 
     internal PaintImage(int x, int y, int width, int height, string file, Func<byte[]> read)
     {
@@ -163,8 +172,17 @@ public sealed class PaintImage
         Y = y;
         Width = width;
         Height = height;
-        File = file;
+        _file = new Lazy<string>(file);
         _read = read;
+    }
+
+    // One that becomes a PNG when somebody asks for that.
+    private PaintImage(PaintArea at, byte[] rgba)
+    {
+        (X, Y, Width, Height, _rgba) = (at.X, at.Y, at.Width, at.Height, rgba);
+        var png = new Lazy<byte[]>(() => PngWriter.EncodeRgba(at.Width, at.Height, rgba));
+        _file = new Lazy<string>(() => NameOf(png.Value));
+        _read = () => png.Value;
     }
 
     /// <summary>The left column on the skin's grid at the job's scale.</summary>
@@ -178,11 +196,57 @@ public sealed class PaintImage
     public int Height { get; }
 
     /// <summary>The PNG's SHA-256, lower-case hex, which is its file name.</summary>
-    public string File { get; }
+    public string File => _file.Value;
 
     /// <summary>The touched part of a whole layer, or null when no texel has alpha. The colour under alpha 0
     /// is dropped, so nothing the painter did not put down reaches a file.</summary>
-    public static PaintImage? Edited(int width, int height, ReadOnlySpan<byte> rgba)
+    public static PaintImage? Edited(int width, int height, ReadOnlySpan<byte> rgba) =>
+        Cut(width, height, rgba) is var (area, part) ? Packed(area.X, area.Y, area.Width, area.Height, part) : null;
+
+    /// <summary>A source picture of an item, whole and unchanged.</summary>
+    public static PaintImage Picture(int width, int height, ReadOnlySpan<byte> rgba) => new(new PaintArea(0, 0, width, height), rgba.ToArray());
+
+    /// <summary>The PNG file. Throws <see cref="InvalidDataException"/> when its bytes are not the ones
+    /// <see cref="File"/> names, and an <see cref="IOException"/> when it does not read.</summary>
+    public byte[] Png()
+    {
+        byte[] png = _read();
+        return _rgba != null || NameOf(png) == File ? png : throw new InvalidDataException($"{File}.png does not hold what its name says");
+    }
+
+    /// <summary>The pixels, <see cref="Width"/> x <see cref="Height"/>, never to be changed, or null with a log line when the
+    /// file is gone, changed or damaged.</summary>
+    public byte[]? Rgba()
+    {
+        if (_rgba != null)
+        {
+            return _rgba;
+        }
+
+        string why = "it does not decode";
+        try
+        {
+            byte[] png = Png();
+            if (PngImage.ReadSize(png) == (Width, Height) && PngImage.Decode(png) is { } image)
+            {
+                return image.Rgba;
+            }
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            why = e.Message;
+        }
+
+        Log.Warn("world", $"[paint] paint job picture {File}.png left out: {why}");
+        return null;
+    }
+
+    /// <summary><see cref="Edited"/> for what an item draws on the part <paramref name="at"/> of a skin. It is packed as a PNG
+    /// only when a file wants it, by the thread that writes that.</summary>
+    internal static PaintImage? Drawn(PaintArea at, ReadOnlySpan<byte> rgba) =>
+        Cut(at.Width, at.Height, rgba) is var (area, part) ? new PaintImage(area with { X = area.X + at.X, Y = area.Y + at.Y }, part) : null;
+
+    private static (PaintArea Area, byte[] Part)? Cut(int width, int height, ReadOnlySpan<byte> rgba)
     {
         int left = width, top = height, right = -1, bottom = -1;
         for (int y = 0; y < height; y++)
@@ -219,40 +283,7 @@ public sealed class PaintImage
             }
         }
 
-        return Packed(left, top, w, h, part);
-    }
-
-    /// <summary>A source picture of an item, whole and unchanged.</summary>
-    public static PaintImage Picture(int width, int height, ReadOnlySpan<byte> rgba) => Packed(0, 0, width, height, rgba);
-
-    /// <summary>The PNG file. Throws <see cref="InvalidDataException"/> when its bytes are not the ones
-    /// <see cref="File"/> names, and an <see cref="IOException"/> when it does not read.</summary>
-    public byte[] Png()
-    {
-        byte[] png = _read();
-        return NameOf(png) == File ? png : throw new InvalidDataException($"{File}.png does not hold what its name says");
-    }
-
-    /// <summary>The pixels, <see cref="Width"/> x <see cref="Height"/>, or null with a log line when the file is
-    /// gone, changed or damaged.</summary>
-    public byte[]? Rgba()
-    {
-        string why = "it does not decode";
-        try
-        {
-            byte[] png = Png();
-            if (PngImage.ReadSize(png) == (Width, Height) && PngImage.Decode(png) is { } image)
-            {
-                return image.Rgba;
-            }
-        }
-        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
-        {
-            why = e.Message;
-        }
-
-        Log.Warn("world", $"[paint] paint job picture {File}.png left out: {why}");
-        return null;
+        return (new PaintArea(left, top, w, h), part);
     }
 
     private static PaintImage Packed(int x, int y, int width, int height, ReadOnlySpan<byte> rgba)

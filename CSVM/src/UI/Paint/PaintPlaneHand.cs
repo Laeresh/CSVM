@@ -13,21 +13,27 @@ namespace CSVM.UI.Paint;
 /// </summary>
 internal sealed class PaintPlaneHand
 {
-    // The longest stroke measured takes 0.4 s.
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
-
     private readonly PaintWorkbench _bench;
-    private readonly PaintQueue _queue = new(Patience);
+    private readonly PaintQueue _queue;
+    private readonly PaintItemHand _items;
     private (PaintTool Tool, PaintAim Aim)? _stroke;
     private bool _painted;
     private bool _full;
 
-    public PaintPlaneHand(PaintWorkbench bench)
+    public PaintPlaneHand(PaintWorkbench bench, PaintQueue queue, PaintItemHand items)
     {
-        _bench = bench;
+        (_bench, _queue, _items) = (bench, queue, items);
         bench.Plane.Pressed += Press;
-        bench.Plane.Moved += at => _stroke?.Tool.Move(_stroke.Value.Aim, at);
-        bench.Plane.Released += Finish;
+        bench.Plane.Moved += at =>
+        {
+            _stroke?.Tool.Move(_stroke.Value.Aim, at);
+            _items.Move(at);
+        };
+        bench.Plane.Released += () =>
+        {
+            Finish();
+            _items.Release();
+        };
         bench.Plane.Drawing += Draw;
         bench.Tools.Picked += bench.Plane.Redraw;
         bench.Pen.Changed += bench.Plane.Redraw;
@@ -77,6 +83,11 @@ internal sealed class PaintPlaneHand
             return;
         }
 
+        if (_items.Press(flat: false, at))
+        {
+            return;
+        }
+
         if (plane.Pick(view, at)?.Target is { } target)
         {
             _bench.Open(target);
@@ -92,7 +103,7 @@ internal sealed class PaintPlaneHand
             });
         }
 
-        var aim = new PaintAim(document, _bench.Pen, plane, view, work => Project(document, work), step => _queue.Add(() => Show(step()))) { Linked = _bench.Layers.Surface.Linked };
+        var aim = new PaintAim(document, _bench.Pen, plane, view, work => Project(document, work), step => _queue.Add(() => Show(step())), _items.Place) { Linked = _bench.Layers.Surface.Linked };
         _stroke = (tool, aim);
         _bench.Plane.Held = true;
         tool.Press(aim, at);
@@ -141,5 +152,7 @@ internal sealed class PaintPlaneHand
         {
             _bench.Plane.DrawBrush(_bench.Pen.Size);
         }
+
+        _items.Draw(flat: false, _bench.Plane.Layer);
     }
 }

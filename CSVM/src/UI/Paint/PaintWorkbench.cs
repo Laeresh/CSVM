@@ -10,7 +10,7 @@ using Godot;
 namespace CSVM.UI.Paint;
 
 /// <summary>
-/// The open job's working area. The tools and the texture list stand on the left, the colours and layers on the right, the
+/// The open job's working area. The tools, items and textures stand on the left, the colours and layers on the right, the
 /// flat and the 3D view between them. It passes the session to its parts and keeps the two views on the same paint. Whoever
 /// changes the session's document hands each change to <see cref="Painting"/>, and whoever reads it calls
 /// <see cref="Settle"/> first.
@@ -38,6 +38,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         Layers = new PaintLayerPanel(Pen);
         Plane = new PaintPlaneView(data, dataRoot);
         _left.AddChild(Tools);
+        _left.AddChild(Items);
         _left.AddChild(Skins);
         Skins.SizeFlagsVertical = SizeFlags.ExpandFill;
         AddChild(_left);
@@ -50,10 +51,10 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         AddChild(Layers);
         Tools.Add(new PaintBrushTool(Lines.Text("paint.brush"), Key.B, erases: false));
         Tools.Add(new PaintBrushTool(Lines.Text("paint.eraser"), Key.E, erases: true));
-        Tools.Add(new PaintShapeTool(Lines.Text("paint.line"), Key.L, PaintShapeTool.Shape.Line));
+        Tools.Add(new PaintShapeTool(Lines.Text("paint.line"), Key.L, PaintItemKind.Line));
         Tools.Add(new PaintFillTool(Lines.Text("paint.fill"), Key.G));
-        Tools.Add(new PaintShapeTool(Lines.Text("paint.rectangle"), Key.R, PaintShapeTool.Shape.Rectangle));
-        Tools.Add(new PaintShapeTool(Lines.Text("paint.ellipse"), Key.O, PaintShapeTool.Shape.Ellipse));
+        Tools.Add(new PaintShapeTool(Lines.Text("paint.rectangle"), Key.R, PaintItemKind.Rectangle));
+        Tools.Add(new PaintShapeTool(Lines.Text("paint.ellipse"), Key.O, PaintItemKind.Ellipse));
         Tools.Add(new PaintPickTool(Lines.Text("paint.picker"), Key.I));
         AddChild(_hand = new PaintHand(this));
         Layers.Surface.Reset.Pressed += ResetSurface;
@@ -73,6 +74,12 @@ internal sealed partial class PaintWorkbench : HBoxContainer
 
     public PaintToolBar Tools { get; }
 
+    /// <summary>Gets the list of the placed items, with what changes one.</summary>
+    public PaintItemPanel Items { get; } = new();
+
+    /// <summary>Gets the hand on the placed items.</summary>
+    public PaintItemHand ItemHand => _hand.Items;
+
     public PaintSkinList Skins { get; } = new();
 
     public PaintTextureView Texture { get; } = new();
@@ -90,6 +97,10 @@ internal sealed partial class PaintWorkbench : HBoxContainer
 
     /// <summary>Gets the job's three colours, or null without one.</summary>
     public byte[][]? Colours => _session?.Job.Colors;
+
+    /// <summary>Gets or sets what answers the clipboard's picture, or null where it holds none. ⚠ A test puts its own here: the
+    /// clipboard is the player's.</summary>
+    internal Func<Image?> Clipboard { get; set; } = () => DisplayServer.ClipboardHasImage() ? DisplayServer.ClipboardGetImage() : null;
 
     /// <summary>Gets what the next stroke on the flat view paints, and what it shows, or null without a plane.</summary>
     private PaintTarget? Wanted
@@ -111,6 +122,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     public void Show(PaintSession session)
     {
         _session = session;
+        ItemHand.Open();
         Layers.Show(session.Job.Colors);
         if (session.Document is { } document)
         {
@@ -166,7 +178,12 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     public void Painting(IReadOnlyList<PaintChange> changes)
     {
         _session?.Changed();
+        Showing(changes);
+    }
 
+    /// <summary>The same for a change that is only to see, as the skins without the item the mouse holds.</summary>
+    public void Showing(IReadOnlyList<PaintChange> changes)
+    {
         // The shared skin shows through a copy, and is all a surface without one shows.
         _changed = changes.Where(c => c.Target.Skin == Texture.Target?.Skin && (c.Target.Surface == null || c.Target == Texture.Target)).Aggregate(_changed, (area, c) => area.With(c.Area));
         Plane.Take(changes);
@@ -193,8 +210,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     /// <summary>One frame: what the projections found, then the 3D view and what changed on the flat one since the last.</summary>
     public void Step(float dt)
     {
-        _hand.Step();
-
+        _hand.Step(dt);
         Plane.Step(dt);
         Tools.Undo.Disabled = Document?.CanUndo != true;
         Tools.Redo.Disabled = Document?.CanRedo != true;
@@ -226,6 +242,8 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         _left.CustomMinimumSize = new Vector2(150f * scale, 0f);
         Layers.CustomMinimumSize = new Vector2(200f * scale, 0f);
         Layers.Fit(scale);
+        Items.Fit(scale);
+        ItemHand.Fit(scale);
     }
 
     private static Vector3[] Around(IReadOnlyList<PaintPlace> places) => places.SelectMany(p => PaintOutline.Around(p.Pieces)).ToArray();
@@ -238,10 +256,9 @@ internal sealed partial class PaintWorkbench : HBoxContainer
 
     private void ResetSurface()
     {
-        Settle();
-        if (Wanted is { } target && Document?.Reset(target) is { Count: > 0 } changes)
+        if (Wanted is { } target)
         {
-            Painting(changes);
+            _hand.Turn(d => d.Reset(target));
         }
     }
 

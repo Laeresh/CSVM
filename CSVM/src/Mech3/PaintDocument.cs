@@ -2,19 +2,23 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
 namespace CSVM.Mech3;
 
 /// <summary>
-/// One plane of a <see cref="PaintJob"/> while it is painted: its layers, the strokes on them, undo, and the
-/// finished skins kept up to date. Every change comes back as one area per skin or copy, so a preview uploads
-/// only that. Painting a surface gives it its own copy.
+/// One plane of a <see cref="PaintJob"/> while it is painted: its layers and strokes, its placed items, undo, and
+/// the finished skins kept up to date. Every change comes back as one area per skin or copy, so a preview uploads
+/// only that. Painting a surface gives it its own copy, and so does an item there.
 /// Layers lie in tiles that exist only where something was painted, and undo holds the tiles a step replaced.
 /// ⚠ Not thread-safe. It spreads its own work over the cores and answers when that is done.
 /// </summary>
 public sealed class PaintDocument
 {
+    /// <summary>The most items a plane takes, so that <c>job.json</c> stays inside its own limit.</summary>
+    public const int MostItems = 50;
+
     private const int Side = 64;
     private static readonly PaintLayer[] Order = Enum.GetValues<PaintLayer>();
 
@@ -24,9 +28,11 @@ public sealed class PaintDocument
     private readonly Func<string, string, PaintBitmap?> _patterns;
     private readonly long _undoBytes;
     private readonly SortedDictionary<string, Sheet> _skins = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<PaintItem> _items;
     private readonly List<Step> _undo = new();
     private readonly List<Step> _redo = new();
+    private readonly ConditionalWeakTable<PaintImage, byte[]> _pixels = new();
+    private IReadOnlyList<PaintItem> _items;
+    private PaintItem? _hidden;
     private Step? _open;
 
     /// <summary>Opens <paramref name="plane"/> of <paramref name="job"/>, which is not changed.
@@ -49,13 +55,7 @@ public sealed class PaintDocument
             }
         }
 
-        foreach (var item in _items)
-        {
-            foreach (var piece in item.Drawn)
-            {
-                Find(new PaintTarget(piece.Skin, piece.Surface)).Pieces.Add((item.Layer, AreaOf(piece.Image), Pixels(piece.Image)));
-            }
-        }
+        Relay();
     }
 
     private delegate void RowCover(int x, int y, Span<byte> into);
@@ -71,7 +71,16 @@ public sealed class PaintDocument
     /// <summary>Every open skin, each followed by its surface copies.</summary>
     public IEnumerable<PaintTarget> Targets => _skins.Values.SelectMany(s => s.Copies.Values.Where(c => c.Listed).Prepend(s)).Select(s => s.Target);
 
+    /// <summary>The placed items, bottom first. An item is never changed, only replaced.</summary>
+    public IReadOnlyList<PaintItem> Items => _items;
+
     internal long HeldBytes => _undo.Concat(_redo).Sum(s => s.Bytes);
+
+    private long FinishedTexels => _skins.Values.Where(s => s.InJob).Sum(s => (long)s.Width * s.Height * (1 + s.Copies.Values.Count(c => c.Listed)));
+
+    // The texels of all pictures the job holds for the plane.
+    private long Stored => _skins.Values.SelectMany(s => s.Copies.Values.Prepend(s)).Sum(s => s.Stored())
+        + _items.SelectMany(i => i.Drawn.Select(d => d.Image).Append(i.Image)).OfType<PaintImage>().Sum(i => (long)i.Width * i.Height);
 
     private Step Open => _open ?? throw new InvalidOperationException("no stroke is open");
 
@@ -113,7 +122,7 @@ public sealed class PaintDocument
         }
 
         long more = (long)sheet.Width * sheet.Height * (sheet.Skin is { InJob: false } ? 2 : 1);
-        return _skins.Values.Where(s => s.InJob).Sum(s => (long)s.Width * s.Height * (1 + s.Copies.Values.Count(c => c.Listed))) + more <= PaintJobFile.MaxPlaneTexels;
+        return FinishedTexels + more <= PaintJobFile.MaxPlaneTexels;
     }
 
     /// <summary>Starts one undo step. All that is painted until <see cref="End"/>, on any number of skins, is one
@@ -142,8 +151,133 @@ public sealed class PaintDocument
         Push(step);
     }
 
-    /// <summary>Drops a surface's own copy, so it shows the shared skin again. It is one undo step. What placed items draw
-    /// there stays. Nothing happens without a copy, or while a stroke is open.</summary>
+    /// <summary>The item <paramref name="placing"/> makes of the texels it covers, for <see cref="Place"/>. On a skin with
+    /// surface copies it draws on those too, as far as their own paint would hide it. It has no pieces where it covers
+    /// nothing.</summary>
+    public PaintItem Made(PaintPlacing placing, IReadOnlyDictionary<PaintTarget, PaintMask> cover)
+    {
+        int strength = ((Math.Clamp(placing.Strength, 0, 100) * 255) + 50) / 100;
+        var pieces = new List<PaintPiece>();
+
+        // A text and a stencil have a picture too, of which only the alpha counts.
+        bool own = placing.OwnColours;
+        foreach (var (target, mask) in cover.OrderBy(c => c.Key.Skin, StringComparer.Ordinal).ThenBy(c => c.Key.Surface, StringComparer.Ordinal))
+        {
+            var sheet = Find(target);
+            var area = mask.Area.And(sheet.Area);
+            if (area.IsEmpty)
+            {
+                continue;
+            }
+
+            var rgba = new byte[area.Width * area.Height * 4];
+            for (int to = 0; to < rgba.Length; to += 4)
+            {
+                int i = ((area.Y + (to / 4 / area.Width) - mask.Area.Y) * mask.Area.Width) + area.X + (to / 4 % area.Width) - mask.Area.X;
+                var (r, g, b) = own && mask.Colours is { } rgb ? (rgb[i * 3], rgb[(i * 3) + 1], rgb[(i * 3) + 2]) : placing.Ink;
+                (rgba[to], rgba[to + 1], rgba[to + 2], rgba[to + 3]) = (r, g, b, (byte)PlanePainter.Div255(mask.Amounts[i] * strength));
+            }
+
+            Add(target, rgba);
+
+            // shortcut: other items on the copy do not count, nor does paint it gets later. Work it out in Compose if painters miss it.
+            foreach (var copy in sheet.Copies.Values.Where(c => c.Listed && !cover.ContainsKey(c.Target) && (c.Has(placing.Layer) || (placing.Layer == PaintLayer.Paint && c.Has(PaintLayer.Erase)))))
+            {
+                Add(copy.Target, Hidden(copy, placing.Layer, area, rgba));
+            }
+
+            void Add(PaintTarget on, byte[] texels)
+            {
+                if (PaintImage.Drawn(area, texels) is { } image)
+                {
+                    pieces.Add(new PaintPiece(on.Skin, on.Surface, image));
+                }
+            }
+        }
+
+        return placing.Write(pieces);
+    }
+
+    /// <summary>Takes <paramref name="items"/> for the plane's items, bottom first: one undo step for placing, changing,
+    /// reordering and deleting. Answers null where the job would grow past what a file may hold, and then nothing
+    /// changes. Nothing happens while a stroke is open.</summary>
+    public IReadOnlyList<PaintChange>? Place(IReadOnlyList<PaintItem> items)
+    {
+        if (_open != null || _items.SequenceEqual(items))
+        {
+            return Relaid();
+        }
+
+        if (items.Count > MostItems && items.Count > _items.Count)
+        {
+            return null;
+        }
+
+        var hidden = _hidden;
+        long before = Stored;
+        var step = new Step(new PaintBrush(PaintLayer.Paint));
+        var areas = Exchange(step, items.ToArray());
+        if (Stored > before && (Stored > PaintJobFile.MaxPlaneTexels || FinishedTexels > PaintJobFile.MaxPlaneTexels))
+        {
+            Apply(step);
+            _hidden = hidden;
+            Relay();
+            return null;
+        }
+
+        Push(step);
+        return Changed(areas);
+    }
+
+    /// <summary>Shows the skins without one of the items, or whole again with null, while that one is moved. The job keeps it,
+    /// and any step ends this.</summary>
+    public IReadOnlyList<PaintChange> Hide(PaintItem? item)
+    {
+        _hidden = item;
+        return Changed(Relay());
+    }
+
+    /// <summary>Turns an item into brushed texels of its layer, as one undo step that changes no finished texel. Items of the
+    /// layer that it lies on go with it, since they would come to lie above it otherwise.</summary>
+    public IReadOnlyList<PaintChange> Flatten(PaintItem item)
+    {
+        int top = _items.ToList().IndexOf(item);
+        if (_open != null || top < 0)
+        {
+            return Array.Empty<PaintChange>();
+        }
+
+        _hidden = null;
+        Relay();
+        var flat = new List<PaintItem> { item };
+        for (int i = top - 1; i >= 0; i--)
+        {
+            if (_items[i].Layer == item.Layer && flat.Any(f => Meet(f, _items[i])))
+            {
+                flat.Insert(0, _items[i]);
+            }
+        }
+
+        var step = new Step(new PaintBrush(item.Layer));
+        foreach (var on in flat.SelectMany(f => f.Drawn).GroupBy(d => Find(new PaintTarget(d.Skin, d.Surface))).ToArray())
+        {
+            var pieces = on.Select(d => (Area: AreaOf(d.Image), Rgba: Pixels(d.Image))).ToArray();
+            var below = on.Key.Below;
+            var area = pieces.Aggregate(default(PaintArea), (a, p) => a.With(p.Area)).And(on.Key.Area);
+            if (!area.IsEmpty)
+            {
+                Parallel.ForEach(on.Key.TilesOn(area), tile => Settle(step, on.Key, tile, pieces, below));
+            }
+        }
+
+        var areas = Exchange(step, _items.Except(flat).ToArray());
+        Push(step);
+        return Changed(areas);
+    }
+
+    /// <summary>Drops a surface's own copy, so it shows the shared skin again: its paint, and what placed items draw on it. An
+    /// item that draws nowhere else goes. It is one undo step. Nothing happens without a copy, or while a stroke is
+    /// open.</summary>
     public IReadOnlyList<PaintChange> Reset(PaintTarget target)
     {
         var copy = Find(target);
@@ -165,15 +299,14 @@ public sealed class PaintDocument
             }
         }
 
-        step.Listed.Add(copy, true);
-        copy.Listed = copy.Pieces.Count > 0;
-        if (copy.Listed && step.Tiles.Count == 0)
-        {
-            return Array.Empty<PaintChange>();
-        }
-
+        bool Here(PaintPiece piece) => piece.Surface == target.Surface && string.Equals(piece.Skin, target.Skin, StringComparison.OrdinalIgnoreCase);
+        var left = _items.Select(i => i.Drawn.Exists(Here) ? i.With(i.Drawn.Where(d => !Here(d))) : i).Where(i => i.Drawn.Count > 0 || _items.Contains(i));
+        var areas = Exchange(step, left.ToArray());
+        step.Listed.TryAdd(copy, true);
+        copy.Listed = false;
         Push(step);
-        return Changed(new Dictionary<Sheet, PaintArea> { [copy] = copy.Area });
+        areas[copy] = copy.Area;
+        return Changed(areas);
     }
 
     /// <summary>Takes the last step back. Does nothing while a stroke is open.</summary>
@@ -188,24 +321,8 @@ public sealed class PaintDocument
     public IReadOnlyList<PaintChange> Line(PaintTarget target, double x0, double y0, double x1, double y1, PaintMask? selection = null)
     {
         var brush = Open.Brush;
-        double radius = Math.Max(brush.Size, 1) / 2, edge = Math.Max(1, (1 - Math.Clamp(brush.Hardness, 0, 1)) * radius);
-        double dx = x1 - x0, dy = y1 - y0, length = (dx * dx) + (dy * dy);
-        int left = (int)Math.Floor(Math.Min(x0, x1) - radius - 1), top = (int)Math.Floor(Math.Min(y0, y1) - radius - 1);
-        int right = (int)Math.Ceiling(Math.Max(x0, x1) + radius + 1), bottom = (int)Math.Ceiling(Math.Max(y0, y1) + radius + 1);
-
-        // The strongest of endlessly many dabs along the line is the one at the nearest point of it.
-        return Put(target, new PaintArea(left, top, right - left, bottom - top), selection, (x, y, into) =>
-        {
-            double py = y + 0.5 - y0;
-            for (int i = 0; i < into.Length; i++)
-            {
-                double px = x + i + 0.5 - x0;
-                double along = length > 0 ? Math.Clamp(((px * dx) + (py * dy)) / length, 0, 1) : 0;
-                double ox = px - (along * dx), oy = py - (along * dy);
-                double t = Math.Clamp((radius + 0.5 - Math.Sqrt((ox * ox) + (oy * oy))) / edge, 0, 1);
-                into[i] = (byte)((t * t * (3 - (2 * t)) * 255) + 0.5);
-            }
-        });
+        double radius = Math.Max(brush.Size, 1) / 2, edge = PaintShapes.Soft(radius, brush.Hardness);
+        return Put(target, PaintShapes.Around(x0, y0, x1, y1, radius), selection, (x, y, into) => PaintShapes.Along(x, y, x0, y0, x1 - x0, y1 - y0, radius, edge, into));
     }
 
     /// <summary>Paints each texel as far as <paramref name="cover"/> says: an area projected from the view, or a
@@ -306,7 +423,7 @@ public sealed class PaintDocument
     }
 
     /// <summary>The plane as the job stores it, for the caller to put into the job before a save. Only layers
-    /// changed since the last call are packed again. Items are the ones the plane came with.</summary>
+    /// changed since the last call are packed again.</summary>
     public PaintJobPlane ToPlane()
     {
         var plane = new PaintJobPlane { Base = _base, Blank = _blank };
@@ -328,15 +445,196 @@ public sealed class PaintDocument
 
     private static PaintArea AreaOf(PaintImage image) => new(image.X, image.Y, image.Width, image.Height);
 
-    private static byte[] Pixels(PaintImage image) =>
+    private static byte[] Read(PaintImage image) =>
         image.Rgba() ?? throw new InvalidDataException($"{image.File}.png does not read");
+
+    // The share of what an item puts on a skin that a copy's own paint of that layer would hide there.
+    // It is exact where that paint is whole or absent.
+    private static byte[] Hidden(Sheet copy, PaintLayer layer, PaintArea area, byte[] rgba)
+    {
+        var part = (byte[])rgba.Clone();
+        for (int y = area.Y; y < area.Bottom; y++)
+        {
+            for (int x = area.X; x < area.Right; x++)
+            {
+                int at = ((((y - area.Y) * area.Width) + x - area.X) * 4) + 3;
+                if (part[at] == 0)
+                {
+                    continue;
+                }
+
+                int shown = 255 - copy.Alpha(layer, x, y);
+                if (layer == PaintLayer.Paint)
+                {
+                    shown = PlanePainter.Div255(shown * (255 - copy.Alpha(PaintLayer.Erase, x, y)));
+                }
+
+                part[at] = (byte)PlanePainter.Div255(part[at] * (255 - shown));
+            }
+        }
+
+        return part;
+    }
+
+    // Puts what some items draw on a tile into the sheet's own layer.
+    private static void Settle(Step step, Sheet sheet, int tile, (PaintArea Area, byte[] Rgba)[] pieces, PaintBitmap below)
+    {
+        var layer = step.Brush.Layer;
+        var (was, now) = step.Take(sheet, layer, tile);
+        bool paint = layer == PaintLayer.Paint;
+        var (wasGone, gone) = paint ? step.Take(sheet, PaintLayer.Erase, tile) : default;
+        var area = sheet.TileArea(tile);
+        var part = area.And(sheet.Area);
+        Span<byte> under = stackalloc byte[4], goal = stackalloc byte[4], whole = stackalloc byte[4];
+        for (int y = part.Y; y < part.Bottom; y++)
+        {
+            for (int x = part.X; x < part.Right; x++)
+            {
+                int at = (((y - area.Y) * Side) + x - area.X) * 4, i = below.At(x, y);
+                var texel = now.AsSpan(at, 4);
+                under.Clear();
+                switch (layer)
+                {
+                    case PaintLayer.Zones:
+                        (under[0], under[1], under[2]) = (below.Slot1[i], below.Slot2[i], below.Slot3[i]);
+                        break;
+                    case PaintLayer.Shading:
+                        below.Shading.AsSpan(i * 3, 3).CopyTo(under);
+                        break;
+                    default:
+                        below.Overlay?.AsSpan(i * 4, 4).CopyTo(under);
+                        break;
+                }
+
+                byte artwork = under[3];
+                int erased = paint ? gone![at + 3] : 0;
+                under[3] = (byte)PlanePainter.Div255(artwork * (255 - erased));
+                under.CopyTo(goal);
+                texel.CopyTo(whole);
+                bool covered = false;
+                if (texel[3] != 0)
+                {
+                    Put(goal, texel, paint);
+                }
+
+                foreach (var (on, rgba) in pieces)
+                {
+                    if (!on.Has(x, y))
+                    {
+                        continue;
+                    }
+
+                    var put = rgba.AsSpan((((y - on.Y) * on.Width) + x - on.X) * 4, 4);
+                    if (put[3] != 0)
+                    {
+                        Put(goal, put, paint);
+                        PaintJobSkins.PaintOver(whole, put);
+                        covered = true;
+                    }
+                }
+
+                if (!covered)
+                {
+                    continue;
+                }
+
+                // Two coats round twice and one only once, so the one that ends on the same byte is looked for near by.
+                while (!Solve(under, goal, whole, paint))
+                {
+                    // With the artwork below gone, the goal itself is the answer.
+                    gone![at + 3] = (byte)++erased;
+                    under[3] = (byte)PlanePainter.Div255(artwork * (255 - erased));
+                }
+
+                whole.CopyTo(texel);
+            }
+        }
+
+        step.Keep(sheet, layer, tile, was, now);
+        if (paint)
+        {
+            step.Keep(sheet, PaintLayer.Erase, tile, wasGone, gone!);
+        }
+    }
+
+    private static void Put(Span<byte> onto, ReadOnlySpan<byte> put, bool paint)
+    {
+        if (paint)
+        {
+            PaintJobSkins.PaintOver(onto, put);
+            return;
+        }
+
+        for (int c = 0; c < 3; c++)
+        {
+            onto[c] = (byte)PlanePainter.Over(onto[c], put[c], put[3]);
+        }
+    }
+
+    // The coat that turns under into goal, with the alpha closest to that of coat. Only artwork that is partly there can
+    // leave none.
+    private static bool Solve(ReadOnlySpan<byte> under, ReadOnlySpan<byte> goal, Span<byte> coat, bool paint)
+    {
+        Span<byte> found = stackalloc byte[4], tried = stackalloc byte[4];
+        under.CopyTo(tried);
+        Put(tried, coat, paint);
+        if (tried.SequenceEqual(goal))
+        {
+            return true;
+        }
+
+        int near = coat[3];
+        for (int off = 0; off < 255; off++)
+        {
+            for (int side = off == 0 ? 1 : 0; side < 2; side++)
+            {
+                int alpha = side == 1 ? near + off : near - off;
+                if (alpha is < 1 or > 255)
+                {
+                    continue;
+                }
+
+                coat.CopyTo(found);
+                found[3] = (byte)alpha;
+                int below = paint ? (255 - alpha) * under[3] : 255 * (255 - alpha), over = alpha * 255;
+                bool all = true;
+                for (int c = 0; c < 3 && all; c++)
+                {
+                    int guess = Math.Clamp((int)Math.Round(((goal[c] * (double)(over + below)) - (below * (double)under[c])) / over), 0, 255);
+                    all = false;
+                    for (int d = 0; d < 5 && !all; d++)
+                    {
+                        // 0, 1, -1, 2, -2
+                        int value = guess + (d % 2 == 0 ? -d / 2 : (d + 1) / 2);
+                        if (value is < 0 or > 255)
+                        {
+                            continue;
+                        }
+
+                        found[c] = (byte)value;
+                        under.CopyTo(tried);
+                        Put(tried, found, paint);
+                        all = tried[c] == goal[c] && tried[3] == goal[3];
+                    }
+                }
+
+                if (all)
+                {
+                    found.CopyTo(coat);
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     private static void Load(Sheet sheet, SortedDictionary<PaintLayer, PaintImage> layers)
     {
         sheet.Listed = true;
         foreach (var (layer, image) in layers)
         {
-            byte[] rgba = Pixels(image);
+            byte[] rgba = Read(image);
             var area = AreaOf(image);
             foreach (int t in sheet.TilesOn(area))
             {
@@ -548,6 +846,82 @@ public sealed class PaintDocument
         return areas.OrderBy(a => a.Key.Skin != null).Select(a => new PaintChange(a.Key.Target, a.Value)).ToList();
     }
 
+    private byte[] Pixels(PaintImage image) => _pixels.GetValue(image, Read);
+
+    // Whether two items cover a texel both.
+    private bool Meet(PaintItem one, PaintItem other)
+    {
+        foreach (var a in one.Drawn)
+        {
+            foreach (var b in other.Drawn.Where(d => d.Surface == a.Surface && string.Equals(d.Skin, a.Skin, StringComparison.OrdinalIgnoreCase)))
+            {
+                var (first, second) = (AreaOf(a.Image), AreaOf(b.Image));
+                var both = first.And(second);
+                byte[] p = Pixels(a.Image), q = Pixels(b.Image);
+                for (int y = both.Y; y < both.Bottom; y++)
+                {
+                    for (int x = both.X; x < both.Right; x++)
+                    {
+                        if (p[((((y - first.Y) * first.Width) + x - first.X) * 4) + 3] != 0 && q[((((y - second.Y) * second.Width) + x - second.X) * 4) + 3] != 0)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Hands the sheets the items' pieces anew. Answers where the pieces or their order differ from before.
+    private Dictionary<Sheet, PaintArea> Relay()
+    {
+        var now = _items.Where(i => i != _hidden).SelectMany(i => i.Drawn.Select(d => (i.Layer, d)))
+            .ToLookup(p => Find(new PaintTarget(p.d.Skin, p.d.Surface)), p => (p.Layer, Area: AreaOf(p.d.Image), Rgba: Pixels(p.d.Image)));
+        var areas = new Dictionary<Sheet, PaintArea>();
+        foreach (var sheet in _skins.Values.SelectMany(s => s.Copies.Values.Prepend(s)).ToArray())
+        {
+            var (was, pieces) = (sheet.Pieces, now[sheet].ToList());
+            int same = was.Zip(pieces).TakeWhile(p => p.First == p.Second).Count();
+            int rest = Math.Min(was.Count, pieces.Count) - same;
+            int tail = was.AsEnumerable().Reverse().Zip(pieces.AsEnumerable().Reverse()).Take(rest).TakeWhile(p => p.First == p.Second).Count();
+            var area = was.Skip(same).SkipLast(tail).Concat(pieces.Skip(same).SkipLast(tail)).Aggregate(default(PaintArea), (a, p) => a.With(p.Area)).And(sheet.Area);
+            sheet.Pieces = pieces;
+            if (!area.IsEmpty)
+            {
+                areas[sheet] = area;
+            }
+        }
+
+        return areas;
+    }
+
+    private IReadOnlyList<PaintChange> Relaid() => _hidden == null ? Array.Empty<PaintChange>() : Hide(null);
+
+    // Puts other items in a step. A sheet that gains its first piece joins the job, and one that loses its last and has no
+    // paint leaves it.
+    private Dictionary<Sheet, PaintArea> Exchange(Step step, IReadOnlyList<PaintItem> items)
+    {
+        (step.Items, _items, _hidden) = (_items, items, null);
+        step.ItemBytes = step.Items.Except(items).Concat(items.Except(step.Items)).SelectMany(i => i.Drawn.Select(d => d.Image).Append(i.Image)).OfType<PaintImage>()
+            .Distinct().Sum(i => (long)i.Width * i.Height * 4);
+        var areas = Relay();
+        foreach (var sheet in areas.Keys.ToArray())
+        {
+            if (sheet.Listed != sheet.IsBare)
+            {
+                continue;
+            }
+
+            step.Listed.TryAdd(sheet, sheet.Listed);
+            sheet.Listed = !sheet.IsBare;
+            areas[sheet] = sheet.Skin != null ? sheet.Area : areas[sheet];
+        }
+
+        return areas;
+    }
+
     private Sheet Find(PaintTarget target)
     {
         var skin = _skins.GetValueOrDefault(target.Skin) ?? throw new ArgumentException($"{target.Skin} is not open");
@@ -638,7 +1012,14 @@ public sealed class PaintDocument
         var step = from[^1];
         from.RemoveAt(from.Count - 1);
         to.Add(step);
-        var areas = new Dictionary<Sheet, PaintArea>();
+        return Changed(Apply(step));
+    }
+
+    // Puts back what a step replaced and has it hold what was there.
+    private Dictionary<Sheet, PaintArea> Apply(Step step)
+    {
+        (step.Items, _items, _hidden) = (_items, step.Items ?? _items, null);
+        var areas = Relay();
         foreach (var (key, held) in step.Tiles.ToArray())
         {
             var (sheet, layer, tile) = key;
@@ -654,7 +1035,7 @@ public sealed class PaintDocument
             sheet.Listed = listed;
         }
 
-        return Changed(areas);
+        return areas;
     }
 
     // A skin or one surface's copy: its tiles by layer, and the finished bitmap once somebody asked for it.
@@ -680,7 +1061,7 @@ public sealed class PaintDocument
         public SortedDictionary<string, Sheet> Copies { get; } = new(StringComparer.Ordinal);
 
         // What the items draw here, in the items' order.
-        public List<(PaintLayer Layer, PaintArea Area, byte[] Rgba)> Pieces { get; } = new();
+        public List<(PaintLayer Layer, PaintArea Area, byte[] Rgba)> Pieces { get; set; } = new();
 
         // Each layer as the job stores it, null once it has changed.
         public PaintImage?[] Pictures { get; } = new PaintImage?[Order.Length];
@@ -705,11 +1086,17 @@ public sealed class PaintDocument
             }
         }
 
-        private bool IsBare => Pieces.Count == 0 && !Order.Any(Has);
+        public bool IsBare => Pieces.Count == 0 && !Order.Any(Has);
 
         public bool Has(PaintLayer layer) => _layers[(int)layer] is { } tiles && Array.Exists(tiles, t => t != null);
 
         public byte[]? Get(PaintLayer layer, int tile) => _layers[(int)layer]?[tile];
+
+        public byte Alpha(PaintLayer layer, int x, int y) =>
+            Get(layer, (y / Side * _across) + (x / Side)) is { } tile ? tile[((((y % Side) * Side) + (x % Side)) * 4) + 3] : (byte)0;
+
+        // The texels of the layers' pictures, at their full size until one is packed.
+        public long Stored() => Order.Where(Has).Sum(l => Pictures[(int)l] is { } p ? (long)p.Width * p.Height : (long)Width * Height);
 
         public void Set(PaintLayer layer, int tile, byte[]? rgba)
         {
@@ -819,11 +1206,17 @@ public sealed class PaintDocument
 
         public Dictionary<Sheet, bool> Listed { get; } = new();
 
+        // The items before the step, or after it once undone. Null while it has not touched them.
+        public IReadOnlyList<PaintItem>? Items { get; set; }
+
+        // The pictures of the items that only one side of the step has.
+        public long ItemBytes { get; set; }
+
         // How far the open stroke covers each texel so far, by tile.
         public Dictionary<Sheet, byte[]?[]> Masks { get; } = new();
 
         // 64 stands for the entry itself, so a history of empty tiles ends too.
-        public long Bytes => Tiles.Values.Sum(t => 64L + (t?.Length ?? 0));
+        public long Bytes => ItemBytes + Tiles.Values.Sum(t => 64L + (t?.Length ?? 0));
 
         // The tile before the stroke, and the one to paint on.
         public (byte[]? Was, byte[] Now) Take(Sheet sheet, PaintLayer layer, int tile)

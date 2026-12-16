@@ -49,6 +49,12 @@ public static class PaintProjection
         outline.Count < 3 ? new Dictionary<PaintTarget, PaintMask>()
             : Cover(plane, view.Eye.Plain(), new Outline(plane, view, new[] { outline, hole ?? Array.Empty<Vector2>() }.Select(o => o.Select(p => p.Plain()).ToArray()).ToArray()), linked, cancel);
 
+    /// <summary>A picture as the view shows it between four <paramref name="corners"/>, clockwise from its top left. They have to
+    /// be a rectangle's, turned or not. The masks hold its alpha, and its colours too.</summary>
+    public static IReadOnlyDictionary<PaintTarget, PaintMask> Picture(
+        PaintedPlane plane, PaintView view, IReadOnlyList<Vector2> corners, PaintRaster picture, bool linked = false, CancellationToken cancel = default) =>
+        Cover(plane, view.Eye.Plain(), new Print(plane, view, corners.Select(c => c.Plain()).ToArray(), picture), linked, cancel);
+
     /// <summary>Whether nothing on the plane hides a place on it from the eye.</summary>
     internal static bool Seen(PaintedPlane plane, Vector3 eye, Vector3 at)
     {
@@ -138,7 +144,7 @@ public static class PaintProjection
         Parallel.ForEach(slivers, options, job =>
         {
             var (sheet, on, f) = job;
-            var held = new Dictionary<(int X, int Y), byte>();
+            var held = new Dictionary<(int X, int Y), (byte Amount, Vector3 At)>();
             PaintSheet.Sample(plane.Faces[f], shape.Grain, (a, b, c, d) =>
             {
                 cancel.ThrowIfCancellationRequested();
@@ -147,14 +153,17 @@ public static class PaintProjection
             {
                 (x, y) = (Mathf.PosMod(x, sheet.Width), Mathf.PosMod(y, sheet.Height));
                 byte amount = shape.Amount(f, at);
-                if (amount > held.GetValueOrDefault((x, y)) && sheet.Area.Has(x, y) && Seen(plane, eye, at))
-                    held[(x, y)] = amount;
+                if (amount > held.GetValueOrDefault((x, y)).Amount && sheet.Area.Has(x, y) && Seen(plane, eye, at))
+                    held[(x, y)] = (amount, at);
             });
             lock (on)
             {
-                foreach (var ((x, y), amount) in held)
+                foreach (var ((x, y), (amount, at)) in held)
                 {
-                    on.Thin[(x, y)] = Math.Max(amount, on.Thin.GetValueOrDefault((x, y)));
+                    // Of two faces that cover it alike, one has to win whichever thread comes first.
+                    var other = on.Thin.GetValueOrDefault((x, y));
+                    if (amount > other.Amount || (amount == other.Amount && f < other.Face))
+                        on.Thin[(x, y)] = (amount, f, at);
                     on.Area = on.Area.With(new PaintArea(x, y, 1, 1));
                 }
             }
@@ -166,6 +175,7 @@ public static class PaintProjection
             var area = on.Area;
             on.Area = new PaintArea(area.X - PaintSheet.Margin, area.Y - PaintSheet.Margin, area.Width + (2 * PaintSheet.Margin), area.Height + (2 * PaintSheet.Margin)).And(sheet.Area);
             on.Amounts = new byte[on.Area.Width * on.Area.Height];
+            on.Colours = shape.HasColours ? new byte[on.Amounts.Length * 3] : null;
             jobs.AddRange(on.Blocks.Values.Select(b => (sheet, on, b)));
         }
 
@@ -202,8 +212,11 @@ public static class PaintProjection
                         bool seen = true;
                         for (int i = 0; seen && i < before.Count; i++)
                             seen = !plane.Tree.Hides(before[i], eye, ray, reach);
-                        if (seen)
-                            job.On.Amounts[to + x] = amount;
+                        if (!seen)
+                            continue;
+                        job.On.Amounts[to + x] = amount;
+                        if (job.On.Colours != null)
+                            shape.Colour(f, at, job.On.Colours.AsSpan((to + x) * 3, 3));
                     }
                 }
             }
@@ -215,16 +228,20 @@ public static class PaintProjection
         foreach (var (sheet, on) in work.Where(w => !w.Value.Area.IsEmpty))
         {
             cancel.ThrowIfCancellationRequested();
-            foreach (var ((x, y), amount) in on.Thin)
+            foreach (var ((x, y), (amount, face, where)) in on.Thin)
             {
                 int at = ((y - on.Area.Y) * on.Area.Width) + x - on.Area.X;
-                on.Amounts[at] = Math.Max(on.Amounts[at], amount);
+                if (amount <= on.Amounts[at])
+                    continue;
+                on.Amounts[at] = amount;
+                if (on.Colours != null)
+                    shape.Colour(face, where, on.Colours.AsSpan(at * 3, 3));
             }
 
             if (!on.Amounts.AsSpan().ContainsAnyExcept((byte)0))
                 continue;
-            sheet.Bleed(on.Area, on.Amounts);
-            found[sheet.Target] = new PaintMask(on.Area, on.Amounts);
+            sheet.Bleed(on.Area, on.Amounts, on.Colours);
+            found[sheet.Target] = new PaintMask(on.Area, on.Amounts) { Colours = on.Colours };
         }
 
         return found;
@@ -239,10 +256,17 @@ public static class PaintProjection
         /// <summary>The metres between points that find all it covers.</summary>
         public abstract float Grain { get; }
 
+        /// <summary>Whether it has a colour for each texel.</summary>
+        public virtual bool HasColours => false;
+
         /// <summary>Whether any of a flat block can be covered, by its corners. It may say yes for nothing.</summary>
         public abstract bool Reaches(int face, Vector3 a, Vector3 b, Vector3 c, Vector3 d);
 
         public abstract byte Amount(int face, Vector3 at);
+
+        public virtual void Colour(int face, Vector3 at, Span<byte> rgb)
+        {
+        }
     }
 
     // The brush's way over the surface, as lines between the points the view shows along it.
@@ -348,7 +372,7 @@ public static class PaintProjection
         }
     }
 
-    private sealed class Outline : Shape
+    private class Outline : Shape
     {
         private readonly PaintView _view;
         private readonly Pixel[][] _loops;
@@ -404,8 +428,33 @@ public static class PaintProjection
             return ToByte(0.5f + ((inside ? depth : -depth) / _soft[face]));
         }
 
+        // The pixels one texel of a face spans.
+        protected float Soft(int face) => _soft[face];
+
         private bool Meets(Pixel low, Pixel high, float around) =>
             low.X - around <= _high.X && low.Y - around <= _high.Y && high.X + around >= _low.X && high.Y + around >= _low.Y;
+    }
+
+    // A picture between four corners. What it shows at a place is what its alpha covers there.
+    private sealed class Print(PaintedPlane plane, PaintView view, Pixel[] corners, PaintRaster picture) : Outline(plane, view, new[] { corners })
+    {
+        private readonly PaintView _view = view;
+        private readonly Pixel _across = corners[1] - corners[0], _down = corners[3] - corners[0];
+
+        // How many of its own pixels one pixel of the view holds.
+        private readonly float _span = picture.Span(new Vector2((corners[1] - corners[0]).Length(), (corners[3] - corners[0]).Length()));
+
+        public override bool HasColours => true;
+
+        public override byte Amount(int face, Vector3 at) => base.Amount(face, at) is > 0 and var edge ? (byte)PlanePainter.Div255(edge * Sample(face, at).A) : (byte)0;
+
+        public override void Colour(int face, Vector3 at, Span<byte> rgb) => (rgb[0], rgb[1], rgb[2], _) = Sample(face, at);
+
+        private (byte R, byte G, byte B, byte A) Sample(int face, Vector3 at)
+        {
+            var on = _view.Project(at)!.Value - corners[0];
+            return picture.At(Pixel.Dot(on, _across) / _across.LengthSquared(), Pixel.Dot(on, _down) / _down.LengthSquared(), _span * Soft(face));
+        }
     }
 
     // What one call does to one sheet.
@@ -413,10 +462,12 @@ public static class PaintProjection
     {
         public Dictionary<(int X, int Y), List<(int Face, int X, int Y, int W, int H)>> Blocks { get; } = new();
 
-        public Dictionary<(int X, int Y), byte> Thin { get; } = new();
+        public Dictionary<(int X, int Y), (byte Amount, int Face, Vector3 At)> Thin { get; } = new();
 
         public PaintArea Area { get; set; }
 
         public byte[] Amounts { get; set; } = Array.Empty<byte>();
+
+        public byte[]? Colours { get; set; }
     }
 }

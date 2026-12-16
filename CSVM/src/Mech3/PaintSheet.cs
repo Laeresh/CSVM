@@ -51,8 +51,8 @@ internal sealed class PaintSheet
         Area = Area.With(new PaintArea(x, y, w, h));
     }
 
-    /// <summary>Gives each margin texel in <paramref name="area"/> the amount of the texel it repeats.</summary>
-    public void Bleed(PaintArea area, byte[] amounts)
+    /// <summary>Gives each margin texel in <paramref name="area"/> the amount of the texel it repeats, and its colour.</summary>
+    public void Bleed(PaintArea area, byte[] amounts, byte[]? colours = null)
     {
         var map = Map;
         for (int y = area.Y; y < area.Bottom; y++)
@@ -63,8 +63,11 @@ internal sealed class PaintSheet
                 if (map[at] < InMargin)
                     continue;
                 int fromX = x + ((map[at] & 0x7f) - Bias), fromY = y + (((map[at] >> 7) & 0x7f) - Bias);
-                if (area.Has(fromX, fromY))
-                    amounts[to] = amounts[((fromY - area.Y) * area.Width) + fromX - area.X];
+                if (!area.Has(fromX, fromY))
+                    continue;
+                int from = ((fromY - area.Y) * area.Width) + fromX - area.X;
+                amounts[to] = amounts[from];
+                colours?.AsSpan(from * 3, 3).CopyTo(colours.AsSpan(to * 3));
             }
         }
     }

@@ -9,14 +9,18 @@ namespace CSVM.UI.Paint;
 
 /// <summary>
 /// The painter's hand on the flat view. It runs the picked <see cref="PaintTool"/> from the button's press to its release as
-/// one undo step. It also takes the keys for tools, undo, brush size and zoom, and holds the 3D view's
-/// <see cref="PaintPlaneHand"/>. A stroke ends where the window loses the focus or closes. While one is under way no key
-/// works but Escape, which drops a shape. Text fields keep their keys.
+/// one undo step. It also takes the keys for tools, undo, brush size, zoom and the picked item. Text fields keep theirs.
+/// It holds the 3D view's <see cref="PaintPlaneHand"/>, and the <see cref="PaintItemHand"/>, which has a press on either
+/// view first. A stroke ends where the window loses the focus or closes, and until then only Escape works, to drop a
+/// shape.
 /// </summary>
 internal sealed partial class PaintHand : Node
 {
     // TUNE: the share of its size a key adds to the brush.
     private const double SizeStep = 0.15;
+
+    // The longest stroke measured takes 0.4 s.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
     private readonly PaintWorkbench _bench;
     private readonly PaintPlaneHand _plane;
@@ -26,10 +30,16 @@ internal sealed partial class PaintHand : Node
     public PaintHand(PaintWorkbench bench)
     {
         _bench = bench;
-        _plane = new PaintPlaneHand(bench);
+        var queue = new PaintQueue(Patience);
+        Items = new PaintItemHand(bench, queue);
+        _plane = new PaintPlaneHand(bench, queue, Items);
         bench.Texture.Pressed += Press;
         bench.Texture.Moved += Move;
-        bench.Texture.Released += Finish;
+        bench.Texture.Released += () =>
+        {
+            Finish();
+            Items.Release();
+        };
         bench.Texture.Drawing += Draw;
         bench.Tools.UndoPressed += Undo;
         bench.Tools.RedoPressed += Redo;
@@ -37,25 +47,55 @@ internal sealed partial class PaintHand : Node
         bench.Pen.Changed += bench.Texture.Redraw;
     }
 
+    /// <summary>Gets the hand that places, moves and changes items.</summary>
+    public PaintItemHand Items { get; }
+
+    public override void _EnterTree() => GetWindow().FilesDropped += Import;
+
     public override void _Notification(int what)
     {
         if (what == NotificationApplicationFocusOut || what == NotificationWMWindowFocusOut)
         {
             Finish();
             _plane.Finish();
+            Items.Release();
         }
     }
 
     // The editor writes its recovery copy after this.
-    public override void _ExitTree() => Settle();
+    public override void _ExitTree()
+    {
+        GetWindow().FilesDropped -= Import;
+        Settle();
+    }
 
-    public void Step() => _plane.Step();
+    public void Step(double seconds)
+    {
+        _plane.Step();
+        Items.Step(seconds);
+    }
 
     /// <summary>Ends the stroke under way on either view and waits until the document holds it.</summary>
     public void Settle()
     {
         Finish();
         _plane.Settle();
+        Items.Settle();
+    }
+
+    /// <summary>Takes one step of the document that may change the items too, as an undo does.</summary>
+    public void Turn(Func<PaintDocument, IReadOnlyList<PaintChange>> step)
+    {
+        Settle();
+        if (_bench.Document is { } document && document.Items is var before && step(document) is { Count: > 0 } changes)
+        {
+            _bench.Painting(changes);
+            Items.Follow(before);
+        }
+        else if (_bench.Document is { } still)
+        {
+            Items.Follow(still.Items);
+        }
     }
 
     public override void _UnhandledKeyInput(InputEvent @event)
@@ -80,6 +120,13 @@ internal sealed partial class PaintHand : Node
                 _plane.Drop();
             }
         }
+        else if (Items.Dragging)
+        {
+            if (key.Keycode == Key.Escape)
+            {
+                Items.Drop();
+            }
+        }
         else if (!(key.IsCommandOrControlPressed() ? Command(key) : Plain(key)))
         {
             return;
@@ -101,6 +148,8 @@ internal sealed partial class PaintHand : Node
             case Key.Key0 or Key.Kp0:
                 _bench.Fit();
                 return true;
+            case Key.V:
+                return Items.Paste();
             default:
                 return false;
         }
@@ -122,6 +171,17 @@ internal sealed partial class PaintHand : Node
             return true;
         }
 
+        if (key.Keycode is Key.Enter or Key.KpEnter or Key.Escape)
+        {
+            return Items.Drop();
+        }
+
+        if (key.Keycode == Key.Delete && Items.Picked != null)
+        {
+            Items.Delete();
+            return true;
+        }
+
         if (key.AltPressed || _bench.Tools.Tools.FirstOrDefault(t => t.Key == key.Keycode) is not { } tool)
         {
             return false;
@@ -139,6 +199,11 @@ internal sealed partial class PaintHand : Node
         }
 
         _plane.Settle();
+        if (Items.Press(flat: true, _bench.Texture.Framing.ToView(at)))
+        {
+            return;
+        }
+
         var faces = _bench.Plane.Faces;
         _bench.Follow();
         if (_bench.Texture.Target is not { } target)
@@ -162,7 +227,7 @@ internal sealed partial class PaintHand : Node
             document.Begin(_bench.Pen.Brush(tool.Erases));
         }
 
-        var spot = new PaintSpot(document, target, _bench.Pen, () => _bench.Plane.Faces, target.Surface == null ? null : faces?.Shown(target));
+        var spot = new PaintSpot(document, target, _bench.Pen, () => _bench.Plane.Faces, Items.Place, target.Surface == null ? null : faces?.Shown(target));
         (_stroke, _painted) = ((tool, spot), false);
         Take(tool.Press(spot, at));
     }
@@ -173,6 +238,10 @@ internal sealed partial class PaintHand : Node
         {
             Take(stroke.Tool.Move(stroke.Spot, at));
         }
+        else if (Items.Dragging)
+        {
+            Items.Move(_bench.Texture.Framing.ToView(at));
+        }
     }
 
     private void Finish()
@@ -182,8 +251,8 @@ internal sealed partial class PaintHand : Node
             return;
         }
 
-        Take(stroke.Tool.Release(stroke.Spot));
         _stroke = null;
+        Take(stroke.Tool.Release(stroke.Spot));
         if (stroke.Tool.Paints)
         {
             stroke.Spot.Document.End();
@@ -204,18 +273,22 @@ internal sealed partial class PaintHand : Node
         }
     }
 
+    // Files dropped on the window, where nothing stands over the workbench.
+    private void Import(string[] files)
+    {
+        if (_bench.IsVisibleInTree() && !GetWindow().GetEmbeddedSubwindows().Any(w => w.Visible && w.Exclusive))
+        {
+            Settle();
+            foreach (string file in files)
+            {
+                Items.Import(file);
+            }
+        }
+    }
+
     private void Undo() => Turn(d => d.Undo());
 
     private void Redo() => Turn(d => d.Redo());
-
-    private void Turn(Func<PaintDocument, IReadOnlyList<PaintChange>> step)
-    {
-        Settle();
-        if (_bench.Document is { } document && step(document) is { Count: > 0 } changes)
-        {
-            _bench.Painting(changes);
-        }
-    }
 
     private void Draw()
     {
@@ -229,5 +302,7 @@ internal sealed partial class PaintHand : Node
         {
             _bench.Texture.DrawBrush(_bench.Pen.Size);
         }
+
+        Items.Draw(flat: true, _bench.Texture.Layer);
     }
 }

@@ -248,7 +248,7 @@ public class PaintProjectionTests
     internal static IEnumerable<DrawnTriangle> Fuselage() => Quad(Body, new(0f, 0f, -1f), new(0f, 2f, 0f), new(0f, 0f, 2f))
         .Concat(Quad(Wing, new(0f, 0f, -1f), new(0f, 0f, 2f), new(4f, 0f, 0f)));
 
-    private static PaintView Look(Vector3 from, Vector3 to) =>
+    internal static PaintView Look(Vector3 from, Vector3 to) =>
         PaintView.Of(new Transform3D(Basis.Identity, from).LookingAt(to, Vector3.Up), Projection.CreatePerspective(40f, 1.6f, 0.1f, 100f, false), new Vector2(1600f, 1000f));
 
     // Two wings with one texture between them, mirrored about x = 0.

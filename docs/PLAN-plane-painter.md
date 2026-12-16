@@ -135,7 +135,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, placed items and the polygon tool
 
-9. ☐ Images, text, lines, rectangles and ellipses as movable items
+9. ☑ Images, text, lines, rectangles and ellipses as movable items
 10. ☐ The polygon tool on the 3D plane
 11. ☐ Rivet, panel-line, wear and smoothing brushes
 
@@ -806,8 +806,7 @@ Texture View, so all three work on the plane alone.
   hides it, and the flat view rings the area. With it off, the plane outlines the picked surface while the mouse is on the flat view or on
   the list, and the open list's entry under the mouse. `PaintedPlane.Places` counts a place only if it shows a texel the first one
   shows, so neighbours in the texture are none.
-- **Reset to Shared** (`PaintDocument.Reset`) drops a surface's copy in one undo step. Items placed on the copy stay; C9 decides
-  about them.
+- **Reset to Shared** (`PaintDocument.Reset`) drops a surface's copy in one undo step, with what placed items draw on it (C9).
 - **Tiled surfaces are divided.** Pieces that share no edge in space are surfaces of their own, named `left-wing-front_1` and on. The
   Devastator goes from 36 to 44 surfaces, the Balmoral from 53 to 56, the Brigand from 46 to 50 and the Kestrel from 33 to 39. A saved
   copy under the old name goes to each piece, so no paint is lost. A stroke still repeats along one edge.
@@ -845,7 +844,44 @@ it shows in every outlined place. Captures of both.
 
 # Wave C, placed items and the polygon tool
 
-## C9 ☐ Images, text, lines, rectangles and ellipses as movable items
+## C9 ☑ Images, text, lines, rectangles and ellipses as movable items
+
+**Landed.** Images, texts, lines, rectangles and ellipses are items (`PaintPlacing`, `PaintItemHand`), listed under the tools
+(`PaintItemPanel`). A drag on the frame moves, turns or resizes one in either view, with the plane alone too.
+
+- **The rule for the shape tools.** What the line, rectangle or ellipse tool draws stays picked as an item. A press outside its
+  frame lets it go and does what the tool does, so shapes follow each other without a click between them. Enter and Escape let it
+  go as well. While an item is picked, the tool bar's values, the colours and Linked Places change the item. No new mode and no
+  Apply button. A press with a shape tool that moves nowhere draws nothing.
+- **Ink.** An image on Free Paint has its own colours. On a colour zone, light or dark it is a stencil of its alpha. A text is always a stencil.
+- **The view.** An item on the plane keeps its `PaintView`. From another view its frame is a flat card at the item's place, and the
+  mouse is carried through that card, so handles work until the card is seen nearly from its edge.
+- **A drag costs no projection.** The skins show without the item (`PaintDocument.Hide`) and a flat ghost follows the mouse. The release
+  projects once through `PaintQueue`. A slider and typing take effect after 0.25 s of rest, as one undo step.
+- **Undo.** `PaintDocument.Place` takes a whole new list of items, so placing, changing, reordering, copying and deleting are one
+  kind of step. An undo of a change keeps the item picked.
+- **Flatten changes no finished byte.** Two coats round twice and one only once, so `Flatten` looks for the one coat that ends on the
+  same byte, with the alpha nearest the plain result. It takes the items of the layer along that the flattened one lies on, since
+  brushed paint always lies below items. Where artwork under thin paint leaves no such coat, the eraser layer takes more of it.
+- **Reset to Shared** also drops what items draw on that surface's copy, in the same undo step. An item that lies nowhere else goes.
+  Otherwise the surface would not show the shared skin after it. A later move of an item that stayed draws it there again.
+- **Linked Places.** A linked item also draws on a surface's copy, as far as that copy's own paint would hide it. Paint that the copy
+  gets later lies over the item there.
+- **Fonts.** Libre Baskerville (SIL Open Font License 1.1, shipped for the charts) and Open Sans (the engine's own, SIL Open Font
+  License 1.1, in Godot's third-party notices). No font was added. The drawn letters are the item's picture, so moving one needs no font. A letter neither
+  font has, as in Japanese, comes from a font of the player's system, and the job keeps it drawn.
+- **Import.** Only PNG and JPG, by `PaintArt`: the file's length and the header's size are checked before decoding, and the picture is
+  kept at 2048 pixels on its longest side without its name. A photo's rotation mark is not read.
+
+**Cost** (Ryzen 7 7800X3D, RTX 5080, Debug build, the Devastator at 4x, an image 260 pixels wide across fuselage and wings). A mouse
+move of the drag takes 0.02 ms and the slowest 1.1 ms. The item lies on the skins 0.6 to 0.9 s after its first release.
+
+`PaintShapeTool` no longer paints at once, so a shape is no part of a stroke's undo step. C10 places an image in its area with
+`PaintSpot.Place` and `PaintAim.Place`, and needs a mask on `PaintPlacing` for that.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Each is placed, moved, turned, resized, reordered and deleted until the player flattens it.
 

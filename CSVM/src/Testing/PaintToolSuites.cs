@@ -214,6 +214,7 @@ internal static class PaintToolSuites
             hand.Move(new Vector2(400f, 300f));
             bool early = On(inside.X, inside.Y);
             hand.Release(new Vector2(400f, 300f));
+            bench.Settle();
             ctx.Check(!early && On(inside.X, inside.Y) && !On(outside.X, outside.Y), $"a {name} is painted on the release ({hand.At(inside.X, inside.Y).Finished}, {hand.At(outside.X, outside.Y).Finished} outside)");
             if (key == Key.O && filled)
             {

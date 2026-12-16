@@ -96,8 +96,27 @@ The list page. It raises an event per button and changes no file; `PaintEditor` 
 ## src/UI/Paint/PaintHand.cs
 Runs the picked tool from press to release as one step of the document. A stroke ends where the window loses the focus or
 closes, and a release outside the view counts. It says in `PaintMessageBar` when the plane has no room for more paint.
-It also takes the keys for tools, undo, redo, brush size and zoom. A text field with the focus keeps its own. It holds the
-3D view's `PaintPlaneHand`, whose stroke it ends before anything else touches the document.
+It also takes the keys for tools, undo, redo, brush size, zoom and the picked item, and files dropped on the window. A text
+field with the focus keeps its own keys. It holds the 3D view's `PaintPlaneHand` and the `PaintItemHand`, whose work it ends
+before anything else touches the document.
+
+## src/UI/Paint/PaintItemHand.cs
+Places, picks, moves and changes the items of both views. A shape tool hands it a drawn item (`Place`), `Import` and `Paste`
+a picture. Each change is a `PaintStamp.Draw` in the `PaintQueue` it shares with the 3D view's strokes, then one
+`PaintDocument.Place`. A drag hides the item from the skins and draws a flat ghost, so it costs no projection until the
+release. Sliders and typing wait for a short rest. ⚠ `Settle` before reading the document, as for a stroke. Suite `paint-items`.
+
+## src/UI/Paint/PaintItemFrame.cs
+A picked item's handles in one view's pixels, what a point meets and what a drag makes of the `PaintPlacing`. Another view
+than the item's own shows it as a flat card at its place on the plane, so the handles work there too. Tests:
+`CSVM.Tests/PaintItemTests.cs`.
+
+## src/UI/Paint/PaintItemPanel.cs
+The item list with its buttons, and a text's words and font. It raises events and changes nothing.
+
+## src/UI/Paint/PaintArt.cs
+The pictures of items. ⚠ `Import` is the only way in for a picture file, and checks its sizes before it decodes. `Letters`
+draws a text on the CPU from the engine's glyph pictures, in a font the game ships.
 
 ## src/UI/Paint/PaintPlaneHand.cs
 `PaintHand`'s counterpart on the 3D view. A tool hands it projections, which `PaintQueue` runs, and `Step` paints what came
@@ -113,14 +132,15 @@ owns the document. `Finish` waits. It gives up a projection that does not end, s
 `PaintTool` and the tools. On the flat view a tool gets texel points and changes the document. On the 3D view it gets
 points of the view and a `PaintAim`, which takes projections. `PaintAim.Radius` turns the brush's size into metres.
 `Options` names the `PaintPen` values it uses and `Draw` shows what a release would paint. A new tool is a class handed to
-`PaintToolBar.Add`, and works on both views.
+`PaintToolBar.Add`, and works on both views. A shape tool paints nothing: it hands its shape to `Place` as an item.
 
 ## src/UI/Paint/PaintPen.cs
-What every tool paints with, engine-free. `Brush` makes the document's brush of it. Tests:
+What every tool paints with, engine-free. `Brush` makes the document's brush of it, and `On` and `Take` carry the values to
+and from a picked item. Tests:
 `CSVM.Tests/PaintFlatViewTests.cs`, for `PaintFraming.cs` and `PaintViews.cs` too.
 
 ## src/UI/Paint/PaintToolBar.cs
-Undo, redo, a button per tool in the order of `Add`, and the controls of the picked tool's `Options`.
+Undo, redo, a button per tool in the order of `Add`, and the controls of the picked tool's `Options`, or the picked item's (`Item`).
 
 ## src/UI/Paint/PaintSkinList.cs
 The open plane's shared textures by name. `Picked` is the player's pick, and `Pick` sets one without raising it.

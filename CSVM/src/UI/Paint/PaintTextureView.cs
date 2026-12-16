@@ -111,6 +111,9 @@ internal sealed partial class PaintTextureView : PanelContainer
 
     internal Control Canvas => _canvas;
 
+    /// <summary>Gets what <see cref="Drawing"/> draws on, in the view's pixels.</summary>
+    internal Control Layer => _over;
+
     internal PaintPicture? Shown => _picture;
 
     internal PaintFraming Framing => _framing;

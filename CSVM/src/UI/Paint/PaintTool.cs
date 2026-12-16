@@ -24,8 +24,9 @@ internal enum PaintOptions
 
 /// <summary>Where a tool works on the flat view while the button is down.</summary>
 /// <param name="Plane">Answers the plane's UV islands, or null without a 3D model. It can wait for them.</param>
+/// <param name="Place">Takes an item a tool has drawn. It is an undo step of its own, so such a tool paints nothing.</param>
 /// <param name="Selection">The texels that take paint, or null for all: a surface's own copy shows nowhere but on it.</param>
-internal sealed record PaintSpot(PaintDocument Document, PaintTarget Target, PaintPen Pen, Func<PaintedPlane?> Plane, PaintMask? Selection = null);
+internal sealed record PaintSpot(PaintDocument Document, PaintTarget Target, PaintPen Pen, Func<PaintedPlane?> Plane, Action<PaintPlacing> Place, PaintMask? Selection = null);
 
 /// <summary>
 /// Where a tool works on the 3D view while the button is down. <paramref name="View"/> stays the same until the release.
@@ -33,8 +34,10 @@ internal sealed record PaintSpot(PaintDocument Document, PaintTarget Target, Pai
 /// </summary>
 /// <param name="Project">Paints what a projection finds, once it has.</param>
 /// <param name="Do">Does a step on the document that needs no projection.</param>
+/// <param name="Place">Takes an item a tool has drawn, as <see cref="PaintSpot"/>'s does.</param>
 internal sealed record PaintAim(
-    PaintDocument Document, PaintPen Pen, PaintedPlane Plane, PaintView View, Action<PaintProject> Project, Action<Func<IReadOnlyList<PaintChange>>> Do)
+    PaintDocument Document, PaintPen Pen, PaintedPlane Plane, PaintView View, Action<PaintProject> Project, Action<Func<IReadOnlyList<PaintChange>>> Do,
+    Action<PaintPlacing> Place)
 {
     /// <summary>Gets a value indicating whether the tool paints the skin all surfaces share, not the surface it meets.</summary>
     public bool Linked { get; init; }
@@ -142,23 +145,19 @@ internal sealed class PaintBrushTool(string name, Key key, bool erases) : PaintT
     }
 }
 
-/// <summary>A shape drawn from the press to the release, which paints it. Until then it stands under the mouse.</summary>
-internal sealed class PaintShapeTool(string name, Key key, PaintShapeTool.Shape shape) : PaintTool(name, key)
+/// <summary>A shape drawn from the press to the release, which places it as an item. Until then it stands under the
+/// mouse.</summary>
+internal sealed class PaintShapeTool(string name, Key key, PaintItemKind shape) : PaintTool(name, key)
 {
     private (Vector2 From, Vector2 To)? _drawn;
 
     // On the 3D view the width of an outline in its pixels, else null.
     private float? _line;
 
-    internal enum Shape
-    {
-        Line,
-        Rectangle,
-        Ellipse,
-    }
+    public override bool Paints => false;
 
     public override PaintOptions Options(PaintPen pen) =>
-        shape == Shape.Line ? base.Options(pen) : PaintOptions.Filled | PaintOptions.Strength | (pen.Filled ? PaintOptions.None : PaintOptions.Size);
+        shape == PaintItemKind.Line ? base.Options(pen) : PaintOptions.Filled | PaintOptions.Strength | (pen.Filled ? PaintOptions.None : PaintOptions.Size);
 
     public override IReadOnlyList<PaintChange> Press(PaintSpot spot, Vector2 at)
     {
@@ -174,25 +173,12 @@ internal sealed class PaintShapeTool(string name, Key key, PaintShapeTool.Shape 
 
     public override IReadOnlyList<PaintChange> Release(PaintSpot spot)
     {
-        if (_drawn is not { } drawn)
+        if (Taken(spot.Pen) is { } item)
         {
-            return Nothing;
+            spot.Place(item with { On = spot.Target });
         }
 
-        var (from, to) = drawn;
-        _drawn = null;
-        if (shape == Shape.Line)
-        {
-            return spot.Document.Line(spot.Target, from.X, from.Y, to.X, to.Y, spot.Selection);
-        }
-
-        var finished = spot.Document.Finished(spot.Target);
-        var skin = new PaintArea(0, 0, finished.Width, finished.Height);
-        double? line = spot.Pen.Filled ? null : spot.Pen.Size;
-        var mask = shape == Shape.Rectangle
-            ? PaintShapes.Rectangle(skin, from.X, from.Y, to.X, to.Y, line)
-            : PaintShapes.Ellipse(skin, from.X, from.Y, to.X, to.Y, line);
-        return from == to || mask == null ? Nothing : spot.Document.Cover(spot.Target, mask, spot.Selection);
+        return Nothing;
     }
 
     public override void Press(PaintAim aim, Vector2 at) => (_drawn, _line) = ((at, at), aim.LineAt(at));
@@ -201,22 +187,9 @@ internal sealed class PaintShapeTool(string name, Key key, PaintShapeTool.Shape 
 
     public override void Release(PaintAim aim)
     {
-        if (_drawn is not { } drawn)
+        if (Taken(aim.Pen) is { } item)
         {
-            return;
-        }
-
-        _drawn = null;
-        if (shape == Shape.Line)
-        {
-            aim.Stroke(drawn.From, drawn.To);
-        }
-        else if (drawn.From != drawn.To)
-        {
-            // As the view shows it, so it lies on the plane as the preview stood over it.
-            var (plane, view, linked) = (aim.Plane, aim.View, aim.Linked);
-            var (points, hole) = Between(drawn.From, drawn.To, aim.Pen.Filled ? null : _line);
-            aim.Project(stop => PaintProjection.Polygon(plane, view, points, linked, hole, stop));
+            aim.Place(item with { View = aim.View, Linked = aim.Linked });
         }
     }
 
@@ -229,13 +202,13 @@ internal sealed class PaintShapeTool(string name, Key key, PaintShapeTool.Shape 
             return;
         }
 
-        if (shape == Shape.Line)
+        if (shape == PaintItemKind.Line)
         {
             view.DrawLine(drawn.From, drawn.To, pen.Size);
             return;
         }
 
-        var (points, hole) = Between(drawn.From, drawn.To, pen.Filled ? null : line);
+        var (points, hole) = PaintItemFrame.Between(pen.Placing(shape), drawn.From, drawn.To).Edge(line);
         view.DrawShape(points, colour, hole);
     }
 
@@ -246,18 +219,18 @@ internal sealed class PaintShapeTool(string name, Key key, PaintShapeTool.Shape 
             return;
         }
 
-        var (from, to) = drawn;
-        if (shape == Shape.Line)
+        if (shape == PaintItemKind.Line)
         {
-            view.DrawShape(Capsule(from, to, pen.Size / 2f), colour);
+            view.DrawShape(Capsule(drawn.From, drawn.To, pen.Size / 2f), colour);
             return;
         }
 
-        var (points, hole) = Between(from, to, pen.Filled ? null : pen.Size);
+        var (points, hole) = PaintItemFrame.Between(pen.Placing(shape), drawn.From, drawn.To).Edge(pen.Size);
         view.DrawShape(points, colour, hole);
     }
 
-    private static Vector2[] Capsule(Vector2 from, Vector2 to, float radius)
+    /// <summary>The way of a round brush from one point to another.</summary>
+    internal static Vector2[] Capsule(Vector2 from, Vector2 to, float radius)
     {
         const int Half = 24;
         float turn = from == to ? 0f : (to - from).Angle();
@@ -272,34 +245,12 @@ internal sealed class PaintShapeTool(string name, Key key, PaintShapeTool.Shape 
         return points;
     }
 
-    // The shape between two corners. An outline is the space between the shape grown and the shape shrunk by half the line.
-    private (Vector2[] Points, Vector2[]? Hole) Between(Vector2 from, Vector2 to, float? line)
+    // The drawn shape as an item, or null for a press that went nowhere.
+    private PaintPlacing? Taken(PaintPen pen)
     {
-        var (low, high) = (from.Min(to), from.Max(to));
-        if (line is not { } width)
-        {
-            return (Points(low, high), null);
-        }
-
-        Vector2 half = new Vector2(width, width) / 2f, inner = low + half, outer = high - half;
-        return (Points(low - half, high + half), inner.X < outer.X && inner.Y < outer.Y ? Points(inner, outer) : null);
-    }
-
-    private Vector2[] Points(Vector2 low, Vector2 high)
-    {
-        if (shape == Shape.Rectangle)
-        {
-            return new[] { low, new Vector2(high.X, low.Y), high, new Vector2(low.X, high.Y) };
-        }
-
-        const int Round = 64;
-        var points = new Vector2[Round];
-        for (int i = 0; i < Round; i++)
-        {
-            points[i] = ((low + high) / 2f) + (Vector2.FromAngle(MathF.Tau * i / Round) * (high - low) / 2f);
-        }
-
-        return points;
+        var drawn = _drawn;
+        _drawn = null;
+        return drawn is var (from, to) && from != to ? PaintItemFrame.Between(pen.Placing(shape), from, to) : null;
     }
 }
 

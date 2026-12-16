@@ -164,7 +164,29 @@ texels of its layer.
 
 `drawn` is the finished result, so the game needs neither the font nor the view an item was placed
 through. A reader that does not know a `kind` still shows the item and writes it back unchanged. An
-editor can offer such an item for reordering or deletion and nothing else.
+editor can offer such an item for reordering, copying, flattening or deletion and nothing else.
+
+### The editor's items
+
+The editor writes the kinds `image`, `text`, `line`, `rectangle` and `ellipse`. An item is a box that lies on a view
+of the plane or on a skin. Its `data`:
+
+| Key | Kinds | Rule |
+|---|---|---|
+| `at` | All | The middle of the box: two numbers, in pixels of the view or texels of the painted grid. |
+| `size` | All | Its width and height before the turn. A line runs along its width, and its height is 0. |
+| `turn` | All | One number in a list: radians about the middle, clockwise. |
+| `ink` | All | Red, green and blue that the item puts down. An image on `paint` has its own colours instead. |
+| `strength` | All | 1 to 100 percent. |
+| `width` | Line, rectangle, ellipse | The line's or the outline's width in texels. |
+| `hardness` | Line | 0 to 100 percent. |
+| `filled` | Rectangle, ellipse | `false` for the outline alone. |
+| `text`, `font` | Text | 1 to 64 characters each. The item's `image` holds the drawn letters, whose alpha alone counts. |
+| `view`, `eye`, `pixels`, `linked` | Placed on the plane | The camera's 16 clip numbers by column, its place in the plane's frame, the view's width and height, and whether the item paints the skins all surfaces share. |
+| `skin`, `surface` | Placed on a skin | The skin, and the surface where it lies on that one's copy. |
+
+An item whose `data` breaks one of these rules, or is out of range, shows and stays in the job like one of a kind nobody
+knows. Positions reach 65,536 to each side.
 
 ## Rebuilding a skin
 
@@ -266,6 +288,7 @@ taken. It holds every texture the base pattern paints, edited or not.
 | Filters and layer arithmetic | `CSVM/src/Mech3/PaintJobSkins.cs`, pinned by the same tests |
 | Finding the jobs, and the skins a plane in one wears | `CSVM/src/Mech3/PaintJobs.cs`, `CSVM.Tests/PaintJobWearTests.cs`, the `paint-job-worn` suite |
 | Folder names, renaming and removing | `CSVM/src/Mech3/PaintJobStore.cs`, `CSVM.Tests/PaintSessionTests.cs` |
+| The editor's items | `CSVM/src/Mech3/PaintPlacing.cs`, `CSVM.Tests/PaintItemTests.cs`, the `paint-items` suite |
 | Exported files | `CSVM/src/Mech3/PaintExport.cs`, `CSVM.Tests/PaintExportTests.cs`, the `paint-export` suite |
 | The three smaller `.BM`s | [rof.md](rof.md#known-limits) |
 
@@ -274,7 +297,9 @@ taken. It holds every texture the base pattern paints, edited or not.
 - Measured over the original's 184 skins at 4x, against the finished 1x skin interpolated as the renderer does:
   interpolated zones differ by 1.4 of 255 (root mean square) in red, black and white, and 2.2 in three dark
   colours. Repeated zones differ by 4.0 and 2.3.
-- `data` has no defined fields, because no editor writes an item.
+- The editor takes at most 50 items a plane, so that `job.json` stays inside its limit. The reader has no such rule.
+- An item on a shared skin also draws on a surface's copy, as far as that copy's own paint of the layer would hide it there.
+  The look is exact where that paint is whole or absent and close where it is thin.
 - The hangar's paint tab, the career's refit page and the livery lab list a job for the planes it covers, after the
   original patterns. A saved plane names it by id ([paint.md](paint.md#how-the-remake-stores-one)).
 - In a lobby game whose host ticks Allow Custom Paint, the flown plane's part of a job goes to the other players

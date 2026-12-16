@@ -222,26 +222,29 @@ public class PaintPlaneToolTests
     {
         foreach (var (target, mask) in masks)
             document.Cover(target, mask);
-    }), step => queue.Add(() => step()));
+    }), step => queue.Add(() => step()), item => queue.Add(
+        stop => PaintStamp.Draw(item, _plane, default, stop), cover => document.Place(document.Items.Append(document.Made(item, cover)).ToArray())));
 
     private void Drag(PaintDocument document, Kind kind, Vector2 from, Vector2 to)
     {
         PaintTool tool = kind switch
         {
             Kind.Brush => new PaintBrushTool("brush", Key.None, erases: false),
-            Kind.Line => new PaintShapeTool("line", Key.None, PaintShapeTool.Shape.Line),
-            Kind.Rectangle or Kind.Frame => new PaintShapeTool("rectangle", Key.None, PaintShapeTool.Shape.Rectangle),
-            _ => new PaintShapeTool("ellipse", Key.None, PaintShapeTool.Shape.Ellipse),
+            Kind.Line => new PaintShapeTool("line", Key.None, PaintItemKind.Line),
+            Kind.Rectangle or Kind.Frame => new PaintShapeTool("rectangle", Key.None, PaintItemKind.Rectangle),
+            _ => new PaintShapeTool("ellipse", Key.None, PaintItemKind.Ellipse),
         };
         _pen.Filled = kind is Kind.Rectangle or Kind.Ellipse;
         var queue = new PaintQueue(Long);
         var aim = Aim(document, queue);
-        document.Begin(_pen.Brush());
+        if (tool.Paints)
+            document.Begin(_pen.Brush());
         tool.Press(aim, from);
         for (int i = 1; i <= 10; i++)
             tool.Move(aim, from.Lerp(to, i / 10f));
         tool.Release(aim);
         queue.Finish();
-        document.End();
+        if (tool.Paints)
+            document.End();
     }
 }

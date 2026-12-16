@@ -592,7 +592,7 @@ internal static class PaintPlaneSuites
     }
 
     // The player's mouse on the 3D view. Points are the view's pixels.
-    private sealed class PlaneHand
+    internal sealed class PlaneHand
     {
         private (PaintView View, Vector2 From, Vector2 To)? _seam;
 

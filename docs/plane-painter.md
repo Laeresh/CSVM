@@ -33,7 +33,7 @@ described in [`formats/paint.md`](formats/paint.md) and [`formats/rof.md`](forma
 | Surface | Light and dark detail: rivets, panel lines, wear |
 
 Images, text, lines and shapes stay separate objects that can be moved, resized, reordered or deleted
-until they are flattened into their layer.
+until they are flattened into their layer. They lie above the brushed paint of that layer.
 
 ## The editor
 
@@ -54,6 +54,20 @@ remembers the choice for the next visit, in the player's options and not in the 
 | Rivet, panel-line, wear and smoothing brushes | Surface layer |
 | Undo and redo | Everything |
 
+**Placed items.** What the line, rectangle and ellipse tools draw stays picked as an item, with handles to move, turn and
+resize it. A press outside its frame, Enter or Escape lets it go, and the press then does what the tool does. While an item
+is picked, the tool bar's values, the colours and Linked Places change that item. The list under the tools picks it again
+later. An image comes from the Image button, a file dropped on the window or Ctrl+V, a text from the Text button.
+
+| | Rule |
+|---|---|
+| View | An item on the plane keeps the view it was placed through, and its handles work from other views too. One on the flat view keeps its place on that texture. |
+| Image | Its own colours on Free Paint. On a colour zone, light or dark, its opacity alone, as a stencil. |
+| Text | In the picked colour, zone, light or dark. The job keeps the drawn letters, so a machine without the font shows and moves them. |
+| Fonts | Libre Baskerville and Open Sans, both shipped with the game. A letter that neither has, as in Japanese, is drawn in a font of the player's system. |
+| Flatten | Changes no texel. Items of the same layer that it lies on are flattened with it. |
+| Limits | 50 items a plane. A picture file up to 64 MB and 64 million pixels, kept at 2048 pixels on its longest side. |
+
 **Polygon tool.** The player clicks points on the plane to outline an area and drags them until it fits.
 The outline covers every surface visible inside it, across textures, so one stripe can run from the
 fuselage onto the wing. The area can then be filled, brushed inside, or take an image.
@@ -73,7 +87,7 @@ separate surfaces.
 | Switch on | The shared skin, in every place | The shared skin |
 
 Paint on the shared skin also shows where a surface has paint of its own: that paint takes the new colour. Reset to
-Shared drops a surface's copy as one undo step.
+Shared drops a surface's copy as one undo step, with what placed items draw on it. An item that lies nowhere else goes too.
 
 **Other paint programs.** The layers export as PNG files. While that export is open, the editor reloads
 a file each time another program saves it.

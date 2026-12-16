@@ -17,6 +17,7 @@ internal sealed partial class PaintToolBar : PanelContainer
     private readonly List<(PaintTool Tool, Button Button)> _tools = new();
     private readonly List<(PaintOptions Option, Control Row, Action Show)> _options = new();
     private readonly VBoxContainer _column = new();
+    private PaintOptions? _item;
 
     public PaintToolBar(PaintPen pen)
     {
@@ -56,6 +57,16 @@ internal sealed partial class PaintToolBar : PanelContainer
 
     /// <summary>Gets the picked tool, the first one added until another is.</summary>
     public PaintTool? Tool { get; private set; }
+
+    /// <summary>Sets the options of the picked item, which show in place of the tool's. Null without one.</summary>
+    public PaintOptions? Item
+    {
+        set
+        {
+            _item = value;
+            ShowOptions();
+        }
+    }
 
     /// <summary>Adds a tool's button after the ones before.</summary>
     public void Add(PaintTool tool)
@@ -110,7 +121,7 @@ internal sealed partial class PaintToolBar : PanelContainer
 
     private void ShowOptions()
     {
-        var used = Tool?.Options(_pen) ?? PaintOptions.None;
+        var used = _item ?? Tool?.Options(_pen) ?? PaintOptions.None;
         foreach (var (option, row, show) in _options)
         {
             row.Visible = used.HasFlag(option);

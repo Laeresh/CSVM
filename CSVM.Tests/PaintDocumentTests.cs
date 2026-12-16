@@ -31,6 +31,8 @@ public class PaintDocumentTests
     [InlineData(2, 4, true)]
     [InlineData(3, 2, false)]
     [InlineData(4, 1, false)]
+    [InlineData(5, 2, true)]
+    [InlineData(6, 1, false)]
     public void TheFinishedSkinEqualsTheRebuiltOneAfterAnyOperations(int seed, int scale, bool blank)
     {
         var random = new Random(seed);
@@ -41,8 +43,27 @@ public class PaintDocumentTests
         for (int round = 0; round < 40; round++)
         {
             var changes = new List<PaintChange>();
-            switch (random.Next(6))
+            switch (random.Next(9))
             {
+                case 6:
+                    var cover = targets.Where(_ => random.Next(2) == 0).ToDictionary(t => t, _ => Noise(random, w, h));
+                    changes.AddRange(doc.Place(doc.Items.Append(doc.Made(RandomItem(random), cover)).ToArray())!);
+                    break;
+                case 7 when doc.Items.Count > 0:
+                    changes.AddRange(doc.Hide(doc.Items[random.Next(doc.Items.Count)]));
+                    changes.AddRange(doc.Place(doc.Items.OrderBy(_ => random.Next()).Skip(random.Next(2)).ToArray())!);
+                    break;
+                case 8 when doc.Items.Count > 0:
+                    var before = targets.Select(t => Copied(doc.Finished(t))).ToArray();
+                    int count = doc.Items.Count;
+                    changes.AddRange(doc.Flatten(doc.Items[random.Next(count)]));
+                    Assert.InRange(doc.Items.Count, 0, count - 1);
+                    foreach (var (want, target) in before.Zip(targets))
+                    {
+                        Same(want, doc.Finished(target));
+                    }
+
+                    break;
                 case 2:
                     changes.AddRange(doc.Reset(targets[random.Next(targets.Length)]));
                     break;
@@ -533,6 +554,14 @@ public class PaintDocumentTests
             Size = random.Next(1, 50),
             Hardness = random.NextDouble(),
         };
+
+    private static PaintPlacing RandomItem(Random random) => new(PaintItemKind.Rectangle)
+    {
+        Layer = new[] { PaintLayer.Zones, PaintLayer.Paint, PaintLayer.Shading }[random.Next(3)],
+        Ink = ((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256)),
+        Strength = random.Next(1, 101),
+        On = Wing,
+    };
 
     private static PaintMask Noise(Random random, int w, int h)
     {
