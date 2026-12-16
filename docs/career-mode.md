@@ -375,7 +375,7 @@ pick the hull wears its owner's paint job, else its kind's first
 | Sealth | Average | $80,000 | 6 / 10 / 16 | 5 / 10 / 18 | x1.26 / x1.07 / x0.88 |
 | Chicago, Stonewall | Large | $150,000 | 16 / 27 / 43 | 7 / 14 / 24 | x1.89 / x1.61 / x1.32 |
 | Kyritz | Large | $150,000 | 6 / 10 / 16 | 8 / 17 / 29 | x1.26 / x1.07 / x0.88 |
-| Paladin | Large | $150,000 | 12 / 20 / 32 | 9 / 17 / 30 | x1.89 / x1.61 / x1.32 |
+| Paladin | Large | $150,000 | 18 / 30 / 48 | 7 / 15 / 26 | x0.89 / x0.76 / x0.63 |
 | Imperial | Extra Large | $250,000 | 24 / 40 / 64 | 12 / 24 / 42 | x1.26 / x1.07 / x0.88 |
 | Legacy | Extra Large | $250,000 | 24 / 40 / 64 | 12 / 24 / 42 | x1.89 / x1.61 / x1.32 |
 

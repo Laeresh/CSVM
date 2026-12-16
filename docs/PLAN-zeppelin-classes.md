@@ -2268,8 +2268,8 @@ measured: 13.0 m by 3.8 m on most hulls, 15.5 m by 7.4 m on the Pandora.
 - **Patrols.** Ridgerunner (Appalachian Territory: six engines with a light gun each, a reserve of 18, for sale) and
   Altsoba (Navajo Nation: eight engines in stacked pairs near the tail, ten light guns, no reserve). Both stand beside
   Echo for a threat 1 assault.
-- **Carrier.** Paladin (Blake Aviation: 100 m across at 213 m journal length, twelve .70 guns, one 7 inch gun a flank,
-  two hangar bays, a reserve of 36). No career job asks for the Carrier role, so it flies in traffic and is for sale.
+- **Carrier.** Paladin (Blake Aviation: 1,560 ft long and 84 m across at journal size, the user's choice over the entry's 215 ft, ten engines, 85 mph, twelve .70 guns, three rocket turrets, six
+  6 inch guns a flank, two hangar bays, a reserve of 54), fitted out after the original's Promised Land (`hk_zep`, C1/M04). No career job asks for the Carrier role, so it flies in traffic and is for sale.
 - **Freight deck.** A gondola form any class file can ask for: an open deck on braced frames, a control car under its
   fore end, and loads along it, `tanks` or a `shed`. Lorain carries it (sixteen engines in stacked pairs, Fast).
 - **Passenger decks.** A second gondola form, `tiered`, and canvas `masts` on the spine or the keel. Stratoliner carries

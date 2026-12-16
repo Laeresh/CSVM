@@ -4,31 +4,40 @@
     "maker": "Blake Aviation Mare Island",
     "role": "Carrier",
     "size": "Large",
-    "length_ft": 700,
-    "engines": 8,
-    "speed": "Slow",
+    "length_ft": 1560,
+    "engines": 10,
+    "engine_note": "425 hp each",
+    "mph": 85,
+    "lift_tons": 258,
     "turrets": [
-      { "count": 8, "kind": "gun", "place": "engine", "calibre": ".70" },
-      { "count": 1, "kind": "gun", "place": "nose", "calibre": ".70" },
-      { "count": 1, "kind": "gun", "place": "tail", "calibre": ".70" },
-      { "count": 2, "kind": "gun", "place": "dorsal", "calibre": ".70" }
+      { "count": 10, "kind": "gun", "place": "engine", "calibre": ".70" },
+      { "count": 2, "kind": "gun", "place": "gondola", "calibre": ".70" },
+      { "count": 1, "kind": "flak", "place": "nose" },
+      { "count": 2, "kind": "flak", "place": "pod" }
     ],
-    "siege_guns": { "sets": 1, "calibre": "7in", "guns": 1 },
-    "squadrons": 2
+    "siege_guns": { "sets": 1, "calibre": "6in", "guns": 6 },
+    "squadrons": 3
   },
   "shape": {
-    "beam": 100,
-    "height": 96,
-    "bow": 0.42,
+    "beam": 84,
+    "height": 82,
+    "bow": 0.4,
     "nose": "fair",
-    "stern": 0.45,
-    "stern_power": 1.9,
+    "stern": 0.46,
+    "stern_power": 2.0,
     "stern_tip": 0,
-    "fins": "fins_swept",
-    "gondolas": [{"from": 0.3, "to": 0.7, "width": 14, "height": 7, "form": "streamlined"}],
-    "engine_rows": [{"from": 0.3, "to": 0.68, "count": 4, "height": 0.12, "size": "medium"}],
-    "batteries": [{"at": [0.5], "height": -0.4}],
-    "logo": { "at": 0.49, "half": 17, "above": 38 },
+    "fins": "fins_steep",
+    "gondolas": [
+      { "from": 0.17, "to": 0.24, "width": 10, "height": 5, "form": "streamlined" },
+      { "from": 0.61, "to": 0.68, "width": 10, "height": 5, "form": "streamlined" }
+    ],
+    "engine_rows": [
+      { "from": 0.2, "to": 0.72, "count": 5, "height": 0.12, "size": "medium" }
+    ],
+    "batteries": [
+      { "at": [0.135, 0.265, 0.395, 0.525, 0.655, 0.785], "height": -0.12 }
+    ],
+    "logo": { "at": 0.33, "half": 15, "above": 34 },
     "hangars": [{"at": 0.42}, {"at": 0.53}],
     "hooks": [{"kind": "trapeze", "at": 0.53}],
     "masks": {
@@ -47,11 +56,7 @@
           "owners": ["blake-aviation"],
           "base": 1,
           "fins": 2,
-          "areas": [
-            { "colour": 2, "stations": [0.0, 1.0], "below": [-34, -34], "clean": true },
-            { "colour": 3, "stations": [0.0, 1.0], "above": [-34, -34], "below": [-30, -30], "clean": true },
-            { "colour": 2, "stations": [0.0, 0.08] }
-          ]
+          "areas": []
         },
         {
           "name": "flyinghangar",

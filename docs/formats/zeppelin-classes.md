@@ -152,7 +152,8 @@ evenly over the bags needs. Stonewall stands each flank's three guns at stations
 bag, 177 m and more apart, and Kyritz its three at 0.3, 0.5 and 0.7, one to each of its middle bags. San Jacinto's
 six guns a flank over five bags stand two to a bag at the six ports of its picture, 0.241 to 0.728. Sealth's two guns
 stand at 0.225 and 0.565, under its first two bags and clear of its engines and its wire rings, and Legacy's three at
-three of its picture's four ports, 0.346, 0.499 and 0.653. Each gun keeps its own door, its own pool and its place in the broadside's order, battery
+three of its picture's four ports, 0.346, 0.499 and 0.653. Paladin's six stand between its engines, 0.135 to
+0.785, at most two to a bag. Each gun keeps its own door, its own pool and its place in the broadside's order, battery
 1's guns bow first, and the battery's one deploy action opens every door of it wherever its guns stand.
 
 **How a battery fights.** The batteries are the original's broadside, fed to its runtime
@@ -281,9 +282,9 @@ half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
 |---|---|
 | `fins` | rounded |
 | `fins_flat` | a long raked leading edge under a flat top |
-| `fins_steep` | short and upright |
+| `fins_steep` | short and upright (Paladin) |
 | `fins_long` | its rudder past the stern (Kyritz, Legacy, Machiavellie) |
-| `fins_swept` | the rudder raked aft (Paladin, Hercules) |
+| `fins_swept` | the rudder raked aft (Hercules) |
 | `fins_arc` | a flat top over a rounded leading edge |
 | `fins_raked` | large, raked hard, its tip trailing past the stern (Chicago) |
 | `fins_low` | long and low, nearly rectangular, ending ahead of a pointed tail (Stonewall) |
@@ -385,7 +386,7 @@ fins 1 (German); `tacoma`, colour 2 over colour 1 below 15° above the waist fro
 the edge clean, the fins 2 (Pacifica); `bluebonnet`, colour 2 with the flanks under 50° below the waist in colour 3, the
 fins 3 (Republic of Texas); `liberty`, the bare canvas with a waistband of ±16° in colour 1, the fins bare (Empire State); and `stratoliner`, the bare
 canvas with three pointed stripes, the keel over the decks and the fins in colour 1 and the nose in colour 2 (British).
-Paladin's first corporation job is always worn by Blake Aviation, and Sentinel's first nation job, three bowed bands in
+Paladin's first corporation job, colour 1 with the fins 2, is always worn by Blake Aviation, and Sentinel's first nation job, three bowed bands in
 colour 2 over colour 1, by the Nation of Hollywood.
 
 A band round the hull can lean or bow: an area's edges take values past ±90°, so a pair such as `[-90, 250]` draws an edge
@@ -502,7 +503,7 @@ has none, and the three nearest parts.
 | `liberty` | 1/3, 2/3 | both at the seam | the second and fifth broadside guns' lines of fire, 8.0 m and 7.7 m |
 | `ridgerunner` | 0.5 | at the seam | `leng3`, 5.5 m |
 | `altsoba` | 0.5 | slid 14 m forward, clear of a spine turret | `gun9`, 2.9 m |
-| `paladin` | 0.2, 0.4, 0.6, 0.8 | slid 10 m aft, 11 m forward, 1 m aft and 11 m forward, clear of the turrets, the logos, an engine pod and the fins | `gun10`, 2.1 m; the logos, 2.3 m; `leng3_prop`, 2.8 m; the fins, 2.2 m |
+| `paladin` | 0.2, 0.4, 0.6, 0.8 | slid 14 m, 12 m, 8 m and 4 m aft, clear of the engines and the broadside's casemates | `leng1_prop`, 2.4 m; `lbroad3`'s line of fire, 2.6 m; `leng4_prop`, 2.7 m; `lbroad6`, 2.5 m |
 | `lorain` | 0.25, 0.5, 0.75 | all at the seam | the gondola, 18.1 m; `leng3_prop`, 16.9 m; `leng5_prop`, 4.3 m |
 | `stratoliner` | 0.2, 0.4, 0.6, 0.8 | the first three at the seam; 0.8 slid 12 m aft, clear of the spine mast | the keel mast, 34.9 m; `leng1`, 14.2 m; `leng3`, 14.2 m; the spine mast, 2.6 m |
 | `cleveland` | five | the first three at the seam; the fourth slid 5 m forward, clear of the logos; the last slid 14 m aft, clear of an engine pod | `leng1_prop`, 2.1 m; `leng2`, 8.0 m; the gondola, 24.2 m; the logos, 2.2 m; `leng4_prop`, 2.9 m |
@@ -706,9 +707,17 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   car's straight stretch. The picture shows no crane, cargo bay or gun and the entry lists none; the side
   crane and the bay door follow Chicago. Its weapons are the Pandora's, read off the original's hull: a light gun on an outrigger
   at each engine, three under the car, flak at the nose and on the spine, and six broadside guns a flank, two to a gas bag.
-  Ridgerunner's, Altsoba's, Paladin's and Lorain's are read off their journal pictures. The journal's length for Altsoba
-  ("7 Hexes?") does not fit its lift, so its 620 ft is a guess; its double mounts are pods in stacked pairs. Paladin's
-  second light gun at each turret is not modelled. The journal prints no lift for Paladin, Lorain and Stratoliner, so
+  Ridgerunner's, Altsoba's and Lorain's are read off their journal pictures. The journal's length for Altsoba
+  ("7 Hexes?") does not fit its lift, so its 620 ft is a guess; its double mounts are pods in stacked pairs.
+  Paladin's length, engines, speed, lift, broadside and rocket turrets are its journal entry's. Its envelope is fuller than
+  the entry's 215 ft: 84 m across, curving from bow to stern, the user's choice, since the entry calls the hull almost
+  round and the original's hulls look alike. Its fittings follow the Promised Land, the Paladin of the original's C1/M04 (`hk_zep`, 419 m long and 73 m high, moored, with no zeppelin
+  record): the upright fins, the two small cars, the gun ports between the engines and the rocket turret on
+  the bow. That hull has eight engines, four guns a flank, five gas bags and twelve gun turrets, one at each engine and two
+  under each car. The model has the journal's ten engines and six guns a flank and stands the twelve turrets as ten at the
+  engines and two under the cars. An override keeps the five bags, where the journal's 258 tons make four. The entry's
+  prose gives it one 7 inch gun a flank against the twelve 6 inch guns of its weapons list; the list counts. The two flank rocket turrets stand on pods amidships, where the original's stand beside the tail. The two .30 guns
+  at each turret and the twelve broadside machine guns are not modelled. The journal prints no lift for Lorain and Stratoliner, so
   `overrides` counts their gas bags. For Lorain it prints the maker, the engines and the speed alone, and for Stratoliner
   the role and the engines alone: their lengths, sizes and Lorain's guns are guesses from the pictures. The picture shows
   Lorain's deck empty ahead of its freight house; the tanks on it are those the journal draws on the Cleveland, the same
