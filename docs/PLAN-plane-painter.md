@@ -965,7 +965,8 @@ where it is not known yet, which is the case for a moment after the plane turned
 **Limits.** 1 of 994 places sampled inside a filled outline stayed bare, at the wing root: the texel's middle lies behind the wing. The
 Devastator's wing edge repeats its texture, so paint on it shows again along the edge, as with every tool. The outline takes 256 points.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with C10 in it: 11101 units, 616 engine suites, 13 goldens
+identical. The release tier was not run. The parts of the planes other than the Devastator were not looked at on screen.
 
 **Original approach (kept for reference).**
 
