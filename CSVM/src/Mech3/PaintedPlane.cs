@@ -66,6 +66,26 @@ public sealed record PaintView(Projection Clip, Vector3 Eye, Vector2 Size)
         return Project(at - across) is { } a && Project(at + across) is { } b ? a.DistanceTo(b) / 0.02f : 0f;
     }
 
+    /// <summary>A closed outline of places on the plane as it shows in the view. What lies behind the eye is cut off, so it
+    /// can have fewer points, or none.</summary>
+    public Vector2[] Outline(IReadOnlyList<Vector3> places)
+    {
+        const float Near = 0.01f;
+        var shown = new List<Vector2>();
+        float Far(Vector3 at) => System.Numerics.Vector4.Dot(_w, new System.Numerics.Vector4(at.Plain(), 1f));
+        for (int i = 0; i < places.Count; i++)
+        {
+            Vector3 a = places[i], b = places[(i + 1) % places.Count];
+            float far = Far(a), next = Far(b);
+            if (far >= Near)
+                shown.Add(Project(a)!.Value);
+            if ((far >= Near) != (next >= Near) && Project(a.Lerp(b, (Near - far) / (next - far))) is { } cut)
+                shown.Add(cut);
+        }
+
+        return shown.ToArray();
+    }
+
     /// <summary>Where a place on the plane shows in the view, or null behind the eye.</summary>
     public Vector2? Project(Vector3 at) => Project(at.Plain()) is { } on ? new Vector2(on.X, on.Y) : null;
 
@@ -100,19 +120,33 @@ public sealed class PaintedPlane
     /// <param name="skins">The painted size in texels of every skin open in the document, by the name it has there.</param>
     public PaintedPlane(IReadOnlyList<DrawnTriangle> drawn, Func<string, SkinSurfaces?> surfaces, IReadOnlyDictionary<string, (int Width, int Height)> skins)
     {
-        var named = new Dictionary<string, (string Skin, int Width, int Height, SkinSurfaces? Surfaces)>(StringComparer.OrdinalIgnoreCase);
+        var named = new Dictionary<string, (string Skin, int Width, int Height)>(StringComparer.OrdinalIgnoreCase);
+        var divided = new Dictionary<string, SkinSurfaces>(StringComparer.OrdinalIgnoreCase);
         foreach (string texture in drawn.Select(d => d.Texture).Distinct(StringComparer.OrdinalIgnoreCase))
         {
+            if (surfaces(texture) is { } known)
+                divided[texture] = known;
             string name = PlanePainter.SkinNameFor(texture);
             if (skins.Keys.FirstOrDefault(s => s.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } skin)
-                named[texture] = (skin, skins[skin].Width, skins[skin].Height, surfaces(texture));
+                named[texture] = (skin, skins[skin].Width, skins[skin].Height);
         }
 
-        var on = new (string? Front, string? Back)[drawn.Count];
+        var parts = PaintParts.Of(divided.Select(d => (d.Key, d.Value)), out var original);
+        var on = new ((string? Surface, int Part) Front, (string? Surface, int Part) Back)[drawn.Count];
         Parallel.For(0, drawn.Count, i =>
         {
-            if (named.TryGetValue(drawn[i].Texture, out var skin) && skin.Surfaces is { } divided)
-                on[i] = divided.Match(drawn[i].Rest with { TwoSided = false }, placed: true);
+            var (_, rest, texture, _, _) = drawn[i];
+            if (divided.TryGetValue(texture, out var its))
+            {
+                var (front, back) = its.On(rest with { TwoSided = false }, placed: true);
+                on[i] = ((its.NameAt(front), parts[texture][front]), (its.NameAt(back), parts[texture][back]));
+            }
+            else
+            {
+                // A texture the original lacks, as a model pack's canopy can wear.
+                int near = original.Count == 0 ? -1 : original.MinBy(o => SkinSurfaces.Apart(o.Face, rest.Centre)).Part;
+                on[i] = ((null, near), (null, near));
+            }
         });
 
         var faces = new List<PaintFace>();
@@ -122,12 +156,12 @@ public sealed class PaintedPlane
             if (at.Normal.LengthSquared() < 1e-14f)
                 continue;
             bool painted = named.TryGetValue(texture, out var skin);
-            void Add(PaintTriangle t, string? surface)
+            void Add(PaintTriangle t, (string? Surface, int Part) its)
             {
                 var scale = painted ? new Vector2(skin.Width, skin.Height) : Vector2.One;
                 Vector2 a = t.Ua * scale, ab = (t.Ub * scale) - a, ac = (t.Uc * scale) - a;
                 float texels = MathF.Abs(ab.Cross(ac)), longest = MathF.Max((ac - ab).Length(), MathF.Max(ab.Length(), ac.Length()));
-                var own = painted ? SheetOf(new PaintTarget(skin.Skin, surface), skin.Width, skin.Height) : null;
+                var own = painted ? SheetOf(new PaintTarget(skin.Skin, its.Surface), skin.Width, skin.Height) : null;
                 var shared = painted ? SheetOf(new PaintTarget(skin.Skin), skin.Width, skin.Height) : null;
 
                 // A face under a texel wide can lie between the texel centres and would find none.
@@ -146,6 +180,7 @@ public sealed class PaintedPlane
                     Own = own,
                     Shared = shared,
                     Hides = painted || !passes,
+                    Part = its.Part,
                     Texel = MathF.Sqrt(t.Normal.Length() / MathF.Max(texels, MathF.Max(longest, 1f))),
                     Thin = thin,
                 };
@@ -196,6 +231,9 @@ public sealed class PaintedPlane
         int x = (int)MathF.Floor(uv.X), y = (int)MathF.Floor(uv.Y), atX = Mathf.PosMod(x, sheet.Width), atY = Mathf.PosMod(y, sheet.Height);
         return new PaintHit(sheet.Target, atX, atY, face.At(b, c).Godot(), face.Normal.Godot(), face.Texel, ((x - atX) / sheet.Width, (y - atY) / sheet.Height)) { Face = f };
     }
+
+    /// <summary>The part of the plane under a point of the view (docs/formats/paint.md, "Parts"), or null past the plane.</summary>
+    public int? PartUnder(PaintView view, Vector2 point) => Pick(view, point) is { } hit ? Faces[hit.Face].Part : null;
 
     /// <summary>The UV island of <paramref name="target"/> that holds a texel, with the margin around it, or null
     /// where the plane shows nothing. On a shared skin, islands that lie over each other are one.</summary>

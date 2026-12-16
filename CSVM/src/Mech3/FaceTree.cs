@@ -47,6 +47,9 @@ internal sealed class PaintFace
     /// <summary>False for what the view looks past: a decal, a propeller.</summary>
     public required bool Hides { get; init; }
 
+    /// <summary>The number of the plane's part it belongs to (<see cref="PaintParts"/>), or -1 where none is known.</summary>
+    public required int Part { get; init; }
+
     /// <summary>The metres one texel spans on it.</summary>
     public required float Texel { get; init; }
 
@@ -119,8 +122,8 @@ internal sealed class FaceTree
     /// <summary>The nearest face a ray meets from its front before <paramref name="reach"/> times
     /// <paramref name="ray"/>, or -1. It passes holes and what hides nothing. <paramref name="reach"/> becomes
     /// the distance, <paramref name="b"/> and <paramref name="c"/> the place on the face. With
-    /// <paramref name="any"/> the first one found will do.</summary>
-    public int Hit(Vector3 from, Vector3 ray, ref float reach, bool any, out float b, out float c)
+    /// <paramref name="any"/> the first one found will do. With <paramref name="part"/> only that part's faces count.</summary>
+    public int Hit(Vector3 from, Vector3 ray, ref float reach, bool any, out float b, out float c, int? part = null)
     {
         (b, c) = (0f, 0f);
         int found = -1;
@@ -145,7 +148,7 @@ internal sealed class FaceTree
 
             for (int i = box.From; i < box.From + box.Count; i++)
             {
-                if (!Meets(_faces[_order[i]], from, ray, reach, out float t, out float u, out float v))
+                if ((part != null && _faces[_order[i]].Part != part) || !Meets(_faces[_order[i]], from, ray, reach, out float t, out float u, out float v))
                     continue;
                 (reach, b, c, found) = (t, u, v, _order[i]);
                 if (any)

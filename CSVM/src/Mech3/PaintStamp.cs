@@ -26,15 +26,38 @@ public static class PaintStamp
             return none;
         }
 
-        if (item.View is not { } view)
+        if (item.View == null)
         {
-            var found = OnSkin(item, picture, skin);
-            return found != null && Within(found, item.On.Surface == null ? null : plane?.Shown(item.On)) is { } mask ? new Dictionary<PaintTarget, PaintMask> { [item.On] = mask } : none;
+            if (OnSkin(item, picture, skin) is not { } found || (plane == null && item.Clip != null))
+            {
+                return none;
+            }
+
+            // A surface's copy shows nowhere but on it.
+            found = item.On.Surface != null && plane?.Shown(item.On) is { } shown ? PaintClip.Cut(found, shown) : found;
+            var drawn = new Dictionary<PaintTarget, PaintMask> { [item.On] = found };
+            return item.Clip is { } cut ? PaintClip.Cut(drawn, cut.Cover(plane!, item.On.Surface == null, stop)) : drawn;
         }
 
         if (plane == null)
         {
             return none;
+        }
+
+        var seen = Projected(item, item.View, plane, picture, stop);
+        return item.Clip is { } clip ? PaintClip.Cut(seen, clip.Cover(plane, item.Linked, stop)) : seen;
+    }
+
+    /// <summary>How wide an outline shows where the item lies, in pixels of its view or texels of its skin.</summary>
+    public static float LineOn(PaintPlacing item, PaintedPlane? plane) =>
+        item.View is { } view && plane != null ? item.Width * plane.Texel * view.PixelsPerMetre(plane.Pick(view, item.At)?.At ?? plane.Middle) : item.Width;
+
+    private static IReadOnlyDictionary<PaintTarget, PaintMask> Projected(PaintPlacing item, PaintView view, PaintedPlane plane, PaintRaster? picture, CancellationToken stop)
+    {
+        int? part = item.OnePart ? PartOf(item, view, plane) : null;
+        if (item.OnePart && part == null)
+        {
+            return new Dictionary<PaintTarget, PaintMask>();
         }
 
         var (from, to) = item.Ends;
@@ -43,13 +66,20 @@ public static class PaintStamp
         {
             PaintItemKind.Line => PaintProjection.Stroke(plane, view, from, to, item.Width / 2f * plane.Texel, item.Hardness / 100.0, item.Linked, stop),
             PaintItemKind.Rectangle or PaintItemKind.Ellipse => PaintProjection.Polygon(plane, view, edge, item.Linked, hole, stop),
-            _ => PaintProjection.Picture(plane, view, item.Corners(), picture!, item.Linked, stop),
+            _ => PaintProjection.Picture(plane, view, item.Corners(), picture!, item.Linked, part, stop),
         };
     }
 
-    /// <summary>How wide an outline shows where the item lies, in pixels of its view or texels of its skin.</summary>
-    public static float LineOn(PaintPlacing item, PaintedPlane? plane) =>
-        item.View is { } view && plane != null ? item.Width * plane.Texel * view.PixelsPerMetre(plane.Pick(view, item.At)?.At ?? plane.Middle) : item.Width;
+    // The part under its middle. Where that meets a gap, the one nearest to it inside the box.
+    private static int? PartOf(PaintPlacing item, PaintView view, PaintedPlane plane)
+    {
+        const int Half = 8;
+        return (from i in Enumerable.Range(-Half, (2 * Half) + 1)
+                from j in Enumerable.Range(-Half, (2 * Half) + 1)
+                let inside = item.Size * new Vector2(i, j) / (2 * Half)
+                orderby inside.LengthSquared()
+                select plane.PartUnder(view, item.Place(inside))).FirstOrDefault(p => p != null);
+    }
 
     private static PaintMask? OnSkin(PaintPlacing item, PaintRaster? picture, PaintArea skin)
     {
@@ -91,28 +121,6 @@ public static class PaintStamp
             }
         });
         return new PaintMask(area, box.Amounts) { Colours = colours };
-    }
-
-    // A surface's copy shows nowhere but on it.
-    private static PaintMask? Within(PaintMask mask, PaintMask? shown)
-    {
-        if (shown == null)
-        {
-            return mask;
-        }
-
-        for (int y = mask.Area.Y; y < mask.Area.Bottom; y++)
-        {
-            for (int x = mask.Area.X; x < mask.Area.Right; x++)
-            {
-                if (!shown.Area.Has(x, y) || shown.Row(x, y)[0] == 0)
-                {
-                    mask.Amounts[((y - mask.Area.Y) * mask.Area.Width) + x - mask.Area.X] = 0;
-                }
-            }
-        }
-
-        return mask;
     }
 }
 

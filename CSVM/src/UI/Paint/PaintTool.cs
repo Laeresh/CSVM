@@ -26,7 +26,11 @@ internal enum PaintOptions
 /// <param name="Plane">Answers the plane's UV islands, or null without a 3D model. It can wait for them.</param>
 /// <param name="Place">Takes an item a tool has drawn. It is an undo step of its own, so such a tool paints nothing.</param>
 /// <param name="Selection">The texels that take paint, or null for all: a surface's own copy shows nowhere but on it.</param>
-internal sealed record PaintSpot(PaintDocument Document, PaintTarget Target, PaintPen Pen, Func<PaintedPlane?> Plane, Action<PaintPlacing> Place, PaintMask? Selection = null);
+internal sealed record PaintSpot(PaintDocument Document, PaintTarget Target, PaintPen Pen, Func<PaintedPlane?> Plane, Action<PaintPlacing> Place, PaintMask? Selection = null)
+{
+    /// <summary>Gets a value indicating whether the player chose <see cref="Selection"/>, for a fill to fill it.</summary>
+    public bool Chosen { get; init; }
+}
 
 /// <summary>
 /// Where a tool works on the 3D view while the button is down. <paramref name="View"/> stays the same until the release.
@@ -41,6 +45,9 @@ internal sealed record PaintAim(
 {
     /// <summary>Gets a value indicating whether the tool paints the skin all surfaces share, not the surface it meets.</summary>
     public bool Linked { get; init; }
+
+    /// <summary>Gets what the player selected, or null. <see cref="Project"/> keeps to it by itself.</summary>
+    public PaintClip? Clip { get; init; }
 
     /// <summary>Gets the brush's radius in metres. A texel counts as <see cref="PaintedPlane.Texel"/> on every skin.</summary>
     public float Radius => Pen.Size / 2f * Plane.Texel;
@@ -254,7 +261,8 @@ internal sealed class PaintShapeTool(string name, Key key, PaintItemKind shape) 
     }
 }
 
-/// <summary>Fills an area of one colour, on one UV island and its margin.</summary>
+/// <summary>Fills an area of one colour, on one UV island and its margin. In a selection it fills all of that, on the flat view as
+/// far as it shows there.</summary>
 internal sealed class PaintFillTool(string name, Key key) : PaintTool(name, key)
 {
     public override PaintOptions Options(PaintPen pen) => PaintOptions.Strength | PaintOptions.Tolerance;
@@ -262,13 +270,25 @@ internal sealed class PaintFillTool(string name, Key key) : PaintTool(name, key)
     public override IReadOnlyList<PaintChange> Press(PaintSpot spot, Vector2 at)
     {
         var (x, y) = ((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y));
+        if (spot is { Chosen: true, Selection: { } chosen })
+        {
+            return chosen.Area.Has(x, y) && chosen.Row(x, y)[0] > 0 ? spot.Document.Cover(spot.Target, chosen) : Nothing;
+        }
+
         return spot.Plane()?.Fill(spot.Document, spot.Target, x, y, spot.Pen.Tolerance, spot.Selection)
             ?? spot.Document.Fill(spot.Target, x, y, spot.Pen.Tolerance, selection: spot.Selection);
     }
 
     public override void Press(PaintAim aim, Vector2 at)
     {
-        if (aim.Plane.Pick(aim.View, at) is { Target: { } target } hit)
+        if (aim.Clip is { } clip)
+        {
+            if (clip.Has(at))
+            {
+                aim.Project(stop => clip.Cover(aim.Plane, aim.Linked, stop));
+            }
+        }
+        else if (aim.Plane.Pick(aim.View, at) is { Target: { } target } hit)
         {
             int tolerance = aim.Pen.Tolerance;
             target = aim.Linked ? target with { Surface = null } : target;

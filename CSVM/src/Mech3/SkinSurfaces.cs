@@ -135,9 +135,26 @@ public sealed class SkinSurfaces
     /// drawn in other units, so there the texture, the side and the facing decide.</param>
     public (string Front, string Back) Match(in PaintTriangle drawn, bool placed)
     {
-        int front = Like(drawn, placed);
-        return (_names[front], _names[_faces[front].TwoSided ? Like(drawn.Reversed, placed) : front]);
+        var (front, back) = On(drawn, placed);
+        return (_names[front], _names[back]);
     }
+
+    /// <summary>How far <paramref name="p"/> is from the triangle, near enough to rank triangles by.</summary>
+    internal static float Apart(in PaintTriangle t, Vector3 p)
+    {
+        Vector3 n = t.Normal, ab = t.B - t.A, ac = t.C - t.A, ap = p - t.A;
+        float b = Math.Clamp(ap.Cross(ac).Dot(n) / n.LengthSquared(), 0f, 1f), c = Math.Clamp(ab.Cross(ap).Dot(n) / n.LengthSquared(), 0f, 1f - b);
+        return p.DistanceTo(t.A + (ab * b) + (ac * c));
+    }
+
+    /// <summary>What <see cref="Match"/> finds, as places in <see cref="Faces"/>.</summary>
+    internal (int Front, int Back) On(in PaintTriangle drawn, bool placed)
+    {
+        int front = Like(drawn, placed);
+        return (front, _faces[front].TwoSided ? Like(drawn.Reversed, placed) : front);
+    }
+
+    internal string NameAt(int face) => _names[face];
 
     // Whether a part is hinged to another, so a player sees them as one piece.
     private static bool Hangs(string part, string on) => (part, on) is ("aileron", "wing") or ("elevator", "tail") or ("elevator", "nose")
@@ -324,14 +341,6 @@ public sealed class SkinSurfaces
         }
 
         return nearest;
-    }
-
-    // How far `p` is from the triangle, near enough to rank triangles by.
-    private static float Apart(in PaintTriangle t, Vector3 p)
-    {
-        Vector3 n = t.Normal, ab = t.B - t.A, ac = t.C - t.A, ap = p - t.A;
-        float b = Math.Clamp(ap.Cross(ac).Dot(n) / n.LengthSquared(), 0f, 1f), c = Math.Clamp(ab.Cross(ap).Dot(n) / n.LengthSquared(), 0f, 1f - b);
-        return p.DistanceTo(t.A + (ab * b) + (ac * c));
     }
 
     // The common part of two triangles in the texture, `b` moved by `shift`.

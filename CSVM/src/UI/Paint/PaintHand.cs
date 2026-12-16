@@ -47,8 +47,13 @@ internal sealed partial class PaintHand : Node
         bench.Pen.Changed += bench.Texture.Redraw;
     }
 
+    /// <summary>Gets a value indicating whether an undo takes back a point of the outline.</summary>
+    public bool Setting => Polygon && _bench.Selection.Setting && Items.Picked == null;
+
     /// <summary>Gets the hand that places, moves and changes items.</summary>
     public PaintItemHand Items { get; }
+
+    private bool Polygon => _bench.Tools.Tool is PaintPolygonTool;
 
     public override void _EnterTree() => GetWindow().FilesDropped += Import;
 
@@ -175,9 +180,19 @@ internal sealed partial class PaintHand : Node
             return true;
         }
 
-        if (key.Keycode is Key.Enter or Key.KpEnter or Key.Escape)
+        if (key.Keycode is Key.Enter or Key.KpEnter)
         {
-            return Items.Drop();
+            return Items.Drop() || (Polygon && _bench.Selection.Close());
+        }
+
+        if (key.Keycode == Key.Escape)
+        {
+            return Items.Drop() || _bench.Selection.Clear();
+        }
+
+        if (key.Keycode == Key.Backspace && Polygon)
+        {
+            return _bench.Selection.Back();
         }
 
         if (key.Keycode == Key.Delete && Items.Picked != null)
@@ -231,7 +246,11 @@ internal sealed partial class PaintHand : Node
             document.Begin(_bench.Pen.Brush(tool.Erases));
         }
 
-        var spot = new PaintSpot(document, target, _bench.Pen, () => _bench.Plane.Faces, Items.Place, target.Surface == null ? null : faces?.Shown(target));
+        // Drawn shapes take the selection when they are placed.
+        var clip = tool.Paints && faces != null && _bench.Plane.View is { } view ? _bench.Selection.Clip(view) : null;
+        var takes = clip != null ? clip.Cover(faces!, target.Surface == null).GetValueOrDefault(target) ?? new PaintMask(default, Array.Empty<byte>())
+            : target.Surface == null ? null : faces?.Shown(target);
+        var spot = new PaintSpot(document, target, _bench.Pen, () => _bench.Plane.Faces, Items.Place, takes) { Chosen = clip != null };
         (_stroke, _painted) = ((tool, spot), false);
         Take(tool.Press(spot, at));
     }
@@ -290,7 +309,18 @@ internal sealed partial class PaintHand : Node
         }
     }
 
-    private void Undo() => Turn(d => d.Undo());
+    // While points are set, the last of them is the player's last step. The document has none of it.
+    private void Undo()
+    {
+        if (Setting)
+        {
+            _bench.Selection.Back();
+        }
+        else
+        {
+            Turn(d => d.Undo());
+        }
+    }
 
     private void Redo() => Turn(d => d.Redo());
 
@@ -301,6 +331,7 @@ internal sealed partial class PaintHand : Node
             return;
         }
 
+        _bench.Selection.Draw(_bench.Texture);
         tool.Draw(_bench.Texture, _bench.Pen, _bench.Pen.Wet(colours));
         if (tool.Options(_bench.Pen).HasFlag(PaintOptions.Size))
         {

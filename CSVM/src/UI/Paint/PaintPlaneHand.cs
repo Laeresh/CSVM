@@ -103,7 +103,10 @@ internal sealed class PaintPlaneHand
             });
         }
 
-        var aim = new PaintAim(document, _bench.Pen, plane, view, work => Project(document, work), step => _queue.Add(() => Show(step())), _items.Place) { Linked = _bench.Layers.Surface.Linked };
+        var clip = _bench.Selection.Clip(view);
+        bool linked = _bench.Layers.Surface.Linked;
+        PaintProject Cut(PaintProject work) => clip == null ? work : stop => PaintClip.Cut(work(stop), clip.Cover(plane, linked, stop));
+        var aim = new PaintAim(document, _bench.Pen, plane, view, work => Project(document, Cut(work)), step => _queue.Add(() => Show(step())), _items.Place) { Linked = linked, Clip = clip };
         _stroke = (tool, aim);
         _bench.Plane.Held = true;
         tool.Press(aim, at);
@@ -147,6 +150,7 @@ internal sealed class PaintPlaneHand
             return;
         }
 
+        _bench.Selection.Draw(_bench.Plane);
         tool.Draw(_bench.Plane, _bench.Pen, _bench.Pen.Wet(colours));
         if (tool.Options(_bench.Pen).HasFlag(PaintOptions.Size))
         {

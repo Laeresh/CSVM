@@ -112,7 +112,8 @@ than the item's own shows it as a flat card at its place on the plane, so the ha
 `CSVM.Tests/PaintItemTests.cs`.
 
 ## src/UI/Paint/PaintItemPanel.cs
-The item list with its buttons, and a text's words and font. It raises events and changes nothing.
+The item list with its buttons, the All Parts switch, and a text's words and font. It raises events and changes nothing.
+Suite `paint-part`.
 
 ## src/UI/Paint/PaintArt.cs
 The pictures of items. ⚠ `Import` is the only way in for a picture file, and checks its sizes before it decodes. `Letters`
@@ -133,6 +134,12 @@ owns the document. `Finish` waits. It gives up a projection that does not end, s
 points of the view and a `PaintAim`, which takes projections. `PaintAim.Radius` turns the brush's size into metres.
 `Options` names the `PaintPen` values it uses and `Draw` shows what a release would paint. A new tool is a class handed to
 `PaintToolBar.Add`, and works on both views. A shape tool paints nothing: it hands its shape to `Place` as an item.
+
+## src/UI/Paint/PaintSelection.cs
+The outline the player sets with `PaintPolygonTool`, as points in the plane's frame, so they stay when it turns. `Clip` is a closed
+one as it stands in a view. `PaintPlaneHand` cuts every projection to it, `PaintHand` every flat stroke, and
+`PaintItemHand.Place` every new item. The hatching on the plane asks for a point every 3 pixels on another thread, the flat
+view's takes the exact masks once the outline rests. Suite `paint-polygon`.
 
 ## src/UI/Paint/PaintPen.cs
 What every tool paints with, engine-free. `Brush` makes the document's brush of it, and `On` and `Take` carry the values to

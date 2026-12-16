@@ -86,7 +86,8 @@ internal static class PaintItemSuites
 
     private static void CheckImage(TestContext ctx, PaintPlaneSuites.PlaneHand hand, string file)
     {
-        var items = hand.Bench.ItemHand;
+        var bench = hand.Bench;
+        var items = bench.ItemHand;
         var (from, to) = hand.Seam();
         Step(ctx, hand, "an image", () => hand.Bench.GetWindow().EmitSignal(Window.SignalName.FilesDropped, new[] { file }));
         hand.Flat.Key(Key.Z, ctrl: true);
@@ -95,6 +96,11 @@ internal static class PaintItemSuites
         Pick(hand, 0);
         ctx.Check(items.Placing is { Kind: PaintItemKind.Image } placed && placed.At.DistanceTo(Middle) < 1f && hand.Bench.Items.List.ItemCount == 1, $"the list picks it, in the middle of the view");
 
+        // This one lies across fuselage and wing.
+        bench.Items.AllParts.ButtonPressed = true;
+        hand.Flat.Editor.Step(0.3);
+        bench.Settle();
+        ctx.Check(items.Placing is { OnePart: false }, $"the switch lets it cover all parts");
         Step(ctx, hand, "a move onto the seam", () => hand.Drag(items.Placing!.At, (from + to) / 2f));
         Step(ctx, hand, "a resize", () =>
         {
@@ -275,6 +281,7 @@ internal static class PaintItemSuites
         Pick(hand, 0);
         Step(ctx, hand, "an image on a zone", () =>
         {
+            bench.Items.AllParts.ButtonPressed = true;
             bench.Pen.Ink = PaintInk.Zone2;
             hand.Flat.Editor.Step(0.3);
         });

@@ -63,6 +63,13 @@ internal sealed class PaintItemHand
                 Want(Lettered(item with { Text = text, Font = font }, image));
             }
         };
+        bench.Items.PartsToggled += all =>
+        {
+            if (Placing is { } item && item.OnePart == all)
+            {
+                Want(item with { OnePart = !all });
+            }
+        };
         bench.Items.Moved += Reorder;
         bench.Items.DuplicatePressed += Duplicate;
         bench.Items.DeletePressed += Delete;
@@ -192,10 +199,13 @@ internal sealed class PaintItemHand
         Show();
     }
 
-    /// <summary>Places a new item and picks it, over all others. A shape that meets no paint makes none.</summary>
+    /// <summary>Places a new item and picks it, over all others. A shape that meets no paint makes none. What is selected cuts
+    /// it. Without that an image or a text lies on one part of the plane, where the player puts its middle.</summary>
     public void Place(PaintPlacing item)
     {
         LetGo();
+        var clip = _bench.Plane.View is { } view ? _bench.Selection.Clip(view) : null;
+        item = item with { Clip = clip, OnePart = clip == null && item is { View: not null, Kind: PaintItemKind.Image or PaintItemKind.Text } };
         if (item.View == null && !PaintViews.Shows(_bench.Texture.Kind, item.Layer))
         {
             _bench.Look(PaintViewKind.Finished);
@@ -300,9 +310,9 @@ internal sealed class PaintItemHand
             var image = read();
             LetGo();
             _bench.Pen.Ink = PaintInk.Paint;
-            if (Middle(_bench.Pen.Placing(PaintItemKind.Image)) is var (item, room))
+            if (Middle(_bench.Pen.Placing(PaintItemKind.Image), ImageRoom) is var (item, room))
             {
-                Place(Fitted(item, image, room * ImageRoom));
+                Place(Fitted(item, image, room));
             }
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -313,23 +323,36 @@ internal sealed class PaintItemHand
 
     private void Write(PaintPlacing text)
     {
-        if (PaintArt.Letters(text.Text, text.Font) is { } image && Middle(text) is var (item, room))
+        if (PaintArt.Letters(text.Text, text.Font) is { } image && Middle(text, TextRoom) is var (item, room))
         {
-            Place(Fitted(item, image, room * TextRoom));
+            Place(Fitted(item, image, room));
         }
     }
 
-    // The item in the middle of the view the player last painted on, and that view's size in the item's own measure.
-    private (PaintPlacing Item, Vector2 Room)? Middle(PaintPlacing item)
+    // The item in the middle of the view the player last painted on, and the room it fits in, in the item's own measure. On the
+    // plane a selection is its place and its room.
+    private (PaintPlacing Item, Vector2 Room)? Middle(PaintPlacing item, float share)
     {
         _bench.Follow();
         if (_flat && _bench.ShowsTexture && _bench.Texture is { Target: { } target, Picture: { } picture } flat)
         {
             var size = picture.GetSize();
-            return (item with { On = target, At = flat.Framing.ToTexel(flat.Canvas.Size / 2f).Clamp(Vector2.Zero, size) }, size.Min(flat.Canvas.Size / flat.Framing.Zoom));
+            return (item with { On = target, At = flat.Framing.ToTexel(flat.Canvas.Size / 2f).Clamp(Vector2.Zero, size) }, size.Min(flat.Canvas.Size / flat.Framing.Zoom) * share);
         }
 
-        return _bench.Plane.View is { } view ? (item with { View = view, At = view.Size / 2f, Linked = _bench.Layers.Surface.Linked }, view.Size) : null;
+        if (_bench.Plane.View is not { } view)
+        {
+            return null;
+        }
+
+        var (at, room) = (view.Size / 2f, view.Size * share);
+        if (_bench.Selection.Clip(view)?.Outline is { Count: > 2 } outline)
+        {
+            Vector2 low = outline.Aggregate((a, b) => a.Min(b)), high = outline.Aggregate((a, b) => a.Max(b));
+            (at, room) = ((low + high) / 2f, (high - low).Max(Vector2.One));
+        }
+
+        return (item with { View = view, At = at, Linked = _bench.Layers.Surface.Linked }, room);
     }
 
     private void Pick(PaintItem item)

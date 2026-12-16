@@ -34,13 +34,15 @@ internal sealed partial class PaintItemPanel : PanelContainer
         Down.TooltipText = Lines.Text("paint.back");
         Copy = PaintLook.Press(Lines.Text("paint.duplicate"), () => DuplicatePressed?.Invoke());
         Flatten = PaintLook.Press(Lines.Text("paint.flatten"), () => FlattenPressed?.Invoke());
+        AllParts = new CheckBox { Text = Lines.Text("paint.all_parts") };
+        AllParts.Toggled += on => PartsToggled?.Invoke(on);
         Delete = Wide(PaintLook.Press(Lines.Text("paint.delete"), () => DeletePressed?.Invoke()));
         column.AddChild(Row(Image, Text));
         column.AddChild(_list);
         column.AddChild(_edits);
         _words.AddChild(_text);
         _words.AddChild(_font);
-        foreach (var control in new Control[] { _words, Row(Up, Down, Delete), Copy, Flatten })
+        foreach (var control in new Control[] { _words, AllParts, Row(Up, Down, Delete), Copy, Flatten })
         {
             _edits.AddChild(control);
         }
@@ -70,6 +72,9 @@ internal sealed partial class PaintItemPanel : PanelContainer
     /// <summary>Raised with 1 to bring the picked item over the next one and -1 to put it under the one before.</summary>
     public event Action<int>? Moved;
 
+    /// <summary>Raised as the player lets the picked item cover every part of the plane it meets, or one alone.</summary>
+    public event Action<bool>? PartsToggled;
+
     public event Action? DuplicatePressed;
 
     public event Action? FlattenPressed;
@@ -89,6 +94,9 @@ internal sealed partial class PaintItemPanel : PanelContainer
     public Button Flatten { get; }
 
     public Button Delete { get; }
+
+    /// <summary>Gets the switch for an image or a text that lies on the plane, not on one texture.</summary>
+    public CheckBox AllParts { get; }
 
     internal ItemList List => _list;
 
@@ -116,12 +124,14 @@ internal sealed partial class PaintItemPanel : PanelContainer
         _edits.Visible = at >= 0;
         (Up.Disabled, Down.Disabled) = (at == items.Count - 1, at == 0);
         _words.Visible = placing?.Kind == PaintItemKind.Text;
+        AllParts.Visible = placing is { View: not null, Kind: PaintItemKind.Image or PaintItemKind.Text };
         if (picked == _picked)
         {
             return;
         }
 
         _picked = picked;
+        AllParts.SetPressedNoSignal(placing?.OnePart == false);
         _list.DeselectAll();
         if (at >= 0)
         {

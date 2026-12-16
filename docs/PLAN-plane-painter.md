@@ -137,7 +137,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 9. ☑ Images, text, lines, rectangles and ellipses as movable items
    - C9b ☑ Straight views of the plane's six sides
-10. ☐ The polygon tool on the 3D plane
+10. ☑ The polygon tool on the 3D plane
 11. ☐ Rivet, panel-line, wear and smoothing brushes
 
 ### Wave D, files in and out
@@ -877,6 +877,9 @@ it shows in every outlined place. Captures of both.
 **Cost** (Ryzen 7 7800X3D, RTX 5080, Debug build, the Devastator at 4x, an image 260 pixels wide across fuselage and wings). A mouse
 move of the drag takes 0.02 ms and the slowest 1.1 ms. The item lies on the skins 0.6 to 0.9 s after its first release.
 
+**One part.** A new image or text on the plane covers only the part under its middle (`PaintPlacing.OnePart`, `PaintParts`), as if
+the other parts were not in the way. The All Parts switch in the item panel brings back everything in view. Built with C10.
+
 `PaintShapeTool` no longer paints at once, so a shape is no part of a stroke's undo step. C10 places an image in its area with
 `PaintSpot.Place` and `PaintAim.Place`, and needs a mask on `PaintPlacing` for that.
 
@@ -939,7 +942,32 @@ next to no perspective, so proportions hold. A very long lens is tried before an
 
 **Verify.** Unit tests for the six views and for a circle on a flat side. A suite clicks each end through input events.
 
-## C10 ☐ The polygon tool on the 3D plane
+## C10 ☑ The polygon tool on the 3D plane
+
+**Landed.** The polygon tool (key P, `PaintPolygonTool`) sets points on the plane, and the closed outline (`PaintSelection`, owned by
+the workbench) keeps every tool inside until it is cleared. What the player sees is in `docs/plane-painter.md`.
+
+- **One clip type.** `PaintClip` is an outline in a `PaintView`. Strokes, the eraser and the fill are cut by its exact mask, and an
+  item carries one of its own (`PaintPlacing.Clip`). Both run through `PaintProjection.Polygon`.
+- **The points are on the plane, the area is not.** Each view gives a new clip, which is worked out when something paints.
+- **The cut of an item stays on the plane when the item moves.** A picture can be shifted until it sits right inside its area. With a
+  cut that moved along, a wrong place could only be mended by a new outline. A cut cannot be taken off an item.
+- **Live display.** A coarse hatching asks one ray per 3 x 3 pixels on another thread, one question at a time. The exact mask
+  is used for the flat view only, after 0.15 s of rest.
+- **Undo.** Points are no step of the document. Ctrl+Z takes back the last point while the outline is open and the tool is picked.
+- **The flat view sets no points.** A place on the texture is often hidden in the 3D view, so it would need a second kind of selection.
+
+**Cost** (Ryzen 7 7800X3D, Debug build, the Devastator at 4x, 880 x 670 view). The frame's share is at most 0.06 ms. The hatching takes
+under 1 ms for a stripe across fuselage and wing and 7 ms for the whole view. The exact mask takes 54 to 79 ms for the stripe and
+about 400 ms for the whole view, 835 ms the first time. It runs in the stroke's queue. A press on the flat view waits for it in the frame
+where it is not known yet, which is the case for a moment after the plane turned.
+
+**Limits.** 1 of 994 places sampled inside a filled outline stayed bare, at the wing root: the texel's middle lies behind the wing. The
+Devastator's wing edge repeats its texture, so paint on it shows again along the edge, as with every tool. The outline takes 256 points.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The player clicks points on the plane, drags them until the outline fits, then fills the area,
 brushes inside it, or places an image in it.

@@ -261,8 +261,16 @@ Its values are in `PaintTools.cs`. Tests: `CSVM.Tests/PaintDocumentTests.cs`.
 
 ## src/Mech3/PaintPlacing.cs
 How an editor's item lies on the plane: a box in a `PaintView` or in a skin's texels, and what fills it. `Write` and `Read`
-are its fields in the file. ⚠ `Read` takes an untrusted file's and answers null for any that make no sense. Fields:
+are its fields in the file. `OnePart` keeps an image or a text on the part under its middle, and `Clip` cuts any item. ⚠ `Read` takes an untrusted file's and answers null for any that make no sense. Fields:
 [../formats/paint-jobs.md](../formats/paint-jobs.md#the-editors-items). Tests: `CSVM.Tests/PaintItemTests.cs`.
+
+## src/Mech3/PaintClip.cs
+An outline in a `PaintView` that paint stays inside of. `Cover` is the texels it holds, worked out once per plane and kept, and
+`Cut` lowers masks to it. The editor's selection and an item's cut are both one. Tests: `CSVM.Tests/PaintClipTests.cs`.
+
+## src/Mech3/PaintParts.cs
+Which faces a player calls one part, across a plane's textures. `PaintedPlane.cs` stores it per face. Rules and the parts of
+each plane: [../formats/paint.md](../formats/paint.md#parts). Tests: `CSVM.Tests/PaintPartsTests.cs`.
 
 ## src/Mech3/PaintStamp.cs
 The texels a `PaintPlacing` covers, for `PaintDocument.Made`, on any thread. `PaintRaster` is a picture with its smaller
@@ -283,7 +291,7 @@ shows some texels. `Shown` is all a surface shows, and `SurfacesOf` a skin's sur
 
 ## src/Mech3/PaintProjection.cs
 `Stroke`, `Dab` and `Polygon` turn a shape on a `PaintView` into one `PaintMask` per surface copy, or per shared skin with
-`linked`, for `PaintDocument.Cover`. `Picture` does so for an image, with its colours. An outline can have a hole. A brush's radius is in metres on the plane. A texel counts where its own centre is
+`linked`, for `PaintDocument.Cover`. `Picture` does so for an image, with its colours, and on one part looks past the others. An outline can have a hole. A brush's radius is in metres on the plane. A texel counts where its own centre is
 seen, so nothing hidden takes paint. It tests blocks of 16 texels whole and runs them in parallel; callers run it
 off the main thread and can cancel it. ⚠ A ray to a place goes through `Way`, which starts it at most 40 m off: from a far eye a
 float loses the seams between faces. Tests: `CSVM.Tests/PaintProjectionTests.cs`. Measurements:

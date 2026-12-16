@@ -34,6 +34,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     public PaintWorkbench(GameData data, string dataRoot, PaintMessageBar messages, OptionsStore? options)
     {
         (Messages, _options) = (messages, options);
+        Selection = new PaintSelection(this);
         Tools = new PaintToolBar(Pen);
         Layers = new PaintLayerPanel(Pen);
         Plane = new PaintPlaneView(data, dataRoot);
@@ -55,6 +56,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         Tools.Add(new PaintFillTool(Lines.Text("paint.fill"), Key.G));
         Tools.Add(new PaintShapeTool(Lines.Text("paint.rectangle"), Key.R, PaintItemKind.Rectangle));
         Tools.Add(new PaintShapeTool(Lines.Text("paint.ellipse"), Key.O, PaintItemKind.Ellipse));
+        Tools.Add(new PaintPolygonTool(Lines.Text("paint.polygon"), Key.P, Selection));
         Tools.Add(new PaintPickTool(Lines.Text("paint.picker"), Key.I));
         AddChild(_hand = new PaintHand(this));
         Layers.Surface.Reset.Pressed += ResetSurface;
@@ -73,6 +75,9 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     public PaintPen Pen { get; } = new();
 
     public PaintToolBar Tools { get; }
+
+    /// <summary>Gets the outline the player set, which paint stays inside of.</summary>
+    public PaintSelection Selection { get; }
 
     /// <summary>Gets the list of the placed items, with what changes one.</summary>
     public PaintItemPanel Items { get; } = new();
@@ -122,6 +127,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     public void Show(PaintSession session)
     {
         _session = session;
+        Selection.Clear();
         ItemHand.Open();
         Layers.Show(session.Job.Colors);
         if (session.Document is { } document)
@@ -212,7 +218,8 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     {
         _hand.Step(dt);
         Plane.Step(dt);
-        Tools.Undo.Disabled = Document?.CanUndo != true;
+        Selection.Step(dt);
+        Tools.Undo.Disabled = Document?.CanUndo != true && !_hand.Setting;
         Tools.Redo.Disabled = Document?.CanRedo != true;
         var wanted = Wanted;
         Layers.Surface.Reset.Disabled = wanted is not { Surface: not null } own || Document?.Targets.Contains(own) != true;
@@ -245,6 +252,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         Items.Fit(scale);
         Plane.Gizmo?.Fit(scale);
         ItemHand.Fit(scale);
+        Selection.Scale = scale;
     }
 
     private static Vector3[] Around(IReadOnlyList<PaintPlace> places) => places.SelectMany(p => PaintOutline.Around(p.Pieces)).ToArray();

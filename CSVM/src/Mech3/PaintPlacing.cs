@@ -40,6 +40,13 @@ public sealed record PaintPlacing(PaintItemKind Kind)
     /// <summary>Whether one with a <see cref="View"/> paints the skins all surfaces share.</summary>
     public bool Linked { get; init; }
 
+    /// <summary>Whether an image or a text with a <see cref="View"/> covers the part of the plane under its middle alone. Else it
+    /// covers all it meets, as the other kinds do.</summary>
+    public bool OnePart { get; init; }
+
+    /// <summary>The outline it is cut to, or null. It stays where it is when the item moves.</summary>
+    public PaintClip? Clip { get; init; }
+
     /// <summary>The middle of its box, in pixels of the view or texels of the skin.</summary>
     public Vector2 At { get; init; }
 
@@ -88,22 +95,16 @@ public sealed record PaintPlacing(PaintItemKind Kind)
             return null;
         }
 
-        float[] Numbers(string key, int count, float most = Far)
-        {
-            var found = data.GetProperty(key).EnumerateArray().Select(n => n.GetSingle()).ToArray();
-            return found.Length == count && found.All(n => MathF.Abs(n) <= most) ? found : throw new InvalidDataException(key);
-        }
-
         int Whole(string key, int least, int most) => data.GetProperty(key).GetInt32() is var n && n >= least && n <= most ? n : throw new InvalidDataException(key);
         string Words(string key) => data.GetProperty(key).GetString() is { Length: > 0 and <= MostText } text && !text.Any(char.IsControl) ? text : throw new InvalidDataException(key);
         try
         {
-            float[] at = Numbers("at", 2), size = Numbers("size", 2), ink = Numbers("ink", 3, 255f);
+            float[] at = Numbers(data, "at", 2), size = Numbers(data, "size", 2), ink = Numbers(data, "ink", 3, 255f);
             var placing = new PaintPlacing(kind)
             {
                 At = new Vector2(at[0], at[1]),
                 Size = new Vector2(size[0], size[1]),
-                Turn = Numbers("turn", 1)[0],
+                Turn = Numbers(data, "turn", 1)[0],
                 Layer = item.Layer,
                 Ink = ((byte)ink[0], (byte)ink[1], (byte)ink[2]),
                 Strength = Whole("strength", 1, 100),
@@ -121,21 +122,26 @@ public sealed record PaintPlacing(PaintItemKind Kind)
                 PaintItemKind.Line => placing with { Width = Whole("width", 1, PaintJobFile.MaxSide), Hardness = Whole("hardness", 0, 100) },
                 _ => placing with { Width = Whole("width", 1, PaintJobFile.MaxSide), Filled = data.GetProperty("filled").GetBoolean() },
             };
+            if (data.TryGetProperty("clip", out var clip))
+            {
+                float[] outline = Numbers(clip, "outline", null);
+                if (ViewIn(clip) is not { } from || outline.Length % 2 != 0 || outline.Length > 2 * PaintClip.MostPoints)
+                {
+                    return null;
+                }
+
+                placing = placing with { Clip = new PaintClip(from, outline.Chunk(2).Select(p => new Vector2(p[0], p[1])).ToArray()) };
+            }
+
             if (!data.TryGetProperty("view", out _))
             {
                 string? surface = data.TryGetProperty("surface", out var s) ? s.GetString() : null;
                 return surface == null || PaintJobFile.IsSurfaceName(surface) ? placing with { On = new PaintTarget(Words("skin"), surface) } : null;
             }
 
-            float[] clip = Numbers("view", 16, float.MaxValue), eye = Numbers("eye", 3), pixels = Numbers("pixels", 2);
-            var lens = new Projection(
-                new Vector4(clip[0], clip[1], clip[2], clip[3]), new Vector4(clip[4], clip[5], clip[6], clip[7]),
-                new Vector4(clip[8], clip[9], clip[10], clip[11]), new Vector4(clip[12], clip[13], clip[14], clip[15]));
-            var view = new PaintView(lens, new Vector3(eye[0], eye[1], eye[2]), new Vector2(pixels[0], pixels[1]));
-
-            // A lens that cannot be turned round gives no ray.
-            return pixels.Min() >= 1f && view.Ray(placing.At) is var ray && ray.IsFinite() && ray.IsNormalized() && view.Ray(view.Size / 2f).IsNormalized()
-                ? placing with { View = view, Linked = data.GetProperty("linked").GetBoolean() } : null;
+            bool part = data.TryGetProperty("part", out var one) && one.GetBoolean() && kind is PaintItemKind.Image or PaintItemKind.Text;
+            return ViewIn(data) is { } view && view.Ray(placing.At) is var ray && ray.IsFinite() && ray.IsNormalized()
+                ? placing with { View = view, Linked = data.GetProperty("linked").GetBoolean(), OnePart = part } : null;
         }
         catch (Exception e) when (e is InvalidDataException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
@@ -176,6 +182,30 @@ public sealed record PaintPlacing(PaintItemKind Kind)
         return (Points(half + grow), inner is { X: > 0f, Y: > 0f } ? Points(inner) : null);
     }
 
+    private static float[] Numbers(JsonElement data, string key, int? count, float most = Far)
+    {
+        var found = data.GetProperty(key).EnumerateArray().Select(n => n.GetSingle()).ToArray();
+        return (count ?? found.Length) == found.Length && found.All(n => MathF.Abs(n) <= most) ? found : throw new InvalidDataException(key);
+    }
+
+    private static PaintView? ViewIn(JsonElement data)
+    {
+        float[] clip = Numbers(data, "view", 16, float.MaxValue), eye = Numbers(data, "eye", 3), pixels = Numbers(data, "pixels", 2);
+        var lens = new Projection(
+            new Vector4(clip[0], clip[1], clip[2], clip[3]), new Vector4(clip[4], clip[5], clip[6], clip[7]),
+            new Vector4(clip[8], clip[9], clip[10], clip[11]), new Vector4(clip[12], clip[13], clip[14], clip[15]));
+        var view = new PaintView(lens, new Vector3(eye[0], eye[1], eye[2]), new Vector2(pixels[0], pixels[1]));
+
+        // A lens that cannot be turned round gives no ray.
+        return pixels.Min() >= 1f && view.Ray(view.Size / 2f) is var ray && ray.IsFinite() && ray.IsNormalized() ? view : null;
+    }
+
+    private static void Put(IDictionary<string, object> fields, PaintView view)
+    {
+        fields["view"] = new[] { view.Clip.X, view.Clip.Y, view.Clip.Z, view.Clip.W }.SelectMany(c => new[] { c.X, c.Y, c.Z, c.W }).ToArray();
+        (fields["eye"], fields["pixels"]) = (new[] { view.Eye.X, view.Eye.Y, view.Eye.Z }, new[] { view.Size.X, view.Size.Y });
+    }
+
     private Vector2[] Points(Vector2 half)
     {
         if (Kind != PaintItemKind.Ellipse)
@@ -212,11 +242,21 @@ public sealed record PaintPlacing(PaintItemKind Kind)
                 break;
         }
 
+        if (Clip is { } clip)
+        {
+            var cut = new SortedDictionary<string, object>(StringComparer.Ordinal) { ["outline"] = clip.Outline.SelectMany(p => new[] { p.X, p.Y }).ToArray() };
+            Put(cut, clip.View);
+            fields["clip"] = cut;
+        }
+
         if (View is { } view)
         {
-            fields["view"] = new[] { view.Clip.X, view.Clip.Y, view.Clip.Z, view.Clip.W }.SelectMany(c => new[] { c.X, c.Y, c.Z, c.W }).ToArray();
-            (fields["eye"], fields["pixels"]) = (new[] { view.Eye.X, view.Eye.Y, view.Eye.Z }, new[] { view.Size.X, view.Size.Y });
+            Put(fields, view);
             fields["linked"] = Linked;
+            if (OnePart)
+            {
+                fields["part"] = true;
+            }
         }
         else
         {

@@ -72,6 +72,8 @@ later. An image comes from the Image button, a file dropped on the window or Ctr
 | | Rule |
 |---|---|
 | View | An item on the plane keeps the view it was placed through, and its handles work from other views too. One on the flat view keeps its place on that texture. |
+| One part | An image or a text on the plane covers only the part under its middle: the body, one wing, one fin. It is drawn there as if the other parts were not in the way, so a name on the body is whole from another side too. With the middle beside the plane it takes the nearest part inside its frame. |
+| All Parts | The switch lets a picked image or text cover everything in view. Lines, rectangles and ellipses always do. |
 | Image | Its own colours on Free Paint. On a colour zone, light or dark, its opacity alone, as a stencil. |
 | Text | In the picked colour, zone, light or dark. The job keeps the drawn letters, so a machine without the font shows and moves them. |
 | Fonts | Libre Baskerville and Open Sans, both shipped with the game. A letter that neither has, as in Japanese, is drawn in a font of the player's system. |
@@ -80,7 +82,17 @@ later. An image comes from the Image button, a file dropped on the window or Ctr
 
 **Polygon tool.** The player clicks points on the plane to outline an area and drags them until it fits.
 The outline covers every surface visible inside it, across textures, so one stripe can run from the
-fuselage onto the wing. The area can then be filled, brushed inside, or take an image.
+fuselage onto the wing. White and dark stripes show that area on both views. It follows the view at every moment, so a turn of
+the plane changes what lies inside.
+
+| | Rule |
+|---|---|
+| Close | Enter, or a click on the first point, which is the larger one. The points can still be dragged. |
+| Take back | Backspace or Ctrl+Z removes the last point while the outline is open. Once it is closed, Backspace opens it again and Ctrl+Z is the paint's undo. Points are no undo step of the paint. |
+| Clear | Escape, with any tool. A picked item is let go first. |
+| Paint | Every tool stays inside the closed outline, on the flat view too. Fill fills all of it, whatever its colours. On the flat view it fills the share of the texture shown. |
+| Items | A new item is cut to the outline, and an image or a text comes in at its size with All Parts on. The cut stays on the plane when the item moves, so a picture can be shifted inside it. It stays with the item once the outline is cleared. |
+| Flat view | Shows the area and sets no points. |
 
 **Shared areas.** The original planes use most texture areas in several places: left and right, both faces
 of a wing, the tail and the control surfaces. In the painter, paint stays on the surface it was put on,

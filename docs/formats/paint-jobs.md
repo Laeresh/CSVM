@@ -183,6 +183,8 @@ of the plane or on a skin. Its `data`:
 | `filled` | Rectangle, ellipse | `false` for the outline alone. |
 | `text`, `font` | Text | 1 to 64 characters each. The item's `image` holds the drawn letters, whose alpha alone counts. |
 | `view`, `eye`, `pixels`, `linked` | Placed on the plane | The camera's 16 clip numbers by column, its place in the plane's frame, the view's width and height, and whether the item paints the skins all surfaces share. |
+| `part` | Image, text on the plane | `true` to cover only the [part](paint.md#parts) under the middle. Without it the item covers everything in view. |
+| `clip` | All | What the item is cut to: an object with a `view`, `eye` and `pixels` of its own and an `outline`, the x and y of at most 512 points in that view. Without it nothing is cut. |
 | `skin`, `surface` | Placed on a skin | The skin, and the surface where it lies on that one's copy. |
 
 An item whose `data` breaks one of these rules, or is out of range, shows and stays in the job like one of a kind nobody
@@ -288,7 +290,7 @@ taken. It holds every texture the base pattern paints, edited or not.
 | Filters and layer arithmetic | `CSVM/src/Mech3/PaintJobSkins.cs`, pinned by the same tests |
 | Finding the jobs, and the skins a plane in one wears | `CSVM/src/Mech3/PaintJobs.cs`, `CSVM.Tests/PaintJobWearTests.cs`, the `paint-job-worn` suite |
 | Folder names, renaming and removing | `CSVM/src/Mech3/PaintJobStore.cs`, `CSVM.Tests/PaintSessionTests.cs` |
-| The editor's items | `CSVM/src/Mech3/PaintPlacing.cs`, `CSVM.Tests/PaintItemTests.cs`, the `paint-items` suite |
+| The editor's items | `CSVM/src/Mech3/PaintPlacing.cs`, `CSVM.Tests/PaintItemTests.cs`, `CSVM.Tests/PaintClipTests.cs`, the `paint-items`, `paint-part` and `paint-polygon` suites |
 | Exported files | `CSVM/src/Mech3/PaintExport.cs`, `CSVM.Tests/PaintExportTests.cs`, the `paint-export` suite |
 | The three smaller `.BM`s | [rof.md](rof.md#known-limits) |
 

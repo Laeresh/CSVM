@@ -332,16 +332,8 @@ public class PaintProjectionTests
     internal static PaintView Look(Vector3 from, Vector3 to) =>
         PaintView.Of(new Transform3D(Basis.Identity, from).LookingAt(to, Vector3.Up), Projection.CreatePerspective(40f, 1.6f, 0.1f, 100f, false), new Vector2(1600f, 1000f));
 
-    // Two wings with one texture between them, mirrored about x = 0.
-    private static IEnumerable<DrawnTriangle> Wings()
-    {
-        var right = Quad(Wing, new(1f, 0f, 0f), new(0f, 0f, 2f), new(4f, 0f, 0f)).Select(d => d.At with { Path = "/rightwing" }).ToList();
-        var mirror = new Transform3D(Basis.FromScale(new Vector3(-1f, 1f, 1f)), Vector3.Zero);
-        return right.Concat(right.Select(t => t.Placed(mirror) with { Path = "/leftwing" })).Select(t => new DrawnTriangle(t, t, Wing));
-    }
-
     // A rectangle that faces `down` x `along`, its texture running along U from left to right.
-    private static IEnumerable<DrawnTriangle> Quad(string texture, Vector3 at, Vector3 down, Vector3 along, float left = 0f, float right = 1f)
+    internal static IEnumerable<DrawnTriangle> Quad(string texture, Vector3 at, Vector3 down, Vector3 along, float left = 0f, float right = 1f)
     {
         Vector2 a = new(left, 0f), b = new(left, 1f), c = new(right, 1f), d = new(right, 0f);
         foreach (var t in new[]
@@ -352,6 +344,14 @@ public class PaintProjectionTests
         {
             yield return new DrawnTriangle(t, t, texture);
         }
+    }
+
+    // Two wings with one texture between them, mirrored about x = 0.
+    private static IEnumerable<DrawnTriangle> Wings()
+    {
+        var right = Quad(Wing, new(1f, 0f, 0f), new(0f, 0f, 2f), new(4f, 0f, 0f)).Select(d => d.At with { Path = "/rightwing" }).ToList();
+        var mirror = new Transform3D(Basis.FromScale(new Vector3(-1f, 1f, 1f)), Vector3.Zero);
+        return right.Concat(right.Select(t => t.Placed(mirror) with { Path = "/leftwing" })).Select(t => new DrawnTriangle(t, t, Wing));
     }
 
     // The coverage the plane shows at a point, whichever skin is there.

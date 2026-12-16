@@ -454,6 +454,38 @@ drawn in other units, so it matches by texture position, side and facing. The li
 - The aircraft a cutscene stages (`AircraftStage.cs`) wear the shared skin alone.
 - The ground shadow reads no texture.
 
+### Parts
+
+For the paint editor the remake also divides a whole plane into **parts**, across its textures: what a player calls the body, a
+wing or a fin. An image or a text covers one part. Nothing saves a part, so better rules only move what a later change of an
+item covers. The rules, over the stock model at rest:
+
+- Faces that share an edge are one part, unless they meet in a hollow corner of 30 degrees or more. Where a face of a wing's
+  texture meets another texture on the body, 1 degree parts them.
+- The left and the right wing's nodes are never one part.
+- An aileron, elevator or rudder goes with what it hangs on along at least half its length. One that turns whole, as a canard
+  does, is a part.
+- A panel goes with what it lies on, and a piece under 0.3 m², or under 2 m² with a gun on it, with the nearest part.
+- Pieces of the body that lie end to end and no wider are one part.
+
+| Plane | Parts |
+|---|---|
+| Hoplite | Body, two stub wings with their fins, rotor |
+| Hellhound | Body, two wings, two engine pods, two tailplanes, two fins |
+| Balmoral | Body, two wings, two engine pods, two tailplanes, fin |
+| Bloodhawk | Body with the canards, two wings, fin |
+| Brigand | Body, two wings, the wing's middle under the body, tailplane, two fins |
+| Devastator | Body, two upper and two lower wings, the lower wing's middle under the body, two canards, two fins |
+| Firebrand | Body, two wings with their engines, two rear spinners, two fins |
+| Fury | Body, two wings, tailplane, two fins |
+| Kestrel | Two bodies, two wings, the wing between the bodies, tailplane |
+| Peacemaker | Two tail booms, the middle body, two wings, the wing between the booms, tailplane, two fins |
+| Warhawk | Body, two wings, two engine pods, two tailplanes, two fins above the pods and two below |
+
+Propeller blades and wing lights are parts of their own on most planes. A player may expect three of these otherwise: the
+Bloodhawk's canards go with the body, the middle of a wing under the body is neither wing nor body, and the Warhawk's outer fins
+are two parts each. `CSVM.Tests/PaintPartsTests.cs` holds the main surfaces of every part.
+
 ### Patterns are per aircraft
 
 A pattern covers only the planes it ships skins for, which is why the original's paint UI

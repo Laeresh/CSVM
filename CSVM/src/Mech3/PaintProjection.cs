@@ -55,9 +55,11 @@ public static class PaintProjection
 
     /// <summary>A picture as the view shows it between four <paramref name="corners"/>, clockwise from its top left. They have to
     /// be a rectangle's, turned or not. The masks hold its alpha, and its colours too.</summary>
+    /// <param name="part">The one part of the plane it lies on, as if the others were not there
+    /// (<see cref="PaintedPlane.PartUnder"/>), or null for all.</param>
     public static IReadOnlyDictionary<PaintTarget, PaintMask> Picture(
-        PaintedPlane plane, PaintView view, IReadOnlyList<Vector2> corners, PaintRaster picture, bool linked = false, CancellationToken cancel = default) =>
-        Cover(plane, view.Eye.Plain(), new Print(plane, view, corners.Select(c => c.Plain()).ToArray(), picture), linked, cancel);
+        PaintedPlane plane, PaintView view, IReadOnlyList<Vector2> corners, PaintRaster picture, bool linked = false, int? part = null, CancellationToken cancel = default) =>
+        Cover(plane, view.Eye.Plain(), new Print(plane, view, corners.Select(c => c.Plain()).ToArray(), picture), linked, cancel, part);
 
     /// <summary>The way from the eye to a place, from where nothing on the plane lies before it.</summary>
     internal static (Vector3 From, Vector3 Ray) Way(Vector3 eye, Vector3 at)
@@ -70,12 +72,12 @@ public static class PaintProjection
         return (at - ray, ray);
     }
 
-    /// <summary>Whether nothing on the plane hides a place on it from the eye.</summary>
-    internal static bool Seen(PaintedPlane plane, Vector3 eye, Vector3 at)
+    /// <summary>Whether nothing on the plane, or on its <paramref name="part"/>, hides a place on it from the eye.</summary>
+    internal static bool Seen(PaintedPlane plane, Vector3 eye, Vector3 at, int? part = null)
     {
         (eye, var ray) = Way(eye, at);
         float reach = 1f - (Lies / ray.Length());
-        return plane.Tree.Hit(eye, ray, ref reach, any: true, out _, out _) < 0;
+        return plane.Tree.Hit(eye, ray, ref reach, any: true, out _, out _, part) < 0;
     }
 
     /// <summary>Where a point of the texture lies on a face, as the weights of its corners B and C.</summary>
@@ -119,7 +121,7 @@ public static class PaintProjection
         return Math.Min(Math.Min(Block - (at % Block), side - at), end - from);
     }
 
-    private static Dictionary<PaintTarget, PaintMask> Cover(PaintedPlane plane, Vector3 eye, Shape shape, bool linked, CancellationToken cancel)
+    private static Dictionary<PaintTarget, PaintMask> Cover(PaintedPlane plane, Vector3 eye, Shape shape, bool linked, CancellationToken cancel, int? part = null)
     {
         var work = new Dictionary<PaintSheet, Work>();
         var slivers = new List<(PaintSheet Sheet, Work On, int Face)>();
@@ -127,7 +129,7 @@ public static class PaintProjection
         {
             cancel.ThrowIfCancellationRequested();
             var face = plane.Faces[f];
-            if ((linked ? face.Shared : face.Own) is not { } sheet || Vector3.Dot(face.Normal, eye - face.A) <= 0f)
+            if ((linked ? face.Shared : face.Own) is not { } sheet || (part != null && face.Part != part) || Vector3.Dot(face.Normal, eye - face.A) <= 0f)
                 continue;
             if (!work.TryGetValue(sheet, out var on))
                 work[sheet] = on = new Work();
@@ -168,7 +170,7 @@ public static class PaintProjection
             {
                 (x, y) = (Mathf.PosMod(x, sheet.Width), Mathf.PosMod(y, sheet.Height));
                 byte amount = shape.Amount(f, at);
-                if (amount > held.GetValueOrDefault((x, y)).Amount && sheet.Area.Has(x, y) && Seen(plane, eye, at))
+                if (amount > held.GetValueOrDefault((x, y)).Amount && sheet.Area.Has(x, y) && Seen(plane, eye, at, part))
                     held[(x, y)] = (amount, at);
             });
             lock (on)
@@ -209,6 +211,8 @@ public static class PaintProjection
                 (corners[0], corners[1], corners[2], corners[3]) = (At(0f, 0f), At(w, 0f), At(w, h), At(0f, h));
                 before.Clear();
                 plane.Tree.Between(eye, corners, face.Normal, before);
+                if (part != null)
+                    before.RemoveAll(i => plane.Faces[i].Part != part);
                 int left = Mathf.PosMod(x0, job.Sheet.Width), top = Mathf.PosMod(y0, job.Sheet.Height);
                 for (int y = 0; y < h; y++)
                 {
