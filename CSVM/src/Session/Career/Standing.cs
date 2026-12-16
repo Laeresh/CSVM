@@ -25,6 +25,9 @@ public sealed class Standing
     /// <summary>The trusted tier: richer offers and the support flight's chance.</summary>
     public const int Trusted = 4;
 
+    /// <summary>The highest tier: the most dangerous work for the best fee, and a nation's own chain (<see cref="Broker.PostJobs"/>).</summary>
+    public const int Honoured = 5;
+
     /// <summary>The dice stream a support flight's roll takes, keyed by the contract's seed. ⚠ Never the
     /// board's <c>"board"</c> stream: a draw there re-rolls every pinned seed's offer.</summary>
     public const string SupportStream = "support";
@@ -38,7 +41,7 @@ public sealed class Standing
     /// <see cref="Rivals.Review"/>, so every standing change, a save's replay included, reviews the rivals.</summary>
     internal Action<string>? Moved { get; set; }
 
-    /// <summary>The tier of <paramref name="standing"/>, 0 (hated) to 4 (trusted): the count of
+    /// <summary>The tier of <paramref name="standing"/>, 0 (hated) to 5 (honoured): the count of
     /// <see cref="CareerTunes.StandingTierFloors"/> at or below it.</summary>
     public static int Tier(int standing, CareerTunes tunes) => tunes.StandingTierFloors.Count(f => standing >= f);
 

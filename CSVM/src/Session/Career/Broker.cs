@@ -69,6 +69,7 @@ public sealed class Broker
     private const int OrderBase = 20;
     private const int TipBase = 30;
     private const int ChainBase = 40;
+    private const int NationChain = 60;
     private const int TravellerBase = 100;
 
     private readonly CareerState _career;
@@ -143,7 +144,7 @@ public sealed class Broker
 
     /// <summary>Where a travelling <paramref name="broker"/> is next week, told to a gang it trusts; null for any other.</summary>
     public Port? NextStop(Faction broker) =>
-        Travellers.ToList().IndexOf(broker) is >= 0 and var i && TierOf(broker) == Standing.Trusted ? CareerPorts.Of(Stops(_career.Week + 1)[i]) : null;
+        Travellers.ToList().IndexOf(broker) is >= 0 and var i && TierOf(broker) >= Standing.Trusted ? CareerPorts.Of(Stops(_career.Week + 1)[i]) : null;
 
     /// <summary>The moored port's broker whose deal, order or tip is numbered <paramref name="index"/>.</summary>
     public Faction? Of(int index) => At(_career.Voyage.Moored).FirstOrDefault(b => Base(b) == index / TravellerBase * TravellerBase);
@@ -352,15 +353,16 @@ public sealed class Broker
         }
     }
 
-    /// <summary>Posts the first job of a new chain from each broker in port that likes the gang, at most one a week each, at
-    /// <see cref="CareerTunes.BrokerChainChance"/>. A broker whose last chain is still open on the board or in the air starts none.</summary>
+    /// <summary>Posts the first job of a new chain from each broker in port that likes the gang. The port's nation posts one if it honours
+    /// the gang. Each starts at most one a week, at <see cref="CareerTunes.BrokerChainChance"/>. A faction whose last chain is still open on the board or in the air starts none.</summary>
     internal void PostJobs()
     {
         var port = _career.Voyage.Moored;
-        foreach (var broker in Here(Standing.Neutral + 1))
+        var nation = _career.Voyage.Held == null && Factions.Shipped.Of(port.Nation) is { } owner && TierOf(owner) == Standing.Honoured ? owner : null;
+        foreach (var broker in Here(Standing.Neutral + 1).Concat(nation == null ? Array.Empty<Faction>() : new[] { nation }))
         {
-            int index = Base(broker) + ChainBase;
-            int steps = Tunes.BrokerChainSteps[TierOf(broker)];
+            int index = broker == nation ? NationChain : Base(broker) + ChainBase;
+            int steps = broker == nation ? Tunes.NationChainSteps : Tunes.BrokerChainSteps[TierOf(broker)];
             bool Open(Contract? c) => c is { ChainSteps: > 0 } && c.Broker == broker.Id;
             if (steps == 0 || Settled(index) || Open(_career.Jobs.ActiveContract) || _career.Voyage.Board.Offers.Any(Open)
                 || CareerDice.For(SeedOf(broker), "broker-chain", _career.Week).Unit(0) >= Tunes.BrokerChainChance)

@@ -183,11 +183,40 @@ public class CareerBrokerTests
     }
 
     [Fact]
+    public void ANationThatHonoursTheGang_RunsAChainInItsOwnPort_AgainstOneOfItsFoes_WithItsMostDangerousWork()
+    {
+        const string Nation = "Kingdom of Hawaii";
+        var state = Gang(dealing: false, chains: 1.0);
+        state.Standing.Change(Nation, 84);
+        state.AdvanceDays(1);
+        Assert.DoesNotContain(state.Voyage.Board.Offers, c => c.ChainSteps > 0);
+
+        state.Standing.Change(Nation, 1);
+        state.AdvanceDays(1);
+        var job = Assert.Single(state.Voyage.Board.Offers, c => c.ChainSteps > 0);
+        string? target = job.TargetFaction;
+        var nation = Factions.Shipped.Of(Nation)!;
+        Assert.Contains(target, nation.Enemies.Concat(nation.RivalNations!));
+        for (int step = 1; step <= 3; step++)
+        {
+            Assert.Equal((step, 3, EmployerKind.Nation, Nation, target), (job.ChainStep, job.ChainSteps, job.Employer, job.EmployerFaction, job.TargetFaction));
+            Assert.Equal(step == 3, job.Marked && job.Tip);
+            Assert.True(job.Tip || (job.Threat == step + 3 && job.Fee > 0));
+            Assert.False(string.IsNullOrEmpty(CareerProse.Shipped.Story(state, job, job.Fee)));
+            Assert.Equal(job, CareerStore.Deserialize(CareerStore.Serialize(state))!.Voyage.Board.Offers.Single(c => c.Id == job.Id));
+            Assert.NotNull(state.Jobs.Accept(job.Id));
+            job = state.CompleteSortie(new SortieResult { PrimaryMet = true }).Next ?? job;
+        }
+    }
+
+    [Fact]
     public void EveryPort_CanFlyAWholeChain()
     {
         var state = Gang(dealing: true);
         Assert.All(CareerPorts.All, p => Assert.All(Enumerable.Range(1, 3), step =>
             Assert.Equal(step, ContractBoard.BrokerStep(p, Seed, -5, 1, "ma-kealoha", step, 3, null, state.Tunes, state.Standing, state.Rivals)?.ChainStep)));
+        Assert.All(CareerPorts.All, p => Assert.All(Enumerable.Range(1, 3), step =>
+            Assert.NotNull(ContractBoard.BrokerStep(p, Seed, -5, 1, p.Nation, step, 3, null, state.Tunes, state.Standing, state.Rivals)?.TargetFaction)));
     }
 
     [Fact]

@@ -699,7 +699,7 @@ public sealed record CareerTunes
 
     /// <summary>TUNE. What a letter of marque's patron pays for an enemy plane brought down, by its standing tier, hated first.
     /// Provisional, the user to confirm.</summary>
-    public IReadOnlyList<int> MarquePlaneBounties { get; init; } = new[] { 0, 0, 75, 100, 150 };
+    public IReadOnlyList<int> MarquePlaneBounties { get; init; } = new[] { 0, 0, 75, 100, 150, 200 };
 
     /// <summary>TUNE. How many planes' bounty an enemy zeppelin brought down pays. Provisional, the user to confirm.</summary>
     public int MarqueHullPlanes { get; init; } = 10;
@@ -718,11 +718,11 @@ public sealed record CareerTunes
 
     /// <summary>TUNE. The share of a board's offers that are paid commissions, by the employer's standing tier, hated first.
     /// The rest are tips (<see cref="Contract.Tip"/>). Provisional, the user to confirm.</summary>
-    public IReadOnlyList<double> CommissionShares { get; init; } = new[] { 0.0, 0.0, 0.15, 0.3, 0.45 };
+    public IReadOnlyList<double> CommissionShares { get; init; } = new[] { 0.0, 0.0, 0.15, 0.3, 0.45, 0.6 };
 
     /// <summary>TUNE. The fewest and most skulls of a commission, by the employer's standing tier, hated first: trust brings the dangerous
     /// work. Null leaves them to the port's region (<see cref="ThreatFloors"/>), as a tip's are. Provisional, the user to confirm.</summary>
-    public IReadOnlyList<(int Min, int Max)>? CommissionThreats { get; init; } = new[] { (1, 2), (1, 2), (1, 2), (2, 3), (3, 4) };
+    public IReadOnlyList<(int Min, int Max)>? CommissionThreats { get; init; } = new[] { (1, 2), (1, 2), (1, 2), (2, 3), (3, 4), (4, 5) };
 
     /// <summary>TUNE. A tip's haul over the fee its job would pay (<see cref="Contract.Haul"/>). The crates, the hull and the captives come on top.
     /// Provisional, the user to confirm.</summary>
@@ -757,21 +757,21 @@ public sealed record CareerTunes
     public int StandingFailedLoss { get; init; } = 4;
 
     /// <summary>The lowest standing of tiers 1 to 4 (<see cref="Standing.Tier"/>): below -60 hated, below -25
-    /// disliked, from 25 liked, from 60 trusted. Each per-tier row below has five values, hated first. Provisional, the user to confirm.</summary>
-    public IReadOnlyList<int> StandingTierFloors { get; init; } = new[] { -60, -25, 25, 60 };
+    /// disliked, from 25 liked, from 60 trusted, from 85 honoured. Each per-tier row below has six values, hated first. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> StandingTierFloors { get; init; } = new[] { -60, -25, 25, 60, 85 };
 
     /// <summary>Negotiation points the employer's tier adds to the radio room's, never below none. Provisional, the user to confirm.</summary>
-    public IReadOnlyList<int> StandingNegotiationPoints { get; init; } = new[] { -2, -1, 0, 1, 2 };
+    public IReadOnlyList<int> StandingNegotiationPoints { get; init; } = new[] { -2, -1, 0, 1, 2, 2 };
 
     /// <summary>The factor on an offer's fee by its employer's tier: a disliked faction still offers work, for less, and a trusting one pays more.
     /// Provisional, the user to confirm.</summary>
-    public IReadOnlyList<double> StandingFeeFactors { get; init; } = new[] { 0.7, 0.85, 1.0, 1.0, 1.15 };
+    public IReadOnlyList<double> StandingFeeFactors { get; init; } = new[] { 0.7, 0.85, 1.0, 1.0, 1.15, 1.3 };
 
     /// <summary>The factor on every buy price by the moored port owner's tier. Provisional, the user to confirm.</summary>
-    public IReadOnlyList<double> StandingPriceFactors { get; init; } = new[] { 1.2, 1.2, 1.0, 0.9, 0.9 };
+    public IReadOnlyList<double> StandingPriceFactors { get; init; } = new[] { 1.2, 1.2, 1.0, 0.9, 0.9, 0.9 };
 
     /// <summary>The factor on a port shelf's and market's weekly stock by its owner's tier. Provisional, the user to confirm.</summary>
-    public IReadOnlyList<double> StandingStockFactors { get; init; } = new[] { 1.0, 1.0, 1.0, 1.5, 1.5 };
+    public IReadOnlyList<double> StandingStockFactors { get; init; } = new[] { 1.0, 1.0, 1.0, 1.5, 1.5, 1.5 };
 
     /// <summary>A port whose owner's standing is below this refuses the zeppelin a mooring. Provisional, the user to confirm.</summary>
     public int MooringRefusedBelow { get; init; } = -50;
@@ -827,7 +827,7 @@ public sealed record CareerTunes
 
     /// <summary>The chance the employer's standing tier adds to <see cref="DoubleCrossChance"/>, hated first.
     /// Provisional, the user to confirm.</summary>
-    public IReadOnlyList<double> DoubleCrossTierChances { get; init; } = new[] { 0.2, 0.1, 0.0, 0.0, 0.0 };
+    public IReadOnlyList<double> DoubleCrossTierChances { get; init; } = new[] { 0.2, 0.1, 0.0, 0.0, 0.0, 0.0 };
 
     /// <summary>The share of the contract's opposition budget the employer's flight is bought with. Provisional, the user to confirm.</summary>
     public double DoubleCrossBudgetShare { get; init; } = 0.5;
@@ -955,24 +955,28 @@ public sealed record CareerTunes
 
     /// <summary>TUNE. A fixed broker's tips over the board's, in haul and in treasure chance, by its standing tier. 0 sells none.
     /// Provisional, the user to confirm.</summary>
-    public IReadOnlyList<double> BrokerTipFactors { get; init; } = new[] { 0.0, 0.0, 1.25, 1.25, 1.5 };
+    public IReadOnlyList<double> BrokerTipFactors { get; init; } = new[] { 0.0, 0.0, 1.25, 1.25, 1.5, 1.75 };
 
     /// <summary>TUNE. A travelling broker's <see cref="BrokerTipFactors"/>. Provisional, the user to confirm.</summary>
-    public IReadOnlyList<double> TravellerTipFactors { get; init; } = new[] { 0.0, 0.0, 1.5, 1.5, 2.0 };
+    public IReadOnlyList<double> TravellerTipFactors { get; init; } = new[] { 0.0, 0.0, 1.5, 1.5, 2.0, 2.5 };
 
     /// <summary>TUNE. The points of discount a travelling broker that likes the gang adds to a deal. Provisional, the user to confirm.</summary>
     public int TravellerDealDiscount { get; init; } = 10;
 
     /// <summary>TUNE. What a broker's buyer pays of <see cref="TreasureOffer"/>, by the broker's standing tier: a stranger is paid badly.
     /// 0 finds none. Provisional, the user to confirm.</summary>
-    public IReadOnlyList<double> BrokerTreasureFactors { get; init; } = new[] { 0.0, 0.0, 0.6, 1.0, 1.0 };
+    public IReadOnlyList<double> BrokerTreasureFactors { get; init; } = new[] { 0.0, 0.0, 0.6, 1.0, 1.0, 1.0 };
 
     /// <summary>TUNE. A travelling broker's buyer pays this over <see cref="TreasureOffer"/>. Provisional, the user to confirm.</summary>
     public double TravellerTreasureFactor { get; init; } = 1.15;
 
     /// <summary>TUNE. How many steps a broker's chain takes, its marked target the last, by the broker's standing tier; 0 starts none.
     /// Provisional, the user to confirm.</summary>
-    public IReadOnlyList<int> BrokerChainSteps { get; init; } = new[] { 0, 0, 0, 2, 3 };
+    public IReadOnlyList<int> BrokerChainSteps { get; init; } = new[] { 0, 0, 0, 2, 3, 3 };
+
+    /// <summary>TUNE. How many steps the chain of a nation that honours the gang takes, its marked target the last. It starts one in its
+    /// own ports only, at <see cref="BrokerChainChance"/>. Provisional, the user to confirm.</summary>
+    public int NationChainSteps { get; init; } = 3;
 
     /// <summary>TUNE. The chance a broker in port starts a chain in a week. Provisional, the user to confirm.</summary>
     public double BrokerChainChance { get; init; } = 0.5;
@@ -1641,7 +1645,7 @@ public sealed record CareerTunes
     }
 
     /// <summary>These tunes with every offer a commission at its region's danger and no tip, for a board whose rolled job and threat must stand.</summary>
-    public CareerTunes Paid() => this with { CommissionShares = new[] { 1.0, 1.0, 1.0, 1.0, 1.0 }, CommissionThreats = null };
+    public CareerTunes Paid() => this with { CommissionShares = new[] { 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 }, CommissionThreats = null };
 
     /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
     public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];

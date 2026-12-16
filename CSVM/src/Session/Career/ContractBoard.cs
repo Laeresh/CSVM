@@ -146,8 +146,8 @@ public sealed record Contract(
     int Haul = 0, // A tip's haul in dollars, above 0 on every tip.
     Treasure? Treasure = null, // What a tip brings home instead of its haul's cash.
     bool Warned = false, // Whether a failed tip warned the target, set as the tip is taken (Jobs.AsWarned).
-    string? Broker = null, // The broker who sold the tip, or passed on the commission, set as it is bought or taken.
-    int ChainStep = 0, // A broker chain's step, from 1 to its last, and how many it has; 0 outside a chain.
+    string? Broker = null, // The broker who sold the tip, passed on the commission or runs the chain, or the nation that runs it.
+    int ChainStep = 0, // A chain's step, from 1 to its last, and how many it has; 0 outside a chain.
     int ChainSteps = 0)
 {
     /// <summary>Whether this is a tip on a target, flown for its haul and for nobody's fee.</summary>
@@ -156,7 +156,7 @@ public sealed record Contract(
     /// <summary>What a tip's haul is worth, its treasure or its cash; 0 on a commission.</summary>
     public int HaulValue => Treasure?.Value ?? Haul;
 
-    /// <summary>Whether this is a broker chain's last step, the marked target its jobs led to.</summary>
+    /// <summary>Whether this is a chain's last step, the marked target its jobs led to.</summary>
     public bool Marked => ChainSteps > 0 && ChainStep == ChainSteps;
 
     /// <summary>Whether this is a unique contract, of a preset or a scenario, flown as set up.</summary>
@@ -349,10 +349,13 @@ public sealed class ContractBoard
 
     /// <summary>Step <paramref name="step"/> of <paramref name="steps"/> of <paramref name="broker"/>'s chain against <paramref name="target"/>, which the
     /// first step picks when null. A job pays a small fee and grows up to a skull more dangerous a step. Last comes the marked target, a
-    /// tip worth <see cref="CareerTunes.BrokerChainHaul"/> a step. The broker neither crosses the gang nor sends support. Null only where the port's world has nothing to take.</summary>
+    /// tip worth <see cref="CareerTunes.BrokerChainHaul"/> a step. Nobody in a chain crosses the gang or sends support. A nation that runs one
+    /// hires at its full fee, from 4 skulls, against one of its enemies or rival nations. Null only where the port's world has nothing to take.</summary>
     internal static Contract? BrokerStep(Port port, ulong portSeed, int id, int day, string broker, int step, int steps, string? target, CareerTunes tunes, Standing standing, Rivals rivals)
     {
         Contract? offer;
+        var nation = Factions.Shipped.Of(broker) is { Kind: FactionKind.Nation } known ? known : null;
+        var employer = nation != null ? EmployerKind.Nation : EmployerKind.Broker;
         if (step == steps)
         {
             offer = BrokerTip(port, portSeed, id, day, steps * tunes.BrokerChainHaul, tunes, standing, rivals);
@@ -362,15 +365,22 @@ public sealed class ContractBoard
             var jobs = BrokerJobs.Where(j => CareerSorties.CanFly(port.World, j)).ToArray();
             var dice = CareerDice.For(portSeed, BrokerJobStream, id);
             var job = jobs[dice.Range(0, 0, jobs.Length - 1)];
-            int threat = dice.Range(1, 1, step + 1);
+            int threat = nation != null ? Math.Min(5, step + 3) : dice.Range(1, 1, step + 1);
             var (min, max) = tunes.FeeBand(threat);
-            int fee = (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job) * tunes.BrokerJobFee * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
+            int fee = (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job) * (nation != null ? tunes.StandingFeeFactors[Standing.Honoured] : tunes.BrokerJobFee) * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
             ulong seed = dice.Next(3);
-            offer = Factions.Shipped.Assign(new Contract(id, job, EmployerKind.Broker, threat, fee, day, day + dice.Range(4, tunes.MinExpiryDays, tunes.MaxExpiryDays), seed,
+            offer = Factions.Shipped.Assign(new Contract(id, job, employer, threat, fee, day, day + dice.Range(4, tunes.MinExpiryDays, tunes.MaxExpiryDays), seed,
                 port.World, Generated: WorldOf(port, job, seed, tunes)), tunes, rivals);
         }
+        if (nation != null && target == null)
+        {
+            var foes = nation.Enemies.Concat(nation.RivalNations ?? Array.Empty<string>()).Where(f => f != broker).ToList();
+            target = foes.Count == 0 ? null : foes[CareerDice.For(portSeed, BrokerJobStream, id).Range(5, 0, foes.Count - 1)];
+        }
+
         return offer == null ? null : offer with
         {
+            Employer = nation != null ? employer : offer.Employer,
             EmployerFaction = broker,
             TargetFaction = target ?? offer.TargetFaction,
             Support = false,
@@ -478,7 +488,7 @@ public sealed class ContractBoard
             threat = reach ? Math.Max(low, high) : Math.Min(low, high);
         }
 
-        bool trusted = tier == Standing.Trusted;
+        bool trusted = tier >= Standing.Trusted;
         int offered = trusted ? Math.Max(low, high) : threat;
         bool treasure = tip && job is JobType.CargoRaid or JobType.ZeppelinAssault or JobType.TrainAttack
             && tips.Unit(2) < tunes.TreasureChances[Math.Clamp(offered, 1, tunes.TreasureChances.Count) - 1];

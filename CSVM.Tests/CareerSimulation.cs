@@ -24,8 +24,8 @@ public readonly record struct SimulatedWeek(int Week, int Cash, int Debt, int Fl
 /// salvage pools that offered a plane and the planes taken out of them.</summary>
 public sealed record SimulatedCareer(IReadOnlyList<SimulatedWeek> Weeks, IReadOnlyList<LedgerEntry> Entries, bool Finished, int PlanePools, int PlanesTaken, double KillsASortie)
 {
-    /// <summary>The tips and commissions flown, and the first week any nation, company or militia liked and trusted the gang, null for never.</summary>
-    public (int Tips, int Commissions, int? Liked, int? Trusted, int Fame) Plan { get; init; }
+    /// <summary>The tips and commissions flown, and the first week any nation, company or militia liked, trusted and honoured the gang, null for never.</summary>
+    public (int Tips, int Commissions, int? Liked, int? Trusted, int? Honoured, int Fame) Plan { get; init; }
 
     /// <summary>What the gang did with the brokers: tips bought, orders filled, the week one first liked and first trusted it, and
     /// the treasures still aboard.</summary>
@@ -107,7 +107,7 @@ public static class CareerSimulation
         int billed = 0;
         int tips = 0;
         int commissions = 0;
-        var reached = new int?[4];
+        var reached = new int?[5];
         int bought = 0;
         int orders = 0;
         int? signed = null;
@@ -134,10 +134,11 @@ public static class CareerSimulation
 
             int best = state.Standing.All.Keys.Where(f => Factions.Shipped.Of(f)?.Kind is not (FactionKind.PirateGang or FactionKind.Broker)).Select(f => state.Standing.TierOf(f, state.Tunes)).DefaultIfEmpty(0).Max();
             reached[0] ??= best > Standing.Neutral ? state.Week : null;
-            reached[1] ??= best == Standing.Trusted ? state.Week : null;
+            reached[1] ??= best >= Standing.Trusted ? state.Week : null;
+            reached[4] ??= best == Standing.Honoured ? state.Week : null;
             int friend = Factions.Shipped.All.Where(f => f.Kind == FactionKind.Broker).Max(state.Broker.TierOf);
             reached[2] ??= friend > Standing.Neutral ? state.Week : null;
-            reached[3] ??= friend == Standing.Trusted ? state.Week : null;
+            reached[3] ??= friend >= Standing.Trusted ? state.Week : null;
             // The gang takes an event's first answer, so no day waits on it. It signs a letter only where the plan says so.
             state.Jobs.AnswerEvent(state.Jobs.PendingEvent?.Id == CareerEvents.LetterOffer && !plan.Letter ? 1 : 0);
             signed ??= state.Marque.Patron != null ? state.Week : null;
@@ -243,7 +244,7 @@ public static class CareerSimulation
         Record(weeks - 1);
         return new SimulatedCareer(history, state.Ledger.Entries, state.Finished, pools, taken, kills / (double)Math.Max(1, flown))
         {
-            Plan = (tips, commissions, reached[0], reached[1], state.Notoriety.Fame),
+            Plan = (tips, commissions, reached[0], reached[1], reached[4], state.Notoriety.Fame),
             Brokers = (bought, orders, reached[2], reached[3], state.Spoils.Treasures.Count),
             Chains = chains,
             Signed = signed,

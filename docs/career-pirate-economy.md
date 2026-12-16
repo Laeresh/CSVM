@@ -54,8 +54,8 @@ Most of the ideas below reuse these.
 
 ## Reputation decides the commissions
 
-The first three rows are built, with the danger at 1 to 2, 2 to 3 and 3 to 4 skulls. Honoured needs a tier the game
-does not have yet, so no commission has 5 skulls.
+All four rows are built, with the danger at 1 to 2, 2 to 3, 3 to 4 and 4 to 5 skulls. Honoured starts at 85 standing. Only nations
+run story chains, and the special contracts of the trusted row are left.
 
 The region no longer sets a job's danger. Each employer's opinion of the gang sets what it offers:
 
@@ -151,7 +151,7 @@ gang can mix them freely.
 ### Privateer
 
 Built: a letter of marque from a nation makes hunting that nation's enemies lawful and paid. `career-mode.md` has the rules. A
-liked gang gets one, since no honoured tier exists yet. Two points differ from the plan below: an enemy nation's anger shows in its
+liked gang gets one, not only an honoured one. Two points differ from the plan below: an enemy nation's anger shows in its
 standing alone, as heat is one number for the whole gang, and trust raises only the bounty. Better hunting grounds and named targets are left.
 
 - **Bounty:** the nation pays for each enemy plane downed and each enemy hull taken or sunk.
@@ -220,7 +220,7 @@ every captured crate a choice between cash and supplies. Grain and cattle come f
 ## A possible order
 
 1. Built: tips with a stated haul, treasure, and fees only on commissions.
-2. Built for three tiers: reputation setting commissions in place of the region's threat floors. Honoured is left.
+2. Built: reputation setting commissions in place of the region's threat floors.
 3. Built: brokers as factions, one in every port and three travelling, with their own reputation.
 4. The payroll hit and liner boarding.
 5. Built: broker chains with marked targets.
@@ -268,6 +268,8 @@ Cash less debt after a year, for thrifty gangs (20 careers each), and the share 
 - **A letter of marque is a choice, not a raise.** A thrifty gang that takes nations' commissions first and sails where it is
   liked signs one in 50 to 85 % of careers, after 30 to 36 weeks. An average or strong one ends within 7 % of a raider. Doubling the
   bounty adds $18,000 to $221,000 a year to a Privateer start.
+- **Only a privateer reaches the honoured tier in a year.** From a Privateer start 50 to 70 % of average and strong gangs get there, after
+  28 to 39 weeks, but for 10 % of average thrifty ones. No other gang does, and at most 15 % of them are trusted anywhere.
 - **A Privateer start is the safe start.** No debt and open ports are worth about $90,000 to a weak gang, far more than its bounties.
 - **A stranger must be able to sell treasure.** With buyers only from brokers that like the gang, weak gangs sat on
   treasure for 30 weeks and more of them went under.

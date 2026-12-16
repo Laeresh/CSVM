@@ -13,7 +13,7 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class CareerTipTests
 {
-    private static readonly CareerTunes Calm = CareerTunes.Quiet with { CommissionShares = new[] { 0.0, 0.0, 0.0, 0.0, 0.0 } };
+    private static readonly CareerTunes Calm = CareerTunes.Quiet with { CommissionShares = new[] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 } };
 
     [Fact]
     public void ABoard_IsMostlyTips_EachOnAJobWithLootAndNoFee_AndACommissionPaysAsItDid()
@@ -74,7 +74,7 @@ public class CareerTipTests
     public void ACommission_IsAsDangerousAsItsEmployerTrustsTheGang_InEveryRegion_AndATipAsItsRegion()
     {
         var tunes = CareerTunes.Default with { AirRaceChance = 0 };
-        foreach (var (value, min, max) in new[] { (0, 1, 2), (30, 2, 3), (Standing.Max, 3, 4) })
+        foreach (var (value, min, max) in new[] { (0, 1, 2), (30, 2, 3), (70, 3, 4), (Standing.Max, 4, 5) })
         {
             var standing = new Standing();
             foreach (var faction in Factions.Shipped.All)

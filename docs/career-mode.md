@@ -589,11 +589,12 @@ offer expires.
 
 An offer is either a **commission**, paid work with a fee, or a **tip**, a target worth robbing. The employer's
 standing sets the share of its offers that are commissions: none while it is hated or disliked, 15 % neutral, 30 %
-liked, 45 % trusted. All other offers are tips. An air race, a unique contract, an event's sortie and a
+liked, 45 % trusted, 60 % honoured. All other offers are tips. An air race, a unique contract, an event's sortie and a
 wingman's rescue are never tips.
 
 A commission is as dangerous as its employer trusts the gang to be, whatever the region: 1 to 2 skulls from a neutral
-employer, 2 to 3 from one that likes it and 3 to 4 from one that trusts it, which also pays 15 % more. A tip's danger
+employer, 2 to 3 from one that likes it and 3 to 4 from one that trusts it, which also pays 15 % more.
+An honouring one, from 85 standing, hires for 4 to 5 skulls and pays 30 % more. A tip's danger
 is its region's, up to 5 skulls. THE JOB names the most skulls a friendly employer hires for.
 
 - A tip names a job with something to take: a cargo raid, a zeppelin assault, a strike, a smuggling run or a train
@@ -638,7 +639,8 @@ Standing page once met. All they trade is on the MARKET tab's BROKER filter.
   recon, a smuggling run, a rescue, a patrol or a hit on an ace (a bounty), each as likely where the port's world
   flies it. It pays half the usual fee. Each job completed puts the next one up, against the same faction, and the last step is a **marked target**: a tip with twice the usual haul
   and treasure chance for every step of the chain. A broker that likes the gang runs two steps, one that trusts it
-  three. Each step brings the broker's trust. A job failed, abandoned or left to expire ends the chain. Rivals never
+  three. Each step brings the broker's trust. A nation that honours the gang runs one of three steps in its own ports,
+  against one of its enemies or rivals. Its jobs are of 4 and 5 skulls at its full fee, and each step brings its standing 3. A job failed, abandoned or left to expire ends the chain. Rivals never
   take a step.
 - The Chart names a travelling broker at its port only for a gang it trusts.
 
@@ -651,7 +653,7 @@ A declined offer comes again after 8 weeks, and a press on the nation's row on t
 gang holds one letter at a time, and a Privateer start holds its region's nation's.
 
 - **Enemies** are the nation's enemies and rival nations in `career_factions.json`, the pirate gangs among them.
-- **Bounty:** $100 for each enemy plane the gang shoots down, $150 from a nation that trusts it, whoever the job is for and
+- **Bounty:** $100 for each enemy plane the gang shoots down, $150 from a nation that trusts it and $200 from one that honours it, whoever the job is for and
   whether or not it succeeds. A met zeppelin assault that does not capture the hull pays ten planes' bounty.
 - **Prize court:** it keeps a quarter of a tip's haul and of a captured zeppelin's price when the target is an enemy. Crates,
   treasure, salvage and ransoms of captives stay the gang's.

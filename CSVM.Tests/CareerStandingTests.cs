@@ -130,7 +130,7 @@ public class CareerStandingTests
     public void ATrustedFaction_OffersTheRicherThreatDraw_AndSometimesASupportFlight()
     {
         var plain = Offers(null);
-        var trusted = Offers(Everyone(Standing.Max));
+        var trusted = Offers(Everyone(70));
 
         Assert.All(plain.Zip(trusted), p =>
         {

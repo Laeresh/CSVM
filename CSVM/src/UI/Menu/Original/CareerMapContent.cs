@@ -45,7 +45,7 @@ internal static class CareerMapContent
         }
 
         // A traveller's whereabouts are told only to a gang it trusts.
-        lines.AddRange(state.Broker.At(port).Where(b => b.Port == null && state.Broker.TierOf(b) == Standing.Trusted).Select(b => b.Name));
+        lines.AddRange(state.Broker.At(port).Where(b => b.Port == null && state.Broker.TierOf(b) >= Standing.Trusted).Select(b => b.Name));
 
         // The trip passes a payday with too little food aboard (Hands.Feed).
         if (quote.Days > 0 && state.Day + quote.Days >= state.NextPayday && state.Hands.RationsAboard < state.Hands.Crew.Count)

@@ -164,6 +164,8 @@ public class CareerSimulationTests
         Row("  first week", r => r.Where(c => c.Plan.Liked != null).Select(c => (double)c.Plan.Liked!.Value).DefaultIfEmpty(0).Average(), "N1");
         Row("Trusted, % runs", r => 100.0 * r.Count(c => c.Plan.Trusted != null) / r.Length);
         Row("  first week", r => r.Where(c => c.Plan.Trusted != null).Select(c => (double)c.Plan.Trusted!.Value).DefaultIfEmpty(0).Average(), "N1");
+        Row("Honoured, % runs", r => 100.0 * r.Count(c => c.Plan.Honoured != null) / r.Length);
+        Row("  first week", r => r.Where(c => c.Plan.Honoured != null).Select(c => (double)c.Plan.Honoured!.Value).DefaultIfEmpty(0).Average(), "N1");
         Row("Broker tips bought", r => r.Average(c => c.Brokers.Bought), "N1");
         Row("Broker orders filled", r => r.Average(c => c.Brokers.Orders), "N1");
         Row("Broker likes, % runs", r => 100.0 * r.Count(c => c.Brokers.Liked != null) / r.Length);

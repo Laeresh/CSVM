@@ -17,7 +17,7 @@ internal static class CareerReputationContent
     /// <summary>How many alliance records <see cref="Pacts"/> gives a gang, so every gang's block on STANDING stays short.</summary>
     public const int PactsShown = 5;
 
-    internal static string[] TierWords => new[] { Lines.Text("career.hated"), Lines.Text("career.disliked"), Lines.Text("career.neutral"), Lines.Text("career.liked"), Lines.Text("career.trusted") };
+    internal static string[] TierWords => new[] { Lines.Text("career.hated"), Lines.Text("career.disliked"), Lines.Text("career.neutral"), Lines.Text("career.liked"), Lines.Text("career.trusted"), Lines.Text("career.honoured") };
 
     /// <summary>The factions the gang has met: a standing off 0, or named on an offer or the taken contract, or a broker in port.
     /// The best standing first.</summary>

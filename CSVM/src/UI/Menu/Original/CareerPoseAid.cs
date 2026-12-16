@@ -190,9 +190,11 @@ internal sealed class CareerPoseAid
                 }
 
                 break;
-            case "contracts-chain":
+            case "contracts-chain" or "contracts-honoured":
                 // The start port's board once its broker, who trusts the gang, has started a chain; the chain's job is picked.
-                state.Standing.Change(state.Broker.At(state.Voyage.Moored)[0].Id, 70);
+                // Or its nation, which honours the gang, has.
+                bool byNation = page == "contracts-honoured";
+                state.Standing.Change(byNation ? state.Voyage.Moored.Nation : state.Broker.At(state.Voyage.Moored)[0].Id, byNation ? 90 : 70);
                 if (AwaitOffer(state, o => o.ChainSteps > 0) is { } chain)
                 {
                     _contracts.Pick(chain.Id, Negotiation.None);

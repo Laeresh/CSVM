@@ -260,7 +260,7 @@ internal static class CareerContractsContent
         {
             terms.Add(Lines.Format("career_contracts.up_to_skulls", bands[tier].Max));
         }
-        else if (tier == Standing.Trusted && c.ChainSteps == 0)
+        else if (tier >= Standing.Trusted && c.ChainSteps == 0)
         {
             terms.Add(Lines.Text("career_contracts.richer_work"));
         }
