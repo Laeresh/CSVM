@@ -99,6 +99,18 @@ public sealed record CareerTunes
     /// by each member a share was paid to. Provisional, the user to confirm.</summary>
     public int MoralePayMet { get; init; } = 2;
 
+    /// <summary>TUNE. Under the Shares Articles a payday weighs what the crew was paid over the last <see cref="SharesWeeks"/> against its
+    /// asking wages (<see cref="Hands.SharesAgainstWages"/>). Below the thin line morale falls, above the rich one it rises more.</summary>
+    public double SharesThinLine { get; init; } = 0.7;
+
+    public double SharesRichLine { get; init; } = 1.3;
+
+    public int SharesWeeks { get; init; } = 4;
+
+    public int MoraleThinShares { get; init; } = 8;
+
+    public int MoraleRichShares { get; init; } = 3;
+
     /// <summary>Morale lost by each member paid a wage at a payday cash does not cover. Provisional, the user to confirm.</summary>
     public int MoraleUnpaid { get; init; } = 15;
 
@@ -1180,8 +1192,7 @@ public sealed record CareerTunes
 
     public double SmugglePayFloor { get; init; } = 0.4;
 
-    /// <summary>TUNE. A smuggling run's fee over the board's band, above every other job's. Under 1.5, since a threat 3 run at 1.5
-    /// would match a Legends mission's 9,000 (CareerLegendsTests). Provisional, the user to confirm.</summary>
+    /// <summary>TUNE. A smuggling run's fee over the board's band, above every other job's. Provisional, the user to confirm.</summary>
     public double SmugglingFeeFactor { get; init; } = 1.45;
 
     /// <summary>TUNE. The heat a won smuggling run draws on top of its broker work (<see cref="Heat.GainOf"/>). Provisional, the user to confirm.</summary>

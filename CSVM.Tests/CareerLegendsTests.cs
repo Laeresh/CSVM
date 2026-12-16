@@ -37,9 +37,9 @@ public class CareerLegendsTests
         Assert.Throws<JsonException>(() => Legends.Parse("""{ "acts": [ { "id": "a", "region": "Hawaii", "missions": [ { "seq": 0, "employer": null, "target": "british", "fee": -1 } ] } ] }"""));
     }
 
-    // A4: every mission names both sides (the employer null on purpose), a fee and a fame, and a fee above the act's board.
+    // A4: every mission names both sides (the employer null on purpose), a fee and a fame. An act's last pays over the board, the others under.
     [Fact]
-    public void EveryShippedMission_CarriesItsSidesFeeAndFame_TheFeesAboveTheBoard()
+    public void EveryShippedMission_CarriesItsSidesFeeAndFame_AndOnlyAnActsLastPaysOverTheBoard()
     {
         var file = JsonNode.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_legends.json")))!;
         var rows = file["acts"]!.AsArray().SelectMany(a => a!["missions"]!.AsArray()).Select(m => m!.AsObject()).ToList();
@@ -57,11 +57,11 @@ public class CareerLegendsTests
         {
             // CM10 (seq 9) is unpaid: its briefing says "No shares. No pay."
             var act = Legends.Shipped[i];
-            var paid = act.Missions.Where(m => m.Seq != 9).ToList();
+            var early = act.Missions.SkipLast(1).ToList();
+            double best = tunes.FeeBand(i + 1).Max * richest;
             Assert.All(act.Missions.Where(m => m.Seq == 9), m => Assert.Equal(0, m.Fee));
-            Assert.All(paid, m => Assert.True(m.Fee > tunes.FeeBand(i + 1).Max * richest, $"{act.Id} seq {m.Seq}"));
-            Assert.True(i == 0 || paid.Min(m => m.Fee) > Legends.Shipped[i - 1].Missions.Max(m => m.Fee), act.Id);
-            Assert.True(act.Bonus > 0, act.Id);
+            Assert.All(early, m => Assert.True(m.Fee > 0 && m.Fee < best, $"{act.Id} seq {m.Seq}"));
+            Assert.True(act.Missions[^1].Fee + act.Bonus > best, act.Id);
         }
     }
 
@@ -83,7 +83,7 @@ public class CareerLegendsTests
         // The economy scales it as it does a board fee, to the hundred.
         var generous = Gang(CareerTunes.Quiet, new CareerOptions(Economy: CareerEconomy.Generous));
         generous.AdvanceDays(21);
-        Assert.Equal(3800, generous.CompleteLegendsMission(met: true)!.Fee);
+        Assert.Equal(1300, generous.CompleteLegendsMission(met: true)!.Fee);
     }
 
     [Fact]

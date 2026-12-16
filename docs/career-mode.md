@@ -479,8 +479,8 @@ the crew is paid.
 - **Wages**: a fixed weekly wage per crew member. Predictable, and the crew do not care how rich a
   contract is.
 - **Shares**: no wage, but a percentage of every contract payment and salvage sale is split among
-  the crew. Cheap in a dry spell, expensive in a good week, and the crew push for richer and
-  riskier contracts.
+  the crew. Each payday the crew weighs what it was paid over the last four weeks against its asking wages. Under 70 %
+  costs every member 8 morale, and over 130 % adds 3. The crew page shows the figure.
 - **Mixed**: a lower wage plus a smaller share.
 
 **Morale** sits between 0 and 100 for each crew member. It rises with pay, victories, rest and a
@@ -1066,8 +1066,8 @@ the target's as a met contract does, and draws no heat. Five missions add the ca
 reward plane with its own build when the original's objective for it was met: Jumping Jane (CM02),
 Blue Streak (CM07), Red Hot Spender (CM13), Minx (CM17) and Accipiter Annie (CM19). The three swap
 missions' planes are these same airframes, so each mission gives one plane. The original's cash
-rewards do not pay. A failed mission pays nothing. A fee sits above the best board fee at the
-threat of the act's place in the story (1 to 5). Every number is a provisional tune. The calendar is on; `CareerTunes.LegendsOn` set false switches it
+rewards do not pay. A failed mission pays nothing. A mission pays under the best board
+fee at the threat of its act's place in the story (1 to 5), and the act's last, with the bonus, well over it. Every number is a provisional tune. The calendar is on; `CareerTunes.LegendsOn` set false switches it
 off, so no act opens and the skip never stops for one, while the calendar is still saved.
 
 ## Failure and how a career ends

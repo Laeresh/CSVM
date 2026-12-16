@@ -114,6 +114,30 @@ public class CareerArticlesTests
         Assert.All(Hands(state), m => Assert.Equal((state.Tunes.StartingMorale + week, MoraleCause.Unpaid), (m.Morale, m.MoraleCause)));
     }
 
+    [Theory]
+    [InlineData(0.6, -1)]
+    [InlineData(1.0, 0)]
+    [InlineData(1.5, 1)]
+    public void Shares_WellUnderTheWage_CostMoraleAtThePayday_AndWellOverItRaiseIt(double part, int way)
+    {
+        var state = NewCareer(2);
+        var tunes = state.Tunes;
+        state.Hands.SetArticles(ArticlesMode.Shares);
+        state.AdvanceDays(CareerTunes.DaysPerWeek);
+        Assert.Equal(ArticlesMode.Shares, state.Hands.ArticlesMode);
+        var before = Hands(state).Select(m => m.Morale).ToList();
+
+        int asked = state.Hands.Crew.Sum(c => c.Wage);
+        state.Ledger.Earn(state.Day, LedgerCategory.ContractFee, 10 * asked);
+        state.Ledger.Charge(state.Day, LedgerCategory.Shares, (int)(2 * asked * part));
+        state.AdvanceDays(CareerTunes.DaysPerWeek);
+
+        Assert.Equal(part, state.Hands.SharesAgainstWages, 2);
+        int move = way < 0 ? -tunes.MoraleThinShares : way > 0 ? tunes.MoraleRichShares : 0;
+        Assert.Equal(before.Select(m => m + move + tunes.MoraleWeekInPort + tunes.MoraleWellKept), Hands(state).Select(m => m.Morale));
+        Assert.All(Hands(state), m => Assert.Equal(way < 0 ? MoraleCause.ThinShares : way > 0 ? MoraleCause.RichShares : MoraleCause.Payday, m.MoraleCause));
+    }
+
     [Fact]
     public void AWinHeartensTheCrewAndADeathCostsTheSurvivors()
     {

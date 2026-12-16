@@ -91,6 +91,10 @@ public enum MoraleCause
 
     /// <summary>A payday under way with too little food aboard (<see cref="Hands.Feed"/>).</summary>
     ShortRations,
+
+    /// <summary>A payday under the Shares Articles with the crew paid well under its wages, or well over (<see cref="Hands.SharesAgainstWages"/>).</summary>
+    ThinShares,
+    RichShares,
 }
 
 /// <summary>
