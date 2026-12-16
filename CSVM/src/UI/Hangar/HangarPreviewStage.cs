@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
@@ -80,6 +81,9 @@ public sealed partial class HangarPreviewStage : SubViewport
     private double _warmMs;
     private int _warmMade;
     private float _radius = 5f;
+
+    // Every vertex that shows, from the plane's middle, for a still camera to fit.
+    private Vector3[] _points = Array.Empty<Vector3>();
     private float _portSide = -1f;
 
     private HangarPreviewStage(GameZ planes, TextureArchive textures, PatternLibrary patterns, SceneBuilder? rocketScene, GameZNode? rocket)
@@ -157,11 +161,23 @@ public sealed partial class HangarPreviewStage : SubViewport
     /// <summary>The livery in place of the pose's own, for a paint job still being painted. Null for the pose's.</summary>
     public Func<PaintScheme>? Livery { get; init; }
 
+    /// <summary>What the camera sees in the shown plane's frame, for painting on it, or null without a plane.</summary>
+    public PaintView? View => _model == null ? null
+        : PaintView.Of(_model.Transform.AffineInverse() * _camera.Transform, Projection.CreatePerspective(FieldOfView, Aspect, _camera.Near, _camera.Far, false), Size);
+
     /// <summary>How many times the paint went on without a rebuild.</summary>
     public int Repaints { get; private set; }
 
     /// <summary>How many stock airframes a stage has warmed in this process.</summary>
     internal static int WarmedCount => Warmed.Count;
+
+    /// <summary>Gets what the shown plane was built by, null before the first pose or after a build failed.</summary>
+    internal PlaneBuilder? Builder => _builder;
+
+    private float Aspect => Size.Y > 0 ? Size.X / (float)Size.Y : 1f;
+
+    // Half the view's width and height as tangents.
+    private Vector2 Half => new Vector2(Aspect, 1f) * MathF.Tan(Mathf.DegToRad(FieldOfView / 2f));
 
     /// <summary>The stage over <paramref name="data"/>'s planes and its first chapter's skins and
     /// rocket, or null without planes. The first open decodes that chapter's archives, which is what
@@ -251,6 +267,25 @@ public sealed partial class HangarPreviewStage : SubViewport
             _builder.Repaint(PaintOf(pose));
             Repaints++;
         }
+    }
+
+    /// <summary>Takes an area of a skin, or of a surface's copy, from <see cref="Livery"/>'s paint again. The livery must
+    /// have <see cref="PaintScheme.DividesSurfaces"/>.</summary>
+    public void Follow(string skin, string? surface, PaintArea area) => _builder?.Follow(skin, surface, area);
+
+    /// <summary>Brings a still camera nearer by <paramref name="factor"/> under 1, or takes it back. What lies under
+    /// <paramref name="point"/> stays there: <paramref name="on"/> in the plane's frame, or where the view passes the pivot.</summary>
+    public void Zoom(Vector2 point, Vector3? on, float factor)
+    {
+        if (View is not { } view || _model is not { } model)
+        {
+            return;
+        }
+
+        var ray = model.Basis * view.Ray(point);
+        var at = on is { } hit ? model.Transform * hit : _camera.Position + (ray * ((Orbit.Pivot - _camera.Position).Dot(Orbit.Back) / ray.Dot(Orbit.Back)));
+        Orbit.ZoomAt(at, factor, Orbit.Fit(_points, Half.X, Half.Y), _radius);
+        Frame();
     }
 
     /// <summary>The textures the plane at <paramref name="node"/> wears outside, by the names and sizes a paint job gives
@@ -494,6 +529,7 @@ public sealed partial class HangarPreviewStage : SubViewport
     private void Center(Node3D model)
     {
         Aabb? bounds = null;
+        var points = new HashSet<Vector3>();
         var toStand = _stand.GlobalTransform.AffineInverse();
         foreach (var mesh in Meshes(model))
         {
@@ -501,11 +537,18 @@ public sealed partial class HangarPreviewStage : SubViewport
             {
                 var box = toStand * mesh.GlobalTransform * mesh.GetAabb();
                 bounds = bounds is { } b ? b.Merge(box) : box;
+                if (Orbit.Still)
+                {
+                    var pose = toStand * mesh.GlobalTransform;
+                    points.UnionWith(mesh.Mesh.GetFaces().Select(p => pose * p));
+                }
             }
         }
 
         var whole = bounds ?? new Aabb(Vector3.Zero, Vector3.One);
         model.Position -= whole.GetCenter();
+        _points = points.Select(p => p - whole.GetCenter()).ToArray();
+        Orbit.ShowAll();
         _radius = MathF.Max(0.5f * whole.Size.Length(), 0.1f);
         string port = $"pylon{Loadout.LeftWingPylons[0]}";
         if (Loadout.CollectMarkers(model).TryGetValue(port, out var pylon))
@@ -532,17 +575,16 @@ public sealed partial class HangarPreviewStage : SubViewport
     }
 
     // The camera on the orbit, at the distance that fits the plane's sphere in the narrower of the
-    // rect's two angles. A camera held still takes the whole sphere, so no angle cuts off a tail
-    // somebody paints. The key light's shadow reaches just past the plane.
+    // rect's two angles. A camera held still fits what the plane shows from there, or stands where the wheel left it.
+    // The key light's shadow reaches just past the plane.
     private void Frame()
     {
-        float aspect = Size.Y > 0 ? Size.X / (float)Size.Y : 1f;
         float half = Mathf.DegToRad(FieldOfView / 2f);
-        float narrow = MathF.Min(half, MathF.Atan(MathF.Tan(half) * aspect));
-        float distance = _radius / MathF.Sin(narrow) * (Orbit.Still ? 1f : Snug);
-        float yaw = Orbit.Yaw, pitch = Orbit.Pitch;
-        var at = new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), -MathF.Cos(yaw) * MathF.Cos(pitch)) * distance;
-        _camera.Transform = new Transform3D(Basis.LookingAt(-at, Vector3.Up), at);
+        float narrow = MathF.Min(half, MathF.Atan(MathF.Tan(half) * Aspect));
+        float distance = Orbit.Still ? Orbit.Distance(Orbit.Fit(_points, Half.X, Half.Y)) : _radius / MathF.Sin(narrow) * Snug;
+        var at = Orbit.Back * distance;
+        _camera.Transform = new Transform3D(Basis.LookingAt(-at, Vector3.Up), Orbit.Pivot + at);
+
         _camera.Near = MathF.Max(0.05f, distance - (_radius * 2f));
         _camera.Far = distance + (_radius * 2f);
         _key.DirectionalShadowMaxDistance = distance + (_radius * 2f);

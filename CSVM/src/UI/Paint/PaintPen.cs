@@ -106,6 +106,13 @@ internal sealed class PaintPen
         _ => (colours[Ink - PaintInk.Zone1][0], colours[Ink - PaintInk.Zone1][1], colours[Ink - PaintInk.Zone1][2]),
     };
 
+    /// <summary>That colour as strong as the brush, for what a release would paint.</summary>
+    public Godot.Color Wet(byte[][] colours)
+    {
+        var (r, g, b) = Shown(colours);
+        return new Godot.Color(Godot.Color.Color8(r, g, b), Strength / 100f);
+    }
+
     /// <summary>Takes what the colour picker found: the zone while the brush paints zones, else the colour as free paint.</summary>
     public void Take(PaintPick pick)
     {

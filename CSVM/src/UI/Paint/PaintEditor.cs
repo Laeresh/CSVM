@@ -56,8 +56,9 @@ public sealed partial class PaintEditor : Control
     /// <param name="recovery">The folder of user data the recovery copies lie in.</param>
     /// <param name="visit">The hangar's plane, or null for a start of its own.</param>
     /// <param name="open">The job to open, or null for the list.</param>
-    /// <param name="leave">Called once the player is done. The owner frees the editor.</param>
-    public PaintEditor(GameData data, string dataRoot, string folder, string recovery, PaintVisit? visit, string? open, Action leave)
+    /// <param name="leave">Called once the player is done, to free the editor.</param>
+    /// <param name="options">The player's settings, or null for the defaults, which a deterministic run takes.</param>
+    public PaintEditor(GameData data, string dataRoot, string folder, string recovery, PaintVisit? visit, string? open, Action leave, OptionsStore? options = null)
     {
         ArgumentNullException.ThrowIfNull(data);
         Name = "paint_editor";
@@ -66,7 +67,7 @@ public sealed partial class PaintEditor : Control
         _recovery = new PaintRecovery(recovery);
         _strings = UiStrings.TryLoad(dataRoot) ?? UiStrings.Empty;
         _dialogs = new PaintDialogs(this, p => HangarFeature.PatternLabel(_strings, p), PlaneName);
-        _bench = new PaintWorkbench(data, dataRoot, _messages);
+        _bench = new PaintWorkbench(data, dataRoot, _messages, options);
         _save = PaintLook.Press(Lines.Text("paint.save"), () => Save());
         _add = PaintLook.Press(Lines.Text("paint.add_plane"), AddPlane);
         _export = PaintLook.Press(Lines.Text("paint.export"), Export);
@@ -158,6 +159,7 @@ public sealed partial class PaintEditor : Control
     /// <summary>Saves the open job. False where that failed, with the reason in the message bar and nothing lost.</summary>
     public bool Save()
     {
+        _bench.Settle();
         if (_session is not { } session || !Try(session.Save, "paint.not_saved"))
         {
             return false;
@@ -381,12 +383,14 @@ public sealed partial class PaintEditor : Control
 
     private void OpenPlane(string node)
     {
+        _bench.Settle();
         Try(() => _session!.Open(node), "paint.not_opened");
         ShowSession();
     }
 
     private void AddPlane()
     {
+        _bench.Settle();
         var free = Uncovered();
         if (free.Count > 0)
         {
@@ -403,6 +407,7 @@ public sealed partial class PaintEditor : Control
     // The files are written on another thread from a copy of the job, so painting goes on meanwhile.
     private void Export()
     {
+        _bench.Settle();
         var job = _session!.Snapshot();
         var jobs = PaintJobs.Current;
         string open = _session.Plane!;
@@ -493,6 +498,8 @@ public sealed partial class PaintEditor : Control
     // Goes on once no work is unsaved: at once, after a save, or after the player gives it up.
     private void LetGo(Action then)
     {
+        _bench.Settle();
+
         if (_session is not { Unsaved: true } session)
         {
             then();

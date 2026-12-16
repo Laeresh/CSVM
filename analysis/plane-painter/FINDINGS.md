@@ -111,7 +111,23 @@ limit. The HD Devastator comes from a copy of its pack in `.scratch/b7/packs/v10
 - Most of a dab was one search of the whole plane per texel. Asking once per block of 16 texels what could hide it
   leaves a few faces to test.
 - An early version stopped once and ended once with exit code 0xC0000409 in a long stroke on the Hellhound. The cause was
-  not found. The present code drew 24,000 such strokes there without either.
+  not found. The present code drew 24,000 such strokes there without either, and 76,000 more through the editor.
+
+## Painting on the 3D view of the editor (measured)
+
+`PaintEditorProbe.cs` drives the running editor by input events over real frames and is not part of the build. Copy it into
+`CSVM/src/Testing/` and have `Launcher.OpenPaintEditor` add `new PaintEditorProbe(editor)` beside the editor, with a recovery
+folder of its own. Build with `-t:Rebuild -p:Optimize=true` and run `RunProbe.ps1 --paint-editor=<job> --mods=<folder>
+--portable --mute --det --no-focus`. `CSVM_PROBE_OUT` is the output folder and `CSVM_PROBE_MODE` the work: `make` makes a
+job per plane, then `latency`, `stress` (`CSVM_PROBE_STROKES`, `CSVM_PROBE_SEED`), `texel`, `ridge`, `alone`, or captures.
+
+- `--hd-models=` names the folder that holds the packs. With the pack's own folder the stock mesh is drawn and only the
+  count of replacements is logged, so check the number of faces the probe writes (51,329 on the HD Devastator).
+- Move to shown, median / 90 % / most, for a brush of 24 and one of 100 texels: Devastator 4 / 27 / 188 and 11 / 48 / 130 ms,
+  HD Devastator 10 / 42 / 311 and 10 / 39 / 164 ms, Balmoral 14 / 50 / 139 and 13 / 46 / 90 ms, Hellhound 7 / 23 / 349 and
+  10 / 27 / 90 ms. 42 to 60 moves each, the CPU at 62 to 98 % before the first run and 27 to 60 % before the others.
+- In a stroke's inside, 75 of 89 wrong pixels had a bare texel of another part of the surface within 7 texels. None lay at
+  the skin's end, so the texture's wrapping is not the reason. The other 14 were not traced.
 
 ## One brush step on the flat view (measured)
 

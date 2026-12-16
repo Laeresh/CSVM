@@ -59,6 +59,10 @@ public sealed class PaintScheme
     /// plane into surfaces.</summary>
     public bool CopiesSurfaces = true;
 
+    /// <summary>True where every surface gets a material of its own, copied or not. A copy then comes and goes without
+    /// new meshes (<see cref="PlaneBuilder.Follow"/>).</summary>
+    public bool DividesSurfaces;
+
     // player_fortune ships a pattern name and NO colours (they live engine-side, wherever the
     // pattern defaults are kept, still not located), so the catalog entry has to supply them.
     // Red / black / white, the same shape every shipped scheme has (identity colour, dark

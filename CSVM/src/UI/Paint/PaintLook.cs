@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using CSVM.UI.Menu;
 using CSVM.Utils;
 using Godot;
@@ -10,6 +11,9 @@ internal static class PaintLook
 {
     /// <summary>The text size at scale 1.</summary>
     public const int TypeSize = 14;
+
+    /// <summary>What one notch of the wheel zooms a view by.</summary>
+    public const float WheelStep = 1.2f;
 
     private static readonly Color Ink = new(0.9f, 0.9f, 0.9f);
     private static readonly Color Accent = new(0.36f, 0.62f, 0.9f);
@@ -99,6 +103,34 @@ internal static class PaintLook
         theme.SetConstant("close_h_offset", "Window", Px(18f));
         theme.SetConstant("close_v_offset", "Window", Px(24f));
         return theme;
+    }
+
+    /// <summary>A line that shows on any ground.</summary>
+    public static void Edge(CanvasItem on, Vector2[] points)
+    {
+        on.DrawPolyline(points, new Color(0f, 0f, 0f, 0.55f), 3f);
+        on.DrawPolyline(points, Colors.White, 1f);
+    }
+
+    /// <summary>A closed shape, filled up to its <paramref name="hole"/> and edged. The hole has as many points as the
+    /// shape.</summary>
+    public static void Shape(CanvasItem on, Vector2[] points, Color colour, Vector2[]? hole)
+    {
+        var edge = points.Append(points[0]).ToArray();
+        var inner = hole?.Append(hole[0]).ToArray();
+        var middle = points.Aggregate(Vector2.Zero, (sum, p) => sum + p) / points.Length;
+        for (int i = 0; i < points.Length; i++)
+        {
+            // Piece by piece, since the engine logs an error for a polygon without an area.
+            var part = inner == null ? new[] { edge[i], edge[i + 1], middle } : new[] { edge[i], edge[i + 1], inner[i + 1], inner[i] };
+            on.DrawPrimitive(part, Array.ConvertAll(part, _ => colour), part);
+        }
+
+        Edge(on, edge);
+        if (inner != null)
+        {
+            Edge(on, inner);
+        }
     }
 
     /// <summary>The control laid over all of its parent.</summary>

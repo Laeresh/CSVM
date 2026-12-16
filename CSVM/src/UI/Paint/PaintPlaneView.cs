@@ -11,17 +11,24 @@ using Godot;
 
 namespace CSVM.UI.Paint;
 
-/// <summary>The 3D view: the plane in the open document's paint, turned by a drag or the arrow keys. The plane, its lights and
-/// its camera are the hangar's <see cref="HangarPreviewStage"/>, held still.</summary>
+/// <summary>
+/// The 3D view: the plane in the open document's paint, its lights and camera the hangar's <see cref="HangarPreviewStage"/> held
+/// still. The middle or right button and the arrow keys turn it, and the wheel zooms about the mouse. It paints nothing.
+/// The left button comes out as <see cref="Pressed"/>, <see cref="Moved"/> and <see cref="Released"/>, and
+/// <see cref="Drawing"/> lets a tool draw over it.
+/// </summary>
 internal sealed partial class PaintPlaneView : PanelContainer
 {
     // What an arrow key turns the plane by, in the stage's drag pixels. TUNE.
     private const float KeyStep = 12f;
 
-    private readonly SubViewportContainer _frame = new() { Stretch = true, FocusMode = FocusModeEnum.All };
+    private readonly SubViewportContainer _frame = new() { Stretch = true, FocusMode = FocusModeEnum.All, MouseDefaultCursorShape = CursorShape.Cross };
+    private readonly Control _over = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly HangarPreviewStage? _stage;
     private PaintSession? _session;
     private Vector2 _drag;
+    private Vector2? _mouse;
+    private Dictionary<PaintTarget, PaintArea> _changed = new();
     private Task<PaintedPlane>? _faces;
 
     public PaintPlaneView(GameData data, string dataRoot)
@@ -34,8 +41,33 @@ internal sealed partial class PaintPlaneView : PanelContainer
             _frame.AddChild(_stage);
         }
 
-        _frame.GuiInput += Turn;
+        AddChild(_over);
+        _over.Draw += () => Drawing?.Invoke();
+        _frame.GuiInput += Take;
+        _frame.MouseExited += () =>
+        {
+            _mouse = null;
+            Redraw();
+        };
     }
+
+    /// <summary>Raised with the view's point under the mouse when the left button goes down.</summary>
+    public event Action<Vector2>? Pressed;
+
+    /// <summary>Raised with that point as the mouse moves with the button down. It may lie outside the view.</summary>
+    public event Action<Vector2>? Moved;
+
+    /// <summary>Raised when the button is up, also where it went up unseen.</summary>
+    public event Action? Released;
+
+    /// <summary>Raised while the layer over the plane draws, for <see cref="DrawBrush"/> and <see cref="DrawLine"/>.</summary>
+    public event Action? Drawing;
+
+    /// <summary>Gets what the camera sees, or null without a plane.</summary>
+    public PaintView? View => _stage?.View;
+
+    /// <summary>Gets or sets a value indicating whether the plane stands still, so a stroke keeps its view.</summary>
+    public bool Held { get; set; }
 
     /// <summary>Gets the stage the plane stands on, or null without plane data.</summary>
     public HangarPreviewStage? Stage => _stage;
@@ -62,12 +94,15 @@ internal sealed partial class PaintPlaneView : PanelContainer
         }
     }
 
+    internal Control Frame => _frame;
+
     /// <summary>The textures of a plane that can take paint.</summary>
     public IReadOnlyList<PaintSkinSize> Skins(string plane) => _stage?.Skins(plane) ?? Array.Empty<PaintSkinSize>();
 
-    /// <summary>Shows the session's open plane, or paints it again after the document changed.</summary>
+    /// <summary>Shows the session's open plane with every texture painted again.</summary>
     public void Show(PaintSession session)
     {
+        _changed.Clear();
         bool same = _session == session && _stage?.Shown?.Node == session.Plane;
         _session = session;
         if (same)
@@ -83,10 +118,89 @@ internal sealed partial class PaintPlaneView : PanelContainer
         }
     }
 
+    /// <summary>Notes changed areas, which the plane's textures take on the next <see cref="Step"/>.</summary>
+    public void Take(IReadOnlyList<PaintChange> changes)
+    {
+        foreach (var (target, area) in changes)
+        {
+            _changed[target] = _changed.GetValueOrDefault(target).With(area);
+        }
+    }
+
     public void Step(float dt)
     {
-        _stage?.Step(dt, _drag.X, _drag.Y);
+        var view = View;
+        if (!Held)
+        {
+            _stage?.Step(dt, _drag.X, _drag.Y);
+        }
+
         _drag = Vector2.Zero;
+        if (_changed.Count > 0)
+        {
+            var changed = _changed;
+            _changed = new();
+            foreach (var (target, area) in changed)
+            {
+                _stage?.Follow(target.Skin, target.Surface, area);
+            }
+        }
+
+        if (View != view)
+        {
+            Redraw();
+        }
+    }
+
+    /// <summary>Shows the whole plane again.</summary>
+    public void Fit()
+    {
+        _stage?.Orbit.ShowAll();
+        Redraw();
+    }
+
+    public void Redraw() => _over.QueueRedraw();
+
+    /// <summary>Zooms about the middle.</summary>
+    public void Zoom(float steps) => Zoom(_frame.Size / 2f, steps);
+
+    /// <summary>The brush's edge on the surface under the mouse, <paramref name="size"/> texels across.</summary>
+    public void DrawBrush(float size)
+    {
+        if (_mouse is { } at)
+        {
+            DrawRing(at, size);
+        }
+    }
+
+    /// <summary>A shape of the view's points that a release will paint on what lies under it.</summary>
+    public void DrawShape(Vector2[] points, Color colour, Vector2[]? hole) => PaintLook.Shape(_over, points, colour, hole);
+
+    /// <summary>The way of a line the brush will take over what shows between two points, with its edge at both ends.</summary>
+    public void DrawLine(Vector2 from, Vector2 to, float size)
+    {
+        PaintLook.Edge(_over, new[] { from, to });
+        DrawRing(from, size);
+        if (_mouse != to)
+        {
+            DrawRing(to, size);
+        }
+    }
+
+    /// <summary>The brush's edge at a point of the view: a circle flat on the surface there, as the view shows it. Null off
+    /// the paint, or while the plane's faces are still being made ready.</summary>
+    internal Vector2[]? Ring(Vector2 at, float size)
+    {
+        if (!FacesReady || Faces is not { } faces || View is not { } view || faces.Pick(view, at) is not { Target: not null } hit)
+        {
+            return null;
+        }
+
+        float radius = size / 2f * faces.Texel;
+        var across = hit.Normal.Cross(MathF.Abs(hit.Normal.Y) < 0.9f ? Vector3.Up : Vector3.Right).Normalized();
+        var along = hit.Normal.Cross(across);
+        var ring = Enumerable.Range(0, 49).Select(i => view.Project(hit.At + (((across * MathF.Cos(MathF.Tau * i / 48f)) + (along * MathF.Sin(MathF.Tau * i / 48f))) * radius))).ToArray();
+        return Array.Exists(ring, p => p == null) ? null : Array.ConvertAll(ring, p => p!.Value);
     }
 
     private static Vector2? Arrow(Key key) => key switch
@@ -106,7 +220,6 @@ internal sealed partial class PaintPlaneView : PanelContainer
             return new PaintScheme { Pattern = "FORTUNE" };
         }
 
-        var targets = document.Targets.ToDictionary(t => (t.Skin.ToLowerInvariant(), t.Surface));
         int[] decals = session.Job.Decals ?? new[] { -1, -1, -1 };
         Color Colour(int slot) => PaintScheme.FromBytes(session.Job.Colors[slot][0], session.Job.Colors[slot][1], session.Job.Colors[slot][2]);
         return new PaintScheme
@@ -118,23 +231,78 @@ internal sealed partial class PaintPlaneView : PanelContainer
             NoseDecal = decals[0],
             TailDecal = decals[1],
             WingDecal = decals[2],
-            SurfacePaint = (skin, surface) => targets.TryGetValue((skin.ToLowerInvariant(), surface), out var target) ? document.Finished(target) : null,
+            // Asked while the plane is painted, so a copy that came since the last repaint is found too.
+            SurfacePaint = (skin, surface) => document.Targets.FirstOrDefault(t => t.Surface == surface && t.Skin.Equals(skin, StringComparison.OrdinalIgnoreCase)) is { Skin: not null } target
+                ? document.Finished(target) : null,
             PaintJob = session.Id,
-            CopiesSurfaces = targets.Keys.Any(t => t.Surface != null),
+            DividesSurfaces = true,
         };
     }
 
-    private void Turn(InputEvent @event)
+    private void DrawRing(Vector2 at, float size)
+    {
+        if (Ring(at, size) is { } ring)
+        {
+            PaintLook.Edge(_over, ring);
+        }
+    }
+
+    private void Zoom(Vector2 at, float steps)
+    {
+        if (!Held && View is { } view)
+        {
+            _stage!.Zoom(at, FacesReady ? Faces?.Pick(view, at)?.At : null, MathF.Pow(PaintLook.WheelStep, -steps));
+        }
+    }
+
+    // The press keeps the mouse with this control until the release, wherever that is.
+    private void Take(InputEvent @event)
     {
         switch (@event)
         {
-            case InputEventMouseMotion { ButtonMask: var held } motion when (held & (MouseButtonMask.Left | MouseButtonMask.Right)) != 0:
-                _drag += motion.Relative;
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left } button:
+                _mouse = button.Position;
+                if (button.Pressed)
+                {
+                    // The keys of a focused button would work during the stroke.
+                    _frame.GrabFocus();
+                    Pressed?.Invoke(button.Position);
+                }
+                else
+                {
+                    Released?.Invoke();
+                }
+
+                break;
+            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel:
+                Zoom(wheel.Position, (wheel.ButtonIndex == MouseButton.WheelUp ? 1f : -1f) * (wheel.Factor > 0f ? wheel.Factor : 1f));
+                break;
+            case InputEventMouseMotion motion:
+                _mouse = motion.Position;
+                if ((motion.ButtonMask & (MouseButtonMask.Middle | MouseButtonMask.Right)) != 0)
+                {
+                    _drag += motion.Relative;
+                }
+
+                // A release that got lost with the focus ends the stroke here.
+                if ((motion.ButtonMask & MouseButtonMask.Left) != 0)
+                {
+                    Moved?.Invoke(motion.Position);
+                }
+                else
+                {
+                    Released?.Invoke();
+                }
+
                 break;
             case InputEventKey { Pressed: true } key when Arrow(key.Keycode) is { } step:
                 _drag += step * KeyStep;
-                _frame.AcceptEvent();
                 break;
+            default:
+                return;
         }
+
+        Redraw();
+        _frame.AcceptEvent();
     }
 }

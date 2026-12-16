@@ -427,6 +427,17 @@ public sealed class PlaneBuilder
         }
     }
 
+    /// <summary>Takes an area of a skin, or of a surface's copy, from <see cref="PaintScheme.SurfacePaint"/> again, for a paint
+    /// that changes as it is painted. A copy may have come or gone since. ⚠ Cheap only with
+    /// <see cref="PaintScheme.DividesSurfaces"/>, and the exterior alone follows.</summary>
+    public void Follow(string skin, string? surface, PaintArea area)
+    {
+        if (_painter?.Follow(skin, surface, area) == true)
+        {
+            _copies?.Repaint(_painter);
+        }
+    }
+
     /// <summary>The triangles of the plane <see cref="Build"/> made last, for <see cref="PaintedPlane"/>. Call it before
     /// anything turns a propeller or a rudder. They do not depend on the paint, so once per build will do.
     /// ⚠ Main thread. It reads textures back from the renderer.</summary>

@@ -374,7 +374,6 @@ public partial class Launcher : Node3D
         // and of --dump-config: its hitch monitor is what registers the five hitchMonitor.* keys.
         _instruments = new FrameInstruments(_spec, GetViewport().GetViewportRid());
 
-
         // An editor run's window is created without focus (no_focus in project.godot). An
         // interactive session asks for it here. See docs/verification.md's SHELL-13.
         if (!_spec.IsScripted)
@@ -2754,7 +2753,7 @@ public partial class Launcher : Node3D
             {
                 BlankAndQuit();
             }
-        }));
+        }, _spec.Det ? null : OptionsStore.UserOptions()));
         AddChild(_painting);
         Input.MouseMode = Input.MouseModeEnum.Visible;
     }

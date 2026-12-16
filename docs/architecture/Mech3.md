@@ -265,21 +265,21 @@ Areas count rows top-down, a `PaintBitmap` bottom-up; `PaintBitmap.At` is the br
 A plane made ready for painting on it in 3D, engine-free and unchanging once made, so any thread may ask it. It takes the
 `DrawnTriangle`s that `PlaneBuilder.DrawnTriangles` collects on the main thread (`SurfaceCopies.Drawn`), so an HD mesh
 counts as it is drawn. `PaintView` is the camera. `Pick` answers the surface and texel under a point, looking through holes
-and past propellers. `Island` is a UV island as a mask, `Fill` fills inside one with its margin, and `Places` finds every other place that
+and past propellers. `Texel` is the one size a texel counts as on the whole plane. `Island` is a UV island as a mask, `Fill` fills inside one with its margin, and `Places` finds every other place that
 shows some texels.
 ⚠ Collect before anything animates, and from a build without a cockpit interior. Read `PaintProjection.cs` next.
 
 ## src/Mech3/PaintProjection.cs
 `Stroke`, `Dab` and `Polygon` turn a shape on a `PaintView` into one `PaintMask` per surface copy, or per shared skin with
-`linked`, for `PaintDocument.Cover`. A brush's radius is in metres on the plane. A texel counts where its own centre is
+`linked`, for `PaintDocument.Cover`. An outline can have a hole. A brush's radius is in metres on the plane. A texel counts where its own centre is
 seen, so nothing hidden takes paint. It tests blocks of 16 texels whole and runs them in parallel; callers run it
 off the main thread and can cancel it. Tests: `CSVM.Tests/PaintProjectionTests.cs`. Measurements:
 `analysis/plane-painter/FINDINGS.md`.
 
 ## src/Mech3/PaintPicture.cs
 A painted skin on screen. `Update` tints one area through `PlanePainter.TintArea`, works out the mip levels under it and
-hands the chain to the texture, so it equals a whole tint with Godot's mipmaps. It binds a texture that exists, such
-as one a built plane wears, or makes one. Suites `paint-upload`, `paint-tools`.
+hands the chain to the texture, so it equals a whole tint with Godot's mipmaps. It makes a texture, or keeps one a built
+plane wears (`PlanePainter.Follow`), whose alpha it leaves alone. Suites `paint-upload`, `paint-tools`.
 
 ## src/Mech3/PaintShapes.cs
 `Rectangle` and `Ellipse` as soft-edged masks for `PaintDocument.Cover`, filled or outlined.
@@ -344,9 +344,9 @@ swaps the three decal placeholders. `SkinNameFor` decides which `.BM` a model te
 from, the original pairing the two by table rather than by name. Given a plane mod's `ModTint.cs`, it
 tints the materials that names, and on a mod's own surfaces any `*_noselogo`/`_taillogo`/`_winglogo` takes the decal. `FollowAlphaDepth` paints every live
 painter's alpha-plane skins and decals again in place at a live switch's depth. A skin painted at a whole
-multiple of the original's size keeps the original's alpha (suite `paint-skin-alpha`). `CopyFor` composites the copy one surface wears, off the scheme's
-`SurfacePaint`, which also answers for the shared skin ahead of every pattern (`SurfaceCopies.cs`). The composite formula,
-shading-plane choice and bottom-up `.BM` rows belong to [../formats/paint.md](../formats/paint.md), [../formats/rof.md](../formats/rof.md) and [../org/paint.md](../org/paint.md). Read those before changing a composite step.
+multiple of the original's size keeps the original's alpha (suite `paint-skin-alpha`). `Follow` takes one changed area of the
+scheme's paint into the texture that is worn, as the paint editor does each frame. `CopyFor` composites the copy one surface wears, off the scheme's
+`SurfacePaint`, which also answers for the shared skin ahead of every pattern (`SurfaceCopies.cs`). Read [../formats/paint.md](../formats/paint.md), [../formats/rof.md](../formats/rof.md) and [../org/paint.md](../org/paint.md) before changing a composite step.
 
 ## src/Mech3/PlaneSurfaces.cs
 The surfaces of one stock plane by texture: it collects the undamaged outside's triangles (`PaintTriangle`) off
@@ -364,7 +364,8 @@ Splits a built plane's meshes where the paint has a copy for a surface, after `S
 them, so a paint without copies costs nothing. `PlaneBuilder.cs` hands it the body, the wreck, the interior and the
 stereo twins. A copied surface takes a copy of the skin's material (`SceneBuilder.SurfaceCopy`), and a two-sided plate whose faces
 differ takes one per face (`ShaderTwins.FaceCopy`). `Repaint` swaps textures, and divides anew only where another set of surfaces
-has copies. A divided mesh keeps the whole one under `SceneBuilder.GamezMeshMeta`, so hulls ignore the paint.
+has copies. `PaintScheme.DividesSurfaces` divides every surface at the build, so a copy can come and go in the editor
+without new meshes. A divided mesh keeps the whole one under `SceneBuilder.GamezMeshMeta`, so hulls ignore the paint.
 `Drawn` collects the body's triangles for `PaintedPlane.cs`. Suites: `plane-surface-copies`, `plane-paint-view`.
 
 ## src/Mech3/MilitiaFits.cs

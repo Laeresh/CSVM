@@ -50,7 +50,7 @@ internal static class PaintToolSuites
 
     [Suite("paint-upload",
         "a painted skin's texture takes a changed area of its bitmap: the renderer then holds a whole tint's bytes with Godot's "
-        + "mipmaps, on a new texture and on one handed over")]
+        + "mipmaps, on a new texture and on a finished cutout handed over, whose alpha stays")]
     internal static void Upload(TestContext ctx)
     {
         const int W = 96, H = 64;
@@ -66,8 +66,22 @@ internal static class PaintToolSuites
             return image;
         }
 
+        // A cutout as a pack can ship one, finished from the same bitmap.
+        Image Cut()
+        {
+            var image = Whole();
+            image.ClearMipmaps();
+            for (int i = 0; i < W * H; i += 3)
+            {
+                image.SetPixel(i % W, i / W, new Color(image.GetPixel(i % W, i / W), 0f));
+            }
+
+            image.GenerateMipmaps();
+            return image;
+        }
+
         var worn = TextureUpload.Create(Whole());
-        foreach (var picture in new[] { new PaintPicture(bm, colours), new PaintPicture(bm, colours, worn) })
+        foreach (var (picture, whole) in new (PaintPicture, Func<Image>)[] { (new PaintPicture(bm, colours), Whole), (new PaintPicture(Cut(), worn), Cut) })
         {
             foreach (var area in new[] { new PaintArea(13, 7, 30, 41), new PaintArea(95, 63, 1, 1), new PaintArea(-5, 50, 40, 40) })
             {
@@ -83,12 +97,13 @@ internal static class PaintToolSuites
             }
 
             using var shown = TextureUpload.ReadBack(picture.Texture);
-            using var whole = Whole();
-            ctx.Check(shown.GetData().AsSpan().SequenceEqual(whole.GetData()), $"the renderer holds the changed texels and their mipmaps ({(picture.Texture == worn ? "a texture handed over" : "a new texture")})");
+            using var want = whole();
+            ctx.Check(shown.GetData().AsSpan().SequenceEqual(want.GetData()), $"the renderer holds the changed texels and their mipmaps ({(picture.Texture == worn ? "a texture handed over" : "a new texture")})");
         }
     }
 
-    private static void Open(TestContext ctx, string suite, int scale, Action<Hand> check)
+    /// <summary>Runs a check in an editor with a job of one plain Devastator open.</summary>
+    internal static void Open(TestContext ctx, string suite, int scale, Action<Hand> check, OptionsStore? options = null)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
         ctx.RequireData(ctx.ChapterTextures("C1"), $"C1 textures");
@@ -108,7 +123,7 @@ internal static class PaintToolSuites
         try
         {
             PaintJobs.Current = PaintJobs.Open(folder, library.Skin);
-            editor = new PaintEditor(ctx.Data, ctx.DataRoot, folder, Path.Combine(root, "recovery"), null, id, () => { });
+            editor = new PaintEditor(ctx.Data, ctx.DataRoot, folder, Path.Combine(root, "recovery"), null, id, () => { }, options);
             ctx.Host.AddChild(editor);
             check(new Hand(ctx, editor, scale));
         }
@@ -414,7 +429,7 @@ internal static class PaintToolSuites
     }
 
     // The player's mouse and keys. Points are texels, sent as the view's pixels.
-    private sealed class Hand
+    internal sealed class Hand
     {
         public Hand(TestContext ctx, PaintEditor editor, int scale)
         {
@@ -426,7 +441,7 @@ internal static class PaintToolSuites
             Bench.Texture.Canvas.Size = new Vector2(900f, 500f);
             _ = Bench.Plane.Faces;
             Editor.Step(Dt);
-            ctx.Check(Bench.Texture.Target is { Skin: Wing } && Bench.Texture.Picture?.GetWidth() == 256 * scale, $"the wing shows at {scale}x");
+            ctx.Check(!Bench.ShowsTexture || (Bench.Texture.Target is { Skin: Wing } && Bench.Texture.Picture?.GetWidth() == 256 * scale), $"the wing shows at {scale}x");
         }
 
         public PaintEditor Editor { get; }

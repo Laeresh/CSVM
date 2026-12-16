@@ -247,7 +247,7 @@ internal static class PaintEditorSuites
         document.Begin(new PaintBrush(PaintLayer.Paint, 220, 30, 30));
         editor.Bench.Painting(document.Line(target, 20, 20, 200, 60));
         document.End();
-        editor.Bench.Painted();
+
     }
 
     private static void Press(Node under, string label) => Answer(Find<Button>(under, b => b.Text == label)!);

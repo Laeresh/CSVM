@@ -43,9 +43,11 @@ public static class PaintProjection
 
     /// <summary>All inside an outline of three or more points, on every surface seen there. The outline closes itself and may
     /// bend inwards; where it crosses itself, every other part is inside. Its edge is one texel soft.</summary>
+    /// <param name="hole">A second outline inside it that stays bare, or null.</param>
     public static IReadOnlyDictionary<PaintTarget, PaintMask> Polygon(
-        PaintedPlane plane, PaintView view, IReadOnlyList<Vector2> outline, bool linked = false, CancellationToken cancel = default) =>
-        outline.Count < 3 ? new Dictionary<PaintTarget, PaintMask>() : Cover(plane, view.Eye.Plain(), new Outline(plane, view, outline.Select(p => p.Plain()).ToArray()), linked, cancel);
+        PaintedPlane plane, PaintView view, IReadOnlyList<Vector2> outline, bool linked = false, IReadOnlyList<Vector2>? hole = null, CancellationToken cancel = default) =>
+        outline.Count < 3 ? new Dictionary<PaintTarget, PaintMask>()
+            : Cover(plane, view.Eye.Plain(), new Outline(plane, view, new[] { outline, hole ?? Array.Empty<Vector2>() }.Select(o => o.Select(p => p.Plain()).ToArray()).ToArray()), linked, cancel);
 
     /// <summary>Where a point of the texture lies on a face, as the weights of its corners B and C.</summary>
     internal static (float B, float C) Weights(PaintFace face, float x, float y)
@@ -348,17 +350,17 @@ public static class PaintProjection
     private sealed class Outline : Shape
     {
         private readonly PaintView _view;
-        private readonly Pixel[] _points;
+        private readonly Pixel[][] _loops;
         private readonly Pixel _low, _high;
 
         // The pixels one texel of a face spans, the width of the outline's soft edge there. 0 where it shows nothing.
         private readonly float[] _soft;
 
-        public Outline(PaintedPlane plane, PaintView view, Pixel[] points)
+        public Outline(PaintedPlane plane, PaintView view, Pixel[][] loops)
         {
-            (_view, _points, _soft) = (view, points, new float[plane.Faces.Length]);
-            _low = points.Aggregate(Pixel.Min);
-            _high = points.Aggregate(Pixel.Max);
+            (_view, _loops, _soft) = (view, loops, new float[plane.Faces.Length]);
+            _low = loops[0].Aggregate(Pixel.Min);
+            _high = loops[0].Aggregate(Pixel.Max);
             for (int f = 0; f < _soft.Length; f++)
             {
                 var face = plane.Faces[f];
@@ -385,13 +387,16 @@ public static class PaintProjection
                 return 0;
             bool inside = false;
             float nearest = float.MaxValue;
-            for (int i = 0, j = _points.Length - 1; i < _points.Length; j = i++)
+            foreach (var points in _loops)
             {
-                Pixel a = _points[j], b = _points[i], line = b - a;
-                if ((b.Y > p.Y) != (a.Y > p.Y) && p.X < (line.X * (p.Y - a.Y) / line.Y) + a.X)
-                    inside = !inside;
-                float length = line.LengthSquared(), along = length > 0f ? Math.Clamp(Pixel.Dot(p - a, line) / length, 0f, 1f) : 0f;
-                nearest = MathF.Min(nearest, Pixel.DistanceSquared(a + (line * along), p));
+                for (int i = 0, j = points.Length - 1; i < points.Length; j = i++)
+                {
+                    Pixel a = points[j], b = points[i], line = b - a;
+                    if ((b.Y > p.Y) != (a.Y > p.Y) && p.X < (line.X * (p.Y - a.Y) / line.Y) + a.X)
+                        inside = !inside;
+                    float length = line.LengthSquared(), along = length > 0f ? Math.Clamp(Pixel.Dot(p - a, line) / length, 0f, 1f) : 0f;
+                    nearest = MathF.Min(nearest, Pixel.DistanceSquared(a + (line * along), p));
+                }
             }
 
             float depth = MathF.Sqrt(nearest);

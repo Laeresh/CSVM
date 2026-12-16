@@ -58,6 +58,14 @@ public sealed record PaintView(Projection Clip, Vector3 Eye, Vector2 Size)
         return ((new Vector3(on.X, on.Y, on.Z) / on.W) - Eye).Normalized();
     }
 
+    /// <summary>The pixels a metre spans that stands across the view at a place.</summary>
+    public float PixelsPerMetre(Vector3 at)
+    {
+        var ray = at - Eye;
+        var across = ray.Cross(MathF.Abs(ray.Normalized().Y) < 0.9f ? Vector3.Up : Vector3.Right).Normalized() * 0.01f;
+        return Project(at - across) is { } a && Project(at + across) is { } b ? a.DistanceTo(b) / 0.02f : 0f;
+    }
+
     /// <summary>Where a place on the plane shows in the view, or null behind the eye.</summary>
     public Vector2? Project(Vector3 at) => Project(at.Plain()) is { } on ? new Vector2(on.X, on.Y) : null;
 
@@ -146,9 +154,21 @@ public sealed class PaintedPlane
                 Add(at.Reversed with { TwoSided = false }, on[i].Back);
         }
 
+        Middle = drawn.Aggregate(Vector3.Zero, (sum, d) => sum + d.At.A) / Math.Max(drawn.Count, 1);
         Faces = faces.ToArray();
         Tree = new FaceTree(Faces);
+
+        var wearing = Faces.Where(f => f.Own != null).Select(f => (f.Texel, Area: System.Numerics.Vector3.Cross(f.AB, f.AC).Length())).OrderBy(f => f.Texel).ToArray();
+        float half = wearing.Sum(f => f.Area) / 2f;
+        Texel = wearing.FirstOrDefault(f => (half -= f.Area) <= 0f).Texel;
     }
+
+    /// <summary>Gets the metres one texel spans on the plane: half its painted area has smaller ones, half larger. It turns
+    /// a brush size in texels into one size for the whole plane, so a stroke keeps its width from skin to skin.</summary>
+    public float Texel { get; }
+
+    /// <summary>Gets a place amid the plane, for a point of the view that meets none of it.</summary>
+    public Vector3 Middle { get; }
 
     internal PaintFace[] Faces { get; }
 

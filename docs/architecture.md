@@ -612,16 +612,18 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Paint/PaintEditor.cs`, the window: the job list or the open job, saving, leaving, the recovery offer and the dialogs' order.
 - `src/UI/Paint/PaintWorkbench.cs`, the open job's working area, which keeps its tool bar, texture list, two views and layer panel on one session.
 - `src/UI/Paint/PaintJobList.cs`, the page of paint jobs with New, Open, Duplicate, Rename and Remove.
-- `src/UI/Paint/PaintHand.cs`, the mouse and the keys on the flat view: one undo step from press to release.
-- `src/UI/Paint/PaintTool.cs`, the tools of the flat view: brush, eraser, line, rectangle, ellipse, fill, colour picker.
+- `src/UI/Paint/PaintHand.cs`, the mouse on the flat view and the keys of both: one undo step from press to release.
+- `src/UI/Paint/PaintPlaneHand.cs`, the mouse on the 3D view: one undo step from press to release, however late its projections come.
+- `src/UI/Paint/PaintQueue.cs`, a 3D stroke's projections on another thread, their masks handed back in order, engine-free.
+- `src/UI/Paint/PaintTool.cs`, the tools of both views: brush, eraser, line, rectangle, ellipse, fill, colour picker.
 - `src/UI/Paint/PaintPen.cs`, what every tool paints with: zone, free paint or light and dark, size, hardness, strength.
 - `src/UI/Paint/PaintToolBar.cs`, the tools' column: undo, redo, a button per tool and the picked tool's options.
 - `src/UI/Paint/PaintSkinList.cs`, the open plane's textures, one picked.
 - `src/UI/Paint/PaintTextureView.cs`, the flat view of the picked texture, with zoom, UV outline and cursor.
 - `src/UI/Paint/PaintFraming.cs`, where the flat view's picture lies: zoom, pan and fit, engine-free.
 - `src/UI/Paint/PaintViews.cs`, the finished, zones, free paint and surface views of a skin.
-- `src/UI/Paint/PaintPlaneView.cs`, the 3D view, `HangarPreviewStage` held still in the open document's paint.
-- `src/UI/Paint/PaintLayerPanel.cs`, the job's three default colours, what the brush paints and which view shows.
+- `src/UI/Paint/PaintPlaneView.cs`, the 3D view, `HangarPreviewStage` held still in the open document's paint, with zoom and the brush's edge.
+- `src/UI/Paint/PaintLayerPanel.cs`, the job's three default colours, what the brush paints, whether the flat view shows and what it shows.
 - `src/UI/Paint/PaintMessageBar.cs`, the line at the foot where a refusal or an export's folder stands.
 - `src/UI/Paint/PaintDialogs.cs`, the editor's dialogs: a question, a name, what to start a job or a plane with, and the export.
 - `src/UI/Paint/PaintExportForm.cs`, what the export dialog asks: plane, kind, pattern and folder, with the surfaces a pack leaves out.

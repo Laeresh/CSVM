@@ -1,9 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using CSVM.Mech3;
 using Godot;
 
 namespace CSVM.UI.Paint;
+
+/// <summary>Finds what a shape on the 3D view covers. It runs on another thread, so it reads no <see cref="PaintPen"/> and
+/// no document.</summary>
+internal delegate IReadOnlyDictionary<PaintTarget, PaintMask> PaintProject(CancellationToken stop);
 
 /// <summary>The values of <see cref="PaintPen"/> a tool uses. The tool bar shows their controls while it is picked.</summary>
 [Flags]
@@ -17,14 +22,39 @@ internal enum PaintOptions
     Tolerance = 16,
 }
 
-/// <summary>Where a tool works while the button is down.</summary>
+/// <summary>Where a tool works on the flat view while the button is down.</summary>
 /// <param name="Plane">Answers the plane's UV islands, or null without a 3D model. It can wait for them.</param>
 internal sealed record PaintSpot(PaintDocument Document, PaintTarget Target, PaintPen Pen, Func<PaintedPlane?> Plane);
 
 /// <summary>
-/// One tool of the flat view. <see cref="PaintHand"/> calls it from the press to the release, inside one undo
-/// step, and shows the changes it answers. Points are texels of the painted grid and may lie outside
-/// the skin. A new tool is a class of its own, added through <see cref="PaintToolBar.Add"/>.
+/// Where a tool works on the 3D view while the button is down. <paramref name="View"/> stays the same until the release.
+/// What the tool does goes through <paramref name="Project"/> and <paramref name="Do"/> and happens in that order.
+/// </summary>
+/// <param name="Project">Paints what a projection finds, once it has.</param>
+/// <param name="Do">Does a step on the document that needs no projection.</param>
+internal sealed record PaintAim(
+    PaintDocument Document, PaintPen Pen, PaintedPlane Plane, PaintView View, Action<PaintProject> Project, Action<Func<IReadOnlyList<PaintChange>>> Do)
+{
+    /// <summary>Gets the brush's radius in metres. A texel counts as <see cref="PaintedPlane.Texel"/> on every skin.</summary>
+    public float Radius => Pen.Size / 2f * Plane.Texel;
+
+    /// <summary>The width of a line as wide as the brush, in pixels of the view as they lie at one of its points.</summary>
+    public float LineAt(Vector2 at) => Radius * 2f * View.PixelsPerMetre(Plane.Pick(View, at)?.At ?? Plane.Middle);
+
+    /// <summary>Paints the brush's way from one point of the view to another.</summary>
+    public void Stroke(Vector2 from, Vector2 to)
+    {
+        var (plane, view, radius, hardness) = (Plane, View, Radius, Pen.Hardness / 100.0);
+        Project(stop => PaintProjection.Stroke(plane, view, from, to, radius, hardness, cancel: stop));
+    }
+}
+
+/// <summary>
+/// One tool. <see cref="PaintHand"/> calls it on the flat view, from the press to the release, inside one undo
+/// step, and shows the changes it answers. Points are texels of the painted grid there and may lie outside
+/// the skin. <see cref="PaintPlaneHand"/> calls it with a <see cref="PaintAim"/> and points of the 3D view. Every
+/// tool works there, since the flat view can be hidden. A new tool is a class of its own, added through
+/// <see cref="PaintToolBar.Add"/>.
 /// </summary>
 internal abstract class PaintTool(string name, Key key)
 {
@@ -49,6 +79,16 @@ internal abstract class PaintTool(string name, Key key)
 
     public virtual IReadOnlyList<PaintChange> Release(PaintSpot spot) => Nothing;
 
+    public abstract void Press(PaintAim aim, Vector2 at);
+
+    public virtual void Move(PaintAim aim, Vector2 at)
+    {
+    }
+
+    public virtual void Release(PaintAim aim)
+    {
+    }
+
     /// <summary>Gives up what is not painted yet.</summary>
     public virtual void Drop()
     {
@@ -56,6 +96,11 @@ internal abstract class PaintTool(string name, Key key)
 
     /// <summary>Draws what a release would paint.</summary>
     public virtual void Draw(PaintTextureView view, PaintPen pen, Color colour)
+    {
+    }
+
+    /// <summary>The same on the 3D view.</summary>
+    public virtual void Draw(PaintPlaneView view, PaintPen pen, Color colour)
     {
     }
 }
@@ -79,12 +124,27 @@ internal sealed class PaintBrushTool(string name, Key key, bool erases) : PaintT
         _last = at;
         return spot.Document.Line(spot.Target, from.X, from.Y, at.X, at.Y);
     }
+
+    public override void Press(PaintAim aim, Vector2 at)
+    {
+        _last = at;
+        aim.Stroke(at, at);
+    }
+
+    public override void Move(PaintAim aim, Vector2 at)
+    {
+        aim.Stroke(_last, at);
+        _last = at;
+    }
 }
 
 /// <summary>A shape drawn from the press to the release, which paints it. Until then it stands under the mouse.</summary>
 internal sealed class PaintShapeTool(string name, Key key, PaintShapeTool.Shape shape) : PaintTool(name, key)
 {
     private (Vector2 From, Vector2 To)? _drawn;
+
+    // On the 3D view the width of an outline in its pixels, else null.
+    private float? _line;
 
     internal enum Shape
     {
@@ -98,7 +158,7 @@ internal sealed class PaintShapeTool(string name, Key key, PaintShapeTool.Shape 
 
     public override IReadOnlyList<PaintChange> Press(PaintSpot spot, Vector2 at)
     {
-        _drawn = (at, at);
+        (_drawn, _line) = ((at, at), null);
         return Nothing;
     }
 
@@ -131,11 +191,53 @@ internal sealed class PaintShapeTool(string name, Key key, PaintShapeTool.Shape 
         return from == to || mask == null ? Nothing : spot.Document.Cover(spot.Target, mask);
     }
 
+    public override void Press(PaintAim aim, Vector2 at) => (_drawn, _line) = ((at, at), aim.LineAt(at));
+
+    public override void Move(PaintAim aim, Vector2 at) => _drawn = _drawn is { } drawn ? (drawn.From, at) : null;
+
+    public override void Release(PaintAim aim)
+    {
+        if (_drawn is not { } drawn)
+        {
+            return;
+        }
+
+        _drawn = null;
+        if (shape == Shape.Line)
+        {
+            aim.Stroke(drawn.From, drawn.To);
+        }
+        else if (drawn.From != drawn.To)
+        {
+            // As the view shows it, so it lies on the plane as the preview stood over it.
+            var (plane, view) = (aim.Plane, aim.View);
+            var (points, hole) = Between(drawn.From, drawn.To, aim.Pen.Filled ? null : _line);
+            aim.Project(stop => PaintProjection.Polygon(plane, view, points, hole: hole, cancel: stop));
+        }
+    }
+
     public override void Drop() => _drawn = null;
+
+    public override void Draw(PaintPlaneView view, PaintPen pen, Color colour)
+    {
+        if (_drawn is not { } drawn || _line is not { } line)
+        {
+            return;
+        }
+
+        if (shape == Shape.Line)
+        {
+            view.DrawLine(drawn.From, drawn.To, pen.Size);
+            return;
+        }
+
+        var (points, hole) = Between(drawn.From, drawn.To, pen.Filled ? null : line);
+        view.DrawShape(points, colour, hole);
+    }
 
     public override void Draw(PaintTextureView view, PaintPen pen, Color colour)
     {
-        if (_drawn is not { } drawn)
+        if (_drawn is not { } drawn || _line != null)
         {
             return;
         }
@@ -147,16 +249,8 @@ internal sealed class PaintShapeTool(string name, Key key, PaintShapeTool.Shape 
             return;
         }
 
-        var (low, high) = (from.Min(to), from.Max(to));
-        if (pen.Filled)
-        {
-            view.DrawShape(Points(low, high), colour);
-            return;
-        }
-
-        // An outline is the space between the shape grown and the shape shrunk by half the line.
-        Vector2 half = new Vector2(pen.Size, pen.Size) / 2f, middle = (low + high) / 2f;
-        view.DrawShape(Points(low - half, high + half), colour, Points((low + half).Min(middle), (high - half).Max(middle)));
+        var (points, hole) = Between(from, to, pen.Filled ? null : pen.Size);
+        view.DrawShape(points, colour, hole);
     }
 
     private static Vector2[] Capsule(Vector2 from, Vector2 to, float radius)
@@ -172,6 +266,19 @@ internal sealed class PaintShapeTool(string name, Key key, PaintShapeTool.Shape 
         }
 
         return points;
+    }
+
+    // The shape between two corners. An outline is the space between the shape grown and the shape shrunk by half the line.
+    private (Vector2[] Points, Vector2[]? Hole) Between(Vector2 from, Vector2 to, float? line)
+    {
+        var (low, high) = (from.Min(to), from.Max(to));
+        if (line is not { } width)
+        {
+            return (Points(low, high), null);
+        }
+
+        Vector2 half = new Vector2(width, width) / 2f, inner = low + half, outer = high - half;
+        return (Points(low - half, high + half), inner.X < outer.X && inner.Y < outer.Y ? Points(inner, outer) : null);
     }
 
     private Vector2[] Points(Vector2 low, Vector2 high)
@@ -202,6 +309,15 @@ internal sealed class PaintFillTool(string name, Key key) : PaintTool(name, key)
         var (x, y) = ((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y));
         return spot.Plane()?.Fill(spot.Document, spot.Target, x, y, spot.Pen.Tolerance) ?? spot.Document.Fill(spot.Target, x, y, spot.Pen.Tolerance);
     }
+
+    public override void Press(PaintAim aim, Vector2 at)
+    {
+        if (aim.Plane.Pick(aim.View, at) is { Target: { } target } hit)
+        {
+            int tolerance = aim.Pen.Tolerance;
+            aim.Do(() => aim.Plane.Fill(aim.Document, target, hit.X, hit.Y, tolerance));
+        }
+    }
 }
 
 /// <summary>Takes the zone or the colour under the mouse for the brush.</summary>
@@ -222,4 +338,22 @@ internal sealed class PaintPickTool(string name, Key key) : PaintTool(name, key)
     }
 
     public override IReadOnlyList<PaintChange> Move(PaintSpot spot, Vector2 at) => Press(spot, at);
+
+    public override void Press(PaintAim aim, Vector2 at)
+    {
+        if (aim.Plane.Pick(aim.View, at) is { Target: { } target } hit)
+        {
+            aim.Do(() =>
+            {
+                if (aim.Document.Pick(target, hit.X, hit.Y) is { } pick)
+                {
+                    aim.Pen.Take(pick);
+                }
+
+                return Nothing;
+            });
+        }
+    }
+
+    public override void Move(PaintAim aim, Vector2 at) => Press(aim, at);
 }

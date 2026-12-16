@@ -8,7 +8,7 @@ namespace CSVM.Mech3;
 
 /// <summary>A painted skin as a texture on screen that follows its bitmap by areas. A change tints the area alone, through
 /// <see cref="PlanePainter.TintArea"/>, and works out only the mip levels under it. The texture equals the one a whole
-/// tint and Godot's own mipmaps give. It is opaque.</summary>
+/// tint and Godot's own mipmaps give. Its alpha never changes.</summary>
 public sealed class PaintPicture
 {
     // Rows of one area below which a level is not worth spreading over the cores.
@@ -17,27 +17,31 @@ public sealed class PaintPicture
     private readonly List<(int At, int Width, int Height)> _levels = new();
     private readonly byte[] _chain;
 
-    /// <param name="onto">The texture to keep up to date, RGBA8 with mipmaps in the bitmap's size, or null for a new one.</param>
-    public PaintPicture(PaintBitmap bm, byte[][] colors, ImageTexture? onto = null)
+    /// <summary>A new opaque texture of <paramref name="bm"/>.</summary>
+    public PaintPicture(PaintBitmap bm, byte[][] colors)
     {
-        int size = 0;
-        for (int w = bm.Width, h = bm.Height; ; w = Math.Max(1, w / 2), h = Math.Max(1, h / 2))
-        {
-            _levels.Add((size, w, h));
-            size += w * h * 4;
-            if (w == 1 && h == 1)
-            {
-                break;
-            }
-        }
-
-        _chain = new byte[size];
+        _chain = new byte[Measure(bm.Width, bm.Height)];
         Array.Fill(_chain, (byte)255);
         Compose(bm, colors, new PaintArea(0, 0, bm.Width, bm.Height));
-        Texture = onto ?? TextureUpload.Create(Picture());
+        Texture = TextureUpload.Create(Picture());
+    }
+
+    /// <summary>A skin finished as a plane wears it.</summary>
+    /// <param name="finished">RGBA8 with mipmaps. It goes to the texture, so never touch it again.</param>
+    /// <param name="onto">The texture that takes it and is kept up to date, or null for a new one.</param>
+    public PaintPicture(Image finished, ImageTexture? onto)
+    {
+        int size = Measure(finished.GetWidth(), finished.GetHeight());
+        _chain = finished.GetData();
+        if (_chain.Length != size)
+        {
+            throw new ArgumentException($"{_chain.Length} bytes are no RGBA8 picture with mipmaps of {finished.GetWidth()}x{finished.GetHeight()}");
+        }
+
+        Texture = onto ?? TextureUpload.Create(finished);
         if (onto != null)
         {
-            TextureUpload.Replace(onto, Picture());
+            TextureUpload.Replace(onto, finished);
         }
     }
 
@@ -69,6 +73,21 @@ public sealed class PaintPicture
         }
     }
 
+    // Lists the mip levels of a picture and answers the bytes of all.
+    private int Measure(int width, int height)
+    {
+        int size = 0;
+        for (int w = width, h = height; ; w = Math.Max(1, w / 2), h = Math.Max(1, h / 2))
+        {
+            _levels.Add((size, w, h));
+            size += w * h * 4;
+            if (w == 1 && h == 1)
+            {
+                return size;
+            }
+        }
+    }
+
     private Image Picture() => Image.CreateFromData(_levels[0].Width, _levels[0].Height, true, Image.Format.Rgba8, _chain);
 
     private void Compose(PaintBitmap bm, byte[][] colors, PaintArea area)
@@ -90,7 +109,7 @@ public sealed class PaintPicture
                 for (int x = part.X; x < part.Right; x++)
                 {
                     int a = x * 2 * 4, b = Math.Min((x * 2) + 1, pw - 1) * 4, o = to + (((y * w) + x) * 4);
-                    for (int k = 0; k < 4; k++)
+                    for (int k = 0; k < 3; k++)
                     {
                         _chain[o + k] = (byte)((_chain[upper + a + k] + _chain[upper + b + k] + _chain[lower + a + k] + _chain[lower + b + k] + 2) >> 2);
                     }

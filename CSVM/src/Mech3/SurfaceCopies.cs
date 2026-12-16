@@ -28,7 +28,7 @@ internal sealed class SurfaceCopies
     // face. Back is null for both faces.
     private readonly Dictionary<(ShaderMaterial Skin, string? Surface, bool? Back), (ShaderMaterial Material, string Texture)> _worn = new();
 
-    // The texture and surface of every copy the paint has.
+    // The texture and surface of every copy the paint has or keeps room for.
     private HashSet<(string Texture, string Surface)> _copied = new();
 
     public SurfaceCopies(GameZ gamez, GameZNode root) => (_gamez, _root) = (gamez, root);
@@ -233,7 +233,7 @@ internal sealed class SurfaceCopies
         {
             foreach (string surface in surfaces.Of(texture)!.Names)
             {
-                if (painter.CopyFor(texture, surface) != null)
+                if (painter.Scheme.DividesSurfaces || painter.CopyFor(texture, surface) != null)
                     copied.Add((texture.ToLowerInvariant(), surface));
             }
         }

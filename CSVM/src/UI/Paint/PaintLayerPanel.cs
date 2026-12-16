@@ -13,6 +13,9 @@ internal sealed partial class PaintLayerPanel : PanelContainer
 {
     private readonly PaintPen _pen;
     private readonly VBoxContainer _column = new();
+
+    // What only the flat view needs.
+    private readonly VBoxContainer _flat = new();
     private readonly ColorPickerButton[] _colours = new ColorPickerButton[3];
     private readonly ColorPickerButton _free = Picker();
     private readonly Dictionary<PaintInk, Button> _inks = new();
@@ -24,7 +27,7 @@ internal sealed partial class PaintLayerPanel : PanelContainer
     {
         _pen = pen;
         AddChild(_column);
-        Title(Lines.Text("paint.colors"));
+        _column.AddChild(new Label { Text = Lines.Text("paint.colors") });
         var pickers = Row();
         var zones = Row();
         for (int i = 0; i < _colours.Length; i++)
@@ -50,15 +53,19 @@ internal sealed partial class PaintLayerPanel : PanelContainer
         Ink(surface, PaintInk.Light, Lines.Text("paint.light"));
         Ink(surface, PaintInk.Dark, Lines.Text("paint.dark"));
 
-        Title(Lines.Text("paint.view"));
+        Texture = new CheckBox { Text = Lines.Text("paint.flat_view"), ButtonPressed = true };
+        _column.AddChild(Texture);
+        _column.AddChild(_flat);
+        _flat.AddChild(new Label { Text = Lines.Text("paint.view") });
         View(PaintViewKind.Finished, Lines.Text("paint.finished"));
         View(PaintViewKind.Zones, Lines.Text("paint.zones"));
         View(PaintViewKind.Paint, Lines.Text("paint.free_paint"));
         View(PaintViewKind.Surface, Lines.Text("paint.surface"));
         Outline = new CheckBox { Text = Lines.Text("paint.outline"), ButtonPressed = true };
-        _column.AddChild(Outline);
+        _flat.AddChild(Outline);
         Fitting = new Button { Text = Lines.Text("paint.fit"), TooltipText = "Ctrl+0" };
-        _column.AddChild(Fitting);
+        _flat.AddChild(Fitting);
+        Texture.Toggled += on => _flat.Visible = on;
         _pen.Changed += ShowPen;
         ShowPen();
         Look(PaintViewKind.Finished);
@@ -68,6 +75,9 @@ internal sealed partial class PaintLayerPanel : PanelContainer
     public event Action<int, byte[]>? ColourPicked;
 
     public event Action<PaintViewKind>? ViewPicked;
+
+    /// <summary>Gets the switch that shows the flat view, and hides it with all that serves it alone.</summary>
+    public CheckBox Texture { get; }
 
     /// <summary>Gets the switch of the flat view's UV outline.</summary>
     public CheckBox Outline { get; }
@@ -157,8 +167,6 @@ internal sealed partial class PaintLayerPanel : PanelContainer
         }
     }
 
-    private void Title(string text) => _column.AddChild(new Label { Text = text });
-
     private HBoxContainer Row()
     {
         var row = new HBoxContainer();
@@ -168,7 +176,7 @@ internal sealed partial class PaintLayerPanel : PanelContainer
 
     private void Ink(HBoxContainer row, PaintInk ink, string text) => row.AddChild(_inks[ink] = Toggle(text, _inkGroup, () => _pen.Ink = ink));
 
-    private void View(PaintViewKind kind, string text) => _column.AddChild(_views[kind] = Toggle(text, _viewGroup, () => ViewPicked?.Invoke(kind)));
+    private void View(PaintViewKind kind, string text) => _flat.AddChild(_views[kind] = Toggle(text, _viewGroup, () => ViewPicked?.Invoke(kind)));
 
     private void ShowPen()
     {

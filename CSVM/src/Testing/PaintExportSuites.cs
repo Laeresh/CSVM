@@ -112,7 +112,6 @@ internal static class PaintExportSuites
         session.Document!.Begin(new PaintBrush(PaintLayer.Paint, 250, 10, 250));
         editor.Bench.Painting(session.Document.Line(target, 10, 10, 60, 30));
         session.Document.End();
-        editor.Bench.Painted();
         var want = session.Document.Finished(target);
 
         var form = Opened(editor);

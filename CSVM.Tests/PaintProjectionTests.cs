@@ -14,12 +14,12 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class PaintProjectionTests
 {
-    private const string Body = "tst_body";
-    private const string Wing = "tst_wing";
-    private static readonly Dictionary<string, (int, int)> Skins = new() { [Body] = (128, 128), [Wing] = (256, 64) };
+    internal const string Body = "tst_body";
+    internal const string Wing = "tst_wing";
+    internal static readonly Dictionary<string, (int Width, int Height)> Skins = new() { [Body] = (128, 128), [Wing] = (256, 64) };
 
     // From above and the side, so both the body's side and the wing's top are seen.
-    private static readonly PaintView View = Look(new Vector3(6f, 5f, 3f), new Vector3(1.5f, 0.5f, 0f));
+    internal static readonly PaintView View = Look(new Vector3(6f, 5f, 3f), new Vector3(1.5f, 0.5f, 0f));
 
     [Fact]
     public void AStrokeFromTheBodyToTheWingCoversBothSkinsUpToTheirSeam()
@@ -83,6 +83,26 @@ public class PaintProjectionTests
         }
 
         Assert.True(inside > 1000 && hidden > 100, $"{inside} {hidden}");
+    }
+
+    [Fact]
+    public void AHoleInAnOutlineStaysBareAndItsEdgesMeetNothing()
+    {
+        var plane = Plane(Fuselage());
+        var view = Look(new Vector3(2f, 8f, 0.1f), new Vector3(2f, 0f, 0f));
+        Vector2[] Box(float x, float z) => new[] { new Vector3(2f - x, 0f, -z), new Vector3(2f + x, 0f, -z), new Vector3(2f + x, 0f, z), new Vector3(2f - x, 0f, z) }
+            .Select(p => view.Project(p)!.Value).ToArray();
+        var mask = PaintProjection.Polygon(plane, view, Box(1.5f, 0.8f), hole: Box(1f, 0.4f)).Single(m => m.Key.Skin == Wing).Value;
+        for (int x = 0; x < 256; x++)
+        {
+            for (int y = 0; y < 64; y++)
+            {
+                float far = MathF.Abs(((x + 0.5f) / 64f) - 2f), side = MathF.Abs(((y + 0.5f) / 32f) - 1f);
+                if (MathF.Abs(far - 1.5f) < 0.05f || MathF.Abs(far - 1f) < 0.05f || MathF.Abs(side - 0.8f) < 0.05f || MathF.Abs(side - 0.4f) < 0.05f)
+                    continue;
+                Assert.Equal(far < 1.5f && side < 0.8f && !(far < 1f && side < 0.4f) ? 255 : 0, At(mask, x, y));
+            }
+        }
     }
 
     [Fact]
@@ -199,20 +219,20 @@ public class PaintProjectionTests
         Assert.All(answers, a => Assert.Equal(answers[0], a));
     }
 
-    private static Vector2 On(Vector3 at) => View.Project(at)!.Value;
+    internal static Vector2 On(Vector3 at) => View.Project(at)!.Value;
 
-    private static PaintView Look(Vector3 from, Vector3 to) =>
-        PaintView.Of(new Transform3D(Basis.Identity, from).LookingAt(to, Vector3.Up), Projection.CreatePerspective(40f, 1.6f, 0.1f, 100f, false), new Vector2(1600f, 1000f));
-
-    private static PaintedPlane Plane(IEnumerable<DrawnTriangle> drawn, bool divide = true)
+    internal static PaintedPlane Plane(IEnumerable<DrawnTriangle> drawn, bool divide = true)
     {
         var all = drawn.ToList();
         return new PaintedPlane(all, t => divide ? SkinSurfaces.Divide(all.Where(d => d.Texture == t).Select(d => d.Rest).ToList()) : null, Skins);
     }
 
     // The body's side at x = 0, 2 m high and deep, and a wing that leaves it at its foot, 4 m wide.
-    private static IEnumerable<DrawnTriangle> Fuselage() => Quad(Body, new(0f, 0f, -1f), new(0f, 2f, 0f), new(0f, 0f, 2f))
+    internal static IEnumerable<DrawnTriangle> Fuselage() => Quad(Body, new(0f, 0f, -1f), new(0f, 2f, 0f), new(0f, 0f, 2f))
         .Concat(Quad(Wing, new(0f, 0f, -1f), new(0f, 0f, 2f), new(4f, 0f, 0f)));
+
+    private static PaintView Look(Vector3 from, Vector3 to) =>
+        PaintView.Of(new Transform3D(Basis.Identity, from).LookingAt(to, Vector3.Up), Projection.CreatePerspective(40f, 1.6f, 0.1f, 100f, false), new Vector2(1600f, 1000f));
 
     // Two wings with one texture between them, mirrored about x = 0.
     private static IEnumerable<DrawnTriangle> Wings()

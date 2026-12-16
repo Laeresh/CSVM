@@ -9,8 +9,9 @@ namespace CSVM.UI.Paint;
 
 /// <summary>
 /// The painter's hand on the flat view. It runs the picked <see cref="PaintTool"/> from the button's press to its release as
-/// one undo step. It also takes the keys for tools, undo, brush size and zoom. A stroke ends where the window loses the focus
-/// or closes. While one is under way no key works but Escape, which drops a shape. Text fields keep their keys.
+/// one undo step. It also takes the keys for tools, undo, brush size and zoom, and holds the 3D view's
+/// <see cref="PaintPlaneHand"/>. A stroke ends where the window loses the focus or closes. While one is under way no key
+/// works but Escape, which drops a shape. Text fields keep their keys.
 /// </summary>
 internal sealed partial class PaintHand : Node
 {
@@ -18,15 +19,17 @@ internal sealed partial class PaintHand : Node
     private const double SizeStep = 0.15;
 
     private readonly PaintWorkbench _bench;
+    private readonly PaintPlaneHand _plane;
     private (PaintTool Tool, PaintSpot Spot)? _stroke;
     private bool _painted;
 
     public PaintHand(PaintWorkbench bench)
     {
         _bench = bench;
+        _plane = new PaintPlaneHand(bench);
         bench.Texture.Pressed += Press;
         bench.Texture.Moved += Move;
-        bench.Texture.Released += () => Finish();
+        bench.Texture.Released += Finish;
         bench.Texture.Drawing += Draw;
         bench.Tools.UndoPressed += Undo;
         bench.Tools.RedoPressed += Redo;
@@ -39,11 +42,21 @@ internal sealed partial class PaintHand : Node
         if (what == NotificationApplicationFocusOut || what == NotificationWMWindowFocusOut)
         {
             Finish();
+            _plane.Finish();
         }
     }
 
-    // ⚠ The 3D view is gone by now, so the stroke is kept and not shown.
-    public override void _ExitTree() => Finish(show: false);
+    // The editor writes its recovery copy after this.
+    public override void _ExitTree() => Settle();
+
+    public void Step() => _plane.Step();
+
+    /// <summary>Ends the stroke under way on either view and waits until the document holds it.</summary>
+    public void Settle()
+    {
+        Finish();
+        _plane.Settle();
+    }
 
     public override void _UnhandledKeyInput(InputEvent @event)
     {
@@ -58,6 +71,13 @@ internal sealed partial class PaintHand : Node
             {
                 stroke.Tool.Drop();
                 _bench.Texture.Redraw();
+            }
+        }
+        else if (_plane.Painting)
+        {
+            if (key.Keycode == Key.Escape)
+            {
+                _plane.Drop();
             }
         }
         else if (!(key.IsCommandOrControlPressed() ? Command(key) : Plain(key)))
@@ -79,7 +99,7 @@ internal sealed partial class PaintHand : Node
                 Redo();
                 return true;
             case Key.Key0 or Key.Kp0:
-                _bench.Texture.Fit();
+                _bench.Fit();
                 return true;
             default:
                 return false;
@@ -98,7 +118,7 @@ internal sealed partial class PaintHand : Node
 
         if (key.Keycode is Key.Plus or Key.Equal or Key.KpAdd or Key.Minus or Key.KpSubtract)
         {
-            _bench.Texture.Zoom(key.Keycode is Key.Minus or Key.KpSubtract ? -1f : 1f);
+            _bench.Zoom(key.Keycode is Key.Minus or Key.KpSubtract ? -1f : 1f);
             return true;
         }
 
@@ -113,7 +133,19 @@ internal sealed partial class PaintHand : Node
 
     private void Press(Vector2 at)
     {
-        if (_stroke != null || _bench.Document is not { } document || _bench.Texture.Target is not { } target || _bench.Tools.Tool is not { } tool)
+        if (_stroke != null || _bench.Document is not { } document || _bench.Tools.Tool is not { } tool)
+        {
+            return;
+        }
+
+        _plane.Settle();
+        if (tool.Paints)
+        {
+            // The flat view may show a surface's own copy, which would hide paint on the skin below it.
+            _bench.OpenShared();
+        }
+
+        if (_bench.Texture.Target is not { } target)
         {
             return;
         }
@@ -147,7 +179,7 @@ internal sealed partial class PaintHand : Node
         }
     }
 
-    private void Finish(bool show = true)
+    private void Finish()
     {
         if (_stroke is not { } stroke)
         {
@@ -161,10 +193,9 @@ internal sealed partial class PaintHand : Node
             stroke.Spot.Document.End();
         }
 
-        if (_painted && show)
+        if (_painted)
         {
             _bench.Messages.Clear();
-            _bench.Painted();
         }
     }
 
@@ -177,16 +208,16 @@ internal sealed partial class PaintHand : Node
         }
     }
 
-    private void Undo() => Step(_bench.Document?.Undo());
+    private void Undo() => Turn(d => d.Undo());
 
-    private void Redo() => Step(_bench.Document?.Redo());
+    private void Redo() => Turn(d => d.Redo());
 
-    private void Step(IReadOnlyList<PaintChange>? changes)
+    private void Turn(Func<PaintDocument, IReadOnlyList<PaintChange>> step)
     {
-        if (changes is { Count: > 0 })
+        Settle();
+        if (_bench.Document is { } document && step(document) is { Count: > 0 } changes)
         {
             _bench.Painting(changes);
-            _bench.Painted();
         }
     }
 
@@ -197,8 +228,7 @@ internal sealed partial class PaintHand : Node
             return;
         }
 
-        var (r, g, b) = _bench.Pen.Shown(colours);
-        tool.Draw(_bench.Texture, _bench.Pen, new Color(Color.Color8(r, g, b), _bench.Pen.Strength / 100f));
+        tool.Draw(_bench.Texture, _bench.Pen, _bench.Pen.Wet(colours));
         if (tool.Options(_bench.Pen).HasFlag(PaintOptions.Size))
         {
             _bench.Texture.DrawBrush(_bench.Pen.Size);

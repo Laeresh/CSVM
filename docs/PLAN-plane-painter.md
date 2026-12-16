@@ -38,7 +38,7 @@ Rows 1 to 17 are the user's answers. Rows 18 to 24 are defaults the user accepte
 |---|---|---|
 | 1 | Where does the painter live? | **Inside CSVM**, since it already loads every plane and repaints it live |
 | 2 | What does it produce? | **New named paint jobs** beside the originals |
-| 3 | Where does the player paint? | **Flat texture and 3D plane, side by side** |
+| 3 | Where does the player paint? | **Flat texture and 3D plane, side by side**; the flat one can be hidden |
 | 4 | Layers | **Three planes (colour zones, free paint, surface)**, with placed items movable until flattened |
 | 5 | Planes | **Stock planes and HD models with the original layout first**, other HD models and plane mods after |
 | 6 | Resolution | **1x, 2x or 4x per job**, 4x by default |
@@ -130,7 +130,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 5. ☑ The editor window: entry points, job list, saving and recovery
 6. ☑ Flat view: the three layers, brush, eraser, fill, colour picker, undo
-7. ◐ 3D view: live preview, picking, and painting on the plane
+7. ☑ 3D view: live preview, picking, and painting on the plane
 8. ☐ The linked-places switch, and showing where else paint lands
 
 ### Wave C, placed items and the polygon tool
@@ -561,9 +561,9 @@ shows to a co-op guest on the refit page, in a headset, without a paint folder o
 | C10 outline and selection | `PaintPlaneView`; the selection belongs on `PaintWorkbench`, which every tool sees |
 | D12, D13 | `PaintJobList` buttons for whole jobs, `PaintEditor`'s header for the open one |
 
-A tool draws into `PaintSession.Document`. Its `PaintChange`s go to `PaintWorkbench.Painting`, and `Painted` follows
-after each finished stroke and paints every texture of the 3D view again. Where `CanPaint` answers false, the reason goes
-to `PaintWorkbench.Messages`. `PaintHand` does all of this for a tool of the flat view.
+A tool draws into `PaintSession.Document`. Its `PaintChange`s go to `PaintWorkbench.Painting`, from which both views take the
+changed areas. Where `CanPaint` answers false, the reason goes to `PaintWorkbench.Messages`. `PaintHand` does all of this for
+a tool of the flat view and `PaintPlaneHand` for one of the 3D view.
 
 **Verified.** The complete `RunTests.ps1` passes on the plan branch with B5 in it: 10967 units, 601 engine suites, 13 goldens
 identical. The release tier was not run. The German and Japanese texts were not looked at on screen.
@@ -606,7 +606,7 @@ texture. The UV outline draws where a surface's faces end and can be turned off.
   and marks the job unsaved.
 - **A fill** stays on its UV island and takes the 8-texel margin with it. A click on texels the plane never shows does nothing.
 - **Upload.** `PaintPicture.Update` tints the changed area, works out its mip levels and sends the whole chain. The flat
-  view does it once a frame. B7 binds one to each texture the plane wears. The 3D view follows at the end of a stroke.
+  view does it once a frame, and so does the 3D view with each texture the plane wears.
 - **Hex colours.** Every picker has Godot's own hex field. It takes 3, 4, 6 or 8 digits with or without `#`, in either case
   and with spaces around, by Enter or by closing the picker, and never makes a colour transparent. Four and eight digits
   lose their alpha. A text of 1, 2, 5 or 7 digits gave some other colour, and now changes nothing.
@@ -676,9 +676,58 @@ development machine (A1), one 256x256 brush step, composite, mipmaps and upload 
 
 **⚠ Traps.** Cap the undo history by memory, not by count: one full 4x fill is far larger than a dab.
 
-## B7 ◐ 3D view: live preview, picking, and painting on the plane
+## B7 ☑ 3D view: live preview, picking, and painting on the plane
 
-**The projection is in, nothing on screen uses it.** `PlaneBuilder.DrawnTriangles` collects the triangles of a built plane at
+**Landed.** Every tool paints on the 3D plane, and every stroke shows on it as it is made, from either view. The left button
+paints, the middle or right button and the arrow keys turn, the wheel zooms about the mouse, and Ctrl+0 or Fit shows all.
+
+- **Where paint lands.** A 3D stroke goes into the own copy of each surface it meets, the flat view paints the shared skin. A
+  press on the plane opens the texture under it in the flat view, with that surface's copy once it has one, and once a
+  stroke. A press on the flat view or a pick in the list shows the shared skin again. The eraser on the plane
+  takes paint off the copy; zones and shading painted on the shared skin stay below it.
+- **The brush's size, one rule.** The size is a diameter in texels. On the plane a texel counts as the plane's median texel by
+  area (`PaintedPlane.Texel`: 4.9 mm on the Devastator, 8.2 on the Hellhound, 15.4 on the Balmoral, at 4x), so a stroke
+  keeps one width over all skins. The large skins' own medians lie from 0.5 to 1.6 times that, small spinners' and
+  gondolas' further off, so a stroke there comes out wider or narrower in texels than on the flat view. The cursor is a
+  ring of that size flat on the surface.
+- **Rectangle and ellipse** lie on the plane as they stood over it in the view. Their outline is as wide as the brush where
+  the press was. The preview stands until the release.
+- **The flat view can be hidden** ("Texture View"). The plane takes the whole middle, and the texture list, the view
+  buttons, UV Outline and Fit go too. The choice is in `options.json` (`paintTextureView`), never in a paint job, and `--det`
+  runs neither read nor write it. Both views show at first.
+- **One stroke is one undo step.** Projections run one at a time on another thread (`PaintQueue`), and the document's steps wait
+  for them in order on the main thread. Undo, Save, a change of plane, a press on the flat view and closing
+  wait for the rest first. The plane stands still during a stroke. A projection that does not end within 10 s is given up.
+- **At rest** the camera fits the plane's own points from the angle it has, no longer its whole sphere.
+- `--paint-editor` without `--screenshot` opened the menu. It now opens the editor, as `docs/cli.md` says.
+
+- **From the mouse's move to the paint on screen**, 30-pixel moves at the 4x skins, optimised build, 1280x720, the CPU at 27 to 98 %
+  before the runs. The median is 4 to 14 ms on the stock Devastator, Hellhound and Balmoral, and nine in ten take under
+  50 ms. The HD Devastator (51,329 faces, the same skin sizes) has a median of 10 ms, nine in ten under 42 ms. Single
+  moves, most likely first touches of a surface, reach 350 ms. The stroke then lags but the window does not stop.
+- **The hang and the crash of the early projection did not come back, and their cause is not found.** The editor's own queue
+  took 76,000 strokes of one to four 400-pixel legs: 40,000 on the Hellhound, 8,000 on the HD Devastator,
+  10,000 on the stock one, 6,000 each on the Balmoral, Bloodhawk and Fury. One in five was undone at once and one in four lost
+  the focus. As many single strokes ran four at a time, 9,600 of them stopped anywhere. Six of the thirteen runs changed how
+  .NET compiles (no tiered compilation, no profile, early replacement on the stack). None hung, died or failed.
+  One single stroke took 3.5 s in the run with early replacement, and the same strokes again took 92 ms at most.
+- **The line in a stroke on the Balmoral's ridge** stays. It shows where a painted texel lies beside a bare one that another part
+  of the same surface wears, since the two islands touch in the texture: 75 of 89 such pixels in one view. Paint on
+  that neighbour would put a line on the other part.
+- **Paint outside an outline** is the texture repeating on a tiled surface, and up to 21 pixels a view beside it, most under 3
+  pixels out. Their cause is not proven. A stroke along the Devastator's wing edge shows on its other leading edge for
+  the same repeat.
+- **The editor's textures are the flown ones**, byte for byte with mipmaps and alpha, for each skin the job paints (suite
+  `paint-plane-flown`). A skin nobody painted flies in its pattern at 1x, which the editor shows enlarged.
+- **Left out.** Painting a zone or light and dark while the flat view shows another layer does not switch that view, as a flat stroke does.
+
+**For later items.** Whoever reads the document calls `PaintWorkbench.Settle` first; D12's export of the open job has to.
+A tool of C10 or C9 gets `PaintAim.Project`, and everything it queues falls into the stroke's one undo step. B8's surface
+picker sets the surface `PaintWorkbench.Open` sets now.
+
+**Verified.** <pending orchestrator run>
+
+**The projection below it.** `PlaneBuilder.DrawnTriangles` collects the triangles of a built plane at
 rest, HD meshes included. `PaintedPlane` (`src/Mech3/PaintedPlane.cs`) and `PaintProjection` hold the rest, engine-free.
 `Pick` answers surface, skin, texel and position under a point of the view. `Dab`, `Stroke` and `Polygon` answer with
 one `PaintMask` per `PaintTarget`, which go into `PaintDocument.Cover` as they are.
@@ -703,16 +752,13 @@ one `PaintMask` per `PaintTarget`, which go into `PaintDocument.Cover` as they a
   a dab 0.3 ms (at most 10 ms), or at its own larger skins 0.9 ms (at most 21 ms). Its 400-pixel strokes reach 0.4 s.
   The final code was not timed on a loaded machine. An earlier version there was many times slower.
 
-**The second half owes** the 3D view on screen, mouse input, the thread the projection runs on, the upload of changed areas
-to the preview, and the check that the finished view equals the flown plane's skin.
-
-**For later items.** Collect once after `Build`, before anything animates, from a build without a cockpit interior.
+**On using it.** Collect once after `Build`, before anything animates, from a build without a cockpit interior.
 Make the `PaintedPlane` off the main thread. `linked: true` gives the masks for the shared skins, and `Places` with the hit
 under the cursor as `except` gives B8's outlines. `Island` is the fill tool's limit. Its mask holds the margin
 too, but a fill stops at another colour and may leave the margin bare, so fill through `PaintedPlane.Fill`. A dab reaches every surface in its radius: keep only
 the hit's target to paint one surface. C9 can keep a `PaintView` with an item, as it is a plain value.
 
-**Verified.** The complete `RunTests.ps1` passes on the plan branch with A1 to A4, A20 and the first halves of B6 and
+**The projection was verified** by the complete `RunTests.ps1` on the plan branch with A1 to A4, A20 and the first halves of B6 and
 B7 in it: 10946 units, 600 engine suites, 13 goldens identical. The release tier was not run.
 
 **Original approach (kept for reference).**

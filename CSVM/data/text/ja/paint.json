@@ -40,6 +40,7 @@
   "light": "明",
   "dark": "暗",
   "view": "表示",
+  "flat_view": "テクスチャ表示",
   "finished": "仕上がり",
   "zones": "カラーゾーン",
   "free_paint": "自由塗装",

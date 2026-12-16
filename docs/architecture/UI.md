@@ -79,8 +79,10 @@ recovery copy. No painting tool belongs in here. Suite `paint-editor`.
 
 ## src/UI/Paint/PaintWorkbench.cs
 The open job's working area. It hands the `PaintSession` to `Tools`, `Skins`, `Texture`, `Plane` and `Layers`, which do
-not know each other. Each change of the document goes to `Painting`, whose area the flat view takes on the next
-`Step`. `Painted` follows at the end of a stroke and shows every texture of the 3D view again. Suite `paint-tools`.
+not know each other. Each change of the document goes to `Painting`, whose areas both views take on the next `Step`.
+⚠ Call `Settle` before reading the document: a 3D stroke's last masks may still be on their way. `Open` shows the texture
+under a press on the plane, its surface's copy included, and `OpenShared` the skin the flat view paints. `ShowsTexture` is
+the player's switch for the flat view, kept in `OptionsDef.PaintTextureView`. Suites `paint-tools`, `paint-plane-alone`.
 
 ## src/UI/Paint/PaintJobList.cs
 The list page. It raises an event per button and changes no file; `PaintEditor` acts on them.
@@ -88,11 +90,24 @@ The list page. It raises an event per button and changes no file; `PaintEditor` 
 ## src/UI/Paint/PaintHand.cs
 Runs the picked tool from press to release as one step of the document. A stroke ends where the window loses the focus or
 closes, and a release outside the view counts. It says in `PaintMessageBar` when the plane has no room for more paint.
-It also takes the keys for tools, undo, redo, brush size and zoom. A text field with the focus keeps its own.
+It also takes the keys for tools, undo, redo, brush size and zoom. A text field with the focus keeps its own. It holds the
+3D view's `PaintPlaneHand`, whose stroke it ends before anything else touches the document.
+
+## src/UI/Paint/PaintPlaneHand.cs
+`PaintHand`'s counterpart on the 3D view. A tool hands it projections, which `PaintQueue` runs, and `Step` paints what came
+back. The stroke's start and end wait in the same queue, so a late mask still falls inside its undo step. The plane stands
+still from press to release (`PaintPlaneView.Held`). Suites `paint-plane`, `paint-plane-flown`.
+
+## src/UI/Paint/PaintQueue.cs
+Projections one at a time on another thread, and the document's own steps between them, taken in order by the thread that
+owns the document. `Finish` waits. It gives up a projection that does not end, so the window cannot hang on one. Tests:
+`CSVM.Tests/PaintPlaneToolTests.cs`, with the tools over a plane of two textures.
 
 ## src/UI/Paint/PaintTool.cs
-`PaintTool` and the flat view's tools. A tool gets texel points and changes the document; `Options` names the `PaintPen`
-values it uses and `Draw` shows what a release would paint. A new tool is a class handed to `PaintToolBar.Add`.
+`PaintTool` and the tools. On the flat view a tool gets texel points and changes the document. On the 3D view it gets
+points of the view and a `PaintAim`, which takes projections. `PaintAim.Radius` turns the brush's size into metres.
+`Options` names the `PaintPen` values it uses and `Draw` shows what a release would paint. A new tool is a class handed to
+`PaintToolBar.Add`, and works on both views.
 
 ## src/UI/Paint/PaintPen.cs
 What every tool paints with, engine-free. `Brush` makes the document's brush of it. Tests:
@@ -116,11 +131,14 @@ The four views. Each is a `PaintBitmap` that shares the skin's texels, so `Plane
 
 ## src/UI/Paint/PaintPlaneView.cs
 The 3D view over a `HangarPreviewStage` of its own, whose `Livery` is the open document's finished skins and copies.
-A drag or the arrow keys turn it. `Skins` lists a plane's textures and their sizes for `PaintSession`. `Faces` is the
-`PaintedPlane`, made on another thread.
+The middle or right button and the arrow keys turn it, the wheel zooms about the mouse, and the left button comes out as
+events. `Take` notes changed areas, which `Step` sends to the plane's textures once a frame. `Ring` is the brush's edge on
+the surface. `Skins` lists a plane's textures and their sizes for `PaintSession`. `Faces` is the `PaintedPlane`, made on
+another thread.
 
 ## src/UI/Paint/PaintLayerPanel.cs
-The right column: a colour picker per default colour, what the brush paints, the free paint's colour and the view shown.
+The right column: a colour picker per default colour, what the brush paints, the free paint's colour, the switch for the
+flat view (`Texture`) and what only that view needs, which goes with it.
 A hex text of 1, 2, 5 or 7 digits, which the engine's picker reads as another colour, leaves the colour as it was.
 
 ## src/UI/Paint/PaintMessageBar.cs
@@ -141,7 +159,8 @@ The theme, its type and margins scaled from 1280x720. `ScaleFor` gives 3 at 3840
 ## src/UI/Hangar/HangarPreviewCamera.cs
 The live picture's orbit, engine-free: the turntable, a focus swing that holds and then eases back
 into the turn, and a drag or stick orbit that does the same after an idle. `Aim` is where each
-`HangarPreviewFocus` looks from. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
+`HangarPreviewFocus` looks from. A `Still` one, the paint editor's, stands where `Fit` shows every vertex from its
+angle, and `ZoomAt` brings it nearer to a place that stays put. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
 
 ## src/UI/Hangar/HangarPreviewStage.cs
 The Godot half of the live picture: a transparent `SubViewport` with its own world, the plane built
@@ -151,7 +170,7 @@ through `PlaneBuilder` (so the HD model pack applies), the HE rockets hung throu
 From the hangar's name screen on it warms each unwarmed stock airframe, one a step, too small to
 see, under a blank board with the load screen's propeller, so no pick compiles a shader (#407).
 `Menu/Original/OriginalPresentation.cs` builds it while the name screen or hub shows under Enhanced, or in either mode for a
-plane in a paint job, which has no 2D art, and hands its texture to `Boards/ComposedBoardView.cs` as a `BoardArtLibrary.Live` picture. `Parts` (C1's skins and the HE rocket) and `HangRockets` are shared with `HangarBlueprint.cs`, which builds the same plane.
+plane in a paint job, which has no 2D art (the paint editor's own one follows strokes through `Follow`), and hands its texture to `Boards/ComposedBoardView.cs` as a `BoardArtLibrary.Live` picture. `Parts` (C1's skins and the HE rocket) and `HangRockets` are shared with `HangarBlueprint.cs`, which builds the same plane.
 
 ## src/UI/Hangar/HangarBlueprint.cs
 The refit blueprint's top view, in either graphics mode. A page asks `For` a `HangarPreviewPose` while it composes, and

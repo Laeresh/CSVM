@@ -40,6 +40,7 @@
   "light": "Light",
   "dark": "Dark",
   "view": "View",
+  "flat_view": "Texture View",
   "finished": "Finished",
   "zones": "Color Zones",
   "free_paint": "Free Paint",

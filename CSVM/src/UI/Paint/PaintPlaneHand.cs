@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+using CSVM.Mech3;
+using CSVM.Utils;
+using Godot;
+
+namespace CSVM.UI.Paint;
+
+/// <summary>
+/// The painter's hand on the 3D view. It runs the picked <see cref="PaintTool"/> from the button's press to its release as one
+/// undo step. A press opens the texture under it in the flat view. The stroke shows as <see cref="Step"/> takes what
+/// the projections found. Whoever reads the document calls <see cref="Settle"/> first.
+/// </summary>
+internal sealed class PaintPlaneHand
+{
+    // The longest stroke measured takes 0.4 s.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+
+    private readonly PaintWorkbench _bench;
+    private readonly PaintQueue _queue = new(Patience);
+    private (PaintTool Tool, PaintAim Aim)? _stroke;
+    private bool _painted;
+    private bool _full;
+
+    public PaintPlaneHand(PaintWorkbench bench)
+    {
+        _bench = bench;
+        bench.Plane.Pressed += Press;
+        bench.Plane.Moved += at => _stroke?.Tool.Move(_stroke.Value.Aim, at);
+        bench.Plane.Released += Finish;
+        bench.Plane.Drawing += Draw;
+        bench.Tools.Picked += bench.Plane.Redraw;
+        bench.Pen.Changed += bench.Plane.Redraw;
+    }
+
+    /// <summary>Gets a value indicating whether the button is down on a stroke.</summary>
+    public bool Painting => _stroke != null;
+
+    /// <summary>One frame: what the projections have found since the last.</summary>
+    public void Step() => _queue.Take();
+
+    /// <summary>Ends the stroke under way. Its last steps may still come.</summary>
+    public void Finish()
+    {
+        if (_stroke is not { } stroke)
+        {
+            return;
+        }
+
+        _stroke = null;
+        _bench.Plane.Held = false;
+        stroke.Tool.Release(stroke.Aim);
+        if (stroke.Tool.Paints)
+        {
+            _queue.Add(() => End(stroke.Aim.Document));
+        }
+    }
+
+    /// <summary>Ends the stroke under way and waits until the document has all of it.</summary>
+    public void Settle()
+    {
+        Finish();
+        _queue.Finish();
+    }
+
+    /// <summary>Gives up what the stroke has not painted yet.</summary>
+    public void Drop()
+    {
+        _stroke?.Tool.Drop();
+        _bench.Plane.Redraw();
+    }
+
+    private void Press(Vector2 at)
+    {
+        if (_stroke != null || _bench.Document is not { } document || _bench.Tools.Tool is not { } tool || _bench.Plane.View is not { } view || _bench.Plane.Faces is not { } plane)
+        {
+            return;
+        }
+
+        if (plane.Pick(view, at)?.Target is { } target)
+        {
+            _bench.Open(target);
+        }
+
+        if (tool.Paints)
+        {
+            var brush = _bench.Pen.Brush(tool.Erases);
+            _queue.Add(() =>
+            {
+                document.Begin(brush);
+                (_painted, _full) = (false, false);
+            });
+        }
+
+        var aim = new PaintAim(document, _bench.Pen, plane, view, work => Project(document, work), step => _queue.Add(() => Show(step())));
+        _stroke = (tool, aim);
+        _bench.Plane.Held = true;
+        tool.Press(aim, at);
+    }
+
+    private void Project(PaintDocument document, PaintProject work) => _queue.Add(stop => work(stop), masks =>
+    {
+        foreach (var (target, mask) in masks)
+        {
+            _full |= !document.CanPaint(target);
+            Show(document.Cover(target, mask));
+        }
+    });
+
+    private void Show(IReadOnlyList<PaintChange> changes)
+    {
+        if (changes.Count > 0)
+        {
+            _painted = true;
+            _bench.Painting(changes);
+        }
+    }
+
+    private void End(PaintDocument document)
+    {
+        document.End();
+        if (_full)
+        {
+            _bench.Messages.Refuse(Lines.Text("paint.full"));
+        }
+        else if (_painted)
+        {
+            _bench.Messages.Clear();
+        }
+    }
+
+    private void Draw()
+    {
+        if (_bench.Colours is not { } colours || _bench.Tools.Tool is not { } tool)
+        {
+            return;
+        }
+
+        tool.Draw(_bench.Plane, _bench.Pen, _bench.Pen.Wet(colours));
+        if (tool.Options(_bench.Pen).HasFlag(PaintOptions.Size))
+        {
+            _bench.Plane.DrawBrush(_bench.Pen.Size);
+        }
+    }
+}

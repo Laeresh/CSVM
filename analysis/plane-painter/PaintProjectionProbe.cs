@@ -343,7 +343,7 @@ internal static class PaintProjectionProbe
 
         log.WriteLine(F($"{name}{(linked ? " linked" : " own copies")}: inside {on} painted ({dim} dimmed), {gap} bare, {other} take no paint; outside {spill} painted"));
         log.WriteLine(F($"    painted ones: {string.Join(", ", kinds.OrderByDescending(k => k.Value).Take(6).Select(k => k.Key + " " + k.Value))}"));
-        foreach (var (key, count) in blame.OrderByDescending(b => b.Value).Take(12).Where(b => b.Value > 1))
+        foreach (var (key, count) in blame.OrderByDescending(b => b.Value).Where((b, i) => b.Key.StartsWith("outside") || (i < 12 && b.Value > 1)))
             log.WriteLine(F($"    {count}: {key}"));
         if (!linked)
             seen.SavePng(Path.Combine(dir, name + "-mask.png"));
@@ -356,7 +356,7 @@ internal static class PaintProjectionProbe
             return "nothing to paint there";
         bool within = plane.Places(target.Skin, new PaintArea(hit.X - 2, hit.Y - 2, 5, 5)).Any(q => q.Target == target && q.Pieces.Any(piece =>
             view.Project(piece.Aggregate((a, b) => a + b) / piece.Length) is { } on && Depth(outline, on) > -1.5f));
-        return (within ? "the texture repeats: " : F($"STRAY {-Depth(outline, p):0} px out, {plane.Faces[hit.Face].Texel * 100:0} cm a texel: ")) + target;
+        return (within ? "the texture repeats: " : F($"STRAY {(Depth(outline, p) > -3f ? "under 3" : "3 or more")} px out, {(plane.Faces[hit.Face].Thin ? "flat in the texture" : plane.Faces[hit.Face].Texel * view.PixelsPerMetre(hit.At) > 1.5f ? "a texel covers more than a pixel" : "a texel within a pixel")}: ")) + target;
     }
 
     private static string Beside(PaintedPlane plane, PaintView view, IReadOnlyDictionary<PaintTarget, PaintMask> found, bool linked, Vector2 p)

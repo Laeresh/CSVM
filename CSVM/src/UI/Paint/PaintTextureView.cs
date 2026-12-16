@@ -12,8 +12,6 @@ namespace CSVM.UI.Paint;
 /// </summary>
 internal sealed partial class PaintTextureView : PanelContainer
 {
-    private const float WheelStep = 1.2f;
-
     // TUNE: the zoom from which texels show as squares.
     private const float Squares = 3f;
 
@@ -100,7 +98,7 @@ internal sealed partial class PaintTextureView : PanelContainer
     public void Show(PaintTarget target, PaintBitmap skin, byte[][] colours)
     {
         var size = new Vector2(skin.Width, skin.Height);
-        if (Target != target || _picture?.Texture.GetSize() != size)
+        if (Target?.Skin != target.Skin || _picture?.Texture.GetSize() != size)
         {
             _framing.Open(size);
         }
@@ -142,32 +140,14 @@ internal sealed partial class PaintTextureView : PanelContainer
     /// ground. The hole has as many points as the shape.</summary>
     public void DrawShape(Vector2[] points, Color colour, Vector2[]? hole = null)
     {
-        var edge = points.Append(points[0]).Select(_framing.ToView).ToArray();
-        var inner = hole?.Append(hole[0]).Select(_framing.ToView).ToArray();
-        var middle = edge.Skip(1).Aggregate(Vector2.Zero, (sum, p) => sum + p) / points.Length;
-        for (int i = 0; i < points.Length; i++)
-        {
-            // Piece by piece, since the engine logs an error for a polygon without an area.
-            var part = inner == null ? new[] { edge[i], edge[i + 1], middle } : new[] { edge[i], edge[i + 1], inner[i + 1], inner[i] };
-            _over.DrawPrimitive(part, Array.ConvertAll(part, _ => colour), part);
-        }
-
-        Edge(edge);
-        if (inner != null)
-        {
-            Edge(inner);
-        }
+        PaintLook.Shape(_over, Array.ConvertAll(points, _framing.ToView), colour, hole == null ? null : Array.ConvertAll(hole, _framing.ToView));
     }
 
-    private void Edge(Vector2[] points)
-    {
-        _over.DrawPolyline(points, Dark, 3f);
-        _over.DrawPolyline(points, Colors.White, 1f);
-    }
+    private void Edge(Vector2[] points) => PaintLook.Edge(_over, points);
 
     private void Zoom(Vector2 at, float steps)
     {
-        _framing.ZoomAt(at, MathF.Pow(WheelStep, steps));
+        _framing.ZoomAt(at, MathF.Pow(PaintLook.WheelStep, steps));
         Redraw();
     }
 

@@ -337,8 +337,9 @@ public sealed record LabSpec
     /// and so bypasses the launchscreen. Every weapon-lab flag does, as do the anim lab's, the
     /// marker overlay's and the scenario editor's.</summary>
     internal static bool IsContentArg(string arg) =>
-        arg is "--debug-anim-ui" or "--markers" or "--scenario-editor"
+        arg is "--debug-anim-ui" or "--markers" or "--scenario-editor" or "--paint-editor"
         || arg.StartsWith("--scenario-editor=", StringComparison.Ordinal)
+        || arg.StartsWith("--paint-editor=", StringComparison.Ordinal)
         || arg.StartsWith("--scenario-flight=", StringComparison.Ordinal)
         || arg.StartsWith("--play-anim=", StringComparison.Ordinal)
         || arg.StartsWith("--weapon-", StringComparison.Ordinal);

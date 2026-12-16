@@ -41,12 +41,15 @@ A plain tool window for mouse and keyboard: tools on the left, the flat texture 
 the live 3D plane in the middle, layers and colours on the right. A button on the hangar's paint screen
 opens it on the plane being built, and `--paint-editor` opens it directly.
 
+The flat texture can be hidden. The plane then takes the whole middle, the texture list and the flat view's
+buttons go too, and every tool works on the plane. The editor remembers the choice for the next visit, in the
+player's options and not in the paint job.
+
 | Tool | Where it works |
 |---|---|
 | Brush, eraser, fill, colour picker | Flat texture and 3D plane |
 | Image and text placement | Flat texture and 3D plane |
-| Line | Flat texture and 3D plane |
-| Rectangle, ellipse | Flat texture |
+| Line, rectangle, ellipse | Flat texture and 3D plane |
 | Polygon | 3D plane |
 | Rivet, panel-line, wear and smoothing brushes | Surface layer |
 | Undo and redo | Everything |

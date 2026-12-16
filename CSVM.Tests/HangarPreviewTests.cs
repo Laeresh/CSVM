@@ -1,6 +1,8 @@
 using System;
+using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.UI.Hangar;
+using Godot;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -97,6 +99,34 @@ public class HangarPreviewTests
         Assert.Equal(yaw, camera.Yaw);
         Step(camera, 0.2f);
         Assert.True(camera.Turning);
+    }
+
+    [Fact]
+    public void AStillCameraShowsAllFromEveryAngleAndZoomsAboutAPoint()
+    {
+        var camera = new HangarPreviewCamera { Still = true };
+        var points = new Vector3[] { new(-6f, 0f, 1f), new(6f, 0f, 1f), new(0f, 2f, 5f), new(0f, -1f, -4f) };
+        const float Across = 0.5f, Up = 0.36f;
+        Vector2 Seen(Vector3 at)
+        {
+            var view = Basis.LookingAt(-camera.Back, Vector3.Up);
+            var from = at - camera.Pivot - (camera.Back * camera.Distance(camera.Fit(points, Across, Up)));
+            return new Vector2(from.Dot(view.X) / Across, from.Dot(view.Y) / Up) / -from.Dot(view.Z);
+        }
+
+        for (int i = 0; i < 40; i++)
+        {
+            camera.Orbit(0.37f, i % 2 == 0 ? 0.4f : -0.5f);
+            float farthest = points.Max(p => Math.Max(MathF.Abs(Seen(p).X), MathF.Abs(Seen(p).Y)));
+            Assert.InRange(farthest, 0.9f, 0.951f);
+        }
+
+        var on = new Vector3(2f, 0.2f, 0.5f);
+        var was = Seen(on);
+        camera.ZoomAt(on, 0.7f, camera.Fit(points, Across, Up), 7f);
+        Assert.True(Seen(on).DistanceTo(was) < 1e-3f && camera.Distance(100f) < 100f);
+        camera.ZoomAt(on, 10f, camera.Fit(points, Across, Up), 7f);
+        Assert.Equal(Vector3.Zero, camera.Pivot);
     }
 
     private static void Step(HangarPreviewCamera camera, float seconds)

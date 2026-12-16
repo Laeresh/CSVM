@@ -52,6 +52,9 @@ public sealed class PlanePainter
     // The surfaces' own copies, by baseName and surface; null = the surface shares the skin.
     private readonly Dictionary<(string Skin, string Surface), ImageTexture?> _copies = new();
 
+    // The textures Follow keeps up to date, by baseName and surface. The surface is null for the skin itself.
+    private readonly Dictionary<(string Skin, string? Surface), PaintPicture> _followed = new();
+
     // baseName -> the archive texture a painted skin copied its alpha from.
     private readonly Dictionary<string, ImageTexture?> _originals = new(StringComparer.OrdinalIgnoreCase);
 
@@ -234,6 +237,41 @@ public sealed class PlanePainter
     // The overlay's fourth byte a is its blend amount over the painted value.
     internal static int Over(int v, int o, int a) => Div255((a * o) + ((255 - a) * v));
 
+    /// <summary>Takes an area of a skin or a copy from <see cref="PaintScheme.SurfacePaint"/> again, in the textures the plane
+    /// wears. Answers whether a copy has come or gone, which its material has to follow.</summary>
+    internal bool Follow(string skin, string? surface, PaintArea area)
+    {
+        bool other = false;
+        var bm = _scheme.SurfacePaint?.Invoke(skin, surface);
+
+        // Two model textures can wear one skin (SkinAliases).
+        foreach (string baseName in _originals.Keys.Where(b => SkinNameFor(b).Equals(skin, StringComparison.OrdinalIgnoreCase)).Select(b => b.ToLowerInvariant()).ToArray())
+        {
+            var worn = surface == null ? _cache.GetValueOrDefault(baseName) : _copies.GetValueOrDefault((baseName, surface));
+            if (bm == null || (surface == null && worn == null))
+            {
+                _followed.Remove((baseName, surface));
+                other |= surface != null && _copies.Remove((baseName, surface));
+                continue;
+            }
+
+            if (_followed.TryGetValue((baseName, surface), out var picture))
+            {
+                picture.Update(bm, Tints(), area);
+                continue;
+            }
+
+            _followed[(baseName, surface)] = picture = new PaintPicture(SkinImage(baseName, _originals[baseName], surface)!, worn);
+            if (surface != null && worn == null)
+            {
+                _copies[(baseName, surface)] = picture.Texture;
+                other = true;
+            }
+        }
+
+        return other;
+    }
+
     private static int ToByte(float c) => Mathf.Clamp((int)((c * 255f) + 0.5f), 0, 255);
 
     private void CopyAlphaFrom(string baseName, ImageTexture? original, byte[] data, int w, int h)
@@ -332,6 +370,11 @@ public sealed class PlanePainter
         _scheme.SurfacePaint?.Invoke(SkinNameFor(baseName), null) == null && _livery?.Mask(_scheme.FolderName, SkinNameFor(baseName)) == null
             ? _livery?.TintFor(_scheme.FolderName, baseName) : null;
 
+    // The original's tints are bytes; the composite runs in the DX7-era sRGB space the skin
+    // shader samples in.
+    private byte[][] Tints() => new[] { _scheme.Color1, _scheme.Color2, _scheme.Color3 }
+        .Select(c => new[] { (byte)ToByte(c.R), (byte)ToByte(c.G), (byte)ToByte(c.B) }).ToArray();
+
     private Image? SkinImage(string baseName, ImageTexture? original, string? surface = null)
     {
         string skin = SkinNameFor(baseName);
@@ -348,11 +391,7 @@ public sealed class PlanePainter
             return null;
 
         int w = bm.Width, h = bm.Height;
-        // The original's tints are bytes; the composite runs in the DX7-era sRGB space the skin
-        // shader samples in.
-        var tints = new[] { _scheme.Color1, _scheme.Color2, _scheme.Color3 }
-            .Select(c => new[] { (byte)ToByte(c.R), (byte)ToByte(c.G), (byte)ToByte(c.B) }).ToArray();
-        byte[] data = Tinted(bm, tints);
+        byte[] data = Tinted(bm, Tints());
 
         // Carries the ZBD skin's alpha so SceneBuilder's blend-vs-scissor choice stays valid.
         // A size that is no whole multiple of it (rof.md) comes back opaque rather than mis-sampled.
@@ -371,6 +410,7 @@ public sealed class PlanePainter
     private int RepaintAlphaDepth()
     {
         int repainted = 0;
+        _followed.Clear();
         foreach (var (baseName, made) in _cache)
         {
             if (made == null)
