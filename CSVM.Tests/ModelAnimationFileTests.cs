@@ -85,6 +85,7 @@ public class ModelAnimationFileTests
     /// <summary>A trapeze in a hangar bay rises straight into it, and the one action shuts that bay's own leaves after it.</summary>
     [Theory]
     [InlineData("legacy")]
+    [InlineData("paladin")]
     [InlineData("san_jacinto")]
     public void ATrapezeInAHangarBayShutsItsLeaves(string model)
     {

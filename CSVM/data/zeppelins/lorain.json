@@ -1,0 +1,88 @@
+{
+  "journal": {
+    "nation": "Empire State",
+    "maker": "Superior Shipbuilding",
+    "role": "Cargo",
+    "size": "Large",
+    "length_ft": 1600,
+    "engines": 16,
+    "speed": "Fast",
+    "turrets": [
+      { "count": 1, "kind": "gun", "place": "nose", "calibre": ".30" },
+      { "count": 1, "kind": "gun", "place": "dorsal", "calibre": ".30" },
+      { "count": 2, "kind": "gun", "place": "gondola", "calibre": ".30" }
+    ]
+  },
+  "shape": {
+    "beam": 47,
+    "height": 47,
+    "bow": 0.08,
+    "stern": 0.11,
+    "stern_power": 2.2,
+    "stern_tip": 0.12,
+    "fins": "fins_box",
+    "gondolas": [
+      {
+        "from": 0.08, "to": 0.87, "width": 15, "height": 13, "form": "freight",
+        "loads": [
+          { "kind": "tanks", "from": 0.36, "to": 0.54 },
+          { "kind": "shed", "from": 0.56, "to": 0.85 }
+        ]
+      }
+    ],
+    "engine_rows": [
+      { "from": 0.31, "to": 0.45, "count": 2, "height": 0.3, "size": "medium" },
+      { "from": 0.31, "to": 0.45, "count": 2, "height": -0.3, "size": "medium" },
+      { "from": 0.72, "to": 0.83, "count": 2, "height": 0.3, "size": "medium" },
+      { "from": 0.72, "to": 0.83, "count": 2, "height": -0.3, "size": "medium" }
+    ],
+    "logo": { "at": 0.58, "half": 11, "above": 18 },
+    "hooks": [{ "kind": "trapeze", "at": 0.28 }],
+    "masks": {
+      "nation": {
+        "base": 1, "fins": 3,
+        "areas": [
+          { "colour": 2, "stations": [0.06, 0.92], "above": [5, 5], "below": [30, 30], "clean": true },
+          { "colour": 3, "stations": [0.0, 0.06] }
+        ]
+      },
+      "corporation": [
+        {
+          "name": "lorain", "base": 1, "fins": 2,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 1.0], "above": [5, 5], "below": [32, 32], "clean": true },
+            { "colour": 1, "stations": [0.36, 0.4], "clean": true },
+            { "colour": 1, "stations": [0.76, 0.8], "clean": true },
+            { "colour": 2, "stations": [0.0, 1.0], "above": [38, 38], "below": [41, 41], "clean": true },
+            { "colour": 2, "stations": [0.0, 1.0], "above": [-15, -15], "below": [-12, -12], "clean": true },
+            { "colour": 2, "stations": [0.0, 1.0], "above": [-35, -35], "below": [-32, -32], "clean": true }
+          ]
+        },
+        {
+          "name": "cleveland", "base": 1, "fins": 3,
+          "areas": [
+            { "colour": 3, "stations": [0.0, 1.0], "below": [-20, -20] },
+            { "colour": 2, "stations": [0.0, 1.0], "above": [-20, -20], "below": [-14, -14], "clean": true }
+          ]
+        }
+      ],
+      "security": {
+        "base": 0, "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0.0, 0.1] },
+          { "colour": 2, "stations": [0.1, 0.13], "clean": true },
+          { "colour": 1, "stations": [0.5, 0.66] }
+        ]
+      },
+      "pirate": {
+        "base": 1, "fins": 2,
+        "areas": [
+          { "colour": 3, "stations": [0.0, 1.0], "below": [-10, -10] },
+          { "colour": 2, "stations": [0.18, 0.3] },
+          { "colour": 2, "stations": [0.6, 0.7], "below": [20, 20] }
+        ]
+      }
+    }
+  },
+  "overrides": { "gas_bags": 4 }
+}

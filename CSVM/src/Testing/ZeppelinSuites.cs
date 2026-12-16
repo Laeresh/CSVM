@@ -1883,6 +1883,21 @@ internal static class ZeppelinSuites
     [Suite("zeppelin-class-live-sealth", ClassLiveWhat)]
     internal static void ZeppelinClassLiveSealth(TestContext ctx) => ClassLive(ctx, "sealth");
 
+    [Suite("zeppelin-class-live-altsoba", ClassLiveWhat)]
+    internal static void ZeppelinClassLiveAltsoba(TestContext ctx) => ClassLive(ctx, "altsoba");
+
+    [Suite("zeppelin-class-live-lorain", ClassLiveWhat)]
+    internal static void ZeppelinClassLiveLorain(TestContext ctx) => ClassLive(ctx, "lorain");
+
+    [Suite("zeppelin-class-live-paladin", ClassLiveWhat)]
+    internal static void ZeppelinClassLivePaladin(TestContext ctx) => ClassLive(ctx, "paladin");
+
+    [Suite("zeppelin-class-live-ridgerunner", ClassLiveWhat)]
+    internal static void ZeppelinClassLiveRidgerunner(TestContext ctx) => ClassLive(ctx, "ridgerunner");
+
+    [Suite("zeppelin-class-live-stratoliner", ClassLiveWhat)]
+    internal static void ZeppelinClassLiveStratoliner(TestContext ctx) => ClassLive(ctx, "stratoliner");
+
     [Suite("zeppelin-class-live-stonewall", ClassLiveWhat)]
     internal static void ZeppelinClassLiveStonewall(TestContext ctx) => ClassLive(ctx, "stonewall");
 
@@ -2416,7 +2431,8 @@ internal static class ZeppelinSuites
         before = zeps.BroadsideShotsOf(node);
         var live = cannons.Where(c => c.Record.Node != lead.Name.ToString()).ToList();
         Hold(session, host, () => Abeam(5000f), ZeppelinBroadside.StowAfterIdleSeconds + cannons[0].RetractSeconds + 1f);
-        ctx.Check(live.All(c => c.State == ZeppelinCannonState.Stowed) && anims.Finished(action) && gun.Position.DistanceTo(rest) < 0.05f && Mathf.Abs(door.Rotation.Z) < 0.02f
+        // A battery of one gun has none left to retract once that gun is dead.
+        ctx.Check((live.Count == 0 || (live.All(c => c.State == ZeppelinCannonState.Stowed) && anims.Finished(action) && gun.Position.DistanceTo(rest) < 0.05f && Mathf.Abs(door.Rotation.Z) < 0.02f))
                 && zeps.BroadsideShotsOf(node) == before,
             $"with the player out of range the battery holds fire and retracts: {string.Join(",", live.Select(c => $"{c.Record.Node} {c.State}"))}, the gun {gun.Position.DistanceTo(rest):0.##} m off its rest");
 

@@ -147,6 +147,26 @@ public sealed class ZeppelinClassTests
         Assert.Equal(new[] { ("trapeze", 0.11f), ("side", 0.22f) }, liberty.Hooks.Select(h => (h.Kind, h.At)));
     }
 
+    /// <summary>The journal prints no lift for Paladin, Lorain and Stratoliner, so an override counts their gas bags. Altsoba's
+    /// lift is a span, whose upper end counts.</summary>
+    [Fact]
+    public void ThePatrolsTheCarrierAndTheLinersResolveTheirJournalFigures()
+    {
+        static (int, int, int, float, int, int) Of(string name)
+        {
+            var c = Shipped(name);
+            return ((int)Math.Round(c.LengthM), c.GasBags, c.Engines, c.MaxSpeed, c.Turrets.Count, c.Reserve);
+        }
+
+        Assert.Equal((286, 2, 6, 34f, 6, 18), Of("ridgerunner"));
+        Assert.Equal((249, 2, 8, 34f, 10, 0), Of("altsoba"));
+        Assert.Equal((282, 5, 8, 18f, 12, 36), Of("paladin"));
+        Assert.Equal((644, 4, 16, 34f, 4, 0), Of("lorain"));
+        Assert.Equal((595, 5, 8, 18f, 0, 0), Of("stratoliner"));
+        var paladin = Shipped("paladin");
+        Assert.Equal((1, 1, 1.75f), (paladin.BatteriesPerFlank, paladin.BatteryGuns, paladin.BatteryDamageFactor));
+    }
+
     [Fact]
     public void AnOverrideReplacesAResolvedNumber() =>
         Assert.Equal(5, Resolve(Journal(string.Empty), "\"gas_bags\": 5").GasBags);
@@ -157,7 +177,7 @@ public sealed class ZeppelinClassTests
     [InlineData("\"size\": \"Huge\"", "journal.size")]
     [InlineData("\"armor\": \"Plated\"", "journal.armor")]
     [InlineData("\"turrets\": [{ \"count\": 1, \"kind\": \"gun\", \"place\": \"nose\", \"calibre\": \".45\" }]", "journal.turrets[0].calibre")]
-    [InlineData("\"siege_guns\": { \"sets\": 1, \"calibre\": \"7in\" }", "journal.siege_guns.calibre")]
+    [InlineData("\"siege_guns\": { \"sets\": 1, \"calibre\": \"8in\" }", "journal.siege_guns.calibre")]
     public void AnUnknownKeyOrWordIsRefusedByName(string field, string key)
     {
         var e = Assert.Throws<InvalidDataException>(() => Resolve(Journal(field)));

@@ -192,11 +192,12 @@ except an area's `above`, `below` and `clean`, a mask's `gallery` and `owners` (
 | `nose` | `round`, `fair` or `pointed` | the bow's form: over the bow the radius is (1 − u²)^e, u the way from the shoulder to the tip; `round` is an ellipse (e 0.5), `fair` a lean bow with a small round tip (0.75), `pointed` a bow whose sides meet at an angle (1); default `round` |
 | `stern`, `stern_power`, `stern_tip` | share, exponent, share of the radius | the stern's taper: over the last `stern` of the length the radius falls as 1 − u^`stern_power` to `stern_tip` (0 for a point) |
 | `fins` | a fin form, below | the class's one tail, written as the node `fins` |
-| `gondolas` | list of `{from, to, width, height, decks, form}` | a car under the envelope from station `from` to `to`, metres wide and tall, its top at the envelope's lowest point over its length; `form` is a plain car's form, below; with `decks` it is a gallery, below, and takes no `form`; the cars, a gallery counting once per deck, must number the journal's `gondolas` where printed |
+| `gondolas` | list of `{from, to, width, height, decks, form, loads}` | a car under the envelope from station `from` to `to`, metres wide and tall, its top at the envelope's lowest point over its length; `form` is a plain car's form, or `freight` or `tiered`, below; `loads` stand on a freight deck; with `decks` it is a gallery, below, and takes no `form`; the cars, a gallery counting once per deck, must number the journal's `gondolas` where printed |
 | `engine_rows` | list of `{from, to, count, height, size}` | `count` pods a side spaced evenly from station `from` to `to`, at `height` × half the envelope's height (negative below the waist); the counts of a side add up to half the class's engines; `size` is the row's engine size, below, default `large` |
 | `batteries` | list of `{at, height}` | one entry per battery a flank, mirrored to both: its middle gun's station, or a list of a station for each gun, and its ports' `height` × half the envelope's height; the count must equal the journal's `sets`, and no gas bag may hold more of a flank's guns than an even spread puts under it |
 | `logo` | `{at, half, above}` | the flank logo's station, half its side in metres, and degrees above the waist |
 | `masks` | `nation`, `corporation`, `security`, `pirate` | each owner kind's paint jobs: one mask, or a list of named masks, below |
+| `masts` | list of `{at, on}` | a raked mast of canvas in the hull's paint at each station, on the `spine` over a low deckhouse or on the `keel`; default none |
 | `hooks` | list of `{kind, at, flank}` | the hooks a plane boards on, below; default none |
 | `bay_doors` | list of stations | a cargo bay under the gondola at each station, its two leaves shut as built; default none |
 | `hangars` | list of `{at}` | the hangar bays a plane launches from, below; default none |
@@ -236,6 +237,20 @@ The straight stretch is where a part mounts: a gondola turret, a bay door, a han
 The generator refuses a bay door or a hangar bay that runs past it, as it refuses a floor or wall door that does, so
 a longer end can leave a part without room, and the refusal names the part and the stretch.
 
+**A freight deck.** A gondola of the form `freight` is a flat deck 1.2 m thick along its whole length, hung under the
+envelope on cross-braced frames 20 m apart, so the space between stays open. A glazed control car 24 m long hangs under its
+fore end. Its `loads` stand on the deck, each a `{kind, from, to}` stretch inside the gondola's own: `tanks` are cradled
+cylinders 20 m long with pointed ends, as many as fit the stretch, in colours drawn from the class's seed; `shed` is a
+plated freight house closed up to the envelope, open ahead, with a door in each wall. The first gondola turret hangs under
+the control car and the rest along the deck aft of it. Any class file can carry one. Its collision hulls are the deck, the
+car and each load, so a plane can pass between the frames.
+
+**A tiered gondola.** A gondola of the form `tiered` is a liner's passenger decks, as many as fit its height at about
+3.6 m each. Each deck is rounded at both ends, shorter and narrower than the one over it, with a window row all the way
+round and a white sill at its floor. A canvas fairing in the hull's paint closes the top deck to the envelope.
+
+A trapeze stands under either form. Neither holds a hangar bay or a side crane, and the generator refuses one there.
+
 **A gallery.** A gondola with `decks`, a list of `[from, to]` stretches inside its own, is the kit's `gallery`: one
 long car shaped like a keel boat, widest half way down and closing through two chamfers to a flat floor about half its
 width. Its ends keep their top on the envelope: the bow narrows over its first eighth to an edge a quarter of its depth
@@ -273,6 +288,9 @@ half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
 | `fins_raked` | large, raked hard, its tip trailing past the stern (Chicago) |
 | `fins_low` | long and low, nearly rectangular, ending ahead of a pointed tail (Stonewall) |
 | `fins_fish` | a fish tail: crescent lobes reaching out past the envelope, swept back to tips past the stern (San Jacinto, Liberty) |
+| `fins_notch` | a trailing edge notched to two points past the stern (Altsoba) |
+| `fins_box` | square slabs reaching far past the stern, the leading corner cut (Lorain) |
+| `fins_flare` | upright vanes, waisted half way out and broad again at the tip (Stratoliner) |
 | `fins_tri_y` | an inverted Y of three swept fins, one under the keel and two raised 30 degrees off the waist; the leading edge rises steeply off the hull, runs shallower across the middle and rakes back to a tip past the stern, through the original's outline (`TRI_Y`) (Imperial) |
 | `fins_star` | a star of five vanes 72° apart, one on the spine; each a long blade whose leading edge rakes straight back from 0.7 of the hull's half-length to a tip past the stern, its trailing edge level past the stern, reaching out 1.65 times the half-height (Sealth) |
 | `fins_h` | a tailplane each side with an end plate on its tip |
@@ -344,16 +362,23 @@ warning, and the build logs the job it wears on its `painted as` line.
 | `kyritz` | nation | `doppelganger`: colour 2 over 6° above the waist, the band from 0.145 to 0.18 in colour 3, fins 2 | the journal's account of the Doppelganger's black and grey skin | |
 | `sealth` | nation | `utah`: colour 2, colour 1 over 30° above the waist, a waistband of ±6° in colour 3, fins 1 | none; Utah flies the most exported Sealths | |
 | `legacy` | nation | `yellowrose`: colour 1, colour 2 over 40° above the waist, the flanks under 50° below it in colour 3, fins 2 | none; the class's flagship | |
+| `ridgerunner` | nation | `hellsheights`: colour 2 under the waist, colour 1 over 12° above it, a line of colour 3 between, fins 1 | none | |
+| `ridgerunner` | pirate | `moonshine`: 130 blocks in colours 2 and 3 over colour 1, fins 3 | Ridgerunner | |
+| `altsoba` | nation | `windwarriors`: the first job's toothed bands over colour 1, the nose and fins in colour 2 | Altsoba | |
+| `paladin` | corporation | `flyinghangar`: colour 2 with two broad bands of colour 1, the first edged in colour 3, fins 1 | none | |
+| `lorain` | corporation | `cleveland`: colour 1, the flanks under 20° below the waist in colour 3 with a line of colour 2 over them, fins 3 | none | |
 | `liberty` | nation | `appalachia`: colour 1, colour 2 under 20° below the waist, fins 2 | none; Appalachia flies six Libertys | |
 | `cargo_hull` | corporation | `lorain`: colour 1, a band of colour 2 from 5° to 32° over the waist crossed by two bands of colour 1, three pinstripes of colour 3 | Lorain | |
 | `cargo_hull` | pirate | `phoenix`: colour 1 over the waist, colour 3 under it, a line of colour 1 at the waist with a row of colour 1 teeth hanging from it every 48 m | Phoenix | |
 
-San Jacinto's, Kyritz's, Sealth's, Legacy's and Liberty's first nation jobs follow their own pictures and are always worn
+San Jacinto's, Kyritz's, Sealth's, Legacy's, Liberty's and Stratoliner's first nation jobs follow their own pictures and are always worn
 by their nations: `sanjacinto`, the whole hull in colour 1 and the fins 2 (Republic of Texas); `kyritz`, colour 1 with a
 band round the hull from 0.145 to 0.18 in colour 2 holding a stripe of colour 3 from 0.155 to 0.17 under the logo, the
 fins 1 (German); `tacoma`, colour 2 over colour 1 below 15° above the waist from 0.02 aft, so the nose stays colour 2,
 the edge clean, the fins 2 (Pacifica); `bluebonnet`, colour 2 with the flanks under 50° below the waist in colour 3, the
-fins 3 (Republic of Texas); and `liberty`, the bare canvas with a waistband of ±16° in colour 1, the fins bare (Empire State).
+fins 3 (Republic of Texas); `liberty`, the bare canvas with a waistband of ±16° in colour 1, the fins bare (Empire State); and `stratoliner`, the bare
+canvas with three pointed stripes, the keel over the decks and the fins in colour 1 and the nose in colour 2 (British).
+Paladin's first corporation job is always worn by Blake Aviation.
 
 The pictures are the journal's; a paint job takes only the placement of its bands and blocks, never their colours,
 lettering or emblems.
@@ -464,6 +489,11 @@ has none, and the three nearest parts.
 | `sealth` | 1/3, 2/3 | both at the seam | `leng2_prop`, 15.2 m; `leng5_prop`, 13.8 m |
 | `legacy` | six | the first three slid 1 to 14 m along the hull, between its engine pods; the next two at the seam; the last meets the fins within its reach | `leng1`, 2.1 m; `leng3_prop`, 2.8 m; `leng5_prop`, 2.2 m; `leng7_prop`, 8.3 m; `leng9_prop`, 15.5 m |
 | `liberty` | 1/3, 2/3 | both at the seam | the second and fifth broadside guns' lines of fire, 8.0 m and 7.7 m |
+| `ridgerunner` | 0.5 | at the seam | `leng3`, 5.5 m |
+| `altsoba` | 0.5 | slid 14 m forward, clear of a spine turret | `gun9`, 2.9 m |
+| `paladin` | 0.2, 0.4, 0.6, 0.8 | slid 10 m aft, 11 m forward, 1 m aft and 11 m forward, clear of the turrets, the logos, an engine pod and the fins | `gun10`, 2.1 m; the logos, 2.3 m; `leng3_prop`, 2.8 m; the fins, 2.2 m |
+| `lorain` | 0.25, 0.5, 0.75 | all at the seam | the gondola, 18.1 m; `leng3_prop`, 16.9 m; `leng5_prop`, 4.3 m |
+| `stratoliner` | 0.2, 0.4, 0.6, 0.8 | the first three at the seam; 0.8 slid 12 m aft, clear of the spine mast | the keel mast, 34.9 m; `leng1`, 9.8 m; `leng3`, 9.8 m; the spine mast, 2.5 m |
 | `cargo_hull` | z −194, −64, 64, 194 | −194 (−64 and 64 cross the deck, 194 the fins, within their reach) | `gun0`, 16.4 m |
 
 A built hull shows `wires` where its class's `shape.wires` is `true` (Kyritz, Sealth), or where the caller asks for them, as the
@@ -548,7 +578,7 @@ Every key is required, and an unknown key is refused.
 | `gun_weapons` | gun calibre to the weapon id a gun turret fires |
 | `flak_weapon` | the weapon id a flak turret fires |
 | `turret_places` | the places a turret may be listed at: `engine`, `outrigger`, `nose`, `tail`, `gondola`, `dorsal`, `pod` |
-| `siege_damage_factor` | siege gun calibre to the cannonball's damage factor, 4in being 1 and the others in proportion to their bore (2in 0.5, 5in 1.25, 6in 1.5) |
+| `siege_damage_factor` | siege gun calibre to the cannonball's damage factor, 4in being 1 and the others in proportion to their bore (2in 0.5, 5in 1.25, 6in 1.5, 7in 1.75) |
 | `battery_guns` | guns in a battery where none is printed, 3 |
 | `squadron_aircraft` | aircraft in a squadron, 18 |
 | `size_classes` | per size class, `max_rate_yaw_deg` (°/s) and `max_accel` (m/s²) |
@@ -660,6 +690,13 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   car's straight stretch. The picture shows no crane, cargo bay or gun and the entry lists none; the side
   crane and the bay door follow Chicago. Its weapons are the Pandora's, read off the original's hull: a light gun on an outrigger
   at each engine, three under the car, flak at the nose and on the spine, and six broadside guns a flank, two to a gas bag.
+  Ridgerunner's, Altsoba's, Paladin's and Lorain's are read off their journal pictures. The journal's length for Altsoba
+  ("7 Hexes?") does not fit its lift, so its 620 ft is a guess; its double mounts are pods in stacked pairs. Paladin's
+  second light gun at each turret is not modelled. The journal prints no lift for Paladin, Lorain and Stratoliner, so
+  `overrides` counts their gas bags. For Lorain it prints the maker, the engines and the speed alone, and for Stratoliner
+  the role and the engines alone: their lengths, sizes and Lorain's guns are guesses from the pictures. The picture shows
+  Lorain's deck empty ahead of its freight house; the tanks on it are those the journal draws on the Cleveland, the same
+  hull's slower form. Stratoliner's picture also shows three pods a side under its engines, which its count of eight leaves out.
   Imperial's is measured from the original game's hull of the same ship (`workersvoyagezep`, C1 and C5), scaled to the
   journal's length: its proportions, ends, fins, gallery and decks, the gallery's section, ends and floor-door hinge,
   the fins' outline, pod and bag stations and its paint bands. Only those numbers are taken; the model is the kit's own.

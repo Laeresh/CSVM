@@ -20,7 +20,7 @@ public class CareerRescueTests
     private const ulong RescueSeed = 42;
 
     // Every --career-seed= a suite, a menu aid or a unit test pins, whose first offer must keep its job.
-    private static readonly ulong[] PinnedSeeds = { 0, 1, 3, 7, 8, 9, 10, 32, 38, 46, 47, 50, 51, 63, 70, 108, 129, 136, 179, 360, 399, 598, 623, 656, 662, 1707, 2198, 7711, 7717, 14136, 41414, 51234 };
+    private static readonly ulong[] PinnedSeeds = { 0, 1, 3, 7, 8, 9, 10, 32, 1086, 46, 47, 50, 51, 63, 70, 108, 129, 136, 179, 360, 399, 598, 623, 656, 450, 1707, 2198, 7711, 7717, 14136, 41414, 51234 };
 
     // The default tunes with every bailed-out wingman offered his rescue.
     private static CareerTunes Tunes => CareerTunes.Default with { RivalTakeChancePerStrength = 1, RescueOfferChance = 1 };

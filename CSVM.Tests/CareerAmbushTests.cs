@@ -21,7 +21,7 @@ public class CareerAmbushTests
 
     // The gate suites' --career-seed= sorties and the contract seeds they fly the menu's way (strike 70,
     // weather patrol 3). None rolls an ambush.
-    private static readonly ulong[] SuiteSeeds = { 70, 14136, 3, 9, 662, 38, 32, 10, 129, 47, 51 };
+    private static readonly ulong[] SuiteSeeds = { 70, 14136, 3, 9, 450, 1086, 32, 10, 129, 47, 51 };
     private static readonly ulong[] SuiteContractSeeds = { 70, 3 };
 
     [Theory]

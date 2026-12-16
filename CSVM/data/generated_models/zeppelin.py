@@ -71,7 +71,7 @@ KINDS = ("nation", "corporation", "security", "pirate")
 SHAPE = {"beam": float, "height": float, "bow": float, "stern": float, "stern_power": float, "stern_tip": float, "fins": str,
          "gondolas": ("from", "to", "width", "height"), "engine_rows": ("from", "to", "count", "height"),
          "logo": {"at": float, "half": float, "above": float}, "masks": None, "hooks": ("kind", "at", "flank"), "bay_doors": None,
-         "wires": bool, "nose": str, "tapes": int, "seams": bool}
+         "wires": bool, "nose": str, "tapes": int, "seams": bool, "masts": ("at", "on")}
 FLANKS = {"starboard": 1, "port": -1}
 NOSE_FROM, NOSE_SLOPE = 0.04, 0.36
 MASK = {"name": str, "owners": list, "base": int, "fins": int, "gallery": int, "areas": ("colour", "blocks", "stations", "above", "below", "clean")}
@@ -83,7 +83,8 @@ BLOCKS = ("colours", "count", "length", "height")
 # a height (a share of the half-height above the waist).
 SHAPE_OPTIONAL = {"batteries": ("at", "height"), "hangars": ("at",)}
 OPTIONAL = {"above", "below"}
-OPTIONAL_SHAPE = {"hooks", "bay_doors", "wires", "nose", "tapes", "seams"}
+OPTIONAL_SHAPE = {"hooks", "bay_doors", "wires", "nose", "tapes", "seams", "masts"}
+MASTS = {"spine": 1, "keel": -1}
 # The bow's form, the shape's nose: the exponent e of (1 - u^2)^e, u the way from the bow's shoulder to its tip. Round is an
 # ellipse; pointed is a parabola, whose sides meet at an angle; fair lies between, a small round tip on a lean bow.
 NOSES = {"round": 0.5, "fair": 0.75, "pointed": 1.0}
@@ -93,8 +94,10 @@ DOOR_LEAVES = ("_door_r", "_door_l")
 # the wall, as the kit's GALLERY_FLOOR hangs a gallery's.
 BOX_FLOOR = ((0, 1, 0, 1), (1, 2, 2, -1))
 # A plain car's form, its gondola entry's form: each end's length as (share of the car's length, multiple of its height),
-# the lesser. The box tapers both ends to a flat face; the streamlined car has a rounded nose and a longer faired tail.
-GONDOLA_ENDS = {"box": ((0.18, 2.5), (0.18, 2.5)), "streamlined": ((0.2, 2.2), (0.3, 4.0))}
+# the lesser. The box tapers both ends to a flat face; the streamlined car has a rounded nose and a longer faired tail. The
+# freight deck is flat to its ends, and a tiered car's are its lowest deck's (box_ends).
+GONDOLA_ENDS = {"box": ((0.18, 2.5), (0.18, 2.5)), "streamlined": ((0.2, 2.2), (0.3, 4.0)), "freight": ((0.0, 0.0), (0.0, 0.0)), "tiered": None}
+LOADS = ("tanks", "shed")   # what stands on a freight deck
 BOX_NOSE = (0.45, 0.6)   # the box's nose face, a share of the car's width and height
 
 
@@ -183,13 +186,22 @@ def check_shape(file, shape, resolved, rules):
             refuse(file, "shape." + k, "a list expected")
         for i, item in enumerate(shape[k]):
             at = "shape.%s[%d]" % (k, i)
-            keys(file, at, item, SHAPE[k] + (("decks", "form") if k == "gondolas" else ("size",)), {"decks", "form", "size"})
+            keys(file, at, item, SHAPE[k] + (("decks", "form", "loads") if k == "gondolas" else ("size",)), {"decks", "form", "loads", "size"})
             if item.get("size", "large") not in Z.ENGINE_SIZES:
                 refuse(file, at + ".size", "unknown engine size %r (one of %s)" % (item["size"], ", ".join(Z.ENGINE_SIZES)))
             for f in SHAPE[k]:
                 number(file, "%s.%s" % (at, f), item[f], int if f == "count" else float)
             if "form" in item and (item["form"] not in GONDOLA_ENDS or "decks" in item):
                 refuse(file, at + ".form", "a plain car's form (one of %s) expected; a gallery has its own" % ", ".join(GONDOLA_ENDS))
+            if "loads" in item and (item.get("form") != "freight" or not isinstance(item["loads"], list)):
+                refuse(file, at + ".loads", "a list of loads on a freight deck expected")
+            for j, load in enumerate(item.get("loads", [])):
+                keys(file, "%s.loads[%d]" % (at, j), load, ("kind", "from", "to"))
+                if load["kind"] not in LOADS:
+                    refuse(file, "%s.loads[%d].kind" % (at, j), "unknown load %r (one of %s)" % (load["kind"], ", ".join(LOADS)))
+                a, b = (number(file, "%s.loads[%d].%s" % (at, j, f), load[f], float) for f in ("from", "to"))
+                if not item["from"] <= a < b <= item["to"]:
+                    refuse(file, "%s.loads[%d]" % (at, j), "a stretch inside the deck's %g to %g expected" % (item["from"], item["to"]))
             decks = item.get("decks", [])
             if not isinstance(decks, list) or ("decks" in item and not decks):
                 refuse(file, at + ".decks", "a list of [from, to] stretches expected")
@@ -245,6 +257,12 @@ def check_shape(file, shape, resolved, rules):
         number(file, at + ".at", hook["at"], float)
         if ("flank" in hook) != (hook["kind"] == "side") or hook.get("flank", "starboard") not in FLANKS:
             refuse(file, at + ".flank", "a side crane names its flank (starboard or port), no other hook does")
+    for i, mast in enumerate(shape.get("masts", [])):
+        at = "shape.masts[%d]" % i
+        keys(file, at, mast, SHAPE["masts"])
+        number(file, at + ".at", mast["at"], float)
+        if mast["on"] not in MASTS:
+            refuse(file, at + ".on", "spine or keel expected")
     for i, door in enumerate(shape.get("bay_doors", [])):
         number(file, "shape.bay_doors[%d]" % i, door, float)
     if not isinstance(shape.get("wires", False), bool):
@@ -273,7 +291,7 @@ def resolve(name):
     j, over = cls["journal"], cls.get("overrides", {})
     ft = j["length_ft"]
     length = (sum(ft) / 2 if isinstance(ft, list) else ft) * rules["feet_to_m"] * rules["journal_scale"]
-    lift = j["lift_tons"]
+    lift = j.get("lift_tons", 0)        # a class that prints none names its gas_bags in overrides
     lift = max(lift) if isinstance(lift, list) else lift
     bags = math.floor(lift / rules["tons_per_gas_bag"] + 1 - rules["gas_bag_round_up_from"])
     resolved = {"length": float(over.get("length_m", length)), "bags": int(over.get("gas_bags", bags)),
@@ -405,8 +423,24 @@ class Ship:
         x, y0, y1, z0, z1 = self.gondola_box(g)
         if "decks" in g:
             return z0 + Z.GALLERY_BOW[0] * (z1 - z0), z1 - Z.GALLERY_STERN[0] * (z1 - z0)
+        if g.get("form") == "tiered":
+            _, yb, yt, za, zb = Z.tiers(x, y0, y1, z0, z1)[-1]
+            return za + Z.TIER_NOSE * (yt - yb), zb - Z.TIER_NOSE * (yt - yb)
         (nose, n_h), (tail, t_h) = GONDOLA_ENDS[g.get("form", "box")]
         return z0 + min(nose * (z1 - z0), n_h * (y1 - y0)), z1 - min(tail * (z1 - z0), t_h * (y1 - y0))
+
+    def loads(self, g):
+        """A freight deck's loads as (kind, fore end, aft end)."""
+        return [(load["kind"], self.z(load["from"]), self.z(load["to"])) for load in g.get("loads", [])]
+
+    def gondola_hulls(self, g):
+        """A gondola's collision hulls, which are also its stand-in far off: one box, or a freight deck's parts."""
+        x, y0, y1, z0, z1 = self.gondola_box(g)
+        if g.get("form") == "freight":
+            return Z.freight_hulls(x, y0, y1, z0, z1, self.loads(g))
+        if g.get("form") == "tiered":
+            return [K.col_box(-w, w, yb, yt, za, zb) for w, yb, yt, za, zb in Z.tiers(x, y0, y1, z0, z1)]
+        return [K.col_box(-x, x, y0, y1, z0, z1)]
 
     def side_doors(self, g):
         """The doors in car g's walls as (leaf name, flank, z0, z1, bottom, top): each side crane's beside it."""
@@ -432,8 +466,8 @@ class Ship:
                 at = "shape.hooks[%d].at" % i
                 gx, gy0, gy1 = self.gallery(h["at"], at)[:3]
                 car = self.car(h["at"])
-                if "decks" in car:
-                    refuse(self.name + ".json", at, "a side crane stands in a plain car's wall, and station %g is under a gallery" % h["at"])
+                if "decks" in car or car.get("form") in ("freight", "tiered"):
+                    refuse(self.name + ".json", at, "a side crane stands in a plain car's wall, and the gondola at station %g is another form" % h["at"])
                 point = self.side_point(car, h)
                 z0, z1, yb, yt = Z.side_doorway(point, gx, gy1)
                 if yb < gy0 + 0.7:
@@ -498,6 +532,14 @@ def gondola(m, ship, g):
             if not ends[0] <= a < b <= ends[1]:
                 refuse(ship.name + ".json", "shape.gondolas", "%s's door runs into the gallery's tapered end" % stem)
         return named(Z.gallery(m, H, x, y0, y1, z0, z1, [(ship.z(a), ship.z(b)) for a, b in g["decks"]], [d[1:] for d in floor]))
+    if g.get("form") in ("freight", "tiered"):
+        if floor:
+            refuse(ship.name + ".json", "shape.hangars", "a %s gondola has no hold for a hangar bay" % g["form"])
+        if g["form"] == "freight":
+            Z.freight(m, H, x, y0, y1, z0, z1, ship.loads(g), Z.seeded(ship.name, "loads"))
+        else:
+            Z.tiered(m, H, x, y0, y1, z0, z1)
+        return {}
     za, zb = ship.box_ends(g)
     walls = ship.side_doors(g)
     for stem, a, b in floor:
@@ -608,6 +650,10 @@ def mounts(ship):
             za, zb = ship.box_ends(cars[g])
             on = len(range(g, total["gondola"], len(cars)))
             at, ventral = V((0.0, y0, za + (zb - za) * (j // len(cars) + 0.5) / on)), True
+            if cars[g].get("form") == "freight":
+                # The first hangs under the control car, the rest along the deck aft of it.
+                yb, _, ca, cb = Z.freight_car(y0, za)
+                at = V((0.0, yb, (ca + cb) / 2)) if j < len(cars) else V((0.0, y0, cb + (zb - cb) * (j // len(cars) - 0.5) / (on - 1)))
         out.append(("flak_" if t["kind"] == "flak" else "", number[t["kind"]], t, at, ventral, aft, foot))
         number[t["kind"]] += 1
     return out
@@ -668,7 +714,15 @@ def build(ship):
     for g in shape["gondolas"]:
         x, y0, y1, z0, z1 = ship.gondola_box(g)
         for m in (mid, far):
-            box(m, -x, x, y0, y1, z0, z1, CV if "decks" in g else PL, top=False, bottom=True)
+            if g.get("form") in ("freight", "tiered"):
+                for hull in ship.gondola_hulls(g):
+                    lo, hi = np.min([p for pts, _, _ in hull.faces for p in pts], axis=0), np.max([p for pts, _, _ in hull.faces for p in pts], axis=0)
+                    box(m, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], PL, bottom=True)
+            else:
+                box(m, -x, x, y0, y1, z0, z1, CV if "decks" in g else PL, top=False, bottom=True)
+    masts = [(ship.z(mast["at"]), MASTS[mast["on"]]) for mast in shape.get("masts", [])]
+    for z, up in masts:
+        Z.mast(near, H, z, up)
     for side in (-1, 1):
         for n in range(pods):
             Z.nacelle_stand_in(mid, H, ship.engine_at(side, n), side, ship.engine_size(n))
@@ -767,9 +821,8 @@ def build(ship):
     fin_kind = "h" if form == "fins_h" else "y" if -90.0 in Z.ARMS.get(form, ()) else "cross"
     logos.update({"logo_fin_%s" % s: Z.logo_fin(side, fin_kind, ship.sz, ship.sr, form) for s, side in (("r", 1), ("l", -1))})
     cols = {"collision%d" % i: c for i, c in enumerate(H.section_hulls())}
-    for i, g in enumerate(shape["gondolas"]):
-        x, y0, y1, z0, z1 = ship.gondola_box(g)
-        cols["collision%d" % len(cols)] = K.col_box(-x, x, y0, y1, z0, z1)
+    for hull in [hull for g in shape["gondolas"] for hull in ship.gondola_hulls(g)] + [Z.mast_hull(H, z, up) for z, up in masts]:
+        cols["collision%d" % len(cols)] = hull
     for (x, y, z), _ in gun_pods(ship):
         cols["collision%d" % len(cols)] = K.col_box(x - 5.2, x + 5.2, y - 5.2, y + Z.POD_SEAT + Z.TURRET_AT - Z.DECK_SHOW, z - Z.POD_HALF - 0.8, z + Z.POD_HALF + 1.0)
     for prefix, i, t, (x, y, z), *_ in mounts(ship):
@@ -820,6 +873,7 @@ def wire_fouls(ship, hull_set, fit, logos):
             out.append(Z.foul_box(gun, V(muzzle) - (12.0, 7.0, 8.0), V(muzzle) + (12.0, 7.0, 8.0)))
             out.append(Z.foul_cone(gun + " fire", muzzle, (side, 0.0, 0.0), 45.0))
     out += [Z.foul_box("gun pod %d" % i, V(at) - 8.0, V(at) + 8.0) for i, (at, _) in enumerate(gun_pods(ship))]
+    out += [Z.foul_box("mast%d" % i, (-4.0, min(0.0, 1.5 * MASTS[mast["on"]] * ship.H.RY), ship.z(mast["at"]) - 18.0), (4.0, max(0.0, 1.5 * MASTS[mast["on"]] * ship.H.RY), ship.z(mast["at"]) + 16.0)) for i, mast in enumerate(ship.shape.get("masts", []))]
     out += [Z.foul_mesh(n, logos[n]) for n in ("logo_r", "logo_l")]
     return out
 

@@ -18,7 +18,7 @@ namespace CSVM.Tests;
 public class CareerThirdPartyTests
 {
     // Every pinned --career-seed= suite seed (CareerSuites); career-third-party forces its parties onto seed 656.
-    private static readonly ulong[] SuiteSeeds = { 14136, 10, 70, 3, 129, 662, 38, 32, 47, 9, 623, 46, 656 };
+    private static readonly ulong[] SuiteSeeds = { 14136, 10, 70, 3, 129, 450, 1086, 32, 47, 9, 623, 46, 656 };
 
     private static readonly CareerTunes Tunes = CareerTunes.Default;
 

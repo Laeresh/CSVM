@@ -182,7 +182,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 39. ☑ Sealth and Legacy classes
 40. ☑ A narrow painted band keeps a clean edge
 41. ☑ Liberty class
-42. ◐ Lean bows, straight rudder hinges, engine sizes
+42. ☑ Lean bows, straight rudder hinges, engine sizes
+43. ☑ Ridgerunner, Altsoba, Paladin, Lorain and Stratoliner classes
 
 ## Dependency and parallelism notes
 
@@ -2258,3 +2259,29 @@ row.
 
 **Evidence (confidence: direction-sound).** The journal's side views and the original's nacelles,
 measured: 13.0 m by 3.8 m on most hulls, 15.5 m by 7.4 m on the Pandora.
+
+## I43 ☑ Ridgerunner, Altsoba, Paladin, Lorain and Stratoliner classes
+
+**Landed.**
+
+- **Patrols.** Ridgerunner (Appalachian Territory: six engines with a light gun each, a reserve of 18, for sale) and
+  Altsoba (Navajo Nation: eight engines in stacked pairs near the tail, ten light guns, no reserve). Both stand beside
+  Echo for a threat 1 assault.
+- **Carrier.** Paladin (Blake Aviation: 100 m across at 213 m journal length, twelve .70 guns, one 7 inch gun a flank,
+  two hangar bays, a reserve of 36). No career job asks for the Carrier role, so it flies in traffic and is for sale.
+- **Freight deck.** A gondola form any class file can ask for: an open deck on braced frames, a control car under its
+  fore end, and loads along it, `tanks` or a `shed`. Lorain carries it (sixteen engines in stacked pairs, Fast).
+- **Passenger decks.** A second gondola form, `tiered`, and canvas `masts` on the spine or the keel. Stratoliner carries
+  both (British, eight engines, three speed stripes).
+- **Fins.** Three tails: `fins_notch`, `fins_box` and `fins_flare`.
+- **Suite seeds.** The client defences fly seeds 1086 (Imperial) and 450 (Chicago). `HullChoiceTests` ties each suite
+  seed to its class, so a further class that moves a pick fails there.
+- **Shipyard page.** Its refusals stand at the page's foot, under a list of ten classes and the strafe wires.
+
+**Verified.** The complete battery, the 95 release-tier career, zeppelin and co-op suites, and
+`zeppelin-class-live-*` for the five hulls. A raid boards Lorain on its trapeze, and an escort guards Stratoliner.
+
+**Still open.** The user's look verdict. The journal prints neither Lorain's nor Stratoliner's length, size or lift, and
+Altsoba's length is a guess. Cleveland, Lorain's slower form with a deck full of tanks, is a class file away.
+
+**Evidence (confidence: lead-only).** The journal's stat blocks and pictures of the five.

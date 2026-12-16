@@ -6843,7 +6843,7 @@ public class OriginalLogbookTests
         Assert.Contains("ZEPPELIN CLASSES", Lines(shell));
 
         int cash = state.Ledger.Cash;
-        Press(shell, CareerZeppelinSpread.ClassRowPrefix + "1");
+        Press(shell, CareerZeppelinSpread.ClassRowPrefix + "2");
         Assert.Equal("san_jacinto", state.Zeppelin.Class);
         Assert.Equal(cash - state.Zeppelin.ClassPrice("san_jacinto"), state.Ledger.Cash);
         Assert.Equal("\tHull: San Jacinto, Average\t", Row(shell, CareerZeppelinSpread.HullKey).Label);

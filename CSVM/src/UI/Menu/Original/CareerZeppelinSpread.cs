@@ -249,7 +249,8 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
         var refused = _hull
             ? CareerZeppelinContent.ClassRows(Career, state).Select(c => c.Why).OfType<string>().Where(w => w != Lines.Text("career_zeppelin.owned")).Distinct().ToList()
             : Controls(_yard).Where(c => c.Why != null).Select(c => c.Label + ": " + c.Why).ToList();
-        float foot = PageFoot - FootPlaqueHeight - 8f - (refused.Count * LinePitch);
+        // The classes' page has no plaques, and its list reaches into their room.
+        float foot = PageFoot - (_hull ? 0f : FootPlaqueHeight) - 8f - (refused.Count * LinePitch);
         for (int i = 0; i < refused.Count; i++)
         {
             Write(layers, refused[i], right, foot + (i * LinePitch), TextWidth, DetailSize, bold: false, Alarm);

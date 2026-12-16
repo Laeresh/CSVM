@@ -427,21 +427,28 @@ TAILS = {
     "fins_fish": lambda f, e: tuple(float(np.interp(f, *zip(*edge))) for edge in FISH),   # a fish tail: crescent lobes swept to tips past the stern
     "fins_tri_y": lambda f, e: tuple(float(np.interp(f, *zip(*edge))) for edge in TRI_Y),   # swept blades, the tip past the stern
     "fins_star": lambda f, e: (float(np.interp(f, (0.0, 0.5, 1.0), (190.0, 190.0, 352.0))), 362.0),  # long raked vanes past the stern
+    "fins_notch": lambda f, e: (195.0 + 82.0 * f, 342.0 + 84.0 * abs(f - 0.5)),    # each trailing edge notched to two points past the stern
+    "fins_box": lambda f, e: (264.0 + 100.0 * max(0.0, f - 0.72), 378.0),          # square slabs far past the stern, the outer corner cut
+    "fins_flare": lambda f, e: tuple(float(np.interp(f, (0.0, 0.25, 0.5, 0.75, 1.0), edge)) for edge in FLARE),   # waisted vanes, broad again at the tip
 }
 # fins_tri_y's leading and trailing edges, each (span share, z) through the original's fin outline: a root swept steeply
 # off the hull, a shallower middle, and the tip raked back past the stern. The leading edge's first point is inside the hull.
 TRI_Y = (((0.0, 240.0), (0.48, 282.2), (0.6, 306.0), (0.86, 317.3), (0.92, 321.8), (0.978, 331.1), (1.0, 339.9)),
          ((0.0, 336.0), (0.176, 335.8), (0.419, 327.0), (0.844, 333.1), (1.0, 339.9)))
+# fins_flare's leading and trailing edges at five even span shares, both hollow.
+FLARE = ((226.0, 262.0, 282.0, 290.0, 286.0), (324.0, 320.0, 320.0, 328.0, 346.0))
 # fins_fish's edges the same way, through the journal's drawing of the Imperial's upper fin: a toe run forward along the
 # hull, a full leading edge and a hollow trailing edge.
 FISH = (((0.0, 262.0), (0.2, 270.0), (0.26, 278.0), (0.32, 284.5), (0.42, 290.5), (0.52, 295.5), (0.65, 301.0), (0.77, 307.0), (0.87, 314.0), (0.95, 324.0), (0.985, 332.5), (1.0, 341.0)),
         ((0.0, 324.5), (0.13, 324.5), (0.3, 322.3), (0.42, 322.6), (0.57, 324.7), (0.7, 328.6), (0.8, 332.6), (0.9, 337.4), (1.0, 342.5)))
 # The rudder's hinge where a form's trailing edge is bowed: its inner and outer end as (span share, z).
-HINGES = {"fins_fish": ((0.36, 308.5), (0.9, 323.5)), "fins_tri_y": ((0.54, 310.5), (0.86, 325.0))}
+HINGES = {"fins_fish": ((0.36, 308.5), (0.9, 323.5)), "fins_tri_y": ((0.54, 310.5), (0.86, 325.0)), "fins_notch": ((0.15, 322.0), (0.95, 322.0)), "fins_flare": ((0.42, 306.0), (0.92, 320.0))}
 # A fin form's span shares where it is drawn through more stations than the cross tails' seven.
 STATIONS = {"fins_tri_y": (0.05, 0.3, 0.48, 0.54, 0.6, 0.7, 0.8, 0.86, 0.92, 0.95, 0.978, 0.99, 0.998),
+            "fins_flare": (0.05, 0.15, 0.25, 0.42, 0.5, 0.6, 0.75, 0.85, 0.92, 0.97, 0.998),
+            "fins_notch": (0.05, 0.15, 0.3, 0.42, 0.5, 0.58, 0.7, 0.85, 0.95, 0.995),
             "fins_fish": (0.05, 0.2, 0.26, 0.32, 0.36, 0.42, 0.52, 0.65, 0.77, 0.84, 0.9, 0.95, 0.985, 0.998)}
-SPANS = {"fins_raked": 86.0, "fins_fish": 74.5, "fins_tri_y": 102.0, "fins_star": 81.0}   # a cross tail's span where it is not TIP
+SPANS = {"fins_raked": 86.0, "fins_fish": 74.5, "fins_tri_y": 102.0, "fins_star": 81.0, "fins_notch": 50.0, "fins_box": 64.0, "fins_flare": 66.0}   # a cross tail's span where it is not TIP
 # A tail of other than four fins: its fins' directions round the hull, degrees from starboard toward the spine. fins_tri_y
 # is an inverted Y, one fin under the keel and two raised 30 degrees off the waist; fins_star five vanes 72 degrees apart,
 # one on the spine.
@@ -1538,6 +1545,154 @@ def streamlined_ends(m, x, y0, y1, z0, za, zb, z1, roof):
                 beam(m, a[p], b[p], ST, 0.12)
         for r in nose[1:-1]:
             beam(m, r[i], r[i + 1], ST, 0.14)
+
+
+# ---- the freight gondola: a deck slung under the envelope on braced A-frames, a control car under its fore end, and
+# loads standing on it. Any class takes one, as a gondola of the form "freight".
+
+FREIGHT_DECK = 1.2              # the deck's thickness, its underside the gondola's floor
+FREIGHT_CAR = (24.0, 4.6, 5.0)  # the control car under the deck: its length, its depth, and how far aft of the deck's fore end it starts
+FREIGHT_BAY = 20.0              # an A-frame's pitch along the deck
+TANK = (20.0, 3.5)              # a tank's length and the gap to the next
+
+
+def freight_car(y0, z0):
+    """The control car's (bottom, top, fore end, aft end) under a freight deck whose underside is y0 and fore end z0."""
+    return y0 - FREIGHT_CAR[1], y0, z0 + FREIGHT_CAR[2], z0 + FREIGHT_CAR[2] + FREIGHT_CAR[0]
+
+
+def freight(m, H, x, y0, y1, z0, z1, loads, rng):
+    """The freight gondola into m: the deck x either side of the middle from z0 to z1, its underside y0, hung from the
+    envelope (over y1), and each load, (kind, from, to) along it. "tanks" are cylinders lashed end to end, as many as fit
+    the stretch; "shed" is one plated hold shut to the envelope, with a door in each wall and a dark mouth ahead."""
+    top = y0 + FREIGHT_DECK
+    box(m, -x, x, y0, top, z0, z1, PL, bottom=True)
+    for s in (-1, 1):
+        K.obox(m, (s * x, y0, (z0 + z1) / 2), (s, 0, 0), -(z1 - z0) / 2, (z1 - z0) / 2, 0.1, FREIGHT_DECK + 0.5, 0, 0.35, ST)
+    sheds = [(a, b) for kind, a, b in loads if kind == "shed"]
+    frames = int((z1 - z0) / FREIGHT_BAY)
+    for i in range(frames):
+        z = z0 + (z1 - z0) * (i + 0.5) / frames
+        if any(a - 6.8 < z < b + 6.8 for a, b in sheds):
+            continue
+        for s in (-1, 1):
+            foot, head = s * (x - 0.4), s * min(x + 2.5, 0.7 * H.RX * H.prof(z))
+            yh = H.under(head, z) + 0.5
+            legs = [(V((foot, top, z + d * 6.6)), V((head, yh, z + d * 2.2))) for d in (-1, 1)]
+            for p, q in legs:
+                beam(m, p, q, GI, 0.55)
+            for d in (0, 1):
+                (p, q), (r, t) = legs[d], legs[1 - d]
+                beam(m, p + (q - p) * 0.12, r + (t - r) * 0.62, GI, 0.3)
+    # The control car: plated, drawn in at both ends, glazed round its front.
+    yb, yt, za, zb = freight_car(y0, z0)
+    w, nose, h = 0.62 * x, 5.0, yt - yb
+    box(m, -w, w, yb, yt, za + nose, zb - nose, PL, top=False, bottom=True)
+    taper_box(m, w, yb, yt, za + nose, za, (0.6, 0.75), PL)
+    taper_box(m, w, yb, yt, zb - nose, zb, (0.6, 0.75), PL)
+    taper_windows(m, w, yb, yt, za + nose, za, (0.6, 0.75))
+    for s in (-1, 1):
+        for z in np.arange(za + nose + 1.6, zb - nose - 1.0, 2.8):
+            K.face_on(m, (s * w, yb + CAR_BAND[0] * h, z), (s, 0, 0), -1.2, 1.2, -CAR_FRAME, (CAR_BAND[1] - CAR_BAND[0]) * h + CAR_FRAME, ST, lift=0.02)
+            K.face_on(m, (s * w, yb + CAR_BAND[0] * h, z), (s, 0, 0), -1.05, 1.05, 0, (CAR_BAND[1] - CAR_BAND[0]) * h, GL, lift=0.04)
+    for kind, a, b in loads:
+        if kind == "tanks":
+            n = int((b - a + TANK[1]) / (TANK[0] + TANK[1]))
+            r = min(x - 0.6, 0.46 * (y1 - top))
+            for i in range(n):
+                za, k = a + ((b - a) - n * TANK[0] - (n - 1) * TANK[1]) / 2 + i * (TANK[0] + TANK[1]), (GI, BAG, PL, DE)[int(rng.integers(4))]
+                zb, cone, y = za + TANK[0], 0.75 * r, top + 0.35 + r
+                tube(m, 0.0, y, za, za + cone, 0.35 * r, r, k, 14, cap0=ST)
+                tube(m, 0.0, y, za + cone, zb - cone, r, r, k, 14)
+                tube(m, 0.0, y, zb - cone, zb, r, 0.35 * r, k, 14, cap1=ST)
+                for z in (za + cone + 0.8, zb - cone - 0.8):
+                    tube(m, 0.0, y, z - 0.35, z + 0.35, r + 0.12, r + 0.12, ST, 14, cap0=ST, cap1=ST)
+                    box(m, -0.8 * r, 0.8 * r, top, top + 0.55 * r, z - 0.5, z + 0.5, ST, top=False)
+        else:
+            w, roof = x - 0.5, min(H.under(x, z) for z in (a, b)) + 0.5
+            box(m, -w, w, top, roof, a, b, PL, top=False)
+            K.face_on(m, (0.0, top, a), (0, 0, -1), -0.8 * w, 0.8 * w, 0.2, 0.86 * (roof - top), DK, lift=0.03)
+            for s in (-1, 1):
+                for z in np.arange(a, b + 0.1, (b - a) / max(1, round((b - a) / 8.0))):
+                    K.obox(m, (s * w, top, z), (s, 0, 0), -0.25, 0.25, 0, roof - top, 0, 0.3, ST)
+                K.face_on(m, (s * w, top, (a + b) / 2), (s, 0, 0), -5.0, 5.0, 0.2, 0.8 * (roof - top), DK, lift=0.03)
+                K.face_on(m, (s * w, top, (a + b) / 2), (s, 0, 0), -4.8, 4.8, 0.4, 0.8 * (roof - top) - 0.2, PL, lift=0.06)
+
+
+def freight_hulls(x, y0, y1, z0, z1, loads):
+    """The freight gondola's collision hulls: the deck, the control car and each load. A plane passes between the frames."""
+    yb, yt, za, zb = freight_car(y0, z0)
+    return ([K.col_box(-x, x, y0, y0 + FREIGHT_DECK, z0, z1), K.col_box(-0.62 * x, 0.62 * x, yb, yt, za, zb)]
+            + [K.col_box(-x + 0.5, x - 0.5, y0 + FREIGHT_DECK, y1, a, b) for _, a, b in loads])
+
+
+# ---- the tiered gondola: a liner's decks, each shorter and narrower than the one over it
+
+TIER = 3.6                      # a deck's height, floor to floor, near enough: a car takes as many as fit
+TIER_IN = (0.045, 0.1)          # how far each deck draws in at an end (of the car's length) and a side (of its half-width)
+TIER_NOSE = 3.2                 # a deck's rounded ends, a multiple of its height
+
+
+def tiers(x, y0, y1, z0, z1):
+    """Each deck's (half-width, bottom, top, fore end, aft end), the top one first."""
+    n = max(1, round((y1 - y0) / TIER))
+    h, dz = (y1 - y0) / n, TIER_IN[0] * (z1 - z0)
+    return [(x * (1 - TIER_IN[1] * i), y1 - h * (i + 1), y1 - h * i, z0 + dz * i, z1 - dz * 1.4 * i) for i in range(n)]
+
+
+def tiered(m, H, x, y0, y1, z0, z1):
+    """The tiered gondola into m: each deck a plated body rounded at both ends, a row of windows all the way round it and
+    a white sill standing proud round its floor. A canvas fairing closes the top deck to the envelope."""
+    for i, (w, yb, yt, za, zb) in enumerate(tiers(x, y0, y1, z0, z1)):
+        h, e = yt - yb, TIER_NOSE * (yt - yb)
+        a, b = za + e, zb - e
+        n = max(1, round((b - a) / 3.4))
+        angles = np.radians(np.arange(0.0, 181.0, 18.0))
+        ahead = [(w * math.cos(t), a - e * math.sin(t)) for t in angles]        # starboard round the nose to port
+        astern = [(-w * math.cos(t), b + e * math.sin(t)) for t in angles]      # port round the tail to starboard
+        along = lambda s, p, q: [(s * w, p + (q - p) * j / n) for j in range(1, n)]
+        plan = ahead + along(-1, a, b) + astern + along(1, b, a)
+        for y, out in ((yb, -1), (yt, 1)):
+            poly(m, [(px, y, pz) for px, pz in plan], PL, (0, out, 0))
+        for (px, pz), (qx, qz) in zip(plan, plan[1:] + plan[:1]):
+            p, q = V((px, yb, pz)), V((qx, yb, qz))
+            out = np.cross(q - p, UP)
+            out = out / np.linalg.norm(out)
+            half = np.linalg.norm(q - p) / 2
+            poly(m, [p, q, q + UP * h, p + UP * h], PL, out)
+            K.face_on(m, (p + q) / 2 + UP * 0.42 * h, out, -half, half, -0.15, 0.36 * h + 0.15, ST, lift=0.02)
+            K.face_on(m, (p + q) / 2 + UP * 0.42 * h, out, -half + 0.2, half - 0.2, 0.0, 0.36 * h, GL, lift=0.04)
+            beam(m, p + out * 0.2 + UP * 0.25, q + out * 0.2 + UP * 0.25, WH, 0.6)
+            if i == 0:
+                rise = [V((c[0], max(yt, H.under(c[0], c[2]) + 0.8), c[2])) for c in (p, q)]
+                poly(m, [V((p[0], yt, p[2])), V((q[0], yt, q[2])), rise[1], rise[0]], CV, out)
+
+
+def mast(m, H, z, up):
+    """A swept mast on the spine (up 1) or the keel (-1) at z, into m: a canvas blade raked aft off a low deckhouse that
+    takes the owner's paint, and a steel aerial from its tip."""
+    y = -H.under(0.0, z) if up > 0 else H.under(0.0, z)
+    tall = 0.42 * H.RY
+    if up > 0:
+        taper_box(m, 3.4, y - 1.5, y + 2.4, z, z - 15.0, (0.5, 0.35), PL)
+        taper_box(m, 3.4, y - 1.5, y + 2.4, z, z + 12.0, (0.5, 0.35), PL)
+    rows = [(t, z - 7.0 + 12.0 * t ** 0.6, z + 6.0 + 4.5 * t ** 1.6, 1.5 * (1 - 0.8 * t)) for t in (0.0, 0.15, 0.35, 0.6, 1.0)]
+    ring = lambda t, a, b, w: [V((px, y - up * 0.8 + up * tall * t, pz)) for px, pz in ((0, a), (w, a + 0.35 * (b - a)), (0, b), (-w, a + 0.35 * (b - a)))]
+    loops = [ring(*r) for r in rows]
+    for lo, hi in zip(loops, loops[1:]):
+        for i in range(4):
+            j = (i + 1) % 4
+            q = [lo[i], lo[j], hi[j], hi[i]]
+            mid = sum(q) / 4
+            poly(m, q, CV, V((mid[0], 0.0, 0.0 if i in (0, 1, 2, 3) and abs(mid[0]) > 1e-3 else 1.0)))
+    poly(m, loops[-1], CV, (0, up, 0))
+    tip = V((0.0, y + up * (tall - 1.0), (rows[-1][1] + rows[-1][2]) / 2))
+    beam(m, tip, tip + V((0.0, up * 0.35 * tall, 0.0)), ST, 0.25)
+
+
+def mast_hull(H, z, up):
+    y = -H.under(0.0, z) if up > 0 else H.under(0.0, z)
+    return K.col_box(-1.5, 1.5, *sorted((y, y + up * 0.42 * H.RY)), z - 7.0, z + 10.5)
 
 
 # ---- the battery: a plated casemate on the flank, its gun ports shut by doors hinged along their tops, and a gun

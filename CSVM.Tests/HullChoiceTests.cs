@@ -33,16 +33,29 @@ public class HullChoiceTests
     public void AFixedSeedAndOwnerGiveAFixedClass()
     {
         var escort = Contract(JobType.Escort, 3, 12345, employer: "black-hat");
-        Assert.Equal("liberty", HullChoice.Choose(escort, original: true, Shipped.Values));
+        Assert.Equal("lorain", HullChoice.Choose(escort, original: true, Shipped.Values));
         Assert.Equal(HullChoice.Choose(escort, true, Shipped.Values), HullChoice.Choose(escort, true, Shipped.Values.Reverse()));
+    }
+
+    /// <summary>The engine suites that check one class's parts fly it on these seeds. A new class moves the picks, so a
+    /// failure here asks for a new seed in CareerSuites and NetCoopCareerSuites.</summary>
+    [Theory]
+    [InlineData(9UL, JobType.Escort, "stratoliner")]
+    [InlineData(1086UL, JobType.ClientDefence, "imperial")]
+    [InlineData(450UL, JobType.ClientDefence, "chicago")]
+    [InlineData(32UL, JobType.ZeppelinAssault, "kyritz")]
+    public void TheSuitesSeedsPickTheirClasses(ulong seed, JobType job, string wanted)
+    {
+        var offer = ContractBoard.FirstOffer(seed);
+        Assert.Equal((job, wanted), (offer.Job, HullChoice.Choose(offer, original: true, Shipped.Values)));
     }
 
     [Fact]
     public void EveryCandidateFliesOnSomeSeed()
     {
-        Assert.Equal(new[] { Original, "cargo_hull", "chicago", "imperial", "liberty" }, Picks(Contract(JobType.Escort, 3, 0), true).Order(System.StringComparer.Ordinal));
-        Assert.Equal(new[] { "cargo_hull", "chicago", "liberty" }, Picks(Contract(JobType.CargoRaid, 3, 0), false).Order(System.StringComparer.Ordinal));
-        Assert.Equal(new[] { Original, "echo" }, Picks(Contract(JobType.ZeppelinAssault, 1, 0), true).Order(System.StringComparer.Ordinal));
+        Assert.Equal(new[] { Original, "cargo_hull", "chicago", "imperial", "liberty", "lorain", "stratoliner" }, Picks(Contract(JobType.Escort, 3, 0), true).Order(System.StringComparer.Ordinal));
+        Assert.Equal(new[] { "cargo_hull", "chicago", "liberty", "lorain" }, Picks(Contract(JobType.CargoRaid, 3, 0), false).Order(System.StringComparer.Ordinal));
+        Assert.Equal(new[] { Original, "altsoba", "echo", "ridgerunner" }, Picks(Contract(JobType.ZeppelinAssault, 1, 0), true).Order(System.StringComparer.Ordinal));
     }
 
     [Fact]
@@ -57,9 +70,9 @@ public class HullChoiceTests
         Assert.Equal(new[] { "sealth" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0, target: "Pacifica"), false));
         Assert.Equal(new[] { "san_jacinto", "sealth" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0, target: "black-hat"), false).Order(System.StringComparer.Ordinal));
 
-        // The Empire State's cargo is its own Liberty, and an escort it hires flies Liberty or its Imperial.
-        Assert.Equal(new[] { "liberty" }, Picks(Contract(JobType.CargoRaid, 3, 0, target: "Empire State"), false));
-        Assert.Equal(new[] { "imperial", "liberty" }, Picks(Contract(JobType.Escort, 3, 0, employer: "Empire State"), false).Order(System.StringComparer.Ordinal));
+        // The Empire State's cargo is its own Liberty or Lorain, and an escort it hires flies one of them or its Imperial.
+        Assert.Equal(new[] { "liberty", "lorain" }, Picks(Contract(JobType.CargoRaid, 3, 0, target: "Empire State"), false).Order(System.StringComparer.Ordinal));
+        Assert.Equal(new[] { "imperial", "liberty", "lorain" }, Picks(Contract(JobType.Escort, 3, 0, employer: "Empire State"), false).Order(System.StringComparer.Ordinal));
     }
 
     [Fact]
@@ -69,9 +82,9 @@ public class HullChoiceTests
         Assert.Equal(new[] { "san_jacinto", "sealth" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0), false).Order(System.StringComparer.Ordinal));
         Assert.Equal(new[] { "kyritz" }, Picks(Contract(JobType.ZeppelinAssault, 3, 0), false));
 
-        // Without the middle rungs a frigate falls to Echo, the Patrol beside it, since no Destroyer exists.
+        // Without the middle rungs a frigate falls to the Patrols beside it, since no Destroyer exists.
         var ladder = Shipped.Values.Where(c => c.Role is not ("Frigate" or "Destroyer")).ToList();
-        Assert.Equal(new[] { "echo" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0), false, ladder));
+        Assert.Equal(new[] { "altsoba", "echo", "ridgerunner" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0), false, ladder).Order(System.StringComparer.Ordinal));
 
         // A destroyer has a Frigate and a Battleship beside it, and takes the heavier.
         var classes = ladder.Append(Shipped["echo"] with { Name = "corvette", Role = "Frigate" }).ToList();

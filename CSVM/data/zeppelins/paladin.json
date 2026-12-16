@@ -1,0 +1,87 @@
+{
+  "journal": {
+    "nation": "blake-aviation",
+    "maker": "Blake Aviation Mare Island",
+    "role": "Carrier",
+    "size": "Large",
+    "length_ft": 700,
+    "engines": 8,
+    "speed": "Slow",
+    "turrets": [
+      { "count": 8, "kind": "gun", "place": "engine", "calibre": ".70" },
+      { "count": 1, "kind": "gun", "place": "nose", "calibre": ".70" },
+      { "count": 1, "kind": "gun", "place": "tail", "calibre": ".70" },
+      { "count": 2, "kind": "gun", "place": "dorsal", "calibre": ".70" }
+    ],
+    "siege_guns": { "sets": 1, "calibre": "7in", "guns": 1 },
+    "squadrons": 2
+  },
+  "shape": {
+    "beam": 100,
+    "height": 96,
+    "bow": 0.42,
+    "nose": "fair",
+    "stern": 0.45,
+    "stern_power": 1.9,
+    "stern_tip": 0,
+    "fins": "fins_swept",
+    "gondolas": [{"from": 0.3, "to": 0.7, "width": 14, "height": 7, "form": "streamlined"}],
+    "engine_rows": [{"from": 0.3, "to": 0.68, "count": 4, "height": 0.12, "size": "medium"}],
+    "batteries": [{"at": [0.5], "height": -0.4}],
+    "logo": { "at": 0.49, "half": 17, "above": 38 },
+    "hangars": [{"at": 0.42}, {"at": 0.53}],
+    "hooks": [{"kind": "trapeze", "at": 0.53}],
+    "masks": {
+      "nation": {
+        "base": 1,
+        "fins": 3,
+        "areas": [
+          { "colour": 2, "stations": [0.0, 0.1] },
+          { "colour": 3, "stations": [0.1, 0.12], "clean": true },
+          { "colour": 2, "stations": [0.12, 1.0], "above": [-60, -60], "below": [-25, -25] }
+        ]
+      },
+      "corporation": [
+        {
+          "name": "paladin",
+          "owners": ["blake-aviation"],
+          "base": 1,
+          "fins": 2,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 1.0], "below": [-34, -34], "clean": true },
+            { "colour": 3, "stations": [0.0, 1.0], "above": [-34, -34], "below": [-30, -30], "clean": true },
+            { "colour": 2, "stations": [0.0, 0.08] }
+          ]
+        },
+        {
+          "name": "flyinghangar",
+          "base": 2,
+          "fins": 1,
+          "areas": [
+            { "colour": 1, "stations": [0.2, 0.4] },
+            { "colour": 3, "stations": [0.4, 0.43], "clean": true },
+            { "colour": 1, "stations": [0.62, 0.8] }
+          ]
+        }
+      ],
+      "security": {
+        "base": 0,
+        "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0.0, 0.14] },
+          { "colour": 2, "stations": [0.14, 0.17] },
+          { "colour": 1, "stations": [0.84, 1.0] }
+        ]
+      },
+      "pirate": {
+        "base": 1,
+        "fins": 3,
+        "areas": [
+          { "colour": 2, "stations": [0.08, 0.4], "above": [-90, 20], "below": [-30, 90] },
+          { "colour": 3, "stations": [0.5, 0.85], "above": [-90, 20], "below": [-30, 90] }
+        ]
+      }
+    }
+  },
+  "overrides": { "gas_bags": 5 }
+}
