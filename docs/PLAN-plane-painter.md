@@ -128,7 +128,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, the editor
 
-5. ☐ The editor window: entry points, job list, saving and recovery
+5. ☑ The editor window: entry points, job list, saving and recovery
 6. ◐ Flat view: the three layers, brush, eraser, fill, colour picker, undo
 7. ◐ 3D view: live preview, picking, and painting on the plane
 8. ☐ The linked-places switch, and showing where else paint lands
@@ -532,7 +532,45 @@ player's `Mods`. New screen text goes into `data/text` in English, German and Ja
 
 # Wave B, the editor
 
-## B5 ☐ The editor window: entry points, job list, saving and recovery
+## B5 ☑ The editor window: entry points, job list, saving and recovery
+
+**Landed.** An Edit button on the hangar's paint tab, and one on the career's refit page, opens the editor on the plane being
+built. A plane in a pattern starts with the New dialog on that pattern, its colours and decals. A plane in a paint job opens
+that job. Leaving returns to the page with the job picked. `--paint-editor[=<id>]` opens it in the menu's place. No button
+shows to a co-op guest on the refit page, in a headset, without a paint folder or on a plane mod.
+
+- **Saving.** A recovery copy is written 2.5 s after the last change, and at once when the window goes without asking. The
+  packing runs on the main thread, the file work on another one. The next start offers the copy, and a save or Discard
+  removes it. Cancel keeps it, and the job asks again before it opens. A failed save stands in the message bar and the work stays unsaved.
+- **Files.** A new job's folder is named after the job. Renaming changes the name alone, because saved planes name the folder.
+  Remove deletes `job.json` and the pictures a save names. Other files in that folder stay, and a folder that is no paint job
+  or is a link is refused.
+- **A save shows everywhere.** The editor opens `PaintJobs.Current` again, and the hangar's 3D picture now repaints a job it
+  already shows.
+- **Left out.** The list shows the player's jobs only, as the game ships none yet (E14 brings the first). One plane's undo
+  history is held at a time, so it ends when another plane opens. The suggested decals are those of the start and
+  have no control.
+
+**Where later items plug in** (`src/UI/Paint/`). None of them goes into `PaintEditor`.
+
+| Item | Class |
+|---|---|
+| B6 flat view, zoom, outline, cursor | `PaintTextureView`, which replaces its whole-texture upload by a changed area's |
+| B6, C9, C11 tool buttons and options | `PaintToolBar.Add` |
+| B6 layer views, the brush's zone or colour | `PaintLayerPanel.Add` |
+| B7 live 3D view, picking, painting | `PaintPlaneView`, over the `HangarPreviewStage` it holds; `PaintSkinList.Pick` opens the clicked texture |
+| B8 surface picker, Reset to shared, linked places | a list beside `PaintSkinList`, the outlines in both views |
+| C10 outline and selection | `PaintPlaneView`; the selection belongs on `PaintWorkbench`, which every tool sees |
+| D12, D13 | `PaintJobList` buttons for whole jobs, `PaintEditor`'s header for the open one |
+
+A tool draws into `PaintSession.Document` and calls `PaintWorkbench.Painted` after each finished stroke. That paints every
+texture again, so a stroke under way uploads its `PaintChange` areas itself. Where `CanPaint` answers false, the reason goes
+to `PaintWorkbench.Messages`.
+
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with B5 in it: 10967 units, 601 engine suites, 13 goldens
+identical. The release tier was not run. The German and Japanese texts were not looked at on screen.
+
+**Original approach (kept for reference).**
 
 **Goal.** The hangar's paint screen opens the painter on the plane being built, with its pattern and
 colours. Leaving returns there with the job picked. `--paint-editor[=<id>]` opens it without a hangar.
@@ -581,7 +619,7 @@ optional selection. Every call answers with one area per changed skin or copy.
 
 **The second half owes** the flat view with zoom, pan and UV outline, the tools and layer views on screen, the cursor,
 and the tinted upload of a changed area. `PaintBitmap.Tinted` is the tint of one texel, which the fill and the picker
-use. `PlanePainter.SkinImage` still has the same steps written out and should call it. Its timing on screen is
+use, and `PlanePainter.Tinted` is that of a whole skin. Its timing on screen is
 the Verify line's open part.
 
 **For later items.** B8's "Reset to shared" is a step that drops a copy's tiles and its `Listed` mark. C9 edits the

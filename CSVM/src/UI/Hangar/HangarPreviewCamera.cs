@@ -44,8 +44,11 @@ public sealed class HangarPreviewCamera
     /// <summary>The camera's height angle.</summary>
     public float Pitch { get; private set; } = RestPitch;
 
+    /// <summary>Whether the camera stays where it was left, as the paint editor needs, instead of turning on its own.</summary>
+    public bool Still { get; set; }
+
     /// <summary>Whether the turntable is running, rather than a focus or a drag holding.</summary>
-    public bool Turning => _hold <= 0f;
+    public bool Turning => !Still && _hold <= 0f;
 
     /// <summary>The angles <paramref name="focus"/> looks from, the side nearest <paramref name="yaw"/>
     /// where either side shows it. <paramref name="portSide"/> is the sign of X the left wing lies on.
@@ -111,6 +114,11 @@ public sealed class HangarPreviewCamera
         }
 
         _yawTo = null;
+        if (Still)
+        {
+            return;
+        }
+
         _spin = MathF.Min(1f, _spin + (dt / SpinUp));
         Yaw = Wrap(Yaw + (TurnRate * _spin * dt));
         Pitch += (RestPitch - Pitch) * k * 0.5f;

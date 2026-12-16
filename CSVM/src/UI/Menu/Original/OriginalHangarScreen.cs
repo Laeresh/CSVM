@@ -115,6 +115,10 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     /// <summary>The paint tab's pattern dropdown.</summary>
     public const string PatternDropKey = "PT_D_PATTERN";
 
+    /// <summary>The paint tab's Edit button, into the paint editor on the build's plane. CSVM's own, framed as the page's
+    /// dropdown boxes are.</summary>
+    public const string PaintEditKey = "PT_B_EDIT";
+
     /// <summary>The paint tab's nose decal dropdown, the first of its three.</summary>
     public const string NoseDecalKey = "PT_D_DECALS0";
 
@@ -132,6 +136,10 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     // engine-free half cannot make.
     private const float HubNameX = 120f;
     private const float HubNameRight = 302f;
+
+    // The Edit button between the pattern list's right end and the paper's edge, where no strip art fits. TUNE.
+    private const float PaintEditGap = 6f;
+    private const float PaintEditWidth = 74f;
 
     // The caret an edit box draws after its text, in the box's own CursorColor. It is two authored
     // pixels wide and a pixel clear of the box top and bottom. That is how it stands in the
@@ -1121,6 +1129,10 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                     string value = list.Current >= 0 && list.Current < list.Items.Count ? list.Items[list.Current] : string.Empty;
                     rows.Add(new OriginalRow(widget.Key, value, OriginalRowKind.Dropdown, box.X, box.Y, box.Width, box.Height,
                         true, 0, StripArt(widget.Art, 4)));
+                    if (widget.Key == PatternDropKey)
+                    {
+                        AddPaintEdit(rows, box);
+                    }
                 }
             }
         }
@@ -1154,6 +1166,28 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             ExportVariant(rows, ReadyKey, "PX_B_ReadyToExport.png");
             ExportVariant(rows, CancelBuildKey, "PX_B_CancelExport.png");
         }
+    }
+
+    // Beside the pattern list it edits. The editor paints the stock planes only.
+    private void AddPaintEdit(List<OriginalRow> rows, (float X, float Y, float Width, float Height) list)
+    {
+        if (_hangar is { PaintEditor: not null } hangar && PaintVisit.Takes(hangar.Scratch))
+        {
+            rows.Add(new OriginalRow(PaintEditKey, Lines.Text("paint.edit"), OriginalRowKind.TextButton,
+                list.X + list.Width + PaintEditGap, list.Y, PaintEditWidth, list.Height, true, 0, null));
+        }
+    }
+
+    private void EditPaint()
+    {
+        var build = _hangar!.Scratch;
+        _hangar.PaintEditor?.Invoke(PaintVisit.Of(build, job =>
+        {
+            if (job != null)
+            {
+                HangarFeature.SetPaint(build, new PaintChoice(CustomPlaneDef.StockPattern, job));
+            }
+        }));
     }
 
     private void ExportVariant(List<OriginalRow> rows, string key, string art)
@@ -1610,6 +1644,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             case NameCancelKey:
             case CancelBuildKey:
                 CancelHangar();
+                return null;
+            case PaintEditKey:
+                EditPaint();
                 return null;
             case SellPlanesKey:
                 _hangarOpen = null;
@@ -2191,6 +2228,15 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 return;
             case OriginalRowKind.Dropdown:
                 ComposeHangarDropdown(row, focused, pressed, index, layers);
+                return;
+            case OriginalRowKind.TextButton when row.Key == PaintEditKey:
+                if (focused)
+                {
+                    layers.Fills.Add(new BoardFill(row.X, row.Y, row.Width, row.Height, 0, 0, 0, pressed ? 0.25f : 0.10f));
+                }
+
+                layers.Fills.Add(new BoardFill(row.X, row.Y, row.Width, row.Height, 0, 0, 0, 1f, Border: true));
+                layers.Lines.Add(new BoardLine(row.Label, row.X, row.Y + CaretInset, row.Width, HubItemFont, BoardInk.Row, index, Justify: BoardJustify.Center));
                 return;
             case OriginalRowKind.TextButton when row.Art != null && TabOf(row.Key) == _host.Screen:
                 // The standing tab is latched, not gated. It draws its depressed frame in that

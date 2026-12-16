@@ -153,6 +153,9 @@ public partial class Launcher : Node3D
     // The scenario editor standing in the menu's place, null without one. A test flight takes it off the tree and puts it back.
     private UI.Menu.Original.ScenarioEditorScreen? _editor;
 
+    // The paint editor while it stands over the menu or in its place, with the layer that holds it.
+    private CanvasLayer? _painting;
+
     // Whether the flight is a Legends mission whose result the career has not taken yet (phase 6 B11).
     private bool _legendsFlown;
 
@@ -232,6 +235,9 @@ public partial class Launcher : Node3D
             // Read on the menu's first show, after _Ready has booted the headset path or not.
             SeatLimit = () => _xr != null ? 1 : PlayerSetupFeature.MaxSeats,
             Notice = () => XrRelaunch.MenuNotice(_xrRequested, _xr is { PacesFrames: true }, _xrStartFailed),
+            // A tool for mouse and keyboard, so not in a headset.
+            PaintEditor = () => _xr == null && PaintJobs.Current.Folder != null ? visit => OpenPaintEditor(visit, null) : null,
+            Painting = () => _painting != null,
         };
     }
 
@@ -979,6 +985,19 @@ public partial class Launcher : Node3D
             return;
         }
 
+        if (_spec.Labs.PaintEditor is { } paintJob)
+        {
+            if (PaintJobs.Current.Folder == null)
+            {
+                Log.Error("core", $"--paint-editor has no paint folder: a deterministic run needs --mods=");
+                BlankAndQuit();
+                return;
+            }
+
+            OpenPaintEditor(null, paintJob.Length == 0 ? null : paintJob);
+            return;
+        }
+
         // --debug-load stands the real screen over a CLI launch, deferred build and all. That is
         // the only way to watch the bar with nobody at the menu.
         if (_spec.Labs.DebugLoad != null)
@@ -1183,7 +1202,7 @@ public partial class Launcher : Node3D
         _audio.Tick((float)delta, _session?.Campaign?.Graph?.Elapsed);
 
         _captureDirector.Tick(GetViewport(), GetTree(), _spec, ClockNow, _orbit, _camera,
-            _session?.Plane, _menu.Host is { Shown: true } || _sourceScreen != null || _spec.Kind.MovieName != null || _editor?.IsInsideTree() == true,
+            _session?.Plane, _menu.Host is { Shown: true } || _sourceScreen != null || _spec.Kind.MovieName != null || _editor?.IsInsideTree() == true || _painting != null,
             _session?.Freecam);
         _gltfExporter.Tick(_session?.Plane, GetTree(), _spec.World);
         _control?.Tick(GetViewport(), GetTree(), delta);
@@ -2716,6 +2735,28 @@ public partial class Launcher : Node3D
         string line = Net.NetInstruments.Describe(net, poses, _session.Wire.Clock, _session.Wire.Ping);
         Log.Info("core", $"{line}");
         readout.Show(line);
+    }
+
+    // The paint editor over the hangar that opened it, or in the menu's place for --paint-editor, which ends the run.
+    private void OpenPaintEditor(UI.Menu.PaintVisit? visit, string? job)
+    {
+        if (_painting != null)
+        {
+            return;
+        }
+
+        _painting = new CanvasLayer { Name = "paint_editor_layer", Layer = Display.HudLayers.PaintEditor };
+        _painting.AddChild(new UI.Paint.PaintEditor(_paths.Data, _paths.DataRoot, PaintJobs.Current.Folder!, UI.Paint.PaintEditor.RecoveryFolder, visit, job, () =>
+        {
+            _painting?.QueueFree();
+            _painting = null;
+            if (visit == null)
+            {
+                BlankAndQuit();
+            }
+        }));
+        AddChild(_painting);
+        Input.MouseMode = Input.MouseModeEnum.Visible;
     }
 
     /// <summary>The three quits reached from a frame that is still drawing: blacks the persistent

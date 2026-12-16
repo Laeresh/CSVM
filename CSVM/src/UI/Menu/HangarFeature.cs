@@ -129,6 +129,10 @@ public sealed class HangarFeature : IMenuFeature
     /// Null reads none.</summary>
     public Func<IReadOnlyList<IReadOnlyList<string>>>? OriginalSaves { get; init; }
 
+    /// <summary>Opens the paint editor over the menu for a build's paint. Null where it has no place: no paint folder, or a
+    /// headset. The paint tab then offers no button.</summary>
+    public Action<PaintVisit>? PaintEditor { get; set; }
+
     /// <summary>The airframe list's rows. Row 0-10 is the stock airframe id; row 11 + i is
     /// <see cref="Mods"/>' plane i, built on its parent. Every int airframe this feature takes is a row.</summary>
     public int AirframeRows => HangarEconomy.Airframes.Length + ModSet.Planes.Count;

@@ -197,6 +197,28 @@ public sealed class PlanePainter
         return copy;
     }
 
+    /// <summary>The colours <paramref name="bm"/> has on the plane under three paint colours, as opaque RGBA8 with its rows
+    /// top-down.</summary>
+    internal static byte[] Tinted(PaintBitmap bm, byte[][] colors)
+    {
+        int w = bm.Width, h = bm.Height;
+        var data = new byte[w * h * 4];
+
+        // ⚠ `.BM` rows are bottom-up, Godot's Image is top-down; read every source texel through
+        // PaintBitmap.At or the livery mirrors along V (docs/formats/rof.md).
+        // On every core: a paint job's skin holds sixteen times the original's texels.
+        System.Threading.Tasks.Parallel.For(0, h, y =>
+        {
+            for (int x = 0; x < w; x++)
+            {
+                int d = ((y * w) + x) * 4;
+                (data[d], data[d + 1], data[d + 2]) = bm.Tinted(bm.At(x, y), colors);
+                data[d + 3] = 255;
+            }
+        });
+        return data;
+    }
+
     // The original loader's integer arithmetic, bit for bit (docs/formats/paint.md). Div255 is one
     // off rounded division on some triple products, as in the loader.
     internal static int Div255(int x) => (int)(((257u * (uint)x) + 32768u) >> 16);
@@ -320,25 +342,12 @@ public sealed class PlanePainter
         if (bm == null)
             return null;
 
-        int w = bm.Width, h = bm.Height, n = w * h;
-        var data = new byte[n * 4];
+        int w = bm.Width, h = bm.Height;
         // The original's tints are bytes; the composite runs in the DX7-era sRGB space the skin
         // shader samples in.
         var tints = new[] { _scheme.Color1, _scheme.Color2, _scheme.Color3 }
             .Select(c => new[] { (byte)ToByte(c.R), (byte)ToByte(c.G), (byte)ToByte(c.B) }).ToArray();
-
-        // ⚠ `.BM` rows are bottom-up, Godot's Image is top-down; read every source texel through
-        // PaintBitmap.At or the livery mirrors along V (docs/formats/rof.md).
-        // On every core: a paint job's skin holds sixteen times the original's texels.
-        System.Threading.Tasks.Parallel.For(0, h, y =>
-        {
-            for (int x = 0; x < w; x++)
-            {
-                int d = ((y * w) + x) * 4;
-                (data[d], data[d + 1], data[d + 2]) = bm.Tinted(bm.At(x, y), tints);
-                data[d + 3] = 255;
-            }
-        });
+        byte[] data = Tinted(bm, tints);
 
         // Carries the ZBD skin's alpha so SceneBuilder's blend-vs-scissor choice stays valid.
         // A size that is no whole multiple of it (rof.md) comes back opaque rather than mis-sampled.

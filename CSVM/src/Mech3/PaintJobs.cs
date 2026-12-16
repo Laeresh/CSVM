@@ -31,10 +31,11 @@ public sealed class PaintJobs
     private readonly Dictionary<(string Id, string Plane, string Skin, string? Surface), Rebuilt> _rebuilt = new();
     private long _uses;
 
-    private PaintJobs(IReadOnlyDictionary<string, PaintJob> jobs, IReadOnlyList<SkippedPaintJob> skipped, Func<string, string, PaintBitmap?>? patterns)
+    private PaintJobs(IReadOnlyDictionary<string, PaintJob> jobs, IReadOnlyList<SkippedPaintJob> skipped, Func<string, string, PaintBitmap?>? patterns, string? folder = null)
     {
         Jobs = jobs;
         Skipped = skipped;
+        Folder = folder;
         _patterns = patterns ?? ((_, _) => null);
     }
 
@@ -47,6 +48,9 @@ public sealed class PaintJobs
 
     /// <summary>The jobs left out, in name order, each with its reason.</summary>
     public IReadOnlyList<SkippedPaintJob> Skipped { get; }
+
+    /// <summary>The folder the list was read from, or null where the launch reads none.</summary>
+    public string? Folder { get; }
 
     /// <summary><see cref="KeptBytes"/>, or less for a test.</summary>
     internal long Keep { get; set; } = KeptBytes;
@@ -75,7 +79,7 @@ public sealed class PaintJobs
         var skipped = new List<SkippedPaintJob>();
         if (!Directory.Exists(folder))
         {
-            return new(jobs, skipped, patterns);
+            return new(jobs, skipped, patterns, folder);
         }
 
         var sources = Directory.EnumerateFileSystemEntries(folder)
@@ -101,7 +105,20 @@ public sealed class PaintJobs
         }
 
         Log.Info("world", $"[paint] paint jobs: {jobs.Count} loaded, {skipped.Count} skipped from {folder}");
-        return new(jobs, skipped, patterns);
+        return new(jobs, skipped, patterns, folder);
+    }
+
+    /// <summary>The same folder read again, for <see cref="Current"/> after a job in it changed.</summary>
+    public PaintJobs Reopen() => Folder == null ? this : Open(Folder, _patterns);
+
+    /// <summary>A pattern's skin as <see cref="PatternLibrary.Skin"/> answers, safe to ask from any thread.</summary>
+    public PaintBitmap? Pattern(string pattern, string skin)
+    {
+        // The library's own cache takes one caller at a time.
+        lock (_patterns)
+        {
+            return _patterns(pattern, skin);
+        }
     }
 
     /// <summary>The ids of the jobs that cover <paramref name="plane"/>, a model node, in id order.</summary>
@@ -206,7 +223,7 @@ public sealed class PaintJobs
         PaintBitmap? made = null;
         try
         {
-            made = PaintJobSkins.Skin(job, plane, skin, surface, Base);
+            made = PaintJobSkins.Skin(job, plane, skin, surface, Pattern);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         {
@@ -230,15 +247,6 @@ public sealed class PaintJobs
         }
 
         return made;
-    }
-
-    // The library's own cache takes one caller at a time.
-    private PaintBitmap? Base(string pattern, string skin)
-    {
-        lock (_patterns)
-        {
-            return _patterns(pattern, skin);
-        }
     }
 
     private sealed class Rebuilt

@@ -69,6 +69,46 @@ hardpoint counts and the paint, as a value record the hub composes off its scrat
 the camera to, a wing for a hardpoint count and the decal's area for a decal. The stage that draws
 it is `HangarPreviewStage.cs`. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
 
+## src/UI/Paint/PaintEditor.cs
+The paint editor's window (`--paint-editor`, or the paint tab's Edit button). It shows `PaintJobList` or the open job's
+`PaintWorkbench` and decides what is open. `LetGo` asks before unsaved work is lost, and `Try` sends every refusal to
+`PaintMessageBar`. Files go through `PaintJobStore`, and each change on disk reopens `PaintJobs.Current`.
+The launcher stands it over the menu, whose host holds still meanwhile (`MenuHost.Held`). Leaving the tree writes the
+recovery copy. No painting tool belongs in here. Suite `paint-editor`.
+
+## src/UI/Paint/PaintWorkbench.cs
+The open job's working area. It hands the `PaintSession` to `Tools`, `Skins`, `Texture`, `Plane` and `Layers`, which do
+not know each other. A tool draws into the session's document and calls `Painted`. That shows every texture again,
+so a brush under way needs an upload of the changed area instead.
+
+## src/UI/Paint/PaintJobList.cs
+The list page. It raises an event per button and changes no file; `PaintEditor` acts on them.
+
+## src/UI/Paint/PaintToolBar.cs
+The left column's tools. `Add` takes one tool's controls, and the column shows once it holds any.
+
+## src/UI/Paint/PaintSkinList.cs
+The open plane's shared textures by name. `Picked` is the player's pick, and `Pick` sets one without raising it.
+
+## src/UI/Paint/PaintTextureView.cs
+The flat view: `PlanePainter.Tinted`'s texels, fitted to its half.
+
+## src/UI/Paint/PaintPlaneView.cs
+The 3D view over a `HangarPreviewStage` of its own, whose `Livery` is the open document's finished skins and copies.
+A drag or the arrow keys turn it. `Skins` lists a plane's textures and their sizes for `PaintSession`.
+
+## src/UI/Paint/PaintLayerPanel.cs
+The right column: a colour picker per default colour, and `Add` for the sections below them.
+
+## src/UI/Paint/PaintMessageBar.cs
+The refusal at the window's foot, cleared by the next step that works.
+
+## src/UI/Paint/PaintDialogs.cs
+One dialog at a time, embedded in the game's window: `Ask`, `Name`, and `Start` for a new job or one more plane.
+
+## src/UI/Paint/PaintLook.cs
+The theme, its type and margins scaled from 1280x720. `ScaleFor` gives 3 at 3840x2160.
+
 ## src/UI/Hangar/HangarPreviewCamera.cs
 The live picture's orbit, engine-free: the turntable, a focus swing that holds and then eases back
 into the turn, and a drag or stick orbit that does the same after an idle. `Aim` is where each
@@ -1056,6 +1096,11 @@ The host-owned registry of shared features, fetched by concrete type (`Get<T>`/`
 instance outliving every presentation switch. `DiscardTransient()` calls every feature's
 `Discard` and is the whole of what a switch discards, so anything a feature keeps past it is by
 definition persisted data.
+
+## src/UI/Menu/PaintVisit.cs
+What the hangar's paint tab and the career's refit page hand the paint editor: the plane, its pattern, colours, decals
+and paint job, and `Done`, which picks the job the editor was left on. `HangarFeature.PaintEditor` and
+`CareerFeature.PaintEditor` open it. Both are null in a headset and without a paint folder, and no button then shows.
 
 ## src/UI/Menu/MenuNoticeFeature.cs
 One notice the launcher posts for the player to read at the menu's next show: VR mode posts one

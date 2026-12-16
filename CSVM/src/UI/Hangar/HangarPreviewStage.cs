@@ -71,7 +71,10 @@ public sealed partial class HangarPreviewStage : SubViewport
     private Node3D? _warm;
     private HangarPreviewPose? _warmPose;
     private HangarPreviewPose? _pending;
-    private (HangarPreviewPose? Pose, Task Skins) _rebuilding = (null, Task.CompletedTask);
+    private (HangarPreviewPose? Pose, PaintJobs? Jobs, Task Skins) _rebuilding = (null, null, Task.CompletedTask);
+
+    // The list the shown paint came from. The paint editor opens another one after each save.
+    private PaintJobs? _jobs;
     private float _pendingSeconds;
     private bool _built;
     private double _warmMs;
@@ -151,6 +154,9 @@ public sealed partial class HangarPreviewStage : SubViewport
     /// <summary>True while stock airframes are still being warmed, one per step.</summary>
     public bool Warming => _warm != null || _warmPose != null || _toWarm.Count > 0;
 
+    /// <summary>The livery in place of the pose's own, for a paint job still being painted. Null for the pose's.</summary>
+    public Func<PaintScheme>? Livery { get; init; }
+
     /// <summary>How many times the paint went on without a rebuild.</summary>
     public int Repaints { get; private set; }
 
@@ -160,7 +166,7 @@ public sealed partial class HangarPreviewStage : SubViewport
     /// <summary>The stage over <paramref name="data"/>'s planes and its first chapter's skins and
     /// rocket, or null without planes. The first open decodes that chapter's archives, which is what
     /// the logged time measures.</summary>
-    public static HangarPreviewStage? Open(GameData data, string? dataRoot)
+    public static HangarPreviewStage? Open(GameData data, string? dataRoot, Func<PaintScheme>? livery = null)
     {
         if (data.Planes is not { } planes)
         {
@@ -170,7 +176,7 @@ public sealed partial class HangarPreviewStage : SubViewport
 
         long start = Stopwatch.GetTimestamp();
         var (textures, rocketScene, rocket, rocketModel) = Parts(data);
-        var stage = new HangarPreviewStage(planes, textures, PatternLibrary.Load(RofFiles.For(dataRoot)), rocketScene, rocket);
+        var stage = new HangarPreviewStage(planes, textures, PatternLibrary.Load(RofFiles.For(dataRoot)), rocketScene, rocket) { Livery = livery };
         Log.Info("ui",
             $"hangar preview: opened over {Chapter} in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms (rocket '{rocketModel}' {(rocket != null ? "found" : "absent")})");
         return stage;
@@ -178,12 +184,14 @@ public sealed partial class HangarPreviewStage : SubViewport
 
     /// <summary>Shows <paramref name="pose"/>. A new airframe rebuilds the plane, once the pose has
     /// stood <see cref="SettleSeconds"/> while <paramref name="browsing"/> a list. A new hardpoint
-    /// count rehangs the rockets, and a new paint repaints in place. An edit swings the camera to
-    /// what it changed (<see cref="HangarPreviewPose.FocusFor"/>). Call it once the stage is in the tree.</summary>
+    /// count rehangs the rockets. A new paint repaints in place, and so does a paint job read again from its file.
+    /// An edit swings the camera to what it changed (<see cref="HangarPreviewPose.FocusFor"/>).
+    /// Call it once the stage is in the tree.</summary>
     public void Show(HangarPreviewPose pose, bool browsing = false)
     {
         var before = Shown;
-        if (pose == before)
+        bool reread = pose.Job != null && _jobs != PaintJobs.Current;
+        if (pose == before && !reread)
         {
             _pending = null;
             return;
@@ -205,9 +213,9 @@ public sealed partial class HangarPreviewStage : SubViewport
         // The picture stands until the job's skins are rebuilt, and the caller asks again each frame. ⚠ The task is
         // held: asking for a new one would start over a plane whose skins exceed what the list keeps.
         _pending = null;
-        if (_rebuilding.Pose != pose)
+        if (_rebuilding.Pose != pose || _rebuilding.Jobs != PaintJobs.Current)
         {
-            _rebuilding = (pose, PaintJobs.Current.Prepare(pose.Job, pose.Node));
+            _rebuilding = (pose, PaintJobs.Current, PaintJobs.Current.Prepare(pose.Job, pose.Node));
         }
 
         if (!_rebuilding.Skins.IsCompleted)
@@ -222,10 +230,9 @@ public sealed partial class HangarPreviewStage : SubViewport
             return;
         }
 
-        if (!before.SamePaint(pose))
+        if (reread || !before.SamePaint(pose))
         {
-            _builder.Repaint(pose.Paint());
-            Repaints++;
+            Repaint();
         }
 
         if (before.LeftHardpoints != pose.LeftHardpoints || before.RightHardpoints != pose.RightHardpoints)
@@ -234,6 +241,32 @@ public sealed partial class HangarPreviewStage : SubViewport
         }
 
         Orbit.Focus(HangarPreviewPose.FocusFor(before, pose), _portSide);
+    }
+
+    /// <summary>Paints the shown plane again, after <see cref="Livery"/>'s answer changed. Nothing without a plane.</summary>
+    public void Repaint()
+    {
+        if (_builder != null && Shown is { } pose)
+        {
+            _builder.Repaint(PaintOf(pose));
+            Repaints++;
+        }
+    }
+
+    /// <summary>The textures the plane at <paramref name="node"/> wears outside, by the names and sizes a paint job gives
+    /// them. Empty for a node the game data lacks.</summary>
+    public IReadOnlyList<PaintSkinSize> Skins(string node)
+    {
+        var skins = new List<PaintSkinSize>();
+        foreach (string texture in _planes.FindByName(node) is { } root ? PlaneSurfaces.For(_planes, root).Textures : Array.Empty<string>())
+        {
+            if (_textures.Lookup(texture) is { } image)
+            {
+                skins.Add(new PaintSkinSize(PlanePainter.SkinNameFor(texture), image.Width, image.Height));
+            }
+        }
+
+        return skins;
     }
 
     /// <summary>One step: <paramref name="dragX"/> and <paramref name="dragY"/> are this frame's drag
@@ -365,7 +398,7 @@ public sealed partial class HangarPreviewStage : SubViewport
         try
         {
             // No spinningProps: the static flight pose, still disc and neutral surfaces.
-            _builder = new PlaneBuilder(_planes, _textures, scheme: pose.Paint(), patterns: _patterns);
+            _builder = new PlaneBuilder(_planes, _textures, scheme: PaintOf(pose), patterns: _patterns);
             _model = _builder.Build(node);
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.IO.InvalidDataException)
@@ -383,6 +416,12 @@ public sealed partial class HangarPreviewStage : SubViewport
             $"hangar preview: built {node} in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms, {ShaderTwins.Made - made} shader(s) made, radius {_radius:0.0} m");
         _built = true;
         Warmed.Add(node);
+    }
+
+    private PaintScheme? PaintOf(HangarPreviewPose pose)
+    {
+        _jobs = PaintJobs.Current;
+        return Livery?.Invoke() ?? pose.Paint();
     }
 
     // Builds the painted pose asked for, else the next unwarmed stock airframe unpainted, inside the
@@ -479,13 +518,14 @@ public sealed partial class HangarPreviewStage : SubViewport
     }
 
     // The camera on the orbit, at the distance that fits the plane's sphere in the narrower of the
-    // rect's two angles. The key light's shadow reaches just past the plane.
+    // rect's two angles. A camera held still takes the whole sphere, so no angle cuts off a tail
+    // somebody paints. The key light's shadow reaches just past the plane.
     private void Frame()
     {
         float aspect = Size.Y > 0 ? Size.X / (float)Size.Y : 1f;
         float half = Mathf.DegToRad(FieldOfView / 2f);
         float narrow = MathF.Min(half, MathF.Atan(MathF.Tan(half) * aspect));
-        float distance = _radius / MathF.Sin(narrow) * Snug;
+        float distance = _radius / MathF.Sin(narrow) * (Orbit.Still ? 1f : Snug);
         float yaw = Orbit.Yaw, pitch = Orbit.Pitch;
         var at = new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), -MathF.Cos(yaw) * MathF.Cos(pitch)) * distance;
         _camera.Transform = new Transform3D(Basis.LookingAt(-at, Vector3.Up), at);

@@ -242,6 +242,7 @@ paint:           over = 255 * a,  under = (255 - a) * alpha,  whole = over + und
 | File names, checks, limits, hash | `CSVM/src/Mech3/PaintJobFile.cs`, `CSVM.Tests/PaintJobTests.cs` |
 | Filters and layer arithmetic | `CSVM/src/Mech3/PaintJobSkins.cs`, pinned by the same tests |
 | Finding the jobs, and the skins a plane in one wears | `CSVM/src/Mech3/PaintJobs.cs`, `CSVM.Tests/PaintJobWearTests.cs`, the `paint-job-worn` suite |
+| Folder names, renaming and removing | `CSVM/src/Mech3/PaintJobStore.cs`, `CSVM.Tests/PaintSessionTests.cs` |
 | The three smaller `.BM`s | [rof.md](rof.md#known-limits) |
 
 - Every pattern ships all skins of each plane it covers, so a base pattern either has every skin of a
@@ -254,4 +255,6 @@ paint:           over = 255 * a,  under = (255 - a) * alpha,  whole = over + und
   original patterns. A saved plane names it by id ([paint.md](paint.md#how-the-remake-stores-one)).
 - A job in play stays on the machine that has it. Other players see the plane in Fortune Hunters' pattern and its
   three colours, and so does its own pilot in a lobby game. A co-op guest is offered no job.
-- The folder is read once, when the game starts.
+- The folder is read when the game starts, and again after each change the paint editor makes in it.
+- The editor names a new job's folder after the job, with a number where that name is taken. Renaming a job changes `name`
+  alone: the id stays, since saved planes name it.

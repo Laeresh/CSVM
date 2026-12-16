@@ -285,9 +285,27 @@ The texels of one `PaintTarget`, worked out on first use: the UV island each bel
 repeats the nearest one. `Bleed` fills the margin of a mask. The margin never enters a texel another face shows.
 `Sample` finds the texels of a face that is flat in the texture, which no texel centre lies on.
 
+## src/Mech3/PaintJobStore.cs
+Writes what `PaintJobs.cs` reads. `SafeName` turns a job's name into a folder name on every system, and `Add` numbers it
+while any entry holds it in any case. An id is looked up among the folder's entries and never joined to a path.
+`Save` replaces the job of that id, or adds a new one where the job is gone. `Rename` changes the name alone, since
+saved planes name the id. `Remove` deletes `job.json` and the pictures a save names, and refuses an entry that is
+no paint job or that is a link. Tests: `CSVM.Tests/PaintSessionTests.cs`.
+
+## src/Mech3/PaintRecovery.cs
+One zip per paint job with unsaved work, in `PaintRecovery` under user data. `Write` runs its file work on another
+thread, `Drop` waits for it. Tests: `CSVM.Tests/PaintSessionTests.cs`.
+
+## src/Mech3/PaintSession.cs
+One open job for the paint editor, engine-free: `Document` is the plane being painted, `Open` changes it, `Changed`
+notes a finished stroke. The recovery copy is written after `RestSeconds` without a change, because packing the
+layers holds the calling thread. A failed `Save` leaves the work unsaved and its copy in place. The job is read into
+memory, so its folder may change under it. Tests: `CSVM.Tests/PaintSessionTests.cs`.
+
 ## src/Mech3/PaintJobs.cs
 The paint jobs in `<dataRoot>/Mods/Paint`, by id, and the ones left out with their reasons. One bad job never
-stops the others. It opens each through `PaintJobFile.cs`. `Current` is the game's list, which the launcher opens.
+stops the others. It opens each through `PaintJobFile.cs`. `Current` is the game's list, which the launcher opens and
+the paint editor replaces with `Reopen` after each change on disk.
 `Wear` puts a job on a `PaintScheme` for one plane, or leaves the scheme alone, so a missing job shows the pattern under
 it. It keeps the rebuilt skins up to `KeptBytes`, made on worker threads; `Prepare` starts them ahead of a build.
 Tests: `CSVM.Tests/PaintJobWearTests.cs`, the `paint-job-worn` suite.

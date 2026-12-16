@@ -51,6 +51,8 @@ internal sealed class CareerRefitPage
 
     public const string GangKey = "LB_REFIT_GANG";
 
+    public const string EditKey = "LB_REFIT_EDIT";
+
     /// <summary>The paint sheet's controls and the armour sheet's rows.</summary>
     internal const int PaintControls = 10;
     internal const int ArmourRows = 5;
@@ -281,7 +283,7 @@ internal sealed class CareerRefitPage
                     rows.Add(new OriginalRow(PaintKey(PaintWalk[at]), string.Empty, OriginalRowKind.Dropdown, box.X, box.Y, box.Width, box.Height, true, 0, null)
                     {
                         UpTo = at > 0 ? PaintKey(PaintWalk[at - 1]) : null,
-                        DownTo = at + 1 < PaintWalk.Length ? PaintKey(PaintWalk[at + 1]) : BackKey,
+                        DownTo = at + 1 < PaintWalk.Length ? PaintKey(PaintWalk[at + 1]) : Edits(state.Planes[Plane].Build) ? EditKey : BackKey,
                     });
                 }
 
@@ -289,6 +291,19 @@ internal sealed class CareerRefitPage
         }
 
         bool paint = _clip.Showing == RefitSheet.Paint;
+        if (paint && Edits(state.Planes[Plane].Build))
+        {
+            // On the sheet's empty foot: a third plaque under the board leaves the others' words no room.
+            var plaque = CareerClipboard<RefitSheet>.Plaque(EditKey, Lines.Text("paint.edit_caps"), 2, 3, true);
+            rows.Add(plaque with
+            {
+                X = WritingX + WritingWidth - plaque.Width,
+                Y = Sheet.Y + Sheet.Height - plaque.Height - 4f,
+                UpTo = PaintKey(PaintWalk[^1]),
+                DownTo = BackKey,
+            });
+        }
+
         rows.Add(CareerClipboard<RefitSheet>.Plaque(BackKey, Lines.Text("career_refit.back_to_the_work"), 0, paint ? 2 : 1, true));
         if (paint)
         {
@@ -334,6 +349,9 @@ internal sealed class CareerRefitPage
                 return false;
             case GangKey:
                 _ganged = _career.PaintGang(Plane);
+                return false;
+            case EditKey:
+                EditPaint(state.Planes[Plane].Build);
                 return false;
         }
 
@@ -781,6 +799,17 @@ internal sealed class CareerRefitPage
         (_refusal, _open) = (null, null);
         _chrome.Host.FocusKey(SlotKey(slot));
     }
+
+    // A co-op guest is offered no paint jobs, so none to edit.
+    private bool Edits(CustomPlaneDef build) => _career is { PaintEditor: not null, Following: false } && PaintVisit.Takes(build);
+
+    private void EditPaint(CustomPlaneDef build) => _career.PaintEditor?.Invoke(PaintVisit.Of(build, job =>
+    {
+        if (job != null && _career.Repaint(Plane, b => HangarFeature.SetPaint(b, new PaintChoice(CustomPlaneDef.StockPattern, job))))
+        {
+            _ganged = false;
+        }
+    }));
 
     // Item `item` of paint control c's list through the career. A change makes APPLY TO GANG live again.
     private void Pick(int control, int item)
