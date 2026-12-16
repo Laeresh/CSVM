@@ -1011,9 +1011,29 @@ the player sees is in `docs/plane-painter.md`.
 the whole span at the default size, in 30 moves: wear 0.76 s on the Devastator, 0.68 s on the Brigand (the most texels) and 1.0 s on
 the Fury; smoothing 0.19, 0.25 and 0.46 s. A wear brush of 1 m takes 1.9, 2.2 and 4.1 s, so it trails a fast mouse.
 
-**Limits.** On dark paint brightness cannot show bare metal, and rivets almost vanish. At 1x a rivet's head is one or two texels, so a
-row at 10 cm is readable but uneven, and on the Balmoral a texel (6 cm) is wider than a rivet. A smoothed area is one flat tone, whose
-edge shows where the shading around it changes.
+**Limits.** On dark paint rivets almost vanish. At 1x a rivet's head is one or two texels, so a row at 10 cm is readable but uneven,
+and on the Balmoral a texel (6 cm) is wider than a rivet. A smoothed area is one flat tone, whose edge shows where the shading around
+it changes.
+
+**Wear paints bare metal.** It puts a grey of its own into the free paint, in place of a brightness in the surface layer.
+
+- **Why free paint.** The other way was to clear the colour zones and brighten the shading. That keeps the original's rivets whole on
+  the metal, but it goes under free paint and artwork, so a painted stripe could not wear. It takes the player's own zones along, so an
+  eraser could not give them back, and one stroke would fill up to four layers. In the free paint, undo, the eraser, linked places,
+  the polygon and the export work as they are, and the file format is unchanged.
+- **The look.** 92 % cover at most. At 85 % the metal was visibly pink on red paint. A slow mottling and scratches of 7 mm by 12 cm along
+  the plane vary the grey, and the paint's edge is a darker rim. All of it is worked out from the place, so nothing of the original gets
+  into a job. Cover and grey rise together, or an earlier piece of a stroke would leave its dark rim inside a later one.
+- **Eraser.** The eraser works on the picked ink's layer. Picked right after a detail brush, with no item picked, it now changes the ink to
+  that brush's layer.
+- **Cost.** A stroke looked at texels up to 1.5 times its width away, and wear and smoothing reach half of it. With the true reach, on the
+  Devastator at 4x from the top, 30 moves over 504 pixels, Debug build, three runs each: wear of 1 m 2.0 to 2.5 s before and 0.38 to
+  0.47 s now, of 25 cm 0.22 to 0.49 s and 0.08 to 0.39 s, smoothing of 1 m 0.9 to 1.1 s and 0.2 to 0.55 s. The Brigand and the Fury were
+  not timed again.
+- **Limits.** Rivets and panel lines show on worn metal only as a trace, also when stamped later. Erasing worn metal takes the free
+  paint and the original's artwork under it along. At 1x a flake is made of whole texels of 2 cm.
+
+**Verified, wear as bare metal.** <pending orchestrator run>
 
 **Verified.** The complete `RunTests.ps1` passes on the plan branch with C11, D13, E14 and E15 in it: 11177 units, 621 engine
 suites, 13 goldens identical. The release tier was not run. ⚠ It took 405 s beside other sessions' builds, so the five-minute limit is

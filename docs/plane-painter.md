@@ -29,8 +29,8 @@ described in [`formats/paint.md`](formats/paint.md) and [`formats/rof.md`](forma
 | Layer | What it holds |
 |---|---|
 | Colour zones | Where each of the hangar's three colours goes, and how strongly |
-| Free paint | The painter's own colours with opacity, drawn over the zones |
-| Surface | Light and dark detail: rivets, panel lines, wear |
+| Free paint | The painter's own colours with opacity, drawn over the zones, and worn metal |
+| Surface | Light and dark detail: rivets, panel lines |
 
 Images, text, lines and shapes stay separate objects that can be moved, resized, reordered or deleted
 until they are flattened into their layer. They lie above the brushed paint of that layer.
@@ -61,7 +61,8 @@ label looks straight at that side, with the whole plane in view.
 | Image and text placement | Flat texture and 3D plane |
 | Line, rectangle, ellipse | Flat texture and 3D plane |
 | Polygon | 3D plane |
-| Rivet, panel-line, wear and smoothing brushes | Surface layer |
+| Rivet, panel-line and smoothing brushes | Surface layer |
+| Wear brush | Free paint |
 | Undo and redo | Everything |
 
 **Placed items.** What the line, rectangle and ellipse tools draw stays picked as an item, with handles to move, turn and
@@ -94,15 +95,15 @@ the plane changes what lies inside.
 | Items | A new item is cut to the outline, and an image or a text comes in at its size with All Parts on. The cut stays on the plane when the item moves, so a picture can be shifted inside it. It stays with the item once the outline is cleared. |
 | Flat view | Shows the area and sets no points. |
 
-**Detail brushes.** Rivets (N), panel lines (J), wear (W) and smoothing (S) change brightness only and go into the surface layer,
-whatever ink is picked. The colour zones tint them, so they take the colours of whoever flies the plane. On dark paint they show less:
-worn metal becomes a lighter tone of the paint, not bare silver.
+**Detail brushes.** Rivets (N), panel lines (J) and smoothing (S) change brightness only and go into the surface layer, whatever ink is
+picked. The colour zones tint them, so they take the colours of whoever flies the plane, and on dark paint they show less. Wear (W) puts
+grey bare metal into the free paint, so it looks the same on every colour and stays grey in anyone's colours.
 
 | Brush | What it paints |
 |---|---|
 | Rivets | Light heads with a dark rim: one by a click, or a row at even spacing. A row keeps its spacing from one texture onto the next. |
 | Panel Line | A dark line with a faint light edge on its upper side. A click alone draws nothing. |
-| Wear | Bright metal with ragged edges. The pattern belongs to the place on the plane, so the same stroke always looks the same. |
+| Wear | Bare metal with fine scratches along the plane, ragged edges and a thin dark rim where the paint breaks off. A trace of what lies below shows through, more of it at a lower Strength. The pattern belongs to the place on the plane, so the same stroke always looks the same. |
 | Smooth | One even brightness, the average around the place where the stroke began. A new stroke takes a new one. |
 
 | | Rule |
@@ -110,8 +111,8 @@ worn metal becomes a lighter tone of the paint, not bare silver.
 | Size and spacing | Centimetres on the plane, the same at 1x, 2x and 4x and in both views. Each brush keeps its own size, and `[` and `]` change it. |
 | Straight | Rivets and panel lines run straight from press to release, and Escape drops them. With the switch off they follow the mouse. |
 | Smallest mark | One texel: on the Devastator 2 cm at 1x and 5 mm at 4x, on the Balmoral 6 cm and 15 mm. |
-| Free paint | Lies above the surface layer, so it hides these marks. |
-| Erasing | The eraser with Light or Dark picked takes them off. |
+| Free paint | Lies above the surface layer, so it hides rivets, panel lines and smoothing. Worn metal does too: they show on it only faintly, whichever came first. Wear covers free paint and the original's artwork. |
+| Erasing | The eraser (E) picked right after one of these brushes takes the marks of that brush off, since the ink changes to its layer: Free Paint for Wear, Light for the others. ⚠ On Free Paint it also takes the free paint and the original's artwork under the metal, as it always does. |
 
 Light and Dark are inks for the brush, the fill, shapes, texts and images, and lay down an even tone. The detail brushes make the
 marks an even tone cannot.

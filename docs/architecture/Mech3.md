@@ -299,10 +299,10 @@ float loses the seams between faces. Tests: `CSVM.Tests/PaintProjectionTests.cs`
 `analysis/plane-painter/FINDINGS.md`.
 
 ## src/Mech3/PaintDetail.cs
-One stroke of a detail brush: the share of a place it covers and its brightness there, in metres from the stroke.
-`PaintProjection.Stroke` takes one, from either view, and puts the brightness into `PaintMask.Colours`. A row's rhythm goes
-on from piece to piece, and wear is fixed noise over the plane's frame. Smoothing has no value here: `PaintDocument.Tone` sets
-one for the stroke. ⚠ Keep that one mean of many texels, or original art reaches a job file. Tests: `CSVM.Tests/PaintDetailTests.cs`.
+One stroke of a detail brush: the share of a place it covers and its grey there, in metres from the stroke.
+`PaintProjection.Stroke` takes one, from either view, and puts the grey into `PaintMask.Colours`. A row's rhythm goes
+on from piece to piece. Wear is fixed noise over the plane's frame, whose grey and cover rise together, so a stroke in pieces
+has no seams. Smoothing has no value here: `PaintDocument.Tone` sets one for the stroke. ⚠ Keep that one mean of many texels, or original art reaches a job file. Tests: `CSVM.Tests/PaintDetailTests.cs`.
 
 ## src/Mech3/PaintPicture.cs
 A painted skin on screen. `Update` tints one area through `PlanePainter.TintArea`, works out the mip levels under it and

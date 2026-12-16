@@ -19,8 +19,9 @@ internal static class PaintDetailSuites
     [Suite("paint-detail",
         "the paint editor's rivets, panel lines, wear and smoothing, by input events from the Devastator's body to its wing: a "
         + "straight one waits for the release and Escape drops it, a row keeps its centimetres over the seam, and each stroke is one "
-        + "undo step that comes back the same. They work from the top, inside a polygon, on linked places and on the flat view. A "
-        + "save and an exported .BM hold them")]
+        + "undo step that comes back the same. They work from the top, inside a polygon, on linked places and on the flat view. Worn "
+        + "metal is grey in any colours of the plane, and the eraser picked after a brush takes its marks off. A save and an exported "
+        + ".BM hold them")]
     internal static void Detail(TestContext ctx) => PaintToolSuites.Open(ctx, "paint-detail", 4, flat =>
     {
         var hand = new PaintPlaneSuites.PlaneHand(flat);
@@ -29,6 +30,8 @@ internal static class PaintDetailSuites
         CheckEach(ctx, hand, "turned");
         hand.Look(HangarPreviewSide.Top);
         CheckEach(ctx, hand, "from the top");
+        CheckMetal(ctx, hand);
+        CheckErased(ctx, hand);
         CheckOutline(ctx, hand);
         CheckLinked(ctx, hand);
         CheckFlat(ctx, hand);
@@ -114,8 +117,8 @@ internal static class PaintDetailSuites
             hand.Drag(from, to);
             var put = Painted(hand);
             string once = Hash(hand);
-            ctx.Check(put.Count > 1 && put.Keys.All(t => t.Surface != null) && hand.Document.ToPlane().Skins.Values.SelectMany(s => s.Surfaces.Values).All(l => l.Keys.SequenceEqual(new[] { PaintLayer.Shading })),
-                $"{where}, {key} paints brightness on {put.Count} surfaces whatever ink is picked ({put.Values.Sum()} texels)");
+            ctx.Check(put.Count > 1 && put.Keys.All(t => t.Surface != null) && hand.Document.ToPlane().Skins.Values.SelectMany(s => s.Surfaces.Values).All(l => l.Keys.SequenceEqual(new[] { key == Key.W ? PaintLayer.Paint : PaintLayer.Shading })),
+                $"{where}, {key} paints its layer on {put.Count} surfaces whatever ink is picked ({put.Values.Sum()} texels)");
             if (key == Key.S)
             {
                 int values = Texels(hand).Select(t => t.Put with { A = 0 }).Distinct().Count();
@@ -129,6 +132,47 @@ internal static class PaintDetailSuites
             Undo(hand);
             hand.Drag(from, to);
             ctx.Check(gone && back && Hash(hand) == once, $"{key} undoes in one step, comes back, and painted again is the same");
+            Undo(hand);
+        }
+    }
+
+    private static void CheckMetal(TestContext ctx, PaintPlaneSuites.PlaneHand hand)
+    {
+        var (from, to) = hand.Seam();
+        var (document, colours) = (hand.Document, hand.Document.Colors);
+        hand.Flat.Key(Key.W);
+        hand.Drag(from, to);
+        var worn = Texels(hand).Where(t => t.Put.A > 200).ToList();
+        var greys = new List<double>();
+        foreach (var paint in new[] { new byte[] { 230, 230, 220 }, new byte[] { 20, 30, 80 }, new byte[] { 190, 20, 20 } })
+        {
+            document.Colors = new[] { paint, paint, paint };
+            var seen = worn.Select(t => document.Pick(t.Target, t.X, t.Y)!.Value.Finished).ToList();
+            int tint = seen.Max(c => Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B)));
+            greys.Add(seen.Average(c => (c.R + c.G + c.B) / 3.0));
+            ctx.Check(worn.Count > 50 && tint < 40, $"worn metal on paint {string.Join(" ", paint)} is grey {greys[^1]:0}, the most coloured of {worn.Count} texels by {tint}");
+        }
+
+        document.Colors = colours;
+        ctx.Check(greys.Max() - greys.Min() < 25, $"and about as bright on each ({string.Join(", ", greys.Select(g => $"{g:0}"))})");
+        Undo(hand);
+    }
+
+    // The eraser takes over the layer of the brush before it, whatever ink was picked.
+    private static void CheckErased(TestContext ctx, PaintPlaneSuites.PlaneHand hand)
+    {
+        var (from, to) = hand.Seam();
+        foreach (var key in Keys)
+        {
+            hand.Bench.Pen.Ink = PaintInk.Zone1;
+            hand.Flat.Key(key);
+            hand.Drag(from, to);
+            int put = Texels(hand).Count;
+            hand.Flat.Key(Key.E);
+            (hand.Bench.Pen.Size, hand.Bench.Pen.Hardness) = (200, 100);
+            hand.Drag(from, to);
+            int left = Texels(hand).Count;
+            ctx.Check(put > 0 && left == 0, $"the eraser picked after {key} takes its marks off ({put} texels, {left} left, ink {hand.Bench.Pen.Ink})");
             Undo(hand);
         }
     }
@@ -256,7 +300,7 @@ internal static class PaintDetailSuites
         return PaintJobFile.HashOf(job, Devastator);
     }
 
-    // Every texel with a brightness of its own on the surface layers, and that brightness with its cover.
+    // Every texel with paint of its own on the surface and free paint layers, and that paint with its cover.
     private static List<(PaintTarget Target, int X, int Y, (byte R, byte G, byte B, byte A) Put)> Texels(PaintPlaneSuites.PlaneHand hand)
     {
         var found = new List<(PaintTarget Target, int X, int Y, (byte R, byte G, byte B, byte A) Put)>();
@@ -264,17 +308,15 @@ internal static class PaintDetailSuites
         {
             foreach (var (surface, layers) in skin.Surfaces.Select(s => ((string?)s.Key, s.Value)).Prepend((null, skin.Layers)))
             {
-                if (!layers.TryGetValue(PaintLayer.Shading, out var image))
+                foreach (var image in layers.Where(l => l.Key is PaintLayer.Shading or PaintLayer.Paint).Select(l => l.Value))
                 {
-                    continue;
-                }
-
-                var rgba = image.Rgba()!;
-                for (int i = 0; i < rgba.Length; i += 4)
-                {
-                    if (rgba[i + 3] > 0)
+                    var rgba = image.Rgba()!;
+                    for (int i = 0; i < rgba.Length; i += 4)
                     {
-                        found.Add((new PaintTarget(name, surface), image.X + (i / 4 % image.Width), image.Y + (i / 4 / image.Width), (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3])));
+                        if (rgba[i + 3] > 0)
+                        {
+                            found.Add((new PaintTarget(name, surface), image.X + (i / 4 % image.Width), image.Y + (i / 4 / image.Width), (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3])));
+                        }
                     }
                 }
             }

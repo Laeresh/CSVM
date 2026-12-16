@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
 
@@ -83,6 +84,13 @@ internal sealed partial class PaintToolBar : PanelContainer
 
     public void Pick(PaintTool tool)
     {
+        // The eraser takes the layer of the picked ink, so after a detail brush it would find nothing of its marks. A picked item
+        // would take the ink for its own.
+        if (tool.Erases && _item == null && Tool is PaintDetailTool last && last.Brush(_pen).Layer is var layer && layer != _pen.Layer)
+        {
+            _pen.Ink = layer == PaintLayer.Paint ? PaintInk.Paint : PaintInk.Light;
+        }
+
         Tool = tool;
         foreach (var (other, button) in _tools)
         {

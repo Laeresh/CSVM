@@ -5,9 +5,10 @@ using Godot;
 
 namespace CSVM.UI.Paint;
 
-/// <summary>Rivets, panel lines, worn metal, or a brush that smooths what is there. All go into the surface layer, whatever ink
-/// is picked. Rivets and lines can run straight from the press to the release, with their way under the mouse until then.
-/// Both views paint through the plane, so a size in metres is one everywhere.</summary>
+/// <summary>Rivets, panel lines, worn metal, or a brush that smooths what is there. Worn metal goes into the free
+/// paint and the others into the surface layer, whatever ink is picked. Rivets and lines can run straight from the press to the
+/// release, with their way under the mouse until then. Both views paint through the plane, so a size in metres is one
+/// everywhere.</summary>
 internal sealed class PaintDetailTool(string name, Key key, PaintDetailKind kind) : PaintTool(name, key)
 {
     private PaintDetail? _stroke;
@@ -28,7 +29,8 @@ internal sealed class PaintDetailTool(string name, Key key, PaintDetailKind kind
         _ => PaintOptions.None,
     };
 
-    public override PaintBrush Brush(PaintPen pen) => new(PaintLayer.Shading, 255, 255, 255) { Strength = pen.Strength / 100.0 };
+    public override PaintBrush Brush(PaintPen pen) =>
+        new(kind == PaintDetailKind.Wear ? PaintLayer.Paint : PaintLayer.Shading, 255, 255, 255) { Strength = pen.Strength / 100.0 };
 
     public override float? Cursor(PaintPen pen, float texel) => pen.Width / 100f / texel;
 

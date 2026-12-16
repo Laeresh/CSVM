@@ -22,11 +22,19 @@ public enum PaintDetailKind
 /// <param name="spacing">From the middle of one rivet to the next.</param>
 public sealed class PaintDetail(PaintDetailKind kind, float width, float spacing = 0.1f)
 {
-    // TUNE: how strongly each covers the shading below it, by eye beside the original's own rivets and lines.
-    private const float Head = 0.8f, Rim = 0.45f, Core = 0.5f, Glint = 0.3f, Bare = 0.85f;
+    // TUNE: how strongly each covers what lies below it, by eye beside the original's own rivets and lines. What worn metal
+    // leaves keeps it from looking like flat grey paint.
+    private const float Head = 0.8f, Rim = 0.45f, Core = 0.5f, Glint = 0.3f, Bare = 0.92f;
+
+    // TUNE: the grey of bare metal, how far its mottling and its scratches go, and the grey where the paint breaks off. Metal
+    // with half of the next two has to stay within 255.
+    private const float Metal = 182f, Mottle = 55f, Scratch = 70f, Broken = 35f;
 
     // TUNE: the sizes in metres of the wear's flakes, coarse to fine.
     private static readonly (float Size, float Share)[] Flakes = { (0.06f, 0.5f), (0.025f, 0.3f), (0.01f, 0.2f) };
+
+    // TUNE: the scratches in the metal, thin and drawn out along the plane, as the wind and the cloth leave them.
+    private static readonly Vector3 Scratches = new(0.007f, 0.007f, 0.12f);
 
     // A line's light edge lies on the side that looks this way. It is along no axis, so no usual line has both sides alike.
     private static readonly Vector3 Light = new(0.2f, 1f, -0.5f);
@@ -36,10 +44,11 @@ public sealed class PaintDetail(PaintDetailKind kind, float width, float spacing
     public float Width { get; } = width;
 
     /// <summary>Whether it has a brightness for each texel. Else all of the stroke has the brush's.</summary>
-    public bool HasValues => kind is PaintDetailKind.Rivets or PaintDetailKind.Line;
+    public bool HasValues => kind != PaintDetailKind.Smooth;
 
     /// <summary>The metres from its way past which it covers nothing on texels of this size.</summary>
-    internal float Reach(float texel) => (MathF.Max(Width, texel) * 1.5f) + (2f * texel);
+    internal float Reach(float texel) => kind is PaintDetailKind.Wear or PaintDetailKind.Smooth
+        ? (MathF.Max(Width, texel) / 2f) + texel : (MathF.Max(Width, texel) * 1.5f) + (2f * texel);
 
     /// <summary>Where it marks along the next piece of its way. For rivets those are the places of the heads.</summary>
     internal List<(Vector3 From, Vector3 To)> Marks(List<(Vector3 From, Vector3 To)> way)
@@ -84,8 +93,16 @@ public sealed class PaintDetail(PaintDetailKind kind, float width, float spacing
                 return Stronger(Glint * edge, Core * core);
             case PaintDetailKind.Wear:
                 half = MathF.Max(half, texel / 2f);
-                float grain = Grain(place);
-                return (Bare * Math.Clamp(((1.2f * (1f - (far / half))) + grain - 1f) / 0.2f, 0f, 1f) * (0.7f + (0.3f * grain)), 255);
+                float grain = far < half ? Grain(place) : 0f, worn = Math.Clamp(((1.2f * (1f - (far / half))) + grain - 1f) / 0.2f, 0f, 1f);
+                if (worn == 0f)
+                {
+                    return (0f, 0);
+                }
+
+                // The grey and the cover both rise with the wear alone. Else a later piece of the stroke could leave the edge an
+                // earlier one had there.
+                float metal = Metal + (Mottle * (grain - 0.5f)) + (Scratch * (Noise(place / Scratches) - 0.5f));
+                return (Bare * MathF.Sqrt(worn), (byte)float.Lerp(Broken, metal, worn * worn * (3f - (2f * worn))));
             default:
                 float soft = Math.Clamp((half + (texel / 2f) - far) / MathF.Max(texel, half / 2f), 0f, 1f);
                 return (soft * soft * (3f - (2f * soft)), 0);
@@ -100,20 +117,28 @@ public sealed class PaintDetail(PaintDetailKind kind, float width, float spacing
         float sum = 0f;
         foreach (var (size, share) in Flakes)
         {
-            var at = place / size;
-            var cell = new Vector3(MathF.Floor(at.X), MathF.Floor(at.Y), MathF.Floor(at.Z));
-            var t = at - cell;
-            t = t * t * ((Vector3.One * 3f) - (2f * t));
-            for (int i = 0; i < 8; i++)
-            {
-                int x = i & 1, y = (i >> 1) & 1, z = i >> 2;
-                float weight = (x == 0 ? 1f - t.X : t.X) * (y == 0 ? 1f - t.Y : t.Y) * (z == 0 ? 1f - t.Z : t.Z);
-                sum += share * weight * Dice((int)cell.X + x, (int)cell.Y + y, (int)cell.Z + z);
-            }
+            sum += share * Noise(place / size);
         }
 
         // Blended values crowd around the middle.
         return Math.Clamp(((sum - 0.5f) * 2f) + 0.5f, 0f, 1f);
+    }
+
+    // From 0 to 1, with a new value at each whole place and blended between them.
+    private static float Noise(Vector3 at)
+    {
+        var cell = new Vector3(MathF.Floor(at.X), MathF.Floor(at.Y), MathF.Floor(at.Z));
+        var t = at - cell;
+        t = t * t * ((Vector3.One * 3f) - (2f * t));
+        float sum = 0f;
+        for (int i = 0; i < 8; i++)
+        {
+            int x = i & 1, y = (i >> 1) & 1, z = i >> 2;
+            float weight = (x == 0 ? 1f - t.X : t.X) * (y == 0 ? 1f - t.Y : t.Y) * (z == 0 ? 1f - t.Z : t.Z);
+            sum += weight * Dice((int)cell.X + x, (int)cell.Y + y, (int)cell.Z + z);
+        }
+
+        return sum;
     }
 
     private static float Dice(int x, int y, int z)

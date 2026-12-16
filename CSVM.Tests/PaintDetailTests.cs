@@ -16,6 +16,7 @@ public class PaintDetailTests
 {
     private const string PlaneNode = "plane";
     private static readonly PaintBrush Shade = new(PaintLayer.Shading, 255, 255, 255);
+    private static readonly PaintBrush Free = new(PaintLayer.Paint);
 
     // The painted sizes at 1x, for two metres of the body and four by two of the wing.
     private static readonly Dictionary<string, (int Width, int Height)> Sizes = new() { [Body] = (32, 32), [Wing] = (64, 16) };
@@ -128,7 +129,7 @@ public class PaintDetailTests
     }
 
     [Fact]
-    public void WearIsRaggedAndBrightAndOnePlaceAlwaysWearsTheSame()
+    public void WearIsRaggedAndOnePlaceAlwaysWearsTheSame()
     {
         var plane = At(4);
         Vector2 from = On(new Vector3(0.5f, 0f, 0f)), to = On(new Vector3(3f, 0f, 0f));
@@ -153,7 +154,99 @@ public class PaintDetailTests
         }
 
         Assert.True(worn > 400 && bare > 20, $"{worn} worn, {bare} bare");
-        Assert.Null(once.Colours);
+        Assert.Equal(once.Colours, again.Colours);
+    }
+
+    [Fact]
+    public void WornMetalIsGreyOnEveryPaintAndLetsTheShadingThrough()
+    {
+        // Half of the wing is darker, as under a panel of the original's.
+        var metal = new List<double>();
+        foreach (var paint in new[] { new byte[] { 230, 230, 220 }, new byte[] { 20, 30, 80 }, new byte[] { 190, 20, 20 } })
+        {
+            var document = Document(4);
+            document.Colors = new[] { paint, paint, paint };
+            var top = Top(At(4));
+            document.Begin(PaintBrush.Zone(0));
+            document.Cover(top, All());
+            document.End();
+            document.Begin(Shade with { R = 40, G = 40, B = 40 });
+            document.Cover(top, new PaintMask(new PaintArea(128, 0, 128, 64), Enumerable.Repeat((byte)255, 128 * 64).ToArray()));
+            document.End();
+            Wear(document, At(4));
+            var worn = Put(document, top).Where(t => t.A > 200).ToList();
+            var seen = worn.Select(t => document.Pick(top, t.X, t.Y)!.Value.Finished).ToList();
+            Assert.True(worn.Count > 400, $"{worn.Count}");
+            Assert.All(seen, c => Assert.InRange(Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B)), 0, 25));
+            metal.Add(seen.Average(c => (c.R + c.G + c.B) / 3.0));
+            double Under(bool dark) => worn.Where(t => (t.X >= 128) == dark).Average(t => document.Pick(top, t.X, t.Y)!.Value.Finished.G - (t.G * t.A / 255.0));
+            Assert.True(Under(false) > Under(true), $"{Under(false)} {Under(true)}");
+        }
+
+        Assert.InRange(metal.Min(), 120, 200);
+        Assert.True(metal.Max() - metal.Min() < 20, string.Join(" ", metal));
+    }
+
+    /// <summary>The later piece of a stroke may leave no dark edge where the one before it ended.</summary>
+    [Fact]
+    public void AStrokeInPiecesWearsAsOneDoes()
+    {
+        var plane = At(4);
+        PaintDocument whole = Document(4), pieces = Document(4);
+        Wear(whole, plane);
+        Wear(pieces, plane, 9);
+        var one = Put(whole, Top(plane)).ToDictionary(t => (t.X, t.Y));
+        var other = Put(pieces, Top(plane)).ToDictionary(t => (t.X, t.Y));
+        int apart = one.Count(t => Math.Abs(t.Value.R - other.GetValueOrDefault(t.Key).R) > 8 && t.Value.A > 30);
+        Assert.True(one.Count > 400 && apart < one.Count / 100, $"{apart} of {one.Count}");
+    }
+
+    [Fact]
+    public void WearHoldsNoTraceOfWhatLiesBelowInTheFile()
+    {
+        var noise = new byte[32 * 32 * 3];
+        new Random(3).NextBytes(noise);
+        PaintDocument plain = Document(4), detailed = Document(4, noise);
+        foreach (var document in new[] { plain, detailed })
+        {
+            document.Begin(Free);
+            Put(document, PaintProjection.Stroke(At(4), View, On(new Vector3(0f, 1.2f, 0.2f)), On(new Vector3(2.5f, 0f, 0.4f)), new PaintDetail(PaintDetailKind.Wear, 0.4f)));
+            document.End();
+        }
+
+        Assert.Equal(2, plain.Targets.Count(t => t.Surface != null));
+        Assert.Equal(Hash(plain), Hash(detailed));
+    }
+
+    [Fact]
+    public void WearStaysInASelectionAndTheEraserOfFreePaintTakesItOff()
+    {
+        var plane = At(4);
+        var document = Document(4);
+        Wear(document, plane, selection: new PaintMask(new PaintArea(0, 0, 100, 64), Enumerable.Repeat((byte)255, 100 * 64).ToArray()));
+        Assert.True(Put(document, Top(plane)).Max(t => t.X) == 99);
+        document.Begin(Free with { Erases = true });
+        document.Cover(Top(plane), All());
+        document.End();
+        Assert.Empty(Put(document, Top(plane)));
+    }
+
+    [Fact]
+    public void LinkedWearShowsOnACopyWithFreePaintOfItsOwn()
+    {
+        var plane = At(4);
+        var document = Document(4);
+        var top = Top(plane);
+        document.Begin(new PaintBrush(PaintLayer.Paint, 200, 20, 20));
+        document.Cover(top, All());
+        document.End();
+        var mask = PaintProjection.Stroke(plane, new PaintTarget(Wing), new Vector2(40f, 32f), new Vector2(200f, 32f), new PaintDetail(PaintDetailKind.Wear, 0.5f))!;
+        document.Begin(Free);
+        document.Cover(new PaintTarget(Wing), mask);
+        document.End();
+        var worn = Put(document, new PaintTarget(Wing)).Where(t => t.A > 200).ToList();
+        Assert.True(worn.Count > 400);
+        Assert.All(worn, t => Assert.InRange(document.Pick(top, t.X, t.Y)!.Value.Finished.G, 70, 255));
     }
 
     [Fact]
@@ -167,7 +260,7 @@ public class PaintDetailTests
             void Stroke()
             {
                 var detail = new PaintDetail(kind, 0.2f, 0.15f);
-                document.Begin(Shade);
+                document.Begin(kind == PaintDetailKind.Wear ? Free : Shade);
                 if (kind == PaintDetailKind.Smooth)
                 {
                     document.Tone(new PaintTarget(Wing), 100, 30, 8);
@@ -252,7 +345,7 @@ public class PaintDetailTests
         var document = Document(2);
         foreach (var kind in new[] { PaintDetailKind.Wear, PaintDetailKind.Line, PaintDetailKind.Rivets })
         {
-            document.Begin(Shade with { Strength = 0.7 });
+            document.Begin((kind == PaintDetailKind.Wear ? Free : Shade) with { Strength = 0.7 });
             Put(document, PaintProjection.Stroke(plane, View, On(new Vector3(0f, 1f, 0.2f)), On(new Vector3(2.5f, 0f, 0.4f)), new PaintDetail(kind, 0.2f, 0.3f)));
             document.End();
         }
@@ -265,7 +358,48 @@ public class PaintDetailTests
             // A skin nobody painted comes back at the game's size.
             if (target.Surface != null)
             {
-                Assert.Equal(document.Finished(target).Shading, PaintJobSkins.Skin(job, PlaneNode, target.Skin, target.Surface, (_, skin) => Grounds(skin, null))!.Shading);
+                var flown = PaintJobSkins.Skin(job, PlaneNode, target.Skin, target.Surface, (_, skin) => Grounds(skin, null))!;
+                Assert.Equal(document.Finished(target).Shading, flown.Shading);
+                Assert.Equal(document.Finished(target).Overlay, flown.Overlay);
+                Assert.True(flown.HasOverlay);
+            }
+        }
+    }
+
+    private static PaintTarget Top(PaintedPlane plane) => plane.Faces.First(f => f.Own!.Target.Skin == Wing).Own!.Target;
+
+    private static PaintMask All() => new(new PaintArea(0, 0, 256, 64), Enumerable.Repeat((byte)255, 256 * 64).ToArray());
+
+    // Along the wing at 4x.
+    private static void Wear(PaintDocument document, PaintedPlane plane, int pieces = 1, PaintMask? selection = null)
+    {
+        Vector2 from = new(20f, 32f), to = new(236f, 32f);
+        document.Begin(Free);
+        for (int i = 0; i < pieces; i++)
+        {
+            var mask = PaintProjection.Stroke(plane, Top(plane), from.Lerp(to, i / (float)pieces), from.Lerp(to, (i + 1) / (float)pieces), new PaintDetail(PaintDetailKind.Wear, 0.5f))!;
+            document.Cover(Top(plane), mask, selection);
+        }
+
+        document.End();
+    }
+
+    // The free paint a surface holds.
+    private static IEnumerable<(int X, int Y, byte R, byte G, byte A)> Put(PaintDocument document, PaintTarget target)
+    {
+        var skin = document.ToPlane().Skins[target.Skin];
+        var layers = target.Surface == null ? skin.Layers : skin.Surfaces[target.Surface];
+        if (!layers.TryGetValue(PaintLayer.Paint, out var image))
+        {
+            yield break;
+        }
+
+        var rgba = image.Rgba()!;
+        for (int i = 0; i < rgba.Length; i += 4)
+        {
+            if (rgba[i + 3] != 0)
+            {
+                yield return (image.X + (i / 4 % image.Width), image.Y + (i / 4 / image.Width), rgba[i], rgba[i + 1], rgba[i + 3]);
             }
         }
     }

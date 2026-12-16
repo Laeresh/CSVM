@@ -143,8 +143,8 @@ points of the view and a `PaintAim`, which takes projections. `PaintAim.Radius` 
 
 ## src/UI/Paint/PaintDetailTool.cs
 The four tools over `PaintDetail.cs`. Both views project through the plane, so the flat view's strokes are in metres too. A
-straight one is held until the release. It paints the surface layer at a size of its own through `PaintTool.Brush` and
-`Cursor`. Suite `paint-detail`.
+straight one is held until the release. Wear paints the free paint and the others the surface layer, at a size of their own,
+through `PaintTool.Brush` and `Cursor`. `PaintToolBar.Pick` hands that layer to an eraser picked next. Suite `paint-detail`.
 
 ## src/UI/Paint/PaintSelection.cs
 The outline the player sets with `PaintPolygonTool`, as points in the plane's frame, so they stay when it turns. `Clip` is a closed
