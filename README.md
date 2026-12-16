@@ -81,8 +81,8 @@ worked on in its own issue and is not copied into the author's `backlog` issues,
 is the thread to follow.
 
 Small self-contained pull requests are welcome for `packaging/`, the repo scripts,
-the documentation and typo fixes. A change under `CSVM/src` needs an issue first, because
-engine changes land through a golden-image tier a contributor cannot run.
+the documentation and typo fixes. A change under `CSVM/src` needs an issue first, and the
+full test run it lands through needs a retail install.
 [`CONTRIBUTING.md`](.github/CONTRIBUTING.md) has the detail. Security problems go through
 [`SECURITY.md`](.github/SECURITY.md) rather than an issue.
 

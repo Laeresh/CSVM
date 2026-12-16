@@ -35,12 +35,21 @@ can actually verify:
 - documentation, including the format reference in `docs/formats/`
 - typo, spelling and broken-link fixes anywhere
 
-**A change under `CSVM/src` needs an issue first**, and the reason is verification rather
-than territory. Every change to the engine lands through `.\scripts\RunTests.ps1`: a build, the unit
-tests, the in-engine suites, and golden-image hashes rendered by the pinned Godot 4.7 .NET
-editor against an extracted retail install. A contributor has neither that rig nor the
-reference captures the goldens were pinned from, so a patch cannot be shown to be safe from
-outside. Describe the change in an issue, and the implementation is agreed there.
+**A change under `CSVM/src` needs an issue first**, so that the implementation is agreed before you
+spend time on it. Every change to the engine lands through `.\scripts\RunTests.ps1`: a build, the
+unit tests, the in-engine suites, and golden images rendered by the pinned Godot 4.7 .NET editor
+from a retail install. You can run it yourself if you own the game, in any language and on any GPU
+the game runs on:
+
+- Put Godot 4.7 .NET under `tools/godot/`, and the game in `CrimsonSkiesGame/` or name its folder in
+  `CSVM_INSTALL_ROOT`.
+- Run `.\scripts\RunTests.ps1` on your branch. The goldens compare your branch with the main it
+  started from, both rendered on your machine, so a difference is your change and not your hardware.
+- If your change is meant to alter a picture, name the shots in the commit message on a line of its
+  own: `Goldens: c2-city, c4-snow`.
+- Paste the summary block at the end of the run into the pull request.
+
+Without the game, say so in the pull request, and the author runs it.
 
 What a pull request needs:
 
@@ -56,8 +65,8 @@ that.
 ## Checks you can run yourself
 
 Every pull request runs the **Checks** workflow on Windows, Linux and macOS. It covers what
-does not need the retail game, so a green run means the change is ready for the part only
-the author can run (the in-engine suites and goldens). On a first contribution the workflow
+does not need the retail game, so a green run means the change is ready for the part that
+needs the game (the in-engine suites and goldens). On a first contribution the workflow
 waits until a maintainer approves the run; that is GitHub's rule for outside pull requests,
 not a verdict on yours.
 

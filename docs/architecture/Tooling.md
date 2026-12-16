@@ -29,7 +29,7 @@ lands in; the branch names and which instrument drives each unreached one are in
 The engine half of the golden-image tripwire: `PixelHash(Image)` (md5, lower-case hex) and
 `Adapter()` (`"<gpu> / <api>"`). Called at the `--screenshot` save site, which prints
 `[core] shot pixmd5=… size=… gpu=…` on every capture; `RunTests.ps1`'s `goldens` stage parses that
-line and compares against `analysis/goldens/manifest.json`. The Launcher's `[perf] gpu=` line
+line and compares it with the machine's own baseline. The Launcher's `[perf] gpu=` line
 reads `Adapter()` too.
 
 ## src/Tooling/MemoryAdmission.cs

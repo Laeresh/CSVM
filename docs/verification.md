@@ -176,9 +176,9 @@ covers it.
 
 ## GOLD, golden images
 
-- **GOLD-1**, **Update moved hashes with the visual change, and explain each moved shot in the
-  commit message.** `manifest.json`'s `exercises` field says what a shot covers *today*; do not
-  append a re-pin note to it.
+- **GOLD-1**, **Name every shot a visual change moves in that commit's message, on a `Goldens:` line,
+  and explain the move there.** `manifest.json`'s `exercises` field says what a shot covers *today*;
+  do not append a note about a move to it.
 - **GOLD-2**, **A golden is a tripwire, not a diagnosis.**
 - **GOLD-3**, **For render-path changes, sweep every golden and inspect the largest movers.**
 - **GOLD-4**, **Reproduce a golden with its OWN `frame` count, or the A/B is meaningless.** An
@@ -188,12 +188,10 @@ covers it.
 - **GOLD-6**, **A pure TIMING change moves pixels, and a particle shot amplifies it without limit;
   judge one by what the moved shots ARE, never by the magnitude.** A 1/60 s event shift moved
   `c1-crash` by 79.7 % of its pixels and left 7 of 8 chapter captures bit-identical.
-- **GOLD-8**, **When an earlier item deliberately left goldens un-repinned, a later item's "moved"
-  list is about BOTH changes; recover the current item's own movers by A/B-ing hashes against a
-  temporarily reverted build.**
-- **GOLD-9**, **"13/13 hash-identical" proves nothing until `git diff` shows
-  `analysis/goldens/manifest.json` unmodified in the working tree.** A stray `-RegenGoldens`
-  re-baselines the tripwire onto the build under test.
+- **GOLD-8**, **The "moved" list covers every commit since the baseline the run prints; recover one
+  item's own movers by A/B-ing against a temporarily reverted build.**
+- **GOLD-9**, **"13 hash-identical" says nothing about a shot the same line counts as `new`, declared
+  or not run; read the whole stage row.**
 - **GOLD-10**, **Hash the raw pixel buffer, never the saved PNG.** Encoded bytes differ between
   two byte-identical images, so a PNG hash reports encoder state.
 - **GOLD-13**, **Every pinned shot is a settled frame, so a defect that lives on one transition
@@ -883,6 +881,6 @@ not a red: re-run, with `-WaitQuiet` when other sessions' Godots are live (`docs
 - [ ] Inputs, pose, clock mode, binary, and output files are confirmed.
 - [ ] Same-build noise and a current baseline were measured where relevant.
 - [ ] Complete logs were checked and “pre-existing” failures reproduced on the baseline.
-- [ ] Every moved golden is explained and updated in this commit.
+- [ ] Every moved golden is named on a `Goldens:` line and explained in the commit that moves it.
 - [ ] Relevant modes, chapters, branches, times, and viewpoints were sampled.
 - [ ] Anything requiring the user or original game is stated as unverified.

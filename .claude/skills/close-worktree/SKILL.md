@@ -159,8 +159,9 @@ landing in the queue runs the complete battery for all of them; an exit 1 then l
 | 4 | merging main in conflicted, merge aborted | `git merge main` in the worktree, resolve with `resolving-merge-conflicts`, commit, rerun `Land.ps1` |
 | 5 | main moved outside the queue during the battery | rerun `Land.ps1` |
 
-If merging main in touched `analysis/goldens/manifest.json`, don't take either side naively:
-regenerate goldens on the merged tree and commit the re-pin naming the shots before rerunning.
+A golden that moves on the merged tree is judged against main. If this branch moves it on purpose,
+a commit on the branch names it on a `Goldens: <shot>, <shot>` line; add one before rerunning if none
+does.
 After a step-3 rebase, the `Verification:` commit `Land.ps1` writes is the only record of what was
 gated, since the rebased commits' own messages describe a tree that no longer exists.
 
