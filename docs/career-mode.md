@@ -781,7 +781,7 @@ Action from an `InstantActionDef`. The generator works in five steps.
    alone on one machine flies at 1.0, since each pilot already has half the screen. Friendly aircraft, zeppelins, trains, turrets and
    ground targets keep theirs.
 4. **Roll the modifiers.** Weather, a hidden ambush, a third party arriving (a rival gang going for the same prize), a
-   double-cross (the employer's own planes turn on the gang at the end). Each modifier changes the
+   double-cross (the employer's own planes turn on the gang at the end, never in the captain's first three sorties). Each modifier changes the
    fee and the threat rating shown on the board, unless it is hidden; the radio room's level
    decides how many hidden modifiers the board reveals. The weather is one of the `weather.json`
    files the world's own missions ship (`CSVM/data/career_weather.json`), and the sortie flies that

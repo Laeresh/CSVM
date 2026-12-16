@@ -145,7 +145,7 @@ public sealed record Contract(
     string? ScenarioHash = null,
     int Haul = 0, // A tip's haul in dollars, above 0 on every tip.
     Treasure? Treasure = null, // What a tip brings home instead of its haul's cash.
-    bool Warned = false, // Whether a failed tip warned the target, set as the tip is taken (Jobs.AsWarned).
+    bool Warned = false, // Whether a failed tip warned the target, set as the tip is taken (Jobs.AsFlown).
     string? Broker = null, // The broker who sold the tip, passed on the commission or runs the chain. A nation's chain and a patron's order name the employer.
     int ChainStep = 0, // A chain's step, from 1 to its last, and how many it has; 0 outside a chain.
     int ChainSteps = 0)

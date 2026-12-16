@@ -171,9 +171,14 @@ public sealed class Jobs
         Math.Max(0, _career.Zeppelin.NegotiationPoints + Tunes.StandingNegotiationPoints[_career.Standing.TierOf((contract ?? throw new ArgumentNullException(nameof(contract))).EmployerFaction, Tunes)]);
 
     /// <summary><paramref name="contract"/> as it would fly today: a tip on a target an earlier failed tip still has on guard is
-    /// <see cref="Contract.Warned"/>. Paid work is never, since its employer planned it.</summary>
-    public Contract AsWarned(Contract contract) =>
-        contract is { Tip: true, TargetFaction: { } target } && _warnings.TryGetValue(target, out int until) && until > _career.Day ? contract with { Warned = true } : contract;
+    /// <see cref="Contract.Warned"/>. Paid work is never, since its employer planned it. A new gang's employer keeps faith
+    /// for the captain's first <see cref="CareerTunes.DoubleCrossGraceSorties"/> sorties.</summary>
+    public Contract AsFlown(Contract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        contract = contract with { DoubleCross = contract.DoubleCross && _career.Hands.Captain.Sorties >= Tunes.DoubleCrossGraceSorties };
+        return contract is { Tip: true, TargetFaction: { } target } && _warnings.TryGetValue(target, out int until) && until > _career.Day ? contract with { Warned = true } : contract;
+    }
 
     /// <summary>How many of a contract's <paramref name="hidden"/> items the board reveals. A fit
     /// operator of full skill reaches the room's reveal, a weaker one the tunes' cut less.</summary>
@@ -199,7 +204,7 @@ public sealed class Jobs
             return null;
         }
 
-        ActiveContract = _career.Voyage.Board.Accept(id) is { } taken ? AsWarned(taken) : null;
+        ActiveContract = _career.Voyage.Board.Accept(id) is { } taken ? AsFlown(taken) : null;
         if (ActiveContract != null)
         {
             _career.Hands.Sabotage(ActiveContract);

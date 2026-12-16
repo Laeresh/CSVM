@@ -767,6 +767,7 @@ internal sealed class CareerPoseAid
     {
         FillSeats(state);
         state.Zeppelin.SetLevel(ZeppelinModule.Brig, Zeppelin.MaxLevel);
+        state.Hands.Captain.Sorties = state.Tunes.DoubleCrossGraceSorties;
         foreach (var port in CareerPorts.All.TakeWhile(_ => !state.Voyage.Board.Offers.Any(o => o.DoubleCross)))
         {
             state.Voyage.MoorAt(port.Id);

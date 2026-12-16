@@ -84,6 +84,19 @@ public class CareerDoubleCrossTests
     }
 
     [Fact]
+    public void ANewGangsEmployer_KeepsFaith_ForTheCaptainsFirstSorties_ThroughASave()
+    {
+        foreach (int flown in new[] { 0, 2, 3 })
+        {
+            var (state, offer) = Crossed();
+            state.Hands.Captain.Sorties = flown;
+            state = CareerStore.Deserialize(CareerStore.Serialize(state))!;
+            Assert.Equal(flown >= 3, state.Jobs.AsFlown(offer).DoubleCross);
+            Assert.Equal(flown >= 3, state.Jobs.Accept(offer.Id)!.DoubleCross);
+        }
+    }
+
+    [Fact]
     public void ACross_IsAHiddenItem_InTheAmbushesPlace_RevealedFirst()
     {
         var contract = Enumerable.Range(1, 2000).Select(s => Patrol((ulong)s)).First(c => Roll(c).Ambush && Roll(c).Bonuses.Count > 0);
@@ -175,7 +188,7 @@ public class CareerDoubleCrossTests
         Assert.DoesNotContain(older.Voyage.Board.Offers, o => o.DoubleCross);
     }
 
-    // The first career whose start board offers a double-cross, and that offer.
+    // The first career whose start board offers a double-cross, its captain past the first sorties, and that offer.
     private static (CareerState State, Contract Offer) Crossed()
     {
         for (ulong seed = 1; ; seed++)
@@ -183,6 +196,7 @@ public class CareerDoubleCrossTests
             var state = CareerState.New("Crossed Gang", seed, Starters(), Tunes);
             if (state.Voyage.Board.Offers.FirstOrDefault(o => o.DoubleCross) is { } offer)
             {
+                state.Hands.Captain.Sorties = Tunes.DoubleCrossGraceSorties;
                 return (state, offer);
             }
         }

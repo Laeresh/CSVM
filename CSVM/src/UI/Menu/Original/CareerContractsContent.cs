@@ -24,7 +24,7 @@ internal static class CareerContractsContent
         new((UniqueContracts.NameOf(c) is { } name ? Lines.Format("career_contracts.unique", name) : CareerBriefing.Title(c.Job)).ToUpperInvariant(), threat, Money(c.Tip ? c.HaulValue : fee));
 
     /// <summary>An offer's modifiers, pure in the contract's seed, so rolled where shown and never saved.</summary>
-    public static ContractModifiers Modifiers(CareerState state, Contract c, CareerWeather weather) => ContractModifiers.Roll(state.Jobs.AsWarned(c), weather, state.Tunes);
+    public static ContractModifiers Modifiers(CareerState state, Contract c, CareerWeather weather) => ContractModifiers.Roll(state.Jobs.AsFlown(c), weather, state.Tunes);
 
     /// <summary>The board's head of an offer: the fee with the weather's share, the threat with what is revealed.</summary>
     public static ContractHead BoardHead(CareerState state, Contract c, CareerWeather weather)
@@ -115,7 +115,7 @@ internal static class CareerContractsContent
         var m = Modifiers(state, c, weather);
         int shown = state.Jobs.Reveals(m.Hidden);
         var lines = new List<string>();
-        if (state.Jobs.AsWarned(c).Warned)
+        if (state.Jobs.AsFlown(c).Warned)
         {
             lines.Add(Lines.Text("career_contracts.target_warned"));
         }

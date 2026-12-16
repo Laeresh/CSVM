@@ -2155,6 +2155,7 @@ internal static class CareerSuites
             .Select(i => new CustomPlaneDef { Name = "Crossed Plane " + i, Airframe = 5, Engine = 1 });
         var (state, crossed) = Enumerable.Range(1, 500).Select(s => CareerState.New("Crossed Gang", (ulong)s, starters, tunes))
             .Select(s => (s, s.Voyage.Board.Offers.FirstOrDefault(o => o.DoubleCross))).First(p => p.Item2 != null);
+        state.Hands.Captain.Sorties = tunes.DoubleCrossGraceSorties;
         state.Jobs.Accept(crossed!.Id);
         var outcome = state.CompleteSortie(ending.Result);
         bool overLand = downs.TakeLast(cross.Count).Any(d => d.OverLand);

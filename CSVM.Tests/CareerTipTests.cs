@@ -110,8 +110,8 @@ public class CareerTipTests
             new CareerDebriefPage(state, tip, ending, lost, CampaignLayout.Fallback, _ => "rounds", id => id).BillRows);
 
         // Another target and paid work stand as they were, and the board names the warning with no radio aboard.
-        Assert.False(state.Jobs.AsWarned(tip with { TargetFaction = "british" }).Warned);
-        Assert.False(state.Jobs.AsWarned(tip with { Haul = 0, Fee = 4_000 }).Warned);
+        Assert.False(state.Jobs.AsFlown(tip with { TargetFaction = "british" }).Warned);
+        Assert.False(state.Jobs.AsFlown(tip with { Haul = 0, Fee = 4_000 }).Warned);
         Assert.Contains("Target warned, ambush likely", CareerContractsContent.Revealed(state, tip, CareerWeather.None));
 
         // The warning and a warned contract keep through a save.
@@ -129,10 +129,10 @@ public class CareerTipTests
 
         // A met tip ends it, and so do the days.
         Assert.Null(state.CompleteSortie(new SortieResult { PrimaryMet = true }).WarnedUntil);
-        Assert.False(state.Jobs.AsWarned(tip).Warned);
-        Assert.True(loaded.Jobs.AsWarned(tip).Warned);
+        Assert.False(state.Jobs.AsFlown(tip).Warned);
+        Assert.True(loaded.Jobs.AsFlown(tip).Warned);
         loaded.AdvanceDays(state.Tunes.WarnedDays);
-        Assert.False(loaded.Jobs.AsWarned(tip).Warned);
+        Assert.False(loaded.Jobs.AsFlown(tip).Warned);
     }
 
     [Fact]

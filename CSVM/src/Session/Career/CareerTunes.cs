@@ -841,6 +841,9 @@ public sealed record CareerTunes
     /// Provisional, the user to confirm.</summary>
     public IReadOnlyList<double> DoubleCrossTierChances { get; init; } = new[] { 0.2, 0.1, 0.0, 0.0, 0.0, 0.0 };
 
+    /// <summary>The sorties a captain flies before any employer may double-cross the gang (<see cref="Jobs.AsFlown"/>).</summary>
+    public int DoubleCrossGraceSorties { get; init; } = 3;
+
     /// <summary>The share of the contract's opposition budget the employer's flight is bought with. Provisional, the user to confirm.</summary>
     public double DoubleCrossBudgetShare { get; init; } = 0.5;
 
