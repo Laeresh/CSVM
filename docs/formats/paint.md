@@ -423,22 +423,26 @@ A name is lower case ASCII, built as `side-part-facing`, with each word left out
   line. It is left out where the side and part have one surface.
 - A further surface of the same name takes `-2`, `-3` and so on, in the model's own polygon order.
 - `trim` collects pieces below 0.5 m² that fit no surface without a repeat.
+- A surface whose own triangles tile the texture is divided where its parts do not share an edge in space. Each
+  part takes the name with `_1`, `_2` and so on. The Devastator's two wings on one side have
+  an edge each that way. No surface has the plain name then.
 
-Two kinds of surface do repeat texels, and paint on them repeats too. One is `trim`. The other is a piece
-whose own triangles tile the texture, such as the Kestrel's flaps or the Devastator's wing edge, which
-stays one surface.
+Two kinds of surface do repeat texels, and paint on them repeats too. One is `trim`. The other is a connected
+piece whose own triangles tile the texture, such as the Kestrel's flaps. A stroke on one wing's edge of the
+Devastator shows again further along that edge.
 
 | Plane | Surfaces | Plane | Surfaces |
 |---|---|---|---|
 | Hoplite | 18 | Firebrand | 20 |
 | Hellhound | 24 | Fury | 42 |
-| Balmoral | 53 | Kestrel | 33 |
+| Balmoral | 56 | Kestrel | 39 |
 | Bloodhawk | 14 | Peacemaker | 33 |
-| Brigand | 46 | Warhawk | 38 |
-| Devastator | 36 | | |
+| Brigand | 50 | Warhawk | 38 |
+| Devastator | 44 | | |
 
 `CSVM.Tests/PlaneSurfacesTests.cs` holds every name per skin. ⚠ Saved and shared paints store these names,
-so a change to the rules loses the paint of each surface it renames.
+so a change to the rules loses the paint of each surface it renames. A copy under a plain name whose surface is in
+pieces is worn by every piece without a copy of its own.
 
 Everything drawn in the body's place takes the name of the stock surface it matches by texture position,
 place and facing: torn panels, wreck pieces, and a model pack's mesh. The cockpit's copy of the body is

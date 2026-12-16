@@ -86,6 +86,12 @@ public sealed record PaintView(Projection Clip, Vector3 Eye, Vector2 Size)
 /// </summary>
 public sealed class PaintedPlane
 {
+    // Points a side to find out which places show one texel.
+    private const int Grid = 8;
+
+    // Two faces that share an edge both hold the points on it.
+    private const float Inside = 1e-3f;
+
     private readonly Dictionary<PaintTarget, PaintSheet> _sheets = new();
 
     /// <summary>Takes the triangles <see cref="PlaneBuilder.DrawnTriangles"/> collects. It may run on any thread,
@@ -206,13 +212,23 @@ public sealed class PaintedPlane
             ? document.Cover(target, sheet.WithMargin(found), selection) : Array.Empty<PaintChange>();
     }
 
+    /// <summary>The surfaces of a skin that stand on the plane, in no order worth showing.</summary>
+    public IEnumerable<string> SurfacesOf(string skin) => _sheets.Keys.Where(t => t.Surface != null && string.Equals(t.Skin, skin, StringComparison.OrdinalIgnoreCase)).Select(t => t.Surface!);
+
+    /// <summary>255 on every texel a surface shows and on the margin around its islands, or null for one with no face on the
+    /// plane. Paint anywhere else on its own copy shows nowhere.</summary>
+    public PaintMask? Shown(PaintTarget target) => _sheets.GetValueOrDefault(target)?.All();
+
     /// <summary>Every place on the plane that shows texels of <paramref name="area"/> of a skin, but for the one under
-    /// <paramref name="except"/>. That is where paint on the shared skin lands.</summary>
+    /// <paramref name="except"/>. That is where paint on the shared skin lands. With <paramref name="except"/>, a place counts
+    /// only where it shows a texel that one shows too: what lies beside it in the texture is none.</summary>
     public IReadOnlyList<PaintPlace> Places(string skin, PaintArea area, PaintHit? except = null)
     {
         var places = new Dictionary<(PaintTarget Target, (int X, int Y) Tile), List<Vector3[]>>();
         if (!_sheets.TryGetValue(new PaintTarget(skin), out var sheet))
             return Array.Empty<PaintPlace>();
+        var texels = except is { Target: not null } under ? Common(sheet, area, under) : null;
+        var showing = new HashSet<(PaintTarget, (int, int))>();
         foreach (var face in sheet.Faces.Where(f => !f.Thin))
         {
             System.Numerics.Vector2 b = face.Ua + face.UAB, c = face.Ua + face.UAC;
@@ -228,6 +244,8 @@ public sealed class PaintedPlane
                     var piece = Cut(face, (tx * sheet.Width) + area.X, (ty * sheet.Height) + area.Y, area.Width, area.Height);
                     if (piece.Length < 3)
                         continue;
+                    if (texels?.Exists(t => Shows(face, t + new Vector2(tx * sheet.Width, ty * sheet.Height), Inside)) == true)
+                        showing.Add(key);
                     if (!places.TryGetValue(key, out var pieces))
                         places[key] = pieces = new List<Vector3[]>();
                     pieces.Add(piece);
@@ -235,7 +253,26 @@ public sealed class PaintedPlane
             }
         }
 
-        return places.Select(p => new PaintPlace(p.Key.Target, p.Key.Tile, p.Value)).ToArray();
+        return places.Where(p => texels == null || showing.Contains(p.Key)).Select(p => new PaintPlace(p.Key.Target, p.Key.Tile, p.Value)).ToArray();
+    }
+
+    // Some points of an area that the place under a hit shows. Null where its faces are too thin to show any.
+    private static List<Vector2>? Common(PaintSheet sheet, PaintArea area, PaintHit hit)
+    {
+        var tile = new Vector2(hit.Tile.X * sheet.Width, hit.Tile.Y * sheet.Height);
+        var own = sheet.Faces.Where(f => !f.Thin && f.Own!.Target == hit.Target).ToArray();
+        var points = new List<Vector2> { new(hit.X + 0.5f, hit.Y + 0.5f) };
+        for (int i = 0; i < Grid * Grid; i++)
+            points.Add(new Vector2(area.X + (((i % Grid) + 0.5f) * area.Width / Grid), area.Y + (((i / Grid) + 0.5f) * area.Height / Grid)));
+        points.RemoveAll(p => !Array.Exists(own, f => Shows(f, p + tile, 0f)));
+        return points.Count == 0 ? null : points;
+    }
+
+    // Whether a point of the texture lies on a face, at least so far inside it as a share of its size.
+    private static bool Shows(PaintFace face, Vector2 point, float inside)
+    {
+        var (b, c) = PaintProjection.Weights(face, point.X, point.Y);
+        return b >= inside && c >= inside && b + c <= 1f - inside;
     }
 
     // The part of a face that shows a rectangle of the texture, cut at one edge of it after the other.

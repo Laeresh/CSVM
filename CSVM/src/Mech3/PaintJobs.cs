@@ -152,9 +152,12 @@ public sealed class PaintJobs
 
         // A skin the job leaves alone answers null, so it is painted as its base pattern's is, a texture pack's included.
         scheme.SurfacePaint = (skin, surface) =>
-            (surface == null ? part.Blank || Repaints(part, skin) : part.Skins.TryGetValue(skin, out var s) && s.Surfaces.ContainsKey(surface))
-                ? Rebuild(known, job, plane, skin, surface).GetAwaiter().GetResult()
+        {
+            string? copy = surface == null ? null : part.Skins.GetValueOrDefault(skin)?.CopyOf(surface);
+            return (surface == null ? part.Blank || Repaints(part, skin) : copy != null)
+                ? Rebuild(known, job, plane, skin, copy).GetAwaiter().GetResult()
                 : null;
+        };
         Prepare(known, plane);
         return scheme;
     }

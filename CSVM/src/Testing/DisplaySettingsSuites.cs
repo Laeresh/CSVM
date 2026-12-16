@@ -45,7 +45,7 @@ internal static class DisplaySettingsSuites
         ("AimAssist", "strong", false),
         ("LeadMarker", true, false),
         ("ThrottlePlate", true, false),
-        ("PaintTextureView", false, false),
+        ("PaintTextureView", true, false),
         ("HudMode", "none", true),
         ("HudLayout", "sides", true),
         // The custom placement draws only under the custom word, the display field the guard reads.

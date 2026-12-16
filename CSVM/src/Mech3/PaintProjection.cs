@@ -49,6 +49,14 @@ public static class PaintProjection
         outline.Count < 3 ? new Dictionary<PaintTarget, PaintMask>()
             : Cover(plane, view.Eye.Plain(), new Outline(plane, view, new[] { outline, hole ?? Array.Empty<Vector2>() }.Select(o => o.Select(p => p.Plain()).ToArray()).ToArray()), linked, cancel);
 
+    /// <summary>Whether nothing on the plane hides a place on it from the eye.</summary>
+    internal static bool Seen(PaintedPlane plane, Vector3 eye, Vector3 at)
+    {
+        var ray = at - eye;
+        float reach = 1f - (Lies / ray.Length());
+        return plane.Tree.Hit(eye, ray, ref reach, any: true, out _, out _) < 0;
+    }
+
     /// <summary>Where a point of the texture lies on a face, as the weights of its corners B and C.</summary>
     internal static (float B, float C) Weights(PaintFace face, float x, float y)
     {
@@ -220,13 +228,6 @@ public static class PaintProjection
         }
 
         return found;
-    }
-
-    private static bool Seen(PaintedPlane plane, Vector3 eye, Vector3 at)
-    {
-        var ray = at - eye;
-        float reach = 1f - (Lies / ray.Length());
-        return plane.Tree.Hit(eye, ray, ref reach, any: true, out _, out _) < 0;
     }
 
     private static byte ToByte(float amount) => (byte)((Math.Clamp(amount, 0f, 1f) * 255f) + 0.5f);

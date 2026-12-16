@@ -80,9 +80,15 @@ recovery copy. No painting tool belongs in here. Suite `paint-editor`.
 ## src/UI/Paint/PaintWorkbench.cs
 The open job's working area. It hands the `PaintSession` to `Tools`, `Skins`, `Texture`, `Plane` and `Layers`, which do
 not know each other. Each change of the document goes to `Painting`, whose areas both views take on the next `Step`.
-⚠ Call `Settle` before reading the document: a 3D stroke's last masks may still be on their way. `Open` shows the texture
-under a press on the plane, its surface's copy included, and `OpenShared` the skin the flat view paints. `ShowsTexture` is
-the player's switch for the flat view, kept in `OptionsDef.PaintTextureView`. Suites `paint-tools`, `paint-plane-alone`.
+⚠ Call `Settle` before reading the document: a 3D stroke's last masks may still be on their way. `Open` picks the surface
+under a press on the plane, and `Wanted` is what the flat view shows and paints, from `PaintSurfacePicker.cs`. `Point` works
+out the outlines of the linked places once a frame, where the mouse moved. `ShowsTexture` is the player's switch for the
+flat view, off until turned on, kept in `OptionsDef.PaintTextureView`. Suites `paint-tools`, `paint-plane-alone`, `paint-linked`.
+
+## src/UI/Paint/PaintSurfacePicker.cs
+The surface list, the linked-places switch and the reset, in the right column so they work without the flat view. List and
+switch are one setting. ⚠ Every tool reads `Linked` at the press, and the flat view shows `Surface`: a control that paints
+by another rule can paint where the player does not see it. `NameOf` is a surface's name in the player's language.
 
 ## src/UI/Paint/PaintJobList.cs
 The list page. It raises an event per button and changes no file; `PaintEditor` acts on them.
@@ -122,6 +128,7 @@ The open plane's shared textures by name. `Picked` is the player's pick, and `Pi
 ## src/UI/Paint/PaintTextureView.cs
 The flat view over a `PaintPicture`: the wheel zooms about the mouse, the middle or right button pans. It raises the left
 button as texel points and paints nothing. `Drawing` lets a tool draw over the picture. `Refresh` takes a changed area.
+`Shade` darkens what the shown surface does not hold, and `Mark` rings the place the mouse on the plane points at.
 
 ## src/UI/Paint/PaintFraming.cs
 Zoom and place of the flat view's picture, engine-free. The texel under the mouse stays there through a zoom.
@@ -133,12 +140,13 @@ The four views. Each is a `PaintBitmap` that shares the skin's texels, so `Plane
 The 3D view over a `HangarPreviewStage` of its own, whose `Livery` is the open document's finished skins and copies.
 The middle or right button and the arrow keys turn it, the wheel zooms about the mouse, and the left button comes out as
 events. `Take` notes changed areas, which `Step` sends to the plane's textures once a frame. `Ring` is the brush's edge on
-the surface. `Skins` lists a plane's textures and their sizes for `PaintSession`. `Faces` is the `PaintedPlane`, made on
+the surface. `Outline` takes lines on the plane, drawn faint where the plane hides them. `Skins` lists a plane's textures, their sizes
+and surfaces for `PaintSession`. `Faces` is the `PaintedPlane`, made on
 another thread.
 
 ## src/UI/Paint/PaintLayerPanel.cs
-The right column: a colour picker per default colour, what the brush paints, the free paint's colour, the switch for the
-flat view (`Texture`) and what only that view needs, which goes with it.
+The right column: a colour picker per default colour, what the brush paints, the free paint's colour, `PaintSurfacePicker.cs`,
+the switch for the flat view (`Texture`) and what only that view needs, which goes with it.
 A hex text of 1, 2, 5 or 7 digits, which the engine's picker reads as another colour, leaves the colour as it was.
 
 ## src/UI/Paint/PaintMessageBar.cs

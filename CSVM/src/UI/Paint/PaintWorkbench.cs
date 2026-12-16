@@ -17,15 +17,18 @@ namespace CSVM.UI.Paint;
 /// </summary>
 internal sealed partial class PaintWorkbench : HBoxContainer
 {
+    // TUNE: the least radius in metres of the area whose places are outlined, with a fine brush and with a tool that has no size.
+    private const float Least = 0.04f;
+    private const float Plain = 0.1f;
+
     private readonly VBoxContainer _left = new();
     private readonly PaintHand _hand;
     private readonly OptionsStore? _options;
     private PaintSession? _session;
     private PaintArea _changed;
-    private (PaintedPlane? Faces, string? Skin) _outlined;
-
-    // The surface last opened from the 3D view, or null for the skin all share.
-    private string? _surface;
+    private (PaintedPlane? Faces, PaintTarget? Target) _outlined;
+    private (PaintedPlane? Faces, string? Skin) _listed;
+    private Pointed? _pointed;
 
     /// <param name="options">Where the player's choice of views is kept, or null to neither read nor write it.</param>
     public PaintWorkbench(GameData data, string dataRoot, PaintMessageBar messages, OptionsStore? options)
@@ -53,12 +56,13 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         Tools.Add(new PaintShapeTool(Lines.Text("paint.ellipse"), Key.O, PaintShapeTool.Shape.Ellipse));
         Tools.Add(new PaintPickTool(Lines.Text("paint.picker"), Key.I));
         AddChild(_hand = new PaintHand(this));
-        Skins.Picked += _ => OpenShared();
+        Layers.Surface.Reset.Pressed += ResetSurface;
         Layers.ViewPicked += Look;
         Layers.Outline.Toggled += on => Texture.ShowsOutline = on;
         Layers.Fitting.Pressed += Fit;
         Layers.Texture.Toggled += ShowTextures;
-        Layers.Texture.ButtonPressed = options?.Load().PaintTextureView != false;
+        (Texture.Visible, Skins.Visible) = (false, false);
+        Layers.Texture.ButtonPressed = options?.Load().PaintTextureView == true;
     }
 
     /// <summary>Gets the window's message bar, where a tool says why it does not paint.</summary>
@@ -80,20 +84,33 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     /// <summary>Gets the open plane's layers, or null.</summary>
     public PaintDocument? Document => _session?.Document;
 
-    /// <summary>Gets a value indicating whether the flat view stands beside the plane. Nothing may need it: every tool
-    /// works on the plane too.</summary>
+    /// <summary>Gets a value indicating whether the flat view stands beside the plane, which it does not until the player turns it
+    /// on. Nothing may need it: every tool works on the plane too.</summary>
     public bool ShowsTexture => Texture.Visible;
 
     /// <summary>Gets the job's three colours, or null without one.</summary>
     public byte[][]? Colours => _session?.Job.Colors;
 
-    private PaintTarget? Wanted => Document is { } document && Skins.Skin is { } skin
-        ? document.Targets.Where(t => t.Skin == skin && (t.Surface == null || t.Surface == _surface)).Last() : null;
+    /// <summary>Gets what the next stroke on the flat view paints, and what it shows, or null without a plane.</summary>
+    private PaintTarget? Wanted
+    {
+        get
+        {
+            var faces = Plane.FacesReady ? Plane.Faces : null;
+            if (_listed != (faces, Skins.Skin))
+            {
+                _listed = (faces, Skins.Skin);
+                Layers.Surface.Show(_listed is ({ } plane, { } open) ? plane.SurfacesOf(open) : Array.Empty<string>());
+            }
+
+            return Document != null && Skins.Skin is { } skin ? new PaintTarget(skin, Layers.Surface.Surface) : null;
+        }
+    }
 
     /// <summary>Shows <paramref name="session"/>'s open plane in every part.</summary>
     public void Show(PaintSession session)
     {
-        (_session, _surface) = (session, null);
+        _session = session;
         Layers.Show(session.Job.Colors);
         if (session.Document is { } document)
         {
@@ -106,17 +123,19 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     /// <summary>Ends the stroke under way and waits until the document holds all of it, up to some tenths of a second.</summary>
     public void Settle() => _hand.Settle();
 
-    /// <summary>Opens a surface's texture in the flat view, its own copy once it has one.</summary>
+    /// <summary>Opens a surface of the plane and its texture. With the places linked, the flat view shows the shared skin.</summary>
     public void Open(PaintTarget target)
     {
         Skins.Pick(target.Skin);
-        _surface = target.Surface;
+        if (Wanted != null && target.Surface is { } surface)
+        {
+            Layers.Surface.Pick(surface);
+        }
     }
 
-    /// <summary>Opens the skin all surfaces share, which the flat view paints.</summary>
-    public void OpenShared()
+    /// <summary>Brings the flat view to what the next stroke paints.</summary>
+    public void Follow()
     {
-        _surface = null;
         if (Texture.Target != Wanted)
         {
             ShowTexture();
@@ -147,7 +166,9 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     public void Painting(IReadOnlyList<PaintChange> changes)
     {
         _session?.Changed();
-        _changed = changes.Where(c => c.Target == Texture.Target).Aggregate(_changed, (area, c) => area.With(c.Area));
+
+        // The shared skin shows through a copy, and is all a surface without one shows.
+        _changed = changes.Where(c => c.Target.Skin == Texture.Target?.Skin && (c.Target.Surface == null || c.Target == Texture.Target)).Aggregate(_changed, (area, c) => area.With(c.Area));
         Plane.Take(changes);
     }
 
@@ -177,7 +198,9 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         Plane.Step(dt);
         Tools.Undo.Disabled = Document?.CanUndo != true;
         Tools.Redo.Disabled = Document?.CanRedo != true;
-        if (ShowsTexture && Texture.Target != Wanted)
+        var wanted = Wanted;
+        Layers.Surface.Reset.Disabled = wanted is not { Surface: not null } own || Document?.Targets.Contains(own) != true;
+        if (ShowsTexture && Texture.Target != wanted)
         {
             ShowTexture();
         }
@@ -188,26 +211,91 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         }
 
         // The plane's faces arrive from another thread, some time after it opened.
-        if (Plane.FacesReady && _outlined != (Plane.Faces, Texture.Target?.Skin))
+        if (ShowsTexture && Plane.FacesReady && _outlined != (Plane.Faces, Texture.Target))
         {
-            _outlined = (Plane.Faces, Texture.Target?.Skin);
-            Texture.Outline = _outlined is ({ } faces, { } skin) ? PaintOutline.Of(faces, skin) : Array.Empty<Vector2>();
+            _outlined = (Plane.Faces, Texture.Target);
+            Texture.Outline = _outlined is ({ } faces, { } target) ? PaintOutline.Of(faces, target.Skin, target.Surface) : Array.Empty<Vector2>();
+            Texture.Shade(_outlined is ({ } plane, { Surface: not null } surface) ? plane.Shown(surface) : null);
         }
+
+        Point(wanted);
     }
 
     public void Fit(float scale)
     {
         _left.CustomMinimumSize = new Vector2(150f * scale, 0f);
-        Layers.CustomMinimumSize = new Vector2(150f * scale, 0f);
+        Layers.CustomMinimumSize = new Vector2(200f * scale, 0f);
         Layers.Fit(scale);
     }
+
+    private static Vector3[] Around(IReadOnlyList<PaintPlace> places) => places.SelectMany(p => PaintOutline.Around(p.Pieces)).ToArray();
+
+    private static PaintArea Square(Vector2 middle, float radius)
+    {
+        int left = Mathf.FloorToInt(middle.X - radius), top = Mathf.FloorToInt(middle.Y - radius);
+        return new PaintArea(left, top, Mathf.CeilToInt(middle.X + radius) - left, Mathf.CeilToInt(middle.Y + radius) - top);
+    }
+
+    private void ResetSurface()
+    {
+        Settle();
+        if (Wanted is { } target && Document?.Reset(target) is { Count: > 0 } changes)
+        {
+            Painting(changes);
+        }
+    }
+
+    // With the places linked, both views mark where the area under the mouse shows. Else the plane outlines the picked surface
+    // while the mouse is on the flat view or on the picker. An open list shows the entry under the mouse. Otherwise the livery stays bare.
+    private void Point(PaintTarget? wanted)
+    {
+        var faces = Plane.FacesReady ? Plane.Faces : null;
+        bool linked = Layers.Surface.Linked;
+        var meant = Plane.Under == null && (Texture.Under != null || Layers.Surface.Hovered) ? Layers.Surface.Meant : null;
+        var now = new Pointed(faces, wanted, meant, linked ? Plane.Under : null, linked ? Texture.Under : null, linked ? Plane.View : null, linked && faces != null ? Reach(faces) : 0f);
+        if (now == _pointed)
+        {
+            return;
+        }
+
+        _pointed = now;
+        (Vector2, float)? mark = null;
+        var lines = Array.Empty<Vector3>();
+        if (faces != null && wanted is { } target)
+        {
+            if (meant != null || !linked)
+            {
+                lines = meant != null ? PaintOutline.On(faces, target with { Surface = meant }) : lines;
+            }
+            else if (Plane.Under is { } at)
+            {
+                if (Plane.View is { } view && faces.Pick(view, at) is { Target: { } under } hit)
+                {
+                    var (place, radius) = (new Vector2(hit.X + 0.5f, hit.Y + 0.5f), now.Radius / hit.TexelMetres);
+                    lines = Around(faces.Places(under.Skin, Square(place, radius), hit));
+                    mark = under.Skin == target.Skin ? (place, radius) : null;
+                }
+            }
+            else if (Texture.Under is { } texel)
+            {
+                lines = Around(faces.Places(target.Skin, Square(texel, now.Radius / faces.Texel)));
+            }
+        }
+
+        Plane.Outline = lines;
+        Texture.Mark(mark);
+    }
+
+    // The radius in metres of the area whose places are marked: the brush's, where the tool has one.
+    private float Reach(PaintedPlane plane) =>
+        Tools.Tool?.Options(Pen).HasFlag(PaintOptions.Size) == true ? Math.Max(Pen.Size / 2f * plane.Texel, Least) : Plain;
 
     // The player's switch. The flat view keeps its zoom and its kind of view while it is gone.
     private void ShowTextures(bool on)
     {
         (Texture.Visible, Skins.Visible) = (on, on);
         ShowTexture();
-        if (_options?.Load() is not { } saved || (saved.PaintTextureView ?? true) == on)
+        if (_options?.Load() is not { } saved || (saved.PaintTextureView ?? false) == on)
         {
             return;
         }
@@ -231,4 +319,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
             _changed = default;
         }
     }
+
+    // What the outlines on both views follow from.
+    private sealed record Pointed(PaintedPlane? Faces, PaintTarget? Target, string? Meant, Vector2? OnPlane, Vector2? OnTexture, PaintView? View, float Radius);
 }

@@ -29,7 +29,7 @@ public class PlaneSurfacesTests
         ["hel_spinner"] = "left-trim right-trim",
         ["hel_wing"] = "left-fin-inner left-fin-outer left-tail-bottom left-tail-top left-wing-bottom left-wing-bottom-2 left-wing-top right-fin-inner right-fin-outer right-tail-bottom right-tail-top right-wing-bottom right-wing-bottom-2 right-wing-top",
         ["bal_bunghole"] = "left-trim right-trim trim",
-        ["bal_flap"] = "left-aileron-bottom left-aileron-top left-elevator-bottom left-elevator-top left-pod-inner left-pod-outer left-rudder left-trim nose-bottom nose-top right-aileron-bottom right-aileron-inner right-aileron-top right-elevator-bottom right-elevator-top right-elevator-top-2 right-nose right-pod-inner right-pod-outer right-rudder wing",
+        ["bal_flap"] = "left-aileron-bottom left-aileron-top left-elevator-bottom left-elevator-top left-pod-inner left-pod-outer left-rudder_1 left-rudder_2 left-trim nose-bottom_1 nose-bottom_2 nose-top right-aileron-bottom right-aileron-inner right-aileron-top right-elevator-bottom right-elevator-top right-elevator-top-2 right-nose right-pod-inner right-pod-outer right-rudder_1 right-rudder_2 wing",
         ["bal_fuslage"] = "left-body left-nose left-pod-inner left-pod-outer left-tail nose right-body right-nose right-pod-inner right-pod-outer right-tail right-wing",
         ["bal_spinner"] = "left-spinner-inner left-spinner-outer right-spinner-inner right-spinner-outer",
         ["bal_wing"] = "left-fin-outer left-fin-outer-2 left-tail-bottom left-tail-top left-wing-bottom left-wing-bottom-2 left-wing-top right-fin-outer right-fin-outer-2 right-tail-bottom right-tail-top right-wing-bottom right-wing-top",
@@ -43,14 +43,14 @@ public class PlaneSurfacesTests
         ["bri_reartop"] = "tail-bottom tail-top",
         ["bri_spinner"] = "left-spinner right-spinner",
         ["bri_wingbottom"] = "left-wing right-wing",
-        ["bri_wingcenter"] = "left-fin left-tail left-wing nose-front nose-top right-fin right-tail right-trim tail-rear tail-rear-2",
+        ["bri_wingcenter"] = "left-fin_1 left-fin_2 left-fin_3 left-fin_4 left-tail left-wing nose-front nose-top right-fin_1 right-fin_2 right-tail right-trim tail-rear tail-rear-2",
         ["bri_wingctrbtm"] = "left-tail nose right-tail tail-bottom tail-bottom-2",
         ["bri_wingtop"] = "left-fin-inner left-fin-outer left-trim left-wing-top right-fin-inner right-fin-outer right-trim right-wing-front right-wing-top right-wing-top-2",
         ["dev_engine"] = "left-tail right-tail",
         ["dev_fusalage"] = "left-body left-nose right-body right-nose",
         ["dev_spinner"] = "tail-rear tail-rear-2",
         ["dev_wing"] = "left-aileron left-elevator-bottom left-elevator-top left-fin-inner left-fin-outer left-wing-bottom left-wing-bottom-2 left-wing-top left-wing-top-2 right-aileron right-elevator-bottom right-elevator-top right-fin-inner right-fin-outer right-wing-bottom right-wing-bottom-2 right-wing-top right-wing-top-2",
-        ["dev_wingedge"] = "left-wing-front left-wing-top nose right-wing-front right-wing-top",
+        ["dev_wingedge"] = "left-wing-front_1 left-wing-front_2 left-wing-front_3 left-wing-top_1 left-wing-top_2 nose right-wing-front_1 right-wing-front_2 right-wing-front_3 right-wing-top_1 right-wing-top_2 right-wing-top_3 right-wing-top_4",
         ["dev_wingflap"] = "left-nose nose-bottom nose-bottom-2 nose-top right-nose",
         ["fir_engine"] = "left-wing-rear left-wing-rear-2 right-wing",
         ["fir_fusalage"] = "body right-nose",
@@ -63,7 +63,7 @@ public class PlaneSurfacesTests
         ["fur_fusalage1"] = "left-body right-body",
         ["fur_spinner"] = "left-spinner right-spinner",
         ["fur_wing"] = "left-aileron left-fin-inner left-fin-outer left-tail-bottom left-tail-bottom-2 left-tail-rear left-tail-top left-wing-bottom left-wing-rear left-wing-top right-aileron-bottom right-aileron-front right-aileron-top right-fin-inner right-fin-outer right-rudder-inner right-rudder-outer right-tail-bottom right-tail-top right-wing-bottom right-wing-front right-wing-top",
-        ["kes_flap"] = "aileron left-aileron-bottom left-aileron-inner left-aileron-top left-elevator-bottom left-elevator-top right-aileron-bottom right-aileron-top right-elevator-bottom right-elevator-front right-elevator-top",
+        ["kes_flap"] = "aileron left-aileron-bottom left-aileron-inner left-aileron-top_1 left-aileron-top_2 left-elevator-bottom_1 left-elevator-bottom_2 left-elevator-top_1 left-elevator-top_2 right-aileron-bottom right-aileron-top right-elevator-bottom_1 right-elevator-bottom_2 right-elevator-front_1 right-elevator-front_2 right-elevator-top_1 right-elevator-top_2",
         ["kes_fuselage"] = "left-body-inner left-body-outer right-body-inner right-body-outer right-nose",
         ["kes_gunhousing"] = "left-nose nose right-nose",
         ["kes_wingbottom"] = "left-nose left-wing-bottom left-wing-bottom-2 right-nose right-wing-bottom right-wing-bottom-2",
@@ -84,13 +84,18 @@ public class PlaneSurfacesTests
     // The surfaces whose own triangles repeat the texture, which no division can part.
     private static readonly HashSet<string> Tiled = new()
     {
-        "bal_flap/left-elevator-bottom", "bal_flap/left-elevator-top", "bal_flap/left-rudder", "bal_flap/nose-bottom",
-        "bal_flap/right-aileron-bottom", "bal_flap/right-aileron-top", "bal_flap/right-elevator-bottom", "bal_flap/right-elevator-top",
-        "bal_flap/right-rudder", "bri_wingcenter/left-fin", "bri_wingcenter/right-fin", "dev_wingedge/left-wing-front",
-        "dev_wingedge/left-wing-top", "dev_wingedge/nose", "dev_wingedge/right-wing-front", "dev_wingedge/right-wing-top",
-        "fir_engine/right-wing", "fur_engine/left-nose-inner", "fur_engine/right-nose-inner", "kes_flap/left-aileron-bottom",
-        "kes_flap/left-aileron-top", "kes_flap/left-elevator-bottom", "kes_flap/left-elevator-top", "kes_flap/right-aileron-bottom",
-        "kes_flap/right-aileron-top", "kes_flap/right-elevator-bottom", "kes_flap/right-elevator-front", "kes_flap/right-elevator-top",
+        "bal_flap/left-elevator-bottom", "bal_flap/left-elevator-top", "bal_flap/nose-bottom_1", "bal_flap/right-aileron-bottom",
+        "bal_flap/right-aileron-top", "bal_flap/right-elevator-bottom", "bal_flap/right-elevator-top",
+        "bri_wingcenter/left-fin_2", "bri_wingcenter/left-fin_3", "bri_wingcenter/right-fin_1", "bri_wingcenter/right-fin_2",
+        "dev_wingedge/left-wing-front_1", "dev_wingedge/left-wing-front_2", "dev_wingedge/left-wing-front_3",
+        "dev_wingedge/left-wing-top_1", "dev_wingedge/left-wing-top_2", "dev_wingedge/nose", "dev_wingedge/right-wing-front_1",
+        "dev_wingedge/right-wing-front_2", "dev_wingedge/right-wing-front_3", "dev_wingedge/right-wing-top_1",
+        "dev_wingedge/right-wing-top_2", "dev_wingedge/right-wing-top_4", "fir_engine/right-wing", "fur_engine/left-nose-inner",
+        "fur_engine/right-nose-inner", "kes_flap/left-aileron-bottom", "kes_flap/left-aileron-top_1",
+        "kes_flap/left-aileron-top_2", "kes_flap/left-elevator-bottom_1", "kes_flap/left-elevator-bottom_2",
+        "kes_flap/left-elevator-top_1", "kes_flap/left-elevator-top_2", "kes_flap/right-aileron-bottom",
+        "kes_flap/right-aileron-top", "kes_flap/right-elevator-bottom_1", "kes_flap/right-elevator-bottom_2",
+        "kes_flap/right-elevator-front_2", "kes_flap/right-elevator-top_1", "kes_flap/right-elevator-top_2",
     };
 
     [Fact]
@@ -118,6 +123,16 @@ public class PlaneSurfacesTests
         var d = SkinSurfaces.Divide(Quad("/rightwing", up: true, at: 3f, tiles: 4f).ToList());
 
         Assert.Equal(new[] { "right-wing" }, d.Names);
+    }
+
+    [Fact]
+    public void APartThatTilesItsTextureInTwoPlacesIsAPieceInEach()
+    {
+        var d = SkinSurfaces.Divide(Quad("/rightwing", up: true, at: 3f, tiles: 4f).Concat(Quad("/rightwing", up: true, at: 8f, tiles: 4f)).ToList());
+
+        Assert.Equal(new[] { "right-wing_1", "right-wing_2" }, d.Names);
+        Assert.All(d.Names, n => Assert.Equal("right-wing", SkinSurfaces.WholeOf(n)));
+        Assert.All(new[] { "right-wing", "right-wing-2", "made_up" }, n => Assert.Null(SkinSurfaces.WholeOf(n)));
     }
 
     [GameFilesFact]

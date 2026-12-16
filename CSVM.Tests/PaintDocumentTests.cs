@@ -41,8 +41,11 @@ public class PaintDocumentTests
         for (int round = 0; round < 40; round++)
         {
             var changes = new List<PaintChange>();
-            switch (random.Next(5))
+            switch (random.Next(6))
             {
+                case 2:
+                    changes.AddRange(doc.Reset(targets[random.Next(targets.Length)]));
+                    break;
                 case 0:
                     changes.AddRange(doc.Undo());
                     break;
@@ -270,6 +273,61 @@ public class PaintDocumentTests
         Assert.Empty(doc.Dab(fin, 20, 20));
         doc.End();
         Assert.DoesNotContain(fin, doc.Targets);
+    }
+
+    /// <summary>Where the linked places share paint, none of them may hide a stroke.</summary>
+    [Fact]
+    public void PaintOnTheSharedSkinShowsOnASurfaceWithItsOwnPaint()
+    {
+        var doc = Open(Empty(4));
+        Stroke(doc, new PaintBrush(PaintLayer.Paint, 9, 9, 9) { Strength = 0.5 }, d => d.Dab(Top, 100, 50));
+        Stroke(doc, new PaintBrush(PaintLayer.Paint) { Erases = true }, d => d.Dab(Under, 100, 50));
+        var before = (doc.Pick(Top, 100, 50), doc.Pick(Under, 100, 50));
+
+        Stroke(doc, new PaintBrush(PaintLayer.Paint, 200, 100, 50), d => d.Dab(Wing, 100, 50));
+        Assert.All(new[] { Wing, Top, Under }, t => Assert.Equal((200, 100, 50, 255), doc.Pick(t, 100, 50)!.Value.Paint));
+
+        // Twice the same colour changes nothing on the skin, and a copy under it still has to take it.
+        Stroke(doc, new PaintBrush(PaintLayer.Paint, 1, 1, 1), d => d.Dab(Top, 100, 50));
+        Stroke(doc, new PaintBrush(PaintLayer.Paint, 200, 100, 50), d => d.Dab(Wing, 100, 50));
+        Assert.Equal((200, 100, 50, 255), doc.Pick(Top, 100, 50)!.Value.Paint);
+
+        // The eraser goes through too.
+        Stroke(doc, new PaintBrush(PaintLayer.Paint) { Erases = true }, d => d.Dab(Wing, 100, 50));
+        Assert.All(new[] { Wing, Top, Under }, t => Assert.Equal(0, doc.Pick(t, 100, 50)!.Value.Paint.A));
+
+        for (int i = 0; i < 4; i++)
+        {
+            doc.Undo();
+        }
+
+        Assert.Equal(before, (doc.Pick(Top, 100, 50), doc.Pick(Under, 100, 50)));
+    }
+
+    [Fact]
+    public void ResetDropsASurfacesCopyAsOneStep()
+    {
+        var doc = Open(Empty(4));
+        Stroke(doc, new PaintBrush(PaintLayer.Paint, 9), d => d.Dab(Top, 20, 20));
+        Stroke(doc, new PaintBrush(PaintLayer.Zones, 255), d => d.Dab(Top, 100, 50));
+        var painted = Copied(doc.Finished(Top));
+
+        Assert.Equal(new PaintChange(Top, new PaintArea(0, 0, 160, 96)), Assert.Single(doc.Reset(Top)));
+        Assert.DoesNotContain(Top, doc.Targets);
+        Assert.Same(doc.Finished(Wing), doc.Finished(Top));
+        Assert.Empty(doc.Reset(Top));
+        Assert.Empty(doc.Reset(Wing));
+        Assert.Empty(Saved(doc, 4).Planes[Plane].Skins);
+
+        doc.Undo();
+        Same(painted, doc.Finished(Top));
+        Assert.Contains(Top, doc.Targets);
+        doc.Redo();
+        Assert.DoesNotContain(Top, doc.Targets);
+        doc.Undo();
+        doc.Undo();
+        Assert.Equal((9, 0, 0, 255), doc.Pick(Top, 20, 20)!.Value.Paint);
+        Assert.Equal(doc.Pick(Wing, 100, 50), doc.Pick(Top, 100, 50));
     }
 
     [Fact]

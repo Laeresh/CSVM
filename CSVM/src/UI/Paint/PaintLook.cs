@@ -22,6 +22,9 @@ internal static class PaintLook
 
     public static Color Panel { get; } = new(0.19f, 0.2f, 0.215f);
 
+    /// <summary>The outline of a surface or a place on the plane.</summary>
+    public static Color Place { get; } = new(1f, 0.85f, 0.2f);
+
     /// <summary>The scale a window of <paramref name="size"/> takes.</summary>
     public static float ScaleFor(Vector2 size) => Math.Clamp(Math.Min(size.X / 1280f, size.Y / 720f), 0.75f, 6f);
 

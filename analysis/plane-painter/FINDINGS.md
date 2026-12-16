@@ -119,7 +119,7 @@ limit. The HD Devastator comes from a copy of its pack in `.scratch/b7/packs/v10
 `CSVM/src/Testing/` and have `Launcher.OpenPaintEditor` add `new PaintEditorProbe(editor)` beside the editor, with a recovery
 folder of its own. Build with `-t:Rebuild -p:Optimize=true` and run `RunProbe.ps1 --paint-editor=<job> --mods=<folder>
 --portable --mute --det --no-focus`. `CSVM_PROBE_OUT` is the output folder and `CSVM_PROBE_MODE` the work: `make` makes a
-job per plane, then `latency`, `stress` (`CSVM_PROBE_STROKES`, `CSVM_PROBE_SEED`), `texel`, `ridge`, `alone`, or captures.
+job per plane, then `latency`, `stress` (`CSVM_PROBE_STROKES`, `CSVM_PROBE_SEED`), `texel`, `ridge`, `alone`, or captures. The flat view is off at first, and the probe turns it on for every capture but `alone`.
 
 - `--hd-models=` names the folder that holds the packs. With the pack's own folder the stock mesh is drawn and only the
   count of replacements is logged, so check the number of faces the probe writes (51,329 on the HD Devastator).

@@ -37,13 +37,13 @@ until they are flattened into their layer.
 
 ## The editor
 
-A plain tool window for mouse and keyboard: tools on the left, the flat texture with its UV outline and
-the live 3D plane in the middle, layers and colours on the right. A button on the hangar's paint screen
-opens it on the plane being built, and `--paint-editor` opens it directly.
+A plain tool window for mouse and keyboard: tools on the left, the live 3D plane in the middle, layers and
+colours on the right. A button on the hangar's paint screen opens it on the plane being built, and
+`--paint-editor` opens it directly.
 
-The flat texture can be hidden. The plane then takes the whole middle, the texture list and the flat view's
-buttons go too, and every tool works on the plane. The editor remembers the choice for the next visit, in the
-player's options and not in the paint job.
+Texture View puts the flat texture with its UV outline beside the plane, with the texture list and the flat
+view's buttons. It is off until the player turns it on, and every tool works on the plane without it. The editor
+remembers the choice for the next visit, in the player's options and not in the paint job.
 
 | Tool | Where it works |
 |---|---|
@@ -60,8 +60,20 @@ fuselage onto the wing. The area can then be filled, brushed inside, or take an 
 
 **Shared areas.** The original planes use most texture areas in several places: left and right, both faces
 of a wing, the tail and the control surfaces. In the painter, paint stays on the surface it was put on,
-which gets its own copy of the texture once it is painted differently. A switch paints every linked place
-together, as the original does, and shows those places first. A `.BM` export cannot hold separate surfaces.
+which gets its own copy of the texture once it is painted differently. The Linked Places switch paints every
+place together, as the original does, and outlines those places under the mouse first. A `.BM` export cannot hold
+separate surfaces.
+
+**One rule for both views.** The Area list and the switch are one setting. The list names a surface in plain words
+("Left Wing, Top"), or All Places, which is the switch turned on. A press on the plane picks the surface under it.
+
+| | A stroke on the plane | The flat view shows and paints |
+|---|---|---|
+| Switch off | Each surface it meets, on its own copy | The surface in the list, only where the plane shows it |
+| Switch on | The shared skin, in every place | The shared skin |
+
+Paint on the shared skin also shows where a surface has paint of its own: that paint takes the new colour. Reset to
+Shared drops a surface's copy as one undo step.
 
 **Other paint programs.** The layers export as PNG files. While that export is open, the editor reloads
 a file each time another program saves it.

@@ -139,12 +139,8 @@ internal sealed partial class PaintHand : Node
         }
 
         _plane.Settle();
-        if (tool.Paints)
-        {
-            // The flat view may show a surface's own copy, which would hide paint on the skin below it.
-            _bench.OpenShared();
-        }
-
+        var faces = _bench.Plane.Faces;
+        _bench.Follow();
         if (_bench.Texture.Target is not { } target)
         {
             return;
@@ -166,7 +162,7 @@ internal sealed partial class PaintHand : Node
             document.Begin(_bench.Pen.Brush(tool.Erases));
         }
 
-        var spot = new PaintSpot(document, target, _bench.Pen, () => _bench.Plane.Faces);
+        var spot = new PaintSpot(document, target, _bench.Pen, () => _bench.Plane.Faces, target.Surface == null ? null : faces?.Shown(target));
         (_stroke, _painted) = ((tool, spot), false);
         Take(tool.Press(spot, at));
     }

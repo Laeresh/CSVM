@@ -116,7 +116,7 @@ internal static class PaintExportSuites
 
         var form = Opened(editor);
         ctx.Check(editor.Dialog!.GetOkButton().Disabled && form.Kind == PaintExportKind.Pack, $"the dialog opens on a pack and waits for a folder");
-        ctx.Check(form.LeftOut.Count == 1 && form.LeftOut[0].Contains(WingTop), $"it names the surface a pack leaves out ({string.Join(", ", form.LeftOut)})");
+        ctx.Check(form.LeftOut.Count == 1 && form.LeftOut[0].Contains(PaintSurfacePicker.NameOf(WingTop)), $"it names the surface a pack leaves out ({string.Join(", ", form.LeftOut)})");
         Press(form, Lines.Text("paint.choose"));
         var picker = form.GetChildren().OfType<InstallPicker>().FirstOrDefault();
         ctx.Check(picker is { UseNativeDialog: false, FileMode: FileDialog.FileModeEnum.OpenDir }, $"the folder is chosen in the engine's own dialog");

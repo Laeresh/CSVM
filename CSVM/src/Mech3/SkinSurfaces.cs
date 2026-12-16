@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Godot;
 
@@ -40,6 +41,9 @@ public sealed class SkinSurfaces
     private const float Elsewhere = 100f;
 
     private const string Panel = "panel";
+
+    // Between a tiled surface's name and the number of its piece. No other name has it.
+    private const char PieceMark = '_';
 
     // What the original models call a node, to the word a name uses. The first that fits counts. With slashes it is the
     // whole name.
@@ -101,8 +105,13 @@ public sealed class SkinSurfaces
         {
             string name = surface.Name(surfaces.Exists(s => s != surface && s.Side == surface.Side && s.Part == surface.Part));
             int n = used[name] = used.GetValueOrDefault(name) + 1;
-            foreach (int f in surface.Faces)
-                names[f] = n == 1 ? name : $"{name}-{n}";
+            name = n == 1 ? name : $"{name}-{n}";
+            var pieces = surface.Tiles ? Loose(all, surface.Faces) : new List<List<int>> { surface.Faces };
+            for (int p = 0; p < pieces.Count; p++)
+            {
+                foreach (int f in pieces[p])
+                    names[f] = pieces.Count == 1 ? name : $"{name}{PieceMark}{p + 1}";
+            }
         }
 
         // A face whose texture is one line repeats no texel, so it goes with the face it carries on from.
@@ -114,6 +123,11 @@ public sealed class SkinSurfaces
 
         return new SkinSurfaces(all, names);
     }
+
+    /// <summary>The surface a piece of a tiled one belongs to, or null for any other name. ⚠ Paint jobs can hold a copy under
+    /// that name, and every piece without its own wears it (<see cref="PaintJobSkin.CopyOf"/>).</summary>
+    public static string? WholeOf(string surface) =>
+        surface.LastIndexOf(PieceMark) is var at and > 0 && int.TryParse(surface.AsSpan(at + 1), NumberStyles.None, CultureInfo.InvariantCulture, out _) ? surface[..at] : null;
 
     /// <summary>The surfaces a drawn triangle of this texture shows, on its front and on its back. It may be
     /// any mesh drawn in the plane's place: a wreck piece, a torn panel, a model pack's.</summary>
@@ -143,6 +157,30 @@ public sealed class SkinSurfaces
         }
 
         return kept;
+    }
+
+    // The parts of a surface that hang together by shared edges, in the faces' own order.
+    private static List<List<int>> Loose(PaintTriangle[] faces, List<int> of)
+    {
+        bool Joined(int f, int g) => Corners(faces[f]).Count(p => Corners(faces[g]).Any(q => p.At.DistanceTo(q.At) < Weld)) >= 2;
+        var left = of.ToList();
+        left.Sort();
+        var pieces = new List<List<int>>();
+        while (left.Count > 0)
+        {
+            var piece = new List<int> { left[0] };
+            left.RemoveAt(0);
+            for (int i = 0; i < piece.Count; i++)
+            {
+                var next = left.Where(g => Joined(piece[i], g)).ToList();
+                piece.AddRange(next);
+                left.RemoveAll(next.Contains);
+            }
+
+            pieces.Add(piece);
+        }
+
+        return pieces;
     }
 
     // Faces joined across edges they share in space and, unfolded, in the texture, as long as no texel repeats.

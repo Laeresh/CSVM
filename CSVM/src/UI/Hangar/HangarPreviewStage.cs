@@ -293,11 +293,12 @@ public sealed partial class HangarPreviewStage : SubViewport
     public IReadOnlyList<PaintSkinSize> Skins(string node)
     {
         var skins = new List<PaintSkinSize>();
-        foreach (string texture in _planes.FindByName(node) is { } root ? PlaneSurfaces.For(_planes, root).Textures : Array.Empty<string>())
+        var surfaces = _planes.FindByName(node) is { } root ? PlaneSurfaces.For(_planes, root) : null;
+        foreach (string texture in surfaces?.Textures ?? Array.Empty<string>())
         {
             if (_textures.Lookup(texture) is { } image)
             {
-                skins.Add(new PaintSkinSize(PlanePainter.SkinNameFor(texture), image.Width, image.Height));
+                skins.Add(new PaintSkinSize(PlanePainter.SkinNameFor(texture), image.Width, image.Height, surfaces!.Of(texture)?.Names));
             }
         }
 

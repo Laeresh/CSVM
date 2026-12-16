@@ -28,6 +28,7 @@ internal sealed partial class PaintPlaneView : PanelContainer
     private PaintSession? _session;
     private Vector2 _drag;
     private Vector2? _mouse;
+    private Vector3[] _lines = Array.Empty<Vector3>();
     private Dictionary<PaintTarget, PaintArea> _changed = new();
     private Task<PaintedPlane>? _faces;
 
@@ -42,7 +43,11 @@ internal sealed partial class PaintPlaneView : PanelContainer
         }
 
         AddChild(_over);
-        _over.Draw += () => Drawing?.Invoke();
+        _over.Draw += () =>
+        {
+            DrawLines();
+            Drawing?.Invoke();
+        };
         _frame.GuiInput += Take;
         _frame.MouseExited += () =>
         {
@@ -65,6 +70,24 @@ internal sealed partial class PaintPlaneView : PanelContainer
 
     /// <summary>Gets what the camera sees, or null without a plane.</summary>
     public PaintView? View => _stage?.View;
+
+    /// <summary>Gets the point of the view under the mouse, or null while that is elsewhere.</summary>
+    public Vector2? Under => _mouse;
+
+    /// <summary>Gets or sets lines on the plane as pairs of points in its frame. One the plane hides from the eye shows faint,
+    /// so a place on its far side is known too.</summary>
+    public Vector3[] Outline
+    {
+        get => _lines;
+        set
+        {
+            if (_lines.Length + value.Length > 0)
+            {
+                _lines = value;
+                Redraw();
+            }
+        }
+    }
 
     /// <summary>Gets or sets a value indicating whether the plane stands still, so a stroke keeps its view.</summary>
     public bool Held { get; set; }
@@ -237,6 +260,32 @@ internal sealed partial class PaintPlaneView : PanelContainer
             PaintJob = session.Id,
             DividesSurfaces = true,
         };
+    }
+
+    private void DrawLines()
+    {
+        if (_lines.Length == 0 || View is not { } view || !FacesReady || Faces is not { } faces)
+        {
+            return;
+        }
+
+        var (near, far) = (new List<Vector2>(), new List<Vector2>());
+        for (int i = 0; i + 1 < _lines.Length; i += 2)
+        {
+            if (view.Project(_lines[i]) is { } from && view.Project(_lines[i + 1]) is { } to)
+            {
+                (PaintProjection.Seen(faces, view.Eye.Plain(), ((_lines[i] + _lines[i + 1]) / 2f).Plain()) ? near : far).AddRange(new[] { from, to });
+            }
+        }
+
+        foreach (var (lines, strength) in new[] { (far, 0.35f), (near, 1f) })
+        {
+            if (lines.Count > 0)
+            {
+                _over.DrawMultiline(lines.ToArray(), new Color(0f, 0f, 0f, 0.55f * strength), 4f);
+                _over.DrawMultiline(lines.ToArray(), new Color(PaintLook.Place, strength), 2f);
+            }
+        }
     }
 
     private void DrawRing(Vector2 at, float size)

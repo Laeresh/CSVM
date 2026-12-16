@@ -24,7 +24,8 @@ internal enum PaintOptions
 
 /// <summary>Where a tool works on the flat view while the button is down.</summary>
 /// <param name="Plane">Answers the plane's UV islands, or null without a 3D model. It can wait for them.</param>
-internal sealed record PaintSpot(PaintDocument Document, PaintTarget Target, PaintPen Pen, Func<PaintedPlane?> Plane);
+/// <param name="Selection">The texels that take paint, or null for all: a surface's own copy shows nowhere but on it.</param>
+internal sealed record PaintSpot(PaintDocument Document, PaintTarget Target, PaintPen Pen, Func<PaintedPlane?> Plane, PaintMask? Selection = null);
 
 /// <summary>
 /// Where a tool works on the 3D view while the button is down. <paramref name="View"/> stays the same until the release.
@@ -35,6 +36,9 @@ internal sealed record PaintSpot(PaintDocument Document, PaintTarget Target, Pai
 internal sealed record PaintAim(
     PaintDocument Document, PaintPen Pen, PaintedPlane Plane, PaintView View, Action<PaintProject> Project, Action<Func<IReadOnlyList<PaintChange>>> Do)
 {
+    /// <summary>Gets a value indicating whether the tool paints the skin all surfaces share, not the surface it meets.</summary>
+    public bool Linked { get; init; }
+
     /// <summary>Gets the brush's radius in metres. A texel counts as <see cref="PaintedPlane.Texel"/> on every skin.</summary>
     public float Radius => Pen.Size / 2f * Plane.Texel;
 
@@ -44,8 +48,8 @@ internal sealed record PaintAim(
     /// <summary>Paints the brush's way from one point of the view to another.</summary>
     public void Stroke(Vector2 from, Vector2 to)
     {
-        var (plane, view, radius, hardness) = (Plane, View, Radius, Pen.Hardness / 100.0);
-        Project(stop => PaintProjection.Stroke(plane, view, from, to, radius, hardness, cancel: stop));
+        var (plane, view, radius, hardness, linked) = (Plane, View, Radius, Pen.Hardness / 100.0, Linked);
+        Project(stop => PaintProjection.Stroke(plane, view, from, to, radius, hardness, linked, stop));
     }
 }
 
@@ -115,14 +119,14 @@ internal sealed class PaintBrushTool(string name, Key key, bool erases) : PaintT
     public override IReadOnlyList<PaintChange> Press(PaintSpot spot, Vector2 at)
     {
         _last = at;
-        return spot.Document.Dab(spot.Target, at.X, at.Y);
+        return spot.Document.Dab(spot.Target, at.X, at.Y, spot.Selection);
     }
 
     public override IReadOnlyList<PaintChange> Move(PaintSpot spot, Vector2 at)
     {
         var from = _last;
         _last = at;
-        return spot.Document.Line(spot.Target, from.X, from.Y, at.X, at.Y);
+        return spot.Document.Line(spot.Target, from.X, from.Y, at.X, at.Y, spot.Selection);
     }
 
     public override void Press(PaintAim aim, Vector2 at)
@@ -179,7 +183,7 @@ internal sealed class PaintShapeTool(string name, Key key, PaintShapeTool.Shape 
         _drawn = null;
         if (shape == Shape.Line)
         {
-            return spot.Document.Line(spot.Target, from.X, from.Y, to.X, to.Y);
+            return spot.Document.Line(spot.Target, from.X, from.Y, to.X, to.Y, spot.Selection);
         }
 
         var finished = spot.Document.Finished(spot.Target);
@@ -188,7 +192,7 @@ internal sealed class PaintShapeTool(string name, Key key, PaintShapeTool.Shape 
         var mask = shape == Shape.Rectangle
             ? PaintShapes.Rectangle(skin, from.X, from.Y, to.X, to.Y, line)
             : PaintShapes.Ellipse(skin, from.X, from.Y, to.X, to.Y, line);
-        return from == to || mask == null ? Nothing : spot.Document.Cover(spot.Target, mask);
+        return from == to || mask == null ? Nothing : spot.Document.Cover(spot.Target, mask, spot.Selection);
     }
 
     public override void Press(PaintAim aim, Vector2 at) => (_drawn, _line) = ((at, at), aim.LineAt(at));
@@ -210,9 +214,9 @@ internal sealed class PaintShapeTool(string name, Key key, PaintShapeTool.Shape 
         else if (drawn.From != drawn.To)
         {
             // As the view shows it, so it lies on the plane as the preview stood over it.
-            var (plane, view) = (aim.Plane, aim.View);
+            var (plane, view, linked) = (aim.Plane, aim.View, aim.Linked);
             var (points, hole) = Between(drawn.From, drawn.To, aim.Pen.Filled ? null : _line);
-            aim.Project(stop => PaintProjection.Polygon(plane, view, points, hole: hole, cancel: stop));
+            aim.Project(stop => PaintProjection.Polygon(plane, view, points, linked, hole, stop));
         }
     }
 
@@ -307,7 +311,8 @@ internal sealed class PaintFillTool(string name, Key key) : PaintTool(name, key)
     public override IReadOnlyList<PaintChange> Press(PaintSpot spot, Vector2 at)
     {
         var (x, y) = ((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y));
-        return spot.Plane()?.Fill(spot.Document, spot.Target, x, y, spot.Pen.Tolerance) ?? spot.Document.Fill(spot.Target, x, y, spot.Pen.Tolerance);
+        return spot.Plane()?.Fill(spot.Document, spot.Target, x, y, spot.Pen.Tolerance, spot.Selection)
+            ?? spot.Document.Fill(spot.Target, x, y, spot.Pen.Tolerance, selection: spot.Selection);
     }
 
     public override void Press(PaintAim aim, Vector2 at)
@@ -315,6 +320,7 @@ internal sealed class PaintFillTool(string name, Key key) : PaintTool(name, key)
         if (aim.Plane.Pick(aim.View, at) is { Target: { } target } hit)
         {
             int tolerance = aim.Pen.Tolerance;
+            target = aim.Linked ? target with { Surface = null } : target;
             aim.Do(() => aim.Plane.Fill(aim.Document, target, hit.X, hit.Y, tolerance));
         }
     }

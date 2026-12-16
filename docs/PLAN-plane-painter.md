@@ -38,7 +38,7 @@ Rows 1 to 17 are the user's answers. Rows 18 to 24 are defaults the user accepte
 |---|---|---|
 | 1 | Where does the painter live? | **Inside CSVM**, since it already loads every plane and repaints it live |
 | 2 | What does it produce? | **New named paint jobs** beside the originals |
-| 3 | Where does the player paint? | **Flat texture and 3D plane, side by side**; the flat one can be hidden |
+| 3 | Where does the player paint? | **On the 3D plane**, which stands alone at first; Texture View puts the flat texture beside it |
 | 4 | Layers | **Three planes (colour zones, free paint, surface)**, with placed items movable until flattened |
 | 5 | Planes | **Stock planes and HD models with the original layout first**, other HD models and plane mods after |
 | 6 | Resolution | **1x, 2x or 4x per job**, 4x by default |
@@ -131,7 +131,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 5. ☑ The editor window: entry points, job list, saving and recovery
 6. ☑ Flat view: the three layers, brush, eraser, fill, colour picker, undo
 7. ☑ 3D view: live preview, picking, and painting on the plane
-8. ☐ The linked-places switch, and showing where else paint lands
+8. ☑ The linked-places switch, and showing where else paint lands
 
 ### Wave C, placed items and the polygon tool
 
@@ -394,8 +394,8 @@ comment says why. `TruncateAlphaToNibble` runs after the mipmaps and has to keep
 
 ## A20 ☑ Each surface can wear its own copy of a skin
 
-**Landed.** Every paintable skin of the eleven stock planes is divided into named surfaces, 357 in all and
-14 (Bloodhawk) to 53 (Balmoral) per plane. A paint can give any of them its own copy, and only that surface
+**Landed.** Every paintable skin of the eleven stock planes is divided into named surfaces, 378 in all and
+14 (Bloodhawk) to 56 (Balmoral) per plane. A paint can give any of them its own copy, and only that surface
 draws it. The rules, the counts and the limits are in [paint.md](formats/paint.md), "Surfaces". The full list of
 names is in `CSVM.Tests/PlaneSurfacesTests.cs`.
 
@@ -404,7 +404,7 @@ names is in `CSVM.Tests/PlaneSurfacesTests.cs`.
   A null surface asks for the shared skin, and an answer there goes ahead of every pattern and pack. Because it
   sits on the scheme, every seat, AI plane, preview and repaint takes it without further changes.
 - **Listing surfaces.** `PlaneSurfaces.For(gamez, root).Of(texture).Names`. `Faces` gives the triangles of each.
-- **Repeats.** A flat piece that tiles its texture stays one surface, and paint on it repeats (28 surfaces, all
+- **Repeats.** A connected piece that tiles its texture stays one surface, and paint on it repeats (40 surfaces, all
   flaps, edges and small plates). Loose pieces under 0.5 m² share a `trim` surface per side.
 
 **Cost** (Ryzen 7 7800X3D, RTX 5080, optimised build). Without copies a plane builds the same meshes in the same
@@ -681,9 +681,8 @@ development machine (A1), one 256x256 brush step, composite, mipmaps and upload 
 **Landed.** Every tool paints on the 3D plane, and every stroke shows on it as it is made, from either view. The left button
 paints, the middle or right button and the arrow keys turn, the wheel zooms about the mouse, and Ctrl+0 or Fit shows all.
 
-- **Where paint lands.** A 3D stroke goes into the own copy of each surface it meets, the flat view paints the shared skin. A
-  press on the plane opens the texture under it in the flat view, with that surface's copy once it has one, and once a
-  stroke. A press on the flat view or a pick in the list shows the shared skin again. The eraser on the plane
+- **Where paint lands.** A 3D stroke goes into the own copy of each surface it meets, and a press on the plane opens the texture
+  under it in the flat view, once a stroke. What the flat view shows and paints is B8's rule. The eraser on the plane
   takes paint off the copy; zones and shading painted on the shared skin stay below it.
 - **The brush's size, one rule.** The size is a diameter in texels. On the plane a texel counts as the plane's median texel by
   area (`PaintedPlane.Texel`: 4.9 mm on the Devastator, 8.2 on the Hellhound, 15.4 on the Balmoral, at 4x), so a stroke
@@ -692,9 +691,9 @@ paints, the middle or right button and the arrow keys turn, the wheel zooms abou
   ring of that size flat on the surface.
 - **Rectangle and ellipse** lie on the plane as they stood over it in the view. Their outline is as wide as the brush where
   the press was. The preview stands until the release.
-- **The flat view can be hidden** ("Texture View"). The plane takes the whole middle, and the texture list, the view
-  buttons, UV Outline and Fit go too. The choice is in `options.json` (`paintTextureView`), never in a paint job, and `--det`
-  runs neither read nor write it. Both views show at first.
+- **The plane stands alone at first.** Texture View, off until the player turns it on, brings the flat view, the texture list, the view
+  buttons, UV Outline (on) and Fit. The choice is in `options.json` (`paintTextureView`), never in a paint job. `--det`
+  runs neither read nor write it and open on the plane alone, as the game does without a choice.
 - **One stroke is one undo step.** Projections run one at a time on another thread (`PaintQueue`), and the document's steps wait
   for them in order on the main thread. Undo, Save, a change of plane, a press on the flat view and closing
   wait for the rest first. The plane stands still during a stroke. A projection that does not end within 10 s is given up.
@@ -715,15 +714,14 @@ paints, the middle or right button and the arrow keys turn, the wheel zooms abou
   of the same surface wears, since the two islands touch in the texture: 75 of 89 such pixels in one view. Paint on
   that neighbour would put a line on the other part.
 - **Paint outside an outline** is the texture repeating on a tiled surface, and up to 21 pixels a view beside it, most under 3
-  pixels out. Their cause is not proven. A stroke along the Devastator's wing edge shows on its other leading edge for
-  the same repeat.
+  pixels out. Their cause is not proven. B8 divides a tiled surface into its connected pieces, so a stroke on one wing's edge of the
+  Devastator repeats along that edge alone.
 - **The editor's textures are the flown ones**, byte for byte with mipmaps and alpha, for each skin the job paints (suite
   `paint-plane-flown`). A skin nobody painted flies in its pattern at 1x, which the editor shows enlarged.
 - **Left out.** Painting a zone or light and dark while the flat view shows another layer does not switch that view, as a flat stroke does.
 
 **For later items.** Whoever reads the document calls `PaintWorkbench.Settle` first; D12's export of the open job has to.
-A tool of C10 or C9 gets `PaintAim.Project`, and everything it queues falls into the stroke's one undo step. B8's surface
-picker sets the surface `PaintWorkbench.Open` sets now.
+A tool of C10 or C9 gets `PaintAim.Project`, and everything it queues falls into the stroke's one undo step.
 
 **Verified.** <pending orchestrator run>
 
@@ -791,7 +789,37 @@ Paint a small margin beyond each UV edge, or the mipmaps show the old colour alo
 of a cutout texture before letting it hide paint, and give a triangle whose UVs collapse to a line its
 texels. `PlaneBuilder` keeps its material-to-texture table private; A1's probe read it by reflection.
 
-## B8 ☐ The linked-places switch, and showing where else paint lands
+## B8 ☑ The linked-places switch, and showing where else paint lands
+
+**Landed.** The right column has an Area list, a Linked Places switch and Reset to Shared (`PaintSurfacePicker`), above
+Texture View, so all three work on the plane alone.
+
+- **The rule.** List and switch are one setting. All Places in the list is the switch turned on, and a surface in the list is
+  the switch turned off. Off, a stroke on the plane stays on the surfaces under it, and the flat view shows and paints the surface
+  in the list. On, both views paint the shared skin. A press on the plane picks the surface under it, and while the switch is on
+  that surface is kept for when it goes off.
+- **The flat view paints only what shows.** With a surface picked, the texels it does not show are dark and take no paint.
+- **Shared paint always shows.** A linked stroke also recolours or erases a surface's own paint under it, in the same undo step.
+  A linked color-zone stroke below a surface's free paint stays hidden, as on the shared skin. A linked fill finds its region on the shared skin.
+- **Outlines.** With the switch on, the plane outlines every other place of the area under the mouse, faint where the plane
+  hides it, and the flat view rings the area. With it off, the plane outlines the picked surface while the mouse is on the flat view or on
+  the list, and the open list's entry under the mouse. `PaintedPlane.Places` counts a place only if it shows a texel the first one
+  shows, so neighbours in the texture are none.
+- **Reset to Shared** (`PaintDocument.Reset`) drops a surface's copy in one undo step. Items placed on the copy stay; C9 decides
+  about them.
+- **Tiled surfaces are divided.** Pieces that share no edge in space are surfaces of their own, named `left-wing-front_1` and on. The
+  Devastator goes from 36 to 44 surfaces, the Balmoral from 53 to 56, the Brigand from 46 to 50 and the Kestrel from 33 to 39. A saved
+  copy under the old name goes to each piece, so no paint is lost. A stroke still repeats along one edge.
+
+**Cost** (Ryzen 7 7800X3D, RTX 5080, optimised build, 400 mouse moves over the plane, switch on). The outlines take 0.2 to
+0.4 ms a move at the median and 0.9 ms at the 90th percentile. The slowest move took 17 ms on the Devastator and 9 ms on the Balmoral.
+Opening another surface in the flat view takes up to 47 ms, once per press. Not measured on an HD plane.
+
+Suite `paint-linked` drives both settings through input events and checks texels, undo, redo, Save and recovery.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The player chooses whether a stroke stays on one surface or lands in every place that uses the same
 texels, and sees those places before painting.

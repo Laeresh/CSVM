@@ -70,6 +70,9 @@ internal static class PaintEditorSuites
         {
             editor = new PaintEditor(ctx.Data, ctx.DataRoot, folder, recovery, visit, job, () => Free(ref editor));
             ctx.Host.AddChild(editor);
+
+            // Off at first. The window has the most to hold with it on.
+            editor.Bench.Layers.Texture.ButtonPressed = true;
             return editor;
         }
 

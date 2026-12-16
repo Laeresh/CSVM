@@ -8,7 +8,8 @@ using CSVM.Utils;
 namespace CSVM.Mech3;
 
 /// <summary>A texture of a plane that takes paint, by its <c>.BM</c> name, in the game texture's size.</summary>
-public readonly record struct PaintSkinSize(string Skin, int Width, int Height);
+/// <param name="Surfaces">The names of its surfaces, or null where nobody knows them.</param>
+public readonly record struct PaintSkinSize(string Skin, int Width, int Height, IReadOnlyList<string>? Surfaces = null);
 
 /// <summary>
 /// One paint job open in the editor, with the plane being painted as its <see cref="Document"/>. It knows what is
@@ -60,8 +61,10 @@ public sealed class PaintSession
     {
         // shortcut: one plane's history at a time, since an HD plane's layers take hundreds of MB. Keep several if painters ask.
         Fold();
+        var skins = _skins(plane);
+        Job.Planes[plane] = Job.Planes[plane].Divided(name => skins.FirstOrDefault(s => string.Equals(s.Skin, name, StringComparison.OrdinalIgnoreCase)).Surfaces);
         var document = new PaintDocument(Job, plane, _patterns);
-        foreach (var skin in _skins(plane))
+        foreach (var skin in skins)
         {
             try
             {

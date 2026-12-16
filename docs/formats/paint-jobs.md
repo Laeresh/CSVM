@@ -121,8 +121,9 @@ smaller `.BM` than the other patterns do for the same skin ([rof.md](rof.md#know
 `.BM`, one skin would have a different grid under each base pattern, and the Fury's fuselage would be
 twice as fine across as down. It is also the size the skin keeps the game texture's transparency at.
 
-A surface's name is 1 to 64 lower-case ASCII letters, digits, `_` and `-`. The format reads nothing
-into it.
+A surface's name is 1 to 64 lower-case ASCII letters, digits, `_` and `-`. The format reads one thing into it: a
+surface whose name ends in `_` and a number, and that has no entry, takes the entry of the name before the `_`
+([paint.md](paint.md#surfaces)). The editor gives each such surface an entry of its own.
 
 ### A picture
 

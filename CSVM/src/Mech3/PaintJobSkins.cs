@@ -27,8 +27,7 @@ public static class PaintJobSkins
         }
 
         var edited = part.Skins.GetValueOrDefault(skin);
-        SortedDictionary<PaintLayer, PaintImage>? copy = null;
-        if (surface != null && edited?.Surfaces.TryGetValue(surface, out copy) != true)
+        if (surface != null && (surface = edited?.CopyOf(surface)) == null)
         {
             return null;
         }
@@ -37,7 +36,7 @@ public static class PaintJobSkins
         var edits = edited == null ? new List<(PaintLayer Layer, PaintImage Image)>() : EditsOn(part, skin, null, edited.Layers).ToList();
         if (surface != null)
         {
-            edits.AddRange(EditsOn(part, skin, surface, copy!));
+            edits.AddRange(EditsOn(part, skin, surface, edited!.Surfaces[surface]));
         }
 
         if (edits.Count == 0)

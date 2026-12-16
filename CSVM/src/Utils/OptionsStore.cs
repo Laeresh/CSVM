@@ -184,7 +184,7 @@ public sealed class OptionsDef
     public bool? ThrottlePlate { get; set; }
 
     /// <summary>Whether the paint editor shows the flat texture beside the plane
-    /// (<c>PaintWorkbench.ShowsTexture</c>). Null is never set, which reads as on.</summary>
+    /// (<c>PaintWorkbench.ShowsTexture</c>). Null is never set, which reads as off.</summary>
     public bool? PaintTextureView { get; set; }
 
     /// <summary>The HUD mode of the outside views, one of <see cref="HudModeSetting.Words"/>. Null is

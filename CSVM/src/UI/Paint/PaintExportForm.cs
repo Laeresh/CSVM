@@ -121,7 +121,7 @@ internal sealed partial class PaintExportForm : VBoxContainer
 
         _pattern.Selected = Math.Max(0, _pattern.GetItemIndex(pick));
         LeftOut = Kind != PaintExportKind.Pack ? Array.Empty<string>()
-            : Planes.SelectMany(p => PaintExport.LeftOut(_job, p).Select(t => $"{_planeName(p)}: {t.Skin} {t.Surface}")).ToList();
+            : Planes.SelectMany(p => PaintExport.LeftOut(_job, p).Select(t => $"{_planeName(p)}: {PaintSurfacePicker.NameOf(t.Surface!)} ({t.Skin})")).ToList();
         _leftOut.Clear();
         foreach (string line in LeftOut)
         {

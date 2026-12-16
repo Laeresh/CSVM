@@ -201,6 +201,23 @@ public class PaintProjectionTests
     }
 
     [Fact]
+    public void APlaceBesideTheAreaInTheTextureIsNone()
+    {
+        // The tail shows the texture's next half, so the area reaches into it and the surface under the mouse does not.
+        var plane = Plane(Quad(Wing, new(1f, 0f, 0f), new(0f, 0f, 2f), new(4f, 0f, 0f), right: 0.5f)
+            .Concat(Quad(Wing, new(-5f, 0f, 0f), new(0f, 0f, 2f), new(4f, 0f, 0f), left: 0.5f))
+            .Select(d => Named(d, d.At.A.X > 0f ? "/rightwing" : "/tail")));
+        var hit = plane.Pick(View, On(new Vector3(4.9f, 0f, 1f)))!.Value;
+        var area = new PaintArea(hit.X - 12, hit.Y - 12, 24, 24);
+
+        Assert.Equal(2, plane.Places(Wing, area).Count);
+        Assert.Empty(plane.Places(Wing, area, hit));
+        Assert.Equal(8, PaintOutline.On(plane, hit.Target!.Value).Length);
+
+        static DrawnTriangle Named(DrawnTriangle d, string path) => d with { At = d.At with { Path = path }, Rest = d.At with { Path = path } };
+    }
+
+    [Fact]
     public void ACancelledProjectionEnds()
     {
         using var cancel = new CancellationTokenSource();

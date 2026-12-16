@@ -8,7 +8,7 @@ using Godot;
 namespace CSVM.UI.Paint;
 
 /// <summary>The right column: the job's three default colours, each a picker, with the button that paints its zone under
-/// it. Then the free paint's colour, light and dark, and what the flat view shows.</summary>
+/// it. Then the free paint's colour, light and dark, which surface takes the paint, and what the flat view shows.</summary>
 internal sealed partial class PaintLayerPanel : PanelContainer
 {
     private readonly PaintPen _pen;
@@ -53,7 +53,8 @@ internal sealed partial class PaintLayerPanel : PanelContainer
         Ink(surface, PaintInk.Light, Lines.Text("paint.light"));
         Ink(surface, PaintInk.Dark, Lines.Text("paint.dark"));
 
-        Texture = new CheckBox { Text = Lines.Text("paint.flat_view"), ButtonPressed = true };
+        _column.AddChild(Surface);
+        Texture = new CheckBox { Text = Lines.Text("paint.flat_view") };
         _column.AddChild(Texture);
         _column.AddChild(_flat);
         _flat.AddChild(new Label { Text = Lines.Text("paint.view") });
@@ -65,6 +66,7 @@ internal sealed partial class PaintLayerPanel : PanelContainer
         _flat.AddChild(Outline);
         Fitting = new Button { Text = Lines.Text("paint.fit"), TooltipText = "Ctrl+0" };
         _flat.AddChild(Fitting);
+        _flat.Visible = false;
         Texture.Toggled += on => _flat.Visible = on;
         _pen.Changed += ShowPen;
         ShowPen();
@@ -75,6 +77,9 @@ internal sealed partial class PaintLayerPanel : PanelContainer
     public event Action<int, byte[]>? ColourPicked;
 
     public event Action<PaintViewKind>? ViewPicked;
+
+    /// <summary>Gets the choice between one surface and all places that share its texels.</summary>
+    public PaintSurfacePicker Surface { get; } = new();
 
     /// <summary>Gets the switch that shows the flat view, and hides it with all that serves it alone.</summary>
     public CheckBox Texture { get; }

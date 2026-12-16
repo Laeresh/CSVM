@@ -60,16 +60,239 @@ internal static class PaintPlaneSuites
         var store = new OptionsStore(dir);
         PaintToolSuites.Open(ctx, "paint-plane-alone", 4, flat =>
         {
-            ctx.Check(flat.Bench.ShowsTexture && !File.Exists(Path.Combine(dir, OptionsStore.FileName)), $"the flat view shows at first, and opening saves nothing");
+            ctx.Check(!flat.Bench.ShowsTexture && !flat.Bench.Skins.Visible && !File.Exists(Path.Combine(dir, OptionsStore.FileName)), $"the plane stands alone at first, and opening saves nothing");
+            flat.Bench.Layers.Texture.ButtonPressed = true;
+            ctx.Check(flat.Bench.ShowsTexture && flat.Bench.Texture.ShowsOutline && store.Load().PaintTextureView == true, $"the switch brings the flat view with its UV outline, and is kept");
+        }, store, flat: false);
+        PaintToolSuites.Open(ctx, "paint-plane-alone", 4, flat =>
+        {
+            ctx.Check(flat.Bench.ShowsTexture, $"the next visit starts as the last was left");
             CheckAlone(ctx, new PlaneHand(flat), store);
-        }, store);
-        PaintToolSuites.Open(ctx, "paint-plane-alone", 1, flat => ctx.Check(!flat.Bench.ShowsTexture, $"the next visit starts as the last was left"), store);
+        }, store, flat: false);
+        PaintToolSuites.Open(ctx, "paint-plane-alone", 1, flat => ctx.Check(!flat.Bench.ShowsTexture, $"and so does the one after a choice for the plane alone"), store, flat: false);
         PaintToolSuites.Open(ctx, "paint-plane-alone", 1, flat =>
         {
-            ctx.Check(flat.Bench.ShowsTexture, $"an editor without the player's options starts on both views");
-            flat.Bench.Layers.Texture.ButtonPressed = false;
-            ctx.Check(!flat.Bench.ShowsTexture, $"and can hide one all the same");
-        });
+            ctx.Check(!flat.Bench.ShowsTexture, $"an editor without the player's options starts on the plane alone");
+            flat.Bench.Layers.Texture.ButtonPressed = true;
+            ctx.Check(flat.Bench.ShowsTexture, $"and can show the flat view all the same");
+        }, flat: false);
+    }
+
+    [Suite("paint-linked",
+        "the paint editor's linked places, with the flat view hidden and shown. Off, a stroke on one wing face of the Devastator "
+        + "shows there alone. On, it shows in every place the plane outlined under the mouse, over a surface's own paint too. "
+        + "Undo, redo, a save and the recovery copy hold both, and Reset to Shared is one step. The flat view paints the surface "
+        + "it shows and nothing beside it, and every surface has a name of its own in all three languages")]
+    internal static void Linked(TestContext ctx) => PaintToolSuites.Open(ctx, "paint-linked", 4, flat =>
+    {
+        var hand = new PlaneHand(flat);
+        ctx.Check(!hand.Bench.ShowsTexture && !hand.Bench.Layers.Surface.Linked && hand.Bench.Layers.Surface.IsVisibleInTree(), $"the plane stands alone, with the switch beside it and off");
+        var at = hand.Shared();
+        CheckUnlinked(ctx, hand, at);
+        CheckLinked(ctx, hand, at);
+        CheckReset(ctx, hand, at);
+        CheckFlat(ctx, hand, at);
+        CheckNames(ctx);
+    }, flat: false);
+
+    private static void CheckUnlinked(TestContext ctx, PlaneHand hand, Vector2 at)
+    {
+        var picker = hand.Bench.Layers.Surface;
+        hand.Ink(10, 200, 90, 24);
+        hand.Hover(at);
+        var others = hand.Others(at);
+        ctx.Check(others.Count > 0 && hand.Bench.Plane.Outline.Length == 0, $"{others.Count} other places share the texel, and off none is outlined");
+        hand.Click(at);
+        var target = hand.Hit(at)!.Value.Target!.Value;
+        ctx.Check(hand.On(at) && hand.Copies().SequenceEqual(new[] { target }) && others.All(p => !hand.Shows(p, at)), $"a stroke shows on {target.Surface} alone");
+        ctx.Check(picker.Surface == target.Surface && picker.List.Text == PaintSurfacePicker.NameOf(target.Surface!), $"which the list names ({picker.List.Text})");
+        CheckKept(ctx, hand, at, others, linked: false);
+        hand.Flat.Key(Key.Z, ctrl: true);
+        ctx.Check(!hand.On(at) && hand.Copies().Count == 0, $"one undo takes it back");
+        hand.Flat.Key(Key.Y, ctrl: true);
+        ctx.Check(hand.On(at) && others.All(p => !hand.Shows(p, at)), $"and redo brings it to the same surface");
+        hand.Flat.Key(Key.Z, ctrl: true);
+    }
+
+    private static void CheckLinked(TestContext ctx, PlaneHand hand, Vector2 at)
+    {
+        var bench = hand.Bench;
+        var others = hand.Others(at);
+
+        // Another place gets paint of its own first, which must not hide the linked stroke.
+        var hit = hand.Hit(at)!.Value;
+        var own = others[0].Target;
+        hand.Ink(250, 250, 0, 24);
+        hand.Document.Begin(bench.Pen.Brush(false));
+        bench.Painting(hand.Document.Dab(own, hit.X, hit.Y));
+        hand.Document.End();
+
+        hand.Ink(200, 20, 90, 24);
+        bench.Layers.Surface.Switch.ButtonPressed = true;
+        hand.Hover(at);
+        var outlined = bench.Plane.Outline;
+        ctx.Check(outlined.Length > 0 && others.All(p => p.Pieces.SelectMany(c => c).Any(c => outlined.Any(o => o.DistanceTo(c) < 0.5f))), $"on, the {others.Count} places are outlined ({outlined.Length / 2} lines)");
+        ctx.Check(!outlined.Any(o => others.SelectMany(p => p.Pieces).SelectMany(c => c).All(c => o.DistanceTo(c) > 0.5f)), $"and nothing else");
+        hand.Click(at);
+        ctx.Check(hand.On(at) && others.All(p => hand.Shows(p, at)), $"a stroke shows in every one, {own.Surface}'s own paint included ({string.Join(", ", others.Select(p => p.Target.Surface))})");
+        ctx.Check(hand.Copies().SequenceEqual(new[] { own }), $"and gives no surface a copy");
+        CheckKept(ctx, hand, at, others, linked: true);
+        hand.Flat.Key(Key.Z, ctrl: true);
+        ctx.Check(others.All(p => !hand.Shows(p, at)) && hand.Document.Pick(own, hit.X, hit.Y) is { Finished: (250, 250, 0) }, $"one undo takes all of it back and leaves {own.Surface} its own paint");
+        hand.Flat.Key(Key.Y, ctrl: true);
+        ctx.Check(hand.On(at) && others.All(p => hand.Shows(p, at)), $"and redo brings all of it");
+
+        hand.Flat.Key(Key.G);
+        hand.Ink(30, 30, 200, 24);
+        bench.Pen.Tolerance = 255;
+        hand.Click(at);
+        ctx.Check(others.All(p => hand.Shows(p, at)), $"a fill goes to every place too");
+        hand.Flat.Key(Key.Z, ctrl: true);
+        hand.Flat.Key(Key.Z, ctrl: true);
+        hand.Flat.Key(Key.Z, ctrl: true);
+        hand.Flat.Key(Key.B);
+        bench.Layers.Surface.Switch.ButtonPressed = false;
+        ctx.Check(!hand.Document.CanUndo, $"each was one step");
+    }
+
+    // What a save and the recovery copy rebuild into, as the game would.
+    private static void CheckKept(TestContext ctx, PlaneHand hand, Vector2 at, IReadOnlyList<PaintPlace> others, bool linked)
+    {
+        var editor = hand.Flat.Editor;
+        string id = editor.Session!.Id, root = Path.Combine(ctx.ScratchDir, "paint-linked"), copy = Path.Combine(root, "recovery", id + ".zip");
+        editor.Step((float)PaintSession.RestSeconds + 1f);
+        ctx.Check(System.Threading.SpinWait.SpinUntil(() => File.Exists(copy), 20000), $"a rest writes the recovery copy");
+        var recovered = new PaintRecovery(Path.GetDirectoryName(copy)!).Load(id);
+        ctx.Check(editor.Save(), $"the job is saved");
+        var hit = hand.Hit(at)!.Value;
+        var grid = hand.Document.Finished(hit.Target!.Value);
+        var patterns = PatternLibrary.Load(RofFiles.For(ctx.DataRoot));
+        foreach (var (name, job) in new[] { ("the recovery copy", recovered), ("the saved job", new PaintJobStore(PaintJobs.FolderIn(root)).Load(id)) })
+        {
+            bool On(PaintTarget target)
+            {
+                var skin = PaintJobSkins.Skin(job, Devastator, target.Skin, target.Surface, patterns.Skin) ?? PaintJobSkins.Skin(job, Devastator, target.Skin, null, patterns.Skin)!;
+                return skin.Tinted(skin.At(hit.X * skin.Width / grid.Width, hit.Y * skin.Height / grid.Height), job.Colors) == hand.Bench.Pen.Colour;
+            }
+
+            ctx.Check(On(hit.Target!.Value) && others.All(p => On(p.Target) == linked), $"{name} shows the stroke {(linked ? "in every place" : "on its surface alone")}");
+        }
+    }
+
+    private static void CheckReset(TestContext ctx, PlaneHand hand, Vector2 at)
+    {
+        var picker = hand.Bench.Layers.Surface;
+        hand.Step();
+        ctx.Check(picker.Reset.Disabled, $"a surface without a copy has nothing to reset");
+        hand.Ink(10, 200, 90, 24);
+        hand.Click(at);
+        hand.Click(at + new Vector2(10f, 0f));
+        hand.Step();
+        ctx.Check(!picker.Reset.Disabled, $"one with a copy has");
+        picker.Reset.EmitSignal(BaseButton.SignalName.Pressed);
+        hand.Step();
+        ctx.Check(!hand.On(at) && hand.Copies().Count == 0 && picker.Reset.Disabled, $"Reset to Shared drops it");
+        hand.Flat.Key(Key.Z, ctrl: true);
+        ctx.Check(hand.On(at) && hand.Copies().Count == 1, $"one undo brings all of it back");
+        hand.Flat.Key(Key.Y, ctrl: true);
+        ctx.Check(hand.Copies().Count == 0, $"and redo drops it again");
+        hand.Flat.Key(Key.Z, ctrl: true);
+        hand.Flat.Key(Key.Z, ctrl: true);
+        hand.Flat.Key(Key.Z, ctrl: true);
+    }
+
+    private static void CheckFlat(TestContext ctx, PlaneHand hand, Vector2 at)
+    {
+        var bench = hand.Bench;
+        var picker = bench.Layers.Surface;
+        var hit = hand.Hit(at)!.Value;
+        var other = hand.Others(at)[0].Target;
+        bench.Layers.Texture.ButtonPressed = true;
+        bench.Texture.Canvas.Size = new Vector2(900f, 500f);
+        int entry = Enumerable.Range(0, picker.List.ItemCount).First(i => picker.List.GetItemText(i) == PaintSurfacePicker.NameOf(other.Surface!));
+        picker.List.EmitSignal(OptionButton.SignalName.ItemSelected, entry);
+        hand.Step();
+        ctx.Check(bench.Texture.Target == other, $"a pick in the list shows that surface on the flat view ({bench.Texture.Target})");
+        bench.Plane.Frame.EmitSignal(Control.SignalName.MouseExited);
+        picker.List.ShowPopup();
+        picker.List.GetPopup().SetFocusedItem(entry == 1 ? 2 : 1);
+        hand.Step();
+        var first = bench.Plane.Outline;
+        picker.List.GetPopup().SetFocusedItem(entry);
+        hand.Step();
+        ctx.Check(first.Length > 0 && bench.Plane.Outline.SequenceEqual(PaintOutline.On(bench.Plane.Faces!, other)) && !first.SequenceEqual(bench.Plane.Outline), $"the plane outlines each entry the open list points at");
+        picker.List.GetPopup().Hide();
+        hand.Step();
+        ctx.Check(bench.Plane.Outline.Length == 0, $"and none once it is closed");
+        var texel = new Vector2(hit.X + 0.5f, hit.Y + 0.5f);
+        hand.Ink(10, 200, 90, 24);
+        hand.Flat.Drag(texel, texel);
+        ctx.Check(hand.Document.Pick(other, hit.X, hit.Y)?.Finished == bench.Pen.Colour && !hand.On(at) && hand.Copies().SequenceEqual(new[] { other }), $"the flat view paints the surface it shows, alone");
+        hand.Flat.Key(Key.Z, ctrl: true);
+
+        // Over the whole texture, only the surface's own texels take paint.
+        hand.Ink(10, 200, 90, 2000);
+        hand.Flat.Drag(new Vector2(512f, 512f), new Vector2(512f, 512f));
+        var shown = bench.Plane.Faces!.Shown(other)!;
+        int lost = 0, kept = 0;
+        for (int y = 0; y < 1024; y++)
+        {
+            for (int x = 0; x < 1024; x++)
+            {
+                bool painted = hand.Document.Pick(other, x, y)?.Finished == bench.Pen.Colour, inside = shown.Area.Has(x, y) && shown.Row(x, y)[0] != 0;
+                lost += painted && !inside ? 1 : 0;
+                kept += painted && inside ? 1 : 0;
+            }
+        }
+
+        ctx.Check(lost == 0 && kept > 1000, $"and takes no paint where the plane would not show it ({lost} texels, {kept} on the surface)");
+        hand.Flat.Key(Key.Z, ctrl: true);
+
+        picker.List.EmitSignal(OptionButton.SignalName.ItemSelected, 0);
+        hand.Ink(200, 20, 90, 24);
+        hand.Bench.Plane.Frame.EmitSignal(Control.SignalName.MouseExited);
+        hand.Flat.Send(new InputEventMouseMotion { Position = bench.Texture.Framing.ToView(texel) });
+        hand.Step();
+        ctx.Check(picker.Linked && bench.Texture.Target == other with { Surface = null } && bench.Plane.Outline.Length > 0, $"All Places turns the switch on, shows the shared skin, and the plane outlines the places under the mouse");
+        hand.Flat.Drag(texel, texel);
+        ctx.Check(hand.On(at) && hand.Others(at).All(p => hand.Shows(p, at)) && hand.Copies().Count == 0, $"paint there shows in every place");
+        bench.Texture.Canvas.EmitSignal(Control.SignalName.MouseExited);
+        hand.Hover(at);
+        ctx.Check(bench.Texture.Marked is { } mark && mark.At.DistanceTo(texel) < 1f, $"the mouse on the plane marks its place on the flat view ({bench.Texture.Marked})");
+        hand.Flat.Key(Key.Z, ctrl: true);
+        picker.Switch.ButtonPressed = false;
+        hand.Step();
+        ctx.Check(bench.Texture.Target == other && !hand.Document.CanUndo, $"and off, the surface is back");
+    }
+
+    private static void CheckNames(TestContext ctx)
+    {
+        string before = Lines.Language;
+        try
+        {
+            foreach (string language in new[] { "en", "de", "ja" })
+            {
+                Lines.Use(language);
+                var twins = new List<string>();
+                int named = 0;
+                foreach (var node in AirframeRegistry.Stock)
+                {
+                    var surfaces = PlaneSurfaces.For(ctx.Planes, ctx.Planes.FindByName(node.Node)!);
+                    foreach (string texture in surfaces.Textures)
+                    {
+                        var names = (surfaces.Of(texture)?.Names ?? Array.Empty<string>()).Select(PaintSurfacePicker.NameOf).ToList();
+                        named += names.Count;
+                        twins.AddRange(names.GroupBy(n => n).Where(g => g.Count() > 1).Select(g => $"{texture}: {g.Key}"));
+                    }
+                }
+
+                ctx.Check(named > 200 && twins.Count == 0, $"{language}: {named} surfaces of the stock planes have a name of their own on their texture ({string.Join(", ", twins)})");
+            }
+        }
+        finally
+        {
+            Lines.Use(before);
+        }
     }
 
     private static void CheckCamera(TestContext ctx, PlaneHand hand)
@@ -220,6 +443,7 @@ internal static class PaintPlaneSuites
         hand.Drag(to, from);
         hand.Bench.Pen.Ink = PaintInk.Zone2;
         hand.Click(to);
+        hand.Bench.Layers.Surface.Switch.ButtonPressed = true;
         hand.Flat.Drag(new Vector2(200f, 200f), new Vector2(300f, 220f));
         hand.Step();
         ctx.Check(hand.Flat.Editor.Save(), $"the job is saved");
@@ -308,7 +532,7 @@ internal static class PaintPlaneSuites
         hand.Press(from);
         hand.Move(to);
         hand.Flat.Drag(new Vector2(200f, 200f), new Vector2(210f, 200f));
-        ctx.Check(hand.On(to) && hand.Bench.Texture.Target is { Surface: null }, $"a press on the flat view finishes the plane's stroke and paints the shared texture");
+        ctx.Check(hand.On(to) && hand.Bench.Texture.Target == hand.Hit(from)!.Value.Target, $"a press on the flat view finishes the plane's stroke and paints the surface that began it ({hand.Bench.Texture.Target})");
         hand.Release(to);
         hand.Flat.Key(Key.Z, ctrl: true);
         hand.Flat.Key(Key.Z, ctrl: true);
@@ -355,8 +579,9 @@ internal static class PaintPlaneSuites
         var shown = bench.Texture.Shown!.Chain.Slice(((hit.Y * bench.Texture.Picture!.GetWidth()) + hit.X) * 4, 3).ToArray();
         ctx.Check(shown.SequenceEqual(new byte[] { 10, 200, 90 }), $"and it holds the paint ({string.Join(",", shown)})");
 
-        bench.OpenShared();
-        ctx.Check(bench.Texture.Target is { Surface: null } && bench.Texture.Framing.Zoom == zoom, $"a pick in the list shows the shared texture, at the zoom it had ({zoom:0.00}, {bench.Texture.Framing.Zoom:0.00})");
+        bench.Layers.Surface.Switch.ButtonPressed = true;
+        hand.Step();
+        ctx.Check(bench.Texture.Target is { Surface: null } && bench.Texture.Framing.Zoom == zoom, $"the linked places show the shared texture, at the zoom it had ({zoom:0.00}, {bench.Texture.Framing.Zoom:0.00})");
         layers.Texture.ButtonPressed = false;
     }
 
@@ -395,6 +620,30 @@ internal static class PaintPlaneSuites
         public bool On(Vector2 at) => At(at)?.Finished == Bench.Pen.Colour;
 
         public void Ink(byte r, byte g, byte b, int size) => (Bench.Pen.Colour, Bench.Pen.Ink, Bench.Pen.Size, Bench.Pen.Hardness) = ((r, g, b), PaintInk.Paint, size, 100);
+
+        // A place on a wing's face that has others with its texels, and one surface around it.
+        public Vector2 Shared()
+        {
+            var (_, to) = Seam();
+            return Others(to).Count > 0 ? to : throw new InvalidOperationException($"nothing shares the texels of {Hit(to)?.Target}");
+        }
+
+        // The places that show the area under the brush, but for the one under the mouse.
+        public IReadOnlyList<PaintPlace> Others(Vector2 at)
+        {
+            var hit = Hit(at)!.Value;
+            return Bench.Plane.Faces!.Places(hit.Target!.Value.Skin, new PaintArea(hit.X - 2, hit.Y - 2, 4, 4), hit);
+        }
+
+        // Whether another place shows the pen's colour where it shows the texel under a point.
+        public bool Shows(PaintPlace place, Vector2 at) => Hit(at) is { } hit && Document.Pick(place.Target, hit.X, hit.Y)?.Finished == Bench.Pen.Colour;
+
+        // The mouse over the plane with no button down.
+        public void Hover(Vector2 at)
+        {
+            Send(new InputEventMouseMotion { Position = at });
+            Step();
+        }
 
         public void Step() => Flat.Editor.Step(Dt);
 

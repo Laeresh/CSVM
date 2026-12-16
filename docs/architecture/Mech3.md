@@ -232,7 +232,8 @@ session share a decode. `PaintBitmap.Load` reads a `.BM` and `ToBytes` writes on
 
 ## src/Mech3/PaintJob.cs
 A new paint job in memory: `PaintJob` over `PaintJobPlane`, `PaintJobSkin` with its surface copies, `PaintItem`
-and `PaintImage`. It holds the painter's own texels and no original ones. A `PaintImage` is a PNG named by its
+and `PaintImage`. `PaintJobSkin.CopyOf` is the copy a surface wears, and `PaintJobPlane.Divided` hands a copy from before its
+surface was in pieces to each of them. It holds the painter's own texels and no original ones. A `PaintImage` is a PNG named by its
 SHA-256, read from disk again each time it is asked for. `Edited` cuts a whole layer down to its touched part.
 Read `PaintJobFile.cs` next. Format: [../formats/paint-jobs.md](../formats/paint-jobs.md).
 
@@ -253,6 +254,7 @@ an original one. Rules: [../formats/paint-jobs.md](../formats/paint-jobs.md), "R
 One plane of a `PaintJob.cs` while it is painted, engine-free: the model under the paint editor's views and tools.
 `Begin` to `End` is one undo step over any number of skins and surface copies; `Line`, `Cover` and `Fill` all end
 in one routine. Each answers with the areas whose finished texels changed, and `Finished` holds those texels.
+A stroke on the shared skin recolours the own paint of the copies over it too, so none hides it. `Reset` drops a copy as a step.
 `ToPlane` gives the plane back for `PaintJobFile.cs` to save. Placed items pass through.
 Its values are in `PaintTools.cs`. Tests: `CSVM.Tests/PaintDocumentTests.cs`.
 
@@ -266,7 +268,7 @@ A plane made ready for painting on it in 3D, engine-free and unchanging once mad
 `DrawnTriangle`s that `PlaneBuilder.DrawnTriangles` collects on the main thread (`SurfaceCopies.Drawn`), so an HD mesh
 counts as it is drawn. `PaintView` is the camera. `Pick` answers the surface and texel under a point, looking through holes
 and past propellers. `Texel` is the one size a texel counts as on the whole plane. `Island` is a UV island as a mask, `Fill` fills inside one with its margin, and `Places` finds every other place that
-shows some texels.
+shows some texels. `Shown` is all a surface shows, and `SurfacesOf` a skin's surfaces that stand on the plane.
 ⚠ Collect before anything animates, and from a build without a cockpit interior. Read `PaintProjection.cs` next.
 
 ## src/Mech3/PaintProjection.cs
@@ -287,7 +289,8 @@ Tests: `CSVM.Tests/PaintFlatViewTests.cs`.
 
 ## src/Mech3/PaintOutline.cs
 The edges where a surface's faces end in the texture of one skin, as point pairs in texels, from a `PaintedPlane.cs`.
-Edges inside a piece are left out, and a texture that repeats comes back inside the skin.
+Edges inside a piece are left out, and a texture that repeats comes back inside the skin. `On` and `Around` are the same on the
+plane, for a surface and for the pieces of a `PaintPlace`, as points in its frame.
 
 ## src/Mech3/FaceTree.cs
 The one-sided faces of a `PaintedPlane.cs` (`PaintFace`) in a tree of boxes. `Hit` is a ray, `Near` a box, and `Between`
@@ -364,7 +367,8 @@ Rules and counts: [../formats/paint.md](../formats/paint.md), "Surfaces". Covera
 ## src/Mech3/SkinSurfaces.cs
 Divides one texture's triangles, from any mesh, into named surfaces that show each texel once (`Divide`), and
 names the surface a drawn triangle stands for (`Match`). Engine-free. Both compare every pair of triangles, so a
-dense mesh costs time. Rules: [../formats/paint.md](../formats/paint.md), "Surfaces". Read `PlaneSurfaces.cs` next.
+dense mesh costs time. A tiled surface is cut into its connected pieces last, and `WholeOf` names the one a piece comes
+from. Rules: [../formats/paint.md](../formats/paint.md), "Surfaces". Read `PlaneSurfaces.cs` next.
 
 ## src/Mech3/SurfaceCopies.cs
 Splits a built plane's meshes where the paint has a copy for a surface, after `SceneBuilder.cs` has built

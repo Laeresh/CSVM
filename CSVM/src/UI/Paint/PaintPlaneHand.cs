@@ -92,7 +92,7 @@ internal sealed class PaintPlaneHand
             });
         }
 
-        var aim = new PaintAim(document, _bench.Pen, plane, view, work => Project(document, work), step => _queue.Add(() => Show(step())));
+        var aim = new PaintAim(document, _bench.Pen, plane, view, work => Project(document, work), step => _queue.Add(() => Show(step()))) { Linked = _bench.Layers.Surface.Linked };
         _stroke = (tool, aim);
         _bench.Plane.Held = true;
         tool.Press(aim, at);

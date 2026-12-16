@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using CSVM.Mech3;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.UI.Paint;
@@ -15,6 +16,9 @@ internal sealed partial class PaintTextureView : PanelContainer
     // TUNE: the zoom from which texels show as squares.
     private const float Squares = 3f;
 
+    // TUNE: how dark the texels are that take no paint, of 255.
+    private const byte Shadow = 150;
+
     private static readonly Color Dark = new(0f, 0f, 0f, 0.55f);
     private static readonly Color Light = new(0.7f, 0.95f, 1f, 0.85f);
 
@@ -26,6 +30,10 @@ internal sealed partial class PaintTextureView : PanelContainer
     private Vector2[] _outline = Array.Empty<Vector2>();
     private Vector2? _mouse;
     private bool _outlined = true;
+    private (Vector2 At, float Radius)? _mark;
+
+    // Dark over what shows nowhere on the plane, and where it lies in the skin.
+    private (ImageTexture Texture, PaintArea Area)? _shade;
 
     public PaintTextureView()
     {
@@ -33,7 +41,15 @@ internal sealed partial class PaintTextureView : PanelContainer
         _canvas.AddChild(_over.Filled());
         _canvas.GuiInput += Take;
         _canvas.Draw += DrawPicture;
-        _over.Draw += () => Drawing?.Invoke();
+        _over.Draw += () =>
+        {
+            if (_mark is { } place)
+            {
+                Ring(_framing.ToView(place.At), place.Radius * _framing.Zoom);
+            }
+
+            Drawing?.Invoke();
+        };
         _canvas.Resized += () =>
         {
             _framing.Resize(_canvas.Size);
@@ -88,6 +104,11 @@ internal sealed partial class PaintTextureView : PanelContainer
         }
     }
 
+    /// <summary>Gets the texel under the mouse, or null while it is elsewhere. It may lie outside the skin.</summary>
+    public Vector2? Under => _mouse is { } at && IsVisibleInTree() ? _framing.ToTexel(at) : null;
+
+    internal (Vector2 At, float Radius)? Marked => _mark;
+
     internal Control Canvas => _canvas;
 
     internal PaintPicture? Shown => _picture;
@@ -126,13 +147,45 @@ internal sealed partial class PaintTextureView : PanelContainer
         _over.QueueRedraw();
     }
 
+    /// <summary>Darkens every texel outside <paramref name="shown"/>. Null darkens none.</summary>
+    public void Shade(PaintMask? shown)
+    {
+        _shade = null;
+        if (shown != null)
+        {
+            var area = shown.Area;
+            byte[] dark = new byte[area.Width * area.Height * 2];
+            for (int y = 0; y < area.Height; y++)
+            {
+                var row = shown.Row(area.X, area.Y + y);
+                for (int x = 0; x < area.Width; x++)
+                {
+                    dark[(((y * area.Width) + x) * 2) + 1] = row[x] == 0 ? Shadow : (byte)0;
+                }
+            }
+
+            _shade = (TextureUpload.Create(area.Width, area.Height, Image.Format.La8, dark), area);
+        }
+
+        _canvas.QueueRedraw();
+    }
+
+    /// <summary>Rings a place of the skin, where the mouse on the 3D view points. Null rings none.</summary>
+    public void Mark((Vector2 At, float Radius)? place)
+    {
+        if (_mark != place)
+        {
+            _mark = place;
+            _over.QueueRedraw();
+        }
+    }
+
     /// <summary>The brush's edge around the mouse, <paramref name="size"/> texels across.</summary>
     public void DrawBrush(float size)
     {
         if (_mouse is { } at)
         {
-            float radius = size / 2f * _framing.Zoom;
-            Edge(Enumerable.Range(0, 49).Select(i => at + (Vector2.FromAngle(MathF.Tau * i / 48f) * radius)).ToArray());
+            Ring(at, size / 2f * _framing.Zoom);
         }
     }
 
@@ -143,7 +196,8 @@ internal sealed partial class PaintTextureView : PanelContainer
         PaintLook.Shape(_over, Array.ConvertAll(points, _framing.ToView), colour, hole == null ? null : Array.ConvertAll(hole, _framing.ToView));
     }
 
-    private void Edge(Vector2[] points) => PaintLook.Edge(_over, points);
+    private void Ring(Vector2 at, float radius) =>
+        PaintLook.Edge(_over, Enumerable.Range(0, 49).Select(i => at + (Vector2.FromAngle(MathF.Tau * i / 48f) * radius)).ToArray());
 
     private void Zoom(Vector2 at, float steps)
     {
@@ -160,12 +214,40 @@ internal sealed partial class PaintTextureView : PanelContainer
 
         _canvas.TextureFilter = _framing.Zoom >= Squares ? TextureFilterEnum.NearestWithMipmaps : TextureFilterEnum.LinearWithMipmaps;
         _canvas.DrawTextureRect(_picture.Texture, new Rect2(_framing.Origin, _picture.Texture.GetSize() * _framing.Zoom), false);
+        if (_shade is var (shade, area))
+        {
+            DrawShade(shade, area, _picture.Texture.GetSize());
+        }
+
         if (_outlined && _outline.Length > 1)
         {
             var lines = Array.ConvertAll(_outline, _framing.ToView);
             _canvas.DrawMultiline(lines, Dark, 3f);
             _canvas.DrawMultiline(lines, Light, 1f);
         }
+    }
+
+    private void DrawShade(ImageTexture shade, PaintArea area, Vector2 skin)
+    {
+        var inner = new Rect2(area.X, area.Y, area.Width, area.Height);
+        void Fill(Rect2 texels, Texture2D? with)
+        {
+            var on = new Rect2(_framing.Origin + (texels.Position * _framing.Zoom), texels.Size * _framing.Zoom);
+            if (with != null)
+            {
+                _canvas.DrawTextureRect(with, on, false);
+            }
+            else if (texels.Size is { X: > 0f, Y: > 0f })
+            {
+                _canvas.DrawRect(on, new Color(0f, 0f, 0f, Shadow / 255f));
+            }
+        }
+
+        Fill(inner, shade);
+        Fill(new Rect2(0f, 0f, skin.X, inner.Position.Y), null);
+        Fill(new Rect2(0f, inner.End.Y, skin.X, skin.Y - inner.End.Y), null);
+        Fill(new Rect2(0f, inner.Position.Y, inner.Position.X, inner.Size.Y), null);
+        Fill(new Rect2(inner.End.X, inner.Position.Y, skin.X - inner.End.X, inner.Size.Y), null);
     }
 
     // The press keeps the mouse with this control until the release, wherever that is.

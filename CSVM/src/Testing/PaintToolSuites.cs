@@ -25,6 +25,9 @@ internal static class PaintToolSuites
         + "A stroke stays one step past the view's edge, on lost focus and over a save, and the keys of a text field stay with it")]
     internal static void Tools(TestContext ctx) => Open(ctx, Suite, 4, hand =>
     {
+        // The shared skin takes paint everywhere, a surface only on its own texels.
+        hand.Bench.Layers.Surface.Switch.ButtonPressed = true;
+        hand.Editor.Step(Dt);
         CheckFraming(ctx, hand);
         CheckBrush(ctx, hand);
         CheckShapes(ctx, hand);
@@ -44,6 +47,7 @@ internal static class PaintToolSuites
         + "with Enter or when the picker closes. Text that is no colour changes nothing, and the field's keys reach no tool")]
     internal static void Hex(TestContext ctx) => Open(ctx, "paint-hex", 1, hand =>
     {
+        hand.Bench.Layers.Surface.Switch.ButtonPressed = true;
         hand.Drag(new Vector2(30f, 30f), new Vector2(40f, 30f));
         CheckHex(ctx, hand);
     });
@@ -103,7 +107,8 @@ internal static class PaintToolSuites
     }
 
     /// <summary>Runs a check in an editor with a job of one plain Devastator open.</summary>
-    internal static void Open(TestContext ctx, string suite, int scale, Action<Hand> check, OptionsStore? options = null)
+    /// <param name="flat">Whether to turn the flat view on, as a player would. Off leaves it as the editor opens.</param>
+    internal static void Open(TestContext ctx, string suite, int scale, Action<Hand> check, OptionsStore? options = null, bool flat = true)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
         ctx.RequireData(ctx.ChapterTextures("C1"), $"C1 textures");
@@ -125,6 +130,11 @@ internal static class PaintToolSuites
             PaintJobs.Current = PaintJobs.Open(folder, library.Skin);
             editor = new PaintEditor(ctx.Data, ctx.DataRoot, folder, Path.Combine(root, "recovery"), null, id, () => { }, options);
             ctx.Host.AddChild(editor);
+            if (flat)
+            {
+                editor.Bench.Layers.Texture.ButtonPressed = true;
+            }
+
             check(new Hand(ctx, editor, scale));
         }
         finally

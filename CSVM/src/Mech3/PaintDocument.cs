@@ -139,16 +139,41 @@ public sealed class PaintDocument
         }
 
         step.Masks.Clear();
-        _redo.Clear();
-        _undo.Add(step);
-        long held = HeldBytes;
-        int drop = 0;
-        while (held > _undoBytes && drop < _undo.Count - 1)
+        Push(step);
+    }
+
+    /// <summary>Drops a surface's own copy, so it shows the shared skin again. It is one undo step. What placed items draw
+    /// there stays. Nothing happens without a copy, or while a stroke is open.</summary>
+    public IReadOnlyList<PaintChange> Reset(PaintTarget target)
+    {
+        var copy = Find(target);
+        if (_open != null || copy.Skin == null || !copy.Listed)
         {
-            held -= _undo[drop++].Bytes;
+            return Array.Empty<PaintChange>();
         }
 
-        _undo.RemoveRange(0, drop);
+        var step = new Step(new PaintBrush(PaintLayer.Paint));
+        foreach (var layer in Order)
+        {
+            for (int tile = 0; tile < copy.TileCount; tile++)
+            {
+                if (copy.Get(layer, tile) is { } held)
+                {
+                    step.Tiles.Add((copy, layer, tile), held);
+                    copy.Set(layer, tile, null);
+                }
+            }
+        }
+
+        step.Listed.Add(copy, true);
+        copy.Listed = copy.Pieces.Count > 0;
+        if (copy.Listed && step.Tiles.Count == 0)
+        {
+            return Array.Empty<PaintChange>();
+        }
+
+        Push(step);
+        return Changed(new Dictionary<Sheet, PaintArea> { [copy] = copy.Area });
     }
 
     /// <summary>Takes the last step back. Does nothing while a stroke is open.</summary>
@@ -448,6 +473,61 @@ public sealed class PaintDocument
         return step.Keep(sheet, brush.Layer, tile, was, now) | (clears && step.Keep(sheet, PaintLayer.Erase, tile, wasGone, gone!));
     }
 
+    // Paint on the shared skin has to show on a surface whose own paint would hide it. There that paint turns to the brush's
+    // colour, or goes as far as the eraser takes it. Where the copy has none, the skin shows through.
+    private static bool Echo(Step step, Sheet copy, int tile, PaintArea part, byte[] mask)
+    {
+        var brush = step.Brush;
+        var (was, now) = step.Take(copy, brush.Layer, tile);
+        byte[]? gone = brush is { Layer: PaintLayer.Paint, Erases: false } ? copy.Get(PaintLayer.Erase, tile) : null;
+        if (was == null && gone == null)
+        {
+            return false;
+        }
+
+        Span<byte> put = stackalloc byte[] { brush.R, brush.G, brush.B, 0 };
+        for (int y = part.Y; y < part.Bottom; y++)
+        {
+            for (int x = part.X; x < part.Right; x++)
+            {
+                int at = ((y % Side) * Side) + (x % Side), amount = mask[at];
+                if (amount == 0)
+                {
+                    continue;
+                }
+
+                var texel = now.AsSpan(at * 4, 4);
+                texel.Clear();
+                was?.AsSpan(at * 4, 4).CopyTo(texel);
+                if (brush.Erases)
+                {
+                    texel[3] = (byte)PlanePainter.Div255(texel[3] * (255 - amount));
+                    if (texel[3] == 0)
+                    {
+                        texel.Clear();
+                    }
+
+                    continue;
+                }
+
+                for (int c = 0; c < 3 && texel[3] != 0; c++)
+                {
+                    texel[c] = (byte)PlanePainter.Div255((texel[c] * (255 - amount)) + (put[c] * amount));
+                }
+
+                // The copy's eraser thins the skin's paint too, so the share it takes goes on top.
+                int lost = gone == null ? 0 : PlanePainter.Div255(amount * gone[(at * 4) + 3]);
+                if (lost > 0)
+                {
+                    put[3] = (byte)(lost * 255 / (255 - amount + lost));
+                    PaintJobSkins.PaintOver(texel, put);
+                }
+            }
+        }
+
+        return step.Keep(copy, brush.Layer, tile, was, now);
+    }
+
     // A skin shows through its copies, so they follow it, and after it.
     private static List<PaintChange> Changed(Dictionary<Sheet, PaintArea> areas)
     {
@@ -502,12 +582,20 @@ public sealed class PaintDocument
         }
 
         var below = sheet.Below;
+        var copies = sheet.Copies.Values.Where(c => c.Listed && !step.Masks.ContainsKey(c)).ToArray();
         int[] tiles = sheet.TilesOn(area);
         var changed = new bool[tiles.Length];
         Parallel.For(0, tiles.Length, i =>
         {
             var part = sheet.TileArea(tiles[i]).And(area);
-            changed[i] = Raise(masks, tiles[i], part, step.Brush, selection, cover) && Paint(step, sheet, tiles[i], part, masks[tiles[i]]!, below);
+            if (Raise(masks, tiles[i], part, step.Brush, selection, cover))
+            {
+                changed[i] = Paint(step, sheet, tiles[i], part, masks[tiles[i]]!, below);
+                foreach (var copy in copies)
+                {
+                    changed[i] |= Echo(step, copy, tiles[i], part, masks[tiles[i]]!);
+                }
+            }
         });
 
         var touched = tiles.Where((_, i) => changed[i]).Aggregate(default(PaintArea), (a, t) => a.With(sheet.TileArea(t).And(area)));
@@ -524,6 +612,20 @@ public sealed class PaintDocument
         step.Listed.TryAdd(sheet, sheet.Listed);
         sheet.Listed = true;
         return Changed(new Dictionary<Sheet, PaintArea> { [sheet] = touched });
+    }
+
+    private void Push(Step step)
+    {
+        _redo.Clear();
+        _undo.Add(step);
+        long held = HeldBytes;
+        int drop = 0;
+        while (held > _undoBytes && drop < _undo.Count - 1)
+        {
+            held -= _undo[drop++].Bytes;
+        }
+
+        _undo.RemoveRange(0, drop);
     }
 
     private IReadOnlyList<PaintChange> Swap(List<Step> from, List<Step> to)

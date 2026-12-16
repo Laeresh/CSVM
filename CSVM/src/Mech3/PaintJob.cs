@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using CSVM.Extraction;
@@ -63,6 +64,45 @@ public sealed class PaintJobPlane
 
     /// <summary>The placed items, bottom first. Each lies over the brushed texels of its layer.</summary>
     public List<PaintItem> Items { get; } = new();
+
+    /// <summary>The plane as the editor paints it, piece by piece. A copy under the name of a tiled surface that is now in pieces
+    /// goes to each of them. Itself where there is none. <paramref name="surfaces"/> answers a skin's surfaces.</summary>
+    public PaintJobPlane Divided(Func<string, IReadOnlyList<string>?> surfaces)
+    {
+        IReadOnlyList<string> Pieces(string skin, string surface) => surfaces(skin) is { } known && !known.Contains(surface)
+            ? known.Where(s => SkinSurfaces.WholeOf(s) == surface && !Skins[skin].Surfaces.ContainsKey(s)).ToList() : Array.Empty<string>();
+        if (!Skins.Any(s => s.Value.Surfaces.Keys.Any(c => Pieces(s.Key, c).Count > 0)))
+        {
+            return this;
+        }
+
+        var plane = new PaintJobPlane { Base = Base, Blank = Blank };
+        foreach (var (name, skin) in Skins)
+        {
+            var divided = plane.Skins[name] = new PaintJobSkin(skin.Width, skin.Height);
+            foreach (var (layer, image) in skin.Layers)
+            {
+                divided.Layers.Add(layer, image);
+            }
+
+            foreach (var (surface, layers) in skin.Surfaces)
+            {
+                foreach (string own in Pieces(name, surface).DefaultIfEmpty(surface))
+                {
+                    divided.Surfaces.Add(own, new SortedDictionary<PaintLayer, PaintImage>(layers));
+                }
+            }
+        }
+
+        foreach (var item in Items)
+        {
+            var moved = new PaintItem { Kind = item.Kind, Layer = item.Layer, Image = item.Image, Data = item.Data };
+            moved.Drawn.AddRange(item.Drawn.SelectMany(d => d.Surface == null ? new[] { d } : Pieces(d.Skin, d.Surface).DefaultIfEmpty(d.Surface).Select(s => d with { Surface = s })));
+            plane.Items.Add(moved);
+        }
+
+        return plane;
+    }
 }
 
 /// <summary>One edited skin. ⚠ <paramref name="width"/> and <paramref name="height"/> are the game texture's, never
@@ -78,6 +118,10 @@ public sealed class PaintJobSkin(int width, int height)
 
     /// <summary>The surfaces with a copy of their own, and the layers each lays over the skin's.</summary>
     public SortedDictionary<string, SortedDictionary<PaintLayer, PaintImage>> Surfaces { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The name of the copy a surface wears: its own, else the one of the tiled surface it is a piece of, else null.</summary>
+    public string? CopyOf(string surface) =>
+        Surfaces.ContainsKey(surface) ? surface : SkinSurfaces.WholeOf(surface) is { } whole && Surfaces.ContainsKey(whole) ? whole : null;
 }
 
 /// <summary>A placed item that stays editable. <see cref="Drawn"/> is all a rebuild needs, so a kind a build

@@ -43,6 +43,26 @@ public class PaintSessionTests
     [InlineData("nul.txt", "nul-txt")]
     public void AJobsNameBecomesASafeFolderName(string name, string id) => Assert.Equal(id, PaintJobStore.SafeName(name));
 
+    /// <summary>A job saved while a tiled surface was one keeps its paint on each piece, worn and in the editor.</summary>
+    [Fact]
+    public void ACopyOfASurfaceNowInPiecesGoesToEachOfThem()
+    {
+        var job = Job("Old");
+        var skin = job.Planes[Plane].Skins[Wing] = new PaintJobSkin(16, 16);
+        byte[] red = Enumerable.Repeat(new byte[] { 200, 0, 0, 255 }, 256).SelectMany(p => p).ToArray();
+        skin.Surfaces["left-wing"] = new() { [PaintLayer.Paint] = PaintImage.Picture(16, 16, red) };
+        skin.Surfaces["left-wing_2"] = new() { [PaintLayer.Paint] = PaintImage.Picture(16, 16, red.Select(b => (byte)(b / 2)).ToArray()) };
+        Assert.NotNull(PaintJobSkins.Skin(job, Plane, Wing, "left-wing_1", Patterns));
+        Assert.Null(PaintJobSkins.Skin(job, Plane, Wing, "right-wing_1", Patterns));
+
+        var session = new PaintSession(new PaintJobStore(Folder), new PaintRecovery(_root), "old", job, Patterns,
+            _ => new[] { new PaintSkinSize(Wing, 16, 16, new[] { "left-wing_1", "left-wing_2", "left-wing_3", "right-wing_1" }) });
+        session.Open(Plane);
+        int Red(string surface) => session.Document!.Pick(new PaintTarget(Wing, surface), 3, 3)!.Value.Paint.R;
+        Assert.Equal((200, 100, 200, 0), (Red("left-wing_1"), Red("left-wing_2"), Red("left-wing_3"), Red("right-wing_1")));
+        Assert.Equal(new[] { "left-wing_1", "left-wing_2", "left-wing_3" }, session.Document!.ToPlane().Skins[Wing].Surfaces.Keys);
+    }
+
     [Fact]
     public void ALongNameIsCutWithoutSplittingACharacter()
     {

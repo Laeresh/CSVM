@@ -87,6 +87,9 @@ internal sealed class PaintSheet
         return new PaintMask(area, amounts);
     }
 
+    /// <summary>255 on every texel the plane shows, the margin included.</summary>
+    public PaintMask All() => new(Area, Array.ConvertAll(Map, at => at == 0 ? (byte)0 : (byte)255));
+
     /// <summary>255 on every texel of the island at a texel and, unless left out, on its margin. Null where no island is.</summary>
     public PaintMask? Island(int x, int y, bool margin = true)
     {

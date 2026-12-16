@@ -327,11 +327,8 @@ internal sealed partial class PaintEditorProbe : Node
     private IEnumerable<int> Captures()
     {
         string name = $"{_editor.Session!.Id}-{GetViewport().GetVisibleRect().Size.X:0}".ToLowerInvariant();
-        if (_mode == "alone")
-        {
-            Bench.Layers.Texture.ButtonPressed = false;
-            name += "-alone";
-        }
+        Bench.Layers.Texture.ButtonPressed = _mode != "alone";
+        name += _mode == "alone" ? "-alone" : string.Empty;
 
         yield return 10;
         _ = Plane;
