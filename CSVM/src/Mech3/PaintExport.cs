@@ -91,6 +91,27 @@ public static class PaintExport
         }
     }
 
+    /// <summary>The file name of a skin or a copy, without an ending.</summary>
+    internal static string NameOf(PaintTarget target) =>
+        PaintJobStore.SafeName(target.Skin) + (target.Surface == null ? string.Empty : " " + PaintJobStore.SafeName(target.Surface));
+
+    /// <summary>What follows the name in the file of one layer.</summary>
+    internal static string EndingOf(PaintLayer layer) =>
+        layer switch { PaintLayer.Zones => " (zones).png", PaintLayer.Paint => " (free paint).png", _ => " (surface).png" };
+
+    /// <summary>The name, or the first with a number before its extension that is not taken.</summary>
+    internal static string Free(string name, Func<string, bool> taken)
+    {
+        string free = name;
+        for (int n = 2; taken(free); n++)
+        {
+            string extension = Path.GetExtension(name);
+            free = string.Create(CultureInfo.InvariantCulture, $"{name[..^extension.Length]}-{n}{extension}");
+        }
+
+        return free;
+    }
+
     /// <summary>One layer of a finished skin as a PNG. Zones are the three amounts in red, green and blue. Paint is the
     /// artwork with its own opacity, less what the erase layer took, so that layer has no picture.</summary>
     internal static byte[] LayerPng(PaintBitmap bm, PaintLayer layer)
@@ -130,7 +151,7 @@ public static class PaintExport
     {
         for (var at = new DirectoryInfo(folder); at != null; at = at.Parent)
         {
-            if (Path.Exists(Path.Combine(at.FullName, ".git")) || (at.Parent != null && at.ResolveLinkTarget(returnFinalTarget: true) is { } target && InGitTree(target.FullName)))
+            if (Path.Exists(Path.Combine(at.FullName, ".git")) || (at is { Exists: true, Parent: not null } && at.ResolveLinkTarget(returnFinalTarget: true) is { } target && InGitTree(target.FullName)))
             {
                 return true;
             }
@@ -159,16 +180,17 @@ public static class PaintExport
             foreach (string? surface in (part.Skins.GetValueOrDefault(skin)?.Surfaces.Keys ?? Enumerable.Empty<string>()).Prepend(null))
             {
                 var bm = surface == null ? shared : PaintJobSkins.Skin(job, plane.Node, skin, surface, patterns)!;
-                string name = Path.Combine(PaintJobStore.SafeName(plane.Name), PaintJobStore.SafeName(skin) + (surface == null ? string.Empty : " " + PaintJobStore.SafeName(surface)));
+                string name = Path.Combine(PaintJobStore.SafeName(plane.Name), NameOf(new PaintTarget(skin, surface)));
                 if (kind == PaintExportKind.Skins)
                 {
                     yield return (name + ".png", PngWriter.EncodeRgba(bm.Width, bm.Height, PlanePainter.Tinted(bm, job.Colors)));
                     continue;
                 }
 
-                yield return (name + " (zones).png", LayerPng(bm, PaintLayer.Zones));
-                yield return (name + " (free paint).png", LayerPng(bm, PaintLayer.Paint));
-                yield return (name + " (surface).png", LayerPng(bm, PaintLayer.Shading));
+                foreach (var layer in new[] { PaintLayer.Zones, PaintLayer.Paint, PaintLayer.Shading })
+                {
+                    yield return (name + EndingOf(layer), LayerPng(bm, layer));
+                }
             }
         }
     }
@@ -176,17 +198,4 @@ public static class PaintExport
     // A pack finds its files by these names, so one that is not safe as it stands has no file.
     private static string Exact(string name) =>
         PaintJobStore.SafeName(name) == name ? name : throw new InvalidDataException($"{name} is no folder name");
-
-    // The name, or the first with a number before its extension that is not taken.
-    private static string Free(string name, Func<string, bool> taken)
-    {
-        string free = name;
-        for (int n = 2; taken(free); n++)
-        {
-            string extension = Path.GetExtension(name);
-            free = string.Create(CultureInfo.InvariantCulture, $"{name[..^extension.Length]}-{n}{extension}");
-        }
-
-        return free;
-    }
 }

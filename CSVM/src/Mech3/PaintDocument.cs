@@ -348,6 +348,71 @@ public sealed class PaintDocument
         return Changed(areas);
     }
 
+    /// <summary>A copy of the skin as its brushed layers leave it, without what placed items draw on it. Nothing changes it
+    /// afterwards, so any thread may read it.</summary>
+    public PaintBitmap Brushed(PaintTarget target) => Find(target).Brushed();
+
+    /// <summary>Takes the texels of a layer that another program touched, as one undo step. Items stay above them. Answers null
+    /// where the plane has no room for a new copy. Nothing happens while a stroke is open.
+    /// ⚠ The texels are finished ones, so <see cref="PaintCoat"/> works out what the painter added to the original.</summary>
+    /// <param name="rgba">The whole layer as <see cref="PaintExport"/> writes it</param>
+    /// <param name="touched">Not 0 for each texel to take</param>
+    public IReadOnlyList<PaintChange>? Bring(PaintTarget target, PaintLayer layer, byte[] rgba, byte[] touched)
+    {
+        if (_open != null)
+        {
+            return Array.Empty<PaintChange>();
+        }
+
+        if (!CanPaint(target))
+        {
+            return null;
+        }
+
+        var sheet = Find(target);
+        var below = sheet.Below;
+        var copies = sheet.Copies.Values.Where(c => c.Listed).ToArray();
+        var brush = new PaintBrush(layer);
+        var step = new Step(brush);
+        Parallel.ForEach(sheet.TilesOn(sheet.Area), tile =>
+        {
+            var part = sheet.TileArea(tile).And(sheet.Area);
+            if (!Enumerable.Range(part.Y, part.Height).Any(y => touched.AsSpan((y * sheet.Width) + part.X, part.Width).ContainsAnyExcept((byte)0)))
+            {
+                return;
+            }
+
+            var (mask, rubbed) = Bring(step, sheet, tile, part, below, rgba, touched);
+
+            // Paint on the shared skin shows in every place, as a stroke's does.
+            foreach (var copy in copies)
+            {
+                Echo(step, brush, copy, tile, part, mask);
+                Echo(step, brush with { Erases = true }, copy, tile, part, rubbed);
+            }
+        });
+        if (step.Tiles.Count == 0)
+        {
+            return Array.Empty<PaintChange>();
+        }
+
+        var areas = new Dictionary<Sheet, PaintArea>();
+        foreach (var (on, _, tile) in step.Tiles.Keys)
+        {
+            areas[on] = areas.GetValueOrDefault(on).With(on.TileArea(tile).And(on.Area));
+        }
+
+        if (!sheet.Listed)
+        {
+            step.Listed.Add(sheet, false);
+            sheet.Listed = true;
+            areas[sheet] = sheet.Skin != null ? sheet.Area : areas[sheet];
+        }
+
+        Push(step);
+        return Changed(areas);
+    }
+
     /// <summary>Takes the last step back. Does nothing while a stroke is open.</summary>
     public IReadOnlyList<PaintChange> Undo() => Swap(_undo, _redo);
 
@@ -828,11 +893,120 @@ public sealed class PaintDocument
         return step.Keep(sheet, brush.Layer, tile, was, now) | (clears && step.Keep(sheet, PaintLayer.Erase, tile, wasGone, gone!));
     }
 
+    // Puts the touched texels of one tile into the sheet's own layer. Answers masks for Echo: what was painted, with its
+    // colours, and where free paint was rubbed out whole.
+    private static (byte[] Mask, byte[] Rubbed) Bring(Step step, Sheet sheet, int tile, PaintArea part, PaintBitmap below, byte[] rgba, byte[] touched)
+    {
+        var layer = step.Brush.Layer;
+        byte[] mask = new byte[Side * Side * 4], rubbed = new byte[Side * Side];
+        var (was, now) = step.Take(sheet, layer, tile);
+        bool clears = layer == PaintLayer.Paint && below.HasOverlay;
+        var (wasGone, gone) = clears ? step.Take(sheet, PaintLayer.Erase, tile) : default;
+        Span<byte> under = stackalloc byte[4], goal = stackalloc byte[4];
+        for (int y = part.Y; y < part.Bottom; y++)
+        {
+            for (int x = part.X; x < part.Right; x++)
+            {
+                if (touched[(y * sheet.Width) + x] == 0)
+                {
+                    continue;
+                }
+
+                int at = ((y % Side) * Side) + (x % Side);
+                var texel = now.AsSpan(at * 4, 4);
+                var (varies, lower) = Varies(x, y, below, layer, rgba);
+                Wanted(x, y, below, layer, rgba, under, goal);
+                byte erased = PaintCoat.Of(layer, under, goal, PaintCoat.IsOwn(varies, lower), texel);
+                if (clears)
+                {
+                    gone![(at * 4) + 3] = erased;
+                }
+
+                mask[at] = texel[3];
+                texel[..3].CopyTo(mask.AsSpan((Side * Side) + (at * 3)));
+                rubbed[at] = layer == PaintLayer.Paint && goal[3] == 0 ? (byte)255 : (byte)0;
+            }
+        }
+
+        step.Keep(sheet, layer, tile, was, now);
+        if (clears)
+        {
+            step.Keep(sheet, PaintLayer.Erase, tile, wasGone, gone!);
+        }
+
+        return (mask, rubbed);
+    }
+
+    // A texel below a layer, and the one another program's file wants there. Only artwork has an alpha under 255.
+    private static void Wanted(int x, int y, PaintBitmap below, PaintLayer layer, byte[] rgba, Span<byte> under, Span<byte> goal)
+    {
+        int i = below.At(x, y);
+        under.Clear();
+        rgba.AsSpan(((y * below.Width) + x) * 4, 4).CopyTo(goal);
+        if (layer == PaintLayer.Paint)
+        {
+            below.Overlay?.AsSpan(i * 4, 4).CopyTo(under);
+            return;
+        }
+
+        if (layer == PaintLayer.Zones)
+        {
+            (under[0], under[1], under[2]) = (below.Slot1[i], below.Slot2[i], below.Slot3[i]);
+
+            // No texel holds more than one whole amount of paint, so colours that are lighter share it.
+            int sum = goal[0] + goal[1] + goal[2];
+            for (int c = 0; c < 3 && sum > 255; c++)
+            {
+                goal[c] = (byte)(goal[c] * 255 / sum);
+            }
+        }
+        else
+        {
+            below.Shading.AsSpan(i * 3, 3).CopyTo(under);
+        }
+
+        // These two layers have no alpha. What the other program rubbed out shows the skin below again.
+        for (int c = 0; c < 3; c++)
+        {
+            goal[c] = (byte)PlanePainter.Over(under[c], goal[c], goal[3]);
+        }
+
+        (under[3], goal[3]) = (255, 255);
+    }
+
+    // How far the wanted texels around one vary, and the ones below them.
+    private static (int Wanted, int Under) Varies(int x, int y, PaintBitmap below, PaintLayer layer, byte[] rgba)
+    {
+        Span<byte> under = stackalloc byte[4], goal = stackalloc byte[4], most = stackalloc byte[8], least = stackalloc byte[8];
+        most.Clear();
+        least.Fill(255);
+        for (int py = Math.Max(y - 1, 0); py <= Math.Min(y + 1, below.Height - 1); py++)
+        {
+            for (int px = Math.Max(x - 1, 0); px <= Math.Min(x + 1, below.Width - 1); px++)
+            {
+                Wanted(px, py, below, layer, rgba, under, goal);
+                for (int c = 0; c < 8; c++)
+                {
+                    var texel = c < 4 ? goal : under;
+                    byte value = c % 4 == 3 ? texel[3] : (byte)PlanePainter.Div255(texel[c % 4] * texel[3]);
+                    (most[c], least[c]) = (Math.Max(most[c], value), Math.Min(least[c], value));
+                }
+            }
+        }
+
+        var (wanted, lower) = (0, 0);
+        for (int c = 0; c < 4; c++)
+        {
+            (wanted, lower) = (Math.Max(wanted, most[c] - least[c]), Math.Max(lower, most[c + 4] - least[c + 4]));
+        }
+
+        return (wanted, lower);
+    }
+
     // Paint on the shared skin has to show on a surface whose own paint would hide it. There that paint turns to the brush's
     // colour, or goes as far as the eraser takes it. Where the copy has none, the skin shows through.
-    private static bool Echo(Step step, Sheet copy, int tile, PaintArea part, byte[] mask)
+    private static bool Echo(Step step, PaintBrush brush, Sheet copy, int tile, PaintArea part, byte[] mask)
     {
-        var brush = step.Brush;
         var (was, now) = step.Take(copy, brush.Layer, tile);
         byte[]? gone = brush is { Layer: PaintLayer.Paint, Erases: false } ? copy.Get(PaintLayer.Erase, tile) : null;
         if (was == null && gone == null)
@@ -1025,7 +1199,7 @@ public sealed class PaintDocument
                 changed[i] = Paint(step, sheet, tiles[i], part, masks[tiles[i]]!, below);
                 foreach (var copy in copies)
                 {
-                    changed[i] |= Echo(step, copy, tiles[i], part, masks[tiles[i]]!);
+                    changed[i] |= Echo(step, step.Brush, copy, tiles[i], part, masks[tiles[i]]!);
                 }
             }
         });
@@ -1184,6 +1358,14 @@ public sealed class PaintDocument
             }
         }
 
+        // The skin without the items' pieces, in a bitmap of its own.
+        public PaintBitmap Brushed()
+        {
+            var own = Empty();
+            Build(own, Area, new());
+            return own;
+        }
+
         private static bool HasArtwork(PaintBitmap bm, PaintArea area)
         {
             for (int y = area.Y; y < area.Bottom; y++)
@@ -1197,22 +1379,24 @@ public sealed class PaintDocument
             return false;
         }
 
-        private void Build(PaintArea area)
+        private PaintBitmap Empty() => new()
+        {
+            Width = Width,
+            Height = Height,
+            Shading = new byte[Width * Height * 3],
+            Slot1 = new byte[Width * Height],
+            Slot2 = new byte[Width * Height],
+            Slot3 = new byte[Width * Height],
+        };
+
+        private void Build(PaintArea area) => Build(_own ??= Empty(), area, Pieces);
+
+        private void Build(PaintBitmap own, PaintArea area, List<(PaintLayer Layer, PaintArea Area, byte[] Rgba)> pieces)
         {
             var below = Below;
-            int texels = Width * Height;
-            var own = _own ??= new PaintBitmap
+            if (below.Overlay != null || Has(PaintLayer.Paint) || Has(PaintLayer.Erase) || pieces.Any(p => p.Layer == PaintLayer.Paint))
             {
-                Width = Width,
-                Height = Height,
-                Shading = new byte[texels * 3],
-                Slot1 = new byte[texels],
-                Slot2 = new byte[texels],
-                Slot3 = new byte[texels],
-            };
-            if (below.Overlay != null || Has(PaintLayer.Paint) || Has(PaintLayer.Erase) || Pieces.Any(p => p.Layer == PaintLayer.Paint))
-            {
-                own.Overlay ??= new byte[texels * 4];
+                own.Overlay ??= new byte[Width * Height * 4];
             }
 
             int[] tiles = TilesOn(area);
@@ -1245,7 +1429,7 @@ public sealed class PaintDocument
                     }
                 }
 
-                foreach (var (layer, at, rgba) in Pieces)
+                foreach (var (layer, at, rgba) in pieces)
                 {
                     PaintJobSkins.Lay(own, layer, rgba, at, part);
                 }

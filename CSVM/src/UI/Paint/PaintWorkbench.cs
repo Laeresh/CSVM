@@ -63,6 +63,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         Tools.Add(new PaintDetailTool(Lines.Text("paint.wear"), Key.W, PaintDetailKind.Wear));
         Tools.Add(new PaintDetailTool(Lines.Text("paint.smooth"), Key.S, PaintDetailKind.Smooth));
         AddChild(_hand = new PaintHand(this));
+        Outside = new PaintOutsideHand(this);
         Layers.Surface.Reset.Pressed += ResetSurface;
         Layers.ViewPicked += Look;
         Layers.Outline.Toggled += on => Texture.ShowsOutline = on;
@@ -97,8 +98,17 @@ internal sealed partial class PaintWorkbench : HBoxContainer
 
     public PaintLayerPanel Layers { get; }
 
+    /// <summary>Gets the hand on the copies other paint programs work on.</summary>
+    public PaintOutsideHand Outside { get; }
+
+    /// <summary>Gets the open job, or null before the first.</summary>
+    public PaintSession? Session => _session;
+
     /// <summary>Gets the open plane's layers, or null.</summary>
     public PaintDocument? Document => _session?.Document;
+
+    /// <summary>Gets a value indicating whether the mouse holds a stroke or an item, which nothing else may end.</summary>
+    public bool Busy => _hand.Busy;
 
     /// <summary>Gets a value indicating whether the flat view stands beside the plane, which it does not until the player turns it
     /// on. Nothing may need it: every tool works on the plane too.</summary>
@@ -112,7 +122,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     internal Func<Image?> Clipboard { get; set; } = () => DisplayServer.ClipboardHasImage() ? DisplayServer.ClipboardGetImage() : null;
 
     /// <summary>Gets what the next stroke on the flat view paints, and what it shows, or null without a plane.</summary>
-    private PaintTarget? Wanted
+    internal PaintTarget? Wanted
     {
         get
         {
@@ -144,6 +154,9 @@ internal sealed partial class PaintWorkbench : HBoxContainer
 
     /// <summary>Ends the stroke under way and waits until the document holds all of it, up to some tenths of a second.</summary>
     public void Settle() => _hand.Settle();
+
+    /// <summary>Takes one whole step of the document, between two strokes.</summary>
+    public void Turn(Func<PaintDocument, IReadOnlyList<PaintChange>> step) => _hand.Turn(step);
 
     /// <summary>Opens a surface of the plane and its texture. With the places linked, the flat view shows the shared skin.</summary>
     public void Open(PaintTarget target)
@@ -221,12 +234,14 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     public void Step(float dt)
     {
         _hand.Step(dt);
+        Outside.Step(dt);
         Plane.Step(dt);
         Selection.Step(dt);
         Tools.Undo.Disabled = Document?.CanUndo != true && !_hand.Setting;
         Tools.Redo.Disabled = Document?.CanRedo != true;
         var wanted = Wanted;
         Layers.Surface.Reset.Disabled = wanted is not { Surface: not null } own || Document?.Targets.Contains(own) != true;
+        Layers.Surface.Outside.Disabled = wanted == null || Outside.Writing;
         if (ShowsTexture && Texture.Target != wanted)
         {
             ShowTexture();
@@ -271,7 +286,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     {
         if (Wanted is { } target)
         {
-            _hand.Turn(d => d.Reset(target));
+            Turn(d => d.Reset(target));
         }
     }
 

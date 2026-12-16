@@ -14,6 +14,7 @@ pixel and refuses it with a reason.
   [placed items](#placed-items)
 - [Rebuilding a skin](#rebuilding-a-skin)
 - [Exported files](#exported-files)
+- [Layers edited in another program](#layers-edited-in-another-program)
 - [Shipped jobs](#shipped-jobs)
 - [Reader rules and edge cases](#reader-rules-and-edge-cases)
 - [Evidence & limits](#evidence--limits)
@@ -265,6 +266,28 @@ taken. It holds every texture the base pattern paints, edited or not.
   process leaves such a folder behind.
 - A folder in a git working tree is refused, also through a link, so that original art never gets into a repository.
 
+## Layers edited in another program
+
+Edit Outside writes the three files of one skin or copy, as the Layers export names them, but without the placed items. What comes
+back becomes ordinary paint of the job. The format knows nothing of it.
+
+- **Touched texels.** A file is compared with what the same file held when it was last taken. A texel counts from a difference of
+  more than 4 of 255 in a channel, its colour counted by its alpha. So a program may drop the colour under transparent texels, and
+  one that rounds changes nothing. A smaller difference stays noted, so slow steps add up.
+- **Shifted files.** A file is refused where more than half of its texels are 5 to 32 off. A changed colour profile does that, and
+  taking it would put a picture made from the whole original layer into the job. A faint brush over that much is refused as well.
+- **The least coat.** A finished texel under a soft brush is mostly the original's, and a job holds no original texels. So the job stores the
+  purest colour at the lowest opacity that gives the wanted texel over what lies below. Half-strength black over the
+  shading is stored as black at 50 %. The result is within 4 of 255 of the file.
+- **The painter's own.** Where the wanted texels vary by less than an eighth of what lies below, in 3x3, they are stored whole and
+  opaque. Otherwise the coat over a flat tone would hold the detail it hides, as a negative.
+- **Back to the original.** A texel that is the original's again is cleared from the layer.
+- ⚠ **What still gets in.** Original detail that is cloned, smudged or pasted to another place, or sharpened, differs from the
+  texel below it, so its coat holds a picture of it. Opaque paint with a texture of its own over detail can keep a faint trace of that
+  detail. `ShippedPaintCheck` looks for originals in jobs that ship.
+- **PNGs.** Grey, palette and 16-bit files are read by their numbers. A colour profile and `gAMA` are ignored. An interlaced file is
+  refused. The size in the header is compared before anything is decoded.
+
 ## Shipped jobs
 
 The game ships paint jobs for the career's factions in `CSVM/data/paint_jobs`. A faction's `paint.pattern` in
@@ -341,6 +364,7 @@ at a job before committing it.
 | Shipped jobs | `CSVM/src/Mech3/ShippedPaintCheck.cs`, `CSVM/src/Session/Career/ShippedPaint.cs`, `CSVM.Tests/ShippedPaintTests.cs`, the `paint-assign` and `career-faction-job` suites |
 | A player's faction repaints | `Factions.PaintOf` in `CSVM/src/Session/Career/Factions.cs`, `CSVM.Tests/FactionRepaintTests.cs`, the `paint-assign` and `net-coop-faction-repaint` suites |
 | Exported files | `CSVM/src/Mech3/PaintExport.cs`, `CSVM.Tests/PaintExportTests.cs`, the `paint-export` suite |
+| Layers edited in another program | `CSVM/src/Mech3/PaintOutside.cs`, `CSVM/src/Mech3/PaintCoat.cs`, `CSVM.Tests/PaintOutsideTests.cs`, the `paint-outside` suite |
 | The three smaller `.BM`s | [rof.md](rof.md#known-limits) |
 
 - Every pattern ships all skins of each plane it covers, so a base pattern either has every skin of a

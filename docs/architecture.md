@@ -72,6 +72,8 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/PaintRecovery.cs`, the copies of paint jobs with unsaved work in user data, written off the calling thread.
 - `src/Mech3/PaintSession.cs`, one paint job open in the editor: the plane being painted, what is unsaved, the save and the recovery copy's timing.
 - `src/Mech3/PaintExport.cs`, a paint job's finished skins as a model pack of `.BM`s or as PNGs, in a new folder outside any git working tree.
+- `src/Mech3/PaintOutside.cs`, a skin's layers in a folder for another paint program, and which texels of them came back changed.
+- `src/Mech3/PaintCoat.cs`, the least paint that turns one texel into another, so that a job holds no original texels.
 - `src/Mech3/PaintJobs.cs`, the paint jobs under `<dataRoot>/Mods/Paint` and those the game ships, what a plane in one wears, and the ones left out, with reasons.
 - `src/Mech3/ShippedPaintCheck.cs`, what keeps original art out of the paint jobs the game ships.
 - `src/Mech3/PaintedPlane.cs`, a built plane as the 3D painter sees it: its drawn triangles with their skins and surfaces, what a point of the view shows, and where else a texel shows.
@@ -639,6 +641,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Paint/PaintGizmo.cs`, the plane's six sides as labels in the 3D view's corner, and the number pad keys for them.
 - `src/UI/Paint/PaintLayerPanel.cs`, the job's three default colours, what the brush paints, whether the flat view shows and what it shows.
 - `src/UI/Paint/PaintSurfacePicker.cs`, what paint lands on: one surface by a readable name or every linked place, and the reset of a surface's copy.
+- `src/UI/Paint/PaintOutsideHand.cs`, hands layers out to other paint programs and takes each of their saves as one undo step.
 - `src/UI/Paint/PaintMessageBar.cs`, the line at the foot where a refusal or an export's folder stands.
 - `src/UI/Paint/PaintDialogs.cs`, the editor's dialogs: a question, a name, what to start a job or a plane with, a faction, and the export.
 - `src/UI/Paint/PaintPagePictures.cs`, draws the pictures by which the faction page shows a shipped paint job.

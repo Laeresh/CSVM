@@ -257,6 +257,7 @@ in one routine. Each answers with the areas whose finished texels changed, and `
 A stroke on the shared skin recolours the own paint of the copies over it too, so none hides it. `Reset` drops a copy as a step.
 `ToPlane` gives the plane back for `PaintJobFile.cs` to save. `Place` takes a new list of items as one step, `Hide` shows the
 skins without one, and `Flatten` turns one into brushed texels that give the same finished bytes. ⚠ A `PaintItem` is never changed.
+`Bring` takes a layer another program changed as one step, as the coat `PaintCoat.cs` works out, and `Brushed` is a skin without its items.
 Its values are in `PaintTools.cs`. Tests: `CSVM.Tests/PaintDocumentTests.cs`.
 
 ## src/Mech3/PaintPlacing.cs
@@ -351,6 +352,18 @@ from `PaintJobSkins.Skin`, as in the game. An export is a new folder, written un
 It refuses a git working tree, since the files hold original texels. `LeftOut` names the surfaces a pack cannot hold.
 `LayerPng` is one layer of a finished skin, rows top-down. Files: [../formats/paint-jobs.md](../formats/paint-jobs.md),
 "Exported files". Tests: `CSVM.Tests/PaintExportTests.cs`, the `paint-export` suite.
+
+## src/Mech3/PaintOutside.cs
+One copy of a skin's layers in a folder, for another paint program. `Write` makes it, `Look` finds and compares what was saved since,
+and `Answer` says whether the job took it. It polls times and sizes, since a watcher misses a save that replaces the file. A
+file that does not read yet is tried again for `Patience`. ⚠ It never writes a file again: the other program would not see that, and
+its next save would undo it. `Delete` and `Sweep` remove the files. Rules: [../plane-painter.md](../plane-painter.md),
+"Other paint programs". Tests: `CSVM.Tests/PaintOutsideTests.cs`.
+
+## src/Mech3/PaintCoat.cs
+The least paint that turns the texel below into the wanted one, for `PaintDocument.Bring`. ⚠ Storing the wanted texel itself would put
+original art into the job. `Apart` and `Tolerance` say which texels changed at all. Arithmetic:
+[../formats/paint-jobs.md](../formats/paint-jobs.md), "Layers edited in another program".
 
 ## src/Mech3/ShippedPaintCheck.cs
 Keeps original art out of the paint jobs under `CSVM/data/paint_jobs`. `Faults` needs the job's folder alone and runs over the
@@ -784,7 +797,8 @@ not take a screen down. `FromRgba` wraps an already-decoded buffer as one of the
 The engine-free PNG decoder behind menu art, returning a `TgaImage` so both decoders feed one seam:
 8 bits per channel, non-interlaced, truecolour with (colour type 6) or without (type 2) alpha, all
 five row filters, and the `gAMA` transfer curve normalized to the UI baseline. A palette,
-16-bit channel, Adam7 file or malformed input decodes as null rather than throwing. Read `ArtImage.cs` next.
+16-bit channel, Adam7 file or malformed input decodes as null rather than throwing. `DecodeAny` is for files of other
+programs: every colour type and depth by its raw numbers, with each checksum read, so a half-written file is null. Read `ArtImage.cs` next.
 
 ## src/Mech3/HdArt.cs
 The engine half of `Extraction/HdTextures.cs`. `Decode` reads a replacement and blackens every

@@ -106,6 +106,7 @@ public sealed partial class PaintEditor : Control
         Resized += Fit;
         Fit();
         ShowList(null);
+        PaintOutside.Sweep(_bench.Outside.Root, DateTime.UtcNow);
         OfferRecovery(_recovery.Ids);
     }
 
@@ -115,7 +116,13 @@ public sealed partial class PaintEditor : Control
     // A running export stops after the file it is at and deletes its folder, before the process ends under it.
     public override void _ExitTree()
     {
-        _session?.KeepCopy();
+        if (_session is { } session)
+        {
+            _bench.Outside.Collect(session, all: true);
+            session.KeepCopy();
+        }
+
+        _bench.Outside.Close();
         if (_exporting is { } running)
         {
             _gone.Cancel();
@@ -177,6 +184,11 @@ public sealed partial class PaintEditor : Control
     public bool Save()
     {
         _bench.Settle();
+        if (_session is { } open && _bench.Outside.Collect(open, all: false))
+        {
+            _bench.Repaint();
+        }
+
         if (_session is not { } session || !Try(session.Save, "paint.not_saved"))
         {
             return false;
@@ -284,6 +296,7 @@ public sealed partial class PaintEditor : Control
 
     private void ShowList(string? pick)
     {
+        _bench.Outside.Close();
         _session = null;
         _openOnly.ForEach(c => c.Visible = false);
         _jobs.Visible = true;
@@ -632,6 +645,26 @@ public sealed partial class PaintEditor : Control
     private void LetGo(Action then)
     {
         _bench.Settle();
+        if (_session is { } open)
+        {
+            if (_bench.Outside.Collect(open, all: true))
+            {
+                ShowSession();
+            }
+
+            if (_bench.Outside.Left is { } left)
+            {
+                _dialogs.Ask(
+                    Lines.Format("paint.outside_left", left.Left),
+                    Lines.Text("paint.open"), () => _bench.Outside.Show(left),
+                    Lines.Text("paint.discard"), () =>
+                    {
+                        _bench.Outside.Forget();
+                        LetGo(then);
+                    });
+                return;
+            }
+        }
 
         if (_session is not { Unsaved: true } session)
         {

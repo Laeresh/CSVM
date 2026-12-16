@@ -53,6 +53,9 @@ internal sealed partial class PaintHand : Node
     /// <summary>Gets the hand that places, moves and changes items.</summary>
     public PaintItemHand Items { get; }
 
+    /// <summary>Gets a value indicating whether the mouse holds a stroke or an item, which nothing else may end.</summary>
+    public bool Busy => _stroke != null || _plane.Painting || Items.Dragging;
+
     private bool Polygon => _bench.Tools.Tool is PaintPolygonTool;
 
     public override void _EnterTree() => GetWindow().FilesDropped += Import;

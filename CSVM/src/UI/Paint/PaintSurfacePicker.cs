@@ -27,6 +27,8 @@ internal sealed partial class PaintSurfacePicker : VBoxContainer
         AddChild(_list);
         AddChild(Switch);
         AddChild(Reset);
+        Outside = new Button { Text = Lines.Text("paint.outside") };
+        AddChild(Outside);
         Switch.Toggled += _ => Mark();
         _list.ItemSelected += i =>
         {
@@ -43,14 +45,17 @@ internal sealed partial class PaintSurfacePicker : VBoxContainer
     /// <summary>Gets the button that drops the surface's own copy.</summary>
     public Button Reset { get; }
 
+    /// <summary>Gets the button that hands the layers to another paint program.</summary>
+    public Button Outside { get; }
+
     /// <summary>Gets a value indicating whether paint lands in every place that shares its texels.</summary>
     public bool Linked => Switch.ButtonPressed;
 
     /// <summary>Gets the surface the next stroke paints, or null for the shared skin.</summary>
     public string? Surface => Linked ? null : _surface;
 
-    /// <summary>Gets a value indicating whether the mouse is on the list or on the reset, so the plane shows which surface they mean.</summary>
-    public bool Hovered => _list.IsHovered() || _list.GetPopup().Visible || Reset.IsHovered();
+    /// <summary>Gets a value indicating whether the mouse is on the list or on a button, so the plane shows which surface they mean.</summary>
+    public bool Hovered => _list.IsHovered() || _list.GetPopup().Visible || Reset.IsHovered() || Outside.IsHovered();
 
     /// <summary>Gets the surface to point out on the plane: the open list's entry under the mouse, else the picked one.</summary>
     public string? Meant => _list.GetPopup() is { Visible: true } open && open.GetFocusedItem() is > 0 and var i ? _surfaces[i - 1] : Surface;

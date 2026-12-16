@@ -2,16 +2,17 @@ using System;
 using System.Buffers.Binary;
 using System.IO;
 using System.IO.Compression;
+using CSVM.Extraction;
 
 namespace CSVM.Mech3;
 
 /// <summary>
 /// A decoded PNG as a <see cref="TgaImage"/>, engine-free, so the menu screens' art loads and tests
-/// off engine the way the hangar's TGA blueprints already do. Covers exactly what ships under
+/// off engine the way the hangar's TGA blueprints already do. <c>Decode</c> covers exactly what ships under
 /// <c>extracted/rimage</c>: 8 bits per channel, non-interlaced, truecolour with (colour type 6) or
-/// without (type 2) an alpha channel, which is every file in that extraction. Anything else
-/// (palettes, 16-bit channels, Adam7) decodes as null rather than throwing, because menu art is
-/// optional by design and a file this decoder does not cover must not take a screen down.
+/// without (type 2) an alpha channel. Anything else decodes as null rather than throwing. Menu art is
+/// optional by design, and a file this decoder does not cover must not take a screen down.
+/// <see cref="DecodeAny"/> takes what other programs write.
 /// </summary>
 public static class PngImage
 {
@@ -39,73 +40,20 @@ public static class PngImage
     }
 
     /// <summary>Decodes one PNG, or null for anything outside this decoder's coverage.</summary>
-    public static TgaImage? Decode(byte[] png)
-    {
-        if (png.Length < Signature.Length + 12)
-        {
-            return null;
-        }
+    public static TgaImage? Decode(byte[] png) => Decode(png, any: false);
 
-        for (int i = 0; i < Signature.Length; i++)
-        {
-            if (png[i] != Signature[i])
-            {
-                return null;
-            }
-        }
+    /// <summary>Decodes a PNG of any colour type and depth to 8-bit RGBA, or null. The numbers come as they stand, whatever
+    /// gamma or profile the file names. ⚠ Every checksum and the end have to be there, so a file still being written
+    /// is null. An interlaced one is too.</summary>
+    public static TgaImage? DecodeAny(byte[] png) => Decode(png, any: true);
 
-        int width = 0, height = 0, channels = 0;
-        uint gamma = 0;
-        var idat = new MemoryStream();
-        int at = Signature.Length;
-        while (at + 8 <= png.Length)
-        {
-            int length = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(at));
-            string type = System.Text.Encoding.ASCII.GetString(png, at + 4, 4);
-            int body = at + 8;
-            if (length < 0 || body + length + 4 > png.Length)
-            {
-                return null;
-            }
-
-            if (type == "IHDR")
-            {
-                // ⚠ Refuse a second header: the caller may have judged the size by the first.
-                if (channels != 0 || !ReadHeader(png.AsSpan(body, length), out width, out height, out channels))
-                {
-                    return null;
-                }
-            }
-            else if (type == "IDAT")
-            {
-                idat.Write(png, body, length);
-            }
-            else if (type == "gAMA" && length == 4)
-            {
-                gamma = BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(body, length));
-            }
-            else if (type == "IEND")
-            {
-                break;
-            }
-
-            at = body + length + 4;
-        }
-
-        if (channels == 0 || width > Array.MaxLength / 4 / height || (long)height * ((width * channels) + 1) > Array.MaxLength)
-        {
-            return null;
-        }
-
-        return Unfilter(Inflate(idat, height * ((width * channels) + 1)), width, height, channels, gamma);
-    }
-
-    /// <summary>The size a PNG's header states, from its first 33 bytes, or null where <see cref="Decode"/>
+    /// <summary>The size a PNG's header states, from its first 33 bytes, or null where <c>Decode</c>
     /// would answer null for the header. Lets a caller refuse an untrusted file before it decodes.</summary>
-    public static (int Width, int Height)? ReadSize(ReadOnlySpan<byte> png) =>
+    /// <param name="any">True for the headers <see cref="DecodeAny"/> takes.</param>
+    public static (int Width, int Height)? ReadSize(ReadOnlySpan<byte> png, bool any = false) =>
         png.Length >= 33 && png[..8].SequenceEqual(Signature) && BinaryPrimitives.ReadInt32BigEndian(png[8..]) == 13
-            && png[12..16].SequenceEqual("IHDR"u8) && ReadHeader(png[16..29], out int width, out int height, out _)
-            ? (width, height)
+            && png[12..16].SequenceEqual("IHDR"u8) && ReadHeader(png[16..29], any) is { } header
+            ? (header.Width, header.Height)
             : null;
 
     /// <summary>The <c>gAMA</c> chunk's value, or null when the bytes are not a PNG or carry none.</summary>
@@ -145,27 +93,99 @@ public static class PngImage
         return null;
     }
 
-    // IHDR: the five bytes after the dimensions are bit depth, colour type, compression, filter
-    // and interlace; only the one combination the rimage extraction ships is accepted.
-    private static bool ReadHeader(ReadOnlySpan<byte> ihdr, out int width, out int height, out int channels)
+    private static TgaImage? Decode(byte[] png, bool any)
     {
-        width = 0;
-        height = 0;
-        channels = 0;
+        if (png.Length < Signature.Length + 12)
+        {
+            return null;
+        }
+
+        for (int i = 0; i < Signature.Length; i++)
+        {
+            if (png[i] != Signature[i])
+            {
+                return null;
+            }
+        }
+
+        Header? found = null;
+        byte[] palette = Array.Empty<byte>(), clear = Array.Empty<byte>();
+        uint gamma = 0;
+        bool ended = false;
+        var idat = new MemoryStream();
+        int at = Signature.Length;
+        while (at + 8 <= png.Length)
+        {
+            int length = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(at));
+            string type = System.Text.Encoding.ASCII.GetString(png, at + 4, 4);
+            int body = at + 8;
+            if (length < 0 || length > png.Length - body - 4
+                || (any && PngWriter.Crc32(png.AsSpan(at + 4, length + 4)) != BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(body + length))))
+            {
+                return null;
+            }
+
+            if (type == "IHDR")
+            {
+                // ⚠ Refuse a second header: the caller may have judged the size by the first.
+                if (found != null || (found = ReadHeader(png.AsSpan(body, length), any)) == null)
+                {
+                    return null;
+                }
+            }
+            else if (type == "IDAT")
+            {
+                idat.Write(png, body, length);
+            }
+            else if (type == "PLTE" && any)
+            {
+                palette = png[body..(body + length)];
+            }
+            else if (type == "tRNS" && any)
+            {
+                clear = png[body..(body + length)];
+            }
+            else if (type == "gAMA" && length == 4)
+            {
+                gamma = BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(body, length));
+            }
+            else if (type == "IEND")
+            {
+                ended = true;
+                break;
+            }
+
+            at = body + length + 4;
+        }
+
+        if (found is not { } header || (any && !ended) || header.Width > Array.MaxLength / 4 / header.Height || header.Height * (header.Stride + 1L) > Array.MaxLength)
+        {
+            return null;
+        }
+
+        return Unfilter(Inflate(idat, header.Height * (int)(header.Stride + 1)), header, palette, clear, any ? 0 : gamma);
+    }
+
+    // IHDR: the five bytes after the dimensions are bit depth, colour type, compression, filter
+    // and interlace. Without any, only the one combination the rimage extraction ships is accepted.
+    private static Header? ReadHeader(ReadOnlySpan<byte> ihdr, bool any)
+    {
         if (ihdr.Length < 13)
         {
-            return false;
+            return null;
         }
 
-        width = BinaryPrimitives.ReadInt32BigEndian(ihdr);
-        height = BinaryPrimitives.ReadInt32BigEndian(ihdr[4..]);
-        if (width <= 0 || height <= 0 || ihdr[8] != 8 || ihdr[10] != 0 || ihdr[11] != 0 || ihdr[12] != 0)
+        int width = BinaryPrimitives.ReadInt32BigEndian(ihdr), height = BinaryPrimitives.ReadInt32BigEndian(ihdr[4..]);
+        var (depth, type) = (ihdr[8], ihdr[9]);
+        bool known = type switch
         {
-            return false;
-        }
-
-        channels = ihdr[9] == 2 ? 3 : ihdr[9] == 6 ? 4 : 0;
-        return channels != 0;
+            2 or 6 => depth == 8 || (any && depth == 16),
+            0 => any && depth is 1 or 2 or 4 or 8 or 16,
+            3 => any && depth is 1 or 2 or 4 or 8,
+            4 => any && depth is 8 or 16,
+            _ => false,
+        };
+        return known && width > 0 && height > 0 && ihdr[10] == 0 && ihdr[11] == 0 && ihdr[12] == 0 ? new Header(width, height, depth, type) : null;
     }
 
     // Exactly the bytes the header's size needs, however much more the stream would inflate to.
@@ -190,11 +210,12 @@ public static class PngImage
         }
     }
 
-    // Each row is one filter byte then its pixels; the five filters all predict a byte from the
-    // one before it in the row (a), the one above (b) and the one above-left (c).
-    private static TgaImage? Unfilter(byte[]? raw, int width, int height, int channels, uint gamma)
+    // Each row is one filter byte then its pixels. The five filters predict a byte from its neighbours.
+    // They are (a) the one a pixel before it in the row, (b) the one above it, and (c) the one above (a).
+    private static TgaImage? Unfilter(byte[]? raw, Header header, byte[] palette, byte[] clear, uint gamma)
     {
-        int stride = width * channels;
+        var (width, height) = (header.Width, header.Height);
+        int stride = (int)header.Stride, back = Math.Max(1, header.Channels * header.Depth / 8);
         if (raw == null || raw.Length < (long)height * (stride + 1))
         {
             return null;
@@ -209,9 +230,9 @@ public static class PngImage
             int filter = raw[source - 1];
             for (int x = 0; x < stride; x++)
             {
-                int a = x >= channels ? row[x - channels] : 0;
+                int a = x >= back ? row[x - back] : 0;
                 int b = previous[x];
-                int c = x >= channels ? previous[x - channels] : 0;
+                int c = x >= back ? previous[x - back] : 0;
                 int predicted = filter switch
                 {
                     0 => 0,
@@ -229,14 +250,23 @@ public static class PngImage
                 row[x] = (byte)(raw[source + x] + predicted);
             }
 
-            for (int x = 0; x < width; x++)
+            var into = rgba.AsSpan(y * width * 4, width * 4);
+            if (header is { Depth: 8, Type: 2 or 6 } && clear.Length == 0)
             {
-                int o = ((y * width) + x) * 4;
-                int p = x * channels;
-                rgba[o] = row[p];
-                rgba[o + 1] = row[p + 1];
-                rgba[o + 2] = row[p + 2];
-                rgba[o + 3] = channels == 4 ? row[p + 3] : (byte)255;
+                int channels = header.Channels;
+                for (int x = 0; x < width; x++)
+                {
+                    int o = x * 4;
+                    int p = x * channels;
+                    into[o] = row[p];
+                    into[o + 1] = row[p + 1];
+                    into[o + 2] = row[p + 2];
+                    into[o + 3] = channels == 4 ? row[p + 3] : (byte)255;
+                }
+            }
+            else if (!Expand(row, header, palette, clear, into))
+            {
+                return null;
             }
 
             Array.Copy(row, previous, stride);
@@ -244,6 +274,54 @@ public static class PngImage
 
         NormalizeGamma(rgba, gamma);
         return TgaImage.FromRgba(width, height, rgba);
+    }
+
+    // One row of any kind as 8-bit RGBA. False for an index the palette lacks.
+    private static bool Expand(byte[] row, Header header, byte[] palette, byte[] clear, Span<byte> into)
+    {
+        int channels = header.Channels, depth = header.Depth, most = (1 << depth) - 1;
+        int Raw(int i) => depth switch
+        {
+            8 => row[i],
+            16 => (row[i * 2] << 8) | row[(i * 2) + 1],
+            _ => (row[i * depth / 8] >> (8 - depth - (i * depth % 8))) & most,
+        };
+        byte Level(int i) => (byte)(((Raw(i) * 255) + (most / 2)) / most);
+
+        // Without an alpha channel a file may name one colour as the clear one.
+        bool Clear(int at)
+        {
+            bool all = channels is 1 or 3 && clear.Length >= channels * 2;
+            for (int c = 0; c < channels && all; c++)
+            {
+                all = Raw(at + c) == ((clear[c * 2] << 8) | clear[(c * 2) + 1]);
+            }
+
+            return all;
+        }
+
+        for (int x = 0; x < header.Width; x++)
+        {
+            int at = x * channels;
+            var texel = into.Slice(x * 4, 4);
+            if (header.Type == 3)
+            {
+                int index = Raw(at);
+                if ((index * 3) + 3 > palette.Length)
+                {
+                    return false;
+                }
+
+                palette.AsSpan(index * 3, 3).CopyTo(texel);
+                texel[3] = index < clear.Length ? clear[index] : (byte)255;
+                continue;
+            }
+
+            (texel[0], texel[1], texel[2]) = channels < 3 ? (Level(at), Level(at), Level(at)) : (Level(at), Level(at + 1), Level(at + 2));
+            texel[3] = channels is 2 or 4 ? Level(at + channels - 1) : Clear(at) ? (byte)0 : (byte)255;
+        }
+
+        return true;
     }
 
     // Godot's Image.LoadFromFile drops PNG gAMA. Board textures instead carry the UI's 0.45454
@@ -271,5 +349,13 @@ public static class PngImage
         int p = a + b - c;
         int da = Math.Abs(p - a), db = Math.Abs(p - b), dc = Math.Abs(p - c);
         return da <= db && da <= dc ? a : db <= dc ? b : c;
+    }
+
+    private readonly record struct Header(int Width, int Height, int Depth, int Type)
+    {
+        public int Channels => Type switch { 2 => 3, 4 => 2, 6 => 4, _ => 1 };
+
+        // The bytes of a row without its filter.
+        public long Stride => (((long)Width * Channels * Depth) + 7) / 8;
     }
 }

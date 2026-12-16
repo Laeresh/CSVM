@@ -143,7 +143,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave D, files in and out
 
 12. ☑ Export as `.BM` files and PNGs
-13. ☐ Live editing in other paint programs
+13. ☑ Live editing in other paint programs
 
 ### Wave E, factions
 
@@ -1091,7 +1091,34 @@ paint the pack export leaves out before it writes. PNG export writes each copy a
 The Devastator's fuselage skin is `dev_fusalage` on the model and `DEV_FUSALAGE1.BM` in the
 pattern. Use `PlanePainter.SkinNameFor`. Never write an export into the repository.
 
-## D13 ☐ Live editing in other paint programs
+## D13 ☑ Live editing in other paint programs
+
+**Landed.** Edit Outside in the right column writes the shown skin's or surface copy's three layers as PNGs into a folder in user data
+and opens it. A save of another program is on the plane within a second. The rules are in [plane-painter.md](plane-painter.md),
+"Other paint programs", and the arithmetic in [formats/paint-jobs.md](formats/paint-jobs.md), "Layers edited in another program".
+
+- **Only what changed since the last save comes in.** Each file is compared with what the same file held before. So paint of both
+  sides stays, the last save wins where they meet, and one save is one undo step. The editor never rewrites a file that is out: the
+  other program would not see it, and its next save would undo the editor's paint. Every press hands out a new copy instead.
+- **No silent loss.** A save waits for the end of a stroke and for its plane. Saving and closing the job collect what is there. A
+  refused file is asked about at closing.
+- **No original shading in the job.** What comes back is stored as the least coat over the texel below, not as the texel. A soft
+  brush of 15, 50 and 80 % over nearly half of a detailed shading leaves pure black at that strength, and `ShippedPaintCheck` finds
+  no original. Cloned or smudged detail still gets in as the painter's picture, which the docs say.
+- **Tolerance.** 4 of 255 is no change. More than half of the texels 5 to 32 off is a colour profile, and the file is refused. ⚠ A faint
+  brush over more than half of the picture looks the same and is refused too. Two saves, each over less than half, get through.
+- **Cost**, debug build, at 4x on the Devastator's wing (1024x512): the copy is out after 0.13 s, and a save shows after 0.13 to 0.35 s,
+  with one frame of up to 0.19 s. A changed file of a whole layer costs no more than a part. A copy that is out holds 6 MB for a
+  skin of that size.
+- **Form.** The left tool bar is full, so the button stands under Reset to Shared. The editor fits 1024x768 and 1280x720 in all three
+  languages with the flat view on and off.
+
+**For later items.** `PaintDocument.Bring` takes a whole changed layer as one step. A file's plane and target stay with its copy, so no
+other item has to end the copies, only whoever ends the job.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** "Edit outside" writes a skin's layers as PNGs, and each save in Krita, GIMP or Photoshop shows
 on the plane within a second.

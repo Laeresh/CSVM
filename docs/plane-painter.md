@@ -133,8 +133,31 @@ separate surfaces.
 Paint on the shared skin also shows where a surface has paint of its own: that paint takes the new colour. Reset to
 Shared drops a surface's copy as one undo step, with what placed items draw on it. An item that lies nowhere else goes too.
 
-**Other paint programs.** The layers export as PNG files. While that export is open, the editor reloads
-a file each time another program saves it.
+**Other paint programs.** Edit Outside in the right column writes the shown texture's three layers as PNG files and opens their
+folder. Each time Krita, GIMP, Photoshop or another program saves one of them, the plane shows it within a second. The job has to
+stay open.
+
+| Question | Rule |
+|---|---|
+| What comes in | Only what changed since the last save of that file. One save is one undo step. |
+| Paint on both sides | Both stay. Where they meet, the last save wins, and undo brings the other back. |
+| Paint made in the editor after the press | It is not in the files already handed out. The button hands out a fresh copy in a folder of its own, and the older one goes on working. |
+| Undo in the editor | The other program does not know of it. What was undone stays undone unless that place is painted again. |
+| Another surface or plane | Each copy belongs to the surface it was made of. A save for a plane that is not open waits until it is. |
+| Zones | Red, green and blue are the amounts of the colours 1, 2 and 3. Where they sum to more than is possible they share. Black is bare metal. |
+| Rubbed out | In the free paint file, no paint. In the zones and surface files, the original shows again. |
+| Placed images and texts | They are not in the files and stay above what comes back. |
+| Another size, or no PNG | Refused with a line at the foot, and the layer stays. |
+| Every texel a little off | Up to 4 of 255 is no change. If more than half of the picture is off by a little more, the file is refused, since that is a colour profile at work. |
+| Saving and closing | Both take in what was saved outside first. Closing asks before a refused file is lost. |
+
+The folder is `PaintOutside/<texture>` in user data, beside the recovery copies. The files hold original art, so a place in a git
+working tree is refused. Closing the job deletes them and the program's backups of them. A file saved there under another name,
+such as a `.kra`, stays. What a crash leaves is deleted when the editor opens, once nobody has saved there for a day.
+
+Over the shading, the job stores the painter's own coat and not the picture that came back: a soft dark brush is stored as black at
+its strength. ⚠ Detail of the original that the player clones, smudges or copies to another place is the player's picture then,
+and it does go into the job. The check on shipped jobs looks for such pictures.
 
 **Finished files.** The Export button in the open job's header writes one plane or all of them, as a model pack of `.BM`
 files for a pattern the player picks, as finished PNGs, or as a PNG per layer. Those contain original art, and the dialog

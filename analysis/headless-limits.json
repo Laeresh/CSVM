@@ -22,6 +22,7 @@
     "mod-plane-art": "renders a plane mod into a viewport and reads its pixels back; headless renders none",
     "moon-world-up": "reads the moon's rendered pixels back from a viewport; headless renders none",
     "muzzle-flash-rides-muzzle": "reads the flash quads' drawn instance transforms back, which the headless renderer does not keep",
+    "paint-outside": "reads the plane's texture back after a second picture went up, and the headless renderer keeps only the first",
     "paint-plane-flown": "reads textures back after a second picture went up, and the headless renderer keeps only the first",
     "paint-upload": "reads a texture back after a second picture went up, and the headless renderer keeps only the first",
     "pause-exit-pointer": "reads the OS pointer's visibility from the display server, which headless does not provide",

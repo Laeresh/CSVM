@@ -86,7 +86,7 @@ out the outlines of the linked places once a frame, where the mouse moved. `Show
 flat view, off until turned on, kept in `OptionsDef.PaintTextureView`. Suites `paint-tools`, `paint-plane-alone`, `paint-linked`.
 
 ## src/UI/Paint/PaintSurfacePicker.cs
-The surface list, the linked-places switch and the reset, in the right column so they work without the flat view. List and
+The surface list, the linked-places switch, the reset and Edit Outside, in the right column so they work without the flat view. List and
 switch are one setting. ⚠ Every tool reads `Linked` at the press, and the flat view shows `Surface`: a control that paints
 by another rule can paint where the player does not see it. `NameOf` is a surface's name in the player's language.
 
@@ -99,6 +99,12 @@ closes, and a release outside the view counts. It says in `PaintMessageBar` when
 It also takes the keys for tools, undo, redo, brush size, zoom and the picked item, and files dropped on the window. A text
 field with the focus keeps its own keys. It holds the 3D view's `PaintPlaneHand` and the `PaintItemHand`, whose work it ends
 before anything else touches the document.
+
+## src/UI/Paint/PaintOutsideHand.cs
+The Edit Outside button and what comes back. `Step` looks at the open plane's copies (`PaintOutside.cs`) four times a second on
+another thread, and takes each save between two strokes through `PaintWorkbench.Turn`. `Collect` takes all of them at once, before a
+save and at the end of the job, for other planes too. `Left` is a copy with a save the job does not hold, which `PaintEditor.LetGo`
+asks about, and `Close` deletes the files. ⚠ A test sets `Opener` and `Root`, so no folder window opens. Suite `paint-outside`.
 
 ## src/UI/Paint/PaintItemHand.cs
 Places, picks, moves and changes the items of both views. A shape tool hands it a drawn item (`Place`), `Import` and `Paste`
