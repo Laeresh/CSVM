@@ -79,7 +79,7 @@ internal static class CareerSuites
     // Threat 3 client defences on Hawaii near the mooring (five raiders then three) and far from it (six then two) (B16). The
     // client flies Imperial near and Chicago far (HullChoice).
     private const ulong ClientSeed = 1086;
-    private const ulong FarClientSeed = 450;
+    private const ulong FarClientSeed = 2963;
 
     // A threat 3 zeppelin assault on Hawaii near the mooring, five escorts and three reserves (B12), its target Kyritz (HullChoice).
     private const ulong AssaultSeed = 32;
@@ -89,7 +89,7 @@ internal static class CareerSuites
 
     // The world whose transport the cargo raid photographs beside Hawaii's: C2's cargozep2 from M05.
     private const string RaidWorld = "C2";
-    // A threat 3 escort on Hawaii far from the mooring (B14): Stratoliner on cargozep1's record from M01 (HullChoice), seven raiders then two.
+    // A threat 3 escort on Hawaii far from the mooring (B14): Chicago on cargozep1's record from M01 (HullChoice), seven raiders then two.
     private const ulong EscortSeed = 9;
 
     // A threat 3 ground defence on Hawaii far from the mooring (B19): three buildings, four flak, five raiders then two.
@@ -116,12 +116,12 @@ internal static class CareerSuites
     private const ulong WorldSeed = 1;
 
     // A contract seed whose client keeps the world's own hull (HullChoice), so career-borrowed-hulls sees the borrowed hull.
-    private const ulong BorrowedSeed = 11;
+    private const ulong BorrowedSeed = 4;
 
     // A C3 client defence whose traffic is two hulls (Traffic.Choose).
     private const ulong TrafficSeed = 59;
 
-    // A C2 raid whose transport is Lorain (HullChoice), boarded on the trapeze under its freight deck.
+    // A C2 raid whose transport is Hercules (HullChoice), boarded on its trapeze.
     private const ulong ClassRaidSeed = 47;
 
     // A threat 3 assault on Hawaii whose target is IA1's own hull (HullChoice), boarded at its cargo bay.
@@ -230,8 +230,8 @@ internal static class CareerSuites
     // Every world a port flies, in the install's order.
     private static readonly string[] Worlds = { "C1", "C1B", "C1C", "C2", "C2B", "C3", "C4", "C5" };
 
-    // C2's raids on the cargo zeppelin, one per crane it may fly: 57 flies the stern crane, 42 the side crane and 44 the trapeze.
-    private static readonly ulong[] RaidHookSeeds = { 57, 42, 44 };
+    // C2's raids on the cargo zeppelin, one per crane it may fly: 57 flies the stern crane, 42 the side crane and 49 the trapeze.
+    private static readonly ulong[] RaidHookSeeds = { 57, 42, 49 };
 
     // The raids flown with their zeppelin too low at the controls, by their menu contracts. Then C5's escort, whose client
     // starts at the terminal tower, and C4's assault, whose IAZep route passes over pod4_hi. Then IA1's assault hull on C3
@@ -1396,7 +1396,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-client-defence",
-        "a --career-seed= client defence on C3 (B16), near the mooring (seed 1086, the client flying Imperial) and far from it (seed 450, the "
+        "a --career-seed= client defence on C3 (B16), near the mooring (seed 1086, the client flying Imperial) and far from it (seed 2963, the "
         + "client flying Chicago), each class on M01's cargozep1 record (HullChoice): the client's hull stands on the player's team at that record's position and holds there, beside the gang's Pandora near the mooring and alone far from "
         + "it; the captain's rounds are refused on its pools and a raider's torpedo passes; every raider carries a gas bag round, the first wave going for a gas bag, and ranks "
         + "its own targets. Near, the second wave holds until half the first is down and every raider down wins it; far, the client's hull "
@@ -1463,7 +1463,7 @@ internal static class CareerSuites
         + "with no burnt or broken part shown and M05's hanging pods hidden, its escort down strikes it (none of its engines carries a "
         + "pool, so it has no engine share, and it is marked 'Cargo Zeppelin' with no action and briefed on its escort "
         + "alone while C3's still names its engines) and the captain boards on its crane through the same film. "
-        + "C2's raid flies seeds 57, 42 and 44, one per crane (stern and trapeze on the career's own cargo_hull, side on Liberty), and Lorain on "
+        + "C2's raid flies the career's own cargo_hull on seeds 57, 42 and 49, one per crane (stern, side, trapeze), and Hercules on "
         + "seed 47, each the class the seed picks (HullChoice): each crane "
         + "stands stowed, swings out while the captain holds its hook's approach, carrying its hook point to where the hook-on "
         + "volume hangs, takes the captain only once out, and stows again after it lets the captain go. "
@@ -1634,7 +1634,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-escort",
-        "a --career-seed= escort on C3 (B14, seed 9, far from the mooring): Stratoliner, the class the seed picks (HullChoice) on M01's "
+        "a --career-seed= escort on C3 (B14, seed 9, far from the mooring): Chicago, the class the seed picks (HullChoice) on M01's "
         + "cargozep1 record, deactivated in that record, is woken, shown and flies its M1CargoAlt route on the player's team, every damage pool on that team; the captain's rounds are refused "
         + "on its pools and a raider's torpedo passes; every raider carries a gas bag round and ranks its own targets, the first wave going for a gas bag. A first flight "
         + "downs the first wave, which releases the second and ends nothing, then reaches the escort's time and wins it with raiders "

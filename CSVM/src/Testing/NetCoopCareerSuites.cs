@@ -86,7 +86,7 @@ internal static class NetCoopCareerSuites
     private const float FlyingSpeed = 20f;
 
     // C3's client defence whose client is Chicago, and the assault whose target is Kyritz (HullChoice).
-    private const ulong ClientDefenceSeed = 450;
+    private const ulong ClientDefenceSeed = 2963;
     private const ulong ClassAssaultSeed = 32;
 
     // How far a guest's hull part may stand off its host's at the end of one motion: the pose's rounding, not a lag.
@@ -409,8 +409,8 @@ internal static class NetCoopCareerSuites
     }
 
     [Suite("net-coop-career-hulls",
-        "C3's escort (seed 9), client defence (seed 450) and cargo raid (seed 47), each flown as a co-op career by a host and "
-        + "one guest over a lossy loopback: host and guest fly the same hull from the contract seed, Stratoliner, Chicago and M01's "
+        "C3's escort (seed 9), client defence (seed 2963) and cargo raid (seed 47), each flown as a co-op career by a host and "
+        + "one guest over a lossy loopback: host and guest fly the same hull from the contract seed, Chicago on the first two and M01's "
         + "cargozep1 (HullChoice), each on cargozep1's record; the cargozep1 stands posed by M01's resets on the host and on "
         + "the guest, no destroyed-state part drawing beside its healthy twin; its record, deactivated, is woken on both, and a hit "
         + "on the guest's woken hull spends nothing there, the host deciding its damage; on the patrol near the mooring (seed "

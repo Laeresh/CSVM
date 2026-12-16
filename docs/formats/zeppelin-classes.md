@@ -216,7 +216,7 @@ most hulls, to 15.5 m by 7.4 m on the Pandora.
 |---|---|---|---|---|
 | `small` | 8.8 m by 3.1 m | 6.7 m | 6.3 m | Imperial |
 | `medium` | 13.3 m by 4.1 m | 10.1 m | 9.5 m | Every other class |
-| `large` | 15.7 m by 6.9 m | 11.8 m | 11.2 m | the cargo zeppelin |
+| `large` | 15.7 m by 6.9 m | 11.8 m | 11.2 m | the cargo zeppelin, Hercules, Scimitar |
 
 **A battery on the model.** Each battery is a mark `lbattery<i>` or `rbattery<i>` at its guns' middle. Each gun has its
 own plated casemate `lbroad<n>_case` standing proud of the flank, with a port in it, 9 m apart along the hull so they join
@@ -282,14 +282,15 @@ half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
 | `fins` | rounded |
 | `fins_flat` | a long raked leading edge under a flat top |
 | `fins_steep` | short and upright |
-| `fins_long` | its rudder past the stern (Kyritz, Legacy) |
-| `fins_swept` | the rudder raked aft |
+| `fins_long` | its rudder past the stern (Kyritz, Legacy, Machiavellie) |
+| `fins_swept` | the rudder raked aft (Paladin, Hercules) |
 | `fins_arc` | a flat top over a rounded leading edge |
 | `fins_raked` | large, raked hard, its tip trailing past the stern (Chicago) |
 | `fins_low` | long and low, nearly rectangular, ending ahead of a pointed tail (Stonewall) |
 | `fins_fish` | a fish tail: crescent lobes reaching out past the envelope, swept back to tips past the stern (San Jacinto, Liberty) |
 | `fins_notch` | a trailing edge notched to two points past the stern (Altsoba) |
-| `fins_box` | square slabs reaching far past the stern, the leading corner cut (Lorain) |
+| `fins_box` | square slabs reaching far past the stern, the leading corner cut (Lorain, Cleveland, Scimitar) |
+| `fins_round` | an upright leading edge and a flat top, the trailing edge one round curve past the stern (Sentinel) |
 | `fins_flare` | upright vanes, waisted half way out and broad again at the tip (Stratoliner) |
 | `fins_tri_y` | an inverted Y of three swept fins, one under the keel and two raised 30 degrees off the waist; the leading edge rises steeply off the hull, runs shallower across the middle and rakes back to a tip past the stern, through the original's outline (`TRI_Y`) (Imperial) |
 | `fins_star` | a star of five vanes 72° apart, one on the spine; each a long blade whose leading edge rakes straight back from 0.7 of the hull's half-length to a tip past the stern, its trailing edge level past the stern, reaching out 1.65 times the half-height (Sealth) |
@@ -367,6 +368,12 @@ warning, and the build logs the job it wears on its `painted as` line.
 | `altsoba` | nation | `windwarriors`: the first job's toothed bands over colour 1, the nose and fins in colour 2 | Altsoba | |
 | `paladin` | corporation | `flyinghangar`: colour 2 with two broad bands of colour 1, the first edged in colour 3, fins 1 | none | |
 | `lorain` | corporation | `cleveland`: colour 1, the flanks under 20° below the waist in colour 3 with a line of colour 2 over them, fins 3 | none | |
+| `cleveland` | corporation | `lakefreight`: colour 2, colour 1 over 30° above the waist with a line of colour 3 under it, a leaning band of colour 3, fins 3 | none | |
+| `hercules` | corporation | `workhorse`: colour 1, the flanks under 30° below the waist and the nose in colour 2 with a line of colour 3, fins 2 | none | |
+| `machiavellie` | nation | `curelom`: colour 1, the nose and a band in colour 2, the band edged in colour 3, fins 2 | none | |
+| `machiavellie` | pirate | `prince`: two sweeps in colours 2 and 3 over colour 1, fins 3 | none | |
+| `scimitar` | pirate | `cutlass`: the same two sweeps | none | |
+| `sentinel` | nation | `lookout`: the bare canvas, the nose in colour 1, two bowed bands in colours 2 and 1, fins 1 | none | |
 | `liberty` | nation | `appalachia`: colour 1, colour 2 under 20° below the waist, fins 2 | none; Appalachia flies six Libertys | |
 | `cargo_hull` | corporation | `lorain`: colour 1, a band of colour 2 from 5° to 32° over the waist crossed by two bands of colour 1, three pinstripes of colour 3 | Lorain | |
 | `cargo_hull` | pirate | `phoenix`: colour 1 over the waist, colour 3 under it, a line of colour 1 at the waist with a row of colour 1 teeth hanging from it every 48 m | Phoenix | |
@@ -378,7 +385,11 @@ fins 1 (German); `tacoma`, colour 2 over colour 1 below 15° above the waist fro
 the edge clean, the fins 2 (Pacifica); `bluebonnet`, colour 2 with the flanks under 50° below the waist in colour 3, the
 fins 3 (Republic of Texas); `liberty`, the bare canvas with a waistband of ±16° in colour 1, the fins bare (Empire State); and `stratoliner`, the bare
 canvas with three pointed stripes, the keel over the decks and the fins in colour 1 and the nose in colour 2 (British).
-Paladin's first corporation job is always worn by Blake Aviation.
+Paladin's first corporation job is always worn by Blake Aviation, and Sentinel's first nation job, three bowed bands in
+colour 2 over colour 1, by the Nation of Hollywood.
+
+A band round the hull can lean or bow: an area's edges take values past ±90°, so a pair such as `[-90, 250]` draws an edge
+that climbs the whole flank within a short stretch (Cleveland, Hercules, Sentinel).
 
 The pictures are the journal's; a paint job takes only the placement of its bands and blocks, never their colours,
 lettering or emblems.
@@ -493,7 +504,12 @@ has none, and the three nearest parts.
 | `altsoba` | 0.5 | slid 14 m forward, clear of a spine turret | `gun9`, 2.9 m |
 | `paladin` | 0.2, 0.4, 0.6, 0.8 | slid 10 m aft, 11 m forward, 1 m aft and 11 m forward, clear of the turrets, the logos, an engine pod and the fins | `gun10`, 2.1 m; the logos, 2.3 m; `leng3_prop`, 2.8 m; the fins, 2.2 m |
 | `lorain` | 0.25, 0.5, 0.75 | all at the seam | the gondola, 18.1 m; `leng3_prop`, 16.9 m; `leng5_prop`, 4.3 m |
-| `stratoliner` | 0.2, 0.4, 0.6, 0.8 | the first three at the seam; 0.8 slid 12 m aft, clear of the spine mast | the keel mast, 34.9 m; `leng1`, 9.8 m; `leng3`, 9.8 m; the spine mast, 2.5 m |
+| `stratoliner` | 0.2, 0.4, 0.6, 0.8 | the first three at the seam; 0.8 slid 12 m aft, clear of the spine mast | the keel mast, 34.9 m; `leng1`, 14.2 m; `leng3`, 14.2 m; the spine mast, 2.6 m |
+| `cleveland` | five | the first three at the seam; the fourth slid 5 m forward, clear of the logos; the last slid 14 m aft, clear of an engine pod | `leng1_prop`, 2.1 m; `leng2`, 8.0 m; the gondola, 24.2 m; the logos, 2.2 m; `leng4_prop`, 2.9 m |
+| `hercules` | 0.25, 0.5, 0.75 | 0.25 slid 11 m and 0.5 slid 16 m forward, each clear of an engine pod; 0.75 at the seam | `leng1`, 2.3 m; `leng2`, 2.5 m; the fins, 22.9 m |
+| `machiavellie` | five | all but the last at the seam, the third slid 1 m aft (the last meets the fins within its reach) | the fore gondola, 30.0 m; `leng2`, 9.0 m; `gun4`, 2.1 m; `leng5_prop`, 8.6 m |
+| `scimitar` | 0.5 | at the seam | `gun1`, 16.8 m |
+| `sentinel` | 1/3, 2/3 | the first slid 19 m forward, clear of a spine turret; the second at the seam | `gun0`, 2.8 m; `leng3_prop`, 7.3 m |
 | `cargo_hull` | z −194, −64, 64, 194 | −194 (−64 and 64 cross the deck, 194 the fins, within their reach) | `gun0`, 16.4 m |
 
 A built hull shows `wires` where its class's `shape.wires` is `true` (Kyritz, Sealth), or where the caller asks for them, as the
@@ -697,6 +713,10 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   the role and the engines alone: their lengths, sizes and Lorain's guns are guesses from the pictures. The picture shows
   Lorain's deck empty ahead of its freight house; the tanks on it are those the journal draws on the Cleveland, the same
   hull's slower form. Stratoliner's picture also shows three pods a side under its engines, which its count of eight leaves out.
+  Cleveland's, Hercules's, Machiavellie's, Scimitar's (the journal's "Scimatar") and Sentinel's are read off their journal
+  pictures, with leaner bows than drawn on Machiavellie and Scimitar. For these five the journal prints the maker and the
+  role, Cleveland's and Scimitar's engines and Scimitar's turret places; their lengths, sizes, gas bags and gun calibres
+  are guesses. Sentinel's picture droops its nose and Machiavellie's mounts a gun on each flank fore and aft; the kit draws neither.
   Imperial's is measured from the original game's hull of the same ship (`workersvoyagezep`, C1 and C5), scaled to the
   journal's length: its proportions, ends, fins, gallery and decks, the gallery's section, ends and floor-door hinge,
   the fins' outline, pod and bag stations and its paint bands. Only those numbers are taken; the model is the kit's own.

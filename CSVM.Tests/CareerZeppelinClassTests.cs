@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using CSVM.Flight.Hangar;
@@ -48,13 +49,37 @@ public class CareerZeppelinClassTests
         Assert.Equal("Owned", state.Zeppelin.ClassRefusal("echo"));
         Assert.False(state.Zeppelin.BuyClass("echo"));
         Assert.Equal(150_000, state.Zeppelin.ClassPrice("chicago"));
+        string name = state.Zeppelin.ClassesOnOffer.First(c => state.Zeppelin.ClassPrice(c) <= 200_000);
 
-        Assert.True(state.Zeppelin.BuyClass("chicago"));
+        Assert.True(state.Zeppelin.BuyClass(name));
 
-        Assert.Equal("chicago", state.Zeppelin.Class);
-        Assert.Equal(50_000, state.Ledger.Cash);
+        Assert.Equal(name, state.Zeppelin.Class);
+        Assert.Equal(200_000 - state.Zeppelin.ClassPrice(name), state.Ledger.Cash);
         Assert.Equal("Not enough cash", state.Zeppelin.ClassRefusal("imperial"));
         Assert.Equal(new[] { "echo", "ridgerunner", "san_jacinto", "sealth", "chicago", "kyritz", "paladin", "stonewall", "imperial", "legacy" }, Zeppelin.ClassesForSale);
+    }
+
+    [Fact]
+    public void AShipyard_SellsThreeClassesAWeek_AndEveryClassInTime()
+    {
+        var state = Gang(cash: 1_000_000);
+        Assert.Empty(state.Zeppelin.ClassesOnOffer);
+        Assert.True(state.Voyage.MoorAt("hollywood"));
+        var first = state.Zeppelin.ClassesOnOffer;
+        Assert.Equal(first, state.Zeppelin.ClassesOnOffer);
+        string missing = Zeppelin.ClassesForSale.First(c => c != "echo" && !first.Contains(c));
+        Assert.False(state.Zeppelin.BuyClass(missing));
+
+        var seen = new HashSet<string>();
+        for (int week = 0; week < 30; week++)
+        {
+            var offer = state.Zeppelin.ClassesOnOffer;
+            Assert.Equal(3, offer.Count);
+            seen.UnionWith(offer);
+            state.AdvanceDays(CareerTunes.DaysPerWeek);
+        }
+
+        Assert.Equal(Zeppelin.ClassesForSale.Where(c => c != "echo").ToHashSet(), seen);
     }
 
     [Fact]

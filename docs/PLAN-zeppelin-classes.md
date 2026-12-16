@@ -184,6 +184,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 41. ☑ Liberty class
 42. ☑ Lean bows, straight rudder hinges, engine sizes
 43. ☑ Ridgerunner, Altsoba, Paladin, Lorain and Stratoliner classes
+44. ◐ Cleveland, Hercules, Machiavellie, Scimitar and Sentinel classes
 
 ## Dependency and parallelism notes
 
@@ -2274,14 +2275,34 @@ measured: 13.0 m by 3.8 m on most hulls, 15.5 m by 7.4 m on the Pandora.
 - **Passenger decks.** A second gondola form, `tiered`, and canvas `masts` on the spine or the keel. Stratoliner carries
   both (British, eight engines, three speed stripes).
 - **Fins.** Three tails: `fins_notch`, `fins_box` and `fins_flare`.
-- **Suite seeds.** The client defences fly seeds 1086 (Imperial) and 450 (Chicago). `HullChoiceTests` ties each suite
+- **Suite seeds.** The client defences fly seeds 1086 (Imperial) and 2963 (Chicago). `HullChoiceTests` ties each suite
   seed to its class, so a further class that moves a pick fails there.
-- **Shipyard page.** Its refusals stand at the page's foot, under a list of ten classes and the strafe wires.
+- **Shipyard.** A yard sells three classes a week (`CareerTunes.ShipyardClasses`), drawn from its port's seed and the week,
+  never the gang's own hull.
 
 **Verified.** The complete battery, the 95 release-tier career, zeppelin and co-op suites, and
-`zeppelin-class-live-*` for the five hulls. A raid boards Lorain on its trapeze, and an escort guards Stratoliner.
+`zeppelin-class-live-*` for the five hulls.
 
-**Still open.** The user's look verdict. The journal prints neither Lorain's nor Stratoliner's length, size or lift, and
-Altsoba's length is a guess. Cleveland, Lorain's slower form with a deck full of tanks, is a class file away.
+**Still open.** The user's look verdict. The journal prints neither Lorain's nor Stratoliner's length, size or lift; Stratoliner's
+708 m is the user's choice of about 700 m at an unchanged beam, and
+Altsoba's length is a guess.
 
 **Evidence (confidence: lead-only).** The journal's stat blocks and pictures of the five.
+
+## I44 ◐ Cleveland, Hercules, Machiavellie, Scimitar and Sentinel classes
+
+**Landed.** Twenty hulls in all, the cargo zeppelin counted.
+
+- **Cargo.** Cleveland (Empire State: eight engines, Slow, Lorain's freight deck full of tanks, six gas bags) and Hercules
+  (Hughes Aviation: four large engines, a deep pointed hull, a cargo bay). A contract for or against Hughes Aviation flies
+  Hercules, since a nation's own class is preferred.
+- **Warships.** Machiavellie (Industrial States, Kahn & Sons: a battleship of ten engines and ten twin .50 turrets, no siege
+  guns), and the patrols Scimitar (Kahn & Sons) and Sentinel (Hollywood). None has a plane reserve, so no shipyard sells one.
+- **Fins and paint.** One tail, `fins_round`, and leaning bands by edges past ±90°.
+
+**Verified.** The complete battery and the 100 release-tier career, zeppelin and co-op suites, `zeppelin-class-live-*` for
+the five among them. A raid boards Hercules on its trapeze.
+
+**Still open.** The user's look verdict. The journal prints no length for any of the five.
+
+**Evidence (confidence: lead-only).** The journal's entries and pictures of the five.

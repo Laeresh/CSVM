@@ -147,7 +147,7 @@ public sealed class ZeppelinClassTests
         Assert.Equal(new[] { ("trapeze", 0.11f), ("side", 0.22f) }, liberty.Hooks.Select(h => (h.Kind, h.At)));
     }
 
-    /// <summary>The journal prints no lift for Paladin, Lorain and Stratoliner, so an override counts their gas bags. Altsoba's
+    /// <summary>The journal prints no lift for Paladin, Lorain, Stratoliner and the five after them, so an override counts their gas bags. Altsoba's
     /// lift is a span, whose upper end counts.</summary>
     [Fact]
     public void ThePatrolsTheCarrierAndTheLinersResolveTheirJournalFigures()
@@ -162,7 +162,12 @@ public sealed class ZeppelinClassTests
         Assert.Equal((249, 2, 8, 34f, 10, 0), Of("altsoba"));
         Assert.Equal((282, 5, 8, 18f, 12, 36), Of("paladin"));
         Assert.Equal((644, 4, 16, 34f, 4, 0), Of("lorain"));
-        Assert.Equal((595, 5, 8, 18f, 0, 0), Of("stratoliner"));
+        Assert.Equal((708, 5, 8, 18f, 0, 0), Of("stratoliner"));
+        Assert.Equal((563, 6, 8, 18f, 2, 0), Of("cleveland"));
+        Assert.Equal((483, 4, 4, 18f, 2, 0), Of("hercules"));
+        Assert.Equal((684, 6, 10, 18f, 10, 0), Of("machiavellie"));
+        Assert.Equal((322, 2, 4, 34f, 4, 0), Of("scimitar"));
+        Assert.Equal((382, 3, 8, 34f, 3, 0), Of("sentinel"));
         var paladin = Shipped("paladin");
         Assert.Equal((1, 1, 1.75f), (paladin.BatteriesPerFlank, paladin.BatteryGuns, paladin.BatteryDamageFactor));
     }

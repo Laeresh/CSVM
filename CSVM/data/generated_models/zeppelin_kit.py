@@ -429,6 +429,7 @@ TAILS = {
     "fins_star": lambda f, e: (float(np.interp(f, (0.0, 0.5, 1.0), (190.0, 190.0, 352.0))), 362.0),  # long raked vanes past the stern
     "fins_notch": lambda f, e: (195.0 + 82.0 * f, 342.0 + 84.0 * abs(f - 0.5)),    # each trailing edge notched to two points past the stern
     "fins_box": lambda f, e: (264.0 + 100.0 * max(0.0, f - 0.72), 378.0),          # square slabs far past the stern, the outer corner cut
+    "fins_round": lambda f, e: (232.0, 306.0 + 24.0 * e),                 # an upright leading edge, the trailing edge one round curve
     "fins_flare": lambda f, e: tuple(float(np.interp(f, (0.0, 0.25, 0.5, 0.75, 1.0), edge)) for edge in FLARE),   # waisted vanes, broad again at the tip
 }
 # fins_tri_y's leading and trailing edges, each (span share, z) through the original's fin outline: a root swept steeply
@@ -442,13 +443,13 @@ FLARE = ((226.0, 262.0, 282.0, 290.0, 286.0), (324.0, 320.0, 320.0, 328.0, 346.0
 FISH = (((0.0, 262.0), (0.2, 270.0), (0.26, 278.0), (0.32, 284.5), (0.42, 290.5), (0.52, 295.5), (0.65, 301.0), (0.77, 307.0), (0.87, 314.0), (0.95, 324.0), (0.985, 332.5), (1.0, 341.0)),
         ((0.0, 324.5), (0.13, 324.5), (0.3, 322.3), (0.42, 322.6), (0.57, 324.7), (0.7, 328.6), (0.8, 332.6), (0.9, 337.4), (1.0, 342.5)))
 # The rudder's hinge where a form's trailing edge is bowed: its inner and outer end as (span share, z).
-HINGES = {"fins_fish": ((0.36, 308.5), (0.9, 323.5)), "fins_tri_y": ((0.54, 310.5), (0.86, 325.0)), "fins_notch": ((0.15, 322.0), (0.95, 322.0)), "fins_flare": ((0.42, 306.0), (0.92, 320.0))}
+HINGES = {"fins_round": ((0.2, 305.0), (0.92, 305.0)), "fins_fish": ((0.36, 308.5), (0.9, 323.5)), "fins_tri_y": ((0.54, 310.5), (0.86, 325.0)), "fins_notch": ((0.15, 322.0), (0.95, 322.0)), "fins_flare": ((0.42, 306.0), (0.92, 320.0))}
 # A fin form's span shares where it is drawn through more stations than the cross tails' seven.
 STATIONS = {"fins_tri_y": (0.05, 0.3, 0.48, 0.54, 0.6, 0.7, 0.8, 0.86, 0.92, 0.95, 0.978, 0.99, 0.998),
             "fins_flare": (0.05, 0.15, 0.25, 0.42, 0.5, 0.6, 0.75, 0.85, 0.92, 0.97, 0.998),
             "fins_notch": (0.05, 0.15, 0.3, 0.42, 0.5, 0.58, 0.7, 0.85, 0.95, 0.995),
             "fins_fish": (0.05, 0.2, 0.26, 0.32, 0.36, 0.42, 0.52, 0.65, 0.77, 0.84, 0.9, 0.95, 0.985, 0.998)}
-SPANS = {"fins_raked": 86.0, "fins_fish": 74.5, "fins_tri_y": 102.0, "fins_star": 81.0, "fins_notch": 50.0, "fins_box": 64.0, "fins_flare": 66.0}   # a cross tail's span where it is not TIP
+SPANS = {"fins_round": 50.0, "fins_raked": 86.0, "fins_fish": 74.5, "fins_tri_y": 102.0, "fins_star": 81.0, "fins_notch": 50.0, "fins_box": 64.0, "fins_flare": 66.0}   # a cross tail's span where it is not TIP
 # A tail of other than four fins: its fins' directions round the hull, degrees from starboard toward the spine. fins_tri_y
 # is an inverted Y, one fin under the keel and two raised 30 degrees off the waist; fins_star five vanes 72 degrees apart,
 # one on the spine.

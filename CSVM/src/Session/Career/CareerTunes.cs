@@ -307,6 +307,9 @@ public sealed record CareerTunes
         ["Extra Large"] = 250000,
     };
 
+    /// <summary>TUNE. How many zeppelin classes a shipyard has for sale in a week.</summary>
+    public int ShipyardClasses { get; init; } = 3;
+
     /// <summary>TUNE. The shipyard's price of strafe wires strung around the gang's hull, whatever its class.</summary>
     public int ZeppelinWiresPrice { get; init; } = 10000;
 

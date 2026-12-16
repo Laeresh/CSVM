@@ -27,7 +27,7 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
     /// <summary>The hull's row, under the modules; a press picks it and shows the shipyard's classes.</summary>
     public const string HullKey = "LZ_HULL";
 
-    /// <summary>A shipyard class's row on the right page ahead of its index in <see cref="Zeppelin.ClassesForSale"/>; a press buys it.
+    /// <summary>A shipyard class's row on the right page ahead of its index in <see cref="Zeppelin.ClassesOnOffer"/>; a press buys it.
     /// The strafe wires' row follows the last class.</summary>
     public const string ClassRowPrefix = "LZ_CLASS_";
 
@@ -199,7 +199,7 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
 
     /// <summary>UPGRADE, then the wrecked cells' repairs at the yard and in the shop; with the hull picked, its classes, with the livery picked, the liveries.</summary>
     public override IEnumerable<string> PickActions() => _hull
-        ? Enumerable.Range(0, Zeppelin.ClassesForSale.Count + 1).Select(i => ClassRowPrefix + i.ToString(CultureInfo.InvariantCulture))
+        ? Enumerable.Range(0, (Career.Current?.Zeppelin.ClassesOnOffer.Count ?? 0) + 1).Select(i => ClassRowPrefix + i.ToString(CultureInfo.InvariantCulture))
         : _livery ? Enumerable.Range(0, Zeppelin.Liveries.Count).Select(i => LiveryRowPrefix + i.ToString(CultureInfo.InvariantCulture))
         : new[] { CareerPortPage.ModuleRowPrefix + ((int)_pick).ToString(CultureInfo.InvariantCulture), CareerPortPage.CellsYardKey, CareerPortPage.CellsQueueKey };
 
@@ -247,10 +247,9 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
         // Each control's refusal as the content words it, named by its control, above the plaques. A class's is the
         // shipyard's own, written once.
         var refused = _hull
-            ? CareerZeppelinContent.ClassRows(Career, state).Select(c => c.Why).OfType<string>().Where(w => w != Lines.Text("career_zeppelin.owned")).Distinct().ToList()
+            ? CareerZeppelinContent.ClassRows(Career, state).Select(c => c.Why).Prepend(state.Zeppelin.YardRefusal(0)).OfType<string>().Where(w => w != Lines.Text("career_zeppelin.owned")).Distinct().ToList()
             : Controls(_yard).Where(c => c.Why != null).Select(c => c.Label + ": " + c.Why).ToList();
-        // The classes' page has no plaques, and its list reaches into their room.
-        float foot = PageFoot - (_hull ? 0f : FootPlaqueHeight) - 8f - (refused.Count * LinePitch);
+        float foot = PageFoot - FootPlaqueHeight - 8f - (refused.Count * LinePitch);
         for (int i = 0; i < refused.Count; i++)
         {
             Write(layers, refused[i], right, foot + (i * LinePitch), TextWidth, DetailSize, bold: false, Alarm);

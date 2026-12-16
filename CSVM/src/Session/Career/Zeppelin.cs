@@ -62,7 +62,7 @@ public sealed class Zeppelin
 
     internal Zeppelin(CareerState career) => _career = career;
 
-    /// <summary>The classes the shipyard sells, by price then name: every shipped class with a reserve, since the hangar
+    /// <summary>The classes the shipyards sell between them, by price then name: every shipped class with a reserve, since the hangar
     /// deck's cap scales by it.</summary>
     public static IReadOnlyList<string> ClassesForSale =>
         ZeppelinCatalogue.Shipped.Classes.Values.Where(c => c.Reserve > 0)
@@ -73,6 +73,25 @@ public sealed class Zeppelin
     /// livery brings its kind's pattern mask, its colours and its logo.</summary>
     public static IReadOnlyList<Faction> Liveries =>
         Factions.Shipped.All.Where(f => f.Livery != null || f.Paint != null).Prepend(CargoHull.Gang).ToList();
+
+    /// <summary>The classes the moored port's shipyard sells this week, in <see cref="ClassesForSale"/>'s order, never the gang's
+    /// own. Empty under way or without a shipyard. Drawn from the port's seed and the week, so the save keeps none of it.</summary>
+    public IReadOnlyList<string> ClassesOnOffer
+    {
+        get
+        {
+            var voyage = _career.Voyage;
+            if (voyage.Held != null || !voyage.Moored.Shipyard)
+            {
+                return Array.Empty<string>();
+            }
+
+            var dice = CareerDice.For(voyage.PortAt(voyage.Moored.Id)!.Seed, "shipyard", _career.Week);
+            var offer = ClassesForSale.Select((name, i) => (name, Draw: dice.Next(i))).Where(c => c.name != Class)
+                .OrderBy(c => c.Draw).Take(Tunes.ShipyardClasses).Select(c => c.name).ToHashSet();
+            return ClassesForSale.Where(offer.Contains).ToList();
+        }
+    }
 
     /// <summary>The gang's zeppelin class, a shipped class's name, <see cref="CareerTunes.ZeppelinBaseClass"/> until one is bought.</summary>
     public string Class
@@ -166,10 +185,10 @@ public sealed class Zeppelin
     public string? ClassRefusal(string name) => name == Class ? Lines.Text("career_zeppelin.owned") : YardRefusal(ClassPrice(name));
 
     /// <summary>Pays <see cref="ClassPrice"/> and makes <paramref name="name"/> the gang's class at once, every module keeping its
-    /// level. Refused, changing nothing, for any <see cref="ClassRefusal"/>.</summary>
+    /// level. Refused, changing nothing, for any <see cref="ClassRefusal"/> or a class not among <see cref="ClassesOnOffer"/>.</summary>
     public bool BuyClass(string name)
     {
-        if (ClassRefusal(name) != null)
+        if (ClassRefusal(name) != null || !ClassesOnOffer.Contains(name))
         {
             return false;
         }
@@ -301,18 +320,19 @@ public sealed class Zeppelin
         }
     }
 
-    // A per-level count scaled by a class's figure, rounded as the tunes' costs are.
-    private static int Scaled(int count, double factor) => (int)Math.Round(count * factor, MidpointRounding.AwayFromZero);
-
-    // The yard's charge; every caller refused a finished career first, as the hub's purchases do.
-    private void Pay(LedgerCategory category, int amount, string note) => _career.Ledger.TrySpend(_career.Day, category, amount, note);
-
-    // The shipyard takes one job at a time, only at a shipyard port, and only one cash covers.
-    private string? YardRefusal(int cost) =>
+    /// <summary>Why the shipyard refuses a job of <paramref name="cost"/>, or null: it takes one at a time, at a shipyard port,
+    /// if cash covers it.</summary>
+    internal string? YardRefusal(int cost) =>
         _career.Finished ? Lines.Text("career.the_career_is_over")
         : _career.Voyage.Held != null ? Lines.Text("career.the_zeppelin_is_under")
         : !_career.Voyage.Moored.Shipyard ? Lines.Text("career_zeppelin.no_shipyard_at_this")
         : InYard ? Lines.Text("career_zeppelin.the_shipyard_is_already")
         : !_career.Ledger.CanAfford(cost) ? Lines.Text("career.not_enough_cash")
         : null;
+
+    // A per-level count scaled by a class's figure, rounded as the tunes' costs are.
+    private static int Scaled(int count, double factor) => (int)Math.Round(count * factor, MidpointRounding.AwayFromZero);
+
+    // The yard's charge; every caller refused a finished career first, as the hub's purchases do.
+    private void Pay(LedgerCategory category, int amount, string note) => _career.Ledger.TrySpend(_career.Day, category, amount, note);
 }

@@ -64,17 +64,17 @@ internal static class CareerZeppelinContent
         return string.Join('\t', string.Empty, Utils.Lines.Format("career_zeppelin.hull_row", Title(name), Session.World.ZeppelinCatalogue.Shipped.Classes[name].SizeClass), string.Empty);
     }
 
-    /// <summary>The shipyard's classes in <see cref="Zeppelin.ClassesForSale"/>'s order, then the strafe wires, each with its refusal
-    /// and what a press does. A row's cells are its name (a class's with its size class), then its price, or Owned.</summary>
+    /// <summary>The shipyard's classes of the week (<see cref="Zeppelin.ClassesOnOffer"/>), then the strafe wires, each with its refusal
+    /// and what a press does. A row's cells are its name (a class's with its size class), then its price, or the wires' Owned.</summary>
     public static List<(string Text, string? Why, Func<bool> Act)> ClassRows(CareerFeature career, CareerState state)
     {
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(state);
         var classes = Session.World.ZeppelinCatalogue.Shipped.Classes;
         string owned = Utils.Lines.Text("career_zeppelin.owned");
-        return Zeppelin.ClassesForSale.Select(name => (
+        return state.Zeppelin.ClassesOnOffer.Select(name => (
             string.Join('\t', string.Empty, Utils.Lines.Format("career_zeppelin.class_row", Title(name), classes[name].SizeClass),
-                name == state.Zeppelin.Class ? owned : Money(state.Zeppelin.ClassPrice(name))),
+                Money(state.Zeppelin.ClassPrice(name))),
             state.Zeppelin.ClassRefusal(name),
             (Func<bool>)(() => career.BuyZeppelinClass(name))))
             .Append((string.Join('\t', string.Empty, Utils.Lines.Text("career_zeppelin.wires_row"), state.Zeppelin.Wires ? owned : Money(state.Tunes.ZeppelinWiresPrice)),

@@ -19,7 +19,7 @@ public class CareerClientDefenceTests
     // The suite's --career-seed= client defences on C3, threat 3: near the mooring, five raiders then
     // three, and far from it, six then two.
     private const ulong ClientSeed = 1086;
-    private const ulong FarClientSeed = 450;
+    private const ulong FarClientSeed = 2963;
 
     private static readonly CareerTunes Tunes = CareerTunes.Default;
 

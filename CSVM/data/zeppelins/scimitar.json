@@ -1,0 +1,82 @@
+{
+  "journal": {
+    "nation": "Industrial States of America",
+    "maker": "Kahn & Sons Shipping Co.",
+    "role": "Patrol",
+    "size": "Small",
+    "length_ft": 800,
+    "engines": 4,
+    "turrets": [
+      { "count": 1, "kind": "gun", "place": "nose", "calibre": ".50" },
+      { "count": 1, "kind": "gun", "place": "dorsal", "calibre": ".50" },
+      { "count": 1, "kind": "gun", "place": "gondola", "calibre": ".50" },
+      { "count": 1, "kind": "gun", "place": "tail", "calibre": ".50" }
+    ]
+  },
+  "shape": {
+    "beam": 55,
+    "height": 55,
+    "bow": 0.22,
+    "nose": "fair",
+    "stern": 0.36,
+    "stern_power": 1.8,
+    "stern_tip": 0,
+    "fins": "fins_box",
+    "gondolas": [{"from": 0.1, "to": 0.5, "width": 11, "height": 6, "form": "streamlined"}],
+    "engine_rows": [{"from": 0.39, "to": 0.7, "count": 2, "height": 0.0, "size": "large"}],
+    "logo": { "at": 0.25, "half": 13, "above": 3 },
+    "hooks": [{"kind": "trapeze", "at": 0.62}],
+    "masks": {
+      "nation": {
+        "base": 1,
+        "fins": 2,
+        "areas": [
+          { "colour": 2, "stations": [0.0, 0.1] },
+          { "colour": 3, "stations": [0.1, 0.115], "clean": true },
+          { "colour": 2, "stations": [0.21, 0.23], "clean": true },
+          { "colour": 2, "stations": [0.27, 0.29], "clean": true }
+        ]
+      },
+      "corporation": {
+        "base": 1,
+        "fins": 2,
+        "areas": [
+          { "colour": 2, "stations": [0.04, 0.9], "above": [6, 6], "below": [22, 22], "clean": true },
+          { "colour": 3, "stations": [0.04, 0.9], "above": [0, 0], "below": [4, 4], "clean": true }
+        ]
+      },
+      "security": {
+        "base": 0,
+        "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0, 0.12] },
+          { "colour": 2, "stations": [0.12, 0.15], "clean": true },
+          { "colour": 1, "stations": [0.88, 1], "clean": true }
+        ]
+      },
+      "pirate": [
+        {
+          "name": "scimitar",
+          "base": 1,
+          "fins": 3,
+          "areas": [
+            { "colour": 2, "stations": [0.215, 0.235], "clean": true },
+            { "colour": 2, "stations": [0.265, 0.285], "clean": true }
+          ]
+        },
+        {
+          "name": "cutlass",
+          "base": 1,
+          "fins": 3,
+          "areas": [
+            { "colour": 2, "stations": [0.08, 0.4], "above": [-90, 20], "below": [-30, 90] },
+            { "colour": 3, "stations": [0.5, 0.82], "above": [-90, 20], "below": [-30, 90] }
+          ]
+        }
+      ]
+    }
+  },
+  "overrides": {
+    "gas_bags": 2
+  }
+}

@@ -18,7 +18,7 @@ public class CareerTrainDefenceTests
     // Every --career-seed= a suite, a menu aid or a unit test pins, whose first offer must keep its job (CareerAirRaceTests' list).
     internal static readonly ulong[] PinnedSeeds =
     {
-        0, 1, 3, 5, 7, 8, 9, 10, 15, 32, 1086, 42, 46, 47, 50, 51, 63, 70, 108, 129, 136, 166, 179, 183, 284, 360, 399, 598, 623, 656, 450, 1707, 2198,
+        0, 1, 3, 5, 7, 8, 9, 10, 15, 32, 1086, 42, 46, 47, 50, 51, 63, 70, 108, 129, 136, 166, 179, 183, 284, 360, 399, 598, 623, 656, 2963, 1707, 2198,
         7711, 7717, 14136, 41414, 51234, 0xFAC7, 0x0B7_1095, 0x0badcafe0bad1dea, 0x1A0_3A4, 0x1E6_E2D5, 0x2E_99, 0x4A_01, 0x4A_03, 0x4A_06,
         0x57A, 0x7A_3E1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA8, 0xB16, 0xC21, 0xC22, 0xC23, 0xC38, 0xC39, 0xC4A7, 0xC5_2026, 0xfeedfacecafebeef,
         0xDEF, 0xB0A2D, 0x462,

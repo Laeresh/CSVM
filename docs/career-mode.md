@@ -346,8 +346,11 @@ module levels (`zeppelin.class`); a save without one, or naming a class the game
 reads as Echo. The class scales three module rows against Echo, rounded half away from zero:
 the hangar deck by its plane reserve, the cargo hold by its lift, and the engines' travel days by
 Echo's speed over its own. Echo keeps the table above at every level. The Zeppelin tab's last row
-names the hull; picking it lists every class with a plane reserve on the right page, priced by
-size class (`CareerTunes.ZeppelinClassPrices`), and buying one at a shipyard replaces the hull.
+names the hull; picking it lists what the port's shipyard sells that week on the right page: three
+classes (`CareerTunes.ShipyardClasses`), drawn from the port's seed and the week among those with a
+plane reserve and never the gang's own. They are priced by size class
+(`CareerTunes.ZeppelinClassPrices`), and buying one replaces the hull. A port without a shipyard
+lists none.
 The list ends on Strafe wires, priced at `CareerTunes.ZeppelinWiresPrice` ($10,000, a first value),
 which a shipyard strings around the hull at once and which stay through a change of class. The save
 keeps them as `zeppelin.wires`, written only once bought; a save without it has none. A menu sortie

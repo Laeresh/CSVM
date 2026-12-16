@@ -6829,7 +6829,7 @@ public class OriginalLogbookTests
         var shell = Bridge(out var career);
         var state = career.Current!;
         Assert.True(state.Voyage.MoorAt("hollywood"));
-        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 200_000);
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 400_000);
         Press(shell, OriginalLogbookScreen.TabKey(6));
         Assert.Equal("\tHull: Echo, Small\t", Row(shell, CareerZeppelinSpread.HullKey).Label);
         Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerZeppelinSpread.ClassRowPrefix, StringComparison.Ordinal));
@@ -6838,15 +6838,15 @@ public class OriginalLogbookTests
         var classes = shell.Rows.Where(r => r.Key.StartsWith(CareerZeppelinSpread.ClassRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(CareerZeppelinContent.ClassRows(career, state).Select(c => c.Text), classes.Select(r => r.Label));
         Assert.All(classes, r => Assert.True(OnPage(r, right: true), r.Key));
-        Assert.Equal("\tEcho, Small\tOwned", classes[0].Label);
-        Assert.False(classes[0].Enabled);
+        Assert.Equal(state.Tunes.ShipyardClasses + 1, classes.Count);
         Assert.Contains("ZEPPELIN CLASSES", Lines(shell));
 
         int cash = state.Ledger.Cash;
-        Press(shell, CareerZeppelinSpread.ClassRowPrefix + "2");
-        Assert.Equal("san_jacinto", state.Zeppelin.Class);
-        Assert.Equal(cash - state.Zeppelin.ClassPrice("san_jacinto"), state.Ledger.Cash);
-        Assert.Equal("\tHull: San Jacinto, Average\t", Row(shell, CareerZeppelinSpread.HullKey).Label);
+        string bought = state.Zeppelin.ClassesOnOffer[0];
+        Press(shell, CareerZeppelinSpread.ClassRowPrefix + "0");
+        Assert.Equal(bought, state.Zeppelin.Class);
+        Assert.Equal(cash - state.Zeppelin.ClassPrice(bought), state.Ledger.Cash);
+        Assert.Equal(CareerZeppelinContent.HullRow(state), Row(shell, CareerZeppelinSpread.HullKey).Label);
     }
 
     [Fact]
@@ -6858,7 +6858,7 @@ public class OriginalLogbookTests
         state.Ledger.Earn(state.Day, LedgerCategory.Sale, 50_000);
         Press(shell, OriginalLogbookScreen.TabKey(6));
         Press(shell, CareerZeppelinSpread.HullKey);
-        string key = CareerZeppelinSpread.ClassRowPrefix + Zeppelin.ClassesForSale.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string key = CareerZeppelinSpread.ClassRowPrefix + state.Zeppelin.ClassesOnOffer.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Assert.Equal("\tStrafe wires\t$10,000", Row(shell, key).Label);
         Assert.True(Row(shell, key).Enabled);
 

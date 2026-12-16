@@ -18,7 +18,7 @@ public class CareerNationRivalsTests
     // Every --career-seed= the engine suites, the pose aid and the unit tests pin.
     private static readonly ulong[] PinnedSeeds =
     {
-        1, 3, 7, 8, 9, 10, 32, 1086, 46, 47, 51, 63, 70, 108, 129, 136, 179, 284, 399, 598, 623, 656, 450, 1707, 14136, 0xFAC7,
+        1, 3, 7, 8, 9, 10, 32, 1086, 46, 47, 51, 63, 70, 108, 129, 136, 179, 284, 399, 598, 623, 656, 2963, 1707, 14136, 0xFAC7,
     };
 
     private static Factions Table => Factions.Shipped;
