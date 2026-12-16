@@ -175,10 +175,10 @@ internal sealed class Opposition
     internal void Spawn(InstantActionDirector.ActorBuildInputs inputs)
     {
         var sortie = _session.World.CareerSortie;
-        // The faction's own paint where it has one, else its militia's.
-        var target = Factions.Shipped.Of(sortie?.Target)?.Paint;
-        var militia = target != null || sortie?.Livery is not { } group ? null : MilitiaScheme(inputs, group);
-        Log.Info("core", $"career: the enemies fly {sortie?.Target ?? sortie?.Livery ?? "no faction"}'s livery ({(target != null ? "faction paint" : militia != null ? "militia paint" : "shipped skins")})");
+        // The faction's own paint where it has one, else its militia's. A player's repaint may cover some planes alone.
+        bool painted = Factions.Shipped.Of(sortie?.Target)?.Paint != null;
+        var militia = painted || sortie?.Livery is not { } group ? null : MilitiaScheme(inputs, group);
+        Log.Info("core", $"career: the enemies fly {sortie?.Target ?? sortie?.Livery ?? "no faction"}'s livery ({(painted ? "faction paint" : militia != null ? "militia paint" : "shipped skins")})");
         var liveries = new Dictionary<string, PaintScheme?>();
         foreach (var flight in _director.Mission.Enemies)
         {
@@ -187,15 +187,15 @@ internal sealed class Opposition
                 liveries[own] = MilitiaScheme(inputs, own);
             }
 
-            SpawnEnemy(inputs, flight, flight.Livery is { } wave ? liveries[wave] : target != null ? On(target, flight) : militia);
+            SpawnEnemy(inputs, flight, flight.Livery is { } wave ? liveries[wave] : On(sortie?.Target, flight) ?? militia);
         }
 
         // B11: each third party in its own faction's livery, shipped skins for none; a scenario's allied flight in its militia's.
         foreach (var flight in _director.Mission.ThirdParties)
         {
-            if (flight.Livery == null && Factions.Shipped.Of(flight.Faction)?.Paint is { } paint)
+            if (flight.Livery == null && On(flight.Faction, flight) is { } paint)
             {
-                SpawnEnemy(inputs, flight, On(paint, flight));
+                SpawnEnemy(inputs, flight, paint);
                 continue;
             }
 
@@ -524,7 +524,9 @@ internal sealed class Opposition
         return fit;
     }
 
-    private static PaintScheme On(FactionPaint paint, EnemyFlight flight) => paint.Scheme(StockAirframes.Node(flight.Airframe), DecalPixels.Named);
+    private static FactionPaint? PaintOf(string? faction, EnemyFlight flight) => Factions.Shipped.PaintOf(faction, StockAirframes.Node(flight.Airframe));
+
+    private static PaintScheme? On(string? faction, EnemyFlight flight) => PaintOf(faction, flight)?.Scheme(StockAirframes.Node(flight.Airframe), DecalPixels.Named);
 
     // A militia's pattern in its shipped colours, as an Instant Action wave is painted; null
     // keeps the shipped skins (Broadway Bomber names no pattern).
@@ -618,8 +620,9 @@ internal sealed class Opposition
         int rating = flight.Stats is { } stats ? InstantActionRuntime.RepresentativeRating(stats) : RatingOf(flight.Skill);
         var ace = AceOf(flight);
         // A guest's ace is of the guest's own rivals, so it wears its militia's paint alone.
-        var paint = Factions.Shipped.Of(flight.Faction ?? (flight.GuestAce >= 0 ? null : _session.World.CareerSortie?.Target))?.Paint;
-        var scheme = ace == null ? livery : FactionPaint.Ace(paint, paint == null ? null : On(paint, flight), MilitiaScheme(inputs, ace.Militia));
+        string? flies = flight.Faction ?? (flight.GuestAce >= 0 ? null : _session.World.CareerSortie?.Target);
+        var paint = PaintOf(flies, flight);
+        var scheme = ace == null ? livery : FactionPaint.Ace(paint, On(flies, flight), MilitiaScheme(inputs, ace.Militia));
         var skills = flight.Stats ?? ace?.Stats(CareerTunes.Default);
         var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(flight.Airframe), flight.Position,
             flight.Position + start.Forward, pilot, scheme, flight.Team,

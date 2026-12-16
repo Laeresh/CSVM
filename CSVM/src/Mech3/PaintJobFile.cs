@@ -34,6 +34,9 @@ public static class PaintJobFile
     /// <summary>The most files a zip may list.</summary>
     public const int MaxZipEntries = 4096;
 
+    /// <summary>The most factions a job may repaint.</summary>
+    public const int MaxFactions = 64;
+
     private const int Format = 1;
     private const int MaxText = 64;
     private const int PngHeaderBytes = 33;
@@ -85,7 +88,8 @@ public static class PaintJobFile
         return new Reader(Open, Open).Read();
     }
 
-    /// <summary>The job as the game ships it: what a plane shows, without the pictures and fields its items were made from.</summary>
+    /// <summary>The job as the game ships it, which is what a plane shows. The factions it repaints stay behind, and so do its
+    /// items' source pictures and own fields.</summary>
     public static PaintJob ToShip(PaintJob job)
     {
         var shipped = new PaintJob { Name = job.Name, Colors = job.Colors, Decals = job.Decals, Scale = job.Scale };
@@ -98,7 +102,7 @@ public static class PaintJobFile
     }
 
     /// <summary>The one plane of <paramref name="job"/> as another machine may have it: what a rebuild of its skins
-    /// reads. The job's name, colours and decals stay behind, and so do its items' source pictures and own fields.</summary>
+    /// reads. The job's name, colours, decals and factions stay behind, and so do its items' source pictures and own fields.</summary>
     public static PaintJob Flown(PaintJob job, string plane)
     {
         var flown = new PaintJob { Name = "flown", Scale = job.Scale };
@@ -343,25 +347,20 @@ public static class PaintJobFile
     {
         w.WriteNumber("format", Format);
         w.WriteString("name", job.Name);
-        w.WriteStartArray("colors");
-        foreach (byte[] color in job.Colors)
+        WriteLook(w, job.Colors, job.Decals);
+        w.WriteNumber("scale", job.Scale);
+        if (job.Factions.Count > 0)
         {
-            w.WriteStartArray();
-            foreach (byte part in color)
+            w.WriteStartObject("factions");
+            foreach (var (id, look) in job.Factions)
             {
-                w.WriteNumberValue(part);
+                w.WriteStartObject(id);
+                WriteLook(w, look.Colors, look.Decals);
+                w.WriteEndObject();
             }
 
-            w.WriteEndArray();
+            w.WriteEndObject();
         }
-
-        w.WriteEndArray();
-        if (job.Decals != null)
-        {
-            WriteNumbers(w, "decals", job.Decals);
-        }
-
-        w.WriteNumber("scale", job.Scale);
         w.WriteStartObject("planes");
         foreach (var (name, plane) in job.Planes)
         {
@@ -369,6 +368,31 @@ public static class PaintJobFile
         }
 
         w.WriteEndObject();
+    }
+
+    private static void WriteLook(Utf8JsonWriter w, byte[][]? colors, int[]? decals)
+    {
+        if (colors != null)
+        {
+            w.WriteStartArray("colors");
+            foreach (byte[] color in colors)
+            {
+                w.WriteStartArray();
+                foreach (byte part in color)
+                {
+                    w.WriteNumberValue(part);
+                }
+
+                w.WriteEndArray();
+            }
+
+            w.WriteEndArray();
+        }
+
+        if (decals != null)
+        {
+            WriteNumbers(w, "decals", decals);
+        }
     }
 
     // ⚠ HashOf hashes this text. A change here gives every paint job another hash.
@@ -574,6 +598,35 @@ public static class PaintJobFile
         private static JsonElement.ArrayEnumerator List(JsonElement value, string at) =>
             value.ValueKind == JsonValueKind.Array ? value.EnumerateArray() : throw new InvalidDataException($"{at} is not a list");
 
+        private static byte[][] Colours(JsonElement value, string at)
+        {
+            byte[][] colours = List(value, at).Select(c => Array.ConvertAll(Numbers(c, "a colour", 3, 0, 255), n => (byte)n)).ToArray();
+            return colours.Length == 3 ? colours : throw new InvalidDataException($"{at} is not three colours");
+        }
+
+        private static int[] Decals(JsonElement value, string at) => Numbers(value, at, 3, -1, 49);
+
+        // ⚠ Over the file's own spelling: the faction table's ids have capitals. Which of them exist is not known here.
+        private static void Factions(JsonElement value, SortedDictionary<string, PaintJobFaction> into)
+        {
+            foreach (var entry in value.ValueKind == JsonValueKind.Object ? value.EnumerateObject() : throw new InvalidDataException("factions is not an object"))
+            {
+                string id = IsText(entry.Name) ? entry.Name : throw new InvalidDataException($"a name in factions is not 1 to {MaxText} readable characters");
+                var look = Object(entry.Value, $"faction {id}", "colors", "decals");
+                if (into.Count == MaxFactions)
+                {
+                    throw new InvalidDataException($"factions lists more than {MaxFactions}");
+                }
+
+                if (!into.TryAdd(id, new PaintJobFaction(
+                    look.TryGetValue("colors", out var colors) ? Colours(colors, $"faction {id} colors") : null,
+                    look.TryGetValue("decals", out var decals) ? Decals(decals, $"faction {id} decals") : null)))
+                {
+                    throw new InvalidDataException($"{id} is given twice in factions");
+                }
+            }
+        }
+
         private static string SurfaceName(string name, string at) =>
             IsSurfaceName(name) ? name : throw new InvalidDataException($"{at} {name} is not 1 to {MaxText} of a-z, 0-9, _ and -");
 
@@ -589,18 +642,17 @@ public static class PaintJobFile
                 throw new InvalidDataException($"{DefinitionFile} is not format {Format}");
             }
 
-            var fields = Object(root, DefinitionFile, "format", "name", "colors", "decals", "scale", "planes");
+            var fields = Object(root, DefinitionFile, "format", "name", "colors", "decals", "scale", "factions", "planes");
             var job = new PaintJob { Name = Text(Need(fields, "name", DefinitionFile), "name") };
-            job.Colors = List(Need(fields, "colors", DefinitionFile), "colors")
-                .Select(c => Array.ConvertAll(Numbers(c, "a colour", 3, 0, 255), n => (byte)n)).ToArray();
-            if (job.Colors.Length != 3)
-            {
-                throw new InvalidDataException("colors is not three colours");
-            }
-
+            job.Colors = Colours(Need(fields, "colors", DefinitionFile), "colors");
             if (fields.TryGetValue("decals", out var decals))
             {
-                job.Decals = Numbers(decals, "decals", 3, -1, 49);
+                job.Decals = Decals(decals, "decals");
+            }
+
+            if (fields.TryGetValue("factions", out var factions))
+            {
+                Factions(factions, job.Factions);
             }
 
             var scale = Need(fields, "scale", DefinitionFile);

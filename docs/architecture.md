@@ -618,7 +618,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 **`UI.Paint`**, the paint editor's window, a plain tool window over the hangar or in the menu's place.
 - `src/UI/Paint/PaintEditor.cs`, the window: the job list or the open job, saving, leaving, the recovery offer and the dialogs' order.
 - `src/UI/Paint/PaintWorkbench.cs`, the open job's working area, which keeps its tool bar, texture list, two views and layer panel on one session.
-- `src/UI/Paint/PaintJobList.cs`, the page of paint jobs with New, Open, Duplicate, Rename, Remove and, in a source checkout, Assign.
+- `src/UI/Paint/PaintJobList.cs`, the page of paint jobs and the factions they repaint, with New, Open, Duplicate, Rename, Remove and Assign.
 - `src/UI/Paint/PaintHand.cs`, the mouse on the flat view and the keys of both: one undo step from press to release.
 - `src/UI/Paint/PaintPlaneHand.cs`, the mouse on the 3D view: one undo step from press to release, however late its projections come.
 - `src/UI/Paint/PaintItemHand.cs`, the mouse and keys on placed items: place, pick, move, turn, resize, reorder, flatten, import and paste.

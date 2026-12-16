@@ -139,9 +139,9 @@ public sealed class ReceivedPaint
             }
 
             var job = PaintJobFile.FromZip(zip, MaxTexels);
-            if (job.Planes.Count != 1)
+            if (job.Planes.Count != 1 || job.Factions.Count > 0)
             {
-                throw new InvalidDataException("it does not hold one plane");
+                throw new InvalidDataException("it does not hold one plane alone");
             }
 
             var (plane, part) = job.Planes.First();

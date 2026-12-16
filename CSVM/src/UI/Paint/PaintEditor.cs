@@ -52,7 +52,7 @@ public sealed partial class PaintEditor : Control
     private readonly GameData _data;
     private readonly string _dataRoot;
 
-    // The source checkout whose factions take jobs, or null in an installed game.
+    // The source checkout whose own data takes jobs too, or null in an installed game.
     private readonly ShippedPaint? _shipped;
     private Task<string>? _exporting;
     private (Task<string> Work, string Faction)? _assigning;
@@ -215,6 +215,13 @@ public sealed partial class PaintEditor : Control
         }
     }
 
+    // Factions are given and taken on the list, so the saved job knows them better than an older copy of its paint.
+    private static PaintJob WithFactionsOf(PaintJob? saved, PaintJob copy)
+    {
+        copy.Factions = saved?.Factions ?? copy.Factions;
+        return copy;
+    }
+
     private static void Reread() => PaintJobs.Current = PaintJobs.Current.Reopen();
 
     private string PlaneName(string node) => StockAirframes.IdOf(node) is { } id ? _strings.Text(3020 + id, node) : node;
@@ -255,7 +262,6 @@ public sealed partial class PaintEditor : Control
         _jobs.RenamePressed += Rename;
         _jobs.RemovePressed += Remove;
         _jobs.AssignPressed += Assign;
-        _jobs.Assign.Visible = _shipped != null;
     }
 
     private void Fit()
@@ -282,7 +288,7 @@ public sealed partial class PaintEditor : Control
         _openOnly.ForEach(c => c.Visible = false);
         _jobs.Visible = true;
         _name.Text = Lines.Text("paint.jobs");
-        _jobs.Show(PaintJobs.Current, pick, PlaneName);
+        _jobs.Show(PaintJobs.Current, pick, PlaneName, Factions.NameOf);
     }
 
     // Each copy a run left is answered before anything else opens.
@@ -306,7 +312,7 @@ public sealed partial class PaintEditor : Control
             Lines.Text("paint.restore"), () =>
             {
                 PaintJob? kept = null;
-                if (!Try(() => kept = _recovery.Load(id), "paint.not_opened") || !Enter(id, kept!, unsaved: true))
+                if (!Try(() => kept = _recovery.Load(id), "paint.not_opened") || !Enter(id, WithFactionsOf(job, kept!), unsaved: true))
                 {
                     ShowList(null);
                 }
@@ -340,7 +346,7 @@ public sealed partial class PaintEditor : Control
         else if (_aid?.StartsWith(AssignAid, StringComparison.Ordinal) == true)
         {
             ShowList(_aid[AssignAid.Length..]);
-            if (_shipped != null && _jobs.Picked is { } picked)
+            if (_jobs.Picked is { } picked)
             {
                 Assign(picked);
             }
@@ -526,28 +532,55 @@ public sealed partial class PaintEditor : Control
             return null;
         }));
 
-    // Opens on the faction that wears the job already, so a job painted on goes to it again.
+    // The player's own jobs take a faction anywhere. A source checkout can put the job into the game's data instead.
     private void Assign(string id)
     {
-        IReadOnlyList<Faction> factions = Array.Empty<Faction>();
-        if (!Try(() => factions = Factions.Load(_shipped!.FactionsFile).All, "paint.not_assigned"))
+        var factions = Factions.Shipped.All;
+        if (_shipped != null && !Try(() => factions = Factions.Load(_shipped.FactionsFile).All, "paint.not_assigned"))
         {
             return;
         }
 
-        string ships = _shipped!.IdFor(id);
-        int wears = factions.ToList().FindIndex(f => string.Equals(f.Paint?.Pattern, ships, StringComparison.OrdinalIgnoreCase));
-        string? note = _shipped.Ships(id) == null ? null : Lines.Text("paint.replaces");
-        _dialogs.Faction(Lines.Text("paint.assign"), factions.Select(f => f.Name).ToList(), wears, note, at =>
+        var jobs = PaintJobs.Current;
+        var places = new List<PaintAssignTo>
         {
-            PaintJob? job = null;
-            if (Try(() => job = _store.Load(id), "paint.not_assigned"))
-            {
-                var (faction, jobs, shipped) = (factions[at], PaintJobs.Current, _shipped);
-                Hold(true);
-                _assigning = (Task.Run(() => shipped.Assign(id, job!, faction.Id, jobs.Pattern)), faction.Name);
-            }
-        });
+            new(
+                Lines.Text("paint.my_mods"),
+                at => jobs.Jobs[id].Factions.ContainsKey(factions[at].Id),
+                at => jobs.Repaints.GetValueOrDefault(factions[at].Id) is { } other && other != id ? Lines.Format("paint.replaces_job", jobs.Jobs[other].Name) : null,
+                at => Change(() => After(() => _store.Repaint(id, factions[at].Id))),
+                at => Change(() => After(() => _store.Unpaint(id, factions[at].Id)))),
+        };
+        if (_shipped != null)
+        {
+            string ships = _shipped.IdFor(id);
+            string? note = _shipped.Ships(id) == null ? null : Lines.Text("paint.replaces");
+            places.Add(new(
+                Lines.Text("paint.game_data"),
+                at => string.Equals(factions[at].Paint?.Pattern, ships, StringComparison.OrdinalIgnoreCase),
+                _ => note,
+                at => Ship(id, factions[at]),
+                null));
+        }
+
+        _dialogs.Faction(Lines.Text("paint.assign"), factions.Select(f => f.Name).ToList(), places);
+
+        string After(Action change)
+        {
+            change();
+            return id;
+        }
+    }
+
+    private void Ship(string id, Faction faction)
+    {
+        PaintJob? job = null;
+        if (Try(() => job = _store.Load(id), "paint.not_assigned"))
+        {
+            var (jobs, shipped) = (PaintJobs.Current, _shipped!);
+            Hold(true);
+            _assigning = (Task.Run(() => shipped.Assign(id, job!, faction.Id, jobs.Pattern)), faction.Name);
+        }
     }
 
     // Once the files are written, the running game takes them, and the faction page's pictures are drawn one plane a frame.

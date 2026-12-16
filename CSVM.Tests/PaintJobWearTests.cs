@@ -13,6 +13,7 @@ namespace CSVM.Tests;
 
 /// <summary>A paint job on a saved plane, over made-up jobs: the planes offered it, what they wear, and what a
 /// missing one leaves. Also the save, the airframe change and the gang's paint.</summary>
+[Collection("PaintJobs.Current")]
 public sealed class PaintJobWearTests : IDisposable
 {
     // The Fury and the Devastator, the two airframes the job "both" covers; "fury" covers the first alone.

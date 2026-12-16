@@ -148,7 +148,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave E, factions
 
 14. ☑ A shipped paint job on a faction, and the faction page's pattern list
-15. ☐ A player's faction repaint as a mod
+15. ☑ A player's faction repaint as a mod
 
 ### Wave F, multiplayer
 
@@ -1172,7 +1172,33 @@ The content gate passes on a commit that adds a shipped job. The page saves and 
 shipped job's images hold no original texels before the first one lands. Godot must not import the
 images; other shipped art uses the `.png.bin` name for this.
 
-## E15 ☐ A player's faction repaint as a mod
+## E15 ☑ A player's faction repaint as a mod
+
+**Landed.** The job list's Assign button writes the picked faction into the player's own job, and that faction flies the job in this
+player's career. What a player sees is in [plane-painter.md](plane-painter.md), "Factions", and the field in
+[formats/paint-jobs.md](formats/paint-jobs.md#a-faction).
+
+- **The field.** `factions` in `job.json`, by faction id, each with optional `colors` and `decals`. Assign writes an empty entry, so the
+  faction follows the job's own colours. An unknown id is kept and does nothing: the reader does not know the table, and a save
+  must not lose it.
+- **At flight time.** `Factions.PaintOf` answers per plane, on the machine that builds it. `Factions.Shipped` and its file never change. It
+  builds its own `FactionPaint` with the job's id from `PaintJobs.Current`, so equal ids in the two lists never clash.
+- **A plane the job lacks** keeps the faction's shipped paint or its militia's. Fortune, which a shipped job falls back to, is the
+  player's own gang's pattern.
+- **Two jobs for one faction.** The last in id order wins whole, with a warning in the log. Assign takes the faction from the other jobs,
+  so only copied-in jobs can clash.
+- **Source checkout.** One dialog with Save In: My Mods first, Game Data second. An installed game has no such row. Clear is for the
+  player's own job.
+- **Co-op.** A host sends a livery name and a target faction's id, never paint. `net-coop-faction-repaint` flies a host and a guest with
+  different repaints, and each sees its own. A job sent to other players loses the field, and a received one that has it is refused.
+- **The cargo airship** takes the repaint's colours and logo. Its model is now rebuilt when those change and not only when its owner does.
+
+**For later items.** G17's layout record goes into the reader as this field did. H19's guide needs the two forms of Assign. Any new
+reader of a faction's look asks `Factions.PaintOf` and not `Faction.Paint`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** In an installed game, Assign to faction repaints that faction in the player's own career.
 

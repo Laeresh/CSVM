@@ -10,7 +10,7 @@ pixel and refuses it with a reason.
 
 - [Conceptual model](#conceptual-model)
 - [Reference](#reference): [where a job sits](#where-a-job-sits), [`job.json`](#jobjson),
-  [a plane](#a-plane), [a skin](#a-skin), [a picture](#a-picture), [the layers](#the-layers),
+  [a faction](#a-faction), [a plane](#a-plane), [a skin](#a-skin), [a picture](#a-picture), [the layers](#the-layers),
   [placed items](#placed-items)
 - [Rebuilding a skin](#rebuilding-a-skin)
 - [Exported files](#exported-files)
@@ -58,6 +58,7 @@ UTF-8 JSON, at most 1 MiB. Keys are spelt with case as below.
   "colors": [[200, 20, 20], [20, 20, 20], [240, 240, 240]],
   "decals": [21, 7, 7],
   "scale": 4,
+  "factions": { "british": {}, "Pacifica": { "colors": [[20, 60, 120], [20, 20, 20], [240, 240, 240]] } },
   "planes": {
     "player_pfighter": {
       "base": "FORTUNE",
@@ -96,7 +97,19 @@ UTF-8 JSON, at most 1 MiB. Keys are spelt with case as below.
 | `colors` | Required. The default colours of paint slots 1 to 3, each `[red, green, blue]` from 0 to 255. |
 | `decals` | The suggested nose, tail and wing decal, each 0 to 49 or -1 for none ([paint.md](paint.md#the-decal-set)). Absent, no suggestion. |
 | `scale` | Required: 1, 2 or 4. The painted texels along each side of one texel of the game texture, for the whole job. |
+| `factions` | The career factions the job repaints on this machine, at most 64, each [a faction](#a-faction) by its `id` in `CSVM/data/career_factions.json`. Absent, none. A CSVM from before this key refuses the job by the key's name. |
 | `planes` | Required. One entry per plane, by its model node (`player_pfighter`), or a plane mod's id. |
+
+### A faction
+
+| Key | Rule |
+|---|---|
+| `colors` | The three colours the faction wears, as the job's `colors`. Absent, the job's. |
+| `decals` | Its nose, tail and wing decal, as the job's `decals`. Absent, the job's, and where the job has none either, the faction's shipped ones. |
+
+The editor writes an empty object, so the faction follows the job. An id is 1 to 64 characters, not blank, no control character,
+and is matched with case. An id the faction table lacks is kept and does nothing: the job may come from a CSVM with other
+factions, and saving it must not lose them.
 
 ### A plane
 
@@ -263,10 +276,13 @@ The game ships paint jobs for the career's factions in `CSVM/data/paint_jobs`. A
 | Checks | Those of a player's job. A job that fails one is left out and logged, and its faction flies Fortune. |
 | What a faction flies | The job on the planes it covers, in the three colours and decals of the faction's `paint`. Fortune in the same colours on every other plane, as for a pattern the plane lacks. |
 | Items | Finished layers alone. The pictures and fields an item was made from stay in the author's own job, which is the one to paint on. |
+| Factions | None. The faction table alone says who wears a shipped job, so `factions` stays in the author's own job and the checks refuse it here. |
 
 **Who an id belongs to.** Shipped jobs and the player's are two lists, so neither hides the other.
 
-- A faction looks in the shipped list alone. A player's job of the same id changes no faction.
+- A `paint.pattern` looks in the shipped list alone. A player's job of the same id changes no faction.
+- A player's `factions` entry means that job and goes over the faction's shipped paint on the planes the job covers.
+- Where two of the player's jobs name one faction, the last in id order is worn whole, and the log names both.
 - The hangar, the refit and the paint editor list the player's jobs alone.
 - A name of an original pattern always means that pattern. The editor refuses to ship a job under one.
 - `--paint=job:shipped:<id>` and the livery lab reach a shipped job, and `job:<id>` the player's.
@@ -323,6 +339,7 @@ at a job before committing it.
 | Folder names, renaming and removing | `CSVM/src/Mech3/PaintJobStore.cs`, `CSVM.Tests/PaintSessionTests.cs` |
 | The editor's items | `CSVM/src/Mech3/PaintPlacing.cs`, `CSVM.Tests/PaintItemTests.cs`, `CSVM.Tests/PaintClipTests.cs`, the `paint-items`, `paint-part` and `paint-polygon` suites |
 | Shipped jobs | `CSVM/src/Mech3/ShippedPaintCheck.cs`, `CSVM/src/Session/Career/ShippedPaint.cs`, `CSVM.Tests/ShippedPaintTests.cs`, the `paint-assign` and `career-faction-job` suites |
+| A player's faction repaints | `Factions.PaintOf` in `CSVM/src/Session/Career/Factions.cs`, `CSVM.Tests/FactionRepaintTests.cs`, the `paint-assign` and `net-coop-faction-repaint` suites |
 | Exported files | `CSVM/src/Mech3/PaintExport.cs`, `CSVM.Tests/PaintExportTests.cs`, the `paint-export` suite |
 | The three smaller `.BM`s | [rof.md](rof.md#known-limits) |
 
@@ -337,8 +354,8 @@ at a job before committing it.
 - The hangar's paint tab, the career's refit page and the livery lab list a job for the planes it covers, after the
   original patterns. A saved plane names it by id ([paint.md](paint.md#how-the-remake-stores-one)).
 - In a lobby game whose host ticks Allow Custom Paint, the flown plane's part of a job goes to the other players
-  ([the messages](../org/multiplayer-messages.md)). It is a zip of this format with that plane alone, without the job's name
-  or the items' sources. Without the rule nothing about the job is sent: the other players see the plane in
+  ([the messages](../org/multiplayer-messages.md)). It is a zip of this format with that plane alone, without the job's name,
+  its `factions` or the items' sources. A received job that has `factions` is refused. Without the rule nothing about the job is sent: the other players see the plane in
   Fortune Hunters' pattern and its three colours, and its pilot's own machine still flies it in the job. A co-op guest is offered no job.
   A job that has not arrived when the flight starts is worn from the next round on.
 - A received job is limited to 8 MB packed and 24 million texels (25,165,824), counted over its pictures and again over the skins and

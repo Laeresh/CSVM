@@ -332,7 +332,8 @@ Writes what `PaintJobs.cs` reads. `SafeName` turns a job's name into a folder na
 while any entry holds it in any case. An id is looked up among the folder's entries and never joined to a path.
 `Save` replaces the job of that id, or adds a new one where the job is gone. `Rename` changes the name alone, since
 saved planes name the id. `Remove` deletes `job.json` and the pictures a save names, and refuses an entry that is
-no paint job or that is a link. Tests: `CSVM.Tests/PaintSessionTests.cs`.
+no paint job or that is a link. `Repaint` gives a faction to one job and takes it from the others.
+Tests: `CSVM.Tests/PaintSessionTests.cs`, `CSVM.Tests/FactionRepaintTests.cs`.
 
 ## src/Mech3/PaintRecovery.cs
 One zip per paint job with unsaved work, in `PaintRecovery` under user data. `Write` runs its file work on another
@@ -361,6 +362,7 @@ finds no resized or recoloured copy. `scripts/CheckPaintJobs.ps1` is the commit'
 The paint jobs in `<dataRoot>/Mods/Paint`, by id, and the ones left out with their reasons. One bad job never
 stops the others. `Current` is the game's list, which the launcher opens and the paint editor replaces with `Reopen`
 after each change on disk. `Shipped` holds the jobs of `CSVM/data/paint_jobs`, which factions alone wear; `Named` tells them apart.
+`Repaint` is what the player's jobs give a faction, for `Factions.PaintOf`.
 `Wear` puts a job on a `PaintScheme` for one plane, or leaves the scheme alone, so a missing job shows the pattern under
 it. It keeps the rebuilt skins up to `KeptBytes`, made on worker threads; `Prepare` starts them ahead of a build.
 Tests: `CSVM.Tests/PaintJobWearTests.cs`, the `paint-job-worn` suite.

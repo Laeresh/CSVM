@@ -12,6 +12,12 @@ namespace CSVM.UI.Paint;
 /// <param name="Pattern">The hangar's 0 to 13 index. A blank start has Fortune's, whose shading it keeps.</param>
 internal readonly record struct PaintStart(string Name, int Scale, string Plane, int Pattern, bool Blank);
 
+/// <summary>One place a faction's paint can be assigned in.</summary>
+/// <param name="Wears">Whether the faction at that place in the list wears the job there.</param>
+/// <param name="Note">What assigning would replace, or null.</param>
+/// <param name="Clear">Ends the assignment, or null where this window cannot.</param>
+internal sealed record PaintAssignTo(string Name, Func<int, bool> Wears, Func<int, string?> Note, Action<int> Assign, Action<int>? Clear);
+
 /// <summary>The paint editor's dialogs, one at a time over the window. Enter answers with the first button and Escape
 /// cancels. Godot embeds them in the game's window, so none is a window of the desktop.</summary>
 internal sealed class PaintDialogs(Control over, Func<int, string> patternName, Func<string, string> planeName)
@@ -115,31 +121,65 @@ internal sealed class PaintDialogs(Control over, Func<int, string> patternName, 
         }
     }
 
-    /// <summary>Asks which of <paramref name="factions"/> wears a job, opening on <paramref name="pick"/>, with
-    /// <paramref name="note"/> under the list where there is one. Answers its place in the list.</summary>
-    public void Faction(string title, IReadOnlyList<string> factions, int pick, string? note, Action<int> done)
+    /// <summary>Asks which of <paramref name="factions"/> wears a job, and in which of <paramref name="places"/> where there are
+    /// several. It opens on the first faction that wears the job already, and Clear is live on those.</summary>
+    public void Faction(string title, IReadOnlyList<string> factions, IReadOnlyList<PaintAssignTo> places)
     {
+        var to = places[0];
         var list = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        var note = new Label();
         foreach (string faction in factions)
         {
             list.AddItem(faction);
         }
 
-        list.Selected = factions.Count == 0 ? -1 : Math.Clamp(pick, 0, factions.Count - 1);
-        var dialog = Made(title, () => done(list.Selected));
+        var dialog = Made(title, () => to.Assign(list.Selected));
         dialog.GetOkButton().Disabled = factions.Count == 0;
-        var column = new VBoxContainer();
-        var row = new HBoxContainer();
-        row.AddChild(new Label { Text = Lines.Text("paint.faction") });
-        row.AddChild(list);
-        column.AddChild(row);
-        if (note != null)
+        var clear = dialog.AddButton(Lines.Text("paint.clear"));
+        clear.Pressed += () =>
         {
-            column.AddChild(new Label { Text = note });
+            Close(dialog);
+            to.Clear!(list.Selected);
+        };
+        var grid = new GridContainer { Columns = 2 };
+        if (places.Count > 1)
+        {
+            var place = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            foreach (var each in places)
+            {
+                place.AddItem(each.Name);
+            }
+
+            place.ItemSelected += at =>
+            {
+                to = places[(int)at];
+                Open();
+            };
+            grid.AddChild(new Label { Text = Lines.Text("paint.save_in") });
+            grid.AddChild(place);
         }
 
+        grid.AddChild(new Label { Text = Lines.Text("paint.faction") });
+        grid.AddChild(list);
+        var column = new VBoxContainer();
+        column.AddChild(grid);
+        column.AddChild(note);
         dialog.AddChild(column);
+        list.ItemSelected += _ => Tell();
+        Open();
         Pop(dialog, list);
+
+        void Open()
+        {
+            list.Selected = factions.Count == 0 ? -1 : Enumerable.Range(0, factions.Count).FirstOrDefault(to.Wears, 0);
+            Tell();
+        }
+
+        void Tell()
+        {
+            note.Text = list.Selected < 0 ? string.Empty : to.Note(list.Selected) ?? string.Empty;
+            clear.Disabled = to.Clear == null || list.Selected < 0 || !to.Wears(list.Selected);
+        }
     }
 
     /// <summary>Asks what to export and where.</summary>

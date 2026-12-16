@@ -53,6 +53,10 @@ public sealed class FactionPaint
 
     public bool AceOwnDecals { get; set; }
 
+    /// <summary>The player's own job worn instead of <see cref="Pattern"/>, by its id in <see cref="PaintJobs.Current"/>. ⚠ Never
+    /// public: the table's reader would then take one from the shipped file.</summary>
+    internal string? Repaint { get; init; }
+
     /// <summary>What an ace flies: <paramref name="faction"/>, with its own militia's <paramref name="own"/> paint or
     /// decals where the flags say so. Null for the shipped skins.</summary>
     public static PaintScheme? Ace(FactionPaint? paint, PaintScheme? faction, PaintScheme? own)
@@ -100,7 +104,8 @@ public sealed class FactionPaint
             CustomDecals = pictures.Any(p => p != null) ? pictures : null,
             WhereMissing = WhereMissing,
         };
-        return IsPattern(Pattern) ? scheme : PaintJobs.Shipped.Wear(scheme, Pattern, plane);
+        return Repaint != null ? PaintJobs.Current.Wear(scheme, Repaint, plane)
+            : IsPattern(Pattern) ? scheme : PaintJobs.Shipped.Wear(scheme, Pattern, plane);
     }
 
     private int Decal(int slot) => slot < Decals.Count ? Decals[slot] : NoDecal;
@@ -224,6 +229,28 @@ public sealed class Factions
 
     /// <summary>The faction <paramref name="id"/>, or null for none or an id the table lacks.</summary>
     public Faction? Of(string? id) => id == null ? null : Array.Find(_all, f => f.Id == id);
+
+    /// <summary>What faction <paramref name="id"/> wears on <paramref name="plane"/>, a model node: the player's repaint where its job
+    /// covers the plane, else the table's own paint. Without a plane it is the colours and decals of the faction as a whole.
+    /// ⚠ This machine's alone, so ask for it where something is built and never put it in a save or a message.</summary>
+    public FactionPaint? PaintOf(string? id, string? plane = null)
+    {
+        var shipped = Of(id)?.Paint;
+        if (Of(id) == null || PaintJobs.Current.Repaint(id!) is not { } own || (plane != null && PaintJobs.Current.Covering(own.Job, plane) == null))
+        {
+            return shipped;
+        }
+
+        return new FactionPaint
+        {
+            Repaint = own.Job,
+            Colors = own.Colors.Select(c => Array.ConvertAll(c, v => (int)v)).ToList(),
+            Decals = own.Decals?.ToList() ?? shipped?.Decals ?? new(),
+            Pictures = own.Decals == null ? shipped?.Pictures : null,
+            AceOwnPaint = shipped?.AceOwnPaint == true,
+            AceOwnDecals = shipped?.AceOwnDecals == true,
+        };
+    }
 
     /// <summary>Whether faction <paramref name="id"/> is a pirate gang; false for none or an id the table lacks.</summary>
     public bool IsGang(string? id) => Of(id)?.Kind == FactionKind.PirateGang;

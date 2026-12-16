@@ -46,9 +46,16 @@ public sealed class PaintJob
     /// <summary>1, 2 or 4: the painted texels along each side of one original texel.</summary>
     public int Scale { get; set; } = 4;
 
+    /// <summary>The career factions the job repaints in the game of whoever has it, by the faction table's ids. An id the
+    /// table lacks stays and does nothing.</summary>
+    public SortedDictionary<string, PaintJobFaction> Factions { get; set; } = new(StringComparer.Ordinal);
+
     /// <summary>The planes the job covers, by model node (<c>player_pfighter</c>).</summary>
     public SortedDictionary<string, PaintJobPlane> Planes { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
+
+/// <summary>What a faction wears a job in: three colours and the nose, tail and wing decal, each null for the job's own.</summary>
+public sealed record PaintJobFaction(byte[][]? Colors = null, int[]? Decals = null);
 
 /// <summary>One plane's part of a job. A plane without skins wears its base pattern unchanged.</summary>
 public sealed class PaintJobPlane

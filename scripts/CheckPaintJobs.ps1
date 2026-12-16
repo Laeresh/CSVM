@@ -50,6 +50,7 @@ foreach ($f in $files) {
     $text = [IO.File]::ReadAllText((Join-Path $Root $f))
     $named[$id] = @([regex]::Matches($text, '"file":\s*"([^"]*)"') | ForEach-Object { $_.Groups[1].Value })
     try { $job = $text | ConvertFrom-Json } catch { $faults += ($f + '  is not JSON'); continue }
+    if ($job.PSObject.Properties['factions']) { $faults += ($f + '  repaints factions as a player''s job does') }
     foreach ($plane in @($job.planes.PSObject.Properties)) {
         foreach ($item in @($plane.Value.items)) {
             if ($item -and ($item.PSObject.Properties['image'] -or $item.PSObject.Properties['data'])) {

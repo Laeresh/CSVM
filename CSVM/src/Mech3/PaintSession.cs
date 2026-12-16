@@ -180,7 +180,7 @@ public sealed class PaintSession
     public PaintJob Snapshot()
     {
         Fold();
-        var copy = new PaintJob { Name = Job.Name, Colors = Job.Colors.ToArray(), Decals = Job.Decals, Scale = Job.Scale };
+        var copy = new PaintJob { Name = Job.Name, Colors = Job.Colors.ToArray(), Decals = Job.Decals, Scale = Job.Scale, Factions = Job.Factions };
         foreach (var (name, plane) in Job.Planes)
         {
             copy.Planes.Add(name, plane);

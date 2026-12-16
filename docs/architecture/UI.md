@@ -73,7 +73,7 @@ it is `HangarPreviewStage.cs`. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
 The paint editor's window (`--paint-editor`, or the paint tab's Edit button). It shows `PaintJobList` or the open job's
 `PaintWorkbench` and decides what is open. `LetGo` asks before unsaved work is lost, and `Try` sends every refusal to
 `PaintMessageBar`. Files go through `PaintJobStore`, and each change on disk reopens `PaintJobs.Current`.
-An export runs on another thread (`PaintExport`), and so does giving a job to a faction (`ShippedPaint`); Close waits for both.
+An export runs on another thread (`PaintExport`), and so does shipping a job to a faction (`ShippedPaint`); Close waits for both.
 The launcher stands it over the menu, whose host holds still meanwhile (`MenuHost.Held`). Leaving the tree writes the
 recovery copy. No painting tool belongs in here. Suite `paint-editor`.
 
@@ -91,7 +91,7 @@ switch are one setting. ⚠ Every tool reads `Linked` at the press, and the flat
 by another rule can paint where the player does not see it. `NameOf` is a surface's name in the player's language.
 
 ## src/UI/Paint/PaintJobList.cs
-The list page. It raises an event per button and changes no file; `PaintEditor` acts on them.
+The list page, each job with the factions that wear it. It raises an event per button and changes no file; `PaintEditor` acts on them.
 
 ## src/UI/Paint/PaintHand.cs
 Runs the picked tool from press to release as one step of the document. A stroke ends where the window loses the focus or
@@ -191,7 +191,8 @@ The refusal at the window's foot, or where an export went. The next step that wo
 
 ## src/UI/Paint/PaintDialogs.cs
 One dialog at a time, embedded in the game's window: `Ask`, `Name`, `Start` for a new job or one more plane, and
-`Export` around a `PaintExportForm`. `Faction` asks which of the factions it is given wears a job.
+`Export` around a `PaintExportForm`. `Faction` asks which of the factions it is given wears a job, in
+the first of its `PaintAssignTo` places or, where there are several, the one picked.
 
 ## src/UI/Paint/PaintPagePictures.cs
 Draws each plane a shipped job covers on a `HangarPreviewStage`, one plane a `Step`, into `ShippedPaint.Pictures` for

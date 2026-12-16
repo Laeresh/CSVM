@@ -14,12 +14,13 @@ using Godot;
 
 namespace CSVM.Testing;
 
-/// <summary>A paint job given to a faction in the painter, and flown by it. The source checkout is one the suite makes up in the
-/// run's scratch, with a copy of the faction table and a job of stripes.</summary>
+/// <summary>A paint job given to a faction in the painter, and flown by it: in the game's data and as a player's own repaint.
+/// The suites make up the source checkout and the mods folders in the run's scratch, with a copy of the faction table.</summary>
 internal static class PaintAssignSuites
 {
     private const string Assigned = "paint-assign";
     private const string Flown = "career-faction-job";
+    private const string Repainted = "net-coop-faction-repaint";
     private const string Job = "suite-stripes";
     private const string Faction = "british";
 
@@ -29,7 +30,8 @@ internal static class PaintAssignSuites
     [Suite(Assigned,
         "the job list's Assign asks for a faction, ships the job into the checkout and names it in that faction's row alone, and the "
         + "dialog then opens on that faction. The faction page's pictures come out in the colours they are given as the plane itself does. "
-        + "Without a checkout there is no Assign. The list and the dialog fit 1024x768 in every language")]
+        + "Without a checkout Assign makes the player's own job repaint the faction, the list names it, and Clear ends it, with the "
+        + "game's data untouched. The list and the dialog fit 1024x768 in every language")]
     internal static void Assign(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -53,12 +55,13 @@ internal static class PaintAssignSuites
 
         try
         {
-            ctx.Check(!Open(null).Jobs.Assign.Visible, $"no Assign without a source checkout");
+            CheckOwn(ctx, Open(null), shipped);
             string[] before = File.ReadAllLines(shipped.FactionsFile);
             var open = Open(shipped);
             ctx.Check(open.Jobs.Assign is { Visible: true, Disabled: false } && open.Jobs.Picked == Job, $"Assign waits on {open.Jobs.Picked}");
             open.Jobs.Assign.EmitSignal(BaseButton.SignalName.Pressed);
-            var list = Choice(open);
+            ctx.Check(Choices(open)[0] is { ItemCount: 2, Selected: 0 }, $"a checkout offers the player's mods first, then the game's data");
+            var list = InGameData(open);
             var factions = Factions.Load(shipped.FactionsFile).All;
             ctx.Check(list.ItemCount == factions.Count && list.Selected == 0, $"it offers the {list.ItemCount} factions");
             list.Selected = factions.ToList().FindIndex(f => f.Id == Faction);
@@ -77,7 +80,8 @@ internal static class PaintAssignSuites
             CheckPictures(ctx, shipped);
 
             open.Jobs.Assign.EmitSignal(BaseButton.SignalName.Pressed);
-            ctx.Check(factions[Choice(open).Selected].Id == Faction, $"asked again, the dialog opens on the {Faction}");
+            ctx.Check(factions[InGameData(open).Selected].Id == Faction && ClearButton(open).Disabled && PaintJobs.Current.Repaints.Count == 0,
+                $"asked again, the dialog opens on the {Faction}, with no Clear for the game's data, and the player's own job repaints nobody");
             foreach (string each in new[] { "en", "de", "ja" })
             {
                 Lines.Use(each);
@@ -119,6 +123,65 @@ internal static class PaintAssignSuites
                 $"{striped} of {worn.Count} enemies wear the job and {plain} Fortune ({string.Join(", ", worn.Select(w => $"{w.Node}: {w.Scheme?.PaintJob ?? w.Scheme?.WhereMissing}"))})");
             c.Check(worn.All(w => w.Scheme!.Color1.R8 == 210), $"all in the job's colours");
         });
+    }
+
+    [Suite(Repainted,
+        "the British of career-rival-nation flown as a co-op career over a loopback, the host's mods folder repainting them in red "
+        + "stripes and the guest's in green. Each machine sees its own job and colours on the one airframe the job covers, and the British's "
+        + "own paint on the others. The two sorties are the same")]
+    internal static void EachItsOwnRepaint(TestContext ctx)
+    {
+        using var was = new Shipped(ctx, Repainted);
+        PaintJobs Mods(string id, byte[] colour)
+        {
+            string folder = PaintJobs.FolderIn(Path.Combine(was.Root, id));
+            var job = Stripes(ctx);
+            job.Colors[0] = colour;
+            PaintJobFile.Save(job, Path.Combine(folder, id));
+            new PaintJobStore(folder).Repaint(id, Faction);
+            return PaintJobs.Open(folder, was.Library.Skin);
+        }
+
+        var theirs = Mods("green", new byte[] { 40, 180, 60 });
+        PaintJobs.Current = Mods("red", new byte[] { 210, 60, 40 });
+        NetCoopCareerSuites.FlyRivalNation(ctx, () => PaintJobs.Current = theirs, (host, guest) =>
+        {
+            foreach (var (career, job, red) in new[] { (host, "red", 210), (guest, "green", 40) })
+            {
+                var seen = career.Opposition.Enemies.Where(e => !e.Flight.Ace && e.Flight.Faction == null)
+                    .Select(e => (Node: StockAirframes.Node(e.Flight.Airframe), e.Aircraft.Presentation.Scheme)).ToList();
+                var striped = seen.Where(s => s.Node == Covered).ToList();
+                var plain = seen.Where(s => s.Node != Covered).ToList();
+                ctx.Check(striped.Count > 0 && striped.All(s => s.Scheme?.PaintJob == job && s.Scheme.Color1.R8 == red),
+                    $"{striped.Count} {Covered} wear {job} in its colours ({string.Join(", ", striped.Select(s => s.Scheme?.PaintJob ?? s.Scheme?.Pattern))})");
+                ctx.Check(plain.Count > 0 && plain.All(s => s.Scheme is { PaintJob: null } p && string.Equals(p.Pattern, "british", StringComparison.OrdinalIgnoreCase)),
+                    $"and {plain.Count} others the British's own ({string.Join(", ", plain.Select(s => $"{s.Node}: {s.Scheme?.PaintJob ?? s.Scheme?.Pattern}"))})");
+            }
+        });
+    }
+
+    // The same editor in an installed game: the player's own job changes, the faction table and the shipped jobs do not.
+    private static void CheckOwn(TestContext ctx, PaintEditor editor, ShippedPaint shipped)
+    {
+        byte[] table = File.ReadAllBytes(shipped.FactionsFile);
+        var paint = Factions.Shipped.Of(Faction)!.Paint;
+        editor.Jobs.Assign.EmitSignal(BaseButton.SignalName.Pressed);
+        var list = Choices(editor).Single();
+        ctx.Check(list.Selected == 0 && ClearButton(editor).Disabled, $"an installed game asks for the faction alone, with nothing to clear yet");
+        Pick(list, Factions.Shipped.All.ToList().FindIndex(f => f.Id == Faction));
+        editor.Dialog!.GetOkButton().EmitSignal(BaseButton.SignalName.Pressed);
+        string name = Factions.NameOf(Faction), row = editor.Jobs.Rows.Single();
+        ctx.Check(PaintJobs.Current.Repaints.GetValueOrDefault(Faction) == Job && row.Contains($"[{name}]", StringComparison.Ordinal),
+            $"the player's job repaints the {Faction}, and the list says so ({row}{editor.Messages.Text})");
+        ctx.Check(Factions.Shipped.PaintOf(Faction, Covered)?.Scheme(Covered, _ => null).PaintJob == Job && Factions.Shipped.Of(Faction)!.Paint == paint
+            && File.ReadAllBytes(shipped.FactionsFile).AsSpan().SequenceEqual(table) && !Directory.EnumerateFileSystemEntries(shipped.Jobs).Any(),
+            $"the next sortie flies it, and the game's data is as it was");
+
+        editor.Jobs.Assign.EmitSignal(BaseButton.SignalName.Pressed);
+        ctx.Check(Factions.Shipped.All[Choices(editor).Single().Selected].Id == Faction && !ClearButton(editor).Disabled, $"asked again, the dialog opens on it with Clear live");
+        ClearButton(editor).EmitSignal(BaseButton.SignalName.Pressed);
+        row = editor.Jobs.Rows.Single();
+        ctx.Check(editor.Dialog == null && PaintJobs.Current.Repaints.Count == 0 && !row.Contains('[', StringComparison.Ordinal), $"Clear ends it ({row})");
     }
 
     // The four pictures laid over one another in three colours, against the plane drawn in those colours.
@@ -175,8 +238,25 @@ internal static class PaintAssignSuites
         ctx.Check(shown > 60000 && off / shown < 3, $"in three other colours they give the plane to within {off / Math.Max(1, shown):0.0} of 255 on average, {worst} at worst, over {shown / 3} texels");
     }
 
-    private static OptionButton Choice(PaintEditor editor) =>
-        editor.Dialog!.FindChildren("*", nameof(OptionButton), recursive: true, owned: false).OfType<OptionButton>().Single();
+    private static List<OptionButton> Choices(PaintEditor editor) =>
+        editor.Dialog!.FindChildren("*", nameof(OptionButton), recursive: true, owned: false).OfType<OptionButton>().ToList();
+
+    private static Button ClearButton(PaintEditor editor) =>
+        editor.Dialog!.FindChildren("*", nameof(Button), recursive: true, owned: false).OfType<Button>().Single(b => b.Text == Lines.Text("paint.clear"));
+
+    // A choice made in code raises nothing, so the signal a click sends goes with it.
+    private static void Pick(OptionButton list, int at)
+    {
+        list.Selected = at;
+        list.EmitSignal(OptionButton.SignalName.ItemSelected, at);
+    }
+
+    // The faction list, with the game's own data picked over the player's mods.
+    private static OptionButton InGameData(PaintEditor editor)
+    {
+        Pick(Choices(editor)[0], 1);
+        return Choices(editor)[1];
+    }
 
     // Diagonal stripes on each skin of the one plane.
     private static PaintJob Stripes(TestContext ctx)

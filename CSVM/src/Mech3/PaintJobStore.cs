@@ -83,12 +83,40 @@ public sealed class PaintJobStore(string folder)
         return id;
     }
 
-    /// <summary>Adds a copy of job <paramref name="id"/> called <paramref name="name"/> and answers the copy's id.</summary>
+    /// <summary>Adds a copy of job <paramref name="id"/> called <paramref name="name"/> and answers the copy's id. The factions stay
+    /// the first job's alone, since two that name one faction would fight over it.</summary>
     public string Duplicate(string id, string name)
     {
         var job = Load(id);
         job.Name = name;
+        job.Factions.Clear();
         return Add(job);
+    }
+
+    /// <summary>Has job <paramref name="id"/> repaint <paramref name="faction"/> in the job's own colours and decals. Every other
+    /// job here loses the faction, so this one's repaint shows whatever its name.</summary>
+    public void Repaint(string id, string faction)
+    {
+        var job = Load(id);
+        job.Factions[faction] = new PaintJobFaction();
+        Save(id, job);
+        foreach (string other in PaintJobs.Open(Folder).Jobs.Where(j => j.Value.Factions.ContainsKey(faction)).Select(j => j.Key))
+        {
+            if (!string.Equals(other, id, StringComparison.OrdinalIgnoreCase))
+            {
+                Unpaint(other, faction);
+            }
+        }
+    }
+
+    /// <summary>Ends what job <paramref name="id"/> gives <paramref name="faction"/>.</summary>
+    public void Unpaint(string id, string faction)
+    {
+        var job = Load(id);
+        if (job.Factions.Remove(faction))
+        {
+            Save(id, job);
+        }
     }
 
     /// <summary>Changes the name a player sees. The id stays, so every saved plane keeps its paint.</summary>

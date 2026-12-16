@@ -525,6 +525,7 @@
     "net-coop-chain-kill": 8.095,
     "net-coop-crash-return": 5.198,
     "net-coop-direct-kill": 5.185,
+    "net-coop-faction-repaint": 5.36,
     "net-coop-guest-planes": 0.06,
     "net-coop-guest-seats": 5.432,
     "net-coop-guest-shot-kill": 6.069,

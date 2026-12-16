@@ -56,6 +56,11 @@ public static class ShippedPaintCheck
             faults.Add($"{PaintJobFile.DefinitionFile} is not as the painter writes it");
         }
 
+        if (job.Factions.Count > 0)
+        {
+            faults.Add("it repaints factions as a player's job does");
+        }
+
         foreach (var (node, plane) in job.Planes)
         {
             if (plane.Items.Any(i => i.Image != null || i.Data != null))

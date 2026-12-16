@@ -147,21 +147,46 @@ later stage adds HD models and plane mods with a layout of their own.
 
 ## Factions
 
-A paint job can be assigned to a career faction. In a source checkout the assignment goes into the
-game's shipped data. In a player's install it is saved as a mod that repaints the faction in that
-player's game. Planes the job does not cover wear Fortune in the faction's colours.
+A paint job can be assigned to a career faction. The job list's Assign button asks for the faction. The assignment is saved in
+the player's own job and repaints the faction in that player's game. In a source checkout the dialog also has Save In, with My
+Mods first and Game Data second. Game Data puts the job into the game's shipped data.
 
-In a source checkout the job list has an Assign button, which asks for the faction.
+**In the player's own job:**
+
+| | Rule |
+|---|---|
+| What it writes | The faction's id into the job's [`factions`](formats/paint-jobs.md#a-faction). The game's files, the career save and what a co-op host sends stay as they are. |
+| What the faction wears | The job's colours and decals as they are at the time, so a later change of the job's colours reaches the faction too. |
+| Planes the job lacks | They keep the faction's shipped paint, or its militia's. Fortune is the player's own gang's pattern, so it would look out of place on them. |
+| One job a faction | Assign takes the faction from every other job in the folder, and the dialog names the job it replaces. A job can repaint several factions. |
+| The list | Each job shows the factions that wear it in square brackets, before its planes. |
+| Ending it | Clear in the dialog, or removing the job. A copy of a job starts without factions. |
+| In the running game | The next sortie flies it. |
+
+**In the game's data:**
 
 | | Rule |
 |---|---|
 | What it writes | A copy of the job into `CSVM/data/paint_jobs`, and the faction's `paint` in `CSVM/data/career_factions.json`: the job's id, its colours and its decals. A job without decals leaves the faction's. Nothing else in that file changes. |
 | Painting on | The player's own job stays the one to edit. Assigning it again replaces the shipped copy, and the dialog opens on the faction that wears it. |
+| Planes the job lacks | Fortune in the faction's colours. |
 | In the running game | The next sortie flies it. |
 | Refused | A job that shows an original skin, and an id that is the name of an original pattern. |
+| Ending it | Remove paint on the page below. The dialog's Clear is for the player's own job alone. |
 
 `scripts/livery-editor.html` stays as the quick way to set pattern, colours and decals across all
 factions, and lists the new paint jobs as patterns. Assign also draws the pictures that page shows of the job.
+
+**Where a player's repaint shows:**
+
+| Place | Shows |
+|---|---|
+| The sortie's enemies and third parties of that faction | Yes. A scenario's flight that names a militia keeps that militia's paint. |
+| The faction's aces | Yes, unless its Aces boxes keep their own paint or decals. A co-op guest's ace wears its militia's paint. |
+| The faction's cargo airship | Its three colours and its logo |
+| Logbook, reputation, contracts, sortie page, crew and prizes | No. They show a faction's name alone, and a captured plane its shipped skins. |
+| The livery lab and the paint editor | The job itself |
+| `scripts/livery-editor.html` | No. It shows the game's data. |
 
 ## Multiplayer
 

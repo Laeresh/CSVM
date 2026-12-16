@@ -58,6 +58,9 @@ public sealed class PaintJobs
     /// <summary>The jobs that loaded, by id, in id order.</summary>
     public IReadOnlyDictionary<string, PaintJob> Jobs { get; }
 
+    /// <summary>The factions the player's jobs repaint, each with the id of the job it wears: of several the last in id order.</summary>
+    public IReadOnlyDictionary<string, string> Repaints { get; private init; } = new Dictionary<string, string>();
+
     /// <summary>The jobs left out, in name order, each with its reason.</summary>
     public IReadOnlyList<SkippedPaintJob> Skipped { get; }
 
@@ -131,6 +134,19 @@ public sealed class PaintJobs
     public string? Covering(string? id, string plane) =>
         id == null ? null : For(plane).FirstOrDefault(k => string.Equals(k, id, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>What the player's jobs repaint <paramref name="faction"/> with, or null where none does. The decals are null where
+    /// neither the faction's entry nor the job names any.</summary>
+    public (string Job, byte[][] Colors, int[]? Decals)? Repaint(string faction)
+    {
+        if (!Repaints.TryGetValue(faction, out string? id))
+        {
+            return null;
+        }
+
+        var (job, look) = (Jobs[id], Jobs[id].Factions[faction]);
+        return (id, look.Colors ?? job.Colors, look.Decals ?? job.Decals);
+    }
+
     /// <summary>Puts job <paramref name="id"/> on <paramref name="scheme"/> for <paramref name="plane"/>, keeping its
     /// colours and decals. A null id, a job not here and a plane the job lacks all leave the scheme as it was.
     /// The skins start rebuilding at once, and a painter that asks for one early waits for it.</summary>
@@ -152,7 +168,7 @@ public sealed class PaintJobs
         scheme.SurfacePaint = (skin, surface) =>
         {
             string? copy = surface == null ? null : part.Skins.GetValueOrDefault(skin)?.CopyOf(surface);
-            return (surface == null ? part.Blank || Repaints(part, skin) : copy != null)
+            return (surface == null ? part.Blank || PaintsShared(part, skin) : copy != null)
                 ? Rebuild(known, job, plane, skin, copy).GetAwaiter().GetResult()
                 : null;
         };
@@ -192,7 +208,7 @@ public sealed class PaintJobs
 
         var part = job.Planes[plane];
         return Task.WhenAll(part.Skins.SelectMany(s => s.Value.Surfaces.Keys.Select(name => (string?)name)
-            .Concat(Repaints(part, s.Key) ? new string?[] { null } : Array.Empty<string?>())
+            .Concat(PaintsShared(part, s.Key) ? new string?[] { null } : Array.Empty<string?>())
             .Select(surface => Rebuild(known, job, plane, s.Key, surface))));
     }
 
@@ -252,11 +268,22 @@ public sealed class PaintJobs
         }
 
         Log.Info("world", $"[paint] paint jobs: {jobs.Count} loaded, {skipped.Count} skipped from {folder}");
-        return new(jobs, skipped, patterns, folder, ships);
+        var repaints = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (id, faction) in jobs.Where(_ => !ships).SelectMany(j => j.Value.Factions.Keys.Select(f => (j.Key, f))))
+        {
+            if (repaints.TryGetValue(faction, out string? earlier))
+            {
+                Log.Warn("world", $"[paint] {earlier} and {id} both repaint {faction}, which wears {id}");
+            }
+
+            repaints[faction] = id;
+        }
+
+        return new(jobs, skipped, patterns, folder, ships) { Repaints = repaints };
     }
 
     // Whether the job paints the skin its surfaces share.
-    private static bool Repaints(PaintJobPlane part, string skin) =>
+    private static bool PaintsShared(PaintJobPlane part, string skin) =>
         part.Skins.GetValueOrDefault(skin)?.Layers.Count > 0
         || part.Items.Any(i => i.Drawn.Any(d => d.Surface == null && string.Equals(d.Skin, skin, StringComparison.OrdinalIgnoreCase)));
 

@@ -12,6 +12,7 @@ namespace CSVM.Tests;
 /// <summary>Paint jobs between the machines of one lobby, over the loopback mesh with made-up jobs and scratch
 /// caches. What crosses, how often and how fast, and that a hostile peer lands nothing.</summary>
 [Trait("Tier", "Quick")]
+[Collection("PaintJobs.Current")]
 public class NetPaintShareTests
 {
     private const string Plane = "player_test";

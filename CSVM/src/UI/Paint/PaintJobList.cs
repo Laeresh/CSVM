@@ -7,8 +7,8 @@ using Godot;
 
 namespace CSVM.UI.Paint;
 
-/// <summary>The page of paint jobs: each with the planes it covers, and the buttons that act on the picked one. It raises what
-/// was pressed and changes no file.</summary>
+/// <summary>The page of paint jobs: each with the factions that wear it and the planes it covers. Its buttons act on the
+/// picked one. It raises what was pressed and changes no file.</summary>
 internal sealed partial class PaintJobList : PanelContainer
 {
     private readonly ItemList _list = new() { SizeFlagsVertical = SizeFlags.ExpandFill };
@@ -29,7 +29,6 @@ internal sealed partial class PaintJobList : PanelContainer
         Button(Lines.Text("paint.rename"), () => Act(RenamePressed), true);
         Button(Lines.Text("paint.remove"), () => Act(RemovePressed), true);
         Assign = Button(Lines.Text("paint.assign"), () => Act(AssignPressed), true);
-        Assign.Visible = false;
         _list.ItemActivated += _ => Act(OpenPressed);
         _list.ItemSelected += _ => Enable();
     }
@@ -46,24 +45,31 @@ internal sealed partial class PaintJobList : PanelContainer
 
     public event Action<string>? AssignPressed;
 
-    /// <summary>Gets the button that gives a job to a faction, hidden where the game cannot.</summary>
+    /// <summary>Gets the button that gives a job to a faction.</summary>
     public Button Assign { get; }
 
     /// <summary>Gets the button that makes a job, which takes the focus while the list is empty.</summary>
     public Button New { get; }
 
+    /// <summary>Gets what the list shows, a text a job.</summary>
+    public IEnumerable<string> Rows => Enumerable.Range(0, _list.ItemCount).Select(i => _list.GetItemText(i));
+
     /// <summary>Gets the picked job's id, or null.</summary>
     public string? Picked => _list.GetSelectedItems() is [var at, ..] ? _ids[at] : null;
 
     /// <summary>Lists <paramref name="jobs"/> with <paramref name="pick"/> picked, or the first.</summary>
-    public void Show(PaintJobs jobs, string? pick, Func<string, string> planeName)
+    public void Show(PaintJobs jobs, string? pick, Func<string, string> planeName, Func<string, string> factionName)
     {
         _ids = jobs.Jobs.OrderBy(j => j.Value.Name, StringComparer.CurrentCultureIgnoreCase).Select(j => j.Key).ToList();
         _list.Clear();
         foreach (string id in _ids)
         {
             var job = jobs.Jobs[id];
-            _list.AddItem(job.Planes.Count == 0 ? job.Name : $"{job.Name}  ({string.Join(", ", job.Planes.Keys.Select(planeName))})");
+            var worn = job.Factions.Keys.Where(f => jobs.Repaints.GetValueOrDefault(f) == id).Select(factionName).ToList();
+
+            // The factions first: a job of many planes runs out of the list's width.
+            string text = worn.Count == 0 ? job.Name : $"{job.Name}  [{string.Join(", ", worn)}]";
+            _list.AddItem(job.Planes.Count == 0 ? text : $"{text}  ({string.Join(", ", job.Planes.Keys.Select(planeName))})");
         }
 
         if (_ids.Count > 0)
