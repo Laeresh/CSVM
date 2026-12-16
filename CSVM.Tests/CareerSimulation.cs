@@ -280,7 +280,7 @@ public static class CareerSimulation
     // The cash above the weeks of bills the gang keeps in hand.
     private static int Spare(CareerState state, GangSpending spending)
     {
-        int week = state.Hands.WageBill + state.Zeppelin.WeeklyUpkeep + Math.Min(state.Tunes.DebtInstalment, state.Ledger.Debt);
+        int week = state.Hands.WageBill + state.Zeppelin.WeeklyUpkeep + state.PlaneUpkeep + Math.Min(state.Tunes.DebtInstalment, state.Ledger.Debt);
         return state.Ledger.Cash - (week * spending.ReserveWeeks);
     }
 

@@ -72,7 +72,7 @@ internal static class CareerZeppelinContent
 
         lines.Add(Utils.Lines.Format("career_zeppelin.planes_of_on_the", state.Planes.Count, state.Zeppelin.HangarDeckCap));
         lines.Add(Utils.Lines.Format("career_zeppelin.crew_of_in_the", state.Hands.Crew.Count, state.Zeppelin.CrewQuartersCap));
-        lines.Add(Utils.Lines.Format("career_zeppelin.weekly_upkeep", Money(state.Zeppelin.WeeklyUpkeep)));
+        lines.Add(Utils.Lines.Format("career_zeppelin.weekly_upkeep", Money(state.Zeppelin.WeeklyUpkeep), Money(state.PlaneUpkeep)));
         lines.Add(Utils.Lines.Format("career_zeppelin.rations_aboard", state.Hands.RationsAboard, state.Hands.Crew.Count));
         return lines;
     }

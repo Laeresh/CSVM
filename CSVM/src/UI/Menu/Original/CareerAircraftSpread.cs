@@ -248,6 +248,7 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
 
         Block(layers, new[] { CareerHangarContent.ConditionLine(state, plane) }, right, ConditionTop, TextWidth, 13f);
         Write(layers, _sell ? Utils.Lines.Format("career_market.the_port_pays", Cells(line.Text)[2]) : Utils.Lines.Format("career_market.price_of", Cells(line.Text)[2]), right, PriceTop, TextWidth, RowSize, bold: true);
+        layers.Lines.Add(new BoardLine(CareerHangarContent.UpkeepLine(state.Tunes.UpkeepOf(plane)), right, PriceTop, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
         if (line.Why is { } why)
         {
             Write(layers, why + ".", right, RefusalY, TextWidth, DetailSize, bold: false, Alarm);

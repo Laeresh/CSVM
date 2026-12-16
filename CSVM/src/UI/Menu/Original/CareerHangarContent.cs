@@ -121,6 +121,9 @@ internal static class CareerHangarContent
     public static string RateLine(CareerState state) =>
         Lines.Format("career_refit.h_a_day_moored", state.Workshop.ShopHoursPerDay);
 
+    /// <summary>A plane's weekly <paramref name="upkeep"/>.</summary>
+    public static string UpkeepLine(int upkeep) => Lines.Format("career_refit.upkeep_a_week", Money(upkeep));
+
     /// <summary>The hangar deck's heading: the planes on it against its places.</summary>
     public static string DeckHeading(CareerState state) =>
         Lines.Format("career_refit.hangar_deck_of", state.Planes.Count, state.Zeppelin.HangarDeckCap);

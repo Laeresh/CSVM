@@ -24,16 +24,12 @@ public sealed record EconomyPlan
     /// <summary>Whether the gang starts as a Privateer, its letter signed.</summary>
     public bool Privateer { get; init; }
 
-    /// <summary>The weekly maintenance of each plane, as a share of its whole value.</summary>
-    public double PlaneUpkeep { get; init; }
-
     /// <summary>What each point of fame adds to the weekly wages, as a share of them.</summary>
     public double FameWages { get; init; }
 
     /// <summary>The weekly bills the plan adds, each under the note the report reads it by.</summary>
     public IEnumerable<(string Note, int Cost)> WeeklyBills(CareerState state)
     {
-        yield return ("planes", (int)(PlaneUpkeep * state.Planes.Sum(p => p.WholeValue)));
         yield return ("fame", (int)(FameWages * state.Notoriety.Fame * state.Hands.WageBill));
     }
 }

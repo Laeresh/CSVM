@@ -190,7 +190,7 @@ should grow with what the gang owns and earns, and the player should be able to 
 | Ammunition | Bought into the hold, slug is free | Keep. It already costs a free-spending gang more than any other bill. |
 | Wages | Flat, or shares of the take under the Articles | Wages rise with skill and the gang's fame, so a famous crew is dear. |
 | Broker tips | One-off deals | Priced as a part of the expected haul, so the price grows with the target. |
-| Plane maintenance | Repairs only | A weekly cost for each plane by its airframe's price, so a full hangar is a choice and spare hulls get sold. |
+| Plane maintenance | 1 % of each plane's price a week, beside its repairs | Built. A full hangar is a choice, and spare hulls get sold. |
 | Zeppelin upkeep | $500 a week plus $150 for each module level | The base comes from the zeppelin's class: 2 % of its price a week keeps the starting Echo at $500 and puts the largest hull at $5,000. It waits for the zeppelin classes and their shipyard. |
 | Fuel and lifting gas | Fuel for each travel day | Fuel grows with the engines and the planes aboard. Gas is used up only when cells are hit. |
 | Provisions | About $25 a week for each of the crew | Keep. It is a reason to hold cargo, not a real cost. |
@@ -236,7 +236,7 @@ every captured crate a choice between cash and supplies. Grain and cattle come f
 ## Testing with the simulation
 
 `SimulateEconomy.ps1` plays the game's own tips, treasures and buyers. `-Plan` lays what is not built yet over them
-(plane maintenance, fame in the wages) and lets the gang court an employer (`EconomyPlan` in `CSVM.Tests`).
+(fame in the wages) and lets the gang court an employer (`EconomyPlan` in `CSVM.Tests`).
 
 Cash less debt after a year, for thrifty gangs (20 careers each), and the share of weak gangs that go under:
 

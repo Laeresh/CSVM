@@ -299,6 +299,9 @@ public sealed record CareerTunes
     /// <summary>The upkeep each module level above 1 adds a week (zeppelin-travel decision 11).</summary>
     public int UpkeepPerModuleLevel { get; init; } = 150;
 
+    /// <summary>TUNE. A plane's weekly upkeep as a share of its <see cref="PlaneInstance.WholeValue"/> (<see cref="UpkeepOf"/>).</summary>
+    public double PlaneUpkeepShare { get; init; } = 0.01;
+
     /// <summary>A shipyard upgrade's price and days, index 0 for raising a module to level 2 and 1 for level 3.</summary>
     public IReadOnlyList<int> UpgradeCosts { get; init; } = new[] { 8000, 20000 };
 
@@ -1672,6 +1675,10 @@ public sealed record CareerTunes
 
     /// <summary>These tunes with every offer a commission at its region's danger and no tip, for a board whose rolled job and threat must stand.</summary>
     public CareerTunes Paid() => this with { CommissionShares = new[] { 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 }, CommissionThreats = null };
+
+    /// <summary>What <paramref name="plane"/> costs the gang each payday, flown or not.</summary>
+    public int UpkeepOf(PlaneInstance plane) =>
+        (int)Math.Round((plane ?? throw new ArgumentNullException(nameof(plane))).WholeValue * PlaneUpkeepShare * CostScale, MidpointRounding.AwayFromZero);
 
     /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
     public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];

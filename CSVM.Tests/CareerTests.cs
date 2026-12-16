@@ -52,9 +52,9 @@ public class CareerTests
 
         state.AdvanceDays(1);
 
-        // 6000 - 900 wages - 500 upkeep - 98 for the three's food - 1000 instalment; debt + 2 % of 25000 - 1000.
+        // 6000 - 900 wages - 500 upkeep - 132 for the two planes - 98 for the three's food - 1000 instalment. The debt takes 2 % of 25000, less 1000.
         Assert.Equal(900, state.Hands.WageBill);
-        Assert.Equal(3502, state.Ledger.Cash);
+        Assert.Equal(3370, state.Ledger.Cash);
         Assert.Equal(24500, state.Ledger.Debt);
         Assert.Equal(14, state.NextPayday);
     }
@@ -68,9 +68,9 @@ public class CareerTests
 
         state.AdvanceDays(7);
 
-        // 900 wages paid, 100 of the 500 upkeep paid, 400 owed with 2 % interest on it, then the two's food.
+        // 900 wages paid, 100 of the 500 upkeep paid, 400 and the plane's 76 owed with 2 % interest on it, then the two's food.
         Assert.Equal(0, state.Ledger.Cash);
-        Assert.Equal(408 + state.Market.RationsPrice(2), state.Ledger.Debt);
+        Assert.Equal(486 + state.Market.RationsPrice(2), state.Ledger.Debt);
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Arrears && e.Debt == 400);
     }
 

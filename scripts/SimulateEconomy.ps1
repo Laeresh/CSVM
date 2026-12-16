@@ -20,7 +20,7 @@
     Run the tests as last built.
 
 .EXAMPLE
-    .\scripts\SimulateEconomy.ps1 -Plan 'Court=true;PlaneUpkeep=0.01'
+    .\scripts\SimulateEconomy.ps1 -Plan 'Letter=true;FameWages=0.01'
 
 .EXAMPLE
     .\scripts\SimulateEconomy.ps1 -Set 'SellRate=0.3;AirRaceMaxStake=2000;FeeBands=1100..1900,2200..3800,3700..6000,5600..9000,7500..12000'

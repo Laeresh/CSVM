@@ -111,6 +111,9 @@ public sealed class CareerState
 
     public IReadOnlyList<PlaneInstance> Planes => _planes;
 
+    /// <summary>The weekly upkeep of every plane aboard (<see cref="CareerTunes.UpkeepOf"/>), which each payday charges.</summary>
+    public int PlaneUpkeep => _planes.Sum(Tunes.UpkeepOf);
+
     /// <summary>The crew: the roster and the captain, the wages and the Articles, morale, injury and the traitors.</summary>
     public Hands Hands { get; }
 
@@ -735,6 +738,7 @@ public sealed class CareerState
         bool wagesMet = Ledger.CanAfford(Hands.WageBill);
         Ledger.Charge(Day, LedgerCategory.Wages, Hands.WageBill);
         Ledger.Charge(Day, LedgerCategory.Upkeep, Zeppelin.WeeklyUpkeep);
+        Ledger.Charge(Day, LedgerCategory.Upkeep, PlaneUpkeep, FormattableString.Invariant($"{_planes.Count} planes"));
         Jobs.WeighDebt(Ledger.ServiceDebt(Day, Tunes));
         Hands.WeighWeek(wagesMet);
         Hands.Feed(inPort);

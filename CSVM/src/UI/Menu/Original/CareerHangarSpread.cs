@@ -365,6 +365,9 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             Write(layers, fit[i], right, BodyTop + (i * FitPitch), TextWidth, DetailSize, bold: false);
         }
 
+        // Beside the hardpoints, the shortest of the fit's lines.
+        layers.Lines.Add(new BoardLine(UpkeepLine(state.Tunes.UpkeepOf(state.Planes[pick])), right, BodyTop + ((fit.Count - 1) * FitPitch), TextWidth, DetailSize, BoardInk.Row,
+            Justify: BoardJustify.Right, Colour: Faded));
         Block(layers, new[] { DamageLine(state, pick) }, right, DamageY, TextWidth, BlockPitch);
 
         // The heading stands over the first ticket showing, or over the idle shop's one line.

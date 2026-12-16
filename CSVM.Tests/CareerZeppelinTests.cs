@@ -82,7 +82,10 @@ public class CareerZeppelinTests
 
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
-        Assert.Equal(-950, state.Ledger.Entries.Single(e => e.Category == LedgerCategory.Upkeep).Cash);
+        Assert.Equal(-950, state.Ledger.Entries.Single(e => e.Category == LedgerCategory.Upkeep && e.Note.Length == 0).Cash);
+        int planes = state.Planes.Sum(p => (int)Math.Round(p.WholeValue * 0.01, MidpointRounding.AwayFromZero));
+        Assert.Equal((planes, -planes), (state.PlaneUpkeep, state.Ledger.Entries.Single(e => e.Note == "2 planes").Cash));
+        Assert.True(planes > 0);
     }
 
     [Fact]

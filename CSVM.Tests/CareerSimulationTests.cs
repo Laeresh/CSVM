@@ -87,11 +87,11 @@ public class CareerSimulationTests
     [Fact]
     public void ASimulatedGang_FliesTipsAndCommissions_AndPaysThePlansBills()
     {
-        var plan = TuneOverrides.Apply(EconomyPlan.Today, "PlaneUpkeep=0.01");
+        var plan = TuneOverrides.Apply(EconomyPlan.Today, "FameWages=0.01");
         var run = CareerSimulation.Run(5, 26, GangSkill.Average, GangSpending.Thrifty, plan: plan);
         Assert.True(run.Plan.Tips > run.Plan.Commissions);
         Assert.True(run.Plan.Commissions > 0);
-        Assert.Contains(run.Entries, e => e.Note == CareerSimulation.BillNote + "planes");
+        Assert.Contains(run.Entries, e => e.Note == CareerSimulation.BillNote + "fame");
     }
 
     [Fact]
@@ -195,10 +195,7 @@ public class CareerSimulationTests
             Row("  " + name, r => r.Average(c => c.Entries.Where(e => e.Category == LedgerCategory.Sale && e.Note.StartsWith(prefix, StringComparison.Ordinal)).Sum(e => (double)e.Cash)));
         }
 
-        foreach (string note in new[] { "planes", "fame" })
-        {
-            Row("  bill: " + note, r => r.Average(c => c.Entries.Where(e => e.Note == CareerSimulation.BillNote + note).Sum(e => (double)e.Cash)));
-        }
+        Row("  bill: fame", r => r.Average(c => c.Entries.Where(e => e.Note == CareerSimulation.BillNote + "fame").Sum(e => (double)e.Cash)));
 
         Row("Salvage / won", r => r.Sum(c => c.Entries.Where(e => e.Category == LedgerCategory.Sale && e.Note.StartsWith("salvage: ", StringComparison.Ordinal)).Sum(e => (double)e.Cash))
             / Math.Max(1, r.Sum(c => c.Weeks[^1].Won)));
