@@ -6287,7 +6287,7 @@ internal static class CareerSuites
     {
         const string Parts = "pools pm_turret0:60 pm_turret1:60 pm_turret2:60 pm_turret3:60 pm_leng1:70 pm_leng2:70 pm_leng3:70 pm_leng4:70 "
             + "pm_reng1:70 pm_reng2:70 pm_reng3:70 pm_reng4:70 pm_envelope0:120 pm_envelope1:120 pm_envelope2:120 pm_envelope3:120 pm_envelope4:120; "
-            + "turrets 4; engines 8; ranges 0-0x8 0-4000x112 4000-9000x2 9000-0x1; shown ";
+            + "turrets 4; engines 8; ranges 0-0x22 0-4000x98 4000-9000x2 9000-0x1; shown ";
         var pinned = new Dictionary<ulong, string>
         {
             [3] = Parts + "crane_side_door_r crane_trapeze fins_swept deckpoint; hook on crane_trapeze",
