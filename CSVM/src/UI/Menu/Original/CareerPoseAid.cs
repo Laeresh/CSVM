@@ -145,6 +145,32 @@ internal sealed class CareerPoseAid
 
                 _host.Open(OriginalScreen.CareerContracts);
                 break;
+            case "service":
+            case "service-board":
+            case "service-debrief":
+                // A company offers its militia service. The other two have it signed, its first order picked on the board or flown home.
+                state.Standing.Change("blake-aviation", 40);
+                state.Marque.Ask("blake-aviation");
+                if (page == "service")
+                {
+                    _router.OpenBridge();
+                    break;
+                }
+
+                state.Jobs.AnswerEvent(0);
+                var order = AwaitOffer(state, o => o.Order);
+                if (page == "service-board" || order == null || state.Jobs.Accept(order.Id) is not { } duty)
+                {
+                    _contracts.Pick(order?.Id ?? 0, Negotiation.None);
+                    _host.Open(OriginalScreen.CareerContracts);
+                }
+                else
+                {
+                    var served = new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Kills = 2, ZoneDamage = new[] { 1, 0, 2, 0 } } } };
+                    _router.ShowDebrief(new CareerDebriefReturn(duty, new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 300f, served), _career.CompleteSortie(duty, served)!));
+                }
+
+                break;
             case "letter":
             case "letter-board":
             case "letter-standing":

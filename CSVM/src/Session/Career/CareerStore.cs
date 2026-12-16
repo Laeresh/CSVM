@@ -137,7 +137,7 @@ public sealed class CareerStore
                 w.WriteEndObject();
             }
 
-            // Optional, written only when set: the letter of marque's patron, and the day one was last offered.
+            // Optional, written only when set: the agreement's patron, the day one was last offered, and the militia service's term.
             if (state.Marque.Patron is { } patron)
             {
                 w.WriteString("patron", patron);
@@ -146,6 +146,14 @@ public sealed class CareerStore
             if (state.Marque.OfferedOn is { } letterDay)
             {
                 w.WriteNumber("letterDay", letterDay);
+            }
+
+            if (state.Service.TermEnds is { } termEnds)
+            {
+                w.WriteNumber("serviceEnds", termEnds);
+                w.WriteNumber("serviceFlown", state.Service.Flown);
+                w.WriteBoolean("serviceUnpaid", state.Service.Unpaid);
+                w.WriteNumber("serviceOrdered", state.Service.Ordered ?? -1);
             }
 
             // Optional, written only when set: a file without them is at heat 0 and fame 0.
@@ -563,6 +571,13 @@ public sealed class CareerStore
 
             state.Marque.Patron = root.TryGetProperty("patron", out var patron) && Factions.Shipped.Of(patron.GetString()) is { } nation ? nation.Id : null;
             state.Marque.OfferedOn = root.TryGetProperty("letterDay", out var letterDay) ? letterDay.GetInt32() : null;
+            if (state.Marque.Patron != null && root.TryGetProperty("serviceEnds", out var termEnds))
+            {
+                state.Service.TermEnds = termEnds.GetInt32();
+                state.Service.Flown = root.TryGetProperty("serviceFlown", out var served) ? served.GetInt32() : 0;
+                state.Service.Unpaid = root.TryGetProperty("serviceUnpaid", out var unpaid) && unpaid.GetBoolean();
+                state.Service.Ordered = root.TryGetProperty("serviceOrdered", out var ordered) && ordered.GetInt32() >= 0 ? ordered.GetInt32() : null;
+            }
 
             // Read before the ports, whose fresh boards the fame lifts.
             state.Notoriety.Heat = root.TryGetProperty("heat", out var heat) ? Math.Clamp(heat.GetInt32(), 0, Heat.Max) : 0;

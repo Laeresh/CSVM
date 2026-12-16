@@ -146,7 +146,7 @@ public sealed record Contract(
     int Haul = 0, // A tip's haul in dollars, above 0 on every tip.
     Treasure? Treasure = null, // What a tip brings home instead of its haul's cash.
     bool Warned = false, // Whether a failed tip warned the target, set as the tip is taken (Jobs.AsWarned).
-    string? Broker = null, // The broker who sold the tip, passed on the commission or runs the chain, or the nation that runs it.
+    string? Broker = null, // The broker who sold the tip, passed on the commission or runs the chain. A nation's chain and a patron's order name the employer.
     int ChainStep = 0, // A chain's step, from 1 to its last, and how many it has; 0 outside a chain.
     int ChainSteps = 0)
 {
@@ -158,6 +158,9 @@ public sealed record Contract(
 
     /// <summary>Whether this is a chain's last step, the marked target its jobs led to.</summary>
     public bool Marked => ChainSteps > 0 && ChainStep == ChainSteps;
+
+    /// <summary>Whether this is a militia patron's order (<see cref="ContractBoard.ServiceOrder"/>), which names the patron as its own broker.</summary>
+    public bool Order => Broker != null && Broker == EmployerFaction && ChainSteps == 0 && !Tip && Employer != EmployerKind.Broker;
 
     /// <summary>Whether this is a unique contract, of a preset or a scenario, flown as set up.</summary>
     public bool Unique => Preset != null || Scenario != null;
@@ -218,6 +221,12 @@ public sealed class ContractBoard
     /// <summary>The id a broker's tip takes less its week and index: below every rescue's, so it takes no slot or draw.</summary>
     public const int BrokerIdBase = -1_000_000_000;
 
+    /// <summary>The id a militia service's order takes less its week: between the rescues' and the brokers'.</summary>
+    public const int ServiceIdBase = -900_000_000;
+
+    /// <summary>The dice stream a service order rolls on, keyed by its id.</summary>
+    public const string ServiceStream = "board-service";
+
     /// <summary>The dice stream a broker's tip rolls on, keyed by its id.</summary>
     public const string BrokerTipStream = "board-broker-tip";
 
@@ -227,6 +236,9 @@ public sealed class ContractBoard
     /// <summary>The jobs a broker hires for on the way to a marked target: look, carry, fetch, clear the sky, kill an ace.
     /// Every world flies the last two.</summary>
     public static readonly IReadOnlyList<JobType> BrokerJobs = new[] { JobType.Recon, JobType.Smuggling, JobType.Rescue, JobType.Patrol, JobType.Bounty };
+
+    /// <summary>The jobs a patron orders its militia on: guard, patrol, look, hunt an ace. Every world flies a patrol.</summary>
+    public static readonly IReadOnlyList<JobType> ServiceJobs = new[] { JobType.Patrol, JobType.Escort, JobType.ClientDefence, JobType.GroundDefence, JobType.Recon, JobType.Bounty };
 
     /// <summary>The jobs a gang can fly for the loot alone, the only ones a tip names.</summary>
     public static readonly IReadOnlyList<JobType> LootJobs = new[] { JobType.CargoRaid, JobType.ZeppelinAssault, JobType.Strike, JobType.Smuggling, JobType.TrainAttack };
@@ -389,6 +401,31 @@ public sealed class ContractBoard
             ChainStep = step,
             ChainSteps = steps,
         };
+    }
+
+    /// <summary>The job <paramref name="patron"/> orders its militia on from <paramref name="port"/>. Its danger and fee are a commission's at standing
+    /// <paramref name="tier"/>. The target is one of its pirate enemies if it has any. Pure in the port's seed and the id.</summary>
+    internal static Contract ServiceOrder(Port port, ulong portSeed, int id, int day, Faction patron, int tier, CareerTunes tunes)
+    {
+        var dice = CareerDice.For(portSeed, ServiceStream, id);
+        var jobs = ServiceJobs.Where(j => CareerSorties.CanFly(port.World, j)).ToArray();
+        var job = jobs[dice.Range(0, 0, jobs.Length - 1)];
+        var band = tunes.CommissionThreats?[tier] ?? (Min: 1, Max: 2);
+        int threat = dice.Range(1, band.Min, band.Max);
+        var (min, max) = tunes.FeeBand(threat);
+        int fee = (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job) * tunes.StandingFeeFactors[tier] * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
+        ulong seed = dice.Next(3);
+        var foes = patron.Enemies.Where(f => f != patron.Id).ToList();
+        var gangs = foes.Where(f => Factions.Shipped.Of(f)?.Kind == FactionKind.PirateGang).ToList();
+        foes = gangs.Count > 0 ? gangs : foes;
+        var employer = patron.Kind switch
+        {
+            FactionKind.Nation => EmployerKind.Nation,
+            FactionKind.Militia => EmployerKind.Militia,
+            _ => EmployerKind.Corporation,
+        };
+        return new Contract(id, job, employer, threat, fee, day, day + dice.Range(4, tunes.MinExpiryDays, tunes.MaxExpiryDays), seed, port.World,
+            EmployerFaction: patron.Id, TargetFaction: foes.Count == 0 ? null : foes[dice.Range(5, 0, foes.Count - 1)], Generated: WorldOf(port, job, seed, tunes), Broker: patron.Id);
     }
 
     /// <summary>Restores a saved board exactly.</summary>

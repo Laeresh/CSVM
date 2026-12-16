@@ -142,7 +142,7 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
         }
     }
 
-    /// <summary>A press on a nation asks after its letter of marque, which waits on the Chart as an event; any other faction's does nothing.</summary>
+    /// <summary>A press on a nation or company asks after its agreement, which waits on the Chart as an event; any other faction's does nothing.</summary>
     public override void Activate(OriginalRow row)
     {
         if (Career.Current is { } state && OriginalWidgets.Indexed(row.Key, StandingRowPrefix) is { } at && at < Gauged(state).Count && Career.AskLetter(Gauged(state)[at]))
@@ -175,9 +175,9 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
     // The rival gang a faction is, if it is one.
     internal static Rival? RivalOf(CareerState state, string faction) => state.Rivals.All.FirstOrDefault(r => r.Faction == faction);
 
-    /// <summary>A faction's line against its row's right edge: its kind and its standing, "Nation -70". The patron's names the letter of marque.</summary>
+    /// <summary>A faction's line against its row's right edge: its kind and its standing, "Nation -70". The patron's names the agreement.</summary>
     internal static string KindLine(CareerState state, string faction) =>
-        (faction == state.Marque.Patron ? Lines.Text("career.letter_of_marque") : Kind(faction)) + " " + Cells(state, faction).Split('\t')[0];
+        (faction == state.Service.Patron ? Lines.Text("career.militia_service") : faction == state.Marque.Patron ? Lines.Text("career.letter_of_marque") : Kind(faction)) + " " + Cells(state, faction).Split('\t')[0];
 
     /// <summary>Scrolls <paramref name="faction"/>'s row into view on its page, so the cursor can be put on it.</summary>
     internal void Reveal(string faction)

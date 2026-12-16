@@ -138,6 +138,8 @@
   "haul": "Haul",
   "prize_court": "Prize court",
   "bounties": "Bounties",
+  "service_ended": "Militia service, {0}",
+  "service_flown": "{0} of {1}",
   "letter_ended": "Letter of marque, {0}",
   "letter_is_over": "ended",
   "target_warned": "{0} warned",

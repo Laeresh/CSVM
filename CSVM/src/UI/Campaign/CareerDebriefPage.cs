@@ -289,7 +289,12 @@ public sealed class CareerDebriefPage
 
         if (_outcome.LetterEnded is { } patron)
         {
-            yield return (Lines.Format("career_sortie.letter_ended", FactionName(patron)), Lines.Text("career_sortie.letter_is_over"));
+            yield return (_outcome.Served ? Lines.Format("career_sortie.service_ended", FactionName(patron)) : Lines.Format("career_sortie.letter_ended", FactionName(patron)), Lines.Text("career_sortie.letter_is_over"));
+        }
+
+        if (_outcome.ServiceFlown is { } service)
+        {
+            yield return (Lines.Text("career.militia_service"), Lines.Format("career_sortie.service_flown", service.Flown, service.Owed));
         }
 
         if (_outcome.WarnedUntil is { } until)

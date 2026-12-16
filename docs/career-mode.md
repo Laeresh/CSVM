@@ -650,7 +650,7 @@ Every number is a provisional tune.
 
 A nation that likes the gang offers it a letter of marque, as an event on arriving in one of its ports or on a payday there.
 A declined offer comes again after 8 weeks, and a press on the nation's row on the Standing page asks for it at once. The
-gang holds one letter at a time, and a Privateer start holds its region's nation's.
+gang holds one agreement at a time, a letter or militia service (below), and a Privateer start holds its region's nation's.
 
 - **Enemies** are the nation's enemies and rival nations in `career_factions.json`, the pirate gangs among them.
 - **Bounty:** $100 for each enemy plane the gang shoots down, $150 from a nation that trusts it and $200 from one that honours it, whoever the job is for and
@@ -664,6 +664,22 @@ gang holds one letter at a time, and a Privateer start holds its region's nation
 
 The contract board names the bounty and the court's share on a job the letter covers, and says which job ends it. Every
 number is a provisional tune.
+
+### Militia service
+
+A company, a security company or a militia that likes the gang hires it as militia from any port, and a nation does in its
+own ports, as the other answer to its letter's offer. It is offered and asked for as a letter is.
+
+- **Pay:** half of the weekly wages and zeppelin upkeep, on each payday before the bills.
+- **Orders:** each week the patron puts an order on the board of the port the gang is in: a patrol, an escort, a client
+  or ground defence, a recon or a bounty, against a pirate gang it counts as an enemy where it has one. An order is as
+  dangerous as the patron's other commissions and pays the same, but brings 3 standing.
+- **Quota:** two commissions a term, orders or any other paid work for the patron. A term is four weeks, the first one three
+  to four, and ends on a payday. The Chart counts it.
+- **A short term** costs 10 standing and stops the pay for the next one. A second in a row ends the service.
+- **The end:** as with a letter, a job against the patron costs 30 standing, and leaving costs 15.
+
+Every number is a provisional tune.
 
 ### Job types
 

@@ -34,7 +34,7 @@ public class CareerMarqueTests
         Assert.DoesNotContain("{", CareerEvents.Fill(state.Jobs.PendingEventDef!.Text, state, offer));
 
         // Declined, the nation waits, but the captain may still ask.
-        state.Jobs.AnswerEvent(1);
+        state.Jobs.AnswerEvent(2);
         Assert.Null(state.Marque.Patron);
         Assert.Null(state.Marque.Offer(EventTrigger.Arrival));
         Assert.True(state.Marque.Ask(Patron));

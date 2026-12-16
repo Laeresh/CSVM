@@ -710,7 +710,19 @@ public sealed record CareerTunes
     /// <summary>TUNE. The standing an attack on the patron costs, past the target's loss. Provisional, the user to confirm.</summary>
     public int MarqueBreachLoss { get; init; } = 30;
 
-    /// <summary>TUNE. The days before a nation offers a declined letter again unasked. Provisional, the user to confirm.</summary>
+    /// <summary>TUNE. The commissions militia service asks for each term (<see cref="Service"/>). Provisional, the user to confirm.</summary>
+    public int ServiceSorties { get; init; } = 2;
+
+    /// <summary>TUNE. A term of militia service in days, whole weeks. Provisional, the user to confirm.</summary>
+    public int ServiceDays { get; init; } = 28;
+
+    /// <summary>TUNE. The share of the weekly wages and zeppelin upkeep militia service pays. Provisional, the user to confirm.</summary>
+    public double ServiceShare { get; init; } = 0.5;
+
+    /// <summary>TUNE. The patron's standing a term short of its sorties costs. Provisional, the user to confirm.</summary>
+    public int ServiceMissLoss { get; init; } = 10;
+
+    /// <summary>TUNE. The days before a faction offers a declined agreement again unasked. Provisional, the user to confirm.</summary>
     public int MarqueOfferDays { get; init; } = 56;
 
     /// <summary>What a met contract adds to its employer's standing (<see cref="Standing.Weigh"/>). Provisional, the user to confirm.</summary>

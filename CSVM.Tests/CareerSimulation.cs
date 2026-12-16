@@ -140,7 +140,12 @@ public static class CareerSimulation
             reached[2] ??= friend > Standing.Neutral ? state.Week : null;
             reached[3] ??= friend >= Standing.Trusted ? state.Week : null;
             // The gang takes an event's first answer, so no day waits on it. It signs a letter only where the plan says so.
-            state.Jobs.AnswerEvent(state.Jobs.PendingEvent?.Id == CareerEvents.LetterOffer && !plan.Letter ? 1 : 0);
+            state.Jobs.AnswerEvent(state.Jobs.PendingEvent?.Id switch
+            {
+                CareerEvents.LetterOffer => plan.Letter ? 0 : plan.Service ? 1 : 2,
+                CareerEvents.ServiceOffer => plan.Service ? 0 : 1,
+                _ => 0,
+            });
             signed ??= state.Marque.Patron != null ? state.Week : null;
             pools += state.Spoils.Salvage.Any(s => s.Kind == SalvageKind.Airframe) ? 1 : 0;
             taken += SettleSpoils(state, spending);
@@ -208,7 +213,8 @@ public static class CareerSimulation
             // A hurt captain grounds the gang; the days pass one at a time, the queue working.
             var pick = !ready ? null : state.Voyage.Board.Offers
                 .Where(c => c.Threat <= fit.Count + skill.ThreatReach && !state.Marque.Breaks(c))
-                .OrderByDescending(c => plan.Letter && state.Marque.Patron == null && !c.Tip && CareerPorts.All.Any(p => p.Nation == c.EmployerFaction))
+                .OrderByDescending(c => state.Service.Patron is { } patron && state.Service.Flown < state.Tunes.ServiceSorties && !c.Tip && c.EmployerFaction == patron)
+                .ThenByDescending(c => (plan.Letter || plan.Service) && state.Marque.Patron == null && !c.Tip && (plan.Service || CareerPorts.All.Any(p => p.Nation == c.EmployerFaction)))
                 .ThenByDescending(c => plan.Court && !c.Tip ? state.Standing.Of(c.EmployerFaction) : Standing.Min - 1)
                 .ThenByDescending(c => Worth(state, c, fit.Count, skill))
                 .FirstOrDefault(c => Worth(state, c, fit.Count, skill) > 0);

@@ -84,6 +84,7 @@ public sealed class CareerState
         Jobs = new Jobs(this);
         Legends = new Legends(this);
         Marque = new Marque(this);
+        Service = new Service(this);
         Standing.Moved = f =>
         {
             Rivals.Review(f, Standing.TierOf(f, Tunes) == Standing.Hated, Tunes);
@@ -174,6 +175,9 @@ public sealed class CareerState
 
     /// <summary>The letter of marque: the nation it is held from, its bounties and its prize court.</summary>
     public Marque Marque { get; }
+
+    /// <summary>The gang's militia service.</summary>
+    public Service Service { get; }
 
     /// <summary>The Legends acts on the calendar: each act's day and outcome, the running act's next mission, and what it holds.</summary>
     public Legends Legends { get; }
@@ -283,6 +287,7 @@ public sealed class CareerState
         AdvanceDays(trip.Days, inPort: false);
         Voyage.MoorAt(to.Id);
         Broker.PostJobs();
+        Service.PostOrder();
         Legends.Open();
 
         // A defence a payday on the trip raised follows the zeppelin to its mooring; an ambush takes its place.
@@ -428,6 +433,8 @@ public sealed class CareerState
         }
 
         string? patron = Marque.Patron;
+        bool served = Service.Patron != null;
+        (int, int)? service = Service.Count(contract, result.PrimaryMet) ? (Service.Flown, Tunes.ServiceSorties) : null;
 
         if (contract.Job == JobType.Smuggling)
         {
@@ -565,7 +572,7 @@ public sealed class CareerState
         // They pass under an event a payday raised while the contract waited.
         AdvanceDays(Tunes.SortieDays, inPort: true);
         return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells)
-        { Court = court, Bounties = bounties, LetterEnded = Marque.Patron == null ? patron : null, Treasure = treasure, WarnedUntil = warned, Next = next, Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame, Downed = downedWingmen, Lost = lostWingmen };
+        { Court = court, Bounties = bounties, LetterEnded = Marque.Patron == null ? patron : null, Served = served, ServiceFlown = service, Treasure = treasure, WarnedUntil = warned, Next = next, Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame, Downed = downedWingmen, Lost = lostWingmen };
     }
 
     /// <summary>Applies the running Legends act's mission result. A met mission is paid first (<see cref="Legends.Pay"/>), its
@@ -717,12 +724,14 @@ public sealed class CareerState
             if (inPort)
             {
                 Broker.PostJobs();
+                Service.PostOrder();
             }
         }
     }
 
     private void Payday(bool inPort)
     {
+        Service.Pay();
         bool wagesMet = Ledger.CanAfford(Hands.WageBill);
         Ledger.Charge(Day, LedgerCategory.Wages, Hands.WageBill);
         Ledger.Charge(Day, LedgerCategory.Upkeep, Zeppelin.WeeklyUpkeep);
@@ -736,6 +745,7 @@ public sealed class CareerState
         }
 
         Broker.NewWeek();
+        Service.CloseTerm();
         Rivals.Tick(Week, Day, Voyage.Ports, Tunes);
     }
 

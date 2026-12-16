@@ -199,8 +199,14 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
     /// <summary>What the patron's prize court kept of the haul; <see cref="Fee"/> is what is left.</summary>
     public int Court { get; init; }
 
-    /// <summary>The nation whose letter of marque the sortie ended, null for none.</summary>
+    /// <summary>The patron whose agreement the sortie ended, null for none.</summary>
     public string? LetterEnded { get; init; }
+
+    /// <summary>Whether the gang's agreement was militia service, not a letter of marque.</summary>
+    public bool Served { get; init; }
+
+    /// <summary>The term's service sorties flown with this one and those owed, null when it did not count.</summary>
+    public (int Flown, int Owed)? ServiceFlown { get; init; }
 
     /// <summary>The treasure a tip brought home, null for none.</summary>
     public Treasure? Treasure { get; init; }

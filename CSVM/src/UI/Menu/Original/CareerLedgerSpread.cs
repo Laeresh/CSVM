@@ -17,7 +17,7 @@ internal sealed class CareerLedgerSpread : CareerLogbookPage
 {
     // A line of the totals, the cash and the debt. A kind's, low enough for a week of every kind. An entry's. The gap under the totals.
     private const float LinePitch = 17f;
-    private const float KindPitch = 16f;
+    private const float KindPitch = 15f;
     private const float EntryPitch = 20f;
     private const float Gap = 10f;
     private const float ListTop = BodyTop + (2f * LinePitch) + Gap;

@@ -159,6 +159,10 @@ public sealed class EventChoice
 
     /// <summary>Signs the letter of marque <see cref="CareerEvents.LetterOffer"/> offers, or gives it back on <see cref="CareerEvents.LetterEnd"/>.</summary>
     public bool Letter { get; init; }
+
+    /// <summary>Takes up the militia service <see cref="CareerEvents.LetterOffer"/> or <see cref="CareerEvents.ServiceOffer"/> offers, or
+    /// leaves it on <see cref="CareerEvents.ServiceEnd"/>.</summary>
+    public bool Service { get; init; }
 }
 
 /// <summary>One event of the table: its id, trigger, weight among the trigger's events whose conditions hold, the
@@ -217,6 +221,12 @@ public sealed class CareerEvents
 
     /// <summary>The event that asks whether to give the letter of marque back (<see cref="Marque.Ask"/>).</summary>
     public const string LetterEnd = "letter-end";
+
+    /// <summary>The event that offers a company's militia service alone (<see cref="Marque.Offer"/>, <see cref="Marque.Ask"/>).</summary>
+    public const string ServiceOffer = "service-offer";
+
+    /// <summary>The event that asks whether to leave the militia service (<see cref="Marque.Ask"/>).</summary>
+    public const string ServiceEnd = "service-end";
 
     private const int ChanceDraw = 0;
     private const int PickDraw = 1;
@@ -279,7 +289,7 @@ public sealed class CareerEvents
     }
 
     /// <summary><paramref name="text"/> with the subjects of <paramref name="pending"/> named in place of {crew},
-    /// {faction}, {rival}, {port}, {treasure} and {price}.</summary>
+    /// {faction}, {rival}, {port}, {treasure} and {price}, and the militia service's {aid}, {sorties} and {weeks}.</summary>
     public static string Fill(string text, CareerState state, PendingEvent pending)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -292,7 +302,10 @@ public sealed class CareerEvents
             .Replace("{rival}", Named(pending.Rival), StringComparison.Ordinal)
             .Replace("{port}", state.Voyage.Moored.Name, StringComparison.Ordinal)
             .Replace("{treasure}", pending.Treasure is { } at && at < state.Spoils.Treasures.Count ? state.Spoils.Treasures[at].Name : string.Empty, StringComparison.Ordinal)
-            .Replace("{price}", string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", pending.Price ?? 0), StringComparison.Ordinal);
+            .Replace("{price}", string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", pending.Price ?? 0), StringComparison.Ordinal)
+            .Replace("{aid}", string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", state.Service.Aid), StringComparison.Ordinal)
+            .Replace("{sorties}", state.Tunes.ServiceSorties.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{weeks}", (state.Tunes.ServiceDays / CareerTunes.DaysPerWeek).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
     /// <summary>The event <paramref name="id"/>, or null for none or an id the table lacks.</summary>

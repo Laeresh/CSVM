@@ -39,6 +39,7 @@ internal static class CareerContractsContent
     {
         string expiry = c.Marked ? Lines.Format("career_contracts.marked_until_day", c.ExpiresOn)
             : c.ChainSteps > 0 ? Lines.Format("career_contracts.step_until_day", c.ChainStep, c.ChainSteps, c.ExpiresOn)
+            : c.Order ? Lines.Format("career_contracts.order_until_day", c.ExpiresOn)
             : c is { Tip: true, Broker: { } seller } ? Lines.Format("career_contracts.from_until_day", Factions.NameOf(seller), c.ExpiresOn)
             : c is { Employer: EmployerKind.Broker, Tip: false } ? Lines.Format("career_contracts.broker_until_day", c.ExpiresOn) : Lines.Format("career_contracts.until_day", c.ExpiresOn);
         // The story names the place, so a treasure takes its room on the line.
@@ -245,7 +246,7 @@ internal static class CareerContractsContent
         var t = state.Tunes;
         int tier = state.Standing.TierOf(c.EmployerFaction, t);
         var terms = new List<string>();
-        bool commission = !c.Tip && c.ChainSteps == 0;
+        bool commission = !c.Tip && c.ChainSteps == 0 && !c.Order;
         if (t.StandingFeeFactors[tier] != 1.0 && commission)
         {
             terms.Add(Lines.Format("career_contracts.fee_x", t.StandingFeeFactors[tier]));
@@ -260,7 +261,7 @@ internal static class CareerContractsContent
         {
             terms.Add(Lines.Format("career_contracts.up_to_skulls", bands[tier].Max));
         }
-        else if (tier >= Standing.Trusted && c.ChainSteps == 0)
+        else if (tier >= Standing.Trusted && c.ChainSteps == 0 && !c.Order)
         {
             terms.Add(Lines.Text("career_contracts.richer_work"));
         }
@@ -272,7 +273,11 @@ internal static class CareerContractsContent
 
         if (state.Marque.Breaks(c))
         {
-            yield return Lines.Text("career_contracts.ends_the_letter");
+            yield return state.Service.Patron != null ? Lines.Text("career_contracts.ends_the_service") : Lines.Text("career_contracts.ends_the_letter");
+        }
+        else if (c.EmployerFaction != null && c.EmployerFaction == state.Service.Patron && !c.Tip)
+        {
+            yield return Lines.Format("career_contracts.service_flown", state.Service.Flown, state.Tunes.ServiceSorties);
         }
         else if (state.Marque.Hunts(c.TargetFaction))
         {

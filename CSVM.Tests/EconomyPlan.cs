@@ -17,6 +17,10 @@ public sealed record EconomyPlan
     /// keeps to its patron's ports and never attacks it.</summary>
     public bool Letter { get; init; }
 
+    /// <summary>Whether the gang works toward militia service, taking commissions first. It signs the first one offered and flies its
+    /// patron's work until the term's sorties are met.</summary>
+    public bool Service { get; init; }
+
     /// <summary>Whether the gang starts as a Privateer, its letter signed.</summary>
     public bool Privateer { get; init; }
 

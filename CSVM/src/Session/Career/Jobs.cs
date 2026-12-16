@@ -552,6 +552,15 @@ public sealed class Jobs
             _career.Marque.Patron = ev.Id == CareerEvents.LetterOffer ? pending.Faction : null;
         }
 
+        if (pick.Service)
+        {
+            _career.Marque.Patron = ev.Id == CareerEvents.ServiceEnd ? null : pending.Faction;
+            if (ev.Id != CareerEvents.ServiceEnd)
+            {
+                _career.Service.Begin();
+            }
+        }
+
         PendingEventSortie = pick.Sortie ?? PendingEventSortie;
         if (pick.Sortie is { } asked)
         {
@@ -677,7 +686,7 @@ public sealed class Jobs
         }
     }
 
-    /// <summary>A letter of marque's offer, else a treasure's buyer, else an event of <paramref name="trigger"/>, fires. None does while one waits or is held, or within the cooldown.</summary>
+    /// <summary>An agreement's offer, else a treasure's buyer, else an event of <paramref name="trigger"/>, fires. None does while one waits or is held, or within the cooldown.</summary>
     internal void RollEvent(EventTrigger trigger)
     {
         if (PendingEvent != null || _career.Legends.HeldEvent != null || (LastEventDay is { } last && _career.Day - last < Tunes.EventCooldownDays))

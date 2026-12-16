@@ -55,6 +55,9 @@ public enum LedgerCategory
 
     /// <summary>What a letter of marque's patron pays for its enemies brought down (<see cref="Marque.Earned"/>).</summary>
     Bounty,
+
+    /// <summary>The share of the weekly bills militia service pays (<see cref="Service.Pay"/>).</summary>
+    Service,
 }
 
 /// <summary>One line of the ledger: the day, its kind, and how it moved cash and debt. A

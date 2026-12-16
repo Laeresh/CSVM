@@ -52,7 +52,7 @@ public sealed class Notoriety
 
     /// <summary>The weekly fee the moored port charges to look away, 0 at a port not lawful or the letter of marque's patron's, or below
     /// <see cref="HeatRules.FeeLine"/>. A payday spent moored charges it under <see cref="LedgerCategory.LawFee"/>.</summary>
-    public int LawFee => _career.Voyage.Moored.Nation != _career.Marque.Patron && HeatRules.Lawful(_career.Voyage.Moored, Factions.Shipped) ? HeatRules.LawFee(Heat, _career.Tunes) : 0;
+    public int LawFee => _career.Voyage.Moored.Nation != _career.Marque.Letter && HeatRules.Lawful(_career.Voyage.Moored, Factions.Shipped) ? HeatRules.LawFee(Heat, _career.Tunes) : 0;
 
     /// <summary>The payday's heat. A lawful port moored at charges its fee on the week's heat, then the week
     /// cools it. A trip's payday is spent away, so no port charges.</summary>

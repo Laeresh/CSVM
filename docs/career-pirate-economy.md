@@ -1,6 +1,6 @@
 # Career: a pirate economy (ideas)
 
-Ideas for moving the career from mercenary work to piracy. Provisions, tips, treasure, warned targets, commissions by reputation, brokers and the letter of marque are built
+Ideas for moving the career from mercenary work to piracy. Provisions, tips, treasure, warned targets, commissions by reputation, brokers, the letter of marque and militia service are built
 ([`career-mode.md`](career-mode.md)), and nothing else here is. The points under
 [Decided](#decided) are settled, and everything else is a proposal. The
 salvage points system and the economy simulation (`scripts/SimulateEconomy.ps1`) are in place and
@@ -141,6 +141,9 @@ gang can mix them freely.
 
 ### Militia service
 
+Built, with the rules in `career-mode.md`. It differs from the plan below in three points: an order pays its full fee, any
+commission for the patron counts, and fuel and ammunition are no cheaper. The patron pays half of the bills.
+
 - The gang flies, for example, two sorties every four weeks for the patron. The patron picks from its
   own contracts, at its standing tier's danger, so the gang gives up choice.
 - In return the patron pays part of the weekly wages and zeppelin upkeep, and supplies fuel and
@@ -225,7 +228,7 @@ every captured crate a choice between cash and supplies. Grain and cattle come f
 4. The payroll hit and liner boarding.
 5. Built: broker chains with marked targets.
 6. Built: the letter of marque's bounty and prize court.
-7. Militia service.
+7. Built: militia service.
 8. Plane maintenance and the other sinks, each tested alone. The other usable goods
    follow if provisions work.
 9. Protection money and toll runs.
@@ -248,6 +251,7 @@ Cash less debt after a year, for thrifty gangs (20 careers each), and the share 
 | The same, with brokers | $32,000 | $449,000 | $1,014,000 | 20 % |
 | **As built**, with broker chains | $34,000 | $431,000 | $1,111,000 | 20 % |
 | As built, working toward a letter of marque | $45,000 | $452,000 | $1,042,000 | 25 % |
+| As built, working toward militia service | $50,000 | $394,000 | $898,000 | 25 % |
 | As built, from a Privateer start | $135,000 | $512,000 | $964,000 | 0 % |
 | Brokers without chains, taking every commission first | $47,000 | $407,000 | $883,000 | 25 % |
 
@@ -268,8 +272,11 @@ Cash less debt after a year, for thrifty gangs (20 careers each), and the share 
 - **A letter of marque is a choice, not a raise.** A thrifty gang that takes nations' commissions first and sails where it is
   liked signs one in 50 to 85 % of careers, after 30 to 36 weeks. An average or strong one ends within 7 % of a raider. Doubling the
   bounty adds $18,000 to $221,000 a year to a Privateer start.
-- **Only a privateer reaches the honoured tier in a year.** From a Privateer start 50 to 70 % of average and strong gangs get there, after
-  28 to 39 weeks, but for 10 % of average thrifty ones. No other gang does, and at most 15 % of them are trusted anywhere.
+- **An agreement leads to the honoured tier.** From a Privateer start 50 to 70 % of average and strong gangs get there, after
+  28 to 39 weeks, but for 10 % of average thrifty ones. Of those in militia service
+  25 % of strong thrifty ones do. Raiders and gangs after a letter do not, and at most 15 % of them are trusted anywhere.
+- **Militia service suits a weak gang.** It ends $18,000 ahead of a raider. An average or strong one ends 12 to 19 % behind,
+  mostly because it flies commissions instead of tips.
 - **A Privateer start is the safe start.** No debt and open ports are worth about $90,000 to a weak gang, far more than its bounties.
 - **A stranger must be able to sell treasure.** With buyers only from brokers that like the gang, weak gangs sat on
   treasure for 30 weeks and more of them went under.
@@ -291,6 +298,5 @@ Still to answer:
 ## Open questions
 
 - How many commissions a port offers at each tier.
-- How many sorties militia service asks for, and how much of the bill the patron pays.
 - Whether a company may hire the gang as militia in a nation that hunts it.
 - Whether several brokers should bid for one treasure at once. Today the one that pays the most brings the offer.
