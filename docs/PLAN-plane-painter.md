@@ -1015,7 +1015,9 @@ the Fury; smoothing 0.19, 0.25 and 0.46 s. A wear brush of 1 m takes 1.9, 2.2 an
 row at 10 cm is readable but uneven, and on the Balmoral a texel (6 cm) is wider than a rivet. A smoothed area is one flat tone, whose
 edge shows where the shading around it changes.
 
-**Verified.** Pending the orchestrator's complete run.
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with C11, D13, E14 and E15 in it: 11177 units, 621 engine
+suites, 13 goldens identical. The release tier was not run. ⚠ It took 405 s beside other sessions' builds, so the five-minute limit is
+still to be shown on a quiet machine.
 
 **Original approach (kept for reference).**
 
@@ -1116,7 +1118,9 @@ and opens it. A save of another program is on the plane within a second. The rul
 **For later items.** `PaintDocument.Bring` takes a whole changed layer as one step. A file's plane and target stay with its copy, so no
 other item has to end the copies, only whoever ends the job.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with C11, D13, E14 and E15 in it: 11177 units, 621 engine
+suites, 13 goldens identical. The release tier was not run. ⚠ It took 405 s beside other sessions' builds, so the five-minute limit is
+still to be shown on a quiet machine.
 
 **Original approach (kept for reference).**
 
@@ -1173,7 +1177,9 @@ transparent pixels.
 so a player's repaint needs its own answer there. The painter cannot open a shipped job, and it removes no assignment; the page does
 the second.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with C11, D13, E14 and E15 in it: 11177 units, 621 engine
+suites, 13 goldens identical. The release tier was not run. ⚠ It took 405 s beside other sessions' builds, so the five-minute limit is
+still to be shown on a quiet machine.
 
 **Original approach (kept for reference).**
 
@@ -1223,7 +1229,9 @@ player's career. What a player sees is in [plane-painter.md](plane-painter.md), 
 **For later items.** G17's layout record goes into the reader as this field did. H19's guide needs the two forms of Assign. Any new
 reader of a faction's look asks `Factions.PaintOf` and not `Faction.Paint`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with C11, D13, E14 and E15 in it: 11177 units, 621 engine
+suites, 13 goldens identical. The release tier was not run. ⚠ It took 405 s beside other sessions' builds, so the five-minute limit is
+still to be shown on a quiet machine.
 
 **Original approach (kept for reference).**
 
