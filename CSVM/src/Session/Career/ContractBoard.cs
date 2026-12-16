@@ -508,7 +508,7 @@ public sealed class ContractBoard
         var offer = Factions.Shipped.Assign(new Contract(id, job, employer, threat, FeeAt(threat, 1.0), day, expires, seed, port.World, Generated: WorldOf(port, job, seed, tunes)), tunes, rivals);
         int tier = standing?.TierOf(offer.EmployerFaction, tunes) ?? Standing.Neutral;
         var tips = CareerDice.For(careerSeed, TipStream, id);
-        var loot = LootJobs.Where(j => CareerSorties.CanFly(port.World, j) && (j != JobType.TrainAttack || trainWorlds.Count > 0)).ToArray();
+        var loot = LootJobs.Where(j => (j != JobType.TrainAttack || trainWorlds.Count > 0) && CareerSorties.CanFly(port.World, j)).ToArray();
         bool tip = loot.Length > 0 && tips.Unit(0) >= tunes.CommissionShares[tier];
         if (tip && !loot.Contains(job))
         {
