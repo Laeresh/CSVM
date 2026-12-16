@@ -138,10 +138,9 @@ public static class AiControlLaw
     public static float StationCeiling(float leaderSpeed) =>
         Mathf.Max(SpeedCeiling, leaderSpeed + DesiredSpeedBand);
 
-    /// <summary>How far ahead of a target, along the target's own facing, the combat driver puts
-    /// the aim point (<c>FUN_0041d9f0</c>): 350 ft at or below 46 mph, ramping linearly to 850 ft
-    /// at or above 230 mph. This is the driver's, not the law's, and lives here because it is the
-    /// same decode.</summary>
+    /// <summary>The combat driver's standoff along the target's own facing (<c>FUN_0041d9f0</c>).
+    /// It ramps linearly from 350 ft at 46 mph to 850 ft at 230 mph, flat outside.
+    /// ⚠ The caller picks the side: pursue aims behind the target, the break-off and the escort law ahead of it.</summary>
     public static float LeadOffsetFor(float targetSpeed) =>
         targetSpeed <= LeadSpeedLo ? LeadNear
         : targetSpeed >= LeadSpeedHi ? LeadFar

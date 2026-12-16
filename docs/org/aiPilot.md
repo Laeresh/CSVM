@@ -1985,8 +1985,8 @@ extra try.
 ## The merge rule: what pursue does when two aircraft close nose to nose
 
 Decoded 2026-08-16 to answer "is there a proximity check against other planes?". There is no
-separate one. Beyond the ray above, the ONLY aircraft-aware term in the whole AI is a block inside
-pursue, `FUN_0041d9f0` at `0x0041e130`–`0x0041e297`. The net follower `FUN_0041d1f0` has none at
+separate one. Beyond the ray above, the only aircraft-aware terms in the whole AI are inside pursue:
+the break-off below, which is for the player alone, and a block in `FUN_0041d9f0` at `0x0041e130`–`0x0041e297`. The net follower `FUN_0041d1f0` has none at
 all (its only correction is a cross-track nudge, the perpendicular error × 0.9 clamped to 200 m),
 and `FUN_0041afe0`, which pursue calls every frame, is the gunnery lead solve.
 
@@ -2010,28 +2010,83 @@ What it then does is **not** a break-off:
   between them. ⚠ `u` is already normalised here, so the whole term is worth **0.3 m at most**. It
   is a real branch and it does effectively nothing.
 
-So the engine's answer to a head-on is to throttle back and hold the line. The aim point itself is
-unchanged, and it is the victim's own position whenever the aspect test at `0x0041dd49` reads
+So the engine's answer to a head-on with another AI aircraft, or from a pilot the break-off below
+refuses, is to throttle back and hold the line. The aim point itself is unchanged, and it is the victim's own position whenever the aspect test at `0x0041dd49` reads
 head-on or tail-chase (`|dot(u, victimBackwardAxis)|` over the pilot's `quick_draw_angle` cosine at
 vehicle `+0x960`, default `0.70697`, cos 45°).
 
-⚠ **A second arm exists and is a player-only special case**, the **reversed arm**: pursue's aim
-direction is negated, so the pilot steers away from its victim rather than at it, and the block it
-passes the steering law is `DAT_0061fb68` instead of `DAT_0061fb08` (see the parameter table below).
-It is gated by the global `DAT_0064ee4d`, so at most one aircraft per frame may take it, plus the
-roster byte at vehicle `+0x989` (written by `FUN_0047c210` at `0x0047ca5a`, defaulted to 1 by the
-vehicle constructor `FUN_004aff80`) and the per-vehicle flag `+0xba`. Inside 400 m the merge block
-gives this arm its own response instead of the two above: aim 500 m along the victim's own forward
-axis, past it, and demand `−31.292799 ×` that axis. A jousting pass at the player, not avoidance.
-CSVM does not port it.
-
 ⚠ The aspect test takes **both** of the victim's cones, since it compares a magnitude. A pursuer
 sitting on its victim's tail reads the same as one merging with it, and both aim the law at the
-victim itself; only a beam aspect flies to the lead point. Nothing downstream tells the two apart
-except the reversed arm's own gate.
+victim itself. Only a beam aspect flies to the standoff point, which lies **behind** the victim:
+`FUN_0041d9f0` adds the standoff along the victim's backward axis (target `+0x180`, row 2), where the
+break-off below and the escort law `FUN_0041e760` negate it and aim ahead.
 
-Ported 2026-08-16: `AiPilot.IsOnGunAxis` (the aspect test, both cones), `AiPilot.IsMerging` and
-`AiPilot.MergeVerticalBias`, all applied in `FlyPursuit`.
+### The break-off: an attacker in front of the player turns away
+
+The player alone gets a second arm, decided at `0x0041dd74`-`0x0041de3d` every frame. All five
+conditions must hold:
+
+- the victim is the player (target vtable `+0x38`, `0x004a5b70`, a compare against `DAT_0071c298`);
+- no other AI has taken the arm this frame (`DAT_0064ee4d`, cleared by the world tick);
+- the pilot's evade flag `+0xba` is clear;
+- the pilot's `bait` byte `+0x989` is set;
+- the pilot is not on the player's tail: `dot(u, victimBackwardAxis)` is not below minus the
+  `quick_draw_angle` cosine. Head-on and beam aspects both qualify.
+
+The arm aims ahead of the player's nose. The player's forward axis has its Y scaled by 0.8 and
+clamped to ±0.18, and is renormalised; the aim lies along it at the standoff, 106.68 m to 259.08 m.
+Inside the merge block's 400 m and two cones, X and Z move to **500 m** along it (Y keeps the earlier
+value) and the desired velocity becomes `31.292799 ×` that axis (`0x0041e17c`-`0x0041e1e3`). In a
+head-on that point is behind the pilot, so it cuts its speed demand and turns away. The arm flies
+`DAT_0061fb68` with no engaged bonus and no lead flag, and the fire decision still runs.
+
+`bait` is roster slot 42 (block `+0xa5`, stored at `0x00437c75` and written back
+out in the same position by `FUN_00438010`). The block constructor `FUN_00437360` and the vehicle constructor both default it to 1.
+
+| pilots | `bait` |
+|---|---|
+| campaign roster blocks | 1 on 369 of 414, 0 on 25, absent on 20 (reads 1) |
+| the 26 blocks flagged `ace` | 0 on 17, 1 on 9 |
+| Instant Action waves (`FUN_0045a390`) | 1 |
+| the Instant Action ace, and the player's wingmen | 0 |
+
+The port is `AiPilot.OrderFor`'s break-off branch, gated in `FlyPursuit`. `BreakOffTurn` is the one
+claim per frame. It sits on each human's aircraft, since a session can hold several. `--no-assist`
+switches the arm off with the lay-off assist. A bot seat baits below the Ace tier, a remake-only
+choice.
+
+Ported beside it: `AiPilot.IsOnGunAxis` (the aspect test), `AiPilot.IsOnTail`, `AiPilot.IsMerging` and
+`AiPilot.MergeVerticalBias`.
+
+### Remake-only: the late break
+
+**Remake-only rule.** The decoded arm leaves collisions: an ace holds the line, so does a second
+attacker in the same frame, and a pass that starts dead-on still comes close. Any pilot whose aircraft
+quarry flies at it therefore turns away shortly before the predicted pass (`AiPilot.OrderFor`). The
+turn is `AvoidAim`'s break, below, on a 70 m bubble (`HeadOnBubbleM`).
+
+The time is the pilot's `dare_devil` rating: 3.0 s before the pass at rating 0, 2.0 s at rating 9
+(`HeadOnBreakTimeFor`). The original spends `dare_devil` on the danger-zone roll alone.
+`constitution` is the bail-out chance and is not read here. A tail chase and a quarry flying elsewhere
+never take the turn.
+
+Measured on the real law and flight model over 189 starts from 1400 m, against a quarry that holds its
+course, with no avoid-crash ray. Closest approach is between centres, and 15 m is a collision:
+
+| airframe | bait | break time | under 15 m | under 30 m | median | guns on |
+|---|---|---|---|---|---|---|
+| Bloodhawk | no | none | 30 | 115 | 25.5 m | 2.92 s |
+| Bloodhawk | no | 2.0 s | 3 | 46 | 47.1 m | 2.12 s |
+| Bloodhawk | no | 2.5 s | 0 | 9 | 54.9 m | 1.71 s |
+| Bloodhawk | no | 3.0 s | 0 | 7 | 57.1 m | 1.29 s |
+| Bloodhawk | yes | none | 10 | 46 | 46.3 m | 0.41 s |
+| Bloodhawk | yes | 2.5 s | 0 | 6 | 63.5 m | 0.31 s |
+| Balmoral | no | none | 27 | 93 | 30.1 m | 3.56 s |
+| Balmoral | no | 3.0 s | 12 | 36 | 49.8 m | 2.70 s |
+| Balmoral | yes | none | 59 | 105 | 23.3 m | 0.41 s |
+| Balmoral | yes | 3.0 s | 50 | 86 | 32.5 m | 0.40 s |
+
+⚠ A heavy airframe turns too slowly for these times, so a Balmoral attacker can still collide.
 
 ### Remake-only: steering clear of other aircraft
 
@@ -2051,8 +2106,8 @@ before the steering law runs.
   ground track, the climb-out's convention, so two pilots meeting head-on separate.
 - The break is never downward, since the rule knows nothing of the ground: an intruder passing
   above is answered level. An aim already further to the away side than the break is left alone.
-- The pilot's own quarry is never the intruder. A gun pass closes as before, the merge block still
-  owns a head-on with the quarry, and a pursuit with no third aircraft near is unchanged.
+- The pilot's own quarry is never the intruder. A gun pass closes as before, the break-off and the
+  late break above own a head-on with the quarry, and a pursuit with no third aircraft near is unchanged.
 - Two aircraft walking the same patrol net are never each other's intruder. A net is flown as a
   formation inside the bubble: CM02's three bombers spawn 112 m apart, and their worst spread over
   40 s is 135 m with the rule off, 806 m with the rule between them and 117 m with this skip.
@@ -2111,7 +2166,7 @@ of its **four** 8-float parameter blocks each behaviour passes.
 | `DAT_0061fb08` | 0.3, 1.3 | pursue, `FUN_0041d9f0`'s normal arm |
 | `DAT_0061fb28` | 0.4, 1.5 | the escort law, and its avoid-crash climb-out |
 | `DAT_0061fb48` | 0.6, 1.3 | the net follower's avoid-crash climb-out |
-| `DAT_0061fb68` | 0.8, 1.1 | the net follower's normal patrol, and pursue's reversed arm (above) |
+| `DAT_0061fb68` | 0.8, 1.1 | the net follower's normal patrol, and pursue's break-off (above) |
 
 ⚠ `DAT_0061fb08` is the one block that does not share the others' tail: it carries
 `0.08, 0.01, 0.2, 0.025, 0.9, 0.0`. Pursue also scales its own desired-velocity vector by **0.9**
@@ -2225,7 +2280,7 @@ law is a campaign behaviour and the wrong fix for a wingman that leaves the figh
 | `FUN_0041c270` | the per-frame AI update and its behaviour fork |
 | `FUN_0041fe10` | target selection, writes `+0x948` |
 | `FUN_0041d1f0` | the patrol-net follower |
-| `FUN_0041d9f0` | pursue, including the 400 m merge rule at `0x0041e130` |
+| `FUN_0041d9f0` | pursue, including the player-only break-off at `0x0041dd74` and the 400 m merge rule at `0x0041e130` |
 | `FUN_0041e760` | the formation escort law |
 | `FUN_0041f040` | the promotion to pursue: the `+0x300` dwell refusal, the anchor, the dwell re-arm |
 | `FUN_0041b560` | the shared steering law: point in, stick and throttle out |

@@ -602,7 +602,7 @@ straight leg the hull trails the target by the speed over the chase rate. Pinned
 
 ## src/Flight/Ai/AiPilot.cs
 The non-player `FlightModel` driver: standing orders in (heading, altitude, throttle, an optional
-`Patrol` net follower, an optional `Gunner` whose live target is chased at the decoded lead offset,
+`Patrol` net follower, an optional `Gunner` whose live target is chased by `OrderFor`'s decoded arms,
 an optional `Machine`, an optional `Escort` and a bot's `RearmOrder`), one `FlightInput` per sim step out, read by a
 `FlightController` whose `Pilot` is set. A `Machine` is stepped first and picks this step's aim point
 and parameter table; an `Escort` whose leader is in play takes the dispatch away from every mode but
@@ -765,6 +765,15 @@ bank-and-pull law toward a look-ahead point on the objective's bridge, flown on 
 lever idling inside the turn circle or above the corner speed of the bend after. An optional racer
 bubble swings the aim wide through `AiPilot.AvoidAim`. `AiPilot.Hands` carries its stick;
 `Session/World/StuntRaceBots.cs` hands the bot back to the rail 250 m short of the opening.
+
+## src/Flight/Ai/PursuitOrder.cs
+One pursuit step's answer from `AiPilot.OrderFor`: the aim point, its velocity, the gun-lead flag and
+whether this is the decoded break-off. `AiControlLaw` is its one consumer. Decode:
+[../org/aiPilot.md](../org/aiPilot.md) "The break-off".
+
+## src/Flight/Ai/BreakOffTurn.cs
+The claim that lets one attacker per step break off in front of a human. Each `FlightController` owns
+one and clears it as it steps; `PursuitQuarry` carries it to the pilot. Read `AiPilot.cs` next.
 
 ## src/Flight/Ai/PursuitQuarry.cs
 The flight law's snapshot of `AiGunner.Target` for one step, whatever its class: position, velocity,

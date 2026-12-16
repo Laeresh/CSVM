@@ -332,7 +332,8 @@ internal sealed class AiFlightAssembler
         // bot's team reads to the hostility gate.
         var spawn = new AiSpawn(planeName, Vector3.Zero, Vector3.Zero, pilot, Team: team,
             AttackRating: _policy.AiAttackSkill ?? SeatRating,
-            RosterSkills: _policy.AiAttackSkillExplicit ? null : ratings, Difficulty: Difficulty.Hard);
+            RosterSkills: _policy.AiAttackSkillExplicit ? null : ratings, Difficulty: Difficulty.Hard,
+            Bait: tier != Net.NetBotSkill.Ace);
         PreparePilot(spawn, stats, Rng.Bots);
         if (arms == SeatArms.Race)
         {
@@ -557,6 +558,8 @@ internal sealed class AiFlightAssembler
                     : 0f,
                 Library = _maneuvers,
                 AssistEnabled = !_policy.NoAssist,
+                Baits = spawn.Bait ?? !spawn.Ace,
+                HeadOnBreakTimeS = AiPilot.HeadOnBreakTimeFor(SkillFor(defSkills.DareDevil, rating, roster.DareDevil)),
             };
             if (_policy.NoAssist && !_noAssistLogged)
             {

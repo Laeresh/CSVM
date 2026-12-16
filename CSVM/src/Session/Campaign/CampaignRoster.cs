@@ -107,6 +107,9 @@ public sealed record RosterSpawnPlan
     /// debrief's starred tally (docs/org/debrief.md#what-the-tallies-count).</summary>
     public bool Ace { get; init; }
 
+    /// <summary>The block's <c>bait</c> flag (slot 42, <see cref="AiSkills.RosterBait"/>).</summary>
+    public bool Bait { get; init; } = true;
+
     /// <summary>The block's <c>init_health</c> (slot 7): the whole-vehicle health-pool override,
     /// or null when the slot is unset, <c>0.0</c> or absent (docs/org/vehicleDamage.md "Where the
     /// numbers come from at spawn").</summary>
@@ -366,6 +369,7 @@ public sealed class CampaignRosterPlan
                 AccentId = AiSkills.RosterAccentId(fields),
                 Nitro = AiSkills.RosterNitro(fields),
                 Ace = AiSkills.RosterAce(fields),
+                Bait = AiSkills.RosterBait(fields),
                 InitHealth = AiSkills.RosterInitHealth(fields),
                 Armor = AiSkills.RosterArmor(fields),
                 TaxiPath = AiSkills.RosterTaxiPath(fields),
@@ -442,7 +446,7 @@ public sealed class CampaignRosterPlan
             AiDef: plan.AiDef, LiveryDef: plan.LiveryDef, Fit: plan.Fit,
             AttackRating: InstantActionRuntime.RepresentativeRating(plan.Skills),
             Nitro: plan.Nitro, RosterSkills: plan.Skills, NodeName: nodeName ?? plan.Name,
-            PilotName: plan.Title, InitHealth: plan.InitHealth, Armor: plan.Armor, Ace: plan.Ace,
+            PilotName: plan.Title, InitHealth: plan.InitHealth, Armor: plan.Armor, Ace: plan.Ace, Bait: plan.Bait,
             ObjectiveMarker: plan.ObjectiveTarget,
             ObjectiveTypeLabel: plan.CategoryLabel, ObjectiveCategory: plan.HelpLabel, Build: plan.Build);
 
