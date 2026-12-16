@@ -28,6 +28,7 @@ public sealed class MouseCapture
     private static readonly System.Collections.Generic.HashSet<object> Panels = new();
     private static bool? _realDisplay;
     private static bool _pointerInside;
+    private static bool _theaterHolds;
     private Vector2 _pendingCursor;
     private Vector2 _pendingLook;
 
@@ -44,9 +45,11 @@ public sealed class MouseCapture
 
     /// <summary><see cref="DrawnPointer(bool)"/> for this process, confined on a real display in a
     /// launch nobody scripted, while the OS pointer stands over the window's client area. The
-    /// display is read once, on the first call.</summary>
-    public static Input.MouseModeEnum DrawnPointerMode =>
-        DrawnPointer(_pointerInside && Allowed(_realDisplay ??= DisplayServer.GetName() != "headless", det: false, ScriptedLaunch));
+    /// display is read once, on the first call. Captured while the theater screen holds the mouse
+    /// (<see cref="HoldForTheater"/>), so a board re-asserting its mode does not fight it.</summary>
+    public static Input.MouseModeEnum DrawnPointerMode => _theaterHolds
+        ? Input.MouseModeEnum.Captured
+        : DrawnPointer(_pointerInside && Allowed(_realDisplay ??= DisplayServer.GetName() != "headless", det: false, ScriptedLaunch));
 
     /// <summary>Whether the mouse is held right now.</summary>
     public bool Holding { get; private set; }
@@ -54,6 +57,10 @@ public sealed class MouseCapture
     /// <summary>Where the virtual cursor stands in the pane, in pane pixels, meaningless while
     /// nothing is held.</summary>
     public Vector2 Cursor { get; private set; }
+
+    /// <summary>The desktop mouse mode <see cref="HoldForTheater"/> reads and writes while set, as
+    /// <see cref="SeatMouse.ModeForTest"/> is a seat's. Set, it also stands in for a real display.</summary>
+    internal static Input.MouseModeEnum? TheaterModeForTest { get; set; }
 
     /// <summary>Records whether the OS pointer is over the window's client area, and moves a drawn-pointer
     /// screen's mode to match. ⚠ A title-bar click focuses the window and Godot clips a confined pointer
@@ -66,6 +73,32 @@ public sealed class MouseCapture
         {
             Input.MouseMode = DrawnPointerMode;
         }
+    }
+
+    /// <summary>One frame of the theater screen's hold on the mouse, and whether it holds it. It takes
+    /// a <paramref name="wanted"/> frame with the window focused, no lab panel open and no seat flying
+    /// by the mouse. ⚠ The release leaves the mode alone once a seat holds the mouse. A resume takes it for
+    /// the seat first, and showing the pointer here would end that capture.</summary>
+    public static bool HoldForTheater(bool wanted)
+    {
+        bool seat = SeatMouse.Holder != null;
+        var mode = TheaterModeForTest ?? Input.MouseMode;
+        if (wanted && Pads.Focused && !PanelOpen && !seat
+            && (TheaterModeForTest.HasValue || Allowed(_realDisplay ??= DisplayServer.GetName() != "headless", det: false, ScriptedLaunch)))
+        {
+            _theaterHolds = true;
+            // Every frame: a board coming up, or the load screen's question, writes a mode of its own.
+            if (mode != Input.MouseModeEnum.Captured)
+                SetTheaterMode(Input.MouseModeEnum.Captured);
+        }
+        else if (_theaterHolds)
+        {
+            _theaterHolds = false;
+            if (!seat && mode == Input.MouseModeEnum.Captured)
+                SetTheaterMode(Input.MouseModeEnum.Visible);
+        }
+
+        return _theaterHolds;
     }
 
     /// <summary>Whether a session may take the mouse at all. ⚠ Guarded on a real display and on
@@ -167,6 +200,14 @@ public sealed class MouseCapture
         var look = _pendingLook;
         _pendingLook = Vector2.Zero;
         return look;
+    }
+
+    private static void SetTheaterMode(Input.MouseModeEnum mode)
+    {
+        if (TheaterModeForTest.HasValue)
+            TheaterModeForTest = mode;
+        else
+            Input.MouseMode = mode;
     }
 
     private static float Widen(float offset)

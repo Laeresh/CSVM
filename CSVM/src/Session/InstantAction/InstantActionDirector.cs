@@ -247,7 +247,8 @@ public sealed class InstantActionDirector
                 var ace = inputs.Spawn(new AiSpawn(aceNode, sp.Position, sp.Position + fwd, pilot,
                     ia.Def.AceLivery, InstantActionRuntime.EnemyTeam, Inert: false,
                     ShippedSkins: true, AttackRating: rating, PilotName: ia.Def.AceName,
-                    Difficulty: Flight.Hangar.Difficulty.Parse(ia.Def.AceSkill)));
+                    Difficulty: Flight.Hangar.Difficulty.Parse(ia.Def.AceSkill),
+                    Bait: false));
                 inputs.RegisterVoice(ace, ia.Def.AceAccentId, rating, rating);
                 SeatWalk(ace);
                 _ace = ace;

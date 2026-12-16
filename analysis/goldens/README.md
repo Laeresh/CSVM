@@ -1,10 +1,11 @@
 # The golden-image tripwire
 
-Pinned `--det` captures, each reduced to one md5; `manifest.json` lists them and is where the
-count is read. `RunTests.ps1` re-renders them and compares; a mismatch names the shot and leaves
-the actual PNG in `.scratch/goldens/` next to that run's engine log. Nothing here is a picture.
-`manifest.json` holds command lines and hashes only, which is what keeps it inside the repo's
-no-game-assets rule.
+Pinned `--det` captures; `manifest.json` lists them and is where the count is read. `RunTests.ps1`
+renders each one twice on the machine it runs on, once from the code the tree grew from (the
+baseline, kept between runs) and once from the tree, and compares the raw pixels. A mismatch names
+the shot and leaves the actual PNG in `.scratch/goldens/` next to that run's engine log. Nothing here
+is a picture or a hash of one. `manifest.json` holds command lines only, which is what keeps it
+inside the repo's no-game-assets rule.
 
 A shot's `frame` is checked before its hash, off the `frame=N clock=<sim|render>` field the capture
 prints: photographing a different moment is a clock regression rather than a pixel one. The capture
@@ -17,7 +18,6 @@ picture is a function of.
 ```
 .\scripts\RunTests.ps1                              # goldens are a stage of the normal run
 .\scripts\RunTests.ps1 -SkipUnits -SkipEngine       # the goldens alone
-.\scripts\RunTests.ps1 -RegenGoldens                # re-render and rewrite the hashes
 .\scripts\RunTests.ps1 -Release                     # the release-only shots too, before a release
 .\scripts\RunTests.ps1 -SkipGoldens                 # skip the stage (it is the slow one)
 ```
@@ -31,8 +31,23 @@ Reproducing one shot by hand is the manifest entry verbatim plus an absolute `--
     --frames=120 "--screenshot=Z:\Crimson Skies\.scratch\one.png"
 ```
 
-The `[core] shot pixmd5=… size=… gpu=…` line every capture now prints is the hash — so any
-screenshot in this project can be turned into a golden by copying that value into `manifest.json`.
+A shot is added by writing its entry into `manifest.json`: a new shot, or one whose frame or args
+changed, has no baseline, so the run prints it as `new` and judges nothing until it is on main.
+The `[core] shot pixmd5=… size=… gpu=…` line every capture prints is the hash.
+
+## What a shot is compared with
+
+The baseline is the newest of two commits: the published main the branch grew from (`upstream/main`,
+`origin/main`, else `main`), or a later landing on local main that carries a green stamp. Local main
+alone is not enough, since a queued landing can go in on `-Quick`, which renders nothing.
+
+A baseline is this machine's own. It is kept in the git directory (`.git/csvm-goldens/`), under a key
+over the display adapters and their drivers, the Godot build and the game files, then under the
+content of `CSVM/`. So a driver update, another GPU or an install in another language, whose menus
+draw other text, gets a baseline of its own and moves nothing. What is missing is rendered at the
+start of the stage from `.claude/worktrees/goldens-base`, a checkout the runner owns and
+`CleanScratch.ps1` may sweep. A tree's own renders are kept the same way, so a branch that landed is
+already the next baseline. Entries unused for 14 days are dropped.
 
 ## What the hash is over, and what that costs
 
@@ -40,11 +55,8 @@ The md5 is over the **raw pixel buffer** (`Image.GetData()`), never the encoded 
 install's C1 texture PNGs differ byte-wise while being pixel-identical, so a file hash reports
 encoder state rather than pixels (`docs/verification.md` SHOT-6).
 
-The price of a raw-pixel hash is that it is a property of **this machine's GPU**. A driver or card
-change legitimately moves every hash at once, and the manifest's `gpu` field records what the
-current numbers were drawn on. The stage prints a loud line when the running adapter differs from
-the recorded one; **that is the case where regenerating is the correct response**, and the commit
-message says so. Every other mass flip is a defect.
+The price of a raw-pixel hash is that it is a property of one GPU, one driver and one install, which
+is why none is committed and a run compares only frames drawn on its own machine.
 
 A hash also depends on the order in which Godot draws two surfaces that tie in its transparent
 sort. That sort orders by render priority, then by the instance's sort depth, and it is not stable,
@@ -66,7 +78,7 @@ cutouts; a build without the coverage arm renders that shot to one hash at both 
 seven or fifty extra invisible instances parked 100 km below the map; `c1-waterfall` and
 `c1-stunt-marker` move at the pool size of 2 as well. A single-threaded cull makes the pool size
 irrelevant, but the tie still follows the list's order. For a fixed scene and a fixed pool the
-order is fixed: every default-pool render of these shots lands on its pin. The sort's only
+order is fixed: every default-pool render of these shots lands on one hash. The sort's only
 per-surface key is render priority, which outranks depth for every transparent draw in the scene,
 so ordering one mesh's surfaces by priority would also draw them over a nearer smoke puff or cutout
 edge. A fix that keeps the depth sort needs a surface-order key inside the engine's sort or one
@@ -76,7 +88,10 @@ look. The single-pixel flips on record (`c1-cloud-deck-enhanced`, `c1-cockpit-en
 `c1b-ocean-enhanced`) do not sit on such a tie, and their cause is unknown. A process affinity mask
 (gaming mode's) leaves the pool at the processor count, and CPU load, a second render on the same
 GPU, `--frame-delay` and `--time-scale` move no Enhanced shot. A moved Enhanced shot is therefore
-re-rendered once and, back on its pin, reported as `FLAKE` rather than red (`docs/tooling.md`).
+re-rendered once and reported as `FLAKE` rather than red when it is back on the baseline, or when
+neither frame was more than one level off it: `c1-lake-enhanced` draws one of several frames one
+level apart on an AMD RX 6800 (`docs/tooling.md`). A real change of one level in an Enhanced shot
+therefore reads as `FLAKE`; a Faithful shot has no allowance.
 `docs/verification.md` GOLD-20 holds the rule.
 
 One shot depends on the machine in a second way: `campaign-4p-grid` names a campaign profile,
@@ -86,15 +101,18 @@ a different frame from the same tree (`docs/verification.md` GOLD-17).
 
 ## The rule this file exists to enforce
 
-**A landed visual change updates `manifest.json` in the same commit and names the shots it moved in
-the commit message. An unexplained flip is stop-the-line.** A hash regenerated in a separate
-"fix the goldens" commit is indistinguishable from a hash regenerated to bury a regression.
+**A commit that moves a shot on purpose names it in its message, on a line of its own,
+`Goldens: c2-city, c4-snow (the new fog curve)`. An unexplained flip is stop-the-line.** The run reads those
+lines from every commit since the baseline and fails on a moved shot none of them names. A named shot
+that does not move is printed as `not checked:` and is no failure, since a small change can move a
+shot on one GPU and not on another. The before and after PNGs of every moved shot are in
+`.scratch/goldens-failures/<stamp>/`.
 
 **That explanation goes in the commit message, and only there.** `exercises` says what a shot covers
 **today** — one sentence, under 250 characters, optionally plus its measured frame-sensitivity.
-**Rewrite it on a re-pin; never append.** A commit hook enforces both halves and names the offending
-shot: over the cap, or carrying an item id, a date, or an "also exercises …" clause. The re-pin
-history is `git log -p analysis/goldens/manifest.json`; a durable finding about the *mechanism*
+**Rewrite it when the shot changes; never append.** A commit hook enforces both halves and names the offending
+shot: over the cap, or carrying an item id, a date, or an "also exercises …" clause. The
+history of moves is `git log --grep='^Goldens:'`; a durable finding about the *mechanism*
 belongs in `docs/architecture.md` or `docs/formats/`.
 
 ## Goldens are a tripwire, not a diagnosis

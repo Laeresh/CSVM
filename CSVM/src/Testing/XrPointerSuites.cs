@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text;
 using CSVM.Bindings;
 using CSVM.Display;
+using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
 using CSVM.Launch;
 using CSVM.Spec;
@@ -124,6 +125,47 @@ internal static class XrPointerSuites
         }
     }
 
+    /// <summary>Who holds the desktop mouse as a board opens and closes over a flight. Each hold's mode
+    /// is a stand-in, so nothing is captured.</summary>
+    [Suite("xr-pointer-mouse-hand-over",
+        "the theater screen takes the desktop mouse only on a wanted frame with the window focused and no seat holding it, keeps a menu's drawn-pointer mode on the capture while it does, shows the pointer again on a focus loss and on a frame that wants none, and leaves the capture standing when a resumed seat has taken the mouse first")]
+    internal static void XrPointerMouseHandOver(TestContext ctx)
+    {
+        const Input.MouseModeEnum Captured = Input.MouseModeEnum.Captured;
+        const Input.MouseModeEnum Visible = Input.MouseModeEnum.Visible;
+        bool focused = Pads.Focused;
+        var seat = new SeatMouse { ModeForTest = Visible };
+        MouseCapture.TheaterModeForTest = Visible;
+        try
+        {
+            Pads.Focused = true;
+            ctx.Check(!MouseCapture.HoldForTheater(false) && MouseCapture.TheaterModeForTest == Visible, $"an unwanted frame takes nothing");
+            ctx.Check(MouseCapture.HoldForTheater(true) && MouseCapture.TheaterModeForTest == Captured, $"a wanted frame captures the mouse");
+            ctx.Check(MouseCapture.DrawnPointerMode == Captured, $"and a menu re-asserting its own mode keeps the capture ({MouseCapture.DrawnPointerMode})");
+            MouseCapture.TheaterModeForTest = Visible;
+            ctx.Check(MouseCapture.HoldForTheater(true) && MouseCapture.TheaterModeForTest == Captured, $"a mode a board wrote over it is captured again");
+            Pads.Focused = false;
+            ctx.Check(!MouseCapture.HoldForTheater(true) && MouseCapture.TheaterModeForTest == Visible, $"a focus loss gives the pointer back");
+            Pads.Focused = true;
+            MouseCapture.HoldForTheater(true);
+            ctx.Check(!MouseCapture.HoldForTheater(false) && MouseCapture.TheaterModeForTest == Visible, $"and so does a frame that wants none, a controller's laser taking over");
+
+            MouseCapture.HoldForTheater(true);
+            seat.Step(true, ctx.Host, 1f, false);
+            ctx.Check(!MouseCapture.HoldForTheater(true) && MouseCapture.TheaterModeForTest == Captured,
+                $"a resumed seat takes the mouse over with the capture left standing ({MouseCapture.TheaterModeForTest})");
+            seat.Step(false, ctx.Host, 1f, false);
+            ctx.Check(MouseCapture.HoldForTheater(true), $"and the next board takes it back once the seat lets go");
+        }
+        finally
+        {
+            seat.Release();
+            MouseCapture.HoldForTheater(false);
+            MouseCapture.TheaterModeForTest = null;
+            Pads.Focused = focused;
+        }
+    }
+
     /// <summary>The Original top level on the theater screen, driven by the laser alone through the
     /// polled reader the launcher gives seat 0. Its pulls open PREFERENCES, CONTROLS and KEYS AND
     /// BUTTONS and stand the Other tab, where the XR controls list beside the keys and pads.</summary>
@@ -235,6 +277,71 @@ internal static class XrPointerSuites
             XRServer.ClearReferenceFrame();
             sim.Uninitialize();
             XRServer.RemoveInterface(sim);
+        }
+    }
+
+    /// <summary>The desktop mouse on the theater screen with no hand controller. Its events go in as
+    /// a captured mouse reports them, at one fixed position with the travel beside it. Each corner's
+    /// button then takes a click.</summary>
+    [Suite("xr-pointer-mouse",
+        "with no hand controller the held desktop mouse is a virtual cursor over the theater screen's layout: travel reported from one fixed window position brings the polled pointer and a Godot button's click to all four corners, travel past an edge runs up no debt, the dot draws with no beam, and giving the mouse up hands the desktop pointer back")]
+    internal static void XrPointerMouse(TestContext ctx)
+    {
+        var root = ctx.Host.GetViewport();
+        bool holds = true;
+        var theater = TheaterScreen.Build(root, camera: null, () => Seat, () => false, eyeFeed: false);
+        var layer = new CanvasLayer { Name = "xr-pointer-mouse", Layer = HudLayers.Board };
+        var pointer = TheaterPointer.Build(root, theater, () => Seat, eyeFeed: false, holdMouse: wanted => wanted && holds);
+        var owned = new Node[] { theater, layer, pointer };
+        try
+        {
+            foreach (var node in owned)
+            {
+                ctx.Host.AddChild(node);
+            }
+
+            theater.Refresh();
+            pointer.Step();
+            var far = theater.LayoutSize - Vector2.One;
+            ctx.Check(pointer.DotShown && !pointer.BeamShown, $"the held mouse draws the dot and no beam ({pointer.DotShown}, {pointer.BeamShown})");
+            foreach (var corner in new[] { Vector2.Zero, new Vector2(1f, 0f), Vector2.One, new Vector2(0f, 1f) })
+            {
+                int clicks = 0;
+                var size = new Vector2(8f, 8f);
+                var button = new Button { Position = corner * (theater.LayoutSize - size), Size = size, ClipText = true };
+                button.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
+                button.AddThemeFontSizeOverride("font_size", 1);
+                button.Pressed += () => clicks++;
+                layer.AddChild(button);
+                MouseTravel(theater, ((corner * 2f) - Vector2.One) * 10000f);
+                pointer.Step();
+                var read = ScreenPointer.Read(root);
+                ctx.Check(read is { } at && at.At.DistanceTo(corner * far) < 0.5f,
+                    $"travel towards corner {corner} brings the polled pointer to it ({read?.At} against {corner * far})");
+                MouseButtonEvent(theater, true);
+                ctx.Check(ScreenPointer.Read(root) is { Pressed: true }, $"which reads the left button there");
+                MouseButtonEvent(theater, false);
+                ctx.Same(1, clicks, $"and a Godot button in that corner takes the click");
+                layer.RemoveChild(button);
+                button.QueueFree();
+            }
+
+            MouseTravel(theater, new Vector2(5f, -7f));
+            ctx.Check(ScreenPointer.Read(root) is { } back && back.At.DistanceTo(new Vector2(5f, far.Y - 7f)) < 0.5f,
+                $"travel past an edge runs up no debt to travel back ({ScreenPointer.Read(root)?.At})");
+            holds = false;
+            pointer.Step();
+            ctx.Check(ScreenPointer.Override == null && !pointer.DotShown, $"a mouse given up is the desktop's own pointer again, with no dot");
+        }
+        finally
+        {
+            foreach (var node in owned)
+            {
+                ctx.Host.RemoveChild(node);
+                node.QueueFree();
+            }
+
+            ctx.Check(ScreenPointer.Override == null, $"the pointer leaving gives the desktop mouse back");
         }
     }
 
@@ -456,6 +563,28 @@ internal static class XrPointerSuites
         var target = theater.Layout.PointAt(layoutPoint / theater.LayoutSize, theater.LayoutSize);
         var aim = new Transform3D(Basis.LookingAt(target - from, Vector3.Up), from);
         sim.AimHand(hand, XRServer.GetReferenceFrame().AffineInverse() * aim);
+    }
+
+    // One motion event as a captured mouse reports it: the window's middle, whatever the travel.
+    private static void MouseTravel(TheaterScreen theater, Vector2 travel)
+    {
+        var middle = theater.LayoutSize * 0.5f;
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = middle, GlobalPosition = middle, Relative = travel, ScreenRelative = travel });
+        Input.FlushBufferedEvents();
+    }
+
+    private static void MouseButtonEvent(TheaterScreen theater, bool pressed)
+    {
+        var middle = theater.LayoutSize * 0.5f;
+        Input.ParseInputEvent(new InputEventMouseButton
+        {
+            ButtonIndex = MouseButton.Left,
+            Pressed = pressed,
+            ButtonMask = pressed ? MouseButtonMask.Left : 0,
+            Position = middle,
+            GlobalPosition = middle,
+        });
+        Input.FlushBufferedEvents();
     }
 
     private static void Trigger(XrSimInterface sim, XrHand hand, bool pulled)

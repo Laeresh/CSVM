@@ -98,6 +98,16 @@ public class AiSkillsTests
     }
 
     [Fact]
+    public void RosterBaitReadsSlot42AndDefaultsToTrueOnAShortBlock()
+    {
+        var fields = new List<object?>(new object?[43]) { [42] = 0f };
+        Assert.False(AiSkills.RosterBait(fields));
+        fields[42] = 1f;
+        Assert.True(AiSkills.RosterBait(fields));
+        Assert.True(AiSkills.RosterBait(new List<object?> { 0f, 0f }));
+    }
+
+    [Fact]
     public void RosterNitroReadsSlot34AsAFlag()
     {
         var fields = new List<object?>();

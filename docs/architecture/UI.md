@@ -610,13 +610,12 @@ second, then let go in 0.4 s, so a manoeuvre holds the tunnel rather than pumpin
 TUNE. Pinned by `CSVM.Tests/XrComfortTests.cs`; the level is `Utils/VrVignetteSetting.cs`.
 
 ## src/UI/Boards/TheaterPointer.cs
-The hand controllers' laser on the theater screen: a ray from one hand's aim pose
-(`Bindings/XrControllers.cs`), drawn as a thin beam and a dot placed from the eye feed as the screen
-is, clicking with that hand's trigger. Godot controls and event readers get its moves and clicks as
-mouse events pushed at `TheaterScreen.LayoutPoint`; polled readers get the point through
-`ScreenPointer.cs`, which it overrides while a controller is present. The right hand points first;
-the other trigger hands the laser over without a click while the screen is up. While a capture
-listens (`ControlCapture.TakeListening`) a trigger pull clicks and switches nothing, since it binds.
+The pointer on the theater screen. With a hand controller on it is a laser from that hand's aim pose
+(`Bindings/XrControllers.cs`), a beam and a dot placed from the eye feed, clicking with the trigger;
+the other trigger hands it over, and a listening capture takes the pull instead. With none it holds
+the desktop mouse (`Flight/Camera/MouseCapture.cs`, `HoldForTheater`), whose travel moves a virtual
+cursor over the layout, drawn as the dot. Controls and event readers get either as mouse events at
+the layout point, polled readers through `ScreenPointer.cs`, which it overrides while it points.
 `Launch/Launcher.cs` builds it beside the screen; the `xr-pointer` suites drive it.
 
 ## src/UI/Boards/ScreenPointer.cs
@@ -625,8 +624,8 @@ or the reading of the pointer that overrides it (`TheaterPointer.cs` under a hea
 the eye's size where the desktop cursor cannot reach). With no override every read is the mouse's,
 call for call, and every read is off the screen while the load screen stands (`Utils/LoadGate.cs`),
 `SecondaryPressed` (the right button) included. Its readers are `AuthoredPointer.cs`, `Screens/PauseBoard.cs`,
-`Screens/PausePreferences.cs` and seat 0's pointer in `Launch/ProcessMenu.cs`, which the Original
-presentation reads.
+`Screens/PausePreferences.cs`, `Screens/LoadBoard.cs`'s leave question (the override alone) and seat 0's
+pointer in `Launch/ProcessMenu.cs`, which the Original presentation reads.
 
 ## src/UI/Overlays/ObjectivesHud.cs
 The flown campaign mission's objectives readout, drawn on the pause screen and nowhere else: the

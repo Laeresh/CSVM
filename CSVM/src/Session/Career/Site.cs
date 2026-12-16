@@ -728,7 +728,7 @@ internal sealed class Site
             int total = PrizeEngines ?? 0;
             if (Boarding.Surrenders(engines, dead, total, _director.Opposition.Enemies.Count, down, tunes))
             {
-                _surrendered = Zeppelins.Surrender(prize.Node);
+                _surrendered = Zeppelins.Surrender(prize.Node, tunes.HullDriftSpeed);
                 string dock = _hookpoint != null ? "its crane hook" : _bay != null ? "its cargo bay" : "it";
                 _post(_hookpoint != null ? Lines.Text("career_flight.board_under_its_crane") : _bay != null ? Lines.Text("career_flight.board_under_its_cargo") : Lines.Text("career_flight.board_under_it"));
                 Log.Info("core", $"career: the prize {prize.Node} strikes its colours after {_elapsed():0.0} s ({(engines ? "its engines dead" : $"its escort of {_director.Opposition.Enemies.Count} down and {dead} of {total} engines")}), boarded from astern under {dock} on {Boarding.Approach.Anim}'s approach");

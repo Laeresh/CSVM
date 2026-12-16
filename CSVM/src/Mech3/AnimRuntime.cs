@@ -2043,6 +2043,9 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // needs: the verb carries a rectangle and no name at all.
     internal Node3D? FindNodeByIndex(int gamezIndex) => _resolver.ByGamezIndex(gamezIndex);
 
+    // What a compiled pointer binds, the sole indexed copy carrying it included, which FindNodeByIndex leaves out.
+    internal Node3D? ClaimedByIndex(int gamezIndex) => _resolver.ClaimedNode(gamezIndex, string.Empty, null);
+
     // The subtree toggle by gamez node index, which is how the mission script's area verb reaches
     // its selection: it names no node at all. A node the world build never created is skipped,
     // exactly as an unresolved name is.

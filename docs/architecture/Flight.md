@@ -430,8 +430,8 @@ basis, and the belts, damage-zone skins, readouts and two warning lamps take the
 condition says. All of it reads `GaugeCluster`'s already-computed values rather than re-deriving
 them, so the 3D panel and the screen-space dials cannot disagree. `Bind` finds the nodes in one
 built interior or a body cockpit's transplanted panel (`Mech3/CockpitTransplant.cs`, preferred by
-`Bind(PlaneBuilder)`), null without either; `Apply` is the per-frame write, called only while the
-panel is on the screen. Names and rotation rule: [../formats/hud.md](../formats/hud.md).
+`Bind(PlaneBuilder)`), null without either. `Apply`, the per-frame write while the panel is on screen,
+also picks between the original's compass and horizon and CSVM's (`Mech3/CockpitInstruments.cs`). Names and rotation rule: [../formats/hud.md](../formats/hud.md).
 
 ## src/Flight/Weapons/ImpactOutcome.cs
 "What should happen when this weapon hits this surface id" as a value: the effect name and which
@@ -587,7 +587,7 @@ forward-only along the facing, speed by `max_accel` toward `max_speed`, and yaw 
 decoded per-axis steer law, whose commanded rate eases inside 25 degrees of error and whose angle
 advances scaled by the speed fraction the hull is making, so a stopped hull cannot turn. No per-step
 pitch band (the record's pair is degrees compared against radians). `Lift` raises its net's nodes
-(the career's height rule). Stop points: throttle cut inside the hold distance, then pose decayed
+(the career's height rule), and `Drift` replaces the engine-scaled top speed with a crawl. Stop points: throttle cut inside the hold distance, then pose decayed
 onto the node and the leg's bearing; a seated follower station-keeps. `Follow` takes a replicated
 hull's pose. Steering: [../formats/mission-entities.md](../formats/mission-entities.md). Read `ZeppelinReplica.cs` next.
 
@@ -602,7 +602,7 @@ straight leg the hull trails the target by the speed over the chase rate. Pinned
 
 ## src/Flight/Ai/AiPilot.cs
 The non-player `FlightModel` driver: standing orders in (heading, altitude, throttle, an optional
-`Patrol` net follower, an optional `Gunner` whose live target is chased at the decoded lead offset,
+`Patrol` net follower, an optional `Gunner` whose live target is chased by `OrderFor`'s decoded arms,
 an optional `Machine`, an optional `Escort` and a bot's `RearmOrder`), one `FlightInput` per sim step out, read by a
 `FlightController` whose `Pilot` is set. A `Machine` is stepped first and picks this step's aim point
 and parameter table; an `Escort` whose leader is in play takes the dispatch away from every mode but
@@ -765,6 +765,15 @@ bank-and-pull law toward a look-ahead point on the objective's bridge, flown on 
 lever idling inside the turn circle or above the corner speed of the bend after. An optional racer
 bubble swings the aim wide through `AiPilot.AvoidAim`. `AiPilot.Hands` carries its stick;
 `Session/World/StuntRaceBots.cs` hands the bot back to the rail 250 m short of the opening.
+
+## src/Flight/Ai/PursuitOrder.cs
+One pursuit step's answer from `AiPilot.OrderFor`: the aim point, its velocity, the gun-lead flag and
+whether this is the decoded break-off. `AiControlLaw` is its one consumer. Decode:
+[../org/aiPilot.md](../org/aiPilot.md) "The break-off".
+
+## src/Flight/Ai/BreakOffTurn.cs
+The claim that lets one attacker per step break off in front of a human. Each `FlightController` owns
+one and clears it as it steps; `PursuitQuarry` carries it to the pilot. Read `AiPilot.cs` next.
 
 ## src/Flight/Ai/PursuitQuarry.cs
 The flight law's snapshot of `AiGunner.Target` for one step, whatever its class: position, velocity,
@@ -1425,7 +1434,7 @@ releases the takeover when none is, so an unplugged stick does not read as half 
 
 ## src/Flight/Camera/MouseCapture.cs
 The mouse a flight seat takes while it flies, under either mouse scheme. A captured pointer reports one frozen position, so this scales relative motion into a virtual cursor confined to the pane (`DeflectionCounts`, `FullDeflectionCounts` over the seat's sensitivity, reach its edge) for `MouseFlight.Offset`, and banks the raw travel for head-look. `Centred` widens the stick's centre band to `CentreBand` on this path only, ahead of the decoded 0.1.
-`Allowed` is the guard: a real display with somebody at the controls, so the test desktop and `--det` keep their mouse mode. `Restorable` is what a board with its own pointer puts back, never a capture, and `DrawnPointerMode` the mode it hides the OS pointer under: confined to the window where `Allowed` says yes, so the pointer cannot leave a windowed menu or pause sheet, plain hidden on the test desktop.
+`Allowed` is the guard: a real display with somebody at the controls, so the test desktop and `--det` keep their mouse mode. `Restorable` is what a board with its own pointer puts back, never a capture, and `DrawnPointerMode` the mode it hides the OS pointer under: confined to the window where `Allowed` says yes, so the pointer cannot leave a windowed menu or pause sheet, plain hidden on the test desktop. `HoldForTheater` is the theater screen's hold under a headset, taken only while no seat holds the mouse (`SeatMouse.Holder`).
 `SeatMouse` owns the mode write and release, and `Session/Roster/FlightRosterInputs.cs` resolves the guard once per session. Read `MouseFlight.cs` next.
 
 ## src/Flight/Camera/SeatMouse.cs
@@ -1663,7 +1672,7 @@ It holds no aircraft state: the live lever, the respawn and the director's hold 
 Everything one pane draws for its pilot, none of it written from outside: the heading tape, the cockpit
 dials and their two weapon gauges, the gun pipper, the stunt marker, the targeting HUD, `HudMessages`'
 message stack, the two `PromptLine` prompts, the `--hud-font-test` overlay and the flight text block.
-The text block is remake-only telemetry the original has no counterpart for, built in Full only while `TextBlockEnabled` is on (the `flightTextBlock` options key, never under `--det`, or `--hud-text`). `SetHudMode` takes `Utils/HudModeSetting.cs`'s mode every frame: outside the cockpit Minimal swaps the dials, tape and plate for the text block, and None leaves the pipper, `TargetHud.Textless`'s textless markers, messages and prompts; `PostHudMode` posts a press's line into the pane's message stack, and `Launch/GameSession.cs`'s `StepHudMode` steps every local pane. `SetHudLayout` hands `HudLayoutEditor.cs`'s `Active` layout to the dials, tape and plate every frame, and `OpenLayoutEditor` shows all three under that editor. With the cockpit interior on screen the dials, tape and text block come off (`SetCockpitView`), its panel
+The text block is remake-only telemetry the original has no counterpart for, built in Full only while `TextBlockEnabled` is on (the `flightTextBlock` options key, never under `--det`, or `--hud-text`). `SetHudMode` takes `Utils/HudModeSetting.cs`'s mode every frame: outside the cockpit Minimal swaps the dials, tape and plate for the text block, and None leaves the pipper, `TargetHud.Textless`'s textless markers, messages and prompts; `PostHudMode` posts a press's line into the pane's message stack, and `Launch/GameSession.cs`'s `StepHudMode` steps every local pane. `SetHudLayout` hands `HudLayoutEditor.cs`'s `Active` layout to every placed part each frame, and `OpenLayoutEditor` shows them all under that editor. `FollowInstruments` follows the Instruments and Horizon Gauge options every frame: `CompassTape` or `HeadingTape` at the top, `HorizonGauge` at the bottom, and no tape while the gauge carries its ring. With the cockpit interior on screen the dials, tape and text block come off (`SetCockpitView`), its panel
 carrying them; the pipper, marker, message and prompt HUDs stay, the respawn prompt and a career captain's `RelaunchHud` (`AttachRelaunch`) on the message layer the
 crash camera leaves up. `SetSpectatorView` leaves the stunt run HUD alone up, the message stack off too, for a spectating pane. `Draw(in FlightHudState)`, the per-frame entry, takes a struct of aircraft STATE, so
 text, dials and gates compose and assert here with no `Control` (`ComputeStallWarning`, `ComputeAgl`,
@@ -1750,12 +1759,36 @@ the borders on a pane narrower than the reference frame, and a HUD layout moves 
 armour and health against thresholds mined from the data's own `injure_anims`. The sweep and lamp
 structs need no `Control`, so `CSVM.Tests` drives them. [../formats/hud.md](../formats/hud.md).
 
+## src/Flight/Hud/HeadingTape.cs
+CSVM's own heading tape, drawn in `CompassTape`'s place while `Utils/InstrumentsSetting.cs` is New: a
+framed card with eight letters, numbers every 30 degrees, ticks every 5 and the exact heading in a
+counter window. Headings increase to the right, the opposite of the original's card. It marks the
+selected target's bearing with a diamond in its bracket's colour, or an arrow at the nearer end
+(`MarkerAt`). `FlightHud` feeds both tapes and shows one. It ends above reference pixel 100, where the
+run and match status lines start. The housing is an SVG from `CSVM/data/hud/render_instruments.py`;
+keep the geometry constants of the two files in step.
+
+## src/Flight/Hud/HorizonGauge.cs
+The outside views' artificial horizon at the pane's bottom centre (`Utils/HorizonGaugeSetting.cs`), a
+remake-only aid off the aircraft's own attitude (`GaugeCluster.HorizonAngles`), never the camera's.
+`BallPoint` owns the signs: a right bank raises the horizon's right end, a climb lowers the line. Under
+Horizon + Compass a heading ring turns round it with the target's diamond, and `FlightHud` hides the
+tape. The ring's top meets Low subtitles' last line, so neither size can grow upward.
+
+## src/Flight/Hud/HudSvg.cs
+One of CSVM's own HUD pictures, an SVG from `CSVM/data/hud`, rasterised again whenever its drawn size
+moves. The throttle plate, the heading tape and the horizon gauge draw theirs through it. Godot's SVG
+rasteriser reads no text and no filters, so letters are `InstrumentInk.cs`'s.
+
+## src/Flight/Hud/InstrumentInk.cs
+The lettering and target marks of CSVM's own instruments: the engine's built-in face, emboldened and
+squeezed, so no typeface ships for them.
+
 ## src/Flight/Hud/ThrottlePlate.cs
 A remake-only readout: the commanded lever as a 1930s lever plate, as tall as the speedometer and
 standing inboard of it. Plate and knob are SVGs in `CSVM/data/hud`, written by
 `render_throttle_plate.py` beside them as shapes and stroked glyphs, since Godot's SVG rasteriser
-reads no filters or text. `Image.LoadSvgFromString` re-rasterises both whenever the drawn size
-moves, so the plate stays sharp at any resolution. `KnobY` maps the lever onto the IDLE to MAX
+reads no filters or text; `HudSvg.cs` keeps both sharp at any resolution. `KnobY` maps the lever onto the IDLE to MAX
 ticks. Every pilot pane builds one hidden; the Game Options **Throttle Plate** box or
 `--throttle-plate` shows it through `FlightHud.SetThrottlePlateShown` (a HUD layout moves it), and `--det` reads no saved
 box, so no golden draws it.
@@ -1764,7 +1797,8 @@ box, so no golden draws it.
 Where a HUD layout (`Utils/HudLayout.cs`) puts each element on a pane, engine-free and stateless:
 `OriginalRect` is the original's own rectangle, `Place` a layout's (from the reading box, or the
 pane's edges for Sides and a custom layout), and `Shift` the difference, which `GaugeCluster`, `CompassTape`
-and `ThrottlePlate` add to what they draw. It owns the `Sides` preset and the editor's drop
+and `ThrottlePlate` add to what they draw; `HeadingTape` and `HorizonGauge` stand at `Place` itself. The
+tape's size and height follow the Instruments option, the gauge's size the Horizon Gauge option. It owns the `Sides` preset and the editor's drop
 (`PlacementFor`, `ToPane`). Read `HudLayoutEditor.cs` next.
 
 ## src/Flight/Hud/HudLayoutEditor.cs

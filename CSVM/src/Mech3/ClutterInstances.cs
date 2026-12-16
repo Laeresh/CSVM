@@ -39,6 +39,9 @@ public sealed class ClutterInstances
     // clutter root's frame. The drawn layout always holds it; another catches up when it is drawn.
     private readonly Dictionary<int, Transform3D> _moved = new();
 
+    // The stamps a crater destroyed while they were hidden, which no show brings back.
+    private readonly HashSet<int> _dead = new();
+
     private Layout _drawn;
     private Layout? _whole;
     private Layout? _cells;
@@ -222,6 +225,12 @@ public sealed class ClutterInstances
     /// vegetation mask dropped draws nothing too, and is not moved until the world moves it.</summary>
     public bool Moved(int i) => _proto != null ? _moved.ContainsKey(i) : GetInstanceTransform(i).Basis.Determinant() == 0f;
 
+    /// <summary>Destroys placement <paramref name="i"/> while it is hidden, so a later show leaves it flat.</summary>
+    public void Kill(int i) => _dead.Add(i);
+
+    /// <summary>Whether a crater destroyed placement <paramref name="i"/> while it was hidden.</summary>
+    public bool Dead(int i) => _dead.Contains(i);
+
     /// <summary>Puts placement <paramref name="i"/> back on its authored transform, the world showing it again.</summary>
     public void Restore(int i)
     {
@@ -238,7 +247,10 @@ public sealed class ClutterInstances
         if (_proto != null)
         {
             if (placed == AuthoredList[i] && placed.Basis.Determinant() != 0f)
+            {
                 _moved.Remove(i);
+                _dead.Remove(i);
+            }
             else
                 _moved[i] = placed;
         }

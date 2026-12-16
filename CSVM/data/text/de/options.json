@@ -9,6 +9,8 @@
   "throttle_plate": "Schubhebel",
   "hud_mode": "HUD-Modus",
   "hud_layout": "HUD-Anordnung",
+  "instruments": "Instrumente",
+  "horizon_gauge": "Horizont",
   "spyglass_size": "Fernrohrgröße",
   "bracket_size": "Klammergröße",
   "keep_zoom": "Zoom behalten",

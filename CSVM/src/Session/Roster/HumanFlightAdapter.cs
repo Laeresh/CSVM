@@ -783,6 +783,9 @@ internal sealed class HumanFlightAdapter
         pilotHud.Compass = CompassTape.Build(_aircraft.Textures);
         if (verbose && pilotHud.Compass != null)
             Log.Info("flight", $"compass: heading tape from compassticks2/compasstxt");
+        // Built for every pilot pane, so the Instruments and Horizon Gauge options switch them mid-flight.
+        pilotHud.Tape = HeadingTape.Build();
+        pilotHud.Horizon = HorizonGauge.Build();
 
         // The cockpit dials (altimeter / speedometer / damage display), rebuilt
         // from the plane's own gauges subtree in planes.zbd + the chapter's

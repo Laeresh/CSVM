@@ -39,6 +39,9 @@ public readonly struct PursuitQuarry
     /// <summary>A human at the quarry's controls, for the lay-off assist.</summary>
     public bool IsHumanPiloted { get; init; }
 
+    /// <summary>The human quarry's one decoded break-off per step, or null for any other quarry.</summary>
+    public BreakOffTurn? BreakOffTurn { get; init; }
+
     /// <summary>An AI aircraft quarry's own mode, for the sixth-sense trigger; null otherwise.</summary>
     public AiMode? Mode { get; init; }
 
@@ -66,6 +69,7 @@ public readonly struct PursuitQuarry
             IsVehicle = aircraft != null || target is SurfaceVehicle,
             IsPrimaryTarget = gunner?.IsPrimaryTarget(target) ?? false,
             IsHumanPiloted = aircraft?.IsHumanPiloted ?? false,
+            BreakOffTurn = aircraft is { IsHumanPiloted: true } ? aircraft.BreakOffTurn : null,
             Mode = aircraft?.Pilot?.Machine?.Mode,
             IsGasbag = target is Mech3.DestructibleRegistry.Instance { Gasbag: true },
         };

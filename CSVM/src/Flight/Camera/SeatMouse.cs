@@ -35,6 +35,9 @@ public sealed class SeatMouse
     /// but no motion is banked, so a mouse moved under a cutscene or a spectator flies nothing.</summary>
     public bool Hiding { get; private set; }
 
+    /// <summary>The seat holding or hiding the one desktop mouse, or null while none does.</summary>
+    internal static SeatMouse? Holder { get; private set; }
+
     /// <summary>The desktop mouse mode this seat reads and writes while set, standing in for
     /// <c>Input.MouseMode</c>. A suite can then follow the mode a seat leaves behind on a display
     /// that must not be captured, or cannot be. Null, the default, is the real desktop.</summary>
@@ -72,6 +75,7 @@ public sealed class SeatMouse
             Hiding = false;
             _capture.Take(PaneOf(seat)?.GetVisibleRect().Size ?? Vector2.Zero, _parked);
             _parked = null;
+            Holder = this;
             Mode = Input.MouseModeEnum.Captured;
         }
         else if (!wanted && MouseCapture.PanelOpen && _capture.Holding)
@@ -101,6 +105,8 @@ public sealed class SeatMouse
             return;
         _capture.Release();
         Hiding = false;
+        if (Holder == this)
+            Holder = null;
         if (Mode == Input.MouseModeEnum.Captured)
             Mode = Input.MouseModeEnum.Visible;
     }
@@ -148,5 +154,6 @@ public sealed class SeatMouse
         else if (!Hiding)
             Mode = Input.MouseModeEnum.Captured;
         Hiding = true;
+        Holder = this;
     }
 }

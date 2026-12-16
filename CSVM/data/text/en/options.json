@@ -9,6 +9,8 @@
   "throttle_plate": "Throttle Plate",
   "hud_mode": "HUD Mode",
   "hud_layout": "HUD Layout",
+  "instruments": "Instruments",
+  "horizon_gauge": "Horizon Gauge",
   "spyglass_size": "Spyglass Size",
   "bracket_size": "Bracket Size",
   "keep_zoom": "Keep Camera Zoom",

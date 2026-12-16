@@ -29,6 +29,37 @@ public class ZeppelinMotionTests
         Assert.Equal(expected, ZeppelinMotion.EngineFactor(alive, total), 5);
     }
 
+    // The career's racetrack (Mooring.Track), at the crawl and at a Pandora's full speed. The hull leaves ahead and laps the
+    // track on the side it lies on, never turning faster than its cap.
+    [Theory]
+    [InlineData(5f)]
+    [InlineData(null)]
+    public void TheGangsHullLapsItsRacetrack(float? drift)
+    {
+        var tunes = CSVM.Session.Career.CareerTunes.Default;
+        var start = new Vector3(100f, 400f, -200f);
+        var track = CSVM.Session.Career.Mooring.Track("track", start, Vector3.Forward, Vector3.Right, tunes);
+        var m = new ZeppelinMotion(Def() with { Position = start, MaxRateYawDeg = 5f, AccelYawDeg = 0.5f }, new AiNetFollower(CSVM.Session.Career.Opposition.NetOf(track), new Random(1), 50f, null, observesStopPoints: true)) { Drift = drift };
+        m.Follower.Seat(m.Position, m.Forward);
+        float flown = 0f, right = 0f, left = 0f, ends = 0f, fastest = 0f, back = float.MaxValue;
+        while (flown < track.Length * 1.1f)
+        {
+            float yaw = m.YawRad;
+            m.Step(Dt);
+            flown += m.Speed * Dt;
+            fastest = Math.Max(fastest, Mathf.RadToDeg(Math.Abs(Mathf.AngleDifference(yaw, m.YawRad))) / Dt);
+            var off = m.Position - start;
+            (right, left, ends) = (Math.Max(right, off.X), Math.Min(left, off.X), Math.Max(ends, Math.Abs(off.Z)));
+            back = flown > track.Length / 2f ? Math.Min(back, off.Length()) : back;
+        }
+
+        Assert.InRange(right, 700f, 1000f);
+        Assert.InRange(left, -100f, 0f);
+        Assert.InRange(ends, 1000f, 1300f);
+        Assert.True(back < 100f, $"back within {back:0} m of the start");
+        Assert.True(fastest <= tunes.HullTurnRate, $"turns at {fastest:0.0} deg/s at most");
+    }
+
     [Fact]
     public void EngineFactorClampsOutOfRangeCounts()
     {
