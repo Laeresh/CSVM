@@ -2228,6 +2228,11 @@ internal static class ZeppelinSuites
         ctx.Check(turrets.Count == cls.Turrets.Count && turrets.All(t => t.Alive && t.Activated && t.Team == enemy
                 && (!t.Site!.HasMeta(TurretController.WeaponMeta) || (t.Weapon.Id == Mount(cls, t).Weapon && t.Site.GetMeta(TurretController.BarrelsMeta).AsInt32() == Mount(cls, t).Barrels))),
             $"{cls.Name}'s {turrets.Count} turret(s) of {cls.Turrets.Count} stand awake on the hull's team {enemy}, each with its mount's weapon: {string.Join(", ", turrets.Select(t => $"{t.Site?.GetMeta("part")} {t.Weapon.Id} team {t.Team}"))}");
+
+        // A part drawn off its mount swings through the air as the turret turns.
+        var off = turrets.SelectMany(t => t.Site!.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.Mesh != null)
+            .Select(m => (Part: $"{t.Site.GetMeta("part")}/{m.GetParent().Name}", M: (m.GlobalTransform * m.Mesh.GetAabb().GetCenter()).DistanceTo(t.Site.GlobalPosition)))).Where(p => p.M > 6f).ToList();
+        ctx.Check(off.Count == 0, $"{cls.Name}'s turrets draw their balls and guns on their own mounts; off them: [{string.Join(", ", off.Select(p => $"{p.Part} {p.M:0} m"))}]");
     }
 
     private static List<TurretController> Turrets(ZeppelinRuntime zeps)

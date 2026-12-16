@@ -1370,7 +1370,8 @@ public sealed partial class GeneratedModels : Node
             return Group(RigHealthy, true, yaw);
         }
 
-        // One node drawing the parts of every file node whose name starts with prefix: a hull node merges its hulls.
+        // One node drawing the parts of every file node whose name is prefix and a number: a hull node merges its hulls.
+        // A numbered prefix is one part, so turret1 never draws turret10.
         // A recentred node stands at its parts' middle, so a thrown piece turns about itself; one given `at` stands there.
         private int? Node(string name, string file, Dictionary<string, List<Part>> parts, string prefix, bool twins,
             bool solid, bool recentre = false, Vector3? at = null)
@@ -1378,7 +1379,7 @@ public sealed partial class GeneratedModels : Node
             var key = (file, prefix, twins);
             if (!_meshes.TryGetValue(key, out var built))
             {
-                var picked = parts.Where(kv => kv.Key == prefix || (kv.Key.StartsWith(prefix, StringComparison.Ordinal)
+                var picked = parts.Where(kv => kv.Key == prefix || (!char.IsDigit(prefix[^1]) && kv.Key.StartsWith(prefix, StringComparison.Ordinal)
                     && kv.Key.Length > prefix.Length && char.IsDigit(kv.Key[prefix.Length])))
                     .SelectMany(kv => kv.Value).ToList();
                 if (picked.Count == 0)
