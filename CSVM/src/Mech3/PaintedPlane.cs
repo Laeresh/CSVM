@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+
+namespace CSVM.Mech3;
+
+/// <summary>One triangle as a plane draws it at rest.</summary>
+/// <param name="At">Where it stands in the plane's own frame.</param>
+/// <param name="Rest">The same in the original model's rest frame, where <see cref="SkinSurfaces"/> names it.</param>
+/// <param name="Texture">The texture it wears, without extension, empty for none.</param>
+/// <param name="Holes">Where that texture lets the view through, or null where it does nowhere.</param>
+/// <param name="Passes">Whether paint goes past it when it wears no skin: a decal, a propeller.</param>
+public readonly record struct DrawnTriangle(PaintTriangle At, PaintTriangle Rest, string Texture, PaintHoles? Holes = null, bool Passes = false);
+
+/// <summary>What lies under a point of the view.</summary>
+/// <param name="Target">The surface, or null on a part that takes no paint.</param>
+/// <param name="X">The texel, as is <paramref name="Y"/>.</param>
+/// <param name="TexelMetres">The size of one texel there, to turn a brush size in texels into metres.</param>
+/// <param name="Tile">Which repeat of the texture it lies on, for <see cref="PaintedPlane.Places"/>.</param>
+public readonly record struct PaintHit(PaintTarget? Target, int X, int Y, Vector3 At, Vector3 Normal, float TexelMetres, (int X, int Y) Tile)
+{
+    internal int Face { get; init; }
+}
+
+/// <summary>Where a texture is see-through. <paramref name="open"/> holds a flag per texel, rows top-down.</summary>
+public sealed class PaintHoles(int width, int height, bool[] open)
+{
+    /// <summary>Whether the texture has a hole at a position in texture units. It repeats past its unit square.</summary>
+    public bool At(float u, float v) =>
+        open[(Math.Min((int)((v - MathF.Floor(v)) * height), height - 1) * width) + Math.Min((int)((u - MathF.Floor(u)) * width), width - 1)];
+}
+
+/// <summary>One place on the plane that shows an area of a skin, with the surface it is on. Its pieces are the
+/// parts of triangles that show the area, each a convex outline in the plane's frame.</summary>
+public sealed record PaintPlace(PaintTarget Target, (int X, int Y) Tile, IReadOnlyList<Vector3[]> Pieces);
+
+/// <summary>What the painter's camera sees. Clip leads from the plane's frame to the clip space of a perspective
+/// view. The eye is in that frame, and the size is in pixels. Points on it count down from the top left.</summary>
+public sealed record PaintView(Projection Clip, Vector3 Eye, Vector2 Size)
+{
+    private readonly Projection _back = Clip.Inverse();
+
+    // The rows of Clip that give the place on the view and the distance.
+    private readonly System.Numerics.Vector4 _x = new(Clip.X.X, Clip.Y.X, Clip.Z.X, Clip.W.X);
+    private readonly System.Numerics.Vector4 _y = new(Clip.X.Y, Clip.Y.Y, Clip.Z.Y, Clip.W.Y);
+    private readonly System.Numerics.Vector4 _w = new(Clip.X.W, Clip.Y.W, Clip.Z.W, Clip.W.W);
+
+    /// <summary>The view of a camera that stands at <paramref name="camera"/> in the plane's frame.</summary>
+    public static PaintView Of(Transform3D camera, Projection lens, Vector2 size) =>
+        new(lens * new Projection(camera.AffineInverse()), camera.Origin, size);
+
+    /// <summary>The direction from the eye through a point of the view.</summary>
+    public Vector3 Ray(Vector2 point)
+    {
+        var on = _back * new Vector4((point.X / Size.X * 2f) - 1f, 1f - (point.Y / Size.Y * 2f), 0f, 1f);
+        return ((new Vector3(on.X, on.Y, on.Z) / on.W) - Eye).Normalized();
+    }
+
+    /// <summary>Where a place on the plane shows in the view, or null behind the eye.</summary>
+    public Vector2? Project(Vector3 at) => Project(at.Plain()) is { } on ? new Vector2(on.X, on.Y) : null;
+
+    internal System.Numerics.Vector2? Project(System.Numerics.Vector3 at)
+    {
+        var from = new System.Numerics.Vector4(at, 1f);
+        float w = System.Numerics.Vector4.Dot(_w, from);
+        return w < 1e-3f ? null : new System.Numerics.Vector2(
+            ((System.Numerics.Vector4.Dot(_x, from) / w) + 1f) * 0.5f * Size.X, (1f - (System.Numerics.Vector4.Dot(_y, from) / w)) * 0.5f * Size.Y);
+    }
+}
+
+/// <summary>
+/// A plane as it is drawn, made ready for painting on it in 3D. Every triangle has its skin, its texels and its
+/// surface on each side. It answers what a point of the view shows, and which texels make up a UV island.
+/// It also finds where else the plane shows a texel. With it, <see cref="PaintProjection"/> turns a shape into texels.
+/// Nothing in it changes once made, so threads can share it, and the plane's shape does not depend on its paint.
+/// </summary>
+public sealed class PaintedPlane
+{
+    private readonly Dictionary<PaintTarget, PaintSheet> _sheets = new();
+
+    /// <summary>Takes the triangles <see cref="PlaneBuilder.DrawnTriangles"/> collects. It may run on any thread,
+    /// and should: it takes up to some tenths of a second.</summary>
+    /// <param name="surfaces">The surfaces of a texture (<see cref="PlaneSurfaces.Of"/>), null where it has none.</param>
+    /// <param name="skins">The painted size in texels of every skin open in the document, by the name it has there.</param>
+    public PaintedPlane(IReadOnlyList<DrawnTriangle> drawn, Func<string, SkinSurfaces?> surfaces, IReadOnlyDictionary<string, (int Width, int Height)> skins)
+    {
+        var named = new Dictionary<string, (string Skin, int Width, int Height, SkinSurfaces? Surfaces)>(StringComparer.OrdinalIgnoreCase);
+        foreach (string texture in drawn.Select(d => d.Texture).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            string name = PlanePainter.SkinNameFor(texture);
+            if (skins.Keys.FirstOrDefault(s => s.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } skin)
+                named[texture] = (skin, skins[skin].Width, skins[skin].Height, surfaces(texture));
+        }
+
+        var on = new (string? Front, string? Back)[drawn.Count];
+        Parallel.For(0, drawn.Count, i =>
+        {
+            if (named.TryGetValue(drawn[i].Texture, out var skin) && skin.Surfaces is { } divided)
+                on[i] = divided.Match(drawn[i].Rest with { TwoSided = false }, placed: true);
+        });
+
+        var faces = new List<PaintFace>();
+        for (int i = 0; i < drawn.Count; i++)
+        {
+            var (at, _, texture, holes, passes) = drawn[i];
+            if (at.Normal.LengthSquared() < 1e-14f)
+                continue;
+            bool painted = named.TryGetValue(texture, out var skin);
+            void Add(PaintTriangle t, string? surface)
+            {
+                var scale = painted ? new Vector2(skin.Width, skin.Height) : Vector2.One;
+                Vector2 a = t.Ua * scale, ab = (t.Ub * scale) - a, ac = (t.Uc * scale) - a;
+                float texels = MathF.Abs(ab.Cross(ac)), longest = MathF.Max((ac - ab).Length(), MathF.Max(ab.Length(), ac.Length()));
+                var own = painted ? SheetOf(new PaintTarget(skin.Skin, surface), skin.Width, skin.Height) : null;
+                var shared = painted ? SheetOf(new PaintTarget(skin.Skin), skin.Width, skin.Height) : null;
+
+                // A face under a texel wide can lie between the texel centres and would find none.
+                bool thin = painted && texels <= longest;
+                var face = new PaintFace
+                {
+                    A = t.A.Plain(),
+                    AB = (t.B - t.A).Plain(),
+                    AC = (t.C - t.A).Plain(),
+                    Normal = t.Normal.Normalized().Plain(),
+                    Ua = a.Plain(),
+                    UAB = ab.Plain(),
+                    UAC = ac.Plain(),
+                    Holes = holes,
+                    Unit = (Vector2.One / scale).Plain(),
+                    Own = own,
+                    Shared = shared,
+                    Hides = painted || !passes,
+                    Texel = MathF.Sqrt(t.Normal.Length() / MathF.Max(texels, MathF.Max(longest, 1f))),
+                    Thin = thin,
+                };
+                faces.Add(face);
+                own?.Add(face);
+                if (shared != own)
+                    shared?.Add(face);
+            }
+
+            Add(at with { TwoSided = false }, on[i].Front);
+            if (at.TwoSided)
+                Add(at.Reversed with { TwoSided = false }, on[i].Back);
+        }
+
+        Faces = faces.ToArray();
+        Tree = new FaceTree(Faces);
+    }
+
+    internal PaintFace[] Faces { get; }
+
+    internal FaceTree Tree { get; }
+
+    /// <summary>What a point of the view shows, or null past the plane. It looks through holes in a texture, past
+    /// decals and past propellers.</summary>
+    public PaintHit? Pick(PaintView view, Vector2 point)
+    {
+        float reach = float.MaxValue;
+        int f = Tree.Hit(view.Eye.Plain(), view.Ray(point).Plain(), ref reach, any: false, out float b, out float c);
+        if (f < 0)
+            return null;
+        var face = Faces[f];
+        if (face.Own is not { } sheet)
+            return new PaintHit(null, 0, 0, face.At(b, c).Godot(), face.Normal.Godot(), face.Texel, default) { Face = f };
+        var uv = face.Uv(b, c);
+        int x = (int)MathF.Floor(uv.X), y = (int)MathF.Floor(uv.Y), atX = Mathf.PosMod(x, sheet.Width), atY = Mathf.PosMod(y, sheet.Height);
+        return new PaintHit(sheet.Target, atX, atY, face.At(b, c).Godot(), face.Normal.Godot(), face.Texel, ((x - atX) / sheet.Width, (y - atY) / sheet.Height)) { Face = f };
+    }
+
+    /// <summary>The UV island of <paramref name="target"/> that holds a texel, with the margin around it, or null
+    /// where the plane shows nothing. On a shared skin, islands that lie over each other are one.</summary>
+    public PaintMask? Island(PaintTarget target, int x, int y) => _sheets.GetValueOrDefault(target)?.Island(x, y);
+
+    /// <summary>Every place on the plane that shows texels of <paramref name="area"/> of a skin, but for the one under
+    /// <paramref name="except"/>. That is where paint on the shared skin lands.</summary>
+    public IReadOnlyList<PaintPlace> Places(string skin, PaintArea area, PaintHit? except = null)
+    {
+        var places = new Dictionary<(PaintTarget Target, (int X, int Y) Tile), List<Vector3[]>>();
+        if (!_sheets.TryGetValue(new PaintTarget(skin), out var sheet))
+            return Array.Empty<PaintPlace>();
+        foreach (var face in sheet.Faces.Where(f => !f.Thin))
+        {
+            System.Numerics.Vector2 b = face.Ua + face.UAB, c = face.Ua + face.UAC;
+            var low = System.Numerics.Vector2.Min(face.Ua, System.Numerics.Vector2.Min(b, c));
+            var high = System.Numerics.Vector2.Max(face.Ua, System.Numerics.Vector2.Max(b, c));
+            for (int ty = (int)MathF.Floor((low.Y - area.Bottom) / sheet.Height) + 1; (ty * sheet.Height) + area.Y < high.Y; ty++)
+            {
+                for (int tx = (int)MathF.Floor((low.X - area.Right) / sheet.Width) + 1; (tx * sheet.Width) + area.X < high.X; tx++)
+                {
+                    var key = (face.Own!.Target, (tx, ty));
+                    if (except is { } hit && hit.Target == key.Target && hit.Tile == key.Item2)
+                        continue;
+                    var piece = Cut(face, (tx * sheet.Width) + area.X, (ty * sheet.Height) + area.Y, area.Width, area.Height);
+                    if (piece.Length < 3)
+                        continue;
+                    if (!places.TryGetValue(key, out var pieces))
+                        places[key] = pieces = new List<Vector3[]>();
+                    pieces.Add(piece);
+                }
+            }
+        }
+
+        return places.Select(p => new PaintPlace(p.Key.Target, p.Key.Tile, p.Value)).ToArray();
+    }
+
+    // The part of a face that shows a rectangle of the texture, cut at one edge of it after the other.
+    private static Vector3[] Cut(PaintFace face, float x, float y, float width, float height)
+    {
+        var corners = new List<(System.Numerics.Vector2 Uv, System.Numerics.Vector3 At)> { (face.Ua, face.A), (face.Ua + face.UAB, face.A + face.AB), (face.Ua + face.UAC, face.A + face.AC) };
+        foreach (Func<System.Numerics.Vector2, float> inside in new Func<System.Numerics.Vector2, float>[] { p => p.X - x, p => x + width - p.X, p => p.Y - y, p => y + height - p.Y })
+        {
+            var before = corners;
+            corners = new List<(System.Numerics.Vector2 Uv, System.Numerics.Vector3 At)>();
+            for (int i = 0; i < before.Count; i++)
+            {
+                var (p, q) = (before[i], before[(i + 1) % before.Count]);
+                float dp = inside(p.Uv), dq = inside(q.Uv);
+                if (dp > 0f)
+                    corners.Add(p);
+                if ((dp > 0f) != (dq > 0f))
+                    corners.Add((System.Numerics.Vector2.Lerp(p.Uv, q.Uv, dp / (dp - dq)), System.Numerics.Vector3.Lerp(p.At, q.At, dp / (dp - dq))));
+            }
+        }
+
+        return corners.Select(c => c.At.Godot()).ToArray();
+    }
+
+    private PaintSheet SheetOf(PaintTarget target, int width, int height)
+    {
+        if (!_sheets.TryGetValue(target, out var sheet))
+            _sheets[target] = sheet = new PaintSheet(target, width, height);
+        return sheet;
+    }
+}

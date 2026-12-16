@@ -427,6 +427,11 @@ public sealed class PlaneBuilder
         }
     }
 
+    /// <summary>The triangles of the plane <see cref="Build"/> made last, for <see cref="PaintedPlane"/>. Call it before
+    /// anything turns a propeller or a rudder. They do not depend on the paint, so once per build will do.
+    /// ⚠ Main thread. It reads textures back from the renderer.</summary>
+    public IReadOnlyList<DrawnTriangle> DrawnTriangles() => _copies?.Drawn() ?? new List<DrawnTriangle>();
+
     // The nodes no undamaged exterior draws, whatever a build asks for: PlaneSurfaces divides the rest.
     internal static bool LeavesOutside(string name) =>
         SkipNames.Contains(name) || IsDamagePanel(name, out _) || IsDockingHook(name) || PropParts.IsDynamic(PropParts.Classify(name));

@@ -100,6 +100,19 @@ a modulo.
 - Intact damage panels match the skin, except the Kestrel's.
 - Wreck pieces often use other texels (median 1.2 m off on the Warhawk), as under the original liveries.
 
+## Painting through the view, the product code (measured)
+
+`PaintProjectionProbe.cs` measures `PaintProjection` on the real planes and is not part of the build. Copy it into
+`CSVM/src/Testing/`, build with `-p:Optimize=true`, run `probe-paint-view` and delete the copy. It writes `view.txt` and
+captures to `.scratch/b7/`. `CSVM_PROBE_PLANES` lists node names, and `CSVM_PROBE_STRESS=1` draws 12,000 strokes a plane without a time
+limit. The HD Devastator comes from a copy of its pack in `.scratch/b7/packs/v10/`. The figures are in the plan's item B7.
+
+- Godot's vector operators run as calls in the editor's build. Counting in `System.Numerics` cut them out.
+- Most of a dab was one search of the whole plane per texel. Asking once per block of 16 texels what could hide it
+  leaves a few faces to test.
+- An early version stopped once and ended once with exit code 0xC0000409 in a long stroke on the Hellhound. The cause was
+  not found. The present code drew 24,000 such strokes there without either.
+
 ## Limits
 
 - **Measured:** every figure above and in the plan. Cost ran on a quiet machine, twice, optimised both

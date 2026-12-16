@@ -130,7 +130,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 5. ☐ The editor window: entry points, job list, saving and recovery
 6. ◐ Flat view: the three layers, brush, eraser, fill, colour picker, undo
-7. ☐ 3D view: live preview, picking, and painting on the plane
+7. ◐ 3D view: live preview, picking, and painting on the plane
 8. ☐ The linked-places switch, and showing where else paint lands
 
 ### Wave C, placed items and the polygon tool
@@ -613,7 +613,45 @@ development machine (A1), one 256x256 brush step, composite, mipmaps and upload 
 
 **⚠ Traps.** Cap the undo history by memory, not by count: one full 4x fill is far larger than a dab.
 
-## B7 ☐ 3D view: live preview, picking, and painting on the plane
+## B7 ◐ 3D view: live preview, picking, and painting on the plane
+
+**The projection is in, nothing on screen uses it.** `PlaneBuilder.DrawnTriangles` collects the triangles of a built plane at
+rest, HD meshes included. `PaintedPlane` (`src/Mech3/PaintedPlane.cs`) and `PaintProjection` hold the rest, engine-free.
+`Pick` answers surface, skin, texel and position under a point of the view. `Dab`, `Stroke` and `Polygon` answer with
+one `PaintMask` per `PaintTarget`, which go into `PaintDocument.Cover` as they are.
+
+- **A brush's radius is in metres**, so it keeps its size on the surface. A stroke follows the plane between two points of
+  the view and has no dab spacing. A dab covers every visible surface inside its radius. An outline may have
+  any number of corners, bent inwards too.
+- **The margin is 8 texels past each UV edge.** A mip level n reads up to 1.5 * 2^n texels past an edge, so two whole
+  levels stay clean, at 4x down to the original's own size. It never enters texels another face shows, so islands that
+  touch in the texture have none between them, and a distant mip blends them as the original's do.
+- **A1's faults.** Holes in a cutout let paint through (the Fury). A triangle that is flat in the texture takes paint from
+  points along it (the Kestrel). The Brigand from above now misses 0 of 17,600 pixels, but which change fixed A1's
+  69 was not traced.
+- **Coverage**, the stripe of A1 drawn on all eleven planes from two sides with every surface in its own copy: 324,217 pixels
+  inside the outline painted, 236 bare. The worst view has 38 bare. Most bare ones have a covered texel that the
+  renderer blends with bare ones beside it, on faces seen at a slant or with islands touching in the texture. Paint outside is the texture repeating on tiled surfaces (Devastator wing
+  edge, Kestrel elevators and ailerons), and up to 23 pixels a view that were not traced.
+- **Cost**, optimised build, quiet machine (CPU 1 to 17 % before each run), skins at 4x: a 48-pixel dab takes 0.14 to 0.24 ms median, nine in
+  ten under 0.8 ms, at most 14 ms. A 30-pixel move takes 0.2 to 0.5 ms, at most 34 ms. The first touch of a surface
+  works out its texels and took up to 75 ms once. A stripe takes 5 to 21 ms. Collecting takes 15 to 43 ms on the main
+  thread, the division 25 to 139 ms and the plane 3 to 16 ms on any thread. The HD Devastator (51,329 faces) takes 144 ms to make, and
+  a dab 0.3 ms (at most 10 ms), or at its own larger skins 0.9 ms (at most 21 ms). Its 400-pixel strokes reach 0.4 s.
+  The final code was not timed on a loaded machine. An earlier version there was many times slower.
+
+**The second half owes** the 3D view on screen, mouse input, the thread the projection runs on, the upload of changed areas
+to the preview, and the check that the finished view equals the flown plane's skin.
+
+**For later items.** Collect once after `Build`, before anything animates, from a build without a cockpit interior.
+Make the `PaintedPlane` off the main thread. `linked: true` gives the masks for the shared skins, and `Places` with the hit
+under the cursor as `except` gives B8's outlines. `Island` is the fill tool's limit. Its mask holds the margin
+too, but a fill stops at another colour, so it may leave the margin bare. A dab reaches every surface in its radius: keep only
+the hit's target to paint one surface. C9 can keep a `PaintView` with an item, as it is a plain value.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The 3D plane shows every stroke as it happens, clicking it opens the texture under the cursor,
 and the brush, fill, eraser and colour picker work on it.

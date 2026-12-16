@@ -1,0 +1,416 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Godot;
+using Pixel = System.Numerics.Vector2;
+using Vector3 = System.Numerics.Vector3;
+
+namespace CSVM.Mech3;
+
+/// <summary>
+/// Turns a shape on the 3D view into the texels that lie under it and can be seen. Each has a coverage from 0
+/// to 255, sorted by surface, as <see cref="PaintDocument.Cover"/> takes them. A texel stands for the point at its
+/// centre, and can be seen when nothing hides that point from the eye. The texels around a UV island repeat
+/// its edge (<see cref="PaintSheet.Margin"/>). With <c>linked</c> the answer is for the skins all surfaces share.
+/// Every call may run on any thread, and ends with an <see cref="OperationCanceledException"/> when cancelled.
+/// </summary>
+public static class PaintProjection
+{
+    // Texels a side of the blocks tested whole. Each is one job, so no two threads write one texel.
+    private const int Block = 16;
+
+    // How far in metres a surface may lie behind another and still count as seen. The models lay panels on
+    // their skin, and which of the two draws is up to the depth bias.
+    private const float Lies = 0.02f;
+
+    // Pixels between two points of a stroke at first, and where a step between two surfaces is taken for a gap.
+    private const float Step = 4f;
+    private const float Least = 0.25f;
+
+    /// <summary>The brush drawn from one point of the view to another. Its edge is <see cref="PaintBrush.Hardness"/>'s.
+    /// It follows the plane's surface and keeps its size there, whatever the distance.</summary>
+    /// <param name="radius">In metres. <see cref="PaintHit.TexelMetres"/> turns texels into them.</param>
+    public static IReadOnlyDictionary<PaintTarget, PaintMask> Stroke(
+        PaintedPlane plane, PaintView view, Vector2 from, Vector2 to, float radius, double hardness, bool linked = false, CancellationToken cancel = default) =>
+        Cover(plane, view.Eye.Plain(), new Path(plane, view, from, to, radius, (float)Math.Clamp(hardness, 0, 1)), linked, cancel);
+
+    /// <summary>One touch of the brush.</summary>
+    public static IReadOnlyDictionary<PaintTarget, PaintMask> Dab(
+        PaintedPlane plane, PaintView view, Vector2 at, float radius, double hardness, bool linked = false, CancellationToken cancel = default) =>
+        Stroke(plane, view, at, at, radius, hardness, linked, cancel);
+
+    /// <summary>All inside an outline of three or more points, on every surface seen there. The outline closes itself and may
+    /// bend inwards; where it crosses itself, every other part is inside. Its edge is one texel soft.</summary>
+    public static IReadOnlyDictionary<PaintTarget, PaintMask> Polygon(
+        PaintedPlane plane, PaintView view, IReadOnlyList<Vector2> outline, bool linked = false, CancellationToken cancel = default) =>
+        outline.Count < 3 ? new Dictionary<PaintTarget, PaintMask>() : Cover(plane, view.Eye.Plain(), new Outline(plane, view, outline.Select(p => p.Plain()).ToArray()), linked, cancel);
+
+    /// <summary>Where a point of the texture lies on a face, as the weights of its corners B and C.</summary>
+    internal static (float B, float C) Weights(PaintFace face, float x, float y)
+    {
+        (x, y) = (x - face.Ua.X, y - face.Ua.Y);
+        float turn = (face.UAB.X * face.UAC.Y) - (face.UAB.Y * face.UAC.X);
+        return (((x * face.UAC.Y) - (y * face.UAC.X)) / turn, ((face.UAB.X * y) - (face.UAB.Y * x)) / turn);
+    }
+
+    /// <summary>The blocks of texels whose centres can lie on a face. One never crosses a line of the skin's grid of
+    /// blocks nor its end. Their place counts on past the end where the texture repeats.</summary>
+    internal static void Blocks(PaintFace face, PaintSheet sheet, Action<int, int, int, int> block)
+    {
+        Pixel b = face.Ua + face.UAB, c = face.Ua + face.UAC;
+        var low = Pixel.Min(face.Ua, Pixel.Min(b, c));
+        var high = Pixel.Max(face.Ua, Pixel.Max(b, c));
+        int right = (int)MathF.Floor(high.X - 0.5f) + 1, bottom = (int)MathF.Floor(high.Y - 0.5f) + 1;
+        for (int y = (int)MathF.Ceiling(low.Y - 0.5f), h; y < bottom; y += h)
+        {
+            h = Run(y, sheet.Height, bottom);
+            for (int x = (int)MathF.Ceiling(low.X - 0.5f), w; x < right; x += w)
+            {
+                w = Run(x, sheet.Width, right);
+                var (b0, c0) = Weights(face, x + 0.5f, y + 0.5f);
+                var (b1, c1) = Weights(face, x + w - 0.5f, y + 0.5f);
+                var (b2, c2) = Weights(face, x + 0.5f, y + h - 0.5f);
+                float b3 = b1 + b2 - b0, c3 = c1 + c2 - c0;
+                if (MathF.Max(MathF.Max(b0, b1), MathF.Max(b2, b3)) >= 0f && MathF.Max(MathF.Max(c0, c1), MathF.Max(c2, c3)) >= 0f
+                    && MathF.Min(MathF.Min(b0 + c0, b1 + c1), MathF.Min(b2 + c2, b3 + c3)) <= 1f)
+                {
+                    block(x, y, w, h);
+                }
+            }
+        }
+    }
+
+    private static int Run(int from, int side, int end)
+    {
+        int at = Mathf.PosMod(from, side);
+        return Math.Min(Math.Min(Block - (at % Block), side - at), end - from);
+    }
+
+    private static Dictionary<PaintTarget, PaintMask> Cover(PaintedPlane plane, Vector3 eye, Shape shape, bool linked, CancellationToken cancel)
+    {
+        var work = new Dictionary<PaintSheet, Work>();
+        var slivers = new List<(PaintSheet Sheet, Work On, int Face)>();
+        foreach (int f in shape.Faces)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var face = plane.Faces[f];
+            if ((linked ? face.Shared : face.Own) is not { } sheet || Vector3.Dot(face.Normal, eye - face.A) <= 0f)
+                continue;
+            if (!work.TryGetValue(sheet, out var on))
+                work[sheet] = on = new Work();
+            if (face.Thin)
+            {
+                slivers.Add((sheet, on, f));
+                continue;
+            }
+
+            Blocks(face, sheet, (x, y, w, h) =>
+            {
+                Vector3 At(float px, float py)
+                {
+                    var (b, c) = Weights(face, px, py);
+                    return face.At(b, c);
+                }
+
+                if (!shape.Reaches(f, At(x, y), At(x + w, y), At(x, y + h), At(x + w, y + h)))
+                    return;
+                int left = Mathf.PosMod(x, sheet.Width), top = Mathf.PosMod(y, sheet.Height);
+                if (!on.Blocks.TryGetValue((left / Block, top / Block), out var pieces))
+                    on.Blocks[(left / Block, top / Block)] = pieces = new List<(int, int, int, int, int)>();
+                pieces.Add((f, x, y, w, h));
+                on.Area = on.Area.With(new PaintArea(left, top, w, h));
+            });
+        }
+
+        var options = new ParallelOptions { CancellationToken = cancel };
+        Parallel.ForEach(slivers, options, job =>
+        {
+            var (sheet, on, f) = job;
+            var held = new Dictionary<(int X, int Y), byte>();
+            PaintSheet.Sample(plane.Faces[f], shape.Grain, (a, b, c, d) =>
+            {
+                cancel.ThrowIfCancellationRequested();
+                return shape.Reaches(f, a, b, c, d);
+            }, (x, y, at) =>
+            {
+                (x, y) = (Mathf.PosMod(x, sheet.Width), Mathf.PosMod(y, sheet.Height));
+                byte amount = shape.Amount(f, at);
+                if (amount > held.GetValueOrDefault((x, y)) && sheet.Area.Has(x, y) && Seen(plane, eye, at))
+                    held[(x, y)] = amount;
+            });
+            lock (on)
+            {
+                foreach (var ((x, y), amount) in held)
+                {
+                    on.Thin[(x, y)] = Math.Max(amount, on.Thin.GetValueOrDefault((x, y)));
+                    on.Area = on.Area.With(new PaintArea(x, y, 1, 1));
+                }
+            }
+        });
+
+        var jobs = new List<(PaintSheet Sheet, Work On, List<(int Face, int X, int Y, int W, int H)> Pieces)>();
+        foreach (var (sheet, on) in work.Where(w => !w.Value.Area.IsEmpty))
+        {
+            var area = on.Area;
+            on.Area = new PaintArea(area.X - PaintSheet.Margin, area.Y - PaintSheet.Margin, area.Width + (2 * PaintSheet.Margin), area.Height + (2 * PaintSheet.Margin)).And(sheet.Area);
+            on.Amounts = new byte[on.Area.Width * on.Area.Height];
+            jobs.AddRange(on.Blocks.Values.Select(b => (sheet, on, b)));
+        }
+
+        Parallel.ForEach(jobs, options, () => new List<int>(), (job, _, before) =>
+        {
+            Span<Vector3> corners = stackalloc Vector3[4];
+            foreach (var (f, x0, y0, w, h) in job.Pieces)
+            {
+                var face = plane.Faces[f];
+                Vector3 At(float x, float y)
+                {
+                    var (b, c) = Weights(face, x0 + x, y0 + y);
+                    return face.At(b, c);
+                }
+
+                (corners[0], corners[1], corners[2], corners[3]) = (At(0f, 0f), At(w, 0f), At(w, h), At(0f, h));
+                before.Clear();
+                plane.Tree.Between(eye, corners, face.Normal, before);
+                int left = Mathf.PosMod(x0, job.Sheet.Width), top = Mathf.PosMod(y0, job.Sheet.Height);
+                for (int y = 0; y < h; y++)
+                {
+                    int to = ((top + y - job.On.Area.Y) * job.On.Area.Width) + left - job.On.Area.X;
+                    for (int x = 0; x < w; x++)
+                    {
+                        var (b, c) = Weights(face, x0 + x + 0.5f, y0 + y + 0.5f);
+                        if (b < 0f || c < 0f || b + c > 1f)
+                            continue;
+                        var at = face.At(b, c);
+                        byte amount = shape.Amount(f, at);
+                        if (amount <= job.On.Amounts[to + x])
+                            continue;
+                        var ray = at - eye;
+                        float reach = 1f - (Lies / ray.Length());
+                        bool seen = true;
+                        for (int i = 0; seen && i < before.Count; i++)
+                            seen = !plane.Tree.Hides(before[i], eye, ray, reach);
+                        if (seen)
+                            job.On.Amounts[to + x] = amount;
+                    }
+                }
+            }
+
+            return before;
+        }, _ => { });
+
+        var found = new Dictionary<PaintTarget, PaintMask>();
+        foreach (var (sheet, on) in work.Where(w => !w.Value.Area.IsEmpty))
+        {
+            cancel.ThrowIfCancellationRequested();
+            foreach (var ((x, y), amount) in on.Thin)
+            {
+                int at = ((y - on.Area.Y) * on.Area.Width) + x - on.Area.X;
+                on.Amounts[at] = Math.Max(on.Amounts[at], amount);
+            }
+
+            if (!on.Amounts.AsSpan().ContainsAnyExcept((byte)0))
+                continue;
+            sheet.Bleed(on.Area, on.Amounts);
+            found[sheet.Target] = new PaintMask(on.Area, on.Amounts);
+        }
+
+        return found;
+    }
+
+    private static bool Seen(PaintedPlane plane, Vector3 eye, Vector3 at)
+    {
+        var ray = at - eye;
+        float reach = 1f - (Lies / ray.Length());
+        return plane.Tree.Hit(eye, ray, ref reach, any: true, out _, out _) < 0;
+    }
+
+    private static byte ToByte(float amount) => (byte)((Math.Clamp(amount, 0f, 1f) * 255f) + 0.5f);
+
+    private abstract class Shape
+    {
+        public abstract IEnumerable<int> Faces { get; }
+
+        /// <summary>The metres between points that find all it covers.</summary>
+        public abstract float Grain { get; }
+
+        /// <summary>Whether any of a flat block can be covered, by its corners. It may say yes for nothing.</summary>
+        public abstract bool Reaches(int face, Vector3 a, Vector3 b, Vector3 c, Vector3 d);
+
+        public abstract byte Amount(int face, Vector3 at);
+    }
+
+    // The brush's way over the surface, as lines between the points the view shows along it.
+    private sealed class Path : Shape
+    {
+        private readonly PaintedPlane _plane;
+        private readonly Dictionary<int, List<(Vector3 From, Vector3 To)>> _near = new();
+        private readonly float _radius, _soft;
+
+        public Path(PaintedPlane plane, PaintView view, Vector2 from, Vector2 to, float radius, float hardness)
+        {
+            (_plane, _radius, _soft) = (plane, radius, (1f - hardness) * radius);
+            var lines = new List<(Vector3 From, Vector3 To, int Face)>();
+            void Line(PaintHit a, PaintHit b)
+            {
+                // Along one face the line runs straight on, so one piece holds it.
+                if (a.Face == b.Face && lines.Count > 0 && lines[^1].Face == a.Face && lines[^1].To == a.At.Plain())
+                    lines[^1] = (lines[^1].From, b.At.Plain(), a.Face);
+                else
+                    lines.Add((a.At.Plain(), b.At.Plain(), a.Face == b.Face ? a.Face : -1));
+            }
+
+            void Between(Vector2 p, PaintHit? a, Vector2 q, PaintHit? b)
+            {
+                if (a == null && b == null)
+                    return;
+                if (a is { } at && b is { } next && (at.Face == next.Face || at.At.DistanceTo(next.At) <= radius / 2f))
+                {
+                    Line(at, next);
+                    return;
+                }
+
+                // Off one surface and onto another, or past the plane's edge: the brush jumps that.
+                if (p.DistanceTo(q) <= Least)
+                {
+                    foreach (var end in new[] { a, b })
+                    {
+                        if (end is { } hit && (lines.Count == 0 || lines[^1].To != hit.At.Plain()))
+                            Line(hit, hit);
+                    }
+
+                    return;
+                }
+
+                var half = (p + q) / 2f;
+                var middle = plane.Pick(view, half);
+                Between(p, a, half, middle);
+                Between(half, middle, q, b);
+            }
+
+            int steps = Math.Max(1, (int)MathF.Ceiling(from.DistanceTo(to) / Step));
+            var last = plane.Pick(view, from);
+            for (int i = 1; i <= steps; i++)
+            {
+                var next = plane.Pick(view, from.Lerp(to, (float)i / steps));
+                Between(from.Lerp(to, (float)(i - 1) / steps), last, from.Lerp(to, (float)i / steps), next);
+                last = next;
+            }
+
+            var reach = Vector3.One * (radius * 2f);
+            var found = new List<int>();
+            foreach (var (a, b, _) in lines)
+            {
+                found.Clear();
+                plane.Tree.Near(Vector3.Min(a, b) - reach, Vector3.Max(a, b) + reach, found);
+                foreach (int f in found)
+                {
+                    if (!_near.TryGetValue(f, out var near))
+                        _near[f] = near = new();
+                    near.Add((a, b));
+                }
+            }
+        }
+
+        public override IEnumerable<int> Faces => _near.Keys;
+
+        public override float Grain => Math.Clamp(_radius / 4f, 0.01f, 0.05f);
+
+        public override bool Reaches(int face, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            var middle = (a + d) / 2f;
+            return Distance(face, middle) <= _radius + _plane.Faces[face].Texel + MathF.Max(Vector3.Distance(middle, a), Vector3.Distance(middle, b));
+        }
+
+        public override byte Amount(int face, Vector3 at)
+        {
+            // The same edge as PaintDocument.Line gives the brush on the flat skin.
+            float texel = _plane.Faces[face].Texel, t = Math.Clamp((_radius + (texel / 2f) - Distance(face, at)) / MathF.Max(texel, _soft), 0f, 1f);
+            return ToByte(t * t * (3f - (2f * t)));
+        }
+
+        private float Distance(int face, Vector3 at)
+        {
+            float nearest = float.MaxValue;
+            foreach (var (from, to) in _near[face])
+            {
+                var line = to - from;
+                float length = line.LengthSquared(), along = length > 0f ? Math.Clamp(Vector3.Dot(at - from, line) / length, 0f, 1f) : 0f;
+                nearest = MathF.Min(nearest, Vector3.DistanceSquared(from + (line * along), at));
+            }
+
+            return MathF.Sqrt(nearest);
+        }
+    }
+
+    private sealed class Outline : Shape
+    {
+        private readonly PaintView _view;
+        private readonly Pixel[] _points;
+        private readonly Pixel _low, _high;
+
+        // The pixels one texel of a face spans, the width of the outline's soft edge there. 0 where it shows nothing.
+        private readonly float[] _soft;
+
+        public Outline(PaintedPlane plane, PaintView view, Pixel[] points)
+        {
+            (_view, _points, _soft) = (view, points, new float[plane.Faces.Length]);
+            _low = points.Aggregate(Pixel.Min);
+            _high = points.Aggregate(Pixel.Max);
+            for (int f = 0; f < _soft.Length; f++)
+            {
+                var face = plane.Faces[f];
+                if (face.Own == null)
+                    continue;
+                if (view.Project(face.A) is not { } a || view.Project(face.A + face.AB) is not { } b || view.Project(face.A + face.AC) is not { } c)
+                    _soft[f] = 1f;
+                else if (Meets(Pixel.Min(a, Pixel.Min(b, c)), Pixel.Max(a, Pixel.Max(b, c)), 1f))
+                    _soft[f] = MathF.Max(1e-3f, face.Texel * MathF.Sqrt(MathF.Abs(Pixel.Cross(b - a, c - a)) / Vector3.Cross(face.AB, face.AC).Length()));
+            }
+        }
+
+        public override IEnumerable<int> Faces => Enumerable.Range(0, _soft.Length).Where(f => _soft[f] > 0f);
+
+        public override float Grain => 0.03f;
+
+        public override bool Reaches(int face, Vector3 a, Vector3 b, Vector3 c, Vector3 d) =>
+            _view.Project(a) is not { } p || _view.Project(b) is not { } q || _view.Project(c) is not { } r || _view.Project(d) is not { } s
+            || Meets(Pixel.Min(Pixel.Min(p, q), Pixel.Min(r, s)), Pixel.Max(Pixel.Max(p, q), Pixel.Max(r, s)), _soft[face]);
+
+        public override byte Amount(int face, Vector3 at)
+        {
+            if (_view.Project(at) is not { } p || !Meets(p, p, _soft[face]))
+                return 0;
+            bool inside = false;
+            float nearest = float.MaxValue;
+            for (int i = 0, j = _points.Length - 1; i < _points.Length; j = i++)
+            {
+                Pixel a = _points[j], b = _points[i], line = b - a;
+                if ((b.Y > p.Y) != (a.Y > p.Y) && p.X < (line.X * (p.Y - a.Y) / line.Y) + a.X)
+                    inside = !inside;
+                float length = line.LengthSquared(), along = length > 0f ? Math.Clamp(Pixel.Dot(p - a, line) / length, 0f, 1f) : 0f;
+                nearest = MathF.Min(nearest, Pixel.DistanceSquared(a + (line * along), p));
+            }
+
+            float depth = MathF.Sqrt(nearest);
+            return ToByte(0.5f + ((inside ? depth : -depth) / _soft[face]));
+        }
+
+        private bool Meets(Pixel low, Pixel high, float around) =>
+            low.X - around <= _high.X && low.Y - around <= _high.Y && high.X + around >= _low.X && high.Y + around >= _low.Y;
+    }
+
+    // What one call does to one sheet.
+    private sealed class Work
+    {
+        public Dictionary<(int X, int Y), List<(int Face, int X, int Y, int W, int H)>> Blocks { get; } = new();
+
+        public Dictionary<(int X, int Y), byte> Thin { get; } = new();
+
+        public PaintArea Area { get; set; }
+
+        public byte[] Amounts { get; set; } = Array.Empty<byte>();
+    }
+}

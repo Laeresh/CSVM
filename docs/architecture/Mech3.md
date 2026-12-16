@@ -261,6 +261,30 @@ The small types of `PaintDocument.cs`: `PaintTarget` (a skin or a surface's copy
 amount per texel, for selections, UV islands and projected areas), `PaintBrush`, `PaintChange` and `PaintPick`.
 Areas count rows top-down, a `PaintBitmap` bottom-up; `PaintBitmap.At` is the bridge.
 
+## src/Mech3/PaintedPlane.cs
+A plane made ready for painting on it in 3D, engine-free and unchanging once made, so any thread may ask it. It takes the
+`DrawnTriangle`s that `PlaneBuilder.DrawnTriangles` collects on the main thread (`SurfaceCopies.Drawn`), so an HD mesh
+counts as it is drawn. `PaintView` is the camera. `Pick` answers the surface and texel under a point, looking through holes
+and past propellers. `Island` is a UV island as a mask, and `Places` finds every other place that shows some texels.
+⚠ Collect before anything animates, and from a build without a cockpit interior. Read `PaintProjection.cs` next.
+
+## src/Mech3/PaintProjection.cs
+`Stroke`, `Dab` and `Polygon` turn a shape on a `PaintView` into one `PaintMask` per surface copy, or per shared skin with
+`linked`, for `PaintDocument.Cover`. A brush's radius is in metres on the plane. A texel counts where its own centre is
+seen, so nothing hidden takes paint. It tests blocks of 16 texels whole and runs them in parallel; callers run it
+off the main thread and can cancel it. Tests: `CSVM.Tests/PaintProjectionTests.cs`. Measurements:
+`analysis/plane-painter/FINDINGS.md`.
+
+## src/Mech3/FaceTree.cs
+The one-sided faces of a `PaintedPlane.cs` (`PaintFace`) in a tree of boxes. `Hit` is a ray, `Near` a box, and `Between`
+lists the few faces that could hide a whole patch, which is what makes a dab cheap. It counts in `System.Numerics`
+vectors: Godot's run as calls in the editor's build.
+
+## src/Mech3/PaintSheet.cs
+The texels of one `PaintTarget`, worked out on first use: the UV island each belongs to, and the margin of 8 texels that
+repeats the nearest one. `Bleed` fills the margin of a mask. The margin never enters a texel another face shows.
+`Sample` finds the texels of a face that is flat in the texture, which no texel centre lies on.
+
 ## src/Mech3/PaintJobs.cs
 The paint jobs in `<dataRoot>/Mods/Paint`, by id, and the ones left out with their reasons. One bad job never
 stops the others. It opens each through `PaintJobFile.cs`. `Current` is the game's list, which the launcher opens.
@@ -301,7 +325,8 @@ Splits a built plane's meshes where the paint has a copy for a surface, after `S
 them, so a paint without copies costs nothing. `PlaneBuilder.cs` hands it the body, the wreck, the interior and the
 stereo twins. A copied surface takes a copy of the skin's material (`SceneBuilder.SurfaceCopy`), and a two-sided plate whose faces
 differ takes one per face (`ShaderTwins.FaceCopy`). `Repaint` swaps textures, and divides anew only where another set of surfaces
-has copies. A divided mesh keeps the whole one under `SceneBuilder.GamezMeshMeta`, so hulls ignore the paint. Suite: `plane-surface-copies`.
+has copies. A divided mesh keeps the whole one under `SceneBuilder.GamezMeshMeta`, so hulls ignore the paint.
+`Drawn` collects the body's triangles for `PaintedPlane.cs`. Suites: `plane-surface-copies`, `plane-paint-view`.
 
 ## src/Mech3/MilitiaFits.cs
 The militia table read once against `vehicle.json`, both halves off one parse: `PatternFor` is a

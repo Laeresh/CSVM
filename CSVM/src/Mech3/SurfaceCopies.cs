@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Mech3;
@@ -72,6 +73,60 @@ internal sealed class SurfaceCopies
             Divide(tree, painter);
     }
 
+    /// <summary>The triangles the plane's body draws as its nodes stand now, whatever its paint. Hidden
+    /// nodes and sprites are left out. ⚠ Not for a build with a cockpit interior, which is drawn at another scale.</summary>
+    public List<DrawnTriangle> Drawn()
+    {
+        var drawn = new List<DrawnTriangle>();
+        var holes = new Dictionary<Material, PaintHoles?>();
+        if (_trees.Count == 0)
+            return drawn;
+        var body = _trees[0];
+        foreach (var (instance, node) in body.Meshes())
+        {
+            if (node < 0 || node >= _gamez.Nodes.Count || (_divided.TryGetValue(instance, out var divided) ? divided.Whole : instance.Mesh) is not ArrayMesh mesh)
+                continue;
+            var pose = Transform3D.Identity;
+            bool visible = true, passes = false;
+            for (Node? at = instance; at is Node3D n; at = at.GetParent())
+            {
+                visible &= n.Visible;
+                if (n.HasMeta(AnimRuntime.IndexMeta) && (int)n.GetMeta(AnimRuntime.IndexMeta) == _root.Index)
+                    break;
+                pose = n.Transform * pose;
+                passes |= PropParts.Classify(AnimRuntime.NameOf(n)) != PropParts.Kind.None;
+            }
+
+            if (!visible)
+                continue;
+            var rest = FrameOf(_gamez.Nodes[node]);
+            for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+            {
+                var material = mesh.SurfaceGetMaterial(s);
+                var alpha = body.Scene.AlphaOf(material);
+                if (mesh.SurfaceGetPrimitiveType(s) != Mesh.PrimitiveType.Triangles || alpha is SceneBuilder.TransparencyClass.BlendCard or SceneBuilder.TransparencyClass.ScissorCard)
+                    continue;
+                var skin = material as ShaderMaterial;
+                string texture = skin != null && body.Scene.TextureOf(skin) is { } name ? Path.GetFileNameWithoutExtension(name) : string.Empty;
+                PaintHoles? open = null;
+                if (skin != null && alpha != SceneBuilder.TransparencyClass.None && !holes.TryGetValue(skin, out open))
+                    holes[skin] = open = HolesOf(skin);
+                var arrays = body.Scene.SurfaceArrays(mesh, s);
+                var (at, uv, corners) = Corners(arrays);
+                bool twoSided = skin != null && ShaderTwins.IsTwoSided(skin), decal = texture.EndsWith("logo", StringComparison.OrdinalIgnoreCase);
+                for (int i = 0; i + 2 < corners.Length; i += 3)
+                {
+                    int a = corners[i], b = corners[i + 1], c = corners[i + 2];
+                    var triangle = uv.Length == at.Length ? new PaintTriangle(at[a], at[b], at[c], uv[a], uv[b], uv[c], _gamez.Nodes[node].Name, twoSided)
+                        : new PaintTriangle(at[a], at[b], at[c], default, default, default, _gamez.Nodes[node].Name, twoSided);
+                    drawn.Add(new DrawnTriangle(triangle.Placed(pose), triangle.Placed(rest), texture, open, passes || decal));
+                }
+            }
+        }
+
+        return drawn;
+    }
+
     private static IEnumerable<(MeshInstance3D Instance, int Node)> Meshes(Node node)
     {
         if (!GodotObject.IsInstanceValid(node))
@@ -83,6 +138,30 @@ internal sealed class SurfaceCopies
             foreach (var below in Meshes(child))
                 yield return below;
         }
+    }
+
+    private static (Vector3[] At, Vector2[] Uv, int[] Corners) Corners(Godot.Collections.Array arrays)
+    {
+        var at = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        return (at, arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array(), arrays[(int)Mesh.ArrayType.Index].VariantType == Variant.Type.Nil
+            ? Enumerable.Range(0, at.Length).ToArray() : arrays[(int)Mesh.ArrayType.Index].AsInt32Array());
+    }
+
+    // Holes where the drawn texture is under the half the cutout shaders cut at. Glass thinner than that is one too.
+    private static PaintHoles? HolesOf(ShaderMaterial material)
+    {
+        if (material.GetShaderParameter(Albedo).As<Texture2D>() is not { } texture)
+            return null;
+        using var image = TextureUpload.ReadBack(texture);
+        image.ClearMipmaps();
+        if (image.IsCompressed())
+            image.Decompress();
+        image.Convert(Image.Format.Rgba8);
+        byte[] rgba = image.GetData();
+        var open = new bool[rgba.Length / 4];
+        for (int i = 0; i < open.Length; i++)
+            open[i] = rgba[(i * 4) + 3] < 128;
+        return Array.Exists(open, o => o) ? new PaintHoles(image.GetWidth(), image.GetHeight(), open) : null;
     }
 
     private static int NodeOf(MeshInstance3D mesh) =>
@@ -241,10 +320,7 @@ internal sealed class SurfaceCopies
     {
         if (!_copied.Any(c => c.Texture == texture) || PlaneSurfaces.For(_gamez, _root).Of(texture) is not { } surfaces)
             return null;
-        var at = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-        var uv = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
-        int[] index = arrays[(int)Mesh.ArrayType.Index].VariantType == Variant.Type.Nil
-            ? Enumerable.Range(0, at.Length).ToArray() : arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+        var (at, uv, index) = Corners(arrays);
         var parts = new Dictionary<(string?, bool?), List<int>>();
         for (int i = 0; i + 2 < index.Length && uv.Length == at.Length; i += 3)
         {

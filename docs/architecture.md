@@ -67,6 +67,10 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/PaintDocument.cs`, one plane of a paint job while it is painted: strokes, eraser, fill, colour picker, undo, and its finished skins kept up to date.
 - `src/Mech3/PaintTools.cs`, the values a paint document takes and answers with: target, area, mask, brush, pick.
 - `src/Mech3/PaintJobs.cs`, the paint jobs under `<dataRoot>/Mods/Paint`, what a plane in one wears, and the ones left out, with reasons.
+- `src/Mech3/PaintedPlane.cs`, a built plane as the 3D painter sees it: its drawn triangles with their skins and surfaces, what a point of the view shows, and where else a texel shows.
+- `src/Mech3/PaintProjection.cs`, the texels a brush stroke or an outline on the 3D view covers, per skin or surface copy.
+- `src/Mech3/FaceTree.cs`, the faces of a `PaintedPlane` in a tree of boxes, for rays, brushes and what hides a patch.
+- `src/Mech3/PaintSheet.cs`, the texels of one skin or surface copy that a plane shows: their UV islands and the margin around them.
 - `src/Mech3/PlaneSurfaces.cs`, the named surfaces of a stock plane, per texture, worked out once per archive.
 - `src/Mech3/SkinSurfaces.cs`, divides one texture's triangles into named surfaces that show each texel once, and matches a drawn triangle to one.
 - `src/Mech3/SurfaceCopies.cs`, gives the surfaces of a built plane that have their own paint a mesh surface and material each.

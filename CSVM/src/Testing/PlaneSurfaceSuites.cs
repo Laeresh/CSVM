@@ -120,6 +120,69 @@ internal static class PlaneSurfaceSuites
         }
     }
 
+    [Suite("plane-paint-view",
+        "the triangles the painter takes off a built Devastator are those it draws, whatever paint it wears: each surface " +
+        "they name has the area its own copy is drawn on. A brush on the left wing's top from above paints that surface, the " +
+        "copy comes out in the brush's colour under it, and the Fury's canopy frame lets the brush through its holes")]
+    internal static void PaintedView(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        TextureSet texturesPath = ctx.ChapterTextures("C1");
+        ctx.RequireData(texturesPath, $"C1 textures");
+        using var textures = new TextureArchive(texturesPath);
+        var surfaces = PlaneSurfaces.For(ctx.Planes, ctx.Planes.FindByName(Plane)!);
+        var names = surfaces.Of(Skin)!.Names.ToHashSet();
+        var plain = new PlaneBuilder(ctx.Planes, textures, scheme: Scheme(null));
+        var plainModel = plain.Build(Plane);
+        var copied = new PlaneBuilder(ctx.Planes, textures, scheme: Scheme(names));
+        var model = copied.Build(Plane);
+        var fury = new PlaneBuilder(ctx.Planes, textures);
+        var furyModel = fury.Build("player_fury");
+        try
+        {
+            var drawn = plain.DrawnTriangles();
+            ctx.Check(drawn.Count > 0 && drawn.Select(d => (d.At, d.Rest, d.Texture, d.Passes)).SequenceEqual(copied.DrawnTriangles().Select(d => (d.At, d.Rest, d.Texture, d.Passes))), $"{drawn.Count} triangles, the same with every surface in its own copy");
+            ctx.Check(!drawn.Any(d => d.Texture.Equals(Skin, StringComparison.OrdinalIgnoreCase) && d.Holes != null), $"the wing's skin has no holes");
+            ctx.Check(fury.DrawnTriangles().Any(d => d.Holes != null && !d.Passes), $"the Fury has a texture with holes");
+
+            var plane = new PaintedPlane(drawn, surfaces.Of, new Dictionary<string, (int, int)> { [Skin] = (256, 128) });
+            foreach (string name in names.Order(StringComparer.Ordinal))
+            {
+                float faces = plane.Faces.Where(f => f.Own?.Target.Surface == name).Sum(f => System.Numerics.Vector3.Cross(f.AB, f.AC).Length() / 2f);
+                Near(ctx, Worn(model, copied, name).Sum(Area), faces, $"square metres of {name} in the painter's plane");
+            }
+
+            var wing = surfaces.Of(Skin)!.Faces.Where(f => f.Surface == WingTop).MaxBy(f => Area(f.Face)).Face;
+            var eye = wing.Centre + (wing.Normal.Normalized() * 6f);
+            var view = PaintView.Of(new Transform3D(Basis.Identity, eye).LookingAt(wing.Centre, Vector3.Forward), Projection.CreatePerspective(40f, 1f, 0.1f, 50f, false), new Vector2(500f, 500f));
+            var hit = plane.Pick(view, view.Size / 2f);
+            ctx.Check(hit is { Target: { } on } && on.Skin == Skin && on.Surface!.StartsWith(WingTop, StringComparison.Ordinal), $"the view from above the wing meets {hit?.Target}, {hit?.At.DistanceTo(wing.Centre):0.000} m from the face aimed at");
+            var found = PaintProjection.Dab(plane, view, view.Size / 2f, 0.2f, 1);
+            ctx.Check(found.ContainsKey(hit!.Value.Target!.Value) && found.Keys.All(t => t.Skin == Skin && t.Surface != null), $"the brush paints {string.Join(", ", found.Keys.Select(t => t.Surface))}");
+
+            var job = new PaintJob { Scale = 1 };
+            job.Planes[Plane] = new PaintJobPlane { Base = "TEST" };
+            var doc = new PaintDocument(job, Plane, (_, _) => Flat());
+            doc.AddSkin(Skin, 256, 128);
+            doc.Begin(new PaintBrush(PaintLayer.Paint, 200, 30, 10));
+            foreach (var (target, mask) in found)
+                doc.Cover(target, mask);
+            doc.End();
+            var scheme = Scheme(null);
+            scheme.SurfacePaint = (skin, surface) => new PaintTarget(skin, surface) is var at && doc.Targets.Contains(at) ? doc.Finished(at) : null;
+            copied.Repaint(scheme);
+            using var image = TextureUpload.ReadBack(copied.Painter!.CopyFor(Skin, hit.Value.Target.Value.Surface!)!);
+            string shown = image.GetPixel(hit.Value.X, hit.Value.Y).ToHtml(false);
+            ctx.Check(shown == "c81e0a", $"{shown} is the colour under the brush in the copy the plane wears");
+        }
+        finally
+        {
+            plainModel.Free();
+            model.Free();
+            furyModel.Free();
+        }
+    }
+
     private static PlaneBuilder Build(GameZ planes, TextureArchive textures, HashSet<string>? surfaces, out Node3D model)
     {
         var builder = new PlaneBuilder(planes, textures, spinningProps: true, scheme: Scheme(surfaces), cockpitInterior: true);
