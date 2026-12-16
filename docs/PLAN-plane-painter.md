@@ -723,7 +723,8 @@ paints, the middle or right button and the arrow keys turn, the wheel zooms abou
 **For later items.** Whoever reads the document calls `PaintWorkbench.Settle` first; D12's export of the open job has to.
 A tool of C10 or C9 gets `PaintAim.Project`, and everything it queues falls into the stroke's one undo step.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with B7, B8, D12 and F16 in it: 11043 units, 611 engine suites,
+13 goldens identical. The release tier was not run. The cause of the hang an early projection had is not known; it did not come back in 76327 editor strokes.
 
 **The projection below it.** `PlaneBuilder.DrawnTriangles` collects the triangles of a built plane at
 rest, HD meshes included. `PaintedPlane` (`src/Mech3/PaintedPlane.cs`) and `PaintProjection` hold the rest, engine-free.
@@ -817,7 +818,8 @@ Opening another surface in the flat view takes up to 47 ms, once per press. Not 
 
 Suite `paint-linked` drives both settings through input events and checks texels, undo, redo, Save and recovery.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with B7, B8, D12 and F16 in it: 11043 units, 611 engine suites,
+13 goldens identical. The release tier was not run. The outline cost on an HD plane is not measured.
 
 **Original approach (kept for reference).**
 
@@ -933,7 +935,8 @@ writes the job as it stands, unsaved work included. The files are in [formats/pa
 texels included, as D13's "only texels that differ" needs. D13's folder in user data needs its own writer, since `Write` always
 makes a new folder. `PaintSession.Snapshot` gives any other thread the job with its unsaved work.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with B7, B8, D12 and F16 in it: 11043 units, 611 engine suites,
+13 goldens identical. The release tier was not run. The original game has not loaded a written `.BM`.
 
 **Original approach (kept for reference).**
 
@@ -1063,7 +1066,8 @@ each link once. The messages and limits are in [org/multiplayer-messages.md](org
   runs and 41 and 217 ms in two, on a machine busy with other work. The 200 frames before it peaked at 26 to 81 ms. Uploads of a 4x job on a
   graphics card and a session over two machines are not measured.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with B7, B8, D12 and F16 in it: 11043 units, 611 engine suites,
+13 goldens identical. The release tier was not run. No session over two machines was flown.
 
 **Original approach (kept for reference).**
 
