@@ -588,6 +588,9 @@ public partial class Launcher : Node3D
         if (modsFolder is { Length: > 0 })
         {
             Flight.Hangar.ModPlanes.Current = Flight.Hangar.ModPlanes.Open(dataRoot, modsFolder);
+            // The patterns load at the first job worn, after BindGameData has bound the game files.
+            var patterns = new System.Lazy<PatternLibrary>(() => PatternLibrary.Load(RofFiles.For(dataRoot)));
+            PaintJobs.Current = PaintJobs.Open(PaintJobs.FolderIn(dataRoot, modsFolder), (pattern, skin) => patterns.Value.Skin(pattern, skin));
         }
         // The decal pictures follow the same rule, so no suite or golden reads a player's folder.
         if ((_spec.Host.Decals ?? (_spec.Det || _spec.Probes.RunTests ? null : UI.Hangar.DecalFolder.DefaultFolder)) is { Length: > 0 } decals)

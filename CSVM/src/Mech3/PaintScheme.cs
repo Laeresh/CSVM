@@ -48,8 +48,16 @@ public sealed class PaintScheme
     public string? WhereMissing;
 
     /// <summary>A paint of this scheme's own, per skin and per surface, over the pattern's. Null for none.
-    /// ⚠ <see cref="ToString"/> does not tell it, so a cache keyed on that must add what does.</summary>
+    /// ⚠ <see cref="ToString"/> tells it by <see cref="PaintJob"/> alone, so a cache keyed on that needs the id set.</summary>
     public SurfacePaint? SurfacePaint;
+
+    /// <summary>The id of the paint job <see cref="SurfacePaint"/> comes from, or null. <see cref="PaintJobs.Wear"/>
+    /// sets both. An id is no pattern name, even when the two read alike.</summary>
+    public string? PaintJob;
+
+    /// <summary>False where <see cref="SurfacePaint"/> paints shared skins only, which spares a build dividing the
+    /// plane into surfaces.</summary>
+    public bool CopiesSurfaces = true;
 
     // player_fortune ships a pattern name and NO colours (they live engine-side, wherever the
     // pattern defaults are kept, still not located), so the catalog entry has to supply them.
@@ -199,7 +207,7 @@ public sealed class PaintScheme
     public Color ColorFor(int slot) => slot switch { 0 => Color1, 1 => Color2, _ => Color3 };
 
     public override string ToString() =>
-        $"{Label} [{Fmt(Color1)} {Fmt(Color2)} {Fmt(Color3)}] decals {NoseDecal}/{TailDecal}/{WingDecal}";
+        $"{Label} [{Fmt(Color1)} {Fmt(Color2)} {Fmt(Color3)}] decals {NoseDecal}/{TailDecal}/{WingDecal}{(PaintJob == null ? "" : $" job '{PaintJob}'")}";
 
     private static string Fmt(Color c) => $"{(int)Math.Round(c.R * 255)},{(int)Math.Round(c.G * 255)},{(int)Math.Round(c.B * 255)}";
 

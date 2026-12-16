@@ -259,6 +259,18 @@ door never carries it. **The absence of the field means exported**, which is wha
 written before the field existed in the pickers. It is a **version 2** file for the same reason the
 `loadout` block is.
 
+A plane in a [paint job](paint-jobs.md) names it inside its `paint` block, beside the pattern:
+
+```json
+"paint": { "pattern": 4, "job": "black-tulip" }
+```
+
+`pattern` is then 4, Fortune Hunters, so a build that does not know the field, has no such job or has one that
+lacks the plane paints that pattern in the saved colours. The file keeps naming a job that is not installed until
+another paint is picked. The id is untrusted text, matched without case against the jobs found at the start and
+never used as a path. One that is empty, longer than 255 characters or holds a control character is dropped.
+A career's planes carry the same field.
+
 ### The paint screen's preview art
 
 The paint screen's aircraft preview is not the flying model's `.BM` composition. Each

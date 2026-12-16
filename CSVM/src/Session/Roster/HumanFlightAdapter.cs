@@ -206,9 +206,9 @@ internal sealed class HumanFlightAdapter
                 ?? (militia is { Name: not Mech3.InstantAction.PlayerMilitia } && !_liveries.PaintRequested
                     ? (militiaPattern == null ? null : _liveries.CatalogScheme(_aircraft.Zrdr, militiaPattern))
                     : custom != null && !_liveries.PaintRequested
-                    ? Flight.Hangar.CustomPlaneBuild.PaintFor(custom, Flight.Hangar.CustomPlaneBuild.PatternName(custom.PaintPattern))
+                    ? Flight.Hangar.CustomPlaneBuild.PaintOn(custom, planeName)
                     : _liveries.SchemeFor(pi, _aircraft.Zrdr, _aircraft.PaintRng,
-                        _liveries.PatternsForPlane(_aircraft.PlanesGamez, planeName)));
+                        _liveries.PatternsForPlane(_aircraft.PlanesGamez, planeName), plane: planeName));
         _flying[pi] = new FlyingAirframe(planeName, scheme);
         // The stereo interior's per-plane scale goes on the mount before XrCockpit captures it.
         bool xrInterior = _policy.XrInterior && !paneless;

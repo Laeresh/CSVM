@@ -124,7 +124,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 2. ☑ The paint job file: format, reader, writer, and rebuilding the finished skin
 3. ☑ The painter keeps transparency at 2x and 4x
 20. ☑ Each surface can wear its own copy of a skin
-4. ☐ Named paint jobs beside the fourteen patterns: hangar, saves, career refit, viewer
+4. ☑ Named paint jobs beside the fourteen patterns: hangar, saves, career refit, viewer
 
 ### Wave B, the editor
 
@@ -455,7 +455,36 @@ shadow build the plane's surfaces too. Two triangles that share an edge do not o
 within one flat piece (tiled flaps), where a surface must be divided further or stay shared. HD models and
 plane mods have their own meshes, so do not tie the division to the gamez model alone.
 
-## A4 ☐ Named paint jobs beside the fourteen patterns: hangar, saves, career refit, viewer
+## A4 ☑ Named paint jobs beside the fourteen patterns: hangar, saves, career refit, viewer
+
+**Landed.** The hangar's paint tab, the career's refit page and the livery lab list the jobs in `Mods/Paint` after
+the original patterns, for the planes each covers. A picked job shows on the 3D preview, saves with the plane as an id
+beside pattern 4, and flies in free flight, Instant Action, the campaign and the career. Instant Action has no paint
+picker of its own: its Pilot Plane list flies the saved plane. `--paint=job:<id>` flies one without a saved plane.
+
+What the later items build on:
+
+- **`PaintJobs.Current.Wear(scheme, id, plane)`** is the one way on. It supplies `SurfacePaint` and names the job in
+  `PaintScheme.ToString`, so two jobs never share an AI painter. A job that is missing or lacks the plane leaves the scheme alone.
+- **No picker has a "missing" entry.** The list stands on Fortune Hunters, which is what the plane wears, and the save
+  keeps the id until another paint is picked.
+- **Rebuilt skins are kept to 256 MB**, the longest unused dropped first. On a Ryzen 7 7800X3D, optimised, with
+  other test runs on the machine: a 4x job on the shared skins rebuilds in 16 to 120 ms on worker threads, and one
+  with every surface copied in 99 to 257 ms. It then holds 69 to 154 MB.
+- **The build itself still composites and uploads on the main thread**: 15 to 45 ms for shared skins against 4 to 13 ms in
+  Fortune, and 143 to 522 ms with every surface copied. Planes are built while a flight loads. The exception is a career captain's
+  relaunch in a spare, whose skins are rebuilt ahead but whose build can stall that long.
+- **B5 and B7**: opening the list again after a save starts a new one without the old skins. A hangar preview already
+  showing that job does not repaint by itself, since its pose has not changed.
+- **F16**: no wire format names a job, and the receiving side strips ids from career data. A lobby flight
+  builds the pilot's own plane from `CustomPlaneWire` too, so he also sees Fortune. Both need the id and `PaintJobFile.HashOf` of the
+  flown plane beside the build, since two machines can hold different jobs under one id.
+- **G17**: a shared skin the job leaves alone is painted as its pattern is, a texture pack included. A surface copy is
+  rebuilt from `crimson.rof` alone.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** An installed job is listed for the planes it covers, previews, saves with the plane, and flies,
 in the hangar, the career's refit page, Instant Action and the viewer's livery lab.

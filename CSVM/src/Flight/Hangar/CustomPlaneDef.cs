@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Flight.Weapons;
 using CSVM.Utils;
 
@@ -58,6 +59,9 @@ public sealed class CustomPlaneDef
     /// airframe's stock template at <c>0x00619f58</c> carries pattern 4 with decals 40/8/7
     /// (docs/org/hangar.md). A fresh hangar build and a career's new plane load its defaults.</summary>
     public const int StockPattern = 4;
+
+    /// <summary>The longest paint job id kept, the most characters a folder name can have.</summary>
+    public const int MaxPaintJobLength = 255;
 
     /// <summary>Swatch-table rows run 0-26 (record +0x44..+0x4c).</summary>
     public const int MaxSwatch = 26;
@@ -129,6 +133,11 @@ public sealed class CustomPlaneDef
     /// <summary>Paint pattern index, 0-13 (record +0x40; 13 remaps to 11 for the icon, a display
     /// rule that stays out of the model).</summary>
     public int PaintPattern { get; set; }
+
+    /// <summary>The id of the paint job worn over <see cref="PaintPattern"/>, or null. The pattern beside it
+    /// is <see cref="StockPattern"/>, which the plane wears where the job is missing. ⚠ Text from
+    /// a file or another machine: only <see cref="Mech3.PaintJobs"/> looks it up, and no path comes from it.</summary>
+    public string? PaintJob { get; set; }
 
     /// <summary>The three paint slots' swatch rows, 0-26 (record +0x44..+0x4c). Slot 0 is the
     /// identity/body colour, 1 the dark trim, 2 the light trim.</summary>
@@ -238,9 +247,10 @@ public sealed class CustomPlaneDef
 
     /// <summary>Loads a pattern's six colour/shade defaults over this plane's own (the original's
     /// callback 2238 SET at <c>0x0040d4ba</c>). It also loads the pattern's three decals, which
-    /// the original leaves alone.</summary>
+    /// the original leaves alone. A paint job worn comes off.</summary>
     public void LoadPatternDefaults(int pattern)
     {
+        PaintJob = null;
         PaintPattern = Math.Clamp(pattern, 0, MaxPaintPattern);
         if (HangarPaintTables.Default.PatternEntry(PaintPattern) is not { } entry)
         {
@@ -261,6 +271,26 @@ public sealed class CustomPlaneDef
             NoseDecal = entry.Decals[0];
             TailDecal = entry.Decals[1];
             WingDecal = entry.Decals[2];
+        }
+
+        Clamp();
+    }
+
+    /// <summary>Puts paint job <paramref name="id"/> on: its default colours as the nearest swatches, and its
+    /// suggested decals where it has any.</summary>
+    public void WearJob(string id, Mech3.PaintJob job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        (PaintJob, PaintPattern) = (id, StockPattern);
+        for (int slot = 0; slot < PaintColours.Length; slot++)
+        {
+            byte[] rgb = job.Colors[slot];
+            (PaintColours[slot], PaintShades[slot]) = HangarPaintTables.Default.Nearest(new PaintColour(rgb[0], rgb[1], rgb[2]));
+        }
+
+        if (job.Decals is { } decals)
+        {
+            (NoseDecal, TailDecal, WingDecal) = (decals[0], decals[1], decals[2]);
         }
 
         Clamp();
@@ -308,6 +338,11 @@ public sealed class CustomPlaneDef
         LeftHardpoints = Math.Clamp(LeftHardpoints, 0, MaxHardpointsPerWing);
         RightHardpoints = Math.Clamp(RightHardpoints, 0, MaxHardpointsPerWing);
         PaintPattern = Math.Clamp(PaintPattern, 0, MaxPaintPattern);
+        if (PaintJob is { Length: 0 or > MaxPaintJobLength } || PaintJob?.Any(char.IsControl) == true)
+        {
+            PaintJob = null;
+        }
+
         for (int slot = 0; slot < PaintColours.Length; slot++)
         {
             PaintColours[slot] = Math.Clamp(PaintColours[slot], 0, MaxSwatch);

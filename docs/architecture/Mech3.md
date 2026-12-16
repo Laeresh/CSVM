@@ -263,7 +263,10 @@ Areas count rows top-down, a `PaintBitmap` bottom-up; `PaintBitmap.At` is the br
 
 ## src/Mech3/PaintJobs.cs
 The paint jobs in `<dataRoot>/Mods/Paint`, by id, and the ones left out with their reasons. One bad job never
-stops the others. It opens each through `PaintJobFile.cs`.
+stops the others. It opens each through `PaintJobFile.cs`. `Current` is the game's list, which the launcher opens.
+`Wear` puts a job on a `PaintScheme` for one plane, or leaves the scheme alone, so a missing job shows the pattern under
+it. It keeps the rebuilt skins up to `KeptBytes`, made on worker threads; `Prepare` starts them ahead of a build.
+Tests: `CSVM.Tests/PaintJobWearTests.cs`, the `paint-job-worn` suite.
 
 ## src/Mech3/DecalPixels.cs
 A player's own decal picture, engine-free: exactly 256x256 RGBA8, 262,144 bytes. `Deflate` packs one

@@ -100,11 +100,11 @@ public sealed class LiveryResolver
 
     /// <summary>The livery player <paramref name="index"/> flies, or null to build the shipped
     /// unpainted skins. With no --paint= this is <see cref="DefaultPattern"/> everywhere;
-    /// --paint=none asks for the bare shipped skins. <paramref name="useDefaultPattern"/> false
-    /// drops that default for an enemy that must not wear the player militia's colours, which is
-    /// the case for a wave whose own militia the file never named (docs/formats/instant-action.md).</summary>
+    /// --paint=none asks for the bare shipped skins. A false <paramref name="useDefaultPattern"/> drops
+    /// that default for an enemy whose own militia the file never named (docs/formats/instant-action.md).
+    /// The model node <paramref name="plane"/> is what a <c>job:</c> name's paint job is looked up for.</summary>
     public PaintScheme? SchemeFor(int index, ZrdrSet zrdr, RandomNumberGenerator rng,
-        IReadOnlyList<string>? available = null, bool useDefaultPattern = true)
+        IReadOnlyList<string>? available = null, bool useDefaultPattern = true, string? plane = null)
     {
         // --paint= takes one name per player like --plane=; the last covers any remainder.
         string? name = _aircraft.PaintNames is { Count: > 0 }
@@ -129,6 +129,15 @@ public sealed class LiveryResolver
             if (fortune == null)
                 Log.Info("world", $"[paint] no '{DefaultPattern}' entry in the paint catalog, flying unpainted");
             return fortune != null ? WithOverrides(fortune) : null;
+        }
+
+        // A paint job in its own colours, over the Fortune livery a plane it lacks wears.
+        if (plane != null && name.StartsWith(PaintJobs.Prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            string id = name[PaintJobs.Prefix.Length..];
+            if (PaintJobs.Current.Covering(id, plane) == null)
+                Log.Info("world", $"[paint] no paint job '{id}' for {plane}, it has: {string.Join(", ", PaintJobs.Current.For(plane))}; flying Fortune");
+            return WithOverrides(PaintJobs.Current.WearItsOwn((CatalogScheme(zrdr, DefaultPattern) ?? new PaintScheme { Pattern = DefaultPattern }).Copy(), id, plane));
         }
 
         PaintScheme scheme;
@@ -185,17 +194,15 @@ public sealed class LiveryResolver
     {
         if (_aircraft.PaintColorOverride == null && _aircraft.PaintDecalOverride == null)
             return scheme;
-        return new PaintScheme
-        {
-            Pattern = scheme.Pattern,
-            Color1 = _aircraft.PaintColorOverride?[0] ?? scheme.Color1,
-            Color2 = _aircraft.PaintColorOverride?[1] ?? scheme.Color2,
-            Color3 = _aircraft.PaintColorOverride?[2] ?? scheme.Color3,
-            NoseDecal = _aircraft.PaintDecalOverride?[0] ?? scheme.NoseDecal,
-            TailDecal = _aircraft.PaintDecalOverride?[1] ?? scheme.TailDecal,
-            WingDecal = _aircraft.PaintDecalOverride?[2] ?? scheme.WingDecal,
-            CustomDecals = _aircraft.PaintDecalOverride == null ? scheme.CustomDecals : OverridePictures(),
-        };
+        var changed = scheme.Copy();
+        changed.Color1 = _aircraft.PaintColorOverride?[0] ?? scheme.Color1;
+        changed.Color2 = _aircraft.PaintColorOverride?[1] ?? scheme.Color2;
+        changed.Color3 = _aircraft.PaintColorOverride?[2] ?? scheme.Color3;
+        changed.NoseDecal = _aircraft.PaintDecalOverride?[0] ?? scheme.NoseDecal;
+        changed.TailDecal = _aircraft.PaintDecalOverride?[1] ?? scheme.TailDecal;
+        changed.WingDecal = _aircraft.PaintDecalOverride?[2] ?? scheme.WingDecal;
+        changed.CustomDecals = _aircraft.PaintDecalOverride == null ? scheme.CustomDecals : OverridePictures();
+        return changed;
     }
 
     // A --paint-decal= slot naming a picture wears it, "none" a blank; an index slot drops the scheme's picture.

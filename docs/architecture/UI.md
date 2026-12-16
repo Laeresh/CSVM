@@ -81,8 +81,8 @@ through `PlaneBuilder` (so the HD model pack applies), the HE rockets hung throu
 `PlaneBuilder.Repaint`, and two white lights riding the camera over the flight materials as built.
 From the hangar's name screen on it warms each unwarmed stock airframe, one a step, too small to
 see, under a blank board with the load screen's propeller, so no pick compiles a shader (#407).
-`Menu/Original/OriginalPresentation.cs` builds it while the name screen or hub shows under Enhanced and
-hands its texture to `Boards/ComposedBoardView.cs` as a `BoardArtLibrary.Live` picture. `Parts` (C1's skins and the HE rocket) and `HangRockets` are shared with `HangarBlueprint.cs`, which builds the same plane.
+`Menu/Original/OriginalPresentation.cs` builds it while the name screen or hub shows under Enhanced, or in either mode for a
+plane in a paint job, which has no 2D art, and hands its texture to `Boards/ComposedBoardView.cs` as a `BoardArtLibrary.Live` picture. `Parts` (C1's skins and the HE rocket) and `HangRockets` are shared with `HangarBlueprint.cs`, which builds the same plane.
 
 ## src/UI/Hangar/HangarBlueprint.cs
 The refit blueprint's top view, in either graphics mode. A page asks `For` a `HangarPreviewPose` while it composes, and
@@ -658,7 +658,7 @@ frame a golden hashes. The launcher builds it, drops it once `Finished`, and han
 own first-frame answer; `Tick` is public because a suite never yields a frame.
 
 ## src/UI/Labs/LiveryLab.cs
-The `--viewer` livery editor (key L): a squadron stepper that loads the whole squadron livery,
+The `--viewer` livery editor (key L): a stepper over the plane's patterns, then its paint jobs, that loads the whole livery,
 per-slot RGB sliders, decal steppers, a random livery and copy-CLI-args.
 
 ## src/UI/Overlays/NodeLabels.cs

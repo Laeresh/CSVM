@@ -159,7 +159,7 @@ internal sealed class AiFlightAssembler
                 scheme = _liveries.SchemeFor(
                     _humanCount + index, _aircraft.Zrdr,
                     _aircraft.PaintRng, _liveries.PatternsForPlane(_aircraft.PlanesGamez, spawn.PlaneName),
-                    useDefaultPattern: !spawn.ShippedSkins);
+                    useDefaultPattern: !spawn.ShippedSkins, plane: spawn.PlaneName);
             }
 
             prepared ??= BuildAirframe(spawn.PlaneName, scheme);

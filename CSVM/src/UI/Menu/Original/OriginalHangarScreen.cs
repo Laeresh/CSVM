@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
@@ -475,19 +476,6 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         }
 
         return screen == OriginalScreen.HangarPurchase ? PurchaseSection : PlaneConstructionSection;
-    }
-
-    private static int IndexOf(IReadOnlyList<int> values, int value)
-    {
-        for (int i = 0; i < values.Count; i++)
-        {
-            if (values[i] == value)
-            {
-                return i;
-            }
-        }
-
-        return -1;
     }
 
     // Which numbered dropdown of a family the focus is on or in, or null.
@@ -1423,14 +1411,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
                 return PricedList(engines, scratch.Engine, i => hangar.SetEngine(i), hangar.BillWithEngine);
             case PatternDropKey:
-                var patterns = hangar.WearablePatterns();
-                var labels = new string[patterns.Count];
-                for (int i = 0; i < labels.Length; i++)
-                {
-                    labels[i] = hangar.PatternLabel(patterns[i]);
-                }
-
-                return new HangarList(labels, IndexOf(patterns, scratch.PaintPattern), i => hangar.SetPattern(patterns[i]));
+                var paints = HangarFeature.PaintPicks(scratch, PaintJobs.Current);
+                return new HangarList(paints.Select(p => HangarFeature.PaintLabel(hangar.Strings, p)).ToArray(),
+                    paints.ToList().IndexOf(HangarFeature.PaintOf(scratch)), i => HangarFeature.SetPaint(scratch, paints[i]));
             case InventoryPlanesKey:
                 var saved = new string[hangar.Saved.Count];
                 for (int i = 0; i < saved.Length; i++)
@@ -1892,9 +1875,10 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
     // The 2D picture's own rectangle, which the live one takes under Enhanced: the corner the
     // panes share and the blueprint's size. Null under Original, off the hub, or with no blueprint
-    // art to size it by.
+    // art to size it by. A paint job has no 2D art, so a plane wearing one is live under Original too.
     private (float X, float Y, float Width, float Height)? PreviewRect() =>
-        GraphicsMode.Enhanced && IsHub && _hangar is { IsOpen: true }
+        IsHub && _hangar is { IsOpen: true } && (GraphicsMode.Enhanced
+                || (_host.Screen != OriginalScreen.HangarAirframe && _hangar.AirframeChosen && HangarFeature.PaintOf(_hangar.Scratch).Job != null))
             && _host.Measure($"PX_{_hangar.StockIdOfRow(FocusedAirframe())}_BLUEPRINT.TGA") is { } size
             ? (PlaneX, PlaneY, size.Width, size.Height)
             : null;

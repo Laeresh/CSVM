@@ -85,7 +85,7 @@ public sealed class PlanePainter
     public IEnumerable<ImageTexture> Painted => _cache.Values.Concat(_copies.Values).OfType<ImageTexture>();
 
     /// <summary>Whether a surface can have a paint of its own (<see cref="CopyFor"/>).</summary>
-    public bool HasCopies => _scheme.SurfacePaint != null;
+    public bool HasCopies => _scheme.SurfacePaint != null && _scheme.CopiesSurfaces;
 
     /// <summary>Skins this painter actually repainted, for a one-line build summary.</summary>
     public int PaintedSkins { get; private set; }
@@ -325,42 +325,20 @@ public sealed class PlanePainter
         // The original's tints are bytes; the composite runs in the DX7-era sRGB space the skin
         // shader samples in.
         var tints = new[] { _scheme.Color1, _scheme.Color2, _scheme.Color3 }
-            .Select(c => new[] { ToByte(c.R), ToByte(c.G), ToByte(c.B) }).ToArray();
-        var slots = new[] { bm.Slot1, bm.Slot2, bm.Slot3 };
+            .Select(c => new[] { (byte)ToByte(c.R), (byte)ToByte(c.G), (byte)ToByte(c.B) }).ToArray();
 
-        // ⚠ `.BM` rows are bottom-up, Godot's Image is top-down; read every source row from
-        // h-1-y or the livery mirrors along V (docs/formats/rof.md).
-        for (int y = 0; y < h; y++)
+        // ⚠ `.BM` rows are bottom-up, Godot's Image is top-down; read every source texel through
+        // PaintBitmap.At or the livery mirrors along V (docs/formats/rof.md).
+        // On every core: a paint job's skin holds sixteen times the original's texels.
+        System.Threading.Tasks.Parallel.For(0, h, y =>
+        {
             for (int x = 0; x < w; x++)
             {
-                int i = y * w + x;              // destination texel (top-down)
-                int j = (h - 1 - y) * w + x;    // source texel (bottom-up)
-                int s = j * 3;
-                int r = bm.Shading[s], g = bm.Shading[s + 1], b = bm.Shading[s + 2];
-                // ⚠ Slots apply in turn from the shading map, never as one weighted sum: an
-                // unmasked texel must keep the shading map (docs/formats/paint.md).
-                for (int k = 0; k < 3; k++)
-                {
-                    int m = slots[k][j];
-                    r = Tint(r, m, tints[k][0]);
-                    g = Tint(g, m, tints[k][1]);
-                    b = Tint(b, m, tints[k][2]);
-                }
-
-                int o = j * 4;
-                if (bm.HasOverlay && bm.Overlay![o + 3] is var a and > 0)
-                {
-                    r = Over(r, bm.Overlay[o], a);
-                    g = Over(g, bm.Overlay[o + 1], a);
-                    b = Over(b, bm.Overlay[o + 2], a);
-                }
-
-                int d = i * 4;
-                data[d] = (byte)r;
-                data[d + 1] = (byte)g;
-                data[d + 2] = (byte)b;
+                int d = ((y * w) + x) * 4;
+                (data[d], data[d + 1], data[d + 2]) = bm.Tinted(bm.At(x, y), tints);
                 data[d + 3] = 255;
             }
+        });
 
         // Carries the ZBD skin's alpha so SceneBuilder's blend-vs-scissor choice stays valid.
         // A size that is no whole multiple of it (rof.md) comes back opaque rather than mis-sampled.

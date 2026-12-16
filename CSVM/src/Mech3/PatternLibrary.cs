@@ -74,7 +74,8 @@ public sealed class PaintBitmap
     public int At(int x, int y) => ((Height - 1 - y) * Width) + x;
 
     /// <summary>The colour a texel has on the plane under three paint colours, by the arithmetic of
-    /// <c>docs/formats/paint.md</c>. ⚠ The three apply in turn and never as one sum.</summary>
+    /// <c>docs/formats/paint.md</c>. ⚠ The three apply in turn and never as one sum: an
+    /// unmasked texel must keep the shading map.</summary>
     internal (byte R, byte G, byte B) Tinted(int at, byte[][] colors)
     {
         int r = Shading[at * 3], g = Shading[(at * 3) + 1], b = Shading[(at * 3) + 2];

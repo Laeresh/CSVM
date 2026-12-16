@@ -195,6 +195,13 @@ public sealed class CareerFeature : IMenuFeature
             return false;
         }
 
+        // The host's job ids say nothing about what this machine holds under the same names, so its planes show
+        // their pattern here.
+        foreach (var plane in state.Planes)
+        {
+            plane.Build.PaintJob = null;
+        }
+
         _hostSave = snapshot;
         if (_visit == null)
         {
@@ -622,7 +629,12 @@ public sealed class CareerFeature : IMenuFeature
             return false;
         }
 
-        build.PaintPattern = a[at];
+        // A guest sees a job's plane in its pattern, so only another pattern takes the job off.
+        if (build.PaintPattern != a[at])
+        {
+            (build.PaintPattern, build.PaintJob) = (a[at], null);
+        }
+
         for (int slot = 0; slot < slots; slot++)
         {
             build.SetPaintColour(slot, a[at + 1 + slot]);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using CSVM.Utils;
 
 namespace CSVM.Mech3;
@@ -13,15 +14,33 @@ public readonly record struct SkippedPaintJob(string Id, string Source, string R
 /// The paint jobs under <c>&lt;dataRoot&gt;/Mods/Paint</c>. Each subfolder and each <c>.zip</c> directly in it
 /// is one job. Its id is the folder or zip name, matched without case. A job that fails a check is left out,
 /// logged and listed in <see cref="Skipped"/>, so paint never stops a plane from building.
-/// Engine-free. Format: docs/formats/paint-jobs.md.
+/// ⚠ An id can come from another machine, so it is only ever looked up here and never becomes a path.
+/// Engine-free, format in docs/formats/paint-jobs.md.
 /// </summary>
 public sealed class PaintJobs
 {
-    private PaintJobs(IReadOnlyDictionary<string, PaintJob> jobs, IReadOnlyList<SkippedPaintJob> skipped)
+    /// <summary>The rebuilt skins kept, in bytes, the longest unused going first. The heaviest stock plane at
+    /// 4 times the texture size takes about 155 MB.</summary>
+    public const long KeptBytes = 256L << 20;
+
+    /// <summary>What marks a job's id where pattern names are read too (<c>--paint=job:&lt;id&gt;</c>). No folder
+    /// name holds a colon, so a job named after a pattern stays apart from it.</summary>
+    public const string Prefix = "job:";
+
+    private readonly Func<string, string, PaintBitmap?> _patterns;
+    private readonly Dictionary<(string Id, string Plane, string Skin, string? Surface), Rebuilt> _rebuilt = new();
+    private long _uses;
+
+    private PaintJobs(IReadOnlyDictionary<string, PaintJob> jobs, IReadOnlyList<SkippedPaintJob> skipped, Func<string, string, PaintBitmap?>? patterns)
     {
         Jobs = jobs;
         Skipped = skipped;
+        _patterns = patterns ?? ((_, _) => null);
     }
+
+    /// <summary>The jobs the game offers, none until the launcher opens the folder. A list opened again starts
+    /// without the old one's rebuilt skins.</summary>
+    public static PaintJobs Current { get; set; } = new(new Dictionary<string, PaintJob>(), Array.Empty<SkippedPaintJob>(), null);
 
     /// <summary>The jobs that loaded, by id, in id order.</summary>
     public IReadOnlyDictionary<string, PaintJob> Jobs { get; }
@@ -29,18 +48,34 @@ public sealed class PaintJobs
     /// <summary>The jobs left out, in name order, each with its reason.</summary>
     public IReadOnlyList<SkippedPaintJob> Skipped { get; }
 
+    /// <summary><see cref="KeptBytes"/>, or less for a test.</summary>
+    internal long Keep { get; set; } = KeptBytes;
+
+    /// <summary>The bytes the kept skins take, for a test and the log.</summary>
+    internal long Held
+    {
+        get
+        {
+            lock (_rebuilt)
+            {
+                return _rebuilt.Values.Sum(r => r.Bytes);
+            }
+        }
+    }
+
     /// <summary>The paint folder under the data root, or under the mods folder <paramref name="mods"/> (<c>--mods=</c>).</summary>
     public static string FolderIn(string dataRoot, string mods = ModFolders.Root) => Path.Combine(dataRoot, mods, "Paint");
 
     /// <summary>The jobs in <paramref name="folder"/>, none when it is absent. Of two with one id the first in
-    /// name order loads, a folder before a zip.</summary>
-    public static PaintJobs Open(string folder)
+    /// name order loads, a folder before a zip. The answer of <paramref name="patterns"/> for a pattern and a skin is
+    /// <see cref="PatternLibrary.Skin"/>'s, asked one call at a time. Without it every job wears its base.</summary>
+    public static PaintJobs Open(string folder, Func<string, string, PaintBitmap?>? patterns = null)
     {
         var jobs = new SortedDictionary<string, PaintJob>(StringComparer.OrdinalIgnoreCase);
         var skipped = new List<SkippedPaintJob>();
         if (!Directory.Exists(folder))
         {
-            return new(jobs, skipped);
+            return new(jobs, skipped, patterns);
         }
 
         var sources = Directory.EnumerateFileSystemEntries(folder)
@@ -66,6 +101,150 @@ public sealed class PaintJobs
         }
 
         Log.Info("world", $"[paint] paint jobs: {jobs.Count} loaded, {skipped.Count} skipped from {folder}");
-        return new(jobs, skipped);
+        return new(jobs, skipped, patterns);
+    }
+
+    /// <summary>The ids of the jobs that cover <paramref name="plane"/>, a model node, in id order.</summary>
+    public IReadOnlyList<string> For(string plane) => Jobs.Where(j => j.Value.Planes.ContainsKey(plane)).Select(j => j.Key).ToList();
+
+    /// <summary>The id as the list spells it when <paramref name="id"/> names a job here that covers
+    /// <paramref name="plane"/>, else null.</summary>
+    public string? Covering(string? id, string plane) =>
+        id == null ? null : For(plane).FirstOrDefault(k => string.Equals(k, id, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Puts job <paramref name="id"/> on <paramref name="scheme"/> for <paramref name="plane"/>, keeping its
+    /// colours and decals. A null id, a job not here and a plane the job lacks all leave the scheme as it was.
+    /// The skins start rebuilding at once, and a painter that asks for one early waits for it.</summary>
+    public PaintScheme Wear(PaintScheme scheme, string? id, string plane)
+    {
+        ArgumentNullException.ThrowIfNull(scheme);
+        if (Covering(id, plane) is not { } known)
+        {
+            return scheme;
+        }
+
+        var job = Jobs[known];
+        var part = job.Planes[plane];
+        scheme.Pattern = part.Base;
+        scheme.WhereMissing = "FORTUNE";
+        scheme.PaintJob = known;
+        scheme.CopiesSurfaces = part.Skins.Values.Any(s => s.Surfaces.Count > 0);
+
+        // A skin the job leaves alone answers null, so it is painted as its base pattern's is, a texture pack's included.
+        scheme.SurfacePaint = (skin, surface) =>
+            (surface == null ? part.Blank || Repaints(part, skin) : part.Skins.TryGetValue(skin, out var s) && s.Surfaces.ContainsKey(surface))
+                ? Rebuild(known, job, plane, skin, surface).GetAwaiter().GetResult()
+                : null;
+        Prepare(known, plane);
+        return scheme;
+    }
+
+    /// <summary><see cref="Wear"/> in the job's own colours and suggested decals, for a caller with no picks of its
+    /// own. A job here that lacks the plane still gives its colours; one not here changes nothing.</summary>
+    public PaintScheme WearItsOwn(PaintScheme scheme, string id, string plane)
+    {
+        ArgumentNullException.ThrowIfNull(scheme);
+        if (!Jobs.TryGetValue(id, out var job))
+        {
+            return scheme;
+        }
+
+        (scheme.Color1, scheme.Color2, scheme.Color3) = (Colour(0), Colour(1), Colour(2));
+        if (job.Decals is { } decals)
+        {
+            (scheme.NoseDecal, scheme.TailDecal, scheme.WingDecal) = (decals[0], decals[1], decals[2]);
+        }
+
+        return Wear(scheme, id, plane);
+
+        Godot.Color Colour(int slot) => PaintScheme.FromBytes(job.Colors[slot][0], job.Colors[slot][1], job.Colors[slot][2]);
+    }
+
+    /// <summary>Starts rebuilding the skins job <paramref name="id"/> paints on <paramref name="plane"/> off the calling
+    /// thread. The task ends when a build would wait for none, at once for a job not here.</summary>
+    public Task Prepare(string? id, string plane)
+    {
+        if (Covering(id, plane) is not { } known)
+        {
+            return Task.CompletedTask;
+        }
+
+        var job = Jobs[known];
+        var part = job.Planes[plane];
+        return Task.WhenAll(part.Skins.SelectMany(s => s.Value.Surfaces.Keys.Select(name => (string?)name)
+            .Concat(Repaints(part, s.Key) ? new string?[] { null } : Array.Empty<string?>())
+            .Select(surface => Rebuild(known, job, plane, s.Key, surface))));
+    }
+
+    // Whether the job paints the skin its surfaces share.
+    private static bool Repaints(PaintJobPlane part, string skin) =>
+        part.Skins.GetValueOrDefault(skin)?.Layers.Count > 0
+        || part.Items.Any(i => i.Drawn.Any(d => d.Surface == null && string.Equals(d.Skin, skin, StringComparison.OrdinalIgnoreCase)));
+
+    private static long BytesOf(PaintBitmap? bm) =>
+        bm == null ? 0 : bm.Shading.LongLength + bm.Slot1.LongLength + bm.Slot2.LongLength + bm.Slot3.LongLength + (bm.Overlay?.LongLength ?? 0);
+
+    private Task<PaintBitmap?> Rebuild(string id, PaintJob job, string plane, string skin, string? surface)
+    {
+        var key = (id, plane.ToLowerInvariant(), skin.ToLowerInvariant(), surface);
+        lock (_rebuilt)
+        {
+            if (!_rebuilt.TryGetValue(key, out var kept))
+            {
+                _rebuilt[key] = kept = new Rebuilt();
+                kept.Skin = Task.Run(() => Make(kept, job, plane, skin, surface));
+            }
+
+            kept.Used = ++_uses;
+            return kept.Skin;
+        }
+    }
+
+    // ⚠ A failure answers null and the skin wears its base: paint never stops a plane from building.
+    private PaintBitmap? Make(Rebuilt into, PaintJob job, string plane, string skin, string? surface)
+    {
+        PaintBitmap? made = null;
+        try
+        {
+            made = PaintJobSkins.Skin(job, plane, skin, surface, Base);
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("world", $"[paint] {job.Name}: {skin} does not rebuild, so it wears its base: {e.Message}");
+        }
+
+        lock (_rebuilt)
+        {
+            into.Bytes = BytesOf(made);
+            long held = _rebuilt.Values.Sum(r => r.Bytes);
+            foreach (var (key, old) in _rebuilt.Where(r => r.Value != into && r.Value.Bytes > 0).OrderBy(r => r.Value.Used).ToList())
+            {
+                if (held <= Keep)
+                {
+                    break;
+                }
+
+                held -= old.Bytes;
+                _rebuilt.Remove(key);
+            }
+        }
+
+        return made;
+    }
+
+    // The library's own cache takes one caller at a time.
+    private PaintBitmap? Base(string pattern, string skin)
+    {
+        lock (_patterns)
+        {
+            return _patterns(pattern, skin);
+        }
+    }
+
+    private sealed class Rebuilt
+    {
+        public Task<PaintBitmap?> Skin = null!;
+        public long Bytes;
+        public long Used;
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading.Tasks;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
@@ -70,6 +71,7 @@ public sealed partial class HangarPreviewStage : SubViewport
     private Node3D? _warm;
     private HangarPreviewPose? _warmPose;
     private HangarPreviewPose? _pending;
+    private (HangarPreviewPose? Pose, Task Skins) _rebuilding = (null, Task.CompletedTask);
     private float _pendingSeconds;
     private bool _built;
     private double _warmMs;
@@ -86,9 +88,10 @@ public sealed partial class HangarPreviewStage : SubViewport
         _rocket = rocket;
         _rocketScene = rocketScene;
 
+        // Under Original the stage shows a paint job on the chosen plane alone, so it warms no others.
         foreach (string stock in StockAirframes.Nodes)
         {
-            if (!Warmed.Contains(stock))
+            if (GraphicsMode.Enhanced && !Warmed.Contains(stock))
             {
                 _toWarm.Enqueue(stock);
             }
@@ -199,7 +202,19 @@ public sealed partial class HangarPreviewStage : SubViewport
             return;
         }
 
+        // The picture stands until the job's skins are rebuilt, and the caller asks again each frame. ⚠ The task is
+        // held: asking for a new one would start over a plane whose skins exceed what the list keeps.
         _pending = null;
+        if (_rebuilding.Pose != pose)
+        {
+            _rebuilding = (pose, PaintJobs.Current.Prepare(pose.Job, pose.Node));
+        }
+
+        if (!_rebuilding.Skins.IsCompleted)
+        {
+            return;
+        }
+
         Shown = pose;
         if (before == null || before.Node != pose.Node || _builder == null)
         {

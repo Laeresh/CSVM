@@ -184,7 +184,7 @@ public static class PaintJobFile
     // A zip written on Windows may name its entries with backslashes.
     private static byte[]? Entry(ZipArchive archive, string name, int most)
     {
-        using var stream = (archive.GetEntry(name) ?? archive.GetEntry(name.Replace('/', '\\')))?.Open();
+        using var stream = archive.Entries.FirstOrDefault(e => e.FullName.Replace('\\', '/') == name)?.Open();
         return stream == null ? null : UpTo(stream, most);
     }
 

@@ -113,6 +113,14 @@ public static class CustomPlaneBuild
         return PaintFor(patternName, def.Colour1, def.Colour2, def.Colour3, def.NoseDecal, def.TailDecal, def.WingDecal, def.CustomDecals);
     }
 
+    /// <summary>The livery <paramref name="def"/> flies in as model node <paramref name="node"/>: its paint job. Its
+    /// pattern stands in where it names none, or one that is missing or lacks the plane.</summary>
+    public static PaintScheme PaintOn(CustomPlaneDef def, string node)
+    {
+        ArgumentNullException.ThrowIfNull(def);
+        return PaintJobs.Current.Wear(PaintFor(def, PatternName(def.PaintPattern)), def.PaintJob, node);
+    }
+
     /// <summary>The <see cref="PaintFor(CustomPlaneDef, string)"/> livery from the record's resolved
     /// fields, for a caller holding them without a record (the hangar's live plane picture). The
     /// slots' own pictures are copied, so a later edit of the record does not repaint this livery.</summary>

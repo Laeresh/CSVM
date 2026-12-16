@@ -241,7 +241,7 @@ paint:           over = 255 * a,  under = (255 - a) * alpha,  whole = over + und
 |---|---|
 | File names, checks, limits, hash | `CSVM/src/Mech3/PaintJobFile.cs`, `CSVM.Tests/PaintJobTests.cs` |
 | Filters and layer arithmetic | `CSVM/src/Mech3/PaintJobSkins.cs`, pinned by the same tests |
-| Finding the jobs | `CSVM/src/Mech3/PaintJobs.cs` |
+| Finding the jobs, and the skins a plane in one wears | `CSVM/src/Mech3/PaintJobs.cs`, `CSVM.Tests/PaintJobWearTests.cs`, the `paint-job-worn` suite |
 | The three smaller `.BM`s | [rof.md](rof.md#known-limits) |
 
 - Every pattern ships all skins of each plane it covers, so a base pattern either has every skin of a
@@ -250,4 +250,8 @@ paint:           over = 255 * a,  under = (255 - a) * alpha,  whole = over + und
   interpolated zones differ by 1.4 of 255 (root mean square) in red, black and white, and 2.2 in three dark
   colours. Repeated zones differ by 4.0 and 2.3.
 - `data` has no defined fields, because no editor writes an item.
-- No screen of the game offers a paint job, and no plane wears one.
+- The hangar's paint tab, the career's refit page and the livery lab list a job for the planes it covers, after the
+  original patterns. A saved plane names it by id ([paint.md](paint.md#how-the-remake-stores-one)).
+- A job in play stays on the machine that has it. Other players see the plane in Fortune Hunters' pattern and its
+  three colours, and so does its own pilot in a lobby game. A co-op guest is offered no job.
+- The folder is read once, when the game starts.

@@ -703,7 +703,7 @@ internal sealed class Opposition
         var seat = Rebels[flight.Rebel];
         var forward = new SpawnPoint(flight.Position, flight.HeadingDeg).Forward;
         var pilot = AiPilot.HoldingCourse(flight.Position, new Vector3(_director.Mission.Centre.X, flight.Position.Y, _director.Mission.Centre.Z));
-        var paint = seat.ShippedSkins ? null : CustomPlaneBuild.PaintFor(seat.Build, CustomPlaneBuild.PatternName(seat.Build.PaintPattern));
+        var paint = seat.ShippedSkins ? null : CustomPlaneBuild.PaintOn(seat.Build, StockAirframes.Node(seat.Build.Airframe));
         AiSkillVector? skills = seat.Pilot is { } flier ? CareerSorties.SkillsOf(flier, CareerTunes.Default) : null;
         var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(seat.Build.Airframe), flight.Position, flight.Position + forward, pilot, paint,
             InstantActionRuntime.EnemyTeam, ShippedSkins: seat.ShippedSkins, Fit: GunsOnlyFit(), AttackRating: 5,
