@@ -214,7 +214,7 @@ internal static class CareerSuites
     // Every world a port flies, in the install's order.
     private static readonly string[] Worlds = { "C1", "C1B", "C1C", "C2", "C2B", "C3", "C4", "C5" };
 
-    // A near sortie on a generated world, whose mooring flies its loop (career-worlds-desert's).
+    // A near sortie on a generated world, whose mooring flies its racetrack (career-worlds-desert's).
     private static readonly Contract DriftingMooring =
         new(0, JobType.Bounty, EmployerKind.Broker, 3, 0, 0, 0, 1, "C2", Generated: new GeneratedStage("desert", 1, false));
 
@@ -1007,13 +1007,13 @@ internal static class CareerSuites
         + "MISSION COMPLETED, open the hookup without handing the result on, mark the docking hook for the captain and leave every "
         + "control live; in the auto-land sphere the rows' arming offers the auto-land, and its key plays the hookup film, "
         + "compiled from the mooring's mission, for over 15 s until its mission-complete code ends the sortie on the hook, its "
-        + "result not ferried, and the career's debrief charges no ferry fee; then the same on a generated world, whose Pandora drifts round its loop")]
+        + "result not ferried, and the career's debrief charges no ferry fee; then the same on a generated world, whose Pandora drifts round its racetrack")]
     internal static void CareerHookup(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, PatrolSeed, HookUpHome);
 
-        // A generated world's Pandora drifts round its loop, so the launch and the hookup ride a hull under way.
+        // A generated world's Pandora drifts round its racetrack, so the launch and the hookup ride a hull under way.
         FlySortie(ctx, DriftingMooring.Seed, HookUpHome, Flying(DriftingMooring), DriftingMooring.Chapter);
     }
 
@@ -1842,14 +1842,37 @@ internal static class CareerSuites
             }, Flying(sortie), borrowed);
         }
 
-        // A base defence flies a generated world at its port (an ambush, the gang's hull moored) and on an overland trip.
-        foreach (var kind in new[] { DefenceKind.Ambush, DefenceKind.Overland })
+        // A base defence flies a generated world at its port (a hunt, the gang's hull under way beside the navy's) and on an overland trip.
+        foreach (var kind in new[] { DefenceKind.Hunt, DefenceKind.Overland })
         {
             var defence = Job(JobType.Defence, WorldSeed, borrowed) with { Generated = new GeneratedStage(biome, stage, false) };
-            FlySortie(ctx, WorldSeed, (c, s, career, captain) => NothingBuried(c, s, career, captain, objects), Flying(defence, kind), borrowed);
+            FlySortie(ctx, WorldSeed, (c, s, career, captain) =>
+            {
+                NothingBuried(c, s, career, captain, objects);
+                if (kind == DefenceKind.Hunt)
+                {
+                    FightsUnderWay(c, s, career);
+                }
+            }, Flying(defence, kind), borrowed);
         }
 
         ctx.Note($"{biome}: {moorings} sortie(s) launch from a moored hull, their guest slots checked");
+    }
+
+    // A generated world's base defence: the gang's hull crawls for the launch, then flies its racetrack under full power.
+    // Every point of it is clear of the navy's hull and inside the reach of that hull's broadside.
+    private static void FightsUnderWay(TestContext ctx, GameSession session, CareerDirector career)
+    {
+        var motion = session.ZeppelinHulls!.MotionFor(SiteCatalogue.PandoraNode)!;
+        var navy = career.Mission.EnemyZeppelin!.Value.Position;
+        var off = motion.Follower.Net.Nodes.Select(n => new Vector2(n.Position.X - navy.X, n.Position.Z - navy.Z).Length()).ToList();
+        ctx.Check(off.Min() > career.Tunes.HuntStandoff - 1f && off.Max() < career.EnemyHull!.CannonFireRange,
+            $"the gang's racetrack lies {off.Min():0} to {off.Max():0} m off the navy's hull, whose broadside reaches {career.EnemyHull!.CannonFireRange:0} m");
+        FlyLive(session, career.Mooring.TrapezeHang - 1f);
+        float launching = motion.Speed;
+        FlyLive(session, 12f);
+        ctx.Check(Mathf.Abs(launching - career.Tunes.HullDriftSpeed) < 0.1f && motion.Speed > motion.EffectiveMaxSpeed - 0.1f && motion.Speed > launching,
+            $"the gang's hull launches the captain at {launching:0.0} m/s and fights at {motion.Speed:0.0} of its {motion.Def.MaxSpeed:0.0} m/s");
     }
 
     // The catalogue's ground candidates world's ground probe finds on land. A strike drawn over them,
@@ -2859,7 +2882,7 @@ internal static class CareerSuites
         var hull = session.WorldRuntime!.FindNodes(SiteCatalogue.PandoraNode).First();
         bool drifts = career.Hulls[0].Flown;
         var moored = hull.GlobalPosition;
-        ctx.Check(drifts == (session.Spec.World.GeneratedSeed != null), $"the gang's hull {(drifts ? "flies its loop" : "holds its seat")} on {session.Spec.World.GeneratedBiome ?? session.Spec.World.Chapter}");
+        ctx.Check(drifts == (session.Spec.World.GeneratedSeed != null), $"the gang's hull {(drifts ? "flies its racetrack" : "holds its seat")} on {session.Spec.World.GeneratedBiome ?? session.Spec.World.Chapter}");
         var guns = Broadside(session.WorldRuntime, hull, career.GangHull!);
         ctx.Check(guns.Count == career.GangHull!.LeftCannons.Count + career.GangHull.RightCannons.Count && guns.All(g => g.Stowed),
             $"no base defence, the gang's broadside stands stowed: {guns.Count(g => g.Stowed)} of {guns.Count} cannons with the gun in and the hatch shut");

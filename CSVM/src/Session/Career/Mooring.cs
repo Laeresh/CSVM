@@ -151,6 +151,27 @@ internal sealed class Mooring
     internal static IReadOnlyCollection<string> HookupAnimsOf(ZeppelinDef hull) =>
         HookupAnims.Concat(hull.LeftCannons.Concat(hull.RightCannons).SelectMany(c => new[] { c.DeployAnim, c.RetractAnim })).ToList();
 
+    /// <summary>The racetrack the gang's zeppelin flies from <paramref name="start"/>, the middle of its first straight. It leads ahead on
+    /// <paramref name="heading"/>, then round a half circle to the <paramref name="side"/> it lies on. Level, its first point the start.</summary>
+    internal static RouteSite Track(string name, Vector3 start, Vector3 heading, Vector3 side, CareerTunes tunes)
+    {
+        const int arc = 6;
+        float radius = tunes.MooringTrackRadius;
+        var half = heading * (tunes.MooringTrackStraight / 2f);
+        var points = new List<Vector3> { start };
+        for (int end = 1; end >= -1; end -= 2)
+        {
+            for (int i = 0; i <= arc; i++)
+            {
+                float turned = MathF.PI * i / arc;
+                points.Add(start + (side * radius) + (half * end) + (((side * -MathF.Cos(turned)) + (heading * MathF.Sin(turned))) * (radius * end)));
+            }
+        }
+
+        var edges = Enumerable.Range(0, points.Count).Select(i => (A: i, B: (i + 1) % points.Count)).ToList();
+        return new RouteSite(name, 0, points, edges, edges.Sum(e => points[e.A].DistanceTo(points[e.B])));
+    }
+
     /// <summary>Swings the plane's hook out (<see cref="HookExtend"/>) or in (<see cref="HookRetract"/>). Both closures
     /// stop first: a retract still playing collapses the arms, and an extend still playing does not restart. Answers the definitions started.</summary>
     internal static int SwingHook(AnimRuntime world, bool extend)

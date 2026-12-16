@@ -197,7 +197,7 @@ public sealed class CareerDirector
     public string? HookMission { get; private init; }
 
     /// <summary>Every zeppelin the session builds for this sortie. The gang's comes first, at its mooring
-    /// seat or drifting round a generated world's loop. A client's holds at its record.
+    /// seat or on a generated world's racetrack. A client's holds at its record.
     /// An escort's client flies its net, as an assault's target does on the enemy team.</summary>
     public IReadOnlyList<CareerHull> Hulls
     {
@@ -206,7 +206,7 @@ public sealed class CareerDirector
             var hulls = new List<CareerHull>();
             if (GangHull != null)
             {
-                hulls.Add(GangLoop is { } loop ? Placed(GangHull, AimAssist.PlayerTeam, null, loop)
+                hulls.Add(GangTrack is { } track ? Placed(GangHull, AimAssist.PlayerTeam, null, track)
                     : Placed(GangHull, AimAssist.PlayerTeam, Mission.Zeppelin?.Position ?? GangHull.Position, Mission.Zeppelin));
             }
 
@@ -227,13 +227,6 @@ public sealed class CareerDirector
             return hulls;
         }
     }
-
-    // The mooring on its generated route, level at the mooring's height. Null where the gang's hull holds its seat: a chapter's
-    // world, or a scenario's own spot off the loop. A base defence holds it too, the navy's hull standing at broadside range.
-    private ZeppelinSite? GangLoop => !Defence && Mission.Zeppelin is { Route: { } route } site
-        && route.Points.Any(p => new Vector2(p.X - site.Position.X, p.Z - site.Position.Z).Length() < 1f)
-            ? site with { Route = route with { Points = route.Points.Select(p => p with { Y = site.Position.Y }).ToList() } }
-            : null;
 
     /// <summary>Whether a hookup ends the sortie now: the objectives are met and it is on its way
     /// home. The session ticks the approach trigger only while this holds, so an earlier pass
@@ -360,6 +353,29 @@ public sealed class CareerDirector
     /// <summary>Hands a guest's pane to the spectator camera at its last down: the session's <c>SpectateHandoff</c>.
     /// It is local to this machine, so nothing it does reaches the wire.</summary>
     internal Action<FlightController>? BeginSpectate { get; set; }
+
+    // The mooring on its racetrack, null on a chapter's world, where the gang's hull holds its seat. Beside a hunt's navy hull
+    // it lies on the far side, its straights broadside on. So the two keep clear, in reach of the navy's guns.
+    private ZeppelinSite? GangTrack
+    {
+        get
+        {
+            if (Mission.Zeppelin is not { Route: not null } site)
+            {
+                return null;
+            }
+
+            float yaw = Mathf.DegToRad(site.YawDeg);
+            if (Defence && Mission.EnemyZeppelin is { } navy)
+            {
+                var away = site.Position - navy.Position;
+                yaw = Mathf.Atan2(-away.X, -away.Z) + (Mathf.Pi / 2f);
+            }
+
+            var heading = new Vector3(-Mathf.Sin(yaw), 0f, -Mathf.Cos(yaw));
+            return site with { YawDeg = Mathf.RadToDeg(yaw), Net = "gang_track", Route = Mooring.Track("gang_track", site.Position, heading, heading.Cross(Vector3.Up), Tunes) };
+        }
+    }
 
     private IReadOnlyList<CareerSeatSpec> Seats => _session.World.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
 
@@ -597,11 +613,15 @@ public sealed class CareerDirector
     });
 
     /// <summary>The hull <paramref name="def"/> builds for <paramref name="site"/>. A generated site's own route (A20) moves
-    /// the record onto it, never its net over the borrowed chapter's old ground. A chapter's site keeps the record's pose.</summary>
-    internal static CareerHull Placed(ZeppelinDef def, int team, Vector3? seat, ZeppelinSite? site) =>
-        site is { Route: { } route } own
-            ? new CareerHull(def with { Position = own.Position, YawDeg = own.YawDeg, Net = own.Net }, team, seat, Opposition.NetOf(route))
-            : new CareerHull(def, team, seat);
+    /// the record onto it, never its net over the borrowed chapter's old ground. A chapter's site keeps the record's pose.
+    /// Every hull turns no faster than <see cref="CareerTunes.HullTurnRate"/>.</summary>
+    internal static CareerHull Placed(ZeppelinDef def, int team, Vector3? seat, ZeppelinSite? site)
+    {
+        var slow = def with { MaxRateYawDeg = MathF.Min(def.MaxRateYawDeg, CareerTunes.Default.HullTurnRate) };
+        return site is { Route: { } route } own
+            ? new CareerHull(slow with { Position = own.Position, YawDeg = own.YawDeg, Net = own.Net }, team, seat, Opposition.NetOf(route))
+            : new CareerHull(slow, team, seat);
+    }
 
     /// <summary>The nearest of <paramref name="area"/>'s edges whose line <paramref name="inset"/> inside it lies ahead of
     /// <paramref name="from"/>, and the point on that line, at its height. North is world -Z, the compass tape's.</summary>
@@ -910,6 +930,12 @@ public sealed class CareerDirector
     /// SessionSimulation calls it in the mission phase.</summary>
     internal void Step(float dt)
     {
+        // Ahead of the ending's return: a won defence slows for the hookup.
+        if (GangHull != null && Site.Zeppelins?.MotionFor(GangHull.Node) is { } mooring)
+        {
+            SetGangSpeed(mooring);
+        }
+
         if (!Replicated)
         {
             SendMarks();
@@ -1186,7 +1212,7 @@ public sealed class CareerDirector
         fired.Count == 0 ? "none" : string.Join(", ", fired.Select(p => $"{name(p.Key)} x{p.Value}"));
 
     // The career's one height rule, on every world: each flown hull rises by KeelClearance.Rise, measured on its posed, drawn
-    // hull. A held hull keeps its seat, the gang's at MooringMinAltitude. The gang's flown hull takes its drift here.
+    // hull. A held hull keeps its seat, the gang's at MooringMinAltitude. The gang's flown hull is seated on its track here.
     // A guest raises its copy too, so its replica starts near the host's height; the host's ZeppelinState stays authoritative.
     private void ClearRoutes(AnimRuntime? world)
     {
@@ -1212,7 +1238,9 @@ public sealed class CareerDirector
 
             if (node == GangHull?.Node)
             {
-                motion.Drift = Tunes.HullDriftSpeed;
+                // Onto the track the way the hull points: unseated, the walk draws its first leg and may turn it about.
+                motion.Follower.Seat(motion.Position, motion.Forward);
+                SetGangSpeed(motion);
             }
 
             var box = KeelClearance.HullBox(host);
@@ -1221,6 +1249,10 @@ public sealed class CareerDirector
             Log.Info("core", $"career: {node} on {motion.Follower.Net.Name}, keel {-box.Position.Y:0} m under its node, raised {rise:0} m to clear the ground, water and buildings under its route by {Tunes.HullClearance:0} m");
         }
     }
+
+    // The gang's zeppelin crawls for a launch and the hookup. A base defence fights under full power in between, torpedoed.
+    private void SetGangSpeed(ZeppelinMotion motion) =>
+        motion.Drift = Defence && !Mooring.Hanging && !HookOpen ? null : Tunes.HullDriftSpeed;
 
     private void SendFilm(int seat, int film) =>
         SendWord?.Invoke(new WorldEventMessage((ushort)NetWorldEvent.CareerFilm, (ushort)seat, film, 0f));
