@@ -63,8 +63,9 @@ together, as the original does, and shows those places first. A `.BM` export can
 **Other paint programs.** The layers export as PNG files. While that export is open, the editor reloads
 a file each time another program saves it.
 
-**Finished files.** A paint job also exports as `.BM` files or finished PNGs. Those contain original art,
-and the export says so.
+**Finished files.** The Export button in the open job's header writes one plane or all of them, as a model pack of `.BM`
+files for a pattern the player picks, as finished PNGs, or as a PNG per layer. Those contain original art, and the dialog
+says so. It also names the surfaces a pack leaves out. Nothing is overwritten, and nothing goes into a git working tree.
 
 ## Planes
 

@@ -142,13 +142,12 @@ public sealed class PaintSession
     {
         if (Unsaved)
         {
-            Fold();
             while (_recovery.Writing)
             {
                 System.Threading.Thread.Sleep(1);
             }
 
-            _recovery.Write(Id, Copy()).Wait();
+            _recovery.Write(Id, Snapshot()).Wait();
             _copyOwed = false;
         }
     }
@@ -166,12 +165,25 @@ public sealed class PaintSession
         _rest += seconds;
         if (_copyOwed && _rest >= RestSeconds && !_recovery.Writing)
         {
-            Fold();
             _copyOwed = false;
-            _copying = _recovery.Write(Id, Copy());
+            _copying = _recovery.Write(Id, Snapshot());
         }
 
         return failed;
+    }
+
+    /// <summary>The job as it stands, unsaved work included, for another thread to read while painting goes on. Every plane
+    /// in it is whole: painting replaces one and never changes it.</summary>
+    public PaintJob Snapshot()
+    {
+        Fold();
+        var copy = new PaintJob { Name = Job.Name, Colors = Job.Colors.ToArray(), Decals = Job.Decals, Scale = Job.Scale };
+        foreach (var (name, plane) in Job.Planes)
+        {
+            copy.Planes.Add(name, plane);
+        }
+
+        return copy;
     }
 
     private void Owe() => (Unsaved, _copyOwed, _rest) = (true, true, 0);
@@ -183,18 +195,5 @@ public sealed class PaintSession
             Job.Planes[plane] = document.ToPlane();
             _painted = false;
         }
-    }
-
-    // The write runs on another thread, so it gets lists of its own. Every plane in them is whole: painting replaces one
-    // and never changes it.
-    private PaintJob Copy()
-    {
-        var copy = new PaintJob { Name = Job.Name, Colors = Job.Colors.ToArray(), Decals = Job.Decals, Scale = Job.Scale };
-        foreach (var (name, plane) in Job.Planes)
-        {
-            copy.Planes.Add(name, plane);
-        }
-
-        return copy;
     }
 }

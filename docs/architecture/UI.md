@@ -73,6 +73,7 @@ it is `HangarPreviewStage.cs`. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
 The paint editor's window (`--paint-editor`, or the paint tab's Edit button). It shows `PaintJobList` or the open job's
 `PaintWorkbench` and decides what is open. `LetGo` asks before unsaved work is lost, and `Try` sends every refusal to
 `PaintMessageBar`. Files go through `PaintJobStore`, and each change on disk reopens `PaintJobs.Current`.
+An export runs on another thread (`PaintExport`); Close waits for it, and leaving the tree stops it.
 The launcher stands it over the menu, whose host holds still meanwhile (`MenuHost.Held`). Leaving the tree writes the
 recovery copy. No painting tool belongs in here. Suite `paint-editor`.
 
@@ -123,10 +124,16 @@ The right column: a colour picker per default colour, what the brush paints, the
 A hex text of 1, 2, 5 or 7 digits, which the engine's picker reads as another colour, leaves the colour as it was.
 
 ## src/UI/Paint/PaintMessageBar.cs
-The refusal at the window's foot, cleared by the next step that works.
+The refusal at the window's foot, or where an export went. The next step that works clears it.
 
 ## src/UI/Paint/PaintDialogs.cs
-One dialog at a time, embedded in the game's window: `Ask`, `Name`, and `Start` for a new job or one more plane.
+One dialog at a time, embedded in the game's window: `Ask`, `Name`, `Start` for a new job or one more plane, and
+`Export` around a `PaintExportForm`.
+
+## src/UI/Paint/PaintExportForm.cs
+The export dialog's fields: plane or all, kind, pattern, folder, and the surface copies a pack leaves out. It offers the
+patterns every picked plane has in the hangar. The folder comes from `UI/Screens/InstallPicker.cs`. `PaintEditor` writes.
+Suite `paint-export`.
 
 ## src/UI/Paint/PaintLook.cs
 The theme, its type and margins scaled from 1280x720. `ScaleFor` gives 3 at 3840x2160.

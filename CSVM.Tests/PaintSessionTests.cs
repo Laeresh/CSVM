@@ -232,7 +232,7 @@ public class PaintSessionTests
     }
 
     // A junction on Windows, where a symbolic link needs rights that a test run lacks.
-    private static void Link(string link, string target)
+    internal static void Link(string link, string target)
     {
         if (!OperatingSystem.IsWindows())
         {

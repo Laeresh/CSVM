@@ -13,6 +13,7 @@ pixel and refuses it with a reason.
   [a plane](#a-plane), [a skin](#a-skin), [a picture](#a-picture), [the layers](#the-layers),
   [placed items](#placed-items)
 - [Rebuilding a skin](#rebuilding-a-skin)
+- [Exported files](#exported-files)
 - [Reader rules and edge cases](#reader-rules-and-edge-cases)
 - [Evidence & limits](#evidence--limits)
 
@@ -204,6 +205,27 @@ paint:           over = 255 * a,  under = (255 - a) * alpha,  whole = over + und
                  alpha  = 255 - div255((255 - a) * (255 - alpha))
 ```
 
+## Exported files
+
+The editor's Export button writes the finished skins for use elsewhere. ⚠ Unlike the job, these files hold the original's
+texels, so they are not for sharing. An export is a new folder named after the job, with a number where that name is
+taken. It holds every texture the base pattern paints, edited or not.
+
+| Kind | Files |
+|---|---|
+| Model pack | `planes/<model node>/paint/<PATTERN>/<skin>.BM`, a [model pack](model-packs.md#liveries) that repaints the pattern the player picks. It works in a CSVM without the job. |
+| Finished textures | `<plane>/<skin>.png` in the job's default colours, opaque |
+| Layers | `<plane>/<skin> (zones).png`, `(free paint).png` and `(surface).png` |
+
+- An edited skin has the size of the painted grid, an untouched one the size of its `.BM`.
+- A surface's own copy is a PNG of its own, `<skin> <surface>.png` and the same before the layer's name. A pack holds one
+  image a skin, so it leaves the copies out, and the dialog lists them.
+- A layer's picture is that part of the finished skin, the original's texels included: the three zone amounts in red,
+  green and blue, the artwork with its straight alpha, and the shading map. Rows run top down.
+- The export is written beside its place as `<random>.tmp` and renamed once it is whole. A failure deletes it. Only a killed
+  process leaves such a folder behind.
+- A folder in a git working tree is refused, also through a link, so that original art never gets into a repository.
+
 ## Reader rules and edge cases
 
 - **A job that breaks a rule is left out whole**, logged with its reason. A key no table here lists is
@@ -243,6 +265,7 @@ paint:           over = 255 * a,  under = (255 - a) * alpha,  whole = over + und
 | Filters and layer arithmetic | `CSVM/src/Mech3/PaintJobSkins.cs`, pinned by the same tests |
 | Finding the jobs, and the skins a plane in one wears | `CSVM/src/Mech3/PaintJobs.cs`, `CSVM.Tests/PaintJobWearTests.cs`, the `paint-job-worn` suite |
 | Folder names, renaming and removing | `CSVM/src/Mech3/PaintJobStore.cs`, `CSVM.Tests/PaintSessionTests.cs` |
+| Exported files | `CSVM/src/Mech3/PaintExport.cs`, `CSVM.Tests/PaintExportTests.cs`, the `paint-export` suite |
 | The three smaller `.BM`s | [rof.md](rof.md#known-limits) |
 
 - Every pattern ships all skins of each plane it covers, so a base pattern either has every skin of a

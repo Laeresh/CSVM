@@ -141,7 +141,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, files in and out
 
-12. ☐ Export as `.BM` files and PNGs
+12. ☑ Export as `.BM` files and PNGs
 13. ☐ Live editing in other paint programs
 
 ### Wave E, factions
@@ -836,7 +836,32 @@ controls that suggest it.
 
 # Wave D, files in and out
 
-## D12 ☐ Export as `.BM` files and PNGs
+## D12 ☑ Export as `.BM` files and PNGs
+
+**Landed.** An Export button in the open job's header asks for the plane or all planes, the kind, the pattern and the folder, and
+writes the job as it stands, unsaved work included. The files are in [formats/paint-jobs.md](formats/paint-jobs.md),
+"Exported files".
+
+- **Same paint.** On all eleven planes every texture under an exported pack equals the job's, texel for texel, through `HdModels` and
+  `PlaneBuilder`. That was run with made-up patterns in the original's names and sizes, for a job at 2x without surface copies that
+  repaints another pattern than its base.
+- **Patterns.** The dialog offers the patterns every picked plane has in the hangar, since a pack under any other is never
+  offered there. For all planes that is Fortune Hunters alone.
+- **Left out.** Under a pack the dialog lists the surfaces with paint of their own. A copy that looks like the skin is not named.
+- **Safety.** An export is a new folder, numbered where the name is taken, and appears only once whole. A git working tree is
+  refused, also through a link. ⚠ So a developer cannot export into `Mods` or `HDModels` of their own checkout.
+- **Cost**, debug build, at 4x with every surface copied: a pack of one plane 14 ms and of all 0.1 s, finished PNGs 2.5 s and
+  24 s (358 MB), layers 4.4 s and 42 s (1084 MB). It runs on another thread. Painting goes on meanwhile, Close waits, and quitting
+  the game stops the export and deletes its folder.
+- **Left out of the dialog.** The folder window is the one the install picker uses, whose own labels are the engine's English.
+
+**For later items.** D13 can take `PaintExport.LayerPng` for what it writes. Its pictures hold the whole finished layer, original
+texels included, as D13's "only texels that differ" needs. D13's folder in user data needs its own writer, since `Write` always
+makes a new folder. `PaintSession.Snapshot` gives any other thread the job with its unsaved work.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A job exports for one plane or all of them, as finished `.BM` files in the model pack layout,
 or as PNGs of the finished skins and single layers.

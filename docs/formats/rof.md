@@ -198,6 +198,12 @@ Bytes 0, 1 and 2 are red, green and blue. Byte 3 is the blend amount consumed by
 loader, not the returned texture's alpha channel. The compositing rule is in
 [Compositing a skin](../org/paint.md#compositing-a-skin).
 
+### Writing one
+
+`PaintBitmap.ToBytes` writes a `.BM` that `PaintBitmap.Load` reads back byte for byte. It always writes all four parts, an
+empty overlay for a skin without artwork. CSVM writes them only into a paint job's export
+([paint-jobs.md](paint-jobs.md#exported-files)). Whether the original game loads one was not tried.
+
 ## Known limits
 
 - **Slot order.** File order **is** `paint_color1..3`. Rendering the

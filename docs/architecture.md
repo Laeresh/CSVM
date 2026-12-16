@@ -69,6 +69,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/PaintJobStore.cs`, adds, replaces, renames and removes the jobs in a paint folder: safe folder names, and nothing written or deleted outside a job.
 - `src/Mech3/PaintRecovery.cs`, the copies of paint jobs with unsaved work in user data, written off the calling thread.
 - `src/Mech3/PaintSession.cs`, one paint job open in the editor: the plane being painted, what is unsaved, the save and the recovery copy's timing.
+- `src/Mech3/PaintExport.cs`, a paint job's finished skins as a model pack of `.BM`s or as PNGs, in a new folder outside any git working tree.
 - `src/Mech3/PaintJobs.cs`, the paint jobs under `<dataRoot>/Mods/Paint`, what a plane in one wears, and the ones left out, with reasons.
 - `src/Mech3/PaintedPlane.cs`, a built plane as the 3D painter sees it: its drawn triangles with their skins and surfaces, what a point of the view shows, and where else a texel shows.
 - `src/Mech3/PaintProjection.cs`, the texels a brush stroke or an outline on the 3D view covers, per skin or surface copy.
@@ -621,8 +622,9 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Paint/PaintViews.cs`, the finished, zones, free paint and surface views of a skin.
 - `src/UI/Paint/PaintPlaneView.cs`, the 3D view, `HangarPreviewStage` held still in the open document's paint.
 - `src/UI/Paint/PaintLayerPanel.cs`, the job's three default colours, what the brush paints and which view shows.
-- `src/UI/Paint/PaintMessageBar.cs`, the line at the foot where a refusal stands.
-- `src/UI/Paint/PaintDialogs.cs`, the editor's dialogs: a question, a name, and what to start a job or a plane with.
+- `src/UI/Paint/PaintMessageBar.cs`, the line at the foot where a refusal or an export's folder stands.
+- `src/UI/Paint/PaintDialogs.cs`, the editor's dialogs: a question, a name, what to start a job or a plane with, and the export.
+- `src/UI/Paint/PaintExportForm.cs`, what the export dialog asks: plane, kind, pattern and folder, with the surfaces a pack leaves out.
 - `src/UI/Paint/PaintLook.cs`, the editor's theme, scaled to the window.
 
 **`UI.Overlays`**, the debug overlays and keys, the HUD readouts drawn over a pane, and the mission chart.

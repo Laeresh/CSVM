@@ -228,7 +228,7 @@ next. Authored side: [../formats/paint.md](../formats/paint.md); decode: [../org
 Decodes the original's `.BM` paint patterns from the UI archive's `ASSETS/GRAPHICS/<PATTERN>/`
 (`Extraction/RofFiles.cs`), its folders in name order. `PatternsFor(prefix)` lists the patterns shipping skins for one
 aircraft, a pattern being per plane; `Skin()` caches per (pattern, skin) so several aircraft in one
-session share a decode. `.BM` layout: [../formats/rof.md](../formats/rof.md).
+session share a decode. `PaintBitmap.Load` reads a `.BM` and `ToBytes` writes one. Layout: [../formats/rof.md](../formats/rof.md).
 
 ## src/Mech3/PaintJob.cs
 A new paint job in memory: `PaintJob` over `PaintJobPlane`, `PaintJobSkin` with its surface copies, `PaintItem`
@@ -314,7 +314,14 @@ thread, `Drop` waits for it. Tests: `CSVM.Tests/PaintSessionTests.cs`.
 One open job for the paint editor, engine-free: `Document` is the plane being painted, `Open` changes it, `Changed`
 notes a finished stroke. The recovery copy is written after `RestSeconds` without a change, because packing the
 layers holds the calling thread. A failed `Save` leaves the work unsaved and its copy in place. The job is read into
-memory, so its folder may change under it. Tests: `CSVM.Tests/PaintSessionTests.cs`.
+memory, so its folder may change under it. `Snapshot` is the job with its unsaved work, for another thread. Tests: `CSVM.Tests/PaintSessionTests.cs`.
+
+## src/Mech3/PaintExport.cs
+Writes a `PaintJob.cs` as files for use elsewhere: a model pack of `.BM`s, finished PNGs, or a PNG per layer. Each skin comes
+from `PaintJobSkins.Skin`, as in the game. An export is a new folder, written under another name and renamed once whole.
+It refuses a git working tree, since the files hold original texels. `LeftOut` names the surfaces a pack cannot hold.
+`LayerPng` is one layer of a finished skin, rows top-down. Files: [../formats/paint-jobs.md](../formats/paint-jobs.md),
+"Exported files". Tests: `CSVM.Tests/PaintExportTests.cs`, the `paint-export` suite.
 
 ## src/Mech3/PaintJobs.cs
 The paint jobs in `<dataRoot>/Mods/Paint`, by id, and the ones left out with their reasons. One bad job never

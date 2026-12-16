@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 using CSVM.Spec;
@@ -24,6 +26,7 @@ public sealed partial class PaintEditor : Control
     // What follows --paint-editor= to pose a dialog for a capture. No job id holds a colon.
     private const string NewAid = ":new";
     private const string LeaveAid = ":leave:";
+    private const string ExportAid = ":export:";
 
     private readonly string? _aid;
     private readonly Action _leave;
@@ -41,6 +44,10 @@ public sealed partial class PaintEditor : Control
     private readonly List<Control> _openOnly = new();
     private readonly Button _save;
     private readonly Button _add;
+    private readonly Button _export;
+    private readonly Button _close;
+    private readonly CancellationTokenSource _gone = new();
+    private Task<string>? _exporting;
     private PaintSession? _session;
     private string? _last;
     private float _scale;
@@ -62,6 +69,8 @@ public sealed partial class PaintEditor : Control
         _bench = new PaintWorkbench(data, dataRoot, _messages);
         _save = PaintLook.Press(Lines.Text("paint.save"), () => Save());
         _add = PaintLook.Press(Lines.Text("paint.add_plane"), AddPlane);
+        _export = PaintLook.Press(Lines.Text("paint.export"), Export);
+        _close = PaintLook.Press(Lines.Text("paint.close"), Leave);
         Build();
     }
 
@@ -92,7 +101,19 @@ public sealed partial class PaintEditor : Control
     public override void _Process(double delta) => Step(delta);
 
     // A quit or a presentation that ends takes the editor down without asking, so the copy is written now.
-    public override void _ExitTree() => _session?.KeepCopy();
+    // A running export stops after the file it is at and deletes its folder, before the process ends under it.
+    public override void _ExitTree()
+    {
+        _session?.KeepCopy();
+        if (_exporting is { } running)
+        {
+            _gone.Cancel();
+            Task.WaitAny(running);
+            Log.Info("ui", $"paint editor: closed during an export ({running.Status})");
+        }
+
+        _gone.Dispose();
+    }
 
     public override void _UnhandledInput(InputEvent @event)
     {
@@ -113,9 +134,14 @@ public sealed partial class PaintEditor : Control
         }
     }
 
-    /// <summary>One frame of the open job: its two views and the recovery copy.</summary>
+    /// <summary>One frame: the end of an export, and the open job's two views and recovery copy.</summary>
     public void Step(double delta)
     {
+        if (_exporting is { IsCompleted: true })
+        {
+            EndExport();
+        }
+
         if (_session is not { } session)
         {
             return;
@@ -142,12 +168,20 @@ public sealed partial class PaintEditor : Control
         return true;
     }
 
-    /// <summary>Closes the window, asking first where work is unsaved.</summary>
-    public void Leave() => LetGo(() =>
+    /// <summary>Closes the window, asking first where work is unsaved. It stays open until a running export is done.</summary>
+    public void Leave()
     {
-        _leave();
-        _visit?.Done(PaintJobs.Current.Covering(_last, _visit.Plane));
-    });
+        if (_exporting != null)
+        {
+            return;
+        }
+
+        LetGo(() =>
+        {
+            _leave();
+            _visit?.Done(PaintJobs.Current.Covering(_last, _visit.Plane));
+        });
+    }
 
     private static void Reread() => PaintJobs.Current = PaintJobs.Current.Reopen();
 
@@ -166,9 +200,10 @@ public sealed partial class PaintEditor : Control
         header.AddChild(_name);
         header.AddChild(_plane);
         header.AddChild(_add);
+        header.AddChild(_export);
         header.AddChild(_save);
-        header.AddChild(PaintLook.Press(Lines.Text("paint.close"), Leave));
-        _openOnly.AddRange(new Control[] { jobs, _plane, _add, _save, _bench });
+        header.AddChild(_close);
+        _openOnly.AddRange(new Control[] { jobs, _plane, _add, _export, _save, _bench });
         foreach (var page in new Control[] { _jobs, _bench })
         {
             page.SizeFlagsVertical = SizeFlags.ExpandFill;
@@ -261,6 +296,13 @@ public sealed partial class PaintEditor : Control
                 Leave();
             }
         }
+        else if (_aid?.StartsWith(ExportAid, StringComparison.Ordinal) == true)
+        {
+            if (Open(_aid[ExportAid.Length..]) && !_export.Disabled)
+            {
+                Export();
+            }
+        }
         else if (_aid == NewAid || (_aid == null && _visit != null))
         {
             New();
@@ -326,6 +368,7 @@ public sealed partial class PaintEditor : Control
         }
 
         _add.Disabled = Uncovered().Count == 0;
+        _export.Disabled = _exporting != null || _plane.ItemCount == 0;
         _save.Disabled = !session.Unsaved;
         _bench.Show(session);
         if (IsInsideTree())
@@ -354,6 +397,39 @@ public sealed partial class PaintEditor : Control
                     ShowSession();
                 }
             });
+        }
+    }
+
+    // The files are written on another thread from a copy of the job, so painting goes on meanwhile.
+    private void Export()
+    {
+        var job = _session!.Snapshot();
+        var jobs = PaintJobs.Current;
+        string open = _session.Plane!;
+        int worn = Enumerable.Range(0, HangarPaintTables.PatternCount).FirstOrDefault(p => FolderOf(p) == job.Planes[open].Base, CustomPlaneDef.StockPattern);
+        var form = new PaintExportForm(job, StockAirframes.Nodes.Where(job.Planes.ContainsKey).ToList(), open, worn, PlaneName,
+            p => HangarFeature.PatternLabel(_strings, p), n => HangarFeature.WearablePatterns(StockAirframes.IdOf(n) ?? 0), Theme);
+        _dialogs.Export(form, () =>
+        {
+            var planes = form.Planes.Select(n => new PaintExportPlane(n, PlaneName(n), _bench.Plane.Skins(n).Select(s => s.Skin).ToList())).ToList();
+            var (folder, kind, pattern) = (form.Folder!, form.Kind, FolderOf(form.Pattern));
+            _export.Disabled = _close.Disabled = true;
+            var stop = _gone.Token;
+            _messages.Tell(Lines.Text("paint.exporting"));
+            _exporting = Task.Run(() => PaintExport.Write(folder, job, kind, planes, pattern, jobs.Pattern, stop));
+        });
+    }
+
+    private void EndExport()
+    {
+        var done = _exporting!;
+        _exporting = null;
+        _close.Disabled = false;
+        _export.Disabled = _plane.ItemCount == 0;
+        string made = string.Empty;
+        if (Try(() => made = done.GetAwaiter().GetResult(), "paint.not_exported"))
+        {
+            _messages.Tell(Lines.Format("paint.exported", made));
         }
     }
 

@@ -115,6 +115,23 @@ internal sealed class PaintDialogs(Control over, Func<int, string> patternName, 
         }
     }
 
+    /// <summary>Asks what to export and where.</summary>
+    public void Export(PaintExportForm form, Action done)
+    {
+        var dialog = Made(Lines.Text("paint.export"), done);
+        dialog.AddChild(form);
+        void Fit()
+        {
+            dialog.GetOkButton().Disabled = form.Folder == null;
+            dialog.ResetSize();
+            dialog.MoveToCenter();
+        }
+
+        form.Changed += Fit;
+        Pop(dialog, form);
+        Fit();
+    }
+
     // The name a job file takes: 1 to 64 characters that are not all blank.
     private static LineEdit NameField(ConfirmationDialog dialog, string name)
     {
