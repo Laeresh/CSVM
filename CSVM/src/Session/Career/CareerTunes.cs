@@ -697,6 +697,22 @@ public sealed record CareerTunes
     /// (<see cref="Factions.RivalStream"/>). Provisional, the user to confirm.</summary>
     public double RivalTargetChance { get; init; } = 0.3;
 
+    /// <summary>TUNE. What a letter of marque's patron pays for an enemy plane brought down, by its standing tier, hated first.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> MarquePlaneBounties { get; init; } = new[] { 0, 0, 75, 100, 150 };
+
+    /// <summary>TUNE. How many planes' bounty an enemy zeppelin brought down pays. Provisional, the user to confirm.</summary>
+    public int MarqueHullPlanes { get; init; } = 10;
+
+    /// <summary>TUNE. The share of a tip's haul and of a captured zeppelin the patron's prize court keeps. Provisional, the user to confirm.</summary>
+    public double MarqueCourtShare { get; init; } = 0.25;
+
+    /// <summary>TUNE. The standing an attack on the patron costs, past the target's loss. Provisional, the user to confirm.</summary>
+    public int MarqueBreachLoss { get; init; } = 30;
+
+    /// <summary>TUNE. The days before a nation offers a declined letter again unasked. Provisional, the user to confirm.</summary>
+    public int MarqueOfferDays { get; init; } = 56;
+
     /// <summary>What a met contract adds to its employer's standing (<see cref="Standing.Weigh"/>). Provisional, the user to confirm.</summary>
     public int StandingGain { get; init; } = 10;
 

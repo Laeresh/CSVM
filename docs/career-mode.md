@@ -644,6 +644,25 @@ Standing page once met. All they trade is on the MARKET tab's BROKER filter.
 
 Every number is a provisional tune.
 
+### The letter of marque
+
+A nation that likes the gang offers it a letter of marque, as an event on arriving in one of its ports or on a payday there.
+A declined offer comes again after 8 weeks, and a press on the nation's row on the Standing page asks for it at once. The
+gang holds one letter at a time, and a Privateer start holds its region's nation's.
+
+- **Enemies** are the nation's enemies and rival nations in `career_factions.json`, the pirate gangs among them.
+- **Bounty:** $100 for each enemy plane the gang shoots down, $150 from a nation that trusts it, whoever the job is for and
+  whether or not it succeeds. A met zeppelin assault that does not capture the hull pays ten planes' bounty.
+- **Prize court:** it keeps a quarter of a tip's haul and of a captured zeppelin's price when the target is an enemy. Crates,
+  treasure, salvage and ransoms of captives stay the gang's.
+- **Heat:** an attack on an enemy draws none, but broker's, pirate's and smuggling work still does. The nation's ports charge
+  no law fee and never close.
+- **The end:** a job against the nation ends the letter and costs 30 standing past the usual loss. Giving it back, from the
+  Standing page, costs 15. A nation that comes to dislike the gang takes it back.
+
+The contract board names the bounty and the court's share on a job the letter covers, and says which job ends it. Every
+number is a provisional tune.
+
 ### Job types
 
 | Job | Sortie | Built on |
@@ -1063,7 +1082,7 @@ with the defaults, which play as a career did before the options. Each region's 
 (`regionStart` in `career_ports.json`): Kapuai, Neah Bay, Hollywood, Sky Haven and Manhattan. A start
 elsewhere than Kapuai leaves Kapuai's board as a Kapuai start's, since every port keeps its own seed.
 Debt-ridden starts with 6,000 in cash and 25,000 in debt; Privateer with 3,000, no debt, standing 40
-with the starting region's nation and heat cooling twice as fast; Notorious with 40,000, no debt, heat
+with the starting region's nation, its letter of marque, and heat cooling twice as fast; Notorious with 40,000, no debt, heat
 60 and standing -30 with every port's nation. Generous scales contract fees by 1.25 and prices, repairs,
 upkeep, upgrades, fuel and the law's and ferry fees by 0.8; Harsh by 0.8 and 1.25. Wages, sales and
 starting money are not scaled. With pilot death off every Killed roll is badly hurt instead, wingmen

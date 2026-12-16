@@ -547,6 +547,11 @@ public sealed class Jobs
             _career.Spoils.SellTreasure(pending);
         }
 
+        if (pick.Letter)
+        {
+            _career.Marque.Patron = ev.Id == CareerEvents.LetterOffer ? pending.Faction : null;
+        }
+
         PendingEventSortie = pick.Sortie ?? PendingEventSortie;
         if (pick.Sortie is { } asked)
         {
@@ -672,7 +677,7 @@ public sealed class Jobs
         }
     }
 
-    /// <summary>A treasure's buyer, else an event of <paramref name="trigger"/>, fires unless one waits or is held, or the last fired within the cooldown.</summary>
+    /// <summary>A letter of marque's offer, else a treasure's buyer, else an event of <paramref name="trigger"/>, fires. None does while one waits or is held, or within the cooldown.</summary>
     internal void RollEvent(EventTrigger trigger)
     {
         if (PendingEvent != null || _career.Legends.HeldEvent != null || (LastEventDay is { } last && _career.Day - last < Tunes.EventCooldownDays))
@@ -680,7 +685,7 @@ public sealed class Jobs
             return;
         }
 
-        var fired = _career.Spoils.FindBuyer(trigger) ?? CareerEvents.Shipped.Roll(_career, trigger);
+        var fired = _career.Marque.Offer(trigger) ?? _career.Spoils.FindBuyer(trigger) ?? CareerEvents.Shipped.Roll(_career, trigger);
         Raise(fired);
         LastEventDay = fired != null ? _career.Day : LastEventDay;
     }

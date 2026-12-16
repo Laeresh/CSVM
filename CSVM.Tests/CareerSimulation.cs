@@ -33,6 +33,9 @@ public sealed record SimulatedCareer(IReadOnlyList<SimulatedWeek> Weeks, IReadOn
 
     /// <summary>The broker chain jobs flown, and the marked targets flown and brought home.</summary>
     public (int Jobs, int Marked, int Met) Chains { get; init; }
+
+    /// <summary>The week the gang first held a letter of marque, null for never.</summary>
+    public int? Signed { get; init; }
 }
 
 /// <summary>How well a simulated gang flies. ⚠ Assumptions, but for <c>Average</c>'s crash rate and kills, which match the
@@ -91,7 +94,7 @@ public static class CareerSimulation
         // A new career sets both scales from its economy option, so the simulated tunes' own go in as that option's.
         // The contract economy alone: a running Legends act would refuse the board for weeks.
         var state = CareerState.New("Sim", seed, tunes.StartingAirframes.Select((a, i) => CareerState.Starter(a, i, Fit(a))),
-            tunes with { LegendsOn = false, HarshScales = (tunes.FeeScale, tunes.CostScale) }, CareerOptions.Default with { Economy = CareerEconomy.Harsh });
+            tunes with { LegendsOn = false, HarshScales = (tunes.FeeScale, tunes.CostScale) }, CareerOptions.Default with { Economy = CareerEconomy.Harsh, Position = plan.Privateer ? StartingPosition.Privateer : StartingPosition.DebtRidden });
         var history = new List<SimulatedWeek>();
         int flown = 0;
         int won = 0;
@@ -107,6 +110,7 @@ public static class CareerSimulation
         var reached = new int?[4];
         int bought = 0;
         int orders = 0;
+        int? signed = null;
         (int Jobs, int Marked, int Met) chains = default;
         void Record(int through)
         {
@@ -134,8 +138,9 @@ public static class CareerSimulation
             int friend = Factions.Shipped.All.Where(f => f.Kind == FactionKind.Broker).Max(state.Broker.TierOf);
             reached[2] ??= friend > Standing.Neutral ? state.Week : null;
             reached[3] ??= friend == Standing.Trusted ? state.Week : null;
-            // The gang takes an event's first answer, so no day waits on it.
-            state.Jobs.AnswerEvent(0);
+            // The gang takes an event's first answer, so no day waits on it. It signs a letter only where the plan says so.
+            state.Jobs.AnswerEvent(state.Jobs.PendingEvent?.Id == CareerEvents.LetterOffer && !plan.Letter ? 1 : 0);
+            signed ??= state.Marque.Patron != null ? state.Week : null;
             pools += state.Spoils.Salvage.Any(s => s.Kind == SalvageKind.Airframe) ? 1 : 0;
             taken += SettleSpoils(state, spending);
             // Raiders waiting bring the planes out of the shop, scratched as they are: a conceded fight costs a share of the cash.
@@ -183,7 +188,7 @@ public static class CareerSimulation
             if (state.Week >= nextTrip)
             {
                 nextTrip = state.Week + 2;
-                if (Travel(state, skill, spending, dice))
+                if (Travel(state, skill, spending, plan, dice))
                 {
                     sortie++;
                     continue;
@@ -201,8 +206,9 @@ public static class CareerSimulation
 
             // A hurt captain grounds the gang; the days pass one at a time, the queue working.
             var pick = !ready ? null : state.Voyage.Board.Offers
-                .Where(c => c.Threat <= fit.Count + skill.ThreatReach)
-                .OrderByDescending(c => plan.Court && !c.Tip ? state.Standing.Of(c.EmployerFaction) : Standing.Min - 1)
+                .Where(c => c.Threat <= fit.Count + skill.ThreatReach && !state.Marque.Breaks(c))
+                .OrderByDescending(c => plan.Letter && state.Marque.Patron == null && !c.Tip && CareerPorts.All.Any(p => p.Nation == c.EmployerFaction))
+                .ThenByDescending(c => plan.Court && !c.Tip ? state.Standing.Of(c.EmployerFaction) : Standing.Min - 1)
                 .ThenByDescending(c => Worth(state, c, fit.Count, skill))
                 .FirstOrDefault(c => Worth(state, c, fit.Count, skill) > 0);
             int points = pick == null ? 0 : state.Jobs.NegotiationPointsFor(pick);
@@ -240,6 +246,7 @@ public static class CareerSimulation
             Plan = (tips, commissions, reached[0], reached[1], state.Notoriety.Fame),
             Brokers = (bought, orders, reached[2], reached[3], state.Spoils.Treasures.Count),
             Chains = chains,
+            Signed = signed,
         };
 
         void Settle(SortieResult result)
@@ -291,7 +298,9 @@ public static class CareerSimulation
 
         if (contract.Job != JobType.AirRace)
         {
-            return (contract.Fee + contract.HaulValue) * WinOdds(contract.Threat, planes, skill);
+            // Bounties are paid won or lost, on about four planes met.
+            double bounties = state.Marque.Hunts(contract.TargetFaction) ? state.Marque.PlaneBounty * 4 * skill.KillShare : 0;
+            return ((contract.Fee + (contract.HaulValue * (1 - state.Marque.CourtShare(contract)))) * WinOdds(contract.Threat, planes, skill)) + bounties;
         }
 
         int stake = Stake(state);
@@ -407,13 +416,20 @@ public static class CareerSimulation
         Enum.GetValues<ZeppelinModule>().Where(m => state.Zeppelin.Level(m) < spending.ModuleLevel).OrderBy(state.Zeppelin.Level);
 
     // To a shipyard with an upgrade to pay for, else to any port whose lowest contracts the gang can fly.
-    private static bool Travel(CareerState state, GangSkill skill, GangSpending spending, CareerDice dice)
+    private static bool Travel(CareerState state, GangSkill skill, GangSpending spending, EconomyPlan plan, CareerDice dice)
     {
         bool yard = NextModules(state, spending).Any(m => state.Zeppelin.UpgradeQuote(m).Cost <= Spare(state, spending));
         var ports = CareerPorts.All
             .Where(p => state.Tunes.ThreatFloorOf(p.Region) <= state.Planes.Count + skill.ThreatReach && state.Voyage.TripQuote(p.Id).Refusal == null)
             .ToList();
         ports = yard && ports.Any(p => p.Shipyard) ? ports.Where(p => p.Shipyard).ToList() : ports;
+        // A privateer keeps to its patron's ports, and a gang after a letter goes where a nation likes it.
+        if (plan.Letter)
+        {
+            var home = ports.Where(p => state.Marque.Patron is { } patron ? p.Nation == patron : state.Standing.TierOf(p.Nation, state.Tunes) > Standing.Neutral).ToList();
+            ports = home.Count > 0 || state.Marque.Patron != null ? home : ports;
+        }
+
         if (ports.Count == 0)
         {
             return false;

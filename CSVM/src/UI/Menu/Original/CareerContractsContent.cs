@@ -60,7 +60,7 @@ internal static class CareerContractsContent
 
     /// <summary>Whether the page offers the No questions term on <paramref name="c"/>: only where the job can draw heat
     /// (<see cref="Heat.CanDraw"/>), since the term cuts nothing else.</summary>
-    public static bool AsksNoQuestions(CareerState state, Contract c) => Heat.CanDraw(c, state.Tunes, Factions.Shipped);
+    public static bool AsksNoQuestions(CareerState state, Contract c) => Heat.CanDraw(c, state.Tunes, Factions.Shipped, state.Marque.Hunts(c.TargetFaction));
 
     /// <summary>The terms the page offers on <paramref name="c"/>, as indices of <see cref="TermWords"/>. Nobody pays a tip's fee or its costs.</summary>
     public static IReadOnlyList<int> TermsOf(CareerState state, Contract c) =>
@@ -268,6 +268,16 @@ internal static class CareerContractsContent
         if (terms.Count > 0)
         {
             yield return Lines.Format("career_contracts.standing_terms", string.Join(", ", terms));
+        }
+
+        if (state.Marque.Breaks(c))
+        {
+            yield return Lines.Text("career_contracts.ends_the_letter");
+        }
+        else if (state.Marque.Hunts(c.TargetFaction))
+        {
+            yield return c.Tip ? Lines.Format("career_contracts.letter_bounty_court", Money(state.Marque.PlaneBounty), state.Marque.CourtShare(c) * 100)
+                : Lines.Format("career_contracts.letter_bounty", Money(state.Marque.PlaneBounty));
         }
 
         if (c.Support)

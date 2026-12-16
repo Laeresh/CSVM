@@ -52,6 +52,9 @@ public enum LedgerCategory
 
     /// <summary>The rations a payday in port buys for the crew the hold cannot feed (<see cref="Hands.Feed"/>).</summary>
     Provisions,
+
+    /// <summary>What a letter of marque's patron pays for its enemies brought down (<see cref="Marque.Earned"/>).</summary>
+    Bounty,
 }
 
 /// <summary>One line of the ledger: the day, its kind, and how it moved cash and debt. A

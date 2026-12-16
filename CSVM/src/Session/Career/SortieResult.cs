@@ -191,7 +191,16 @@ public sealed record CapturedPrize(PrizeKind Kind, string Node, int Captives = 0
 public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int RocketsUsed, IReadOnlyList<int> Wrecked,
     IReadOnlyList<CrewInjury> Injuries, int Ferry = 0, PrizeOutcome? Prizes = null, int Plunder = 0, bool CellsWrecked = false)
 {
-    public int Paid => Fee + Bonus + BonusPay;
+    public int Paid => Fee + Bonus + BonusPay + Bounties;
+
+    /// <summary>What the letter of marque's patron paid for enemies brought down (<see cref="Marque.Earned"/>).</summary>
+    public int Bounties { get; init; }
+
+    /// <summary>What the patron's prize court kept of the haul; <see cref="Fee"/> is what is left.</summary>
+    public int Court { get; init; }
+
+    /// <summary>The nation whose letter of marque the sortie ended, null for none.</summary>
+    public string? LetterEnded { get; init; }
 
     /// <summary>The treasure a tip brought home, null for none.</summary>
     public Treasure? Treasure { get; init; }

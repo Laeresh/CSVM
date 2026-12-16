@@ -156,6 +156,9 @@ public sealed class EventChoice
 
     /// <summary>Sells the treasure the event asks for at its price (<see cref="Spoils.FindBuyer"/>).</summary>
     public bool SellTreasure { get; init; }
+
+    /// <summary>Signs the letter of marque <see cref="CareerEvents.LetterOffer"/> offers, or gives it back on <see cref="CareerEvents.LetterEnd"/>.</summary>
+    public bool Letter { get; init; }
 }
 
 /// <summary>One event of the table: its id, trigger, weight among the trigger's events whose conditions hold, the
@@ -183,7 +186,7 @@ public sealed class GangEvent
 
 /// <summary>An event fired and waiting for its answer: its id, the day it fired, and the subjects drawn for it.
 /// Those are a crew member's id, a faction id and a rival's faction id. A treasure's is its index in
-/// <see cref="Spoils.Treasures"/>, with its buyer's price. Each is null when the event names none.</summary>
+/// <see cref="Spoils.Treasures"/>, with its buyer's price; a letter of marque's price is its bounty for a plane. Each is null when the event names none.</summary>
 public sealed record PendingEvent(string Id, int Day, int? Crew = null, string? Faction = null, string? Rival = null, int? Treasure = null, int? Price = null);
 
 /// <summary>
@@ -208,6 +211,12 @@ public sealed class CareerEvents
 
     /// <summary>The event a broker's buyer for a treasure raises (<see cref="Spoils.FindBuyer"/>).</summary>
     public const string TreasureBuyer = "treasure-buyer";
+
+    /// <summary>The event that offers a letter of marque (<see cref="Marque.Offer"/>, <see cref="Marque.Ask"/>).</summary>
+    public const string LetterOffer = "letter-offer";
+
+    /// <summary>The event that asks whether to give the letter of marque back (<see cref="Marque.Ask"/>).</summary>
+    public const string LetterEnd = "letter-end";
 
     private const int ChanceDraw = 0;
     private const int PickDraw = 1;

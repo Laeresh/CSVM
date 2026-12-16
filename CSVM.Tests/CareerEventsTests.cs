@@ -35,13 +35,13 @@ public class CareerEventsTests
         var table = CareerEvents.Parse(File.ReadAllText(path));
 
         Assert.Equal(rows, table.All.Count);
-        Assert.InRange(table.All.Count, 15, 20);
+        Assert.InRange(table.All.Count, 15, 22);
         Assert.Equal(table.All.Count, table.All.Select(e => e.Id).Distinct().Count());
         Assert.All(table.All, e =>
         {
             Assert.InRange(e.Choices.Count, 2, 3);
-            // Only the debt warning and a treasure's buyer, which the career raises itself, are never drawn.
-            Assert.True((e.Weight > 0) != (e.Id is CareerEvents.DebtWarning or CareerEvents.TreasureBuyer) && e.Text.Length > 0, e.Id);
+            // Only the debt warning, a treasure's buyer and the letters of marque, which the career raises itself, are never drawn.
+            Assert.True((e.Weight > 0) != (e.Id is CareerEvents.DebtWarning or CareerEvents.TreasureBuyer or CareerEvents.LetterOffer or CareerEvents.LetterEnd) && e.Text.Length > 0, e.Id);
             Assert.All(e.Choices, c => Assert.False(string.IsNullOrWhiteSpace(c.Text), e.Id));
         });
         Assert.Equal(Enum.GetValues<EventTrigger>(), table.All.Select(e => e.Trigger).Distinct().OrderBy(t => t));

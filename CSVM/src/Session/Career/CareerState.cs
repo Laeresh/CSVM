@@ -83,7 +83,12 @@ public sealed class CareerState
         Hands = new Hands(this);
         Jobs = new Jobs(this);
         Legends = new Legends(this);
-        Standing.Moved = f => Rivals.Review(f, Standing.TierOf(f, Tunes) == Standing.Hated, Tunes);
+        Marque = new Marque(this);
+        Standing.Moved = f =>
+        {
+            Rivals.Review(f, Standing.TierOf(f, Tunes) == Standing.Hated, Tunes);
+            Marque.Review(f);
+        };
     }
 
     public string Name { get; }
@@ -166,6 +171,9 @@ public sealed class CareerState
 
     /// <summary>The gang's heat and fame, the law's lines and fee.</summary>
     public Notoriety Notoriety { get; }
+
+    /// <summary>The letter of marque: the nation it is held from, its bounties and its prize court.</summary>
+    public Marque Marque { get; }
 
     /// <summary>The Legends acts on the calendar: each act's day and outcome, the running act's next mission, and what it holds.</summary>
     public Legends Legends { get; }
@@ -419,6 +427,8 @@ public sealed class CareerState
             fee = result.PrimaryMet && contract.Treasure == null ? contract.Haul : 0;
         }
 
+        string? patron = Marque.Patron;
+
         if (contract.Job == JobType.Smuggling)
         {
             fee = (int)Math.Round(fee * Tunes.SmugglePay(result.Alerts), MidpointRounding.AwayFromZero);
@@ -429,6 +439,16 @@ public sealed class CareerState
         {
             fee = (int)Math.Round((contract.Terms.FeeOf(contract.Fee, Tunes) + weather) * CareerTunes.ExhibitionPay(result),
                 MidpointRounding.AwayFromZero);
+        }
+
+        // The prize court keeps its share of a haul, and the patron pays its bounties whatever the contract's outcome.
+        double courtShare = Marque.CourtShare(contract);
+        int court = contract.Tip ? (int)Math.Round(fee * courtShare, MidpointRounding.AwayFromZero) : 0;
+        fee -= court;
+        int bounties = Marque.Earned(contract, result);
+        if (bounties > 0)
+        {
+            Ledger.Earn(Day, LedgerCategory.Bounty, bounties, FormattableString.Invariant($"{Factions.NameOf(patron!)}, contract {contract.Id}"));
         }
 
         // The bonus shares the base fee or the haul, so a Fee point pays once, not again per secondary.
@@ -480,7 +500,7 @@ public sealed class CareerState
         CreditExpenses(contract, result, repairsBefore);
         var injuries = CreditFliers(result);
         Spoils.RollSalvage(result, Tunes.SalvagePoints(contract.Threat, contract.Terms.Salvage));
-        var prizes = Spoils.TakePrizes(result, contract.Threat, stockFit);
+        var prizes = Spoils.TakePrizes(result, contract.Threat, stockFit, courtShare);
         var treasure = result.PrimaryMet ? contract.Treasure : null;
         Spoils.StowTreasure(treasure);
         var captives = Spoils.TakeCaptives(result, contract);
@@ -495,7 +515,7 @@ public sealed class CareerState
             Notoriety.Add(-Tunes.HeatHuntBeaten);
         }
 
-        Hands.WeighSortie(contract, result.PrimaryMet, fee + bonus + bonusPay, injuries);
+        Hands.WeighSortie(contract, result.PrimaryMet, fee + bonus + bonusPay + bounties, injuries);
         Standing.Weigh(contract, result.PrimaryMet, Factions.Shipped, Tunes);
         int? warned = Jobs.WeighWarning(contract, result.PrimaryMet);
 
@@ -510,6 +530,9 @@ public sealed class CareerState
         {
             Notoriety.Weigh(contract, result);
         }
+
+        // After the heat, which the letter held at the launch still spares.
+        Marque.Weigh(contract);
 
         Rivals.Weigh(contract, result, Tunes);
         // B12: each rival's ace flown, downed or still up, after the prisoners took their room in the brig.
@@ -542,7 +565,7 @@ public sealed class CareerState
         // They pass under an event a payday raised while the contract waited.
         AdvanceDays(Tunes.SortieDays, inPort: true);
         return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells)
-        { Treasure = treasure, WarnedUntil = warned, Next = next, Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame, Downed = downedWingmen, Lost = lostWingmen };
+        { Court = court, Bounties = bounties, LetterEnded = Marque.Patron == null ? patron : null, Treasure = treasure, WarnedUntil = warned, Next = next, Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame, Downed = downedWingmen, Lost = lostWingmen };
     }
 
     /// <summary>Applies the running Legends act's mission result. A met mission is paid first (<see cref="Legends.Pay"/>), its
@@ -633,6 +656,7 @@ public sealed class CareerState
         if (Options.Position == StartingPosition.Privateer)
         {
             Standing.Change(port.Nation, Tunes.PrivateerStart.Standing);
+            Marque.Patron = port.Nation;
         }
         else if (Options.Position == StartingPosition.Notorious)
         {

@@ -13,6 +13,13 @@ public sealed record EconomyPlan
     /// <summary>Whether the gang takes any commission before a tip, its best friend's first, as a privateer or a militia would.</summary>
     public bool Court { get; init; }
 
+    /// <summary>Whether the gang works toward a letter of marque, taking a nation's commissions first. It signs the first one offered,
+    /// keeps to its patron's ports and never attacks it.</summary>
+    public bool Letter { get; init; }
+
+    /// <summary>Whether the gang starts as a Privateer, its letter signed.</summary>
+    public bool Privateer { get; init; }
+
     /// <summary>The weekly maintenance of each plane, as a share of its whole value.</summary>
     public double PlaneUpkeep { get; init; }
 

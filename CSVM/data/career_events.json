@@ -1,5 +1,5 @@
 {
-  "_about": "The career's events between sorties, read by src/Session/Career/CareerEvents.cs. Each event has an id, a trigger (Arrival, Payday, Trip), a weight among the trigger's events whose conditions hold, conditions ('when'), a text and two or three choices. A choice's outcome keys are cash, debt, morale (the event's crew member), crewMorale (everyone past the captain), standing (the event's faction), heat, fame, grudge (the rival with the highest grudge), leaves, joins (a CrewRole), wreckCells, sortie (an EventSortieKind) and payArrears (pays CareerState.ArrearsDue when cash covers it, which clears the debt warning) and sellTreasure (sells the treasure the event asks for at its price). A weight of 0 is never drawn: the career raises that event itself (debt-warning, treasure-buyer). Text may name {crew}, {faction}, {rival}, {port}, {treasure} and {price}. The text is the remake's own. The order is the draw order: append a new event at the end. Every number is provisional.",
+  "_about": "The career's events between sorties, read by src/Session/Career/CareerEvents.cs. Each event has an id, a trigger (Arrival, Payday, Trip), a weight among the trigger's events whose conditions hold, conditions ('when'), a text and two or three choices. A choice's outcome keys are cash, debt, morale (the event's crew member), crewMorale (everyone past the captain), standing (the event's faction), heat, fame, grudge (the rival with the highest grudge), leaves, joins (a CrewRole), wreckCells, sortie (an EventSortieKind) and payArrears (pays CareerState.ArrearsDue when cash covers it, which clears the debt warning) and sellTreasure (sells the treasure the event asks for at its price). A weight of 0 is never drawn: the career raises that event itself (debt-warning, treasure-buyer, letter-offer, letter-end). letter signs the letter of marque letter-offer offers, or gives it back on letter-end. Text may name {crew}, {faction}, {rival}, {port}, {treasure} and {price}. The text is the remake's own. The order is the draw order: append a new event at the end. Every number is provisional.",
   "events": [
     { "id": "leaking-cell", "trigger": "Arrival", "weight": 3, "when": { "cellsSound": true },
       "text": "The riggers find a gas cell weeping hydrogen through a split seam. The yard at {port} can patch it today, at a yard's price.",
@@ -92,6 +92,16 @@
       "text": "The broker at {port} has found a buyer for {treasure}, and the offer is {price}.",
       "choices": [
         { "text": "Sell it for {price}", "sellTreasure": true },
-        { "text": "Keep it for the collection" } ] }
+        { "text": "Keep it for the collection" } ] },
+    { "id": "letter-offer", "trigger": "Arrival", "weight": 0,
+      "text": "{faction} offers the gang a letter of marque. It pays {price} for each enemy plane shot down and overlooks raids on its enemies. Its prize court keeps a share, and turning on {faction} ends the letter.",
+      "choices": [
+        { "text": "Sign the letter", "letter": true },
+        { "text": "We fly for ourselves" } ] },
+    { "id": "letter-end", "trigger": "Arrival", "weight": 0,
+      "text": "The letter of marque from {faction} lies on the chart table. Giving it back ends the bounties, and they will remember it.",
+      "choices": [
+        { "text": "Give the letter back", "standing": -15, "letter": true },
+        { "text": "Keep it" } ] }
   ]
 }

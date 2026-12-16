@@ -30,8 +30,8 @@ public static class Heat
     /// points (<see cref="Negotiation.HeatShare"/>). Broker work, a nation target, civilians, a smuggling run won, each prize,
     /// a failed primary and each enemy pilot who bailed out (a witness) add. A pirate gang target reports nothing to the law:
     /// it draws no prize, failure or witness heat, broker work only. A witness flies for a faction not a pirate gang, never a
-    /// bounty hunter. A base defence draws none.</summary>
-    public static int GainOf(Contract contract, SortieResult result, CareerTunes tunes, Factions factions)
+    /// bounty hunter. A <paramref name="lawful"/> attack, under a letter of marque (<see cref="Marque.Hunts"/>), draws only broker's, pirate's and smuggling heat. A base defence draws none.</summary>
+    public static int GainOf(Contract contract, SortieResult result, CareerTunes tunes, Factions factions, bool lawful = false)
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(result);
@@ -43,14 +43,14 @@ public static class Heat
         }
 
         var target = factions.Of(contract.TargetFaction)?.Kind;
-        bool seen = target != FactionKind.PirateGang;
+        bool seen = !lawful && target != FactionKind.PirateGang;
         int gain = (contract.Employer is EmployerKind.Broker or EmployerKind.Pirate ? tunes.HeatBrokerWork : 0)
-            + (target == FactionKind.Nation ? tunes.HeatNationTarget : 0)
-            + (tunes.CivilianJobs.Contains(contract.Job) ? tunes.HeatCivilianJob : 0)
+            + (!lawful && target == FactionKind.Nation ? tunes.HeatNationTarget : 0)
+            + (!lawful && tunes.CivilianJobs.Contains(contract.Job) ? tunes.HeatCivilianJob : 0)
             + (contract.Job == JobType.Smuggling && result.PrimaryMet ? tunes.HeatSmuggleWon : 0)
             + (seen ? result.Prizes.Count * tunes.HeatPerPrize : 0)
             + (seen && !result.PrimaryMet ? tunes.HeatSeenFailed : 0)
-            + (result.EnemyDowns.Count(d => d.Bailed && !d.Hunter && factions.Of(d.Faction ?? contract.TargetFaction)?.Kind != FactionKind.PirateGang)
+            + (lawful ? 0 : result.EnemyDowns.Count(d => d.Bailed && !d.Hunter && factions.Of(d.Faction ?? contract.TargetFaction)?.Kind != FactionKind.PirateGang)
                 * tunes.HeatPerWitness);
         return (int)Math.Round(gain * contract.Terms.HeatShare(tunes), MidpointRounding.AwayFromZero);
     }
@@ -58,14 +58,14 @@ public static class Heat
     /// <summary>Whether flying <paramref name="contract"/> can draw heat from a source of its own (<see cref="GainOf"/>).
     /// Those are broker or pirate work, a civilian job, a smuggling run, and a target the law hears of. A lawful job against
     /// a pirate gang, and a base defence, draw none. A third party's witness is left out, since no contract names one.</summary>
-    public static bool CanDraw(Contract contract, CareerTunes tunes, Factions factions)
+    public static bool CanDraw(Contract contract, CareerTunes tunes, Factions factions, bool lawful = false)
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(tunes);
         ArgumentNullException.ThrowIfNull(factions);
         return contract.Job != JobType.Defence && (contract.Employer is EmployerKind.Broker or EmployerKind.Pirate
-            || contract.Job == JobType.Smuggling || tunes.CivilianJobs.Contains(contract.Job)
-            || factions.Of(contract.TargetFaction)?.Kind != FactionKind.PirateGang);
+            || contract.Job == JobType.Smuggling
+            || (!lawful && (tunes.CivilianJobs.Contains(contract.Job) || factions.Of(contract.TargetFaction)?.Kind != FactionKind.PirateGang)));
     }
 
     /// <summary>The heat the bounty hunters downed take off, as a positive count. Each the gang downed takes off

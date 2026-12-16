@@ -486,6 +486,9 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Frees captive <paramref name="index"/>, as <see cref="Spoils.ReleaseCaptive"/> rules.</summary>
     public bool ReleaseCaptive(int index) => Ask(Request(nameof(ReleaseCaptive), index), c => c.Spoils.ReleaseCaptive(index));
 
+    /// <summary>Asks after the letter of marque with <paramref name="faction"/>, as <see cref="Marque.Ask"/> rules.</summary>
+    public bool AskLetter(string faction) => Change(c => c.Marque.Ask(faction));
+
     /// <summary>Answers the pending event with choice <paramref name="choice"/>, as <see cref="Jobs.AnswerEvent"/> rules.</summary>
     public bool AnswerEvent(int choice) => Change(c => c.Jobs.AnswerEvent(choice) != null);
 

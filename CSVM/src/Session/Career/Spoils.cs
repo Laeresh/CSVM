@@ -366,10 +366,10 @@ public sealed class Spoils
 
     /// <summary>Takes a sortie's capture, met primary or not. Crates go into the cargo hold dearest first up to
     /// <see cref="Zeppelin.CargoHoldCap"/>, the rest sold at once at <see cref="Cargo.AtOncePrice"/>. A captured
-    /// zeppelin joins <see cref="ZeppelinPrizes"/> at <paramref name="threat"/> skulls' price. A captured
+    /// zeppelin joins <see cref="ZeppelinPrizes"/> at <paramref name="threat"/> skulls' price less the prize court's <paramref name="courtShare"/>. A captured
     /// transport rolls <see cref="Cargo.FoundAirframe"/>, a <see cref="CareerState.Starter"/> build of <paramref name="stockFit"/>'s fit.
     /// It joins the planes unworn, or waits in <see cref="FoundPlanes"/>; no lookup leaves it gunless.</summary>
-    internal PrizeOutcome TakePrizes(SortieResult result, int threat, Func<int, LoadoutDef?>? stockFit)
+    internal PrizeOutcome TakePrizes(SortieResult result, int threat, Func<int, LoadoutDef?>? stockFit, double courtShare = 0)
     {
         var stowed = new Dictionary<GoodsKind, int>();
         var sold = new Dictionary<GoodsKind, int>();
@@ -400,7 +400,7 @@ public sealed class Spoils
             var prize = result.Prizes[i];
             if (prize.Kind == PrizeKind.Zeppelin)
             {
-                _zeppelinPrizes.Add(new ZeppelinPrize(prize.Node, Math.Max(1, threat) * Tunes.ZeppelinPrizePerThreat));
+                _zeppelinPrizes.Add(new ZeppelinPrize(prize.Node, (int)Math.Round(Math.Max(1, threat) * Tunes.ZeppelinPrizePerThreat * (1 - courtShare), MidpointRounding.AwayFromZero)));
             }
             else if (Cargo.FoundAirframe(_career.Seed, _career.Day, i, Tunes) is { } airframe)
             {

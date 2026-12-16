@@ -1,6 +1,6 @@
 # Career: a pirate economy (ideas)
 
-Ideas for moving the career from mercenary work to piracy. Provisions, tips, treasure, warned targets, commissions by reputation and brokers are built
+Ideas for moving the career from mercenary work to piracy. Provisions, tips, treasure, warned targets, commissions by reputation, brokers and the letter of marque are built
 ([`career-mode.md`](career-mode.md)), and nothing else here is. The points under
 [Decided](#decided) are settled, and everything else is a proposal. The
 salvage points system and the economy simulation (`scripts/SimulateEconomy.ps1`) are in place and
@@ -64,7 +64,7 @@ The region no longer sets a job's danger. Each employer's opinion of the gang se
 | Unknown or neutral | Seldom. 1 to 2 skulls, small fees. |
 | Liked | Regularly. Up to 3 skulls, the full fee. |
 | Trusted | Up to 4 skulls, a better fee, the employer's special contracts. |
-| Honoured | 5 skulls, the best pay, story chains, a letter of marque. |
+| Honoured | 5 skulls, the best pay, story chains. |
 
 - Reputation alone sets the danger. The region sets who flies there and how rich its traffic is, so a
   tip in a wealthy region carries more loot and a heavier escort.
@@ -150,7 +150,9 @@ gang can mix them freely.
 
 ### Privateer
 
-A letter of marque from a nation makes hunting that nation's enemies lawful and paid.
+Built: a letter of marque from a nation makes hunting that nation's enemies lawful and paid. `career-mode.md` has the rules. A
+liked gang gets one, since no honoured tier exists yet. Two points differ from the plan below: an enemy nation's anger shows in its
+standing alone, as heat is one number for the whole gang, and trust raises only the bounty. Better hunting grounds and named targets are left.
 
 - **Bounty:** the nation pays for each enemy plane downed and each enemy hull taken or sunk.
 - **Prize money:** captured cargo and hulls go to the nation's prize court, which pays a share in its
@@ -222,7 +224,7 @@ every captured crate a choice between cash and supplies. Grain and cattle come f
 3. Built: brokers as factions, one in every port and three travelling, with their own reputation.
 4. The payroll hit and liner boarding.
 5. Built: broker chains with marked targets.
-6. The letter of marque's bounty and prize money.
+6. Built: the letter of marque's bounty and prize court.
 7. Militia service.
 8. Plane maintenance and the other sinks, each tested alone. The other usable goods
    follow if provisions work.
@@ -245,6 +247,8 @@ Cash less debt after a year, for thrifty gangs (20 careers each), and the share 
 | The same, with warned targets and commissions by reputation | $48,000 | $320,000 | $947,000 | 5 % |
 | The same, with brokers | $32,000 | $449,000 | $1,014,000 | 20 % |
 | **As built**, with broker chains | $34,000 | $431,000 | $1,111,000 | 20 % |
+| As built, working toward a letter of marque | $45,000 | $452,000 | $1,042,000 | 25 % |
+| As built, from a Privateer start | $135,000 | $512,000 | $964,000 | 0 % |
 | Brokers without chains, taking every commission first | $47,000 | $407,000 | $883,000 | 25 % |
 
 - **A haul of one fee is enough.** The loot jobs also bring crates, hulls to sell and captives to ransom. A strong gang
@@ -261,6 +265,10 @@ Cash less debt after a year, for thrifty gangs (20 careers each), and the share 
   trusted by one within the year.
 - **Broker chains are a treat, not an income.** An average gang flies six chain jobs and under three marked targets a
   year, since a broker likes it only after about 27 weeks. A weak gang hardly sees one.
+- **A letter of marque is a choice, not a raise.** A thrifty gang that takes nations' commissions first and sails where it is
+  liked signs one in 50 to 85 % of careers, after 30 to 36 weeks. An average or strong one ends within 7 % of a raider. Doubling the
+  bounty adds $18,000 to $221,000 a year to a Privateer start.
+- **A Privateer start is the safe start.** No debt and open ports are worth about $90,000 to a weak gang, far more than its bounties.
 - **A stranger must be able to sell treasure.** With buyers only from brokers that like the gang, weak gangs sat on
   treasure for 30 weeks and more of them went under.
 - **Courting an employer pays off within the year.** Every average thrifty gang that puts commissions first is
@@ -275,7 +283,6 @@ Cash less debt after a year, for thrifty gangs (20 careers each), and the share 
 
 Still to answer:
 
-- Whether a privateer's prize money and bounties keep up with a pirate's fence.
 - Whether heat stops a strong gang from running away with the economy.
 - Whether the sinks take a similar share of a weak and a strong gang's income.
 

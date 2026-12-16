@@ -145,6 +145,41 @@ internal sealed class CareerPoseAid
 
                 _host.Open(OriginalScreen.CareerContracts);
                 break;
+            case "letter":
+            case "letter-board":
+            case "letter-standing":
+            case "letter-debrief":
+                // The start port's nation offers its letter of marque. The other three have it signed. They show a tip on
+                // one of its enemies picked on the board, its row on STANDING, or that tip flown home.
+                string lord = state.Voyage.Moored.Nation;
+                state.Standing.Change(lord, 40);
+                state.Marque.Ask(lord);
+                if (page == "letter")
+                {
+                    _router.OpenBridge();
+                    break;
+                }
+
+                state.Jobs.AnswerEvent(0);
+                var prey = AwaitOffer(state, o => o is { Tip: true, Treasure: null } && state.Marque.Hunts(o.TargetFaction));
+                if (page == "letter-standing")
+                {
+                    _host.Open(OriginalScreen.CareerReputation);
+                    _router.RevealStanding(lord);
+                }
+                else if (page == "letter-board" || prey == null || state.Jobs.Accept(prey.Id) is not { } hunt)
+                {
+                    _contracts.Pick(prey?.Id ?? 0, Negotiation.None);
+                    _host.Open(OriginalScreen.CareerContracts);
+                }
+                else
+                {
+                    var down = new EnemyDown(0, Array.Empty<GunChoice>(), 0, new Dictionary<string, int>(), OverLand: false, Bailed: false, ByGang: true);
+                    var home = new SortieResult { PrimaryMet = true, EnemyDowns = { down, down, down }, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Kills = 3, ZoneDamage = new[] { 1, 0, 2, 0 } } } };
+                    _router.ShowDebrief(new CareerDebriefReturn(hunt, new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 300f, home), _career.CompleteSortie(hunt, home)!));
+                }
+
+                break;
             case "debrief-chain":
                 // The first of a chain's two steps flown and met, so the debrief names the marked target.
                 state.Standing.Change(state.Broker.At(state.Voyage.Moored)[0].Id, 30);

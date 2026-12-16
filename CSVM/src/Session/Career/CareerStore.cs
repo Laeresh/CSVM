@@ -137,6 +137,17 @@ public sealed class CareerStore
                 w.WriteEndObject();
             }
 
+            // Optional, written only when set: the letter of marque's patron, and the day one was last offered.
+            if (state.Marque.Patron is { } patron)
+            {
+                w.WriteString("patron", patron);
+            }
+
+            if (state.Marque.OfferedOn is { } letterDay)
+            {
+                w.WriteNumber("letterDay", letterDay);
+            }
+
             // Optional, written only when set: a file without them is at heat 0 and fame 0.
             if (state.Notoriety.Heat > 0)
             {
@@ -271,9 +282,13 @@ public sealed class CareerStore
                     w.WriteString("rival", pending.Rival);
                 }
 
-                if (pending is { Treasure: { } asked, Price: { } price })
+                if (pending.Treasure is { } asked)
                 {
                     w.WriteNumber("treasure", asked);
+                }
+
+                if (pending.Price is { } price)
+                {
                     w.WriteNumber("price", price);
                 }
 
@@ -545,6 +560,9 @@ public sealed class CareerStore
                     state.Jobs.RestoreWarning(warning.Name, warning.Value.GetInt32());
                 }
             }
+
+            state.Marque.Patron = root.TryGetProperty("patron", out var patron) && Factions.Shipped.Of(patron.GetString()) is { } nation ? nation.Id : null;
+            state.Marque.OfferedOn = root.TryGetProperty("letterDay", out var letterDay) ? letterDay.GetInt32() : null;
 
             // Read before the ports, whose fresh boards the fame lifts.
             state.Notoriety.Heat = root.TryGetProperty("heat", out var heat) ? Math.Clamp(heat.GetInt32(), 0, Heat.Max) : 0;
