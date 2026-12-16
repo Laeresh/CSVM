@@ -274,7 +274,8 @@ and missed 638. On the Bloodhawk the fuselage belly, which shares almost no texe
 - The Verify line's checker texture was not flown. The repeated stripe in the captures shows the same sharing.
 - Control surfaces were measured at rest only. CSVM draws only the nearest LOD of a plane.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with A1 to A4, A20 and the first halves of B6 and
+B7 in it: 10946 units, 600 engine suites, 13 goldens identical. The release tier was not run.
 
 **Original approach (kept for reference).**
 
@@ -325,7 +326,8 @@ What the later items build on, and where it departs from the approach below:
 - **Scaling interpolates zones, shading and artwork alike**, the user's choice from crops: closest to the
   original's look. A thin lighter line can show between two dark zones.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with A1 to A4, A20 and the first halves of B6 and
+B7 in it: 10946 units, 600 engine suites, 13 goldens identical. The release tier was not run.
 
 **Original approach (kept for reference).**
 
@@ -368,7 +370,8 @@ texture that has some: `dev_cock` and `war_canopy` are such textures, as are the
 their texture's size are smaller than it and opaque, so the rule cannot reach them ([rof.md](formats/rof.md),
 "Known limits"). A plane mod's own texture that the chapter archive does not hold paints opaque, as before.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with A1 to A4, A20 and the first halves of B6 and
+B7 in it: 10946 units, 600 engine suites, 13 goldens identical. The release tier was not run.
 
 **Original approach (kept for reference).**
 
@@ -424,7 +427,8 @@ copy. With every surface copied, 12 to 66 mesh surfaces are added to the 52 to 1
 
 **Not covered.** The aircraft a cutscene stages wear the shared skin alone.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with A1 to A4, A20 and the first halves of B6 and
+B7 in it: 10946 units, 600 engine suites, 13 goldens identical. The release tier was not run.
 
 **Original approach (kept for reference).**
 
@@ -482,7 +486,8 @@ What the later items build on:
 - **G17**: a shared skin the job leaves alone is painted as its pattern is, a texture pack included. A surface copy is
   rebuilt from `crimson.rof` alone.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with A1 to A4, A20 and the first halves of B6 and
+B7 in it: 10946 units, 600 engine suites, 13 goldens identical. The release tier was not run.
 
 **Original approach (kept for reference).**
 
@@ -649,7 +654,8 @@ under the cursor as `except` gives B8's outlines. `Island` is the fill tool's li
 too, but a fill stops at another colour, so it may leave the margin bare. A dab reaches every surface in its radius: keep only
 the hit's target to paint one surface. C9 can keep a `PaintView` with an item, as it is a plain value.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with A1 to A4, A20 and the first halves of B6 and
+B7 in it: 10946 units, 600 engine suites, 13 goldens identical. The release tier was not run.
 
 **Original approach (kept for reference).**
 
