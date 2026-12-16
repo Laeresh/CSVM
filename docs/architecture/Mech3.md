@@ -297,6 +297,12 @@ off the main thread and can cancel it. ⚠ A ray to a place goes through `Way`, 
 float loses the seams between faces. Tests: `CSVM.Tests/PaintProjectionTests.cs`. Measurements:
 `analysis/plane-painter/FINDINGS.md`.
 
+## src/Mech3/PaintDetail.cs
+One stroke of a detail brush: the share of a place it covers and its brightness there, in metres from the stroke.
+`PaintProjection.Stroke` takes one, from either view, and puts the brightness into `PaintMask.Colours`. A row's rhythm goes
+on from piece to piece, and wear is fixed noise over the plane's frame. Smoothing has no value here: `PaintDocument.Tone` sets
+one for the stroke. ⚠ Keep that one mean of many texels, or original art reaches a job file. Tests: `CSVM.Tests/PaintDetailTests.cs`.
+
 ## src/Mech3/PaintPicture.cs
 A painted skin on screen. `Update` tints one area through `PlanePainter.TintArea`, works out the mip levels under it and
 hands the chain to the texture, so it equals a whole tint with Godot's mipmaps. It makes a texture, or keeps one a built

@@ -75,6 +75,43 @@ internal static class PaintPolygonSuites
         ctx.Check(onto != own && moved.Keys.SequenceEqual(new[] { onto }), $"another one dragged onto the wing lies there alone (parts {string.Join(", ", moved.Keys)} of {onto})");
     }, flat: false);
 
+    // Four places around the way from the fuselage onto the wing, in order.
+    internal static Vector2[] Corners(PaintPlaneSuites.PlaneHand hand)
+    {
+        var (start, to) = hand.Seam();
+        var across = (to - start).Normalized().Orthogonal();
+        string body = hand.Hit(start)!.Value.Target!.Value.Skin;
+        for (float wide = 40f; wide > 7f; wide -= 1f)
+        {
+            for (float t = 0f; t < 0.9f; t += 0.05f)
+            {
+                var from = start.Lerp(to, t);
+                var corners = new[] { from + (across * wide), to + (across * wide), to - (across * wide), from - (across * wide) };
+                if (hand.Hit(from)?.Target?.Skin == body && corners.All(c => hand.Hit(c)?.Target != null))
+                {
+                    return corners;
+                }
+            }
+        }
+
+        throw new InvalidOperationException("no outline on the plane");
+    }
+
+    // Sets an outline by mouse and closes it on its first point.
+    internal static void Outline(PaintPlaneSuites.PlaneHand hand, Vector2[] corners)
+    {
+        if (hand.Bench.Selection.Points.Count > 0)
+        {
+            hand.Flat.Key(Key.Escape);
+        }
+
+        hand.Flat.Key(Key.P);
+        foreach (var corner in corners.Append(corners[0]))
+        {
+            hand.Click(corner);
+        }
+    }
+
     private static void Press(Button button) => button.EmitSignal(BaseButton.SignalName.Pressed);
 
     private static PaintItem Saved(PaintPlaneSuites.PlaneHand hand) =>
@@ -98,28 +135,6 @@ internal static class PaintPolygonSuites
         }
 
         return found;
-    }
-
-    // Four places around the way from the fuselage onto the wing, in order.
-    private static Vector2[] Corners(PaintPlaneSuites.PlaneHand hand)
-    {
-        var (start, to) = hand.Seam();
-        var across = (to - start).Normalized().Orthogonal();
-        string body = hand.Hit(start)!.Value.Target!.Value.Skin;
-        for (float wide = 40f; wide > 7f; wide -= 1f)
-        {
-            for (float t = 0f; t < 0.9f; t += 0.05f)
-            {
-                var from = start.Lerp(to, t);
-                var corners = new[] { from + (across * wide), to + (across * wide), to - (across * wide), from - (across * wide) };
-                if (hand.Hit(from)?.Target?.Skin == body && corners.All(c => hand.Hit(c)?.Target != null))
-                {
-                    return corners;
-                }
-            }
-        }
-
-        throw new InvalidOperationException("no outline on the plane");
     }
 
     private static void CheckPoints(TestContext ctx, PaintPlaneSuites.PlaneHand hand, Vector2[] corners)
@@ -173,21 +188,6 @@ internal static class PaintPolygonSuites
         bool open = !area.Closed && area.Points.Count == 4;
         hand.Flat.Key(Key.Enter);
         ctx.Check(open && area.Closed, $"Backspace opens it and Enter closes it");
-    }
-
-    // Sets an outline by mouse and closes it on its first point.
-    private static void Outline(PaintPlaneSuites.PlaneHand hand, Vector2[] corners)
-    {
-        if (hand.Bench.Selection.Points.Count > 0)
-        {
-            hand.Flat.Key(Key.Escape);
-        }
-
-        hand.Flat.Key(Key.P);
-        foreach (var corner in corners.Append(corners[0]))
-        {
-            hand.Click(corner);
-        }
     }
 
     // Counts the places of the view that show the pen's colour, well inside and well outside the outline. The wings' edge repeats

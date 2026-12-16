@@ -135,6 +135,11 @@ points of the view and a `PaintAim`, which takes projections. `PaintAim.Radius` 
 `Options` names the `PaintPen` values it uses and `Draw` shows what a release would paint. A new tool is a class handed to
 `PaintToolBar.Add`, and works on both views. A shape tool paints nothing: it hands its shape to `Place` as an item.
 
+## src/UI/Paint/PaintDetailTool.cs
+The four tools over `PaintDetail.cs`. Both views project through the plane, so the flat view's strokes are in metres too. A
+straight one is held until the release. It paints the surface layer at a size of its own through `PaintTool.Brush` and
+`Cursor`. Suite `paint-detail`.
+
 ## src/UI/Paint/PaintSelection.cs
 The outline the player sets with `PaintPolygonTool`, as points in the plane's frame, so they stay when it turns. `Clip` is a closed
 one as it stands in a view. `PaintPlaneHand` cuts every projection to it, `PaintHand` every flat stroke, and

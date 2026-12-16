@@ -169,8 +169,10 @@ internal sealed partial class PaintHand : Node
         // By place, the two keys right of P, since a German keyboard types brackets with AltGr.
         if (key.PhysicalKeycode is Key.Bracketleft or Key.Bracketright)
         {
-            int size = _bench.Pen.Size, step = Math.Max(1, (int)(size * SizeStep));
-            _bench.Pen.Size = key.PhysicalKeycode == Key.Bracketleft ? size - step : size + step;
+            bool wide = Items.Picked == null && _bench.Tools.Tool is PaintDetailTool;
+            int size = wide ? _bench.Pen.Width : _bench.Pen.Size, step = Math.Max(1, (int)(size * SizeStep));
+            size += key.PhysicalKeycode == Key.Bracketleft ? -step : step;
+            (_bench.Pen.Size, _bench.Pen.Width) = wide ? (_bench.Pen.Size, size) : (size, _bench.Pen.Width);
             return true;
         }
 
@@ -238,12 +240,13 @@ internal sealed partial class PaintHand : Node
                 return;
             }
 
-            if (!PaintViews.Shows(_bench.Texture.Kind, _bench.Pen.Layer))
+            var brush = tool.Brush(_bench.Pen);
+            if (!PaintViews.Shows(_bench.Texture.Kind, brush.Layer))
             {
                 _bench.Look(PaintViewKind.Finished);
             }
 
-            document.Begin(_bench.Pen.Brush(tool.Erases));
+            document.Begin(brush);
         }
 
         // Drawn shapes take the selection when they are placed.
@@ -333,9 +336,11 @@ internal sealed partial class PaintHand : Node
 
         _bench.Selection.Draw(_bench.Texture);
         tool.Draw(_bench.Texture, _bench.Pen, _bench.Pen.Wet(colours));
-        if (tool.Options(_bench.Pen).HasFlag(PaintOptions.Size))
+        var plane = _bench.Plane.FacesReady ? _bench.Plane.Faces : null;
+        float texel = _bench.Texture is { Under: { } at, Target: { } target } ? plane?.On(target, at)?.TexelMetres ?? plane?.Texel ?? 1f : 1f;
+        if (tool.Cursor(_bench.Pen, texel) is { } size)
         {
-            _bench.Texture.DrawBrush(_bench.Pen.Size);
+            _bench.Texture.DrawBrush(size);
         }
 
         Items.Draw(flat: true, _bench.Texture.Layer);

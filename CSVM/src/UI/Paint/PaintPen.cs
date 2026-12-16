@@ -18,6 +18,10 @@ internal enum PaintInk
 internal sealed class PaintPen
 {
     public const int MostSize = 512;
+    public const int MostWidth = 100;
+
+    // TUNE: centimetres for each PaintDetailKind. The original's rivets and lines are one texel wide, 2 cm on the Devastator.
+    private readonly int[] _widths = { 3, 2, 25, 30 };
 
     private PaintInk _ink;
     private (byte R, byte G, byte B) _colour = (200, 30, 30);
@@ -26,6 +30,9 @@ internal sealed class PaintPen
     private int _strength = 100;
     private int _tolerance = 24;
     private bool _filled = true;
+    private PaintDetailKind _detail;
+    private int _spacing = 10;
+    private bool _straight = true;
 
     /// <summary>Raised when any value is set.</summary>
     public event Action? Changed;
@@ -76,6 +83,35 @@ internal sealed class PaintPen
     {
         get => _filled;
         set => Set(ref _filled, value);
+    }
+
+    /// <summary>Gets or sets the detail brush <see cref="Width"/> belongs to.</summary>
+    public PaintDetailKind Detail
+    {
+        get => _detail;
+        set => Set(ref _detail, value);
+    }
+
+    /// <summary>Gets or sets a detail brush's width in centimetres on the plane, the same at every size of the job. Each keeps
+    /// its own.</summary>
+    public int Width
+    {
+        get => _widths[(int)_detail];
+        set => Set(ref _widths[(int)_detail], Math.Clamp(value, 1, MostWidth));
+    }
+
+    /// <summary>Gets or sets the centimetres from one rivet to the next.</summary>
+    public int Spacing
+    {
+        get => _spacing;
+        set => Set(ref _spacing, Math.Clamp(value, 1, MostWidth));
+    }
+
+    /// <summary>Gets or sets a value indicating whether rivets and panel lines run straight from the press to the release.</summary>
+    public bool Straight
+    {
+        get => _straight;
+        set => Set(ref _straight, value);
     }
 
     public PaintLayer Layer => Ink switch

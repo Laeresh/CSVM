@@ -94,6 +94,28 @@ the plane changes what lies inside.
 | Items | A new item is cut to the outline, and an image or a text comes in at its size with All Parts on. The cut stays on the plane when the item moves, so a picture can be shifted inside it. It stays with the item once the outline is cleared. |
 | Flat view | Shows the area and sets no points. |
 
+**Detail brushes.** Rivets (N), panel lines (J), wear (W) and smoothing (S) change brightness only and go into the surface layer,
+whatever ink is picked. The colour zones tint them, so they take the colours of whoever flies the plane. On dark paint they show less:
+worn metal becomes a lighter tone of the paint, not bare silver.
+
+| Brush | What it paints |
+|---|---|
+| Rivets | Light heads with a dark rim: one by a click, or a row at even spacing. A row keeps its spacing from one texture onto the next. |
+| Panel Line | A dark line with a faint light edge on its upper side. A click alone draws nothing. |
+| Wear | Bright metal with ragged edges. The pattern belongs to the place on the plane, so the same stroke always looks the same. |
+| Smooth | One even brightness, the average around the place where the stroke began. A new stroke takes a new one. |
+
+| | Rule |
+|---|---|
+| Size and spacing | Centimetres on the plane, the same at 1x, 2x and 4x and in both views. Each brush keeps its own size, and `[` and `]` change it. |
+| Straight | Rivets and panel lines run straight from press to release, and Escape drops them. With the switch off they follow the mouse. |
+| Smallest mark | One texel: on the Devastator 2 cm at 1x and 5 mm at 4x, on the Balmoral 6 cm and 15 mm. |
+| Free paint | Lies above the surface layer, so it hides these marks. |
+| Erasing | The eraser with Light or Dark picked takes them off. |
+
+Light and Dark are inks for the brush, the fill, shapes, texts and images, and lay down an even tone. The detail brushes make the
+marks an even tone cannot.
+
 **Shared areas.** The original planes use most texture areas in several places: left and right, both faces
 of a wing, the tail and the control surfaces. In the painter, paint stays on the surface it was put on,
 which gets its own copy of the texture once it is painted differently. The Linked Places switch paints every

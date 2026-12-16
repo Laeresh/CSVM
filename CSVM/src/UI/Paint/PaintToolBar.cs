@@ -32,13 +32,13 @@ internal sealed partial class PaintToolBar : PanelContainer
         _column.AddChild(steps);
         _column.AddChild(_buttons);
         Slide(PaintOptions.Size, Lines.Text("paint.size"), 1, PaintPen.MostSize, () => _pen.Size, v => _pen.Size = v, curved: true);
+        Slide(PaintOptions.Width, Lines.Text("paint.size"), 1, PaintPen.MostWidth, () => _pen.Width, v => _pen.Width = v, curved: true, unit: " cm");
         Slide(PaintOptions.Hardness, Lines.Text("paint.hardness"), 0, 100, () => _pen.Hardness, v => _pen.Hardness = v);
         Slide(PaintOptions.Strength, Lines.Text("paint.strength"), 1, 100, () => _pen.Strength, v => _pen.Strength = v);
         Slide(PaintOptions.Tolerance, Lines.Text("paint.tolerance"), 0, 255, () => _pen.Tolerance, v => _pen.Tolerance = v);
-        var filled = new CheckBox { Text = Lines.Text("paint.filled") };
-        filled.Toggled += on => _pen.Filled = on;
-        _column.AddChild(filled);
-        _options.Add((PaintOptions.Filled, filled, () => filled.SetPressedNoSignal(_pen.Filled)));
+        Slide(PaintOptions.Spacing, Lines.Text("paint.spacing"), 1, PaintPen.MostWidth, () => _pen.Spacing, v => _pen.Spacing = v, curved: true, unit: " cm");
+        Check(PaintOptions.Filled, Lines.Text("paint.filled"), () => _pen.Filled, v => _pen.Filled = v);
+        Check(PaintOptions.Straight, Lines.Text("paint.straight"), () => _pen.Straight, v => _pen.Straight = v);
         _pen.Changed += ShowOptions;
     }
 
@@ -89,6 +89,11 @@ internal sealed partial class PaintToolBar : PanelContainer
             button.SetPressedNoSignal(other == tool);
         }
 
+        if (tool is PaintDetailTool { Kind: var kind })
+        {
+            _pen.Detail = kind;
+        }
+
         ShowOptions();
         Picked?.Invoke();
     }
@@ -99,7 +104,7 @@ internal sealed partial class PaintToolBar : PanelContainer
         return button;
     }
 
-    private void Slide(PaintOptions option, string label, int low, int high, Func<int> get, Action<int> set, bool curved = false)
+    private void Slide(PaintOptions option, string label, int low, int high, Func<int> get, Action<int> set, bool curved = false, string unit = "")
     {
         var row = new VBoxContainer();
         var head = new HBoxContainer();
@@ -113,10 +118,18 @@ internal sealed partial class PaintToolBar : PanelContainer
         slider.ValueChanged += value => set((int)value);
         _options.Add((option, row, () =>
         {
-            figure.Text = get().ToString(CultureInfo.InvariantCulture);
+            figure.Text = get().ToString(CultureInfo.InvariantCulture) + unit;
             slider.SetValueNoSignal(get());
         }
         ));
+    }
+
+    private void Check(PaintOptions option, string label, Func<bool> get, Action<bool> set)
+    {
+        var box = new CheckBox { Text = label };
+        box.Toggled += on => set(on);
+        _column.AddChild(box);
+        _options.Add((option, box, () => box.SetPressedNoSignal(get())));
     }
 
     private void ShowOptions()

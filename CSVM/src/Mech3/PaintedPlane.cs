@@ -232,6 +232,40 @@ public sealed class PaintedPlane
         return new PaintHit(sheet.Target, atX, atY, face.At(b, c).Godot(), face.Normal.Godot(), face.Texel, ((x - atX) / sheet.Width, (y - atY) / sheet.Height)) { Face = f };
     }
 
+    /// <summary>The place that shows a point of a skin's or a surface's texture, or null where the plane shows it nowhere. Of
+    /// several, one on <paramref name="near"/> comes first.</summary>
+    public PaintHit? On(PaintTarget target, Vector2 texel, PaintTarget? near = null)
+    {
+        PaintHit? found = null;
+        for (int f = 0; f < Faces.Length; f++)
+        {
+            var face = Faces[f];
+            if (face.Thin || face.Own is not { } own || (found != null && own.Target != near) || (target.Surface == null ? face.Shared! : own).Target != target)
+                continue;
+
+            // A face can lie on several repeats of the texture.
+            System.Numerics.Vector2 p = face.Ua + face.UAB, q = face.Ua + face.UAC;
+            var low = System.Numerics.Vector2.Min(face.Ua, System.Numerics.Vector2.Min(p, q)) - System.Numerics.Vector2.One;
+            var high = System.Numerics.Vector2.Max(face.Ua, System.Numerics.Vector2.Max(p, q)) + System.Numerics.Vector2.One;
+            for (int ty = (int)MathF.Ceiling((low.Y - texel.Y) / own.Height); (ty * own.Height) + texel.Y <= high.Y; ty++)
+            {
+                for (int tx = (int)MathF.Ceiling((low.X - texel.X) / own.Width); (tx * own.Width) + texel.X <= high.X; tx++)
+                {
+                    var at = texel + new Vector2(tx * own.Width, ty * own.Height);
+                    if (!Shows(face, at, -Inside))
+                        continue;
+                    var (b, c) = PaintProjection.Weights(face, at.X, at.Y);
+                    var hit = new PaintHit(own.Target, (int)MathF.Floor(texel.X), (int)MathF.Floor(texel.Y), face.At(b, c).Godot(), face.Normal.Godot(), face.Texel, (tx, ty)) { Face = f };
+                    if (near == null || own.Target == near)
+                        return hit;
+                    found ??= hit;
+                }
+            }
+        }
+
+        return found;
+    }
+
     /// <summary>The part of the plane under a point of the view (docs/formats/paint.md, "Parts"), or null past the plane.</summary>
     public int? PartUnder(PaintView view, Vector2 point) => Pick(view, point) is { } hit ? Faces[hit.Face].Part : null;
 

@@ -138,7 +138,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 9. ☑ Images, text, lines, rectangles and ellipses as movable items
    - C9b ☑ Straight views of the plane's six sides
 10. ☑ The polygon tool on the 3D plane
-11. ☐ Rivet, panel-line, wear and smoothing brushes
+11. ☑ Rivet, panel-line, wear and smoothing brushes
 
 ### Wave D, files in and out
 
@@ -990,7 +990,34 @@ behind. In a capture, one stripe runs from a fuselage onto a wing.
 **⚠ Traps.** When the player turns the view after placing points, the straight edges between them cover
 other surfaces than before. Show the covered area live, so the result is never a surprise.
 
-## C11 ☐ Rivet, panel-line, wear and smoothing brushes
+## C11 ☑ Rivet, panel-line, wear and smoothing brushes
+
+**Landed.** Four tools, `PaintDetailTool` over the engine-free `PaintDetail`: Rivets (N), Panel Line (J), Wear (W) and Smooth (S). What
+the player sees is in `docs/plane-painter.md`.
+
+- **Metres, not texels.** Size and spacing are centimetres on the plane. The flat view's strokes go through the plane's 3D places, so
+  a row has one rhythm in both views, on texels of any shape and over a seam between skins. This replaces the approach below.
+- **Values per texel** go through `PaintMask.Colours`, which `PaintDocument.Cover` now takes for strokes too. All masks of one stroke
+  have colours, or none has.
+- **Wear** is value noise over the place in the plane's frame, so the pattern is the same from any view.
+- **Smoothing stores one colour a stroke**, the mean shading of a square of at least 8 x 8 of the game's own texels around the press
+  (`PaintDocument.Tone`). Where the surface or the polygon holds only part of the square that part counts, down to a quarter of it. A
+  test looks for original texels in the saved job.
+- **Light and Dark stay inks.** Shapes, texts, images and the fill need them. The prototype's darken and lighten brushes would repeat
+  them and are left out.
+- **Form.** Four buttons in the tool grid. The left column needs at most 486 of 670 pixels at 1280x720 in all three languages.
+
+**Cost** (Debug build, 4x, the whole plane in view, other test runs on the machine), most of it off the frame's thread. A stroke over
+the whole span at the default size, in 30 moves: wear 0.76 s on the Devastator, 0.68 s on the Brigand (the most texels) and 1.0 s on
+the Fury; smoothing 0.19, 0.25 and 0.46 s. A wear brush of 1 m takes 1.9, 2.2 and 4.1 s, so it trails a fast mouse.
+
+**Limits.** On dark paint brightness cannot show bare metal, and rivets almost vanish. At 1x a rivet's head is one or two texels, so a
+row at 10 cm is readable but uneven, and on the Balmoral a texel (6 cm) is wider than a rivet. A smoothed area is one flat tone, whose
+edge shows where the shading around it changes.
+
+**Verified.** Pending the orchestrator's complete run.
+
+**Original approach (kept for reference).**
 
 **Goal.** The surface layer takes rivets stamped along a line or singly, dark panel lines, bright worn
 edges, and smoothing that removes existing detail.

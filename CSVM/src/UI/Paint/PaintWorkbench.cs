@@ -58,6 +58,10 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         Tools.Add(new PaintShapeTool(Lines.Text("paint.ellipse"), Key.O, PaintItemKind.Ellipse));
         Tools.Add(new PaintPolygonTool(Lines.Text("paint.polygon"), Key.P, Selection));
         Tools.Add(new PaintPickTool(Lines.Text("paint.picker"), Key.I));
+        Tools.Add(new PaintDetailTool(Lines.Text("paint.rivets"), Key.N, PaintDetailKind.Rivets));
+        Tools.Add(new PaintDetailTool(Lines.Text("paint.panel_line"), Key.J, PaintDetailKind.Line));
+        Tools.Add(new PaintDetailTool(Lines.Text("paint.wear"), Key.W, PaintDetailKind.Wear));
+        Tools.Add(new PaintDetailTool(Lines.Text("paint.smooth"), Key.S, PaintDetailKind.Smooth));
         AddChild(_hand = new PaintHand(this));
         Layers.Surface.Reset.Pressed += ResetSurface;
         Layers.ViewPicked += Look;
@@ -314,7 +318,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
 
     // The radius in metres of the area whose places are marked: the brush's, where the tool has one.
     private float Reach(PaintedPlane plane) =>
-        Tools.Tool?.Options(Pen).HasFlag(PaintOptions.Size) == true ? Math.Max(Pen.Size / 2f * plane.Texel, Least) : Plain;
+        Tools.Tool?.Cursor(Pen, plane.Texel) is { } size ? Math.Max(size / 2f * plane.Texel, Least) : Plain;
 
     // The player's switch. The flat view keeps its zoom and its kind of view while it is gone.
     private void ShowTextures(bool on)

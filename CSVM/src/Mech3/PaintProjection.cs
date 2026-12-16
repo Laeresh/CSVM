@@ -33,12 +33,36 @@ public static class PaintProjection
     private const float Step = 4f;
     private const float Least = 0.25f;
 
+    // Metres between two places of a detail brush's way that still count as one way, where its own width would be too fine.
+    private const float Joint = 0.01f;
+
     /// <summary>The brush drawn from one point of the view to another. Its edge is <see cref="PaintBrush.Hardness"/>'s.
     /// It follows the plane's surface and keeps its size there, whatever the distance.</summary>
     /// <param name="radius">In metres. <see cref="PaintHit.TexelMetres"/> turns texels into them.</param>
     public static IReadOnlyDictionary<PaintTarget, PaintMask> Stroke(
         PaintedPlane plane, PaintView view, Vector2 from, Vector2 to, float radius, double hardness, bool linked = false, CancellationToken cancel = default) =>
-        Cover(plane, view.Eye.Plain(), new Path(plane, view, from, to, radius, (float)Math.Clamp(hardness, 0, 1)), linked, cancel);
+        Cover(plane, view.Eye.Plain(), new Path(plane, p => plane.Pick(view, p), from, to, radius, (float)Math.Clamp(hardness, 0, 1)), linked, cancel);
+
+    /// <summary>The next piece of a detail brush's stroke. The masks hold its brightness as colours, where it has one for each
+    /// texel.</summary>
+    public static IReadOnlyDictionary<PaintTarget, PaintMask> Stroke(
+        PaintedPlane plane, PaintView view, Vector2 from, Vector2 to, PaintDetail detail, bool linked = false, CancellationToken cancel = default) =>
+        Cover(plane, view.Eye.Plain(), new Path(plane, p => plane.Pick(view, p), from, to, detail.Width / 2f, 1f, detail), linked, cancel);
+
+    /// <summary>The same from one point of a texture to another, on the places that show them, seen from anywhere or not. Null
+    /// where the plane shows nothing of it.</summary>
+    public static PaintMask? Stroke(PaintedPlane plane, PaintTarget target, Vector2 from, Vector2 to, PaintDetail detail)
+    {
+        PaintTarget? near = null;
+        PaintHit? Pick(Vector2 at)
+        {
+            var hit = plane.On(target, at, near);
+            near = hit?.Target ?? near;
+            return hit;
+        }
+
+        return Cover(plane, null, new Path(plane, Pick, from, to, detail.Width / 2f, 1f, detail, alone: true), target.Surface == null, default).GetValueOrDefault(target);
+    }
 
     /// <summary>One touch of the brush.</summary>
     public static IReadOnlyDictionary<PaintTarget, PaintMask> Dab(
@@ -121,15 +145,18 @@ public static class PaintProjection
         return Math.Min(Math.Min(Block - (at % Block), side - at), end - from);
     }
 
-    private static Dictionary<PaintTarget, PaintMask> Cover(PaintedPlane plane, Vector3 eye, Shape shape, bool linked, CancellationToken cancel, int? part = null)
+    // Without an eye, what hides a place or turns it away does not count.
+    private static Dictionary<PaintTarget, PaintMask> Cover(PaintedPlane plane, Vector3? from, Shape shape, bool linked, CancellationToken cancel, int? part = null)
     {
+        bool looks = from != null;
+        var eye = from ?? default;
         var work = new Dictionary<PaintSheet, Work>();
         var slivers = new List<(PaintSheet Sheet, Work On, int Face)>();
         foreach (int f in shape.Faces)
         {
             cancel.ThrowIfCancellationRequested();
             var face = plane.Faces[f];
-            if ((linked ? face.Shared : face.Own) is not { } sheet || (part != null && face.Part != part) || Vector3.Dot(face.Normal, eye - face.A) <= 0f)
+            if ((linked ? face.Shared : face.Own) is not { } sheet || (part != null && face.Part != part) || (looks && Vector3.Dot(face.Normal, eye - face.A) <= 0f))
                 continue;
             if (!work.TryGetValue(sheet, out var on))
                 work[sheet] = on = new Work();
@@ -170,7 +197,7 @@ public static class PaintProjection
             {
                 (x, y) = (Mathf.PosMod(x, sheet.Width), Mathf.PosMod(y, sheet.Height));
                 byte amount = shape.Amount(f, at);
-                if (amount > held.GetValueOrDefault((x, y)).Amount && sheet.Area.Has(x, y) && Seen(plane, eye, at, part))
+                if (amount > held.GetValueOrDefault((x, y)).Amount && sheet.Area.Has(x, y) && (!looks || Seen(plane, eye, at, part)))
                     held[(x, y)] = (amount, at);
             });
             lock (on)
@@ -210,7 +237,8 @@ public static class PaintProjection
 
                 (corners[0], corners[1], corners[2], corners[3]) = (At(0f, 0f), At(w, 0f), At(w, h), At(0f, h));
                 before.Clear();
-                plane.Tree.Between(eye, corners, face.Normal, before);
+                if (looks)
+                    plane.Tree.Between(eye, corners, face.Normal, before);
                 if (part != null)
                     before.RemoveAll(i => plane.Faces[i].Part != part);
                 int left = Mathf.PosMod(x0, job.Sheet.Width), top = Mathf.PosMod(y0, job.Sheet.Height);
@@ -226,11 +254,11 @@ public static class PaintProjection
                         byte amount = shape.Amount(f, at);
                         if (amount <= job.On.Amounts[to + x])
                             continue;
-                        var (from, ray) = Way(eye, at);
+                        var (start, ray) = Way(eye, at);
                         float reach = 1f - (Lies / ray.Length());
                         bool seen = true;
                         for (int i = 0; seen && i < before.Count; i++)
-                            seen = !plane.Tree.Hides(before[i], from, ray, reach);
+                            seen = !plane.Tree.Hides(before[i], start, ray, reach);
                         if (!seen)
                             continue;
                         job.On.Amounts[to + x] = amount;
@@ -294,11 +322,23 @@ public static class PaintProjection
         private readonly PaintedPlane _plane;
         private readonly Dictionary<int, List<(Vector3 From, Vector3 To)>> _near = new();
         private readonly float _radius, _soft;
+        private readonly PaintDetail? _detail;
 
-        public Path(PaintedPlane plane, PaintView view, Vector2 from, Vector2 to, float radius, float hardness)
+        /// <param name="alone">Whether it stays on the surfaces it runs over, as it does from the flat view.</param>
+        public Path(PaintedPlane plane, Func<Vector2, PaintHit?> pick, Vector2 from, Vector2 to, float radius, float hardness, PaintDetail? detail = null, bool alone = false)
         {
-            (_plane, _radius, _soft) = (plane, radius, (1f - hardness) * radius);
+            (_plane, _radius, _soft, _detail) = (plane, radius, (1f - hardness) * radius, detail);
+            float joins = MathF.Max(radius / 2f, detail == null ? 0f : Joint);
             var lines = new List<(Vector3 From, Vector3 To, int Face)>();
+            var over = new HashSet<PaintTarget>();
+            PaintHit? Pick(Vector2 at)
+            {
+                var hit = pick(at);
+                if (hit?.Target is { } target)
+                    over.Add(target);
+                return hit;
+            }
+
             void Line(PaintHit a, PaintHit b)
             {
                 // Along one face the line runs straight on, so one piece holds it.
@@ -312,7 +352,7 @@ public static class PaintProjection
             {
                 if (a == null && b == null)
                     return;
-                if (a is { } at && b is { } next && (at.Face == next.Face || at.At.DistanceTo(next.At) <= radius / 2f))
+                if (a is { } at && b is { } next && (at.Face == next.Face || at.At.DistanceTo(next.At) <= joins))
                 {
                     Line(at, next);
                     return;
@@ -331,28 +371,31 @@ public static class PaintProjection
                 }
 
                 var half = (p + q) / 2f;
-                var middle = plane.Pick(view, half);
+                var middle = Pick(half);
                 Between(p, a, half, middle);
                 Between(half, middle, q, b);
             }
 
             int steps = Math.Max(1, (int)MathF.Ceiling(from.DistanceTo(to) / Step));
-            var last = plane.Pick(view, from);
+            var last = Pick(from);
             for (int i = 1; i <= steps; i++)
             {
-                var next = plane.Pick(view, from.Lerp(to, (float)i / steps));
+                var next = Pick(from.Lerp(to, (float)i / steps));
                 Between(from.Lerp(to, (float)(i - 1) / steps), last, from.Lerp(to, (float)i / steps), next);
                 last = next;
             }
 
-            var reach = Vector3.One * (radius * 2f);
+            var reach = Vector3.One * (detail?.Reach(plane.Texel) ?? (radius * 2f));
             var found = new List<int>();
-            foreach (var (a, b, _) in lines)
+            var way = lines.ConvertAll(l => (l.From, l.To));
+            foreach (var (a, b) in detail?.Marks(way) ?? way)
             {
                 found.Clear();
                 plane.Tree.Near(Vector3.Min(a, b) - reach, Vector3.Max(a, b) + reach, found);
                 foreach (int f in found)
                 {
+                    if (alone && plane.Faces[f].Own is { } own && !over.Contains(own.Target))
+                        continue;
                     if (!_near.TryGetValue(f, out var near))
                         _near[f] = near = new();
                     near.Add((a, b));
@@ -364,30 +407,46 @@ public static class PaintProjection
 
         public override float Grain => Math.Clamp(_radius / 4f, 0.01f, 0.05f);
 
+        public override bool HasColours => _detail?.HasValues == true;
+
         public override bool Reaches(int face, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
         {
             var middle = (a + d) / 2f;
-            return Distance(face, middle) <= _radius + _plane.Faces[face].Texel + MathF.Max(Vector3.Distance(middle, a), Vector3.Distance(middle, b));
+            float texel = _plane.Faces[face].Texel;
+            return Off(face, middle, out _).Length() <= (_detail?.Reach(texel) ?? (_radius + texel)) + MathF.Max(Vector3.Distance(middle, a), Vector3.Distance(middle, b));
         }
 
         public override byte Amount(int face, Vector3 at)
         {
+            float texel = _plane.Faces[face].Texel;
+            var off = Off(face, at, out bool beyond);
+            if (_detail != null)
+                return ToByte(_detail.At(at, off, beyond, texel).Amount);
+
             // The same edge as PaintDocument.Line gives the brush on the flat skin.
-            float texel = _plane.Faces[face].Texel, t = Math.Clamp((_radius + (texel / 2f) - Distance(face, at)) / MathF.Max(texel, _soft), 0f, 1f);
+            float t = Math.Clamp((_radius + (texel / 2f) - off.Length()) / MathF.Max(texel, _soft), 0f, 1f);
             return ToByte(t * t * (3f - (2f * t)));
         }
 
-        private float Distance(int face, Vector3 at)
+        public override void Colour(int face, Vector3 at, Span<byte> rgb) => rgb.Fill(_detail!.At(at, Off(face, at, out bool beyond), beyond, _plane.Faces[face].Texel).Value);
+
+        // The way from the nearest point of the lines to a place, and whether the place lies past an end. Where two lines meet,
+        // a place beside their point is a rounding off one of them and not past it.
+        private Vector3 Off(int face, Vector3 at, out bool beyond)
         {
-            float nearest = float.MaxValue;
+            float nearest = float.MaxValue, half = _plane.Faces[face].Texel / 2f;
+            Vector3 off = default;
+            beyond = false;
             foreach (var (from, to) in _near[face])
             {
                 var line = to - from;
                 float length = line.LengthSquared(), along = length > 0f ? Math.Clamp(Vector3.Dot(at - from, line) / length, 0f, 1f) : 0f;
-                nearest = MathF.Min(nearest, Vector3.DistanceSquared(from + (line * along), at));
+                var way = at - (from + (line * along));
+                if (way.LengthSquared() < nearest)
+                    (nearest, off, beyond) = (way.LengthSquared(), way, length == 0f || MathF.Abs(Vector3.Dot(way, line)) > half * MathF.Sqrt(length));
             }
 
-            return MathF.Sqrt(nearest);
+            return off;
         }
     }
 

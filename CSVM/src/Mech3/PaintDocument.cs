@@ -19,6 +19,9 @@ public sealed class PaintDocument
     /// <summary>The most items a plane takes, so that <c>job.json</c> stays inside its own limit.</summary>
     public const int MostItems = 50;
 
+    /// <summary>The side of the least area <see cref="Tone"/> takes a mean of, in texels of the game's own size.</summary>
+    public const int LeastTone = 8;
+
     private const int Side = 64;
     private static readonly PaintLayer[] Order = Enum.GetValues<PaintLayer>();
 
@@ -135,6 +138,42 @@ public sealed class PaintDocument
         }
 
         _open = new Step(brush);
+    }
+
+    /// <summary>Gives the open stroke the mean shading around a texel as its one value, over a square of at least
+    /// <see cref="LeastTone"/> texels a side. ⚠ Never per texel nor over a smaller square: a job would then hold a blurred
+    /// copy of the original.</summary>
+    /// <param name="within">The texels that count, or null for all. It counts for nothing where it leaves under a quarter.</param>
+    public void Tone(PaintTarget target, int x, int y, double radius, PaintMask? within = null)
+    {
+        var sheet = Find(target);
+        int side = 2 * (int)Math.Max(Math.Min(radius, PaintJobFile.MaxSide), LeastTone * _scale / 2.0);
+        int wide = Math.Min(side, sheet.Width), high = Math.Min(side, sheet.Height);
+        var whole = new PaintArea(Math.Clamp(x - (side / 2), 0, sheet.Width - wide), Math.Clamp(y - (side / 2), 0, sheet.Height - high), wide, high);
+        var area = whole.And(within?.Area ?? whole);
+        var bm = sheet.Finished;
+        long r = 0, g = 0, b = 0, count = 0;
+        for (int py = area.Y; py < area.Bottom; py++)
+        {
+            for (int px = area.X; px < area.Right; px++)
+            {
+                if (within?.Row(px, py)[0] == 0)
+                {
+                    continue;
+                }
+
+                int at = bm.At(px, py) * 3;
+                (r, g, b, count) = (r + bm.Shading[at], g + bm.Shading[at + 1], b + bm.Shading[at + 2], count + 1);
+            }
+        }
+
+        if (within != null && count * 4 < (long)wide * high)
+        {
+            Tone(target, x, y, radius);
+            return;
+        }
+
+        Open.Brush = Open.Brush with { R = (byte)(r / count), G = (byte)(g / count), B = (byte)(b / count) };
     }
 
     /// <summary>Closes the step. One that changed nothing leaves undo and redo as they were.</summary>
@@ -326,9 +365,10 @@ public sealed class PaintDocument
     }
 
     /// <summary>Paints each texel as far as <paramref name="cover"/> says: an area projected from the view, or a
-    /// polygon's.</summary>
+    /// polygon's. Its colours, where it has some, take the place of the brush's. Within one stroke all masks have them, or
+    /// none.</summary>
     public IReadOnlyList<PaintChange> Cover(PaintTarget target, PaintMask cover, PaintMask? selection = null) =>
-        Put(target, cover.Area, selection, (x, y, into) => cover.Row(x, y)[..into.Length].CopyTo(into));
+        Put(target, cover.Area, selection, (x, y, into) => cover.Row(x, y)[..into.Length].CopyTo(into), cover.Colours == null ? null : cover);
 
     /// <summary>Fills the <see cref="Region"/> of a texel. On a plane's UV islands use <see cref="PaintedPlane.Fill"/>, which
     /// takes their margin along.</summary>
@@ -683,11 +723,12 @@ public sealed class PaintDocument
         }
     }
 
-    // Lifts the stroke's amounts of one tile to the new ones where those are higher.
-    private static bool Raise(byte[]?[] masks, int tile, PaintArea part, PaintBrush brush, PaintMask? selection, RowCover cover)
+    // Lifts the stroke's amounts of one tile to the new ones where those are higher. With colours, each texel's lie behind all
+    // the amounts and come from the pass that covers it most.
+    private static bool Raise(byte[]?[] masks, int tile, PaintArea part, PaintBrush brush, PaintMask? selection, RowCover cover, PaintMask? colours)
     {
         int strength = (int)((Math.Clamp(brush.Strength, 0, 1) * 255) + 0.5);
-        var mask = masks[tile] ??= new byte[Side * Side];
+        var mask = masks[tile] ??= new byte[Side * Side * (colours == null ? 1 : 4)];
         Span<byte> row = stackalloc byte[Side];
         row = row[..part.Width];
         bool rose = false;
@@ -708,6 +749,12 @@ public sealed class PaintDocument
                 {
                     held[x] = (byte)amount;
                     rose = true;
+                    if (colours != null)
+                    {
+                        int from = ((y - colours.Area.Y) * colours.Area.Width) + part.X + x - colours.Area.X;
+                        int to = (Side * Side) + ((((y % Side) * Side) + (part.X % Side) + x) * 3);
+                        colours.Colours.AsSpan(from * 3, 3).CopyTo(mask.AsSpan(to));
+                    }
                 }
             }
         }
@@ -715,8 +762,17 @@ public sealed class PaintDocument
         return rose;
     }
 
+    // The colour a texel gets: the brush's, or its own where the stroke has one for each.
+    private static void Dip(Span<byte> put, byte[] mask, int at)
+    {
+        if (mask.Length > Side * Side)
+        {
+            mask.AsSpan((Side * Side) + (at * 3), 3).CopyTo(put);
+        }
+    }
+
     // ⚠ Always from the tile as it was before the stroke. Painting on the current one would add up where
-    // the stroke passes twice. A brush whose value differs from texel to texel would set put here.
+    // the stroke passes twice.
     private static bool Paint(Step step, Sheet sheet, int tile, PaintArea part, byte[] mask, PaintBitmap below)
     {
         var brush = step.Brush;
@@ -746,6 +802,7 @@ public sealed class PaintDocument
 
                 if (!brush.Erases)
                 {
+                    Dip(put, mask, at);
                     put[3] = (byte)amount;
                     PaintJobSkins.PaintOver(texel, put);
                     continue;
@@ -808,6 +865,7 @@ public sealed class PaintDocument
                     continue;
                 }
 
+                Dip(put, mask, at);
                 for (int c = 0; c < 3 && texel[3] != 0; c++)
                 {
                     texel[c] = (byte)PlanePainter.Div255((texel[c] * (255 - amount)) + (put[c] * amount));
@@ -940,7 +998,7 @@ public sealed class PaintDocument
     }
 
     // Every tool ends here. cover fills a row of amounts from a texel on, before strength and selection.
-    private IReadOnlyList<PaintChange> Put(PaintTarget target, PaintArea area, PaintMask? selection, RowCover cover)
+    private IReadOnlyList<PaintChange> Put(PaintTarget target, PaintArea area, PaintMask? selection, RowCover cover, PaintMask? colours = null)
     {
         var step = Open;
         var sheet = Find(target);
@@ -962,7 +1020,7 @@ public sealed class PaintDocument
         Parallel.For(0, tiles.Length, i =>
         {
             var part = sheet.TileArea(tiles[i]).And(area);
-            if (Raise(masks, tiles[i], part, step.Brush, selection, cover))
+            if (Raise(masks, tiles[i], part, step.Brush, selection, cover, colours))
             {
                 changed[i] = Paint(step, sheet, tiles[i], part, masks[tiles[i]]!, below);
                 foreach (var copy in copies)
@@ -1200,7 +1258,7 @@ public sealed class PaintDocument
     // One undo step. Tiles holds what the step replaced, or after an undo what it had put there.
     private sealed class Step(PaintBrush brush)
     {
-        public PaintBrush Brush { get; } = brush;
+        public PaintBrush Brush { get; set; } = brush;
 
         public Dictionary<(Sheet Sheet, PaintLayer Layer, int Tile), byte[]?> Tiles { get; } = new();
 
@@ -1212,7 +1270,7 @@ public sealed class PaintDocument
         // The pictures of the items that only one side of the step has.
         public long ItemBytes { get; set; }
 
-        // How far the open stroke covers each texel so far, by tile.
+        // How far the open stroke covers each texel so far, by tile. A stroke with colours of its own holds those too.
         public Dictionary<Sheet, byte[]?[]> Masks { get; } = new();
 
         // 64 stands for the entry itself, so a history of empty tiles ends too.

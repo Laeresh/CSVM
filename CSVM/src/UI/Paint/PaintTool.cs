@@ -20,6 +20,11 @@ internal enum PaintOptions
     Strength = 4,
     Filled = 8,
     Tolerance = 16,
+
+    /// <summary>A size on the plane, in place of <see cref="Size"/>.</summary>
+    Width = 32,
+    Spacing = 64,
+    Straight = 128,
 }
 
 /// <summary>Where a tool works on the flat view while the button is down.</summary>
@@ -86,6 +91,13 @@ internal abstract class PaintTool(string name, Key key)
     protected static IReadOnlyList<PaintChange> Nothing => Array.Empty<PaintChange>();
 
     public virtual PaintOptions Options(PaintPen pen) => PaintOptions.Size | PaintOptions.Hardness | PaintOptions.Strength;
+
+    /// <summary>What a stroke puts down.</summary>
+    public virtual PaintBrush Brush(PaintPen pen) => pen.Brush(Erases);
+
+    /// <summary>The texels across the ring around the mouse, or null without one. A texel spans <paramref name="texel"/>
+    /// metres.</summary>
+    public virtual float? Cursor(PaintPen pen, float texel) => Options(pen).HasFlag(PaintOptions.Size) ? pen.Size : null;
 
     public abstract IReadOnlyList<PaintChange> Press(PaintSpot spot, Vector2 at);
 

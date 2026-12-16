@@ -95,7 +95,7 @@ internal sealed class PaintPlaneHand
 
         if (tool.Paints)
         {
-            var brush = _bench.Pen.Brush(tool.Erases);
+            var brush = tool.Brush(_bench.Pen);
             _queue.Add(() =>
             {
                 document.Begin(brush);
@@ -152,9 +152,9 @@ internal sealed class PaintPlaneHand
 
         _bench.Selection.Draw(_bench.Plane);
         tool.Draw(_bench.Plane, _bench.Pen, _bench.Pen.Wet(colours));
-        if (tool.Options(_bench.Pen).HasFlag(PaintOptions.Size))
+        if (_bench.Plane is { FacesReady: true, Faces: { } plane } && tool.Cursor(_bench.Pen, plane.Texel) is { } size)
         {
-            _bench.Plane.DrawBrush(_bench.Pen.Size);
+            _bench.Plane.DrawBrush(size);
         }
 
         _items.Draw(flat: false, _bench.Plane.Layer);
