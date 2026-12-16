@@ -208,7 +208,7 @@ public sealed class Jobs
         // The port's own broker passes on a broker's commission, and answers for it.
         if (ActiveContract is { Employer: EmployerKind.Broker, Tip: false, Unique: false, Downed: null, Job: not JobType.AirRace })
         {
-            ActiveContract = ActiveContract with { Broker = _career.Broker.At(_career.Voyage.Moored).FirstOrDefault(b => b.Port != null)?.Id };
+            ActiveContract = ActiveContract with { Broker = ActiveContract.Broker ?? _career.Broker.At(_career.Voyage.Moored).FirstOrDefault(b => b.Port != null)?.Id };
         }
 
         if (ActiveContract?.Preset is { } preset)

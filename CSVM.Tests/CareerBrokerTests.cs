@@ -122,6 +122,74 @@ public class CareerBrokerTests
         Assert.Equal(standing + state.Tunes.BrokerTrust, state.Standing.Of(broker.Id));
     }
 
+    [Theory]
+    [InlineData(25, 2)]
+    [InlineData(70, 3)]
+    public void ABrokersChain_LeadsJobByJob_ToAMarkedTarget_OfOneFaction_AndSurvivesTheSave(int standing, int steps)
+    {
+        var state = Gang(dealing: true, chains: 1.0);
+        var broker = state.Broker.At(state.Voyage.Moored)[0];
+        state.Standing.Change(broker.Id, standing - state.Standing.Of(broker.Id));
+        state.AdvanceDays(1);
+        state.AdvanceDays(1);
+        var job = Assert.Single(state.Voyage.Board.Offers, c => c.ChainSteps > 0);
+        string? target = job.TargetFaction;
+        Assert.NotNull(target);
+        Assert.Equal(state.Tunes.BoardSize, state.Voyage.Board.Offers.Count(c => c.Id > 0));
+        for (int step = 1; step <= steps; step++)
+        {
+            Assert.Equal((step, steps, broker.Id, broker.Id, target), (job.ChainStep, job.ChainSteps, job.Broker, job.EmployerFaction, job.TargetFaction));
+            Assert.Equal((step == steps, step == steps), (job.Marked, job.Tip));
+            Assert.True(job.Tip || job.Fee > 0);
+            Assert.False(job.DoubleCross || job.Support);
+            Assert.False(string.IsNullOrEmpty(CareerProse.Shipped.Story(state, job, job.Fee)));
+            Assert.False(string.IsNullOrEmpty(CareerProse.Shipped.Tail(job, Godot.Vector3.Forward, null)));
+            Assert.Equal(job, CareerStore.Deserialize(CareerStore.Serialize(state))!.Voyage.Board.Offers.Single(c => c.Id == job.Id));
+
+            // Met, the broker alone gains, once, and the next step stands on the board.
+            int before = state.Standing.Of(broker.Id);
+            Assert.NotNull(state.Jobs.Accept(job.Id));
+            var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = true });
+            Assert.Equal(before + state.Tunes.BrokerTrust, state.Standing.Of(broker.Id));
+            Assert.Equal(step == steps, outcome.Next == null);
+            if (outcome.Next is { } next)
+            {
+                Assert.Equal(next, Assert.Single(state.Voyage.Board.Offers, c => c.Broker == broker.Id));
+                job = next;
+            }
+        }
+    }
+
+    [Fact]
+    public void AFailedChainJob_EndsTheChain_AndNoSecondStartsThatWeek_NorFromABrokerWhoDoesNotLikeTheGang()
+    {
+        var state = Gang(dealing: true, chains: 1.0);
+        state.AdvanceDays(1);
+        var job = state.Voyage.Board.Offers.Single(c => c.ChainSteps > 0);
+        int before = state.Standing.Of(job.Broker);
+        state.Jobs.Accept(job.Id);
+        Assert.Null(state.CompleteSortie(new SortieResult { PrimaryMet = false }).Next);
+        Assert.Equal(before - state.Tunes.StandingFailedLoss, state.Standing.Of(job.Broker));
+        Assert.DoesNotContain(state.Voyage.Board.Offers, c => c.ChainSteps > 0);
+        state.Standing.Change(job.Broker, 30);
+        state.AdvanceDays(1);
+        Assert.DoesNotContain(state.Voyage.Board.Offers, c => c.ChainSteps > 0);
+
+        var stranger = Gang(dealing: false, chains: 1.0);
+        stranger.Standing.Change(job.Broker, 30);
+        stranger.AdvanceDays(1);
+        Assert.Equal(Standing.Neutral, stranger.Broker.TierOf(stranger.Broker.At(stranger.Voyage.Moored)[0]));
+        Assert.DoesNotContain(stranger.Voyage.Board.Offers, c => c.ChainSteps > 0);
+    }
+
+    [Fact]
+    public void EveryPort_CanFlyAWholeChain()
+    {
+        var state = Gang(dealing: true);
+        Assert.All(CareerPorts.All, p => Assert.All(Enumerable.Range(1, 3), step =>
+            Assert.Equal(step, ContractBoard.BrokerStep(p, Seed, -5, 1, "ma-kealoha", step, 3, null, state.Tunes, state.Standing, state.Rivals)?.ChainStep)));
+    }
+
     [Fact]
     public void ABrokersCommission_IsAnsweredForByThePortsOwnBroker()
     {
@@ -412,13 +480,13 @@ public class CareerBrokerTests
     }
 
     // An unarmed Warhawk, rich enough for anything. Every port's own broker likes it when dealing; every other dislikes it.
-    private static CareerState Gang(bool dealing, double planeChance = 0.15)
+    private static CareerState Gang(bool dealing, double planeChance = 0.15, double chains = 0)
     {
         var state = CareerState.New(
             "Broker Gang",
             Seed,
             new[] { new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4 } },
-            CareerTunes.Quiet with { StartingCash = 50_000, BrokerDealPlaneChance = planeChance, LegendsOn = false });
+            CareerTunes.Quiet with { StartingCash = 50_000, BrokerDealPlaneChance = planeChance, BrokerChainChance = chains, LegendsOn = false });
         foreach (var broker in Factions.Shipped.All.Where(f => f.Kind == FactionKind.Broker))
         {
             state.Standing.Change(broker.Id, dealing && broker.Port != null ? 25 : -30);

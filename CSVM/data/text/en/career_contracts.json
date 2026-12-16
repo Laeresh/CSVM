@@ -6,6 +6,8 @@
   "unique": "Unique: {0}",
   "from_until_day": "{0}, until day {1}",
   "broker_until_day": "Broker, until day {0}",
+  "step_until_day": "Step {0} of {1}, until day {2}",
+  "marked_until_day": "Marked target, until day {0}",
   "until_day": "Until day {0}",
   "over_place_clause": "; Over {0}",
   "over_the_open_sea": "Over the open sea",

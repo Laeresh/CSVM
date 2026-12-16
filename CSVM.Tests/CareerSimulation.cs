@@ -30,6 +30,9 @@ public sealed record SimulatedCareer(IReadOnlyList<SimulatedWeek> Weeks, IReadOn
     /// <summary>What the gang did with the brokers: tips bought, orders filled, the week one first liked and first trusted it, and
     /// the treasures still aboard.</summary>
     public (int Bought, int Orders, int? Liked, int? Trusted, int Kept) Brokers { get; init; }
+
+    /// <summary>The broker chain jobs flown, and the marked targets flown and brought home.</summary>
+    public (int Jobs, int Marked, int Met) Chains { get; init; }
 }
 
 /// <summary>How well a simulated gang flies. ⚠ Assumptions, but for <c>Average</c>'s crash rate and kills, which match the
@@ -104,6 +107,7 @@ public static class CareerSimulation
         var reached = new int?[4];
         int bought = 0;
         int orders = 0;
+        (int Jobs, int Marked, int Met) chains = default;
         void Record(int through)
         {
             // A sortie can pass a week's end; each week it skipped reads the state after it.
@@ -223,7 +227,11 @@ public static class CareerSimulation
             var flying = contract.Job == JobType.Duel ? fit.Take(1).ToList() : fit;
             tips += tip ? 1 : 0;
             commissions += tip ? 0 : 1;
-            Settle(Fly(state, flying, fliers, contract, skill, spending, dice));
+            var flew = Fly(state, flying, fliers, contract, skill, spending, dice);
+            chains.Jobs += contract.ChainSteps > 0 && !contract.Marked ? 1 : 0;
+            chains.Marked += contract.Marked ? 1 : 0;
+            chains.Met += contract.Marked && flew.PrimaryMet ? 1 : 0;
+            Settle(flew);
         }
 
         Record(weeks - 1);
@@ -231,6 +239,7 @@ public static class CareerSimulation
         {
             Plan = (tips, commissions, reached[0], reached[1], state.Notoriety.Fame),
             Brokers = (bought, orders, reached[2], reached[3], state.Spoils.Treasures.Count),
+            Chains = chains,
         };
 
         void Settle(SortieResult result)
@@ -270,6 +279,16 @@ public static class CareerSimulation
     // What a contract is expected to bring before its costs: a race by its purses, any other by its fee or haul and the odds.
     private static double Worth(CareerState state, Contract contract, int planes, GangSkill skill)
     {
+        // A chain's job counts its share of the marked target, won if every step is, over the sorties it takes.
+        int later = contract.ChainSteps - contract.ChainStep;
+        if (later > 0)
+        {
+            var (min, max) = state.Tunes.FeeBand(contract.Threat);
+            double haul = (min + max) / 2.0 * state.Tunes.FeeScale * state.Tunes.HaulFactor * state.Tunes.BrokerChainHaul * contract.ChainSteps;
+            double odds = WinOdds(contract.Threat, planes, skill);
+            return ((contract.Fee * odds) + (haul * Math.Pow(odds, later + 1))) / (later + 1);
+        }
+
         if (contract.Job != JobType.AirRace)
         {
             return (contract.Fee + contract.HaulValue) * WinOdds(contract.Threat, planes, skill);

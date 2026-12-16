@@ -432,6 +432,17 @@
       }
     },
     "Bounty": {
+      "Broker": {
+        "story": [
+          "I have a name for you, Captain, and I want it crossed off. {target} keeps an ace {place} who has started asking who sells what to whom. Put that plane down and {fee} is yours. The next thing I tell you will be worth a good deal more.",
+          "Somebody I buy from will not talk while a certain flier is alive. That flier belongs to {target} and hunts {place}. I pay {fee} for a clean kill, and once it is done I will know where the money moves.",
+          "Call it a hit, because that is what it is. {target} trusts one pilot to watch over everything it wants hidden {place}. Take that pilot away and the rest of them fly blind. {fee} when the plane burns, and then we talk about what they were hiding."
+        ],
+        "tail": [
+          "You will find {ace} to the {direction}. The escort is no concern of mine.",
+          "Fly {direction} and look for {ace}. Nobody needs to hear who sent you."
+        ]
+      },
       "Corporation": {
         "story": [
           "Let me lay out the books for you, Captain. {target} has been bleeding our freight lanes dry, and their top gun is the reason our insurers have quit writing policies. Until that ace is down {place}, we cannot sell a single hull to anyone. We are paying {fee} to close the account.",
@@ -1096,6 +1107,16 @@
       }
     },
     "Patrol": {
+      "Broker": {
+        "story": [
+          "I need the sky {place} empty for an afternoon, Captain, and {target} has fighters in it. Clear them out and somebody I know can slip through with a name and a heading. {fee} for the flying, and the heading is for you.",
+          "{target} guards {place} far too well for a place with nothing in it. Fly their beat, break it, and see what they do next. I pay {fee} to find out what they are so nervous about."
+        ],
+        "tail": [
+          "Their patrol lies to the {direction}. Make it a short one.",
+          "Head {direction} and meet them on their own beat."
+        ]
+      },
       "Corporation": {
         "story": [
           "Let me lay out our position plainly, Captain. {target} has been bleeding our freight lanes for a year, and every cargo it guts is market share we hand to our competitors. We want its fighters swept out of the sky {place}, and we pay {fee} to see it done. Your job is to fly the route and shoot down whatever {target_epithet} sends against you.",
@@ -1208,6 +1229,17 @@
       }
     },
     "Recon": {
+      "Broker": {
+        "story": [
+          "I sell what I know, Captain, and {place} I know too little. {target} is keeping something there. Fly low over the marks, count what you see and tell nobody but me. It pays {fee}, and what comes after pays better.",
+          "There is a fortune moving for {target}, and I want its timetable. Start with their yards {place}. Pass every mark, stay out of trouble and bring me your notes. {fee} for the trip, and you hear the rest first.",
+          "A good job starts with a good look. {target} has gone quiet {place}, and quiet people have something worth taking. Fly the marks for {fee}, and we talk about the big one when you are back."
+        ],
+        "tail": [
+          "The first mark lies to the {direction}. Look, do not linger.",
+          "Head {direction} and keep low over each site. I pay for what you saw, not for what you shot."
+        ]
+      },
       "Corporation": {
         "story": [
           "Our analysts are tired of guessing, Captain. {target} has been building something {place}, and we would like to know what before our shareholders read about it in the papers. Fly low over each of its sites, take a good look, and come home. We pay {fee} for eyes, not for kills.",
@@ -1270,6 +1302,16 @@
       }
     },
     "Rescue": {
+      "Broker": {
+        "story": [
+          "My best ears in {target} had to leave in a hurry, and their plane came down {place}. Hold the field until my pickup is away. {fee} for that, and whatever they learned we share.",
+          "Somebody who knows the books of {target} is sitting beside a wreck {place}, Captain. I am sending a plane. Keep the sky clear while it lands and leaves. {fee}, and the books are the real prize."
+        ],
+        "tail": [
+          "The wreck lies to the {direction}. Be there before they are.",
+          "Head {direction}. My pickup sits on the ground for a minute or two, and that is a long time."
+        ]
+      },
       "Corporation": {
         "story": [
           "One of our company pilots put down {place} with a satchel of papers we would like back, and him with it. {target} has seen the smoke and will be along. Hold the field while our pickup lands for him, and see it home. {fee} on delivery of one pilot, slightly used.",
@@ -1322,6 +1364,17 @@
       }
     },
     "Smuggling": {
+      "Broker": {
+        "story": [
+          "A friend of mine inside {target} wants a parcel before he talks. Carry it low past the patrols {place} and drop it on time. {fee} for the flight, and his story is worth far more to both of us.",
+          "I have a crate, a buyer and a patrol of {target} between them {place}. Get it through unseen for {fee}. The buyer pays me with a name, Captain, and that name is your next job.",
+          "Think of it as a bribe with wings. The crate goes {place}, under the noses of {target}, before the clock runs out. {fee} now, and the man who opens it will tell us where the money is."
+        ],
+        "tail": [
+          "The first mark is to the {direction}. Stay low and mind the clock.",
+          "Go {direction} and keep under their eyes. My friend does not wait for late parcels."
+        ]
+      },
       "Corporation": {
         "story": [
           "Some of our goods would rather not meet a customs officer, Captain. {target} watches the sky {place}, so the cargo goes in under its patrols and lands where we say. Keep low the whole way and keep to the clock. {fee} for a delivery nobody saw.",

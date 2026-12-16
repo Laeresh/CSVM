@@ -1627,7 +1627,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private bool PoseDebrief(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        if (page is not ("debrief" or "debrief-fates" or "last-debrief" or "salvage")
+        if (page is not ("debrief" or "debrief-chain" or "debrief-fates" or "last-debrief" or "salvage")
             || !_aid.Pose(CareerPoseAid.Aid + ":" + (page == "salvage" ? "debrief" : page)))
         {
             return false;

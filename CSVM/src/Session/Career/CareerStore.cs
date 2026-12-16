@@ -1746,6 +1746,13 @@ public sealed class CareerStore
             w.WriteString("broker", broker);
         }
 
+        // Optional, written only on a broker chain's step.
+        if (c.ChainSteps > 0)
+        {
+            w.WriteNumber("chainStep", c.ChainStep);
+            w.WriteNumber("chainSteps", c.ChainSteps);
+        }
+
         // Optional, written only over a generated world, its grid once a briefing solved it (PLAN-generated-worlds decision 21).
         if (c.Generated is { } stage)
         {
@@ -1799,6 +1806,8 @@ public sealed class CareerStore
             Treasure = c.TryGetProperty("treasure", out var treasure) ? ReadTreasure(treasure) : null,
             Warned = c.TryGetProperty("warned", out _),
             Broker = c.TryGetProperty("broker", out var broker) ? broker.GetString() : null,
+            ChainStep = c.TryGetProperty("chainStep", out var step) ? step.GetInt32() : 0,
+            ChainSteps = c.TryGetProperty("chainSteps", out var steps) ? steps.GetInt32() : 0,
             Generated = c.TryGetProperty("generated", out var g)
                 ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),
                     g.TryGetProperty("cells", out var cells)

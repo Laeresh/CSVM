@@ -137,6 +137,8 @@
   "contract_fee": "Contract fee",
   "haul": "Haul",
   "target_warned": "{0} warned",
+  "next_job": "Next job: {0}",
+  "next_target": "Marked target: {0}",
   "warned_until": "until day {0}",
   "secondary_bonus": "Secondary bonus",
   "someone": "Someone",

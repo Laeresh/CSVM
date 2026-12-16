@@ -954,6 +954,19 @@ public sealed record CareerTunes
     /// <summary>TUNE. A travelling broker's buyer pays this over <see cref="TreasureOffer"/>. Provisional, the user to confirm.</summary>
     public double TravellerTreasureFactor { get; init; } = 1.15;
 
+    /// <summary>TUNE. How many steps a broker's chain takes, its marked target the last, by the broker's standing tier; 0 starts none.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> BrokerChainSteps { get; init; } = new[] { 0, 0, 0, 2, 3 };
+
+    /// <summary>TUNE. The chance a broker in port starts a chain in a week. Provisional, the user to confirm.</summary>
+    public double BrokerChainChance { get; init; } = 0.5;
+
+    /// <summary>TUNE. What a marked target's haul and treasure chance are over a board tip's, per step of its chain. Provisional, the user to confirm.</summary>
+    public double BrokerChainHaul { get; init; } = 2.0;
+
+    /// <summary>TUNE. What a chain's job pays, as a share of its fee band. Provisional, the user to confirm.</summary>
+    public double BrokerJobFee { get; init; } = 0.5;
+
     /// <summary>TUNE. The chance a travelling broker moves on at a week's end. Provisional, the user to confirm.</summary>
     public double BrokerMoveChance { get; init; } = 0.5;
 

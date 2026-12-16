@@ -169,6 +169,9 @@ public class CareerSimulationTests
         Row("Broker likes, % runs", r => 100.0 * r.Count(c => c.Brokers.Liked != null) / r.Length);
         Row("  first week", r => r.Where(c => c.Brokers.Liked != null).Select(c => (double)c.Brokers.Liked!.Value).DefaultIfEmpty(0).Average(), "N1");
         Row("Broker trusts, % runs", r => 100.0 * r.Count(c => c.Brokers.Trusted != null) / r.Length);
+        Row("Broker jobs flown", r => r.Average(c => c.Chains.Jobs), "N1");
+        Row("Marked targets flown", r => r.Average(c => c.Chains.Marked), "N1");
+        Row("  brought home", r => r.Average(c => c.Chains.Met), "N1");
         Row("Treasures unsold", r => r.Average(c => c.Brokers.Kept), "N1");
         Row("Fame at 51", r => r.Average(c => c.Plan.Fame));
         Row("Fixed bills, %", r => 100.0 * r.Sum(c => c.Entries.Where(Fixed).Sum(e => -(double)e.Cash)) / Math.Max(1, r.Sum(c => c.Entries.Where(e => e.Cash > 0).Sum(e => (double)e.Cash))), "N1");

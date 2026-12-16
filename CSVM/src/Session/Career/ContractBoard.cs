@@ -146,13 +146,18 @@ public sealed record Contract(
     int Haul = 0, // A tip's haul in dollars, above 0 on every tip.
     Treasure? Treasure = null, // What a tip brings home instead of its haul's cash.
     bool Warned = false, // Whether a failed tip warned the target, set as the tip is taken (Jobs.AsWarned).
-    string? Broker = null) // The broker who sold the tip, or passed on the commission, set as it is bought or taken.
+    string? Broker = null, // The broker who sold the tip, or passed on the commission, set as it is bought or taken.
+    int ChainStep = 0, // A broker chain's step, from 1 to its last, and how many it has; 0 outside a chain.
+    int ChainSteps = 0)
 {
     /// <summary>Whether this is a tip on a target, flown for its haul and for nobody's fee.</summary>
     public bool Tip => Haul > 0;
 
     /// <summary>What a tip's haul is worth, its treasure or its cash; 0 on a commission.</summary>
     public int HaulValue => Treasure?.Value ?? Haul;
+
+    /// <summary>Whether this is a broker chain's last step, the marked target its jobs led to.</summary>
+    public bool Marked => ChainSteps > 0 && ChainStep == ChainSteps;
 
     /// <summary>Whether this is a unique contract, of a preset or a scenario, flown as set up.</summary>
     public bool Unique => Preset != null || Scenario != null;
@@ -215,6 +220,13 @@ public sealed class ContractBoard
 
     /// <summary>The dice stream a broker's tip rolls on, keyed by its id.</summary>
     public const string BrokerTipStream = "board-broker-tip";
+
+    /// <summary>The dice stream a broker chain's job rolls on, keyed by its id.</summary>
+    public const string BrokerJobStream = "board-broker-job";
+
+    /// <summary>The jobs a broker hires for on the way to a marked target: look, carry, fetch, clear the sky, kill an ace.
+    /// Every world flies the last two.</summary>
+    public static readonly IReadOnlyList<JobType> BrokerJobs = new[] { JobType.Recon, JobType.Smuggling, JobType.Rescue, JobType.Patrol, JobType.Bounty };
 
     /// <summary>The jobs a gang can fly for the loot alone, the only ones a tip names.</summary>
     public static readonly IReadOnlyList<JobType> LootJobs = new[] { JobType.CargoRaid, JobType.ZeppelinAssault, JobType.Strike, JobType.Smuggling, JobType.TrainAttack };
@@ -318,7 +330,7 @@ public sealed class ContractBoard
         return contract;
     }
 
-    /// <summary>Puts a wingman's rescue or a bought tip, <paramref name="offer"/>, last on the board, where it takes no slot of the board's own.</summary>
+    /// <summary>Puts a wingman's rescue, a bought tip or a broker's job, <paramref name="offer"/>, last on the board, where it takes no slot of the board's own.</summary>
     public void Post(Contract offer) => _offers.Add(offer);
 
     /// <summary>The tip a broker at <paramref name="port"/> sells under <paramref name="id"/>: a board's tip with
@@ -333,6 +345,40 @@ public sealed class ContractBoard
             TreasureChances = tunes.TreasureChances.Select(c => c * factor).ToArray(),
         };
         return Roll(CareerDice.For(portSeed, BrokerTipStream, id), portSeed, id, reach: false, port, day, richer, standing, rivals) is { Tip: true } tip ? tip : null;
+    }
+
+    /// <summary>Step <paramref name="step"/> of <paramref name="steps"/> of <paramref name="broker"/>'s chain against <paramref name="target"/>, which the
+    /// first step picks when null. A job pays a small fee and grows up to a skull more dangerous a step. Last comes the marked target, a
+    /// tip worth <see cref="CareerTunes.BrokerChainHaul"/> a step. The broker neither crosses the gang nor sends support. Null only where the port's world has nothing to take.</summary>
+    internal static Contract? BrokerStep(Port port, ulong portSeed, int id, int day, string broker, int step, int steps, string? target, CareerTunes tunes, Standing standing, Rivals rivals)
+    {
+        Contract? offer;
+        if (step == steps)
+        {
+            offer = BrokerTip(port, portSeed, id, day, steps * tunes.BrokerChainHaul, tunes, standing, rivals);
+        }
+        else
+        {
+            var jobs = BrokerJobs.Where(j => CareerSorties.CanFly(port.World, j)).ToArray();
+            var dice = CareerDice.For(portSeed, BrokerJobStream, id);
+            var job = jobs[dice.Range(0, 0, jobs.Length - 1)];
+            int threat = dice.Range(1, 1, step + 1);
+            var (min, max) = tunes.FeeBand(threat);
+            int fee = (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job) * tunes.BrokerJobFee * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
+            ulong seed = dice.Next(3);
+            offer = Factions.Shipped.Assign(new Contract(id, job, EmployerKind.Broker, threat, fee, day, day + dice.Range(4, tunes.MinExpiryDays, tunes.MaxExpiryDays), seed,
+                port.World, Generated: WorldOf(port, job, seed, tunes)), tunes, rivals);
+        }
+        return offer == null ? null : offer with
+        {
+            EmployerFaction = broker,
+            TargetFaction = target ?? offer.TargetFaction,
+            Support = false,
+            DoubleCross = false,
+            Broker = broker,
+            ChainStep = step,
+            ChainSteps = steps,
+        };
     }
 
     /// <summary>Restores a saved board exactly.</summary>

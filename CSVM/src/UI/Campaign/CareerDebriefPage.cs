@@ -290,6 +290,11 @@ public sealed class CareerDebriefPage
             yield return (Lines.Format("career_sortie.target_warned", FactionName(_contract!.TargetFaction!)), Lines.Format("career_sortie.warned_until", until));
         }
 
+        if (_outcome.Next is { } next)
+        {
+            yield return (Lines.Format(next.Marked ? "career_sortie.next_target" : "career_sortie.next_job", CareerBriefing.Title(next.Job)), Lines.Format("career_sortie.warned_until", next.ExpiresOn));
+        }
+
         if (_outcome.Heat != 0)
         {
             yield return (Lines.Text("career.heat"), Signed(_outcome.Heat));

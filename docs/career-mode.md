@@ -634,6 +634,12 @@ Standing page once met. All they trade is on the MARKET tab's BROKER filter.
   price for them, where the port pays 40 %. Damaged parts count, at half that.
 - **Trust** grows by 3 for a filled order, a treasure sold, a bought tip brought home and a broker's commission
   completed. A failed commission costs the port's own broker's trust; a failed tip costs none.
+- **Chains:** a broker that likes the gang has an even chance each week to put a job on the port's contract board: a
+  recon, a smuggling run, a rescue, a patrol or a hit on an ace (a bounty), each as likely where the port's world
+  flies it. It pays half the usual fee. Each job completed puts the next one up, against the same faction, and the last step is a **marked target**: a tip with twice the usual haul
+  and treasure chance for every step of the chain. A broker that likes the gang runs two steps, one that trusts it
+  three. Each step brings the broker's trust. A job failed, abandoned or left to expire ends the chain. Rivals never
+  take a step.
 - The Chart names a travelling broker at its port only for a gang it trusts.
 
 Every number is a provisional tune.

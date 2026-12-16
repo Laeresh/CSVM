@@ -199,6 +199,9 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
     /// <summary>The day the target a failed tip warned stands down again, null when none was warned.</summary>
     public int? WarnedUntil { get; init; }
 
+    /// <summary>The next step of the broker's chain, now on the board; null for none.</summary>
+    public Contract? Next { get; init; }
+
     /// <summary>The captives the brig took and those released past its capacity.</summary>
     public CaptiveOutcome? Captives { get; init; }
 

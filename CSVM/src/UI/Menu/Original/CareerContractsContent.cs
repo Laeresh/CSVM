@@ -37,7 +37,9 @@ internal static class CareerContractsContent
     /// sides line names the employer, so only a broker's kind is said.</summary>
     public static string BoardTerms(CareerState state, Contract c, CareerWeather weather)
     {
-        string expiry = c is { Tip: true, Broker: { } seller } ? Lines.Format("career_contracts.from_until_day", Factions.NameOf(seller), c.ExpiresOn)
+        string expiry = c.Marked ? Lines.Format("career_contracts.marked_until_day", c.ExpiresOn)
+            : c.ChainSteps > 0 ? Lines.Format("career_contracts.step_until_day", c.ChainStep, c.ChainSteps, c.ExpiresOn)
+            : c is { Tip: true, Broker: { } seller } ? Lines.Format("career_contracts.from_until_day", Factions.NameOf(seller), c.ExpiresOn)
             : c is { Employer: EmployerKind.Broker, Tip: false } ? Lines.Format("career_contracts.broker_until_day", c.ExpiresOn) : Lines.Format("career_contracts.until_day", c.ExpiresOn);
         // The story names the place, so a treasure takes its room on the line.
         return expiry + Sky(state, c, weather) + (c.Treasure is { } treasure ? "; " + treasure.Name : CareerPorts.PlaceOf(c.Generated) is { } place ? Lines.Format("career_contracts.over_place_clause", place) : string.Empty);
@@ -243,7 +245,8 @@ internal static class CareerContractsContent
         var t = state.Tunes;
         int tier = state.Standing.TierOf(c.EmployerFaction, t);
         var terms = new List<string>();
-        if (t.StandingFeeFactors[tier] != 1.0 && !c.Tip)
+        bool commission = !c.Tip && c.ChainSteps == 0;
+        if (t.StandingFeeFactors[tier] != 1.0 && commission)
         {
             terms.Add(Lines.Format("career_contracts.fee_x", t.StandingFeeFactors[tier]));
         }
@@ -253,11 +256,11 @@ internal static class CareerContractsContent
             terms.Add(Math.Abs(points) == 1 ? Lines.Format("career_contracts.one_point", points) : Lines.Format("career_contracts.points", points));
         }
 
-        if (!c.Tip && tier > Standing.Neutral && t.CommissionThreats is { } bands)
+        if (commission && tier > Standing.Neutral && t.CommissionThreats is { } bands)
         {
             terms.Add(Lines.Format("career_contracts.up_to_skulls", bands[tier].Max));
         }
-        else if (tier == Standing.Trusted)
+        else if (tier == Standing.Trusted && c.ChainSteps == 0)
         {
             terms.Add(Lines.Text("career_contracts.richer_work"));
         }

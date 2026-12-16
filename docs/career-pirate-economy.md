@@ -87,10 +87,9 @@ Built, but for the last point. `career-mode.md` has what each broker trades.
 
 ### Broker chains
 
-- A job for a broker (recon, a courier run, a smuggling delivery, getting someone out) pays little or
-  nothing. It unlocks a **marked target**: a richer haul only the gang knows about.
-- A chain runs two or three steps, for example steal the ledger, learn the route, then hit the bank
-  zeppelin. Each step pays a little, and the last one pays big.
+Built: a job or two for a broker that likes the gang (recon, smuggling, rescue, patrol, bounty) leads to a **marked target**, a far richer
+haul. `career-mode.md` has the rules. Left for later: a chain whose target waits at another port, and jobs and targets
+written for each other, for example steal the ledger, learn the route, then hit the bank zeppelin.
 
 ## Where the money comes from
 
@@ -222,7 +221,7 @@ every captured crate a choice between cash and supplies. Grain and cattle come f
 2. Built for three tiers: reputation setting commissions in place of the region's threat floors. Honoured is left.
 3. Built: brokers as factions, one in every port and three travelling, with their own reputation.
 4. The payroll hit and liner boarding.
-5. Broker chains with marked targets.
+5. Built: broker chains with marked targets.
 6. The letter of marque's bounty and prize money.
 7. Militia service.
 8. Plane maintenance and the other sinks, each tested alone. The other usable goods
@@ -244,8 +243,9 @@ Cash less debt after a year, for thrifty gangs (20 careers each), and the share 
 | Tips whose haul is worth one fee | $15,000 | $483,000 | $1,025,000 | 40 % |
 | Tips whose haul is worth 1.5 fees | $75,000 | $570,000 | $1,274,000 | 10 % |
 | The same, with warned targets and commissions by reputation | $48,000 | $320,000 | $947,000 | 5 % |
-| **As built**, with brokers | $32,000 | $449,000 | $1,014,000 | 20 % |
-| As built, taking every commission first | $47,000 | $407,000 | $883,000 | 25 % |
+| The same, with brokers | $32,000 | $449,000 | $1,014,000 | 20 % |
+| **As built**, with broker chains | $34,000 | $431,000 | $1,111,000 | 20 % |
+| Brokers without chains, taking every commission first | $47,000 | $407,000 | $883,000 | 25 % |
 
 - **A haul of one fee is enough.** The loot jobs also bring crates, hulls to sell and captives to ransom. A strong gang
   sells about $450,000 of zeppelins a year and ransoms $180,000 of captives.
@@ -259,6 +259,8 @@ Cash less debt after a year, for thrifty gangs (20 careers each), and the share 
 - **Brokers help the average gang most.** It buys 17 tips a year, fills 12 orders, and ends on 40 % more. At 15 % of the
   haul a tip is too cheap and the average gang passes $500,000. A broker likes it after about 27 weeks, and 55 % are
   trusted by one within the year.
+- **Broker chains are a treat, not an income.** An average gang flies six chain jobs and under three marked targets a
+  year, since a broker likes it only after about 27 weeks. A weak gang hardly sees one.
 - **A stranger must be able to sell treasure.** With buyers only from brokers that like the gang, weak gangs sat on
   treasure for 30 weeks and more of them went under.
 - **Courting an employer pays off within the year.** Every average thrifty gang that puts commissions first is

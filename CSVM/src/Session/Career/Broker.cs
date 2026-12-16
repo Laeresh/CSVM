@@ -64,10 +64,11 @@ public sealed class Broker
     // Draws per deal in the week's roll, so a deal's draws never move another's.
     private const int DrawsPerDeal = 8;
 
-    // What a broker trades is numbered for the week: its deals from 0, then its orders and its tips. A traveller's stand
+    // What a broker trades is numbered for the week: its deals from 0, then its orders, its tips and its chain. A traveller's stand
     // a hundred above the fixed broker's, so one number names one thing at a port.
     private const int OrderBase = 20;
     private const int TipBase = 30;
+    private const int ChainBase = 40;
     private const int TravellerBase = 100;
 
     private readonly CareerState _career;
@@ -351,6 +352,33 @@ public sealed class Broker
         }
     }
 
+    /// <summary>Posts the first job of a new chain from each broker in port that likes the gang, at most one a week each, at
+    /// <see cref="CareerTunes.BrokerChainChance"/>. A broker whose last chain is still open on the board or in the air starts none.</summary>
+    internal void PostJobs()
+    {
+        var port = _career.Voyage.Moored;
+        foreach (var broker in Here(Standing.Neutral + 1))
+        {
+            int index = Base(broker) + ChainBase;
+            int steps = Tunes.BrokerChainSteps[TierOf(broker)];
+            bool Open(Contract? c) => c is { ChainSteps: > 0 } && c.Broker == broker.Id;
+            if (steps == 0 || Settled(index) || Open(_career.Jobs.ActiveContract) || _career.Voyage.Board.Offers.Any(Open)
+                || CareerDice.For(SeedOf(broker), "broker-chain", _career.Week).Unit(0) >= Tunes.BrokerChainChance)
+            {
+                continue;
+            }
+
+            _taken.Add((port.Id, index));
+            Post(port, ContractBoard.BrokerIdBase - (_career.Week * 1000) - index, _career.Day, broker.Id, 1, steps, null);
+        }
+    }
+
+    /// <summary>Posts the step after a met <paramref name="contract"/> of a chain, against the same target, to the moored board as of
+    /// <paramref name="day"/>. Returns it; null for the last step and for any other contract.</summary>
+    internal Contract? Continue(Contract contract, int day) => contract.ChainStep < contract.ChainSteps
+        ? Post(_career.Voyage.Moored, contract.Id - 1, day, contract.Broker!, contract.ChainStep + 1, contract.ChainSteps, contract.TargetFaction)
+        : null;
+
     // The rocket ids in one order, the deals' and the searches' alike.
     private static List<string> Rockets(CareerTunes tunes) => tunes.RocketPrices.Keys.Order(StringComparer.Ordinal).ToList();
 
@@ -370,6 +398,17 @@ public sealed class Broker
 
     // A fixed broker rolls on its port's seed, a traveller on one of its own.
     private ulong SeedOf(Faction broker) => broker.Port is { } port ? _career.Voyage.PortAt(port)!.Seed : CareerDice.For(_career.Seed, "broker " + broker.Id).Next(0);
+
+    private Contract? Post(Port port, int id, int day, string broker, int step, int steps, string? target)
+    {
+        var offer = ContractBoard.BrokerStep(port, _career.Voyage.PortAt(port.Id)!.Seed, id, day, broker, step, steps, target, Tunes, _career.Standing, _career.Rivals);
+        if (offer != null)
+        {
+            _career.Voyage.Board.Post(offer);
+        }
+
+        return offer;
+    }
 
     // Guns of one calibre and one engine a week.
     private IEnumerable<PartOrder> OrdersOf(Faction broker)

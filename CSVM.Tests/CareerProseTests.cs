@@ -44,7 +44,7 @@ public class CareerProseTests
             return texts;
         }
 
-        // A broker is never an employer or a target, so no story names one.
+        // A broker goes by its own name.
         foreach (var faction in Factions.Shipped.All.Where(f => f.Kind != FactionKind.Broker))
         {
             Cell("factions", faction.Id, "names");
@@ -60,6 +60,13 @@ public class CareerProseTests
                 AssertSlots(Cell("jobs", job.ToString(), kind.ToString(), "story"), StorySlots);
                 AssertSlots(Cell("jobs", job.ToString(), kind.ToString(), "tail"), TailSlots);
             }
+        }
+
+        // A broker hires only for the steps of a chain.
+        foreach (var job in ContractBoard.BrokerJobs)
+        {
+            AssertSlots(Cell("jobs", job.ToString(), "Broker", "story"), StorySlots);
+            AssertSlots(Cell("jobs", job.ToString(), "Broker", "tail"), TailSlots);
         }
 
         foreach (var kind in Enum.GetValues<EventSortieKind>().Where(k => k != EventSortieKind.CameraPlane))

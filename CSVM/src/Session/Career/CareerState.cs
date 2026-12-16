@@ -274,6 +274,7 @@ public sealed class CareerState
         Pay(LedgerCategory.Fuel, trip.Fuel, "to " + to.Name);
         AdvanceDays(trip.Days, inPort: false);
         Voyage.MoorAt(to.Id);
+        Broker.PostJobs();
         Legends.Open();
 
         // A defence a payday on the trip raised follows the zeppelin to its mooring; an ambush takes its place.
@@ -534,11 +535,14 @@ public sealed class CareerState
             .ToDictionary(s => s.f, s => s.Delta, StringComparer.Ordinal);
         (int heat, int fame) = (Notoriety.Heat - heatBefore, Notoriety.Fame - fameBefore);
 
+        // Posted as of the day the sortie ends, before the days can open another chain of the broker's.
+        var next = result.PrimaryMet ? Broker.Continue(contract, Day + Tunes.SortieDays) : null;
+
         // After the damage: the days work only planes left in the queue, never this sortie's fliers.
         // They pass under an event a payday raised while the contract waited.
         AdvanceDays(Tunes.SortieDays, inPort: true);
         return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells)
-        { Treasure = treasure, WarnedUntil = warned, Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame, Downed = downedWingmen, Lost = lostWingmen };
+        { Treasure = treasure, WarnedUntil = warned, Next = next, Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame, Downed = downedWingmen, Lost = lostWingmen };
     }
 
     /// <summary>Applies the running Legends act's mission result. A met mission is paid first (<see cref="Legends.Pay"/>), its
@@ -684,6 +688,11 @@ public sealed class CareerState
                 {
                     Jobs.RollEvent(EventTrigger.Payday);
                 }
+            }
+
+            if (inPort)
+            {
+                Broker.PostJobs();
             }
         }
     }

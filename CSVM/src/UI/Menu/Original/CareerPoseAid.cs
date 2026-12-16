@@ -145,6 +145,26 @@ internal sealed class CareerPoseAid
 
                 _host.Open(OriginalScreen.CareerContracts);
                 break;
+            case "debrief-chain":
+                // The first of a chain's two steps flown and met, so the debrief names the marked target.
+                state.Standing.Change(state.Broker.At(state.Voyage.Moored)[0].Id, 30);
+                if (AwaitOffer(state, o => o.ChainSteps > 0) is { } step && state.Jobs.Accept(step.Id) is { } job)
+                {
+                    var done = new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Kills = 1, ZoneDamage = new[] { 1, 0, 2, 0 } } } };
+                    _router.ShowDebrief(new CareerDebriefReturn(job, new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 300f, done), _career.CompleteSortie(job, done)!));
+                }
+
+                break;
+            case "contracts-chain":
+                // The start port's board once its broker, who trusts the gang, has started a chain; the chain's job is picked.
+                state.Standing.Change(state.Broker.At(state.Voyage.Moored)[0].Id, 70);
+                if (AwaitOffer(state, o => o.ChainSteps > 0) is { } chain)
+                {
+                    _contracts.Pick(chain.Id, Negotiation.None);
+                }
+
+                _host.Open(OriginalScreen.CareerContracts);
+                break;
             case var moor when moor.StartsWith(ContractsAt, StringComparison.Ordinal) && CareerPorts.Of(moor[ContractsAt.Length..]) is { } port:
                 // Any port's board. A port flying a biome, or beside one in its region, waits for a generated offer
                 // and picks it, so THE JOB names its place.
