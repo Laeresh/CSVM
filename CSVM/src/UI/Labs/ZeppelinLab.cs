@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CSVM.Display;
+using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Weapons;
@@ -45,6 +46,7 @@ public sealed partial class ZeppelinLab : Node
     // How far along a hook's approach the plane is put, as a share of its length. TUNE.
     private const float ApproachShare = 0.98f;
 
+    private static readonly (string Text, string? Value)[] GunRates = { ("Original", null), ("Half a plane's", "0.5"), ("A plane's", "1") };
     private static readonly Color Amber = new(1f, 0.93f, 0.35f);
 
     // The free view a respawn hands the next session, so two hulls compare from one eye. Taken once.
@@ -64,11 +66,13 @@ public sealed partial class ZeppelinLab : Node
     private readonly List<(DestructibleRegistry.Instance Part, Button Button)> _buttons = new();
 
     private Choice _pick;
+    private bool _paced;
     private CanvasLayer? _layer;
     private OptionButton? _paint;
     private Label? _readout;
     private CheckBox? _freeCamera;
     private CheckBox? _fight;
+    private OptionButton? _gunRate;
     private CheckBox? _colliders;
     private ColliderOverlay? _overlay;
     private SpectatorCamera? _spectator;
@@ -164,6 +168,8 @@ public sealed partial class ZeppelinLab : Node
 
     public override void _PhysicsProcess(double delta)
     {
+        if (!_paced)
+            PaceGuns(_pick.GunRate);
         if (Script is { } script)
         {
             Script = null;
@@ -222,6 +228,23 @@ public sealed partial class ZeppelinLab : Node
         if (!on)
             _zeppelins.TurnOnFire(node, InstantActionRuntime.EnemyTeam);
         Log.Info("ui", $"zeppelin lab: {node} {(on ? "fights" : "holds its fire")}");
+    }
+
+    /// <summary>Fires every gun turret at <paramref name="share"/> of the rate the plane's own gun of its calibre fires at, 0 for
+    /// the turret's own rate. A flak turret has no calibre and keeps its own.</summary>
+    public void PaceGuns(float share)
+    {
+        (_paced, _pick) = (true, _pick with { GunRate = share });
+        var parts = new List<HullPart>();
+        if (_zeppelins?.LiveCount > 0)
+            _zeppelins.CollectHullParts(0, parts);
+        foreach (var turret in parts.Select(p => p.Source).OfType<TurretController>())
+        {
+            if (turret.Weapon.Caliber is not { } calibre || _plane.Stats?.GunRefireSeconds.TryGetValue($"wep_{calibre}", out float seconds) != true)
+                continue;
+            turret.Pace(share > 0f ? seconds / share : null);
+            Log.Info("ui", $"zeppelin lab: a .{calibre} turret fires every {turret.RefireWindow.Min:0.###} s");
+        }
     }
 
     /// <summary>Swings <paramref name="hook"/>'s crane out and keeps it out, or lets it stow.</summary>
@@ -393,7 +416,7 @@ public sealed partial class ZeppelinLab : Node
         return items;
     }
 
-    // look[:<metres>] | close | fight | hook:<kind> | play:<animation> | destroy:<part>, which takes every part whose name starts so.
+    // look[:<metres>] | close | fight | rate:<share> | hook:<kind> | play:<animation> | destroy:<part>, which takes every part whose name starts so.
     private void Run(string script)
     {
         foreach (string token in script.Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -406,6 +429,8 @@ public sealed partial class ZeppelinLab : Node
                 Toggle();
             else if (verb == "fight")
                 Fight(true);
+            else if (verb == "rate")
+                PaceGuns(what.ToFloat());
             else if (verb == "hook" && Hooks.FirstOrDefault(h => h.Kind == what) is { } hook)
                 PutOnApproach(hook);
             else if (verb == "play" && Animations.Contains(what))
@@ -438,6 +463,7 @@ public sealed partial class ZeppelinLab : Node
         Btn(rows, "Respawn", () => Respawn(_pick));
         _freeCamera = Check(rows, "Free camera", Looking, on => Look(on));
         _fight = Check(rows, "Fight", Fighting, Fight);
+        _gunRate = Picker(rows, "Turret fire rate", GunRates, null, v => PaceGuns(v?.ToFloat() ?? 0f));
         _colliders = Check(rows, "Colliders", Overlay?.Shown == true, _ => Overlay?.Toggle());
 
         if (Hooks.Count > 0)
@@ -502,6 +528,7 @@ public sealed partial class ZeppelinLab : Node
         _freeCamera!.SetPressedNoSignal(Looking);
         _colliders!.SetPressedNoSignal(Overlay?.Shown == true);
         _fight!.SetPressedNoSignal(Fighting);
+        _gunRate!.Select(Array.FindIndex(GunRates, r => (r.Value?.ToFloat() ?? 0f) == _pick.GunRate));
         _readout.Text = _note.Length > 0 ? _note
             : _hull == null ? $"{_pick.Class}: no hull"
             : HookedOn is { } hook ? $"On the {hook.Kind}"
@@ -525,6 +552,7 @@ public sealed partial class ZeppelinLab : Node
     }
 
     /// <summary>A hull to stand on the stage: its class, its owner's faction id, its paint job and whether strafe wires are
-    /// asked for. The paint job is one of the owner's kind by name, null for the owner's own pick.</summary>
-    public sealed record Choice(string Class, string Owner, string? Paint = null, bool Wires = false);
+    /// asked for. The paint job is one of the owner's kind by name, null for the owner's own pick. The gun rate is
+    /// <see cref="PaceGuns"/>'s.</summary>
+    public sealed record Choice(string Class, string Owner, string? Paint = null, bool Wires = false, float GunRate = 0f);
 }

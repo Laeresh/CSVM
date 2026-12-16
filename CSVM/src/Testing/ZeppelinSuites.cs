@@ -1616,6 +1616,15 @@ internal static class ZeppelinSuites
                     $"under the free camera the held plane takes {Shots() - seen} more round(s)' fire and stays in play ({plane.InPlay}), the broadside firing {zeps.BroadsideShotsOf("paladin")} at it");
                 lab.Look(false);
                 ctx.Check(plane.Damage != null, $"the view given back, the plane can be hurt again");
+                // The plane's .70 gun fires every 0.166 s, and half that rate is every 0.332 s.
+                float own = turrets[0].RefireWindow.Max;
+                lab.PaceGuns(0.5f);
+                float half = turrets[0].RefireWindow.Max;
+                lab.PaceGuns(1f);
+                float full = turrets[0].RefireWindow.Max;
+                lab.PaceGuns(0f);
+                ctx.Check(turrets[0].Weapon.Id == "wep_170" && Mathf.IsEqualApprox(full, 0.166f, 1e-3f) && Mathf.IsEqualApprox(half, 2f * full) && own == turrets[0].RefireWindow.Max && own == turrets[0].Def.FireRateMax,
+                    $"its .70 turrets fire every {own:0.###} s, {half:0.###} s at half a plane's rate and {full:0.###} s at a plane's, and go back ({turrets[0].RefireWindow.Max:0.###} s)");
                 lab.Fight(false);
                 Hold(session, hull, Abeam, 2f);
                 int spent = Shots();

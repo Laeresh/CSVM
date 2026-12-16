@@ -465,12 +465,7 @@ public sealed class TurretController
                         yaw, pitch, fps.ToArray(), rng, def.TeamId,
                         def.Activated, healthy, site, PlatformOf(site, worldRoot), label, voices);
 
-                    // Barrels fire in turn, so a double turret's window is halved, as the original halves a twin turret slot's.
-                    if (site.HasMeta(BarrelsMeta))
-                    {
-                        gunner.SplitRefire(site.GetMeta(BarrelsMeta).AsInt32());
-                    }
-
+                    gunner.Pace(null);
                     built.Add(gunner);
                 }
             }
@@ -607,6 +602,17 @@ public sealed class TurretController
     {
         _refireMin /= barrels;
         _refireMax /= barrels;
+    }
+
+    /// <summary>Paces each barrel at a shot every <paramref name="seconds"/>, or at its <c>ai.zrd</c> row's own window on null.
+    /// Barrels fire in turn, so a double turret's window is halved, as the original halves a twin turret slot's.</summary>
+    public void Pace(float? seconds)
+    {
+        (_refireMin, _refireMax) = seconds is { } s ? (s, s) : (Def.FireRateMin, Def.FireRateMax);
+        if (_site?.HasMeta(BarrelsMeta) == true)
+        {
+            SplitRefire(_site.GetMeta(BarrelsMeta).AsInt32());
+        }
     }
 
     /// <summary>Fires <paramref name="rate"/> times as often, at <paramref name="scatter"/> times the scatter. <see cref="Def"/> is

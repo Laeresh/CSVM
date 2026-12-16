@@ -191,7 +191,9 @@ out until pressed again, and **Plane to approach**, which puts the plane in flig
 hook's approach. With **Take the plane** on, a crane swings out for a plane on its
 approach and takes it in the hook-on volume; **Release plane** drops it. The buttons
 under **Animations** play each one to its end and back, and those under **Destroy**
-spend that part's hit points. **Colliders** draws every solid shape as a wireframe, as `F20` does. **Fight** turns the hull hostile: its turrets fire at the plane
+spend that part's hit points. **Colliders** draws every solid shape as a wireframe, as `F20` does. **Turret fire rate** paces
+the gun turrets at their own rate, or at half or all of the rate a plane's gun of the same calibre fires at, and a
+respawn keeps it. **Fight** turns the hull hostile: its turrets fire at the plane
 and its broadside runs out without firing, until it is switched off. Under the free camera the held plane is not
 hurt, so the guns can be watched. A player's fire does the same, as it does to
 traffic. A respawned hull starts neutral.
