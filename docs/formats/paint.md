@@ -381,7 +381,7 @@ A model pack's replacement airframe takes the same paint only where its surfaces
 skin and decal texture names and UVs laid out like the original's; any other surface keeps its own
 fixed paint ([model-packs.md](model-packs.md), Liveries). A plane mod's own surfaces take the three
 colours through a region mask the mod ships in its own UVs ([mod-planes.md](mod-planes.md), Paint). A new paint
-job stores changes to these skins ([paint-jobs.md](paint-jobs.md)).
+job stores changes to these skins, and to a pack's or a mod's own textures ([paint-jobs.md](paint-jobs.md)).
 
 ### Which `.BM` a model texture is painted from
 
@@ -448,9 +448,9 @@ Everything drawn in the body's place takes the name of the stock surface it matc
 place and facing: torn panels, wreck pieces, and a model pack's mesh. The cockpit's copy of the body is
 drawn in other units, so it matches by texture position, side and facing. The limits:
 
-- A pack with its own texture layout gets the right surface almost everywhere, with single triangles off at
-  wing edges, but the paint on it does not fit its texels.
-- A plane mod's own texture names have no stock surface, so they take no copy.
+- A texture a pack lays out anew, and every texture with a name of its own in a pack or a mod, is divided by the same rules over
+  that model's triangles. Its names say nothing about the stock plane's
+  ([paint-jobs.md](paint-jobs.md#planes-drawn-by-a-pack-or-a-mod)).
 - The aircraft a cutscene stages (`AircraftStage.cs`) wear the shared skin alone.
 - The ground shadow reads no texture.
 
@@ -467,6 +467,10 @@ item covers. The rules, over the stock model at rest:
   does, is a part.
 - A panel goes with what it lies on, and a piece under 0.3 m², or under 2 m² with a gun on it, with the nearest part.
 - Pieces of the body that lie end to end and no wider are one part.
+
+A model pack's face takes the part of the stock face nearest to it. A plane mod has no stock model, so the rules run over its own
+faces up to 4000 of them, the backs of two-sided ones counted. A denser mod is one part, because the rules compare faces in
+pairs: 19,000 faces took 31 s.
 
 | Plane | Parts |
 |---|---|

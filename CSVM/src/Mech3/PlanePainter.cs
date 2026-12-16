@@ -46,6 +46,9 @@ public sealed class PlanePainter
     private readonly PaintScheme _scheme;
     private readonly string _prefix;
     private readonly AirframeLivery? _livery;
+    private readonly PaintModel? _model;
+    private readonly SurfacePaint? _paint;
+
     // baseName -> the substitute texture (painted skin or swapped decal); null = leave as is.
     private readonly Dictionary<string, ImageTexture?> _cache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -58,12 +61,15 @@ public sealed class PlanePainter
     // baseName -> the archive texture a painted skin copied its alpha from.
     private readonly Dictionary<string, ImageTexture?> _originals = new(StringComparer.OrdinalIgnoreCase);
 
+    private PlanePainter? _instead;
 
     /// <param name="skinPrefix">The aircraft's skin-texture prefix without the underscore
     /// ("blo", "kes", …). <see cref="PrefixFor"/> derives it from the model's own materials.</param>
     /// <param name="livery">The airframe's own paint (<see cref="AirframeLivery.For"/>), null for none.</param>
-    public PlanePainter(TextureArchive textures, PatternLibrary library, PaintScheme scheme, string skinPrefix, AirframeLivery? livery = null)
+    /// <param name="model">The model that draws the plane (<see cref="PaintModel.Under"/>), null for the original's.</param>
+    public PlanePainter(TextureArchive textures, PatternLibrary library, PaintScheme scheme, string skinPrefix, AirframeLivery? livery = null, PaintModel? model = null)
     {
+        _model = model;
         _textures = textures;
         _library = library;
         _scheme = scheme;
@@ -76,6 +82,7 @@ public sealed class PlanePainter
             _scheme.WhereMissing = null;
         }
 
+        _paint = _scheme.OnModel?.Invoke(model) ?? _scheme.SurfacePaint;
         lock (Live)
         {
             Live.RemoveAll(w => !w.TryGetTarget(out _));
@@ -86,7 +93,7 @@ public sealed class PlanePainter
     public PaintScheme Scheme => _scheme;
 
     /// <summary>The skins and decals this painter substituted, for an instrument to read.</summary>
-    public IEnumerable<ImageTexture> Painted => _cache.Values.Concat(_copies.Values).OfType<ImageTexture>();
+    public IEnumerable<ImageTexture> Painted => _cache.Values.Concat(_copies.Values).OfType<ImageTexture>().Concat(_instead?.Painted ?? Array.Empty<ImageTexture>());
 
     /// <summary>Whether a surface can have a paint of its own (<see cref="CopyFor"/>).</summary>
     public bool HasCopies => _scheme.SurfacePaint != null && _scheme.CopiesSurfaces;
@@ -98,6 +105,10 @@ public sealed class PlanePainter
     /// decals can change. The original's UI never offers such a combination. An airframe's tint takes any
     /// pattern's colours, so it never misses, nor does a pattern the airframe ships any paint for.</summary>
     public bool PatternMissesAircraft => _livery?.Paints(_scheme.FolderName) != true && !_library.Covers(_scheme.FolderName, _prefix);
+
+    // Paints the skins the scheme's own paint does not fit, made once one does not.
+    private PlanePainter Instead =>
+        _instead ??= new PlanePainter(_textures, _library, _scheme.Instead ?? new PaintScheme { Pattern = "FORTUNE" }, _prefix, _livery, _model);
 
     /// <summary>Paints again, in place, every live painter's skins and decals over
     /// <paramref name="textures"/> whose alpha depth follows the graphics mode. Runs after the
@@ -175,6 +186,8 @@ public sealed class PlanePainter
         var baseName = System.IO.Path.GetFileNameWithoutExtension(materialTextureName);
         if (_cache.TryGetValue(baseName, out var cached))
             return cached ?? original;
+        if (Misfit(baseName))
+            return Instead.Substitute(materialTextureName, original);
 
         // A decal slot never falls through to the skin paint: its 16x16 placeholder shares the
         // <prefix>_ and no pattern ships a .BM for it anyway. Then the airframe's own .BM for this
@@ -196,6 +209,8 @@ public sealed class PlanePainter
         if (!HasCopies)
             return null;
         var baseName = System.IO.Path.GetFileNameWithoutExtension(materialTextureName).ToLowerInvariant();
+        if (Misfit(baseName))
+            return Instead.CopyFor(materialTextureName, surface);
         if (!_copies.TryGetValue((baseName, surface), out var copy))
             _copies[(baseName, surface)] = copy = PaintedSkin(baseName, _originals.GetValueOrDefault(baseName), surface);
         return copy;
@@ -243,7 +258,7 @@ public sealed class PlanePainter
     internal bool Follow(string skin, string? surface, PaintArea area)
     {
         bool other = false;
-        var bm = _scheme.SurfacePaint?.Invoke(skin, surface);
+        var bm = _paint?.Invoke(skin, surface);
 
         // Two model textures can wear one skin (SkinAliases).
         foreach (string baseName in _originals.Keys.Where(b => SkinNameFor(b).Equals(skin, StringComparison.OrdinalIgnoreCase)).Select(b => b.ToLowerInvariant()).ToArray())
@@ -274,6 +289,8 @@ public sealed class PlanePainter
     }
 
     private static int ToByte(float c) => Mathf.Clamp((int)((c * 255f) + 0.5f), 0, 255);
+
+    private bool Misfit(string baseName) => _scheme.Fits?.Invoke(_model, SkinNameFor(baseName)) == false;
 
     private void CopyAlphaFrom(string baseName, ImageTexture? original, byte[] data, int w, int h)
     {
@@ -368,7 +385,7 @@ public sealed class PlanePainter
     // The airframe's tint for a surface with no .BM of its own for this pattern. A tinted surface's UVs
     // no longer follow the original's, so crimson.rof's .BM never reaches it.
     private ModTint? TintOf(string baseName) =>
-        _scheme.SurfacePaint?.Invoke(SkinNameFor(baseName), null) == null && _livery?.Mask(_scheme.FolderName, SkinNameFor(baseName)) == null
+        _paint?.Invoke(SkinNameFor(baseName), null) == null && _livery?.Mask(_scheme.FolderName, SkinNameFor(baseName)) == null
             ? _livery?.TintFor(_scheme.FolderName, baseName) : null;
 
     // The original's tints are bytes; the composite runs in the DX7-era sRGB space the skin
@@ -379,7 +396,7 @@ public sealed class PlanePainter
     private Image? SkinImage(string baseName, ImageTexture? original, string? surface = null)
     {
         string skin = SkinNameFor(baseName);
-        var bm = _scheme.SurfacePaint?.Invoke(skin, surface);
+        var bm = _paint?.Invoke(skin, surface);
         if (surface == null)
         {
             bm ??= _livery?.Mask(_scheme.FolderName, skin)

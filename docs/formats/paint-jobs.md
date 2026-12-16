@@ -10,9 +10,10 @@ pixel and refuses it with a reason.
 
 - [Conceptual model](#conceptual-model)
 - [Reference](#reference): [where a job sits](#where-a-job-sits), [`job.json`](#jobjson),
-  [a faction](#a-faction), [a plane](#a-plane), [a skin](#a-skin), [a picture](#a-picture), [the layers](#the-layers),
-  [placed items](#placed-items)
+  [a faction](#a-faction), [a plane](#a-plane), [a skin](#a-skin), [the layout of a skin](#the-layout-of-a-skin),
+  [a picture](#a-picture), [the layers](#the-layers), [placed items](#placed-items)
 - [Rebuilding a skin](#rebuilding-a-skin)
+- [Planes drawn by a pack or a mod](#planes-drawn-by-a-pack-or-a-mod)
 - [Exported files](#exported-files)
 - [Layers edited in another program](#layers-edited-in-another-program)
 - [Shipped jobs](#shipped-jobs)
@@ -130,6 +131,7 @@ A plane with no skins is covered by the job and wears `base` unchanged.
 | `size` | Required. Width and height of the **game texture** the skin replaces, not of the `.BM`. |
 | `layers` | The layers every place shows, by [name](#the-layers). |
 | `surfaces` | The surfaces with their own copy, each with its own layers. An entry with no layers is a copy that still looks like the skin. |
+| `layout` | The [layout](#the-layout-of-a-skin) the skin was painted for. Absent, the original's. A CSVM from before this key refuses the job by the key's name: its own job is left out with that reason, a received one shows as the sender's pattern. |
 
 The painted grid is `size` times `scale`. The size is the texture's because three `FORTUNE` skins ship a
 smaller `.BM` than the other patterns do for the same skin ([rof.md](rof.md#known-limits)). Taken from the
@@ -139,6 +141,34 @@ twice as fine across as down. It is also the size the skin keeps the game textur
 A surface's name is 1 to 64 lower-case ASCII letters, digits, `_` and `-`. The format reads one thing into it: a
 surface whose name ends in `_` and a number, and that has no entry, takes the entry of the name before the `_`
 ([paint.md](paint.md#surfaces)). The editor gives each such surface an entry of its own.
+
+### The layout of a skin
+
+A model pack or a plane mod may lay a texture out in its own way. Paint for one layout is nonsense on another, so a skin
+painted on such a model carries 64 points that say where on the plane its texels show.
+
+`layout` is a list of 320 whole numbers, five for each point:
+
+| Number | Meaning | Range |
+|---|---|---|
+| 1, 2 | Column and row of the place in the texture, in 1/4096 of its width and height, rows top down | 0 to 4095 |
+| 3, 4, 5 | x, y and z of that place in the plane's own frame at rest, in centimetres, 10 cm out from the surface | -10000 to 10000 |
+
+The 10 cm tell the two faces of a thin wing apart. Any other count, a fraction or a number out of range refuses the job.
+
+**A layout fits a model** when at least 85 % of its points show within 20 cm of their place. A texel that shows in several
+places counts by the nearest. The numbers behind the two bounds, over the stock Devastator, two HD Devastators and a plane mod:
+
+| Compared | Points within 20 cm |
+|---|---|
+| The same layout on another mesh, such as a pack that only rounds the body | 92 to 100 % |
+| Another layout of a skin with the same name | 14 % at most |
+
+A wing or a body whose texture is moved by 1 % of its width still fits. One moved by 10 % or mirrored does not. Small skins such as
+a spinner tolerate more.
+
+A hash of the texture coordinates is not stored. It differs for nearly every skin a pack has touched, also where the
+layout is kept, and the comparison takes no noticeable time.
 
 ### A picture
 
@@ -245,6 +275,40 @@ paint:           over = 255 * a,  under = (255 - a) * alpha,  whole = over + und
                  alpha  = 255 - div255((255 - a) * (255 - alpha))
 ```
 
+## Planes drawn by a pack or a mod
+
+Each texture of the model is judged alone, so one plane can wear a job on some skins and not on others.
+
+| The model's texture | What a job does |
+|---|---|
+| Has an original's name and that one's layout | Takes every skin without `layout`. The pattern of `base` lies under the paint. |
+| Has an original's name and a layout of its own | Takes a skin whose `layout` fits. |
+| Has a name of its own | The same. Its skin goes by the material's name and only where that has nothing but letters, digits, spaces, `_` and `-`. |
+| Is missing on the model | Its skin is worn on whatever still uses the original's texture, such as a wreck piece, if it has no `layout`. |
+
+A skin that does not fit is not worn. The plane wears there what it would wear without the job.
+
+**What lies under the paint** of a texture with a layout or a name of its own: the pack's or mod's `.BM` or region mask for
+the pattern of `base`, in the order of [model-packs.md](model-packs.md#liveries), else the model's own picture without any
+zones. ⚠ That picture is the pack author's work. It stays on the machine that has the pack, and the job holds the
+painter's layers alone, as for the original.
+
+**Size.** A texture with an original's name keeps the game texture's size, whatever size the pack's picture has. One with a name
+of its own gets a quarter of its picture's size, so that 4x is the picture's own size. A small picture is enlarged until its
+longer side has 1024 texels at 4x. A base of another size is resampled, each texel the mean of those it covers.
+
+**Surfaces.** A texture laid out as the original's keeps the original's surface names. Any other is divided by the same rules
+([paint.md](paint.md#surfaces)) over the model's own triangles.
+
+**On disk and in the editor.** The editor writes `layout` when a skin is first painted and keeps that first one, so that small
+changes of a pack do not add up. A skin that does not fit the model at hand is put aside and written back as it was.
+
+Limits:
+
+- A pack's highlights brighter than its mask's plain grey are cut off under the paint.
+- Wreck pieces that a pack does not replace are stock pieces, and wear paint made for the pack's layout wrongly.
+- Two players with different models of one plane see a job only where it fits their own model.
+
 ## Exported files
 
 The editor's Export button writes the finished skins for use elsewhere. ⚠ Unlike the job, these files hold the original's
@@ -258,6 +322,8 @@ taken. It holds every texture the base pattern paints, edited or not.
 | Layers | `<plane>/<skin> (zones).png`, `(free paint).png` and `(surface).png` |
 
 - An edited skin has the size of the painted grid, an untouched one the size of its `.BM`.
+- Under a pack or a mod the files show the model at hand: its textures, its layout and its own paint below. Skins that do not
+  fit it are left out. A plane mod's `.BM`s go into the mod's own `paint` folder to take effect.
 - A surface's own copy is a PNG of its own, `<skin> <surface>.png` and the same before the layer's name. A pack holds one
   image a skin, so it leaves the copies out, and the dialog lists them.
 - A layer's picture is that part of the finished skin, the original's texels included: the three zone amounts in red,
@@ -299,6 +365,7 @@ The game ships paint jobs for the career's factions in `CSVM/data/paint_jobs`. A
 | Checks | Those of a player's job. A job that fails one is left out and logged, and its faction flies Fortune. |
 | What a faction flies | The job on the planes it covers, in the three colours and decals of the faction's `paint`. Fortune in the same colours on every other plane, as for a pattern the plane lacks. |
 | Items | Finished layers alone. The pictures and fields an item was made from stay in the author's own job, which is the one to paint on. |
+| Layouts | None. The game ships no pack, so a skin with a `layout` is refused: nobody without that pack would see it. |
 | Factions | None. The faction table alone says who wears a shipped job, so `factions` stays in the author's own job and the checks refuse it here. |
 
 **Who an id belongs to.** Shipped jobs and the player's are two lists, so neither hides the other.
@@ -318,8 +385,9 @@ The game ships paint jobs for the career's factions in `CSVM/data/paint_jobs`. A
 | `scripts/CheckPaintJobs.ps1`, before each commit | A file that is not the job's, a picture whose name is not its hash or that `job.json` does not name, a PNG with more than its pixels, an item with its source. |
 | `CSVM.Tests/ShippedPaintTests.cs`, over the committed jobs | The same, and a `job.json` the writer would not write, a picture that does not decode, and colour under a transparent texel. With the game's files at hand, also what Assign refuses. |
 
-⚠ An original skin that was resized, turned or recoloured before it was painted in passes all three. A person has to look
-at a job before committing it.
+⚠ An original skin that was resized, turned or recoloured before it was painted in passes all three, and no check knows a
+pack's pictures. Refusing a `layout` keeps out what was painted on a pack's own layout, but not a pack's picture pasted onto an
+original's. A person has to look at a job before committing it.
 
 ## Reader rules and edge cases
 
@@ -363,6 +431,7 @@ at a job before committing it.
 | The editor's items | `CSVM/src/Mech3/PaintPlacing.cs`, `CSVM.Tests/PaintItemTests.cs`, `CSVM.Tests/PaintClipTests.cs`, the `paint-items`, `paint-part` and `paint-polygon` suites |
 | Shipped jobs | `CSVM/src/Mech3/ShippedPaintCheck.cs`, `CSVM/src/Session/Career/ShippedPaint.cs`, `CSVM.Tests/ShippedPaintTests.cs`, the `paint-assign` and `career-faction-job` suites |
 | A player's faction repaints | `Factions.PaintOf` in `CSVM/src/Session/Career/Factions.cs`, `CSVM.Tests/FactionRepaintTests.cs`, the `paint-assign` and `net-coop-faction-repaint` suites |
+| Layouts, and planes drawn by a pack or a mod | `CSVM/src/Mech3/PaintLayout.cs`, `CSVM/src/Mech3/PaintModel.cs`, `CSVM.Tests/PaintLayoutTests.cs`, the `paint-own-layout` suite |
 | Exported files | `CSVM/src/Mech3/PaintExport.cs`, `CSVM.Tests/PaintExportTests.cs`, the `paint-export` suite |
 | Layers edited in another program | `CSVM/src/Mech3/PaintOutside.cs`, `CSVM/src/Mech3/PaintCoat.cs`, `CSVM.Tests/PaintOutsideTests.cs`, the `paint-outside` suite |
 | The three smaller `.BM`s | [rof.md](rof.md#known-limits) |

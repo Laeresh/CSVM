@@ -156,7 +156,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave G, more planes
 
-17. ☐ HD models and plane mods with their own texture layout
+17. ☑ HD models and plane mods with their own texture layout
 18. ❌ Separate left and right textures (superseded by A20)
 
 ### Wave H, close
@@ -1350,7 +1350,34 @@ minor release, never in a patch.
 
 # Wave G, more planes
 
-## G17 ☐ HD models and plane mods with their own texture layout
+## G17 ☑ HD models and plane mods with their own texture layout
+
+**Landed.** The painter opens every plane as this machine draws it, HD packs and plane mods included, and the job flies on it. A skin
+painted on a layout of its own records that layout, and on a model it does not fit the plane wears there what it would wear without
+the job. The rules are in [formats/paint-jobs.md](formats/paint-jobs.md), "The layout of a skin" and "Planes drawn by a pack or a mod".
+
+- **The record.** `layout` in a skin: 64 points of five whole numbers, about 1.5 KB. It fits at 85 % of the points within 20 cm. Over
+  the stock Devastator, the prototype author's package, a second HD Devastator and the plane mod at hand the same layout gives 92
+  to 100 %, another one 14 % at most.
+- **Corrected: no hash.** It differs on nearly every skin a pack touched, and the comparison takes tens of milliseconds, 290 at worst.
+- **Corrected: not always Fortune.** The stand-in is whatever a missing job leaves in that place: the hangar build's pattern, the
+  faction's own paint, the sender's pattern. Fortune is it in the editor, the lab and by `--paint=job:`.
+- **Corrected: `.BM` precedence was only half of it.** The scene builder sent only materials with an original's name through the
+  painter, so a pack's own names stayed unpainted, also under the pack's own mask. They go through it now on airframes.
+- **Parts.** A pack's face takes the part of the nearest stock face. `PaintParts` took 31 s on the package's 19,000 faces, so a mod
+  past 4000 faces is one part.
+- **Surfaces.** A layout of its own is divided by the stock rules over its own triangles. Their names say nothing about the stock
+  plane's. `SkinSurfaces` finds pairs through a grid now, and the names of the stock planes are unchanged.
+- **Shipped jobs** may hold no `layout`. No check knows a pack's pictures, so one pasted onto an original's layout passes.
+- **An older build** refuses the job by the key's name. Its own copy is listed as left out, a received one shows as the stand-in.
+
+**For later items.** H19's guide should say that one job holds one paint per texture, so the original and a pack need a job each, and
+that a pack's author keeps names and UVs between versions. Its checks need the look of the package's Devastator after the pack is gone:
+the wing is Fortune, and the wing's edge keeps its paint, since that small skin has the original's layout.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The painter opens an HD model or plane mod whose textures are laid out differently, and the
 job flies on it.

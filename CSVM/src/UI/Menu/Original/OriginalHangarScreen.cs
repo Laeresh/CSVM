@@ -1168,10 +1168,10 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         }
     }
 
-    // Beside the pattern list it edits. The editor paints the stock planes only.
+    // Beside the pattern list it edits.
     private void AddPaintEdit(List<OriginalRow> rows, (float X, float Y, float Width, float Height) list)
     {
-        if (_hangar is { PaintEditor: not null } hangar && PaintVisit.Takes(hangar.Scratch))
+        if (_hangar is { PaintEditor: not null })
         {
             rows.Add(new OriginalRow(PaintEditKey, Lines.Text("paint.edit"), OriginalRowKind.TextButton,
                 list.X + list.Width + PaintEditGap, list.Y, PaintEditWidth, list.Height, true, 0, null));

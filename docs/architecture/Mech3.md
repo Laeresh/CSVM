@@ -346,6 +346,20 @@ notes a finished stroke. The recovery copy is written after `RestSeconds` withou
 layers holds the calling thread. A failed `Save` leaves the work unsaved and its copy in place. The job is read into
 memory, so its folder may change under it. `Snapshot` is the job with its unsaved work, for another thread. Tests: `CSVM.Tests/PaintSessionTests.cs`.
 
+Skins painted for another model's layout stay out of the document (`Aside`) and go back into each save as they were.
+
+## src/Mech3/PaintLayout.cs
+64 points of a skin, each a place in the texture and the place on the plane that shows it. `Of` takes them from a model's
+triangles, `Fits` asks another model's. Engine-free, any thread. ⚠ Saved jobs hold the numbers. Bounds and measurements:
+[../formats/paint-jobs.md](../formats/paint-jobs.md), "The layout of a skin". Tests: `CSVM.Tests/PaintLayoutTests.cs`.
+
+## src/Mech3/PaintModel.cs
+What paint needs of a plane that a model pack or a mod draws. `For` builds the plane bare once per archive and pack, on the
+main thread, and is null for a stock plane. The painter, the editor and the export then ask it per skin: `Fits`, `LayoutOf`,
+`Base` and `Surfaces`. `PaintScheme.Fits` and `OnModel` carry it to a build, and `Instead` is the scheme a misfit skin wears. ⚠ `Base`
+may be the pack's own picture, which never goes into a job. Rules: [../formats/paint-jobs.md](../formats/paint-jobs.md),
+"Planes drawn by a pack or a mod". Tests: `CSVM.Tests/PaintLayoutTests.cs`, the `paint-own-layout` suite.
+
 ## src/Mech3/PaintExport.cs
 Writes a `PaintJob.cs` as files for use elsewhere: a model pack of `.BM`s, finished PNGs, or a PNG per layer. Each skin comes
 from `PaintJobSkins.Skin`, as in the game. An export is a new folder, written under another name and renamed once whole.
@@ -412,8 +426,8 @@ Rules and counts: [../formats/paint.md](../formats/paint.md), "Surfaces". Covera
 
 ## src/Mech3/SkinSurfaces.cs
 Divides one texture's triangles, from any mesh, into named surfaces that show each texel once (`Divide`), and
-names the surface a drawn triangle stands for (`Match`). Engine-free. Both compare every pair of triangles, so a
-dense mesh costs time. A tiled surface is cut into its connected pieces last, and `WholeOf` names the one a piece comes
+names the surface a drawn triangle stands for (`Match`). Engine-free. Pairs of triangles are found through a grid, so an HD
+wing takes up to two seconds, once. A tiled surface is cut into its connected pieces last, and `WholeOf` names the one a piece comes
 from. Rules: [../formats/paint.md](../formats/paint.md), "Surfaces". Read `PlaneSurfaces.cs` next.
 
 ## src/Mech3/SurfaceCopies.cs

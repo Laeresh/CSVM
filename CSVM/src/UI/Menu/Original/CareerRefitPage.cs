@@ -214,6 +214,9 @@ internal sealed class CareerRefitPage
 
     private static float DecalCell => WritingWidth / DecalColumns;
 
+    // A co-op guest is offered no paint jobs, so none to edit.
+    private bool Edits => _career is { PaintEditor: not null, Following: false };
+
     /// <summary>Work order slot <paramref name="slot"/>'s row key.</summary>
     public static string SlotKey(int slot) => SlotKeyPrefix + slot.ToString(CultureInfo.InvariantCulture);
 
@@ -283,7 +286,7 @@ internal sealed class CareerRefitPage
                     rows.Add(new OriginalRow(PaintKey(PaintWalk[at]), string.Empty, OriginalRowKind.Dropdown, box.X, box.Y, box.Width, box.Height, true, 0, null)
                     {
                         UpTo = at > 0 ? PaintKey(PaintWalk[at - 1]) : null,
-                        DownTo = at + 1 < PaintWalk.Length ? PaintKey(PaintWalk[at + 1]) : Edits(state.Planes[Plane].Build) ? EditKey : BackKey,
+                        DownTo = at + 1 < PaintWalk.Length ? PaintKey(PaintWalk[at + 1]) : Edits ? EditKey : BackKey,
                     });
                 }
 
@@ -291,7 +294,7 @@ internal sealed class CareerRefitPage
         }
 
         bool paint = _clip.Showing == RefitSheet.Paint;
-        if (paint && Edits(state.Planes[Plane].Build))
+        if (paint && Edits)
         {
             // On the sheet's empty foot: a third plaque under the board leaves the others' words no room.
             var plaque = CareerClipboard<RefitSheet>.Plaque(EditKey, Lines.Text("paint.edit_caps"), 2, 3, true);
@@ -799,9 +802,6 @@ internal sealed class CareerRefitPage
         (_refusal, _open) = (null, null);
         _chrome.Host.FocusKey(SlotKey(slot));
     }
-
-    // A co-op guest is offered no paint jobs, so none to edit.
-    private bool Edits(CustomPlaneDef build) => _career is { PaintEditor: not null, Following: false } && PaintVisit.Takes(build);
 
     private void EditPaint(CustomPlaneDef build) => _career.PaintEditor?.Invoke(PaintVisit.Of(build, job =>
     {

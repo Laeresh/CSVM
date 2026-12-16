@@ -297,6 +297,9 @@ public sealed class ModPlanes
     /// <summary>The mods that passed every check, in name order.</summary>
     public IReadOnlyList<ModPlane> Planes { get; }
 
+    /// <summary>The model nodes of every plane here to fly and paint: the stock ones, then the mods.</summary>
+    public IReadOnlyList<string> Nodes => StockAirframes.Nodes.Concat(Planes.Select(p => p.Id)).ToList();
+
     /// <summary>The mods left out, in name order, each with its reason.</summary>
     public IReadOnlyList<SkippedMod> Skipped { get; }
     /// <summary>These mods as a network session names them, in row order: id, hash and parent.</summary>
@@ -346,6 +349,8 @@ public sealed class ModPlanes
         return new(planes, skipped);
     }
 
+    /// <summary>The stock airframe at a model node, a mod's being its parent's. Null where no plane has the node.</summary>
+    public int? AirframeOf(string node) => StockAirframes.IdOf(node) ?? (Find(node) is { } mod ? StockAirframes.IdOf(mod.KindOf) : null);
 
     /// <summary>The mod whose id is <paramref name="id"/>, matched without case, or null.</summary>
     public ModPlane? Find(string id) =>

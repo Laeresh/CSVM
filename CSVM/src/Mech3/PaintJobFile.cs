@@ -410,6 +410,11 @@ public static class PaintJobFile
         {
             w.WriteStartObject(name.ToLowerInvariant());
             WriteNumbers(w, "size", skin.Width, skin.Height);
+            if (skin.Layout is { } layout)
+            {
+                WriteNumbers(w, "layout", layout.Numbers.ToArray());
+            }
+
             WriteLayers(w, "layers", skin.Layers);
             w.WriteStartObject("surfaces");
             foreach (var (surface, layers) in skin.Surfaces)
@@ -699,9 +704,15 @@ public static class PaintJobFile
 
         private PaintJobSkin Skin(JsonElement value, string at)
         {
-            var fields = Object(value, at, "size", "layers", "surfaces");
+            var fields = Object(value, at, "size", "layout", "layers", "surfaces");
             int[] size = Numbers(Need(fields, "size", at), $"{at} size", 2, 1, MaxSide / _scale);
             var skin = new PaintJobSkin(size[0], size[1]);
+            if (fields.TryGetValue("layout", out var layout))
+            {
+                skin.Layout = PaintLayout.Read(Numbers(layout, $"{at} layout", PaintLayout.Points * PaintLayout.PerPoint, -PaintLayout.Reach, PaintLayout.Reach))
+                    ?? throw new InvalidDataException($"{at} layout names a texel outside the texture");
+            }
+
             if (fields.TryGetValue("layers", out var layers))
             {
                 Layers(layers, skin, skin.Layers, at);

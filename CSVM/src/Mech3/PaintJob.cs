@@ -86,7 +86,7 @@ public sealed class PaintJobPlane
         var plane = new PaintJobPlane { Base = Base, Blank = Blank };
         foreach (var (name, skin) in Skins)
         {
-            var divided = plane.Skins[name] = new PaintJobSkin(skin.Width, skin.Height);
+            var divided = plane.Skins[name] = new PaintJobSkin(skin.Width, skin.Height) { Layout = skin.Layout };
             foreach (var (layer, image) in skin.Layers)
             {
                 divided.Layers.Add(layer, image);
@@ -117,6 +117,9 @@ public sealed class PaintJobSkin(int width, int height)
     public int Width { get; } = width;
 
     public int Height { get; } = height;
+
+    /// <summary>Where the skin lies on the model it was painted on, or null for the original game's layout.</summary>
+    public PaintLayout? Layout { get; set; }
 
     /// <summary>The layers every surface of the skin shows.</summary>
     public SortedDictionary<PaintLayer, PaintImage> Layers { get; } = new();

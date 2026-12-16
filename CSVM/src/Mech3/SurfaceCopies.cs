@@ -10,8 +10,8 @@ namespace CSVM.Mech3;
 /// <summary>
 /// Gives the surfaces of one built plane that have a paint of their own (<see cref="PlanePainter.CopyFor"/>)
 /// a material each. It moves their triangles into mesh surfaces of their own once the plane is built, so
-/// a paint without copies changes nothing. Any mesh drawn in the plane's place takes the names of the stock
-/// surfaces it stands for. Those are wreck pieces, torn panels, the cockpit's body and a pack's meshes.
+/// a paint without copies changes nothing. Any mesh drawn in the plane's place takes the names of the
+/// surfaces it stands for (<see cref="PaintModel.SurfacesOf"/>). Those are wreck pieces, torn panels and the cockpit's body.
 /// </summary>
 internal sealed class SurfaceCopies
 {
@@ -19,6 +19,7 @@ internal sealed class SurfaceCopies
 
     private readonly GameZ _gamez;
     private readonly GameZNode _root;
+    private readonly Func<PlaneSurfaces> _surfaces;
     private readonly List<Tree> _trees = new();
 
     // Each divided instance with its undivided mesh, and whether this put the gameplay mesh's meta on it.
@@ -31,7 +32,8 @@ internal sealed class SurfaceCopies
     // The texture and surface of every copy the paint has or keeps room for.
     private HashSet<(string Texture, string Surface)> _copied = new();
 
-    public SurfaceCopies(GameZ gamez, GameZNode root) => (_gamez, _root) = (gamez, root);
+    /// <param name="surfaces">The plane's surfaces, asked for only where the paint has copies.</param>
+    public SurfaceCopies(GameZ gamez, GameZNode root, Func<PlaneSurfaces> surfaces) => (_gamez, _root, _surfaces) = (gamez, root, surfaces);
 
     /// <summary>Whether every surface gets a material from the start, whatever the paint. Any later paint then
     /// changes no mesh, which makes <see cref="Repaint"/> safe on a plane built for flight.</summary>
@@ -106,6 +108,7 @@ internal sealed class SurfaceCopies
             if (!visible)
                 continue;
             var rest = FrameOf(_gamez.Nodes[node]);
+            string path = PathOf(_gamez.Nodes[node]);
             for (int s = 0; s < mesh.GetSurfaceCount(); s++)
             {
                 var material = mesh.SurfaceGetMaterial(s);
@@ -120,12 +123,13 @@ internal sealed class SurfaceCopies
                 var arrays = body.Scene.SurfaceArrays(mesh, s);
                 var (at, uv, corners) = Corners(arrays);
                 bool twoSided = skin != null && ShaderTwins.IsTwoSided(skin), decal = texture.EndsWith("logo", StringComparison.OrdinalIgnoreCase);
+                bool clear = alpha != SceneBuilder.TransparencyClass.None, own = skin != null && body.Scene.IsOwn(skin);
                 for (int i = 0; i + 2 < corners.Length; i += 3)
                 {
                     int a = corners[i], b = corners[i + 1], c = corners[i + 2];
-                    var triangle = uv.Length == at.Length ? new PaintTriangle(at[a], at[b], at[c], uv[a], uv[b], uv[c], _gamez.Nodes[node].Name, twoSided)
-                        : new PaintTriangle(at[a], at[b], at[c], default, default, default, _gamez.Nodes[node].Name, twoSided);
-                    drawn.Add(new DrawnTriangle(triangle.Placed(pose), triangle.Placed(rest), texture, open, passes || decal));
+                    var triangle = uv.Length == at.Length ? new PaintTriangle(at[a], at[b], at[c], uv[a], uv[b], uv[c], path, twoSided)
+                        : new PaintTriangle(at[a], at[b], at[c], default, default, default, path, twoSided);
+                    drawn.Add(new DrawnTriangle(triangle.Placed(pose), triangle.Placed(rest), texture, open, passes || decal, clear, own));
                 }
             }
         }
@@ -233,7 +237,7 @@ internal sealed class SurfaceCopies
     {
         if (!Reserved && painter is not { HasCopies: true })
             return new();
-        var surfaces = PlaneSurfaces.For(_gamez, _root);
+        var surfaces = _surfaces();
         return surfaces.Textures.SelectMany(t => surfaces.Of(t)!.Names.Select(s => (Texture: t.ToLowerInvariant(), Surface: s)))
             .Where(s => Reserved || painter!.Scheme.DividesSurfaces || painter.CopyFor(s.Texture, s.Surface) != null).ToHashSet();
     }
@@ -315,7 +319,7 @@ internal sealed class SurfaceCopies
     // triangle whose faces differ goes into two parts, one per face.
     private Dictionary<(string? Surface, bool? Back), List<int>>? Parts(Godot.Collections.Array arrays, string texture, bool twoSided, bool placed, in Transform3D frame)
     {
-        if (!_copied.Any(c => c.Texture == texture) || PlaneSurfaces.For(_gamez, _root).Of(texture) is not { } surfaces)
+        if (!_copied.Any(c => c.Texture == texture) || _surfaces().Of(texture) is not { } surfaces)
             return null;
         var (at, uv, index) = Corners(arrays);
         var parts = new Dictionary<(string?, bool?), List<int>>();
@@ -343,6 +347,15 @@ internal sealed class SurfaceCopies
         for (var at = node; at != null && at != _root; at = _gamez.ParentOf(at))
             frame = (at.Local ?? Transform3D.Identity) * frame;
         return frame;
+    }
+
+    // The node's path below the root, as PlaneSurfaces writes it.
+    private string PathOf(GameZNode node)
+    {
+        string path = string.Empty;
+        for (var at = node; at != null && at != _root; at = _gamez.ParentOf(at))
+            path = "/" + at.Name + path;
+        return path;
     }
 
     private sealed record Tree(Func<IEnumerable<(MeshInstance3D Instance, int Node)>> Meshes, SceneBuilder Scene, bool Placed);

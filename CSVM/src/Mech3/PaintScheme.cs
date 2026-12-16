@@ -63,6 +63,17 @@ public sealed class PaintScheme
     /// new meshes (<see cref="PlaneBuilder.Follow"/>).</summary>
     public bool DividesSurfaces;
 
+    /// <summary><see cref="SurfacePaint"/> for the model a pack or a mod draws the plane with, null for the original's. Null
+    /// where the paint is the same on every model.</summary>
+    public Func<PaintModel?, SurfacePaint>? OnModel;
+
+    /// <summary>Whether this scheme's own paint of a skin is right on the model drawn, null for the original's. A skin it is not
+    /// right on wears <see cref="Instead"/>. Null for always.</summary>
+    public Func<PaintModel?, string, bool>? Fits;
+
+    /// <summary>What a skin wears that <see cref="Fits"/> turns away: the livery this plane would have without the paint job.</summary>
+    public PaintScheme? Instead;
+
     // player_fortune ships a pattern name and NO colours (they live engine-side, wherever the
     // pattern defaults are kept, still not located), so the catalog entry has to supply them.
     // Red / black / white, the same shape every shipped scheme has (identity colour, dark

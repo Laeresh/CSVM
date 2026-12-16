@@ -71,6 +71,8 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/PaintJobStore.cs`, adds, replaces, renames and removes the jobs in a paint folder: safe folder names, and nothing written or deleted outside a job.
 - `src/Mech3/PaintRecovery.cs`, the copies of paint jobs with unsaved work in user data, written off the calling thread.
 - `src/Mech3/PaintSession.cs`, one paint job open in the editor: the plane being painted, what is unsaved, the save and the recovery copy's timing.
+- `src/Mech3/PaintLayout.cs`, where on a plane a skin's texels show, as 64 points, and whether a model shows them there.
+- `src/Mech3/PaintModel.cs`, the textures of a plane that a model pack or a mod draws: size, surfaces, layout and what lies under the paint.
 - `src/Mech3/PaintExport.cs`, a paint job's finished skins as a model pack of `.BM`s or as PNGs, in a new folder outside any git working tree.
 - `src/Mech3/PaintOutside.cs`, a skin's layers in a folder for another paint program, and which texels of them came back changed.
 - `src/Mech3/PaintCoat.cs`, the least paint that turns one texel into another, so that a job holds no original texels.

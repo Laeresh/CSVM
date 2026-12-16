@@ -105,6 +105,7 @@ public sealed class PlaneBuilder
     private PatternLibrary _patterns;
     private PlanePainter? _painter;
     private string? _skinPrefix;
+    private string? _node;
     private AirframeLivery? _livery;
     private ShaderMaterial? _flareMaterial;
 
@@ -413,7 +414,7 @@ public sealed class PlaneBuilder
     {
         _scheme = scheme;
         _painter = scheme != null && _skinPrefix != null
-            ? new PlanePainter(_textures, _patterns, scheme, _skinPrefix, _livery)
+            ? new PlanePainter(_textures, _patterns, scheme, _skinPrefix, _livery, _node == null ? null : PaintModel.Under(scheme, _gamez, _textures, _node))
             : null;
         _scene.Repaint();
         _interiorScene?.Repaint();
@@ -447,10 +448,26 @@ public sealed class PlaneBuilder
     /// ⚠ Main thread. It reads textures back from the renderer.</summary>
     public IReadOnlyList<DrawnTriangle> DrawnTriangles() => _copies?.Drawn() ?? new List<DrawnTriangle>();
 
-
     // The nodes no undamaged exterior draws, whatever a build asks for: PlaneSurfaces divides the rest.
     internal static bool LeavesOutside(string name) =>
         SkipNames.Contains(name) || IsDamagePanel(name, out _) || IsDockingHook(name) || PropParts.IsDynamic(PropParts.Classify(name));
+
+    /// <summary>The triangles of the undamaged outside where a pack or a mod draws any of it, else null. It builds without a
+    /// rig, a cockpit or paint, for <see cref="PaintModel"/>, on a builder used for nothing else.</summary>
+    internal IReadOnlyList<DrawnTriangle>? Bare(GameZNode root)
+    {
+        _scene.HdAirframe = root.Name;
+        _scene.OwnMeshes = ModAirframes.MeshesFor(root.Name);
+        if (_scene.BuildSubtree(root, Skip) is not { } built)
+            return null;
+        CopiesOf(root).Wear(built, _scene, placed: true, null);
+        var drawn = _scene.ReplacedMeshCount > 0 ? DrawnTriangles() : null;
+        built.Free();
+        return drawn;
+    }
+
+    /// <summary>The file's own picture for a texture <see cref="Bare"/> met, or null.</summary>
+    internal ImageTexture? OwnTexture(string texture) => _scene.FileTexture(texture);
 
     // ⚠ Blur disc textures must alpha-blend, never scissor: their alpha peaks around 26%,
     // which a scissor cutout erases outright.
@@ -492,6 +509,7 @@ public sealed class PlaneBuilder
     // and reused, so both share one painted-texture cache.
     private void EnsurePainter(GameZNode root)
     {
+        _node = root.Name;
         _skinPrefix ??= PlanePainter.PrefixFor(_gamez, root);
         _livery ??= AirframeLivery.For(root.Name);
         if (_scheme == null || _painter != null)
@@ -501,11 +519,11 @@ public sealed class PlaneBuilder
             Log.Info("world", $"[paint] {root.Name}: no <prefix>_noselogo/_taillogo/_winglogo material, building unpainted");
             return;
         }
-        _painter = new PlanePainter(_textures, _patterns, _scheme, _skinPrefix, _livery);
+        _painter = new PlanePainter(_textures, _patterns, _scheme, _skinPrefix, _livery, PaintModel.Under(_scheme, _gamez, _textures, root.Name));
         Log.Info("world", $"[paint] {root.Name} ({_skinPrefix}): {_scheme}{(_painter.PatternMissesAircraft ? $", pattern '{_scheme.FolderName}' ships no {_skinPrefix} skins, decals only" : "")}");
     }
 
-    private SurfaceCopies CopiesOf(GameZNode root) => _copies ??= new SurfaceCopies(_gamez, root) { Reserved = ReserveCopies };
+    private SurfaceCopies CopiesOf(GameZNode root) => _copies ??= new SurfaceCopies(_gamez, root, () => PaintModel.SurfacesOf(_gamez, _textures, root)) { Reserved = ReserveCopies };
 
     // The airframe's builder, and a stereo body cockpit's second one, whose twins the stereo interior lifts.
     private SceneBuilder AirframeScene(bool raceGhost, bool stereo) =>
@@ -517,6 +535,7 @@ public sealed class PlaneBuilder
             // The race ghost keys the airframe alone; the interior is the owner's view and never fades.
             RaceGhostShader = raceGhost,
             XrPreciseInterior = stereo,
+            PaintsPackSurfaces = true,
         };
 
     // Hides and re-skins the wingtip flares (WingLights.cs), and in the same walk collects

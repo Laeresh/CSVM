@@ -21,11 +21,4 @@ public sealed record PaintVisit(string Plane, string? Job, int Pattern, byte[][]
             Array.ConvertAll(new[] { build.Colour1, build.Colour2, build.Colour3 }, c => new[] { c.R, c.G, c.B }),
             new[] { build.NoseDecal, build.TailDecal, build.WingDecal }, done);
     }
-
-    /// <summary>Whether the editor can take <paramref name="build"/>: it paints the stock planes.</summary>
-    public static bool Takes(CustomPlaneDef build)
-    {
-        ArgumentNullException.ThrowIfNull(build);
-        return StockAirframes.IdOf(build.FlownNode(ModPlanes.Current)) != null;
-    }
 }

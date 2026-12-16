@@ -40,6 +40,9 @@ public sealed class SkinSurfaces
     // Further than any face of a plane is from another, so a texture match comes before a place.
     private const float Elsewhere = 100f;
 
+    // More faces than any stock plane's texture has.
+    private const int Many = 1000;
+
     private const string Panel = "panel";
 
     // Between a tiled surface's name and the number of its piece. No other name has it.
@@ -55,6 +58,7 @@ public sealed class SkinSurfaces
 
     private readonly PaintTriangle[] _faces;
     private readonly string[] _names;
+    private Dictionary<PaintTriangle, int>? _own;
 
     private SkinSurfaces(PaintTriangle[] faces, string[] names)
     {
@@ -115,10 +119,24 @@ public sealed class SkinSurfaces
         }
 
         // A face whose texture is one line repeats no texel, so it goes with the face it carries on from.
+        // ⚠ The names of the stock planes come from asking every face, so only a larger model asks the near ones alone.
+        var near = new Places();
+        for (int f = 0; f < all.Length && all.Length > Many; f++)
+        {
+            foreach (var (at, _) in Corners(all[f]))
+                near.Add(at, f);
+        }
+
         for (int f = 0; f < all.Length; f++)
         {
-            if (IsLine(all[f]))
-                names[f] = Neighbour(all, f, g => !IsLine(all[g])) is var g and >= 0 ? names[g] : "body";
+            if (!IsLine(all[f]))
+                continue;
+            int by = -1;
+            if (all.Length > Many)
+                by = Corners(all[f]).SelectMany(c => near.Near(c.At)).Where(g => g != f && names[g] != null).DefaultIfEmpty(-1).Min();
+            if (by < 0)
+                by = Neighbour(all, f, g => !IsLine(all[g]));
+            names[f] = by >= 0 ? names[by] : "body";
         }
 
         return new SkinSurfaces(all, names);
@@ -147,9 +165,32 @@ public sealed class SkinSurfaces
         return p.DistanceTo(t.A + (ab * b) + (ac * c));
     }
 
+    /// <summary>How near to <paramref name="to"/> the triangle shows the texture position <paramref name="uv"/>, or null where it
+    /// does not show it. A triangle past the unit square shows a position more than once.</summary>
+    internal static float? Shown(in PaintTriangle t, Vector2 uv, Vector3 to)
+    {
+        float? nearest = null;
+        var (low, high) = Box(t);
+        for (int x = (int)MathF.Ceiling(low.X - Seam - uv.X); x <= high.X + Seam - uv.X; x++)
+        {
+            for (int y = (int)MathF.Ceiling(low.Y - Seam - uv.Y); y <= high.Y + Seam - uv.Y; y++)
+            {
+                var (b, c) = Weights(t, uv + new Vector2(x, y));
+                if (b < -Seam || c < -Seam || b + c > 1f + Seam)
+                    continue;
+                nearest = MathF.Min(nearest ?? float.PositiveInfinity, to.DistanceTo(t.A + ((t.B - t.A) * b) + ((t.C - t.A) * c)));
+            }
+        }
+
+        return nearest;
+    }
+
     /// <summary>What <see cref="Match"/> finds, as places in <see cref="Faces"/>.</summary>
     internal (int Front, int Back) On(in PaintTriangle drawn, bool placed)
     {
+        // Asking every face for every triangle takes half a minute on a model of twenty thousand.
+        if (placed && _faces.Length > Many && Own().TryGetValue(drawn with { Path = string.Empty, TwoSided = false }, out int own))
+            return (own, _faces[own].TwoSided ? own + 1 : own);
         int front = Like(drawn, placed);
         return (front, _faces[front].TwoSided ? Like(drawn.Reversed, placed) : front);
     }
@@ -167,7 +208,7 @@ public sealed class SkinSurfaces
         var kept = new List<Surface>();
         foreach (var surface in surfaces)
         {
-            if (kept.Find(k => alike(k, surface) && (repeat || !k.Faces.Exists(a => surface.Faces.Exists(b => Clash(faces[a], faces[b]))))) is { } host)
+            if (kept.Find(k => alike(k, surface) && (repeat || !surface.Faces.Exists(b => k.Texels.Clashes(b)))) is { } host)
                 host.Take(surface, repeat);
             else
                 kept.Add(surface);
@@ -180,18 +221,24 @@ public sealed class SkinSurfaces
     private static List<List<int>> Loose(PaintTriangle[] faces, List<int> of)
     {
         bool Joined(int f, int g) => Corners(faces[f]).Count(p => Corners(faces[g]).Any(q => p.At.DistanceTo(q.At) < Weld)) >= 2;
-        var left = of.ToList();
-        left.Sort();
+        var left = new SortedSet<int>(of);
+        var near = new Places();
+        foreach (int f in left)
+        {
+            foreach (var (at, _) in Corners(faces[f]))
+                near.Add(at, f);
+        }
+
         var pieces = new List<List<int>>();
         while (left.Count > 0)
         {
-            var piece = new List<int> { left[0] };
-            left.RemoveAt(0);
+            var piece = new List<int> { left.Min };
+            left.Remove(left.Min);
             for (int i = 0; i < piece.Count; i++)
             {
-                var next = left.Where(g => Joined(piece[i], g)).ToList();
+                var next = Corners(faces[piece[i]]).SelectMany(c => near.Near(c.At)).Distinct().Where(g => left.Contains(g) && Joined(piece[i], g)).Order().ToList();
                 piece.AddRange(next);
-                left.RemoveAll(next.Contains);
+                left.ExceptWith(next);
             }
 
             pieces.Add(piece);
@@ -204,13 +251,15 @@ public sealed class SkinSurfaces
     private static List<List<int>> Patches(PaintTriangle[] faces)
     {
         var corners = new List<Vector3>();
+        var places = new Places();
         int Corner(Vector3 p)
         {
-            int at = corners.FindIndex(c => c.DistanceSquaredTo(p) < Weld * Weld);
+            int at = places.Near(p).Where(c => corners[c].DistanceSquaredTo(p) < Weld * Weld).DefaultIfEmpty(-1).Min();
             if (at < 0)
             {
                 at = corners.Count;
                 corners.Add(p);
+                places.Add(p, at);
             }
 
             return at;
@@ -256,14 +305,17 @@ public sealed class SkinSurfaces
                 continue;
             taken[f] = true;
             var patch = new List<int> { f };
+            var texels = new Texels(faces);
+            texels.Add(f);
             for (int i = 0; i < patch.Count; i++)
             {
                 foreach (int g in next[patch[i]].Order())
                 {
-                    if (taken[g] || patch.Exists(p => Clash(faces[p], faces[g])))
+                    if (taken[g] || texels.Clashes(g))
                         continue;
                     taken[g] = true;
                     patch.Add(g);
+                    texels.Add(g);
                 }
             }
 
@@ -321,26 +373,6 @@ public sealed class SkinSurfaces
     {
         var (b, c) = Weights(t, uv);
         return t.A + ((t.B - t.A) * b) + ((t.C - t.A) * c);
-    }
-
-    // How near to `to` the triangle shows the texture position `uv`, or null where it does not show it.
-    // A triangle past the unit square shows a position more than once.
-    private static float? Shown(in PaintTriangle t, Vector2 uv, Vector3 to)
-    {
-        float? nearest = null;
-        var (low, high) = Box(t);
-        for (int x = (int)MathF.Ceiling(low.X - Seam - uv.X); x <= high.X + Seam - uv.X; x++)
-        {
-            for (int y = (int)MathF.Ceiling(low.Y - Seam - uv.Y); y <= high.Y + Seam - uv.Y; y++)
-            {
-                var (b, c) = Weights(t, uv + new Vector2(x, y));
-                if (b < -Seam || c < -Seam || b + c > 1f + Seam)
-                    continue;
-                nearest = MathF.Min(nearest ?? float.PositiveInfinity, to.DistanceTo(t.A + ((t.B - t.A) * b) + ((t.C - t.A) * c)));
-            }
-        }
-
-        return nearest;
     }
 
     // The common part of two triangles in the texture, `b` moved by `shift`.
@@ -407,6 +439,22 @@ public sealed class SkinSurfaces
         return "body";
     }
 
+    // The front of every triangle this was divided from, by the triangle itself.
+    private Dictionary<PaintTriangle, int> Own()
+    {
+        lock (_names)
+        {
+            if (_own == null)
+            {
+                _own = new Dictionary<PaintTriangle, int>();
+                for (int f = 0; f < _faces.Length; f += _faces[f].TwoSided ? 2 : 1)
+                    _own.TryAdd(_faces[f] with { Path = string.Empty, TwoSided = false }, f);
+            }
+
+            return _own;
+        }
+    }
+
     // The face that shows the same part of the texture as near by as any and looks the same way.
     private int Like(in PaintTriangle drawn, bool placed)
     {
@@ -430,6 +478,85 @@ public sealed class SkinSurfaces
         return like;
     }
 
+    // Numbers by the place they are at, to find those near a point without asking them all.
+    private sealed class Places
+    {
+        private readonly Dictionary<(int X, int Y, int Z), List<int>> _cells = new();
+
+        public void Add(Vector3 at, int what)
+        {
+            var cell = Cell(at);
+            if (!_cells.TryGetValue(cell, out var list))
+                _cells[cell] = list = new List<int>();
+            list.Add(what);
+        }
+
+        /// <summary>All within <see cref="Weld"/> of a point, and some a little further.</summary>
+        public IEnumerable<int> Near(Vector3 at)
+        {
+            var (x, y, z) = Cell(at);
+            for (int i = 0; i < 27; i++)
+            {
+                if (_cells.TryGetValue((x + (i % 3) - 1, y + (i / 3 % 3) - 1, z + (i / 9) - 1), out var list))
+                {
+                    foreach (int what in list)
+                        yield return what;
+                }
+            }
+        }
+
+        // A little over Weld, so rounding puts no near corner two cells off.
+        private static (int X, int Y, int Z) Cell(Vector3 at)
+        {
+            var cell = at / (Weld * 1.01f);
+            return (Mathf.FloorToInt(cell.X), Mathf.FloorToInt(cell.Y), Mathf.FloorToInt(cell.Z));
+        }
+    }
+
+    // Some faces by the part of the texture they show, to find a clash without asking them all.
+    private sealed class Texels(PaintTriangle[] faces)
+    {
+        private const int Side = 32;
+
+        private readonly Dictionary<int, List<int>> _cells = new();
+
+        public void Add(int face)
+        {
+            foreach (int cell in Cells(faces[face]))
+            {
+                if (!_cells.TryGetValue(cell, out var list))
+                    _cells[cell] = list = new List<int>();
+                list.Add(face);
+            }
+        }
+
+        /// <summary>Whether a face shows a texel one of these shows elsewhere.</summary>
+        public bool Clashes(int face)
+        {
+            var asked = new HashSet<int>();
+            foreach (int cell in Cells(faces[face]))
+            {
+                if (_cells.TryGetValue(cell, out var list) && list.Exists(f => asked.Add(f) && Clash(faces[f], faces[face])))
+                    return true;
+            }
+
+            return false;
+        }
+
+        // The cells of the unit square its texture box covers, each once.
+        private static IEnumerable<int> Cells(PaintTriangle t)
+        {
+            var (low, high) = Box(t);
+            int x = Mathf.FloorToInt(low.X * Side), y = Mathf.FloorToInt(low.Y * Side);
+            int across = Math.Min(Mathf.FloorToInt(high.X * Side) - x, Side - 1), down = Math.Min(Mathf.FloorToInt(high.Y * Side) - y, Side - 1);
+            for (int i = 0; i <= across; i++)
+            {
+                for (int j = 0; j <= down; j++)
+                    yield return (Mathf.PosMod(x + i, Side) * Side) + Mathf.PosMod(y + j, Side);
+            }
+        }
+    }
+
     // A growing surface: its faces, and how much of it lies on each side, part and facing.
     private sealed class Surface
     {
@@ -438,6 +565,8 @@ public sealed class SkinSurfaces
         private float _left, _right;
 
         public List<int> Faces { get; } = new();
+
+        public required Texels Texels { get; init; }
 
         public float Area { get; private set; }
 
@@ -457,10 +586,11 @@ public sealed class SkinSurfaces
 
         public static Surface Of(PaintTriangle[] faces, string[] parts, List<int> patch)
         {
-            var surface = new Surface();
+            var surface = new Surface { Texels = new Texels(faces) };
             var normal = Vector3.Zero;
             foreach (int f in patch)
             {
+                surface.Texels.Add(f);
                 var n = faces[f].Normal / 2f;
                 float area = n.Length(), x = faces[f].Centre.X;
                 // A plate on the centre line belongs to the side it faces.
@@ -499,6 +629,7 @@ public sealed class SkinSurfaces
         public void Take(Surface other, bool repeat)
         {
             Faces.AddRange(other.Faces);
+            other.Faces.ForEach(Texels.Add);
             Area += other.Area;
             _left += other._left;
             _right += other._right;

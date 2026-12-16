@@ -166,8 +166,19 @@ says so. It also names the surfaces a pack leaves out. Nothing is overwritten, a
 
 ## Planes
 
-The first stage covers the eleven stock planes and HD models that keep the original texture layout. A
-later stage adds HD models and plane mods with a layout of their own.
+The painter opens the eleven stock planes as they are drawn on this machine, so under a model pack it shows and paints the
+pack's model. Plane mods stand in the same list under their own names. Every tool works on all of them, in both views.
+
+| | Rule |
+|---|---|
+| What can be painted | Each texture of the model: the original's by name, and the pack's or mod's own. Its glass, cut-outs and decals take no paint, and neither does a surface without a texture. |
+| What lies under the paint | The pack's or mod's own paint for the pattern, else the original's where the texture is laid out as the original's, else the model's own picture. |
+| What the job keeps | For each texture that is laid out differently, which layout it was painted for ([the format](formats/paint-jobs.md#the-layout-of-a-skin)). No pixel of the pack. |
+| A texture whose layout does not fit | Wears what the plane would wear without the job: the build's own pattern in the hangar, a faction's shipped paint, the sender's pattern in a lobby game, Fortune elsewhere. The plane's other textures keep the job. |
+| In the editor | Such a texture shows Fortune in the job's colours and takes no paint. Saving keeps its paint, and it shows again with the model it was made for. |
+| Both layouts in one job | No. A job holds one paint for each texture of a plane. For the original and a pack, the player makes a copy of the job. |
+| A pack taken away, added or replaced by another version | Each texture is compared with the model at hand, whatever the pack is called. A texture may shift by about 1 % of its width. |
+| Parts | As on the stock plane under a pack. A mod of more than 4000 triangles is one part, so an image or a text covers all it can see. |
 
 ## Factions
 

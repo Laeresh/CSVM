@@ -608,6 +608,7 @@
     "paint-job-worn": 1.65,
     "paint-linked": 3,
     "paint-outside": 15,
+    "paint-own-layout": 1.5,
     "paint-part": 1.76,
     "paint-plane": 1.9,
     "paint-plane-alone": 1.3,

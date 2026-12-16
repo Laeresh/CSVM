@@ -63,6 +63,7 @@ public static class ShippedPaintCheck
 
         foreach (var (node, plane) in job.Planes)
         {
+            faults.AddRange(plane.Skins.Where(s => s.Value.Layout != null).Select(s => $"{node} {s.Key} is painted for a model the game does not ship"));
             if (plane.Items.Any(i => i.Image != null || i.Data != null))
             {
                 faults.Add($"{node} has an item with the picture or the fields it was made from");

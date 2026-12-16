@@ -26,7 +26,8 @@ public enum PaintExportKind
 /// <param name="Node">The model node, which names the plane's folder in a pack.</param>
 /// <param name="Name">The name a player reads, which names its folder of PNGs.</param>
 /// <param name="Skins">The plane's textures by <c>.BM</c> name. Those the job paints are added to them.</param>
-public sealed record PaintExportPlane(string Node, string Name, IReadOnlyList<string> Skins);
+/// <param name="Sizes">The same for a plane a pack or a mod draws, with a skin painted for another layout left out</param>
+public sealed record PaintExportPlane(string Node, string Name, IReadOnlyList<string> Skins, IReadOnlyList<PaintSkinSize>? Sizes = null);
 
 /// <summary>
 /// Writes a paint job's finished skins as files for use outside the painter. ⚠ They hold original texels, unlike the job
@@ -164,7 +165,10 @@ public static class PaintExport
     private static IEnumerable<(string Name, byte[] Bytes)> Files(PaintJob job, PaintExportKind kind, PaintExportPlane plane, string pattern, Func<string, string, PaintBitmap?> patterns)
     {
         var part = job.Planes[plane.Node];
-        foreach (string skin in plane.Skins.Concat(part.Skins.Keys).Distinct(StringComparer.OrdinalIgnoreCase))
+        var sizes = plane.Sizes ?? Array.Empty<PaintSkinSize>();
+        patterns = PaintSkinSize.Bases(sizes, part, job.Scale, patterns);
+        foreach (string skin in plane.Skins.Concat(part.Skins.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(s => !part.Skins.TryGetValue(s, out var its) || PaintSkinSize.Fits(sizes, s, its)))
         {
             if (PaintJobSkins.Skin(job, plane.Node, skin, null, patterns) is not { } shared)
             {

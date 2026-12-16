@@ -124,7 +124,8 @@ public sealed class ReceivedPaint
         return true;
     });
 
-    private static bool IsName(string text) =>
+    /// <summary>Whether a job from another machine may name a plane, a pattern or a skin so.</summary>
+    internal static bool IsName(string text) =>
         text.Length > 0 && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or ' ');
 
     // ⚠ The pattern and skin names are looked up in the game's files and a texture pack's. So they are held

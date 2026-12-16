@@ -36,7 +36,7 @@ public sealed class PaintJobs
 
     private readonly Func<string, string, PaintBitmap?> _patterns;
     private readonly bool _ships;
-    private readonly Dictionary<(string Id, string Plane, string Skin, string? Surface), Rebuilt> _rebuilt = new();
+    private readonly Dictionary<(string Id, string Plane, string Skin, string? Surface, PaintModel? Model), Rebuilt> _rebuilt = new();
     private long _uses;
 
     private PaintJobs(IReadOnlyDictionary<string, PaintJob> jobs, IReadOnlyList<SkippedPaintJob> skipped, Func<string, string, PaintBitmap?>? patterns, string? folder = null, bool ships = false)
@@ -159,20 +159,34 @@ public sealed class PaintJobs
         }
 
         var part = job.Planes[plane];
+        scheme.Instead = scheme.Copy();
         scheme.Pattern = part.Base;
         scheme.WhereMissing = "FORTUNE";
         scheme.PaintJob = _ships ? ShippedPrefix + known : known;
         scheme.CopiesSurfaces = part.Skins.Values.Any(s => s.Surfaces.Count > 0);
 
         // A skin the job leaves alone answers null, so it is painted as its base pattern's is, a texture pack's included.
-        scheme.SurfacePaint = (skin, surface) =>
+        SurfacePaint Paint(PaintModel? model) => (skin, surface) =>
         {
             string? copy = surface == null ? null : part.Skins.GetValueOrDefault(skin)?.CopyOf(surface);
-            return (surface == null ? part.Blank || PaintsShared(part, skin) : copy != null)
-                ? Rebuild(known, job, plane, skin, copy).GetAwaiter().GetResult()
+            return (surface == null ? part.Blank || PaintsShared(part, skin) || model?.ShowsPicture(part.Base, skin, Pattern) == true : copy != null)
+                ? Rebuild(known, job, plane, skin, copy, model).GetAwaiter().GetResult()
                 : null;
         };
-        Prepare(known, plane);
+        scheme.SurfacePaint = Paint(null);
+        scheme.OnModel = model =>
+        {
+            Prepare(known, plane, model);
+            return Paint(model);
+        };
+        scheme.Fits = (model, skin) => Fits(part, skin, model);
+
+        // Which model draws the plane is known only where it is built, so one that a pack may draw waits for that.
+        if (!PaintModel.Possible(plane))
+        {
+            Prepare(known, plane);
+        }
+
         return scheme;
     }
 
@@ -186,20 +200,23 @@ public sealed class PaintJobs
             return scheme;
         }
 
+        var without = scheme.Copy();
         (scheme.Color1, scheme.Color2, scheme.Color3) = (Colour(0), Colour(1), Colour(2));
         if (job.Decals is { } decals)
         {
             (scheme.NoseDecal, scheme.TailDecal, scheme.WingDecal) = (decals[0], decals[1], decals[2]);
         }
 
-        return Wear(scheme, id, plane);
+        Wear(scheme, id, plane).Instead = without;
+        return scheme;
 
         Godot.Color Colour(int slot) => PaintScheme.FromBytes(job.Colors[slot][0], job.Colors[slot][1], job.Colors[slot][2]);
     }
 
     /// <summary>Starts rebuilding the skins job <paramref name="id"/> paints on <paramref name="plane"/> off the calling
-    /// thread. The task ends when a build would wait for none, at once for a job not here.</summary>
-    public Task Prepare(string? id, string plane)
+    /// thread. The task ends when a build would wait for none, at once for a job not here. The plane is drawn by
+    /// <paramref name="model"/>, null for the original's.</summary>
+    public Task Prepare(string? id, string plane, PaintModel? model = null)
     {
         if (Covering(id, plane) is not { } known || !Jobs.TryGetValue(known, out var job))
         {
@@ -207,9 +224,9 @@ public sealed class PaintJobs
         }
 
         var part = job.Planes[plane];
-        return Task.WhenAll(part.Skins.SelectMany(s => s.Value.Surfaces.Keys.Select(name => (string?)name)
+        return Task.WhenAll(part.Skins.Where(s => Fits(part, s.Key, model)).SelectMany(s => s.Value.Surfaces.Keys.Select(name => (string?)name)
             .Concat(PaintsShared(part, s.Key) ? new string?[] { null } : Array.Empty<string?>())
-            .Select(surface => Rebuild(known, job, plane, s.Key, surface))));
+            .Select(surface => Rebuild(known, job, plane, s.Key, surface, model))));
     }
 
     /// <summary>Reads the files in a shipped job's folder, in the game's data or on disk.</summary>
@@ -287,18 +304,22 @@ public sealed class PaintJobs
         part.Skins.GetValueOrDefault(skin)?.Layers.Count > 0
         || part.Items.Any(i => i.Drawn.Any(d => d.Surface == null && string.Equals(d.Skin, skin, StringComparison.OrdinalIgnoreCase)));
 
+    // Whether the job's paint of a skin is right on what draws the plane. The original's own model has no layout record.
+    private static bool Fits(PaintJobPlane part, string skin, PaintModel? model) =>
+        !part.Skins.TryGetValue(skin, out var its) || (model == null ? its.Layout == null : model.Fits(skin, its.Layout));
+
     private static long BytesOf(PaintBitmap? bm) =>
         bm == null ? 0 : bm.Shading.LongLength + bm.Slot1.LongLength + bm.Slot2.LongLength + bm.Slot3.LongLength + (bm.Overlay?.LongLength ?? 0);
 
-    private Task<PaintBitmap?> Rebuild(string id, PaintJob job, string plane, string skin, string? surface)
+    private Task<PaintBitmap?> Rebuild(string id, PaintJob job, string plane, string skin, string? surface, PaintModel? model)
     {
-        var key = (id, plane.ToLowerInvariant(), skin.ToLowerInvariant(), surface);
+        var key = (id, plane.ToLowerInvariant(), skin.ToLowerInvariant(), surface, model);
         lock (_rebuilt)
         {
             if (!_rebuilt.TryGetValue(key, out var kept))
             {
                 _rebuilt[key] = kept = new Rebuilt();
-                kept.Skin = Task.Run(() => Make(kept, job, plane, skin, surface));
+                kept.Skin = Task.Run(() => Make(kept, job, plane, skin, surface, model));
             }
 
             kept.Used = ++_uses;
@@ -307,12 +328,14 @@ public sealed class PaintJobs
     }
 
     // ⚠ A failure answers null and the skin wears its base: paint never stops a plane from building.
-    private PaintBitmap? Make(Rebuilt into, PaintJob job, string plane, string skin, string? surface)
+    private PaintBitmap? Make(Rebuilt into, PaintJob job, string plane, string skin, string? surface, PaintModel? model)
     {
         PaintBitmap? made = null;
         try
         {
-            made = PaintJobSkins.Skin(job, plane, skin, surface, Pattern);
+            var its = job.Planes[plane].Skins.GetValueOrDefault(skin);
+            made = PaintJobSkins.Skin(job, plane, skin, surface, model == null ? Pattern
+                : (pattern, name) => model.Base(pattern, name, Pattern, (its?.Width ?? 0) * job.Scale, (its?.Height ?? 0) * job.Scale));
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         {

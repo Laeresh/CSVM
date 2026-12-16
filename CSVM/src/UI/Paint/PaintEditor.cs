@@ -236,7 +236,7 @@ public sealed partial class PaintEditor : Control
 
     private static void Reread() => PaintJobs.Current = PaintJobs.Current.Reopen();
 
-    private string PlaneName(string node) => StockAirframes.IdOf(node) is { } id ? _strings.Text(3020 + id, node) : node;
+    private string PlaneName(string node) => StockAirframes.IdOf(node) is { } id ? _strings.Text(3020 + id, node) : ModPlanes.Current.Find(node)?.Name ?? node;
 
     private void Build()
     {
@@ -395,7 +395,7 @@ public sealed partial class PaintEditor : Control
     private bool Enter(string id, PaintJob job, bool unsaved)
     {
         var session = new PaintSession(_store, _recovery, id, job, PaintJobs.Current.Pattern, _bench.Plane.Skins, unsaved);
-        string? plane = _visit != null && job.Planes.ContainsKey(_visit.Plane) ? _visit.Plane : job.Planes.Keys.FirstOrDefault(p => StockAirframes.IdOf(p) != null);
+        string? plane = _visit != null && job.Planes.ContainsKey(_visit.Plane) ? _visit.Plane : job.Planes.Keys.FirstOrDefault(p => ModPlanes.Current.AirframeOf(p) != null);
         if (plane != null && !Try(() => session.Open(plane), "paint.not_opened"))
         {
             return false;
@@ -418,7 +418,7 @@ public sealed partial class PaintEditor : Control
         var session = _session!;
         _name.Text = session.Job.Name;
         _plane.Clear();
-        foreach (string node in StockAirframes.Nodes.Where(session.Job.Planes.ContainsKey))
+        foreach (string node in ModPlanes.Current.Nodes.Where(session.Job.Planes.ContainsKey))
         {
             _plane.AddItem(PlaneName(node));
             _plane.SetItemMetadata(_plane.ItemCount - 1, node);
@@ -438,7 +438,7 @@ public sealed partial class PaintEditor : Control
         }
     }
 
-    private List<string> Uncovered() => StockAirframes.Nodes.Where(n => _session?.Job.Planes.ContainsKey(n) == false).ToList();
+    private List<string> Uncovered() => ModPlanes.Current.Nodes.Where(n => _session?.Job.Planes.ContainsKey(n) == false).ToList();
 
     private void OpenPlane(string node)
     {
@@ -471,11 +471,11 @@ public sealed partial class PaintEditor : Control
         var jobs = PaintJobs.Current;
         string open = _session.Plane!;
         int worn = Enumerable.Range(0, HangarPaintTables.PatternCount).FirstOrDefault(p => FolderOf(p) == job.Planes[open].Base, CustomPlaneDef.StockPattern);
-        var form = new PaintExportForm(job, StockAirframes.Nodes.Where(job.Planes.ContainsKey).ToList(), open, worn, PlaneName,
-            p => HangarFeature.PatternLabel(_strings, p), n => HangarFeature.WearablePatterns(StockAirframes.IdOf(n) ?? 0), Theme);
+        var form = new PaintExportForm(job, ModPlanes.Current.Nodes.Where(job.Planes.ContainsKey).ToList(), open, worn, PlaneName,
+            p => HangarFeature.PatternLabel(_strings, p), n => HangarFeature.WearablePatterns(ModPlanes.Current.AirframeOf(n) ?? 0), Theme);
         _dialogs.Export(form, () =>
         {
-            var planes = form.Planes.Select(n => new PaintExportPlane(n, PlaneName(n), _bench.Plane.Skins(n).Select(s => s.Skin).ToList())).ToList();
+            var planes = form.Planes.Select(n => _bench.Plane.Skins(n) is var skins ? new PaintExportPlane(n, PlaneName(n), skins.Select(s => s.Skin).ToList(), skins) : null!).ToList();
             var (folder, kind, pattern) = (form.Folder!, form.Kind, FolderOf(form.Pattern));
             _export.Disabled = _close.Disabled = true;
             var stop = _gone.Token;
@@ -498,14 +498,14 @@ public sealed partial class PaintEditor : Control
     }
 
     private void New() => _dialogs.Start(
-        Lines.Text("paint.create"), string.Empty, StockAirframes.Nodes, _visit?.Plane ?? StockAirframes.Node(HangarFeature.DefaultAirframe),
+        Lines.Text("paint.create"), string.Empty, ModPlanes.Current.Nodes, _visit?.Plane ?? StockAirframes.Node(HangarFeature.DefaultAirframe),
         _visit?.Pattern ?? CustomPlaneDef.StockPattern, start =>
         {
             // The hangar's own picks where the job starts from what the plane wears, else the pattern's defaults.
             var look = _visit;
             if (look == null || look.Plane != start.Plane || look.Pattern != start.Pattern)
             {
-                var plain = new CustomPlaneDef { Airframe = StockAirframes.IdOf(start.Plane) ?? 0 };
+                var plain = new CustomPlaneDef { Airframe = ModPlanes.Current.AirframeOf(start.Plane) ?? 0 };
                 plain.LoadPatternDefaults(start.Pattern);
                 look = PaintVisit.Of(plain, _ => { });
             }

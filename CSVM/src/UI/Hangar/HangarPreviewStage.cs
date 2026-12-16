@@ -231,7 +231,8 @@ public sealed partial class HangarPreviewStage : SubViewport
         _pending = null;
         if (_rebuilding.Pose != pose || _rebuilding.Jobs != PaintJobs.Current)
         {
-            _rebuilding = (pose, PaintJobs.Current, PaintJobs.Current.Prepare(pose.Job, pose.Node));
+            var model = PaintJobs.Current.Covering(pose.Job, pose.Node) == null ? null : PaintModel.For(_planes, _textures, pose.Node);
+            _rebuilding = (pose, PaintJobs.Current, PaintJobs.Current.Prepare(pose.Job, pose.Node, model));
         }
 
         if (!_rebuilding.Skins.IsCompleted)
@@ -292,6 +293,11 @@ public sealed partial class HangarPreviewStage : SubViewport
     /// them. Empty for a node the game data lacks.</summary>
     public IReadOnlyList<PaintSkinSize> Skins(string node)
     {
+        if (PaintModel.For(_planes, _textures, node) is { } model)
+        {
+            return model.Skins();
+        }
+
         var skins = new List<PaintSkinSize>();
         var surfaces = _planes.FindByName(node) is { } root ? PlaneSurfaces.For(_planes, root) : null;
         foreach (string texture in surfaces?.Textures ?? Array.Empty<string>())
@@ -315,8 +321,8 @@ public sealed partial class HangarPreviewStage : SubViewport
         }
 
         var drawn = _builder.DrawnTriangles();
-        var surfaces = PlaneSurfaces.For(_planes, root);
-        return Task.Run(() => new PaintedPlane(drawn, surfaces.Of, sizes));
+        var surfaces = PaintModel.SurfacesOf(_planes, _textures, root);
+        return Task.Run(() => new PaintedPlane(drawn, surfaces.Of, sizes, surfaces.Stock));
     }
 
     /// <summary>One step: <paramref name="dragX"/> and <paramref name="dragY"/> are this frame's drag

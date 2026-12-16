@@ -30,9 +30,9 @@ public readonly record struct PaintTriangle(Vector3 A, Vector3 B, Vector3 C, Vec
 }
 
 /// <summary>
-/// The surfaces of one stock plane: for each of its textures, the pieces a player sees as one. No texel
+/// The surfaces of one plane: for each of its textures, the pieces a player sees as one. No texel
 /// appears at two places inside one, tiled pieces apart. A paint job stores a surface's own paint under its name. The
-/// names come from the original model alone, so saved files keep their meaning on every machine.
+/// names come from the original model alone, or from a pack's where it lays a texture out anew (<see cref="PaintModel"/>).
 /// Rules, names and the list per plane: docs/formats/paint.md, "Surfaces".
 /// ⚠ Any change to a rule here can rename a surface, and saved paint jobs then lose its paint.
 /// </summary>
@@ -40,13 +40,18 @@ public sealed class PlaneSurfaces
 {
     private static readonly ConditionalWeakTable<GameZ, Dictionary<string, PlaneSurfaces>> Known = new();
 
-    private readonly Dictionary<string, List<PaintTriangle>> _triangles;
+    private readonly Dictionary<string, IReadOnlyList<PaintTriangle>> _triangles;
     private readonly Dictionary<string, SkinSurfaces> _skins = new(StringComparer.OrdinalIgnoreCase);
 
-    private PlaneSurfaces(Dictionary<string, List<PaintTriangle>> triangles) => _triangles = triangles;
+    /// <summary>The surfaces of <paramref name="stock"/>, null for none, with those of some textures divided from other triangles.</summary>
+    internal PlaneSurfaces(Dictionary<string, IReadOnlyList<PaintTriangle>> triangles, PlaneSurfaces? stock = null) => (_triangles, Stock) = (triangles, stock);
 
     /// <summary>Gets the textures the plane's outside wears, in name order, without extension.</summary>
-    public IEnumerable<string> Textures => _triangles.Keys.Order(StringComparer.OrdinalIgnoreCase);
+    public IEnumerable<string> Textures =>
+        _triangles.Keys.Union(Stock?.Textures ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gets the original plane's surfaces where these are a pack's over them, else null.</summary>
+    internal PlaneSurfaces? Stock { get; }
 
     /// <summary>The surfaces of the plane at <paramref name="root"/>, worked out once per archive.</summary>
     public static PlaneSurfaces For(GameZ gamez, GameZNode root)
@@ -55,7 +60,7 @@ public sealed class PlaneSurfaces
         lock (planes)
         {
             if (!planes.TryGetValue(root.Name, out var known))
-                planes[root.Name] = known = new PlaneSurfaces(Outside(gamez, root));
+                planes[root.Name] = known = new PlaneSurfaces(Outside(gamez, root).ToDictionary(t => t.Key, t => (IReadOnlyList<PaintTriangle>)t.Value, StringComparer.OrdinalIgnoreCase));
             return known;
         }
     }
@@ -68,9 +73,12 @@ public sealed class PlaneSurfaces
         {
             if (!_skins.TryGetValue(stem, out var skin) && _triangles.TryGetValue(stem, out var triangles))
                 _skins[stem] = skin = SkinSurfaces.Divide(triangles);
-            return skin;
+            return skin ?? Stock?.Of(texture);
         }
     }
+
+    /// <summary>The triangles that wear a texture, or null for one the outside does not wear.</summary>
+    internal IReadOnlyList<PaintTriangle>? Triangles(string texture) => _triangles.GetValueOrDefault(texture) ?? Stock?.Triangles(texture);
 
     // The nearest model at rest, undamaged, whatever a build asks for, by texture. Everything left out
     // (damage, wreck, hook, cockpit) takes the name of the surface it stands in for (SkinSurfaces.Match).

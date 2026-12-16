@@ -109,7 +109,7 @@ internal sealed class PaintDialogs(Control over, Func<int, string> patternName, 
         void ListPatterns(int pick)
         {
             start.Clear();
-            int airframe = StockAirframes.IdOf(planes[craft.Selected]) ?? 0;
+            int airframe = ModPlanes.Current.AirframeOf(planes[craft.Selected]) ?? 0;
             foreach (int p in UI.Menu.HangarFeature.WearablePatterns(airframe))
             {
                 start.AddItem(patternName(p), p);

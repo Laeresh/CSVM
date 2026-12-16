@@ -57,6 +57,9 @@ public sealed class FactionPaint
     /// public: the table's reader would then take one from the shipped file.</summary>
     internal string? Repaint { get; init; }
 
+    /// <summary>The table's own paint under a <see cref="Repaint"/>, null where the faction has none.</summary>
+    internal FactionPaint? Table { get; init; }
+
     /// <summary>What an ace flies: <paramref name="faction"/>, with its own militia's <paramref name="own"/> paint or
     /// decals where the flags say so. Null for the shipped skins.</summary>
     public static PaintScheme? Ace(FactionPaint? paint, PaintScheme? faction, PaintScheme? own)
@@ -104,8 +107,15 @@ public sealed class FactionPaint
             CustomDecals = pictures.Any(p => p != null) ? pictures : null,
             WhereMissing = WhereMissing,
         };
-        return Repaint != null ? PaintJobs.Current.Wear(scheme, Repaint, plane)
-            : IsPattern(Pattern) ? scheme : PaintJobs.Shipped.Wear(scheme, Pattern, plane);
+        if (Repaint == null)
+        {
+            return IsPattern(Pattern) ? scheme : PaintJobs.Shipped.Wear(scheme, Pattern, plane);
+        }
+
+        // A skin the player's job does not fit wears the table's paint, as a plane it lacks does.
+        PaintJobs.Current.Wear(scheme, Repaint, plane);
+        scheme.Instead = Table?.Scheme(plane, picture) ?? scheme.Instead;
+        return scheme;
     }
 
     private int Decal(int slot) => slot < Decals.Count ? Decals[slot] : NoDecal;
@@ -244,6 +254,7 @@ public sealed class Factions
         return new FactionPaint
         {
             Repaint = own.Job,
+            Table = shipped,
             Colors = own.Colors.Select(c => Array.ConvertAll(c, v => (int)v)).ToList(),
             Decals = own.Decals?.ToList() ?? shipped?.Decals ?? new(),
             Pictures = own.Decals == null ? shipped?.Pictures : null,

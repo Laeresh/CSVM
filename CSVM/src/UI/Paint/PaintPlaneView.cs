@@ -153,7 +153,7 @@ internal sealed partial class PaintPlaneView : PanelContainer
         }
         else if (session.Plane is { } plane)
         {
-            _stage?.Show(new HangarPreviewPose(StockAirframes.IdOf(plane) ?? 0, 0, 0, 0, default, default, default, -1, -1, -1));
+            _stage?.Show(new HangarPreviewPose(ModPlanes.Current.AirframeOf(plane) ?? 0, 0, 0, 0, default, default, default, -1, -1, -1, StockAirframes.IdOf(plane) == null ? plane : null));
             _stage?.Repaint();
             _faces = session.Document is { } document
                 ? _stage?.Painted(document.Targets.Where(t => t.Surface == null).ToDictionary(t => t.Skin, t => (document.Finished(t).Width, document.Finished(t).Height))) : null;
@@ -279,21 +279,25 @@ internal sealed partial class PaintPlaneView : PanelContainer
 
         int[] decals = session.Job.Decals ?? new[] { -1, -1, -1 };
         Color Colour(int slot) => PaintScheme.FromBytes(session.Job.Colors[slot][0], session.Job.Colors[slot][1], session.Job.Colors[slot][2]);
-        return new PaintScheme
+        var fortune = new PaintScheme
         {
-            Pattern = session.Job.Planes[plane].Base,
+            Pattern = "FORTUNE",
             Color1 = Colour(0),
             Color2 = Colour(1),
             Color3 = Colour(2),
             NoseDecal = decals[0],
             TailDecal = decals[1],
             WingDecal = decals[2],
-            // Asked while the plane is painted, so a copy that came since the last repaint is found too.
-            SurfacePaint = (skin, surface) => document.Targets.FirstOrDefault(t => t.Surface == surface && t.Skin.Equals(skin, StringComparison.OrdinalIgnoreCase)) is { Skin: not null } target
-                ? document.Finished(target) : null,
-            PaintJob = session.Id,
-            DividesSurfaces = true,
         };
+        var livery = fortune.Copy();
+        livery.Pattern = session.Job.Planes[plane].Base;
+
+        // Asked while the plane is painted, so a copy that came since the last repaint is found too.
+        livery.SurfacePaint = (skin, surface) => document.Targets.FirstOrDefault(t => t.Surface == surface && t.Skin.Equals(skin, StringComparison.OrdinalIgnoreCase)) is { Skin: not null } target
+            ? document.Finished(target) : null;
+        (livery.Fits, livery.Instead) = ((_, skin) => !session.Aside.Contains(skin), fortune);
+        (livery.PaintJob, livery.DividesSurfaces) = (session.Id, true);
+        return livery;
     }
 
     private void DrawLines()

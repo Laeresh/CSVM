@@ -7,12 +7,15 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>One triangle as a plane draws it at rest.</summary>
-/// <param name="At">Where it stands in the plane's own frame.</param>
-/// <param name="Rest">The same in the original model's rest frame, where <see cref="SkinSurfaces"/> names it.</param>
-/// <param name="Texture">The texture it wears, without extension, empty for none.</param>
+/// <param name="At">Where it stands in the plane's own frame, <paramref name="Rest"/> in the original model's rest frame, where
+/// <see cref="SkinSurfaces"/> names it.</param>
+/// <param name="Texture">The texture it wears, without extension, empty for none. <paramref name="Own"/> where a pack or a mod
+/// names it, not the original model.</param>
 /// <param name="Holes">Where that texture lets the view through, or null where it does nowhere.</param>
 /// <param name="Passes">Whether paint goes past it when it wears no skin: a decal, a propeller.</param>
-public readonly record struct DrawnTriangle(PaintTriangle At, PaintTriangle Rest, string Texture, PaintHoles? Holes = null, bool Passes = false);
+/// <param name="Clear">Whether its material lets any of the view through.</param>
+public readonly record struct DrawnTriangle(
+    PaintTriangle At, PaintTriangle Rest, string Texture, PaintHoles? Holes = null, bool Passes = false, bool Clear = false, bool Own = false);
 
 /// <summary>What lies under a point of the view.</summary>
 /// <param name="Target">The surface, or null on a part that takes no paint.</param>
@@ -109,6 +112,9 @@ public sealed class PaintedPlane
     // Points a side to find out which places show one texel.
     private const int Grid = 8;
 
+    // The most faces of a plane without an original that are divided into parts.
+    private const int MostInParts = 4000;
+
     // Two faces that share an edge both hold the points on it.
     private const float Inside = 1e-3f;
 
@@ -118,7 +124,8 @@ public sealed class PaintedPlane
     /// and should: it takes up to some tenths of a second.</summary>
     /// <param name="surfaces">The surfaces of a texture (<see cref="PlaneSurfaces.Of"/>), null where it has none.</param>
     /// <param name="skins">The painted size in texels of every skin open in the document, by the name it has there.</param>
-    public PaintedPlane(IReadOnlyList<DrawnTriangle> drawn, Func<string, SkinSurfaces?> surfaces, IReadOnlyDictionary<string, (int Width, int Height)> skins)
+    /// <param name="stock">The original plane a model pack stands in for, whose parts its faces take, or null.</param>
+    public PaintedPlane(IReadOnlyList<DrawnTriangle> drawn, Func<string, SkinSurfaces?> surfaces, IReadOnlyDictionary<string, (int Width, int Height)> skins, PlaneSurfaces? stock = null)
     {
         var named = new Dictionary<string, (string Skin, int Width, int Height)>(StringComparer.OrdinalIgnoreCase);
         var divided = new Dictionary<string, SkinSurfaces>(StringComparer.OrdinalIgnoreCase);
@@ -131,28 +138,34 @@ public sealed class PaintedPlane
                 named[texture] = (skin, skins[skin].Width, skins[skin].Height);
         }
 
-        var parts = PaintParts.Of(divided.Select(d => (d.Key, d.Value)), out var original);
+        // shortcut: a mod of more faces is one part, since finding parts takes 30 s at 18,000 faces. Speed PaintParts up if painters miss them.
+        var from = stock?.Textures.Select(t => (Texture: t, Surfaces: stock.Of(t)!)).ToList() ?? divided.Select(d => (Texture: d.Key, Surfaces: d.Value)).ToList();
+        var original = new List<(PaintTriangle Face, int Part)>();
+        var parts = from.Sum(s => s.Surfaces.Faces.Count()) > MostInParts ? null : PaintParts.Of(from, out original);
         var on = new ((string? Surface, int Part) Front, (string? Surface, int Part) Back)[drawn.Count];
         Parallel.For(0, drawn.Count, i =>
         {
-            var (_, rest, texture, _, _) = drawn[i];
+            var (rest, texture) = (drawn[i].Rest, drawn[i].Texture);
+            var (front, back) = (0, 0);
             if (divided.TryGetValue(texture, out var its))
             {
-                var (front, back) = its.On(rest with { TwoSided = false }, placed: true);
-                on[i] = ((its.NameAt(front), parts[texture][front]), (its.NameAt(back), parts[texture][back]));
+                (front, back) = its.On(rest with { TwoSided = false }, placed: true);
+                if (parts != null && (stock == null || stock.Of(texture) == its))
+                {
+                    on[i] = ((its.NameAt(front), parts[texture][front]), (its.NameAt(back), parts[texture][back]));
+                    return;
+                }
             }
-            else
-            {
-                // A texture the original lacks, as a model pack's canopy can wear.
-                int near = original.Count == 0 ? -1 : original.MinBy(o => SkinSurfaces.Apart(o.Face, rest.Centre)).Part;
-                on[i] = ((null, near), (null, near));
-            }
+
+            // A texture the original lacks, as a model pack's canopy can wear, or one laid out anew.
+            int near = original.Count == 0 ? -1 : original.MinBy(o => SkinSurfaces.Apart(o.Face, rest.Centre)).Part;
+            on[i] = ((its?.NameAt(front), near), (its?.NameAt(back), near));
         });
 
         var faces = new List<PaintFace>();
         for (int i = 0; i < drawn.Count; i++)
         {
-            var (at, _, texture, holes, passes) = drawn[i];
+            var (at, _, texture, holes, passes, _, _) = drawn[i];
             if (at.Normal.LengthSquared() < 1e-14f)
                 continue;
             bool painted = named.TryGetValue(texture, out var skin);

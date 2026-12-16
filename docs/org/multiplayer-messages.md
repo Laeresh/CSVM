@@ -1532,6 +1532,10 @@ alone. A part that is out of turn, of another length or not asked for is dropped
 these messages never sends it and never sets the rules' bit, so the two ends share a lobby and the
 planes wear their stand-ins. The messages ship in a minor release.
 
+A job may say for which model's texture layout a skin was painted ([paint-jobs.md](../formats/paint-jobs.md#the-layout-of-a-skin)).
+Each machine compares that with its own model of the plane, and a skin that does not fit wears the sender's pattern there. No
+message tells the others. A build that knows these messages but not that field refuses the job, and shows the stand-in.
+
 A host in flight sends the plane rules to a guest that joins meanwhile. The guest waits in the lobby as before, and takes the jobs
 being flown while it waits. A co-op launch names no paint job, so one shows only on the machine that has it.
 
